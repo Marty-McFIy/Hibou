@@ -763,6 +763,38 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   Diff : fichier exclu de la synchronisation, adresse relue dans la configuration Proxmox de la VM s'il manque (et réécrite). Rejoué : images « inchangée »,
   « 0 image(s) chargée(s) » sur forge et doc, « rien à redémarrer », rc=0 en 38 min. **Prouvé.**
 
+## B70 — Après 11 jours d'arrêt, forge ne servait plus que des certificats expirés
+- Constat (redémarrage du 3 décembre, forge éteinte depuis le 22 novembre) : oauth2-proxy redémarre en boucle (« error building OIDC ProviderVerifier »), `code.`, `docs.`,
+  `etat.` en 502, l'essai s'arrête sur « certificate has expired ». L'intermédiaire de l'autorité de Caddy (7 jours par défaut) avait expiré le 27 novembre ; au démarrage,
+  Caddy en régénère un mais renouvelle dans la même seconde les certificats de site avec l'ancien, gardé en mémoire : émis le 3 décembre, valables jusqu'au 27 novembre.
+- Diff : `intermediate_lifetime 365d` dans le Caddyfile ; `certificats_caddy` (mise à jour de forge et service `hibou-certificats` au démarrage de la VM) : intermédiaire
+  à moins de 30 jours ou certificat servi expiré → intermédiaire régénéré, Caddy relancé, oauth2-proxy relancé s'il boucle. La racine (sur les postes) ne change pas.
+- Test : réparation immédiate (Caddy relancé : certificat valable jusqu'au 4 décembre, oauth2-proxy « Up ») ; `mettre-a-jour forge` n° 83 : « Autorité intermédiaire de Caddy
+  régénérée », intermédiaire valable jusqu'au 3 décembre 2027, service activé ; essai 18 OK, diagnostic sans échec. **Prouvé** (le scénario « plus d'un an d'arrêt » reste théorique).
+- Matériel d'essai : une RTX A400 et deux Quadro RTX 4000 (pilote 620.70.06 : Turing reconnu).
+
+## Validation sur matériel : 2 × Quadro RTX 4000 + RTX A400 (carte de recherche) — F1 et F6
+- Menu « Changer seulement les cartes » : doc = 2 × Quadro RTX 4000 (profil « ≥ 12 Go », Qwen3.5 9B), carte de recherche RTX A400, reranker ; `mettre-a-jour doc` n° 18 :
+  « 10 fonctions PCI NVIDIA confiées à vfio-pci », « Cartes de la VM : 03:00 → 02:00 03:00 04:00 », « 2 carte(s) pour le LLM, 1 pour la recherche documentaire ».
+- Mesures : 9B réparti `--tensor-split 1,1` (3,1 et 3,7 Go par RTX 4000), **56 tokens/s** générés ; A400 : embeddings et reranker seuls (3,2 Go sur 4) ;
+  reranker **0,83 s** pour 5 extraits (44 s sur le processeur), embedding **0,17 s** (8 s). Open WebUI : « Starting hybrid search », « ExternalReranker:predict ».
+  Premier chargement du 9B : 216 s (disques durs de l'hôte d'essai). **F1 et F6 prouvés sur matériel.**
+
+## B71 — Profils doc au-delà de 4 Go : des minutes de réflexion par réponse
+- Constat (9B) : essai « Fichier joint » en échec, export en 396 s ; compteur : 11 requêtes, 33 333 tokens générés (~3 000 de réflexion par réponse, même pour « bonjour »).
+- Diff : `--reasoning-budget 0` sur tous les profils doc (dev le garde, à trancher par `hibou evaluer`). Test : chat 8 s, fichier joint 4 s, export 6 s. **Prouvé.**
+
+## B72 — Sans raisonnement, « Sécurité » répondait de mémoire, sans source
+- Constat : 2 s, aucune recherche. Open WebUI 0.13 (mode natif) ne joint la base que si le modèle appelle l'outil `query_knowledge_files` ; seul le mode `legacy`
+  cherche à chaque question. Mais `legacy` choisit les outils avant l'écriture : un rédacteur passé en `legacy` ne publiait plus (« pas accès à l'outil »).
+- Diff : `function_calling: legacy` pour les modèles à base de connaissances sans outil de publication (Documentation interne, Sécurité) ; rédacteurs en natif.
+- Test : essai 18 OK (sécurité « 1 source », export PDF valide) ; rédacteur : PR n° 39 ouverte à la demande d'alice. **Prouvé.**
+
+## B73 — Une PR d'outils par version, jamais refermée
+- Constat : 5 PR « mise à jour des outils » ouvertes (0.9.1 à 0.9.5) dans hibou-docs : risque de fusionner des outils dépassés.
+- Diff : `outils_par_pr` ferme les PR `hibou/outils-*` d'autres versions (commentaire de renvoi, branche supprimée).
+- Test : `mettre-a-jour forge` n° 86 : PR 32, 26, 22, 17 fermées, celle de la 0.9.5 seule ouverte. **Prouvé.**
+
 ## Écarts de charte non corrigés (décision ou limite)
 - Open WebUI : « Connectez-vous à Hibou (Open WebUI) » : la mention « (Open WebUI) » est imposée par sa licence ; textes français au vouvoiement (« Comment puis-je vous aider aujourd'hui ? »),
   compilés dans des fichiers JavaScript au nom changeant à chaque version : non modifiés (bricolage fragile).

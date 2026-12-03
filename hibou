@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.9.5"
+VERSION_HIBOU="0.9.6"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -82,6 +82,8 @@ PROFILS_DOC_GO=(48 24 12 4)
 profil() {  # rôle numéro → MODELES_ROLE, GROUPES, PRINCIPAL
   local emb="qwen3-embedding|Qwen/Qwen3-Embedding-0.6B-GGUF|*Q8_0*|8192|-ngl 0 --embedding --pooling last"
   local rag="  rag: { persistent: true, swap: false, exclusive: false, members: [qwen3-embedding] }"
+  # doc : raisonnement coupé sur tous les profils. Mesuré (9B, 2 × RTX 4000) : ~3 000 tokens de réflexion par réponse, même pour
+  # « réponds bonjour », soit une à plusieurs minutes ; rédaction et réponses sourcées n’en ont pas besoin. dev le garde (code).
   case "$1:$2" in
     dev:1) MODELES_ROLE=(
         "qwen3-coder-next|unsloth/Qwen3-Coder-Next-GGUF|*UD-Q6_K_XL*|262144|--cache-reuse 256"
@@ -107,14 +109,14 @@ profil() {  # rôle numéro → MODELES_ROLE, GROUPES, PRINCIPAL
         "fim|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|*q8_0*|4096|-ngl 0")   # complétion sur le processeur : 4B + 1.5B Q8 dépassent 4 Go
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen3.5-4b, fim] }" ;;
     doc:1) MODELES_ROLE=(
-        "gemma-4-26b|unsloth/gemma-4-26B-A4B-it-GGUF|*UD-Q8_K_XL*,*mmproj-F16*|131072|"
-        "qwen3.8-27b|unsloth/Qwen3.8-27B-GGUF|*UD-Q8_K_XL*,*mmproj-F16*|131072|" "$emb")
+        "gemma-4-26b|unsloth/gemma-4-26B-A4B-it-GGUF|*UD-Q8_K_XL*,*mmproj-F16*|131072|--reasoning-budget 0"
+        "qwen3.8-27b|unsloth/Qwen3.8-27B-GGUF|*UD-Q8_K_XL*,*mmproj-F16*|131072|--reasoning-budget 0" "$emb")
       GROUPES="$rag" ;;
     doc:2) MODELES_ROLE=(
-        "gemma-4-26b|unsloth/gemma-4-26B-A4B-it-GGUF|*UD-Q4_K_XL*,*mmproj-F16*|65536|"   # Q6 + vision : 24,5 Go, plus que 24 Go
-        "qwen3.8-27b|unsloth/Qwen3.8-27B-GGUF|*UD-Q4_K_XL*,*mmproj-F16*|32768|" "$emb")
+        "gemma-4-26b|unsloth/gemma-4-26B-A4B-it-GGUF|*UD-Q4_K_XL*,*mmproj-F16*|65536|--reasoning-budget 0"   # Q6 + vision : 24,5 Go, plus que 24 Go
+        "qwen3.8-27b|unsloth/Qwen3.8-27B-GGUF|*UD-Q4_K_XL*,*mmproj-F16*|32768|--reasoning-budget 0" "$emb")
       GROUPES="$rag" ;;
-    doc:3) MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|32768|" "$emb")
+    doc:3) MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|32768|--reasoning-budget 0" "$emb")
       GROUPES="$rag" ;;
     # Projecteur vision sur le processeur : sur 4 Go, sur la carte il fait manquer la mémoire dès un prompt de quelques milliers de tokens.
     # Sans raisonnement : en 8k de contexte, le 4B tourne en boucle dans sa réflexion jusqu’à la limite et ne rend rien (3 tâches sur 8).
@@ -1390,6 +1392,47 @@ demarrer() {  # dossier [services...]
 }
 
 # Démarrage des services à chaque mise sous tension, une fois Docker et le pilote prêts.
+# Autorité interne de Caddy : intermédiaire trop court ou expiré, ou certificat servi expiré (forge restée éteinte plus
+# longtemps que l’intermédiaire) → intermédiaire régénéré et Caddy relancé, puis oauth2-proxy (il échoue tant que Forgejo
+# présente un certificat expiré). La racine, installée sur les postes, ne change pas.
+certificats_caddy() {
+  local c=hibou-forge-caddy-1 i t
+  for i in $(seq 1 36); do docker exec "$c" true >/dev/null 2>&1 && break; sleep 5; done
+  docker exec "$c" true >/dev/null 2>&1 || return 0   # forge pas encore installée
+  t=$(mktemp -d)
+  if docker cp "$c:/data/caddy/pki/authorities/local/intermediate.crt" "$t/i.crt" >/dev/null 2>&1 \
+     && ! openssl x509 -noout -checkend $((30 * 86400)) -in "$t/i.crt" >/dev/null 2>&1; then
+    docker exec "$c" rm -f /data/caddy/pki/authorities/local/intermediate.crt /data/caddy/pki/authorities/local/intermediate.key
+    docker restart "$c" >/dev/null; sleep 15
+    note "Autorité intermédiaire de Caddy régénérée (moins de 30 jours de validité)."
+  fi
+  rm -rf "$t"
+  if ! echo | openssl s_client -connect 127.0.0.1:443 -servername "forge.$DOMAINE" 2>/dev/null | openssl x509 -noout -checkend 0 >/dev/null 2>&1; then
+    docker restart "$c" >/dev/null; sleep 15
+    note "Certificats de Caddy expirés : Caddy relancé."
+  fi
+  docker ps --format '{{.Names}} {{.Status}}' | grep -q '^hibou-forge-oauth2-proxy-1 Restarting' \
+    && { docker restart hibou-forge-oauth2-proxy-1 >/dev/null; note "oauth2-proxy relancé."; }
+  return 0
+}
+
+# Au démarrage de forge : même contrôle, une fois Docker lancé.
+service_certificats() {
+  cat > /etc/systemd/system/hibou-certificats.service <<EOF
+[Unit]
+Description=Hibou : certificats internes valides au démarrage
+After=docker.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+Environment=NO_COLOR=1
+ExecStart=/usr/local/lib/hibou/hibou certificats /usr/local/lib/hibou
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload && systemctl enable hibou-certificats.service >/dev/null 2>&1
+}
+
 service_demarrage() {  # dossier
   cat > /etc/systemd/system/hibou-services.service <<EOF
 [Unit]
@@ -2413,6 +2456,12 @@ installer_forge() {
   cat > /srv/forgejo/Caddyfile <<EOF
 {
 	local_certs
+	# Intermédiaire d’un an (7 jours par défaut) : après un arrêt plus long, Caddy émettait des certificats déjà expirés.
+	pki {
+		ca local {
+			intermediate_lifetime 365d
+		}
+	}
 }
 # Pages d’erreur aux couleurs de Hibou pour tous les sites.
 (hibou) {
@@ -2666,6 +2715,7 @@ EOF
   sauvegarde_forgejo
   demarrer /srv/forgejo
   chown -R 1000:1000 /srv/forgejo/data/gitea/public
+  service_certificats
   fait "Forgejo démarré : https://forge.$DOMAINE"
   fi
   if [[ -n "${HIBOU_MAJ:-}" ]]; then
@@ -2678,6 +2728,7 @@ EOF
     done
     demarrer /srv/forgejo
     redemarrer_montages_changes /srv/forgejo "$montages_avant"
+    certificats_caddy; service_certificats
     # Open WebUI démarré avant la correction ci-dessus : il peut encore voir l’ancien dossier des modules, vide.
     if [[ -d /srv/hibou/owui-py/fpdf ]] && ! docker exec hibou-forge-open-webui-1 test -d /app/hibou-py/fpdf 2>/dev/null; then
       docker restart hibou-forge-open-webui-1 >/dev/null && note "Open WebUI redémarré : il ne voyait plus les modules d’export."
@@ -3152,6 +3203,14 @@ outils_par_pr() {  # dépôt dossier_amorce
     fi
   fi
   rm -rf "$tmp"
+  # PR d’outils de versions précédentes encore ouvertes : dépassées (on fusionnerait des outils anciens), fermées.
+  local n r
+  while read -r n r; do
+    [[ -n "$n" ]] || continue
+    api POST "/repos/hibou/$1/issues/$n/comments" "$(jq -nc --arg v "$VERSION_HIBOU" '{body:("Remplacée par la pull request des outils de Hibou " + $v + ".")}')" >/dev/null || true
+    api PATCH "/repos/hibou/$1/pulls/$n" '{"state":"closed"}' >/dev/null && api DELETE "/repos/hibou/$1/branches/$(jq -rn --arg r "$r" '$r|@uri')" >/dev/null 2>&1 || true
+    note "$1 : pull request n° $n ($r) fermée, remplacée par celle de la version $VERSION_HIBOU."
+  done < <(api GET "/repos/hibou/$1/pulls?state=open&limit=50" | jq -r --arg b "$b" '.[] | select((.head.ref | startswith("hibou/outils-")) and .head.ref != $b) | "\(.number) \(.head.ref)"')
 }
 
 # Jeton d’API d’un compte de service. Les jetons précédents du même usage sont révoqués : sans cela, chaque
@@ -3461,6 +3520,12 @@ amorcer_open_webui() {  # bundle jeton_redac
     # le modèle doit lire le fichier par ses propres outils, ce que les petits modèles ne font pas (documents joints ignorés).
     local m; m=$(jq -c --argjson g "$public" --argjson v "$vision" --arg p "$principal_doc" 'if .is_active then .access_grants = $g
       | .meta.capabilities = ((.meta.capabilities // {}) + {file_context: true})
+      # Modèles de questions-réponses sur une base (Documentation interne, Sécurité) : recherche à chaque question (mode « legacy »).
+      # En mode natif (défaut d’Open WebUI 0.13), la base n’est qu’un outil que le modèle choisit d’appeler : sans raisonnement, il
+      # répondait de mémoire, sans source. Les rédacteurs restent en natif : « legacy » choisit les outils avant que le modèle écrive,
+      # il ne publiait donc jamais un document qui restait à rédiger (leur gabarit est de toute façon dans leur consigne).
+      | if ((.meta.knowledge // []) | length) > 0 and ((.meta.toolIds // []) | index("publier_forgejo") | not)
+        then .params.function_calling = "legacy" else . end
       | if (.base_model_id == $p or (.base_model_id == null and .id == $p)) then .meta.capabilities.vision = $v else . end
       | .meta.filterIds = ((.meta.filterIds // []) + ["compression_contexte"] | unique)
       | .meta.defaultFilterIds = ((.meta.defaultFilterIds // []) + ["compression_contexte"] | unique) else . end')
@@ -4193,6 +4258,7 @@ case "${1:-aide}" in
   configurer)  shift; configurer "$@" ;;
   renouveler-secrets) shift; renouveler_secrets "$@" ;;
   diagnostic)  shift; diagnostic "$@" ;;
+  certificats) shift; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; exiger_root; certificats_caddy ;;
   en-ligne)    shift; en_ligne "$@" ;;
   comptes)     shift; comptes "$@" ;;
   essai)       shift; essai "$@" ;;

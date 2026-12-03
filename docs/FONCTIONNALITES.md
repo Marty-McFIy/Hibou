@@ -51,8 +51,8 @@ machine d’essai : une seule carte de 4 Go, pas d’AVX2), **Prévu** (pas enco
 | Décodage spéculatif | Petit modèle d’ébauche pour accélérer le 27B de dev (option du menu) | À valider |
 | Génération d’images | ComfyUI sur une carte dédiée (option du menu) | À valider |
 | Fonctionnement sans AVX2 | Serveur, embeddings et complétion sur processeur ancien | Validé |
-| Carte de recherche | Une petite carte à part porte les embeddings et le reranker, hors du partage des couches du LLM ; chaque modèle épinglé à ses cartes | À valider sur matériel (essai à blanc fait) |
-| Recherche hybride et reranker | Mots-clés et sens, puis tri des extraits par un reranker (Qwen3-Reranker 0.6B) ; actif avec la carte de recherche | Validé sur processeur (trop lent sans carte) |
+| Carte de recherche | Une petite carte à part porte les embeddings et le reranker, hors du partage des couches du LLM ; chaque modèle épinglé à ses cartes | Validé (RTX A400 : reranker 0,8 s, embeddings 0,17 s) |
+| Recherche hybride et reranker | Mots-clés et sens, puis tri des extraits par un reranker (Qwen3-Reranker 0.6B) ; actif avec la carte de recherche | Validé (A400) |
 
 ## 4. Chat et rédaction (Open WebUI, `chat.<domaine>`)
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.6 — 03/12/2026
+Détail et preuves : `JOURNAL-CORRECTIONS.md` (B70 à B73, validation multi-cartes).
+- **Validé sur matériel** : modèle réparti sur 2 cartes (56 tokens/s pour Qwen3.5 9B sur 2 × Quadro RTX 4000), carte de recherche RTX A400
+  (reranker 0,8 s au lieu de 44 s, embeddings 0,17 s au lieu de 8 s), recherche hybride.
+- **Certificats** : forge restée éteinte plus de 7 jours ne servait plus que des certificats expirés (connexion unique en panne) : intermédiaire d’un an,
+  contrôle et réparation au démarrage et à chaque mise à jour (B70).
+- **doc** : raisonnement coupé sur tous les profils (des minutes de réflexion par réponse) (B71) ; Documentation interne et Sécurité cherchent dans leur
+  base à chaque question, les rédacteurs gardent la publication (B72).
+- hibou-docs : une seule pull request d’outils ouverte, les versions dépassées sont fermées (B73).
+
 ## 0.9.5 — 22/11/2026
 Détail et preuves : `JOURNAL-CORRECTIONS.md` (F20).
 - **`hibou en-ligne`** : sur un hôte Proxmox connecté à Internet, une VM de préparation est créée d’office, le bundle y est préparé avec le même menu,

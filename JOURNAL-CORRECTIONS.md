@@ -795,6 +795,68 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Diff : `outils_par_pr` ferme les PR `hibou/outils-*` d'autres versions (commentaire de renvoi, branche supprimée).
 - Test : `mettre-a-jour forge` n° 86 : PR 32, 26, 22, 17 fermées, celle de la 0.9.5 seule ouverte. **Prouvé.**
 
+## B74 — Modèle réparti à parts égales sur des cartes de tailles différentes
+- Constat : `--tensor-split 1,1,1` quelle que soit la mémoire ; avec une A400 (4 Go) et deux Quadro RTX 4000 (8 Go) au service du LLM, la petite carte reçoit un tiers des couches.
+- Diff : `PARTS_LLM` = mémoire de chaque carte du LLM en Go (`nvidia-smi --query-gpu=memory.total`), passée à `--tensor-split` ; parts égales seulement si la mesure échoue.
+- Test : essai à blanc A400 + 2 × RTX 4000 → `4,8,8` ; doc en service (A400 en carte de recherche) → `--tensor-split 8,8`, 9B à 51 tokens/s. **Prouvé.**
+
+## B75 — `hibou evaluer doc` s'arrête (code 1) avec une carte de recherche
+- Constat : la boucle des modèles prenait le reranker (`--reranking`) pour un modèle de chat à noter, puis `familles="doc$( (( vision )) && echo ,vision)"` rendait 1 sans vision
+  et arrêtait le script (`set -e`).
+- Diff : reranker exclu comme les embeddings ; `|| true` dans la substitution.
+- Test : `hibou evaluer doc` sur forge : 8 tâches, qwen3.5-9b 76 %, 51,2 tokens/s, CSV écrit. **Prouvé.**
+
+## B76 — Message de migration de /srv/workspace faux après le retrait d'une personne
+- Constat : `hibou comptes` → retirer dave : « Dans /srv/workspace, hors des espaces personnels (version précédente, partagée) : carole dave . Déplace-les… ».
+  Les espaces conservés des personnes retirées étaient pris pour l'ancien espace partagé (et une espace avant le point).
+- Diff : un dossier qui a aussi `/srv/opencode/<nom>` est un espace personnel (actuel ou d'un ancien membre) : plus signalé ; liste séparée par des virgules.
+- Test : `mettre-a-jour dev` n° 9 (espaces alice, carole, dave dans /srv/workspace et /srv/opencode) : plus aucun message. **Prouvé.**
+
+## B77 — Parts du modèle appliquées aux mauvaises cartes (ordre CUDA ≠ ordre nvidia-smi)
+- Constat : dev avec A400 + 2 × Quadro RTX 4000 : modèle principal arrêté au démarrage (HTTP 500), « cudaMalloc failed: out of memory » sur CUDA2.
+  `llama-server --list-devices` : CUDA0/1 = RTX 4000, CUDA2 = A400 ; nvidia-smi : 0 = A400. Les parts `4,8,8` (ordre nvidia-smi) donnaient 8 Go à l'A400.
+- Diff : `CUDA_VISIBLE_DEVICES` = UUID des cartes du LLM, dans l'ordre de nvidia-smi, dès qu'il y a plus d'une carte (avant : seulement avec une carte de recherche).
+- Test : config forcée `4,8,8` + UUID ordonnés : le modèle démarre (29 tokens/s, voir B78). **Prouvé.**
+
+## B78 — Le LLM s'étalait sur des cartes de modèles différents
+- Constat (mesures, qwen3.5-9b Q4 64k + complétion Qwen2.5-Coder 1.5B, dev, génération de 400 tokens) :
+
+  | Placement | Principal seul | Principal pendant la complétion | Complétion seule | Complétion pendant une génération |
+  | --- | --- | --- | --- | --- |
+  | C : tout sur A400 + 2 RTX 4000 (4,8,8) | 29,1 tokens/s | 29,7 tokens/s | 80 ms | 126 ms |
+  | A : principal et complétion sur les 2 RTX 4000 | 55,7 tokens/s | 53,6 tokens/s | 47 ms | 131 ms |
+  | B : principal sur les 2 RTX, complétion seule sur l'A400 | 55,2 tokens/s | 54,9 tokens/s | 144 ms | 145 ms |
+
+  Long contexte de complétion (~3 000 tokens) : A 54 ms, B 159 ms. Mélanger les cartes divise le débit par deux (la plus lente fixe le pas à chaque token).
+  La complétion sur une carte à part ne protège le principal que de 3 % et rend la complétion trois fois plus lente : elle reste avec le principal (A).
+- Diff : `indices_gpu` : le LLM ne prend que les cartes du modèle choisi au menu (`HIBOU_<RÔLE>_GPU`) ; les autres restent au repos, avec un message.
+- Test : `mettre-a-jour dev` n° 8 : « Carte(s) laissée(s) au repos … NVIDIA RTX A400 (n° 0) », `--tensor-split 8,8` sur les deux RTX, 56,0 tokens/s, complétion 53 ms. **Prouvé.**
+
+## B79 — L'essai attend 5 à 10 min par contrôle quand doc est arrêté
+- Constat : doc et dev sur un seul hôte (l'un arrêté) : chat, réponses sourcées, fichier joint, export en échec après 300 à 600 s chacun (essai de 41 min).
+- Diff : `essai_forge` interroge `http://<doc>:8080/health` ; injoignable → message et `--sans-doc` (chat essayé sur le modèle de dev), comme pour dev.
+- Test : essai suivant (dev seul en marche) : « Serveur doc injoignable … non essayés », chat sur le modèle de dev en 4 s, essai en 2 min. **Prouvé.**
+
+## B80 — Profil dev changé : OpenCode et le relecteur gardent l'ancien modèle
+- Constat : dev passé du profil 4B au 9B ; relecteur « HTTP Error 404 » (MODELE=qwen3.5-4b), agent de code arrêté en 4 s (OpenCode sur `hibou/qwen3.5-4b`).
+  `mettre-a-jour dev` ne relance sur forge que la phase « owui » (Open WebUI) ; `config_opencode` et `relecteur_llm` ne tournent qu'à la mise à jour de forge.
+- Diff : phase « owui » : `config_opencode` (instances redémarrées si leur configuration change) et `relecteur_llm`.
+- Test : `mettre-a-jour dev` n° 9 : « OpenCode : modèles du serveur dev mis à jour, instances redémarrées. », « Relecteur : qwen3.5-9b. » ; alice.json → `hibou/qwen3.5-9b`. **Prouvé.**
+
+## B81 — Une réponse sans fin bloque tout le serveur (aucun plafond de longueur)
+- Constat : essai n° 2 avec dev : chat sans réponse en 300 s, relecture « timed out », agent sans PR en 20 min. File de priorité : 1 en cours, 2 à 7 en attente.
+  `/slots` de llama-server : une seule réponse à **41 001 tokens** (raisonnement en boucle), `n_predict` −1 : elle garde l'unique place (`-np 1`) jusqu'à remplir
+  les 64k de contexte (~20 min), personne d'autre n'est servi. Avec des contextes de 128k à 256k, ce serait près d'une heure.
+- Diff : `config_llama_swap` : `-n` = un quart du contexte, 32k au plus (même règle que la sortie déclarée à OpenCode) ; complétion 2 048.
+- Test : `mettre-a-jour dev` n° 10 : `-n 16384` (principal), `-n 2048` (complétion) ; demande de 100 000 tokens ramenée à 2 048 par le serveur (`/slots`). **Prouvé.**
+
+## B82 — Open WebUI fusionne les modèles de même nom de doc et de dev
+- Constat : doc (profil 3) et dev (profil 4) servent tous deux `qwen3.5-9b` : Open WebUI les fusionne et répartit au hasard. Les modèles Hibou de rédaction
+  partaient sur dev (raisonnement actif, place prise aux développeurs) ou sur doc arrêté. En production, `qwen3.8-27b` est proposé pour doc et pour dev.
+- Diff : doc et dev déployés : la connexion dev a `prefix_id: "dev"` (modèles `dev.<nom>`) ; contextes de la compression et modèles de base suivent ces noms.
+- Test : `mettre-a-jour dev` n° 10 : `openai.api_configs` = `{"1":{"enable":true,"prefix_id":"dev"}}`, modèles de base `qwen3.5-9b` (doc) et `dev.qwen3.5-9b`. **Prouvé** (essai dev : 14 contrôles OK).
+
+
 ## Écarts de charte non corrigés (décision ou limite)
 - Open WebUI : « Connectez-vous à Hibou (Open WebUI) » : la mention « (Open WebUI) » est imposée par sa licence ; textes français au vouvoiement (« Comment puis-je vous aider aujourd'hui ? »),
   compilés dans des fichiers JavaScript au nom changeant à chaque version : non modifiés (bricolage fragile).

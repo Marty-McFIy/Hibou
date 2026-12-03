@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.7 — 04/12/2026
+Détail et preuves : `JOURNAL-CORRECTIONS.md` (B74 à B82, comparaison des placements de cartes).
+- **Cartes** : le modèle ne s’étend que sur les cartes du modèle choisi au menu ; une carte différente reste au repos (mesuré : 29 tokens/s sur
+  A400 + 2 × Quadro RTX 4000, 55 sur les deux RTX seules) (B78). Parts au prorata de la mémoire, appliquées aux bonnes cartes (B74, B77).
+- **Plafond de réponse** : un quart du contexte, 32k au plus. Une réponse en boucle (41 000 tokens mesurés) bloquait tout le serveur (B81).
+- **doc et dev** : modèles de dev préfixés `dev.` dans le chat ; un même nom sur les deux serveurs n’est plus mélangé (B82).
+  Profil dev changé : OpenCode et le relecteur suivent le nouveau modèle (B80).
+- `hibou evaluer doc` avec carte de recherche (B75), `hibou essai` quand doc est arrêté (B79), message de `hibou comptes` (B76).
+
 ## 0.9.6 — 03/12/2026
 Détail et preuves : `JOURNAL-CORRECTIONS.md` (B70 à B73, validation multi-cartes).
 - **Validé sur matériel** : modèle réparti sur 2 cartes (56 tokens/s pour Qwen3.5 9B sur 2 × Quadro RTX 4000), carte de recherche RTX A400

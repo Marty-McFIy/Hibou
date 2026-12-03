@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.9.6"
+VERSION_HIBOU="0.9.7"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -1873,6 +1873,19 @@ indices_gpu() {  # rôle → IDX_LLM, IDX_IMG, IDX_RAG (listes JSON de chaînes)
     (( ${#rag[@]} )) || erreur "Je ne trouve pas la carte de recherche $HIBOU_RAG_GPU." "Cartes vues : ${lignes[*]}"
   fi
   for l in "${lignes[@]}"; do idx="${l%%,*}"; [[ " ${img[*]} ${rag[*]} " == *" $idx "* ]] || llm+=("$idx"); done
+  # Le LLM ne s’étend que sur les cartes du modèle choisi au menu : réparti par couches, il passe par chaque carte à chaque token,
+  # la plus lente fixe le pas. Mesuré (9B, 2 × Quadro RTX 4000 + RTX A400) : 29 tokens/s sur les trois, 55 sur les deux RTX seules.
+  local n="HIBOU_${1^^}_GPU" choisies=() autres=()
+  if [[ -n "${!n:-}" ]]; then
+    for idx in "${llm[@]}"; do
+      nom=$(printf '%s\n' "${lignes[@]}" | awk -F', ' -v i="$idx" '$1 == i {print $2}')
+      if [[ " $nom " =~ [[:space:]]${!n}[[:space:]] ]]; then choisies+=("$idx"); else autres+=("$nom (n° $idx)"); fi
+    done
+    if (( ${#choisies[@]} && ${#autres[@]} )); then
+      llm=("${choisies[@]}")
+      note "Carte(s) laissée(s) au repos, différente(s) de la ${!n} choisie : ${autres[*]}. Mélanger des modèles de cartes ralentit le LLM (la plus lente fixe le pas)."
+    fi
+  fi
   IDX_LLM=$(printf '"%s",' "${llm[@]}"); IDX_LLM="[${IDX_LLM%,}]"
   IDX_IMG=$(printf '"%s",' "${img[@]}"); IDX_IMG="[${IDX_IMG%,}]"
   IDX_RAG=$(printf '"%s",' "${rag[@]}"); IDX_RAG="[${IDX_RAG%,}]"
@@ -1880,12 +1893,15 @@ indices_gpu() {  # rôle → IDX_LLM, IDX_IMG, IDX_RAG (listes JSON de chaînes)
   UUID_LLM=""; for idx in "${llm[@]}"; do UUID_LLM+="${uuids[idx]},"; done; UUID_LLM="${UUID_LLM%,}"
   UUID_RAG=""; for idx in "${rag[@]}"; do UUID_RAG+="${uuids[idx]},"; done; UUID_RAG="${UUID_RAG%,}"
   NB_LLM=${#llm[@]}
+  # Mémoire de chaque carte du LLM (Go) : le modèle est réparti au prorata (cartes de tailles différentes).
+  local memoires=() m; mapfile -t memoires < <(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits)
+  PARTS_LLM=""; for idx in "${llm[@]}"; do m=${memoires[idx]:-1024}; PARTS_LLM+="$(( (m + 512) / 1024 )),"; done; PARTS_LLM="${PARTS_LLM%,}"
 }
 
 config_llama_swap() {  # rôle
   local n="HIBOU_PROFIL_${1^^}" ligne alias ctx args base split=""
   profil "$1" "${!n}"
-  if (( NB_LLM > 1 )); then split="--split-mode layer --tensor-split $(printf '1,%.0s' $(seq "$NB_LLM") | sed 's/,$//')"; fi
+  if (( NB_LLM > 1 )); then split="--split-mode layer --tensor-split ${PARTS_LLM:-$(printf '1,%.0s' $(seq "$NB_LLM") | sed 's/,$//')}"; fi
   {
     echo "# Généré par Hibou $VERSION_HIBOU : un utilisateur à la fois par modèle (-np 1), tout le contexte pour lui."
     echo "healthCheckTimeout: 900"
@@ -1903,8 +1919,12 @@ config_llama_swap() {  # rôle
         [[ -n "${UUID_RAG:-}" ]] && args="${args/-ngl 0/-ngl 99}" && cartes="$UUID_RAG"
         base+=" -c $ctx $args"
       else
-        base+=" -ngl 99 $split -c $ctx -np 1 -fa on -ctk q8_0 -ctv q8_0 --jinja $args"
-        [[ -n "${UUID_RAG:-}" ]] && cartes="$UUID_LLM"
+        # -n : réponse plafonnée (un quart du contexte, 32k au plus, comme la sortie déclarée à OpenCode). Sans plafond, un modèle parti
+        # en boucle (mesuré : 41 000 tokens de raisonnement) garde l’unique place du serveur jusqu’à remplir le contexte, file bloquée.
+        base+=" -ngl 99 $split -c $ctx -n $(( ctx >= 131072 ? 32768 : ctx / 4 )) -np 1 -fa on -ctk q8_0 -ctv q8_0 --jinja $args"
+        # Cartes désignées par UUID, dans l’ordre de nvidia-smi (celui de --tensor-split) : sans cela CUDA les renumérote, la plus
+        # rapide d’abord, et les parts tombent sur la mauvaise carte (A400 + 2 RTX 4000 : 8 Go demandés à l’A400, mémoire saturée).
+        [[ -n "${UUID_RAG:-}" ]] || (( NB_LLM > 1 )) && cartes="$UUID_LLM"
       fi
       printf '  %s:\n    cmd: %s\n    ttl: 0\n' "$alias" "${base% }"
       [[ -z "$cartes" ]] || printf '    env: ["CUDA_VISIBLE_DEVICES=%s"]\n' "$cartes"
@@ -2396,6 +2416,16 @@ installer_forge() {
   if [[ "${HIBOU_PHASE:-}" == owui ]]; then
     ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
     [[ -d /usr/local/lib/hibou ]] && cp "$b/config.env" /usr/local/lib/hibou/config.env
+    # Profil dev changé : OpenCode et le relecteur appelaient encore l’ancien modèle (404, agent et relecture en échec).
+    if deploie dev && [[ -f /srv/hibou/opencode.json ]]; then
+      local avant c; avant=$(cat /srv/hibou/opencode/*.json 2>/dev/null | sha256sum)
+      config_opencode
+      if [[ "$(cat /srv/hibou/opencode/*.json 2>/dev/null | sha256sum)" != "$avant" ]]; then
+        for c in $(docker ps --format '{{.Names}}' | grep '^hibou-forge-opencode-'); do docker restart "$c" >/dev/null; done
+        note "OpenCode : modèles du serveur dev mis à jour, instances redémarrées."
+      fi
+    fi
+    relecteur_llm
     etape "Open WebUI : modèles rebranchés sur les modèles installés"
     amorcer_open_webui "$b" "" || note "Open WebUI n’a pas tout accepté : vérifie les modèles Hibou dans son espace de travail."
     return 0
@@ -2996,10 +3026,11 @@ evaluer() {  # doc|dev|tout [dossier] — serveurs déployés seulement
     modeles=(); vision=0
     for ligne in "${MODELES_ROLE[@]}"; do
       IFS='|' read -r alias _ motifs _ args <<< "$ligne"
-      [[ "$alias" == fim || "$args" == *--embedding* ]] || ! servi "$args" && continue
+      [[ "$alias" == fim || "$args" == *--embedding* || "$args" == *--reranking* ]] || ! servi "$args" && continue   # embeddings, reranker : pas des modèles de chat
       modeles+=("$alias"); [[ "$motifs" == *mmproj* ]] && vision=1
     done
-    familles=code; [[ "$role" == doc ]] && familles="doc$( (( vision )) && echo ,vision)"
+    # « || true » : sans vision, (( vision )) rend 1 et, sous set -e, l’affectation arrêtait l’évaluation.
+    familles=code; [[ "$role" == doc ]] && familles="doc$( (( vision )) && echo ,vision || true)"
     ip="HIBOU_IP_${role^^}"
     etape "Évaluation du serveur $role : ${modeles[*]} ($familles)"
     # Clé de service d’Open WebUI : dernier rang, l’évaluation passe toujours après les utilisateurs.
@@ -3049,8 +3080,11 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
   done < <(utilisateurs_dev)
   # awk et non grep -v : « rien trouvé » n’est pas une erreur (grep sort en 1 et arrêtait la mise à jour).
-  local ancien; ancien=$(awk 'NR==FNR {u[$1]; next} !($0 in u)' <(utilisateurs_dev) <(find /srv/workspace -mindepth 1 -maxdepth 1 -printf '%f\n') | tr '\n' ' ')
-  [[ -z "${ancien// }" ]] || note "Dans /srv/workspace, hors des espaces personnels (version précédente, partagée) : $ancien. Déplace-les dans /srv/workspace/<utilisateur>."
+  # Espaces personnels d’anciens membres (retirés, ou sortis de l’équipe dev) : ils ont aussi /srv/opencode/<nom>, conservés, pas signalés.
+  local ancien f; ancien=""
+  while IFS= read -r f; do [[ -d "/srv/opencode/$f" ]] || ancien+="${ancien:+, }$f"; done \
+    < <(awk 'NR==FNR {u[$1]; next} !($0 in u)' <(utilisateurs_dev) <(find /srv/workspace -mindepth 1 -maxdepth 1 -printf '%f\n'))
+  [[ -z "$ancien" ]] || note "Dans /srv/workspace, hors des espaces personnels (version précédente, partagée) : $ancien. Déplace-les dans /srv/workspace/<utilisateur>."
 }
 
 utilisateurs_dev() {  # « nom courriel clé » pour chaque utilisateur de l’équipe dev (aucun sans serveur dev)
@@ -3548,20 +3582,21 @@ amorcer_open_webui() {  # bundle jeton_redac
     || curl -fsS "${h[@]}" "$u/tools/id/exporter_document/update" -d "$outil" >/dev/null || return 1
   curl -fsS "${h[@]}" "$u/tools/id/exporter_document/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
   # Compression du contexte : filtre global, réglé sur le contexte réel de chaque modèle servi (doc et dev).
-  # Même nom sur doc et dev (ex. qwen3.5-4b en 8k et 32k) : le plus petit, sûr quel que soit le serveur qui répond.
-  local fn ctx_json="{}" r n l a c x
+  # Noms tels qu’Open WebUI les voit : « dev. » devant les modèles de dev quand doc est aussi déployé (voir la connexion plus haut).
+  local fn ctx_json="{}" r n l a c x pre
   for r in $(roles_ia); do
-    n="HIBOU_PROFIL_${r^^}"; profil "$r" "${!n}"
-    for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c x <<< "$l"; servi "$x" && [[ "$x" != *--embedding* && "$x" != *--reranking* ]] && ctx_json=$(jq -c --arg a "$a" --argjson c "$c" '.[$a] = ([.[$a] // $c, $c] | min)' <<< "$ctx_json"); done
+    n="HIBOU_PROFIL_${r^^}"; profil "$r" "${!n}"; pre=""; [[ "$r" == dev ]] && deploie doc && pre="dev."
+    for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c x <<< "$l"; [[ "$a" == fim ]] && continue
+      servi "$x" && [[ "$x" != *--embedding* && "$x" != *--reranking* ]] && ctx_json=$(jq -c --arg a "$pre$a" --argjson c "$c" '.[$a] = ([.[$a] // $c, $c] | min)' <<< "$ctx_json"); done
   done
   # Modèles de base enregistrés et ouverts à tous : sans eux, Open WebUI 0.13 refuse aux comptes non administrateurs
   # tout modèle Hibou construit dessus (« Model not found », raison base_model_unregistered).
-  for a in $(jq -r 'keys[] | select(. != "fim")' <<< "$ctx_json"); do
+  for a in $(jq -r 'keys[]' <<< "$ctx_json"); do
     jq -nc --arg i "$a" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:true}' | modele_owui || return 1
   done
   # Modèles de base d’un ancien profil ou d’un serveur retiré : plus servis, ils quittent le sélecteur (sinon erreur au choix).
   for a in $(curl -fsS "${h[@]}" "$u/models/base" | jq -r --argjson c "$ctx_json" \
-      '.[] | select(.is_active and (.id as $i | $c | has($i) | not) and (.id | IN("qwen3-embedding","qwen3-reranker","fim") | not)) | .id'); do
+      '.[] | select(.is_active and (.id as $i | $c | has($i) | not) and (.id | sub("^dev\\."; "") | IN("qwen3-embedding","qwen3-reranker","fim") | not)) | .id'); do
     jq -nc --arg i "$a" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:false}' | modele_owui || return 1
     note "Modèle $a retiré du chat : plus servi."
   done
@@ -3591,7 +3626,11 @@ amorcer_open_webui() {  # bundle jeton_redac
   # Imposées à chaque passage, pour qu’un renouvellement des secrets les atteigne.
   # Adresses aussi : un serveur ajouté ou retiré au menu doit atteindre une installation existante.
   curl -fsS "${h[@]}" "${u%/api/v1}/openai/config" | jq -c --arg k "$HIBOU_CLE_WEBUI" --arg l "$(urls_llm)" \
-    '.OPENAI_API_BASE_URLS = ($l | split(";")) | .OPENAI_API_KEYS = [.OPENAI_API_BASE_URLS[] | $k] | .OPENAI_API_CONFIGS = {}' \
+    --arg dev "$(deploie doc && deploie dev && echo "http://$HIBOU_IP_DEV:8080/v1")" \
+    '.OPENAI_API_BASE_URLS = ($l | split(";")) | .OPENAI_API_KEYS = [.OPENAI_API_BASE_URLS[] | $k]
+     # doc et dev : modèles de dev préfixés « dev. ». Sinon, un même nom sur les deux (qwen3.5-9b, qwen3.8-27b) était fusionné et
+     # Open WebUI répartissait au hasard : questions sourcées sur dev (raisonnement, place prise aux développeurs), ou sur un serveur arrêté.
+     | .OPENAI_API_CONFIGS = (if $dev == "" then {} else {((.OPENAI_API_BASE_URLS | index($dev)) | tostring): {enable: true, prefix_id: "dev"}} end)' \
     | curl -fsS "${h[@]}" "${u%/api/v1}/openai/config/update" -d @- >/dev/null || return 1
   curl -fsS "${h[@]}" "$u/retrieval/embedding" | jq -c --arg k "$HIBOU_CLE_WEBUI" '.RAG_EMBEDDING_BATCH_SIZE = 16 | .RAG_EMBEDDING_CONCURRENT_REQUESTS = 4 | .openai_config.key = $k' \
     | curl -fsS "${h[@]}" "$u/retrieval/embedding/update" -d @- >/dev/null || return 1
@@ -3967,7 +4006,10 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
   ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
   local nom mdp eq attendus="" sans_doc=""
   nom="essai-$(date +%m%d%H%M%S)"; mdp=$(cle)
-  if deploie doc; then
+  # doc déployé mais arrêté (un seul hôte pour doc et dev, maintenance) : contrôles du chat sautés, au lieu de 5 à 10 min d’attente chacun.
+  if deploie doc && ! curl -fsS -m 5 "http://$HIBOU_IP_DOC:8080/health" >/dev/null 2>&1; then
+    echo "Serveur doc injoignable : chat, réponses sourcées et export non essayés."; sans_doc=--sans-doc
+  elif deploie doc; then
     attendus="hibou-documentation,hibou-procedure,hibou-fiche-technique,hibou-guide-utilisateur,hibou-architecture,hibou-decision,hibou-import"
     [[ -f "$b/securite/INDEX.tsv" ]] && attendus+=",hibou-securite"
   else sans_doc=--sans-doc; fi

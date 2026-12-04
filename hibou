@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.9.8"
+VERSION_HIBOU="0.9.9"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -1833,8 +1833,10 @@ sur_proxmox() {  # rôle bundle
   # Connexion Proxmox par Forgejo rejouée aussi en mise à jour (idempotente) : une correction doit atteindre les hôtes existants.
   if [[ "$role" == forge ]]; then dans_la_vm "$ip" forge ""; sauvegarde_forge; realm_proxmox; return; fi
   dans_la_vm "$ip" "$role" socle
-  # En mise à jour, on ne redémarre que si le noyau ou le pilote ont changé.
-  if [[ -n "${HIBOU_MAJ:-}" ]] && ! ssh_vm "$ip" 'test -f /var/run/reboot-required'; then HIBOU_SAUTER+=",redemarrage"; fi
+  # En mise à jour, on ne redémarre que si le noyau ou le pilote ont changé. Un nouveau pilote NVIDIA seul ne crée pas
+  # reboot-required : l’ancien module reste chargé (« Driver/library version mismatch ») et nvidia-smi échoue : redémarrage aussi.
+  if [[ -n "${HIBOU_MAJ:-}" ]] && ! ssh_vm "$ip" 'test -f /var/run/reboot-required' && ssh_vm "$ip" 'nvidia-smi -L >/dev/null 2>&1'; then
+    HIBOU_SAUTER+=",redemarrage"; fi
   if ! saute redemarrage; then
     etape "Redémarrage de la VM sur le pilote NVIDIA"
     ssh_vm "$ip" 'sudo systemctl reboot' || true; sleep 20; attendre_ssh "$ip"
@@ -2048,7 +2050,8 @@ installer_gpu() {  # rôle bundle
     fait "Socle installé."
   fi
   [[ "${HIBOU_PHASE:-}" == socle ]] && return 0
-  nvidia-smi >/dev/null 2>&1 || erreur "Le pilote NVIDIA n’est pas chargé." "Redémarre la VM, puis relance avec HIBOU_SAUTER=socle."
+  nvidia-smi >/dev/null 2>&1 || erreur "Le pilote NVIDIA ne répond pas (pas chargé, ou version chargée différente de celle installée)." \
+    "Redémarre la VM, puis relance avec HIBOU_SAUTER=socle. Détail : nvidia-smi ; sudo dmesg | grep NVRM"
   saute images  || { etape "Images";  charger_images "$b" "$role"; }
   saute modeles || { etape "Modèles"; copier_modeles "$b" "$role"; }
   saute config && return 0

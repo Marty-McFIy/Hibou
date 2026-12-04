@@ -879,6 +879,13 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 ## N5 — « 1 cartes passées à la VM » (pluriel fixe)
 - Diff : accord selon le nombre (« 1 carte passée », « 3 cartes passées »). Test : rendu des deux cas. **Prouvé.**
 
+## B86 — Mise à jour : nouveau pilote NVIDIA installé, VM pas redémarrée
+- Constat (mise à jour depuis l'archive 0.9.8 publiée) : `telecharger` a pris le pilote 620.70.10 (publié entre-temps) ; `mettre-a-jour doc` l'installe puis
+  s'arrête : « Le pilote NVIDIA n'est pas chargé ». Dans la VM : « Driver/library version mismatch », module 620.70.06 encore chargé.
+  Cause : en mise à jour, redémarrage seulement si `/var/run/reboot-required` existe ; un pilote seul ne le crée pas.
+- Diff : redémarrage aussi quand `nvidia-smi -L` échoue après le socle ; message d'erreur exact (pilote pas chargé ou version différente) avec la piste `dmesg | grep NVRM`.
+- Test : même commande relancée (n° 25) : « Redémarrage de la VM sur le pilote NVIDIA », trois cartes en 620.70.10, rôle terminé ; essai 18 OK, diagnostic 25 OK. **Prouvé.**
+
 ## Restauration de forge essayée (2026-12-04)
 - Sauvegarde du 2026-12-03 21:52 (21,8 Go) restaurée en VM 211 (`qmrestore … --unique 1`, réseau débranché `link_down=1`, 8 Go) : **10 min 49 s**.
 - Premier démarrage : un redémarrage automatique (cloud-init, nouvelle adresse MAC), puis stable ~4 min après. 14/14 conteneurs, Forgejo « pass », Open WebUI sain,
@@ -921,3 +928,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Complétion (1.5B Q8 sur le processeur) : 13 à 16 tokens/s seule. Un processeur avec AVX2 fera mieux.
 - Agent OpenCode (4B) : de la demande à la PR en 2 à 5 min quand tout va bien ; voir B17, B18 et les constats ci-dessus pour les limites.
 - Une carte par rôle GPU : doc et dev ne tournent pas ensemble sur une seule carte.
+
+## Mise à jour depuis l'archive publiée (2026-12-04)
+- Archive `v0.9.8` téléchargée depuis GitHub sur la VM 200, empreinte vérifiée ; `telecharger` complet (rien sauté) : 19 min 41 s, bundle 25 Go ;
+  `mettre-a-jour forge` 20 min 53 s sans erreur ; `mettre-a-jour doc` : B86 trouvé, corrigé (0.9.9), relancé avec succès ; essai 18 OK, diagnostic 25 OK.

@@ -6,7 +6,7 @@
   <h1>HIBOU</h1>
   <p><strong>Deux IA locales, documentation et développement, installées d’un seul script dans un réseau sans Internet.</strong></p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.9-F2B544" alt="Version 0.9.9"></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.10-F2B544" alt="Version 0.9.10"></a>
     <a href="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml"><img src="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml/badge.svg" alt="Contrôles"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/Proxmox%20VE-9-0F1420" alt="Proxmox VE 9">
@@ -47,6 +47,7 @@
 
 | Version | Date | Contenu | Notes |
 | --- | --- | --- | --- |
+| `v0.9.10` | 04/12/2026 | doc et dev sur un même serveur ; installation neuve corrigée ; modèles téléchargés avec reprise ; 9B dès 8 Go | [notes](docs/notes-de-version/v0.9.10.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.9` | 04/12/2026 | Mise à jour : redémarrage automatique quand le pilote NVIDIA change ; mise à jour depuis l’archive validée | [notes](docs/notes-de-version/v0.9.9.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.8` | 04/12/2026 | Message clair quand un serveur est arrêté ; alerte « file bloquée » ; restauration de forge essayée | [notes](docs/notes-de-version/v0.9.8.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.7` | 04/12/2026 | Validé de bout en bout sur trois cartes ; cartes identiques pour le modèle ; plafond de réponse ; doc et dev séparés dans le chat | [notes](docs/notes-de-version/v0.9.7.md) · [preuves](JOURNAL-CORRECTIONS.md) |
@@ -77,7 +78,7 @@ Le profil de modèles suit la mémoire vidéo du serveur (plusieurs cartes s’a
 | Mémoire vidéo | dev | doc |
 | --- | --- | --- |
 | ≥ 4 Go | Qwen3.5 4B, 32k | Qwen3.5 4B, vision, 8k |
-| ≥ 12 Go | Qwen3.5 9B, 64k + complétion 1.5B | Qwen3.5 9B, 32k |
+| ≥ 8 Go | Qwen3.5 9B, 64k + complétion 1.5B (0.5B sous 12 Go) | Qwen3.5 9B, 32k |
 | ≥ 24 Go | Qwen3.8 27B Q4, 64k + complétion 3B | Gemma 4 26B Q4 (64k) ou Qwen3.8 27B Q4 (32k), vision |
 | ≥ 48 Go | Qwen3-Coder-Next Q3 ou Qwen3.8 27B Q8 + complétion 7B | Gemma 4 26B Q8 ou Qwen3.8 27B Q8, 128k |
 | ≥ 90 Go | Qwen3-Coder-Next Q6 (256k) ou Qwen3.8 27B Q8 | — |
@@ -138,7 +139,7 @@ Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/instal
 | --- | --- |
 | **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.9.0) |
 | **Installer** | [Installation pas à pas](docs/installation.md) · [Mise en production et cluster](docs/mise-en-production.md) · [Aide-mémoire du bundle](docs/LISEZMOI-0.9.0.md) |
-| **Versions** | [Notes 0.9.9](docs/notes-de-version/v0.9.9.md) · [Notes 0.9.8](docs/notes-de-version/v0.9.8.md) · [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](JOURNAL-CORRECTIONS.md) |
+| **Versions** | [Notes 0.9.10](docs/notes-de-version/v0.9.10.md) · [Notes 0.9.9](docs/notes-de-version/v0.9.9.md) · [Notes 0.9.8](docs/notes-de-version/v0.9.8.md) · [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](JOURNAL-CORRECTIONS.md) |
 | **Charte** | [Charte graphique](charte/LISEZMOI.md) |
 | **Contribuer** | [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md) |
 

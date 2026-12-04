@@ -44,7 +44,7 @@ flowchart LR
 | Rôle | VM | Contenu |
 | --- | --- | --- |
 | `forge` | Sur un nœud Proxmox ; 2 cœurs, 12 Go, 80 Go au minimum | Forgejo, Open WebUI, OpenCode, Caddy, oauth2-proxy, registre, runner, relecteur, Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy |
-| `doc` | Sur l’hôte de ses cartes ; toute la mémoire moins 16 Go (ou `HIBOU_RAM_GPU`) | Pilote NVIDIA figé, llama-swap (llama.cpp CUDA), file de priorité, exporteurs ; ComfyUI si une carte d’images est prévue |
+| `doc` | Sur l’hôte de ses cartes ; toute la mémoire moins 16 Go (ou `HIBOU_RAM_GPU`), partagée en deux si dev est sur le même hôte | Pilote NVIDIA figé, llama-swap (llama.cpp CUDA), file de priorité, exporteurs ; ComfyUI si une carte d’images est prévue |
 | `dev` | Idem | Pilote, llama-swap, file de priorité, exporteurs |
 | `noeud` | Aucune VM | Exporteurs de supervision sur les autres hôtes |
 

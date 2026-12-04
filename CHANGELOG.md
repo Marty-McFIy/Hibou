@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.8 — 04/12/2026
+Détail et preuves : `JOURNAL-CORRECTIONS.md` (B83 à B85, N5, restauration de forge essayée).
+- **Serveur arrêté** : message clair dans le chat (« Le serveur doc ne répond pas… ») au lieu d’une erreur de connexion (B84).
+- **Alerte `FileBloquee`** : une requête attend depuis plus de 5 min, la requête en cours ne rend pas la place ; deux nouvelles mesures (B85).
+- Compression du contexte des modèles de dev envoyée au bon serveur (B83) ; accord de « carte(s) passée(s) » (N5).
+- **Restauration de forge essayée** : 11 min pour 22 Go, données intactes ; procédure sans conflit avec la forge en service dans `docs/mise-en-production.md`.
+
 ## 0.9.7 — 04/12/2026
 Détail et preuves : `JOURNAL-CORRECTIONS.md` (B74 à B82, comparaison des placements de cartes).
 - **Cartes** : le modèle ne s’étend que sur les cartes du modèle choisi au menu ; une carte différente reste au repos (mesuré : 29 tokens/s sur

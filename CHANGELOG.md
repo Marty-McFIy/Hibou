@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.9 — 04/12/2026
+Détail et preuves : `JOURNAL-CORRECTIONS.md` (B86, mise à jour depuis l’archive publiée).
+- **Mise à jour et nouveau pilote NVIDIA** : quand `telecharger` apporte un nouveau pilote, `mettre-a-jour doc|dev` redémarre la VM d’elle-même ;
+  avant, elle s’arrêtait sur « Le pilote NVIDIA n’est pas chargé » (B86). Message d’erreur précisé.
+- Validé : mise à jour complète d’une installation depuis l’archive publiée (téléchargement, préparation, forge, doc).
+
 ## 0.9.8 — 04/12/2026
 Détail et preuves : `JOURNAL-CORRECTIONS.md` (B83 à B85, N5, restauration de forge essayée).
 - **Serveur arrêté** : message clair dans le chat (« Le serveur doc ne répond pas… ») au lieu d’une erreur de connexion (B84).

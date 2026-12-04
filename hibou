@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.9.7"
+VERSION_HIBOU="0.9.8"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -554,27 +554,38 @@ compteur = itertools.count()
 class Porte:
     def __init__(self):
         self.occupe, self.file = False, []
+        self.depuis, self.arrivees = None, {}   # début de la requête en cours, arrivée de chaque requête en attente (alerte « file bloquée »)
 
     async def prendre(self, rang):
         if not self.occupe and not self.file:
-            self.occupe = True
+            self.occupe, self.depuis = True, time.monotonic()
             return
         fut = asyncio.get_running_loop().create_future()
         heapq.heappush(self.file, (rang, next(compteur), fut))
+        self.arrivees[fut] = time.monotonic()
         try:
             await fut
         except asyncio.CancelledError:
             if fut.done() and not fut.cancelled():  # la place venait d’être donnée : on la rend
                 self.rendre()
             raise
+        finally:
+            self.arrivees.pop(fut, None)
 
     def rendre(self):
         while self.file:
             fut = heapq.heappop(self.file)[2]
             if not fut.done():
                 fut.set_result(None)
+                self.depuis = time.monotonic()
                 return
-        self.occupe = False
+        self.occupe, self.depuis = False, None
+
+    def ages(self):
+        """(secondes depuis le début de la requête en cours, secondes d’attente de la plus ancienne requête en file)."""
+        t = time.monotonic()
+        return (t - self.depuis if self.occupe and self.depuis else 0.0,
+                max((t - a for a in self.arrivees.values()), default=0.0))
 
 
 TIMINGS = re.compile(rb'"timings"\s*:\s*(\{[^{}]*\})')
@@ -617,6 +628,9 @@ class Mesures:
         for modele, p in portes.items():
             ecrire("hibou_llm_en_attente", (("modele", modele),), len([f for f in p.file if not f[2].done()]))
             ecrire("hibou_llm_en_cours", (("modele", modele),), int(p.occupe))
+            occupe, attente = p.ages()
+            ecrire("hibou_llm_occupe_secondes", (("modele", modele),), round(occupe, 1))
+            ecrire("hibou_llm_attente_en_cours_secondes", (("modele", modele),), round(attente, 1))
         for modele, ctx in self.contextes.items():
             ecrire("hibou_llm_contexte_max", (("modele", modele),), ctx)
             ecrire("hibou_llm_charge", (("modele", modele),), int(modele in charges))
@@ -729,7 +743,7 @@ async def _autotest():
     p.rendre()
     await asyncio.gather(*taches[:3])
     assert ordre == ["a", "b", "c"], ordre
-    assert not p.occupe and not p.file
+    assert not p.occupe and not p.file and not p.arrivees and p.ages() == (0.0, 0.0)
     flux = b'data: {"choices":[]}\n\ndata: {"choices":[],"timings":{"prompt_n":12,"predicted_n":30,"predicted_ms":600.0}}\n\ndata: [DONE]\n'
     assert lire_timings(flux)["predicted_n"] == 30
     assert lire_timings(b'{"id":1}') is None
@@ -1739,7 +1753,7 @@ creer_vm() {  # rôle bundle
     for slot in $(lspci -Dmm -d 10de: | awk '{print $1}' | sed 's/\.[0-7]$//' | sort -u); do
       qm set "$id" --hostpci$i "$slot,pcie=1" >/dev/null; i=$((i + 1))
     done
-    fait "$i cartes passées à la VM, toutes fonctions comprises."
+    fait "$i carte$( ((i > 1)) && echo s || true) passée$( ((i > 1)) && echo s || true) à la VM, toutes fonctions comprises."
   fi
   qm start "$id"
   fait "VM $nom créée sur $st : $coeurs cœurs × $sockets, $((mem / 1024)) Go, ${disque} Go de disque, $ip."
@@ -1757,7 +1771,7 @@ cartes_vm() {  # rôle
   for k in $(qm config "$id" | grep -oE '^hostpci[0-9]+'); do qm set "$id" --delete "$k" >/dev/null; done
   for slot in $voulu; do qm set "$id" --hostpci$i "$slot,pcie=1" >/dev/null; i=$((i + 1)); done
   qm start "$id"
-  fait "$i cartes passées à la VM."
+  fait "$i carte$( ((i > 1)) && echo s || true) passée$( ((i > 1)) && echo s || true) à la VM."
 }
 
 copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a changé
@@ -2964,6 +2978,12 @@ supervision_llm() {
         expr: hibou_llm_attente_derniere_secondes > 120
         for: 1m
         annotations: { resume: "Sur {{ $labels.serveur }}, la dernière requête a attendu {{ $value | humanizeDuration }} son tour pour {{ $labels.modele }}. Deux personnes se partagent le serveur." }
+      # Requête en attente depuis plus de 5 min : la requête en cours ne rend pas la place (réponse en boucle, modèle bloqué).
+      # AttenteLongue ne le voit pas : elle mesure une attente terminée.
+      - alert: FileBloquee
+        expr: hibou_llm_attente_en_cours_secondes > 300
+        for: 1m
+        annotations: { resume: "Sur {{ $labels.serveur }}, une requête attend {{ $labels.modele }} depuis {{ $value | humanizeDuration }} : la requête en cours ne rend pas la place. Si cela dure, redémarre le serveur de modèles (sudo docker restart hibou-{{ $labels.serveur }}-llama-swap-1 dans la VM)." }
       - alert: ContexteSature
         expr: hibou_llm_contexte_utilise / hibou_llm_contexte_max > 0.9
         for: 1m
@@ -3608,6 +3628,20 @@ amorcer_open_webui() {  # bundle jeton_redac
   local etat; etat=$(curl -fsS "${h[@]}" "$u/functions/id/compression_contexte")
   [[ "$(jq -r .is_active <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/compression_contexte/toggle" >/dev/null || return 1
   [[ "$(jq -r .is_global <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/compression_contexte/toggle/global" >/dev/null || return 1
+  # Disponibilité des serveurs : filtre global (sans bouton), message clair quand doc ou dev est arrêté.
+  local serveurs="{}" r ip
+  for r in $(roles_ia); do
+    ip="HIBOU_IP_${r^^}"
+    serveurs=$(jq -c --arg p "$( [[ "$r" == dev ]] && deploie doc && echo dev. || true)" --arg n "$r" --arg u "http://${!ip}:8080" '. + {($p): [$n, $u]}' <<< "$serveurs")
+  done
+  fn=$(jq -n --rawfile c "$1/amorces/open-webui/disponibilite_serveurs.py" \
+    '{id:"disponibilite_serveurs",name:"Disponibilité des serveurs",content:$c,meta:{description:"Message clair quand le serveur du modèle (doc ou dev) ne répond pas."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/disponibilite_serveurs/update" -d "$fn" >/dev/null || return 1
+  jq -nc --arg s "$serveurs" '{serveurs:$s}' | curl -fsS "${h[@]}" "$u/functions/id/disponibilite_serveurs/valves/update" -d @- >/dev/null || return 1
+  etat=$(curl -fsS "${h[@]}" "$u/functions/id/disponibilite_serveurs")
+  [[ "$(jq -r .is_active <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/disponibilite_serveurs/toggle" >/dev/null || return 1
+  [[ "$(jq -r .is_global <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/disponibilite_serveurs/toggle/global" >/dev/null || return 1
   if [[ -n "$2" ]]; then   # installation : jeton de hibou-redac (en mise à jour, les valves déjà en place sont gardées)
   jq -nc --arg f "https://forge.$DOMAINE" --arg j "$2" '{forgejo_url:$f,depot:"hibou/hibou-docs",jeton:$j}' \
     | curl -fsS "${h[@]}" "$u/tools/id/publier_forgejo/valves/update" -d @- >/dev/null || return 1

@@ -857,6 +857,34 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Test : `mettre-a-jour dev` n° 10 : `openai.api_configs` = `{"1":{"enable":true,"prefix_id":"dev"}}`, modèles de base `qwen3.5-9b` (doc) et `dev.qwen3.5-9b`. **Prouvé** (essai dev : 14 contrôles OK).
 
 
+## B83 — Compression du contexte des modèles de dev envoyée au serveur doc
+- Constat (relecture du filtre après B82) : `_resumer` appelle toujours la première adresse (doc) ; un modèle `dev.<nom>` y est inconnu (404) : résumé impossible.
+- Diff (`compression_contexte.py` 0.2.1) : modèle `dev.` → dernière adresse (dev), nom sans préfixe.
+- Test : compilation ; valves en place (`dev.qwen3.5-9b` : 65536). Résumé réel sur dev à voir au prochain passage sur dev.
+
+## B84 — Serveur arrêté : erreur technique brute dans le chat
+- Constat : doc ou dev arrêté (maintenance, hôte unique), le chat affiche une erreur de connexion ou attend ; depuis B82, plus de bascule silencieuse.
+- Diff : filtre global `disponibilite_serveurs.py` (sans bouton) : `/health` du serveur du modèle (préfixe `dev.` → dev, sinon doc), 3 s ;
+  injoignable → « Le serveur doc ne répond pas (arrêté, en maintenance ou en redémarrage). Réessaie dans quelques minutes… ».
+- Test : `mettre-a-jour forge` n° 87 : filtre actif et global, valves `{"":["doc",…],"dev.":["dev",…]}` ; code installé exécuté dans le conteneur : doc en marche → passe,
+  dev arrêté → message dev ; point d'entrée de doc arrêté → message doc ; essai : 18 OK. **Prouvé.**
+
+## B85 — Aucune alerte quand la file d'attente est bloquée
+- Constat (après B81) : `AttenteLongue` mesure une attente *terminée* ; une requête qui ne rend pas la place ne la déclenche jamais.
+- Diff (proxy de priorité) : mesures `hibou_llm_occupe_secondes` (requête en cours) et `hibou_llm_attente_en_cours_secondes` (plus ancienne en file) ;
+  alerte `FileBloquee` (> 300 s pendant 1 min) avec la commande de reprise. Autotest complété.
+- Test : image reconstruite (`telecharger`, images), `mettre-a-jour doc` n° 23 ; génération longue + requête en file : 15 s / 12 s, puis 0 / 0 ;
+  règle `FileBloquee` chargée par Prometheus (health ok). **Prouvé.**
+
+## N5 — « 1 cartes passées à la VM » (pluriel fixe)
+- Diff : accord selon le nombre (« 1 carte passée », « 3 cartes passées »). Test : rendu des deux cas. **Prouvé.**
+
+## Restauration de forge essayée (2026-12-04)
+- Sauvegarde du 2026-12-03 21:52 (21,8 Go) restaurée en VM 211 (`qmrestore … --unique 1`, réseau débranché `link_down=1`, 8 Go) : **10 min 49 s**.
+- Premier démarrage : un redémarrage automatique (cloud-init, nouvelle adresse MAC), puis stable ~4 min après. 14/14 conteneurs, Forgejo « pass », Open WebUI sain,
+  6 dépôts, `git fsck` de hibou-docs propre, historique arrêté à la veille de la sauvegarde (attendu). VM 211 supprimée. **Restauration prouvée.**
+- Procédure : l'agent invité sature pendant le démarrage des conteneurs (2 cœurs) ; contrôles lancés en asynchrone (`qm guest exec --synchronous 0`, puis `exec-status`).
+
 ## Écarts de charte non corrigés (décision ou limite)
 - Open WebUI : « Connectez-vous à Hibou (Open WebUI) » : la mention « (Open WebUI) » est imposée par sa licence ; textes français au vouvoiement (« Comment puis-je vous aider aujourd'hui ? »),
   compilés dans des fichiers JavaScript au nom changeant à chaque version : non modifiés (bricolage fragile).

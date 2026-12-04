@@ -1,7 +1,7 @@
 """
 title: Compression du contexte
 author: Hibou
-version: 0.2.0
+version: 0.2.1
 description: Quand une conversation approche de la limite du modèle, résume les anciens échanges et garde les derniers tels quels. Bouton dans la barre de saisie pour la couper.
 """
 # Sans ce filtre, Open WebUI renvoie tout l’historique : au-delà du contexte du modèle, le serveur refuse la requête
@@ -48,6 +48,9 @@ class Filter:
     async def _resumer(self, modele: str, resume: str, messages) -> str:
         urls = os.environ.get("OPENAI_API_BASE_URLS", os.environ.get("OPENAI_API_BASE_URL", "")).split(";")
         cles = os.environ.get("OPENAI_API_KEYS", os.environ.get("OPENAI_API_KEY", "")).split(";")
+        # doc et dev : les modèles de dev sont préfixés « dev. » dans Open WebUI ; leur serveur est le dernier, qui ne connaît que le nom nu.
+        if modele.startswith("dev.") and len(urls) > 1:
+            urls, cles, modele = urls[-1:], cles[-1:], modele[4:]
         echanges = "\n\n".join(f"{m['role']} : {texte(m)}" for m in messages)
         corps = {"model": modele, "temperature": 0.2, "max_tokens": 600, "messages": [
             {"role": "system", "content": CONSIGNE},

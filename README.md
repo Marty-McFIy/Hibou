@@ -6,7 +6,7 @@
   <h1>HIBOU</h1>
   <p><strong>Deux IA locales, documentation et développement, installées d’un seul script dans un réseau sans Internet.</strong></p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.7-F2B544" alt="Version 0.9.7"></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.8-F2B544" alt="Version 0.9.8"></a>
     <a href="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml"><img src="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml/badge.svg" alt="Contrôles"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/Proxmox%20VE-9-0F1420" alt="Proxmox VE 9">
@@ -47,6 +47,7 @@
 
 | Version | Date | Contenu | Notes |
 | --- | --- | --- | --- |
+| `v0.9.8` | 04/12/2026 | Message clair quand un serveur est arrêté ; alerte « file bloquée » ; restauration de forge essayée | [notes](docs/notes-de-version/v0.9.8.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.7` | 04/12/2026 | Validé de bout en bout sur trois cartes ; cartes identiques pour le modèle ; plafond de réponse ; doc et dev séparés dans le chat | [notes](docs/notes-de-version/v0.9.7.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.6` | 03/12/2026 | Validé sur plusieurs cartes et carte de recherche ; certificats robustes après un long arrêt ; réponses sourcées plus fiables | [notes](docs/notes-de-version/v0.9.6.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.5` | 22/11/2026 | Installation en ligne sans disque de transport (`hibou en-ligne`) | [notes](docs/notes-de-version/v0.9.5.md) · [preuves](JOURNAL-CORRECTIONS.md) |
@@ -136,7 +137,7 @@ Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/instal
 | --- | --- |
 | **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.9.0) |
 | **Installer** | [Installation pas à pas](docs/installation.md) · [Mise en production et cluster](docs/mise-en-production.md) · [Aide-mémoire du bundle](docs/LISEZMOI-0.9.0.md) |
-| **Versions** | [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](JOURNAL-CORRECTIONS.md) |
+| **Versions** | [Notes 0.9.8](docs/notes-de-version/v0.9.8.md) · [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](JOURNAL-CORRECTIONS.md) |
 | **Charte** | [Charte graphique](charte/LISEZMOI.md) |
 | **Contribuer** | [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md) |
 

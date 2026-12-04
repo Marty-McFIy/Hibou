@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.9.9"
+VERSION_HIBOU="0.9.10"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -70,14 +70,14 @@ GPUS=("RTX 6000 Ada|48" "RTX PRO 6000 Blackwell|96" "L40S|48" "RTX A6000|48" "RT
 PROFILS_DEV=("≥ 90 Go : Qwen3-Coder-Next Q6 (256k) ou Qwen3.8 27B Q8 (128k), complétion 7B toujours chargée"
              "≥ 48 Go : Qwen3-Coder-Next Q3 (64k) ou Qwen3.8 27B Q8 (128k) + complétion 7B"
              "≥ 24 Go : Qwen3.8 27B Q4 (64k) + complétion 3B"
-             "≥ 12 Go : Qwen3.5 9B Q4 (64k) + complétion 1.5B"
+             "≥ 8 Go : Qwen3.5 9B Q4 (64k) + complétion 1.5B (0.5B sous 12 Go)"
              "≥ 4 Go : Qwen3.5 4B Q4 (32k) + complétion 1.5B sur le processeur")
-PROFILS_DEV_GO=(90 48 24 12 4)
+PROFILS_DEV_GO=(90 48 24 8 4)
 PROFILS_DOC=("≥ 48 Go : Gemma 4 26B Q8 (128k) ou Qwen3.8 27B Q8 (128k), vision, embeddings"
              "≥ 24 Go : Gemma 4 26B Q4 (64k) ou Qwen3.8 27B Q4 (32k), vision, embeddings"
-             "≥ 12 Go : Qwen3.5 9B Q4 (32k), embeddings"
+             "≥ 8 Go : Qwen3.5 9B Q4 (32k), embeddings"
              "≥ 4 Go : Qwen3.5 4B Q4 (8k), vision, embeddings sur le processeur")
-PROFILS_DOC_GO=(48 24 12 4)
+PROFILS_DOC_GO=(48 24 8 4)
 
 profil() {  # rôle numéro → MODELES_ROLE, GROUPES, PRINCIPAL
   local emb="qwen3-embedding|Qwen/Qwen3-Embedding-0.6B-GGUF|*Q8_0*|8192|-ngl 0 --embedding --pooling last"
@@ -100,9 +100,14 @@ profil() {  # rôle numéro → MODELES_ROLE, GROUPES, PRINCIPAL
         "qwen3.8-27b|unsloth/Qwen3.8-27B-GGUF|*UD-Q4_K_XL*,*mmproj-F16*|65536|--cache-reuse 256"
         "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen3.8-27b, fim] }" ;;
-    dev:4) MODELES_ROLE=(
-        "qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|65536|--cache-reuse 256"
-        "fim|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|*q8_0*|8192|")
+    dev:4) MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|65536|--cache-reuse 256")
+      # Mesuré sur Quadro RTX 4000 (8 Go) : 9B en 64k = 6,8 Go ; la complétion 1.5B (1,6 Go + ~0,3 Go par processus) ne tient pas,
+      # même avec le 9B en 32k. La 0.5B tient : 7,5 Go au total, pic 7,53 Go sur un prompt de 15 000 tokens, complétion 120 à 400 ms.
+      if (( ${HIBOU_DEV_GO:-0} * ${HIBOU_DEV_NB:-1} < 12 )); then
+        MODELES_ROLE+=("fim|ggml-org/Qwen2.5-Coder-0.5B-Q8_0-GGUF|*q8_0*|8192|")
+      else
+        MODELES_ROLE+=("fim|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|*q8_0*|8192|")
+      fi
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen3.5-9b, fim] }" ;;
     dev:5) MODELES_ROLE=(
         "qwen3.5-4b|unsloth/Qwen3.5-4B-GGUF|*UD-Q4_K_XL*|32768|--cache-reuse 256 --reasoning-budget 0"   # cf. doc:4 ; 32k : OpenCode prend ~8k pour ses consignes et ses outils
@@ -991,6 +996,11 @@ telecharger() {
   fi
   if veut images; then
   etape "Images Docker"
+  # Versions remplacées aux préparations précédentes (images sans étiquette) : jamais réutilisées, elles remplissaient le disque
+  # de la machine connectée (mesuré : 64 images, 37 Go, « no space left on device » au bout de quelques mises à jour).
+  docker image prune -f >/dev/null 2>&1 || true
+  local libre_docker; libre_docker=$(df --output=avail -BG "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)" 2>/dev/null | tail -1 | tr -dc 0-9)
+  (( ${libre_docker:-99} >= 25 )) || note "Docker n’a que ${libre_docker} Go libres ; il en faut environ 25. Si la préparation échoue faute de place : docker image prune -a."
   [[ -f "$SORTIE/images/digests.txt" ]] && mv "$SORTIE/images/digests.txt" "$SORTIE/images/digests.precedent"
   : > "$SORTIE/images/digests.txt"
   local nom
@@ -1169,11 +1179,57 @@ EOF
     rm -f "$SORTIE/images/comfyui.tar.zst"
   fi
   rm -f "$SORTIE/images/digests.precedent"
+  docker image prune -f >/dev/null 2>&1 || true   # versions remplacées par celles de cette préparation
   fait "Images enregistrées."
 
   fi
   if veut modeles; then
   etape "Modèles"
+  # B90 : « hf download » restait figé sans erreur (connexion ouverte, plus rien n’arrive), à 0,1 Mo/s quand curl faisait 4,8 Mo/s,
+  # et chaque relance repartait de zéro (nouveau .incomplete au nom aléatoire). Téléchargement direct : liste des fichiers par l’API
+  # (empreintes sha256 publiées), curl repris là où il s’est arrêté (-C -), coupé s’il passe sous 50 ko/s pendant 2 min, 10 essais,
+  # empreinte vérifiée avant de garder le fichier. Un fichier déjà présent à la bonne taille a été vérifié en arrivant : gardé.
+  modele_direct() {  # venv dossier dépôt révision motif...
+    local venv=$1 dest=$2 depot=$3 rev=$4 liste chemin sha taille f essai
+    shift 4
+    liste=$("$venv/bin/python" - "$depot" "$rev" "$@" <<'PY'
+import sys, fnmatch
+from huggingface_hub import HfApi
+depot, rev, motifs = sys.argv[1], sys.argv[2], sys.argv[3:]
+try:
+    fichiers = HfApi().model_info(depot, revision=rev, files_metadata=True).siblings
+except Exception as e:
+    sys.exit(f"  {type(e).__name__} : {str(e).splitlines()[0]}")
+for s in fichiers:
+    if any(fnmatch.fnmatch(s.rfilename, m) for m in motifs):
+        print(s.rfilename, s.lfs.sha256 if s.lfs else "-", s.size or 0)
+PY
+) || erreur "Je n’arrive pas à lister les fichiers de $depot (réseau ?)." "Relance la même commande : ce qui est déjà téléchargé est gardé."
+    [[ -n "$liste" ]] || erreur "Aucun fichier de $depot ne correspond à : $*."
+    while read -r chemin sha taille; do
+      f="$dest/$chemin"; mkdir -p "$(dirname "$f")"
+      [[ -f "$f" && "$(stat -c %s "$f")" == "$taille" ]] && continue
+      [[ -f "$f.part" ]] && (( $(stat -c %s "$f.part") > taille )) && rm -f "$f.part"
+      for essai in 1 2 3 4 5 6 7 8 9 10; do
+        [[ -f "$f.part" && "$(stat -c %s "$f.part")" == "$taille" ]] && break
+        curl -fsSL -C - --connect-timeout 30 --speed-limit 50000 --speed-time 120 -o "$f.part" \
+          "${HF_ENDPOINT:-https://huggingface.co}/$depot/resolve/$rev/$chemin" && break
+        (( essai < 10 )) || erreur "Téléchargement de ${chemin##*/} impossible après 10 essais (réseau ?)." "Relance la même commande : ce qui est reçu est gardé."
+        note "Téléchargement de ${chemin##*/} interrompu ($(du -h "$f.part" 2>/dev/null | cut -f1 || echo 0) reçus) : je reprends (essai $(( essai + 1 ))/10)."
+        sleep 10
+      done
+      if [[ "$sha" != - && "$(sha256sum "$f.part" | cut -d' ' -f1)" != "$sha" ]]; then
+        rm -f "$f.part"
+        erreur "Empreinte fausse pour ${chemin##*/} : fichier effacé." "Relance la même commande pour le télécharger à nouveau."
+      fi
+      mv "$f.part" "$f"
+    done <<< "$liste"
+    # Fichiers d’un autre modèle restés là (complétion 1.5B remplacée par la 0.5B : même motif *q8_0*) : retirés.
+    local voulu=" $(cut -d' ' -f1 <<< "$liste" | tr '\n' ' ')"
+    while IFS= read -r -d '' f; do
+      [[ "$voulu" == *" ${f#"$dest/"} "* ]] || rm -f "$f"
+    done < <(find "$dest" -type f \( -name '*.gguf' -o -name '*.safetensors' \) -print0)
+  }
   local venv="$SORTIE/.venv-hf" role ligne alias depot motifs n
   python3 -m venv "$venv" && "$venv/bin/pip" install -q -U huggingface_hub
   for role in $(roles_ia); do
@@ -1183,9 +1239,18 @@ EOF
       note "$role · $alias ($depot)"
       actualiser "modele:$depot" && verrou_ecrire "modele:$depot" \
         "$("$venv/bin/python" -c 'import sys; from huggingface_hub import HfApi; print(HfApi().model_info(sys.argv[1]).sha)' "$depot")"
-      local incl=() m x; IFS=',' read -ra m <<< "$motifs"; for x in "${m[@]}"; do incl+=(--include "$x"); done
+      local m x; IFS=',' read -ra m <<< "$motifs"
       # Un dossier par rôle : doc et dev peuvent avoir le même modèle dans deux quantifications.
-      "$venv/bin/hf" download "$depot" "${incl[@]}" --revision "$(verrou_lire "modele:$depot")" --local-dir "$SORTIE/models/$role/$alias" >/dev/null
+      # B91 : même fichier déjà téléchargé pour l’autre rôle (doc et dev en 9B) : copié au lieu d’être retéléchargé.
+      local autre f
+      for autre in "$SORTIE"/models/*/"$alias"; do
+        [[ -d "$autre" && "$autre" != "$SORTIE/models/$role/$alias" ]] || continue
+        for x in "${m[@]}"; do for f in "$autre"/$x; do
+          [[ -f "$f" && ! -e "$SORTIE/models/$role/$alias/${f##*/}" ]] || continue
+          mkdir -p "$SORTIE/models/$role/$alias" && cp --reflink=auto "$f" "$SORTIE/models/$role/$alias/"
+        done; done
+      done
+      modele_direct "$venv" "$SORTIE/models/$role/$alias" "$depot" "$(verrou_lire "modele:$depot")" "${m[@]}"
       rm -rf "$SORTIE/models/$role/$alias/.cache"
       # Fichiers d’une autre quantification restés d’un profil précédent : retirés.
       find "$SORTIE/models/$role/$alias" -name '*.gguf' -print0 | while IFS= read -r -d '' x; do
@@ -1200,7 +1265,7 @@ EOF
     note "doc · images ($depot)"
     actualiser "modele:$depot" && verrou_ecrire "modele:$depot" \
       "$("$venv/bin/python" -c 'import sys; from huggingface_hub import HfApi; print(HfApi().model_info(sys.argv[1]).sha)' "$depot")"
-    "$venv/bin/hf" download "$depot" "$x" --revision "$(verrou_lire "modele:$depot")" --local-dir "$SORTIE/models/doc/comfy" >/dev/null
+    modele_direct "$venv" "$SORTIE/models/doc/comfy" "$depot" "$(verrou_lire "modele:$depot")" "$x"
     rm -rf "$SORTIE/models/doc/comfy/.cache"
   fi
   rm -rf "$venv"
@@ -1626,7 +1691,8 @@ EOF
   if [[ "$2" != forge ]] && ping -c1 -W2 "$HIBOU_IP_FORGE" >/dev/null 2>&1; then
     printf 'server %s iburst\n' "$HIBOU_IP_FORGE" > /etc/chrony/sources.d/hibou.sources 2>/dev/null && systemctl restart chrony && fait "Heure prise sur forge."
   fi
-  [[ "$2" == forge ]] && sauvegarde_forge
+  # B92 : « [[ forge ]] && … » en dernière ligne rendait 1 pour doc et dev : set -e arrêtait l’installation sans message.
+  if [[ "$2" == forge ]]; then sauvegarde_forge; fi
 }
 
 # Cartes NVIDIA réservées à vfio-pci, tout de suite et à chaque démarrage. Proxmox 9 active l’IOMMU Intel par défaut.
@@ -1731,9 +1797,19 @@ creer_vm() {  # rôle bundle
   sockets=$(lscpu | awk -F: '/^Socket\(s\)/ {gsub(/ /,"",$2); print $2}')
   if [[ "$role" == forge ]]; then mem=$((HIBOU_RAM_FORGE * 1024)); coeurs="$HIBOU_CPU_FORGE"; sockets=1
   else
-    # Par défaut tout l’hôte moins 16 Go et 4 fils ; HIBOU_RAM_GPU (Go) et HIBOU_CPU_GPU pour un hôte partagé (essais).
-    mem=$(( ${HIBOU_RAM_GPU:-0} > 0 ? HIBOU_RAM_GPU * 1024 : $(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo) - 16384 ))
-    coeurs=$(( ${HIBOU_CPU_GPU:-0} > 0 ? HIBOU_CPU_GPU / sockets : ($(nproc) - 4) / sockets ))
+    # Par défaut tout l’hôte moins 16 Go et 4 fils ; HIBOU_RAM_GPU (Go) et HIBOU_CPU_GPU pour imposer une valeur.
+    # Hôte partagé (un seul serveur) : forge déduite si elle y tourne, puis le reste divisé entre doc et dev s’ils y sont tous les deux.
+    # Sans cela, doc et dev demandaient chacune « tout l’hôte » et la seconde ne démarrait pas.
+    local total part=1 fils
+    total=$(( $(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo) - 16384 )); fils=$(( $(nproc) - 4 ))
+    qm status "$HIBOU_VMID_FORGE" >/dev/null 2>&1 && total=$(( total - HIBOU_RAM_FORGE * 1024 ))
+    deploie doc && deploie dev && [[ "$HIBOU_IP_PVE_DOC" == "$HIBOU_IP_PVE_DEV" ]] && part=2
+    mem=$(( ${HIBOU_RAM_GPU:-0} > 0 ? HIBOU_RAM_GPU * 1024 : total / part ))
+    # Fils partagés sans risque (contrairement à la mémoire) : 4 au moins par VM, même sur un petit hôte.
+    fils=$(( fils / part )); (( fils >= 4 )) || fils=$(( $(nproc) < 4 ? $(nproc) : 4 ))
+    coeurs=$(( ${HIBOU_CPU_GPU:-0} > 0 ? HIBOU_CPU_GPU / sockets : fils / sockets ))
+    (( coeurs > 0 )) || coeurs=1
+    (( part == 1 )) || note "doc et dev sur le même hôte : $(( mem / 1024 )) Go et $(( coeurs * sockets )) fils chacune."
   fi
   local net="virtio,bridge=$HIBOU_PONT${HIBOU_VLAN:+,tag=$HIBOU_VLAN}" pfx="${HIBOU_RESEAU#*/}"
   # Démarrage sécurisé désactivé (pre-enrolled-keys=0) : le module NVIDIA compilé par DKMS n’est pas signé.
@@ -1749,8 +1825,9 @@ creer_vm() {  # rôle bundle
     --nameserver "$HIBOU_IP_FORGE" --searchdomain "$DOMAINE" >/dev/null
   rm -f "$cles"
   if [[ "$role" != forge ]]; then
-    local i=0 slot
-    for slot in $(lspci -Dmm -d 10de: | awk '{print $1}' | sed 's/\.[0-7]$//' | sort -u); do
+    local i=0 slot voulu
+    voulu=$(cartes_du_role "$role")   # B88 : à la création aussi, sinon la VM prenait toutes les cartes de l’hôte
+    for slot in $voulu; do
       qm set "$id" --hostpci$i "$slot,pcie=1" >/dev/null; i=$((i + 1))
     done
     fait "$i carte$( ((i > 1)) && echo s || true) passée$( ((i > 1)) && echo s || true) à la VM, toutes fonctions comprises."
@@ -1759,11 +1836,41 @@ creer_vm() {  # rôle bundle
   fait "VM $nom créée sur $st : $coeurs cœurs × $sockets, $((mem / 1024)) Go, ${disque} Go de disque, $ip."
 }
 
+# Cartes d’un rôle sur cet hôte (emplacements PCI sans fonction, séparés par des espaces).
+# Hôte à lui seul : toutes les cartes NVIDIA. doc et dev sur le même hôte : chacun les siennes, par modèle et par nombre (menu) ;
+# doc d’abord (carte de recherche, carte d’images, cartes du LLM), dev ensuite parmi les restantes. Même résultat quel que soit
+# le rôle installé en premier. Sans ce partage, les deux VM réclamaient toutes les cartes et la seconde ne démarrait pas.
+cartes_du_role() {  # rôle
+  if ! { deploie doc && deploie dev && [[ "$HIBOU_IP_PVE_DOC" == "$HIBOU_IP_PVE_DEV" ]]; }; then
+    lspci -Dmm -d 10de: | awk '{print $1}' | sed 's/\.[0-7]$//' | sort -u | paste -sd' '; return 0
+  fi
+  local slots=() noms=() pris=" " l doc="" dev=""
+  while IFS='|' read -r l n; do slots+=("${l%.*}"); noms+=("$n"); done \
+    < <(lspci -Dmm -d 10de: | awk -F'"' '$2 ~ /VGA|3D/ {sub(/ +$/, "", $1); n=$6; sub(/.*\[/, "", n); sub(/\].*/, "", n); print $1 "|" n}' | sort)
+  prendre() {  # modèle nombre → emplacements ajoutés à $choix
+    local i k=0
+    for i in "${!slots[@]}"; do
+      (( k < $2 )) || break
+      [[ "$pris" != *" ${slots[i]} "* && " ${noms[i]} " == *" $1 "* ]] || continue
+      choix+=" ${slots[i]}"; pris+="${slots[i]} "; k=$((k + 1))
+    done
+    (( k == $2 )) || erreur "Pas assez de cartes « $1 » libres sur cet hôte pour doc et dev ($k sur $2)." \
+      "Cartes vues : $(paste -sd',' <(for i in "${!slots[@]}"; do echo "${slots[i]} ${noms[i]}"; done)). Revois le menu (« Changer seulement les cartes »)."
+  }
+  local choix=""
+  (( ${HIBOU_RAG_NB:-0} == 0 )) || prendre "$HIBOU_RAG_GPU" "$HIBOU_RAG_NB"
+  (( ${HIBOU_IMG_NB:-0} == 0 )) || prendre "$HIBOU_IMG_GPU" "$HIBOU_IMG_NB"
+  prendre "$HIBOU_DOC_GPU" "$HIBOU_DOC_NB"; doc="$choix"; choix=""
+  prendre "$HIBOU_DEV_GPU" "$HIBOU_DEV_NB"; dev="$choix"
+  if [[ "$1" == doc ]]; then l="$doc"; else l="$dev"; fi
+  tr ' ' '\n' <<< "$l" | grep . | sort | paste -sd' '
+}
+
 # Cartes NVIDIA de l’hôte et cartes de la VM alignées (ajout de la deuxième RTX 6000 Ada, par exemple).
 cartes_vm() {  # rôle
   local id="HIBOU_VMID_${1^^}" voulu actuel slot i=0 k
   id="${!id}"
-  voulu=$(lspci -Dmm -d 10de: | awk '{print $1}' | sed 's/\.[0-7]$//' | sort -u | paste -sd' ')
+  voulu=$(cartes_du_role "$1")
   actuel=$(qm config "$id" | awk -F'[ ,]' '/^hostpci[0-9]+:/ {print $2}' | sort -u | paste -sd' ')
   if [[ "$voulu" == "$actuel" ]]; then note "Cartes de la VM inchangées."; return 0; fi
   etape "Cartes de la VM : ${actuel:-aucune} → $voulu"

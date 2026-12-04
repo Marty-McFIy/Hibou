@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.10 — 04/12/2026
+Détail et preuves : `JOURNAL-CORRECTIONS.md` (B87 à B93, installation neuve sur un seul serveur).
+- **Installation neuve de doc ou dev** : arrêt sans message après « Heure prise sur forge » corrigé (B92).
+- **doc et dev sur le même hôte** : mémoire partagée en deux (B87), cartes réparties par rôle dès la création des VM (B88).
+- **Téléchargement des modèles** direct, repris après coupure, empreinte vérifiée ; plus de blocage muet de `hf download` (B90) ;
+  modèle commun à doc et dev téléchargé une fois (B91) ; cache Docker vidé pendant la préparation (B89).
+- **Profil 9B dès 8 Go** pour doc et dev ; complétion 0.5B sur dev sous 12 Go (B93).
+- Validé : installation neuve complète, doc et dev ensemble sur un serveur (A400 + 2 × Quadro RTX 4000) ; essai 20 OK, diagnostic 33 OK.
+
 ## 0.9.9 — 04/12/2026
 Détail et preuves : `JOURNAL-CORRECTIONS.md` (B86, mise à jour depuis l’archive publiée).
 - **Mise à jour et nouveau pilote NVIDIA** : quand `telecharger` apporte un nouveau pilote, `mettre-a-jour doc|dev` redémarre la VM d’elle-même ;

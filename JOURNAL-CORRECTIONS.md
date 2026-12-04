@@ -892,6 +892,72 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   6 dépôts, `git fsck` de hibou-docs propre, historique arrêté à la veille de la sauvegarde (attendu). VM 211 supprimée. **Restauration prouvée.**
 - Procédure : l'agent invité sature pendant le démarrage des conteneurs (2 cœurs) ; contrôles lancés en asynchrone (`qm guest exec --synchronous 0`, puis `exec-status`).
 
+## B87 — doc et dev sur le même hôte : chacune demandait toute la mémoire
+- Constat (préparation du redéploiement, un seul serveur) : `creer_vm` donnait à doc et à dev « tout l'hôte moins 16 Go » (46 Go chacune sur 62) ;
+  la seconde VM ne pouvait pas démarrer. Seul `HIBOU_RAM_GPU` à la main évitait le problème.
+- Diff : forge déduite si elle tourne sur l'hôte ; reste divisé par deux quand doc et dev ont le même hôte Proxmox ; 4 fils au moins par VM
+  (fils partageables, mémoire non) ; message « doc et dev sur le même hôte : N Go et N fils chacune ».
+- Test (installation neuve) : « doc et dev sur le même hôte : 17 Go et 4 fils chacune » pour les deux ; forge, doc et dev en marche ensemble. **Prouvé.**
+
+## B88 — doc et dev sur le même hôte : les deux VM recevaient toutes les cartes
+- Constat : `cartes_vm` passait toutes les cartes NVIDIA de l'hôte à la VM du rôle ; deux VM ne peuvent pas avoir la même carte.
+- Diff : `cartes_du_role` : hôte partagé → doc prend sa carte de recherche, sa carte d'images puis ses cartes de LLM (modèle et nombre du menu),
+  dev ensuite parmi les restantes ; résultat identique quel que soit l'ordre d'installation ; refus clair s'il en manque. Hôte seul : toutes, comme avant.
+- Test à blanc (A400 + 2 × Quadro RTX 4000) : doc → 02:00 et 03:00, dev → 04:00 ; dev avec 2 cartes → « Pas assez de cartes « Quadro RTX 4000 » libres (1 sur 2) » ;
+  hôtes séparés → toutes. Réel (installation neuve, après la suite plus bas) : doc 02:00 + 03:00, dev 04:00, les deux VM démarrées. **Prouvé.**
+
+## B89 — `telecharger` : le cache Docker remplissait le disque de la VM de préparation
+- Constat (bundle neuf du redéploiement) : « no space left on device » à l'étape Images ; anciennes images de priorite, relecteur et autres
+  gardées par Docker après chaque préparation (10,4 Go récupérés par `docker image prune -a -f`).
+- Diff : `docker image prune -f` avant et après l'étape Images ; note si la racine Docker a moins de 25 Go libres.
+- Test : étape Images relancée, terminée, disque de la VM de préparation à 66 %. **Prouvé.**
+
+## B90 — `telecharger` : les téléchargements de modèles se figeaient ou se traînaient
+- Constat (bundle neuf du redéploiement) : `hf download` de Qwen3.5-9B arrêté à 4,7 Go, connexion ouverte, rien reçu pendant 27 min, aucune erreur.
+  Puis complétion 1.5B à 0,1 Mo/s par `hf`, quand `curl` sur la même adresse faisait 4,8 Mo/s. Chaque relance de `hf` repartait de zéro
+  (nouveau `.incomplete` au nom aléatoire) ; désactiver Xet (`HF_HUB_DISABLE_XET=1`) ôte le blocage mais pas la lenteur ni la reprise.
+- Contournement le jour même : surveillance de `hf` (relance si immobile 5 min) ; complétion téléchargée par `curl` et vérifiée à la main.
+- Diff final : `modele_direct` remplace `hf download` : liste des fichiers et de leurs sha256 par l'API Hugging Face, `curl -C -` (reprise),
+  coupé sous 50 ko/s pendant 2 min, 10 essais, empreinte vérifiée avant de garder le fichier ; fichier déjà là à la bonne taille gardé.
+  Fichiers `.gguf` ou `.safetensors` du dossier qui ne sont pas dans la liste (complétion 1.5B remplacée par la 0.5B, même motif) : retirés.
+- Test de la fonction (hôte, Qwen2.5-Coder 0.5B, 531 Mo) : coupure volontaire à 231 Mo → reprise à partir de 231 Mo, empreinte bonne ;
+  relance : rien à faire (1 s) ; motif sans fichier et révision inconnue : erreur en une ligne ; fichier partiel altéré : empreinte fausse,
+  fichier effacé, message ; ancien fichier 1.5B et fichier étranger retirés, seul le 0.5B reste.
+- Test réel : `HIBOU_PARTIES=modeles telecharger` sur le bundle neuf (VM de préparation) : 5 modèles reconnus sans retéléchargement, ancienne complétion 1.5B
+  retirée, bundle refait en 3 min 27 s ; bundle de l'hôte resynchronisé, empreintes vérifiées. **Prouvé.**
+
+## B91 — `telecharger` : même modèle téléchargé deux fois pour doc et dev
+- Constat : profils doc 3 et dev 4 sur 8 Go = même fichier `Qwen3.5-9B-UD-Q4_K_XL.gguf` (5,97 Go) ; dev le retéléchargeait (0,5 Mo/s ce jour-là, ~1 h).
+- Diff : avant le téléchargement, les fichiers voulus déjà présents sous le même alias d'un autre rôle sont copiés (`cp --reflink=auto`) ;
+  `modele_direct` (B90) les garde (bonne taille ; vérifiés à leur arrivée).
+- Test (à la main, même opération) : fichier copié, empreinte identique à celle publiée, accepté sans retéléchargement. **Prouvé**
+  (passage réel de `telecharger` avec le code : 9B de dev gardé, voir B90).
+
+## B92 — Installation neuve de doc ou dev : arrêt muet après « Heure prise sur forge »
+- Constat (redéploiement) : `installer doc` s'arrête (rc 1) sans message à la fin de la supervision de l'hôte.
+  Cause : dernière ligne de la fonction `[[ "$2" == forge ]] && sauvegarde_forge`, qui rend 1 pour doc et dev ; `set -e` arrête tout.
+  Les installations précédentes de doc et dev dataient d'avant cette ligne ; les mises à jour ne passent pas par là.
+- Diff : `if [[ "$2" == forge ]]; then sauvegarde_forge; fi`.
+- Test : relance de `installer doc` puis `installer dev` : allés au bout (16,5 et 19 min). **Prouvé.**
+
+## B88 (suite) — à la création, la VM prenait encore toutes les cartes
+- Constat (lecture du code pendant B92) : `cartes_du_role` n'était utilisé qu'en mise à jour (`cartes_vm`) ; `creer_vm` passait toutes les cartes NVIDIA.
+  dev, créée après doc, n'aurait pas pu démarrer.
+- Diff : `creer_vm` passe `cartes_du_role "$role"`.
+- Test : installation neuve, voir B88. **Prouvé.**
+
+## B93 — Profil 9B sur cartes de 8 Go (doc et dev sur le même hôte)
+- Constat (redéploiement : doc = A400 + 1 Quadro RTX 4000, dev = 1 Quadro RTX 4000) : le 9B était réservé aux cartes de 12 Go et plus.
+  Mesures : doc 9B en 32k = 6,06 Go sur 8 (recherche sur l'A400 : 1,6 Go sur 4) ; dev 9B en 64k = 6,8 Go, mais la complétion 1.5B
+  (1,6 Go de poids + ~0,3 Go par processus) ne démarre pas (« cudaMalloc failed: out of memory »), même avec le 9B en 32k (il manque ~120 Mo).
+- Diff : seuil du profil 9B abaissé à 8 Go pour doc et dev ; sur dev, complétion Qwen2.5-Coder 0.5B Q8 quand la mémoire du LLM est sous 12 Go
+  (1.5B gardée au-dessus). Bundle d'essai mis à jour à la main (modèle, versions.lock, MANIFEST, SHA256SUMS).
+- Test (`mettre-a-jour dev`) : 9B et complétion chargés ensemble, 7,52 Go sur 8 ; pic 7,53 Go avec un prompt de 15 000 tokens ;
+  complétion 116 à 400 ms (premier appel à froid 2,6 s), 9B 44 à 50 tok/s. **Prouvé.**
+- Installation neuve complète : forge 27 min, doc 16,5 min, dev 19 min ; doc et dev en marche en même temps (17 Go, 4 fils chacune ;
+  cartes 02:00 + 03:00 pour doc, 04:00 pour dev). Essai : 20 contrôles OK ; diagnostic : 33 OK.
+- Remarque : juste après `mettre-a-jour dev`, quelques requêtes d'Open WebUI vers le 9B de dev ont fait attendre (12 à 30 s) ; au calme, 0,5 s.
+
 ## Écarts de charte non corrigés (décision ou limite)
 - Open WebUI : « Connectez-vous à Hibou (Open WebUI) » : la mention « (Open WebUI) » est imposée par sa licence ; textes français au vouvoiement (« Comment puis-je vous aider aujourd'hui ? »),
   compilés dans des fichiers JavaScript au nom changeant à chaque version : non modifiés (bricolage fragile).

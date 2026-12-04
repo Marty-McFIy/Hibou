@@ -99,6 +99,8 @@ Sur l’hôte des cartes doc, puis sur celui des cartes dev :
 ```
 
 Un hôte partagé avec d’autres VM : limite la VM GPU avec `HIBOU_RAM_GPU=<Go> HIBOU_CPU_GPU=<fils>`.
+doc et dev sur le même hôte Proxmox : la mémoire restante (forge déduite si elle y tourne) est partagée en deux, et chaque VM ne reçoit
+que ses cartes : doc prend sa carte de recherche, sa carte d’images et ses cartes de LLM (modèle et nombre du menu), dev les suivantes.
 À la fin, le script vérifie `nvidia-smi`, l’API du serveur, et lance une première évaluation des modèles.
 
 Si doc est installé après forge (cas normal), relance une fois `./hibou mettre-a-jour forge` : la base

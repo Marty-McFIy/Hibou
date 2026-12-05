@@ -12,7 +12,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Fonctionnalité | Détail | État |
 | --- | --- | --- |
 | Menu unique | Réseau, VM, cartes de chaque serveur, profil de modèles, miroir, administrateur, utilisateurs par ordre de priorité, phrase de passe | Validé |
-| Profils selon la mémoire vidéo | dev : ≥ 4, 8, 24, 48, 90 Go ; doc : ≥ 4, 8, 24, 48 Go. Le profil conseillé suit la mémoire totale (plusieurs cartes s’additionnent) | Validé (4 et 8 Go, et 16 Go sur deux cartes), à valider au-delà |
+| Paliers selon la mémoire vidéo | dev et doc : 4, 8, 16, 24, 32, 48, 64, 96 et 128 Go (Qwen3.5, Qwen3.8 27B, Qwen4 35B-A3B, Qwen3.8-Flash-Next). Le palier conseillé suit la mémoire totale (plusieurs cartes s’additionnent) ; anciens bundles convertis d’office | Validé à 4 et 8 Go (une ou deux cartes) ; paliers 16 Go et plus dimensionnés d’après la taille des poids, à valider sur le matériel |
 | Tout ce qui sert à l’installation | Paquets Ubuntu et Proxmox, image cloud Ubuntu, 14 images Docker figées par empreinte, images construites localement, modèles Hugging Face, pilote NVIDIA figé | Validé |
 | Miroir de dépendances | Paquets pip (plusieurs versions de Python, dont toujours celle de l’agent), npm, dépôts git, images Docker, publiés dans Forgejo | Validé |
 | Versions figées | `versions.lock` : empreinte de chaque image, version d’OpenCode, révision de chaque modèle, modules d’export | Validé |

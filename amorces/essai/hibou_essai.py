@@ -26,8 +26,11 @@ def resultat(etat, libelle, detail=""):
 
 
 def page(u, data=None):
+    # Formulaires : Forgejo 14 et plus protègent du CSRF par Sec-Fetch-Site / Origin, plus de champ _csrf (gardé s'il existe).
+    o = urllib.parse.urlsplit(u)
+    h = {"Origin": f"{o.scheme}://{o.netloc}", "Sec-Fetch-Site": "same-origin"} if data else {}
     try:
-        r = op.open(u, data=urllib.parse.urlencode(data).encode() if data else None, timeout=60)
+        r = op.open(urllib.request.Request(u, data=urllib.parse.urlencode(data).encode() if data else None, headers=h), timeout=60)
         return r.geturl(), r.read().decode(errors="replace")
     except urllib.error.HTTPError as e:
         return e.geturl(), e.read().decode(errors="replace")
@@ -49,8 +52,8 @@ def forgejo(m, p, corps=None):
 t = time.time()
 url, html = page(f"{CHAT}/oauth/oidc/login")
 if "/user/login" in url:
-    csrf = re.search(r'name="_csrf" value="([^"]+)"', html).group(1)
-    url, html = page(url, {"_csrf": csrf, "user_name": COMPTE, "password": MDP})
+    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
+    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
 if "/login/oauth/grant" in html:
     champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
     champs["granted"] = "true"

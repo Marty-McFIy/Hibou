@@ -6,7 +6,7 @@
   <h1>HIBOU</h1>
   <p><strong>Deux IA locales, documentation et développement, installées d’un seul script dans un réseau sans Internet.</strong></p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.12-F2B544" alt="Version 0.9.12"></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.13-F2B544" alt="Version 0.9.13"></a>
     <a href="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml"><img src="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml/badge.svg" alt="Contrôles"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/Proxmox%20VE-9-0F1420" alt="Proxmox VE 9">
@@ -54,6 +54,7 @@
 
 | Version | Date | Contenu | Notes |
 | --- | --- | --- | --- |
+| `v0.9.13` | 05/12/2026 | paliers de 4 à 128 Go (Qwen4 35B-A3B, Qwen3.8-Flash-Next) ; Forgejo 17, Grafana 13 et autres images à jour ; pilote NVIDIA réellement figé | [notes](docs/notes-de-version/v0.9.13.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.12` | 05/12/2026 | relecteur qui rend toujours un avis ; titres en français ; rédacteurs qui suivent ton gabarit ; cartes détaillées au diagnostic ; manuel PDF | [notes](docs/notes-de-version/v0.9.12.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.11` | 05/12/2026 | tâches de fond du chat sur doc (agent de dev plus réactif) ; évaluations parallèles ; téléchargement plafonné par passage | [notes](docs/notes-de-version/v0.9.11.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.10` | 04/12/2026 | doc et dev sur un même serveur ; installation neuve corrigée ; modèles téléchargés avec reprise ; 9B dès 8 Go | [notes](docs/notes-de-version/v0.9.10.md) · [preuves](JOURNAL-CORRECTIONS.md) |
@@ -87,13 +88,21 @@ modèle de code) ou les deux.
 
 Le profil de modèles suit la mémoire vidéo du serveur (plusieurs cartes s’additionnent) :
 
-| Mémoire vidéo | dev | doc |
-| --- | --- | --- |
-| ≥ 4 Go | Qwen3.5 4B, 32k + complétion 1.5B (processeur) | Qwen3.5 4B, vision, 8k |
-| ≥ 8 Go | Qwen3.5 9B, 64k + complétion 1.5B (0.5B sous 12 Go) | Qwen3.5 9B, 32k |
-| ≥ 24 Go | Qwen3.8 27B Q4, 64k + complétion 3B | Gemma 4 26B Q4 (64k) ou Qwen3.8 27B Q4 (32k), vision |
-| ≥ 48 Go | Qwen3-Coder-Next Q3 ou Qwen3.8 27B Q8 + complétion 7B | Gemma 4 26B Q8 ou Qwen3.8 27B Q8, vision, 128k |
-| ≥ 90 Go | Qwen3-Coder-Next Q6 (256k) ou Qwen3.8 27B Q8 + complétion 7B | — |
+| Mémoire vidéo | dev | doc | Mémoire système en plus |
+| --- | --- | --- | --- |
+| 4 Go | Qwen3.5 4B (32k) + complétion 1.5B sur le processeur | Qwen3.5 4B (8k), vision | — |
+| 8 Go | Qwen3.5 9B (64k) + complétion 0.5B (1.5B dès 12 Go) | Qwen3.5 9B (32k) | — |
+| 16 Go | Qwen3.8 27B IQ3 (48k) + complétion 0.5B | Qwen3.8 27B IQ3 (32k), vision | — |
+| 24 Go | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k), vision | 12 Go |
+| 32 Go | Qwen4 35B-A3B Q4 (128k) + complétion 3B | Qwen4 35B-A3B Q5 (128k), vision | 12 à 16 Go |
+| 48 Go | Qwen4 35B-A3B Q8 (128k) ou Qwen3.8 27B Q8 + complétion 3B | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
+| 64 Go | Qwen3.8-Flash-Next Q3 (128k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q3 (128k), vision | 30 Go |
+| 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
+| 128 Go | Qwen3.8-Flash-Next Q4 (512k) ou Qwen4 35B-A3B Q8 + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
+
+Le palier conseillé est le plus grand qui tient dans la mémoire vidéo totale. Qwen4 et Qwen3.8-Flash-Next gardent leur table
+de n-grammes (engram) dans la mémoire système de la VM, pas sur la carte : prévois cette RAM en plus (l’installation prévient
+si la VM n’en a pas assez).
 
 ## Installer
 
@@ -155,7 +164,7 @@ Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/instal
 | **Manuel** | [Manuel Hibou (PDF)](docs/Hibou-manuel.pdf) · [source Markdown](docs/manuel/Hibou-manuel.md) |
 | **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.9.12) |
 | **Installer** | [Installation pas à pas](docs/installation.md) · [Mise en production et cluster](docs/mise-en-production.md) |
-| **Versions** | [Notes 0.9.12](docs/notes-de-version/v0.9.12.md) · [Notes 0.9.11](docs/notes-de-version/v0.9.11.md) · [Notes 0.9.10](docs/notes-de-version/v0.9.10.md) · [Notes 0.9.9](docs/notes-de-version/v0.9.9.md) · [Notes 0.9.8](docs/notes-de-version/v0.9.8.md) · [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](JOURNAL-CORRECTIONS.md) |
+| **Versions** | [Notes 0.9.13](docs/notes-de-version/v0.9.13.md) · [Notes 0.9.12](docs/notes-de-version/v0.9.12.md) · [Notes 0.9.11](docs/notes-de-version/v0.9.11.md) · [Notes 0.9.10](docs/notes-de-version/v0.9.10.md) · [Notes 0.9.9](docs/notes-de-version/v0.9.9.md) · [Notes 0.9.8](docs/notes-de-version/v0.9.8.md) · [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](JOURNAL-CORRECTIONS.md) |
 | **Charte** | [Charte graphique](charte/LISEZMOI.md) |
 | **Contribuer** | [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md) |
 

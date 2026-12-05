@@ -5,7 +5,7 @@
 - **Hors ligne.** Aucune VM Hibou ne sort sur Internet. Tout ce qui sert entre par un bundle préparé sur une machine
   connectée, vérifié par empreintes, aux versions figées (`versions.lock`).
 - **Un script.** `hibou` prépare, installe, met à jour, configure, évalue. Pas d’étape manuelle dans les VM.
-- **Indépendant du matériel.** Le profil de modèles suit la mémoire vidéo de chaque serveur, de 4 Go à plus de 90 Go,
+- **Indépendant du matériel.** Le profil de modèles suit la mémoire vidéo de chaque serveur, de 4 Go à 128 Go,
   une ou plusieurs cartes. Les réglages propres à un site passent par le menu ou des variables, jamais par le script.
 - **Humain dans la boucle.** Les IA proposent (pull request), une personne relit et fusionne.
 

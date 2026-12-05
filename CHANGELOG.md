@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.13 — 05/12/2026
+Détail et preuves : `JOURNAL-CORRECTIONS.md` (N7, B101 à B104).
+- **Paliers de mémoire vidéo** 4, 8, 16, 24, 32, 48, 64, 96 et 128 Go pour doc et dev : Qwen3.5 (4 et 8 Go), Qwen3.8 27B (16 Go), Qwen4 35B-A3B
+  (24 à 48 Go), Qwen3.8-Flash-Next (64 à 128 Go). Gemma 4 et Qwen3-Coder-Next retirés. Anciens bundles convertis d’office (N7).
+- Mémoire système demandée par Qwen4 et Flash-Next (table de n-grammes) indiquée au menu et vérifiée à la création des VM.
+- Cartes ajoutées au menu : RTX PRO 5000, 4500 et 4000 Blackwell, RTX A5000, L4.
+- **Images à jour** : Forgejo 17, runner 13, Grafana 13, Prometheus 3.16, Alertmanager 0.35, node-exporter 1.13, ntfy 2.38, oauth2-proxy 7.15,
+  gpu-exporter 1.19 (la 2.0 exige AVX2, B103) ; pilote NVIDIA 620.70.10.
+- `telecharger` lancé depuis le bundle n’efface plus la charte ni les amorces (B101). Version du pilote NVIDIA enfin respectée par apt 3.2 (B102).
+- Essai compatible avec la protection CSRF de Forgejo 14 et plus (B104).
+
 ## 0.9.12 — 05/12/2026
 Détail et preuves : `JOURNAL-CORRECTIONS.md` (B97 à B100, N6).
 - **Relecteur** : raisonnement coupé, il rend toujours un avis ; un avis vide est signalé comme un échec (B97). Compression : résumé vide refusé.

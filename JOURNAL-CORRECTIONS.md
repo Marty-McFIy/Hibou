@@ -1074,3 +1074,48 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 ## Mise à jour depuis l'archive publiée (2026-12-04)
 - Archive `v0.9.8` téléchargée depuis GitHub sur la VM de préparation, empreinte vérifiée ; `telecharger` complet (rien sauté) : 19 min 41 s, bundle 25 Go ;
   `mettre-a-jour forge` 20 min 53 s sans erreur ; `mettre-a-jour doc` : B86 trouvé, corrigé (0.9.9), relancé avec succès ; essai 18 OK, diagnostic 25 OK.
+
+## 0.9.13 — paliers de 4 à 128 Go, bundle entièrement rafraîchi (2026-12-05, demandé par l'utilisateur)
+
+### N7 — Paliers de mémoire vidéo : 4, 8, 16, 24, 32, 48, 64, 96, 128 Go
+- Demande : paliers 4/8/16/24/32/48/64/96/128 Go, modèles du moment (Qwen4 35B-A3B, Qwen3.8-Flash-Next, Qwen3.8 27B), Gemma 4 et Qwen3-Coder-Next retirés.
+- Diff : `profil()` indexé par le palier en Go ; `config.env` garde `HIBOU_PROFIL_DEV/DOC` en Go avec `HIBOU_PALIERS=1` ; ancien numéro de ligne converti
+  par `palier_de` (dev 1→96, 2→48, 3→24, 4→8, 5→4 ; doc 1→48, 2→24, 3→8, 4→4) et réécrit par `questions_nouvelles`. Tables de n-grammes (engram) de Qwen4
+  et Flash-Next en mémoire système (`-ot per_layer_token_embd=CPU`) ; RAM indiquée au menu, avertissement à la création de la VM si elle manque.
+  Décodage spéculatif proposé seulement au palier 48 Go (27B en second modèle). Cartes ajoutées au menu : RTX PRO 5000/4500/4000 Blackwell, RTX A5000, L4.
+- Dimensionnement : taille réelle des poids sur Hugging Face + cache q8 (Qwen4 : 10 couches d'attention à 2 têtes KV, ~10 Ko/token) + ~1 Go de marge.
+- llama.cpp du bundle (llama-swap rafraîchi) : postérieur à la fusion du support Qwen4.
+- Test : autotest (40 lignes de modèles) ; migration réelle du bundle d'essai : « Serveur dev : palier 8 Go … », « Serveur doc : palier 8 Go … », modèles inchangés.
+  **Prouvé pour 4 et 8 Go** ; paliers 16 Go et plus non essayés faute de matériel (2 × 8 Go au plus sur l'hôte d'essai).
+
+### B101 — `telecharger` lancé depuis le bundle efface la charte et les amorces
+- Symptôme : seconde passe arrêtée sur « Je ne trouve pas la charte dans …/charte ».
+- Cause : `rm -rf $SORTIE/charte $SORTIE/amorces` puis `cp` depuis le dossier du script, qui est le même : source effacée, copie en échec silencieux (`&&`).
+- Diff : rien à copier si source et destination sont le même dossier ; sinon copie dans `.nouveau` puis remplacement.
+- Test : passe finale relancée depuis le bundle : « Bundle prêt », charte et amorces présentes. **Prouvé.**
+
+### B102 — Pilote NVIDIA : la version figée n'était pas respectée
+- Symptôme : `NVIDIA_VERSION=620.70.06` mais 620.70.10 dans le bundle et les VM ; « W: Did not understand pin type version » pendant `telecharger`.
+- Cause : apt 3.2 (Ubuntu 26.04) ignore un épinglage de version sur `Package: *`.
+- Diff : épinglage limité à `nvidia-* libnvidia-* xserver-xorg-video-nvidia*` (préparation et VM) ; version passée à 620.70.10 (la plus récente).
+- Test : conteneur Ubuntu 26.04 + dépôt CUDA : candidat 620.70.06 avec la nouvelle règle (620.70.10 avec l'ancienne) ; seconde passe sans avertissement. **Prouvé.**
+
+### B103 — gpu-exporter 2.0 refuse de démarrer sur un Xeon sans AVX2
+- Symptôme : `mettre-a-jour doc` : « Service(s) qui redémarrent en boucle : gpu-exporter » ; journal « CPU ISA level is lower than required ».
+- Cause : la 2.0 est un binaire cgo (NVML) lié à une glibc qui exige x86-64-v3.
+- Diff : figé en 1.19.0 (dernière 1.x, statique).
+- Test : sur ce processeur, 1.19.0 démarre, 2.0.0 non ; `mettre-a-jour doc` rc=0 ; Prometheus reçoit `nvidia_smi_*` de doc (2 cartes) et dev (1). **Prouvé.**
+
+### B104 — Essai : connexion impossible avec Forgejo 17
+- Symptôme : « Script d'essai (arrêté avant la fin) », `re.search(... _csrf ...)` vide.
+- Cause : depuis Forgejo 14, protection CSRF par Fetch Metadata (`Sec-Fetch-Site`, `Origin`) : plus de champ `_csrf` dans les formulaires.
+- Diff (`hibou_essai.py`) : `_csrf` facultatif ; formulaires envoyés avec `Origin` et `Sec-Fetch-Site: same-origin`.
+- Test : essai 20 OK en 5 min. **Prouvé.**
+
+### Mise à jour complète
+- `telecharger` avec `HIBOU_ACTUALISER=tout` (VM de préparation) : 12 min 49 s, puis passes `apt,images` et `images`. Images montées : Forgejo 13 → 17.0.2,
+  runner 11 → 13.3.0, Grafana 12.1 → 13.3.2 (image `grafana/grafana`), Prometheus 3.5 → 3.16, Alertmanager 0.28 → 0.35, node-exporter 1.9 → 1.13,
+  ntfy 2.13 → 2.38, oauth2-proxy 7.12 → 7.15, gpu-exporter 1.3 → 1.19 ; llama-swap rafraîchi. Modèles, Open WebUI et OpenCode déjà au plus récent.
+- Sauvegarde de forge avant le saut de Forgejo (vzdump, 3 min 40). `mettre-a-jour` forge 21 min (migrations Forgejo sans erreur, runner réenregistré),
+  doc 5 min, dev 8 min. Essai 20 OK, diagnostic 32 OK.
+- Reste : bundle des R730 et SSD à refaire avec 0.9.13 ; ComfyUI (base PyTorch) non rafraîchi, non utilisé à l'essai.

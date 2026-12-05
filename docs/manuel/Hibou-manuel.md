@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.9.12"
+version: "0.9.13"
 date: "05/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.9.12**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.9.13**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -83,13 +83,21 @@ VM ne reçoit que ses cartes.
 
 Le profil suit la mémoire vidéo de chaque serveur ; plusieurs cartes identiques s’additionnent.
 
-| Mémoire vidéo | dev | doc |
-| --- | --- | --- |
-| ≥ 4 Go | Qwen3.5 4B (32k) + complétion 1.5B sur le processeur | Qwen3.5 4B (8k), vision |
-| ≥ 8 Go | Qwen3.5 9B (64k) + complétion 1.5B (0.5B sous 12 Go) | Qwen3.5 9B (32k) |
-| ≥ 24 Go | Qwen3.8 27B Q4 (64k) + complétion 3B | Gemma 4 26B Q4 (64k) ou Qwen3.8 27B Q4 (32k), vision |
-| ≥ 48 Go | Qwen3-Coder-Next Q3 (64k) ou Qwen3.8 27B Q8 (128k) + complétion 7B | Gemma 4 26B Q8 ou Qwen3.8 27B Q8 (128k), vision |
-| ≥ 90 Go | Qwen3-Coder-Next Q6 (256k) ou Qwen3.8 27B Q8 (128k) + complétion 7B | — |
+| Mémoire vidéo | dev | doc | Mémoire système en plus |
+| --- | --- | --- | --- |
+| 4 Go | Qwen3.5 4B (32k) + complétion 1.5B sur le processeur | Qwen3.5 4B (8k), vision | — |
+| 8 Go | Qwen3.5 9B (64k) + complétion 0.5B (1.5B dès 12 Go) | Qwen3.5 9B (32k) | — |
+| 16 Go | Qwen3.8 27B IQ3 (48k) + complétion 0.5B | Qwen3.8 27B IQ3 (32k), vision | — |
+| 24 Go | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k), vision | 12 Go |
+| 32 Go | Qwen4 35B-A3B Q4 (128k) + complétion 3B | Qwen4 35B-A3B Q5 (128k), vision | 12 à 16 Go |
+| 48 Go | Qwen4 35B-A3B Q8 (128k) ou Qwen3.8 27B Q8 + complétion 3B | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
+| 64 Go | Qwen3.8-Flash-Next Q3 (128k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q3 (128k), vision | 30 Go |
+| 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
+| 128 Go | Qwen3.8-Flash-Next Q4 (512k) ou Qwen4 35B-A3B Q8 + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
+
+Le palier conseillé est le plus grand qui tient dans la mémoire vidéo totale. Qwen4 et Qwen3.8-Flash-Next gardent leur table
+de n-grammes (engram) dans la mémoire système de la VM, pas sur la carte : prévois cette RAM en plus (l’installation prévient
+si la VM n’en a pas assez).
 
 Sur doc, une **petite carte en plus** (4 à 8 Go, « carte de recherche ») porte les embeddings et le reranker : les
 réponses sourcées gagnent en précision sans ralentir le LLM.
@@ -317,7 +325,7 @@ tes titres, dans l’ordre, et remplit tes tableaux. Ce qui manque est marqué �
 ![Compte rendu d’incident rédigé sur un gabarit fourni dans la demande](../captures/0.9.12/chat-gabarit.png)
 
 Tu peux aussi joindre des fichiers (Word, Excel, PowerPoint, PDF) : le modèle les lit. Les images ne sont lues que
-si le modèle de doc a la vision (profils 4 Go, et 24 Go et plus ; pas le profil 8 Go).
+si le modèle de doc a la vision (paliers 4 Go, et 16 Go et plus ; pas le palier 8 Go).
 
 ## Schémas et images
 

@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.9.12"
+VERSION_HIBOU="0.9.13"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -17,7 +17,8 @@ DOMAINE="${HIBOU_DOMAINE:-hibou.lan}"
 UBUNTU_SUITE="resolute"            # Ubuntu 26.04
 UBUNTU_VERSION="26.04"
 DEBIAN_SUITE="trixie"              # Debian 13, base de Proxmox VE 9
-NVIDIA_VERSION="620.70.06"         # version exacte, la même dans les VM doc et dev
+NVIDIA_VERSION="620.70.10"         # version exacte, la même dans les VM doc et dev
+# Épinglage limité aux paquets NVIDIA : avec « Package: * », apt 3.2 (Ubuntu 26.04) ignore la version demandée et prend la dernière.
 NVIDIA_UBUNTU="https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2604/x86_64"
 NVIDIA_CTK="https://nvidia.github.io/libnvidia-container/stable/deb/amd64"
 IMAGE_CLOUD="ubuntu-${UBUNTU_VERSION}-server-cloudimg-amd64.img"
@@ -36,18 +37,18 @@ SMARTCTL_EXPORTER="0.14.0"         # absent de Debian 13 : binaire officiel pris
 declare -A IMAGES=(
   [llama-swap]="ghcr.io/mostlygeek/llama-swap:cuda"
   [open-webui]="ghcr.io/open-webui/open-webui:main"
-  [forgejo]="codeberg.org/forgejo/forgejo:13"
+  [forgejo]="codeberg.org/forgejo/forgejo:17"
   [caddy]="docker.io/library/caddy:2"
   [registry]="docker.io/library/registry:2"
-  [oauth2-proxy]="quay.io/oauth2-proxy/oauth2-proxy:v7.12.0"   # à vérifier : dernière v7 stable
-  [forgejo-runner]="code.forgejo.org/forgejo/runner:11"          # à vérifier : dernière version majeure
-  [prometheus]="quay.io/prometheus/prometheus:v3.5.0"
-  [alertmanager]="quay.io/prometheus/alertmanager:v0.28.1"
-  [grafana]="docker.io/grafana/grafana-oss:12.1.0"
+  [oauth2-proxy]="quay.io/oauth2-proxy/oauth2-proxy:v7.15.6"
+  [forgejo-runner]="code.forgejo.org/forgejo/runner:13"
+  [prometheus]="quay.io/prometheus/prometheus:v3.16.0"
+  [alertmanager]="quay.io/prometheus/alertmanager:v0.35.1"
+  [grafana]="docker.io/grafana/grafana:13.3.2"   # édition libre ; grafana-oss, ancien nom, est en retard (13.0)
   [uptime-kuma]="docker.io/louislam/uptime-kuma:2"
-  [ntfy]="docker.io/binwiederhier/ntfy:v2.13.0"
-  [node-exporter]="quay.io/prometheus/node-exporter:v1.9.1"
-  [gpu-exporter]="docker.io/utkuozdemir/nvidia_gpu_exporter:1.3.2"
+  [ntfy]="docker.io/binwiederhier/ntfy:v2.38.3"
+  [node-exporter]="quay.io/prometheus/node-exporter:v1.13.1"
+  [gpu-exporter]="docker.io/utkuozdemir/nvidia_gpu_exporter:1.19.0"   # 2.x : binaire cgo qui exige AVX2 (x86-64-v3), refusé par les Xeon plus anciens
 )
 LOCALES="opencode docs-builder priorite comfyui miroir relecteur"   # images construites sur la machine connectée
 # OpenCode : version figée dans versions.lock au premier bundle (dernière publiée sur npm à ce moment-là).
@@ -61,46 +62,96 @@ CAPACITE_SUPPORT_GO="${HIBOU_SUPPORT_GO:-512}"
 
 # Cartes proposées au menu : nom tel que nvidia-smi l’affiche | mémoire (Go).
 GPUS=("RTX 6000 Ada|48" "RTX PRO 6000 Blackwell|96" "L40S|48" "RTX A6000|48" "RTX 5000 Ada|32"
+      "RTX PRO 5000 Blackwell|48" "RTX PRO 4500 Blackwell|32" "RTX PRO 4000 Blackwell|24" "RTX A5000|24" "L4|24"
       "RTX 4000 Ada|20" "RTX A4000|16" "RTX A2000 12GB|12" "Quadro RTX 4000|8" "RTX A400|4")
 
 # ─── Profils de modèles ─────────────────────────────────────────────────────
 # alias|dépôt Hugging Face|motifs|contexte|arguments llama-server
 # Un seul utilisateur par serveur : -np 1 donne tout le contexte à la requête en cours,
 # et le cache KV en q8_0 divise sa taille par deux. Tailles approchées, à valider avec hibou-eval.
-PROFILS_DEV=("≥ 90 Go : Qwen3-Coder-Next Q6 (256k) ou Qwen3.8 27B Q8 (128k), complétion 7B toujours chargée"
-             "≥ 48 Go : Qwen3-Coder-Next Q3 (64k) ou Qwen3.8 27B Q8 (128k) + complétion 7B"
-             "≥ 24 Go : Qwen3.8 27B Q4 (64k) + complétion 3B"
-             "≥ 8 Go : Qwen3.5 9B Q4 (64k) + complétion 1.5B (0.5B sous 12 Go)"
-             "≥ 4 Go : Qwen3.5 4B Q4 (32k) + complétion 1.5B sur le processeur")
-PROFILS_DEV_GO=(90 48 24 8 4)
-PROFILS_DOC=("≥ 48 Go : Gemma 4 26B Q8 (128k) ou Qwen3.8 27B Q8 (128k), vision, embeddings"
-             "≥ 24 Go : Gemma 4 26B Q4 (64k) ou Qwen3.8 27B Q4 (32k), vision, embeddings"
-             "≥ 8 Go : Qwen3.5 9B Q4 (32k), embeddings"
-             "≥ 4 Go : Qwen3.5 4B Q4 (8k), vision, embeddings sur le processeur")
-PROFILS_DOC_GO=(48 24 8 4)
+# Paliers : mémoire GPU totale du LLM (plusieurs cartes s’additionnent). La valeur gardée dans config.env (HIBOU_PROFIL_DEV,
+# HIBOU_PROFIL_DOC) est le palier en Go ; avant 0.9.13 c’était le numéro de ligne d’une liste plus courte (voir palier_de).
+# Qwen4 et Qwen3.8-Flash-Next ont une table de n-grammes (engram) gardée en mémoire système : -ot … =CPU, « + RAM » au menu.
+PROFILS_DEV=("128 Go : Qwen3.8-Flash-Next Q4 (512k) ou Qwen4 35B-A3B Q8 + complétion 7B ; 30 Go de RAM"
+             "96 Go : Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B ; 30 Go de RAM"
+             "64 Go : Qwen3.8-Flash-Next Q3 (128k) ou Qwen4 35B-A3B Q8 + complétion 3B ; 30 Go de RAM"
+             "48 Go : Qwen4 35B-A3B Q8 (128k) ou Qwen3.8 27B Q8 + complétion 3B ; 22 Go de RAM"
+             "32 Go : Qwen4 35B-A3B Q4 (128k) + complétion 3B ; 12 Go de RAM"
+             "24 Go : Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B ; 12 Go de RAM"
+             "16 Go : Qwen3.8 27B IQ3 (48k) + complétion 0.5B"
+             "8 Go : Qwen3.5 9B Q4 (64k) + complétion 0.5B (1.5B dès 12 Go)"
+             "4 Go : Qwen3.5 4B Q4 (32k) + complétion 1.5B sur le processeur")
+PROFILS_DEV_GO=(128 96 64 48 32 24 16 8 4)
+PROFILS_DOC=("128 Go : Qwen3.8-Flash-Next Q4 (512k), vision, embeddings ; 30 Go de RAM"
+             "96 Go : Qwen3.8-Flash-Next Q4 (256k), vision, embeddings ; 30 Go de RAM"
+             "64 Go : Qwen3.8-Flash-Next Q3 (128k), vision, embeddings ; 30 Go de RAM"
+             "48 Go : Qwen4 35B-A3B Q8 (256k), vision, embeddings ; 22 Go de RAM"
+             "32 Go : Qwen4 35B-A3B Q5 (128k), vision, embeddings ; 16 Go de RAM"
+             "24 Go : Qwen4 35B-A3B IQ4 (64k), vision, embeddings ; 12 Go de RAM"
+             "16 Go : Qwen3.8 27B IQ3 (32k), vision, embeddings"
+             "8 Go : Qwen3.5 9B Q4 (32k), embeddings"
+             "4 Go : Qwen3.5 4B Q4 (8k), vision, embeddings sur le processeur")
+PROFILS_DOC_GO=(128 96 64 48 32 24 16 8 4)
 
-profil() {  # rôle numéro → MODELES_ROLE, GROUPES, PRINCIPAL
+# Palier (Go) d’un rôle d’après config.env. Ancien format (sans HIBOU_PALIERS) : numéro de ligne → palier équivalent.
+palier_de() {  # rôle [valeur]
+  local v="${2-}"; [[ -n "$v" ]] || { local n="HIBOU_PROFIL_${1^^}"; v="${!n:-0}"; }
+  if [[ -z "${HIBOU_PALIERS:-}" ]]; then
+    case "$1:$v" in dev:1) v=96 ;; dev:2) v=48 ;; dev:3) v=24 ;; dev:4) v=8 ;; dev:5) v=4 ;;
+                    doc:1) v=48 ;; doc:2) v=24 ;; doc:3) v=8 ;; doc:4) v=4 ;; esac
+  fi
+  echo "$v"
+}
+libelle_profil() {  # rôle → ligne du menu de son palier
+  local -n libs="PROFILS_${1^^}" seuils="PROFILS_${1^^}_GO"; local i p; p=$(palier_de "$1")
+  for i in "${!seuils[@]}"; do [[ "${seuils[i]}" == "$p" ]] && { echo "${libs[i]}"; return; }; done; echo "$p Go"
+}
+
+profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
+  local p; p=$(palier_de "$1" "${2-}")
   local emb="qwen3-embedding|Qwen/Qwen3-Embedding-0.6B-GGUF|*Q8_0*|8192|-ngl 0 --embedding --pooling last"
   local rag="  rag: { persistent: true, swap: false, exclusive: false, members: [qwen3-embedding] }"
+  local ple="-ot per_layer_token_embd=CPU"   # table de n-grammes (engram) en mémoire système : de la RAM, pas de la mémoire vidéo
+  local q4="unsloth/Qwen4-35B-A3B-GGUF" fn="unsloth/Qwen3.8-Flash-Next-GGUF" q27="unsloth/Qwen3.8-27B-GGUF"
   # doc : raisonnement coupé sur tous les profils. Mesuré (9B, 2 × RTX 4000) : ~3 000 tokens de réflexion par réponse, même pour
   # « réponds bonjour », soit une à plusieurs minutes ; rédaction et réponses sourcées n’en ont pas besoin. dev le garde (code).
-  case "$1:$2" in
-    dev:1) MODELES_ROLE=(
-        "qwen3-coder-next|unsloth/Qwen3-Coder-Next-GGUF|*UD-Q6_K_XL*|262144|--cache-reuse 256"
-        "qwen3.8-27b|unsloth/Qwen3.8-27B-GGUF|*UD-Q8_K_XL*,*mmproj-F16*|131072|--cache-reuse 256"
+  # Tailles des poids sur la carte (Hugging Face, 2026-12-05) : Qwen4 35B-A3B IQ4_XS 20,5 Go, Q4_K_XL 24,7, Q5_K_XL 27,8, Q8_K_XL 40,5 ;
+  # Flash-Next IQ3_XXS 54,8, Q4_K_XL 82,5 ; Qwen3.8 27B IQ3_S 12,0, Q8_K_XL 31,5 ; projecteur de vision 0,9.
+  # Cache de contexte (q8) : Qwen4 n’a que 10 couches d’attention à 2 têtes KV, ~10 Ko par token (64k ≈ 0,7 Go) ; le 27B ~32 Ko.
+  # Marge gardée d’environ 1 Go par palier pour les tampons de calcul ; la vision de dev 32/48 Go reste sur doc pour tenir.
+  case "$1:$p" in
+    dev:128) MODELES_ROLE=(
+        "qwen3.8-flash-next|$fn|*UD-Q4_K_XL*|524288|--cache-reuse 256 $ple"
+        "qwen4-35b-a3b|$q4|*UD-Q8_K_XL*,*mmproj-F16*|262144|--cache-reuse 256 $ple"
         "fim|Qwen/Qwen2.5-Coder-7B-Instruct-GGUF|*q8_0.gguf|16384|")
-      GROUPES="  principal: { swap: true, exclusive: false, members: [qwen3-coder-next, qwen3.8-27b] }
+      GROUPES="  principal: { swap: true, exclusive: false, members: [qwen3.8-flash-next, qwen4-35b-a3b] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
-    dev:2) MODELES_ROLE=(
-        "qwen3-coder-next|unsloth/Qwen3-Coder-Next-GGUF|*UD-Q3_K_XL*|65536|--cache-reuse 256"   # Q4 : 49,6 Go de poids, plus que 48 Go
-        "qwen3.8-27b|unsloth/Qwen3.8-27B-GGUF|*UD-Q8_K_XL*,*mmproj-F16*|131072|--cache-reuse 256"
-        "fim|Qwen/Qwen2.5-Coder-7B-Instruct-GGUF|*q8_0.gguf|8192|")
-      GROUPES="  code: { swap: false, exclusive: true, members: [qwen3.8-27b, fim] }" ;;
-    dev:3) MODELES_ROLE=(
-        "qwen3.8-27b|unsloth/Qwen3.8-27B-GGUF|*UD-Q4_K_XL*,*mmproj-F16*|65536|--cache-reuse 256"
+    dev:96|dev:64) local q=UD-Q4_K_XL c=262144; [[ $p == 64 ]] && q=UD-IQ3_XXS c=131072
+      MODELES_ROLE=(
+        "qwen3.8-flash-next|$fn|*$q*|$c|--cache-reuse 256 $ple"
+        "qwen4-35b-a3b|$q4|*UD-Q8_K_XL*,*mmproj-F16*|262144|--cache-reuse 256 $ple"
         "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
+      GROUPES="  principal: { swap: true, exclusive: false, members: [qwen3.8-flash-next, qwen4-35b-a3b] }
+  completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
+    dev:48) MODELES_ROLE=(
+        "qwen4-35b-a3b|$q4|*UD-Q8_K_XL*|131072|--cache-reuse 256 $ple"
+        "qwen3.8-27b|$q27|*UD-Q8_K_XL*|131072|--cache-reuse 256"
+        "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
+      GROUPES="  principal: { swap: true, exclusive: false, members: [qwen4-35b-a3b, qwen3.8-27b] }
+  completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
+    dev:32) MODELES_ROLE=(
+        "qwen4-35b-a3b|$q4|*UD-Q4_K_XL*|131072|--cache-reuse 256 $ple"
+        "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
+      GROUPES="  code: { swap: false, exclusive: true, members: [qwen4-35b-a3b, fim] }" ;;
+    dev:24) MODELES_ROLE=(
+        "qwen4-35b-a3b|$q4|*UD-IQ4_XS*|65536|--cache-reuse 256 $ple"
+        "fim|ggml-org/Qwen2.5-Coder-0.5B-Q8_0-GGUF|*q8_0*|8192|")
+      GROUPES="  code: { swap: false, exclusive: true, members: [qwen4-35b-a3b, fim] }" ;;
+    dev:16) MODELES_ROLE=(
+        "qwen3.8-27b|$q27|*UD-IQ3_S*|49152|--cache-reuse 256"
+        "fim|ggml-org/Qwen2.5-Coder-0.5B-Q8_0-GGUF|*q8_0*|8192|")
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen3.8-27b, fim] }" ;;
-    dev:4) MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|65536|--cache-reuse 256")
+    dev:8) MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|65536|--cache-reuse 256")
       # Mesuré sur Quadro RTX 4000 (8 Go) : 9B en 64k = 6,8 Go ; la complétion 1.5B (1,6 Go + ~0,3 Go par processus) ne tient pas,
       # même avec le 9B en 32k. La 0.5B tient : 7,5 Go au total, pic 7,53 Go sur un prompt de 15 000 tokens, complétion 120 à 400 ms.
       if (( ${HIBOU_DEV_GO:-0} * ${HIBOU_DEV_NB:-1} < 12 )); then
@@ -109,25 +160,28 @@ profil() {  # rôle numéro → MODELES_ROLE, GROUPES, PRINCIPAL
         MODELES_ROLE+=("fim|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|*q8_0*|8192|")
       fi
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen3.5-9b, fim] }" ;;
-    dev:5) MODELES_ROLE=(
+    dev:4) MODELES_ROLE=(
         "qwen3.5-4b|unsloth/Qwen3.5-4B-GGUF|*UD-Q4_K_XL*|32768|--cache-reuse 256 --reasoning-budget 0"   # cf. doc:4 ; 32k : OpenCode prend ~8k pour ses consignes et ses outils
         "fim|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|*q8_0*|4096|-ngl 0")   # complétion sur le processeur : 4B + 1.5B Q8 dépassent 4 Go
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen3.5-4b, fim] }" ;;
-    doc:1) MODELES_ROLE=(
-        "gemma-4-26b|unsloth/gemma-4-26B-A4B-it-GGUF|*UD-Q8_K_XL*,*mmproj-F16*|131072|--reasoning-budget 0"
-        "qwen3.8-27b|unsloth/Qwen3.8-27B-GGUF|*UD-Q8_K_XL*,*mmproj-F16*|131072|--reasoning-budget 0" "$emb")
+    doc:128|doc:96|doc:64) local q=UD-Q4_K_XL c=262144; [[ $p == 128 ]] && c=524288; [[ $p == 64 ]] && q=UD-IQ3_XXS c=131072
+      MODELES_ROLE=("qwen3.8-flash-next|$fn|*$q*,*mmproj-F16*|$c|--reasoning-budget 0 $ple" "$emb")
       GROUPES="$rag" ;;
-    doc:2) MODELES_ROLE=(
-        "gemma-4-26b|unsloth/gemma-4-26B-A4B-it-GGUF|*UD-Q4_K_XL*,*mmproj-F16*|65536|--reasoning-budget 0"   # Q6 + vision : 24,5 Go, plus que 24 Go
-        "qwen3.8-27b|unsloth/Qwen3.8-27B-GGUF|*UD-Q4_K_XL*,*mmproj-F16*|32768|--reasoning-budget 0" "$emb")
+    doc:48) MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-Q8_K_XL*,*mmproj-F16*|262144|--reasoning-budget 0 $ple" "$emb")
       GROUPES="$rag" ;;
-    doc:3) MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|32768|--reasoning-budget 0" "$emb")
+    doc:32) MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-Q5_K_XL*,*mmproj-F16*|131072|--reasoning-budget 0 $ple" "$emb")
+      GROUPES="$rag" ;;
+    doc:24) MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-IQ4_XS*,*mmproj-F16*|65536|--reasoning-budget 0 $ple" "$emb")
+      GROUPES="$rag" ;;
+    doc:16) MODELES_ROLE=("qwen3.8-27b|$q27|*UD-IQ3_S*,*mmproj-F16*|32768|--reasoning-budget 0" "$emb")
+      GROUPES="$rag" ;;
+    doc:8) MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|32768|--reasoning-budget 0" "$emb")
       GROUPES="$rag" ;;
     # Projecteur vision sur le processeur : sur 4 Go, sur la carte il fait manquer la mémoire dès un prompt de quelques milliers de tokens.
     # Sans raisonnement : en 8k de contexte, le 4B tourne en boucle dans sa réflexion jusqu’à la limite et ne rend rien (3 tâches sur 8).
     doc:4) MODELES_ROLE=("qwen3.5-4b|unsloth/Qwen3.5-4B-GGUF|*UD-Q4_K_XL*,*mmproj-F16*|8192|--no-mmproj-offload --reasoning-budget 0" "$emb")
       GROUPES="$rag" ;;
-    *) erreur "Profil inconnu : $1 $2." ;;
+    *) erreur "Profil inconnu : $1 $p Go." "Relance telecharger et choisis « Changer seulement les cartes et les modèles »." ;;
   esac
   if [[ "$1" == doc && "${HIBOU_RERANKER:-0}" == 1 ]]; then
     MODELES_ROLE+=("qwen3-reranker|ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF|*q8_0*|8192|-ngl 0 --reranking")
@@ -264,7 +318,7 @@ choisir_profil() {  # rôle Go_disponibles → HIBOU_PROFIL_<RÔLE>
   for i in "${!seuils[@]}"; do (( $2 >= seuils[i] )) && { defaut=$((i + 1)); break; }; done
   (( $2 >= seuils[-1] )) || note "Attention : $2 Go est sous le plus petit profil (${seuils[-1]} Go)."
   choisir p "Modèles du serveur $1 ($2 Go de mémoire GPU pour le LLM)" "$defaut" "${libs[@]}"
-  printf -v "HIBOU_PROFIL_${1^^}" '%s' "$p"
+  printf -v "HIBOU_PROFIL_${1^^}" '%s' "${seuils[p-1]}"; HIBOU_PALIERS=1
 }
 
 listes_miroir() {  # dossier : modèles de listes, jamais écrasés
@@ -308,7 +362,8 @@ choisir_materiel_dev() {
   HIBOU_DEV_GPU="$DEV_GPU" HIBOU_DEV_GO="$DEV_GO" HIBOU_DEV_NB="$DEV_NB"
   choisir_profil dev $((DEV_GO * DEV_NB))
   HIBOU_SPECULATIF=0
-  if (( HIBOU_PROFIL_DEV <= 3 )); then
+  # Seulement au palier 48 Go, où le 27B est le second modèle : à 16 Go, 27B + ébauche + contexte ne tiennent pas.
+  if (( HIBOU_PROFIL_DEV == 48 )); then
     local sp; choisir sp "Décodage spéculatif pour Qwen3.8 27B (plus rapide en code ; sa vision passe sur doc) ?" 2 "Non" "Oui"
     HIBOU_SPECULATIF=$((sp - 1))
   fi
@@ -351,7 +406,7 @@ ecrire_config() {  # dossier
   { echo "# Réponses du menu Hibou $VERSION_HIBOU ($(date +%F)). Rien de secret ici."
     for v in DOMAINE RESEAU PASSERELLE PONT VLAN IP_FORGE IP_DOC IP_DEV IP_PVE_DOC IP_PVE_DEV IP_CLUSTER \
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE \
-             DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PROFIL_DEV PROFIL_DOC SPECULATIF MIROIR PY_VERSIONS SECURITE; do
+             DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF MIROIR PY_VERSIONS SECURITE; do
       v="HIBOU_$v"; printf '%s=%q\n' "$v" "${!v:-}"
     done
   } > "$1/config.env"
@@ -384,6 +439,12 @@ questions_nouvelles() {  # dossier
   [[ -n "${HIBOU_ROLES:-}" ]] || { HIBOU_ROLES=doc,dev; n=1; }   # bundles d’avant le choix : les deux serveurs
   [[ -n "${HIBOU_SECURITE:-}" ]] || { choisir_securite "$1"; n=1; }
   [[ -n "${HIBOU_RAG_NB:-}" ]] || ! deploie doc || { etape "Serveur doc : carte de recherche"; choisir_recherche; n=1; }
+  if [[ -z "${HIBOU_PALIERS:-}" ]]; then   # avant 0.9.13 : numéro de ligne du menu → palier en Go
+    HIBOU_PROFIL_DEV=$(palier_de dev) HIBOU_PROFIL_DOC=$(palier_de doc); HIBOU_PALIERS=1; n=1
+    deploie dev && note "Serveur dev : palier $HIBOU_PROFIL_DEV Go, $(libelle_profil dev)."
+    deploie doc && note "Serveur doc : palier $HIBOU_PROFIL_DOC Go, $(libelle_profil doc)."
+    (( HIBOU_PROFIL_DEV == 48 )) || HIBOU_SPECULATIF=0
+  fi
   (( n == 0 )) || { ecrire_config "$1"; fait "Nouvelles options enregistrées dans config.env."; }
 }
 
@@ -966,7 +1027,7 @@ telecharger() {
     curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | gpg --dearmor -o /etc/apt/keyrings/ctk.gpg
     echo 'deb [signed-by=/etc/apt/keyrings/ctk.gpg] $NVIDIA_CTK /' > /etc/apt/sources.list.d/ctk.list
     apt-get update -qq
-    printf 'Package: *\nPin: version $NVIDIA_VERSION*\nPin-Priority: 1001\n' > /etc/apt/preferences.d/hibou-nvidia
+    printf 'Package: nvidia-* libnvidia-* xserver-xorg-video-nvidia*\nPin: version $NVIDIA_VERSION*\nPin-Priority: 1001\n' > /etc/apt/preferences.d/hibou-nvidia
     rm -f /var/cache/apt/archives/*.deb; : > /tmp/vide
     for lot in \"$PAQUETS_UBUNTU\" \"$PAQUETS_GPU\"; do
       apt-get -o Dir::State::status=/tmp/vide install -y -qq --download-only --no-install-recommends \$lot
@@ -1376,16 +1437,24 @@ PY
   etape "Charte, manifeste, empreintes"
   local charte="${HIBOU_CHARTE:-$ICI_HIBOU/charte}"
   [[ -d "$charte" ]] || erreur "Je ne trouve pas la charte dans $charte." "Place le dossier charte à côté du script, ou indique-le avec HIBOU_CHARTE."
-  rm -rf "$SORTIE/charte" "$SORTIE/amorces"
-  cp -r "$charte" "$SORTIE/charte" && cp -r "$(dirname "$charte")/amorces" "$SORTIE/amorces"
+  # Script lancé depuis le bundle lui-même : source et destination sont le même dossier, rien à recopier (B101 : le
+  # « rm -rf » d’avant effaçait la charte et les amorces, puis la copie échouait sans bruit).
+  local d src
+  for d in charte amorces; do
+    src="$(dirname "$charte")/$d"; [[ "$d" == charte ]] && src="$charte"
+    [[ -d "$src" ]] || erreur "Je ne trouve pas $src." "Place les dossiers charte et amorces à côté du script."
+    [[ "$(realpath "$src")" == "$(realpath -m "$SORTIE/$d")" ]] && continue
+    rm -rf "$SORTIE/$d.nouveau"; cp -r "$src" "$SORTIE/$d.nouveau" || erreur "Copie de $d impossible."
+    rm -rf "$SORTIE/$d"; mv "$SORTIE/$d.nouveau" "$SORTIE/$d"
+  done
   [[ "$(readlink -f "$0")" == "$SORTIE/hibou" ]] || cp "$0" "$ICI_HIBOU/hibou-miroir.py" "$SORTIE/"
   chmod 755 "$SORTIE/hibou"
   {
     echo "# Bundle Hibou $(date +%Y-%m-%d)"; echo
     echo "Script : $VERSION_HIBOU · Domaine : $DOMAINE · NVIDIA : $NVIDIA_VERSION"; echo
     echo "Serveurs d’IA : ${HIBOU_ROLES:-doc,dev}"
-    deploie dev && echo "dev : $HIBOU_DEV_NB × $HIBOU_DEV_GPU, profil ${PROFILS_DEV[HIBOU_PROFIL_DEV-1]}"
-    deploie doc && echo "doc : $HIBOU_DOC_NB × $HIBOU_DOC_GPU, profil ${PROFILS_DOC[HIBOU_PROFIL_DOC-1]}"
+    deploie dev && echo "dev : $HIBOU_DEV_NB × $HIBOU_DEV_GPU, profil $(libelle_profil dev)"
+    deploie doc && echo "doc : $HIBOU_DOC_NB × $HIBOU_DOC_GPU, profil $(libelle_profil doc)"
     [[ "$HIBOU_IMG_NB" != 0 ]] && echo "images : $HIBOU_IMG_GPU, $(modele_image "$HIBOU_IMG_GO" | cut -d'|' -f2)"
     [[ "${HIBOU_RAG_NB:-0}" != 0 ]] && echo "recherche documentaire : $HIBOU_RAG_GPU"
     echo; echo "## Images"; echo; [[ -f "$SORTIE/images/digests.txt" ]] && sed 's/^/- /' "$SORTIE/images/digests.txt"; echo
@@ -1450,7 +1519,7 @@ source_locale() {  # $1 = dossier apt du bundle
   # Sandbox root : le bundle est sous ~hibou (0750 sur Ubuntu 26.04), illisible pour l’utilisateur _apt.
   APT_HIBOU=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/hibou.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
              -o APT::Sandbox::User=root)
-  printf 'Package: *\nPin: version %s*\nPin-Priority: 1001\n' "$NVIDIA_VERSION" > /etc/apt/preferences.d/hibou-nvidia
+  printf 'Package: nvidia-* libnvidia-* xserver-xorg-video-nvidia*\nPin: version %s*\nPin-Priority: 1001\n' "$NVIDIA_VERSION" > /etc/apt/preferences.d/hibou-nvidia
   apt-get "${APT_HIBOU[@]}" update -qq
 }
 # --no-remove : apt s’arrête plutôt que de désinstaller un paquet (cas du serveur SSH en REX 2).
@@ -1820,6 +1889,10 @@ creer_vm() {  # rôle bundle
     coeurs=$(( ${HIBOU_CPU_GPU:-0} > 0 ? HIBOU_CPU_GPU / sockets : fils / sockets ))
     (( coeurs > 0 )) || coeurs=1
     (( part == 1 )) || note "doc et dev sur le même hôte : $(( mem / 1024 )) Go et $(( coeurs * sockets )) fils chacune."
+    # Qwen4 et Flash-Next gardent leur table de n-grammes en mémoire système (« Go de RAM » du menu), plus ~8 Go pour le système et les conteneurs.
+    local besoin; besoin=$(libelle_profil "$role" | grep -oE '[0-9]+ Go de RAM' | grep -oE '^[0-9]+')
+    [[ -z "$besoin" ]] || (( mem / 1024 >= besoin + 8 )) \
+      || note "Attention : VM $nom à $(( mem / 1024 )) Go de RAM, le palier en demande $(( besoin + 8 )). Mets plus de mémoire dans l’hôte, ou HIBOU_RAM_GPU, ou un palier plus petit."
   fi
   local net="virtio,bridge=$HIBOU_PONT${HIBOU_VLAN:+,tag=$HIBOU_VLAN}" pfx="${HIBOU_RESEAU#*/}"
   # Démarrage sécurisé désactivé (pre-enrolled-keys=0) : le module NVIDIA compilé par DKMS n’est pas signé.
@@ -3951,8 +4024,8 @@ autotest() {
   for role in dev doc; do
     local -n libs="PROFILS_${role^^}" seuils="PROFILS_${role^^}_GO"
     (( ${#libs[@]} == ${#seuils[@]} )) || erreur "PROFILS_${role^^} et ses seuils n’ont pas la même longueur."
-    for i in $(seq 1 ${#libs[@]}); do
-      profil "$role" "$i"
+    for i in "${seuils[@]}"; do
+      HIBOU_PALIERS=1 profil "$role" "$i"
       for ligne in "${MODELES_ROLE[@]}"; do
         IFS='|' read -r alias depot motifs ctx args <<< "$ligne"
         [[ -n "$alias" && "$depot" == */* && -n "$motifs" && "$ctx" =~ ^[0-9]+$ ]] || erreur "Modèle mal formé ($role $i) : $ligne"

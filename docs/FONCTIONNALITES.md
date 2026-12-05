@@ -1,4 +1,4 @@
-# Fonctionnalités de Hibou 0.9.12
+# Fonctionnalités de Hibou 0.9.13
 
 Hibou installe, dans un réseau sans Internet, deux IA locales (rédaction et code) et tout ce qu’il faut autour :
 dépôts, connexion unique, documentation, supervision, sauvegardes. Un seul script, `hibou`, fait tout.
@@ -123,7 +123,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 
 ## 8. Ce qui reste à faire
 
-- Valider les profils de 24 Go et plus sur des cartes de cette taille, et la génération d’images.
+- Valider les paliers de 16 Go et plus sur des cartes de cette taille (prévu sur les serveurs de production : dev 48 Go, doc 24 Go), le décodage spéculatif et la génération d’images.
 - Valider la supervision d’un nœud supplémentaire (`hibou installer noeud`) sur un vrai cluster.
 - Authentification à deux facteurs imposée et rotation automatique des jetons.
 - Relecteur : avec les petits modèles (9B), l’avis reste à vérifier ; un conseil peut être faux. Il est consultatif.

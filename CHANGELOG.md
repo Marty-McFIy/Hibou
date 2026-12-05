@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.14 — 05/12/2026
+Détail et preuves : `JOURNAL-CORRECTIONS.md` (B105 à B108).
+- **Génération d’images validée** sur une RTX A400 : Stable Diffusion 1.5 en 512 × 512, 12 s par image, 18 s depuis la conversation.
+  Open WebUI reçoit sa connexion ComfyUI à chaque amorçage, et la perd quand la carte d’images est retirée (B108).
+- Carte de recherche et carte d’images du même modèle acceptées (deux RTX A400 dans doc), chacune sur sa carte (B105).
+- ComfyUI récent : compilateur C ajouté à l’image, sinon redémarrage en boucle (B106).
+- `mettre-a-jour` repère un service qui redémarre en boucle même s’il plante tard (B107).
+- Place Docker demandée à la préparation : 45 Go avec la génération d’images.
+
 ## 0.9.13 — 05/12/2026
 Détail et preuves : `JOURNAL-CORRECTIONS.md` (N7, B101 à B104).
 - **Paliers de mémoire vidéo** 4, 8, 16, 24, 32, 48, 64, 96 et 128 Go pour doc et dev : Qwen3.5 (4 et 8 Go), Qwen3.8 27B (16 Go), Qwen4 35B-A3B

@@ -1119,3 +1119,45 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Sauvegarde de forge avant le saut de Forgejo (vzdump, 3 min 40). `mettre-a-jour` forge 21 min (migrations Forgejo sans erreur, runner réenregistré),
   doc 5 min, dev 8 min. Essai 20 OK, diagnostic 32 OK.
 - Reste : bundle des R730 et SSD à refaire avec 0.9.13 ; ComfyUI (base PyTorch) non rafraîchi, non utilisé à l'essai.
+
+## 0.9.14 — génération d'images sur une RTX A400, deux A400 dans doc (2026-12-05, demandé par l'utilisateur)
+Contexte : le serveur doc de production recevra une seconde RTX A400 pour les images (icônes, petites illustrations). Essai temporaire sur
+l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'état de départ.
+
+### B105 — Deux cartes du même modèle pour la recherche et les images refusées
+- Symptôme : avec deux RTX A400 (une pour la recherche, une pour les images), « La carte de recherche doit être d'un autre modèle que celles du LLM et des images ».
+- Cause : la carte de recherche était repérée par son modèle ; deux cartes identiques auraient été prises par les deux services.
+- Diff : seul le même modèle que le LLM est refusé (le LLM s'étend sur toutes ses cartes) ; `indices_gpu` saute pour la recherche les cartes déjà prises par les images.
+- Test : répartition simulée LLM 0,1,3,5 / images 2 / recherche 4 (cartes 2 et 4 du même modèle). **Prouvé** (test unitaire ; une seule A400 sur l'hôte d'essai).
+
+### B106 — ComfyUI redémarre en boucle : « Failed to find C compiler »
+- Symptôme : ComfyUI 0.47 s'arrête environ 40 s après son lancement et redémarre sans fin.
+- Cause : `comfy_kitchen`, importé au démarrage, fait compiler à triton un petit module C ; l'image n'avait pas de compilateur.
+- Diff : `gcc libc6-dev` ajoutés à l'image ComfyUI.
+- Test : image reconstruite, `/usr/bin/gcc` présent ; ComfyUI en marche, 0 redémarrage. **Prouvé.**
+
+### B107 — `mettre-a-jour` rendait la main sans voir un service qui plante tard
+- Symptôme : `mettre-a-jour doc` rc=0 alors que ComfyUI redémarrait en boucle (B106).
+- Cause : le contrôle cherchait l'état « restarting » pendant 30 s ; ComfyUI plantait après 40 s.
+- Diff : comptage des redémarrages de chaque service entre 40 s et 90 s après le lancement (avant 40 s, runner et oauth2-proxy redémarrent
+  normalement en attendant Forgejo).
+- Test : la boucle de ComfyUI est signalée en 50 s ; aucun faux positif sur `mettre-a-jour forge`. **Prouvé.**
+
+### B108 — Open WebUI : génération d'images restée coupée
+- Symptôme : carte d'images en place, ComfyUI en marche, mais aucun bouton « Image » dans la conversation.
+- Cause : Open WebUI 0.13 garde ses réglages en base et décrit les moteurs d'images par « connexions » ; les variables d'environnement ne
+  servent qu'à une base neuve.
+- Diff : à chaque passage d'amorçage, connexion « Hibou · Images » imposée par l'API d'administration (ComfyUI de doc, workflow Stable Diffusion,
+  prompt réécrit par le modèle de doc, invite négative contre le texte, le filigrane et le rendu photo) ; retirée, et génération coupée, sans carte d'images.
+- Test : base d'Open WebUI : génération active, connexion avec ses 8 correspondances de nœuds ; image produite depuis la conversation en 18 s.
+  Retour sans carte : génération coupée, connexion retirée. **Prouvé.**
+
+### Constats de l'essai
+- Stable Diffusion 1.5 sur RTX A400 (4 Go, mode mémoire réduite), 512 × 512, 25 étapes : 12 s par image (31 s pour la première, chargement compris),
+  18 s depuis la conversation (réécriture du prompt comprise).
+- Qualité : icônes et pictogrammes simples corrects (chouette, cadenas, serveur) ; schéma de document raté, texte illisible : les schémas restent en Mermaid.
+  Style parfois « céramique » : invite négative élargie ensuite (effet non mesuré).
+- Docker de la VM de préparation déplacé sur le disque de données (racine pleine pendant la construction de ComfyUI, environ 10 Go).
+- Retour à l'état de départ : une passe `modeles` sans recherche retire le reclasseur du bundle ; une copie de bundle plus ancienne avait aussi
+  ramené l'ancien script d'essai (B104). Reclasseur et script remis, empreintes vérifiées. Essai 20 OK, diagnostic 32 OK.
+- Bundle des R730 : 0.9.14, palier dev 48 Go, palier doc 24 Go, images sur une RTX A400, recherche sur l'autre, décodage spéculatif.

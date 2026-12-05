@@ -1,4 +1,4 @@
-# Fonctionnalités de Hibou 0.9.13
+# Fonctionnalités de Hibou 0.9.14
 
 Hibou installe, dans un réseau sans Internet, deux IA locales (rédaction et code) et tout ce qu’il faut autour :
 dépôts, connexion unique, documentation, supervision, sauvegardes. Un seul script, `hibou`, fait tout.
@@ -55,7 +55,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Embeddings | Qwen3-Embedding, pour la recherche dans la documentation : sur la carte de recherche s’il y en a une, sinon sur le processeur | Validé |
 | Autocomplétion de code | Modèle FIM dédié (0.5B à 7B selon le profil), pour les éditeurs ; sur la carte dès 8 Go, sur le processeur au profil 4 Go | Validé |
 | Décodage spéculatif | Petit modèle d’ébauche pour accélérer le 27B de dev (option du menu) | À valider |
-| Génération d’images | ComfyUI sur une carte dédiée (option du menu) | À valider |
+| Génération d’images | ComfyUI sur une carte dédiée (option du menu), bouton « Image » dans la conversation ; deux cartes du même modèle possibles pour la recherche et les images | Validé (RTX A400, Stable Diffusion 1.5 en 512 × 512 : 12 s par image, 18 s depuis la conversation ; bon pour des icônes, pas pour des schémas) |
 | Fonctionnement sans AVX2 | Serveur, embeddings et complétion sur processeur ancien | Validé |
 | Carte de recherche | Une petite carte à part porte les embeddings et le reranker, hors du partage des couches du LLM ; chaque modèle épinglé à ses cartes | Validé (RTX A400 : reranker 0,8 s, embeddings 0,17 s) |
 | Recherche hybride et reranker | Mots-clés et sens, puis tri des extraits par un reranker (Qwen3-Reranker 0.6B) ; actif avec la carte de recherche | Validé (A400) |
@@ -123,7 +123,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 
 ## 8. Ce qui reste à faire
 
-- Valider les paliers de 16 Go et plus sur des cartes de cette taille (prévu sur les serveurs de production : dev 48 Go, doc 24 Go), le décodage spéculatif et la génération d’images.
+- Valider les paliers de 16 Go et plus sur des cartes de cette taille (prévu sur les serveurs de production : dev 48 Go, doc 24 Go), et le décodage spéculatif. Génération d’images sur une carte de 8 Go ou plus (SDXL) non essayée.
 - Valider la supervision d’un nœud supplémentaire (`hibou installer noeud`) sur un vrai cluster.
 - Authentification à deux facteurs imposée et rotation automatique des jetons.
 - Relecteur : avec les petits modèles (9B), l’avis reste à vérifier ; un conseil peut être faux. Il est consultatif.

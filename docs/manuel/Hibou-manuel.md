@@ -158,7 +158,7 @@ le bundle, l’arrête, puis installe forge, doc et dev. Les VM Hibou restent sa
 | forge : mémoire, cœurs | 32 Go, 8 cœurs par défaut |
 | Stockages | disques des VM, sauvegardes |
 | Cartes de doc et de dev | modèle exact et nombre ; le profil conseillé suit la mémoire vidéo |
-| Carte de recherche (doc) | « Oui » si l’hôte doc a une petite carte en plus |
+| Carte de recherche (doc) | « Oui » si l’hôte doc a une petite carte en plus ; elle peut être du même modèle que celle des images (deux RTX A400) |
 | Décodage spéculatif | proposé pour Qwen3.8 27B sur dev : plus rapide, un peu plus de mémoire |
 | Génération d’images | « Non » ; une carte dédiée en plus ; ou une des cartes du LLM de doc s’il en a au moins deux (à valider) |
 | Miroir | versions de Python, listes pip, npm, git et images Docker |
@@ -337,7 +337,10 @@ documentation l’affiche en image. Donne les noms exacts voulus : sinon le mod�
 
 La **génération d’images** (illustrations, photos) n’est pas installée par défaut. C’est une option du menu de
 préparation (ComfyUI), qui demande une carte graphique à elle seule : une carte de 8 Go ou plus pour SDXL en
-1024 × 1024, Stable Diffusion 1.5 en 512 × 512 en dessous. Cette option n’est pas encore validée sur matériel.
+1024 × 1024, Stable Diffusion 1.5 en 512 × 512 en dessous. Une fois installée, le bouton **Image** apparaît sous le
+champ de saisie : décris l’image en français, le modèle de doc traduit la demande avant de la confier à ComfyUI.
+Sur une RTX A400 (4 Go), compte une douzaine de secondes par image : de quoi faire des icônes et des pictogrammes
+simples. Pour un schéma, demande plutôt du Mermaid : Stable Diffusion ne sait pas écrire de texte lisible.
 
 ## Longues conversations
 

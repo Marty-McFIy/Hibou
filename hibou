@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.9.13"
+VERSION_HIBOU="0.9.14"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -391,8 +391,10 @@ choisir_recherche() {  # → HIBOU_RAG_GPU, _GO, _NB, HIBOU_RERANKER
   HIBOU_RAG_NB=0 HIBOU_RAG_GPU="" HIBOU_RAG_GO=0
   if [[ "$rag" == 2 ]]; then
     choisir_gpu RAG "Carte de recherche"
-    [[ "$RAG_GPU" != "$HIBOU_DOC_GPU" && "$RAG_GPU" != "$HIBOU_IMG_GPU" ]] \
-      || erreur "La carte de recherche doit être d’un autre modèle que celles du LLM et des images." "Relance et choisis « Non » : les embeddings restent alors sur le processeur."
+    # Même modèle que la carte d’images possible (ex. deux RTX A400) : chacune prend la sienne (indices_gpu). Pas celui du LLM :
+    # le LLM s’étend sur toutes les cartes de son modèle.
+    [[ "$RAG_GPU" != "$HIBOU_DOC_GPU" ]] \
+      || erreur "La carte de recherche doit être d’un autre modèle que celles du LLM." "Relance et choisis « Non » : les embeddings restent alors sur le processeur."
     HIBOU_RAG_GPU="$RAG_GPU" HIBOU_RAG_GO="$RAG_GO" HIBOU_RAG_NB=1
   fi
   # Reranker : relit les extraits trouvés et garde les plus pertinents (meilleures sources, surtout avec beaucoup de documents).
@@ -1066,7 +1068,9 @@ telecharger() {
   # de la machine connectée (mesuré : 64 images, 37 Go, « no space left on device » au bout de quelques mises à jour).
   docker image prune -f >/dev/null 2>&1 || true
   local libre_docker; libre_docker=$(df --output=avail -BG "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)" 2>/dev/null | tail -1 | tr -dc 0-9)
-  (( ${libre_docker:-99} >= 25 )) || note "Docker n’a que ${libre_docker} Go libres ; il en faut environ 25. Si la préparation échoue faute de place : docker image prune -a."
+  # Avec la génération d’images, ComfyUI (base PyTorch, ~15 Go) s’ajoute aux ~20 Go des autres images, plus la place de construction.
+  local besoin_docker=25; [[ "${HIBOU_IMG_NB:-0}" == 0 ]] || besoin_docker=45
+  (( ${libre_docker:-99} >= besoin_docker )) || note "Docker n’a que ${libre_docker} Go libres ; il en faut environ ${besoin_docker}. Si la préparation échoue faute de place : docker image prune -a, ou données de Docker et de containerd sur un disque plus grand."
   [[ -f "$SORTIE/images/digests.txt" ]] && mv "$SORTIE/images/digests.txt" "$SORTIE/images/digests.precedent"
   : > "$SORTIE/images/digests.txt"
   local nom
@@ -1234,7 +1238,8 @@ EOF
     CTX="$(mktemp -d)"
     cat > "$CTX/Dockerfile" <<EOF
 FROM $COMFY_BASE
-RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+# gcc : triton compile au démarrage un petit module C (comfy_kitchen l’importe dès le lancement), sinon « Failed to find C compiler » (B106).
+RUN apt-get update && apt-get install -y --no-install-recommends git gcc libc6-dev && rm -rf /var/lib/apt/lists/*
 RUN git init -q /opt/comfyui && cd /opt/comfyui && git fetch -q --depth 1 https://github.com/Comfy-Org/ComfyUI $commit \\
  && git checkout -q FETCH_HEAD && pip install --no-cache-dir -r /opt/comfyui/requirements.txt
 WORKDIR /opt/comfyui
@@ -1539,11 +1544,16 @@ verifier_dkms() {
 demarrer() {  # dossier [services...]
   (cd "$1" && docker compose up -d --quiet-pull --remove-orphans "${@:2}") \
     || erreur "Les services de $1 ne démarrent pas." "Lis : docker compose -f $1/compose.yaml logs --tail 50"
-  # « up » réussit même si un conteneur plante juste après (ex. droits d’un volume) : on regarde 30 s plus tard.
-  local i boucle
-  for i in 1 2 3; do
+  # « up » réussit même si un conteneur plante juste après (ex. droits d’un volume). B107 : l’ancien contrôle (état « restarting »
+  # vu dans les 30 s) ratait un service lent à planter (ComfyUI : ~40 s avant l’erreur). On compte les redémarrages de 40 à 90 s :
+  # avant 40 s, runner et oauth2-proxy redémarrent normalement en attendant Forgejo.
+  local i boucle debut fin
+  compte() { (cd "$1" && docker compose ps -aq | xargs -r docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}} {{.State.Status}}' | sort); }
+  sleep 40; debut=$(compte "$1")
+  for i in 1 2 3 4 5; do
     sleep 10
-    boucle=$(cd "$1" && docker compose ps -a --status restarting --format '{{.Service}}' | tr '\n' ' ')
+    fin=$(compte "$1")
+    boucle=$(join <(echo "$debut") <(echo "$fin") | awk '$4 > $2 || $5 == "restarting" {print $1}' | tr '\n' ' ')
     [[ -z "${boucle// }" ]] || break
   done
   [[ -z "${boucle// }" ]] || erreur "Service(s) qui redémarrent en boucle : $boucle" "Lis : docker compose -f $1/compose.yaml logs --tail 50 $boucle"
@@ -2074,6 +2084,7 @@ indices_gpu() {  # rôle → IDX_LLM, IDX_IMG, IDX_RAG (listes JSON de chaînes)
   if [[ "$1" == doc && "${HIBOU_RAG_NB:-0}" != 0 ]]; then
     for l in "${lignes[@]}"; do
       idx="${l%%,*}"; nom="${l#*, }"
+      [[ " ${img[*]} " == *" $idx "* ]] && continue   # carte déjà prise pour les images (même modèle, ex. deux RTX A400)
       [[ " $nom " =~ [[:space:]]${HIBOU_RAG_GPU}[[:space:]] ]] && { rag=("$idx"); break; }
     done
     (( ${#rag[@]} )) || erreur "Je ne trouve pas la carte de recherche $HIBOU_RAG_GPU." "Cartes vues : ${lignes[*]}"
@@ -3870,6 +3881,37 @@ amorcer_open_webui() {  # bundle jeton_redac
      | if $m != "" then .TASK_MODEL = $m | .TASK_MODEL_EXTERNAL = $m
        else .TASK_MODEL = "" | .TASK_MODEL_EXTERNAL = "" | .ENABLE_TAGS_GENERATION = false | .ENABLE_FOLLOW_UP_GENERATION = false end' \
     | curl -fsS "${h[@]}" "$u/tasks/config/update" -d @- >/dev/null || return 1
+  # B108 : génération d’images. Open WebUI 0.13 garde ses réglages en base et décrit les moteurs par « connexions » : les variables
+  # ENABLE_IMAGE_GENERATION / COMFYUI_BASE_URL ne servaient qu’à une base neuve, une carte ajoutée ensuite restait sans effet.
+  # Imposé à chaque passage : connexion « Hibou · Images » (ComfyUI de doc) avec son workflow, ou génération coupée sans carte.
+  local cfg_img wf_img conn_img=null
+  cfg_img=$(curl -fsS "${h[@]}" "$u/images/config") || return 1
+  if [[ "${HIBOU_IMG_NB:-0}" != 0 ]] && deploie doc; then
+    local f_img t_img; IFS='|' read -r _ f_img t_img _ <<< "$(modele_image "$HIBOU_IMG_GO")"
+    wf_img=$(jq -nc --arg f "$f_img" --arg l "${t_img%x*}" --arg hh "${t_img#*x}" '{
+      "3": {class_type: "KSampler", inputs: {seed: 0, steps: 25, cfg: 7.5, sampler_name: "dpmpp_2m", scheduler: "karras", denoise: 1,
+            model: ["4", 0], positive: ["6", 0], negative: ["7", 0], latent_image: ["5", 0]}},
+      "4": {class_type: "CheckpointLoaderSimple", inputs: {ckpt_name: $f}},
+      "5": {class_type: "EmptyLatentImage", inputs: {width: ($l|tonumber), height: ($hh|tonumber), batch_size: 1}},
+      "6": {class_type: "CLIPTextEncode", inputs: {text: "", clip: ["4", 1]}},
+      "7": {class_type: "CLIPTextEncode", inputs: {text: "text, letters, watermark, signature, blurry, noisy, deformed, photo, realistic, 3d render, frame", clip: ["4", 1]}},
+      "8": {class_type: "VAEDecode", inputs: {samples: ["3", 0], vae: ["4", 2]}},
+      "9": {class_type: "SaveImage", inputs: {filename_prefix: "hibou", images: ["8", 0]}}}')
+    conn_img=$(jq -nc --arg url "http://$HIBOU_IP_DOC:8188" --arg f "$f_img" --arg t "$t_img" --arg wf "$wf_img" --argjson g "$public" '{
+      id: "hibou-comfyui", name: "Hibou · Images", type: "comfyui", url: $url, key: "",
+      config: {enable: true, model_ids: [$f], auth_type: "none", size: $t, steps: 25, access_grants: $g,
+               capabilities: {image_generation: true, image_edit: false}, workflow: $wf,
+               nodes: [{type: "prompt", key: "text", node_ids: ["6"]}, {type: "negative_prompt", key: "text", node_ids: ["7"]},
+                       {type: "model", key: "ckpt_name", node_ids: ["4"]}, {type: "width", key: "width", node_ids: ["5"]},
+                       {type: "height", key: "height", node_ids: ["5"]}, {type: "n", key: "batch_size", node_ids: ["5"]},
+                       {type: "steps", key: "steps", node_ids: ["3"]}, {type: "seed", key: "seed", node_ids: ["3"]}]}}')
+  fi
+  # Prompt réécrit par le modèle de doc avant l’envoi (Stable Diffusion comprend mal le français).
+  jq -c --argjson c "$conn_img" '.IMAGE_CONNECTIONS = ([.IMAGE_CONNECTIONS[]? | select(.id != "hibou-comfyui")] + (if $c then [$c] else [] end))
+    | if $c then .ENABLE_IMAGE_GENERATION = true | .ENABLE_IMAGE_PROMPT_GENERATION = true
+        | .IMAGE_GENERATION_DEFAULT_MODEL = ("hibou-comfyui:" + $c.config.model_ids[0])
+      else (if (.IMAGE_CONNECTIONS | length) == 0 then .ENABLE_IMAGE_GENERATION = false | .IMAGE_GENERATION_DEFAULT_MODEL = "" else . end) end' \
+    <<< "$cfg_img" | curl -fsS "${h[@]}" "$u/images/config/update" -d @- >/dev/null || return 1
   curl -fsS "${h[@]}" "$u/retrieval/embedding" | jq -c --arg k "$HIBOU_CLE_WEBUI" '.RAG_EMBEDDING_BATCH_SIZE = 16 | .RAG_EMBEDDING_CONCURRENT_REQUESTS = 4 | .openai_config.key = $k' \
     | curl -fsS "${h[@]}" "$u/retrieval/embedding/update" -d @- >/dev/null || return 1
   # Sans serveur doc, pas d’embeddings : ni bases de connaissances, ni modèles de rédaction ; le chat sert le modèle de dev.

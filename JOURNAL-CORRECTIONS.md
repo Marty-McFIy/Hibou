@@ -958,6 +958,39 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   cartes 02:00 + 03:00 pour doc, 04:00 pour dev). Essai : 20 contrôles OK ; diagnostic : 33 OK.
 - Remarque : juste après `mettre-a-jour dev`, quelques requêtes d'Open WebUI vers le 9B de dev ont fait attendre (12 à 30 s) ; au calme, 0,5 s.
 
+## B94 — Évaluations doc et dev lancées ensemble : un seul fichier de résultats
+- Constat : `hibou evaluer doc` et `evaluer dev` en même temps écrivent tous deux `resultats/<jour>/evaluation-HHMM.csv` ; celui de doc écrasé.
+- Diff (`generer-eval.py` et `hibou-eval/evaluer.py`) : `evaluation-<serveur>-HHMMSS.csv`.
+- Test : les deux relancées ensemble : un fichier pour doc (8 tâches) et un pour dev (8 tâches code). **Prouvé.**
+
+## B95 — Tâches de fond d'Open WebUI sur le 9B de dev : 85 à 98 s chacune, l'agent attendait
+- Constat (attentes de 12 à 30 s sur dev, file de priorité : « open-webui attend qwen3.5-9b ») : aucun modèle attitré aux tâches de fond,
+  donc titre, étiquettes, suites et requêtes de recherche partent vers le modèle de la conversation. Mesure d'un titre : dev (raisonnement
+  actif) 85,5 s et 98 s, 4 251 et 4 573 tokens ; doc (sans raisonnement) 0,6 et 0,5 s, 17 et 25 tokens.
+- Diff (`amorcer_open_webui`) : `tasks/config/update` : `TASK_MODEL` et `TASK_MODEL_EXTERNAL` = modèle principal de doc quand doc est
+  déployé ; sans doc : étiquettes et suites coupées, titre gardé. Rejoué à chaque passage.
+- Test : `mettre-a-jour dev` : modèle des tâches = celui de doc. Règle d'Open WebUI 0.13 (`get_task_model_id`) : modèle d'une connexion
+  externe → `TASK_MODEL_EXTERNAL`. Essai : 20 OK, agent de code en 59 s, aucune requête « open-webui » sur dev pendant l'agent. **Prouvé.**
+  Un essai précédent avait fini sans pull request de l'agent (requêtes « open-webui » d'origine non trouvée sur dev) : non reproduit.
+
+## B96 — Téléchargement des modèles : passage sans limite de durée
+- Constat (relecture de B90) : `curl` coupe sous 50 ko/s pendant 120 s, mais une connexion qui reste juste au-dessus du seuil n'a aucune
+  limite ; et chaque coupure comptait parmi les 10 essais même quand le fichier avançait.
+- Diff (`modele_direct`) : `--max-time 3600` par passage ; le compteur repart à zéro quand le passage a fait grossir le `.part` :
+  seuls 10 passages de suite sans progrès arrêtent.
+- Test (plafond ramené à 4 s, Qwen2.5-Coder 0.5B, 531 Mo) : plusieurs passages coupés, chacun repris où il s'était arrêté, fichier complet
+  en 18 s, empreinte sha256 vérifiée. **Prouvé.**
+
+## Redémarrage, charge et renouvellement des secrets (doc et dev sur un même serveur)
+- Redémarrage de l'hôte : forge, doc et dev reviennent seules avec leurs cartes ; Open WebUI prêt 95 s après ; diagnostic 32 OK, essai 20 OK.
+- Évaluation du 9B sur une seule carte de 8 Go : doc 84 % puis 96 % (49 tokens/s) ; dev 62 % puis 75 % (42 à 48 tokens/s).
+- Charge, doc : relecteur, bob, alice et une requête anonyme quasi simultanés : alice servie avant bob (rang de priorité), attentes de 10 à
+  20 s, 50 tokens/s chacun. Charge, dev : réponse d'agent de 1 500 tokens, chat et relecture en file ; **complétion jamais bloquée**
+  (60/60, médiane 117 ms, p95 170 ms), mémoire au plus 7,54 Go sur 8. Limite connue (`-np 1`) : une longue réponse fait attendre la suivante
+  toute sa durée (37 s ici).
+- `hibou renouveler-secrets` : clés d'API des services et personnelles, applications de connexion (dont Proxmox) renouvelées sur forge,
+  doc et dev ; chaque ancienne clé refusée (401), chaque nouvelle acceptée (200) sur les deux serveurs. Ensuite : diagnostic 32 OK, essai 20 OK.
+
 ## Écarts de charte non corrigés (décision ou limite)
 - Open WebUI : « Connectez-vous à Hibou (Open WebUI) » : la mention « (Open WebUI) » est imposée par sa licence ; textes français au vouvoiement (« Comment puis-je vous aider aujourd'hui ? »),
   compilés dans des fichiers JavaScript au nom changeant à chaque version : non modifiés (bricolage fragile).
@@ -996,5 +1029,5 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Une carte par rôle GPU : doc et dev ne tournent pas ensemble sur une seule carte.
 
 ## Mise à jour depuis l'archive publiée (2026-12-04)
-- Archive `v0.9.8` téléchargée depuis GitHub sur la VM 200, empreinte vérifiée ; `telecharger` complet (rien sauté) : 19 min 41 s, bundle 25 Go ;
+- Archive `v0.9.8` téléchargée depuis GitHub sur la VM de préparation, empreinte vérifiée ; `telecharger` complet (rien sauté) : 19 min 41 s, bundle 25 Go ;
   `mettre-a-jour forge` 20 min 53 s sans erreur ; `mettre-a-jour doc` : B86 trouvé, corrigé (0.9.9), relancé avec succès ; essai 18 OK, diagnostic 25 OK.

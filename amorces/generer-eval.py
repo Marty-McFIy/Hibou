@@ -318,7 +318,8 @@ def main():
     jour = datetime.date.today().isoformat()
     dossier = ICI / "resultats" / jour
     dossier.mkdir(parents=True, exist_ok=True)
-    fichier = dossier / f"evaluation-{datetime.datetime.now():%H%M}.csv"
+    # B94 : serveur et secondes dans le nom ; doc et dev évalués en même temps écrivaient le même fichier.
+    fichier = dossier / f"evaluation-{o.serveur + '-' if o.serveur else ''}{datetime.datetime.now():%H%M%S}.csv"
     lignes = []
 
     for modele in o.modeles.split(","):

@@ -12,4 +12,7 @@ Ce que Hibou fait pour limiter les risques :
   dangereuses et de l'affichage des secrets ;
 - conversations et fichiers personnels à chaque compte.
 
-Avant une mise en production : régénère les jetons et mots de passe utilisés pendant les essais.
+Avant une mise en production, ou dès qu'un secret a pu être vu (essai, capture, journal) : lance
+`hibou renouveler-secrets` sur l'hôte de forge. Clés d'API, jetons des comptes de service (anciens révoqués),
+applications de connexion et secret du webhook sont remplacés partout. Les mots de passe des personnes et la phrase
+du bundle se changent à la main. Liste complète : [docs/mise-en-production.md](docs/mise-en-production.md).

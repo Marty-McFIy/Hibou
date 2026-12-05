@@ -6,7 +6,7 @@
   <h1>HIBOU</h1>
   <p><strong>Deux IA locales, documentation et développement, installées d’un seul script dans un réseau sans Internet.</strong></p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.11-F2B544" alt="Version 0.9.11"></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.12-F2B544" alt="Version 0.9.12"></a>
     <a href="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml"><img src="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml/badge.svg" alt="Contrôles"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/Proxmox%20VE-9-0F1420" alt="Proxmox VE 9">
@@ -17,14 +17,21 @@
 </div>
 
 <p align="center">
-  <img src="docs/captures/0.9.0/chat-documentation.png" width="49%" alt="Le chat répond à partir de la documentation validée, avec sa source">
-  <img src="docs/captures/0.9.0/forgejo-pull-request.png" width="49%" alt="Pull request de documentation demandée par alice, relue par le relecteur Hibou et fusionnée">
+  <img src="docs/captures/0.9.12/chat-securite.png" width="49%" alt="Le chat répond à partir des guides de l’ANSSI, en citant ses sources">
+  <img src="docs/captures/0.9.12/forge-pull-request.png" width="49%" alt="Pull request de documentation avec l’avis ligne par ligne du relecteur Hibou">
 </p>
+<p align="center">
+  <img src="docs/captures/0.9.12/opencode.png" width="49%" alt="L’agent de code crée le dépôt, écrit le module et ses tests, puis ouvre la pull request">
+  <img src="docs/captures/0.9.12/supervision-llm.png" width="49%" alt="Supervision : file d’attente, contexte et vitesse des modèles en direct">
+</p>
+
+<p align="center"><b><a href="docs/Hibou-manuel.pdf">Manuel Hibou (PDF)</a></b> · installation, utilisation, exploitation, dépannage ·
+<a href="docs/manuel/Hibou-manuel.md">source Markdown</a></p>
 
 ## Ce que c’est
 
 - **Une IA de documentation** (`chat.<domaine>`) : cinq rédacteurs (procédure, fiche technique, guide, architecture,
-  décision), export Word, PDF, PowerPoint et Excel dans la conversation, publication dans Forgejo par pull request,
+  décision) ou ton propre gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel dans la conversation, publication dans Forgejo par pull request,
   réponses sourcées sur la documentation validée, compression des longues conversations (désactivable par chacun),
   et en option une base de sécurité : les guides de l’ANSSI et tes textes de référence (IGI 1300…), avec un modèle qui les cite.
 - **Une IA de développement** (`code.<domaine>`) : une instance OpenCode par développeur, hors ligne (pip et npm par
@@ -47,6 +54,7 @@
 
 | Version | Date | Contenu | Notes |
 | --- | --- | --- | --- |
+| `v0.9.12` | 05/12/2026 | relecteur qui rend toujours un avis ; titres en français ; rédacteurs qui suivent ton gabarit ; cartes détaillées au diagnostic ; manuel PDF | [notes](docs/notes-de-version/v0.9.12.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.11` | 05/12/2026 | tâches de fond du chat sur doc (agent de dev plus réactif) ; évaluations parallèles ; téléchargement plafonné par passage | [notes](docs/notes-de-version/v0.9.11.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.10` | 04/12/2026 | doc et dev sur un même serveur ; installation neuve corrigée ; modèles téléchargés avec reprise ; 9B dès 8 Go | [notes](docs/notes-de-version/v0.9.10.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.9.9` | 04/12/2026 | Mise à jour : redémarrage automatique quand le pilote NVIDIA change ; mise à jour depuis l’archive validée | [notes](docs/notes-de-version/v0.9.9.md) · [preuves](JOURNAL-CORRECTIONS.md) |
@@ -61,15 +69,18 @@
 | `v0.9.0` | 21/11/2026 | Installation complète validée sur une machine réelle ; profil 4 Go, export de documents, compression du contexte, OpenCode par personne | [notes](docs/notes-de-version/v0.9.0.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.1.0` | 16/11/2026 | Script, charte, architecture | [changelog](CHANGELOG.md) |
 
-Suite prévue : validation sur serveurs multi-cartes (24 à 96 Go), génération d’images, mise aux couleurs complète du chat.
+Suite prévue : validation sur cartes de 24 à 96 Go (serveurs de production), génération d’images, authentification à deux facteurs imposée.
 
 ## Matériel
 
-| Rôle | Où | Minimum |
-| --- | --- | --- |
-| `forge` | Un nœud Proxmox (ou un cluster) | 2 cœurs, 12 Go de RAM, 80 Go de disque |
-| `doc` (facultatif) | Hôte avec une ou plusieurs cartes NVIDIA en passthrough | 4 Go de mémoire vidéo |
-| `dev` (facultatif) | Idem, cartes distinctes de celles de doc | 4 Go de mémoire vidéo |
+| Rôle | Où | Minimum (validé) | Proposé par le menu |
+| --- | --- | --- | --- |
+| `forge` | Un nœud Proxmox (ou un cluster) | 2 cœurs, 12 Go de RAM, 80 Go de disque | 8 cœurs, 32 Go, 200 Go |
+| `doc` (facultatif) | Hôte avec une ou plusieurs cartes NVIDIA en passthrough | 4 Go de mémoire vidéo | disque de 400 Go ; mémoire et cœurs de l’hôte, moins 16 Go et 4 fils |
+| `dev` (facultatif) | Idem, cartes distinctes de celles de doc | 4 Go de mémoire vidéo | disque de 600 Go ; idem |
+
+doc et dev peuvent partager un même hôte (cartes réparties par rôle). Une petite carte à part (4 Go) peut servir de
+**carte de recherche** : embeddings et reranker y passent, la recherche dans la documentation devient environ 50 fois plus rapide.
 
 Au moins l’un des deux : `doc` seul (chat, rédaction, documentation), `dev` seul (agent de code, relecture, chat avec le
 modèle de code) ou les deux.
@@ -78,11 +89,11 @@ Le profil de modèles suit la mémoire vidéo du serveur (plusieurs cartes s’a
 
 | Mémoire vidéo | dev | doc |
 | --- | --- | --- |
-| ≥ 4 Go | Qwen3.5 4B, 32k | Qwen3.5 4B, vision, 8k |
+| ≥ 4 Go | Qwen3.5 4B, 32k + complétion 1.5B (processeur) | Qwen3.5 4B, vision, 8k |
 | ≥ 8 Go | Qwen3.5 9B, 64k + complétion 1.5B (0.5B sous 12 Go) | Qwen3.5 9B, 32k |
 | ≥ 24 Go | Qwen3.8 27B Q4, 64k + complétion 3B | Gemma 4 26B Q4 (64k) ou Qwen3.8 27B Q4 (32k), vision |
-| ≥ 48 Go | Qwen3-Coder-Next Q3 ou Qwen3.8 27B Q8 + complétion 7B | Gemma 4 26B Q8 ou Qwen3.8 27B Q8, 128k |
-| ≥ 90 Go | Qwen3-Coder-Next Q6 (256k) ou Qwen3.8 27B Q8 | — |
+| ≥ 48 Go | Qwen3-Coder-Next Q3 ou Qwen3.8 27B Q8 + complétion 7B | Gemma 4 26B Q8 ou Qwen3.8 27B Q8, vision, 128k |
+| ≥ 90 Go | Qwen3-Coder-Next Q6 (256k) ou Qwen3.8 27B Q8 + complétion 7B | — |
 
 ## Installer
 
@@ -120,9 +131,12 @@ Sur chaque hôte Proxmox, en root, disque branché :
 ./hibou essai                             # essai de bout en bout (hôte de forge)
 ./hibou renouveler-secrets                # nouvelles clés et jetons, appliqués partout
 ./hibou comptes                           # personnes : ajouter, équipes, priorité, retirer
+./hibou evaluer tout                      # sur forge : note les modèles, scores dans Grafana
+./hibou miroir                            # sur forge : republie le miroir pip, npm, git, images
+./hibou configurer                        # sur forge : rejoue comptes, dépôts et connexion unique
 ```
 
-Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/installation.md). Avant la production : [docs/mise-en-production.md](docs/mise-en-production.md).
+Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/installation.md) ou le [manuel PDF](docs/Hibou-manuel.pdf). Avant la production : [docs/mise-en-production.md](docs/mise-en-production.md).
 
 ## Organisation du dépôt
 
@@ -132,15 +146,16 @@ Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/instal
 | `hibou-miroir.py` | Miroir pip, npm, git et images Docker publié dans Forgejo |
 | `amorces/` | Dépôts amorcés (`hibou-docs`, `hibou-eval`), outils, filtre et modèles d’Open WebUI |
 | `charte/` | Charte graphique : jetons, logos, icônes, polices, thèmes |
-| `docs/` | Installation, architecture, fonctionnalités, notes de version, captures |
+| `docs/` | Manuel PDF et sa source, installation, architecture, fonctionnalités, notes de version, captures |
 
 ## Documentation
 
 | | |
 | --- | --- |
-| **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.9.0) |
-| **Installer** | [Installation pas à pas](docs/installation.md) · [Mise en production et cluster](docs/mise-en-production.md) · [Aide-mémoire du bundle](docs/LISEZMOI-0.9.0.md) |
-| **Versions** | [Notes 0.9.11](docs/notes-de-version/v0.9.11.md) · [Notes 0.9.10](docs/notes-de-version/v0.9.10.md) · [Notes 0.9.9](docs/notes-de-version/v0.9.9.md) · [Notes 0.9.8](docs/notes-de-version/v0.9.8.md) · [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](JOURNAL-CORRECTIONS.md) |
+| **Manuel** | [Manuel Hibou (PDF)](docs/Hibou-manuel.pdf) · [source Markdown](docs/manuel/Hibou-manuel.md) |
+| **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.9.12) |
+| **Installer** | [Installation pas à pas](docs/installation.md) · [Mise en production et cluster](docs/mise-en-production.md) |
+| **Versions** | [Notes 0.9.12](docs/notes-de-version/v0.9.12.md) · [Notes 0.9.11](docs/notes-de-version/v0.9.11.md) · [Notes 0.9.10](docs/notes-de-version/v0.9.10.md) · [Notes 0.9.9](docs/notes-de-version/v0.9.9.md) · [Notes 0.9.8](docs/notes-de-version/v0.9.8.md) · [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](JOURNAL-CORRECTIONS.md) |
 | **Charte** | [Charte graphique](charte/LISEZMOI.md) |
 | **Contribuer** | [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md) |
 
@@ -150,6 +165,7 @@ Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/instal
 - **Secrets** : chiffrés dans le bundle (AES-256, PBKDF2), jamais écrits dans les journaux ni affichés par les agents.
 - **Accès** : TLS par une autorité interne, connexion unique par Forgejo, ports des serveurs GPU ouverts à forge seulement.
 - **Agents** : sans droits root, `main` protégée dans tous les dépôts, fusion humaine, commandes dangereuses refusées.
+- **Rotation** : `hibou renouveler-secrets` remplace clés, jetons et secrets de connexion partout, anciens révoqués.
 - **Pas encore fait** : authentification à deux facteurs imposée, rotation automatique des jetons.
 
 ## Développement

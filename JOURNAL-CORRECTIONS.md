@@ -991,6 +991,49 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - `hibou renouveler-secrets` : clés d'API des services et personnelles, applications de connexion (dont Proxmox) renouvelées sur forge,
   doc et dev ; chaque ancienne clé refusée (401), chaque nouvelle acceptée (200) sur les deux serveurs. Ensuite : diagnostic 32 OK, essai 20 OK.
 
+## B97 — Relecteur muet avec un modèle qui raisonne
+- Symptôme : avis « Rien à signaler » sur trois pull requests de documentation qui avaient pourtant des fautes.
+- Cause : Qwen3.5 9B raisonnait jusqu'à `max_tokens` (47 s, 7 020 caractères de raisonnement, `finish_reason=length`, contenu vide) ;
+  le relecteur lisait ce vide comme « rien à dire ».
+- Diff : `chat_template_kwargs: {"enable_thinking": false}` dans le relecteur et dans `compression_contexte.py` (0.2.2) ; contenu vide avec
+  `finish_reason=length` → erreur « le modèle a atteint sa limite de longueur sans rendre d'avis », écrite dans la PR ; résumé vide refusé.
+- Test : sans raisonnement, avis de 1 613 caractères en 10 s ; image du relecteur reconstruite, les trois PR ont reçu un avis ligne par ligne
+  (dont une faute de frappe dans un nom de commande). **Prouvé.**
+
+## B98 — Titres des conversations en anglais
+- Cause : modèle de titre par défaut d'Open WebUI 0.13 (« default to English »).
+- Diff (`amorcer_open_webui`) : `TITLE_GENERATION_PROMPT_TEMPLATE` en français (2 à 5 mots, exemples).
+- Test : après `mettre-a-jour forge`, une question en français reçoit le titre « Recommandation longueur… » (avant : « ANSSI Password Length »). **Prouvé.**
+
+## B99 — Rédacteur qui ignore le gabarit fourni et rend son template vide
+- Symptôme : gabarit de compte rendu d'incident fourni à « Hibou · Procédure » avec les faits → template « Procédure » rendu tel quel,
+  consignes `<!-- -->` non remplies. Le modèle de base et « Import d'un document » suivaient déjà le gabarit fourni.
+- Diff (`modeles-hibou.json`, `generer-amorces.py`) : les cinq rédacteurs suivent le gabarit de la personne s'il est fourni (en-tête `titre`
+  et `date`, sans `modele` : le runner ne lui impose donc pas de sections) ; jamais de gabarit vide.
+- Test : même demande après `mettre-a-jour forge` → cinq sections dans l'ordre, deux tableaux remplis, rien d'inventé, publication proposée
+  (24 s). Écart restant : « Forgejo » écrit pour « forge » dans le titre. **Prouvé.**
+
+## B100 — « Documentation interne » invente une marche à suivre quand la documentation ne dit rien
+- Symptôme : question sur un sujet absent de la documentation → « les documents ne contiennent rien », puis une procédure inventée
+  (menu « Administration > Sauvegardes » qui n'existe pas) présentée comme un modèle de page.
+- Cause : le 9B lisait « propose de rédiger la page manquante » comme une invitation à la rédiger lui-même.
+- Diff (modèle `hibou-documentation`) : le dire en une phrase, aucune marche à suivre, menu ni commande de son cru (même en exemple ou
+  brouillon), puis proposer le rédacteur « Hibou · Procédure ».
+- Test : même question, deux fois, après `mettre-a-jour forge` : « aucune information … Je propose de rédiger la page manquante avec le
+  rédacteur « Hibou · Procédure » », rien d'inventé. **Prouvé.** Reste : vouvoiement dans ces réponses sourcées (modèle de recherche d'Open WebUI).
+- Essai 0.9.12 complet ensuite : 20 OK en 2 min (relecture en 16 s au lieu de 48 s grâce à B97).
+
+## N6 — Diagnostic : détail des cartes
+- `hibou diagnostic` donne pour chaque carte son modèle, sa mémoire utilisée et sa température
+  (« NVIDIA RTX A400 : 3203/4094 Mio, 38 °C ; Quadro RTX 4000 : 6108/8192 Mio, 41 °C »). Diagnostic : 32 OK.
+
+## Constats de la revue des captures (0.9.12)
+- Les PR de documentation rédigées dans le chat suivent le template (en-tête, sections dans l'ordre, aucune consigne restante, runner OK) ;
+  le champ `date:` manque parfois.
+- Schéma demandé dans le chat : Mermaid écrit en 12 s et dessiné par le chat ; les noms sont abrégés si on ne les impose pas.
+- OpenCode demande l'accord avant `forgejo-nouveau-depot` (« Permission requise ») ; une fois accordé : dépôt, module, tests, pytest et PR en 7 min 30.
+- Relecteur (9B) : un conseil peut être faux (par exemple `curl -k`) ; il écrit parfois « — » à la place de « -- » dans les commandes. Avis consultatif.
+
 ## Écarts de charte non corrigés (décision ou limite)
 - Open WebUI : « Connectez-vous à Hibou (Open WebUI) » : la mention « (Open WebUI) » est imposée par sa licence ; textes français au vouvoiement (« Comment puis-je vous aider aujourd'hui ? »),
   compilés dans des fichiers JavaScript au nom changeant à chaque version : non modifiés (bricolage fragile).

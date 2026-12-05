@@ -1,0 +1,31 @@
+name: Veille des versions
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # chaque lundi matin
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  veille:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comparer aux versions amont
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/veille.py hibou > rapport.md
+      - name: Ouvrir, mettre à jour ou fermer le ticket de veille
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label list --json name -q '.[].name' | grep -qx veille || gh label create veille --color 1F3A5F --description "Versions amont plus récentes"
+          n=$(gh issue list --label veille --state open --json number -q '.[0].number')
+          if [ -s rapport.md ]; then
+            if [ -n "$n" ]; then gh issue edit "$n" --body-file rapport.md
+            else gh issue create --title "Veille : nouvelles versions en amont" --label veille --body-file rapport.md; fi
+          elif [ -n "$n" ]; then
+            gh issue close "$n" --comment "Tout est de nouveau à jour."
+          fi

@@ -5,7 +5,7 @@ dépôts, connexion unique, documentation, supervision, sauvegardes. Un seul scr
 
 État à l’essai : **Validé** (testé de bout en bout sur la machine d’essai : processeur sans AVX2, une RTX A400 de 4 Go
 et deux Quadro RTX 4000 de 8 Go), **À valider** (pas testable sur cette machine : plus de 8 Go sur une carte, génération
-d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans `JOURNAL-CORRECTIONS.md`.
+d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans le [journal des corrections](journal-corrections.md).
 
 ## 1. Préparer le bundle (machine connectée)
 

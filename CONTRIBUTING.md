@@ -6,7 +6,7 @@
    Hibou doit fonctionner de 4 Go à 128 Go de mémoire vidéo, sur une ou plusieurs cartes.
 4. Une erreur ne se masque pas (`|| true`, vérification désactivée) : on trouve la cause et on corrige par le plus
    petit changement utile.
-5. Chaque correction est notée dans [JOURNAL-CORRECTIONS.md](JOURNAL-CORRECTIONS.md) : symptôme, cause, diff,
+5. Chaque correction est notée dans le [journal des corrections](docs/journal-corrections.md) : symptôme, cause, diff,
    test qui la prouve. Le [CHANGELOG](CHANGELOG.md) en garde une ligne.
 6. Les textes (messages, consignes, documentation) sont en français, au tutoiement, ton calme, sans point
    d’exclamation ni émoji.
@@ -15,3 +15,18 @@
 8. Aucun secret (mot de passe, jeton, clé) dans le dépôt, les journaux ou les rapports : remplace-le par `***`.
 
 Les fonctions encore à valider sont listées dans [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md).
+
+## Versions
+
+- Une version regroupe les changements d’un même thème : pas plus d’une publication par semaine, sauf correctif de sécurité ou
+  installation cassée.
+- Numérotation : `0.x.0` pour une fonction nouvelle, `0.x.y` pour des corrections seulement.
+- Chaque version a ses notes dans `docs/notes-de-version/`, une entrée au CHANGELOG, et ses preuves au journal.
+- Avant de publier : CI au vert, `hibou essai` et `hibou diagnostic` réussis sur le banc d’essai.
+- L’archive, son empreinte et le tag sont signés (voir [docs/signature.md](docs/signature.md)).
+
+## Tests
+
+`./hibou autotest` vérifie sans matériel la cohérence des paliers, des modèles, des images et de la répartition des cartes.
+Toute fonction qui calcule quelque chose sans toucher au système (palier, répartition, migration de configuration) y ajoute
+ses cas, y compris le bogue qu’elle corrige. La CI le lance à chaque envoi.

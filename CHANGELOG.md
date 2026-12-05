@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.9.14 — 05/12/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B105 à B108).
+Détail et preuves : `docs/journal-corrections.md` (B105 à B108).
 - **Génération d’images validée** sur une RTX A400 : Stable Diffusion 1.5 en 512 × 512, 12 s par image, 18 s depuis la conversation.
   Open WebUI reçoit sa connexion ComfyUI à chaque amorçage, et la perd quand la carte d’images est retirée (B108).
 - Carte de recherche et carte d’images du même modèle acceptées (deux RTX A400 dans doc), chacune sur sa carte (B105).
@@ -10,7 +10,7 @@ Détail et preuves : `JOURNAL-CORRECTIONS.md` (B105 à B108).
 - Place Docker demandée à la préparation : 45 Go avec la génération d’images.
 
 ## 0.9.13 — 05/12/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (N7, B101 à B104).
+Détail et preuves : `docs/journal-corrections.md` (N7, B101 à B104).
 - **Paliers de mémoire vidéo** 4, 8, 16, 24, 32, 48, 64, 96 et 128 Go pour doc et dev : Qwen3.5 (4 et 8 Go), Qwen3.8 27B (16 Go), Qwen4 35B-A3B
   (24 à 48 Go), Qwen3.8-Flash-Next (64 à 128 Go). Gemma 4 et Qwen3-Coder-Next retirés. Anciens bundles convertis d’office (N7).
 - Mémoire système demandée par Qwen4 et Flash-Next (table de n-grammes) indiquée au menu et vérifiée à la création des VM.
@@ -21,7 +21,7 @@ Détail et preuves : `JOURNAL-CORRECTIONS.md` (N7, B101 à B104).
 - Essai compatible avec la protection CSRF de Forgejo 14 et plus (B104).
 
 ## 0.9.12 — 05/12/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B97 à B100, N6).
+Détail et preuves : `docs/journal-corrections.md` (B97 à B100, N6).
 - **Relecteur** : raisonnement coupé, il rend toujours un avis ; un avis vide est signalé comme un échec (B97). Compression : résumé vide refusé.
 - **Titres des conversations** en français (B98).
 - **Rédacteurs** : ils suivent le gabarit fourni par la personne, jamais de gabarit vide (B99).
@@ -30,14 +30,14 @@ Détail et preuves : `JOURNAL-CORRECTIONS.md` (B97 à B100, N6).
 - Documentation revue, captures 0.9.12, **manuel PDF** (`docs/Hibou-manuel.pdf`, source `docs/manuel/`).
 
 ## 0.9.11 — 05/12/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B94 à B96, redémarrage, charge, renouvellement des secrets).
+Détail et preuves : `docs/journal-corrections.md` (B94 à B96, redémarrage, charge, renouvellement des secrets).
 - **Tâches de fond du chat** envoyées au modèle de doc : sur un modèle de dev, un titre prenait 85 à 98 s et bloquait l'agent (B95).
 - **Évaluations** doc et dev simultanées : un fichier de résultats chacune (B94).
 - **Téléchargement des modèles** : passage plafonné à 1 h et repris ; arrêt seulement après 10 passages sans progrès (B96).
 - Validé : redémarrage complet, charge à plusieurs, renouvellement des secrets.
 
 ## 0.9.10 — 04/12/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B87 à B93, installation neuve sur un seul serveur).
+Détail et preuves : `docs/journal-corrections.md` (B87 à B93, installation neuve sur un seul serveur).
 - **Installation neuve de doc ou dev** : arrêt sans message après « Heure prise sur forge » corrigé (B92).
 - **doc et dev sur le même hôte** : mémoire partagée en deux (B87), cartes réparties par rôle dès la création des VM (B88).
 - **Téléchargement des modèles** direct, repris après coupure, empreinte vérifiée ; plus de blocage muet de `hf download` (B90) ;
@@ -46,20 +46,20 @@ Détail et preuves : `JOURNAL-CORRECTIONS.md` (B87 à B93, installation neuve su
 - Validé : installation neuve complète, doc et dev ensemble sur un serveur (A400 + 2 × Quadro RTX 4000) ; essai 20 OK, diagnostic 33 OK.
 
 ## 0.9.9 — 04/12/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B86, mise à jour depuis l’archive publiée).
+Détail et preuves : `docs/journal-corrections.md` (B86, mise à jour depuis l’archive publiée).
 - **Mise à jour et nouveau pilote NVIDIA** : quand `telecharger` apporte un nouveau pilote, `mettre-a-jour doc|dev` redémarre la VM d’elle-même ;
   avant, elle s’arrêtait sur « Le pilote NVIDIA n’est pas chargé » (B86). Message d’erreur précisé.
 - Validé : mise à jour complète d’une installation depuis l’archive publiée (téléchargement, préparation, forge, doc).
 
 ## 0.9.8 — 04/12/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B83 à B85, N5, restauration de forge essayée).
+Détail et preuves : `docs/journal-corrections.md` (B83 à B85, N5, restauration de forge essayée).
 - **Serveur arrêté** : message clair dans le chat (« Le serveur doc ne répond pas… ») au lieu d’une erreur de connexion (B84).
 - **Alerte `FileBloquee`** : une requête attend depuis plus de 5 min, la requête en cours ne rend pas la place ; deux nouvelles mesures (B85).
 - Compression du contexte des modèles de dev envoyée au bon serveur (B83) ; accord de « carte(s) passée(s) » (N5).
 - **Restauration de forge essayée** : 11 min pour 22 Go, données intactes ; procédure sans conflit avec la forge en service dans `docs/mise-en-production.md`.
 
 ## 0.9.7 — 04/12/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B74 à B82, comparaison des placements de cartes).
+Détail et preuves : `docs/journal-corrections.md` (B74 à B82, comparaison des placements de cartes).
 - **Cartes** : le modèle ne s’étend que sur les cartes du modèle choisi au menu ; une carte différente reste au repos (mesuré : 29 tokens/s sur
   A400 + 2 × Quadro RTX 4000, 55 sur les deux RTX seules) (B78). Parts au prorata de la mémoire, appliquées aux bonnes cartes (B74, B77).
 - **Plafond de réponse** : un quart du contexte, 32k au plus. Une réponse en boucle (41 000 tokens mesurés) bloquait tout le serveur (B81).
@@ -68,7 +68,7 @@ Détail et preuves : `JOURNAL-CORRECTIONS.md` (B74 à B82, comparaison des place
 - `hibou evaluer doc` avec carte de recherche (B75), `hibou essai` quand doc est arrêté (B79), message de `hibou comptes` (B76).
 
 ## 0.9.6 — 03/12/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B70 à B73, validation multi-cartes).
+Détail et preuves : `docs/journal-corrections.md` (B70 à B73, validation multi-cartes).
 - **Validé sur matériel** : modèle réparti sur 2 cartes (56 tokens/s pour Qwen3.5 9B sur 2 × Quadro RTX 4000), carte de recherche RTX A400
   (reranker 0,8 s au lieu de 44 s, embeddings 0,17 s au lieu de 8 s), recherche hybride.
 - **Certificats** : forge restée éteinte plus de 7 jours ne servait plus que des certificats expirés (connexion unique en panne) : intermédiaire d’un an,
@@ -78,13 +78,13 @@ Détail et preuves : `JOURNAL-CORRECTIONS.md` (B70 à B73, validation multi-cart
 - hibou-docs : une seule pull request d’outils ouverte, les versions dépassées sont fermées (B73).
 
 ## 0.9.5 — 22/11/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (F20).
+Détail et preuves : `docs/journal-corrections.md` (F20).
 - **`hibou en-ligne`** : sur un hôte Proxmox connecté à Internet, une VM de préparation est créée d’office, le bundle y est préparé avec le même menu,
   rapatrié, vérifié, puis forge, doc et dev sont installés ou mis à jour (ici ou sur l’hôte de leurs cartes) : plus de disque de transport.
   Les VM Hibou restent sans Internet ; relancer la commande met à jour.
 
 ## 0.9.4 — 22/11/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B67 à B69, F19).
+Détail et preuves : `docs/journal-corrections.md` (B67 à B69, F19).
 - **doc et dev au choix** : le menu propose les deux serveurs d’IA, doc seul ou dev seul ; questions, modèles, supervision, chat, OpenCode
   et relecture suivent (F19). Sans dev, les pull requests restent notifiées ; sans doc, le chat utilise le modèle de dev.
 - Relecteur réaligné à chaque mise à jour (B68) ; modèles qui ne sont plus servis retirés du chat (B69).
@@ -92,7 +92,7 @@ Détail et preuves : `JOURNAL-CORRECTIONS.md` (B67 à B69, F19).
 - Projecteur de vision : seul le F16 est téléchargé et utilisé (le BF16 n’est pas pris en charge nativement par les cartes Turing), environ 900 Mo de moins par modèle (B67).
 
 ## 0.9.3 — 22/11/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B60 à B66, F14 à F18).
+Détail et preuves : `docs/journal-corrections.md` (B60 à B66, F14 à F18).
 - **`hibou comptes`** : ajouter une personne, changer ses équipes ou sa priorité, la retirer (connexion bloquée), appliqué à forge, doc et dev (F14).
 - Commandes multi-hôtes : forge, doc et dev peuvent être sur des hôtes différents ; une VM d’un autre hôte est mise à jour par SSH (B62).
 - Pièces jointes : PowerPoint lu hors ligne (B63), images transmises à tous les modèles de doc qui ont la vision (B64) ; OpenCode limité au fournisseur Hibou
@@ -103,7 +103,7 @@ Détail et preuves : `JOURNAL-CORRECTIONS.md` (B60 à B66, F14 à F18).
 - Serveurs de modèles : un conteneur qui a perdu l’accès aux cartes (après un `daemon-reload`) est relancé ; `hibou diagnostic` le détecte (B66).
 
 ## 0.9.2 — 22/11/2026
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B46 à B59, F1 à F13).
+Détail et preuves : `docs/journal-corrections.md` (B46 à B59, F1 à F13).
 - **`hibou essai`** : essai de bout en bout avec un compte temporaire (17 contrôles en 1 min) ; **`hibou diagnostic`** : contrôle d’un hôte, rapport sans secret (F12, F4).
 - **`hibou renouveler-secrets`** : nouvelles clés et jetons appliqués partout ; `configurer` révoque désormais les anciens jetons, Open WebUI reçoit la nouvelle clé des modèles (B54).
 - **Carte de recherche** sur doc : une petite carte porte embeddings et reranker au lieu de recevoir sa part des couches du LLM ; modèles épinglés par UUID (F1).
@@ -121,7 +121,7 @@ Détail et preuves : `JOURNAL-CORRECTIONS.md` (B46 à B59, F1 à F13).
 - `hibou-docs` : la PR d'outils est ouverte au nom de hibou-redac, approuvable par un administrateur ; `publier_forgejo` refuse un gabarit non rempli (B44).
 
 ## 0.9.1
-Détail et preuves : `JOURNAL-CORRECTIONS.md` (B39 à B43).
+Détail et preuves : `docs/journal-corrections.md` (B39 à B43).
 - Charte appliquée au maximum (B42) : documents exportés aux polices et couleurs Hibou (Fraunces, Inter, JetBrains Mono, code en terminal nuit), lueur de l'invite, Fraunces limitée aux titres, focus du site docs ; rédacteurs au tutoiement et étapes à l'infinitif (B43).
 - Supervision : **connexion à Grafana par Forgejo réparée** (autorité Hibou conservée à chaque mise à jour), accueil sur le tableau Hibou (B39).
 - Charte : CSS d'Open WebUI 0.13 enfin chargé (nuit et brume, contrastes du thème clair), page « Accès réservé », recherche du site docs lisible (B40, B41).
@@ -130,7 +130,7 @@ Détail et preuves : `JOURNAL-CORRECTIONS.md` (B39 à B43).
 - README : schéma d’architecture en PNG haute définition (agrandissable), source SVG conservée.
 
 ## 0.9.0 — corrections d'essai
-Détail, symptômes et preuves : `JOURNAL-CORRECTIONS.md`.
+Détail, symptômes et preuves : `docs/journal-corrections.md`.
 - Profil « ≥ 4 Go » (`doc:4`, `dev:5`) : projecteur vision et complétion sur le processeur, raisonnement coupé (évaluations doc 93 %, vision 100 %, code 75 %).
 - `telecharger` : plus de bruit `debconf` (B1), premier passage des images (B2), « La garder » relit `config.env` (B3), images locales non reconstruites sans changement (B4).
 - Installation : apt lit le bundle local (B5), clé SSH de l'agent en 600 (B6), métapaquets noyau `virtual` retirés avant le pilote (B11),

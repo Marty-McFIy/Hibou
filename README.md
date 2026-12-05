@@ -54,24 +54,24 @@
 
 | Version | Date | Contenu | Notes |
 | --- | --- | --- | --- |
-| `v0.9.14` | 05/12/2026 | génération d’images validée sur une RTX A400 ; deux A400 dans doc (recherche et images) ; service qui plante tard détecté par `mettre-a-jour` | [notes](docs/notes-de-version/v0.9.14.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.13` | 05/12/2026 | paliers de 4 à 128 Go (Qwen4 35B-A3B, Qwen3.8-Flash-Next) ; Forgejo 17, Grafana 13 et autres images à jour ; pilote NVIDIA réellement figé | [notes](docs/notes-de-version/v0.9.13.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.12` | 05/12/2026 | relecteur qui rend toujours un avis ; titres en français ; rédacteurs qui suivent ton gabarit ; cartes détaillées au diagnostic ; manuel PDF | [notes](docs/notes-de-version/v0.9.12.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.11` | 05/12/2026 | tâches de fond du chat sur doc (agent de dev plus réactif) ; évaluations parallèles ; téléchargement plafonné par passage | [notes](docs/notes-de-version/v0.9.11.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.10` | 04/12/2026 | doc et dev sur un même serveur ; installation neuve corrigée ; modèles téléchargés avec reprise ; 9B dès 8 Go | [notes](docs/notes-de-version/v0.9.10.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.9` | 04/12/2026 | Mise à jour : redémarrage automatique quand le pilote NVIDIA change ; mise à jour depuis l’archive validée | [notes](docs/notes-de-version/v0.9.9.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.8` | 04/12/2026 | Message clair quand un serveur est arrêté ; alerte « file bloquée » ; restauration de forge essayée | [notes](docs/notes-de-version/v0.9.8.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.7` | 04/12/2026 | Validé de bout en bout sur trois cartes ; cartes identiques pour le modèle ; plafond de réponse ; doc et dev séparés dans le chat | [notes](docs/notes-de-version/v0.9.7.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.6` | 03/12/2026 | Validé sur plusieurs cartes et carte de recherche ; certificats robustes après un long arrêt ; réponses sourcées plus fiables | [notes](docs/notes-de-version/v0.9.6.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.5` | 22/11/2026 | Installation en ligne sans disque de transport (`hibou en-ligne`) | [notes](docs/notes-de-version/v0.9.5.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.4` | 22/11/2026 | doc et dev au choix (l’un, l’autre ou les deux), archive de release prête à l’emploi | [notes](docs/notes-de-version/v0.9.4.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.3` | 22/11/2026 | Gestion des comptes, VM sur plusieurs hôtes, pièces jointes (PowerPoint, images), miroir élargi, OpenCode sans fournisseur externe | [notes](docs/notes-de-version/v0.9.3.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.2` | 22/11/2026 | Essai de bout en bout et diagnostic en une commande, rotation des secrets, carte de recherche (embeddings, reranker), relecteur appuyé sur l’ANSSI, import de documents, base sécurité, notifications d’équipe | [notes](docs/notes-de-version/v0.9.2.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.1` | 21/11/2026 | Charte appliquée au maximum (exports, chat, site docs), connexion Grafana réparée, thèmes générés publiés | [changelog](CHANGELOG.md) · [preuves](JOURNAL-CORRECTIONS.md) |
-| `v0.9.0` | 21/11/2026 | Installation complète validée sur une machine réelle ; profil 4 Go, export de documents, compression du contexte, OpenCode par personne | [notes](docs/notes-de-version/v0.9.0.md) · [preuves](JOURNAL-CORRECTIONS.md) |
+| `v0.9.14` | 05/12/2026 | génération d’images validée sur une RTX A400 ; deux A400 dans doc (recherche et images) ; service qui plante tard détecté par `mettre-a-jour` | [notes](docs/notes-de-version/v0.9.14.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.13` | 05/12/2026 | paliers de 4 à 128 Go (Qwen4 35B-A3B, Qwen3.8-Flash-Next) ; Forgejo 17, Grafana 13 et autres images à jour ; pilote NVIDIA réellement figé | [notes](docs/notes-de-version/v0.9.13.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.12` | 05/12/2026 | relecteur qui rend toujours un avis ; titres en français ; rédacteurs qui suivent ton gabarit ; cartes détaillées au diagnostic ; manuel PDF | [notes](docs/notes-de-version/v0.9.12.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.11` | 05/12/2026 | tâches de fond du chat sur doc (agent de dev plus réactif) ; évaluations parallèles ; téléchargement plafonné par passage | [notes](docs/notes-de-version/v0.9.11.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.10` | 04/12/2026 | doc et dev sur un même serveur ; installation neuve corrigée ; modèles téléchargés avec reprise ; 9B dès 8 Go | [notes](docs/notes-de-version/v0.9.10.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.9` | 04/12/2026 | Mise à jour : redémarrage automatique quand le pilote NVIDIA change ; mise à jour depuis l’archive validée | [notes](docs/notes-de-version/v0.9.9.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.8` | 04/12/2026 | Message clair quand un serveur est arrêté ; alerte « file bloquée » ; restauration de forge essayée | [notes](docs/notes-de-version/v0.9.8.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.7` | 04/12/2026 | Validé de bout en bout sur trois cartes ; cartes identiques pour le modèle ; plafond de réponse ; doc et dev séparés dans le chat | [notes](docs/notes-de-version/v0.9.7.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.6` | 03/12/2026 | Validé sur plusieurs cartes et carte de recherche ; certificats robustes après un long arrêt ; réponses sourcées plus fiables | [notes](docs/notes-de-version/v0.9.6.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.5` | 22/11/2026 | Installation en ligne sans disque de transport (`hibou en-ligne`) | [notes](docs/notes-de-version/v0.9.5.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.4` | 22/11/2026 | doc et dev au choix (l’un, l’autre ou les deux), archive de release prête à l’emploi | [notes](docs/notes-de-version/v0.9.4.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.3` | 22/11/2026 | Gestion des comptes, VM sur plusieurs hôtes, pièces jointes (PowerPoint, images), miroir élargi, OpenCode sans fournisseur externe | [notes](docs/notes-de-version/v0.9.3.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.2` | 22/11/2026 | Essai de bout en bout et diagnostic en une commande, rotation des secrets, carte de recherche (embeddings, reranker), relecteur appuyé sur l’ANSSI, import de documents, base sécurité, notifications d’équipe | [notes](docs/notes-de-version/v0.9.2.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.1` | 21/11/2026 | Charte appliquée au maximum (exports, chat, site docs), connexion Grafana réparée, thèmes générés publiés | [changelog](CHANGELOG.md) · [preuves](docs/journal-corrections.md) |
+| `v0.9.0` | 21/11/2026 | Installation complète validée sur une machine réelle ; profil 4 Go, export de documents, compression du contexte, OpenCode par personne | [notes](docs/notes-de-version/v0.9.0.md) · [preuves](docs/journal-corrections.md) |
 | `v0.1.0` | 16/11/2026 | Script, charte, architecture | [changelog](CHANGELOG.md) |
 
-Suite prévue : validation des paliers de 16 à 128 Go (serveurs de production), authentification à deux facteurs imposée.
+Suite prévue : [feuille de route](https://github.com/Marty-McFIy/Hibou/milestones) (0.10.0, puis 1.0.0 pour la mise en production). Chaque archive est signée : [vérifier une version](docs/signature.md).
 
 ## Matériel
 
@@ -165,7 +165,7 @@ Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/instal
 | **Manuel** | [Manuel Hibou (PDF)](docs/Hibou-manuel.pdf) · [source Markdown](docs/manuel/Hibou-manuel.md) |
 | **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.9.12) |
 | **Installer** | [Installation pas à pas](docs/installation.md) · [Mise en production et cluster](docs/mise-en-production.md) |
-| **Versions** | [Notes 0.9.14](docs/notes-de-version/v0.9.14.md) · [Notes 0.9.13](docs/notes-de-version/v0.9.13.md) · [Notes 0.9.12](docs/notes-de-version/v0.9.12.md) · [Notes 0.9.11](docs/notes-de-version/v0.9.11.md) · [Notes 0.9.10](docs/notes-de-version/v0.9.10.md) · [Notes 0.9.9](docs/notes-de-version/v0.9.9.md) · [Notes 0.9.8](docs/notes-de-version/v0.9.8.md) · [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](JOURNAL-CORRECTIONS.md) |
+| **Versions** | [Notes 0.9.14](docs/notes-de-version/v0.9.14.md) · [Notes 0.9.13](docs/notes-de-version/v0.9.13.md) · [Notes 0.9.12](docs/notes-de-version/v0.9.12.md) · [Notes 0.9.11](docs/notes-de-version/v0.9.11.md) · [Notes 0.9.10](docs/notes-de-version/v0.9.10.md) · [Notes 0.9.9](docs/notes-de-version/v0.9.9.md) · [Notes 0.9.8](docs/notes-de-version/v0.9.8.md) · [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](docs/journal-corrections.md) |
 | **Charte** | [Charte graphique](charte/LISEZMOI.md) |
 | **Contribuer** | [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md) |
 
@@ -185,7 +185,7 @@ bash -n hibou                             # syntaxe
 ./hibou autotest                          # profils, images, file de priorité
 ```
 
-Une correction se note dans [JOURNAL-CORRECTIONS.md](JOURNAL-CORRECTIONS.md) : symptôme, cause, diff, test qui la
+Une correction se note dans [docs/journal-corrections.md](docs/journal-corrections.md) : symptôme, cause, diff, test qui la
 prouve. Règles complètes : [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence

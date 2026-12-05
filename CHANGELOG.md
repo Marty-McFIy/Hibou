@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.12 — 05/12/2026
+Détail et preuves : `JOURNAL-CORRECTIONS.md` (B97 à B100, N6).
+- **Relecteur** : raisonnement coupé, il rend toujours un avis ; un avis vide est signalé comme un échec (B97). Compression : résumé vide refusé.
+- **Titres des conversations** en français (B98).
+- **Rédacteurs** : ils suivent le gabarit fourni par la personne, jamais de gabarit vide (B99).
+- **Documentation interne** : quand la documentation ne dit rien, plus de marche à suivre inventée ; le rédacteur est proposé (B100).
+- `hibou diagnostic` : modèle, mémoire et température de chaque carte (N6). Aide : `certificats`, `HIBOU_ACTUALISER`.
+- Documentation revue, captures 0.9.12, **manuel PDF** (`docs/Hibou-manuel.pdf`, source `docs/manuel/`).
+
 ## 0.9.11 — 05/12/2026
 Détail et preuves : `JOURNAL-CORRECTIONS.md` (B94 à B96, redémarrage, charge, renouvellement des secrets).
 - **Tâches de fond du chat** envoyées au modèle de doc : sur un modèle de dev, un titre prenait 85 à 98 s et bloquait l'agent (B95).

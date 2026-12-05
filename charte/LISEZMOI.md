@@ -1,4 +1,4 @@
-Hibou est une IA locale et hors ligne pour le traitement de texte et le code (OpenCode). Elle tourne sur la machine de l'utilisateur, n'envoie rien et ne parle que quand on lui demande. La marque dit la même chose : **une nuit calme, deux yeux d'ambre ouverts.**
+Hibou est une IA locale et hors ligne pour le traitement de texte et le code (OpenCode). Elle tourne sur les serveurs de l'équipe, dans un réseau isolé, n'envoie rien et ne parle que quand on lui demande. La marque dit la même chose : **une nuit calme, deux yeux d'ambre ouverts.**
 
 ## Promesse et ton
 

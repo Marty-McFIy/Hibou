@@ -21,14 +21,17 @@ Chaque étape se vérifie par une commande : rien n’est validé « à l’œil
       sites officiels ne laissent pas télécharger (IGI 1300, II 901…).
 - [ ] Phrase de passe du bundle notée hors ligne, à deux endroits.
 - [ ] `./hibou verifier` sur le disque de transport.
+- [ ] Hôte Proxmox connecté à Internet ? `hibou en-ligne` remplace les étapes 2 et 3 (VM de préparation, bundle rapatrié, installation) :
+      les VM Hibou restent sans Internet.
 
 ## 3. Installation
 
-- [ ] `hibou installer forge` (sur un nœud), puis `doc`, puis `dev` (sur l’hôte de leurs cartes).
+- [ ] `hibou installer forge` (sur un nœud), puis `doc`, puis `dev` (sur l’hôte de leurs cartes). doc et dev peuvent partager un hôte :
+      la mémoire est partagée en deux et chaque VM ne reçoit que ses cartes.
 - [ ] Autres nœuds du cluster : `hibou installer noeud` (supervision).
 - [ ] `hibou diagnostic` sur chaque hôte : aucun échec.
 - [ ] `hibou essai` sur l’hôte de forge : aucun échec (connexion par Forgejo au chat, à OpenCode et à Grafana, réponses
-      sourcées, export, pull request, runner, relecture, instances OpenCode).
+      sourcées, export, pull request, runner, relecture, agent de code, instances OpenCode : 20 contrôles).
 - [ ] `hibou evaluer tout` sur forge, puis le tableau « Évaluation » de Grafana : notes et débit de chaque profil.
 
 ## 4. Sécurité
@@ -45,7 +48,7 @@ Chaque étape se vérifie par une commande : rien n’est validé « à l’œil
 - [ ] Stockage de sauvegarde hors du disque des VM (autre disque, autre machine).
 - [ ] Le lendemain : `hibou diagnostic` montre une sauvegarde de forge de moins de 26 h.
 - [ ] Restauration essayée une fois sur une VM jetable (Proxmox : « Restaurer » vers un autre identifiant), puis supprimée.
-      Pour ne pas gêner la forge en service : `qmrestore <sauvegarde> <nouvel id> --storage hibou-vm --unique 1`, puis
+      Pour ne pas gêner la forge en service : `qmrestore <sauvegarde> <nouvel id> --storage <stockage des VM> --unique 1`, puis
       `qm set <id> --net0 <même carte>,link_down=1` avant de la démarrer (même adresse IP que forge). Compter ~11 min pour 22 Go et
       ~4 min de démarrage (un redémarrage automatique au premier lancement) ; contrôler conteneurs, Forgejo et dépôts par
       `qm guest exec`, puis `qm destroy <id> --purge 1`.
@@ -54,7 +57,10 @@ Chaque étape se vérifie par une commande : rien n’est validé « à l’œil
 
 - [ ] Comptes des personnes créés (équipes doc et dev), première connexion faite.
 - [ ] Une page publiée par l’équipe doc (rédaction, PR, relecture, fusion) et retrouvée dans le chat.
-- [ ] Un ticket traité par l’agent de code (`forgejo-tickets`, PR avec « Closes #n »).
+- [ ] Un ticket traité par l’agent de code (`forgejo-tickets`, PR avec « Closes #n ») ; prévenir l’équipe dev qu’OpenCode demande
+      l’accord avant certaines commandes (« Permission requise »).
+- [ ] Prévenir les équipes : l’avis du relecteur est consultatif. Avec un petit modèle (9B), un conseil peut être faux ;
+      la relecture humaine décide.
 
 ## Cluster à deux nœuds
 
@@ -88,7 +94,7 @@ Pour que forge redémarre seule sur l’autre nœud en cas de panne, il faut un 
 - **stockage partagé** (NFS, Ceph) : pas de perte, mais un équipement de plus.
 
 Sans l’un ou l’autre, la reprise de forge se fait par restauration de sa dernière sauvegarde sur l’autre nœud
-(quelques minutes pour forge, voir le journal des mesures).
+(environ 11 min de restauration pour 22 Go et 4 min de démarrage, mesurés à l’essai).
 
 ### VM sur plusieurs hôtes
 

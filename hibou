@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.9.11"
+VERSION_HIBOU="0.9.12"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -857,7 +857,9 @@ def relire(depot, numero, titre, lien=""):
             demande += ("\n\nExtraits des guides de l’ANSSI qui peuvent s’appliquer (ignore-les s’ils ne concernent pas ce code) :\n\n" + guides)
         rep = json.loads(http("POST", f"{e['LLM_URL']}/chat/completions", cle=e["LLM_CLE"], corps={
             # Un petit modèle peut répéter la même remarque jusqu’à la limite : pénalité, limite plus basse, doublons retirés ensuite.
+            # B97 : sans raisonnement. Un modèle qui raisonne (9B de dev) épuisait les 2 048 tokens à réfléchir : avis vide.
             "model": e["MODELE"], "temperature": 0.2, "max_tokens": 2048, "presence_penalty": 1.0,
+            "chat_template_kwargs": {"enable_thinking": False},
             "messages": [{"role": "system", "content": CONSIGNE},
                          {"role": "user", "content": demande}]}))
         choix = rep["choices"][0]
@@ -865,6 +867,8 @@ def relire(depot, numero, titre, lien=""):
         for p in (choix["message"].get("content") or "").split("\n\n"):
             if p.strip() and p.strip() not in vus:
                 vus.add(p.strip()); paragraphes.append(p.strip())
+        if not paragraphes and choix.get("finish_reason") == "length":  # rien d’écrit : ce n’est pas « Rien à signaler »
+            raise ValueError("le modèle a atteint sa limite de longueur sans rendre d’avis")
         avis = "\n\n".join(paragraphes) or "Rien à signaler."
         if choix.get("finish_reason") == "length":
             avis += "\n\n_Avis coupé à la limite de longueur : la fin peut manquer._"
@@ -880,7 +884,8 @@ def relire(depot, numero, titre, lien=""):
         try:  # sans ce mot, la pull request semble simplement « pas encore relue »
             # Par /reviews comme l’avis : l’équipe relecture n’a pas le droit de commenter une issue (403).
             http("POST", f"{api}/reviews", e["JETON"], {"event": "COMMENT",
-                 "body": f"Relecture automatique impossible : {x}. Le serveur dev est peut-être arrêté. La relecture humaine reste nécessaire."})
+                 "body": f"Relecture automatique impossible : {x}."
+                         + ("" if isinstance(x, ValueError) else " Le serveur dev est peut-être arrêté.") + " La relecture humaine reste nécessaire."})
             notifier(f"Relecture impossible : {depot}#{numero}", f"{titre}\nRelecture humaine nécessaire.", lien)
         except Exception as y:
             print(f"{depot}#{numero} : commentaire d’échec refusé : {y}", flush=True)
@@ -3784,9 +3789,13 @@ amorcer_open_webui() {  # bundle jeton_redac
   # B95 : tâches de fond d’Open WebUI (titre, étiquettes, suites, requêtes de recherche). Sans modèle attitré, elles partent vers le modèle
   # de la conversation : avec un modèle de dev (raisonnement actif), un titre prenait 85 à 98 s et 4 300 tokens, et l’agent de code attendait
   # derrière. Avec doc : son modèle principal (sans raisonnement, 0,5 s). Sans doc : étiquettes et suites coupées, titre gardé.
-  curl -fsS "${h[@]}" "$u/tasks/config" | jq -c --arg m "$principal_doc" \
-    'if $m != "" then .TASK_MODEL = $m | .TASK_MODEL_EXTERNAL = $m
-     else .TASK_MODEL = "" | .TASK_MODEL_EXTERNAL = "" | .ENABLE_TAGS_GENERATION = false | .ENABLE_FOLLOW_UP_GENERATION = false end' \
+  # B98 : titre en français. La consigne d’origine (« default to English ») donnait des titres anglais (« Chat Restart Procedure »).
+  local titre_fr
+  titre_fr=$'### Tâche :\nDonne un titre court qui résume la conversation.\n### Règles :\n- Écris le titre en français, quelle que soit la langue des messages.\n- 2 à 5 mots, sans emoji, sans guillemets, sans mise en forme.\n- Réponds uniquement par l’objet JSON, sans texte avant ni après, sans bloc de code.\n### Sortie :\nFormat JSON : { "title": "titre court ici" }\n### Exemples :\n- { "title": "Sauvegarde nocturne de forge" }\n- { "title": "Recommandations ANSSI mots de passe" }\n- { "title": "Redémarrer le chat" }\n### Conversation :\n<chat_history>\n{{MESSAGES:END:2}}\n</chat_history>'
+  curl -fsS "${h[@]}" "$u/tasks/config" | jq -c --arg m "$principal_doc" --arg t "$titre_fr" \
+    '.TITLE_GENERATION_PROMPT_TEMPLATE = $t
+     | if $m != "" then .TASK_MODEL = $m | .TASK_MODEL_EXTERNAL = $m
+       else .TASK_MODEL = "" | .TASK_MODEL_EXTERNAL = "" | .ENABLE_TAGS_GENERATION = false | .ENABLE_FOLLOW_UP_GENERATION = false end' \
     | curl -fsS "${h[@]}" "$u/tasks/config/update" -d @- >/dev/null || return 1
   curl -fsS "${h[@]}" "$u/retrieval/embedding" | jq -c --arg k "$HIBOU_CLE_WEBUI" '.RAG_EMBEDDING_BATCH_SIZE = 16 | .RAG_EMBEDDING_CONCURRENT_REQUESTS = 4 | .openai_config.key = $k' \
     | curl -fsS "${h[@]}" "$u/retrieval/embedding/update" -d @- >/dev/null || return 1
@@ -3864,7 +3873,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   jq -nc --argjson kb "$kbdoc" --arg b "$PRINCIPAL" '{id:"hibou-documentation",name:"Hibou · Documentation interne",base_model_id:$b,
     meta:{description:"Répond à partir de la documentation validée de hibou-docs, avec ses sources.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
       knowledge:[$kb + {type:"collection"}],capabilities:{citations:true},toolIds:["exporter_document"]},
-    params:{system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le et propose de rédiger la page manquante avec un modèle Hibou de rédaction. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
+    params:{system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante avec le rédacteur « Hibou · Procédure ». Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
     is_active:true}' | modele_owui || return 1
 
   # Modèles Hibou rattachés au modèle principal réellement installé sur doc.
@@ -4101,7 +4110,7 @@ diagnostic() {  # bundle
     else
       local nb attendu="HIBOU_${role^^}_NB"; attendu=${!attendu:-1}
       nb=$(ssh_vm "$ip" "nvidia-smi -L 2>/dev/null | grep -c '^GPU'") || nb=0
-      if (( nb >= attendu )); then diag ok "VM $role : $nb carte(s) NVIDIA" "$(ssh_vm "$ip" "nvidia-smi --query-gpu=name,memory.used,memory.total,temperature.gpu --format=csv,noheader | sed 's/, / · /g' | paste -sd ';'")"
+      if (( nb >= attendu )); then diag ok "VM $role : $nb carte(s) NVIDIA" "$(ssh_vm "$ip" "nvidia-smi --query-gpu=name,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits | awk -F', ' '{printf \"%s%s : %d/%d Mio, %d °C\", (NR>1 ? \" ; \" : \"\"), \$1, \$2, \$3, \$4}'")"
       else diag echec "VM $role : $nb carte(s) vue(s) sur $attendu" "nvidia-smi"; fi
       ssh_vm "$ip" "curl -fsS -m 5 localhost:8080/health >/dev/null" && diag ok "API des modèles $role en ligne" || diag echec "API des modèles $role hors ligne"
       if ssh_vm "$ip" "sudo docker exec hibou-$role-llama-swap-1 nvidia-smi -L >/dev/null 2>&1"; then diag ok "Serveur de modèles $role : accès aux cartes"
@@ -4427,6 +4436,7 @@ aide() {
     hibou essai [dossier]                Sur l’hôte de forge : essai de bout en bout avec un compte temporaire.
     hibou evaluer <doc|dev|tout> [dossier]  Sur forge : note les modèles (code, rédaction, vision) et met à jour Grafana.
     hibou miroir [dossier]               Sur forge : republie le miroir pip, npm, git, images dans Forgejo.
+    hibou certificats [dossier]          Sur forge : renouvelle l’autorité intermédiaire si elle expire (lancé seul au démarrage).
     hibou autotest                       Vérifie la cohérence des réglages.
 
   ${GRAS}${BRUME}Rôles${FIN}
@@ -4442,6 +4452,7 @@ aide() {
     HIBOU_CPU_GPU=12          installer doc/dev : fils de la VM (défaut : tous − 4)
     HIBOU_PARTIES=apt,extra   telecharger : ne refait que certaines parties
     HIBOU_SUPPORT_GO=512      telecharger : taille du disque de transport
+    HIBOU_ACTUALISER=tout     telecharger : versions à reprendre au plus récent (tout, ou noms séparés par des virgules)
 
   ${PIERRE}Ordre : forge, puis doc et dev. Phrase de passe demandée une fois par installation.${FIN}
 EOF

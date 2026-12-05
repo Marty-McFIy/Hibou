@@ -7,7 +7,8 @@ son hôte Proxmox. Les commandes d’installation se lancent en root sur l’hô
 
 - **Hôtes GPU** (doc, dev) : Proxmox VE 9 (version essayée), cartes NVIDIA, BIOS avec la virtualisation (VT-x/VT-d ou AMD-V/IOMMU)
   et « Above 4G decoding » activés. Le script vérifie l’IOMMU et confie les cartes à `vfio-pci` sans redémarrer l’hôte.
-- **forge** : un nœud Proxmox quelconque (ou un cluster). 2 cœurs, 12 Go de RAM et 80 Go de disque au minimum.
+- **forge** : un nœud Proxmox quelconque (ou un cluster). 2 cœurs, 12 Go de RAM et 80 Go de disque au minimum (validé) ;
+  le menu propose 8 cœurs, 32 Go et 200 Go.
 - **Stockages Proxmox** : un pour les disques des VM, un pour les sauvegardes de forge (type « VZDump backup file »).
 - **Réseau** : un pont Proxmox (par exemple `vmbr1`) relié au réseau isolé, et quatre adresses libres (forge, doc, dev,
   plus celles des hôtes). Aucune passerelle vers Internet n’est nécessaire.
@@ -49,15 +50,17 @@ Le menu demande :
 | Pont, VLAN | `vmbr1`, vide |
 | Adresses forge, doc, dev | `10.99.0.10`, `10.99.0.20`, `10.99.0.30` |
 | Adresses des hôtes Proxmox doc et dev | celles de leurs hôtes (identiques si un seul hôte) |
-| Numéros de VM, disques | `210`, `220`, `230` ; 80, 150, 150 Go |
-| forge : mémoire, cœurs | 12 Go, 2 |
+| Nœuds du cluster à superviser | adresses séparées par des espaces, ou vide |
+| Numéros de VM, disques | `210`, `220`, `230` ; 200, 400, 600 Go proposés (80 Go suffisent pour forge à l’essai) |
+| forge : mémoire, cœurs | 32 Go, 8 proposés ; 12 Go et 2 cœurs au minimum |
 | Stockages | disques des VM, sauvegardes |
 | Cartes de dev et de doc | modèle et nombre ; le profil conseillé suit la mémoire vidéo |
-| Génération d’images | « Non », ou une carte dédiée |
+| Décodage spéculatif (dev, 27B) | « Non » par défaut ; « Oui » ajoute un petit modèle d’ébauche (à valider) |
+| Génération d’images | « Non », une carte dédiée en plus, ou une des cartes du LLM de doc s’il en a au moins deux (à valider) |
 | Carte de recherche (doc) | « Oui » si l’hôte doc a une petite carte en plus (4 à 8 Go) : elle porte les embeddings et le reranker au lieu de ralentir le LLM |
-| Miroir | versions de Python, listes pip, npm, git, images Docker |
+| Miroir | « Oui » : versions de Python à couvrir ; listes pip, npm, git et images dans `miroir.d/` |
 | Documentation de sécurité | « Oui » : guides de l’ANSSI (environ 170 Mo) et tes textes de référence (`securite.d/autres.txt`, `securite.d/ajouts/`) pour la base « Hibou · Sécurité » |
-| Administrateur, utilisateurs | dans l’ordre de priorité ; équipes doc, dev ou les deux. La liste peut rester vide : `hibou comptes` après l’installation |
+| Administrateur, utilisateurs | identifiant et adresse ; utilisateurs dans l’ordre de priorité, serveurs doc, dev ou les deux. La liste peut rester vide : `hibou comptes` après l’installation |
 | Phrase de passe | chiffre les secrets du bundle |
 
 Puis contrôle et taille :
@@ -67,7 +70,8 @@ Puis contrôle et taille :
 du -sh /mnt/hibou/bundle
 ```
 
-Un second passage (« La garder », versions gardées) ne retélécharge rien qui n’a pas changé.
+Un second passage (« La garder », versions gardées) ne retélécharge rien qui n’a pas changé. `HIBOU_PARTIES=apt,extra` ne refait que
+certaines parties ; `HIBOU_ACTUALISER=tout` (ou des noms séparés par des virgules) reprend les versions les plus récentes.
 Lance toujours `telecharger` avec le même utilisateur.
 
 ## 2. Apporter le bundle
@@ -124,7 +128,7 @@ Si doc est installé après forge (cas normal), relance une fois `./hibou mettre
 Seul ce qui a changé est copié et rechargé ; comptes, dépôts, conversations et sessions de l’agent sont conservés.
 Ensuite : `./hibou diagnostic` sur chaque hôte et `./hibou essai` sur l’hôte de forge.
 
-## Comptes des personnes
+## 7. Comptes des personnes
 
 ```bash
 ./hibou comptes                                   # menu : ajouter, équipes, priorité, retirer
@@ -141,7 +145,18 @@ OpenCode), doc et dev (clé personnelle et rang dans la file). Une VM sur un aut
 sont dans `/root/hibou-acces.txt` sur forge.
 Pour changer de cartes ou de profil : « Changer seulement les cartes et les modèles » au menu de `telecharger`.
 
-## 7. Dépannage
+## 8. Autres commandes
+
+| Commande | Où | Rôle |
+| --- | --- | --- |
+| `./hibou evaluer doc\|dev\|tout` | forge | Note les modèles (code, rédaction, vision) ; scores dans Grafana. Lancé seul chaque dimanche |
+| `./hibou miroir` | forge | Republie le miroir pip, npm, git et images dans Forgejo |
+| `./hibou configurer` | forge | Rejoue comptes, dépôts et connexion unique |
+| `./hibou certificats` | forge | Renouvelle l’autorité intermédiaire si elle expire bientôt |
+| `./hibou renouveler-secrets` | hôte de forge | Nouvelles clés, jetons et secrets de connexion, appliqués partout |
+| `./hibou installer noeud` | autres nœuds | Supervision de l’hôte seulement |
+
+## 9. Dépannage
 
 | Symptôme | Que faire |
 | --- | --- |
@@ -150,4 +165,6 @@ Pour changer de cartes ou de profil : « Changer seulement les cartes et les mod
 | Une étape échoue | Lis le message, corrige, relance la même commande : les étapes faites sont rapides. `HIBOU_SAUTER=vm,copie` pour en sauter. |
 | « Service(s) qui redémarrent en boucle » | `docker compose -f /srv/forgejo/compose.yaml logs --tail 50 <service>` sur forge |
 | Le chat ne répond pas | `curl http://<ip-doc>:8080/health` depuis forge ; depuis ailleurs, c’est refusé (pare-feu) |
-| L’agent ne trouve pas un paquet | Ajoute-le aux listes du miroir, puis `telecharger` et `mettre-a-jour forge` |
+| L’agent ne trouve pas un paquet | Ajoute-le aux listes du miroir, puis `telecharger` et `mettre-a-jour forge` (ou `hibou miroir` sur forge) |
+| Certificats refusés après un long arrêt de forge | `./hibou certificats` sur forge (aussi lancé seul à chaque démarrage) |
+| OpenCode affiche « Permission requise » | L’agent demande l’accord avant certaines commandes (création de dépôt) : « Autoriser une fois » ou « Toujours autoriser » |

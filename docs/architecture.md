@@ -28,12 +28,13 @@ flowchart LR
       fj --> rel["Relecteur"]
     end
     subgraph doc["VM doc (cartes en passthrough)"]
-      pd["File de priorité :8080"] --> lsd["llama-swap\nrédaction, vision, embeddings"]
+      pd["File de priorité :8080"] --> lsd["llama-swap\nrédaction, vision, embeddings,\nreranker (carte de recherche)"]
     end
     subgraph dev["VM dev (cartes en passthrough)"]
       pv["File de priorité :8080"] --> lsv["llama-swap\ncode, complétion"]
     end
     owui --> pd
+    owui -. modèles dev. .-> pv
     oc --> pv
     rel --> pv
   end
@@ -43,7 +44,7 @@ flowchart LR
 
 | Rôle | VM | Contenu |
 | --- | --- | --- |
-| `forge` | Sur un nœud Proxmox ; 2 cœurs, 12 Go, 80 Go au minimum | Forgejo, Open WebUI, OpenCode, Caddy, oauth2-proxy, registre, runner, relecteur, Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy |
+| `forge` | Sur un nœud Proxmox ; 2 cœurs, 12 Go, 80 Go au minimum (menu : 8 cœurs, 32 Go, 200 Go) | Forgejo, Open WebUI, OpenCode, Caddy, oauth2-proxy, registre, runner, relecteur, Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy |
 | `doc` | Sur l’hôte de ses cartes ; toute la mémoire moins 16 Go (ou `HIBOU_RAM_GPU`), partagée en deux si dev est sur le même hôte | Pilote NVIDIA figé, llama-swap (llama.cpp CUDA), file de priorité, exporteurs ; ComfyUI si une carte d’images est prévue |
 | `dev` | Idem | Pilote, llama-swap, file de priorité, exporteurs |
 | `noeud` | Aucune VM | Exporteurs de supervision sur les autres hôtes |
@@ -55,12 +56,20 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
 
 - **llama-swap** charge les modèles du profil à la demande (`ttl: 0`, groupes exclusifs si la mémoire est juste).
   Chaque modèle : contexte réel déclaré, `-np 1` (tout le contexte pour la requête en cours), cache KV en `q8_0`,
-  `-fa on`. Plusieurs cartes : `--split-mode layer`.
+  `-fa on`, réponse plafonnée par `-n` à un quart du contexte (32k au plus) pour qu’une boucle ne bloque pas le serveur.
+- **Plusieurs cartes** : le LLM ne s’étend que sur les cartes du modèle choisi au menu, `--split-mode layer` et
+  `--tensor-split` au prorata de leur mémoire. Chaque serveur est épinglé à ses cartes par UUID (`CUDA_VISIBLE_DEVICES`,
+  dans l’ordre de `nvidia-smi`) : CUDA ne peut pas les renuméroter.
 - **File de priorité** (service `priorite`, port 8080) : vérifie la clé, une génération à la fois par modèle ; quand une
   place se libère, l’utilisateur le mieux classé passe, à rang égal le premier arrivé ; rien n’est interrompu.
   Métriques : requêtes, attente, tokens, contexte utilisé et maximal, par modèle et par utilisateur.
-- **Embeddings** sur le processeur (doc), **complétion FIM** (dev) sur la carte ou le processeur selon le profil,
-  **vision** par projecteur multimodal, **ébauche** pour le décodage spéculatif (option).
+- **Carte de recherche** (doc, option) : une petite carte à part porte les embeddings (Qwen3-Embedding) et le reranker
+  (Qwen3-Reranker 0.6B) ; Open WebUI passe alors en recherche hybride (mots-clés et sens, 20 candidats, 5 gardés).
+  Sans elle, les embeddings tournent sur le processeur et il n’y a pas de reranker.
+- **Complétion FIM** (dev) sur la carte dès 8 Go, sur le processeur au profil 4 Go ; **vision** par projecteur
+  multimodal (F16) ; **ébauche** pour le décodage spéculatif (option, à valider).
+- **Raisonnement coupé** pour les modèles qui en ont un (Qwen3.5, Qwen3.8) dans le chat de doc, le relecteur et la
+  compression : sinon ils peuvent épuiser leur budget de réponse avant d’écrire quoi que ce soit.
 - **Pare-feu** : les ports 8080, 8188, 9100 et 9835 ne répondent qu’à forge.
 
 ## forge
@@ -69,7 +78,7 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
 | --- | --- | --- |
 | Caddy | Seul point d’entrée, TLS par l’autorité interne, pages d’erreur à la charte | 443 |
 | Forgejo | Dépôts, équipes, paquets (pip, npm, conteneurs), Actions, fournisseur OIDC | `forge.`, SSH 2222 |
-| Open WebUI | Chat, rédacteurs Hibou, outils, bases de connaissances, filtre de compression | `chat.` |
+| Open WebUI | Chat, rédacteurs Hibou, outils, bases de connaissances, filtre de compression ; titres, étiquettes et suivis générés par le modèle de doc | `chat.` |
 | OpenCode | Un conteneur par personne de l’équipe dev (`opencode-<utilisateur>`) | `code.`, routé par compte |
 | oauth2-proxy | Connexion par Forgejo devant OpenCode, le site docs, l’état et les alertes | — |
 | Registre | Images Docker locales | `registry.` |
@@ -93,7 +102,8 @@ forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau is
 ## Chaîne documentaire
 
 1. Une personne demande un document à un rédacteur Hibou (procédure, fiche technique, guide, architecture, décision) ;
-   le modèle suit le gabarit du type, s’appuie sur la base « Hibou · Templates ».
+   le modèle suit le gabarit du type, s’appuie sur la base « Hibou · Templates ». Si la personne fournit son propre
+   gabarit, il suit le sien (sans champ `modele` : le runner ne lui impose pas de sections).
 2. Elle valide le brouillon ; l’outil `publier_forgejo` crée `redaction/<personne>/<chemin>-<date>`, commite au nom de
    la personne et ouvre la pull request dans `hibou-docs`.
 3. Le runner contrôle le style Markdown, les sections du gabarit et les schémas Mermaid ; le relecteur donne son avis.
@@ -131,12 +141,16 @@ l’accord de la personne dans l’interface.
 
 `mettre-a-jour` ne recopie que les fichiers changés, ne recharge que les images changées, rejoue configuration,
 consignes et outils, puis vérifie qu’aucun service ne redémarre en boucle. La VM ne redémarre que si le noyau ou le
-pilote changent.
+pilote changent ; quand le pilote NVIDIA change, elle redémarre d’elle-même.
+
+Certificats : l’autorité racine (dix ans) est installée sur les postes ; l’intermédiaire est contrôlé au démarrage de
+forge et à chaque mise à jour, et renouvelé s’il lui reste moins de 30 jours (`hibou certificats`).
 
 ## Supervision, évaluation, sauvegardes
 
 - Grafana : « Vue d’ensemble », « LLM en direct » (file d’attente, contexte, tokens/s), « Évaluation ».
-- `hibou-eval` chaque dimanche à 4 h : tâches de code, de rédaction et de vision ; une erreur d’API compte 0.
+- `hibou-eval` chaque dimanche à 4 h, ou `hibou evaluer` : tâches de code, de rédaction et de vision ; doc et dev
+  évalués en parallèle ; une erreur d’API compte 0.
 - Alertes : Alertmanager vers ntfy ; état des services dans Uptime Kuma.
 - Sauvegarde de forge chaque nuit à 3 h (vzdump, 7 jours et 4 semaines) et export Forgejo à 2 h. doc et dev se
   reconstruisent depuis le bundle.

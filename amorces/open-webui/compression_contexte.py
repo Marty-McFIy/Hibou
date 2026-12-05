@@ -1,7 +1,7 @@
 """
 title: Compression du contexte
 author: Hibou
-version: 0.2.1
+version: 0.2.2
 description: Quand une conversation approche de la limite du modèle, résume les anciens échanges et garde les derniers tels quels. Bouton dans la barre de saisie pour la couper.
 """
 # Sans ce filtre, Open WebUI renvoie tout l’historique : au-delà du contexte du modèle, le serveur refuse la requête
@@ -52,14 +52,18 @@ class Filter:
         if modele.startswith("dev.") and len(urls) > 1:
             urls, cles, modele = urls[-1:], cles[-1:], modele[4:]
         echanges = "\n\n".join(f"{m['role']} : {texte(m)}" for m in messages)
-        corps = {"model": modele, "temperature": 0.2, "max_tokens": 600, "messages": [
+        # B97 : sans raisonnement ; un modèle de dev qui raisonne épuisait les 600 tokens à réfléchir et rendait un résumé vide.
+        corps = {"model": modele, "temperature": 0.2, "max_tokens": 600, "chat_template_kwargs": {"enable_thinking": False}, "messages": [
             {"role": "system", "content": CONSIGNE},
             {"role": "user", "content": (f"Résumé existant :\n{resume}\n\n" if resume else "") + f"Échanges à ajouter :\n{echanges}"}]}
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600)) as s:
             async with s.post(f"{urls[0].rstrip('/')}/chat/completions", json=corps,
                               headers={"Authorization": f"Bearer {cles[0] if cles else ''}"}) as r:
                 r.raise_for_status()
-                return (await r.json())["choices"][0]["message"]["content"].strip()
+                texte_resume = ((await r.json())["choices"][0]["message"].get("content") or "").strip()
+                if not texte_resume:
+                    raise ValueError("résumé vide")
+                return texte_resume
 
     async def inlet(self, body: dict, __user__: dict = None, __model__: dict = None, __metadata__: dict = None, __event_emitter__=None) -> dict:
         reglages = (__user__ or {}).get("valves")

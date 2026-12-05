@@ -21,8 +21,8 @@ Ou directement :
 Depuis la VM forge (Docker requis pour isoler le code produit) :
 
 ```bash
-python3 evaluer.py --api https://llm-dev.hibou.lan/v1 --cle "$(cat cle-dev)" --modeles qwen3.8-27b,qwen3-coder-next --familles code
-python3 evaluer.py --api https://llm-doc.hibou.lan/v1 --cle "$(cat cle-doc)" --modeles gemma-4-26b,qwen3.8-27b --familles doc,vision
+python3 evaluer.py --api https://llm-dev.hibou.lan/v1 --cle "$(cat cle-dev)" --modeles qwen4-35b-a3b,qwen3.8-27b --familles code
+python3 evaluer.py --api https://llm-doc.hibou.lan/v1 --cle "$(cat cle-doc)" --modeles qwen4-35b-a3b --familles doc,vision
 ```
 
 Les résultats vont dans `resultats/AAAA-MM-JJ/` : un CSV par lancement, et les réponses brutes pour relecture. Pour les documents, ouvre chaque fichier `.md` produit et note-le de 1 à 5 dans la colonne `note_humaine` (conformité, exactitude, français, schémas).

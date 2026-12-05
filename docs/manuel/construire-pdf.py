@@ -121,7 +121,7 @@ def document(meta, h):
     <div class="devise">L’IA qui veille chez vous.</div>
     <div class="filet"></div>
     <div class="titre">{html.escape(meta['title'])}</div>
-    <div class="sous">{html.escape(meta.get('subtitle', ''))}<br>Proxmox VE 9 · réseau isolé · cartes NVIDIA de 4 à 96 Go</div>
+    <div class="sous">{html.escape(meta.get('subtitle', ''))}<br>Proxmox VE 9 · réseau isolé · cartes NVIDIA de 4 à 128 Go</div>
   </div>
   <div class="pied">Hibou {v} · édition du {meta.get('date', '')} · licence MIT</div>
 </section>

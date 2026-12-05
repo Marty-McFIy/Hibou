@@ -18,11 +18,11 @@
 
 <p align="center">
   <img src="docs/captures/0.9.12/chat-securite.png" width="49%" alt="Le chat répond à partir des guides de l’ANSSI, en citant ses sources">
-  <img src="docs/captures/0.9.12/forge-pull-request.png" width="49%" alt="Pull request de documentation avec l’avis ligne par ligne du relecteur Hibou">
+  <img src="docs/captures/0.9.14/forge-pull-request.png" width="49%" alt="Pull request de documentation avec l’avis ligne par ligne du relecteur Hibou">
 </p>
 <p align="center">
   <img src="docs/captures/0.9.12/opencode.png" width="49%" alt="L’agent de code crée le dépôt, écrit le module et ses tests, puis ouvre la pull request">
-  <img src="docs/captures/0.9.12/supervision-llm.png" width="49%" alt="Supervision : file d’attente, contexte et vitesse des modèles en direct">
+  <img src="docs/captures/0.9.14/supervision-llm.png" width="49%" alt="Supervision : file d’attente, contexte et vitesse des modèles en direct">
 </p>
 
 <p align="center"><b><a href="docs/Hibou-manuel.pdf">Manuel Hibou (PDF)</a></b> · installation, utilisation, exploitation, dépannage ·

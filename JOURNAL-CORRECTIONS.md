@@ -1161,3 +1161,10 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 - Retour à l'état de départ : une passe `modeles` sans recherche retire le reclasseur du bundle ; une copie de bundle plus ancienne avait aussi
   ramené l'ancien script d'essai (B104). Reclasseur et script remis, empreintes vérifiées. Essai 20 OK, diagnostic 32 OK.
 - Bundle des R730 : 0.9.14, palier dev 48 Go, palier doc 24 Go, images sur une RTX A400, recherche sur l'autre, décodage spéculatif.
+
+### Invite négative élargie : mesure (2026-12-05)
+- Test : 3 sujets (hibou, serveur, fusée) écrits comme le modèle de doc les réécrit, 3 graines, ancienne invite négative contre la nouvelle
+  (+ photo, realistic, 3d render, frame) ; même carte RTX A400, 11 s par image.
+- Constat : écart faible, aucun rendu « céramique » ni d'un côté ni de l'autre. Ce rendu venait du prompt réécrit lors de l'essai en conversation,
+  pas de l'invite négative. Le « fond blanc » demandé est souvent ignoré par Stable Diffusion 1.5 (fond bleu). Nouvelle invite gardée (neutre à légèrement plus plat).
+- Captures du manuel refaites pour Forgejo 17 et Grafana 13 ; captures inutilisées retirées du dépôt.

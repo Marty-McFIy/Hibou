@@ -11,7 +11,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/Proxmox%20VE-9-0F1420" alt="Proxmox VE 9">
     <img src="https://img.shields.io/badge/Ubuntu-26.04-0F1420" alt="Ubuntu 26.04">
-    <img src="https://img.shields.io/badge/GPU-4%20%C3%A0%2096%20Go-5CC8B8" alt="De 4 à 96 Go de mémoire vidéo">
+    <img src="https://img.shields.io/badge/GPU-4%20%C3%A0%20128%20Go-5CC8B8" alt="De 4 à 128 Go de mémoire vidéo">
     <img src="https://img.shields.io/badge/r%C3%A9seau-hors%20ligne-8A93A6" alt="Hors ligne">
   </p>
 </div>
@@ -70,7 +70,7 @@
 | `v0.9.0` | 21/11/2026 | Installation complète validée sur une machine réelle ; profil 4 Go, export de documents, compression du contexte, OpenCode par personne | [notes](docs/notes-de-version/v0.9.0.md) · [preuves](JOURNAL-CORRECTIONS.md) |
 | `v0.1.0` | 16/11/2026 | Script, charte, architecture | [changelog](CHANGELOG.md) |
 
-Suite prévue : validation sur cartes de 24 à 96 Go (serveurs de production), génération d’images, authentification à deux facteurs imposée.
+Suite prévue : validation des paliers de 16 à 128 Go (serveurs de production), génération d’images, authentification à deux facteurs imposée.
 
 ## Matériel
 

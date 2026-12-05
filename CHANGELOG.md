@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.11 — 05/12/2026
+Détail et preuves : `JOURNAL-CORRECTIONS.md` (B94 à B96, redémarrage, charge, renouvellement des secrets).
+- **Tâches de fond du chat** envoyées au modèle de doc : sur un modèle de dev, un titre prenait 85 à 98 s et bloquait l'agent (B95).
+- **Évaluations** doc et dev simultanées : un fichier de résultats chacune (B94).
+- **Téléchargement des modèles** : passage plafonné à 1 h et repris ; arrêt seulement après 10 passages sans progrès (B96).
+- Validé : redémarrage complet, charge à plusieurs, renouvellement des secrets.
+
 ## 0.9.10 — 04/12/2026
 Détail et preuves : `JOURNAL-CORRECTIONS.md` (B87 à B93, installation neuve sur un seul serveur).
 - **Installation neuve de doc ou dev** : arrêt sans message après « Heure prise sur forge » corrigé (B92).

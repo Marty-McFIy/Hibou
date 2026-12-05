@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.9.10"
+VERSION_HIBOU="0.9.11"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -1190,7 +1190,7 @@ EOF
   # (empreintes sha256 publiées), curl repris là où il s’est arrêté (-C -), coupé s’il passe sous 50 ko/s pendant 2 min, 10 essais,
   # empreinte vérifiée avant de garder le fichier. Un fichier déjà présent à la bonne taille a été vérifié en arrivant : gardé.
   modele_direct() {  # venv dossier dépôt révision motif...
-    local venv=$1 dest=$2 depot=$3 rev=$4 liste chemin sha taille f essai
+    local venv=$1 dest=$2 depot=$3 rev=$4 liste chemin sha taille f essai avant
     shift 4
     liste=$("$venv/bin/python" - "$depot" "$rev" "$@" <<'PY'
 import sys, fnmatch
@@ -1210,12 +1210,17 @@ PY
       f="$dest/$chemin"; mkdir -p "$(dirname "$f")"
       [[ -f "$f" && "$(stat -c %s "$f")" == "$taille" ]] && continue
       [[ -f "$f.part" ]] && (( $(stat -c %s "$f.part") > taille )) && rm -f "$f.part"
-      for essai in 1 2 3 4 5 6 7 8 9 10; do
+      # Chaque passage dure 1 h au plus (connexion qui traîne sans tomber sous le seuil de débit) ; un passage qui a
+      # fait avancer le fichier ne compte pas comme un échec : seuls 10 passages de suite sans progrès arrêtent.
+      essai=0
+      while :; do
         [[ -f "$f.part" && "$(stat -c %s "$f.part")" == "$taille" ]] && break
-        curl -fsSL -C - --connect-timeout 30 --speed-limit 50000 --speed-time 120 -o "$f.part" \
+        avant=$(stat -c %s "$f.part" 2>/dev/null || echo 0)
+        curl -fsSL -C - --connect-timeout 30 --speed-limit 50000 --speed-time 120 --max-time 3600 -o "$f.part" \
           "${HF_ENDPOINT:-https://huggingface.co}/$depot/resolve/$rev/$chemin" && break
-        (( essai < 10 )) || erreur "Téléchargement de ${chemin##*/} impossible après 10 essais (réseau ?)." "Relance la même commande : ce qui est reçu est gardé."
-        note "Téléchargement de ${chemin##*/} interrompu ($(du -h "$f.part" 2>/dev/null | cut -f1 || echo 0) reçus) : je reprends (essai $(( essai + 1 ))/10)."
+        (( $(stat -c %s "$f.part" 2>/dev/null || echo 0) > avant )) && essai=0 || essai=$(( essai + 1 ))
+        (( essai < 10 )) || erreur "Téléchargement de ${chemin##*/} impossible après 10 essais sans progrès (réseau ?)." "Relance la même commande : ce qui est reçu est gardé."
+        note "Téléchargement de ${chemin##*/} interrompu ($(du -h "$f.part" 2>/dev/null | cut -f1 || echo 0) reçus) : je reprends."
         sleep 10
       done
       if [[ "$sha" != - && "$(sha256sum "$f.part" | cut -d' ' -f1)" != "$sha" ]]; then
@@ -3776,6 +3781,13 @@ amorcer_open_webui() {  # bundle jeton_redac
      # Open WebUI répartissait au hasard : questions sourcées sur dev (raisonnement, place prise aux développeurs), ou sur un serveur arrêté.
      | .OPENAI_API_CONFIGS = (if $dev == "" then {} else {((.OPENAI_API_BASE_URLS | index($dev)) | tostring): {enable: true, prefix_id: "dev"}} end)' \
     | curl -fsS "${h[@]}" "${u%/api/v1}/openai/config/update" -d @- >/dev/null || return 1
+  # B95 : tâches de fond d’Open WebUI (titre, étiquettes, suites, requêtes de recherche). Sans modèle attitré, elles partent vers le modèle
+  # de la conversation : avec un modèle de dev (raisonnement actif), un titre prenait 85 à 98 s et 4 300 tokens, et l’agent de code attendait
+  # derrière. Avec doc : son modèle principal (sans raisonnement, 0,5 s). Sans doc : étiquettes et suites coupées, titre gardé.
+  curl -fsS "${h[@]}" "$u/tasks/config" | jq -c --arg m "$principal_doc" \
+    'if $m != "" then .TASK_MODEL = $m | .TASK_MODEL_EXTERNAL = $m
+     else .TASK_MODEL = "" | .TASK_MODEL_EXTERNAL = "" | .ENABLE_TAGS_GENERATION = false | .ENABLE_FOLLOW_UP_GENERATION = false end' \
+    | curl -fsS "${h[@]}" "$u/tasks/config/update" -d @- >/dev/null || return 1
   curl -fsS "${h[@]}" "$u/retrieval/embedding" | jq -c --arg k "$HIBOU_CLE_WEBUI" '.RAG_EMBEDDING_BATCH_SIZE = 16 | .RAG_EMBEDDING_CONCURRENT_REQUESTS = 4 | .openai_config.key = $k' \
     | curl -fsS "${h[@]}" "$u/retrieval/embedding/update" -d @- >/dev/null || return 1
   # Sans serveur doc, pas d’embeddings : ni bases de connaissances, ni modèles de rédaction ; le chat sert le modèle de dev.

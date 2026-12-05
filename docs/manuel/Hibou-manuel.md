@@ -365,15 +365,15 @@ La documentation suit le même chemin qu’un code : brouillon, pull request, co
 5. Le site `docs.<domaine>` est reconstruit et la base du chat resynchronisée : « Documentation interne » répond
    désormais avec cette page comme source.
 
-![Pull request ouverte depuis le chat, avec l’avis du relecteur](../captures/0.9.12/forge-pull-request.png)
+![Pull request ouverte depuis le chat, avec l’avis du relecteur](../captures/0.9.14/forge-pull-request.png)
 
-![Le document proposé, dans l’onglet « Fichiers modifiés »](../captures/0.9.12/forge-pull-request-fichiers.png)
+![Le document proposé, dans l’onglet « Fichiers modifiés »](../captures/0.9.14/forge-pull-request-fichiers.png)
 
 > Le relecteur est **consultatif** : avec un petit modèle, certains points sont discutables. La décision reste humaine.
 
-![Les dépôts de l’organisation Hibou dans Forgejo](../captures/0.9.12/forge-organisation.png)
+![Les dépôts de l’organisation Hibou dans Forgejo](../captures/0.9.14/forge-organisation.png)
 
-![Une page publiée sur le site de documentation](../captures/0.9.12/docs-page.png)
+![Une page publiée sur le site de documentation](../captures/0.9.14/docs-page.png)
 
 # 9. Développer avec l’agent
 
@@ -409,9 +409,9 @@ Les chapitres 10 à 14 couvrent la supervision, les sauvegardes, les mises à jo
 
 Grafana (`supervision.<domaine>`) propose trois tableaux Hibou.
 
-![« LLM en direct » : modèles chargés, file d’attente, contexte, débit, usage par personne](../captures/0.9.12/supervision-llm.png)
+![« LLM en direct » : modèles chargés, file d’attente, contexte, débit, usage par personne](../captures/0.9.14/supervision-llm.png)
 
-![« Évaluation des modèles » : taux de réussite et débit par serveur](../captures/0.9.12/supervision-evaluation.png)
+![« Évaluation des modèles » : taux de réussite et débit par serveur](../captures/0.9.14/supervision-evaluation.png)
 
 | Tableau | À regarder |
 | --- | --- |

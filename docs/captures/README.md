@@ -5,7 +5,7 @@ l’écran a changé : la liste ci-dessous donne la plus récente de chaque écr
 
 ## Démonstration
 
-![Une question dans le chat, la réponse sourcée qui s’écrit, puis les boutons d’export](0.11.0/demo-chat.gif)
+![Une question dans le chat, la réponse sourcée qui s’écrit, puis les boutons d’export](0.11.0/demo-chat.webp)
 
 ## Chat (Open WebUI)
 

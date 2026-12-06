@@ -15,6 +15,7 @@
   </p>
   <p>
     <a href="#démarrage-rapide"><b>Démarrage rapide</b></a> ·
+    <a href="https://marty-mcfiy.github.io/Hibou/"><b>Site de documentation</b></a> ·
     <a href="docs/Hibou-manuel.pdf"><b>Manuel (PDF)</b></a> ·
     <a href="docs/FONCTIONNALITES.md">Fonctionnalités</a> ·
     <a href="docs/architecture.md">Architecture</a> ·

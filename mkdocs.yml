@@ -1,0 +1,56 @@
+site_name: Hibou
+site_description: Deux IA locales, documentation et développement, installées d’un seul script dans un réseau sans Internet.
+site_url: https://marty-mcfiy.github.io/Hibou/
+repo_url: https://github.com/Marty-McFIy/Hibou
+repo_name: Marty-McFIy/Hibou
+edit_uri: ""
+docs_dir: _site_src      # préparé par .github/scripts/site.py (README et docs/, liens réécrits)
+site_dir: _site
+theme:
+  name: material
+  language: fr
+  logo: assets/hibou-symbole-sur-nuit.svg
+  favicon: assets/hibou-symbole-sur-nuit.svg
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: amber
+      toggle: {icon: material/weather-sunny, name: Thème clair}
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: amber
+      toggle: {icon: material/weather-night, name: Thème sombre}
+  features: [navigation.sections, navigation.top, search.highlight, content.code.copy, toc.follow]
+extra_css: [assets/site.css]
+markdown_extensions:
+  - attr_list
+  - md_in_html
+  - tables
+  - admonition
+  - toc: {permalink: true}
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+validation:
+  links: {not_found: warn, anchors: ignore, unrecognized_links: ignore}
+  omitted_files: ignore
+nav:
+  - Accueil: index.md
+  - Fonctionnalités: FONCTIONNALITES.md
+  - Architecture: architecture.md
+  - Manuel: manuel/Hibou-manuel.md
+  - Installation: installation.md
+  - Mise en production: mise-en-production.md
+  - Captures: captures/index.md
+  - Versions:
+      - Changelog: CHANGELOG.md
+      - Journal des corrections: journal-corrections.md
+      - Signature: signature.md
+  - Contribuer: CONTRIBUTING.md
+  - Sécurité: SECURITY.md
+  - Index de la documentation: documentation.md

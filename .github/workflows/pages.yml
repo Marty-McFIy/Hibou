@@ -1,0 +1,43 @@
+name: Site de documentation
+on:
+  push:
+    branches: [main]
+    paths: ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "docs/**", "charte/assets/Logos/**", "mkdocs.yml", ".github/scripts/site.py", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  construire:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Construire le site
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+        run: |
+          pip install -q 'mkdocs-material>=9,<10'
+          python3 .github/scripts/site.py
+          mkdocs build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  publier:
+    needs: construire
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - id: deploiement
+        uses: actions/deploy-pages@v4

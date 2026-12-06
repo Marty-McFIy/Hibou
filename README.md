@@ -149,7 +149,7 @@ de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l�
 | | |
 | --- | --- |
 | **Utiliser** | [Manuel (PDF)](docs/Hibou-manuel.pdf) · [source Markdown](docs/manuel/Hibou-manuel.md) |
-| **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.9.14) |
+| **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.10.0) |
 | **Installer** | [Installation pas à pas](docs/installation.md) · [Mise en production et cluster](docs/mise-en-production.md) · [Vérifier une version](docs/signature.md) |
 | **Suivre** | [Changelog](CHANGELOG.md) · [Notes de version](docs/notes-de-version) · [Journal des corrections](docs/journal-corrections.md) |
 

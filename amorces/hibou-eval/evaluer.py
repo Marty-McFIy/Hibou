@@ -94,7 +94,51 @@ def noter_vision(spec, reponse):
     return 1 - len(manquants) / len(spec["attendus"]), ", ".join(manquants)
 
 
-def ecrire_metriques(chemin, serveur, synthese):
+def comparer(avant, apres, seuil, taches=None):
+    """Familles en recul : [(famille, avant, après)]. Fonction pure, testée par autotest.
+
+    Recul = baisse de plus de seuil ET de plus d’une tâche et demie (taches : nombre de tâches par famille). B118 : avec 8 tâches,
+    une seule tâche ratée de plus au hasard d’une génération (12,5 %) suffisait, même sans changement de modèle.
+    """
+    taches = taches or {}
+    return [(f, avant[f], apres[f]) for f in sorted(apres)
+            if f in avant and apres[f] < avant[f] - max(seuil, 1.5 / taches[f] if taches.get(f) else 0)]
+
+
+def garde_fou(o, synthese, lignes):
+    """Compare le modèle principal à la dernière évaluation retenue de ce serveur.
+
+    Un recul n’écrase pas la référence : la suivante comparera encore à l’ancien modèle, jusqu’au retour
+    (hibou revenir-modeles) ou à une évaluation qui remonte. Rend 1 (recul), 0 (tenu) ou None (pas de comparaison).
+    """
+    if o.reference not in synthese:
+        return None
+    if any(str(l[7]).startswith("erreur API") for l in lignes):
+        print(f"  {DANGER}Erreurs d’API : pas de comparaison avec l’évaluation précédente.{FIN}")
+        return None
+    chemin = pathlib.Path(o.historique)
+    hist = json.loads(chemin.read_text()) if chemin.exists() else {}
+    apres = {f: round(sc / n, 4) for f, (sc, n, _, _) in synthese[o.reference].items()}
+    precedent = hist.get(o.serveur)
+    print(f"\n{AMBRE}▸{FIN} Garde-fou : comparaison avec l’évaluation retenue")
+    if not precedent:
+        print(f"  {PIERRE}Première évaluation de ce serveur : elle devient la référence.{FIN}")
+        reculs = []
+    else:
+        reculs = comparer(precedent["scores"], apres, o.recul, {f: n for f, (_, n, _, _) in synthese[o.reference].items()})
+        for f, a, b in reculs:
+            print(f"  {DANGER}{f:<7} {a:4.0%} → {b:4.0%}{FIN}  {PIERRE}(avant : {precedent['modele']}, {precedent['date']}){FIN}")
+        if not reculs:
+            print(f"  {SUCCES}Tenu{FIN}  {PIERRE}face à {precedent['modele']} ({precedent['date']}){FIN}")
+    if reculs:
+        print(f"  {DANGER}Recul de plus de {o.recul:.0%} : sur l’hôte Proxmox, « hibou revenir-modeles {o.serveur} » remet les modèles précédents.{FIN}")
+        return 1
+    hist[o.serveur] = {"modele": o.reference, "date": datetime.date.today().isoformat(), "scores": apres}
+    tmp = chemin.with_suffix(".tmp"); tmp.write_text(json.dumps(hist, indent=1, ensure_ascii=False)); tmp.replace(chemin)
+    return 0
+
+
+def ecrire_metriques(chemin, serveur, synthese, recul=None):
     """Scores et vitesses au format Prometheus ; écriture atomique pour le collecteur textfile."""
     lignes = ["# HELP hibou_eval_score Part des tâches réussies (0 à 1).", "# TYPE hibou_eval_score gauge",
               "# HELP hibou_eval_tokens_par_seconde Vitesse de génération moyenne.", "# TYPE hibou_eval_tokens_par_seconde gauge"]
@@ -104,6 +148,9 @@ def ecrire_metriques(chemin, serveur, synthese):
             lignes.append(f"hibou_eval_score{{{etiq}}} {sc / n:.4f}")
             lignes.append(f"hibou_eval_tokens_par_seconde{{{etiq}}} {so / du if du else 0:.2f}")
     lignes.append(f'hibou_eval_derniere_timestamp{{serveur="{serveur}"}} {int(time.time())}')
+    if recul is not None:
+        lignes += ["# HELP hibou_eval_recul 1 si le modèle principal fait nettement moins bien que l’évaluation retenue.",
+                   "# TYPE hibou_eval_recul gauge", f'hibou_eval_recul{{serveur="{serveur}"}} {recul}']
     tmp = chemin.with_suffix(".tmp")
     tmp.write_text("\n".join(lignes) + "\n")
     tmp.replace(chemin)
@@ -112,7 +159,10 @@ def ecrire_metriques(chemin, serveur, synthese):
 def main():
     a = argparse.ArgumentParser(description="Évaluation des modèles Hibou.")
     a.add_argument("--api", required=True, help="ex. https://llm-dev.hibou.lan/v1")
-    a.add_argument("--cle", required=True, help="clé d’API du nœud")
+    # B119 : de préférence --cle-fichier ; une clé en argument se lit dans la liste des processus (ps) par tout compte de la machine.
+    c = a.add_mutually_exclusive_group(required=True)
+    c.add_argument("--cle-fichier", help="fichier qui contient la clé d’API du nœud")
+    c.add_argument("--cle", help="clé d’API du nœud (visible par ps : préfère --cle-fichier)")
     a.add_argument("--modeles", required=True, help="liste séparée par des virgules")
     a.add_argument("--familles", default="code,doc,vision")
     a.add_argument("--reference", help="modèle en place, pour appliquer la règle d’adoption")
@@ -120,7 +170,11 @@ def main():
     a.add_argument("--sans-isolation", action="store_true", help="exécute le code produit sans conteneur (déconseillé)")
     a.add_argument("--serveur", default="", help="étiquette du serveur évalué (doc, dev) pour les métriques")
     a.add_argument("--metriques", help="fichier .prom écrit pour le collecteur textfile de node-exporter")
+    a.add_argument("--historique", help="scores retenus du modèle principal (JSON) : garde-fou contre un recul après un changement de modèle")
+    a.add_argument("--recul", type=float, default=0.10, help="baisse de score (0 à 1) qui déclenche le garde-fou")
     o = a.parse_args()
+    if o.cle_fichier:
+        o.cle = pathlib.Path(o.cle_fichier).read_text().strip()
 
     isoler = not o.sans_isolation
     if isoler and not shutil.which("docker"):
@@ -182,8 +236,9 @@ def main():
     for _, m, fam, _, score, duree, sortie, _, _ in lignes:
         s = synthese.setdefault(m, {}).setdefault(fam, [0, 0, 0, 0])
         s[0] += score; s[1] += 1; s[2] += duree; s[3] += sortie
+    recul = garde_fou(o, synthese, lignes) if o.historique and o.reference else None
     if o.metriques:
-        ecrire_metriques(pathlib.Path(o.metriques), o.serveur, synthese)
+        ecrire_metriques(pathlib.Path(o.metriques), o.serveur, synthese, recul)
 
     print(f"\n{AMBRE}▸{FIN} Synthèse")
     erreurs = sum(1 for l in lignes if str(l[7]).startswith("erreur API"))

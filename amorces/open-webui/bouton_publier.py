@@ -1,0 +1,127 @@
+"""
+title: Publier la réponse
+author: Hibou
+version: 0.1.0
+description: Bouton sous chaque réponse du chat : le document rédigé par Hibou part dans la documentation (hibou-docs) par une pull request à relire.
+"""
+# Comme pour l'export (bouton_exporter), le 9B n'appelle pas toujours l'outil de publication : ce bouton ne dépend pas du modèle.
+# Il réutilise le code et les réglages (jeton de hibou-redac, dépôt) de l'outil « publier_forgejo » installé : une seule source
+# pour les règles de publication (chemin, en-tête YAML, consignes de template restantes, branche au nom de la personne).
+# Chaque fonction d'Open WebUI est un module isolé : nettoyer() est recopiée de bouton_exporter (mêmes cas, même autotest).
+import inspect
+import re
+import types
+import unicodedata
+
+PICTO = ("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' "
+         "stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='6' cy='6' r='2.2'/><circle cx='6' cy='18' r='2.2'/>"
+         "<circle cx='18' cy='12' r='2.2'/><path d='M6 8.2v7.6'/><path d='M8 6h4a4 4 0 0 1 4 4v0'/></svg>")
+
+# Types de documents publiables (champ « modele » de l'en-tête) ; mêmes clés que DOSSIERS dans publier_forgejo.
+TYPES = {"procedure": "procedures", "fiche-technique": "fiches-techniques", "guide-utilisateur": "guides",
+         "architecture": "architecture", "decision": "decisions"}
+
+
+def nettoyer(texte: str) -> str:
+    """Texte de la réponse sans ce que le chat ajoute : blocs repliés (appels d'outils, raisonnement), renvois aux sources."""
+    texte = re.sub(r"<details\b.*?</details>", "", texte or "", flags=re.S)
+    texte = re.sub(r"<think>.*?</think>", "", texte, flags=re.S)
+    texte = re.sub(r" ?\[\d+(?:,\s*\d+)*\]", "", texte)
+    return texte.strip()
+
+
+def extraire_document(texte: str) -> str:
+    """Le document Hibou contenu dans la réponse : d'un en-tête YAML (avec « modele: ») jusqu'à la fin, sans la phrase
+    d'introduction du modèle (« Voici la procédure : ») ni un bloc de code qui l'entourerait. "" s'il n'y en a pas.
+    Fonction pure, testée par autotest."""
+    bloc = re.search(r"^(`{3,}|~{3,})[a-z]*\n(---\n.*?)\n\1\s*$", texte, flags=re.S | re.M)
+    if bloc and re.search(r"^modele:", bloc.group(2), flags=re.M):
+        texte = bloc.group(2)
+    entete = re.search(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", texte, flags=re.S | re.M)
+    if not entete:
+        return ""
+    doc = texte[entete.start():].rstrip()
+    # Phrase de fin du modèle séparée par un filet (« --- » puis « Veux-tu que je le publie ? ») : retirée.
+    fin = list(re.finditer(r"^---$", doc, flags=re.M))
+    if len(fin) > 2:
+        reste = doc[fin[-1].end():]
+        if len(reste) < 400 and not re.search(r"^#", reste, flags=re.M):
+            doc = doc[:fin[-1].start()].rstrip()
+    return doc + "\n"
+
+
+def champ(doc: str, nom: str) -> str:
+    entete = re.match(r"---\n(.*?)\n---", doc, flags=re.S)
+    m = re.search(rf"^{nom}:\s*(.+)$", entete.group(1), flags=re.M) if entete else None
+    return m.group(1).strip().strip("\"'") if m else ""
+
+
+def chemin_de(doc: str) -> str:
+    """docs/<dossier du type>/<titre en minuscules, sans accent>.md ; "" si le type est inconnu. Fonction pure, testée par autotest."""
+    dossier = TYPES.get(champ(doc, "modele"))
+    titre = champ(doc, "titre") or (re.search(r"^#\s+(.+)$", doc, flags=re.M) or [None, ""])[1]
+    nom = unicodedata.normalize("NFKD", titre).encode("ascii", "ignore").decode().lower()
+    nom = re.sub(r"[^a-z0-9]+", "-", nom).strip("-")[:60].strip("-")
+    return f"docs/{dossier}/{nom}.md" if dossier and nom else ""
+
+
+def verdict(doc: str) -> str:
+    """Pourquoi ce texte ne peut pas être publié tel quel ; "" s'il peut l'être. Fonction pure, testée par autotest."""
+    if not doc:
+        return ("Pas de document Hibou dans cette réponse (en-tête « modele », « titre » absent). Demande d'abord le document, "
+                "par exemple avec /procedure, puis publie-le.")
+    if champ(doc, "modele") not in TYPES:
+        return f"Type de document inconnu (« {champ(doc, 'modele') or 'aucun'} ») : seuls {', '.join(TYPES)} se publient."
+    if not chemin_de(doc):
+        return "Le document n'a pas de titre : ajoute « titre: » à son en-tête."
+    if "<!--" in doc:
+        return "Le document contient encore des consignes du gabarit (<!-- … -->) : demande à Hibou de les remplacer."
+    return ""
+
+
+class Action:
+    actions = [{"id": "publier", "name": "Publier", "icon_url": PICTO}]
+
+    async def action(self, body: dict, __user__: dict = None, __id__: str = None, __event_emitter__=None) -> dict:
+        async def statut(texte, fini=True):
+            if __event_emitter__:
+                await __event_emitter__({"type": "status", "data": {"description": texte, "done": fini}})
+
+        async def avis(genre, texte):
+            if __event_emitter__:
+                await __event_emitter__({"type": "notification", "data": {"type": genre, "content": texte}})
+
+        messages = body.get("messages") or []
+        message = next((m for m in messages if m.get("id") == body.get("id")), None) \
+            or next((m for m in reversed(messages) if m.get("role") == "assistant"), None)
+        doc = extraire_document(nettoyer((message or {}).get("content", "")))
+        refus = verdict(doc)
+        if refus:
+            await statut(refus)
+            await avis("warning", refus)
+            return body
+        await statut("Publication dans la documentation…", fini=False)
+        from open_webui.models.tools import Tools
+        outil, valves = Tools.get_tool_by_id("publier_forgejo"), Tools.get_tool_valves_by_id("publier_forgejo")
+        outil = await outil if inspect.isawaitable(outil) else outil
+        valves = await valves if inspect.isawaitable(valves) else valves
+        if not outil:
+            await statut("Publication indisponible : l'outil « Publier dans Forgejo » n'est pas installé.")
+            return body
+        module = types.ModuleType("hibou_publier_forgejo")
+        exec(compile(outil.content, "publier_forgejo", "exec"), module.__dict__)
+        t = module.Tools()
+        t.valves = t.Valves(**(valves or {}))   # jeton de hibou-redac et dépôt, tels que réglés par « hibou configurer »
+        resultat = t.publier_document(champ(doc, "titre"), chemin_de(doc), doc, __user__=__user__ or {})
+        if resultat.startswith("Ce fichier existe déjà"):   # document déjà publié : nouvelle version, par une PR à relire
+            resultat = t.mettre_a_jour_document(champ(doc, "titre"), chemin_de(doc), doc,
+                                                "Nouvelle version publiée depuis le chat (bouton « Publier »).", __user__=__user__ or {})
+        lien = re.search(r"https?://\S+", resultat)
+        if resultat.startswith("J’ai ouvert la pull request") and lien:
+            await statut(f"Pull request ouverte : {lien.group(0)}")
+            await avis("success", ("Document déjà publié : nouvelle version proposée, " if "mise à jour" in resultat else "Pull request ouverte, ")
+                       + f"à relire puis fusionner : {lien.group(0)}")
+        else:
+            await statut(resultat)
+            await avis("warning", resultat)
+        return body

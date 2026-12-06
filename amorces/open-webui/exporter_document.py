@@ -1,7 +1,7 @@
 """
 title: Exporter un document
 author: Hibou
-version: 0.3.1
+version: 0.4.0
 description: Crée un fichier Word, PDF, PowerPoint, Excel ou Markdown à partir du texte rédigé et le propose au téléchargement dans le chat.
 """
 # Hors ligne : python-docx, python-pptx et openpyxl sont dans l’image d’Open WebUI ; fpdf2 (PDF) est livré
@@ -17,6 +17,12 @@ TEXTE_DOUX, FILET_FORT, ACCENT_FONCE = (0x4A, 0x54, 0x68), (0x78, 0x72, 0x62), (
 PIERRE = (0x8A, 0x93, 0xA6)                                                                       # texte-doux Nuit
 TITRE, TEXTE, CODE = "Fraunces", "Inter", "JetBrains Mono"
 POLICES_CHARTE = "/app/backend/open_webui/static/hibou/"
+# Modèles Word et PowerPoint (0.11.0) : modele.docx / modele.pptx = celui choisi à la préparation (entreprise ou style prêt à
+# l’emploi), styles/<style>.docx|pptx = les quatre styles de Hibou. Absents : rendu de la charte ci-dessous, comme avant.
+MODELES = "/app/hibou-modeles"
+STYLES = ("hibou", "classique", "moderne", "sobre")
+LIBELLES = {"procedure": "Procédure", "fiche-technique": "Fiche technique", "guide-utilisateur": "Guide utilisateur",
+            "architecture": "Document d’architecture", "decision": "Décision d’architecture", "compte-rendu": "Compte rendu"}
 
 
 def hexa(c):
@@ -123,6 +129,199 @@ def segments(texte: str):
 
 def brut(texte: str) -> str:
     return re.sub(r"\*\*(.+?)\*\*|`([^`]+)`", lambda m: m.group(1) or m.group(2), texte)
+
+
+def entete(md: str) -> dict:
+    """Champs de l’en-tête YAML d’un document Hibou (modele, titre, reference, version, valideur…). Fonction pure."""
+    m = re.match(r"\s*---\s*\n(.*?)\n---", md, flags=re.S)
+    return {k.strip().lower(): v.strip().strip("\"'") for k, v in re.findall(r"^([A-Za-z_]+):\s*(.*)$", m.group(1), flags=re.M)} if m else {}
+
+
+def valeurs_modele(titre: str, md: str, auteur: str = "", aujourd_hui=None) -> dict:
+    """Champs du contrat des modèles ({{TITRE}}…) d’après le titre, l’en-tête YAML et la personne. Fonction pure."""
+    import datetime
+    e = entete(md)
+    jour = aujourd_hui or datetime.date.today()
+    return {"TITRE": titre, "SOUS_TITRE": e.get("sous_titre") or LIBELLES.get(e.get("modele", ""), ""),
+            "REFERENCE": e.get("reference", ""), "VERSION": e.get("version", "1.0"), "DATE": jour.strftime("%d/%m/%Y"),
+            "AUTEUR": e.get("auteur") or auteur, "VALIDEUR": e.get("valideur", "")}
+
+
+def modele(format: str, style: str = "") -> str:
+    """Chemin du modèle à remplir : style demandé s’il existe, sinon celui de l’installation ; "" s’il n’y en a pas."""
+    import os
+    style = (style or "").strip().lower()
+    for chemin in ([f"{MODELES}/styles/{style}.{format}"] if style in STYLES else []) + [f"{MODELES}/modele.{format}"]:
+        if os.path.isfile(chemin):
+            return chemin
+    return ""
+
+
+def remplacer_champs(paragraphes, valeurs):
+    for p in paragraphes:
+        if "{{" not in p.text:
+            continue
+        for r in p.runs:
+            for k, v in valeurs.items():
+                r.text = r.text.replace("{{%s}}" % k, v)
+        if "{{" in p.text and p.runs:   # champ coupé entre deux morceaux : le paragraphe est réécrit dans le premier
+            t = p.text
+            for k, v in valeurs.items():
+                t = t.replace("{{%s}}" % k, v)
+            p.runs[0].text = t
+            for r in p.runs[1:]:
+                r.text = ""
+        if "{{" in p.text:   # champ inconnu : laissé vide
+            for r in p.runs:
+                r.text = re.sub(r"\{\{[A-Z_]+\}\}", "", r.text)
+
+
+def tous_paragraphes(conteneur):
+    yield from conteneur.paragraphs
+    for t in conteneur.tables:
+        for ligne in t.rows:
+            for c in ligne.cells:
+                yield from tous_paragraphes(c)
+
+
+def remplir_docx(chemin, titre, md, valeurs):
+    """Contrat des modèles Word : champs {{…}} partout, document à la place du paragraphe {{CONTENU}}, styles du modèle."""
+    from docx import Document
+    doc = Document(chemin)
+    st = [x.name for x in doc.styles]
+    code = next((n for n in st if n.startswith("Code")), None)
+    tableau = next((n for n in st if n.startswith("Tableau")), "Table Grid" if "Table Grid" in st else None)
+    style = lambda n, defaut="Normal": n if n in st else defaut
+    cible = next((p for p in doc.paragraphs if "{{CONTENU}}" in p.text), None)
+    if cible is None:   # modèle sans {{CONTENU}} : document ajouté à la fin
+        cible = doc.add_paragraph("{{CONTENU}}")
+
+    def avant(el):
+        cible._p.addprevious(el)
+
+    def ecrire(p, texte):
+        for t, gras, mono in segments(texte):
+            r = p.add_run(t)
+            r.bold = gras or None
+            if mono:
+                r.font.name = doc.styles[code].font.name if code else CODE
+    morceaux = list(blocs(md, titre))
+    # Sections en « ## » sous le titre du document (déjà sur la page de garde) : remontées en Titre 1.
+    haut = min((v[0] for g, v in morceaux if g == "titre"), default=1)
+    for genre, v in morceaux:
+        if genre == "titre":
+            p = doc.add_paragraph(brut(v[1]), style=style(f"Heading {min(v[0] - haut + 1, 3)}"))
+        elif genre in ("texte", "puce", "numero"):
+            p = doc.add_paragraph(style=style({"texte": "Normal", "puce": "List Bullet", "numero": "List Number"}[genre]))
+            ecrire(p, re.sub(r"^\d+\.\s+", "", v) if genre == "numero" and "List Number" in st else v)
+        elif genre == "code":
+            for ligne in v.split("\n"):
+                p = doc.add_paragraph(ligne, style=code or "Normal")
+                avant(p._p)
+            p = doc.add_paragraph()
+        elif genre == "tableau" and v:
+            n = max(len(r) for r in v)
+            t = doc.add_table(rows=len(v), cols=n)
+            if tableau:
+                t.style = doc.styles[tableau]
+            for i, rang in enumerate(v):
+                for j, c in enumerate(rang):
+                    cel = t.cell(i, j)
+                    cel.text = ""
+                    ecrire(cel.paragraphs[0], c)
+            avant(t._tbl)
+            p = doc.add_paragraph()
+        else:
+            continue
+        avant(p._p)
+    cible._p.getparent().remove(cible._p)
+    paragraphes = list(tous_paragraphes(doc))
+    for sec in doc.sections:
+        for hf in (sec.header, sec.footer, sec.first_page_header, sec.first_page_footer, sec.even_page_header, sec.even_page_footer):
+            if not hf.is_linked_to_previous:
+                paragraphes += list(tous_paragraphes(hf))
+    remplacer_champs(paragraphes, valeurs)
+    doc.core_properties.title, doc.core_properties.author, doc.core_properties.comments = titre, valeurs.get("AUTEUR", ""), ""
+    sortie = io.BytesIO()
+    doc.save(sortie)
+    return sortie.getvalue()
+
+
+def remplir_pptx(chemin, titre, md, valeurs):
+    """Contrat des modèles PowerPoint : diapositives d’exemple retirées, « Titre » puis « Titre et contenu » par titre de niveau 1 ou 2."""
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+    from pptx.util import Emu, Pt
+    from lxml import etree
+    prs = Presentation(chemin)
+    style_tableau = next((e.text for d in prs.slides for e in d._element.iter(qn("a:tableStyleId"))), None)
+    for d in list(prs.slides._sldIdLst):
+        prs.part.drop_rel(d.rId)
+        prs.slides._sldIdLst.remove(d)
+    dispo = lambda noms, i: next((l for l in prs.slide_layouts if l.name in noms), prs.slide_layouts[i])
+    titre_l, contenu_l = dispo(("Title Slide", "Titre"), 0), dispo(("Title and Content", "Titre et contenu"), 1)
+    d = prs.slides.add_slide(titre_l)
+    d.shapes.title.text = titre
+    if len(d.placeholders) > 1:
+        d.placeholders[1].text = " · ".join(x for x in (valeurs.get("SOUS_TITRE"), valeurs.get("DATE")) if x)
+    sections, courante = [], None
+    for genre, v in blocs(md, titre):
+        if genre == "titre" and v[0] <= 2:
+            courante = [brut(v[1]), []]
+            sections.append(courante)
+            continue
+        if courante is None:
+            courante = [titre, []]
+            sections.append(courante)
+        courante[1].append((genre, v))
+    for nom, contenu in sections:
+        d = prs.slides.add_slide(contenu_l)
+        d.shapes.title.text = nom
+        corps = d.placeholders[1] if len(d.placeholders) > 1 else None
+        if corps is None:
+            continue
+        tf, premier = corps.text_frame, True
+        tableaux = [v for g, v in contenu if g == "tableau" and v]
+        for genre, v in contenu:
+            if genre == "tableau":
+                continue
+            lignes = v.split("\n")[:12] if genre == "code" else [v[1] if genre == "titre" else v]
+            for l in lignes:
+                p = tf.paragraphs[0] if premier else tf.add_paragraph()
+                premier = False
+                for t, gras, mono in ([(l, False, True)] if genre == "code" else segments(l)):
+                    r = p.add_run()
+                    r.text = t
+                    r.font.bold = (gras or genre == "titre") or None
+                    if mono:
+                        r.font.name = "Consolas"
+                if genre in ("code", "texte"):
+                    etree.SubElement(p._p.get_or_add_pPr(), qn("a:buNone"))
+                if genre == "code":
+                    p.level = 1
+                    for r in p.runs:
+                        r.font.size = Pt(14)
+        if tableaux:
+            x, y, l, h = corps.left, corps.top, corps.width, corps.height
+            if premier:
+                corps._element.getparent().remove(corps._element)
+            else:
+                corps.height = Emu(int(h * 0.35)); y += int(h * 0.38); h = int(h * 0.6)
+            t = tableaux[0]
+            n = max(len(r) for r in t)
+            gf = d.shapes.add_table(len(t), n, x, y, l, Emu(min(h, 420000 * len(t))))
+            if style_tableau:
+                gf.table._tbl.tblPr.find(qn("a:tableStyleId")).text = style_tableau
+            for i, rang in enumerate(t):
+                for j, c in enumerate(rang):
+                    cel = gf.table.cell(i, j)
+                    cel.text = brut(c)
+                    for r in cel.text_frame.paragraphs[0].runs:
+                        r.font.size = Pt(14)
+    prs.core_properties.title, prs.core_properties.author, prs.core_properties.comments = titre, valeurs.get("AUTEUR", ""), ""
+    sortie = io.BytesIO()
+    prs.save(sortie)
+    return sortie.getvalue()
 
 
 def en_docx(titre, md):
@@ -307,7 +506,7 @@ class Tools:
     def __init__(self):
         pass
 
-    async def exporter_document(self, titre: str, contenu: str, type_fichier: str = "docx",
+    async def exporter_document(self, titre: str, contenu: str, type_fichier: str = "docx", style: str = "",
                                 __user__: dict = {}, __event_emitter__=None) -> str:
         """
         Exporte un document dans un fichier à télécharger (PDF, Word, PowerPoint, Excel ou Markdown), attaché à la réponse.
@@ -316,6 +515,7 @@ class Tools:
         :param titre: Titre du document (aussi utilisé pour le nom du fichier).
         :param contenu: Le texte complet en Markdown : titres #, listes, tableaux |, blocs de code.
         :param type_fichier: pdf, docx, pptx, xlsx ou md.
+        :param style: Laisse vide, sauf si la personne demande un style : hibou, classique, moderne ou sobre.
         :return: Le lien de téléchargement, ou ce qui manque.
         """
         # Paramètre nommé type_fichier, pas format : « format » est un mot-clé de JSON Schema, et le modèle de doc (appel d’outils
@@ -330,8 +530,13 @@ class Tools:
         if not (__user__ or {}).get("id"):
             return "Je ne sais pas pour qui créer le fichier : relance depuis le chat."
         try:
-            donnees = {"docx": en_docx, "pdf": en_pdf, "pptx": en_pptx, "xlsx": en_xlsx,
-                       "md": lambda t, m: m.encode()}[format](titre, contenu)
+            chemin_modele = modele(format, style) if format in ("docx", "pptx") else ""
+            if chemin_modele:   # modèle de l’entreprise ou style prêt à l’emploi
+                valeurs = valeurs_modele(titre, contenu, (__user__ or {}).get("name", ""))
+                donnees = (remplir_docx if format == "docx" else remplir_pptx)(chemin_modele, titre, contenu, valeurs)
+            else:
+                donnees = {"docx": en_docx, "pdf": en_pdf, "pptx": en_pptx, "xlsx": en_xlsx,
+                           "md": lambda t, m: m.encode()}[format](titre, contenu)
         except ModuleNotFoundError as e:
             return f"Export {format} indisponible sur ce serveur ({e.name} absent du bundle)."
         sans_accents = unicodedata.normalize("NFKD", titre).encode("ascii", "ignore").decode().lower()   # « Redémarrage » -> « redemarrage »

@@ -1,4 +1,4 @@
-# Architecture de Hibou 0.9
+# Architecture de Hibou
 
 ## Principes
 
@@ -20,11 +20,13 @@ flowchart LR
   subgraph pve["Proxmox, réseau isolé"]
     subgraph forge["VM forge"]
       caddy["Caddy :443\nTLS interne"] --> fj["Forgejo"]
-      caddy --> owui["Open WebUI"]
+      caddy --> acc["Page d’accueil"]
+      caddy --> owui["Open WebUI\nHibou, Hibou · Code"]
       caddy --> oc["OpenCode\n1 par développeur"]
       caddy --> docs["Site docs"]
       caddy --> sup["Grafana, Uptime Kuma, ntfy"]
-      fj --> run["Runner Actions"]
+      fj --> run["Runner Actions\n(docs)"]
+      fj --> ci["Runner de tests\n(CI des PR de code)"]
       fj --> rel["Relecteur"]
     end
     subgraph doc["VM doc (cartes en passthrough)"]
@@ -44,7 +46,7 @@ flowchart LR
 
 | Rôle | VM | Contenu |
 | --- | --- | --- |
-| `forge` | Sur un nœud Proxmox ; 2 cœurs, 12 Go, 80 Go au minimum (menu : 8 cœurs, 32 Go, 200 Go) | Forgejo, Open WebUI, OpenCode, Caddy, oauth2-proxy, registre, runner, relecteur, Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy |
+| `forge` | Sur un nœud Proxmox ; 2 cœurs, 12 Go, 80 Go au minimum (menu : 8 cœurs, 32 Go, 200 Go) | Forgejo, Open WebUI, OpenCode, Caddy, oauth2-proxy, runner de docs, runner de tests (CI), relecteur, page d’accueil, Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy |
 | `doc` | Sur l’hôte de ses cartes ; toute la mémoire moins 16 Go (ou `HIBOU_RAM_GPU`), partagée en deux si dev est sur le même hôte | Pilote NVIDIA figé, llama-swap (llama.cpp CUDA), file de priorité, exporteurs ; ComfyUI si une carte d’images est prévue |
 | `dev` | Idem | Pilote, llama-swap, file de priorité, exporteurs |
 | `noeud` | Aucune VM | Exporteurs de supervision sur les autres hôtes |
@@ -81,7 +83,6 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
 | Open WebUI | Chat, rédacteurs Hibou, outils, bases de connaissances, filtre de compression ; titres, étiquettes et suivis générés par le modèle de doc | `chat.` |
 | OpenCode | Un conteneur par personne de l’équipe dev (`opencode-<utilisateur>`) | `code.`, routé par compte |
 | oauth2-proxy | Connexion par Forgejo devant OpenCode, le site docs, l’état et les alertes | — |
-| Registre | Images Docker locales | `registry.` |
 | Runner | Contrôle et publication de la documentation (image `docs-builder`) | — |
 | Relecteur | Avis consultatif sur chaque pull request, par le LLM de dev | webhook d’organisation |
 | Supervision | Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy | `supervision.`, `etat.`, `alertes.` |
@@ -139,9 +140,15 @@ l’accord de la personne dans l’interface.
 | `extra/` | Image cloud Ubuntu, exportateur SMART |
 | `amorces/`, `charte/` | Dépôts amorcés, outils Open WebUI, modèles Hibou, thèmes |
 
-`mettre-a-jour` ne recopie que les fichiers changés, ne recharge que les images changées, rejoue configuration,
+`mettre-a-jour` commence par un instantané Proxmox de la VM (`hibou-avant-maj`, disque seul, remplacé à chaque mise à jour),
+ne recopie que les fichiers changés, ne recharge que les images changées, rejoue configuration,
 consignes et outils, puis vérifie qu’aucun service ne redémarre en boucle. La VM ne redémarre que si le noyau ou le
-pilote changent ; quand le pilote NVIDIA change, elle redémarre d’elle-même.
+pilote changent ; quand le pilote NVIDIA change, elle redémarre d’elle-même. Un contrôle final (conteneurs, service
+principal) propose `hibou revenir <rôle>` si quelque chose ne va pas : retour de la VM à l’instantané.
+
+Composants : sur forge, seul le socle (Forgejo, Caddy, oauth2-proxy, DNS et heure) est imposé ; chat, documentation,
+supervision, notifications, état, tests (CI), relecteur, évaluation, résumé, accueil et sauvegarde se cochent à la
+préparation et se changent ensuite (`hibou mettre-a-jour forge` retire ou ajoute les conteneurs, données gardées).
 
 Certificats : l’autorité racine (dix ans) est installée sur les postes ; l’intermédiaire est contrôlé au démarrage de
 forge et à chaque mise à jour, et renouvelé s’il lui reste moins de 30 jours (`hibou certificats`).

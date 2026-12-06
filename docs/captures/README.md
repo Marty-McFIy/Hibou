@@ -11,7 +11,7 @@ l’écran a changé : la liste ci-dessous donne la plus récente de chaque écr
 
 | Écran | Capture |
 | --- | --- |
-| Accueil, assistant « Hibou » choisi d’office | [0.10.0/chat-accueil.png](0.10.0/chat-accueil.png) |
+| Accueil, assistant « Hibou » choisi d’office | [0.11.1/chat-accueil.png](0.11.1/chat-accueil.png) |
 | Sélecteur : Hibou et Hibou · Code | [0.11.0/chat-modeles.png](0.11.0/chat-modeles.png) |
 | Réponse sourcée sur la documentation | [0.10.0/chat-documentation.png](0.10.0/chat-documentation.png) |
 | Réponse appuyée sur les guides de sécurité | [0.11.0/chat-securite.png](0.11.0/chat-securite.png) |

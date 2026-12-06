@@ -309,7 +309,7 @@ Les chapitres 7 à 9 montrent le travail quotidien : le chat, la publication de 
 Ouvre `https://chat.<domaine>` et connecte-toi avec Forgejo. Le modèle proposé d’office est **Hibou** : c’est lui qu’il
 te faut presque toujours.
 
-![Accueil du chat : l’assistant « Hibou », choisi d’office](../captures/0.10.0/chat-accueil.png)
+![Accueil du chat : l’assistant « Hibou », choisi d’office](../captures/0.11.1/chat-accueil.png)
 
 ## Les modèles Hibou
 

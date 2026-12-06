@@ -29,7 +29,9 @@ markdown_extensions:
   - md_in_html
   - tables
   - admonition
-  - toc: {permalink: true}
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify {kwds: {case: lower}}   # ancres accentuées comme sur GitHub (#démarrage-rapide)
   - pymdownx.details
   - pymdownx.superfences:
       custom_fences:

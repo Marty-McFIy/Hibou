@@ -18,9 +18,11 @@ Les fonctions encore à valider sont listées dans [docs/FONCTIONNALITES.md](doc
 
 ## Versions
 
-- Une version regroupe les changements d’un même thème : pas plus d’une publication par semaine, sauf correctif de sécurité ou
-  installation cassée.
-- Numérotation : `0.x.0` pour une fonction nouvelle, `0.x.y` pour des corrections seulement.
+- Une version par lot : une version mineure (`0.x.0`) regroupe un lot de fonctions, toutes essayées sur le banc d’essai avant
+  la publication. Les petites améliorations attendent la version suivante.
+- Correctif (`0.x.y`) seulement pour un défaut bloquant : installation ou mise à jour cassée, faille de sécurité, perte de données.
+- Sur GitHub, seule la dernière version a une page de version. Les précédentes restent disponibles par leur tag signé
+  (`git archive v0.x.y`) et leur détail reste au CHANGELOG.
 - Chaque version a ses notes dans `docs/notes-de-version/`, une entrée au CHANGELOG, et ses preuves au journal.
 - Avant de publier : CI au vert, `hibou essai` et `hibou diagnostic` réussis sur le banc d’essai.
 - L’archive, son empreinte et le tag sont signés (voir [docs/signature.md](docs/signature.md)).

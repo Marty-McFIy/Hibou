@@ -42,7 +42,7 @@ The interface and the documentation are in French; the [features list](docs/FONC
 </details>
 
 <p align="center">
-  <img src="docs/captures/0.11.0/demo-chat.gif" width="80%" alt="Démonstration : une question dans le chat, la réponse s’écrit en citant la procédure de la documentation, puis les boutons d’export et les suites proposées">
+  <img src="docs/captures/0.11.0/demo-chat.webp" width="80%" alt="Démonstration : une question dans le chat, la réponse s’écrit en citant la procédure de la documentation, puis les boutons d’export et les suites proposées">
 </p>
 
 <p align="center">

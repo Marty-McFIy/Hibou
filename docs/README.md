@@ -9,7 +9,7 @@ Les pages ci-dessous le détaillent.
 | --- | --- |
 | [Fonctionnalités](FONCTIONNALITES.md) | Tout ce que fait Hibou, avec l’état de validation de chaque point |
 | [Architecture](architecture.md) | Les VM, les services, les flux réseau et ce qui passe par le bundle |
-| [Captures](captures/0.9.14) | Forge, relecture, site de documentation, supervision ([plus anciennes : chat, OpenCode, terminal](captures/0.9.12)) |
+| [Captures](captures/README.md) | Toutes les captures, par écran (chat, forge, documentation, supervision, OpenCode, terminal) |
 
 ## Installer et exploiter
 

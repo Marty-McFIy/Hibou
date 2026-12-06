@@ -1,0 +1,38 @@
+# Captures
+
+Chaque dossier porte la version de Hibou avec laquelle les captures ont été prises. Une capture n’est refaite que si
+l’écran a changé : la liste ci-dessous donne la plus récente de chaque écran.
+
+## Chat (Open WebUI)
+
+| Écran | Capture |
+| --- | --- |
+| Accueil, assistant « Hibou » choisi d’office | [0.10.0/chat-accueil.png](0.10.0/chat-accueil.png) |
+| Sélecteur : Hibou et Hibou · Code | [0.11.0/chat-modeles.png](0.11.0/chat-modeles.png) |
+| Réponse sourcée sur la documentation | [0.10.0/chat-documentation.png](0.10.0/chat-documentation.png) |
+| Réponse appuyée sur les guides de sécurité | [0.11.0/chat-securite.png](0.11.0/chat-securite.png) |
+| Procédure sur son gabarit, boutons d’export | [0.10.0/chat-procedure-boutons.png](0.10.0/chat-procedure-boutons.png) |
+| Compte rendu sur un gabarit fourni dans la demande | [0.9.12/chat-gabarit.png](0.9.12/chat-gabarit.png) |
+| Schéma Mermaid | [0.11.0/chat-schema.png](0.11.0/chat-schema.png) |
+| Sur un téléphone | [0.11.0/chat-telephone.png](0.11.0/chat-telephone.png) |
+
+## Forge et documentation
+
+| Écran | Capture |
+| --- | --- |
+| Page d’accueil des services | [0.10.0/accueil.png](0.10.0/accueil.png) |
+| Dépôts de l’organisation | [0.9.14/forge-organisation.png](0.9.14/forge-organisation.png) |
+| Pull request avec l’avis du relecteur | [0.9.14/forge-pull-request.png](0.9.14/forge-pull-request.png) |
+| Fichiers de la pull request | [0.9.14/forge-pull-request-fichiers.png](0.9.14/forge-pull-request-fichiers.png) |
+| Site de documentation | [0.9.14/docs-page.png](0.9.14/docs-page.png) |
+
+## Code, supervision, terminal
+
+| Écran | Capture |
+| --- | --- |
+| Agent de code (OpenCode) | [0.9.12/opencode.png](0.9.12/opencode.png) |
+| Grafana, vue d’ensemble | [0.11.0/supervision-vue-ensemble.png](0.11.0/supervision-vue-ensemble.png) |
+| Grafana, LLM en direct | [0.9.14/supervision-llm.png](0.9.14/supervision-llm.png) |
+| Grafana, évaluation des modèles | [0.9.14/supervision-evaluation.png](0.9.14/supervision-evaluation.png) |
+| `hibou diagnostic` | [0.9.12/terminal-diagnostic.png](0.9.12/terminal-diagnostic.png) |
+| `hibou essai` | [0.10.0/terminal-essai.png](0.10.0/terminal-essai.png) |

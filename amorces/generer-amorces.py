@@ -295,16 +295,19 @@ ecrire("open-webui/modeles-hibou.json", json.dumps(modeles, ensure_ascii=False, 
 # Assistant unique « Hibou » : les gabarits lui arrivent par un outil, à la demande (un seul dans le contexte, pas les cinq).
 REGLES = "La personne te donne un sujet" + CONSIGNE.split("La personne te donne un sujet", 1)[1].split("Template « {titre} »", 1)[0]
 REGLES = REGLES.replace("le template ci-dessous", "le gabarit ci-dessous").replace("{{{{CURRENT_DATE}}}}", "{{CURRENT_DATE}}")
+# La consigne d'écriture des documents (infinitif, jamais « vous ») restait dans le premier paragraphe de CONSIGNE (0.11.1, B135).
+REGLES = ("Dans le document, les étapes et consignes sont à l’infinitif (« Vérifier l’espace libre ») et le texte ne s’adresse jamais au "
+          "lecteur par « vous » ni « tu » (« Pour vérifier l’état, lancer… », pas « vous pouvez lancer… »).\n\n" + REGLES)
 GABARITS = {tid: {"titre": titre, "public": DESTINATAIRES.get(public, "les " + public), "dossier": DOSSIERS[tid],
                   "template": (OUT / f"hibou-docs/templates/{tid}.md").read_text()} for tid, titre, public, _ in TEMPLATES}
 OUTIL_GABARITS = '''"""
 title: Gabarits de la documentation
 author: Hibou
-version: 1.0.0
+version: 1.1.0
 description: Donne à l’assistant Hibou le gabarit d’un type de document (procédure, fiche technique, guide, architecture, décision) et ses règles d’écriture.
 """
 # Fichier généré par generer-amorces.py depuis hibou-docs/templates : ne pas modifier à la main.
-import json, unicodedata
+import datetime, json, unicodedata
 
 GABARITS = json.loads(%r)
 REGLES = %r
@@ -328,8 +331,12 @@ class Tools:
         g = GABARITS.get(cle) or next((v for k, v in GABARITS.items() if k in cle or cle in k), None)
         if not g:
             return "Type inconnu. Types possibles : " + ", ".join(GABARITS) + ". Demande à la personne lequel convient."
+        # {{CURRENT_DATE}} n'est remplacé par Open WebUI que dans les consignes système : ici, la date est écrite en clair, et déjà
+        # dans l'en-tête du gabarit (le modèle oubliait la ligne ou inventait la date, 0.11.1).
+        jour = datetime.date.today().isoformat()
+        template = g["template"].replace("\\ntitre: ", f"\\ndate: {jour}\\ntitre: ", 1)
         return (f"Gabarit « {g['titre']} » (pour {g['public']}).\\n\\n" + REGLES.replace("{dossier}", g["dossier"])
-                + f"\\nGabarit « {g['titre']} » :\\n\\n{g['template']}")
+                + f"\\nGabarit « {g['titre']} » :\\n\\n{template}").replace("{{CURRENT_DATE}}", jour)
 ''' % (json.dumps(GABARITS, ensure_ascii=False), REGLES)
 (OUT / "open-webui/gabarits.py").write_text(OUTIL_GABARITS)
 ecrire("hibou-docs/outils/modeles_open_webui.py", "# Régénère amorces/open-webui/modeles-hibou.json depuis templates/ : voir gen_amorces.py dans le paquet hibou.\n")

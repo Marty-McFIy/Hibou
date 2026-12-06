@@ -1578,3 +1578,37 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   enregistrée est aussi relue toutes les 10 s.
 - Préparation : les images que plus rien n'utilise (registre autonome depuis 0.11.0) sont retirées du bundle.
 - Essai complet ensuite : 26 contrôles OK sur 26 (« Documenter un dépôt » en direct 58 s, depuis Hibou 63 s).
+
+### Revue des consignes et des outils de l'assistant (0.11.1)
+Batterie de 8 demandes réelles à « Hibou » et « Hibou · Code » sur le banc (documentation, sécurité, procédure, gabarit fourni,
+export Word, publication en deux temps, résumé, code), avec les outils vus dans chaque réponse.
+
+### B132 — Gabarit fourni dans la demande non appliqué
+- Symptôme : avec un gabarit collé dans la demande (« utilise exactement ce gabarit »), Hibou cherchait un gabarit dans la base
+  de documentation, puis demandait confirmation, ou exportait un fichier sans montrer le texte.
+- Correction : `gabarit_auto` 0.4.0 reconnaît un gabarit fourni (au moins deux titres Markdown, avec le mot gabarit, modèle,
+  trame… avant le premier titre, ou des consignes `<!-- -->`) et joint la consigne : rédiger tout de suite, mêmes titres dans le
+  même ordre, aucun outil, pas de question, « À compléter : » pour un fait absent. Ligne correspondante dans la consigne de Hibou.
+  Un document collé pour être repris n'est pas pris pour un gabarit (autotest).
+- Preuve : 3 essais sur 3, document complet en 24 s, aucun outil appelé.
+
+### B133 — Date du document inventée ou absente
+- Cause : `{{CURRENT_DATE}}` n'est remplacé par Open WebUI que dans les consignes système ; renvoyé par l'outil des gabarits,
+  il arrivait tel quel (date inventée : 2026-01-16), puis, écrit en clair dans les règles, la ligne était oubliée.
+- Correction : l'outil des gabarits (1.1.0) écrit `date: <jour>` directement dans l'en-tête du gabarit. Preuve : date du jour
+  dans 4 documents sur 4 (procédures et note de décision publiée).
+
+### B134 — « Hibou · Code » sans consigne
+- Le modèle de code du chat n'avait aucune consigne système. Ajoutée : français, tutoiement, ton de la charte, code dans des
+  blocs avec leur langage, ni fonction ni option inventée, demander le code ou l'erreur complète, paquets par le miroir interne.
+
+### B135 — Vouvoiement
+- Symptôme : « Souhaitez-vous… », « vous pouvez relancer… » malgré la consigne « au tutoiement ». Dans les documents, la règle
+  « étapes à l'infinitif, jamais vous » ne figurait que dans la consigne des anciens modèles spécialisés.
+- Correction : tutoiement explicite dans la consigne de Hibou et dans celles que joint le filtre ; la règle d'écriture ouvre
+  maintenant les règles renvoyées par l'outil des gabarits ; le filtre précise de rédiger dans la réponse, sans export non
+  demandé (un .docx était produit d'office une fois). Preuve : batterie complète sans « vous », 3 procédures sur 3 en texte.
+
+### N31 — Consigne de Hibou complétée
+- Publication avec `publier_document` et le chemin du gabarit ; modification d'un document publié (`lire_document`, puis
+  `mettre_a_jour_document` après accord), jusque-là seulement dans les règles du gabarit.

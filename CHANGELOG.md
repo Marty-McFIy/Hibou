@@ -3,6 +3,15 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.11.1 — 07/12/2026
+Détail et preuves : `docs/journal-corrections.md` (B132 à B135, N31). Revue des consignes et des outils de l’assistant.
+- **Gabarit fourni dans la demande appliqué tel quel** : le document est rédigé tout de suite avec ses titres, sans recherche ni
+  question (B132).
+- **Date du jour** dans l’en-tête des documents rédigés, au lieu d’une date inventée ou absente (B133).
+- **« Hibou · Code »** reçoit une consigne (langue, ton, prudence sur les API, miroir hors ligne) (B134).
+- **Tutoiement tenu** dans les réponses, et documents à l’infinitif, sans « vous » ; pas de fichier exporté sans demande (B135).
+- Consigne de Hibou complétée pour la publication et la mise à jour d’un document publié (N31).
+
 ## 0.11.0 — 07/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N22 à N30, B126 à B131).
 - **Mettre à jour sans risque** : instantané Proxmox de la VM au début de chaque `mettre-a-jour` (quelques secondes, VM en marche),

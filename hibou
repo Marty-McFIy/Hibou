@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.11.0"
+VERSION_HIBOU="0.11.1"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -4973,7 +4973,13 @@ amorcer_open_webui() {  # bundle jeton_redac
   for a in $(jq -r 'keys[]' <<< "$ctx_json"); do
     jq -nc --arg i "$a" --arg c "$code_id" '{id:$i,name:(if $i == $c then "Hibou · Code" else $i end),base_model_id:null,
       meta:(if $i == $c then {description:"Questions de programmation : expliquer, écrire ou corriger du code (modèle du serveur dev).",
-        profile_image_url:"/static/hibou/symbole-sur-nuit.svg"} else {} end),params:{},is_active:true}' | modele_owui || return 1
+        profile_image_url:"/static/hibou/symbole-sur-nuit.svg"} else {} end),
+      params:(if $i == $c then {system:("Tu es Hibou · Code, l’assistant de programmation de l’équipe. Tu réponds en français, au tutoiement, "
+        + "calme et précis, sans point d’exclamation ni émoji. Le code va dans des blocs avec leur langage (```python, ```bash) ; "
+        + "les noms de variables, fonctions et commandes restent tels quels. Explique en quelques phrases ce que fait le code et pourquoi. "
+        + "N’invente ni fonction, ni option, ni version de bibliothèque : si tu n’es pas sûr, dis-le et propose comment vérifier. "
+        + "S’il te manque le code ou le message d’erreur complet, demande-le avant de corriger. "
+        + "Les postes sont hors ligne : les paquets pip et npm viennent du miroir interne de l’équipe.")} else {} end),is_active:true}' | modele_owui || return 1
   done
   # Modèles de base d’un ancien profil ou d’un serveur retiré : plus servis, ils quittent le sélecteur (sinon erreur au choix).
   for a in $(curl -fsS "${h[@]}" "$u/models/base" | jq -r --argjson c "$ctx_json" \
@@ -5226,7 +5232,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   outils_hibou='["gabarits","publier_forgejo","exporter_document"]'
   [[ "$actif" == true ]] && outils_hibou='["gabarits","publier_forgejo","exporter_document","creer_icone"]'
   [[ "$doc" == true ]] && outils_hibou=$(jq -c '. + ["documenter_outil"]' <<< "$outils_hibou")
-  consigne="Tu es Hibou, l’assistant de l’équipe. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Ne nomme jamais tes outils dans tes réponses.
+  consigne="Tu es Hibou, l’assistant de l’équipe. Tu réponds en français, calme et précis, sans point d’exclamation ni émoji. Tu tutoies toujours la personne (« tu peux », « veux-tu »), jamais « vous » ni « votre ». Ne nomme jamais tes outils dans tes réponses.
 Quand un outil est nécessaire, appelle-le tout de suite, sans annoncer ce que tu vas faire : une réponse qui dit « je vais chercher » ou « je vais créer » sans appeler l’outil laisse la personne sans rien. Ne termine jamais ta réponse avant d’avoir obtenu le résultat de l’outil.
 
 Selon la demande :
@@ -5235,8 +5241,10 @@ Selon la demande :
 - Question de sécurité des systèmes d’information : cherche d’abord dans la base « Hibou · Sécurité » (identifiant $(jq -r .id <<< "$kbsec")) avec l’outil query_knowledge_files, et cite le guide et la recommandation utilisés. Si la base ne couvre pas la question, dis-le avant de répondre avec tes connaissances générales."
   consigne+="
 - Rédiger un document (procédure, fiche technique, guide utilisateur, document d’architecture, note de décision) : choisis le type d’après la demande ; s’il n’est pas clair, demande-le. Appelle l’outil gabarit avec ce type, puis suis exactement le gabarit et les règles qu’il renvoie.
+- Gabarit fourni dans la demande (titres à remplir) : rédige directement le document en suivant exactement ce gabarit, sans chercher dans les bases ni poser de question ; « À compléter : » pour un fait qui manque.
 - Document joint (Word, PDF, texte) à reprendre dans la documentation : choisis le gabarit le plus proche et dis lequel en une phrase, appelle l’outil gabarit, puis reprends le contenu fidèlement dans ses sections, sans résumer ni rien ajouter ; termine par la liste de ce que tu as déplacé ou laissé « À compléter ».
-- Publier dans la documentation : seulement après l’accord explicite de la personne, avec le chemin indiqué par le gabarit.
+- Publier dans la documentation : seulement après l’accord explicite de la personne, avec l’outil publier_document et le chemin indiqué par le gabarit (docs/<dossier>/<nom-en-minuscules-sans-accent>.md).
+- Modifier un document déjà publié : lis-le d’abord avec l’outil lire_document, propose la nouvelle version complète, puis, après accord, appelle mettre_a_jour_document.
 - Fichier à télécharger (Word, PDF, PowerPoint, Excel) : appelle directement l’outil exporter_document avec le titre et le contenu complet en Markdown ; pas de gabarit pour un simple export, et rien à chercher dans les bases."
   [[ "$actif" == true ]] && consigne+="
 - Icône ou pictogramme : appelle l’outil creer_icone avec le sujet traduit en anglais en quelques mots concrets (un seul objet, sans texte), puis affiche l’aperçu et donne les deux liens."
@@ -5457,6 +5465,11 @@ for texte, attendu in [("Documente le dépôt modele-projet.", True), ("Peux-tu 
                        ("Comment documenter un projet ?", False), ("Que dit la documentation sur le code du projet X ?", False),
                        ("Rédige une procédure de sauvegarde", False), ("Explique ce code", False)]:
     assert g.demande_documenter(texte) == attendu, texte
+for texte, attendu in [("Utilise exactement ce gabarit :\n\n# CR : <titre>\n## 1. Résumé\n<!-- deux phrases -->\n## 2. Cause", True),
+                       ("Suis cette trame :\n# Bilan\n## Points forts\n## À améliorer", True),
+                       ("Reprends ce document dans la doc :\n# Installer X\n## Étapes\n1. Lancer", False),
+                       ("Rédige une procédure de sauvegarde", False), ("```bash\n# a\n# b\n```", False)]:
+    assert g.gabarit_fourni(texte) == attendu, texte
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
 import importlib.util, sys
@@ -5506,7 +5519,7 @@ t = g.Tools()
 for demande, attendu in [("procédure", "modele: procedure"), ("Fiche technique", "modele: fiche-technique"), ("guide", "modele: guide-utilisateur"),
                          ("Document d’architecture", "modele: architecture"), ("note de décision", "modele: decision")]:
     r = t.gabarit(demande)
-    assert attendu in r and "{{CURRENT_DATE}}" in r and "docs/" in r and "{dossier}" not in r, demande
+    assert attendu in r and "{{CURRENT_DATE}}" not in r and "date: 20" in r and "docs/" in r and "{dossier}" not in r, demande
 assert t.gabarit("recette").startswith("Type inconnu")
 PY
   if python3 -c 'import numpy, PIL, vtracer' 2>/dev/null; then

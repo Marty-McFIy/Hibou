@@ -16,7 +16,7 @@ l’écran a changé : la liste ci-dessous donne la plus récente de chaque écr
 | Réponse sourcée sur la documentation | [0.10.0/chat-documentation.png](0.10.0/chat-documentation.png) |
 | Réponse appuyée sur les guides de sécurité | [0.11.0/chat-securite.png](0.11.0/chat-securite.png) |
 | Procédure sur son gabarit, boutons d’export | [0.10.0/chat-procedure-boutons.png](0.10.0/chat-procedure-boutons.png) |
-| Compte rendu sur un gabarit fourni dans la demande | [0.9.12/chat-gabarit.png](0.9.12/chat-gabarit.png) |
+| Compte rendu sur un gabarit fourni dans la demande | [0.11.1/chat-gabarit.png](0.11.1/chat-gabarit.png) |
 | Schéma Mermaid | [0.11.0/chat-schema.png](0.11.0/chat-schema.png) |
 | Sur un téléphone | [0.11.0/chat-telephone.png](0.11.0/chat-telephone.png) |
 

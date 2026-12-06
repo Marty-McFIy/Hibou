@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.11.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.11.1**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -367,7 +367,7 @@ partagée (chapitre 8) ; tu peux aussi le demander à Hibou.
 Tu as ton propre gabarit (compte rendu, fiche maison) ? Colle-le dans la demande avec les faits : Hibou suit tes titres,
 dans l’ordre, et remplit tes tableaux. Ce qui manque est marqué « À compléter : ».
 
-![Compte rendu d’incident rédigé sur un gabarit fourni dans la demande](../captures/0.9.12/chat-gabarit.png)
+![Compte rendu d’incident rédigé sur un gabarit fourni dans la demande](../captures/0.11.1/chat-gabarit.png)
 
 Tu peux aussi joindre des fichiers (Word, Excel, PowerPoint, PDF) : le modèle les lit. Un PDF scanné (pages en image) est
 passé à la reconnaissance de caractères. Dans un tableur, une référence qui ressemble à un nombre en notation scientifique (« 12E345 »)

@@ -1,8 +1,8 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.3.0
-description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt.
+version: 0.4.0
+description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (banc, 0.10.0) : il annonçait
 # une recherche puis s'arrêtait. Ce filtre reconnaît la demande et joint lui-même le gabarit, pris dans l'outil « gabarits » installé
@@ -54,6 +54,26 @@ def demande_documenter(texte: str) -> bool:
     return bool(action and re.search(r"(^|-)(depot|repo|repository|projet)(-|$)", t))
 
 
+def gabarit_fourni(texte: str) -> bool:
+    """La demande contient son propre gabarit : au moins deux titres Markdown (# …), hors blocs de code (0.11.1).
+    Hibou cherchait alors un gabarit dans la base de documentation, puis demandait confirmation au lieu de rédiger."""
+    sans_code = re.sub(r"```.*?```", "", texte or "", flags=re.S)
+    titres = list(re.finditer(r"(?m)^\s{0,3}#{1,6}\s+\S", sans_code))
+    if len(titres) < 2:
+        return False
+    # Un document collé pour être repris a aussi des titres : il faut le mot « gabarit » (ou modèle, trame, plan…) avant le
+    # premier titre, ou des consignes à remplir (<!-- -->).
+    avant = normaliser(sans_code[:titres[0].start()])
+    return bool(re.search(r"(^|-)(gabarit|modele|trame|template|canevas|structure|plan|squelette)(-|$|s-|s$)", avant)) or "<!--" in sans_code
+
+
+CONSIGNE_GABARIT_FOURNI = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : la personne fournit son propre gabarit. "
+    "Rédige tout de suite le document complet dans cette réponse, en Markdown : mêmes titres, dans le même ordre, mêmes tableaux ; "
+    "remplace chaque commentaire <!-- --> par le contenu demandé, sans en laisser. N'appelle aucun outil (ni recherche dans les bases, "
+    "ni export, sauf si un fichier est explicitement demandé) et ne pose pas de question : si un fait manque, écris « À compléter : » "
+    "et ce qu'il faut fournir. Après le document, une phrase propose de l'exporter ou de le publier, en tutoyant (« Veux-tu… »).")
+
+
 async def documenter(demande: str, user, emetteur) -> str:
     """Même enchaînement que « Documenter un dépôt » (fonction documenter_depot : code et réglages lus dans Open WebUI)."""
     from open_webui.models.functions import Functions
@@ -90,6 +110,15 @@ class Filter:
                 dernier["content"] = ("Consigne de Hibou : la documentation demandée vient d'être faite. Transmets ce résultat à la "
                                       "personne tel quel, avec le lien, en une ou deux phrases, sans appeler d'outil :\n\n" + resultat)
                 return body
+        if dernier and gabarit_fourni(texte_de(dernier)):
+            c = dernier.get("content")
+            if isinstance(c, list):
+                c.append({"type": "text", "text": CONSIGNE_GABARIT_FOURNI})
+            else:
+                dernier["content"] = (c or "") + CONSIGNE_GABARIT_FOURNI
+            if __event_emitter__:
+                await __event_emitter__({"type": "status", "data": {"description": "Ton gabarit est appliqué tel quel.", "done": True}})
+            return body
         type_doc = type_demande(texte_de(dernier)) if dernier else None
         if not type_doc:
             return body
@@ -106,8 +135,9 @@ class Filter:
             return body
         # Ajouté à la fin du message de la personne (un second message système serait refusé par le modèle de conversation de Qwen).
         ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : voici le gabarit à suivre, inutile de le demander. "
-                 "Rédige le document complet dans cette réponse. Ne consulte la base de documentation que s'il te manque un fait, "
-                 "et termine toujours par le document.\n\n" + gabarit)
+                 "Rédige le document complet dans le texte de cette réponse (pas de fichier : n'appelle l'export que si la personne a "
+                 "demandé un fichier Word, PDF, PowerPoint ou Excel). Ne consulte la base de documentation que s'il te manque un fait, "
+                 "et termine toujours par le document. Tutoie la personne (« Veux-tu… »), jamais « vous ».\n\n" + gabarit)
         c = dernier.get("content")
         if isinstance(c, list):
             c.append({"type": "text", "text": ajout})

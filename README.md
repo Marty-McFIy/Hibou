@@ -4,7 +4,8 @@
     <img src="charte/assets/Logos/hibou-symbole-sur-brume.svg" width="112" alt="">
   </picture>
   <h1>HIBOU</h1>
-  <p><strong>Deux IA locales, documentation et développement, installées d’un seul script dans un réseau sans Internet.</strong></p>
+  <p><strong>Tes données restent chez toi. Tes IA aussi.</strong></p>
+  <p>Deux IA locales, l’une pour la documentation, l’autre pour le code, installées d’un seul script dans un réseau sans Internet.</p>
   <p>
     <a href="https://github.com/Marty-McFIy/Hibou/releases/latest"><img src="https://img.shields.io/github/v/release/Marty-McFIy/Hibou?label=version&color=F2B544" alt="Dernière version"></a>
     <a href="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml"><img src="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml/badge.svg" alt="Contrôles"></a>
@@ -26,6 +27,8 @@
 
 <details>
 <summary><b>In English</b></summary>
+
+**Your data stays home. So does your AI.**
 
 Hibou installs two local AI assistants, one for documentation and one for software development, on Proxmox VE, from a
 single script, in a network with **no Internet access**. A connected machine prepares a signed, checksummed bundle
@@ -53,20 +56,29 @@ The interface and the documentation are in French; the [features list](docs/FONC
 
 ## Pourquoi Hibou
 
-- **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un bundle préparé sur une machine
-  connectée, vérifié par empreintes, aux versions figées.
-- **Un seul script.** `hibou` prépare le bundle, crée les VM sur Proxmox, installe, met à jour, vérifie et évalue.
-- **De 4 à 128 Go de mémoire vidéo.** Le menu choisit les modèles selon tes cartes, une ou plusieurs, une IA ou les deux.
-- **Les IA proposent, une personne décide.** Tout passe par des pull requests relues ; `main` est protégée partout.
+Une équipe qui documente et qui code mérite une IA utile, sans confier ses procédures, son code ni ses incidents à un service
+extérieur. Hibou l’installe chez toi, sur tes serveurs, et la laisse là.
+
+- **Rien ne sort.** Les VM Hibou n’ont aucune passerelle vers Internet. Tout entre par un bundle préparé sur une machine
+  connectée, vérifié par empreintes, aux versions figées : tu sais exactement ce qui tourne.
+- **Un seul script, du premier jour aux mises à jour.** `hibou` prépare le bundle, crée les VM sur Proxmox, installe, met à
+  jour, vérifie et évalue. Pas de chaîne d’outils à assembler.
+- **Tes cartes, de 4 à 128 Go de mémoire vidéo.** Le menu choisit les modèles qui tiennent sur ce que tu as : une carte ou
+  plusieurs, une IA ou les deux.
+- **Les IA proposent, une personne décide.** Chaque document et chaque ligne de code passent par une pull request relue ;
+  `main` est protégée partout.
 
 ## Fonctionnalités
 
+Ce que l’équipe gagne au quotidien : des documents rédigés au bon format en quelques minutes, des réponses qui citent leurs
+sources, un agent de code qui livre par pull request, et une plateforme qui se surveille elle-même.
+
 | | |
 | --- | --- |
-| **IA de documentation**<br>`chat.<domaine>` | Rédaction guidée (procédure, fiche technique, guide, architecture, décision) ou ton propre gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel (styles au choix ou modèle de ton entreprise), publication dans Forgejo par pull request, réponses sourcées sur la documentation validée, base de sécurité en option (ANSSI, CERT-FR, CNIL, NIST, OWASP, textes européens et tes textes de référence) |
-| **IA de développement**<br>`code.<domaine>` | Une instance OpenCode par développeur, hors ligne (pip et npm par le miroir) : elle crée le dépôt, travaille sur une branche et ouvre la pull request ; autocomplétion pour les éditeurs ; dans le chat, « Documente le dépôt X » rédige la fiche technique et l’architecture d’un projet d’après son code |
-| **Forge** | Forgejo (dépôts, paquets, Actions), relecture automatique de chaque pull request, site de documentation, connexion unique, file de priorité par personne |
-| **Exploitation** | Supervision Grafana et alertes, évaluation hebdomadaire des modèles, sauvegarde nocturne, diagnostic et essai de bout en bout en une commande, rotation des secrets, composants à cocher, instantané avant chaque mise à jour et retour en une commande (`hibou revenir`) |
+| **IA de documentation**<br>`chat.<domaine>`<br>Écrire moins, documenter plus | Rédaction guidée (procédure, fiche technique, guide, architecture, décision) ou ton propre gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel (styles au choix ou modèle de ton entreprise), publication dans Forgejo par pull request, réponses sourcées sur la documentation validée, base de sécurité en option (ANSSI, CERT-FR, CNIL, NIST, OWASP, textes européens et tes textes de référence) |
+| **IA de développement**<br>`code.<domaine>`<br>Du ticket à la pull request | Une instance OpenCode par développeur, hors ligne (pip et npm par le miroir) : elle crée le dépôt, travaille sur une branche et ouvre la pull request ; autocomplétion pour les éditeurs ; dans le chat, « Documente le dépôt X » rédige la fiche technique et l’architecture d’un projet d’après son code |
+| **Forge**<br>Tout le travail au même endroit | Forgejo (dépôts, paquets, Actions), relecture automatique de chaque pull request, site de documentation, connexion unique, file de priorité par personne |
+| **Exploitation**<br>Une plateforme qui se surveille | Supervision Grafana et alertes, évaluation hebdomadaire des modèles, sauvegarde nocturne, diagnostic et essai de bout en bout en une commande, rotation des secrets, composants à cocher, instantané avant chaque mise à jour et retour en une commande (`hibou revenir`) |
 
 Liste complète, avec l’état de validation de chaque point : [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md).
 
@@ -76,6 +88,8 @@ Liste complète, avec l’état de validation de chaque point : [docs/FONCTIONNA
 </p>
 
 ## Démarrage rapide
+
+Une archive signée, une commande, et la plateforme est en place.
 
 Télécharge la [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) : l’archive `hibou-<version>.tar.gz`
 contient tout (script, miroir, charte, amorces), avec son empreinte et sa signature ([vérifier une version](docs/signature.md)).
@@ -118,6 +132,8 @@ Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/instal
 
 ## Matériel
 
+Pas besoin d’un centre de calcul : une carte de 4 Go suffit pour commencer, et Hibou tire parti de tout ce que tu ajoutes ensuite.
+
 | Rôle | Où | Minimum (validé) | Proposé par le menu |
 | --- | --- | --- | --- |
 | `forge` | Un nœud Proxmox (ou un cluster) | 2 cœurs, 12 Go de RAM, 80 Go de disque | 8 cœurs, 32 Go, 200 Go |
@@ -150,6 +166,8 @@ de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l�
 
 ## Commandes
 
+Au quotidien, une poignée de commandes suffit ; chacune dit ce qu’elle fait et ce qu’il reste à faire.
+
 | Commande | Où | Rôle |
 | --- | --- | --- |
 | `hibou mettre-a-jour <rôle>` | hôte Proxmox | N’apporte que ce qui a changé depuis le bundle |
@@ -165,6 +183,8 @@ de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l�
 
 ## Documentation
 
+Tout est écrit pour qu’une personne qui découvre Hibou puisse l’installer et l’exploiter seule.
+
 | | |
 | --- | --- |
 | **Utiliser** | [Manuel (PDF)](docs/Hibou-manuel.pdf) · [source Markdown](docs/manuel/Hibou-manuel.md) |
@@ -176,16 +196,18 @@ Index complet : [docs/README.md](docs/README.md).
 
 ## Versions
 
-Une version mineure par lot de fonctions, essayée de bout en bout sur un banc d’essai avant d’être publiée ; un correctif
+Une version publiée est une version essayée. Une version mineure par lot de fonctions, essayée de bout en bout sur un banc d’essai avant d’être publiée ; un correctif
 seulement pour un défaut bloquant. La [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) a sa page ;
 les précédentes restent disponibles par leur tag signé, et leur détail est au [CHANGELOG](CHANGELOG.md).
 
 ## Sécurité
 
-Aucune connexion sortante, secrets chiffrés dans le bundle, TLS par une autorité interne, connexion unique par Forgejo, agents
+Le plus sûr pour tes données reste de ne jamais les envoyer ailleurs. Aucune connexion sortante, secrets chiffrés dans le bundle, TLS par une autorité interne, connexion unique par Forgejo, agents
 sans droits root, fusion humaine. Détail et signalement d’une faille (avis privé, pas d’issue publique) : [SECURITY.md](SECURITY.md).
 
 ## Contribuer
+
+Les contributions sont bienvenues, avec la même exigence que le reste : une fonction, son test, sa preuve.
 
 ```shell
 bash -n hibou && ./hibou autotest         # syntaxe, puis cohérence des réglages

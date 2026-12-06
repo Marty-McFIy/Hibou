@@ -1,4 +1,4 @@
-# Fonctionnalités de Hibou 0.11.0
+# Fonctionnalités de Hibou 0.11.1
 
 Hibou installe, dans un réseau sans Internet, deux IA locales (rédaction et code) et tout ce qu’il faut autour :
 dépôts, connexion unique, documentation, supervision, sauvegardes. Un seul script, `hibou`, fait tout.
@@ -14,7 +14,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Menu unique | Réseau, VM, cartes de chaque serveur, profil de modèles, miroir, administrateur, utilisateurs par ordre de priorité, phrase de passe | Validé |
 | Paliers selon la mémoire vidéo | dev et doc : 4, 8, 16, 24, 32, 48, 64, 96 et 128 Go (Qwen3.5, Qwen3.8 27B, Qwen4 35B-A3B, Qwen3.8-Flash-Next). Le palier conseillé suit la mémoire totale (plusieurs cartes s’additionnent) ; anciens bundles convertis d’office | Validé à 4 et 8 Go (une ou deux cartes) ; paliers 16 Go et plus dimensionnés d’après la taille des poids, à valider sur le matériel |
 | Choix du modèle de code de dev | Paliers à deux modèles (48 Go et plus) : modèle 1, modèle 2 ou les deux (un seul chargé à la fois) ; l’autre n’est ni téléchargé ni servi | Validé par l’autotest (1, 2, les deux) ; les deux en production |
-| Tout ce qui sert à l’installation | Paquets Ubuntu et Proxmox, image cloud Ubuntu, 14 images Docker figées par empreinte, images construites localement, modèles Hugging Face, pilote NVIDIA figé | Validé |
+| Tout ce qui sert à l’installation | Paquets Ubuntu et Proxmox, image cloud Ubuntu, 13 images Docker figées par empreinte, images construites localement, modèles Hugging Face, pilote NVIDIA figé | Validé |
 | Miroir de dépendances | Paquets pip (plusieurs versions de Python, dont toujours celle de l’agent), npm, dépôts git, images Docker, publiés dans Forgejo | Validé |
 | Versions figées | `versions.lock` : empreinte de chaque image, version d’OpenCode, révision de chaque modèle, modules d’export | Validé |
 | Reprise sans tout retélécharger | Second passage : seules les parties changées sont refaites (`HIBOU_PARTIES`, `HIBOU_ACTUALISER`) | Validé (5 min au lieu de plusieurs heures) |
@@ -75,7 +75,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Fonctionnalité | Détail | État |
 | --- | --- | --- |
 | Connexion par Forgejo | Pas de mot de passe propre au chat ; équipes `doc` et `dev` | Validé |
-| Assistant unique « Hibou » | Un seul modèle cherche dans la documentation et la base sécurité, lit les fichiers joints, rédige, publie ; modèles spécialisés masqués ; « Hibou · Code » pour le modèle de dev | Validé (essai 20/20, trois fois de suite) |
+| Assistant unique « Hibou » | Un seul modèle cherche dans la documentation et la base sécurité, lit les fichiers joints, rédige, publie ; modèles spécialisés masqués ; « Hibou · Code » pour le modèle de dev | Validé (essai de bout en bout : 26 contrôles) |
 | Gabarit joint d’office | Demande de rédaction d’une procédure, fiche technique, guide, architecture ou décision : le gabarit est ajouté à la demande (filtre `gabarit_auto`) ; une question n’en reçoit pas | Validé (3/3) |
 | Cinq gabarits Hibou | Procédure, fiche technique, guide utilisateur, architecture, décision : outil `gabarits`, et modèles spécialisés encore installés (masqués) | Validé |
 | Gabarit fourni dans la demande | Un gabarit collé dans la demande (titres Markdown) est appliqué tel quel : document rédigé tout de suite, mêmes titres, « À compléter : » pour ce qui manque (filtre `gabarit_auto`, 0.11.1) | Validé (3 sur 3) |
@@ -83,13 +83,13 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Boutons d’export | Sous chaque réponse : PDF, Word, PowerPoint (une diapositive par titre), Excel (un onglet par tableau), attachés à la réponse ; Word et PowerPoint au modèle choisi (styles et champs titre, référence, version, auteur, date), PDF à la charte ; l’outil `exporter_document` reste proposé au modèle | Validé (PDF et Word à chaque essai ; 4 styles et un modèle d’entreprise rendus) |
 | Commandes rapides | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu`, `/schema`, `/resume`, `/corriger`, `/traduire` | Validé |
 | Recherche relancée | Réponse qui annonce une recherche sans la lancer : demande renvoyée d’office avec l’outil exigé | À valider (essayé avec un modèle simulé) |
-| Documentation interne | Modèle qui répond à partir de la documentation fusionnée, avec ses sources | Validé |
+| Documentation interne | Hibou répond à partir de la documentation fusionnée (base « Hibou · Documentation »), avec ses sources | Validé |
 | Compression du contexte | Une conversation trop longue est résumée automatiquement au lieu d’échouer ; les derniers messages restent intacts. Bouton « Compression du contexte » dans le menu « + » (actif par défaut) et réglage personnel « Ne jamais compresser » | Validé |
 | Serveur arrêté | doc ou dev arrêté (maintenance) : le chat l’indique clairement au lieu d’une erreur de connexion | Validé |
 | Tâches de fond sur doc | Titres, étiquettes et questions de suivi générés par le modèle de doc, titres en français : l’agent de dev n’attend plus derrière eux | Validé |
 | doc et dev séparés | Modèles de dev préfixés `dev.` dans le chat ; un même nom sur les deux serveurs n’est plus mélangé | Validé |
 | Base « Hibou · Sécurité » (option) | Sources au choix récupérées à la préparation : ANSSI, CERT-FR, CNIL, textes européens (RGPD, NIS 2, IA, CRA), ENISA, NIST, OWASP, Cybermalveillance (environ 450 documents), plus tes textes de référence (PDF ou Markdown) ; réponses qui citent le guide utilisé | Validé (indexation en tâche de fond, PDF chargés par leur texte) |
-| Import d’un document | Modèle « Hibou · Import d’un document » : un Word ou un PDF repris fidèlement dans le gabarit le plus proche, puis proposé par PR | Validé |
+| Import d’un document | Un Word ou un PDF joint à Hibou, repris fidèlement dans le gabarit le plus proche, puis proposé par PR | Validé |
 | Documents joints | Texte, Markdown, CSV, JSON, code, HTML, Word, Excel, PowerPoint, PDF, PDF scannés (OCR) : texte extrait et donné au modèle ; images par la vision | Validé |
 | Icônes vectorielles | Outil « Créer une icône » : image de la carte d’images détourée, ramenée aux couleurs de la charte, rendue en SVG ; la meilleure de plusieurs propositions | Validé (RTX A400, ~45 s par icône ; un sujet composé peut sortir en plusieurs exemplaires) |
 | Documenter un dépôt | « Documente le dépôt X » à l’assistant Hibou (pas de modèle à part) : nom d’un dépôt → code lu dans Forgejo, fiche technique et architecture rédigées avec les gabarits de `hibou-docs`, une pull request | Validé (2 documents en 52 s) |

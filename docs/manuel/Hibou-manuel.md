@@ -1,8 +1,8 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.11.0"
-date: "07/12/2026"
+version: "0.11.1"
+date: "06/12/2026"
 ---
 
 # 1. Vue d’ensemble
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.11.0.tar.gz.sha256
-tar xzf hibou-0.11.0.tar.gz && cd hibou-0.11.0
+sha256sum -c hibou-0.11.1.tar.gz.sha256
+tar xzf hibou-0.11.1.tar.gz && cd hibou-0.11.1
 ./hibou autotest
 ```
 
@@ -421,7 +421,7 @@ La documentation suit le même chemin qu’un code : brouillon, pull request, co
 2. Le **runner** contrôle le style Markdown, les sections du gabarit et les schémas.
 3. Le **relecteur** donne un avis consultatif, ligne par ligne, avec la gravité de chaque point.
 4. Une autre personne corrige si besoin, **approuve et fusionne**.
-5. Le site `docs.<domaine>` est reconstruit et la base du chat resynchronisée : « Documentation interne » répond
+5. Le site `docs.<domaine>` est reconstruit et la base du chat resynchronisée : Hibou répond
    désormais avec cette page comme source.
 
 ![Pull request ouverte depuis le chat, avec l’avis du relecteur](../captures/0.9.14/forge-pull-request.png)

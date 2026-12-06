@@ -14,29 +14,29 @@
 ```mermaid
 flowchart LR
   subgraph connecte["Machine connectée"]
-    t["hibou telecharger"] --> b[("Bundle\npaquets, images, modèles,\nmiroir, secrets chiffrés")]
+    t["hibou telecharger"] --> b[("Bundle<br>paquets, images, modèles,<br>miroir, secrets chiffrés")]
   end
   b -. disque .-> pve
   subgraph pve["Proxmox, réseau isolé"]
     subgraph forge["VM forge"]
-      caddy["Caddy :443\nTLS interne"] --> fj["Forgejo"]
+      caddy["Caddy :443<br>TLS interne"] --> fj["Forgejo"]
       caddy --> acc["Page d’accueil"]
-      caddy --> owui["Open WebUI\nHibou, Hibou · Code"]
-      caddy --> oc["OpenCode\n1 par développeur"]
+      caddy --> owui["Open WebUI<br>Hibou, Hibou · Code"]
+      caddy --> oc["OpenCode<br>1 par développeur"]
       caddy --> docs["Site docs"]
       caddy --> sup["Grafana, Uptime Kuma, ntfy"]
-      fj --> run["Runner Actions\n(docs)"]
-      fj --> ci["Runner de tests\n(CI des PR de code)"]
+      fj --> run["Runner Actions<br>(docs)"]
+      fj --> ci["Runner de tests<br>(CI des PR de code)"]
       fj --> rel["Relecteur"]
     end
     subgraph doc["VM doc (cartes en passthrough)"]
-      pd["File de priorité :8080"] --> lsd["llama-swap\nrédaction, vision, embeddings,\nreranker (carte de recherche)"]
+      pd["File de priorité :8080"] --> lsd["llama-swap<br>rédaction, vision, embeddings,<br>reranker (carte de recherche)"]
     end
     subgraph dev["VM dev (cartes en passthrough)"]
-      pv["File de priorité :8080"] --> lsv["llama-swap\ncode, complétion"]
+      pv["File de priorité :8080"] --> lsv["llama-swap<br>code, complétion"]
     end
     owui --> pd
-    owui -. modèles dev. .-> pv
+    owui -.->|modèles de dev| pv
     oc --> pv
     rel --> pv
   end
@@ -102,14 +102,14 @@ forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau is
 
 ## Chaîne documentaire
 
-1. Une personne demande un document à un rédacteur Hibou (procédure, fiche technique, guide, architecture, décision) ;
-   le modèle suit le gabarit du type, s’appuie sur la base « Hibou · Templates ». Si la personne fournit son propre
+1. Une personne demande un document à l’assistant Hibou (procédure, fiche technique, guide, architecture, décision) ;
+   il suit le gabarit du type, joint d’office à la demande, et s’appuie sur la base « Hibou · Templates ». Si la personne fournit son propre
    gabarit, il suit le sien (sans champ `modele` : le runner ne lui impose pas de sections).
 2. Elle valide le brouillon ; l’outil `publier_forgejo` crée `redaction/<personne>/<chemin>-<date>`, commite au nom de
    la personne et ouvre la pull request dans `hibou-docs`.
 3. Le runner contrôle le style Markdown, les sections du gabarit et les schémas Mermaid ; le relecteur donne son avis.
 4. Une autre personne approuve et fusionne. Le site `docs.` est reconstruit et la base « Hibou · Documentation »
-   resynchronisée : le modèle « Documentation interne » répond alors avec cette page comme source.
+   resynchronisée : Hibou répond alors avec cette page comme source.
 5. À tout moment, l’outil `exporter_document` produit un `.docx`, `.pdf`, `.pptx` ou `.xlsx` téléchargeable.
 
 Longues conversations : le filtre `compression_contexte` résume les anciens échanges au-delà de la moitié du contexte

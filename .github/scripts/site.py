@@ -31,12 +31,24 @@ def place(chemin: str):
 def reecrire(texte: str, source: str) -> str:
     dossier_src, dossier_site = os.path.dirname(source), os.path.dirname(place(source))
 
-    def un(cible):
+    def url(chemin_site):
+        """Adresse d'une page sur le site (adresses en dossier : page.md → page/, index.md → dossier/)."""
+        if chemin_site.endswith(".md"):
+            base = chemin_site[:-3]
+            return (os.path.dirname(base) + "/" if os.path.basename(base) == "index" else base + "/").lstrip("/")
+        return chemin_site
+
+    def un(cible, html=False):
         if not cible or cible.startswith(EXTERNE) or "{" in cible:
             return cible
         nom, _, ancre = cible.partition("#")
         cible_depot = os.path.normpath(os.path.join(dossier_src, nom))
         p = place(cible_depot) if os.path.isfile(cible_depot) else None
+        if p and html:
+            # HTML brut : MkDocs ne réécrit pas ses liens ; on vise l'adresse finale, relative à celle de la page.
+            rel = os.path.relpath(url(p) or ".", os.path.dirname(url(place(source)).rstrip("/") + "/x") if url(place(source)) else ".")
+            rel = rel + "/" if p.endswith(".md") and not rel.endswith("/") else rel
+            return rel + ("#" + ancre if ancre else "")
         if p:
             return os.path.relpath(p, dossier_site or ".") + ("#" + ancre if ancre else "")
         sorte = "tree" if os.path.isdir(cible_depot) else "blob"
@@ -45,7 +57,7 @@ def reecrire(texte: str, source: str) -> str:
     def remplacer(m):
         if m.group(2) is not None:
             return m.group(1) + un(m.group(2)) + m.group(3)
-        return m.group(4) + un(m.group(5)) + m.group(6)
+        return m.group(4) + un(m.group(5), html=True) + m.group(6)
 
     # Le code (blocs et morceaux) reste tel quel.
     morceaux = re.split(r"(^(?:```|~~~).*?^(?:```|~~~)[^\n]*$|`[^`\n]*`)", texte, flags=re.S | re.M)

@@ -1118,7 +1118,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   ntfy 2.13 → 2.38, oauth2-proxy 7.12 → 7.15, gpu-exporter 1.3 → 1.19 ; llama-swap rafraîchi. Modèles, Open WebUI et OpenCode déjà au plus récent.
 - Sauvegarde de forge avant le saut de Forgejo (vzdump, 3 min 40). `mettre-a-jour` forge 21 min (migrations Forgejo sans erreur, runner réenregistré),
   doc 5 min, dev 8 min. Essai 20 OK, diagnostic 32 OK.
-- Reste : bundle des R730 et SSD à refaire avec 0.9.13 ; ComfyUI (base PyTorch) non rafraîchi, non utilisé à l'essai.
+- Reste : bundle des serveurs de production et SSD à refaire avec 0.9.13 ; ComfyUI (base PyTorch) non rafraîchi, non utilisé à l'essai.
 
 ## 0.9.14 — génération d'images sur une RTX A400, deux A400 dans doc (2026-12-05, demandé par l'utilisateur)
 Contexte : le serveur doc de production recevra une seconde RTX A400 pour les images (icônes, petites illustrations). Essai temporaire sur
@@ -1160,7 +1160,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 - Docker de la VM de préparation déplacé sur le disque de données (racine pleine pendant la construction de ComfyUI, environ 10 Go).
 - Retour à l'état de départ : une passe `modeles` sans recherche retire le reclasseur du bundle ; une copie de bundle plus ancienne avait aussi
   ramené l'ancien script d'essai (B104). Reclasseur et script remis, empreintes vérifiées. Essai 20 OK, diagnostic 32 OK.
-- Bundle des R730 : 0.9.14, palier dev 48 Go, palier doc 24 Go, images sur une RTX A400, recherche sur l'autre, décodage spéculatif.
+- Bundle des serveurs de production : 0.9.14, palier dev 48 Go, palier doc 24 Go, images sur une RTX A400, recherche sur l'autre, décodage spéculatif.
 
 ### Invite négative élargie : mesure (2026-12-05)
 - Test : 3 sujets (hibou, serveur, fusée) écrits comme le modèle de doc les réécrit, 3 graines, ancienne invite négative contre la nouvelle

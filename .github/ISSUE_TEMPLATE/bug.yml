@@ -1,0 +1,48 @@
+name: Bug
+description: Quelque chose ne marche pas
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci. Aucun secret dans le ticket (mot de passe, jeton, clé, phrase du bundle) : remplace-le par `***`.
+        Une faille de sécurité se signale en avis privé, pas ici.
+  - type: dropdown
+    id: role
+    attributes:
+      label: Rôle concerné
+      options: [forge, doc, dev, noeud, telecharger, en-ligne, chat (Open WebUI), OpenCode, supervision (Grafana), autre]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version de Hibou
+      description: Affichée en tête de `./hibou`, ou `VERSION_HIBOU` dans le script.
+      placeholder: "0.11.0"
+    validations:
+      required: true
+  - type: textarea
+    id: constat
+    attributes:
+      label: Ce qui se passe
+      description: La commande lancée ou l’écran, et le message exact.
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Ce qui était attendu
+    validations:
+      required: true
+  - type: textarea
+    id: rapport
+    attributes:
+      label: Rapport
+      description: Extrait de `./hibou diagnostic` ou de `./hibou essai` (rapports sans secret dans `/root`).
+      render: text
+  - type: input
+    id: materiel
+    attributes:
+      label: Matériel
+      description: Cartes graphiques et palier choisi, si la question porte sur un modèle.

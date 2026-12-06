@@ -26,6 +26,10 @@ Les fonctions encore à valider sont listées dans [docs/FONCTIONNALITES.md](doc
 - Chaque version a ses notes dans `docs/notes-de-version/`, une entrée au CHANGELOG, et ses preuves au journal.
 - Avant de publier : CI au vert, `hibou essai` et `hibou diagnostic` réussis sur le banc d’essai.
 - L’archive, son empreinte et le tag sont signés (voir [docs/signature.md](docs/signature.md)).
+- Captures : à chaque version, refaire seulement les écrans qui ont changé, dans `docs/captures/<version>/`, sur le banc d’essai
+  (aucun nom, adresse ou document propre à une installation réelle). Mettre à jour la galerie
+  [docs/captures/README.md](docs/captures/README.md) (la capture la plus récente de chaque écran) et les liens du README et du manuel,
+  puis reconstruire le PDF. Une capture qui ne montre plus l’écran actuel est remplacée, pas gardée « pour mémoire ».
 
 ## Tests
 

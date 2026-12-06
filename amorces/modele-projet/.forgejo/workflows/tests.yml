@@ -1,0 +1,42 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    # Runner « hibou-ci » : même environnement que l’agent de dev (Python, pytest, Node, git), paquets par le miroir de forge.
+    runs-on: hibou-ci
+    steps:
+      - name: Récupérer le dépôt
+        run: |
+          branche="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          git clone -q --depth 1 --branch "$branche" "http://jeton:${{ github.token }}@forgejo:3000/${{ github.repository }}.git" depot
+      - name: Dépendances
+        working-directory: depot
+        run: |
+          if [ -f requirements.txt ] || [ -f pyproject.toml ]; then
+            python3 -m venv --system-site-packages .venv && . .venv/bin/activate
+            if [ -f requirements.txt ]; then pip install -q -r requirements.txt; fi
+            if [ -f pyproject.toml ]; then pip install -q -e .; fi
+          fi
+          if [ -f package.json ]; then
+            npm config set registry "$HIBOU_NPM_REGISTRY"
+            npm config set "${HIBOU_NPM_REGISTRY#http:}:_authToken" "$HIBOU_PAQUETS_JETON"
+            if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          fi
+      - name: Tests
+        working-directory: depot
+        run: |
+          if [ -f .venv/bin/activate ]; then . .venv/bin/activate; fi
+          fait=0
+          if [ -f Makefile ] && grep -q '^test:' Makefile; then make test; fait=1
+          else
+            # find et non ls : ls échoue dès qu'un des motifs ne trouve rien, et les tests n'étaient pas lancés.
+            if [ -d tests ] || [ -n "$(find . \( -name .venv -o -name node_modules -o -name .git \) -prune -o \( -name 'test_*.py' -o -name '*_test.py' \) -print | head -1)" ]; then
+              python3 -m pytest -q; fait=1
+            fi
+            if [ -f package.json ] && grep -q '"test"' package.json; then npm test; fait=1; fi
+          fi
+          [ "$fait" = 1 ] || echo "Aucun test trouvé (dossier tests/, test_*.py, script npm « test » ou cible make « test »)."

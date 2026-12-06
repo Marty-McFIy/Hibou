@@ -1,7 +1,7 @@
 """
 title: Exporter un document
 author: Hibou
-version: 0.2.0
+version: 0.3.1
 description: Crée un fichier Word, PDF, PowerPoint, Excel ou Markdown à partir du texte rédigé et le propose au téléchargement dans le chat.
 """
 # Hors ligne : python-docx, python-pptx et openpyxl sont dans l’image d’Open WebUI ; fpdf2 (PDF) est livré
@@ -285,7 +285,9 @@ def en_xlsx(titre, md):
     if not tableaux:  # pas de tableau : une ligne par paragraphe
         tableaux = [[[brut(v if isinstance(v, str) else v[1])] for g, v in blocs(md) if g != "code"]]
     for k, rangs in enumerate(tableaux, 1):
-        f = wb.create_sheet(f"Tableau {k}" if len(tableaux) > 1 else titre[:31] or "Hibou")
+        # Nom d’onglet : 31 caractères au plus, sans : / \\ ? * [ ] (refusés par Excel, openpyxl lève une erreur).
+        onglet = re.sub(r"[\[\]:*?/\\]", " ", titre).strip()[:31].strip() or "Hibou"
+        f = wb.create_sheet(f"Tableau {k}" if len(tableaux) > 1 else onglet)
         for rang in rangs:
             f.append([brut(c) for c in rang])
         for ligne in f.iter_rows():
@@ -305,16 +307,20 @@ class Tools:
     def __init__(self):
         pass
 
-    async def exporter_document(self, titre: str, contenu: str, format: str = "docx",
+    async def exporter_document(self, titre: str, contenu: str, type_fichier: str = "docx",
                                 __user__: dict = {}, __event_emitter__=None) -> str:
         """
-        Crée un fichier à télécharger (Word, PDF, PowerPoint, Excel ou Markdown) à partir d’un texte en Markdown,
-        et l’attache à la réponse dans le chat. À utiliser quand la personne demande un fichier, un export, un .docx, un .pdf…
+        Exporte un document dans un fichier à télécharger (PDF, Word, PowerPoint, Excel ou Markdown), attaché à la réponse.
+        C’est le seul moyen de produire un fichier : appelle cet outil chaque fois que la personne demande un fichier,
+        un export, un PDF, un Word, un .docx, une présentation ou un tableur.
         :param titre: Titre du document (aussi utilisé pour le nom du fichier).
         :param contenu: Le texte complet en Markdown : titres #, listes, tableaux |, blocs de code.
-        :param format: docx, pdf, pptx, xlsx ou md.
+        :param type_fichier: pdf, docx, pptx, xlsx ou md.
         :return: Le lien de téléchargement, ou ce qui manque.
         """
+        # Paramètre nommé type_fichier, pas format : « format » est un mot-clé de JSON Schema, et le modèle de doc (appel d’outils
+        # natif) ignorait souvent l’outil (export 1 fois sur 5 sur le banc, 0.10.0).
+        format = type_fichier
         from open_webui.models.files import FileForm, Files
         from open_webui.storage.provider import Storage
 

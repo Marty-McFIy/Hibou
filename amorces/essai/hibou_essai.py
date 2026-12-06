@@ -4,7 +4,7 @@ avec un compte d’essai temporaire. Mot de passe sur l’entrée standard, jama
 
 Sortie : une ligne par contrôle, « R<TAB>ok|attention|echec<TAB>libellé<TAB>détail », lue par le script hibou.
 Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--agent <url> <dépôt>]"""
-import base64, datetime, http.cookiejar, json, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+import base64, datetime, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 import socketio
 
@@ -64,14 +64,15 @@ if not TOK:
     sys.exit(1)
 resultat("ok", "Connexion au chat par Forgejo", f"{time.time() - t:.1f} s")
 
-visibles = {m["id"] for m in api("GET", "/api/models")["data"]}
+modeles = {m["id"]: m for m in api("GET", "/api/models")["data"]}
+visibles = set(modeles)
 manquants = [m for m in ATTENDUS.split(",") if m and m not in visibles]
 resultat("echec" if manquants else "ok", "Modèles Hibou visibles", ("manquent : " + ", ".join(manquants)) if manquants else f"{len(visibles)} modèles")
 
 
 # ─── Chat, comme la page web (WebSocket) ───────────────────────────────────
 sio = socketio.Client(ssl_verify=False)
-fins, fichiers = set(), {}
+fins, fichiers, derniere, statuts = set(), {}, {}, {}
 
 
 @sio.on("events")
@@ -81,6 +82,8 @@ def evenement(d):
         fins.add(d.get("message_id"))
     if t in ("files", "chat:message:files"):
         fichiers.setdefault(d.get("message_id"), []).extend(donnees.get("files", []))
+    if t == "status" and donnees.get("description"):
+        statuts.setdefault(d.get("message_id"), []).append(donnees["description"])
 
 
 sio.connect(U, socketio_path="/ws/socket.io", transports=["websocket"], auth={"token": TOK})
@@ -105,8 +108,8 @@ def joindre(nom, contenu):
     return {"type": "file", "file": f, "id": f["id"], "name": nom, "status": "uploaded"}
 
 
-def discuter(modele, demande, outils=(), delai=600, joints=()):
-    """→ (réponse, sources, fichiers, durée)"""
+def lancer(modele, demande, outils=(), joints=()):
+    """Envoie une demande comme la page, sans attendre la réponse → (conversation, message de la personne, réponse, début)."""
     uid, aid = str(uuid.uuid4()), str(uuid.uuid4())
     joints = list(joints)
     messages = {uid: {"id": uid, "parentId": None, "childrenIds": [aid], "role": "user", "content": demande, "timestamp": int(time.time()), "models": [modele],
@@ -119,18 +122,35 @@ def discuter(modele, demande, outils=(), delai=600, joints=()):
                                           "session_id": sio.get_sid(), "parent_id": uid,
                                           "messages": [{"role": "user", "content": demande, **({"files": joints} if joints else {})}],
                                           "features": {}, "background_tasks": {}, **({"files": joints} if joints else {})})
+    return cid, uid, aid, t0
+
+
+def discuter(modele, demande, outils=(), delai=600, joints=()):
+    """→ (réponse, sources, fichiers, durée)"""
+    cid, uid, aid, t0 = lancer(modele, demande, outils, joints)
     while time.time() - t0 < delai and aid not in fins:
         time.sleep(2)
     duree = time.time() - t0
     time.sleep(3)
     rep = api("GET", f"/api/v1/chats/{cid}")["chat"]["history"]["messages"][aid]
+    derniere.update(cid=cid, aid=aid)
+    if os.path.exists("/tmp/hibou_essai_trace"):  # mise au point : « touch /tmp/hibou_essai_trace » dans le conteneur d’Open WebUI
+        with open("/tmp/hibou-essai-trace.jsonl", "a", encoding="utf-8") as t:
+            t.write(json.dumps({"modele": modele, "demande": demande, "outils": list(outils), "duree": round(time.time() - t0),
+                                "reponse": rep}, ensure_ascii=False) + "\n")
     return (rep.get("content") or "").strip(), rep.get("sources") or [], rep.get("files") or fichiers.get(aid, []), duree
+
+
+def extrait(t):  # court extrait d’une réponse pour le rapport ; sans parenthèses (le détail du rapport est entre parenthèses)
+    return " ".join(t.replace("(", "").replace(")", "").split())[:90]
 
 
 def essai_chat(libelle, modele, demande, sources=False, outils=(), delai=600, joints=()):
     if modele not in visibles:
         resultat("attention", libelle, f"modèle {modele} absent")
         return None
+    # Comme l’interface : outils cochés par défaut sur le modèle (meta.toolIds), que le serveur n’ajoute pas de lui-même.
+    outils = tuple(outils) or tuple(((modeles[modele].get("info") or {}).get("meta") or {}).get("toolIds") or ())
     try:
         texte, src, fich, duree = discuter(modele, demande, outils, delai, joints)
     except Exception as e:  # noqa: BLE001 — chaque contrôle est indépendant
@@ -139,7 +159,7 @@ def essai_chat(libelle, modele, demande, sources=False, outils=(), delai=600, jo
     if not texte and not fich:
         resultat("echec", libelle, f"aucune réponse en {duree:.0f} s")
     elif sources and not src:
-        resultat("attention", libelle, f"réponse sans source en {duree:.0f} s")
+        resultat("attention", libelle, f"réponse sans source en {duree:.0f} s : « {extrait(texte)}… »")
     else:
         resultat("ok", libelle, f"{duree:.0f} s" + (f", {len(src)} source(s)" if sources else ""))
     return texte, src, fich
@@ -149,13 +169,36 @@ if SANS_DOC:
     modele_base = sorted(m for m in visibles if not m.startswith("hibou-"))
     essai_chat("Chat (modèle de code, pas de serveur doc)", modele_base[0] if modele_base else "aucun", "Réponds seulement par le mot : bonjour.", delai=300)
 else:
-    essai_chat("Chat (modèle de rédaction)", "hibou-documentation", "Réponds seulement par le mot : bonjour.", delai=300)
-    essai_chat("Réponse sourcée sur la documentation", "hibou-documentation", "Comment une page arrive-t-elle dans la documentation Hibou ?", sources=True)
+    essai_chat("Chat (assistant Hibou)", "hibou", "Réponds seulement par le mot : bonjour.", delai=300)
+    essai_chat("Réponse sourcée sur la documentation", "hibou", "D’après notre documentation interne, comment une page arrive-t-elle dans la documentation Hibou ?", sources=True)
+    r = essai_chat("Rédaction d’une procédure (gabarit)", "hibou", "Rédige une procédure courte pour redémarrer le service de notifications ntfy sur forge. Ne publie rien.", delai=900)
+    procedure = (r, dict(derniere)) if r is not None else (None, {})   # réponse exportée plus bas par le bouton « PDF »
+    if r is not None and "modele: procedure" not in r[0]:
+        resultat("attention", "Gabarit de la procédure suivi", f"en-tête « modele: procedure » absent : « {extrait(r[0])}… »")
     if "hibou-securite" in visibles:
-        essai_chat("Réponse sourcée sur la base sécurité", "hibou-securite", "Que recommande l’ANSSI pour les mots de passe ? Réponds en deux phrases.", sources=True)
-    code = uuid.uuid4().hex[:6].upper()
+        essai_chat("Réponse sourcée sur la base sécurité", "hibou", "Que recommande l’ANSSI pour les mots de passe ? Réponds en deux phrases.", sources=True)
+    # File d’attente (N18) : une demande longue occupe le modèle ; la suivante doit annoncer « … passe avant la tienne ».
+    try:
+        longue = lancer("hibou", "Écris un texte d’environ 800 mots sur la vie des chouettes. N’utilise aucun outil.")
+        time.sleep(3)
+        occupe = longue[2] not in fins
+        courte = lancer("hibou", "Réponds seulement par le mot : bonjour.")
+        t0 = time.time()
+        while time.time() - t0 < 600 and not (longue[2] in fins and courte[2] in fins):
+            time.sleep(2)
+        vus = [x for x in statuts.get(courte[2], []) if "avant la tienne" in x]
+        if vus:
+            resultat("ok", "Attente annoncée dans le chat", vus[0])
+        else:
+            resultat("echec" if occupe else "attention", "Attente annoncée dans le chat",
+                     "aucune annonce alors que le modèle était occupé" if occupe else "première demande finie trop tôt, rien à annoncer")
+    except Exception as e:  # noqa: BLE001
+        resultat("echec", "Attente annoncée dans le chat", f"{e.__class__.__name__}: {str(e)[:120]}")
+    # Lettres en tête : un code comme « 1E5432 » est lu comme un nombre par l’extraction des tableurs (→ « inf »).
+    code = "HB" + uuid.uuid4().hex[:6].upper()
+    CODE_SCAN = str(uuid.uuid4().int)[:6]
     try:  # document joint au message : son texte doit parvenir au modèle
-        texte, _, _, duree = discuter("hibou-documentation", "Quel est le code de vérification indiqué dans le fichier joint ? Réponds seulement par ce code.",
+        texte, _, _, duree = discuter("hibou", "Quel est le code de vérification indiqué dans le fichier joint ? Réponds seulement par ce code.",
                                       delai=300, joints=[joindre("essai-hibou.txt", f"Note d’essai Hibou.\nCode de vérification : {code}\n")])
         resultat("ok" if code in texte else "echec", "Fichier joint lu par le modèle", f"{duree:.0f} s" if code in texte else "le code du fichier n’est pas dans la réponse")
     except Exception as e:  # noqa: BLE001
@@ -171,27 +214,49 @@ else:
         p = pptx.Presentation(); sl = p.slides.add_slide(p.slide_layouts[1]); sl.shapes.title.text = "Essai"; sl.placeholders[1].text = f"Code : {code}"
         b = io.BytesIO(); p.save(b); yield "essai.pptx", b.getvalue()
         f = FPDF(); f.add_page(); f.set_font("helvetica", size=12); f.cell(0, 10, f"Code : {code}"); yield "essai.pdf", bytes(f.output())
+        # PDF scanné (N10) : une page qui n’est qu’une image, lue par l’OCR. Code en chiffres (pas de confusion 0/O pour l’OCR).
+        from PIL import Image, ImageDraw, ImageFont
+        im = Image.new("RGB", (1240, 1754), "white"); d = ImageDraw.Draw(im)
+        try:
+            police = ImageFont.load_default(size=64)
+        except TypeError:  # Pillow ancien : police bitmap seulement
+            police = ImageFont.load_default()
+        d.text((120, 300), "Note scannée", fill="black", font=police)
+        d.text((120, 420), f"Code : {CODE_SCAN}", fill="black", font=police)
+        b = io.BytesIO(); im.save(b, "PDF", resolution=150); yield "essai-scan.pdf", b.getvalue()
 
 
     try:
         lus, rates = [], []
         for nom_f, contenu in bureautique(code):
-            ((lus if code in ((joindre(nom_f, contenu)["file"].get("data") or {}).get("content") or "") else rates)).append(nom_f.rsplit(".", 1)[1])
-        resultat("echec" if rates else "ok", "Documents joints Word, Excel, PowerPoint, PDF", ("illisibles : " + ", ".join(rates)) if rates else "texte extrait des 4 formats")
+            attendu, genre = (CODE_SCAN, "PDF scanné") if "scan" in nom_f else (code, nom_f.rsplit(".", 1)[1])
+            ((lus if attendu in ((joindre(nom_f, contenu)["file"].get("data") or {}).get("content") or "") else rates)).append(genre)
+        resultat("echec" if rates else "ok", "Documents joints Word, Excel, PowerPoint, PDF, PDF scanné",
+                 ("illisibles : " + ", ".join(rates)) if rates else "texte extrait des 5 formats, OCR compris")
     except Exception as e:  # noqa: BLE001
-        resultat("echec", "Documents joints Word, Excel, PowerPoint, PDF", f"{e.__class__.__name__}: {str(e)[:120]}")
-    r = essai_chat("Export d’un document (PDF)", "hibou-documentation",
-                   "Exporte en PDF un document intitulé « Essai Hibou » contenant la phrase : Essai automatique réussi.", outils=["exporter_document"])
-    if r is not None:
-        fich = r[2]
-        if fich:
-            fid = fich[0].get("id") or (fich[0].get("file") or {}).get("id")
-            req = urllib.request.Request(f"{U}/api/v1/files/{fid}/content", headers={"Authorization": f"Bearer {TOK}"})
-            with urllib.request.urlopen(req, timeout=60) as x:
-                debut = x.read()[:5]
-            resultat("ok" if debut == b"%PDF-" else "echec", "Téléchargement du document exporté", "PDF valide" if debut == b"%PDF-" else f"début {debut!r}")
-        else:
-            resultat("attention", "Téléchargement du document exporté", "le modèle n’a pas appelé l’outil d’export")
+        resultat("echec", "Documents joints Word, Excel, PowerPoint, PDF, PDF scanné", f"{e.__class__.__name__}: {str(e)[:120]}")
+    # Export : bouton « PDF » sous la réponse (action bouton_exporter), comme un clic dans le chat ; ne dépend pas du modèle.
+    r, ids = procedure
+    if r is not None and ids:
+        cid_p, aid_p = ids["cid"], ids["aid"]
+        t0 = time.time()
+        try:
+            api("POST", "/api/chat/actions/bouton_exporter.pdf", {"model": "hibou", "chat_id": cid_p, "id": aid_p, "session_id": sio.get_sid(),
+                                                                  "messages": [{"id": aid_p, "role": "assistant", "content": r[0]}]})
+            while time.time() - t0 < 120 and not fichiers.get(aid_p):
+                time.sleep(1)
+            fich = fichiers.get(aid_p) or []
+            if not fich:
+                resultat("echec", "Bouton « PDF » sous une réponse", "aucun fichier attaché")
+            else:
+                fid = fich[0].get("id") or (fich[0].get("file") or {}).get("id")
+                req = urllib.request.Request(f"{U}/api/v1/files/{fid}/content", headers={"Authorization": f"Bearer {TOK}"})
+                with urllib.request.urlopen(req, timeout=60) as x:
+                    debut = x.read()[:5]
+                resultat("ok" if debut == b"%PDF-" else "echec", "Bouton « PDF » sous une réponse",
+                         f"PDF valide en {time.time() - t0:.0f} s" if debut == b"%PDF-" else f"début {debut!r}")
+        except Exception as e:  # noqa: BLE001
+            resultat("echec", "Bouton « PDF » sous une réponse", f"{e.__class__.__name__}: {str(e)[:120]}")
 sio.disconnect()
 
 
@@ -316,6 +381,35 @@ finally:
         pass
 
 
+# ─── Tests et relecture d'une pull request de code ─────────────────────────
+def ci_relecture(depot):
+    """Dépôt créé depuis modele-projet : une pull request avec un test en échec doit être signalée par le relecteur."""
+    pr, t0 = None, time.time()
+    try:
+        forgejo("POST", f"/repos/hibou/{depot}/branches", {"new_branch_name": "essai-ci", "old_branch_name": "main"})
+        test = "def test_echec_volontaire():\n    assert 1 + 1 == 3, 'échec voulu par hibou essai'\n"
+        forgejo("POST", f"/repos/hibou/{depot}/contents/tests/test_echec.py", {"branch": "essai-ci", "message": "Test en échec (essai)",
+                                                                             "content": base64.b64encode(test.encode()).decode()})
+        pr = forgejo("POST", f"/repos/hibou/{depot}/pulls", {"head": "essai-ci", "base": "main", "title": "Essai : test en échec",
+                                                            "body": "Ouverte et fermée par « hibou essai »."})
+        avis = []
+        while time.time() - t0 < 1500 and not avis:   # tests (runner hibou-ci), puis relecture par le modèle de dev
+            time.sleep(15)
+            avis = [a for a in forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/reviews") if a["user"]["login"] == "hibou-relecteur"]
+        corps = (avis[0].get("body") or "") if avis else ""
+        if not avis:
+            resultat("echec", "Tests et relecture d’une pull request de code", "aucun avis de hibou-relecteur")
+        elif corps.startswith("**Tests** : tests en échec"):
+            resultat("ok", "Tests et relecture d’une pull request de code", f"test en échec signalé dans l’avis, {time.time() - t0:.0f} s")
+        elif corps.startswith("**Tests**"):
+            resultat("echec", "Tests et relecture d’une pull request de code", corps.split("\n", 1)[0][:120])
+        else:
+            resultat("echec", "Tests et relecture d’une pull request de code", "avis sans le résultat des tests (runner hibou-ci ?)")
+    finally:
+        if pr:
+            forgejo("PATCH", f"/repos/hibou/{depot}/pulls/{pr['number']}", {"state": "closed"})
+
+
 # ─── Agent de code : un ticket traité de bout en bout ──────────────────────
 def agent(url, depot):
     def oc(m, p, corps=None):
@@ -342,7 +436,7 @@ def agent(url, depot):
         if (oc("GET", "/session/status") or {}).get(sid, {}).get("type", "idle") == "idle":
             break
         time.sleep(3)
-    prs = forgejo("GET", f"/repos/hibou/{depot}/pulls?state=all")
+    prs = [p for p in forgejo("GET", f"/repos/hibou/{depot}/pulls?state=all") if p["head"]["ref"] != "essai-ci"]
     if not prs:
         resultat("attention", "Agent de code", f"pas de pull request après {time.time() - t0:.0f} s (le modèle n’a pas abouti)"); return
     pr = prs[0]
@@ -355,6 +449,11 @@ def agent(url, depot):
                  f"{time.time() - t0:.0f} s, {len(fichiers)} fichier(s)" + (", ticket lié" if lie else ", ticket non lié"))
 
 
+if AGENT and not SANS_DEV and not SANS_RELECTURE:
+    try:
+        ci_relecture(AGENT[1])
+    except Exception as e:  # noqa: BLE001
+        resultat("echec", "Tests et relecture d’une pull request de code", f"{e.__class__.__name__}: {str(e)[:120]}")
 if AGENT and not SANS_DEV:
     try:
         agent(*AGENT)

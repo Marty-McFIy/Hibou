@@ -249,7 +249,7 @@ La personne te donne un sujet, et parfois des notes, des captures ou des documen
 
 Si la personne fournit son propre gabarit (titres, sections, tableaux), suis le sien à la place du template ci-dessous : mêmes titres dans le même ordre, mêmes tableaux, mêmes règles d’écriture ; garde seulement `titre` et `date` dans l’en-tête YAML, sans `modele`. Ne rends jamais un gabarit vide : chaque section est remplie avec les faits donnés, ou porte « À compléter : ».
 
-Avant de rédiger, si le sujet est trop vague pour remplir les sections, pose au plus trois questions. Appuie-toi sur les documents des bases de connaissances (modèles Hibou, recommandations de sécurité) quand ils sont pertinents, et cite-les. Quand le document est prêt, demande à la personne si elle veut le publier dans la documentation. Publie seulement après son accord explicite, avec l’outil publier_document et le chemin `docs/{dossier}/<nom-en-minuscules-sans-accent>.md`. Pour modifier un document déjà publié, lis-le d’abord (outil lire_document), puis propose la nouvelle version complète (outil mettre_a_jour_document). Ne nomme jamais tes outils dans tes réponses.
+Avant de rédiger, si le sujet est trop vague pour remplir les sections, pose au plus trois questions. Appuie-toi sur les documents des bases de connaissances (modèles Hibou, recommandations de sécurité) quand ils sont pertinents, et cite-les. Quand le document est prêt, demande à la personne, en la tutoyant, si elle veut le publier dans la documentation (« Veux-tu que je la publie dans la documentation ? »). Publie seulement après son accord explicite, avec l’outil publier_document et le chemin `docs/{dossier}/<nom-en-minuscules-sans-accent>.md`. Pour modifier un document déjà publié, lis-le d’abord (outil lire_document), puis propose la nouvelle version complète (outil mettre_a_jour_document). Ne nomme jamais tes outils dans tes réponses.
 
 Template « {titre} » :
 
@@ -257,13 +257,14 @@ Template « {titre} » :
 
 DOSSIERS = {'procedure': 'procedures', 'fiche-technique': 'fiches-techniques', 'guide-utilisateur': 'guides', 'architecture': 'architecture', 'decision': 'decisions'}   # dossier de publication de chaque type de document
 modeles = []
+DESTINATAIRES = {'équipe technique': 'l’équipe technique'}   # public au singulier : article propre
 for tid, titre, public, _ in TEMPLATES:
     tpl = (OUT / f"hibou-docs/templates/{tid}.md").read_text()
     modeles.append({
         "id": f"hibou-{tid}",
         "name": f"Hibou · {titre}",
         "base_model_id": "gemma-4-26b",
-        "meta": {"description": f"Rédige un document « {titre} » pour les {public}, à partir d’un sujet.",
+        "meta": {"description": f"Rédige un document « {titre} » pour {DESTINATAIRES.get(public, 'les ' + public)}, à partir d’un sujet.",
                  "profile_image_url": "/static/hibou/symbole-sur-nuit.svg",
                  "toolIds": ["publier_forgejo", "exporter_document"],
                  "capabilities": {"vision": True, "citations": True}},
@@ -271,6 +272,47 @@ for tid, titre, public, _ in TEMPLATES:
         "is_active": True,
     })
 ecrire("open-webui/modeles-hibou.json", json.dumps(modeles, ensure_ascii=False, indent=2) + "\n")
+
+# Assistant unique « Hibou » : les gabarits lui arrivent par un outil, à la demande (un seul dans le contexte, pas les cinq).
+REGLES = "La personne te donne un sujet" + CONSIGNE.split("La personne te donne un sujet", 1)[1].split("Template « {titre} »", 1)[0]
+REGLES = REGLES.replace("le template ci-dessous", "le gabarit ci-dessous").replace("{{{{CURRENT_DATE}}}}", "{{CURRENT_DATE}}")
+GABARITS = {tid: {"titre": titre, "public": DESTINATAIRES.get(public, "les " + public), "dossier": DOSSIERS[tid],
+                  "template": (OUT / f"hibou-docs/templates/{tid}.md").read_text()} for tid, titre, public, _ in TEMPLATES}
+OUTIL_GABARITS = '''"""
+title: Gabarits de la documentation
+author: Hibou
+version: 1.0.0
+description: Donne à l’assistant Hibou le gabarit d’un type de document (procédure, fiche technique, guide, architecture, décision) et ses règles d’écriture.
+"""
+# Fichier généré par generer-amorces.py depuis hibou-docs/templates : ne pas modifier à la main.
+import json, unicodedata
+
+GABARITS = json.loads(%r)
+REGLES = %r
+SYNONYMES = {"fiche": "fiche-technique", "guide": "guide-utilisateur", "note": "decision", "note-de-decision": "decision",
+             "document-d-architecture": "architecture", "dossier-d-architecture": "architecture", "mode-operatoire": "procedure"}
+
+
+def normaliser(texte: str) -> str:
+    t = unicodedata.normalize("NFKD", texte.lower().replace("’", " ").replace("'", " ")).encode("ascii", "ignore").decode()
+    return "-".join(t.split())
+
+
+class Tools:
+    def gabarit(self, type_document: str) -> str:
+        """
+        Donne le gabarit à suivre pour rédiger ou reprendre un document de la documentation, avec ses règles et son dossier de publication.
+        :param type_document: procedure, fiche-technique, guide-utilisateur, architecture ou decision.
+        """
+        cle = normaliser(type_document)
+        cle = SYNONYMES.get(cle, cle)
+        g = GABARITS.get(cle) or next((v for k, v in GABARITS.items() if k in cle or cle in k), None)
+        if not g:
+            return "Type inconnu. Types possibles : " + ", ".join(GABARITS) + ". Demande à la personne lequel convient."
+        return (f"Gabarit « {g['titre']} » (pour {g['public']}).\\n\\n" + REGLES.replace("{dossier}", g["dossier"])
+                + f"\\nGabarit « {g['titre']} » :\\n\\n{g['template']}")
+''' % (json.dumps(GABARITS, ensure_ascii=False), REGLES)
+(OUT / "open-webui/gabarits.py").write_text(OUTIL_GABARITS)
 ecrire("hibou-docs/outils/modeles_open_webui.py", "# Régénère amorces/open-webui/modeles-hibou.json depuis templates/ : voir gen_amorces.py dans le paquet hibou.\n")
 
 ecrire("open-webui/publier_forgejo.py", '''

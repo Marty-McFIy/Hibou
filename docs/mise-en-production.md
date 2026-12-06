@@ -31,7 +31,7 @@ Chaque étape se vérifie par une commande : rien n’est validé « à l’œil
 - [ ] Autres nœuds du cluster : `hibou installer noeud` (supervision).
 - [ ] `hibou diagnostic` sur chaque hôte : aucun échec.
 - [ ] `hibou essai` sur l’hôte de forge : aucun échec (connexion par Forgejo au chat, à OpenCode et à Grafana, réponses
-      sourcées, export, pull request, runner, relecture, agent de code, instances OpenCode : 20 contrôles).
+      sourcées, export, pull request, runner, relecture, agent de code, rédaction avec gabarit, attente annoncée, tests d’une pull request de code, instances OpenCode : 22 contrôles).
 - [ ] `hibou evaluer tout` sur forge, puis le tableau « Évaluation » de Grafana : notes et débit de chaque profil.
 
 ## 4. Sécurité

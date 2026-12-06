@@ -1168,3 +1168,264 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 - Constat : écart faible, aucun rendu « céramique » ni d'un côté ni de l'autre. Ce rendu venait du prompt réécrit lors de l'essai en conversation,
   pas de l'invite négative. Le « fond blanc » demandé est souvent ignoré par Stable Diffusion 1.5 (fond bleu). Nouvelle invite gardée (neutre à légèrement plus plat).
 - Captures du manuel refaites pour Forgejo 17 et Grafana 13 ; captures inutilisées retirées du dépôt.
+
+## 0.10.0 — essais sur le banc (2026-12-05 et 06)
+
+### B109 — Mise à jour de forge : `runner-ci` redémarre en boucle
+- Constat : `mettre-a-jour forge` s'arrête sur « Service(s) qui redémarrent en boucle : runner-ci » (« cannot open config file /data/config.yml »).
+- Cause : `runner-ci` (N9) était dans le profil `runner`, déjà actif dans le `.env` d'une forge installée ; le premier `docker compose up`
+  le démarrait avant que sa configuration et son enregistrement soient écrits.
+- Correction : profil `ci` à part, ajouté à `COMPOSE_PROFILES` seulement après l'enregistrement (`run`/`restart` en `--profile ci`).
+
+### B110 — Vérification rapide (N15) : arrêt silencieux sous `set -e`
+- Constat : `mettre-a-jour` s'arrête à « Vérification des empreintes », sans message, en 0 s.
+- Causes : (1) mémo d'un SHA256SUMS précédent : le `read` du mémo ne lit rien et sort en erreur ; (2) aucun fichier changé :
+  `grep -c .` affiche 0 et sort en erreur. Les essais de N15 avaient été faits hors `set -e`, d'où le passage inaperçu.
+- Correction : `|| true` aux deux endroits ; date des fichiers à la nanoseconde (un fichier réécrit dans la même seconde, même taille,
+  passait pour inchangé) ; dossier des mémos réglable (`HIBOU_VERIFICATION`), l'autotest n'écrit plus dans `/var/lib/hibou/verification`.
+- Autotest : scénario sous `set -e` lancé en tâche de fond (`set -e` ne joue ni dans `&&`, ni à gauche de `||`, ni dans une affectation testée) :
+  mémo valable, SHA256SUMS changé, fichier abîmé. Vérifié par mutation : chacune des deux causes remise fait échouer l'autotest.
+
+### N20 — Open WebUI au tutoiement
+- Table `amorces/open-webui/tutoiement-fr.json` : 366 textes fr-FR (vouvoiement, « Veuillez », impératifs en -ez, votre/vos accordés),
+  premier jet par règles puis relu ; corrigés à la main : « réessayer » → « réessaie » (2), « joindre » → « joins », « mots » → « mot », « comprenne ».
+- `configurer` (forge) : `tutoiement_owui` trouve le morceau fr-FR par le chargeur des langues de l'image, remplace les littéraux connus,
+  écrit `/srv/hibou/owui-fr/<morceau>.js`, monté en lecture seule à sa place (`montage_tutoiement`). Morceau introuvable : note, textes d'origine.
+- Vérifié sur forge : 366/366 remplacés, module chargé par Node (5 238 clés, « You » → « Toi »). Limite : un navigateur qui a gardé le
+  morceau en cache affiche l'ancien texte jusqu'au vidage du cache.
+- Autotest : table JSON valide, aucune valeur avec « vous », « votre », « vos », « Veuillez ».
+- Au passage : `modeles_du_role` sans profil (`${!n}` non défini) ; contrôle des tableaux Grafana de l'autotest avec paliers fixés.
+
+### B111 — Ajouts 0.10.0 de forge absents après `mettre-a-jour`
+- Constat : forge mise à jour sans erreur, mais pas de page d'accueil, `runner-ci` non enregistré, pas de minuterie des comptes, `.env` inchangé.
+- Cause : `mettre-a-jour forge` ne rejoue pas `configurer` (seulement comptes, relecteur, Open WebUI) ; les ajouts N9, N16 et N19 n'y étaient que.
+  Une installation existante ne les aurait jamais reçus.
+- Correction : fonctions idempotentes `modele_projet`, `runner_ci`, `fichiers_comptes`, appelées par `configurer` et par la mise à jour
+  (avec la relecture qui lit les Actions, `page_accueil`, `comptes_forgejo_sync`).
+
+### B112 — Runner des tests : arrêt silencieux à la première installation
+- Constat : `mettre-a-jour forge` s'arrête à « Runner des tests (hibou-ci) » sans message ; `runner-ci/config.yml` jamais écrit.
+- Cause : `avant_ci=$(cat config.yml 2>/dev/null | sha256sum)` : fichier absent, `cat` échoue, `pipefail` fait échouer l'affectation
+  et `set -e` arrête le script. Même défaut dans `hibou-comptes-forgejo` au premier passage (comptes.caddy absent) et, par précaution,
+  pour les configurations OpenCode. N9 n'avait jamais été joué sur une forge sans runner de tests.
+- Correction : `{ cat … 2>/dev/null || true; } | sha256sum` aux quatre endroits ; revue des affectations avec `grep` dans le code 0.10.0.
+
+### N15 revu — vérification rapide fichier par fichier
+- Avant : un SHA256SUMS changé (chaque déploiement, chaque différentiel) faisait tout relire.
+- Après : le mémo retient, par fichier, l'empreinte attendue, la taille et la date (ns) ; seuls les fichiers dont l'une change, ou absents,
+  sont relus. Relecture complète au-delà de 7 jours ou par `hibou verifier`. Ancien format de mémo : relecture complète une fois.
+- Autotest : fichier remplacé avec sa ligne de SHA256SUMS, même taille et même date (`touch -r`) : relu seul (« 1 relu(s) sur 2 »).
+  Mutation (empreinte retirée du mémo) : détectée.
+
+### B113 — Page d'accueil injoignable en HTTP
+- Constat : `accueil.<domaine>` répond en HTTPS (200, certificat servi en `application/x-x509-ca-cert`), mais pas en HTTP (connexion refusée).
+- Cause : Caddy ne publiait que le port 443 ; le bloc `http://accueil…` ne servait à rien.
+- Correction : port 80 publié. Vérifié sur forge : accueil en HTTP 200, certificat de l'autorité interne téléchargeable,
+  les autres sites en HTTP redirigés vers HTTPS (308).
+
+### Banc, forge en 0.10.0 (`installer-forge-6.log`, 581 s, sans erreur)
+- `.env` : profils `apps,runner,ci`, `COMPOSE_FILE` avec `compose.comptes.yaml` ; `runner-ci` enregistré et démarré.
+- Minuterie `hibou-comptes-forgejo` active, premier passage réussi. Page d'accueil et certificat en place, DNS `accueil` résolu.
+- Open WebUI : 366/366 textes tutoyés dans le morceau servi ; modèle par défaut `hibou`, ordre `hibou`, `dev.qwen3.5-9b` (« Hibou · Code »),
+  8 modèles spécialisés et le modèle brut de doc masqués ; outils `gabarits`, `creer_icone`, `publier_forgejo`, `exporter_document`.
+
+### B114 — Essai : l'assistant « Hibou » appelé sans ses outils
+- Constat : essai avec gabarit non suivi et réponse sécurité sans source. Cause côté essai : `tool_ids` vide ; c'est l'interface qui coche
+  les outils du modèle (`meta.toolIds`), pas le serveur. Correction : l'essai reprend les outils du modèle, comme l'interface.
+- Ajouts : extrait court de la réponse dans le détail d'un point d'attention ; trace complète des conversations si
+  `/tmp/hibou_essai_trace` existe dans le conteneur d'Open WebUI (mise au point).
+
+### B115 — Bilans dans Prometheus : une série par passage
+- `hibou_controle_signale` portait le libellé avec son détail (durée, extrait) : nouvelle série à chaque passage. Libellé seul désormais.
+
+### N14 sur le banc — fiabilité de l'assistant unique (qwen3.5-9b, appel d'outils natif), 4 essais
+- Sécurité sourcée 3/3 après consigne resserrée (avant : une fois « Je cherche… » puis fin de réponse sans appel), fichier joint 3/3,
+  documentation sourcée 3/3 (mais 37 à 47 s, 5 à 6 recherches), procédure avec gabarit 2/3, export 1/5 (« je n'ai pas d'outil
+  d'export », ou annonce sans appel). En 0.9.14 l'export passait par `hibou-documentation`.
+- Consigne : appeler l'outil sans l'annoncer ; export direct sans gabarit ni recherche. Effet nul sur l'export.
+  décision demandée à l'utilisateur.
+- Outil d'export 0.3.0 : paramètre `format` renommé `type_fichier` (mot-clé de JSON Schema), description plus directive.
+  Mesure, 3 essais : export 1/3 (total 2/8). Insuffisant.
+- Décision de l'utilisateur : bouton « Exporter ». Action globale `bouton_exporter` (amorces/open-webui/bouton_exporter.py) : boutons
+  « PDF » et « Word » sous chaque réponse, titre tiré de l'en-tête YAML ou du premier titre, réponse nettoyée (blocs repliés, renvois
+  aux sources) ; réutilise le code de l'outil installé. L'outil reste proposé au modèle.
+- Essai : « Bouton « PDF » sous une réponse » remplace l'export par le modèle (clic simulé sur la réponse de la procédure, PDF vérifié).
+  Autotest : boutons, titre, nettoyage.
+- Banc (forge-8, 2 essais) : bouton « PDF » 2/2 (PDF valide, < 1 s). Restent aléatoires avec le 9B en appel d'outils natif :
+  « annonce puis fin de réponse » (procédure sans gabarit 1/2, sécurité sans source 1/2) ; agent de code sans PR en 20 min (1/2,
+  réussi dans les 6 essais précédents). Second passage : 20/20.
+
+### N14 — gabarit joint d'office (filtre `gabarit_auto`, demandé par l'utilisateur : « Allons-y »)
+- Constat : procédure sans gabarit une fois sur trois (le 9B annonce une recherche puis s'arrête, sans appeler l'outil).
+- Filtre `amorces/open-webui/gabarit_auto.py`, rattaché au seul modèle « Hibou » (`filterIds`) : verbe de rédaction + type connu
+  (procédure, mode opératoire, fiche technique, guide utilisateur, document d'architecture, note de décision) → gabarit de l'outil
+  `gabarits` installé, ajouté à la fin du message (un second message système serait refusé par le modèle de conversation de Qwen),
+  statut « Gabarit « … » joint. » dans le chat. Question (« quelle est la procédure… ») ou type flou : rien n'est joint.
+- Autotest : 10 demandes (6 reconnues, 4 ignorées).
+
+### `hibou comptes nouvelle-cle <nom>`
+- Manquait : renouveler la clé personnelle d'une seule personne (clé exposée ou perdue). Action ajoutée (et au menu), appliquée à forge,
+  doc et dev. Utilisée sur le banc pour deux comptes d'essai.
+- Banc (forge-9, 3 essais) : 3 × 20/20, aucun point d'attention. Procédure avec gabarit 3/3 (statut « Gabarit « Procédure » joint. »,
+  l'outil gabarit n'est plus appelé ; 1 ou 2 recherches dans la base avant de rédiger, 25 à 33 s). Bouton « PDF » 3/3.
+- Boutons « PowerPoint » et « Excel » ajoutés (bouton_exporter 0.2.0) ; export Excel : nom d'onglet nettoyé (`:` `/` `?` `*` `[` `]`
+  refusés par Excel, le titre venant maintenant de la réponse). Rendu des 4 formats vérifié dans le conteneur (procédure avec tableau et code).
+
+### N10 sur le banc — OCR des PDF scannés
+- Contrôle ajouté à `hibou essai` : un PDF fait d'une seule image (texte « Code : <6 chiffres aléatoires> ») est joint au chat avec les
+  documents Word, Excel, PowerPoint et PDF ; le code doit revenir dans le texte extrait. Essai 20/20 (« texte extrait des 5 formats,
+  OCR compris »).
+
+### N9 sur le banc — tests et relecture d'une pull request de code
+- Le dépôt jetable de l'essai est maintenant créé depuis `modele-projet` (comme un vrai projet, tests à chaque pull request).
+- Contrôle ajouté à `hibou essai` : branche `essai-ci` avec un test pytest en échec voulu, pull request, attente de l'avis de
+  hibou-relecteur ; l'avis doit commencer par « **Tests** : tests en échec ». L'agent de code ignore cette pull request.
+
+### B116 — Modèle de projet : les tests Python n'étaient jamais lancés
+- Constat (nouveau contrôle de l'essai) : pull request avec un test pytest en échec voulu, avis « **Tests** : tests réussis (1 tâche) ».
+- Cause : le workflow cherchait les tests par `ls tests test_*.py */test_*.py`. `ls` rend une erreur dès qu'un des motifs ne trouve rien
+  (un dépôt a rarement à la fois `tests/`, `test_*.py` à la racine et dans un sous-dossier) : pytest n'était pas lancé, la tâche
+  finissait en succès avec « Aucun test trouvé ».
+- Correction : dossier `tests/`, ou `find` des `test_*.py` et `*_test.py` hors `.venv`, `node_modules` et `.git`. Un dépôt
+  `modele-projet` déjà créé reçoit le workflow corrigé par pull request à la mise à jour de forge (comme hibou-docs) ; les dépôts déjà
+  générés depuis le modèle gardent l'ancien workflow (à recopier à la main : `.forgejo/workflows/tests.yml`).
+- Premier passage sur le banc : la pull request n'a pas pu s'ouvrir, faute de droits : elle était ouverte au nom de hibou-redac,
+  qui n'écrit que dans hibou-docs. Pour `modele-projet` (non protégé, propre à l'administrateur), elle est ouverte au nom de l'administrateur.
+
+### N8 sur le banc — garde-fou des modèles
+- Fichier témoin ajouté au reranker de doc, `mettre-a-jour doc` (`installer-doc-2.log`) : « Modèles précédents gardés pour un retour :
+  qwen3-reranker », témoin dans `/srv/models.precedent/qwen3-reranker`, copie neuve du bundle en place.
+- Historique d'évaluation forcé (doc 100 %), `hibou evaluer doc` : « doc 100 % → 83 % », `hibou_eval_recul{serveur="doc"} 1`,
+  alerte `ModelesEnRecul` déclenchée (après B117).
+- `hibou revenir-modeles doc` : témoin revenu, `/srv/models.precedent` vidé, llama-swap redémarré, nouvelle évaluation lancée.
+  Historique d'origine remis, témoin retiré.
+
+### B117 — Prometheus gardait les anciennes règles après une mise à jour de forge
+- Constat : `regles.yml` contenait `ModelesEnRecul` et `ControleEnEchec` (0.10.0), Prometheus n'avait chargé que les 10 règles de la 0.9.14.
+- Cause : `redemarrer_montages_changes` comparait les fichiers montés au début et à la fin du même passage. Une mise à jour arrêtée
+  entre l'écriture et le redémarrage (B111, B112 sur le banc) laissait le service sur l'ancienne configuration ; les passages suivants
+  ne voyaient plus de changement. Même risque pour tout service à configuration montée (Caddy, Grafana, Alertmanager…).
+- Correction : la référence est l'empreinte enregistrée après le dernier passage complet (`/srv/hibou/etat/montages-…`), à défaut
+  celle du début du passage. Simulé (passage interrompu puis passage suivant : service redémarré ; rien de changé : rien redémarré).
+
+### B118 — Garde-fou : une tâche ratée suffisait à crier au recul
+- Constat : `ModelesEnRecul` pour dev sans aucun changement de modèle : code 87,5 % → 75 %, une tâche de moins sur 8, au hasard
+  d'une génération ; seuil de 10 %.
+- Correction : recul = baisse de plus de 10 % et de plus d'une tâche et demie. Autotest ajouté (`comparer` ne l'était pas malgré
+  sa docstring) : 1 tâche sur 8 → pas de recul ; 2 sur 8 → recul ; 12 points sur 40 tâches → recul.
+
+### B119 — Clé d'évaluation lisible dans la liste des processus de forge
+- Constat (banc) : `hibou evaluer` passait la clé d'API en argument (`--cle "$(cat …)"`), visible par `ps` pendant toute l'évaluation.
+- Correction : `evaluer.py --cle-fichier` (le script le lit lui-même) ; `--cle` reste possible mais déconseillé. Sur le banc, la clé
+  a pu apparaître dans une sortie de commande de l'agent : `hibou renouveler-secrets` en fin d'essais.
+- Étendu aux identifiants de l'administrateur : `api()`, les `curl -u` directs (jetons, miroir, Grafana) et les `git` d'amorçage
+  ne les passent plus en argument. curl lit une configuration par un tube (`-K <(config_curl …)`, printf interne à bash), git reçoit
+  l'en-tête par l'environnement (`GIT_CONFIG_*`). Corps des requêtes par `--data-binary @<(…)`. Vérifié contre un petit serveur
+  local : mots de passe avec `"`, `\`, espace et apostrophe rendus à l'identique.
+- Limite connue : les jetons passés à `docker run -e` et en en-tête `curl -H` d'appels de quelques millisecondes restent en argument.
+
+### N19 sur le banc — compte créé dans Forgejo
+- Personne créée dans Forgejo (API d'administration) et ajoutée à l'équipe dev à 07:55 : instance `opencode-carole` démarrée à 07:59,
+  route Caddy en place, joignable depuis Caddy, notification ntfy « Espace OpenCode créé pour : carole » aux administrateurs.
+- Premier essai avec un compte `essai-n19` : rien de créé, normal (les comptes `essai-*` de `hibou essai` et `hibou-*` sont ignorés).
+- Retrait de l'équipe dev à 07:59:50 : instance et route retirées au passage suivant de la minuterie (08:00:21). Compte supprimé ensuite.
+
+### B120 — L'autotest laissait des `__pycache__` dans les amorces
+- Constat : `amorces/open-webui/__pycache__` et `amorces/essai/__pycache__` dans les sources après l'autotest (les contrôles importent
+  les amorces). Lancé depuis un bundle, l'autotest les y écrirait aussi. Bundle d'essai et dépôt GitHub propres (`.gitignore`).
+- Correction : `PYTHONDONTWRITEBYTECODE=1` pour tout l'autotest ; dossiers retirés.
+
+### Banc après B116 à B120 (`installer-forge-13.log`, 398 s, sans erreur)
+- `mettre-a-jour forge` avec `api()`, `curl` et `git` réécrits (B119) : sans erreur ; relecteur redémarré (configuration changée).
+- PR du workflow corrigé sur `modele-projet` fusionnée. Essai : 21/21, « Tests et relecture d'une pull request de code : test en échec
+  signalé dans l'avis, 19 s » ; agent de code 62 s, ticket lié.
+
+### N18 sur le banc — attente annoncée dans le chat
+- Contrôle ajouté à `hibou essai` : une demande longue occupe le modèle, une seconde part 5 s après ; elle doit recevoir le statut
+  « … passe avant la tienne ». Premier passage : aucune annonce. `/hibou/file` répondait 401 : l'image `priorite` du bundle d'essai
+  datait du 04/12 (0.9.x), sans cette route ; le filtre avale l'erreur (pas d'annonce plutôt qu'une erreur), d'où le silence.
+- Pas un défaut du produit : `telecharger` reconstruit une image locale dès que son code change (clé = empreinte du contexte).
+  Artefact du banc, où seul le script est redéployé. Image reconstruite sur doc et dev depuis l'image en place, avec le code actuel
+  et son autotest. Un bundle de production doit passer par `telecharger` (images locales reconstruites).
+- Second passage : 22/22, « Serveur doc occupé : 1 demande passe avant la tienne. Ta réponse suit. » ; agent de code 50 s (l'abandon en 13 s du passage précédent ne s'est pas reproduit).
+
+### N12 sur le banc — icônes vectorielles
+- ComfyUI temporaire sur la RTX A400 de doc (image et SD 1.5 du bundle de production, `--lowvram`, modèles de llama-swap déchargés le temps
+  de l'essai). Code de l'outil installé exécuté dans Open WebUI (génération, choix, détourage, vectorisation), sans l'enregistrement
+  des fichiers (commun avec l'export).
+- Premier passage (3 propositions) : chaîne complète, ~35 s par icône, mais Stable Diffusion 1.5 rend souvent une planche
+  (9 hiboux, motif de baies avec du texte) ; cadenas sur un fond en arc non retiré (note 0,28).
+- Corrections : invite « a single … icon, one object only » ; invite négative contre les planches (grid, sheet, set of icons,
+  collage, repeated, tiled…) ; note pénalisée de 0,3 par objet séparé en plus (`objets`, autotest : planche de 3 objets moins bien
+  notée qu'un objet seul). Second passage (4 propositions, ~45 s) : un hibou seul, un cadenas net aux couleurs de la charte,
+  fond transparent. Limite : la baie de serveurs reste une rangée de baies (reliées par le sol, vues comme un seul objet).
+- Ménage : conteneur, image et modèle retirés de doc.
+
+### Rotation des secrets en fin d'essais (06/12)
+- `hibou renouveler-secrets` (clé d'évaluation vue dans une sortie de commande de l'agent, B119) : sans erreur ; nouvelles clés d'API,
+  jetons des comptes de service, applications de connexion ; anciens révoqués. Puis `mettre-a-jour forge` (`installer-forge-14.log`,
+  395 s) avec l'outil d'icônes corrigé ; diagnostic 32 OK ; essai 21 OK, 1 point d'attention (réponse sécurité « Je cherche… » puis fin,
+  sans appel d'outil, pendant le rechargement de la base sécurité).
+- Deux essais de contrôle : réponse sécurité sourcée 2/2 (le point d'attention était passager). Deux autres écarts, un par essai :
+
+### B121 — Essai : tableur joint « illisible » une fois sur quelques dizaines
+- Constat : « Documents joints … (illisibles : xlsx) ».
+- Cause : l'extraction des tableurs d'Open WebUI (`unstructured`) convertit en nombre tout texte qui en a l'air : « 1E5432 » → `inf`,
+  « 1234E5 » → `123400000.0`, « 5E0000 » → `5.0` (vérifié dans le conteneur). Le code aléatoire de l'essai (6 caractères hexadécimaux)
+  prenait parfois cette forme.
+- Correction (essai) : code préfixé de lettres (`HB…`). Limite connue du chat, notée au manuel : une référence de cette forme dans un
+  tableur joint arrive déformée au modèle.
+- Contrôle de la file : une fois, la demande longue (300 mots) était finie avant la seconde (5 s) : rien à annoncer. Demande de 800 mots,
+  seconde demande à 3 s.
+- Essais après B121 (deux) : 21 OK + 2 points d'attention (annonce sans appel d'outil, voir plus bas), puis 22 OK sans point d'attention ;
+  tableur lu (« HB… » intact), attente annoncée (« 1 demande passe avant la tienne ») les deux fois.
+
+### Limite connue — l'assistant annonce une recherche puis s'arrête
+- Constat : environ un essai sur quatre, « Hibou » répond « Je cherche dans la base … » (ou « Je cherche dans la base de documentation… »
+  pour une procédure) et termine sa réponse sans appeler l'outil. La consigne l'interdit déjà (« appelle-le tout de suite, sans annoncer »).
+- Cause : modèle 9B en appel d'outils natif ; pas d'erreur côté Open WebUI. L'essai le classe en point d'attention, pas en échec.
+- Contournement pour la personne : renvoyer la demande (ou « vas-y »). Piste 0.11.0 : relance automatique quand une réponse courte se
+  termine par une annonce sans appel d'outil.
+
+### B122 — Chat : vouvoiement sous une procédure, et un accord suggéré à la place de la personne
+- Constat (capture du 06/12) : après une procédure rédigée par « Hibou », « Souhaitez-vous que je publie cette procédure dans la
+  documentation ? », et dans le champ de saisie vide la suggestion « Oui, publiez la procédure dans la documentation. ».
+  Sous une réponse sourcée, des suites inventaient des faits au nom de la personne (« J'ai noté que l'âge était de 28h… »).
+- Causes : (1) la règle « demande à la personne si elle veut le publier » n'avait pas d'exemple tutoyé, et elle arrive au modèle par l'outil
+  gabarit, loin de la consigne « tu tutoies » ; (2) les suites proposées par Open WebUI utilisent leur consigne d'origine (anglais, ton
+  calqué sur la conversation, et la première suite s'affiche dans le champ de saisie) : elle a proposé d'accepter à la place de la personne.
+- Correction : exemple tutoyé dans la règle (« Veux-tu que je la publie dans la documentation ? », `generer-amorces.py`, puis
+  `gabarits.py` et `modeles-hibou.json`) ; consigne des suites en français imposée à chaque passage (`FOLLOW_UP_GENERATION_PROMPT_TEMPLATE`) :
+  tutoiement, jamais d'accord ou de validation à la place de la personne.
+- Note : `generer-amorces.py` vise encore un chemin de 0.3.0 et vide son dossier de sortie ; régénéré dans un dossier de travail, seuls
+  les deux fichiers concernés recopiés (deux autres amorces, retouchées à la main depuis, auraient été écrasées).
+- Suites resserrées après une capture : sous une réponse sourcée, le modèle racontait encore des actions à la place de la personne
+  (« Je relance une sauvegarde manuelle… car l'automatique semble bloquée ») : chaque suite doit être une question ou une demande à l'assistant.
+
+### B123 — Chat : une commande tapée dans le champ de saisie arrivait déformée
+- Constat (capture du 06/12) : la procédure rédigée contenait `logs —tail 50` au lieu de `logs --tail 50`. Essai au clavier dans le champ
+  du chat : « docker logs --tail 50 et -- seul et "guillemets" et -> » devient « docker logs —tail 50 et — seul et “guillemets” et → ».
+  Un texte collé n'est pas touché.
+- Cause : l'éditeur riche d'Open WebUI (TipTap) active l'extension « typography » (tiret cadratin, guillemets courbes, flèches, ½, ©…).
+  Le réglage « Saisie de texte riche » est personnel ; aucun réglage par défaut côté administration.
+- Correction : `saisie_brute_owui` (forge, à chaque passage) copie le morceau JS qui contient l'extension, neutralise ses règles de
+  saisie (`addInputRules(){return[];…`) et le monte à sa place en lecture seule, comme le morceau fr-FR tutoyé. Extension introuvable
+  (autre version d'Open WebUI) : note, saisie d'origine. Un navigateur qui a gardé l'ancien morceau en cache convertit jusqu'au vidage du cache.
+
+### N11 sur le banc — différentiel réel appliqué sur le disque de transport de production
+- Disque de transport monté en lecture seule : `SHA256SUMS` identique à la référence 0.9.14 gardée.
+- `hibou differentiel` (bundle de production final, 143 Go vérifiés d'abord) : 19 min, **23 fichiers, 571 Mo, 8 retraits** (anciens `__pycache__`).
+- `hibou appliquer` sur le disque de transport : 15 min (vérification complète avant, rapide après : 23 fichiers relus sur 1730). Bundle 0.10.0,
+  `SHA256SUMS` identique à celui du bundle de production. **Prouvé** (571 Mo transportés au lieu de 143 Go).
+
+### B124 — `appliquer` laissait les dossiers vidés par les retraits
+- Constat : après l'application, 5 dossiers `__pycache__` vides sur le disque de transport (fichiers retirés, dossiers restés). Sans effet sur les empreintes.
+- Correction : un dossier vidé par un retrait est retiré aussi (`rmdir -p --ignore-fail-on-non-empty`). Autotest : un fichier retiré dans
+  un sous-dossier, le dossier doit disparaître (le bundle mis à jour doit être identique au nouveau, `diff -r`).
+
+### B125 — Relecteur redémarré à chaque mise à jour de forge
+- Constat : « hibou-forge-relecteur-1 redémarré : sa configuration a changé » à chaque passage, sans changement de version.
+- Cause : la clé d'API du chat est renouvelée à chaque passage et réécrite dans `securite.env`, seul fichier monté du relecteur.
+  Or le relecteur relit ce fichier à chaque relecture (même inode, le montage suit) : le redémarrage était inutile et pouvait couper une relecture.
+- Correction : `securite.env` hors des empreintes de montage (`empreintes_montages`).
+- Vérifié : B123 au clavier après mise à jour, `--`, `->` et guillemets droits intacts.

@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.9.14"
+VERSION_HIBOU="0.10.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -221,7 +221,7 @@ images_du_role() {
 modeles_du_role() {
   local n="HIBOU_PROFIL_${1^^}" ligne
   [[ "$1" == forge ]] && return 0
-  profil "$1" "${!n}"
+  profil "$1" "${!n:-}"
   for ligne in "${MODELES_ROLE[@]}"; do echo "${ligne%%|*}"; done
   [[ "$1" == doc && "${HIBOU_IMG_NB:-0}" != 0 ]] && echo comfy
   return 0
@@ -736,6 +736,12 @@ def servir():
             except Exception:
                 pass
             return web.Response(text=mesures.texte(portes, charges), content_type="text/plain")
+        if req.path == "/hibou/file":  # place dans la file, pour le chat (port ouvert à forge seule)
+            p = portes.get(req.query.get("modele", ""))
+            courriel = req.query.get("courriel", "").lower()
+            rang = conf["courriels"].get(courriel, {}).get("rang", defaut)
+            devant = 0 if p is None else int(p.occupe) + sum(1 for r, _, f in p.file if not f.done() and r <= rang)
+            return web.json_response({"devant": devant})
         if u is None and req.path != "/health":
             return web.json_response({"error": {"message": "Clé d’API absente ou invalide."}}, status=401)
         porte = None
@@ -833,7 +839,7 @@ cat <<'PY'
 Webhook d’organisation Forgejo (pull_request) -> diff -> LLM -> revue « commentaire ».
 L’avis est consultatif : il ne bloque ni n’approuve rien. Bibliothèque standard uniquement.
 """
-import hashlib, hmac, json, os, re, threading, urllib.parse, urllib.request
+import hashlib, hmac, json, os, re, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LIMITE = int(os.environ.get("LIMITE_DIFF", "120000"))  # caractères ; au-delà, le diff est coupé
@@ -846,6 +852,8 @@ CONSIGNE = (
     "Quand une remarque de sécurité découle d’un extrait des guides de l’ANSSI fourni, cite le guide entre crochets, "
     "par exemple [ANSSI · Usage sécurisé d’(Open)SSH, R12] ; n’invente jamais de référence. "
     "Pas de compliment, pas de résumé du diff. Si rien ne pose problème, réponds seulement : « Rien à signaler. »")
+ATTENTE_TESTS = int(os.environ.get("ATTENTE_TESTS", "1200"))  # secondes ; au-delà, avis donné sans le résultat des tests
+EN_COURS = {"waiting", "running", "blocked", "queued", "pending", "unknown"}
 NTFY = os.environ.get("NTFY", "http://ntfy/hibou-pr")  # notifications d’équipe (https://alertes.<domaine>, sujet hibou-pr)
 SECURITE = "/etc/hibou/securite.env"  # écrit par « hibou » à chaque passage (clé d’API du chat, base sécurité), relu à chaque relecture
 en_cours, verrou = set(), threading.Lock()
@@ -871,6 +879,41 @@ def http(methode, url, jeton=None, corps=None, cle=None):
     req = urllib.request.Request(url, json.dumps(corps).encode() if corps is not None else None, entetes, method=methode)
     with urllib.request.urlopen(req, timeout=1800) as r:
         return r.read().decode()
+
+
+def nettoyer_journal(texte, limite=3000):
+    """Fin du journal d’une tâche, sans horodatage ni codes de couleur. Fonction pure, testée par autotest."""
+    lignes = [re.sub(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?", "", l) for l in texte.splitlines()]
+    propre = re.sub(r"\x1b\[[0-9;]*m", "", "\n".join(l for l in lignes if l.strip()))
+    return propre[-limite:]
+
+
+def resultat_tests(depot, sha, jeton, forgejo, attente=ATTENTE_TESTS, pause=15):
+    """(résumé, extrait du journal) des tests Forgejo Actions de ce commit, une fois terminés.
+
+    Pas d’exécution au bout de 90 s : dépôt sans CI, résumé vide. Une erreur d’accès n’empêche jamais la relecture.
+    """
+    base = f"{forgejo}/api/v1/repos/{depot}/actions"
+    debut = time.time()
+    try:
+        while True:
+            runs = json.loads(http("GET", f"{base}/runs?head_sha={sha}", jeton)).get("workflow_runs") or []
+            if not runs and time.time() - debut > 90:
+                return "", ""
+            if runs and all(r.get("status") not in EN_COURS for r in runs):
+                break
+            if time.time() - debut > attente:
+                return f"tests encore en cours après {attente // 60} min, avis donné sans leur résultat", ""
+            time.sleep(pause)
+        taches = [j for r in runs for j in json.loads(http("GET", f"{base}/runs/{r['id']}/jobs", jeton))]
+        echecs = [j for j in taches if j.get("status") in ("failure", "cancelled")]
+        if not echecs:
+            return f"tests réussis ({len(taches)} tâche{'s' if len(taches) > 1 else ''})", ""
+        extrait = nettoyer_journal(http("GET", f"{base}/jobs/{echecs[0]['id']}/logs", jeton))
+        return f"tests en échec : {', '.join(j.get('name', '?') for j in echecs)}", extrait
+    except Exception as x:
+        print(f"{depot} : résultat des tests illisible : {x.__class__.__name__}", flush=True)
+        return "", ""
 
 
 def notifier(titre, message, lien=""):
@@ -903,7 +946,7 @@ def guides_securite(diff):
         return ""
 
 
-def relire(depot, numero, titre, lien=""):
+def relire(depot, numero, titre, lien="", sha=""):
     e = os.environ
     api = f"{e['FORGEJO']}/api/v1/repos/{depot}/pulls/{numero}"
     if not e.get("LLM_URL"):  # installation sans serveur dev : notification seule, pas de relecture
@@ -915,7 +958,11 @@ def relire(depot, numero, titre, lien=""):
         if not diff.strip():
             return
         guides = guides_securite(diff)
+        tests, journal = resultat_tests(depot, sha, e["JETON"], e["FORGEJO"]) if sha else ("", "")
         demande = f"Pull request : {titre}\n\n```diff\n{diff}\n```"
+        if journal:
+            demande += ("\n\nLes tests de cette pull request échouent. Commence ton avis par la cause probable de l’échec, "
+                        "rattachée au diff, et la correction à faire. Fin du journal :\n\n```\n" + journal + "\n```")
         if guides:
             demande += ("\n\nExtraits des guides de l’ANSSI qui peuvent s’appliquer (ignore-les s’ils ne concernent pas ce code) :\n\n" + guides)
         rep = json.loads(http("POST", f"{e['LLM_URL']}/chat/completions", cle=e["LLM_CLE"], corps={
@@ -937,6 +984,8 @@ def relire(depot, numero, titre, lien=""):
             avis += "\n\n_Avis coupé à la limite de longueur : la fin peut manquer._"
         if coupe:
             avis += f"\n\n_Diff trop long : seuls les {LIMITE // 1000} premiers milliers de caractères ont été relus._"
+        if tests:
+            avis = f"**Tests** : {tests}.\n\n" + avis
         avis += (f"\n\n<sub>Relecture Hibou ({e['MODELE']}){', avec les guides de l’ANSSI' if guides else ''}, "
                  "consultative : la décision reste humaine.</sub>")
         http("POST", f"{api}/reviews", e["JETON"], {"body": avis, "event": "COMMENT"})
@@ -976,7 +1025,8 @@ class Webhook(BaseHTTPRequestHandler):
             en_cours.add(cle)
         if ev.get("action") in ("opened", "reopened"):
             notifier(f"PR à relire : {cle[0]}#{cle[1]}", f"{pr.get('title', '')}\npar {(pr.get('user') or {}).get('login', '?')}", pr.get("html_url", ""))
-        threading.Thread(target=relire, args=(*cle, pr.get("title", ""), pr.get("html_url", "")), daemon=True).start()
+        threading.Thread(target=relire, args=(*cle, pr.get("title", ""), pr.get("html_url", ""), (pr.get("head") or {}).get("sha", "")),
+                         daemon=True).start()
 
     def log_message(self, *a):
         pass
@@ -987,6 +1037,8 @@ def autotest():
     assert signature_valide("k", b"{}", s) and not signature_valide("k", b"{}", "0" * 64) and not signature_valide("k", b"{}", None)
     d, c = couper("a\nb\nc", 3)
     assert (d, c) == ("a", True) and couper("ab", 5) == ("ab", False)
+    j = "2026-12-05T19:05:29.8316421Z \x1b[31mFAILED\x1b[0m test_x\n\n2026-12-05T19:05:30.1Z fin"
+    assert nettoyer_journal(j) == "FAILED test_x\nfin" and nettoyer_journal(j, 3) == "fin"
     print("relecteur : autotest réussi")
 
 
@@ -1087,10 +1139,10 @@ telecharger() {
     enregistrer "$nom" "$ref" "$fige"
   done
   # Export PDF (outil exporter_document) : fpdf2 et ses dépendances, prises par le pip de l’image Open WebUI (même Python).
-  if actualiser owui-py || ! ls "$SORTIE/owui-py"/fpdf2-*.whl "$SORTIE/owui-py"/[Bb]rotli-*.whl "$SORTIE/owui-py"/en_core_web_sm-*.whl >/dev/null 2>&1; then
+  if actualiser owui-py || ! ls "$SORTIE/owui-py"/fpdf2-*.whl "$SORTIE/owui-py"/[Bb]rotli-*.whl "$SORTIE/owui-py"/en_core_web_sm-*.whl "$SORTIE/owui-py"/vtracer-*.whl >/dev/null 2>&1; then
     rm -rf "$SORTIE/owui-py"; install -d "$SORTIE/owui-py"
     docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$SORTIE/owui-py:/o" --entrypoint pip "${IMAGES[open-webui]}" \
-      download -q --no-cache-dir --no-deps -d /o fpdf2 fonttools defusedxml brotli >/dev/null   # brotli : polices woff2 de la charte vers TTF
+      download -q --no-cache-dir --no-deps -d /o fpdf2 fonttools defusedxml brotli 'vtracer>=1,<2' >/dev/null   # brotli : polices woff2 de la charte vers TTF ; vtracer : icônes SVG (N12)
     # Modèle spaCy qu’unstructured télécharge au premier PowerPoint (lecture des .pptx joints) : impossible hors ligne.
     # Adresse et empreinte lues dans l’image livrée.
     local spacy url
@@ -1131,7 +1183,11 @@ d="/workspace/$p"; ancien=""
 # Déjà cloné : rien à faire. Dossier commencé à la main : mis de côté, puis recopié dans le clone.
 if git -C "$d" remote get-url origin >/dev/null 2>&1; then echo "Déjà cloné : $d. Continue dans ce dossier."; exit 0; fi
 if [ -e "$d" ]; then ancien="$d.avant-depot"; rm -rf "$ancien"; mv "$d" "$ancien"; fi
-jq -n --arg n "$p" '{name:$n, private:true, auto_init:true, default_branch:"main"}' \
+# Depuis modele-projet (tests à chaque pull request) ; dépôt vide si le modèle n'existe pas.
+jq -n --arg n "$p" --arg o "$FORGEJO_ORG" '{owner:$o, name:$n, private:true, git_content:true}' \
+  | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
+    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/modele-projet/generate" 2>/dev/null \
+  || jq -n --arg n "$p" '{name:$n, private:true, auto_init:true, default_branch:"main"}' \
   | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
     "$FORGEJO_URL/api/v1/orgs/$FORGEJO_ORG/repos" 2>/dev/null \
   || echo "Le dépôt existe déjà dans Forgejo : je le clone."
@@ -1482,13 +1538,94 @@ PY
 }
 
 # ─── Vérification ───────────────────────────────────────────────────────────
+# Mode rapide (installer, mettre-a-jour…) : après une vérification complète réussie, l’empreinte attendue, la taille et la date de
+# chaque fichier sont retenues (/var/lib/hibou/verification) ; les passages suivants ne relisent que les fichiers dont l’une des trois
+# a changé, ou nouveaux (un déploiement ou un différentiel ne fait donc relire que ce qu’il a touché). Relecture complète si la dernière
+# a plus de 7 jours, ou avec « hibou verifier » (mode tout) et HIBOU_VERIFIER_TOUT=1.
+etat_verification() {  # « chemin<TAB>empreinte attendue<TAB>taille<TAB>date à la nanoseconde » des fichiers présents de SHA256SUMS
+  (cd "$1" && awk -F'\t' 'NR==FNR {e[$1]=$2 "\t" $3; next} {f=substr($0, 67); if (f in e) print f "\t" substr($0, 1, 64) "\t" e[f]}' \
+    <(sed 's/^[0-9a-f]\{64\}  //' SHA256SUMS | tr '\n' '\0' | xargs -0 stat -c '%n	%s	%.9Y' 2>/dev/null || true) SHA256SUMS | LC_ALL=C sort)
+}
 verifier() {
-  local b="${1:-$ICI_HIBOU}"
+  local b="${1:-$ICI_HIBOU}" mode="${2:-rapide}"
   [[ -f "$b/SHA256SUMS" ]] || erreur "Je ne trouve pas SHA256SUMS dans $b." "Indique le dossier du bundle : hibou verifier /chemin/du/bundle"
   etape "Vérification des empreintes"
   local opt=(); [[ -f "$b/.partiel" ]] && opt=(--ignore-missing)
-  if (cd "$b" && sha256sum --quiet -c "${opt[@]}" SHA256SUMS); then fait "Tous les fichiers présents sont intacts."
-  else erreur "Des fichiers sont abîmés ou manquants." "Recopie-les depuis la machine connectée, puis relance."; fi
+  b=$(cd "$b" && pwd)
+  local memo="" complet="" a_relire absents n total
+  install -d -m 700 "${HIBOU_VERIFICATION:=/var/lib/hibou/verification}" 2>/dev/null && memo="$HIBOU_VERIFICATION/$(printf '%s' "$b" | sha256sum | cut -c1-16)"
+  # Pas de mémo, ou mémo d’un ancien format : complet reste vide, relecture complète. (|| true : set -e, read sans ligne sort en erreur.)
+  [[ -n "$memo" && -f "$memo" ]] && complet=$(head -1 "$memo" | sed -n 's/^complet=\([0-9]*\)$/\1/p') || true
+  : "${complet:=0}"
+  if [[ "$mode" != tout && -z "${HIBOU_VERIFIER_TOUT:-}" ]] && (( complet > $(date +%s) - 7 * 86400 )); then
+    total=$(grep -c . "$b/SHA256SUMS")
+    a_relire=$(comm -13 <(tail -n +2 "$memo") <(etat_verification "$b") | cut -f1)
+    # Fichier absent du disque : stat ne le liste pas, comm ne le voit donc pas ; sa ligne est passée à sha256sum, qui le signale.
+    absents=$(cd "$b" && sed 's/^[0-9a-f]\{64\}  //' SHA256SUMS | while IFS= read -r f; do [[ -e "$f" ]] || printf '%s\n' "$f"; done)
+    n=$(printf '%s\n%s\n' "$a_relire" "$absents" | grep -c . || true)   # grep -c sort en erreur à 0
+    if (( n == 0 )) || (cd "$b" && { printf '%s\n%s\n' "$a_relire" "$absents" | grep . | LC_ALL=C sort -u \
+        | awk 'NR==FNR{v[$0]=1; next} {l=$0; sub(/^[0-9a-f]{64}  /, "", l); if (l in v) print}' - SHA256SUMS; } | sha256sum --quiet -c "${opt[@]}" -); then
+      etat_verification "$b" | { echo "complet=$complet"; cat; } > "$memo.n" && mv "$memo.n" "$memo"
+      fait "Fichiers intacts : $n relu(s) sur $total ; les autres n’ont pas changé depuis la vérification complète du $(date -d "@$complet" +%d/%m) (hibou verifier relit tout)."
+      return 0
+    fi
+    rm -f "$memo"; erreur "Des fichiers sont abîmés ou manquants." "Recopie-les depuis la machine connectée, puis relance."
+  fi
+  if (cd "$b" && sha256sum --quiet -c "${opt[@]}" SHA256SUMS); then
+    fait "Tous les fichiers présents sont intacts."
+    [[ -z "$memo" ]] || { etat_verification "$b" | { echo "complet=$(date +%s)"; cat; } > "$memo.n" && mv "$memo.n" "$memo"; }
+  else [[ -z "$memo" ]] || rm -f "$memo"; erreur "Des fichiers sont abîmés ou manquants." "Recopie-les depuis la machine connectée, puis relance."; fi
+}
+
+# ─── Bundle différentiel (N11) ──────────────────────────────────────────────
+# Sur la machine connectée : seulement les fichiers nouveaux ou modifiés depuis un bundle de référence (son SHA256SUMS
+# suffit), la liste des fichiers retirés et les empreintes complètes du nouveau bundle. De l’autre côté, « appliquer »
+# vérifie que le bundle de départ est bien la référence, copie, retire, puis contrôle tout le bundle.
+empreintes_norm() { sed -E 's#^([0-9a-f]{64})  (\./)?#\1  #' "$1" | LC_ALL=C sort; }   # chemins sans « ./ », triés
+
+differentiel() {  # nouveau_bundle référence(SHA256SUMS ou dossier) sortie
+  local b r s f n=0 taille=0 retires
+  b="$(cd "${1:?Usage : hibou differentiel <nouveau bundle> <SHA256SUMS ou dossier de référence> <sortie>}" && pwd)"
+  r="${2:?Indique la référence : le SHA256SUMS du bundle à mettre à jour, ou son dossier.}"; [[ -d "$r" ]] && r="$r/SHA256SUMS"
+  s="${3:?Indique le dossier de sortie.}"
+  [[ -f "$b/SHA256SUMS" && -f "$r" ]] || erreur "SHA256SUMS introuvable (nouveau bundle ou référence)." "Exemple : hibou differentiel /mnt/hibou/bundle /media/ssd/hibou-bundle/SHA256SUMS /mnt/hibou/diff"
+  [[ ! -e "$s" ]] || [[ -z "$(ls -A "$s")" ]] || erreur "$s existe et n’est pas vide." "Choisis un dossier neuf."
+  verifier "$b"
+  etape "Différences avec la référence"
+  install -d "$s"
+  while read -r f; do
+    install -D -m 644 "$b/$f" "$s/$f"; [[ -x "$b/$f" ]] && chmod 755 "$s/$f"
+    n=$((n + 1)); taille=$((taille + $(stat -c %s "$b/$f")))
+  done < <(LC_ALL=C comm -13 <(empreintes_norm "$r") <(empreintes_norm "$b/SHA256SUMS") | cut -c67-)
+  retires=$(comm -23 <(empreintes_norm "$r" | cut -c67- | LC_ALL=C sort) <(empreintes_norm "$b/SHA256SUMS" | cut -c67- | LC_ALL=C sort))
+  printf '%s\n' "$retires" | sed '/^$/d' > "$s/RETIRES"
+  cp "$b/SHA256SUMS" "$s/SHA256SUMS.nouveau"
+  install -m 755 "$b/hibou" "$s/hibou"   # le script qui sait appliquer, même s’il n’a pas changé
+  { echo "reference=$(sha256sum < "$r" | cut -c1-64)"; echo "version=$(grep -m1 '^VERSION_HIBOU=' "$b/hibou" | cut -d'"' -f2)"
+    echo "fichiers=$n"; echo "retires=$(wc -l < "$s/RETIRES")"; } > "$s/DIFFERENTIEL"
+  fait "Différentiel prêt dans $s : $n fichier(s), $(numfmt --to=iec --suffix=o "$taille"), $(wc -l < "$s/RETIRES") retrait(s)."
+  note "De l’autre côté : cd $(basename "$s") && ./hibou appliquer . /chemin/du/bundle"
+}
+
+appliquer_differentiel() {  # différentiel bundle
+  local d b ref f
+  d="$(cd "${1:?Usage : hibou appliquer <dossier du différentiel> <bundle à mettre à jour>}" && pwd)"
+  b="$(cd "${2:?Indique le bundle à mettre à jour.}" && pwd)"
+  [[ -f "$d/DIFFERENTIEL" && -f "$d/SHA256SUMS.nouveau" ]] || erreur "$d n’est pas un différentiel Hibou." "Il contient DIFFERENTIEL et SHA256SUMS.nouveau."
+  ref=$(sed -n 's/^reference=//p' "$d/DIFFERENTIEL")
+  if [[ "$(sha256sum < "$b/SHA256SUMS" | cut -c1-64)" != "$ref" ]]; then
+    erreur "Ce différentiel n’a pas été fait pour ce bundle (empreintes de départ différentes)." \
+      "Refais le différentiel avec le SHA256SUMS de ce bundle, ou recopie le bundle complet."
+  fi
+  verifier "$b"
+  etape "Application du différentiel ($(sed -n 's/^fichiers=//p' "$d/DIFFERENTIEL") fichiers, version $(sed -n 's/^version=//p' "$d/DIFFERENTIEL"))"
+  (cd "$d" && find . -type f ! -name DIFFERENTIEL ! -name RETIRES ! -name SHA256SUMS.nouveau ! -path ./hibou -printf '%P\n') \
+    | rsync -a --files-from=- "$d/" "$b/"
+  install -m 755 "$d/hibou" "$b/hibou"
+  while read -r f; do [[ -n "$f" && "$f" != *..* ]] && rm -f "$b/$f" && { rmdir -p --ignore-fail-on-non-empty "$(dirname "$b/$f")" 2>/dev/null || true; }; done < "$d/RETIRES"   # dossier vidé : retiré aussi
+  cp "$d/SHA256SUMS.nouveau" "$b/SHA256SUMS"
+  verifier "$b"
+  fait "Bundle à jour : $(grep -m1 '^VERSION_HIBOU=' "$b/hibou" | cut -d'"' -f2). Puis : hibou mettre-a-jour forge, doc, dev."
 }
 
 # ─── Étapes à sauter ────────────────────────────────────────────────────────
@@ -1630,14 +1767,41 @@ charger_images() {  # $1 bundle, $2 rôle
   fait "$n image(s) chargée(s), les autres étaient à jour."
 }
 
+# Garde-fou (N8) : un modèle remplacé ou retiré est déplacé dans /srv/models.precedent avec la configuration de llama-swap,
+# pour « hibou revenir-modeles » si l’évaluation qui suit montre un recul. Un seul jeu précédent, remplacé au changement suivant.
 copier_modeles() {  # $1 bundle, $2 rôle
   install -d /srv/models
-  local alias d garder=" $(modeles_du_role "$2" | tr '\n' ' ') "
+  local alias d nom besoin libre change=() garder=" $(modeles_du_role "$2" | tr '\n' ' ') " prec=/srv/models.precedent
+  for alias in $(modeles_du_role "$2"); do
+    [[ -d "/srv/models/$alias" ]] && [[ -n "$(rsync -ani --delete "$1/models/$2/$alias/" "/srv/models/$alias/" | head -1)" ]] && change+=("$alias")
+  done
+  for d in /srv/models/*/; do nom=$(basename "$d"); [[ -d "$d" && "$garder" != *" $nom "* ]] && change+=("$nom"); done
+  if (( ${#change[@]} )) && [[ -f /srv/hibou/llama-swap.yaml ]]; then
+    rm -rf "$prec"; install -d "$prec"; cp /srv/hibou/llama-swap.yaml "$prec/llama-swap.yaml"
+    for nom in "${change[@]}"; do
+      besoin=$( [[ "$garder" == *" $nom "* ]] && du -sk "$1/models/$2/$nom" | cut -f1 || echo 0 )
+      libre=$(df -k --output=avail /srv/models | tail -1)
+      if (( libre > besoin + 10485760 )); then mv "/srv/models/$nom" "$prec/$nom"; echo "$nom" >> "$prec/modeles"
+      else note "Place insuffisante pour garder l’ancien $nom : remplacé sans retour possible."; fi
+    done
+    [[ -s "$prec/modeles" ]] && note "Modèles précédents gardés pour un retour : $(tr '\n' ' ' < "$prec/modeles")" || rm -rf "$prec"
+  fi
   for alias in $(modeles_du_role "$2"); do note "$alias"; rsync -a --delete "$1/models/$2/$alias/" "/srv/models/$alias/"; done
   for d in /srv/models/*/; do
     [[ -d "$d" && "$garder" != *" $(basename "$d") "* ]] && { note "retiré : $(basename "$d")"; rm -rf "$d"; }
   done
   fait "Modèles à jour dans /srv/models ($(du -sh /srv/models | cut -f1))."
+}
+
+# Dans la VM doc ou dev : remet les modèles et la configuration de llama-swap d’avant le dernier changement de modèle.
+revenir_modeles_vm() {
+  local prec=/srv/models.precedent nom
+  [[ -s "$prec/modeles" && -f "$prec/llama-swap.yaml" ]] || erreur "Aucun modèle précédent n’est gardé sur ce serveur." "Le retour n’est possible qu’après une mise à jour qui a changé un modèle."
+  for nom in $(cat "$prec/modeles"); do rm -rf "/srv/models/$nom"; mv "$prec/$nom" "/srv/models/$nom"; done
+  cp "$prec/llama-swap.yaml" /srv/hibou/llama-swap.yaml
+  rm -rf "$prec"
+  (cd /srv/hibou && docker compose restart llama-swap >/dev/null)
+  fait "Modèles précédents remis : $(ls /srv/models | tr '\n' ' ')"
 }
 
 # Premier fichier GGUF d’un modèle (hors projecteur), relatif à /srv/models.
@@ -2209,24 +2373,34 @@ empreintes_montages() {  # dossier compose → « conteneur empreinte » par mon
   for c in $(cd "$1" && docker compose ps -q 2>/dev/null); do
     docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{$.Name}} {{.Source}}{{println}}{{end}}{{end}}' "$c"
   done | while read -r c s; do
-    case "$s" in /srv/supervision/metriques*|/srv/hibou/etat*) continue ;; /srv/hibou/*|/srv/supervision/*|/srv/forgejo/Caddyfile) ;; *) continue ;; esac
+    # securite.env : clé du chat renouvelée à chaque passage, relue par le relecteur à chaque relecture (redémarrage inutile).
+    case "$s" in /srv/supervision/metriques*|/srv/hibou/etat*|/srv/hibou/securite.env) continue ;; /srv/hibou/*|/srv/supervision/*|/srv/forgejo/Caddyfile) ;; *) continue ;; esac
     if [[ -f "$s" ]]; then echo "${c#/} $s $(sha256sum < "$s" | cut -c1-16)"
     elif [[ -d "$s" ]]; then echo "${c#/} $s $(find "$s" -type f -print0 | sort -z | xargs -0 -r sha256sum | sha256sum | cut -c1-16)"; fi
   done | sort -u
   return 0
 }
+# B117 : référence = empreintes enregistrées après le dernier passage complet, pas celles du début du passage. Une mise à jour
+# arrêtée entre l’écriture d’un fichier et le redémarrage laissait sinon le service sur l’ancienne configuration pour de bon
+# (Prometheus sans les nouvelles alertes : le passage suivant ne voyait plus de changement).
+montages_reference() {  # dossier
+  local f="/srv/hibou/etat/montages${1//\//-}"
+  if [[ -s "$f" ]]; then cat "$f"; else empreintes_montages "$1" 2>/dev/null; fi
+}
 redemarrer_montages_changes() {  # dossier empreintes_avant
-  local c n=0
-  for c in $(comm -13 <(printf '%s\n' "$2") <(empreintes_montages "$1") | cut -d' ' -f1 | sort -u); do
+  local c n=0 apres
+  apres=$(empreintes_montages "$1")
+  for c in $(comm -13 <(printf '%s\n' "$2") <(printf '%s\n' "$apres") | cut -d' ' -f1 | sort -u); do
     docker restart "$c" >/dev/null && n=$((n + 1)) && note "$c redémarré : sa configuration a changé."
   done
   (( n )) || note "Aucun fichier de configuration modifié : rien à redémarrer."
+  install -d /srv/hibou/etat && printf '%s\n' "$apres" > "/srv/hibou/etat/montages${1//\//-}"
   return 0
 }
 
 installer_gpu() {  # rôle bundle
   local role="$1" b="$2" montages_avant=""
-  [[ -z "${HIBOU_MAJ:-}" ]] || montages_avant=$(empreintes_montages /srv/hibou 2>/dev/null)
+  [[ -z "${HIBOU_MAJ:-}" ]] || montages_avant=$(montages_reference /srv/hibou)
   local apt_e; apt_e=$(sha256sum "$b/apt/ubuntu/Packages.gz" | cut -c1-64)
   if [[ -n "${HIBOU_MAJ:-}" && "$(cat /srv/hibou/etat/apt 2>/dev/null)" == "$apt_e" ]]; then
     HIBOU_SAUTER+=",socle"; note "Paquets inchangés : socle sauté."
@@ -2321,7 +2495,8 @@ $(for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; pve="HIBOU_IP_PVE_${r^^}"
    echo "      - { targets: [\"${!pve}:9100\"], labels: { machine: pve-$r } }"; done)
 $(for ip in $HIBOU_IP_CLUSTER; do echo "      - { targets: [\"$ip:9100\"], labels: { machine: cluster } }"; done)
   - job_name: gpu
-    static_configs: [{ targets: [$(for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; printf '"%s:9835",' "${!ip}"; done | sed 's/,$//')] }]
+    static_configs:
+$(for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; echo "      - { targets: [\"${!ip}:9835\"], labels: { machine: $r } }"; done)
   - job_name: llm
     scrape_interval: 15s
     static_configs:
@@ -2426,7 +2601,7 @@ EOF
    },
    "targets": [
     {
-     "expr": "(time() - hibou_sauvegarde_derniere_reussite_timestamp) / 3600",
+     "expr": "(time() - max by (type, vmid) (hibou_sauvegarde_derniere_reussite_timestamp)) / 3600",
      "legendFormat": "{{type}} {{vmid}}",
      "refId": "A"
     }
@@ -2466,8 +2641,8 @@ EOF
    },
    "targets": [
     {
-     "expr": "nvidia_smi_temperature_gpu",
-     "legendFormat": "{{instance}} {{name}} {{uuid}}",
+     "expr": "nvidia_smi_temperature_gpu{machine!=\"\"} * on(uuid) group_left(name, index) nvidia_smi_gpu_info",
+     "legendFormat": "{{machine}} · {{name}} ({{index}})",
      "refId": "A"
     }
    ],
@@ -2482,7 +2657,7 @@ EOF
       "mode": "absolute",
       "steps": [
        {
-        "color": "#F2B544",
+        "color": "#8A93A6",
         "value": null
        },
        {
@@ -2510,8 +2685,8 @@ EOF
    },
    "targets": [
     {
-     "expr": "100 * nvidia_smi_memory_used_bytes / nvidia_smi_memory_total_bytes",
-     "legendFormat": "{{instance}} {{name}}",
+     "expr": "100 * nvidia_smi_memory_used_bytes{machine!=\"\"} / nvidia_smi_memory_total_bytes * on(uuid) group_left(name, index) nvidia_smi_gpu_info",
+     "legendFormat": "{{machine}} · {{name}} ({{index}})",
      "refId": "A"
     }
    ],
@@ -2532,8 +2707,8 @@ EOF
    },
    "targets": [
     {
-     "expr": "100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs\"})",
-     "legendFormat": "{{instance}} {{mountpoint}}",
+     "expr": "max by (machine, mountpoint) (100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|fuse.*|vfat\", mountpoint!~\"/boot.*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|fuse.*|vfat\", mountpoint!~\"/boot.*\"}))",
+     "legendFormat": "{{machine}} {{mountpoint}}",
      "refId": "A"
     }
    ],
@@ -2549,7 +2724,7 @@ EOF
         "value": null
        },
        {
-        "color": "#F2B544",
+        "color": "#8A93A6",
         "value": 75
        },
        {
@@ -2577,8 +2752,8 @@ EOF
    },
    "targets": [
     {
-     "expr": "100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))",
-     "legendFormat": "{{instance}}",
+     "expr": "100 * (1 - avg by (machine) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))",
+     "legendFormat": "{{machine}}",
      "refId": "A"
     }
    ],
@@ -2590,6 +2765,34 @@ EOF
  ]
 }
 EOF
+  # Une couleur par machine, la même que dans les tableaux LLM et Évaluation (doc ambre, dev bleu ; hôtes corail et violet) ;
+  # cartes de doc en teintes chaudes, de dev en teintes froides, une teinte nette par numéro de carte.
+  jq "$JQ_TEINTES"'
+    def machine(m; c): {matcher: {id: "byRegexp", options: "^\(m)( .*)?$"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: c}}]};
+    def cartes(m; l): l | to_entries[] | machine("\(m) · .* \\(\(.key)\\)"; .value);
+    [machine("forge"; "#E9E4D8"), machine("doc"; "#F2B544"), machine("dev"; "#6FA8F5"), machine("pve-doc"; "#F0876B"), machine("pve-dev"; "#A78BFA")] as $m
+    | [cartes("doc"; teintes("doc")), cartes("dev"; teintes("dev"))] as $c
+    | .panels |= map(if .type != "timeseries" then . elif (.title | test("GPU")) then .fieldConfig.overrides = $m + $c
+                     else .fieldConfig.overrides = $m end)
+    # Bilans de « hibou diagnostic » et « hibou essai » (N21), écrits par les hôtes Proxmox.
+    | .panels += [
+      {id: 90, type: "stat", title: "Derniers contrôles (échecs)", gridPos: {x: 0, y: 40, w: 12, h: 6},
+       datasource: {type: "prometheus", uid: "prometheus"},
+       description: "hibou diagnostic sur chaque hôte, hibou essai sur l’hôte de forge. Rapport complet dans /root/hibou-*.txt de l’hôte.",
+       targets: [{expr: "hibou_controles{etat=\"echec\"}", legendFormat: "{{type}} · {{machine}}", refId: "A"},
+                 {expr: "(time() - hibou_controles_timestamp) / 86400", legendFormat: "{{type}} · {{machine}} : jours", refId: "B"}],
+       options: {textMode: "value_and_name", colorMode: "value"},
+       fieldConfig: {defaults: {decimals: 0, thresholds: {mode: "absolute", steps: [{color: "#5CC8B8", value: null}, {color: "#F0876B", value: 1}]}},
+         overrides: [{matcher: {id: "byFrameRefID", options: "B"}, properties: [{id: "decimals", value: 1},
+           {id: "thresholds", value: {mode: "absolute", steps: [{color: "#8A93A6", value: null}, {color: "#F0876B", value: 8}]}}]}]}},
+      {id: 91, type: "table", title: "Contrôles à regarder", gridPos: {x: 12, y: 40, w: 12, h: 6},
+       datasource: {type: "prometheus", uid: "prometheus"},
+       targets: [{expr: "hibou_controle_signale", format: "table", instant: true, refId: "A"}],
+       transformations: [{id: "organize", options: {excludeByName: {Time: true, Value: true, __name__: true, instance: true, job: true},
+         renameByName: {etat: "État", controle: "Contrôle", type: "Commande", machine: "Machine"}}}]}
+    ]' \
+    /srv/supervision/grafana/dashboards/hibou.json > /srv/supervision/grafana/dashboards/hibou.json.n &&
+    mv /srv/supervision/grafana/dashboards/hibou.json.n /srv/supervision/grafana/dashboards/hibou.json
   fait "Prometheus, alertes, Grafana, Uptime Kuma et ntfy configurés."
 }
 
@@ -2628,7 +2831,7 @@ EOF
 
 installer_forge() {
   local b="$1" montages_avant=""
-  [[ -z "${HIBOU_MAJ:-}" ]] || montages_avant=$(empreintes_montages /srv/forgejo 2>/dev/null)
+  [[ -z "${HIBOU_MAJ:-}" ]] || montages_avant=$(montages_reference /srv/forgejo)
   # Phase « owui », lancée par l’installation ou la mise à jour de doc ou dev : Open WebUI suit les modèles réellement
   # servis (profil changé, base de templates à remplir une fois doc en ligne), l’évaluation aussi.
   if [[ "${HIBOU_PHASE:-}" == owui ]]; then
@@ -2636,9 +2839,9 @@ installer_forge() {
     [[ -d /usr/local/lib/hibou ]] && cp "$b/config.env" /usr/local/lib/hibou/config.env
     # Profil dev changé : OpenCode et le relecteur appelaient encore l’ancien modèle (404, agent et relecture en échec).
     if deploie dev && [[ -f /srv/hibou/opencode.json ]]; then
-      local avant c; avant=$(cat /srv/hibou/opencode/*.json 2>/dev/null | sha256sum)
+      local avant c; avant=$({ cat /srv/hibou/opencode/*.json 2>/dev/null || true; } | sha256sum)
       config_opencode
-      if [[ "$(cat /srv/hibou/opencode/*.json 2>/dev/null | sha256sum)" != "$avant" ]]; then
+      if [[ "$({ cat /srv/hibou/opencode/*.json 2>/dev/null || true; } | sha256sum)" != "$avant" ]]; then
         for c in $(docker ps --format '{{.Names}}' | grep '^hibou-forge-opencode-'); do docker restart "$c" >/dev/null; done
         note "OpenCode : modèles du serveur dev mis à jour, instances redémarrées."
       fi
@@ -2658,7 +2861,7 @@ installer_forge() {
   {
     printf 'listen-address=%s\nbind-interfaces\nno-resolv\nlocal=/%s/\n' "$HIBOU_IP_FORGE" "$DOMAINE"
     # Toutes les applications sont sur forge ; doc et dev ne servent que leur API, derrière forge.
-    for n in forge registry docs supervision etat alertes chat code llm-doc llm-dev; do printf 'address=/%s.%s/%s\n' "$n" "$DOMAINE" "$HIBOU_IP_FORGE"; done
+    for n in accueil forge registry docs supervision etat alertes chat code llm-doc llm-dev; do printf 'address=/%s.%s/%s\n' "$n" "$DOMAINE" "$HIBOU_IP_FORGE"; done
     for n in $(roles_ia); do i="HIBOU_IP_${n^^}"; p="HIBOU_IP_PVE_${n^^}"; printf 'address=/%s.%s/%s\naddress=/pve-%s.%s/%s\n' "$n" "$DOMAINE" "${!i}" "$n" "$DOMAINE" "${!p}"; done
     n=1; for ip in $HIBOU_IP_CLUSTER; do printf 'address=/pve%s.%s/%s\n' "$n" "$DOMAINE" "$ip"; n=$((n + 1)); done
   } > /etc/dnsmasq.d/hibou.conf
@@ -2671,7 +2874,7 @@ installer_forge() {
   saute images || { etape "Images"; charger_images "$b" forge; }
   if ! saute config; then
   etape "Forgejo, registre, applications"
-  install -d /srv/forgejo/data/gitea /srv/forgejo/runner /srv/registry /srv/docs-site /srv/hibou /srv/workspace /srv/opencode
+  install -d /srv/forgejo/data/gitea /srv/forgejo/runner /srv/forgejo/runner-ci /srv/registry /srv/docs-site /srv/hibou /srv/workspace /srv/opencode
   # Modules Python livrés pour Open WebUI (export PDF), décompressés et montés en lecture seule. Le dossier monté est
   # synchronisé, jamais recréé : un conteneur qui n’est pas redémarré garderait sinon l’ancien dossier, supprimé, donc vide.
   # Montée dans le relecteur : présente même sans base sécurité (sinon Docker créerait un dossier à sa place).
@@ -2698,6 +2901,8 @@ installer_forge() {
   fi
   rsync -a "$b/charte/forgejo/public/" /srv/forgejo/data/gitea/public/
   rsync -a "$b/charte/" /srv/hibou/charte/
+  tutoiement_owui "$b"
+  saisie_brute_owui
   if deploie dev; then config_opencode; else rm -f /srv/hibou/opencode.json; fi   # sans serveur dev : pas d’OpenCode
   config_open_webui_env
   page_erreur
@@ -2742,6 +2947,13 @@ installer_forge() {
 			error 403
 		}
 	}
+}
+# Page d’accueil : aussi en HTTP, pour télécharger le certificat avant de l’avoir installé.
+http://accueil.$DOMAINE, accueil.$DOMAINE {
+	import hibou
+	root * /srv/charte/accueil
+	header /hibou-ca.crt Content-Type application/x-x509-ca-cert
+	file_server
 }
 forge.$DOMAINE {
 	import hibou
@@ -2800,6 +3012,7 @@ code.$DOMAINE {
 		request_header -X-Auth-Request-Email   # seul oauth2-proxy le fournit, jamais le navigateur
 		import sso hibou:dev,hibou:owners
 $(routes_opencode)
+		import /etc/caddy/comptes/*.caddy
 		respond "$(deploie dev && echo "Pas d’espace OpenCode pour ce compte. Demande à l’administrateur de t’ajouter à l’équipe dev." || echo "L’agent de code n’est pas déployé sur cette installation de Hibou.")" 403
 	}
 }
@@ -2841,6 +3054,13 @@ services:
     user: "0:0"
     command: forgejo-runner daemon --config /data/config.yml
     volumes: ["./runner:/data", "/var/run/docker.sock:/var/run/docker.sock"]
+  runner-ci:                    # tests des dépôts de code (N9) : sans le volume de publication du site de documentation
+    image: ${IMAGES[forgejo-runner]}
+    profiles: [ci]              # profil à part : activé une fois le runner enregistré (une forge mise à jour l’a déjà, « runner », sans config)
+    restart: unless-stopped
+    user: "0:0"
+    command: forgejo-runner daemon --config /data/config.yml
+    volumes: ["./runner-ci:/data", "/var/run/docker.sock:/var/run/docker.sock"]
   open-webui:
     image: ${IMAGES[open-webui]}
     profiles: [apps]            # démarré une fois les applications de connexion créées
@@ -2865,6 +3085,8 @@ services:
       - /srv/hibou/charte/open-webui/static/splash.png:/app/build/static/splash.png:ro
       - /srv/hibou/charte/open-webui/static/splash-dark.png:/app/build/static/splash-dark.png:ro
       - /srv/hibou/charte/open-webui/static/logo.png:/app/build/static/logo.png:ro
+$(montage_tutoiement)
+$(montage_saisie)
 $(services_opencode)
   oauth2-proxy:
     image: ${IMAGES[oauth2-proxy]}
@@ -2952,8 +3174,8 @@ $(services_opencode)
   caddy:
     image: ${IMAGES[caddy]}
     restart: unless-stopped
-    ports: ["443:443"]
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data", "/srv/docs-site:/srv/docs:ro", "/srv/hibou/charte/caddy:/srv/charte:ro"]
+    ports: ["80:80", "443:443"]   # 80 : page d’accueil en HTTP (certificat à télécharger avant de l’installer), le reste redirigé vers HTTPS
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data", "/srv/docs-site:/srv/docs:ro", "/srv/hibou/charte/caddy:/srv/charte:ro", "/srv/hibou/caddy-comptes:/etc/caddy/comptes:ro"]
 volumes: { caddy: {}, prometheus: {}, grafana: {}, uptime-kuma: {}, ntfy: {}, open-webui: {} }
 EOF
   chmod 600 /srv/forgejo/compose.yaml
@@ -2990,6 +3212,17 @@ EOF
       comptes_forgejo
       fichier_acces
       relecteur_llm
+      # Ajouts 0.10.0 sur une forge déjà installée (idempotents) : modèle de projet, runner des tests, relecture qui lit les Actions,
+      # page d’accueil, comptes créés dans Forgejo. runner-ci n’est démarré (profil ci du .env) qu’une fois enregistré.
+      etape "Modèle de projet, tests, page d’accueil"
+      modele_projet "$b"
+      runner_ci
+      [[ -z "$(equipe_id relecture)" ]] \
+        || api PATCH "/teams/$(equipe_id relecture)" '{"name":"relecture","permission":"read","units":["repo.code","repo.pulls","repo.actions"],"includes_all_repositories":true}' >/dev/null
+      page_accueil
+      fichiers_comptes
+      demarrer /srv/forgejo
+      comptes_forgejo_sync
       etape "Open WebUI : modèles rebranchés sur les modèles installés"
       amorcer_open_webui "$b" "" || note "Open WebUI n’a pas tout accepté : vérifie les modèles Hibou dans son espace de travail."
     fi
@@ -3016,7 +3249,7 @@ importer_miroir() {  # bundle [forcer]
   install -d "/etc/docker/certs.d/forge.$DOMAINE"
   cp /srv/hibou/hibou-ca.crt "/etc/docker/certs.d/forge.$DOMAINE/ca.crt"
   local jeton
-  jeton=$(curl -fsS -u "$HIBOU_ADMIN_NOM:$HIBOU_ADMIN_MDP" -H 'Content-Type: application/json' -X POST \
+  jeton=$(curl -fsS -K <(config_curl "$HIBOU_ADMIN_NOM" "$HIBOU_ADMIN_MDP") -H 'Content-Type: application/json' -X POST \
     "http://127.0.0.1:3000/api/v1/users/$HIBOU_ADMIN_NOM/tokens" \
     -d "{\"name\":\"miroir-$(date +%Y%m%d%H%M%S)\",\"scopes\":[\"write:package\",\"write:repository\",\"write:organization\"]}" | jq -r .sha1) \
     || erreur "Forgejo refuse de créer le jeton d’import." "Vérifie que forge est configurée (hibou configurer)."
@@ -3024,8 +3257,8 @@ importer_miroir() {  # bundle [forcer]
     hibou/miroir:actuel push --dir /m --url http://forgejo:3000 --owner hibou \
     --user "$HIBOU_ADMIN_NOM" --password "$HIBOU_ADMIN_MDP" --token "$jeton" --registry "forge.$DOMAINE" \
     || { ok=0; note "Une partie du miroir n’est pas passée : relis les lignes « ÉCHEC » ci-dessus, puis relance « hibou miroir »."; }
-  curl -fsS -u "$HIBOU_ADMIN_NOM:$HIBOU_ADMIN_MDP" -X DELETE \
-    "http://127.0.0.1:3000/api/v1/users/$HIBOU_ADMIN_NOM/tokens/$(curl -fsS -u "$HIBOU_ADMIN_NOM:$HIBOU_ADMIN_MDP" \
+  curl -fsS -K <(config_curl "$HIBOU_ADMIN_NOM" "$HIBOU_ADMIN_MDP") -X DELETE \
+    "http://127.0.0.1:3000/api/v1/users/$HIBOU_ADMIN_NOM/tokens/$(curl -fsS -K <(config_curl "$HIBOU_ADMIN_NOM" "$HIBOU_ADMIN_MDP") \
     "http://127.0.0.1:3000/api/v1/users/$HIBOU_ADMIN_NOM/tokens" | jq -r '[.[] | select(.name | startswith("miroir-"))] | last | .id')" >/dev/null 2>&1 || true
   if (( ok )); then
     install -d /srv/hibou/etat; printf '%s' "$empreinte" > /srv/hibou/etat/miroir.empreinte
@@ -3077,6 +3310,152 @@ EOF
   chmod 644 /srv/hibou/AGENTS.md
 }
 
+tutoiement_owui() {  # $1 bundle. N20 : textes français d’Open WebUI au tutoiement (morceau fr-FR réécrit, monté à sa place)
+  local t="$1/amorces/open-webui/tutoiement-fr.json" d=/srv/hibou/owui-fr r
+  install -d "$d"; rm -f "$d/chemin"
+  [[ -f "$t" ]] || return 0
+  # shortcut: dépend de l’organisation du build d’Open WebUI 0.13 (chargeur des langues, littéraux JS). Texte inconnu : laissé tel quel.
+  r=$(docker run --rm -i --network none --entrypoint python3 -v "$t:/t.json:ro" -v "$d:/o" "${IMAGES[open-webui]}" - <<'PY'
+import glob, json, re
+racine = "/app/build/_app/immutable/chunks/"
+nom = None
+for f in glob.glob(racine + "*.js"):
+    m = re.search(r'"\./locales/fr-FR/translation\.json":\(\)=>\w+\(\(\)=>import\("\./([\w-]+\.js)"\)', open(f, encoding="utf-8").read())
+    if m: nom = m.group(1); break
+if not nom:
+    print("introuvable"); raise SystemExit
+s = open(racine + nom, encoding="utf-8").read()
+n = 0
+for a, b in json.load(open("/t.json", encoding="utf-8")).items():
+    for f, g in ((json.dumps(a, ensure_ascii=False), json.dumps(b, ensure_ascii=False)),
+                 ("'" + a.replace("\\", "\\\\").replace("'", "\\'") + "'", "'" + b.replace("\\", "\\\\").replace("'", "\\'") + "'")):
+        if f in s: s = s.replace(f, g); n += 1; break
+open("/o/" + nom, "w", encoding="utf-8").write(s)
+open("/o/chemin", "w").write(nom)
+print(n)
+PY
+  ) || r=""
+  case "$r" in
+    ''|introuvable) rm -f "$d/chemin"; note "Tutoiement d’Open WebUI non appliqué (langue fr-FR introuvable dans cette version) : textes d’origine." ;;
+    *) note "Open WebUI au tutoiement : $r textes sur $(jq length "$t")." ;;
+  esac
+}
+saisie_brute_owui() {  # B123 : champ de saisie du chat sans typographie automatique (« -- » devenait « — », « -> » « → », guillemets courbes)
+  local d=/srv/hibou/owui-saisie r
+  install -d "$d"; rm -f "$d/chemin"
+  # shortcut: dépend du build d’Open WebUI 0.13 (extension TipTap « typography » dans un morceau JS). Introuvable : note, saisie d’origine.
+  r=$(docker run --rm -i --network none --entrypoint python3 -v "$d:/o" "${IMAGES[open-webui]}" - <<'PY'
+import glob
+racine = "/app/build/_app/immutable/chunks/"
+for f in sorted(glob.glob(racine + "*.js")):
+    s = open(f, encoding="utf-8").read()
+    i = s.find('name:"typography",')
+    if i < 0: continue
+    j = s.find("addInputRules(){", i)
+    if j < 0 or j - i > 3000: continue
+    j += len("addInputRules(){")
+    nom = f[len(racine):]
+    open("/o/" + nom, "w", encoding="utf-8").write(s[:j] + "return[];" + s[j:])
+    open("/o/chemin", "w").write(nom)
+    print(nom); break
+else:
+    print("introuvable")
+PY
+  ) || r=""
+  case "$r" in
+    ''|introuvable) rm -f "$d/chemin"; note "Saisie du chat : typographie automatique laissée telle quelle (extension introuvable dans cette version)." ;;
+  esac
+}
+montage_saisie() {  # ligne de montage du morceau sans typographie automatique, si saisie_brute_owui l’a produit
+  [[ -s /srv/hibou/owui-saisie/chemin ]] || return 0
+  local n; n=$(< /srv/hibou/owui-saisie/chemin)
+  printf '      - /srv/hibou/owui-saisie/%s:/app/build/_app/immutable/chunks/%s:ro\n' "$n" "$n"
+}
+montage_tutoiement() {  # ligne de montage du morceau fr-FR tutoyé, si tutoiement_owui l’a produit
+  [[ -s /srv/hibou/owui-fr/chemin ]] || return 0
+  local n; n=$(< /srv/hibou/owui-fr/chemin)
+  printf '      - /srv/hibou/owui-fr/%s:/app/build/_app/immutable/chunks/%s:ro\n' "$n" "$n"
+}
+page_accueil() {  # accueil.<domaine> : services, certificat de l’autorité interne, notifications (N16)
+  local d=/srv/hibou/charte/caddy/accueil empreinte s
+  install -d "$d"
+  cp /srv/hibou/hibou-ca.crt "$d/hibou-ca.crt"
+  empreinte=$(openssl x509 -noout -fingerprint -sha256 -in "$d/hibou-ca.crt" | cut -d= -f2)
+  tuile() { printf '<a class="tuile" href="https://%s.%s/"><strong>%s</strong><span>%s</span></a>\n' "$1" "$DOMAINE" "$2" "$3"; }
+  {
+    cat <<HTML
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hibou · Accueil</title>
+<style>
+$(cat /srv/hibou/charte/caddy/polices.css)
+:root { --fond: #0F1420; --surface: #171E2D; --filet: #2F3B52; --texte: #E9E4D8; --texte-doux: #8A93A6; --accent: #F2B544; }
+body { margin: 0; background: var(--fond); color: var(--texte); font: 16px/1.55 Inter, system-ui, sans-serif; }
+main { max-width: 60rem; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+header { display: flex; align-items: center; gap: 1rem; }
+header svg { width: 64px; height: 64px; }
+h1 { font: 600 2.4rem/1.1 Fraunces, Georgia, serif; margin: 0; }
+h2 { font: 600 1.4rem/1.2 Fraunces, Georgia, serif; margin: 2.5rem 0 1rem; }
+p, li { color: var(--texte-doux); }
+.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; }
+.tuile { display: block; padding: 1.1rem 1.2rem; background: var(--surface); border: 1px solid var(--filet); border-radius: 14px; color: var(--texte); text-decoration: none; }
+.tuile:hover, .tuile:focus { border-color: var(--accent); outline: none; }
+.tuile strong { display: block; font-size: 1.1rem; margin-bottom: .3rem; }
+.tuile span { color: var(--texte-doux); font-size: .95rem; }
+code { font-family: "JetBrains Mono", monospace; color: var(--accent); word-break: break-all; }
+.bouton { display: inline-block; padding: .6rem 1.1rem; border-radius: 10px; background: var(--accent); color: var(--fond); font-weight: 600; text-decoration: none; }
+details { background: var(--surface); border: 1px solid var(--filet); border-radius: 10px; padding: .7rem 1rem; margin: .5rem 0; }
+summary { cursor: pointer; color: var(--texte); }
+</style>
+</head>
+<body><main>
+<header><span aria-hidden="true">$(cat /srv/hibou/charte/caddy/symbole-sur-nuit.svg)</span><div><h1>Hibou</h1><p>Les outils de l’équipe, hébergés ici, sans Internet. Connexion avec ton compte Forgejo.</p></div></header>
+<h2>Services</h2>
+<div class="grille">
+HTML
+    tuile chat "Chat" "Assistant Hibou : rédiger, publier la documentation, répondre avec ses sources, exporter."
+    deploie dev && tuile code "Agent de code" "Ton espace OpenCode : il écrit le code, lance les tests et ouvre les pull requests."
+    tuile docs "Documentation" "La documentation validée de l’équipe."
+    tuile forge "Forge" "Dépôts, tickets, pull requests, paquets. C’est aussi là que tu gères ton compte."
+    cat <<HTML
+</div>
+<h2>Administration</h2>
+<div class="grille">
+HTML
+    tuile supervision "Supervision" "Grafana : machines, cartes, modèles, évaluations."
+    tuile etat "Page d’état" "Disponibilité de chaque service."
+    printf '<a class="tuile" href="https://alertes.%s/hibou"><strong>Alertes</strong><span>Alertes des serveurs (administrateurs).</span></a>\n' "$DOMAINE"
+    cat <<HTML
+</div>
+<h2>Certificat de Hibou</h2>
+<p>Les sites de Hibou sont signés par une autorité interne. Installe son certificat une fois sur chaque poste et téléphone :
+le navigateur ne signale plus de site « non sécurisé ».</p>
+<p><a class="bouton" href="/hibou-ca.crt" download>Télécharger le certificat</a></p>
+<p>Empreinte SHA-256, à comparer avec celle que montre ton système : <code>$empreinte</code></p>
+<details><summary>Windows</summary><p>Ouvrir le fichier, « Installer le certificat », « Ordinateur local », puis « Placer tous les certificats dans le magasin suivant » :
+« Autorités de certification racines de confiance ».</p></details>
+<details><summary>macOS</summary><p>Ouvrir le fichier, l’ajouter au trousseau « Système », l’ouvrir dans Trousseaux d’accès, puis « Se fier » : « Toujours approuver ».</p></details>
+<details><summary>Linux (Debian, Ubuntu)</summary><p><code>sudo cp hibou-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates</code></p></details>
+<details><summary>Firefox (tous systèmes)</summary><p>Paramètres, « Vie privée et sécurité », « Afficher les certificats », onglet « Autorités », « Importer »,
+puis cocher « Confirmer cette AC pour identifier des sites web ».</p></details>
+<details><summary>Android</summary><p>Paramètres, « Sécurité », « Chiffrement et identifiants », « Installer un certificat », « Certificat CA ».</p></details>
+<details><summary>iPhone, iPad</summary><p>Ouvrir le lien dans Safari, puis Réglages, « Profil téléchargé », « Installer ».
+Ensuite Réglages, « Général », « Informations », « Réglages des certificats » : activer Hibou.</p></details>
+<h2>Notifications</h2>
+<p>Pull requests à relire, relecture prête : abonne-toi au sujet <code>hibou-pr</code>.</p>
+<ul>
+<li>Dans le navigateur : <a href="https://alertes.$DOMAINE/hibou-pr" style="color: var(--accent)">alertes.$DOMAINE/hibou-pr</a>, puis « S’abonner ».</li>
+<li>Sur téléphone : application ntfy, serveur <code>https://alertes.$DOMAINE</code>, sujet <code>hibou-pr</code> (certificat installé d’abord).</li>
+</ul>
+</main></body>
+</html>
+HTML
+  } > "$d/index.html.n" && mv "$d/index.html.n" "$d/index.html"
+  chmod -R a+rX "$d"
+}
+
 page_erreur() {  # gabarit Caddy (templates) avec les jetons, polices et symbole de la charte
   install -d /srv/hibou/charte/caddy
   # Tout est intégré à la page : en cas d’erreur, les autres chemins partent vers le service en panne.
@@ -3118,6 +3497,96 @@ HTML
 }
 
 # Évaluation : copie locale de l’outil, minuterie hebdomadaire, tableau Grafana et alertes.
+# Couleurs des serveurs dans Grafana (doc ambre, dev bleu) et panneaux répétés par serveur déployé ($srv, « SRV » dans l'expression).
+JQ_TEINTES='
+  def couleur(s): {doc: "#F2B544", dev: "#6FA8F5"}[s] // "#8A93A6";
+  # Teintes nettement différentes, chaudes pour doc, froides pour dev : la première est la couleur du serveur.
+  def teintes(s): {doc: ["#F2B544", "#F0876B", "#E46FB8", "#E8E07A", "#FF9442", "#C08552"],
+                   dev: ["#6FA8F5", "#5CC8B8", "#A78BFA", "#7BD389", "#67D4F0", "#8F9BFF"]}[s] // ["#8A93A6"];
+  # Une teinte par nom (modèle, famille) dans un panneau du serveur s ; « NOM » dans le motif est remplacé par le nom.
+  def nuancier(s; noms; motif): [noms | to_entries[] | (teintes(s) as $t | $t[.key % ($t | length)]) as $c |
+      .value as $v | {matcher: {id: "byRegexp", options: (motif | gsub("NOM"; $v))}, properties: [{id: "color", value: {mode: "fixed", fixedColor: $c}}]}];
+  def serveur_du_panneau: .title | split(" · ") | last;
+'
+JQ_COULEURS="$JQ_TEINTES"'
+  def par_nom(debut): [$srv[] | {matcher: {id: "byRegexp", options: "\(debut)\(.)( ·.*)?$"},
+      properties: [{id: "color", value: {mode: "fixed", fixedColor: couleur(.)}}]}];
+  def par_serveur(y; h; titre; type; expr; leg; c; opts):
+    ($srv | length) as $n | (24 / ([$n, 1] | max) | floor) as $w | $srv | to_entries[] | .key as $i | .value |
+    {type: type, title: titre, datasource: $ds, gridPos: {x: ($i * $w), y: y, w: $w, h: h},
+     targets: [. as $s | {expr: (expr | gsub("SRV"; $s)), legendFormat: leg, refId: "A"}],
+     options: opts, fieldConfig: {defaults: {color: c}}};
+'
+
+tableau_llm() {
+  # Couleur fixe par serveur (doc ambre, dev bleu) ; un panneau par serveur pour les séries par modèle ou par personne,
+  # chaque série d'un panneau avec sa propre couleur, liée à son nom.
+  local ds='{"type":"prometheus","uid":"prometheus"}' srv mod r
+  srv=$(roles_ia | jq -R . | jq -cs .)
+  mod=$(for r in $(roles_ia); do modeles_du_role "$r" | jq -R . | jq -cs --arg r "$r" '{($r): .}'; done | jq -cs 'add // {}')
+  jq -n --argjson ds "$ds" --argjson srv "$srv" --argjson mod "$mod" "$JQ_COULEURS"'
+  def ts(t; y; e; leg; c): par_serveur(y; 8; "\(t) · \(.)"; "timeseries"; e; leg; c; {});
+  def par_modele: serveur_du_panneau as $s | .fieldConfig.overrides = nuancier($s; $mod[$s] // []; "^NOM$");
+  def bg(t; y; e; leg; extra): par_serveur(y; 8; "\(t) · \(.)"; "bargauge"; e; leg;
+      {mode: "fixed", fixedColor: couleur(.)}; {orientation: "horizontal", displayMode: "basic"}) | .fieldConfig.defaults += extra;
+  {
+    uid: "hibou-llm", title: "Hibou · LLM en direct", timezone: "browser", schemaVersion: 39,
+    time: {from: "now-6h", to: "now"}, refresh: "15s",
+    description: "doc en ambre, dev en bleu.",
+    panels: ([
+      {id: 1, type: "table", title: "Modèles chargés", datasource: $ds, gridPos: {x: 0, y: 0, w: 8, h: 7},
+       targets: [{expr: "hibou_llm_charge == 1", format: "table", instant: true, refId: "A"}],
+       transformations: [{id: "organize", options: {excludeByName: {Time: true, Value: true, __name__: true, instance: true, job: true}}}]},
+      {id: 2, type: "stat", title: "En file d’attente", datasource: $ds, gridPos: {x: 8, y: 0, w: 8, h: 7},
+       targets: [{expr: "sum by (serveur) (hibou_llm_en_attente)", legendFormat: "{{serveur}}", refId: "A"}],
+       fieldConfig: {defaults: {thresholds: {mode: "absolute", steps: [{color: "#5CC8B8", value: null}, {color: "#F0876B", value: 1}]}}}},
+      {id: 3, type: "bargauge", title: "Contexte utilisé (dernière requête)", datasource: $ds, gridPos: {x: 16, y: 0, w: 8, h: 7},
+       targets: [{expr: "hibou_llm_contexte_utilise / hibou_llm_contexte_max", legendFormat: "{{serveur}} · {{modele}}", refId: "A"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
+         steps: [{color: "#5CC8B8", value: null}, {color: "#8A93A6", value: 0.7}, {color: "#F0876B", value: 0.9}]}}}}
+    ]
+    + [ts("Génération (tokens/s)"; 7; "sum by (modele) (rate(hibou_llm_tokens_generes_total{serveur=\"SRV\"}[5m])) / sum by (modele) (rate(hibou_llm_generation_secondes_total{serveur=\"SRV\"}[5m]))"; "{{modele}}"; {mode: "fixed", fixedColor: couleur(.)}) | par_modele]
+    + [ts("Lecture du prompt (tokens/s)"; 15; "sum by (modele) (rate(hibou_llm_tokens_prompt_total{serveur=\"SRV\"}[5m])) / sum by (modele) (rate(hibou_llm_prompt_secondes_total{serveur=\"SRV\"}[5m]))"; "{{modele}}"; {mode: "fixed", fixedColor: couleur(.)}) | par_modele]
+    + [ts("Attente moyenne avant réponse, par utilisateur (s)"; 23; "sum by (utilisateur) (rate(hibou_llm_attente_secondes_total{serveur=\"SRV\"}[15m])) / sum by (utilisateur) (rate(hibou_llm_requetes_total{serveur=\"SRV\"}[15m]))"; "{{utilisateur}}"; {mode: "palette-classic-by-name"}) | .fieldConfig.defaults.unit = "s"]
+    + [bg("Requêtes sur 24 h, par utilisateur"; 31; "sum by (utilisateur) (increase(hibou_llm_requetes_total{serveur=\"SRV\"}[24h]))"; "{{utilisateur}}"; {decimals: 0})]
+    + [{type: "row", title: "Usage par personne (dimensionnement des cartes)", collapsed: false, gridPos: {x: 0, y: 39, w: 24, h: 1}, panels: []}]
+    + [bg("Tokens générés sur 7 jours, par personne"; 40; "sum by (utilisateur) (increase(hibou_llm_tokens_generes_total{serveur=\"SRV\"}[7d]))"; "{{utilisateur}}"; {decimals: 0, unit: "short"})]
+    + [bg("Tokens lus (prompts) sur 7 jours, par personne"; 48; "sum by (utilisateur) (increase(hibou_llm_tokens_prompt_total{serveur=\"SRV\"}[7d]))"; "{{utilisateur}}"; {decimals: 0, unit: "short"})]
+    + [{type: "timeseries", title: "Tokens générés par heure, par personne (tous serveurs)", datasource: $ds, gridPos: {x: 0, y: 56, w: 24, h: 8},
+       targets: [{expr: "sum by (utilisateur) (increase(hibou_llm_tokens_generes_total[1h]))", legendFormat: "{{utilisateur}}", refId: "A"}],
+       fieldConfig: {defaults: {unit: "short", color: {mode: "palette-classic-by-name"}, custom: {drawStyle: "bars", fillOpacity: 60}}}}]
+    ) | to_entries | map(.value + {id: (.key + 1)})
+  }'
+}
+tableau_evaluation() {
+  local ds='{"type":"prometheus","uid":"prometheus"}' srv
+  srv=$(roles_ia | jq -R . | jq -cs .)
+  jq -n --argjson ds "$ds" --argjson srv "$srv" "$JQ_COULEURS"'{
+    uid: "hibou-eval", title: "Hibou · Évaluation des modèles", timezone: "browser", schemaVersion: 39,
+    time: {from: "now-90d", to: "now"}, refresh: "5m",
+    description: "doc en ambre, dev en bleu.",
+    panels: ([
+      {type: "bargauge", title: "Tâches réussies", datasource: $ds, gridPos: {x: 0, y: 0, w: 12, h: 10},
+       targets: [{expr: "hibou_eval_score", legendFormat: "{{serveur}} · {{modele}} · {{famille}}", refId: "A"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
+         steps: [{color: "#F0876B", value: null}, {color: "#8A93A6", value: 0.5}, {color: "#5CC8B8", value: 0.8}]}}}},
+      {type: "bargauge", title: "Vitesse (tokens/s)", datasource: $ds, gridPos: {x: 12, y: 0, w: 12, h: 10},
+       targets: [{expr: "hibou_eval_tokens_par_seconde", legendFormat: "{{serveur}} · {{modele}} · {{famille}}", refId: "A"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "none", color: {mode: "fixed", fixedColor: "#8A93A6"}}, overrides: par_nom("^")}}
+    ]
+    + [par_serveur(10; 9; "Évolution des scores · \(.)"; "timeseries"; "hibou_eval_score{serveur=\"SRV\"}"; "{{modele}} · {{famille}}";
+        {mode: "fixed", fixedColor: couleur(.)}; {}) | .fieldConfig.defaults += {unit: "percentunit", min: 0, max: 1}
+        | serveur_du_panneau as $s | .fieldConfig.overrides = nuancier($s; {doc: ["doc", "vision", "code"], dev: ["code", "vision", "doc"]}[$s] // []; "^.* · NOM$")]
+    + [{type: "stat", title: "Dernière évaluation (jours)", datasource: $ds, gridPos: {x: 0, y: 19, w: 24, h: 5},
+       targets: [{expr: "(time() - hibou_eval_derniere_timestamp) / 86400", legendFormat: "{{serveur}}", refId: "A"}],
+       fieldConfig: {defaults: {decimals: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}, overrides: par_nom("^")}}]
+    ) | to_entries | map(.value + {id: (.key + 1)})
+  }'
+}
+
 supervision_evaluation() {
   install -d /usr/local/lib/hibou
   rsync -a "$ICI_HIBOU/hibou" "$ICI_HIBOU/config.env" /usr/local/lib/hibou/
@@ -3146,32 +3615,18 @@ EOF
         expr: hibou_eval_score < 0.5
         for: 1h
         annotations: { resume: "{{ $labels.modele }} ({{ $labels.serveur }}) ne réussit que {{ $value | humanizePercentage }} des tâches {{ $labels.famille }}. Compare avec l’évaluation précédente dans hibou-eval." }
+      - alert: ModelesEnRecul
+        expr: hibou_eval_recul == 1
+        annotations: { resume: "Depuis son dernier changement de modèle, le serveur {{ $labels.serveur }} fait nettement moins bien qu’avant. Sur son hôte Proxmox : hibou revenir-modeles {{ $labels.serveur }}." }
+      - alert: ControleEnEchec
+        expr: hibou_controles{etat="echec"} > 0
+        annotations: { resume: "hibou {{ $labels.type }} sur {{ $labels.machine }} : {{ $value }} contrôle(s) en échec. Détail dans Grafana (Vue d’ensemble) et dans /root/hibou-{{ $labels.type }}-*.txt de l’hôte." }
       - alert: EvaluationAncienne
         expr: time() - hibou_eval_derniere_timestamp > 8 * 86400
         for: 1h
         annotations: { resume: "Le serveur {{ $labels.serveur }} n’a pas été évalué depuis plus de 8 jours. Regarde : journalctl -u hibou-eval." }
 EOF
-  local panneau='{"type":"prometheus","uid":"prometheus"}'
-  jq -n --argjson ds "$panneau" '{
-    uid: "hibou-eval", title: "Hibou · Évaluation des modèles", timezone: "browser", schemaVersion: 39,
-    time: {from: "now-90d", to: "now"}, refresh: "5m",
-    panels: [
-      {id: 1, type: "bargauge", title: "Tâches réussies", datasource: $ds, gridPos: {x: 0, y: 0, w: 12, h: 10},
-       targets: [{expr: "hibou_eval_score", legendFormat: "{{serveur}} · {{modele}} · {{famille}}", refId: "A"}],
-       options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
-         steps: [{color: "#F0876B", value: null}, {color: "#F2B544", value: 0.5}, {color: "#5CC8B8", value: 0.8}]}}}},
-      {id: 2, type: "bargauge", title: "Vitesse (tokens/s)", datasource: $ds, gridPos: {x: 12, y: 0, w: 12, h: 10},
-       targets: [{expr: "hibou_eval_tokens_par_seconde", legendFormat: "{{serveur}} · {{modele}} · {{famille}}", refId: "A"}],
-       options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {unit: "none", color: {mode: "fixed", fixedColor: "#F2B544"}}}},
-      {id: 3, type: "timeseries", title: "Évolution des scores", datasource: $ds, gridPos: {x: 0, y: 10, w: 18, h: 9},
-       targets: [{expr: "hibou_eval_score", legendFormat: "{{serveur}} · {{modele}} · {{famille}}", refId: "A"}],
-       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}},
-      {id: 4, type: "stat", title: "Dernière évaluation (jours)", datasource: $ds, gridPos: {x: 18, y: 10, w: 6, h: 9},
-       targets: [{expr: "(time() - hibou_eval_derniere_timestamp) / 86400", legendFormat: "{{serveur}}", refId: "A"}],
-       fieldConfig: {defaults: {decimals: 1, color: {mode: "fixed", fixedColor: "#5CC8B8"}}}}
-    ]}' > /srv/supervision/grafana/dashboards/evaluation.json
+  tableau_evaluation > /srv/supervision/grafana/dashboards/evaluation.json
   fait "Évaluation chaque dimanche à 4 h, tableau « Hibou · Évaluation des modèles » et alertes en place."
   supervision_llm
 }
@@ -3193,47 +3648,7 @@ supervision_llm() {
         for: 1m
         annotations: { resume: "{{ $labels.modele }} ({{ $labels.serveur }}) a utilisé {{ $value | humanizePercentage }} de son contexte. Au-delà, le début de la conversation est perdu : ouvre une nouvelle conversation." }
 EOF
-  local ds='{"type":"prometheus","uid":"prometheus"}' leg='{{serveur}} · {{modele}}'
-  jq -n --argjson ds "$ds" --arg leg "$leg" '{
-    uid: "hibou-llm", title: "Hibou · LLM en direct", timezone: "browser", schemaVersion: 39,
-    time: {from: "now-6h", to: "now"}, refresh: "15s",
-    panels: [
-      {id: 1, type: "table", title: "Modèles chargés", datasource: $ds, gridPos: {x: 0, y: 0, w: 8, h: 7},
-       targets: [{expr: "hibou_llm_charge == 1", format: "table", instant: true, refId: "A"}],
-       transformations: [{id: "organize", options: {excludeByName: {Time: true, Value: true, __name__: true, instance: true, job: true}}}]},
-      {id: 2, type: "stat", title: "En file d’attente", datasource: $ds, gridPos: {x: 8, y: 0, w: 8, h: 7},
-       targets: [{expr: "sum by (serveur) (hibou_llm_en_attente)", legendFormat: "{{serveur}}", refId: "A"}],
-       fieldConfig: {defaults: {thresholds: {mode: "absolute", steps: [{color: "#5CC8B8", value: null}, {color: "#F2B544", value: 1}]}}}},
-      {id: 3, type: "bargauge", title: "Contexte utilisé (dernière requête)", datasource: $ds, gridPos: {x: 16, y: 0, w: 8, h: 7},
-       targets: [{expr: "hibou_llm_contexte_utilise / hibou_llm_contexte_max", legendFormat: $leg, refId: "A"}],
-       options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
-         steps: [{color: "#5CC8B8", value: null}, {color: "#F2B544", value: 0.7}, {color: "#F0876B", value: 0.9}]}}}},
-      {id: 4, type: "timeseries", title: "Génération (tokens/s)", datasource: $ds, gridPos: {x: 0, y: 7, w: 12, h: 8},
-       targets: [{expr: "sum by (serveur, modele) (rate(hibou_llm_tokens_generes_total[5m])) / sum by (serveur, modele) (rate(hibou_llm_generation_secondes_total[5m]))", legendFormat: $leg, refId: "A"}],
-       fieldConfig: {defaults: {color: {mode: "palette-classic"}}}},
-      {id: 5, type: "timeseries", title: "Lecture du prompt (tokens/s)", datasource: $ds, gridPos: {x: 12, y: 7, w: 12, h: 8},
-       targets: [{expr: "sum by (serveur, modele) (rate(hibou_llm_tokens_prompt_total[5m])) / sum by (serveur, modele) (rate(hibou_llm_prompt_secondes_total[5m]))", legendFormat: $leg, refId: "A"}]},
-      {id: 6, type: "timeseries", title: "Attente moyenne avant réponse, par utilisateur (s)", datasource: $ds, gridPos: {x: 0, y: 15, w: 12, h: 8},
-       targets: [{expr: "sum by (serveur, utilisateur) (rate(hibou_llm_attente_secondes_total[15m])) / sum by (serveur, utilisateur) (rate(hibou_llm_requetes_total[15m]))", legendFormat: "{{serveur}} · {{utilisateur}}", refId: "A"}],
-       fieldConfig: {defaults: {unit: "s"}}},
-      {id: 7, type: "bargauge", title: "Requêtes sur 24 h, par utilisateur", datasource: $ds, gridPos: {x: 12, y: 15, w: 12, h: 8},
-       targets: [{expr: "sum by (serveur, utilisateur) (increase(hibou_llm_requetes_total[24h]))", legendFormat: "{{serveur}} · {{utilisateur}}", refId: "A"}],
-       options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {decimals: 0, color: {mode: "fixed", fixedColor: "#F2B544"}}}},
-      {id: 8, type: "row", title: "Usage par personne (dimensionnement des cartes)", collapsed: false, gridPos: {x: 0, y: 23, w: 24, h: 1}, panels: []},
-      {id: 9, type: "bargauge", title: "Tokens générés sur 7 jours, par personne", datasource: $ds, gridPos: {x: 0, y: 24, w: 12, h: 8},
-       targets: [{expr: "sum by (serveur, utilisateur) (increase(hibou_llm_tokens_generes_total[7d]))", legendFormat: "{{serveur}} · {{utilisateur}}", refId: "A"}],
-       options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {decimals: 0, unit: "short", color: {mode: "fixed", fixedColor: "#F2B544"}}}},
-      {id: 10, type: "bargauge", title: "Tokens lus (prompts) sur 7 jours, par personne", datasource: $ds, gridPos: {x: 12, y: 24, w: 12, h: 8},
-       targets: [{expr: "sum by (serveur, utilisateur) (increase(hibou_llm_tokens_prompt_total[7d]))", legendFormat: "{{serveur}} · {{utilisateur}}", refId: "A"}],
-       options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {decimals: 0, unit: "short", color: {mode: "fixed", fixedColor: "#5CC8B8"}}}},
-      {id: 11, type: "timeseries", title: "Tokens générés par heure, par personne", datasource: $ds, gridPos: {x: 0, y: 32, w: 24, h: 8},
-       targets: [{expr: "sum by (utilisateur) (increase(hibou_llm_tokens_generes_total[1h]))", legendFormat: "{{utilisateur}}", refId: "A"}],
-       fieldConfig: {defaults: {unit: "short", custom: {drawStyle: "bars", fillOpacity: 60}}}}
-    ]}' > /srv/supervision/grafana/dashboards/llm.json
+  tableau_llm > /srv/supervision/grafana/dashboards/llm.json
   fait "Tableau « Hibou · LLM en direct » et alertes d’attente et de contexte en place."
 }
 
@@ -3258,9 +3673,9 @@ evaluer() {  # doc|dev|tout [dossier] — serveurs déployés seulement
     ip="HIBOU_IP_${role^^}"
     etape "Évaluation du serveur $role : ${modeles[*]} ($familles)"
     # Clé de service d’Open WebUI : dernier rang, l’évaluation passe toujours après les utilisateurs.
-    (cd "$travail" && python3 evaluer.py --api "http://${!ip}:8080/v1" --cle "$(cat /srv/hibou/secrets/cle-eval)" \
+    (cd "$travail" && python3 evaluer.py --api "http://${!ip}:8080/v1" --cle-fichier /srv/hibou/secrets/cle-eval \
       --modeles "$(IFS=,; echo "${modeles[*]}")" --familles "$familles" --reference "$PRINCIPAL" \
-      --serveur "$role" --metriques "/srv/supervision/metriques/eval-$role.prom") \
+      --serveur "$role" --metriques "/srv/supervision/metriques/eval-$role.prom" --historique "$travail/historique.json") \
       || note "L’évaluation de $role s’est arrêtée ; les résultats partiels sont dans $travail/resultats."
   done
   fait "Résultats dans $travail/resultats (CSV et réponses brutes), scores dans https://supervision.$DOMAINE"
@@ -3321,6 +3736,72 @@ utilisateurs_dev() {  # « nom courriel clé » pour chaque utilisateur de l’�
   return 0
 }
 
+# N19 : comptes créés dans Forgejo, sans passer par « hibou comptes » sur l’hôte. L’administrateur crée la personne dans Forgejo et
+# l’ajoute à l’équipe dev : en 5 minutes au plus, forge lui donne son instance OpenCode (clé de service d’OpenCode, donc rang des
+# développeurs) et prévient les administrateurs. Le chat marchait déjà (connexion par Forgejo, rang « service »). La liste du
+# bundle reste la référence : rang précis, clé personnelle, retrait par « hibou comptes ».
+comptes_forgejo_sync() {
+  install -d -m 755 /srv/hibou/caddy-comptes
+  [[ -f /srv/hibou/caddy-comptes/vide.caddy ]] || echo "# routes des comptes créés dans Forgejo (hibou-comptes-forgejo)" > /srv/hibou/caddy-comptes/vide.caddy
+  [[ -f /srv/forgejo/compose.comptes.yaml ]] || echo "services: {}" > /srv/forgejo/compose.comptes.yaml
+  local u nom; for u in "${HIBOU_UTILISATEURS[@]}"; do echo "${u%%|*}"; done > /srv/hibou/utilisateurs-bundle.txt
+  service_opencode_un @NOM@ @COURRIEL@ > /srv/hibou/opencode-service.tpl
+  if deploie dev; then
+    local j; j=$(jeton_neuf "$ADMIN" comptes '["read:organization","read:user"]') || { note "Comptes créés dans Forgejo : jeton impossible, synchronisation coupée."; return 0; }
+    ( umask 077; printf 'JETON=%s\n' "$j" > /srv/hibou/comptes.env )
+  else rm -f /srv/hibou/comptes.env; fi
+  cat > /usr/local/bin/hibou-comptes-forgejo <<'SH'
+#!/bin/bash
+# Membres de l’équipe dev créés dans Forgejo (hors liste du bundle) : instance OpenCode et route, ajoutées ou retirées.
+set -euo pipefail
+[[ -f /srv/hibou/comptes.env ]] || exit 0
+. /srv/hibou/comptes.env
+api() { curl -fsS -m 20 -H "Authorization: token $JETON" "http://127.0.0.1:3000/api/v1$1"; }
+equipe=$(api "/orgs/hibou/teams/search?q=dev" | jq -r '.data[] | select(.name == "dev") | .id')
+connus=$(cat /srv/hibou/utilisateurs-bundle.txt 2>/dev/null || true)
+membres=$(api "/teams/$equipe/members?limit=500" | jq -r --arg c "$connus" '($c | split("\n")) as $k | .[]
+  | select((.login | test("^(essai-|hibou-)") | not) and (.is_admin | not) and ([.login] | inside($k) | not)) | "\(.login) \(.email)"')
+compose=$(mktemp); routes=$(mktemp)
+echo "services:" > "$compose"; n=0
+while read -r nom mail; do
+  [[ -n "$nom" && "$nom" =~ ^[A-Za-z0-9._-]+$ ]] || continue
+  install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
+  install -m 644 /srv/hibou/opencode.json "/srv/hibou/opencode/$nom.json"
+  sed -e "s/@NOM@/$nom/g" -e "s/@COURRIEL@/$mail/g" /srv/hibou/opencode-service.tpl >> "$compose"
+  printf '@%s header X-Auth-Request-Email %s\nreverse_proxy @%s opencode-%s:4096\n' "$nom" "$mail" "$nom" "$nom" >> "$routes"
+  n=$((n + 1))
+done <<< "$membres"
+(( n )) || echo "services: {}" > "$compose"
+avant=$({ cat /srv/forgejo/compose.comptes.yaml /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null || true; } | sha256sum)
+nouveaux=$(comm -13 <(sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null | sort) <(sed -n 's/^@\([^ ]*\) header.*/\1/p' "$routes" | sort) | tr '\n' ' ')
+install -m 600 "$compose" /srv/forgejo/compose.comptes.yaml; install -m 644 "$routes" /srv/hibou/caddy-comptes/comptes.caddy; rm -f "$compose" "$routes"
+[[ "$(cat /srv/forgejo/compose.comptes.yaml /srv/hibou/caddy-comptes/comptes.caddy | sha256sum)" != "$avant" ]] || exit 0
+(cd /srv/forgejo && docker compose up -d --quiet-pull --remove-orphans >/dev/null 2>&1)
+docker exec hibou-forge-caddy-1 caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
+[[ -z "${nouveaux// }" ]] || docker exec hibou-forge-ntfy-1 ntfy publish --quiet --title "Hibou · comptes" http://localhost/hibou \
+  "Espace OpenCode créé pour : $nouveaux(créé dans Forgejo, équipe dev). Rang et clé personnelle : hibou comptes sur l’hôte." >/dev/null 2>&1 || true
+SH
+  chmod 755 /usr/local/bin/hibou-comptes-forgejo
+  cat > /etc/systemd/system/hibou-comptes-forgejo.service <<'U'
+[Unit]
+Description=Hibou : comptes créés dans Forgejo (instances OpenCode)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-comptes-forgejo
+U
+  cat > /etc/systemd/system/hibou-comptes-forgejo.timer <<'U'
+[Unit]
+Description=Hibou : comptes créés dans Forgejo, toutes les 5 minutes
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload; systemctl enable --now hibou-comptes-forgejo.timer >/dev/null 2>&1
+  systemctl start hibou-comptes-forgejo.service || note "Comptes créés dans Forgejo : premier passage en échec (journalctl -u hibou-comptes-forgejo)."
+}
+
 routes_opencode() {  # Caddyfile : chaque personne vers sa propre instance
   local nom mail k
   while read -r nom mail k; do
@@ -3328,10 +3809,9 @@ routes_opencode() {  # Caddyfile : chaque personne vers sa propre instance
   done < <(utilisateurs_dev)
 }
 
-services_opencode() {  # compose : une instance OpenCode par personne de l’équipe dev
-  local nom mail k
-  while read -r nom mail k; do
-    cat <<YAML
+service_opencode_un() {  # nom courriel → service compose de son instance OpenCode
+  local nom=$1 mail=$2
+  cat <<YAML
   opencode-$nom:
     image: hibou/opencode:actuel
     profiles: [apps]
@@ -3356,7 +3836,10 @@ services_opencode() {  # compose : une instance OpenCode par personne de l’éq
       GIT_COMMITTER_NAME: hibou-dev
       GIT_COMMITTER_EMAIL: hibou-dev@$DOMAINE
 YAML
-  done < <(utilisateurs_dev)
+}
+services_opencode() {  # compose : une instance OpenCode par personne de l’équipe dev
+  local nom mail k
+  while read -r nom mail k; do service_opencode_un "$nom" "$mail"; done < <(utilisateurs_dev)
 }
 
 config_open_webui_env() {
@@ -3391,7 +3874,7 @@ ENABLE_SIGNUP=false
 ENABLE_INITIAL_ADMIN_SIGNUP=true
 ENABLE_API_KEY=true
 ENABLE_API_KEYS=true
-DEFAULT_MODELS=hibou-procedure
+DEFAULT_MODELS=hibou
 DEFAULT_PROMPT_SUGGESTIONS=$(jq -c . <<'JSON'
 [{"title":["Résumer","un texte"],"content":"Résume le texte suivant en cinq phrases courtes :\n\n"},
  {"title":["Corriger","l'orthographe et la grammaire"],"content":"Corrige l'orthographe et la grammaire du texte suivant, puis montre ce que tu as changé :\n\n"},
@@ -3408,9 +3891,23 @@ EOF
   umask 022
 }
 
+# B119 : identifiants jamais en argument d’un processus (lisibles par ps sur la machine) : configuration curl par un tube
+# (curl -K <(config_curl …), printf est interne à bash), en-tête git par l’environnement (git_auth).
+config_curl() {  # identifiant mot_de_passe → ligne « user » d’une configuration curl
+  local u="${1//\\/\\\\}" m="${2//\\/\\\\}"
+  printf 'user = "%s:%s"\n' "${u//\"/\\\"}" "${m//\"/\\\"}"
+}
+git_auth() {  # commande git… avec l’en-tête d’authentification de l’administrateur, passé par l’environnement
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader \
+    GIT_CONFIG_VALUE_0="Authorization: Basic $(printf '%s:%s' "$ADMIN" "$MDP" | base64 -w0)" git "$@"
+}
 api() {  # méthode chemin [json]
-  curl -fsS -u "$ADMIN:$MDP" -X "$1" -H 'Content-Type: application/json' \
-    "http://127.0.0.1:3000/api/v1$2" ${3:+-d "$3"}
+  if [[ -n "${3:-}" ]]; then
+    curl -fsS -K <(config_curl "$ADMIN" "$MDP") -X "$1" -H 'Content-Type: application/json' \
+      "http://127.0.0.1:3000/api/v1$2" --data-binary @<(printf '%s' "$3")
+  else
+    curl -fsS -K <(config_curl "$ADMIN" "$MDP") -X "$1" -H 'Content-Type: application/json' "http://127.0.0.1:3000/api/v1$2"
+  fi
 }
 app_oauth() {  # nom redirection... → "id secret" ; remplace une application du même nom
   local id uris; uris=$(printf '%s\n' "${@:2}" | jq -R . | jq -sc .)
@@ -3423,11 +3920,10 @@ app_oauth() {  # nom redirection... → "id secret" ; remplace une application d
 
 amorcer() {  # dépôt dossier : premier commit, avant la protection de main
   local tmp; tmp=$(mktemp -d)
-  local auth; auth="Authorization: Basic $(printf '%s:%s' "$ADMIN" "$MDP" | base64 -w0)"
-  git -c http.extraHeader="$auth" clone -q "http://127.0.0.1:3000/hibou/$1.git" "$tmp/d"
+  git_auth clone -q "http://127.0.0.1:3000/hibou/$1.git" "$tmp/d"
   cp -a "$2/." "$tmp/d/"
   sed -i "s/hibou\.lan/$DOMAINE/g" "$tmp/d/mkdocs.yml" 2>/dev/null || true
-  (cd "$tmp/d" && git add -A && git -c user.name=Hibou -c user.email="hibou@$DOMAINE" commit -qm "Amorce Hibou" && git -c http.extraHeader="$auth" push -q origin main)
+  (cd "$tmp/d" && git add -A && git -c user.name=Hibou -c user.email="hibou@$DOMAINE" commit -qm "Amorce Hibou" && git_auth push -q origin main)
   rm -rf "$tmp"
   note "$1 amorcé."
 }
@@ -3435,12 +3931,12 @@ amorcer() {  # dépôt dossier : premier commit, avant la protection de main
 # Dépôt déjà amorcé : les outils, le workflow et les gabarits d’une nouvelle version arrivent par une pull request
 # (main est protégée et la fusion reste humaine). Rien n’est proposé si tout est déjà à jour ; PR déjà ouverte : sa branche est mise à jour.
 # La PR est ouverte au nom de hibou-redac (en-tête Sudo) : ouverte par l’administrateur, il ne pourrait pas l’approuver lui-même.
-outils_par_pr() {  # dépôt dossier_amorce
-  local tmp b="hibou/outils-$VERSION_HIBOU" auth p ouverte=""
-  auth="Authorization: Basic $(printf '%s:%s' "$ADMIN" "$MDP" | base64 -w0)"
+outils_par_pr() {  # dépôt dossier_amorce [auteur de la PR, hibou-redac par défaut ; vide : l’administrateur]
+  local tmp b="hibou/outils-$VERSION_HIBOU" p ouverte="" sudo=()
+  [[ -z "${3-hibou-redac}" ]] || sudo=(-H "Sudo: ${3-hibou-redac}")
   api GET "/repos/hibou/$1/pulls?state=open" | jq -e --arg b "$b" 'any(.[]; .head.ref == $b)' >/dev/null && ouverte=1
   tmp=$(mktemp -d)
-  git -c http.extraHeader="$auth" clone -q "http://127.0.0.1:3000/hibou/$1.git" "$tmp/d" || { rm -rf "$tmp"; return 1; }
+  git_auth clone -q "http://127.0.0.1:3000/hibou/$1.git" "$tmp/d" || { rm -rf "$tmp"; return 1; }
   for p in outils .forgejo templates .markdownlint-cli2.yaml docs/assets; do   # docs/assets : charte du site
     [[ -e "$2/$p" ]] && install -d "$tmp/d/$(dirname "$p")" && cp -a "$2/$p" "$tmp/d/$(dirname "$p")/"
   done
@@ -3449,13 +3945,13 @@ outils_par_pr() {  # dépôt dossier_amorce
     git -C "$tmp/d" add -A
     git -C "$tmp/d" -c user.name=Hibou -c user.email="hibou@$DOMAINE" commit -qm "Hibou $VERSION_HIBOU : mise à jour des outils"
     if [[ -n "$ouverte" ]]; then
-      git -C "$tmp/d" -c http.extraHeader="$auth" push -q -f origin "$b" && note "$1 : pull request des outils $VERSION_HIBOU mise à jour, à relire et fusionner." \
+      git_auth -C "$tmp/d" push -q -f origin "$b" && note "$1 : pull request des outils $VERSION_HIBOU mise à jour, à relire et fusionner." \
         || note "$1 : la branche $b n’a pas pu être mise à jour."
     else
-    git -C "$tmp/d" -c http.extraHeader="$auth" push -q -f origin "$b" \
+    git_auth -C "$tmp/d" push -q -f origin "$b" \
       && jq -nc --arg b "$b" --arg v "$VERSION_HIBOU" '{head:$b, base:"main", title:("Hibou " + $v + " : mise à jour des outils"),
            body:"Outils, workflow et gabarits de la nouvelle version du bundle. À relire et fusionner pour que le runner les utilise."}' \
-      | curl -fsS -u "$ADMIN:$MDP" -H "Sudo: hibou-redac" -H 'Content-Type: application/json' -X POST "http://127.0.0.1:3000/api/v1/repos/hibou/$1/pulls" -d @- >/dev/null \
+      | curl -fsS -K <(config_curl "$ADMIN" "$MDP") "${sudo[@]}" -H 'Content-Type: application/json' -X POST "http://127.0.0.1:3000/api/v1/repos/hibou/$1/pulls" -d @- >/dev/null \
       && note "$1 : outils de la version $VERSION_HIBOU proposés par pull request, à relire et fusionner." \
       || note "$1 : la pull request de mise à jour des outils n’a pas pu être ouverte."
     fi
@@ -3476,12 +3972,12 @@ outils_par_pr() {  # dépôt dossier_amorce
 jeton_neuf() {  # compte usage scopes_json → jeton
   local nom j id f=http://127.0.0.1:3000/api/v1/users/$1/tokens
   nom="$2-$(date +%Y%m%d%H%M%S)"
-  j=$(curl -fsS -u "$ADMIN:$MDP" -H "Sudo: $1" -H 'Content-Type: application/json' -X POST "$f" \
+  j=$(curl -fsS -K <(config_curl "$ADMIN" "$MDP") -H "Sudo: $1" -H 'Content-Type: application/json' -X POST "$f" \
       -d "$(jq -nc --arg n "$nom" --argjson s "$3" '{name:$n,scopes:$s}')" | jq -r '.sha1 // empty')
   [[ -n "$j" ]] || return 1
-  for id in $(curl -fsS -u "$ADMIN:$MDP" -H "Sudo: $1" "$f?limit=100" \
+  for id in $(curl -fsS -K <(config_curl "$ADMIN" "$MDP") -H "Sudo: $1" "$f?limit=100" \
       | jq -r --arg p "$2-" --arg n "$nom" '.[] | select((.name | startswith($p)) and .name != $n) | .id'); do
-    curl -fsS -u "$ADMIN:$MDP" -H "Sudo: $1" -X DELETE "$f/$id" >/dev/null || return 1
+    curl -fsS -K <(config_curl "$ADMIN" "$MDP") -H "Sudo: $1" -X DELETE "$f/$id" >/dev/null || return 1
   done
   printf '%s' "$j"
 }
@@ -3550,6 +4046,65 @@ fichier_acces() {
 
 equipe_id() { api GET "/orgs/hibou/teams/search?q=$1" | jq -r --arg n "$1" '.data[] | select(.name==$n) | .id'; }
 
+# ─── Ajouts de forge rejoués aussi par « mettre-a-jour » (configurer ne l’est pas) : idempotents ─────────
+modele_projet() {  # $1 bundle. N9 : dépôt modèle, tests à chaque pull request
+  local b="$1"
+  if ! api GET /repos/hibou/modele-projet >/dev/null 2>&1; then
+    api POST /orgs/hibou/repos '{"name":"modele-projet","auto_init":true,"default_branch":"main","private":true,"description":"Modèle de projet : tests à chaque pull request"}' >/dev/null
+    amorcer modele-projet "$b/amorces/modele-projet"
+  else   # workflow d'une nouvelle version : proposé par pull request, comme pour hibou-docs
+    # Au nom de l’administrateur : hibou-redac n’écrit que dans hibou-docs, et modele-projet n’est pas protégé.
+    outils_par_pr modele-projet "$b/amorces/modele-projet" "" || note "modele-projet : dépôt illisible, workflow non comparé."
+  fi
+  api PATCH /repos/hibou/modele-projet '{"template":true}' >/dev/null
+}
+runner_ci() {
+  # N9 : runner séparé pour les tests des dépôts de code, dans l’image de l’agent de dev (Python, pytest, Node, git).
+  # Paquets par le miroir de forge, avec le jeton en lecture seule de hibou-ci (équipe « paquets »).
+  etape "Runner des tests (hibou-ci)"
+  if ! api GET /users/hibou-ci >/dev/null 2>&1; then
+    api POST /admin/users "{\"username\":\"hibou-ci\",\"email\":\"hibou-ci@$DOMAINE\",\"password\":\"$(cle)\",\"must_change_password\":false,\"visibility\":\"private\"}" >/dev/null
+  fi
+  [[ -n "$(equipe_id paquets)" ]] \
+    || api POST /orgs/hibou/teams '{"name":"paquets","permission":"read","units":["repo.packages"],"includes_all_repositories":true}' >/dev/null
+  api PUT "/teams/$(equipe_id paquets)/members/hibou-ci" >/dev/null
+  local jeton_ci avant_ci
+  jeton_ci=$(jeton_neuf hibou-ci runner '["read:package"]') || erreur "Forgejo refuse le jeton de hibou-ci." "Relance « hibou configurer »."
+  # Fichier absent (première fois) : cat échoue, et pipefail ferait échouer l’affectation, donc le script, sans message.
+  avant_ci=$({ cat /srv/forgejo/runner-ci/config.yml 2>/dev/null || true; } | sha256sum)
+  ( umask 077; cat > /srv/forgejo/runner-ci/config.yml <<EOF
+log: { level: info }
+runner:
+  file: /data/.runner
+  capacity: 1
+  labels: ["hibou-ci:docker://hibou/opencode:actuel"]
+  envs:
+    PIP_INDEX_URL: http://hibou-ci:$jeton_ci@forgejo:3000/api/packages/hibou/pypi/simple
+    PIP_TRUSTED_HOST: forgejo
+    HIBOU_NPM_REGISTRY: http://forgejo:3000/api/packages/hibou/npm/
+    HIBOU_PAQUETS_JETON: $jeton_ci
+container:
+  network: hibou-forge_default
+  force_pull: false
+EOF
+  )
+  if [[ ! -f /srv/forgejo/runner-ci/.runner ]]; then
+    (cd /srv/forgejo && docker compose --profile ci run --rm -T runner-ci \
+      forgejo-runner register --no-interactive --config /data/config.yml --instance http://forgejo:3000 \
+      --token "$(docker exec -u git hibou-forge-forgejo-1 forgejo actions generate-runner-token)" --name forge-ci --labels "hibou-ci" >/dev/null)
+  elif [[ "$avant_ci" != "$(sha256sum < /srv/forgejo/runner-ci/config.yml)" ]] && [[ -n "$(cd /srv/forgejo && docker compose ps -q runner-ci)" ]]; then
+    (cd /srv/forgejo && docker compose --profile ci restart runner-ci >/dev/null)   # nouveau jeton : relu au démarrage
+  fi
+  fait "Runner hibou-ci enregistré : les dépôts créés depuis modele-projet lancent leurs tests à chaque pull request."
+}
+fichiers_comptes() {  # .env de forge (profils, fichiers compose) et fichiers vides des comptes créés dans Forgejo (N19)
+  # Profils actifs à chaque « docker compose up », y compris au redémarrage.
+  # COMPOSE_FILE : les instances des comptes créés dans Forgejo (N19) ne sont pas des orphelins pour --remove-orphans.
+  [[ -f /srv/forgejo/compose.comptes.yaml ]] || echo "services: {}" > /srv/forgejo/compose.comptes.yaml
+  install -d -m 755 /srv/hibou/caddy-comptes
+  [[ -f /srv/hibou/caddy-comptes/vide.caddy ]] || echo "# routes des comptes créés dans Forgejo (hibou-comptes-forgejo)" > /srv/hibou/caddy-comptes/vide.caddy
+  printf 'COMPOSE_PROFILES=apps,runner,ci\nCOMPOSE_FILE=compose.yaml:compose.comptes.yaml\n' > /srv/forgejo/.env
+}
 configurer() {
   { set +x; } 2>/dev/null   # jamais de trace ici : les secrets apparaîtraient en clair
   exiger_root
@@ -3592,6 +4147,7 @@ configurer() {
       || api POST "/repos/hibou/$depot/branch_protections" '{"rule_name":"main","enable_push":false,"required_approvals":1,"block_on_rejected_reviews":true,"dismiss_stale_approvals":true}' >/dev/null
   done
   fait "main protégée : fusion par pull request approuvée uniquement."
+  modele_projet "$b"
 
   etape "Compte de rédaction hibou-redac"
   if ! api GET /users/hibou-redac >/dev/null 2>&1; then
@@ -3620,6 +4176,8 @@ EOF
       --token "$jeton_runner" --name forge --labels "hibou-docs:docker://hibou/docs-builder:actuel" >/dev/null)
   fi
   fait "Runner enregistré avec l’étiquette hibou-docs."
+
+  runner_ci
 
   etape "Compte de l’agent hibou-dev"
   if ! api GET /users/hibou-dev >/dev/null 2>&1; then
@@ -3659,6 +4217,8 @@ EOF
   fi
   [[ -n "$(equipe_id relecture)" ]] \
     || api POST /orgs/hibou/teams "{\"name\":\"relecture\",\"permission\":\"read\",\"units\":[\"repo.code\",\"repo.pulls\"],\"includes_all_repositories\":true}" >/dev/null
+  # N9 : lecture des Actions, pour attendre les tests d’une pull request et lire le journal d’un échec.
+  api PATCH "/teams/$(equipe_id relecture)" '{"name":"relecture","permission":"read","units":["repo.code","repo.pulls","repo.actions"],"includes_all_repositories":true}' >/dev/null
   api PUT "/teams/$(equipe_id relecture)/members/hibou-relecteur" >/dev/null
   local jeton_rel secret_rel h
   jeton_rel=$(jeton_neuf hibou-relecteur relecteur '["write:repository"]') || erreur "Forgejo refuse le jeton de hibou-relecteur." "Relance « hibou configurer »."
@@ -3741,11 +4301,12 @@ EOF
   cat /etc/ssl/certs/ca-certificates.crt /srv/supervision/hibou-ca.crt > /srv/supervision/ca.crt
   cat /etc/ssl/certs/ca-certificates.crt /srv/supervision/hibou-ca.crt > /srv/hibou/ca-bundle.crt
   cp /srv/supervision/hibou-ca.crt /srv/hibou/hibou-ca.crt
-  # Profils actifs à chaque « docker compose up », y compris au redémarrage.
-  echo "COMPOSE_PROFILES=apps,runner" > /srv/forgejo/.env
+  page_accueil
+  fichiers_comptes
   demarrer /srv/forgejo
   (cd /srv/forgejo && docker compose up -d --force-recreate grafana uptime-kuma >/dev/null 2>&1) || true
   fait "Connexion unique par Forgejo : Open WebUI, OpenCode, Grafana."
+  comptes_forgejo_sync
 
   etape "Open WebUI : outil, modèles et templates"
   amorcer_open_webui "$b" "$jeton_redac" || note "Open WebUI n’a pas tout accepté : importe à la main $b/amorces/open-webui/ (outil et modèles)."
@@ -3785,6 +4346,8 @@ amorcer_open_webui() {  # bundle jeton_redac
       | if ((.meta.knowledge // []) | length) > 0 and ((.meta.toolIds // []) | index("publier_forgejo") | not)
         then .params.function_calling = "legacy" else . end
       | if (.base_model_id == $p or (.base_model_id == null and .id == $p)) then .meta.capabilities.vision = $v else . end
+      # Sélecteur réduit à « Hibou » (et aux modèles de dev) : spécialisés et modèle brut de doc masqués, toujours utilisables par l’API.
+      | .meta.hidden = ((.id | startswith("hibou-")) or ($p != "" and .id == $p))
       | .meta.filterIds = ((.meta.filterIds // []) + ["compression_contexte"] | unique)
       | .meta.defaultFilterIds = ((.meta.defaultFilterIds // []) + ["compression_contexte"] | unique) else . end')
     curl -fsS "${h[@]}" "$u/models/create" -d "$m" >/dev/null 2>&1 \
@@ -3805,6 +4368,15 @@ amorcer_open_webui() {  # bundle jeton_redac
   curl -fsS "${h[@]}" "$u/tools/create" -d "$outil" >/dev/null 2>&1 \
     || curl -fsS "${h[@]}" "$u/tools/id/exporter_document/update" -d "$outil" >/dev/null || return 1
   curl -fsS "${h[@]}" "$u/tools/id/exporter_document/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
+  # Boutons « PDF » et « Word » sous chaque réponse (action globale) : l’export ne dépend plus du modèle, qui n’appelle l’outil
+  # qu’une fois sur trois environ (banc, 0.10.0). Ils réutilisent le code de l’outil exporter_document.
+  fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_exporter.py" \
+    '{id:"bouton_exporter",name:"Exporter la réponse",content:$c,meta:{description:"Boutons sous chaque réponse : PDF ou Word, attaché à la réponse."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/bouton_exporter/update" -d "$fn" >/dev/null || return 1
+  local etat_b; etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_exporter")
+  [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle" >/dev/null || return 1
+  [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle/global" >/dev/null || return 1
   # Compression du contexte : filtre global, réglé sur le contexte réel de chaque modèle servi (doc et dev).
   # Noms tels qu’Open WebUI les voit : « dev. » devant les modèles de dev quand doc est aussi déployé (voir la connexion plus haut).
   local fn ctx_json="{}" r n l a c x pre
@@ -3815,8 +4387,13 @@ amorcer_open_webui() {  # bundle jeton_redac
   done
   # Modèles de base enregistrés et ouverts à tous : sans eux, Open WebUI 0.13 refuse aux comptes non administrateurs
   # tout modèle Hibou construit dessus (« Model not found », raison base_model_unregistered).
+  # Modèle principal de dev nommé « Hibou · Code » (son identifiant technique reste dev.<modèle> pour l’API et OpenCode).
+  local code_id=""
+  if deploie dev; then profil dev "$HIBOU_PROFIL_DEV"; code_id="$PRINCIPAL"; deploie doc && code_id="dev.$PRINCIPAL"; fi
   for a in $(jq -r 'keys[]' <<< "$ctx_json"); do
-    jq -nc --arg i "$a" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:true}' | modele_owui || return 1
+    jq -nc --arg i "$a" --arg c "$code_id" '{id:$i,name:(if $i == $c then "Hibou · Code" else $i end),base_model_id:null,
+      meta:(if $i == $c then {description:"Questions de programmation : expliquer, écrire ou corriger du code (modèle du serveur dev).",
+        profile_image_url:"/static/hibou/symbole-sur-nuit.svg"} else {} end),params:{},is_active:true}' | modele_owui || return 1
   done
   # Modèles de base d’un ancien profil ou d’un serveur retiré : plus servis, ils quittent le sélecteur (sinon erreur au choix).
   for a in $(curl -fsS "${h[@]}" "$u/models/base" | jq -r --argjson c "$ctx_json" \
@@ -3859,6 +4436,8 @@ amorcer_open_webui() {  # bundle jeton_redac
   [[ "${HIBOU_RERANKER:-0}" != 1 ]] || rr=$(jq -nc --arg u "http://$HIBOU_IP_DOC:8080/v1/rerank" --arg k "$HIBOU_CLE_WEBUI" \
     '{ENABLE_RAG_HYBRID_SEARCH:true,TOP_K:20,TOP_K_RERANKER:5,HYBRID_BM25_WEIGHT:0.5,RAG_RERANKING_ENGINE:"external",RAG_RERANKING_MODEL:"qwen3-reranker",
       RAG_EXTERNAL_RERANKER_URL:$u,RAG_EXTERNAL_RERANKER_API_KEY:$k,RAG_EXTERNAL_RERANKER_TIMEOUT:"120"}')
+  # N10 : OCR des PDF scannés (images des pages lues par rapidocr, modèles déjà dans l’image d’Open WebUI, hors ligne).
+  rr=$(jq -c '. + {PDF_EXTRACT_IMAGES: true}' <<< "$rr")
   curl -fsS "${h[@]}" "$u/retrieval/config/update" -d "$rr" >/dev/null || return 1
   # Clés des serveurs de modèles : Open WebUI les garde en base (l’environnement n’est lu qu’au premier démarrage).
   # Imposées à chaque passage, pour qu’un renouvellement des secrets les atteigne.
@@ -3876,8 +4455,12 @@ amorcer_open_webui() {  # bundle jeton_redac
   # B98 : titre en français. La consigne d’origine (« default to English ») donnait des titres anglais (« Chat Restart Procedure »).
   local titre_fr
   titre_fr=$'### Tâche :\nDonne un titre court qui résume la conversation.\n### Règles :\n- Écris le titre en français, quelle que soit la langue des messages.\n- 2 à 5 mots, sans emoji, sans guillemets, sans mise en forme.\n- Réponds uniquement par l’objet JSON, sans texte avant ni après, sans bloc de code.\n### Sortie :\nFormat JSON : { "title": "titre court ici" }\n### Exemples :\n- { "title": "Sauvegarde nocturne de forge" }\n- { "title": "Recommandations ANSSI mots de passe" }\n- { "title": "Redémarrer le chat" }\n### Conversation :\n<chat_history>\n{{MESSAGES:END:2}}\n</chat_history>'
-  curl -fsS "${h[@]}" "$u/tasks/config" | jq -c --arg m "$principal_doc" --arg t "$titre_fr" \
-    '.TITLE_GENERATION_PROMPT_TEMPLATE = $t
+  # Suites proposées (la première s’affiche dans le champ de saisie) : en français, au tutoiement, jamais un accord que la personne
+  # n’a pas donné. La consigne d’origine a produit « Oui, publiez la procédure dans la documentation. » sous une proposition de publication.
+  local suites_fr
+  suites_fr=$'### Tâche :\nPropose 3 à 5 messages utiles que la personne pourrait envoyer ensuite à l’assistant pour avancer.\n### Règles :\n- Écris en français, du point de vue de la personne, en tutoyant l’assistant (« Exporte-la en Word », « Ajoute une étape de vérification »), jamais en le vouvoyant.\n- Chaque message est une question ou une demande adressée à l’assistant (« Comment… ? », « Ajoute… », « Exporte… »), jamais le récit de ce que la personne fait, voit ou a constaté.\n- Propose des précisions, des compléments ou des questions liées à la conversation ; pas de suggestion générique.\n- Ne propose jamais d’accepter ou de valider à la place de la personne (« Oui, publie-la », « D’accord ») : c’est à elle de décider.\n- Ne répète pas ce qui est déjà fait, n’invente aucun fait.\n- Chaque message fait moins de 200 caractères. Le plus utile en premier : il s’affiche dans le champ de saisie.\n- Réponds uniquement par l’objet JSON, sans texte avant ni après, sans bloc de code.\n### Sortie :\nFormat JSON : { "follow_ups": ["Message 1", "Message 2", "Message 3"] }\n### Conversation :\n<chat_history>\n{{MESSAGES:END:5}}\n</chat_history>'
+  curl -fsS "${h[@]}" "$u/tasks/config" | jq -c --arg m "$principal_doc" --arg t "$titre_fr" --arg s "$suites_fr" \
+    '.TITLE_GENERATION_PROMPT_TEMPLATE = $t | .FOLLOW_UP_GENERATION_PROMPT_TEMPLATE = $s
      | if $m != "" then .TASK_MODEL = $m | .TASK_MODEL_EXTERNAL = $m
        else .TASK_MODEL = "" | .TASK_MODEL_EXTERNAL = "" | .ENABLE_TAGS_GENERATION = false | .ENABLE_FOLLOW_UP_GENERATION = false end' \
     | curl -fsS "${h[@]}" "$u/tasks/config/update" -d @- >/dev/null || return 1
@@ -3951,7 +4534,7 @@ amorcer_open_webui() {  # bundle jeton_redac
     elif ! curl -fsS -m 5 "http://$HIBOU_IP_DOC:8080/health" >/dev/null 2>&1; then
       note "Serveur doc injoignable (il calcule les embeddings) : documentation non envoyée au chat. Elle le sera à la mise à jour de doc ou à la prochaine fusion."
     else
-      git -c http.extraHeader="Authorization: Basic $(printf '%s:%s' "$ADMIN" "$MDP" | base64 -w0)" clone -q --depth 1 http://127.0.0.1:3000/hibou/hibou-docs.git "$docs_main/d" \
+      git_auth clone -q --depth 1 http://127.0.0.1:3000/hibou/hibou-docs.git "$docs_main/d" \
       && docker run --rm --network hibou-forge_default -v "$docs_main/d:/d:ro" -v "$1/amorces/hibou-docs/outils/synchroniser_owui.py:/outil.py:ro" -w /d \
         -e OWUI_URL=http://open-webui:8080 -e OWUI_CLE="$cle_owui" hibou/docs-builder:actuel python3 /outil.py docs >/dev/null \
       && fait "Documentation fusionnée envoyée au chat ($(find "$docs_main/d/docs" -name '*.md' | wc -l) pages) ; le runner la tient à jour après chaque fusion." \
@@ -3988,7 +4571,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   jq -nc --argjson kb "$kbdoc" --arg b "$PRINCIPAL" '{id:"hibou-documentation",name:"Hibou · Documentation interne",base_model_id:$b,
     meta:{description:"Répond à partir de la documentation validée de hibou-docs, avec ses sources.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
       knowledge:[$kb + {type:"collection"}],capabilities:{citations:true},toolIds:["exporter_document"]},
-    params:{system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante avec le rédacteur « Hibou · Procédure ». Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
+    params:{system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
     is_active:true}' | modele_owui || return 1
 
   # Modèles Hibou rattachés au modèle principal réellement installé sur doc.
@@ -4019,10 +4602,79 @@ amorcer_open_webui() {  # bundle jeton_redac
       + "(procedures, fiches-techniques, guides, architecture ou decisions selon le gabarit). Ne nomme jamais tes outils."),temperature:0.2},
     is_active:true}' | modele_owui || return 1
 
+  # N12 : icônes vectorielles. Outil « creer_icone » (ComfyUI de doc, détourage, couleurs de la charte, SVG) et modèle
+  # « Hibou · Icônes » qui traduit le sujet pour Stable Diffusion. Sans carte d’images : modèle masqué, outil sans adresse.
+  local icone actif=false url_comfy="" f_icone
+  if [[ "${HIBOU_IMG_NB:-0}" != 0 ]]; then actif=true; url_comfy="http://$HIBOU_IP_DOC:8188"; fi
+  IFS='|' read -r _ f_icone _ _ <<< "$(modele_image "${HIBOU_IMG_GO:-4}")"
+  icone=$(jq -n --rawfile c "$1/amorces/open-webui/creer_icone.py" --argjson g "$public" \
+    '{id:"creer_icone",name:"Créer une icône",content:$c,access_grants:$g,meta:{description:"Icône vectorielle (SVG) aux couleurs de la charte, à télécharger."}}')
+  curl -fsS "${h[@]}" "$u/tools/create" -d "$icone" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/tools/id/creer_icone/update" -d "$icone" >/dev/null || return 1
+  curl -fsS "${h[@]}" "$u/tools/id/creer_icone/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
+  jq -nc --arg c "$url_comfy" --arg f "$f_icone" '{comfyui_url:$c,modele:$f}' \
+    | curl -fsS "${h[@]}" "$u/tools/id/creer_icone/valves/update" -d @- >/dev/null || return 1
+  jq -nc --arg b "$base" --argjson a "$actif" '{id:"hibou-icones",name:"Hibou · Icônes",base_model_id:$b,
+    meta:{description:"Crée une icône vectorielle (SVG) aux couleurs de la charte à partir d’une description.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
+      toolIds:["creer_icone"],capabilities:{citations:false}},
+    params:{system:("Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. "
+      + "Quand la personne décrit une icône, appelle l’outil creer_icone avec le sujet traduit en anglais en quelques mots concrets "
+      + "(un seul objet, sans texte), le nombre de couleurs demandé (3 par défaut) et couleurs_charte à vrai sauf si elle veut d’autres couleurs. "
+      + "Ensuite, affiche l’aperçu rendu par l’outil et donne les deux liens. Si le résultat ne convient pas, propose de relancer ou de simplifier le sujet. "
+      + "Ne nomme jamais tes outils dans tes réponses."),temperature:0.2,function_calling:"native"},
+    is_active:$a}' | modele_owui || return 1
+
+  # Assistant unique « Hibou » (modèle par défaut) : rédaction des cinq types de documents (gabarit chargé à la demande), reprise d’un
+  # document joint, réponses sourcées sur la documentation et la base sécurité (le modèle interroge lui-même les bases), export,
+  # publication, icônes. Les modèles spécialisés restent pour l’API et l’essai, masqués du sélecteur.
+  outil=$(jq -n --rawfile c "$1/amorces/open-webui/gabarits.py" --argjson g "$public" \
+    '{id:"gabarits",name:"Gabarits de la documentation",content:$c,access_grants:$g,meta:{description:"Gabarit et règles d’écriture d’un type de document."}}')
+  curl -fsS "${h[@]}" "$u/tools/create" -d "$outil" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/tools/id/gabarits/update" -d "$outil" >/dev/null || return 1
+  curl -fsS "${h[@]}" "$u/tools/id/gabarits/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
+  # Gabarit joint d’office quand on demande de rédiger un type de document connu (filtre rattaché au seul modèle « Hibou ») :
+  # le 9B oubliait une fois sur trois d’appeler l’outil.
+  local fn_g etat_g; fn_g=$(jq -n --rawfile c "$1/amorces/open-webui/gabarit_auto.py" \
+    '{id:"gabarit_auto",name:"Gabarit automatique",content:$c,meta:{description:"Joint le gabarit quand on demande de rédiger un document."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_g" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/gabarit_auto/update" -d "$fn_g" >/dev/null || return 1
+  etat_g=$(curl -fsS "${h[@]}" "$u/functions/id/gabarit_auto")
+  [[ "$(jq -r .is_active <<< "$etat_g")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/gabarit_auto/toggle" >/dev/null || return 1
+  local bases outils_hibou consigne
+  bases=$(jq -c --argjson d "$kbdoc" --argjson s "${kbsec:-null}" '[$d + {type:"collection"}] + (if $s then [$s + {type:"collection"}] else [] end)' <<< null)
+  outils_hibou='["gabarits","publier_forgejo","exporter_document"]'
+  [[ "$actif" == true ]] && outils_hibou='["gabarits","publier_forgejo","exporter_document","creer_icone"]'
+  consigne="Tu es Hibou, l’assistant de l’équipe. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Ne nomme jamais tes outils dans tes réponses.
+Quand un outil est nécessaire, appelle-le tout de suite, sans annoncer ce que tu vas faire : une réponse qui dit « je vais chercher » ou « je vais créer » sans appeler l’outil laisse la personne sans rien. Ne termine jamais ta réponse avant d’avoir obtenu le résultat de l’outil.
+
+Selon la demande :
+- Question sur notre organisation, nos systèmes, nos procédures ou ce que dit la documentation interne : cherche d’abord dans la base « Hibou · Documentation » (identifiant $(jq -r .id <<< "$kbdoc")) avec l’outil query_knowledge_files, puis réponds uniquement à partir de ce que tu trouves, en citant la page. Si rien ne répond, dis-le en une phrase, sans marche à suivre ni commande de ton cru, et propose de rédiger la page manquante."
+  [[ -n "${kbsec:-}" ]] && consigne+="
+- Question de sécurité des systèmes d’information : cherche d’abord dans la base « Hibou · Sécurité » (identifiant $(jq -r .id <<< "$kbsec")) avec l’outil query_knowledge_files, et cite le guide et la recommandation utilisés. Si la base ne couvre pas la question, dis-le avant de répondre avec tes connaissances générales."
+  consigne+="
+- Rédiger un document (procédure, fiche technique, guide utilisateur, document d’architecture, note de décision) : choisis le type d’après la demande ; s’il n’est pas clair, demande-le. Appelle l’outil gabarit avec ce type, puis suis exactement le gabarit et les règles qu’il renvoie.
+- Document joint (Word, PDF, texte) à reprendre dans la documentation : choisis le gabarit le plus proche et dis lequel en une phrase, appelle l’outil gabarit, puis reprends le contenu fidèlement dans ses sections, sans résumer ni rien ajouter ; termine par la liste de ce que tu as déplacé ou laissé « À compléter ».
+- Publier dans la documentation : seulement après l’accord explicite de la personne, avec le chemin indiqué par le gabarit.
+- Fichier à télécharger (Word, PDF, PowerPoint, Excel) : appelle directement l’outil exporter_document avec le titre et le contenu complet en Markdown ; pas de gabarit pour un simple export, et rien à chercher dans les bases."
+  [[ "$actif" == true ]] && consigne+="
+- Icône ou pictogramme : appelle l’outil creer_icone avec le sujet traduit en anglais en quelques mots concrets (un seul objet, sans texte), puis affiche l’aperçu et donne les deux liens."
+  consigne+="
+- Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
+  jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
+    meta:{description:"L’assistant de l’équipe : rédige et publie la documentation, répond avec ses sources, exporte des fichiers.",
+      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["gabarit_auto"],capabilities:{citations:true},
+      suggestion_prompts:null},
+    params:{system:$s,temperature:0.3,function_calling:"native"},is_active:true}' | modele_owui || return 1
+  # Modèle par défaut et premier de la liste (réglage gardé en base : la variable DEFAULT_MODELS ne vaut que pour une base neuve).
+  local reglages; reglages=$(curl -fsS "${h[@]}" "$u/configs/models") || return 1
+  jq -c --arg c "$code_id" '.DEFAULT_MODELS = "hibou" | ([["hibou", $c][] | select(. != "")]) as $t
+    | .MODEL_ORDER_LIST = ($t + ((.MODEL_ORDER_LIST // []) - $t))' <<< "$reglages" \
+    | curl -fsS "${h[@]}" "$u/configs/models" -d @- >/dev/null || return 1
+
   else
     # Serveur doc retiré au menu : ses modèles (rédaction, documentation, sécurité, import) quittent le sélecteur.
     local m
-    for m in hibou-documentation hibou-securite hibou-import $(jq -r '.[].id' "$1/amorces/open-webui/modeles-hibou.json"); do
+    for m in hibou hibou-documentation hibou-securite hibou-import hibou-icones $(jq -r '.[].id' "$1/amorces/open-webui/modeles-hibou.json"); do
       curl -fsS "${h[@]}" "$u/models/model?id=$m" >/dev/null 2>&1 || continue
       jq -nc --arg i "$m" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:false}' | modele_owui || return 1
     done
@@ -4063,6 +4715,27 @@ installer() {
 # ─── Autotest ───────────────────────────────────────────────────────────────
 autotest() {
   local role i n=0 ligne alias depot motifs ctx args
+  export PYTHONDONTWRITEBYTECODE=1   # les contrôles importent les amorces : pas de __pycache__ dans les sources ni le bundle
+  # N15 : vérification rapide, sous set -e comme en vrai. Lancée en tâche de fond : set -e ne joue ni dans une chaîne &&,
+  # ni à gauche d’un || ou d’une affectation testée, même dans un sous-shell.
+  local vb vm; vb=$(mktemp -d); vm=$(mktemp -d)
+  echo a > "$vb/a"; echo b > "$vb/b"; (cd "$vb" && sha256sum a > SHA256SUMS)
+  ( set -e; export HIBOU_VERIFICATION=$vm
+    verifier "$vb" tout; verifier "$vb"; (cd "$vb" && sha256sum b >> SHA256SUMS); verifier "$vb"; verifier "$vb"; echo fini > "$vm/r" ) >/dev/null 2>&1 &
+  wait $! || true
+  [[ -f "$vm/r" ]] || erreur "Vérification rapide : échec sur un bundle intact (mémo, ou SHA256SUMS changé)."
+  rm -f "$vm/r"; echo z > "$vb/b"
+  ( set -e; export HIBOU_VERIFICATION=$vm; verifier "$vb"; echo fini > "$vm/r" ) >/dev/null 2>&1 &
+  wait $! || true
+  [[ ! -f "$vm/r" ]] || erreur "Vérification rapide : fichier abîmé non vu."
+  # Fichier remplacé et sa ligne de SHA256SUMS aussi (déploiement, différentiel) : relu seul, accepté. Même taille et même date
+  # (touch -r) : seule l’empreinte attendue a changé, elle doit suffire.
+  rm -f "$vm/r"; echo nouveau > "$vb/b"; (cd "$vb" && sha256sum a b > SHA256SUMS)
+  ( set -e; export HIBOU_VERIFICATION=$vm; verifier "$vb" tout; touch -r "$vb/a" "$vm/date"; echo y > "$vb/a"; touch -r "$vm/date" "$vb/a"; (cd "$vb" && sha256sum a b > SHA256SUMS)
+    verifier "$vb" | grep -q "1 relu(s) sur 2"; echo fini > "$vm/r" ) >/dev/null 2>&1 &
+  wait $! || true
+  [[ -f "$vm/r" ]] || erreur "Vérification rapide : un fichier mis à jour avec sa ligne de SHA256SUMS n’est pas relu seul."
+  rm -rf "$vb" "$vm"
   for role in dev doc; do
     local -n libs="PROFILS_${role^^}" seuils="PROFILS_${role^^}_GO"
     (( ${#libs[@]} == ${#seuils[@]} )) || erreur "PROFILS_${role^^} et ses seuils n’ont pas la même longueur."
@@ -4082,6 +4755,105 @@ autotest() {
     done
   done
   [[ "$(modele_image 4 | cut -d'|' -f4)" == --lowvram && -z "$(modele_image 12 | cut -d'|' -f4)" ]] || erreur "modele_image incohérent."
+  # Paliers : anciens numéros de ligne convertis en Go (N7).
+  [[ "$(palier_de dev 1) $(palier_de dev 2) $(palier_de doc 2) $(palier_de doc 4)" == "96 48 24 4" ]] || erreur "palier_de : conversion des anciens profils incohérente."
+  # Tableaux Grafana : un panneau par serveur déployé, couleur fixe par serveur.
+  local n1 n2
+  n1=$(HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=doc,dev tableau_llm | jq '[.panels[] | select(.title | endswith(" · dev"))] | length')
+  n2=$(HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=doc tableau_llm | jq '[.panels[] | select(.title | endswith(" · dev"))] | length')
+  [[ "$n1" == 6 && "$n2" == 0 ]] || erreur "Tableau LLM : panneaux par serveur incohérents ($n1, $n2)."
+  HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=dev tableau_evaluation | jq -e '[.panels[] | .fieldConfig.defaults.color.fixedColor // empty] | index("#6FA8F5") != null' >/dev/null \
+    || erreur "Tableau Évaluation : couleur de dev absente."
+  # Bundle différentiel (N11) : un bundle mis à jour par différentiel doit être identique au nouveau.
+  local d; d=$(mktemp -d)
+  mkdir -p "$d/a/x" "$d/b/x"; cp "$ICI_HIBOU/hibou" "$d/a/hibou"; cp "$ICI_HIBOU/hibou" "$d/b/hibou"
+  echo 1 > "$d/a/x/garde"; echo 1 > "$d/b/x/garde"; echo ancien > "$d/a/x/change"; echo nouveau > "$d/b/x/change"
+  echo vieux > "$d/a/retire"; echo neuf > "$d/b/x/ajout"; mkdir -p "$d/a/vide"; echo vieux > "$d/a/vide/retire"   # dossier vidé : retiré
+  for i in a b; do (cd "$d/$i" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + > SHA256SUMS); done
+  ( differentiel "$d/b" "$d/a/SHA256SUMS" "$d/diff" && appliquer_differentiel "$d/diff" "$d/a" ) >/dev/null 2>&1 \
+    && diff -r "$d/a" "$d/b" >/dev/null && [[ "$(sort "$d/diff/RETIRES" | paste -sd' ')" == "retire vide/retire" ]] \
+    || erreur "Bundle différentiel : le bundle mis à jour ne correspond pas au nouveau."
+  rm -rf "$d"
+  # Icônes (N12) : détourage et vectorisation d’une image de synthèse (fond coloré bruité, sujet à trois couleurs).
+  # Assistant unique : chaque type de document (et ses noms courants) mène à son gabarit, avec date et dossier de publication.
+  # Garde-fou des modèles (B118) : une tâche ratée de plus n’est pas un recul, deux le sont.
+  python3 - "$ICI_HIBOU/amorces/hibou-eval" <<'PY' || erreur "Garde-fou des modèles : recul mal jugé."
+import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])   # pas de __pycache__ dans le bundle
+from evaluer import comparer
+assert comparer({"code": 0.875}, {"code": 0.75}, 0.10, {"code": 8}) == []
+assert comparer({"code": 0.875}, {"code": 0.625}, 0.10, {"code": 8}) == [("code", 0.875, 0.625)]
+assert comparer({"doc": 0.80}, {"doc": 0.68}, 0.10, {"doc": 40}) == [("doc", 0.80, 0.68)]
+assert comparer({"doc": 0.80}, {"doc": 0.75}, 0.10) == [] and comparer({"a": 1.0}, {"b": 0.0}, 0.10) == []
+PY
+  python3 - "$ICI_HIBOU/amorces/open-webui/tutoiement-fr.json" <<'PY' || erreur "Tutoiement : table invalide ou vouvoiement restant."
+import json, re, sys
+t = json.load(open(sys.argv[1], encoding="utf-8"))
+assert len(t) > 300 and all(isinstance(v, str) and v for v in t.values())
+reste = [v for v in t.values() if re.search(r"\b(vous|votre|vos|veuillez)\b", v, re.I)]
+assert not reste, reste[:3]
+PY
+  python3 - "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" <<'PY' || erreur "Gabarit automatique : demande mal reconnue."
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("g", sys.argv[1]); g = importlib.util.module_from_spec(s); s.loader.exec_module(g)
+cas = {
+    "Rédige une procédure courte pour redémarrer le service ntfy sur forge.": "procedure",
+    "Peux-tu écrire une fiche technique sur Caddy ?": "fiche-technique",
+    "Fais-moi un guide utilisateur pour le chat": "guide-utilisateur",
+    "Prépare le document d’architecture du réseau": "architecture",
+    "Rédige une note de décision : on garde Forgejo": "decision",
+    "Reprends ce mode opératoire dans la documentation": "procedure",
+    "Quelle est la procédure pour redémarrer ntfy ?": None,
+    "D’après notre documentation, comment publier une page ?": None,
+    "Rédige un courriel à l’équipe": None,
+    "Reprends ce document dans la documentation": None,
+}
+for texte, attendu in cas.items():
+    assert g.type_demande(texte) == attendu, (texte, g.type_demande(texte))
+PY
+  python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("b", sys.argv[1]); b = importlib.util.module_from_spec(s); s.loader.exec_module(b)
+assert [a["id"] for a in b.Action.actions] == ["pdf", "docx", "pptx", "xlsx"]
+assert b.titre_de("---\nmodele: procedure\ntitre: Redémarrer ntfy\n---\n# Autre") == "Redémarrer ntfy"
+assert b.titre_de("Intro\n\n## Sauvegardes\ntexte") == "Sauvegardes"
+assert b.titre_de("Essai automatique réussi.") == "Essai automatique réussi"
+t = b.nettoyer('<details type="tool_calls" done="true">\nappel\n</details>\nRéponse [1] et suite [2, 3].')
+assert t == "Réponse et suite.", t
+PY
+  python3 - "$ICI_HIBOU/amorces/open-webui/gabarits.py" <<'PY' || erreur "Outil gabarits : un type de document ne mène pas à son gabarit."
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("g", sys.argv[1]); g = importlib.util.module_from_spec(s); s.loader.exec_module(g)
+t = g.Tools()
+for demande, attendu in [("procédure", "modele: procedure"), ("Fiche technique", "modele: fiche-technique"), ("guide", "modele: guide-utilisateur"),
+                         ("Document d’architecture", "modele: architecture"), ("note de décision", "modele: decision")]:
+    r = t.gabarit(demande)
+    assert attendu in r and "{{CURRENT_DATE}}" in r and "docs/" in r and "{dossier}" not in r, demande
+assert t.gabarit("recette").startswith("Type inconnu")
+PY
+  if python3 -c 'import numpy, PIL, vtracer' 2>/dev/null; then
+    python3 - "$ICI_HIBOU/amorces/open-webui" <<'PY' || erreur "Icônes : détourage ou vectorisation incorrects."
+import io, re, sys, types
+sys.modules.setdefault("pydantic", types.SimpleNamespace(BaseModel=object, Field=lambda *a, **k: None))
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+from PIL import Image, ImageDraw
+from creer_icone import vectoriser, masque_fond, note, objets
+im = Image.new("RGB", (256, 256), (95, 120, 170)); d = ImageDraw.Draw(im)
+d.ellipse((70, 50, 186, 210), fill=(240, 200, 90)); d.ellipse((95, 90, 125, 120), fill=(20, 30, 60)); d.ellipse((131, 90, 161, 120), fill=(20, 30, 60))
+a = (np.asarray(im).astype(np.int16) + np.random.default_rng(1).integers(-10, 10, (256, 256, 3))).clip(0, 255).astype(np.uint8)
+assert note(masque_fond(a)) > 0.9 and objets(masque_fond(a)) == 1
+# Planche de plusieurs icônes (Stable Diffusion 1.5) : moins bien notée qu’un objet seul.
+p = Image.new("RGB", (256, 256), "white"); d = ImageDraw.Draw(p)
+for x in (20, 100, 180):
+    d.ellipse((x, 90, x + 56, 160), fill=(20, 30, 60))
+fp = masque_fond(np.asarray(p))
+assert objets(fp) == 3 and note(fp) < note(masque_fond(a)) - 0.5, (objets(fp), note(fp))
+b = io.BytesIO(); Image.fromarray(a).save(b, "PNG")
+svg, png = vectoriser(b.getvalue(), 3, True, 256)
+assert {"#F2B544", "#0F1420"} <= set(re.findall(r'fill="([^"]*)"', svg)), svg[:300]
+assert Image.open(io.BytesIO(png)).getpixel((0, 0))[3] == 0
+PY
+  fi
   if python3 -c 'import asyncio' 2>/dev/null; then source_priorite | HIBOU_AUTOTEST=1 python3 - || erreur "Autotest de la file de priorité en échec."; fi
   fait "Configuration cohérente : $n lignes de modèles, ${#IMAGES[@]} images, 3 rôles."
 }
@@ -4106,6 +4878,27 @@ appliquer_role() {  # rôle bundle [variables...]
   else
     note "VM $role injoignable depuis cet hôte ($ip) : copie ce bundle sur son hôte et lance « hibou mettre-a-jour $role »."
   fi
+}
+
+# Sur l’hôte Proxmox : retour aux modèles d’avant le dernier changement (garde-fou, N8), puis nouvelle évaluation.
+revenir_modeles() {  # rôle [bundle]
+  exiger_root
+  local role="${1:-}" b ip apres attendus
+  [[ "$role" =~ ^(doc|dev)$ ]] || erreur "Précise le serveur : doc ou dev." "Exemple : hibou revenir-modeles dev"
+  b="$(cd "${2:-$ICI_HIBOU}" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  [[ -r /root/.ssh/hibou_ed25519 ]] || erreur "Je ne trouve pas la clé SSH des VM." "Lance la commande sur l’hôte Proxmox qui a installé $role."
+  ip="HIBOU_IP_${role^^}"; ip="${!ip}"
+  etape "Retour aux modèles précédents sur $role ($ip)"
+  ssh_vm "$ip" "sudo NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou revenir-modeles-vm" || erreur "Le retour n’a pas pu se faire." "Les messages ci-dessus disent pourquoi."
+  apres=$(ssh_vm "$ip" 'ls /srv/models' | sort | tr '\n' ' '); attendus=$(modeles_du_role "$role" | sort | tr '\n' ' ')
+  [[ "$apres" == "$attendus" ]] || note "Les noms des modèles ont changé entre les deux versions : les modèles du chat sur forge pointent encore vers les nouveaux.
+        Pour un retour complet, relance « hibou mettre-a-jour $role » avec le bundle précédent."
+  note "La prochaine mise à jour de $role remettra les modèles de ce bundle : écarte-les d’abord (autre palier ou ancien bundle)."
+  ssh_vm "$HIBOU_IP_FORGE" "sudo systemd-run --unit hibou-eval-$role --collect -E NO_COLOR=1 /usr/local/lib/hibou/hibou evaluer $role /usr/local/lib/hibou" >/dev/null 2>&1 \
+    && note "Nouvelle évaluation lancée sur forge : tableau « Évaluation » de Grafana dans 20 à 60 min." \
+    || note "Évaluation non lancée (forge injoignable). Sur forge : sudo /usr/local/lib/hibou/hibou evaluer $role /usr/local/lib/hibou"
 }
 
 # Nouvelles clés d’API, nouveaux jetons des comptes de service, nouvelles applications de connexion et secret du webhook,
@@ -4140,6 +4933,24 @@ renouveler_secrets() {  # bundle
 }
 
 # Contrôle de tout ce qui tourne sur cet hôte, avec un rapport sans secret à joindre à un ticket. Ne modifie rien.
+# Bilan d’un diagnostic ou d’un essai pour Prometheus (N21) : compteurs, date, et nom de chaque contrôle en échec ou en attention.
+publier_controles() {  # type(diagnostic|essai) rapport ok attention echec
+  local d=/var/lib/prometheus/node-exporter f
+  [[ -d "$d" ]] || return 0
+  f="$d/hibou_$1.prom"
+  {
+    printf 'hibou_controles{type="%s",etat="ok"} %s\nhibou_controles{type="%s",etat="attention"} %s\nhibou_controles{type="%s",etat="echec"} %s\n' \
+      "$1" "$3" "$1" "$4" "$1" "$5"
+    printf 'hibou_controles_timestamp{type="%s"} %s\n' "$1" "$(date +%s)"
+    sed -n 's/^\(ÉCHEC\|ATTENTION\) *\(.*\)$/\1\t\2/p' "$2" | while IFS=$'\t' read -r e lib; do
+      # Libellé seul, sans le détail final « (…) » (durée, extrait) : sinon une nouvelle série Prometheus à chaque passage.
+      [[ "$lib" != *")" ]] || lib=${lib% (*}
+      lib=${lib//\\/}; lib=${lib//\"/}
+      printf 'hibou_controle_signale{type="%s",etat="%s",controle="%s"} 1\n' "$1" "$([[ $e == ÉCHEC ]] && echo echec || echo attention)" "${lib:0:150}"
+    done
+  } > "$f.tmp" && chmod 644 "$f.tmp" && mv "$f.tmp" "$f"
+}
+
 diagnostic() {  # bundle
   exiger_root
   local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
@@ -4235,6 +5046,7 @@ diagnostic() {  # bundle
 
   { echo; echo "Bilan : $n_ok OK, $n_att attention, $n_ech échec."; } >> "$rapport"
   printf '\n'
+  publier_controles diagnostic "$rapport" "$n_ok" "$n_att" "$n_ech"
   if (( n_ech )); then dire "$n_ech échec(s), $n_att point(s) d’attention. Rapport : $rapport"; return 1; fi
   if (( n_att )); then dire "Aucun échec : $n_ok contrôles OK, $n_att point(s) d’attention. Rapport : $rapport"
   else dire "Tout va bien : $n_ok contrôles OK. Rapport : $rapport"; fi
@@ -4272,6 +5084,7 @@ essai() {  # bundle
   done < <(printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo NO_COLOR=1 bash hibou-bundle/hibou essai-forge hibou-bundle $sans_dev" 2>&1)
   { echo; echo "Bilan : $n_ok OK, $n_att attention, $n_ech échec, $(( ($(date +%s) - debut) / 60 )) min."; } >> "$rapport"
   printf '\n'
+  publier_controles essai "$rapport" "$n_ok" "$n_att" "$n_ech"
   if (( n_ech )) || (( n_ok == 0 )); then dire "Essai en échec : $n_ech échec(s), $n_att point(s) d’attention. Rapport : $rapport"; return 1; fi
   dire "Essai réussi : $n_ok contrôles OK${sans_dev:+ (sans le serveur dev)}, $n_att point(s) d’attention, $(( ($(date +%s) - debut) / 60 )) min. Rapport : $rapport"
 }
@@ -4290,7 +5103,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
   if deploie doc && ! curl -fsS -m 5 "http://$HIBOU_IP_DOC:8080/health" >/dev/null 2>&1; then
     echo "Serveur doc injoignable : chat, réponses sourcées et export non essayés."; sans_doc=--sans-doc
   elif deploie doc; then
-    attendus="hibou-documentation,hibou-procedure,hibou-fiche-technique,hibou-guide-utilisateur,hibou-architecture,hibou-decision,hibou-import"
+    attendus="hibou,hibou-documentation,hibou-procedure,hibou-fiche-technique,hibou-guide-utilisateur,hibou-architecture,hibou-decision,hibou-import"
     [[ -f "$b/securite/INDEX.tsv" ]] && attendus+=",hibou-securite"
   else sans_doc=--sans-doc; fi
   deploie dev || sans_doc+=" --sans-relecture"
@@ -4305,7 +5118,9 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
   if [[ "${2:-}" != --sans-dev ]]; then
     depot="essai-agent-$(date +%m%d%H%M%S)"; travail=$(mktemp -d /tmp/hibou-essai.XXXXXX)
     install -d -o 1000 -g 1000 "$travail/espace" "$travail/etat"
-    api POST /orgs/hibou/repos "{\"name\":\"$depot\",\"auto_init\":true,\"default_branch\":\"main\",\"private\":true}" >/dev/null \
+    # Depuis modele-projet comme un vrai projet (tests à chaque pull request) ; dépôt vide si le modèle manque.
+    { api POST /repos/hibou/modele-projet/generate "{\"owner\":\"hibou\",\"name\":\"$depot\",\"private\":true,\"git_content\":true}" >/dev/null 2>&1 \
+      || api POST /orgs/hibou/repos "{\"name\":\"$depot\",\"auto_init\":true,\"default_branch\":\"main\",\"private\":true}" >/dev/null; } \
       && api POST "/repos/hibou/$depot/contents/calcul.py" "$(jq -nc --arg c "$(printf 'def additionner(a, b):\n    return a + b\n' | base64 -w0)" '{content:$c,message:"Fonction additionner"}')" >/dev/null \
       && api POST "/repos/hibou/$depot/issues" '{"title":"Ajouter une fonction soustraire","body":"Dans calcul.py, ajouter soustraire(a, b) qui renvoie a - b, avec un test pytest."}' >/dev/null \
       && { docker rm -f hibou-essai-opencode >/dev/null 2>&1 || true; } \
@@ -4340,9 +5155,9 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
   id=$(curl -fsS -H "Authorization: Bearer $jeton" "$u/users/search?query=$nom" | jq -r --arg m "$nom@$DOMAINE" '.users[]? | select(.email==$m) | .id')
   [[ -z "$id" ]] || curl -fsS -X DELETE -H "Authorization: Bearer $jeton" "$u/users/$id" >/dev/null
   # Compte Grafana créé à la connexion unique.
-  local g=(-sk -u "$ADMIN:$MDP" --resolve "supervision.$DOMAINE:443:127.0.0.1")
-  id=$(curl "${g[@]}" "https://supervision.$DOMAINE/api/users/lookup?loginOrEmail=$nom@$DOMAINE" | jq -r '.id // empty' 2>/dev/null)
-  [[ -z "$id" ]] || curl "${g[@]}" -X DELETE "https://supervision.$DOMAINE/api/admin/users/$id" >/dev/null
+  local g=(-sk --resolve "supervision.$DOMAINE:443:127.0.0.1")
+  id=$(curl "${g[@]}" -K <(config_curl "$ADMIN" "$MDP") "https://supervision.$DOMAINE/api/users/lookup?loginOrEmail=$nom@$DOMAINE" | jq -r '.id // empty' 2>/dev/null)
+  [[ -z "$id" ]] || curl "${g[@]}" -K <(config_curl "$ADMIN" "$MDP") -X DELETE "https://supervision.$DOMAINE/api/admin/users/$id" >/dev/null
   api DELETE "/admin/users/$nom?purge=true" >/dev/null && printf 'R\tok\tMénage\tcompte d’essai supprimé (Forgejo, chat, Grafana)\n' \
     || printf 'R\tattention\tMénage\tsupprime le compte %s dans Forgejo\n' "$nom"
   docker exec hibou-forge-open-webui-1 rm -f /tmp/hibou_essai.py
@@ -4371,9 +5186,9 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   index_de() { local j u; for j in "${!HIBOU_UTILISATEURS[@]}"; do [[ "${HIBOU_UTILISATEURS[j]%%|*}" == "$1" ]] && { echo "$j"; return 0; }; done; echo -1; }
   if [[ -z "$action" ]]; then   # menu
     lister
-    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Changer ses équipes" "Changer sa priorité" "Retirer une personne" "Rien"
+    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Retirer une personne" "Rien"
     case $c in
-      1) action=ajouter ;; 2) action=equipes ;; 3) action=priorite ;; 4) action=retirer ;; *) return 0 ;;
+      1) action=ajouter ;; 2) action=equipes ;; 3) action=priorite ;; 4) action=nouvelle-cle ;; 5) action=retirer ;; *) return 0 ;;
     esac
     set -- "$action"
   fi
@@ -4394,7 +5209,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
       HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]:0:rang-1}" "$nom|${mail,,}|$mdp|$eq|$(cle)" "${HIBOU_UTILISATEURS[@]:rang-1}")
       local r=(); for i in "${HIBOU_RETIRES[@]}"; do [[ "$i" == "$nom" ]] || r+=("$i"); done; HIBOU_RETIRES=("${r[@]}")
       fait "$nom ajouté ($eq), rang $rang." ;;
-    equipes|priorite|retirer)
+    equipes|priorite|retirer|nouvelle-cle)
       nom="${2:-}"; [[ -n "$nom" ]] || demander nom "Identifiant" "" '^[a-z][a-z0-9-]{1,30}$'
       trouve=$(index_de "$nom"); (( trouve >= 0 )) || erreur "$nom n’est pas dans la liste." "hibou comptes lister"
       IFS='|' read -r nom mail mdp eq k <<< "${HIBOU_UTILISATEURS[trouve]}"
@@ -4409,11 +5224,14 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
           (( rang >= 1 )) || rang=1; (( rang <= ${#HIBOU_UTILISATEURS[@]} + 1 )) || rang=$(( ${#HIBOU_UTILISATEURS[@]} + 1 ))
           HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]:0:rang-1}" "$ligne" "${HIBOU_UTILISATEURS[@]:rang-1}")
           fait "$nom : rang $rang." ;;
+        nouvelle-cle)   # clé personnelle exposée ou perdue : nouvelle clé, l’ancienne est refusée par les serveurs doc et dev
+          HIBOU_UTILISATEURS[trouve]="$nom|$mail|$mdp|$eq|$(cle)"
+          fait "$nom : nouvelle clé personnelle (dans /root/hibou-acces.txt sur forge) ; l’ancienne ne marche plus une fois appliquée." ;;
         retirer)
           unset 'HIBOU_UTILISATEURS[trouve]'; HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]}"); HIBOU_RETIRES+=("$nom")
           fait "$nom retiré : connexion bloquée, équipes quittées, instance OpenCode arrêtée. Ses dépôts et son espace de travail restent." ;;
       esac ;;
-    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | equipes | priorite | retirer]" ;;
+    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | equipes | priorite | nouvelle-cle | retirer]" ;;
   esac
   chiffrer_secrets "$b" "$PHRASE"
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)
@@ -4541,15 +5359,18 @@ aide() {
   ${GRAS}${BRUME}Utilisation${FIN}
     hibou telecharger [dossier]          Machine connectée : questions, puis préparation du bundle.
     hibou verifier [dossier]             Contrôle les empreintes SHA-256.
+    hibou differentiel <nouveau> <SHA256SUMS de référence> <sortie>  Machine connectée : seulement ce qui a changé.
+    hibou appliquer <différentiel> <bundle>   Côté isolé : applique un différentiel, puis vérifie tout le bundle.
     hibou installer <rôle> [dossier]     Sur l’hôte Proxmox : crée la VM et installe tout, sans question.
     hibou mettre-a-jour <rôle> [dossier] Sur l’hôte Proxmox : n’apporte que ce qui a changé (images, modèles, cartes, réglages).
     hibou configurer [dossier]           Sur forge : rejoue comptes, dépôts et connexion unique.
     hibou renouveler-secrets [dossier]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
     hibou diagnostic [dossier]           Sur l’hôte Proxmox : contrôle tout, rapport sans secret dans /root.
     hibou en-ligne [dossier]             Hôte Proxmox connecté : prépare le bundle dans une VM temporaire et installe, sans disque.
-    hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, retirer ; appliqué à forge, doc, dev.
+    hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, retirer ; appliqué à forge, doc, dev.
     hibou essai [dossier]                Sur l’hôte de forge : essai de bout en bout avec un compte temporaire.
     hibou evaluer <doc|dev|tout> [dossier]  Sur forge : note les modèles (code, rédaction, vision) et met à jour Grafana.
+    hibou revenir-modeles <doc|dev> [dossier]  Sur l’hôte Proxmox : remet les modèles d’avant le dernier changement (recul à l’évaluation).
     hibou miroir [dossier]               Sur forge : republie le miroir pip, npm, git, images dans Forgejo.
     hibou certificats [dossier]          Sur forge : renouvelle l’autorité intermédiaire si elle expire (lancé seul au démarrage).
     hibou autotest                       Vérifie la cohérence des réglages.
@@ -4576,7 +5397,9 @@ EOF
 symbole
 case "${1:-aide}" in
   telecharger) shift; telecharger "$@" ;;
-  verifier)    shift; verifier "$@" ;;
+  verifier)    shift; verifier "${1:-$ICI_HIBOU}" tout ;;
+  differentiel) shift; differentiel "$@" ;;
+  appliquer)   shift; appliquer_differentiel "$@" ;;
   installer)   shift; installer "$@" ;;
   mettre-a-jour) shift; HIBOU_MAJ=1; installer "$@" ;;
   configurer)  shift; configurer "$@" ;;
@@ -4589,6 +5412,8 @@ case "${1:-aide}" in
   essai-forge) shift; essai_forge "$@" ;;
   evaluer)     shift; b="$(cd "${2:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; evaluer "${1:-tout}" "$b" ;;
   miroir)      shift; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; importer_miroir "$b" forcer ;;
+  revenir-modeles) shift; revenir_modeles "$@" ;;
+  revenir-modeles-vm) exiger_root; revenir_modeles_vm ;;
   autotest)    autotest ;;
   aide|-h|--help) aide ;;
   *) erreur "Commande inconnue : $1." "Lance « hibou aide » pour voir les commandes." ;;

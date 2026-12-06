@@ -3,6 +3,24 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.10.0 — 06/12/2026
+Détail et preuves : `docs/journal-corrections.md` (N8 à N21, B109 à B125).
+- **Assistant unique « Hibou »** dans le chat : documentation, sécurité, rédaction et fichiers joints dans un seul modèle, gabarit
+  joint d’office quand on demande un document (filtre `gabarit_auto`) ; modèles spécialisés masqués. « Hibou · Code » pour le modèle de dev.
+- **Boutons d’export** sous chaque réponse : PDF, Word, PowerPoint, Excel, sans dépendre du modèle (2 exports sur 8 par l’outil, tous par le bouton).
+- **Garde-fou des modèles** : ancien modèle gardé à chaque changement, alerte `ModelesEnRecul` si l’évaluation recule,
+  `hibou revenir-modeles` pour revenir en arrière.
+- **Tests à chaque pull request** des projets créés depuis `modele-projet` (runner `hibou-ci`), résultat dans l’avis du relecteur.
+- **OCR** des PDF scannés joints au chat ; **icônes vectorielles** (outil `creer_icone`, SVG aux couleurs de la charte).
+- **Bundle différentiel** (`hibou differentiel`, `hibou appliquer`) ; **vérification rapide** : seuls les fichiers changés sont relus.
+- **Page d’accueil** `accueil.<domaine>` (services, certificat à installer) ; Open WebUI **au tutoiement** ; position dans la file
+  affichée dans le chat ; bilans du diagnostic et de l’essai dans Grafana ; comptes créés directement dans Forgejo.
+- `hibou comptes nouvelle-cle <nom>` ; versions signées (archive, empreinte, tag).
+- Mise à jour plus sûre : ajouts de forge rejoués par `mettre-a-jour` (B111), services redémarrés même après une mise à jour
+  interrompue (B117), secrets de l’administrateur et clé d’évaluation hors de la liste des processus (B119) ; suites proposées dans le chat
+  en français, au tutoiement, sans accord donné à la place de la personne (B122) ; commandes tapées dans le chat
+  transmises telles quelles, sans typographie automatique (B123).
+
 ## 0.9.14 — 05/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B105 à B108).
 - **Génération d’images validée** sur une RTX A400 : Stable Diffusion 1.5 en 512 × 512, 12 s par image, 18 s depuis la conversation.

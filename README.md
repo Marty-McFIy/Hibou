@@ -6,13 +6,20 @@
   <h1>HIBOU</h1>
   <p><strong>Deux IA locales, documentation et développement, installées d’un seul script dans un réseau sans Internet.</strong></p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.14-F2B544" alt="Version 0.9.14"></a>
+    <a href="https://github.com/Marty-McFIy/Hibou/releases/latest"><img src="https://img.shields.io/github/v/release/Marty-McFIy/Hibou?label=version&color=F2B544" alt="Dernière version"></a>
     <a href="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml"><img src="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml/badge.svg" alt="Contrôles"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/Proxmox%20VE-9-0F1420" alt="Proxmox VE 9">
-    <img src="https://img.shields.io/badge/Ubuntu-26.04-0F1420" alt="Ubuntu 26.04">
     <img src="https://img.shields.io/badge/GPU-4%20%C3%A0%20128%20Go-5CC8B8" alt="De 4 à 128 Go de mémoire vidéo">
     <img src="https://img.shields.io/badge/r%C3%A9seau-hors%20ligne-8A93A6" alt="Hors ligne">
+  </p>
+  <p>
+    <a href="#démarrage-rapide"><b>Démarrage rapide</b></a> ·
+    <a href="docs/Hibou-manuel.pdf"><b>Manuel (PDF)</b></a> ·
+    <a href="docs/FONCTIONNALITES.md">Fonctionnalités</a> ·
+    <a href="docs/architecture.md">Architecture</a> ·
+    <a href="CHANGELOG.md">Changelog</a> ·
+    <a href="https://github.com/Marty-McFIy/Hibou/milestones">Feuille de route</a>
   </p>
 </div>
 
@@ -25,53 +32,70 @@
   <img src="docs/captures/0.9.14/supervision-llm.png" width="49%" alt="Supervision : file d’attente, contexte et vitesse des modèles en direct">
 </p>
 
-<p align="center"><b><a href="docs/Hibou-manuel.pdf">Manuel Hibou (PDF)</a></b> · installation, utilisation, exploitation, dépannage ·
-<a href="docs/manuel/Hibou-manuel.md">source Markdown</a></p>
+## Pourquoi Hibou
 
-## Ce que c’est
+- **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un bundle préparé sur une machine
+  connectée, vérifié par empreintes, aux versions figées.
+- **Un seul script.** `hibou` prépare le bundle, crée les VM sur Proxmox, installe, met à jour, vérifie et évalue.
+- **De 4 à 128 Go de mémoire vidéo.** Le menu choisit les modèles selon tes cartes, une ou plusieurs, une IA ou les deux.
+- **Les IA proposent, une personne décide.** Tout passe par des pull requests relues ; `main` est protégée partout.
 
-- **Une IA de documentation** (`chat.<domaine>`) : cinq rédacteurs (procédure, fiche technique, guide, architecture,
-  décision) ou ton propre gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel dans la conversation, publication dans Forgejo par pull request,
-  réponses sourcées sur la documentation validée, compression des longues conversations (désactivable par chacun),
-  et en option une base de sécurité : les guides de l’ANSSI et tes textes de référence (IGI 1300…), avec un modèle qui les cite.
-- **Une IA de développement** (`code.<domaine>`) : une instance OpenCode par développeur, hors ligne (pip et npm par
-  le miroir), qui crée le dépôt, travaille sur une branche et ouvre la pull request ; autocomplétion pour les éditeurs.
-- **À la carte** : les deux IA, ou une seule (doc ou dev) selon le besoin et les cartes disponibles ; le menu ne pose
-  que les questions utiles et ne télécharge que les modèles nécessaires.
-- **Tout autour** : Forgejo (dépôts, paquets, Actions), relecture automatique de chaque pull request, site de
-  documentation, file de priorité par personne, connexion unique, supervision, évaluation hebdomadaire des modèles,
-  sauvegarde nocturne.
+## Fonctionnalités
 
-> **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un bundle préparé sur une
-> machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
+| | |
+| --- | --- |
+| **IA de documentation**<br>`chat.<domaine>` | Rédaction guidée (procédure, fiche technique, guide, architecture, décision) ou ton propre gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel, publication dans Forgejo par pull request, réponses sourcées sur la documentation validée, base de sécurité en option (guides de l’ANSSI et tes textes de référence) |
+| **IA de développement**<br>`code.<domaine>` | Une instance OpenCode par développeur, hors ligne (pip et npm par le miroir) : elle crée le dépôt, travaille sur une branche et ouvre la pull request ; autocomplétion pour les éditeurs |
+| **Forge** | Forgejo (dépôts, paquets, Actions), relecture automatique de chaque pull request, site de documentation, connexion unique, file de priorité par personne |
+| **Exploitation** | Supervision Grafana et alertes, évaluation hebdomadaire des modèles, sauvegarde nocturne, diagnostic et essai de bout en bout en une commande, rotation des secrets |
+
+Liste complète, avec l’état de validation de chaque point : [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md).
 
 <p align="center">
   <a href="docs/images/architecture.png"><img src="docs/images/architecture.png" width="100%" alt="Architecture : machine connectée, bundle, VM forge, VM doc et VM dev"></a>
   <br><sub>Clique sur le schéma pour l’ouvrir en grand. Source vectorielle : <a href="docs/images/architecture.svg">architecture.svg</a>.</sub>
 </p>
 
-## Versions publiées
+## Démarrage rapide
 
-| Version | Date | Contenu | Notes |
-| --- | --- | --- | --- |
-| `v0.9.14` | 05/12/2026 | génération d’images validée sur une RTX A400 ; deux A400 dans doc (recherche et images) ; service qui plante tard détecté par `mettre-a-jour` | [notes](docs/notes-de-version/v0.9.14.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.13` | 05/12/2026 | paliers de 4 à 128 Go (Qwen4 35B-A3B, Qwen3.8-Flash-Next) ; Forgejo 17, Grafana 13 et autres images à jour ; pilote NVIDIA réellement figé | [notes](docs/notes-de-version/v0.9.13.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.12` | 05/12/2026 | relecteur qui rend toujours un avis ; titres en français ; rédacteurs qui suivent ton gabarit ; cartes détaillées au diagnostic ; manuel PDF | [notes](docs/notes-de-version/v0.9.12.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.11` | 05/12/2026 | tâches de fond du chat sur doc (agent de dev plus réactif) ; évaluations parallèles ; téléchargement plafonné par passage | [notes](docs/notes-de-version/v0.9.11.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.10` | 04/12/2026 | doc et dev sur un même serveur ; installation neuve corrigée ; modèles téléchargés avec reprise ; 9B dès 8 Go | [notes](docs/notes-de-version/v0.9.10.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.9` | 04/12/2026 | Mise à jour : redémarrage automatique quand le pilote NVIDIA change ; mise à jour depuis l’archive validée | [notes](docs/notes-de-version/v0.9.9.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.8` | 04/12/2026 | Message clair quand un serveur est arrêté ; alerte « file bloquée » ; restauration de forge essayée | [notes](docs/notes-de-version/v0.9.8.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.7` | 04/12/2026 | Validé de bout en bout sur trois cartes ; cartes identiques pour le modèle ; plafond de réponse ; doc et dev séparés dans le chat | [notes](docs/notes-de-version/v0.9.7.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.6` | 03/12/2026 | Validé sur plusieurs cartes et carte de recherche ; certificats robustes après un long arrêt ; réponses sourcées plus fiables | [notes](docs/notes-de-version/v0.9.6.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.5` | 22/11/2026 | Installation en ligne sans disque de transport (`hibou en-ligne`) | [notes](docs/notes-de-version/v0.9.5.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.4` | 22/11/2026 | doc et dev au choix (l’un, l’autre ou les deux), archive de release prête à l’emploi | [notes](docs/notes-de-version/v0.9.4.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.3` | 22/11/2026 | Gestion des comptes, VM sur plusieurs hôtes, pièces jointes (PowerPoint, images), miroir élargi, OpenCode sans fournisseur externe | [notes](docs/notes-de-version/v0.9.3.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.2` | 22/11/2026 | Essai de bout en bout et diagnostic en une commande, rotation des secrets, carte de recherche (embeddings, reranker), relecteur appuyé sur l’ANSSI, import de documents, base sécurité, notifications d’équipe | [notes](docs/notes-de-version/v0.9.2.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.1` | 21/11/2026 | Charte appliquée au maximum (exports, chat, site docs), connexion Grafana réparée, thèmes générés publiés | [changelog](CHANGELOG.md) · [preuves](docs/journal-corrections.md) |
-| `v0.9.0` | 21/11/2026 | Installation complète validée sur une machine réelle ; profil 4 Go, export de documents, compression du contexte, OpenCode par personne | [notes](docs/notes-de-version/v0.9.0.md) · [preuves](docs/journal-corrections.md) |
-| `v0.1.0` | 16/11/2026 | Script, charte, architecture | [changelog](CHANGELOG.md) |
+Télécharge la [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) : l’archive `hibou-<version>.tar.gz`
+contient tout (script, miroir, charte, amorces), avec son empreinte et sa signature ([vérifier une version](docs/signature.md)).
 
-Suite prévue : [feuille de route](https://github.com/Marty-McFIy/Hibou/milestones) (0.10.0, puis 1.0.0 pour la mise en production). Chaque archive est signée : [vérifier une version](docs/signature.md).
+```shell
+sha256sum -c hibou-<version>.tar.gz.sha256
+tar xzf hibou-<version>.tar.gz && cd hibou-<version>
+```
+
+**Hôte Proxmox connecté à Internet** : une commande prépare le bundle dans une VM temporaire et installe tout
+(les VM Hibou, elles, restent sans Internet).
+
+```shell
+sudo ./hibou en-ligne /var/lib/hibou/bundle
+```
+
+<details>
+<summary><b>Réseau isolé</b> : bundle préparé ailleurs, apporté sur un disque</summary>
+
+Sur la machine connectée (Ubuntu avec Docker) :
+
+```shell
+./hibou autotest                          # cohérence des réglages
+./hibou telecharger /mnt/hibou/bundle     # questions, puis paquets, images, modèles, miroir
+./hibou verifier /mnt/hibou/bundle        # empreintes SHA-256
+```
+
+Sur chaque hôte Proxmox, en root, disque branché :
+
+```shell
+./hibou installer forge                   # en premier
+./hibou installer doc                     # hôte des cartes doc
+./hibou installer dev                     # hôte des cartes dev
+```
+
+</details>
+
+Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/installation.md). Avant la production :
+[docs/mise-en-production.md](docs/mise-en-production.md).
 
 ## Matériel
 
@@ -81,13 +105,12 @@ Suite prévue : [feuille de route](https://github.com/Marty-McFIy/Hibou/mileston
 | `doc` (facultatif) | Hôte avec une ou plusieurs cartes NVIDIA en passthrough | 4 Go de mémoire vidéo | disque de 400 Go ; mémoire et cœurs de l’hôte, moins 16 Go et 4 fils |
 | `dev` (facultatif) | Idem, cartes distinctes de celles de doc | 4 Go de mémoire vidéo | disque de 600 Go ; idem |
 
-doc et dev peuvent partager un même hôte (cartes réparties par rôle). Une petite carte à part (4 Go) peut servir de
-**carte de recherche** : embeddings et reranker y passent, la recherche dans la documentation devient environ 50 fois plus rapide.
+Au moins l’un des deux : `doc` seul, `dev` seul, ou les deux (sur un même hôte, les cartes sont réparties par rôle).
+Une petite carte à part (4 Go) peut servir de **carte de recherche** : la recherche dans la documentation devient environ
+50 fois plus rapide.
 
-Au moins l’un des deux : `doc` seul (chat, rédaction, documentation), `dev` seul (agent de code, relecture, chat avec le
-modèle de code) ou les deux.
-
-Le profil de modèles suit la mémoire vidéo du serveur (plusieurs cartes s’additionnent) :
+<details>
+<summary><b>Modèles choisis selon la mémoire vidéo</b> (plusieurs cartes s’additionnent)</summary>
 
 | Mémoire vidéo | dev | doc | Mémoire système en plus |
 | --- | --- | --- | --- |
@@ -102,91 +125,68 @@ Le profil de modèles suit la mémoire vidéo du serveur (plusieurs cartes s’a
 | 128 Go | Qwen3.8-Flash-Next Q4 (512k) ou Qwen4 35B-A3B Q8 + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
 
 Le palier conseillé est le plus grand qui tient dans la mémoire vidéo totale. Qwen4 et Qwen3.8-Flash-Next gardent leur table
-de n-grammes (engram) dans la mémoire système de la VM, pas sur la carte : prévois cette RAM en plus (l’installation prévient
-si la VM n’en a pas assez).
+de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l’installation prévient s’il en manque).
 
-## Installer
+</details>
 
-Télécharge la dernière [release](https://github.com/Marty-McFIy/Hibou/releases/latest) : l’archive
-`hibou-<version>.tar.gz` contient le script, le miroir, la charte et les amorces (tout ce qu’il faut), avec son empreinte.
+## Commandes
 
-```shell
-sha256sum -c hibou-<version>.tar.gz.sha256
-tar xzf hibou-<version>.tar.gz && cd hibou-<version>
-```
+| Commande | Où | Rôle |
+| --- | --- | --- |
+| `hibou mettre-a-jour <rôle>` | hôte Proxmox | N’apporte que ce qui a changé depuis le bundle |
+| `hibou diagnostic` | hôte Proxmox | Contrôle tout ce qui tourne sur l’hôte, rapport sans secret |
+| `hibou essai` | hôte de forge | Essai de bout en bout avec un compte temporaire |
+| `hibou comptes` | hôte de forge | Personnes : ajouter, équipes, priorité, retirer |
+| `hibou renouveler-secrets` | hôte de forge | Nouvelles clés et jetons, appliqués partout, anciens révoqués |
+| `hibou evaluer tout` | forge | Note les modèles ; scores dans Grafana |
+| `hibou miroir` | forge | Republie le miroir pip, npm, git et images |
+| `hibou configurer` | forge | Rejoue comptes, dépôts et connexion unique |
 
-**Hôte Proxmox connecté à Internet** : une seule commande prépare le bundle dans une VM temporaire et installe tout, sans
-disque de transport (les VM Hibou restent sans Internet) :
-
-```shell
-sudo ./hibou en-ligne /var/lib/hibou/bundle
-```
-
-**Réseau isolé** : sur la machine connectée (Ubuntu avec Docker), bundle sur un disque à part :
-
-```shell
-./hibou autotest                          # cohérence des réglages
-./hibou telecharger /mnt/hibou/bundle     # questions, puis paquets, images, modèles, miroir
-./hibou verifier /mnt/hibou/bundle        # empreintes SHA-256
-```
-
-Sur chaque hôte Proxmox, en root, disque branché :
-
-```shell
-./hibou installer forge                   # en premier
-./hibou installer doc                     # hôte des cartes doc
-./hibou installer dev                     # hôte des cartes dev
-./hibou mettre-a-jour <rôle>              # plus tard : n’apporte que ce qui a changé
-./hibou diagnostic                        # contrôle tout ce qui tourne sur cet hôte
-./hibou essai                             # essai de bout en bout (hôte de forge)
-./hibou renouveler-secrets                # nouvelles clés et jetons, appliqués partout
-./hibou comptes                           # personnes : ajouter, équipes, priorité, retirer
-./hibou evaluer tout                      # sur forge : note les modèles, scores dans Grafana
-./hibou miroir                            # sur forge : republie le miroir pip, npm, git, images
-./hibou configurer                        # sur forge : rejoue comptes, dépôts et connexion unique
-```
-
-Pas à pas, réponses du menu et dépannage : [docs/installation.md](docs/installation.md) ou le [manuel PDF](docs/Hibou-manuel.pdf). Avant la production : [docs/mise-en-production.md](docs/mise-en-production.md).
-
-## Organisation du dépôt
-
-| Dossier | Contenu |
-| --- | --- |
-| `hibou` | Le script : préparation, installation, mise à jour, évaluation |
-| `hibou-miroir.py` | Miroir pip, npm, git et images Docker publié dans Forgejo |
-| `amorces/` | Dépôts amorcés (`hibou-docs`, `hibou-eval`), outils, filtre et modèles d’Open WebUI |
-| `charte/` | Charte graphique : jetons, logos, icônes, polices, thèmes |
-| `docs/` | Manuel PDF et sa source, installation, architecture, fonctionnalités, notes de version, captures |
+`./hibou aide` liste toutes les commandes.
 
 ## Documentation
 
 | | |
 | --- | --- |
-| **Manuel** | [Manuel Hibou (PDF)](docs/Hibou-manuel.pdf) · [source Markdown](docs/manuel/Hibou-manuel.md) |
-| **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.9.12) |
-| **Installer** | [Installation pas à pas](docs/installation.md) · [Mise en production et cluster](docs/mise-en-production.md) |
-| **Versions** | [Notes 0.9.14](docs/notes-de-version/v0.9.14.md) · [Notes 0.9.13](docs/notes-de-version/v0.9.13.md) · [Notes 0.9.12](docs/notes-de-version/v0.9.12.md) · [Notes 0.9.11](docs/notes-de-version/v0.9.11.md) · [Notes 0.9.10](docs/notes-de-version/v0.9.10.md) · [Notes 0.9.9](docs/notes-de-version/v0.9.9.md) · [Notes 0.9.8](docs/notes-de-version/v0.9.8.md) · [Notes 0.9.7](docs/notes-de-version/v0.9.7.md) · [Notes 0.9.6](docs/notes-de-version/v0.9.6.md) · [Notes 0.9.5](docs/notes-de-version/v0.9.5.md) · [Notes 0.9.4](docs/notes-de-version/v0.9.4.md) · [Notes 0.9.3](docs/notes-de-version/v0.9.3.md) · [Notes 0.9.2](docs/notes-de-version/v0.9.2.md) · [Notes 0.9.0](docs/notes-de-version/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Journal des corrections](docs/journal-corrections.md) |
-| **Charte** | [Charte graphique](charte/LISEZMOI.md) |
-| **Contribuer** | [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md) |
+| **Utiliser** | [Manuel (PDF)](docs/Hibou-manuel.pdf) · [source Markdown](docs/manuel/Hibou-manuel.md) |
+| **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.9.14) |
+| **Installer** | [Installation pas à pas](docs/installation.md) · [Mise en production et cluster](docs/mise-en-production.md) · [Vérifier une version](docs/signature.md) |
+| **Suivre** | [Changelog](CHANGELOG.md) · [Notes de version](docs/notes-de-version) · [Journal des corrections](docs/journal-corrections.md) |
+
+Index complet : [docs/README.md](docs/README.md).
+
+## Versions
+
+Une version mineure par lot de fonctions, essayée de bout en bout sur un banc d’essai avant d’être publiée ; un correctif
+seulement pour un défaut bloquant. La [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) a sa page ;
+les précédentes restent disponibles par leur tag signé, et leur détail est au [CHANGELOG](CHANGELOG.md).
 
 ## Sécurité
 
-- **Hors ligne** : aucune connexion sortante, bundle vérifié par SHA-256, versions figées dans `versions.lock`.
-- **Secrets** : chiffrés dans le bundle (AES-256, PBKDF2), jamais écrits dans les journaux ni affichés par les agents.
-- **Accès** : TLS par une autorité interne, connexion unique par Forgejo, ports des serveurs GPU ouverts à forge seulement.
-- **Agents** : sans droits root, `main` protégée dans tous les dépôts, fusion humaine, commandes dangereuses refusées.
-- **Rotation** : `hibou renouveler-secrets` remplace clés, jetons et secrets de connexion partout, anciens révoqués.
-- **Pas encore fait** : authentification à deux facteurs imposée, rotation automatique des jetons.
+Aucune connexion sortante, secrets chiffrés dans le bundle, TLS par une autorité interne, connexion unique par Forgejo, agents
+sans droits root, fusion humaine. Détail et signalement d’une faille (avis privé, pas d’issue publique) : [SECURITY.md](SECURITY.md).
 
-## Développement
+## Contribuer
 
 ```shell
-bash -n hibou                             # syntaxe
-./hibou autotest                          # profils, images, file de priorité
+bash -n hibou && ./hibou autotest         # syntaxe, puis cohérence des réglages
 ```
 
-Une correction se note dans [docs/journal-corrections.md](docs/journal-corrections.md) : symptôme, cause, diff, test qui la
-prouve. Règles complètes : [CONTRIBUTING.md](CONTRIBUTING.md).
+Règles, rythme des versions et tests : [CONTRIBUTING.md](CONTRIBUTING.md). Chaque correction est notée au
+[journal des corrections](docs/journal-corrections.md) : symptôme, cause, diff, test qui la prouve.
+
+<details>
+<summary><b>Organisation du dépôt</b></summary>
+
+| Chemin | Contenu |
+| --- | --- |
+| `hibou` | Le script : préparation, installation, mise à jour, évaluation |
+| `hibou-miroir.py` | Miroir pip, npm, git et images Docker publié dans Forgejo |
+| `amorces/` | Dépôts amorcés (`hibou-docs`, `hibou-eval`), outils, filtre et modèles d’Open WebUI, essai de bout en bout |
+| `charte/` | Charte graphique : jetons, logos, icônes, polices, thèmes |
+| `docs/` | Manuel et sa source, installation, architecture, fonctionnalités, notes de version, captures |
+
+</details>
 
 ## Licence
 

@@ -1,5 +1,8 @@
 # Changelog
 
+Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
+dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
+
 ## 0.9.14 — 05/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B105 à B108).
 - **Génération d’images validée** sur une RTX A400 : Stable Diffusion 1.5 en 512 × 512, 12 s par image, 18 s depuis la conversation.

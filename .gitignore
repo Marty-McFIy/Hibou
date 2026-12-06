@@ -4,3 +4,5 @@
 .venv-hf/
 __pycache__/
 hibou-bundle-*/
+_site/
+_site_src/

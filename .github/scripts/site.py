@@ -49,7 +49,9 @@ def reecrire(texte: str, source: str) -> str:
 
     # Le code (blocs et morceaux) reste tel quel.
     morceaux = re.split(r"(^(?:```|~~~).*?^(?:```|~~~)[^\n]*$|`[^`\n]*`)", texte, flags=re.S | re.M)
-    return "".join(x if i % 2 else LIEN.sub(remplacer, x) for i, x in enumerate(morceaux))
+    # <details> (repliables du README et des docs) : sur le site, le Markdown qu'ils contiennent (tableaux, gras, liens) doit être
+    # interprété (extension md_in_html), sinon il s'affiche brut ; GitHub, lui, l'interprète sans attribut.
+    return "".join(x if i % 2 else re.sub(r"<details>", '<details markdown="1">', LIEN.sub(remplacer, x)) for i, x in enumerate(morceaux))
 
 
 def manuel(texte: str) -> str:

@@ -99,8 +99,8 @@ class Tools:
         auteur = (__user__ or {}).get("name") or "inconnu"
         courriel = (__user__ or {}).get("email") or ""
         # Une branche par personne (redaction/<personne>/…) ; le site docs montre tout ce qui est fusionné dans main.
-        personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-") or "inconnu"
-        branche = f"redaction/{personne}/" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3]) + datetime.datetime.now().strftime("-%Y%m%d%H%M")
+        personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-")[:30] or "inconnu"
+        branche = f"redaction/{personne}/" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3])[:50].rstrip("-") + datetime.datetime.now().strftime("-%Y%m%d%H%M")
         try:
             self._api("POST", "/branches", json={"new_branch_name": branche, "old_branch_name": "main"})
             self._api("POST", f"/contents/{chemin}", json={
@@ -111,14 +111,25 @@ class Tools:
                 "head": branche, "base": "main", "title": titre,
                 "body": f"Demandé par {auteur}" + (f" ({courriel})" if courriel else "") + ", rédigé avec Hibou. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
-            if e.response is not None and e.response.status_code == 422:
-                return "Ce fichier existe déjà : lis-le avec lire_document, puis propose une nouvelle version avec mettre_a_jour_document."
-            return f"Forgejo a refusé la publication ({e}). Vérifie le jeton et le dépôt dans les réglages de l’outil."
+            try:   # branche créée juste avant le refus : elle resterait vide dans hibou-docs
+                self._api("DELETE", "/branches/" + requests.utils.quote(branche, safe=""))
+            except requests.HTTPError:
+                pass
+            existe = False
+            if e.response is not None and e.response.status_code == 422:   # 422 : fichier déjà là, ou autre refus (à dire tel quel)
+                try:
+                    existe = bool(self._api("GET", f"/contents/{chemin}?ref=main"))
+                except requests.HTTPError:
+                    pass
+            if not existe:
+                detail = (e.response.text[:200] if e.response is not None else str(e)).strip()
+                return f"Forgejo a refusé la publication de {chemin} ({detail}). Vérifie le jeton et le dépôt dans les réglages de l’outil."
+            return "Ce fichier existe déjà : lis-le avec lire_document, puis propose une nouvelle version avec mettre_a_jour_document."
         return f"J’ai ouvert la pull request : {pr.get('html_url')} (document : {chemin})"
 
     def _branche(self, chemin, courriel, auteur, prefixe=""):
-        personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-") or "inconnu"
-        return f"redaction/{personne}/{prefixe}" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3]) + datetime.datetime.now().strftime("-%Y%m%d%H%M")
+        personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-")[:30] or "inconnu"
+        return f"redaction/{personne}/{prefixe}" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3])[:50].rstrip("-") + datetime.datetime.now().strftime("-%Y%m%d%H%M")
 
     def lire_document(self, chemin: str) -> str:
         """

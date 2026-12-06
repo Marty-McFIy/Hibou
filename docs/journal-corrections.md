@@ -1429,3 +1429,152 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   Or le relecteur relit ce fichier à chaque relecture (même inode, le montage suit) : le redémarrage était inutile et pouvait couper une relecture.
 - Correction : `securite.env` hors des empreintes de montage (`empreintes_montages`).
 - Vérifié : B123 au clavier après mise à jour, `--`, `->` et guillemets droits intacts.
+
+## 0.11.0 — composants, modèles d’export, documenter un dépôt, filet des mises à jour (2026-12-06)
+
+### N22 — Base sécurité au-delà de l'ANSSI (06/12)
+- Sources ajoutées, toutes au choix à la préparation (« Toutes (conseillé) » ou une à une, `HIBOU_SECURITE_SOURCES` dans `config.env`,
+  question posée une fois aux bundles existants) : CERT-FR (rapports sur la menace des deux dernières pages, sans les traductions
+  anglaises ni les rapports sans PDF), CNIL (guide sécurité 2024, mots de passe, AIPD, guide RGPD du développeur), textes européens
+  (RGPD, NIS 2, IA, CRA, en français par l'Office des publications : EUR-Lex renvoie un défi anti-robot en 202), ENISA, NIST
+  (CSF 2.0, SP 800-53/63B/61/40/218/190/207, AI RMF, profil IA générative), OWASP (ASVS 5.0, Top 10 2025, Top 10 IA générative,
+  ~145 fiches Cheat Sheets en Markdown), Cybermalveillance.gouv.fr. Non retenus : CIS Benchmarks (inscription obligatoire),
+  BSI (pas de lien PDF stable), ISO 27001 (payant).
+- Téléchargement : nom de client envoyé (le NIST refuse les scripts sans, 403), page d'erreur HTML servie à la place d'un PDF refusée,
+  noms de fichiers ASCII pour les nouvelles familles (ANSSI et `autres.txt` gardent leurs noms : pas de retéléchargement).
+- Essai du téléchargement : 409 documents, 251 Mo (ANSSI 166 Mo, CERT-FR 42, NIST 15, OWASP 14, ENISA 9, CNIL 4, UE 7, Cybermalveillance 2),
+  2 min ; 1 échec côté ANSSI, déjà présent avant (PDF de classification des systèmes industriels introuvable sur le portail).
+- ANSSI, page NIS 2 (hors catalogue des guides) : Référentiel Cyber France ReCyF v2.5 et présentation de NIS 2, lus sur la page à chaque
+  préparation (adresses datées). Loi française de transposition de NIS 2 pas encore promulguée au 06/12/2026.
+- `ajouts/` accepte aussi le Markdown : documents internes convertis (un classeur Excel de mesures, numéros refaits car Excel lit
+  « 4.10 » comme 4,1) et loi Informatique et Libertés (page Légifrance convertie, 133 articles en vigueur). Les documents sous licence
+  restrictive restent dans le bundle de l'installation, jamais dans ce dépôt.
+- Consignes : modèle « Hibou · Sécurité » (sources nommées, sources françaises privilégiées, réponse en français même sur un document
+  en anglais) ; relecteur (« guides de sécurité », citation OWASP en exemple). Autotest : chaque famille téléchargée a un libellé au menu.
+
+### B126 — Chargement de la base sécurité : Open WebUI tué faute de mémoire
+- Constat sur le banc : au « Panorama de la cybermenace 2025 » (CERT-FR, très illustré), Open WebUI monte à 10,7 Go et le noyau le tue
+  (forge 12 Go) ; redémarrage automatique, mais les documents suivants échouent (connexion refusée).
+- Cause : un PDF envoyé tel quel passe par l'OCR de chacune de ses images (`PDF_EXTRACT_IMAGES`, N10), même quand son texte est déjà là.
+- Correction : le chargeur tourne dans l'image d'Open WebUI (pypdf) et envoie le texte des PDF qui en ont (Markdown, une section par page) ;
+  seuls les PDF scannés (moins de 100 caractères par page) partent en PDF pour l'OCR. Plus rapide aussi pour l'ANSSI à l'installation.
+- Deuxième constat : 3 rapports CERT-FR n'ont aucun texte (dessins vectoriels, pas des scans) ; l'OCR y tournait plus de 10 min
+  (plus de 200 images, résultats vides). Les PDF sans texte des sources automatiques sont désormais ignorés (« ignoré, sans texte ») ;
+  ceux de `ajouts/` et `autres.txt` gardent l'OCR (vrais scans, IGI 1300…).
+- Limite restante : une pièce jointe très illustrée dans le chat passe toujours par l'OCR de toutes ses images (même mécanisme). À surveiller.
+
+### N23 — Bouton « Publier », commandes rapides, menu (06/12)
+- Bouton « Publier » et commandes rapides (`bouton_publier.py`, `commandes-rapides.json`) ; menu `hibou`, `mettre-a-jour tout`,
+  « Hibou cette semaine ». Contrôle « Publier » : attend la pull request ou un refus (60 s).
+- `gabarit_auto` 0.2.0 : le type de document n'est cherché que dans la première phrase (texte collé dans `/resume`, `/corriger`).
+
+### N24 — Relance quand « Hibou » annonce une recherche sans la faire
+- Dans hibou-priorite (devant llama-swap) : chat en flux avec outils libres ; une réponse qui commence par « Je »/« J’ » est retenue
+  (300 caractères au plus, aucun délai pour les autres) ; si elle s'achève sur une annonce (« Je cherche… », « Je vais consulter… »)
+  sans appel d'outil, elle est jetée et la demande repart une fois avec `tool_choice: required`. Compteur `hibou_llm_relances_total`.
+- Essayé avec un faux modèle dans l'image hibou/priorite : réponse normale inchangée, annonce relancée puis outil appelé, demande sans
+  outils jamais retenue. Reste à voir sur le banc avec le vrai 9B (llama-server accepte `required` avec --jinja).
+
+### N25 — Générateur d'amorces sûr ; Grafana « Rien à regarder »
+- `generer-amorces.py` visait `/home/claude/pack/hibou-0.3.0` et effaçait sa cible : chemins relatifs au script, génération à part,
+  `--ecrire` pour recopier les seuls fichiers générés ; retouches de `documentation.yml` et `hibou-mkdocs.css` reportées. Autotest :
+  génération identique aux amorces (retouche à la main détectée, essayé).
+- Panneau « Contrôles à regarder » : « Rien à regarder : tous les contrôles sont passés. » au lieu de « Aucune donnée ».
+
+### N26 — Écran « Composants » (06/12)
+- Préparation du bundle : cases à cocher (toutes cochées par défaut, `HIBOU_COMPOSANTS` dans config.env ; absent = tout) pour chat,
+  documentation, supervision, notifications, état (Uptime Kuma), tests CI, relecture, évaluation, résumé de la semaine, page d'accueil,
+  sauvegarde. Socle toujours installé : Forgejo, Caddy, oauth2-proxy, DNS et heure ; doc impose le chat, dev OpenCode.
+- Dépendances résolues par `composants_actifs` (raison affichée au menu) : alertmanager seulement avec supervision et notifications ;
+  relecture retirée sans dev ni notifications ; résumé retiré sans supervision ou notifications ; outil et bouton « Publier » retirés
+  sans documentation ; base sécurité inutile sans chat.
+- compose.yaml et Caddyfile générés entiers puis blocs des absents retirés (`retirer_blocs`) ; DNS limité aux sites présents ;
+  minuteries (évaluation, résumé, sauvegarde Forgejo) arrêtées si décochées ; tâche vzdump retirée ; webhook du relecteur retiré.
+- Mise à jour : composant décoché = conteneur arrêté (`--remove-orphans`), données gardées ; composant coché après coup (chat,
+  documentation, supervision, relecture) = `configurer` rejoué (comptes, jetons, applications de connexion).
+- Diagnostic et essai : contrôles des absents sautés (ligne « SAUTÉ », hors bilan).
+- Registre autonome (`registry`) retiré : vide, en lecture seule, le miroir Docker publie dans le registre de Forgejo.
+- Autotest : résolution des dépendances, retrait de blocs compose/Caddy, noms DNS (contrôle négatif essayé).
+
+### B127 — Bouton « Publier » sur un document déjà publié (banc, 06/12)
+- Constat (essai) : le bouton répondait « Ce fichier existe déjà : lis-le avec lire_document… », consigne destinée au modèle, sans
+  issue pour la personne ; la branche créée avant le refus restait vide dans hibou-docs.
+- Correction : le bouton propose alors une nouvelle version (pull request « Mise à jour : … ») ; l'outil supprime la branche orpheline.
+
+### B128 — Essai : relecture comptée en échec à cause d'un mot de l'avis
+- L'essai prenait pour « relecture impossible » tout avis contenant « impossible » (mot écrit par le modèle dans un avis normal ;
+  journal du relecteur : « hibou-docs#43 relue »). Correction : seul le message du relecteur « Relecture automatique impossible » compte.
+- Suite (même jour) : un refus 422 de Forgejo n'est pas toujours « fichier déjà là » (vu sur le banc : document absent de main).
+  L'outil vérifie désormais la présence du fichier ; sinon il rend la raison donnée par Forgejo. Branche vide supprimée dans tous les cas.
+
+### N26 sur le banc (06/12)
+- Tous cochés : registre retiré seul, essai 23/23 OK. Décochés état, CI, évaluation, accueil, notifications : uptime-kuma, runner-ci,
+  ntfy, alertmanager arrêtés ; DNS et Caddy sans accueil, état, alertes ; minuteries évaluation et résumé arrêtées (résumé retiré
+  par dépendance) ; Prometheus sans alertmanager ; essai 19 OK, contrôles ntfy et CI « SAUTÉ » ; diagnostic OK.
+  Tout recoché : conteneurs et minuteries revenus, page d'accueil 200, essai 23/23 OK.
+- Relance N24 : image de priorité de test construite sur doc (FROM l'image actuelle) ; le modèle a cherché du premier coup aux deux
+  essais suivants, relance pas encore observée en réel. L'image officielle sera reconstruite à la prochaine préparation du bundle.
+
+### N27 — Modèle Word et PowerPoint de l'entreprise pour les exports (06/12)
+- Préparation : « Modèle des documents exportés » : Hibou (défaut), Classique, Moderne, Sobre, ou celui de l'entreprise
+  (`modele.docx` / `modele.pptx` déposés dans `<bundle>/modeles/entreprise/`) ; `HIBOU_MODELE_EXPORT` ; option pour le changer
+  sur un bundle existant. Forge : `/srv/hibou/modeles` (modèle de l'installation + `styles/`), monté dans Open WebUI.
+- Export (outil et boutons Word, PowerPoint) : contrat des modèles appliqué (`remplir_docx`, `remplir_pptx`, champs {{TITRE}},
+  {{SOUS_TITRE}} d'après le type, {{REFERENCE}}, {{VERSION}}, {{VALIDEUR}} lus dans l'en-tête YAML, {{AUTEUR}} = la personne,
+  {{DATE}}), styles du modèle (Titre 1 à 3, listes, « Code … », « Tableau … ») ; sections `##` remontées en Titre 1 ; style
+  demandé possible (paramètre `style`). Sans modèle : rendu de la charte comme avant. PDF : charte Hibou (pas de LibreOffice).
+- Essayé : 12 rendus (modèle d'entreprise fictif et 4 styles) sans champ restant ; sur le banc avec ce modèle fictif en modèle d'entreprise ; essai complété
+  d'un contrôle « Bouton Word » (fichier valide, champs remplis).
+
+### N28 — « Hibou · Documenter un dépôt » (06/12, axe dev retenu pour la 0.11.0)
+- Modèle du sélecteur du chat (fonction « pipe » `documenter_depot`) : la personne donne le nom d'un dépôt ; enchaînement fixe,
+  sans outil laissé au choix du modèle : arborescence et fichiers clés lus par l'API de Forgejo (README, manifestes, Dockerfile,
+  compose, workflows, puis sources proches de la racine, 40 000 caractères au plus), gabarits fiche technique et architecture lus
+  en direct dans hibou-docs, rédaction par le modèle de code (dev, sinon doc), sections manquantes ajoutées « À compléter »,
+  mise en forme du runner, une pull request pour les deux documents (document déjà publié : nouvelle version).
+- hibou-redac rejoint une équipe « lecture » (lecture du code de tous les dépôts) ; il n'écrit toujours que dans hibou-docs.
+- Essai : contrôle « Documenter un dépôt » (modele-projet, ou hibou-infra sans CI), PR fermée ensuite. Autotest : fonctions pures.
+
+### B129 — Relecteur : dépôt ou PR supprimés pendant la relecture
+- Journaux du 06/12 : « résultat des tests illisible : HTTPError » puis « échec de la relecture : 404 » et commentaire refusé
+  (dépôt d'essai supprimé pendant la relecture). Correction : 404 = abandon silencieux ; PR fermée ou fusionnée pendant la
+  relecture = avis non publié ; erreur HTTP des tests détaillée (code).
+- Banc : la fiche du modèle était désactivée à chaque passage (rangée parmi les « modèles de base plus servis ») : exclue de ce
+  ménage. Essai : « Documenter un dépôt » OK (modele-projet, 2 documents, 52 s) ; essai complet 25/25 OK.
+
+### N29 — Filet des mises à jour : instantané, contrôle, « hibou revenir » (06/12)
+- Demande : des mises à jour sans risque de devoir tout réinstaller. Au début de chaque `mettre-a-jour <rôle>` (et de
+  `mettre-a-jour tout`), instantané Proxmox `hibou-avant-maj` de la VM : disque seul (VM à cartes passées : pas d'état mémoire),
+  système de fichiers figé par l'agent invité QEMU, VM en marche, ~2 s ; un seul par VM, remplacé à chaque mise à jour. Instantané
+  impossible : la mise à jour s'arrête (`HIBOU_INSTANTANE=non` pour passer outre, en connaissance de cause).
+- Après la mise à jour : contrôle (tous les conteneurs en marche, Forgejo ou l'API LLM répondent) ; sinon rappel de
+  `hibou diagnostic` et `hibou revenir <rôle>`.
+- `hibou revenir <forge|doc|dev>` (et au menu) : date de l'instantané, perte de ce qui a été fait depuis annoncée,
+  confirmation en tapant « revenir », `qm rollback --start`, attente de la VM.
+- Stockage `hibou-vm` en NFS (cas d'une production) : les disques y étaient créés en raw (sans instantané) : création en qcow2 sur les
+  stockages en fichiers (dir, nfs, cifs, glusterfs, cephfs). Essayé sur le banc : instantané à chaud de dev (carte passée) en 2 s.
+
+### B130 — Grafana : ligne orange sans légende dans « Température GPU »
+- Remarque sur la capture du tableau : c'était le seuil d'alerte (85 °C), tracé de la même couleur que « doc · Quadro
+  RTX 4000 (1) ». Seuil en pointillés rouges, info-bulle du panneau qui l'explique (alerte GpuTropChaud).
+
+### N30 — Choix du modèle de code de dev : modèle 1, modèle 2 ou les deux (06/12)
+- Les paliers de dev à « modèle 1 ou modèle 2 » (48 Go et plus) téléchargeaient les deux sans le dire. Nouvelle question à la
+  préparation (et au menu « cartes et modèles », posée une fois aux bundles existants) : `HIBOU_DEV_CHOIX` = 1, 2 ou deux
+  (défaut). Un seul : l'autre n'est ni téléchargé, ni installé, ni servi (groupe llama-swap réduit) ; décodage spéculatif proposé
+  seulement si le 27B est gardé. Autotest : 1, 2, deux, palier à un seul modèle.
+
+### N28 bis — « Documenter un dépôt » fondu dans l'assistant Hibou (06/12)
+- But : le moins de modèles possible dans le sélecteur. « Documente le dépôt X » à Hibou : le filtre `gabarit_auto` (0.3.0)
+  reconnaît la demande (pas les questions « où est documenté… ») et lance l'enchaînement fixe de la fonction `documenter_depot` ;
+  le modèle transmet le lien. Un outil `documenter_outil` couvre les formulations libres. Fiche « Hibou · Documenter un dépôt »
+  masquée (gardée pour l'outil et l'essai). Sélecteur : Hibou et Hibou · Code.
+- Premier essai : outil rattaché mais jamais appelé par le petit modèle du banc (« pas d'accès aux dépôts ») ; d'où le filtre.
+
+### B131 — Bouton « Publier » sur un titre long ; fin de réponse perdue par l'essai
+- Forgejo refuse un nom de branche de plus de 100 caractères (« [BranchName]: MaxSize ») : chemin coupé à 50 caractères et nom de
+  la personne à 30 dans la branche (outil de publication, bouton, « Documenter un dépôt »).
+- Essai : PR créée en ~4 min mais réponse comptée à 900 s (événement de fin perdu sur la connexion WebSocket) ; la conversation
+  enregistrée est aussi relue toutes les 10 s.
+- Préparation : les images que plus rien n'utilise (registre autonome depuis 0.11.0) sont retirées du bundle.
+- Essai complet ensuite : 26 contrôles OK sur 26 (« Documenter un dépôt » en direct 58 s, depuis Hibou 63 s).

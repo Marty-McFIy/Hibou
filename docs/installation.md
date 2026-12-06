@@ -59,7 +59,9 @@ Le menu demande :
 | Génération d’images | « Non », une carte dédiée en plus, ou une des cartes du LLM de doc s’il en a au moins deux (à valider) |
 | Carte de recherche (doc) | « Oui » si l’hôte doc a une petite carte en plus (4 à 8 Go) : elle porte les embeddings et le reranker au lieu de ralentir le LLM |
 | Miroir | « Oui » : versions de Python à couvrir ; listes pip, npm, git et images dans `miroir.d/` |
-| Documentation de sécurité | « Oui » : guides de l’ANSSI (environ 170 Mo) et tes textes de référence (`securite.d/autres.txt`, `securite.d/ajouts/`) pour la base « Hibou · Sécurité » |
+| Documentation de sécurité | « Toutes (conseillé) » ou source par source : ANSSI, CERT-FR, CNIL, textes européens, ENISA, NIST, OWASP, Cybermalveillance (environ 420 Mo), et tes textes de référence (`securite.d/autres.txt`, `securite.d/ajouts/`, PDF ou Markdown) pour la base « Hibou · Sécurité » |
+| Composants | tout coché par défaut ; décoche ce dont tu n’as pas l’usage (page d’état, évaluation, résumé de la semaine…) : les dépendances se règlent seules |
+| Modèle des documents exportés | Hibou, Classique, Moderne, Sobre, ou celui de l’entreprise (`modele.docx`, `modele.pptx` dans `modeles/entreprise/`) |
 | Administrateur, utilisateurs | identifiant et adresse ; utilisateurs dans l’ordre de priorité, serveurs doc, dev ou les deux. La liste peut rester vide : `hibou comptes` après l’installation |
 | Phrase de passe | chiffre les secrets du bundle |
 
@@ -113,7 +115,7 @@ Si doc est installé après forge (cas normal), relance une fois `./hibou mettre
 ## 5. Postes clients
 
 - Résolution des noms : utilise forge comme DNS (il sert tout le domaine), ou ajoute dans `/etc/hosts` l’adresse de
-  forge pour `forge`, `chat`, `code`, `docs`, `supervision`, `etat`, `alertes`, `registry`, `llm-doc`, `llm-dev`.
+  forge pour `forge`, `chat`, `code`, `docs`, `supervision`, `etat`, `alertes`, `accueil`, `llm-doc`, `llm-dev` (seulement les composants installés).
 - Certificat : installe l’autorité de Hibou, `/srv/hibou/hibou-ca.crt` sur forge.
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
@@ -127,6 +129,19 @@ Si doc est installé après forge (cas normal), relance une fois `./hibou mettre
 
 Seul ce qui a changé est copié et rechargé ; comptes, dépôts, conversations et sessions de l’agent sont conservés.
 Ensuite : `./hibou diagnostic` sur chaque hôte et `./hibou essai` sur l’hôte de forge.
+Sur un hôte qui porte plusieurs VM : `./hibou mettre-a-jour tout` (forge, puis doc, puis dev).
+
+**Filet de sécurité.** Chaque mise à jour commence par un instantané Proxmox de la VM (`hibou-avant-maj`, disque seul, VM en
+marche, quelques secondes) et finit par un contrôle (conteneurs en marche, service principal joignable). Si quelque chose ne va
+pas après coup :
+
+```bash
+./hibou revenir forge                      # ou doc, dev : sur l’hôte de la VM ; tape « revenir » pour confirmer
+```
+
+La VM revient à son état d’avant la mise à jour et redémarre ; ce qui a été fait dedans depuis est perdu (pour forge : dépôts,
+tickets, comptes, conversations). Un seul instantané par VM, remplacé à chaque mise à jour. Si le stockage refuse l’instantané
+(disque en raw sur NFS ou dossier), la mise à jour s’arrête ; `HIBOU_INSTANTANE=non ./hibou mettre-a-jour <rôle>` passe outre.
 
 ## 7. Comptes des personnes
 

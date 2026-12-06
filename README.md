@@ -44,10 +44,10 @@
 
 | | |
 | --- | --- |
-| **IA de documentation**<br>`chat.<domaine>` | Rédaction guidée (procédure, fiche technique, guide, architecture, décision) ou ton propre gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel, publication dans Forgejo par pull request, réponses sourcées sur la documentation validée, base de sécurité en option (guides de l’ANSSI et tes textes de référence) |
-| **IA de développement**<br>`code.<domaine>` | Une instance OpenCode par développeur, hors ligne (pip et npm par le miroir) : elle crée le dépôt, travaille sur une branche et ouvre la pull request ; autocomplétion pour les éditeurs |
+| **IA de documentation**<br>`chat.<domaine>` | Rédaction guidée (procédure, fiche technique, guide, architecture, décision) ou ton propre gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel (styles au choix ou modèle de ton entreprise), publication dans Forgejo par pull request, réponses sourcées sur la documentation validée, base de sécurité en option (ANSSI, CERT-FR, CNIL, NIST, OWASP, textes européens et tes textes de référence) |
+| **IA de développement**<br>`code.<domaine>` | Une instance OpenCode par développeur, hors ligne (pip et npm par le miroir) : elle crée le dépôt, travaille sur une branche et ouvre la pull request ; autocomplétion pour les éditeurs ; « Documenter un dépôt » rédige la fiche technique et l’architecture d’un projet d’après son code |
 | **Forge** | Forgejo (dépôts, paquets, Actions), relecture automatique de chaque pull request, site de documentation, connexion unique, file de priorité par personne |
-| **Exploitation** | Supervision Grafana et alertes, évaluation hebdomadaire des modèles, sauvegarde nocturne, diagnostic et essai de bout en bout en une commande, rotation des secrets |
+| **Exploitation** | Supervision Grafana et alertes, évaluation hebdomadaire des modèles, sauvegarde nocturne, diagnostic et essai de bout en bout en une commande, rotation des secrets, composants à cocher, instantané avant chaque mise à jour et retour en une commande (`hibou revenir`) |
 
 Liste complète, avec l’état de validation de chaque point : [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md).
 

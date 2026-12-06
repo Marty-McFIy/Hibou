@@ -3,6 +3,27 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.11.0 — 07/12/2026
+Détail et preuves : `docs/journal-corrections.md` (N22 à N30, B126 à B131).
+- **Mettre à jour sans risque** : instantané Proxmox de la VM au début de chaque `mettre-a-jour` (quelques secondes, VM en marche),
+  contrôle après coup (conteneurs, service principal) et **`hibou revenir <forge|doc|dev>`** pour remettre la VM comme avant.
+  Disques créés en qcow2 sur les stockages en fichiers (NFS, dossier), sinon pas d’instantané possible.
+- **Composants à cocher** à la préparation : chat, documentation, supervision, notifications, page d’état, tests (CI), relecture,
+  évaluation, résumé de la semaine, page d’accueil, sauvegarde ; dépendances résolues seules, composant décoché arrêté (données
+  gardées), recoché remis en place par `mettre-a-jour`. Registre de conteneurs autonome retiré (celui de Forgejo sert).
+- **Modèles des documents exportés** : quatre styles (Hibou, Classique, Moderne, Sobre) ou le modèle Word et PowerPoint de
+  l’entreprise déposé dans `modeles/entreprise/` ; champs remplis (titre, référence, version, auteur, date…).
+- **Documenter un dépôt depuis Hibou** (« documente le dépôt X », sans modèle à part) : nom d’un dépôt → fiche technique et document d’architecture rédigés par le modèle de code
+  d’après le code lu dans Forgejo, proposés par une pull request. Sélecteur du chat réduit à « Hibou » et « Hibou · Code ».
+- **Choix du modèle de code de dev** (paliers à deux modèles, 48 Go et plus) : modèle 1, modèle 2 ou les deux.
+- **Base sécurité élargie** : CERT-FR, CNIL, textes européens (RGPD, NIS 2, IA, CRA), ENISA, NIST, OWASP, Cybermalveillance, en plus
+  de l’ANSSI ; chaque source au choix ; PDF chargés par leur texte (plus de mémoire saturée, B126).
+- Bouton **« Publier »** sous chaque réponse (nouvelle version si le document existe, B127) ; **commandes rapides** (`/procedure`,
+  `/resume`, `/corriger`…) ; menu `hibou` ; `hibou mettre-a-jour tout` ; résumé **« Hibou cette semaine »** aux administrateurs.
+- « Hibou » qui annonce une recherche sans la lancer : réponse relancée d’office avec l’outil exigé (N24).
+- Corrections : relecteur silencieux quand un dépôt ou une PR disparaît pendant la relecture (B129) ; essai qui comptait un avis
+  contenant « impossible » en échec (B128) ; seuil de température GPU lisible dans Grafana (B130) ; bouton « Publier » sur un titre long (B131).
+
 ## 0.10.0 — 06/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N8 à N21, B109 à B125).
 - **Assistant unique « Hibou »** dans le chat : documentation, sécurité, rédaction et fichiers joints dans un seul modèle, gabarit

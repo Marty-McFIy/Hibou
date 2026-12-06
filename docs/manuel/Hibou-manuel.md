@@ -1,8 +1,8 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.10.0"
-date: "06/12/2026"
+version: "0.11.0"
+date: "07/12/2026"
 ---
 
 # 1. Vue d’ensemble
@@ -95,6 +95,12 @@ Le profil suit la mémoire vidéo de chaque serveur ; plusieurs cartes identique
 | 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
 | 128 Go | Qwen3.8-Flash-Next Q4 (512k) ou Qwen4 35B-A3B Q8 + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
 
+Sur dev, à partir de 48 Go, le palier propose **deux modèles de code** (« modèle 1 ou modèle 2 »). La préparation du bundle
+demande lequel télécharger : le modèle 1 seul, le modèle 2 seul, ou les deux. Avec les deux, un seul est chargé à la fois sur
+la carte ; on passe de l’un à l’autre dans OpenCode ou le chat (le changement prend le temps du chargement, quelques dizaines de
+secondes). Le choix se change ensuite par « Changer seulement les cartes et les modèles » au menu de `telecharger`, puis
+`hibou mettre-a-jour dev`.
+
 Le palier conseillé est le plus grand qui tient dans la mémoire vidéo totale. Qwen4 et Qwen3.8-Flash-Next gardent leur table
 de n-grammes (engram) dans la mémoire système de la VM, pas sur la carte : prévois cette RAM en plus (l’installation prévient
 si la VM n’en a pas assez).
@@ -125,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.10.0.tar.gz.sha256
-tar xzf hibou-0.10.0.tar.gz && cd hibou-0.10.0
+sha256sum -c hibou-0.11.0.tar.gz.sha256
+tar xzf hibou-0.11.0.tar.gz && cd hibou-0.11.0
 ./hibou autotest
 ```
 
@@ -149,6 +155,7 @@ le bundle, l’arrête, puis installe forge, doc et dev. Les VM Hibou restent sa
 | Question | Exemple ou conseil |
 | --- | --- |
 | Serveurs d’IA | doc et dev, doc seulement ou dev seulement |
+| Composants | tout coché par défaut : chat, documentation, supervision, notifications, page d’état, tests (CI), relecture, évaluation, résumé de la semaine, page d’accueil, sauvegarde ; les dépendances se règlent seules, avec leur raison |
 | Domaine | `hibou.lan` |
 | Réseau, passerelle | `10.99.0.0/24` ; passerelle vide si le réseau n’en a pas |
 | Pont, VLAN | `vmbr1`, vide |
@@ -162,7 +169,8 @@ le bundle, l’arrête, puis installe forge, doc et dev. Les VM Hibou restent sa
 | Décodage spéculatif | proposé pour Qwen3.8 27B sur dev : plus rapide, un peu plus de mémoire |
 | Génération d’images | « Non » ; une carte dédiée en plus ; ou une des cartes du LLM de doc s’il en a au moins deux (à valider) |
 | Miroir | versions de Python, listes pip, npm, git et images Docker |
-| Documentation de sécurité | « Oui » : guides de l’ANSSI (environ 170 Mo) et tes propres textes de référence |
+| Documentation de sécurité | « Toutes (conseillé) » : ANSSI, CERT-FR, CNIL, textes européens, ENISA, NIST, OWASP, Cybermalveillance (environ 420 Mo), ou source par source ; plus tes propres textes de référence |
+| Modèle des documents exportés | Hibou, Classique, Moderne, Sobre, ou celui de l’entreprise (`modele.docx` et `modele.pptx` déposés dans `modeles/entreprise/` du bundle) |
 | Administrateur, personnes | dans l’ordre de priorité ; la liste peut rester vide (`hibou comptes` plus tard) |
 | Phrase de passe | chiffre les secrets du bundle : note-la hors ligne, à deux endroits |
 
@@ -176,6 +184,9 @@ du -sh /mnt/hibou/bundle
 Les modèles sont téléchargés directement depuis Hugging Face avec reprise après coupure et contrôle d’empreinte. Un
 second passage (« La garder » au menu) ne retélécharge rien qui n’a pas changé. Lance toujours `telecharger` avec le
 même utilisateur.
+
+Sur un bundle existant, le menu propose aussi « Changer les composants de forge » et « Changer le modèle des documents
+exportés ». Un composant décoché est arrêté à la mise à jour suivante (ses données restent) ; recoché, il revient.
 
 # 4. Installer
 
@@ -214,7 +225,7 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
 ## Postes clients
 
 - Noms : utilise forge comme DNS, ou ajoute dans `/etc/hosts` l’adresse de forge pour `accueil`, `forge`, `chat`, `code`,
-  `docs`, `supervision`, `etat`, `alertes`, `registry`, `llm-doc`, `llm-dev`.
+  `docs`, `supervision`, `etat`, `alertes`, `llm-doc`, `llm-dev` (seulement les composants installés).
 - Ouvre `http://accueil.<domaine>` (en HTTP, avant d’avoir le certificat) : la page d’accueil liste les services et propose
   le certificat de l’autorité de Hibou à télécharger. Installe-le dans le système ou les navigateurs, puis passe en HTTPS.
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
@@ -239,10 +250,11 @@ sauvegarde, quorum du cluster. Le rapport, sans secret, est écrit dans `/root`,
 Sur l’hôte de forge, `./hibou essai` crée un compte temporaire et refait le parcours complet d’une personne : connexion
 au chat, à OpenCode et à Grafana par Forgejo, réponses sourcées, rédaction d’une procédure avec son gabarit, fichiers
 joints Word, Excel, PowerPoint, PDF et PDF scanné, bouton d’export, pull request de documentation, runner, relecture,
-notification, attente annoncée dans la file, tests et relecture d’une pull request de code, agent de code, puis il efface le compte. Son bilan part
-aussi dans Grafana.
+notification, attente annoncée dans la file, tests et relecture d’une pull request de code, boutons Publier et Word,
+« Documenter un dépôt », agent de code, puis il efface le compte. Les contrôles d’un composant non installé sont marqués
+« SAUTÉ ». Son bilan part aussi dans Grafana.
 
-![hibou essai : 22 contrôles OK](../captures/0.10.0/terminal-essai.png)
+![hibou essai : tous les contrôles OK](../captures/0.10.0/terminal-essai.png)
 
 ## Évaluation des modèles
 
@@ -303,8 +315,10 @@ te faut presque toujours.
 
 | Modèle | Pour quoi faire |
 | --- | --- |
-| **Hibou** | tout le travail de documentation : questions sur la documentation validée et sur la base sécurité, rédaction d’un document selon son gabarit, lecture des fichiers joints, publication |
+| **Hibou** | tout le travail de documentation : questions sur la documentation validée et sur la base sécurité, rédaction d’un document selon son gabarit, lecture des fichiers joints, publication, documentation d’un dépôt de code (« documente le dépôt X », chapitre 8) |
 | **Hibou · Code** | le modèle de dev, pour une question de code dans le chat (l’agent de code a son propre site, chapitre 9) |
+
+![Le sélecteur du chat : Hibou et Hibou · Code](../captures/0.11.0/chat-modeles.png)
 
 Les modèles spécialisés des versions 0.9 (un par type de document, « Documentation interne », « Sécurité », « Import d’un
 document ») restent installés mais masqués : un administrateur peut les rendre visibles dans l’espace de travail d’Open WebUI.
@@ -315,7 +329,7 @@ avec un modèle de dev. L’interface tutoie, comme le reste de Hibou.
 ## Réponses sourcées
 
 Pose ta question : Hibou cherche dans les pages validées de `hibou-docs` et, si la base sécurité est installée, dans les guides
-de l’ANSSI et tes textes de référence. Chaque réponse indique ses sources. Si la documentation ne couvre pas la question, il le
+de l’ANSSI, du CERT-FR, de la CNIL, du NIST, de l’OWASP, les textes européens et tes textes de référence. Chaque réponse indique ses sources. Si la documentation ne couvre pas la question, il le
 dit et propose d’écrire la page manquante.
 
 ![Réponse sourcée sur une procédure validée, boutons d’export et suites proposées](../captures/0.10.0/chat-documentation.png)
@@ -329,17 +343,24 @@ Hibou reconnaît le type (procédure ou mode opératoire, fiche technique, guide
 décision) et joint d’office le bon gabarit à ta demande ; le chat l’indique (« Gabarit « Procédure » joint. »). Une simple
 question (« Quelle est la procédure de… ? ») n’en reçoit pas : elle est cherchée dans la documentation.
 
-Sous chaque réponse, quatre boutons font du texte un fichier aux couleurs de Hibou, attaché à la réponse :
+Tape `/` dans le champ de saisie pour les commandes rapides : `/procedure`, `/fiche-technique`, `/guide`, `/architecture`,
+`/decision`, `/compte-rendu`, `/schema`, `/resume`, `/corriger`, `/traduire`. Chacune ouvre un petit formulaire (sujet, public,
+faits connus).
+
+Sous chaque réponse, des boutons font du texte un fichier attaché à la réponse :
 
 | Bouton | Ce que tu obtiens |
 | --- | --- |
 | **PDF** | le document mis en page |
-| **Word** | un `.docx` modifiable |
-| **PowerPoint** | une diapositive par titre |
+| **Word** | un `.docx` modifiable, au modèle choisi à la préparation |
+| **PowerPoint** | une diapositive par titre, au modèle choisi |
 | **Excel** | un onglet par tableau (sinon une ligne par paragraphe) |
 
 Le titre du fichier vient de l’en-tête du document ou de son premier titre. Les boutons ne dépendent pas du modèle : ils
-marchent à chaque fois. Pour mettre le document dans la documentation partagée, demande à Hibou de le **publier** (chapitre 8).
+marchent à chaque fois. Word et PowerPoint suivent le modèle choisi à la préparation (Hibou, Classique, Moderne, Sobre ou celui
+de l’entreprise) : styles de titres, listes, tableaux, et champs remplis d’après l’en-tête du document (titre, type, référence,
+version, auteur, date, valideur). Le PDF garde la charte Hibou. Le bouton **Publier** met le document dans la documentation
+partagée (chapitre 8) ; tu peux aussi le demander à Hibou.
 
 ![Procédure rédigée sur son gabarit : boutons PDF, Word, PowerPoint et Excel sous la réponse](../captures/0.10.0/chat-procedure-boutons.png)
 
@@ -353,8 +374,8 @@ passé à la reconnaissance de caractères. Dans un tableur, une référence qui
 est lue comme un nombre : écris-la entre guillemets ou précède-la d’une lettre. Les images ne sont lues que si le modèle de doc a la vision (paliers 4 Go, et 16 Go
 et plus ; pas le palier 8 Go).
 
-Il arrive que « Hibou » réponde seulement « Je cherche dans la base… » sans rien trouver ensuite : le modèle a annoncé
-sa recherche au lieu de la lancer. Renvoie la même demande (ou écris « vas-y ») : c’est passager.
+Il arrive que le modèle annonce « Je cherche dans la base… » au lieu de lancer la recherche : Hibou renvoie alors la demande
+d’office, en exigeant la recherche. Si la réponse s’arrête quand même là, renvoie la même demande (ou écris « vas-y »).
 
 ## Schémas et images
 
@@ -394,8 +415,9 @@ Le chat s’adapte aux petits écrans.
 
 La documentation suit le même chemin qu’un code : brouillon, pull request, contrôle, relecture, fusion par une personne.
 
-1. Dans le chat, un rédacteur écrit le document. Quand tu le valides, il le **publie** : une branche
-   `redaction/<personne>/…` et une pull request dans `hibou-docs`, à ton nom.
+1. Dans le chat, Hibou rédige le document. Quand tu le valides, le bouton **Publier** sous la réponse (ou ta demande) crée une
+   branche `redaction/<personne>/…` et une pull request dans `hibou-docs`, à ton nom. Si le document existe déjà, c’est une
+   nouvelle version qui est proposée.
 2. Le **runner** contrôle le style Markdown, les sections du gabarit et les schémas.
 3. Le **relecteur** donne un avis consultatif, ligne par ligne, avec la gravité de chaque point.
 4. Une autre personne corrige si besoin, **approuve et fusionne**.
@@ -407,6 +429,14 @@ La documentation suit le même chemin qu’un code : brouillon, pull request, co
 ![Le document proposé, dans l’onglet « Fichiers modifiés »](../captures/0.9.14/forge-pull-request-fichiers.png)
 
 > Le relecteur est **consultatif** : avec un petit modèle, certains points sont discutables. La décision reste humaine.
+
+## Documenter un dépôt
+
+Demande à **Hibou** : « Documente le dépôt `modele-projet` » (n’importe quel dépôt de l’organisation). Pas de modèle à
+choisir : Hibou passe le nom du dépôt à un enchaînement fixe, toujours le même. Il lit son code dans Forgejo (README, manifestes, Dockerfile, workflows, puis les sources, 40 000 caractères au plus),
+rédige la **fiche technique** et le **document d’architecture** avec les gabarits de `hibou-docs` (modèle de code de dev, sinon
+celui de doc), marque « À compléter » ce que le code ne dit pas, et ouvre une seule pull request pour les deux, à ton nom.
+Il te donne le lien de la pull request. Compte une minute environ. Relis avant de fusionner : le modèle décrit ce qu’il a lu, pas ce qu’il n’a pas vu.
 
 ![Les dépôts de l’organisation Hibou dans Forgejo](../captures/0.9.14/forge-organisation.png)
 
@@ -453,7 +483,7 @@ Les chapitres 10 à 14 couvrent la supervision, les sauvegardes, les mises à jo
 
 Grafana (`supervision.<domaine>`) propose trois tableaux Hibou.
 
-![« Vue d’ensemble » : machines, sauvegarde, cartes, disques, et en bas le bilan des derniers diagnostics et essais](../captures/0.10.0/supervision-vue-ensemble.png)
+![« Vue d’ensemble » : machines, sauvegarde, cartes, disques, et en bas le bilan des derniers diagnostics et essais](../captures/0.11.0/supervision-vue-ensemble.png)
 
 ![« LLM en direct » : modèles chargés, file d’attente, contexte, débit, usage par personne](../captures/0.9.14/supervision-llm.png)
 
@@ -464,6 +494,10 @@ Grafana (`supervision.<domaine>`) propose trois tableaux Hibou.
 | Vue d’ensemble | machines joignables, âge de la dernière sauvegarde, température et mémoire des cartes, disques, processeurs ; derniers diagnostics et essais (échecs, âge en jours), contrôles à regarder (vide quand tout est passé) |
 | LLM en direct | file d’attente, contexte utilisé, tokens par seconde, attente et usage par personne |
 | Évaluation | notes et débit de chaque modèle, évolution |
+
+Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillés rouges dans « Température GPU ».
+Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les
+sauvegardes et les alertes (ntfy) ; `hibou semaine --afficher` sur forge le montre à l’écran.
 
 Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, contrôle en échec…) arrivent aux
 administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
@@ -497,7 +531,8 @@ Mesuré : 11 min pour 22 Go, puis 4 min de démarrage.
 
 Seul ce qui a changé est copié et rechargé ; comptes, dépôts, conversations et sessions de l’agent sont gardés. La VM
 ne redémarre que si le noyau ou le pilote NVIDIA changent (redémarrage automatique). Ensuite : `diagnostic` sur
-chaque hôte et `essai` sur l’hôte de forge.
+chaque hôte et `essai` sur l’hôte de forge. Sur un hôte qui porte plusieurs VM, `./hibou mettre-a-jour tout` enchaîne
+forge, doc et dev avec une seule phrase de passe.
 
 La vérification des empreintes ne relit que les fichiers changés depuis la dernière fois ; elle relit tout une fois par
 semaine, ou à la demande avec `hibou verifier`.
@@ -521,6 +556,33 @@ recul » arrive dans ntfy. Sur l’hôte Proxmox du serveur concerné :
 ```
 
 Un seul jeu précédent est gardé ; la mise à jour suivante remettrait les modèles du bundle : écarte-les d’abord.
+
+## Mettre à jour sans risque
+
+Chaque `mettre-a-jour` commence par un **instantané** Proxmox de la VM, nommé `hibou-avant-maj` : disque seul (une VM à cartes
+passées n’accepte pas l’état mémoire), système de fichiers figé par l’agent invité, VM en marche, quelques secondes. À la fin,
+un **contrôle** vérifie que tous les conteneurs tournent et que Forgejo (forge) ou l’API des modèles (doc, dev) répondent ;
+sinon, le script le dit.
+
+Si la mise à jour a mal tourné, sur l’hôte Proxmox de la VM :
+
+```bash
+./hibou revenir forge                     # ou doc, dev
+```
+
+Hibou affiche la date de l’instantané et ce qui sera perdu, puis demande de taper « revenir ». La VM est remise dans son état
+d’avant la mise à jour et redémarre. Tout ce qui a été fait dedans depuis est perdu : pour forge, les dépôts, tickets, comptes et
+conversations ; reviens donc vite, ou exporte d’abord ce qui compte. Si doc ou dev reviennent seuls alors que forge a été mise à
+jour avec le même bundle, le chat peut citer des modèles qu’ils n’ont plus : reviens aussi sur forge, ou remets-la à jour.
+
+| À savoir | |
+| --- | --- |
+| Un seul instantané par VM | remplacé à chaque mise à jour ; il reste en place jusque-là (`qm listsnapshot <vmid>`) |
+| Place disque | l’instantané garde les blocs modifiés depuis : un changement de modèle peut doubler la place des modèles jusqu’à la mise à jour suivante ; `qm delsnapshot <vmid> hibou-avant-maj` le libère |
+| Stockage | LVM-thin, ZFS, Ceph : natif ; NFS ou dossier : disques en qcow2 (créés ainsi depuis la 0.11.0) ; disque en raw sur NFS : pas d’instantané |
+| Pas d’instantané possible | la mise à jour s’arrête ; `HIBOU_INSTANTANE=non ./hibou mettre-a-jour <rôle>` passe outre, sans filet |
+| Sauvegarde | l’instantané ne remplace pas la sauvegarde nocturne de forge (chapitre 11) : il vit sur le même stockage que la VM |
+
 
 # 13. Sécurité
 
@@ -547,6 +609,8 @@ Un seul jeu précédent est gardé ; la mise à jour suivante remettrait les mod
 | Relecture « impossible » sur une pull request | le serveur dev est arrêté, ou le modèle n’a pas pu rendre d’avis : relecture humaine |
 | L’agent ne trouve pas un paquet | ajoute-le aux listes du miroir, puis `telecharger` et `mettre-a-jour forge` |
 | Un secret a pu être vu | `./hibou renouveler-secrets` sur l’hôte de forge |
+| Une mise à jour a tout cassé | `./hibou revenir <rôle>` sur l’hôte de la VM (état d’avant la mise à jour) |
+| « Je ne peux pas prendre d’instantané » | disque en raw sur NFS ou dossier : déplace le disque au format qcow2 (interface Proxmox, « Déplacer le disque »), ou `HIBOU_INSTANTANE=non` |
 
 ## Commandes
 
@@ -558,7 +622,10 @@ Un seul jeu précédent est gardé ; la mise à jour suivante remettrait les mod
 | `hibou appliquer <différentiel> <bundle>` | côté isolé | applique un différentiel, puis vérifie tout le bundle |
 | `hibou en-ligne [dossier]` | hôte connecté | bundle dans une VM temporaire, puis installation |
 | `hibou installer <rôle>` | hôte Proxmox | crée la VM et installe tout, sans question |
-| `hibou mettre-a-jour <rôle>` | hôte Proxmox | n’apporte que ce qui a changé |
+| `hibou` | partout (terminal) | menu des actions possibles sur cette machine |
+| `hibou mettre-a-jour <rôle>` | hôte Proxmox | instantané, puis n’apporte que ce qui a changé, puis contrôle |
+| `hibou mettre-a-jour tout` | hôte Proxmox | forge, doc et dev de cet hôte, phrase demandée une fois |
+| `hibou revenir <forge\|doc\|dev>` | hôte Proxmox | remet la VM comme avant sa dernière mise à jour |
 | `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer |
 | `hibou diagnostic` | hôte Proxmox | contrôle tout, rapport sans secret |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |
@@ -567,6 +634,7 @@ Un seul jeu précédent est gardé ; la mise à jour suivante remettrait les mod
 | `hibou renouveler-secrets` | hôte de forge | nouvelles clés, jetons et secrets de connexion |
 | `hibou certificats` | forge | contrôle et répare les certificats internes (lancé seul à chaque démarrage) |
 | `hibou miroir` | forge | republie le miroir dans Forgejo |
+| `hibou semaine [--afficher]` | forge | résumé de la semaine aux administrateurs (seul le lundi à 8 h) |
 | `hibou configurer` | forge | rejoue comptes, dépôts et connexion unique |
 | `hibou autotest` | partout | cohérence des réglages |
 

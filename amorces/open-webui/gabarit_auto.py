@@ -1,8 +1,8 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.1.0
-description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande.
+version: 0.3.0
+description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (banc, 0.10.0) : il annonçait
 # une recherche puis s'arrêtait. Ce filtre reconnaît la demande et joint lui-même le gabarit, pris dans l'outil « gabarits » installé
@@ -28,15 +28,47 @@ def normaliser(texte: str) -> str:
     return "-".join(t.split())
 
 
+def premiere_phrase(texte: str) -> str:
+    """La demande elle-même : un texte collé à la suite (/resume, /corriger) peut contenir « rédige… procédure »."""
+    return re.split(r"[.?!\n]", (texte or "").strip(), maxsplit=1)[0][:300]
+
+
 def type_demande(texte: str):
     """Type de document à rédiger d'après la demande, ou None si ce n'est pas une demande de rédaction d'un type connu."""
-    t = normaliser(texte)
+    t = normaliser(premiere_phrase(texte))
     if not re.search(rf"(^|-){VERBES}(-|$)", t):
         return None
     for motif, type_doc in TYPES:
         if re.search(motif, t):
             return type_doc
     return None
+
+
+def demande_documenter(texte: str) -> bool:
+    """« Documente le dépôt X », « documenter le projet X », « fais la doc du repo X » (0.11.0)."""
+    t = normaliser(premiere_phrase(texte))
+    if re.match(r"(ou|comment|pourquoi|quand|qui|que|quel|quelle|quels|quelles|est-ce|existe|y-a)(-|$)", t):
+        return False   # question sur la documentation existante, pas une demande
+    action = re.search(r"(^|-)(documente|documenter|documentes|documentez)(-|$)", t) \
+        or re.search(rf"(^|-){VERBES}-(la-|une-)?(doc|documentation)(-|$)", t)
+    return bool(action and re.search(r"(^|-)(depot|repo|repository|projet)(-|$)", t))
+
+
+async def documenter(demande: str, user, emetteur) -> str:
+    """Même enchaînement que « Documenter un dépôt » (fonction documenter_depot : code et réglages lus dans Open WebUI)."""
+    from open_webui.models.functions import Functions
+    f = Functions.get_function_by_id("documenter_depot")
+    f = await f if inspect.isawaitable(f) else f
+    if not f or not getattr(f, "is_active", True):
+        return ""
+    v = Functions.get_function_valves_by_id("documenter_depot")
+    v = (await v if inspect.isawaitable(v) else v) or {}
+    module = types.ModuleType("hibou_documenter_depot")
+    exec(compile(f.content, "documenter_depot", "exec"), module.__dict__)
+    pipe = module.Pipe()
+    pipe.valves = module.Pipe.Valves(**{k: x for k, x in v.items() if k in module.Pipe.Valves.model_fields})
+    texte = await pipe.pipe({"messages": [{"role": "user", "content": demande}]}, __user__=user, __event_emitter__=emetteur)
+    return (texte or "").strip().split("\n\n", 1)[0]
 
 
 def texte_de(message: dict) -> str:
@@ -47,9 +79,17 @@ def texte_de(message: dict) -> str:
 
 
 class Filter:
-    async def inlet(self, body: dict, __event_emitter__=None) -> dict:
+    async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
         messages = body.get("messages") or []
         dernier = next((m for m in reversed(messages) if m.get("role") == "user"), None)
+        # Documenter un dépôt : fait ici, sans attendre que le modèle pense à son outil (le 9B répondait « pas d'accès aux dépôts ») ;
+        # le modèle n'a plus qu'à transmettre le résultat.
+        if dernier and demande_documenter(texte_de(dernier)):
+            resultat = await documenter(premiere_phrase(texte_de(dernier)), __user__, __event_emitter__)
+            if resultat:
+                dernier["content"] = ("Consigne de Hibou : la documentation demandée vient d'être faite. Transmets ce résultat à la "
+                                      "personne tel quel, avec le lien, en une ou deux phrases, sans appeler d'outil :\n\n" + resultat)
+                return body
         type_doc = type_demande(texte_de(dernier)) if dernier else None
         if not type_doc:
             return body

@@ -17,8 +17,12 @@ Chaque étape se vérifie par une commande : rien n’est validé « à l’œil
 - [ ] `./hibou telecharger` : pour chaque serveur, le modèle exact de carte et leur nombre.
 - [ ] Sur doc, une petite carte en plus (4 à 8 Go) ? Réponds « Oui » à « carte à part pour la recherche documentaire » :
       elle porte les embeddings et le reranker, et ne ralentit plus le LLM.
-- [ ] Documentation de sécurité : « Oui » si l’équipe en a l’usage ; dépose dans `securite.d/ajouts/` les textes que les
-      sites officiels ne laissent pas télécharger (IGI 1300, II 901…).
+- [ ] Composants : tout cocher sauf raison précise (un composant décoché s’ajoute plus tard par `mettre-a-jour`).
+- [ ] Modèle des documents exportés : celui de l’entreprise ? Dépose `modele.docx` et `modele.pptx` dans `modeles/entreprise/`
+      avant de le choisir au menu.
+- [ ] Documentation de sécurité : choisis les sources (ANSSI, CERT-FR, CNIL, textes européens, ENISA, NIST, OWASP,
+      Cybermalveillance) ; dépose dans `securite.d/ajouts/` les textes que les sites officiels ne laissent pas télécharger
+      (IGI 1300, II 901…), en PDF ou en Markdown.
 - [ ] Phrase de passe du bundle notée hors ligne, à deux endroits.
 - [ ] `./hibou verifier` sur le disque de transport.
 - [ ] Hôte Proxmox connecté à Internet ? `hibou en-ligne` remplace les étapes 2 et 3 (VM de préparation, bundle rapatrié, installation) :
@@ -26,12 +30,16 @@ Chaque étape se vérifie par une commande : rien n’est validé « à l’œil
 
 ## 3. Installation
 
+- [ ] Stockage des disques des VM : sur NFS ou un dossier, les disques sont créés en qcow2 (instantanés possibles) ; sur LVM-thin,
+      ZFS ou Ceph, les instantanés sont natifs. Sans instantané, `mettre-a-jour` refuse de partir.
 - [ ] `hibou installer forge` (sur un nœud), puis `doc`, puis `dev` (sur l’hôte de leurs cartes). doc et dev peuvent partager un hôte :
       la mémoire est partagée en deux et chaque VM ne reçoit que ses cartes.
 - [ ] Autres nœuds du cluster : `hibou installer noeud` (supervision).
 - [ ] `hibou diagnostic` sur chaque hôte : aucun échec.
 - [ ] `hibou essai` sur l’hôte de forge : aucun échec (connexion par Forgejo au chat, à OpenCode et à Grafana, réponses
-      sourcées, export, pull request, runner, relecture, agent de code, rédaction avec gabarit, attente annoncée, tests d’une pull request de code, instances OpenCode : 22 contrôles).
+      sourcées, export, pull request, runner, relecture, agent de code, rédaction avec gabarit, attente annoncée, tests d’une pull request de code, boutons Publier et Word, « Documenter un dépôt » (depuis Hibou et en direct), instances OpenCode : 26 contrôles).
+- [ ] Première mise à jour : `hibou mettre-a-jour forge` prend l’instantané `hibou-avant-maj` (`qm listsnapshot <vmid>`) ;
+      `hibou revenir <rôle>` est la commande de retour, à connaître avant d’en avoir besoin.
 - [ ] `hibou evaluer tout` sur forge, puis le tableau « Évaluation » de Grafana : notes et débit de chaque profil.
 
 ## 4. Sécurité

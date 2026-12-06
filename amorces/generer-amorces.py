@@ -1,9 +1,16 @@
-"""Amorces de la chaîne documentaire Hibou : dépôt hibou-docs, modèles et outil Open WebUI."""
-import json, pathlib, shutil, textwrap
+"""Amorces de la chaîne documentaire Hibou : dépôt hibou-docs, modèles et outil Open WebUI.
 
-RACINE = pathlib.Path("/home/claude/pack/hibou-0.3.0")
-OUT = RACINE / "amorces"
-shutil.rmtree(OUT, ignore_errors=True)
+    python3 -B amorces/generer-amorces.py            # génère dans un dossier temporaire et liste les écarts avec amorces/
+    python3 -B amorces/generer-amorces.py --ecrire   # recopie les fichiers générés dans amorces/ (les autres restent)
+
+Les amorces écrites à la main (outils, essai, autres fonctions Open WebUI…) ne sont jamais effacées : seuls les 25 fichiers
+générés sont comparés ou remplacés. Avant la 0.11.0, ce script visait un ancien dossier et effaçait sa cible entière.
+"""
+import filecmp, json, pathlib, shutil, sys, tempfile, textwrap
+
+RACINE = pathlib.Path(__file__).resolve().parents[1]   # dossier source de Hibou (script, charte, amorces)
+AMORCES = RACINE / "amorces"
+OUT = pathlib.Path(tempfile.mkdtemp(prefix="hibou-amorces-"))
 CHARTE = RACINE / "charte/commun"
 
 def ecrire(chemin, texte):
@@ -145,6 +152,11 @@ ecrire("hibou-docs/docs/assets/hibou-mkdocs.css", """
 .md-typeset h1, .md-typeset h2 { font-family: Fraunces, Georgia, serif; font-weight: 600; }
 .md-typeset pre > code { background: #0A0E17; color: #E9E4D8; }
 .md-typeset img[src$=".svg"] { background: #FBF8F1; border-radius: 8px; padding: 12px; }
+/* Champ de recherche : texte indicatif sur la barre (filet), 3,6:1 avec texte-doux ; texte plein pour passer 4,5:1. */
+.md-search__input::placeholder { color: var(--texte); opacity: 0.85; }
+/* Focus clavier : anneau plein, 2 px décollés de 2 px. Mouvement arrêté sur demande du système. */
+:focus-visible { outline: none !important; box-shadow: var(--anneau-focus) !important; border-radius: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 """)
 ecrire("hibou-docs/.markdownlint-cli2.yaml", """
 config:
@@ -233,6 +245,13 @@ jobs:
       - name: Publier
         if: github.event_name == 'push'
         run: rsync -a --delete site/ /publication/
+      - name: Mettre à jour la base de connaissances du chat
+        if: github.event_name == 'push'
+        working-directory: depot
+        env:
+          OWUI_URL: http://open-webui:8080
+          OWUI_CLE: ${{ secrets.OWUI_CLE }}
+        run: python3 outils/synchroniser_owui.py docs
 """)
 
 # ─── Open WebUI : un modèle par template ────────────────────────────────────
@@ -417,8 +436,8 @@ class Tools:
         auteur = (__user__ or {}).get("name") or "inconnu"
         courriel = (__user__ or {}).get("email") or ""
         # Une branche par personne (redaction/<personne>/…) ; le site docs montre tout ce qui est fusionné dans main.
-        personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-") or "inconnu"
-        branche = f"redaction/{personne}/" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3]) + datetime.datetime.now().strftime("-%Y%m%d%H%M")
+        personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-")[:30] or "inconnu"
+        branche = f"redaction/{personne}/" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3])[:50].rstrip("-") + datetime.datetime.now().strftime("-%Y%m%d%H%M")
         try:
             self._api("POST", "/branches", json={"new_branch_name": branche, "old_branch_name": "main"})
             self._api("POST", f"/contents/{chemin}", json={
@@ -429,14 +448,25 @@ class Tools:
                 "head": branche, "base": "main", "title": titre,
                 "body": f"Demandé par {auteur}" + (f" ({courriel})" if courriel else "") + ", rédigé avec Hibou. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
-            if e.response is not None and e.response.status_code == 422:
-                return "Ce fichier existe déjà : lis-le avec lire_document, puis propose une nouvelle version avec mettre_a_jour_document."
-            return f"Forgejo a refusé la publication ({e}). Vérifie le jeton et le dépôt dans les réglages de l’outil."
+            try:   # branche créée juste avant le refus : elle resterait vide dans hibou-docs
+                self._api("DELETE", "/branches/" + requests.utils.quote(branche, safe=""))
+            except requests.HTTPError:
+                pass
+            existe = False
+            if e.response is not None and e.response.status_code == 422:   # 422 : fichier déjà là, ou autre refus (à dire tel quel)
+                try:
+                    existe = bool(self._api("GET", f"/contents/{chemin}?ref=main"))
+                except requests.HTTPError:
+                    pass
+            if not existe:
+                detail = (e.response.text[:200] if e.response is not None else str(e)).strip()
+                return f"Forgejo a refusé la publication de {chemin} ({detail}). Vérifie le jeton et le dépôt dans les réglages de l’outil."
+            return "Ce fichier existe déjà : lis-le avec lire_document, puis propose une nouvelle version avec mettre_a_jour_document."
         return f"J’ai ouvert la pull request : {pr.get('html_url')} (document : {chemin})"
 
     def _branche(self, chemin, courriel, auteur, prefixe=""):
-        personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-") or "inconnu"
-        return f"redaction/{personne}/{prefixe}" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3]) + datetime.datetime.now().strftime("-%Y%m%d%H%M")
+        personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-")[:30] or "inconnu"
+        return f"redaction/{personne}/{prefixe}" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3])[:50].rstrip("-") + datetime.datetime.now().strftime("-%Y%m%d%H%M")
 
     def lire_document(self, chemin: str) -> str:
         """
@@ -493,4 +523,14 @@ class Tools:
             return f"Forgejo a refusé la mise à jour ({e}). Vérifie le jeton et le dépôt dans les réglages de l’outil."
         return f"J’ai ouvert la pull request de mise à jour : {pr.get('html_url')}"
 ''')
-print("ok", sum(1 for _ in OUT.rglob("*") if _.is_file()), "fichiers")
+generes = sorted(p.relative_to(OUT) for p in OUT.rglob("*") if p.is_file())
+ecarts = [f for f in generes if not (AMORCES / f).exists() or not filecmp.cmp(OUT / f, AMORCES / f, shallow=False)]
+if "--ecrire" in sys.argv:
+    for f in ecarts:
+        (AMORCES / f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(OUT / f, AMORCES / f)
+    print(f"{len(generes)} fichiers générés, {len(ecarts)} recopié(s) dans {AMORCES}")
+else:
+    print(f"{len(generes)} fichiers générés dans {OUT}, {len(ecarts)} différent(s) de {AMORCES}" + "".join(f"\n  {f}" for f in ecarts))
+shutil.rmtree(OUT, ignore_errors=True) if "--ecrire" in sys.argv or not ecarts else None
+sys.exit(1 if ecarts and "--ecrire" not in sys.argv else 0)

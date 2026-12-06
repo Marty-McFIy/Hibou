@@ -3,7 +3,8 @@ chaîne de documentation (pull request, runner, relecture). Lancé par « hibou 
 avec un compte d’essai temporaire. Mot de passe sur l’entrée standard, jamais affiché.
 
 Sortie : une ligne par contrôle, « R<TAB>ok|attention|echec<TAB>libellé<TAB>détail », lue par le script hibou.
-Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--agent <url> <dépôt>]"""
+Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--agent <url> <dépôt>]
+        [--composants <liste>]"""
 import base64, datetime, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 import socketio
@@ -13,6 +14,16 @@ SANS_DEV = "--sans-dev" in sys.argv
 SANS_DOC = "--sans-doc" in sys.argv
 SANS_RELECTURE = "--sans-relecture" in sys.argv   # pas de serveur dev installé : les PR sont notifiées, pas relues   # installation sans serveur doc : ni bases de connaissances, ni fichiers joints (embeddings)
 AGENT = sys.argv[sys.argv.index("--agent") + 1:sys.argv.index("--agent") + 3] if "--agent" in sys.argv else None
+# Composants installés (0.11.0, écran « Composants ») ; absent : tous. Les contrôles des composants absents sont « sautés ».
+COMPOSANTS = set(sys.argv[sys.argv.index("--composants") + 1].split(",")) if "--composants" in sys.argv else None
+
+
+def present(c):
+    return COMPOSANTS is None or c in COMPOSANTS
+
+
+class Saute(Exception):
+    """Contrôle sauté : composant non installé."""
 MDP = sys.stdin.readline().strip()
 FORGE, CHAT, U = f"https://forge.{DOMAINE}", f"https://chat.{DOMAINE}", "http://127.0.0.1:8080"
 ctx = ssl.create_default_context(cafile=CA)
@@ -128,8 +139,17 @@ def lancer(modele, demande, outils=(), joints=()):
 def discuter(modele, demande, outils=(), delai=600, joints=()):
     """→ (réponse, sources, fichiers, durée)"""
     cid, uid, aid, t0 = lancer(modele, demande, outils, joints)
+    n = 0
     while time.time() - t0 < delai and aid not in fins:
-        time.sleep(2)
+        time.sleep(2); n += 1
+        # Événement de fin perdu (connexion WebSocket coupée pendant une longue réponse) : la conversation enregistrée fait foi.
+        if n % 5 == 0:
+            try:
+                m = api("GET", f"/api/v1/chats/{cid}")["chat"]["history"]["messages"].get(aid) or {}
+                if m.get("done") and (m.get("content") or m.get("files")):
+                    break
+            except Exception:  # noqa: BLE001
+                pass
     duree = time.time() - t0
     time.sleep(3)
     rep = api("GET", f"/api/v1/chats/{cid}")["chat"]["history"]["messages"][aid]
@@ -257,6 +277,86 @@ else:
                          f"PDF valide en {time.time() - t0:.0f} s" if debut == b"%PDF-" else f"début {debut!r}")
         except Exception as e:  # noqa: BLE001
             resultat("echec", "Bouton « PDF » sous une réponse", f"{e.__class__.__name__}: {str(e)[:120]}")
+        # Bouton « Word » : fichier rempli par le modèle de l’installation (0.11.0) : aucun champ {{…}} laissé, contenu présent.
+        t0, avant_w = time.time(), len(fichiers.get(aid_p) or [])
+        try:
+            api("POST", "/api/chat/actions/bouton_exporter.docx", {"model": "hibou", "chat_id": cid_p, "id": aid_p, "session_id": sio.get_sid(),
+                                                                   "messages": [{"id": aid_p, "role": "assistant", "content": r[0]}]})
+            while time.time() - t0 < 120 and not any((f.get("name") or "").endswith(".docx") for f in (fichiers.get(aid_p) or [])[avant_w:]):
+                time.sleep(1)
+            nom_f = lambda f: f.get("name") or (f.get("file") or {}).get("filename") or ""
+            fich = [f for f in (fichiers.get(aid_p) or [])[avant_w:] if nom_f(f).endswith(".docx")][-1:]
+            if not fich:
+                resultat("echec", "Bouton « Word » sous une réponse", "aucun fichier attaché")
+            else:
+                import io, zipfile
+                fid = fich[0].get("id") or (fich[0].get("file") or {}).get("id")
+                req = urllib.request.Request(f"{U}/api/v1/files/{fid}/content", headers={"Authorization": f"Bearer {TOK}"})
+                with urllib.request.urlopen(req, timeout=60) as x:
+                    z = zipfile.ZipFile(io.BytesIO(x.read()))
+                texte = re.sub(r"<[^>]+>", "", "".join(z.read(n).decode() for n in z.namelist() if re.match(r"word/(document|header\d*|footer\d*)\.xml", n)))
+                reste = re.findall(r"\{\{[A-Z_]+\}\}", texte)
+                resultat("echec" if reste or len(texte) < 200 else "ok", "Bouton « Word » sous une réponse",
+                         f"champs non remplis : {', '.join(reste)}" if reste else f"Word valide en {time.time() - t0:.0f} s, {len(texte)} caractères")
+        except Exception as e:  # noqa: BLE001
+            resultat("echec", "Bouton « Word » sous une réponse", f"{e.__class__.__name__}: {str(e)[:120]}")
+        # Bouton « Publier » sous la même réponse (action bouton_publier) : pull request ouverte dans hibou-docs, puis fermée.
+        t0, pr_pub, avant = time.time(), None, len(statuts.get(aid_p, []))
+        try:
+            if not present("documentation"):
+                raise Saute("composant documentation non installé")
+            api("POST", "/api/chat/actions/bouton_publier.publier", {"model": "hibou", "chat_id": cid_p, "id": aid_p, "session_id": sio.get_sid(),
+                                                                     "messages": [{"id": aid_p, "role": "assistant", "content": r[0]}]})
+            while time.time() - t0 < 60 and not pr_pub:   # l’action répond quand la pull request est ouverte ou refusée
+                prs = forgejo("GET", "/repos/hibou/hibou-docs/pulls?state=open&limit=50")
+                pr_pub = next((x for x in prs if x["head"]["ref"].startswith(f"redaction/{COMPTE}/")), None)
+                if pr_pub or len(statuts.get(aid_p, [])) > avant + 1:
+                    break
+                time.sleep(2)
+            vu = statuts.get(aid_p, [])[avant:]   # statuts arrivés après le clic (ceux du bouton PDF sont déjà comptés)
+            if pr_pub:
+                resultat("ok", "Bouton « Publier » sous une réponse", f"pull request n° {pr_pub['number']} en {time.time() - t0:.0f} s")
+            else:
+                # Réponse du modèle sans en-tête Hibou : le bouton refuse, à raison ; c’est le modèle qu’il faut regarder.
+                resultat("attention" if vu and not vu[-1].startswith(("Forgejo", "Publication indisponible", "Aucun jeton")) else "echec",
+                         "Bouton « Publier » sous une réponse", (vu[-1] if vu else "aucun statut")[:150])
+        except Saute as e:
+            resultat("saute", "Bouton « Publier » sous une réponse", str(e))
+        except Exception as e:  # noqa: BLE001
+            resultat("echec", "Bouton « Publier » sous une réponse", f"{e.__class__.__name__}: {str(e)[:120]}")
+        finally:
+            try:
+                if pr_pub:
+                    forgejo("PATCH", f"/repos/hibou/hibou-docs/pulls/{pr_pub['number']}", {"state": "closed"})
+                    forgejo("DELETE", f"/repos/hibou/hibou-docs/branches/{urllib.parse.quote(pr_pub['head']['ref'], safe='')}")
+            except urllib.error.HTTPError:
+                pass
+# « Hibou · Documenter un dépôt » (0.11.0) : fiche technique et architecture d’un dépôt, en pull request dans hibou-docs, puis fermée.
+# Deux chemins : le modèle du sélecteur, et l’assistant « Hibou » à qui on le demande (outil documenter_depot).
+if not SANS_DOC and present("documentation"):
+    cible = "modele-projet" if present("ci") else "hibou-infra"
+    for modele, demande, libelle in (("documenter_depot.documenter", cible, "Documenter un dépôt"),
+                                     ("hibou", f"Documente le dépôt {cible}.", "Documenter un dépôt depuis Hibou")):
+        pr_doc = None
+        try:
+            rep, _, _, duree = discuter(modele, demande, delai=900)
+            prs = forgejo("GET", "/repos/hibou/hibou-docs/pulls?state=open&limit=50")
+            pr_doc = next((x for x in prs if x["head"]["ref"].startswith(f"redaction/{COMPTE}/documenter-")), None)
+            if pr_doc:
+                noms = [f["filename"] for f in forgejo("GET", f"/repos/hibou/hibou-docs/pulls/{pr_doc['number']}/files")]
+                resultat("ok" if len(noms) == 2 else "attention", libelle,
+                         f"{cible} : pull request n° {pr_doc['number']}, {len(noms)} document(s), {duree:.0f} s")
+            else:
+                resultat("echec", libelle, f"pas de pull request : « {extrait(rep)} »")
+        except Exception as e:  # noqa: BLE001
+            resultat("echec", libelle, f"{e.__class__.__name__}: {str(e)[:120]}")
+        finally:
+            try:
+                if pr_doc:
+                    forgejo("PATCH", f"/repos/hibou/hibou-docs/pulls/{pr_doc['number']}", {"state": "closed"})
+                    forgejo("DELETE", f"/repos/hibou/hibou-docs/branches/{urllib.parse.quote(pr_doc['head']['ref'], safe='')}")
+            except urllib.error.HTTPError:
+                pass
 sio.disconnect()
 
 
@@ -280,22 +380,25 @@ else:
 
 
 # ─── Supervision : connexion unique à Grafana ──────────────────────────────
-t = time.time()
-url, html = page(f"https://supervision.{DOMAINE}/login/generic_oauth")
-if "/login/oauth/grant" in html:
-    champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
-    champs["granted"] = "true"
-    url, html = page(f"{FORGE}/login/oauth/grant", champs)
-moi = None
-try:
-    with op.open(f"https://supervision.{DOMAINE}/api/user", timeout=30) as r:
-        moi = json.loads(r.read())
-except urllib.error.HTTPError:
-    pass
-if moi and moi.get("login"):
-    resultat("ok", "Connexion à Grafana par Forgejo", f"{time.time() - t:.1f} s")
+if not present("supervision"):
+    resultat("saute", "Connexion à Grafana par Forgejo", "composant supervision non installé")
 else:
-    resultat("echec", "Connexion à Grafana par Forgejo", f"arrivé sur {urllib.parse.urlsplit(url).path}")
+    t = time.time()
+    url, html = page(f"https://supervision.{DOMAINE}/login/generic_oauth")
+    if "/login/oauth/grant" in html:
+        champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
+        champs["granted"] = "true"
+        url, html = page(f"{FORGE}/login/oauth/grant", champs)
+    moi = None
+    try:
+        with op.open(f"https://supervision.{DOMAINE}/api/user", timeout=30) as r:
+            moi = json.loads(r.read())
+    except urllib.error.HTTPError:
+        pass
+    if moi and moi.get("login"):
+        resultat("ok", "Connexion à Grafana par Forgejo", f"{time.time() - t:.1f} s")
+    else:
+        resultat("echec", "Connexion à Grafana par Forgejo", f"arrivé sur {urllib.parse.urlsplit(url).path}")
 
 
 # ─── Chaîne de documentation ───────────────────────────────────────────────
@@ -331,6 +434,8 @@ Fermer la pull request.
 """
 pr = None
 try:
+    if not present("documentation"):
+        raise Saute("composant documentation non installé")
     forgejo("POST", "/repos/hibou/hibou-docs/branches", {"new_branch_name": branche, "old_branch_name": "main"})
     forgejo("POST", f"/repos/hibou/hibou-docs/contents/{chemin}", {"branch": branche, "message": "Essai automatique Hibou",
                                                                     "content": base64.b64encode(contenu.encode()).decode()})
@@ -344,32 +449,41 @@ try:
     resultat({"success": "ok", "pending": "echec", "": "echec"}.get(etat, "echec"), "Runner de documentation",
              f"{etat or 'aucun statut'} en {time.time() - t0:.0f} s")
     t0, avis = time.time(), []
-    while not SANS_RELECTURE and time.time() - t0 < (900 if not SANS_DEV else 120) and not avis:
+    relecture = not SANS_RELECTURE and present("relecteur")
+    while relecture and time.time() - t0 < (900 if not SANS_DEV else 120) and not avis:
         time.sleep(15)
         avis = [a for a in forgejo("GET", f"/repos/hibou/hibou-docs/pulls/{pr['number']}/reviews") if a["user"]["login"] == "hibou-relecteur"]
-    if SANS_RELECTURE:
+    if not present("relecteur"):
+        resultat("saute", "Relecture automatique", "composant relecteur non installé")
+    elif SANS_RELECTURE:
         print("I\tpas de serveur dev : relecture automatique non installée", flush=True)
     elif not avis:
         resultat("echec", "Relecture automatique", "aucun avis de hibou-relecteur")
-    elif "impossible" in (avis[0].get("body") or ""):
+    elif (avis[0].get("body") or "").startswith("Relecture automatique impossible"):   # pas un mot du modèle dans un avis normal
         resultat("attention" if SANS_DEV else "echec", "Relecture automatique", "relecteur sans serveur dev : avis d’impossibilité posté")
     else:
         resultat("ok", "Relecture automatique", f"avis en {time.time() - t0:.0f} s")
-    # Notifications d’équipe : la PR doit apparaître dans le sujet hibou-pr ; le sujet des alertes reste aux administrateurs.
-    url, html = page(f"https://alertes.{DOMAINE}/oauth2/start?rd=%2F")
-    if "/login/oauth/grant" in html:
-        champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
-        champs["granted"] = "true"
-        page(f"{FORGE}/login/oauth/grant", champs)
-    _, flux = page(f"https://alertes.{DOMAINE}/hibou-pr/json?poll=1&since=30m")
-    vus = [json.loads(l).get("title", "") for l in flux.splitlines() if l.startswith("{")]
-    trouve = any(f"#{pr['number']}" in t and "hibou-docs" in t for t in vus)
-    resultat("ok" if trouve else "echec", "Notification « PR à relire » (ntfy)", f"{len(vus)} message(s) récents" if trouve else "absente du sujet hibou-pr")
-    try:
-        op.open(f"https://alertes.{DOMAINE}/hibou/json?poll=1", timeout=30).read()
-        resultat("echec", "Alertes réservées aux administrateurs", "le sujet hibou est lisible par un compte doc/dev")
-    except urllib.error.HTTPError as e:
-        resultat("ok" if e.code == 403 else "echec", "Alertes réservées aux administrateurs", f"HTTP {e.code}")
+    if not present("notifications"):
+        resultat("saute", "Notification « PR à relire » (ntfy)", "composant notifications non installé")
+        resultat("saute", "Alertes réservées aux administrateurs", "composant notifications non installé")
+    else:
+        # Notifications d’équipe : la PR doit apparaître dans le sujet hibou-pr ; le sujet des alertes reste aux administrateurs.
+        url, html = page(f"https://alertes.{DOMAINE}/oauth2/start?rd=%2F")
+        if "/login/oauth/grant" in html:
+            champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
+            champs["granted"] = "true"
+            page(f"{FORGE}/login/oauth/grant", champs)
+        _, flux = page(f"https://alertes.{DOMAINE}/hibou-pr/json?poll=1&since=30m")
+        vus = [json.loads(l).get("title", "") for l in flux.splitlines() if l.startswith("{")]
+        trouve = any(f"#{pr['number']}" in t and "hibou-docs" in t for t in vus)
+        resultat("ok" if trouve else "echec", "Notification « PR à relire » (ntfy)", f"{len(vus)} message(s) récents" if trouve else "absente du sujet hibou-pr")
+        try:
+            op.open(f"https://alertes.{DOMAINE}/hibou/json?poll=1", timeout=30).read()
+            resultat("echec", "Alertes réservées aux administrateurs", "le sujet hibou est lisible par un compte doc/dev")
+        except urllib.error.HTTPError as e:
+            resultat("ok" if e.code == 403 else "echec", "Alertes réservées aux administrateurs", f"HTTP {e.code}")
+except Saute as e:
+    resultat("saute", "Chaîne de documentation", str(e))
 except urllib.error.HTTPError as e:
     resultat("echec", "Chaîne de documentation", f"HTTP {e.code} {e.read()[:150].decode(errors='replace')}")
 finally:
@@ -449,7 +563,9 @@ def agent(url, depot):
                  f"{time.time() - t0:.0f} s, {len(fichiers)} fichier(s)" + (", ticket lié" if lie else ", ticket non lié"))
 
 
-if AGENT and not SANS_DEV and not SANS_RELECTURE:
+if AGENT and not SANS_DEV and not SANS_RELECTURE and not (present("ci") and present("relecteur")):
+    resultat("saute", "Tests et relecture d’une pull request de code", "composants tests (CI) et relecture requis")
+elif AGENT and not SANS_DEV and not SANS_RELECTURE:
     try:
         ci_relecture(AGENT[1])
     except Exception as e:  # noqa: BLE001

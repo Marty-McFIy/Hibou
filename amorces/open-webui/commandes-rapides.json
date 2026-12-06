@@ -1,0 +1,112 @@
+[
+ {
+  "command": "procedure",
+  "name": "Rédiger une procédure",
+  "content": "Rédige une procédure : {{sujet | text:placeholder=\"ex. Sauvegarder la base Forgejo\":required}}.\n\nPublic : {{public | text:placeholder=\"ex. exploitants\"}}.\n\nÉléments à utiliser :\n{{faits | textarea:placeholder=\"Ce que tu sais déjà : machines, commandes, contraintes, personnes concernées\"}}",
+  "meta": {
+   "description": "Procédure pas à pas, selon le gabarit Hibou (objet, prérequis, étapes, vérification, retour arrière)."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "fiche-technique",
+  "name": "Rédiger une fiche technique",
+  "content": "Rédige une fiche technique sur {{sujet | text:placeholder=\"ex. Serveur de sauvegarde srv-bkp-01\":required}}.\n\nÉléments à utiliser :\n{{faits | textarea:placeholder=\"Ce que tu sais déjà : machines, commandes, contraintes, personnes concernées\"}}",
+  "meta": {
+   "description": "Fiche technique d'un équipement, d'un service ou d'un logiciel, selon le gabarit Hibou."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "guide",
+  "name": "Rédiger un guide utilisateur",
+  "content": "Rédige un guide utilisateur pour {{sujet | text:placeholder=\"ex. Se connecter au VPN\":required}}.\n\nPour qui : {{public | text:placeholder=\"ex. tout le personnel\"}}.\n\nÉléments à utiliser :\n{{faits | textarea:placeholder=\"Ce que tu sais déjà : machines, commandes, contraintes, personnes concernées\"}}",
+  "meta": {
+   "description": "Guide pas à pas pour les personnes qui utilisent un service, selon le gabarit Hibou."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "architecture",
+  "name": "Rédiger un document d'architecture",
+  "content": "Rédige un document d'architecture de {{sujet | text:placeholder=\"ex. la plateforme Hibou\":required}}.\n\nComposants et liens connus :\n{{faits | textarea:placeholder=\"Ce que tu sais déjà : machines, commandes, contraintes, personnes concernées\"}}\n\nAjoute un schéma Mermaid des composants.",
+  "meta": {
+   "description": "Document d'architecture avec schéma, selon le gabarit Hibou."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "decision",
+  "name": "Rédiger une note de décision",
+  "content": "Rédige une note de décision : {{sujet | text:placeholder=\"ex. Choix de la solution de sauvegarde\":required}}.\n\nOptions étudiées et critères :\n{{options | textarea:placeholder=\"Une option par ligne, avec ses avantages et ses limites\":required}}\n\nDécision prise ou pressentie : {{decision | text}}",
+  "meta": {
+   "description": "Note de décision (contexte, options, décision, conséquences), selon le gabarit Hibou."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "compte-rendu",
+  "name": "Rédiger un compte rendu de réunion",
+  "content": "Rédige le compte rendu de la réunion « {{sujet | text:placeholder=\"ex. Point hebdomadaire exploitation\":required}} » du {{date | text:placeholder=\"ex. 12/01/2027\":required}}.\n\nParticipants : {{participants | text}}\n\nNotes prises pendant la réunion :\n{{notes | textarea:placeholder=\"Colle ici tes notes, même en vrac\":required}}\n\nOrganise-le en : participants, ordre du jour, points discutés, décisions, actions (qui, quoi, pour quand). N'invente rien qui ne soit pas dans les notes.",
+  "meta": {
+   "description": "Compte rendu structuré à partir de notes prises en vrac."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "schema",
+  "name": "Dessiner un schéma",
+  "content": "Dessine un schéma Mermaid de {{sujet | text:placeholder=\"ex. le réseau de la salle serveur\":required}}.\n\nÉléments et liens, avec leurs noms exacts :\n{{elements | textarea:placeholder=\"Un élément ou un lien par ligne, ex. forge -> doc (HTTPS)\":required}}\n\nType de schéma : {{type | select:options=[\"organigramme\",\"séquence\",\"réseau\",\"chronologie\"]}}.",
+  "meta": {
+   "description": "Schéma Mermaid dessiné dans le chat, à partir d'une liste d'éléments et de liens."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "resume",
+  "name": "Résumer un texte",
+  "content": "Résume le texte ci-dessous en {{longueur | select:options=[\"cinq lignes\",\"une page\",\"une liste de points clés\"]}}, pour {{public | text:placeholder=\"ex. la direction\"}}. Garde les chiffres, les dates et les décisions.\n\n{{texte | textarea:placeholder=\"Colle ici le texte, ou joins le document\":required}}",
+  "meta": {
+   "description": "Résumé d'un texte ou d'un document joint."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "corriger",
+  "name": "Relire et corriger un texte",
+  "content": "Relis le texte ci-dessous : orthographe, grammaire, ponctuation, tournures maladroites. Rends le texte corrigé, puis la liste des corrections importantes. Ne change ni le fond ni le ton.\n\n{{texte | textarea:placeholder=\"Colle ici le texte à relire\":required}}",
+  "meta": {
+   "description": "Relecture orthographique et grammaticale, texte corrigé et liste des corrections."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "traduire",
+  "name": "Traduire un texte",
+  "content": "Traduis en {{langue | select:options=[\"anglais\",\"allemand\",\"espagnol\",\"italien\",\"français\"]:required}} le texte ci-dessous. Garde la mise en forme Markdown, les commandes et les noms propres tels quels.\n\n{{texte | textarea:placeholder=\"Colle ici le texte à traduire\":required}}",
+  "meta": {
+   "description": "Traduction fidèle, mise en forme et commandes conservées."
+  },
+  "tags": [
+   "hibou"
+  ]
+ }
+]

@@ -24,7 +24,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/captures/0.9.12/chat-securite.png" width="49%" alt="Le chat répond à partir des guides de l’ANSSI, en citant ses sources">
+  <img src="docs/captures/0.11.0/chat-securite.png" width="49%" alt="Le chat répond à partir des guides de l’ANSSI, en citant ses sources">
   <img src="docs/captures/0.9.14/forge-pull-request.png" width="49%" alt="Pull request de documentation avec l’avis ligne par ligne du relecteur Hibou">
 </p>
 <p align="center">
@@ -45,7 +45,7 @@
 | | |
 | --- | --- |
 | **IA de documentation**<br>`chat.<domaine>` | Rédaction guidée (procédure, fiche technique, guide, architecture, décision) ou ton propre gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel (styles au choix ou modèle de ton entreprise), publication dans Forgejo par pull request, réponses sourcées sur la documentation validée, base de sécurité en option (ANSSI, CERT-FR, CNIL, NIST, OWASP, textes européens et tes textes de référence) |
-| **IA de développement**<br>`code.<domaine>` | Une instance OpenCode par développeur, hors ligne (pip et npm par le miroir) : elle crée le dépôt, travaille sur une branche et ouvre la pull request ; autocomplétion pour les éditeurs ; « Documenter un dépôt » rédige la fiche technique et l’architecture d’un projet d’après son code |
+| **IA de développement**<br>`code.<domaine>` | Une instance OpenCode par développeur, hors ligne (pip et npm par le miroir) : elle crée le dépôt, travaille sur une branche et ouvre la pull request ; autocomplétion pour les éditeurs ; dans le chat, « Documente le dépôt X » rédige la fiche technique et l’architecture d’un projet d’après son code |
 | **Forge** | Forgejo (dépôts, paquets, Actions), relecture automatique de chaque pull request, site de documentation, connexion unique, file de priorité par personne |
 | **Exploitation** | Supervision Grafana et alertes, évaluation hebdomadaire des modèles, sauvegarde nocturne, diagnostic et essai de bout en bout en une commande, rotation des secrets, composants à cocher, instantané avant chaque mise à jour et retour en une commande (`hibou revenir`) |
 
@@ -149,7 +149,7 @@ de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l�
 | | |
 | --- | --- |
 | **Utiliser** | [Manuel (PDF)](docs/Hibou-manuel.pdf) · [source Markdown](docs/manuel/Hibou-manuel.md) |
-| **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/0.10.0) |
+| **Découvrir** | [Fonctionnalités](docs/FONCTIONNALITES.md) · [Architecture](docs/architecture.md) · [Captures](docs/captures/README.md) |
 | **Installer** | [Installation pas à pas](docs/installation.md) · [Mise en production et cluster](docs/mise-en-production.md) · [Vérifier une version](docs/signature.md) |
 | **Suivre** | [Changelog](CHANGELOG.md) · [Notes de version](docs/notes-de-version) · [Journal des corrections](docs/journal-corrections.md) |
 

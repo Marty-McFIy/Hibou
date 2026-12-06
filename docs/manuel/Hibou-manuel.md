@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.10.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.11.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -334,7 +334,7 @@ dit et propose d’écrire la page manquante.
 
 ![Réponse sourcée sur une procédure validée, boutons d’export et suites proposées](../captures/0.10.0/chat-documentation.png)
 
-![Réponse appuyée sur les guides de l’ANSSI](../captures/0.9.12/chat-securite.png)
+![Réponse appuyée sur les guides de l’ANSSI](../captures/0.11.0/chat-securite.png)
 
 ## Rédiger et exporter
 
@@ -383,7 +383,7 @@ Demande un **schéma** en décrivant les éléments et leurs liens : le modèle 
 aussitôt, avec un bouton pour le télécharger. Dans un document publié, le runner vérifie chaque schéma et le site de
 documentation l’affiche en image. Donne les noms exacts voulus : sinon le modèle les abrège (« VM_Forge »).
 
-![Schéma d’architecture dessiné dans le chat à partir d’une description](../captures/0.9.12/chat-schema.png)
+![Schéma d’architecture dessiné dans le chat à partir d’une description](../captures/0.11.0/chat-schema.png)
 
 La **génération d’images** (illustrations, photos) n’est pas installée par défaut. C’est une option du menu de
 préparation (ComfyUI), qui demande une carte graphique à elle seule : une carte de 8 Go ou plus pour SDXL en
@@ -409,7 +409,7 @@ restent tels quels. Chacun peut couper ce résumé dans ses réglages.
 
 Le chat s’adapte aux petits écrans.
 
-![Le chat sur un téléphone](../captures/0.9.12/chat-telephone.png){.etroite}
+![Le chat sur un téléphone](../captures/0.11.0/chat-telephone.png){.etroite}
 
 # 8. Publier la documentation
 

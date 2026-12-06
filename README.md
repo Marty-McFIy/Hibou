@@ -15,7 +15,7 @@
   </p>
   <p>
     <a href="#démarrage-rapide"><b>Démarrage rapide</b></a> ·
-    <a href="https://marty-mcfiy.github.io/Hibou/"><b>Site de documentation</b></a> ·
+    <a href="https://marty-mcfiy.github.io/Hibou/"><b>Documentation en ligne</b></a> ·
     <a href="docs/Hibou-manuel.pdf"><b>Manuel (PDF)</b></a> ·
     <a href="docs/FONCTIONNALITES.md">Fonctionnalités</a> ·
     <a href="docs/architecture.md">Architecture</a> ·
@@ -37,6 +37,10 @@ The interface and the documentation are in French; the [features list](docs/FONC
 [architecture](docs/architecture.md) are the best starting points.
 
 </details>
+
+<p align="center">
+  <img src="docs/captures/0.11.0/demo-chat.gif" width="80%" alt="Démonstration : une question dans le chat, la réponse s’écrit en citant la procédure de la documentation, puis les boutons d’export et les suites proposées">
+</p>
 
 <p align="center">
   <img src="docs/captures/0.11.0/chat-securite.png" width="49%" alt="Le chat répond à partir des guides de l’ANSSI, en citant ses sources">

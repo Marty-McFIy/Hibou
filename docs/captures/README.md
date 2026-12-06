@@ -3,6 +3,10 @@
 Chaque dossier porte la version de Hibou avec laquelle les captures ont été prises. Une capture n’est refaite que si
 l’écran a changé : la liste ci-dessous donne la plus récente de chaque écran.
 
+## Démonstration
+
+![Une question dans le chat, la réponse sourcée qui s’écrit, puis les boutons d’export](0.11.0/demo-chat.gif)
+
 ## Chat (Open WebUI)
 
 | Écran | Capture |

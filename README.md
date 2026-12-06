@@ -23,6 +23,20 @@
   </p>
 </div>
 
+<details>
+<summary><b>In English</b></summary>
+
+Hibou installs two local AI assistants, one for documentation and one for software development, on Proxmox VE, from a
+single script, in a network with **no Internet access**. A connected machine prepares a signed, checksummed bundle
+(containers, models, Python and npm mirrors); the isolated site installs from it. Hibou then provides a Forgejo forge, a chat
+(Open WebUI) that writes documents from templates, answers with sources and exports Word, PDF, PowerPoint and Excel files,
+one OpenCode coding agent per developer, an automatic reviewer on every pull request, and Grafana monitoring. Every change
+made by an AI goes through a pull request that a person approves. GPUs from 4 to 128 GB are supported.
+The interface and the documentation are in French; the [features list](docs/FONCTIONNALITES.md) and the
+[architecture](docs/architecture.md) are the best starting points.
+
+</details>
+
 <p align="center">
   <img src="docs/captures/0.11.0/chat-securite.png" width="49%" alt="Le chat répond à partir des guides de l’ANSSI, en citant ses sources">
   <img src="docs/captures/0.9.14/forge-pull-request.png" width="49%" alt="Pull request de documentation avec l’avis ligne par ligne du relecteur Hibou">

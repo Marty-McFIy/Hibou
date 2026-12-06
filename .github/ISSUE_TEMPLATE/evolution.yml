@@ -1,0 +1,26 @@
+name: Évolution
+description: Une fonction à ajouter ou à améliorer
+labels: [enhancement]
+body:
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Besoin
+      description: Ce que tu cherches à faire et pour qui (documentation, développement, administration).
+    validations:
+      required: true
+  - type: textarea
+    id: proposition
+    attributes:
+      label: Proposition
+      description: "Comment Hibou pourrait y répondre. Rappel : tout doit fonctionner sans Internet."
+  - type: dropdown
+    id: domaine
+    attributes:
+      label: Domaine
+      options: [Hibou doc, Hibou dev, administration, supervision, installation et mises à jour, autre]
+  - type: textarea
+    id: contexte
+    attributes:
+      label: Contexte
+      description: Matériel, nombre de personnes, contraintes (hors ligne, annuaire, stockage).

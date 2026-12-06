@@ -16,6 +16,8 @@ jobs:
         run: |
           bash -n hibou
           shellcheck -S error hibou
+      - name: Liens et images de la documentation
+        run: python3 .github/scripts/liens.py
       - name: Python des amorces et du miroir
         run: python3 -m py_compile hibou-miroir.py $(find amorces -name '*.py')
       - name: JSON des amorces

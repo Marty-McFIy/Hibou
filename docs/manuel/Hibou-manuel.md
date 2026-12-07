@@ -283,6 +283,44 @@ Sans accès à l’hôte, un administrateur peut aussi créer la personne **dire
 la file au rang des services ; pour lui donner un rang précis ou une clé personnelle, ajoute-la ensuite avec `hibou comptes`.
 La retirer de l’équipe dans Forgejo lui coupe l’accès à OpenCode.
 
+### Annuaire de l’entreprise (Active Directory)
+
+Avec un Active Directory, les personnes se connectent à Forgejo, au chat et à OpenCode avec **leur compte de l’entreprise**, et
+leurs équipes suivent les groupes de l’annuaire : plus besoin de créer chaque compte.
+
+```bash
+./hibou annuaire            # relier Hibou à l’annuaire (ou changer ses réglages)
+./hibou annuaire retirer    # couper la connexion par l’annuaire
+```
+
+À préparer dans l’annuaire :
+
+- trois groupes, par exemple `Hibou-Doc` (chat et documentation), `Hibou-Dev` (OpenCode et dépôts de code) et `Hibou-Admins`
+  (administrateurs de Forgejo). Les groupes imbriqués comptent : un groupe d’équipe placé dans `Hibou-Dev` suffit ;
+- un compte de liaison **en lecture seule**, par exemple `svc-hibou`, dont le mot de passe n’expire pas ;
+- le certificat LDAPS du contrôleur de domaine, avec son nom dans le champ **SAN** (modèles « Kerberos Authentication » ou
+  « Domain Controller Authentication »). Forgejo refuse un certificat qui ne porte le nom que dans le CN ; `hibou annuaire` le
+  vérifie ;
+- l’export de l’autorité racine (`certutil -ca.cert autorite.cer`, ou la console des certificats), copié sur l’hôte.
+
+`hibou annuaire` demande le nom du contrôleur (celui du certificat), son adresse si forge ne le trouve pas dans son DNS, le port
+(636), la base de recherche, le compte de liaison et son mot de passe, les groupes et le fichier de l’autorité. Il essaie la liaison
+depuis forge et ne garde rien si elle échoue. Les réglages vont dans `config.env`, le mot de passe dans `secrets.chiffre` ;
+recopie ces deux fichiers et `SHA256SUMS` sur les autres copies du bundle.
+
+Ensuite :
+
+- une personne d’un groupe Hibou se connecte avec son identifiant Windows (`sAMAccountName`) et son mot de passe ;
+- toutes les 5 minutes, Forgejo crée les comptes des nouveaux membres et **désactive** ceux qui sortent des groupes ou dont le
+  compte est désactivé dans l’annuaire ; les membres de `Hibou-Admins` sont administrateurs ;
+- toutes les 5 minutes, forge ajoute ou retire les personnes des équipes `doc` et `dev` selon les groupes (instance OpenCode
+  créée ou arrêtée avec). Les personnes du bundle (`hibou comptes`) et l’administrateur de Hibou ne sont jamais retirés.
+  Si l’annuaire ne répond pas ou si un groupe paraît vide, rien n’est retiré ;
+- `hibou diagnostic` vérifie la liaison et prévient 60 jours avant l’expiration de l’autorité.
+
+Le rang dans la file et la clé personnelle restent ceux des comptes créés dans Forgejo : pour une personne prioritaire,
+ajoute-la aussi avec `hibou comptes`.
+
 ## Connexion unique
 
 | Service | Connexion | Droits |
@@ -583,6 +621,42 @@ jour avec le même bundle, le chat peut citer des modèles qu’ils n’ont plus
 | Pas d’instantané possible | la mise à jour s’arrête ; `HIBOU_INSTANTANE=non ./hibou mettre-a-jour <rôle>` passe outre, sans filet |
 | Sauvegarde | l’instantané ne remplace pas la sauvegarde nocturne de forge (chapitre 11) : il vit sur le même stockage que la VM |
 
+## Restaurer forge
+
+Disque perdu, données effacées par erreur, instantané déjà remplacé : la sauvegarde nocturne de la VM forge (stockage des
+sauvegardes, 7 jours et 4 semaines) la remet en état. Sur l’hôte Proxmox qui porte forge :
+
+```bash
+./hibou restaurer                          # choisit parmi les sauvegardes, la plus récente par défaut
+HIBOU_SAUVEGARDE=<volid> ./hibou restaurer # une sauvegarde précise (pvesm list <stockage>)
+```
+
+Hibou affiche la date de la sauvegarde et ce qui sera perdu, puis demande de taper « restaurer ». Dans l’ordre :
+
+1. l’état actuel de forge est sauvegardé sur le même stockage, sans élagage : une restauration se défait en restaurant cette
+   sauvegarde-là. Si la VM n’a plus de disque, `HIBOU_SANS_SECURITE=1` passe cette étape ;
+2. la VM est remplacée par la sauvegarde et redémarre ;
+3. forge est réalignée sur le bundle : version, secrets, comptes du bundle, annuaire. Une sauvegarde faite avant une mise à jour
+   ou avant `renouveler-secrets` redevient donc cohérente avec doc et dev.
+
+Tout ce qui a été fait dans forge depuis la sauvegarde est perdu (dépôts, tickets, comptes créés dans Forgejo, conversations).
+Les comptes de l’annuaire reviennent seuls en 5 minutes. doc et dev n’ont pas de sauvegarde : rien en eux qu’un `installer` ne
+refasse depuis le bundle. Une VM forge en haute disponibilité est à retirer d’abord du gestionnaire (`ha-manager remove vm:<vmid>`).
+
+**Un seul dépôt** à récupérer : forge garde aussi, chaque nuit à 2 h, une copie de Forgejo dans
+`/srv/forgejo/data/sauvegardes/forgejo-<date>.zip` (14 jours). Elle contient chaque dépôt sous `repos/<organisation>/<dépôt>.git` :
+
+```bash
+# sur forge (Python est présent, unzip non)
+sudo python3 - /srv/forgejo/data/sauvegardes/forgejo-<date>.zip <dépôt> <<'P'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1]); d = f"repos/hibou/{sys.argv[2]}.git/"
+z.extractall("/tmp/recup", [n for n in z.namelist() if n.startswith(d)])
+P
+git clone /tmp/recup/repos/hibou/<dépôt>.git /tmp/recup/clone
+# puis pousser vers un nouveau dépôt créé dans Forgejo, et effacer /tmp/recup
+```
+
 
 # 13. Sécurité
 
@@ -610,6 +684,7 @@ jour avec le même bundle, le chat peut citer des modèles qu’ils n’ont plus
 | L’agent ne trouve pas un paquet | ajoute-le aux listes du miroir, puis `telecharger` et `mettre-a-jour forge` |
 | Un secret a pu être vu | `./hibou renouveler-secrets` sur l’hôte de forge |
 | Une mise à jour a tout cassé | `./hibou revenir <rôle>` sur l’hôte de la VM (état d’avant la mise à jour) |
+| Forge perdue ou données effacées | `./hibou restaurer` sur l’hôte de forge (sauvegarde nocturne, puis réalignement sur le bundle) |
 | « Je ne peux pas prendre d’instantané » | disque en raw sur NFS ou dossier : déplace le disque au format qcow2 (interface Proxmox, « Déplacer le disque »), ou `HIBOU_INSTANTANE=non` |
 
 ## Commandes
@@ -626,6 +701,8 @@ jour avec le même bundle, le chat peut citer des modèles qu’ils n’ont plus
 | `hibou mettre-a-jour <rôle>` | hôte Proxmox | instantané, puis n’apporte que ce qui a changé, puis contrôle |
 | `hibou mettre-a-jour tout` | hôte Proxmox | forge, doc et dev de cet hôte, phrase demandée une fois |
 | `hibou revenir <forge\|doc\|dev>` | hôte Proxmox | remet la VM comme avant sa dernière mise à jour |
+| `hibou restaurer [forge]` | hôte de forge | remet forge dans l’état d’une sauvegarde nocturne, puis la réaligne sur le bundle |
+| `hibou annuaire [retirer]` | hôte de forge | relie Hibou à l’Active Directory (ou coupe la liaison) |
 | `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer |
 | `hibou diagnostic` | hôte Proxmox | contrôle tout, rapport sans secret |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |

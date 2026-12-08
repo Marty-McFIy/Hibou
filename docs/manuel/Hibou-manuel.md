@@ -641,7 +641,8 @@ Hibou affiche la date de la sauvegarde et ce qui sera perdu, puis demande de tap
 
 Tout ce qui a été fait dans forge depuis la sauvegarde est perdu (dépôts, tickets, comptes créés dans Forgejo, conversations).
 Les comptes de l’annuaire reviennent seuls en 5 minutes. doc et dev n’ont pas de sauvegarde : rien en eux qu’un `installer` ne
-refasse depuis le bundle. Une VM forge en haute disponibilité est à retirer d’abord du gestionnaire (`ha-manager remove vm:<vmid>`).
+refasse depuis le bundle. Forge en haute disponibilité : Hibou met le gestionnaire en attente le temps de la restauration
+(état « ignored »), puis le remet comme avant, même si la commande s’arrête en route ; `hibou revenir forge` fait de même.
 
 **Un seul dépôt** à récupérer : forge garde aussi, chaque nuit à 2 h, une copie de Forgejo dans
 `/srv/forgejo/data/sauvegardes/forgejo-<date>.zip` (14 jours). Elle contient chaque dépôt sous `repos/<organisation>/<dépôt>.git` :
@@ -687,6 +688,34 @@ git clone /tmp/recup/repos/hibou/<dépôt>.git /tmp/recup/clone
 | Forge perdue ou données effacées | `./hibou restaurer` sur l’hôte de forge (sauvegarde nocturne, puis réalignement sur le bundle) |
 | « Je ne peux pas prendre d’instantané » | disque en raw sur NFS ou dossier : déplace le disque au format qcow2 (interface Proxmox, « Déplacer le disque »), ou `HIBOU_INSTANTANE=non` |
 
+## Haute disponibilité de forge
+
+Sur un cluster Proxmox, forge peut redémarrer seule sur un autre nœud si le sien tombe (2 à 3 minutes d’interruption, rien de
+perdu sur disque). `installer forge` et `mettre-a-jour forge` l’activent dès que c’est possible ; sinon ils disent pourquoi.
+
+| Condition | Pourquoi |
+| --- | --- |
+| Cluster d’au moins 3 votes (3 nœuds, ou 2 et un QDevice), avec quorum | un nœud seul ne doit jamais se croire majoritaire |
+| Disques de forge (cloud-init compris) sur un stockage partagé : NFS, Ceph… | l’autre nœud doit voir le même disque |
+| Aucune carte ni clé USB passée à forge | forge n’en a pas : doc et dev, elles, restent hors HA |
+
+Ce que fait Hibou :
+- forge devient une ressource HA (`vm:<vmid>`, état « started », 2 redémarrages puis 2 déplacements au plus) ;
+- règle stricte `hibou-forge` : forge ne va **jamais** sur les hôtes de doc et dev (leurs VM prennent presque toute la mémoire) ;
+- le crochet de la sauvegarde nocturne est copié sur chaque nœud où forge peut aller (SSH root du cluster ; sinon
+  `hibou installer noeud` sur ce nœud) : la sauvegarde de 3 h suit forge ;
+- processeur de forge au modèle commun `x86-64-v2-AES` (au lieu de `host`), pour migrer entre nœuds de générations
+  différentes ; pris en compte au prochain redémarrage de forge (une VM créée en 0.12.0 l’a dès le départ).
+  `HIBOU_CPU_TYPE_FORGE` dans `config.env` pour un autre modèle commun à tous les nœuds.
+
+```bash
+./hibou haute-disponibilite           # sur le nœud qui porte forge : active (ou dit ce qui manque)
+./hibou haute-disponibilite retirer   # retire forge du gestionnaire ; choix gardé (HIBOU_HA_FORGE=non dans config.env)
+```
+
+`hibou diagnostic` montre l’état (« Haute disponibilité de forge active ») ou ce qui manque. Pour arrêter un nœud proprement,
+le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable <nœud>`) déplace forge à chaud avant.
+
 ## Commandes
 
 | Commande | Où | Effet |
@@ -703,6 +732,7 @@ git clone /tmp/recup/repos/hibou/<dépôt>.git /tmp/recup/clone
 | `hibou revenir <forge\|doc\|dev>` | hôte Proxmox | remet la VM comme avant sa dernière mise à jour |
 | `hibou restaurer [forge]` | hôte de forge | remet forge dans l’état d’une sauvegarde nocturne, puis la réaligne sur le bundle |
 | `hibou annuaire [retirer]` | hôte de forge | relie Hibou à l’Active Directory (ou coupe la liaison) |
+| `hibou haute-disponibilite [retirer]` | hôte de forge | forge redémarre sur un autre nœud du cluster si le sien tombe |
 | `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer |
 | `hibou diagnostic` | hôte Proxmox | contrôle tout, rapport sans secret |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |

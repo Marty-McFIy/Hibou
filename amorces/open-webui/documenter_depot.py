@@ -1,7 +1,7 @@
 """
 title: Documenter un dépôt
 author: Hibou
-version: 0.1.0
+version: 0.2.0
 description: Lit un dépôt de l'organisation hibou et rédige sa fiche technique et son document d'architecture avec les gabarits de hibou-docs, puis ouvre une pull request à relire.
 """
 # Modèle « Hibou · Documenter un dépôt » (0.11.0) : un enchaînement fixe, sans appel d'outil laissé au choix du modèle.
@@ -55,7 +55,14 @@ def sections(gabarit: str):
     return [s.strip().strip("\"'") for s in m.group(1).split(",")] if m else re.findall(r"^##\s+(.+)$", gabarit, re.M)
 
 
-def assembler(type_doc: str, titre: str, corps: str, attendues) -> str:
+def garder_entete(ancien: str, nouveau: str, cles=("responsable", "revue")) -> str:
+    """Reporte dans le nouveau document les champs posés à la main dans l'ancien (responsable, date de revue). Fonction pure."""
+    m = re.match(r"^---\n(.*?)\n---\n", ancien or "", re.S)
+    gardes = [l for l in (m.group(1).splitlines() if m else []) if l.split(":", 1)[0].strip() in cles and l.split(":", 1)[-1].strip()]
+    return nouveau.replace("\n---\n", "\n" + "".join(g + "\n" for g in gardes) + "---\n", 1) if gardes else nouveau
+
+
+def assembler(type_doc: str, titre: str, corps: str, attendues, source: str = "", date: str = "") -> str:
     """En-tête Hibou + corps du modèle, sections manquantes ajoutées « À compléter ». Fonction pure, testée par autotest."""
     corps = re.sub(r"<think>.*?</think>", "", corps or "", flags=re.S)
     corps = re.sub(r"^\s*```(?:markdown|md)?\s*\n(.*?)\n```\s*$", r"\1", corps.strip(), flags=re.S)   # réponse entourée d'un bloc
@@ -65,7 +72,11 @@ def assembler(type_doc: str, titre: str, corps: str, attendues) -> str:
     for s in attendues:
         if not re.search(rf"^##\s+{re.escape(s)}\s*$", corps, re.M):
             corps += f"\n\n## {s}\n\nÀ compléter."
-    return f"---\nmodele: {type_doc}\ntitre: {titre}\n---\n\n# {titre}\n\n{corps.strip()}\n"
+    # source : dépôt et commit lus (inventaire vivant, 0.12.0) ; la fiche est refaite quand le code change.
+    extra = (f"source: {source}\n" if source else "") + (f"documente_le: {date}\n" if date else "")
+    # Titre entre guillemets : « Fiche technique : x » contient « : », refusé par YAML sans eux (runner en échec).
+    entre = '"' + titre.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return f"---\nmodele: {type_doc}\ntitre: {entre}\n{extra}---\n\n# {titre}\n\n{corps.strip()}\n"
 
 
 class Pipe:
@@ -118,6 +129,11 @@ class Pipe:
         await statut(f"Lecture du dépôt {nom}…")
         info = api("GET", f"/repos/hibou/{nom}")
         branche = info.get("default_branch") or "main"
+        try:
+            commit = api("GET", f"/repos/hibou/{nom}/branches/{requests.utils.quote(branche, safe='')}").get("commit", {}).get("id", "")
+        except requests.HTTPError:
+            commit = ""
+        inventaire = demande.strip().lower().startswith("inventaire vivant")
         arbre = api("GET", f"/repos/hibou/{nom}/git/trees/{branche}?recursive=true&per_page=10000").get("tree", [])
         fichiers = [e["path"] for e in arbre if e.get("type") == "blob"]
         tailles = {e["path"]: e.get("size", 0) for e in arbre if e.get("type") == "blob"}
@@ -157,12 +173,16 @@ class Pipe:
             except Exception as e:  # noqa: BLE001
                 return f"Le modèle de rédaction ne répond pas ({e.__class__.__name__}) : réessaie dans un moment."
             titre = f"{libelle} : {nom}"
-            resultats.append((f"docs/{dossier}/{nom.lower()}.md", titre, module.normaliser(assembler(type_doc, titre, corps, attendues))))
+            source = f"hibou/{nom}@{commit}" if commit else ""
+            resultats.append((f"docs/{dossier}/{nom.lower()}.md", titre, module.normaliser(
+                assembler(type_doc, titre, corps, attendues, source, datetime.date.today().isoformat()))))
         # Une pull request pour les deux documents ; un document déjà publié est remplacé (nouvelle version à relire).
         await statut("Ouverture de la pull request…")
         depot_docs = valves.get("depot", "hibou/hibou-docs")
         auteur, courriel = (__user__ or {}).get("name") or "inconnu", (__user__ or {}).get("email") or ""
         personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-") or "inconnu"
+        if inventaire:
+            personne = "inventaire"
         nouvelle = f"redaction/{personne[:30]}/documenter-{nom.lower()[:40]}" + datetime.datetime.now().strftime("-%Y%m%d%H%M")
         try:
             api("POST", f"/repos/{depot_docs}/branches", json={"new_branch_name": nouvelle, "old_branch_name": "main"})
@@ -171,13 +191,20 @@ class Pipe:
                            "content": base64.b64encode(contenu.encode()).decode(),
                            **({"author": {"name": auteur, "email": courriel}} if courriel else {})}
                 try:
-                    sha = api("GET", f"/repos/{depot_docs}/contents/{chemin}?ref=main").get("sha")
+                    ancien = api("GET", f"/repos/{depot_docs}/contents/{chemin}?ref=main")
+                    sha = ancien.get("sha")
+                    # Responsable et date de revue posés à la main : gardés d'une version à l'autre.
+                    garde = garder_entete(base64.b64decode(ancien.get("content") or "").decode("utf-8", "replace"), contenu)
+                    if garde != contenu:
+                        donnees["content"] = base64.b64encode(garde.encode()).decode()
                     api("PUT", f"/repos/{depot_docs}/contents/{chemin}", json={**donnees, "sha": sha})
                 except requests.HTTPError:
                     api("POST", f"/repos/{depot_docs}/contents/{chemin}", json=donnees)
             pr = api("POST", f"/repos/{depot_docs}/pulls", json={
                 "head": nouvelle, "base": "main", "title": f"Documentation du dépôt {nom}",
-                "body": f"Rédigée par Hibou ({self.valves.modele}) à partir du code de hibou/{nom} (branche {branche}), demandée par {auteur}. "
+                "body": f"Rédigée par Hibou ({self.valves.modele}) à partir du code de hibou/{nom} (branche {branche}"
+                        f"{', commit ' + commit[:10] if commit else ''}), "
+                        + (f"mise à jour par l'inventaire vivant : {demande.strip()}. " if inventaire else f"demandée par {auteur}. ") +
                         "Les « À compléter » sont à remplir ; rien n'est inventé. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
             return f"Forgejo a refusé la publication ({e.response.status_code if e.response is not None else e}). Documents rédigés :\n\n" + \

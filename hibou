@@ -545,7 +545,7 @@ ecrire_config() {  # dossier
     for v in DOMAINE RESEAU PASSERELLE PONT VLAN IP_FORGE IP_DOC IP_DEV IP_PVE_DOC IP_PVE_DEV IP_CLUSTER \
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
-             AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA; do
+             AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -2454,6 +2454,7 @@ EOF
   fi
   # B92 : « [[ forge ]] && … » en dernière ligne rendait 1 pour doc et dev : set -e arrêtait l’installation sans message.
   if [[ "$2" == forge ]]; then sauvegarde_forge; fi
+  if [[ "$2" == noeud ]] && composant sauvegarde; then crochet_vzdump; fi
 }
 
 # Cartes NVIDIA réservées à vfio-pci, tout de suite et à chaque démarrage. Proxmox 9 active l’IOMMU Intel par défaut.
@@ -2507,6 +2508,23 @@ realm_proxmox() {
   fait "Proxmox : connexion par Forgejo active, $HIBOU_ADMIN_NOM@forgejo administrateur. root@pam reste l’accès de secours."
 }
 
+# Crochet de vzdump : note l’heure de chaque sauvegarde réussie de forge. Sur l’hôte de forge et sur chaque nœud où elle peut
+# redémarrer en haute disponibilité (la tâche du cluster l’appelle là où forge se trouve ; absent, la sauvegarde échoue).
+crochet_vzdump() {
+  install -d /var/lib/prometheus/node-exporter
+  cat > /usr/local/bin/hibou-vzdump-hook <<'EOF'
+#!/bin/sh
+# Appelé par vzdump : note l’heure de chaque sauvegarde réussie pour Prometheus.
+[ "$1" = "backup-end" ] || exit 0
+[ "$3" = "VMID_FORGE" ] || exit 0   # forge seulement : une autre VM sauvegardée une fois déclencherait l’alerte « plus de 26 h »
+f=/var/lib/prometheus/node-exporter/hibou_vzdump_$3.prom
+mkdir -p "${f%/*}"
+echo "hibou_sauvegarde_derniere_reussite_timestamp{type=\"vzdump\",vmid=\"$3\"} $(date +%s)" > "$f.tmp" && mv "$f.tmp" "$f"
+EOF
+  sed -i "s/VMID_FORGE/$HIBOU_VMID_FORGE/" /usr/local/bin/hibou-vzdump-hook
+  chmod 755 /usr/local/bin/hibou-vzdump-hook
+}
+
 sauvegarde_forge() {  # hôte de forge : tâche vzdump nocturne et métrique de dernière réussite
   if ! composant sauvegarde; then   # décochée au menu : tâche retirée (les sauvegardes déjà faites restent sur le stockage)
     pvesh get /cluster/backup/hibou >/dev/null 2>&1 && pvesh delete /cluster/backup/hibou && note "Sauvegarde nocturne de forge retirée (composant décoché)."
@@ -2515,17 +2533,7 @@ sauvegarde_forge() {  # hôte de forge : tâche vzdump nocturne et métrique de 
   [[ -n "${HIBOU_STOCKAGE_SAUVEGARDE:-}" ]] || erreur "Aucun stockage de sauvegarde dans la configuration." "Refais le menu du bundle (« Tout refaire ») et indique un stockage Proxmox."
   pvesm status --storage "$HIBOU_STOCKAGE_SAUVEGARDE" --content backup >/dev/null 2>&1 \
     || erreur "Le stockage $HIBOU_STOCKAGE_SAUVEGARDE n’existe pas ou n’accepte pas les sauvegardes." "Datacenter > Storage : ajoute-le avec le contenu « VZDump backup file », puis relance."
-  install -d /var/lib/prometheus/node-exporter
-  cat > /usr/local/bin/hibou-vzdump-hook <<'EOF'
-#!/bin/sh
-# Appelé par vzdump : note l’heure de chaque sauvegarde réussie pour Prometheus.
-[ "$1" = "backup-end" ] || exit 0
-[ "$3" = "VMID_FORGE" ] || exit 0   # forge seulement : une autre VM sauvegardée une fois déclencherait l’alerte « plus de 26 h »
-f=/var/lib/prometheus/node-exporter/hibou_vzdump_$3.prom
-echo "hibou_sauvegarde_derniere_reussite_timestamp{type=\"vzdump\",vmid=\"$3\"} $(date +%s)" > "$f.tmp" && mv "$f.tmp" "$f"
-EOF
-  sed -i "s/VMID_FORGE/$HIBOU_VMID_FORGE/" /usr/local/bin/hibou-vzdump-hook
-  chmod 755 /usr/local/bin/hibou-vzdump-hook
+  crochet_vzdump
   # Une sauvegarde lancée à la main (vzdump <forge> …) compte aussi : crochet global de cet hôte, sans écraser un script existant.
   if ! grep -q '^script:' /etc/vzdump.conf 2>/dev/null; then echo "script: /usr/local/bin/hibou-vzdump-hook" >> /etc/vzdump.conf
   elif ! grep -q '^script: /usr/local/bin/hibou-vzdump-hook' /etc/vzdump.conf; then
@@ -2536,6 +2544,96 @@ EOF
     --storage "$HIBOU_STOCKAGE_SAUVEGARDE" --prune-backups keep-daily=7,keep-weekly=4 \
     --script /usr/local/bin/hibou-vzdump-hook --notes-template "Hibou {{guestname}}" >/dev/null
   fait "Sauvegarde quotidienne à 3 h de forge vers $HIBOU_STOCKAGE_SAUVEGARDE, 7 jours et 4 semaines."
+}
+
+# ─── Haute disponibilité de forge (0.12.0) ──────────────────────────────────
+# Cluster d’au moins 3 votes et disques de forge sur un stockage partagé : forge devient une ressource HA de Proxmox. Si son
+# nœud tombe, elle redémarre sur un autre en 2 à 3 minutes. Jamais sur les hôtes de doc et dev (règle stricte) : leurs VM
+# prennent presque toute la mémoire. doc et dev restent hors HA (cartes passées). HIBOU_HA_FORGE=non : HA retirée.
+REGLE_HA=hibou-forge
+ha_etat() {  # vmid → état demandé de la ressource HA (started, stopped, ignored…), rien si hors HA
+  pvesh get "/cluster/ha/resources/vm:$1" --output-format json 2>/dev/null | jq -r '.state // "started"' 2>/dev/null || true
+}
+noeuds_cluster() {  # → lignes « nom ip en_ligne »
+  pvesh get /cluster/status --output-format json 2>/dev/null | jq -r '.[] | select(.type == "node") | "\(.name) \(.ip) \(.online // 1)"'
+}
+ha_impossible() {  # vmid → raison pour laquelle forge ne peut pas être en HA (rien si possible)
+  local id=$1 votes st partages
+  [[ -f /etc/pve/corosync.conf ]] || { echo "cet hôte n’est pas dans un cluster Proxmox"; return; }
+  pvesh get /cluster/status --output-format json 2>/dev/null | jq -e '.[] | select(.type == "cluster") | .quorate == 1' >/dev/null \
+    || { echo "le cluster n’a pas le quorum"; return; }
+  votes=$(corosync-quorumtool -s 2>/dev/null | awk -F: '/Expected votes/ {gsub(/ /, "", $2); print $2}')
+  [[ -n "$votes" ]] || votes=$(noeuds_cluster | wc -l)
+  (( votes >= 3 )) || { echo "le cluster n’a que $votes vote(s) : il en faut 3 (ou 2 nœuds et un QDevice) pour qu’un nœud seul ne s’arrête pas"; return; }
+  ! qm config "$id" | grep -qE '^(hostpci|usb)[0-9]+:' || { echo "la VM $id a une carte ou un périphérique USB passé"; return; }
+  partages=" $(pvesh get "/nodes/$(hostname)/storage" --output-format json 2>/dev/null | jq -r '[.[] | select(.shared == 1) | .storage] | join(" ")') "
+  for st in $(qm config "$id" | sed -nE '/cloudinit/!{/media=cdrom/d}; s/^(scsi|sata|ide|virtio|efidisk|tpmstate)[0-9]+: ([^:,]+):.*/\2/p' | sort -u); do
+    [[ "$partages" == *" $st "* ]] || { echo "le disque de forge est sur le stockage $st, propre à ce nœud (il faut un stockage partagé : NFS, Ceph…)"; return; }
+  done
+}
+ha_forge() {  # hôte de forge
+  local id=$HIBOU_VMID_FORGE sid="vm:$HIBOU_VMID_FORGE" actuel pourquoi exclus="" n ip ok autres=0
+  actuel=$(ha_etat "$id")
+  if [[ "${HIBOU_HA_FORGE:-auto}" == non ]]; then
+    [[ -n "$actuel" ]] || return 0
+    ha-manager rules remove "$REGLE_HA" >/dev/null 2>&1 || true
+    ha-manager remove "$sid" >/dev/null && fait "Haute disponibilité de forge retirée (HIBOU_HA_FORGE=non) : la VM reste en marche."
+    return 0
+  fi
+  etape "Haute disponibilité de forge"
+  pourquoi=$(ha_impossible "$id")
+  if [[ -n "$pourquoi" ]]; then
+    if [[ -n "$actuel" ]]; then note "forge est en haute disponibilité, mais $pourquoi : la reprise sur un autre nœud pourrait échouer."
+    else note "Pas de haute disponibilité pour forge : $pourquoi. Elle reste sur ce nœud (sauvegarde nocturne et « hibou restaurer » en cas de perte)."; fi
+    return 0
+  fi
+  # Nœuds interdits : hôtes de doc et dev (sauf celui où forge tourne déjà : hôte partagé, rien à protéger).
+  while read -r n ip ok; do
+    if [[ "$n" != "$(hostname)" && ( "$ip" == "${HIBOU_IP_PVE_DOC:-}" || "$ip" == "${HIBOU_IP_PVE_DEV:-}" ) ]]; then exclus+="${exclus:+,}$n"
+    elif [[ "$n" != "$(hostname)" ]]; then autres=$((autres + 1)); fi
+  done < <(noeuds_cluster)
+  (( autres > 0 )) || { note "Pas de haute disponibilité pour forge : aucun autre nœud ne peut la reprendre (hors hôtes de doc et dev)."; return 0; }
+  # Cartes passées absentes, mais type de processeur « host » : une migration à chaud entre processeurs différents peut échouer.
+  if qm config "$id" | grep -q '^cpu: host'; then
+    qm set "$id" --cpu "${HIBOU_CPU_TYPE_FORGE:-x86-64-v2-AES}" >/dev/null
+    note "Processeur de forge passé au modèle commun ${HIBOU_CPU_TYPE_FORGE:-x86-64-v2-AES} (migration entre nœuds différents) : pris en compte à son prochain redémarrage."
+  fi
+  if [[ -z "$actuel" ]]; then
+    ha-manager add "$sid" --state started --max_restart 2 --max_relocate 2 --comment "Hibou forge" >/dev/null
+  elif [[ "$actuel" != started ]]; then
+    note "forge est en haute disponibilité avec l’état « $actuel » (posé à la main ?) : je n’y touche pas. Pour la reprise automatique : ha-manager set $sid --state started"
+  fi
+  if [[ -n "$exclus" ]]; then
+    local regle=(--resources "$sid" --nodes "$exclus" --affinity negative --strict 1 --comment "Hibou : forge jamais sur les hotes de doc et dev")
+    if pvesh get "/cluster/ha/rules/$REGLE_HA" >/dev/null 2>&1; then ha-manager rules set node-affinity "$REGLE_HA" "${regle[@]}" >/dev/null
+    else ha-manager rules add node-affinity "$REGLE_HA" "${regle[@]}" >/dev/null; fi
+  else ha-manager rules remove "$REGLE_HA" >/dev/null 2>&1 || true; fi
+  # La sauvegarde nocturne suit forge : son crochet doit exister sur chaque nœud où elle peut redémarrer.
+  local manque=""
+  while read -r n ip ok; do
+    [[ "$n" == "$(hostname)" || ",$exclus," == *",$n,"* || ! -f /usr/local/bin/hibou-vzdump-hook ]] && continue
+    ssh -o BatchMode=yes -o ConnectTimeout=5 "root@$ip" 'install -m 755 /dev/stdin /usr/local/bin/hibou-vzdump-hook' \
+      < /usr/local/bin/hibou-vzdump-hook 2>/dev/null || manque+=" $n"
+  done < <(noeuds_cluster)
+  [[ -z "$manque" ]] || note "Crochet de sauvegarde non copié sur :$manque (SSH root du cluster). Sur ces nœuds : hibou installer noeud ; sinon la sauvegarde de forge y échouerait."
+  fait "forge en haute disponibilité : si son nœud tombe, elle redémarre sur un autre en 2 à 3 minutes$([[ -n "$exclus" ]] && echo ", jamais sur $exclus")."
+}
+# Opération manuelle sur forge (retour, restauration) : HA mise en « ignored » le temps de l’opération, sinon elle relancerait
+# la VM arrêtée exprès. Reprise à la sortie, même en cas d’erreur.
+HA_REPRISE=""
+ha_pause() {  # vmid
+  local e; e=$(ha_etat "$1")
+  [[ -n "$e" && "$e" != ignored ]] || return 0
+  ha-manager set "vm:$1" --state ignored || erreur "Je ne peux pas mettre la haute disponibilité de forge en attente." "Sur cet hôte : ha-manager set vm:$1 --state ignored, puis relance."
+  HA_REPRISE="$1 $e"; trap ha_reprise EXIT
+  note "Haute disponibilité de forge en attente le temps de l’opération (reprise automatique à la fin)."
+}
+ha_reprise() {
+  [[ -n "$HA_REPRISE" ]] || return 0
+  ha-manager set "vm:${HA_REPRISE% *}" --state "${HA_REPRISE#* }" \
+    && printf '  Haute disponibilité de forge reprise (%s).\n' "${HA_REPRISE#* }" \
+    || printf '  Attention : reprends la haute disponibilité à la main : ha-manager set vm:%s --state %s\n' "${HA_REPRISE% *}" "${HA_REPRISE#* }" >&2
+  HA_REPRISE=""
 }
 
 ssh_vm() {  # adresse commande...
@@ -2560,7 +2658,9 @@ creer_vm() {  # rôle bundle
   fi
   st=$(stockage_vm); [[ -n "$st" ]] || erreur "Aucun stockage Proxmox n’accepte de disques de VM." "Indique-le avec HIBOU_STOCKAGE=<nom>."
   sockets=$(lscpu | awk -F: '/^Socket\(s\)/ {gsub(/ /,"",$2); print $2}')
-  if [[ "$role" == forge ]]; then mem=$((HIBOU_RAM_FORGE * 1024)); coeurs="$HIBOU_CPU_FORGE"; sockets=1
+  # forge : modèle de processeur commun (0.12.0), pour migrer entre nœuds différents en haute disponibilité ; doc et dev : host.
+  local cpu=host
+  if [[ "$role" == forge ]]; then mem=$((HIBOU_RAM_FORGE * 1024)); coeurs="$HIBOU_CPU_FORGE"; sockets=1; cpu=${HIBOU_CPU_TYPE_FORGE:-x86-64-v2-AES}
   else
     # Par défaut tout l’hôte moins 16 Go et 4 fils ; HIBOU_RAM_GPU (Go) et HIBOU_CPU_GPU pour imposer une valeur.
     # Hôte partagé (un seul serveur) : forge déduite si elle y tourne, puis le reste divisé entre doc et dev s’ils y sont tous les deux.
@@ -2585,7 +2685,7 @@ creer_vm() {  # rôle bundle
   [[ "$(pvesm status 2>/dev/null | awk -v s="$st" '$1 == s {print $2}')" =~ ^(dir|nfs|cifs|glusterfs|cephfs)$ ]] && fmt=",format=qcow2"
   # Démarrage sécurisé désactivé (pre-enrolled-keys=0) : le module NVIDIA compilé par DKMS n’est pas signé.
   qm create "$id" --name "$nom" --machine q35 --bios ovmf --efidisk0 "$st:1,efitype=4m,pre-enrolled-keys=0$fmt" \
-    --cpu host --sockets "$sockets" --cores "$coeurs" --numa $(( sockets > 1 )) --memory "$mem" --balloon 0 \
+    --cpu "$cpu" --sockets "$sockets" --cores "$coeurs" --numa $(( sockets > 1 )) --memory "$mem" --balloon 0 \
     --net0 "$net" --scsihw virtio-scsi-single --ostype l26 --serial0 socket --onboot 1 --agent enabled=1,fstrim_cloned_disks=1 >/dev/null
   qm set "$id" --scsi0 "$st:0,import-from=$b/extra/$IMAGE_CLOUD,discard=on,iothread=1,ssd=1$fmt" >/dev/null
   qm resize "$id" scsi0 "${disque}G" >/dev/null
@@ -2711,7 +2811,7 @@ sur_proxmox() {  # rôle bundle
   etape "Attente de la VM ($ip)"; attendre_ssh "$ip"; fait "La VM répond."
   saute copie || copier_vers_vm "$role" "$b" "$ip"
   # Connexion Proxmox par Forgejo rejouée aussi en mise à jour (idempotente) : une correction doit atteindre les hôtes existants.
-  if [[ "$role" == forge ]]; then dans_la_vm "$ip" forge ""; sauvegarde_forge; realm_proxmox; controle_apres_maj forge "$ip"; return; fi
+  if [[ "$role" == forge ]]; then dans_la_vm "$ip" forge ""; sauvegarde_forge; ha_forge; realm_proxmox; controle_apres_maj forge "$ip"; return; fi
   dans_la_vm "$ip" "$role" socle
   # En mise à jour, on ne redémarre que si le noyau ou le pilote ont changé. Un nouveau pilote NVIDIA seul ne crée pas
   # reboot-required : l’ancien module reste chargé (« Driver/library version mismatch ») et nvidia-smi échoue : redémarrage aussi.
@@ -2797,6 +2897,7 @@ revenir() {  # rôle [bundle]
   read -rp "  Tape « revenir » pour confirmer : " r || r=""
   [[ "$r" == revenir ]] || erreur "Retour annulé : rien n’a changé."
   etape "Retour de la VM $role à son état du $quand"
+  ha_pause "$id"
   qm rollback "$id" "$INSTANTANE" --start 1 >/dev/null || erreur "Le retour à l’instantané a échoué." "Sur cet hôte : qm listsnapshot $id, puis qm rollback $id $INSTANTANE"
   install -d -m 700 /root/.ssh
   [[ -s /root/.ssh/hibou_ed25519 ]] && { attendre_ssh "$ip"; fait "La VM $role répond, dans son état d’avant la mise à jour."; }
@@ -2820,9 +2921,6 @@ restaurer() {  # [forge] [bundle] ; sauvegarde au menu (la plus récente par dé
   [[ -n "$st" ]] || erreur "Aucun stockage de sauvegarde dans la configuration." "Les sauvegardes de forge vont sur le stockage choisi au menu du bundle."
   noeud=$(pvesh get /cluster/resources --type vm --output-format json 2>/dev/null | jq -r --argjson i "$id" '.[] | select(.vmid == $i) | .node')
   [[ -z "$noeud" || "$noeud" == "$(hostname)" ]] || erreur "La VM forge ($id) est sur le nœud $noeud." "Lance la commande sur $noeud."
-  if ha-manager config 2>/dev/null | grep -q "^vm: *$id\$\|vm:$id\$"; then
-    erreur "La VM forge est en haute disponibilité : le gestionnaire la redémarrerait pendant la restauration." "Retire-la d’abord : ha-manager remove vm:$id (à remettre ensuite)."
-  fi
   mapfile -t liste < <(pvesh get "/nodes/$(hostname)/storage/$st/content" --content backup --vmid "$id" --output-format json 2>/dev/null \
     | jq -r 'sort_by(-.ctime) | .[] | "\(.volid)\t\(.ctime)\t\(.size)"')
   (( ${#liste[@]} )) || erreur "Aucune sauvegarde de forge ($id) sur $st." "Elles sont faites chaque nuit à 3 h (pvesm list $st)."
@@ -2851,6 +2949,7 @@ restaurer() {  # [forge] [bundle] ; sauvegarde au menu (la plus récente par dé
     fait "État actuel sauvegardé sur $st."
   fi
   etape "Restauration de forge ($quand)"
+  ha_pause "$id"
   ! qm status "$id" >/dev/null 2>&1 || qm stop "$id" >/dev/null 2>&1 || true
   qmrestore "$vol" "$id" --force 1 --storage "$HIBOU_STOCKAGE" >/dev/null 2>&1 \
     || erreur "La restauration a échoué." "Sur cet hôte : qmrestore $vol $id --force 1 --storage $HIBOU_STOCKAGE"
@@ -3159,7 +3258,7 @@ groups:
         for: 5m
         annotations: { resume: "Le disque {{ $labels.device }} de {{ $labels.instance }} signale une erreur SMART. Prévois son remplacement." }
       - alert: SauvegardeEnRetard
-        expr: time() - hibou_sauvegarde_derniere_reussite_timestamp > 26 * 3600
+        expr: time() - max by (type, vmid) (hibou_sauvegarde_derniere_reussite_timestamp) > 26 * 3600
         for: 10m
         annotations: { resume: "Aucune sauvegarde {{ $labels.type }} {{ $labels.vmid }} réussie depuis plus de 26 heures." }
       # B140 : une sauvegarde qui n’a jamais réussi n’a pas de mesure : sans cette règle, aucune alerte.
@@ -5876,7 +5975,7 @@ PY
        && "$u" == "ldaps://dc1.ad.x.lan:636/DC%3Dad%2CDC%3Dx?cn?sub?%28cn%3DHibou%20Doc%29" && "$(hote_annuaire)" == *'extra_hosts: ["dc1.ad.x.lan:10.0.0.4"]' ]] \
     && HIBOU_AD_SERVEUR="" && [[ -z "$(hote_annuaire)" ]] ) || erreur "Annuaire : configuration curl, URL ou nom du serveur incorrects."
   # Menu : actions selon la machine ; mettre-a-jour tout : récapitulatif ; résumé de la semaine : mise en forme.
-  [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,diagnostic,essai,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
+  [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,$([[ -f /etc/pve/corosync.conf ]] && echo haute-disponibilite,)diagnostic,essai,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
     || erreur "Menu : actions proposées sur l’hôte de forge et doc incorrectes."
   [[ "$(actions_menu proxmox "dev" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour dev,comptes,diagnostic,renouveler-secrets,revenir-modeles dev,revenir dev,aide,," ]] \
     || erreur "Menu : actions proposées sur un hôte dev seul incorrectes."
@@ -6021,6 +6120,20 @@ diagnostic() {  # bundle
   if [[ -f /etc/pve/corosync.conf ]]; then
     if pvecm status 2>/dev/null | grep -q '^Quorate:.*Yes'; then diag ok "Cluster : quorum atteint" "$(pvecm status | awk '/^Nodes:/ {print $2}') nœuds"
     else diag echec "Cluster : pas de quorum" "pvecm status"; fi
+    # Haute disponibilité de forge (0.12.0) : contrôlée sur le nœud qui porte forge.
+    if qm status "$HIBOU_VMID_FORGE" >/dev/null 2>&1; then
+      local ha_e ha_s ha_r
+      ha_e=$(ha_etat "$HIBOU_VMID_FORGE")
+      ha_s=$(pvesh get /cluster/ha/status/current --output-format json 2>/dev/null | jq -r --arg s "vm:$HIBOU_VMID_FORGE" '.[] | select(.sid == $s) | .state // empty')
+      if [[ -n "$ha_e" ]]; then
+        if [[ "$ha_e" == started && "$ha_s" == started ]]; then diag ok "Haute disponibilité de forge active"
+        else diag attention "Haute disponibilité de forge : demandé « $ha_e », état « ${ha_s:-inconnu} »" "ha-manager status"; fi
+      elif [[ "${HIBOU_HA_FORGE:-auto}" != non ]]; then
+        ha_r=$(ha_impossible "$HIBOU_VMID_FORGE")
+        if [[ -z "$ha_r" ]]; then diag attention "forge n’est pas en haute disponibilité" "hibou haute-disponibilite"
+        else diag ok "forge hors haute disponibilité" "$ha_r"; fi
+      fi
+    fi
   fi
   local carte pilote
   while read -r carte; do
@@ -6318,6 +6431,27 @@ maj_empreintes() {  # bundle fichier… : lignes de SHA256SUMS des fichiers ré�
   done
 }
 
+# Sur le nœud de forge : met forge en haute disponibilité (ou la retire) et garde le choix dans config.env.
+haute_disponibilite() {  # [bundle] [retirer]
+  exiger_root
+  local b="$ICI_HIBOU"
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui porte forge." "hibou haute-disponibilite /chemin/du/bundle"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  qm status "$HIBOU_VMID_FORGE" >/dev/null 2>&1 || erreur "La VM forge ($HIBOU_VMID_FORGE) n’est pas sur ce nœud." "Lance la commande sur le nœud qui la porte (pvesh get /cluster/resources --type vm)."
+  case "${1:-}" in
+    retirer) HIBOU_HA_FORGE=non ;;
+    "") HIBOU_HA_FORGE=auto ;;
+    *) erreur "Action inconnue : $1." "hibou haute-disponibilite [dossier] [retirer]" ;;
+  esac
+  ecrire_config "$b"; maj_empreintes "$b" config.env
+  ha_forge
+  [[ "$HIBOU_HA_FORGE" == non ]] && note "Choix gardé dans config.env : les mises à jour ne remettront pas la haute disponibilité."
+  return 0
+}
+
 # Sur l’hôte : relier Hibou à l’Active Directory de l’entreprise (0.12.0). Réglages dans config.env (autorité de l’annuaire
 # comprise, publique), mot de passe du compte de liaison dans secrets.chiffre ; liaison essayée depuis forge, puis appliquée.
 annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la phrase sur l’entrée standard, ou HIBOU_AD_MDP_FICHIER
@@ -6545,6 +6679,7 @@ actions_menu() {  # contexte(proxmox|forge|connectee) rôles_locaux
         for r in $locaux; do echo "Mettre à jour $r|mettre-a-jour $r"; done
         echo "Personnes : ajouter, équipes, priorité, nouvelle clé, retirer|comptes"
         [[ " $locaux " == *" forge "* ]] && echo "Annuaire de l’entreprise (Active Directory)|annuaire"
+        [[ " $locaux " == *" forge "* && -f /etc/pve/corosync.conf ]] && echo "Haute disponibilité de forge (cluster)|haute-disponibilite"
       fi
       echo "Diagnostic de cet hôte|diagnostic"
       [[ " $locaux " == *" forge "* ]] && echo "Essai de bout en bout|essai"
@@ -6896,6 +7031,7 @@ aide() {
     hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, retirer ; appliqué à forge, doc, dev.
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
     hibou restaurer [forge] [dossier]    Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
+    hibou haute-disponibilite [dossier] [retirer]  Forge redémarre sur un autre nœud du cluster si le sien tombe.
     hibou essai [dossier]                Sur l’hôte de forge : essai de bout en bout avec un compte temporaire.
     hibou evaluer <doc|dev|tout> [dossier]  Sur forge : note les modèles (code, rédaction, vision) et met à jour Grafana.
     hibou revenir <forge|doc|dev> [dossier]   Sur l’hôte Proxmox : remet la VM comme avant sa dernière mise à jour (instantané pris au début).
@@ -6950,6 +7086,7 @@ case "${1:-menu}" in
   revenir-modeles) shift; revenir_modeles "$@" ;;
   revenir) shift; revenir "$@" ;;
   restaurer) shift; restaurer "$@" ;;
+  haute-disponibilite) shift; haute_disponibilite "$@" ;;
   revenir-modeles-vm) exiger_root; revenir_modeles_vm ;;
   autotest)    autotest ;;
   aide|-h|--help) aide ;;

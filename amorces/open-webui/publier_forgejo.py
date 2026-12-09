@@ -1,7 +1,7 @@
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.4.2
+version: 0.4.3
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
 import base64, datetime, re
@@ -60,7 +60,48 @@ def normaliser(md: str) -> str:
             # Hors code en ligne : les segments entre accents graves restent tels quels.
             l = "`".join(p if k % 2 else URL_NUE.sub(lambda u: f"<{u.group(0)}>", p) for k, p in enumerate(l.split("`")))
         sortie.append(l)
-    return "\n".join(sortie).rstrip("\n") + "\n"
+    return espacer("\n".join(sortie)).rstrip("\n") + "\n"
+
+
+def espacer(md: str) -> str:
+    """Titres et listes au goût de markdownlint (0.14.0) : puce « - » suivie d'un espace (MD004, MD030), sous-liste à puces
+    indentée de 2 (MD007), lignes vides autour des titres (MD022) et des listes (MD032). Hors blocs de code et tableaux."""
+    sortie, dans_bloc, prec_liste = [], False, False
+    puce = re.compile(r"^(\s*)([*+-]|\d+[.)])\s+(?=\S)")
+    for l in md.split("\n"):
+        if re.match(r"^\s*(`{3,}|~{3,})", l):
+            dans_bloc = not dans_bloc
+            sortie.append(l); prec_liste = False
+            continue
+        if dans_bloc:
+            sortie.append(l); continue
+        m = puce.match(l)
+        if m and not re.match(r"^\s*[*+-]\s*[*+-]\s*[*+-]\s*$", l):   # pas une ligne de séparation « * * * »
+            retrait, marque = m.group(1), m.group(2)
+            if marque in "*+":
+                marque = "-"
+            if marque == "-" and len(retrait) >= 4 and len(retrait) % 4 == 0 and not (sortie and re.match(r"^\s*\d+[.)] ", next(
+                    (x for x in reversed(sortie) if x.strip() and len(x) - len(x.lstrip()) < len(retrait)), ""))):
+                retrait = " " * (len(retrait) // 2)   # sous-liste d'une liste à puces : 4 → 2
+            if not prec_liste and sortie and sortie[-1].strip() and not sortie[-1].startswith((" ", "\t")):
+                sortie.append("")
+            sortie.append(f"{retrait}{marque} " + l[m.end():]); prec_liste = True
+            continue
+        if re.match(r"^#{1,6}\s", l):
+            if sortie and sortie[-1].strip():
+                sortie.append("")
+            sortie.append(l); sortie.append(""); prec_liste = False
+            continue
+        if prec_liste and l.strip() and not l.startswith((" ", "\t")):
+            sortie.append("")   # fin de liste sans ligne vide
+        if not l.strip():
+            prec_liste = False   # la ligne vide ferme déjà la liste
+            if sortie and not sortie[-1].strip():
+                continue   # une seule ligne vide de suite (MD012)
+        sortie.append(l)
+        if l.strip():
+            prec_liste = prec_liste and l.startswith((" ", "\t"))
+    return "\n".join(sortie)
 
 
 class Tools:

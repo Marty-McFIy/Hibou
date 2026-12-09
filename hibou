@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.11.1"
+VERSION_HIBOU="0.12.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -1501,7 +1501,7 @@ EOF
 set -eu
 p="${1:?Usage : forgejo-nouveau-depot <projet>}"
 case "$p" in *[!a-z0-9._-]*) echo "Nom refusé : minuscules, chiffres, . _ - seulement." >&2; exit 1 ;; esac
-d="/workspace/$p"; ancien=""
+d="/workspace/$p"; ancien=""; cree=1
 # Déjà cloné : rien à faire. Dossier commencé à la main : mis de côté, puis recopié dans le clone.
 if git -C "$d" remote get-url origin >/dev/null 2>&1; then echo "Déjà cloné : $d. Continue dans ce dossier."; exit 0; fi
 if [ -e "$d" ]; then ancien="$d.avant-depot"; rm -rf "$ancien"; mv "$d" "$ancien"; fi
@@ -1512,21 +1512,26 @@ jq -n --arg n "$p" --arg o "$FORGEJO_ORG" '{owner:$o, name:$n, private:true, git
   || jq -n --arg n "$p" '{name:$n, private:true, auto_init:true, default_branch:"main"}' \
   | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
     "$FORGEJO_URL/api/v1/orgs/$FORGEJO_ORG/repos" 2>/dev/null \
-  || echo "Le dépôt existe déjà dans Forgejo : je le clone."
+  || { cree=""; echo "Le dépôt existe déjà dans Forgejo : je le clone."; }
 git clone -q "git@${FORGEJO_URL#https://}:$FORGEJO_ORG/$p.git" "$d"
 # main protégée comme hibou-infra/docs/eval : sans elle, un « git push » depuis main passerait (l'agent est administrateur du dépôt qu'il crée).
-r="$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/branch_protections"
-curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" "$r/main" 2>/dev/null \
-  || curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' "$r" \
-       -d '{"rule_name":"main","enable_push":false,"required_approvals":1,"block_on_rejected_reviews":true,"dismiss_stale_approvals":true,"apply_to_admins":true}' \
-  || echo "Attention : main n'a pas pu être protégée. Préviens la personne qui t'a demandé le projet." >&2
+# Dépôt existant : ses règles sont celles de son responsable ; l'agent n'y a pas les droits (403, fausse alerte à l'essai du 09/12).
+if [ -n "$cree" ]; then
+  r="$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/branch_protections"
+  curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" "$r/main" 2>/dev/null \
+    || curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' "$r" \
+         -d '{"rule_name":"main","enable_push":false,"required_approvals":1,"block_on_rejected_reviews":true,"dismiss_stale_approvals":true,"apply_to_admins":true}' \
+    || echo "Attention : main n'a pas pu être protégée. Préviens la personne qui t'a demandé le projet." >&2
+else
+  echo "Tickets ouverts de $p :"; (cd "$d" && forgejo-tickets) || true
+fi
 # .gitignore de départ : un petit modèle fait « git add . » et commite son .venv malgré la consigne.
 [ -e "$d/.gitignore" ] || printf '.venv/\nvenv/\n__pycache__/\n*.pyc\nnode_modules/\n.pytest_cache/\n' > "$d/.gitignore"
 if [ -n "$ancien" ]; then
   (cd "$ancien" && tar --exclude=./.git -cf - .) | (cd "$d" && tar -xf -)
   echo "Tes fichiers de $ancien sont recopiés dans le clone, sans commit. L'ancien dossier reste en place : ne t'en sers plus."
 fi
-echo "Dépôt prêt : $d. Suite : cd $d && git checkout -b agent/<sujet>, commite, puis forgejo-pr."
+echo "Dépôt prêt : $d. Suite : cd $d && git checkout -b agent/<sujet> (agent/<numéro>-<sujet> pour régler un ticket), commite, puis forgejo-pr."
 SH
   cat > "$CTX/forgejo-pr" <<'SH'
 #!/bin/sh

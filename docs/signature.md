@@ -30,7 +30,7 @@ Télécharge l’archive, sa signature `.sig` et `allowed_signers`, puis :
 
 ```bash
 ssh-keygen -Y verify -f allowed_signers -I hibou-releases -n file \
-  -s hibou-0.11.1.tar.gz.sig < hibou-0.11.1.tar.gz
+  -s hibou-0.12.0.tar.gz.sig < hibou-0.12.0.tar.gz
 ```
 
 Réponse attendue : `Good "file" signature for hibou-releases with ED25519 key SHA256:NVg8/8BI…`.
@@ -50,7 +50,7 @@ n’utilise pas l’archive.
 
 ```bash
 git config gpg.ssh.allowedSignersFile docs/signature/allowed_signers
-git tag -v v0.11.1
+git tag -v v0.12.0
 ```
 
 Seuls `ssh-keygen` (OpenSSH 8.1 ou plus récent) et `openssl` (3.5 ou plus récent) sont nécessaires, sans accès réseau.

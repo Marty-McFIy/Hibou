@@ -4581,6 +4581,7 @@ EOF
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
   agent_etiquette
+  [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent > /srv/supervision/grafana/dashboards/agent.json
   ! composant ci || dependances_installer
   composants_actifs > /srv/hibou/composants   # référence de la prochaine mise à jour (composants ajoutés)
   saute miroir || importer_miroir "$b"
@@ -5021,6 +5022,43 @@ U
         annotations: { resume: "{{ $labels.modele }} : {{ $value | humanizePercentage }} des réponses notées cette semaine le sont 👎. Raisons dans Grafana (Qualité des réponses), détail dans Open WebUI (Administration → Évaluations)." }
 R
   fait "Qualité des réponses : avis 👍/👎 relevés toutes les 15 minutes, tableau « Hibou · Qualité des réponses »."
+}
+
+tableau_agent() {  # 0.13.0 : agent par étiquette, mises à jour de dépendances, base de failles de la CI
+  local ds='{"type":"prometheus","uid":"prometheus"}'
+  jq -n --argjson ds "$ds" '
+  def stat(t; x; y; e; u; c): {type: "stat", title: t, datasource: $ds, gridPos: {x: x, y: y, w: 6, h: 5},
+    targets: [{expr: e, refId: "A", instant: true}], options: {reduceOptions: {calcs: ["lastNotNull"]}, colorMode: "value", graphMode: "none"},
+    fieldConfig: {defaults: ({unit: u, decimals: 0} + c)}};
+  def fixe(col): {color: {mode: "fixed", fixedColor: col}};
+  {
+    uid: "hibou-agent", title: "Hibou · Agent de code", timezone: "browser", schemaVersion: 39,
+    time: {from: "now-30d", to: "now"}, refresh: "5m",
+    description: "Tickets confiés à l’agent par l’étiquette « hibou », mises à jour de dépendances proposées depuis le miroir, âge de la base de failles de la CI.",
+    panels: ([
+      stat("Tickets faits (total)"; 0; 0; "sum(hibou_agent_tickets_total{resultat=\"fait\"}) or vector(0)"; "none"; fixe("#5CC8B8")),
+      stat("Tickets en échec (total)"; 6; 0; "sum(hibou_agent_tickets_total{resultat=\"echec\"}) or vector(0)"; "none"; fixe("#F0876B")),
+      stat("Refusés (hors dev)"; 12; 0; "sum(hibou_agent_tickets_total{resultat=\"refuse\"}) or vector(0)"; "none"; fixe("#8A93A6")),
+      stat("Durée moyenne (réussis)"; 18; 0; "sum(hibou_agent_duree_secondes_total{resultat=\"fait\"}) / sum(hibou_agent_tickets_total{resultat=\"fait\"})"; "s"; fixe("#F2B544")),
+      {type: "timeseries", title: "Tickets traités (par heure)", datasource: $ds, gridPos: {x: 0, y: 5, w: 16, h: 9}, interval: "1h",
+       targets: [{expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"fait\"}[1h])))", legendFormat: "fait", refId: "A"},
+                 {expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"echec\"}[1h])))", legendFormat: "échec", refId: "B"},
+                 {expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"refuse\"}[1h])))", legendFormat: "refusé", refId: "C"}],
+       fieldConfig: {defaults: {unit: "none", decimals: 0, custom: {drawStyle: "bars", fillOpacity: 70, stacking: {mode: "normal"}}},
+         overrides: [{matcher: {id: "byName", options: "fait"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "#5CC8B8"}}]},
+                     {matcher: {id: "byName", options: "échec"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "#F0876B"}}]},
+                     {matcher: {id: "byName", options: "refusé"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "#8A93A6"}}]}]}},
+      {type: "gauge", title: "Tickets réussis", datasource: $ds, gridPos: {x: 16, y: 5, w: 8, h: 9},
+       targets: [{expr: "sum(hibou_agent_tickets_total{resultat=\"fait\"}) / sum(hibou_agent_tickets_total{resultat=~\"fait|echec\"})", refId: "A", instant: true}],
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
+         steps: [{color: "#F0876B", value: null}, {color: "#8A93A6", value: 0.5}, {color: "#5CC8B8", value: 0.8}]}}}},
+      stat("Paquets à mettre à jour"; 0; 14; "hibou_dependances_a_jour"; "none"; fixe("#F2B544")),
+      stat("PR de dépendances"; 6; 14; "hibou_dependances_pull_requests"; "none"; fixe("#8A93A6")),
+      stat("Dépendances vues il y a"; 12; 14; "(time() - hibou_dependances_timestamp) / 3600"; "suffix: h"; fixe("#8A93A6")),
+      stat("Âge de la base de failles"; 18; 14; "(time() - hibou_osv_base_timestamp) / 86400"; "suffix: j";
+        {thresholds: {mode: "absolute", steps: [{color: "#5CC8B8", value: null}, {color: "#F2B544", value: 30}, {color: "#F0876B", value: 60}]}, color: {mode: "thresholds"}})
+    ]) | to_entries | map(.value + {id: (.key + 1)})
+  }'
 }
 
 tableau_qualite() {

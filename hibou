@@ -546,7 +546,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -2382,6 +2382,19 @@ docker_nvidia() {
   systemctl restart docker
 }
 
+# Journaux des conteneurs limités (B147) : sans rotation, ils grossissaient sans fin (journal d’accès de Forgejo, runners
+# qui interrogent toutes les 2 s). Réglages existants (runtime NVIDIA) gardés ; Docker relancé seulement au premier passage.
+# Les conteneurs déjà créés gardent l’ancien réglage jusqu’à leur recréation (mise à jour d’image ou de configuration).
+journaux_docker() {
+  command -v docker >/dev/null 2>&1 || return 0
+  local f=/etc/docker/daemon.json neuf
+  neuf=$( { [[ -s "$f" ]] && cat "$f" || echo '{}'; } | jq '. + {"log-driver": "json-file", "log-opts": ((."log-opts" // {}) + {"max-size": "20m", "max-file": "5"})}') || return 0
+  [[ -s "$f" ]] && [[ "$(jq -S . "$f" 2>/dev/null)" == "$(jq -S . <<< "$neuf")" ]] && return 0
+  install -d /etc/docker; printf '%s\n' "$neuf" > "$f"
+  systemctl restart docker
+  fait "Journaux des conteneurs limités à 5 × 20 Mo chacun."
+}
+
 # Ports des VM GPU ouverts à forge seule (API, ComfyUI, métriques). Avant le DNAT de Docker.
 pare_feu() {
   install -d /etc/hibou
@@ -2929,7 +2942,7 @@ T=/var/lib/hibou/hors-cluster M=/var/lib/prometheus/node-exporter/hibou_hors_clu
 set -a; . /etc/hibou/hors-cluster.env; set +a
 ssh_forge() { ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts "hibou@$FORGE_IP" "$@"; }
 trap 'rm -rf "$T/envoi" "$T/verif" "$T/journal"' EXIT
-rm -rf "$T/envoi" "$T/verif"; mkdir -p "$T/envoi/forgejo" "$T/envoi/chat" "$T/envoi/bundle"
+rm -rf "$T/envoi" "$T/verif"; mkdir -p "$T/envoi/forgejo" "$T/envoi/chat" "$T/envoi/bundle" "$T/envoi/audit"
 zip=$(ssh_forge 'ls -t /srv/forgejo/data/sauvegardes/forgejo-*.zip 2>/dev/null | head -1')
 [ -n "$zip" ] || { echo "Aucune copie de Forgejo dans forge (minuterie hibou-sauvegarde-forgejo)."; exit 1; }
 ssh_forge "sudo cat '$zip'" > "$T/envoi/forgejo/${zip##*/}"
@@ -2943,6 +2956,8 @@ t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 python3 -c 'import sqlite3, sys; s = sqlite3.connect(sys.argv[1]); c = sqlite3.connect(sys.argv[2]); s.backup(c); c.close()' "$d/webui.db" "$t/webui.db"
 tar -cf - -C "$t" webui.db -C "$d" $(cd "$d" && ls -d .webui_secret_key uploads vector_db 2>/dev/null)
 DANS_FORGE
+# Journal d’audit (0.12.0) : gardé hors cluster lui aussi (preuve en cas d’incident sur le cluster).
+ssh_forge 'sudo tar -cf - -C /srv/hibou/audit --exclude etat.json . 2>/dev/null' | tar -C "$T/envoi/audit" -xf - 2>/dev/null || true
 cp "$T/bundle/config.env" "$T/bundle/secrets.chiffre" "$T/envoi/bundle/"
 ( cd "$T/envoi" && find . -type f ! -name EMPREINTES -print0 | xargs -0 sha256sum > EMPREINTES )
 pbs() { proxmox-backup-client "$@" > "$T/journal" 2>&1 || { cat "$T/journal"; exit 1; }; }
@@ -3124,7 +3139,7 @@ reprise_donnees_forge() {  # dossier rapatrié
   local d=$1 ip=$HIBOU_IP_FORGE
   ssh_vm "$ip" 'rm -rf ~/reprise && mkdir -p ~/reprise'
   rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts" \
-    "$d/forgejo" "$d/chat" "hibou@$ip:reprise/" || erreur "Copie des données vers forge impossible."
+    "$d/forgejo" "$d/chat" $([[ -d "$d/audit" ]] && echo "$d/audit") "hibou@$ip:reprise/" || erreur "Copie des données vers forge impossible."
   ssh_vm "$ip" 'sudo bash -s' <<'DANS_FORGE' || erreur "La reprise des données dans forge a échoué (message ci-dessus)." "Les données rapatriées sont dans /home/hibou/reprise sur forge."
 set -euo pipefail
 R=/home/hibou/reprise D=/srv/forgejo/data
@@ -3194,6 +3209,17 @@ for s in uploads vector_db; do if [ -d "$R/chat/$s" ]; then rm -rf "${v:?}/$s"; 
 [ -f "$R/chat/.webui_secret_key" ] && cp -p "$R/chat/.webui_secret_key" "$v/.webui_secret_key"
 docker start hibou-forge-open-webui-1 >/dev/null
 echo "Chat repris."
+# Journal d’audit d’avant la perte : remis tel quel (fichiers mensuels en ajout seul).
+if [ -d "$R/audit" ]; then
+  install -d -m 700 /srv/hibou/audit
+  for f in "$R"/audit/????-??.jsonl; do
+    [ -f "$f" ] || continue
+    c=/srv/hibou/audit/${f##*/}
+    if [ -f "$c" ]; then chattr -a "$c"; cat "$f" "$c" > "$c.tmp"; mv "$c.tmp" "$c"; else cp "$f" "$c"; fi
+    chmod 600 "$c"; chattr +a "$c" 2>/dev/null || true
+  done
+  echo "Journal d’audit repris."
+fi
 rm -rf "$R"
 DANS_FORGE
   fait "Forgejo et chat repris dans forge."
@@ -3577,6 +3603,7 @@ installer_gpu() {  # rôle bundle
     fait "Socle installé."
   fi
   [[ "${HIBOU_PHASE:-}" == socle ]] && return 0
+  journaux_docker
   nvidia-smi >/dev/null 2>&1 || erreur "Le pilote NVIDIA ne répond pas (pas chargé, ou version chargée différente de celle installée)." \
     "Redémarre la VM, puis relance avec HIBOU_SAUTER=socle. Détail : nvidia-smi ; sudo dmesg | grep NVRM"
   saute images  || { etape "Images";  charger_images "$b" "$role"; }
@@ -4053,6 +4080,7 @@ installer_forge() {
   resolveur
   fait "Docker installé, DNS et serveur d’heure actifs sur $HIBOU_IP_FORGE."
   fi
+  journaux_docker
   saute images || { etape "Images"; charger_images "$b" forge; }
   if ! saute config; then
   etape "Forgejo, registre, applications"
@@ -4226,6 +4254,12 @@ services:
       # sortent des groupes Hibou) ; autorité de l’annuaire ajoutée aux autorités du système, nom du serveur au besoin.
       FORGEJO__cron_0X2E_sync_external_users__SCHEDULE: "@every 5m"
       FORGEJO__cron_0X2E_sync_external_users__UPDATE_EXISTING: "true"
+      # Journal d’audit (0.12.0) : adresse réelle derrière Caddy, journal d’accès réduit aux métadonnées (heure, adresse,
+      # compte, chemin sans paramètres, statut, application OAuth), lu par hibou-audit. Aucun contenu.
+      FORGEJO__security__REVERSE_PROXY_LIMIT: "1"
+      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: "172.16.0.0/12"
+      FORGEJO__log__LOGGER_ACCESS_MODE: console
+      FORGEJO__log__ACCESS_LOG_TEMPLATE: 'HIBOU-ACCES {{.Start.Unix}} {{.Ctx.RemoteHost}} {{.Identity}} {{.Ctx.Req.Method}} {{.Ctx.Req.URL.Path}} {{.ResponseWriter.Status}} {{.Ctx.Req.URL.Query.Get "client_id"}}'
       SSL_CERT_DIR: /etc/ssl/certs:/etc/hibou-annuaire
     volumes: ["./data:/data", "/srv/hibou/annuaire:/etc/hibou-annuaire:ro"]
 $(hote_annuaire)
@@ -4369,6 +4403,7 @@ EOF
   supervision
   minuterie evaluation hibou-eval supervision_evaluation
   qualite_reponses
+  audit_installer
   minuterie resume hibou-semaine resume_hebdo
   minuterie sauvegarde hibou-sauvegarde-forgejo sauvegarde_forgejo
   demarrer /srv/forgejo
@@ -4897,6 +4932,286 @@ tableau_qualite() {
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}}
     ]) | to_entries | map(.value + {id: (.key + 1)})
   }'
+}
+
+# ─── Journal d’audit sans contenu (0.12.0) ──────────────────────────────────
+# Sur forge, toutes les 5 minutes : connexions et accès aux applications (adresse réelle), échecs de connexion, activité de
+# Forgejo (push, PR, fusions : numéros seulement), droits (comptes, administrateurs, équipes), usage du chat (nombre de
+# réponses par modèle), commandes hibou des hôtes. Jamais de texte. /srv/hibou/audit/AAAA-MM.jsonl, ajout seul, 12 mois.
+audit_installer() {
+  install -d /usr/local/lib/hibou; install -d -m 700 /srv/hibou/audit /var/lib/hibou/audit
+  cat > /usr/local/lib/hibou/audit.py <<'PYAUDIT'
+# Hibou : journal d'audit sans contenu (0.12.0). Toutes les 5 minutes sur forge : qui s'est connecté, à quelle application,
+# depuis où, ce qui a changé dans Forgejo (dépôts, PR, droits, équipes) et l'usage du chat (nombre de réponses par modèle).
+# Jamais de texte : ni message, ni titre, ni commentaire. Fichiers mensuels en ajout seul (chattr +a), gardés AUDIT_MOIS mois.
+import datetime, glob, json, os, re, sqlite3, subprocess, sys, time
+
+DOSSIER = os.environ.get("AUDIT_DOSSIER", "/srv/hibou/audit")
+ETAT = os.environ.get("AUDIT_ETAT", "/var/lib/hibou/audit/etat.json")
+FORGEJO = os.environ.get("AUDIT_FORGEJO_DB", "/srv/forgejo/data/gitea/gitea.db")
+WEBUI = os.environ.get("AUDIT_WEBUI_DB", "/var/lib/docker/volumes/hibou-forge_open-webui/_data/webui.db")
+MOIS = int(os.environ.get("AUDIT_MOIS", "12"))
+METRIQUES = os.environ.get("AUDIT_PROM", "/srv/supervision/metriques/audit.prom")
+OPERATIONS = {1: "dépôt créé", 2: "dépôt renommé", 5: "push", 6: "ticket ouvert", 7: "pull request ouverte", 8: "dépôt transféré",
+              9: "étiquette poussée", 10: "commentaire de ticket", 11: "pull request fusionnée", 12: "ticket fermé", 13: "ticket rouvert",
+              14: "pull request fermée", 15: "pull request rouverte", 16: "étiquette supprimée", 17: "branche supprimée",
+              21: "pull request approuvée", 22: "modifications demandées", 23: "commentaire de pull request", 24: "version publiée",
+              27: "fusion automatique programmée"}
+ACCES = re.compile(r"HIBOU-ACCES (\d+) (\S+) (\S+) (\S+) (\S+) (\d{3}) ?(\S*)")
+
+
+def ouvrir(chemin):
+    return sqlite3.connect(f"file:{chemin}?mode=ro", uri=True, timeout=30) if os.path.exists(chemin) else None
+
+
+def horodatage(t):
+    return datetime.datetime.fromtimestamp(int(t), datetime.timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def droits(f):
+    """Comptes, administrateurs et équipes de Forgejo : l'état comparé d'un passage à l'autre."""
+    comptes = {n: {"admin": bool(a), "actif": bool(ac), "bloque": bool(b)}
+               for n, a, ac, b in f.execute("SELECT lower_name, is_admin, is_active, prohibit_login FROM user WHERE type = 0")}
+    equipes = sorted(f"{o}/{t}:{u}" for o, t, u in f.execute(
+        "SELECT org.lower_name, team.lower_name, u.lower_name FROM team_user tu JOIN team ON team.id = tu.team_id "
+        "JOIN user org ON org.id = tu.org_id JOIN user u ON u.id = tu.uid"))
+    return {"comptes": comptes, "equipes": equipes}
+
+
+def ecarts(avant, apres):
+    for n in sorted(set(apres["comptes"]) - set(avant["comptes"])):
+        yield n, "compte créé", "forgejo"
+    for n in sorted(set(avant["comptes"]) - set(apres["comptes"])):
+        yield n, "compte supprimé", "forgejo"
+    for n in sorted(set(avant["comptes"]) & set(apres["comptes"])):
+        a, b = avant["comptes"][n], apres["comptes"][n]
+        if a["admin"] != b["admin"]:
+            yield n, "devient administrateur" if b["admin"] else "n'est plus administrateur", "forgejo"
+        if a["actif"] != b["actif"] or a["bloque"] != b["bloque"]:
+            yield n, "compte réactivé" if b["actif"] and not b["bloque"] else "compte désactivé", "forgejo"
+    for e in sorted(set(apres["equipes"]) - set(avant["equipes"])):
+        yield e.split(":")[1], "ajouté à l'équipe", e.split(":")[0]
+    for e in sorted(set(avant["equipes"]) - set(apres["equipes"])):
+        yield e.split(":")[1], "retiré de l'équipe", e.split(":")[0]
+
+
+def collecter():
+    maintenant = int(time.time())
+    try:
+        etat = json.load(open(ETAT))
+    except (OSError, ValueError):
+        etat = {}
+    premier = not etat
+    evts = []
+
+    def ev(t, source, qui, action, objet="", adresse=""):
+        evts.append({"t": horodatage(t), "source": source, "qui": qui or "-", "action": action, "objet": objet, "adresse": adresse})
+
+    f = ouvrir(FORGEJO)
+    if f:
+        apps = dict(f.execute("SELECT client_id, name FROM oauth2_application"))
+        noms = dict(f.execute("SELECT id, lower_name FROM user"))
+        depots = {i: f"{o}/{n}" for i, o, n in f.execute("SELECT id, owner_name, lower_name FROM repository")}
+        # Activité Forgejo : la table action la recopie pour chaque abonné, une ligne par événement suffit.
+        dernier = etat.get("action", None)
+        if dernier is None:
+            dernier = f.execute("SELECT coalesce(max(id), 0) FROM action").fetchone()[0]
+        vus = set()
+        for i, op, qui, depot, ref, contenu, t in f.execute(
+                "SELECT id, op_type, act_user_id, repo_id, ref_name, content, created_unix FROM action WHERE id > ? ORDER BY id", (dernier,)):
+            dernier = i
+            cle = (op, qui, depot, ref, t)
+            if cle in vus or op not in OPERATIONS:
+                continue
+            vus.add(cle)
+            objet = depots.get(depot, "?")
+            if op in (6, 7, 10, 11, 12, 13, 14, 15, 21, 22, 23, 27):
+                numero = (contenu or "").split("|")[0]
+                objet += f"#{numero}" if numero.isdigit() else ""   # le numéro seul, jamais le titre ni le texte
+            elif ref:
+                objet += f" ({ref.removeprefix('refs/heads/').removeprefix('refs/tags/')})"
+            ev(t, "forgejo", noms.get(qui), OPERATIONS[op], objet)
+        etat["action"] = dernier
+        # Connexions réussies : date de dernière connexion de chaque compte.
+        connexions = {n: t for n, t in f.execute("SELECT lower_name, last_login_unix FROM user WHERE type = 0")}
+        for n, t in connexions.items():
+            if not premier and t and t > etat.get("connexions", {}).get(n, 0):
+                ev(t, "connexion", n, "connexion à Forgejo")
+        etat["connexions"] = connexions
+        d = droits(f)
+        if premier:
+            ev(maintenant, "hibou", "hibou", "journal d'audit commencé",
+               f"{len(d['comptes'])} comptes, {sum(c['admin'] for c in d['comptes'].values())} administrateurs")
+        else:
+            for qui, action, objet in ecarts(etat.get("droits", d), d):
+                ev(maintenant, "droits", qui, action, objet)
+        etat["droits"] = d
+        # Journal d'accès de Forgejo : accès aux applications (OAuth), échecs de connexion, administration.
+        depuis = etat.get("acces", maintenant - 300)
+        brut = subprocess.run(["docker", "logs", "--since", str(depuis), "hibou-forge-forgejo-1"], capture_output=True, text=True).stdout
+        deja = set(etat.get("acces_vus", []))
+        derniers, echecs, acces_vus = [], {}, set()
+        for ligne in brut.splitlines():
+            m = ACCES.search(ligne)
+            if not m:
+                continue
+            t, adresse, qui, methode, chemin, statut, client = m.groups()
+            t = int(t)
+            if t < depuis or (t == depuis and m.group(0) in deja):
+                continue
+            if t > depuis:
+                depuis, derniers = t, []
+            derniers.append(m.group(0))
+            qui = None if qui == "-" else qui
+            # Accès à une application par la connexion unique : page d'accord (200, première fois) ou renvoi direct (302/303).
+            if chemin == "/login/oauth/authorize" and qui and statut in ("200", "302", "303") and (qui, client) not in acces_vus:
+                acces_vus.add((qui, client))
+                ev(t, "connexion", qui, "accès à " + apps.get(client, "une application"), "", adresse)
+            elif chemin in ("/user/login", "/user/sign_in") and methode == "POST" and statut == "200":
+                echecs[adresse] = echecs.get(adresse, 0) + 1
+            elif methode in ("POST", "PUT", "DELETE", "PATCH") and (chemin.startswith("/-/admin") or chemin.startswith("/api/v1/admin")) and qui:
+                ev(t, "administration", qui, f"{methode} {chemin}", "", adresse)
+        for adresse, n in sorted(echecs.items()):
+            ev(maintenant, "connexion", "-", f"{n} échec(s) de connexion", "", adresse)
+        etat["acces"], etat["acces_vus"] = depuis, derniers
+        etat["echecs"] = sum(echecs.values())
+    w = ouvrir(WEBUI)
+    if w:
+        noms_chat = {i: (n or (e or "").split("@")[0]) for i, n, e in w.execute("SELECT id, name, email FROM user")}
+        debut = etat.get("chat", maintenant)
+        usage = {}
+        fin = debut
+        for qui, modele, t in w.execute("SELECT user_id, model_id, created_at FROM chat_message WHERE role = 'assistant' AND created_at > ?", (debut,)):
+            usage[(noms_chat.get(qui, "?"), modele or "?")] = usage.get((noms_chat.get(qui, "?"), modele or "?"), 0) + 1
+            fin = max(fin, t)
+        for (qui, modele), n in sorted(usage.items()):
+            ev(fin, "chat", qui, f"{n} réponse(s) du chat", modele)
+        etat["chat"] = fin
+    # Entrées déposées par les hôtes Proxmox (commandes hibou), versées au journal puis vidées.
+    entree = os.path.join(DOSSIER, "entree.jsonl")
+    if os.path.exists(entree):
+        with open(entree) as e:
+            for ligne in e:
+                try:
+                    e = {k: str(v)[:200] for k, v in json.loads(ligne).items()}
+                    e["t"] = datetime.datetime.fromisoformat(e["t"]).astimezone().isoformat(timespec="seconds")   # heure de forge
+                    evts.append(e)
+                except (ValueError, KeyError):
+                    pass
+        open(entree, "w").close()
+    # Écriture : fichier du mois en ajout seul ; plus vieux que AUDIT_MOIS mois : supprimé.
+    os.makedirs(DOSSIER, mode=0o700, exist_ok=True)
+    fichier = os.path.join(DOSSIER, time.strftime("%Y-%m") + ".jsonl")
+    if evts:
+        neuf = not os.path.exists(fichier)
+        with open(fichier, "a") as sortie:
+            for e in evts:
+                sortie.write(json.dumps(e, ensure_ascii=False) + "\n")
+        if neuf:
+            os.chmod(fichier, 0o600)
+            subprocess.run(["chattr", "+a", fichier], capture_output=True)
+    limite = (datetime.date.today().replace(day=1) - datetime.timedelta(days=31 * MOIS)).strftime("%Y-%m")
+    for vieux in glob.glob(os.path.join(DOSSIER, "????-??.jsonl")):
+        if os.path.basename(vieux)[:7] < limite:
+            subprocess.run(["chattr", "-a", vieux], capture_output=True)
+            os.remove(vieux)
+    os.makedirs(os.path.dirname(ETAT), mode=0o700, exist_ok=True)
+    with open(ETAT + ".tmp", "w") as s:
+        json.dump(etat, s)
+    os.replace(ETAT + ".tmp", ETAT)
+    if os.path.isdir(os.path.dirname(METRIQUES)):
+        with open(METRIQUES + ".tmp", "w") as m:
+            m.write(f"hibou_audit_timestamp {maintenant}\nhibou_audit_evenements {len(evts)}\nhibou_audit_echecs_connexion {etat.get('echecs', 0)}\n")
+        os.replace(METRIQUES + ".tmp", METRIQUES)
+    return len(evts)
+
+
+def lire(jours, qui, fuseau=""):
+    """Lecture : événements des N derniers jours, d'une personne si demandé, à l'heure du fuseau demandé (celui de l'hôte)."""
+    try:
+        import zoneinfo
+        zone = zoneinfo.ZoneInfo(fuseau) if fuseau else None
+    except (ImportError, ValueError, KeyError):
+        zone = None
+    debut = (datetime.datetime.now().astimezone() - datetime.timedelta(days=jours)).isoformat(timespec="seconds")
+    evts = []
+    for fichier in sorted(glob.glob(os.path.join(DOSSIER, "????-??.jsonl")))[-2 - jours // 28:]:
+        for ligne in open(fichier):
+            try:
+                e = json.loads(ligne)
+            except ValueError:
+                continue
+            if e.get("t", "") >= debut and (not qui or e.get("qui") == qui or e.get("qui", "").startswith(qui + "@")):
+                evts.append(e)
+    for e in sorted(evts, key=lambda e: e.get("t", "")):   # relevés et entrées des hôtes arrivent dans le désordre
+            h = datetime.datetime.fromisoformat(e["t"]).astimezone(zone).strftime("%Y-%m-%d %H:%M")
+            print(f"{h}  {e.get('source', ''):<14} {e.get('qui', '-'):<16} {e.get('action', '')}"
+                  + (f" · {e['objet']}" if e.get("objet") else "") + (f" · {e['adresse']}" if e.get("adresse") else ""))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--lire":
+        lire(int(sys.argv[2]) if len(sys.argv) > 2 else 7, sys.argv[3] if len(sys.argv) > 3 else "", sys.argv[4] if len(sys.argv) > 4 else "")
+    else:
+        print(f"{collecter()} événement(s)")
+PYAUDIT
+  printf '#!/bin/bash\n# Hibou : journal d’audit (sans argument : relevé ; --lire [jours] [personne] : lecture).\nAUDIT_MOIS=%s exec /usr/bin/python3 -I /usr/local/lib/hibou/audit.py "$@"\n' \
+    "${HIBOU_AUDIT_MOIS:-12}" > /usr/local/bin/hibou-audit
+  chmod 755 /usr/local/bin/hibou-audit
+  cat > /etc/systemd/system/hibou-audit.service <<'U'
+[Unit]
+Description=Hibou : journal d’audit sans contenu
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-audit
+U
+  cat > /etc/systemd/system/hibou-audit.timer <<'U'
+[Unit]
+Description=Hibou : journal d’audit toutes les 5 minutes
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-audit.timer >/dev/null 2>&1
+  cat >> /srv/supervision/prometheus/regles.yml <<'R'
+      - alert: EchecsDeConnexion
+        expr: hibou_audit_echecs_connexion > 20
+        annotations: { resume: "{{ $value }} échecs de connexion à Forgejo en 5 minutes : mot de passe essayé en série ? Adresses : sudo hibou-audit --lire 1 sur forge (ou hibou audit 1 sur l’hôte)." }
+      - alert: AuditArrete
+        expr: time() - hibou_audit_timestamp > 3600
+        annotations: { resume: "Le journal d’audit n’est plus tenu depuis plus d’une heure (journalctl -u hibou-audit sur forge)." }
+R
+  fait "Journal d’audit sans contenu toutes les 5 minutes (/srv/hibou/audit, 12 mois) : hibou audit pour le lire."
+}
+
+# Commandes d’administration lancées sur un hôte : versées au journal d’audit de forge (au mieux, sans attendre).
+audit_commande() {
+  case "${1:-}" in
+    installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
+    hors-cluster|reconstruire|appliquer|essai-restauration) ;;
+    *) return 0 ;;
+  esac
+  local ligne ip
+  ligne=$(jq -nc --arg t "$(date -Iseconds)" --arg q "${SUDO_USER:-${USER:-root}}@$(hostname -s)" --arg a "hibou $1" --arg o "${*:2}" \
+    '{t: $t, source: "hibou", qui: $q, action: $a, objet: ($o | .[0:120]), adresse: ""}' 2>/dev/null) || return 0
+  if [[ -d /srv/hibou/audit ]]; then printf '%s\n' "$ligne" >> /srv/hibou/audit/entree.jsonl 2>/dev/null || true; return 0; fi
+  ip=$(sed -n 's/^HIBOU_IP_FORGE=//p' "$ICI_HIBOU/config.env" 2>/dev/null | tr -d '"' | head -1)
+  [[ -n "$ip" && -f /root/.ssh/hibou_ed25519 ]] || return 0
+  ( printf '%s\n' "$ligne" | timeout 10 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=5 \
+      -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts -T "hibou@$ip" 'sudo tee -a /srv/hibou/audit/entree.jsonl >/dev/null' \
+      >/dev/null 2>&1 & ) || true
+}
+
+audit() {  # [jours] [personne] [dossier]
+  local jours=${1:-7} qui=${2:-} b
+  [[ "$jours" =~ ^[0-9]+$ ]] || erreur "Nombre de jours attendu : hibou audit 7 [personne]."
+  local tz; tz=$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)
+  if [[ -x /usr/local/bin/hibou-audit ]]; then sudo /usr/local/bin/hibou-audit --lire "$jours" "$qui" "$tz"; return; fi
+  b="$(cd "${3:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"
+  ssh_vm "$HIBOU_IP_FORGE" "sudo /usr/local/bin/hibou-audit --lire $jours $(printf '%q' "$qui") $(printf '%q' "$tz")"
 }
 
 supervision_evaluation() {
@@ -6536,6 +6851,39 @@ PY
     || erreur "Qualité des réponses : relevé inattendu ($(tr '\n' ' ' < "$tq/q.prom"))."
   rm -rf "$tq"
   tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 5' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
+  # Journal d’audit (0.12.0) : écarts de droits, journal d’accès, aucun contenu (titre d’une PR) recopié.
+  local ta; ta=$(mktemp -d)
+  python3 -I - "$ta" <(sed -n "/cat > \/usr\/local\/lib\/hibou\/audit.py <<'PYAUDIT'/,/^PYAUDIT$/p" "$ICI_HIBOU/hibou" | sed '1d;$d') <<'PY' \
+    || erreur "Journal d’audit : autotest en échec."
+import importlib.util, json, os, sqlite3, sys, time
+d = sys.argv[1]; src = open(sys.argv[2]).read(); open(f"{d}/audit.py", "w").write(src)
+os.environ.update(AUDIT_DOSSIER=f"{d}/j", AUDIT_ETAT=f"{d}/etat.json", AUDIT_PROM=f"{d}/a.prom", AUDIT_FORGEJO_DB=f"{d}/f.db", AUDIT_WEBUI_DB=f"{d}/absent.db")
+f = sqlite3.connect(f"{d}/f.db"); t = int(time.time())
+for q in ["CREATE TABLE user (id INT, lower_name TEXT, is_admin INT, is_active INT, prohibit_login INT, type INT, last_login_unix INT)",
+          "CREATE TABLE team (id INT, lower_name TEXT)", "CREATE TABLE team_user (org_id INT, team_id INT, uid INT)",
+          "CREATE TABLE repository (id INT, owner_name TEXT, lower_name TEXT)", "CREATE TABLE oauth2_application (client_id TEXT, name TEXT)",
+          "CREATE TABLE action (id INTEGER PRIMARY KEY, user_id INT, op_type INT, act_user_id INT, repo_id INT, ref_name TEXT, content TEXT, created_unix INT)",
+          "INSERT INTO user VALUES (1,'emma',0,1,0,0,0),(2,'hibou',0,1,0,1,0),(3,'david',0,1,0,0,0)",
+          "INSERT INTO team VALUES (1,'doc')", "INSERT INTO repository VALUES (1,'hibou','outil')"]:
+    f.execute(q)
+f.commit()
+spec = importlib.util.spec_from_file_location("a", f"{d}/audit.py"); a = importlib.util.module_from_spec(spec); spec.loader.exec_module(a)
+import subprocess
+a.subprocess.run = lambda *x, **k: subprocess.CompletedProcess(x, 0, "", "")   # ni docker ni chattr dans l’autotest
+a.collecter()
+f.execute("UPDATE user SET is_admin = 1, last_login_unix = ? WHERE id = 1", (t,)); f.execute("INSERT INTO team_user VALUES (2,1,3)")
+f.execute("INSERT INTO action VALUES (1,1,7,1,1,'','12|Titre secret de la PR',?),(2,3,7,1,1,'','12|Titre secret de la PR',?)", (t, t)); f.commit()
+a.subprocess.run = lambda *x, **k: subprocess.CompletedProcess(x, 0, f"x HIBOU-ACCES {t} 192.0.2.7 - POST /user/login 200 \nx HIBOU-ACCES {t} 192.0.2.8 emma GET /login/oauth/authorize 303 abc\n", "")
+f.execute("INSERT INTO oauth2_application VALUES ('abc','Chat')"); f.commit()
+a.collecter()
+lignes = [json.loads(l) for fi in os.listdir(f"{d}/j") for l in open(f"{d}/j/{fi}")]
+actions = {(e["qui"], e["action"], e["objet"], e["adresse"]) for e in lignes}
+attendu = {("emma", "devient administrateur", "forgejo", ""), ("david", "ajouté à l'équipe", "hibou/doc", ""), ("emma", "connexion à Forgejo", "", ""),
+           ("emma", "pull request ouverte", "hibou/outil#12", ""), ("emma", "accès à Chat", "", "192.0.2.8"), ("-", "1 échec(s) de connexion", "", "192.0.2.7")}
+assert attendu <= actions, actions - attendu
+assert sum(e["action"] == "pull request ouverte" for e in lignes) == 1 and not any("secret" in json.dumps(e) for e in lignes), lignes
+PY
+  rm -rf "$ta"
   # Composants (0.11.0) : dépendances, blocs retirés de compose.yaml et du Caddyfile, noms DNS. Sous-shell : variables locales.
   (
     unset HIBOU_COMPOSANTS; HIBOU_ROLES=doc,dev
@@ -6999,6 +7347,12 @@ diagnostic() {  # bundle
       elif [[ "$lisible" != oui ]]; then diag echec "Dernière copie de Forgejo illisible (copie interrompue ?)" "sudo systemctl start hibou-sauvegarde-forgejo, puis efface l’ancienne"
       elif (( $(date +%s) - copie > 26 * 3600 )); then diag attention "Dernière copie de Forgejo : $(date -d "@$copie" '+%F %H:%M')" "plus de 26 h"
       else diag ok "Dernière copie de Forgejo : $(date -d "@$copie" '+%F %H:%M')"; fi
+      # Journal d’audit (0.12.0) : relevé de moins d’une heure, fichier du mois en ajout seul.
+      local au; au=$(ssh_vm "$ip" "sudo sh -c 'sed -n \"s/^hibou_audit_timestamp //p\" /srv/supervision/metriques/audit.prom 2>/dev/null; f=/srv/hibou/audit/\$(date +%Y-%m).jsonl; [ -f \$f ] && lsattr \$f | cut -c6'" 2>/dev/null | tr '\n' ' ') || true
+      if [[ -z "${au// }" ]]; then diag attention "Journal d’audit pas encore tenu" "journalctl -u hibou-audit sur forge"
+      elif (( $(date +%s) - ${au%% *} > 3600 )); then diag echec "Journal d’audit arrêté depuis le $(date -d "@${au%% *}" '+%F %H:%M')" "journalctl -u hibou-audit sur forge"
+      elif [[ -n "${au#* }" && "${au#* }" != a* ]]; then diag attention "Journal d’audit modifiable" "fichier du mois sans l’attribut d’ajout seul (chattr +a)"
+      else diag ok "Journal d’audit tenu" "fichier du mois en ajout seul"; fi
       if annuaire_actif; then   # 0.12.0 : liaison à l’Active Directory, comme la fait la minuterie des équipes
         local na
         if na=$(ssh_vm "$ip" "sudo bash -c 'set -o pipefail; . /srv/hibou/annuaire.env; curl -fsS -m 20 -K /srv/hibou/annuaire.curl \"\${URL_DOC:-\$URL_DEV}\" | grep -c sAMAccountName:'" 2>/dev/null); then
@@ -7851,6 +8205,7 @@ aide() {
     hibou essai-restauration [dossier]   Restaure la dernière sauvegarde de forge dans une VM isolée, la contrôle, la détruit.
     hibou hors-cluster [dossier] [retirer]  Sauvegarde chiffrée de forge (Forgejo, chat, configuration) vers un PBS hors cluster.
     hibou reconstruire [dossier]         Cluster perdu : refait forge depuis le PBS hors cluster (Forgejo, chat, configuration).
+    hibou audit [jours] [personne]       Journal d’audit sans contenu : connexions, accès, droits, activité (7 jours par défaut).
     hibou essai [dossier]                Sur l’hôte de forge : essai de bout en bout avec un compte temporaire.
     hibou evaluer <doc|dev|tout> [dossier]  Sur forge : note les modèles (code, rédaction, vision) et met à jour Grafana.
     hibou revenir <forge|doc|dev> [dossier]   Sur l’hôte Proxmox : remet la VM comme avant sa dernière mise à jour (instantané pris au début).
@@ -7881,6 +8236,7 @@ EOF
 }
 
 symbole
+audit_commande "$@"
 case "${1:-menu}" in
   menu)        menu ;;
   telecharger) shift; telecharger "$@" ;;
@@ -7909,6 +8265,7 @@ case "${1:-menu}" in
   essai-restauration) shift; essai_restauration "$@" ;;
   hors-cluster) shift; hors_cluster "$@" ;;
   reconstruire) shift; reconstruire "$@" ;;
+  audit) shift; audit "$@" ;;
   revenir-modeles-vm) exiger_root; revenir_modeles_vm ;;
   autotest)    autotest ;;
   aide|-h|--help) aide ;;

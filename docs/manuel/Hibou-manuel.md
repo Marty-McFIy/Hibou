@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.11.1"
+version: "0.12.0"
 date: "06/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.11.1**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.12.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.11.1.tar.gz.sha256
-tar xzf hibou-0.11.1.tar.gz && cd hibou-0.11.1
+sha256sum -c hibou-0.12.0.tar.gz.sha256
+tar xzf hibou-0.12.0.tar.gz && cd hibou-0.12.0
 ./hibou autotest
 ```
 
@@ -282,6 +282,44 @@ Sans accès à l’hôte, un administrateur peut aussi créer la personne **dire
 (ou `doc`). En 5 minutes au plus, forge lui crée son instance OpenCode et prévient les administrateurs par ntfy. Elle passe dans
 la file au rang des services ; pour lui donner un rang précis ou une clé personnelle, ajoute-la ensuite avec `hibou comptes`.
 La retirer de l’équipe dans Forgejo lui coupe l’accès à OpenCode.
+
+### Annuaire de l’entreprise (Active Directory)
+
+Avec un Active Directory, les personnes se connectent à Forgejo, au chat et à OpenCode avec **leur compte de l’entreprise**, et
+leurs équipes suivent les groupes de l’annuaire : plus besoin de créer chaque compte.
+
+```bash
+./hibou annuaire            # relier Hibou à l’annuaire (ou changer ses réglages)
+./hibou annuaire retirer    # couper la connexion par l’annuaire
+```
+
+À préparer dans l’annuaire :
+
+- trois groupes, par exemple `Hibou-Doc` (chat et documentation), `Hibou-Dev` (OpenCode et dépôts de code) et `Hibou-Admins`
+  (administrateurs de Forgejo). Les groupes imbriqués comptent : un groupe d’équipe placé dans `Hibou-Dev` suffit ;
+- un compte de liaison **en lecture seule**, par exemple `svc-hibou`, dont le mot de passe n’expire pas ;
+- le certificat LDAPS du contrôleur de domaine, avec son nom dans le champ **SAN** (modèles « Kerberos Authentication » ou
+  « Domain Controller Authentication »). Forgejo refuse un certificat qui ne porte le nom que dans le CN ; `hibou annuaire` le
+  vérifie ;
+- l’export de l’autorité racine (`certutil -ca.cert autorite.cer`, ou la console des certificats), copié sur l’hôte.
+
+`hibou annuaire` demande le nom du contrôleur (celui du certificat), son adresse si forge ne le trouve pas dans son DNS, le port
+(636), la base de recherche, le compte de liaison et son mot de passe, les groupes et le fichier de l’autorité. Il essaie la liaison
+depuis forge et ne garde rien si elle échoue. Les réglages vont dans `config.env`, le mot de passe dans `secrets.chiffre` ;
+recopie ces deux fichiers et `SHA256SUMS` sur les autres copies du bundle.
+
+Ensuite :
+
+- une personne d’un groupe Hibou se connecte avec son identifiant Windows (`sAMAccountName`) et son mot de passe ;
+- toutes les 5 minutes, Forgejo crée les comptes des nouveaux membres et **désactive** ceux qui sortent des groupes ou dont le
+  compte est désactivé dans l’annuaire ; les membres de `Hibou-Admins` sont administrateurs ;
+- toutes les 5 minutes, forge ajoute ou retire les personnes des équipes `doc` et `dev` selon les groupes (instance OpenCode
+  créée ou arrêtée avec). Les personnes du bundle (`hibou comptes`) et l’administrateur de Hibou ne sont jamais retirés.
+  Si l’annuaire ne répond pas ou si un groupe paraît vide, rien n’est retiré ;
+- `hibou diagnostic` vérifie la liaison et prévient 60 jours avant l’expiration de l’autorité.
+
+Le rang dans la file et la clé personnelle restent ceux des comptes créés dans Forgejo : pour une personne prioritaire,
+ajoute-la aussi avec `hibou comptes`.
 
 ## Connexion unique
 
@@ -438,6 +476,26 @@ rédige la **fiche technique** et le **document d’architecture** avec les gaba
 celui de doc), marque « À compléter » ce que le code ne dit pas, et ouvre une seule pull request pour les deux, à ton nom.
 Il te donne le lien de la pull request. Compte une minute environ. Relis avant de fusionner : le modèle décrit ce qu’il a lu, pas ce qu’il n’a pas vu.
 
+### Inventaire vivant et pages à revoir
+
+Chaque fiche rédigée par Hibou note dans son en-tête le dépôt et le commit lus (`source: hibou/<dépôt>@<commit>`). Chaque
+nuit à 1 h 30, forge compare ce commit au code actuel : si le dépôt a changé, Hibou refait la fiche et le document
+d’architecture en pull request « mise à jour par l’inventaire vivant » (trois dépôts par nuit au plus, jamais deux pull
+requests ouvertes pour un même dépôt). Le responsable et la date de revue posés à la main sont gardés.
+
+Deux champs facultatifs dans l’en-tête de n’importe quelle page de `hibou-docs` :
+
+```yaml
+responsable: emma        # compte Forgejo chargé de la page
+revue: 2027-06-30        # date de la prochaine relecture
+```
+
+Un ticket unique **« Pages à revoir »** dans `hibou-docs` liste chaque nuit les pages dont la date de revue est passée,
+celles qui n’ont pas bougé depuis douze mois (sans date de revue), celles dont le code source a changé, celles dont le dépôt
+a été supprimé et celles citées dans des réponses notées 👎 du chat ; les responsables y sont assignés. Il se ferme seul quand la liste est vide. Le nombre de pages à revoir
+est aussi dans Grafana (`hibou_pages_a_revoir`). Pour voir la liste sans rien changer :
+`sudo hibou-inventaire --essai` sur forge.
+
 ![Les dépôts de l’organisation Hibou dans Forgejo](../captures/0.9.14/forge-organisation.png)
 
 ![Une page publiée sur le site de documentation](../captures/0.9.14/docs-page.png)
@@ -481,7 +539,7 @@ Les chapitres 10 à 14 couvrent la supervision, les sauvegardes, les mises à jo
 
 # 10. Supervision et alertes
 
-Grafana (`supervision.<domaine>`) propose trois tableaux Hibou.
+Grafana (`supervision.<domaine>`) propose quatre tableaux Hibou.
 
 ![« Vue d’ensemble » : machines, sauvegarde, cartes, disques, et en bas le bilan des derniers diagnostics et essais](../captures/0.11.0/supervision-vue-ensemble.png)
 
@@ -494,14 +552,64 @@ Grafana (`supervision.<domaine>`) propose trois tableaux Hibou.
 | Vue d’ensemble | machines joignables, âge de la dernière sauvegarde, température et mémoire des cartes, disques, processeurs ; derniers diagnostics et essais (échecs, âge en jours), contrôles à regarder (vide quand tout est passé) |
 | LLM en direct | file d’attente, contexte utilisé, tokens par seconde, attente et usage par personne |
 | Évaluation | notes et débit de chaque modèle, évolution |
+| Qualité des réponses | part de 👍 par modèle, avis donnés, raisons des 👎, part des réponses notées, évolution sur 7 jours |
+
+**Qualité des réponses.** Sous chaque réponse du chat, 👍 ou 👎 (avec une raison au choix) : Hibou relève ces avis toutes
+les 15 minutes, par modèle, sans le texte, le commentaire ni le nom de la personne. Le détail reste dans Open WebUI
+(Administration → Évaluations), pour les administrateurs. Plus de 30 % de 👎 sur une semaine (10 avis au moins) déclenche
+une alerte, et une page de `hibou-docs` citée dans deux réponses notées 👎 en 30 jours rejoint le ticket « Pages à revoir ».
 
 Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillés rouges dans « Température GPU ».
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les
 sauvegardes et les alertes (ntfy) ; `hibou semaine --afficher` sur forge le montre à l’écran.
 
-Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, contrôle en échec…) arrivent aux
+Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, réponses mal notées, contrôle en échec…) arrivent aux
 administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
 services est sur `etat.<domaine>`.
+
+## Journal d’audit
+
+Forge tient un journal d’audit **sans contenu** : on y lit qui a fait quoi et quand, jamais ce qui a été écrit. Toutes les
+5 minutes, il note :
+
+- les connexions à Forgejo et les accès aux applications par la connexion unique (chat, OpenCode, Grafana), avec l’adresse ;
+- les échecs de connexion, comptés par adresse (au-delà de 20 en 5 minutes, alerte) ;
+- l’activité de Forgejo : push, pull requests ouvertes, approuvées, fusionnées (numéro seul, jamais le titre), dépôts créés ;
+- les droits : compte créé, supprimé ou désactivé, administrateur donné ou retiré, ajout ou retrait d’une équipe ;
+- l’usage du chat : nombre de réponses par personne et par modèle ;
+- les commandes `hibou` d’administration lancées sur les hôtes (mise à jour, restauration, reconstruction…).
+
+```bash
+hibou audit              # 7 derniers jours
+hibou audit 30 emma      # 30 jours, une personne
+```
+
+Le journal est dans `/srv/hibou/audit` sur forge, un fichier par mois, en **ajout seul** (`chattr +a` : rien ne s’efface ni
+ne se réécrit sans le retirer d’abord), gardé 12 mois (`HIBOU_AUDIT_MOIS` dans `config.env`). Il part avec la sauvegarde
+hors cluster et revient avec `hibou reconstruire`. Le diagnostic vérifie qu’il est tenu.
+
+## Dossier de conformité (NIS2, ANSSI, RGPD)
+
+Hibou tient un dossier de conformité qui reprend, mesure par mesure :
+
+- les dix mesures de gestion des risques de **NIS2** (article 21, a à j) ;
+- les **42 mesures du guide d’hygiène informatique de l’ANSSI** ;
+- la **fiche de traitement RGPD** du chat et de la forge.
+
+Pour chaque mesure : ce que fait Hibou, la **preuve relevée à l’instant** sur ton installation (dernière sauvegarde,
+copie hors cluster, essai de restauration, journal d’audit, diagnostic, certificats, comptes, double authentification,
+branches protégées…) avec son état (Vérifié, À regarder, Non tenu, Non relevé), et ce qui reste à la charge de
+l’entreprise, marqué « À compléter » (analyse de risques, PSSI, procédure d’incident, référent, postes, réseau, locaux).
+
+Le 1er de chaque mois à 6 h, forge refait la page `docs/conformite/dossier-de-conformite.md` et l’ouvre en pull request
+dans `hibou-docs` si quelque chose a changé : relis, complète les « À compléter », fusionne. Pour l’avoir tout de suite,
+avec un PDF daté à remettre à un auditeur :
+
+```bash
+hibou conformite --pdf     # pull request dans hibou-docs, et /root/hibou-conformite-AAAAMMJJ.pdf
+```
+
+Le dossier aide à préparer un audit ; il ne vaut pas certification.
 
 # 11. Sauvegarde et restauration
 
@@ -583,6 +691,53 @@ jour avec le même bundle, le chat peut citer des modèles qu’ils n’ont plus
 | Pas d’instantané possible | la mise à jour s’arrête ; `HIBOU_INSTANTANE=non ./hibou mettre-a-jour <rôle>` passe outre, sans filet |
 | Sauvegarde | l’instantané ne remplace pas la sauvegarde nocturne de forge (chapitre 11) : il vit sur le même stockage que la VM |
 
+## Restaurer forge
+
+Disque perdu, données effacées par erreur, instantané déjà remplacé : la sauvegarde nocturne de la VM forge (stockage des
+sauvegardes, 7 jours et 4 semaines) la remet en état. Sur l’hôte Proxmox qui porte forge :
+
+```bash
+./hibou restaurer                          # choisit parmi les sauvegardes, la plus récente par défaut
+HIBOU_SAUVEGARDE=<volid> ./hibou restaurer # une sauvegarde précise (pvesm list <stockage>)
+```
+
+Hibou affiche la date de la sauvegarde et ce qui sera perdu, puis demande de taper « restaurer ». Dans l’ordre :
+
+1. l’état actuel de forge est sauvegardé sur le même stockage, sans élagage : une restauration se défait en restaurant cette
+   sauvegarde-là. Si la VM n’a plus de disque, `HIBOU_SANS_SECURITE=1` passe cette étape ;
+2. la VM est remplacée par la sauvegarde et redémarre ;
+3. forge est réalignée sur le bundle : version, secrets, comptes du bundle, annuaire. Une sauvegarde faite avant une mise à jour
+   ou avant `renouveler-secrets` redevient donc cohérente avec doc et dev.
+
+Tout ce qui a été fait dans forge depuis la sauvegarde est perdu (dépôts, tickets, comptes créés dans Forgejo, conversations).
+Les comptes de l’annuaire reviennent seuls en 5 minutes. doc et dev n’ont pas de sauvegarde : rien en eux qu’un `installer` ne
+refasse depuis le bundle. Forge en haute disponibilité : Hibou met le gestionnaire en attente le temps de la restauration
+(état « ignored »), puis le remet comme avant, même si la commande s’arrête en route ; `hibou revenir forge` fait de même.
+
+**Essai de restauration chaque mois** : le premier dimanche du mois à 5 h, l’hôte de forge restaure la dernière sauvegarde
+dans une VM temporaire, **réseau débranché** (elle a la même adresse que forge : jamais branchée), vérifie de l’intérieur par
+l’agent QEMU que Forgejo et Open WebUI répondent et que chaque dépôt est intègre (`git fsck`), puis la détruit. La forge en
+service n’est pas touchée. Il faut la mémoire d’une petite forge libre sur l’hôte (8 Go au plus, `HIBOU_RAM_ESSAI` en Mo
+pour moins). Résultat : `hibou diagnostic`, alertes « essai en échec » et « aucun essai réussi depuis 40 jours ». À la demande :
+
+```bash
+./hibou essai-restauration    # 10 à 30 min ; journal de la minuterie : journalctl -u hibou-essai-restauration
+```
+
+**Un seul dépôt** à récupérer : forge garde aussi, chaque nuit à 2 h, une copie de Forgejo dans
+`/srv/forgejo/data/sauvegardes/forgejo-<date>.zip` (14 jours). Elle contient chaque dépôt sous `repos/<organisation>/<dépôt>.git` :
+
+```bash
+# sur forge (Python est présent, unzip non)
+sudo python3 - /srv/forgejo/data/sauvegardes/forgejo-<date>.zip <dépôt> <<'P'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1]); d = f"repos/hibou/{sys.argv[2]}.git/"
+z.extractall("/tmp/recup", [n for n in z.namelist() if n.startswith(d)])
+P
+git clone /tmp/recup/repos/hibou/<dépôt>.git /tmp/recup/clone
+# puis pousser vers un nouveau dépôt créé dans Forgejo, et effacer /tmp/recup
+```
+
 
 # 13. Sécurité
 
@@ -610,7 +765,92 @@ jour avec le même bundle, le chat peut citer des modèles qu’ils n’ont plus
 | L’agent ne trouve pas un paquet | ajoute-le aux listes du miroir, puis `telecharger` et `mettre-a-jour forge` |
 | Un secret a pu être vu | `./hibou renouveler-secrets` sur l’hôte de forge |
 | Une mise à jour a tout cassé | `./hibou revenir <rôle>` sur l’hôte de la VM (état d’avant la mise à jour) |
+| Forge perdue ou données effacées | `./hibou restaurer` sur l’hôte de forge (sauvegarde nocturne, puis réalignement sur le bundle) |
 | « Je ne peux pas prendre d’instantané » | disque en raw sur NFS ou dossier : déplace le disque au format qcow2 (interface Proxmox, « Déplacer le disque »), ou `HIBOU_INSTANTANE=non` |
+
+## Sauvegarde hors cluster (Proxmox Backup Server)
+
+La sauvegarde nocturne de la VM forge reste dans le cluster. Pour survivre à la perte du cluster ou du NetApp (incendie,
+rançongiciel), l’hôte de forge envoie aussi chaque nuit à 4 h 30, à un **Proxmox Backup Server hors cluster** :
+la dernière copie de Forgejo (dépôts, tickets, comptes), le chat (base copiée à chaud, fichiers déposés, index) et la
+configuration du bundle (`config.env`, `secrets.chiffre`). Quelques Go, dédupliqués d’une nuit à l’autre.
+
+- **Chiffré sur l’hôte** avant l’envoi : le PBS ne voit rien. La clé est gardée dans `secrets.chiffre` (donc sur le disque du
+  bundle, hors du cluster) ; garde-la aussi sur papier, au coffre :
+  `proxmox-backup-client key paperkey /etc/hibou/hors-cluster.cle`. **Sans elle, les sauvegardes sont illisibles.**
+- **Relu** après chaque envoi : l’instantané est rapatrié et chaque fichier comparé à son empreinte.
+- Suivi : `hibou diagnostic`, alerte « sauvegarde hors-cluster de plus de 26 h » et « jamais réussie ».
+
+Sur le PBS (une fois, par son administrateur) :
+
+```bash
+proxmox-backup-manager datastore create hibou /chemin/du/datastore
+proxmox-backup-manager user create hibou@pbs
+proxmox-backup-manager user generate-token hibou@pbs sauvegarde          # note le secret affiché
+proxmox-backup-manager acl update /datastore/hibou DatastoreBackup --auth-id hibou@pbs
+proxmox-backup-manager acl update /datastore/hibou DatastoreBackup --auth-id 'hibou@pbs!sauvegarde'
+proxmox-backup-manager prune-job create hibou-elagage --store hibou --schedule daily --keep-daily 14 --keep-weekly 8 --keep-monthly 12
+proxmox-backup-manager verify-job create hibou-verif --store hibou --schedule 'sat 06:00' --ignore-verified true --outdated-after 30
+```
+
+Le rôle **DatastoreBackup** seul suffit et protège : Hibou peut envoyer, pas effacer. Élagage et vérification se font sur le PBS.
+Puis, sur l’hôte de forge :
+
+```bash
+./hibou hors-cluster            # adresse, datastore, jeton, secret (au clavier ou HIBOU_PBS_SECRET_FICHIER=…), empreinte à confirmer
+./hibou hors-cluster retirer    # arrête les envois (la clé reste dans secrets.chiffre)
+```
+
+**Cluster ou NetApp perdus** : sur un hôte Proxmox (neuf ou réparé), avec un bundle de la **même version** (le disque du
+bundle porte la clé dans `secrets.chiffre`) :
+
+```bash
+./hibou reconstruire     # instantané au menu (le plus récent par défaut), puis taper « reconstruire »
+```
+
+Hibou rapatrie l’instantané et contrôle ses empreintes, remet la configuration du bundle à l’état sauvegardé (si elle s’ouvre
+avec la même phrase ; l’ancienne est gardée en `*.avant-reconstruction`), installe forge (30 à 45 min), y reprend Forgejo
+(base remise depuis le SQL du dump, dépôts, pièces jointes, paquets) et le chat (conversations, fichiers, index), puis réaligne
+forge sur le bundle. Ensuite, si elles sont perdues aussi : `hibou installer doc` et `hibou installer dev` sur leurs hôtes.
+Bundle sans réglage PBS (disque jamais mis à jour) : `HIBOU_PBS_CLE_FICHIER=<clé sauvegardée> ./hibou hors-cluster` d’abord.
+
+**Récupérer à la main** depuis le PBS (sur n’importe quelle machine qui a `proxmox-backup-client` et la clé) :
+
+```bash
+export PBS_REPOSITORY='hibou@pbs!sauvegarde@<pbs>:hibou'
+proxmox-backup-client snapshot list
+proxmox-backup-client restore host/hibou-forge/<date> hibou.pxar /tmp/recup --keyfile <clé>
+# /tmp/recup/bundle : config.env et secrets.chiffre → avec un bundle de la même version, « installer forge » refait forge ;
+# /tmp/recup/forgejo/forgejo-<date>.zip : dépôts (voir « Un seul dépôt » plus haut) ; /tmp/recup/chat : base et fichiers du chat.
+```
+
+## Haute disponibilité de forge
+
+Sur un cluster Proxmox, forge peut redémarrer seule sur un autre nœud si le sien tombe (2 à 3 minutes d’interruption, rien de
+perdu sur disque). `installer forge` et `mettre-a-jour forge` l’activent dès que c’est possible ; sinon ils disent pourquoi.
+
+| Condition | Pourquoi |
+| --- | --- |
+| Cluster d’au moins 3 votes (3 nœuds, ou 2 et un QDevice), avec quorum | un nœud seul ne doit jamais se croire majoritaire |
+| Disques de forge (cloud-init compris) sur un stockage partagé : NFS, Ceph… | l’autre nœud doit voir le même disque |
+| Aucune carte ni clé USB passée à forge | forge n’en a pas : doc et dev, elles, restent hors HA |
+
+Ce que fait Hibou :
+- forge devient une ressource HA (`vm:<vmid>`, état « started », 2 redémarrages puis 2 déplacements au plus) ;
+- règle stricte `hibou-forge` : forge ne va **jamais** sur les hôtes de doc et dev (leurs VM prennent presque toute la mémoire) ;
+- le crochet de la sauvegarde nocturne est copié sur chaque nœud où forge peut aller (SSH root du cluster ; sinon
+  `hibou installer noeud` sur ce nœud) : la sauvegarde de 3 h suit forge ;
+- processeur de forge au modèle commun `x86-64-v2-AES` (au lieu de `host`), pour migrer entre nœuds de générations
+  différentes ; pris en compte au prochain redémarrage de forge (une VM créée en 0.12.0 l’a dès le départ).
+  `HIBOU_CPU_TYPE_FORGE` dans `config.env` pour un autre modèle commun à tous les nœuds.
+
+```bash
+./hibou haute-disponibilite           # sur le nœud qui porte forge : active (ou dit ce qui manque)
+./hibou haute-disponibilite retirer   # retire forge du gestionnaire ; choix gardé (HIBOU_HA_FORGE=non dans config.env)
+```
+
+`hibou diagnostic` montre l’état (« Haute disponibilité de forge active ») ou ce qui manque. Pour arrêter un nœud proprement,
+le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable <nœud>`) déplace forge à chaud avant.
 
 ## Commandes
 
@@ -626,6 +866,14 @@ jour avec le même bundle, le chat peut citer des modèles qu’ils n’ont plus
 | `hibou mettre-a-jour <rôle>` | hôte Proxmox | instantané, puis n’apporte que ce qui a changé, puis contrôle |
 | `hibou mettre-a-jour tout` | hôte Proxmox | forge, doc et dev de cet hôte, phrase demandée une fois |
 | `hibou revenir <forge\|doc\|dev>` | hôte Proxmox | remet la VM comme avant sa dernière mise à jour |
+| `hibou restaurer [forge]` | hôte de forge | remet forge dans l’état d’une sauvegarde nocturne, puis la réaligne sur le bundle |
+| `hibou annuaire [retirer]` | hôte de forge | relie Hibou à l’Active Directory (ou coupe la liaison) |
+| `hibou haute-disponibilite [retirer]` | hôte de forge | forge redémarre sur un autre nœud du cluster si le sien tombe |
+| `hibou essai-restauration` | hôte de forge | restaure la dernière sauvegarde dans une VM isolée, la contrôle, la détruit |
+| `hibou hors-cluster [retirer]` | hôte de forge | sauvegarde chiffrée vers un Proxmox Backup Server hors cluster |
+| `hibou reconstruire` | hôte Proxmox | cluster perdu : refait forge depuis le PBS hors cluster |
+| `hibou audit [jours] [personne]` | hôte Proxmox ou forge | journal d’audit sans contenu (7 jours par défaut) |
+| `hibou conformite [--pdf]` | hôte Proxmox | dossier NIS2, ANSSI, RGPD avec les preuves relevées ; PDF daté |
 | `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer |
 | `hibou diagnostic` | hôte Proxmox | contrôle tout, rapport sans secret |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |

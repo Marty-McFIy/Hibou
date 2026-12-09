@@ -3,6 +3,19 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.12.0 — 09/12/2026
+Détail et preuves : `docs/journal-corrections.md` (N32 à N43, B136 à B148). Production solide et sécurité.
+- **Annuaire de l’entreprise** : comptes et équipes depuis Active Directory (`hibou annuaire`), comptes sortis désactivés (N32).
+- **Restaurer, essayer, reconstruire** : `hibou restaurer forge` (N33), essai de restauration chaque mois en VM isolée (N36),
+  sauvegarde hors cluster sur Proxmox Backup Server (N37), `hibou reconstruire` après la perte du cluster (N38, 41 min à l’essai).
+- **Haute disponibilité de forge** quand le cluster le permet, jamais sur les hôtes de doc et dev (N35).
+- **Qualité et documentation** : pouces 👍/👎 comptés dans Grafana (N40), inventaire vivant et ticket « Pages à revoir » (N39).
+- **Sécurité** : journal d’audit sans contenu (N41), dossier de conformité NIS2/ANSSI/RGPD en page vivante et PDF (N42),
+  signatures hybrides ed25519 + ML-DSA-87 du bundle (N34) et des versions (N43), journaux Docker limités (B147).
+- **Corrections** : sauvegarde Forgejo de nuit qui échouait depuis l’installation (B140), copie tronquée (B144), composants
+  perdus sur un ancien bundle (B139), relecteur après restauration (B141), clé de session du chat (B146), agent de code qui
+  lie son ticket (B137, B148).
+
 ## 0.11.1 — 06/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B132 à B135, N31). Revue des consignes et des outils de l’assistant.
 - **Gabarit fourni dans la demande appliqué tel quel** : le document est rédigé tout de suite avec ses titres, sans recherche ni

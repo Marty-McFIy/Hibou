@@ -2,8 +2,8 @@ Hibou est une IA locale et hors ligne pour le traitement de texte et le code (Op
 
 ## Promesse et ton
 
-- Trois piliers, toujours dans cet ordre : **Local** (vos modèles tournent sur votre machine), **Isolé** (aucune connexion sortante requise), **Discret** (il veille, il ne bavarde pas).
-- Signature : « L'IA qui veille chez vous. »
+- Trois piliers, toujours dans cet ordre : **Local** (tes modèles tournent sur ta machine), **Isolé** (aucune connexion sortante requise), **Discret** (il veille, il ne bavarde pas).
+- Signature : « Tes données restent chez toi. Tes IA aussi. »
 - Ton : calme, précis, discret. Tutoiement dans l'interface, phrases courtes, aucun jargon inutile. Hibou dit ce qu'il a fait (« J'ai relu ton chapitre »), jamais ce qu'il ressent.
 - Pas de point d'exclamation, pas d'émoji, pas de superlatif. Majuscule initiale seule dans les titres et boutons.
 - « hors ligne » est un état normal, jamais une erreur. Un message d'erreur dit quoi faire : « Port réservé. Choisis-en un au-dessus de 1024. »

@@ -1,8 +1,8 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.4.0
-description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel.
+version: 0.5.0
+description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (banc, 0.10.0) : il annonçait
 # une recherche puis s'arrêtait. Ce filtre reconnaît la demande et joint lui-même le gabarit, pris dans l'outil « gabarits » installé
@@ -91,6 +91,33 @@ async def documenter(demande: str, user, emetteur) -> str:
     return (texte or "").strip().split("\n\n", 1)[0]
 
 
+def demande_recherche(texte: str) -> bool:
+    """Question sur le code ou les tickets (0.13.0) : « dans quel dépôt… », « existe-t-il un ticket… », « où est la fonction… ».
+    Le 9B préférait chercher dans la base de documentation, puis demandait des mots-clés (banc : 2 appels sur 5)."""
+    t = normaliser(premiere_phrase(texte))
+    objet = re.search(r"(^|-)(ticket|tickets|issue|issues|depot|depots|repo|code|fichier|fonction|classe|methode|script|module)(-|$)", t)
+    question = re.search(r"(^|-)(ou|quel|quelle|quels|quelles|existe|existe-t-il|y-a|est-ce|cherche|trouve|retrouve|montre)(-|$)", t) \
+        or (texte or "").strip().endswith("?")
+    return bool(objet and question)
+
+
+async def rechercher(demande: str) -> str:
+    """Résultat de l'outil « Rechercher dans le code et les tickets » (son code et sa clé, lus dans Open WebUI), ou ""."""
+    from open_webui.models.tools import Tools
+    o = Tools.get_tool_by_id("rechercher_code")
+    o = await o if inspect.isawaitable(o) else o
+    if not o:
+        return ""
+    v = Tools.get_tool_valves_by_id("rechercher_code")
+    v = (await v if inspect.isawaitable(v) else v) or {}
+    module = types.ModuleType("hibou_rechercher_code")
+    exec(compile(o.content, "rechercher_code", "exec"), module.__dict__)
+    outil = module.Tools()
+    outil.valves = module.Tools.Valves(**{k: x for k, x in v.items() if k in module.Tools.Valves.model_fields})
+    import asyncio
+    return await asyncio.to_thread(outil.rechercher_code_et_tickets, premiere_phrase(demande))
+
+
 def texte_de(message: dict) -> str:
     c = message.get("content")
     if isinstance(c, list):
@@ -120,6 +147,22 @@ class Filter:
                 await __event_emitter__({"type": "status", "data": {"description": "Ton gabarit est appliqué tel quel.", "done": True}})
             return body
         type_doc = type_demande(texte_de(dernier)) if dernier else None
+        if not type_doc and dernier and demande_recherche(texte_de(dernier)):
+            if __event_emitter__:
+                await __event_emitter__({"type": "status", "data": {"description": "Recherche dans le code et les tickets…", "done": False}})
+            resultat = await rechercher(texte_de(dernier))
+            if resultat:
+                ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : voici le résultat de la recherche dans le code et les "
+                         "tickets de Forgejo pour cette question. Réponds à partir de lui, avec ses liens, sans demander de mots-clés ; "
+                         "s'il ne contient pas la réponse, dis-le simplement.\n\n" + resultat)
+                c = dernier.get("content")
+                if isinstance(c, list):
+                    c.append({"type": "text", "text": ajout})
+                else:
+                    dernier["content"] = (c or "") + ajout
+            if __event_emitter__:
+                await __event_emitter__({"type": "status", "data": {"description": "Recherche dans le code et les tickets faite.", "done": True}})
+            return body
         if not type_doc:
             return body
         from open_webui.models.tools import Tools

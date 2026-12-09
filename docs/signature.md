@@ -30,7 +30,7 @@ Télécharge l’archive, sa signature `.sig` et `allowed_signers`, puis :
 
 ```bash
 ssh-keygen -Y verify -f allowed_signers -I hibou-releases -n file \
-  -s hibou-0.12.0.tar.gz.sig < hibou-0.12.0.tar.gz
+  -s hibou-0.13.0.tar.gz.sig < hibou-0.13.0.tar.gz
 ```
 
 Réponse attendue : `Good "file" signature for hibou-releases with ED25519 key SHA256:NVg8/8BI…`.
@@ -40,7 +40,7 @@ Puis la signature post-quantique, avec OpenSSL 3.5 ou plus récent (Ubuntu 26.04
 ```bash
 openssl pkey -pubin -in hibou-releases-mldsa87.pem -outform DER | sha256sum   # doit donner f366ccbf…bb9d85a
 openssl pkeyutl -verify -rawin -pubin -inkey hibou-releases-mldsa87.pem \
-  -in hibou-0.12.0.tar.gz -sigfile hibou-0.12.0.tar.gz.sig.mldsa
+  -in hibou-0.13.0.tar.gz -sigfile hibou-0.13.0.tar.gz.sig.mldsa
 ```
 
 Réponse attendue : `Signature Verified Successfully`. Tout autre message, pour l’une ou l’autre signature :
@@ -50,7 +50,7 @@ n’utilise pas l’archive.
 
 ```bash
 git config gpg.ssh.allowedSignersFile docs/signature/allowed_signers
-git tag -v v0.12.0
+git tag -v v0.13.0
 ```
 
 Seuls `ssh-keygen` (OpenSSH 8.1 ou plus récent) et `openssl` (3.5 ou plus récent) sont nécessaires, sans accès réseau.

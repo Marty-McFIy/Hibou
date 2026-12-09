@@ -23,7 +23,7 @@ jobs:
           fi
           if [ -f package.json ]; then
             npm config set registry "$HIBOU_NPM_REGISTRY"
-            npm config set "${HIBOU_NPM_REGISTRY#http:}:_authToken" "$HIBOU_PAQUETS_JETON"
+            npm config set "${HIBOU_NPM_REGISTRY#*:}:_authToken" "$HIBOU_PAQUETS_JETON"
             if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
           fi
       - name: Tests
@@ -40,3 +40,30 @@ jobs:
             if [ -f package.json ] && grep -q '"test"' package.json; then npm test; fait=1; fi
           fi
           [ "$fait" = 1 ] || echo "Aucun test trouvé (dossier tests/, test_*.py, script npm « test » ou cible make « test »)."
+
+  securite:
+    # 0.13.0 : secrets oubliés (gitleaks) et dépendances à failles connues (osv-scanner), hors ligne : la base de failles vient
+    # du bundle (date dans /osv/date). Job à part : un échec ici ne masque pas le résultat des tests.
+    runs-on: hibou-ci
+    steps:
+      - name: Récupérer le dépôt
+        run: |
+          branche="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          git clone -q --depth 1 --branch "$branche" "http://jeton:${{ github.token }}@forgejo:3000/${{ github.repository }}.git" depot
+      - name: Secrets dans le code
+        working-directory: depot
+        run: |
+          # Secret trouvé : retire-le du code, puis change-le (il est dans l'historique git même après suppression).
+          gitleaks dir . --redact --no-banner -v
+      - name: Dépendances à failles connues
+        if: always()   # même si un secret a été trouvé : les deux résultats d'un coup
+        working-directory: depot
+        run: |
+          [ -f /osv/date ] && echo "Base de failles OSV du $(cat /osv/date)." || echo "Base de failles OSV absente du bundle : contrôle limité."
+          set +e
+          osv-scanner scan source --offline -r .
+          rc=$?
+          set -e
+          # 128 : aucun fichier de dépendances (requirements.txt, package-lock.json…) : rien à vérifier.
+          if [ "$rc" = 128 ]; then echo "Aucun fichier de dépendances à vérifier."; exit 0; fi
+          exit "$rc"

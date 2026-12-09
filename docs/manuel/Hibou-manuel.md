@@ -588,6 +588,29 @@ Le journal est dans `/srv/hibou/audit` sur forge, un fichier par mois, en **ajou
 ne se réécrit sans le retirer d’abord), gardé 12 mois (`HIBOU_AUDIT_MOIS` dans `config.env`). Il part avec la sauvegarde
 hors cluster et revient avec `hibou reconstruire`. Le diagnostic vérifie qu’il est tenu.
 
+## Dossier de conformité (NIS2, ANSSI, RGPD)
+
+Hibou tient un dossier de conformité qui reprend, mesure par mesure :
+
+- les dix mesures de gestion des risques de **NIS2** (article 21, a à j) ;
+- les **42 mesures du guide d’hygiène informatique de l’ANSSI** ;
+- la **fiche de traitement RGPD** du chat et de la forge.
+
+Pour chaque mesure : ce que fait Hibou, la **preuve relevée à l’instant** sur ton installation (dernière sauvegarde,
+copie hors cluster, essai de restauration, journal d’audit, diagnostic, certificats, comptes, double authentification,
+branches protégées…) avec son état (Vérifié, À regarder, Non tenu, Non relevé), et ce qui reste à la charge de
+l’entreprise, marqué « À compléter » (analyse de risques, PSSI, procédure d’incident, référent, postes, réseau, locaux).
+
+Le 1er de chaque mois à 6 h, forge refait la page `docs/conformite/dossier-de-conformite.md` et l’ouvre en pull request
+dans `hibou-docs` si quelque chose a changé : relis, complète les « À compléter », fusionne. Pour l’avoir tout de suite,
+avec un PDF daté à remettre à un auditeur :
+
+```bash
+hibou conformite --pdf     # pull request dans hibou-docs, et /root/hibou-conformite-AAAAMMJJ.pdf
+```
+
+Le dossier aide à préparer un audit ; il ne vaut pas certification.
+
 # 11. Sauvegarde et restauration
 
 - **forge** est sauvegardée chaque nuit à 3 h (vzdump, mode snapshot, 7 jours et 4 semaines gardés) ; Forgejo est
@@ -850,6 +873,7 @@ le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable 
 | `hibou hors-cluster [retirer]` | hôte de forge | sauvegarde chiffrée vers un Proxmox Backup Server hors cluster |
 | `hibou reconstruire` | hôte Proxmox | cluster perdu : refait forge depuis le PBS hors cluster |
 | `hibou audit [jours] [personne]` | hôte Proxmox ou forge | journal d’audit sans contenu (7 jours par défaut) |
+| `hibou conformite [--pdf]` | hôte Proxmox | dossier NIS2, ANSSI, RGPD avec les preuves relevées ; PDF daté |
 | `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer |
 | `hibou diagnostic` | hôte Proxmox | contrôle tout, rapport sans secret |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |

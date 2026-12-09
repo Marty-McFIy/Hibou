@@ -4404,6 +4404,7 @@ EOF
   minuterie evaluation hibou-eval supervision_evaluation
   qualite_reponses
   audit_installer
+  conformite_installer "$b"
   minuterie resume hibou-semaine resume_hebdo
   minuterie sauvegarde hibou-sauvegarde-forgejo sauvegarde_forgejo
   demarrer /srv/forgejo
@@ -5212,6 +5213,54 @@ audit() {  # [jours] [personne] [dossier]
   if [[ -x /usr/local/bin/hibou-audit ]]; then sudo /usr/local/bin/hibou-audit --lire "$jours" "$qui" "$tz"; return; fi
   b="$(cd "${3:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"
   ssh_vm "$HIBOU_IP_FORGE" "sudo /usr/local/bin/hibou-audit --lire $jours $(printf '%q' "$qui") $(printf '%q' "$tz")"
+}
+
+# ─── Dossier de conformité (0.12.0) : NIS2, hygiène ANSSI, RGPD ────────────
+# Le 1er de chaque mois à 6 h : page relevée sur l’installation, en pull request dans hibou-docs si elle a changé.
+# hibou conformite [--pdf] sur l’hôte : la même page tout de suite, et son PDF daté dans /root.
+conformite_installer() {  # bundle
+  install -d /usr/local/lib/hibou
+  install -m 644 "$1/amorces/conformite/conformite.py" "$1/amorces/open-webui/exporter_document.py" /usr/local/lib/hibou/
+  printf '%s\n' "$VERSION_HIBOU" > /usr/local/lib/hibou/version
+  printf '#!/bin/bash\n# Hibou : dossier de conformité (--afficher, --publier, --pdf FICHIER).\nexec /usr/bin/python3 -I /usr/local/lib/hibou/conformite.py "$@"\n' \
+    > /usr/local/bin/hibou-conformite
+  chmod 755 /usr/local/bin/hibou-conformite
+  cat > /etc/systemd/system/hibou-conformite.service <<'U'
+[Unit]
+Description=Hibou : dossier de conformité (pull request mensuelle dans hibou-docs)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-conformite --publier
+U
+  cat > /etc/systemd/system/hibou-conformite.timer <<'U'
+[Unit]
+Description=Hibou : dossier de conformité le 1er du mois
+[Timer]
+OnCalendar=*-*-01 06:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-conformite.timer >/dev/null 2>&1
+  fait "Dossier de conformité (NIS2, ANSSI, RGPD) refait le 1er du mois en pull request dans hibou-docs."
+}
+
+conformite() {  # [dossier] [--pdf]
+  local b="$ICI_HIBOU" pdf=0 a f
+  for a in "$@"; do case "$a" in --pdf) pdf=1 ;; *) b="$a" ;; esac; done
+  b="$(cd "$b" && pwd)"; source "$b/config.env"
+  ssh_vm "$HIBOU_IP_FORGE" 'test -x /usr/local/bin/hibou-conformite' \
+    || erreur "Le dossier de conformité n’est pas installé sur forge." "Mets forge à jour avec ce bundle (hibou mettre-a-jour forge)."
+  etape "Dossier de conformité"
+  ssh_vm "$HIBOU_IP_FORGE" 'sudo /usr/local/bin/hibou-conformite --publier' | sed 's/^/  /' \
+    || note "Pull request non ouverte (composant documentation absent ?) : la page reste disponible en PDF."
+  if (( pdf )); then
+    f=/root/hibou-conformite-$(date +%Y%m%d).pdf
+    ssh_vm "$HIBOU_IP_FORGE" 'set -e; t=$(mktemp -u /tmp/conformite-XXXX.pdf); sudo /usr/local/bin/hibou-conformite --pdf "$t" >/dev/null; sudo cat "$t"; sudo rm -f "$t"' > "$f" \
+      && [[ "$(head -c4 "$f")" == %PDF ]] || { rm -f "$f"; erreur "Export PDF du dossier impossible."; }
+    fait "Dossier de conformité en PDF : $f"
+  fi
 }
 
 supervision_evaluation() {
@@ -6884,6 +6933,21 @@ assert attendu <= actions, actions - attendu
 assert sum(e["action"] == "pull request ouverte" for e in lignes) == 1 and not any("secret" in json.dumps(e) for e in lignes), lignes
 PY
   rm -rf "$ta"
+  # Dossier de conformité (0.12.0) : référentiels complets, page valide sans aucun relevé.
+  python3 -I - "$ICI_HIBOU/amorces/conformite/conformite.py" <<'PY' || erreur "Dossier de conformité : autotest en échec."
+import importlib.util, re, sys
+spec = importlib.util.spec_from_file_location("c", sys.argv[1]); c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)
+assert [x[0] for x in c.NIS2] == list("abcdefghij"), "NIS2 : dix mesures a) à j)"
+assert [m[0] for _, _, ms in c.ANSSI for m in ms] == list(range(1, 43)), "ANSSI : 42 mesures dans l'ordre"
+cles = {k for x in c.NIS2 for k in x[3]} | {k for _, _, ms in c.ANSSI for m in ms for k in m[3]}
+p = {k: ("na", "x") for k in cles}
+assert cles <= set(c.NOMS), cles - set(c.NOMS)
+t = c.page(p, {})
+assert t.startswith("---\ntitre: Dossier de conformité\n") and t.endswith("\n") and not t.endswith("\n\n") and "<!--" not in t
+assert t.count("\n| 4") >= 1 and "42. Privilégier" in t and "## RGPD : fiche de traitement" in t and "À compléter" in t
+for bloc in re.findall(r"(?m)(?:^\|.*\n)+", t):   # chaque tableau : autant de colonnes à chaque ligne que dans l'en-tête
+    assert len({l.count("|") for l in bloc.splitlines()}) == 1, bloc[:200]
+PY
   # Composants (0.11.0) : dépendances, blocs retirés de compose.yaml et du Caddyfile, noms DNS. Sous-shell : variables locales.
   (
     unset HIBOU_COMPOSANTS; HIBOU_ROLES=doc,dev
@@ -8206,6 +8270,7 @@ aide() {
     hibou hors-cluster [dossier] [retirer]  Sauvegarde chiffrée de forge (Forgejo, chat, configuration) vers un PBS hors cluster.
     hibou reconstruire [dossier]         Cluster perdu : refait forge depuis le PBS hors cluster (Forgejo, chat, configuration).
     hibou audit [jours] [personne]       Journal d’audit sans contenu : connexions, accès, droits, activité (7 jours par défaut).
+    hibou conformite [dossier] [--pdf]   Dossier NIS2, ANSSI, RGPD avec les preuves relevées : pull request dans hibou-docs, PDF daté.
     hibou essai [dossier]                Sur l’hôte de forge : essai de bout en bout avec un compte temporaire.
     hibou evaluer <doc|dev|tout> [dossier]  Sur forge : note les modèles (code, rédaction, vision) et met à jour Grafana.
     hibou revenir <forge|doc|dev> [dossier]   Sur l’hôte Proxmox : remet la VM comme avant sa dernière mise à jour (instantané pris au début).
@@ -8266,6 +8331,7 @@ case "${1:-menu}" in
   hors-cluster) shift; hors_cluster "$@" ;;
   reconstruire) shift; reconstruire "$@" ;;
   audit) shift; audit "$@" ;;
+  conformite) shift; conformite "$@" ;;
   revenir-modeles-vm) exiger_root; revenir_modeles_vm ;;
   autotest)    autotest ;;
   aide|-h|--help) aide ;;

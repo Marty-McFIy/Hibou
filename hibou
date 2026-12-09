@@ -264,7 +264,7 @@ symbole() {
   local l6='                   """'
   printf '%s%s%s\n' "$BRUME" "$l1" "$FIN"
   printf '%s                 ( %so%s %so%s )%s     %sHibou%s %s%s%s\n' "$BRUME" "$AMBRE" "$BRUME" "$AMBRE" "$BRUME" "$FIN" "$GRAS$BRUME" "$FIN" "$PIERRE" "$VERSION_HIBOU" "$FIN"
-  printf '%s%s%s     %sL’IA qui veille chez vous.%s\n' "$BRUME" "$l3" "$FIN" "$PIERRE" "$FIN"
+  printf '%s%s%s     %sTes données restent chez toi. Tes IA aussi.%s\n' "$BRUME" "$l3" "$FIN" "$PIERRE" "$FIN"
   printf '%s%s%s\n' "$BRUME" "$l4" "$FIN"
   printf '%s%s%s\n' "$BRUME" "$l5" "$FIN"
   printf '%s%s%s\n\n' "$BRUME" "$l6" "$FIN"
@@ -6691,7 +6691,9 @@ SAUTER = {"hibou-docs"}   # la documentation a sa propre base dans le chat
 def mots(texte):
     """Mots utiles de la demande (3 lettres ou plus, sans mots vides), 4 au plus. Fonction pure, testée par autotest."""
     vides = {"les", "des", "une", "dans", "pour", "avec", "sur", "est", "qui", "que", "quoi", "comment", "fait", "faire",
-             "the", "and", "for", "code", "ticket", "tickets", "projet", "depot", "dépôt", "où", "quel", "quelle"}
+             "the", "and", "for", "code", "ticket", "tickets", "projet", "depot", "dépôt", "où", "quel", "quelle", "quels",
+             "quelles", "est-ce", "existe", "déjà", "par", "il", "elle", "trouve", "trouver", "cherche", "chercher", "sont", "ont",
+             "fichier", "fichiers", "test", "tests", "fonction", "dépôts", "issue", "issues", "bug", "problème", "sujet"}
     vus = []
     for m in re.findall(r"[\w.-]{3,}", texte.lower()):
         if m not in vides and m not in vus:
@@ -6740,11 +6742,18 @@ def code(termes):
 
 def tickets(termes):
     e = os.environ
-    q = urllib.parse.urlencode({"q": " ".join(termes), "owner": ORG, "state": "all", "type": "issues", "limit": 8})
-    r = urllib.request.Request(f"{e['FORGE']}/api/v1/repos/issues/search?{q}", headers={"Authorization": f"token {e['JETON']}"})
-    with urllib.request.urlopen(r, timeout=30) as f:
-        return [{"depot": t["repository"]["name"], "numero": t["number"], "titre": t["title"], "etat": t["state"],
-                 "lien": t["html_url"]} for t in json.loads(f.read())]
+    vus, sortie = set(), []
+    # Tous les mots ensemble, puis chacun : l'index des tickets ne trouve pas toujours une phrase entière.
+    for q in [" ".join(termes)] + (termes if len(termes) > 1 else []):
+        u = urllib.parse.urlencode({"q": q, "owner": ORG, "state": "all", "type": "issues", "limit": 8})
+        r = urllib.request.Request(f"{e['FORGE']}/api/v1/repos/issues/search?{u}", headers={"Authorization": f"token {e['JETON']}"})
+        with urllib.request.urlopen(r, timeout=30) as f:
+            for t in json.loads(f.read()):
+                if t["html_url"] not in vus and len(sortie) < 8:
+                    vus.add(t["html_url"])
+                    sortie.append({"depot": t["repository"]["name"], "numero": t["number"], "titre": t["title"],
+                                   "etat": t["state"], "lien": t["html_url"]})
+    return sortie
 
 
 class Recherche(BaseHTTPRequestHandler):
@@ -6772,6 +6781,8 @@ class Recherche(BaseHTTPRequestHandler):
 
 def autotest():
     assert mots("Où est le code de la sauvegarde PBS dans les tickets ?") == ["sauvegarde", "pbs"], mots("x")
+    assert mots("Est-ce qu’il existe déjà un ticket sur les accents mal retirés par slug ?") == ["accents", "mal", "retirés", "slug"], \
+        mots("Est-ce qu’il existe déjà un ticket sur les accents mal retirés par slug ?")
     l = [("a", "x.py", 1, "def sauvegarde():"), ("a", "x.py", 9, "pbs = 1"), ("b", "y.py", 3, "sauvegarde"),
          ("b", "y.py", 4, "sauvegarde 2"), ("b", "y.py", 5, "sauvegarde 3")]
     r = classer(l, ["sauvegarde", "pbs"])
@@ -7459,7 +7470,7 @@ Selon la demande :
   [[ "$doc" == true ]] && consigne+="
 - Documenter un dépôt de code (« documente le dépôt X ») : appelle l’outil documenter_depot avec le nom du dépôt, puis donne le résultat et le lien de la pull request tels quels."
   [[ -f /srv/hibou/recherche.env ]] && consigne+="
-- Où se trouve quelque chose dans le code, quel projet fait quoi, ticket existant sur un problème : appelle l’outil rechercher_code_et_tickets avec deux à quatre mots précis, puis réponds avec les liens donnés ; pour une question qui touche aussi la documentation, cherche aussi dans la base « Hibou · Documentation »."
+- Où se trouve quelque chose dans le code, quel projet fait quoi, s’il existe un ticket sur un problème : appelle d’abord l’outil rechercher_code_et_tickets, avec deux à quatre mots pris dans la question elle-même (ne demande jamais de mots-clés à la personne), puis réponds avec les liens donnés ; la base « Hibou · Documentation » ne contient ni le code ni les tickets."
   consigne+="
 - Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
   jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
@@ -7754,6 +7765,12 @@ for texte, attendu in [("Utilise exactement ce gabarit :\n\n# CR : <titre>\n## 1
                        ("Reprends ce document dans la doc :\n# Installer X\n## Étapes\n1. Lancer", False),
                        ("Rédige une procédure de sauvegarde", False), ("```bash\n# a\n# b\n```", False)]:
     assert g.gabarit_fourni(texte) == attendu, texte
+for texte, attendu in [("Dans quel dépôt et quel fichier se trouve le test de la fonction slug ?", True),
+                      ("Est-ce qu’il existe déjà un ticket sur les accents mal retirés par slug ?", True),
+                      ("Où est le code qui envoie les alertes ntfy ?", True),
+                      ("Comment vérifier que la sauvegarde nocturne de forge a bien réussi ?", False),
+                      ("Résume en deux phrases : le code de la route a changé.", False)]:
+    assert g.demande_recherche(texte) == attendu, texte
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
 import importlib.util, sys

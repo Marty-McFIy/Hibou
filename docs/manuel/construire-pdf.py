@@ -118,7 +118,7 @@ def document(meta, h):
   <div class="contenu">
     <img src="{LOGO.as_uri()}" alt="">
     <div class="nom">HIBOU</div>
-    <div class="devise">L’IA qui veille chez vous.</div>
+    <div class="devise">Tes données restent chez toi. Tes IA aussi.</div>
     <div class="filet"></div>
     <div class="titre">{html.escape(meta['title'])}</div>
     <div class="sous">{html.escape(meta.get('subtitle', ''))}<br>Proxmox VE 9 · réseau isolé · cartes NVIDIA de 4 à 128 Go</div>

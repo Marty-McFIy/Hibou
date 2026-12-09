@@ -1,4 +1,4 @@
-# Fonctionnalités de Hibou 0.12.0
+# Fonctionnalités de Hibou 0.13.0
 
 Hibou installe, dans un réseau sans Internet, deux IA locales (rédaction et code) et tout ce qu’il faut autour :
 dépôts, connexion unique, documentation, supervision, sauvegardes. Un seul script, `hibou`, fait tout.
@@ -95,6 +95,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Documenter un dépôt | « Documente le dépôt X » à l’assistant Hibou (pas de modèle à part) : nom d’un dépôt → code lu dans Forgejo, fiche technique et architecture rédigées avec les gabarits de `hibou-docs`, une pull request | Validé (2 documents en 52 s) |
 | Mise à jour d’un document publié | Lire un document de la documentation et en proposer une nouvelle version par pull request | Validé (outil installé) |
 | Espace personnel | Conversations et fichiers propres à chaque compte : personne ne voit ceux des autres | Validé |
+| Code et tickets | « Où est… », « y a-t-il un ticket… » : recherche en lecture seule dans la branche principale de tous les dépôts et dans les tickets, liens directs vers le fichier (ligne) et le ticket | Validé (6 réponses justes sur 6) |
 | Charte Hibou | Thème nuit et brume, polices, logo, écran de démarrage, suggestions, modèle par défaut ; contrastes AA dans les deux thèmes ; interface au tutoiement (366 textes) | Validé |
 
 ## 5. Agent de code (OpenCode, `code.<domaine>`)
@@ -111,6 +112,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Fournisseur unique | OpenCode ne propose que les modèles de Hibou (« OpenCode Zen », hébergé sur Internet, retiré) | Validé |
 | Jamais de PR vide | `forgejo-pr` refuse s’il reste des modifications non commitées ou si la branche n’a aucun commit | Validé |
 | Garde-fous | `main` protégée partout, pas de création de dépôt par push, refus d’office : `sudo`, `apt`, `rm -rf .git`, affichage des secrets… | Validé |
+| Ticket confié par étiquette | Étiquette `hibou` sur un ticket : l’agent ouvre la PR liée, ticket `hibou-fait` (lien, durée) ou `hibou-echec` (raison) ; équipe `dev` seulement | Validé (PR en 53 s) |
 | Compaction automatique | OpenCode résume la session quand elle approche de la limite du modèle | Validé |
 
 ## 6. Forgejo, relecture et documentation
@@ -122,6 +124,9 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Relecture appuyée sur l’ANSSI | Avec la base sécurité, le relecteur joint les recommandations proches du code et cite le guide | Validé |
 | Contrôle des documents | Runner Forgejo Actions : style Markdown, sections du modèle, schémas Mermaid | Validé |
 | Tests des projets de code | Dépôt `modele-projet` : pytest, npm ou `make test` à chaque pull request sur le runner `hibou-ci` ; le relecteur commence son avis par le résultat et la cause probable d’un échec | Validé (test en échec signalé par le relecteur, 19 s) |
+| Relecture en ligne | Résumé, puis commentaires sur les lignes concernées avec leur gravité ; un push pendant une relecture est relu ensuite | Validé |
+| Sécurité dans la CI | Job `securite` hors ligne : `gitleaks` (secrets, masqués) et `osv-scanner` (failles connues PyPI et npm, base apportée par le bundle, alerte au-delà de 60 jours) | Validé (faux jeton, Jinja2 2.10 : 6 failles) |
+| Mises à jour de dépendances | Chaque lundi, PR « Mise à jour des dépendances » quand le miroir a une version stable plus récente (`requirements*.txt`, `==`) ; npm pas encore | Validé (requests 2.31.0 → 2.34.2, CI réussie) |
 | Fusion humaine | Une approbation requise, push direct sur `main` refusé | Validé |
 | Site de documentation | `docs.<domaine>` (MkDocs, charte Hibou), reconstruit à chaque fusion ; tout ce qui est fusionné y apparaît | Validé |
 | Base de connaissances à jour | Chaque fusion, et chaque mise à jour de forge, remet « Hibou · Documentation » à l’image de `main` ; les nouveaux outils arrivent par pull request | Validé |
@@ -145,6 +150,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Reconstruire après la perte du cluster | `hibou reconstruire` : nouvelle forge depuis l’instantané hors cluster, données identiques | Validé (41 min) |
 | Haute disponibilité de forge | Activée seule si le cluster le permet (quorum, 3 votes, stockage partagé) ; jamais sur les hôtes de doc et dev | À valider (bascule réelle) |
 | Qualité des réponses | Pouces 👍/👎 du chat comptés par modèle et raison, sans contenu ; tableau Grafana, alerte | Validé |
+| Tableau de l’agent | « Hibou · Agent de code » : tickets confiés (faits, échecs, refus), durée, réussite, dépendances en attente, âge de la base de failles | Validé |
 | Journal d’audit | Accès, échecs de connexion, actions d’administration, droits, usage du chat, commandes `hibou` : métadonnées seules, ajout seul, 12 mois ; `hibou audit` | Validé |
 | Dossier de conformité | NIS2, 42 mesures ANSSI, RGPD : page vivante mensuelle et PDF daté (`hibou conformite --pdf`) | Validé |
 | Annuaire de l’entreprise | `hibou annuaire` : comptes et équipes depuis Active Directory (LDAPS, groupes imbriqués), comptes sortis désactivés | Validé (Samba AD d’essai) |

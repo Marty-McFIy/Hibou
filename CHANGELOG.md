@@ -3,6 +3,18 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.13.0 — 09/12/2026
+Détail et preuves : `docs/journal-corrections.md` (N44 à N49, B149). Hibou dev.
+- **Confier un ticket à l’agent** : étiquette `hibou` → l’agent ouvre la pull request liée, ticket marqué fait ou en échec ;
+  équipe `dev` seulement (N44).
+- **Relecteur en ligne** : résumé, commentaires sur les lignes concernées avec leur gravité, push pendant une relecture relu (N45).
+- **CI de sécurité hors ligne** : `gitleaks` (secrets) et `osv-scanner` (failles connues, base PyPI et npm dans le bundle) dans
+  un job `securite`, alerte si la base vieillit (N46).
+- **Mises à jour de dépendances depuis le miroir** : chaque lundi, une pull request par dépôt quand le miroir a mieux (N47).
+- **Code et tickets dans le chat** : Hibou trouve le fichier, la ligne et les tickets, avec des liens directs (N48).
+- **Tableau « Hibou · Agent de code »** dans Grafana (N49). Slogan « Tes données restent chez toi. Tes IA aussi. » partout.
+- **Correction** : dépendances Python impossibles à installer dans la CI (autorité de Hibou, adresse du miroir) (B149).
+
 ## 0.12.0 — 09/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N32 à N43, B136 à B148). Production solide et sécurité.
 - **Annuaire de l’entreprise** : comptes et équipes depuis Active Directory (`hibou annuaire`), comptes sortis désactivés (N32).

@@ -1,4 +1,4 @@
-# Fonctionnalités de Hibou 0.11.1
+# Fonctionnalités de Hibou 0.12.0
 
 Hibou installe, dans un réseau sans Internet, deux IA locales (rédaction et code) et tout ce qu’il faut autour :
 dépôts, connexion unique, documentation, supervision, sauvegardes. Un seul script, `hibou`, fait tout.
@@ -139,6 +139,17 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Évaluation des modèles | `hibou-eval` chaque dimanche, ou `hibou evaluer doc|dev|tout` : code, rédaction, vision ; doc et dev évalués en parallèle ; scores dans Grafana ; une erreur d’API compte 0 | Validé |
 | Sauvegardes | vzdump de forge chaque nuit (7 jours, 4 semaines) et export Forgejo ; une sauvegarde manuelle compte aussi | Validé (restauration essayée : 11 min pour 22 Go, données intactes) |
 | Connexion à Proxmox par Forgejo | Domaine OpenID `forgejo`, administrateur Hibou administrateur de Proxmox | Validé (connexion complète) |
+| Restaurer forge | `hibou restaurer [forge]` : choix de la sauvegarde, état actuel gardé d’abord, réalignement sur le bundle | Validé (21 min) |
+| Essai mensuel de restauration | Premier dimanche du mois : dernière sauvegarde restaurée en VM temporaire réseau coupé, Forgejo, chat et `git fsck` contrôlés, VM détruite ; alertes | Validé (14 min) |
+| Sauvegarde hors cluster | `hibou hors-cluster` : Proxmox Backup Server, chiffrée côté client, relue après envoi ; jeton qui n’efface rien | Validé |
+| Reconstruire après la perte du cluster | `hibou reconstruire` : nouvelle forge depuis l’instantané hors cluster, données identiques | Validé (41 min) |
+| Haute disponibilité de forge | Activée seule si le cluster le permet (quorum, 3 votes, stockage partagé) ; jamais sur les hôtes de doc et dev | À valider (bascule réelle) |
+| Qualité des réponses | Pouces 👍/👎 du chat comptés par modèle et raison, sans contenu ; tableau Grafana, alerte | Validé |
+| Journal d’audit | Accès, échecs de connexion, actions d’administration, droits, usage du chat, commandes `hibou` : métadonnées seules, ajout seul, 12 mois ; `hibou audit` | Validé |
+| Dossier de conformité | NIS2, 42 mesures ANSSI, RGPD : page vivante mensuelle et PDF daté (`hibou conformite --pdf`) | Validé |
+| Annuaire de l’entreprise | `hibou annuaire` : comptes et équipes depuis Active Directory (LDAPS, groupes imbriqués), comptes sortis désactivés | Validé (Samba AD d’essai) |
+| Signatures | Bundle et versions signés en ed25519 + ML-DSA-87 (post-quantique) ; `verifier` retient les clés | Validé |
+| Inventaire vivant | Fiches de dépôts refaites quand le code change ; ticket « Pages à revoir » avec responsables | Validé |
 
 ## 8. Ce qui reste à faire
 

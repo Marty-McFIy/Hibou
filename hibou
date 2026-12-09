@@ -4581,6 +4581,7 @@ EOF
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
   agent_etiquette
+  ! composant ci || dependances_installer
   composants_actifs > /srv/hibou/composants   # référence de la prochaine mise à jour (composants ajoutés)
   saute miroir || importer_miroir "$b"
 }
@@ -6491,6 +6492,316 @@ U
   fait "Agent par étiquette : un ticket marqué « hibou » par l'équipe dev est traité et reçoit sa pull request."
 }
 
+dependances_installer() {  # 0.13.0 : mises à jour de dépendances proposées depuis le miroir (Python, versions figées par « == »)
+  [[ -f /srv/hibou/opencode.env ]] || return 0
+  install -d /usr/local/lib/hibou /var/lib/hibou/dependances
+  cat > /usr/local/lib/hibou/dependances.py <<'PYDEP'
+"""Hibou : mises à jour de dépendances depuis le miroir (0.13.0), chaque lundi sur forge (hibou-dependances).
+
+Pour chaque dépôt de l'organisation : les requirements*.txt de la branche principale, lignes « paquet==version ».
+Version plus récente dans le miroir de forge (stable, compatible avec la même spécification) → une pull request
+« Mise à jour des dépendances » sur la branche hibou/dependances, tenue à jour d'une semaine sur l'autre (jamais deux).
+Les tests et la sécurité de la CI disent si la mise à jour passe ; la décision reste humaine.
+Bibliothèque standard seulement ; compte de l'agent (hibou-dev), rien d'autre n'est écrit.
+"""
+import base64, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+
+ENV = dict(l.rstrip("\n").split("=", 1) for l in open(os.environ.get("HIBOU_AGENT_ENV", "/srv/hibou/opencode.env"))
+           if "=" in l and not l.startswith("#"))
+API = "http://127.0.0.1:3000/api/v1"
+INDEX = "http://127.0.0.1:3000/api/packages/{org}/pypi/simple/{nom}"
+ORG = ENV.get("FORGEJO_ORG", "hibou")
+H = {"Authorization": f"token {ENV.get('FORGEJO_TOKEN', '')}", "Content-Type": "application/json"}
+BRANCHE = "hibou/dependances"
+PROM = "/srv/supervision/metriques/dependances.prom"
+LIGNE = re.compile(r"^(\s*)([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*==\s*([0-9][0-9A-Za-z.+!-]*)(\s*(?:;[^#]*)?)(\s*#.*)?$")
+
+
+def api(m, p, corps=None):
+    r = urllib.request.Request(API + p, method=m, headers=H, data=json.dumps(corps).encode() if corps is not None else None)
+    with urllib.request.urlopen(r, timeout=60) as f:
+        d = f.read()
+        return json.loads(d) if d else None
+
+
+def version(v):
+    """Clé de tri d'une version stable (1.10.2 > 1.9), ou None pour une préversion (a, b, rc, dev) ou illisible."""
+    v = v.split("+", 1)[0]
+    if not re.fullmatch(r"\d+(\.\d+)*(\.post\d+)?", v):   # chiffres seulement : a, b, rc, dev (préversions) refusés
+        return None
+    base, _, post = v.partition(".post")
+    return tuple(int(x) for x in base.split(".")) + (int(post or 0),)
+
+
+def normaliser(nom):
+    return re.sub(r"[-_.]+", "-", nom).lower()
+
+
+def versions_miroir(nom, lire=None):
+    """Versions stables du paquet dans le miroir de forge (liens de l'index simple)."""
+    lire = lire or (lambda u: urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=60).read().decode())
+    try:
+        page = lire(INDEX.format(org=ORG, nom=normaliser(nom)))
+    except urllib.error.HTTPError:
+        return []
+    vues = {html.unescape(v) for v in re.findall(r"/files/[^/\"]+/([^/\"]+)/", page)}
+    return sorted((v for v in vues if version(v)), key=version)
+
+
+def a_mettre_a_jour(texte, versions):
+    """(nouveau texte, [(paquet, avant, après)]) : chaque « paquet==x » monte à la plus haute version stable connue.
+
+    Fonction pure, testée par autotest : versions(paquet) → liste des versions du miroir.
+    """
+    sortie, changes = [], []
+    for l in texte.splitlines(keepends=True):
+        fin = "\n" if l.endswith("\n") else ""
+        m = LIGNE.match(l.rstrip("\n"))
+        if m and version(m.group(4)):
+            dispo = [v for v in versions(m.group(2)) if version(v) and version(v) > version(m.group(4))]
+            if dispo:
+                neuve = max(dispo, key=version)
+                l = f"{m.group(1)}{m.group(2)}{m.group(3) or ''}=={neuve}{m.group(5) or ''}{m.group(6) or ''}{fin}"
+                changes.append((m.group(2), m.group(4), neuve))
+        sortie.append(l)
+    return "".join(sortie), changes
+
+
+def depot(d):
+    nom, princ = d["name"], d.get("default_branch") or "main"
+    try:
+        fichiers = [f["path"] for f in api("GET", f"/repos/{ORG}/{nom}/contents?ref={princ}") or []
+                    if f["type"] == "file" and re.fullmatch(r"requirements[\w.-]*\.txt", f["path"])]
+    except urllib.error.HTTPError:
+        return None
+    nouveaux, tout = {}, []
+    for f in fichiers:
+        c = api("GET", f"/repos/{ORG}/{nom}/contents/{urllib.parse.quote(f)}?ref={princ}")
+        texte = base64.b64decode(c["content"]).decode()
+        neuf, ch = a_mettre_a_jour(texte, versions_miroir)
+        if ch:
+            nouveaux[f] = neuf; tout += [(f, *x) for x in ch]
+    ouvertes = [p for p in api("GET", f"/repos/{ORG}/{nom}/pulls?state=open&limit=50") or [] if p["head"]["ref"] == BRANCHE]
+    if not tout:
+        return 0
+    # Pas de PR ouverte : branche refaite depuis la principale (une ancienne branche fusionnée ou fermée est remplacée).
+    # PR ouverte : ses fichiers sont réécrits sur place (supprimer sa branche la fermerait), seulement s'ils changent.
+    if not ouvertes:
+        try:
+            api("DELETE", f"/repos/{ORG}/{nom}/branches/{urllib.parse.quote(BRANCHE, safe='')}")
+        except urllib.error.HTTPError:
+            pass
+        api("POST", f"/repos/{ORG}/{nom}/branches", {"new_branch_name": BRANCHE, "old_branch_name": princ})
+    for f, neuf in nouveaux.items():
+        c = api("GET", f"/repos/{ORG}/{nom}/contents/{urllib.parse.quote(f)}?ref={urllib.parse.quote(BRANCHE, safe='')}")
+        if base64.b64decode(c["content"]).decode() == neuf:
+            continue
+        api("PUT", f"/repos/{ORG}/{nom}/contents/{urllib.parse.quote(f)}", {
+            "content": base64.b64encode(neuf.encode()).decode(), "sha": c["sha"], "branch": BRANCHE,
+            "message": f"Dépendances : {', '.join(p for g, p, *_ in tout if g == f)} à la version du miroir"})
+    tableau = "\n".join(f"| `{p}` | {a} | **{n}** | {f} |" for f, p, a, n in tout)
+    corps = (f"Versions plus récentes disponibles dans le miroir de forge.\n\n| Paquet | Avant | Après | Fichier |\n| --- | --- | --- | --- |\n"
+             f"{tableau}\n\nLes tests et la sécurité de la CI disent si la mise à jour passe. Lis les notes de version des paquets "
+             f"qui changent de version majeure avant de fusionner.\n\n<sub>Hibou, chaque lundi : cette pull request est refaite "
+             f"tant qu'elle reste ouverte.</sub>")
+    titre = f"Mise à jour des dépendances ({len(tout)} paquet{'s' if len(tout) > 1 else ''})"
+    if ouvertes:
+        api("PATCH", f"/repos/{ORG}/{nom}/pulls/{ouvertes[0]['number']}", {"title": titre, "body": corps})
+    else:
+        api("POST", f"/repos/{ORG}/{nom}/pulls", {"head": BRANCHE, "base": princ, "title": titre, "body": corps})
+    print(f"{nom} : {len(tout)} mise(s) à jour proposée(s)")
+    return len(tout)
+
+
+def main():
+    depots, n, prs = [], 0, 0
+    page = 1
+    while True:
+        lot = api("GET", f"/orgs/{ORG}/repos?limit=50&page={page}") or []
+        depots += [d for d in lot if not d.get("archived") and not d.get("template") and not d.get("empty")]
+        if len(lot) < 50:
+            break
+        page += 1
+    for d in depots:
+        r = depot(d)
+        if r:
+            n += r; prs += 1
+    if os.path.isdir(os.path.dirname(PROM)):
+        open(PROM + ".tmp", "w").write(f"hibou_dependances_timestamp {int(time.time())}\nhibou_dependances_a_jour {n}\n"
+                                       f"hibou_dependances_pull_requests {prs}\n")
+        os.replace(PROM + ".tmp", PROM)
+    print(f"BILAN depots={len(depots)} paquets={n} pull_requests={prs}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+PYDEP
+  cat > /etc/systemd/system/hibou-dependances.service <<'U'
+[Unit]
+Description=Hibou : mises à jour de dépendances depuis le miroir
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/hibou/dependances.py
+U
+  cat > /etc/systemd/system/hibou-dependances.timer <<'U'
+[Unit]
+Description=Hibou : mises à jour de dépendances chaque lundi
+[Timer]
+OnCalendar=Mon *-*-* 06:30
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-dependances.timer >/dev/null 2>&1
+  fait "Mises à jour de dépendances : chaque lundi, une pull request par dépôt quand le miroir a mieux."
+}
+
+recherche_installer() {  # 0.13.0 : recherche dans le code et les tickets pour l'assistant du chat (service hibou-recherche)
+  composant chat || { docker rm -f hibou-recherche >/dev/null 2>&1 || true; return 0; }
+  local env=/srv/hibou/recherche.env j="" cle=""
+  [[ -f "$env" ]] && { j=$(sed -n 's/^JETON=//p' "$env"); cle=$(sed -n 's/^CLE=//p' "$env"); }
+  if [[ -z "$j" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/user; then
+    j=$(jeton_neuf hibou-redac recherche '["read:issue","read:repository","read:organization"]') \
+      || { note "Forgejo refuse le jeton de la recherche : recherche dans le code et les tickets non installée."; return 0; }
+  fi
+  [[ -n "$cle" ]] || cle=$(cle)
+  # hibou-redac lit le code de tous les dépôts (équipe lecture) ; il lui faut aussi les tickets.
+  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP"
+  [[ -z "$(equipe_id lecture)" ]] \
+    || api PATCH "/teams/$(equipe_id lecture)" '{"name":"lecture","permission":"read","units":["repo.code","repo.issues"],"includes_all_repositories":true}' >/dev/null
+  ( umask 077; printf 'FORGE=http://forgejo:3000\nFORGE_PUBLIC=https://forge.%s\nORG=hibou\nJETON=%s\nCLE=%s\n' "$DOMAINE" "$j" "$cle" > "$env" )
+  install -d /usr/local/lib/hibou
+  cat > /usr/local/lib/hibou/recherche.py <<'PYRECH'
+"""hibou-recherche (0.13.0) : cherche des mots dans le code (branche principale de chaque dépôt, git grep) et dans les tickets.
+
+Appelé par l'outil « Rechercher dans le code et les tickets » du chat (clé partagée). Lecture seule : dépôts montés en
+lecture seule, jeton de hibou-redac en lecture. Le chat n'est ouvert qu'aux équipes doc, dev et administrateurs, qui voient
+déjà tous les dépôts de l'organisation. Bibliothèque standard et git.
+"""
+import hmac, json, os, re, subprocess, urllib.parse, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+DEPOTS = os.environ.get("DEPOTS", "/depots")
+ORG = os.environ.get("ORG", "hibou")
+SAUTER = {"hibou-docs"}   # la documentation a sa propre base dans le chat
+
+
+def mots(texte):
+    """Mots utiles de la demande (3 lettres ou plus, sans mots vides), 4 au plus. Fonction pure, testée par autotest."""
+    vides = {"les", "des", "une", "dans", "pour", "avec", "sur", "est", "qui", "que", "quoi", "comment", "fait", "faire",
+             "the", "and", "for", "code", "ticket", "tickets", "projet", "depot", "dépôt", "où", "quel", "quelle"}
+    vus = []
+    for m in re.findall(r"[\w.-]{3,}", texte.lower()):
+        if m not in vides and m not in vus:
+            vus.append(m)
+    return vus[:4]
+
+
+def classer(lignes, termes, par_fichier=2, fichiers=8):
+    """[(dépôt, chemin, [(n, texte)])] : un mot rare (présent dans peu de fichiers) pèse plus qu'un mot banal ; le chemin
+    du fichier compte comme son contenu. Fichiers les mieux notés d'abord. Fonction pure, testée par autotest."""
+    groupes = {}
+    for depot, chemin, n, texte in lignes:
+        g = groupes.setdefault((depot, chemin), {"l": [], "t": set(), "vus": set()})
+        presents = {t for t in termes if t in texte.lower()}
+        g["t"] |= presents | {t for t in termes if t in chemin.lower()}
+        if presents and n not in g["vus"] and len(g["l"]) < par_fichier:
+            g["l"].append((n, texte.strip()[:200])); g["vus"].add(n)
+    poids = {t: 1 / max(1, sum(t in g["t"] for g in groupes.values())) for t in termes}
+    note = lambda g: sum(poids[t] for t in g["t"])
+    ordre = sorted(groupes.items(), key=lambda kv: (-note(kv[1]), -len(kv[1]["t"]), kv[0]))
+    return [(d, c, sorted(g["l"])) for (d, c), g in ordre[:fichiers]]
+
+
+def branche(git):
+    tete = open(os.path.join(git, "HEAD")).read().strip()
+    return tete.rsplit("/", 1)[-1] if tete.startswith("ref:") else "main"
+
+
+def code(termes):
+    racine, lignes = os.path.join(DEPOTS, ORG), []
+    for nom in sorted(os.listdir(racine)):
+        if not nom.endswith(".git") or nom[:-4] in SAUTER:
+            continue
+        git = os.path.join(racine, nom)
+        # Un mot à la fois (avec sa limite) : un mot banal ne prend pas toute la place d'un mot rare.
+        for t in termes:
+            r = subprocess.run(["git", "--git-dir", git, "grep", "-n", "-I", "-i", "-F", "--max-count", "5", "-e", t, "HEAD", "--"],
+                               capture_output=True, text=True, timeout=30)
+            for l in r.stdout.splitlines()[:300]:
+                _, chemin, n, texte = (l.split(":", 3) + ["", "", ""])[:4]
+                if n.isdigit():
+                    lignes.append((nom[:-4], chemin, int(n), texte))
+    return [{"depot": d, "chemin": c, "branche": branche(os.path.join(racine, d + ".git")), "lignes": ls}
+            for d, c, ls in classer(lignes, termes)]
+
+
+def tickets(termes):
+    e = os.environ
+    q = urllib.parse.urlencode({"q": " ".join(termes), "owner": ORG, "state": "all", "type": "issues", "limit": 8})
+    r = urllib.request.Request(f"{e['FORGE']}/api/v1/repos/issues/search?{q}", headers={"Authorization": f"token {e['JETON']}"})
+    with urllib.request.urlopen(r, timeout=30) as f:
+        return [{"depot": t["repository"]["name"], "numero": t["number"], "titre": t["title"], "etat": t["state"],
+                 "lien": t["html_url"]} for t in json.loads(f.read())]
+
+
+class Recherche(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if not hmac.compare_digest(self.headers.get("X-Hibou-Cle", ""), os.environ["CLE"]):
+            self.send_response(401); self.end_headers(); return
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        termes = mots(" ".join(q.get("termes", [""])))
+        res = {"termes": termes, "code": [], "tickets": [], "forge": os.environ.get("FORGE_PUBLIC", "")}
+        if termes:
+            try:
+                res["code"] = code(termes)
+            except Exception as x:  # noqa: BLE001
+                res["erreur_code"] = x.__class__.__name__
+            try:
+                res["tickets"] = tickets(termes)
+            except Exception as x:  # noqa: BLE001
+                res["erreur_tickets"] = x.__class__.__name__
+        corps = json.dumps(res, ensure_ascii=False).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(corps)
+
+    def log_message(self, *a):
+        pass
+
+
+def autotest():
+    assert mots("Où est le code de la sauvegarde PBS dans les tickets ?") == ["sauvegarde", "pbs"], mots("x")
+    l = [("a", "x.py", 1, "def sauvegarde():"), ("a", "x.py", 9, "pbs = 1"), ("b", "y.py", 3, "sauvegarde"),
+         ("b", "y.py", 4, "sauvegarde 2"), ("b", "y.py", 5, "sauvegarde 3")]
+    r = classer(l, ["sauvegarde", "pbs"])
+    assert [(d, c) for d, c, _ in r] == [("a", "x.py"), ("b", "y.py")] and len(r[1][2]) == 2, r
+    # Mot banal (test) dans beaucoup de fichiers, mot rare (slug) dans le chemin d'un seul : ce fichier passe devant.
+    l = [("h", f"tests/t{i}_test.py", 1, "import pytest") for i in range(9)] + [("e", "taches/03-slug/test.py", 4, "from x import faire")]
+    r = classer(l, ["test", "slug"])
+    assert r[0][1] == "taches/03-slug/test.py", r
+    print("recherche : autotest réussi")
+
+
+if __name__ == "__main__":
+    if os.environ.get("HIBOU_AUTOTEST"):
+        autotest()
+    else:
+        ThreadingHTTPServer(("0.0.0.0", 8091), Recherche).serve_forever()
+PYRECH
+  # Conteneur à part (image de l'agent : git et Python), recréé si son programme ou ses réglages changent.
+  local empreinte; empreinte=$(cat /usr/local/lib/hibou/recherche.py "$env" | sha256sum | cut -c1-16)
+  if [[ "$(docker inspect -f '{{index .Config.Labels "hibou.empreinte"}}' hibou-recherche 2>/dev/null)" != "$empreinte" ]]; then
+    docker rm -f hibou-recherche >/dev/null 2>&1 || true
+    docker run -d --name hibou-recherche --restart unless-stopped --network hibou-forge_default --label "hibou.empreinte=$empreinte" \
+      --entrypoint python3 -u 1000:1000 --env-file "$env" \
+      -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+      -v /srv/forgejo/data/git/repositories:/depots:ro -v /usr/local/lib/hibou/recherche.py:/app/recherche.py:ro \
+      hibou/opencode:actuel /app/recherche.py >/dev/null || { note "Service de recherche non démarré."; return 0; }
+  fi
+  fait "Recherche dans le code et les tickets pour l'assistant du chat."
+}
+
 fichiers_comptes() {  # .env de forge (profils, fichiers compose) et fichiers vides des comptes créés dans Forgejo (N19)
   # Profils actifs à chaque « docker compose up », y compris au redémarrage.
   # COMPOSE_FILE : les instances des comptes créés dans Forgejo (N19) ne sont pas des orphelins pour --remove-orphans.
@@ -6732,6 +7043,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   jeton=$(curl -fsS "$u/auths/signup" -H 'Content-Type: application/json' -d "$ident" 2>/dev/null | jq -r .token) \
     || jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' -d "$ident" | jq -r .token) || return 1
   local h=(-H "Authorization: Bearer $jeton" -H 'Content-Type: application/json')
+  recherche_installer   # 0.13.0 : service de recherche (sa clé va dans l'outil ci-dessous)
   # Open WebUI 0.13 : sans autorisation, une ressource n’est visible que de l’administrateur (« Model not found » pour les autres).
   # Modèles de chat, outils et bases Hibou : lecture pour tous les comptes.
   local public='[{"principal_type":"user","principal_id":"*","permission":"read"}]'
@@ -6781,6 +7093,16 @@ amorcer_open_webui() {  # bundle jeton_redac
   curl -fsS "${h[@]}" "$u/tools/create" -d "$outil" >/dev/null 2>&1 \
     || curl -fsS "${h[@]}" "$u/tools/id/exporter_document/update" -d "$outil" >/dev/null || return 1
   curl -fsS "${h[@]}" "$u/tools/id/exporter_document/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
+  # Recherche dans le code et les tickets (0.13.0) : outil de Hibou, clé du service relue à chaque passage.
+  if [[ -f /srv/hibou/recherche.env ]]; then
+    outil=$(jq -n --rawfile c "$1/amorces/open-webui/rechercher_code.py" \
+      --argjson g "$public" '{id:"rechercher_code",name:"Rechercher dans le code et les tickets",content:$c,access_grants:$g,meta:{description:"Cherche dans le code des dépôts et dans les tickets de Forgejo."}}')
+    curl -fsS "${h[@]}" "$u/tools/create" -d "$outil" >/dev/null 2>&1 \
+      || curl -fsS "${h[@]}" "$u/tools/id/rechercher_code/update" -d "$outil" >/dev/null || return 1
+    curl -fsS "${h[@]}" "$u/tools/id/rechercher_code/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
+    jq -nc --arg c "$(sed -n 's/^CLE=//p' /srv/hibou/recherche.env)" '{url:"http://hibou-recherche:8091",cle:$c}' \
+      | curl -fsS "${h[@]}" "$u/tools/id/rechercher_code/valves/update" -d @- >/dev/null || return 1
+  fi
   # Boutons « PDF » et « Word » sous chaque réponse (action globale) : l’export ne dépend plus du modèle, qui n’appelle l’outil
   # qu’une fois sur trois environ (banc, 0.10.0). Ils réutilisent le code de l’outil exporter_document.
   fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_exporter.py" \
@@ -7117,6 +7439,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   outils_hibou='["gabarits","publier_forgejo","exporter_document"]'
   [[ "$actif" == true ]] && outils_hibou='["gabarits","publier_forgejo","exporter_document","creer_icone"]'
   [[ "$doc" == true ]] && outils_hibou=$(jq -c '. + ["documenter_outil"]' <<< "$outils_hibou")
+  [[ -f /srv/hibou/recherche.env ]] && outils_hibou=$(jq -c '. + ["rechercher_code"]' <<< "$outils_hibou")
   consigne="Tu es Hibou, l’assistant de l’équipe. Tu réponds en français, calme et précis, sans point d’exclamation ni émoji. Tu tutoies toujours la personne (« tu peux », « veux-tu »), jamais « vous » ni « votre ». Ne nomme jamais tes outils dans tes réponses.
 Quand un outil est nécessaire, appelle-le tout de suite, sans annoncer ce que tu vas faire : une réponse qui dit « je vais chercher » ou « je vais créer » sans appeler l’outil laisse la personne sans rien. Ne termine jamais ta réponse avant d’avoir obtenu le résultat de l’outil.
 
@@ -7135,6 +7458,8 @@ Selon la demande :
 - Icône ou pictogramme : appelle l’outil creer_icone avec le sujet traduit en anglais en quelques mots concrets (un seul objet, sans texte), puis affiche l’aperçu et donne les deux liens."
   [[ "$doc" == true ]] && consigne+="
 - Documenter un dépôt de code (« documente le dépôt X ») : appelle l’outil documenter_depot avec le nom du dépôt, puis donne le résultat et le lien de la pull request tels quels."
+  [[ -f /srv/hibou/recherche.env ]] && consigne+="
+- Où se trouve quelque chose dans le code, quel projet fait quoi, ticket existant sur un problème : appelle l’outil rechercher_code_et_tickets avec deux à quatre mots précis, puis réponds avec les liens donnés ; pour une question qui touche aussi la documentation, cherche aussi dans la base « Hibou · Documentation »."
   consigne+="
 - Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
   jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
@@ -7533,6 +7858,43 @@ assert a.duree_lisible(53) == "53 s" and a.duree_lisible(600) == "10 min"
 print("agent : autotest réussi")
 PY
   rm -rf "$ag"
+  # Mises à jour de dépendances (0.13.0) : versions stables seulement, tri numérique, lignes et commentaires gardés.
+  local dp; dp=$(mktemp -d)
+  sed -n "/^  cat > \/usr\/local\/lib\/hibou\/dependances.py <<'PYDEP'$/,/^PYDEP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp/dependances.py"
+  printf 'FORGEJO_TOKEN=x\nFORGEJO_ORG=hibou\n' > "$dp/env"
+  HIBOU_AGENT_ENV="$dp/env" python3 -I - "$dp/dependances.py" <<'PY' || erreur "Mises à jour de dépendances : versions mal comparées ou fichier abîmé."
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("d", sys.argv[1]); d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d)
+assert d.version("1.10.2") > d.version("1.9.9") and d.version("2.0rc1") is None and d.version("3.0.0.dev1") is None
+assert d.version("1.2.post1") > d.version("1.2")
+miroir = {"Requests": ["2.31.0", "2.34.2", "3.0.0b1"], "flask": ["3.1.0"], "jinja2": ["3.1.6"], "uvicorn": ["0.30.0"]}
+t = ("# dépendances\nRequests[socks]==2.31.0 ; python_version >= '3.10'  # réseau\nflask==3.1.0\njinja2>=3.0\n"
+     "uvicorn==0.29.0\n-r autre.txt\n")
+neuf, ch = d.a_mettre_a_jour(t, lambda n: miroir.get(n, []))
+assert ch == [("Requests", "2.31.0", "2.34.2"), ("uvicorn", "0.29.0", "0.30.0")], ch
+assert neuf == t.replace("Requests[socks]==2.31.0", "Requests[socks]==2.34.2").replace("uvicorn==0.29.0", "uvicorn==0.30.0"), neuf
+page = '<a href="https://f/api/packages/h/pypi/files/requests/2.34.2/requests-2.34.2-py3-none-any.whl#sha256=x">r</a>' \
+       '<a href="https://f/api/packages/h/pypi/files/requests/3.0.0rc1/requests-3.0.0rc1.tar.gz">r</a>'
+assert d.versions_miroir("Requests", lambda u: page) == ["2.34.2"] and "/simple/requests" in d.INDEX.format(org="h", nom=d.normaliser("Requests"))
+print("dependances : autotest réussi")
+PY
+  rm -rf "$dp"
+  # Recherche dans le code et les tickets (0.13.0) : mots utiles, classement, liens de l'outil du chat.
+  sed -n "/^  cat > \/usr\/local\/lib\/hibou\/recherche.py <<'PYRECH'$/,/^PYRECH$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' \
+    | HIBOU_AUTOTEST=1 python3 -I - || erreur "Recherche dans le code : mots ou classement incorrects."
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/rechercher_code.py" <<'PY' || erreur "Outil « Rechercher dans le code et les tickets » : liens incorrects."
+import importlib.util, sys, types
+sys.modules.setdefault("pydantic", types.SimpleNamespace(BaseModel=object, Field=lambda *a, **k: None))
+spec = importlib.util.spec_from_file_location("o", sys.argv[1]); o = importlib.util.module_from_spec(spec); spec.loader.exec_module(o)
+r = {"termes": ["sauvegarde"], "forge": "https://forge.x.lan/", "code": [{"depot": "infra", "chemin": "outils/sauver vm.sh",
+     "branche": "main", "lignes": [[12, "sauvegarde `x`"]]}], "tickets": [{"depot": "infra", "numero": 4, "titre": "Sauvegarde lente",
+     "etat": "closed", "lien": "https://forge.x.lan/hibou/infra/issues/4"}]}
+t = o.mettre_en_forme(r)
+assert "(https://forge.x.lan/hibou/infra/src/branch/main/outils/sauver%20vm.sh#L12)" in t and "l. 12 : `sauvegarde  x `" in t, t
+assert "#4 — Sauvegarde lente](https://forge.x.lan/hibou/infra/issues/4) (fermé)" in t, t
+assert "Aucun mot utile" in o.mettre_en_forme({"termes": []})
+print("recherche (outil) : autotest réussi")
+PY
   python3 -I - "$ICI_HIBOU/amorces/open-webui/documenter_outil.py" <<'PY' || erreur "Outil « Documenter un dépôt » de Hibou : résumé incorrect."
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("o", sys.argv[1]); o = importlib.util.module_from_spec(spec); spec.loader.exec_module(o)

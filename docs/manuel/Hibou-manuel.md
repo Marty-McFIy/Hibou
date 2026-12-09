@@ -567,6 +567,27 @@ Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente l
 administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
 services est sur `etat.<domaine>`.
 
+## Journal d’audit
+
+Forge tient un journal d’audit **sans contenu** : on y lit qui a fait quoi et quand, jamais ce qui a été écrit. Toutes les
+5 minutes, il note :
+
+- les connexions à Forgejo et les accès aux applications par la connexion unique (chat, OpenCode, Grafana), avec l’adresse ;
+- les échecs de connexion, comptés par adresse (au-delà de 20 en 5 minutes, alerte) ;
+- l’activité de Forgejo : push, pull requests ouvertes, approuvées, fusionnées (numéro seul, jamais le titre), dépôts créés ;
+- les droits : compte créé, supprimé ou désactivé, administrateur donné ou retiré, ajout ou retrait d’une équipe ;
+- l’usage du chat : nombre de réponses par personne et par modèle ;
+- les commandes `hibou` d’administration lancées sur les hôtes (mise à jour, restauration, reconstruction…).
+
+```bash
+hibou audit              # 7 derniers jours
+hibou audit 30 emma      # 30 jours, une personne
+```
+
+Le journal est dans `/srv/hibou/audit` sur forge, un fichier par mois, en **ajout seul** (`chattr +a` : rien ne s’efface ni
+ne se réécrit sans le retirer d’abord), gardé 12 mois (`HIBOU_AUDIT_MOIS` dans `config.env`). Il part avec la sauvegarde
+hors cluster et revient avec `hibou reconstruire`. Le diagnostic vérifie qu’il est tenu.
+
 # 11. Sauvegarde et restauration
 
 - **forge** est sauvegardée chaque nuit à 3 h (vzdump, mode snapshot, 7 jours et 4 semaines gardés) ; Forgejo est
@@ -828,6 +849,7 @@ le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable 
 | `hibou essai-restauration` | hôte de forge | restaure la dernière sauvegarde dans une VM isolée, la contrôle, la détruit |
 | `hibou hors-cluster [retirer]` | hôte de forge | sauvegarde chiffrée vers un Proxmox Backup Server hors cluster |
 | `hibou reconstruire` | hôte Proxmox | cluster perdu : refait forge depuis le PBS hors cluster |
+| `hibou audit [jours] [personne]` | hôte Proxmox ou forge | journal d’audit sans contenu (7 jours par défaut) |
 | `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer |
 | `hibou diagnostic` | hôte Proxmox | contrôle tout, rapport sans secret |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |

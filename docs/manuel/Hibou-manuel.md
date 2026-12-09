@@ -374,6 +374,15 @@ dit et propose d’écrire la page manquante.
 
 ![Réponse appuyée sur les guides de l’ANSSI](../captures/0.11.0/chat-securite.png)
 
+## Code et tickets
+
+Demande où se trouve quelque chose dans le code, quel projet fait quoi, ou s’il existe déjà un ticket sur un problème
+(« dans quel dépôt est le test de la fonction slug ? », « y a-t-il un ticket sur les accents mal retirés ? »). Hibou cherche
+dans la branche principale de tous les dépôts et dans les tickets de Forgejo, et répond avec des liens directs vers le fichier
+(à la bonne ligne) et vers les tickets. La recherche ne fait que lire ; la documentation reste dans sa propre base.
+
+![Question sur le code : Hibou donne le dépôt, le fichier et le lien](../captures/0.13.0/chat-recherche-code.png)
+
 ## Rédiger et exporter
 
 Demande le document en commençant par ce que tu veux : « Rédige une procédure pour… », « Écris une fiche technique sur… ».
@@ -508,7 +517,7 @@ Ouvre `https://code.<domaine>` (équipe `dev`) : tu arrives sur **ta** instance 
 L’agent lit ses consignes (hors ligne, miroir, règles de Forgejo), puis :
 
 1. crée le dépôt s’il n’existe pas (branche `main` protégée, `.gitignore`) ;
-2. travaille sur une branche `agent/<sujet>`, installe ce qu’il faut **par le miroir** et lance les tests ;
+2. travaille sur une branche `agent/<numéro>-<sujet>` (le numéro du ticket, s’il y en a un), installe ce qu’il faut **par le miroir** et lance les tests ;
 3. pousse et ouvre la pull request « Demandé par @<toi> » ; le relecteur commente, une personne fusionne.
 
 ![Une session de l’agent de code : dépôt créé, tests écrits, pull request ouverte](../captures/0.9.12/opencode.png)
@@ -516,12 +525,34 @@ L’agent lit ses consignes (hors ligne, miroir, règles de Forgejo), puis :
 Garde-fous : pas de push direct sur `main`, conteneur sans droits root, refus d’office de `sudo`, `apt` ou de
 l’affichage des secrets ; les autres commandes te sont soumises avant de s’exécuter.
 
+## Confier un ticket à l’agent
+
+Sans ouvrir OpenCode : pose l’étiquette **`hibou`** sur un ticket. Dans les 2 minutes, l’agent le prend
+(étiquette `hibou-en-cours`), travaille dans une instance à part et ouvre la pull request liée au ticket ; le ticket passe
+en `hibou-fait`, avec un commentaire qui donne le lien et la durée, ou en `hibou-echec` avec la raison. Seule l’équipe `dev`
+(ou un administrateur) peut confier un ticket : une étiquette posée par quelqu’un d’autre est retirée, avec un commentaire.
+
 ## Tests à chaque pull request
 
 Un projet créé par l’agent (ou dans Forgejo depuis le dépôt modèle `modele-projet`) lance ses tests à chaque pull request,
 sur le runner `hibou-ci` : `make test` s’il y a une cible `test`, sinon pytest (dossier `tests/`, fichiers `test_*.py` ou
 `*_test.py`) et `npm test`. Les dépendances viennent du miroir. Le relecteur commence son avis par le résultat
 (« **Tests** : tests réussis » ou « tests en échec ») et, en cas d’échec, par la cause probable tirée du journal des tests.
+
+Le relecteur donne ensuite un **résumé** de la pull request, puis ses remarques **en commentaires sur les lignes concernées**,
+chacune avec sa gravité (bloquant, important, mineur). Un push pendant une relecture est relu juste après.
+
+Un second job, **`securite`**, tourne sans Internet : `gitleaks` cherche les secrets oubliés (jetons, mots de passe, clés,
+masqués dans le journal) et `osv-scanner` les dépendances qui ont des failles connues, d’après la base de failles PyPI et npm
+apportée par le bundle (alerte si elle a plus de 60 jours : refais `telecharger` puis `mettre-a-jour forge`). L’agent lance
+aussi `gitleaks` avant d’ouvrir sa pull request.
+
+## Mises à jour de dépendances
+
+Chaque lundi, Hibou relit les `requirements*.txt` de chaque dépôt. Quand le miroir a une version stable plus récente d’un
+paquet figé (`paquet==version`), il ouvre la pull request « Mise à jour des dépendances », avec un tableau avant/après ; la
+CI dit si les tests et la sécurité passent, une personne décide. Tant qu’elle reste ouverte, cette pull request est tenue à
+jour au lieu d’en ouvrir une autre. Les versions viennent du miroir : pour en avoir de plus récentes, refais `telecharger`.
 
 ## Autocomplétion
 
@@ -539,7 +570,7 @@ Les chapitres 10 à 14 couvrent la supervision, les sauvegardes, les mises à jo
 
 # 10. Supervision et alertes
 
-Grafana (`supervision.<domaine>`) propose quatre tableaux Hibou.
+Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 
 ![« Vue d’ensemble » : machines, sauvegarde, cartes, disques, et en bas le bilan des derniers diagnostics et essais](../captures/0.11.0/supervision-vue-ensemble.png)
 
@@ -547,11 +578,14 @@ Grafana (`supervision.<domaine>`) propose quatre tableaux Hibou.
 
 ![« Évaluation des modèles » : taux de réussite et débit par serveur](../captures/0.9.14/supervision-evaluation.png)
 
+![« Agent de code » : tickets confiés à l’agent, dépendances, base de failles](../captures/0.13.0/supervision-agent.png)
+
 | Tableau | À regarder |
 | --- | --- |
 | Vue d’ensemble | machines joignables, âge de la dernière sauvegarde, température et mémoire des cartes, disques, processeurs ; derniers diagnostics et essais (échecs, âge en jours), contrôles à regarder (vide quand tout est passé) |
 | LLM en direct | file d’attente, contexte utilisé, tokens par seconde, attente et usage par personne |
 | Évaluation | notes et débit de chaque modèle, évolution |
+| Agent de code | tickets confiés à l’agent (faits, en échec, refusés), durée moyenne, part de réussite ; mises à jour de dépendances en attente ; âge de la base de failles |
 | Qualité des réponses | part de 👍 par modèle, avis donnés, raisons des 👎, part des réponses notées, évolution sur 7 jours |
 
 **Qualité des réponses.** Sous chaque réponse du chat, 👍 ou 👎 (avec une raison au choix) : Hibou relève ces avis toutes
@@ -563,7 +597,7 @@ Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillé
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les
 sauvegardes et les alertes (ntfy) ; `hibou semaine --afficher` sur forge le montre à l’écran.
 
-Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, réponses mal notées, contrôle en échec…) arrivent aux
+Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, réponses mal notées, contrôle en échec, base de failles ancienne…) arrivent aux
 administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
 services est sur `etat.<domaine>`.
 

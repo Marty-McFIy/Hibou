@@ -4580,6 +4580,7 @@ EOF
     saute comptes || configurer "$b"
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
+  minuterie documentation hibou-import import_documents_installer
   agent_etiquette
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent > /srv/supervision/grafana/dashboards/agent.json
   ! composant ci || dependances_installer
@@ -6851,6 +6852,304 @@ PYRECH
   fait "Recherche dans le code et les tickets pour l'assistant du chat."
 }
 
+import_documents_installer() {  # 0.14.0 : import en masse (dépôt hibou-import → une pull request par document dans hibou-docs)
+  composant documentation || return 0
+  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
+  [[ -f "$env" ]] || { note "Import en masse : jeton de rédaction absent (inventaire vivant non installé)."; return 0; }
+  # Dépôt de dépôt : privé, non protégé (on y glisse des fichiers par « Téléverser un fichier »), équipes doc et dev en écriture.
+  if ! api GET /repos/hibou/hibou-import >/dev/null 2>&1; then
+    api POST /orgs/hibou/repos '{"name":"hibou-import","private":true,"auto_init":true,"default_branch":"main","description":"Dépose ici des documents Word, PDF ou draw.io : Hibou en fait une pull request par document dans hibou-docs."}' >/dev/null \
+      || { note "Import en masse : dépôt hibou-import non créé."; return 0; }
+    local lis sha; lis=$(base64 -w0 <<'MD'
+# Importer des documents dans la documentation
+
+Glisse ici tes documents (bouton **Ajouter un fichier → Téléverser un fichier**) : Word (`.docx`), PowerPoint (`.pptx`),
+PDF avec du texte, schémas draw.io (`.drawio`), Markdown ou texte. Un sous-dossier par thème si tu veux.
+
+Toutes les 5 minutes, Hibou prend les nouveaux fichiers, choisit le gabarit le plus proche (procédure, fiche technique,
+guide utilisateur, architecture, note de décision), reprend le contenu fidèlement et ouvre **une pull request par document**
+dans `hibou-docs`. Ce qui manque est marqué « À compléter ». Le fichier d'origine passe dans `traites/` (le lien de sa pull
+request est dans l'historique), ou dans `en-echec/` avec la raison (PDF scanné : joins-le dans le chat, qui lit les images).
+MD
+)
+    sha=$(api GET /repos/hibou/hibou-import/contents/README.md 2>/dev/null | jq -r '.sha // empty')
+    api PUT /repos/hibou/hibou-import/contents/README.md "$(jq -nc --arg c "$lis" --arg s "$sha" '{content:$c,message:"Mode d’emploi",sha:$s}')" >/dev/null 2>&1 || true
+  fi
+  api PUT /repos/hibou/hibou-import/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
+  grep -q '^DEPOT_IMPORT=' "$env" || echo 'DEPOT_IMPORT=hibou/hibou-import' >> "$env"
+  cat > /usr/local/lib/hibou/import.py <<'PYIMP'
+# Hibou : import en masse (0.14.0). Lancé toutes les 5 minutes dans le conteneur Open WebUI par hibou-import.
+# Fichiers nouveaux de hibou-import (hors traites/ et en-echec/) → texte → gabarit le plus proche → document réécrit par le
+# modèle de rédaction (réglages de « Documenter un dépôt ») → une pull request par document dans hibou-docs.
+import asyncio, base64, datetime, inspect, io, os, re, sys, types, unicodedata
+import requests
+
+FORGE = os.environ.get("FORGE_URL", "").rstrip("/")
+H = {"Authorization": f"token {os.environ.get('JETON', '')}"}
+DOCS = os.environ.get("DEPOT_DOCS", "hibou/hibou-docs")
+IMPORT = os.environ.get("DEPOT_IMPORT", "hibou/hibou-import")
+MAX = int(os.environ.get("IMPORT_PAR_PASSAGE", "3"))
+EXT = (".docx", ".pdf", ".drawio", ".dio", ".drawio.xml", ".md", ".txt", ".pptx")
+TYPES = {"procedure": ("procedures", "Procédure"), "fiche-technique": ("fiches-techniques", "Fiche technique"),
+         "guide-utilisateur": ("guides", "Guide utilisateur"), "architecture": ("architecture", "Architecture"),
+         "decision": ("decisions", "Note de décision")}
+INDICES = [  # (motif sur nom + début du texte normalisés, type) : le plus précis d'abord
+    (r"note-de-decision|decision|adr-|arbitrage", "decision"),
+    (r"architecture|schema-(reseau|du-si)|topologie|vlan|infrastructure", "architecture"),
+    (r"guide|manuel-utilisateur|mode-d-emploi|tutoriel|pas-a-pas-utilisateur", "guide-utilisateur"),
+    (r"fiche-technique|fiche-serveur|fiche-application|caracteristiques|inventaire-materiel", "fiche-technique"),
+    (r"procedure|mode-operatoire|redemarr|sauvegarde|restaur|installation|mise-a-jour|etapes", "procedure"),
+]
+
+
+def normaliser(t):
+    t = unicodedata.normalize("NFKD", (t or "").lower().replace("’", "-").replace("'", "-")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")
+
+
+def a_traiter(chemins):
+    """Fichiers à importer : extension connue, hors traites/, en-echec/, README. Fonction pure, testée par autotest."""
+    return sorted(c for c in chemins if c.lower().endswith(EXT) and not re.match(r"(traites|en-echec)/", c)
+                  and c.rsplit("/", 1)[-1].lower() not in ("readme.md", "lisezmoi.md"))
+
+
+def deviner_type(nom, texte):
+    """Type de gabarit d'après le nom du fichier puis le début du texte, ou None. Fonction pure, testée par autotest."""
+    for source in (normaliser(nom.rsplit("/", 1)[-1].rsplit(".", 1)[0]), normaliser(texte[:1500])):
+        for motif, t in INDICES:
+            if re.search(motif, source):
+                return t
+    return None
+
+
+def docx_en_markdown(donnees):
+    """Word → Markdown : titres (styles Titre/Heading n), listes, tableaux. python-docx."""
+    import docx
+    d, lignes = docx.Document(io.BytesIO(donnees)), []
+    corps = d.element.body
+    paras = {p._p: p for p in d.paragraphs}
+    tables = {t._tbl: t for t in d.tables}
+    for el in corps.iterchildren():
+        if el in paras:
+            p = paras[el]; t = p.text.strip(); st = (p.style.name or "").lower() if p.style is not None else ""
+            if not t:
+                continue
+            n = re.search(r"(heading|titre)\s*(\d)", st)
+            if st in ("title", "titre"):
+                lignes.append(f"# {t}")
+            elif n:
+                lignes.append("#" * min(6, int(n.group(2)) + 1) + " " + t)
+            elif "list" in st or "liste" in st:
+                lignes.append(f"- {t}")
+            else:
+                lignes.append(t)
+        elif el in tables:
+            rangs = [[c.text.strip().replace("\n", " ").replace("|", "/") for c in r.cells] for r in tables[el].rows]
+            if rangs:
+                lignes.append("| " + " | ".join(rangs[0]) + " |")
+                lignes.append("|" + " --- |" * len(rangs[0]))
+                lignes += ["| " + " | ".join(r) + " |" for r in rangs[1:]]
+    return "\n\n".join(lignes)
+
+
+def extraire(nom, donnees):
+    """(texte, type imposé ou None, raison d'échec ou None)."""
+    n = nom.lower()
+    if n.endswith(".docx"):
+        return docx_en_markdown(donnees), None, None
+    if n.endswith(".pptx"):
+        import pptx
+        diapos = pptx.Presentation(io.BytesIO(donnees)).slides
+        return "\n\n".join(f"## Diapositive {i}\n\n" + "\n".join(s.text_frame.text for s in d.shapes if s.has_text_frame)
+                           for i, d in enumerate(diapos, 1)), None, None
+    if n.endswith(".pdf"):
+        import pypdf
+        t = "\n\n".join((p.extract_text() or "") for p in pypdf.PdfReader(io.BytesIO(donnees)).pages)
+        if len(t.strip()) < 200:
+            return "", None, "PDF sans texte (scanné) : joins-le dans le chat, qui lit les images, puis publie le résultat."
+        return t, None, None
+    texte = donnees.decode("utf-8", "replace")
+    if n.endswith((".drawio", ".dio", ".drawio.xml")) or "<mxfile" in texte[:500]:
+        mod = fonction("importer_drawio")
+        if not mod:
+            return "", None, "Lecteur draw.io absent (hibou mettre-a-jour forge)."
+        pages = mod.lire(texte)
+        if not any(p["elements"] for p in pages):
+            return "", None, "Schéma draw.io vide ou illisible."
+        return ("Contenu du schéma :\n" + mod.decrire(pages) + "\n\nSchémas Mermaid (à reprendre tels quels) :\n\n" +
+                "\n\n".join(f"Page « {p['nom']} » :\n```mermaid\n{mod.mermaid(p)}\n```" for p in pages if p["elements"])), "architecture", None
+    return texte, None, None
+
+
+def api(m, p, **kw):
+    r = requests.request(m, f"{FORGE}/api/v1{p}", headers=H, timeout=120, **kw)
+    r.raise_for_status()
+    return r.json() if r.content else {}
+
+
+def fonction(ident):
+    from open_webui.models.functions import Functions
+    async def lire():
+        f = Functions.get_function_by_id(ident); f = await f if inspect.isawaitable(f) else f
+        v = Functions.get_function_valves_by_id(ident); v = await v if inspect.isawaitable(v) else v
+        return f, v or {}
+    f, v = asyncio.run(lire())
+    if not f:
+        return None
+    mod = types.ModuleType(f"hibou_{ident}")
+    exec(compile(f.content, ident, "exec"), mod.__dict__)
+    mod.VALVES = v
+    return mod
+
+
+def modele(doc, systeme, demande, max_tokens=6144):
+    v = doc.VALVES
+    r = requests.post(f"{v['llm_url'].rstrip('/')}/chat/completions", timeout=1800, headers={"Authorization": f"Bearer {v['cle']}"},
+                      json={"model": v["modele"], "temperature": 0.2, "max_tokens": max_tokens,
+                            "chat_template_kwargs": {"enable_thinking": False},
+                            "messages": [{"role": "system", "content": systeme}, {"role": "user", "content": demande}]})
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"].get("content") or ""
+
+
+def ranger(chemin, sous, message, raison=None):
+    """Déplace le fichier d'origine dans traites/ ou en-echec/ (un seul commit), avec la raison à côté en cas d'échec."""
+    c = api("GET", f"/repos/{IMPORT}/contents/{requests.utils.quote(chemin)}?ref=main")
+    nom = chemin.rsplit("/", 1)[-1]
+    cible = f"{sous}/{datetime.date.today().isoformat()}-{nom}"
+    ops = [{"operation": "delete", "path": chemin, "sha": c["sha"]},
+           {"operation": "create", "path": cible, "content": c["content"].replace("\n", "")}]
+    if raison:
+        ops.append({"operation": "create", "path": cible + ".raison.txt", "content": base64.b64encode((raison + "\n").encode()).decode()})
+    api("POST", f"/repos/{IMPORT}/contents", json={"branch": "main", "message": message, "files": ops})
+
+
+def importer(chemin, doc, publier):
+    brut = requests.get(f"{FORGE}/api/v1/repos/{IMPORT}/raw/{requests.utils.quote(chemin)}?ref=main", headers=H, timeout=120)
+    brut.raise_for_status()
+    texte, impose, raison = extraire(chemin, brut.content)
+    if raison:
+        return None, raison
+    texte = texte.strip()[:40000]
+    type_doc = impose or deviner_type(chemin, texte)
+    if not type_doc:
+        rep = normaliser(modele(doc, "Tu classes des documents. Réponds par un seul mot parmi : procedure, fiche-technique, "
+                                     "guide-utilisateur, architecture, decision.", f"Fichier : {chemin}\n\n{texte[:4000]}", 20))
+        type_doc = next((t for t in TYPES if t in rep), "procedure")
+    dossier, libelle = TYPES[type_doc]
+    gabarit = base64.b64decode(api("GET", f"/repos/{DOCS}/contents/templates/{type_doc}.md").get("content") or "").decode()
+    consigne = ("Tu es rédacteur technique. Tu reprends un document existant dans le gabarit de l'équipe, en français, de façon "
+                "claire et impersonnelle. Règles : reprends fidèlement tout le contenu utile (étapes, commandes, valeurs, tableaux), "
+                "sans rien ajouter ni inventer ; range-le dans les sections du gabarit, dans l'ordre, en titres de niveau 2 (##) ; "
+                "ce qui ne va nulle part va dans la section la plus proche ; une section sans contenu s'écrit « À compléter : » avec ce "
+                "qu'il faut préciser ; commandes et chemins entre accents graves ; reprends tels quels les schémas Mermaid fournis. "
+                "Commence par une ligne « TITRE: <titre court du document> », puis le document seul, sans en-tête YAML ni titre de niveau 1.")
+    if impose == "architecture":   # schéma draw.io : le contenu est une liste d'éléments et de liens, à décrire
+        consigne += (" Le document d'origine est un schéma : décris chaque regroupement (réseau, site, cluster) et le rôle de chaque "
+                     "élément d'après son nom dans « Composants », chaque lien et son protocole dans « Flux », le cloisonnement "
+                     "visible (VLAN, pare-feu) dans « Sécurité ». Seul ce que le schéma ne dit pas (adresses, versions, "
+                     "responsables, contexte, décisions) s'écrit « À compléter : ».")
+    corps = modele(doc, consigne, f"Gabarit ({libelle}) :\n\n{gabarit}\n\nDocument d'origine ({chemin}) :\n\n{texte}")
+    m = re.match(r"\s*TITRE\s*:\s*(.+)\n", corps)
+    titre = (m.group(1).strip().strip("*#").strip() if m else "") or chemin.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    corps = corps[m.end():] if m else corps
+    contenu = publier.normaliser(doc.assembler(type_doc, titre, corps, doc.sections(gabarit), f"import:{chemin}",
+                                              datetime.date.today().isoformat()))
+    cible = f"docs/{dossier}/{normaliser(titre)[:60] or 'document'}.md"
+    branche = f"redaction/import/{normaliser(chemin.rsplit('/', 1)[-1])[:40]}-" + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+    api("POST", f"/repos/{DOCS}/branches", json={"new_branch_name": branche, "old_branch_name": "main"})
+    try:
+        sha = api("GET", f"/repos/{DOCS}/contents/{cible}?ref=main").get("sha")
+    except requests.HTTPError:
+        sha = None
+    donnees = {"branch": branche, "message": f"Import : {chemin}", "content": base64.b64encode(contenu.encode()).decode()}
+    api("PUT" if sha else "POST", f"/repos/{DOCS}/contents/{cible}", json={**donnees, **({"sha": sha} if sha else {})})
+    manque = contenu.count("À compléter")
+    pr = api("POST", f"/repos/{DOCS}/pulls", json={
+        "head": branche, "base": "main", "title": f"Import : {titre}",
+        "body": f"Repris par Hibou depuis `{chemin}` (dépôt {IMPORT}) dans le gabarit **{libelle}**"
+                f"{' (imposé : schéma draw.io)' if impose else ''}.\n\n{manque} point(s) « À compléter ». Compare avec "
+                f"l'original (dans `traites/` de {IMPORT}) avant de fusionner : rien ne doit manquer ni être inventé."
+                + ("\n\nUn document du même nom existe déjà : cette pull request le remplace." if sha else "")})
+    return pr, None
+
+
+def main():
+    if not FORGE or not os.environ.get("JETON"):
+        print("BILAN importes=0 echecs=0 attente=0"); return 0
+    arbre = api("GET", f"/repos/{IMPORT}/git/trees/main?recursive=true&per_page=10000").get("tree", [])
+    fichiers = a_traiter([e["path"] for e in arbre if e.get("type") == "blob"])
+    if not fichiers:
+        print("BILAN importes=0 echecs=0 attente=0"); return 0
+    doc, publier = fonction("documenter_depot"), None
+    from open_webui.models.tools import Tools
+    async def outil():
+        o = Tools.get_tool_by_id("publier_forgejo"); return await o if inspect.isawaitable(o) else o
+    o = asyncio.run(outil())
+    if o:
+        publier = types.ModuleType("hibou_publier"); exec(compile(o.content, "publier_forgejo", "exec"), publier.__dict__)
+    if not doc or not publier or not doc.VALVES.get("llm_url"):
+        print("Import : « Documenter un dépôt » ou « Publier dans Forgejo » non réglé."); print("BILAN importes=0 echecs=0 attente=%d" % len(fichiers)); return 1
+    ok = ko = 0
+    for chemin in fichiers[:MAX]:
+        try:
+            pr, raison = importer(chemin, doc, publier)
+        except Exception as x:  # noqa: BLE001
+            pr, raison = None, f"Erreur pendant l'import ({x.__class__.__name__}) : réessaie en remettant le fichier à la racine."
+        if pr:
+            ranger(chemin, "traites", f"Importé : {pr.get('html_url')}"); ok += 1
+            print(f"{chemin} → {pr.get('html_url')}")
+        else:
+            ranger(chemin, "en-echec", f"Import impossible : {raison}", raison); ko += 1
+            print(f"{chemin} : {raison}")
+    print(f"BILAN importes={ok} echecs={ko} attente={max(0, len(fichiers) - MAX)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+PYIMP
+  cat > /usr/local/bin/hibou-import <<'SH'
+#!/bin/bash
+# Hibou : import en masse depuis hibou-import, dans le conteneur Open WebUI ; bilan pour Prometheus.
+set -euo pipefail
+# Clé d'Open WebUI lue dans son fichier, dans le conteneur (la variable y est vide : start.sh la lit au démarrage).
+r=$(docker exec -i --env-file /srv/hibou/inventaire.env hibou-forge-open-webui-1 sh -c \
+  'WEBUI_SECRET_KEY="$(cat /app/backend/data/.webui_secret_key 2>/dev/null)" exec python3 - "$@"' sh "$@" \
+  < /usr/local/lib/hibou/import.py 2>&1 | grep -v ' | INFO ' ) || { echo "$r"; exit 1; }
+echo "$r"
+b=$(grep '^BILAN ' <<< "$r" | tail -1)
+[ -n "$b" ] || exit 1
+v() { sed -n "s/.* $1=\([0-9]*\).*/\1/p" <<< "$b"; }
+m=/srv/supervision/metriques/import.prom
+avant() { sed -n "s/^$1 //p" "$m" 2>/dev/null || true; }
+ai=$(avant hibou_import_importes_total); ae=$(avant hibou_import_echecs_total)
+i=$(( ${ai:-0} + $(v importes) )); e=$(( ${ae:-0} + $(v echecs) ))
+printf 'hibou_import_timestamp %s\nhibou_import_attente %s\nhibou_import_importes_total %s\nhibou_import_echecs_total %s\n' \
+  "$(date +%s)" "$(v attente)" "$i" "$e" > "$m.tmp" && mv "$m.tmp" "$m"
+SH
+  chmod 755 /usr/local/bin/hibou-import
+  cat > /etc/systemd/system/hibou-import.service <<'U'
+[Unit]
+Description=Hibou : import en masse de documents (hibou-import → hibou-docs)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n /run/hibou-import.lock /usr/local/bin/hibou-import
+U
+  cat > /etc/systemd/system/hibou-import.timer <<'U'
+[Unit]
+Description=Hibou : import en masse toutes les 5 minutes
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-import.timer >/dev/null 2>&1
+  fait "Import en masse : documents déposés dans hibou-import → une pull request par document dans hibou-docs (toutes les 5 minutes)."
+}
+
 fichiers_comptes() {  # .env de forge (profils, fichiers compose) et fichiers vides des comptes créés dans Forgejo (N19)
   # Profils actifs à chaque « docker compose up », y compris au redémarrage.
   # COMPOSE_FILE : les instances des comptes créés dans Forgejo (N19) ne sont pas des orphelins pour --remove-orphans.
@@ -7622,6 +7921,8 @@ g = "---\nmodele: fiche-technique\nsections: [\"Résumé\", \"Caractéristiques\
 assert d.sections(g) == ["Résumé", "Caractéristiques"]
 doc = d.assembler("fiche-technique", "Fiche technique : x", "```markdown\n# X\n\n## Résumé\n\nTexte <!-- c -->.\n```", d.sections(g))
 assert doc.startswith("---\nmodele: fiche-technique\ntitre: \"Fiche technique : x\"\n---\n\n# Fiche technique : x\n\n## Résumé\n\nTexte.") and "## Caractéristiques\n\nÀ compléter." in doc and "<!--" not in doc, doc
+doc2 = d.assembler("architecture", "A", "## Vue d'ensemble\n\nx", ["Vue d’ensemble", "Flux"])
+assert doc2.count("Vue d") == 1 and "## Vue d’ensemble\n" in doc2 and "## Flux\n\nÀ compléter." in doc2, doc2
 doc = d.assembler("fiche-technique", "T", "## Résumé\n\nx", ["Résumé"], "hibou/x@abc123", "2026-12-08")
 assert doc.startswith("---\nmodele: fiche-technique\ntitre: \"T\"\nsource: hibou/x@abc123\ndocumente_le: 2026-12-08\n---\n"), doc
 ancien = "---\nmodele: fiche-technique\ntitre: T\nresponsable: emma\nrevue: 2027-03-01\nsource: hibou/x@old\n---\n\n# T\n"
@@ -7777,6 +8078,45 @@ t = json.load(open(sys.argv[1], encoding="utf-8"))
 assert len(t) > 300 and all(isinstance(v, str) and v for v in t.values())
 reste = [v for v in t.values() if re.search(r"\b(vous|votre|vos|veuillez)\b", v, re.I)]
 assert not reste, reste[:3]
+PY
+  # Import en masse (0.14.0) : fichiers retenus, type deviné, Word → Markdown (titres, listes, tableaux).
+  sed -n "/^  cat > \/usr\/local\/lib\/hibou\/import.py <<'PYIMP'$/,/^PYIMP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "${TMPDIR:-/tmp}/hibou-import-autotest.py"
+  python3 -I - "${TMPDIR:-/tmp}/hibou-import-autotest.py" <<'PY' || erreur "Import en masse : fichiers ou types mal reconnus."
+import importlib.util, io, sys
+s = importlib.util.spec_from_file_location("i", sys.argv[1]); i = importlib.util.module_from_spec(s); s.loader.exec_module(i)
+assert i.a_traiter(["README.md", "a.docx", "x/b.PDF", "traites/2026-12-09-c.docx", "en-echec/d.pdf", "e.exe", "s.drawio"]) == \
+    ["a.docx", "s.drawio", "x/b.PDF"], i.a_traiter(["a.docx"])
+assert i.deviner_type("Procédure redémarrage serveur.docx", "") == "procedure"
+assert i.deviner_type("doc1.docx", "Note de décision : choix de la solution de sauvegarde") == "decision"
+assert i.deviner_type("Schéma réseau du SI.pdf", "") == "architecture" and i.deviner_type("notes.txt", "bonjour") is None
+try:
+    import docx
+except ImportError:
+    docx = None
+if docx:
+    d = docx.Document(); d.add_heading("Redémarrer le serveur", 1); d.add_paragraph("Se connecter en SSH.")
+    d.add_paragraph("vérifier les disques", style="List Bullet"); t = d.add_table(rows=2, cols=2)
+    t.cell(0, 0).text, t.cell(0, 1).text, t.cell(1, 0).text, t.cell(1, 1).text = "Étape", "Durée", "Arrêt", "5 min"
+    b = io.BytesIO(); d.save(b)
+    md = i.docx_en_markdown(b.getvalue())
+    assert "## Redémarrer le serveur" in md and "- vérifier les disques" in md and "| Arrêt | 5 min |" in md, md
+print("import : autotest réussi")
+PY
+  rm -f "${TMPDIR:-/tmp}/hibou-import-autotest.py"
+  # Mise en forme avant publication : règles du runner (blocs de code, adresses ; 0.14.0 : listes et titres).
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/publier_forgejo.py" <<'PY' || erreur "Publication : mise en forme Markdown incorrecte."
+import importlib.util, sys, types
+sys.modules.setdefault("pydantic", types.SimpleNamespace(BaseModel=object, Field=lambda *a, **k: None))
+sys.modules.setdefault("requests", types.SimpleNamespace())
+s = importlib.util.spec_from_file_location("p", sys.argv[1]); p = importlib.util.module_from_spec(s); s.loader.exec_module(p)
+t = ("## Composants\n### Pare-feu\nVoir https://x.lan/a.\n*   **DC01** : x\n    *   **pve-01** : y\n\nSuite.\n"
+     "1. Étape\n   - détail\n```\n*   pas touché\n```\n")
+r = p.normaliser(t)
+attendu = ("## Composants\n\n### Pare-feu\n\nVoir <https://x.lan/a>.\n\n- **DC01** : x\n  - **pve-01** : y\n\nSuite.\n\n"
+           "1. Étape\n   - détail\n\n   ```text\n   *   pas touché\n   ```\n")
+assert r == attendu, repr(r)
+assert p.normaliser("- a\n\nTexte\n") == "- a\n\nTexte\n" and "\n\n\n" not in p.normaliser("- a\n\n\nb\n")
+print("publication : autotest réussi")
 PY
   # Import draw.io (0.14.0) : page non compressée et compressée, objet à libellé, libellé posé sur un lien, groupes imbriqués.
   python3 -I - "$ICI_HIBOU/amorces/open-webui/importer_drawio.py" <<'PY' || erreur "Import draw.io : schéma mal lu."

@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.12.0"
+version: "0.13.0"
 date: "06/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.12.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.13.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.12.0.tar.gz.sha256
-tar xzf hibou-0.12.0.tar.gz && cd hibou-0.12.0
+sha256sum -c hibou-0.13.0.tar.gz.sha256
+tar xzf hibou-0.13.0.tar.gz && cd hibou-0.13.0
 ./hibou autotest
 ```
 

@@ -1740,3 +1740,36 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - `forgejo-nouveau-depot` tentait de protéger `main` d'un dépôt qu'il ne créait pas (403, « main n'a pas pu être protégée ») ;
   un petit modèle en concluait que le clone avait échoué. Protection seulement à la création ; dépôt existant → tickets ouverts
   affichés. Preuve : essai 26/26, agent : PR liée au ticket.
+
+# 0.13.0 — Hibou dev (09/12/2026)
+
+### N44 — Confier un ticket à l’agent par l’étiquette « hibou »
+- Étiquettes `hibou`, `hibou-en-cours`, `hibou-fait`, `hibou-echec` ; toutes les 2 minutes, forge traite les tickets étiquetés
+  dans une instance OpenCode à part, PR liée au ticket ; équipe `dev` ou administrateur seulement (étiquette retirée sinon).
+  Preuve : PR en 53 s ; refus pour une personne hors `dev` ; cas d’échec ; aucune instance laissée.
+
+### N45 — Relecteur en ligne
+- Résumé, commentaires sur les lignes (diff numéroté pour des numéros justes), gravité ; push pendant une relecture relu ensuite,
+  sha déjà relu ignoré. Preuve : commentaires sur les bonnes lignes, file de push.
+
+### N46 — CI de sécurité hors ligne
+- gitleaks 8.30.1 et osv-scanner 2.7.1 (empreintes officielles vérifiées) dans l’image de l’agent et de la CI ; bases OSV PyPI
+  et npm dans le bundle ; job `securite` ; alerte `BaseFaillesAncienne` (> 60 jours). Preuve : faux jeton trouvé et masqué,
+  Jinja2 2.10 → 6 failles ; cas propre réussi.
+
+### B149 — Dépendances Python impossibles à installer dans la CI
+- Le conteneur de CI ne connaissait pas l’autorité de Hibou, puis pip demandait un mot de passe. Autorité montée et adresse
+  authentifiée du miroir. Preuve : Jinja2 3.1.6 installée depuis le miroir, tests et sécurité réussis.
+
+### N47 — Mises à jour de dépendances depuis le miroir
+- Chaque lundi, `requirements*.txt` des dépôts : version stable plus récente dans le miroir → PR « Mise à jour des
+  dépendances », tenue à jour tant qu’elle reste ouverte. Preuve : `requests` 2.31.0 → 2.34.2, commentaire gardé, une seule PR
+  après deux passages, CI réussie.
+
+### N48 — Code et tickets dans le chat
+- Service de recherche en lecture seule sur forge (`git grep` sur la branche principale, tickets par l’API), outil du chat et
+  filtre qui lance la recherche quand la question porte sur le code ou les tickets (le petit modèle n’appelait l’outil que 2 fois
+  sur 5). Classement : un mot rare pèse plus qu’un mot banal. Preuve : 6 réponses justes sur 6, liens directs.
+
+### N49 — Tableau « Hibou · Agent de code »
+- Tickets confiés (faits, échecs, refus), durée, réussite ; dépendances en attente ; âge de la base de failles.

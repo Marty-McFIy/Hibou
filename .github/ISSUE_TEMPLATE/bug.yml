@@ -19,7 +19,7 @@ body:
     attributes:
       label: Version de Hibou
       description: Affichée en tête de `./hibou`, ou `VERSION_HIBOU` dans le script.
-      placeholder: "0.12.0"
+      placeholder: "0.13.0"
     validations:
       required: true
   - type: textarea

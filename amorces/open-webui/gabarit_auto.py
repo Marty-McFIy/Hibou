@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.5.0
+version: 0.5.1
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (banc, 0.10.0) : il annonçait
@@ -174,6 +174,7 @@ class Filter:
         module = types.ModuleType("hibou_gabarits")
         exec(compile(outil.content, "gabarits", "exec"), module.__dict__)
         gabarit = module.Tools().gabarit(type_doc)
+        gabarit = await gabarit if inspect.isawaitable(gabarit) else gabarit   # 0.14.0 : lu en direct dans hibou-docs
         if gabarit.startswith("Type inconnu"):
             return body
         # Ajouté à la fin du message de la personne (un second message système serait refusé par le modèle de conversation de Qwen).

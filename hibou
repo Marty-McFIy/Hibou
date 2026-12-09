@@ -7477,6 +7477,13 @@ amorcer_open_webui() {  # bundle jeton_redac
   curl -fsS "${h[@]}" "$u/tools/id/gabarits/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
   # Gabarit joint d’office quand on demande de rédiger un type de document connu (filtre rattaché au seul modèle « Hibou ») :
   # le 9B oubliait une fois sur trois d’appeler l’outil.
+  # Import des schémas draw.io (0.14.0) : fichier joint lu, transmis en texte et en Mermaid avec le gabarit « architecture ».
+  local fn_d etat_d; fn_d=$(jq -n --rawfile c "$1/amorces/open-webui/importer_drawio.py" \
+    '{id:"importer_drawio",name:"Importer un schéma draw.io",content:$c,meta:{description:"Lit un schéma draw.io joint et en tire une page d’architecture."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_d" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/importer_drawio/update" -d "$fn_d" >/dev/null || return 1
+  etat_d=$(curl -fsS "${h[@]}" "$u/functions/id/importer_drawio")
+  [[ "$(jq -r .is_active <<< "$etat_d")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/importer_drawio/toggle" >/dev/null || return 1
   local fn_g etat_g; fn_g=$(jq -n --rawfile c "$1/amorces/open-webui/gabarit_auto.py" \
     '{id:"gabarit_auto",name:"Gabarit automatique",content:$c,meta:{description:"Joint le gabarit quand on demande de rédiger un document."}}')
   curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_g" >/dev/null 2>&1 \
@@ -7513,7 +7520,7 @@ Selon la demande :
 - Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
   jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
     meta:{description:"L’assistant de l’équipe : rédige et publie la documentation, répond avec ses sources, exporte des fichiers.",
-      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["gabarit_auto"],capabilities:{citations:true},
+      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["importer_drawio","gabarit_auto"],capabilities:{citations:true},
       suggestion_prompts:null},
     params:{system:$s,temperature:0.3,function_calling:"native"},is_active:true}' | modele_owui || return 1
   # Modèle par défaut et premier de la liste (réglage gardé en base : la variable DEFAULT_MODELS ne vaut que pour une base neuve).
@@ -7770,6 +7777,32 @@ t = json.load(open(sys.argv[1], encoding="utf-8"))
 assert len(t) > 300 and all(isinstance(v, str) and v for v in t.values())
 reste = [v for v in t.values() if re.search(r"\b(vous|votre|vos|veuillez)\b", v, re.I)]
 assert not reste, reste[:3]
+PY
+  # Import draw.io (0.14.0) : page non compressée et compressée, objet à libellé, libellé posé sur un lien, groupes imbriqués.
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/importer_drawio.py" <<'PY' || erreur "Import draw.io : schéma mal lu."
+import base64, importlib.util, sys, urllib.parse, zlib
+s = importlib.util.spec_from_file_location("d", sys.argv[1]); d = importlib.util.module_from_spec(s); s.loader.exec_module(d)
+p1 = ('<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+      '<mxCell id="v" value="VLAN 10" style="swimlane;" vertex="1" parent="1"/>'
+      '<mxCell id="g" value="Cluster" style="group" vertex="1" parent="v"/><mxCell id="n" value="pve-01" vertex="1" parent="g"/>'
+      '<UserObject label="SRV&lt;br&gt;FICHIERS" id="fs"><mxCell style="shape=mxgraph.cisco.servers.fileserver;" vertex="1" parent="v"/></UserObject>'
+      '<mxCell id="pc" value="Postes" vertex="1" parent="1"/><mxCell id="e" edge="1" source="pc" target="fs" parent="1"/>'
+      '<mxCell id="el" value="SMB" style="edgeLabel;" vertex="1" parent="e"/></root></mxGraphModel>')
+c = zlib.compressobj(9, zlib.DEFLATED, -15)
+p2 = base64.b64encode(c.compress(urllib.parse.quote('<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+     '<mxCell id="a" value="Internet" vertex="1" parent="1"/><mxCell id="b" value="Routeur" vertex="1" parent="1"/>'
+     '<mxCell id="l" value="fibre" edge="1" source="a" target="b" parent="1"/></root></mxGraphModel>').encode()) + c.flush()).decode()
+pages = d.lire(f'<mxfile><diagram name="Siège">{p1}</diagram><diagram name="Accès">{p2}</diagram></mxfile>')
+assert [p["nom"] for p in pages] == ["Siège", "Accès"], pages
+p = pages[0]
+assert sorted(e["libelle"] for e in p["elements"].values()) == ["Postes", "SRV FICHIERS", "pve-01"], p["elements"]
+assert p["liens"] == [("pc", "fs", "SMB")] and p["parents"] == {"v": None, "g": "v"}, p
+t = d.decrire(pages)
+assert "VLAN 10 › Cluster : pve-01" in t and "lien : Postes → SRV FICHIERS (SMB)" in t and "1 lien" in t and "lien : Internet → Routeur (fibre)" in t, t
+m = d.mermaid(p)
+assert m.index('subgraph n1["VLAN 10"]') < m.index('subgraph n2["Cluster"]') < m.index('"pve-01"') and '-->|"SMB"|' in m, m
+assert d.est_drawio("si.drawio") and d.est_drawio("x.xml", "<mxfile>") and not d.est_drawio("x.xml", "<note/>")
+print("draw.io : autotest réussi")
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" <<'PY' || erreur "Gabarit automatique : demande mal reconnue."
 import importlib.util, sys

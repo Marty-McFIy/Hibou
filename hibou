@@ -4368,6 +4368,7 @@ EOF
   [[ -f /srv/hibou/ca-bundle.crt ]] || cp /etc/ssl/certs/ca-certificates.crt /srv/hibou/ca-bundle.crt
   supervision
   minuterie evaluation hibou-eval supervision_evaluation
+  qualite_reponses
   minuterie resume hibou-semaine resume_hebdo
   minuterie sauvegarde hibou-sauvegarde-forgejo sauvegarde_forgejo
   demarrer /srv/forgejo
@@ -4782,6 +4783,119 @@ tableau_evaluation() {
        targets: [{expr: "(time() - hibou_eval_derniere_timestamp) / 86400", legendFormat: "{{serveur}}", refId: "A"}],
        fieldConfig: {defaults: {decimals: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}, overrides: par_nom("^")}}]
     ) | to_entries | map(.value + {id: (.key + 1)})
+  }'
+}
+
+# ─── Qualité des réponses : pouces 👍/👎 d'Open WebUI (0.12.0) ───────────────
+# Toutes les 15 minutes, les avis des 7 et 30 derniers jours par modèle, sans contenu ni personne : note, raison choisie
+# dans la liste fixe d'Open WebUI, nombre de réponses (taux de notation). Tableau « Hibou · Qualité des réponses ».
+# Le détail (conversation, commentaire) reste dans Open WebUI : Administration → Évaluations, réservé aux administrateurs.
+qualite_reponses() {
+  install -d /usr/local/lib/hibou
+  cat > /usr/local/lib/hibou/qualite.py <<'PYQ'
+import json, os, sqlite3, time
+BASE = os.environ.get("HIBOU_WEBUI_DB", "/var/lib/docker/volumes/hibou-forge_open-webui/_data/webui.db")
+SORTIE = os.environ.get("HIBOU_QUALITE_PROM", "/srv/supervision/metriques/qualite.prom")
+RAISONS = {"accurate_information", "followed_instructions_perfectly", "showcased_creativity", "positive_attitude",
+           "attention_to_detail", "thorough_explanation", "dont_like_the_style", "too_verbose", "not_helpful",
+           "not_factually_correct", "didnt_fully_follow_instructions", "refused_when_it_shouldnt_have", "being_lazy", "other"}
+
+
+def etiquette(v):
+    return str(v or "inconnu").replace("\\", "").replace('"', "")[:80]
+
+
+maintenant, lignes = int(time.time()), []
+c = sqlite3.connect(f"file:{BASE}?mode=ro", uri=True, timeout=30) if os.path.exists(BASE) else None   # chat pas encore lancé
+for periode, jours in (("7j", 7), ("30j", 30)) if c else ():
+    debut = maintenant - jours * 86400
+    avis, raisons, notes = {}, {}, {}
+    for data, in c.execute("SELECT data FROM feedback WHERE type = 'rating' AND created_at >= ?", (debut,)):
+        d = json.loads(data) if isinstance(data, str) else (data or {})
+        try:
+            r = int(d.get("rating"))
+        except (TypeError, ValueError):
+            continue
+        m = etiquette(d.get("model_id"))
+        sens = "bon" if r > 0 else "mauvais"
+        avis[(m, sens)] = avis.get((m, sens), 0) + 1
+        raison = d.get("reason") or "sans_raison"
+        raison = raison if raison in RAISONS or raison == "sans_raison" else "other"
+        raisons[(m, sens, raison)] = raisons.get((m, sens, raison), 0) + 1
+        n = (d.get("details") or {}).get("rating")
+        if isinstance(n, (int, float)):
+            notes.setdefault(m, []).append(n)
+    for (m, s), n in sorted(avis.items()):
+        lignes.append(f'hibou_avis{{periode="{periode}",modele="{m}",note="{s}"}} {n}')
+    for (m, s, r), n in sorted(raisons.items()):
+        lignes.append(f'hibou_avis_raison{{periode="{periode}",modele="{m}",note="{s}",raison="{r}"}} {n}')
+    for m, ns in sorted(notes.items()):
+        lignes.append(f'hibou_avis_note_moyenne{{periode="{periode}",modele="{m}"}} {sum(ns) / len(ns):.2f}')
+    for m, n in c.execute("SELECT model_id, count(*) FROM chat_message WHERE role = 'assistant' AND created_at >= ? GROUP BY 1", (debut,)):
+        lignes.append(f'hibou_reponses{{periode="{periode}",modele="{etiquette(m)}"}} {n}')
+lignes.append(f"hibou_qualite_timestamp {maintenant}")
+with open(SORTIE + ".tmp", "w") as f:
+    f.write("\n".join(lignes) + "\n")
+os.replace(SORTIE + ".tmp", SORTIE)
+PYQ
+  cat > /etc/systemd/system/hibou-qualite.service <<'U'
+[Unit]
+Description=Hibou : qualité des réponses (avis 👍/👎 du chat)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/qualite.py
+U
+  cat > /etc/systemd/system/hibou-qualite.timer <<'U'
+[Unit]
+Description=Hibou : qualité des réponses toutes les 15 minutes
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-qualite.timer >/dev/null 2>&1
+  systemctl start hibou-qualite.service >/dev/null 2>&1 || note "Qualité des réponses : premier relevé en échec (journalctl -u hibou-qualite)."
+  tableau_qualite > /srv/supervision/grafana/dashboards/qualite.json
+  cat >> /srv/supervision/prometheus/regles.yml <<'R'
+      - alert: ReponsesMalNotees
+        expr: (sum by (modele) (hibou_avis{periode="7j",note="mauvais"}) / sum by (modele) (hibou_avis{periode="7j"})) > 0.3 and sum by (modele) (hibou_avis{periode="7j"}) >= 10
+        for: 1h
+        annotations: { resume: "{{ $labels.modele }} : {{ $value | humanizePercentage }} des réponses notées cette semaine le sont 👎. Raisons dans Grafana (Qualité des réponses), détail dans Open WebUI (Administration → Évaluations)." }
+R
+  fait "Qualité des réponses : avis 👍/👎 relevés toutes les 15 minutes, tableau « Hibou · Qualité des réponses »."
+}
+
+tableau_qualite() {
+  local ds='{"type":"prometheus","uid":"prometheus"}'
+  jq -n --argjson ds "$ds" '{
+    uid: "hibou-qualite", title: "Hibou · Qualité des réponses", timezone: "browser", schemaVersion: 39,
+    time: {from: "now-30d", to: "now"}, refresh: "15m",
+    description: "Avis 👍/👎 donnés sous les réponses du chat. Ni contenu ni personne : le détail est dans Open WebUI (Administration → Évaluations).",
+    panels: ([
+      {type: "bargauge", title: "Réponses jugées bonnes (30 jours)", datasource: $ds, gridPos: {x: 0, y: 0, w: 12, h: 9},
+       targets: [{expr: "sum by (modele) (hibou_avis{periode=\"30j\",note=\"bon\"}) / sum by (modele) (hibou_avis{periode=\"30j\"})", legendFormat: "{{modele}}", refId: "A"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
+         steps: [{color: "#F0876B", value: null}, {color: "#8A93A6", value: 0.6}, {color: "#5CC8B8", value: 0.8}]}}}},
+      {type: "bargauge", title: "Avis donnés (30 jours)", datasource: $ds, gridPos: {x: 12, y: 0, w: 12, h: 9},
+       targets: [{expr: "sum by (modele, note) (hibou_avis{periode=\"30j\"})", legendFormat: "{{modele}} · {{note}}", refId: "A"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "none", color: {mode: "fixed", fixedColor: "#8A93A6"}},
+         overrides: [{matcher: {id: "byRegexp", options: ".* · bon$"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "#5CC8B8"}}]},
+                     {matcher: {id: "byRegexp", options: ".* · mauvais$"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "#F0876B"}}]}]}},
+      {type: "bargauge", title: "Raisons des 👎 (30 jours)", datasource: $ds, gridPos: {x: 0, y: 9, w: 12, h: 9},
+       targets: [{expr: "sum by (raison) (hibou_avis_raison{periode=\"30j\",note=\"mauvais\"})", legendFormat: "{{raison}}", refId: "A"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "none", color: {mode: "fixed", fixedColor: "#F0876B"}}}},
+      {type: "bargauge", title: "Réponses notées (30 jours)", datasource: $ds, gridPos: {x: 12, y: 9, w: 12, h: 9},
+       targets: [{expr: "sum by (modele) (hibou_avis{periode=\"30j\"}) / on (modele) hibou_reponses{periode=\"30j\"}", legendFormat: "{{modele}}", refId: "A"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "timeseries", title: "Part de 👍 sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 18, w: 24, h: 9},
+       targets: [{expr: "sum by (modele) (hibou_avis{periode=\"7j\",note=\"bon\"}) / sum by (modele) (hibou_avis{periode=\"7j\"})", legendFormat: "{{modele}}", refId: "A"}],
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}}
+    ]) | to_entries | map(.value + {id: (.key + 1)})
   }'
 }
 
@@ -5491,6 +5605,28 @@ def date_de(v):
 
 aujourdhui = datetime.date.today()
 limite = aujourdhui - datetime.timedelta(days=30 * MOIS)
+# Pages citées dans des réponses notées 👎 ces 30 derniers jours (base « Hibou · Documentation » : « dossier--page.md »).
+SEUIL = int(os.environ.get("AVIS_SEUIL", "2"))
+mal_citees = {}
+try:
+    import sqlite3, json
+    b = sqlite3.connect("file:/app/backend/data/webui.db?mode=ro", uri=True, timeout=30)
+    debut = int(datetime.datetime.now().timestamp()) - 30 * 86400
+    for meta, data in b.execute("SELECT meta, data FROM feedback WHERE type = 'rating' AND created_at >= ?", (debut,)):
+        meta, data = (json.loads(x) if isinstance(x, str) else (x or {}) for x in (meta, data))
+        try:
+            if int(data.get("rating")) >= 0:
+                continue
+        except (TypeError, ValueError):
+            continue
+        ligne = b.execute("SELECT sources FROM chat_message WHERE id = ?", (meta.get("message_id") or "",)).fetchone()
+        noms = {m.get("name") for s in json.loads((ligne or ["[]"])[0] or "[]") for m in (s.get("metadata") or [])}
+        for n in noms:
+            if n and n.endswith(".md"):
+                chemin = "docs/" + n.replace("--", "/")
+                mal_citees[chemin] = mal_citees.get(chemin, 0) + 1
+except Exception as x:  # noqa: BLE001 — avis indisponibles : le reste de l'inventaire continue
+    print(f"Avis du chat non lus ({x.__class__.__name__}).")
 arbre = api("GET", f"/repos/{DOCS}/git/trees/{BR}?recursive=true&per_page=10000").get("tree", [])
 pages = [e["path"] for e in arbre if e.get("type") == "blob" and e["path"].startswith("docs/") and e["path"].endswith(".md")
          and e["path"] != "docs/index.md"]
@@ -5507,6 +5643,8 @@ for chemin in pages:
         der = date_de((c[0].get("commit", {}).get("committer", {}) or {}).get("date", "")) if c else None
         if der and der < limite and not revue:
             raisons.append(f"inchangée depuis le {der.isoformat()} (plus de {MOIS} mois)")
+    if mal_citees.get(chemin, 0) >= SEUIL:
+        raisons.append(f"citée dans {mal_citees[chemin]} réponses notées 👎 du chat (30 jours)")
     m = re.match(r"^hibou/([A-Za-z0-9._-]+)@([0-9a-f]{7,64})$", e.get("source", ""))
     if m:
         depot, commit = m.groups()
@@ -6378,6 +6516,26 @@ assert "responsable: emma\nrevue: 2027-03-01\n---\n" in g and g.count("source:")
 assert d.garder_entete("---\nmodele: a\nresponsable:\n---\n", doc) == doc
 print("documenter : autotest réussi")
 PY
+  # Qualité des réponses (0.12.0) : relevé sur une base factice, tableau valide.
+  local tq; tq=$(mktemp -d)
+  python3 -I - "$tq/webui.db" <<'PY' || erreur "Qualité des réponses : base d’essai non créée."
+import json, sqlite3, sys, time
+c = sqlite3.connect(sys.argv[1]); t = int(time.time())
+c.execute("CREATE TABLE feedback (id TEXT, user_id TEXT, version INT, type TEXT, data JSON, meta JSON, snapshot JSON, created_at INT, updated_at INT)")
+c.execute("CREATE TABLE chat_message (id TEXT, role TEXT, model_id TEXT, created_at INT)")
+for i, (r, raison, age) in enumerate([(1, "accurate_information", 1), (-1, "not_factually_correct", 2), (-1, "texte libre", 3), (1, None, 20), (-1, None, 40)]):
+    c.execute("INSERT INTO feedback VALUES (?,?,?,?,?,?,?,?,?)", (str(i), "u", 0, "rating", json.dumps({"rating": r, "model_id": "hibou", "reason": raison, "comment": "secret"}), "{}", "{}", t - age * 86400, t))
+for i in range(10):
+    c.execute("INSERT INTO chat_message VALUES (?,?,?,?)", (str(i), "assistant", "hibou", t - 86400))
+c.commit()
+PY
+  HIBOU_WEBUI_DB="$tq/webui.db" HIBOU_QUALITE_PROM="$tq/q.prom" python3 -I <(sed -n "/cat > \/usr\/local\/lib\/hibou\/qualite.py <<'PYQ'/,/^PYQ$/p" "$ICI_HIBOU/hibou" | sed '1d;$d') \
+    || erreur "Qualité des réponses : relevé en échec."
+  grep -qx 'hibou_avis{periode="7j",modele="hibou",note="mauvais"} 2' "$tq/q.prom" && grep -qx 'hibou_avis{periode="30j",modele="hibou",note="bon"} 2' "$tq/q.prom" \
+    && grep -q 'raison="other"} 1' "$tq/q.prom" && grep -qx 'hibou_reponses{periode="7j",modele="hibou"} 10' "$tq/q.prom" && ! grep -q secret "$tq/q.prom" \
+    || erreur "Qualité des réponses : relevé inattendu ($(tr '\n' ' ' < "$tq/q.prom"))."
+  rm -rf "$tq"
+  tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 5' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
   # Composants (0.11.0) : dépendances, blocs retirés de compose.yaml et du Caddyfile, noms DNS. Sous-shell : variables locales.
   (
     unset HIBOU_COMPOSANTS; HIBOU_ROLES=doc,dev

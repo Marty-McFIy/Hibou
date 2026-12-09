@@ -491,8 +491,8 @@ revue: 2027-06-30        # date de la prochaine relecture
 ```
 
 Un ticket unique **« Pages à revoir »** dans `hibou-docs` liste chaque nuit les pages dont la date de revue est passée,
-celles qui n’ont pas bougé depuis douze mois (sans date de revue), celles dont le code source a changé et celles dont le dépôt
-a été supprimé ; les responsables y sont assignés. Il se ferme seul quand la liste est vide. Le nombre de pages à revoir
+celles qui n’ont pas bougé depuis douze mois (sans date de revue), celles dont le code source a changé, celles dont le dépôt
+a été supprimé et celles citées dans des réponses notées 👎 du chat ; les responsables y sont assignés. Il se ferme seul quand la liste est vide. Le nombre de pages à revoir
 est aussi dans Grafana (`hibou_pages_a_revoir`). Pour voir la liste sans rien changer :
 `sudo hibou-inventaire --essai` sur forge.
 
@@ -539,7 +539,7 @@ Les chapitres 10 à 14 couvrent la supervision, les sauvegardes, les mises à jo
 
 # 10. Supervision et alertes
 
-Grafana (`supervision.<domaine>`) propose trois tableaux Hibou.
+Grafana (`supervision.<domaine>`) propose quatre tableaux Hibou.
 
 ![« Vue d’ensemble » : machines, sauvegarde, cartes, disques, et en bas le bilan des derniers diagnostics et essais](../captures/0.11.0/supervision-vue-ensemble.png)
 
@@ -552,12 +552,18 @@ Grafana (`supervision.<domaine>`) propose trois tableaux Hibou.
 | Vue d’ensemble | machines joignables, âge de la dernière sauvegarde, température et mémoire des cartes, disques, processeurs ; derniers diagnostics et essais (échecs, âge en jours), contrôles à regarder (vide quand tout est passé) |
 | LLM en direct | file d’attente, contexte utilisé, tokens par seconde, attente et usage par personne |
 | Évaluation | notes et débit de chaque modèle, évolution |
+| Qualité des réponses | part de 👍 par modèle, avis donnés, raisons des 👎, part des réponses notées, évolution sur 7 jours |
+
+**Qualité des réponses.** Sous chaque réponse du chat, 👍 ou 👎 (avec une raison au choix) : Hibou relève ces avis toutes
+les 15 minutes, par modèle, sans le texte, le commentaire ni le nom de la personne. Le détail reste dans Open WebUI
+(Administration → Évaluations), pour les administrateurs. Plus de 30 % de 👎 sur une semaine (10 avis au moins) déclenche
+une alerte, et une page de `hibou-docs` citée dans deux réponses notées 👎 en 30 jours rejoint le ticket « Pages à revoir ».
 
 Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillés rouges dans « Température GPU ».
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les
 sauvegardes et les alertes (ntfy) ; `hibou semaine --afficher` sur forge le montre à l’écran.
 
-Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, contrôle en échec…) arrivent aux
+Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, réponses mal notées, contrôle en échec…) arrivent aux
 administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
 services est sur `etat.<domaine>`.
 

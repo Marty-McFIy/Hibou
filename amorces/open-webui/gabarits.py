@@ -1,7 +1,7 @@
 """
 title: Gabarits de la documentation
 author: Hibou
-version: 1.1.0
+version: 1.2.0
 description: Donne à l’assistant Hibou le gabarit d’un type de document (procédure, fiche technique, guide, architecture, décision) et ses règles d’écriture.
 """
 # Fichier généré par generer-amorces.py depuis hibou-docs/templates : ne pas modifier à la main.
@@ -18,8 +18,25 @@ def normaliser(texte: str) -> str:
     return "-".join(t.split())
 
 
+async def en_direct(cle: str):
+    """Gabarit de hibou-docs (templates/<type>.md) lu au moment de la demande (0.14.0) : une modification fusionnée sert tout
+    de suite, sans mise à jour de forge. None si hibou-docs ne répond pas : le gabarit embarqué sert alors."""
+    try:
+        import base64, inspect, requests
+        from open_webui.models.tools import Tools as OutilsOWUI
+        v = OutilsOWUI.get_tool_valves_by_id("publier_forgejo")
+        v = (await v if inspect.isawaitable(v) else v) or {}
+        if not v.get("jeton"):
+            return None
+        r = requests.get(f"{v.get('forgejo_url', '').rstrip('/')}/api/v1/repos/{v.get('depot', 'hibou/hibou-docs')}/contents/templates/{cle}.md",
+                         headers={"Authorization": f"token {v['jeton']}"}, timeout=10)
+        return base64.b64decode(r.json().get("content") or "").decode() or None if r.ok else None
+    except Exception:  # noqa: BLE001 — hors d'Open WebUI (autotest) ou forge injoignable
+        return None
+
+
 class Tools:
-    def gabarit(self, type_document: str) -> str:
+    async def gabarit(self, type_document: str) -> str:
         """
         Donne le gabarit à suivre pour rédiger ou reprendre un document de la documentation, avec ses règles et son dossier de publication.
         :param type_document: procedure, fiche-technique, guide-utilisateur, architecture ou decision.
@@ -32,6 +49,6 @@ class Tools:
         # {{CURRENT_DATE}} n'est remplacé par Open WebUI que dans les consignes système : ici, la date est écrite en clair, et déjà
         # dans l'en-tête du gabarit (le modèle oubliait la ligne ou inventait la date, 0.11.1).
         jour = datetime.date.today().isoformat()
-        template = g["template"].replace("\ntitre: ", f"\ndate: {jour}\ntitre: ", 1)
+        template = ((await en_direct(cle)) or g["template"]).replace("\ntitre: ", f"\ndate: {jour}\ntitre: ", 1)
         return (f"Gabarit « {g['titre']} » (pour {g['public']}).\n\n" + REGLES.replace("{dossier}", g["dossier"])
                 + f"\nGabarit « {g['titre']} » :\n\n{template}").replace("{{CURRENT_DATE}}", jour)

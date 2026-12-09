@@ -1,7 +1,7 @@
 """
 title: Importer un schéma draw.io
 author: Hibou
-version: 0.1.0
+version: 0.1.1
 description: Un schéma draw.io joint au chat (.drawio, .drawio.xml, .xml) est lu (pages, éléments, regroupements, liens) et transmis à Hibou avec un schéma Mermaid, pour en tirer une page d'architecture au gabarit Hibou.
 """
 # 0.14.0 : la documentation du SI de l'entreprise n'est faite que de schémas draw.io. Le modèle ne sait pas lire leur XML
@@ -201,6 +201,9 @@ class Filter:
                     lus.append((nom, pages)); continue
             gardes.append(f)
         if not lus:
+            if any((((f.get("file") or {}).get("filename")) or f.get("name") or "").lower().endswith(EXTENSIONS) for f in fichiers):
+                # Trace (journal d'Open WebUI) : un schéma joint n'a pas pu être lu ; forme reçue, sans contenu.
+                print("importer_drawio : schéma joint non lu ;", [{k: v for k, v in f.items() if k in ("type", "id", "name", "status")} for f in fichiers])
             return body
         # Le XML brut (souvent compressé) n'aide pas le modèle : le fichier est retiré du contexte, remplacé par sa lecture.
         if body.get("files") is not None:
@@ -214,6 +217,7 @@ class Filter:
             module = types.ModuleType("hibou_gabarits")
             exec(compile(outil.content, "gabarits", "exec"), module.__dict__)
             gabarit = module.Tools().gabarit("architecture")
+            gabarit = await gabarit if inspect.isawaitable(gabarit) else gabarit   # 0.14.0 : lu en direct dans hibou-docs
         ajout = "".join(consigne(nom, pages, gabarit) for nom, pages in lus)
         c = dernier.get("content")
         if isinstance(c, list):

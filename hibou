@@ -7461,10 +7461,20 @@ amorcer_open_webui() {  # bundle jeton_redac
   [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle" >/dev/null || return 1
   [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle/global" >/dev/null || return 1
   # Bouton « Publier » (0.11.0) : même principe, réutilise le code et les réglages (jeton de hibou-redac) de l’outil publier_forgejo.
-  if [[ "$doc" != true ]]; then   # composant documentation décoché : bouton coupé s’il avait été installé
-    etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_publier" 2>/dev/null || echo '{}')
-    [[ "$(jq -r '.is_active // false' <<< "$etat_b")" != true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_publier/toggle" >/dev/null || true
+  if [[ "$doc" != true ]]; then   # composant documentation décoché : boutons coupés s’ils avaient été installés
+    for b in bouton_publier bouton_relire; do
+      etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/$b" 2>/dev/null || echo '{}')
+      [[ "$(jq -r '.is_active // false' <<< "$etat_b")" != true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/$b/toggle" >/dev/null || true
+    done
   else
+  # Bouton « Relire » (0.14.0) : contrôles du gabarit lu en direct, puis avis du modèle de relecture, sous la réponse.
+  fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_relire.py" \
+    '{id:"bouton_relire",name:"Relire la réponse",content:$c,meta:{description:"Bouton sous chaque réponse : relecture du document avant publication."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/bouton_relire/update" -d "$fn" >/dev/null || return 1
+  etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_relire")
+  [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_relire/toggle" >/dev/null || return 1
+  [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_relire/toggle/global" >/dev/null || return 1
   fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_publier.py" \
     '{id:"bouton_publier",name:"Publier la réponse",content:$c,meta:{description:"Bouton sous chaque réponse : le document part dans hibou-docs par une pull request."}}')
   curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
@@ -8103,6 +8113,24 @@ if docx:
 print("import : autotest réussi")
 PY
   rm -f "${TMPDIR:-/tmp}/hibou-import-autotest.py"
+  # Bouton « Relire » (0.14.0) : contrôles sûrs (sections, consignes, « À compléter », en-tête) et bloc d'avis.
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/bouton_relire.py" <<'PY' || erreur "Bouton « Relire » : contrôles ou avis incorrects."
+import importlib.util, sys, types
+sys.modules.setdefault("requests", types.SimpleNamespace(RequestException=Exception))
+s = importlib.util.spec_from_file_location("r", sys.argv[1]); r = importlib.util.module_from_spec(s); s.loader.exec_module(r)
+g = "---\nmodele: procedure\nsections: [\"Objet\", \"Étapes\", \"Vue d’ensemble\"]\n---\n"
+d = "Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n\n# X\n\n## Objet\n\nÀ compléter : qui.\n\n## Vue d'ensemble\n\n<!-- c -->\n"
+doc = r.document(r.nettoyer(d + "\n<details>\n<summary>Relecture : x</summary>\nancien\n</details>"))
+assert doc.startswith("---\nmodele: procedure") and "ancien" not in doc, doc
+c = r.controles(doc, g)
+assert ("bloquant", "Sections du gabarit absentes : Étapes (le contrôle de la documentation refusera la publication).") in c, c
+assert any(g_ == "bloquant" and "consigne" in t for g_, t in c) and any("1 point(s) « À compléter »" in t for _, t in c), c
+assert r.controles("Texte libre sans en-tête, assez long pour être relu.")[0][0] == "important"
+b = r.mise_en_forme(c, "**Résumé** : procédure incomplète.")
+assert b.startswith("\n\n<details>\n<summary>Relecture : à corriger avant publication</summary>") and b.endswith("</details>"), b
+assert "prêt à publier" in r.mise_en_forme([], "**Résumé** : clair et complet.")
+print("relire : autotest réussi")
+PY
   # Mise en forme avant publication : règles du runner (blocs de code, adresses ; 0.14.0 : listes et titres).
   python3 -I - "$ICI_HIBOU/amorces/open-webui/publier_forgejo.py" <<'PY' || erreur "Publication : mise en forme Markdown incorrecte."
 import importlib.util, sys, types
@@ -8225,9 +8253,12 @@ for x in c:
     assert t == attendu.get(x["command"]), (x["command"], t)
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/gabarits.py" <<'PY' || erreur "Outil gabarits : un type de document ne mène pas à son gabarit."
-import importlib.util, sys
+import asyncio, importlib.util, sys
 s = importlib.util.spec_from_file_location("g", sys.argv[1]); g = importlib.util.module_from_spec(s); s.loader.exec_module(g)
-t = g.Tools()
+o = g.Tools()
+class T:   # gabarit() est asynchrone depuis la 0.14.0 (lecture en direct, gabarit embarqué hors d'Open WebUI)
+    gabarit = staticmethod(lambda d: asyncio.run(o.gabarit(d)))
+t = T()
 for demande, attendu in [("procédure", "modele: procedure"), ("Fiche technique", "modele: fiche-technique"), ("guide", "modele: guide-utilisateur"),
                          ("Document d’architecture", "modele: architecture"), ("note de décision", "modele: decision")]:
     r = t.gabarit(demande)

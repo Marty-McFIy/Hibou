@@ -1612,3 +1612,131 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 ### N31 — Consigne de Hibou complétée
 - Publication avec `publier_document` et le chemin du gabarit ; modification d'un document publié (`lire_document`, puis
   `mettre_a_jour_document` après accord), jusque-là seulement dans les règles du gabarit.
+
+# 0.12.0 — production solide et sécurité (09/12/2026)
+
+## Production
+
+### N32 — Annuaire de l'entreprise (Active Directory)
+- `hibou annuaire [dossier] [retirer]` : contrôleur de domaine (nom de son certificat, IP facultative), LDAPS, base, compte de
+  liaison (mot de passe au clavier, sur l'entrée standard ou par fichier, jamais en argument), groupes doc, dev et
+  administrateurs, autorité de l'annuaire. La liaison est essayée depuis forge avant tout enregistrement ; mot de passe dans
+  `secrets.chiffre`.
+- Forgejo : source LDAP « Annuaire » (membres des groupes Hibou, imbriqués compris, comptes actifs), synchronisée toutes les
+  5 min ; comptes sortis désactivés. Équipes doc et dev alignées sur les groupes, sans jamais toucher les comptes du bundle ni
+  l'administrateur ; annuaire injoignable ou groupe vide : aucun retrait. Aucun paquet de plus (requêtes LDAPS par curl).
+- Piège : Forgejo refuse un certificat de contrôleur qui ne porte son nom que dans le CN ; `hibou annuaire` vérifie le SAN et
+  explique quoi réémettre.
+- Preuve (Samba AD d'essai, groupes imbriqués, compte désactivé, compte hors groupes) : comptes créés ou refusés comme attendu,
+  équipes justes, sortie d'un groupe et désactivation suivies en ~2 min (instance OpenCode retirée), retour réactivé ;
+  `annuaire retirer` sans effet sur les composants.
+
+### B139 — Composants perdus en réécrivant `config.env`
+- Symptôme : après une mise à jour, documentation, supervision, CI, relecture… arrêtées (données gardées).
+- Cause : sur un ancien bundle sans `HIBOU_COMPOSANTS` (absente = tous), la réécriture de la configuration l'écrivait vide (= aucun).
+- Correction : une variable absente n'est jamais réécrite. Autotest.
+
+### N33 — `hibou restaurer [forge]`
+- Choix parmi les sauvegardes de forge (la plus récente par défaut), confirmation, état actuel sauvegardé d'abord, restauration,
+  puis réalignement sur le bundle. Récupération d'un seul dépôt depuis la copie Forgejo décrite au manuel.
+- Preuve : restauration complète en 21 min, annuaire et équipes revenus, sauvegardes précédentes intactes.
+
+### B140 — Copie nocturne de Forgejo jamais réussie
+- Cause : dossier de destination créé par root, Forgejo écrit en uid 1000 : « permission denied » chaque nuit, invisible car
+  l'alerte de retard ne voit que les mesures existantes.
+- Correction : propriétaire corrigé à chaque passage ; alerte `SauvegardeJamaisReussie` ; contrôle « Dernière copie de Forgejo »
+  au diagnostic. Preuve : copie de 1,3 Go, mesure publiée.
+
+### B141 — Relecteur refusé (401) après une restauration
+- Le réalignement remettait l'adresse et le modèle du relecteur mais pas sa clé du serveur dev. Clé réécrite à chaque passage.
+
+### N34 — Bundle signé en hybride (ed25519 + ML-DSA-87)
+- `telecharger` signe la liste des fichiers ; `hibou signer` re-signe ; `differentiel` emporte la signature ; `verifier`
+  contrôle les deux signatures et l'accord avec `SHA256SUMS`, puis l'hôte retient l'empreinte des clés (refus ensuite d'une
+  autre clé ou d'un bundle non signé). Autotest (7 cas).
+
+### N35 — Haute disponibilité de forge
+- Activée seule à l'installation et à la mise à jour quand c'est possible (cluster avec quorum et au moins 3 votes, aucune carte
+  passée, tous les disques sur un stockage partagé) ; `hibou haute-disponibilite [retirer]`. Règle stricte : forge jamais sur
+  les hôtes de doc et dev. Processeur `x86-64-v2-AES` pour pouvoir migrer.
+- `revenir forge` et `restaurer` suspendent la HA le temps de l'opération.
+- Preuve : comportement Proxmox vérifié sur un nœud seul, conditions essayées sur un faux cluster ; essai 26/26.
+  **Bascule réelle à essayer sur un vrai cluster.**
+
+### B142 — Crochet de sauvegarde et alerte après bascule
+- La tâche de sauvegarde du cluster appelait un crochet présent seulement sur l'hôte de forge : échec sur un autre nœud.
+  Crochet posé sur les nœuds éligibles ; alerte calculée sur la dernière sauvegarde, quel que soit le nœud.
+
+### N36 — Essai mensuel de restauration
+- Premier dimanche du mois : la dernière sauvegarde de forge est restaurée en VM temporaire **réseau coupé avant démarrage**,
+  Forgejo, Open WebUI et `git fsck` de chaque dépôt contrôlés, VM détruite. Métriques, alertes, diagnostic ;
+  `hibou essai-restauration` à la demande. Preuve : réussi en 14 min, 8 dépôts sains.
+
+### B143 — Agent QEMU bloqué par un caractère accentué
+- Certains caractères accentués dans `qm guest exec` bloquent l'agent jusqu'à son redémarrage. Script passé en base64.
+
+### N37 — Sauvegarde hors cluster (Proxmox Backup Server)
+- `hibou hors-cluster [retirer]` : chaque nuit, copie Forgejo, base du chat (copie à chaud), fichiers, configuration chiffrée,
+  envoyés chiffrés côté client, puis relus. Jeton limité à l'envoi (n'efface rien). Preuve : 1er envoi 866 Mo, suivant 22 Mo.
+
+### B144 — Copie Forgejo tronquée prise pour la dernière
+- Un redémarrage pendant la copie laissait un zip tronqué sous le nom final. Copie écrite à part, testée, puis renommée ;
+  diagnostic et envoi hors cluster refusent un zip illisible.
+
+### N38 — `hibou reconstruire` (perte du cluster)
+- Depuis un instantané hors cluster : configuration, nouvelle forge, données Forgejo (base reconstruite depuis le SQL du dump),
+  chat, puis réalignement. Pièges trouvés en l'essayant et corrigés : fonction SQLite absente, tables de version, runners et
+  clés SSH, secrets de Forgejo, applications OAuth.
+- Preuve : forge détruite puis reconstruite d'une traite en **41 min**, données identiques au relevé de référence.
+
+## Documentation et qualité
+
+### N39 — Inventaire vivant et pages à revoir
+- « Documenter un dépôt » note le dépôt et le commit documentés ; chaque nuit, les fiches dont le code a changé sont refaites
+  (PR), et un ticket unique « Pages à revoir » liste les pages en retard de revue, anciennes, au code changé ou au dépôt
+  supprimé, responsables assignés ; fermé quand la liste est vide.
+
+### B145 — Titre YAML de « Documenter un dépôt »
+- Un titre contenant « : » rendait l'en-tête invalide (CI de hibou-docs en échec). Titre entre guillemets.
+
+### B146 — Clé de session d'Open WebUI hors du volume
+- Nouvelle clé à chaque recréation du conteneur (tout le monde déconnecté), absente des sauvegardes. Clé gardée dans le volume.
+
+### N40 — Qualité des réponses (👍/👎)
+- Avis du chat comptés par modèle et par raison, sans contenu ni personne ; tableau Grafana, alerte au-delà de 30 % de 👎 ;
+  une page citée dans plusieurs réponses mal notées part dans « Pages à revoir ».
+
+## Sécurité
+
+### N41 — Journal d'audit sans contenu
+- Accès aux applications, échecs de connexion par adresse, actions d'administration, écarts de droits, usage du chat, commandes
+  `hibou` : métadonnées seules, fichier mensuel en ajout seul, 12 mois. `hibou audit [jours] [personne]`, alertes.
+
+### B147 — Journaux Docker sans rotation
+- Journaux des conteneurs illimités : 5 × 20 Mo désormais, sur forge, doc et dev.
+
+### N42 — Dossier de conformité
+- 19 preuves relevées sur l'installation, rapprochées de NIS2 (art. 21), des 42 mesures d'hygiène de l'ANSSI et du RGPD ;
+  page vivante dans hibou-docs (mise à jour mensuelle par PR) et PDF daté (`hibou conformite --pdf`).
+
+### N43 — Versions signées en hybride
+- Archives de version signées en ed25519 et en ML-DSA-87 ; clé publique dans `docs/signature/`, procédure dans `signature.md`.
+  Preuve : archive modifiée d'un octet refusée.
+
+## Agent de code
+
+### B136 — Manifeste et choix du modèle de dev
+- La ligne dev du manifeste citait les deux modèles même quand un seul était gardé.
+
+### B137 — Ticket non lié par l'agent
+- `forgejo-pr` reconnaît le ticket dans la branche (`agent/12-…`, `agent/ticket-12`), le titre, la description ou les commits
+  (« #12 », « ticket n° 12 »…) et ajoute « Closes #12 » si le ticket est ouvert. Preuve : branche sans numéro, « ticket n° 1 »
+  dans le commit seul → `Closes #1`.
+
+### B138 — Version figée d'une image retirée
+- Le registre autonome retiré restait dans les versions figées du manifeste.
+
+### B148 — Fausse alerte en reprenant un dépôt existant
+- `forgejo-nouveau-depot` tentait de protéger `main` d'un dépôt qu'il ne créait pas (403, « main n'a pas pu être protégée ») ;
+  un petit modèle en concluait que le clone avait échoué. Protection seulement à la création ; dépôt existant → tickets ouverts
+  affichés. Preuve : essai 26/26, agent : PR liée au ticket.

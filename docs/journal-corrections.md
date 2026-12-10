@@ -1822,7 +1822,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   ticket sans question brute, nom ni date.
 
 ### N60, N63 — Sources précises
-- Ligne « Source : [Page › Section](adresse#ancre) » ajoutée sous chaque titre des pages indexées (ancres calculées comme mkdocs).
+- Ligne `Source : [Page › Section](adresse#ancre)` ajoutée sous chaque titre des pages indexées (ancres calculées comme mkdocs).
 - Le petit modèle ne recopiait pas ces liens : le filtre de sortie transforme les citations [n] en ligne « Sources : » et
   retire les identifiants internes de fichiers.
 - Piège : la page du chat affiche le champ `output` de la réponse, pas `content` ; les deux sont modifiés.

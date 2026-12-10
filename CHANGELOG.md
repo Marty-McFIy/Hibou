@@ -3,6 +3,11 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.15.0 — en cours
+Détail et preuves : `docs/journal-corrections.md` (N64…). Exploitation et confort.
+- **Maintenance annoncée** : bannière dans le chat et notification ntfy, d’office pendant `hibou mettre-a-jour`, ou à la main
+  avec `hibou maintenance annoncer` (N64).
+
 ## 0.14.0 — 10/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N50 à N63). Hibou doc.
 - **Schémas draw.io** joints au chat : relus, redessinés en Mermaid, document d’architecture rédigé (N50, #28).

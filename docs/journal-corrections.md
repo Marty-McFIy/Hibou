@@ -1832,3 +1832,15 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 
 ### N62 — Symbole affiché une seule fois
 - Le script se relance dans les VM : symbole affiché à chaque étape. Affiché au premier lancement seulement.
+
+## Exploitation et confort (0.15.0)
+
+### N64 — Maintenance annoncée
+- `hibou maintenance annoncer [message]`, `retirer`, `etat` : bannière « Maintenance » en haut du chat et notification ntfy
+  (sujet `hibou-pr`). `mettre-a-jour` (un rôle ou `tout`) l’annonce d’office et la retire à la fin ; laissée en place si la
+  mise à jour s’arrête ; une annonce posée à la main n’est pas retirée. `HIBOU_MAINTENANCE=non` pour s’en passer.
+- Bannière posée par l’API d’Open WebUI (les pages ouvertes la reçoivent sans rechargement), avec un jeton de 5 minutes signé
+  dans le conteneur : aucun mot de passe demandé. Les autres bannières ne sont pas touchées.
+- Piège : un jeton sans le `session_stamp` du compte est refusé (401) depuis Open WebUI 0.13.
+- Banc : bannière lisible dans les thèmes sombre et clair, notifications reçues (priorité haute, puis normale à la fin).
+

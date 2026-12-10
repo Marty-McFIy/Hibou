@@ -782,6 +782,25 @@ jour avec le même bundle, le chat peut citer des modèles qu’ils n’ont plus
 | Pas d’instantané possible | la mise à jour s’arrête ; `HIBOU_INSTANTANE=non ./hibou mettre-a-jour <rôle>` passe outre, sans filet |
 | Sauvegarde | l’instantané ne remplace pas la sauvegarde nocturne de forge (chapitre 11) : il vit sur le même stockage que la VM |
 
+### Annoncer une maintenance
+
+Chaque `mettre-a-jour` prévient l’équipe tout seul : une **bannière** s’affiche en haut du chat (« Mise à jour de Hibou en
+cours… ») et une **notification** part sur ntfy (sujet `hibou-pr`, celui que la page d’accueil fait suivre). Les deux sont
+retirées à la fin ; si la mise à jour s’arrête en route, la bannière reste et le script le dit. `HIBOU_MAINTENANCE=non` met à
+jour sans rien annoncer.
+
+Pour prévenir à l’avance, ou pour une intervention à la main, sur l’hôte Proxmox (ou sur forge) :
+
+```bash
+./hibou maintenance annoncer "Ce soir de 20 h à 21 h : mise à jour de Hibou, le chat sera coupé quelques minutes."
+./hibou maintenance                      # annonce en cours
+./hibou maintenance retirer              # fin : bannière retirée, « Hibou est de nouveau disponible » sur ntfy
+```
+
+Sans message, un texte par défaut est utilisé. Chaque personne peut refermer la bannière ; une nouvelle annonce la fait
+revenir. Une annonce posée à la main n’est pas retirée par `mettre-a-jour` : retire-la toi-même une fois l’intervention finie.
+Les autres bannières posées dans l’administration du chat ne sont jamais touchées.
+
 ## Restaurer forge
 
 Disque perdu, données effacées par erreur, instantané déjà remplacé : la sauvegarde nocturne de la VM forge (stockage des
@@ -973,6 +992,7 @@ le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable 
 | `hibou renouveler-secrets` | hôte de forge | nouvelles clés, jetons et secrets de connexion |
 | `hibou certificats` | forge | contrôle et répare les certificats internes (lancé seul à chaque démarrage) |
 | `hibou miroir` | forge | republie le miroir dans Forgejo |
+| `hibou maintenance [annoncer [message] \| retirer]` | hôte Proxmox ou forge | bannière dans le chat et notification ntfy (annonce d’office pendant `mettre-a-jour`) |
 | `hibou semaine [--afficher]` | forge | résumé de la semaine aux administrateurs (seul le lundi à 8 h) |
 | `hibou configurer` | forge | rejoue comptes, dépôts et connexion unique |
 | `hibou autotest` | partout | cohérence des réglages |

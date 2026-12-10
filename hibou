@@ -8815,6 +8815,26 @@ for f in glob.glob(sys.argv[1] + "/*/.forgejo/workflows/*.y*ml"):
     yaml.safe_load(open(f, encoding="utf-8"))
 YML
   fi
+  # N64 : bannière de maintenance posée et retirée sans toucher aux autres bannières (appels à l’API simulés).
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/maintenance.py" <<'PY' || erreur "Maintenance annoncée : bannière mal posée ou mal retirée."
+import importlib.util, io, sys, contextlib
+s = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+etat = [{"id": "admin", "type": "info", "content": "Bienvenue", "dismissible": True, "timestamp": 1}]
+def appel(methode, corps=None):
+    global etat
+    if methode == "POST": etat = corps["banners"]
+    return list(etat)
+m.appel = appel
+def lancer(*a):
+    sys.argv = ["m", *a]; o = io.StringIO()
+    with contextlib.redirect_stdout(o): m.main()
+    return o.getvalue().strip()
+assert lancer("etat") == "AUCUNE" and lancer("annoncer", "Ce", "soir") == "POSEE"
+assert lancer("etat") == "ANNONCE Ce soir" and [b["id"] for b in etat] == ["admin", "hibou-maintenance"] and etat[1]["type"] == "warning"
+assert lancer("annoncer", "Demain") == "POSEE" and len(etat) == 2 and etat[1]["content"] == "Demain"
+assert lancer("retirer") == "RETIREE" and [b["id"] for b in etat] == ["admin"] and lancer("retirer") == "AUCUNE"
+print("maintenance : autotest réussi")
+PY
   # Base sécurité : chaque famille de sources téléchargée a un libellé au menu, et inversement.
   local fam s; fam=$(grep -oE '^ +\("[a-z]+", "https?://|^ +\("[a-z]+", "[A-Za-z]+/[A-Za-z0-9._-]+", "' "$0" | grep -oE '"[a-z]+"' | tr -d '"' | sort -u | tr '\n' ' ')
   for s in $fam anssi certfr; do [[ -n "${LIBELLES_SECURITE[$s]:-}" && ",$SOURCES_SECURITE," == *",$s,"* ]] || erreur "Source de sécurité sans libellé au menu : $s."; done
@@ -9600,6 +9620,7 @@ mettre_a_jour_tout() {  # [bundle] : forge, puis doc, puis dev, pour les VM de c
   secrets "$b"   # phrase demandée une seule fois : chaque rôle la retrouve (PHRASE, secrets déjà lus)
   # Empreintes déjà vérifiées ; HIBOU_SAUTER défini : aucune question d’étapes, les rôles s’enchaînent sans attendre.
   HIBOU_SAUTER="${HIBOU_SAUTER:+$HIBOU_SAUTER,}verif"
+  maintenance_auto debut "${locaux% }"   # N64 : bannière du chat et ntfy pendant toute la série
   for r in $locaux; do
     if [[ -n "$echoue" ]]; then etats+="$r - non"$'\n'; reste+="$r "; continue; fi
     debut=$SECONDS
@@ -9619,8 +9640,84 @@ mettre_a_jour_tout() {  # [bundle] : forge, puis doc, puis dev, pour les VM de c
     erreur "La mise à jour de $echoue s’est arrêtée${reste:+ ; ${reste% } pas lancé(s)}." \
       "Corrige d’après les messages ci-dessus, puis relance « hibou mettre-a-jour tout » : ce qui est déjà à jour passe vite."
   fi
+  maintenance_auto fin
   dire "Tout est à jour sur cet hôte. Ensuite : hibou diagnostic, et hibou essai sur l’hôte de forge."
 }
+
+# ─── Maintenance annoncée (0.15.0, N64) : bannière dans le chat et notification ntfy (sujet hibou-pr) ─────────────
+# « hibou maintenance annoncer [message] », « retirer », « etat » : sur l’hôte Proxmox (par SSH vers forge) ou sur forge.
+# « hibou mettre-a-jour » l’annonce d’office et la retire à la fin ; une annonce posée à la main est laissée telle quelle.
+# HIBOU_MAINTENANCE=non : mise à jour sans annonce. Jamais bloquant : un échec de l’annonce n’arrête pas la mise à jour.
+MAINTENANCE_DEFAUT="Maintenance de Hibou en cours : le chat, la forge et les assistants peuvent être coupés quelques minutes. Pense à enregistrer ton travail."
+maintenance_distante() {  # commande : sur forge en local, sinon par SSH depuis l’hôte (entrée standard transmise)
+  if [[ -f /srv/forgejo/compose.yaml ]]; then bash -c "$1"; else ssh_vm "$HIBOU_IP_FORGE" "$1"; fi
+}
+maintenance_forge() {  # annoncer|retirer|etat [texte] → POSEE, RETIREE, AUCUNE, « ANNONCE texte » ou SANSCHAT
+  local py="" d q
+  for d in "$ICI_HIBOU" /home/hibou/hibou-bundle; do [[ -f "$d/amorces/open-webui/maintenance.py" ]] && { py="$d/amorces/open-webui/maintenance.py"; break; }; done
+  [[ -n "$py" ]] || { echo "Script de bannière absent du bundle." >&2; return 1; }
+  q=$(printf '%q ' "$@")
+  maintenance_distante "C=hibou-forge-open-webui-1; if sudo docker inspect \$C >/dev/null 2>&1; then sudo docker exec -i \$C python3 - $q; else echo SANSCHAT; fi" < "$py"
+}
+maintenance_ntfy() {  # titre texte [priorité] : sujet de l’équipe (celui que la page d’accueil fait suivre)
+  local q; q=$(printf '%q ' --title "$1" --priority "${3:-default}" --tags wrench http://localhost/hibou-pr "$2")
+  maintenance_distante "sudo docker inspect hibou-forge-ntfy-1 >/dev/null 2>&1 && sudo docker exec hibou-forge-ntfy-1 ntfy publish --quiet $q" < /dev/null >/dev/null 2>&1
+}
+maintenance() {  # [annoncer [message…] | retirer | etat]
+  local act="${1:-etat}" r texte
+  [[ $# -eq 0 ]] || shift
+  [[ -f "$ICI_HIBOU/config.env" ]] || erreur "config.env introuvable à côté du script." "Lance la commande depuis le dossier du bundle, sur l’hôte ou sur forge."
+  # shellcheck disable=SC1091
+  source "$ICI_HIBOU/config.env"
+  exiger_root
+  case "$act" in
+    annoncer)
+      texte="${*:-$MAINTENANCE_DEFAUT}"
+      r=$(maintenance_forge annoncer "$texte") || erreur "Bannière non posée : forge injoignable ou chat arrêté." "${r:-Regarde « hibou diagnostic ».}"
+      [[ "$r" == SANSCHAT ]] && note "Pas de chat sur forge : notification seulement." || fait "Bannière affichée dans le chat (refermable, chaque personne la voit une fois)."
+      maintenance_ntfy "Hibou · maintenance" "$texte" high && fait "Notification envoyée (ntfy, sujet hibou-pr)." || note "ntfy injoignable : notification non envoyée." ;;
+    retirer)
+      r=$(maintenance_forge retirer) || erreur "Bannière non retirée : forge injoignable ou chat arrêté."
+      case "$r" in
+        RETIREE) fait "Bannière retirée."; maintenance_ntfy "Hibou · maintenance terminée" "Hibou est de nouveau disponible. Merci de ta patience." || true ;;
+        *) note "Aucune annonce de maintenance en cours." ;;
+      esac ;;
+    etat)
+      r=$(maintenance_forge etat) || erreur "Forge injoignable ou chat arrêté."
+      case "$r" in ANNONCE*) dire "Annonce en cours : ${r#ANNONCE }" ;; *) dire "Aucune annonce de maintenance en cours." ;; esac ;;
+    *) erreur "Action inconnue : $act." "hibou maintenance annoncer [message] | retirer | etat" ;;
+  esac
+}
+maintenance_auto() {  # debut|fin libellé : annonce d’office de « hibou mettre-a-jour » (sur l’hôte Proxmox, au mieux)
+  [[ -f /etc/pve/.version && "${HIBOU_MAINTENANCE:-oui}" != non && -f /root/.ssh/hibou_ed25519 ]] || return 0
+  [[ "$1" == fin || ( -n "${2:-}" && "$2" != noeud ) ]] || return 0   # le rôle noeud ne coupe rien pour l’équipe
+  local r i
+  if [[ "$1" == debut ]]; then
+    [[ -z "${HIBOU_MAINT_AUTO:-}" ]] || return 0
+    r=$( ( source "$ICI_HIBOU/config.env"; maintenance_forge etat ) 2>/dev/null ) || { note "Annonce de maintenance non posée (forge injoignable)."; return 0; }
+    case "$r" in
+      ANNONCE*) export HIBOU_MAINT_AUTO=garder; note "Annonce de maintenance déjà affichée : je la laisse, retire-la à la fin (hibou maintenance retirer)." ;;
+      AUCUNE|SANSCHAT)
+        local t="Mise à jour de Hibou en cours ($2) : le chat ou les assistants peuvent être coupés quelques minutes. Pense à enregistrer ton travail."
+        ( source "$ICI_HIBOU/config.env"; maintenance_forge annoncer "$t" >/dev/null; maintenance_ntfy "Hibou · mise à jour" "$t" high ) 2>/dev/null || true
+        export HIBOU_MAINT_AUTO=poser; trap 'ha_reprise; maintenance_auto_echec' EXIT
+        fait "Mise à jour annoncée dans le chat et par ntfy (HIBOU_MAINTENANCE=non pour s’en passer)." ;;
+    esac
+  else
+    [[ "${HIBOU_MAINT_AUTO:-}" == poser ]] || return 0
+    # Forge tout juste mise à jour : le chat redémarre peut-être encore, d’où quelques essais.
+    for i in 1 2 3 4 5 6; do
+      r=$( ( source "$ICI_HIBOU/config.env"; maintenance_forge retirer ) 2>/dev/null ) && break
+      sleep 20
+    done
+    HIBOU_MAINT_AUTO=""
+    if [[ "$r" == RETIREE || "$r" == AUCUNE || "$r" == SANSCHAT ]]; then
+      ( source "$ICI_HIBOU/config.env"; maintenance_ntfy "Hibou · mise à jour terminée" "Hibou est de nouveau disponible. Merci de ta patience." ) || true
+      fait "Annonce de mise à jour retirée."
+    else note "Annonce non retirée du chat : hibou maintenance retirer."; fi
+  fi
+}
+maintenance_auto_echec() { [[ "${HIBOU_MAINT_AUTO:-}" == poser ]] && note "Mise à jour arrêtée : l’annonce reste affichée dans le chat. Une fois réglé : hibou maintenance retirer." || true; }
 
 # ─── « Hibou cette semaine » : résumé hebdomadaire aux administrateurs (ntfy, sujet hibou) ─────────────
 # Sur forge, chaque lundi à 8 h (hibou-semaine.timer) : usage par personne, évaluations, sauvegardes, alertes de la semaine,
@@ -9891,6 +9988,7 @@ aide() {
     hibou revenir <forge|doc|dev> [dossier]   Sur l’hôte Proxmox : remet la VM comme avant sa dernière mise à jour (instantané pris au début).
     hibou revenir-modeles <doc|dev> [dossier]  Sur l’hôte Proxmox : remet les modèles d’avant le dernier changement (recul à l’évaluation).
     hibou miroir [dossier]               Sur forge : republie le miroir pip, npm, git, images dans Forgejo.
+    hibou maintenance [annoncer [message] | retirer]  Bannière dans le chat et notification ntfy (mettre-a-jour l’annonce d’office).
     hibou semaine [--afficher]           Sur forge : résumé de la semaine aux administrateurs (ntfy ; lancé seul le lundi à 8 h).
     hibou certificats [dossier]          Sur forge : renouvelle l’autorité intermédiaire si elle expire (lancé seul au démarrage).
     hibou autotest                       Vérifie la cohérence des réglages.
@@ -9925,8 +10023,9 @@ case "${1:-menu}" in
   appliquer)   shift; HIBOU_EPINGLER=1 appliquer_differentiel "$@" ;;
   signer)      shift; signer_bundle "$(cd "${1:-$ICI_HIBOU}" && pwd)" ;;
   installer)   shift; HIBOU_EPINGLER=1 installer "$@" ;;
-  mettre-a-jour) shift; export HIBOU_EPINGLER=1; if [[ "${1:-}" == tout ]]; then shift; mettre_a_jour_tout "$@"; else HIBOU_MAJ=1; installer "$@"; fi ;;
+  mettre-a-jour) shift; export HIBOU_EPINGLER=1; if [[ "${1:-}" == tout ]]; then shift; mettre_a_jour_tout "$@"; else HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "$@"; maintenance_auto fin; fi ;;
   semaine)     shift; semaine "$@" ;;
+  maintenance) shift; maintenance "$@" ;;
   configurer)  shift; configurer "$@" ;;
   renouveler-secrets) shift; renouveler_secrets "$@" ;;
   diagnostic)  shift; diagnostic "$@" ;;

@@ -1835,6 +1835,20 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 
 ## Exploitation et confort (0.15.0)
 
+### B150 — Titre générique des procédures d’alerte
+- Symptôme : procédure rédigée depuis une alerte, titre « Procédure » ou le seul nom de l’alerte.
+- Correction : `gabarit_auto` 0.8.1 remplace un titre générique par « Réagir à l’alerte Nom », dans l’en-tête et le premier titre.
+- Navigateur : le modèle titrait « EssaiProcedure3 » (nom seul) ; ce cas est ajouté aux titres génériques et à l’autotest.
+
+### B151 — En-tête affiché en titres dans la traduction
+- Symptôme : sous « Traduction en anglais », l’en-tête `---` / `modele:` devenait des titres Markdown.
+- Correction : `bouton_traduire` 0.2.0 remet l’en-tête dans un bloc `yaml`.
+- Navigateur : en-tête traduit dans un bloc de code yaml, sous une procédure.
+
+### B152 — « Sources : » visible seulement après rechargement
+- Non reproduit après le correctif `output` de la 0.14.0 : l’événement `chat:outlet` arrive et la ligne s’affiche sans recharger.
+  L’essai lisait la page avant cet événement ; il attend maintenant quelques secondes. Note de version corrigée.
+
 ### N64 — Maintenance annoncée
 - `hibou maintenance annoncer [message]`, `retirer`, `etat` : bannière « Maintenance » en haut du chat et notification ntfy
   (sujet `hibou-pr`). `mettre-a-jour` (un rôle ou `tout`) l’annonce d’office et la retire à la fin ; laissée en place si la

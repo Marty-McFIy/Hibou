@@ -8624,6 +8624,7 @@ assert "alertes: [Disque]\n---" in g.ajouter_alertes("Mets « alertes: [Disque] 
 g2 = g.ajouter_alertes("alertes: [Disque]", "---\nmodele: procedure\ntitre: Procédure\n---\n\n# Procédure\n")   # B150
 assert "titre: Réagir à l'alerte Disque" in g2 and "# Réagir à l'alerte Disque" in g2, g2
 assert "titre: X" in g.ajouter_alertes("alertes: [Disque]", r)
+assert "titre: Réagir à l'alerte Disque" in g.ajouter_alertes("alertes: [Disque]", "---\nmodele: procedure\ntitre: Disque\n---\n\n# Gestion\n")
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
 import importlib.util, sys

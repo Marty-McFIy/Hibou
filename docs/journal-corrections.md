@@ -1853,3 +1853,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `LC_ALL=C comm` aux deux endroits ; l’autotest refuse un `comm` sans `LC_ALL=C` sur ces listes.
 - Banc : même mise à jour relancée sous `en_US.UTF-8` : réussie (457 s), bannière N64 posée au début et retirée à la fin.
 
+### N65 — Clavier des VM en AZERTY
+- Remarque du propriétaire : la console des VM (Proxmox) était en QWERTY, l’image cloud Ubuntu l’impose.
+- Question « Clavier de la console des VM » dans `telecharger` (AZERTY français par défaut, AZERTY belge, QWERTZ suisse romand,
+  QWERTY américain), variable `HIBOU_CLAVIER`. Un bundle sans la variable prend l’AZERTY français.
+- Appliqué à chaque installation et mise à jour de forge, doc et dev : `/etc/default/keyboard`, puis `setupcon` (tout de suite et
+  au démarrage). Rien n’est téléchargé : `console-setup` et `keyboard-configuration` sont déjà dans l’image.
+- Banc : VM dev passée de `us` à `fr` (`localectl` : X11 Layout fr), second passage sans changement.
+

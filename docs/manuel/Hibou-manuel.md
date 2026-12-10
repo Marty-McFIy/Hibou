@@ -164,6 +164,7 @@ le bundle, l’arrête, puis installe forge, doc et dev. Les VM Hibou restent sa
 | Numéros de VM, disques | `210`, `220`, `230` ; 200, 400, 600 Go par défaut |
 | forge : mémoire, cœurs | 32 Go, 8 cœurs par défaut |
 | Stockages | disques des VM, sauvegardes |
+| Clavier des VM | AZERTY français par défaut (console Proxmox des VM) ; AZERTY belge, QWERTZ suisse romand ou QWERTY ; `HIBOU_CLAVIER` dans `config.env` pour changer, appliqué à la mise à jour suivante |
 | Cartes de doc et de dev | modèle exact et nombre ; le profil conseillé suit la mémoire vidéo |
 | Carte de recherche (doc) | « Oui » si l’hôte doc a une petite carte en plus ; elle peut être du même modèle que celle des images (deux RTX A400) |
 | Décodage spéculatif | proposé pour Qwen3.8 27B sur dev : plus rapide, un peu plus de mémoire |

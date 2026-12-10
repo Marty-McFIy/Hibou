@@ -830,6 +830,23 @@ choisir_recherche() {  # → HIBOU_RAG_GPU, _GO, _NB, HIBOU_RERANKER
   (( HIBOU_RERANKER == 0 )) || note "Reranker installé sur la carte de recherche."
 }
 
+# Clavier de la console des VM (0.15.0, N65) : AZERTY français par défaut. Ne touche ni les postes, ni l’hôte Proxmox.
+CLAVIERS=(fr be ch-fr us)
+LIBELLES_CLAVIER=("AZERTY français" "AZERTY belge" "QWERTZ suisse romand" "QWERTY américain")
+choisir_clavier() {  # → HIBOU_CLAVIER
+  local k; choisir k "Clavier de la console des VM (Proxmox, secours)" 1 "${LIBELLES_CLAVIER[@]}"
+  HIBOU_CLAVIER=${CLAVIERS[$((k - 1))]}
+}
+clavier_vm() {  # dans une VM : disposition de la console selon HIBOU_CLAVIER (fr par défaut), idempotent
+  local c="${HIBOU_CLAVIER:-fr}" l v=""
+  case "$c" in fr|be|us) l=$c ;; ch-fr) l=ch v=fr ;; *) note "Clavier inconnu : $c (fr, be, ch-fr ou us) : console laissée telle quelle."; return 0 ;; esac
+  [[ -f /etc/default/keyboard ]] || return 0
+  grep -qx "XKBLAYOUT=\"$l\"" /etc/default/keyboard && grep -qx "XKBVARIANT=\"$v\"" /etc/default/keyboard && return 0
+  sed -i -e "s/^XKBLAYOUT=.*/XKBLAYOUT=\"$l\"/" -e "s/^XKBVARIANT=.*/XKBVARIANT=\"$v\"/" /etc/default/keyboard
+  setupcon --force --save -k >/dev/null 2>&1 || true   # tout de suite, et pour le démarrage (keyboard-setup)
+  fait "Clavier de la console : ${LIBELLES_CLAVIER[$(printf '%s\n' "${CLAVIERS[@]}" | grep -nx "$c" | cut -d: -f1) - 1]}."
+}
+
 ecrire_config() {  # dossier
   local v
   { echo "# Réponses du menu Hibou $VERSION_HIBOU ($(date +%F)). Rien de secret ici."
@@ -837,7 +854,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -999,6 +1016,7 @@ configurer_bundle() {  # dossier
   note "Sauvegarde de forge obligatoire : comptes, dépôts, conversations, documentation, supervision."
   note "Choisis un stockage sur d’autres disques que la VM (Proxmox Backup Server, NFS, disque dédié)."
   demander HIBOU_STOCKAGE_SAUVEGARDE "Stockage Proxmox des sauvegardes de forge" "" '^[A-Za-z0-9_-]+$'
+  choisir_clavier
 
   choisir_materiel
 
@@ -3986,6 +4004,7 @@ redemarrer_montages_changes() {  # dossier empreintes_avant
 
 installer_gpu() {  # rôle bundle
   local role="$1" b="$2" montages_avant=""
+  [[ "${HIBOU_PHASE:-}" == suite ]] || clavier_vm
   [[ -z "${HIBOU_MAJ:-}" ]] || montages_avant=$(montages_reference /srv/hibou)
   local apt_e; apt_e=$(sha256sum "$b/apt/ubuntu/Packages.gz" | cut -c1-64)
   if [[ -n "${HIBOU_MAJ:-}" && "$(cat /srv/hibou/etat/apt 2>/dev/null)" == "$apt_e" ]]; then
@@ -4459,6 +4478,7 @@ EOF
 
 installer_forge() {
   local b="$1" montages_avant=""
+  [[ "${HIBOU_PHASE:-}" == owui ]] || clavier_vm
   [[ -z "${HIBOU_MAJ:-}" ]] || montages_avant=$(montages_reference /srv/forgejo)
   # Phase « owui », lancée par l’installation ou la mise à jour de doc ou dev : Open WebUI suit les modèles réellement
   # servis (profil changé, base de templates à remplir une fois doc en ligne), l’évaluation aussi.
@@ -8819,6 +8839,9 @@ for f in glob.glob(sys.argv[1] + "/*/.forgejo/workflows/*.y*ml"):
     yaml.safe_load(open(f, encoding="utf-8"))
 YML
   fi
+  # N65 : un libellé par clavier, AZERTY français en premier (choix par défaut).
+  (( ${#CLAVIERS[@]} == ${#LIBELLES_CLAVIER[@]} )) || erreur "Claviers : autant de libellés que de dispositions attendus."
+  [[ "${CLAVIERS[0]}" == fr ]] || erreur "Clavier par défaut : AZERTY français attendu en premier (N65)."
   # B153 : listes triées en ordre C (etat_verification, empreintes_norm) comparées en ordre C, quelle que soit la langue du système.
   ! grep -nE '[^=]comm -[0-9]+ .*(etat_verification|empreintes_norm)' "$0" | grep -v 'LC_ALL=C comm' | grep -v "grep -nE" \
     || erreur "comm sans LC_ALL=C sur des listes triées en ordre C : échec sous une langue en_US ou fr_FR (B153)."

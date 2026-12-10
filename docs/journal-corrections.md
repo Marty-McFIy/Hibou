@@ -1844,3 +1844,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Piège : un jeton sans le `session_stamp` du compte est refusé (401) depuis Open WebUI 0.13.
 - Banc : bannière lisible dans les thèmes sombre et clair, notifications reçues (priorité haute, puis normale à la fin).
 
+### B153 — Mise à jour arrêtée à la vérification sous une langue anglaise ou française
+- Symptôme : `hibou mettre-a-jour forge` lancé avec `LANG=en_US.UTF-8` (langue par défaut de Proxmox, et celle des services
+  systemd) s’arrête juste après « Signature du bundle valide », sur « comm: file 1 is not in sorted order ».
+- Cause : la vérification rapide compare deux listes triées en ordre C avec `comm` dans la langue du système, qui trie autrement
+  (« _ » et majuscules) ; `comm` sort en erreur et `set -e` arrête tout. Invisible tant que le script tournait sous `C.UTF-8`.
+  Même défaut, latent, dans `differentiel` (liste des fichiers retirés).
+- Correction : `LC_ALL=C comm` aux deux endroits ; l’autotest refuse un `comm` sans `LC_ALL=C` sur ces listes.
+- Banc : même mise à jour relancée sous `en_US.UTF-8` : réussie (457 s), bannière N64 posée au début et retirée à la fin.
+

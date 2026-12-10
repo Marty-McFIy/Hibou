@@ -2471,7 +2471,7 @@ verifier() {
   : "${complet:=0}"
   if [[ "$mode" != tout && -z "${HIBOU_VERIFIER_TOUT:-}" ]] && (( complet > $(date +%s) - 7 * 86400 )); then
     total=$(grep -c . "$b/SHA256SUMS")
-    a_relire=$(comm -13 <(tail -n +2 "$memo") <(etat_verification "$b") | cut -f1)
+    a_relire=$(LC_ALL=C comm -13 <(tail -n +2 "$memo") <(etat_verification "$b") | cut -f1)   # B153 : ordre C des deux côtés (locale en_US de Proxmox)
     # Fichier absent du disque : stat ne le liste pas, comm ne le voit donc pas ; sa ligne est passée à sha256sum, qui le signale.
     absents=$(cd "$b" && sed 's/^[0-9a-f]\{64\}  //' SHA256SUMS | while IFS= read -r f; do [[ -e "$f" ]] || printf '%s\n' "$f"; done)
     n=$(printf '%s\n%s\n' "$a_relire" "$absents" | grep -c . || true)   # grep -c sort en erreur à 0
@@ -2509,7 +2509,7 @@ differentiel() {  # nouveau_bundle référence(SHA256SUMS ou dossier) sortie
     install -D -m 644 "$b/$f" "$s/$f"; [[ -x "$b/$f" ]] && chmod 755 "$s/$f"
     n=$((n + 1)); taille=$((taille + $(stat -c %s "$b/$f")))
   done < <(LC_ALL=C comm -13 <(empreintes_norm "$r") <(empreintes_norm "$b/SHA256SUMS") | cut -c67-)
-  retires=$(comm -23 <(empreintes_norm "$r" | cut -c67- | LC_ALL=C sort) <(empreintes_norm "$b/SHA256SUMS" | cut -c67- | LC_ALL=C sort))
+  retires=$(LC_ALL=C comm -23 <(empreintes_norm "$r" | cut -c67- | LC_ALL=C sort) <(empreintes_norm "$b/SHA256SUMS" | cut -c67- | LC_ALL=C sort))
   printf '%s\n' "$retires" | sed '/^$/d' > "$s/RETIRES"
   cp "$b/SHA256SUMS" "$s/SHA256SUMS.nouveau"
   install -m 755 "$b/hibou" "$s/hibou"   # le script qui sait appliquer, même s’il n’a pas changé
@@ -8819,6 +8819,9 @@ for f in glob.glob(sys.argv[1] + "/*/.forgejo/workflows/*.y*ml"):
     yaml.safe_load(open(f, encoding="utf-8"))
 YML
   fi
+  # B153 : listes triées en ordre C (etat_verification, empreintes_norm) comparées en ordre C, quelle que soit la langue du système.
+  ! grep -nE '[^=]comm -[0-9]+ .*(etat_verification|empreintes_norm)' "$0" | grep -v 'LC_ALL=C comm' | grep -v "grep -nE" \
+    || erreur "comm sans LC_ALL=C sur des listes triées en ordre C : échec sous une langue en_US ou fr_FR (B153)."
   # N64 : bannière de maintenance posée et retirée sans toucher aux autres bannières (appels à l’API simulés).
   python3 -I - "$ICI_HIBOU/amorces/open-webui/maintenance.py" <<'PY' || erreur "Maintenance annoncée : bannière mal posée ou mal retirée."
 import importlib.util, io, sys, contextlib

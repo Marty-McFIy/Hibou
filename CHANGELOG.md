@@ -7,6 +7,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 Détail et preuves : `docs/journal-corrections.md` (N64…). Exploitation et confort.
 - **Maintenance annoncée** : bannière dans le chat et notification ntfy, d’office pendant `hibou mettre-a-jour`, ou à la main
   avec `hibou maintenance annoncer` (N64).
+- **Correction** : `mettre-a-jour` ne s’arrête plus à la vérification des fichiers quand la langue du système est l’anglais
+  ou le français (défaut de Proxmox) (B153).
 
 ## 0.14.0 — 10/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N50 à N63). Hibou doc.

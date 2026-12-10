@@ -1,0 +1,253 @@
+# Relais — Hibou 0.14.0 « Hibou doc »
+
+_Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (à jour de `main`)._
+
+## Où on en est en une phrase
+
+La **0.14.0 est publiée** : tag signé `v0.14.0`, fusion `--no-ff` sur `main`, archive signée, page de version GitHub,
+CI verte, `hibou essai` 26/26 sur le banc. Il n’y a plus de développement 0.14.0 en cours. La suite concerne la
+production (passage des serveurs en 0.14.0) puis la 0.15.0.
+
+## 1. Objectif de la 0.14.0 et état des tickets
+
+Objectif : faire de Hibou l’outil de documentation de l’équipe. On reprend l’existant (schémas, anciens documents), on
+relit et traduit avant de publier, on cite la section exacte, chaque alerte mène à sa procédure, et la documentation se lit
+sans serveur.
+
+| Sujet | Ticket | État | Où |
+| --- | --- | --- | --- |
+| Import des schémas draw.io dans le chat | #28 | **Fait**, fermé | `amorces/open-webui/importer_drawio.py` (journal N50) |
+| Import en masse (`hibou-import`) | #29 | **Fait**, fermé | `hibou` (`import_documents_installer`, `import.py` écrit par le script) (N51) |
+| Bouton « Relire » | #30 | **Fait**, fermé | `amorces/open-webui/bouton_relire.py` (N52) |
+| Gabarits lus en direct dans `hibou-docs` | #31 | **Fait**, fermé | outil `gabarits` généré par `amorces/generer-amorces.py` (N53) |
+| Partage réseau en lecture seule | #32 | **Fait**, fermé | `hibou` (`partage_installer`, `runner_volumes`), `amorces/hibou-docs/outils/hors_ligne.py`, `iframe-worker-shim.js` (N55) |
+| Bouton « Traduire » | pas de ticket | **Fait** | `amorces/open-webui/bouton_traduire.py` (N57) |
+| Alerte → procédure | pas de ticket | **Fait** | `hibou` (`supervision`, export `alertes.json`, bloc Caddy), `amorces/hibou-docs/outils/alertes.py`, `gabarit_auto.py` (N58) |
+| Questions fréquentes → pages | pas de ticket | **Fait** | `hibou` (`questions_frequentes_installer`, heredoc `PYQF`) (N59) |
+| Sources précises (lien vers la section) | pas de ticket | **Fait** | `amorces/hibou-docs/outils/synchroniser_owui.py`, `gabarit_auto.py` 0.7.0 `ajouter_sources` (N60, N63) |
+
+Corrections livrées avec la 0.14.0 : N54 (minuteries au redémarrage de forge, dnsmasq sur doc et dev), N56 (mémoire laissée
+à l’hôte), N61 (variables `HIBOU_*` de la ligne de commande prioritaires sur `config.env`), N62 (symbole affiché une seule fois).
+Le détail et les preuves de chacune sont dans `docs/journal-corrections.md`, section « Documentation (0.14.0) ».
+
+## 2. Ce qui est en cours précisément
+
+Rien côté code. Voici les travaux ouverts, dans l’ordre.
+
+1. **Passer la production en 0.14.0.** Les serveurs réels sont encore en 0.11.1.
+   - Ce qu’il faut faire : préparer un bundle 0.14.0 sur la machine connectée (`./hibou telecharger`, « La garder » au
+     menu). Dans `config.env`, mettre `HIBOU_VLAN` à la valeur du site et cocher « partage » si on le veut. Produire
+     ensuite un différentiel (`./hibou differentiel`), le poser sur le disque de transport (`./hibou appliquer`),
+     puis lancer `hibou mettre-a-jour forge`, puis doc, puis dev.
+   - **Ce travail demande les machines** : il ne se fait pas depuis le dépôt seul. Prochaine étape concrète : demander
+     au propriétaire si l’installation de dev en 0.11.1 est terminée, puis lui donner cette marche à suivre.
+   - Après coup, sur l’hôte doc : `qm set <vmid doc> --onboot 1` (désactivé pendant l’incident mémoire, N56).
+2. **Fermer les tickets 0.12.0 déjà livrés** (section 8).
+3. **Cadrer la 0.15.0** avec le propriétaire. D’après la feuille de route : exploitation et confort, puis administration
+   de nuit (à cadrer), Windows (WSL2) en dernier. Les tickets #33 à #40 sont étiquetés « 1.0.0 » ou « veille ».
+
+Petits défauts vus à l’essai, sans correctif, candidats pour la 0.15.0 (fichiers concernés) :
+
+- **Titre de la procédure née d’une alerte** : il reste parfois générique (« Procédure »). Fichier :
+  `amorces/hibou-docs/outils/alertes.py`, texte de la demande dans la page `INCONNUE`. Piste : mettre le nom de
+  l’alerte dans le titre demandé.
+- **En-tête du document dans la traduction** : il s’affiche en gros titres dans le chat. Les lignes `---` du front
+  matter sont lues comme des titres soulignés par le rendu Markdown. Fichier : `amorces/open-webui/bouton_traduire.py`,
+  `mise_en_forme`. Piste : mettre l’en-tête dans un bloc de code `yaml`.
+- **« Sources : » visible seulement après rechargement** : la ligne s’affiche une fois la réponse finie, parfois
+  seulement en rechargeant la page. L’outlet modifie la réponse déjà enregistrée et l’interface ne la relit pas
+  toujours. À creuser dans Open WebUI (événement `chat:message` ?) avant de toucher au code.
+
+## 3. Décisions prises et pourquoi
+
+- **Partage : un compte unique `lecture`**, et non les comptes de chacun ou un accès invité. C'est le choix du
+  propriétaire : simple à donner, lecture seule, sans annuaire à brancher sur Samba. Composant « partage » **décoché par
+  défaut** (`COMPOSANTS_DEFAUT`) : il ouvre un service réseau de plus. SMB3 minimum, sans NetBIOS, réseaux privés seulement
+  (`HIBOU_PARTAGE_RESEAUX`).
+- **Copie hors ligne** : mkdocs avec le plugin `offline` et `use_directory_urls: false`, plutôt qu’un aspirateur de site.
+  Le plugin chargeait un script depuis unpkg.com : on l'a copié dans le dépôt (`iframe-worker-shim.js`, MIT) et
+  `hors_ligne.py` échoue s’il reste une ressource externe dans le HTML.
+- **Questions fréquentes : anonymisé, seuil de 3 personnes**, choix du propriétaire (RGPD). Ni question brute, ni auteur, ni
+  date dans le ticket ; seulement un titre neutre rédigé par le modèle.
+- **Sources : le lien est ajouté par le filtre de sortie (`ajouter_sources`)**, pas laissé au modèle. Le 9B ne recopiait
+  pas les lignes « Source : » malgré la consigne. On a écarté le renforcement de la consigne, qui donnait des résultats
+  irréguliers. Le filtre transforme les citations `[n]` en liens et retire les identifiants internes de fichiers.
+- **Open WebUI affiche le champ `output` du message, pas `content`** : tout filtre de sortie doit modifier les deux. C'est
+  déjà fait dans `gabarit_auto.outlet`.
+- **Alerte → procédure** : on n'utilise pas `urlquery` dans le modèle ntfy. ntfy le refuse (400) et Alertmanager compte
+  pourtant l’envoi comme réussi : **toutes** les alertes étaient perdues. Le lien ne porte donc que le nom de l’alerte, et
+  la page lit le message dans `alertes.json`, servi derrière la connexion.
+- **Le chat s’ouvre avec la demande remplie, sans l’envoyer** (`?models=hibou&q=`) : la personne relit avant d’envoyer.
+- **Mémoire laissée à l’hôte : max(16 Go, ¼ de la mémoire)**. Avec des cartes en passthrough, toute la mémoire de la VM est
+  verrouillée au démarrage : 16 Go fixes ont figé un hôte de 251 Go. Le script ne redimensionne pas une VM existante, pour
+  ne rien changer sans le dire.
+- **Variables `HIBOU_*` de la ligne de commande avant `config.env`** : elles sont relues après le `source` en tête du script.
+- **Traduction et relecture en boutons (actions)**, pas en outils du modèle : un bouton marche à chaque fois, un outil
+  dépend du modèle.
+- **Écarté** : suggestions « applicables » dans le relecteur (pas vérifié que Forgejo les gère) ; mises à jour npm (verrou
+  à régénérer, plus tard).
+
+## 4. Conventions
+
+Voir aussi `CONTRIBUTING.md`, qui fait foi.
+
+- **Un seul fichier Bash `hibou`** (≈ 10 000 lignes). Vérifier avec `bash -n hibou` et `./hibou autotest` avant chaque envoi.
+- **Structure du script**, de haut en bas :
+  1. `VERSION_HIBOU`, lecture de `config.env` (avec la remise des `HIBOU_*` de la ligne de commande) ;
+  2. réglages figés (images, versions, empreintes) ;
+  3. couleurs et affichage (`symbole`, `etape`, `dire`, `note`, `fait`, `erreur`) ;
+  4. menu et configuration (`demander`, `choisir`, `ecrire_config`) ;
+  5. `telecharger` ;
+  6. installation par rôle (forge, doc, dev) ;
+  7. composants ;
+  8. `autotest` ;
+  9. `aide` ;
+  10. aiguillage `case "${1:-menu}"` en fin de fichier.
+- **Fonctions et variables en français**, sans accents dans les noms (`partage_installer`, `runner_volumes`). Variables de
+  réglage en `HIBOU_*`. Les programmes Python embarqués sont des heredocs nommés (`<<'PYQF'`, `<<'PYA'`).
+- **Une minuterie** se pose avec `minuterie <composant> <service> <fonction d’installation>`. Elle reçoit d’office l’attente
+  de Forgejo.
+- **Un composant** s’ajoute dans `COMPOSANTS`, et dans `COMPOSANTS_DEFAUT` s’il est coché par défaut. Il doit avoir un
+  libellé, ses dépendances, et un retrait propre quand on le décoche.
+- **Amorces Open WebUI** dans `amorces/open-webui/`. Chaque fichier porte un en-tête `version:` à incrémenter. Certains
+  fichiers sont **générés** par `amorces/generer-amorces.py` (gabarits, publier_forgejo, workflow `documentation.yml`) :
+  modifier le générateur, puis `python3 -B amorces/generer-amorces.py --ecrire`. L’autotest échoue si un fichier généré
+  diffère. Dans le générateur, les chaînes non brutes interprètent `\n` : c’est ce qui a cassé le YAML (N55).
+- **Langue** : tout en français, au tutoiement, ton calme, sans point d’exclamation ni émoji (messages, consignes,
+  documentation, commits).
+- **Rien de propre à un site** dans le dépôt : pas d’adresse, de nom de machine, de domaine réel ni de compte réel. Aucun
+  secret : remplacer par `***`.
+- **Chaque correction** entre au journal (`docs/journal-corrections.md` : symptôme, cause, correctif, preuve) et au CHANGELOG.
+  Numérotation : `N` pour une nouveauté ou un retour de production, `B` pour un bogue. Les prochains numéros libres sont **N64**
+  et **B150**.
+- **Versions** : une mineure par lot, une seule page de version sur GitHub (supprimer la précédente, garder son tag), tag et
+  archive signés (ed25519 + ML-DSA-87, `docs/signature.md`). La clé privée n’est pas dans le dépôt : seul le propriétaire
+  peut signer.
+
+## 5. Comment tester
+
+### Ce qui marche sans le banc (depuis le dépôt seul)
+
+Prérequis (Ubuntu / Debian) : `bash`, `python3` avec `python3-yaml`, `jq`, `rsync`, `openssl` (3.5 pour ML-DSA),
+`ssh-keygen`, `zstd`, `shellcheck`.
+
+```bash
+bash -n hibou
+python3 -m venv /tmp/v && /tmp/v/bin/pip install -q numpy pillow 'vtracer>=1,<2' requests
+PATH="/tmp/v/bin:$PATH" NO_COLOR=1 ./hibou autotest      # doit finir par « Configuration cohérente : … »
+python3 -B amorces/generer-amorces.py                    # « 0 différent(s) » attendu
+python3 .github/scripts/liens.py                         # liens et images de la documentation
+```
+
+La CI (`.github/workflows/controles.yml`) lance exactement cela à chaque envoi. `pages.yml` construit le site (mkdocs-material).
+
+Le PDF du manuel se construit avec `docs/manuel/construire-pdf.py` (venv avec `markdown` et `playwright`, puis
+`playwright install chromium`).
+
+### Tests connus pour échouer, et pourquoi
+
+- **Autotest sans `requests`** : l’import en masse échoue avec « Import en masse : fichiers ou types mal reconnus ». En
+  production, ce module est fourni par le conteneur Open WebUI. Il faut l’installer dans le venv (voir plus haut).
+- **Sans `vtracer`** : la vectorisation des icônes est sautée (note, pas d’échec).
+- **`hibou essai`, `hibou diagnostic`, `mettre-a-jour`, `installer`** : ils demandent un hôte Proxmox, le bundle et la
+  phrase de passe. Ils ne se lancent **pas** depuis le dépôt. Sur le banc, la dernière exécution donne
+  `Essai réussi : 26 contrôles OK, 0 point(s) d’attention, 8 min`.
+- **Vérifications dans le navigateur** (Traduire, Relire, sources, alerte, draw.io) : elles ont été faites sur le banc avec des
+  scripts Playwright hors dépôt (adresses du banc). Elles ne sont pas reproductibles sans une installation.
+
+## 6. Bugs et limites connus
+
+- Les liens « Sources : » ne s’affichent qu’à la fin de la réponse, parfois après rechargement (section 2).
+- Titre générique d’une procédure née d’une alerte ; en-tête affiché en titres dans la traduction (section 2).
+- Une VM doc ou dev déjà créée garde sa mémoire. À réduire à la main si elle dépasse les ¾ de l’hôte :
+  `qm set <vmid> --memory <Mo>`.
+- Questions fréquentes : regroupement jamais observé avec plusieurs personnes (le banc n’en a qu’une).
+- Copie hors ligne : `bundle.js` de mkdocs-material garde des références unpkg (polyfill, mermaid) inutilisées. Le site
+  marche réseau coupé.
+- Avis du modèle (Relire, relecteur) : il est consultatif, le 9B peut se tromper.
+- Production : le correctif mémoire (N56) et le correctif VLAN (N61) n’ont pas encore tourné sur les vrais serveurs, qui
+  sont en 0.11.1.
+
+## 7. Questions ouvertes pour le propriétaire
+
+1. Production : l’installation de dev en 0.11.1 est-elle terminée ? Le VLAN a-t-il été posé à la main sur sa carte réseau ?
+2. Passage de la production en 0.14.0 : maintenant, ou après une période d’usage en 0.11.1 ?
+3. Partage réseau : l’activer en production ? Faut-il restreindre `HIBOU_PARTAGE_RESEAUX` à certains sous-réseaux ?
+4. ~~Contenu de la 0.15.0~~ : tranché le 10/12, voir section 10.
+5. ~~Petits défauts de la section 2~~ : gardés pour la 0.15.0 (pas de 0.14.1), voir section 10.
+
+## 8. Tickets 0.12.0 livrés, encore ouverts, à fermer
+
+Ils sont livrés dans la 0.12.0 (voir `CHANGELOG.md` et le journal). À fermer avec un commentaire « Livré dans Hibou 0.12.0 » :
+
+| Ticket | Titre | Preuve au journal |
+| --- | --- | --- |
+| #15 | Haute disponibilité de forge | N35 (bascule réelle encore à valider sur un vrai cluster) |
+| #18 | Restauration de forge essayée automatiquement | N36 |
+| #20 | Comptes et groupes depuis l’annuaire d’entreprise (AD/LDAP) | N32 |
+| #21 | Inventaire vivant | N39 |
+| #22 | Pages à revoir | N39 |
+| #23 | Retour des utilisateurs sur les réponses (👍/👎) | N40 |
+
+Restent ouverts à juste titre : #16 (double authentification), #17 (paliers 16 Go et plus, à valider sur les serveurs de
+production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
+
+## 9. Feuille de route et décisions produit (validées par le propriétaire)
+
+### Versions suivantes
+- **0.15.0 « exploitation et confort »** (prochaine) : page d’accueil personnelle, maintenance annoncée aux utilisateurs,
+  tableau d’usage, consommation électrique dans Grafana (mesurée seulement).
+- **Administration (1.0.0)** : mettre à jour tout le cluster d’une commande (#33), page d’administration web (#34), alertes
+  par courriel (#35), analyse des images à la préparation (#36).
+- **Utilisateurs (1.0.0)** : premier passage guidé (#37), notifications personnelles (#38), évaluation sur les questions de
+  l’équipe (#39). Veille des versions en amont (#40).
+- **À cadrer plus tard avec le propriétaire : « Hibou administrateur de nuit »** : tâches d’administration du SI la nuit et
+  le week-end, quand personne n’utilise Hibou. C’est pourquoi **les modèles ne sont jamais déchargés la nuit**.
+- **Mis de côté** : double authentification pour tous (#16). Le site n’a ni serveur de courriel ni téléphone par personne :
+  le moment venu, TOTP ou clés WebAuthn. Mises à jour npm (verrou à régénérer). Compte rendu de réunion (refusé).
+- **Hibou sous Windows, en dernier, pas prioritaire.** WSL2 + Docker, tout-en-un (forge + un seul serveur de modèles), sans
+  Proxmox. Pour une personne seule qui teste ou construit un projet. Carte NVIDIA de 16 Go ou plus, accès depuis ce PC
+  seulement (fichier hosts), installation en ligne d’abord, installateur PowerShell, rôle « seul ». **Exigence forte :
+  désinstallation facile et complète** (distribution WSL, disque virtuel, modèles, pare-feu, hosts, autorité installée,
+  raccourcis, tâches planifiées), sans jamais toucher à ce qui existait avant. Tout ce qui est ajouté est noté pour être retiré.
+
+### Principes produit (à garder)
+- **Le moins de modèles possible dans le chat** : le sélecteur ne montre que « Hibou » et « Hibou · Code ». Toute nouvelle
+  fonction passe par Hibou (filtre qui reconnaît la demande, bouton, outil en secours), jamais par un modèle de plus. Les
+  modèles techniques sont masqués (`meta.hidden`).
+- **Boutons et automatismes plutôt qu’outils laissés au choix du modèle** : le 9B oublie d’appeler ses outils.
+- **Jamais de bridage des cartes** (limite de puissance) : 100 % de performance voulue ; la consommation est seulement mesurée.
+- **Semver** : 0.x.0 par lot, 0.x.y pour un défaut bloquant seulement ; ne pas renuméroter (pas de « 0.09 »).
+- Slogan : « Tes données restent chez toi. Tes IA aussi. »
+- Signatures hybrides ed25519 + ML-DSA-87 (post-quantique) pour le bundle et les versions ; TLS et SSH déjà post-quantiques.
+- Conformité : page vivante dans `hibou-docs` et PDF daté (NIS2 art. 21, 42 mesures d’hygiène ANSSI, RGPD).
+
+### Contexte de l’entreprise (sans détail de site)
+- L’entreprise a un **Active Directory** (comptes et groupes importés par `hibou annuaire`). Sa documentation existante est
+  surtout faite de **schémas draw.io** (d’où #28).
+- Production : trois serveurs Dell R730 en cluster Proxmox (forge, doc, dev). Cartes NVIDIA en passthrough : doc 24 Go,
+  dev 48 Go (deux modèles de code). Réseau isolé, sur un VLAN (`HIBOU_VLAN`). Bundle apporté par disque de transport.
+  Ils sont en 0.11.1 au moment de ce relais.
+- Banc d’essai du propriétaire : petites cartes (RTX A400 4 Go, Quadro RTX 4000 8 Go), processeur sans AVX2. Les paliers de
+  16 Go et plus restent à valider sur la production (#17).
+
+### Façon de travailler attendue
+- Enchaîner les étapes sans attendre de feu vert. Poser les questions au propriétaire avec des choix proposés, pas en texte libre.
+- Une fonction n’est « faite » qu’essayée sur le banc, et la version n’est publiée qu’avec `hibou essai` réussi.
+- Aucun secret dans les rapports, les commits ou les issues (`***`).
+
+## 10. Cadrage de la 0.15.0 « exploitation et confort » (décidé le 10/12/2026)
+
+Choix du propriétaire, posés sous forme de choix. Branche de travail : `developpement-0.15.0` (à créer depuis `main`).
+Prochains numéros : N64, B150. Administration de nuit et Windows restent hors de cette version.
+
+| Sujet | Décision | Piste |
+| --- | --- | --- |
+| Accueil personnel | Sur la page d’accueil existante : tes tickets, tes PR à relire, tes derniers documents | Lecture de l’API Forgejo avec la session de la personne ; rien de stocké |
+| Maintenance annoncée | Bannière dans le chat et notification ntfy ; `hibou mettre-a-jour` l’annonce d’office | Bannières Open WebUI ; commande `hibou maintenance` pour une annonce à la main |
+| Tableau d’usage | **Par équipe, avec un seuil de 3 personnes** : une équipe plus petite est regroupée avec les autres. Aucun nom | Questions, documents publiés, PR, durée d’occupation des cartes ; tableau Grafana |
+| Consommation électrique | **Cartes et serveurs entiers**, mesurée seulement, **jamais de bridage** | Cartes : exportateur GPU déjà en place. Serveurs : carte d’administration (IPMI/Redfish) avec un compte en lecture seule créé par l’exploitant, mot de passe lu dans un fichier |
+| Petits défauts de la 0.14.0 | Corrigés dans la 0.15.0 (section 2) | Titre de procédure avec le nom de l’alerte ; en-tête en bloc `yaml` dans la traduction ; « Sources : » sans rechargement |
+
+Même règle que les questions fréquentes pour le tableau d’usage : rien qui désigne une personne (RGPD). La consommation des
+serveurs est un composant optionnel : sans carte d’administration joignable, seules les cartes sont mesurées.

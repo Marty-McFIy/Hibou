@@ -192,3 +192,47 @@ Ils sont livrés dans la 0.12.0 (voir `CHANGELOG.md` et le journal). À fermer a
 
 Restent ouverts à juste titre : #16 (double authentification), #17 (paliers 16 Go et plus, à valider sur les serveurs de
 production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
+
+## 9. Feuille de route et décisions produit (validées par le propriétaire)
+
+### Versions suivantes
+- **0.15.0 « exploitation et confort »** (prochaine) : page d’accueil personnelle, maintenance annoncée aux utilisateurs,
+  tableau d’usage, consommation électrique dans Grafana (mesurée seulement).
+- **Administration (1.0.0)** : mettre à jour tout le cluster d’une commande (#33), page d’administration web (#34), alertes
+  par courriel (#35), analyse des images à la préparation (#36).
+- **Utilisateurs (1.0.0)** : premier passage guidé (#37), notifications personnelles (#38), évaluation sur les questions de
+  l’équipe (#39). Veille des versions en amont (#40).
+- **À cadrer plus tard avec le propriétaire : « Hibou administrateur de nuit »** : tâches d’administration du SI la nuit et
+  le week-end, quand personne n’utilise Hibou. C’est pourquoi **les modèles ne sont jamais déchargés la nuit**.
+- **Mis de côté** : double authentification pour tous (#16). Le site n’a ni serveur de courriel ni téléphone par personne :
+  le moment venu, TOTP ou clés WebAuthn. Mises à jour npm (verrou à régénérer). Compte rendu de réunion (refusé).
+- **Hibou sous Windows, en dernier, pas prioritaire.** WSL2 + Docker, tout-en-un (forge + un seul serveur de modèles), sans
+  Proxmox. Pour une personne seule qui teste ou construit un projet. Carte NVIDIA de 16 Go ou plus, accès depuis ce PC
+  seulement (fichier hosts), installation en ligne d’abord, installateur PowerShell, rôle « seul ». **Exigence forte :
+  désinstallation facile et complète** (distribution WSL, disque virtuel, modèles, pare-feu, hosts, autorité installée,
+  raccourcis, tâches planifiées), sans jamais toucher à ce qui existait avant. Tout ce qui est ajouté est noté pour être retiré.
+
+### Principes produit (à garder)
+- **Le moins de modèles possible dans le chat** : le sélecteur ne montre que « Hibou » et « Hibou · Code ». Toute nouvelle
+  fonction passe par Hibou (filtre qui reconnaît la demande, bouton, outil en secours), jamais par un modèle de plus. Les
+  modèles techniques sont masqués (`meta.hidden`).
+- **Boutons et automatismes plutôt qu’outils laissés au choix du modèle** : le 9B oublie d’appeler ses outils.
+- **Jamais de bridage des cartes** (limite de puissance) : 100 % de performance voulue ; la consommation est seulement mesurée.
+- **Semver** : 0.x.0 par lot, 0.x.y pour un défaut bloquant seulement ; ne pas renuméroter (pas de « 0.09 »).
+- Slogan : « Tes données restent chez toi. Tes IA aussi. »
+- Signatures hybrides ed25519 + ML-DSA-87 (post-quantique) pour le bundle et les versions ; TLS et SSH déjà post-quantiques.
+- Conformité : page vivante dans `hibou-docs` et PDF daté (NIS2 art. 21, 42 mesures d’hygiène ANSSI, RGPD).
+
+### Contexte de l’entreprise (sans détail de site)
+- L’entreprise a un **Active Directory** (comptes et groupes importés par `hibou annuaire`). Sa documentation existante est
+  surtout faite de **schémas draw.io** (d’où #28).
+- Production : trois serveurs Dell R730 en cluster Proxmox (forge, doc, dev). Cartes NVIDIA en passthrough : doc 24 Go,
+  dev 48 Go (deux modèles de code). Réseau isolé, sur un VLAN (`HIBOU_VLAN`). Bundle apporté par disque de transport.
+  Ils sont en 0.11.1 au moment de ce relais.
+- Banc d’essai du propriétaire : petites cartes (RTX A400 4 Go, Quadro RTX 4000 8 Go), processeur sans AVX2. Les paliers de
+  16 Go et plus restent à valider sur la production (#17).
+
+### Façon de travailler attendue
+- Enchaîner les étapes sans attendre de feu vert. Poser les questions au propriétaire avec des choix proposés, pas en texte libre.
+- Une fonction n’est « faite » qu’essayée sur le banc, et la version n’est publiée qu’avec `hibou essai` réussi.
+- Aucun secret dans les rapports, les commits ou les issues (`***`).

@@ -125,6 +125,7 @@ def texte_de(message: dict) -> str:
     return c or ""
 
 
+RE_ID_FICHIER = re.compile(r"\s*\(?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?")
 RE_SOURCE = re.compile(r"Source : \[([^\]]+)\]\((https?://[^)\s]+)\)")
 
 
@@ -187,6 +188,10 @@ class Filter:
             for t in textes:
                 t["text"] = ajouter_alertes(demande, t.get("text") or "")
         if m.get("sources"):
+            # Identifiant interne de fichier recopié par le modèle après une citation : « (aa3baeb6-6bdc-…) ».
+            m["content"] = RE_ID_FICHIER.sub("", m.get("content") or "")
+            for t in textes:
+                t["text"] = RE_ID_FICHIER.sub("", t.get("text") or "")
             avant = m.get("content") or ""
             apres = ajouter_sources(avant, m["sources"])
             if apres != avant:

@@ -1888,3 +1888,18 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Tableau « Hibou · Usage par équipe » (6 panneaux). Autotest : équipe de 3 publiée, équipe de 2 masquée, compte de service
   ignoré, usage illisible sauté, aucun nom dans la sortie.
 - Banc : relevé posé à chaud sur forge, tableau affiché dans Grafana (dev et doc, 298 questions, 36 min de calcul).
+
+### N67 — Consommation électrique
+- Choix du propriétaire : cartes et serveurs entiers, mesurée seulement, **jamais de bridage**.
+- Cartes : `nvidia_smi_power_draw_watts`, déjà relevé par l’exportateur GPU de doc et dev.
+- Serveurs : `puissance.py` sur chaque hôte, chaque minute (`hibou-puissance.timer`), lit la carte d’administration en Redfish
+  (`Chassis/*/Power` → `PowerConsumedWatts`, sinon `EnvironmentMetrics` → `PowerWatts`), en GET seulement, avec un compte en
+  lecture seule ; adresse et compte dans `/etc/hibou/bmc.conf`, mot de passe seul dans `/etc/hibou/bmc.secret` (600). Sortie
+  textfile de node-exporter (`hibou_serveur_puissance_watts`, `hibou_serveur_puissance_lue`), sans adresse ni compte. Sans le
+  fichier, rien n’est installé et une note le dit.
+- Tableau « Hibou · Consommation électrique » (7 panneaux) ; énergie = somme des mesures minute par minute (sous-requête
+  `[24h:1m]`, `[30d:1m]`), pour ne pas compter les heures éteintes comme allumées (une première version extrapolait la moyenne).
+- Autotest : fausse carte Redfish (deux châssis, deux générations d’API), requêtes GET authentifiées seulement, mot de passe et
+  adresse absents de la sortie, carte injoignable sans arrêt ; refus de toute limite de puissance dans le script.
+- Banc : pas de carte d’administration ; tableau affiché avec les deux cartes (Quadro RTX 4000), note « seules les cartes » sur
+  l’hôte. Lecture Redfish réelle à valider sur un serveur de production.

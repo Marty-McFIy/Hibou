@@ -2887,6 +2887,7 @@ EOF
   systemctl daemon-reload
   systemctl enable --now prometheus-node-exporter smartctl-exporter >/dev/null 2>&1 || true
   fait "Exportateurs node (9100) et SMART (9633) actifs."
+  consommation_installer
   if [[ "$2" != forge ]] && ping -c1 -W2 "$HIBOU_IP_FORGE" >/dev/null 2>&1; then
     printf 'server %s iburst\n' "$HIBOU_IP_FORGE" > /etc/chrony/sources.d/hibou.sources 2>/dev/null && systemctl restart chrony && fait "Heure prise sur forge."
   fi
@@ -4854,6 +4855,7 @@ EOF
   minuterie evaluation hibou-eval supervision_evaluation
   qualite_reponses
   usage_equipes_installer
+  tableau_consommation > /srv/supervision/grafana/dashboards/consommation.json
   audit_installer
   conformite_installer "$b"
   minuterie resume hibou-semaine resume_hebdo
@@ -5442,6 +5444,131 @@ tableau_qualite() {
       {type: "timeseries", title: "Part de 👍 sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 18, w: 24, h: 9},
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"7j\",note=\"bon\"}) / sum by (modele) (hibou_avis{periode=\"7j\"})", legendFormat: "{{modele}}", refId: "A"}],
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}}
+    ]) | to_entries | map(.value + {id: (.key + 1)})
+  }'
+}
+
+# ─── Consommation électrique (0.15.0) ────────────────────────────────────────
+# Mesurée seulement, JAMAIS de bridage : aucune limite de puissance n'est posée, ni sur les cartes ni sur les serveurs.
+# Cartes : nvidia_smi_power_draw_watts, déjà relevé par l'exportateur GPU de doc et dev. Serveurs entiers : sur chaque hôte, la
+# carte d'administration (iDRAC, iLO… en Redfish) lue chaque minute avec un compte EN LECTURE SEULE créé par l'exploitant :
+#   /etc/hibou/bmc.conf    URL=https://<carte d'administration>  COMPTE=<compte lecture seule>  [CA=/chemin/ca.pem]
+#   /etc/hibou/bmc.secret  le mot de passe seul (root, 600), jamais affiché ni copié ailleurs.
+# Sans ce fichier, rien n'est installé : seules les cartes sont mesurées. Métrique hibou_serveur_puissance_watts (textfile).
+consommation_installer() {
+  install -d /usr/local/lib/hibou /var/lib/prometheus/node-exporter
+  cat > /usr/local/lib/hibou/puissance.py <<'PYW'
+import base64, json, os, ssl, sys, time, urllib.request
+CONF = os.environ.get("HIBOU_BMC_CONF", "/etc/hibou/bmc.conf")
+SECRET = os.environ.get("HIBOU_BMC_SECRET", "/etc/hibou/bmc.secret")
+SORTIE = os.environ.get("HIBOU_PUISSANCE_PROM", "/var/lib/prometheus/node-exporter/hibou_puissance.prom")
+conf = dict(l.strip().split("=", 1) for l in open(CONF) if "=" in l and not l.lstrip().startswith("#"))
+base = conf["URL"].rstrip("/")
+mdp = open(SECRET).read().strip()
+entete = {"Authorization": "Basic " + base64.b64encode(f"{conf['COMPTE']}:{mdp}".encode()).decode(), "Accept": "application/json"}
+if conf.get("CA"):
+    contexte = ssl.create_default_context(cafile=conf["CA"])
+else:   # certificat d'usine auto-signé des cartes d'administration ; compte en lecture seule, réseau d'administration
+    contexte = ssl._create_unverified_context()
+
+
+def lire(chemin):
+    r = urllib.request.Request(base + chemin if chemin.startswith("/") else chemin, headers=entete)   # GET seulement
+    with urllib.request.urlopen(r, timeout=10, context=contexte if base.startswith("https") else None) as rep:
+        return json.load(rep)
+
+
+def etiquette(v):
+    return str(v).replace("\\", "").replace('"', "")[:60]
+
+
+lignes = []
+try:
+    for membre in lire("/redfish/v1/Chassis").get("Members", []):
+        chassis = membre["@odata.id"]
+        nom = etiquette(chassis.rstrip("/").rsplit("/", 1)[-1])
+        watts = None
+        try:   # Redfish classique (iDRAC 8/9, iLO 4/5) : Power → PowerControl[].PowerConsumedWatts
+            watts = sum(p["PowerConsumedWatts"] for p in lire(chassis + "/Power").get("PowerControl", [])
+                        if isinstance(p.get("PowerConsumedWatts"), (int, float)))
+        except Exception:
+            pass
+        if not watts:
+            try:   # Redfish récent : EnvironmentMetrics → PowerWatts.Reading
+                watts = (lire(chassis + "/EnvironmentMetrics").get("PowerWatts") or {}).get("Reading")
+            except Exception:
+                pass
+        if isinstance(watts, (int, float)) and watts > 0:
+            lignes.append(f'hibou_serveur_puissance_watts{{chassis="{nom}"}} {watts}')
+except Exception as e:   # carte injoignable : on le dit sans détail (pas d'adresse ni de compte dans les métriques)
+    print(f"Carte d'administration illisible : {type(e).__name__}", file=sys.stderr)
+lignes.append(f"hibou_serveur_puissance_lue {1 if any(l.startswith('hibou_serveur_puissance_watts') for l in lignes) else 0}")
+lignes.append(f"hibou_serveur_puissance_timestamp {int(time.time())}")
+with open(SORTIE + ".tmp", "w") as s:
+    s.write("\n".join(lignes) + "\n")
+os.replace(SORTIE + ".tmp", SORTIE)
+PYW
+  if [[ ! -f /etc/hibou/bmc.conf || ! -f /etc/hibou/bmc.secret ]]; then
+    systemctl disable --now hibou-puissance.timer >/dev/null 2>&1 || true
+    rm -f /var/lib/prometheus/node-exporter/hibou_puissance.prom
+    note "Consommation : seules les cartes sont mesurées. Pour le serveur entier, crée un compte en lecture seule sur sa carte d’administration, puis /etc/hibou/bmc.conf et /etc/hibou/bmc.secret (voir le manuel)."
+    return 0
+  fi
+  chmod 600 /etc/hibou/bmc.secret
+  cat > /etc/systemd/system/hibou-puissance.service <<'U'
+[Unit]
+Description=Hibou : consommation du serveur (carte d'administration, lecture seule)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/puissance.py
+U
+  cat > /etc/systemd/system/hibou-puissance.timer <<'U'
+[Unit]
+Description=Hibou : consommation du serveur chaque minute
+[Timer]
+OnCalendar=minutely
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-puissance.timer >/dev/null 2>&1
+  if systemctl start hibou-puissance.service >/dev/null 2>&1 && grep -q '^hibou_serveur_puissance_lue 1' /var/lib/prometheus/node-exporter/hibou_puissance.prom; then
+    fait "Consommation du serveur lue chaque minute sur sa carte d’administration (lecture seule)."
+  else
+    note "Consommation : carte d’administration illisible (adresse, compte ou Redfish). Détail : journalctl -u hibou-puissance."
+  fi
+}
+
+tableau_consommation() {
+  local ds='{"type":"prometheus","uid":"prometheus"}'
+  jq -n --argjson ds "$ds" '{
+    uid: "hibou-consommation", title: "Hibou · Consommation électrique", timezone: "browser", schemaVersion: 39,
+    time: {from: "now-24h", to: "now"}, refresh: "1m",
+    description: "Puissance mesurée seulement : Hibou ne bride jamais les cartes ni les serveurs. Serveurs entiers lus sur leur carte d’administration quand elle est configurée. Énergie : somme des mesures minute par minute (les heures éteintes ne comptent pas).",
+    panels: ([
+      {type: "stat", title: "Cartes, maintenant", datasource: $ds, gridPos: {x: 0, y: 0, w: 6, h: 5},
+       targets: [{expr: "sum(nvidia_smi_power_draw_watts)", legendFormat: "cartes", refId: "A"}],
+       fieldConfig: {defaults: {unit: "watt", decimals: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "stat", title: "Serveurs, maintenant", datasource: $ds, gridPos: {x: 6, y: 0, w: 6, h: 5},
+       targets: [{expr: "sum(hibou_serveur_puissance_watts)", legendFormat: "serveurs", refId: "A"}],
+       fieldConfig: {defaults: {unit: "watt", decimals: 0, noValue: "Carte d’administration non configurée", color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "stat", title: "Cartes, 24 h", datasource: $ds, gridPos: {x: 12, y: 0, w: 6, h: 5},
+       targets: [{expr: "sum(sum_over_time(nvidia_smi_power_draw_watts[24h:1m])) / 60000", legendFormat: "cartes", refId: "A"}],
+       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "stat", title: "Serveurs, 24 h", datasource: $ds, gridPos: {x: 18, y: 0, w: 6, h: 5},
+       targets: [{expr: "sum(sum_over_time(hibou_serveur_puissance_watts[24h:1m])) / 60000", legendFormat: "serveurs", refId: "A"}],
+       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, noValue: "—", color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "timeseries", title: "Puissance des cartes", datasource: $ds, gridPos: {x: 0, y: 5, w: 12, h: 9},
+       targets: [{expr: "nvidia_smi_power_draw_watts * on(uuid) group_left(name, index) nvidia_smi_gpu_info", legendFormat: "{{machine}} · {{index}} · {{name}}", refId: "A"}],
+       fieldConfig: {defaults: {unit: "watt", min: 0}}},
+      {type: "timeseries", title: "Puissance des serveurs", datasource: $ds, gridPos: {x: 12, y: 5, w: 12, h: 9},
+       targets: [{expr: "sum by (machine) (hibou_serveur_puissance_watts)", legendFormat: "{{machine}}", refId: "A"}],
+       fieldConfig: {defaults: {unit: "watt", min: 0, noValue: "Carte d’administration non configurée"}}},
+      {type: "bargauge", title: "Énergie sur 30 jours", datasource: $ds, gridPos: {x: 0, y: 14, w: 24, h: 6},
+       targets: [{expr: "sum by (machine) (sum_over_time(nvidia_smi_power_draw_watts[30d:1m])) / 60000", legendFormat: "cartes · {{machine}}", refId: "A"},
+                 {expr: "sum by (machine) (sum_over_time(hibou_serveur_puissance_watts[30d:1m])) / 60000", legendFormat: "serveur · {{machine}}", refId: "B"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, min: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}}}
     ]) | to_entries | map(.value + {id: (.key + 1)})
   }'
 }
@@ -8509,6 +8636,41 @@ PY
     || erreur "Usage par équipe : relevé inattendu ($(tr '\n' ' ' < "$tu/u.prom"))."
   rm -rf "$tu"
   tableau_usage | jq -e '.uid == "hibou-usage" and (.panels | length) == 6' >/dev/null || erreur "Usage par équipe : tableau Grafana invalide."
+  # Consommation (0.15.0) : fausse carte d'administration Redfish (deux châssis, deux générations), GET seulement, mot de passe absent de la sortie.
+  local tw; tw=$(mktemp -d)
+  sed -n "/cat > \/usr\/local\/lib\/hibou\/puissance.py <<'PYW'/,/^PYW$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$tw/puissance.py"
+  python3 -I - "$tw" <<'PY' || erreur "Consommation : relevé Redfish inattendu."
+import base64, http.server, json, os, subprocess, sys, threading
+d = sys.argv[1]
+REP = {"/redfish/v1/Chassis": {"Members": [{"@odata.id": "/redfish/v1/Chassis/System.Embedded.1"}, {"@odata.id": "/redfish/v1/Chassis/1"}]},
+       "/redfish/v1/Chassis/System.Embedded.1/Power": {"PowerControl": [{"PowerConsumedWatts": 412}]},
+       "/redfish/v1/Chassis/1/EnvironmentMetrics": {"PowerWatts": {"Reading": 230.5}}}
+vus = []
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        vus.append(("GET", self.headers.get("Authorization") == "Basic " + base64.b64encode(b"lecture:mot-de-passe-test").decode()))
+        r = REP.get(self.path)
+        self.send_response(200 if r else 404); self.end_headers(); self.wfile.write(json.dumps(r or {}).encode())
+    def do_POST(self): vus.append(("POST", False)); self.send_response(405); self.end_headers()
+    do_PATCH = do_PUT = do_POST
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start()
+open(f"{d}/bmc.conf", "w").write(f"URL=http://127.0.0.1:{s.server_port}\nCOMPTE=lecture\n"); open(f"{d}/bmc.secret", "w").write("mot-de-passe-test\n")
+subprocess.run([sys.executable, "-I", f"{d}/puissance.py"], check=True, env=dict(os.environ, HIBOU_BMC_CONF=f"{d}/bmc.conf",
+               HIBOU_BMC_SECRET=f"{d}/bmc.secret", HIBOU_PUISSANCE_PROM=f"{d}/p.prom"))
+p = open(f"{d}/p.prom").read()
+assert 'hibou_serveur_puissance_watts{chassis="System.Embedded.1"} 412' in p and 'hibou_serveur_puissance_watts{chassis="1"} 230.5' in p, p
+assert "hibou_serveur_puissance_lue 1" in p and "mot-de-passe" not in p and "127.0.0.1" not in p, p
+assert vus and all(m == "GET" and ok for m, ok in vus), vus
+s.shutdown()
+open(f"{d}/bmc.conf", "w").write("URL=http://127.0.0.1:9\nCOMPTE=lecture\n")   # carte injoignable : relevé à 0, pas d'arrêt
+subprocess.run([sys.executable, "-I", f"{d}/puissance.py"], check=True, capture_output=True, env=dict(os.environ, HIBOU_BMC_CONF=f"{d}/bmc.conf",
+               HIBOU_BMC_SECRET=f"{d}/bmc.secret", HIBOU_PUISSANCE_PROM=f"{d}/p.prom"))
+assert "hibou_serveur_puissance_lue 0" in open(f"{d}/p.prom").read()
+PY
+  rm -rf "$tw"
+  tableau_consommation | jq -e '.uid == "hibou-consommation" and (.panels | length) == 7' >/dev/null || erreur "Consommation : tableau Grafana invalide."
+  ! grep -nE 'power-limit|nvidia-smi +(-pl|--power-limit)|PowerLimit' "$ICI_HIBOU/hibou" | grep -v "grep -nE" >/dev/null || erreur "Consommation : une limite de puissance est posée quelque part (jamais de bridage)."
   # Journal d’audit (0.12.0) : écarts de droits, journal d’accès, aucun contenu (titre d’une PR) recopié.
   local ta; ta=$(mktemp -d)
   python3 -I - "$ta" <(sed -n "/cat > \/usr\/local\/lib\/hibou\/audit.py <<'PYAUDIT'/,/^PYAUDIT$/p" "$ICI_HIBOU/hibou" | sed '1d;$d') <<'PY' \

@@ -637,6 +637,7 @@ Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 | Évaluation | notes et débit de chaque modèle, évolution |
 | Agent de code | tickets confiés à l’agent (faits, en échec, refusés), durée moyenne, part de réussite ; mises à jour de dépendances en attente ; âge de la base de failles |
 | Qualité des réponses | part de 👍 par modèle, avis donnés, raisons des 👎, part des réponses notées, évolution sur 7 jours |
+| Consommation électrique | puissance des cartes et des serveurs maintenant et dans le temps, énergie sur 24 h et 30 jours |
 | Usage par équipe | questions posées, temps de calcul des cartes, documents publiés et pull requests par équipe sur 30 jours ; questions sur 7 jours ; personnes derrière chaque barre |
 
 **Qualité des réponses.** Sous chaque réponse du chat, 👍 ou 👎 (avec une raison au choix) : Hibou relève ces avis toutes
@@ -651,6 +652,24 @@ s’il reste sous 3 personnes. Une personne de deux équipes compte dans les deu
 lecture) sont ignorés.
 
 ![« Usage par équipe » : questions, temps de calcul, documents publiés et pull requests par équipe](../captures/0.15.0/supervision-usage.png)
+
+**Consommation électrique.** Hibou mesure, il ne bride jamais : aucune limite de puissance n’est posée sur les cartes ni sur
+les serveurs. La puissance des cartes est relevée d’office. Pour le serveur entier, Hibou lit chaque minute sa carte
+d’administration (iDRAC, iLO… en Redfish), avec un compte **en lecture seule** que tu crées sur cette carte. Sur chaque hôte
+Proxmox concerné, en root :
+
+```
+install -d -m 700 /etc/hibou
+printf 'URL=https://<adresse de la carte d’administration>\nCOMPTE=<compte lecture seule>\n' > /etc/hibou/bmc.conf
+read -rs -p "Mot de passe : " m && printf '%s\n' "$m" > /etc/hibou/bmc.secret && chmod 600 /etc/hibou/bmc.secret
+```
+
+Ajoute `CA=/chemin/ca.pem` dans `bmc.conf` si la carte a un certificat signé par ton autorité ; sinon son certificat d’usine
+est accepté tel quel. La prochaine `hibou mettre-a-jour` de l’hôte (ou `preparer`) active le relevé. Sans ce fichier, seules
+les cartes sont mesurées et le tableau l’indique. L’énergie est la somme des mesures minute par minute : les heures où une
+machine est éteinte ne comptent pas.
+
+![« Consommation électrique » : puissance des cartes, énergie sur 24 h et 30 jours](../captures/0.15.0/supervision-consommation.png)
 
 Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillés rouges dans « Température GPU ».
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les

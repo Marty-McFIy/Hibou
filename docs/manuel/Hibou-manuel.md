@@ -637,11 +637,20 @@ Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 | Évaluation | notes et débit de chaque modèle, évolution |
 | Agent de code | tickets confiés à l’agent (faits, en échec, refusés), durée moyenne, part de réussite ; mises à jour de dépendances en attente ; âge de la base de failles |
 | Qualité des réponses | part de 👍 par modèle, avis donnés, raisons des 👎, part des réponses notées, évolution sur 7 jours |
+| Usage par équipe | questions posées, temps de calcul des cartes, documents publiés et pull requests par équipe sur 30 jours ; questions sur 7 jours ; personnes derrière chaque barre |
 
 **Qualité des réponses.** Sous chaque réponse du chat, 👍 ou 👎 (avec une raison au choix) : Hibou relève ces avis toutes
 les 15 minutes, par modèle, sans le texte, le commentaire ni le nom de la personne. Le détail reste dans Open WebUI
 (Administration → Évaluations), pour les administrateurs. Plus de 30 % de 👎 sur une semaine (10 avis au moins) déclenche
 une alerte, et une page de `hibou-docs` citée dans deux réponses notées 👎 en 30 jours rejoint le ticket « Pages à revoir ».
+
+**Usage par équipe.** Toutes les heures, Hibou compte par équipe Forgejo (doc, dev…) les questions posées au chat, le temps
+de calcul des cartes pour leurs réponses, les documents publiés (bouton « Publier », une fois fusionnés) et les pull requests
+ouvertes. Aucun nom : une équipe de moins de 3 personnes est regroupée dans « autres équipes », et ce groupe n’est pas affiché
+s’il reste sous 3 personnes. Une personne de deux équipes compte dans les deux. Les comptes de service (relecture, paquets,
+lecture) sont ignorés.
+
+![« Usage par équipe » : questions, temps de calcul, documents publiés et pull requests par équipe](../captures/0.15.0/supervision-usage.png)
 
 Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillés rouges dans « Température GPU ».
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les

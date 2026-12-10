@@ -1876,3 +1876,15 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   au démarrage). Rien n’est téléchargé : `console-setup` et `keyboard-configuration` sont déjà dans l’image.
 - Banc : VM dev passée de `us` à `fr` (`localectl` : X11 Layout fr), second passage sans changement.
 
+### N66 — Usage par équipe
+- Choix du propriétaire : par équipe, seuil de 3 personnes, aucun nom (même règle que les questions fréquentes, RGPD).
+- `usage.py` sur forge, toutes les heures (`hibou-usage.timer`) : par équipe Forgejo, sur 7 et 30 jours, questions posées
+  (`chat_message`, rôle user), temps de calcul des cartes (`prompt_ms` + `predicted_ms` de l’usage de chaque réponse),
+  documents publiés (PR fusionnées de `hibou-docs` sur une branche `redaction/<personne>/` du bouton « Publier ») et pull
+  requests ouvertes ailleurs. Comptes du chat reliés à Forgejo par courriel, puis par nom.
+- Seuil sur le nombre de personnes, jamais sur l’activité : une équipe de moins de 3 rejoint « autres équipes » ; ce groupe
+  n’est publié que s’il atteint 3 personnes (sinon seul leur nombre, `hibou_usage_personnes_regroupees`). Comptes membres
+  seulement d’équipes de service (owners, relecture, paquets, lecture) ignorés. Aucun nom ni courriel dans les métriques.
+- Tableau « Hibou · Usage par équipe » (6 panneaux). Autotest : équipe de 3 publiée, équipe de 2 masquée, compte de service
+  ignoré, usage illisible sauté, aucun nom dans la sortie.
+- Banc : relevé posé à chaud sur forge, tableau affiché dans Grafana (dev et doc, 298 questions, 36 min de calcul).

@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.8.0
+version: 0.8.1
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (banc, 0.10.0) : il annonçait
@@ -178,8 +178,9 @@ def ajouter_alertes(demande: str, reponse: str) -> str:
     tete = e.group(0)
     if not re.search(r"^alertes:", tete, flags=re.M):
         tete = tete[:-3] + f"alertes: [{nom}]\n---"
-    def generique(t):
-        return t.strip().strip("\"'").strip().rstrip(".").lower() in TITRES_GENERIQUES
+    def generique(t):   # titre vide, « Procédure »… ou le seul nom de l'alerte (vu au navigateur)
+        v = t.strip().strip("\"'").strip().rstrip(".").lower()
+        return v in TITRES_GENERIQUES or v == nom.lower()
     t = re.search(r"^titre:(.*)$", tete, flags=re.M)
     if t is None:
         tete = tete[:-3] + f"titre: {titre}\n---"

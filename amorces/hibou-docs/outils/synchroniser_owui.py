@@ -7,7 +7,7 @@ pour qu’une page renommée ou retirée ne reste pas dans les réponses du chat
 
     OWUI_URL=http://open-webui:8080 OWUI_CLE=sk-... python3 outils/synchroniser_owui.py docs
 """
-import json, os, pathlib, sys, urllib.request, uuid
+import json, os, pathlib, re, sys, unicodedata, urllib.request, uuid
 
 BASE = "Hibou · Documentation"
 
@@ -32,11 +32,60 @@ def envoyer(nom, contenu):
     return appel("POST", "/files/?process_in_background=false", corps, f"multipart/form-data; boundary={borne}")["id"]
 
 
+def ancre(titre):
+    """Ancre d'un titre, comme la table des matières de mkdocs (slugify de Python-Markdown). Fonction pure."""
+    t = unicodedata.normalize("NFKD", re.sub(r"[`*_]", "", titre)).encode("ascii", "ignore").decode()
+    t = re.sub(r"[^\w\s-]", "", t).strip().lower()
+    return re.sub(r"[-\s]+", "-", t)
+
+
+def adresse_page(relatif, site):
+    """procedures/x.md → <site>procedures/x/ (adresses en dossiers de mkdocs). Fonction pure."""
+    r = relatif[:-3]
+    r = "" if r == "index" else r[:-5] if r.endswith("/index") else r + "/"
+    return site + r if site else ""
+
+
+def sourcer(texte, url):
+    """Sources précises (0.14.0) : sous chaque titre, « Source : [Page › Section](adresse#ancre) ». Fonction pure.
+    Chaque extrait retrouvé par le chat porte ainsi la page, la section et son lien : Hibou les cite tels quels."""
+    if not url:
+        return texte
+    m = re.search(r"^titre:\s*(.+)$", texte, re.M)
+    h1 = re.search(r"^#\s+(.+)$", texte, re.M)
+    page = (m.group(1).strip().strip("\"'") if m else h1.group(1).strip() if h1 else url.rstrip("/").rsplit("/", 1)[-1])
+    sortie, code, vus = [], False, {}
+    for ligne in texte.split("\n"):
+        sortie.append(ligne)
+        if ligne.lstrip().startswith("```"):
+            code = not code
+        t = None if code else re.match(r"^(#{1,4})\s+(.+?)\s*#*\s*$", ligne)
+        if t:
+            a = ancre(t.group(2))
+            n = vus.get(a, 0)
+            vus[a] = n + 1
+            a = f"{a}_{n}" if n else a
+            lien = url if len(t.group(1)) == 1 else f"{url}#{a}"
+            nom = page if len(t.group(1)) == 1 else f"{page} › {t.group(2)}"
+            sortie.append(f"\nSource : [{nom}]({lien})")
+    return "\n".join(sortie)
+
+
+def site_url():
+    """Adresse du site (site_url de mkdocs.yml), vide si absente."""
+    try:
+        m = re.search(r"^site_url:\s*(\S+)", open("mkdocs.yml", encoding="utf-8").read(), re.M)
+    except OSError:
+        return ""
+    return (m.group(1).strip("\"'").rstrip("/") + "/") if m else ""
+
+
 def main(dossier):
     if not os.environ.get("OWUI_CLE"):  # installation sans serveur doc : le chat n’a pas de base de documentation
         print("Pas de clé du chat (secret OWUI_CLE) : base de documentation du chat non mise à jour.")
         return
     pages = sorted(p for p in pathlib.Path(dossier).rglob("*.md") if "assets" not in p.parts)
+    site = site_url()
     liste = appel("GET", "/knowledge/")
     liste = liste.get("items", liste) if isinstance(liste, dict) else liste
     base = next((k for k in liste if k.get("name") == BASE), None)
@@ -47,7 +96,9 @@ def main(dossier):
     appel("POST", f"/knowledge/{base['id']}/reset")
     for p in pages:
         nom = str(p.relative_to(dossier)).replace("/", "--")
-        appel("POST", f"/knowledge/{base['id']}/file/add", {"file_id": envoyer(nom, p.read_bytes())})
+        rel = str(p.relative_to(dossier)).replace(os.sep, "/")
+        contenu = sourcer(p.read_text(encoding="utf-8"), adresse_page(rel, site)).encode()
+        appel("POST", f"/knowledge/{base['id']}/file/add", {"file_id": envoyer(nom, contenu)})
         print(f"  {nom}")
     print(f"{len(pages)} pages dans « {BASE} ».")
 

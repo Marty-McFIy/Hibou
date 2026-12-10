@@ -242,6 +242,10 @@ jobs:
       - name: Construire le site
         working-directory: depot
         run: mkdocs build --strict -d ../site
+      # Alerte → procédure (0.14.0) : /alertes/<NomAlerte>/ mène à la page qui déclare l'alerte, sinon propose de la rédiger.
+      - name: Pages des alertes
+        working-directory: depot
+        run: python3 outils/alertes.py ../site
       - name: Publier
         if: github.event_name == 'push'
         run: rsync -a --delete site/ /publication/

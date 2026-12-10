@@ -420,6 +420,211 @@ SH
   printf '[Service]\nExecStartPre=/usr/local/bin/hibou-attendre-forge\nTimeoutStartSec=infinity\n' > "/etc/systemd/system/$1.service.d/attendre-forge.conf"
   systemctl daemon-reload
 }
+# Questions fréquentes → pages (0.14.0) : chaque lundi, sujets qui reviennent dans le chat (au moins 3 personnes, sans
+# question brute ni auteur ni date), ticket « Questions fréquentes » dans hibou-docs. Jeton de l'inventaire vivant.
+questions_frequentes_installer() {
+  composant chat || { note "Questions fréquentes : sans chat, rien à lire."; return 0; }
+  [[ -s /srv/hibou/inventaire.env ]] || { note "Questions fréquentes : jeton de l’inventaire absent, minuterie non posée."; return 0; }
+  install -d /usr/local/lib/hibou
+  cat > /usr/local/lib/hibou/questions.py <<'PYQF'
+# Hibou : questions fréquentes → pages (0.14.0). Lancé chaque semaine dans le conteneur Open WebUI par hibou-questions.
+# Premières questions des conversations du chat (JOURS derniers jours), regroupées par sens (embeddings de la base du chat).
+# Un sujet n'est retenu que s'il vient d'au moins PERSONNES personnes différentes. Le ticket « Questions fréquentes »
+# de hibou-docs ne montre ni question brute, ni auteur, ni date : un titre de sujet écrit par le modèle, le nombre de
+# personnes, la page la plus proche s'il y en a une, et un lien pour rédiger la page avec Hibou.
+import asyncio, base64, datetime, inspect, json, math, os, re, sys, types, urllib.parse
+
+TITRE = "Questions fréquentes"
+CONSIGNE = ("Voici des questions posées par plusieurs personnes à l'assistant interne. Donne le sujet commun en un titre "
+            "court (au plus 10 mots), neutre, en français, sans nom de personne, de client ni donnée personnelle, sans "
+            "guillemets ni ponctuation finale. Réponds par le titre seul.")
+IGNORER = re.compile(r"^(Inventaire vivant|Essai automatique|### Task:|Documente hibou/)", re.I)
+
+
+def texte_de(contenu):
+    """Contenu d'un message (JSON : chaîne ou liste de parties) → texte. Fonction pure."""
+    try:
+        v = json.loads(contenu) if isinstance(contenu, str) else contenu
+    except ValueError:
+        v = contenu
+    if isinstance(v, list):
+        v = " ".join(p.get("text", "") for p in v if isinstance(p, dict))
+    return re.sub(r"\s+", " ", str(v or "")).strip()
+
+
+def retenue(t):
+    """Question utilisable : ni trop courte, ni document collé, ni demande automatique. Fonction pure."""
+    return 15 <= len(t) <= 600 and not IGNORER.search(t)
+
+
+def cos(a, b):
+    na, nb = math.sqrt(sum(x * x for x in a)), math.sqrt(sum(y * y for y in b))
+    return sum(x * y for x, y in zip(a, b)) / (na * nb) if na and nb else 0.0
+
+
+def regrouper(elements, seuil=0.75):
+    """elements : [(personne, vecteur)] → groupes [{"indices", "personnes", "centre"}], glouton. Fonction pure."""
+    groupes = []
+    for i, (p, v) in enumerate(elements):
+        meilleur = max(groupes, key=lambda g: cos(g["centre"], v), default=None)
+        if meilleur is not None and cos(meilleur["centre"], v) >= seuil:
+            n = len(meilleur["indices"])
+            meilleur["centre"] = [(c * n + x) / (n + 1) for c, x in zip(meilleur["centre"], v)]
+            meilleur["indices"].append(i)
+            meilleur["personnes"].add(p)
+        else:
+            groupes.append({"indices": [i], "personnes": {p}, "centre": list(v)})
+    return groupes
+
+
+def frequents(groupes, personnes=3):
+    """Groupes venus d'au moins « personnes » personnes, les plus partagés d'abord. Fonction pure."""
+    g = [x for x in groupes if len(x["personnes"]) >= personnes]
+    return sorted(g, key=lambda x: (-len(x["personnes"]), -len(x["indices"])))
+
+
+def corps_ticket(sujets, chat):
+    """sujets : [(titre, nb_personnes, page_proche_ou_vide)] → corps du ticket (sans question brute). Fonction pure."""
+    lignes = []
+    for titre, n, page in sujets:
+        q = urllib.parse.quote(f"Rédige une page de documentation sur : {titre}.")
+        lignes.append(f"| {titre} | {n} | {page or '—'} | [Rédiger avec Hibou]({chat}/?models=hibou&q={q}) |")
+    return ("Sujets qui reviennent dans les questions posées au chat, tenus à jour chaque semaine par Hibou. "
+            "Les questions elles-mêmes ne sont pas recopiées : ni texte, ni auteur, ni date ; un sujet n'apparaît "
+            "que s'il vient de plusieurs personnes. Si une page proche existe, elle est peut-être à compléter ou "
+            "difficile à trouver.\n\n| Sujet | Personnes | Page proche | Rédiger |\n| --- | --- | --- | --- |\n"
+            + "\n".join(lignes) + "\n")
+
+
+def main():
+    import sqlite3
+    import requests
+    forge = os.environ["FORGE_URL"].rstrip("/")
+    h = {"Authorization": f"token {os.environ['JETON']}"}
+    docs = os.environ.get("DEPOT_DOCS", "hibou/hibou-docs")
+    jours = int(os.environ.get("QUESTIONS_JOURS", "30"))
+    personnes = int(os.environ.get("QUESTIONS_PERSONNES", "3"))
+    seuil = float(os.environ.get("QUESTIONS_SIMILITUDE", "0.75"))
+    sec = "--essai" in sys.argv
+
+    def api(m, p, **kw):
+        r = requests.request(m, f"{forge}/api/v1{p}", headers=h, timeout=120, **kw)
+        r.raise_for_status()
+        return r.json() if r.content else {}
+
+    if not os.environ.get("WEBUI_SECRET_KEY"):
+        cle = next((c for c in ("/app/backend/.webui_secret_key", "/app/backend/data/.webui_secret_key") if os.path.exists(c)), "")
+        os.environ["WEBUI_SECRET_KEY"] = open(cle).read().strip() if cle else ""
+    os.chdir("/app/backend")
+    sys.path.insert(0, "/app/backend")
+    from open_webui import config as cfg
+    from open_webui.models.functions import Functions
+    val = lambda x: getattr(x, "value", x)
+    e_url, e_cle, e_mod = val(cfg.RAG_OPENAI_API_BASE_URL), val(cfg.RAG_OPENAI_API_KEY), val(cfg.RAG_EMBEDDING_MODEL)
+
+    def vecteurs(textes):
+        sortie = []
+        for i in range(0, len(textes), 16):
+            r = requests.post(f"{e_url.rstrip('/')}/embeddings", headers={"Authorization": f"Bearer {e_cle}"},
+                              json={"model": e_mod, "input": textes[i:i + 16]}, timeout=300)
+            r.raise_for_status()
+            sortie += [d["embedding"] for d in sorted(r.json()["data"], key=lambda d: d["index"])]
+        return sortie
+
+    b = sqlite3.connect("file:/app/backend/data/webui.db?mode=ro", uri=True, timeout=30)
+    debut = int(datetime.datetime.now().timestamp()) - jours * 86400
+    lignes = [(u, texte_de(c)) for u, c in b.execute(
+        "SELECT user_id, content FROM chat_message WHERE role = 'user' AND parent_id IS NULL AND created_at >= ?", (debut,))]
+    lignes = [(u, t) for u, t in lignes if u and retenue(t)]
+    nb_personnes = len({u for u, _ in lignes})
+    sujets = []
+    if nb_personnes >= personnes:
+        vs = vecteurs([t for _, t in lignes])
+        groupes = frequents(regrouper(list(zip((u for u, _ in lignes), vs)), seuil), personnes)
+        v = Functions.get_function_valves_by_id("documenter_depot")
+        v = (asyncio.run(v) if inspect.isawaitable(v) else v) or {}
+        if groupes and not v.get("llm_url"):
+            print("Modèle non réglé (« Documenter un dépôt ») : sujets non titrés, ticket non touché.")
+            groupes, sec = [], True
+        # Pages existantes : titre + début, pour signaler la plus proche de chaque sujet.
+        arbre = api("GET", f"/repos/{docs}/git/trees/main?recursive=true&per_page=10000").get("tree", []) if groupes else []
+        pages = []
+        for e in arbre:
+            if e.get("type") == "blob" and e["path"].startswith("docs/") and e["path"].endswith(".md") and e["path"] != "docs/index.md":
+                t = base64.b64decode(api("GET", f"/repos/{docs}/contents/{urllib.parse.quote(e['path'])}").get("content") or "").decode("utf-8", "replace")
+                m = re.search(r"^titre:\s*(.+)$", t, re.M)
+                pages.append((e["path"], (m.group(1).strip().strip("\"'") if m else e["path"]), re.sub(r"^---.*?---", "", t, flags=re.S)[:800]))
+        vp = vecteurs([f"{t}\n{c}" for _, t, c in pages]) if pages else []
+        web = (api("GET", f"/repos/{docs}").get("html_url") or f"{forge}/{docs}") if groupes else ""
+        for g in groupes:
+            exemples = "\n".join(f"- {lignes[i][1][:300]}" for i in g["indices"][:6])
+            r = requests.post(f"{v['llm_url'].rstrip('/')}/chat/completions", timeout=600, headers={"Authorization": f"Bearer {v.get('cle', '')}"},
+                              json={"model": v.get("modele", ""), "temperature": 0.1, "max_tokens": 60,
+                                    "chat_template_kwargs": {"enable_thinking": False},
+                                    "messages": [{"role": "system", "content": CONSIGNE}, {"role": "user", "content": exemples}]})
+            r.raise_for_status()
+            titre = re.sub(r"<think>.*?</think>", "", r.json()["choices"][0]["message"].get("content") or "", flags=re.S)
+            titre = re.sub(r"[|\n\r`*_\[\]]", " ", titre).strip().strip("\"'«» .")[:90] or "Sujet sans titre"
+            proche = ""
+            if vp:
+                j = max(range(len(vp)), key=lambda k: cos(g["centre"], vp[k]))
+                if cos(g["centre"], vp[j]) >= seuil:
+                    proche = f"[{pages[j][1]}]({web}/src/branch/main/{pages[j][0]})"
+            sujets.append((titre, len(g["personnes"]), proche))
+    chat = os.environ.get("CHAT_URL", "").rstrip("/")
+    if not sec:
+        ticket = next((i for i in api("GET", f"/repos/{docs}/issues?state=open&type=issues&limit=50&q={urllib.parse.quote(TITRE)}")
+                       if i.get("title") == TITRE), None)
+        if sujets:
+            corps = corps_ticket(sujets, chat)
+            if ticket:
+                api("PATCH", f"/repos/{docs}/issues/{ticket['number']}", json={"body": corps})
+            else:
+                api("POST", f"/repos/{docs}/issues", json={"title": TITRE, "body": corps})
+        elif ticket:
+            api("POST", f"/repos/{docs}/issues/{ticket['number']}/comments", json={"body": "Plus aucun sujet fréquent cette semaine."})
+            api("PATCH", f"/repos/{docs}/issues/{ticket['number']}", json={"state": "closed"})
+    print(f"BILAN questions={len(lignes)} personnes={nb_personnes} sujets={len(sujets)} couverts={sum(1 for s in sujets if s[2])}")
+
+
+if __name__ == "__main__":
+    main()
+PYQF
+  cat > /usr/local/bin/hibou-questions <<SH
+#!/bin/bash
+# Hibou : questions fréquentes → pages, dans le conteneur Open WebUI ; bilan pour Prometheus.
+set -euo pipefail
+r=\$(docker exec -i --env-file /srv/hibou/inventaire.env -e CHAT_URL=https://chat.$DOMAINE -e QUESTIONS_PERSONNES=${HIBOU_QUESTIONS_PERSONNES:-3} \\
+  hibou-forge-open-webui-1 python3 - "\$@" < /usr/local/lib/hibou/questions.py 2>&1 | grep -v ' | INFO ') || { echo "\$r"; exit 1; }
+echo "\$r"
+b=\$(grep '^BILAN ' <<< "\$r" | tail -1)
+[ -n "\$b" ] || exit 1
+v() { sed -n "s/.* \$1=\\([0-9]*\\).*/\\1/p" <<< "\$b"; }
+m=/srv/supervision/metriques/questions.prom
+printf 'hibou_questions_timestamp %s\\nhibou_questions_sujets %s\\nhibou_questions_sujets_couverts %s\\n' \\
+  "\$(date +%s)" "\$(v sujets)" "\$(v couverts)" > "\$m.tmp" && mv "\$m.tmp" "\$m"
+SH
+  chmod 755 /usr/local/bin/hibou-questions
+  cat > /etc/systemd/system/hibou-questions.service <<'U'
+[Unit]
+Description=Hibou : questions fréquentes du chat → ticket dans hibou-docs
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-questions
+U
+  cat > /etc/systemd/system/hibou-questions.timer <<'U'
+[Unit]
+Description=Hibou : questions fréquentes chaque lundi
+[Timer]
+OnCalendar=Mon *-*-* 07:15
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-questions.timer >/dev/null 2>&1
+  fait "Questions fréquentes chaque lundi à 7 h 15 : ticket « Questions fréquentes » dans hibou-docs (sujets d’au moins ${HIBOU_QUESTIONS_PERSONNES:-3} personnes, sans question ni auteur)."
+}
 # Volumes du runner de documentation : /partage en plus quand le partage réseau est coché (copie hors ligne du site).
 runner_volumes() {
   local f=/srv/forgejo/runner/config.yml o v avant
@@ -2876,11 +3081,15 @@ creer_vm() {  # rôle bundle
   local cpu=host
   if [[ "$role" == forge ]]; then mem=$((HIBOU_RAM_FORGE * 1024)); coeurs="$HIBOU_CPU_FORGE"; sockets=1; cpu=${HIBOU_CPU_TYPE_FORGE:-x86-64-v2-AES}
   else
-    # Par défaut tout l’hôte moins 16 Go et 4 fils ; HIBOU_RAM_GPU (Go) et HIBOU_CPU_GPU pour imposer une valeur.
+    # Par défaut tout l’hôte moins sa réserve (16 Go, un quart au moins) et 4 fils ; HIBOU_RAM_GPU (Go) et HIBOU_CPU_GPU pour imposer une valeur.
     # Hôte partagé (un seul serveur) : forge déduite si elle y tourne, puis le reste divisé entre doc et dev s’ils y sont tous les deux.
     # Sans cela, doc et dev demandaient chacune « tout l’hôte » et la seconde ne démarrait pas.
     local total part=1 fils
-    total=$(( $(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo) - 16384 )); fils=$(( $(nproc) - 4 ))
+    # Réserve de l’hôte : 16 Go et au moins un quart de la mémoire (0.14.0). Avec des cartes passées à la VM, toute sa mémoire
+    # est verrouillée au démarrage ; R730 (251 Go, 2 nœuds NUMA, système sur clé USB, sans swap) : à 236 Go, la VM laissait
+    # ~15 Go à l’hôte, qui s’est figé pendant le démarrage (répondait au ping, plus au reste).
+    total=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo); total=$(( total - (total / 4 > 16384 ? total / 4 : 16384) ))
+    fils=$(( $(nproc) - 4 ))
     qm status "$HIBOU_VMID_FORGE" >/dev/null 2>&1 && total=$(( total - HIBOU_RAM_FORGE * 1024 ))
     deploie doc && deploie dev && [[ "$HIBOU_IP_PVE_DOC" == "$HIBOU_IP_PVE_DEV" ]] && part=2
     mem=$(( ${HIBOU_RAM_GPU:-0} > 0 ? HIBOU_RAM_GPU * 1024 : total / part ))
@@ -3929,12 +4138,19 @@ EOF
   composant sauvegarde || sed -i '/alert: SauvegardeJamaisReussie/,/annotations:.*copie nocturne/d; /B140 : une sauvegarde qui/d; /alert: EssaiRestauration/,/annotations:.*essai de restauration/d' /srv/supervision/prometheus/regles.yml
   { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d' /srv/supervision/prometheus/regles.yml
   # shortcut: mise en forme par les modèles de ntfy (paramètres tpl, t, m) ; à vérifier sur la version de ntfy du bundle.
-  cat > /srv/supervision/alertmanager.yml <<'EOF'
+  # ntfy refuse urlquery dans ses modèles (400, toutes les alertes perdues) : le lien ne porte que le nom de l’alerte.
+  # Message : résumé de chaque alerte ; avec la documentation (0.14.0), lien vers sa procédure (docs.<domaine>/alertes/<nom>/).
+  local m_alerte='{{range .alerts}}{{.annotations.resume}}
+{{end}}'
+  composant documentation && m_alerte='{{range .alerts}}{{.annotations.resume}}
+{{if eq .status "firing"}}Procédure : https://docs.'"$DOMAINE"'/alertes/{{.labels.alertname}}/
+{{end}}{{end}}'
+  cat > /srv/supervision/alertmanager.yml <<EOF
 route: { receiver: ntfy, group_wait: 30s, group_interval: 5m, repeat_interval: 4h }
 receivers:
   - name: ntfy
     webhook_configs:
-      - url: "http://ntfy/hibou?tpl=yes&t=Hibou%20%C2%B7%20%7B%7B.status%7D%7D&m=%7B%7Brange%20.alerts%7D%7D%7B%7B.annotations.resume%7D%7D%0A%7B%7Bend%7D%7D"
+      - url: "http://ntfy/hibou?tpl=yes&t=Hibou%20%C2%B7%20%7B%7B.status%7D%7D&m=$(jq -rn --arg m "$m_alerte" '$m|@uri')"
         send_resolved: true
 EOF
   cat > /srv/supervision/grafana/datasources/prometheus.yaml <<'EOF'
@@ -4376,6 +4592,12 @@ docs.$DOMAINE {
 	route {
 		import sso hibou:doc,hibou:dev,hibou:owners
 		root * /srv/docs
+		# Alerte → procédure (0.14.0) : alerte sans page déclarée → page qui propose de la rédiger avec Hibou.
+		@alerte_sans_page {
+			path_regexp ^/alertes/[A-Za-z][A-Za-z0-9_]*/?$
+			not file {path}/index.html
+		}
+		rewrite @alerte_sans_page /alertes/index.html
 		file_server
 	}
 }
@@ -4664,6 +4886,7 @@ EOF
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
   minuterie documentation hibou-import import_documents_installer
+  minuterie documentation hibou-questions questions_frequentes_installer
   if composant partage; then partage_installer "$b"
   elif systemctl is-enabled --quiet smbd 2>/dev/null; then
     systemctl disable --now smbd >/dev/null 2>&1 || true; runner_volumes; note "Partage réseau arrêté (composant « partage » décoché)."
@@ -7548,6 +7771,14 @@ amorcer_open_webui() {  # bundle jeton_redac
   local etat_b; etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_exporter")
   [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle" >/dev/null || return 1
   [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle/global" >/dev/null || return 1
+  # Bouton « Traduire » (0.14.0) : français ↔ anglais, code et adresses gardés, sous la réponse ; pour tout le monde.
+  fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_traduire.py" \
+    '{id:"bouton_traduire",name:"Traduire la réponse",content:$c,meta:{description:"Bouton sous chaque réponse : traduction français ↔ anglais."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/bouton_traduire/update" -d "$fn" >/dev/null || return 1
+  etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_traduire")
+  [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_traduire/toggle" >/dev/null || return 1
+  [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_traduire/toggle/global" >/dev/null || return 1
   # Bouton « Publier » (0.11.0) : même principe, réutilise le code et les réglages (jeton de hibou-redac) de l’outil publier_forgejo.
   if [[ "$doc" != true ]]; then   # composant documentation décoché : boutons coupés s’ils avaient été installés
     for b in bouton_publier bouton_relire; do
@@ -7897,7 +8128,7 @@ amorcer_open_webui() {  # bundle jeton_redac
 Quand un outil est nécessaire, appelle-le tout de suite, sans annoncer ce que tu vas faire : une réponse qui dit « je vais chercher » ou « je vais créer » sans appeler l’outil laisse la personne sans rien. Ne termine jamais ta réponse avant d’avoir obtenu le résultat de l’outil.
 
 Selon la demande :
-- Question sur notre organisation, nos systèmes, nos procédures ou ce que dit la documentation interne : cherche d’abord dans la base « Hibou · Documentation » (identifiant $(jq -r .id <<< "$kbdoc")) avec l’outil query_knowledge_files, puis réponds uniquement à partir de ce que tu trouves, en citant la page. Si rien ne répond, dis-le en une phrase, sans marche à suivre ni commande de ton cru, et propose de rédiger la page manquante."
+- Question sur notre organisation, nos systèmes, nos procédures ou ce que dit la documentation interne : cherche d’abord dans la base « Hibou · Documentation » (identifiant $(jq -r .id <<< "$kbdoc")) avec l’outil query_knowledge_files, puis réponds uniquement à partir de ce que tu trouves, en citant chaque page et section utilisée par le lien de sa ligne « Source : », recopié tel quel ([Page › Section](adresse)). Si rien ne répond, dis-le en une phrase, sans marche à suivre ni commande de ton cru, et propose de rédiger la page manquante."
   [[ -n "${kbsec:-}" ]] && consigne+="
 - Question de sécurité des systèmes d’information : cherche d’abord dans la base « Hibou · Sécurité » (identifiant $(jq -r .id <<< "$kbsec")) avec l’outil query_knowledge_files, et cite le guide et la recommandation utilisés. Si la base ne couvre pas la question, dis-le avant de répondre avec tes connaissances générales."
   consigne+="
@@ -8220,6 +8451,53 @@ b = r.mise_en_forme(c, "**Résumé** : procédure incomplète.")
 assert b.startswith("\n\n<details>\n<summary>Relecture : à corriger avant publication</summary>") and b.endswith("</details>"), b
 assert "prêt à publier" in r.mise_en_forme([], "**Résumé** : clair et complet.")
 print("relire : autotest réussi")
+PY
+  # Bouton « Traduire » (0.14.0) : langue devinée, code et adresses protégés puis remis, découpage par sections.
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/bouton_traduire.py" <<'PY' || erreur "Bouton « Traduire » : protection ou découpage incorrects."
+import importlib.util, sys, types
+sys.modules.setdefault("requests", types.SimpleNamespace(RequestException=Exception))
+s = importlib.util.spec_from_file_location("t", sys.argv[1]); t = importlib.util.module_from_spec(s); s.loader.exec_module(t)
+d = ("---\nmodele: procedure\ntitre: Redémarrer ntfy\n---\n\n## Étapes\n\n1. Lance `docker restart ntfy` sur la forge.\n"
+     "2. Vérifie https://ntfy.hibou.lan/v1/health :\n\n```bash\ncurl -s x\n```\n")
+assert t.langue_cible(d) == "en" and t.langue_cible("Restart the service and check that it is healthy.") == "fr"
+p, m = t.proteger(d)
+assert "docker" not in p and "https://" not in p and "curl" not in p and "modele" not in p and "Redémarrer ntfy" in p, p
+assert t.restaurer(p, m) == d
+assert "non replacés" in t.restaurer(p.replace("⟦4⟧", ""), m)
+assert len(t.decouper("## a\n" + "x" * 5000 + "\n## b\n" + "y" * 5000 + "\n")) == 2
+assert t.mise_en_forme("en", "Hi").startswith("\n\n<details>\n<summary>Traduction en anglais</summary>")
+assert "<details>" not in t.nettoyer("A\n<details>\n<summary>Traduction en anglais</summary>\nB\n</details>")
+print("traduire : autotest réussi")
+PY
+  # Questions fréquentes (0.14.0) : regroupement, seuil de personnes, ticket sans question brute.
+  local tqf; tqf=$(mktemp --suffix=.py)
+  sed -n "/cat > \/usr\/local\/lib\/hibou\/questions.py <<'PYQF'/,/^PYQF$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$tqf"
+  python3 -I - "$tqf" <<'PY' || erreur "Questions fréquentes : regroupement ou ticket incorrects."
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("q", sys.argv[1]); q = importlib.util.module_from_spec(s); s.loader.exec_module(q)
+assert q.texte_de('"Comment redémarrer ntfy ?"') == "Comment redémarrer ntfy ?"
+assert q.texte_de('[{"type": "text", "text": "a"}, {"type": "text", "text": "b"}]') == "a b"
+assert q.retenue("Comment redémarrer le service ntfy ?") and not q.retenue("ok") and not q.retenue("Inventaire vivant : documente x")
+el = [("a", [1, 0]), ("b", [0.95, 0.05]), ("c", [0.9, 0.1]), ("a", [1, 0.02]), ("d", [0, 1]), ("e", [0.05, 1])]
+g = q.regrouper(el, 0.9)
+assert len(g) == 2 and sorted(len(x["personnes"]) for x in g) == [2, 3], g
+f = q.frequents(g, 3)
+assert len(f) == 1 and f[0]["personnes"] == {"a", "b", "c"}
+c = q.corps_ticket([("Redémarrer ntfy", 3, "")], "https://chat.x")
+assert "| Redémarrer ntfy | 3 | — | [Rédiger avec Hibou](https://chat.x/?models=hibou&q=R%C3%A9dige" in c, c
+print("questions : autotest réussi")
+PY
+  rm -f "$tqf"
+  # Sources précises (0.14.0) : ancres comme mkdocs, ligne « Source : » sous chaque titre, rien dans les blocs de code.
+  python3 -I - "$ICI_HIBOU/amorces/hibou-docs/outils/synchroniser_owui.py" <<'PY' || erreur "Sources précises : ancres ou lignes « Source : » incorrectes."
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("s", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+assert m.ancre("Vue d’ensemble") == "vue-densemble" and m.ancre("Étapes") == "etapes"
+assert m.adresse_page("procedures/x.md", "https://docs.d/") == "https://docs.d/procedures/x/" and m.adresse_page("index.md", "https://docs.d/") == "https://docs.d/"
+t = m.sourcer("---\ntitre: P\n---\n\n## Étapes\n\n```\n# non\n```\n\n## Étapes\n", "https://docs.d/p/")
+assert "Source : [P › Étapes](https://docs.d/p/#etapes)" in t and "#etapes_1)" in t and t.count("Source :") == 2, t
+assert m.sourcer("## A", "") == "## A"
+print("sources : autotest réussi")
 PY
   # Mise en forme avant publication : règles du runner (blocs de code, adresses ; 0.14.0 : listes et titres).
   python3 -I - "$ICI_HIBOU/amorces/open-webui/publier_forgejo.py" <<'PY' || erreur "Publication : mise en forme Markdown incorrecte."

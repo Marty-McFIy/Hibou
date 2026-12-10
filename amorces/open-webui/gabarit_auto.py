@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.6.0
+version: 0.7.0
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (banc, 0.10.0) : il annonçait
@@ -125,6 +125,42 @@ def texte_de(message: dict) -> str:
     return c or ""
 
 
+RE_SOURCE = re.compile(r"Source : \[([^\]]+)\]\((https?://[^)\s]+)\)")
+
+
+def ajouter_sources(reponse: str, sources: list) -> str:
+    """Remplace l'appel du modèle à recopier les liens « Source : » (le 9B ne le fait pas) : les numéros [n] cités deviennent
+    une ligne « Sources : » avec le lien de chaque section utilisée. Numérotation d'Open WebUI : un numéro par document distinct,
+    dans l'ordre où les extraits arrivent."""
+    if not sources or "Sources :" in reponse:
+        return reponse
+    docs, liens = [], {}
+    for s in sources:
+        metas = s.get("metadata") or []
+        for i, d in enumerate(s.get("document") or []):
+            m = metas[i] if i < len(metas) and isinstance(metas[i], dict) else {}
+            cle = m.get("source") or m.get("file_id") or m.get("name") or (s.get("source") or {}).get("id") or str(len(docs))
+            if cle not in liens:
+                docs.append(cle); liens[cle] = []
+            for t, u in RE_SOURCE.findall(d or ""):
+                if (t, u) not in liens[cle]:
+                    liens[cle].append((t, u))
+    cites = []
+    for g in re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", reponse):
+        for n in re.findall(r"\d+", g):
+            if 0 < int(n) <= len(docs) and docs[int(n) - 1] not in cites:
+                cites.append(docs[int(n) - 1])
+    retenus = []
+    for c in cites:
+        for t, u in liens[c]:
+            if "›" in t or len(liens[c]) == 1:   # sections plutôt que la page entière
+                if (t, u) not in retenus:
+                    retenus.append((t, u))
+    if not retenus:
+        return reponse
+    return reponse.rstrip() + "\n\nSources : " + " · ".join(f"[{t}]({u})" for t, u in retenus[:6])
+
+
 def ajouter_alertes(demande: str, reponse: str) -> str:
     """Alerte → procédure (0.14.0) : la demande impose « alertes: [Nom] » ; ligne ajoutée à l'en-tête « modele: » de la
     réponse si le modèle l'a oubliée. Fonction pure."""
@@ -140,8 +176,23 @@ class Filter:
     def outlet(self, body: dict, __user__: dict = None) -> dict:
         messages = body.get("messages") or []
         demande = next((texte_de(m) for m in reversed(messages) if m.get("role") == "user"), "")
-        if messages and messages[-1].get("role") == "assistant" and "alertes:" in demande:
-            messages[-1]["content"] = ajouter_alertes(demande, messages[-1].get("content") or "")
+        if not messages or messages[-1].get("role") != "assistant":
+            return body
+        m = messages[-1]
+        # La page affiche « output » (morceaux de la réponse) et non « content » : les deux sont modifiés.
+        textes = [t for x in (m.get("output") or []) if isinstance(x, dict) and x.get("type") == "message"
+                  for t in (x.get("content") or []) if isinstance(t, dict) and t.get("type") == "output_text"]
+        if "alertes:" in demande:
+            m["content"] = ajouter_alertes(demande, m.get("content") or "")
+            for t in textes:
+                t["text"] = ajouter_alertes(demande, t.get("text") or "")
+        if m.get("sources"):
+            avant = m.get("content") or ""
+            apres = ajouter_sources(avant, m["sources"])
+            if apres != avant:
+                m["content"] = apres
+                if textes and apres.startswith(avant.rstrip()):
+                    textes[-1]["text"] = (textes[-1].get("text") or "").rstrip() + apres[len(avant.rstrip()):]
         return body
 
     async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:

@@ -28,6 +28,18 @@ jobs:
       - name: Publier
         if: github.event_name == 'push'
         run: rsync -a --delete site/ /publication/
+      # Partage réseau (composant « partage ») : copie lisible sans serveur (liens vers des fichiers, recherche hors ligne)
+      # et sources Markdown. Sans le volume /partage, rien à faire.
+      - name: Copie hors ligne pour le partage réseau
+        if: github.event_name == 'push'
+        working-directory: depot
+        run: |
+          [ -d /partage ] || { echo "Pas de partage réseau sur cette forge."; exit 0; }
+          { echo 'INHERIT: mkdocs.yml'; echo 'use_directory_urls: false'; echo 'plugins:'; echo '  - search: { lang: fr }'; echo '  - offline'; } > mkdocs-partage.yml
+          mkdocs build -f mkdocs-partage.yml -d ../hors-ligne
+          python3 outils/hors_ligne.py ../hors-ligne
+          rsync -a --delete ../hors-ligne/ /partage/site/
+          rsync -a --delete --exclude 'assets/' docs/ /partage/markdown/
       - name: Mettre à jour la base de connaissances du chat
         if: github.event_name == 'push'
         working-directory: depot

@@ -1917,3 +1917,5 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Autotest : route limitée à ces trois lectures, en-têtes retirés, pas d’`innerHTML`.
 - Banc : non connecté → « Se connecter » ; connecté (alice) → 2 tickets assignés, 1 PR à relire, 6 documents ; `/moi/api/admin/users`
   et un POST refusés (403). Limite : le jeton Forgejo dure une heure ; passé ce délai, la section propose de se reconnecter.
+- Essai complet après `mettre-a-jour forge` avec le script final (N66 à N68 générés par le script, pas à la main) :
+  25 OK, 1 attention (agent de code sans PR en 34 s, aléa connu du modèle), 0 échec. « Pour toi » revérifié au navigateur.

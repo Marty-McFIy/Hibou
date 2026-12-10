@@ -1839,6 +1839,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Symptôme : procédure rédigée depuis une alerte, titre « Procédure » ou le seul nom de l’alerte.
 - Correction : `gabarit_auto` 0.8.1 remplace un titre générique par « Réagir à l’alerte Nom », dans l’en-tête et le premier titre.
 - Navigateur : le modèle titrait « EssaiProcedure3 » (nom seul) ; ce cas est ajouté aux titres génériques et à l’autotest.
+  Après déploiement : « titre: Réagir à l'alerte EssaiProcedure3 ». Clavier N65 appliqué sur forge par la même mise à jour.
 
 ### B151 — En-tête affiché en titres dans la traduction
 - Symptôme : sous « Traduction en anglais », l’en-tête `---` / `modele:` devenait des titres Markdown.

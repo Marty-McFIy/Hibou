@@ -8486,6 +8486,7 @@ assert t.restaurer(p, m) == d
 assert "non replacés" in t.restaurer(p.replace("⟦4⟧", ""), m)
 assert len(t.decouper("## a\n" + "x" * 5000 + "\n## b\n" + "y" * 5000 + "\n")) == 2
 assert t.mise_en_forme("en", "Hi").startswith("\n\n<details>\n<summary>Traduction en anglais</summary>")
+assert "```yaml\n---\nmodele: procedure\n---\n```" in t.mise_en_forme("en", "Ok.\n\n---\nmodele: procedure\n---\n\n# T\n")   # B151
 assert "<details>" not in t.nettoyer("A\n<details>\n<summary>Traduction en anglais</summary>\nB\n</details>")
 print("traduire : autotest réussi")
 PY
@@ -8600,6 +8601,9 @@ for texte, attendu in [("Dans quel dépôt et quel fichier se trouve le test de 
     assert g.demande_recherche(texte) == attendu, texte
 r = "Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n\n## Objet\n"
 assert "alertes: [Disque]\n---" in g.ajouter_alertes("Mets « alertes: [Disque] » dans l’en-tête.", r) and g.ajouter_alertes("rien", r) == r
+g2 = g.ajouter_alertes("alertes: [Disque]", "---\nmodele: procedure\ntitre: Procédure\n---\n\n# Procédure\n")   # B150
+assert "titre: Réagir à l'alerte Disque" in g2 and "# Réagir à l'alerte Disque" in g2, g2
+assert "titre: X" in g.ajouter_alertes("alertes: [Disque]", r)
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
 import importlib.util, sys

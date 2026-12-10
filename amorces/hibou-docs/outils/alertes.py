@@ -71,7 +71,7 @@ function preparer(message) {
   if (message) document.getElementById("resume").textContent = "Message de l'alerte : " + message;
   const demande = "Rédige une procédure courte : que faire quand l'alerte de supervision « " + nom + " » se déclenche" +
     (message ? " (message : « " + message + " »)" : "") +
-    ". Écris « À compléter : » pour ce que tu ne sais pas. Mets « alertes: [" + nom + "] » dans l'en-tête du document.";
+    ". Écris « À compléter : » pour ce que tu ne sais pas. Titre : « Réagir à l'alerte " + nom + " ». Mets « alertes: [" + nom + "] » dans l'en-tête du document.";
   lien.href = location.origin.replace("://docs.", "://chat.") + "/?models=hibou&q=" + encodeURIComponent(demande);
 }
 preparer(resume);

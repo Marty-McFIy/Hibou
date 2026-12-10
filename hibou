@@ -4853,6 +4853,7 @@ EOF
   supervision
   minuterie evaluation hibou-eval supervision_evaluation
   qualite_reponses
+  usage_equipes_installer
   audit_installer
   conformite_installer "$b"
   minuterie resume hibou-semaine resume_hebdo
@@ -5441,6 +5442,161 @@ tableau_qualite() {
       {type: "timeseries", title: "Part de 👍 sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 18, w: 24, h: 9},
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"7j\",note=\"bon\"}) / sum by (modele) (hibou_avis{periode=\"7j\"})", legendFormat: "{{modele}}", refId: "A"}],
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}}
+    ]) | to_entries | map(.value + {id: (.key + 1)})
+  }'
+}
+
+# ─── Usage par équipe (0.15.0) ───────────────────────────────────────────────
+# Toutes les heures sur forge : questions posées au chat, documents publiés, pull requests ouvertes et durée d'occupation des
+# cartes (temps de calcul des réponses), sur 7 et 30 jours, PAR ÉQUIPE Forgejo. Aucun nom : une équipe de moins de
+# HIBOU_USAGE_SEUIL personnes (3) est regroupée dans « autres équipes » ; si ce groupe reste trop petit, il n'est pas publié.
+# Tableau « Hibou · Usage par équipe ».
+usage_equipes_installer() {
+  install -d /usr/local/lib/hibou
+  cat > /usr/local/lib/hibou/usage.py <<'PYU'
+import json, os, re, sqlite3, time
+WEBUI = os.environ.get("HIBOU_WEBUI_DB", "/var/lib/docker/volumes/hibou-forge_open-webui/_data/webui.db")
+FORGEJO = os.environ.get("HIBOU_FORGEJO_DB", "/srv/forgejo/data/gitea/gitea.db")
+SORTIE = os.environ.get("HIBOU_USAGE_PROM", "/srv/supervision/metriques/usage.prom")
+SEUIL = max(3, int(os.environ.get("HIBOU_USAGE_SEUIL", "3")))      # jamais moins de 3 (choix RGPD du propriétaire)
+DOCS = os.environ.get("HIBOU_USAGE_DOCS", "hibou-docs")
+TECHNIQUES = {"owners", "relecture", "paquets", "lecture"}           # équipes de service : ni personnes ni usage
+AUTRES = "autres équipes"
+
+
+def ouvrir(chemin):
+    return sqlite3.connect(f"file:{chemin}?mode=ro", uri=True, timeout=30) if os.path.exists(chemin) else None
+
+
+def cle(v):
+    return (v or "").strip().lower()
+
+
+def etiquette(v):
+    return re.sub(r'["\\\n]', "", v)[:60]
+
+
+f, w = ouvrir(FORGEJO), ouvrir(WEBUI)
+maintenant, lignes = int(time.time()), []
+# Équipes de Forgejo → personnes. Un compte membre seulement d'équipes de service est un compte de service : ignoré.
+equipes, service = {}, set()
+if f:
+    for equipe, uid in f.execute("SELECT team.lower_name, tu.uid FROM team_user tu JOIN team ON team.id = tu.team_id"):
+        (service.add(uid) if equipe in TECHNIQUES else equipes.setdefault(equipe, set()).add(uid))
+    service -= set().union(*equipes.values()) if equipes else set()
+# Petites équipes regroupées : le seuil porte sur le nombre de personnes, jamais sur l'activité.
+groupes = {e: m for e, m in equipes.items() if len(m) >= SEUIL}
+petits = set().union(*(m for e, m in equipes.items() if len(m) < SEUIL)) if equipes else set()
+comptes = {}   # identifiant Forgejo → nom, courriel, partie avant l'@
+if f:
+    for uid, nom, courriel in f.execute("SELECT id, lower_name, email FROM user WHERE type = 0"):
+        comptes[uid] = (cle(nom), cle(courriel), cle(courriel).split("@")[0])
+dans_groupe = set().union(*groupes.values()) if groupes else set()
+autres = {u for u in comptes if u not in dans_groupe and u not in service} | (petits - dans_groupe)
+
+
+def equipes_de(uid):
+    if uid in service or uid not in comptes:
+        return []
+    r = [e for e, m in groupes.items() if uid in m]
+    return r or [AUTRES]
+
+
+par_nom, par_courriel, par_local = {}, {}, {}
+for uid, (nom, courriel, local) in comptes.items():
+    par_nom[nom], par_courriel[courriel], par_local[local] = uid, uid, uid
+publiables = dict(groupes)
+if len(autres) >= SEUIL:
+    publiables[AUTRES] = autres
+masques = 0 if len(autres) >= SEUIL else len(autres)
+
+for periode, jours in (("7j", 7), ("30j", 30)):
+    debut = maintenant - jours * 86400
+    mesures = {}   # (mesure, équipe) → valeur
+
+    def ajoute(mesure, uid, valeur=1):
+        for e in equipes_de(uid):
+            mesures[(mesure, e)] = mesures.get((mesure, e), 0) + valeur
+    if w:
+        uid_webui = {}
+        for i, nom, courriel in w.execute("SELECT id, name, email FROM user"):
+            uid_webui[i] = par_courriel.get(cle(courriel)) or par_nom.get(cle(nom))
+        for u, n in w.execute("SELECT user_id, count(*) FROM chat_message WHERE role = 'user' AND created_at >= ? GROUP BY 1", (debut,)):
+            ajoute("questions", uid_webui.get(u), n)
+        for u, usage in w.execute("SELECT user_id, usage FROM chat_message WHERE role = 'assistant' AND usage IS NOT NULL AND created_at >= ?", (debut,)):
+            try:
+                d = json.loads(usage) if isinstance(usage, str) else (usage or {})
+                ms = float(d.get("prompt_ms") or 0) + float(d.get("predicted_ms") or 0)
+            except (TypeError, ValueError, AttributeError):
+                continue
+            ajoute("cartes_secondes", uid_webui.get(u), ms / 1000)
+    if f:
+        for poster, in f.execute("SELECT i.poster_id FROM issue i JOIN repository r ON r.id = i.repo_id "
+                                 "WHERE i.is_pull = 1 AND i.created_unix >= ? AND r.lower_name != ?", (debut, DOCS)):
+            ajoute("pull_requests", poster)
+        for branche, in f.execute("SELECT p.head_branch FROM pull_request p JOIN repository r ON r.id = p.base_repo_id "
+                                  "WHERE r.lower_name = ? AND p.has_merged = 1 AND p.merged_unix >= ?", (DOCS, debut)):
+            m = re.match(r"redaction/([a-z0-9-]+)/", branche or "")   # branche du bouton « Publier » : redaction/<personne>/…
+            if m:
+                ajoute("documents_publies", par_local.get(m.group(1)) or par_nom.get(m.group(1)))
+    for e in sorted(publiables):
+        for mesure in ("questions", "documents_publies", "pull_requests", "cartes_secondes"):
+            v = mesures.get((mesure, e), 0)
+            lignes.append(f'hibou_usage_{mesure}{{periode="{periode}",equipe="{etiquette(e)}"}} {round(v, 1) if isinstance(v, float) else v}')
+for e in sorted(publiables):
+    lignes.append(f'hibou_usage_personnes{{equipe="{etiquette(e)}"}} {len(publiables[e])}')
+lignes.append(f"hibou_usage_personnes_regroupees {masques}")
+lignes.append(f"hibou_usage_timestamp {maintenant}")
+with open(SORTIE + ".tmp", "w") as s:
+    s.write("\n".join(lignes) + "\n")
+os.replace(SORTIE + ".tmp", SORTIE)
+PYU
+  cat > /etc/systemd/system/hibou-usage.service <<'U'
+[Unit]
+Description=Hibou : usage par équipe (sans nom, seuil de 3 personnes)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/usage.py
+U
+  cat > /etc/systemd/system/hibou-usage.timer <<'U'
+[Unit]
+Description=Hibou : usage par équipe toutes les heures
+[Timer]
+OnCalendar=hourly
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-usage.timer >/dev/null 2>&1
+  systemctl start hibou-usage.service >/dev/null 2>&1 || note "Usage par équipe : premier relevé en échec (journalctl -u hibou-usage)."
+  tableau_usage > /srv/supervision/grafana/dashboards/usage.json
+  fait "Usage par équipe : relevé toutes les heures, sans nom (équipes de moins de 3 personnes regroupées), tableau « Hibou · Usage par équipe »."
+}
+
+tableau_usage() {
+  local ds='{"type":"prometheus","uid":"prometheus"}'
+  jq -n --argjson ds "$ds" '
+  def barres($titre; $expr; $unite; $x; $y): {type: "bargauge", title: $titre, datasource: $ds, gridPos: {x: $x, y: $y, w: 12, h: 8},
+    targets: [{expr: $expr, legendFormat: "{{equipe}}", refId: "A"}], options: {orientation: "horizontal", displayMode: "basic"},
+    fieldConfig: {defaults: {unit: $unite, min: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}}};
+  {
+    uid: "hibou-usage", title: "Hibou · Usage par équipe", timezone: "browser", schemaVersion: 39,
+    time: {from: "now-30d", to: "now"}, refresh: "1h",
+    description: "Usage de Hibou par équipe Forgejo, sans aucun nom. Une équipe de moins de 3 personnes est regroupée dans « autres équipes » ; si ce groupe reste sous 3 personnes, il n’est pas affiché.",
+    panels: ([
+      barres("Questions posées au chat (30 jours)"; "hibou_usage_questions{periode=\"30j\"}"; "none"; 0; 0),
+      barres("Temps de calcul des cartes (30 jours)"; "hibou_usage_cartes_secondes{periode=\"30j\"}"; "s"; 12; 0),
+      barres("Documents publiés (30 jours)"; "hibou_usage_documents_publies{periode=\"30j\"}"; "none"; 0; 8),
+      barres("Pull requests ouvertes (30 jours)"; "hibou_usage_pull_requests{periode=\"30j\"}"; "none"; 12; 8),
+      {type: "timeseries", title: "Questions sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 16, w: 16, h: 8},
+       targets: [{expr: "hibou_usage_questions{periode=\"7j\"}", legendFormat: "{{equipe}}", refId: "A"}],
+       fieldConfig: {defaults: {unit: "none", min: 0}}},
+      {type: "bargauge", title: "Personnes par groupe", datasource: $ds, gridPos: {x: 16, y: 16, w: 8, h: 8},
+       targets: [{expr: "hibou_usage_personnes", legendFormat: "{{equipe}}", refId: "A"},
+                 {expr: "hibou_usage_personnes_regroupees", legendFormat: "non affichées", refId: "B"}],
+       options: {orientation: "horizontal", displayMode: "basic", reduceOptions: {calcs: ["lastNotNull"]}},
+       fieldConfig: {defaults: {unit: "none", min: 0, decimals: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}},
+       description: "Nombre de personnes derrière chaque barre (une personne de deux équipes compte dans les deux). « non affichées » : personnes d’un groupe resté sous le seuil de 3."}
     ]) | to_entries | map(.value + {id: (.key + 1)})
   }'
 }
@@ -8320,6 +8476,39 @@ PY
     || erreur "Qualité des réponses : relevé inattendu ($(tr '\n' ' ' < "$tq/q.prom"))."
   rm -rf "$tq"
   tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 5' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
+  # Usage par équipe (0.15.0) : équipe de 3 publiée, équipe de 2 regroupée puis masquée, compte de service ignoré, aucun nom.
+  local tu; tu=$(mktemp -d)
+  python3 - "$tu" <<'PY'
+import json, sqlite3, sys, time
+d, t = sys.argv[1], int(time.time())
+f = sqlite3.connect(f"{d}/f.db")
+f.executescript("CREATE TABLE user (id, lower_name, email, type); CREATE TABLE team (id, lower_name); CREATE TABLE team_user (team_id, uid);"
+                "CREATE TABLE repository (id, lower_name); CREATE TABLE issue (poster_id, repo_id, is_pull, created_unix);"
+                "CREATE TABLE pull_request (base_repo_id, head_branch, has_merged, merged_unix);")
+for i, n in enumerate(["alice", "bob", "carole", "david", "emma", "relecteur"], 1):
+    f.execute("INSERT INTO user VALUES (?,?,?,0)", (i, n, f"{n}@exemple.test"))
+f.executemany("INSERT INTO team VALUES (?,?)", [(1, "doc"), (2, "dev"), (3, "relecture")])
+f.executemany("INSERT INTO team_user VALUES (?,?)", [(1, 1), (1, 2), (1, 3), (2, 4), (2, 5), (3, 6)])
+f.executemany("INSERT INTO repository VALUES (?,?)", [(1, "hibou-docs"), (2, "projet")])
+f.executemany("INSERT INTO issue VALUES (?,?,1,?)", [(1, 2, t), (4, 2, t), (6, 2, t), (2, 2, t - 20 * 86400)])
+f.executemany("INSERT INTO pull_request VALUES (1,?,1,?)", [("redaction/alice/note-1", t), ("redaction/david/note-2", t), ("autre", t)])
+f.commit()
+w = sqlite3.connect(f"{d}/w.db")
+w.executescript("CREATE TABLE user (id, name, email); CREATE TABLE chat_message (user_id, role, usage, created_at);")
+w.executemany("INSERT INTO user VALUES (?,?,?)", [("u1", "Alice", "alice@exemple.test"), ("u4", "David", "david@exemple.test")])
+w.executemany("INSERT INTO chat_message VALUES (?,?,?,?)", [("u1", "user", None, t), ("u1", "user", None, t), ("u4", "user", None, t),
+    ("u1", "assistant", json.dumps({"prompt_ms": 500, "predicted_ms": 2000}), t), ("u1", "assistant", "pas du json", t)])
+w.commit()
+PY
+  HIBOU_FORGEJO_DB="$tu/f.db" HIBOU_WEBUI_DB="$tu/w.db" HIBOU_USAGE_PROM="$tu/u.prom" python3 -I <(sed -n "/cat > \/usr\/local\/lib\/hibou\/usage.py <<'PYU'/,/^PYU$/p" "$ICI_HIBOU/hibou" | sed '1d;$d') \
+    || erreur "Usage par équipe : relevé en échec."
+  grep -qx 'hibou_usage_questions{periode="7j",equipe="doc"} 2' "$tu/u.prom" && grep -qx 'hibou_usage_cartes_secondes{periode="30j",equipe="doc"} 2.5' "$tu/u.prom" \
+    && grep -qx 'hibou_usage_pull_requests{periode="7j",equipe="doc"} 1' "$tu/u.prom" && grep -qx 'hibou_usage_pull_requests{periode="30j",equipe="doc"} 2' "$tu/u.prom" \
+    && grep -qx 'hibou_usage_documents_publies{periode="7j",equipe="doc"} 1' "$tu/u.prom" && grep -qx 'hibou_usage_personnes{equipe="doc"} 3' "$tu/u.prom" \
+    && grep -qx 'hibou_usage_personnes_regroupees 2' "$tu/u.prom" && ! grep -qiE 'dev"|autres|alice|bob|carole|david|emma|relect|exemple' "$tu/u.prom" \
+    || erreur "Usage par équipe : relevé inattendu ($(tr '\n' ' ' < "$tu/u.prom"))."
+  rm -rf "$tu"
+  tableau_usage | jq -e '.uid == "hibou-usage" and (.panels | length) == 6' >/dev/null || erreur "Usage par équipe : tableau Grafana invalide."
   # Journal d’audit (0.12.0) : écarts de droits, journal d’accès, aucun contenu (titre d’une PR) recopié.
   local ta; ta=$(mktemp -d)
   python3 -I - "$ta" <(sed -n "/cat > \/usr\/local\/lib\/hibou\/audit.py <<'PYAUDIT'/,/^PYAUDIT$/p" "$ICI_HIBOU/hibou" | sed '1d;$d') <<'PY' \

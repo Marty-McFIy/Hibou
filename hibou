@@ -29,6 +29,8 @@ PAQUETS_UBUNTU="docker-ce docker-ce-cli containerd.io docker-compose-plugin nvid
 chrony dnsmasq curl git openssh-client openssh-server zstd jq rsync nftables cloud-guest-utils qemu-guest-agent"
 # VM doc et dev : pilote complet compilé par DKMS pour le noyau générique à jour.
 PAQUETS_GPU="nvidia-open build-essential dkms linux-generic linux-headers-generic"
+# Forge, composant « partage » (0.14.0) : partage réseau de la documentation.
+PAQUETS_PARTAGE="samba"
 # Hôtes Proxmox : plus de pilote NVIDIA, les cartes partent entières dans les VM (vfio-pci).
 PAQUETS_PVE="prometheus-node-exporter smartmontools ethtool zstd jq rsync"
 SMARTCTL_EXPORTER="0.14.0"         # absent de Debian 13 : binaire officiel pris sur GitHub
@@ -325,7 +327,9 @@ choisir_roles() {  # → HIBOU_ROLES
 
 # Composants de forge (0.11.0) : tous par défaut ; un bundle d’avant n’a pas HIBOU_COMPOSANTS, donc tout.
 # Socle toujours installé : Forgejo, Caddy, oauth2-proxy (connexion unique), DNS et heure ; OpenCode suit le serveur dev.
-COMPOSANTS=chat,documentation,supervision,notifications,etat,ci,relecteur,evaluation,resume,accueil,sauvegarde
+COMPOSANTS=chat,documentation,supervision,notifications,etat,ci,relecteur,evaluation,resume,accueil,sauvegarde,partage
+# Cochés par défaut (et pour un bundle d’avant HIBOU_COMPOSANTS) : tous sauf le partage réseau (0.14.0), à demander.
+COMPOSANTS_DEFAUT=chat,documentation,supervision,notifications,etat,ci,relecteur,evaluation,resume,accueil,sauvegarde
 declare -A LIBELLES_COMPOSANTS=(
   [chat]="Chat (Open WebUI)"
   [documentation]="Documentation : dépôt hibou-docs, site docs, base du chat, bouton « Publier »"
@@ -337,11 +341,12 @@ declare -A LIBELLES_COMPOSANTS=(
   [evaluation]="Évaluation hebdomadaire des modèles et garde-fou"
   [resume]="Résumé « Hibou cette semaine »"
   [accueil]="Page d’accueil (services, certificat à installer)"
-  [sauvegarde]="Sauvegarde nocturne de forge")
+  [sauvegarde]="Sauvegarde nocturne de forge"
+  [partage]="Partage réseau de la documentation (SMB, lecture seule, compte « lecture »)")
 
 # Composants réellement installés, dépendances appliquées. Une ligne « # raison » par composant retiré ou imposé (stderr si -v).
 composants_actifs() {  # [-v]
-  local c l="" choisis=",${HIBOU_COMPOSANTS-$COMPOSANTS}," raison=()
+  local c l="" choisis=",${HIBOU_COMPOSANTS-$COMPOSANTS_DEFAUT}," raison=()
   for c in ${COMPOSANTS//,/ }; do [[ "$choisis" == *",$c,"* ]] && l+="$c,"; done
   l=",$l"
   if deploie doc && [[ "$l" != *",chat,"* ]]; then l+="chat,"; raison+=("Chat gardé : le serveur doc ne sert qu’à travers lui."); fi
@@ -350,6 +355,9 @@ composants_actifs() {  # [-v]
   fi
   if [[ "$l" == *",resume,"* ]] && [[ "$l" != *",notifications,"* || "$l" != *",supervision,"* ]]; then
     l=${l/,resume,/,}; raison+=("Résumé de la semaine retiré : il lit la supervision et part par les notifications.")
+  fi
+  if [[ "$l" == *",partage,"* && "$l" != *",documentation,"* ]]; then
+    l=${l/,partage,/,}; raison+=("Partage réseau retiré : il publie le site de documentation.")
   fi
   # Alertmanager : relaie les alertes de Prometheus vers ntfy ; inutile sans l’un ou l’autre.
   [[ "$l" == *",supervision,"* && "$l" == *",notifications,"* ]] && l+="alertes,"
@@ -395,10 +403,82 @@ retirer_blocs() {  # fichier compose|caddy noms...
 }
 # Minuterie d’un composant : installée s’il est présent, arrêtée (fichiers gardés) s’il a été décoché.
 minuterie() {  # composant minuterie fonction
-  if composant "$1"; then "$3"
+  if composant "$1"; then "$3"; attendre_forge_unite "$2"
   elif systemctl is-enabled --quiet "$2.timer" 2>/dev/null; then
     systemctl disable --now "$2.timer" >/dev/null 2>&1 || true; note "Minuterie $2 arrêtée (composant « $1 » décoché)."
   fi
+}
+attendre_forge_unite() {  # unité : après un arrêt, la minuterie rattrape au démarrage, avant que Forgejo réponde
+  [[ -f "/etc/systemd/system/$1.service" ]] || return 0
+  cat > /usr/local/bin/hibou-attendre-forge <<'SH'
+#!/bin/sh
+# Attend que Forgejo réponde (5 min au plus), puis rend la main dans tous les cas.
+i=0; while [ $i -lt 60 ]; do curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:3000/api/healthz && exit 0; i=$((i + 1)); sleep 5; done; exit 0
+SH
+  chmod 755 /usr/local/bin/hibou-attendre-forge
+  install -d "/etc/systemd/system/$1.service.d"
+  printf '[Service]\nExecStartPre=/usr/local/bin/hibou-attendre-forge\nTimeoutStartSec=infinity\n' > "/etc/systemd/system/$1.service.d/attendre-forge.conf"
+  systemctl daemon-reload
+}
+# Volumes du runner de documentation : /partage en plus quand le partage réseau est coché (copie hors ligne du site).
+runner_volumes() {
+  local f=/srv/forgejo/runner/config.yml o v avant
+  [[ -f "$f" ]] || return 0
+  avant=$(sha256sum < "$f")
+  if composant partage; then
+    install -d -m 755 /srv/docs-partage
+    o='-v /srv/docs-site:/publication -v /srv/docs-partage:/partage'; v='["/srv/docs-site", "/srv/docs-partage"]'
+  else o='-v /srv/docs-site:/publication'; v='["/srv/docs-site"]'; fi
+  sed -i -E "s|^  options: .*|  options: $o|; s|^  valid_volumes: .*|  valid_volumes: $v|" "$f"
+  [[ "$(sha256sum < "$f")" == "$avant" ]] || (cd /srv/forgejo && docker compose restart runner >/dev/null 2>&1) || true
+}
+# Partage SMB en lecture seule de la copie hors ligne du site (site/ et markdown/), compte unique « lecture » (0.14.0, #32).
+partage_installer() {  # bundle
+  local mdp=/srv/hibou/secrets/partage-lecture reseaux="${HIBOU_PARTAGE_RESEAUX:-10.0.0.0/8 172.16.0.0/12 192.168.0.0/16}"
+  local acces=/root/hibou-acces.txt unc="\\\\forge.$DOMAINE\\documentation"
+  etape "Partage réseau de la documentation"
+  # shellcheck disable=SC2086
+  if ! command -v smbd >/dev/null; then source_locale "$1/apt/ubuntu"; apt_hibou $PAQUETS_PARTAGE; fi
+  systemctl disable --now nmbd >/dev/null 2>&1 || true   # pas de NetBIOS : accès par le nom DNS de forge
+  id lecture >/dev/null 2>&1 || useradd -r -M -d /nonexistent -s /usr/sbin/nologin lecture
+  install -d -m 700 /srv/hibou/secrets; install -d -m 755 /srv/docs-partage
+  [[ -s "$mdp" ]] || (umask 077; cle > "$mdp")
+  { cat "$mdp"; echo; cat "$mdp"; echo; } | smbpasswd -s -a lecture >/dev/null
+  [[ -f /srv/docs-partage/LISEZ-MOI.txt ]] || printf '%s\r\n' "Documentation Hibou, copie en lecture seule." \
+    "Elle arrive à la prochaine publication de hibou-docs : ouvre alors site\\index.html ; les sources sont dans markdown\\." \
+    > /srv/docs-partage/LISEZ-MOI.txt
+  cat > /etc/samba/smb.conf <<SMB
+# Écrit par Hibou (composant partage) : réécrit à chaque mise à jour.
+[global]
+  server string = Hibou
+  server role = standalone server
+  workgroup = HIBOU
+  server min protocol = SMB3
+  server smb encrypt = desired
+  disable netbios = yes
+  smb ports = 445
+  map to guest = never
+  restrict anonymous = 2
+  hosts allow = 127.0.0.1 $reseaux
+  load printers = no
+  printing = bsd
+  printcap name = /dev/null
+  disable spoolss = yes
+  log file = /var/log/samba/log.%m
+  max log size = 1000
+[documentation]
+  comment = Documentation Hibou (lecture seule)
+  path = /srv/docs-partage
+  read only = yes
+  valid users = lecture
+  browseable = yes
+SMB
+  testparm -s /etc/samba/smb.conf >/dev/null 2>&1 || erreur "Samba refuse sa configuration." "Détail : testparm -s /etc/samba/smb.conf"
+  systemctl enable smbd >/dev/null 2>&1; systemctl restart smbd
+  runner_volumes
+  touch "$acces"; chmod 600 "$acces"; sed -i '/^Partage de la documentation/d' "$acces"
+  printf 'Partage de la documentation : %s  compte lecture, mot de passe %s\n' "$unc" "$(cat "$mdp")" >> "$acces"
+  fait "Partage $unc en lecture seule (compte « lecture », mot de passe dans $acces), réseaux : $reseaux."
 }
 noms_dns() {  # noms des sites de forge présents
   local n absents_l; absents_l=" $(absents sites) "
@@ -408,7 +488,7 @@ noms_dns() {  # noms des sites de forge présents
 }
 
 choisir_composants() {  # → HIBOU_COMPOSANTS
-  local c r l=",${HIBOU_COMPOSANTS-$COMPOSANTS}," liste i
+  local c r l=",${HIBOU_COMPOSANTS-$COMPOSANTS_DEFAUT}," liste i
   etape "Composants de forge"
   note "Toujours installés : Forgejo, connexion unique, DNS et heure$(deploie dev && echo ", OpenCode (serveur dev)")."
   while :; do
@@ -1490,7 +1570,7 @@ telecharger() {
     apt-get update -qq
     printf 'Package: nvidia-* libnvidia-* xserver-xorg-video-nvidia*\nPin: version $NVIDIA_VERSION*\nPin-Priority: 1001\n' > /etc/apt/preferences.d/hibou-nvidia
     rm -f /var/cache/apt/archives/*.deb; : > /tmp/vide
-    for lot in \"$PAQUETS_UBUNTU\" \"$PAQUETS_GPU\"; do
+    for lot in \"$PAQUETS_UBUNTU\" \"$PAQUETS_GPU\" \"$PAQUETS_PARTAGE\"; do
       apt-get -o Dir::State::status=/tmp/vide install -y -qq --download-only --no-install-recommends \$lot
     done
     cp /var/cache/apt/archives/*.deb /out/
@@ -2443,6 +2523,8 @@ resolveur() {  # systemd-resolved interroge forge pour tout le domaine
 
 client_reseau() {  # DNS et heure depuis la VM forge
   resolveur
+  # dnsmasq vient avec le socle commun mais ne sert que sur forge : ailleurs il échoue au démarrage (port 53 déjà pris).
+  systemctl disable --now dnsmasq >/dev/null 2>&1 || true
   printf 'server %s iburst\n' "$HIBOU_IP_FORGE" > /etc/chrony/sources.d/hibou.sources
   systemctl restart chrony
   fait "DNS et heure pointés sur forge ($HIBOU_IP_FORGE)."
@@ -3717,6 +3799,7 @@ installer_gpu() {  # rôle bundle
     fait "Socle installé."
   fi
   [[ "${HIBOU_PHASE:-}" == socle ]] && return 0
+  { systemctl disable --now dnsmasq; systemctl reset-failed dnsmasq; } >/dev/null 2>&1 || true   # installations déjà faites (voir client_reseau)
   journaux_docker
   nvidia-smi >/dev/null 2>&1 || erreur "Le pilote NVIDIA ne répond pas (pas chargé, ou version chargée différente de celle installée)." \
     "Redémarre la VM, puis relance avec HIBOU_SAUTER=socle. Détail : nvidia-smi ; sudo dmesg | grep NVRM"
@@ -4581,6 +4664,10 @@ EOF
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
   minuterie documentation hibou-import import_documents_installer
+  if composant partage; then partage_installer "$b"
+  elif systemctl is-enabled --quiet smbd 2>/dev/null; then
+    systemctl disable --now smbd >/dev/null 2>&1 || true; runner_volumes; note "Partage réseau arrêté (composant « partage » décoché)."
+  fi
   agent_etiquette
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent > /srv/supervision/grafana/dashboards/agent.json
   ! composant ci || dependances_installer
@@ -7226,6 +7313,7 @@ container:
   options: -v /srv/docs-site:/publication
   valid_volumes: ["/srv/docs-site"]
 EOF
+    runner_volumes
     (cd /srv/forgejo && docker compose --profile runner run --rm -T runner \
       forgejo-runner register --no-interactive --config /data/config.yml --instance http://forgejo:3000 \
       --token "$jeton_runner" --name forge --labels "hibou-docs:docker://hibou/docs-builder:actuel" >/dev/null)
@@ -8012,7 +8100,9 @@ PY
   # Composants (0.11.0) : dépendances, blocs retirés de compose.yaml et du Caddyfile, noms DNS. Sous-shell : variables locales.
   (
     unset HIBOU_COMPOSANTS; HIBOU_ROLES=doc,dev
-    [[ "$(composants_actifs)" == "$COMPOSANTS,alertes" ]] || erreur "Composants : sans choix enregistré, tout doit être installé ($(composants_actifs))."
+    [[ "$(composants_actifs)" == "$COMPOSANTS_DEFAUT,alertes" ]] || erreur "Composants : sans choix enregistré, tout sauf le partage réseau ($(composants_actifs))."
+    HIBOU_COMPOSANTS=chat,partage; HIBOU_ROLES=doc
+    [[ "$(composants_actifs)" == chat ]] || erreur "Composants : le partage réseau suit la documentation ($(composants_actifs))."
     HIBOU_COMPOSANTS=""; HIBOU_ROLES=doc
     [[ "$(composants_actifs)" == chat ]] || erreur "Composants : doc déployé doit imposer le chat ($(composants_actifs))."
     HIBOU_COMPOSANTS=relecteur,resume,supervision; HIBOU_ROLES=doc
@@ -8416,6 +8506,14 @@ PY
   # dans amorces/ sans la reporter dans generer-amorces.py serait perdue à la génération suivante).
   if [[ -f "$ICI_HIBOU/amorces/generer-amorces.py" && -d "$ICI_HIBOU/charte/commun" ]]; then
     python3 -B "$ICI_HIBOU/amorces/generer-amorces.py" >&2 || erreur "Amorces retouchées à la main sans passer par amorces/generer-amorces.py (écarts ci-dessus)."
+  fi
+  # Workflows des dépôts amorcés : YAML valide (un workflow illisible est ignoré par Forgejo sans échec visible).
+  if python3 -c 'import yaml' 2>/dev/null; then
+    python3 -I - "$ICI_HIBOU/amorces" <<'YML' || erreur "Workflow d’amorce illisible (YAML)."
+import glob, sys, yaml
+for f in glob.glob(sys.argv[1] + "/*/.forgejo/workflows/*.y*ml"):
+    yaml.safe_load(open(f, encoding="utf-8"))
+YML
   fi
   # Base sécurité : chaque famille de sources téléchargée a un libellé au menu, et inversement.
   local fam s; fam=$(grep -oE '^ +\("[a-z]+", "https?://|^ +\("[a-z]+", "[A-Za-z]+/[A-Za-z0-9._-]+", "' "$0" | grep -oE '"[a-z]+"' | tr -d '"' | sort -u | tr '\n' ' ')

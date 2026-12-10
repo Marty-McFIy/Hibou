@@ -1,8 +1,8 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.13.0"
-date: "06/12/2026"
+version: "0.14.0"
+date: "10/12/2026"
 ---
 
 # 1. Vue d’ensemble
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.13.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.14.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.13.0.tar.gz.sha256
-tar xzf hibou-0.13.0.tar.gz && cd hibou-0.13.0
+sha256sum -c hibou-0.14.0.tar.gz.sha256
+tar xzf hibou-0.14.0.tar.gz && cd hibou-0.14.0
 ./hibou autotest
 ```
 
@@ -374,6 +374,11 @@ dit et propose d’écrire la page manquante.
 
 ![Réponse appuyée sur les guides de l’ANSSI](../captures/0.11.0/chat-securite.png)
 
+Quand la réponse s’appuie sur la documentation, une ligne **« Sources : »** termine la réponse avec un lien vers chaque
+section utilisée (« Mettre à jour Hibou › Retour arrière ») : un clic ouvre la page du site à cette section.
+
+![Réponse sourcée : lien direct vers la section utilisée](../captures/0.14.0/chat-sources.png)
+
 ## Code et tickets
 
 Demande où se trouve quelque chose dans le code, quel projet fait quoi, ou s’il existe déjà un ticket sur un problème
@@ -424,11 +429,26 @@ et plus ; pas le palier 8 Go).
 Il arrive que le modèle annonce « Je cherche dans la base… » au lieu de lancer la recherche : Hibou renvoie alors la demande
 d’office, en exigeant la recherche. Si la réponse s’arrête quand même là, renvoie la même demande (ou écris « vas-y »).
 
+## Relire et traduire
+
+Deux boutons de plus sous chaque réponse :
+
+| Bouton | Ce qu’il fait |
+| --- | --- |
+| **Relire** | contrôle le document rédigé : sections du gabarit, consignes restées, « À compléter », en-tête ; puis avis du modèle (résumé, points bloquants, importants, mineurs). L’avis s’ajoute sous la réponse dans un bloc replié « Relecture : prêt à publier », « quelques points à revoir » ou « à corriger avant publication ». Il est consultatif et n’est pas publié. |
+| **Traduire** | traduit la réponse en anglais (ou en français si elle est en anglais) dans un bloc replié sous la réponse. Les commandes, le code, les adresses et l’en-tête du document restent tels quels. Un nouveau clic remplace la traduction. |
+
+![Traduction anglaise ajoutée sous une procédure : commandes et en-tête gardés](../captures/0.14.0/chat-traduire.png)
+
 ## Schémas et images
 
 Demande un **schéma** en décrivant les éléments et leurs liens : le modèle l’écrit en Mermaid et le chat le dessine
 aussitôt, avec un bouton pour le télécharger. Dans un document publié, le runner vérifie chaque schéma et le site de
 documentation l’affiche en image. Donne les noms exacts voulus : sinon le modèle les abrège (« VM_Forge »).
+
+Tu as déjà un **schéma draw.io** (`.drawio`, `.drawio.xml`, `.dio`) ? Joins-le au chat : Hibou lit chaque page (éléments,
+conteneurs, liens et leurs libellés), la redessine en Mermaid et rédige le document d’architecture sur son gabarit, sans
+rien inventer (« À compléter : » pour le reste). Attends que le fichier soit chargé avant d’envoyer ta demande.
 
 ![Schéma d’architecture dessiné dans le chat à partir d’une description](../captures/0.11.0/chat-schema.png)
 
@@ -504,6 +524,35 @@ celles qui n’ont pas bougé depuis douze mois (sans date de revue), celles don
 a été supprimé et celles citées dans des réponses notées 👎 du chat ; les responsables y sont assignés. Il se ferme seul quand la liste est vide. Le nombre de pages à revoir
 est aussi dans Grafana (`hibou_pages_a_revoir`). Pour voir la liste sans rien changer :
 `sudo hibou-inventaire --essai` sur forge.
+
+### Gabarits
+
+Les gabarits sont les fichiers `templates/<type>.md` de `hibou-docs`. Hibou les lit à chaque demande : une section ajoutée
+ou renommée par pull request sert dès la fusion, dans le chat, dans le bouton Relire et dans le contrôle du runner.
+
+### Importer des documents existants
+
+Dépose tes anciens documents (Word, PowerPoint, PDF texte, draw.io, Markdown, texte) dans le dépôt **`hibou-import`**, par
+l’interface de Forgejo ou par git. Toutes les 5 minutes, Hibou en prend trois : il devine le type de document, le réécrit
+fidèlement sur le bon gabarit et ouvre une pull request par document dans `hibou-docs`. L’original passe dans `traites/`
+(avec le lien de la pull request) ou dans `en-echec/` avec la raison (PDF scanné : passe-le plutôt dans le chat, qui fait
+la reconnaissance de caractères).
+
+### Questions fréquentes
+
+Chaque lundi, Hibou regroupe les premières questions posées au chat les 30 derniers jours. Un sujet demandé par **au moins
+trois personnes** apparaît dans le ticket « Questions fréquentes » de `hibou-docs`, avec un titre neutre, la page la plus
+proche si elle existe et un lien « Rédiger avec Hibou ». Le ticket ne contient ni question telle quelle, ni nom, ni date.
+
+### Partage réseau hors ligne
+
+Avec le composant **partage** (décoché par défaut), la documentation est aussi copiée sur un partage Windows en lecture
+seule : `\\forge.<domaine>\documentation`, compte `lecture` (mot de passe dans `/root/hibou-acces.txt` sur forge).
+Le dossier `site` s’ouvre sans serveur (`site/index.html`, recherche comprise) : à copier sur un poste ou une clé pour
+consulter les procédures même quand forge est arrêté. Le dossier `markdown` contient les sources. La copie est refaite à
+chaque publication. SMB3 seulement, réseaux privés seulement (`HIBOU_PARTAGE_RESEAUX` pour restreindre).
+
+![Copie hors ligne ouverte depuis le partage, réseau coupé : la recherche marche](../captures/0.14.0/partage-hors-ligne.png)
 
 ![Les dépôts de l’organisation Hibou dans Forgejo](../captures/0.9.14/forge-organisation.png)
 
@@ -600,6 +649,14 @@ sauvegardes et les alertes (ntfy) ; `hibou semaine --afficher` sur forge le mont
 Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, réponses mal notées, contrôle en échec, base de failles ancienne…) arrivent aux
 administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
 services est sur `etat.<domaine>`.
+
+**De l’alerte à la procédure.** Chaque notification d’alerte se termine par « Procédure : https://docs.<domaine>/alertes/<Nom>/ ».
+Si une page de la documentation déclare cette alerte dans son en-tête (`alertes: [SauvegardeEnRetard]`), le lien y mène.
+Sinon, la page propose **« Rédiger la procédure avec Hibou »** : le chat s’ouvre avec la demande prête (nom et message de
+l’alerte) ; Hibou rédige la procédure avec la ligne `alertes:` dans l’en-tête. Une fois publiée, les prochaines
+notifications y mènent directement.
+
+![Alerte sans procédure : le lien propose de la rédiger avec Hibou](../captures/0.14.0/docs-alerte.png)
 
 ## Journal d’audit
 

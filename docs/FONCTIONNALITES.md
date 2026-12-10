@@ -1,4 +1,4 @@
-# Fonctionnalités de Hibou 0.13.0
+# Fonctionnalités de Hibou 0.14.0
 
 Hibou installe, dans un réseau sans Internet, deux IA locales (rédaction et code) et tout ce qu’il faut autour :
 dépôts, connexion unique, documentation, supervision, sauvegardes. Un seul script, `hibou`, fait tout.
@@ -22,7 +22,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Contrôle d’intégrité | `SHA256SUMS`, `MANIFEST.md`, `hibou verifier` ; vérification rapide : seuls les fichiers dont l’empreinte attendue, la taille ou la date changent sont relus, relecture complète tous les 7 jours | Validé (1 fichier relu sur 1 601 après un déploiement) |
 | Bundle différentiel | `hibou differentiel` : seulement ce qui a changé depuis un bundle de référence (son `SHA256SUMS`) ; `hibou appliquer` côté isolé, puis vérification complète | Validé (0.9.14 → 0.10.0 sur un disque de transport réel : 571 Mo au lieu de 143 Go ; 0.10.0 → 0.11.0 répété sur le banc : 4 fichiers, 90 Mo, bundle identique après application) |
 | Versions signées | Archive, empreinte et tag signés par la clé de publication ([vérifier une version](signature.md)) | Validé |
-| Composants à cocher | Chat, documentation, supervision, notifications, page d’état, tests (CI), relecture, évaluation, résumé de la semaine, page d’accueil, sauvegarde ; socle toujours installé (Forgejo, Caddy, connexion unique, DNS, heure) ; dépendances résolues avec leur raison ; décoché : conteneur, site, nom DNS et minuterie retirés, données gardées ; recoché : remis en place par `mettre-a-jour` | Validé (tout coché, cinq décochés, tout recoché) |
+| Composants à cocher | Chat, documentation, supervision, notifications, page d’état, tests (CI), relecture, évaluation, résumé de la semaine, page d’accueil, sauvegarde, partage réseau (décoché par défaut) ; socle toujours installé (Forgejo, Caddy, connexion unique, DNS, heure) ; dépendances résolues avec leur raison ; décoché : conteneur, site, nom DNS et minuterie retirés, données gardées ; recoché : remis en place par `mettre-a-jour` | Validé (tout coché, cinq décochés, tout recoché) |
 | Modèle des documents exportés | Hibou, Classique, Moderne, Sobre, ou modèle Word et PowerPoint de l’entreprise déposé dans `modeles/entreprise/` ; modifiable sur un bundle existant | Validé (avec un modèle d’entreprise fictif) |
 | Secrets chiffrés | `secrets.chiffre` (AES-256, PBKDF2), phrase de passe demandée une fois par installation | Validé |
 
@@ -97,6 +97,10 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Espace personnel | Conversations et fichiers propres à chaque compte : personne ne voit ceux des autres | Validé |
 | Code et tickets | « Où est… », « y a-t-il un ticket… » : recherche en lecture seule dans la branche principale de tous les dépôts et dans les tickets, liens directs vers le fichier (ligne) et le ticket | Validé (6 réponses justes sur 6) |
 | Charte Hibou | Thème nuit et brume, polices, logo, écran de démarrage, suggestions, modèle par défaut ; contrastes AA dans les deux thèmes ; interface au tutoiement (366 textes) | Validé |
+| Sources précises | Réponse tirée de la documentation : ligne « Sources : » avec un lien vers chaque section utilisée (page et ancre du site) | Validé |
+| Bouton « Relire » | Sections du gabarit, consignes, « À compléter », en-tête, puis avis du modèle (bloquant, important, mineur) dans un bloc replié | Validé |
+| Bouton « Traduire » | Français ↔ anglais dans un bloc replié ; code, commandes, adresses et en-tête gardés | Validé |
+| Schémas draw.io joints | Pages (compressées ou non), conteneurs imbriqués, libellés de liens → Mermaid et document d’architecture | Validé |
 
 ## 5. Agent de code (OpenCode, `code.<domaine>`)
 
@@ -131,6 +135,10 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Site de documentation | `docs.<domaine>` (MkDocs, charte Hibou), reconstruit à chaque fusion ; tout ce qui est fusionné y apparaît | Validé |
 | Base de connaissances à jour | Chaque fusion, et chaque mise à jour de forge, remet « Hibou · Documentation » à l’image de `main` ; les nouveaux outils arrivent par pull request | Validé |
 | Paquets | Registres pip, npm et conteneurs de Forgejo, remplis par le miroir : sélection de départ de 55 paquets Python, 31 paquets npm (avec leurs dépendances), 11 images Docker, à adapter dans `miroir.d/` ; republié seulement s’il change | Validé |
+| Gabarits lus en direct | `templates/<type>.md` de `hibou-docs` lu à chaque demande (chat, Relire, import), gabarit embarqué en repli | Validé |
+| Import en masse | Dépôt `hibou-import` : Word, PowerPoint, PDF texte, draw.io, Markdown → une pull request par document sur le bon gabarit ; original rangé dans `traites/` ou `en-echec/` avec la raison | Validé |
+| Questions fréquentes | Chaque lundi, sujets posés au chat par au moins 3 personnes → ticket « Questions fréquentes », sans question brute, nom ni date | Validé (seuil respecté sur le banc ; regroupement à voir avec de vrais utilisateurs) |
+| Partage réseau hors ligne | `\\forge.<domaine>\documentation` en lecture seule (compte `lecture`, SMB3) : site consultable sans serveur, recherche comprise, et sources Markdown | Validé (écriture, invité, SMB1 refusés ; site ouvert réseau coupé) |
 
 ## 7. Supervision, évaluation, sauvegardes
 
@@ -156,6 +164,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Annuaire de l’entreprise | `hibou annuaire` : comptes et équipes depuis Active Directory (LDAPS, groupes imbriqués), comptes sortis désactivés | Validé (Samba AD d’essai) |
 | Signatures | Bundle et versions signés en ed25519 + ML-DSA-87 (post-quantique) ; `verifier` retient les clés | Validé |
 | Inventaire vivant | Fiches de dépôts refaites quand le code change ; ticket « Pages à revoir » avec responsables | Validé |
+| Alerte → procédure | Chaque notification porte un lien « Procédure » : page qui déclare l’alerte (`alertes:` dans l’en-tête), sinon rédaction proposée avec Hibou | Validé |
 
 ## 8. Ce qui reste à faire
 

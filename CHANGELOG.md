@@ -4,7 +4,7 @@ Toutes les versions, de la plus récente à la plus ancienne. Le détail de chac
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
 ## 0.15.0 — en cours
-Détail et preuves : `docs/journal-corrections.md` (N64 à N67, B150 à B153). Exploitation et confort.
+Détail et preuves : `docs/journal-corrections.md` (N64 à N68, B150 à B153). Exploitation et confort.
 - **Maintenance annoncée** : bannière dans le chat et notification ntfy, d’office pendant `hibou mettre-a-jour`, ou à la main
   avec `hibou maintenance annoncer` (N64).
 - **Clavier des VM en AZERTY** par défaut, au choix dans les questions (N65).
@@ -12,6 +12,7 @@ Détail et preuves : `docs/journal-corrections.md` (N64 à N67, B150 à B153). E
   équipes de moins de 3 personnes regroupées (N66).
 - **Consommation électrique** dans Grafana : cartes d’office, serveurs entiers par leur carte d’administration (Redfish,
   compte en lecture seule) ; mesurée seulement, jamais de bridage (N67).
+- **« Pour toi »** sur la page d’accueil : tes tickets, tes PR à relire, tes derniers documents, lus avec tes droits (N68).
 - **Corrections** : titre des procédures d’alerte (B150), en-tête de la traduction en bloc yaml (B151) ; « Sources : »
   sans rechargement confirmé (B152).
 - **Correction** : `mettre-a-jour` ne s’arrête plus à la vérification des fichiers quand la langue du système est l’anglais

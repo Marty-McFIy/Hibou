@@ -1903,3 +1903,17 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   adresse absents de la sortie, carte injoignable sans arrêt ; refus de toute limite de puissance dans le script.
 - Banc : pas de carte d’administration ; tableau affiché avec les deux cartes (Quadro RTX 4000), note « seules les cartes » sur
   l’hôte. Lecture Redfish réelle à valider sur un serveur de production.
+
+### N68 — Accueil personnel « Pour toi »
+- Choix du propriétaire : sur la page d’accueil existante, tes tickets, tes PR à relire, tes derniers documents ; lecture de
+  l’API Forgejo avec la session de la personne, rien de stocké.
+- Première piste écartée : page servie sur `forge.<domaine>` et appel de l’API avec le cookie de Forgejo. Forgejo refuse la
+  session web sur son API (403 « Only signed in user is allowed to call APIs. »), même avec le jeton CSRF.
+- Retenu : `moi.js` sur l’accueil appelle `/moi/api/…`. Caddy vérifie la session oauth2-proxy (`forward_auth`), copie le
+  jeton Forgejo de la personne (`OAUTH2_PROXY_PASS_ACCESS_TOKEN`) dans `Authorization` vers Forgejo, et ne laisse passer que
+  trois lectures en GET et en HTTPS : `/user`, `/repos/issues/search`, les PR de `hibou-docs`. Tout autre chemin ou méthode :
+  403. En-tête de jeton venu du navigateur retiré, cookie non transmis à Forgejo, jeton jamais renvoyé à la page. Titres
+  insérés en `textContent`. Documents : PR de `hibou-docs` sur `redaction/<personne>/` (bouton « Publier »).
+- Autotest : route limitée à ces trois lectures, en-têtes retirés, pas d’`innerHTML`.
+- Banc : non connecté → « Se connecter » ; connecté (alice) → 2 tickets assignés, 1 PR à relire, 6 documents ; `/moi/api/admin/users`
+  et un POST refusés (403). Limite : le jeton Forgejo dure une heure ; passé ce délai, la section propose de se reconnecter.

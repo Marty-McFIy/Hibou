@@ -4603,9 +4603,40 @@ installer_forge() {
 # Page d’accueil : aussi en HTTP, pour télécharger le certificat avant de l’avoir installé.
 http://accueil.$DOMAINE, accueil.$DOMAINE {
 	import hibou
-	root * /srv/charte/accueil
-	header /hibou-ca.crt Content-Type application/x-x509-ca-cert
-	file_server
+	# « Pour toi » (0.15.0) : trois lectures de l’API Forgejo avec le jeton de la personne, ajouté ici depuis sa session
+	# oauth2-proxy (jamais vu par la page). Tout le reste de l’API est refusé.
+	request_header -X-Auth-Request-Access-Token   # seul oauth2-proxy le fournit, jamais le navigateur
+	handle /oauth2/* {
+		reverse_proxy oauth2-proxy:4180 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	@moi_permis {
+		protocol https
+		method GET
+		path /moi/api/user /moi/api/repos/issues/search /moi/api/repos/${HIBOU_DOCS_DEPOT:-hibou/hibou-docs}/pulls
+	}
+	handle @moi_permis {
+		forward_auth oauth2-proxy:4180 {
+			uri /oauth2/auth
+			header_up X-Real-IP {remote_host}
+			copy_headers X-Auth-Request-Access-Token
+		}
+		uri replace /moi/api/ /api/v1/ 1
+		reverse_proxy forgejo:3000 {
+			header_up Authorization "Bearer {http.request.header.X-Auth-Request-Access-Token}"
+			header_up -X-Auth-Request-Access-Token
+			header_up -Cookie
+		}
+	}
+	handle /moi/api/* {
+		respond 403
+	}
+	handle {
+		root * /srv/charte/accueil
+		header /hibou-ca.crt Content-Type application/x-x509-ca-cert
+		file_server
+	}
 }
 forge.$DOMAINE {
 	import hibou
@@ -4775,6 +4806,7 @@ $(services_opencode)
       OAUTH2_PROXY_UPSTREAMS: static://202
       OAUTH2_PROXY_REVERSE_PROXY: "true"
       OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"   # « Pour toi » de l’accueil : jeton remis à Caddy seulement (copy_headers)
       OAUTH2_PROXY_COOKIE_DOMAINS: .$DOMAINE
       OAUTH2_PROXY_WHITELIST_DOMAINS: .$DOMAINE
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
@@ -4900,7 +4932,7 @@ EOF
       ! composant ci || { modele_projet "$b"; runner_ci; }
       [[ -z "$(equipe_id relecture)" ]] \
         || api PATCH "/teams/$(equipe_id relecture)" '{"name":"relecture","permission":"read","units":["repo.code","repo.pulls","repo.actions"],"includes_all_repositories":true}' >/dev/null
-      ! composant accueil || page_accueil
+      ! composant accueil || { page_accueil; page_moi; }
       ! composant documentation || lecture_redac
       fichiers_comptes
       demarrer /srv/forgejo
@@ -5118,10 +5150,15 @@ code { font-family: "JetBrains Mono", monospace; color: var(--accent); word-brea
 .bouton { display: inline-block; padding: .6rem 1.1rem; border-radius: 10px; background: var(--accent); color: var(--fond); font-weight: 600; text-decoration: none; }
 details { background: var(--surface); border: 1px solid var(--filet); border-radius: 10px; padding: .7rem 1rem; margin: .5rem 0; }
 summary { cursor: pointer; color: var(--texte); }
+#moi ul { list-style: none; margin: .4rem 0 0; padding: 0; } #moi li { padding: .3rem 0; border-top: 1px solid var(--filet); font-size: .95rem; }
+#moi li:first-child { border-top: 0; } #moi li a { color: var(--texte); } #moi li a:hover { color: var(--accent); } #moi li span, #moi .vide { color: var(--texte-doux); }
 </style>
 </head>
 <body><main>
 <header><span aria-hidden="true">$(cat /srv/hibou/charte/caddy/symbole-sur-nuit.svg)</span><div><h1>Hibou</h1><p>Les outils de l’équipe, hébergés ici, sans Internet. Connexion avec ton compte Forgejo.</p></div></header>
+<section id="moi-section"><h2>Pour toi</h2><div id="moi"><p>Chargement…</p></div></section>
+<script src="/moi.js" defer></script>
+<script>if (location.protocol !== "https:") document.getElementById("moi-section").hidden = true;</script>
 <h2>Services</h2>
 <div class="grille">
 HTML
@@ -5165,6 +5202,58 @@ HTML
     printf '</main></body>\n</html>\n'
   } > "$d/index.html.n" && mv "$d/index.html.n" "$d/index.html"
   chmod -R a+rX "$d"
+}
+
+page_moi() {  # « Pour toi » sur la page d’accueil (0.15.0) : tes tickets, tes PR à relire, tes derniers documents
+  # Lu dans le navigateur par /moi/api/ : Caddy vérifie la session (oauth2-proxy), ajoute le jeton Forgejo de la personne côté
+  # serveur et ne laisse passer que trois lectures (GET). La page ne voit jamais le jeton ; rien n’est stocké.
+  cat > /srv/hibou/charte/caddy/accueil/moi.js.n <<'JS'
+(() => {
+  const zone = document.getElementById("moi");
+  if (!zone || location.protocol !== "https:") return;   // en HTTP (certificat pas encore installé) : section masquée
+  const api = (c) => fetch("/moi/api" + c, {credentials: "same-origin", headers: {Accept: "application/json"}})
+    .then(r => r.ok ? r.json() : Promise.reject(r.status));
+  const date = (t) => new Date(t).toLocaleDateString("fr-FR", {day: "numeric", month: "short"});
+  const el = (nom, classe, texte) => { const e = document.createElement(nom); if (classe) e.className = classe; if (texte) e.textContent = texte; return e; };
+  function bloc(titre, elements, vide) {
+    const section = el("div", "tuile"), ul = el("ul");
+    section.append(el("strong", "", titre), ul);
+    if (!elements.length) ul.append(el("li", "vide", vide));
+    for (const e of elements) {   // textContent : aucun titre interprété comme du HTML
+      const li = el("li"), a = el("a", "", e.titre);
+      a.href = e.lien; li.append(a, el("span", "", " · " + e.detail)); ul.append(li);
+    }
+    return section;
+  }
+  (async () => {
+    let moi;
+    try { moi = await api("/user"); }
+    catch (e) {
+      const p = el("p", "", "Connecte-toi pour voir tes tickets, tes PR à relire et tes derniers documents. ");
+      const a = el("a", "bouton", "Se connecter"); a.href = "/oauth2/sign_in?rd=" + encodeURIComponent(location.href);
+      p.append(a); zone.replaceChildren(p); return;
+    }
+    const recherche = (q) => api("/repos/issues/search?state=open&limit=8&" + q).catch(() => []);
+    const [assignes, crees, relire] = await Promise.all([recherche("type=issues&assigned=true"), recherche("type=issues&created=true"),
+                                                         recherche("type=pulls&review_requested=true")]);
+    const vus = new Set(), ligne = (t) => ({titre: t.title, lien: t.html_url, detail: t.repository.full_name + " · " + date(t.updated_at)});
+    // Documents publiés avec le bouton « Publier » du chat : branche redaction/<partie avant l’@ du courriel>/…
+    const personne = ((moi.email || "").split("@")[0] || moi.login).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 30);
+    const prs = await api("/repos/DOCS/pulls?state=all&sort=recentupdate&limit=50").catch(() => []);
+    const grille = el("div", "grille");
+    grille.append(
+      bloc("Tes tickets", [...assignes, ...crees].filter(t => !vus.has(t.id) && vus.add(t.id)).slice(0, 8).map(ligne), "Aucun ticket ouvert pour toi."),
+      bloc("Tes PR à relire", relire.map(ligne), "Aucune PR n’attend ta relecture."),
+      bloc("Tes derniers documents", prs.filter(p => p.head && p.head.ref.startsWith("redaction/" + personne + "/")).slice(0, 6)
+        .map(p => ({titre: p.title, lien: p.html_url, detail: (p.merged ? "publié" : p.state === "open" ? "en relecture" : "refermé") + " · " + date(p.updated_at)})),
+        "Aucun document publié depuis le chat."));
+    zone.replaceChildren(el("p", "", "Bonjour " + (moi.full_name || moi.login) + "."), grille);
+  })();
+})();
+JS
+  sed "s#/repos/DOCS/#/repos/${HIBOU_DOCS_DEPOT:-hibou/hibou-docs}/#" /srv/hibou/charte/caddy/accueil/moi.js.n > /srv/hibou/charte/caddy/accueil/moi.js
+  rm -f /srv/hibou/charte/caddy/accueil/moi.js.n
+  chmod a+r /srv/hibou/charte/caddy/accueil/moi.js
 }
 
 page_erreur() {  # gabarit Caddy (templates) avec les jetons, polices et symbole de la charte
@@ -7995,7 +8084,7 @@ EOF
   cat /etc/ssl/certs/ca-certificates.crt /srv/supervision/hibou-ca.crt > /srv/supervision/ca.crt
   cat /etc/ssl/certs/ca-certificates.crt /srv/supervision/hibou-ca.crt > /srv/hibou/ca-bundle.crt
   cp /srv/supervision/hibou-ca.crt /srv/hibou/hibou-ca.crt
-  ! composant accueil || page_accueil
+  ! composant accueil || { page_accueil; page_moi; }
   fichiers_comptes
   minuterie resume hibou-semaine resume_hebdo
   demarrer /srv/forgejo
@@ -8670,6 +8759,15 @@ assert "hibou_serveur_puissance_lue 0" in open(f"{d}/p.prom").read()
 PY
   rm -rf "$tw"
   tableau_consommation | jq -e '.uid == "hibou-consommation" and (.panels | length) == 7' >/dev/null || erreur "Consommation : tableau Grafana invalide."
+  # « Pour toi » (0.15.0) : seules trois lectures GET passent, jeton du navigateur retiré, jamais renvoyé à la page.
+  local bloc_acc; bloc_acc=$(sed -n '/^http:\/\/accueil\.\$DOMAINE, accueil\.\$DOMAINE {/,/^}/p' "$ICI_HIBOU/hibou")
+  grep -q 'request_header -X-Auth-Request-Access-Token' <<< "$bloc_acc" && grep -q 'method GET' <<< "$bloc_acc" \
+    && grep -q 'protocol https' <<< "$bloc_acc" && grep -q 'header_up -X-Auth-Request-Access-Token' <<< "$bloc_acc" \
+    && grep -q 'header_up -Cookie' <<< "$bloc_acc" && grep -q 'respond 403' <<< "$bloc_acc" \
+    && [[ $(grep -c '^		path /moi/api/user /moi/api/repos/issues/search /moi/api/repos/' <<< "$bloc_acc") == 1 ]] \
+    || erreur "Pour toi : la route /moi/api/ de l’accueil laisse passer plus que trois lectures."
+  ! sed -n "/cat > \/srv\/hibou\/charte\/caddy\/accueil\/moi.js.n <<'JS'/,/^JS$/p" "$ICI_HIBOU/hibou" | grep -q 'innerHTML' \
+    || erreur "Pour toi : un titre de ticket serait interprété comme du HTML (innerHTML)."
   ! grep -nE 'power-limit|nvidia-smi +(-pl|--power-limit)|PowerLimit' "$ICI_HIBOU/hibou" | grep -v "grep -nE" >/dev/null || erreur "Consommation : une limite de puissance est posée quelque part (jamais de bridage)."
   # Journal d’audit (0.12.0) : écarts de droits, journal d’accès, aucun contenu (titre d’une PR) recopié.
   local ta; ta=$(mktemp -d)

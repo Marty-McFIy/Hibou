@@ -234,6 +234,13 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
 
 ![Page d’accueil : services, certificat de l’autorité interne, notifications](../captures/0.10.0/accueil.png)
 
+**Pour toi.** En HTTPS, une fois connecté (bouton « Se connecter »), le haut de la page d’accueil montre tes tickets ouverts
+(assignés ou créés), les pull requests qui attendent ta relecture et tes derniers documents publiés depuis le chat (en relecture,
+publié ou refermé). C’est lu dans Forgejo au moment où tu ouvres la page, avec tes propres droits : rien n’est stocké, et la
+page ne reçoit jamais ton jeton (le serveur ne laisse passer que ces trois lectures).
+
+![« Pour toi » : tes tickets, tes PR à relire, tes derniers documents](../captures/0.15.0/accueil-pour-toi.png)
+
 # 5. Contrôler
 
 Rien n’est validé « à l’œil » : trois commandes le prouvent.

@@ -173,9 +173,8 @@ Le PDF du manuel se construit avec `docs/manuel/construire-pdf.py` (venv avec `m
 1. Production : l’installation de dev en 0.11.1 est-elle terminée ? Le VLAN a-t-il été posé à la main sur sa carte réseau ?
 2. Passage de la production en 0.14.0 : maintenant, ou après une période d’usage en 0.11.1 ?
 3. Partage réseau : l’activer en production ? Faut-il restreindre `HIBOU_PARTAGE_RESEAUX` à certains sous-réseaux ?
-4. Contenu de la 0.15.0 : exploitation et confort (lesquels en premier ?), administration de nuit (à cadrer), tickets #33 à #40.
-5. Corriger les trois petits défauts de la section 2 dans un correctif 0.14.1, ou les garder pour la 0.15.0 ? D’après
-   `CONTRIBUTING.md`, rien de bloquant : on les garde pour la 0.15.0, sauf avis contraire.
+4. ~~Contenu de la 0.15.0~~ : tranché le 10/12, voir section 10.
+5. ~~Petits défauts de la section 2~~ : gardés pour la 0.15.0 (pas de 0.14.1), voir section 10.
 
 ## 8. Tickets 0.12.0 livrés, encore ouverts, à fermer
 
@@ -236,3 +235,19 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
 - Enchaîner les étapes sans attendre de feu vert. Poser les questions au propriétaire avec des choix proposés, pas en texte libre.
 - Une fonction n’est « faite » qu’essayée sur le banc, et la version n’est publiée qu’avec `hibou essai` réussi.
 - Aucun secret dans les rapports, les commits ou les issues (`***`).
+
+## 10. Cadrage de la 0.15.0 « exploitation et confort » (décidé le 10/12/2026)
+
+Choix du propriétaire, posés sous forme de choix. Branche de travail : `developpement-0.15.0` (à créer depuis `main`).
+Prochains numéros : N64, B150. Administration de nuit et Windows restent hors de cette version.
+
+| Sujet | Décision | Piste |
+| --- | --- | --- |
+| Accueil personnel | Sur la page d’accueil existante : tes tickets, tes PR à relire, tes derniers documents | Lecture de l’API Forgejo avec la session de la personne ; rien de stocké |
+| Maintenance annoncée | Bannière dans le chat et notification ntfy ; `hibou mettre-a-jour` l’annonce d’office | Bannières Open WebUI ; commande `hibou maintenance` pour une annonce à la main |
+| Tableau d’usage | **Par équipe, avec un seuil de 3 personnes** : une équipe plus petite est regroupée avec les autres. Aucun nom | Questions, documents publiés, PR, durée d’occupation des cartes ; tableau Grafana |
+| Consommation électrique | **Cartes et serveurs entiers**, mesurée seulement, **jamais de bridage** | Cartes : exportateur GPU déjà en place. Serveurs : carte d’administration (IPMI/Redfish) avec un compte en lecture seule créé par l’exploitant, mot de passe lu dans un fichier |
+| Petits défauts de la 0.14.0 | Corrigés dans la 0.15.0 (section 2) | Titre de procédure avec le nom de l’alerte ; en-tête en bloc `yaml` dans la traduction ; « Sources : » sans rechargement |
+
+Même règle que les questions fréquentes pour le tableau d’usage : rien qui désigne une personne (RGPD). La consommation des
+serveurs est un composant optionnel : sans carte d’administration joignable, seules les cartes sont mesurées.

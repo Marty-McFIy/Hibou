@@ -10,7 +10,10 @@ VERSION_HIBOU="0.13.0"
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
 # shellcheck disable=SC1091
+# Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=275 ./hibou …).
+_hibou_cmd=""; for _v in $(compgen -v HIBOU_); do _hibou_cmd+="$(declare -p "$_v");"; done
 [[ -f "$ICI_HIBOU/config.env" ]] && source "$ICI_HIBOU/config.env"
+eval "$_hibou_cmd"; unset _hibou_cmd
 
 # ─── Réglages (à relire avant chaque bundle) ────────────────────────────────
 DOMAINE="${HIBOU_DOMAINE:-hibou.lan}"
@@ -3200,7 +3203,7 @@ copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a ch
 
 dans_la_vm() {  # adresse rôle phase
   printf '%s\n' "$PHRASE" | ssh_vm "$1" \
-    "sudo HIBOU_SAUTER='${HIBOU_SAUTER:-}' HIBOU_MAJ='${HIBOU_MAJ:-}' HIBOU_RENOUVELER='${HIBOU_RENOUVELER:-}' HIBOU_PHASE='$3' HIBOU_SANS_VERIF=1 NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou installer $2 hibou-bundle" \
+    "sudo HIBOU_IMBRIQUE=1 HIBOU_SAUTER='${HIBOU_SAUTER:-}' HIBOU_MAJ='${HIBOU_MAJ:-}' HIBOU_RENOUVELER='${HIBOU_RENOUVELER:-}' HIBOU_PHASE='$3' HIBOU_SANS_VERIF=1 NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou installer $2 hibou-bundle" \
     || erreur "L’installation dans la VM s’est arrêtée." "Les messages ci-dessus disent pourquoi. Relance la même commande : les étapes déjà faites sont rapides."
 }
 
@@ -8852,7 +8855,7 @@ revenir_modeles() {  # rôle [bundle]
   [[ -r /root/.ssh/hibou_ed25519 ]] || erreur "Je ne trouve pas la clé SSH des VM." "Lance la commande sur l’hôte Proxmox qui a installé $role."
   ip="HIBOU_IP_${role^^}"; ip="${!ip}"
   etape "Retour aux modèles précédents sur $role ($ip)"
-  ssh_vm "$ip" "sudo NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou revenir-modeles-vm" || erreur "Le retour n’a pas pu se faire." "Les messages ci-dessus disent pourquoi."
+  ssh_vm "$ip" "sudo HIBOU_IMBRIQUE=1 NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou revenir-modeles-vm" || erreur "Le retour n’a pas pu se faire." "Les messages ci-dessus disent pourquoi."
   apres=$(ssh_vm "$ip" 'ls /srv/models' | sort | tr '\n' ' '); attendus=$(modeles_du_role "$role" | sort | tr '\n' ' ')
   [[ "$apres" == "$attendus" ]] || note "Les noms des modèles ont changé entre les deux versions : les modèles du chat sur forge pointent encore vers les nouveaux.
         Pour un retour complet, relance « hibou mettre-a-jour $role » avec le bundle précédent."
@@ -9097,7 +9100,7 @@ essai() {  # bundle
       saute) printf '  %s%-9s%s %s%s\n' "$PIERRE" SAUTÉ "$FIN" "$lib" "${det:+ ($det)}"; printf '%-9s %s%s\n' SAUTÉ "$lib" "${det:+ ($det)}" >> "$rapport" ;;
       *) n_ech=$((n_ech + 1)); printf '  %s%-9s%s %s%s\n' "$DANGER" ÉCHEC "$FIN" "$lib" "${det:+ ($det)}"; printf '%-9s %s%s\n' ÉCHEC "$lib" "${det:+ ($det)}" >> "$rapport" ;;
     esac
-  done < <(printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo NO_COLOR=1 bash hibou-bundle/hibou essai-forge hibou-bundle $sans_dev" 2>&1)
+  done < <(printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo HIBOU_IMBRIQUE=1 NO_COLOR=1 bash hibou-bundle/hibou essai-forge hibou-bundle $sans_dev" 2>&1)
   { echo; echo "Bilan : $n_ok OK, $n_att attention, $n_ech échec, $(( ($(date +%s) - debut) / 60 )) min."; } >> "$rapport"
   printf '\n'
   publier_controles essai "$rapport" "$n_ok" "$n_att" "$n_ech"
@@ -9912,7 +9915,7 @@ aide() {
 EOF
 }
 
-symbole
+[[ -n "${HIBOU_IMBRIQUE:-}" ]] || symbole   # pas de hibou à chaque relance dans une VM
 audit_commande "$@"
 case "${1:-menu}" in
   menu)        menu ;;

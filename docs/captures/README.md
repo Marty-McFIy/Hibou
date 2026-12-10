@@ -18,6 +18,10 @@ l’écran a changé : la liste ci-dessous donne la plus récente de chaque écr
 | Procédure sur son gabarit, boutons d’export | [0.10.0/chat-procedure-boutons.png](0.10.0/chat-procedure-boutons.png) |
 | Compte rendu sur un gabarit fourni dans la demande | [0.11.1/chat-gabarit.png](0.11.1/chat-gabarit.png) |
 | Schéma Mermaid | [0.11.0/chat-schema.png](0.11.0/chat-schema.png) |
+| Sources : lien vers la section utilisée | [0.14.0/chat-sources.png](0.14.0/chat-sources.png) |
+| Bouton Traduire : traduction sous la réponse | [0.14.0/chat-traduire.png](0.14.0/chat-traduire.png) |
+| Page d’alerte sans procédure (rédiger avec Hibou) | [0.14.0/docs-alerte.png](0.14.0/docs-alerte.png) |
+| Copie hors ligne du partage réseau, recherche | [0.14.0/partage-hors-ligne.png](0.14.0/partage-hors-ligne.png) |
 | Sur un téléphone | [0.11.0/chat-telephone.png](0.11.0/chat-telephone.png) |
 
 ## Forge et documentation

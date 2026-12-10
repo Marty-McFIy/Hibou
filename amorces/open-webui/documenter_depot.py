@@ -1,7 +1,7 @@
 """
 title: Documenter un dépôt
 author: Hibou
-version: 0.2.0
+version: 0.2.1
 description: Lit un dépôt de l'organisation hibou et rédige sa fiche technique et son document d'architecture avec les gabarits de hibou-docs, puis ouvre une pull request à relire.
 """
 # Modèle « Hibou · Documenter un dépôt » (0.11.0) : un enchaînement fixe, sans appel d'outil laissé au choix du modèle.
@@ -69,9 +69,15 @@ def assembler(type_doc: str, titre: str, corps: str, attendues, source: str = ""
     corps = re.sub(r"^---\n.*?\n---\n", "", corps, flags=re.S)
     corps = re.sub(r"\s*<!--.*?-->", "", corps, flags=re.S)
     corps = re.sub(r"^#\s+.*\n", "", corps.lstrip(), count=1)   # titre remis par l'en-tête
+    apos = lambda t: t.replace("’", "'").strip().lower()
     for s in attendues:
-        if not re.search(rf"^##\s+{re.escape(s)}\s*$", corps, re.M):
+        # « Vue d'ensemble » (apostrophe droite, casse différente) : même section, renommée au titre exact du gabarit,
+        # que le contrôle des sections du runner exige.
+        m = next((m for m in re.finditer(r"^##\s+(.+?)\s*$", corps, re.M) if apos(m.group(1)) == apos(s)), None)
+        if m is None:
             corps += f"\n\n## {s}\n\nÀ compléter."
+        elif m.group(1) != s:
+            corps = corps[:m.start()] + f"## {s}" + corps[m.end():]
     # source : dépôt et commit lus (inventaire vivant, 0.12.0) ; la fiche est refaite quand le code change.
     extra = (f"source: {source}\n" if source else "") + (f"documente_le: {date}\n" if date else "")
     # Titre entre guillemets : « Fiche technique : x » contient « : », refusé par YAML sans eux (runner en échec).

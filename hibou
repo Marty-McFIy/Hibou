@@ -5,12 +5,15 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.13.0"
+VERSION_HIBOU="0.14.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
 # shellcheck disable=SC1091
+# Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=275 ./hibou …).
+_hibou_cmd=""; for _v in $(compgen -v HIBOU_); do _hibou_cmd+="$(declare -p "$_v");"; done
 [[ -f "$ICI_HIBOU/config.env" ]] && source "$ICI_HIBOU/config.env"
+eval "$_hibou_cmd"; unset _hibou_cmd
 
 # ─── Réglages (à relire avant chaque bundle) ────────────────────────────────
 DOMAINE="${HIBOU_DOMAINE:-hibou.lan}"
@@ -29,6 +32,8 @@ PAQUETS_UBUNTU="docker-ce docker-ce-cli containerd.io docker-compose-plugin nvid
 chrony dnsmasq curl git openssh-client openssh-server zstd jq rsync nftables cloud-guest-utils qemu-guest-agent"
 # VM doc et dev : pilote complet compilé par DKMS pour le noyau générique à jour.
 PAQUETS_GPU="nvidia-open build-essential dkms linux-generic linux-headers-generic"
+# Forge, composant « partage » (0.14.0) : partage réseau de la documentation.
+PAQUETS_PARTAGE="samba"
 # Hôtes Proxmox : plus de pilote NVIDIA, les cartes partent entières dans les VM (vfio-pci).
 PAQUETS_PVE="prometheus-node-exporter smartmontools ethtool zstd jq rsync"
 SMARTCTL_EXPORTER="0.14.0"         # absent de Debian 13 : binaire officiel pris sur GitHub
@@ -325,7 +330,9 @@ choisir_roles() {  # → HIBOU_ROLES
 
 # Composants de forge (0.11.0) : tous par défaut ; un bundle d’avant n’a pas HIBOU_COMPOSANTS, donc tout.
 # Socle toujours installé : Forgejo, Caddy, oauth2-proxy (connexion unique), DNS et heure ; OpenCode suit le serveur dev.
-COMPOSANTS=chat,documentation,supervision,notifications,etat,ci,relecteur,evaluation,resume,accueil,sauvegarde
+COMPOSANTS=chat,documentation,supervision,notifications,etat,ci,relecteur,evaluation,resume,accueil,sauvegarde,partage
+# Cochés par défaut (et pour un bundle d’avant HIBOU_COMPOSANTS) : tous sauf le partage réseau (0.14.0), à demander.
+COMPOSANTS_DEFAUT=chat,documentation,supervision,notifications,etat,ci,relecteur,evaluation,resume,accueil,sauvegarde
 declare -A LIBELLES_COMPOSANTS=(
   [chat]="Chat (Open WebUI)"
   [documentation]="Documentation : dépôt hibou-docs, site docs, base du chat, bouton « Publier »"
@@ -337,11 +344,12 @@ declare -A LIBELLES_COMPOSANTS=(
   [evaluation]="Évaluation hebdomadaire des modèles et garde-fou"
   [resume]="Résumé « Hibou cette semaine »"
   [accueil]="Page d’accueil (services, certificat à installer)"
-  [sauvegarde]="Sauvegarde nocturne de forge")
+  [sauvegarde]="Sauvegarde nocturne de forge"
+  [partage]="Partage réseau de la documentation (SMB, lecture seule, compte « lecture »)")
 
 # Composants réellement installés, dépendances appliquées. Une ligne « # raison » par composant retiré ou imposé (stderr si -v).
 composants_actifs() {  # [-v]
-  local c l="" choisis=",${HIBOU_COMPOSANTS-$COMPOSANTS}," raison=()
+  local c l="" choisis=",${HIBOU_COMPOSANTS-$COMPOSANTS_DEFAUT}," raison=()
   for c in ${COMPOSANTS//,/ }; do [[ "$choisis" == *",$c,"* ]] && l+="$c,"; done
   l=",$l"
   if deploie doc && [[ "$l" != *",chat,"* ]]; then l+="chat,"; raison+=("Chat gardé : le serveur doc ne sert qu’à travers lui."); fi
@@ -350,6 +358,9 @@ composants_actifs() {  # [-v]
   fi
   if [[ "$l" == *",resume,"* ]] && [[ "$l" != *",notifications,"* || "$l" != *",supervision,"* ]]; then
     l=${l/,resume,/,}; raison+=("Résumé de la semaine retiré : il lit la supervision et part par les notifications.")
+  fi
+  if [[ "$l" == *",partage,"* && "$l" != *",documentation,"* ]]; then
+    l=${l/,partage,/,}; raison+=("Partage réseau retiré : il publie le site de documentation.")
   fi
   # Alertmanager : relaie les alertes de Prometheus vers ntfy ; inutile sans l’un ou l’autre.
   [[ "$l" == *",supervision,"* && "$l" == *",notifications,"* ]] && l+="alertes,"
@@ -395,10 +406,287 @@ retirer_blocs() {  # fichier compose|caddy noms...
 }
 # Minuterie d’un composant : installée s’il est présent, arrêtée (fichiers gardés) s’il a été décoché.
 minuterie() {  # composant minuterie fonction
-  if composant "$1"; then "$3"
+  if composant "$1"; then "$3"; attendre_forge_unite "$2"
   elif systemctl is-enabled --quiet "$2.timer" 2>/dev/null; then
     systemctl disable --now "$2.timer" >/dev/null 2>&1 || true; note "Minuterie $2 arrêtée (composant « $1 » décoché)."
   fi
+}
+attendre_forge_unite() {  # unité : après un arrêt, la minuterie rattrape au démarrage, avant que Forgejo réponde
+  [[ -f "/etc/systemd/system/$1.service" ]] || return 0
+  cat > /usr/local/bin/hibou-attendre-forge <<'SH'
+#!/bin/sh
+# Attend que Forgejo réponde (5 min au plus), puis rend la main dans tous les cas.
+i=0; while [ $i -lt 60 ]; do curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:3000/api/healthz && exit 0; i=$((i + 1)); sleep 5; done; exit 0
+SH
+  chmod 755 /usr/local/bin/hibou-attendre-forge
+  install -d "/etc/systemd/system/$1.service.d"
+  printf '[Service]\nExecStartPre=/usr/local/bin/hibou-attendre-forge\nTimeoutStartSec=infinity\n' > "/etc/systemd/system/$1.service.d/attendre-forge.conf"
+  systemctl daemon-reload
+}
+# Questions fréquentes → pages (0.14.0) : chaque lundi, sujets qui reviennent dans le chat (au moins 3 personnes, sans
+# question brute ni auteur ni date), ticket « Questions fréquentes » dans hibou-docs. Jeton de l'inventaire vivant.
+questions_frequentes_installer() {
+  composant chat || { note "Questions fréquentes : sans chat, rien à lire."; return 0; }
+  [[ -s /srv/hibou/inventaire.env ]] || { note "Questions fréquentes : jeton de l’inventaire absent, minuterie non posée."; return 0; }
+  install -d /usr/local/lib/hibou
+  cat > /usr/local/lib/hibou/questions.py <<'PYQF'
+# Hibou : questions fréquentes → pages (0.14.0). Lancé chaque semaine dans le conteneur Open WebUI par hibou-questions.
+# Premières questions des conversations du chat (JOURS derniers jours), regroupées par sens (embeddings de la base du chat).
+# Un sujet n'est retenu que s'il vient d'au moins PERSONNES personnes différentes. Le ticket « Questions fréquentes »
+# de hibou-docs ne montre ni question brute, ni auteur, ni date : un titre de sujet écrit par le modèle, le nombre de
+# personnes, la page la plus proche s'il y en a une, et un lien pour rédiger la page avec Hibou.
+import asyncio, base64, datetime, inspect, json, math, os, re, sys, types, urllib.parse
+
+TITRE = "Questions fréquentes"
+CONSIGNE = ("Voici des questions posées par plusieurs personnes à l'assistant interne. Donne le sujet commun en un titre "
+            "court (au plus 10 mots), neutre, en français, sans nom de personne, de client ni donnée personnelle, sans "
+            "guillemets ni ponctuation finale. Réponds par le titre seul.")
+IGNORER = re.compile(r"^(Inventaire vivant|Essai automatique|### Task:|Documente hibou/)", re.I)
+
+
+def texte_de(contenu):
+    """Contenu d'un message (JSON : chaîne ou liste de parties) → texte. Fonction pure."""
+    try:
+        v = json.loads(contenu) if isinstance(contenu, str) else contenu
+    except ValueError:
+        v = contenu
+    if isinstance(v, list):
+        v = " ".join(p.get("text", "") for p in v if isinstance(p, dict))
+    return re.sub(r"\s+", " ", str(v or "")).strip()
+
+
+def retenue(t):
+    """Question utilisable : ni trop courte, ni document collé, ni demande automatique. Fonction pure."""
+    return 15 <= len(t) <= 600 and not IGNORER.search(t)
+
+
+def cos(a, b):
+    na, nb = math.sqrt(sum(x * x for x in a)), math.sqrt(sum(y * y for y in b))
+    return sum(x * y for x, y in zip(a, b)) / (na * nb) if na and nb else 0.0
+
+
+def regrouper(elements, seuil=0.75):
+    """elements : [(personne, vecteur)] → groupes [{"indices", "personnes", "centre"}], glouton. Fonction pure."""
+    groupes = []
+    for i, (p, v) in enumerate(elements):
+        meilleur = max(groupes, key=lambda g: cos(g["centre"], v), default=None)
+        if meilleur is not None and cos(meilleur["centre"], v) >= seuil:
+            n = len(meilleur["indices"])
+            meilleur["centre"] = [(c * n + x) / (n + 1) for c, x in zip(meilleur["centre"], v)]
+            meilleur["indices"].append(i)
+            meilleur["personnes"].add(p)
+        else:
+            groupes.append({"indices": [i], "personnes": {p}, "centre": list(v)})
+    return groupes
+
+
+def frequents(groupes, personnes=3):
+    """Groupes venus d'au moins « personnes » personnes, les plus partagés d'abord. Fonction pure."""
+    g = [x for x in groupes if len(x["personnes"]) >= personnes]
+    return sorted(g, key=lambda x: (-len(x["personnes"]), -len(x["indices"])))
+
+
+def corps_ticket(sujets, chat):
+    """sujets : [(titre, nb_personnes, page_proche_ou_vide)] → corps du ticket (sans question brute). Fonction pure."""
+    lignes = []
+    for titre, n, page in sujets:
+        q = urllib.parse.quote(f"Rédige une page de documentation sur : {titre}.")
+        lignes.append(f"| {titre} | {n} | {page or '—'} | [Rédiger avec Hibou]({chat}/?models=hibou&q={q}) |")
+    return ("Sujets qui reviennent dans les questions posées au chat, tenus à jour chaque semaine par Hibou. "
+            "Les questions elles-mêmes ne sont pas recopiées : ni texte, ni auteur, ni date ; un sujet n'apparaît "
+            "que s'il vient de plusieurs personnes. Si une page proche existe, elle est peut-être à compléter ou "
+            "difficile à trouver.\n\n| Sujet | Personnes | Page proche | Rédiger |\n| --- | --- | --- | --- |\n"
+            + "\n".join(lignes) + "\n")
+
+
+def main():
+    import sqlite3
+    import requests
+    forge = os.environ["FORGE_URL"].rstrip("/")
+    h = {"Authorization": f"token {os.environ['JETON']}"}
+    docs = os.environ.get("DEPOT_DOCS", "hibou/hibou-docs")
+    jours = int(os.environ.get("QUESTIONS_JOURS", "30"))
+    personnes = int(os.environ.get("QUESTIONS_PERSONNES", "3"))
+    seuil = float(os.environ.get("QUESTIONS_SIMILITUDE", "0.75"))
+    sec = "--essai" in sys.argv
+
+    def api(m, p, **kw):
+        r = requests.request(m, f"{forge}/api/v1{p}", headers=h, timeout=120, **kw)
+        r.raise_for_status()
+        return r.json() if r.content else {}
+
+    if not os.environ.get("WEBUI_SECRET_KEY"):
+        cle = next((c for c in ("/app/backend/.webui_secret_key", "/app/backend/data/.webui_secret_key") if os.path.exists(c)), "")
+        os.environ["WEBUI_SECRET_KEY"] = open(cle).read().strip() if cle else ""
+    os.chdir("/app/backend")
+    sys.path.insert(0, "/app/backend")
+    from open_webui import config as cfg
+    from open_webui.models.functions import Functions
+    val = lambda x: getattr(x, "value", x)
+    e_url, e_cle, e_mod = val(cfg.RAG_OPENAI_API_BASE_URL), val(cfg.RAG_OPENAI_API_KEY), val(cfg.RAG_EMBEDDING_MODEL)
+
+    def vecteurs(textes):
+        sortie = []
+        for i in range(0, len(textes), 16):
+            r = requests.post(f"{e_url.rstrip('/')}/embeddings", headers={"Authorization": f"Bearer {e_cle}"},
+                              json={"model": e_mod, "input": textes[i:i + 16]}, timeout=300)
+            r.raise_for_status()
+            sortie += [d["embedding"] for d in sorted(r.json()["data"], key=lambda d: d["index"])]
+        return sortie
+
+    b = sqlite3.connect("file:/app/backend/data/webui.db?mode=ro", uri=True, timeout=30)
+    debut = int(datetime.datetime.now().timestamp()) - jours * 86400
+    lignes = [(u, texte_de(c)) for u, c in b.execute(
+        "SELECT user_id, content FROM chat_message WHERE role = 'user' AND parent_id IS NULL AND created_at >= ?", (debut,))]
+    lignes = [(u, t) for u, t in lignes if u and retenue(t)]
+    nb_personnes = len({u for u, _ in lignes})
+    sujets = []
+    if nb_personnes >= personnes:
+        vs = vecteurs([t for _, t in lignes])
+        groupes = frequents(regrouper(list(zip((u for u, _ in lignes), vs)), seuil), personnes)
+        v = Functions.get_function_valves_by_id("documenter_depot")
+        v = (asyncio.run(v) if inspect.isawaitable(v) else v) or {}
+        if groupes and not v.get("llm_url"):
+            print("Modèle non réglé (« Documenter un dépôt ») : sujets non titrés, ticket non touché.")
+            groupes, sec = [], True
+        # Pages existantes : titre + début, pour signaler la plus proche de chaque sujet.
+        arbre = api("GET", f"/repos/{docs}/git/trees/main?recursive=true&per_page=10000").get("tree", []) if groupes else []
+        pages = []
+        for e in arbre:
+            if e.get("type") == "blob" and e["path"].startswith("docs/") and e["path"].endswith(".md") and e["path"] != "docs/index.md":
+                t = base64.b64decode(api("GET", f"/repos/{docs}/contents/{urllib.parse.quote(e['path'])}").get("content") or "").decode("utf-8", "replace")
+                m = re.search(r"^titre:\s*(.+)$", t, re.M)
+                pages.append((e["path"], (m.group(1).strip().strip("\"'") if m else e["path"]), re.sub(r"^---.*?---", "", t, flags=re.S)[:800]))
+        vp = vecteurs([f"{t}\n{c}" for _, t, c in pages]) if pages else []
+        web = (api("GET", f"/repos/{docs}").get("html_url") or f"{forge}/{docs}") if groupes else ""
+        for g in groupes:
+            exemples = "\n".join(f"- {lignes[i][1][:300]}" for i in g["indices"][:6])
+            r = requests.post(f"{v['llm_url'].rstrip('/')}/chat/completions", timeout=600, headers={"Authorization": f"Bearer {v.get('cle', '')}"},
+                              json={"model": v.get("modele", ""), "temperature": 0.1, "max_tokens": 60,
+                                    "chat_template_kwargs": {"enable_thinking": False},
+                                    "messages": [{"role": "system", "content": CONSIGNE}, {"role": "user", "content": exemples}]})
+            r.raise_for_status()
+            titre = re.sub(r"<think>.*?</think>", "", r.json()["choices"][0]["message"].get("content") or "", flags=re.S)
+            titre = re.sub(r"[|\n\r`*_\[\]]", " ", titre).strip().strip("\"'«» .")[:90] or "Sujet sans titre"
+            proche = ""
+            if vp:
+                j = max(range(len(vp)), key=lambda k: cos(g["centre"], vp[k]))
+                if cos(g["centre"], vp[j]) >= seuil:
+                    proche = f"[{pages[j][1]}]({web}/src/branch/main/{pages[j][0]})"
+            sujets.append((titre, len(g["personnes"]), proche))
+    chat = os.environ.get("CHAT_URL", "").rstrip("/")
+    if not sec:
+        ticket = next((i for i in api("GET", f"/repos/{docs}/issues?state=open&type=issues&limit=50&q={urllib.parse.quote(TITRE)}")
+                       if i.get("title") == TITRE), None)
+        if sujets:
+            corps = corps_ticket(sujets, chat)
+            if ticket:
+                api("PATCH", f"/repos/{docs}/issues/{ticket['number']}", json={"body": corps})
+            else:
+                api("POST", f"/repos/{docs}/issues", json={"title": TITRE, "body": corps})
+        elif ticket:
+            api("POST", f"/repos/{docs}/issues/{ticket['number']}/comments", json={"body": "Plus aucun sujet fréquent cette semaine."})
+            api("PATCH", f"/repos/{docs}/issues/{ticket['number']}", json={"state": "closed"})
+    print(f"BILAN questions={len(lignes)} personnes={nb_personnes} sujets={len(sujets)} couverts={sum(1 for s in sujets if s[2])}")
+
+
+if __name__ == "__main__":
+    main()
+PYQF
+  cat > /usr/local/bin/hibou-questions <<SH
+#!/bin/bash
+# Hibou : questions fréquentes → pages, dans le conteneur Open WebUI ; bilan pour Prometheus.
+set -euo pipefail
+r=\$(docker exec -i --env-file /srv/hibou/inventaire.env -e CHAT_URL=https://chat.$DOMAINE -e QUESTIONS_PERSONNES=${HIBOU_QUESTIONS_PERSONNES:-3} \\
+  hibou-forge-open-webui-1 python3 - "\$@" < /usr/local/lib/hibou/questions.py 2>&1 | grep -v ' | INFO ') || { echo "\$r"; exit 1; }
+echo "\$r"
+b=\$(grep '^BILAN ' <<< "\$r" | tail -1)
+[ -n "\$b" ] || exit 1
+v() { sed -n "s/.* \$1=\\([0-9]*\\).*/\\1/p" <<< "\$b"; }
+m=/srv/supervision/metriques/questions.prom
+printf 'hibou_questions_timestamp %s\\nhibou_questions_sujets %s\\nhibou_questions_sujets_couverts %s\\n' \\
+  "\$(date +%s)" "\$(v sujets)" "\$(v couverts)" > "\$m.tmp" && mv "\$m.tmp" "\$m"
+SH
+  chmod 755 /usr/local/bin/hibou-questions
+  cat > /etc/systemd/system/hibou-questions.service <<'U'
+[Unit]
+Description=Hibou : questions fréquentes du chat → ticket dans hibou-docs
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-questions
+U
+  cat > /etc/systemd/system/hibou-questions.timer <<'U'
+[Unit]
+Description=Hibou : questions fréquentes chaque lundi
+[Timer]
+OnCalendar=Mon *-*-* 07:15
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-questions.timer >/dev/null 2>&1
+  fait "Questions fréquentes chaque lundi à 7 h 15 : ticket « Questions fréquentes » dans hibou-docs (sujets d’au moins ${HIBOU_QUESTIONS_PERSONNES:-3} personnes, sans question ni auteur)."
+}
+# Volumes du runner de documentation : /partage en plus quand le partage réseau est coché (copie hors ligne du site).
+runner_volumes() {
+  local f=/srv/forgejo/runner/config.yml o v avant
+  [[ -f "$f" ]] || return 0
+  avant=$(sha256sum < "$f")
+  if composant partage; then
+    install -d -m 755 /srv/docs-partage
+    o='-v /srv/docs-site:/publication -v /srv/docs-partage:/partage'; v='["/srv/docs-site", "/srv/docs-partage"]'
+  else o='-v /srv/docs-site:/publication'; v='["/srv/docs-site"]'; fi
+  sed -i -E "s|^  options: .*|  options: $o|; s|^  valid_volumes: .*|  valid_volumes: $v|" "$f"
+  [[ "$(sha256sum < "$f")" == "$avant" ]] || (cd /srv/forgejo && docker compose restart runner >/dev/null 2>&1) || true
+}
+# Partage SMB en lecture seule de la copie hors ligne du site (site/ et markdown/), compte unique « lecture » (0.14.0, #32).
+partage_installer() {  # bundle
+  local mdp=/srv/hibou/secrets/partage-lecture reseaux="${HIBOU_PARTAGE_RESEAUX:-10.0.0.0/8 172.16.0.0/12 192.168.0.0/16}"
+  local acces=/root/hibou-acces.txt unc="\\\\forge.$DOMAINE\\documentation"
+  etape "Partage réseau de la documentation"
+  # shellcheck disable=SC2086
+  if ! command -v smbd >/dev/null; then source_locale "$1/apt/ubuntu"; apt_hibou $PAQUETS_PARTAGE; fi
+  systemctl disable --now nmbd >/dev/null 2>&1 || true   # pas de NetBIOS : accès par le nom DNS de forge
+  id lecture >/dev/null 2>&1 || useradd -r -M -d /nonexistent -s /usr/sbin/nologin lecture
+  install -d -m 700 /srv/hibou/secrets; install -d -m 755 /srv/docs-partage
+  [[ -s "$mdp" ]] || (umask 077; cle > "$mdp")
+  { cat "$mdp"; echo; cat "$mdp"; echo; } | smbpasswd -s -a lecture >/dev/null
+  [[ -f /srv/docs-partage/LISEZ-MOI.txt ]] || printf '%s\r\n' "Documentation Hibou, copie en lecture seule." \
+    "Elle arrive à la prochaine publication de hibou-docs : ouvre alors site\\index.html ; les sources sont dans markdown\\." \
+    > /srv/docs-partage/LISEZ-MOI.txt
+  cat > /etc/samba/smb.conf <<SMB
+# Écrit par Hibou (composant partage) : réécrit à chaque mise à jour.
+[global]
+  server string = Hibou
+  server role = standalone server
+  workgroup = HIBOU
+  server min protocol = SMB3
+  server smb encrypt = desired
+  disable netbios = yes
+  smb ports = 445
+  map to guest = never
+  restrict anonymous = 2
+  hosts allow = 127.0.0.1 $reseaux
+  load printers = no
+  printing = bsd
+  printcap name = /dev/null
+  disable spoolss = yes
+  log file = /var/log/samba/log.%m
+  max log size = 1000
+[documentation]
+  comment = Documentation Hibou (lecture seule)
+  path = /srv/docs-partage
+  read only = yes
+  valid users = lecture
+  browseable = yes
+SMB
+  testparm -s /etc/samba/smb.conf >/dev/null 2>&1 || erreur "Samba refuse sa configuration." "Détail : testparm -s /etc/samba/smb.conf"
+  systemctl enable smbd >/dev/null 2>&1; systemctl restart smbd
+  runner_volumes
+  touch "$acces"; chmod 600 "$acces"; sed -i '/^Partage de la documentation/d' "$acces"
+  printf 'Partage de la documentation : %s  compte lecture, mot de passe %s\n' "$unc" "$(cat "$mdp")" >> "$acces"
+  fait "Partage $unc en lecture seule (compte « lecture », mot de passe dans $acces), réseaux : $reseaux."
 }
 noms_dns() {  # noms des sites de forge présents
   local n absents_l; absents_l=" $(absents sites) "
@@ -408,7 +696,7 @@ noms_dns() {  # noms des sites de forge présents
 }
 
 choisir_composants() {  # → HIBOU_COMPOSANTS
-  local c r l=",${HIBOU_COMPOSANTS-$COMPOSANTS}," liste i
+  local c r l=",${HIBOU_COMPOSANTS-$COMPOSANTS_DEFAUT}," liste i
   etape "Composants de forge"
   note "Toujours installés : Forgejo, connexion unique, DNS et heure$(deploie dev && echo ", OpenCode (serveur dev)")."
   while :; do
@@ -1490,7 +1778,7 @@ telecharger() {
     apt-get update -qq
     printf 'Package: nvidia-* libnvidia-* xserver-xorg-video-nvidia*\nPin: version $NVIDIA_VERSION*\nPin-Priority: 1001\n' > /etc/apt/preferences.d/hibou-nvidia
     rm -f /var/cache/apt/archives/*.deb; : > /tmp/vide
-    for lot in \"$PAQUETS_UBUNTU\" \"$PAQUETS_GPU\"; do
+    for lot in \"$PAQUETS_UBUNTU\" \"$PAQUETS_GPU\" \"$PAQUETS_PARTAGE\"; do
       apt-get -o Dir::State::status=/tmp/vide install -y -qq --download-only --no-install-recommends \$lot
     done
     cp /var/cache/apt/archives/*.deb /out/
@@ -2443,6 +2731,8 @@ resolveur() {  # systemd-resolved interroge forge pour tout le domaine
 
 client_reseau() {  # DNS et heure depuis la VM forge
   resolveur
+  # dnsmasq vient avec le socle commun mais ne sert que sur forge : ailleurs il échoue au démarrage (port 53 déjà pris).
+  systemctl disable --now dnsmasq >/dev/null 2>&1 || true
   printf 'server %s iburst\n' "$HIBOU_IP_FORGE" > /etc/chrony/sources.d/hibou.sources
   systemctl restart chrony
   fait "DNS et heure pointés sur forge ($HIBOU_IP_FORGE)."
@@ -2794,11 +3084,15 @@ creer_vm() {  # rôle bundle
   local cpu=host
   if [[ "$role" == forge ]]; then mem=$((HIBOU_RAM_FORGE * 1024)); coeurs="$HIBOU_CPU_FORGE"; sockets=1; cpu=${HIBOU_CPU_TYPE_FORGE:-x86-64-v2-AES}
   else
-    # Par défaut tout l’hôte moins 16 Go et 4 fils ; HIBOU_RAM_GPU (Go) et HIBOU_CPU_GPU pour imposer une valeur.
+    # Par défaut tout l’hôte moins sa réserve (16 Go, un quart au moins) et 4 fils ; HIBOU_RAM_GPU (Go) et HIBOU_CPU_GPU pour imposer une valeur.
     # Hôte partagé (un seul serveur) : forge déduite si elle y tourne, puis le reste divisé entre doc et dev s’ils y sont tous les deux.
     # Sans cela, doc et dev demandaient chacune « tout l’hôte » et la seconde ne démarrait pas.
     local total part=1 fils
-    total=$(( $(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo) - 16384 )); fils=$(( $(nproc) - 4 ))
+    # Réserve de l’hôte : 16 Go et au moins un quart de la mémoire (0.14.0). Avec des cartes passées à la VM, toute sa mémoire
+    # est verrouillée au démarrage ; R730 (251 Go, 2 nœuds NUMA, système sur clé USB, sans swap) : à 236 Go, la VM laissait
+    # ~15 Go à l’hôte, qui s’est figé pendant le démarrage (répondait au ping, plus au reste).
+    total=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo); total=$(( total - (total / 4 > 16384 ? total / 4 : 16384) ))
+    fils=$(( $(nproc) - 4 ))
     qm status "$HIBOU_VMID_FORGE" >/dev/null 2>&1 && total=$(( total - HIBOU_RAM_FORGE * 1024 ))
     deploie doc && deploie dev && [[ "$HIBOU_IP_PVE_DOC" == "$HIBOU_IP_PVE_DEV" ]] && part=2
     mem=$(( ${HIBOU_RAM_GPU:-0} > 0 ? HIBOU_RAM_GPU * 1024 : total / part ))
@@ -2909,7 +3203,7 @@ copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a ch
 
 dans_la_vm() {  # adresse rôle phase
   printf '%s\n' "$PHRASE" | ssh_vm "$1" \
-    "sudo HIBOU_SAUTER='${HIBOU_SAUTER:-}' HIBOU_MAJ='${HIBOU_MAJ:-}' HIBOU_RENOUVELER='${HIBOU_RENOUVELER:-}' HIBOU_PHASE='$3' HIBOU_SANS_VERIF=1 NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou installer $2 hibou-bundle" \
+    "sudo HIBOU_IMBRIQUE=1 HIBOU_SAUTER='${HIBOU_SAUTER:-}' HIBOU_MAJ='${HIBOU_MAJ:-}' HIBOU_RENOUVELER='${HIBOU_RENOUVELER:-}' HIBOU_PHASE='$3' HIBOU_SANS_VERIF=1 NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou installer $2 hibou-bundle" \
     || erreur "L’installation dans la VM s’est arrêtée." "Les messages ci-dessus disent pourquoi. Relance la même commande : les étapes déjà faites sont rapides."
 }
 
@@ -3717,6 +4011,7 @@ installer_gpu() {  # rôle bundle
     fait "Socle installé."
   fi
   [[ "${HIBOU_PHASE:-}" == socle ]] && return 0
+  { systemctl disable --now dnsmasq; systemctl reset-failed dnsmasq; } >/dev/null 2>&1 || true   # installations déjà faites (voir client_reseau)
   journaux_docker
   nvidia-smi >/dev/null 2>&1 || erreur "Le pilote NVIDIA ne répond pas (pas chargé, ou version chargée différente de celle installée)." \
     "Redémarre la VM, puis relance avec HIBOU_SAUTER=socle. Détail : nvidia-smi ; sudo dmesg | grep NVRM"
@@ -3846,12 +4141,19 @@ EOF
   composant sauvegarde || sed -i '/alert: SauvegardeJamaisReussie/,/annotations:.*copie nocturne/d; /B140 : une sauvegarde qui/d; /alert: EssaiRestauration/,/annotations:.*essai de restauration/d' /srv/supervision/prometheus/regles.yml
   { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d' /srv/supervision/prometheus/regles.yml
   # shortcut: mise en forme par les modèles de ntfy (paramètres tpl, t, m) ; à vérifier sur la version de ntfy du bundle.
-  cat > /srv/supervision/alertmanager.yml <<'EOF'
+  # ntfy refuse urlquery dans ses modèles (400, toutes les alertes perdues) : le lien ne porte que le nom de l’alerte.
+  # Message : résumé de chaque alerte ; avec la documentation (0.14.0), lien vers sa procédure (docs.<domaine>/alertes/<nom>/).
+  local m_alerte='{{range .alerts}}{{.annotations.resume}}
+{{end}}'
+  composant documentation && m_alerte='{{range .alerts}}{{.annotations.resume}}
+{{if eq .status "firing"}}Procédure : https://docs.'"$DOMAINE"'/alertes/{{.labels.alertname}}/
+{{end}}{{end}}'
+  cat > /srv/supervision/alertmanager.yml <<EOF
 route: { receiver: ntfy, group_wait: 30s, group_interval: 5m, repeat_interval: 4h }
 receivers:
   - name: ntfy
     webhook_configs:
-      - url: "http://ntfy/hibou?tpl=yes&t=Hibou%20%C2%B7%20%7B%7B.status%7D%7D&m=%7B%7Brange%20.alerts%7D%7D%7B%7B.annotations.resume%7D%7D%0A%7B%7Bend%7D%7D"
+      - url: "http://ntfy/hibou?tpl=yes&t=Hibou%20%C2%B7%20%7B%7B.status%7D%7D&m=$(jq -rn --arg m "$m_alerte" '$m|@uri')"
         send_resolved: true
 EOF
   cat > /srv/supervision/grafana/datasources/prometheus.yaml <<'EOF'
@@ -4293,6 +4595,16 @@ docs.$DOMAINE {
 	route {
 		import sso hibou:doc,hibou:dev,hibou:owners
 		root * /srv/docs
+		# Alerte → procédure (0.14.0) : alerte sans page déclarée → page qui propose de la rédiger avec Hibou.
+		@alerte_sans_page {
+			path_regexp ^/alertes/[A-Za-z][A-Za-z0-9_]*/?$
+			not file {path}/index.html
+		}
+		rewrite @alerte_sans_page /alertes/index.html
+		handle /alertes.json {
+			root * /srv/charte
+			file_server
+		}
 		file_server
 	}
 }
@@ -4580,6 +4892,25 @@ EOF
     saute comptes || configurer "$b"
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
+  minuterie documentation hibou-import import_documents_installer
+  minuterie documentation hibou-questions questions_frequentes_installer
+  # Alerte → procédure : message de chaque règle d'alerte, lu par la page docs/alertes/ (servi par Caddy, /alertes.json).
+  if [[ -f /srv/supervision/prometheus/regles.yml ]]; then
+    python3 -I - /srv/supervision/prometheus/regles.yml > /srv/hibou/charte/caddy/alertes.json <<'PYA' || true
+import json, re, sys
+t = open(sys.argv[1], encoding="utf-8").read()
+r = {}
+for nom, bloc in re.findall(r"- alert: (\w+)(.*?)(?=\n\s*- alert: |\Z)", t, flags=re.S):
+    m = re.search(r'resume: "((?:[^"\\]|\\.)*)"', bloc)
+    if m:
+        r[nom] = re.sub(r"\s+", " ", re.sub(r"\{\{.*?\}\}", "…", m.group(1).replace('\\"', '"'))).strip()
+print(json.dumps(r, ensure_ascii=False))
+PYA
+  fi
+  if composant partage; then partage_installer "$b"
+  elif systemctl is-enabled --quiet smbd 2>/dev/null; then
+    systemctl disable --now smbd >/dev/null 2>&1 || true; runner_volumes; note "Partage réseau arrêté (composant « partage » décoché)."
+  fi
   agent_etiquette
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent > /srv/supervision/grafana/dashboards/agent.json
   ! composant ci || dependances_installer
@@ -6851,6 +7182,304 @@ PYRECH
   fait "Recherche dans le code et les tickets pour l'assistant du chat."
 }
 
+import_documents_installer() {  # 0.14.0 : import en masse (dépôt hibou-import → une pull request par document dans hibou-docs)
+  composant documentation || return 0
+  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
+  [[ -f "$env" ]] || { note "Import en masse : jeton de rédaction absent (inventaire vivant non installé)."; return 0; }
+  # Dépôt de dépôt : privé, non protégé (on y glisse des fichiers par « Téléverser un fichier »), équipes doc et dev en écriture.
+  if ! api GET /repos/hibou/hibou-import >/dev/null 2>&1; then
+    api POST /orgs/hibou/repos '{"name":"hibou-import","private":true,"auto_init":true,"default_branch":"main","description":"Dépose ici des documents Word, PDF ou draw.io : Hibou en fait une pull request par document dans hibou-docs."}' >/dev/null \
+      || { note "Import en masse : dépôt hibou-import non créé."; return 0; }
+    local lis sha; lis=$(base64 -w0 <<'MD'
+# Importer des documents dans la documentation
+
+Glisse ici tes documents (bouton **Ajouter un fichier → Téléverser un fichier**) : Word (`.docx`), PowerPoint (`.pptx`),
+PDF avec du texte, schémas draw.io (`.drawio`), Markdown ou texte. Un sous-dossier par thème si tu veux.
+
+Toutes les 5 minutes, Hibou prend les nouveaux fichiers, choisit le gabarit le plus proche (procédure, fiche technique,
+guide utilisateur, architecture, note de décision), reprend le contenu fidèlement et ouvre **une pull request par document**
+dans `hibou-docs`. Ce qui manque est marqué « À compléter ». Le fichier d'origine passe dans `traites/` (le lien de sa pull
+request est dans l'historique), ou dans `en-echec/` avec la raison (PDF scanné : joins-le dans le chat, qui lit les images).
+MD
+)
+    sha=$(api GET /repos/hibou/hibou-import/contents/README.md 2>/dev/null | jq -r '.sha // empty')
+    api PUT /repos/hibou/hibou-import/contents/README.md "$(jq -nc --arg c "$lis" --arg s "$sha" '{content:$c,message:"Mode d’emploi",sha:$s}')" >/dev/null 2>&1 || true
+  fi
+  api PUT /repos/hibou/hibou-import/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
+  grep -q '^DEPOT_IMPORT=' "$env" || echo 'DEPOT_IMPORT=hibou/hibou-import' >> "$env"
+  cat > /usr/local/lib/hibou/import.py <<'PYIMP'
+# Hibou : import en masse (0.14.0). Lancé toutes les 5 minutes dans le conteneur Open WebUI par hibou-import.
+# Fichiers nouveaux de hibou-import (hors traites/ et en-echec/) → texte → gabarit le plus proche → document réécrit par le
+# modèle de rédaction (réglages de « Documenter un dépôt ») → une pull request par document dans hibou-docs.
+import asyncio, base64, datetime, inspect, io, os, re, sys, types, unicodedata
+import requests
+
+FORGE = os.environ.get("FORGE_URL", "").rstrip("/")
+H = {"Authorization": f"token {os.environ.get('JETON', '')}"}
+DOCS = os.environ.get("DEPOT_DOCS", "hibou/hibou-docs")
+IMPORT = os.environ.get("DEPOT_IMPORT", "hibou/hibou-import")
+MAX = int(os.environ.get("IMPORT_PAR_PASSAGE", "3"))
+EXT = (".docx", ".pdf", ".drawio", ".dio", ".drawio.xml", ".md", ".txt", ".pptx")
+TYPES = {"procedure": ("procedures", "Procédure"), "fiche-technique": ("fiches-techniques", "Fiche technique"),
+         "guide-utilisateur": ("guides", "Guide utilisateur"), "architecture": ("architecture", "Architecture"),
+         "decision": ("decisions", "Note de décision")}
+INDICES = [  # (motif sur nom + début du texte normalisés, type) : le plus précis d'abord
+    (r"note-de-decision|decision|adr-|arbitrage", "decision"),
+    (r"architecture|schema-(reseau|du-si)|topologie|vlan|infrastructure", "architecture"),
+    (r"guide|manuel-utilisateur|mode-d-emploi|tutoriel|pas-a-pas-utilisateur", "guide-utilisateur"),
+    (r"fiche-technique|fiche-serveur|fiche-application|caracteristiques|inventaire-materiel", "fiche-technique"),
+    (r"procedure|mode-operatoire|redemarr|sauvegarde|restaur|installation|mise-a-jour|etapes", "procedure"),
+]
+
+
+def normaliser(t):
+    t = unicodedata.normalize("NFKD", (t or "").lower().replace("’", "-").replace("'", "-")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")
+
+
+def a_traiter(chemins):
+    """Fichiers à importer : extension connue, hors traites/, en-echec/, README. Fonction pure, testée par autotest."""
+    return sorted(c for c in chemins if c.lower().endswith(EXT) and not re.match(r"(traites|en-echec)/", c)
+                  and c.rsplit("/", 1)[-1].lower() not in ("readme.md", "lisezmoi.md"))
+
+
+def deviner_type(nom, texte):
+    """Type de gabarit d'après le nom du fichier puis le début du texte, ou None. Fonction pure, testée par autotest."""
+    for source in (normaliser(nom.rsplit("/", 1)[-1].rsplit(".", 1)[0]), normaliser(texte[:1500])):
+        for motif, t in INDICES:
+            if re.search(motif, source):
+                return t
+    return None
+
+
+def docx_en_markdown(donnees):
+    """Word → Markdown : titres (styles Titre/Heading n), listes, tableaux. python-docx."""
+    import docx
+    d, lignes = docx.Document(io.BytesIO(donnees)), []
+    corps = d.element.body
+    paras = {p._p: p for p in d.paragraphs}
+    tables = {t._tbl: t for t in d.tables}
+    for el in corps.iterchildren():
+        if el in paras:
+            p = paras[el]; t = p.text.strip(); st = (p.style.name or "").lower() if p.style is not None else ""
+            if not t:
+                continue
+            n = re.search(r"(heading|titre)\s*(\d)", st)
+            if st in ("title", "titre"):
+                lignes.append(f"# {t}")
+            elif n:
+                lignes.append("#" * min(6, int(n.group(2)) + 1) + " " + t)
+            elif "list" in st or "liste" in st:
+                lignes.append(f"- {t}")
+            else:
+                lignes.append(t)
+        elif el in tables:
+            rangs = [[c.text.strip().replace("\n", " ").replace("|", "/") for c in r.cells] for r in tables[el].rows]
+            if rangs:
+                lignes.append("| " + " | ".join(rangs[0]) + " |")
+                lignes.append("|" + " --- |" * len(rangs[0]))
+                lignes += ["| " + " | ".join(r) + " |" for r in rangs[1:]]
+    return "\n\n".join(lignes)
+
+
+def extraire(nom, donnees):
+    """(texte, type imposé ou None, raison d'échec ou None)."""
+    n = nom.lower()
+    if n.endswith(".docx"):
+        return docx_en_markdown(donnees), None, None
+    if n.endswith(".pptx"):
+        import pptx
+        diapos = pptx.Presentation(io.BytesIO(donnees)).slides
+        return "\n\n".join(f"## Diapositive {i}\n\n" + "\n".join(s.text_frame.text for s in d.shapes if s.has_text_frame)
+                           for i, d in enumerate(diapos, 1)), None, None
+    if n.endswith(".pdf"):
+        import pypdf
+        t = "\n\n".join((p.extract_text() or "") for p in pypdf.PdfReader(io.BytesIO(donnees)).pages)
+        if len(t.strip()) < 200:
+            return "", None, "PDF sans texte (scanné) : joins-le dans le chat, qui lit les images, puis publie le résultat."
+        return t, None, None
+    texte = donnees.decode("utf-8", "replace")
+    if n.endswith((".drawio", ".dio", ".drawio.xml")) or "<mxfile" in texte[:500]:
+        mod = fonction("importer_drawio")
+        if not mod:
+            return "", None, "Lecteur draw.io absent (hibou mettre-a-jour forge)."
+        pages = mod.lire(texte)
+        if not any(p["elements"] for p in pages):
+            return "", None, "Schéma draw.io vide ou illisible."
+        return ("Contenu du schéma :\n" + mod.decrire(pages) + "\n\nSchémas Mermaid (à reprendre tels quels) :\n\n" +
+                "\n\n".join(f"Page « {p['nom']} » :\n```mermaid\n{mod.mermaid(p)}\n```" for p in pages if p["elements"])), "architecture", None
+    return texte, None, None
+
+
+def api(m, p, **kw):
+    r = requests.request(m, f"{FORGE}/api/v1{p}", headers=H, timeout=120, **kw)
+    r.raise_for_status()
+    return r.json() if r.content else {}
+
+
+def fonction(ident):
+    from open_webui.models.functions import Functions
+    async def lire():
+        f = Functions.get_function_by_id(ident); f = await f if inspect.isawaitable(f) else f
+        v = Functions.get_function_valves_by_id(ident); v = await v if inspect.isawaitable(v) else v
+        return f, v or {}
+    f, v = asyncio.run(lire())
+    if not f:
+        return None
+    mod = types.ModuleType(f"hibou_{ident}")
+    exec(compile(f.content, ident, "exec"), mod.__dict__)
+    mod.VALVES = v
+    return mod
+
+
+def modele(doc, systeme, demande, max_tokens=6144):
+    v = doc.VALVES
+    r = requests.post(f"{v['llm_url'].rstrip('/')}/chat/completions", timeout=1800, headers={"Authorization": f"Bearer {v['cle']}"},
+                      json={"model": v["modele"], "temperature": 0.2, "max_tokens": max_tokens,
+                            "chat_template_kwargs": {"enable_thinking": False},
+                            "messages": [{"role": "system", "content": systeme}, {"role": "user", "content": demande}]})
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"].get("content") or ""
+
+
+def ranger(chemin, sous, message, raison=None):
+    """Déplace le fichier d'origine dans traites/ ou en-echec/ (un seul commit), avec la raison à côté en cas d'échec."""
+    c = api("GET", f"/repos/{IMPORT}/contents/{requests.utils.quote(chemin)}?ref=main")
+    nom = chemin.rsplit("/", 1)[-1]
+    cible = f"{sous}/{datetime.date.today().isoformat()}-{nom}"
+    ops = [{"operation": "delete", "path": chemin, "sha": c["sha"]},
+           {"operation": "create", "path": cible, "content": c["content"].replace("\n", "")}]
+    if raison:
+        ops.append({"operation": "create", "path": cible + ".raison.txt", "content": base64.b64encode((raison + "\n").encode()).decode()})
+    api("POST", f"/repos/{IMPORT}/contents", json={"branch": "main", "message": message, "files": ops})
+
+
+def importer(chemin, doc, publier):
+    brut = requests.get(f"{FORGE}/api/v1/repos/{IMPORT}/raw/{requests.utils.quote(chemin)}?ref=main", headers=H, timeout=120)
+    brut.raise_for_status()
+    texte, impose, raison = extraire(chemin, brut.content)
+    if raison:
+        return None, raison
+    texte = texte.strip()[:40000]
+    type_doc = impose or deviner_type(chemin, texte)
+    if not type_doc:
+        rep = normaliser(modele(doc, "Tu classes des documents. Réponds par un seul mot parmi : procedure, fiche-technique, "
+                                     "guide-utilisateur, architecture, decision.", f"Fichier : {chemin}\n\n{texte[:4000]}", 20))
+        type_doc = next((t for t in TYPES if t in rep), "procedure")
+    dossier, libelle = TYPES[type_doc]
+    gabarit = base64.b64decode(api("GET", f"/repos/{DOCS}/contents/templates/{type_doc}.md").get("content") or "").decode()
+    consigne = ("Tu es rédacteur technique. Tu reprends un document existant dans le gabarit de l'équipe, en français, de façon "
+                "claire et impersonnelle. Règles : reprends fidèlement tout le contenu utile (étapes, commandes, valeurs, tableaux), "
+                "sans rien ajouter ni inventer ; range-le dans les sections du gabarit, dans l'ordre, en titres de niveau 2 (##) ; "
+                "ce qui ne va nulle part va dans la section la plus proche ; une section sans contenu s'écrit « À compléter : » avec ce "
+                "qu'il faut préciser ; commandes et chemins entre accents graves ; reprends tels quels les schémas Mermaid fournis. "
+                "Commence par une ligne « TITRE: <titre court du document> », puis le document seul, sans en-tête YAML ni titre de niveau 1.")
+    if impose == "architecture":   # schéma draw.io : le contenu est une liste d'éléments et de liens, à décrire
+        consigne += (" Le document d'origine est un schéma : décris chaque regroupement (réseau, site, cluster) et le rôle de chaque "
+                     "élément d'après son nom dans « Composants », chaque lien et son protocole dans « Flux », le cloisonnement "
+                     "visible (VLAN, pare-feu) dans « Sécurité ». Seul ce que le schéma ne dit pas (adresses, versions, "
+                     "responsables, contexte, décisions) s'écrit « À compléter : ».")
+    corps = modele(doc, consigne, f"Gabarit ({libelle}) :\n\n{gabarit}\n\nDocument d'origine ({chemin}) :\n\n{texte}")
+    m = re.match(r"\s*TITRE\s*:\s*(.+)\n", corps)
+    titre = (m.group(1).strip().strip("*#").strip() if m else "") or chemin.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    corps = corps[m.end():] if m else corps
+    contenu = publier.normaliser(doc.assembler(type_doc, titre, corps, doc.sections(gabarit), f"import:{chemin}",
+                                              datetime.date.today().isoformat()))
+    cible = f"docs/{dossier}/{normaliser(titre)[:60] or 'document'}.md"
+    branche = f"redaction/import/{normaliser(chemin.rsplit('/', 1)[-1])[:40]}-" + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+    api("POST", f"/repos/{DOCS}/branches", json={"new_branch_name": branche, "old_branch_name": "main"})
+    try:
+        sha = api("GET", f"/repos/{DOCS}/contents/{cible}?ref=main").get("sha")
+    except requests.HTTPError:
+        sha = None
+    donnees = {"branch": branche, "message": f"Import : {chemin}", "content": base64.b64encode(contenu.encode()).decode()}
+    api("PUT" if sha else "POST", f"/repos/{DOCS}/contents/{cible}", json={**donnees, **({"sha": sha} if sha else {})})
+    manque = contenu.count("À compléter")
+    pr = api("POST", f"/repos/{DOCS}/pulls", json={
+        "head": branche, "base": "main", "title": f"Import : {titre}",
+        "body": f"Repris par Hibou depuis `{chemin}` (dépôt {IMPORT}) dans le gabarit **{libelle}**"
+                f"{' (imposé : schéma draw.io)' if impose else ''}.\n\n{manque} point(s) « À compléter ». Compare avec "
+                f"l'original (dans `traites/` de {IMPORT}) avant de fusionner : rien ne doit manquer ni être inventé."
+                + ("\n\nUn document du même nom existe déjà : cette pull request le remplace." if sha else "")})
+    return pr, None
+
+
+def main():
+    if not FORGE or not os.environ.get("JETON"):
+        print("BILAN importes=0 echecs=0 attente=0"); return 0
+    arbre = api("GET", f"/repos/{IMPORT}/git/trees/main?recursive=true&per_page=10000").get("tree", [])
+    fichiers = a_traiter([e["path"] for e in arbre if e.get("type") == "blob"])
+    if not fichiers:
+        print("BILAN importes=0 echecs=0 attente=0"); return 0
+    doc, publier = fonction("documenter_depot"), None
+    from open_webui.models.tools import Tools
+    async def outil():
+        o = Tools.get_tool_by_id("publier_forgejo"); return await o if inspect.isawaitable(o) else o
+    o = asyncio.run(outil())
+    if o:
+        publier = types.ModuleType("hibou_publier"); exec(compile(o.content, "publier_forgejo", "exec"), publier.__dict__)
+    if not doc or not publier or not doc.VALVES.get("llm_url"):
+        print("Import : « Documenter un dépôt » ou « Publier dans Forgejo » non réglé."); print("BILAN importes=0 echecs=0 attente=%d" % len(fichiers)); return 1
+    ok = ko = 0
+    for chemin in fichiers[:MAX]:
+        try:
+            pr, raison = importer(chemin, doc, publier)
+        except Exception as x:  # noqa: BLE001
+            pr, raison = None, f"Erreur pendant l'import ({x.__class__.__name__}) : réessaie en remettant le fichier à la racine."
+        if pr:
+            ranger(chemin, "traites", f"Importé : {pr.get('html_url')}"); ok += 1
+            print(f"{chemin} → {pr.get('html_url')}")
+        else:
+            ranger(chemin, "en-echec", f"Import impossible : {raison}", raison); ko += 1
+            print(f"{chemin} : {raison}")
+    print(f"BILAN importes={ok} echecs={ko} attente={max(0, len(fichiers) - MAX)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+PYIMP
+  cat > /usr/local/bin/hibou-import <<'SH'
+#!/bin/bash
+# Hibou : import en masse depuis hibou-import, dans le conteneur Open WebUI ; bilan pour Prometheus.
+set -euo pipefail
+# Clé d'Open WebUI lue dans son fichier, dans le conteneur (la variable y est vide : start.sh la lit au démarrage).
+r=$(docker exec -i --env-file /srv/hibou/inventaire.env hibou-forge-open-webui-1 sh -c \
+  'WEBUI_SECRET_KEY="$(cat /app/backend/data/.webui_secret_key 2>/dev/null)" exec python3 - "$@"' sh "$@" \
+  < /usr/local/lib/hibou/import.py 2>&1 | grep -v ' | INFO ' ) || { echo "$r"; exit 1; }
+echo "$r"
+b=$(grep '^BILAN ' <<< "$r" | tail -1)
+[ -n "$b" ] || exit 1
+v() { sed -n "s/.* $1=\([0-9]*\).*/\1/p" <<< "$b"; }
+m=/srv/supervision/metriques/import.prom
+avant() { sed -n "s/^$1 //p" "$m" 2>/dev/null || true; }
+ai=$(avant hibou_import_importes_total); ae=$(avant hibou_import_echecs_total)
+i=$(( ${ai:-0} + $(v importes) )); e=$(( ${ae:-0} + $(v echecs) ))
+printf 'hibou_import_timestamp %s\nhibou_import_attente %s\nhibou_import_importes_total %s\nhibou_import_echecs_total %s\n' \
+  "$(date +%s)" "$(v attente)" "$i" "$e" > "$m.tmp" && mv "$m.tmp" "$m"
+SH
+  chmod 755 /usr/local/bin/hibou-import
+  cat > /etc/systemd/system/hibou-import.service <<'U'
+[Unit]
+Description=Hibou : import en masse de documents (hibou-import → hibou-docs)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n /run/hibou-import.lock /usr/local/bin/hibou-import
+U
+  cat > /etc/systemd/system/hibou-import.timer <<'U'
+[Unit]
+Description=Hibou : import en masse toutes les 5 minutes
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-import.timer >/dev/null 2>&1
+  fait "Import en masse : documents déposés dans hibou-import → une pull request par document dans hibou-docs (toutes les 5 minutes)."
+}
+
 fichiers_comptes() {  # .env de forge (profils, fichiers compose) et fichiers vides des comptes créés dans Forgejo (N19)
   # Profils actifs à chaque « docker compose up », y compris au redémarrage.
   # COMPOSE_FILE : les instances des comptes créés dans Forgejo (N19) ne sont pas des orphelins pour --remove-orphans.
@@ -6927,6 +7556,7 @@ container:
   options: -v /srv/docs-site:/publication
   valid_volumes: ["/srv/docs-site"]
 EOF
+    runner_volumes
     (cd /srv/forgejo && docker compose --profile runner run --rm -T runner \
       forgejo-runner register --no-interactive --config /data/config.yml --instance http://forgejo:3000 \
       --token "$jeton_runner" --name forge --labels "hibou-docs:docker://hibou/docs-builder:actuel" >/dev/null)
@@ -7161,11 +7791,29 @@ amorcer_open_webui() {  # bundle jeton_redac
   local etat_b; etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_exporter")
   [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle" >/dev/null || return 1
   [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle/global" >/dev/null || return 1
+  # Bouton « Traduire » (0.14.0) : français ↔ anglais, code et adresses gardés, sous la réponse ; pour tout le monde.
+  fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_traduire.py" \
+    '{id:"bouton_traduire",name:"Traduire la réponse",content:$c,meta:{description:"Bouton sous chaque réponse : traduction français ↔ anglais."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/bouton_traduire/update" -d "$fn" >/dev/null || return 1
+  etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_traduire")
+  [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_traduire/toggle" >/dev/null || return 1
+  [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_traduire/toggle/global" >/dev/null || return 1
   # Bouton « Publier » (0.11.0) : même principe, réutilise le code et les réglages (jeton de hibou-redac) de l’outil publier_forgejo.
-  if [[ "$doc" != true ]]; then   # composant documentation décoché : bouton coupé s’il avait été installé
-    etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_publier" 2>/dev/null || echo '{}')
-    [[ "$(jq -r '.is_active // false' <<< "$etat_b")" != true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_publier/toggle" >/dev/null || true
+  if [[ "$doc" != true ]]; then   # composant documentation décoché : boutons coupés s’ils avaient été installés
+    for b in bouton_publier bouton_relire; do
+      etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/$b" 2>/dev/null || echo '{}')
+      [[ "$(jq -r '.is_active // false' <<< "$etat_b")" != true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/$b/toggle" >/dev/null || true
+    done
   else
+  # Bouton « Relire » (0.14.0) : contrôles du gabarit lu en direct, puis avis du modèle de relecture, sous la réponse.
+  fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_relire.py" \
+    '{id:"bouton_relire",name:"Relire la réponse",content:$c,meta:{description:"Bouton sous chaque réponse : relecture du document avant publication."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/bouton_relire/update" -d "$fn" >/dev/null || return 1
+  etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_relire")
+  [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_relire/toggle" >/dev/null || return 1
+  [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_relire/toggle/global" >/dev/null || return 1
   fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_publier.py" \
     '{id:"bouton_publier",name:"Publier la réponse",content:$c,meta:{description:"Bouton sous chaque réponse : le document part dans hibou-docs par une pull request."}}')
   curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
@@ -7477,6 +8125,13 @@ amorcer_open_webui() {  # bundle jeton_redac
   curl -fsS "${h[@]}" "$u/tools/id/gabarits/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
   # Gabarit joint d’office quand on demande de rédiger un type de document connu (filtre rattaché au seul modèle « Hibou ») :
   # le 9B oubliait une fois sur trois d’appeler l’outil.
+  # Import des schémas draw.io (0.14.0) : fichier joint lu, transmis en texte et en Mermaid avec le gabarit « architecture ».
+  local fn_d etat_d; fn_d=$(jq -n --rawfile c "$1/amorces/open-webui/importer_drawio.py" \
+    '{id:"importer_drawio",name:"Importer un schéma draw.io",content:$c,meta:{description:"Lit un schéma draw.io joint et en tire une page d’architecture."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_d" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/importer_drawio/update" -d "$fn_d" >/dev/null || return 1
+  etat_d=$(curl -fsS "${h[@]}" "$u/functions/id/importer_drawio")
+  [[ "$(jq -r .is_active <<< "$etat_d")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/importer_drawio/toggle" >/dev/null || return 1
   local fn_g etat_g; fn_g=$(jq -n --rawfile c "$1/amorces/open-webui/gabarit_auto.py" \
     '{id:"gabarit_auto",name:"Gabarit automatique",content:$c,meta:{description:"Joint le gabarit quand on demande de rédiger un document."}}')
   curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_g" >/dev/null 2>&1 \
@@ -7493,7 +8148,7 @@ amorcer_open_webui() {  # bundle jeton_redac
 Quand un outil est nécessaire, appelle-le tout de suite, sans annoncer ce que tu vas faire : une réponse qui dit « je vais chercher » ou « je vais créer » sans appeler l’outil laisse la personne sans rien. Ne termine jamais ta réponse avant d’avoir obtenu le résultat de l’outil.
 
 Selon la demande :
-- Question sur notre organisation, nos systèmes, nos procédures ou ce que dit la documentation interne : cherche d’abord dans la base « Hibou · Documentation » (identifiant $(jq -r .id <<< "$kbdoc")) avec l’outil query_knowledge_files, puis réponds uniquement à partir de ce que tu trouves, en citant la page. Si rien ne répond, dis-le en une phrase, sans marche à suivre ni commande de ton cru, et propose de rédiger la page manquante."
+- Question sur notre organisation, nos systèmes, nos procédures ou ce que dit la documentation interne : cherche d’abord dans la base « Hibou · Documentation » (identifiant $(jq -r .id <<< "$kbdoc")) avec l’outil query_knowledge_files, puis réponds uniquement à partir de ce que tu trouves, en citant chaque page et section utilisée par le lien de sa ligne « Source : », recopié tel quel ([Page › Section](adresse)). Si rien ne répond, dis-le en une phrase, sans marche à suivre ni commande de ton cru, et propose de rédiger la page manquante."
   [[ -n "${kbsec:-}" ]] && consigne+="
 - Question de sécurité des systèmes d’information : cherche d’abord dans la base « Hibou · Sécurité » (identifiant $(jq -r .id <<< "$kbsec")) avec l’outil query_knowledge_files, et cite le guide et la recommandation utilisés. Si la base ne couvre pas la question, dis-le avant de répondre avec tes connaissances générales."
   consigne+="
@@ -7513,7 +8168,7 @@ Selon la demande :
 - Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
   jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
     meta:{description:"L’assistant de l’équipe : rédige et publie la documentation, répond avec ses sources, exporte des fichiers.",
-      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["gabarit_auto"],capabilities:{citations:true},
+      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["importer_drawio","gabarit_auto"],capabilities:{citations:true},
       suggestion_prompts:null},
     params:{system:$s,temperature:0.3,function_calling:"native"},is_active:true}' | modele_owui || return 1
   # Modèle par défaut et premier de la liste (réglage gardé en base : la variable DEFAULT_MODELS ne vaut que pour une base neuve).
@@ -7615,6 +8270,8 @@ g = "---\nmodele: fiche-technique\nsections: [\"Résumé\", \"Caractéristiques\
 assert d.sections(g) == ["Résumé", "Caractéristiques"]
 doc = d.assembler("fiche-technique", "Fiche technique : x", "```markdown\n# X\n\n## Résumé\n\nTexte <!-- c -->.\n```", d.sections(g))
 assert doc.startswith("---\nmodele: fiche-technique\ntitre: \"Fiche technique : x\"\n---\n\n# Fiche technique : x\n\n## Résumé\n\nTexte.") and "## Caractéristiques\n\nÀ compléter." in doc and "<!--" not in doc, doc
+doc2 = d.assembler("architecture", "A", "## Vue d'ensemble\n\nx", ["Vue d’ensemble", "Flux"])
+assert doc2.count("Vue d") == 1 and "## Vue d’ensemble\n" in doc2 and "## Flux\n\nÀ compléter." in doc2, doc2
 doc = d.assembler("fiche-technique", "T", "## Résumé\n\nx", ["Résumé"], "hibou/x@abc123", "2026-12-08")
 assert doc.startswith("---\nmodele: fiche-technique\ntitre: \"T\"\nsource: hibou/x@abc123\ndocumente_le: 2026-12-08\n---\n"), doc
 ancien = "---\nmodele: fiche-technique\ntitre: T\nresponsable: emma\nrevue: 2027-03-01\nsource: hibou/x@old\n---\n\n# T\n"
@@ -7694,7 +8351,9 @@ PY
   # Composants (0.11.0) : dépendances, blocs retirés de compose.yaml et du Caddyfile, noms DNS. Sous-shell : variables locales.
   (
     unset HIBOU_COMPOSANTS; HIBOU_ROLES=doc,dev
-    [[ "$(composants_actifs)" == "$COMPOSANTS,alertes" ]] || erreur "Composants : sans choix enregistré, tout doit être installé ($(composants_actifs))."
+    [[ "$(composants_actifs)" == "$COMPOSANTS_DEFAUT,alertes" ]] || erreur "Composants : sans choix enregistré, tout sauf le partage réseau ($(composants_actifs))."
+    HIBOU_COMPOSANTS=chat,partage; HIBOU_ROLES=doc
+    [[ "$(composants_actifs)" == chat ]] || erreur "Composants : le partage réseau suit la documentation ($(composants_actifs))."
     HIBOU_COMPOSANTS=""; HIBOU_ROLES=doc
     [[ "$(composants_actifs)" == chat ]] || erreur "Composants : doc déployé doit imposer le chat ($(composants_actifs))."
     HIBOU_COMPOSANTS=relecteur,resume,supervision; HIBOU_ROLES=doc
@@ -7771,6 +8430,136 @@ assert len(t) > 300 and all(isinstance(v, str) and v for v in t.values())
 reste = [v for v in t.values() if re.search(r"\b(vous|votre|vos|veuillez)\b", v, re.I)]
 assert not reste, reste[:3]
 PY
+  # Import en masse (0.14.0) : fichiers retenus, type deviné, Word → Markdown (titres, listes, tableaux).
+  sed -n "/^  cat > \/usr\/local\/lib\/hibou\/import.py <<'PYIMP'$/,/^PYIMP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "${TMPDIR:-/tmp}/hibou-import-autotest.py"
+  python3 -I - "${TMPDIR:-/tmp}/hibou-import-autotest.py" <<'PY' || erreur "Import en masse : fichiers ou types mal reconnus."
+import importlib.util, io, sys
+s = importlib.util.spec_from_file_location("i", sys.argv[1]); i = importlib.util.module_from_spec(s); s.loader.exec_module(i)
+assert i.a_traiter(["README.md", "a.docx", "x/b.PDF", "traites/2026-12-09-c.docx", "en-echec/d.pdf", "e.exe", "s.drawio"]) == \
+    ["a.docx", "s.drawio", "x/b.PDF"], i.a_traiter(["a.docx"])
+assert i.deviner_type("Procédure redémarrage serveur.docx", "") == "procedure"
+assert i.deviner_type("doc1.docx", "Note de décision : choix de la solution de sauvegarde") == "decision"
+assert i.deviner_type("Schéma réseau du SI.pdf", "") == "architecture" and i.deviner_type("notes.txt", "bonjour") is None
+try:
+    import docx
+except ImportError:
+    docx = None
+if docx:
+    d = docx.Document(); d.add_heading("Redémarrer le serveur", 1); d.add_paragraph("Se connecter en SSH.")
+    d.add_paragraph("vérifier les disques", style="List Bullet"); t = d.add_table(rows=2, cols=2)
+    t.cell(0, 0).text, t.cell(0, 1).text, t.cell(1, 0).text, t.cell(1, 1).text = "Étape", "Durée", "Arrêt", "5 min"
+    b = io.BytesIO(); d.save(b)
+    md = i.docx_en_markdown(b.getvalue())
+    assert "## Redémarrer le serveur" in md and "- vérifier les disques" in md and "| Arrêt | 5 min |" in md, md
+print("import : autotest réussi")
+PY
+  rm -f "${TMPDIR:-/tmp}/hibou-import-autotest.py"
+  # Bouton « Relire » (0.14.0) : contrôles sûrs (sections, consignes, « À compléter », en-tête) et bloc d'avis.
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/bouton_relire.py" <<'PY' || erreur "Bouton « Relire » : contrôles ou avis incorrects."
+import importlib.util, sys, types
+sys.modules.setdefault("requests", types.SimpleNamespace(RequestException=Exception))
+s = importlib.util.spec_from_file_location("r", sys.argv[1]); r = importlib.util.module_from_spec(s); s.loader.exec_module(r)
+g = "---\nmodele: procedure\nsections: [\"Objet\", \"Étapes\", \"Vue d’ensemble\"]\n---\n"
+d = "Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n\n# X\n\n## Objet\n\nÀ compléter : qui.\n\n## Vue d'ensemble\n\n<!-- c -->\n"
+doc = r.document(r.nettoyer(d + "\n<details>\n<summary>Relecture : x</summary>\nancien\n</details>"))
+assert doc.startswith("---\nmodele: procedure") and "ancien" not in doc, doc
+c = r.controles(doc, g)
+assert ("bloquant", "Sections du gabarit absentes : Étapes (le contrôle de la documentation refusera la publication).") in c, c
+assert any(g_ == "bloquant" and "consigne" in t for g_, t in c) and any("1 point(s) « À compléter »" in t for _, t in c), c
+assert r.controles("Texte libre sans en-tête, assez long pour être relu.")[0][0] == "important"
+b = r.mise_en_forme(c, "**Résumé** : procédure incomplète.")
+assert b.startswith("\n\n<details>\n<summary>Relecture : à corriger avant publication</summary>") and b.endswith("</details>"), b
+assert "prêt à publier" in r.mise_en_forme([], "**Résumé** : clair et complet.")
+print("relire : autotest réussi")
+PY
+  # Bouton « Traduire » (0.14.0) : langue devinée, code et adresses protégés puis remis, découpage par sections.
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/bouton_traduire.py" <<'PY' || erreur "Bouton « Traduire » : protection ou découpage incorrects."
+import importlib.util, sys, types
+sys.modules.setdefault("requests", types.SimpleNamespace(RequestException=Exception))
+s = importlib.util.spec_from_file_location("t", sys.argv[1]); t = importlib.util.module_from_spec(s); s.loader.exec_module(t)
+d = ("---\nmodele: procedure\ntitre: Redémarrer ntfy\n---\n\n## Étapes\n\n1. Lance `docker restart ntfy` sur la forge.\n"
+     "2. Vérifie https://ntfy.hibou.lan/v1/health :\n\n```bash\ncurl -s x\n```\n")
+assert t.langue_cible(d) == "en" and t.langue_cible("Restart the service and check that it is healthy.") == "fr"
+p, m = t.proteger(d)
+assert "docker" not in p and "https://" not in p and "curl" not in p and "modele" not in p and "Redémarrer ntfy" in p, p
+assert t.restaurer(p, m) == d
+assert "non replacés" in t.restaurer(p.replace("⟦4⟧", ""), m)
+assert len(t.decouper("## a\n" + "x" * 5000 + "\n## b\n" + "y" * 5000 + "\n")) == 2
+assert t.mise_en_forme("en", "Hi").startswith("\n\n<details>\n<summary>Traduction en anglais</summary>")
+assert "<details>" not in t.nettoyer("A\n<details>\n<summary>Traduction en anglais</summary>\nB\n</details>")
+print("traduire : autotest réussi")
+PY
+  # Questions fréquentes (0.14.0) : regroupement, seuil de personnes, ticket sans question brute.
+  local tqf; tqf=$(mktemp --suffix=.py)
+  sed -n "/cat > \/usr\/local\/lib\/hibou\/questions.py <<'PYQF'/,/^PYQF$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$tqf"
+  python3 -I - "$tqf" <<'PY' || erreur "Questions fréquentes : regroupement ou ticket incorrects."
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("q", sys.argv[1]); q = importlib.util.module_from_spec(s); s.loader.exec_module(q)
+assert q.texte_de('"Comment redémarrer ntfy ?"') == "Comment redémarrer ntfy ?"
+assert q.texte_de('[{"type": "text", "text": "a"}, {"type": "text", "text": "b"}]') == "a b"
+assert q.retenue("Comment redémarrer le service ntfy ?") and not q.retenue("ok") and not q.retenue("Inventaire vivant : documente x")
+el = [("a", [1, 0]), ("b", [0.95, 0.05]), ("c", [0.9, 0.1]), ("a", [1, 0.02]), ("d", [0, 1]), ("e", [0.05, 1])]
+g = q.regrouper(el, 0.9)
+assert len(g) == 2 and sorted(len(x["personnes"]) for x in g) == [2, 3], g
+f = q.frequents(g, 3)
+assert len(f) == 1 and f[0]["personnes"] == {"a", "b", "c"}
+c = q.corps_ticket([("Redémarrer ntfy", 3, "")], "https://chat.x")
+assert "| Redémarrer ntfy | 3 | — | [Rédiger avec Hibou](https://chat.x/?models=hibou&q=R%C3%A9dige" in c, c
+print("questions : autotest réussi")
+PY
+  rm -f "$tqf"
+  # Sources précises (0.14.0) : ancres comme mkdocs, ligne « Source : » sous chaque titre, rien dans les blocs de code.
+  python3 -I - "$ICI_HIBOU/amorces/hibou-docs/outils/synchroniser_owui.py" <<'PY' || erreur "Sources précises : ancres ou lignes « Source : » incorrectes."
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("s", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+assert m.ancre("Vue d’ensemble") == "vue-densemble" and m.ancre("Étapes") == "etapes"
+assert m.adresse_page("procedures/x.md", "https://docs.d/") == "https://docs.d/procedures/x/" and m.adresse_page("index.md", "https://docs.d/") == "https://docs.d/"
+t = m.sourcer("---\ntitre: P\n---\n\n## Étapes\n\n```\n# non\n```\n\n## Étapes\n", "https://docs.d/p/")
+assert "Source : [P › Étapes](https://docs.d/p/#etapes)" in t and "#etapes_1)" in t and t.count("Source :") == 2, t
+assert m.sourcer("## A", "") == "## A"
+print("sources : autotest réussi")
+PY
+  # Mise en forme avant publication : règles du runner (blocs de code, adresses ; 0.14.0 : listes et titres).
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/publier_forgejo.py" <<'PY' || erreur "Publication : mise en forme Markdown incorrecte."
+import importlib.util, sys, types
+sys.modules.setdefault("pydantic", types.SimpleNamespace(BaseModel=object, Field=lambda *a, **k: None))
+sys.modules.setdefault("requests", types.SimpleNamespace())
+s = importlib.util.spec_from_file_location("p", sys.argv[1]); p = importlib.util.module_from_spec(s); s.loader.exec_module(p)
+t = ("## Composants\n### Pare-feu\nVoir https://x.lan/a.\n*   **DC01** : x\n    *   **pve-01** : y\n\nSuite.\n"
+     "1. Étape\n   - détail\n```\n*   pas touché\n```\n")
+r = p.normaliser(t)
+attendu = ("## Composants\n\n### Pare-feu\n\nVoir <https://x.lan/a>.\n\n- **DC01** : x\n  - **pve-01** : y\n\nSuite.\n\n"
+           "1. Étape\n   - détail\n\n   ```text\n   *   pas touché\n   ```\n")
+assert r == attendu, repr(r)
+assert p.normaliser("- a\n\nTexte\n") == "- a\n\nTexte\n" and "\n\n\n" not in p.normaliser("- a\n\n\nb\n")
+print("publication : autotest réussi")
+PY
+  # Import draw.io (0.14.0) : page non compressée et compressée, objet à libellé, libellé posé sur un lien, groupes imbriqués.
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/importer_drawio.py" <<'PY' || erreur "Import draw.io : schéma mal lu."
+import base64, importlib.util, sys, urllib.parse, zlib
+s = importlib.util.spec_from_file_location("d", sys.argv[1]); d = importlib.util.module_from_spec(s); s.loader.exec_module(d)
+p1 = ('<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+      '<mxCell id="v" value="VLAN 10" style="swimlane;" vertex="1" parent="1"/>'
+      '<mxCell id="g" value="Cluster" style="group" vertex="1" parent="v"/><mxCell id="n" value="pve-01" vertex="1" parent="g"/>'
+      '<UserObject label="SRV&lt;br&gt;FICHIERS" id="fs"><mxCell style="shape=mxgraph.cisco.servers.fileserver;" vertex="1" parent="v"/></UserObject>'
+      '<mxCell id="pc" value="Postes" vertex="1" parent="1"/><mxCell id="e" edge="1" source="pc" target="fs" parent="1"/>'
+      '<mxCell id="el" value="SMB" style="edgeLabel;" vertex="1" parent="e"/></root></mxGraphModel>')
+c = zlib.compressobj(9, zlib.DEFLATED, -15)
+p2 = base64.b64encode(c.compress(urllib.parse.quote('<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+     '<mxCell id="a" value="Internet" vertex="1" parent="1"/><mxCell id="b" value="Routeur" vertex="1" parent="1"/>'
+     '<mxCell id="l" value="fibre" edge="1" source="a" target="b" parent="1"/></root></mxGraphModel>').encode()) + c.flush()).decode()
+pages = d.lire(f'<mxfile><diagram name="Siège">{p1}</diagram><diagram name="Accès">{p2}</diagram></mxfile>')
+assert [p["nom"] for p in pages] == ["Siège", "Accès"], pages
+p = pages[0]
+assert sorted(e["libelle"] for e in p["elements"].values()) == ["Postes", "SRV FICHIERS", "pve-01"], p["elements"]
+assert p["liens"] == [("pc", "fs", "SMB")] and p["parents"] == {"v": None, "g": "v"}, p
+t = d.decrire(pages)
+assert "VLAN 10 › Cluster : pve-01" in t and "lien : Postes → SRV FICHIERS (SMB)" in t and "1 lien" in t and "lien : Internet → Routeur (fibre)" in t, t
+m = d.mermaid(p)
+assert m.index('subgraph n1["VLAN 10"]') < m.index('subgraph n2["Cluster"]') < m.index('"pve-01"') and '-->|"SMB"|' in m, m
+assert d.est_drawio("si.drawio") and d.est_drawio("x.xml", "<mxfile>") and not d.est_drawio("x.xml", "<note/>")
+print("draw.io : autotest réussi")
+PY
   python3 - "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" <<'PY' || erreur "Gabarit automatique : demande mal reconnue."
 import importlib.util, sys
 s = importlib.util.spec_from_file_location("g", sys.argv[1]); g = importlib.util.module_from_spec(s); s.loader.exec_module(g)
@@ -7809,6 +8598,8 @@ for texte, attendu in [("Dans quel dépôt et quel fichier se trouve le test de 
                       ("Comment vérifier que la sauvegarde nocturne de forge a bien réussi ?", False),
                       ("Résume en deux phrases : le code de la route a changé.", False)]:
     assert g.demande_recherche(texte) == attendu, texte
+r = "Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n\n## Objet\n"
+assert "alertes: [Disque]\n---" in g.ajouter_alertes("Mets « alertes: [Disque] » dans l’en-tête.", r) and g.ajouter_alertes("rien", r) == r
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
 import importlib.util, sys
@@ -7852,9 +8643,12 @@ for x in c:
     assert t == attendu.get(x["command"]), (x["command"], t)
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/gabarits.py" <<'PY' || erreur "Outil gabarits : un type de document ne mène pas à son gabarit."
-import importlib.util, sys
+import asyncio, importlib.util, sys
 s = importlib.util.spec_from_file_location("g", sys.argv[1]); g = importlib.util.module_from_spec(s); s.loader.exec_module(g)
-t = g.Tools()
+o = g.Tools()
+class T:   # gabarit() est asynchrone depuis la 0.14.0 (lecture en direct, gabarit embarqué hors d'Open WebUI)
+    gabarit = staticmethod(lambda d: asyncio.run(o.gabarit(d)))
+t = T()
 for demande, attendu in [("procédure", "modele: procedure"), ("Fiche technique", "modele: fiche-technique"), ("guide", "modele: guide-utilisateur"),
                          ("Document d’architecture", "modele: architecture"), ("note de décision", "modele: decision")]:
     r = t.gabarit(demande)
@@ -8013,6 +8807,14 @@ PY
   if [[ -f "$ICI_HIBOU/amorces/generer-amorces.py" && -d "$ICI_HIBOU/charte/commun" ]]; then
     python3 -B "$ICI_HIBOU/amorces/generer-amorces.py" >&2 || erreur "Amorces retouchées à la main sans passer par amorces/generer-amorces.py (écarts ci-dessus)."
   fi
+  # Workflows des dépôts amorcés : YAML valide (un workflow illisible est ignoré par Forgejo sans échec visible).
+  if python3 -c 'import yaml' 2>/dev/null; then
+    python3 -I - "$ICI_HIBOU/amorces" <<'YML' || erreur "Workflow d’amorce illisible (YAML)."
+import glob, sys, yaml
+for f in glob.glob(sys.argv[1] + "/*/.forgejo/workflows/*.y*ml"):
+    yaml.safe_load(open(f, encoding="utf-8"))
+YML
+  fi
   # Base sécurité : chaque famille de sources téléchargée a un libellé au menu, et inversement.
   local fam s; fam=$(grep -oE '^ +\("[a-z]+", "https?://|^ +\("[a-z]+", "[A-Za-z]+/[A-Za-z0-9._-]+", "' "$0" | grep -oE '"[a-z]+"' | tr -d '"' | sort -u | tr '\n' ' ')
   for s in $fam anssi certfr; do [[ -n "${LIBELLES_SECURITE[$s]:-}" && ",$SOURCES_SECURITE," == *",$s,"* ]] || erreur "Source de sécurité sans libellé au menu : $s."; done
@@ -8053,7 +8855,7 @@ revenir_modeles() {  # rôle [bundle]
   [[ -r /root/.ssh/hibou_ed25519 ]] || erreur "Je ne trouve pas la clé SSH des VM." "Lance la commande sur l’hôte Proxmox qui a installé $role."
   ip="HIBOU_IP_${role^^}"; ip="${!ip}"
   etape "Retour aux modèles précédents sur $role ($ip)"
-  ssh_vm "$ip" "sudo NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou revenir-modeles-vm" || erreur "Le retour n’a pas pu se faire." "Les messages ci-dessus disent pourquoi."
+  ssh_vm "$ip" "sudo HIBOU_IMBRIQUE=1 NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou revenir-modeles-vm" || erreur "Le retour n’a pas pu se faire." "Les messages ci-dessus disent pourquoi."
   apres=$(ssh_vm "$ip" 'ls /srv/models' | sort | tr '\n' ' '); attendus=$(modeles_du_role "$role" | sort | tr '\n' ' ')
   [[ "$apres" == "$attendus" ]] || note "Les noms des modèles ont changé entre les deux versions : les modèles du chat sur forge pointent encore vers les nouveaux.
         Pour un retour complet, relance « hibou mettre-a-jour $role » avec le bundle précédent."
@@ -8298,7 +9100,7 @@ essai() {  # bundle
       saute) printf '  %s%-9s%s %s%s\n' "$PIERRE" SAUTÉ "$FIN" "$lib" "${det:+ ($det)}"; printf '%-9s %s%s\n' SAUTÉ "$lib" "${det:+ ($det)}" >> "$rapport" ;;
       *) n_ech=$((n_ech + 1)); printf '  %s%-9s%s %s%s\n' "$DANGER" ÉCHEC "$FIN" "$lib" "${det:+ ($det)}"; printf '%-9s %s%s\n' ÉCHEC "$lib" "${det:+ ($det)}" >> "$rapport" ;;
     esac
-  done < <(printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo NO_COLOR=1 bash hibou-bundle/hibou essai-forge hibou-bundle $sans_dev" 2>&1)
+  done < <(printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo HIBOU_IMBRIQUE=1 NO_COLOR=1 bash hibou-bundle/hibou essai-forge hibou-bundle $sans_dev" 2>&1)
   { echo; echo "Bilan : $n_ok OK, $n_att attention, $n_ech échec, $(( ($(date +%s) - debut) / 60 )) min."; } >> "$rapport"
   printf '\n'
   publier_controles essai "$rapport" "$n_ok" "$n_att" "$n_ech"
@@ -9113,7 +9915,7 @@ aide() {
 EOF
 }
 
-symbole
+[[ -n "${HIBOU_IMBRIQUE:-}" ]] || symbole   # pas de hibou à chaque relance dans une VM
 audit_commande "$@"
 case "${1:-menu}" in
   menu)        menu ;;

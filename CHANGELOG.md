@@ -3,6 +3,20 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.14.0 — 10/12/2026
+Détail et preuves : `docs/journal-corrections.md` (N50 à N63). Hibou doc.
+- **Schémas draw.io** joints au chat : relus, redessinés en Mermaid, document d’architecture rédigé (N50, #28).
+- **Import en masse** : dépôt `hibou-import`, une pull request par document sur le bon gabarit (N51, #29).
+- **Boutons « Relire » et « Traduire »** sous chaque réponse (N52, #30 ; N57).
+- **Gabarits lus en direct** dans `hibou-docs` (N53, #31).
+- **Partage réseau hors ligne** de la documentation, en lecture seule (composant « partage », N55, #32).
+- **Alerte → procédure** : lien dans chaque notification, rédaction proposée si la page manque (N58).
+- **Questions fréquentes** : sujets demandés par au moins trois personnes, anonymisés, en ticket (N59).
+- **Sources précises** : lien vers la section utilisée sous chaque réponse (N60, N63).
+- **Corrections** : minuteries au redémarrage de forge, dnsmasq sur doc et dev (N54) ; mémoire laissée à l’hôte
+  (¼ au moins) pour les VM à cartes passées (N56) ; variables `HIBOU_*` de la ligne de commande prioritaires sur
+  `config.env` (N61) ; symbole affiché une seule fois (N62).
+
 ## 0.13.0 — 09/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N44 à N49, B149). Hibou dev.
 - **Confier un ticket à l’agent** : étiquette `hibou` → l’agent ouvre la pull request liée, ticket marqué fait ou en échec ;

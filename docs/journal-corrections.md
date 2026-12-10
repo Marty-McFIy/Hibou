@@ -1773,3 +1773,62 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 
 ### N49 — Tableau « Hibou · Agent de code »
 - Tickets confiés (faits, échecs, refus), durée, réussite ; dépendances en attente ; âge de la base de failles.
+
+## Documentation (0.14.0)
+
+### N50 — Schémas draw.io dans le chat (#28)
+- Filtre `importer_drawio` : pages compressées ou non, conteneurs imbriqués, libellés HTML et de liens, nature tirée du style.
+- Description, Mermaid par page et gabarit « architecture » donnés au modèle ; consigne : rien d’inventé.
+- Navigateur : document complet en 48 s, éléments et protocoles attendus présents. Attente de 15 s après l’envoi du fichier.
+
+### N51 — Import en masse (#29)
+- Dépôt `hibou-import`, minuterie toutes les 5 min, trois fichiers par passage : Word, PowerPoint, PDF texte, draw.io, Markdown.
+- Réécriture fidèle sur le gabarit deviné, une pull request par document ; original dans `traites/` ou `en-echec/` avec la raison.
+- Pièges : Markdown d’un petit modèle refusé par markdownlint (espacement corrigé à la publication) ; section « Vue d’ensemble » doublée (apostrophe).
+
+### N52 — Bouton « Relire » (#30)
+- Contrôles sûrs (sections du gabarit, consignes, « À compléter », en-tête) puis avis du modèle ; bloc replié, remplacé à chaque clic.
+- Avis consultatif : le modèle peut se tromper.
+
+### N53 — Gabarits lus en direct (#31)
+- `templates/<type>.md` lu dans `hibou-docs` à chaque demande (10 s au plus), gabarit embarqué en repli.
+
+### N54 — Redémarrage des serveurs
+- Minuteries de forge lancées avant Forgejo : attente de `/api/healthz` ajoutée à chacune.
+- dnsmasq en échec sur doc et dev (port 53 pris) : désactivé hors forge.
+
+### N55 — Partage réseau hors ligne (#32)
+- Composant « partage » : Samba sur forge, `\\forge.<domaine>\documentation`, compte unique `lecture`, SMB3, sans invité ni NetBIOS.
+- Copie `site/` (mkdocs `offline`, liens en fichiers) et `markdown/`, refaite à chaque publication.
+- Pièges : `\n` interprété par le générateur → workflow YAML invalide, ignoré sans erreur visible par Forgejo (autotest YAML
+  ajouté) ; script chargé depuis unpkg.com par le plugin `offline` : copie locale (licence MIT), contrôle d’absence de ressource externe.
+- Essais : écriture, invité, mauvais mot de passe et SMB1 refusés ; site ouvert réseau coupé, recherche comprise.
+
+### N56 — Mémoire laissée à l’hôte
+- VM doc créée avec la mémoire de l’hôte moins 16 Go : avec des cartes passées, toute la mémoire est verrouillée au démarrage,
+  l’hôte se figeait. Réserve portée à max(16 Go, ¼ de la mémoire). Une VM existante n’est pas redimensionnée.
+
+### N57 — Bouton « Traduire »
+- Langue devinée, code, adresses, consignes et en-tête mis de côté puis remis, envoi par sections ; bloc replié.
+- Navigateur : traduction anglaise sous une procédure, commandes et en-tête inchangés.
+
+### N58 — Alerte → procédure
+- Lien « Procédure » dans chaque notification ; page qui déclare l’alerte (`alertes:`), sinon rédaction proposée avec le message de l’alerte.
+- Piège : fonction `urlquery` refusée par ntfy (400) → **toutes** les notifications perdues alors qu’Alertmanager les comptait envoyées. Retirée.
+- Le modèle oubliait la ligne `alertes:` : ajoutée par le filtre de sortie.
+
+### N59 — Questions fréquentes
+- Chaque lundi : premières questions des conversations (30 j), regroupées par sens ; sujet retenu à partir de 3 personnes ;
+  ticket sans question brute, nom ni date.
+
+### N60, N63 — Sources précises
+- Ligne « Source : [Page › Section](adresse#ancre) » ajoutée sous chaque titre des pages indexées (ancres calculées comme mkdocs).
+- Le petit modèle ne recopiait pas ces liens : le filtre de sortie transforme les citations [n] en ligne « Sources : » et
+  retire les identifiants internes de fichiers.
+- Piège : la page du chat affiche le champ `output` de la réponse, pas `content` ; les deux sont modifiés.
+
+### N61 — Ligne de commande avant config.env
+- `HIBOU_VLAN=…` (et toute variable `HIBOU_*`) donné au lancement était écrasé par `config.env` ; il passe maintenant avant.
+
+### N62 — Symbole affiché une seule fois
+- Le script se relance dans les VM : symbole affiché à chaque étape. Affiché au premier lancement seulement.

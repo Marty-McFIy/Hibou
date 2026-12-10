@@ -66,11 +66,17 @@ const liste = document.getElementById("connues");
 const noms = Object.keys(connues).sort();
 if (noms.length) { liste.textContent = ""; noms.forEach((n, i) => { const a = document.createElement("a");
   a.href = "/" + connues[n]; a.textContent = n; if (i) liste.append(", "); liste.append(a); }); }
-const demande = "Rédige la procédure à suivre quand l'alerte de supervision « " + nom + " » se déclenche" +
-  (resume ? " (message de l'alerte : « " + resume + " »)" : "") +
-  ". Ajoute « alertes: [" + nom + "] » dans l'en-tête du document.";
-const chat = location.origin.replace("://docs.", "://chat.");
-document.getElementById("chat").href = chat + "/?models=hibou&q=" + encodeURIComponent(demande);
+const lien = document.getElementById("chat");
+function preparer(message) {
+  if (message) document.getElementById("resume").textContent = "Message de l'alerte : " + message;
+  const demande = "Rédige une procédure courte : que faire quand l'alerte de supervision « " + nom + " » se déclenche" +
+    (message ? " (message : « " + message + " »)" : "") +
+    ". Écris « À compléter : » pour ce que tu ne sais pas. Mets « alertes: [" + nom + "] » dans l'en-tête du document.";
+  lien.href = location.origin.replace("://docs.", "://chat.") + "/?models=hibou&q=" + encodeURIComponent(demande);
+}
+preparer(resume);
+// Message de la règle (alertes.json, écrit par Hibou sur forge) : contexte pour la rédaction.
+fetch("/alertes.json").then(r => r.ok ? r.json() : {}).then(d => { if (!resume && d[nom]) preparer(d[nom]); }).catch(() => {});
 </script></body></html>
 """
 

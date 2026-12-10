@@ -4598,6 +4598,10 @@ docs.$DOMAINE {
 			not file {path}/index.html
 		}
 		rewrite @alerte_sans_page /alertes/index.html
+		handle /alertes.json {
+			root * /srv/charte
+			file_server
+		}
 		file_server
 	}
 }
@@ -4887,6 +4891,19 @@ EOF
   minuterie documentation hibou-inventaire inventaire_vivant
   minuterie documentation hibou-import import_documents_installer
   minuterie documentation hibou-questions questions_frequentes_installer
+  # Alerte → procédure : message de chaque règle d'alerte, lu par la page docs/alertes/ (servi par Caddy, /alertes.json).
+  if [[ -f /srv/supervision/prometheus/regles.yml ]]; then
+    python3 -I - /srv/supervision/prometheus/regles.yml > /srv/hibou/charte/caddy/alertes.json <<'PYA' || true
+import json, re, sys
+t = open(sys.argv[1], encoding="utf-8").read()
+r = {}
+for nom, bloc in re.findall(r"- alert: (\w+)(.*?)(?=\n\s*- alert: |\Z)", t, flags=re.S):
+    m = re.search(r'resume: "((?:[^"\\]|\\.)*)"', bloc)
+    if m:
+        r[nom] = re.sub(r"\s+", " ", re.sub(r"\{\{.*?\}\}", "…", m.group(1).replace('\\"', '"'))).strip()
+print(json.dumps(r, ensure_ascii=False))
+PYA
+  fi
   if composant partage; then partage_installer "$b"
   elif systemctl is-enabled --quiet smbd 2>/dev/null; then
     systemctl disable --now smbd >/dev/null 2>&1 || true; runner_volumes; note "Partage réseau arrêté (composant « partage » décoché)."
@@ -8578,6 +8595,8 @@ for texte, attendu in [("Dans quel dépôt et quel fichier se trouve le test de 
                       ("Comment vérifier que la sauvegarde nocturne de forge a bien réussi ?", False),
                       ("Résume en deux phrases : le code de la route a changé.", False)]:
     assert g.demande_recherche(texte) == attendu, texte
+r = "Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n\n## Objet\n"
+assert "alertes: [Disque]\n---" in g.ajouter_alertes("Mets « alertes: [Disque] » dans l’en-tête.", r) and g.ajouter_alertes("rien", r) == r
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
 import importlib.util, sys

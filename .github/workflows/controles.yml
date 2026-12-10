@@ -31,6 +31,6 @@ jobs:
           bash -c 'source <(sed -n "/^source_priorite() {/,/^}/p" hibou); source_priorite' | HIBOU_AUTOTEST=1 python3 -
       - name: Cohérence des réglages (hibou autotest)
         run: |
-          # Modules de l’outil d’icônes (livrés par le bundle en production), pour que l’autotest essaie aussi la vectorisation.
-          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q numpy pillow 'vtracer>=1,<2'
+          # Modules de l’outil d’icônes (livrés par le bundle en production), pour que l’autotest essaie aussi la vectorisation. requests : import en masse.
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q numpy pillow 'vtracer>=1,<2' requests
           PATH="/tmp/v/bin:$PATH" NO_COLOR=1 ./hibou autotest

@@ -2,6 +2,22 @@
 
 _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (à jour de `main`)._
 
+## 0.15.0 en cours (mise à jour du 10/12/2026, fin de soirée)
+
+Branche `developpement-0.15.0`, poussée. Fait, autotest vert, essayé sur le banc : N64 maintenance annoncée, N65 clavier
+AZERTY, N66 usage par équipe (Grafana, seuil 3, aucun nom), N67 consommation électrique (cartes ; serveurs par Redfish en
+lecture seule, jamais de bridage), N68 « Pour toi » sur l’accueil (tickets, PR à relire, documents ; jeton oauth2-proxy
+ajouté par Caddy, trois lectures GET seulement), B150 à B153. Détail : `docs/journal-corrections.md`, section
+« Exploitation et confort (0.15.0) ».
+
+Reste avant publication :
+1. Lecture Redfish réelle sur un serveur avec carte d’administration (N67 : seul l’autotest avec une fausse carte la couvre).
+2. Essai complet (`hibou essai`) après `mettre-a-jour` forge, doc et dev ; captures de la galerie 0.15.0.
+3. Note de version `docs/notes-de-version/v0.15.0.md`, README, PDF du manuel, puis publication (fusion `--no-ff`, tag signé,
+   archive signée, page 0.14.0 retirée).
+4. Piste N68 : le jeton Forgejo vit une heure ; au-delà, la section propose de se reconnecter (envisager le
+   rafraîchissement par oauth2-proxy, `OAUTH2_PROXY_COOKIE_REFRESH`).
+
 ## Où on en est en une phrase
 
 La **0.14.0 est publiée** : tag signé `v0.14.0`, fusion `--no-ff` sur `main`, archive signée, page de version GitHub,

@@ -242,9 +242,25 @@ jobs:
       - name: Construire le site
         working-directory: depot
         run: mkdocs build --strict -d ../site
+      # Alerte → procédure (0.14.0) : /alertes/<NomAlerte>/ mène à la page qui déclare l'alerte, sinon propose de la rédiger.
+      - name: Pages des alertes
+        working-directory: depot
+        run: python3 outils/alertes.py ../site
       - name: Publier
         if: github.event_name == 'push'
         run: rsync -a --delete site/ /publication/
+      # Partage réseau (composant « partage ») : copie lisible sans serveur (liens vers des fichiers, recherche hors ligne)
+      # et sources Markdown. Sans le volume /partage, rien à faire.
+      - name: Copie hors ligne pour le partage réseau
+        if: github.event_name == 'push'
+        working-directory: depot
+        run: |
+          [ -d /partage ] || { echo "Pas de partage réseau sur cette forge."; exit 0; }
+          { echo 'INHERIT: mkdocs.yml'; echo 'use_directory_urls: false'; echo 'plugins:'; echo '  - search: { lang: fr }'; echo '  - offline'; } > mkdocs-partage.yml
+          mkdocs build -f mkdocs-partage.yml -d ../hors-ligne
+          python3 outils/hors_ligne.py ../hors-ligne
+          rsync -a --delete ../hors-ligne/ /partage/site/
+          rsync -a --delete --exclude 'assets/' docs/ /partage/markdown/
       - name: Mettre à jour la base de connaissances du chat
         if: github.event_name == 'push'
         working-directory: depot
@@ -303,7 +319,7 @@ GABARITS = {tid: {"titre": titre, "public": DESTINATAIRES.get(public, "les " + p
 OUTIL_GABARITS = '''"""
 title: Gabarits de la documentation
 author: Hibou
-version: 1.1.0
+version: 1.2.0
 description: Donne à l’assistant Hibou le gabarit d’un type de document (procédure, fiche technique, guide, architecture, décision) et ses règles d’écriture.
 """
 # Fichier généré par generer-amorces.py depuis hibou-docs/templates : ne pas modifier à la main.
@@ -320,8 +336,25 @@ def normaliser(texte: str) -> str:
     return "-".join(t.split())
 
 
+async def en_direct(cle: str):
+    """Gabarit de hibou-docs (templates/<type>.md) lu au moment de la demande (0.14.0) : une modification fusionnée sert tout
+    de suite, sans mise à jour de forge. None si hibou-docs ne répond pas : le gabarit embarqué sert alors."""
+    try:
+        import base64, inspect, requests
+        from open_webui.models.tools import Tools as OutilsOWUI
+        v = OutilsOWUI.get_tool_valves_by_id("publier_forgejo")
+        v = (await v if inspect.isawaitable(v) else v) or {}
+        if not v.get("jeton"):
+            return None
+        r = requests.get(f"{v.get('forgejo_url', '').rstrip('/')}/api/v1/repos/{v.get('depot', 'hibou/hibou-docs')}/contents/templates/{cle}.md",
+                         headers={"Authorization": f"token {v['jeton']}"}, timeout=10)
+        return base64.b64decode(r.json().get("content") or "").decode() or None if r.ok else None
+    except Exception:  # noqa: BLE001 — hors d'Open WebUI (autotest) ou forge injoignable
+        return None
+
+
 class Tools:
-    def gabarit(self, type_document: str) -> str:
+    async def gabarit(self, type_document: str) -> str:
         """
         Donne le gabarit à suivre pour rédiger ou reprendre un document de la documentation, avec ses règles et son dossier de publication.
         :param type_document: procedure, fiche-technique, guide-utilisateur, architecture ou decision.
@@ -334,7 +367,7 @@ class Tools:
         # {{CURRENT_DATE}} n'est remplacé par Open WebUI que dans les consignes système : ici, la date est écrite en clair, et déjà
         # dans l'en-tête du gabarit (le modèle oubliait la ligne ou inventait la date, 0.11.1).
         jour = datetime.date.today().isoformat()
-        template = g["template"].replace("\\ntitre: ", f"\\ndate: {jour}\\ntitre: ", 1)
+        template = ((await en_direct(cle)) or g["template"]).replace("\\ntitre: ", f"\\ndate: {jour}\\ntitre: ", 1)
         return (f"Gabarit « {g['titre']} » (pour {g['public']}).\\n\\n" + REGLES.replace("{dossier}", g["dossier"])
                 + f"\\nGabarit « {g['titre']} » :\\n\\n{template}").replace("{{CURRENT_DATE}}", jour)
 ''' % (json.dumps(GABARITS, ensure_ascii=False), REGLES)
@@ -345,7 +378,7 @@ ecrire("open-webui/publier_forgejo.py", '''
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.4.2
+version: 0.4.3
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
 import base64, datetime, re
@@ -404,7 +437,48 @@ def normaliser(md: str) -> str:
             # Hors code en ligne : les segments entre accents graves restent tels quels.
             l = "`".join(p if k % 2 else URL_NUE.sub(lambda u: f"<{u.group(0)}>", p) for k, p in enumerate(l.split("`")))
         sortie.append(l)
-    return "\\n".join(sortie).rstrip("\\n") + "\\n"
+    return espacer("\\n".join(sortie)).rstrip("\\n") + "\\n"
+
+
+def espacer(md: str) -> str:
+    """Titres et listes au goût de markdownlint (0.14.0) : puce « - » suivie d'un espace (MD004, MD030), sous-liste à puces
+    indentée de 2 (MD007), lignes vides autour des titres (MD022) et des listes (MD032). Hors blocs de code et tableaux."""
+    sortie, dans_bloc, prec_liste = [], False, False
+    puce = re.compile(r"^(\\s*)([*+-]|\\d+[.)])\\s+(?=\\S)")
+    for l in md.split("\\n"):
+        if re.match(r"^\\s*(`{3,}|~{3,})", l):
+            dans_bloc = not dans_bloc
+            sortie.append(l); prec_liste = False
+            continue
+        if dans_bloc:
+            sortie.append(l); continue
+        m = puce.match(l)
+        if m and not re.match(r"^\\s*[*+-]\\s*[*+-]\\s*[*+-]\\s*$", l):   # pas une ligne de séparation « * * * »
+            retrait, marque = m.group(1), m.group(2)
+            if marque in "*+":
+                marque = "-"
+            if marque == "-" and len(retrait) >= 4 and len(retrait) % 4 == 0 and not (sortie and re.match(r"^\\s*\\d+[.)] ", next(
+                    (x for x in reversed(sortie) if x.strip() and len(x) - len(x.lstrip()) < len(retrait)), ""))):
+                retrait = " " * (len(retrait) // 2)   # sous-liste d'une liste à puces : 4 → 2
+            if not prec_liste and sortie and sortie[-1].strip() and not sortie[-1].startswith((" ", "\\t")):
+                sortie.append("")
+            sortie.append(f"{retrait}{marque} " + l[m.end():]); prec_liste = True
+            continue
+        if re.match(r"^#{1,6}\\s", l):
+            if sortie and sortie[-1].strip():
+                sortie.append("")
+            sortie.append(l); sortie.append(""); prec_liste = False
+            continue
+        if prec_liste and l.strip() and not l.startswith((" ", "\\t")):
+            sortie.append("")   # fin de liste sans ligne vide
+        if not l.strip():
+            prec_liste = False   # la ligne vide ferme déjà la liste
+            if sortie and not sortie[-1].strip():
+                continue   # une seule ligne vide de suite (MD012)
+        sortie.append(l)
+        if l.strip():
+            prec_liste = prec_liste and l.startswith((" ", "\\t"))
+    return "\\n".join(sortie)
 
 
 class Tools:

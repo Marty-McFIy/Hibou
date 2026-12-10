@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.5.1
+version: 0.6.0
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (banc, 0.10.0) : il annonçait
@@ -125,7 +125,25 @@ def texte_de(message: dict) -> str:
     return c or ""
 
 
+def ajouter_alertes(demande: str, reponse: str) -> str:
+    """Alerte → procédure (0.14.0) : la demande impose « alertes: [Nom] » ; ligne ajoutée à l'en-tête « modele: » de la
+    réponse si le modèle l'a oubliée. Fonction pure."""
+    m = re.search(r"alertes:\s*\[([A-Za-z][A-Za-z0-9_]*)\]", demande or "")
+    e = re.search(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", reponse or "", flags=re.S | re.M)
+    if not m or not e or re.search(r"^alertes:", e.group(0), flags=re.M):
+        return reponse
+    fin = e.end() - 3
+    return reponse[:fin] + f"alertes: [{m.group(1)}]\n" + reponse[fin:]
+
+
 class Filter:
+    def outlet(self, body: dict, __user__: dict = None) -> dict:
+        messages = body.get("messages") or []
+        demande = next((texte_de(m) for m in reversed(messages) if m.get("role") == "user"), "")
+        if messages and messages[-1].get("role") == "assistant" and "alertes:" in demande:
+            messages[-1]["content"] = ajouter_alertes(demande, messages[-1].get("content") or "")
+        return body
+
     async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
         messages = body.get("messages") or []
         dernier = next((m for m in reversed(messages) if m.get("role") == "user"), None)

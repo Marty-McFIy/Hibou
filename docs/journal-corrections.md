@@ -1970,3 +1970,18 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   Rendu impossible : le schéma reste en code, l’export ne casse pas.
 - Autotest : schéma reconnu, image insérée, repli en code.
 - Reste : essai au banc avec un vrai schéma.
+
+### N74 — Plusieurs comptes d’un coup
+- Demande du propriétaire : créer plusieurs comptes en une fois.
+- `hibou comptes importer <fichier>` (et le menu) : une ligne `identifiant;courriel;équipes[;mot de passe]`, export CSV d’un
+  tableur accepté (fins de ligne Windows, en-tête, guillemets). Tout est vérifié avant d’ajouter ; mots de passe absents tirés
+  au sort dans `/root/hibou-comptes-nouveaux.txt` (600). Une seule application à la fin.
+- Vérifié hors banc : fichier valide (en-tête, `"doc,dev"`, CRLF, personne retirée réadmise) et identifiant refusé.
+
+### N75 — OpenCode sur les postes, personnalisé dans Forgejo
+- Demande du propriétaire : un paquet d’installation OpenCode Windows et Linux avec le certificat et la clé de chacun, dans forge.
+- Bundle : `extra/postes/` (OpenCode Windows et Linux de la version de l’image, connecteur préchargé), sans secret, servi
+  par la page d’accueil (`/postes/`).
+- Forgejo : dépôt privé `poste-opencode` pour chaque personne de l’équipe dev (configuration de son instance avec l’adresse
+  publique du serveur dev et sa clé, certificat, installateurs ASCII pour PowerShell 5, mode d’emploi), mis à jour par commit.
+- Reste : essai au banc sur un poste Windows et un Linux.

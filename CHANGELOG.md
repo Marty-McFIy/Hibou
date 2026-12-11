@@ -9,6 +9,8 @@ Détail et preuves : `docs/journal-corrections.md` (N70 et suivants). Paquets et
 - **Chartes d’entreprise** appliquées à la demande aux exports Word, PDF et PowerPoint (N71, #44, en cours).
 - **Consignes** : les modèles savent que le réseau est isolé, plus de téléchargement proposé (N72, #46).
 - **Schémas Mermaid** rendus en images dans les exports Word, PDF et PowerPoint (N73, #45).
+- **Comptes** : plusieurs personnes ajoutées d’un coup depuis un fichier ou un CSV (N74).
+- **OpenCode sur les postes** : dépôt privé `poste-opencode` par personne dans Forgejo, installateurs Windows et Linux, clé et certificat compris (N75).
 
 ## 0.15.0 — 11/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N64 à N69, B150 à B153). Exploitation et confort.

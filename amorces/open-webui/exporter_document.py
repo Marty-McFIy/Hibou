@@ -1,7 +1,7 @@
 """
 title: Exporter un document
 author: Hibou
-version: 0.6.2
+version: 0.6.3
 description: Crée un fichier Word, PDF, PowerPoint, Excel ou Markdown à partir du texte rédigé et le propose au téléchargement dans le chat.
 """
 # Hors ligne : python-docx, python-pptx et openpyxl sont dans l’image d’Open WebUI ; fpdf2 (PDF) est livré
@@ -529,14 +529,14 @@ def en_pdf(titre, md):
             continue
     pdf.set_font("Titre", "", 24)
     pdf.set_text_color(*NUIT)
-    pdf.multi_cell(0, 11, titre, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 11, titre, align="L", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
     for genre, v in blocs_rendus(md, titre):
         pdf.set_text_color(*NUIT)
         if genre == "titre":
             pdf.ln(3)
             pdf.set_font("Titre", "", {1: 18, 2: 15, 3: 13}.get(v[0], 12))
-            pdf.multi_cell(0, 8, brut(v[1]), new_x="LMARGIN", new_y="NEXT")
+            pdf.multi_cell(0, 8, brut(v[1]), align="L", new_x="LMARGIN", new_y="NEXT")
             pdf.ln(1)
         elif genre in ("texte", "puce", "numero"):
             pdf.set_font("Texte", "", 11)

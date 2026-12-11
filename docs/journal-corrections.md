@@ -2010,3 +2010,15 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   déjà dans main n'est plus remplacé par la proposition si l'archive n'en a pas.
 - Question SSH depuis Windows : plus de PuTTY, mais WinSCP et MobaXterm cités, et « Hibou · Code » vouvoyait. Consigne : aucun
   logiciel absent cité (scp et sftp intégrés), tutoiement toujours.
+
+### B157 — Essai au banc des nouveautés 0.16.0 : cinq reprises
+- N75 : seul le premier membre de l’équipe dev avait son dépôt `poste-opencode` (git et curl lisaient la liste de la boucle sur
+  l’entrée standard). Liste lue sur le descripteur 3.
+- N74 : la configuration OpenCode (avec la clé) d’une personne retirée restait dans `/srv/hibou/opencode`. Effacée désormais.
+- N76 : `forgejo-pr` prenait le nom du dossier comme nom de dépôt (404 sur un clone renommé) et annonçait quand même une PR
+  avec un ancien fichier. Nom tiré de `origin`, arrêt avec message si Forgejo refuse. Arrive avec l’image OpenCode reconstruite.
+- N72 : citer les logiciels à éviter les faisait citer (« Hibou · Code » proposait WSL, PuTTY, MobaXterm). Consigne réécrite sans
+  aucun nom : client OpenSSH intégré à Windows, sans WSL ni autre logiciel, seulement des outils présents.
+- PDF : titres justifiés (grands blancs) ; alignés à gauche.
+- Validé au banc : redépôt « déjà à jour », titre sous le logo, schémas en image dans les trois formats, comptes en lot puis
+  retrait, paquet Linux installé dans un conteneur propre (« opencode run » répond), fusion seule après approbation et CI verte.

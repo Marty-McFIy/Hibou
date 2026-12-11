@@ -8531,6 +8531,13 @@ amorcer_open_webui() {  # bundle jeton_redac
     || curl -fsS "${h[@]}" "$u/functions/id/importer_drawio/update" -d "$fn_d" >/dev/null || return 1
   etat_d=$(curl -fsS "${h[@]}" "$u/functions/id/importer_drawio")
   [[ "$(jq -r .is_active <<< "$etat_d")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/importer_drawio/toggle" >/dev/null || return 1
+  # Archives .zip (0.16.0, #42) : ouvertes côté serveur, fichiers texte transmis au modèle, le reste listé.
+  local fn_z etat_z; fn_z=$(jq -n --rawfile c "$1/amorces/open-webui/lire_zip.py" \
+    '{id:"lire_zip",name:"Lire une archive .zip",content:$c,meta:{description:"Ouvre une archive .zip jointe et transmet ses fichiers texte."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_z" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/lire_zip/update" -d "$fn_z" >/dev/null || return 1
+  etat_z=$(curl -fsS "${h[@]}" "$u/functions/id/lire_zip")
+  [[ "$(jq -r .is_active <<< "$etat_z")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/lire_zip/toggle" >/dev/null || return 1
   local fn_g etat_g; fn_g=$(jq -n --rawfile c "$1/amorces/open-webui/gabarit_auto.py" \
     '{id:"gabarit_auto",name:"Gabarit automatique",content:$c,meta:{description:"Joint le gabarit quand on demande de rédiger un document."}}')
   curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_g" >/dev/null 2>&1 \
@@ -8567,7 +8574,7 @@ Selon la demande :
 - Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
   jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
     meta:{description:"L’assistant de l’équipe : rédige et publie la documentation, répond avec ses sources, exporte des fichiers.",
-      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["importer_drawio","gabarit_auto"],capabilities:{citations:true},
+      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["lire_zip","importer_drawio","gabarit_auto"],capabilities:{citations:true},
       suggestion_prompts:null},
     params:{system:$s,temperature:0.3,function_calling:"native"},is_active:true}' | modele_owui || return 1
   # Modèle par défaut et premier de la liste (réglage gardé en base : la variable DEFAULT_MODELS ne vaut que pour une base neuve).
@@ -9036,6 +9043,26 @@ m = d.mermaid(p)
 assert m.index('subgraph n1["VLAN 10"]') < m.index('subgraph n2["Cluster"]') < m.index('"pve-01"') and '-->|"SMB"|' in m, m
 assert d.est_drawio("si.drawio") and d.est_drawio("x.xml", "<mxfile>") and not d.est_drawio("x.xml", "<note/>")
 print("draw.io : autotest réussi")
+PY
+  # Archives .zip (0.16.0) : texte lu (UTF-8 et Windows), chemins « .. », binaire, sous-archive, trop gros, fichiers système.
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/lire_zip.py" <<'PY' || erreur "Archives .zip : contenu mal lu ou garde-fou absent."
+import importlib.util, io, sys, zipfile
+s = importlib.util.spec_from_file_location("z", sys.argv[1]); z = importlib.util.module_from_spec(s); s.loader.exec_module(z)
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as a:
+    a.writestr("doc/notes.md", "# Titre"); a.writestr("../x.txt", "x"); a.writestr("/etc/y", "y"); a.writestr("i.png", b"\x89PNG\x00")
+    a.writestr("Thumbs.db", "x"); a.writestr("s.zip", "x"); a.writestr("g.txt", "a" * (z.MAX_FICHIER + 1))
+    a.writestr("w.txt", "caf\xe9".encode("cp1252"))
+lus, ec = z.lire(b.getvalue())
+assert lus == [("doc/notes.md", "# Titre"), ("w.txt", "café")], lus
+assert dict(ec) == {"../x.txt": "chemin refusé", "/etc/y": "chemin refusé", "i.png": "pas du texte (à joindre seul)",
+                    "s.zip": "archive dans l'archive", "g.txt": "trop gros"}, ec
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as a:
+    for n in range(z.MAX_FICHIERS + 1): a.writestr(f"f{n}", "")
+assert z.lire(b.getvalue()) == ([], [("(archive)", f"plus de {z.MAX_FICHIERS} fichiers")])
+assert "Non lus" in z.consigne("a.zip", lus, ec) and "Non lus" not in z.consigne("a.zip", lus, [])
+print("archives .zip : autotest réussi")
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" <<'PY' || erreur "Gabarit automatique : demande mal reconnue."
 import importlib.util, sys

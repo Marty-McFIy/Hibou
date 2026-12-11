@@ -1929,3 +1929,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   Le reste demande toujours ; les refus (sudo, apt, push sur main, effacement de `.git`, lecture des secrets) sont placés
   après et l’emportent.
 - Vérifié : le programme jq produit une configuration valide, refus en fin de liste.
+
+## Paquets et fichiers (0.16.0)
+
+### N70 — Archives .zip jointes au chat (#42)
+- Demande du propriétaire : Open WebUI ne lisait pas un `.zip` joint.
+- Filtre `lire_zip` (avant draw.io et le gabarit) : l’archive est ouverte en mémoire ; chaque fichier texte ou code est joint à la
+  demande dans un bloc, le reste est listé avec sa raison (binaire, chiffré, sous-archive, trop gros, chemin refusé).
+  Plafonds : 500 fichiers, 2 Mo par fichier, 50 Mo décompressés, 200 000 caractères transmis. Fichiers système ignorés.
+- Autotest : texte UTF-8 et Windows, chemins `..` et absolus, binaire, sous-archive, taille réelle bornée, trop de fichiers.
+- Reste : import en masse d’un `.zip` dans `hibou-import` ; essai au navigateur sur le banc.

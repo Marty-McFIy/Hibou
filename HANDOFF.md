@@ -135,8 +135,8 @@ Voir aussi `CONTRIBUTING.md`, qui fait foi.
 - **Rien de propre à un site** dans le dépôt : pas d’adresse, de nom de machine, de domaine réel ni de compte réel. Aucun
   secret : remplacer par `***`.
 - **Chaque correction** entre au journal (`docs/journal-corrections.md` : symptôme, cause, correctif, preuve) et au CHANGELOG.
-  Numérotation : `N` pour une nouveauté ou un retour de production, `B` pour un bogue. Les prochains numéros libres sont **N64**
-  et **B150**.
+  Numérotation : `N` pour une nouveauté ou un retour de production, `B` pour un bogue. Les prochains numéros libres sont **N71**
+  et **B154**.
 - **Versions** : une mineure par lot, une seule page de version sur GitHub (supprimer la précédente, garder son tag), tag et
   archive signés (ed25519 + ML-DSA-87, `docs/signature.md`). La clé privée n’est pas dans le dépôt : seul le propriétaire
   peut signer.

@@ -1,7 +1,7 @@
 """
 title: Exporter un document
 author: Hibou
-version: 0.6.1
+version: 0.6.2
 description: Crée un fichier Word, PDF, PowerPoint, Excel ou Markdown à partir du texte rédigé et le propose au téléchargement dans le chat.
 """
 # Hors ligne : python-docx, python-pptx et openpyxl sont dans l’image d’Open WebUI ; fpdf2 (PDF) est livré
@@ -522,11 +522,11 @@ def en_pdf(titre, md):
     for cle in ("logo_pdf", "logo"):   # SVG avec du texte dans une police inconnue de fpdf : repli sur le logo d'origine
         try:
             if logo_charte(cle):
-                pdf.image(logo_charte(cle), x=160, y=8, w=35)
+                i = pdf.image(logo_charte(cle), x=160, y=8, w=35)
+                pdf.set_y(12 + getattr(i, "rendered_height", 22))   # titre sous le logo, pas dessous
             break
         except Exception:
             continue
-        pdf.set_y(30)
     pdf.set_font("Titre", "", 24)
     pdf.set_text_color(*NUIT)
     pdf.multi_cell(0, 11, titre, new_x="LMARGIN", new_y="NEXT")

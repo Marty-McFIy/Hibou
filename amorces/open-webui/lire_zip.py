@@ -1,13 +1,13 @@
 """
 title: Lire une archive .zip
 author: Hibou
-version: 0.2.1
+version: 0.2.2
 description: Une archive .zip jointe au chat est ouverte côté serveur : chaque fichier texte ou code est transmis à Hibou comme s'il avait été joint seul ; le reste est listé avec la raison. « Range cette charte » la dépose dans hibou-chartes par pull request.
 """
 # 0.16.0 (#42) : Open WebUI ne lit pas les .zip. Bibliothèque standard seulement ; lire() est pure et testée par l'autotest.
 # Garde-fous : archive, nombre de fichiers et taille décompressée plafonnés (bombe zip), chemins absolus ou « .. » refusés,
 # fichiers chiffrés et sous-archives écartés. Rien n'est écrit sur le disque.
-import base64, collections, inspect, io, re, unicodedata, zipfile
+import base64, hashlib, collections, inspect, io, re, unicodedata, zipfile
 
 MAX_FICHIERS = 500
 MAX_TOTAL = 50 * 1024 * 1024        # octets décompressés lus au plus, toute l'archive
@@ -193,6 +193,11 @@ class Filter:
         # Charte déjà dans main : mise à jour (sha du fichier), sinon création ; les anciens fichiers absents de l'archive restent.
         arbre = requests.get(f"{api}/git/trees/main?recursive=true&per_page=10000", headers=H, timeout=60)
         shas = {e["path"]: e["sha"] for e in (arbre.json().get("tree") or [])} if arbre.ok else {}
+        if not yaml_existant and f"{d}/charte.yaml" in shas:   # charte.yaml déjà relu dans main : gardé, pas remplacé par la proposition
+            fichiers.pop(f"{d}/charte.yaml")
+        blob = lambda o: hashlib.sha1(b"blob %d\0" % len(o) + o).hexdigest()   # sha git d'un fichier
+        if all(shas.get(k) == blob(o) for k, o in fichiers.items()):
+            return f"\n\n---\nConsigne de Hibou : la charte « {nom} » est déjà à jour dans Forgejo, rien à changer. Dis-le à la personne."
         r = requests.post(f"{api}/contents", headers=H, timeout=600, json={
             "branch": "main", "new_branch": branche, "message": f"Charte « {nom} » ({len(fichiers)} fichiers)",
             "files": [dict(operation="update", sha=shas[k], path=k, content=base64.b64encode(b).decode()) if k in shas

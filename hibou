@@ -4948,6 +4948,7 @@ EOF
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
   minuterie documentation hibou-import import_documents_installer
+  minuterie chat hibou-chartes chartes_installer
   minuterie documentation hibou-questions questions_frequentes_installer
   # Alerte → procédure : message de chaque règle d'alerte, lu par la page docs/alertes/ (servi par Caddy, /alertes.json).
   if [[ -f /srv/supervision/prometheus/regles.yml ]]; then
@@ -7581,6 +7582,70 @@ PYRECH
   fait "Recherche dans le code et les tickets pour l'assistant du chat."
 }
 
+chartes_installer() {  # 0.16.0 (#44) : dépôt hibou-chartes → /srv/hibou/modeles/chartes, lu par les exports
+  composant chat || return 0
+  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
+  [[ -f "$env" ]] || { note "Chartes : jeton de rédaction absent (inventaire vivant non installé)."; return 0; }
+  if ! api GET /repos/hibou/hibou-chartes >/dev/null 2>&1; then
+    api POST /orgs/hibou/repos '{"name":"hibou-chartes","private":true,"auto_init":true,"default_branch":"main","description":"Chartes graphiques de l’entreprise, appliquées à la demande aux exports Word, PDF et PowerPoint."}' >/dev/null \
+      || { note "Chartes : dépôt hibou-chartes non créé."; return 0; }
+    local lis sha; lis=$(base64 -w0 <<'MD'
+# Chartes graphiques
+
+Un dossier par charte, avec tous ses fichiers d'origine (logos, polices, règles, tous formats) et un fichier `charte.yaml` :
+
+```yaml
+nom: Mon entreprise
+couleurs: {principale: "#C8102E", sombre: "#1A1A1A", clair: "#F5F5F5"}
+polices: {titre: Montserrat, texte: Open Sans, titre_fichier: polices/Montserrat-Bold.ttf, texte_fichier: polices/OpenSans.ttf}
+logo: logos/logo.png        # PNG ou JPG pour Word et PowerPoint
+logo_pdf: logos/logo.svg    # facultatif, SVG ou PNG pour le PDF
+```
+
+Dans le chat : « exporte en Word avec la charte Mon entreprise ». Les changements fusionnés sur `main` servent sous 5 minutes.
+MD
+)
+    sha=$(api GET /repos/hibou/hibou-chartes/contents/README.md 2>/dev/null | jq -r '.sha // empty')
+    api PUT /repos/hibou/hibou-chartes/contents/README.md "$(jq -nc --arg c "$lis" --arg s "$sha" '{content:$c,message:"Mode d’emploi",sha:$s}')" >/dev/null 2>&1 || true
+  fi
+  api PUT /repos/hibou/hibou-chartes/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
+  cat > /usr/local/bin/hibou-chartes <<'SH'
+#!/bin/bash
+# Hibou : copie de hibou-chartes (main) dans /srv/hibou/modeles/chartes, remplacée d'un bloc ; rien si main n'a pas bougé.
+set -euo pipefail
+j=$(sed -n 's/^JETON=//p' /srv/hibou/inventaire.env)
+u=http://127.0.0.1:3000/api/v1/repos/hibou/hibou-chartes
+c=$(curl -fsS -H "Authorization: token $j" "$u/branches/main" | jq -r .commit.id)
+[ "$c" != "$(cat /srv/hibou/modeles/.chartes-commit 2>/dev/null)" ] || exit 0
+t=$(mktemp -d /srv/hibou/modeles/.chartes-XXXXXX); trap 'rm -rf "$t"' EXIT
+curl -fsS -H "Authorization: token $j" "$u/archive/$c.tar.gz" | tar -xz -C "$t" --strip-components=1 --no-same-owner --no-same-permissions
+chmod -R a+rX "$t"
+rm -rf /srv/hibou/modeles/chartes.ancien; [ ! -d /srv/hibou/modeles/chartes ] || mv /srv/hibou/modeles/chartes /srv/hibou/modeles/chartes.ancien
+mv "$t" /srv/hibou/modeles/chartes; rm -rf /srv/hibou/modeles/chartes.ancien
+echo "$c" > /srv/hibou/modeles/.chartes-commit
+SH
+  chmod 755 /usr/local/bin/hibou-chartes
+  cat > /etc/systemd/system/hibou-chartes.service <<'U'
+[Unit]
+Description=Hibou : chartes graphiques (hibou-chartes → exports)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n /run/hibou-chartes.lock /usr/local/bin/hibou-chartes
+U
+  cat > /etc/systemd/system/hibou-chartes.timer <<'U'
+[Unit]
+Description=Hibou : chartes graphiques toutes les 5 minutes
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-chartes.timer >/dev/null 2>&1
+  fait "Chartes : dépôt hibou-chartes, copié pour les exports toutes les 5 minutes."
+}
+
 import_documents_installer() {  # 0.14.0 : import en masse (dépôt hibou-import → une pull request par document dans hibou-docs)
   composant documentation || return 0
   local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
@@ -9075,6 +9140,19 @@ with zipfile.ZipFile(b, "w") as a:
     for n in range(z.MAX_FICHIERS + 1): a.writestr(f"f{n}", "")
 assert z.lire(b.getvalue()) == ([], [("(archive)", f"plus de {z.MAX_FICHIERS} fichiers")])
 assert "Non lus" in z.consigne("a.zip", lus, ec) and "Non lus" not in z.consigne("a.zip", lus, [])
+assert z.demande_charte("range cette charte", "charte_acme.zip") == "acme" and z.demande_charte("Ajoute la charte graphique ACME Industrie") == "ACME Industrie"
+assert z.demande_charte("résume ce zip") is None and z.dossier("ACME Industrie é") == "acme-industrie-e"
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as a:
+    a.writestr("ACME/logos/logo.png", b"\x89PNG"); a.writestr("ACME/logos/logo-blanc.png", b"x"); a.writestr("ACME/plan.dwg", b"\x00")
+    a.writestr("ACME/logos/logo.svg", b'<path fill="#C8102E"/><path fill="#C8102E"/><path fill="#1a1a1a"/><path fill="#ffffff"/>')
+    a.writestr("ACME/polices/Montserrat-Bold.ttf", b"x"); a.writestr("ACME/polices/OpenSans-Regular.ttf", b"x"); a.writestr("../x", "x")
+f, ec = z.fichiers_charte(b.getvalue())
+assert sorted(f)[0] == "logos/logo-blanc.png" and "plan.dwg" in f and ec == [("../x", "chemin refusé")], (sorted(f), ec)
+import yaml
+y = yaml.safe_load(z.proposer_charte(f, "ACME"))
+assert y["couleurs"] == {"principale": "#C8102E", "sombre": "#1A1A1A", "clair": "#FFFFFF"} and y["logo"] == "logos/logo.png", y
+assert y["logo_pdf"] == "logos/logo.svg" and y["polices"]["titre_fichier"] == "polices/Montserrat-Bold.ttf" and y["polices"]["texte"] == "OpenSans", y
 print("archives .zip : autotest réussi")
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" <<'PY' || erreur "Gabarit automatique : demande mal reconnue."

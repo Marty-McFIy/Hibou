@@ -1947,5 +1947,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   fichiers de police pour le PDF). `style: <nom de la charte>` rend le document avec ces jetons et le logo (en-tête Word,
   chaque diapositive, haut du PDF). Charte inconnue : la liste des chartes est rendue. Chemins hors du dossier refusés.
 - Vérifié hors banc : Word, PowerPoint et PDF générés avec une charte d’essai (logo, couleurs, polices dans les styles).
-- Reste : dépôt `hibou-chartes` dans Forgejo et sa copie sur forge ; rangement d’une charte depuis un `.zip` joint au chat
-  (pull request) ; lecture des règles (couleurs, polices) dans les fichiers de la charte ; essai au banc.
+- Dépôt `hibou-chartes` (privé, mode d’emploi) créé par `hibou mettre-a-jour forge` ; minuterie `hibou-chartes` : copie de
+  `main` dans `/srv/hibou/modeles/chartes` toutes les 5 minutes, remplacée d’un bloc, seulement si `main` a bougé.
+- Chat : un `.zip` joint avec « range cette charte » (ou « ajoute la charte <nom> ») est déposé tel quel dans `hibou-chartes`
+  par une pull request (tous formats, 300 Mo au plus, chemins `..` refusés), avec un `charte.yaml` proposé : logo PNG/JPG
+  (et SVG pour le PDF), couleur la plus présente dans les SVG, couleur sombre, polices `.ttf`/`.otf` fournies. Un
+  `charte.yaml` présent dans l’archive est gardé.
+- Autotest : demande reconnue, nom tiré du message ou de l’archive, fichiers gardés et chemins refusés, `charte.yaml` proposé.
+- Reste : essai au banc (dépôt, PR, fusion, export Word, PDF, PowerPoint avec la charte).

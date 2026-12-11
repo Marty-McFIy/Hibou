@@ -274,3 +274,11 @@ serveurs est un composant optionnel : sans carte d’administration joignable, s
 Les clés de signature restent sur le banc (`/root/.hibou-signature`), jamais dans les secrets GitHub. Une version se publie
 depuis le banc : fusion `--no-ff` sur `main`, tag signé, archive signée (ed25519 + ML-DSA-87) vérifiée, page précédente
 retirée, nouvelle page. Le workflow `publier` de la 0.15.0 est retiré en 0.16.0.
+
+## 12. 0.16.0 en cours (11/12/2026, après-midi)
+
+Branche `developpement-0.16.0` (main 0.15.0 fusionnée). Jalon GitHub 0.16.0 : #41 registres Forgejo, #42 .zip, #43 bundle
+partagé (emplacement à choisir par le propriétaire), #44 chartes d’entreprise. Fait, autotest vert hors banc : N70 (.zip
+dans le chat, filtre `lire_zip`), N71 (chartes : `exporter_document` 0.5.0, dépôt `hibou-chartes` et minuterie
+`hibou-chartes`, « range cette charte » depuis un .zip). Reste : essai au banc (zip, charte, trois exports, `hibou essai`),
+.zip dans l’import en masse, #41, #43. Prochains numéros : N72, B154.

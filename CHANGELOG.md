@@ -7,7 +7,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 Détail et preuves : `docs/journal-corrections.md` (N70 et suivants). Paquets et fichiers.
 - **Archives .zip** jointes au chat : fichiers texte lus, le reste listé avec sa raison, garde-fous contre les archives piégées (N70, #42).
 
-## 0.15.0 — en cours
+## 0.15.0 — 11/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N64 à N69, B150 à B153). Exploitation et confort.
 - **Maintenance annoncée** : bannière dans le chat et notification ntfy, d’office pendant `hibou mettre-a-jour`, ou à la main
   avec `hibou maintenance annoncer` (N64).

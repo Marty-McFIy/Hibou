@@ -1,7 +1,7 @@
 """
 title: Exporter un document
 author: Hibou
-version: 0.5.0
+version: 0.6.0
 description: Crée un fichier Word, PDF, PowerPoint, Excel ou Markdown à partir du texte rédigé et le propose au téléchargement dans le chat.
 """
 # Hors ligne : python-docx, python-pptx et openpyxl sont dans l’image d’Open WebUI ; fpdf2 (PDF) est livré
@@ -151,7 +151,8 @@ def blocs(md: str, titre: str = ""):
             j = i + 1
             while j < len(lignes) and not re.match(r"^\s*(`{3,}|~{3,})\s*$", lignes[j]):
                 j += 1
-            yield ("code", "\n".join(lignes[i + 1:j]))
+            langue = l.strip().lstrip("`~").strip().lower()
+            yield ("schema" if langue == "mermaid" else "code", "\n".join(lignes[i + 1:j]))
             i = j + 1
             continue
         if l.lstrip().startswith("|"):
@@ -204,6 +205,31 @@ def entete(md: str) -> dict:
     """Champs de l’en-tête YAML d’un document Hibou (modele, titre, reference, version, valideur…). Fonction pure."""
     m = re.match(r"\s*---\s*\n(.*?)\n---", md, flags=re.S)
     return {k.strip().lower(): v.strip().strip("\"'") for k, v in re.findall(r"^([A-Za-z_]+):\s*(.*)$", m.group(1), flags=re.M)} if m else {}
+
+
+RENDU_SCHEMAS = "http://rendu-schemas:8090/png"   # 0.16.0 (#45) : mermaid-cli de docs-builder, sur forge, hors ligne
+
+
+def schema_png(source: str) -> bytes:
+    """Image PNG d'un schéma Mermaid, ou b"" si le rendu échoue (le schéma reste alors en code)."""
+    import urllib.request
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(RENDU_SCHEMAS, data=source.encode(), method="POST"), timeout=60)
+        png = r.read()
+        return png if png.startswith(b"\x89PNG") else b""
+    except Exception:  # noqa: BLE001
+        return b""
+
+
+def blocs_rendus(md: str, titre: str = "", rendu=None):
+    """blocs(), avec chaque schéma Mermaid devenu ("image", png) ; rendu impossible : ("code", source)."""
+    rendu = rendu or schema_png
+    for genre, v in blocs(md, titre):
+        if genre == "schema":
+            png = rendu(v)
+            yield ("image", png) if png else ("code", v)
+        else:
+            yield genre, v
 
 
 def valeurs_modele(titre: str, md: str, auteur: str = "", aujourd_hui=None) -> dict:
@@ -274,7 +300,7 @@ def remplir_docx(chemin, titre, md, valeurs):
             r.bold = gras or None
             if mono:
                 r.font.name = doc.styles[code].font.name if code else CODE
-    morceaux = list(blocs(md, titre))
+    morceaux = list(blocs_rendus(md, titre))
     # Sections en « ## » sous le titre du document (déjà sur la page de garde) : remontées en Titre 1.
     haut = min((v[0] for g, v in morceaux if g == "titre"), default=1)
     for genre, v in morceaux:
@@ -288,6 +314,10 @@ def remplir_docx(chemin, titre, md, valeurs):
                 p = doc.add_paragraph(ligne, style=code or "Normal")
                 avant(p._p)
             p = doc.add_paragraph()
+        elif genre == "image":
+            from docx.shared import Cm
+            p = doc.add_paragraph()
+            p.add_run().add_picture(io.BytesIO(v), width=Cm(16))
         elif genre == "tableau" and v:
             n = max(len(r) for r in v)
             t = doc.add_table(rows=len(v), cols=n)
@@ -316,6 +346,18 @@ def remplir_docx(chemin, titre, md, valeurs):
     return sortie.getvalue()
 
 
+def image_diapo(prs, d, png):
+    """Image centrée sous le titre, à la plus grande taille qui tient. Zones de texte vides retirées."""
+    from pptx.util import Emu
+    from PIL import Image
+    for ph in list(d.placeholders)[1:]:
+        ph._element.getparent().remove(ph._element)
+    l, h = Image.open(io.BytesIO(png)).size
+    haut = Emu(int(prs.slide_height * 0.22)); dispo_l, dispo_h = int(prs.slide_width * 0.9), int(prs.slide_height * 0.72)
+    k = min(dispo_l / l, dispo_h / h)
+    d.shapes.add_picture(io.BytesIO(png), Emu(int((prs.slide_width - l * k) / 2)), haut, Emu(int(l * k)), Emu(int(h * k)))
+
+
 def remplir_pptx(chemin, titre, md, valeurs):
     """Contrat des modèles PowerPoint : diapositives d’exemple retirées, « Titre » puis « Titre et contenu » par titre de niveau 1 ou 2."""
     from pptx import Presentation
@@ -334,7 +376,7 @@ def remplir_pptx(chemin, titre, md, valeurs):
     if len(d.placeholders) > 1:
         d.placeholders[1].text = " · ".join(x for x in (valeurs.get("SOUS_TITRE"), valeurs.get("DATE")) if x)
     sections, courante = [], None
-    for genre, v in blocs(md, titre):
+    for genre, v in blocs_rendus(md, titre):
         if genre == "titre" and v[0] <= 2:
             courante = [brut(v[1]), []]
             sections.append(courante)
@@ -343,9 +385,17 @@ def remplir_pptx(chemin, titre, md, valeurs):
             courante = [titre, []]
             sections.append(courante)
         courante[1].append((genre, v))
+    eclatees = []   # un schéma : sa propre diapositive, après celle de sa section
+    for nom, contenu in sections:
+        eclatees.append([nom, [(g, v) for g, v in contenu if g != "image"]])
+        eclatees += [[nom, [("image_seule", v)]] for g, v in contenu if g == "image"]
+    sections = eclatees
     for nom, contenu in sections:
         d = prs.slides.add_slide(contenu_l)
         d.shapes.title.text = nom
+        if contenu and contenu[0][0] == "image_seule":
+            image_diapo(prs, d, contenu[0][1])
+            continue
         corps = d.placeholders[1] if len(d.placeholders) > 1 else None
         if corps is None:
             continue
@@ -414,7 +464,7 @@ def en_docx(titre, md):
         from docx.shared import Cm
         doc.sections[0].header.paragraphs[0].add_run().add_picture(logo_charte(), height=Cm(1.5))
     doc.add_heading(titre, 0)
-    for genre, v in blocs(md, titre):
+    for genre, v in blocs_rendus(md, titre):
         if genre == "titre":
             doc.add_heading(brut(v[1]), min(v[0], 4))
         elif genre in ("texte", "puce", "numero"):
@@ -424,6 +474,9 @@ def en_docx(titre, md):
                 r.bold = gras
                 if code:
                     r.font.name = CODE
+        elif genre == "image":
+            from docx.shared import Cm
+            doc.add_paragraph().add_run().add_picture(io.BytesIO(v), width=Cm(16))
         elif genre == "code":  # terminal : nuit, texte brume
             p = doc.add_paragraph()
             fond(p._p, NUIT)
@@ -473,7 +526,7 @@ def en_pdf(titre, md):
     pdf.set_text_color(*NUIT)
     pdf.multi_cell(0, 11, titre, new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
-    for genre, v in blocs(md, titre):
+    for genre, v in blocs_rendus(md, titre):
         pdf.set_text_color(*NUIT)
         if genre == "titre":
             pdf.ln(3)
@@ -488,6 +541,10 @@ def en_pdf(titre, md):
                 texte = ("• " if genre == "puce" else "") + texte
             pdf.multi_cell(0, 6, texte, markdown=True, new_x="LMARGIN", new_y="NEXT")
             pdf.ln(1)
+        elif genre == "image":
+            pdf.ln(2)
+            pdf.image(io.BytesIO(v), w=pdf.epw)
+            pdf.ln(2)
         elif genre == "code":  # terminal : nuit, texte brume
             pdf.set_font("Code", "", 9)
             pdf.set_fill_color(*NUIT)
@@ -538,9 +595,15 @@ def en_pptx(titre, md):
         for r in sous.paragraphs[0].runs:
             r.font.name, r.font.color.rgb = TEXTE, RGBColor(*PIERRE)
     corps = None
-    for genre, v in blocs(md, titre):
+    section = titre
+    for genre, v in blocs_rendus(md, titre):
         if genre == "titre" and v[0] <= 2:
-            corps = diapo(1, brut(v[1]))
+            corps = diapo(1, brut(v[1])); section = brut(v[1])
+            continue
+        if genre == "image":   # schéma : sa propre diapositive
+            diapo(1, section)
+            image_diapo(pres, pres.slides[-1], v)
+            corps = None
             continue
         if corps is None:
             corps = diapo(1, titre)
@@ -566,7 +629,7 @@ def en_xlsx(titre, md):
     wb.remove(wb.active)
     tableaux = [v for g, v in blocs(md) if g == "tableau" and v]
     if not tableaux:  # pas de tableau : une ligne par paragraphe
-        tableaux = [[[brut(v if isinstance(v, str) else v[1])] for g, v in blocs(md) if g != "code"]]
+        tableaux = [[[brut(v if isinstance(v, str) else v[1])] for g, v in blocs(md) if g not in ("code", "schema")]]
     for k, rangs in enumerate(tableaux, 1):
         # Nom d’onglet : 31 caractères au plus, sans : / \\ ? * [ ] (refusés par Excel, openpyxl lève une erreur).
         onglet = re.sub(r"[\[\]:*?/\\]", " ", titre).strip()[:31].strip() or "Hibou"

@@ -1962,3 +1962,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   isolé voulu, jamais de téléchargement ni de lien externe, outils déjà là (PowerShell et `ssh` intégré à Windows, jamais
   PuTTY), miroirs pip, npm et conteneurs de Forgejo, sinon l’administrateur fait entrer l’outil par le bundle.
 - Reste : questions pièges dans l’évaluation des modèles ; essai au banc (« comment me connecter en SSH depuis Windows »).
+
+### N73 — Schémas Mermaid et images dans les exports (#45)
+- Retour du propriétaire : les documents rédigés ne gardaient que le texte, les schémas restaient en code.
+- `exporter_document` 0.6.0 : chaque bloc ```` ```mermaid ```` est rendu en PNG par le service interne `rendu-schemas`
+  (image `docs-builder`, `mmdc`, sans réseau) puis inséré dans Word, PDF et PowerPoint (diapositive dédiée), modèles compris.
+  Rendu impossible : le schéma reste en code, l’export ne casse pas.
+- Autotest : schéma reconnu, image insérée, repli en code.
+- Reste : essai au banc avec un vrai schéma.

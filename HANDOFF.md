@@ -281,4 +281,4 @@ Branche `developpement-0.16.0` (main 0.15.0 fusionnée). Jalon GitHub 0.16.0 : #
 partagé (emplacement à choisir par le propriétaire), #44 chartes d’entreprise. Fait, autotest vert hors banc : N70 (.zip
 dans le chat, filtre `lire_zip`), N71 (chartes : `exporter_document` 0.5.0, dépôt `hibou-chartes` et minuterie
 `hibou-chartes`, « range cette charte » depuis un .zip). Reste : essai au banc (zip, charte, trois exports, `hibou essai`),
-.zip dans l’import en masse, #41, #43. Prochains numéros : N73, B154.
+.zip dans l’import en masse, #41, #43. Prochains numéros : N74, B154.

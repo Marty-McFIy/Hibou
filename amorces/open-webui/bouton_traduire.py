@@ -1,7 +1,7 @@
 """
 title: Traduire la réponse
 author: Hibou
-version: 0.1.0
+version: 0.2.0
 description: Bouton sous chaque réponse du chat : traduction français ↔ anglais, Markdown, code et commandes gardés tels quels.
 """
 # 0.14.0. La langue est devinée (mots courants) ; le texte part par sections, le code (blocs et `code`), les adresses
@@ -92,7 +92,10 @@ def decouper(texte: str, taille: int = 6000) -> list:
 
 
 def mise_en_forme(cible: str, traduction: str) -> str:
-    """Bloc replié ajouté sous la réponse. Fonction pure."""
+    """Bloc replié ajouté sous la réponse. Fonction pure. 0.15.0 : l'en-tête du document (--- … ---) est mis dans un bloc
+    `yaml`, sinon le rendu Markdown lit ses lignes comme des titres soulignés (B151)."""
+    traduction = re.sub(r"^---\n((?:(?!^---$).)*?)^---$", lambda m: "```yaml\n---\n" + m.group(1) + "---\n```",
+                        traduction.strip(), count=1, flags=re.S | re.M)
     return f"\n\n<details>\n<summary>Traduction en {NOMS[cible]}</summary>\n\n{traduction.strip()}\n\n</details>"
 
 

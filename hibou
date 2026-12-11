@@ -5060,7 +5060,7 @@ importer_miroir() {  # bundle [forcer]
 # Réseau isolé (0.16.0, #46) : même règle pour le chat, Hibou · Code et OpenCode. Les modèles proposaient de télécharger
 # des logiciels (PuTTY, paquets depuis Internet) : impossible ici, et une fausse piste pour la personne.
 hors_ligne_consigne() {
-  echo "Le réseau de l’équipe est isolé d’Internet, c’est voulu. Ne propose jamais de télécharger quoi que ce soit (logiciel, paquet, image, mise à jour, modèle), ni d’ouvrir un site Internet, et ne donne aucun lien externe. Utilise ce qui existe ici : les outils déjà installés sur les postes et les serveurs (sous Windows 10 et 11 : PowerShell et la commande ssh intégrée, jamais PuTTY), les miroirs pip, npm et conteneurs de Forgejo (https://forge.$DOMAINE), la documentation interne. Si rien ne convient, dis que l’administrateur peut faire entrer l’outil par le bundle hors ligne, sans proposer de lien."
+  echo "Le réseau de l’équipe est isolé d’Internet, c’est voulu. Ne propose jamais de télécharger quoi que ce soit (logiciel, paquet, image, mise à jour, modèle), ni d’ouvrir un site Internet, et ne donne aucun lien externe. Utilise ce qui existe ici : les outils déjà installés sur les postes et les serveurs (sous Windows 10 et 11 : PowerShell, et ssh, scp et sftp intégrés ; ne cite aucun logiciel absent comme PuTTY, WinSCP ou MobaXterm), les miroirs pip, npm et conteneurs de Forgejo (https://forge.$DOMAINE), la documentation interne. Si rien ne convient, dis que l’administrateur peut faire entrer l’outil par le bundle hors ligne, sans proposer de lien. Tutoie toujours la personne."
 }
 
 consignes_agent() {  # AGENTS.md global d’OpenCode : ton de la charte et circuit Forgejo

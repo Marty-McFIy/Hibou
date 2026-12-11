@@ -2002,3 +2002,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 ### B155 — Export PDF avec charte : « No suitable font for family='DejaVu Serif' »
 - Essai au banc (fpdf2 2.9.0) : le logo SVG de la charte contient du texte dans une police non enregistrée ; l'export échouait.
 - `exporter_document` 0.6.1 : échec du logo SVG → repli sur le logo d'origine (PNG). Vérifié hors banc avec fpdf2 2.9.0.
+
+### B156 — Charte : logo sur le titre du PDF, PR vide au redépôt, consigne SSH
+- Essai au banc : le `set_y` sous le logo était inatteignable (dans la boucle, après `continue`) ; le titre passait sous le logo.
+  Corrigé : titre placé sous la hauteur réelle du logo (vérifié en image).
+- Redépôt identique : PR vide ouverte. Désormais « déjà à jour », sans PR (sha git des fichiers comparés). Un `charte.yaml`
+  déjà dans main n'est plus remplacé par la proposition si l'archive n'en a pas.
+- Question SSH depuis Windows : plus de PuTTY, mais WinSCP et MobaXterm cités, et « Hibou · Code » vouvoyait. Consigne : aucun
+  logiciel absent cité (scp et sftp intégrés), tutoiement toujours.

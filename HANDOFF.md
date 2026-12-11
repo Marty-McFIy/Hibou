@@ -281,4 +281,6 @@ Branche `developpement-0.16.0` (main 0.15.0 fusionnée). Jalon GitHub 0.16.0 : #
 partagé (emplacement à choisir par le propriétaire), #44 chartes d’entreprise. Fait, autotest vert hors banc : N70 (.zip
 dans le chat, filtre `lire_zip`), N71 (chartes : `exporter_document` 0.5.0, dépôt `hibou-chartes` et minuterie
 `hibou-chartes`, « range cette charte » depuis un .zip). Reste : essai au banc (zip, charte, trois exports, `hibou essai`),
-.zip dans l’import en masse, #41, #43. Prochains numéros : N77, B159.
+.zip dans l’import en masse, #41, #43. Reprise : banc à revérifier avec 05d8d07 (B158 : forge démarre, membres Forgejo avec poste-opencode ; B157 : consigne SSH
+de Hibou · Code, titre PDF à gauche, forgejo-pr depuis un clone renommé). Puis .zip dans l’import en masse, #41, #43 (carte
+en attente), essai de l’installateur Windows, image OpenCode à reconstruire à la publication. Prochains numéros : N77, B159.

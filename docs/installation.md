@@ -149,6 +149,7 @@ tickets, comptes, conversations). Un seul instantané par VM, remplacé à chaqu
 ./hibou comptes                                   # menu : ajouter, équipes, priorité, retirer
 ./hibou comptes lister
 ./hibou comptes ajouter carole carole@hibou.lan doc,dev 2   # rang 2 dans la file ; mot de passe initial demandé
+./hibou comptes importer personnes.csv            # plusieurs d’un coup, voir ci-dessous
 ./hibou comptes equipes carole dev
 ./hibou comptes priorite carole 1
 ./hibou comptes retirer carole                    # connexion bloquée ; dépôts et espace de travail gardés
@@ -158,6 +159,21 @@ Chaque changement met à jour `secrets.chiffre` du bundle puis s’applique à f
 OpenCode), doc et dev (clé personnelle et rang dans la file). Une VM sur un autre hôte est mise à jour par SSH
 (configuration seulement) ; si elle est injoignable, la commande dit quoi lancer sur son hôte. Les clés personnelles
 sont dans `/root/hibou-acces.txt` sur forge.
+
+Plusieurs personnes d’un coup : un fichier (texte ou CSV d’un tableur, séparateur `;`), une ligne par personne. Le mot de
+passe initial est facultatif : absent, il est tiré au sort et noté dans `/root/hibou-comptes-nouveaux.txt` (lisible par root).
+Tout le fichier est vérifié avant d’ajouter qui que ce soit ; les personnes arrivent en fin de file.
+
+```text
+identifiant;courriel;equipes;mot de passe
+alice;alice@hibou.lan;doc
+bruno;bruno@hibou.lan;doc,dev;MotDePasse-initial-1
+```
+
+OpenCode sur les postes : chaque personne de l’équipe dev trouve dans Forgejo son dépôt privé `poste-opencode` (sa
+configuration et sa clé, le certificat, un installateur Windows et un Linux). « Code », « Télécharger ZIP », puis
+`installer-windows.ps1` (clic droit, « Exécuter avec PowerShell ») ou `sh installer-linux.sh`. Le logiciel vient de la
+page d’accueil de Hibou (`/postes/`), sans Internet. Le dépôt suit les changements (nouvelle clé, modèles).
 Pour changer de cartes ou de profil : « Changer seulement les cartes et les modèles » au menu de `telecharger`.
 
 ## 8. Autres commandes

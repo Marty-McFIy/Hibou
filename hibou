@@ -1997,6 +1997,19 @@ curl -fsS -H "Authorization: token $FORGEJO_TOKEN" "$FORGEJO_URL/api/v1/repos/$F
 SH
   chmod 755 "$CTX/forgejo-nouveau-depot" "$CTX/forgejo-pr" "$CTX/forgejo-tickets"
   construire opencode; rm -rf "$CTX"
+  # 0.16.0 : OpenCode pour les postes (Windows, Linux) avec son connecteur, servi par la page d’accueil ; aucun secret dedans.
+  local kp="$SORTIE/extra/postes" os
+  if [[ "$(cat "$kp/version" 2>/dev/null)" != "$OPENCODE_VERSION" ]]; then
+    CTX="$(mktemp -d)"; chmod 777 "$CTX"
+    docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$CTX:/k" -w /k node:22-bookworm-slim sh -c \
+      "npm pack -q opencode-windows-x64@$OPENCODE_VERSION opencode-linux-x64@$OPENCODE_VERSION >/dev/null && mkdir cache && cd cache && npm install -q --no-audit --no-fund @ai-sdk/openai-compatible >/dev/null" \
+      || erreur "OpenCode pour les postes non téléchargé." "Vérifie l’accès à registry.npmjs.org, puis relance."
+    for os in windows linux; do install -d "$CTX/$os"; tar xzf "$CTX"/opencode-$os-x64-*.tgz -C "$CTX/$os" --strip-components=2 package/bin; cp -a "$CTX/cache" "$CTX/$os/"; done
+    rm -rf "$kp"; install -d "$kp"
+    (cd "$CTX/windows" && python3 -m zipfile -c "$kp/opencode-windows-x64.zip" opencode.exe cache)
+    tar czf "$kp/opencode-linux-x64.tar.gz" -C "$CTX/linux" opencode cache
+    echo "$OPENCODE_VERSION" > "$kp/version"; rm -rf "$CTX"
+  fi
   note "docs-builder (construite localement)"
   CTX="$(mktemp -d)"
   cat > "$CTX/Dockerfile" <<'EOF'
@@ -3210,6 +3223,7 @@ copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a ch
     [[ "$role" == forge && -d "$b/modeles" ]] && (cd "$b" && find modeles -type f)
     [[ "$role" == forge && -f "$b/securite/INDEX.tsv" ]] && (cd "$b" && find securite -type f)
     [[ "$role" == forge && -d "$b/extra/osv" ]] && (cd "$b" && find extra/osv -type f)   # 0.13.0 : CI de sécurité hors ligne
+    [[ "$role" == forge && -d "$b/extra/postes" ]] && (cd "$b" && find extra/postes -type f)   # 0.16.0 : OpenCode des postes
   } > "$liste"
   etape "Copie du bundle $role vers la VM"
   # Modèles retirés du profil : effacés de la copie dans la VM, le reste n’est pas retransféré.
@@ -4953,6 +4967,7 @@ EOF
       etape "Comptes des personnes"
       comptes_forgejo
       fichier_acces
+      postes_opencode
       if composant relecteur; then relecteur_llm; else retirer_webhook_relecteur; fi
       # Ajouts 0.10.0 sur une forge déjà installée (idempotents) : modèle de projet, runner des tests, relecture qui lit les Actions,
       # page d’accueil, comptes créés dans Forgejo. runner-ci n’est démarré (profil ci du .env) qu’une fois enregistré.
@@ -6783,6 +6798,99 @@ fichier_acces() {
   fait "Clés d’API et commande Proxmox dans $acces (lisible par root seulement)."
 }
 
+# 0.16.0 : OpenCode sur les postes. Le logiciel est sur la page d’accueil (sans secret) ; chaque personne de l’équipe dev a,
+# dans Forgejo, un dépôt privé poste-opencode : sa configuration (clé comprise), le certificat et les installateurs.
+postes_opencode() {
+  local d=/srv/hibou/charte/caddy/accueil/postes nom mail k tmp
+  deploie dev || return 0
+  if [[ -d "$ICI_HIBOU/extra/postes" ]]; then install -d "$d"; rsync -a --delete "$ICI_HIBOU/extra/postes/" "$d/"; chmod -R a+rX "$d"; fi
+  [[ -f "$d/version" ]] || { note "OpenCode pour les postes absent du bundle : dépôts poste-opencode non créés."; return 0; }
+  while read -r nom mail k; do
+    [[ -f "/srv/hibou/opencode/$nom.json" ]] || continue
+    api GET "/repos/$nom/poste-opencode" >/dev/null 2>&1 \
+      || api POST "/admin/users/$nom/repos" '{"name":"poste-opencode","private":true,"auto_init":true,"default_branch":"main","description":"OpenCode sur ton poste, branché sur Hibou"}' >/dev/null \
+      || { note "$nom : dépôt poste-opencode non créé."; continue; }
+    tmp=$(mktemp -d)
+    if git_auth clone -q "http://127.0.0.1:3000/$nom/poste-opencode.git" "$tmp/d"; then
+      # Adresse publique du serveur dev (le poste ne voit pas son IP interne) ; le thème de Hibou n’existe pas sur le poste.
+      jq --arg u "https://llm-dev.$DOMAINE/v1" '.provider.hibou.options.baseURL = $u | del(.theme)' "/srv/hibou/opencode/$nom.json" > "$tmp/d/opencode.json"
+      cp /srv/hibou/hibou-ca.crt "$tmp/d/hibou-ca.crt"
+      poste_fichiers "$tmp/d" "$(cat "$d/version")"
+      (cd "$tmp/d" && git add -A && { git diff --cached --quiet \
+        || { git -c user.name=Hibou -c user.email="hibou@$DOMAINE" commit -qm "Configuration Hibou $VERSION_HIBOU" && git_auth push -q origin HEAD:main; }; }) \
+        || note "$nom : dépôt poste-opencode non mis à jour."
+    else note "$nom : dépôt poste-opencode illisible."; fi
+    rm -rf "$tmp"
+  done < <(utilisateurs_dev)
+  fait "OpenCode pour les postes : dépôt privé poste-opencode de chaque personne de l’équipe dev, « Télécharger ZIP »."
+}
+poste_fichiers() {  # dossier version : installateurs (ASCII pour Windows PowerShell 5) et mode d’emploi
+  cat > "$1/installer-windows.ps1" <<'PS'
+# Installe OpenCode branche sur Hibou (sans Internet). Dans le dossier dezippe :
+#   clic droit > Executer avec PowerShell, ou : powershell -ExecutionPolicy Bypass -File .\installer-windows.ps1
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ici = $PSScriptRoot
+$url = (Get-Content (Join-Path $ici 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options.baseURL
+$accueil = ($url -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
+$conf = Join-Path $env:USERPROFILE '.config\opencode'
+New-Item -ItemType Directory -Force $conf | Out-Null
+# 1. Certificat de Hibou : Windows (magasin de l'utilisateur) et OpenCode
+$ca = Join-Path $conf 'hibou-ca.crt'
+Copy-Item (Join-Path $ici 'hibou-ca.crt') $ca -Force
+Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+[Environment]::SetEnvironmentVariable('NODE_EXTRA_CA_CERTS', $ca, 'User')
+# 2. OpenCode et son connecteur, depuis la page d'accueil de Hibou
+$zip = Join-Path $env:TEMP 'opencode-windows-x64.zip'
+$tmp = Join-Path $env:TEMP 'opencode-hibou'
+Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/opencode-windows-x64.zip" -OutFile $zip
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+Expand-Archive $zip $tmp
+$bin = Join-Path $env:LOCALAPPDATA 'Programs\opencode'
+New-Item -ItemType Directory -Force $bin | Out-Null
+Copy-Item (Join-Path $tmp 'opencode.exe') $bin -Force
+$cache = Join-Path $env:USERPROFILE '.cache\opencode'
+New-Item -ItemType Directory -Force $cache | Out-Null
+Copy-Item (Join-Path $tmp 'cache\*') $cache -Recurse -Force
+$path = [Environment]::GetEnvironmentVariable('Path', 'User')
+if ($path -notlike "*$bin*") { [Environment]::SetEnvironmentVariable('Path', "$path;$bin", 'User') }
+# 3. Ta configuration (ta cle personnelle, les modeles du serveur dev)
+Copy-Item (Join-Path $ici 'opencode.json') (Join-Path $conf 'opencode.json') -Force
+Remove-Item $zip, $tmp -Recurse -Force
+Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : opencode'
+PS
+  cat > "$1/installer-linux.sh" <<'SH'
+#!/bin/sh
+# Installe OpenCode branché sur Hibou (sans Internet). Dans le dossier dézippé : sh installer-linux.sh
+set -eu
+ici=$(cd "$(dirname "$0")" && pwd)
+url=$(sed -n 's/.*"baseURL": *"\([^"]*\)".*/\1/p' "$ici/opencode.json" | head -n 1)
+accueil=$(echo "$url" | sed 's#^https://llm-dev\.#https://accueil.#; s#/v1$##')
+conf="$HOME/.config/opencode"; t=$(mktemp -d)
+mkdir -p "$conf" "$HOME/.cache/opencode" "$HOME/.local/bin"
+cp "$ici/hibou-ca.crt" "$conf/hibou-ca.crt"
+curl -fsS --cacert "$conf/hibou-ca.crt" "$accueil/postes/opencode-linux-x64.tar.gz" | tar xz -C "$t"
+install -m 755 "$t/opencode" "$HOME/.local/bin/opencode"
+cp -a "$t/cache/." "$HOME/.cache/opencode/"
+cp "$ici/opencode.json" "$conf/opencode.json"
+rm -rf "$t"
+grep -q NODE_EXTRA_CA_CERTS "$HOME/.profile" 2>/dev/null || echo "export NODE_EXTRA_CA_CERTS=\"$conf/hibou-ca.crt\"" >> "$HOME/.profile"
+echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : opencode"
+SH
+  cat > "$1/README.md" <<MD
+# OpenCode sur ton poste
+
+OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à toi seul : il contient ta clé personnelle, ne le partage pas.
+
+1. En haut de cette page : **Code**, puis **Télécharger ZIP**. Dézippe.
+2. Windows : clic droit sur \`installer-windows.ps1\`, « Exécuter avec PowerShell ». Linux : \`sh installer-linux.sh\`.
+3. Rouvre le terminal, va dans ton projet et lance \`opencode\`.
+
+L’installateur ajoute le certificat de Hibou, télécharge OpenCode depuis la page d’accueil de Hibou et pose ta configuration.
+Ce dépôt est mis à jour par Hibou (nouvelle clé, nouveaux modèles) : télécharge-le de nouveau et relance l’installateur.
+MD
+}
+
 equipe_id() { api GET "/orgs/hibou/teams/search?q=$1" | jq -r --arg n "$1" '.data[] | select(.name==$n) | .id'; }
 
 # ─── Ajouts de forge rejoués aussi par « mettre-a-jour » (configurer ne l’est pas) : idempotents ─────────
@@ -8209,6 +8317,7 @@ EOF
 
   etape "Accès"
   fichier_acces
+  postes_opencode
   ! composant etat || note "Uptime Kuma : crée son administrateur sur https://etat.$DOMAINE au premier accès."
   printf '\n'; dire "Forge configurée. Installe maintenant doc et dev depuis leurs hôtes."
 }
@@ -9862,7 +9971,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
 
 # Comptes des personnes : liste, ajout, équipes, priorité, retrait. La liste vit dans secrets.chiffre ; elle est
 # appliquée à forge (comptes, équipes, instance OpenCode), doc et dev (clé personnelle et rang dans la file).
-comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | equipes <id> <…> | priorite <id> <rang> | retirer <id>]
+comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | retirer <id>]
   { set +x; } 2>/dev/null
   exiger_root
   local b="$ICI_HIBOU"
@@ -9883,9 +9992,9 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   index_de() { local j u; for j in "${!HIBOU_UTILISATEURS[@]}"; do [[ "${HIBOU_UTILISATEURS[j]%%|*}" == "$1" ]] && { echo "$j"; return 0; }; done; echo -1; }
   if [[ -z "$action" ]]; then   # menu
     lister
-    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Retirer une personne" "Rien"
+    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Ajouter plusieurs personnes (fichier)" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Retirer une personne" "Rien"
     case $c in
-      1) action=ajouter ;; 2) action=equipes ;; 3) action=priorite ;; 4) action=nouvelle-cle ;; 5) action=retirer ;; *) return 0 ;;
+      1) action=ajouter ;; 2) action=importer ;; 3) action=equipes ;; 4) action=priorite ;; 5) action=nouvelle-cle ;; 6) action=retirer ;; *) return 0 ;;
     esac
     set -- "$action"
   fi
@@ -9906,6 +10015,31 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
       HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]:0:rang-1}" "$nom|${mail,,}|$mdp|$eq|$(cle)" "${HIBOU_UTILISATEURS[@]:rang-1}")
       local r=(); for i in "${HIBOU_RETIRES[@]}"; do [[ "$i" == "$nom" ]] || r+=("$i"); done; HIBOU_RETIRES=("${r[@]}")
       fait "$nom ajouté ($eq), rang $rang." ;;
+    importer)   # une personne par ligne : identifiant;courriel;équipes[;mot de passe initial], à la suite de la liste
+      local f="${2:-}" ligne n=0 sortie=/root/hibou-comptes-nouveaux.txt; local -A vus=()
+      [[ -n "$f" ]] || demander f "Fichier (une ligne par personne : identifiant;courriel;doc|dev|doc,dev[;mot de passe])" "" '.+'
+      [[ -r "$f" ]] || erreur "Fichier illisible : $f."
+      local nouveaux=()
+      while IFS= read -r ligne || [[ -n "$ligne" ]]; do   # tout est vérifié avant d’ajouter qui que ce soit
+        ligne="${ligne%$'\r'}"; [[ -z "${ligne// }" || "$ligne" == \#* || "${ligne,,}" == identifiant\;* ]] && continue
+        IFS=';' read -r nom mail eq mdp <<< "$ligne"; n=$((n + 1))
+        eq="${eq//\"/}"; eq="${eq// /}"   # tableur : « "doc,dev" » ou « doc, dev »
+        [[ "$nom" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || erreur "Ligne $n : identifiant refusé : $nom." "Minuscules, chiffres et tirets, 2 à 31 caractères, une lettre au début."
+        [[ "$(index_de "$nom")" == -1 && -z "${vus[$nom]:-}" ]] || erreur "Ligne $n : $nom existe déjà." "Retire la ligne du fichier."
+        [[ "$mail" =~ ^[^@\ ]+@[^@\ ]+$ ]] || erreur "Ligne $n : adresse refusée : $mail."
+        [[ "$eq" =~ ^(doc|dev|doc,dev|dev,doc)$ ]] || erreur "Ligne $n : équipes refusées : $eq." "doc, dev ou doc,dev (entre guillemets dans un tableur)"
+        [[ -z "$mdp" || ( ${#mdp} -ge 8 && "$mdp" != *'|'* ) ]] || erreur "Ligne $n : mot de passe de $nom trop court (8 caractères au moins) ou avec « | »."
+        vus[$nom]=1; nouveaux+=("$nom|${mail,,}|$mdp|$eq")
+      done < "$f"
+      (( ${#nouveaux[@]} )) || erreur "Aucune personne dans $f."
+      ( umask 077; echo "Hibou — comptes créés le $(date '+%F %H:%M'). Mots de passe initiaux, à changer à la première connexion :" >> "$sortie" )
+      for ligne in "${nouveaux[@]}"; do
+        IFS='|' read -r nom mail mdp eq <<< "$ligne"
+        [[ -n "$mdp" ]] || { mdp=$(cle | head -c 16); printf '  %-20s %s\n' "$nom" "$mdp" >> "$sortie"; }
+        HIBOU_UTILISATEURS+=("$nom|$mail|$mdp|$eq|$(cle)")
+        local r=(); for i in "${HIBOU_RETIRES[@]}"; do [[ "$i" == "$nom" ]] || r+=("$i"); done; HIBOU_RETIRES=("${r[@]}")
+      done
+      fait "${#nouveaux[@]} personne(s) ajoutée(s), en fin de liste. Mots de passe tirés au sort : $sortie (lisible par root seulement)." ;;
     equipes|priorite|retirer|nouvelle-cle)
       nom="${2:-}"; [[ -n "$nom" ]] || demander nom "Identifiant" "" '^[a-z][a-z0-9-]{1,30}$'
       trouve=$(index_de "$nom"); (( trouve >= 0 )) || erreur "$nom n’est pas dans la liste." "hibou comptes lister"
@@ -9928,7 +10062,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
           unset 'HIBOU_UTILISATEURS[trouve]'; HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]}"); HIBOU_RETIRES+=("$nom")
           fait "$nom retiré : connexion bloquée, équipes quittées, instance OpenCode arrêtée. Ses dépôts et son espace de travail restent." ;;
       esac ;;
-    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | equipes | priorite | nouvelle-cle | retirer]" ;;
+    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | importer <fichier.csv> | equipes | priorite | nouvelle-cle | retirer]" ;;
   esac
   chiffrer_secrets "$b" "$PHRASE"
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)

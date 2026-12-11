@@ -1954,7 +1954,7 @@ set -eu
 t="${1:?Usage : forgejo-pr <titre> <description>}"; d="${2:-}"
 b=$(git rev-parse --abbrev-ref HEAD)
 [ "$b" != main ] || { echo "Tu es sur main : crée d’abord une branche agent/<sujet>." >&2; exit 1; }
-p=$(basename "$(git rev-parse --show-toplevel)")
+p=$(git remote get-url origin | sed -E 's#\.git$##; s#.*/##')   # nom du dépôt dans Forgejo, pas celui du dossier
 # Fichiers suivis modifiés mais pas commités (un agent l’oublie souvent) : commités ici, avec le titre comme message (#47).
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   git commit -qam "$t" && echo "Modifications commitées : $t"
@@ -1984,7 +1984,8 @@ git push -u origin "$b"
 Demandé par @$HIBOU_UTILISATEUR, via l'agent Hibou."
 jq -n --arg h "$b" --arg t "$t" --arg d "$d" '{head:$h, base:"main", title:$t, body:$d}' \
   | curl -fsS -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
-    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls" > /tmp/forgejo-pr.json
+    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls" > /tmp/forgejo-pr.json \
+  || { rm -f /tmp/forgejo-pr.json; echo "Forgejo a refusé la pull request (dépôt $FORGEJO_ORG/$p)." >&2; exit 1; }
 jq -r '"Pull request ouverte : " + .html_url' /tmp/forgejo-pr.json
 # Fusion programmée (#47) : elle se fait seule dès que la CI passe et qu’une personne approuve ; approuver suffit, en un clic.
 jq -n '{Do:"merge", merge_when_checks_succeed:true, delete_branch_after_merge:true}' \
@@ -5060,7 +5061,7 @@ importer_miroir() {  # bundle [forcer]
 # Réseau isolé (0.16.0, #46) : même règle pour le chat, Hibou · Code et OpenCode. Les modèles proposaient de télécharger
 # des logiciels (PuTTY, paquets depuis Internet) : impossible ici, et une fausse piste pour la personne.
 hors_ligne_consigne() {
-  echo "Le réseau de l’équipe est isolé d’Internet, c’est voulu. Ne propose jamais de télécharger quoi que ce soit (logiciel, paquet, image, mise à jour, modèle), ni d’ouvrir un site Internet, et ne donne aucun lien externe. Utilise ce qui existe ici : les outils déjà installés sur les postes et les serveurs (sous Windows 10 et 11 : PowerShell, et ssh, scp et sftp intégrés ; ne cite aucun logiciel absent comme PuTTY, WinSCP ou MobaXterm), les miroirs pip, npm et conteneurs de Forgejo (https://forge.$DOMAINE), la documentation interne. Si rien ne convient, dis que l’administrateur peut faire entrer l’outil par le bundle hors ligne, sans proposer de lien. Tutoie toujours la personne."
+  echo "Le réseau de l’équipe est isolé d’Internet, c’est voulu. Ne propose jamais de télécharger quoi que ce soit (logiciel, paquet, image, mise à jour, modèle), ni d’ouvrir un site Internet, et ne donne aucun lien externe. Utilise ce qui existe ici : les outils déjà installés sur les postes et les serveurs (Windows 10 et 11 ont le client OpenSSH intégré : ssh, scp et sftp se lancent directement dans PowerShell, sans WSL ni autre logiciel ; ne recommande que des outils déjà présents), les miroirs pip, npm et conteneurs de Forgejo (https://forge.$DOMAINE), la documentation interne. Si rien ne convient, dis que l’administrateur peut faire entrer l’outil par le bundle hors ligne, sans proposer de lien. Tutoie toujours la personne."
 }
 
 consignes_agent() {  # AGENTS.md global d’OpenCode : ton de la charte et circuit Forgejo
@@ -6340,6 +6341,10 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     chmod 644 "/srv/hibou/opencode/$nom.json"
     install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
   done < <(utilisateurs_dev)
+  # Configuration d’une personne retirée ou sortie de l’équipe dev : effacée (sa clé y figure).
+  for f in /srv/hibou/opencode/*.json; do
+    [[ -e "$f" ]] || continue; utilisateurs_dev | awk -v n="$(basename "$f" .json)" '$1==n {t=1} END {exit !t}' || rm -f "$f"
+  done
   # awk et non grep -v : « rien trouvé » n’est pas une erreur (grep sort en 1 et arrêtait la mise à jour).
   # Espaces personnels d’anciens membres (retirés, ou sortis de l’équipe dev) : ils ont aussi /srv/opencode/<nom>, conservés, pas signalés.
   local ancien f; ancien=""
@@ -6811,7 +6816,7 @@ postes_opencode() {
   deploie dev || return 0
   if [[ -d "$ICI_HIBOU/extra/postes" ]]; then install -d "$d"; rsync -a --delete "$ICI_HIBOU/extra/postes/" "$d/"; chmod -R a+rX "$d"; fi
   [[ -f "$d/version" ]] || { note "OpenCode pour les postes absent du bundle : dépôts poste-opencode non créés."; return 0; }
-  while read -r nom mail k; do
+  while read -r nom mail k <&3; do
     [[ -f "/srv/hibou/opencode/$nom.json" ]] || continue
     api GET "/repos/$nom/poste-opencode" >/dev/null 2>&1 \
       || api POST "/admin/users/$nom/repos" '{"name":"poste-opencode","private":true,"auto_init":true,"default_branch":"main","description":"OpenCode sur ton poste, branché sur Hibou"}' >/dev/null \
@@ -6827,7 +6832,7 @@ postes_opencode() {
         || note "$nom : dépôt poste-opencode non mis à jour."
     else note "$nom : dépôt poste-opencode illisible."; fi
     rm -rf "$tmp"
-  done < <(utilisateurs_dev)
+  done 3< <(utilisateurs_dev)   # git et curl lisent l’entrée standard : liste sur 3
   fait "OpenCode pour les postes : dépôt privé poste-opencode de chaque personne de l’équipe dev, « Télécharger ZIP »."
 }
 poste_fichiers() {  # dossier version : installateurs (ASCII pour Windows PowerShell 5) et mode d’emploi

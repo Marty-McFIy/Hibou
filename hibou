@@ -6341,10 +6341,6 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     chmod 644 "/srv/hibou/opencode/$nom.json"
     install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
   done < <(utilisateurs_dev)
-  # Configuration d’une personne retirée ou sortie de l’équipe dev : effacée (sa clé y figure).
-  for f in /srv/hibou/opencode/*.json; do
-    [[ -e "$f" ]] || continue; utilisateurs_dev | awk -v n="$(basename "$f" .json)" '$1==n {t=1} END {exit !t}' || rm -f "$f"
-  done
   # awk et non grep -v : « rien trouvé » n’est pas une erreur (grep sort en 1 et arrêtait la mise à jour).
   # Espaces personnels d’anciens membres (retirés, ou sortis de l’équipe dev) : ils ont aussi /srv/opencode/<nom>, conservés, pas signalés.
   local ancien f; ancien=""
@@ -6816,7 +6812,7 @@ postes_opencode() {
   deploie dev || return 0
   if [[ -d "$ICI_HIBOU/extra/postes" ]]; then install -d "$d"; rsync -a --delete "$ICI_HIBOU/extra/postes/" "$d/"; chmod -R a+rX "$d"; fi
   [[ -f "$d/version" ]] || { note "OpenCode pour les postes absent du bundle : dépôts poste-opencode non créés."; return 0; }
-  while read -r nom mail k <&3; do
+  while read -r nom <&3; do   # toutes les instances : bundle, Forgejo et annuaire
     [[ -f "/srv/hibou/opencode/$nom.json" ]] || continue
     api GET "/repos/$nom/poste-opencode" >/dev/null 2>&1 \
       || api POST "/admin/users/$nom/repos" '{"name":"poste-opencode","private":true,"auto_init":true,"default_branch":"main","description":"OpenCode sur ton poste, branché sur Hibou"}' >/dev/null \
@@ -6832,7 +6828,7 @@ postes_opencode() {
         || note "$nom : dépôt poste-opencode non mis à jour."
     else note "$nom : dépôt poste-opencode illisible."; fi
     rm -rf "$tmp"
-  done 3< <(utilisateurs_dev)   # git et curl lisent l’entrée standard : liste sur 3
+  done 3< <(find /srv/hibou/opencode -maxdepth 1 -type f -name '*.json' -printf '%f\n' | sed 's/\.json$//')   # git et curl lisent l’entrée standard
   fait "OpenCode pour les postes : dépôt privé poste-opencode de chaque personne de l’équipe dev, « Télécharger ZIP »."
 }
 poste_fichiers() {  # dossier version : installateurs (ASCII pour Windows PowerShell 5) et mode d’emploi

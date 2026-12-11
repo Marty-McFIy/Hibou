@@ -2020,5 +2020,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - N72 : citer les logiciels à éviter les faisait citer (« Hibou · Code » proposait WSL, PuTTY, MobaXterm). Consigne réécrite sans
   aucun nom : client OpenSSH intégré à Windows, sans WSL ni autre logiciel, seulement des outils présents.
 - PDF : titres justifiés (grands blancs) ; alignés à gauche.
+
+### B158 — B157 cassait forge : configurations OpenCode des membres venus de Forgejo effacées
+- Essai au banc : le nettoyage de `/srv/hibou/opencode/*.json` ne connaissait que les personnes du bundle ; il effaçait celles
+  des membres dev ajoutés dans Forgejo ou l’annuaire (écrites par `hibou-comptes-forgejo`). Docker recréait les chemins en
+  dossiers et forge ne démarrait plus. Nettoyage retiré : la clé d’une personne retirée est déjà refusée par doc et dev.
+- `postes_opencode` passe sur toutes les instances (`/srv/hibou/opencode/*.json`), donc aussi les membres venus de Forgejo ou
+  de l’annuaire. Un membre ajouté entre deux mises à jour a son dépôt à la mise à jour suivante.
 - Validé au banc : redépôt « déjà à jour », titre sous le logo, schémas en image dans les trois formats, comptes en lot puis
   retrait, paquet Linux installé dans un conteneur propre (« opencode run » répond), fusion seule après approbation et CI verte.

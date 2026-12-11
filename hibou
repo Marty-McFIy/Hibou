@@ -9044,6 +9044,19 @@ assert m.index('subgraph n1["VLAN 10"]') < m.index('subgraph n2["Cluster"]') < m
 assert d.est_drawio("si.drawio") and d.est_drawio("x.xml", "<mxfile>") and not d.est_drawio("x.xml", "<note/>")
 print("draw.io : autotest réussi")
 PY
+  # Chartes d’entreprise (0.16.0, #44) : couleurs lues, valeurs absentes = Hibou, chemins hors du dossier refusés.
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/exporter_document.py" <<'PY' || erreur "Chartes : charte.yaml mal lu ou chemin hors du dossier accepté."
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("e", sys.argv[1]); e = importlib.util.module_from_spec(s); s.loader.exec_module(e)
+c = e.lire_charte('nom: ACME\ncouleurs: {principale: "#C8102E", sombre: "1a1a1a"}\npolices: {titre: Montserrat}\nlogo: logos/l.png\n', "/c/acme")
+assert (c["AMBRE"], c["NUIT"], c["BRUME"], c["TITRE"], c["TEXTE"]) == ((200, 16, 46), (26, 26, 26), e.BRUME, "Montserrat", e.TEXTE), c
+assert c["logo"] == "/c/acme/logos/l.png" and c["nom"] == "ACME"
+for f in ("../x.png", "/etc/passwd", "a/../../x.png"):
+    assert e.lire_charte(f"logo: {f}", "/c/acme")["logo"] == "", f
+assert e.couleur("rouge", (1, 2, 3)) == (1, 2, 3) and e.nom_charte("ACME Industrie é") == "acme-industrie-e"
+assert e.charte("sobre") is None
+print("chartes : autotest réussi")
+PY
   # Archives .zip (0.16.0) : texte lu (UTF-8 et Windows), chemins « .. », binaire, sous-archive, trop gros, fichiers système.
   python3 -I - "$ICI_HIBOU/amorces/open-webui/lire_zip.py" <<'PY' || erreur "Archives .zip : contenu mal lu ou garde-fou absent."
 import importlib.util, io, sys, zipfile

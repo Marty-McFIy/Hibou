@@ -1939,3 +1939,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   Plafonds : 500 fichiers, 2 Mo par fichier, 50 Mo décompressés, 200 000 caractères transmis. Fichiers système ignorés.
 - Autotest : texte UTF-8 et Windows, chemins `..` et absolus, binaire, sous-archive, taille réelle bornée, trop de fichiers.
 - Reste : import en masse d’un `.zip` dans `hibou-import` ; essai au navigateur sur le banc.
+
+### N71 — Chartes graphiques d’entreprise dans les exports (#44, en cours)
+- Demande du propriétaire : sa charte complète (logos, couleurs, polices) appliquée à la demande aux exports Word, PDF et
+  PowerPoint ; plusieurs chartes possibles ; l’interface garde Hibou.
+- Fait : `exporter_document` 0.5.0 lit `chartes/<nom>/charte.yaml` (couleurs principale, sombre, claire ; polices ; logo ;
+  fichiers de police pour le PDF). `style: <nom de la charte>` rend le document avec ces jetons et le logo (en-tête Word,
+  chaque diapositive, haut du PDF). Charte inconnue : la liste des chartes est rendue. Chemins hors du dossier refusés.
+- Vérifié hors banc : Word, PowerPoint et PDF générés avec une charte d’essai (logo, couleurs, polices dans les styles).
+- Reste : dépôt `hibou-chartes` dans Forgejo et sa copie sur forge ; rangement d’une charte depuis un `.zip` joint au chat
+  (pull request) ; lecture des règles (couleurs, polices) dans les fichiers de la charte ; essai au banc.

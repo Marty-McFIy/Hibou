@@ -268,3 +268,9 @@ Prochains numéros : N64, B150. Administration de nuit et Windows restent hors d
 
 Même règle que les questions fréquentes pour le tableau d’usage : rien qui désigne une personne (RGPD). La consommation des
 serveurs est un composant optionnel : sans carte d’administration joignable, seules les cartes sont mesurées.
+
+## 11. Publication (décidé le 11/12/2026)
+
+Les clés de signature restent sur le banc (`/root/.hibou-signature`), jamais dans les secrets GitHub. Une version se publie
+depuis le banc : fusion `--no-ff` sur `main`, tag signé, archive signée (ed25519 + ML-DSA-87) vérifiée, page précédente
+retirée, nouvelle page. Le workflow `publier` de la 0.15.0 est retiré en 0.16.0.

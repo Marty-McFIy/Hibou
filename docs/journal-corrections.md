@@ -1955,3 +1955,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   `charte.yaml` présent dans l’archive est gardé.
 - Autotest : demande reconnue, nom tiré du message ou de l’archive, fichiers gardés et chemins refusés, `charte.yaml` proposé.
 - Reste : essai au banc (dépôt, PR, fusion, export Word, PDF, PowerPoint avec la charte).
+
+### N72 — Consignes : réseau isolé expliqué aux modèles (#46)
+- Retour du propriétaire : OpenCode a proposé de télécharger PuTTY.
+- Une seule consigne `hors_ligne_consigne`, ajoutée au chat « Hibou », à « Hibou · Code » et à `AGENTS.md` d’OpenCode : réseau
+  isolé voulu, jamais de téléchargement ni de lien externe, outils déjà là (PowerShell et `ssh` intégré à Windows, jamais
+  PuTTY), miroirs pip, npm et conteneurs de Forgejo, sinon l’administrateur fait entrer l’outil par le bundle.
+- Reste : questions pièges dans l’évaluation des modèles ; essai au banc (« comment me connecter en SSH depuis Windows »).

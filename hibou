@@ -5008,6 +5008,12 @@ importer_miroir() {  # bundle [forcer]
   fi
 }
 
+# Réseau isolé (0.16.0, #46) : même règle pour le chat, Hibou · Code et OpenCode. Les modèles proposaient de télécharger
+# des logiciels (PuTTY, paquets depuis Internet) : impossible ici, et une fausse piste pour la personne.
+hors_ligne_consigne() {
+  echo "Le réseau de l’équipe est isolé d’Internet, c’est voulu. Ne propose jamais de télécharger quoi que ce soit (logiciel, paquet, image, mise à jour, modèle), ni d’ouvrir un site Internet, et ne donne aucun lien externe. Utilise ce qui existe ici : les outils déjà installés sur les postes et les serveurs (sous Windows 10 et 11 : PowerShell et la commande ssh intégrée, jamais PuTTY), les miroirs pip, npm et conteneurs de Forgejo (https://forge.$DOMAINE), la documentation interne. Si rien ne convient, dis que l’administrateur peut faire entrer l’outil par le bundle hors ligne, sans proposer de lien."
+}
+
 consignes_agent() {  # AGENTS.md global d’OpenCode : ton de la charte et circuit Forgejo
   cat > /srv/hibou/AGENTS.md <<EOF
 # Hibou : consignes pour l'agent
@@ -5041,6 +5047,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 - Donne l'adresse de la pull request à la fin. Une personne la relit et la fusionne.
 
 ## Hors ligne
+- $(hors_ligne_consigne)
 - Internet n'existe pas ici : pypi.org, npmjs.com, github.com et opencode.ai ne répondent pas. N'essaie pas.
 - pip et npm passent déjà par le miroir de Forgejo (\$PIP_INDEX_URL, ~/.npmrc). Un paquet absent du miroir : dis-le, ne contourne pas.
 - pytest est déjà installé dans le système : \`python3 -m pytest\`.
@@ -8339,7 +8346,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   local code_id=""
   if deploie dev; then profil dev "$HIBOU_PROFIL_DEV"; code_id="$PRINCIPAL"; deploie doc && code_id="dev.$PRINCIPAL"; fi
   for a in $(jq -r 'keys[]' <<< "$ctx_json"); do
-    jq -nc --arg i "$a" --arg c "$code_id" '{id:$i,name:(if $i == $c then "Hibou · Code" else $i end),base_model_id:null,
+    jq -nc --arg i "$a" --arg c "$code_id" --arg h "$(hors_ligne_consigne)" '{id:$i,name:(if $i == $c then "Hibou · Code" else $i end),base_model_id:null,
       meta:(if $i == $c then {description:"Questions de programmation : expliquer, écrire ou corriger du code (modèle du serveur dev).",
         profile_image_url:"/static/hibou/symbole-sur-nuit.svg"} else {} end),
       params:(if $i == $c then {system:("Tu es Hibou · Code, l’assistant de programmation de l’équipe. Tu réponds en français, au tutoiement, "
@@ -8347,7 +8354,7 @@ amorcer_open_webui() {  # bundle jeton_redac
         + "les noms de variables, fonctions et commandes restent tels quels. Explique en quelques phrases ce que fait le code et pourquoi. "
         + "N’invente ni fonction, ni option, ni version de bibliothèque : si tu n’es pas sûr, dis-le et propose comment vérifier. "
         + "S’il te manque le code ou le message d’erreur complet, demande-le avant de corriger. "
-        + "Les postes sont hors ligne : les paquets pip et npm viennent du miroir interne de l’équipe.")} else {} end),is_active:true}' | modele_owui || return 1
+        + "Les postes sont hors ligne : les paquets pip et npm viennent du miroir interne de l’équipe. " + $h)} else {} end),is_active:true}' | modele_owui || return 1
   done
   # Modèles de base d’un ancien profil ou d’un serveur retiré : plus servis, ils quittent le sélecteur (sinon erreur au choix).
   for a in $(curl -fsS "${h[@]}" "$u/models/base" | jq -r --argjson c "$ctx_json" \
@@ -8637,6 +8644,9 @@ Selon la demande :
 - Où se trouve quelque chose dans le code, quel projet fait quoi, s’il existe un ticket sur un problème : appelle d’abord l’outil rechercher_code_et_tickets, avec deux à quatre mots pris dans la question elle-même (ne demande jamais de mots-clés à la personne), puis réponds avec les liens donnés ; la base « Hibou · Documentation » ne contient ni le code ni les tickets."
   consigne+="
 - Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
+  consigne+="
+
+$(hors_ligne_consigne)"
   jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
     meta:{description:"L’assistant de l’équipe : rédige et publie la documentation, répond avec ses sources, exporte des fichiers.",
       profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["lire_zip","importer_drawio","gabarit_auto"],capabilities:{citations:true},

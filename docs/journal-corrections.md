@@ -1992,3 +1992,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   puis programme la fusion (`merge_when_checks_succeed`, branche supprimée) : approuver la PR suffit, CI verte.
 - La fusion reste humaine : main protégée, approbation requise. Programmation refusée : la PR reste à fusionner à la main.
 - Reste : essai au banc (PR approuvée, fusion seule).
+
+### B154 — Charte déjà dans main : redépôt refusé avec un faux motif
+- Essai au banc : renvoyer une charte déjà fusionnée répondait « déjà en cours de dépôt (branche …) », alors que le 422
+  venait des fichiers présents dans main (opération `create`).
+- `lire_zip` 0.2.1 : branche `charte/<nom>` existante → message juste (fusionner ou fermer la PR) ; fichiers déjà dans main
+  → opération `update` avec leur sha. Une charte se met donc à jour par une nouvelle PR.
+
+### B155 — Export PDF avec charte : « No suitable font for family='DejaVu Serif' »
+- Essai au banc (fpdf2 2.9.0) : le logo SVG de la charte contient du texte dans une police non enregistrée ; l'export échouait.
+- `exporter_document` 0.6.1 : échec du logo SVG → repli sur le logo d'origine (PNG). Vérifié hors banc avec fpdf2 2.9.0.

@@ -1,7 +1,7 @@
 """
 title: Lire une archive .zip
 author: Hibou
-version: 0.2.0
+version: 0.2.1
 description: Une archive .zip jointe au chat est ouverte côté serveur : chaque fichier texte ou code est transmis à Hibou comme s'il avait été joint seul ; le reste est listé avec la raison. « Range cette charte » la dépose dans hibou-chartes par pull request.
 """
 # 0.16.0 (#42) : Open WebUI ne lit pas les .zip. Bibliothèque standard seulement ; lire() est pure et testée par l'autotest.
@@ -187,11 +187,16 @@ class Filter:
         api = f"{url}/api/v1/repos/hibou/hibou-chartes"
         H = {"Authorization": f"token {jeton}"}
         branche = f"charte/{d}"
+        if requests.get(f"{api}/branches/{branche}", headers=H, timeout=60).status_code == 200:
+            return (f"\n\n---\nConsigne de Hibou : une charte « {nom} » attend déjà sa relecture (branche {branche} de hibou-chartes). "
+                    "Dis à la personne de fusionner ou de fermer cette pull request et de supprimer sa branche, puis de renvoyer l'archive.")
+        # Charte déjà dans main : mise à jour (sha du fichier), sinon création ; les anciens fichiers absents de l'archive restent.
+        arbre = requests.get(f"{api}/git/trees/main?recursive=true&per_page=10000", headers=H, timeout=60)
+        shas = {e["path"]: e["sha"] for e in (arbre.json().get("tree") or [])} if arbre.ok else {}
         r = requests.post(f"{api}/contents", headers=H, timeout=600, json={
             "branch": "main", "new_branch": branche, "message": f"Charte « {nom} » ({len(fichiers)} fichiers)",
-            "files": [{"operation": "create", "path": k, "content": base64.b64encode(b).decode()} for k, b in sorted(fichiers.items())]})
-        if r.status_code == 422 and "already exists" in r.text:
-            return f"\n\n---\nConsigne de Hibou : une charte « {nom} » est déjà en cours de dépôt (branche {branche}). Dis-le à la personne."
+            "files": [dict(operation="update", sha=shas[k], path=k, content=base64.b64encode(b).decode()) if k in shas
+                      else dict(operation="create", path=k, content=base64.b64encode(b).decode()) for k, b in sorted(fichiers.items())]})
         r.raise_for_status()
         pr = requests.post(f"{api}/pulls", headers=H, timeout=60, json={"base": "main", "head": branche, "title": f"Charte graphique « {nom} »",
              "body": "Déposée depuis le chat. Relis `charte.yaml` (couleurs, polices, logo) avant de fusionner : la charte sert aux exports sous 5 minutes."}).json()

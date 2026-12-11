@@ -11,7 +11,8 @@ ajouté par Caddy, trois lectures GET seulement), B150 à B153. Détail : `docs/
 « Exploitation et confort (0.15.0) ».
 
 Reste avant publication :
-1. Lecture Redfish réelle sur un serveur avec carte d’administration (N67 : seul l’autotest avec une fausse carte la couvre).
+1. Lecture Redfish réelle : impossible hors du site (réseau isolé). Ne bloque pas la publication ; à vérifier sur site
+   après la mise à jour de prod, limite écrite dans la note de version.
 2. Essai complet (`hibou essai`) après `mettre-a-jour` forge, doc et dev ; captures de la galerie 0.15.0.
 3. Note de version `docs/notes-de-version/v0.15.0.md`, README, PDF du manuel, puis publication (fusion `--no-ff`, tag signé,
    archive signée, page 0.14.0 retirée).

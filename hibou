@@ -1955,10 +1955,9 @@ t="${1:?Usage : forgejo-pr <titre> <description>}"; d="${2:-}"
 b=$(git rev-parse --abbrev-ref HEAD)
 [ "$b" != main ] || { echo "Tu es sur main : crée d’abord une branche agent/<sujet>." >&2; exit 1; }
 p=$(basename "$(git rev-parse --show-toplevel)")
-# Jamais de pull request vide : un agent oublie parfois de commiter.
+# Fichiers suivis modifiés mais pas commités (un agent l’oublie souvent) : commités ici, avec le titre comme message (#47).
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  echo "Des fichiers modifiés ne sont pas commités. Fais : git add <fichiers> && git commit -m \"<message>\", puis relance forgejo-pr." >&2
-  git status --short --untracked-files=no >&2; exit 1
+  git commit -qam "$t" && echo "Modifications commitées : $t"
 fi
 git fetch -q origin main
 if [ "$(git rev-list --count origin/main..HEAD)" -eq 0 ]; then
@@ -1985,7 +1984,14 @@ git push -u origin "$b"
 Demandé par @$HIBOU_UTILISATEUR, via l'agent Hibou."
 jq -n --arg h "$b" --arg t "$t" --arg d "$d" '{head:$h, base:"main", title:$t, body:$d}' \
   | curl -fsS -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
-    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls" | jq -r '"Pull request ouverte : " + .html_url'
+    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls" > /tmp/forgejo-pr.json
+jq -r '"Pull request ouverte : " + .html_url' /tmp/forgejo-pr.json
+# Fusion programmée (#47) : elle se fait seule dès que la CI passe et qu’une personne approuve ; approuver suffit, en un clic.
+jq -n '{Do:"merge", merge_when_checks_succeed:true, delete_branch_after_merge:true}' \
+  | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
+    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls/$(jq -r .number /tmp/forgejo-pr.json)/merge" 2>/dev/null \
+  && echo "Fusion automatique programmée : elle aura lieu à l’approbation, CI verte." \
+  || echo "Fusion automatique non programmée : fusionne depuis la page de la pull request."
 SH
   cat > "$CTX/forgejo-tickets" <<'SH'
 #!/bin/sh

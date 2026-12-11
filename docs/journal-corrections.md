@@ -1832,3 +1832,100 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 
 ### N62 — Symbole affiché une seule fois
 - Le script se relance dans les VM : symbole affiché à chaque étape. Affiché au premier lancement seulement.
+
+## Exploitation et confort (0.15.0)
+
+### B150 — Titre générique des procédures d’alerte
+- Symptôme : procédure rédigée depuis une alerte, titre « Procédure » ou le seul nom de l’alerte.
+- Correction : `gabarit_auto` 0.8.1 remplace un titre générique par « Réagir à l’alerte Nom », dans l’en-tête et le premier titre.
+- Navigateur : le modèle titrait « EssaiProcedure3 » (nom seul) ; ce cas est ajouté aux titres génériques et à l’autotest.
+  Après déploiement : « titre: Réagir à l'alerte EssaiProcedure3 ». Clavier N65 appliqué sur forge par la même mise à jour.
+
+### B151 — En-tête affiché en titres dans la traduction
+- Symptôme : sous « Traduction en anglais », l’en-tête `---` / `modele:` devenait des titres Markdown.
+- Correction : `bouton_traduire` 0.2.0 remet l’en-tête dans un bloc `yaml`.
+- Navigateur : en-tête traduit dans un bloc de code yaml, sous une procédure.
+
+### B152 — « Sources : » visible seulement après rechargement
+- Non reproduit après le correctif `output` de la 0.14.0 : l’événement `chat:outlet` arrive et la ligne s’affiche sans recharger.
+  L’essai lisait la page avant cet événement ; il attend maintenant quelques secondes. Note de version corrigée.
+
+### N64 — Maintenance annoncée
+- `hibou maintenance annoncer [message]`, `retirer`, `etat` : bannière « Maintenance » en haut du chat et notification ntfy
+  (sujet `hibou-pr`). `mettre-a-jour` (un rôle ou `tout`) l’annonce d’office et la retire à la fin ; laissée en place si la
+  mise à jour s’arrête ; une annonce posée à la main n’est pas retirée. `HIBOU_MAINTENANCE=non` pour s’en passer.
+- Bannière posée par l’API d’Open WebUI (les pages ouvertes la reçoivent sans rechargement), avec un jeton de 5 minutes signé
+  dans le conteneur : aucun mot de passe demandé. Les autres bannières ne sont pas touchées.
+- Piège : un jeton sans le `session_stamp` du compte est refusé (401) depuis Open WebUI 0.13.
+- Banc : bannière lisible dans les thèmes sombre et clair, notifications reçues (priorité haute, puis normale à la fin).
+
+### B153 — Mise à jour arrêtée à la vérification sous une langue anglaise ou française
+- Symptôme : `hibou mettre-a-jour forge` lancé avec `LANG=en_US.UTF-8` (langue par défaut de Proxmox, et celle des services
+  systemd) s’arrête juste après « Signature du bundle valide », sur « comm: file 1 is not in sorted order ».
+- Cause : la vérification rapide compare deux listes triées en ordre C avec `comm` dans la langue du système, qui trie autrement
+  (« _ » et majuscules) ; `comm` sort en erreur et `set -e` arrête tout. Invisible tant que le script tournait sous `C.UTF-8`.
+  Même défaut, latent, dans `differentiel` (liste des fichiers retirés).
+- Correction : `LC_ALL=C comm` aux deux endroits ; l’autotest refuse un `comm` sans `LC_ALL=C` sur ces listes.
+- Banc : même mise à jour relancée sous `en_US.UTF-8` : réussie (457 s), bannière N64 posée au début et retirée à la fin.
+
+### N65 — Clavier des VM en AZERTY
+- Remarque du propriétaire : la console des VM (Proxmox) était en QWERTY, l’image cloud Ubuntu l’impose.
+- Question « Clavier de la console des VM » dans `telecharger` (AZERTY français par défaut, AZERTY belge, QWERTZ suisse romand,
+  QWERTY américain), variable `HIBOU_CLAVIER`. Un bundle sans la variable prend l’AZERTY français.
+- Appliqué à chaque installation et mise à jour de forge, doc et dev : `/etc/default/keyboard`, puis `setupcon` (tout de suite et
+  au démarrage). Rien n’est téléchargé : `console-setup` et `keyboard-configuration` sont déjà dans l’image.
+- Banc : VM dev passée de `us` à `fr` (`localectl` : X11 Layout fr), second passage sans changement.
+
+### N66 — Usage par équipe
+- Choix du propriétaire : par équipe, seuil de 3 personnes, aucun nom (même règle que les questions fréquentes, RGPD).
+- `usage.py` sur forge, toutes les heures (`hibou-usage.timer`) : par équipe Forgejo, sur 7 et 30 jours, questions posées
+  (`chat_message`, rôle user), temps de calcul des cartes (`prompt_ms` + `predicted_ms` de l’usage de chaque réponse),
+  documents publiés (PR fusionnées de `hibou-docs` sur une branche `redaction/<personne>/` du bouton « Publier ») et pull
+  requests ouvertes ailleurs. Comptes du chat reliés à Forgejo par courriel, puis par nom.
+- Seuil sur le nombre de personnes, jamais sur l’activité : une équipe de moins de 3 rejoint « autres équipes » ; ce groupe
+  n’est publié que s’il atteint 3 personnes (sinon seul leur nombre, `hibou_usage_personnes_regroupees`). Comptes membres
+  seulement d’équipes de service (owners, relecture, paquets, lecture) ignorés. Aucun nom ni courriel dans les métriques.
+- Tableau « Hibou · Usage par équipe » (6 panneaux). Autotest : équipe de 3 publiée, équipe de 2 masquée, compte de service
+  ignoré, usage illisible sauté, aucun nom dans la sortie.
+- Banc : relevé posé à chaud sur forge, tableau affiché dans Grafana (dev et doc, 298 questions, 36 min de calcul).
+
+### N67 — Consommation électrique
+- Choix du propriétaire : cartes et serveurs entiers, mesurée seulement, **jamais de bridage**.
+- Cartes : `nvidia_smi_power_draw_watts`, déjà relevé par l’exportateur GPU de doc et dev.
+- Serveurs : `puissance.py` sur chaque hôte, chaque minute (`hibou-puissance.timer`), lit la carte d’administration en Redfish
+  (`Chassis/*/Power` → `PowerConsumedWatts`, sinon `EnvironmentMetrics` → `PowerWatts`), en GET seulement, avec un compte en
+  lecture seule ; adresse et compte dans `/etc/hibou/bmc.conf`, mot de passe seul dans `/etc/hibou/bmc.secret` (600). Sortie
+  textfile de node-exporter (`hibou_serveur_puissance_watts`, `hibou_serveur_puissance_lue`), sans adresse ni compte. Sans le
+  fichier, rien n’est installé et une note le dit.
+- Tableau « Hibou · Consommation électrique » (7 panneaux) ; énergie = somme des mesures minute par minute (sous-requête
+  `[24h:1m]`, `[30d:1m]`), pour ne pas compter les heures éteintes comme allumées (une première version extrapolait la moyenne).
+- Autotest : fausse carte Redfish (deux châssis, deux générations d’API), requêtes GET authentifiées seulement, mot de passe et
+  adresse absents de la sortie, carte injoignable sans arrêt ; refus de toute limite de puissance dans le script.
+- Banc : pas de carte d’administration ; tableau affiché avec les deux cartes (Quadro RTX 4000), note « seules les cartes » sur
+  l’hôte. Lecture Redfish réelle à valider sur un serveur de production.
+
+### N68 — Accueil personnel « Pour toi »
+- Choix du propriétaire : sur la page d’accueil existante, tes tickets, tes PR à relire, tes derniers documents ; lecture de
+  l’API Forgejo avec la session de la personne, rien de stocké.
+- Première piste écartée : page servie sur `forge.<domaine>` et appel de l’API avec le cookie de Forgejo. Forgejo refuse la
+  session web sur son API (403 « Only signed in user is allowed to call APIs. »), même avec le jeton CSRF.
+- Retenu : `moi.js` sur l’accueil appelle `/moi/api/…`. Caddy vérifie la session oauth2-proxy (`forward_auth`), copie le
+  jeton Forgejo de la personne (`OAUTH2_PROXY_PASS_ACCESS_TOKEN`) dans `Authorization` vers Forgejo, et ne laisse passer que
+  trois lectures en GET et en HTTPS : `/user`, `/repos/issues/search`, les PR de `hibou-docs`. Tout autre chemin ou méthode :
+  403. En-tête de jeton venu du navigateur retiré, cookie non transmis à Forgejo, jeton jamais renvoyé à la page. Titres
+  insérés en `textContent`. Documents : PR de `hibou-docs` sur `redaction/<personne>/` (bouton « Publier »).
+- Autotest : route limitée à ces trois lectures, en-têtes retirés, pas d’`innerHTML`.
+- Banc : non connecté → « Se connecter » ; connecté (alice) → 2 tickets assignés, 1 PR à relire, 6 documents ; `/moi/api/admin/users`
+  et un POST refusés (403). Limite : le jeton Forgejo dure une heure ; passé ce délai, la section propose de se reconnecter.
+- Essai complet après `mettre-a-jour forge` avec le script final (N66 à N68 générés par le script, pas à la main) :
+  25 OK, 1 attention (agent de code sans PR en 34 s, aléa connu du modèle), 0 échec. « Pour toi » revérifié au navigateur.
+
+### N69 — OpenCode : moins de questions avant les commandes
+- Retour de production : chaque commande du terminal demandait l’accord ; le mode auto est grisé, car les permissions viennent
+  de la configuration de Hibou (`bash "*": "ask"`).
+- Choix du propriétaire : élargir la liste autorisée plutôt que tout autoriser. Passent seuls : lectures (`head`, `tail`, `wc`,
+  `find`), `mkdir`, `touch`, git courant (`add`, `commit`, `checkout`, `switch`, `branch`, `stash`, `fetch`, `pull`, `show`),
+  `python`, `pytest`, `node`, `npm test`, `npm run`, `make`, `forgejo-pr`, `forgejo-tickets`, `forgejo-nouveau-depot`.
+  Le reste demande toujours ; les refus (sudo, apt, push sur main, effacement de `.git`, lecture des secrets) sont placés
+  après et l’emportent.
+- Vérifié : le programme jq produit une configuration valide, refus en fin de liste.

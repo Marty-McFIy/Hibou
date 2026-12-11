@@ -51,6 +51,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Comptes créés dans Forgejo | Personne créée dans Forgejo et ajoutée à l’équipe dev : instance OpenCode en 5 min au plus, administrateurs prévenus ; retirée de l’équipe, elle perd son instance ; `hibou comptes` reste la référence (rang, clé, retrait) | Validé (instance en 4 min, retrait en 31 s) |
 | Garde-fou des modèles | Ancien modèle gardé à chaque changement (`/srv/models.precedent`) ; recul à l’évaluation (plus de 10 % et plus d’une tâche et demie) : alerte `ModelesEnRecul` ; `hibou revenir-modeles doc|dev` | Validé (recul provoqué, alerte, retour) |
 | Page d’accueil | `accueil.<domaine>` en HTTP et HTTPS : services, certificat de l’autorité interne à installer, notifications | Validé |
+| « Pour toi » | Sur la page d’accueil : tes tickets, tes PR à relire, tes derniers documents ; lu avec tes droits Forgejo, rien de stocké | Validé (banc) |
 | Rotation des secrets | `hibou renouveler-secrets` : nouvelles clés d’API, jetons des comptes de service (anciens révoqués), applications de connexion, secret du webhook | Validé (diagnostic et essai complets après coup) |
 | Redémarrage complet | Hôte redémarré : VM, certificats, serveurs de modèles et cartes reviennent seuls dans le bon ordre | Validé |
 
@@ -158,6 +159,8 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Reconstruire après la perte du cluster | `hibou reconstruire` : nouvelle forge depuis l’instantané hors cluster, données identiques | Validé (41 min) |
 | Haute disponibilité de forge | Activée seule si le cluster le permet (quorum, 3 votes, stockage partagé) ; jamais sur les hôtes de doc et dev | À valider (bascule réelle) |
 | Qualité des réponses | Pouces 👍/👎 du chat comptés par modèle et raison, sans contenu ; tableau Grafana, alerte | Validé |
+| Consommation électrique | « Hibou · Consommation électrique » : cartes d’office, serveurs entiers par Redfish (compte en lecture seule), énergie 24 h et 30 jours ; jamais de bridage | Validé (cartes) ; serveurs : autotest, à valider sur une vraie carte |
+| Usage par équipe | « Hibou · Usage par équipe » : questions, temps de calcul des cartes, documents publiés, pull requests par équipe ; aucun nom, seuil de 3 personnes | Validé (banc) |
 | Tableau de l’agent | « Hibou · Agent de code » : tickets confiés (faits, échecs, refus), durée, réussite, dépendances en attente, âge de la base de failles | Validé |
 | Journal d’audit | Accès, échecs de connexion, actions d’administration, droits, usage du chat, commandes `hibou` : métadonnées seules, ajout seul, 12 mois ; `hibou audit` | Validé |
 | Dossier de conformité | NIS2, 42 mesures ANSSI, RGPD : page vivante mensuelle et PDF daté (`hibou conformite --pdf`) | Validé |

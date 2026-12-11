@@ -1,0 +1,62 @@
+# Publication d'une version depuis main : tag signé, archive signée (ed25519 + ML-DSA-87), une seule page de version.
+# Secrets du dépôt : HIBOU_CLE_ED25519 (clé privée OpenSSH) et HIBOU_CLE_MLDSA87 (clé privée PEM). Rien n'est affiché.
+name: publier
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "Version, sans v (ex. 0.15.0)", required: true }
+permissions: { contents: write }
+concurrency: publier
+jobs:
+  signer:
+    runs-on: ubuntu-latest
+    container: debian:trixie   # OpenSSL 3.5 : ML-DSA
+    env: { V: "${{ inputs.version }}" }
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq git openssh-client openssl ca-certificates >/dev/null
+      - uses: actions/checkout@v4
+        with: { ref: main, fetch-depth: 0 }
+      - name: Contrôles
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version mal écrite : $V"; exit 1; }
+          grep -q "^VERSION_HIBOU=\"\?$V\"\?" hibou || { echo "hibou n'est pas en $V"; exit 1; }
+          test -f "docs/notes-de-version/v$V.md"
+          ! git rev-parse -q --verify "refs/tags/v$V" >/dev/null || { echo "Le tag v$V existe déjà"; exit 1; }
+        shell: bash
+      - name: Tag et archive signés
+        shell: bash
+        env: { ED: "${{ secrets.HIBOU_CLE_ED25519 }}", ML: "${{ secrets.HIBOU_CLE_MLDSA87 }}" }
+        run: |
+          set -euo pipefail; umask 077; k=$(mktemp -d)
+          printf '%s\n' "$ED" > "$k/ed"; printf '%s\n' "$ML" > "$k/ml"
+          git config user.name "Hibou"; git config user.email "hibou-releases@users.noreply.github.com"
+          git config gpg.format ssh; git config user.signingkey "$k/ed"
+          git config gpg.ssh.allowedSignersFile docs/signature/allowed_signers
+          git tag -s "v$V" -m "Hibou $V" && git tag -v "v$V"
+          git archive --format=tar.gz --prefix="hibou-$V/" -o "hibou-$V.tar.gz" "v$V"
+          sha256sum "hibou-$V.tar.gz" > "hibou-$V.tar.gz.sha256"
+          ssh-keygen -q -Y sign -f "$k/ed" -n file "hibou-$V.tar.gz"
+          openssl pkeyutl -sign -rawin -inkey "$k/ml" -in "hibou-$V.tar.gz" -out "hibou-$V.tar.gz.sig.mldsa"
+          rm -rf "$k"
+          # Vérifiées avec les clés publiques du dépôt : une clé de secret qui ne correspond pas arrête tout ici.
+          ssh-keygen -Y verify -f docs/signature/allowed_signers -I hibou-releases -n file -s "hibou-$V.tar.gz.sig" < "hibou-$V.tar.gz"
+          openssl pkeyutl -verify -rawin -pubin -inkey docs/signature/hibou-releases-mldsa87.pem \
+            -in "hibou-$V.tar.gz" -sigfile "hibou-$V.tar.gz.sig.mldsa"
+          git push origin "v$V"
+      - uses: actions/upload-artifact@v4
+        with: { name: publication, path: "hibou-${{ inputs.version }}.tar.gz*" }
+  page:
+    needs: signer
+    runs-on: ubuntu-latest
+    env: { V: "${{ inputs.version }}", GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "v${{ inputs.version }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: publication }
+      - name: Une seule page de version
+        run: |
+          for t in $(gh release list --json tagName -q '.[].tagName'); do gh release delete "$t" --yes; done
+          gh release create "v$V" --title "Hibou $V" --notes-file "docs/notes-de-version/v$V.md" --verify-tag --latest \
+            "hibou-$V.tar.gz" "hibou-$V.tar.gz.sha256" "hibou-$V.tar.gz.sig" "hibou-$V.tar.gz.sig.mldsa"

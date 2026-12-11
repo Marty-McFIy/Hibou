@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.14.0"
+version: "0.15.0"
 date: "10/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.14.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.15.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.14.0.tar.gz.sha256
-tar xzf hibou-0.14.0.tar.gz && cd hibou-0.14.0
+sha256sum -c hibou-0.15.0.tar.gz.sha256
+tar xzf hibou-0.15.0.tar.gz && cd hibou-0.15.0
 ./hibou autotest
 ```
 
@@ -164,6 +164,7 @@ le bundle, l’arrête, puis installe forge, doc et dev. Les VM Hibou restent sa
 | Numéros de VM, disques | `210`, `220`, `230` ; 200, 400, 600 Go par défaut |
 | forge : mémoire, cœurs | 32 Go, 8 cœurs par défaut |
 | Stockages | disques des VM, sauvegardes |
+| Clavier des VM | AZERTY français par défaut (console Proxmox des VM) ; AZERTY belge, QWERTZ suisse romand ou QWERTY ; `HIBOU_CLAVIER` dans `config.env` pour changer, appliqué à la mise à jour suivante |
 | Cartes de doc et de dev | modèle exact et nombre ; le profil conseillé suit la mémoire vidéo |
 | Carte de recherche (doc) | « Oui » si l’hôte doc a une petite carte en plus ; elle peut être du même modèle que celle des images (deux RTX A400) |
 | Décodage spéculatif | proposé pour Qwen3.8 27B sur dev : plus rapide, un peu plus de mémoire |
@@ -232,6 +233,13 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
   partout avec Forgejo.
 
 ![Page d’accueil : services, certificat de l’autorité interne, notifications](../captures/0.10.0/accueil.png)
+
+**Pour toi.** En HTTPS, une fois connecté (bouton « Se connecter »), le haut de la page d’accueil montre tes tickets ouverts
+(assignés ou créés), les pull requests qui attendent ta relecture et tes derniers documents publiés depuis le chat (en relecture,
+publié ou refermé). C’est lu dans Forgejo au moment où tu ouvres la page, avec tes propres droits : rien n’est stocké, et la
+page ne reçoit jamais ton jeton (le serveur ne laisse passer que ces trois lectures).
+
+![« Pour toi » : tes tickets, tes PR à relire, tes derniers documents](../captures/0.15.0/accueil-pour-toi.png)
 
 # 5. Contrôler
 
@@ -636,11 +644,39 @@ Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 | Évaluation | notes et débit de chaque modèle, évolution |
 | Agent de code | tickets confiés à l’agent (faits, en échec, refusés), durée moyenne, part de réussite ; mises à jour de dépendances en attente ; âge de la base de failles |
 | Qualité des réponses | part de 👍 par modèle, avis donnés, raisons des 👎, part des réponses notées, évolution sur 7 jours |
+| Consommation électrique | puissance des cartes et des serveurs maintenant et dans le temps, énergie sur 24 h et 30 jours |
+| Usage par équipe | questions posées, temps de calcul des cartes, documents publiés et pull requests par équipe sur 30 jours ; questions sur 7 jours ; personnes derrière chaque barre |
 
 **Qualité des réponses.** Sous chaque réponse du chat, 👍 ou 👎 (avec une raison au choix) : Hibou relève ces avis toutes
 les 15 minutes, par modèle, sans le texte, le commentaire ni le nom de la personne. Le détail reste dans Open WebUI
 (Administration → Évaluations), pour les administrateurs. Plus de 30 % de 👎 sur une semaine (10 avis au moins) déclenche
 une alerte, et une page de `hibou-docs` citée dans deux réponses notées 👎 en 30 jours rejoint le ticket « Pages à revoir ».
+
+**Usage par équipe.** Toutes les heures, Hibou compte par équipe Forgejo (doc, dev…) les questions posées au chat, le temps
+de calcul des cartes pour leurs réponses, les documents publiés (bouton « Publier », une fois fusionnés) et les pull requests
+ouvertes. Aucun nom : une équipe de moins de 3 personnes est regroupée dans « autres équipes », et ce groupe n’est pas affiché
+s’il reste sous 3 personnes. Une personne de deux équipes compte dans les deux. Les comptes de service (relecture, paquets,
+lecture) sont ignorés.
+
+![« Usage par équipe » : questions, temps de calcul, documents publiés et pull requests par équipe](../captures/0.15.0/supervision-usage.png)
+
+**Consommation électrique.** Hibou mesure, il ne bride jamais : aucune limite de puissance n’est posée sur les cartes ni sur
+les serveurs. La puissance des cartes est relevée d’office. Pour le serveur entier, Hibou lit chaque minute sa carte
+d’administration (iDRAC, iLO… en Redfish), avec un compte **en lecture seule** que tu crées sur cette carte. Sur chaque hôte
+Proxmox concerné, en root :
+
+```
+install -d -m 700 /etc/hibou
+printf 'URL=https://<adresse de la carte d’administration>\nCOMPTE=<compte lecture seule>\n' > /etc/hibou/bmc.conf
+read -rs -p "Mot de passe : " m && printf '%s\n' "$m" > /etc/hibou/bmc.secret && chmod 600 /etc/hibou/bmc.secret
+```
+
+Ajoute `CA=/chemin/ca.pem` dans `bmc.conf` si la carte a un certificat signé par ton autorité ; sinon son certificat d’usine
+est accepté tel quel. La prochaine `hibou mettre-a-jour` de l’hôte (ou `preparer`) active le relevé. Sans ce fichier, seules
+les cartes sont mesurées et le tableau l’indique. L’énergie est la somme des mesures minute par minute : les heures où une
+machine est éteinte ne comptent pas.
+
+![« Consommation électrique » : puissance des cartes, énergie sur 24 h et 30 jours](../captures/0.15.0/supervision-consommation.png)
 
 Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillés rouges dans « Température GPU ».
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les
@@ -781,6 +817,25 @@ jour avec le même bundle, le chat peut citer des modèles qu’ils n’ont plus
 | Stockage | LVM-thin, ZFS, Ceph : natif ; NFS ou dossier : disques en qcow2 (créés ainsi depuis la 0.11.0) ; disque en raw sur NFS : pas d’instantané |
 | Pas d’instantané possible | la mise à jour s’arrête ; `HIBOU_INSTANTANE=non ./hibou mettre-a-jour <rôle>` passe outre, sans filet |
 | Sauvegarde | l’instantané ne remplace pas la sauvegarde nocturne de forge (chapitre 11) : il vit sur le même stockage que la VM |
+
+### Annoncer une maintenance
+
+Chaque `mettre-a-jour` prévient l’équipe tout seul : une **bannière** s’affiche en haut du chat (« Mise à jour de Hibou en
+cours… ») et une **notification** part sur ntfy (sujet `hibou-pr`, celui que la page d’accueil fait suivre). Les deux sont
+retirées à la fin ; si la mise à jour s’arrête en route, la bannière reste et le script le dit. `HIBOU_MAINTENANCE=non` met à
+jour sans rien annoncer.
+
+Pour prévenir à l’avance, ou pour une intervention à la main, sur l’hôte Proxmox (ou sur forge) :
+
+```bash
+./hibou maintenance annoncer "Ce soir de 20 h à 21 h : mise à jour de Hibou, le chat sera coupé quelques minutes."
+./hibou maintenance                      # annonce en cours
+./hibou maintenance retirer              # fin : bannière retirée, « Hibou est de nouveau disponible » sur ntfy
+```
+
+Sans message, un texte par défaut est utilisé. Chaque personne peut refermer la bannière ; une nouvelle annonce la fait
+revenir. Une annonce posée à la main n’est pas retirée par `mettre-a-jour` : retire-la toi-même une fois l’intervention finie.
+Les autres bannières posées dans l’administration du chat ne sont jamais touchées.
 
 ## Restaurer forge
 
@@ -973,6 +1028,7 @@ le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable 
 | `hibou renouveler-secrets` | hôte de forge | nouvelles clés, jetons et secrets de connexion |
 | `hibou certificats` | forge | contrôle et répare les certificats internes (lancé seul à chaque démarrage) |
 | `hibou miroir` | forge | republie le miroir dans Forgejo |
+| `hibou maintenance [annoncer [message] \| retirer]` | hôte Proxmox ou forge | bannière dans le chat et notification ntfy (annonce d’office pendant `mettre-a-jour`) |
 | `hibou semaine [--afficher]` | forge | résumé de la semaine aux administrateurs (seul le lundi à 8 h) |
 | `hibou configurer` | forge | rejoue comptes, dépôts et connexion unique |
 | `hibou autotest` | partout | cohérence des réglages |

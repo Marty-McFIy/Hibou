@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.14.0"
+VERSION_HIBOU="0.15.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
@@ -830,6 +830,23 @@ choisir_recherche() {  # → HIBOU_RAG_GPU, _GO, _NB, HIBOU_RERANKER
   (( HIBOU_RERANKER == 0 )) || note "Reranker installé sur la carte de recherche."
 }
 
+# Clavier de la console des VM (0.15.0, N65) : AZERTY français par défaut. Ne touche ni les postes, ni l’hôte Proxmox.
+CLAVIERS=(fr be ch-fr us)
+LIBELLES_CLAVIER=("AZERTY français" "AZERTY belge" "QWERTZ suisse romand" "QWERTY américain")
+choisir_clavier() {  # → HIBOU_CLAVIER
+  local k; choisir k "Clavier de la console des VM (Proxmox, secours)" 1 "${LIBELLES_CLAVIER[@]}"
+  HIBOU_CLAVIER=${CLAVIERS[$((k - 1))]}
+}
+clavier_vm() {  # dans une VM : disposition de la console selon HIBOU_CLAVIER (fr par défaut), idempotent
+  local c="${HIBOU_CLAVIER:-fr}" l v=""
+  case "$c" in fr|be|us) l=$c ;; ch-fr) l=ch v=fr ;; *) note "Clavier inconnu : $c (fr, be, ch-fr ou us) : console laissée telle quelle."; return 0 ;; esac
+  [[ -f /etc/default/keyboard ]] || return 0
+  grep -qx "XKBLAYOUT=\"$l\"" /etc/default/keyboard && grep -qx "XKBVARIANT=\"$v\"" /etc/default/keyboard && return 0
+  sed -i -e "s/^XKBLAYOUT=.*/XKBLAYOUT=\"$l\"/" -e "s/^XKBVARIANT=.*/XKBVARIANT=\"$v\"/" /etc/default/keyboard
+  setupcon --force --save -k >/dev/null 2>&1 || true   # tout de suite, et pour le démarrage (keyboard-setup)
+  fait "Clavier de la console : ${LIBELLES_CLAVIER[$(printf '%s\n' "${CLAVIERS[@]}" | grep -nx "$c" | cut -d: -f1) - 1]}."
+}
+
 ecrire_config() {  # dossier
   local v
   { echo "# Réponses du menu Hibou $VERSION_HIBOU ($(date +%F)). Rien de secret ici."
@@ -837,7 +854,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -999,6 +1016,7 @@ configurer_bundle() {  # dossier
   note "Sauvegarde de forge obligatoire : comptes, dépôts, conversations, documentation, supervision."
   note "Choisis un stockage sur d’autres disques que la VM (Proxmox Backup Server, NFS, disque dédié)."
   demander HIBOU_STOCKAGE_SAUVEGARDE "Stockage Proxmox des sauvegardes de forge" "" '^[A-Za-z0-9_-]+$'
+  choisir_clavier
 
   choisir_materiel
 
@@ -2471,7 +2489,7 @@ verifier() {
   : "${complet:=0}"
   if [[ "$mode" != tout && -z "${HIBOU_VERIFIER_TOUT:-}" ]] && (( complet > $(date +%s) - 7 * 86400 )); then
     total=$(grep -c . "$b/SHA256SUMS")
-    a_relire=$(comm -13 <(tail -n +2 "$memo") <(etat_verification "$b") | cut -f1)
+    a_relire=$(LC_ALL=C comm -13 <(tail -n +2 "$memo") <(etat_verification "$b") | cut -f1)   # B153 : ordre C des deux côtés (locale en_US de Proxmox)
     # Fichier absent du disque : stat ne le liste pas, comm ne le voit donc pas ; sa ligne est passée à sha256sum, qui le signale.
     absents=$(cd "$b" && sed 's/^[0-9a-f]\{64\}  //' SHA256SUMS | while IFS= read -r f; do [[ -e "$f" ]] || printf '%s\n' "$f"; done)
     n=$(printf '%s\n%s\n' "$a_relire" "$absents" | grep -c . || true)   # grep -c sort en erreur à 0
@@ -2509,7 +2527,7 @@ differentiel() {  # nouveau_bundle référence(SHA256SUMS ou dossier) sortie
     install -D -m 644 "$b/$f" "$s/$f"; [[ -x "$b/$f" ]] && chmod 755 "$s/$f"
     n=$((n + 1)); taille=$((taille + $(stat -c %s "$b/$f")))
   done < <(LC_ALL=C comm -13 <(empreintes_norm "$r") <(empreintes_norm "$b/SHA256SUMS") | cut -c67-)
-  retires=$(comm -23 <(empreintes_norm "$r" | cut -c67- | LC_ALL=C sort) <(empreintes_norm "$b/SHA256SUMS" | cut -c67- | LC_ALL=C sort))
+  retires=$(LC_ALL=C comm -23 <(empreintes_norm "$r" | cut -c67- | LC_ALL=C sort) <(empreintes_norm "$b/SHA256SUMS" | cut -c67- | LC_ALL=C sort))
   printf '%s\n' "$retires" | sed '/^$/d' > "$s/RETIRES"
   cp "$b/SHA256SUMS" "$s/SHA256SUMS.nouveau"
   install -m 755 "$b/hibou" "$s/hibou"   # le script qui sait appliquer, même s’il n’a pas changé
@@ -2869,6 +2887,7 @@ EOF
   systemctl daemon-reload
   systemctl enable --now prometheus-node-exporter smartctl-exporter >/dev/null 2>&1 || true
   fait "Exportateurs node (9100) et SMART (9633) actifs."
+  consommation_installer
   if [[ "$2" != forge ]] && ping -c1 -W2 "$HIBOU_IP_FORGE" >/dev/null 2>&1; then
     printf 'server %s iburst\n' "$HIBOU_IP_FORGE" > /etc/chrony/sources.d/hibou.sources 2>/dev/null && systemctl restart chrony && fait "Heure prise sur forge."
   fi
@@ -3986,6 +4005,7 @@ redemarrer_montages_changes() {  # dossier empreintes_avant
 
 installer_gpu() {  # rôle bundle
   local role="$1" b="$2" montages_avant=""
+  [[ "${HIBOU_PHASE:-}" == suite ]] || clavier_vm
   [[ -z "${HIBOU_MAJ:-}" ]] || montages_avant=$(montages_reference /srv/hibou)
   local apt_e; apt_e=$(sha256sum "$b/apt/ubuntu/Packages.gz" | cut -c1-64)
   if [[ -n "${HIBOU_MAJ:-}" && "$(cat /srv/hibou/etat/apt 2>/dev/null)" == "$apt_e" ]]; then
@@ -4459,6 +4479,7 @@ EOF
 
 installer_forge() {
   local b="$1" montages_avant=""
+  [[ "${HIBOU_PHASE:-}" == owui ]] || clavier_vm
   [[ -z "${HIBOU_MAJ:-}" ]] || montages_avant=$(montages_reference /srv/forgejo)
   # Phase « owui », lancée par l’installation ou la mise à jour de doc ou dev : Open WebUI suit les modèles réellement
   # servis (profil changé, base de templates à remplir une fois doc en ligne), l’évaluation aussi.
@@ -4582,9 +4603,40 @@ installer_forge() {
 # Page d’accueil : aussi en HTTP, pour télécharger le certificat avant de l’avoir installé.
 http://accueil.$DOMAINE, accueil.$DOMAINE {
 	import hibou
-	root * /srv/charte/accueil
-	header /hibou-ca.crt Content-Type application/x-x509-ca-cert
-	file_server
+	# « Pour toi » (0.15.0) : trois lectures de l’API Forgejo avec le jeton de la personne, ajouté ici depuis sa session
+	# oauth2-proxy (jamais vu par la page). Tout le reste de l’API est refusé.
+	request_header -X-Auth-Request-Access-Token   # seul oauth2-proxy le fournit, jamais le navigateur
+	handle /oauth2/* {
+		reverse_proxy oauth2-proxy:4180 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	@moi_permis {
+		protocol https
+		method GET
+		path /moi/api/user /moi/api/repos/issues/search /moi/api/repos/${HIBOU_DOCS_DEPOT:-hibou/hibou-docs}/pulls
+	}
+	handle @moi_permis {
+		forward_auth oauth2-proxy:4180 {
+			uri /oauth2/auth
+			header_up X-Real-IP {remote_host}
+			copy_headers X-Auth-Request-Access-Token
+		}
+		uri replace /moi/api/ /api/v1/ 1
+		reverse_proxy forgejo:3000 {
+			header_up Authorization "Bearer {http.request.header.X-Auth-Request-Access-Token}"
+			header_up -X-Auth-Request-Access-Token
+			header_up -Cookie
+		}
+	}
+	handle /moi/api/* {
+		respond 403
+	}
+	handle {
+		root * /srv/charte/accueil
+		header /hibou-ca.crt Content-Type application/x-x509-ca-cert
+		file_server
+	}
 }
 forge.$DOMAINE {
 	import hibou
@@ -4754,6 +4806,7 @@ $(services_opencode)
       OAUTH2_PROXY_UPSTREAMS: static://202
       OAUTH2_PROXY_REVERSE_PROXY: "true"
       OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"   # « Pour toi » de l’accueil : jeton remis à Caddy seulement (copy_headers)
       OAUTH2_PROXY_COOKIE_DOMAINS: .$DOMAINE
       OAUTH2_PROXY_WHITELIST_DOMAINS: .$DOMAINE
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
@@ -4833,6 +4886,8 @@ EOF
   supervision
   minuterie evaluation hibou-eval supervision_evaluation
   qualite_reponses
+  usage_equipes_installer
+  tableau_consommation > /srv/supervision/grafana/dashboards/consommation.json
   audit_installer
   conformite_installer "$b"
   minuterie resume hibou-semaine resume_hebdo
@@ -4877,7 +4932,7 @@ EOF
       ! composant ci || { modele_projet "$b"; runner_ci; }
       [[ -z "$(equipe_id relecture)" ]] \
         || api PATCH "/teams/$(equipe_id relecture)" '{"name":"relecture","permission":"read","units":["repo.code","repo.pulls","repo.actions"],"includes_all_repositories":true}' >/dev/null
-      ! composant accueil || page_accueil
+      ! composant accueil || { page_accueil; page_moi; }
       ! composant documentation || lecture_redac
       fichiers_comptes
       demarrer /srv/forgejo
@@ -5095,10 +5150,15 @@ code { font-family: "JetBrains Mono", monospace; color: var(--accent); word-brea
 .bouton { display: inline-block; padding: .6rem 1.1rem; border-radius: 10px; background: var(--accent); color: var(--fond); font-weight: 600; text-decoration: none; }
 details { background: var(--surface); border: 1px solid var(--filet); border-radius: 10px; padding: .7rem 1rem; margin: .5rem 0; }
 summary { cursor: pointer; color: var(--texte); }
+#moi ul { list-style: none; margin: .4rem 0 0; padding: 0; } #moi li { padding: .3rem 0; border-top: 1px solid var(--filet); font-size: .95rem; }
+#moi li:first-child { border-top: 0; } #moi li a { color: var(--texte); } #moi li a:hover { color: var(--accent); } #moi li span, #moi .vide { color: var(--texte-doux); }
 </style>
 </head>
 <body><main>
 <header><span aria-hidden="true">$(cat /srv/hibou/charte/caddy/symbole-sur-nuit.svg)</span><div><h1>Hibou</h1><p>Les outils de l’équipe, hébergés ici, sans Internet. Connexion avec ton compte Forgejo.</p></div></header>
+<section id="moi-section"><h2>Pour toi</h2><div id="moi"><p>Chargement…</p></div></section>
+<script src="/moi.js" defer></script>
+<script>if (location.protocol !== "https:") document.getElementById("moi-section").hidden = true;</script>
 <h2>Services</h2>
 <div class="grille">
 HTML
@@ -5142,6 +5202,58 @@ HTML
     printf '</main></body>\n</html>\n'
   } > "$d/index.html.n" && mv "$d/index.html.n" "$d/index.html"
   chmod -R a+rX "$d"
+}
+
+page_moi() {  # « Pour toi » sur la page d’accueil (0.15.0) : tes tickets, tes PR à relire, tes derniers documents
+  # Lu dans le navigateur par /moi/api/ : Caddy vérifie la session (oauth2-proxy), ajoute le jeton Forgejo de la personne côté
+  # serveur et ne laisse passer que trois lectures (GET). La page ne voit jamais le jeton ; rien n’est stocké.
+  cat > /srv/hibou/charte/caddy/accueil/moi.js.n <<'JS'
+(() => {
+  const zone = document.getElementById("moi");
+  if (!zone || location.protocol !== "https:") return;   // en HTTP (certificat pas encore installé) : section masquée
+  const api = (c) => fetch("/moi/api" + c, {credentials: "same-origin", headers: {Accept: "application/json"}})
+    .then(r => r.ok ? r.json() : Promise.reject(r.status));
+  const date = (t) => new Date(t).toLocaleDateString("fr-FR", {day: "numeric", month: "short"});
+  const el = (nom, classe, texte) => { const e = document.createElement(nom); if (classe) e.className = classe; if (texte) e.textContent = texte; return e; };
+  function bloc(titre, elements, vide) {
+    const section = el("div", "tuile"), ul = el("ul");
+    section.append(el("strong", "", titre), ul);
+    if (!elements.length) ul.append(el("li", "vide", vide));
+    for (const e of elements) {   // textContent : aucun titre interprété comme du HTML
+      const li = el("li"), a = el("a", "", e.titre);
+      a.href = e.lien; li.append(a, el("span", "", " · " + e.detail)); ul.append(li);
+    }
+    return section;
+  }
+  (async () => {
+    let moi;
+    try { moi = await api("/user"); }
+    catch (e) {
+      const p = el("p", "", "Connecte-toi pour voir tes tickets, tes PR à relire et tes derniers documents. ");
+      const a = el("a", "bouton", "Se connecter"); a.href = "/oauth2/sign_in?rd=" + encodeURIComponent(location.href);
+      p.append(a); zone.replaceChildren(p); return;
+    }
+    const recherche = (q) => api("/repos/issues/search?state=open&limit=8&" + q).catch(() => []);
+    const [assignes, crees, relire] = await Promise.all([recherche("type=issues&assigned=true"), recherche("type=issues&created=true"),
+                                                         recherche("type=pulls&review_requested=true")]);
+    const vus = new Set(), ligne = (t) => ({titre: t.title, lien: t.html_url, detail: t.repository.full_name + " · " + date(t.updated_at)});
+    // Documents publiés avec le bouton « Publier » du chat : branche redaction/<partie avant l’@ du courriel>/…
+    const personne = ((moi.email || "").split("@")[0] || moi.login).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 30);
+    const prs = await api("/repos/DOCS/pulls?state=all&sort=recentupdate&limit=50").catch(() => []);
+    const grille = el("div", "grille");
+    grille.append(
+      bloc("Tes tickets", [...assignes, ...crees].filter(t => !vus.has(t.id) && vus.add(t.id)).slice(0, 8).map(ligne), "Aucun ticket ouvert pour toi."),
+      bloc("Tes PR à relire", relire.map(ligne), "Aucune PR n’attend ta relecture."),
+      bloc("Tes derniers documents", prs.filter(p => p.head && p.head.ref.startsWith("redaction/" + personne + "/")).slice(0, 6)
+        .map(p => ({titre: p.title, lien: p.html_url, detail: (p.merged ? "publié" : p.state === "open" ? "en relecture" : "refermé") + " · " + date(p.updated_at)})),
+        "Aucun document publié depuis le chat."));
+    zone.replaceChildren(el("p", "", "Bonjour " + (moi.full_name || moi.login) + "."), grille);
+  })();
+})();
+JS
+  sed "s#/repos/DOCS/#/repos/${HIBOU_DOCS_DEPOT:-hibou/hibou-docs}/#" /srv/hibou/charte/caddy/accueil/moi.js.n > /srv/hibou/charte/caddy/accueil/moi.js
+  rm -f /srv/hibou/charte/caddy/accueil/moi.js.n
+  chmod a+r /srv/hibou/charte/caddy/accueil/moi.js
 }
 
 page_erreur() {  # gabarit Caddy (templates) avec les jetons, polices et symbole de la charte
@@ -5421,6 +5533,286 @@ tableau_qualite() {
       {type: "timeseries", title: "Part de 👍 sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 18, w: 24, h: 9},
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"7j\",note=\"bon\"}) / sum by (modele) (hibou_avis{periode=\"7j\"})", legendFormat: "{{modele}}", refId: "A"}],
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}}
+    ]) | to_entries | map(.value + {id: (.key + 1)})
+  }'
+}
+
+# ─── Consommation électrique (0.15.0) ────────────────────────────────────────
+# Mesurée seulement, JAMAIS de bridage : aucune limite de puissance n'est posée, ni sur les cartes ni sur les serveurs.
+# Cartes : nvidia_smi_power_draw_watts, déjà relevé par l'exportateur GPU de doc et dev. Serveurs entiers : sur chaque hôte, la
+# carte d'administration (iDRAC, iLO… en Redfish) lue chaque minute avec un compte EN LECTURE SEULE créé par l'exploitant :
+#   /etc/hibou/bmc.conf    URL=https://<carte d'administration>  COMPTE=<compte lecture seule>  [CA=/chemin/ca.pem]
+#   /etc/hibou/bmc.secret  le mot de passe seul (root, 600), jamais affiché ni copié ailleurs.
+# Sans ce fichier, rien n'est installé : seules les cartes sont mesurées. Métrique hibou_serveur_puissance_watts (textfile).
+consommation_installer() {
+  install -d /usr/local/lib/hibou /var/lib/prometheus/node-exporter
+  cat > /usr/local/lib/hibou/puissance.py <<'PYW'
+import base64, json, os, ssl, sys, time, urllib.request
+CONF = os.environ.get("HIBOU_BMC_CONF", "/etc/hibou/bmc.conf")
+SECRET = os.environ.get("HIBOU_BMC_SECRET", "/etc/hibou/bmc.secret")
+SORTIE = os.environ.get("HIBOU_PUISSANCE_PROM", "/var/lib/prometheus/node-exporter/hibou_puissance.prom")
+conf = dict(l.strip().split("=", 1) for l in open(CONF) if "=" in l and not l.lstrip().startswith("#"))
+base = conf["URL"].rstrip("/")
+mdp = open(SECRET).read().strip()
+entete = {"Authorization": "Basic " + base64.b64encode(f"{conf['COMPTE']}:{mdp}".encode()).decode(), "Accept": "application/json"}
+if conf.get("CA"):
+    contexte = ssl.create_default_context(cafile=conf["CA"])
+else:   # certificat d'usine auto-signé des cartes d'administration ; compte en lecture seule, réseau d'administration
+    contexte = ssl._create_unverified_context()
+
+
+def lire(chemin):
+    r = urllib.request.Request(base + chemin if chemin.startswith("/") else chemin, headers=entete)   # GET seulement
+    with urllib.request.urlopen(r, timeout=10, context=contexte if base.startswith("https") else None) as rep:
+        return json.load(rep)
+
+
+def etiquette(v):
+    return str(v).replace("\\", "").replace('"', "")[:60]
+
+
+lignes = []
+try:
+    for membre in lire("/redfish/v1/Chassis").get("Members", []):
+        chassis = membre["@odata.id"]
+        nom = etiquette(chassis.rstrip("/").rsplit("/", 1)[-1])
+        watts = None
+        try:   # Redfish classique (iDRAC 8/9, iLO 4/5) : Power → PowerControl[].PowerConsumedWatts
+            watts = sum(p["PowerConsumedWatts"] for p in lire(chassis + "/Power").get("PowerControl", [])
+                        if isinstance(p.get("PowerConsumedWatts"), (int, float)))
+        except Exception:
+            pass
+        if not watts:
+            try:   # Redfish récent : EnvironmentMetrics → PowerWatts.Reading
+                watts = (lire(chassis + "/EnvironmentMetrics").get("PowerWatts") or {}).get("Reading")
+            except Exception:
+                pass
+        if isinstance(watts, (int, float)) and watts > 0:
+            lignes.append(f'hibou_serveur_puissance_watts{{chassis="{nom}"}} {watts}')
+except Exception as e:   # carte injoignable : on le dit sans détail (pas d'adresse ni de compte dans les métriques)
+    print(f"Carte d'administration illisible : {type(e).__name__}", file=sys.stderr)
+lignes.append(f"hibou_serveur_puissance_lue {1 if any(l.startswith('hibou_serveur_puissance_watts') for l in lignes) else 0}")
+lignes.append(f"hibou_serveur_puissance_timestamp {int(time.time())}")
+with open(SORTIE + ".tmp", "w") as s:
+    s.write("\n".join(lignes) + "\n")
+os.replace(SORTIE + ".tmp", SORTIE)
+PYW
+  if [[ ! -f /etc/hibou/bmc.conf || ! -f /etc/hibou/bmc.secret ]]; then
+    systemctl disable --now hibou-puissance.timer >/dev/null 2>&1 || true
+    rm -f /var/lib/prometheus/node-exporter/hibou_puissance.prom
+    note "Consommation : seules les cartes sont mesurées. Pour le serveur entier, crée un compte en lecture seule sur sa carte d’administration, puis /etc/hibou/bmc.conf et /etc/hibou/bmc.secret (voir le manuel)."
+    return 0
+  fi
+  chmod 600 /etc/hibou/bmc.secret
+  cat > /etc/systemd/system/hibou-puissance.service <<'U'
+[Unit]
+Description=Hibou : consommation du serveur (carte d'administration, lecture seule)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/puissance.py
+U
+  cat > /etc/systemd/system/hibou-puissance.timer <<'U'
+[Unit]
+Description=Hibou : consommation du serveur chaque minute
+[Timer]
+OnCalendar=minutely
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-puissance.timer >/dev/null 2>&1
+  if systemctl start hibou-puissance.service >/dev/null 2>&1 && grep -q '^hibou_serveur_puissance_lue 1' /var/lib/prometheus/node-exporter/hibou_puissance.prom; then
+    fait "Consommation du serveur lue chaque minute sur sa carte d’administration (lecture seule)."
+  else
+    note "Consommation : carte d’administration illisible (adresse, compte ou Redfish). Détail : journalctl -u hibou-puissance."
+  fi
+}
+
+tableau_consommation() {
+  local ds='{"type":"prometheus","uid":"prometheus"}'
+  jq -n --argjson ds "$ds" '{
+    uid: "hibou-consommation", title: "Hibou · Consommation électrique", timezone: "browser", schemaVersion: 39,
+    time: {from: "now-24h", to: "now"}, refresh: "1m",
+    description: "Puissance mesurée seulement : Hibou ne bride jamais les cartes ni les serveurs. Serveurs entiers lus sur leur carte d’administration quand elle est configurée. Énergie : somme des mesures minute par minute (les heures éteintes ne comptent pas).",
+    panels: ([
+      {type: "stat", title: "Cartes, maintenant", datasource: $ds, gridPos: {x: 0, y: 0, w: 6, h: 5},
+       targets: [{expr: "sum(nvidia_smi_power_draw_watts)", legendFormat: "cartes", refId: "A"}],
+       fieldConfig: {defaults: {unit: "watt", decimals: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "stat", title: "Serveurs, maintenant", datasource: $ds, gridPos: {x: 6, y: 0, w: 6, h: 5},
+       targets: [{expr: "sum(hibou_serveur_puissance_watts)", legendFormat: "serveurs", refId: "A"}],
+       fieldConfig: {defaults: {unit: "watt", decimals: 0, noValue: "Carte d’administration non configurée", color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "stat", title: "Cartes, 24 h", datasource: $ds, gridPos: {x: 12, y: 0, w: 6, h: 5},
+       targets: [{expr: "sum(sum_over_time(nvidia_smi_power_draw_watts[24h:1m])) / 60000", legendFormat: "cartes", refId: "A"}],
+       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "stat", title: "Serveurs, 24 h", datasource: $ds, gridPos: {x: 18, y: 0, w: 6, h: 5},
+       targets: [{expr: "sum(sum_over_time(hibou_serveur_puissance_watts[24h:1m])) / 60000", legendFormat: "serveurs", refId: "A"}],
+       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, noValue: "—", color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "timeseries", title: "Puissance des cartes", datasource: $ds, gridPos: {x: 0, y: 5, w: 12, h: 9},
+       targets: [{expr: "nvidia_smi_power_draw_watts * on(uuid) group_left(name, index) nvidia_smi_gpu_info", legendFormat: "{{machine}} · {{index}} · {{name}}", refId: "A"}],
+       fieldConfig: {defaults: {unit: "watt", min: 0}}},
+      {type: "timeseries", title: "Puissance des serveurs", datasource: $ds, gridPos: {x: 12, y: 5, w: 12, h: 9},
+       targets: [{expr: "sum by (machine) (hibou_serveur_puissance_watts)", legendFormat: "{{machine}}", refId: "A"}],
+       fieldConfig: {defaults: {unit: "watt", min: 0, noValue: "Carte d’administration non configurée"}}},
+      {type: "bargauge", title: "Énergie sur 30 jours", datasource: $ds, gridPos: {x: 0, y: 14, w: 24, h: 6},
+       targets: [{expr: "sum by (machine) (sum_over_time(nvidia_smi_power_draw_watts[30d:1m])) / 60000", legendFormat: "cartes · {{machine}}", refId: "A"},
+                 {expr: "sum by (machine) (sum_over_time(hibou_serveur_puissance_watts[30d:1m])) / 60000", legendFormat: "serveur · {{machine}}", refId: "B"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, min: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}}}
+    ]) | to_entries | map(.value + {id: (.key + 1)})
+  }'
+}
+
+# ─── Usage par équipe (0.15.0) ───────────────────────────────────────────────
+# Toutes les heures sur forge : questions posées au chat, documents publiés, pull requests ouvertes et durée d'occupation des
+# cartes (temps de calcul des réponses), sur 7 et 30 jours, PAR ÉQUIPE Forgejo. Aucun nom : une équipe de moins de
+# HIBOU_USAGE_SEUIL personnes (3) est regroupée dans « autres équipes » ; si ce groupe reste trop petit, il n'est pas publié.
+# Tableau « Hibou · Usage par équipe ».
+usage_equipes_installer() {
+  install -d /usr/local/lib/hibou
+  cat > /usr/local/lib/hibou/usage.py <<'PYU'
+import json, os, re, sqlite3, time
+WEBUI = os.environ.get("HIBOU_WEBUI_DB", "/var/lib/docker/volumes/hibou-forge_open-webui/_data/webui.db")
+FORGEJO = os.environ.get("HIBOU_FORGEJO_DB", "/srv/forgejo/data/gitea/gitea.db")
+SORTIE = os.environ.get("HIBOU_USAGE_PROM", "/srv/supervision/metriques/usage.prom")
+SEUIL = max(3, int(os.environ.get("HIBOU_USAGE_SEUIL", "3")))      # jamais moins de 3 (choix RGPD du propriétaire)
+DOCS = os.environ.get("HIBOU_USAGE_DOCS", "hibou-docs")
+TECHNIQUES = {"owners", "relecture", "paquets", "lecture"}           # équipes de service : ni personnes ni usage
+AUTRES = "autres équipes"
+
+
+def ouvrir(chemin):
+    return sqlite3.connect(f"file:{chemin}?mode=ro", uri=True, timeout=30) if os.path.exists(chemin) else None
+
+
+def cle(v):
+    return (v or "").strip().lower()
+
+
+def etiquette(v):
+    return re.sub(r'["\\\n]', "", v)[:60]
+
+
+f, w = ouvrir(FORGEJO), ouvrir(WEBUI)
+maintenant, lignes = int(time.time()), []
+# Équipes de Forgejo → personnes. Un compte membre seulement d'équipes de service est un compte de service : ignoré.
+equipes, service = {}, set()
+if f:
+    for equipe, uid in f.execute("SELECT team.lower_name, tu.uid FROM team_user tu JOIN team ON team.id = tu.team_id"):
+        (service.add(uid) if equipe in TECHNIQUES else equipes.setdefault(equipe, set()).add(uid))
+    service -= set().union(*equipes.values()) if equipes else set()
+# Petites équipes regroupées : le seuil porte sur le nombre de personnes, jamais sur l'activité.
+groupes = {e: m for e, m in equipes.items() if len(m) >= SEUIL}
+petits = set().union(*(m for e, m in equipes.items() if len(m) < SEUIL)) if equipes else set()
+comptes = {}   # identifiant Forgejo → nom, courriel, partie avant l'@
+if f:
+    for uid, nom, courriel in f.execute("SELECT id, lower_name, email FROM user WHERE type = 0"):
+        comptes[uid] = (cle(nom), cle(courriel), cle(courriel).split("@")[0])
+dans_groupe = set().union(*groupes.values()) if groupes else set()
+autres = {u for u in comptes if u not in dans_groupe and u not in service} | (petits - dans_groupe)
+
+
+def equipes_de(uid):
+    if uid in service or uid not in comptes:
+        return []
+    r = [e for e, m in groupes.items() if uid in m]
+    return r or [AUTRES]
+
+
+par_nom, par_courriel, par_local = {}, {}, {}
+for uid, (nom, courriel, local) in comptes.items():
+    par_nom[nom], par_courriel[courriel], par_local[local] = uid, uid, uid
+publiables = dict(groupes)
+if len(autres) >= SEUIL:
+    publiables[AUTRES] = autres
+masques = 0 if len(autres) >= SEUIL else len(autres)
+
+for periode, jours in (("7j", 7), ("30j", 30)):
+    debut = maintenant - jours * 86400
+    mesures = {}   # (mesure, équipe) → valeur
+
+    def ajoute(mesure, uid, valeur=1):
+        for e in equipes_de(uid):
+            mesures[(mesure, e)] = mesures.get((mesure, e), 0) + valeur
+    if w:
+        uid_webui = {}
+        for i, nom, courriel in w.execute("SELECT id, name, email FROM user"):
+            uid_webui[i] = par_courriel.get(cle(courriel)) or par_nom.get(cle(nom))
+        for u, n in w.execute("SELECT user_id, count(*) FROM chat_message WHERE role = 'user' AND created_at >= ? GROUP BY 1", (debut,)):
+            ajoute("questions", uid_webui.get(u), n)
+        for u, usage in w.execute("SELECT user_id, usage FROM chat_message WHERE role = 'assistant' AND usage IS NOT NULL AND created_at >= ?", (debut,)):
+            try:
+                d = json.loads(usage) if isinstance(usage, str) else (usage or {})
+                ms = float(d.get("prompt_ms") or 0) + float(d.get("predicted_ms") or 0)
+            except (TypeError, ValueError, AttributeError):
+                continue
+            ajoute("cartes_secondes", uid_webui.get(u), ms / 1000)
+    if f:
+        for poster, in f.execute("SELECT i.poster_id FROM issue i JOIN repository r ON r.id = i.repo_id "
+                                 "WHERE i.is_pull = 1 AND i.created_unix >= ? AND r.lower_name != ?", (debut, DOCS)):
+            ajoute("pull_requests", poster)
+        for branche, in f.execute("SELECT p.head_branch FROM pull_request p JOIN repository r ON r.id = p.base_repo_id "
+                                  "WHERE r.lower_name = ? AND p.has_merged = 1 AND p.merged_unix >= ?", (DOCS, debut)):
+            m = re.match(r"redaction/([a-z0-9-]+)/", branche or "")   # branche du bouton « Publier » : redaction/<personne>/…
+            if m:
+                ajoute("documents_publies", par_local.get(m.group(1)) or par_nom.get(m.group(1)))
+    for e in sorted(publiables):
+        for mesure in ("questions", "documents_publies", "pull_requests", "cartes_secondes"):
+            v = mesures.get((mesure, e), 0)
+            lignes.append(f'hibou_usage_{mesure}{{periode="{periode}",equipe="{etiquette(e)}"}} {round(v, 1) if isinstance(v, float) else v}')
+for e in sorted(publiables):
+    lignes.append(f'hibou_usage_personnes{{equipe="{etiquette(e)}"}} {len(publiables[e])}')
+lignes.append(f"hibou_usage_personnes_regroupees {masques}")
+lignes.append(f"hibou_usage_timestamp {maintenant}")
+with open(SORTIE + ".tmp", "w") as s:
+    s.write("\n".join(lignes) + "\n")
+os.replace(SORTIE + ".tmp", SORTIE)
+PYU
+  cat > /etc/systemd/system/hibou-usage.service <<'U'
+[Unit]
+Description=Hibou : usage par équipe (sans nom, seuil de 3 personnes)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/usage.py
+U
+  cat > /etc/systemd/system/hibou-usage.timer <<'U'
+[Unit]
+Description=Hibou : usage par équipe toutes les heures
+[Timer]
+OnCalendar=hourly
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-usage.timer >/dev/null 2>&1
+  systemctl start hibou-usage.service >/dev/null 2>&1 || note "Usage par équipe : premier relevé en échec (journalctl -u hibou-usage)."
+  tableau_usage > /srv/supervision/grafana/dashboards/usage.json
+  fait "Usage par équipe : relevé toutes les heures, sans nom (équipes de moins de 3 personnes regroupées), tableau « Hibou · Usage par équipe »."
+}
+
+tableau_usage() {
+  local ds='{"type":"prometheus","uid":"prometheus"}'
+  jq -n --argjson ds "$ds" '
+  def barres($titre; $expr; $unite; $x; $y): {type: "bargauge", title: $titre, datasource: $ds, gridPos: {x: $x, y: $y, w: 12, h: 8},
+    targets: [{expr: $expr, legendFormat: "{{equipe}}", refId: "A"}], options: {orientation: "horizontal", displayMode: "basic"},
+    fieldConfig: {defaults: {unit: $unite, min: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}}};
+  {
+    uid: "hibou-usage", title: "Hibou · Usage par équipe", timezone: "browser", schemaVersion: 39,
+    time: {from: "now-30d", to: "now"}, refresh: "1h",
+    description: "Usage de Hibou par équipe Forgejo, sans aucun nom. Une équipe de moins de 3 personnes est regroupée dans « autres équipes » ; si ce groupe reste sous 3 personnes, il n’est pas affiché.",
+    panels: ([
+      barres("Questions posées au chat (30 jours)"; "hibou_usage_questions{periode=\"30j\"}"; "none"; 0; 0),
+      barres("Temps de calcul des cartes (30 jours)"; "hibou_usage_cartes_secondes{periode=\"30j\"}"; "s"; 12; 0),
+      barres("Documents publiés (30 jours)"; "hibou_usage_documents_publies{periode=\"30j\"}"; "none"; 0; 8),
+      barres("Pull requests ouvertes (30 jours)"; "hibou_usage_pull_requests{periode=\"30j\"}"; "none"; 12; 8),
+      {type: "timeseries", title: "Questions sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 16, w: 16, h: 8},
+       targets: [{expr: "hibou_usage_questions{periode=\"7j\"}", legendFormat: "{{equipe}}", refId: "A"}],
+       fieldConfig: {defaults: {unit: "none", min: 0}}},
+      {type: "bargauge", title: "Personnes par groupe", datasource: $ds, gridPos: {x: 16, y: 16, w: 8, h: 8},
+       targets: [{expr: "hibou_usage_personnes", legendFormat: "{{equipe}}", refId: "A"},
+                 {expr: "hibou_usage_personnes_regroupees", legendFormat: "non affichées", refId: "B"}],
+       options: {orientation: "horizontal", displayMode: "basic", reduceOptions: {calcs: ["lastNotNull"]}},
+       fieldConfig: {defaults: {unit: "none", min: 0, decimals: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}},
+       description: "Nombre de personnes derrière chaque barre (une personne de deux équipes compte dans les deux). « non affichées » : personnes d’un groupe resté sous le seuil de 3."}
     ]) | to_entries | map(.value + {id: (.key + 1)})
   }'
 }
@@ -5870,7 +6262,14 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     model: ("hibou/" + $p),
     provider: {hibou: {npm: "@ai-sdk/openai-compatible", name: "Hibou", options: {baseURL: $u, apiKey: $k}, models: $m}},
     permission: {edit: "allow", bash: {"*": "ask", "git status*": "allow", "git diff*": "allow", "git log*": "allow",
-      "ls*": "allow", "cat*": "allow", "grep*": "allow", "rg*": "allow", "git push*main*": "deny", "sudo*": "deny",
+      "ls*": "allow", "cat*": "allow", "grep*": "allow", "rg*": "allow",
+      # Travail courant sans question (N69, choix du propriétaire) ; le reste demande, les refus ci-dessous passent après.
+      "head*": "allow", "tail*": "allow", "wc*": "allow", "find*": "allow", "mkdir*": "allow", "touch*": "allow",
+      "git add*": "allow", "git commit*": "allow", "git checkout*": "allow", "git switch*": "allow", "git branch*": "allow",
+      "git stash*": "allow", "git fetch*": "allow", "git pull*": "allow", "git show*": "allow",
+      "python*": "allow", "pytest*": "allow", "node*": "allow", "npm test*": "allow", "npm run*": "allow", "make*": "allow",
+      "forgejo-pr*": "allow", "forgejo-tickets*": "allow", "forgejo-nouveau-depot*": "allow",
+      "git push*main*": "deny", "sudo*": "deny",
       "apt*": "deny", "su *": "deny", "*--index-url*": "deny", "*--break-system-packages*": "deny",
       "*echo*TOKEN*": "deny", "*printenv*": "deny", "env": "deny", "*/proc/*/environ*": "deny",
       "*rm -*r* .git": "deny", "*rm -*r* .git *": "deny", "*rm -*r* .git/*": "deny", "*rm -*r* */.git*": "deny"}}
@@ -7692,7 +8091,7 @@ EOF
   cat /etc/ssl/certs/ca-certificates.crt /srv/supervision/hibou-ca.crt > /srv/supervision/ca.crt
   cat /etc/ssl/certs/ca-certificates.crt /srv/supervision/hibou-ca.crt > /srv/hibou/ca-bundle.crt
   cp /srv/supervision/hibou-ca.crt /srv/hibou/hibou-ca.crt
-  ! composant accueil || page_accueil
+  ! composant accueil || { page_accueil; page_moi; }
   fichiers_comptes
   minuterie resume hibou-semaine resume_hebdo
   demarrer /srv/forgejo
@@ -8300,6 +8699,83 @@ PY
     || erreur "Qualité des réponses : relevé inattendu ($(tr '\n' ' ' < "$tq/q.prom"))."
   rm -rf "$tq"
   tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 5' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
+  # Usage par équipe (0.15.0) : équipe de 3 publiée, équipe de 2 regroupée puis masquée, compte de service ignoré, aucun nom.
+  local tu; tu=$(mktemp -d)
+  python3 - "$tu" <<'PY'
+import json, sqlite3, sys, time
+d, t = sys.argv[1], int(time.time())
+f = sqlite3.connect(f"{d}/f.db")
+f.executescript("CREATE TABLE user (id, lower_name, email, type); CREATE TABLE team (id, lower_name); CREATE TABLE team_user (team_id, uid);"
+                "CREATE TABLE repository (id, lower_name); CREATE TABLE issue (poster_id, repo_id, is_pull, created_unix);"
+                "CREATE TABLE pull_request (base_repo_id, head_branch, has_merged, merged_unix);")
+for i, n in enumerate(["alice", "bob", "carole", "david", "emma", "relecteur"], 1):
+    f.execute("INSERT INTO user VALUES (?,?,?,0)", (i, n, f"{n}@exemple.test"))
+f.executemany("INSERT INTO team VALUES (?,?)", [(1, "doc"), (2, "dev"), (3, "relecture")])
+f.executemany("INSERT INTO team_user VALUES (?,?)", [(1, 1), (1, 2), (1, 3), (2, 4), (2, 5), (3, 6)])
+f.executemany("INSERT INTO repository VALUES (?,?)", [(1, "hibou-docs"), (2, "projet")])
+f.executemany("INSERT INTO issue VALUES (?,?,1,?)", [(1, 2, t), (4, 2, t), (6, 2, t), (2, 2, t - 20 * 86400)])
+f.executemany("INSERT INTO pull_request VALUES (1,?,1,?)", [("redaction/alice/note-1", t), ("redaction/david/note-2", t), ("autre", t)])
+f.commit()
+w = sqlite3.connect(f"{d}/w.db")
+w.executescript("CREATE TABLE user (id, name, email); CREATE TABLE chat_message (user_id, role, usage, created_at);")
+w.executemany("INSERT INTO user VALUES (?,?,?)", [("u1", "Alice", "alice@exemple.test"), ("u4", "David", "david@exemple.test")])
+w.executemany("INSERT INTO chat_message VALUES (?,?,?,?)", [("u1", "user", None, t), ("u1", "user", None, t), ("u4", "user", None, t),
+    ("u1", "assistant", json.dumps({"prompt_ms": 500, "predicted_ms": 2000}), t), ("u1", "assistant", "pas du json", t)])
+w.commit()
+PY
+  HIBOU_FORGEJO_DB="$tu/f.db" HIBOU_WEBUI_DB="$tu/w.db" HIBOU_USAGE_PROM="$tu/u.prom" python3 -I <(sed -n "/cat > \/usr\/local\/lib\/hibou\/usage.py <<'PYU'/,/^PYU$/p" "$ICI_HIBOU/hibou" | sed '1d;$d') \
+    || erreur "Usage par équipe : relevé en échec."
+  grep -qx 'hibou_usage_questions{periode="7j",equipe="doc"} 2' "$tu/u.prom" && grep -qx 'hibou_usage_cartes_secondes{periode="30j",equipe="doc"} 2.5' "$tu/u.prom" \
+    && grep -qx 'hibou_usage_pull_requests{periode="7j",equipe="doc"} 1' "$tu/u.prom" && grep -qx 'hibou_usage_pull_requests{periode="30j",equipe="doc"} 2' "$tu/u.prom" \
+    && grep -qx 'hibou_usage_documents_publies{periode="7j",equipe="doc"} 1' "$tu/u.prom" && grep -qx 'hibou_usage_personnes{equipe="doc"} 3' "$tu/u.prom" \
+    && grep -qx 'hibou_usage_personnes_regroupees 2' "$tu/u.prom" && ! grep -qiE 'dev"|autres|alice|bob|carole|david|emma|relect|exemple' "$tu/u.prom" \
+    || erreur "Usage par équipe : relevé inattendu ($(tr '\n' ' ' < "$tu/u.prom"))."
+  rm -rf "$tu"
+  tableau_usage | jq -e '.uid == "hibou-usage" and (.panels | length) == 6' >/dev/null || erreur "Usage par équipe : tableau Grafana invalide."
+  # Consommation (0.15.0) : fausse carte d'administration Redfish (deux châssis, deux générations), GET seulement, mot de passe absent de la sortie.
+  local tw; tw=$(mktemp -d)
+  sed -n "/cat > \/usr\/local\/lib\/hibou\/puissance.py <<'PYW'/,/^PYW$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$tw/puissance.py"
+  python3 -I - "$tw" <<'PY' || erreur "Consommation : relevé Redfish inattendu."
+import base64, http.server, json, os, subprocess, sys, threading
+d = sys.argv[1]
+REP = {"/redfish/v1/Chassis": {"Members": [{"@odata.id": "/redfish/v1/Chassis/System.Embedded.1"}, {"@odata.id": "/redfish/v1/Chassis/1"}]},
+       "/redfish/v1/Chassis/System.Embedded.1/Power": {"PowerControl": [{"PowerConsumedWatts": 412}]},
+       "/redfish/v1/Chassis/1/EnvironmentMetrics": {"PowerWatts": {"Reading": 230.5}}}
+vus = []
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        vus.append(("GET", self.headers.get("Authorization") == "Basic " + base64.b64encode(b"lecture:mot-de-passe-test").decode()))
+        r = REP.get(self.path)
+        self.send_response(200 if r else 404); self.end_headers(); self.wfile.write(json.dumps(r or {}).encode())
+    def do_POST(self): vus.append(("POST", False)); self.send_response(405); self.end_headers()
+    do_PATCH = do_PUT = do_POST
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start()
+open(f"{d}/bmc.conf", "w").write(f"URL=http://127.0.0.1:{s.server_port}\nCOMPTE=lecture\n"); open(f"{d}/bmc.secret", "w").write("mot-de-passe-test\n")
+subprocess.run([sys.executable, "-I", f"{d}/puissance.py"], check=True, env=dict(os.environ, HIBOU_BMC_CONF=f"{d}/bmc.conf",
+               HIBOU_BMC_SECRET=f"{d}/bmc.secret", HIBOU_PUISSANCE_PROM=f"{d}/p.prom"))
+p = open(f"{d}/p.prom").read()
+assert 'hibou_serveur_puissance_watts{chassis="System.Embedded.1"} 412' in p and 'hibou_serveur_puissance_watts{chassis="1"} 230.5' in p, p
+assert "hibou_serveur_puissance_lue 1" in p and "mot-de-passe" not in p and "127.0.0.1" not in p, p
+assert vus and all(m == "GET" and ok for m, ok in vus), vus
+s.shutdown()
+open(f"{d}/bmc.conf", "w").write("URL=http://127.0.0.1:9\nCOMPTE=lecture\n")   # carte injoignable : relevé à 0, pas d'arrêt
+subprocess.run([sys.executable, "-I", f"{d}/puissance.py"], check=True, capture_output=True, env=dict(os.environ, HIBOU_BMC_CONF=f"{d}/bmc.conf",
+               HIBOU_BMC_SECRET=f"{d}/bmc.secret", HIBOU_PUISSANCE_PROM=f"{d}/p.prom"))
+assert "hibou_serveur_puissance_lue 0" in open(f"{d}/p.prom").read()
+PY
+  rm -rf "$tw"
+  tableau_consommation | jq -e '.uid == "hibou-consommation" and (.panels | length) == 7' >/dev/null || erreur "Consommation : tableau Grafana invalide."
+  # « Pour toi » (0.15.0) : seules trois lectures GET passent, jeton du navigateur retiré, jamais renvoyé à la page.
+  local bloc_acc; bloc_acc=$(sed -n '/^http:\/\/accueil\.\$DOMAINE, accueil\.\$DOMAINE {/,/^}/p' "$ICI_HIBOU/hibou")
+  grep -q 'request_header -X-Auth-Request-Access-Token' <<< "$bloc_acc" && grep -q 'method GET' <<< "$bloc_acc" \
+    && grep -q 'protocol https' <<< "$bloc_acc" && grep -q 'header_up -X-Auth-Request-Access-Token' <<< "$bloc_acc" \
+    && grep -q 'header_up -Cookie' <<< "$bloc_acc" && grep -q 'respond 403' <<< "$bloc_acc" \
+    && [[ $(grep -c '^		path /moi/api/user /moi/api/repos/issues/search /moi/api/repos/' <<< "$bloc_acc") == 1 ]] \
+    || erreur "Pour toi : la route /moi/api/ de l’accueil laisse passer plus que trois lectures."
+  ! sed -n "/cat > \/srv\/hibou\/charte\/caddy\/accueil\/moi.js.n <<'JS'/,/^JS$/p" "$ICI_HIBOU/hibou" | grep -q 'innerHTML' \
+    || erreur "Pour toi : un titre de ticket serait interprété comme du HTML (innerHTML)."
+  ! grep -nE 'power-limit|nvidia-smi +(-pl|--power-limit)|PowerLimit' "$ICI_HIBOU/hibou" | grep -v "grep -nE" >/dev/null || erreur "Consommation : une limite de puissance est posée quelque part (jamais de bridage)."
   # Journal d’audit (0.12.0) : écarts de droits, journal d’accès, aucun contenu (titre d’une PR) recopié.
   local ta; ta=$(mktemp -d)
   python3 -I - "$ta" <(sed -n "/cat > \/usr\/local\/lib\/hibou\/audit.py <<'PYAUDIT'/,/^PYAUDIT$/p" "$ICI_HIBOU/hibou" | sed '1d;$d') <<'PY' \
@@ -8486,6 +8962,7 @@ assert t.restaurer(p, m) == d
 assert "non replacés" in t.restaurer(p.replace("⟦4⟧", ""), m)
 assert len(t.decouper("## a\n" + "x" * 5000 + "\n## b\n" + "y" * 5000 + "\n")) == 2
 assert t.mise_en_forme("en", "Hi").startswith("\n\n<details>\n<summary>Traduction en anglais</summary>")
+assert "```yaml\n---\nmodele: procedure\n---\n```" in t.mise_en_forme("en", "Ok.\n\n---\nmodele: procedure\n---\n\n# T\n")   # B151
 assert "<details>" not in t.nettoyer("A\n<details>\n<summary>Traduction en anglais</summary>\nB\n</details>")
 print("traduire : autotest réussi")
 PY
@@ -8600,6 +9077,10 @@ for texte, attendu in [("Dans quel dépôt et quel fichier se trouve le test de 
     assert g.demande_recherche(texte) == attendu, texte
 r = "Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n\n## Objet\n"
 assert "alertes: [Disque]\n---" in g.ajouter_alertes("Mets « alertes: [Disque] » dans l’en-tête.", r) and g.ajouter_alertes("rien", r) == r
+g2 = g.ajouter_alertes("alertes: [Disque]", "---\nmodele: procedure\ntitre: Procédure\n---\n\n# Procédure\n")   # B150
+assert "titre: Réagir à l'alerte Disque" in g2 and "# Réagir à l'alerte Disque" in g2, g2
+assert "titre: X" in g.ajouter_alertes("alertes: [Disque]", r)
+assert "titre: Réagir à l'alerte Disque" in g.ajouter_alertes("alertes: [Disque]", "---\nmodele: procedure\ntitre: Disque\n---\n\n# Gestion\n")
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
 import importlib.util, sys
@@ -8815,6 +9296,32 @@ for f in glob.glob(sys.argv[1] + "/*/.forgejo/workflows/*.y*ml"):
     yaml.safe_load(open(f, encoding="utf-8"))
 YML
   fi
+  # N65 : un libellé par clavier, AZERTY français en premier (choix par défaut).
+  (( ${#CLAVIERS[@]} == ${#LIBELLES_CLAVIER[@]} )) || erreur "Claviers : autant de libellés que de dispositions attendus."
+  [[ "${CLAVIERS[0]}" == fr ]] || erreur "Clavier par défaut : AZERTY français attendu en premier (N65)."
+  # B153 : listes triées en ordre C (etat_verification, empreintes_norm) comparées en ordre C, quelle que soit la langue du système.
+  ! grep -nE '[^=]comm -[0-9]+ .*(etat_verification|empreintes_norm)' "$0" | grep -v 'LC_ALL=C comm' | grep -v "grep -nE" \
+    || erreur "comm sans LC_ALL=C sur des listes triées en ordre C : échec sous une langue en_US ou fr_FR (B153)."
+  # N64 : bannière de maintenance posée et retirée sans toucher aux autres bannières (appels à l’API simulés).
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/maintenance.py" <<'PY' || erreur "Maintenance annoncée : bannière mal posée ou mal retirée."
+import importlib.util, io, sys, contextlib
+s = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+etat = [{"id": "admin", "type": "info", "content": "Bienvenue", "dismissible": True, "timestamp": 1}]
+def appel(methode, corps=None):
+    global etat
+    if methode == "POST": etat = corps["banners"]
+    return list(etat)
+m.appel = appel
+def lancer(*a):
+    sys.argv = ["m", *a]; o = io.StringIO()
+    with contextlib.redirect_stdout(o): m.main()
+    return o.getvalue().strip()
+assert lancer("etat") == "AUCUNE" and lancer("annoncer", "Ce", "soir") == "POSEE"
+assert lancer("etat") == "ANNONCE Ce soir" and [b["id"] for b in etat] == ["admin", "hibou-maintenance"] and etat[1]["type"] == "warning"
+assert lancer("annoncer", "Demain") == "POSEE" and len(etat) == 2 and etat[1]["content"] == "Demain"
+assert lancer("retirer") == "RETIREE" and [b["id"] for b in etat] == ["admin"] and lancer("retirer") == "AUCUNE"
+print("maintenance : autotest réussi")
+PY
   # Base sécurité : chaque famille de sources téléchargée a un libellé au menu, et inversement.
   local fam s; fam=$(grep -oE '^ +\("[a-z]+", "https?://|^ +\("[a-z]+", "[A-Za-z]+/[A-Za-z0-9._-]+", "' "$0" | grep -oE '"[a-z]+"' | tr -d '"' | sort -u | tr '\n' ' ')
   for s in $fam anssi certfr; do [[ -n "${LIBELLES_SECURITE[$s]:-}" && ",$SOURCES_SECURITE," == *",$s,"* ]] || erreur "Source de sécurité sans libellé au menu : $s."; done
@@ -9600,6 +10107,7 @@ mettre_a_jour_tout() {  # [bundle] : forge, puis doc, puis dev, pour les VM de c
   secrets "$b"   # phrase demandée une seule fois : chaque rôle la retrouve (PHRASE, secrets déjà lus)
   # Empreintes déjà vérifiées ; HIBOU_SAUTER défini : aucune question d’étapes, les rôles s’enchaînent sans attendre.
   HIBOU_SAUTER="${HIBOU_SAUTER:+$HIBOU_SAUTER,}verif"
+  maintenance_auto debut "${locaux% }"   # N64 : bannière du chat et ntfy pendant toute la série
   for r in $locaux; do
     if [[ -n "$echoue" ]]; then etats+="$r - non"$'\n'; reste+="$r "; continue; fi
     debut=$SECONDS
@@ -9619,8 +10127,84 @@ mettre_a_jour_tout() {  # [bundle] : forge, puis doc, puis dev, pour les VM de c
     erreur "La mise à jour de $echoue s’est arrêtée${reste:+ ; ${reste% } pas lancé(s)}." \
       "Corrige d’après les messages ci-dessus, puis relance « hibou mettre-a-jour tout » : ce qui est déjà à jour passe vite."
   fi
+  maintenance_auto fin
   dire "Tout est à jour sur cet hôte. Ensuite : hibou diagnostic, et hibou essai sur l’hôte de forge."
 }
+
+# ─── Maintenance annoncée (0.15.0, N64) : bannière dans le chat et notification ntfy (sujet hibou-pr) ─────────────
+# « hibou maintenance annoncer [message] », « retirer », « etat » : sur l’hôte Proxmox (par SSH vers forge) ou sur forge.
+# « hibou mettre-a-jour » l’annonce d’office et la retire à la fin ; une annonce posée à la main est laissée telle quelle.
+# HIBOU_MAINTENANCE=non : mise à jour sans annonce. Jamais bloquant : un échec de l’annonce n’arrête pas la mise à jour.
+MAINTENANCE_DEFAUT="Maintenance de Hibou en cours : le chat, la forge et les assistants peuvent être coupés quelques minutes. Pense à enregistrer ton travail."
+maintenance_distante() {  # commande : sur forge en local, sinon par SSH depuis l’hôte (entrée standard transmise)
+  if [[ -f /srv/forgejo/compose.yaml ]]; then bash -c "$1"; else ssh_vm "$HIBOU_IP_FORGE" "$1"; fi
+}
+maintenance_forge() {  # annoncer|retirer|etat [texte] → POSEE, RETIREE, AUCUNE, « ANNONCE texte » ou SANSCHAT
+  local py="" d q
+  for d in "$ICI_HIBOU" /home/hibou/hibou-bundle; do [[ -f "$d/amorces/open-webui/maintenance.py" ]] && { py="$d/amorces/open-webui/maintenance.py"; break; }; done
+  [[ -n "$py" ]] || { echo "Script de bannière absent du bundle." >&2; return 1; }
+  q=$(printf '%q ' "$@")
+  maintenance_distante "C=hibou-forge-open-webui-1; if sudo docker inspect \$C >/dev/null 2>&1; then sudo docker exec -i \$C python3 - $q; else echo SANSCHAT; fi" < "$py"
+}
+maintenance_ntfy() {  # titre texte [priorité] : sujet de l’équipe (celui que la page d’accueil fait suivre)
+  local q; q=$(printf '%q ' --title "$1" --priority "${3:-default}" --tags wrench http://localhost/hibou-pr "$2")
+  maintenance_distante "sudo docker inspect hibou-forge-ntfy-1 >/dev/null 2>&1 && sudo docker exec hibou-forge-ntfy-1 ntfy publish --quiet $q" < /dev/null >/dev/null 2>&1
+}
+maintenance() {  # [annoncer [message…] | retirer | etat]
+  local act="${1:-etat}" r texte
+  [[ $# -eq 0 ]] || shift
+  [[ -f "$ICI_HIBOU/config.env" ]] || erreur "config.env introuvable à côté du script." "Lance la commande depuis le dossier du bundle, sur l’hôte ou sur forge."
+  # shellcheck disable=SC1091
+  source "$ICI_HIBOU/config.env"
+  exiger_root
+  case "$act" in
+    annoncer)
+      texte="${*:-$MAINTENANCE_DEFAUT}"
+      r=$(maintenance_forge annoncer "$texte") || erreur "Bannière non posée : forge injoignable ou chat arrêté." "${r:-Regarde « hibou diagnostic ».}"
+      [[ "$r" == SANSCHAT ]] && note "Pas de chat sur forge : notification seulement." || fait "Bannière affichée dans le chat (refermable, chaque personne la voit une fois)."
+      maintenance_ntfy "Hibou · maintenance" "$texte" high && fait "Notification envoyée (ntfy, sujet hibou-pr)." || note "ntfy injoignable : notification non envoyée." ;;
+    retirer)
+      r=$(maintenance_forge retirer) || erreur "Bannière non retirée : forge injoignable ou chat arrêté."
+      case "$r" in
+        RETIREE) fait "Bannière retirée."; maintenance_ntfy "Hibou · maintenance terminée" "Hibou est de nouveau disponible. Merci de ta patience." || true ;;
+        *) note "Aucune annonce de maintenance en cours." ;;
+      esac ;;
+    etat)
+      r=$(maintenance_forge etat) || erreur "Forge injoignable ou chat arrêté."
+      case "$r" in ANNONCE*) dire "Annonce en cours : ${r#ANNONCE }" ;; *) dire "Aucune annonce de maintenance en cours." ;; esac ;;
+    *) erreur "Action inconnue : $act." "hibou maintenance annoncer [message] | retirer | etat" ;;
+  esac
+}
+maintenance_auto() {  # debut|fin libellé : annonce d’office de « hibou mettre-a-jour » (sur l’hôte Proxmox, au mieux)
+  [[ -f /etc/pve/.version && "${HIBOU_MAINTENANCE:-oui}" != non && -f /root/.ssh/hibou_ed25519 ]] || return 0
+  [[ "$1" == fin || ( -n "${2:-}" && "$2" != noeud ) ]] || return 0   # le rôle noeud ne coupe rien pour l’équipe
+  local r i
+  if [[ "$1" == debut ]]; then
+    [[ -z "${HIBOU_MAINT_AUTO:-}" ]] || return 0
+    r=$( ( source "$ICI_HIBOU/config.env"; maintenance_forge etat ) 2>/dev/null ) || { note "Annonce de maintenance non posée (forge injoignable)."; return 0; }
+    case "$r" in
+      ANNONCE*) export HIBOU_MAINT_AUTO=garder; note "Annonce de maintenance déjà affichée : je la laisse, retire-la à la fin (hibou maintenance retirer)." ;;
+      AUCUNE|SANSCHAT)
+        local t="Mise à jour de Hibou en cours ($2) : le chat ou les assistants peuvent être coupés quelques minutes. Pense à enregistrer ton travail."
+        ( source "$ICI_HIBOU/config.env"; maintenance_forge annoncer "$t" >/dev/null; maintenance_ntfy "Hibou · mise à jour" "$t" high ) 2>/dev/null || true
+        export HIBOU_MAINT_AUTO=poser; trap 'ha_reprise; maintenance_auto_echec' EXIT
+        fait "Mise à jour annoncée dans le chat et par ntfy (HIBOU_MAINTENANCE=non pour s’en passer)." ;;
+    esac
+  else
+    [[ "${HIBOU_MAINT_AUTO:-}" == poser ]] || return 0
+    # Forge tout juste mise à jour : le chat redémarre peut-être encore, d’où quelques essais.
+    for i in 1 2 3 4 5 6; do
+      r=$( ( source "$ICI_HIBOU/config.env"; maintenance_forge retirer ) 2>/dev/null ) && break
+      sleep 20
+    done
+    HIBOU_MAINT_AUTO=""
+    if [[ "$r" == RETIREE || "$r" == AUCUNE || "$r" == SANSCHAT ]]; then
+      ( source "$ICI_HIBOU/config.env"; maintenance_ntfy "Hibou · mise à jour terminée" "Hibou est de nouveau disponible. Merci de ta patience." ) || true
+      fait "Annonce de mise à jour retirée."
+    else note "Annonce non retirée du chat : hibou maintenance retirer."; fi
+  fi
+}
+maintenance_auto_echec() { [[ "${HIBOU_MAINT_AUTO:-}" == poser ]] && note "Mise à jour arrêtée : l’annonce reste affichée dans le chat. Une fois réglé : hibou maintenance retirer." || true; }
 
 # ─── « Hibou cette semaine » : résumé hebdomadaire aux administrateurs (ntfy, sujet hibou) ─────────────
 # Sur forge, chaque lundi à 8 h (hibou-semaine.timer) : usage par personne, évaluations, sauvegardes, alertes de la semaine,
@@ -9891,6 +10475,7 @@ aide() {
     hibou revenir <forge|doc|dev> [dossier]   Sur l’hôte Proxmox : remet la VM comme avant sa dernière mise à jour (instantané pris au début).
     hibou revenir-modeles <doc|dev> [dossier]  Sur l’hôte Proxmox : remet les modèles d’avant le dernier changement (recul à l’évaluation).
     hibou miroir [dossier]               Sur forge : republie le miroir pip, npm, git, images dans Forgejo.
+    hibou maintenance [annoncer [message] | retirer]  Bannière dans le chat et notification ntfy (mettre-a-jour l’annonce d’office).
     hibou semaine [--afficher]           Sur forge : résumé de la semaine aux administrateurs (ntfy ; lancé seul le lundi à 8 h).
     hibou certificats [dossier]          Sur forge : renouvelle l’autorité intermédiaire si elle expire (lancé seul au démarrage).
     hibou autotest                       Vérifie la cohérence des réglages.
@@ -9925,8 +10510,9 @@ case "${1:-menu}" in
   appliquer)   shift; HIBOU_EPINGLER=1 appliquer_differentiel "$@" ;;
   signer)      shift; signer_bundle "$(cd "${1:-$ICI_HIBOU}" && pwd)" ;;
   installer)   shift; HIBOU_EPINGLER=1 installer "$@" ;;
-  mettre-a-jour) shift; export HIBOU_EPINGLER=1; if [[ "${1:-}" == tout ]]; then shift; mettre_a_jour_tout "$@"; else HIBOU_MAJ=1; installer "$@"; fi ;;
+  mettre-a-jour) shift; export HIBOU_EPINGLER=1; if [[ "${1:-}" == tout ]]; then shift; mettre_a_jour_tout "$@"; else HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "$@"; maintenance_auto fin; fi ;;
   semaine)     shift; semaine "$@" ;;
+  maintenance) shift; maintenance "$@" ;;
   configurer)  shift; configurer "$@" ;;
   renouveler-secrets) shift; renouveler_secrets "$@" ;;
   diagnostic)  shift; diagnostic "$@" ;;

@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.7.0
+version: 0.8.1
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (banc, 0.10.0) : il annonçait
@@ -162,15 +162,35 @@ def ajouter_sources(reponse: str, sources: list) -> str:
     return reponse.rstrip() + "\n\nSources : " + " · ".join(f"[{t}]({u})" for t, u in retenus[:6])
 
 
+TITRES_GENERIQUES = {"", "procedure", "procédure", "mode operatoire", "mode opératoire", "titre", "a completer", "à compléter"}
+
+
 def ajouter_alertes(demande: str, reponse: str) -> str:
     """Alerte → procédure (0.14.0) : la demande impose « alertes: [Nom] » ; ligne ajoutée à l'en-tête « modele: » de la
-    réponse si le modèle l'a oubliée. Fonction pure."""
+    réponse si le modèle l'a oubliée. 0.15.0 (B150) : titre resté générique (« Procédure ») → « Réagir à l'alerte Nom »,
+    dans l'en-tête et dans le premier titre. Fonction pure."""
     m = re.search(r"alertes:\s*\[([A-Za-z][A-Za-z0-9_]*)\]", demande or "")
     e = re.search(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", reponse or "", flags=re.S | re.M)
-    if not m or not e or re.search(r"^alertes:", e.group(0), flags=re.M):
+    if not m or not e:
         return reponse
-    fin = e.end() - 3
-    return reponse[:fin] + f"alertes: [{m.group(1)}]\n" + reponse[fin:]
+    nom = m.group(1)
+    titre = f"Réagir à l'alerte {nom}"
+    tete = e.group(0)
+    if not re.search(r"^alertes:", tete, flags=re.M):
+        tete = tete[:-3] + f"alertes: [{nom}]\n---"
+    def generique(t):   # titre vide, « Procédure »… ou le seul nom de l'alerte (vu au navigateur)
+        v = t.strip().strip("\"'").strip().rstrip(".").lower()
+        return v in TITRES_GENERIQUES or v == nom.lower()
+    t = re.search(r"^titre:(.*)$", tete, flags=re.M)
+    if t is None:
+        tete = tete[:-3] + f"titre: {titre}\n---"
+    elif generique(t.group(1)):
+        tete = tete[:t.start()] + f"titre: {titre}" + tete[t.end():]
+    corps = reponse[e.end():]
+    h = re.search(r"^# (.*)$", corps, flags=re.M)
+    if h and generique(h.group(1)):
+        corps = corps[:h.start()] + f"# {titre}" + corps[h.end():]
+    return reponse[:e.start()] + tete + corps
 
 
 class Filter:

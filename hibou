@@ -6262,7 +6262,14 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     model: ("hibou/" + $p),
     provider: {hibou: {npm: "@ai-sdk/openai-compatible", name: "Hibou", options: {baseURL: $u, apiKey: $k}, models: $m}},
     permission: {edit: "allow", bash: {"*": "ask", "git status*": "allow", "git diff*": "allow", "git log*": "allow",
-      "ls*": "allow", "cat*": "allow", "grep*": "allow", "rg*": "allow", "git push*main*": "deny", "sudo*": "deny",
+      "ls*": "allow", "cat*": "allow", "grep*": "allow", "rg*": "allow",
+      # Travail courant sans question (N69, choix du propriétaire) ; le reste demande, les refus ci-dessous passent après.
+      "head*": "allow", "tail*": "allow", "wc*": "allow", "find*": "allow", "mkdir*": "allow", "touch*": "allow",
+      "git add*": "allow", "git commit*": "allow", "git checkout*": "allow", "git switch*": "allow", "git branch*": "allow",
+      "git stash*": "allow", "git fetch*": "allow", "git pull*": "allow", "git show*": "allow",
+      "python*": "allow", "pytest*": "allow", "node*": "allow", "npm test*": "allow", "npm run*": "allow", "make*": "allow",
+      "forgejo-pr*": "allow", "forgejo-tickets*": "allow", "forgejo-nouveau-depot*": "allow",
+      "git push*main*": "deny", "sudo*": "deny",
       "apt*": "deny", "su *": "deny", "*--index-url*": "deny", "*--break-system-packages*": "deny",
       "*echo*TOKEN*": "deny", "*printenv*": "deny", "env": "deny", "*/proc/*/environ*": "deny",
       "*rm -*r* .git": "deny", "*rm -*r* .git *": "deny", "*rm -*r* .git/*": "deny", "*rm -*r* */.git*": "deny"}}

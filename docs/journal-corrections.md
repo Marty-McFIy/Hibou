@@ -1919,3 +1919,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   et un POST refusés (403). Limite : le jeton Forgejo dure une heure ; passé ce délai, la section propose de se reconnecter.
 - Essai complet après `mettre-a-jour forge` avec le script final (N66 à N68 générés par le script, pas à la main) :
   25 OK, 1 attention (agent de code sans PR en 34 s, aléa connu du modèle), 0 échec. « Pour toi » revérifié au navigateur.
+
+### N69 — OpenCode : moins de questions avant les commandes
+- Retour de production : chaque commande du terminal demandait l’accord ; le mode auto est grisé, car les permissions viennent
+  de la configuration de Hibou (`bash "*": "ask"`).
+- Choix du propriétaire : élargir la liste autorisée plutôt que tout autoriser. Passent seuls : lectures (`head`, `tail`, `wc`,
+  `find`), `mkdir`, `touch`, git courant (`add`, `commit`, `checkout`, `switch`, `branch`, `stash`, `fetch`, `pull`, `show`),
+  `python`, `pytest`, `node`, `npm test`, `npm run`, `make`, `forgejo-pr`, `forgejo-tickets`, `forgejo-nouveau-depot`.
+  Le reste demande toujours ; les refus (sudo, apt, push sur main, effacement de `.git`, lecture des secrets) sont placés
+  après et l’emportent.
+- Vérifié : le programme jq produit une configuration valide, refus en fin de liste.

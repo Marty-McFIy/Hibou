@@ -1985,3 +1985,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Forgejo : dépôt privé `poste-opencode` pour chaque personne de l’équipe dev (configuration de son instance avec l’adresse
   publique du serveur dev et sa clé, certificat, installateurs ASCII pour PowerShell 5, mode d’emploi), mis à jour par commit.
 - Reste : essai au banc sur un poste Windows et un Linux.
+
+### N76 — Pull request de l’agent : commit et fusion automatiques (#47)
+- Demande du propriétaire : commit, push, PR et fusion automatiques ou en un clic.
+- `forgejo-pr` commite lui-même les fichiers suivis modifiés (titre comme message) au lieu de refuser, pousse, ouvre la PR,
+  puis programme la fusion (`merge_when_checks_succeed`, branche supprimée) : approuver la PR suffit, CI verte.
+- La fusion reste humaine : main protégée, approbation requise. Programmation refusée : la PR reste à fusionner à la main.
+- Reste : essai au banc (PR approuvée, fusion seule).

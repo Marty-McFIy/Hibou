@@ -3,7 +3,7 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## 0.15.0 — en cours
+## 0.15.0 — 11/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N64 à N69, B150 à B153). Exploitation et confort.
 - **Maintenance annoncée** : bannière dans le chat et notification ntfy, d’office pendant `hibou mettre-a-jour`, ou à la main
   avec `hibou maintenance annoncer` (N64).

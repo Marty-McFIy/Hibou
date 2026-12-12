@@ -1,0 +1,25 @@
+name: Idée
+description: Proposer une fonction ou une amélioration
+labels: [idée]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Hibou vise la simplicité : deux choix pour l’utilisateur, « Hibou » et « Hibou · Code », et tout hors ligne.
+        Décris le besoin plutôt que la solution. Aucun nom d’entreprise, adresse ni secret.
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Le besoin
+      description: Qui, quoi, et ce qui manque aujourd’hui.
+    validations:
+      required: true
+  - type: textarea
+    id: idee
+    attributes:
+      label: Ce que tu imagines
+  - type: dropdown
+    id: role
+    attributes:
+      label: Partie concernée
+      options: [documentation (chat), code (Hibou · Code, OpenCode), forge, installation et mises à jour, supervision, autre]

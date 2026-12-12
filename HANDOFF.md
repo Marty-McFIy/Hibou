@@ -242,11 +242,9 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
 ### Contexte de l’entreprise (sans détail de site)
 - L’entreprise a un **Active Directory** (comptes et groupes importés par `hibou annuaire`). Sa documentation existante est
   surtout faite de **schémas draw.io** (d’où #28).
-- Production : trois serveurs serveur serveur en cluster Proxmox (forge, doc, dev). Cartes NVIDIA en passthrough : doc 24 Go,
-  dev 48 Go (deux modèles de code). Réseau isolé, sur un VLAN (`HIBOU_VLAN`). Bundle apporté par disque de transport.
-  Ils sont en 0.11.1 au moment de ce relais.
-- Essai d’essai du propriétaire : petites cartes (carte de 4 Go 4 Go, carte de 8 Go 8 Go), processeur sans AVX2. Les paliers de
-  16 Go et plus restent à valider sur la production (#17).
+- Production : cluster Proxmox de trois nœuds (forge, doc, dev), cartes NVIDIA en passthrough, réseau isolé sur un VLAN
+  (`HIBOU_VLAN`), bundle apporté par disque de transport. Le détail du matériel reste hors du dépôt.
+- Environnement d’essai : petites cartes ; les paliers de 16 Go et plus se valident en production (#17).
 
 ### Façon de travailler attendue
 - Enchaîner les étapes sans attendre de feu vert. Poser les questions au propriétaire avec des choix proposés, pas en texte libre.
@@ -271,7 +269,7 @@ serveurs est un composant optionnel : sans carte d’administration joignable, s
 
 ## 11. Publication (décidé le 11/12/2026)
 
-Les clés de signature restent à l’essai (`/root/.hibou-signature`), jamais dans les secrets GitHub. Une version se publie
+Les clés de signature restent sur la machine de signature, hors ligne, jamais dans les secrets GitHub. Une version se publie
 depuis le essai : fusion `--no-ff` sur `main`, tag signé, archive signée (ed25519 + ML-DSA-87) vérifiée, page précédente
 retirée, nouvelle page. Le workflow `publier` de la 0.15.0 est retiré en 0.16.0.
 

@@ -3930,7 +3930,7 @@ config_llama_swap() {  # rôle
         # en boucle (mesuré : 41 000 tokens de raisonnement) garde l’unique place du serveur jusqu’à remplir le contexte, file bloquée.
         base+=" -ngl 99 $split -c $ctx -n $(( ctx >= 131072 ? 32768 : ctx / 4 )) -np 1 -fa on -ctk q8_0 -ctv q8_0 --jinja $args"
         # Cartes désignées par UUID, dans l’ordre de nvidia-smi (celui de --tensor-split) : sans cela CUDA les renumérote, la plus
-        # rapide d’abord, et les parts tombent sur la mauvaise carte (carte de 4 Go + 2 cartes de 8 Go : 8 Go demandés à l’carte de 4 Go, mémoire saturée).
+        # rapide d’abord, et les parts tombent sur la mauvaise carte (carte de 4 Go + 2 cartes de 8 Go : 8 Go demandés à la carte de 4 Go, mémoire saturée).
         [[ -n "${UUID_RAG:-}" ]] || (( NB_LLM > 1 )) && cartes="$UUID_LLM"
       fi
       printf '  %s:\n    cmd: %s\n    ttl: 0\n' "$alias" "${base% }"

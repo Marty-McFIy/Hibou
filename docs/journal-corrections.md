@@ -575,7 +575,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 
 ## F1 — Cartes de doc en production : carte de recherche à part (tâche 1)
 - Constat : sur un hôte doc à quatre cartes de 8 Go et une petite carte de 4 Go, toutes les cartes NVIDIA passent à la VM et `indices_gpu` les donne toutes au LLM :
-  `--tensor-split 1,1,1,1,1`, la carte de 4 Go (4 Go, plus lente) reçoit un cinquième des couches : ralentissement et risque de manque de mémoire.
+  `--tensor-split 1,1,1,1,1`, la carte de 4 Go (plus lente) reçoit un cinquième des couches : ralentissement et risque de manque de mémoire.
 - Diff : question du menu « Une petite carte à part pour la recherche documentaire ? » (`HIBOU_RAG_GPU/GO/NB`) ; la carte est retirée du partage des couches et porte
   les embeddings (`-ngl 99` au lieu du processeur) ; chaque modèle est épinglé à ses cartes par UUID (`env: CUDA_VISIBLE_DEVICES`), CUDA renumérotant les cartes dans le conteneur.
 - Test à blanc (faux nvidia-smi, 4 cartes de 8 Go + carte de 4 Go en position 2) : LLM `["0","1","3","4"]`, `tensor-split 1,1,1,1` ; embeddings sur la carte de 4 Go seule ; sans l'option,
@@ -1153,7 +1153,7 @@ l'hôte d'essai (carte de 4 Go de la recherche prêtée aux images), puis retour
   Retour sans carte : génération coupée, connexion retirée. **Prouvé.**
 
 ### Constats de l'essai
-- Stable Diffusion 1.5 sur carte de 4 Go (4 Go, mode mémoire réduite), 512 × 512, 25 étapes : 12 s par image (31 s pour la première, chargement compris),
+- Stable Diffusion 1.5 sur carte de 4 Go (mode mémoire réduite), 512 × 512, 25 étapes : 12 s par image (31 s pour la première, chargement compris),
   18 s depuis la conversation (réécriture du prompt comprise).
 - Qualité : icônes et pictogrammes simples corrects (chouette, cadenas, serveur) ; schéma de document raté, texte illisible : les schémas restent en Mermaid.
   Style parfois « céramique » : invite négative élargie ensuite (effet non mesuré).

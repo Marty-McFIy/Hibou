@@ -1,11 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Manuel d’utilisation
-    url: https://github.com/Marty-McFIy/Hibou/blob/main/docs/Hibou-manuel.pdf
-    about: Installation, utilisation, exploitation et dépannage. Beaucoup de réponses s’y trouvent.
-  - name: Signaler une faille de sécurité
-    url: https://github.com/Marty-McFIy/Hibou/security/advisories/new
-    about: En avis privé, jamais dans une issue publique.
-  - name: Questions et discussions
+  - name: Question ou discussion
     url: https://github.com/Marty-McFIy/Hibou/discussions
-    about: Une question d’usage ou de matériel, une idée à discuter avant d’ouvrir une issue.
+    about: Pour une question d’installation ou d’usage.
+  - name: Faille de sécurité
+    url: https://github.com/Marty-McFIy/Hibou/security/advisories/new
+    about: En avis privé, jamais dans un ticket public.

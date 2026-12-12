@@ -8,6 +8,7 @@ docs_dir: _site_src      # préparé par .github/scripts/site.py (README et docs
 site_dir: _site
 theme:
   name: material
+  custom_dir: site          # gabarit de la page d’accueil (vitrine)
   language: fr
   logo: assets/hibou-symbole-sur-nuit.svg
   favicon: assets/hibou-symbole-sur-nuit.svg
@@ -43,6 +44,7 @@ validation:
   omitted_files: ignore
 nav:
   - Accueil: index.md
+  - Présentation: presentation.md
   - Fonctionnalités: FONCTIONNALITES.md
   - Architecture: architecture.md
   - Manuel: manuel/Hibou-manuel.md

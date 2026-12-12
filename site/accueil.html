@@ -1,0 +1,72 @@
+{% extends "main.html" %}
+{# Page d'accueil du site (vitrine). Contenu générique uniquement : le dépôt est public. #}
+{% block tabs %}{{ super() }}
+<section class="hb-hero md-typeset">
+  <img src="{{ 'assets/hibou-symbole-sur-nuit.svg' | url }}" alt="" width="104" height="104">
+  <h1>Hibou</h1>
+  <p class="hb-slogan">Tes données restent chez toi. Tes IA aussi.</p>
+  <p class="hb-sous">Deux IA locales, l’une pour la documentation, l’autre pour le code, installées d’un seul script sur
+    Proxmox VE, dans un réseau sans Internet.</p>
+  <p class="hb-boutons">
+    <a class="md-button md-button--primary" href="#installer">Installer Hibou</a>
+    <a class="md-button" href="{{ 'presentation/' | url }}">Lire la documentation</a>
+    <a class="md-button" href="https://github.com/Marty-McFIy/Hibou/releases/latest">Version {{ page.meta.version }}</a>
+  </p>
+</section>
+{% endblock %}
+{% block content %}
+<div class="hb-grille">
+  <div><h3>Rien ne sort</h3><p>Les VM Hibou n’ont aucune passerelle vers Internet. Tout entre par un bundle signé, vérifié par empreintes, aux versions figées.</p></div>
+  <div><h3>Un seul script</h3><p><code>hibou</code> prépare le bundle, crée les VM, installe, met à jour, vérifie et revient en arrière si besoin.</p></div>
+  <div><h3>Tes cartes, de 4 à 128 Go</h3><p>Le menu choisit les modèles qui tiennent sur ce que tu as : une carte ou plusieurs, une IA ou les deux.</p></div>
+  <div><h3>Une personne décide</h3><p>Chaque document et chaque ligne de code écrits par une IA passent par une pull request relue.</p></div>
+</div>
+
+<h2 id="doc">IA de documentation</h2>
+<div class="hb-ligne">
+  <ul>
+    <li>Rédaction guidée : procédure, fiche technique, guide, architecture, décision, ou ton propre gabarit.</li>
+    <li>Réponses qui citent la section exacte de ta documentation validée.</li>
+    <li>Export Word, PDF, PowerPoint et Excel, à ta charte ; schémas Mermaid rendus en images.</li>
+    <li>Boutons « Relire » et « Traduire », publication dans la forge par pull request.</li>
+    <li>Base de sécurité en option : ANSSI, CERT-FR, CNIL, NIST, OWASP.</li>
+  </ul>
+  <img src="{{ 'captures/0.14.0/chat-sources.png' | url }}" alt="Le chat répond en citant la section exacte de la documentation" loading="lazy">
+</div>
+
+<h2 id="dev">IA de développement</h2>
+<div class="hb-ligne hb-inverse">
+  <ul>
+    <li>« Hibou · Code » dans le chat, et un agent OpenCode par développeur, hors ligne.</li>
+    <li>L’agent crée le dépôt, écrit le code et ses tests, puis ouvre la pull request.</li>
+    <li>Relecture automatique de chaque pull request ; elle fusionne dès qu’une personne l’approuve.</li>
+    <li>OpenCode s’installe sur Windows et Linux depuis un paquet personnel de la forge.</li>
+    <li>« Documente le dépôt X » rédige la fiche technique d’un projet d’après son code.</li>
+  </ul>
+  <img src="{{ 'captures/0.9.12/opencode.png' | url }}" alt="L’agent de code crée le dépôt, écrit le module et ses tests, puis ouvre la pull request" loading="lazy">
+</div>
+
+<h2>En images</h2>
+<div class="hb-galerie">
+  <figure><img src="{{ 'captures/0.15.0/accueil-pour-toi.png' | url }}" alt="" loading="lazy"><figcaption>« Pour toi » : tes tickets, tes PR à relire, tes documents</figcaption></figure>
+  <figure><img src="{{ 'captures/0.9.14/forge-pull-request.png' | url }}" alt="" loading="lazy"><figcaption>Pull request relue ligne par ligne par Hibou</figcaption></figure>
+  <figure><img src="{{ 'captures/0.14.0/chat-traduire.png' | url }}" alt="" loading="lazy"><figcaption>Bouton « Traduire »</figcaption></figure>
+  <figure><img src="{{ 'captures/0.15.0/supervision-usage.png' | url }}" alt="" loading="lazy"><figcaption>Supervision : usage par équipe, sans nom</figcaption></figure>
+</div>
+<p><a href="{{ 'captures/' | url }}">Toutes les captures →</a></p>
+
+<h2 id="installer">Installer</h2>
+<p>Télécharge la <a href="https://github.com/Marty-McFIy/Hibou/releases/latest">dernière version</a>, vérifie-la, puis lance une commande sur l’hôte Proxmox.</p>
+<pre><code>sha256sum -c hibou-{{ page.meta.version }}.tar.gz.sha256
+tar xzf hibou-{{ page.meta.version }}.tar.gz &amp;&amp; cd hibou-{{ page.meta.version }}
+sudo ./hibou en-ligne /var/lib/hibou/bundle</code></pre>
+<p>Réseau isolé, bundle apporté sur disque, réponses du menu : <a href="{{ 'installation/' | url }}">guide d’installation</a>.
+  Avant la production : <a href="{{ 'mise-en-production/' | url }}">mise en production</a>.</p>
+
+<div class="hb-grille">
+  <a class="hb-carte" href="{{ 'FONCTIONNALITES/' | url }}"><h3>Fonctionnalités</h3><p>La liste complète, avec l’état de chaque point.</p></a>
+  <a class="hb-carte" href="{{ 'architecture/' | url }}"><h3>Architecture</h3><p>Forge, doc, dev et le bundle.</p></a>
+  <a class="hb-carte" href="{{ 'manuel/Hibou-manuel/' | url }}"><h3>Manuel</h3><p>Toute l’installation et l’exploitation, aussi en PDF.</p></a>
+  <a class="hb-carte" href="{{ 'CHANGELOG/' | url }}"><h3>Versions</h3><p>Ce qui change à chaque version.</p></a>
+</div>
+{% endblock %}

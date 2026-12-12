@@ -17,7 +17,7 @@ EXTERNE = ("http://", "https://", "mailto:", "#", "data:")
 
 def place(chemin: str):
     """Chemin d'un fichier du dépôt sur le site, ou None s'il n'y est pas publié."""
-    fixes = {"README.md": "index.md", "docs/README.md": "documentation.md", "docs/captures/README.md": "captures/index.md",
+    fixes = {"README.md": "presentation.md", "docs/README.md": "documentation.md", "docs/captures/README.md": "captures/index.md",
              "CHANGELOG.md": "CHANGELOG.md", "CONTRIBUTING.md": "CONTRIBUTING.md", "SECURITY.md": "SECURITY.md"}
     if chemin in fixes:
         return fixes[chemin]
@@ -105,7 +105,27 @@ def main():
         "  --md-accent-fg-color: #F2B544; }\n"
         "[data-md-color-scheme=slate] { --md-default-bg-color: #0F1420; --md-typeset-a-color: #F2B544; }\n"
         "[data-md-color-scheme=default] { --md-typeset-a-color: #8A5A00; }\n"
-        "img.etroite, .etroite img { max-width: 360px; }\n")
+        "img.etroite, .etroite img { max-width: 360px; }\n"
+        # Vitrine (site/accueil.html)
+        ".hb-hero { background: #0F1420; color: #E8EAF0; text-align: center; padding: 3.5rem 1rem 3rem; }\n"
+        ".hb-hero h1 { color: #E8EAF0; font-size: 2.6rem; letter-spacing: .3em; margin: .6rem 0 .2rem; text-transform: uppercase; }\n"
+        ".hb-slogan { color: #F2B544; font-size: 1.5rem; font-weight: 700; margin: .3rem 0; }\n"
+        ".hb-sous { max-width: 38rem; margin: .6rem auto 1.4rem; opacity: .85; }\n"
+        ".hb-hero .md-button { margin: .25rem; color: #E8EAF0; border-color: #8A93A6; }\n"
+        ".hb-hero .md-button--primary { background: #F2B544; border-color: #F2B544; color: #0F1420; }\n"
+        ".hb-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; margin: 1.5rem 0; }\n"
+        ".hb-grille > * { border: 1px solid var(--md-default-fg-color--lightest); border-radius: .5rem; padding: .2rem 1rem; color: inherit; }\n"
+        ".hb-grille h3 { margin-top: .8rem; }\n"
+        ".hb-ligne { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.5rem; align-items: center; }\n"
+        ".hb-inverse > img { order: -1; }\n"
+        ".hb-ligne img, .hb-galerie img { border-radius: .4rem; box-shadow: 0 2px 12px #0004; width: 100%; }\n"
+        ".hb-galerie { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem; }\n"
+        ".hb-galerie figure { margin: 0; } .hb-galerie img { height: 14rem; object-fit: cover; object-position: top; }\n"
+        "@media (max-width: 45em) { .hb-ligne { grid-template-columns: 1fr; } .hb-inverse > img { order: 0; } }\n")
+    # Accueil : vitrine (site/accueil.html), avec la dernière version publiée lue dans le CHANGELOG.
+    version = re.search(r"^## (\d+\.\d+\.\d+) — \d", open("CHANGELOG.md", encoding="utf-8").read(), re.M).group(1)
+    open(os.path.join(SORTIE, "index.md"), "w", encoding="utf-8").write(
+        f"---\ntemplate: accueil.html\nversion: {version}\ntitle: Accueil\nhide: [navigation, toc]\n---\n")
     print(f"Sources du site prêtes dans {SORTIE}/")
 
 

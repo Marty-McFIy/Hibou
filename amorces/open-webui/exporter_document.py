@@ -671,7 +671,7 @@ class Tools:
         :return: Le lien de téléchargement, ou ce qui manque.
         """
         # Paramètre nommé type_fichier, pas format : « format » est un mot-clé de JSON Schema, et le modèle de doc (appel d’outils
-        # natif) ignorait souvent l’outil (export 1 fois sur 5 sur le banc, 0.10.0).
+        # natif) ignorait souvent l’outil (export 1 fois sur 5 à l’essai, 0.10.0).
         format = type_fichier
         from open_webui.models.files import FileForm, Files
         from open_webui.storage.provider import Storage

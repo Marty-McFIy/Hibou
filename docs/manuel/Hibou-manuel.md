@@ -166,7 +166,7 @@ le bundle, l’arrête, puis installe forge, doc et dev. Les VM Hibou restent sa
 | Stockages | disques des VM, sauvegardes |
 | Clavier des VM | AZERTY français par défaut (console Proxmox des VM) ; AZERTY belge, QWERTZ suisse romand ou QWERTY ; `HIBOU_CLAVIER` dans `config.env` pour changer, appliqué à la mise à jour suivante |
 | Cartes de doc et de dev | modèle exact et nombre ; le profil conseillé suit la mémoire vidéo |
-| Carte de recherche (doc) | « Oui » si l’hôte doc a une petite carte en plus ; elle peut être du même modèle que celle des images (deux RTX A400) |
+| Carte de recherche (doc) | « Oui » si l’hôte doc a une petite carte en plus ; elle peut être du même modèle que celle des images (deux cartes de 4 Go) |
 | Décodage spéculatif | proposé pour Qwen3.8 27B sur dev : plus rapide, un peu plus de mémoire |
 | Génération d’images | « Non » ; une carte dédiée en plus ; ou une des cartes du LLM de doc s’il en a au moins deux (à valider) |
 | Miroir | versions de Python, listes pip, npm, git et images Docker |
@@ -212,7 +212,7 @@ Sur l’hôte des cartes doc, puis sur celui des cartes dev :
 
 Sur les autres nœuds d’un cluster : `./hibou installer noeud` (supervision de l’hôte seulement).
 
-| Étape | Durée mesurée (une Quadro RTX 4000 par serveur) |
+| Étape | Durée mesurée (une carte de 8 Go par serveur) |
 | --- | --- |
 | forge | 27 min |
 | doc | 16 min 30 s |
@@ -251,7 +251,6 @@ Sur chaque hôte, `./hibou diagnostic` contrôle tout ce qui tourne : VM, cartes
 sauvegarde, quorum du cluster. Le rapport, sans secret, est écrit dans `/root`, et son bilan part dans Grafana
 (« Vue d’ensemble ») ; un contrôle en échec déclenche une alerte.
 
-![hibou diagnostic sur l’hôte d’essai : 32 contrôles OK](../captures/0.9.12/terminal-diagnostic.png)
 
 ## Essai de bout en bout
 
@@ -262,7 +261,6 @@ notification, attente annoncée dans la file, tests et relecture d’une pull re
 « Documenter un dépôt », agent de code, puis il efface le compte. Les contrôles d’un composant non installé sont marqués
 « SAUTÉ ». Son bilan part aussi dans Grafana.
 
-![hibou essai : tous les contrôles OK](../captures/0.10.0/terminal-essai.png)
 
 ## Évaluation des modèles
 
@@ -464,7 +462,7 @@ La **génération d’images** (illustrations, photos) n’est pas installée pa
 préparation (ComfyUI), qui demande une carte graphique à elle seule : une carte de 8 Go ou plus pour SDXL en
 1024 × 1024, Stable Diffusion 1.5 en 512 × 512 en dessous. Une fois installée, le bouton **Image** apparaît sous le
 champ de saisie : décris l’image en français, le modèle de doc traduit la demande avant de la confier à ComfyUI.
-Sur une RTX A400 (4 Go), compte une douzaine de secondes par image : de quoi faire des icônes et des pictogrammes
+Sur une carte de 4 Go, compte une douzaine de secondes par image : de quoi faire des icônes et des pictogrammes
 simples. Pour un schéma, demande plutôt du Mermaid : Stable Diffusion ne sait pas écrire de texte lisible.
 
 Avec la génération d’images, l’outil **Créer une icône** fait une icône prête à l’emploi : l’image est détourée, ramenée aux
@@ -629,7 +627,6 @@ Les chapitres 10 à 14 couvrent la supervision, les sauvegardes, les mises à jo
 
 Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 
-![« Vue d’ensemble » : machines, sauvegarde, cartes, disques, et en bas le bilan des derniers diagnostics et essais](../captures/0.11.0/supervision-vue-ensemble.png)
 
 ![« LLM en direct » : modèles chargés, file d’attente, contexte, débit, usage par personne](../captures/0.9.14/supervision-llm.png)
 
@@ -662,7 +659,7 @@ lecture) sont ignorés.
 
 **Consommation électrique.** Hibou mesure, il ne bride jamais : aucune limite de puissance n’est posée sur les cartes ni sur
 les serveurs. La puissance des cartes est relevée d’office. Pour le serveur entier, Hibou lit chaque minute sa carte
-d’administration (iDRAC, iLO… en Redfish), avec un compte **en lecture seule** que tu crées sur cette carte. Sur chaque hôte
+d’administration (Redfish), avec un compte **en lecture seule** que tu crées sur cette carte. Sur chaque hôte
 Proxmox concerné, en root :
 
 ```
@@ -676,7 +673,6 @@ est accepté tel quel. La prochaine `hibou mettre-a-jour` de l’hôte (ou `prep
 les cartes sont mesurées et le tableau l’indique. L’énergie est la somme des mesures minute par minute : les heures où une
 machine est éteinte ne comptent pas.
 
-![« Consommation électrique » : puissance des cartes, énergie sur 24 h et 30 jours](../captures/0.15.0/supervision-consommation.png)
 
 Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillés rouges dans « Température GPU ».
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les
@@ -916,7 +912,7 @@ git clone /tmp/recup/repos/hibou/<dépôt>.git /tmp/recup/clone
 
 ## Sauvegarde hors cluster (Proxmox Backup Server)
 
-La sauvegarde nocturne de la VM forge reste dans le cluster. Pour survivre à la perte du cluster ou du NetApp (incendie,
+La sauvegarde nocturne de la VM forge reste dans le cluster. Pour survivre à la perte du cluster ou du stockage partagé (incendie,
 rançongiciel), l’hôte de forge envoie aussi chaque nuit à 4 h 30, à un **Proxmox Backup Server hors cluster** :
 la dernière copie de Forgejo (dépôts, tickets, comptes), le chat (base copiée à chaud, fichiers déposés, index) et la
 configuration du bundle (`config.env`, `secrets.chiffre`). Quelques Go, dédupliqués d’une nuit à l’autre.
@@ -947,7 +943,7 @@ Puis, sur l’hôte de forge :
 ./hibou hors-cluster retirer    # arrête les envois (la clé reste dans secrets.chiffre)
 ```
 
-**Cluster ou NetApp perdus** : sur un hôte Proxmox (neuf ou réparé), avec un bundle de la **même version** (le disque du
+**Cluster ou stockage partagé perdus** : sur un hôte Proxmox (neuf ou réparé), avec un bundle de la **même version** (le disque du
 bundle porte la clé dans `secrets.chiffre`) :
 
 ```bash

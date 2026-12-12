@@ -4,7 +4,7 @@ author: Hibou
 version: 0.8.1
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
-# Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (banc, 0.10.0) : il annonçait
+# Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
 # une recherche puis s'arrêtait. Ce filtre reconnaît la demande et joint lui-même le gabarit, pris dans l'outil « gabarits » installé
 # (une seule source). Demande sans type clair (« reprends ce document ») : rien n'est joint, le modèle choisit ou demande.
 import inspect
@@ -93,7 +93,7 @@ async def documenter(demande: str, user, emetteur) -> str:
 
 def demande_recherche(texte: str) -> bool:
     """Question sur le code ou les tickets (0.13.0) : « dans quel dépôt… », « existe-t-il un ticket… », « où est la fonction… ».
-    Le 9B préférait chercher dans la base de documentation, puis demandait des mots-clés (banc : 2 appels sur 5)."""
+    Le 9B préférait chercher dans la base de documentation, puis demandait des mots-clés (essai : 2 appels sur 5)."""
     t = normaliser(premiere_phrase(texte))
     objet = re.search(r"(^|-)(ticket|tickets|issue|issues|depot|depots|repo|code|fichier|fonction|classe|methode|script|module)(-|$)", t)
     question = re.search(r"(^|-)(ou|quel|quelle|quels|quelles|existe|existe-t-il|y-a|est-ce|cherche|trouve|retrouve|montre)(-|$)", t) \

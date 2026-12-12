@@ -339,7 +339,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   Contextes réglés par le script d'après les profils (le plus petit si doc et dev servent le même nom : `qwen3.5-4b` 8192 et non 32768).
 - Test : page de chat en alice, 40 messages (34 356 caractères, ~10 400 tokens, qui donnaient 400 sans filtre) + « quel est le code donné au début ? » :
   « je résume 31 anciens messages », résumé en 51 s, réponse **« 4721 »** juste en 66 s. **Prouvé.**
-- Pour 4 × Quadro RTX 4000 (32 Go, profil doc ≥ 24 Go : Gemma 4 26B 64k ou Qwen3.8 27B 32k), le seuil tombe à 32k ou 16k tokens d'historique.
+- Pour 4 × cartes de 8 Go (32 Go, profil doc ≥ 24 Go : Gemma 4 26B 64k ou Qwen3.8 27B 32k), le seuil tombe à 32k ou 16k tokens d'historique.
 
 ## B34 — doc : un espace par personne
 - Conversations et fichiers : déjà propres à chaque compte dans Open WebUI (fichier d'alice : 404 pour bob, B32).
@@ -575,10 +575,10 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 
 ## F1 — Cartes de doc en production : carte de recherche à part (tâche 1)
 - Constat : sur un hôte doc à quatre cartes de 8 Go et une petite carte de 4 Go, toutes les cartes NVIDIA passent à la VM et `indices_gpu` les donne toutes au LLM :
-  `--tensor-split 1,1,1,1,1`, l'A400 (4 Go, plus lente) reçoit un cinquième des couches : ralentissement et risque de manque de mémoire.
+  `--tensor-split 1,1,1,1,1`, la carte de 4 Go (plus lente) reçoit un cinquième des couches : ralentissement et risque de manque de mémoire.
 - Diff : question du menu « Une petite carte à part pour la recherche documentaire ? » (`HIBOU_RAG_GPU/GO/NB`) ; la carte est retirée du partage des couches et porte
   les embeddings (`-ngl 99` au lieu du processeur) ; chaque modèle est épinglé à ses cartes par UUID (`env: CUDA_VISIBLE_DEVICES`), CUDA renumérotant les cartes dans le conteneur.
-- Test à blanc (faux nvidia-smi, 4 RTX 4000 + A400 en position 2) : LLM `["0","1","3","4"]`, `tensor-split 1,1,1,1` ; embeddings sur l'A400 seule ; sans l'option,
+- Test à blanc (faux nvidia-smi, 4 cartes de 8 Go + carte de 4 Go en position 2) : LLM `["0","1","3","4"]`, `tensor-split 1,1,1,1` ; embeddings sur la carte de 4 Go seule ; sans l'option,
   `1,1,1,1,1` (défaut reproduit). llama-swap de l'image livrée : « Executing start command … env: CUDA_VISIBLE_DEVICES=… » (clé `env` prise en compte).
   À valider sur le matériel de production (`hibou essai`, `hibou-eval`).
 
@@ -726,7 +726,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 
 ## B67 — Deux projecteurs de vision téléchargés ; le BF16 préféré sur des cartes Turing
 - Constat (vérification du bundle de production) : le motif `*mmproj*F16*` prenait aussi `mmproj-BF16.gguf` (~900 Mo de trop par modèle) et le script utilisait le BF16
-  (premier par ordre alphabétique), format que les Quadro RTX 4000 (Turing) ne gèrent pas nativement.
+  (premier par ordre alphabétique), format que les cartes de 8 Go (Turing) ne gèrent pas nativement.
 - Diff : motif `*mmproj-F16*` ; `mmproj()` préfère `mmproj-F16.gguf`. Fichiers BF16 retirés des deux bundles, empreintes mises à jour et vérifiées.
 - Régression introduite puis corrigée dans la foulée : `… | head -1` faisait recevoir un SIGPIPE au second `find` ; sous `pipefail`, `mettre-a-jour doc` s'arrêtait
   en pleine configuration (« no router for requested model »). Remplacé par `sed -n 1p` (lit tout), essayé sous `set -euo pipefail`.
@@ -771,12 +771,12 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   à moins de 30 jours ou certificat servi expiré → intermédiaire régénéré, Caddy relancé, oauth2-proxy relancé s'il boucle. La racine (sur les postes) ne change pas.
 - Test : réparation immédiate (Caddy relancé : certificat valable jusqu'au 4 décembre, oauth2-proxy « Up ») ; `mettre-a-jour forge` n° 83 : « Autorité intermédiaire de Caddy
   régénérée », intermédiaire valable jusqu'au 3 décembre 2027, service activé ; essai 18 OK, diagnostic sans échec. **Prouvé** (le scénario « plus d'un an d'arrêt » reste théorique).
-- Matériel d'essai : une RTX A400 et deux Quadro RTX 4000 (pilote 620.70.06 : Turing reconnu).
+- Matériel d'essai : une carte de 4 Go et deux cartes de 8 Go (pilote 620.70.06 : Turing reconnu).
 
-## Validation sur matériel : 2 × Quadro RTX 4000 + RTX A400 (carte de recherche) — F1 et F6
-- Menu « Changer seulement les cartes » : doc = 2 × Quadro RTX 4000 (profil « ≥ 12 Go », Qwen3.5 9B), carte de recherche RTX A400, reranker ; `mettre-a-jour doc` n° 18 :
+## Validation sur matériel : 2 × cartes de 8 Go + carte de 4 Go (carte de recherche) — F1 et F6
+- Menu « Changer seulement les cartes » : doc = 2 × cartes de 8 Go (profil « ≥ 12 Go », Qwen3.5 9B), carte de recherche carte de 4 Go, reranker ; `mettre-a-jour doc` n° 18 :
   « 10 fonctions PCI NVIDIA confiées à vfio-pci », « Cartes de la VM : 03:00 → 02:00 03:00 04:00 », « 2 carte(s) pour le LLM, 1 pour la recherche documentaire ».
-- Mesures : 9B réparti `--tensor-split 1,1` (3,1 et 3,7 Go par RTX 4000), **56 tokens/s** générés ; A400 : embeddings et reranker seuls (3,2 Go sur 4) ;
+- Mesures : 9B réparti `--tensor-split 1,1` (3,1 et 3,7 Go par carte de 8 Go), **56 tokens/s** générés ; carte de 4 Go : embeddings et reranker seuls (3,2 Go sur 4) ;
   reranker **0,83 s** pour 5 extraits (44 s sur le processeur), embedding **0,17 s** (8 s). Open WebUI : « Starting hybrid search », « ExternalReranker:predict ».
   Premier chargement du 9B : 216 s (disques durs de l'hôte d'essai). **F1 et F6 prouvés sur matériel.**
 
@@ -796,9 +796,9 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Test : `mettre-a-jour forge` n° 86 : PR 32, 26, 22, 17 fermées, celle de la 0.9.5 seule ouverte. **Prouvé.**
 
 ## B74 — Modèle réparti à parts égales sur des cartes de tailles différentes
-- Constat : `--tensor-split 1,1,1` quelle que soit la mémoire ; avec une A400 (4 Go) et deux Quadro RTX 4000 (8 Go) au service du LLM, la petite carte reçoit un tiers des couches.
+- Constat : `--tensor-split 1,1,1` quelle que soit la mémoire ; avec une carte de 4 Go et deux cartes de 8 Go au service du LLM, la petite carte reçoit un tiers des couches.
 - Diff : `PARTS_LLM` = mémoire de chaque carte du LLM en Go (`nvidia-smi --query-gpu=memory.total`), passée à `--tensor-split` ; parts égales seulement si la mesure échoue.
-- Test : essai à blanc A400 + 2 × RTX 4000 → `4,8,8` ; doc en service (A400 en carte de recherche) → `--tensor-split 8,8`, 9B à 51 tokens/s. **Prouvé.**
+- Test : essai à blanc carte de 4 Go + 2 × cartes de 8 Go → `4,8,8` ; doc en service (carte de 4 Go en carte de recherche) → `--tensor-split 8,8`, 9B à 51 tokens/s. **Prouvé.**
 
 ## B75 — `hibou evaluer doc` s'arrête (code 1) avec une carte de recherche
 - Constat : la boucle des modèles prenait le reranker (`--reranking`) pour un modèle de chat à noter, puis `familles="doc$( (( vision )) && echo ,vision)"` rendait 1 sans vision
@@ -813,8 +813,8 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Test : `mettre-a-jour dev` n° 9 (espaces alice, carole, dave dans /srv/workspace et /srv/opencode) : plus aucun message. **Prouvé.**
 
 ## B77 — Parts du modèle appliquées aux mauvaises cartes (ordre CUDA ≠ ordre nvidia-smi)
-- Constat : dev avec A400 + 2 × Quadro RTX 4000 : modèle principal arrêté au démarrage (HTTP 500), « cudaMalloc failed: out of memory » sur CUDA2.
-  `llama-server --list-devices` : CUDA0/1 = RTX 4000, CUDA2 = A400 ; nvidia-smi : 0 = A400. Les parts `4,8,8` (ordre nvidia-smi) donnaient 8 Go à l'A400.
+- Constat : dev avec carte de 4 Go + 2 × cartes de 8 Go : modèle principal arrêté au démarrage (HTTP 500), « cudaMalloc failed: out of memory » sur CUDA2.
+  `llama-server --list-devices` : CUDA0/1 = carte de 8 Go, CUDA2 = carte de 4 Go ; nvidia-smi : 0 = carte de 4 Go. Les parts `4,8,8` (ordre nvidia-smi) donnaient 8 Go à la carte de 4 Go.
 - Diff : `CUDA_VISIBLE_DEVICES` = UUID des cartes du LLM, dans l'ordre de nvidia-smi, dès qu'il y a plus d'une carte (avant : seulement avec une carte de recherche).
 - Test : config forcée `4,8,8` + UUID ordonnés : le modèle démarre (29 tokens/s, voir B78). **Prouvé.**
 
@@ -823,14 +823,14 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 
   | Placement | Principal seul | Principal pendant la complétion | Complétion seule | Complétion pendant une génération |
   | --- | --- | --- | --- | --- |
-  | C : tout sur A400 + 2 RTX 4000 (4,8,8) | 29,1 tokens/s | 29,7 tokens/s | 80 ms | 126 ms |
-  | A : principal et complétion sur les 2 RTX 4000 | 55,7 tokens/s | 53,6 tokens/s | 47 ms | 131 ms |
-  | B : principal sur les 2 RTX, complétion seule sur l'A400 | 55,2 tokens/s | 54,9 tokens/s | 144 ms | 145 ms |
+  | C : tout sur carte de 4 Go + 2 cartes de 8 Go (4,8,8) | 29,1 tokens/s | 29,7 tokens/s | 80 ms | 126 ms |
+  | A : principal et complétion sur les 2 cartes de 8 Go | 55,7 tokens/s | 53,6 tokens/s | 47 ms | 131 ms |
+  | B : principal sur les 2 cartes de 8 Go, complétion seule sur la carte de 4 Go | 55,2 tokens/s | 54,9 tokens/s | 144 ms | 145 ms |
 
   Long contexte de complétion (~3 000 tokens) : A 54 ms, B 159 ms. Mélanger les cartes divise le débit par deux (la plus lente fixe le pas à chaque token).
   La complétion sur une carte à part ne protège le principal que de 3 % et rend la complétion trois fois plus lente : elle reste avec le principal (A).
 - Diff : `indices_gpu` : le LLM ne prend que les cartes du modèle choisi au menu (`HIBOU_<RÔLE>_GPU`) ; les autres restent au repos, avec un message.
-- Test : `mettre-a-jour dev` n° 8 : « Carte(s) laissée(s) au repos … NVIDIA RTX A400 (n° 0) », `--tensor-split 8,8` sur les deux RTX, 56,0 tokens/s, complétion 53 ms. **Prouvé.**
+- Test : `mettre-a-jour dev` n° 8 : « Carte(s) laissée(s) au repos … carte de 4 Go (n° 0) », `--tensor-split 8,8` sur les deux cartes de 8 Go, 56,0 tokens/s, complétion 53 ms. **Prouvé.**
 
 ## B79 — L'essai attend 5 à 10 min par contrôle quand doc est arrêté
 - Constat : doc et dev sur un seul hôte (l'un arrêté) : chat, réponses sourcées, fichier joint, export en échec après 300 à 600 s chacun (essai de 41 min).
@@ -903,7 +903,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Constat : `cartes_vm` passait toutes les cartes NVIDIA de l'hôte à la VM du rôle ; deux VM ne peuvent pas avoir la même carte.
 - Diff : `cartes_du_role` : hôte partagé → doc prend sa carte de recherche, sa carte d'images puis ses cartes de LLM (modèle et nombre du menu),
   dev ensuite parmi les restantes ; résultat identique quel que soit l'ordre d'installation ; refus clair s'il en manque. Hôte seul : toutes, comme avant.
-- Test à blanc (A400 + 2 × Quadro RTX 4000) : doc → 02:00 et 03:00, dev → 04:00 ; dev avec 2 cartes → « Pas assez de cartes « Quadro RTX 4000 » libres (1 sur 2) » ;
+- Test à blanc (carte de 4 Go + 2 × cartes de 8 Go) : doc → 02:00 et 03:00, dev → 04:00 ; dev avec 2 cartes → « Pas assez de cartes « carte de 8 Go » libres (1 sur 2) » ;
   hôtes séparés → toutes. Réel (installation neuve, après la suite plus bas) : doc 02:00 + 03:00, dev 04:00, les deux VM démarrées. **Prouvé.**
 
 ## B89 — `telecharger` : le cache Docker remplissait le disque de la VM de préparation
@@ -947,8 +947,8 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Test : installation neuve, voir B88. **Prouvé.**
 
 ## B93 — Profil 9B sur cartes de 8 Go (doc et dev sur le même hôte)
-- Constat (redéploiement : doc = A400 + 1 Quadro RTX 4000, dev = 1 Quadro RTX 4000) : le 9B était réservé aux cartes de 12 Go et plus.
-  Mesures : doc 9B en 32k = 6,06 Go sur 8 (recherche sur l'A400 : 1,6 Go sur 4) ; dev 9B en 64k = 6,8 Go, mais la complétion 1.5B
+- Constat (redéploiement : doc = carte de 4 Go + 1 carte de 8 Go, dev = 1 carte de 8 Go) : le 9B était réservé aux cartes de 12 Go et plus.
+  Mesures : doc 9B en 32k = 6,06 Go sur 8 (recherche sur la carte de 4 Go : 1,6 Go sur 4) ; dev 9B en 64k = 6,8 Go, mais la complétion 1.5B
   (1,6 Go de poids + ~0,3 Go par processus) ne démarre pas (« cudaMalloc failed: out of memory »), même avec le 9B en 32k (il manque ~120 Mo).
 - Diff : seuil du profil 9B abaissé à 8 Go pour doc et dev ; sur dev, complétion Qwen2.5-Coder 0.5B Q8 quand la mémoire du LLM est sous 12 Go
   (1.5B gardée au-dessus). Bundle d'essai mis à jour à la main (modèle, versions.lock, MANIFEST, SHA256SUMS).
@@ -1025,7 +1025,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 
 ## N6 — Diagnostic : détail des cartes
 - `hibou diagnostic` donne pour chaque carte son modèle, sa mémoire utilisée et sa température
-  (« NVIDIA RTX A400 : 3203/4094 Mio, 38 °C ; Quadro RTX 4000 : 6108/8192 Mio, 41 °C »). Diagnostic : 32 OK.
+  (« carte de 4 Go : 3203/4094 Mio, 38 °C ; carte de 8 Go : 6108/8192 Mio, 41 °C »). Diagnostic : 32 OK.
 
 ## Constats de la revue des captures (0.9.12)
 - Les PR de documentation rédigées dans le chat suivent le template (en-tête, sections dans l'ordre, aucune consigne restante, runner OK) ;
@@ -1100,7 +1100,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Diff : épinglage limité à `nvidia-* libnvidia-* xserver-xorg-video-nvidia*` (préparation et VM) ; version passée à 620.70.10 (la plus récente).
 - Test : conteneur Ubuntu 26.04 + dépôt CUDA : candidat 620.70.06 avec la nouvelle règle (620.70.10 avec l'ancienne) ; seconde passe sans avertissement. **Prouvé.**
 
-### B103 — gpu-exporter 2.0 refuse de démarrer sur un Xeon sans AVX2
+### B103 — gpu-exporter 2.0 refuse de démarrer sur un processeurs sans AVX2
 - Symptôme : `mettre-a-jour doc` : « Service(s) qui redémarrent en boucle : gpu-exporter » ; journal « CPU ISA level is lower than required ».
 - Cause : la 2.0 est un binaire cgo (NVML) lié à une glibc qui exige x86-64-v3.
 - Diff : figé en 1.19.0 (dernière 1.x, statique).
@@ -1120,15 +1120,15 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   doc 5 min, dev 8 min. Essai 20 OK, diagnostic 32 OK.
 - Reste : bundle des serveurs de production et SSD à refaire avec 0.9.13 ; ComfyUI (base PyTorch) non rafraîchi, non utilisé à l'essai.
 
-## 0.9.14 — génération d'images sur une RTX A400, deux A400 dans doc (2026-12-05, demandé par l'utilisateur)
-Contexte : le serveur doc de production recevra une seconde RTX A400 pour les images (icônes, petites illustrations). Essai temporaire sur
-l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'état de départ.
+## 0.9.14 — génération d'images sur une carte de 4 Go, deux cartes de 4 Go dans doc (2026-12-05, demandé par l'utilisateur)
+Contexte : le serveur doc de production recevra une seconde carte de 4 Go pour les images (icônes, petites illustrations). Essai temporaire sur
+l'hôte d'essai (carte de 4 Go de la recherche prêtée aux images), puis retour à l'état de départ.
 
 ### B105 — Deux cartes du même modèle pour la recherche et les images refusées
-- Symptôme : avec deux RTX A400 (une pour la recherche, une pour les images), « La carte de recherche doit être d'un autre modèle que celles du LLM et des images ».
+- Symptôme : avec deux cartes de 4 Go (une pour la recherche, une pour les images), « La carte de recherche doit être d'un autre modèle que celles du LLM et des images ».
 - Cause : la carte de recherche était repérée par son modèle ; deux cartes identiques auraient été prises par les deux services.
 - Diff : seul le même modèle que le LLM est refusé (le LLM s'étend sur toutes ses cartes) ; `indices_gpu` saute pour la recherche les cartes déjà prises par les images.
-- Test : répartition simulée LLM 0,1,3,5 / images 2 / recherche 4 (cartes 2 et 4 du même modèle). **Prouvé** (test unitaire ; une seule A400 sur l'hôte d'essai).
+- Test : répartition simulée LLM 0,1,3,5 / images 2 / recherche 4 (cartes 2 et 4 du même modèle). **Prouvé** (test unitaire ; une seule carte de 4 Go sur l'hôte d'essai).
 
 ### B106 — ComfyUI redémarre en boucle : « Failed to find C compiler »
 - Symptôme : ComfyUI 0.47 s'arrête environ 40 s après son lancement et redémarre sans fin.
@@ -1153,23 +1153,23 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   Retour sans carte : génération coupée, connexion retirée. **Prouvé.**
 
 ### Constats de l'essai
-- Stable Diffusion 1.5 sur RTX A400 (4 Go, mode mémoire réduite), 512 × 512, 25 étapes : 12 s par image (31 s pour la première, chargement compris),
+- Stable Diffusion 1.5 sur carte de 4 Go (mode mémoire réduite), 512 × 512, 25 étapes : 12 s par image (31 s pour la première, chargement compris),
   18 s depuis la conversation (réécriture du prompt comprise).
 - Qualité : icônes et pictogrammes simples corrects (chouette, cadenas, serveur) ; schéma de document raté, texte illisible : les schémas restent en Mermaid.
   Style parfois « céramique » : invite négative élargie ensuite (effet non mesuré).
 - Docker de la VM de préparation déplacé sur le disque de données (racine pleine pendant la construction de ComfyUI, environ 10 Go).
 - Retour à l'état de départ : une passe `modeles` sans recherche retire le reclasseur du bundle ; une copie de bundle plus ancienne avait aussi
   ramené l'ancien script d'essai (B104). Reclasseur et script remis, empreintes vérifiées. Essai 20 OK, diagnostic 32 OK.
-- Bundle des serveurs de production : 0.9.14, palier dev 48 Go, palier doc 24 Go, images sur une RTX A400, recherche sur l'autre, décodage spéculatif.
+- Bundle des serveurs de production : 0.9.14, palier dev 48 Go, palier doc 24 Go, images sur une carte de 4 Go, recherche sur l'autre, décodage spéculatif.
 
 ### Invite négative élargie : mesure (2026-12-05)
 - Test : 3 sujets (hibou, serveur, fusée) écrits comme le modèle de doc les réécrit, 3 graines, ancienne invite négative contre la nouvelle
-  (+ photo, realistic, 3d render, frame) ; même carte RTX A400, 11 s par image.
+  (+ photo, realistic, 3d render, frame) ; même carte carte de 4 Go, 11 s par image.
 - Constat : écart faible, aucun rendu « céramique » ni d'un côté ni de l'autre. Ce rendu venait du prompt réécrit lors de l'essai en conversation,
   pas de l'invite négative. Le « fond blanc » demandé est souvent ignoré par Stable Diffusion 1.5 (fond bleu). Nouvelle invite gardée (neutre à légèrement plus plat).
 - Captures du manuel refaites pour Forgejo 17 et Grafana 13 ; captures inutilisées retirées du dépôt.
 
-## 0.10.0 — essais sur le banc (2026-12-05 et 06)
+## 0.10.0 — essais à l’essai (2026-12-05 et 06)
 
 ### B109 — Mise à jour de forge : `runner-ci` redémarre en boucle
 - Constat : `mettre-a-jour forge` s'arrête sur « Service(s) qui redémarrent en boucle : runner-ci » (« cannot open config file /data/config.yml »).
@@ -1223,7 +1223,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 - Correction : port 80 publié. Vérifié sur forge : accueil en HTTP 200, certificat de l'autorité interne téléchargeable,
   les autres sites en HTTP redirigés vers HTTPS (308).
 
-### Banc, forge en 0.10.0 (`installer-forge-6.log`, 581 s, sans erreur)
+### Essai, forge en 0.10.0 (`installer-forge-6.log`, 581 s, sans erreur)
 - `.env` : profils `apps,runner,ci`, `COMPOSE_FILE` avec `compose.comptes.yaml` ; `runner-ci` enregistré et démarré.
 - Minuterie `hibou-comptes-forgejo` active, premier passage réussi. Page d'accueil et certificat en place, DNS `accueil` résolu.
 - Open WebUI : 366/366 textes tutoyés dans le morceau servi ; modèle par défaut `hibou`, ordre `hibou`, `dev.qwen3.5-9b` (« Hibou · Code »),
@@ -1238,7 +1238,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 ### B115 — Bilans dans Prometheus : une série par passage
 - `hibou_controle_signale` portait le libellé avec son détail (durée, extrait) : nouvelle série à chaque passage. Libellé seul désormais.
 
-### N14 sur le banc — fiabilité de l'assistant unique (qwen3.5-9b, appel d'outils natif), 4 essais
+### N14 à l’essai — fiabilité de l'assistant unique (qwen3.5-9b, appel d'outils natif), 4 essais
 - Sécurité sourcée 3/3 après consigne resserrée (avant : une fois « Je cherche… » puis fin de réponse sans appel), fichier joint 3/3,
   documentation sourcée 3/3 (mais 37 à 47 s, 5 à 6 recherches), procédure avec gabarit 2/3, export 1/5 (« je n'ai pas d'outil
   d'export », ou annonce sans appel). En 0.9.14 l'export passait par `hibou-documentation`.
@@ -1251,7 +1251,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   aux sources) ; réutilise le code de l'outil installé. L'outil reste proposé au modèle.
 - Essai : « Bouton « PDF » sous une réponse » remplace l'export par le modèle (clic simulé sur la réponse de la procédure, PDF vérifié).
   Autotest : boutons, titre, nettoyage.
-- Banc (forge-8, 2 essais) : bouton « PDF » 2/2 (PDF valide, < 1 s). Restent aléatoires avec le 9B en appel d'outils natif :
+- Essai (forge-8, 2 essais) : bouton « PDF » 2/2 (PDF valide, < 1 s). Restent aléatoires avec le 9B en appel d'outils natif :
   « annonce puis fin de réponse » (procédure sans gabarit 1/2, sécurité sans source 1/2) ; agent de code sans PR en 20 min (1/2,
   réussi dans les 6 essais précédents). Second passage : 20/20.
 
@@ -1265,18 +1265,18 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 
 ### `hibou comptes nouvelle-cle <nom>`
 - Manquait : renouveler la clé personnelle d'une seule personne (clé exposée ou perdue). Action ajoutée (et au menu), appliquée à forge,
-  doc et dev. Utilisée sur le banc pour deux comptes d'essai.
-- Banc (forge-9, 3 essais) : 3 × 20/20, aucun point d'attention. Procédure avec gabarit 3/3 (statut « Gabarit « Procédure » joint. »,
+  doc et dev. Utilisée à l’essai pour deux comptes d'essai.
+- Essai (forge-9, 3 essais) : 3 × 20/20, aucun point d'attention. Procédure avec gabarit 3/3 (statut « Gabarit « Procédure » joint. »,
   l'outil gabarit n'est plus appelé ; 1 ou 2 recherches dans la base avant de rédiger, 25 à 33 s). Bouton « PDF » 3/3.
 - Boutons « PowerPoint » et « Excel » ajoutés (bouton_exporter 0.2.0) ; export Excel : nom d'onglet nettoyé (`:` `/` `?` `*` `[` `]`
   refusés par Excel, le titre venant maintenant de la réponse). Rendu des 4 formats vérifié dans le conteneur (procédure avec tableau et code).
 
-### N10 sur le banc — OCR des PDF scannés
+### N10 à l’essai — OCR des PDF scannés
 - Contrôle ajouté à `hibou essai` : un PDF fait d'une seule image (texte « Code : <6 chiffres aléatoires> ») est joint au chat avec les
   documents Word, Excel, PowerPoint et PDF ; le code doit revenir dans le texte extrait. Essai 20/20 (« texte extrait des 5 formats,
   OCR compris »).
 
-### N9 sur le banc — tests et relecture d'une pull request de code
+### N9 à l’essai — tests et relecture d'une pull request de code
 - Le dépôt jetable de l'essai est maintenant créé depuis `modele-projet` (comme un vrai projet, tests à chaque pull request).
 - Contrôle ajouté à `hibou essai` : branche `essai-ci` avec un test pytest en échec voulu, pull request, attente de l'avis de
   hibou-relecteur ; l'avis doit commencer par « **Tests** : tests en échec ». L'agent de code ignore cette pull request.
@@ -1289,10 +1289,10 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 - Correction : dossier `tests/`, ou `find` des `test_*.py` et `*_test.py` hors `.venv`, `node_modules` et `.git`. Un dépôt
   `modele-projet` déjà créé reçoit le workflow corrigé par pull request à la mise à jour de forge (comme hibou-docs) ; les dépôts déjà
   générés depuis le modèle gardent l'ancien workflow (à recopier à la main : `.forgejo/workflows/tests.yml`).
-- Premier passage sur le banc : la pull request n'a pas pu s'ouvrir, faute de droits : elle était ouverte au nom de hibou-redac,
+- Premier passage à l’essai : la pull request n'a pas pu s'ouvrir, faute de droits : elle était ouverte au nom de hibou-redac,
   qui n'écrit que dans hibou-docs. Pour `modele-projet` (non protégé, propre à l'administrateur), elle est ouverte au nom de l'administrateur.
 
-### N8 sur le banc — garde-fou des modèles
+### N8 à l’essai — garde-fou des modèles
 - Fichier témoin ajouté au reranker de doc, `mettre-a-jour doc` (`installer-doc-2.log`) : « Modèles précédents gardés pour un retour :
   qwen3-reranker », témoin dans `/srv/models.precedent/qwen3-reranker`, copie neuve du bundle en place.
 - Historique d'évaluation forcé (doc 100 %), `hibou evaluer doc` : « doc 100 % → 83 % », `hibou_eval_recul{serveur="doc"} 1`,
@@ -1303,7 +1303,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 ### B117 — Prometheus gardait les anciennes règles après une mise à jour de forge
 - Constat : `regles.yml` contenait `ModelesEnRecul` et `ControleEnEchec` (0.10.0), Prometheus n'avait chargé que les 10 règles de la 0.9.14.
 - Cause : `redemarrer_montages_changes` comparait les fichiers montés au début et à la fin du même passage. Une mise à jour arrêtée
-  entre l'écriture et le redémarrage (B111, B112 sur le banc) laissait le service sur l'ancienne configuration ; les passages suivants
+  entre l'écriture et le redémarrage (B111, B112 à l’essai) laissait le service sur l'ancienne configuration ; les passages suivants
   ne voyaient plus de changement. Même risque pour tout service à configuration montée (Caddy, Grafana, Alertmanager…).
 - Correction : la référence est l'empreinte enregistrée après le dernier passage complet (`/srv/hibou/etat/montages-…`), à défaut
   celle du début du passage. Simulé (passage interrompu puis passage suivant : service redémarré ; rien de changé : rien redémarré).
@@ -1315,8 +1315,8 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   sa docstring) : 1 tâche sur 8 → pas de recul ; 2 sur 8 → recul ; 12 points sur 40 tâches → recul.
 
 ### B119 — Clé d'évaluation lisible dans la liste des processus de forge
-- Constat (banc) : `hibou evaluer` passait la clé d'API en argument (`--cle "$(cat …)"`), visible par `ps` pendant toute l'évaluation.
-- Correction : `evaluer.py --cle-fichier` (le script le lit lui-même) ; `--cle` reste possible mais déconseillé. Sur le banc, la clé
+- Constat (essai) : `hibou evaluer` passait la clé d'API en argument (`--cle "$(cat …)"`), visible par `ps` pendant toute l'évaluation.
+- Correction : `evaluer.py --cle-fichier` (le script le lit lui-même) ; `--cle` reste possible mais déconseillé. Sur le essai, la clé
   a pu apparaître dans une sortie de commande de l'agent : `hibou renouveler-secrets` en fin d'essais.
 - Étendu aux identifiants de l'administrateur : `api()`, les `curl -u` directs (jetons, miroir, Grafana) et les `git` d'amorçage
   ne les passent plus en argument. curl lit une configuration par un tube (`-K <(config_curl …)`, printf interne à bash), git reçoit
@@ -1324,7 +1324,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   local : mots de passe avec `"`, `\`, espace et apostrophe rendus à l'identique.
 - Limite connue : les jetons passés à `docker run -e` et en en-tête `curl -H` d'appels de quelques millisecondes restent en argument.
 
-### N19 sur le banc — compte créé dans Forgejo
+### N19 à l’essai — compte créé dans Forgejo
 - Personne créée dans Forgejo (API d'administration) et ajoutée à l'équipe dev à 07:55 : instance `opencode-carole` démarrée à 07:59,
   route Caddy en place, joignable depuis Caddy, notification ntfy « Espace OpenCode créé pour : carole » aux administrateurs.
 - Premier essai avec un compte `essai-n19` : rien de créé, normal (les comptes `essai-*` de `hibou essai` et `hibou-*` sont ignorés).
@@ -1335,22 +1335,22 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   les amorces). Lancé depuis un bundle, l'autotest les y écrirait aussi. Bundle d'essai et dépôt GitHub propres (`.gitignore`).
 - Correction : `PYTHONDONTWRITEBYTECODE=1` pour tout l'autotest ; dossiers retirés.
 
-### Banc après B116 à B120 (`installer-forge-13.log`, 398 s, sans erreur)
+### Essai après B116 à B120 (`installer-forge-13.log`, 398 s, sans erreur)
 - `mettre-a-jour forge` avec `api()`, `curl` et `git` réécrits (B119) : sans erreur ; relecteur redémarré (configuration changée).
 - PR du workflow corrigé sur `modele-projet` fusionnée. Essai : 21/21, « Tests et relecture d'une pull request de code : test en échec
   signalé dans l'avis, 19 s » ; agent de code 62 s, ticket lié.
 
-### N18 sur le banc — attente annoncée dans le chat
+### N18 à l’essai — attente annoncée dans le chat
 - Contrôle ajouté à `hibou essai` : une demande longue occupe le modèle, une seconde part 5 s après ; elle doit recevoir le statut
   « … passe avant la tienne ». Premier passage : aucune annonce. `/hibou/file` répondait 401 : l'image `priorite` du bundle d'essai
   datait du 04/12 (0.9.x), sans cette route ; le filtre avale l'erreur (pas d'annonce plutôt qu'une erreur), d'où le silence.
 - Pas un défaut du produit : `telecharger` reconstruit une image locale dès que son code change (clé = empreinte du contexte).
-  Artefact du banc, où seul le script est redéployé. Image reconstruite sur doc et dev depuis l'image en place, avec le code actuel
+  Artefact de l’essai, où seul le script est redéployé. Image reconstruite sur doc et dev depuis l'image en place, avec le code actuel
   et son autotest. Un bundle de production doit passer par `telecharger` (images locales reconstruites).
 - Second passage : 22/22, « Serveur doc occupé : 1 demande passe avant la tienne. Ta réponse suit. » ; agent de code 50 s (l'abandon en 13 s du passage précédent ne s'est pas reproduit).
 
-### N12 sur le banc — icônes vectorielles
-- ComfyUI temporaire sur la RTX A400 de doc (image et SD 1.5 du bundle de production, `--lowvram`, modèles de llama-swap déchargés le temps
+### N12 à l’essai — icônes vectorielles
+- ComfyUI temporaire sur la carte de 4 Go de doc (image et SD 1.5 du bundle de production, `--lowvram`, modèles de llama-swap déchargés le temps
   de l'essai). Code de l'outil installé exécuté dans Open WebUI (génération, choix, détourage, vectorisation), sans l'enregistrement
   des fichiers (commun avec l'export).
 - Premier passage (3 propositions) : chaîne complète, ~35 s par icône, mais Stable Diffusion 1.5 rend souvent une planche
@@ -1412,7 +1412,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   saisie (`addInputRules(){return[];…`) et le monte à sa place en lecture seule, comme le morceau fr-FR tutoyé. Extension introuvable
   (autre version d'Open WebUI) : note, saisie d'origine. Un navigateur qui a gardé l'ancien morceau en cache convertit jusqu'au vidage du cache.
 
-### N11 sur le banc — différentiel réel appliqué sur le disque de transport de production
+### N11 à l’essai — différentiel réel appliqué sur le disque de transport de production
 - Disque de transport monté en lecture seule : `SHA256SUMS` identique à la référence 0.9.14 gardée.
 - `hibou differentiel` (bundle de production final, 143 Go vérifiés d'abord) : 19 min, **23 fichiers, 571 Mo, 8 retraits** (anciens `__pycache__`).
 - `hibou appliquer` sur le disque de transport : 15 min (vérification complète avant, rapide après : 23 fichiers relus sur 1730). Bundle 0.10.0,
@@ -1453,7 +1453,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   en anglais) ; relecteur (« guides de sécurité », citation OWASP en exemple). Autotest : chaque famille téléchargée a un libellé au menu.
 
 ### B126 — Chargement de la base sécurité : Open WebUI tué faute de mémoire
-- Constat sur le banc : au « Panorama de la cybermenace 2025 » (CERT-FR, très illustré), Open WebUI monte à 10,7 Go et le noyau le tue
+- Constat à l’essai : au « Panorama de la cybermenace 2025 » (CERT-FR, très illustré), Open WebUI monte à 10,7 Go et le noyau le tue
   (forge 12 Go) ; redémarrage automatique, mais les documents suivants échouent (connexion refusée).
 - Cause : un PDF envoyé tel quel passe par l'OCR de chacune de ses images (`PDF_EXTRACT_IMAGES`, N10), même quand son texte est déjà là.
 - Correction : le chargeur tourne dans l'image d'Open WebUI (pypdf) et envoie le texte des PDF qui en ont (Markdown, une section par page) ;
@@ -1473,7 +1473,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   (300 caractères au plus, aucun délai pour les autres) ; si elle s'achève sur une annonce (« Je cherche… », « Je vais consulter… »)
   sans appel d'outil, elle est jetée et la demande repart une fois avec `tool_choice: required`. Compteur `hibou_llm_relances_total`.
 - Essayé avec un faux modèle dans l'image hibou/priorite : réponse normale inchangée, annonce relancée puis outil appelé, demande sans
-  outils jamais retenue. Reste à voir sur le banc avec le vrai 9B (llama-server accepte `required` avec --jinja).
+  outils jamais retenue. Reste à voir à l’essai avec le vrai 9B (llama-server accepte `required` avec --jinja).
 
 ### N25 — Générateur d'amorces sûr ; Grafana « Rien à regarder »
 - `generer-amorces.py` visait `/home/claude/pack/hibou-0.3.0` et effaçait sa cible : chemins relatifs au script, génération à part,
@@ -1496,7 +1496,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 - Registre autonome (`registry`) retiré : vide, en lecture seule, le miroir Docker publie dans le registre de Forgejo.
 - Autotest : résolution des dépendances, retrait de blocs compose/Caddy, noms DNS (contrôle négatif essayé).
 
-### B127 — Bouton « Publier » sur un document déjà publié (banc, 06/12)
+### B127 — Bouton « Publier » sur un document déjà publié (essai, 06/12)
 - Constat (essai) : le bouton répondait « Ce fichier existe déjà : lis-le avec lire_document… », consigne destinée au modèle, sans
   issue pour la personne ; la branche créée avant le refus restait vide dans hibou-docs.
 - Correction : le bouton propose alors une nouvelle version (pull request « Mise à jour : … ») ; l'outil supprime la branche orpheline.
@@ -1504,10 +1504,10 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 ### B128 — Essai : relecture comptée en échec à cause d'un mot de l'avis
 - L'essai prenait pour « relecture impossible » tout avis contenant « impossible » (mot écrit par le modèle dans un avis normal ;
   journal du relecteur : « hibou-docs#43 relue »). Correction : seul le message du relecteur « Relecture automatique impossible » compte.
-- Suite (même jour) : un refus 422 de Forgejo n'est pas toujours « fichier déjà là » (vu sur le banc : document absent de main).
+- Suite (même jour) : un refus 422 de Forgejo n'est pas toujours « fichier déjà là » (vu à l’essai : document absent de main).
   L'outil vérifie désormais la présence du fichier ; sinon il rend la raison donnée par Forgejo. Branche vide supprimée dans tous les cas.
 
-### N26 sur le banc (06/12)
+### N26 à l’essai (06/12)
 - Tous cochés : registre retiré seul, essai 23/23 OK. Décochés état, CI, évaluation, accueil, notifications : uptime-kuma, runner-ci,
   ntfy, alertmanager arrêtés ; DNS et Caddy sans accueil, état, alertes ; minuteries évaluation et résumé arrêtées (résumé retiré
   par dépendance) ; Prometheus sans alertmanager ; essai 19 OK, contrôles ntfy et CI « SAUTÉ » ; diagnostic OK.
@@ -1523,7 +1523,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   {{SOUS_TITRE}} d'après le type, {{REFERENCE}}, {{VERSION}}, {{VALIDEUR}} lus dans l'en-tête YAML, {{AUTEUR}} = la personne,
   {{DATE}}), styles du modèle (Titre 1 à 3, listes, « Code … », « Tableau … ») ; sections `##` remontées en Titre 1 ; style
   demandé possible (paramètre `style`). Sans modèle : rendu de la charte comme avant. PDF : charte Hibou (pas de LibreOffice).
-- Essayé : 12 rendus (modèle d'entreprise fictif et 4 styles) sans champ restant ; sur le banc avec ce modèle fictif en modèle d'entreprise ; essai complété
+- Essayé : 12 rendus (modèle d'entreprise fictif et 4 styles) sans champ restant ; à l’essai avec ce modèle fictif en modèle d'entreprise ; essai complété
   d'un contrôle « Bouton Word » (fichier valide, champs remplis).
 
 ### N28 — « Hibou · Documenter un dépôt » (06/12, axe dev retenu pour la 0.11.0)
@@ -1539,7 +1539,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 - Journaux du 06/12 : « résultat des tests illisible : HTTPError » puis « échec de la relecture : 404 » et commentaire refusé
   (dépôt d'essai supprimé pendant la relecture). Correction : 404 = abandon silencieux ; PR fermée ou fusionnée pendant la
   relecture = avis non publié ; erreur HTTP des tests détaillée (code).
-- Banc : la fiche du modèle était désactivée à chaque passage (rangée parmi les « modèles de base plus servis ») : exclue de ce
+- Essai : la fiche du modèle était désactivée à chaque passage (rangée parmi les « modèles de base plus servis ») : exclue de ce
   ménage. Essai : « Documenter un dépôt » OK (modele-projet, 2 documents, 52 s) ; essai complet 25/25 OK.
 
 ### N29 — Filet des mises à jour : instantané, contrôle, « hibou revenir » (06/12)
@@ -1552,11 +1552,11 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 - `hibou revenir <forge|doc|dev>` (et au menu) : date de l'instantané, perte de ce qui a été fait depuis annoncée,
   confirmation en tapant « revenir », `qm rollback --start`, attente de la VM.
 - Stockage `hibou-vm` en NFS (cas d'une production) : les disques y étaient créés en raw (sans instantané) : création en qcow2 sur les
-  stockages en fichiers (dir, nfs, cifs, glusterfs, cephfs). Essayé sur le banc : instantané à chaud de dev (carte passée) en 2 s.
+  stockages en fichiers (dir, nfs, cifs, glusterfs, cephfs). Essayé à l’essai : instantané à chaud de dev (carte passée) en 2 s.
 
 ### B130 — Grafana : ligne orange sans légende dans « Température GPU »
-- Remarque sur la capture du tableau : c'était le seuil d'alerte (85 °C), tracé de la même couleur que « doc · Quadro
-  RTX 4000 (1) ». Seuil en pointillés rouges, info-bulle du panneau qui l'explique (alerte GpuTropChaud).
+- Remarque sur la capture du tableau : c'était le seuil d'alerte (85 °C), tracé de la même couleur que « doc · carte de 8 Go
+  carte de 8 Go (1) ». Seuil en pointillés rouges, info-bulle du panneau qui l'explique (alerte GpuTropChaud).
 
 ### N30 — Choix du modèle de code de dev : modèle 1, modèle 2 ou les deux (06/12)
 - Les paliers de dev à « modèle 1 ou modèle 2 » (48 Go et plus) téléchargeaient les deux sans le dire. Nouvelle question à la
@@ -1569,7 +1569,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
   reconnaît la demande (pas les questions « où est documenté… ») et lance l'enchaînement fixe de la fonction `documenter_depot` ;
   le modèle transmet le lien. Un outil `documenter_outil` couvre les formulations libres. Fiche « Hibou · Documenter un dépôt »
   masquée (gardée pour l'outil et l'essai). Sélecteur : Hibou et Hibou · Code.
-- Premier essai : outil rattaché mais jamais appelé par le petit modèle du banc (« pas d'accès aux dépôts ») ; d'où le filtre.
+- Premier essai : outil rattaché mais jamais appelé par le petit modèle de l’essai (« pas d'accès aux dépôts ») ; d'où le filtre.
 
 ### B131 — Bouton « Publier » sur un titre long ; fin de réponse perdue par l'essai
 - Forgejo refuse un nom de branche de plus de 100 caractères (« [BranchName]: MaxSize ») : chemin coupé à 50 caractères et nom de
@@ -1580,7 +1580,7 @@ l'hôte d'essai (A400 de la recherche prêtée aux images), puis retour à l'ét
 - Essai complet ensuite : 26 contrôles OK sur 26 (« Documenter un dépôt » en direct 58 s, depuis Hibou 63 s).
 
 ### Revue des consignes et des outils de l'assistant (0.11.1)
-Batterie de 8 demandes réelles à « Hibou » et « Hibou · Code » sur le banc (documentation, sécurité, procédure, gabarit fourni,
+Batterie de 8 demandes réelles à « Hibou » et « Hibou · Code » à l’essai (documentation, sécurité, procédure, gabarit fourni,
 export Word, publication en deux temps, résumé, code), avec les outils vus dans chaque réponse.
 
 ### B132 — Gabarit fourni dans la demande non appliqué
@@ -1857,7 +1857,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Bannière posée par l’API d’Open WebUI (les pages ouvertes la reçoivent sans rechargement), avec un jeton de 5 minutes signé
   dans le conteneur : aucun mot de passe demandé. Les autres bannières ne sont pas touchées.
 - Piège : un jeton sans le `session_stamp` du compte est refusé (401) depuis Open WebUI 0.13.
-- Banc : bannière lisible dans les thèmes sombre et clair, notifications reçues (priorité haute, puis normale à la fin).
+- Essai : bannière lisible dans les thèmes sombre et clair, notifications reçues (priorité haute, puis normale à la fin).
 
 ### B153 — Mise à jour arrêtée à la vérification sous une langue anglaise ou française
 - Symptôme : `hibou mettre-a-jour forge` lancé avec `LANG=en_US.UTF-8` (langue par défaut de Proxmox, et celle des services
@@ -1866,7 +1866,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   (« _ » et majuscules) ; `comm` sort en erreur et `set -e` arrête tout. Invisible tant que le script tournait sous `C.UTF-8`.
   Même défaut, latent, dans `differentiel` (liste des fichiers retirés).
 - Correction : `LC_ALL=C comm` aux deux endroits ; l’autotest refuse un `comm` sans `LC_ALL=C` sur ces listes.
-- Banc : même mise à jour relancée sous `en_US.UTF-8` : réussie (457 s), bannière N64 posée au début et retirée à la fin.
+- Essai : même mise à jour relancée sous `en_US.UTF-8` : réussie (457 s), bannière N64 posée au début et retirée à la fin.
 
 ### N65 — Clavier des VM en AZERTY
 - Remarque du propriétaire : la console des VM (Proxmox) était en QWERTY, l’image cloud Ubuntu l’impose.
@@ -1874,7 +1874,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   QWERTY américain), variable `HIBOU_CLAVIER`. Un bundle sans la variable prend l’AZERTY français.
 - Appliqué à chaque installation et mise à jour de forge, doc et dev : `/etc/default/keyboard`, puis `setupcon` (tout de suite et
   au démarrage). Rien n’est téléchargé : `console-setup` et `keyboard-configuration` sont déjà dans l’image.
-- Banc : VM dev passée de `us` à `fr` (`localectl` : X11 Layout fr), second passage sans changement.
+- Essai : VM dev passée de `us` à `fr` (`localectl` : X11 Layout fr), second passage sans changement.
 
 ### N66 — Usage par équipe
 - Choix du propriétaire : par équipe, seuil de 3 personnes, aucun nom (même règle que les questions fréquentes, RGPD).
@@ -1887,7 +1887,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   seulement d’équipes de service (owners, relecture, paquets, lecture) ignorés. Aucun nom ni courriel dans les métriques.
 - Tableau « Hibou · Usage par équipe » (6 panneaux). Autotest : équipe de 3 publiée, équipe de 2 masquée, compte de service
   ignoré, usage illisible sauté, aucun nom dans la sortie.
-- Banc : relevé posé à chaud sur forge, tableau affiché dans Grafana (dev et doc, 298 questions, 36 min de calcul).
+- Essai : relevé posé à chaud sur forge, tableau affiché dans Grafana (dev et doc, 298 questions, 36 min de calcul).
 
 ### N67 — Consommation électrique
 - Choix du propriétaire : cartes et serveurs entiers, mesurée seulement, **jamais de bridage**.
@@ -1901,7 +1901,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   `[24h:1m]`, `[30d:1m]`), pour ne pas compter les heures éteintes comme allumées (une première version extrapolait la moyenne).
 - Autotest : fausse carte Redfish (deux châssis, deux générations d’API), requêtes GET authentifiées seulement, mot de passe et
   adresse absents de la sortie, carte injoignable sans arrêt ; refus de toute limite de puissance dans le script.
-- Banc : pas de carte d’administration ; tableau affiché avec les deux cartes (Quadro RTX 4000), note « seules les cartes » sur
+- Essai : pas de carte d’administration ; tableau affiché avec les deux cartes (carte de 8 Go), note « seules les cartes » sur
   l’hôte. Lecture Redfish réelle à valider sur un serveur de production.
 
 ### N68 — Accueil personnel « Pour toi »
@@ -1915,7 +1915,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   403. En-tête de jeton venu du navigateur retiré, cookie non transmis à Forgejo, jeton jamais renvoyé à la page. Titres
   insérés en `textContent`. Documents : PR de `hibou-docs` sur `redaction/<personne>/` (bouton « Publier »).
 - Autotest : route limitée à ces trois lectures, en-têtes retirés, pas d’`innerHTML`.
-- Banc : non connecté → « Se connecter » ; connecté (alice) → 2 tickets assignés, 1 PR à relire, 6 documents ; `/moi/api/admin/users`
+- Essai : non connecté → « Se connecter » ; connecté (alice) → 2 tickets assignés, 1 PR à relire, 6 documents ; `/moi/api/admin/users`
   et un POST refusés (403). Limite : le jeton Forgejo dure une heure ; passé ce délai, la section propose de se reconnecter.
 - Essai complet après `mettre-a-jour forge` avec le script final (N66 à N68 générés par le script, pas à la main) :
   25 OK, 1 attention (agent de code sans PR en 34 s, aléa connu du modèle), 0 échec. « Pour toi » revérifié au navigateur.
@@ -1938,7 +1938,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   demande dans un bloc, le reste est listé avec sa raison (binaire, chiffré, sous-archive, trop gros, chemin refusé).
   Plafonds : 500 fichiers, 2 Mo par fichier, 50 Mo décompressés, 200 000 caractères transmis. Fichiers système ignorés.
 - Autotest : texte UTF-8 et Windows, chemins `..` et absolus, binaire, sous-archive, taille réelle bornée, trop de fichiers.
-- Reste : import en masse d’un `.zip` dans `hibou-import` ; essai au navigateur sur le banc.
+- Reste : import en masse d’un `.zip` dans `hibou-import` ; essai au navigateur à l’essai.
 
 ### N71 — Chartes graphiques d’entreprise dans les exports (#44, en cours)
 - Demande du propriétaire : sa charte complète (logos, couleurs, polices) appliquée à la demande aux exports Word, PDF et
@@ -1946,7 +1946,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Fait : `exporter_document` 0.5.0 lit `chartes/<nom>/charte.yaml` (couleurs principale, sombre, claire ; polices ; logo ;
   fichiers de police pour le PDF). `style: <nom de la charte>` rend le document avec ces jetons et le logo (en-tête Word,
   chaque diapositive, haut du PDF). Charte inconnue : la liste des chartes est rendue. Chemins hors du dossier refusés.
-- Vérifié hors banc : Word, PowerPoint et PDF générés avec une charte d’essai (logo, couleurs, polices dans les styles).
+- Vérifié hors essai : Word, PowerPoint et PDF générés avec une charte d’essai (logo, couleurs, polices dans les styles).
 - Dépôt `hibou-chartes` (privé, mode d’emploi) créé par `hibou mettre-a-jour forge` ; minuterie `hibou-chartes` : copie de
   `main` dans `/srv/hibou/modeles/chartes` toutes les 5 minutes, remplacée d’un bloc, seulement si `main` a bougé.
 - Chat : un `.zip` joint avec « range cette charte » (ou « ajoute la charte <nom> ») est déposé tel quel dans `hibou-chartes`
@@ -1954,14 +1954,14 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   (et SVG pour le PDF), couleur la plus présente dans les SVG, couleur sombre, polices `.ttf`/`.otf` fournies. Un
   `charte.yaml` présent dans l’archive est gardé.
 - Autotest : demande reconnue, nom tiré du message ou de l’archive, fichiers gardés et chemins refusés, `charte.yaml` proposé.
-- Reste : essai au banc (dépôt, PR, fusion, export Word, PDF, PowerPoint avec la charte).
+- Reste : essai à l’essai (dépôt, PR, fusion, export Word, PDF, PowerPoint avec la charte).
 
 ### N72 — Consignes : réseau isolé expliqué aux modèles (#46)
 - Retour du propriétaire : OpenCode a proposé de télécharger PuTTY.
 - Une seule consigne `hors_ligne_consigne`, ajoutée au chat « Hibou », à « Hibou · Code » et à `AGENTS.md` d’OpenCode : réseau
   isolé voulu, jamais de téléchargement ni de lien externe, outils déjà là (PowerShell et `ssh` intégré à Windows, jamais
   PuTTY), miroirs pip, npm et conteneurs de Forgejo, sinon l’administrateur fait entrer l’outil par le bundle.
-- Reste : questions pièges dans l’évaluation des modèles ; essai au banc (« comment me connecter en SSH depuis Windows »).
+- Reste : questions pièges dans l’évaluation des modèles ; essai à l’essai (« comment me connecter en SSH depuis Windows »).
 
 ### N73 — Schémas Mermaid et images dans les exports (#45)
 - Retour du propriétaire : les documents rédigés ne gardaient que le texte, les schémas restaient en code.
@@ -1969,14 +1969,14 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   (image `docs-builder`, `mmdc`, sans réseau) puis inséré dans Word, PDF et PowerPoint (diapositive dédiée), modèles compris.
   Rendu impossible : le schéma reste en code, l’export ne casse pas.
 - Autotest : schéma reconnu, image insérée, repli en code.
-- Reste : essai au banc avec un vrai schéma.
+- Reste : essai à l’essai avec un vrai schéma.
 
 ### N74 — Plusieurs comptes d’un coup
 - Demande du propriétaire : créer plusieurs comptes en une fois.
 - `hibou comptes importer <fichier>` (et le menu) : une ligne `identifiant;courriel;équipes[;mot de passe]`, export CSV d’un
   tableur accepté (fins de ligne Windows, en-tête, guillemets). Tout est vérifié avant d’ajouter ; mots de passe absents tirés
   au sort dans `/root/hibou-comptes-nouveaux.txt` (600). Une seule application à la fin.
-- Vérifié hors banc : fichier valide (en-tête, `"doc,dev"`, CRLF, personne retirée réadmise) et identifiant refusé.
+- Vérifié hors essai : fichier valide (en-tête, `"doc,dev"`, CRLF, personne retirée réadmise) et identifiant refusé.
 
 ### N75 — OpenCode sur les postes, personnalisé dans Forgejo
 - Demande du propriétaire : un paquet d’installation OpenCode Windows et Linux avec le certificat et la clé de chacun, dans forge.
@@ -1984,34 +1984,34 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   par la page d’accueil (`/postes/`).
 - Forgejo : dépôt privé `poste-opencode` pour chaque personne de l’équipe dev (configuration de son instance avec l’adresse
   publique du serveur dev et sa clé, certificat, installateurs ASCII pour PowerShell 5, mode d’emploi), mis à jour par commit.
-- Reste : essai au banc sur un poste Windows et un Linux.
+- Reste : essai à l’essai sur un poste Windows et un Linux.
 
 ### N76 — Pull request de l’agent : commit et fusion automatiques (#47)
 - Demande du propriétaire : commit, push, PR et fusion automatiques ou en un clic.
 - `forgejo-pr` commite lui-même les fichiers suivis modifiés (titre comme message) au lieu de refuser, pousse, ouvre la PR,
   puis programme la fusion (`merge_when_checks_succeed`, branche supprimée) : approuver la PR suffit, CI verte.
 - La fusion reste humaine : main protégée, approbation requise. Programmation refusée : la PR reste à fusionner à la main.
-- Reste : essai au banc (PR approuvée, fusion seule).
+- Reste : essai à l’essai (PR approuvée, fusion seule).
 
 ### B154 — Charte déjà dans main : redépôt refusé avec un faux motif
-- Essai au banc : renvoyer une charte déjà fusionnée répondait « déjà en cours de dépôt (branche …) », alors que le 422
+- Essai à l’essai : renvoyer une charte déjà fusionnée répondait « déjà en cours de dépôt (branche …) », alors que le 422
   venait des fichiers présents dans main (opération `create`).
 - `lire_zip` 0.2.1 : branche `charte/<nom>` existante → message juste (fusionner ou fermer la PR) ; fichiers déjà dans main
   → opération `update` avec leur sha. Une charte se met donc à jour par une nouvelle PR.
 
 ### B155 — Export PDF avec charte : « No suitable font for family='DejaVu Serif' »
-- Essai au banc (fpdf2 2.9.0) : le logo SVG de la charte contient du texte dans une police non enregistrée ; l'export échouait.
-- `exporter_document` 0.6.1 : échec du logo SVG → repli sur le logo d'origine (PNG). Vérifié hors banc avec fpdf2 2.9.0.
+- Essai à l’essai (fpdf2 2.9.0) : le logo SVG de la charte contient du texte dans une police non enregistrée ; l'export échouait.
+- `exporter_document` 0.6.1 : échec du logo SVG → repli sur le logo d'origine (PNG). Vérifié hors essai avec fpdf2 2.9.0.
 
 ### B156 — Charte : logo sur le titre du PDF, PR vide au redépôt, consigne SSH
-- Essai au banc : le `set_y` sous le logo était inatteignable (dans la boucle, après `continue`) ; le titre passait sous le logo.
+- Essai à l’essai : le `set_y` sous le logo était inatteignable (dans la boucle, après `continue`) ; le titre passait sous le logo.
   Corrigé : titre placé sous la hauteur réelle du logo (vérifié en image).
 - Redépôt identique : PR vide ouverte. Désormais « déjà à jour », sans PR (sha git des fichiers comparés). Un `charte.yaml`
   déjà dans main n'est plus remplacé par la proposition si l'archive n'en a pas.
 - Question SSH depuis Windows : plus de PuTTY, mais WinSCP et MobaXterm cités, et « Hibou · Code » vouvoyait. Consigne : aucun
   logiciel absent cité (scp et sftp intégrés), tutoiement toujours.
 
-### B157 — Essai au banc des nouveautés 0.16.0 : cinq reprises
+### B157 — Essai à l’essai des nouveautés 0.16.0 : cinq reprises
 - N75 : seul le premier membre de l’équipe dev avait son dépôt `poste-opencode` (git et curl lisaient la liste de la boucle sur
   l’entrée standard). Liste lue sur le descripteur 3.
 - N74 : la configuration OpenCode (avec la clé) d’une personne retirée restait dans `/srv/hibou/opencode`. Effacée désormais.
@@ -2022,10 +2022,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - PDF : titres justifiés (grands blancs) ; alignés à gauche.
 
 ### B158 — B157 cassait forge : configurations OpenCode des membres venus de Forgejo effacées
-- Essai au banc : le nettoyage de `/srv/hibou/opencode/*.json` ne connaissait que les personnes du bundle ; il effaçait celles
+- Essai à l’essai : le nettoyage de `/srv/hibou/opencode/*.json` ne connaissait que les personnes du bundle ; il effaçait celles
   des membres dev ajoutés dans Forgejo ou l’annuaire (écrites par `hibou-comptes-forgejo`). Docker recréait les chemins en
   dossiers et forge ne démarrait plus. Nettoyage retiré : la clé d’une personne retirée est déjà refusée par doc et dev.
 - `postes_opencode` passe sur toutes les instances (`/srv/hibou/opencode/*.json`), donc aussi les membres venus de Forgejo ou
   de l’annuaire. Un membre ajouté entre deux mises à jour a son dépôt à la mise à jour suivante.
-- Validé au banc : redépôt « déjà à jour », titre sous le logo, schémas en image dans les trois formats, comptes en lot puis
+- Validé à l’essai : redépôt « déjà à jour », titre sous le logo, schémas en image dans les trois formats, comptes en lot puis
   retrait, paquet Linux installé dans un conteneur propre (« opencode run » répond), fusion seule après approbation et CI verte.

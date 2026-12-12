@@ -59,7 +59,7 @@ def objets(fond, pas=4, seuil=0.02):
 def note(fond):
     """Qualité d’une proposition : bords bien dégagés, sujet ni minuscule ni collé aux bords, un seul objet. Plus haut = mieux.
 
-    Stable Diffusion 1.5 rend souvent une planche de plusieurs icônes : chaque objet de plus coûte 0,3 (banc, 0.10.0).
+    Stable Diffusion 1.5 rend souvent une planche de plusieurs icônes : chaque objet de plus coûte 0,3 (essai, 0.10.0).
     """
     import numpy as np
     bords = np.concatenate([fond[0], fond[-1], fond[:, 0], fond[:, -1]]).mean()

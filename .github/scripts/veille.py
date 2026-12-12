@@ -15,7 +15,7 @@ AMONT = {
     "grafana": ("github", "grafana/grafana", "v", ""),
     "ntfy": ("github", "binwiederhier/ntfy", "v", ""),
     "oauth2-proxy": ("github", "oauth2-proxy/oauth2-proxy", "v", ""),
-    "gpu-exporter": ("github", "utkuozdemir/nvidia_gpu_exporter", "v", "2.x exige AVX2 : rester en 1.x tant que des Xeon sans AVX2 sont visés"),
+    "gpu-exporter": ("github", "utkuozdemir/nvidia_gpu_exporter", "v", "2.x exige AVX2 : rester en 1.x tant que des processeurs sans AVX2 sont visés"),
 }
 # Version majeure à ne pas dépasser (choix assumé, noté dans le script et le journal).
 PLAFOND = {"gpu-exporter": 1}
@@ -61,7 +61,7 @@ def main(script="hibou"):
         if b[:n] > a[:n]:
             lignes.append(f"| {nom} | `{tag}` | `{amont}` | {remarque} |")
     if lignes:
-        print("Versions plus récentes publiées en amont. À essayer avec `HIBOU_ACTUALISER` sur le banc d’essai avant de les figer.\n")
+        print("Versions plus récentes publiées en amont. À essayer avec `HIBOU_ACTUALISER` en essai avant de les figer.\n")
         print("| Image | Figée | Amont | Remarque |\n| --- | --- | --- | --- |")
         print("\n".join(lignes))
     if erreurs:

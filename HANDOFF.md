@@ -4,7 +4,7 @@ _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (�
 
 ## 0.15.0 en cours (mise à jour du 10/12/2026, fin de soirée)
 
-Branche `developpement-0.15.0`, poussée. Fait, autotest vert, essayé sur le banc : N64 maintenance annoncée, N65 clavier
+Branche `developpement-0.15.0`, poussée. Fait, autotest vert, essayé à l’essai : N64 maintenance annoncée, N65 clavier
 AZERTY, N66 usage par équipe (Grafana, seuil 3, aucun nom), N67 consommation électrique (cartes ; serveurs par Redfish en
 lecture seule, jamais de bridage), N68 « Pour toi » sur l’accueil (tickets, PR à relire, documents ; jeton oauth2-proxy
 ajouté par Caddy, trois lectures GET seulement), B150 à B153. Détail : `docs/journal-corrections.md`, section
@@ -22,7 +22,7 @@ Reste avant publication :
 ## Où on en est en une phrase
 
 La **0.14.0 est publiée** : tag signé `v0.14.0`, fusion `--no-ff` sur `main`, archive signée, page de version GitHub,
-CI verte, `hibou essai` 26/26 sur le banc. Il n’y a plus de développement 0.14.0 en cours. La suite concerne la
+CI verte, `hibou essai` 26/26 à l’essai. Il n’y a plus de développement 0.14.0 en cours. La suite concerne la
 production (passage des serveurs en 0.14.0) puis la 0.15.0.
 
 ## 1. Objectif de la 0.14.0 et état des tickets
@@ -143,7 +143,7 @@ Voir aussi `CONTRIBUTING.md`, qui fait foi.
 
 ## 5. Comment tester
 
-### Ce qui marche sans le banc (depuis le dépôt seul)
+### Ce qui marche sans le essai (depuis le dépôt seul)
 
 Prérequis (Ubuntu / Debian) : `bash`, `python3` avec `python3-yaml`, `jq`, `rsync`, `openssl` (3.5 pour ML-DSA),
 `ssh-keygen`, `zstd`, `shellcheck`.
@@ -167,10 +167,10 @@ Le PDF du manuel se construit avec `docs/manuel/construire-pdf.py` (venv avec `m
   production, ce module est fourni par le conteneur Open WebUI. Il faut l’installer dans le venv (voir plus haut).
 - **Sans `vtracer`** : la vectorisation des icônes est sautée (note, pas d’échec).
 - **`hibou essai`, `hibou diagnostic`, `mettre-a-jour`, `installer`** : ils demandent un hôte Proxmox, le bundle et la
-  phrase de passe. Ils ne se lancent **pas** depuis le dépôt. Sur le banc, la dernière exécution donne
+  phrase de passe. Ils ne se lancent **pas** depuis le dépôt. Sur le essai, la dernière exécution donne
   `Essai réussi : 26 contrôles OK, 0 point(s) d’attention, 8 min`.
-- **Vérifications dans le navigateur** (Traduire, Relire, sources, alerte, draw.io) : elles ont été faites sur le banc avec des
-  scripts Playwright hors dépôt (adresses du banc). Elles ne sont pas reproductibles sans une installation.
+- **Vérifications dans le navigateur** (Traduire, Relire, sources, alerte, draw.io) : elles ont été faites à l’essai avec des
+  scripts Playwright hors dépôt (adresses de l’essai). Elles ne sont pas reproductibles sans une installation.
 
 ## 6. Bugs et limites connus
 
@@ -178,7 +178,7 @@ Le PDF du manuel se construit avec `docs/manuel/construire-pdf.py` (venv avec `m
 - Titre générique d’une procédure née d’une alerte ; en-tête affiché en titres dans la traduction (section 2).
 - Une VM doc ou dev déjà créée garde sa mémoire. À réduire à la main si elle dépasse les ¾ de l’hôte :
   `qm set <vmid> --memory <Mo>`.
-- Questions fréquentes : regroupement jamais observé avec plusieurs personnes (le banc n’en a qu’une).
+- Questions fréquentes : regroupement jamais observé avec plusieurs personnes (l’essai n’avait qu’une personne).
 - Copie hors ligne : `bundle.js` de mkdocs-material garde des références unpkg (polyfill, mermaid) inutilisées. Le site
   marche réseau coupé.
 - Avis du modèle (Relire, relecteur) : il est consultatif, le 9B peut se tromper.
@@ -242,15 +242,13 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
 ### Contexte de l’entreprise (sans détail de site)
 - L’entreprise a un **Active Directory** (comptes et groupes importés par `hibou annuaire`). Sa documentation existante est
   surtout faite de **schémas draw.io** (d’où #28).
-- Production : trois serveurs Dell R730 en cluster Proxmox (forge, doc, dev). Cartes NVIDIA en passthrough : doc 24 Go,
-  dev 48 Go (deux modèles de code). Réseau isolé, sur un VLAN (`HIBOU_VLAN`). Bundle apporté par disque de transport.
-  Ils sont en 0.11.1 au moment de ce relais.
-- Banc d’essai du propriétaire : petites cartes (RTX A400 4 Go, Quadro RTX 4000 8 Go), processeur sans AVX2. Les paliers de
-  16 Go et plus restent à valider sur la production (#17).
+- Production : cluster Proxmox de trois nœuds (forge, doc, dev), cartes NVIDIA en passthrough, réseau isolé sur un VLAN
+  (`HIBOU_VLAN`), bundle apporté par disque de transport. Le détail du matériel reste hors du dépôt.
+- Environnement d’essai : petites cartes ; les paliers de 16 Go et plus se valident en production (#17).
 
 ### Façon de travailler attendue
 - Enchaîner les étapes sans attendre de feu vert. Poser les questions au propriétaire avec des choix proposés, pas en texte libre.
-- Une fonction n’est « faite » qu’essayée sur le banc, et la version n’est publiée qu’avec `hibou essai` réussi.
+- Une fonction n’est « faite » qu’essayée à l’essai, et la version n’est publiée qu’avec `hibou essai` réussi.
 - Aucun secret dans les rapports, les commits ou les issues (`***`).
 
 ## 10. Cadrage de la 0.15.0 « exploitation et confort » (décidé le 10/12/2026)
@@ -271,16 +269,16 @@ serveurs est un composant optionnel : sans carte d’administration joignable, s
 
 ## 11. Publication (décidé le 11/12/2026)
 
-Les clés de signature restent sur le banc (`/root/.hibou-signature`), jamais dans les secrets GitHub. Une version se publie
-depuis le banc : fusion `--no-ff` sur `main`, tag signé, archive signée (ed25519 + ML-DSA-87) vérifiée, page précédente
+Les clés de signature restent sur la machine de signature, hors ligne, jamais dans les secrets GitHub. Une version se publie
+depuis le essai : fusion `--no-ff` sur `main`, tag signé, archive signée (ed25519 + ML-DSA-87) vérifiée, page précédente
 retirée, nouvelle page. Le workflow `publier` de la 0.15.0 est retiré en 0.16.0.
 
 ## 12. 0.16.0 en cours (11/12/2026, après-midi)
 
 Branche `developpement-0.16.0` (main 0.15.0 fusionnée). Jalon GitHub 0.16.0 : #41 registres Forgejo, #42 .zip, #43 bundle
-partagé (emplacement à choisir par le propriétaire), #44 chartes d’entreprise. Fait, autotest vert hors banc : N70 (.zip
+partagé (emplacement à choisir par le propriétaire), #44 chartes d’entreprise. Fait, autotest vert hors essai : N70 (.zip
 dans le chat, filtre `lire_zip`), N71 (chartes : `exporter_document` 0.5.0, dépôt `hibou-chartes` et minuterie
-`hibou-chartes`, « range cette charte » depuis un .zip). Reste : essai au banc (zip, charte, trois exports, `hibou essai`),
-.zip dans l’import en masse, #41, #43. Reprise : banc à revérifier avec 05d8d07 (B158 : forge démarre, membres Forgejo avec poste-opencode ; B157 : consigne SSH
+`hibou-chartes`, « range cette charte » depuis un .zip). Reste : essai à l’essai (zip, charte, trois exports, `hibou essai`),
+.zip dans l’import en masse, #41, #43. Reprise : essai à revérifier avec 05d8d07 (B158 : forge démarre, membres Forgejo avec poste-opencode ; B157 : consigne SSH
 de Hibou · Code, titre PDF à gauche, forgejo-pr depuis un clone renommé). Puis .zip dans l’import en masse, #41, #43 (carte
 en attente), essai de l’installateur Windows, image OpenCode à reconstruire à la publication. Prochains numéros : N77, B159.

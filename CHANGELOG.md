@@ -118,9 +118,9 @@ Détail et preuves : `docs/journal-corrections.md` (N8 à N21, B109 à B125).
 
 ## 0.9.14 — 05/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B105 à B108).
-- **Génération d’images validée** sur une RTX A400 : Stable Diffusion 1.5 en 512 × 512, 12 s par image, 18 s depuis la conversation.
+- **Génération d’images validée** sur une carte de 4 Go : Stable Diffusion 1.5 en 512 × 512, 12 s par image, 18 s depuis la conversation.
   Open WebUI reçoit sa connexion ComfyUI à chaque amorçage, et la perd quand la carte d’images est retirée (B108).
-- Carte de recherche et carte d’images du même modèle acceptées (deux RTX A400 dans doc), chacune sur sa carte (B105).
+- Carte de recherche et carte d’images du même modèle acceptées (deux cartes de 4 Go dans doc), chacune sur sa carte (B105).
 - ComfyUI récent : compilateur C ajouté à l’image, sinon redémarrage en boucle (B106).
 - `mettre-a-jour` repère un service qui redémarre en boucle même s’il plante tard (B107).
 - Place Docker demandée à la préparation : 45 Go avec la génération d’images.
@@ -159,7 +159,7 @@ Détail et preuves : `docs/journal-corrections.md` (B87 à B93, installation neu
 - **Téléchargement des modèles** direct, repris après coupure, empreinte vérifiée ; plus de blocage muet de `hf download` (B90) ;
   modèle commun à doc et dev téléchargé une fois (B91) ; cache Docker vidé pendant la préparation (B89).
 - **Profil 9B dès 8 Go** pour doc et dev ; complétion 0.5B sur dev sous 12 Go (B93).
-- Validé : installation neuve complète, doc et dev ensemble sur un serveur (A400 + 2 × Quadro RTX 4000) ; essai 20 OK, diagnostic 33 OK.
+- Validé : installation neuve complète, doc et dev ensemble sur un serveur (carte de 4 Go + 2 × cartes de 8 Go) ; essai 20 OK, diagnostic 33 OK.
 
 ## 0.9.9 — 04/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B86, mise à jour depuis l’archive publiée).
@@ -177,7 +177,7 @@ Détail et preuves : `docs/journal-corrections.md` (B83 à B85, N5, restauration
 ## 0.9.7 — 04/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B74 à B82, comparaison des placements de cartes).
 - **Cartes** : le modèle ne s’étend que sur les cartes du modèle choisi au menu ; une carte différente reste au repos (mesuré : 29 tokens/s sur
-  A400 + 2 × Quadro RTX 4000, 55 sur les deux RTX seules) (B78). Parts au prorata de la mémoire, appliquées aux bonnes cartes (B74, B77).
+  carte de 4 Go + 2 × cartes de 8 Go, 55 sur les deux cartes de 8 Go seules) (B78). Parts au prorata de la mémoire, appliquées aux bonnes cartes (B74, B77).
 - **Plafond de réponse** : un quart du contexte, 32k au plus. Une réponse en boucle (41 000 tokens mesurés) bloquait tout le serveur (B81).
 - **doc et dev** : modèles de dev préfixés `dev.` dans le chat ; un même nom sur les deux serveurs n’est plus mélangé (B82).
   Profil dev changé : OpenCode et le relecteur suivent le nouveau modèle (B80).
@@ -185,7 +185,7 @@ Détail et preuves : `docs/journal-corrections.md` (B74 à B82, comparaison des 
 
 ## 0.9.6 — 03/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B70 à B73, validation multi-cartes).
-- **Validé sur matériel** : modèle réparti sur 2 cartes (56 tokens/s pour Qwen3.5 9B sur 2 × Quadro RTX 4000), carte de recherche RTX A400
+- **Validé sur matériel** : modèle réparti sur 2 cartes (56 tokens/s pour Qwen3.5 9B sur 2 × cartes de 8 Go), carte de recherche carte de 4 Go
   (reranker 0,8 s au lieu de 44 s, embeddings 0,17 s au lieu de 8 s), recherche hybride.
 - **Certificats** : forge restée éteinte plus de 7 jours ne servait plus que des certificats expirés (connexion unique en panne) : intermédiaire d’un an,
   contrôle et réparation au démarrage et à chaque mise à jour (B70).

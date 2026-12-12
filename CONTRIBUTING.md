@@ -18,16 +18,16 @@ Les fonctions encore à valider sont listées dans [docs/FONCTIONNALITES.md](doc
 
 ## Versions
 
-- Une version par lot : une version mineure (`0.x.0`) regroupe un lot de fonctions, toutes essayées sur le banc d’essai avant
+- Une version par lot : une version mineure (`0.x.0`) regroupe un lot de fonctions, toutes essayées en essai avant
   la publication. Les petites améliorations attendent la version suivante.
 - Correctif (`0.x.y`) seulement pour un défaut bloquant : installation ou mise à jour cassée, faille de sécurité, perte de données.
 - Sur GitHub, seule la dernière version a une page de version. Les précédentes restent disponibles par leur tag signé
   (`git archive v0.x.y`) et leur détail reste au CHANGELOG.
 - Chaque version a ses notes dans `docs/notes-de-version/`, une entrée au CHANGELOG, et ses preuves au journal.
-- Avant de publier : CI au vert, `hibou essai` et `hibou diagnostic` réussis sur le banc d’essai.
+- Avant de publier : CI au vert, `hibou essai` et `hibou diagnostic` réussis en essai.
 - L’archive, son empreinte et le tag sont signés (voir [docs/signature.md](docs/signature.md)).
   Signature sur la machine du propriétaire seulement (clés jamais dans GitHub, choix du 11/12/2026).
-- Captures : à chaque version, refaire seulement les écrans qui ont changé, dans `docs/captures/<version>/`, sur le banc d’essai
+- Captures : à chaque version, refaire seulement les écrans qui ont changé, dans `docs/captures/<version>/`, en essai
   (aucun nom, adresse ou document propre à une installation réelle). Mettre à jour la galerie
   [docs/captures/README.md](docs/captures/README.md) (la capture la plus récente de chaque écran) et les liens du README et du manuel,
   puis reconstruire le PDF. Une capture qui ne montre plus l’écran actuel est remplacée, pas gardée « pour mémoire ».

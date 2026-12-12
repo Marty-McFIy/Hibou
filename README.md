@@ -196,7 +196,7 @@ Index complet : [docs/README.md](docs/README.md).
 
 ## Versions
 
-Une version publiée est une version essayée. Une version mineure par lot de fonctions, essayée de bout en bout sur un banc d’essai avant d’être publiée ; un correctif
+Une version publiée est une version essayée. Une version mineure par lot de fonctions, essayée de bout en bout en essai avant d’être publiée ; un correctif
 seulement pour un défaut bloquant. La [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) a sa page ;
 les précédentes restent disponibles par leur tag signé, et leur détail est au [CHANGELOG](CHANGELOG.md).
 

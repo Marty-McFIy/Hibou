@@ -55,7 +55,7 @@ declare -A IMAGES=(
   [uptime-kuma]="docker.io/louislam/uptime-kuma:2"
   [ntfy]="docker.io/binwiederhier/ntfy:v2.38.3"
   [node-exporter]="quay.io/prometheus/node-exporter:v1.13.1"
-  [gpu-exporter]="docker.io/utkuozdemir/nvidia_gpu_exporter:1.19.0"   # 2.x : binaire cgo qui exige AVX2 (x86-64-v3), refusé par les Xeon plus anciens
+  [gpu-exporter]="docker.io/utkuozdemir/nvidia_gpu_exporter:1.19.0"   # 2.x : binaire cgo qui exige AVX2 (x86-64-v3), refusé par les processeurs plus anciens
 )
 LOCALES="opencode docs-builder priorite comfyui miroir relecteur"   # images construites sur la machine connectée
 # OpenCode : version figée dans versions.lock au premier bundle (dernière publiée sur npm à ce moment-là).
@@ -127,7 +127,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
   local rag="  rag: { persistent: true, swap: false, exclusive: false, members: [qwen3-embedding] }"
   local ple="-ot per_layer_token_embd=CPU"   # table de n-grammes (engram) en mémoire système : de la RAM, pas de la mémoire vidéo
   local q4="unsloth/Qwen4-35B-A3B-GGUF" fn="unsloth/Qwen3.8-Flash-Next-GGUF" q27="unsloth/Qwen3.8-27B-GGUF"
-  # doc : raisonnement coupé sur tous les profils. Mesuré (9B, 2 × RTX 4000) : ~3 000 tokens de réflexion par réponse, même pour
+  # doc : raisonnement coupé sur tous les profils. Mesuré (9B, 2 × cartes de 8 Go) : ~3 000 tokens de réflexion par réponse, même pour
   # « réponds bonjour », soit une à plusieurs minutes ; rédaction et réponses sourcées n’en ont pas besoin. dev le garde (code).
   # Tailles des poids sur la carte (Hugging Face, 2026-12-05) : Qwen4 35B-A3B IQ4_XS 20,5 Go, Q4_K_XL 24,7, Q5_K_XL 27,8, Q8_K_XL 40,5 ;
   # Flash-Next IQ3_XXS 54,8, Q4_K_XL 82,5 ; Qwen3.8 27B IQ3_S 12,0, Q8_K_XL 31,5 ; projecteur de vision 0,9.
@@ -166,7 +166,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
         "fim|ggml-org/Qwen2.5-Coder-0.5B-Q8_0-GGUF|*q8_0*|8192|")
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen3.8-27b, fim] }" ;;
     dev:8) MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|65536|--cache-reuse 256")
-      # Mesuré sur Quadro RTX 4000 (8 Go) : 9B en 64k = 6,8 Go ; la complétion 1.5B (1,6 Go + ~0,3 Go par processus) ne tient pas,
+      # Mesuré sur carte de 8 Go : 9B en 64k = 6,8 Go ; la complétion 1.5B (1,6 Go + ~0,3 Go par processus) ne tient pas,
       # même avec le 9B en 32k. La 0.5B tient : 7,5 Go au total, pic 7,53 Go sur un prompt de 15 000 tokens, complétion 120 à 400 ms.
       if (( ${HIBOU_DEV_GO:-0} * ${HIBOU_DEV_NB:-1} < 12 )); then
         MODELES_ROLE+=("fim|ggml-org/Qwen2.5-Coder-0.5B-Q8_0-GGUF|*q8_0*|8192|")
@@ -813,19 +813,19 @@ choisir_materiel_doc() {
 }
 
 choisir_recherche() {  # → HIBOU_RAG_GPU, _GO, _NB, HIBOU_RERANKER
-  # Petite carte en plus (ex. RTX A400) : sans réglage, elle recevrait sa part des couches du LLM et ralentirait tout.
+  # Petite carte en plus (ex. carte de 4 Go) : sans réglage, elle recevrait sa part des couches du LLM et ralentirait tout.
   local rag; choisir rag "Une petite carte à part dans cet hôte pour la recherche documentaire (embeddings) ?" 1 "Non" "Oui"
   HIBOU_RAG_NB=0 HIBOU_RAG_GPU="" HIBOU_RAG_GO=0
   if [[ "$rag" == 2 ]]; then
     choisir_gpu RAG "Carte de recherche"
-    # Même modèle que la carte d’images possible (ex. deux RTX A400) : chacune prend la sienne (indices_gpu). Pas celui du LLM :
+    # Même modèle que la carte d’images possible (ex. deux cartes de 4 Go) : chacune prend la sienne (indices_gpu). Pas celui du LLM :
     # le LLM s’étend sur toutes les cartes de son modèle.
     [[ "$RAG_GPU" != "$HIBOU_DOC_GPU" ]] \
       || erreur "La carte de recherche doit être d’un autre modèle que celles du LLM." "Relance et choisis « Non » : les embeddings restent alors sur le processeur."
     HIBOU_RAG_GPU="$RAG_GPU" HIBOU_RAG_GO="$RAG_GO" HIBOU_RAG_NB=1
   fi
   # Reranker : relit les extraits trouvés et garde les plus pertinents (meilleures sources, surtout avec beaucoup de documents).
-  # Seulement sur une carte : sur le processeur (Xeon sans AVX2 de l’essai), 87 tokens/s, soit 44 s pour 5 extraits et 2 à 3 min par question.
+  # Seulement sur une carte : sur le processeur (processeurs sans AVX2 de l’essai), 87 tokens/s, soit 44 s pour 5 extraits et 2 à 3 min par question.
   HIBOU_RERANKER=$HIBOU_RAG_NB
   (( HIBOU_RERANKER == 0 )) || note "Reranker installé sur la carte de recherche."
 }
@@ -2757,7 +2757,7 @@ revenir_modeles_vm() {
 
 # Premier fichier GGUF d’un modèle (hors projecteur), relatif à /srv/models.
 gguf()   { (cd /srv/models && find "$1" -name '*.gguf' ! -name '*mmproj*' | sort | head -1); }
-# Projecteur de vision en F16 de préférence : le BF16 n’est pas pris en charge nativement par les cartes Turing (Quadro RTX 4000).
+# Projecteur de vision en F16 de préférence : le BF16 n’est pas pris en charge nativement par les cartes Turing (carte de 8 Go).
 # sed -n 1p et non head -1 : head fermerait le tube avant la fin des find (SIGPIPE, arrêt du script sous pipefail).
 mmproj() { (cd /srv/models && { find "$1" -name 'mmproj-F16.gguf'; find "$1" -name '*mmproj*.gguf' | sort; } | sed -n 1p); }
 
@@ -3128,7 +3128,7 @@ creer_vm() {  # rôle bundle
     # Sans cela, doc et dev demandaient chacune « tout l’hôte » et la seconde ne démarrait pas.
     local total part=1 fils
     # Réserve de l’hôte : 16 Go et au moins un quart de la mémoire (0.14.0). Avec des cartes passées à la VM, toute sa mémoire
-    # est verrouillée au démarrage ; R730 (251 Go, 2 nœuds NUMA, système sur clé USB, sans swap) : à 236 Go, la VM laissait
+    # est verrouillée au démarrage ; serveur (251 Go, 2 nœuds NUMA, système sur clé USB, sans swap) : à 236 Go, la VM laissait
     # ~15 Go à l’hôte, qui s’est figé pendant le démarrage (répondait au ping, plus au reste).
     total=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo); total=$(( total - (total / 4 > 16384 ? total / 4 : 16384) ))
     fils=$(( $(nproc) - 4 ))
@@ -3202,7 +3202,7 @@ cartes_du_role() {  # rôle
   tr ' ' '\n' <<< "$l" | grep . | sort | paste -sd' '
 }
 
-# Cartes NVIDIA de l’hôte et cartes de la VM alignées (ajout de la deuxième RTX 6000 Ada, par exemple).
+# Cartes NVIDIA de l’hôte et cartes de la VM alignées (ajout de la deuxième carte de 48 Go, par exemple).
 cartes_vm() {  # rôle
   local id="HIBOU_VMID_${1^^}" voulu actuel slot i=0 k
   id="${!id}"
@@ -3514,7 +3514,7 @@ hors_cluster() {  # [bundle] [retirer]
   else fait "Sauvegarde hors cluster retirée."; fi
 }
 
-# Cluster ou NetApp perdus : forge refaite depuis le PBS hors cluster. Sur un hôte Proxmox (neuf ou réparé), avec un bundle de
+# Cluster ou stockage partagé perdus : forge refaite depuis le PBS hors cluster. Sur un hôte Proxmox (neuf ou réparé), avec un bundle de
 # la même version : instantané rapatrié et contrôlé, configuration du bundle remise à l’état sauvegardé, forge installée, puis
 # Forgejo (base, dépôts, données) et le chat repris dedans, et forge réalignée. doc et dev se réinstallent depuis le bundle.
 reconstruire() {  # [bundle] ; instantané le plus récent au menu, ou HIBOU_INSTANTANE_PBS=host/hibou-forge/<date>
@@ -3874,14 +3874,14 @@ indices_gpu() {  # rôle → IDX_LLM, IDX_IMG, IDX_RAG (listes JSON de chaînes)
   if [[ "$1" == doc && "${HIBOU_RAG_NB:-0}" != 0 ]]; then
     for l in "${lignes[@]}"; do
       idx="${l%%,*}"; nom="${l#*, }"
-      [[ " ${img[*]} " == *" $idx "* ]] && continue   # carte déjà prise pour les images (même modèle, ex. deux RTX A400)
+      [[ " ${img[*]} " == *" $idx "* ]] && continue   # carte déjà prise pour les images (même modèle, ex. deux cartes de 4 Go)
       [[ " $nom " =~ [[:space:]]${HIBOU_RAG_GPU}[[:space:]] ]] && { rag=("$idx"); break; }
     done
     (( ${#rag[@]} )) || erreur "Je ne trouve pas la carte de recherche $HIBOU_RAG_GPU." "Cartes vues : ${lignes[*]}"
   fi
   for l in "${lignes[@]}"; do idx="${l%%,*}"; [[ " ${img[*]} ${rag[*]} " == *" $idx "* ]] || llm+=("$idx"); done
   # Le LLM ne s’étend que sur les cartes du modèle choisi au menu : réparti par couches, il passe par chaque carte à chaque token,
-  # la plus lente fixe le pas. Mesuré (9B, 2 × Quadro RTX 4000 + RTX A400) : 29 tokens/s sur les trois, 55 sur les deux RTX seules.
+  # la plus lente fixe le pas. Mesuré (9B, 2 × cartes de 8 Go + carte de 4 Go) : 29 tokens/s sur les trois, 55 sur les deux cartes de 8 Go seules.
   local n="HIBOU_${1^^}_GPU" choisies=() autres=()
   if [[ -n "${!n:-}" ]]; then
     for idx in "${llm[@]}"; do
@@ -3930,7 +3930,7 @@ config_llama_swap() {  # rôle
         # en boucle (mesuré : 41 000 tokens de raisonnement) garde l’unique place du serveur jusqu’à remplir le contexte, file bloquée.
         base+=" -ngl 99 $split -c $ctx -n $(( ctx >= 131072 ? 32768 : ctx / 4 )) -np 1 -fa on -ctk q8_0 -ctv q8_0 --jinja $args"
         # Cartes désignées par UUID, dans l’ordre de nvidia-smi (celui de --tensor-split) : sans cela CUDA les renumérote, la plus
-        # rapide d’abord, et les parts tombent sur la mauvaise carte (A400 + 2 RTX 4000 : 8 Go demandés à l’A400, mémoire saturée).
+        # rapide d’abord, et les parts tombent sur la mauvaise carte (carte de 4 Go + 2 cartes de 8 Go : 8 Go demandés à la carte de 4 Go, mémoire saturée).
         [[ -n "${UUID_RAG:-}" ]] || (( NB_LLM > 1 )) && cartes="$UUID_LLM"
       fi
       printf '  %s:\n    cmd: %s\n    ttl: 0\n' "$alias" "${base% }"
@@ -5598,7 +5598,7 @@ tableau_qualite() {
 # ─── Consommation électrique (0.15.0) ────────────────────────────────────────
 # Mesurée seulement, JAMAIS de bridage : aucune limite de puissance n'est posée, ni sur les cartes ni sur les serveurs.
 # Cartes : nvidia_smi_power_draw_watts, déjà relevé par l'exportateur GPU de doc et dev. Serveurs entiers : sur chaque hôte, la
-# carte d'administration (iDRAC, iLO… en Redfish) lue chaque minute avec un compte EN LECTURE SEULE créé par l'exploitant :
+# carte d'administration (Redfish) lue chaque minute avec un compte EN LECTURE SEULE créé par l'exploitant :
 #   /etc/hibou/bmc.conf    URL=https://<carte d'administration>  COMPTE=<compte lecture seule>  [CA=/chemin/ca.pem]
 #   /etc/hibou/bmc.secret  le mot de passe seul (root, 600), jamais affiché ni copié ailleurs.
 # Sans ce fichier, rien n'est installé : seules les cartes sont mesurées. Métrique hibou_serveur_puissance_watts (textfile).
@@ -5635,7 +5635,7 @@ try:
         chassis = membre["@odata.id"]
         nom = etiquette(chassis.rstrip("/").rsplit("/", 1)[-1])
         watts = None
-        try:   # Redfish classique (iDRAC 8/9, iLO 4/5) : Power → PowerControl[].PowerConsumedWatts
+        try:   # Redfish classique : Power → PowerControl[].PowerConsumedWatts
             watts = sum(p["PowerConsumedWatts"] for p in lire(chassis + "/Power").get("PowerControl", [])
                         if isinstance(p.get("PowerConsumedWatts"), (int, float)))
         except Exception:
@@ -8398,7 +8398,7 @@ amorcer_open_webui() {  # bundle jeton_redac
       | curl -fsS "${h[@]}" "$u/tools/id/rechercher_code/valves/update" -d @- >/dev/null || return 1
   fi
   # Boutons « PDF » et « Word » sous chaque réponse (action globale) : l’export ne dépend plus du modèle, qui n’appelle l’outil
-  # qu’une fois sur trois environ (banc, 0.10.0). Ils réutilisent le code de l’outil exporter_document.
+  # qu’une fois sur trois environ (essai, 0.10.0). Ils réutilisent le code de l’outil exporter_document.
   fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_exporter.py" \
     '{id:"bouton_exporter",name:"Exporter la réponse",content:$c,meta:{description:"Boutons sous chaque réponse : PDF ou Word, attaché à la réponse."}}')
   curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \

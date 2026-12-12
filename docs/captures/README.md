@@ -41,10 +41,6 @@ l’écran a changé : la liste ci-dessous donne la plus récente de chaque écr
 | Écran | Capture |
 | --- | --- |
 | Agent de code (OpenCode) | [0.9.12/opencode.png](0.9.12/opencode.png) |
-| Grafana, vue d’ensemble | [0.11.0/supervision-vue-ensemble.png](0.11.0/supervision-vue-ensemble.png) |
 | Grafana, LLM en direct | [0.9.14/supervision-llm.png](0.9.14/supervision-llm.png) |
 | Grafana, usage par équipe | [0.15.0/supervision-usage.png](0.15.0/supervision-usage.png) |
-| Grafana, consommation électrique | [0.15.0/supervision-consommation.png](0.15.0/supervision-consommation.png) |
 | Grafana, évaluation des modèles | [0.9.14/supervision-evaluation.png](0.9.14/supervision-evaluation.png) |
-| `hibou diagnostic` | [0.9.12/terminal-diagnostic.png](0.9.12/terminal-diagnostic.png) |
-| `hibou essai` | [0.10.0/terminal-essai.png](0.10.0/terminal-essai.png) |

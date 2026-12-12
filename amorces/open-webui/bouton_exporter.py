@@ -4,7 +4,7 @@ author: Hibou
 version: 0.2.0
 description: Boutons sous chaque réponse du chat : la réponse devient un fichier PDF, Word, PowerPoint ou Excel, attaché à la réponse.
 """
-# Le modèle de doc (9B, appel d'outils natif) n'appelle l'outil d'export qu'une fois sur trois environ (banc, 0.10.0) :
+# Le modèle de doc (9B, appel d'outils natif) n'appelle l'outil d'export qu'une fois sur trois environ (essai, 0.10.0) :
 # ces boutons ne dépendent pas du modèle. Ils réutilisent le code de l'outil « exporter_document » (mêmes rendus, même
 # fichier attaché à la réponse, visible de la seule personne qui le demande).
 import inspect

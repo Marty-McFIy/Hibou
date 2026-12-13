@@ -291,3 +291,7 @@ En plus de #48–#51 et #65 : (1) modèles posés une fois sur le stockage parta
 (vérifier d'abord comment ils sont stockés aujourd'hui) ; (2) sauvegardes VM et Forgejo sur le HDD, rotation, essai de
 restauration mensuel visible dans le diagnostic ; (3) `hibou reprendre <vm> <nœud>` (recréer sur un nœud avec carte libre) ;
 (4) réglages Hibou dans l'espace partagé du cluster, comme le bundle.
+
+### Consigne du propriétaire (13/12) : versions à la chaîne
+Quand plusieurs versions sont publiées à la suite, ne refaire les tâches récurrentes (PDF du manuel, captures du GitHub,
+etc.) que pour la dernière de la série : les intermédiaires seraient écrasées.

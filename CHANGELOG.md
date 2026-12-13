@@ -7,6 +7,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 Détail et preuves : `docs/journal-corrections.md` (N96 et suivants). Exploitation sûre.
 - **Mise à jour avec retour arrière automatique** : erreur en route ou contrôle final raté, la VM revient seule à l’instantané d’avant, compte rendu et ntfy (N96, #67).
 - **Secrets renouvelés en une commande** partout, copies du bundle des autres nœuds et sauvegarde hors cluster comprises, avec compte rendu (N97, #61).
+- **Essai mensuel de reprise** depuis la sauvegarde hors cluster, résultat au dossier de conformité (N98, #60, #66).
+- **Qualité des réponses** par base de connaissances citée, et pages citées dans les 👎 à compléter (N99, #23).
 
 ## 0.19.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N92 et suivants). Documentation et paquets.

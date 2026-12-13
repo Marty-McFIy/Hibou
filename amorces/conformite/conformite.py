@@ -68,7 +68,7 @@ def releves():
     if prom("max(hibou_essai_reprise_timestamp)"):
         d = prom("max(hibou_essai_reprise_duree_secondes)") or [({}, 0)]
         age("essai_reprise", "hibou_essai_reprise_derniere_reussite_timestamp", 40,
-            f"Essai de reprise mensuel depuis la copie hors cluster (dernier : {int(d[0][1]) // 60} min)")
+            f"Essai de reprise mensuel depuis la copie hors cluster (dernier : {int(d[0][1]) // 60} min)" if d[0][1] >= 60 else f"Essai de reprise mensuel depuis la copie hors cluster (dernier : {int(d[0][1])} s)")
     age("audit", "hibou_audit_timestamp", 0.05, "Journal d'audit")
     for t in ("diagnostic", "essai"):
         # Plusieurs hôtes peuvent publier le même bilan : le plus élevé fait foi.

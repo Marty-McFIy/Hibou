@@ -2251,3 +2251,19 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   la copie gardée pour la sauvegarde hors cluster.
 - Vérifié sur le banc : forge, doc et dev OK, copie hors cluster OK, puis essai complet.
 
+
+### N98 — essai mensuel de reprise depuis la sauvegarde hors cluster (#60, #66)
+- Le troisième dimanche du mois à 5 h, l'hôte de forge rapatrie la dernière sauvegarde hors cluster comme le ferait
+  `hibou reconstruire` (déchiffrement, empreintes), puis ouvre chaque pièce : copie de Forgejo (zip, base SQL, dépôts
+  `git fsck`), base du chat (intégrité SQLite), configuration du bundle. Rien n'est installé ni démarré.
+- Résultat et durée dans Prometheus (`hibou_essai_reprise_*`), alerte EssaiRepriseEnEchec, historique
+  `/var/lib/hibou/essais-reprise.tsv`, ligne « Essai de reprise hors cluster » au dossier de conformité (NIS2 c), ANSSI 37).
+  `hibou essai-reprise` le lance tout de suite. Avec l'essai de restauration mensuel (vzdump dans une VM isolée, 0.12.0),
+  les deux sauvegardes sont relues et essayées chaque mois.
+- Vérifié sur le banc : premier essai en échec (PBS d'essai arrêté, échec bien consigné), puis sauvegarde envoyée et essai
+  réussi en 38 s (13 dépôts contrôlés, base du chat intègre) ; ligne « Vérifié » au dossier de conformité.
+
+### N99 — qualité des réponses par base et pages des 👎 (#23)
+- Le tableau Grafana « Qualité des réponses » (0.12.0) montrait les avis par modèle. Ajoutés : part de 👍 par base de
+  connaissances citée (`hibou_avis_base`) et tableau des pages citées dans des réponses notées 👎 sur 30 jours
+  (`hibou_avis_page_mauvais`), pour savoir quoi compléter. Aucune question ni personne : seulement des noms de pages.

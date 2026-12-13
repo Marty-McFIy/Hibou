@@ -295,3 +295,7 @@ restauration mensuel visible dans le diagnostic ; (3) `hibou reprendre <vm> <nœ
 ### Consigne du propriétaire (13/12) : versions à la chaîne
 Quand plusieurs versions sont publiées à la suite, ne refaire aucune tâche récurrente (PDF du manuel, captures, README, site, démos,
 et toute tâche du même genre) que pour la dernière de la série : les intermédiaires seraient écrasées.
+Bilan du 13/12 après lecture du script : seul (1) manquait vraiment, fait en N82 (liens durs, pas de montage réseau dans les
+VM). (2) existe déjà (vzdump nocturne sur HIBOU_STOCKAGE_SAUVEGARDE, 7 jours et 4 semaines, essai de restauration mensuel),
+(3) aussi pour forge (haute-disponibilite, restaurer, reconstruire ; doc et dev se réinstallent depuis le bundle sur n'importe
+quel nœud), (4) est couvert par le bundle partagé N78 avec B159.

@@ -4033,7 +4033,49 @@ instantane_avant_maj() {  # rôle vmid
   qm snapshot "$id" "$INSTANTANE" --description "Hibou : etat avant la mise a jour vers $VERSION_HIBOU ($(date '+%d/%m/%Y %H:%M'))" >/dev/null 2>&1 \
     || erreur "Je ne peux pas prendre d’instantané de la VM $role ($id) : la mise à jour n’aurait pas de retour possible." \
          "Cause habituelle : disque en raw sur un stockage NFS ou dossier (qm config $id). Pour mettre à jour quand même : HIBOU_INSTANTANE=non hibou mettre-a-jour $role"
-  fait "Instantané pris. Si la mise à jour tourne mal : hibou revenir $role."
+  fait "Instantané pris. Si la mise à jour échoue, la VM y revient seule (HIBOU_RETOUR_AUTO=non pour l’éviter)."
+  # 0.20.0 (#67) : à partir d’ici, une sortie en erreur ou un contrôle final raté remet la VM dans cet état, avec compte rendu.
+  MAJ_RETOUR="$role $id"; trap 'retour_auto_sortie $?' EXIT
+}
+
+# Retour automatique (#67). Appelé à la sortie du script (erreur pendant la mise à jour) ou après un contrôle final raté.
+MAJ_RETOUR=""
+retour_auto_sortie() {  # code de sortie
+  local rc="$1"
+  if (( rc != 0 )) && [[ -n "$MAJ_RETOUR" ]]; then retour_auto "arrêt en erreur (code $rc)"; fi
+  ha_reprise; maintenance_auto_echec
+}
+retour_auto() {  # cause
+  [[ -n "$MAJ_RETOUR" ]] || return 0
+  local role="${MAJ_RETOUR% *}" id="${MAJ_RETOUR#* }" cause="$1" cr quand ip etat
+  MAJ_RETOUR=""
+  ip="HIBOU_IP_${role^^}"; ip="${!ip:-}"
+  install -d -m 700 /var/log/hibou; cr=/var/log/hibou/maj-$role-$(date +%Y%m%d-%H%M).txt
+  quand=$(qm config "$id" --snapshot "$INSTANTANE" 2>/dev/null | awk '/^snaptime:/ {print $2}')
+  {
+    echo "Hibou : compte rendu de mise à jour annulée"
+    echo "Date : $(date '+%d/%m/%Y %H:%M')"
+    echo "VM : $role ($id), mise à jour vers $VERSION_HIBOU"
+    echo "Cause : $cause"
+    [[ -n "$quand" ]] && echo "Instantané : $INSTANTANE du $(date -d "@$quand" '+%d/%m/%Y à %H:%M')"
+  } > "$cr"
+  if [[ "${HIBOU_RETOUR_AUTO:-oui}" == non ]]; then
+    echo "Retour : non fait (HIBOU_RETOUR_AUTO=non). Pour le faire : hibou revenir $role" >> "$cr"
+    note "Mise à jour de $role en échec ($cause). Pas de retour automatique (HIBOU_RETOUR_AUTO=non) : hibou revenir $role. Compte rendu : $cr"
+    return 0
+  fi
+  etape "Échec de la mise à jour de $role ($cause) : retour automatique à l’instantané d’avant"
+  ha_pause "$id"
+  if qm rollback "$id" "$INSTANTANE" --start 1 >/dev/null 2>&1; then
+    etat="VM remise dans son état d’avant la mise à jour et redémarrée"
+    if [[ -n "$ip" && -s /root/.ssh/hibou_ed25519 ]] && ( attendre_ssh "$ip" ) >/dev/null 2>&1; then etat+=", elle répond"; else etat+=", elle ne répond pas encore en SSH"; fi
+  else
+    etat="ÉCHEC du retour : à faire à la main (qm listsnapshot $id, puis qm rollback $id $INSTANTANE)"
+  fi
+  { echo "Retour : $etat."; echo "Ce qui a été fait dans la VM pendant la mise à jour est perdu ; l’instantané reste en place."
+    echo "Suite : lire le journal de la mise à jour, corriger, puis relancer « hibou mettre-a-jour $role »."; } >> "$cr"
+  ( source "$BUNDLE/config.env" 2>/dev/null; maintenance_ntfy "Hibou · mise à jour de $role annulée" "Cause : $cause. $etat. Compte rendu sur l’hôte : $cr" high ) >/dev/null 2>&1 || true
+  note "$etat. Compte rendu : $cr"
 }
 
 # Contrôle rapide après mise à jour : conteneurs en marche et service principal joignable ; sinon, rappel du retour.
@@ -4043,11 +4085,13 @@ controle_apres_maj() {  # rôle adresse
   test='curl -fsS -o /dev/null localhost:8080/health'
   [[ "$role" == forge ]] && test="curl -fsS -o /dev/null http://localhost:3000/api/healthz" && dossier=/srv/forgejo
   arretes=$(ssh_vm "$ip" "cd $dossier && sudo docker compose ps -a --format '{{.Service}} {{.State}}' | awk '\$2 != \"running\" {print \$1}' | tr '\n' ' '" 2>/dev/null) || arretes="(VM injoignable)"
+  [[ "${HIBOU_ESSAI_RETOUR:-}" != 1 ]] || arretes="(essai du retour automatique)"   # essai du filet, sans rien casser
   if [[ -z "$arretes" ]] && ssh_vm "$ip" "for i in \$(seq 1 24); do $test && exit 0; sleep 5; done; exit 1" 2>/dev/null; then
     fait "Contrôle après mise à jour : $role répond, tous ses conteneurs tournent."
+    MAJ_RETOUR=""   # réussite : l’instantané reste, pour « hibou revenir » à la main
   else
-    note "Contrôle après mise à jour : $role ne va pas bien${arretes:+ (arrêtés : ${arretes% })}.
-        Regarde : hibou diagnostic. Pour remettre la VM comme avant la mise à jour : hibou revenir $role"
+    note "Contrôle après mise à jour : $role ne va pas bien${arretes:+ (arrêtés : ${arretes% })}."
+    retour_auto "contrôle final raté${arretes:+ (arrêtés : ${arretes% })}"
   fi
 }
 

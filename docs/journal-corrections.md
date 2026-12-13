@@ -2052,3 +2052,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Choix par défaut (carte restée sans réponse) : stockage partagé déjà déclaré dans Proxmox, disponible même si forge est en panne.
 - Reste : essai à l’essai sur un stockage partagé.
 
+### N79 — Archives .zip dans l’import en masse
+- Demande du propriétaire : déposer un .zip de documents dans `hibou-import`.
+- Une archive est dépliée dans un dossier à son nom (un commit), puis rangée dans `traites/` ; les passages suivants importent
+  chaque document comme d’habitude. Chemins « .. » ou absolus, archives imbriquées, fichiers chiffrés, formats non importés et
+  archives de plus de 300 fichiers ou 300 Mo écartés, avec la liste dans le message.
+- Autotest : documents gardés, chemins et formats refusés, .zip retenu à traiter.
+

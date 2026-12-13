@@ -7820,7 +7820,7 @@ import_documents_installer() {  # 0.14.0 : import en masse (dépôt hibou-import
 # Importer des documents dans la documentation
 
 Glisse ici tes documents (bouton **Ajouter un fichier → Téléverser un fichier**) : Word (`.docx`), PowerPoint (`.pptx`),
-PDF avec du texte, schémas draw.io (`.drawio`), Markdown ou texte. Un sous-dossier par thème si tu veux.
+PDF avec du texte, schémas draw.io (`.drawio`), Markdown ou texte, ou une archive `.zip` qui en contient. Un sous-dossier par thème si tu veux.
 
 Toutes les 5 minutes, Hibou prend les nouveaux fichiers, choisit le gabarit le plus proche (procédure, fiche technique,
 guide utilisateur, architecture, note de décision), reprend le contenu fidèlement et ouvre **une pull request par document**
@@ -7845,7 +7845,8 @@ H = {"Authorization": f"token {os.environ.get('JETON', '')}"}
 DOCS = os.environ.get("DEPOT_DOCS", "hibou/hibou-docs")
 IMPORT = os.environ.get("DEPOT_IMPORT", "hibou/hibou-import")
 MAX = int(os.environ.get("IMPORT_PAR_PASSAGE", "3"))
-EXT = (".docx", ".pdf", ".drawio", ".dio", ".drawio.xml", ".md", ".txt", ".pptx")
+EXT = (".docx", ".pdf", ".drawio", ".dio", ".drawio.xml", ".md", ".txt", ".pptx", ".zip")
+DOCS_ZIP = EXT[:-1]
 TYPES = {"procedure": ("procedures", "Procédure"), "fiche-technique": ("fiches-techniques", "Fiche technique"),
          "guide-utilisateur": ("guides", "Guide utilisateur"), "architecture": ("architecture", "Architecture"),
          "decision": ("decisions", "Note de décision")}
@@ -7867,6 +7868,42 @@ def a_traiter(chemins):
     """Fichiers à importer : extension connue, hors traites/, en-echec/, README. Fonction pure, testée par autotest."""
     return sorted(c for c in chemins if c.lower().endswith(EXT) and not re.match(r"(traites|en-echec)/", c)
                   and c.rsplit("/", 1)[-1].lower() not in ("readme.md", "lisezmoi.md"))
+
+
+def deballer(donnees, max_fichiers=300, max_total=300 * 2**20):
+    """.zip → ([(chemin, octets)] des documents importables, [(chemin, raison)] écartés). Chemins « .. » ou absolus,
+    archives dans l'archive, fichiers chiffrés et trop gros refusés. Fonction pure, testée par autotest."""
+    import zipfile
+    gardes, ecartes, total = [], [], 0
+    with zipfile.ZipFile(io.BytesIO(donnees)) as z:
+        for i in z.infolist():
+            n = i.filename
+            if i.is_dir() or n.startswith("__MACOSX/") or n.rsplit("/", 1)[-1].startswith("."):
+                continue
+            if n.startswith(("/", "\\")) or ".." in n.replace("\\", "/").split("/"):
+                ecartes.append((n, "chemin refusé")); continue
+            if i.flag_bits & 1:
+                ecartes.append((n, "chiffré")); continue
+            if not n.lower().endswith(DOCS_ZIP):
+                ecartes.append((n, "format non importé" if not n.lower().endswith(".zip") else "archive dans l'archive")); continue
+            total += i.file_size
+            if len(gardes) >= max_fichiers or total > max_total:
+                ecartes.append((n, "archive trop grosse")); continue
+            gardes.append((n, z.read(i)))
+    return gardes, ecartes
+
+
+def deplier(chemin):
+    """Range le contenu d'un .zip dans hibou-import (dossier du nom de l'archive) : les passages suivants l'importent."""
+    brut = requests.get(f"{FORGE}/api/v1/repos/{IMPORT}/raw/{requests.utils.quote(chemin)}?ref=main", headers=H, timeout=300)
+    brut.raise_for_status()
+    gardes, ecartes = deballer(brut.content)
+    if not gardes:
+        return None, "Aucun document importable dans l'archive" + "".join(f"\n- {n} : {r}" for n, r in ecartes)
+    base = chemin.rsplit(".", 1)[0]
+    api("POST", f"/repos/{IMPORT}/contents", json={"branch": "main", "message": f"Archive dépliée : {chemin}",
+        "files": [{"operation": "create", "path": f"{base}/{n}", "content": base64.b64encode(b).decode()} for n, b in gardes]})
+    return {"html_url": f"{len(gardes)} document(s) dans {base}/" + (f", {len(ecartes)} écarté(s)" if ecartes else "")}, None
 
 
 def deviner_type(nom, texte):
@@ -8049,7 +8086,7 @@ def main():
     ok = ko = 0
     for chemin in fichiers[:MAX]:
         try:
-            pr, raison = importer(chemin, doc, publier)
+            pr, raison = deplier(chemin) if chemin.lower().endswith(".zip") else importer(chemin, doc, publier)
         except Exception as x:  # noqa: BLE001
             pr, raison = None, f"Erreur pendant l'import ({x.__class__.__name__}) : réessaie en remettant le fichier à la racine."
         if pr:
@@ -9152,6 +9189,13 @@ s = importlib.util.spec_from_file_location("i", sys.argv[1]); i = importlib.util
 assert i.a_traiter(["README.md", "a.docx", "x/b.PDF", "traites/2026-12-09-c.docx", "en-echec/d.pdf", "e.exe", "s.drawio"]) == \
     ["a.docx", "s.drawio", "x/b.PDF"], i.a_traiter(["a.docx"])
 assert i.deviner_type("Procédure redémarrage serveur.docx", "") == "procedure"
+import zipfile
+z = io.BytesIO()
+with zipfile.ZipFile(z, "w") as a:
+    a.writestr("a/proc.docx", b"x"); a.writestr("../x.md", "x"); a.writestr("n.zip", "x"); a.writestr("i.png", "x"); a.writestr("b/note.md", "# t")
+g, e = i.deballer(z.getvalue())
+assert [n for n, _ in g] == ["a/proc.docx", "b/note.md"] and dict(e) == {"../x.md": "chemin refusé", "n.zip": "archive dans l'archive", "i.png": "format non importé"}, (g, e)
+assert i.a_traiter(["x.zip", "traites/y.zip"]) == ["x.zip"]
 assert i.deviner_type("doc1.docx", "Note de décision : choix de la solution de sauvegarde") == "decision"
 assert i.deviner_type("Schéma réseau du SI.pdf", "") == "architecture" and i.deviner_type("notes.txt", "bonjour") is None
 try:

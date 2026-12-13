@@ -2228,3 +2228,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   d'un fichier, l'autorité de Hibou n'y était donc pas. Il est fait maintenant à partir de `hibou-ca.crt`.
 - osv-scanner refuse de finir sans la base de chaque écosystème trouvé : `OSV_ECOSYSTEMES` reçoit Maven, NuGet et crates.io.
 - Modèle .NET : `using Xunit;` explicite (le projet de test ne déclare pas d'espace de noms global).
+- Sur la forge d'essai, le premier import (avant B163) avait laissé 184 jars vides que les imports suivants voyaient
+  « déjà présents » (409) : versions supprimées, « hibou miroir » relancé. Aucune installation publiée n'a eu ce premier import.
+- Alerte : une entrée npm/npm restée dans l'état d'avant le filtre n'est plus publiée.
+- Vérifié sur le banc : PR de `modele-java` et `modele-dotnet` (forgejo-nouveau-depot) vertes, tests et sécurité, hors
+  ligne par le miroir ; `go get github.com/stretchr/testify` et crate serde servis par la forge ; DependanceManquante
+  déclenchée par trois paquets NuGet demandés avant l'import ; N92 : `.revue-mois` à 0 → 3 pages dans le ticket, alerte
+  PagesARevoir ; N93 : la connaissance personnelle d'alice absente de la liste de bob, 401 par son identifiant.

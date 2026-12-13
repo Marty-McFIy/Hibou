@@ -4932,10 +4932,11 @@ installer_forge() {
 			header_up X-Real-IP {remote_host}
 		}
 	}
+	request_header -X-Auth-Request-Groups   # seul oauth2-proxy le fournit (pages réservées, 0.19.0), jamais le navigateur
 	forward_auth oauth2-proxy:4180 {
 		uri /oauth2/auth?allowed_groups={args[0]}
 		header_up X-Real-IP {remote_host}
-		copy_headers X-Auth-Request-User X-Auth-Request-Email
+		copy_headers X-Auth-Request-User X-Auth-Request-Email X-Auth-Request-Groups
 		@anonyme status 401
 		handle_response @anonyme {
 			redir * /oauth2/sign_in?rd={scheme}://{host}{uri}
@@ -5007,6 +5008,14 @@ docs.$DOMAINE {
 	import hibou
 	route {
 		import sso hibou:doc,hibou:dev,hibou:owners
+		# Pages réservées à une équipe (0.19.0, #58) : droit vérifié par hibou-docs-acces, recherche sans les pages interdites.
+		handle /search/search_index.json {
+			rewrite * /index
+			reverse_proxy host.docker.internal:8093
+		}
+		forward_auth host.docker.internal:8093 {
+			uri /verifier
+		}
 		root * /srv/docs
 		# Alerte → procédure (0.14.0) : alerte sans page déclarée → page qui propose de la rédiger avec Hibou.
 		@alerte_sans_page {
@@ -5018,7 +5027,9 @@ docs.$DOMAINE {
 			root * /srv/charte
 			file_server
 		}
-		file_server
+		file_server {
+			hide .equipes.json
+		}
 	}
 }
 supervision.$DOMAINE {
@@ -5324,10 +5335,13 @@ EOF
       etape "Modèle de projet, tests, page d’accueil"
       ! composant ci || { modele_projet "$b"; runner_ci; }
       ! deploie dev || paquets_dev
+      # 0.19.0 (#58) : groupes d'Open WebUI tirés des équipes Forgejo (fichier écrit par « configurer », complété ici).
+      [[ ! -f /srv/hibou/open-webui-oidc.env ]] || grep -q '^ENABLE_OAUTH_GROUP_MANAGEMENT=' /srv/hibou/open-webui-oidc.env \
+        || printf 'ENABLE_OAUTH_GROUP_MANAGEMENT=true\nENABLE_OAUTH_GROUP_CREATION=true\nOAUTH_GROUP_CLAIM=groups\n' >> /srv/hibou/open-webui-oidc.env
       [[ -z "$(equipe_id relecture)" ]] \
         || api PATCH "/teams/$(equipe_id relecture)" '{"name":"relecture","permission":"read","units":["repo.code","repo.pulls","repo.actions"],"includes_all_repositories":true}' >/dev/null
       ! composant accueil || { page_accueil; page_moi; }
-      ! composant documentation || lecture_redac
+      ! composant documentation || { lecture_redac; docs_acces_installer; }
       fichiers_comptes
       demarrer /srv/forgejo
       annuaire_forgejo
@@ -7234,6 +7248,108 @@ postes_opencode() {
 # 0.18.0 (#56) : reprendre dans la page web une conversation OpenCode commencée dans le terminal du poste. Le poste envoie la
 # conversation exportée (opencode export) avec sa clé personnelle ; elle est importée dans l’instance de la personne, dans le
 # dossier du même dépôt s’il y est cloné. Service de l’hôte (docker exec), joint par Caddy sur l’adresse de docker0.
+docs_acces_installer() {  # 0.19.0 (#58) : pages du site de documentation réservées à une équipe, recherche filtrée
+  install -d /usr/local/lib/hibou
+  cat > /usr/local/lib/hibou/docs_acces.py <<'PYDA'
+"""Hibou : droits de lecture du site de documentation (0.19.0, #58), service hibou-docs-acces.
+
+Caddy l'interroge après la connexion (oauth2-proxy) : X-Auth-Request-Groups donne les groupes Forgejo de la personne,
+X-Forwarded-Uri la page demandée. La carte /srv/docs-site/.equipes.json (écrite par le runner de hibou-docs) dit quelles
+adresses sont réservées et à qui. GET /verifier → 200 ou 403 ; GET /index → index de recherche sans les pages interdites.
+"""
+import http.server, json, os, posixpath, re, subprocess, sys, urllib.parse
+
+SITE = os.environ.get("HIBOU_DOCS_SITE", "/srv/docs-site")
+_carte = {"mtime": None, "c": {}}
+
+
+def carte():
+    f = os.path.join(SITE, ".equipes.json")
+    try:
+        m = os.stat(f).st_mtime
+    except OSError:
+        return {}
+    if m != _carte["mtime"]:
+        try:
+            _carte["c"], _carte["mtime"] = json.load(open(f, encoding="utf-8")), m
+        except (OSError, ValueError):
+            return _carte["c"]
+    return _carte["c"]
+
+
+def equipes_de(entete):
+    """« hibou,hibou:doc,hibou:rh » → {doc, rh} (équipes de l'organisation hibou). Fonction pure."""
+    return {g.strip().split(":", 1)[1] for g in (entete or "").split(",") if g.strip().startswith("hibou:")}
+
+
+def chemin(uri):
+    """Adresse demandée, décodée et normalisée (pas de « .. » ni de requête). Fonction pure."""
+    p = urllib.parse.unquote(urllib.parse.urlsplit(uri or "/").path) or "/"
+    n = posixpath.normpath(p)
+    return n + "/" if p.endswith("/") and not n.endswith("/") else n
+
+
+def permis(c, uri, equipes):
+    """La personne (ses équipes) peut-elle lire cette adresse ? Les propriétaires lisent tout. Fonction pure."""
+    if "owners" in equipes:
+        return True
+    p = chemin(uri)
+    for prefixe, qui in sorted(c.items(), key=lambda x: -len(x[0])):
+        if p.startswith(prefixe) or p + "/" == prefixe:
+            return bool(equipes & set(qui))
+    return True
+
+
+def filtrer(index, c, equipes):
+    """Index de recherche de mkdocs sans les pages que la personne ne peut pas lire. Fonction pure."""
+    return {**index, "docs": [d for d in index.get("docs", []) if permis(c, "/" + d.get("location", "").split("#", 1)[0], equipes)]}
+
+
+class R(http.server.BaseHTTPRequestHandler):
+    def envoyer(self, code, corps, type_="text/html; charset=utf-8"):
+        b = corps.encode() if isinstance(corps, str) else corps
+        self.send_response(code); self.send_header("Content-Type", type_); self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(b)
+
+    def do_GET(self):
+        equipes = equipes_de(self.headers.get("X-Auth-Request-Groups"))
+        if self.path.startswith("/verifier"):
+            if permis(carte(), self.headers.get("X-Forwarded-Uri", "/"), equipes):
+                return self.envoyer(200, "")
+            return self.envoyer(403, "<!doctype html><meta charset=utf-8><title>Page réservée</title>"
+                                     "<p style='font-family:sans-serif'>Cette page est réservée à une équipe. Demande à son responsable de t’y ajouter dans Forgejo.</p>")
+        if self.path.startswith("/index"):
+            try:
+                index = json.load(open(os.path.join(SITE, "search", "search_index.json"), encoding="utf-8"))
+            except (OSError, ValueError):
+                return self.envoyer(404, "")
+            return self.envoyer(200, json.dumps(filtrer(index, carte(), equipes), ensure_ascii=False), "application/json")
+        self.envoyer(404, "")
+
+    def log_message(self, *a):
+        pass
+
+
+if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
+    ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True).stdout
+    m = re.search(r"inet ([0-9.]+)/", ip)
+    http.server.ThreadingHTTPServer((sys.argv[1] if len(sys.argv) > 1 else (m.group(1) if m else "127.0.0.1"), 8093), R).serve_forever()
+PYDA
+  cat > /etc/systemd/system/hibou-docs-acces.service <<'U'
+[Unit]
+Description=Hibou : pages de documentation réservées à une équipe
+After=docker.service
+Requires=docker.service
+[Service]
+# Adresse de docker0 (lue par le script) : joignable par Caddy (host.docker.internal), pas depuis le réseau.
+ExecStart=/usr/bin/python3 /usr/local/lib/hibou/docs_acces.py
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+U
+  systemctl daemon-reload && systemctl enable hibou-docs-acces >/dev/null 2>&1 && systemctl restart hibou-docs-acces
+}
+
 remote_installer() {
   install -d /usr/local/lib/hibou
   cat > /usr/local/lib/hibou/remote.py <<'PYREM'
@@ -9228,6 +9344,7 @@ configurer() {
   api PUT /repos/hibou/hibou-docs/collaborators/hibou-redac '{"permission":"write"}' >/dev/null
   jeton_redac=$(jeton_neuf hibou-redac open-webui '["write:repository"]') || erreur "Forgejo refuse le jeton de hibou-redac." "Relance « hibou configurer »."
   lecture_redac
+  docs_acces_installer
   fait "hibou-redac n’écrit que dans hibou-docs, par branches ; il lit les autres dépôts pour les documenter."
 
   etape "Runner Forgejo Actions"
@@ -9342,6 +9459,10 @@ ENABLE_OAUTH_ROLE_MANAGEMENT=true
 OAUTH_ROLES_CLAIM=groups
 OAUTH_ALLOWED_ROLES=hibou:doc,hibou:dev,hibou:owners
 OAUTH_ADMIN_ROLES=hibou:owners
+# 0.19.0 (#58) : équipes Forgejo recopiées en groupes à chaque connexion ; les bases réservées à une équipe en dépendent.
+ENABLE_OAUTH_GROUP_MANAGEMENT=true
+ENABLE_OAUTH_GROUP_CREATION=true
+OAUTH_GROUP_CLAIM=groups
 EOF
   cat > /srv/hibou/code-oidc.env <<EOF
 OAUTH2_PROXY_CLIENT_ID=${code% *}
@@ -9699,6 +9820,9 @@ amorcer_open_webui() {  # bundle jeton_redac
   local kbdoc cle_owui
   kbdoc=$(curl -fsS "${h[@]}" "$u/knowledge/" | jq -c '(.items? // .)[] | select(.name=="Hibou · Documentation")' | head -1)
   [[ -n "$kbdoc" ]] || kbdoc=$(curl -fsS "${h[@]}" "$u/knowledge/create" -d '{"name":"Hibou · Documentation","description":"Documentation validée de hibou-docs"}')
+  # Pages réservées à une équipe (0.19.0, #58) : une base par équipe, créée par la synchronisation de hibou-docs et lisible par
+  # son seul groupe ; rattachée aux modèles qui interrogent la documentation, Open WebUI n'en sert que ce que la personne peut lire.
+  local kbequipes; kbequipes=$(curl -fsS "${h[@]}" "$u/knowledge/" | jq -c '[(.items? // .)[] | select(.name | startswith("Hibou · Documentation · ")) | {id, name, description, type: "collection"}]')
   curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kbdoc")/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
   # Renouveler la clé révoque l’ancienne : un chargement de la base sécurité en cours l’utilise encore et échouerait
   # sur tout le reste. On l’arrête d’abord (--init : le chargeur reçoit le signal) ; il est relancé plus bas et reprend où il s’est arrêté.
@@ -9715,8 +9839,8 @@ amorcer_open_webui() {  # bundle jeton_redac
       note "Serveur doc injoignable (il calcule les embeddings) : documentation non envoyée au chat. Elle le sera à la mise à jour de doc ou à la prochaine fusion."
     else
       git_auth clone -q --depth 1 http://127.0.0.1:3000/hibou/hibou-docs.git "$docs_main/d" \
-      && docker run --rm --network hibou-forge_default -v "$docs_main/d:/d:ro" -v "$1/amorces/hibou-docs/outils/synchroniser_owui.py:/outil.py:ro" -w /d \
-        -e OWUI_URL=http://open-webui:8080 -e OWUI_CLE="$cle_owui" hibou/docs-builder:actuel python3 /outil.py docs >/dev/null \
+      && docker run --rm --network hibou-forge_default -v "$docs_main/d:/d:ro" -v "$1/amorces/hibou-docs/outils:/outils:ro" -w /d \
+        -e OWUI_URL=http://open-webui:8080 -e OWUI_CLE="$cle_owui" hibou/docs-builder:actuel python3 /outils/synchroniser_owui.py docs >/dev/null \
       && fait "Documentation fusionnée envoyée au chat ($(find "$docs_main/d/docs" -name '*.md' | wc -l) pages) ; le runner la tient à jour après chaque fusion." \
       || note "Synchronisation refusée : la base se remplira à la prochaine fusion dans hibou-docs."
     fi
@@ -9748,9 +9872,9 @@ amorcer_open_webui() {  # bundle jeton_redac
       is_active:true}' | modele_owui || return 1
   fi
   # Modèle de questions-réponses sur la documentation interne.
-  jq -nc --argjson kb "$kbdoc" --arg b "$PRINCIPAL" '{id:"hibou-documentation",name:"Hibou · Documentation interne",base_model_id:$b,
+  jq -nc --argjson kb "$kbdoc" --argjson ke "${kbequipes:-[]}" --arg b "$PRINCIPAL" '{id:"hibou-documentation",name:"Hibou · Documentation interne",base_model_id:$b,
     meta:{description:"Répond à partir de la documentation validée de hibou-docs, avec ses sources.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
-      knowledge:[$kb + {type:"collection"}],capabilities:{citations:true},toolIds:["exporter_document"]},
+      knowledge:([$kb + {type:"collection"}] + $ke),capabilities:{citations:true},toolIds:["exporter_document"]},
     params:{system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
     is_active:true}' | modele_owui || return 1
 
@@ -9835,7 +9959,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   etat_g=$(curl -fsS "${h[@]}" "$u/functions/id/gabarit_auto")
   [[ "$(jq -r .is_active <<< "$etat_g")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/gabarit_auto/toggle" >/dev/null || return 1
   local bases outils_hibou consigne
-  bases=$(jq -c --argjson d "$kbdoc" --argjson s "${kbsec:-null}" '[$d + {type:"collection"}] + (if $s then [$s + {type:"collection"}] else [] end)' <<< null)
+  bases=$(jq -c --argjson d "$kbdoc" --argjson s "${kbsec:-null}" --argjson ke "${kbequipes:-[]}" '[$d + {type:"collection"}] + $ke + (if $s then [$s + {type:"collection"}] else [] end)' <<< null)
   outils_hibou='["gabarits","publier_forgejo","exporter_document"]'
   [[ "$actif" == true ]] && outils_hibou='["gabarits","publier_forgejo","exporter_document","creer_icone"]'
   [[ "$doc" == true ]] && outils_hibou=$(jq -c '. + ["documenter_outil"]' <<< "$outils_hibou")
@@ -10627,6 +10751,33 @@ with tempfile.TemporaryDirectory() as t:
 print("miroir étendu : autotest réussi")
 PY
   rm -f "$dp.mq.py"
+  # Pages réservées (0.19.0, #58) : équipes lues dans l'en-tête et les fichiers .equipe, carte, droits et recherche filtrée.
+  sed -n "/^  cat > \/usr\/local\/lib\/hibou\/docs_acces.py <<'PYDA'$/,/^PYDA$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.da.py"
+  HIBOU_AUTOTEST=1 python3 -I - "$dp.da.py" "$ICI_HIBOU/amorces/hibou-docs/outils/equipes.py" "$ICI_HIBOU/amorces/hibou-docs/outils/synchroniser_owui.py" <<'PY' || erreur "Pages réservées : droits ou carte incorrects."
+import importlib.util, sys, tempfile, pathlib
+def charger(n, p):
+    s = importlib.util.spec_from_file_location(n, p); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+a, e, so = charger("da", sys.argv[1]), charger("equipes", sys.argv[2]), charger("so", sys.argv[3])
+assert e.en_tete("---\nequipes: [rh, direction]\ntitre: x\n---\n# X") == ["direction", "rh"] and e.en_tete("# X") == []
+with tempfile.TemporaryDirectory() as t:
+    d = pathlib.Path(t, "docs"); (d / "rh/paie").mkdir(parents=True); (d / "proc").mkdir()
+    (d / "index.md").write_text("# Accueil"); (d / "rh/.equipe").write_text("rh  # ressources humaines\n")
+    (d / "rh/conges.md").write_text("# Congés"); (d / "rh/paie/bulletins.md").write_text("---\nequipe: paie\n---\n# B")
+    (d / "proc/x.md").write_text("---\nequipe: dev\n---\n# X"); (d / "proc/y.md").write_text("# Y")
+    pages, dossiers = e.equipes(d)
+    assert pages == {"proc/x.md": ["dev"], "rh/conges.md": ["rh"], "rh/paie/bulletins.md": ["paie"]}, pages
+    c = e.carte(pages, dossiers)
+    assert c["/rh/paie/bulletins/"] == ["paie"] and c["/rh/"] == ["rh"] and "/proc/y/" not in c, c
+    assert so.repartir(["index.md", "proc/x.md", "proc/y.md"], pages) == {so.BASE: ["index.md", "proc/y.md"], so.BASE + " · dev": ["proc/x.md"]}
+assert a.equipes_de("hibou,hibou:doc, hibou:rh,autre:x") == {"doc", "rh"}
+assert a.permis(c, "/rh/conges/", {"rh"}) and not a.permis(c, "/rh/conges/", {"doc"}) and a.permis(c, "/proc/y/", set())
+assert not a.permis(c, "/rh/paie/bulletins/", {"rh"}) and a.permis(c, "/rh/paie/bulletins/", {"paie"}) and a.permis(c, "/rh/paie/bulletins/", {"owners"})
+assert not a.permis(c, "/proc/../rh/conges/index.html", {"doc"}) and not a.permis(c, "/rh/%63onges/", {"doc"}) and not a.permis(c, "/rh", {"doc"})
+i = a.filtrer({"config": {}, "docs": [{"location": "rh/conges/#x"}, {"location": "proc/y/"}, {"location": ""}]}, c, {"doc"})
+assert [x["location"] for x in i["docs"]] == ["proc/y/", ""], i
+print("pages réservées : autotest réussi")
+PY
+  rm -f "$dp.da.py"
   # /remote (0.18.0, #56) : conversation reconnue, dossier du dépôt si cloné, titre marqué ; Continue (#52) : YAML valide.
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/remote.py <<'PYREM'$/,/^PYREM$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.remote.py"
   install -d "$dp.ws/alice/projet"

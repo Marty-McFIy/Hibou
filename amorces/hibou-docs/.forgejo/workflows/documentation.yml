@@ -22,9 +22,13 @@ jobs:
       - name: Schémas Mermaid
         working-directory: depot
         run: bash outils/rendre_schemas.sh
+      # Pages réservées à une équipe (0.19.0) : hors du menu, et la carte .equipes.json dit à Caddy qui peut les lire.
       - name: Construire le site
         working-directory: depot
-        run: mkdocs build --strict -d ../site
+        run: |
+          python3 outils/equipes.py config
+          mkdocs build --strict -f mkdocs-equipes.yml -d ../site
+          python3 outils/equipes.py carte ../site
       # Alerte → procédure (0.14.0) : /alertes/<NomAlerte>/ mène à la page qui déclare l'alerte, sinon propose de la rédiger.
       - name: Pages des alertes
         working-directory: depot
@@ -39,6 +43,8 @@ jobs:
         working-directory: depot
         run: |
           [ -d /partage ] || { echo "Pas de partage réseau sur cette forge."; exit 0; }
+          # Le compte « lecture » du partage voit tout : les pages réservées à une équipe n'y vont pas.
+          rm -rf ../partage-src && cp -a . ../partage-src && cd ../partage-src && python3 outils/equipes.py retirer docs
           { echo 'INHERIT: mkdocs.yml'; echo 'use_directory_urls: false'; echo 'plugins:'; echo '  - search: { lang: fr }'; echo '  - offline'; } > mkdocs-partage.yml
           mkdocs build -f mkdocs-partage.yml -d ../hors-ligne
           python3 outils/hors_ligne.py ../hors-ligne

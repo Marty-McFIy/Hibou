@@ -7,9 +7,15 @@ pour qu’une page renommée ou retirée ne reste pas dans les réponses du chat
 
     OWUI_URL=http://open-webui:8080 OWUI_CLE=sk-... python3 outils/synchroniser_owui.py docs
 """
-import json, os, pathlib, re, sys, unicodedata, urllib.request, uuid
+import json, os, pathlib, re, sys, unicodedata, urllib.error, urllib.request, uuid
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import equipes as eq   # pages réservées à une équipe (0.19.0)
 
 BASE = "Hibou · Documentation"
+# Modèles qui interrogent la documentation : leurs bases d'équipe y sont rattachées, Open WebUI n'en sert que ce que la
+# personne a le droit de lire (droits de chaque base, vérifiés à chaque recherche).
+MODELES = ("hibou", "hibou-documentation")
 
 
 def appel(methode, chemin, corps=None, type_corps="application/json"):
@@ -80,27 +86,76 @@ def site_url():
     return (m.group(1).strip("\"'").rstrip("/") + "/") if m else ""
 
 
+def repartir(pages, reservees):
+    """{base : [pages]} : pages publiques dans BASE, chaque page réservée dans la base de chacune de ses équipes. Fonction pure."""
+    bases = {BASE: []}
+    for rel in pages:
+        for e in reservees.get(rel, [None]):
+            bases.setdefault(BASE if e is None else f"{BASE} · {e}", []).append(rel)
+    return bases
+
+
+def groupe(nom, groupes):
+    """Groupe Open WebUI « hibou:<équipe> » (rempli à la connexion par les groupes de Forgejo), créé s'il manque."""
+    g = next((x for x in groupes if x.get("name") == nom), None)
+    if g is None:
+        g = appel("POST", "/groups/create", {"name": nom, "description": f"Équipe Forgejo {nom.split(':', 1)[-1]} (pages réservées)"})
+        groupes.append(g)
+    return g["id"]
+
+
+def rattacher(bases_equipe):
+    """Bases d'équipe ajoutées aux modèles qui interrogent la documentation (les anciennes retirées)."""
+    for mid in MODELES:
+        try:
+            m = appel("GET", f"/models/model?id={mid}")
+        except urllib.error.HTTPError:
+            continue
+        k = [x for x in (m.get("meta") or {}).get("knowledge") or [] if not str(x.get("name", "")).startswith(BASE + " · ")]
+        m["meta"]["knowledge"] = k + [{"id": b["id"], "name": b["name"], "description": b.get("description", ""), "type": "collection"}
+                                      for b in bases_equipe]
+        corps = {c: m.get(c) for c in ("id", "base_model_id", "name", "meta", "params", "access_grants", "is_active")}
+        appel("POST", "/models/model/update", corps)
+
+
 def main(dossier):
     if not os.environ.get("OWUI_CLE"):  # installation sans serveur doc : le chat n’a pas de base de documentation
         print("Pas de clé du chat (secret OWUI_CLE) : base de documentation du chat non mise à jour.")
         return
     pages = sorted(p for p in pathlib.Path(dossier).rglob("*.md") if "assets" not in p.parts)
+    reservees, _ = eq.equipes(dossier)
+    rels = [str(p.relative_to(dossier)).replace(os.sep, "/") for p in pages]
     site = site_url()
     liste = appel("GET", "/knowledge/")
     liste = liste.get("items", liste) if isinstance(liste, dict) else liste
-    base = next((k for k in liste if k.get("name") == BASE), None)
-    if base is None:
-        base = appel("POST", "/knowledge/create", {"name": BASE, "description": "Documentation validée de hibou-docs"})
-    # Remise à zéro (fichiers et vecteurs) : GET /knowledge/{id} ne liste plus ses fichiers, la page déjà présente
-    # serait renvoyée et refusée comme doublon (400 DUPLICATE_CONTENT).
-    appel("POST", f"/knowledge/{base['id']}/reset")
-    for p in pages:
-        nom = str(p.relative_to(dossier)).replace("/", "--")
-        rel = str(p.relative_to(dossier)).replace(os.sep, "/")
-        contenu = sourcer(p.read_text(encoding="utf-8"), adresse_page(rel, site)).encode()
-        appel("POST", f"/knowledge/{base['id']}/file/add", {"file_id": envoyer(nom, contenu)})
-        print(f"  {nom}")
-    print(f"{len(pages)} pages dans « {BASE} ».")
+    groupes = appel("GET", "/groups/")
+    groupes = groupes.get("items", groupes) if isinstance(groupes, dict) else groupes
+    vues = []
+    for nom, contenu_base in repartir(rels, reservees).items():
+        base = next((k for k in liste if k.get("name") == nom), None)
+        acces = [] if nom == BASE else [{"principal_type": "group", "principal_id": groupe("hibou:" + nom.rsplit(" · ", 1)[1], groupes), "permission": "read"}]
+        desc = "Documentation validée de hibou-docs" + ("" if nom == BASE else f", pages réservées à l’équipe {nom.rsplit(' · ', 1)[1]}")
+        if base is None:
+            base = appel("POST", "/knowledge/create", {"name": nom, "description": desc, **({"access_grants": acces} if acces else {})})
+        elif acces:
+            appel("POST", f"/knowledge/{base['id']}/update", {"name": nom, "description": desc, "access_grants": acces})
+        # Remise à zéro (fichiers et vecteurs) : GET /knowledge/{id} ne liste plus ses fichiers, la page déjà présente
+        # serait renvoyée et refusée comme doublon (400 DUPLICATE_CONTENT).
+        appel("POST", f"/knowledge/{base['id']}/reset")
+        for rel in contenu_base:
+            nom_f = rel.replace("/", "--")
+            contenu = sourcer(pathlib.Path(dossier, rel).read_text(encoding="utf-8"), adresse_page(rel, site)).encode()
+            appel("POST", f"/knowledge/{base['id']}/file/add", {"file_id": envoyer(nom_f, contenu)})
+            print(f"  {nom_f}")
+        print(f"{len(contenu_base)} pages dans « {nom} ».")
+        if nom != BASE:
+            vues.append(base)
+    # Équipe qui n'a plus de page réservée : sa base est supprimée.
+    for k in liste:
+        if str(k.get("name", "")).startswith(BASE + " · ") and k["id"] not in {b["id"] for b in vues}:
+            appel("DELETE", f"/knowledge/{k['id']}/delete")
+            print(f"Base « {k['name']} » supprimée (plus de page réservée).")
+    rattacher(vues)
 
 
 if __name__ == "__main__":

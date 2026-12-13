@@ -1,0 +1,30 @@
+/* Site : charte Hibou (jetons de charte/tokens.css, polices de charte/fonts). Nuit = schéma sombre, Brume = clair. */
+:root { --md-text-font: "Inter"; --md-code-font: "JetBrains Mono"; }
+[data-md-color-scheme] { --md-default-bg-color: var(--fond); --md-default-fg-color: var(--texte);
+  --md-default-fg-color--light: var(--texte-doux); --md-typeset-a-color: var(--accent-texte); --md-accent-fg-color: var(--accent-texte);
+  --md-code-bg-color: var(--fond-creux); }
+.md-typeset h1, .md-typeset h2, .md-typeset h3 { font-family: var(--font-titre); font-weight: 600; color: var(--texte); }
+.md-header, .md-tabs { background: var(--nuit); }
+
+/* Vitrine (site/accueil.html) */
+.hb-hero { background: var(--nuit); color: #E9E4D8; text-align: center; padding: 3.5rem 1rem 3rem; }
+.hb-hero h1 { margin: 0 0 1rem; } .hb-hero h1 img { height: 6rem; width: auto; }
+.hb-slogan { font-family: var(--font-titre); font-weight: 600; font-size: 1.6rem; color: #E9E4D8; margin: .3rem 0; }
+.hb-sous { max-width: 38rem; margin: .6rem auto 1.6rem; color: #B9BFCC; }
+.hb-hero .md-button { margin: .3rem; border-radius: .5rem; color: #E9E4D8; border-color: #5A6680; }
+.hb-hero .md-button--primary { background: var(--ambre); border-color: var(--ambre); color: var(--nuit);
+  box-shadow: 0 2px 0 #B9842A, 0 6px 16px #0006; }
+.hb-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.hb-cartes > * { background: var(--surface); border: 1px solid var(--filet); border-radius: .75rem; padding: .2rem 1rem;
+  color: inherit; box-shadow: var(--relief-1); transition: transform var(--duree-rapide) var(--courbe-sortie), box-shadow var(--duree-rapide) var(--courbe-sortie); }
+a.hb-carte:hover { box-shadow: var(--relief-2); transform: translateY(-1px); }
+a.hb-carte:active { box-shadow: var(--creux); transform: translateY(1px); }
+a.hb-carte:focus-visible { outline: 2px solid var(--anneau-focus); outline-offset: 2px; }
+.hb-grille h3 { margin-top: .8rem; }
+.hb-ligne { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.5rem; align-items: center; }
+.hb-inverse > img { order: -1; }
+.hb-ligne img, .hb-galerie img { border-radius: .6rem; box-shadow: var(--relief-2); width: 100%; }
+.hb-galerie { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem; }
+.hb-galerie figure { margin: 0; } .hb-galerie img { height: 14rem; object-fit: cover; object-position: top; }
+@media (max-width: 45em) { .hb-ligne { grid-template-columns: 1fr; } .hb-inverse > img { order: 0; } }
+@media (prefers-reduced-motion: reduce) { .hb-cartes > * { transition: none; } }

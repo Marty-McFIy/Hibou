@@ -2032,3 +2032,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   encore dans les étapes ; consigne de tutoiement précisée avec des exemples (« ouvre », jamais « ouvrez »).
 - Validé à l’essai : redépôt « déjà à jour », titre sous le logo, schémas en image dans les trois formats, comptes en lot puis
   retrait, paquet Linux installé dans un conteneur propre (« opencode run » répond), fusion seule après approbation et CI verte.
+
+### N77 — Site web : vitrine et documentation
+- Demande du propriétaire : un vrai site pour Hibou, plus seulement la copie du README.
+- Accueil en vitrine (`site/accueil.html`, gabarit mkdocs-material) : slogan, quatre engagements, IA de documentation et
+  de développement avec captures, galerie, installation avec la dernière version lue dans le CHANGELOG, accès aux guides.
+- Le README devient la page « Présentation » ; la documentation reste générée depuis le dépôt par `.github/scripts/site.py`
+  et republiée par `pages.yml` à chaque fusion sur `main`, donc à chaque version.
+- Charte appliquée : jetons et polices de `charte/` (Fraunces, Inter, JetBrains Mono), thèmes Nuit et Brume, logotype au lieu du nom en capitales, cartes en relief (`site/hibou.css`).
+- Validé : `mkdocs build` sans avertissement, aucune ressource en erreur, rendu vérifié sur écran large et téléphone.

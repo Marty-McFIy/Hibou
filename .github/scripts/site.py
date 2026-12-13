@@ -17,7 +17,7 @@ EXTERNE = ("http://", "https://", "mailto:", "#", "data:")
 
 def place(chemin: str):
     """Chemin d'un fichier du dépôt sur le site, ou None s'il n'y est pas publié."""
-    fixes = {"README.md": "index.md", "docs/README.md": "documentation.md", "docs/captures/README.md": "captures/index.md",
+    fixes = {"README.md": "presentation.md", "docs/README.md": "documentation.md", "docs/captures/README.md": "captures/index.md",
              "CHANGELOG.md": "CHANGELOG.md", "CONTRIBUTING.md": "CONTRIBUTING.md", "SECURITY.md": "SECURITY.md"}
     if chemin in fixes:
         return fixes[chemin]
@@ -105,7 +105,17 @@ def main():
         "  --md-accent-fg-color: #F2B544; }\n"
         "[data-md-color-scheme=slate] { --md-default-bg-color: #0F1420; --md-typeset-a-color: #F2B544; }\n"
         "[data-md-color-scheme=default] { --md-typeset-a-color: #8A5A00; }\n"
-        "img.etroite, .etroite img { max-width: 360px; }\n")
+        "img.etroite, .etroite img { max-width: 360px; }\n"
+        )
+    # Charte Hibou (jetons, polices) : thème Brume pour le schéma clair du site, Nuit sinon.
+    shutil.copytree("charte/fonts", os.path.join(SORTIE, "assets", "charte", "fonts"))
+    jetons = open("charte/tokens.css", encoding="utf-8").read().replace('[data-theme="brume"]', '[data-theme="brume"],[data-md-color-scheme=default]')
+    open(os.path.join(SORTIE, "assets", "charte", "tokens.css"), "w", encoding="utf-8").write(jetons)
+    shutil.copyfile("site/hibou.css", os.path.join(SORTIE, "assets", "hibou.css"))
+    # Accueil : vitrine (site/accueil.html), avec la dernière version publiée lue dans le CHANGELOG.
+    version = re.search(r"^## (\d+\.\d+\.\d+) — \d", open("CHANGELOG.md", encoding="utf-8").read(), re.M).group(1)
+    open(os.path.join(SORTIE, "index.md"), "w", encoding="utf-8").write(
+        f"---\ntemplate: accueil.html\nversion: {version}\ntitle: Accueil\nhide: [navigation, toc]\n---\n")
     print(f"Sources du site prêtes dans {SORTIE}/")
 
 

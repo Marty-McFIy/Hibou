@@ -285,3 +285,9 @@ dans le chat, filtre `lire_zip`), N71 (chartes : `exporter_document` 0.5.0, dép
 .zip dans l’import en masse, #41, #43. Reprise : essai à revérifier avec 05d8d07 (B158 : forge démarre, membres Forgejo avec poste-opencode ; B157 : consigne SSH
 de Hibou · Code, titre PDF à gauche, forgejo-pr depuis un clone renommé). Puis .zip dans l’import en masse, #41, #43 (carte
 en attente), essai de l’installateur Windows, image OpenCode à reconstruire à la publication. Prochains numéros : N82, B159.
+
+### 0.17.0 : déploiement centralisé (validé le 13/12)
+En plus de #48–#51 et #65 : (1) modèles posés une fois sur le stockage partagé, lus en lecture seule par doc et dev
+(vérifier d'abord comment ils sont stockés aujourd'hui) ; (2) sauvegardes VM et Forgejo sur le HDD, rotation, essai de
+restauration mensuel visible dans le diagnostic ; (3) `hibou reprendre <vm> <nœud>` (recréer sur un nœud avec carte libre) ;
+(4) réglages Hibou dans l'espace partagé du cluster, comme le bundle.

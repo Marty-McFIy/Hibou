@@ -298,7 +298,7 @@ titre et description tirés des commits ; branche avec faux secret jamais pouss�
 fil résolu non reproposé), N85 #65 (Trivy 0.77.0 et Semgrep 1.189.0 dans l'image, bases dans le bundle, job « securite » :
 5 failles et 2 configurations trouvées par Trivy, 2 remarques Semgrep sur un dépôt piégé), N86 #51 (page « Fiche technique »
 du wiki créée puis réécrite, tableau Grafana « Hibou · Dev » alimenté). `hibou essai` : 25 OK, 1 attention (consignes du
-gabarit laissées par le modèle). Prochains numéros : N87, B161.
+gabarit laissées par le modèle). Prochains numéros : N90, B161.
 À faire à la publication : reconstruire l'image du relecteur (B160 essayé par copie à chaud dans le conteneur d’essai).
 Points notés : la base Trivy pèse 1,9 Go dans le bundle ; l'empreinte figée de llama-swap (`cuda`) n'existe plus sur ghcr.io
 (image locale gardée, à actualiser au prochain « Tout refaire »).
@@ -314,3 +314,13 @@ quel nœud), (4) est couvert par le bundle partagé N78 avec B159.
 ### Consigne du propriétaire (13/12) : environnement d’essai jamais allumé pour rien
 L’environnement d’essai ne reste jamais allumé sans travail. Quand une question attend le propriétaire, avancer sur la version
 suivante en attendant. Seulement s'il n'y a vraiment plus rien à faire : pousser le travail, mettre HANDOFF à jour, arrêter proprement ses VM, puis éteindre son hôte Proxmox (jamais la production).
+Java et .NET (#64) : modèles de projet en 0.19.0, avec le miroir Maven et NuGet (#55), choix du propriétaire le 13/12.
+
+### 0.18.0 : état au 13/12 (soir)
+Fait et essayé : N87 (go, python, node : dépôts créés par `forgejo-nouveau-depot`, CI verte), N88 (ticket flou : questions
+postées + `hibou-questions`, réponses, « hibou » reposé, PR ; ticket qui casse un test : PR avec tests mis à jour, CI verte),
+N89 (portail : connexion Forgejo dans le cadre, message envoyé et réponse dans Chat et Code ; OpenCode web n'envoie aucun
+en-tête de cadre, bloc « cadre » de Caddy suffisant), N90 #52 (Continue dans le bundle et `poste-opencode`), N91 #56
+(`/remote` de bout en bout, clé fausse refusée), B161 (base OSV Go). `hibou essai` : 26 OK, 0 attention. Prochains numéros : N92, B162.
+Reste pour publier : décision de publication 0.18.0, puis version, manuel et PDF, captures (portail, Continue), note de version.
+Point noté : Go de l'image est celui de Debian (1.19) ; les modèles déclarent `go 1.19`.

@@ -2128,3 +2128,52 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   correspondait alors à aucune remarque neuve et la règle était reproposée. Les avis et les fils résolus sont découpés
   remarque par remarque (`blocs()`, testée par l'autotest).
 - Vérifié en essai : REGLES-RELECTURE.md suivi (« RÈGLE-TMP » sur la bonne ligne), fil résolu, push suivant : remarque absente.
+
+## 0.18.0
+
+### N87 — modèles de projet par langage (#64)
+- Dépôts modèles `modele-python`, `modele-node` et `modele-go` : contenu de `modele-projet` (CI) plus un squelette
+  (`amorces/modeles-langages/<langage>`) avec un test qui passe sans aucune dépendance (pytest, `node --test`, `go test`).
+- `forgejo-nouveau-depot <projet> [python|node|go]` part du modèle du langage ; sans langage, `modele-projet` comme avant.
+- CI : `go test` hors ligne (`GOPROXY=off`) quand le dépôt a un `go.mod` ; Go ajouté à l'image de l'agent et de la CI.
+- Java et .NET : décalés en 0.19.0 par le propriétaire (13/12), avec le miroir Maven et NuGet (#55).
+- Vérifié en local : les trois squelettes passent leurs tests ; fusion des dossiers vérifiée.
+
+### N88 — agent sur ticket : questions si la demande est floue, CI verte avant relecture (#53)
+- La demande faite à l'agent contient les échanges du ticket ; si la demande est trop floue, il répond « QUESTIONS : … »
+  sans écrire de code. Les questions sont postées dans le ticket, étiquette `hibou-questions` ; la personne répond puis
+  repose « hibou », et l'agent repart avec ses réponses. `questions()` est vérifiée par une assertion au chargement.
+- Après la pull request, l'agent attend la CI de son commit ; en échec, il reçoit la fin du journal et corrige sur la même
+  branche, trois fois au plus, dans la limite de durée existante. Métrique `hibou_agent_tickets_total{resultat="questions"}`.
+
+### N89 — portail « Chat / Code »
+- `accueil.<domaine>/espace/` : barre en haut à deux onglets, Chat (Open WebUI) et Code (OpenCode web de la personne). Chaque
+  application reste sur son sous-domaine, dans un cadre ; Code se charge au premier clic puis reste ouvert. `#code` ouvre Code.
+- Caddy : chat, code et forge (pour la page de connexion) perdent `X-Frame-Options` et ne s’affichent en cadre que dans
+  l’accueil (`frame-ancestors 'self' https://accueil.<domaine>`). Une seule connexion : les deux passent déjà par Forgejo.
+- Tuile « Espace de travail » sur l’accueil quand le chat et dev sont déployés. Hibou · Code reste dans le chat.
+- À vérifier à l’essai : en-têtes propres à OpenCode web, cookies des deux applications dans un cadre, connexion Forgejo en cadre.
+- Vérifié à l'essai du 13/12 : compte dev neuf, connexion Forgejo faite dans le cadre, un message envoyé dans Chat et dans Code,
+  chacun répond. OpenCode web n'envoie ni `X-Frame-Options` ni CSP à lui : seule la règle `frame-ancestors` de Caddy
+  s'applique (vue sur la page, la connexion et le retour OAuth). Bloc « cadre » inchangé.
+
+### N90 — Continue pour VS Code et JetBrains, branché sur Hibou · Code (#52)
+- `telecharger` apporte dans `extra/postes` l'extension Continue pour VS Code (Windows et Linux, empreinte publiée par
+  Open VSX vérifiée) et le greffon JetBrains (empreinte fixée dans le script), versions épinglées.
+- Dépôt `poste-opencode` de chaque personne : `continue-config.yaml` généré depuis sa configuration OpenCode (même adresse,
+  même clé, même certificat) : modèles Hibou pour le chat et les modifications, modèle `fim` pour la complétion en ligne.
+- Les installateurs Windows et Linux posent la configuration dans `~/.continue`, installent l'extension si `code` est
+  présent et le greffon dans chaque IDE JetBrains trouvé. Vérifié : YAML relu par l'autotest, fichiers présents dans le bundle.
+
+### N91 — /remote : reprendre dans la page web une conversation du terminal (#56)
+- Dans OpenCode sur le poste, `/remote` envoie la dernière conversation du dossier (export OpenCode) à
+  `https://accueil.<domaine>/remote` avec la clé de la personne ; elle apparaît dans son espace `code.<domaine>`, titrée
+  « (poste) … », dans le même dépôt s'il y est cloné. Aussi en commande : `hibou-remote`.
+- Côté forge : petit service `hibou-remote` (écoute sur l'interface Docker seulement), clé comparée en temps constant à
+  celles des instances, import par `opencode import` dans l'instance de la personne. Vérifié de bout en bout : conversation
+  reprise, clé fausse refusée (401).
+
+### B161 — CI de sécurité rouge sur tout projet Go
+- La base de failles OSV du bundle ne couvrait que PyPI et npm : `osv-scanner` hors ligne échouait sur un `go.mod`
+  (« no offline version of the OSV database »). Base Go ajoutée (`OSV_ECOSYSTEMES`).
+  Vérifié : dépôt Go neuf, job `securite` vert après ajout de la base (rouge avant).

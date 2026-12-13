@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.17.0"
+VERSION_HIBOU="0.18.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -47,9 +47,12 @@ PAQUETS_PVE="prometheus-node-exporter smartmontools ethtool zstd jq rsync"
 SMARTCTL_EXPORTER="0.14.0"         # absent de Debian 13 : binaire officiel pris sur GitHub
 GITLEAKS="8.30.1"                  # 0.13.0 : secrets oubliés dans le code (CI et agent), binaire officiel, empreinte vérifiée
 OSV_SCANNER="2.7.1"                # 0.13.0 : dépendances à failles connues, hors ligne avec la base OSV du bundle
-OSV_ECOSYSTEMES="PyPI npm"         # bases OSV embarquées (~260 Mo), rafraîchies à chaque préparation
+OSV_ECOSYSTEMES="PyPI npm Go"      # bases OSV embarquées (~280 Mo), rafraîchies à chaque préparation
 SEMGREP="1.189.0"                  # 0.17.0 : analyse du code (CI), roue officielle PyPI, empreinte vérifiée
 SEMGREP_REGLES="p/default"         # jeu de règles Semgrep embarqué (~2,5 Mo), rafraîchi à chaque préparation
+CONTINUE_VSCODE="2.1.0"            # 0.18.0 (#52) : extension Continue pour VS Code (Open VSX, empreinte publiée vérifiée)
+CONTINUE_JETBRAINS="1.0.67"        # 0.18.0 (#52) : plugin Continue pour JetBrains (Marketplace, empreinte figée ci-dessous)
+CONTINUE_JETBRAINS_SHA256="8409563c7d5b75fe1d89d9d484e21536ebb2aefb2091301beb65442e0b227489"
 TRIVY="0.77.0"                     # 0.17.0 : failles et mauvaises configurations (CI), binaire officiel, empreinte vérifiée
 
 # Images : le tag sert au téléchargement, l’empreinte (digest) est figée dans MANIFEST.md.
@@ -2003,7 +2006,7 @@ telecharger() {
   local sgw; sgw=$(basename "${sg%% *}")
   cat > "$CTX/Dockerfile" <<EOF
 FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go && rm -rf /var/lib/apt/lists/*
 RUN npm install -g opencode-ai@${OPENCODE_VERSION}
 # shortcut: OpenCode installe ses fournisseurs à la volée ; on précharge celui qu’on utilise. Vérifier au premier test hors ligne.
 RUN mkdir -p /home/node/.cache/opencode && cd /home/node/.cache/opencode && npm install @ai-sdk/openai-compatible && chown -R node:node /home/node/.cache
@@ -2018,18 +2021,20 @@ EOF
   # Commandes toutes faites pour l’agent : un petit modèle se trompe d’adresse ou casse le JSON d’un curl écrit à la main.
   cat > "$CTX/forgejo-nouveau-depot" <<'SH'
 #!/bin/sh
-# forgejo-nouveau-depot <projet> : crée <org>/<projet> dans Forgejo (privé, branche main) et le clone dans /workspace/<projet>.
+# forgejo-nouveau-depot <projet> [python|node|go] : crée <org>/<projet> dans Forgejo (privé, branche main) et le clone dans /workspace/<projet>.
 set -eu
-p="${1:?Usage : forgejo-nouveau-depot <projet>}"
+p="${1:?Usage : forgejo-nouveau-depot <projet> [python|node|go]}"
+m=modele-projet
+case "${2:-}" in python|node|go) m="modele-$2" ;; "") ;; *) echo "Langage inconnu : $2 (python, node ou go)." >&2; exit 1 ;; esac
 case "$p" in *[!a-z0-9._-]*) echo "Nom refusé : minuscules, chiffres, . _ - seulement." >&2; exit 1 ;; esac
 d="/workspace/$p"; ancien=""; cree=1
 # Déjà cloné : rien à faire. Dossier commencé à la main : mis de côté, puis recopié dans le clone.
 if git -C "$d" remote get-url origin >/dev/null 2>&1; then echo "Déjà cloné : $d. Continue dans ce dossier."; exit 0; fi
 if [ -e "$d" ]; then ancien="$d.avant-depot"; rm -rf "$ancien"; mv "$d" "$ancien"; fi
-# Depuis modele-projet (tests à chaque pull request) ; dépôt vide si le modèle n'existe pas.
+# Depuis le modèle du langage, ou modele-projet (tests à chaque pull request) ; dépôt vide si le modèle n'existe pas.
 jq -n --arg n "$p" --arg o "$FORGEJO_ORG" '{owner:$o, name:$n, private:true, git_content:true}' \
   | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
-    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/modele-projet/generate" 2>/dev/null \
+    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$m/generate" 2>/dev/null \
   || jq -n --arg n "$p" '{name:$n, private:true, auto_init:true, default_branch:"main"}' \
   | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
     "$FORGEJO_URL/api/v1/orgs/$FORGEJO_ORG/repos" 2>/dev/null \
@@ -2244,6 +2249,20 @@ PYF
     (cd "$CTX/windows" && python3 -m zipfile -c "$kp/opencode-windows-x64.zip" opencode.exe cache)
     tar czf "$kp/opencode-linux-x64.tar.gz" -C "$CTX/linux" opencode cache
     echo "$OPENCODE_VERSION" > "$kp/version"; rm -rf "$CTX"
+  fi
+  # 0.18.0 (#52) : Continue pour VS Code (Windows, Linux) et JetBrains, branché sur Hibou · Code par le dépôt poste-opencode.
+  if [[ "$(cat "$kp/extensions" 2>/dev/null)" != "$CONTINUE_VSCODE $CONTINUE_JETBRAINS" ]]; then
+    local ov="https://open-vsx.org/api/Continue/continue" pf f
+    for pf in win32-x64 linux-x64; do
+      f="Continue.continue-$CONTINUE_VSCODE@$pf.vsix"
+      curl -fsSL --retry 3 -o "$kp/continue-vscode-$pf.vsix" "$ov/$pf/$CONTINUE_VSCODE/file/$f" \
+        && [[ "$(sha256sum < "$kp/continue-vscode-$pf.vsix" | cut -d' ' -f1)" == "$(curl -fsSL --retry 3 "$ov/$pf/$CONTINUE_VSCODE/file/Continue.continue-$CONTINUE_VSCODE@$pf.sha256" | tr -dc 0-9a-f)" ]] \
+        || erreur "Extension Continue ($pf) non téléchargée, ou empreinte invalide." "Vérifie l’accès à open-vsx.org, puis relance."
+    done
+    curl -fsSL --retry 3 -o "$kp/continue-jetbrains.zip" "https://plugins.jetbrains.com/plugin/download?pluginId=22707&version=$CONTINUE_JETBRAINS" \
+      && echo "$CONTINUE_JETBRAINS_SHA256  $kp/continue-jetbrains.zip" | sha256sum -c --quiet \
+      || erreur "Plugin Continue pour JetBrains non téléchargé, ou empreinte différente de celle figée." "Vérifie l’accès à plugins.jetbrains.com, puis relance."
+    echo "$CONTINUE_VSCODE $CONTINUE_JETBRAINS" > "$kp/extensions"
   fi
   note "docs-builder (construite localement)"
   CTX="$(mktemp -d)"
@@ -4882,6 +4901,11 @@ installer_forge() {
 		file_server
 	}
 }
+# Portail Chat / Code (0.18.0) : ces sites peuvent s’afficher dans accueil.<domaine>/espace/, et nulle part ailleurs.
+(cadre) {
+	header -X-Frame-Options
+	header Content-Security-Policy "frame-ancestors 'self' https://accueil.$DOMAINE"
+}
 # Connexion unique par Forgejo pour les applications qui n’ont pas d’OIDC (ou pas le bon).
 # Argument : groupes Forgejo admis. À importer dans un bloc route, avant le service.
 (sso) {
@@ -4937,6 +4961,19 @@ http://accueil.$DOMAINE, accueil.$DOMAINE {
 	handle /moi/api/* {
 		respond 403
 	}
+	# 0.18.0 (#56) : « /remote » depuis le terminal d’un poste : la conversation OpenCode part dans l’instance de la personne.
+	# Clé personnelle vérifiée par le service hibou-remote de l’hôte ; HTTPS seulement.
+	@remote {
+		protocol https
+		method POST
+		path /remote
+	}
+	handle @remote {
+		request_body {
+			max_size 20MB
+		}
+		reverse_proxy host.docker.internal:8092
+	}
 	handle {
 		root * /srv/charte/accueil
 		header /hibou-ca.crt Content-Type application/x-x509-ca-cert
@@ -4945,6 +4982,7 @@ http://accueil.$DOMAINE, accueil.$DOMAINE {
 }
 forge.$DOMAINE {
 	import hibou
+	import cadre   # la connexion Forgejo s’ouvre dans le portail
 	reverse_proxy forgejo:3000
 }
 docs.$DOMAINE {
@@ -4995,10 +5033,12 @@ alertes.$DOMAINE {
 }
 chat.$DOMAINE {
 	import hibou
+	import cadre
 	reverse_proxy open-webui:8080
 }
 code.$DOMAINE {
 	import hibou
+	import cadre
 	route {
 		request_header -X-Auth-Request-Email   # seul oauth2-proxy le fournit, jamais le navigateur
 		import sso hibou:dev,hibou:owners
@@ -5204,6 +5244,7 @@ $(services_opencode)
   caddy:
     image: ${IMAGES[caddy]}
     restart: unless-stopped
+    extra_hosts: ["host.docker.internal:host-gateway"]   # 0.18.0 (#56) : service hibou-remote de l’hôte
     ports: ["80:80", "443:443"]   # 80 : page d’accueil en HTTP (certificat à télécharger avant de l’installer), le reste redirigé vers HTTPS
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data", "/srv/docs-site:/srv/docs:ro", "/srv/hibou/charte/caddy:/srv/charte:ro", "/srv/hibou/caddy-comptes:/etc/caddy/comptes:ro"]
 volumes: { caddy: {}, prometheus: {}, grafana: {}, uptime-kuma: {}, ntfy: {}, open-webui: {} }
@@ -5372,7 +5413,7 @@ Les projets vivent dans /workspace/<projet>. Rien à la racine de /workspace : n
 
 Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autre nom n'existe.
 
-- Nouveau projet : commence par \`forgejo-nouveau-depot <projet>\`, avant d'écrire le moindre fichier (crée le dépôt et le clone dans /workspace/<projet>).
+- Nouveau projet : commence par \`forgejo-nouveau-depot <projet> [python|node|go]\` (le langage donne un squelette avec un test qui passe), avant d'écrire le moindre fichier (crée le dépôt et le clone dans /workspace/<projet>).
 - Une commande échoue deux fois de suite : arrête, lis le message, change d'approche ou pose la question.
 - Projet existant : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet>\`
 - Jamais de push sur main. Travaille sur une branche : \`git checkout -b agent/<sujet>\`, puis commite.
@@ -5505,6 +5546,9 @@ summary { cursor: pointer; color: var(--texte); }
 <h2>Services</h2>
 <div class="grille">
 HTML
+    if composant chat && deploie dev; then
+      printf '<a class="tuile" href="/espace/"><strong>Espace de travail</strong><span>Le chat et l’agent de code dans une seule page, un onglet chacun.</span></a>\n'
+    fi
     ! composant chat || tuile chat "Chat" "Assistant Hibou : rédiger, publier la documentation, répondre avec ses sources, exporter."
     deploie dev && tuile code "Agent de code" "Ton espace OpenCode : il écrit le code, lance les tests et ouvre les pull requests."
     ! composant documentation || tuile docs "Documentation" "La documentation validée de l’équipe."
@@ -5544,6 +5588,49 @@ HTML
 HTML
     printf '</main></body>\n</html>\n'
   } > "$d/index.html.n" && mv "$d/index.html.n" "$d/index.html"
+  # Portail Chat / Code (0.18.0) : deux onglets, chaque application dans son cadre, gardée chargée quand on change d’onglet.
+  install -d "$d/espace"
+  cat > "$d/espace/index.html" <<HTML
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hibou · Espace de travail</title>
+<style>
+html, body { margin: 0; height: 100%; background: #0F1420; font: 15px/1.4 Inter, system-ui, sans-serif; }
+body { display: flex; flex-direction: column; }
+nav { display: flex; align-items: center; gap: .4rem; padding: .35rem .8rem; background: #171E2D; border-bottom: 1px solid #2F3B52; }
+nav a.logo { color: #E9E4D8; text-decoration: none; font-weight: 600; margin-right: .8rem; }
+nav button { font: inherit; padding: .35rem 1rem; border-radius: 8px; border: 1px solid #2F3B52; background: transparent; color: #8A93A6; cursor: pointer; }
+nav button[aria-selected="true"] { background: #F2B544; border-color: #F2B544; color: #0F1420; font-weight: 600; }
+nav button:focus-visible { outline: 2px solid #F2B544; outline-offset: 2px; }
+iframe { flex: 1; width: 100%; border: 0; }
+iframe[hidden] { display: none; }
+</style>
+</head>
+<body>
+<nav role="tablist" aria-label="Espace de travail">
+<a class="logo" href="/">Hibou</a>
+<button role="tab" id="t-chat" aria-controls="chat" aria-selected="true">Chat</button>
+<button role="tab" id="t-code" aria-controls="code" aria-selected="false">Code</button>
+</nav>
+<iframe id="chat" role="tabpanel" aria-labelledby="t-chat" title="Chat" src="https://chat.$DOMAINE/" allow="clipboard-read; clipboard-write; microphone"></iframe>
+<iframe id="code" role="tabpanel" aria-labelledby="t-code" title="Code" data-src="https://code.$DOMAINE/" allow="clipboard-read; clipboard-write" hidden></iframe>
+<script>
+function choisir(n) {
+  for (const o of ["chat", "code"]) {
+    const f = document.getElementById(o), b = document.getElementById("t-" + o), on = o === n;
+    b.setAttribute("aria-selected", on); f.hidden = !on;
+    if (on && !f.src) f.src = f.dataset.src;   // chargé au premier clic, puis gardé
+  }
+  history.replaceState(null, "", "#" + n);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => choisir(b.id.slice(2)));
+if (location.hash === "#code") choisir("code");
+</script>
+</body>
+</html>
+HTML
   chmod -R a+rX "$d"
 }
 
@@ -7108,6 +7195,7 @@ postes_opencode() {
       # Adresse publique du serveur dev (le poste ne voit pas son IP interne) ; le thème de Hibou n’existe pas sur le poste.
       jq --arg u "https://llm-dev.$DOMAINE/v1" '.provider.hibou.options.baseURL = $u | del(.theme)' "/srv/hibou/opencode/$nom.json" > "$tmp/d/opencode.json"
       cp /srv/hibou/hibou-ca.crt "$tmp/d/hibou-ca.crt"
+      continue_config "$tmp/d/opencode.json" > "$tmp/d/continue-config.yaml"   # 0.18.0 (#52)
       poste_fichiers "$tmp/d" "$(cat "$d/version")"
       (cd "$tmp/d" && git add -A && { git diff --cached --quiet \
         || { git -c user.name=Hibou -c user.email="hibou@$DOMAINE" commit -qm "Configuration Hibou $VERSION_HIBOU" && git_auth push -q origin HEAD:main; }; }) \
@@ -7116,6 +7204,131 @@ postes_opencode() {
     rm -rf "$tmp"
   done 3< <(find /srv/hibou/opencode -maxdepth 1 -type f -name '*.json' -printf '%f\n' | sed 's/\.json$//')   # git et curl lisent l’entrée standard
   fait "OpenCode pour les postes : dépôt privé poste-opencode de chaque personne de l’équipe dev, « Télécharger ZIP »."
+  remote_installer
+}
+# 0.18.0 (#56) : reprendre dans la page web une conversation OpenCode commencée dans le terminal du poste. Le poste envoie la
+# conversation exportée (opencode export) avec sa clé personnelle ; elle est importée dans l’instance de la personne, dans le
+# dossier du même dépôt s’il y est cloné. Service de l’hôte (docker exec), joint par Caddy sur l’adresse de docker0.
+remote_installer() {
+  install -d /usr/local/lib/hibou
+  cat > /usr/local/lib/hibou/remote.py <<'PYREM'
+"""Hibou : import d’une conversation OpenCode venue d’un poste (0.18.0, #56), service hibou-remote.
+
+POST /remote, « Authorization: Bearer <clé personnelle> », en-tête X-Hibou-Depot (nom du dépôt sur le poste), corps : sortie
+de « opencode export ». La clé désigne la personne (/srv/hibou/opencode/<nom>.json) ; rien d’autre n’est accepté.
+"""
+import hmac, http.server, json, os, re, subprocess, sys, tempfile, uuid
+
+CLES = os.environ.get("HIBOU_REMOTE_CLES", "/srv/hibou/opencode")
+WS = os.environ.get("HIBOU_REMOTE_WS", "/srv/workspace")
+DOMAINE = os.environ.get("HIBOU_DOMAINE", "hibou.lan")
+
+
+def personne(cle):
+    """Nom de la personne dont c’est la clé, ou None (comparaison à temps constant)."""
+    trouve = None
+    for f in sorted(os.listdir(CLES)):
+        if not f.endswith(".json"):
+            continue
+        try:
+            k = json.load(open(os.path.join(CLES, f)))["provider"]["hibou"]["options"]["apiKey"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if cle and hmac.compare_digest(str(k), cle):
+            trouve = f[:-5]
+    return trouve
+
+
+def preparer(session, nom, depot, ws=None):
+    """(conversation à importer, dossier dans l’instance). Fonction pure sauf la lecture du dossier, testée par autotest."""
+    ws = ws or WS
+    if not isinstance(session, dict) or not isinstance(session.get("info"), dict) or not isinstance(session.get("messages"), list):
+        raise ValueError("ce n’est pas une conversation exportée par OpenCode")
+    dossier = "/workspace"
+    if re.fullmatch(r"[A-Za-z0-9._-]{1,100}", depot or "") and depot not in (".", "..") and os.path.isdir(os.path.join(ws, nom, depot)):
+        dossier = f"/workspace/{depot}"
+    titre = session["info"].get("title") or "Conversation"
+    if not titre.startswith("(poste) "):
+        session["info"]["title"] = "(poste) " + titre
+    session["info"]["directory"] = dossier
+    return session, dossier
+
+
+class R(http.server.BaseHTTPRequestHandler):
+    def repondre(self, code, texte):
+        b = (texte + "\n").encode()
+        self.send_response(code); self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        cle = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
+        nom = personne(cle)
+        if not nom:
+            return self.repondre(401, "Clé inconnue : relance l’installateur de ton dépôt poste-opencode.")
+        if self.path != "/remote" or not 0 < n <= 20_000_000:
+            return self.repondre(400, "Requête refusée.")
+        try:
+            session, dossier = preparer(json.loads(self.rfile.read(n)), nom, self.headers.get("X-Hibou-Depot", ""))
+        except ValueError as x:
+            return self.repondre(400, f"Conversation illisible : {x}.")
+        c = f"hibou-forge-opencode-{nom}-1"
+        cible = f"/tmp/remote-{uuid.uuid4().hex}.json"
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as t:
+            json.dump(session, t)
+        try:
+            r = subprocess.run(["docker", "cp", t.name, f"{c}:{cible}"], capture_output=True, timeout=60)
+            if r.returncode == 0:
+                subprocess.run(["docker", "exec", "-u", "0", c, "chown", "node", cible], capture_output=True, timeout=30)
+                r = subprocess.run(["docker", "exec", "-u", "node", "-w", dossier, c, "opencode", "import", cible],
+                                   capture_output=True, timeout=120)
+                subprocess.run(["docker", "exec", "-u", "0", c, "rm", "-f", cible], capture_output=True, timeout=30)
+        finally:
+            os.unlink(t.name)
+        if r.returncode:
+            print(f"{nom} : import refusé : {r.stderr.decode(errors='replace')[-300:]}", flush=True)
+            return self.repondre(502, "Ton espace OpenCode n’a pas accepté la conversation. Est-il démarré ? Réessaie dans un instant.")
+        print(f"{nom} : conversation importée dans {dossier}", flush=True)
+        self.repondre(200, f"Conversation reprise dans ton espace : https://code.{DOMAINE}/ (dossier {dossier}, titre « {session['info']['title']} »).")
+
+    def log_message(self, *a):
+        pass
+
+
+if __name__ == "__main__":
+    ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True).stdout
+    m = re.search(r"inet ([0-9.]+)/", ip)
+    adresse = sys.argv[1] if len(sys.argv) > 1 else (m.group(1) if m else "127.0.0.1")
+    http.server.ThreadingHTTPServer((adresse, 8092), R).serve_forever()
+PYREM
+  cat > /etc/systemd/system/hibou-remote.service <<U
+[Unit]
+Description=Hibou : conversations OpenCode reprises depuis les postes (/remote)
+After=docker.service
+Requires=docker.service
+[Service]
+Environment=HIBOU_DOMAINE=$DOMAINE
+# Adresse de docker0 (lue par le script) : joignable par Caddy (host.docker.internal), pas depuis le réseau.
+ExecStart=/usr/bin/python3 /usr/local/lib/hibou/remote.py
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+U
+  systemctl daemon-reload && systemctl enable hibou-remote >/dev/null 2>&1 && systemctl restart hibou-remote
+  fait "« /remote » : une conversation OpenCode du terminal d’un poste se reprend dans la page web (hibou-remote)."
+}
+# 0.18.0 (#52) : configuration de Continue (VS Code, JetBrains) tirée de opencode.json : mêmes modèles, même clé, plus la
+# complétion en ligne par le modèle fim. Le certificat est posé à côté par l'installateur (~/.continue/hibou-ca.crt).
+continue_config() {  # opencode.json du poste
+  jq -r '.provider.hibou.options as $o | ($o.apiKey) as $k | ($o.baseURL) as $u |
+    "# Continue branché sur Hibou · Code (posé par l’installateur du dépôt poste-opencode ; contient ta clé, ne le partage pas).",
+    "name: Hibou", "version: 1.0.0", "schema: v1", "models:",
+    (.provider.hibou.models | keys[] |
+      "  - name: Hibou · Code (\(.))", "    provider: openai", "    model: \(.)", "    apiBase: \($u)", "    apiKey: \($k)",
+      "    roles: [chat, edit, apply]", "    requestOptions:", "      caBundlePath: ~/.continue/hibou-ca.crt"),
+    "  - name: Hibou · Complétion", "    provider: openai", "    model: fim", "    apiBase: \($u)", "    apiKey: \($k)",
+    "    roles: [autocomplete]", "    requestOptions:", "      caBundlePath: ~/.continue/hibou-ca.crt",
+    "    promptTemplates:", "      autocomplete: \"<|fim_prefix|>{{{prefix}}}<|fim_suffix|>{{{suffix}}}<|fim_middle|>\""' "$1"   # modèle fim : Qwen2.5-Coder
 }
 poste_fichiers() {  # dossier version : installateurs (ASCII pour Windows PowerShell 5) et mode d’emploi
   cat > "$1/installer-windows.ps1" <<'PS'
@@ -7150,6 +7363,37 @@ if ($path -notlike "*$bin*") { [Environment]::SetEnvironmentVariable('Path', "$p
 # 3. Ta configuration (ta cle personnelle, les modeles du serveur dev)
 Copy-Item (Join-Path $ici 'opencode.json') (Join-Path $conf 'opencode.json') -Force
 Remove-Item $zip, $tmp -Recurse -Force
+# /remote : reprendre la conversation dans la page web de ton espace
+New-Item -ItemType Directory -Force (Join-Path $conf 'command') | Out-Null
+Copy-Item (Join-Path $ici 'remote.md') (Join-Path $conf 'command\remote.md') -Force
+Copy-Item (Join-Path $ici 'hibou-remote.ps1') (Join-Path $bin 'hibou-remote.ps1') -Force
+Set-Content (Join-Path $bin 'hibou-remote.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-remote.ps1"' -Encoding ASCII
+# 4. Continue dans VS Code et JetBrains (completion en ligne), s'ils sont installes
+$cont = Join-Path $env:USERPROFILE '.continue'
+New-Item -ItemType Directory -Force $cont | Out-Null
+Copy-Item (Join-Path $ici 'hibou-ca.crt') (Join-Path $cont 'hibou-ca.crt') -Force
+(Get-Content (Join-Path $ici 'continue-config.yaml') -Raw -Encoding UTF8).Replace('~/.continue/hibou-ca.crt', ((Join-Path $cont 'hibou-ca.crt') -replace '\\', '/')) | ForEach-Object { [IO.File]::WriteAllText((Join-Path $cont 'config.yaml'), $_, (New-Object Text.UTF8Encoding $false)) }
+$code = Get-Command code -ErrorAction SilentlyContinue
+if ($code) {
+  $vsix = Join-Path $env:TEMP 'continue.vsix'
+  Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/continue-vscode-win32-x64.vsix" -OutFile $vsix
+  & $code.Source --install-extension $vsix --force | Out-Null
+  Remove-Item $vsix -Force
+  Write-Host 'Continue installe dans VS Code.'
+}
+$jb = Get-ChildItem (Join-Path $env:APPDATA 'JetBrains') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^[A-Za-z]+20\d\d\.\d' }
+if ($jb) {
+  $pz = Join-Path $env:TEMP 'continue-jetbrains.zip'
+  Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/continue-jetbrains.zip" -OutFile $pz
+  foreach ($d in $jb) {
+    $plug = Join-Path $d.FullName 'plugins'
+    New-Item -ItemType Directory -Force $plug | Out-Null
+    Remove-Item (Join-Path $plug 'continue-intellij-extension') -Recurse -Force -ErrorAction SilentlyContinue
+    Expand-Archive $pz $plug -Force
+    Write-Host "Continue installe dans $($d.Name) (redemarre l'IDE)."
+  }
+  Remove-Item $pz -Force
+}
 Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : opencode'
 PS
   cat > "$1/installer-linux.sh" <<'SH'
@@ -7167,9 +7411,65 @@ install -m 755 "$t/opencode" "$HOME/.local/bin/opencode"
 cp -a "$t/cache/." "$HOME/.cache/opencode/"
 cp "$ici/opencode.json" "$conf/opencode.json"
 rm -rf "$t"
+mkdir -p "$conf/command"; cp "$ici/remote.md" "$conf/command/remote.md"   # /remote : reprendre la conversation dans la page web
+install -m 755 "$ici/hibou-remote.sh" "$HOME/.local/bin/hibou-remote"
 grep -q NODE_EXTRA_CA_CERTS "$HOME/.profile" 2>/dev/null || echo "export NODE_EXTRA_CA_CERTS=\"$conf/hibou-ca.crt\"" >> "$HOME/.profile"
+# Continue dans VS Code et JetBrains (complétion en ligne), s'ils sont installés
+mkdir -p "$HOME/.continue"; cp "$ici/hibou-ca.crt" "$HOME/.continue/hibou-ca.crt"; sed "s#~/.continue/#$HOME/.continue/#" "$ici/continue-config.yaml" > "$HOME/.continue/config.yaml"
+if command -v code >/dev/null 2>&1; then
+  curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.vsix" "$accueil/postes/continue-vscode-linux-x64.vsix"
+  code --install-extension "$t.vsix" --force >/dev/null && echo "Continue installé dans VS Code."; rm -f "$t.vsix"
+fi
+for d in "$HOME"/.local/share/JetBrains/*20[0-9][0-9].[0-9]*; do
+  [ -d "$d" ] || continue
+  [ -f "$t.zip" ] || curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.zip" "$accueil/postes/continue-jetbrains.zip"
+  rm -rf "$d/continue-intellij-extension"; python3 -m zipfile -e "$t.zip" "$d" && echo "Continue installé dans $(basename "$d") (redémarre l’IDE)."
+done
+rm -f "$t.zip"
 echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : opencode"
 SH
+  # 0.18.0 (#56) : « /remote » dans OpenCode (ou hibou-remote dans le terminal) : la dernière conversation du dossier part dans
+  # l’instance web de la personne. Commande OpenCode qui lance le script, puis se contente d’en recopier le résultat.
+  cat > "$1/remote.md" <<'MD'
+---
+description: Reprendre cette conversation dans ton espace Hibou (page web)
+---
+!`hibou-remote`
+
+Recopie seulement le message ci-dessus, mot pour mot, sans rien faire d'autre.
+MD
+  cat > "$1/hibou-remote.sh" <<'SH'
+#!/bin/sh
+# hibou-remote : envoie la dernière conversation OpenCode de ce dossier dans ton espace web Hibou (code.<domaine>).
+set -eu
+conf="$HOME/.config/opencode"
+cle=$(sed -n 's/.*"apiKey": *"\([^"]*\)".*/\1/p' "$conf/opencode.json" | head -n 1)
+url=$(sed -n 's/.*"baseURL": *"\([^"]*\)".*/\1/p' "$conf/opencode.json" | head -n 1)
+accueil=$(echo "$url" | sed 's#^https://llm-dev\.#https://accueil.#; s#/v1$##')
+id=$(opencode session list 2>/dev/null | sed -n 's/^\(ses_[A-Za-z0-9]*\).*/\1/p' | head -n 1)
+[ -n "$id" ] || { echo "Aucune conversation OpenCode dans ce dossier."; exit 1; }
+depot=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
+t=$(mktemp); opencode export "$id" > "$t" 2>/dev/null
+curl -sS --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" -H "X-Hibou-Depot: $depot" \
+  -H "Content-Type: application/json" --data-binary "@$t" "$accueil/remote"
+rm -f "$t"
+SH
+  cat > "$1/hibou-remote.ps1" <<'PS'
+# hibou-remote : envoie la derniere conversation OpenCode de ce dossier dans ton espace web Hibou (code.<domaine>).
+$ErrorActionPreference = 'Stop'
+$conf = Join-Path $env:USERPROFILE '.config\opencode'
+$o = (Get-Content (Join-Path $conf 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options
+$accueil = ($o.baseURL -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
+$id = (opencode session list 2>$null | Select-String -Pattern '^(ses_[A-Za-z0-9]+)' | Select-Object -First 1).Matches.Groups[1].Value
+if (-not $id) { Write-Host 'Aucune conversation OpenCode dans ce dossier.'; exit 1 }
+$racine = (git rev-parse --show-toplevel 2>$null); if (-not $racine) { $racine = (Get-Location).Path }
+$t = [IO.Path]::GetTempFileName()
+cmd /c "opencode export $id > `"$t`" 2>nul"
+$r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$accueil/remote" -InFile $t -ContentType 'application/json' `
+  -Headers @{ Authorization = "Bearer $($o.apiKey)"; 'X-Hibou-Depot' = (Split-Path $racine -Leaf) }
+Remove-Item $t -Force
+Write-Host ([Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()))
+PS
   cat > "$1/README.md" <<MD
 # OpenCode sur ton poste
 
@@ -7180,6 +7480,11 @@ OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à 
 3. Rouvre le terminal, va dans ton projet et lance \`opencode\`.
 
 L’installateur ajoute le certificat de Hibou, télécharge OpenCode depuis la page d’accueil de Hibou et pose ta configuration.
+Si VS Code ou un IDE JetBrains est installé, il y ajoute aussi l’extension **Continue**, branchée sur les mêmes modèles :
+chat dans le panneau Continue, et complétion en ligne pendant que tu tapes (modèle de complétion de Hibou).
+
+**Reprendre dans la page web** : dans OpenCode, tape \`/remote\` (ou \`hibou-remote\` dans le terminal). La dernière conversation
+du dossier apparaît dans ton espace https://code.<domaine>, titrée « (poste) … », dans le même dépôt s’il y est cloné.
 Ce dépôt est mis à jour par Hibou (nouvelle clé, nouveaux modèles) : télécharge-le de nouveau et relance l’installateur.
 MD
 }
@@ -7197,6 +7502,19 @@ modele_projet() {  # $1 bundle. N9 : dépôt modèle, tests à chaque pull reque
     outils_par_pr modele-projet "$b/amorces/modele-projet" "" || note "modele-projet : dépôt illisible, workflow non comparé."
   fi
   api PATCH /repos/hibou/modele-projet '{"template":true}' >/dev/null
+  # 0.18.0 (#64) : un modèle par langage, modele-projet plus un squelette avec un test qui passe.
+  local l t
+  for l in python node go; do
+    [[ -d "$b/amorces/modeles-langages/$l" ]] || continue
+    if ! api GET "/repos/hibou/modele-$l" >/dev/null 2>&1; then
+      api POST /orgs/hibou/repos "{\"name\":\"modele-$l\",\"auto_init\":true,\"default_branch\":\"main\",\"private\":true,\"description\":\"Modèle de projet $l : squelette et tests à chaque pull request\"}" >/dev/null
+      t=$(mktemp -d); cp -a "$b/amorces/modele-projet/." "$b/amorces/modeles-langages/$l/." "$t/"
+      amorcer "modele-$l" "$t"; rm -rf "$t"
+    else
+      outils_par_pr "modele-$l" "$b/amorces/modele-projet" "" || note "modele-$l : dépôt illisible, workflow non comparé."
+    fi
+    api PATCH "/repos/hibou/modele-$l" '{"template":true}' >/dev/null
+  done
 }
 runner_ci() {
   # N9 : runner séparé pour les tests des dépôts de code, dans l’image de l’agent de dev (Python, pytest, Node, git).
@@ -7501,6 +7819,7 @@ hibou|#6f42c1|À poser par l'équipe dev : l'agent Hibou traite le ticket et ouv
 hibou-en-cours|#d4a72c|L'agent Hibou travaille sur ce ticket
 hibou-fait|#2da44e|L'agent Hibou a ouvert une pull request à relire
 hibou-echec|#cf222e|L'agent Hibou n'a pas abouti : voir son commentaire
+hibou-questions|#0969da|L'agent Hibou attend des précisions : réponds dans le ticket puis repose « hibou »
 L
   install -d /usr/local/lib/hibou /var/lib/hibou/agent
   cat > /usr/local/lib/hibou/agent_etiquette.py <<'PYAG'
@@ -7587,7 +7906,7 @@ def mesurer(resultat, duree):
     c["duree_" + resultat] = c.get("duree_" + resultat, 0) + duree
     json.dump(c, open(f, "w"))
     lignes = ["# HELP hibou_agent_tickets_total Tickets traités par l'agent Hibou (étiquette « hibou »), par résultat"]
-    for r in ("fait", "echec", "refuse"):
+    for r in ("fait", "echec", "refuse", "questions"):
         lignes.append(f'hibou_agent_tickets_total{{resultat="{r}"}} {c.get(r, 0)}')
         lignes.append(f'hibou_agent_duree_secondes_total{{resultat="{r}"}} {c.get("duree_" + r, 0)}')
     lignes.append(f"hibou_agent_timestamp {int(time.time())}")
@@ -7604,6 +7923,53 @@ def oc(url, m, p, corps=None):
         return json.loads(d) if d else None
 
 
+def attendre(url, sid, t0):
+    """Attend que la session OpenCode soit au repos, en acceptant ses demandes de permission une fois."""
+    time.sleep(5)
+    while time.time() - t0 < DUREE:
+        for dm in oc(url, "GET", "/permission") or []:   # personne devant l'écran : ce qu'une personne accepterait, une fois
+            oc(url, "POST", f"/permission/{dm['id']}/reply", {"reply": "once"})
+        if (oc(url, "GET", "/session/status") or {}).get(sid, {}).get("type", "idle") == "idle":
+            return
+        time.sleep(5)
+
+
+def pr_du_ticket(depot, n):
+    for p in api("GET", f"/repos/{ORG}/{depot}/pulls?state=open&limit=50") or []:
+        if p["head"]["ref"].startswith(f"agent/{n}-") or re.search(rf"(?i)(close[sd]?|fix(e[sd])?|resolve[sd]?) #{n}\b", p.get("body") or ""):
+            return p
+    return None
+
+
+def ci(depot, sha, t0):
+    """(réussie, extrait du journal de la tâche en échec) ; (True, "") sans CI ou au bout du temps (#53)."""
+    base = f"/repos/{ORG}/{depot}/actions"
+    debut = time.time()
+    while time.time() - t0 < DUREE:
+        runs = (api("GET", f"{base}/runs?head_sha={sha}") or {}).get("workflow_runs") or []
+        if not runs and time.time() - debut > 90:
+            return True, ""
+        if runs and all(r.get("status") not in ("waiting", "running", "blocked", "queued", "pending", "unknown") for r in runs):
+            for r in runs:
+                for j in api("GET", f"{base}/runs/{r['id']}/jobs") or []:
+                    if j.get("status") in ("failure", "cancelled"):
+                        q = urllib.request.Request(f"{API}{base}/jobs/{j['id']}/logs", headers=H)
+                        with urllib.request.urlopen(q, timeout=60) as f:
+                            return False, f"{j.get('name', '?')} :\n" + f.read().decode(errors="replace")[-3000:]
+            return True, ""
+        time.sleep(15)
+    return True, ""
+
+
+def questions(texte):
+    """Questions de l'agent si le ticket est trop flou (ligne « QUESTIONS : »), sinon "". Fonction pure."""
+    m = re.search(r"(?ims)^\W*QUESTIONS\s*:\s*(.+)", texte or "")
+    return m.group(1).strip()[:1500] if m else ""
+
+
+assert questions("Je regarde.\nQUESTIONS : quel format ?\n- et la date ?") == "quel format ?\n- et la date ?" and questions("fini") == ""
+
+
 def traiter(t, ids):
     depot, n = t["repository"]["name"], t["number"]
     qui = demandeur(depot, n)
@@ -7612,7 +7978,7 @@ def traiter(t, ids):
         commenter(depot, n, f"L'étiquette « hibou » est réservée à l'équipe dev{f' (posée par @{qui})' if qui else ''} : je ne traite pas ce ticket.")
         mesurer("refuse", 0)
         return
-    poser(depot, n, ids, ["hibou-en-cours"], ["hibou", "hibou-fait", "hibou-echec"])
+    poser(depot, n, ids, ["hibou-en-cours"], ["hibou", "hibou-fait", "hibou-echec", "hibou-questions"])
     commenter(depot, n, f"Je m'en occupe, à la demande de @{qui}. Je reviens ici avec une pull request à relire.")
     t0, nom, travail = time.time(), f"hibou-agent-{depot}-{n}-{int(time.time())}", tempfile.mkdtemp(prefix="hibou-agent.")
     for d in ("espace", "etat"):
@@ -7639,17 +8005,30 @@ def traiter(t, ids):
                 time.sleep(2)
         sid = oc(url, "POST", "/session", {"title": f"Ticket {depot}#{n}"})["id"]
         corps = (t.get("body") or "").strip()[:4000]
+        # Échanges du ticket (réponses aux questions d'un passage précédent), sans les messages d'état de l'agent.
+        fil = "\n\n".join(f"@{(c.get('user') or {}).get('login', '?')} : {(c.get('body') or '').strip()[:1500]}"
+                           for c in (api("GET", f"/repos/{ORG}/{depot}/issues/{n}/comments") or [])[-10:]
+                           if not (c.get("body") or "").startswith(("Je m'en occupe", "Pull request ouverte", "Je n'ai pas abouti")))
         demande = (f"Dans le dépôt {ORG}/{depot}, traite le ticket n° {n} : « {t['title']} ».\n\n{corps}\n\n"
-                   f"Fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis une branche agent/{n}-<sujet>, le travail "
+                   + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "")
+                   + "Si la demande est trop floue pour être faite sans deviner, n'écris aucun code : réponds seulement par une ligne "
+                   "« QUESTIONS : » suivie de tes questions, courtes et numérotées.\n\n"
+                   f"Sinon fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis une branche agent/{n}-<sujet>, le travail "
                    f"avec ses tests, git add et git commit, puis forgejo-pr \"<titre>\" \"<description>\" (il ajoute « Closes #{n} »).")
         oc(url, "POST", f"/session/{sid}/prompt_async", {"parts": [{"type": "text", "text": demande}]})
-        time.sleep(5)
-        while time.time() - t0 < DUREE:
-            for dm in oc(url, "GET", "/permission") or []:   # personne devant l'écran : ce qu'une personne accepterait, une fois
-                oc(url, "POST", f"/permission/{dm['id']}/reply", {"reply": "once"})
-            if (oc(url, "GET", "/session/status") or {}).get(sid, {}).get("type", "idle") == "idle":
+        attendre(url, sid, t0)
+        # CI verte avant relecture (#53) : l'agent corrige sur la même branche, trois essais au plus.
+        for _ in range(3):
+            pr = pr_du_ticket(depot, n)
+            if not pr:
                 break
-            time.sleep(5)
+            ok, journal = ci(depot, pr["head"]["sha"], t0)
+            if ok:
+                break
+            oc(url, "POST", f"/session/{sid}/prompt_async", {"parts": [{"type": "text", "text":
+                "La CI de ta pull request échoue. Corrige sur la même branche, commite et fais git push "
+                "(pas de nouvelle pull request). Fin du journal :\n\n" + journal}]})
+            attendre(url, sid, t0)
         for m in oc(url, "GET", f"/session/{sid}/message") or []:
             for p in m.get("parts", []):
                 if p.get("type") == "text" and (m.get("info") or {}).get("role") == "assistant":
@@ -7660,10 +8039,13 @@ def traiter(t, ids):
         subprocess.run(["docker", "rm", "-f", nom], capture_output=True)
         shutil.rmtree(travail, ignore_errors=True)
     duree = int(time.time() - t0)
-    for p in api("GET", f"/repos/{ORG}/{depot}/pulls?state=open&limit=50") or []:
-        if p["head"]["ref"].startswith(f"agent/{n}-") or re.search(rf"(?i)(close[sd]?|fix(e[sd])?|resolve[sd]?) #{n}\b", p.get("body") or ""):
-            pr = p
-    if pr:
+    pr = pr_du_ticket(depot, n)
+    q = "" if pr else questions(dernier)
+    if q:
+        poser(depot, n, ids, ["hibou-questions"], ["hibou-en-cours"])
+        commenter(depot, n, f"Avant de commencer, j'ai besoin de précisions :\n\n{q}\n\nRéponds ici, puis repose l'étiquette « hibou ».")
+        mesurer("questions", duree)
+    elif pr:
         poser(depot, n, ids, ["hibou-fait"], ["hibou-en-cours"])
         commenter(depot, n, f"Pull request ouverte : {pr['html_url']} (en {duree_lisible(duree)}). À relire avant de fusionner ; "
                             f"le ticket se fermera à la fusion.")
@@ -9996,6 +10378,26 @@ assert d.fiche(txt) == {"failles": 2, "code": 0}, d.fiche(txt)
 print("dev et fiche : autotest réussi")
 PY
   rm -rf "$dp.dev.py" "$dp.fiche.py" "$dp.depot" "$dp.env"
+  # /remote (0.18.0, #56) : conversation reconnue, dossier du dépôt si cloné, titre marqué ; Continue (#52) : YAML valide.
+  sed -n "/^  cat > \/usr\/local\/lib\/hibou\/remote.py <<'PYREM'$/,/^PYREM$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.remote.py"
+  install -d "$dp.ws/alice/projet"
+  python3 -I - "$dp.remote.py" "$dp.ws" <<'PY' || erreur "/remote : conversation mal préparée."
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("r", sys.argv[1]); r = importlib.util.module_from_spec(s); s.loader.exec_module(r)
+c, d = r.preparer({"info": {"title": "Essai", "directory": "C:/x"}, "messages": []}, "alice", "projet", sys.argv[2])
+assert d == "/workspace/projet" and c["info"]["directory"] == d and c["info"]["title"] == "(poste) Essai", (c, d)
+assert r.preparer({"info": {}, "messages": []}, "alice", "../etc", sys.argv[2])[1] == "/workspace"
+assert r.preparer({"info": {}, "messages": []}, "alice", "absent", sys.argv[2])[1] == "/workspace"
+try:
+    r.preparer({"x": 1}, "alice", "projet", sys.argv[2]); raise SystemExit("conversation invalide acceptée")
+except ValueError:
+    pass
+print("remote : autotest réussi")
+PY
+  echo '{"provider":{"hibou":{"options":{"baseURL":"https://llm-dev.x/v1","apiKey":"k"},"models":{"m1":{}}}}}' > "$dp.oc.json"
+  continue_config "$dp.oc.json" | python3 -c 'import sys, yaml; m = yaml.safe_load(sys.stdin)["models"]; assert [x["roles"] for x in m] == [["chat", "edit", "apply"], ["autocomplete"]] and m[1]["model"] == "fim"' 2>/dev/null \
+    || ! python3 -c 'import yaml' 2>/dev/null || erreur "Configuration Continue : YAML invalide."
+  rm -rf "$dp.remote.py" "$dp.ws" "$dp.oc.json"
   # Recherche dans le code et les tickets (0.13.0) : mots utiles, classement, liens de l'outil du chat.
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/recherche.py <<'PYRECH'$/,/^PYRECH$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' \
     | HIBOU_AUTOTEST=1 python3 -I - || erreur "Recherche dans le code : mots ou classement incorrects."

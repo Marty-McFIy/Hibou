@@ -3,6 +3,10 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.19.0 — en cours
+Détail et preuves : `docs/journal-corrections.md` (N92 et suivants). Documentation et paquets.
+- **Âge maximal des pages** par dossier (`.revue-mois`) ou par page (`revue-mois:`), alerte et ticket « Pages à revoir » une fois dépassé (N92, #59).
+
 ## 0.18.0 — en cours
 Détail et preuves : `docs/journal-corrections.md` (N87 et suivants). Développement assisté.
 - **Modèles de projet** Python, Node et Go : squelette avec un test qui passe et CI comprise ; `forgejo-nouveau-depot <projet> go` (N87, #64).

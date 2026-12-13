@@ -2177,3 +2177,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - La base de failles OSV du bundle ne couvrait que PyPI et npm : `osv-scanner` hors ligne échouait sur un `go.mod`
   (« no offline version of the OSV database »). Base Go ajoutée (`OSV_ECOSYSTEMES`).
   Vérifié : dépôt Go neuf, job `securite` vert après ajout de la base (rouge avant).
+
+## 0.19.0
+
+### N92 — âge maximal par dossier, alerte sur les pages à revoir (#59)
+- L'inventaire vivant (ticket « Pages à revoir » dans hibou-docs) existait depuis 0.12.0 avec un âge unique (`REVUE_MOIS`).
+  Ajouté : un fichier `.revue-mois` (un nombre de mois) dans un dossier de `docs/` vaut pour ce dossier et ses sous-dossiers,
+  et l'en-tête `revue-mois:` d'une page l'emporte. `mois_max()` vérifiée par une assertion au chargement.
+- Alerte Prometheus `PagesARevoir` dès qu'une page est dans le ticket (métrique `hibou_pages_a_revoir`, déjà publiée).

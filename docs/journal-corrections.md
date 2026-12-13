@@ -1940,7 +1940,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Autotest : texte UTF-8 et Windows, chemins `..` et absolus, binaire, sous-archive, taille réelle bornée, trop de fichiers.
 - Reste : import en masse d’un `.zip` dans `hibou-import` ; essai au navigateur à l’essai.
 
-### N71 — Chartes graphiques d’entreprise dans les exports (#44, en cours)
+### N71 — Chartes graphiques d’entreprise dans les exports (#44)
 - Demande du propriétaire : sa charte complète (logos, couleurs, polices) appliquée à la demande aux exports Word, PDF et
   PowerPoint ; plusieurs chartes possibles ; l’interface garde Hibou.
 - Fait : `exporter_document` 0.5.0 lit `chartes/<nom>/charte.yaml` (couleurs principale, sombre, claire ; polices ; logo ;

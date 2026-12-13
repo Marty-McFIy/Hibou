@@ -3,10 +3,10 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## 0.16.0 — en cours
+## 0.16.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N70 et suivants). Paquets et fichiers.
 - **Archives .zip** jointes au chat : fichiers texte lus, le reste listé avec sa raison, garde-fous contre les archives piégées (N70, #42).
-- **Chartes d’entreprise** appliquées à la demande aux exports Word, PDF et PowerPoint (N71, #44, en cours).
+- **Chartes d’entreprise** appliquées à la demande aux exports Word, PDF et PowerPoint (N71, #44).
 - **Consignes** : les modèles savent que le réseau est isolé, plus de téléchargement proposé (N72, #46).
 - **Schémas Mermaid** rendus en images dans les exports Word, PDF et PowerPoint (N73, #45).
 - **Comptes** : plusieurs personnes ajoutées d’un coup depuis un fichier ou un CSV (N74).

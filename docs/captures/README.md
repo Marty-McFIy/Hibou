@@ -35,6 +35,7 @@ l’écran a changé : la liste ci-dessous donne la plus récente de chaque écr
 | Pull request avec l’avis du relecteur | [0.9.14/forge-pull-request.png](0.9.14/forge-pull-request.png) |
 | Fichiers de la pull request | [0.9.14/forge-pull-request-fichiers.png](0.9.14/forge-pull-request-fichiers.png) |
 | Site de documentation | [0.9.14/docs-page.png](0.9.14/docs-page.png) |
+| Fiche technique du dépôt (wiki, réécrite à chaque fusion) | [0.17.0/forge-fiche-technique.png](0.17.0/forge-fiche-technique.png) |
 
 ## Code, supervision, terminal
 
@@ -43,4 +44,5 @@ l’écran a changé : la liste ci-dessous donne la plus récente de chaque écr
 | Agent de code (OpenCode) | [0.9.12/opencode.png](0.9.12/opencode.png) |
 | Grafana, LLM en direct | [0.9.14/supervision-llm.png](0.9.14/supervision-llm.png) |
 | Grafana, usage par équipe | [0.15.0/supervision-usage.png](0.15.0/supervision-usage.png) |
+| Grafana, Dev : CI, PR en attente, analyses par dépôt | [0.17.0/supervision-dev.png](0.17.0/supervision-dev.png) |
 | Grafana, évaluation des modèles | [0.9.14/supervision-evaluation.png](0.9.14/supervision-evaluation.png) |

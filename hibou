@@ -5,14 +5,22 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.15.0"
+VERSION_HIBOU="0.16.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
+# 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
+# « hibou partager-bundle ». Sans lui, le bundle est le dossier du script, comme avant.
+BUNDLE="$ICI_HIBOU"
+if _p=$(cat /etc/pve/hibou-bundle 2>/dev/null) && [[ -n "$_p" && -f "$_p/config.env" ]]; then
+  BUNDLE="$_p"
+  [[ "$_p" == "$ICI_HIBOU" || ! -f "$ICI_HIBOU/secrets.chiffre" ]] || cmp -s "$_p/secrets.chiffre" "$ICI_HIBOU/secrets.chiffre" \
+    || echo "Attention : la copie locale $ICI_HIBOU diffère du bundle partagé $_p, qui sert par défaut." >&2
+fi
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
 # shellcheck disable=SC1091
 # Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=275 ./hibou …).
 _hibou_cmd=""; for _v in $(compgen -v HIBOU_); do _hibou_cmd+="$(declare -p "$_v");"; done
-[[ -f "$ICI_HIBOU/config.env" ]] && source "$ICI_HIBOU/config.env"
+[[ -f "$BUNDLE/config.env" ]] && source "$BUNDLE/config.env"
 eval "$_hibou_cmd"; unset _hibou_cmd
 
 # ─── Réglages (à relire avant chaque bundle) ────────────────────────────────
@@ -851,7 +859,7 @@ ecrire_config() {  # dossier
   local v
   { echo "# Réponses du menu Hibou $VERSION_HIBOU ($(date +%F)). Rien de secret ici."
     for v in DOMAINE RESEAU PASSERELLE PONT VLAN IP_FORGE IP_DOC IP_DEV IP_PVE_DOC IP_PVE_DEV IP_CLUSTER \
-             VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE \
+             VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
              PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER; do
@@ -861,6 +869,9 @@ ecrire_config() {  # dossier
   } > "$1/config.env"
 }
 
+verrou_bundle() {  # dossier : une seule commande d’écriture à la fois sur le bundle, même depuis deux hôtes (#43)
+  exec 9>>"$1/.verrou" && flock -w 900 9 || erreur "Le bundle est occupé par une autre commande (comptes, secrets…)." "Attends qu’elle finisse, puis relance."
+}
 chiffrer_secrets() {  # dossier phrase
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()   # comptes retirés par « hibou comptes » : bloqués dans Forgejo
   [[ -v HIBOU_AD_MDP ]] || HIBOU_AD_MDP=""      # mot de passe du compte de liaison à l’annuaire (« hibou annuaire »)
@@ -1013,6 +1024,10 @@ configurer_bundle() {  # dossier
   demander HIBOU_CPU_FORGE "Cœurs de forge" 8 '^[0-9]+$'
   note "doc et dev prennent toute la mémoire et tous les cœurs de leur hôte, moins 16 Go et 4 fils pour Proxmox (HIBOU_RAM_GPU, HIBOU_CPU_GPU pour moins)."
   demander HIBOU_STOCKAGE "Stockage Proxmox des disques (vide = celui qui a le plus de place)" "" '^[A-Za-z0-9_-]*$'
+  note "Paquets (miroirs pip, npm, conteneurs, registre) et copies de Forgejo : les plus gros fichiers de forge. Ils peuvent aller"
+  note "sur un second disque, sur un stockage Proxmox moins cher (HDD). Vide = sur le disque de forge."
+  demander HIBOU_STOCKAGE_DONNEES "Stockage Proxmox des paquets de forge (vide = disque de forge)" "${HIBOU_STOCKAGE_DONNEES:-}" '^[A-Za-z0-9_-]*$'
+  [[ -z "$HIBOU_STOCKAGE_DONNEES" ]] || demander HIBOU_DISQUE_DONNEES "Disque des paquets (Go)" "${HIBOU_DISQUE_DONNEES:-500}" '^[0-9]+$'
   note "Sauvegarde de forge obligatoire : comptes, dépôts, conversations, documentation, supervision."
   note "Choisis un stockage sur d’autres disques que la VM (Proxmox Backup Server, NFS, disque dédié)."
   demander HIBOU_STOCKAGE_SAUVEGARDE "Stockage Proxmox des sauvegardes de forge" "" '^[A-Za-z0-9_-]+$'
@@ -1954,11 +1969,10 @@ set -eu
 t="${1:?Usage : forgejo-pr <titre> <description>}"; d="${2:-}"
 b=$(git rev-parse --abbrev-ref HEAD)
 [ "$b" != main ] || { echo "Tu es sur main : crée d’abord une branche agent/<sujet>." >&2; exit 1; }
-p=$(basename "$(git rev-parse --show-toplevel)")
-# Jamais de pull request vide : un agent oublie parfois de commiter.
+p=$(git remote get-url origin | sed -E 's#\.git$##; s#.*/##')   # nom du dépôt dans Forgejo, pas celui du dossier
+# Fichiers suivis modifiés mais pas commités (un agent l’oublie souvent) : commités ici, avec le titre comme message (#47).
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  echo "Des fichiers modifiés ne sont pas commités. Fais : git add <fichiers> && git commit -m \"<message>\", puis relance forgejo-pr." >&2
-  git status --short --untracked-files=no >&2; exit 1
+  git commit -qam "$t" && echo "Modifications commitées : $t"
 fi
 git fetch -q origin main
 if [ "$(git rev-list --count origin/main..HEAD)" -eq 0 ]; then
@@ -1985,7 +1999,15 @@ git push -u origin "$b"
 Demandé par @$HIBOU_UTILISATEUR, via l'agent Hibou."
 jq -n --arg h "$b" --arg t "$t" --arg d "$d" '{head:$h, base:"main", title:$t, body:$d}' \
   | curl -fsS -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
-    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls" | jq -r '"Pull request ouverte : " + .html_url'
+    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls" > /tmp/forgejo-pr.json \
+  || { rm -f /tmp/forgejo-pr.json; echo "Forgejo a refusé la pull request (dépôt $FORGEJO_ORG/$p)." >&2; exit 1; }
+jq -r '"Pull request ouverte : " + .html_url' /tmp/forgejo-pr.json
+# Fusion programmée (#47) : elle se fait seule dès que la CI passe et qu’une personne approuve ; approuver suffit, en un clic.
+jq -n '{Do:"merge", merge_when_checks_succeed:true, delete_branch_after_merge:true}' \
+  | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
+    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls/$(jq -r .number /tmp/forgejo-pr.json)/merge" 2>/dev/null \
+  && echo "Fusion automatique programmée : elle aura lieu à l’approbation, CI verte." \
+  || echo "Fusion automatique non programmée : fusionne depuis la page de la pull request."
 SH
   cat > "$CTX/forgejo-tickets" <<'SH'
 #!/bin/sh
@@ -1997,6 +2019,19 @@ curl -fsS -H "Authorization: token $FORGEJO_TOKEN" "$FORGEJO_URL/api/v1/repos/$F
 SH
   chmod 755 "$CTX/forgejo-nouveau-depot" "$CTX/forgejo-pr" "$CTX/forgejo-tickets"
   construire opencode; rm -rf "$CTX"
+  # 0.16.0 : OpenCode pour les postes (Windows, Linux) avec son connecteur, servi par la page d’accueil ; aucun secret dedans.
+  local kp="$SORTIE/extra/postes" os
+  if [[ "$(cat "$kp/version" 2>/dev/null)" != "$OPENCODE_VERSION" ]]; then
+    CTX="$(mktemp -d)"; chmod 777 "$CTX"
+    docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$CTX:/k" -w /k node:22-bookworm-slim sh -c \
+      "npm pack -q opencode-windows-x64@$OPENCODE_VERSION opencode-linux-x64@$OPENCODE_VERSION >/dev/null && mkdir cache && cd cache && npm install -q --no-audit --no-fund @ai-sdk/openai-compatible >/dev/null" \
+      || erreur "OpenCode pour les postes non téléchargé." "Vérifie l’accès à registry.npmjs.org, puis relance."
+    for os in windows linux; do install -d "$CTX/$os"; tar xzf "$CTX"/opencode-$os-x64-*.tgz -C "$CTX/$os" --strip-components=2 package/bin; cp -a "$CTX/cache" "$CTX/$os/"; done
+    rm -rf "$kp"; install -d "$kp"
+    (cd "$CTX/windows" && python3 -m zipfile -c "$kp/opencode-windows-x64.zip" opencode.exe cache)
+    tar czf "$kp/opencode-linux-x64.tar.gz" -C "$CTX/linux" opencode cache
+    echo "$OPENCODE_VERSION" > "$kp/version"; rm -rf "$CTX"
+  fi
   note "docs-builder (construite localement)"
   CTX="$(mktemp -d)"
   cat > "$CTX/Dockerfile" <<'EOF'
@@ -2476,7 +2511,7 @@ etat_verification() {  # « chemin<TAB>empreinte attendue<TAB>taille<TAB>date à
     <(sed 's/^[0-9a-f]\{64\}  //' SHA256SUMS | tr '\n' '\0' | xargs -0 stat -c '%n	%s	%.9Y' 2>/dev/null || true) SHA256SUMS | LC_ALL=C sort)
 }
 verifier() {
-  local b="${1:-$ICI_HIBOU}" mode="${2:-rapide}"
+  local b="${1:-$BUNDLE}" mode="${2:-rapide}"
   [[ -f "$b/SHA256SUMS" ]] || erreur "Je ne trouve pas SHA256SUMS dans $b." "Indique le dossier du bundle : hibou verifier /chemin/du/bundle"
   etape "Vérification des empreintes"
   [[ -f "$b/.partiel" ]] || controler_signature "$(cd "$b" && pwd)"   # copie partielle dans une VM : contrôlée sur l’hôte
@@ -3087,6 +3122,19 @@ attendre_ssh() {
   erreur "La VM $1 ne répond pas en SSH après 6 minutes." "Ouvre sa console dans Proxmox (compte hibou) et regarde « cloud-init status --long »."
 }
 
+# 0.16.0 : second disque de forge pour les paquets et les copies, sur HIBOU_STOCKAGE_DONNEES (souvent un HDD). Ajouté à chaud,
+# inclus dans les sauvegardes et les instantanés de la VM. Jamais retiré ni réduit ici.
+disque_donnees_vm() {
+  [[ -n "${HIBOU_STOCKAGE_DONNEES:-}" ]] || return 0
+  local id="$HIBOU_VMID_FORGE" st="$HIBOU_STOCKAGE_DONNEES" fmt=""
+  qm config "$id" 2>/dev/null | grep -q '^scsi1:' && return 0
+  pvesm status --storage "$st" --content images >/dev/null 2>&1 \
+    || erreur "Le stockage $st n’existe pas ou n’accepte pas les disques de VM." "Datacenter > Storage : contenu « Disk image », ou vide HIBOU_STOCKAGE_DONNEES."
+  [[ "$(pvesm status 2>/dev/null | awk -v s="$st" '$1 == s {print $2}')" =~ ^(dir|nfs|cifs|glusterfs|cephfs)$ ]] && fmt=",format=qcow2"
+  qm set "$id" --scsi1 "$st:${HIBOU_DISQUE_DONNEES:-500},discard=on,iothread=1$fmt" >/dev/null
+  fait "Disque des paquets de forge : ${HIBOU_DISQUE_DONNEES:-500} Go sur $st."
+}
+
 creer_vm() {  # rôle bundle
   local role="$1" b="$2" id ip nom st mem coeurs sockets disque
   id="HIBOU_VMID_${role^^}"; id="${!id}"; ip="HIBOU_IP_${role^^}"; ip="${!ip}"; nom="hibou-$role"
@@ -3210,6 +3258,7 @@ copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a ch
     [[ "$role" == forge && -d "$b/modeles" ]] && (cd "$b" && find modeles -type f)
     [[ "$role" == forge && -f "$b/securite/INDEX.tsv" ]] && (cd "$b" && find securite -type f)
     [[ "$role" == forge && -d "$b/extra/osv" ]] && (cd "$b" && find extra/osv -type f)   # 0.13.0 : CI de sécurité hors ligne
+    [[ "$role" == forge && -d "$b/extra/postes" ]] && (cd "$b" && find extra/postes -type f)   # 0.16.0 : OpenCode des postes
   } > "$liste"
   etape "Copie du bundle $role vers la VM"
   # Modèles retirés du profil : effacés de la copie dans la VM, le reste n’est pas retransféré.
@@ -3328,7 +3377,7 @@ U
 # Sur l’hôte de forge : essai de restauration tout de suite (même essai que la minuterie mensuelle).
 essai_restauration() {  # [bundle]
   exiger_root
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox de forge."
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
@@ -3427,13 +3476,14 @@ U
 hors_cluster() {  # [bundle] [retirer]
   { set +x; } 2>/dev/null
   exiger_root
-  local b="$ICI_HIBOU"
+  local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
   b="$(cd "$b" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé forge."
   exiger_cmd proxmox-backup-client "Il est livré avec Proxmox VE (paquet proxmox-backup-client)."
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  verrou_bundle "$b"
   secrets "$b"
   [[ -v HIBOU_PBS_SECRET ]] || HIBOU_PBS_SECRET=""
   [[ -v HIBOU_PBS_CLE ]] || HIBOU_PBS_CLE=""
@@ -3499,7 +3549,7 @@ hors_cluster() {  # [bundle] [retirer]
 reconstruire() {  # [bundle] ; instantané le plus récent au menu, ou HIBOU_INSTANTANE_PBS=host/hibou-forge/<date>
   { set +x; } 2>/dev/null
   exiger_root
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui portera forge."
   exiger_cmd proxmox-backup-client "Il est livré avec Proxmox VE (paquet proxmox-backup-client)."
   # shellcheck disable=SC1091
@@ -3676,9 +3726,11 @@ sur_proxmox() {  # rôle bundle
     instantane_avant_maj "$role" "$(v=HIBOU_VMID_${role^^}; echo "${!v}")"
     qm set "$(v=HIBOU_VMID_${role^^}; echo "${!v}")" --agent enabled=1,fstrim_cloned_disks=1 >/dev/null   # pris en compte au prochain démarrage
     [[ "$role" == forge ]] || { gpu_vfio; cartes_vm "$role"; }
+    [[ "$role" != forge ]] || disque_donnees_vm
   else
     if ! saute hote; then preparer_hote "$b" "$role"; [[ "$role" == forge ]] || { etape "Cartes NVIDIA pour la VM"; gpu_vfio; }; fi
     if ! saute vm; then ssh-keygen -R "$ip" -f /root/.ssh/hibou_known_hosts >/dev/null 2>&1 || true; creer_vm "$role" "$b"; fi
+    [[ "$role" != forge ]] || disque_donnees_vm
   fi
   etape "Attente de la VM ($ip)"; attendre_ssh "$ip"; fait "La VM répond."
   saute copie || copier_vers_vm "$role" "$b" "$ip"
@@ -3756,7 +3808,7 @@ revenir() {  # rôle [bundle]
   exiger_root
   local role="${1:-}" b id ip quand r
   [[ "$role" =~ ^(forge|doc|dev)$ ]] || erreur "Précise la VM : forge, doc ou dev." "Exemple : hibou revenir forge"
-  b="$(cd "${2:-$ICI_HIBOU}" && pwd)"
+  b="$(cd "${2:-$BUNDLE}" && pwd)"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   id="HIBOU_VMID_${role^^}"; id="${!id}"; ip="HIBOU_IP_${role^^}"; ip="${!ip}"
@@ -3786,7 +3838,7 @@ restaurer() {  # [forge] [bundle] ; sauvegarde au menu (la plus récente par dé
   [[ "${1:-forge}" == forge ]] || erreur "Seule la VM forge a des sauvegardes : doc et dev se réinstallent depuis le bundle." "hibou installer doc (ou dev)"
   [[ "${1:-}" != forge ]] || shift
   local b id st noeud liste=() libelles=() l c vol quand r
-  b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  b="$(cd "${1:-$BUNDLE}" && pwd)"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   id=$HIBOU_VMID_FORGE; st=${HIBOU_STOCKAGE_SAUVEGARDE:-}
@@ -3909,7 +3961,7 @@ config_llama_swap() {  # rôle
         # en boucle (mesuré : 41 000 tokens de raisonnement) garde l’unique place du serveur jusqu’à remplir le contexte, file bloquée.
         base+=" -ngl 99 $split -c $ctx -n $(( ctx >= 131072 ? 32768 : ctx / 4 )) -np 1 -fa on -ctk q8_0 -ctv q8_0 --jinja $args"
         # Cartes désignées par UUID, dans l’ordre de nvidia-smi (celui de --tensor-split) : sans cela CUDA les renumérote, la plus
-        # rapide d’abord, et les parts tombent sur la mauvaise carte (carte de 4 Go + 2 cartes de 8 Go : 8 Go demandés à l’carte de 4 Go, mémoire saturée).
+        # rapide d’abord, et les parts tombent sur la mauvaise carte (carte de 4 Go + 2 cartes de 8 Go : 8 Go demandés à la carte de 4 Go, mémoire saturée).
         [[ -n "${UUID_RAG:-}" ]] || (( NB_LLM > 1 )) && cartes="$UUID_LLM"
       fi
       printf '  %s:\n    cmd: %s\n    ttl: 0\n' "$alias" "${base% }"
@@ -4477,6 +4529,39 @@ EOF
   fait "Sauvegarde de Forgejo chaque nuit à 2 h dans /srv/forgejo/data/sauvegardes (14 jours)."
 }
 
+# 0.16.0 : dans forge, le second disque (étiquette hibou-donnees) porte les paquets et les copies de Forgejo, montés à leur place.
+# Données déjà là : recopiées puis effacées seulement si la copie a réussi.
+donnees_forge() {
+  [[ -n "${HIBOU_STOCKAGE_DONNEES:-}" ]] || return 0
+  local dev racine d s arrete=""
+  if ! blkid -L hibou-donnees >/dev/null 2>&1; then
+    racine=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" | head -1)
+    for d in $(lsblk -dpno NAME,TYPE | awk '$2 == "disk" {print $1}'); do
+      [[ "${d##*/}" != "$racine" && "$(lsblk -no NAME "$d" | wc -l)" -eq 1 && -z "$(blkid -o value -s TYPE "$d" 2>/dev/null)" ]] && { dev=$d; break; }
+    done
+    [[ -n "${dev:-}" ]] || { note "Disque des paquets pas encore visible : relance « hibou mettre-a-jour forge »."; return 0; }
+    mkfs.ext4 -q -L hibou-donnees "$dev"
+  fi
+  install -d /srv/donnees
+  grep -q '^LABEL=hibou-donnees ' /etc/fstab || echo 'LABEL=hibou-donnees /srv/donnees ext4 defaults,nofail 0 2' >> /etc/fstab
+  mountpoint -q /srv/donnees || mount /srv/donnees
+  for s in gitea/packages sauvegardes; do
+    mountpoint -q "/srv/forgejo/data/$s" && continue
+    install -d -o 1000 -g 1000 -m 750 "/srv/donnees/${s#gitea/}" "/srv/forgejo/data/$s"
+    if [[ -n "$(ls -A "/srv/forgejo/data/$s")" ]]; then
+      [[ -n "$arrete" ]] || { (cd /srv/forgejo && docker compose stop forgejo >/dev/null 2>&1) || true; arrete=1; }
+      rsync -a "/srv/forgejo/data/$s/" "/srv/donnees/${s#gitea/}/" \
+        || erreur "Copie de /srv/forgejo/data/$s vers le disque des paquets échouée : rien n’est effacé." "Vérifie la place (df -h /srv/donnees), puis relance."
+      find "/srv/forgejo/data/$s" -mindepth 1 -delete
+    fi
+    grep -q " /srv/forgejo/data/$s " /etc/fstab \
+      || echo "/srv/donnees/${s#gitea/} /srv/forgejo/data/$s none bind,nofail,x-systemd.requires-mounts-for=/srv/donnees 0 0" >> /etc/fstab
+    mount "/srv/forgejo/data/$s"
+  done
+  [[ -z "$arrete" ]] || (cd /srv/forgejo && docker compose start forgejo >/dev/null 2>&1) || true
+  fait "Paquets et copies de Forgejo sur le disque des paquets ($(df -h --output=avail /srv/donnees | tail -1 | tr -d ' ') libres)."
+}
+
 installer_forge() {
   local b="$1" montages_avant=""
   [[ "${HIBOU_PHASE:-}" == owui ]] || clavier_vm
@@ -4522,6 +4607,7 @@ installer_forge() {
   fait "Docker installé, DNS et serveur d’heure actifs sur $HIBOU_IP_FORGE."
   fi
   journaux_docker
+  donnees_forge
   saute images || { etape "Images"; charger_images "$b" forge; }
   if ! saute config; then
   etape "Forgejo, registre, applications"
@@ -4706,6 +4792,27 @@ $(routes_opencode)
 $(for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; printf 'llm-%s.%s {\n\timport hibou\n\treverse_proxy %s:8080\n}\n' "$r" "$DOMAINE" "${!ip}"; done)
 EOF
   annuaire_fichiers
+  # Schémas Mermaid des exports (0.16.0, #45) : POST du source → PNG, par le mermaid-cli de docs-builder. Réseau interne seulement.
+  cat > /srv/hibou/rendu-schemas.py <<'PYR'
+import http.server, os, subprocess, tempfile
+class R(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if self.path != "/png" or not 0 < n <= 200_000:
+            self.send_error(400); return
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/s.mmd", "wb").write(self.rfile.read(n))
+            r = subprocess.run(["mmdc", "-p", "/etc/puppeteer.json", "-i", f"{d}/s.mmd", "-o", f"{d}/s.png", "-s", "2", "-b", "white"],
+                               capture_output=True, timeout=60)
+            if r.returncode or not os.path.exists(f"{d}/s.png"):
+                self.send_error(422, r.stderr.decode(errors="replace")[-300:].replace("\n", " ")); return
+            png = open(f"{d}/s.png", "rb").read()
+        self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Content-Length", str(len(png)))
+        self.end_headers(); self.wfile.write(png)
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(("0.0.0.0", 8090), R).serve_forever()
+PYR
+  chmod 644 /srv/hibou/rendu-schemas.py
   cat > /srv/forgejo/compose.yaml <<EOF
 name: hibou-forge
 services:
@@ -4816,6 +4923,13 @@ $(services_opencode)
       OAUTH2_PROXY_FOOTER: "-"
       SSL_CERT_FILE: /etc/hibou/ca-bundle.crt
     volumes: ["/srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro", "/srv/hibou/charte/commun/logos/symbole-sur-nuit.svg:/etc/hibou/logo.svg:ro"]
+  rendu-schemas:
+    image: hibou/docs-builder:actuel
+    profiles: [apps]
+    restart: unless-stopped
+    user: "1000:1000"
+    command: [python3, /rendu.py]
+    volumes: ["/srv/hibou/rendu-schemas.py:/rendu.py:ro"]
   relecteur:
     image: hibou/relecteur:actuel
     profiles: [apps]
@@ -4925,6 +5039,7 @@ EOF
       etape "Comptes des personnes"
       comptes_forgejo
       fichier_acces
+      postes_opencode
       if composant relecteur; then relecteur_llm; else retirer_webhook_relecteur; fi
       # Ajouts 0.10.0 sur une forge déjà installée (idempotents) : modèle de projet, runner des tests, relecture qui lit les Actions,
       # page d’accueil, comptes créés dans Forgejo. runner-ci n’est démarré (profil ci du .env) qu’une fois enregistré.
@@ -4948,6 +5063,7 @@ EOF
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
   minuterie documentation hibou-import import_documents_installer
+  minuterie chat hibou-chartes chartes_installer
   minuterie documentation hibou-questions questions_frequentes_installer
   # Alerte → procédure : message de chaque règle d'alerte, lu par la page docs/alertes/ (servi par Caddy, /alertes.json).
   if [[ -f /srv/supervision/prometheus/regles.yml ]]; then
@@ -4975,7 +5091,7 @@ PYA
 
 # Paquets du bundle publiés dans Forgejo (organisation hibou), depuis l’image hibou/miroir.
 importer_miroir() {  # bundle [forcer]
-  local b="${1:-$ICI_HIBOU}" ok=1 empreinte
+  local b="${1:-$BUNDLE}" ok=1 empreinte
   [[ -d "$b/mirror" ]] || { [[ "${HIBOU_MIROIR:-0}" == 1 ]] && note "Pas de dossier mirror dans le bundle : miroir sauté."; return 0; }
   exiger_root; secrets "$b"
   etape "Miroir de dépendances vers Forgejo"
@@ -5005,6 +5121,12 @@ importer_miroir() {  # bundle [forcer]
     install -d /srv/hibou/etat; printf '%s' "$empreinte" > /srv/hibou/etat/miroir.empreinte
     fait "Paquets publiés dans Forgejo : https://forge.$DOMAINE/hibou/-/packages"
   fi
+}
+
+# Réseau isolé (0.16.0, #46) : même règle pour le chat, Hibou · Code et OpenCode. Les modèles proposaient de télécharger
+# des logiciels (PuTTY, paquets depuis Internet) : impossible ici, et une fausse piste pour la personne.
+hors_ligne_consigne() {
+  echo "Le réseau de l’équipe est isolé d’Internet, c’est voulu. Ne propose jamais de télécharger quoi que ce soit (logiciel, paquet, image, mise à jour, modèle), ni d’ouvrir un site Internet, et ne donne aucun lien externe. Utilise ce qui existe ici : les outils déjà installés sur les postes et les serveurs (Windows 10 et 11 ont le client OpenSSH intégré : ssh, scp et sftp se lancent directement dans PowerShell, sans WSL ni autre logiciel ; ne recommande que des outils déjà présents), les miroirs pip, npm et conteneurs de Forgejo (https://forge.$DOMAINE), la documentation interne. Si rien ne convient, dis que l’administrateur peut faire entrer l’outil par le bundle hors ligne, sans proposer de lien. Tutoie toujours la personne : « tu », « ton », « ouvre », « lance », jamais « vous », « votre », « ouvrez » ni « lancez », même dans les étapes et les exemples."
 }
 
 consignes_agent() {  # AGENTS.md global d’OpenCode : ton de la charte et circuit Forgejo
@@ -5040,6 +5162,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 - Donne l'adresse de la pull request à la fin. Une personne la relit et la fusionne.
 
 ## Hors ligne
+- $(hors_ligne_consigne)
 - Internet n'existe pas ici : pypi.org, npmjs.com, github.com et opencode.ai ne répondent pas. N'essaie pas.
 - pip et npm passent déjà par le miroir de Forgejo (\$PIP_INDEX_URL, ~/.npmrc). Un paquet absent du miroir : dis-le, ne contourne pas.
 - pytest est déjà installé dans le système : \`python3 -m pytest\`.
@@ -6074,14 +6197,14 @@ R
 audit_commande() {
   case "${1:-}" in
     installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
-    hors-cluster|reconstruire|appliquer|essai-restauration) ;;
+    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets) ;;
     *) return 0 ;;
   esac
   local ligne ip
   ligne=$(jq -nc --arg t "$(date -Iseconds)" --arg q "${SUDO_USER:-${USER:-root}}@$(hostname -s)" --arg a "hibou $1" --arg o "${*:2}" \
     '{t: $t, source: "hibou", qui: $q, action: $a, objet: ($o | .[0:120]), adresse: ""}' 2>/dev/null) || return 0
   if [[ -d /srv/hibou/audit ]]; then printf '%s\n' "$ligne" >> /srv/hibou/audit/entree.jsonl 2>/dev/null || true; return 0; fi
-  ip=$(sed -n 's/^HIBOU_IP_FORGE=//p' "$ICI_HIBOU/config.env" 2>/dev/null | tr -d '"' | head -1)
+  ip=$(sed -n 's/^HIBOU_IP_FORGE=//p' "$BUNDLE/config.env" 2>/dev/null | tr -d '"' | head -1)
   [[ -n "$ip" && -f /root/.ssh/hibou_ed25519 ]] || return 0
   ( printf '%s\n' "$ligne" | timeout 10 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=5 \
       -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts -T "hibou@$ip" 'sudo tee -a /srv/hibou/audit/entree.jsonl >/dev/null' \
@@ -6129,7 +6252,7 @@ U
 }
 
 conformite() {  # [dossier] [--pdf]
-  local b="$ICI_HIBOU" pdf=0 a f
+  local b="$BUNDLE" pdf=0 a f
   for a in "$@"; do case "$a" in --pdf) pdf=1 ;; *) b="$a" ;; esac; done
   b="$(cd "$b" && pwd)"; source "$b/config.env"
   ssh_vm "$HIBOU_IP_FORGE" 'test -x /usr/local/bin/hibou-conformite' \
@@ -6147,7 +6270,7 @@ conformite() {  # [dossier] [--pdf]
 
 supervision_evaluation() {
   install -d /usr/local/lib/hibou
-  rsync -a "$ICI_HIBOU/hibou" "$ICI_HIBOU/config.env" /usr/local/lib/hibou/
+  rsync -a "$ICI_HIBOU/hibou" "$BUNDLE/config.env" /usr/local/lib/hibou/
   rsync -a --exclude resultats "$ICI_HIBOU/amorces/hibou-eval" /usr/local/lib/hibou/amorces/
   cat > /etc/systemd/system/hibou-eval.service <<'EOF'
 [Unit]
@@ -6212,7 +6335,7 @@ EOF
 
 # Évalue les modèles d’un serveur avec hibou-eval, depuis forge (code exécuté dans un conteneur sans réseau).
 evaluer() {  # doc|dev|tout [dossier] — serveurs déployés seulement
-  local quoi="${1:-tout}" b="${2:-$ICI_HIBOU}" role n ligne alias motifs args ip vision familles modeles
+  local quoi="${1:-tout}" b="${2:-$BUNDLE}" role n ligne alias motifs args ip vision familles modeles
   [[ -r /srv/hibou/secrets/cle-eval ]] || erreur "Je ne trouve pas la clé d’évaluation." "Lance cette commande sur forge, en root, une fois forge installée."
   [[ "$quoi" =~ ^(doc|dev|tout)$ ]] || erreur "Serveur inconnu : $quoi." "Choisis doc, dev ou tout."
   local travail=/srv/hibou/eval
@@ -6740,11 +6863,105 @@ fichier_acces() {
     echo "  npm  : npm config set registry https://forge.$DOMAINE/api/packages/hibou/npm/"
     echo "         npm config set //forge.$DOMAINE/api/packages/hibou/npm/:_authToken <jeton>"
     echo "  docker login forge.$DOMAINE ; docker pull forge.$DOMAINE/hibou/<image>:<tag>"
+    echo "  fichiers (registre generic, tout format) : curl -u <compte>:<jeton> -T <fichier> https://forge.$DOMAINE/api/packages/<propriétaire>/generic/<nom>/<version>/<fichier>"
     echo; echo "Proxmox : « hibou installer » déclare Forgejo sur chaque hôte. À la main :"
     echo "  pveum realm add forgejo --type openid --issuer-url https://forge.$DOMAINE --client-id $pid --client-key $psec --username-claim username --autocreate 1"
   } > "$acces"
   umask 022
   fait "Clés d’API et commande Proxmox dans $acces (lisible par root seulement)."
+}
+
+# 0.16.0 : OpenCode sur les postes. Le logiciel est sur la page d’accueil (sans secret) ; chaque personne de l’équipe dev a,
+# dans Forgejo, un dépôt privé poste-opencode : sa configuration (clé comprise), le certificat et les installateurs.
+postes_opencode() {
+  local d=/srv/hibou/charte/caddy/accueil/postes nom mail k tmp
+  deploie dev || return 0
+  if [[ -d "$ICI_HIBOU/extra/postes" ]]; then install -d "$d"; rsync -a --delete "$ICI_HIBOU/extra/postes/" "$d/"; chmod -R a+rX "$d"; fi
+  [[ -f "$d/version" ]] || { note "OpenCode pour les postes absent du bundle : dépôts poste-opencode non créés."; return 0; }
+  while read -r nom <&3; do   # toutes les instances : bundle, Forgejo et annuaire
+    [[ -f "/srv/hibou/opencode/$nom.json" ]] || continue
+    api GET "/repos/$nom/poste-opencode" >/dev/null 2>&1 \
+      || api POST "/admin/users/$nom/repos" '{"name":"poste-opencode","private":true,"auto_init":true,"default_branch":"main","description":"OpenCode sur ton poste, branché sur Hibou"}' >/dev/null \
+      || { note "$nom : dépôt poste-opencode non créé."; continue; }
+    tmp=$(mktemp -d)
+    if git_auth clone -q "http://127.0.0.1:3000/$nom/poste-opencode.git" "$tmp/d"; then
+      # Adresse publique du serveur dev (le poste ne voit pas son IP interne) ; le thème de Hibou n’existe pas sur le poste.
+      jq --arg u "https://llm-dev.$DOMAINE/v1" '.provider.hibou.options.baseURL = $u | del(.theme)' "/srv/hibou/opencode/$nom.json" > "$tmp/d/opencode.json"
+      cp /srv/hibou/hibou-ca.crt "$tmp/d/hibou-ca.crt"
+      poste_fichiers "$tmp/d" "$(cat "$d/version")"
+      (cd "$tmp/d" && git add -A && { git diff --cached --quiet \
+        || { git -c user.name=Hibou -c user.email="hibou@$DOMAINE" commit -qm "Configuration Hibou $VERSION_HIBOU" && git_auth push -q origin HEAD:main; }; }) \
+        || note "$nom : dépôt poste-opencode non mis à jour."
+    else note "$nom : dépôt poste-opencode illisible."; fi
+    rm -rf "$tmp"
+  done 3< <(find /srv/hibou/opencode -maxdepth 1 -type f -name '*.json' -printf '%f\n' | sed 's/\.json$//')   # git et curl lisent l’entrée standard
+  fait "OpenCode pour les postes : dépôt privé poste-opencode de chaque personne de l’équipe dev, « Télécharger ZIP »."
+}
+poste_fichiers() {  # dossier version : installateurs (ASCII pour Windows PowerShell 5) et mode d’emploi
+  cat > "$1/installer-windows.ps1" <<'PS'
+# Installe OpenCode branche sur Hibou (sans Internet). Dans le dossier dezippe :
+#   clic droit > Executer avec PowerShell, ou : powershell -ExecutionPolicy Bypass -File .\installer-windows.ps1
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ici = $PSScriptRoot
+$url = (Get-Content (Join-Path $ici 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options.baseURL
+$accueil = ($url -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
+$conf = Join-Path $env:USERPROFILE '.config\opencode'
+New-Item -ItemType Directory -Force $conf | Out-Null
+# 1. Certificat de Hibou : Windows (magasin de l'utilisateur) et OpenCode
+$ca = Join-Path $conf 'hibou-ca.crt'
+Copy-Item (Join-Path $ici 'hibou-ca.crt') $ca -Force
+Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+[Environment]::SetEnvironmentVariable('NODE_EXTRA_CA_CERTS', $ca, 'User')
+# 2. OpenCode et son connecteur, depuis la page d'accueil de Hibou
+$zip = Join-Path $env:TEMP 'opencode-windows-x64.zip'
+$tmp = Join-Path $env:TEMP 'opencode-hibou'
+Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/opencode-windows-x64.zip" -OutFile $zip
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+Expand-Archive $zip $tmp
+$bin = Join-Path $env:LOCALAPPDATA 'Programs\opencode'
+New-Item -ItemType Directory -Force $bin | Out-Null
+Copy-Item (Join-Path $tmp 'opencode.exe') $bin -Force
+$cache = Join-Path $env:USERPROFILE '.cache\opencode'
+New-Item -ItemType Directory -Force $cache | Out-Null
+Copy-Item (Join-Path $tmp 'cache\*') $cache -Recurse -Force
+$path = [Environment]::GetEnvironmentVariable('Path', 'User')
+if ($path -notlike "*$bin*") { [Environment]::SetEnvironmentVariable('Path', "$path;$bin", 'User') }
+# 3. Ta configuration (ta cle personnelle, les modeles du serveur dev)
+Copy-Item (Join-Path $ici 'opencode.json') (Join-Path $conf 'opencode.json') -Force
+Remove-Item $zip, $tmp -Recurse -Force
+Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : opencode'
+PS
+  cat > "$1/installer-linux.sh" <<'SH'
+#!/bin/sh
+# Installe OpenCode branché sur Hibou (sans Internet). Dans le dossier dézippé : sh installer-linux.sh
+set -eu
+ici=$(cd "$(dirname "$0")" && pwd)
+url=$(sed -n 's/.*"baseURL": *"\([^"]*\)".*/\1/p' "$ici/opencode.json" | head -n 1)
+accueil=$(echo "$url" | sed 's#^https://llm-dev\.#https://accueil.#; s#/v1$##')
+conf="$HOME/.config/opencode"; t=$(mktemp -d)
+mkdir -p "$conf" "$HOME/.cache/opencode" "$HOME/.local/bin"
+cp "$ici/hibou-ca.crt" "$conf/hibou-ca.crt"
+curl -fsS --cacert "$conf/hibou-ca.crt" "$accueil/postes/opencode-linux-x64.tar.gz" | tar xz -C "$t"
+install -m 755 "$t/opencode" "$HOME/.local/bin/opencode"
+cp -a "$t/cache/." "$HOME/.cache/opencode/"
+cp "$ici/opencode.json" "$conf/opencode.json"
+rm -rf "$t"
+grep -q NODE_EXTRA_CA_CERTS "$HOME/.profile" 2>/dev/null || echo "export NODE_EXTRA_CA_CERTS=\"$conf/hibou-ca.crt\"" >> "$HOME/.profile"
+echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : opencode"
+SH
+  cat > "$1/README.md" <<MD
+# OpenCode sur ton poste
+
+OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à toi seul : il contient ta clé personnelle, ne le partage pas.
+
+1. En haut de cette page : **Code**, puis **Télécharger ZIP**. Dézippe.
+2. Windows : clic droit sur \`installer-windows.ps1\`, « Exécuter avec PowerShell ». Linux : \`sh installer-linux.sh\`.
+3. Rouvre le terminal, va dans ton projet et lance \`opencode\`.
+
+L’installateur ajoute le certificat de Hibou, télécharge OpenCode depuis la page d’accueil de Hibou et pose ta configuration.
+Ce dépôt est mis à jour par Hibou (nouvelle clé, nouveaux modèles) : télécharge-le de nouveau et relance l’installateur.
+MD
 }
 
 equipe_id() { api GET "/orgs/hibou/teams/search?q=$1" | jq -r --arg n "$1" '.data[] | select(.name==$n) | .id'; }
@@ -7581,6 +7798,70 @@ PYRECH
   fait "Recherche dans le code et les tickets pour l'assistant du chat."
 }
 
+chartes_installer() {  # 0.16.0 (#44) : dépôt hibou-chartes → /srv/hibou/modeles/chartes, lu par les exports
+  composant chat || return 0
+  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
+  [[ -f "$env" ]] || { note "Chartes : jeton de rédaction absent (inventaire vivant non installé)."; return 0; }
+  if ! api GET /repos/hibou/hibou-chartes >/dev/null 2>&1; then
+    api POST /orgs/hibou/repos '{"name":"hibou-chartes","private":true,"auto_init":true,"default_branch":"main","description":"Chartes graphiques de l’entreprise, appliquées à la demande aux exports Word, PDF et PowerPoint."}' >/dev/null \
+      || { note "Chartes : dépôt hibou-chartes non créé."; return 0; }
+    local lis sha; lis=$(base64 -w0 <<'MD'
+# Chartes graphiques
+
+Un dossier par charte, avec tous ses fichiers d'origine (logos, polices, règles, tous formats) et un fichier `charte.yaml` :
+
+```yaml
+nom: Mon entreprise
+couleurs: {principale: "#C8102E", sombre: "#1A1A1A", clair: "#F5F5F5"}
+polices: {titre: Montserrat, texte: Open Sans, titre_fichier: polices/Montserrat-Bold.ttf, texte_fichier: polices/OpenSans.ttf}
+logo: logos/logo.png        # PNG ou JPG pour Word et PowerPoint
+logo_pdf: logos/logo.svg    # facultatif, SVG ou PNG pour le PDF
+```
+
+Dans le chat : « exporte en Word avec la charte Mon entreprise ». Les changements fusionnés sur `main` servent sous 5 minutes.
+MD
+)
+    sha=$(api GET /repos/hibou/hibou-chartes/contents/README.md 2>/dev/null | jq -r '.sha // empty')
+    api PUT /repos/hibou/hibou-chartes/contents/README.md "$(jq -nc --arg c "$lis" --arg s "$sha" '{content:$c,message:"Mode d’emploi",sha:$s}')" >/dev/null 2>&1 || true
+  fi
+  api PUT /repos/hibou/hibou-chartes/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
+  cat > /usr/local/bin/hibou-chartes <<'SH'
+#!/bin/bash
+# Hibou : copie de hibou-chartes (main) dans /srv/hibou/modeles/chartes, remplacée d'un bloc ; rien si main n'a pas bougé.
+set -euo pipefail
+j=$(sed -n 's/^JETON=//p' /srv/hibou/inventaire.env)
+u=http://127.0.0.1:3000/api/v1/repos/hibou/hibou-chartes
+c=$(curl -fsS -H "Authorization: token $j" "$u/branches/main" | jq -r .commit.id)
+[ "$c" != "$(cat /srv/hibou/modeles/.chartes-commit 2>/dev/null)" ] || exit 0
+t=$(mktemp -d /srv/hibou/modeles/.chartes-XXXXXX); trap 'rm -rf "$t"' EXIT
+curl -fsS -H "Authorization: token $j" "$u/archive/$c.tar.gz" | tar -xz -C "$t" --strip-components=1 --no-same-owner --no-same-permissions
+chmod -R a+rX "$t"
+rm -rf /srv/hibou/modeles/chartes.ancien; [ ! -d /srv/hibou/modeles/chartes ] || mv /srv/hibou/modeles/chartes /srv/hibou/modeles/chartes.ancien
+mv "$t" /srv/hibou/modeles/chartes; rm -rf /srv/hibou/modeles/chartes.ancien
+echo "$c" > /srv/hibou/modeles/.chartes-commit
+SH
+  chmod 755 /usr/local/bin/hibou-chartes
+  cat > /etc/systemd/system/hibou-chartes.service <<'U'
+[Unit]
+Description=Hibou : chartes graphiques (hibou-chartes → exports)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n /run/hibou-chartes.lock /usr/local/bin/hibou-chartes
+U
+  cat > /etc/systemd/system/hibou-chartes.timer <<'U'
+[Unit]
+Description=Hibou : chartes graphiques toutes les 5 minutes
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-chartes.timer >/dev/null 2>&1
+  fait "Chartes : dépôt hibou-chartes, copié pour les exports toutes les 5 minutes."
+}
+
 import_documents_installer() {  # 0.14.0 : import en masse (dépôt hibou-import → une pull request par document dans hibou-docs)
   composant documentation || return 0
   local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
@@ -7593,7 +7874,7 @@ import_documents_installer() {  # 0.14.0 : import en masse (dépôt hibou-import
 # Importer des documents dans la documentation
 
 Glisse ici tes documents (bouton **Ajouter un fichier → Téléverser un fichier**) : Word (`.docx`), PowerPoint (`.pptx`),
-PDF avec du texte, schémas draw.io (`.drawio`), Markdown ou texte. Un sous-dossier par thème si tu veux.
+PDF avec du texte, schémas draw.io (`.drawio`), Markdown ou texte, ou une archive `.zip` qui en contient. Un sous-dossier par thème si tu veux.
 
 Toutes les 5 minutes, Hibou prend les nouveaux fichiers, choisit le gabarit le plus proche (procédure, fiche technique,
 guide utilisateur, architecture, note de décision), reprend le contenu fidèlement et ouvre **une pull request par document**
@@ -7618,7 +7899,8 @@ H = {"Authorization": f"token {os.environ.get('JETON', '')}"}
 DOCS = os.environ.get("DEPOT_DOCS", "hibou/hibou-docs")
 IMPORT = os.environ.get("DEPOT_IMPORT", "hibou/hibou-import")
 MAX = int(os.environ.get("IMPORT_PAR_PASSAGE", "3"))
-EXT = (".docx", ".pdf", ".drawio", ".dio", ".drawio.xml", ".md", ".txt", ".pptx")
+EXT = (".docx", ".pdf", ".drawio", ".dio", ".drawio.xml", ".md", ".txt", ".pptx", ".zip")
+DOCS_ZIP = EXT[:-1]
 TYPES = {"procedure": ("procedures", "Procédure"), "fiche-technique": ("fiches-techniques", "Fiche technique"),
          "guide-utilisateur": ("guides", "Guide utilisateur"), "architecture": ("architecture", "Architecture"),
          "decision": ("decisions", "Note de décision")}
@@ -7640,6 +7922,42 @@ def a_traiter(chemins):
     """Fichiers à importer : extension connue, hors traites/, en-echec/, README. Fonction pure, testée par autotest."""
     return sorted(c for c in chemins if c.lower().endswith(EXT) and not re.match(r"(traites|en-echec)/", c)
                   and c.rsplit("/", 1)[-1].lower() not in ("readme.md", "lisezmoi.md"))
+
+
+def deballer(donnees, max_fichiers=300, max_total=300 * 2**20):
+    """.zip → ([(chemin, octets)] des documents importables, [(chemin, raison)] écartés). Chemins « .. » ou absolus,
+    archives dans l'archive, fichiers chiffrés et trop gros refusés. Fonction pure, testée par autotest."""
+    import zipfile
+    gardes, ecartes, total = [], [], 0
+    with zipfile.ZipFile(io.BytesIO(donnees)) as z:
+        for i in z.infolist():
+            n = i.filename
+            if i.is_dir() or n.startswith("__MACOSX/") or n.rsplit("/", 1)[-1].startswith("."):
+                continue
+            if n.startswith(("/", "\\")) or ".." in n.replace("\\", "/").split("/"):
+                ecartes.append((n, "chemin refusé")); continue
+            if i.flag_bits & 1:
+                ecartes.append((n, "chiffré")); continue
+            if not n.lower().endswith(DOCS_ZIP):
+                ecartes.append((n, "format non importé" if not n.lower().endswith(".zip") else "archive dans l'archive")); continue
+            total += i.file_size
+            if len(gardes) >= max_fichiers or total > max_total:
+                ecartes.append((n, "archive trop grosse")); continue
+            gardes.append((n, z.read(i)))
+    return gardes, ecartes
+
+
+def deplier(chemin):
+    """Range le contenu d'un .zip dans hibou-import (dossier du nom de l'archive) : les passages suivants l'importent."""
+    brut = requests.get(f"{FORGE}/api/v1/repos/{IMPORT}/raw/{requests.utils.quote(chemin)}?ref=main", headers=H, timeout=300)
+    brut.raise_for_status()
+    gardes, ecartes = deballer(brut.content)
+    if not gardes:
+        return None, "Aucun document importable dans l'archive" + "".join(f"\n- {n} : {r}" for n, r in ecartes)
+    base = chemin.rsplit(".", 1)[0]
+    api("POST", f"/repos/{IMPORT}/contents", json={"branch": "main", "message": f"Archive dépliée : {chemin}",
+        "files": [{"operation": "create", "path": f"{base}/{n}", "content": base64.b64encode(b).decode()} for n, b in gardes]})
+    return {"html_url": f"{len(gardes)} document(s) dans {base}/" + (f", {len(ecartes)} écarté(s)" if ecartes else "")}, None
 
 
 def deviner_type(nom, texte):
@@ -7822,7 +8140,7 @@ def main():
     ok = ko = 0
     for chemin in fichiers[:MAX]:
         try:
-            pr, raison = importer(chemin, doc, publier)
+            pr, raison = deplier(chemin) if chemin.lower().endswith(".zip") else importer(chemin, doc, publier)
         except Exception as x:  # noqa: BLE001
             pr, raison = None, f"Erreur pendant l'import ({x.__class__.__name__}) : réessaie en remettant le fichier à la racine."
         if pr:
@@ -7890,7 +8208,7 @@ fichiers_comptes() {  # .env de forge (profils, fichiers compose) et fichiers vi
 configurer() {
   { set +x; } 2>/dev/null   # jamais de trace ici : les secrets apparaîtraient en clair
   exiger_root
-  local b="${1:-$ICI_HIBOU}"
+  local b="${1:-$BUNDLE}"
   secrets "$b"
   [[ -f /srv/forgejo/compose.yaml ]] || erreur "Forgejo n’est pas installé ici." "Lance « hibou installer forge » d’abord."
   local i; for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/api/healthz >/dev/null 2>&1 && break; sleep 2; done
@@ -8109,6 +8427,7 @@ EOF
 
   etape "Accès"
   fichier_acces
+  postes_opencode
   ! composant etat || note "Uptime Kuma : crée son administrateur sur https://etat.$DOMAINE au premier accès."
   printf '\n'; dire "Forge configurée. Installe maintenant doc et dev depuis leurs hôtes."
 }
@@ -8274,7 +8593,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   local code_id=""
   if deploie dev; then profil dev "$HIBOU_PROFIL_DEV"; code_id="$PRINCIPAL"; deploie doc && code_id="dev.$PRINCIPAL"; fi
   for a in $(jq -r 'keys[]' <<< "$ctx_json"); do
-    jq -nc --arg i "$a" --arg c "$code_id" '{id:$i,name:(if $i == $c then "Hibou · Code" else $i end),base_model_id:null,
+    jq -nc --arg i "$a" --arg c "$code_id" --arg h "$(hors_ligne_consigne)" '{id:$i,name:(if $i == $c then "Hibou · Code" else $i end),base_model_id:null,
       meta:(if $i == $c then {description:"Questions de programmation : expliquer, écrire ou corriger du code (modèle du serveur dev).",
         profile_image_url:"/static/hibou/symbole-sur-nuit.svg"} else {} end),
       params:(if $i == $c then {system:("Tu es Hibou · Code, l’assistant de programmation de l’équipe. Tu réponds en français, au tutoiement, "
@@ -8282,7 +8601,7 @@ amorcer_open_webui() {  # bundle jeton_redac
         + "les noms de variables, fonctions et commandes restent tels quels. Explique en quelques phrases ce que fait le code et pourquoi. "
         + "N’invente ni fonction, ni option, ni version de bibliothèque : si tu n’es pas sûr, dis-le et propose comment vérifier. "
         + "S’il te manque le code ou le message d’erreur complet, demande-le avant de corriger. "
-        + "Les postes sont hors ligne : les paquets pip et npm viennent du miroir interne de l’équipe.")} else {} end),is_active:true}' | modele_owui || return 1
+        + "Les postes sont hors ligne : les paquets pip et npm viennent du miroir interne de l’équipe. " + $h)} else {} end),is_active:true}' | modele_owui || return 1
   done
   # Modèles de base d’un ancien profil ou d’un serveur retiré : plus servis, ils quittent le sélecteur (sinon erreur au choix).
   for a in $(curl -fsS "${h[@]}" "$u/models/base" | jq -r --argjson c "$ctx_json" \
@@ -8531,6 +8850,13 @@ amorcer_open_webui() {  # bundle jeton_redac
     || curl -fsS "${h[@]}" "$u/functions/id/importer_drawio/update" -d "$fn_d" >/dev/null || return 1
   etat_d=$(curl -fsS "${h[@]}" "$u/functions/id/importer_drawio")
   [[ "$(jq -r .is_active <<< "$etat_d")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/importer_drawio/toggle" >/dev/null || return 1
+  # Archives .zip (0.16.0, #42) : ouvertes côté serveur, fichiers texte transmis au modèle, le reste listé.
+  local fn_z etat_z; fn_z=$(jq -n --rawfile c "$1/amorces/open-webui/lire_zip.py" \
+    '{id:"lire_zip",name:"Lire une archive .zip",content:$c,meta:{description:"Ouvre une archive .zip jointe et transmet ses fichiers texte."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_z" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/lire_zip/update" -d "$fn_z" >/dev/null || return 1
+  etat_z=$(curl -fsS "${h[@]}" "$u/functions/id/lire_zip")
+  [[ "$(jq -r .is_active <<< "$etat_z")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/lire_zip/toggle" >/dev/null || return 1
   local fn_g etat_g; fn_g=$(jq -n --rawfile c "$1/amorces/open-webui/gabarit_auto.py" \
     '{id:"gabarit_auto",name:"Gabarit automatique",content:$c,meta:{description:"Joint le gabarit quand on demande de rédiger un document."}}')
   curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_g" >/dev/null 2>&1 \
@@ -8565,9 +8891,12 @@ Selon la demande :
 - Où se trouve quelque chose dans le code, quel projet fait quoi, s’il existe un ticket sur un problème : appelle d’abord l’outil rechercher_code_et_tickets, avec deux à quatre mots pris dans la question elle-même (ne demande jamais de mots-clés à la personne), puis réponds avec les liens donnés ; la base « Hibou · Documentation » ne contient ni le code ni les tickets."
   consigne+="
 - Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
+  consigne+="
+
+$(hors_ligne_consigne)"
   jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
     meta:{description:"L’assistant de l’équipe : rédige et publie la documentation, répond avec ses sources, exporte des fichiers.",
-      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["importer_drawio","gabarit_auto"],capabilities:{citations:true},
+      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["lire_zip","importer_drawio","gabarit_auto"],capabilities:{citations:true},
       suggestion_prompts:null},
     params:{system:$s,temperature:0.3,function_calling:"native"},is_active:true}' | modele_owui || return 1
   # Modèle par défaut et premier de la liste (réglage gardé en base : la variable DEFAULT_MODELS ne vaut que pour une base neuve).
@@ -8593,7 +8922,7 @@ Selon la demande :
 }
 
 installer() {
-  local role="${1:-}" b="${2:-$ICI_HIBOU}"
+  local role="${1:-}" b="${2:-$BUNDLE}"
   [[ "$role" =~ ^(forge|doc|dev|noeud)$ ]] || erreur "Rôle inconnu : ${role:-aucun}." "Choisis forge, doc, dev ou noeud."
   exiger_root
   b="$(cd "$b" && pwd)"
@@ -8914,6 +9243,13 @@ s = importlib.util.spec_from_file_location("i", sys.argv[1]); i = importlib.util
 assert i.a_traiter(["README.md", "a.docx", "x/b.PDF", "traites/2026-12-09-c.docx", "en-echec/d.pdf", "e.exe", "s.drawio"]) == \
     ["a.docx", "s.drawio", "x/b.PDF"], i.a_traiter(["a.docx"])
 assert i.deviner_type("Procédure redémarrage serveur.docx", "") == "procedure"
+import zipfile
+z = io.BytesIO()
+with zipfile.ZipFile(z, "w") as a:
+    a.writestr("a/proc.docx", b"x"); a.writestr("../x.md", "x"); a.writestr("n.zip", "x"); a.writestr("i.png", "x"); a.writestr("b/note.md", "# t")
+g, e = i.deballer(z.getvalue())
+assert [n for n, _ in g] == ["a/proc.docx", "b/note.md"] and dict(e) == {"../x.md": "chemin refusé", "n.zip": "archive dans l'archive", "i.png": "format non importé"}, (g, e)
+assert i.a_traiter(["x.zip", "traites/y.zip"]) == ["x.zip"]
 assert i.deviner_type("doc1.docx", "Note de décision : choix de la solution de sauvegarde") == "decision"
 assert i.deviner_type("Schéma réseau du SI.pdf", "") == "architecture" and i.deviner_type("notes.txt", "bonjour") is None
 try:
@@ -9036,6 +9372,56 @@ m = d.mermaid(p)
 assert m.index('subgraph n1["VLAN 10"]') < m.index('subgraph n2["Cluster"]') < m.index('"pve-01"') and '-->|"SMB"|' in m, m
 assert d.est_drawio("si.drawio") and d.est_drawio("x.xml", "<mxfile>") and not d.est_drawio("x.xml", "<note/>")
 print("draw.io : autotest réussi")
+PY
+  # Chartes d’entreprise (0.16.0, #44) : couleurs lues, valeurs absentes = Hibou, chemins hors du dossier refusés.
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/exporter_document.py" <<'PY' || erreur "Chartes : charte.yaml mal lu ou chemin hors du dossier accepté."
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("e", sys.argv[1]); e = importlib.util.module_from_spec(s); s.loader.exec_module(e)
+c = e.lire_charte('nom: ACME\ncouleurs: {principale: "#C8102E", sombre: "1a1a1a"}\npolices: {titre: Montserrat}\nlogo: logos/l.png\n', "/c/acme")
+assert (c["AMBRE"], c["NUIT"], c["BRUME"], c["TITRE"], c["TEXTE"]) == ((200, 16, 46), (26, 26, 26), e.BRUME, "Montserrat", e.TEXTE), c
+assert c["logo"] == "/c/acme/logos/l.png" and c["nom"] == "ACME"
+for f in ("../x.png", "/etc/passwd", "a/../../x.png"):
+    assert e.lire_charte(f"logo: {f}", "/c/acme")["logo"] == "", f
+assert e.couleur("rouge", (1, 2, 3)) == (1, 2, 3) and e.nom_charte("ACME Industrie é") == "acme-industrie-e"
+assert e.charte("sobre") is None
+b = list(e.blocs("# T\n```mermaid\ngraph LR; a-->b\n```\n"))
+assert ("schema", "graph LR; a-->b") in b, b
+assert ("code", "graph LR; a-->b") in list(e.blocs_rendus("```mermaid\ngraph LR; a-->b\n```", rendu=lambda s: b""))
+assert ("image", b"\x89PNG") in list(e.blocs_rendus("```mermaid\ngraph LR; a-->b\n```", rendu=lambda s: b"\x89PNG"))
+print("chartes : autotest réussi")
+PY
+  # Archives .zip (0.16.0) : texte lu (UTF-8 et Windows), chemins « .. », binaire, sous-archive, trop gros, fichiers système.
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/lire_zip.py" <<'PY' || erreur "Archives .zip : contenu mal lu ou garde-fou absent."
+import importlib.util, io, sys, zipfile
+s = importlib.util.spec_from_file_location("z", sys.argv[1]); z = importlib.util.module_from_spec(s); s.loader.exec_module(z)
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as a:
+    a.writestr("doc/notes.md", "# Titre"); a.writestr("../x.txt", "x"); a.writestr("/etc/y", "y"); a.writestr("i.png", b"\x89PNG\x00")
+    a.writestr("Thumbs.db", "x"); a.writestr("s.zip", "x"); a.writestr("g.txt", "a" * (z.MAX_FICHIER + 1))
+    a.writestr("w.txt", "caf\xe9".encode("cp1252"))
+lus, ec = z.lire(b.getvalue())
+assert lus == [("doc/notes.md", "# Titre"), ("w.txt", "café")], lus
+assert dict(ec) == {"../x.txt": "chemin refusé", "/etc/y": "chemin refusé", "i.png": "pas du texte (à joindre seul)",
+                    "s.zip": "archive dans l'archive", "g.txt": "trop gros"}, ec
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as a:
+    for n in range(z.MAX_FICHIERS + 1): a.writestr(f"f{n}", "")
+assert z.lire(b.getvalue()) == ([], [("(archive)", f"plus de {z.MAX_FICHIERS} fichiers")])
+assert "Non lus" in z.consigne("a.zip", lus, ec) and "Non lus" not in z.consigne("a.zip", lus, [])
+assert z.demande_charte("range cette charte", "charte_acme.zip") == "acme" and z.demande_charte("Ajoute la charte graphique ACME Industrie") == "ACME Industrie"
+assert z.demande_charte("résume ce zip") is None and z.dossier("ACME Industrie é") == "acme-industrie-e"
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as a:
+    a.writestr("ACME/logos/logo.png", b"\x89PNG"); a.writestr("ACME/logos/logo-blanc.png", b"x"); a.writestr("ACME/plan.dwg", b"\x00")
+    a.writestr("ACME/logos/logo.svg", b'<path fill="#C8102E"/><path fill="#C8102E"/><path fill="#1a1a1a"/><path fill="#ffffff"/>')
+    a.writestr("ACME/polices/Montserrat-Bold.ttf", b"x"); a.writestr("ACME/polices/OpenSans-Regular.ttf", b"x"); a.writestr("../x", "x")
+f, ec = z.fichiers_charte(b.getvalue())
+assert sorted(f)[0] == "logos/logo-blanc.png" and "plan.dwg" in f and ec == [("../x", "chemin refusé")], (sorted(f), ec)
+import yaml
+y = yaml.safe_load(z.proposer_charte(f, "ACME"))
+assert y["couleurs"] == {"principale": "#C8102E", "sombre": "#1A1A1A", "clair": "#FFFFFF"} and y["logo"] == "logos/logo.png", y
+assert y["logo_pdf"] == "logos/logo.svg" and y["polices"]["titre_fichier"] == "polices/Montserrat-Bold.ttf" and y["polices"]["texte"] == "OpenSans", y
+print("archives .zip : autotest réussi")
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" <<'PY' || erreur "Gabarit automatique : demande mal reconnue."
 import importlib.util, sys
@@ -9356,7 +9742,7 @@ revenir_modeles() {  # rôle [bundle]
   exiger_root
   local role="${1:-}" b ip apres attendus
   [[ "$role" =~ ^(doc|dev)$ ]] || erreur "Précise le serveur : doc ou dev." "Exemple : hibou revenir-modeles dev"
-  b="$(cd "${2:-$ICI_HIBOU}" && pwd)"
+  b="$(cd "${2:-$BUNDLE}" && pwd)"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   [[ -r /root/.ssh/hibou_ed25519 ]] || erreur "Je ne trouve pas la clé SSH des VM." "Lance la commande sur l’hôte Proxmox qui a installé $role."
@@ -9377,11 +9763,12 @@ revenir_modeles() {  # rôle [bundle]
 renouveler_secrets() {  # bundle
   { set +x; } 2>/dev/null   # jamais de trace : les secrets apparaîtraient en clair
   exiger_root
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou." "Sur cet hôte : hibou renouveler-secrets /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   verifier "$b"
+  verrou_bundle "$b"
   secrets "$b"
   local role i nom mail mdp eq k
   install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
@@ -9424,7 +9811,7 @@ publier_controles() {  # type(diagnostic|essai) rapport ok attention echec
 
 diagnostic() {  # bundle
   exiger_root
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur l’hôte : hibou diagnostic /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
@@ -9581,7 +9968,7 @@ diagnostic() {  # bundle
 essai() {  # bundle
   { set +x; } 2>/dev/null
   exiger_root
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox de forge." "Sur cet hôte : hibou essai /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
@@ -9702,15 +10089,16 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
 
 # Comptes des personnes : liste, ajout, équipes, priorité, retrait. La liste vit dans secrets.chiffre ; elle est
 # appliquée à forge (comptes, équipes, instance OpenCode), doc et dev (clé personnelle et rang dans la file).
-comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | equipes <id> <…> | priorite <id> <rang> | retirer <id>]
+comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | retirer <id>]
   { set +x; } 2>/dev/null
   exiger_root
-  local b="$ICI_HIBOU"
+  local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi   # dossier du bundle facultatif
   b="$(cd "$b" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur un hôte : hibou comptes /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  verrou_bundle "$b"
   secrets "$b"
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()
   local action="${1:-}" nom mail mdp eq k i trouve=-1 rang
@@ -9723,9 +10111,9 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   index_de() { local j u; for j in "${!HIBOU_UTILISATEURS[@]}"; do [[ "${HIBOU_UTILISATEURS[j]%%|*}" == "$1" ]] && { echo "$j"; return 0; }; done; echo -1; }
   if [[ -z "$action" ]]; then   # menu
     lister
-    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Retirer une personne" "Rien"
+    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Ajouter plusieurs personnes (fichier)" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Retirer une personne" "Rien"
     case $c in
-      1) action=ajouter ;; 2) action=equipes ;; 3) action=priorite ;; 4) action=nouvelle-cle ;; 5) action=retirer ;; *) return 0 ;;
+      1) action=ajouter ;; 2) action=importer ;; 3) action=equipes ;; 4) action=priorite ;; 5) action=nouvelle-cle ;; 6) action=retirer ;; *) return 0 ;;
     esac
     set -- "$action"
   fi
@@ -9746,6 +10134,31 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
       HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]:0:rang-1}" "$nom|${mail,,}|$mdp|$eq|$(cle)" "${HIBOU_UTILISATEURS[@]:rang-1}")
       local r=(); for i in "${HIBOU_RETIRES[@]}"; do [[ "$i" == "$nom" ]] || r+=("$i"); done; HIBOU_RETIRES=("${r[@]}")
       fait "$nom ajouté ($eq), rang $rang." ;;
+    importer)   # une personne par ligne : identifiant;courriel;équipes[;mot de passe initial], à la suite de la liste
+      local f="${2:-}" ligne n=0 sortie=/root/hibou-comptes-nouveaux.txt; local -A vus=()
+      [[ -n "$f" ]] || demander f "Fichier (une ligne par personne : identifiant;courriel;doc|dev|doc,dev[;mot de passe])" "" '.+'
+      [[ -r "$f" ]] || erreur "Fichier illisible : $f."
+      local nouveaux=()
+      while IFS= read -r ligne || [[ -n "$ligne" ]]; do   # tout est vérifié avant d’ajouter qui que ce soit
+        ligne="${ligne%$'\r'}"; [[ -z "${ligne// }" || "$ligne" == \#* || "${ligne,,}" == identifiant\;* ]] && continue
+        IFS=';' read -r nom mail eq mdp <<< "$ligne"; n=$((n + 1))
+        eq="${eq//\"/}"; eq="${eq// /}"   # tableur : « "doc,dev" » ou « doc, dev »
+        [[ "$nom" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || erreur "Ligne $n : identifiant refusé : $nom." "Minuscules, chiffres et tirets, 2 à 31 caractères, une lettre au début."
+        [[ "$(index_de "$nom")" == -1 && -z "${vus[$nom]:-}" ]] || erreur "Ligne $n : $nom existe déjà." "Retire la ligne du fichier."
+        [[ "$mail" =~ ^[^@\ ]+@[^@\ ]+$ ]] || erreur "Ligne $n : adresse refusée : $mail."
+        [[ "$eq" =~ ^(doc|dev|doc,dev|dev,doc)$ ]] || erreur "Ligne $n : équipes refusées : $eq." "doc, dev ou doc,dev (entre guillemets dans un tableur)"
+        [[ -z "$mdp" || ( ${#mdp} -ge 8 && "$mdp" != *'|'* ) ]] || erreur "Ligne $n : mot de passe de $nom trop court (8 caractères au moins) ou avec « | »."
+        vus[$nom]=1; nouveaux+=("$nom|${mail,,}|$mdp|$eq")
+      done < "$f"
+      (( ${#nouveaux[@]} )) || erreur "Aucune personne dans $f."
+      ( umask 077; echo "Hibou — comptes créés le $(date '+%F %H:%M'). Mots de passe initiaux, à changer à la première connexion :" >> "$sortie" )
+      for ligne in "${nouveaux[@]}"; do
+        IFS='|' read -r nom mail mdp eq <<< "$ligne"
+        [[ -n "$mdp" ]] || { mdp=$(cle | head -c 16); printf '  %-20s %s\n' "$nom" "$mdp" >> "$sortie"; }
+        HIBOU_UTILISATEURS+=("$nom|$mail|$mdp|$eq|$(cle)")
+        local r=(); for i in "${HIBOU_RETIRES[@]}"; do [[ "$i" == "$nom" ]] || r+=("$i"); done; HIBOU_RETIRES=("${r[@]}")
+      done
+      fait "${#nouveaux[@]} personne(s) ajoutée(s), en fin de liste. Mots de passe tirés au sort : $sortie (lisible par root seulement)." ;;
     equipes|priorite|retirer|nouvelle-cle)
       nom="${2:-}"; [[ -n "$nom" ]] || demander nom "Identifiant" "" '^[a-z][a-z0-9-]{1,30}$'
       trouve=$(index_de "$nom"); (( trouve >= 0 )) || erreur "$nom n’est pas dans la liste." "hibou comptes lister"
@@ -9768,7 +10181,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
           unset 'HIBOU_UTILISATEURS[trouve]'; HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]}"); HIBOU_RETIRES+=("$nom")
           fait "$nom retiré : connexion bloquée, équipes quittées, instance OpenCode arrêtée. Ses dépôts et son espace de travail restent." ;;
       esac ;;
-    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | equipes | priorite | nouvelle-cle | retirer]" ;;
+    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | importer <fichier.csv> | equipes | priorite | nouvelle-cle | retirer]" ;;
   esac
   chiffrer_secrets "$b" "$PHRASE"
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)
@@ -9777,6 +10190,38 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
   local role; for role in forge $(roles_ia); do appliquer_role "$role" "$b"; done
   fait "Comptes appliqués. Clés personnelles : /root/hibou-acces.txt sur forge."
+}
+
+# 0.16.0 (#43) : copie de référence du bundle sur un stockage partagé du cluster, prise d’office par tous les nœuds.
+partager_bundle() {  # dossier (sous /mnt/pve/<stockage partagé>) | retirer
+  exiger_root
+  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox de Hibou."
+  if [[ "${1:-}" == retirer ]]; then rm -f /etc/pve/hibou-bundle; fait "Bundle partagé retiré : chaque hôte reprend sa copie locale."; return 0; fi
+  local d="${1:?Usage : hibou partager-bundle /mnt/pve/<stockage>/hibou-bundle}"
+  [[ "$(readlink -f "$d")" != "$ICI_HIBOU" ]] || erreur "Ce dossier est déjà le bundle d’où tu lances la commande."
+  [[ "$d" == /mnt/pve/* ]] || note "$d n’est pas un stockage déclaré dans Proxmox : vérifie que tous les nœuds le voient au même chemin."
+  install -d -m 755 "$d"
+  verrou_bundle "$d"
+  rsync -a --delete --exclude .verrou "$ICI_HIBOU/" "$d/"
+  chmod -R go-w "$d"; chmod 600 "$d/secrets.chiffre"
+  (cd "$d" && sha256sum -c --quiet SHA256SUMS) || erreur "Copie de $d abîmée (empreintes)." "Relance la commande."
+  echo "$d" > /etc/pve/hibou-bundle
+  fait "Bundle partagé : $d, pris d’office par les commandes de tous les nœuds du cluster."
+}
+
+disque_paquets() {  # [bundle] <stockage> [Go] : réglage gardé dans config.env, appliqué par « hibou mettre-a-jour forge »
+  exiger_root
+  local b="$BUNDLE"
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  [[ "${1:-}" =~ ^[A-Za-z0-9_-]+$ ]] || erreur "Indique le stockage Proxmox du disque des paquets." "hibou disque-paquets <stockage> [Go], ex. hibou disque-paquets hdd 1000"
+  [[ "${2:-500}" =~ ^[0-9]+$ ]] || erreur "Taille refusée : $2." "Un nombre de Go, ex. 1000"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  verrou_bundle "$b"
+  HIBOU_STOCKAGE_DONNEES="$1"; HIBOU_DISQUE_DONNEES="${2:-500}"
+  ecrire_config "$b"; maj_empreintes "$b" config.env
+  fait "Disque des paquets : ${HIBOU_DISQUE_DONNEES} Go sur $HIBOU_STOCKAGE_DONNEES. Applique-le : hibou mettre-a-jour forge"
 }
 
 maj_empreintes() {  # bundle fichier… : lignes de SHA256SUMS des fichiers réécrits sur place
@@ -9790,7 +10235,7 @@ maj_empreintes() {  # bundle fichier… : lignes de SHA256SUMS des fichiers ré�
 # Sur le nœud de forge : met forge en haute disponibilité (ou la retire) et garde le choix dans config.env.
 haute_disponibilite() {  # [bundle] [retirer]
   exiger_root
-  local b="$ICI_HIBOU"
+  local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
   b="$(cd "$b" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui porte forge." "hibou haute-disponibilite /chemin/du/bundle"
@@ -9813,12 +10258,13 @@ haute_disponibilite() {  # [bundle] [retirer]
 annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la phrase sur l’entrée standard, ou HIBOU_AD_MDP_FICHIER
   { set +x; } 2>/dev/null
   exiger_root
-  local b="$ICI_HIBOU"
+  local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
   b="$(cd "$b" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou." "Sur cet hôte : hibou annuaire /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  verrou_bundle "$b"
   secrets "$b"
   [[ -v HIBOU_AD_MDP ]] || HIBOU_AD_MDP=""
   install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
@@ -10093,7 +10539,7 @@ recap_maj() {
 mettre_a_jour_tout() {  # [bundle] : forge, puis doc, puis dev, pour les VM de cet hôte ; phrase de passe demandée une fois
   exiger_root
   [[ -f /etc/pve/.version ]] || erreur "« mettre-a-jour tout » se lance sur un hôte Proxmox de Hibou." "Dans une VM : hibou installer <rôle> (l’hôte pilote la VM)."
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f "$b/MANIFEST.md" && -f "$b/config.env" ]] || erreur "Je ne trouve pas le bundle dans $b." "Indique son dossier : hibou mettre-a-jour tout /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
@@ -10153,9 +10599,9 @@ maintenance_ntfy() {  # titre texte [priorité] : sujet de l’équipe (celui qu
 maintenance() {  # [annoncer [message…] | retirer | etat]
   local act="${1:-etat}" r texte
   [[ $# -eq 0 ]] || shift
-  [[ -f "$ICI_HIBOU/config.env" ]] || erreur "config.env introuvable à côté du script." "Lance la commande depuis le dossier du bundle, sur l’hôte ou sur forge."
+  [[ -f "$BUNDLE/config.env" ]] || erreur "config.env introuvable dans le bundle ($BUNDLE)." "Lance la commande depuis le dossier du bundle, sur l’hôte ou sur forge."
   # shellcheck disable=SC1091
-  source "$ICI_HIBOU/config.env"
+  source "$BUNDLE/config.env"
   exiger_root
   case "$act" in
     annoncer)
@@ -10181,12 +10627,12 @@ maintenance_auto() {  # debut|fin libellé : annonce d’office de « hibou mett
   local r i
   if [[ "$1" == debut ]]; then
     [[ -z "${HIBOU_MAINT_AUTO:-}" ]] || return 0
-    r=$( ( source "$ICI_HIBOU/config.env"; maintenance_forge etat ) 2>/dev/null ) || { note "Annonce de maintenance non posée (forge injoignable)."; return 0; }
+    r=$( ( source "$BUNDLE/config.env"; maintenance_forge etat ) 2>/dev/null ) || { note "Annonce de maintenance non posée (forge injoignable)."; return 0; }
     case "$r" in
       ANNONCE*) export HIBOU_MAINT_AUTO=garder; note "Annonce de maintenance déjà affichée : je la laisse, retire-la à la fin (hibou maintenance retirer)." ;;
       AUCUNE|SANSCHAT)
         local t="Mise à jour de Hibou en cours ($2) : le chat ou les assistants peuvent être coupés quelques minutes. Pense à enregistrer ton travail."
-        ( source "$ICI_HIBOU/config.env"; maintenance_forge annoncer "$t" >/dev/null; maintenance_ntfy "Hibou · mise à jour" "$t" high ) 2>/dev/null || true
+        ( source "$BUNDLE/config.env"; maintenance_forge annoncer "$t" >/dev/null; maintenance_ntfy "Hibou · mise à jour" "$t" high ) 2>/dev/null || true
         export HIBOU_MAINT_AUTO=poser; trap 'ha_reprise; maintenance_auto_echec' EXIT
         fait "Mise à jour annoncée dans le chat et par ntfy (HIBOU_MAINTENANCE=non pour s’en passer)." ;;
     esac
@@ -10194,12 +10640,12 @@ maintenance_auto() {  # debut|fin libellé : annonce d’office de « hibou mett
     [[ "${HIBOU_MAINT_AUTO:-}" == poser ]] || return 0
     # Forge tout juste mise à jour : le chat redémarre peut-être encore, d’où quelques essais.
     for i in 1 2 3 4 5 6; do
-      r=$( ( source "$ICI_HIBOU/config.env"; maintenance_forge retirer ) 2>/dev/null ) && break
+      r=$( ( source "$BUNDLE/config.env"; maintenance_forge retirer ) 2>/dev/null ) && break
       sleep 20
     done
     HIBOU_MAINT_AUTO=""
     if [[ "$r" == RETIREE || "$r" == AUCUNE || "$r" == SANSCHAT ]]; then
-      ( source "$ICI_HIBOU/config.env"; maintenance_ntfy "Hibou · mise à jour terminée" "Hibou est de nouveau disponible. Merci de ta patience." ) || true
+      ( source "$BUNDLE/config.env"; maintenance_ntfy "Hibou · mise à jour terminée" "Hibou est de nouveau disponible. Merci de ta patience." ) || true
       fait "Annonce de mise à jour retirée."
     else note "Annonce non retirée du chat : hibou maintenance retirer."; fi
   fi
@@ -10423,7 +10869,7 @@ semaine() {  # [--afficher] : sur forge, résumé de la semaine dans ntfy (ou à
 }
 resume_hebdo() {  # forge : minuterie « Hibou cette semaine » (idempotent ; appelé par l’installation, la mise à jour et configurer)
   install -d /usr/local/lib/hibou
-  rsync -a "$ICI_HIBOU/hibou" "$ICI_HIBOU/config.env" /usr/local/lib/hibou/
+  rsync -a "$ICI_HIBOU/hibou" "$BUNDLE/config.env" /usr/local/lib/hibou/
   cat > /etc/systemd/system/hibou-semaine.service <<'EOF'
 [Unit]
 Description=Hibou : résumé de la semaine aux administrateurs (ntfy)
@@ -10465,6 +10911,8 @@ aide() {
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
     hibou restaurer [forge] [dossier]    Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
     hibou haute-disponibilite [dossier] [retirer]  Forge redémarre sur un autre nœud du cluster si le sien tombe.
+    hibou partager-bundle <dossier> | retirer      Copie de référence du bundle sur un stockage partagé, prise par tous les nœuds.
+    hibou disque-paquets [dossier] <stockage> [Go] Paquets et copies de forge sur un second disque (HDD), appliqué par mettre-a-jour forge.
     hibou essai-restauration [dossier]   Restaure la dernière sauvegarde de forge dans une VM isolée, la contrôle, la détruit.
     hibou hors-cluster [dossier] [retirer]  Sauvegarde chiffrée de forge (Forgejo, chat, configuration) vers un PBS hors cluster.
     hibou reconstruire [dossier]         Cluster perdu : refait forge depuis le PBS hors cluster (Forgejo, chat, configuration).
@@ -10505,10 +10953,10 @@ audit_commande "$@"
 case "${1:-menu}" in
   menu)        menu ;;
   telecharger) shift; telecharger "$@" ;;
-  verifier)    shift; HIBOU_EPINGLER=1 verifier "${1:-$ICI_HIBOU}" tout ;;
+  verifier)    shift; HIBOU_EPINGLER=1 verifier "${1:-$BUNDLE}" tout ;;
   differentiel) shift; differentiel "$@" ;;
   appliquer)   shift; HIBOU_EPINGLER=1 appliquer_differentiel "$@" ;;
-  signer)      shift; signer_bundle "$(cd "${1:-$ICI_HIBOU}" && pwd)" ;;
+  signer)      shift; signer_bundle "$(cd "${1:-$BUNDLE}" && pwd)" ;;
   installer)   shift; HIBOU_EPINGLER=1 installer "$@" ;;
   mettre-a-jour) shift; export HIBOU_EPINGLER=1; if [[ "${1:-}" == tout ]]; then shift; mettre_a_jour_tout "$@"; else HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "$@"; maintenance_auto fin; fi ;;
   semaine)     shift; semaine "$@" ;;
@@ -10516,18 +10964,20 @@ case "${1:-menu}" in
   configurer)  shift; configurer "$@" ;;
   renouveler-secrets) shift; renouveler_secrets "$@" ;;
   diagnostic)  shift; diagnostic "$@" ;;
-  certificats) shift; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; exiger_root; certificats_caddy ;;
+  certificats) shift; b="$(cd "${1:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; exiger_root; certificats_caddy ;;
   en-ligne)    shift; en_ligne "$@" ;;
   comptes)     shift; comptes "$@" ;;
   annuaire)    shift; annuaire "$@" ;;
   essai)       shift; essai "$@" ;;
   essai-forge) shift; essai_forge "$@" ;;
-  evaluer)     shift; b="$(cd "${2:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; evaluer "${1:-tout}" "$b" ;;
-  miroir)      shift; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; importer_miroir "$b" forcer ;;
+  evaluer)     shift; b="$(cd "${2:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; evaluer "${1:-tout}" "$b" ;;
+  miroir)      shift; b="$(cd "${1:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; importer_miroir "$b" forcer ;;
   revenir-modeles) shift; revenir_modeles "$@" ;;
   revenir) shift; revenir "$@" ;;
   restaurer) shift; restaurer "$@" ;;
   haute-disponibilite) shift; haute_disponibilite "$@" ;;
+  partager-bundle) shift; partager_bundle "$@" ;;
+  disque-paquets) shift; disque_paquets "$@" ;;
   essai-restauration) shift; essai_restauration "$@" ;;
   hors-cluster) shift; hors_cluster "$@" ;;
   reconstruire) shift; reconstruire "$@" ;;

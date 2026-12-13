@@ -135,8 +135,8 @@ Voir aussi `CONTRIBUTING.md`, qui fait foi.
 - **Rien de propre à un site** dans le dépôt : pas d’adresse, de nom de machine, de domaine réel ni de compte réel. Aucun
   secret : remplacer par `***`.
 - **Chaque correction** entre au journal (`docs/journal-corrections.md` : symptôme, cause, correctif, preuve) et au CHANGELOG.
-  Numérotation : `N` pour une nouveauté ou un retour de production, `B` pour un bogue. Les prochains numéros libres sont **N64**
-  et **B150**.
+  Numérotation : `N` pour une nouveauté ou un retour de production, `B` pour un bogue. Les prochains numéros libres sont **N71**
+  et **B154**.
 - **Versions** : une mineure par lot, une seule page de version sur GitHub (supprimer la précédente, garder son tag), tag et
   archive signés (ed25519 + ML-DSA-87, `docs/signature.md`). La clé privée n’est pas dans le dépôt : seul le propriétaire
   peut signer.
@@ -220,6 +220,9 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
   l’équipe (#39). Veille des versions en amont (#40).
 - **À cadrer plus tard avec le propriétaire : « Hibou administrateur de nuit »** : tâches d’administration du SI la nuit et
   le week-end, quand personne n’utilise Hibou. C’est pourquoi **les modèles ne sont jamais déchargés la nuit**.
+- **Veille (13/12/2026) : pas de fork d'ODS ni d'un autre projet « local-ai »**, choix du propriétaire. Idées à
+  reprendre : moteur de règles pour agents (APE) pour l'administration de nuit, choix du modèle selon la carte,
+  guide « Offline and mirroring ».
 - **Mis de côté** : double authentification pour tous (#16). Le site n’a ni serveur de courriel ni téléphone par personne :
   le moment venu, TOTP ou clés WebAuthn. Mises à jour npm (verrou à régénérer). Compte rendu de réunion (refusé).
 - **Hibou sous Windows, en dernier, pas prioritaire.** WSL2 + Docker, tout-en-un (forge + un seul serveur de modèles), sans
@@ -242,11 +245,9 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
 ### Contexte de l’entreprise (sans détail de site)
 - L’entreprise a un **Active Directory** (comptes et groupes importés par `hibou annuaire`). Sa documentation existante est
   surtout faite de **schémas draw.io** (d’où #28).
-- Production : trois serveurs serveur serveur en cluster Proxmox (forge, doc, dev). Cartes NVIDIA en passthrough : doc 24 Go,
-  dev 48 Go (deux modèles de code). Réseau isolé, sur un VLAN (`HIBOU_VLAN`). Bundle apporté par disque de transport.
-  Ils sont en 0.11.1 au moment de ce relais.
-- Essai d’essai du propriétaire : petites cartes (carte de 4 Go 4 Go, carte de 8 Go 8 Go), processeur sans AVX2. Les paliers de
-  16 Go et plus restent à valider sur la production (#17).
+- Production : cluster Proxmox de trois nœuds (forge, doc, dev), cartes NVIDIA en passthrough, réseau isolé sur un VLAN
+  (`HIBOU_VLAN`), bundle apporté par disque de transport. Le détail du matériel reste hors du dépôt.
+- Environnement d’essai : petites cartes ; les paliers de 16 Go et plus se valident en production (#17).
 
 ### Façon de travailler attendue
 - Enchaîner les étapes sans attendre de feu vert. Poser les questions au propriétaire avec des choix proposés, pas en texte libre.
@@ -268,3 +269,25 @@ Prochains numéros : N64, B150. Administration de nuit et Windows restent hors d
 
 Même règle que les questions fréquentes pour le tableau d’usage : rien qui désigne une personne (RGPD). La consommation des
 serveurs est un composant optionnel : sans carte d’administration joignable, seules les cartes sont mesurées.
+
+## 11. Publication (décidé le 11/12/2026)
+
+Les clés de signature restent sur la machine de signature, hors ligne, jamais dans les secrets GitHub. Une version se publie
+depuis le essai : fusion `--no-ff` sur `main`, tag signé, archive signée (ed25519 + ML-DSA-87) vérifiée, page précédente
+retirée, nouvelle page. Le workflow `publier` de la 0.15.0 est retiré en 0.16.0.
+
+## 12. 0.16.0 en cours (11/12/2026, après-midi)
+
+Branche `developpement-0.16.0` (main 0.15.0 fusionnée). Jalon GitHub 0.16.0 : #41 registres Forgejo, #42 .zip, #43 bundle
+partagé (emplacement à choisir par le propriétaire), #44 chartes d’entreprise. Fait, autotest vert hors essai : N70 (.zip
+dans le chat, filtre `lire_zip`), N71 (chartes : `exporter_document` 0.5.0, dépôt `hibou-chartes` et minuterie
+`hibou-chartes`, « range cette charte » depuis un .zip). Reste : essai à l’essai (zip, charte, trois exports, `hibou essai`),
+.zip dans l’import en masse, #41, #43. Reprise : essai à revérifier avec 05d8d07 (B158 : forge démarre, membres Forgejo avec poste-opencode ; B157 : consigne SSH
+de Hibou · Code, titre PDF à gauche, forgejo-pr depuis un clone renommé). Puis .zip dans l’import en masse, #41, #43 (carte
+en attente), essai de l’installateur Windows, image OpenCode à reconstruire à la publication. Prochains numéros : N82, B160.
+
+### 0.17.0 : déploiement centralisé (validé le 13/12)
+En plus de #48–#51 et #65 : (1) modèles posés une fois sur le stockage partagé, lus en lecture seule par doc et dev
+(vérifier d'abord comment ils sont stockés aujourd'hui) ; (2) sauvegardes VM et Forgejo sur le HDD, rotation, essai de
+restauration mensuel visible dans le diagnostic ; (3) `hibou reprendre <vm> <nœud>` (recréer sur un nœud avec carte libre) ;
+(4) réglages Hibou dans l'espace partagé du cluster, comme le bundle.

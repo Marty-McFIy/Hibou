@@ -1,8 +1,8 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.15.0"
-date: "10/12/2026"
+version: "0.16.0"
+date: "13/12/2026"
 ---
 
 # 1. Vue d’ensemble
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.15.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.16.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.15.0.tar.gz.sha256
-tar xzf hibou-0.15.0.tar.gz && cd hibou-0.15.0
+sha256sum -c hibou-0.16.0.tar.gz.sha256
+tar xzf hibou-0.16.0.tar.gz && cd hibou-0.16.0
 ./hibou autotest
 ```
 
@@ -251,7 +251,6 @@ Sur chaque hôte, `./hibou diagnostic` contrôle tout ce qui tourne : VM, cartes
 sauvegarde, quorum du cluster. Le rapport, sans secret, est écrit dans `/root`, et son bilan part dans Grafana
 (« Vue d’ensemble ») ; un contrôle en échec déclenche une alerte.
 
-![hibou diagnostic sur l’hôte d’essai : 32 contrôles OK](../captures/0.9.12/terminal-diagnostic.png)
 
 ## Essai de bout en bout
 
@@ -262,7 +261,6 @@ notification, attente annoncée dans la file, tests et relecture d’une pull re
 « Documenter un dépôt », agent de code, puis il efface le compte. Les contrôles d’un composant non installé sont marqués
 « SAUTÉ ». Son bilan part aussi dans Grafana.
 
-![hibou essai : tous les contrôles OK](../captures/0.10.0/terminal-essai.png)
 
 ## Évaluation des modèles
 
@@ -629,7 +627,6 @@ Les chapitres 10 à 14 couvrent la supervision, les sauvegardes, les mises à jo
 
 Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 
-![« Vue d’ensemble » : machines, sauvegarde, cartes, disques, et en bas le bilan des derniers diagnostics et essais](../captures/0.11.0/supervision-vue-ensemble.png)
 
 ![« LLM en direct » : modèles chargés, file d’attente, contexte, débit, usage par personne](../captures/0.9.14/supervision-llm.png)
 
@@ -676,7 +673,6 @@ est accepté tel quel. La prochaine `hibou mettre-a-jour` de l’hôte (ou `prep
 les cartes sont mesurées et le tableau l’indique. L’énergie est la somme des mesures minute par minute : les heures où une
 machine est éteinte ne comptent pas.
 
-![« Consommation électrique » : puissance des cartes, énergie sur 24 h et 30 jours](../captures/0.15.0/supervision-consommation.png)
 
 Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillés rouges dans « Température GPU ».
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les

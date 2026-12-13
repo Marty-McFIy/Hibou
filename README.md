@@ -75,9 +75,9 @@ sources, un agent de code qui livre par pull request, et une plateforme qui se s
 
 | | |
 | --- | --- |
-| **IA de documentation**<br>`chat.<domaine>`<br>Écrire moins, documenter plus | Rédaction guidée (procédure, fiche technique, guide, architecture, décision) ou ton propre gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel (styles au choix ou modèle de ton entreprise), publication dans Forgejo par pull request, réponses sourcées sur la documentation validée, base de sécurité en option (ANSSI, CERT-FR, CNIL, NIST, OWASP, textes européens et tes textes de référence) |
-| **IA de développement**<br>`code.<domaine>`<br>Du ticket à la pull request | Une instance OpenCode par développeur, hors ligne (pip et npm par le miroir) : elle crée le dépôt, travaille sur une branche et ouvre la pull request ; autocomplétion pour les éditeurs ; dans le chat, « Documente le dépôt X » rédige la fiche technique et l’architecture d’un projet d’après son code |
-| **Forge**<br>Tout le travail au même endroit | Forgejo (dépôts, paquets, Actions), relecture automatique de chaque pull request, site de documentation, connexion unique, file de priorité par personne |
+| **IA de documentation**<br>`chat.<domaine>`<br>Écrire moins, documenter plus | Rédaction guidée (procédure, fiche technique, guide, architecture, décision) ou ton propre gabarit, schémas Mermaid rendus en images, export Word, PDF, PowerPoint et Excel (styles au choix, modèle ou charte graphique de ton entreprise déposée en .zip), archives .zip lues dans la conversation, publication dans Forgejo par pull request, réponses sourcées sur la documentation validée, base de sécurité en option (ANSSI, CERT-FR, CNIL, NIST, OWASP, textes européens et tes textes de référence) |
+| **IA de développement**<br>`code.<domaine>`<br>Du ticket à la pull request | « Hibou · Code » dans le chat, et une instance OpenCode par développeur, hors ligne (pip et npm par le miroir) : elle crée le dépôt, commite et ouvre la pull request, qui fusionne seule dès qu’une personne l’approuve ; OpenCode s’installe sur Windows et Linux depuis un paquet personnel dans Forgejo (clé et certificat compris) ; autocomplétion pour les éditeurs ; dans le chat, « Documente le dépôt X » rédige la fiche technique et l’architecture d’un projet d’après son code |
+| **Forge**<br>Tout le travail au même endroit | Forgejo (dépôts, paquets, Actions), relecture automatique de chaque pull request, site de documentation, connexion unique (Active Directory possible), comptes créés un par un ou par fichier, file de priorité par personne |
 | **Exploitation**<br>Une plateforme qui se surveille | Supervision Grafana et alertes, évaluation hebdomadaire des modèles, sauvegarde nocturne, diagnostic et essai de bout en bout en une commande, rotation des secrets, composants à cocher, instantané avant chaque mise à jour et retour en une commande (`hibou revenir`) |
 
 Liste complète, avec l’état de validation de chaque point : [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md).
@@ -86,6 +86,16 @@ Liste complète, avec l’état de validation de chaque point : [docs/FONCTIONNA
   <a href="docs/images/architecture.png"><img src="docs/images/architecture.png" width="100%" alt="Architecture : machine connectée, bundle, VM forge, VM doc et VM dev"></a>
   <br><sub>Clique sur le schéma pour l’ouvrir en grand. Source vectorielle : <a href="docs/images/architecture.svg">architecture.svg</a>.</sub>
 </p>
+
+## En bref
+
+| | Hibou | Assembler soi-même |
+| --- | --- | --- |
+| Installation | Un script, un bundle signé | Une dizaine de projets à intégrer |
+| Réseau | Sans Internet, de bout en bout | Souvent des appels sortants à neutraliser |
+| Pour l’utilisateur | Deux choix : « Hibou » et « Hibou · Code » | Un modèle par usage, à choisir |
+| Mises à jour | Bundle différentiel, instantané et retour arrière | À la main |
+| Contrôle | Chaque changement d’une IA passe par une pull request | À organiser |
 
 ## Démarrage rapide
 

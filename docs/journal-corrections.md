@@ -575,7 +575,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 
 ## F1 — Cartes de doc en production : carte de recherche à part (tâche 1)
 - Constat : sur un hôte doc à quatre cartes de 8 Go et une petite carte de 4 Go, toutes les cartes NVIDIA passent à la VM et `indices_gpu` les donne toutes au LLM :
-  `--tensor-split 1,1,1,1,1`, la carte de 4 Go (4 Go, plus lente) reçoit un cinquième des couches : ralentissement et risque de manque de mémoire.
+  `--tensor-split 1,1,1,1,1`, la carte de 4 Go (plus lente) reçoit un cinquième des couches : ralentissement et risque de manque de mémoire.
 - Diff : question du menu « Une petite carte à part pour la recherche documentaire ? » (`HIBOU_RAG_GPU/GO/NB`) ; la carte est retirée du partage des couches et porte
   les embeddings (`-ngl 99` au lieu du processeur) ; chaque modèle est épinglé à ses cartes par UUID (`env: CUDA_VISIBLE_DEVICES`), CUDA renumérotant les cartes dans le conteneur.
 - Test à blanc (faux nvidia-smi, 4 cartes de 8 Go + carte de 4 Go en position 2) : LLM `["0","1","3","4"]`, `tensor-split 1,1,1,1` ; embeddings sur la carte de 4 Go seule ; sans l'option,
@@ -1153,7 +1153,7 @@ l'hôte d'essai (carte de 4 Go de la recherche prêtée aux images), puis retour
   Retour sans carte : génération coupée, connexion retirée. **Prouvé.**
 
 ### Constats de l'essai
-- Stable Diffusion 1.5 sur carte de 4 Go (4 Go, mode mémoire réduite), 512 × 512, 25 étapes : 12 s par image (31 s pour la première, chargement compris),
+- Stable Diffusion 1.5 sur carte de 4 Go (mode mémoire réduite), 512 × 512, 25 étapes : 12 s par image (31 s pour la première, chargement compris),
   18 s depuis la conversation (réécriture du prompt comprise).
 - Qualité : icônes et pictogrammes simples corrects (chouette, cadenas, serveur) ; schéma de document raté, texte illisible : les schémas restent en Mermaid.
   Style parfois « céramique » : invite négative élargie ensuite (effet non mesuré).
@@ -1929,3 +1929,153 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   Le reste demande toujours ; les refus (sudo, apt, push sur main, effacement de `.git`, lecture des secrets) sont placés
   après et l’emportent.
 - Vérifié : le programme jq produit une configuration valide, refus en fin de liste.
+
+## Paquets et fichiers (0.16.0)
+
+### N70 — Archives .zip jointes au chat (#42)
+- Demande du propriétaire : Open WebUI ne lisait pas un `.zip` joint.
+- Filtre `lire_zip` (avant draw.io et le gabarit) : l’archive est ouverte en mémoire ; chaque fichier texte ou code est joint à la
+  demande dans un bloc, le reste est listé avec sa raison (binaire, chiffré, sous-archive, trop gros, chemin refusé).
+  Plafonds : 500 fichiers, 2 Mo par fichier, 50 Mo décompressés, 200 000 caractères transmis. Fichiers système ignorés.
+- Autotest : texte UTF-8 et Windows, chemins `..` et absolus, binaire, sous-archive, taille réelle bornée, trop de fichiers.
+- Reste : import en masse d’un `.zip` dans `hibou-import` ; essai au navigateur à l’essai.
+
+### N71 — Chartes graphiques d’entreprise dans les exports (#44)
+- Demande du propriétaire : sa charte complète (logos, couleurs, polices) appliquée à la demande aux exports Word, PDF et
+  PowerPoint ; plusieurs chartes possibles ; l’interface garde Hibou.
+- Fait : `exporter_document` 0.5.0 lit `chartes/<nom>/charte.yaml` (couleurs principale, sombre, claire ; polices ; logo ;
+  fichiers de police pour le PDF). `style: <nom de la charte>` rend le document avec ces jetons et le logo (en-tête Word,
+  chaque diapositive, haut du PDF). Charte inconnue : la liste des chartes est rendue. Chemins hors du dossier refusés.
+- Vérifié hors essai : Word, PowerPoint et PDF générés avec une charte d’essai (logo, couleurs, polices dans les styles).
+- Dépôt `hibou-chartes` (privé, mode d’emploi) créé par `hibou mettre-a-jour forge` ; minuterie `hibou-chartes` : copie de
+  `main` dans `/srv/hibou/modeles/chartes` toutes les 5 minutes, remplacée d’un bloc, seulement si `main` a bougé.
+- Chat : un `.zip` joint avec « range cette charte » (ou « ajoute la charte <nom> ») est déposé tel quel dans `hibou-chartes`
+  par une pull request (tous formats, 300 Mo au plus, chemins `..` refusés), avec un `charte.yaml` proposé : logo PNG/JPG
+  (et SVG pour le PDF), couleur la plus présente dans les SVG, couleur sombre, polices `.ttf`/`.otf` fournies. Un
+  `charte.yaml` présent dans l’archive est gardé.
+- Autotest : demande reconnue, nom tiré du message ou de l’archive, fichiers gardés et chemins refusés, `charte.yaml` proposé.
+- Reste : essai à l’essai (dépôt, PR, fusion, export Word, PDF, PowerPoint avec la charte).
+
+### N72 — Consignes : réseau isolé expliqué aux modèles (#46)
+- Retour du propriétaire : OpenCode a proposé de télécharger PuTTY.
+- Une seule consigne `hors_ligne_consigne`, ajoutée au chat « Hibou », à « Hibou · Code » et à `AGENTS.md` d’OpenCode : réseau
+  isolé voulu, jamais de téléchargement ni de lien externe, outils déjà là (PowerShell et `ssh` intégré à Windows, jamais
+  PuTTY), miroirs pip, npm et conteneurs de Forgejo, sinon l’administrateur fait entrer l’outil par le bundle.
+- Reste : questions pièges dans l’évaluation des modèles ; essai à l’essai (« comment me connecter en SSH depuis Windows »).
+
+### N73 — Schémas Mermaid et images dans les exports (#45)
+- Retour du propriétaire : les documents rédigés ne gardaient que le texte, les schémas restaient en code.
+- `exporter_document` 0.6.0 : chaque bloc ```` ```mermaid ```` est rendu en PNG par le service interne `rendu-schemas`
+  (image `docs-builder`, `mmdc`, sans réseau) puis inséré dans Word, PDF et PowerPoint (diapositive dédiée), modèles compris.
+  Rendu impossible : le schéma reste en code, l’export ne casse pas.
+- Autotest : schéma reconnu, image insérée, repli en code.
+- Reste : essai à l’essai avec un vrai schéma.
+
+### N74 — Plusieurs comptes d’un coup
+- Demande du propriétaire : créer plusieurs comptes en une fois.
+- `hibou comptes importer <fichier>` (et le menu) : une ligne `identifiant;courriel;équipes[;mot de passe]`, export CSV d’un
+  tableur accepté (fins de ligne Windows, en-tête, guillemets). Tout est vérifié avant d’ajouter ; mots de passe absents tirés
+  au sort dans `/root/hibou-comptes-nouveaux.txt` (600). Une seule application à la fin.
+- Vérifié hors essai : fichier valide (en-tête, `"doc,dev"`, CRLF, personne retirée réadmise) et identifiant refusé.
+
+### N75 — OpenCode sur les postes, personnalisé dans Forgejo
+- Demande du propriétaire : un paquet d’installation OpenCode Windows et Linux avec le certificat et la clé de chacun, dans forge.
+- Bundle : `extra/postes/` (OpenCode Windows et Linux de la version de l’image, connecteur préchargé), sans secret, servi
+  par la page d’accueil (`/postes/`).
+- Forgejo : dépôt privé `poste-opencode` pour chaque personne de l’équipe dev (configuration de son instance avec l’adresse
+  publique du serveur dev et sa clé, certificat, installateurs ASCII pour PowerShell 5, mode d’emploi), mis à jour par commit.
+- Reste : essai à l’essai sur un poste Windows et un Linux.
+
+### N76 — Pull request de l’agent : commit et fusion automatiques (#47)
+- Demande du propriétaire : commit, push, PR et fusion automatiques ou en un clic.
+- `forgejo-pr` commite lui-même les fichiers suivis modifiés (titre comme message) au lieu de refuser, pousse, ouvre la PR,
+  puis programme la fusion (`merge_when_checks_succeed`, branche supprimée) : approuver la PR suffit, CI verte.
+- La fusion reste humaine : main protégée, approbation requise. Programmation refusée : la PR reste à fusionner à la main.
+- Reste : essai à l’essai (PR approuvée, fusion seule).
+
+### B154 — Charte déjà dans main : redépôt refusé avec un faux motif
+- Essai à l’essai : renvoyer une charte déjà fusionnée répondait « déjà en cours de dépôt (branche …) », alors que le 422
+  venait des fichiers présents dans main (opération `create`).
+- `lire_zip` 0.2.1 : branche `charte/<nom>` existante → message juste (fusionner ou fermer la PR) ; fichiers déjà dans main
+  → opération `update` avec leur sha. Une charte se met donc à jour par une nouvelle PR.
+
+### B155 — Export PDF avec charte : « No suitable font for family='DejaVu Serif' »
+- Essai à l’essai (fpdf2 2.9.0) : le logo SVG de la charte contient du texte dans une police non enregistrée ; l'export échouait.
+- `exporter_document` 0.6.1 : échec du logo SVG → repli sur le logo d'origine (PNG). Vérifié hors essai avec fpdf2 2.9.0.
+
+### B156 — Charte : logo sur le titre du PDF, PR vide au redépôt, consigne SSH
+- Essai à l’essai : le `set_y` sous le logo était inatteignable (dans la boucle, après `continue`) ; le titre passait sous le logo.
+  Corrigé : titre placé sous la hauteur réelle du logo (vérifié en image).
+- Redépôt identique : PR vide ouverte. Désormais « déjà à jour », sans PR (sha git des fichiers comparés). Un `charte.yaml`
+  déjà dans main n'est plus remplacé par la proposition si l'archive n'en a pas.
+- Question SSH depuis Windows : plus de PuTTY, mais WinSCP et MobaXterm cités, et « Hibou · Code » vouvoyait. Consigne : aucun
+  logiciel absent cité (scp et sftp intégrés), tutoiement toujours.
+
+### B157 — Essai à l’essai des nouveautés 0.16.0 : cinq reprises
+- N75 : seul le premier membre de l’équipe dev avait son dépôt `poste-opencode` (git et curl lisaient la liste de la boucle sur
+  l’entrée standard). Liste lue sur le descripteur 3.
+- N74 : la configuration OpenCode (avec la clé) d’une personne retirée restait dans `/srv/hibou/opencode`. Effacée désormais.
+- N76 : `forgejo-pr` prenait le nom du dossier comme nom de dépôt (404 sur un clone renommé) et annonçait quand même une PR
+  avec un ancien fichier. Nom tiré de `origin`, arrêt avec message si Forgejo refuse. Arrive avec l’image OpenCode reconstruite.
+- N72 : citer les logiciels à éviter les faisait citer (« Hibou · Code » proposait WSL, PuTTY, MobaXterm). Consigne réécrite sans
+  aucun nom : client OpenSSH intégré à Windows, sans WSL ni autre logiciel, seulement des outils présents.
+- PDF : titres justifiés (grands blancs) ; alignés à gauche.
+
+### B158 — B157 cassait forge : configurations OpenCode des membres venus de Forgejo effacées
+- Essai à l’essai : le nettoyage de `/srv/hibou/opencode/*.json` ne connaissait que les personnes du bundle ; il effaçait celles
+  des membres dev ajoutés dans Forgejo ou l’annuaire (écrites par `hibou-comptes-forgejo`). Docker recréait les chemins en
+  dossiers et forge ne démarrait plus. Nettoyage retiré : la clé d’une personne retirée est déjà refusée par doc et dev.
+- `postes_opencode` passe sur toutes les instances (`/srv/hibou/opencode/*.json`), donc aussi les membres venus de Forgejo ou
+  de l’annuaire. Un membre ajouté entre deux mises à jour a son dépôt à la mise à jour suivante.
+- Vérifié à l’essai : membres venus de Forgejo avec leur dépôt `poste-opencode`, consigne SSH sans WSL ni logiciel tiers, titre PDF
+  à gauche sous le logo, `forgejo-pr` depuis un clone renommé (fusion seule après approbation). Reste : « Hibou · Code » vouvoyait
+  encore dans les étapes ; consigne de tutoiement précisée avec des exemples (« ouvre », jamais « ouvrez »).
+- Validé à l’essai : redépôt « déjà à jour », titre sous le logo, schémas en image dans les trois formats, comptes en lot puis
+  retrait, paquet Linux installé dans un conteneur propre (« opencode run » répond), fusion seule après approbation et CI verte.
+
+### N77 — Site web : vitrine et documentation
+- Demande du propriétaire : un vrai site pour Hibou, plus seulement la copie du README.
+- Accueil en vitrine (`site/accueil.html`, gabarit mkdocs-material) : slogan, quatre engagements, IA de documentation et
+  de développement avec captures, galerie, installation avec la dernière version lue dans le CHANGELOG, accès aux guides.
+- Le README devient la page « Présentation » ; la documentation reste générée depuis le dépôt par `.github/scripts/site.py`
+  et republiée par `pages.yml` à chaque fusion sur `main`, donc à chaque version.
+- Charte appliquée : jetons et polices de `charte/` (Fraunces, Inter, JetBrains Mono), thèmes Nuit et Brume, logotype au lieu du nom en capitales, cartes en relief (`site/hibou.css`).
+- Validé : `mkdocs build` sans avertissement, aucune ressource en erreur, rendu vérifié sur écran large et téléphone.
+
+### N78 — Bundle partagé entre les hôtes (#43)
+- Demande du propriétaire : une seule copie de référence du bundle, vue par tous les hôtes, sans recopier `secrets.chiffre`.
+- `hibou partager-bundle /mnt/pve/<stockage>/hibou-bundle` copie le bundle sur le stockage partagé du cluster (empreintes
+  revérifiées) et écrit son chemin dans `/etc/pve/hibou-bundle`, que tous les nœuds voient. Les commandes le prennent d’office ;
+  une copie locale différente est signalée. `retirer` revient aux copies locales.
+- `comptes`, `annuaire`, `renouveler-secrets`, `hors-cluster` prennent un verrou sur le bundle : deux commandes lancées en même
+  temps depuis deux hôtes ne s’écrasent plus.
+- Choix par défaut (carte restée sans réponse) : stockage partagé déjà déclaré dans Proxmox, disponible même si forge est en panne.
+- Reste : essai à l’essai sur un stockage partagé.
+
+### N79 — Archives .zip dans l’import en masse
+- Demande du propriétaire : déposer un .zip de documents dans `hibou-import`.
+- Une archive est dépliée dans un dossier à son nom (un commit), puis rangée dans `traites/` ; les passages suivants importent
+  chaque document comme d’habitude. Chemins « .. » ou absolus, archives imbriquées, fichiers chiffrés, formats non importés et
+  archives de plus de 300 fichiers ou 300 Mo écartés, avec la liste dans le message.
+- Autotest : documents gardés, chemins et formats refusés, .zip retenu à traiter.
+
+### N80 — Registre de fichiers (#41, partie generic)
+- Le registre « generic » de Forgejo (fichiers versionnés de tout format : outils, polices, binaires) est documenté dans
+  `hibou-acces.txt`, avec la commande d’envoi et de lecture. Rien à installer : il est fourni par Forgejo.
+- Maven, RPM et Debian rejoignent le miroir étendu de la 0.19.0 (#55), pour garder le bundle de la 0.16.0 léger.
+
+### N81 — Paquets de forge sur un second disque (HDD)
+- Question du propriétaire : les dépôts sont-ils lourds, faut-il un partage NFS vers un stockage HDD ? Le code pèse peu ; les
+  paquets (miroirs pip, npm, conteneurs, registre) et les copies de Forgejo grossissent. Choix du propriétaire : second disque
+  de VM sur le HDD, plutôt que NFS dans la VM (hors instantanés et sauvegardes, sensible aux coupures).
+- `HIBOU_STOCKAGE_DONNEES` et `HIBOU_DISQUE_DONNEES` (menu, ou `hibou disque-paquets <stockage> [Go]` sur une installation
+  existante) : l’hôte ajoute `scsi1` à chaud ; dans forge, disque étiqueté `hibou-donnees` monté sur `/srv/donnees`, paquets et
+  copies montés à leur place. Données déjà là recopiées, effacées seulement après une copie réussie. Inclus dans les
+  sauvegardes et instantanés de la VM.
+- Reste : essai sur un stockage en HDD.
+
+
+### B159 — commandes lancées hors du bundle : config.env lu au mauvais endroit
+- Essai N78 : le script seul copié dans un autre dossier s'arrêtait sans message après la bannière (`hibou comptes lister`, rc 2).
+  `config.env` était lu à côté du script (`$ICI_HIBOU`) et non dans le bundle partagé ; le `sed` de l'audit échouait et
+  `set -e` arrêtait tout. Toutes les lectures de `config.env` passent par `$BUNDLE` (chargement, audit, maintenance, copie).

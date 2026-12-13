@@ -8,6 +8,7 @@ docs_dir: _site_src      # préparé par .github/scripts/site.py (README et docs
 site_dir: _site
 theme:
   name: material
+  custom_dir: site          # gabarit de la page d’accueil (vitrine)
   language: fr
   logo: assets/hibou-symbole-sur-nuit.svg
   favicon: assets/hibou-symbole-sur-nuit.svg
@@ -23,7 +24,7 @@ theme:
       accent: amber
       toggle: {icon: material/weather-night, name: Thème sombre}
   features: [navigation.sections, navigation.top, search.highlight, content.code.copy, toc.follow]
-extra_css: [assets/site.css]
+extra_css: [assets/charte/tokens.css, assets/site.css, assets/hibou.css]
 markdown_extensions:
   - attr_list
   - md_in_html
@@ -43,6 +44,7 @@ validation:
   omitted_files: ignore
 nav:
   - Accueil: index.md
+  - Présentation: presentation.md
   - Fonctionnalités: FONCTIONNALITES.md
   - Architecture: architecture.md
   - Manuel: manuel/Hibou-manuel.md

@@ -1,7 +1,7 @@
 """
 title: Exporter un document
 author: Hibou
-version: 0.4.0
+version: 0.6.3
 description: Crée un fichier Word, PDF, PowerPoint, Excel ou Markdown à partir du texte rédigé et le propose au téléchargement dans le chat.
 """
 # Hors ligne : python-docx, python-pptx et openpyxl sont dans l’image d’Open WebUI ; fpdf2 (PDF) est livré
@@ -23,6 +23,75 @@ MODELES = "/app/hibou-modeles"
 STYLES = ("hibou", "classique", "moderne", "sobre")
 LIBELLES = {"procedure": "Procédure", "fiche-technique": "Fiche technique", "guide-utilisateur": "Guide utilisateur",
             "architecture": "Document d’architecture", "decision": "Décision d’architecture", "compte-rendu": "Compte rendu"}
+
+
+CHARTES = MODELES + "/chartes"   # 0.16.0 (#44) : chartes d’entreprise, un dossier par charte avec charte.yaml (dépôt hibou-chartes)
+
+
+def couleur(v, defaut):
+    """« #C8102E » ou « C8102E » → (200, 16, 46) ; valeur absente ou mal écrite → défaut. Fonction pure."""
+    m = re.fullmatch(r"#?([0-9a-fA-F]{6})", str(v or "").strip())
+    return tuple(int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4)) if m else defaut
+
+
+def lire_charte(yaml_texte: str, dossier: str = "") -> dict:
+    """charte.yaml → jetons {NUIT, BRUME, AMBRE, TITRE, TEXTE, logo, polices}. Valeur absente : celle de Hibou. Fonction pure."""
+    import os, yaml
+    c = yaml.safe_load(yaml_texte) or {}
+    col, pol = c.get("couleurs") or {}, c.get("polices") or {}
+    dans = lambda f: os.path.normpath(os.path.join(dossier, f)) if f and not os.path.isabs(str(f)) and ".." not in str(f).replace("\\", "/").split("/") else ""
+    return {"nom": str(c.get("nom") or os.path.basename(dossier)),
+            "NUIT": couleur(col.get("sombre"), NUIT), "BRUME": couleur(col.get("clair"), BRUME),
+            "AMBRE": couleur(col.get("principale"), AMBRE),
+            "TITRE": str(pol.get("titre") or TITRE), "TEXTE": str(pol.get("texte") or TEXTE),
+            "logo": dans(c.get("logo")), "logo_pdf": dans(c.get("logo_pdf") or c.get("logo")),
+            "police_titre": dans(pol.get("titre_fichier")), "police_texte": dans(pol.get("texte_fichier"))}
+
+
+def nom_charte(n: str) -> str:
+    """Nom de dossier d’une charte : minuscules sans accents, tirets. Fonction pure."""
+    n = unicodedata.normalize("NFKD", n or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", n).strip("-")
+
+
+def charte(style: str):
+    """Charte d’entreprise demandée par son nom (dossier ou champ nom), sinon None."""
+    import os
+    voulu = nom_charte(style)
+    if not voulu or voulu in STYLES or not os.path.isdir(CHARTES):
+        return None
+    for d in sorted(os.listdir(CHARTES)):
+        f = os.path.join(CHARTES, d, "charte.yaml")
+        if os.path.isfile(f):
+            ch = lire_charte(open(f, encoding="utf-8").read(), os.path.join(CHARTES, d))
+            if voulu in (nom_charte(d), nom_charte(ch["nom"])):
+                return ch
+    return None
+
+
+def chartes_disponibles() -> list:
+    import os
+    return sorted(d for d in os.listdir(CHARTES) if os.path.isfile(os.path.join(CHARTES, d, "charte.yaml"))) if os.path.isdir(CHARTES) else []
+
+
+def avec_charte(ch, rendu, titre, md):
+    """Rendu avec les jetons de la charte à la place de ceux de Hibou. Le rendu est synchrone : aucun autre export ne s’intercale."""
+    g = globals()
+    garde = {k: g[k] for k in ("NUIT", "BRUME", "AMBRE", "TITRE", "TEXTE")}
+    g.update({k: ch[k] for k in garde}); g["CHARTE_EN_COURS"] = ch
+    try:
+        return rendu(titre, md)
+    finally:
+        g.update(garde); g["CHARTE_EN_COURS"] = None
+
+
+CHARTE_EN_COURS = None
+
+
+def logo_charte(cle="logo"):
+    import os
+    ch = CHARTE_EN_COURS
+    return ch[cle] if ch and ch.get(cle) and os.path.isfile(ch[cle]) else ""
 
 
 def hexa(c):
@@ -82,7 +151,8 @@ def blocs(md: str, titre: str = ""):
             j = i + 1
             while j < len(lignes) and not re.match(r"^\s*(`{3,}|~{3,})\s*$", lignes[j]):
                 j += 1
-            yield ("code", "\n".join(lignes[i + 1:j]))
+            langue = l.strip().lstrip("`~").strip().lower()
+            yield ("schema" if langue == "mermaid" else "code", "\n".join(lignes[i + 1:j]))
             i = j + 1
             continue
         if l.lstrip().startswith("|"):
@@ -135,6 +205,31 @@ def entete(md: str) -> dict:
     """Champs de l’en-tête YAML d’un document Hibou (modele, titre, reference, version, valideur…). Fonction pure."""
     m = re.match(r"\s*---\s*\n(.*?)\n---", md, flags=re.S)
     return {k.strip().lower(): v.strip().strip("\"'") for k, v in re.findall(r"^([A-Za-z_]+):\s*(.*)$", m.group(1), flags=re.M)} if m else {}
+
+
+RENDU_SCHEMAS = "http://rendu-schemas:8090/png"   # 0.16.0 (#45) : mermaid-cli de docs-builder, sur forge, hors ligne
+
+
+def schema_png(source: str) -> bytes:
+    """Image PNG d'un schéma Mermaid, ou b"" si le rendu échoue (le schéma reste alors en code)."""
+    import urllib.request
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(RENDU_SCHEMAS, data=source.encode(), method="POST"), timeout=60)
+        png = r.read()
+        return png if png.startswith(b"\x89PNG") else b""
+    except Exception:  # noqa: BLE001
+        return b""
+
+
+def blocs_rendus(md: str, titre: str = "", rendu=None):
+    """blocs(), avec chaque schéma Mermaid devenu ("image", png) ; rendu impossible : ("code", source)."""
+    rendu = rendu or schema_png
+    for genre, v in blocs(md, titre):
+        if genre == "schema":
+            png = rendu(v)
+            yield ("image", png) if png else ("code", v)
+        else:
+            yield genre, v
 
 
 def valeurs_modele(titre: str, md: str, auteur: str = "", aujourd_hui=None) -> dict:
@@ -205,7 +300,7 @@ def remplir_docx(chemin, titre, md, valeurs):
             r.bold = gras or None
             if mono:
                 r.font.name = doc.styles[code].font.name if code else CODE
-    morceaux = list(blocs(md, titre))
+    morceaux = list(blocs_rendus(md, titre))
     # Sections en « ## » sous le titre du document (déjà sur la page de garde) : remontées en Titre 1.
     haut = min((v[0] for g, v in morceaux if g == "titre"), default=1)
     for genre, v in morceaux:
@@ -219,6 +314,10 @@ def remplir_docx(chemin, titre, md, valeurs):
                 p = doc.add_paragraph(ligne, style=code or "Normal")
                 avant(p._p)
             p = doc.add_paragraph()
+        elif genre == "image":
+            from docx.shared import Cm
+            p = doc.add_paragraph()
+            p.add_run().add_picture(io.BytesIO(v), width=Cm(16))
         elif genre == "tableau" and v:
             n = max(len(r) for r in v)
             t = doc.add_table(rows=len(v), cols=n)
@@ -247,6 +346,18 @@ def remplir_docx(chemin, titre, md, valeurs):
     return sortie.getvalue()
 
 
+def image_diapo(prs, d, png):
+    """Image centrée sous le titre, à la plus grande taille qui tient. Zones de texte vides retirées."""
+    from pptx.util import Emu
+    from PIL import Image
+    for ph in list(d.placeholders)[1:]:
+        ph._element.getparent().remove(ph._element)
+    l, h = Image.open(io.BytesIO(png)).size
+    haut = Emu(int(prs.slide_height * 0.22)); dispo_l, dispo_h = int(prs.slide_width * 0.9), int(prs.slide_height * 0.72)
+    k = min(dispo_l / l, dispo_h / h)
+    d.shapes.add_picture(io.BytesIO(png), Emu(int((prs.slide_width - l * k) / 2)), haut, Emu(int(l * k)), Emu(int(h * k)))
+
+
 def remplir_pptx(chemin, titre, md, valeurs):
     """Contrat des modèles PowerPoint : diapositives d’exemple retirées, « Titre » puis « Titre et contenu » par titre de niveau 1 ou 2."""
     from pptx import Presentation
@@ -265,7 +376,7 @@ def remplir_pptx(chemin, titre, md, valeurs):
     if len(d.placeholders) > 1:
         d.placeholders[1].text = " · ".join(x for x in (valeurs.get("SOUS_TITRE"), valeurs.get("DATE")) if x)
     sections, courante = [], None
-    for genre, v in blocs(md, titre):
+    for genre, v in blocs_rendus(md, titre):
         if genre == "titre" and v[0] <= 2:
             courante = [brut(v[1]), []]
             sections.append(courante)
@@ -274,9 +385,17 @@ def remplir_pptx(chemin, titre, md, valeurs):
             courante = [titre, []]
             sections.append(courante)
         courante[1].append((genre, v))
+    eclatees = []   # un schéma : sa propre diapositive, après celle de sa section
+    for nom, contenu in sections:
+        eclatees.append([nom, [(g, v) for g, v in contenu if g != "image"]])
+        eclatees += [[nom, [("image_seule", v)]] for g, v in contenu if g == "image"]
+    sections = eclatees
     for nom, contenu in sections:
         d = prs.slides.add_slide(contenu_l)
         d.shapes.title.text = nom
+        if contenu and contenu[0][0] == "image_seule":
+            image_diapo(prs, d, contenu[0][1])
+            continue
         corps = d.placeholders[1] if len(d.placeholders) > 1 else None
         if corps is None:
             continue
@@ -341,8 +460,11 @@ def en_docx(titre, md):
     for nom in ("Title", "Heading 1", "Heading 2", "Heading 3", "Heading 4"):
         st = doc.styles[nom]
         st.font.name, st.font.color.rgb, st.font.bold = TITRE, RGBColor(*NUIT), True
+    if logo_charte().lower().endswith((".png", ".jpg", ".jpeg")):
+        from docx.shared import Cm
+        doc.sections[0].header.paragraphs[0].add_run().add_picture(logo_charte(), height=Cm(1.5))
     doc.add_heading(titre, 0)
-    for genre, v in blocs(md, titre):
+    for genre, v in blocs_rendus(md, titre):
         if genre == "titre":
             doc.add_heading(brut(v[1]), min(v[0], 4))
         elif genre in ("texte", "puce", "numero"):
@@ -352,6 +474,9 @@ def en_docx(titre, md):
                 r.bold = gras
                 if code:
                     r.font.name = CODE
+        elif genre == "image":
+            from docx.shared import Cm
+            doc.add_paragraph().add_run().add_picture(io.BytesIO(v), width=Cm(16))
         elif genre == "code":  # terminal : nuit, texte brume
             p = doc.add_paragraph()
             fond(p._p, NUIT)
@@ -377,7 +502,14 @@ def en_docx(titre, md):
 def en_pdf(titre, md):
     from fpdf import FPDF
     from fpdf.fonts import FontFace
+    import os
     pol = polices_pdf()
+    ch = CHARTE_EN_COURS or {}
+    for cle, f in (("titre", ch.get("police_titre")), ("texte", ch.get("police_texte"))):
+        if f and os.path.isfile(f) and f.lower().endswith((".ttf", ".otf")):
+            pol[cle] = f
+            if cle == "texte":
+                pol["texte-gras"] = f
     pdf = FPDF(format="A4")
     pdf.add_font("Titre", "", pol["titre"])
     pdf.add_font("Texte", "", pol["texte"]); pdf.add_font("Texte", "B", pol["texte-gras"])
@@ -387,16 +519,24 @@ def en_pdf(titre, md):
     pdf.add_page()
     pdf.set_fill_color(*AMBRE)
     pdf.rect(0, 0, 210, 4, "F")
+    for cle in ("logo_pdf", "logo"):   # SVG avec du texte dans une police inconnue de fpdf : repli sur le logo d'origine
+        try:
+            if logo_charte(cle):
+                i = pdf.image(logo_charte(cle), x=160, y=8, w=35)
+                pdf.set_y(12 + getattr(i, "rendered_height", 22))   # titre sous le logo, pas dessous
+            break
+        except Exception:
+            continue
     pdf.set_font("Titre", "", 24)
     pdf.set_text_color(*NUIT)
-    pdf.multi_cell(0, 11, titre, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 11, titre, align="L", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
-    for genre, v in blocs(md, titre):
+    for genre, v in blocs_rendus(md, titre):
         pdf.set_text_color(*NUIT)
         if genre == "titre":
             pdf.ln(3)
             pdf.set_font("Titre", "", {1: 18, 2: 15, 3: 13}.get(v[0], 12))
-            pdf.multi_cell(0, 8, brut(v[1]), new_x="LMARGIN", new_y="NEXT")
+            pdf.multi_cell(0, 8, brut(v[1]), align="L", new_x="LMARGIN", new_y="NEXT")
             pdf.ln(1)
         elif genre in ("texte", "puce", "numero"):
             pdf.set_font("Texte", "", 11)
@@ -406,6 +546,10 @@ def en_pdf(titre, md):
                 texte = ("• " if genre == "puce" else "") + texte
             pdf.multi_cell(0, 6, texte, markdown=True, new_x="LMARGIN", new_y="NEXT")
             pdf.ln(1)
+        elif genre == "image":
+            pdf.ln(2)
+            pdf.image(io.BytesIO(v), w=pdf.epw)
+            pdf.ln(2)
         elif genre == "code":  # terminal : nuit, texte brume
             pdf.set_font("Code", "", 9)
             pdf.set_fill_color(*NUIT)
@@ -437,6 +581,8 @@ def en_pptx(titre, md):
         d.background.fill.solid(); d.background.fill.fore_color.rgb = RGBColor(*NUIT)
         barre = d.shapes.add_shape(1, 0, 0, pres.slide_width, Emu(91440))
         barre.fill.solid(); barre.fill.fore_color.rgb = RGBColor(*AMBRE); barre.line.fill.background()
+        if logo_charte().lower().endswith((".png", ".jpg", ".jpeg")):
+            d.shapes.add_picture(logo_charte(), pres.slide_width - Emu(1600000), Emu(200000), height=Emu(500000))
         d.shapes.title.text = titre_diapo
         for r in d.shapes.title.text_frame.paragraphs[0].runs:
             r.font.name, r.font.color.rgb, r.font.bold = TITRE, RGBColor(*BRUME), True
@@ -454,9 +600,15 @@ def en_pptx(titre, md):
         for r in sous.paragraphs[0].runs:
             r.font.name, r.font.color.rgb = TEXTE, RGBColor(*PIERRE)
     corps = None
-    for genre, v in blocs(md, titre):
+    section = titre
+    for genre, v in blocs_rendus(md, titre):
         if genre == "titre" and v[0] <= 2:
-            corps = diapo(1, brut(v[1]))
+            corps = diapo(1, brut(v[1])); section = brut(v[1])
+            continue
+        if genre == "image":   # schéma : sa propre diapositive
+            diapo(1, section)
+            image_diapo(pres, pres.slides[-1], v)
+            corps = None
             continue
         if corps is None:
             corps = diapo(1, titre)
@@ -482,7 +634,7 @@ def en_xlsx(titre, md):
     wb.remove(wb.active)
     tableaux = [v for g, v in blocs(md) if g == "tableau" and v]
     if not tableaux:  # pas de tableau : une ligne par paragraphe
-        tableaux = [[[brut(v if isinstance(v, str) else v[1])] for g, v in blocs(md) if g != "code"]]
+        tableaux = [[[brut(v if isinstance(v, str) else v[1])] for g, v in blocs(md) if g not in ("code", "schema")]]
     for k, rangs in enumerate(tableaux, 1):
         # Nom d’onglet : 31 caractères au plus, sans : / \\ ? * [ ] (refusés par Excel, openpyxl lève une erreur).
         onglet = re.sub(r"[\[\]:*?/\\]", " ", titre).strip()[:31].strip() or "Hibou"
@@ -515,7 +667,7 @@ class Tools:
         :param titre: Titre du document (aussi utilisé pour le nom du fichier).
         :param contenu: Le texte complet en Markdown : titres #, listes, tableaux |, blocs de code.
         :param type_fichier: pdf, docx, pptx, xlsx ou md.
-        :param style: Laisse vide, sauf si la personne demande un style : hibou, classique, moderne ou sobre.
+        :param style: Laisse vide, sauf si la personne demande un style (hibou, classique, moderne, sobre) ou la charte de son entreprise par son nom.
         :return: Le lien de téléchargement, ou ce qui manque.
         """
         # Paramètre nommé type_fichier, pas format : « format » est un mot-clé de JSON Schema, et le modèle de doc (appel d’outils
@@ -530,8 +682,13 @@ class Tools:
         if not (__user__ or {}).get("id"):
             return "Je ne sais pas pour qui créer le fichier : relance depuis le chat."
         try:
-            chemin_modele = modele(format, style) if format in ("docx", "pptx") else ""
-            if chemin_modele:   # modèle de l’entreprise ou style prêt à l’emploi
+            ch = charte(style) if format in ("docx", "pdf", "pptx") else None
+            if style and nom_charte(style) not in STYLES and ch is None and chartes_disponibles():
+                return f"Charte inconnue : {style}. Chartes disponibles : {', '.join(chartes_disponibles())}."
+            chemin_modele = modele(format, style) if format in ("docx", "pptx") and ch is None else ""
+            if ch is not None:
+                donnees = avec_charte(ch, {"docx": en_docx, "pdf": en_pdf, "pptx": en_pptx}[format], titre, contenu)
+            elif chemin_modele:   # modèle de l’entreprise ou style prêt à l’emploi
                 valeurs = valeurs_modele(titre, contenu, (__user__ or {}).get("name", ""))
                 donnees = (remplir_docx if format == "docx" else remplir_pptx)(chemin_modele, titre, contenu, valeurs)
             else:

@@ -758,6 +758,12 @@ listes_miroir() {  # dossier : modèles de listes, jamais écrasés
     [requirements.txt]=$'# Paquets Python, syntaxe pip (une ligne par paquet, -r autre-liste.txt possible).\n# Web et API\nrequests\nhttpx\naiohttp\nwebsockets\nfastapi\nuvicorn[standard]\ngunicorn\nflask\ndjango\ndjangorestframework\njinja2\n# Données et bases\npydantic\npydantic-settings\nsqlalchemy\nalembic\npsycopg[binary]\npymysql\nredis\ncelery\n# Calcul et fichiers\nnumpy\npandas\nscipy\nscikit-learn\nmatplotlib\nopenpyxl\npython-docx\npillow\nbeautifulsoup4\nlxml\npyyaml\njsonschema\n# Outils, ligne de commande, journalisation\nclick\ntyper\nrich\npython-dotenv\nloguru\ntenacity\n# Infra et sécurité\nparamiko\nnetmiko\nansible-core\nldap3\ncryptography\nbcrypt\nargon2-cffi\npyjwt\n# Tests et qualité\npytest\npytest-cov\npytest-asyncio\npytest-mock\nhypothesis\nruff\nblack\nmypy\npre-commit\ntox\n'
     [npm-packages.txt]=$'# Paquets npm, nom ou nom@version.\n# Langage et outils\ntypescript\ntsx\n@types/node\neslint\n@eslint/js\ntypescript-eslint\nprettier\nnodemon\n# Interfaces\nvite\nreact\nreact-dom\n@vitejs/plugin-react\nvue\ntailwindcss\npostcss\nautoprefixer\n# Serveurs et utilitaires\nexpress\nfastify\nws\nsocket.io\naxios\nzod\nlodash\ndayjs\ndotenv\nuuid\ncommander\nchalk\npino\n# Tests\nvitest\njest\n'
     [git-repos.txt]=$'# Dépôts git copiés dans l’organisation hibou.\nhttps://github.com/github/gitignore.git\nhttps://github.com/pre-commit/pre-commit-hooks.git\n'
+    [maven-packages.txt]=$'# Paquets Maven, groupId:artifactId:version (dépendances comprises). Les greffons du modèle Java sont ajoutés d’office.\norg.junit.jupiter:junit-jupiter:5.11.4\norg.assertj:assertj-core:3.27.3\norg.mockito:mockito-core:5.15.2\ncom.fasterxml.jackson.core:jackson-databind:2.18.2\ncom.google.guava:guava:33.4.0-jre\norg.apache.commons:commons-lang3:3.17.0\norg.slf4j:slf4j-api:2.0.16\nch.qos.logback:logback-classic:1.5.16\n'
+    [nuget-packages.txt]=$'# Paquets NuGet, Id ou Id@version (dépendances comprises). Ceux du modèle .NET sont ajoutés d’office.\nxunit@2.9.3\nxunit.runner.visualstudio@3.0.1\nMicrosoft.NET.Test.Sdk@17.12.0\ncoverlet.collector\nNewtonsoft.Json\nSerilog\nSerilog.Sinks.Console\nDapper\nFluentAssertions@7.0.0\n'
+    [cargo-crates.txt]=$'# Crates Rust, nom ou nom@version (dépendances comprises).\nserde\nserde_json\nanyhow\nthiserror\nclap\ntokio\nregex\nrand\nchrono\nlog\n'
+    [go-modules.txt]=$'# Modules Go, module ou module@version (dépendances comprises).\ngithub.com/stretchr/testify\ngithub.com/spf13/cobra\ngithub.com/google/uuid\ngolang.org/x/sync\ngopkg.in/yaml.v3\n'
+    [debian-packages.txt]=$'# Paquets Debian (HIBOU_DEBIAN, bookworm par défaut), dépendances comprises. Vide : registre Debian sauté.\n# Exemple :\n# htop\n'
+    [rpm-packages.txt]=$'# Paquets RPM (HIBOU_RPM, almalinux:9 par défaut), dépendances comprises. Vide : registre RPM sauté.\n# Exemple :\n# htop\n'
     [docker-images.txt]=$'# Images Docker copiées dans le registre de Forgejo.\npython:3.12-slim\npython:3.13-slim\nnode:22-slim\nnode:22-alpine\nnginx:1.27-alpine\npostgres:17-alpine\nredis:7-alpine\nmariadb:11\ndebian:bookworm-slim\nubuntu:24.04\nalpine:3.20\n')
   for f in "${!ex[@]}"; do [[ -f "$1/$f" ]] || printf '%s' "${ex[$f]}" > "$1/$f"; done
 }
@@ -2006,7 +2012,11 @@ telecharger() {
   local sgw; sgw=$(basename "${sg%% *}")
   cat > "$CTX/Dockerfile" <<EOF
 FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go default-jdk-headless maven && rm -rf /var/lib/apt/lists/*
+# 0.19.0 (#64) : .NET 8 (dépôt de Microsoft pour Debian 12), pour les projets C# ; paquets par le miroir NuGet de forge.
+RUN curl -fsSL -o /tmp/ms.deb https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb && dpkg -i /tmp/ms.deb && rm -f /tmp/ms.deb \\
+    && apt-get update && apt-get install -y --no-install-recommends dotnet-sdk-8.0 && rm -rf /var/lib/apt/lists/*
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 RUN npm install -g opencode-ai@${OPENCODE_VERSION}
 # shortcut: OpenCode installe ses fournisseurs à la volée ; on précharge celui qu’on utilise. Vérifier au premier test hors ligne.
 RUN mkdir -p /home/node/.cache/opencode && cd /home/node/.cache/opencode && npm install @ai-sdk/openai-compatible && chown -R node:node /home/node/.cache
@@ -2021,11 +2031,11 @@ EOF
   # Commandes toutes faites pour l’agent : un petit modèle se trompe d’adresse ou casse le JSON d’un curl écrit à la main.
   cat > "$CTX/forgejo-nouveau-depot" <<'SH'
 #!/bin/sh
-# forgejo-nouveau-depot <projet> [python|node|go] : crée <org>/<projet> dans Forgejo (privé, branche main) et le clone dans /workspace/<projet>.
+# forgejo-nouveau-depot <projet> [python|node|go|java|dotnet] : crée <org>/<projet> dans Forgejo (privé, branche main) et le clone dans /workspace/<projet>.
 set -eu
-p="${1:?Usage : forgejo-nouveau-depot <projet> [python|node|go]}"
+p="${1:?Usage : forgejo-nouveau-depot <projet> [python|node|go|java|dotnet]}"
 m=modele-projet
-case "${2:-}" in python|node|go) m="modele-$2" ;; "") ;; *) echo "Langage inconnu : $2 (python, node ou go)." >&2; exit 1 ;; esac
+case "${2:-}" in python|node|go|java|dotnet) m="modele-$2" ;; "") ;; *) echo "Langage inconnu : $2 (python, node, go, java ou dotnet)." >&2; exit 1 ;; esac
 case "$p" in *[!a-z0-9._-]*) echo "Nom refusé : minuscules, chiffres, . _ - seulement." >&2; exit 1 ;; esac
 d="/workspace/$p"; ancien=""; cree=1
 # Déjà cloné : rien à faire. Dossier commencé à la main : mis de côté, puis recopié dans le clone.
@@ -2453,7 +2463,7 @@ EOF
   # Le python3 de l’agent (image opencode, node:22-bookworm-slim = Debian 12) doit toujours être couvert :
   # sans lui, pip ne trouve pas les roues compilées (charset-normalizer…) pour l’agent.
   [[ " $HIBOU_PY_VERSIONS " == *" 3.11 "* ]] || { HIBOU_PY_VERSIONS+=" 3.11"; note "Python 3.11 ajouté au miroir : c’est celui de l’agent OpenCode."; }
-  HIBOU_PY_VERSIONS="$HIBOU_PY_VERSIONS" python3 "$ICI_HIBOU/hibou-miroir.py" prepare --src "$SORTIE/miroir.d" --out "$SORTIE/mirror"
+  HIBOU_PY_VERSIONS="$HIBOU_PY_VERSIONS" HIBOU_MODELES="$ICI_HIBOU/amorces/modeles-langages" python3 "$ICI_HIBOU/hibou-miroir.py" prepare --src "$SORTIE/miroir.d" --out "$SORTIE/mirror"
   fait "Miroir prêt : $(du -sh "$SORTIE/mirror" | cut -f1)."
   fi
   if veut securite && [[ "${HIBOU_SECURITE:-0}" == 1 ]]; then
@@ -4446,6 +4456,10 @@ groups:
         expr: time() - min(hibou_securite_base_timestamp or hibou_osv_base_timestamp) > 60 * 86400
         for: 1h
         annotations: { resume: "La base de failles de la CI de sécurité a plus de 60 jours : prépare un bundle neuf (telecharger) et mets forge à jour." }
+      - alert: DependanceManquante   # 0.19.0 (#55) : paquet demandé au miroir de forge et absent
+        expr: max by (type, paquet) (hibou_miroir_manquant) > 0
+        for: 0m
+        annotations: { resume: "{{ $labels.type }} : {{ $labels.paquet }} demandé au miroir de forge et absent ({{ $value }} fois en 7 jours). Ajoute-le à miroir.d sur la machine de préparation, puis apporte un bundle neuf." }
       - alert: PagesARevoir   # 0.19.0 (#59) : source trop ancienne, ticket « Pages à revoir » ouvert dans hibou-docs
         expr: max(hibou_pages_a_revoir) > 0
         for: 1h
@@ -5309,6 +5323,7 @@ EOF
       # page d’accueil, comptes créés dans Forgejo. runner-ci n’est démarré (profil ci du .env) qu’une fois enregistré.
       etape "Modèle de projet, tests, page d’accueil"
       ! composant ci || { modele_projet "$b"; runner_ci; }
+      ! deploie dev || paquets_dev
       [[ -z "$(equipe_id relecture)" ]] \
         || api PATCH "/teams/$(equipe_id relecture)" '{"name":"relecture","permission":"read","units":["repo.code","repo.pulls","repo.actions"],"includes_all_repositories":true}' >/dev/null
       ! composant accueil || { page_accueil; page_moi; }
@@ -5350,6 +5365,7 @@ PYA
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent > /srv/supervision/grafana/dashboards/agent.json
   ! composant ci || dependances_installer
   ! composant ci || dev_installer
+  ! composant ci || manquants_installer
   composants_actifs > /srv/hibou/composants   # référence de la prochaine mise à jour (composants ajoutés)
   saute miroir || importer_miroir "$b"
 }
@@ -5417,7 +5433,7 @@ Les projets vivent dans /workspace/<projet>. Rien à la racine de /workspace : n
 
 Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autre nom n'existe.
 
-- Nouveau projet : commence par \`forgejo-nouveau-depot <projet> [python|node|go]\` (le langage donne un squelette avec un test qui passe), avant d'écrire le moindre fichier (crée le dépôt et le clone dans /workspace/<projet>).
+- Nouveau projet : commence par \`forgejo-nouveau-depot <projet> [python|node|go|java|dotnet]\` (le langage donne un squelette avec un test qui passe), avant d'écrire le moindre fichier (crée le dépôt et le clone dans /workspace/<projet>).
 - Une commande échoue deux fois de suite : arrête, lis le message, change d'approche ou pose la question.
 - Projet existant : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet>\`
 - Jamais de push sur main. Travaille sur une branche : \`git checkout -b agent/<sujet>\`, puis commite.
@@ -5429,7 +5445,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 ## Hors ligne
 - $(hors_ligne_consigne)
 - Internet n'existe pas ici : pypi.org, npmjs.com, github.com et opencode.ai ne répondent pas. N'essaie pas.
-- pip et npm passent déjà par le miroir de Forgejo (\$PIP_INDEX_URL, ~/.npmrc). Un paquet absent du miroir : dis-le, ne contourne pas.
+- pip, npm, Go, Maven, NuGet et Cargo passent déjà par le miroir de Forgejo (réglages en place, rien à configurer). Un paquet absent du miroir : dis-le (l’administrateur reçoit une alerte), ne contourne pas.
 - pytest est déjà installé dans le système : \`python3 -m pytest\`.
 - Avant \`forgejo-pr\` : \`gitleaks dir . --redact --no-banner\` (aucun mot de passe, jeton ou clé dans le code) ; la CI de la pull request le refait, avec les failles connues des dépendances.
 - Pour un environnement Python : \`python3 -m venv --system-site-packages .venv\` (garde pytest ; un .venv isolé ne le voit pas et le miroir ne l'a pas forcément).
@@ -6931,6 +6947,11 @@ service_opencode_un() {  # nom courriel → service compose de son instance Open
       - /srv/hibou/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro
       - /srv/hibou/npmrc:/home/node/.npmrc:ro
       - /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro
+      # 0.19.0 (#55) : Maven, NuGet et Cargo par le miroir de forge (réglages globaux : leurs caches restent dans le dossier de la personne).
+      - /srv/hibou/paquets-dev:/etc/hibou/paquets:ro
+      - /srv/hibou/paquets-dev/settings.xml:/etc/maven/settings.xml:ro
+      - /srv/hibou/paquets-dev/NuGet.Config:/nuget.config:ro
+      - /srv/hibou/paquets-dev/cargo.toml:/.cargo/config.toml:ro
     env_file: [{ path: /srv/hibou/opencode.env, required: false }]
     environment:
       CURL_CA_BUNDLE: /etc/hibou/ca-bundle.crt
@@ -7508,7 +7529,7 @@ modele_projet() {  # $1 bundle. N9 : dépôt modèle, tests à chaque pull reque
   api PATCH /repos/hibou/modele-projet '{"template":true}' >/dev/null
   # 0.18.0 (#64) : un modèle par langage, modele-projet plus un squelette avec un test qui passe.
   local l t
-  for l in python node go; do
+  for l in python node go java dotnet; do
     [[ -d "$b/amorces/modeles-langages/$l" ]] || continue
     if ! api GET "/repos/hibou/modele-$l" >/dev/null 2>&1; then
       api POST /orgs/hibou/repos "{\"name\":\"modele-$l\",\"auto_init\":true,\"default_branch\":\"main\",\"private\":true,\"description\":\"Modèle de projet $l : squelette et tests à chaque pull request\"}" >/dev/null
@@ -7519,6 +7540,54 @@ modele_projet() {  # $1 bundle. N9 : dépôt modèle, tests à chaque pull reque
     fi
     api PATCH "/repos/hibou/modele-$l" '{"template":true}' >/dev/null
   done
+}
+paquets_clients() {  # dossier utilisateur jeton : réglages Maven, NuGet, Cargo et Java pour le miroir de forge (0.19.0, #55)
+  local d=$1 u=$2 j=$3 url="https://forge.$DOMAINE/api/packages/hibou"
+  install -d -m 755 "$d"
+  ( umask 077
+  cat > "$d/settings.xml" <<EOF
+<settings>
+  <!-- Hibou : tout Maven passe par le miroir de forge (réseau isolé d'Internet). -->
+  <mirrors><mirror><id>hibou</id><mirrorOf>*</mirrorOf><url>$url/maven</url></mirror></mirrors>
+  <servers><server><id>hibou</id><username>$u</username><password>$j</password></server></servers>
+</settings>
+EOF
+  cat > "$d/NuGet.Config" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources><clear /><add key="hibou" value="$url/nuget/index.json" /></packageSources>
+  <packageSourceCredentials><hibou><add key="Username" value="$u" /><add key="ClearTextPassword" value="$j" /></hibou></packageSourceCredentials>
+</configuration>
+EOF
+  cat > "$d/cargo.toml" <<EOF
+# Hibou : crates.io remplacé par le registre Cargo de forge (index « sparse »).
+[source.crates-io]
+replace-with = "hibou"
+[source.hibou]
+registry = "sparse+$url/cargo/"
+[registries.hibou]
+index = "sparse+$url/cargo/"
+token = "Bearer $j"
+[registry]
+global-credential-providers = ["cargo:token"]
+[http]
+cainfo = "/etc/hibou/ca-bundle.crt"
+EOF
+  )
+  # Java : magasin de certificats du système plus l'autorité de Hibou (Maven ne lit pas les PEM).
+  docker run --rm -u 0 -v /srv/hibou/ca-bundle.crt:/ca.crt:ro -v "$d:/d" --entrypoint sh hibou/opencode:actuel -c \
+    'command -v keytool >/dev/null || exit 0; c=$(readlink -f "$(command -v java)" | sed "s#/bin/java##")/lib/security/cacerts; cp "$c" /d/java-cacerts && chmod 644 /d/java-cacerts && keytool -importcert -noprompt -alias hibou -file /ca.crt -keystore /d/java-cacerts -storepass changeit >/dev/null' \
+    || note "Magasin de certificats Java non préparé : Maven n'atteindra pas le miroir."
+  chown -R 1000:1000 "$d"
+}
+paquets_dev() {  # 0.19.0 (#55) : Go, Maven, NuGet et Cargo de l'agent par le miroir de forge, avec le jeton de hibou-dev
+  [[ -f /srv/hibou/opencode.env ]] || return 0
+  local j; j=$(sed -n 's/^FORGEJO_TOKEN=//p' /srv/hibou/opencode.env)
+  [[ -n "$j" ]] || return 0
+  sed -i '/^\(GOPROXY\|GOSUMDB\|GOTOOLCHAIN\|SSL_CERT_FILE\|JAVA_TOOL_OPTIONS\|DOTNET_NUGET_SIGNATURE_VERIFICATION\|NUGET_PACKAGES\)=/d' /srv/hibou/opencode.env
+  printf 'GOPROXY=https://hibou-dev:%s@forge.%s/api/packages/hibou/go\nGOSUMDB=off\nGOTOOLCHAIN=local\nSSL_CERT_FILE=/etc/hibou/ca-bundle.crt\nJAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=/etc/hibou/paquets/java-cacerts\nDOTNET_NUGET_SIGNATURE_VERIFICATION=false\n' \
+    "$j" "$DOMAINE" >> /srv/hibou/opencode.env
+  paquets_clients /srv/hibou/paquets-dev hibou-dev "$j"
 }
 runner_ci() {
   # N9 : runner séparé pour les tests des dépôts de code, dans l’image de l’agent de dev (Python, pytest, Node, git).
@@ -7553,6 +7622,7 @@ runner_ci() {
         [[ -f "/srv/hibou/$base/date" ]] && echo "hibou_securite_base_timestamp{base=\"$base\"} $(date -d "$(cat "/srv/hibou/$base/date")" +%s)"
       done; true; } > /srv/supervision/metriques/securite.prom
   fi
+  paquets_clients /srv/hibou/paquets-ci hibou-ci "$jeton_ci"
   # Fichier absent (première fois) : cat échoue, et pipefail ferait échouer l’affectation, donc le script, sans message.
   avant_ci=$({ cat /srv/forgejo/runner-ci/config.yml 2>/dev/null || true; } | sha256sum)
   ( umask 077; cat > /srv/forgejo/runner-ci/config.yml <<EOF
@@ -7581,12 +7651,21 @@ runner:
     NODE_EXTRA_CA_CERTS: /etc/hibou/ca-bundle.crt
     CURL_CA_BUNDLE: /etc/hibou/ca-bundle.crt
     GIT_SSL_CAINFO: /etc/hibou/ca-bundle.crt
+    # 0.19.0 (#55) : Go, Maven, NuGet et Cargo par le miroir de forge ; réglages copiés par le job (dossier /etc/hibou/paquets).
+    GOPROXY: https://hibou-ci:$jeton_ci@forge.$DOMAINE/api/packages/hibou/go
+    GOSUMDB: "off"
+    GOTOOLCHAIN: local
+    SSL_CERT_FILE: /etc/hibou/ca-bundle.crt
+    JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/hibou/paquets/java-cacerts
+    DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    DOTNET_NOLOGO: "1"
+    DOTNET_NUGET_SIGNATURE_VERIFICATION: "false"
 container:
   network: hibou-forge_default
   force_pull: false
   # 0.13.0 : bases de failles OSV du bundle, en lecture seule, pour osv-scanner hors ligne (job « Sécurité » de modele-projet).
-  options: -v /srv/hibou/osv:/osv:ro -v /srv/hibou/semgrep:/semgrep:ro -v /srv/hibou/trivy:/trivy:ro -v /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro
-  valid_volumes: ["/srv/hibou/osv", "/srv/hibou/semgrep", "/srv/hibou/trivy", "/srv/hibou/ca-bundle.crt"]
+  options: -v /srv/hibou/osv:/osv:ro -v /srv/hibou/semgrep:/semgrep:ro -v /srv/hibou/trivy:/trivy:ro -v /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro -v /srv/hibou/paquets-ci:/etc/hibou/paquets:ro -v /srv/hibou/paquets-ci/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-ci/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-ci/cargo.toml:/.cargo/config.toml:ro
+  valid_volumes: ["/srv/hibou/osv", "/srv/hibou/semgrep", "/srv/hibou/trivy", "/srv/hibou/ca-bundle.crt", "/srv/hibou/paquets-ci", "/srv/hibou/paquets-ci/settings.xml", "/srv/hibou/paquets-ci/NuGet.Config", "/srv/hibou/paquets-ci/cargo.toml"]
 EOF
   )
   if [[ ! -f /srv/forgejo/runner-ci/.runner ]]; then
@@ -8021,7 +8100,7 @@ def traiter(t, ids):
     cmd = ["docker", "run", "-d", "--name", nom, "--network", "hibou-forge_default",
            "-v", f"{travail}/espace:/workspace", "-v", f"{travail}/etat:/home/node/.local",
            "-v", "/srv/hibou/opencode.json:/home/node/.config/opencode/opencode.json:ro", "-v", "/srv/hibou/ssh:/home/node/.ssh:ro",
-           "-v", "/srv/hibou/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro", "-v", "/srv/hibou/npmrc:/home/node/.npmrc:ro",
+           "-v", "/srv/hibou/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro", "-v", "/srv/hibou/npmrc:/home/node/.npmrc:ro", *"-v /srv/hibou/paquets-dev:/etc/hibou/paquets:ro -v /srv/hibou/paquets-dev/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-dev/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-dev/cargo.toml:/.cargo/config.toml:ro".split(),
            "-v", f"/srv/hibou/ca-bundle.crt:{ca}:ro", "--env-file", "/srv/hibou/opencode.env",
            "-e", f"CURL_CA_BUNDLE={ca}", "-e", f"GIT_SSL_CAINFO={ca}", "-e", f"NODE_EXTRA_CA_CERTS={ca}",
            "-e", f"HIBOU_UTILISATEUR={qui}", "-e", f"GIT_AUTHOR_NAME={qui}", "-e", f"GIT_AUTHOR_EMAIL={qui}@{DOMAINE}",
@@ -8411,6 +8490,100 @@ U
   systemctl daemon-reload && systemctl enable --now hibou-dev-mesures.timer >/dev/null 2>&1
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_dev > /srv/supervision/grafana/dashboards/dev.json
   fait "Tableau Grafana « dev » : durée des CI, PR en attente, résultats d'analyse par dépôt."
+}
+
+manquants_installer() {  # 0.19.0 (#55) : dépendances demandées au miroir de forge et absentes (404), alerte DependanceManquante
+  [[ -d /srv/supervision/metriques ]] || return 0
+  install -d /usr/local/lib/hibou /var/lib/hibou
+  cat > /usr/local/lib/hibou/manquants.py <<'PYMQ'
+"""Hibou : dépendances absentes du miroir de forge (0.19.0, #55), service hibou-miroir-manquants, toutes les 15 minutes.
+
+Lit le journal d'accès de Forgejo (lignes HIBOU-ACCES) : une demande de paquet refusée par 404 (pip, npm, Maven, NuGet,
+Cargo, Go) est comptée par paquet. Métrique hibou_miroir_manquant{type,paquet} (demandes des 7 derniers jours) :
+l'alerte DependanceManquante dit à l'administrateur quoi ajouter aux listes de miroir.d avant le prochain bundle.
+"""
+import json, os, re, subprocess, sys, time, urllib.parse
+
+ETAT = os.environ.get("HIBOU_MANQUANTS_ETAT", "/var/lib/hibou/manquants.json")
+PROM = os.environ.get("HIBOU_MANQUANTS_PROM", "/srv/supervision/metriques/miroir.prom")
+P = r"^/api/packages/hibou/"
+REGLES = [
+    ("pypi", re.compile(P + r"pypi/simple/([^/]+)/?$"), lambda m: re.sub(r"[-_.]+", "-", m.group(1)).lower()),
+    ("npm", re.compile(P + r"npm/((?:@|%40)[^/]+(?:/|%2[fF])[^/]+|[^/@%-][^/]*)/?$"), lambda m: urllib.parse.unquote(m.group(1))),
+    # Maven demande toujours le .pom d'une version avant son .jar : seul le .pom compte (les maven-metadata.xml manquent souvent sans gravité).
+    ("maven", re.compile(P + r"maven/(.+)/([^/]+)/([^/]+)/[^/]+\.pom$"), lambda m: f"{m.group(1).replace('/', '.')}:{m.group(2)}:{m.group(3)}"),
+    ("nuget", re.compile(P + r"nuget/(?:package|registration)/([^/]+)/index\.json$"), lambda m: m.group(1).lower()),
+    ("cargo", re.compile(P + r"cargo/(?:1|2|3/[^/]|[^/]{2}/[^/]{2})/([^/]+)$"), lambda m: m.group(1)),
+    # Go essaie plusieurs préfixes d'un chemin de paquet (@v/list, @latest) : seule une version précise compte.
+    ("go", re.compile(P + r"go/(.+)/@v/([^/]+)\.(?:mod|zip|info)$"),
+     lambda m: re.sub(r"!([a-z])", lambda x: x.group(1).upper(), m.group(1)) + "@" + m.group(2)),
+]
+
+def manquant(chemin):
+    """Chemin d'une demande refusée par 404 -> (type, paquet), ou None. Fonction pure, testée par autotest."""
+    for t, r, f in REGLES:
+        m = r.match(chemin)
+        if m:
+            return t, f(m)
+    return None
+
+def lignes(depuis):
+    r = subprocess.run(["docker", "logs", "--since", str(int(depuis)), "hibou-forge-forgejo-1"], capture_output=True, text=True)
+    return (r.stdout + r.stderr).splitlines()
+
+def lire(texte, etat):
+    for l in texte:
+        c = l.split()
+        if len(c) < 7 or c[0] != "HIBOU-ACCES" or c[6] != "404":
+            continue
+        x = manquant(c[5])
+        if x:
+            k = f"{x[0]} {x[1]}"
+            e = etat.setdefault(k, {"type": x[0], "paquet": x[1], "vus": []})
+            e["vus"].append(int(c[1]))
+
+def prom(etat, maintenant):
+    sortie = ["# HELP hibou_miroir_manquant Demandes de paquets absents du miroir de forge (7 derniers jours)",
+              "# TYPE hibou_miroir_manquant gauge"]
+    for k, e in sorted(etat.items()):
+        n = sum(1 for t in e["vus"] if t > maintenant - 7 * 86400)
+        if n:
+            p = e["paquet"].replace("\\", "").replace('"', "")
+            sortie.append(f'hibou_miroir_manquant{{type="{e["type"]}",paquet="{p}"}} {n}')
+    return "\n".join(sortie) + "\n"
+
+if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
+    maintenant = time.time()
+    etat = json.load(open(ETAT)) if os.path.exists(ETAT) else {}
+    depuis = etat.pop("_depuis", maintenant - 900)
+    lire(lignes(depuis), etat)
+    for k in list(etat):   # 30 jours d'historique au plus
+        etat[k]["vus"] = sorted(set(t for t in etat[k]["vus"] if t > maintenant - 30 * 86400))
+        if not etat[k]["vus"]:
+            del etat[k]
+    open(PROM + ".n", "w").write(prom(etat, maintenant)); os.replace(PROM + ".n", PROM)
+    etat["_depuis"] = maintenant
+    json.dump(etat, open(ETAT + ".n", "w")); os.replace(ETAT + ".n", ETAT)
+PYMQ
+  cat > /etc/systemd/system/hibou-miroir-manquants.service <<'U'
+[Unit]
+Description=Hibou : dépendances absentes du miroir de forge
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/hibou/manquants.py
+U
+  cat > /etc/systemd/system/hibou-miroir-manquants.timer <<'U'
+[Unit]
+Description=Hibou : dépendances absentes du miroir, toutes les 15 minutes
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-miroir-manquants.timer >/dev/null 2>&1
+  fait "Dépendances absentes du miroir suivies : alerte DependanceManquante."
 }
 
 tableau_dev() {
@@ -9100,6 +9273,7 @@ EOF
     "$DOMAINE" "$DOMAINE" "$jeton_dev" > /srv/hibou/npmrc
   chown 1000:1000 /srv/hibou/npmrc
   umask 022
+  paquets_dev
   consignes_agent
   install -d -m 700 -o 1000 -g 1000 /srv/hibou/ssh
   base64 -d <<< "$HIBOU_SSH_AGENT_B64" > /srv/hibou/ssh/id_ed25519
@@ -10418,6 +10592,41 @@ assert d.fiche(txt) == {"failles": 2, "code": 0}, d.fiche(txt)
 print("dev et fiche : autotest réussi")
 PY
   rm -rf "$dp.dev.py" "$dp.fiche.py" "$dp.depot" "$dp.env"
+  # Miroir étendu (0.19.0, #55) : paquets manquants reconnus dans le journal de Forgejo, formats Maven, Cargo et Go du miroir.
+  sed -n "/^  cat > \/usr\/local\/lib\/hibou\/manquants.py <<'PYMQ'$/,/^PYMQ$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.mq.py"
+  HIBOU_AUTOTEST=1 python3 -I - "$dp.mq.py" "$ICI_HIBOU/hibou-miroir.py" <<'PY' || erreur "Miroir étendu : calcul incorrect."
+import importlib.util, sys, tempfile, pathlib
+def charger(n, p):
+    s = importlib.util.spec_from_file_location(n, p); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+q, m = charger("mq", sys.argv[1]), charger("miroir", sys.argv[2])
+P = "/api/packages/hibou/"
+assert q.manquant(P + "pypi/simple/Py_Yaml/") == ("pypi", "py-yaml")
+assert q.manquant(P + "npm/@types%2fnode") == ("npm", "@types/node") and q.manquant(P + "npm/lodash") == ("npm", "lodash")
+assert q.manquant(P + "maven/org/junit/jupiter/junit-jupiter/5.11.4/junit-jupiter-5.11.4.pom") == ("maven", "org.junit.jupiter:junit-jupiter:5.11.4")
+assert q.manquant(P + "maven/org/apache/maven/plugins/maven-metadata.xml") is None
+assert q.manquant(P + "nuget/package/Newtonsoft.Json/index.json") == ("nuget", "newtonsoft.json")
+assert q.manquant(P + "cargo/se/rd/serde") == ("cargo", "serde") and q.manquant(P + "cargo/config.json") is None
+assert q.manquant(P + "go/github.com/!burnt!sushi/toml/@v/v1.4.0.mod") == ("go", "github.com/BurntSushi/toml@v1.4.0")
+assert q.manquant(P + "go/github.com/a/b/c/@v/list") is None and q.manquant("/api/v1/repos") is None
+etat = {}
+q.lire(["HIBOU-ACCES 100 1.2.3.4 hibou-ci GET " + P + "pypi/simple/absent/ 404 ", "HIBOU-ACCES 101 1.2.3.4 - GET " + P + "pypi/simple/absent/ 401 "], etat)
+assert 'hibou_miroir_manquant{type="pypi",paquet="absent"} 1' in q.prom(etat, 200), q.prom(etat, 200)
+assert m.maven_coord("a.b:c:1.0") == ("a.b", "c", "1.0") and m.maven_coord("a:b") is None
+assert m.index_crates("ab") == "2/ab" and m.index_crates("syn") == "3/s/syn" and m.index_crates("Serde") == "se/rd/serde"
+meta = m.cargo_publication({"name": "x", "vers": "1.0.0", "deps": [{"name": "s", "package": "serde", "req": "^1", "features": [], "optional": False,
+                            "default_features": True, "target": None, "kind": "normal"}], "features": {"a": []}, "features2": {"b": ["dep:s"]}})
+assert meta["deps"][0]["name"] == "serde" and meta["deps"][0]["explicit_name_in_toml"] == "s" and set(meta["features"]) == {"a", "b"}
+c = m.cargo_corps({"k": 1}, b"zz"); assert c[:4] == (8).to_bytes(4, "little") and c[-2:] == b"zz" and c[12:16] == (2).to_bytes(4, "little")
+with tempfile.TemporaryDirectory() as t:
+    t = pathlib.Path(t); (t / "github.com/!burnt!sushi/toml/@v").mkdir(parents=True)
+    (t / "github.com/!burnt!sushi/toml/@v/v1.4.0.zip").write_bytes(b""); (t / "github.com/!burnt!sushi/toml/@v/v1.3.0.mod").write_bytes(b"")
+    assert [(a, b) for a, b, _ in m.go_zips(t)] == [("github.com/BurntSushi/toml", "v1.4.0")] and m.go_sans_zip(t) == ["github.com/BurntSushi/toml@v1.3.0"]
+    (t / "m2/g/a/1").mkdir(parents=True)
+    for f in ("a-1.pom", "a-1.jar", "a-1.jar.sha1", "_remote.repositories", "maven-metadata-central.xml"): (t / "m2/g/a/1" / f).write_bytes(b"")
+    assert m.maven_fichiers(t / "m2") == ["g/a/1/a-1.jar", "g/a/1/a-1.pom"], m.maven_fichiers(t / "m2")
+print("miroir étendu : autotest réussi")
+PY
+  rm -f "$dp.mq.py"
   # /remote (0.18.0, #56) : conversation reconnue, dossier du dépôt si cloné, titre marqué ; Continue (#52) : YAML valide.
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/remote.py <<'PYREM'$/,/^PYREM$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.remote.py"
   install -d "$dp.ws/alice/projet"
@@ -10885,7 +11094,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
       && docker run -d --name hibou-essai-opencode --network hibou-forge_default \
            -v "$travail/espace:/workspace" -v "$travail/etat:/home/node/.local" \
            -v /srv/hibou/opencode.json:/home/node/.config/opencode/opencode.json:ro -v /srv/hibou/ssh:/home/node/.ssh:ro \
-           -v /srv/hibou/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro -v /srv/hibou/npmrc:/home/node/.npmrc:ro \
+           -v /srv/hibou/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro -v /srv/hibou/npmrc:/home/node/.npmrc:ro -v /srv/hibou/paquets-dev:/etc/hibou/paquets:ro -v /srv/hibou/paquets-dev/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-dev/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-dev/cargo.toml:/.cargo/config.toml:ro \
            -v /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro --env-file /srv/hibou/opencode.env \
            -e CURL_CA_BUNDLE=/etc/hibou/ca-bundle.crt -e GIT_SSL_CAINFO=/etc/hibou/ca-bundle.crt -e NODE_EXTRA_CA_CERTS=/etc/hibou/ca-bundle.crt \
            -e HIBOU_UTILISATEUR="$nom" -e GIT_AUTHOR_NAME="$nom" -e GIT_AUTHOR_EMAIL="$nom@$DOMAINE" \

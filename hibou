@@ -7516,6 +7516,7 @@ hibou|#6f42c1|À poser par l'équipe dev : l'agent Hibou traite le ticket et ouv
 hibou-en-cours|#d4a72c|L'agent Hibou travaille sur ce ticket
 hibou-fait|#2da44e|L'agent Hibou a ouvert une pull request à relire
 hibou-echec|#cf222e|L'agent Hibou n'a pas abouti : voir son commentaire
+hibou-questions|#0969da|L'agent Hibou attend des précisions : réponds dans le ticket puis repose « hibou »
 L
   install -d /usr/local/lib/hibou /var/lib/hibou/agent
   cat > /usr/local/lib/hibou/agent_etiquette.py <<'PYAG'
@@ -7602,7 +7603,7 @@ def mesurer(resultat, duree):
     c["duree_" + resultat] = c.get("duree_" + resultat, 0) + duree
     json.dump(c, open(f, "w"))
     lignes = ["# HELP hibou_agent_tickets_total Tickets traités par l'agent Hibou (étiquette « hibou »), par résultat"]
-    for r in ("fait", "echec", "refuse"):
+    for r in ("fait", "echec", "refuse", "questions"):
         lignes.append(f'hibou_agent_tickets_total{{resultat="{r}"}} {c.get(r, 0)}')
         lignes.append(f'hibou_agent_duree_secondes_total{{resultat="{r}"}} {c.get("duree_" + r, 0)}')
     lignes.append(f"hibou_agent_timestamp {int(time.time())}")
@@ -7619,6 +7620,53 @@ def oc(url, m, p, corps=None):
         return json.loads(d) if d else None
 
 
+def attendre(url, sid, t0):
+    """Attend que la session OpenCode soit au repos, en acceptant ses demandes de permission une fois."""
+    time.sleep(5)
+    while time.time() - t0 < DUREE:
+        for dm in oc(url, "GET", "/permission") or []:   # personne devant l'écran : ce qu'une personne accepterait, une fois
+            oc(url, "POST", f"/permission/{dm['id']}/reply", {"reply": "once"})
+        if (oc(url, "GET", "/session/status") or {}).get(sid, {}).get("type", "idle") == "idle":
+            return
+        time.sleep(5)
+
+
+def pr_du_ticket(depot, n):
+    for p in api("GET", f"/repos/{ORG}/{depot}/pulls?state=open&limit=50") or []:
+        if p["head"]["ref"].startswith(f"agent/{n}-") or re.search(rf"(?i)(close[sd]?|fix(e[sd])?|resolve[sd]?) #{n}\b", p.get("body") or ""):
+            return p
+    return None
+
+
+def ci(depot, sha, t0):
+    """(réussie, extrait du journal de la tâche en échec) ; (True, "") sans CI ou au bout du temps (#53)."""
+    base = f"/repos/{ORG}/{depot}/actions"
+    debut = time.time()
+    while time.time() - t0 < DUREE:
+        runs = (api("GET", f"{base}/runs?head_sha={sha}") or {}).get("workflow_runs") or []
+        if not runs and time.time() - debut > 90:
+            return True, ""
+        if runs and all(r.get("status") not in ("waiting", "running", "blocked", "queued", "pending", "unknown") for r in runs):
+            for r in runs:
+                for j in api("GET", f"{base}/runs/{r['id']}/jobs") or []:
+                    if j.get("status") in ("failure", "cancelled"):
+                        q = urllib.request.Request(f"{API}{base}/jobs/{j['id']}/logs", headers=H)
+                        with urllib.request.urlopen(q, timeout=60) as f:
+                            return False, f"{j.get('name', '?')} :\n" + f.read().decode(errors="replace")[-3000:]
+            return True, ""
+        time.sleep(15)
+    return True, ""
+
+
+def questions(texte):
+    """Questions de l'agent si le ticket est trop flou (ligne « QUESTIONS : »), sinon "". Fonction pure."""
+    m = re.search(r"(?ims)^\W*QUESTIONS\s*:\s*(.+)", texte or "")
+    return m.group(1).strip()[:1500] if m else ""
+
+
+assert questions("Je regarde.\nQUESTIONS : quel format ?\n- et la date ?") == "quel format ?\n- et la date ?" and questions("fini") == ""
+
+
 def traiter(t, ids):
     depot, n = t["repository"]["name"], t["number"]
     qui = demandeur(depot, n)
@@ -7627,7 +7675,7 @@ def traiter(t, ids):
         commenter(depot, n, f"L'étiquette « hibou » est réservée à l'équipe dev{f' (posée par @{qui})' if qui else ''} : je ne traite pas ce ticket.")
         mesurer("refuse", 0)
         return
-    poser(depot, n, ids, ["hibou-en-cours"], ["hibou", "hibou-fait", "hibou-echec"])
+    poser(depot, n, ids, ["hibou-en-cours"], ["hibou", "hibou-fait", "hibou-echec", "hibou-questions"])
     commenter(depot, n, f"Je m'en occupe, à la demande de @{qui}. Je reviens ici avec une pull request à relire.")
     t0, nom, travail = time.time(), f"hibou-agent-{depot}-{n}-{int(time.time())}", tempfile.mkdtemp(prefix="hibou-agent.")
     for d in ("espace", "etat"):
@@ -7654,17 +7702,30 @@ def traiter(t, ids):
                 time.sleep(2)
         sid = oc(url, "POST", "/session", {"title": f"Ticket {depot}#{n}"})["id"]
         corps = (t.get("body") or "").strip()[:4000]
+        # Échanges du ticket (réponses aux questions d'un passage précédent), sans les messages d'état de l'agent.
+        fil = "\n\n".join(f"@{(c.get('user') or {}).get('login', '?')} : {(c.get('body') or '').strip()[:1500]}"
+                           for c in (api("GET", f"/repos/{ORG}/{depot}/issues/{n}/comments") or [])[-10:]
+                           if not (c.get("body") or "").startswith(("Je m'en occupe", "Pull request ouverte", "Je n'ai pas abouti")))
         demande = (f"Dans le dépôt {ORG}/{depot}, traite le ticket n° {n} : « {t['title']} ».\n\n{corps}\n\n"
-                   f"Fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis une branche agent/{n}-<sujet>, le travail "
+                   + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "")
+                   + "Si la demande est trop floue pour être faite sans deviner, n'écris aucun code : réponds seulement par une ligne "
+                   "« QUESTIONS : » suivie de tes questions, courtes et numérotées.\n\n"
+                   f"Sinon fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis une branche agent/{n}-<sujet>, le travail "
                    f"avec ses tests, git add et git commit, puis forgejo-pr \"<titre>\" \"<description>\" (il ajoute « Closes #{n} »).")
         oc(url, "POST", f"/session/{sid}/prompt_async", {"parts": [{"type": "text", "text": demande}]})
-        time.sleep(5)
-        while time.time() - t0 < DUREE:
-            for dm in oc(url, "GET", "/permission") or []:   # personne devant l'écran : ce qu'une personne accepterait, une fois
-                oc(url, "POST", f"/permission/{dm['id']}/reply", {"reply": "once"})
-            if (oc(url, "GET", "/session/status") or {}).get(sid, {}).get("type", "idle") == "idle":
+        attendre(url, sid, t0)
+        # CI verte avant relecture (#53) : l'agent corrige sur la même branche, trois essais au plus.
+        for _ in range(3):
+            pr = pr_du_ticket(depot, n)
+            if not pr:
                 break
-            time.sleep(5)
+            ok, journal = ci(depot, pr["head"]["sha"], t0)
+            if ok:
+                break
+            oc(url, "POST", f"/session/{sid}/prompt_async", {"parts": [{"type": "text", "text":
+                "La CI de ta pull request échoue. Corrige sur la même branche, commite et fais git push "
+                "(pas de nouvelle pull request). Fin du journal :\n\n" + journal}]})
+            attendre(url, sid, t0)
         for m in oc(url, "GET", f"/session/{sid}/message") or []:
             for p in m.get("parts", []):
                 if p.get("type") == "text" and (m.get("info") or {}).get("role") == "assistant":
@@ -7675,10 +7736,13 @@ def traiter(t, ids):
         subprocess.run(["docker", "rm", "-f", nom], capture_output=True)
         shutil.rmtree(travail, ignore_errors=True)
     duree = int(time.time() - t0)
-    for p in api("GET", f"/repos/{ORG}/{depot}/pulls?state=open&limit=50") or []:
-        if p["head"]["ref"].startswith(f"agent/{n}-") or re.search(rf"(?i)(close[sd]?|fix(e[sd])?|resolve[sd]?) #{n}\b", p.get("body") or ""):
-            pr = p
-    if pr:
+    pr = pr_du_ticket(depot, n)
+    q = "" if pr else questions(dernier)
+    if q:
+        poser(depot, n, ids, ["hibou-questions"], ["hibou-en-cours"])
+        commenter(depot, n, f"Avant de commencer, j'ai besoin de précisions :\n\n{q}\n\nRéponds ici, puis repose l'étiquette « hibou ».")
+        mesurer("questions", duree)
+    elif pr:
         poser(depot, n, ids, ["hibou-fait"], ["hibou-en-cours"])
         commenter(depot, n, f"Pull request ouverte : {pr['html_url']} (en {duree_lisible(duree)}). À relire avant de fusionner ; "
                             f"le ticket se fermera à la fusion.")

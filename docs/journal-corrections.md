@@ -2138,3 +2138,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - CI : `go test` hors ligne (`GOPROXY=off`) quand le dépôt a un `go.mod` ; Go ajouté à l'image de l'agent et de la CI.
 - Java et .NET : question posée au propriétaire (dépendances hors ligne seulement avec le miroir Maven et NuGet, #55).
 - Vérifié en local : les trois squelettes passent leurs tests ; fusion des dossiers vérifiée.
+
+### N88 — agent sur ticket : questions si la demande est floue, CI verte avant relecture (#53)
+- La demande faite à l'agent contient les échanges du ticket ; si la demande est trop floue, il répond « QUESTIONS : … »
+  sans écrire de code. Les questions sont postées dans le ticket, étiquette `hibou-questions` ; la personne répond puis
+  repose « hibou », et l'agent repart avec ses réponses. `questions()` est vérifiée par une assertion au chargement.
+- Après la pull request, l'agent attend la CI de son commit ; en échec, il reçoit la fin du journal et corrige sur la même
+  branche, trois fois au plus, dans la limite de durée existante. Métrique `hibou_agent_tickets_total{resultat="questions"}`.

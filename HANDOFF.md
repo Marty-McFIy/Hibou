@@ -315,3 +315,12 @@ quel nœud), (4) est couvert par le bundle partagé N78 avec B159.
 L’environnement d’essai ne reste jamais allumé sans travail. Quand une question attend le propriétaire, avancer sur la version
 suivante en attendant. Seulement s'il n'y a vraiment plus rien à faire : pousser le travail, mettre HANDOFF à jour, arrêter proprement ses VM, puis éteindre son hôte Proxmox (jamais la production).
 Java et .NET (#64) : modèles de projet en 0.19.0, avec le miroir Maven et NuGet (#55), choix du propriétaire le 13/12.
+
+### 0.18.0 : état au 13/12 (soir)
+Fait et essayé : N87 (go, python, node : dépôts créés par `forgejo-nouveau-depot`, CI verte), N88 (ticket flou : questions
+postées + `hibou-questions`, réponses, « hibou » reposé, PR ; ticket qui casse un test : PR avec tests mis à jour, CI verte),
+N89 (portail : connexion Forgejo dans le cadre, message envoyé et réponse dans Chat et Code ; OpenCode web n'envoie aucun
+en-tête de cadre, bloc « cadre » de Caddy suffisant), N90 #52 (Continue dans le bundle et `poste-opencode`), N91 #56
+(`/remote` de bout en bout, clé fausse refusée), B161 (base OSV Go). `hibou essai` : 26 OK, 0 attention. Prochains numéros : N92, B162.
+Reste pour publier : décision de publication 0.18.0, puis version, manuel et PDF, captures (portail, Continue), note de version.
+Point noté : Go de l'image est celui de Debian (1.19) ; les modèles déclarent `go 1.19`.

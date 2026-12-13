@@ -8,6 +8,9 @@ Détail et preuves : `docs/journal-corrections.md` (N87 et suivants). Développe
 - **Modèles de projet** Python, Node et Go : squelette avec un test qui passe et CI comprise ; `forgejo-nouveau-depot <projet> go` (N87, #64).
 - **Agent sur ticket** : il pose ses questions dans le ticket quand la demande est floue, et corrige sa PR jusqu’à une CI verte avant la relecture (N88, #53).
 - **Espace de travail** : une page à deux onglets, Chat et Code, sous l’adresse de l’accueil, avec la même connexion Forgejo (N89).
+- **Continue** pour VS Code et JetBrains, installé par les installateurs du poste : chat et complétion en ligne par Hibou · Code (N90, #52).
+- **/remote** : une conversation commencée dans le terminal du poste se reprend dans la page web de ton espace (N91, #56).
+- **Corrections** : CI de sécurité rouge sur les projets Go, base de failles Go ajoutée (B161).
 
 ## 0.17.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N82 et suivants). Déploiement centralisé.

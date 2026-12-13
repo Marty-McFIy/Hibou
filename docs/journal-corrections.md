@@ -2153,3 +2153,27 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   l’accueil (`frame-ancestors 'self' https://accueil.<domaine>`). Une seule connexion : les deux passent déjà par Forgejo.
 - Tuile « Espace de travail » sur l’accueil quand le chat et dev sont déployés. Hibou · Code reste dans le chat.
 - À vérifier à l’essai : en-têtes propres à OpenCode web, cookies des deux applications dans un cadre, connexion Forgejo en cadre.
+- Vérifié à l'essai du 13/12 : compte dev neuf, connexion Forgejo faite dans le cadre, un message envoyé dans Chat et dans Code,
+  chacun répond. OpenCode web n'envoie ni `X-Frame-Options` ni CSP à lui : seule la règle `frame-ancestors` de Caddy
+  s'applique (vue sur la page, la connexion et le retour OAuth). Bloc « cadre » inchangé.
+
+### N90 — Continue pour VS Code et JetBrains, branché sur Hibou · Code (#52)
+- `telecharger` apporte dans `extra/postes` l'extension Continue pour VS Code (Windows et Linux, empreinte publiée par
+  Open VSX vérifiée) et le greffon JetBrains (empreinte fixée dans le script), versions épinglées.
+- Dépôt `poste-opencode` de chaque personne : `continue-config.yaml` généré depuis sa configuration OpenCode (même adresse,
+  même clé, même certificat) : modèles Hibou pour le chat et les modifications, modèle `fim` pour la complétion en ligne.
+- Les installateurs Windows et Linux posent la configuration dans `~/.continue`, installent l'extension si `code` est
+  présent et le greffon dans chaque IDE JetBrains trouvé. Vérifié : YAML relu par l'autotest, fichiers présents dans le bundle.
+
+### N91 — /remote : reprendre dans la page web une conversation du terminal (#56)
+- Dans OpenCode sur le poste, `/remote` envoie la dernière conversation du dossier (export OpenCode) à
+  `https://accueil.<domaine>/remote` avec la clé de la personne ; elle apparaît dans son espace `code.<domaine>`, titrée
+  « (poste) … », dans le même dépôt s'il y est cloné. Aussi en commande : `hibou-remote`.
+- Côté forge : petit service `hibou-remote` (écoute sur l'interface Docker seulement), clé comparée en temps constant à
+  celles des instances, import par `opencode import` dans l'instance de la personne. Vérifié de bout en bout : conversation
+  reprise, clé fausse refusée (401).
+
+### B161 — CI de sécurité rouge sur tout projet Go
+- La base de failles OSV du bundle ne couvrait que PyPI et npm : `osv-scanner` hors ligne échouait sur un `go.mod`
+  (« no offline version of the OSV database »). Base Go ajoutée (`OSV_ECOSYSTEMES`).
+  Vérifié : dépôt Go neuf, job `securite` vert après ajout de la base (rouge avant).

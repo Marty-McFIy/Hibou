@@ -8676,6 +8676,8 @@ def prom(etat, maintenant):
     sortie = ["# HELP hibou_miroir_manquant Demandes de paquets absents du miroir de forge (7 derniers jours)",
               "# TYPE hibou_miroir_manquant gauge"]
     for k, e in sorted(etat.items()):
+        if (e["type"], e["paquet"]) == ("npm", "npm"):  # état écrit avant le filtre de manquant()
+            continue
         n = sum(1 for t in e["vus"] if t > maintenant - 7 * 86400)
         if n:
             p = e["paquet"].replace("\\", "").replace('"', "")

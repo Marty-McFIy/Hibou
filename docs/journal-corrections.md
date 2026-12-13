@@ -2136,7 +2136,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   (`amorces/modeles-langages/<langage>`) avec un test qui passe sans aucune dépendance (pytest, `node --test`, `go test`).
 - `forgejo-nouveau-depot <projet> [python|node|go]` part du modèle du langage ; sans langage, `modele-projet` comme avant.
 - CI : `go test` hors ligne (`GOPROXY=off`) quand le dépôt a un `go.mod` ; Go ajouté à l'image de l'agent et de la CI.
-- Java et .NET : question posée au propriétaire (dépendances hors ligne seulement avec le miroir Maven et NuGet, #55).
+- Java et .NET : décalés en 0.19.0 par le propriétaire (13/12), avec le miroir Maven et NuGet (#55).
 - Vérifié en local : les trois squelettes passent leurs tests ; fusion des dossiers vérifiée.
 
 ### N88 — agent sur ticket : questions si la demande est floue, CI verte avant relecture (#53)

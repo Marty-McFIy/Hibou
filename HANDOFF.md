@@ -314,3 +314,4 @@ quel nœud), (4) est couvert par le bundle partagé N78 avec B159.
 ### Consigne du propriétaire (13/12) : environnement d’essai jamais allumé pour rien
 L’environnement d’essai ne reste jamais allumé sans travail. Quand une question attend le propriétaire, avancer sur la version
 suivante en attendant. Seulement s'il n'y a vraiment plus rien à faire : pousser le travail, mettre HANDOFF à jour, arrêter proprement ses VM, puis éteindre son hôte Proxmox (jamais la production).
+Java et .NET (#64) : modèles de projet en 0.19.0, avec le miroir Maven et NuGet (#55), choix du propriétaire le 13/12.

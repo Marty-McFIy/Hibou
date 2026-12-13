@@ -2220,3 +2220,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 ### B163 — envois Maven, NuGet, Cargo et Go refusés par Forgejo à l'import du miroir
 - Sans type de contenu, Python annonce un formulaire : Forgejo lisait le corps comme tel (400 « EOF », 500 pour Go).
   Type `application/octet-stream` imposé ; adresse d'envoi NuGet sans barre finale (404 sinon).
+- Un vieux POM que Forgejo ne sait pas lire (entité HTML `&oslash;`, plexus 1.0.4) est laissé de côté avec une ligne au
+  journal, sans compter comme un échec de l'import.
+
+### B164 — CI Java : Maven n'atteignait pas le miroir (PKIX) ; CI de sécurité sans base OSV Maven ni NuGet
+- Le magasin Java était fait à partir du lot de certificats du système : `keytool` n'importe que le premier certificat
+  d'un fichier, l'autorité de Hibou n'y était donc pas. Il est fait maintenant à partir de `hibou-ca.crt`.
+- osv-scanner refuse de finir sans la base de chaque écosystème trouvé : `OSV_ECOSYSTEMES` reçoit Maven, NuGet et crates.io.
+- Modèle .NET : `using Xunit;` explicite (le projet de test ne déclare pas d'espace de noms global).

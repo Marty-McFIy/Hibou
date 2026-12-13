@@ -2064,3 +2064,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   `hibou-acces.txt`, avec la commande d’envoi et de lecture. Rien à installer : il est fourni par Forgejo.
 - Maven, RPM et Debian rejoignent le miroir étendu de la 0.19.0 (#55), pour garder le bundle de la 0.16.0 léger.
 
+### N81 — Paquets de forge sur un second disque (HDD)
+- Question du propriétaire : les dépôts sont-ils lourds, faut-il un partage NFS vers un stockage HDD ? Le code pèse peu ; les
+  paquets (miroirs pip, npm, conteneurs, registre) et les copies de Forgejo grossissent. Choix du propriétaire : second disque
+  de VM sur le HDD, plutôt que NFS dans la VM (hors instantanés et sauvegardes, sensible aux coupures).
+- `HIBOU_STOCKAGE_DONNEES` et `HIBOU_DISQUE_DONNEES` (menu, ou `hibou disque-paquets <stockage> [Go]` sur une installation
+  existante) : l’hôte ajoute `scsi1` à chaud ; dans forge, disque étiqueté `hibou-donnees` monté sur `/srv/donnees`, paquets et
+  copies montés à leur place. Données déjà là recopiées, effacées seulement après une copie réussie. Inclus dans les
+  sauvegardes et instantanés de la VM.
+- Reste : essai sur un stockage en HDD.
+

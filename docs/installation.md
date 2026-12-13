@@ -143,6 +143,10 @@ La VM revient à son état d’avant la mise à jour et redémarre ; ce qui a é
 tickets, comptes, conversations). Un seul instantané par VM, remplacé à chaque mise à jour. Si le stockage refuse l’instantané
 (disque en raw sur NFS ou dossier), la mise à jour s’arrête ; `HIBOU_INSTANTANE=non ./hibou mettre-a-jour <rôle>` passe outre.
 
+Paquets sur un stockage moins cher : `./hibou disque-paquets <stockage Proxmox> [Go]`, puis `./hibou mettre-a-jour forge`.
+Les miroirs (pip, npm, conteneurs), le registre et les copies de Forgejo passent sur un second disque de la VM, toujours
+sauvegardé avec elle.
+
 Bundle partagé (cluster) : `./hibou partager-bundle /mnt/pve/<stockage partagé>/hibou-bundle` copie le bundle sur le
 stockage partagé ; ensuite, sur n’importe quel nœud, `hibou comptes`, `hibou diagnostic`… le prennent d’office, sans
 recopier `secrets.chiffre`. `hibou partager-bundle retirer` revient aux copies locales.

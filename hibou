@@ -859,7 +859,7 @@ ecrire_config() {  # dossier
   local v
   { echo "# Réponses du menu Hibou $VERSION_HIBOU ($(date +%F)). Rien de secret ici."
     for v in DOMAINE RESEAU PASSERELLE PONT VLAN IP_FORGE IP_DOC IP_DEV IP_PVE_DOC IP_PVE_DEV IP_CLUSTER \
-             VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE \
+             VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
              PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER; do
@@ -1024,6 +1024,10 @@ configurer_bundle() {  # dossier
   demander HIBOU_CPU_FORGE "Cœurs de forge" 8 '^[0-9]+$'
   note "doc et dev prennent toute la mémoire et tous les cœurs de leur hôte, moins 16 Go et 4 fils pour Proxmox (HIBOU_RAM_GPU, HIBOU_CPU_GPU pour moins)."
   demander HIBOU_STOCKAGE "Stockage Proxmox des disques (vide = celui qui a le plus de place)" "" '^[A-Za-z0-9_-]*$'
+  note "Paquets (miroirs pip, npm, conteneurs, registre) et copies de Forgejo : les plus gros fichiers de forge. Ils peuvent aller"
+  note "sur un second disque, sur un stockage Proxmox moins cher (HDD). Vide = sur le disque de forge."
+  demander HIBOU_STOCKAGE_DONNEES "Stockage Proxmox des paquets de forge (vide = disque de forge)" "${HIBOU_STOCKAGE_DONNEES:-}" '^[A-Za-z0-9_-]*$'
+  [[ -z "$HIBOU_STOCKAGE_DONNEES" ]] || demander HIBOU_DISQUE_DONNEES "Disque des paquets (Go)" "${HIBOU_DISQUE_DONNEES:-500}" '^[0-9]+$'
   note "Sauvegarde de forge obligatoire : comptes, dépôts, conversations, documentation, supervision."
   note "Choisis un stockage sur d’autres disques que la VM (Proxmox Backup Server, NFS, disque dédié)."
   demander HIBOU_STOCKAGE_SAUVEGARDE "Stockage Proxmox des sauvegardes de forge" "" '^[A-Za-z0-9_-]+$'
@@ -3118,6 +3122,19 @@ attendre_ssh() {
   erreur "La VM $1 ne répond pas en SSH après 6 minutes." "Ouvre sa console dans Proxmox (compte hibou) et regarde « cloud-init status --long »."
 }
 
+# 0.16.0 : second disque de forge pour les paquets et les copies, sur HIBOU_STOCKAGE_DONNEES (souvent un HDD). Ajouté à chaud,
+# inclus dans les sauvegardes et les instantanés de la VM. Jamais retiré ni réduit ici.
+disque_donnees_vm() {
+  [[ -n "${HIBOU_STOCKAGE_DONNEES:-}" ]] || return 0
+  local id="$HIBOU_VMID_FORGE" st="$HIBOU_STOCKAGE_DONNEES" fmt=""
+  qm config "$id" 2>/dev/null | grep -q '^scsi1:' && return 0
+  pvesm status --storage "$st" --content images >/dev/null 2>&1 \
+    || erreur "Le stockage $st n’existe pas ou n’accepte pas les disques de VM." "Datacenter > Storage : contenu « Disk image », ou vide HIBOU_STOCKAGE_DONNEES."
+  [[ "$(pvesm status 2>/dev/null | awk -v s="$st" '$1 == s {print $2}')" =~ ^(dir|nfs|cifs|glusterfs|cephfs)$ ]] && fmt=",format=qcow2"
+  qm set "$id" --scsi1 "$st:${HIBOU_DISQUE_DONNEES:-500},discard=on,iothread=1$fmt" >/dev/null
+  fait "Disque des paquets de forge : ${HIBOU_DISQUE_DONNEES:-500} Go sur $st."
+}
+
 creer_vm() {  # rôle bundle
   local role="$1" b="$2" id ip nom st mem coeurs sockets disque
   id="HIBOU_VMID_${role^^}"; id="${!id}"; ip="HIBOU_IP_${role^^}"; ip="${!ip}"; nom="hibou-$role"
@@ -3709,9 +3726,11 @@ sur_proxmox() {  # rôle bundle
     instantane_avant_maj "$role" "$(v=HIBOU_VMID_${role^^}; echo "${!v}")"
     qm set "$(v=HIBOU_VMID_${role^^}; echo "${!v}")" --agent enabled=1,fstrim_cloned_disks=1 >/dev/null   # pris en compte au prochain démarrage
     [[ "$role" == forge ]] || { gpu_vfio; cartes_vm "$role"; }
+    [[ "$role" != forge ]] || disque_donnees_vm
   else
     if ! saute hote; then preparer_hote "$b" "$role"; [[ "$role" == forge ]] || { etape "Cartes NVIDIA pour la VM"; gpu_vfio; }; fi
     if ! saute vm; then ssh-keygen -R "$ip" -f /root/.ssh/hibou_known_hosts >/dev/null 2>&1 || true; creer_vm "$role" "$b"; fi
+    [[ "$role" != forge ]] || disque_donnees_vm
   fi
   etape "Attente de la VM ($ip)"; attendre_ssh "$ip"; fait "La VM répond."
   saute copie || copier_vers_vm "$role" "$b" "$ip"
@@ -4510,6 +4529,39 @@ EOF
   fait "Sauvegarde de Forgejo chaque nuit à 2 h dans /srv/forgejo/data/sauvegardes (14 jours)."
 }
 
+# 0.16.0 : dans forge, le second disque (étiquette hibou-donnees) porte les paquets et les copies de Forgejo, montés à leur place.
+# Données déjà là : recopiées puis effacées seulement si la copie a réussi.
+donnees_forge() {
+  [[ -n "${HIBOU_STOCKAGE_DONNEES:-}" ]] || return 0
+  local dev racine d s arrete=""
+  if ! blkid -L hibou-donnees >/dev/null 2>&1; then
+    racine=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" | head -1)
+    for d in $(lsblk -dpno NAME,TYPE | awk '$2 == "disk" {print $1}'); do
+      [[ "${d##*/}" != "$racine" && "$(lsblk -no NAME "$d" | wc -l)" -eq 1 && -z "$(blkid -o value -s TYPE "$d" 2>/dev/null)" ]] && { dev=$d; break; }
+    done
+    [[ -n "${dev:-}" ]] || { note "Disque des paquets pas encore visible : relance « hibou mettre-a-jour forge »."; return 0; }
+    mkfs.ext4 -q -L hibou-donnees "$dev"
+  fi
+  install -d /srv/donnees
+  grep -q '^LABEL=hibou-donnees ' /etc/fstab || echo 'LABEL=hibou-donnees /srv/donnees ext4 defaults,nofail 0 2' >> /etc/fstab
+  mountpoint -q /srv/donnees || mount /srv/donnees
+  for s in gitea/packages sauvegardes; do
+    mountpoint -q "/srv/forgejo/data/$s" && continue
+    install -d -o 1000 -g 1000 -m 750 "/srv/donnees/${s#gitea/}" "/srv/forgejo/data/$s"
+    if [[ -n "$(ls -A "/srv/forgejo/data/$s")" ]]; then
+      [[ -n "$arrete" ]] || { (cd /srv/forgejo && docker compose stop forgejo >/dev/null 2>&1) || true; arrete=1; }
+      rsync -a "/srv/forgejo/data/$s/" "/srv/donnees/${s#gitea/}/" \
+        || erreur "Copie de /srv/forgejo/data/$s vers le disque des paquets échouée : rien n’est effacé." "Vérifie la place (df -h /srv/donnees), puis relance."
+      find "/srv/forgejo/data/$s" -mindepth 1 -delete
+    fi
+    grep -q " /srv/forgejo/data/$s " /etc/fstab \
+      || echo "/srv/donnees/${s#gitea/} /srv/forgejo/data/$s none bind,nofail,x-systemd.requires-mounts-for=/srv/donnees 0 0" >> /etc/fstab
+    mount "/srv/forgejo/data/$s"
+  done
+  [[ -z "$arrete" ]] || (cd /srv/forgejo && docker compose start forgejo >/dev/null 2>&1) || true
+  fait "Paquets et copies de Forgejo sur le disque des paquets ($(df -h --output=avail /srv/donnees | tail -1 | tr -d ' ') libres)."
+}
+
 installer_forge() {
   local b="$1" montages_avant=""
   [[ "${HIBOU_PHASE:-}" == owui ]] || clavier_vm
@@ -4555,6 +4607,7 @@ installer_forge() {
   fait "Docker installé, DNS et serveur d’heure actifs sur $HIBOU_IP_FORGE."
   fi
   journaux_docker
+  donnees_forge
   saute images || { etape "Images"; charger_images "$b" forge; }
   if ! saute config; then
   etape "Forgejo, registre, applications"
@@ -6144,7 +6197,7 @@ R
 audit_commande() {
   case "${1:-}" in
     installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
-    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle) ;;
+    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets) ;;
     *) return 0 ;;
   esac
   local ligne ip
@@ -10156,6 +10209,21 @@ partager_bundle() {  # dossier (sous /mnt/pve/<stockage partagé>) | retirer
   fait "Bundle partagé : $d, pris d’office par les commandes de tous les nœuds du cluster."
 }
 
+disque_paquets() {  # [bundle] <stockage> [Go] : réglage gardé dans config.env, appliqué par « hibou mettre-a-jour forge »
+  exiger_root
+  local b="$BUNDLE"
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  [[ "${1:-}" =~ ^[A-Za-z0-9_-]+$ ]] || erreur "Indique le stockage Proxmox du disque des paquets." "hibou disque-paquets <stockage> [Go], ex. hibou disque-paquets hdd 1000"
+  [[ "${2:-500}" =~ ^[0-9]+$ ]] || erreur "Taille refusée : $2." "Un nombre de Go, ex. 1000"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  verrou_bundle "$b"
+  HIBOU_STOCKAGE_DONNEES="$1"; HIBOU_DISQUE_DONNEES="${2:-500}"
+  ecrire_config "$b"; maj_empreintes "$b" config.env
+  fait "Disque des paquets : ${HIBOU_DISQUE_DONNEES} Go sur $HIBOU_STOCKAGE_DONNEES. Applique-le : hibou mettre-a-jour forge"
+}
+
 maj_empreintes() {  # bundle fichier… : lignes de SHA256SUMS des fichiers réécrits sur place
   local b=$1 f h; shift
   for f in "$@"; do
@@ -10844,6 +10912,7 @@ aide() {
     hibou restaurer [forge] [dossier]    Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
     hibou haute-disponibilite [dossier] [retirer]  Forge redémarre sur un autre nœud du cluster si le sien tombe.
     hibou partager-bundle <dossier> | retirer      Copie de référence du bundle sur un stockage partagé, prise par tous les nœuds.
+    hibou disque-paquets [dossier] <stockage> [Go] Paquets et copies de forge sur un second disque (HDD), appliqué par mettre-a-jour forge.
     hibou essai-restauration [dossier]   Restaure la dernière sauvegarde de forge dans une VM isolée, la contrôle, la détruit.
     hibou hors-cluster [dossier] [retirer]  Sauvegarde chiffrée de forge (Forgejo, chat, configuration) vers un PBS hors cluster.
     hibou reconstruire [dossier]         Cluster perdu : refait forge depuis le PBS hors cluster (Forgejo, chat, configuration).
@@ -10908,6 +10977,7 @@ case "${1:-menu}" in
   restaurer) shift; restaurer "$@" ;;
   haute-disponibilite) shift; haute_disponibilite "$@" ;;
   partager-bundle) shift; partager_bundle "$@" ;;
+  disque-paquets) shift; disque_paquets "$@" ;;
   essai-restauration) shift; essai_restauration "$@" ;;
   hors-cluster) shift; hors_cluster "$@" ;;
   reconstruire) shift; reconstruire "$@" ;;

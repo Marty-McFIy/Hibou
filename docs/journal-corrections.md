@@ -2127,4 +2127,4 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Deux remarques séparées par un simple retour à la ligne formaient un seul commentaire en ligne ; un fil résolu ne
   correspondait alors à aucune remarque neuve et la règle était reproposée. Les avis et les fils résolus sont découpés
   remarque par remarque (`blocs()`, testée par l'autotest).
-- Vérifié sur le banc : REGLES-RELECTURE.md suivi (« RÈGLE-TMP » sur la bonne ligne), fil résolu, push suivant : remarque absente.
+- Vérifié en essai : REGLES-RELECTURE.md suivi (« RÈGLE-TMP » sur la bonne ligne), fil résolu, push suivant : remarque absente.

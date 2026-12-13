@@ -2041,3 +2041,14 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   et republiée par `pages.yml` à chaque fusion sur `main`, donc à chaque version.
 - Charte appliquée : jetons et polices de `charte/` (Fraunces, Inter, JetBrains Mono), thèmes Nuit et Brume, logotype au lieu du nom en capitales, cartes en relief (`site/hibou.css`).
 - Validé : `mkdocs build` sans avertissement, aucune ressource en erreur, rendu vérifié sur écran large et téléphone.
+
+### N78 — Bundle partagé entre les hôtes (#43)
+- Demande du propriétaire : une seule copie de référence du bundle, vue par tous les hôtes, sans recopier `secrets.chiffre`.
+- `hibou partager-bundle /mnt/pve/<stockage>/hibou-bundle` copie le bundle sur le stockage partagé du cluster (empreintes
+  revérifiées) et écrit son chemin dans `/etc/pve/hibou-bundle`, que tous les nœuds voient. Les commandes le prennent d’office ;
+  une copie locale différente est signalée. `retirer` revient aux copies locales.
+- `comptes`, `annuaire`, `renouveler-secrets`, `hors-cluster` prennent un verrou sur le bundle : deux commandes lancées en même
+  temps depuis deux hôtes ne s’écrasent plus.
+- Choix par défaut (carte restée sans réponse) : stockage partagé déjà déclaré dans Proxmox, disponible même si forge est en panne.
+- Reste : essai à l’essai sur un stockage partagé.
+

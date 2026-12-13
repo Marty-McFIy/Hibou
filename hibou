@@ -8,6 +8,14 @@ set -euo pipefail
 VERSION_HIBOU="0.15.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
+# 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
+# « hibou partager-bundle ». Sans lui, le bundle est le dossier du script, comme avant.
+BUNDLE="$ICI_HIBOU"
+if _p=$(cat /etc/pve/hibou-bundle 2>/dev/null) && [[ -n "$_p" && -f "$_p/config.env" ]]; then
+  BUNDLE="$_p"
+  [[ "$_p" == "$ICI_HIBOU" || ! -f "$ICI_HIBOU/secrets.chiffre" ]] || cmp -s "$_p/secrets.chiffre" "$ICI_HIBOU/secrets.chiffre" \
+    || echo "Attention : la copie locale $ICI_HIBOU diffère du bundle partagé $_p, qui sert par défaut." >&2
+fi
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
 # shellcheck disable=SC1091
 # Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=275 ./hibou …).
@@ -861,6 +869,9 @@ ecrire_config() {  # dossier
   } > "$1/config.env"
 }
 
+verrou_bundle() {  # dossier : une seule commande d’écriture à la fois sur le bundle, même depuis deux hôtes (#43)
+  exec 9>>"$1/.verrou" && flock -w 900 9 || erreur "Le bundle est occupé par une autre commande (comptes, secrets…)." "Attends qu’elle finisse, puis relance."
+}
 chiffrer_secrets() {  # dossier phrase
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()   # comptes retirés par « hibou comptes » : bloqués dans Forgejo
   [[ -v HIBOU_AD_MDP ]] || HIBOU_AD_MDP=""      # mot de passe du compte de liaison à l’annuaire (« hibou annuaire »)
@@ -2496,7 +2507,7 @@ etat_verification() {  # « chemin<TAB>empreinte attendue<TAB>taille<TAB>date à
     <(sed 's/^[0-9a-f]\{64\}  //' SHA256SUMS | tr '\n' '\0' | xargs -0 stat -c '%n	%s	%.9Y' 2>/dev/null || true) SHA256SUMS | LC_ALL=C sort)
 }
 verifier() {
-  local b="${1:-$ICI_HIBOU}" mode="${2:-rapide}"
+  local b="${1:-$BUNDLE}" mode="${2:-rapide}"
   [[ -f "$b/SHA256SUMS" ]] || erreur "Je ne trouve pas SHA256SUMS dans $b." "Indique le dossier du bundle : hibou verifier /chemin/du/bundle"
   etape "Vérification des empreintes"
   [[ -f "$b/.partiel" ]] || controler_signature "$(cd "$b" && pwd)"   # copie partielle dans une VM : contrôlée sur l’hôte
@@ -3349,7 +3360,7 @@ U
 # Sur l’hôte de forge : essai de restauration tout de suite (même essai que la minuterie mensuelle).
 essai_restauration() {  # [bundle]
   exiger_root
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox de forge."
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
@@ -3448,13 +3459,14 @@ U
 hors_cluster() {  # [bundle] [retirer]
   { set +x; } 2>/dev/null
   exiger_root
-  local b="$ICI_HIBOU"
+  local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
   b="$(cd "$b" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé forge."
   exiger_cmd proxmox-backup-client "Il est livré avec Proxmox VE (paquet proxmox-backup-client)."
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  verrou_bundle "$b"
   secrets "$b"
   [[ -v HIBOU_PBS_SECRET ]] || HIBOU_PBS_SECRET=""
   [[ -v HIBOU_PBS_CLE ]] || HIBOU_PBS_CLE=""
@@ -3520,7 +3532,7 @@ hors_cluster() {  # [bundle] [retirer]
 reconstruire() {  # [bundle] ; instantané le plus récent au menu, ou HIBOU_INSTANTANE_PBS=host/hibou-forge/<date>
   { set +x; } 2>/dev/null
   exiger_root
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui portera forge."
   exiger_cmd proxmox-backup-client "Il est livré avec Proxmox VE (paquet proxmox-backup-client)."
   # shellcheck disable=SC1091
@@ -3777,7 +3789,7 @@ revenir() {  # rôle [bundle]
   exiger_root
   local role="${1:-}" b id ip quand r
   [[ "$role" =~ ^(forge|doc|dev)$ ]] || erreur "Précise la VM : forge, doc ou dev." "Exemple : hibou revenir forge"
-  b="$(cd "${2:-$ICI_HIBOU}" && pwd)"
+  b="$(cd "${2:-$BUNDLE}" && pwd)"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   id="HIBOU_VMID_${role^^}"; id="${!id}"; ip="HIBOU_IP_${role^^}"; ip="${!ip}"
@@ -3807,7 +3819,7 @@ restaurer() {  # [forge] [bundle] ; sauvegarde au menu (la plus récente par dé
   [[ "${1:-forge}" == forge ]] || erreur "Seule la VM forge a des sauvegardes : doc et dev se réinstallent depuis le bundle." "hibou installer doc (ou dev)"
   [[ "${1:-}" != forge ]] || shift
   local b id st noeud liste=() libelles=() l c vol quand r
-  b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  b="$(cd "${1:-$BUNDLE}" && pwd)"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   id=$HIBOU_VMID_FORGE; st=${HIBOU_STOCKAGE_SAUVEGARDE:-}
@@ -5026,7 +5038,7 @@ PYA
 
 # Paquets du bundle publiés dans Forgejo (organisation hibou), depuis l’image hibou/miroir.
 importer_miroir() {  # bundle [forcer]
-  local b="${1:-$ICI_HIBOU}" ok=1 empreinte
+  local b="${1:-$BUNDLE}" ok=1 empreinte
   [[ -d "$b/mirror" ]] || { [[ "${HIBOU_MIROIR:-0}" == 1 ]] && note "Pas de dossier mirror dans le bundle : miroir sauté."; return 0; }
   exiger_root; secrets "$b"
   etape "Miroir de dépendances vers Forgejo"
@@ -6132,7 +6144,7 @@ R
 audit_commande() {
   case "${1:-}" in
     installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
-    hors-cluster|reconstruire|appliquer|essai-restauration) ;;
+    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle) ;;
     *) return 0 ;;
   esac
   local ligne ip
@@ -6187,7 +6199,7 @@ U
 }
 
 conformite() {  # [dossier] [--pdf]
-  local b="$ICI_HIBOU" pdf=0 a f
+  local b="$BUNDLE" pdf=0 a f
   for a in "$@"; do case "$a" in --pdf) pdf=1 ;; *) b="$a" ;; esac; done
   b="$(cd "$b" && pwd)"; source "$b/config.env"
   ssh_vm "$HIBOU_IP_FORGE" 'test -x /usr/local/bin/hibou-conformite' \
@@ -6270,7 +6282,7 @@ EOF
 
 # Évalue les modèles d’un serveur avec hibou-eval, depuis forge (code exécuté dans un conteneur sans réseau).
 evaluer() {  # doc|dev|tout [dossier] — serveurs déployés seulement
-  local quoi="${1:-tout}" b="${2:-$ICI_HIBOU}" role n ligne alias motifs args ip vision familles modeles
+  local quoi="${1:-tout}" b="${2:-$BUNDLE}" role n ligne alias motifs args ip vision familles modeles
   [[ -r /srv/hibou/secrets/cle-eval ]] || erreur "Je ne trouve pas la clé d’évaluation." "Lance cette commande sur forge, en root, une fois forge installée."
   [[ "$quoi" =~ ^(doc|dev|tout)$ ]] || erreur "Serveur inconnu : $quoi." "Choisis doc, dev ou tout."
   local travail=/srv/hibou/eval
@@ -8105,7 +8117,7 @@ fichiers_comptes() {  # .env de forge (profils, fichiers compose) et fichiers vi
 configurer() {
   { set +x; } 2>/dev/null   # jamais de trace ici : les secrets apparaîtraient en clair
   exiger_root
-  local b="${1:-$ICI_HIBOU}"
+  local b="${1:-$BUNDLE}"
   secrets "$b"
   [[ -f /srv/forgejo/compose.yaml ]] || erreur "Forgejo n’est pas installé ici." "Lance « hibou installer forge » d’abord."
   local i; for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/api/healthz >/dev/null 2>&1 && break; sleep 2; done
@@ -8819,7 +8831,7 @@ $(hors_ligne_consigne)"
 }
 
 installer() {
-  local role="${1:-}" b="${2:-$ICI_HIBOU}"
+  local role="${1:-}" b="${2:-$BUNDLE}"
   [[ "$role" =~ ^(forge|doc|dev|noeud)$ ]] || erreur "Rôle inconnu : ${role:-aucun}." "Choisis forge, doc, dev ou noeud."
   exiger_root
   b="$(cd "$b" && pwd)"
@@ -9632,7 +9644,7 @@ revenir_modeles() {  # rôle [bundle]
   exiger_root
   local role="${1:-}" b ip apres attendus
   [[ "$role" =~ ^(doc|dev)$ ]] || erreur "Précise le serveur : doc ou dev." "Exemple : hibou revenir-modeles dev"
-  b="$(cd "${2:-$ICI_HIBOU}" && pwd)"
+  b="$(cd "${2:-$BUNDLE}" && pwd)"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   [[ -r /root/.ssh/hibou_ed25519 ]] || erreur "Je ne trouve pas la clé SSH des VM." "Lance la commande sur l’hôte Proxmox qui a installé $role."
@@ -9653,11 +9665,12 @@ revenir_modeles() {  # rôle [bundle]
 renouveler_secrets() {  # bundle
   { set +x; } 2>/dev/null   # jamais de trace : les secrets apparaîtraient en clair
   exiger_root
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou." "Sur cet hôte : hibou renouveler-secrets /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   verifier "$b"
+  verrou_bundle "$b"
   secrets "$b"
   local role i nom mail mdp eq k
   install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
@@ -9700,7 +9713,7 @@ publier_controles() {  # type(diagnostic|essai) rapport ok attention echec
 
 diagnostic() {  # bundle
   exiger_root
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur l’hôte : hibou diagnostic /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
@@ -9857,7 +9870,7 @@ diagnostic() {  # bundle
 essai() {  # bundle
   { set +x; } 2>/dev/null
   exiger_root
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox de forge." "Sur cet hôte : hibou essai /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
@@ -9981,12 +9994,13 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
 comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | retirer <id>]
   { set +x; } 2>/dev/null
   exiger_root
-  local b="$ICI_HIBOU"
+  local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi   # dossier du bundle facultatif
   b="$(cd "$b" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur un hôte : hibou comptes /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  verrou_bundle "$b"
   secrets "$b"
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()
   local action="${1:-}" nom mail mdp eq k i trouve=-1 rang
@@ -10080,6 +10094,23 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   fait "Comptes appliqués. Clés personnelles : /root/hibou-acces.txt sur forge."
 }
 
+# 0.16.0 (#43) : copie de référence du bundle sur un stockage partagé du cluster, prise d’office par tous les nœuds.
+partager_bundle() {  # dossier (sous /mnt/pve/<stockage partagé>) | retirer
+  exiger_root
+  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox de Hibou."
+  if [[ "${1:-}" == retirer ]]; then rm -f /etc/pve/hibou-bundle; fait "Bundle partagé retiré : chaque hôte reprend sa copie locale."; return 0; fi
+  local d="${1:?Usage : hibou partager-bundle /mnt/pve/<stockage>/hibou-bundle}"
+  [[ "$(readlink -f "$d")" != "$ICI_HIBOU" ]] || erreur "Ce dossier est déjà le bundle d’où tu lances la commande."
+  [[ "$d" == /mnt/pve/* ]] || note "$d n’est pas un stockage déclaré dans Proxmox : vérifie que tous les nœuds le voient au même chemin."
+  install -d -m 755 "$d"
+  verrou_bundle "$d"
+  rsync -a --delete --exclude .verrou "$ICI_HIBOU/" "$d/"
+  chmod -R go-w "$d"; chmod 600 "$d/secrets.chiffre"
+  (cd "$d" && sha256sum -c --quiet SHA256SUMS) || erreur "Copie de $d abîmée (empreintes)." "Relance la commande."
+  echo "$d" > /etc/pve/hibou-bundle
+  fait "Bundle partagé : $d, pris d’office par les commandes de tous les nœuds du cluster."
+}
+
 maj_empreintes() {  # bundle fichier… : lignes de SHA256SUMS des fichiers réécrits sur place
   local b=$1 f h; shift
   for f in "$@"; do
@@ -10091,7 +10122,7 @@ maj_empreintes() {  # bundle fichier… : lignes de SHA256SUMS des fichiers ré�
 # Sur le nœud de forge : met forge en haute disponibilité (ou la retire) et garde le choix dans config.env.
 haute_disponibilite() {  # [bundle] [retirer]
   exiger_root
-  local b="$ICI_HIBOU"
+  local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
   b="$(cd "$b" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui porte forge." "hibou haute-disponibilite /chemin/du/bundle"
@@ -10114,12 +10145,13 @@ haute_disponibilite() {  # [bundle] [retirer]
 annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la phrase sur l’entrée standard, ou HIBOU_AD_MDP_FICHIER
   { set +x; } 2>/dev/null
   exiger_root
-  local b="$ICI_HIBOU"
+  local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
   b="$(cd "$b" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou." "Sur cet hôte : hibou annuaire /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  verrou_bundle "$b"
   secrets "$b"
   [[ -v HIBOU_AD_MDP ]] || HIBOU_AD_MDP=""
   install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
@@ -10394,7 +10426,7 @@ recap_maj() {
 mettre_a_jour_tout() {  # [bundle] : forge, puis doc, puis dev, pour les VM de cet hôte ; phrase de passe demandée une fois
   exiger_root
   [[ -f /etc/pve/.version ]] || erreur "« mettre-a-jour tout » se lance sur un hôte Proxmox de Hibou." "Dans une VM : hibou installer <rôle> (l’hôte pilote la VM)."
-  local b; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
   [[ -f "$b/MANIFEST.md" && -f "$b/config.env" ]] || erreur "Je ne trouve pas le bundle dans $b." "Indique son dossier : hibou mettre-a-jour tout /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
@@ -10766,6 +10798,7 @@ aide() {
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
     hibou restaurer [forge] [dossier]    Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
     hibou haute-disponibilite [dossier] [retirer]  Forge redémarre sur un autre nœud du cluster si le sien tombe.
+    hibou partager-bundle <dossier> | retirer      Copie de référence du bundle sur un stockage partagé, prise par tous les nœuds.
     hibou essai-restauration [dossier]   Restaure la dernière sauvegarde de forge dans une VM isolée, la contrôle, la détruit.
     hibou hors-cluster [dossier] [retirer]  Sauvegarde chiffrée de forge (Forgejo, chat, configuration) vers un PBS hors cluster.
     hibou reconstruire [dossier]         Cluster perdu : refait forge depuis le PBS hors cluster (Forgejo, chat, configuration).
@@ -10806,10 +10839,10 @@ audit_commande "$@"
 case "${1:-menu}" in
   menu)        menu ;;
   telecharger) shift; telecharger "$@" ;;
-  verifier)    shift; HIBOU_EPINGLER=1 verifier "${1:-$ICI_HIBOU}" tout ;;
+  verifier)    shift; HIBOU_EPINGLER=1 verifier "${1:-$BUNDLE}" tout ;;
   differentiel) shift; differentiel "$@" ;;
   appliquer)   shift; HIBOU_EPINGLER=1 appliquer_differentiel "$@" ;;
-  signer)      shift; signer_bundle "$(cd "${1:-$ICI_HIBOU}" && pwd)" ;;
+  signer)      shift; signer_bundle "$(cd "${1:-$BUNDLE}" && pwd)" ;;
   installer)   shift; HIBOU_EPINGLER=1 installer "$@" ;;
   mettre-a-jour) shift; export HIBOU_EPINGLER=1; if [[ "${1:-}" == tout ]]; then shift; mettre_a_jour_tout "$@"; else HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "$@"; maintenance_auto fin; fi ;;
   semaine)     shift; semaine "$@" ;;
@@ -10817,18 +10850,19 @@ case "${1:-menu}" in
   configurer)  shift; configurer "$@" ;;
   renouveler-secrets) shift; renouveler_secrets "$@" ;;
   diagnostic)  shift; diagnostic "$@" ;;
-  certificats) shift; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; exiger_root; certificats_caddy ;;
+  certificats) shift; b="$(cd "${1:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; exiger_root; certificats_caddy ;;
   en-ligne)    shift; en_ligne "$@" ;;
   comptes)     shift; comptes "$@" ;;
   annuaire)    shift; annuaire "$@" ;;
   essai)       shift; essai "$@" ;;
   essai-forge) shift; essai_forge "$@" ;;
-  evaluer)     shift; b="$(cd "${2:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; evaluer "${1:-tout}" "$b" ;;
-  miroir)      shift; b="$(cd "${1:-$ICI_HIBOU}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; importer_miroir "$b" forcer ;;
+  evaluer)     shift; b="$(cd "${2:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; evaluer "${1:-tout}" "$b" ;;
+  miroir)      shift; b="$(cd "${1:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; importer_miroir "$b" forcer ;;
   revenir-modeles) shift; revenir_modeles "$@" ;;
   revenir) shift; revenir "$@" ;;
   restaurer) shift; restaurer "$@" ;;
   haute-disponibilite) shift; haute_disponibilite "$@" ;;
+  partager-bundle) shift; partager_bundle "$@" ;;
   essai-restauration) shift; essai_restauration "$@" ;;
   hors-cluster) shift; hors_cluster "$@" ;;
   reconstruire) shift; reconstruire "$@" ;;

@@ -298,7 +298,7 @@ titre et description tirés des commits ; branche avec faux secret jamais pouss�
 fil résolu non reproposé), N85 #65 (Trivy 0.77.0 et Semgrep 1.189.0 dans l'image, bases dans le bundle, job « securite » :
 5 failles et 2 configurations trouvées par Trivy, 2 remarques Semgrep sur un dépôt piégé), N86 #51 (page « Fiche technique »
 du wiki créée puis réécrite, tableau Grafana « Hibou · Dev » alimenté). `hibou essai` : 25 OK, 1 attention (consignes du
-gabarit laissées par le modèle). Prochains numéros : N87, B161.
+gabarit laissées par le modèle). Prochains numéros : N88, B161.
 À faire à la publication : reconstruire l'image du relecteur (B160 essayé par copie à chaud dans le conteneur d’essai).
 Points notés : la base Trivy pèse 1,9 Go dans le bundle ; l'empreinte figée de llama-swap (`cuda`) n'existe plus sur ghcr.io
 (image locale gardée, à actualiser au prochain « Tout refaire »).

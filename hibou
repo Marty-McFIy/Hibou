@@ -2003,7 +2003,7 @@ telecharger() {
   local sgw; sgw=$(basename "${sg%% *}")
   cat > "$CTX/Dockerfile" <<EOF
 FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go && rm -rf /var/lib/apt/lists/*
 RUN npm install -g opencode-ai@${OPENCODE_VERSION}
 # shortcut: OpenCode installe ses fournisseurs à la volée ; on précharge celui qu’on utilise. Vérifier au premier test hors ligne.
 RUN mkdir -p /home/node/.cache/opencode && cd /home/node/.cache/opencode && npm install @ai-sdk/openai-compatible && chown -R node:node /home/node/.cache
@@ -2018,18 +2018,20 @@ EOF
   # Commandes toutes faites pour l’agent : un petit modèle se trompe d’adresse ou casse le JSON d’un curl écrit à la main.
   cat > "$CTX/forgejo-nouveau-depot" <<'SH'
 #!/bin/sh
-# forgejo-nouveau-depot <projet> : crée <org>/<projet> dans Forgejo (privé, branche main) et le clone dans /workspace/<projet>.
+# forgejo-nouveau-depot <projet> [python|node|go] : crée <org>/<projet> dans Forgejo (privé, branche main) et le clone dans /workspace/<projet>.
 set -eu
-p="${1:?Usage : forgejo-nouveau-depot <projet>}"
+p="${1:?Usage : forgejo-nouveau-depot <projet> [python|node|go]}"
+m=modele-projet
+case "${2:-}" in python|node|go) m="modele-$2" ;; "") ;; *) echo "Langage inconnu : $2 (python, node ou go)." >&2; exit 1 ;; esac
 case "$p" in *[!a-z0-9._-]*) echo "Nom refusé : minuscules, chiffres, . _ - seulement." >&2; exit 1 ;; esac
 d="/workspace/$p"; ancien=""; cree=1
 # Déjà cloné : rien à faire. Dossier commencé à la main : mis de côté, puis recopié dans le clone.
 if git -C "$d" remote get-url origin >/dev/null 2>&1; then echo "Déjà cloné : $d. Continue dans ce dossier."; exit 0; fi
 if [ -e "$d" ]; then ancien="$d.avant-depot"; rm -rf "$ancien"; mv "$d" "$ancien"; fi
-# Depuis modele-projet (tests à chaque pull request) ; dépôt vide si le modèle n'existe pas.
+# Depuis le modèle du langage, ou modele-projet (tests à chaque pull request) ; dépôt vide si le modèle n'existe pas.
 jq -n --arg n "$p" --arg o "$FORGEJO_ORG" '{owner:$o, name:$n, private:true, git_content:true}' \
   | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
-    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/modele-projet/generate" 2>/dev/null \
+    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$m/generate" 2>/dev/null \
   || jq -n --arg n "$p" '{name:$n, private:true, auto_init:true, default_branch:"main"}' \
   | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
     "$FORGEJO_URL/api/v1/orgs/$FORGEJO_ORG/repos" 2>/dev/null \
@@ -5372,7 +5374,7 @@ Les projets vivent dans /workspace/<projet>. Rien à la racine de /workspace : n
 
 Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autre nom n'existe.
 
-- Nouveau projet : commence par \`forgejo-nouveau-depot <projet>\`, avant d'écrire le moindre fichier (crée le dépôt et le clone dans /workspace/<projet>).
+- Nouveau projet : commence par \`forgejo-nouveau-depot <projet> [python|node|go]\` (le langage donne un squelette avec un test qui passe), avant d'écrire le moindre fichier (crée le dépôt et le clone dans /workspace/<projet>).
 - Une commande échoue deux fois de suite : arrête, lis le message, change d'approche ou pose la question.
 - Projet existant : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet>\`
 - Jamais de push sur main. Travaille sur une branche : \`git checkout -b agent/<sujet>\`, puis commite.
@@ -7197,6 +7199,19 @@ modele_projet() {  # $1 bundle. N9 : dépôt modèle, tests à chaque pull reque
     outils_par_pr modele-projet "$b/amorces/modele-projet" "" || note "modele-projet : dépôt illisible, workflow non comparé."
   fi
   api PATCH /repos/hibou/modele-projet '{"template":true}' >/dev/null
+  # 0.18.0 (#64) : un modèle par langage, modele-projet plus un squelette avec un test qui passe.
+  local l t
+  for l in python node go; do
+    [[ -d "$b/amorces/modeles-langages/$l" ]] || continue
+    if ! api GET "/repos/hibou/modele-$l" >/dev/null 2>&1; then
+      api POST /orgs/hibou/repos "{\"name\":\"modele-$l\",\"auto_init\":true,\"default_branch\":\"main\",\"private\":true,\"description\":\"Modèle de projet $l : squelette et tests à chaque pull request\"}" >/dev/null
+      t=$(mktemp -d); cp -a "$b/amorces/modele-projet/." "$b/amorces/modeles-langages/$l/." "$t/"
+      amorcer "modele-$l" "$t"; rm -rf "$t"
+    else
+      outils_par_pr "modele-$l" "$b/amorces/modele-projet" "" || note "modele-$l : dépôt illisible, workflow non comparé."
+    fi
+    api PATCH "/repos/hibou/modele-$l" '{"template":true}' >/dev/null
+  done
 }
 runner_ci() {
   # N9 : runner séparé pour les tests des dépôts de code, dans l’image de l’agent de dev (Python, pytest, Node, git).

@@ -38,8 +38,10 @@ jobs:
               python3 -m pytest -q; fait=1
             fi
             if [ -f package.json ] && grep -q '"test"' package.json; then npm test; fait=1; fi
+            # 0.18.0 (#64) : Go hors ligne, bibliothèque standard et modules déjà dans le dépôt (vendor/).
+            if [ -f go.mod ]; then GOPROXY=off GOFLAGS=-mod=mod go test ./...; fait=1; fi
           fi
-          [ "$fait" = 1 ] || echo "Aucun test trouvé (dossier tests/, test_*.py, script npm « test » ou cible make « test »)."
+          [ "$fait" = 1 ] || echo "Aucun test trouvé (dossier tests/, test_*.py, script npm « test », go.mod ou cible make « test »)."
 
   securite:
     # 0.13.0 : secrets oubliés (gitleaks) et dépendances à failles connues (osv-scanner), hors ligne : la base de failles vient

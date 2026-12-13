@@ -2128,3 +2128,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   correspondait alors à aucune remarque neuve et la règle était reproposée. Les avis et les fils résolus sont découpés
   remarque par remarque (`blocs()`, testée par l'autotest).
 - Vérifié en essai : REGLES-RELECTURE.md suivi (« RÈGLE-TMP » sur la bonne ligne), fil résolu, push suivant : remarque absente.
+
+## 0.18.0
+
+### N87 — modèles de projet par langage (#64)
+- Dépôts modèles `modele-python`, `modele-node` et `modele-go` : contenu de `modele-projet` (CI) plus un squelette
+  (`amorces/modeles-langages/<langage>`) avec un test qui passe sans aucune dépendance (pytest, `node --test`, `go test`).
+- `forgejo-nouveau-depot <projet> [python|node|go]` part du modèle du langage ; sans langage, `modele-projet` comme avant.
+- CI : `go test` hors ligne (`GOPROXY=off`) quand le dépôt a un `go.mod` ; Go ajouté à l'image de l'agent et de la CI.
+- Java et .NET : question posée au propriétaire (dépendances hors ligne seulement avec le miroir Maven et NuGet, #55).
+- Vérifié en local : les trois squelettes passent leurs tests ; fusion des dossiers vérifiée.

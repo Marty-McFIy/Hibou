@@ -8653,7 +8653,8 @@ def manquant(chemin):
     for t, r, f in REGLES:
         m = r.match(chemin)
         if m:
-            return t, f(m)
+            # npm cherche sa propre nouvelle version à chaque commande : ce n'est pas une dépendance du projet.
+            return None if (t, f(m)) == ("npm", "npm") else (t, f(m))
     return None
 
 def lignes(depuis):
@@ -10738,7 +10739,7 @@ def charger(n, p):
 q, m = charger("mq", sys.argv[1]), charger("miroir", sys.argv[2])
 P = "/api/packages/hibou/"
 assert q.manquant(P + "pypi/simple/Py_Yaml/") == ("pypi", "py-yaml")
-assert q.manquant(P + "npm/@types%2fnode") == ("npm", "@types/node") and q.manquant(P + "npm/lodash") == ("npm", "lodash")
+assert q.manquant(P + "npm/@types%2fnode") == ("npm", "@types/node") and q.manquant(P + "npm/lodash") == ("npm", "lodash") and q.manquant(P + "npm/npm") is None
 assert q.manquant(P + "maven/org/junit/jupiter/junit-jupiter/5.11.4/junit-jupiter-5.11.4.pom") == ("maven", "org.junit.jupiter:junit-jupiter:5.11.4")
 assert q.manquant(P + "maven/org/apache/maven/plugins/maven-metadata.xml") is None
 assert q.manquant(P + "nuget/package/Newtonsoft.Json/index.json") == ("nuget", "newtonsoft.json")

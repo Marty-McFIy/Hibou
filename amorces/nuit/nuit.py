@@ -1,0 +1,288 @@
+# Hibou de nuit, palier 1 (0.21.0, #68) : lecture seule et rapport du matin. Lancé sur forge par hibou-nuit.
+# Lit, pendant la plage horaire réglée, ce qui est déclaré dans config.json :
+#   - équipements génériques : SSH (commandes de lecture), SNMP (système, interfaces), API HTTP (GET) ;
+#   - découverte : cluster Proxmox (jeton en lecture seule, rôle PVEAuditor), alertes de Prometheus, annuaire (s'il est réglé).
+# Chaque lecture va dans le dépôt Forgejo hibou/hibou-nuit (un fichier par source : l'historique git donne les écarts de
+# configuration d'une nuit à l'autre) et dans le journal d'audit. Le modèle de dev rédige le rapport du matin (anomalies,
+# écarts, actions proposées), publié en ticket dans hibou-nuit et annoncé par ntfy. Aucune commande d'écriture : rien n'est
+# changé sur le SI. Arrêt d'urgence : fichier ARRET (hibou-nuit arreter), relu avant chaque lecture.
+import base64, datetime, json, os, re, shlex, ssl, subprocess, sys, time, urllib.parse, urllib.request
+
+D = os.environ.get("HIBOU_NUIT_DOSSIER", "/srv/hibou/nuit")
+ARRET = os.path.join(D, "ARRET")
+AUDIT = os.environ.get("HIBOU_NUIT_AUDIT", "/srv/hibou/audit/entree.jsonl")
+ESSAI = "--essai" in sys.argv          # lit et rédige, sans rien publier (ni dépôt, ni ticket, ni ntfy)
+FORCE = "--maintenant" in sys.argv     # hors plage horaire (essai à la main)
+
+# Commandes de lecture par défaut. Un équipement peut donner les siennes ; toute commande est vérifiée par lecture_seule().
+SSH_DEFAUT = ["show running-config", "show version", "show interfaces status"]
+SSH_LINUX = ["uname -a", "cat /etc/os-release", "ip -br address", "ip route", "ss -tlnH", "df -hP", "systemctl --failed --no-legend"]
+INTERDITS = re.compile(r"(^|[;&|`$(]\s*)(conf(igure)?\s+t|write|copy|delete|erase|reload|reboot|shutdown|halt|poweroff|rm|mv|dd|"
+                       r"mkfs|set\s|no\s|clear|kill|systemctl\s+(start|stop|restart|enable|disable)|apt|yum|dnf|tee|chmod|chown|"
+                       r"passwd|useradd|userdel|iptables|nft\s+(add|delete|flush))\b|>", re.I)
+
+
+def lecture_seule(cmd):
+    """Vrai si la commande ne peut rien écrire (liste de mots interdits, redirections refusées). Fonction pure."""
+    return bool(cmd.strip()) and not INTERDITS.search(cmd)
+
+
+assert lecture_seule("show running-config") and lecture_seule("ip -br address") and not lecture_seule("reload")
+assert not lecture_seule("echo x > /etc/passwd") and not lecture_seule("show run; write mem") and not lecture_seule("rm -rf /")
+
+
+def dans_plage(plage, maintenant):
+    """« 01:00-05:00 » (peut passer minuit) → vrai si maintenant (datetime.time) y est. Fonction pure."""
+    a, b = (datetime.time(*map(int, x.split(":"))) for x in plage.split("-"))
+    return a <= maintenant < b if a < b else (maintenant >= a or maintenant < b)
+
+
+assert dans_plage("01:00-05:00", datetime.time(2, 0)) and not dans_plage("01:00-05:00", datetime.time(6, 0))
+assert dans_plage("22:00-04:00", datetime.time(23, 30)) and dans_plage("22:00-04:00", datetime.time(1, 0))
+
+
+def journal(action, objet):
+    ligne = {"t": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "source": "hibou-nuit",
+             "qui": "hibou-nuit", "action": action, "objet": objet[:120], "adresse": ""}
+    try:
+        with open(AUDIT, "a") as f:
+            f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def arret():
+    return os.path.exists(ARRET)
+
+
+def http(url, methode="GET", corps=None, entetes=None, verifier=True, delai=60):
+    ctx = None if verifier else ssl._create_unverified_context()
+    r = urllib.request.Request(url, data=json.dumps(corps).encode() if corps is not None else None, method=methode,
+                               headers={"Content-Type": "application/json", **(entetes or {})})
+    with urllib.request.urlopen(r, timeout=delai, context=ctx) as rep:
+        t = rep.read()
+        return json.loads(t) if t[:1] in (b"{", b"[") else t.decode("utf-8", "replace")
+
+
+def lire_ssh(e):
+    cle = os.path.join(D, "cle_ssh")
+    base = ["ssh", "-i", cle, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
+            "-o", f"UserKnownHostsFile={os.path.join(D, 'known_hosts')}", "-p", str(e.get("port") or 22), f"{e['compte']}@{e['adresse']}"]
+    cmds = e.get("commandes") or SSH_DEFAUT
+    sortie, essais = [], [cmds] if e.get("commandes") else [SSH_DEFAUT, SSH_LINUX]
+    for lot in essais:
+        sortie = []
+        for c in lot:
+            if not lecture_seule(c):
+                sortie.append(f"## {c}\n(refusée : pas une commande de lecture)")
+                continue
+            if arret():
+                break
+            journal("nuit lecture ssh", f"{e['nom']} : {c}")
+            r = subprocess.run(base + [c], capture_output=True, text=True, timeout=120)
+            if r.returncode == 0 and r.stdout.strip():
+                sortie.append(f"## {c}\n{r.stdout.rstrip()}")
+        if sortie:
+            break
+    if not sortie:
+        raise RuntimeError("aucune commande de lecture n'a répondu (compte, clé publique de Hibou de nuit ou adresse)")
+    return "\n\n".join(sortie)
+
+
+def lire_snmp(e):
+    if subprocess.run(["sh", "-c", "command -v snmpwalk"], capture_output=True).returncode:
+        raise RuntimeError("outil snmpwalk absent sur forge (paquet snmp du bundle)")
+    sortie = []
+    for oid, nom in (("1.3.6.1.2.1.1", "système"), ("1.3.6.1.2.1.2.2.1.2", "interfaces"), ("1.3.6.1.2.1.2.2.1.8", "état des interfaces")):
+        journal("nuit lecture snmp", f"{e['nom']} : {nom}")
+        r = subprocess.run(["snmpwalk", "-v2c", "-c", e["secret"], "-On", "-t", "5", "-r", "1", e["adresse"], oid],
+                           capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            raise RuntimeError(r.stderr.strip()[:200] or "pas de réponse SNMP")
+        sortie.append(f"## {nom}\n{r.stdout.rstrip()}")
+    return "\n\n".join(sortie)
+
+
+def lire_api(e):
+    entetes = {"Authorization": e["secret"]} if e.get("secret") else {}
+    sortie = []
+    for chemin in e.get("commandes") or [""]:
+        url = e["adresse"].rstrip("/") + ("/" + chemin.lstrip("/") if chemin else "")
+        journal("nuit lecture api", f"{e['nom']} : GET {url}")
+        r = http(url, entetes=entetes, verifier=e.get("verifier_tls", True))
+        sortie.append(f"## GET {url}\n" + (json.dumps(r, indent=1, ensure_ascii=False, sort_keys=True) if not isinstance(r, str) else r))
+    return "\n\n".join(sortie)
+
+
+def proxmox(c):
+    """Cluster Proxmox par le jeton en lecture seule : nœuds, invités, stockages. → (texte, anomalies)."""
+    p = c.get("proxmox") or {}
+    if not p.get("url") or not p.get("jeton"):
+        return None, []
+    h = {"Authorization": f"PVEAPIToken={p['jeton']}"}
+    g = lambda x: http(p["url"].rstrip("/") + "/api2/json" + x, entetes=h, verifier=False)["data"]
+    journal("nuit lecture proxmox", "cluster/status, cluster/resources")
+    statut, res = g("/cluster/status"), g("/cluster/resources")
+    anomalies, lignes = [], []
+    for n in (x for x in statut if x.get("type") == "node"):
+        lignes.append(f"nœud {n['name']} : {'en ligne' if n.get('online') else 'HORS LIGNE'}")
+        if not n.get("online"):
+            anomalies.append(f"Nœud Proxmox {n['name']} hors ligne")
+    q = next((x for x in statut if x.get("type") == "cluster"), None)
+    if q and not q.get("quorate"):
+        anomalies.append("Cluster Proxmox sans quorum")
+    for r in sorted(res, key=lambda x: (x.get("type", ""), str(x.get("id")))):
+        if r.get("type") == "storage" and r.get("maxdisk"):
+            pct = 100 * r.get("disk", 0) / r["maxdisk"]
+            lignes.append(f"stockage {r['storage']} sur {r.get('node')} : {pct:.0f} % ({r.get('status')})")
+            if pct >= 85:
+                anomalies.append(f"Stockage {r['storage']} ({r.get('node')}) plein à {pct:.0f} %")
+            if r.get("status") not in (None, "available"):
+                anomalies.append(f"Stockage {r['storage']} ({r.get('node')}) : {r.get('status')}")
+        elif r.get("type") in ("qemu", "lxc"):
+            lignes.append(f"{r['type']} {r.get('vmid')} {r.get('name', '')} sur {r.get('node')} : {r.get('status')}")
+    return "\n".join(lignes), anomalies
+
+
+def prometheus(c):
+    url = os.environ.get("HIBOU_NUIT_PROM") or c.get("prometheus")
+    if not url:
+        return None, []
+    journal("nuit lecture prometheus", "alertes actives")
+    a = http(url.rstrip("/") + "/api/v1/alerts")["data"]["alerts"]
+    actives = [x for x in a if x.get("state") == "firing"]
+    lignes = [f"{x['labels'].get('alertname')} {json.dumps({k: v for k, v in x['labels'].items() if k != 'alertname'}, ensure_ascii=False)}"
+              f" : {x.get('annotations', {}).get('resume', '')}" for x in actives]
+    return "\n".join(lignes) or "aucune alerte active", [f"Alerte active : {x['labels'].get('alertname')}" for x in actives]
+
+
+def annuaire(c):
+    """Annuaire (s'il est réglé) : contrôleur joignable en LDAPS, certificat valide et pas près d'expirer. Aucune liaison."""
+    a = c.get("annuaire") or {}
+    if not a.get("serveur"):
+        return None, []
+    import socket
+    journal("nuit lecture annuaire", f"{a['serveur']} : LDAPS")
+    ctx = ssl.create_default_context(cafile=a.get("ca") or None)
+    with socket.create_connection((a.get("ip") or a["serveur"], int(a.get("port") or 636)), timeout=10) as s:
+        with ctx.wrap_socket(s, server_hostname=a["serveur"]) as t:
+            cert = t.getpeercert()
+    fin = datetime.datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z")
+    jours = (fin - datetime.datetime.utcnow()).days
+    anomalies = [f"Certificat LDAPS de {a['serveur']} expire dans {jours} jour(s)"] if jours < 30 else []
+    return f"{a['serveur']} joignable en LDAPS, certificat valide jusqu'au {fin:%d/%m/%Y} ({jours} jours)", anomalies
+
+
+def forge(c, m, chemin, **kw):
+    f = c["forge"]
+    return http(f["url"].rstrip("/") + "/api/v1" + chemin, methode=m, entetes={"Authorization": f"token {f['jeton']}"}, **kw)
+
+
+def deposer(c, nom, texte):
+    """Écrit lectures/<nom>.txt dans hibou/hibou-nuit ; → diff avec la nuit précédente (texte), vide si rien n'a changé."""
+    chemin = f"lectures/{re.sub(r'[^A-Za-z0-9._-]', '_', nom)}.txt"
+    depot = c["forge"]["depot"]
+    ancien, sha = "", None
+    try:
+        r = forge(c, "GET", f"/repos/{depot}/contents/{chemin}")
+        ancien, sha = base64.b64decode(r["content"]).decode("utf-8", "replace"), r["sha"]
+    except Exception:   # noqa: BLE001 — première nuit pour cette source
+        pass
+    if ancien == texte:
+        return ""
+    import difflib
+    diff = "\n".join(difflib.unified_diff(ancien.splitlines(), texte.splitlines(), "nuit précédente", "cette nuit", lineterm="", n=1))
+    if not ESSAI:
+        corps = {"content": base64.b64encode(texte.encode()).decode(), "message": f"Lecture de nuit : {nom}"}
+        if sha:
+            corps["sha"] = sha
+        forge(c, "PUT" if sha else "POST", f"/repos/{depot}/contents/{chemin}", corps=corps)
+    return diff if ancien else ""
+
+
+def rediger(c, faits):
+    """Rapport du matin par le modèle de dev ; sans modèle joignable, le relevé brut tient lieu de rapport."""
+    l = c.get("llm") or {}
+    consigne = ("Tu es Hibou de nuit. Rédige en français, en Markdown, le rapport du matin pour l'équipe d'exploitation, "
+                "à partir des lectures de la nuit ci-dessous (lecture seule : rien n'a été changé). Trois sections : "
+                "« Anomalies » (classées par gravité), « Écarts de configuration » (ce qui a changé depuis la nuit précédente, "
+                "en clair), « Actions proposées » (concrètes, à valider par une personne ; aucune n'est faite). "
+                "N'invente rien qui ne soit pas dans les lectures ; dis-le quand une lecture a échoué. Pas de secret.")
+    try:
+        mod = l.get("modele") or http(l["url"].rstrip("/") + "/models", entetes={"Authorization": f"Bearer {l['cle']}"})["data"][0]["id"]
+        r = http(l["url"].rstrip("/") + "/chat/completions", methode="POST", entetes={"Authorization": f"Bearer {l['cle']}"}, delai=900,
+                 corps={"model": mod, "temperature": 0.2, "max_tokens": 3000,
+                        "messages": [{"role": "system", "content": consigne}, {"role": "user", "content": faits[:60000]}]})
+        t = r["choices"][0]["message"]["content"]
+        return re.sub(r"<think>.*?</think>", "", t, flags=re.S).strip()
+    except Exception as x:   # noqa: BLE001
+        return f"_Modèle de dev injoignable ({x.__class__.__name__}) : relevé brut ci-dessous._\n\n{faits[:20000]}"
+
+
+def main():
+    c = json.load(open(os.path.join(D, "config.json")))
+    if arret():
+        print("Hibou de nuit à l'arrêt (arrêt d'urgence) : rien n'est lu. hibou-nuit reprendre pour relancer.")
+        return 0
+    if not FORCE and not dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()):
+        print(f"Hors de la plage horaire ({c.get('plage')}) : rien n'est lu.")
+        return 0
+    debut, fin = time.time(), c.get("plage", "01:00-05:00").split("-")[1]
+    journal("nuit début", f"palier 1, {len(c.get('equipements', []))} équipement(s)")
+    faits, anomalies, ecarts, echecs = [], [], [], []
+    sources = [("Proxmox", lambda: proxmox(c)), ("Prometheus", lambda: prometheus(c)), ("Annuaire", lambda: annuaire(c))]
+    lecteurs = {"ssh": lire_ssh, "snmp": lire_snmp, "api": lire_api}
+    for e in c.get("equipements", []):
+        sources.append((e["nom"], (lambda e=e: (lecteurs[e["type"]](e), []))))
+    for nom, f in sources:
+        if arret():
+            echecs.append("arrêt d'urgence demandé pendant la passe : lectures suivantes abandonnées")
+            break
+        if not FORCE and not dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()):
+            echecs.append(f"fin de la plage horaire ({fin}) atteinte : lectures suivantes reportées")
+            break
+        try:
+            texte, an = f()
+        except Exception as x:   # noqa: BLE001 — une source en échec n'arrête pas les autres
+            echecs.append(f"{nom} : lecture en échec ({str(x)[:200]})")
+            journal("nuit échec", f"{nom} : {x.__class__.__name__}")
+            continue
+        if texte is None:
+            continue
+        anomalies += an
+        diff = deposer(c, nom, texte)
+        if diff:
+            ecarts.append(f"### {nom}\n```diff\n{diff[:4000]}\n```")
+        faits.append(f"# {nom}\n{texte[:8000]}")
+    releve = ("## Anomalies relevées automatiquement\n" + ("\n".join(f"- {a}" for a in anomalies) or "- aucune") +
+              "\n\n## Lectures en échec\n" + ("\n".join(f"- {x}" for x in echecs) or "- aucune") +
+              "\n\n## Écarts depuis la nuit précédente\n" + ("\n\n".join(ecarts) or "aucun") + "\n\n## Lectures\n" + "\n\n".join(faits))
+    rapport = rediger(c, releve)
+    jour = datetime.date.today().strftime("%d/%m/%Y")
+    corps = (f"{rapport}\n\n---\n<details><summary>Relevé brut de la nuit</summary>\n\n{releve[:50000]}\n\n</details>\n\n"
+             f"_Hibou de nuit, palier 1 : lecture seule, rien n'a été changé. Durée : {int(time.time() - debut)} s. "
+             f"Arrêt d'urgence : `hibou-nuit arreter` sur forge._")
+    if ESSAI:
+        print(corps)
+        return 0
+    t = forge(c, "POST", f"/repos/{c['forge']['depot']}/issues", corps={"title": f"Rapport du matin du {jour}", "body": corps})
+    journal("nuit rapport", f"ticket #{t.get('number')} : {len(anomalies)} anomalie(s), {len(ecarts)} écart(s), {len(echecs)} échec(s)")
+    n = c.get("ntfy")
+    if n:
+        try:
+            subprocess.run(["docker", "exec", "hibou-forge-ntfy-1", "ntfy", "publish", "--quiet", "--title", f"Hibou de nuit · {jour}",
+                            "--priority", "high" if anomalies or echecs else "default", "--click", t.get("html_url", ""),
+                            n, f"{len(anomalies)} anomalie(s), {len(ecarts)} écart(s), {len(echecs)} lecture(s) en échec. Rapport : {t.get('html_url', '')}"],
+                           capture_output=True, timeout=30)
+        except Exception:   # noqa: BLE001
+            pass
+    with open(os.path.join(D, "derniere.prom.tmp"), "w") as f:
+        f.write(f"hibou_nuit_timestamp {int(time.time())}\nhibou_nuit_anomalies {len(anomalies)}\nhibou_nuit_ecarts {len(ecarts)}\n"
+                f"hibou_nuit_echecs {len(echecs)}\nhibou_nuit_duree_secondes {int(time.time() - debut)}\n")
+    os.replace(os.path.join(D, "derniere.prom.tmp"), c.get("metriques", "/srv/supervision/metriques/nuit.prom"))
+    print(f"Rapport publié : {t.get('html_url')} ({len(anomalies)} anomalie(s), {len(ecarts)} écart(s), {len(echecs)} échec(s)).")
+    return 0
+
+
+if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
+    sys.exit(main())

@@ -2093,3 +2093,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   `git diff --stat`. L'agent peut toujours les écrire lui-même.
 - Avant le push, `gitleaks git` sur les commits de la branche : un secret trouvé arrête tout, rien ne part.
 - Vérifié sur un dépôt jetable : titre « Ajoute b » et description générés, arrêt propre si Forgejo est injoignable.
+
+### N84 — relecteur : règles par dépôt, remarques refusées non répétées (#50, #49)
+- `REGLES-RELECTURE.md` à la racine du dépôt (au commit relu) est ajouté à la demande, 4 000 caractères au plus.
+- Les remarques du relecteur dont le fil a été résolu sont données au modèle comme « à ne pas reproposer », puis retirées de
+  l'avis si elles reviennent quand même (même problème, fichier, ligne et gravité ignorés ; `probleme()` testée par l'autotest).
+- #49 : l'explication d'une CI en échec existait déjà (cause probable et correctif en tête de l'avis, à chaque push). Ajouté :
+  le modèle ne propose aucune dépendance que le dépôt n'utilise pas déjà, réseau isolé oblige.

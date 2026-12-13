@@ -1479,6 +1479,7 @@ CONSIGNE = (
     "Quand une remarque de sécurité découle d’un extrait de guide fourni (ANSSI, OWASP, NIST…), cite le guide entre crochets, "
     "par exemple [ANSSI · Usage sécurisé d’(Open)SSH, R12] ou [OWASP · Cheat Sheet · SQL Injection Prevention] ; "
     "n’invente jamais de référence. "
+    "Le réseau est isolé : ne propose jamais une dépendance que le dépôt n’utilise pas déjà, ni un téléchargement. "
     "Commence par « **Résumé** : » suivi de deux phrases au plus sur ce que change la pull request. "
     "Ensuite tes remarques, sans compliment. Si rien ne pose problème, après le résumé écris seulement : « Rien à signaler. »")
 ATTENTE_TESTS = int(os.environ.get("ATTENTE_TESTS", "1200"))  # secondes ; au-delà, avis donné sans le résultat des tests
@@ -1630,6 +1631,32 @@ def guides_securite(diff):
         return ""
 
 
+def probleme(remarque):
+    """Texte d’une remarque sans « **fichier:ligne** » ni gravité, pour reconnaître une remarque déjà refusée. Fonction pure."""
+    t = REMARQUE.sub("", remarque.strip(), count=1)
+    t = re.sub(r"^\s*[—–-]\s*(bloquant|important|mineur)\s*[—–-]\s*", "", t, flags=re.I)
+    return re.sub(r"\W+", " ", t).strip().lower()
+
+
+def contexte_depot(api, depot, sha, jeton, forgejo):
+    """(règles de relecture du dépôt, remarques refusées) ; ("", []) si rien ou illisible (#50)."""
+    regles, refusees = "", []
+    try:
+        regles = http("GET", f"{forgejo}/api/v1/repos/{depot}/raw/REGLES-RELECTURE.md?ref={sha or 'main'}", jeton)[:4000]
+    except Exception:
+        pass
+    try:   # fil résolu sans que la remarque n’ait été suivie : on ne la repropose pas
+        for r in json.loads(http("GET", f"{api}/reviews", jeton)):
+            if (r.get("user") or {}).get("login") != os.environ.get("COMPTE", "hibou-relecteur"):
+                continue
+            for c in json.loads(http("GET", f"{api}/reviews/{r['id']}/comments", jeton)):
+                if c.get("resolver"):
+                    refusees.append(c.get("body", ""))
+    except Exception:
+        pass
+    return regles, refusees
+
+
 def relire(depot, numero, titre, lien="", sha=""):
     e = os.environ
     api = f"{e['FORGEJO']}/api/v1/repos/{depot}/pulls/{numero}"
@@ -1644,11 +1671,17 @@ def relire(depot, numero, titre, lien="", sha=""):
         if not diff.strip():
             return
         guides = guides_securite(diff)
+        regles, refusees = contexte_depot(api, depot, sha, e["JETON"], e["FORGEJO"])
         tests, journal = resultat_tests(depot, sha, e["JETON"], e["FORGEJO"]) if sha else ("", "")
         demande = f"Pull request : {titre}\n\n```diff\n{numeroter(diff)}\n```"
         if journal:
             demande += ("\n\nLes tests de cette pull request échouent. Commence ton avis par la cause probable de l’échec, "
                         "rattachée au diff, et la correction à faire. Fin du journal :\n\n```\n" + journal + "\n```")
+        if regles:
+            demande += "\n\nRègles de relecture propres à ce dépôt (REGLES-RELECTURE.md), à appliquer :\n\n" + regles
+        if refusees:
+            demande += ("\n\nRemarques déjà faites et refusées par l’équipe, à ne pas reproposer :\n\n"
+                        + "\n".join("- " + r.splitlines()[0][:300] for r in refusees[:20]))
         if guides:
             demande += ("\n\nExtraits de guides de sécurité qui peuvent s’appliquer (ignore-les s’ils ne concernent pas ce code) :\n\n" + guides)
         rep = json.loads(http("POST", f"{e['LLM_URL']}/chat/completions", cle=e["LLM_CLE"], corps={
@@ -1659,10 +1692,10 @@ def relire(depot, numero, titre, lien="", sha=""):
             "messages": [{"role": "system", "content": CONSIGNE},
                          {"role": "user", "content": demande}]}))
         choix = rep["choices"][0]
-        vus, paragraphes = set(), []
+        vus, paragraphes = {probleme(r) for r in refusees}, []
         for p in (choix["message"].get("content") or "").split("\n\n"):
-            if p.strip() and p.strip() not in vus:
-                vus.add(p.strip()); paragraphes.append(p.strip())
+            if p.strip() and p.strip() not in vus and probleme(p) not in vus:
+                vus.update((p.strip(), probleme(p))); paragraphes.append(p.strip())
         if not paragraphes and choix.get("finish_reason") == "length":  # rien d’écrit : ce n’est pas « Rien à signaler »
             raise ValueError("le modèle a atteint sa limite de longueur sans rendre d’avis")
         avis = "\n\n".join(paragraphes) or "Rien à signaler."
@@ -1767,6 +1800,7 @@ def autotest():
     assert "Résumé" in g and "x.py:7" in g and "y.py:1" in g and "x.py:3" not in g, g
     nd = numeroter(d).splitlines()
     assert nd[4:8] == ["[L1]  a", "-b", "[L2] +B", "[L3] +C"] and "[L12] +l" in nd and "-z" in nd, nd
+    assert probleme("**x.py:3** — important — C sans test.") == probleme("- **`x.py:9`** — mineur — C sans test") == "c sans test"
     print("relecteur : autotest réussi")
 
 

@@ -11047,7 +11047,30 @@ renouveler_secrets() {  # bundle
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)
   fait "secrets.chiffre réécrit, même phrase de passe. Les copies plus anciennes du bundle ne correspondent plus : remplace-les."
 
-  for role in forge $(roles_ia); do appliquer_role "$role" "$b" HIBOU_RENOUVELER=1; done
+  # 0.20.0 (#61) : compte rendu sans secret, autres copies du bundle et copie de la sauvegarde hors cluster mises à jour.
+  local cr n ip en r ok=1 sec
+  install -d -m 700 /var/log/hibou; cr=/var/log/hibou/secrets-$(date +%Y%m%d-%H%M).txt
+  { echo "Hibou $VERSION_HIBOU : renouvellement des secrets du $(date '+%d/%m/%Y %H:%M') (aucun secret ici)"
+    echo "Bundle : $b (secrets.chiffre réécrit)"; } > "$cr"; chmod 600 "$cr"
+  for role in forge $(roles_ia); do
+    if ( appliquer_role "$role" "$b" HIBOU_RENOUVELER=1 ); then echo "OK      $role : nouveaux secrets appliqués" >> "$cr"
+    else echo "ÉCHEC   $role : à relancer (hibou mettre-a-jour $role)" >> "$cr"; ok=0; fi
+  done
+  if [[ -f /var/lib/hibou/hors-cluster/bundle/secrets.chiffre ]]; then
+    install -m 600 "$b/config.env" "$b/secrets.chiffre" /var/lib/hibou/hors-cluster/bundle/ && echo "OK      copie de la sauvegarde hors cluster" >> "$cr"
+  fi
+  # Copies du bundle au même chemin sur les autres nœuds (bundle non partagé) : sinon leurs secrets seraient les anciens.
+  sec=$(sha256sum "$b/secrets.chiffre" | cut -c1-64)
+  while read -r n ip en; do
+    [[ "$n" != "$(hostname)" && "$en" == 1 ]] || continue
+    r=$(ssh -o BatchMode=yes -o ConnectTimeout=5 "root@$ip" "test -f '$b/secrets.chiffre' && sha256sum '$b/secrets.chiffre' | cut -c1-64" 2>/dev/null) || r=""
+    if [[ -z "$r" ]]; then continue
+    elif [[ "$r" == "$sec" ]]; then echo "OK      bundle de $n : déjà à jour (partagé)" >> "$cr"
+    elif scp -q -o BatchMode=yes "$b/secrets.chiffre" "$b/SHA256SUMS" "root@$ip:$b/" 2>/dev/null; then echo "OK      bundle de $n : secrets.chiffre et SHA256SUMS recopiés" >> "$cr"
+    else echo "ÉCHEC   bundle de $n : recopie $b/secrets.chiffre et SHA256SUMS à la main" >> "$cr"; ok=0; fi
+  done < <(noeuds_cluster)
+  fait "Compte rendu : $cr"
+  (( ok )) || note "Une partie n’est pas passée : lis les lignes ÉCHEC du compte rendu."
   fait "Secrets renouvelés : clés d’API (nouvelles clés personnelles dans /root/hibou-acces.txt sur forge), jetons hibou-dev, hibou-redac et hibou-relecteur
         (anciens révoqués), applications de connexion Open WebUI, OpenCode, Grafana et Proxmox, secret du webhook de relecture."
   note "Inchangés : mots de passe des personnes et de l’administrateur (à changer dans Forgejo), phrase du bundle, clés SSH."

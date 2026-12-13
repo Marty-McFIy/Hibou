@@ -2079,3 +2079,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Essai N78 : le script seul copié dans un autre dossier s'arrêtait sans message après la bannière (`hibou comptes lister`, rc 2).
   `config.env` était lu à côté du script (`$ICI_HIBOU`) et non dans le bundle partagé ; le `sed` de l'audit échouait et
   `set -e` arrêtait tout. Toutes les lectures de `config.env` passent par `$BUNDLE` (chargement, audit, maintenance, copie).
+
+## 0.17.0
+
+### N82 — modèles en un seul exemplaire dans doc et dev
+- Constat : chaque VM gardait deux copies complètes des poids, celle du bundle (`~hibou/hibou-bundle/models`, utile pour ne
+  retransférer que ce qui change) et celle de `/srv/models` lue par llama-swap.
+- `copier_modeles` pose désormais `/srv/models/<modèle>` en liens durs vers la copie du bundle (`cp -al`, même disque), avec
+  repli sur l’ancienne copie si les deux dossiers ne sont pas sur le même système de fichiers. Le retour arrière (N8) est inchangé.

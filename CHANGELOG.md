@@ -3,6 +3,10 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.17.0 — en cours
+Détail et preuves : `docs/journal-corrections.md` (N82 et suivants). Déploiement centralisé.
+- **Modèles** : les poids ne prennent plus la place qu’une fois dans doc et dev (liens durs vers la copie du bundle) (N82).
+
 ## 0.16.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N70 et suivants). Paquets et fichiers.
 - **Archives .zip** jointes au chat : fichiers texte lus, le reste listé avec sa raison, garde-fous contre les archives piégées (N70, #42).

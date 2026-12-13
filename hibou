@@ -2752,7 +2752,12 @@ copier_modeles() {  # $1 bundle, $2 rôle
     done
     [[ -s "$prec/modeles" ]] && note "Modèles précédents gardés pour un retour : $(tr '\n' ' ' < "$prec/modeles")" || rm -rf "$prec"
   fi
-  for alias in $(modeles_du_role "$2"); do note "$alias"; rsync -a --delete "$1/models/$2/$alias/" "/srv/models/$alias/"; done
+  # 0.17.0 : liens durs vers la copie du bundle dans la VM (même disque), les poids ne prennent la place qu'une fois.
+  for alias in $(modeles_du_role "$2"); do
+    note "$alias"; rm -rf "/srv/models/.$alias"
+    if cp -al "$1/models/$2/$alias" "/srv/models/.$alias" 2>/dev/null; then rm -rf "/srv/models/$alias"; mv "/srv/models/.$alias" "/srv/models/$alias"
+    else rm -rf "/srv/models/.$alias"; rsync -a --delete "$1/models/$2/$alias/" "/srv/models/$alias/"; fi
+  done
   for d in /srv/models/*/; do
     [[ -d "$d" && "$garder" != *" $(basename "$d") "* ]] && { note "retiré : $(basename "$d")"; rm -rf "$d"; }
   done

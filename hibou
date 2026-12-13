@@ -10420,6 +10420,16 @@ assert attendu <= actions, actions - attendu
 assert sum(e["action"] == "pull request ouverte" for e in lignes) == 1 and not any("secret" in json.dumps(e) for e in lignes), lignes
 PY
   rm -rf "$ta"
+  # Page d’administration (0.20.0) : liste fermée, refus de tout ce qui en sort, rien de secret dans la ligne de commande.
+  python3 -I - "$ICI_HIBOU/amorces/admin" <<'PY' || erreur "Page d’administration : autotest en échec."
+import sys; sys.path.insert(0, sys.argv[1]); import actions as a
+assert a.verifier("rm", {}) and a.verifier("diagnostic", {"x": "1"}) and a.verifier("comptes-retirer", {"id": "a;reboot"})
+assert a.verifier("comptes-ajouter", {"id": "alice", "courriel": "a@b.c", "equipes": "doc"})   # mot de passe manquant
+p = {"id": "alice", "courriel": "a@b.c", "equipes": "doc", "mdp": "motdepasse-secret"}
+assert a.verifier("comptes-ajouter", p) is None
+l, e = a.commande("comptes-ajouter", p); assert "motdepasse-secret" not in " ".join(l) and "motdepasse-secret" in e, (l, e)
+assert a.verifier("mettre-a-jour", {"role": "forge; id"}) and a.verifier("mettre-a-jour", {"role": "forge"}) is None
+PY
   # Dossier de conformité (0.12.0) : référentiels complets, page valide sans aucun relevé.
   python3 -I - "$ICI_HIBOU/amorces/conformite/conformite.py" <<'PY' || erreur "Dossier de conformité : autotest en échec."
 import importlib.util, re, sys

@@ -5105,6 +5105,18 @@ http://accueil.$DOMAINE, accueil.$DOMAINE {
 	}
 	# 0.18.0 (#56) : « /remote » depuis le terminal d’un poste : la conversation OpenCode part dans l’instance de la personne.
 	# Clé personnelle vérifiée par le service hibou-remote de l’hôte ; HTTPS seulement.
+	# 0.20.0 (#62) : page d’administration, administrateurs seulement (groupe hibou:owners) ; service hibou-admin de forge.
+	handle_path /admin/* {
+		request_header -X-Auth-Request-User
+		request_header -X-Auth-Request-Preferred-Username
+		forward_auth oauth2-proxy:4180 {
+			uri /oauth2/auth?allowed_groups=hibou:owners
+			header_up X-Real-IP {remote_host}
+			copy_headers X-Auth-Request-User X-Auth-Request-Preferred-Username
+		}
+		reverse_proxy host.docker.internal:8094
+	}
+	redir /admin /admin/
 	@remote {
 		protocol https
 		method POST
@@ -5482,6 +5494,7 @@ EOF
   minuterie documentation hibou-import import_documents_installer
   minuterie chat hibou-chartes chartes_installer
   minuterie documentation hibou-questions questions_frequentes_installer
+  admin_page_installer "$b"
   # Alerte → procédure : message de chaque règle d'alerte, lu par la page docs/alertes/ (servi par Caddy, /alertes.json).
   if [[ -f /srv/supervision/prometheus/regles.yml ]]; then
     python3 -I - /srv/supervision/prometheus/regles.yml > /srv/hibou/charte/caddy/alertes.json <<'PYA' || true
@@ -6691,7 +6704,7 @@ R
 audit_commande() {
   case "${1:-}" in
     installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
-    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets) ;;
+    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|admin-web|composants) ;;
     *) return 0 ;;
   esac
   local ligne ip
@@ -11716,6 +11729,127 @@ annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la
   appliquer_role forge "$b"
 }
 
+# ─── Page d’administration (0.20.0, #62) ───────────────────────────────────
+# Sur forge : service hibou-admin (page + file de demandes signées). Sur l’hôte : « hibou admin-web activer » retient la clé
+# publique de la page et lance hibou-admin-hote, qui tire les demandes (SSH sortant vers forge), vérifie signature et liste
+# fermée, exécute, rend le compte rendu. La phrase du bundle est gardée sur l’hôte (root seul) pour ces exécutions.
+admin_page_installer() {  # bundle
+  local b=$1 d=/srv/hibou/admin
+  install -d -m 700 "$d" "$d/file" "$d/vues" /usr/local/lib/hibou/admin
+  [[ -s "$d/cle" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-admin@forge.$DOMAINE" -f "$d/cle"
+  install -m 644 "$b/amorces/admin/actions.py" "$b/amorces/admin/page.py" /usr/local/lib/hibou/admin/
+  cat > /etc/systemd/system/hibou-admin.service <<'U'
+[Unit]
+Description=Hibou : page d’administration (demandes signées, exécutées par l’hôte Proxmox)
+After=docker.service
+Requires=docker.service
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/admin/page.py
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+U
+  systemctl daemon-reload && systemctl enable hibou-admin >/dev/null 2>&1 && systemctl restart hibou-admin
+  fait "Page d’administration : https://accueil.$DOMAINE/admin/ (administrateurs ; actions exécutées par l’hôte après « hibou admin-web activer »)."
+}
+
+admin_web() {  # [bundle] activer | desactiver | tirer
+  { set +x; } 2>/dev/null
+  exiger_root
+  local b="$BUNDLE"
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou."
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  case "${1:-}" in
+    activer)
+      secrets "$b"
+      install -d -m 700 /etc/hibou /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
+      local pub; pub=$(ssh_vm "$HIBOU_IP_FORGE" 'sudo cat /srv/hibou/admin/cle.pub') || erreur "Clé de la page introuvable sur forge." "hibou mettre-a-jour forge, puis relance."
+      printf 'hibou-admin namespaces="hibou-admin" %s\n' "$pub" > /etc/hibou/admin-page.signataires
+      ( umask 077; printf '%s\n' "$PHRASE" > /etc/hibou/admin-phrase; printf '%s\n' "$b" > /etc/hibou/admin-bundle )
+      cat > /etc/systemd/system/hibou-admin-hote.service <<U
+[Unit]
+Description=Hibou : exécution des demandes de la page d’administration (tirées de forge)
+After=network-online.target pve-cluster.service
+[Service]
+ExecStart=$(readlink -f "$0") admin-web $b tirer
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target
+U
+      systemctl daemon-reload && systemctl enable --now hibou-admin-hote >/dev/null 2>&1 && systemctl restart hibou-admin-hote
+      fait "Page d’administration reliée à cet hôte : clé publique de la page retenue ($(awk '{print $NF}' <<< "$pub")), demandes tirées toutes les 5 s."
+      note "La phrase du bundle est gardée sur cet hôte (/etc/hibou/admin-phrase, root seul) pour exécuter les demandes. « hibou admin-web desactiver » l’efface." ;;
+    desactiver)
+      systemctl disable --now hibou-admin-hote >/dev/null 2>&1 || true
+      rm -f /etc/hibou/admin-phrase /etc/hibou/admin-page.signataires /etc/systemd/system/hibou-admin-hote.service
+      systemctl daemon-reload; fait "Page d’administration détachée de cet hôte (phrase effacée)." ;;
+    tirer)
+      [[ -s /etc/hibou/admin-phrase && -s /etc/hibou/admin-page.signataires ]] || erreur "Page non activée sur cet hôte." "hibou admin-web activer"
+      local t j dem sig id action statut sortie args entree f
+      while sleep 5; do
+        t=$(timeout 30 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts \
+              "hibou@$HIBOU_IP_FORGE" 'sudo python3 -I /usr/local/lib/hibou/admin/page.py prendre' 2>/dev/null) || continue
+        [[ -n "$t" ]] || continue
+        dem=$(jq -r .demande <<< "$t"); sig=$(jq -r .signature <<< "$t"); id=$(jq -r .id <<< "$dem" 2>/dev/null)
+        [[ "$id" =~ ^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$ ]] || continue
+        f=$(mktemp); printf '%s' "$sig" > "$f"
+        if ! printf '%s' "$dem" | ssh-keygen -q -Y verify -f /etc/hibou/admin-page.signataires -I hibou-admin -n hibou-admin -s "$f" >/dev/null 2>&1; then
+          statut=refusé; sortie="Signature invalide : demande ignorée."
+        elif (( $(date +%s) - $(jq -r .t <<< "$dem") > 900 )); then
+          statut=refusé; sortie="Demande de plus de 15 minutes : ignorée (à refaire)."
+        else
+          # Liste fermée revérifiée ici, par le même actions.py, lu dans le bundle de l’hôte (pas celui de forge).
+          j=$(python3 -I - "$b/amorces/admin" <<< "$dem" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1]); import actions
+d = json.load(sys.stdin); r = actions.verifier(d["action"], d["params"])
+if r: print(json.dumps({"refus": r}))
+else:
+    a, e = actions.commande(d["action"], d["params"]); print(json.dumps({"args": a, "entree": e, "csv": d["params"].get("csv", "")}))
+PY
+)
+          if [[ -z "$j" ]] || jq -e .refus <<< "$j" >/dev/null; then
+            statut=refusé; sortie="Refusée : $(jq -r '.refus // "demande illisible"' <<< "${j:-{\}}")"
+          else
+            mapfile -t args < <(jq -r '.args[]' <<< "$j")
+            local csv=""; if [[ " ${args[*]} " == *" @CSV@ "* ]]; then csv=$(mktemp); jq -r .csv <<< "$j" > "$csv"; args=("${args[@]/@CSV@/$csv}"); fi
+            entree=$( { head -1 /etc/hibou/admin-phrase; jq -r '.entree[]' <<< "$j"; } )
+            audit_commande "${args[@]}" 2>/dev/null || true
+            if sortie=$(printf '%s\n' "$entree" | NO_COLOR=1 HIBOU_ADMIN_WEB=1 timeout 7200 "$(readlink -f "$0")" "${args[0]}" "$b" "${args[@]:1}" 2>&1); then statut=réussi; else statut=échec; fi
+            [[ -z "$csv" ]] || rm -f "$csv"
+          fi
+        fi
+        rm -f "$f"
+        printf '%s\n' "${sortie: -30000}" | sed 's/\x1b\[[0-9;]*m//g' | timeout 30 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 \
+          -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts "hibou@$HIBOU_IP_FORGE" "sudo python3 -I /usr/local/lib/hibou/admin/page.py rendre $id $statut" || true
+      done ;;
+    *) erreur "Action attendue : activer, desactiver." "hibou admin-web activer" ;;
+  esac
+}
+
+# Composants installés (0.20.0, pour la page d’administration) : liste enregistrée dans config.env, puis forge mise à jour.
+composants_cmd() {  # [bundle] liste
+  exiger_root
+  local b="$BUNDLE"
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  if [[ -z "${1:-}" ]]; then echo "  Composants : $(composants_actifs | tr ',' ' ')"; return 0; fi
+  [[ "$1" =~ ^[a-z-]+(,[a-z-]+)*$ ]] || erreur "Liste attendue : composant,composant…"
+  local c; for c in ${1//,/ }; do [[ ",$(HIBOU_COMPOSANTS="" composants_actifs)," == *",$c,"* ]] || erreur "Composant inconnu : $c." "Connus : $(HIBOU_COMPOSANTS="" composants_actifs)"; done
+  verrou_bundle "$b"
+  secrets "$b"
+  HIBOU_COMPOSANTS=$1
+  ecrire_config "$b"; maj_empreintes "$b" config.env
+  fait "Composants enregistrés : $1."
+  HIBOU_MAJ=1 installer forge "$b"
+}
+
 # Depuis forge, avec les réglages en cours (avant de les enregistrer) : liaison et groupes. → ESSAI_ANNUAIRE (groupes ou erreur)
 essai_annuaire() {
   local g f="" n
@@ -12298,6 +12432,8 @@ aide() {
     hibou mettre-a-jour <rôle> [dossier] Sur l’hôte Proxmox : n’apporte que ce qui a changé (images, modèles, cartes, réglages).
     hibou mettre-a-jour tout [dossier]   Sur l’hôte Proxmox : forge, puis doc, puis dev (VM de cet hôte), phrase demandée une fois.
     hibou configurer [dossier]           Sur forge : rejoue comptes, dépôts et connexion unique.
+    hibou admin-web [dossier] activer    Sur l’hôte Proxmox : relie la page d’administration (accueil/admin) à cet hôte.
+    hibou composants [dossier] [liste]   Sur l’hôte Proxmox : composants installés (liste séparée par des virgules), forge mise à jour.
     hibou renouveler-secrets [dossier]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
     hibou diagnostic [dossier]           Sur l’hôte Proxmox : contrôle tout, rapport sans secret dans /root.
     hibou en-ligne [dossier]             Hôte Proxmox connecté : prépare le bundle dans une VM temporaire et installe, sans disque.
@@ -12373,6 +12509,8 @@ case "${1:-menu}" in
   partager-bundle) shift; partager_bundle "$@" ;;
   disque-paquets) shift; disque_paquets "$@" ;;
   essai-restauration) shift; essai_restauration "$@" ;;
+  admin-web) shift; admin_web "$@" ;;
+  composants) shift; composants_cmd "$@" ;;
   essai-reprise) shift; exiger_root; [[ -x /usr/local/bin/hibou-essai-reprise ]] || erreur "Pas de sauvegarde hors cluster réglée sur cet hôte." "hibou hors-cluster"; /usr/local/bin/hibou-essai-reprise ;;
   hors-cluster) shift; hors_cluster "$@" ;;
   reconstruire) shift; reconstruire "$@" ;;

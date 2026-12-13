@@ -220,6 +220,9 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
   l’équipe (#39). Veille des versions en amont (#40).
 - **À cadrer plus tard avec le propriétaire : « Hibou administrateur de nuit »** : tâches d’administration du SI la nuit et
   le week-end, quand personne n’utilise Hibou. C’est pourquoi **les modèles ne sont jamais déchargés la nuit**.
+- **Veille (13/12/2026) : pas de fork d'ODS ni d'un autre projet « local-ai »**, choix du propriétaire. Idées à
+  reprendre : moteur de règles pour agents (APE) pour l'administration de nuit, choix du modèle selon la carte,
+  guide « Offline and mirroring ».
 - **Mis de côté** : double authentification pour tous (#16). Le site n’a ni serveur de courriel ni téléphone par personne :
   le moment venu, TOTP ou clés WebAuthn. Mises à jour npm (verrou à régénérer). Compte rendu de réunion (refusé).
 - **Hibou sous Windows, en dernier, pas prioritaire.** WSL2 + Docker, tout-en-un (forge + un seul serveur de modèles), sans
@@ -281,4 +284,4 @@ dans le chat, filtre `lire_zip`), N71 (chartes : `exporter_document` 0.5.0, dép
 `hibou-chartes`, « range cette charte » depuis un .zip). Reste : essai à l’essai (zip, charte, trois exports, `hibou essai`),
 .zip dans l’import en masse, #41, #43. Reprise : essai à revérifier avec 05d8d07 (B158 : forge démarre, membres Forgejo avec poste-opencode ; B157 : consigne SSH
 de Hibou · Code, titre PDF à gauche, forgejo-pr depuis un clone renommé). Puis .zip dans l’import en masse, #41, #43 (carte
-en attente), essai de l’installateur Windows, image OpenCode à reconstruire à la publication. Prochains numéros : N77, B159.
+en attente), essai de l’installateur Windows, image OpenCode à reconstruire à la publication. Prochains numéros : N78, B159.

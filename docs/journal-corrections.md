@@ -2191,3 +2191,32 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   Il manquait la permission : `workspace.knowledge` ouverte à tous, `sharing.public_knowledge` fermée, réglées par l'API à
   chaque passage (le réglage est gardé en base, la variable d'environnement ne vaudrait que pour une base neuve).
 - Aucun outil ni modèle de plus. À vérifier à l'essai : un compte crée une connaissance, la voit et l'interroge ; un autre ne la voit pas.
+
+### N94 — miroir étendu : Maven, NuGet, Cargo, Go, Debian, RPM ; modèles Java et .NET (#55, #64)
+- `miroir.d` reçoit six listes de plus (`maven-packages.txt`, `nuget-packages.txt`, `cargo-crates.txt`, `go-modules.txt`,
+  `debian-packages.txt`, `rpm-packages.txt`), jamais écrasées. La préparation résout chaque liste avec ses dépendances dans
+  un conteneur de l'écosystème (Maven 3.8.7 et Java 17 comme l'image de l'agent, SDK .NET 8, Rust, Go, Debian, AlmaLinux)
+  et l'import publie dans les registres de Forgejo (Maven, NuGet, Cargo en index « sparse », proxy Go, Debian, RPM).
+- Modèles `modele-java` (Maven, JUnit 5, greffons figés) et `modele-dotnet` (solution, xUnit) sur le schéma de N87 ; leurs
+  greffons et paquets de test sont mis dans le miroir à la préparation. `forgejo-nouveau-depot <projet> java|dotnet`.
+- Image de l'agent et de la CI : Java 17, Maven, .NET 8. Réglages posés pour tous (agent et CI) : `settings.xml` global de
+  Maven, `nuget.config` à la racine, `config.toml` de Cargo, `GOPROXY` vers forge, magasin Java avec l'autorité de Hibou.
+- Alerte `DependanceManquante` : le journal d'accès de Forgejo est lu toutes les 15 minutes, chaque paquet demandé et
+  absent (404) est compté (`hibou_miroir_manquant{type,paquet}`) ; l'alerte dit quoi ajouter à `miroir.d`.
+
+### N95 — pages et sources réservées à une équipe (#58)
+- Une page est réservée par son en-tête (`equipe: rh`) ou par un fichier `.equipe` dans son dossier (ou un parent).
+- Site : pages réservées hors du menu ; le service `hibou-docs-acces` (appelé par Caddy après la connexion) vérifie
+  l'équipe Forgejo de la personne à chaque page et filtre l'index de recherche. Les propriétaires lisent tout.
+- Partage réseau et copie hors ligne : pages réservées retirées (le compte « lecture » voit tout ce qui y est).
+- Chat : une base « Hibou · Documentation · <équipe> » par équipe, lisible par le seul groupe Open WebUI de l'équipe
+  (groupes recopiés de Forgejo à la connexion), rattachée aux modèles qui interrogent la documentation : Open WebUI ne
+  sert à chacun que les bases qu'il a le droit de lire.
+
+### B162 — instances OpenCode qui ne démarrent plus après la mise à jour
+- Les réglages de paquets (N94) montés dans les conteneurs n'existaient pas encore au premier démarrage : Docker crée alors
+  un dossier à leur place, et le montage échoue ensuite. Fichiers posés avant tout démarrage (`paquets_places`).
+
+### B163 — envois Maven, NuGet, Cargo et Go refusés par Forgejo à l'import du miroir
+- Sans type de contenu, Python annonce un formulaire : Forgejo lisait le corps comme tel (400 « EOF », 500 pour Go).
+  Type `application/octet-stream` imposé ; adresse d'envoi NuGet sans barre finale (404 sinon).

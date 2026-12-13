@@ -326,3 +326,12 @@ Reste pour publier : décision de publication 0.18.0, puis version, manuel et PD
 Point noté : Go de l'image est celui de Debian (1.19) ; les modèles déclarent `go 1.19`.
 Veille modèles (13/12) : tableau inchangé (choix du propriétaire). Candidat à surveiller : Inkling 2 Mini (26B MoE, Apache 2.0, BenchLM 56,4 contre 53,7 pour Qwen3.8-27B), architecture nouvelle à vérifier dans llama.cpp puis à mesurer avec hibou-eval avant tout changement.
 Veille Google (13/12) : Gemma 4 derrière nos Qwen à taille égale. EmbeddingGemma 2 (Apache 2.0) meilleur sur le code, moins bon en multilingue que Qwen3-Embedding, préfixes à gérer : piste éventuelle pour la recherche dans le code, à mesurer avant tout changement.
+
+### 0.19.0 : état au 13/12 (nuit)
+Fait et essayé : N92 #59 (`.revue-mois` à 0 → pages dans le ticket, PagesARevoir), N93 #57 (connaissance perso invisible des
+autres), N94 #55 #64 (miroir Maven, NuGet, Cargo, Go, Debian, RPM ; `modele-java` et `modele-dotnet` : PR vertes, tests et
+sécurité, hors ligne par le miroir ; alerte DependanceManquante), N95 #58 (pages réservées : site, index, partage, chat).
+Bogues : B162 (montages absents), B163 (envois du miroir), B164 (magasin Java, bases OSV Maven/NuGet/crates.io).
+Limite : le vieux POM plexus 1.0.4 est refusé par Forgejo, laissé de côté sans bloquer. Prochains numéros : N96, B165.
+Reste pour publier : décision de publication 0.19.0, puis manuel et PDF, captures, note de version.
+Consigne (13/12, 16:55 UTC) : environnement d'essai laissé allumé, le propriétaire est absent et ne peut pas le rallumer.

@@ -2059,3 +2059,8 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   archives de plus de 300 fichiers ou 300 Mo écartés, avec la liste dans le message.
 - Autotest : documents gardés, chemins et formats refusés, .zip retenu à traiter.
 
+### N80 — Registre de fichiers (#41, partie generic)
+- Le registre « generic » de Forgejo (fichiers versionnés de tout format : outils, polices, binaires) est documenté dans
+  `hibou-acces.txt`, avec la commande d’envoi et de lecture. Rien à installer : il est fourni par Forgejo.
+- Maven, RPM et Debian rejoignent le miroir étendu de la 0.19.0 (#55), pour garder le bundle de la 0.16.0 léger.
+

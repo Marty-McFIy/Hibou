@@ -6810,6 +6810,7 @@ fichier_acces() {
     echo "  npm  : npm config set registry https://forge.$DOMAINE/api/packages/hibou/npm/"
     echo "         npm config set //forge.$DOMAINE/api/packages/hibou/npm/:_authToken <jeton>"
     echo "  docker login forge.$DOMAINE ; docker pull forge.$DOMAINE/hibou/<image>:<tag>"
+    echo "  fichiers (registre generic, tout format) : curl -u <compte>:<jeton> -T <fichier> https://forge.$DOMAINE/api/packages/<propriétaire>/generic/<nom>/<version>/<fichier>"
     echo; echo "Proxmox : « hibou installer » déclare Forgejo sur chaque hôte. À la main :"
     echo "  pveum realm add forgejo --type openid --issuer-url https://forge.$DOMAINE --client-id $pid --client-key $psec --username-claim username --autocreate 1"
   } > "$acces"

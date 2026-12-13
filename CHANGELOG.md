@@ -14,6 +14,7 @@ Détail et preuves : `docs/journal-corrections.md` (N70 et suivants). Paquets et
 - **Pull requests de l’agent** : commit automatique et fusion programmée, approuver suffit (N76, #47).
 - **Bundle partagé** : une copie de référence sur le stockage partagé du cluster, prise d’office par tous les nœuds, avec verrou (N78, #43).
 - **Import en masse** : une archive .zip de documents est dépliée puis importée document par document (N79).
+- **Registre de fichiers** Forgejo (tout format) documenté pour les postes (N80, #41).
 - **Site web** : page d’accueil en vitrine (slogan, doc et dev, captures, installation), documentation complète en dessous, republiée à chaque version, aux couleurs et polices de la charte (N77).
 
 ## 0.15.0 — 11/12/2026

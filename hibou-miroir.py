@@ -314,6 +314,9 @@ def push_autres(d, a, base, only, dry):
         codes = []
         for f in fichiers:
             c = 0 if dry else envoi(f"{pk}/maven/{f}", (d / "maven" / "m2" / f).read_bytes(), a.user, a.password)
+            if c == 400 and f.endswith(".pom"):
+                # Vieux POM que Forgejo ne sait pas lire (entité HTML, ex. plexus 1.0.4) : laissé de côté, sans bloquer l'import.
+                log(f"maven ignoré {f} : POM refusé par Forgejo (XML non standard)"); continue
             if c not in (200, 201, 409, 0): log(f"maven ÉCHEC {f} : HTTP {c}")
             codes.append(c or 201)
         compte("maven", codes)

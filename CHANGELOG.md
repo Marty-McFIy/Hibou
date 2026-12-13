@@ -3,7 +3,7 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## 0.18.0 — en cours
+## 0.18.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N87 et suivants). Développement assisté.
 - **Modèles de projet** Python, Node et Go : squelette avec un test qui passe et CI comprise ; `forgejo-nouveau-depot <projet> go` (N87, #64).
 - **Agent sur ticket** : il pose ses questions dans le ticket quand la demande est floue, et corrige sa PR jusqu’à une CI verte avant la relecture (N88, #53).

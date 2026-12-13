@@ -2100,3 +2100,31 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   l'avis si elles reviennent quand même (même problème, fichier, ligne et gravité ignorés ; `probleme()` testée par l'autotest).
 - #49 : l'explication d'une CI en échec existait déjà (cause probable et correctif en tête de l'avis, à chaque push). Ajouté :
   le modèle ne propose aucune dépendance que le dépôt n'utilise pas déjà, réseau isolé oblige.
+
+### N85 — Semgrep et Trivy hors ligne dans la CI de sécurité (#65)
+- Même schéma qu'osv-scanner : Trivy (binaire officiel, empreinte du fichier de sommes de contrôle) et Semgrep (roue PyPI,
+  empreinte lue dans l'index de PyPI) dans l'image `hibou/opencode`, versions figées en tête du script (`TRIVY`, `SEMGREP`).
+- `telecharger` (partie extra) pose `extra/semgrep/regles.yml` (jeu `p/default`, fichier relu) et `extra/trivy/` (base de
+  failles et contrôles de configuration, tirés par empreinte OCI), avec leur date. Copiés vers forge comme `extra/osv`, montés
+  en lecture seule dans le runner (`/semgrep`, `/trivy`), Trivy en cache mémoire, sans mise à jour ni accès réseau.
+- Job `securite` de `modele-projet` : deux étapes en `if: always()` ; base absente : contrôle sauté ; rien à analyser : réussite.
+  Trivy échoue à partir de MEDIUM, Semgrep sur tout résultat.
+- Métrique `hibou_securite_base_timestamp{base}` (osv, semgrep, trivy) ; l'alerte « BaseFaillesAncienne » prend la plus ancienne.
+- Poids : base Trivy ≈ 1,9 Go dans le bundle, règles Semgrep ≈ 2,5 Mo.
+
+### N86 — Fiche technique du dépôt et tableau Grafana « Dev » (#51)
+- `hibou-fiche` (dans l'image, sans modèle) : langages par taille, fichiers de dépendances, commandes de test et de build
+  (Makefile, scripts npm, pytest, go, cargo, Docker), arborescence courte, résultats Trivy, Semgrep et gitleaks.
+- Job `fiche` de `modele-projet`, sur push vers main seulement : la fiche est publiée dans le wiki du dépôt (page
+  « Fiche-technique ») par l'API avec le jeton de la CI : rien n'est commité, la protection de main est intacte.
+- `hibou-dev-mesures` (toutes les 15 min, lectures seules de l'API) : durée médiane des CI et échecs (50 derniers jobs),
+  PR ouvertes et plus ancienne, résultats d'analyse lus dans la ligne `<!-- hibou-fiche … -->` de la fiche. Tableau
+  Grafana « Hibou · Dev ». `runs()` et la fiche testées par l'autotest.
+
+### B160 — relecteur : remarques « fichier:L2 » jamais en ligne, fil résolu reproposé
+- Essai N84 : le modèle reprend la numérotation du diff (`**calcul.py:L2**`) ; l'expression des remarques n'acceptait que
+  `:2`, tout l'avis restait dans le texte général, donc aucun fil à résoudre. `L` facultatif désormais, plages comprises.
+- Deux remarques séparées par un simple retour à la ligne formaient un seul commentaire en ligne ; un fil résolu ne
+  correspondait alors à aucune remarque neuve et la règle était reproposée. Les avis et les fils résolus sont découpés
+  remarque par remarque (`blocs()`, testée par l'autotest).
+- Vérifié sur le banc : REGLES-RELECTURE.md suivi (« RÈGLE-TMP » sur la bonne ligne), fil résolu, push suivant : remarque absente.

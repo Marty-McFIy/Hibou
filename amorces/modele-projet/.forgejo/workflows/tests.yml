@@ -43,7 +43,7 @@ jobs:
 
   securite:
     # 0.13.0 : secrets oubliés (gitleaks) et dépendances à failles connues (osv-scanner), hors ligne : la base de failles vient
-    # du bundle (date dans /osv/date). Job à part : un échec ici ne masque pas le résultat des tests.
+    # du bundle (date dans /osv/date). 0.17.0 : Trivy (failles, mauvaises configurations) et Semgrep (code à risque), même principe. Job à part : un échec ici ne masque pas le résultat des tests.
     runs-on: hibou-ci
     steps:
       - name: Récupérer le dépôt
@@ -67,3 +67,49 @@ jobs:
           # 128 : aucun fichier de dépendances (requirements.txt, package-lock.json…) : rien à vérifier.
           if [ "$rc" = 128 ]; then echo "Aucun fichier de dépendances à vérifier."; exit 0; fi
           exit "$rc"
+      - name: Failles et configurations (Trivy)
+        if: always()   # 0.17.0 (#65) : bases du bundle en lecture seule dans /trivy, aucun accès réseau
+        working-directory: depot
+        run: |
+          [ -f /trivy/date ] || { echo "Bases Trivy absentes du bundle : contrôle sauté."; exit 0; }
+          echo "Bases Trivy du $(cat /trivy/date)."
+          # Rien à analyser (ni dépendances, ni Dockerfile, ni IaC) : Trivy ne trouve rien et sort à 0.
+          trivy fs --scanners vuln,misconfig --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --no-progress .
+      - name: Code à risque (Semgrep)
+        if: always()   # 0.17.0 (#65) : règles du bundle dans /semgrep, sans compte ni métriques
+        working-directory: depot
+        run: |
+          [ -f /semgrep/regles.yml ] || { echo "Règles Semgrep absentes du bundle : contrôle sauté."; exit 0; }
+          echo "Règles Semgrep du $(cat /semgrep/date)."
+          semgrep scan --config /semgrep/regles.yml --metrics=off --disable-version-check --error --quiet .
+
+  fiche:
+    # 0.17.0 (#51) : fiche technique du dépôt (langages, dépendances, commandes, arborescence, analyses), réécrite à chaque
+    # fusion sur main et publiée dans le wiki du dépôt (page « Fiche technique », adresse wiki/Fiche-technique) : main reste protégée, rien n'y est commité.
+    if: github.event_name == 'push'
+    runs-on: hibou-ci
+    steps:
+      - name: Récupérer le dépôt
+        run: git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "http://jeton:${{ github.token }}@forgejo:3000/${{ github.repository }}.git" depot
+      - name: Fiche technique
+        working-directory: depot
+        env:
+          JETON: ${{ github.token }}
+        run: |
+          compte() { "$@" 2>/dev/null || true; }
+          if [ -f /trivy/date ]; then
+            export HIBOU_FAILLES=$(compte trivy fs -q --scanners vuln,misconfig --severity MEDIUM,HIGH,CRITICAL -f json . | jq '[.Results[]? | ((.Vulnerabilities // []) | length) + ((.Misconfigurations // []) | map(select(.Status == "FAIL")) | length)] | add // 0')
+          fi
+          if [ -f /semgrep/regles.yml ]; then
+            export HIBOU_CODE=$(compte semgrep scan --config /semgrep/regles.yml --metrics=off --disable-version-check --quiet --json . | jq '.results | length')
+          fi
+          export HIBOU_SECRETS=$(compte gitleaks dir . --redact --no-banner -f json -r /tmp/gl.json --exit-code 0 >/dev/null; jq length /tmp/gl.json 2>/dev/null || echo "")
+          hibou-fiche . > /tmp/fiche.md
+          api="http://forgejo:3000/api/v1/repos/${{ github.repository }}/wiki"
+          corps=$(jq -n --rawfile c /tmp/fiche.md '{title: "Fiche technique", content_base64: ($c | @base64), message: "Fiche technique mise à jour"}')
+          if curl -fsS -o /dev/null -H "Authorization: token $JETON" "$api/page/Fiche-technique"; then
+            curl -fsS -o /dev/null -X PATCH -H "Authorization: token $JETON" -H "Content-Type: application/json" -d "$corps" "$api/page/Fiche-technique"
+          else
+            curl -fsS -o /dev/null -X POST -H "Authorization: token $JETON" -H "Content-Type: application/json" -d "$corps" "$api/new"
+          fi
+          echo "Fiche technique publiée dans le wiki du dépôt (page Fiche-technique)."

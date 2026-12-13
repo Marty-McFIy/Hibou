@@ -8,6 +8,9 @@ Détail et preuves : `docs/journal-corrections.md` (N82 et suivants). Déploieme
 - **Modèles** : les poids ne prennent plus la place qu’une fois dans doc et dev (liens durs vers la copie du bundle) (N82).
 - **forgejo-pr** sans arguments : titre et description tirés des commits et du diff, aucun push si gitleaks trouve un secret (N83, #48).
 - **Relecteur** : règles propres au dépôt lues dans `REGLES-RELECTURE.md`, remarques refusées (fil résolu) plus reproposées, aucune dépendance nouvelle suggérée (N84, #49, #50).
+- **CI de sécurité** : Semgrep (code à risque) et Trivy (failles, mauvaises configurations) hors ligne dans le job `securite`, règles et bases apportées par le bundle, âge suivi dans Grafana (N85, #65).
+- **Fiche technique** de chaque dépôt réécrite à chaque fusion sur main dans son wiki, et tableau Grafana « Dev » : durée des CI, PR en attente, résultats d’analyse par dépôt (N86, #51).
+- **Corrections** : relecteur, remarques « fichier:L2 » posées en ligne et fil résolu plus jamais reproposé (B160).
 
 ## 0.16.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N70 et suivants). Paquets et fichiers.

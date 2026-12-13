@@ -2027,5 +2027,8 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   dossiers et forge ne démarrait plus. Nettoyage retiré : la clé d’une personne retirée est déjà refusée par doc et dev.
 - `postes_opencode` passe sur toutes les instances (`/srv/hibou/opencode/*.json`), donc aussi les membres venus de Forgejo ou
   de l’annuaire. Un membre ajouté entre deux mises à jour a son dépôt à la mise à jour suivante.
+- Vérifié à l’essai : membres venus de Forgejo avec leur dépôt `poste-opencode`, consigne SSH sans WSL ni logiciel tiers, titre PDF
+  à gauche sous le logo, `forgejo-pr` depuis un clone renommé (fusion seule après approbation). Reste : « Hibou · Code » vouvoyait
+  encore dans les étapes ; consigne de tutoiement précisée avec des exemples (« ouvre », jamais « ouvrez »).
 - Validé à l’essai : redépôt « déjà à jour », titre sous le logo, schémas en image dans les trois formats, comptes en lot puis
   retrait, paquet Linux installé dans un conteneur propre (« opencode run » répond), fusion seule après approbation et CI verte.

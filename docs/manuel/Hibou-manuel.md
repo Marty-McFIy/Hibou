@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.16.0"
+version: "0.17.0"
 date: "13/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.16.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.17.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.16.0.tar.gz.sha256
-tar xzf hibou-0.16.0.tar.gz && cd hibou-0.16.0
+sha256sum -c hibou-0.17.0.tar.gz.sha256
+tar xzf hibou-0.17.0.tar.gz && cd hibou-0.17.0
 ./hibou autotest
 ```
 
@@ -602,6 +602,17 @@ masqués dans le journal) et `osv-scanner` les dépendances qui ont des failles 
 apportée par le bundle (alerte si elle a plus de 60 jours : refais `telecharger` puis `mettre-a-jour forge`). L’agent lance
 aussi `gitleaks` avant d’ouvrir sa pull request.
 
+Le même job lance aussi **Trivy** (failles connues des dépendances et mauvaises configurations : Dockerfile, fichiers
+compose, Terraform…) et **Semgrep** (code à risque : `shell=True`, requêtes SQL construites à la main, conteneur lancé en
+root…). Leurs règles et bases viennent elles aussi du bundle, sans compte ni accès réseau ; un dépôt sans rien à analyser
+passe sans erreur.
+
+**Fiche technique.** À chaque fusion sur `main`, un troisième job réécrit la page « Fiche technique » du wiki du dépôt :
+langages, fichiers de dépendances, commandes de test et de build, arborescence courte et résultats des trois analyses.
+Rien n’est commité dans le dépôt.
+
+![Fiche technique d’un dépôt d’essai, dans son wiki](../captures/0.17.0/forge-fiche-technique.png)
+
 ## Mises à jour de dépendances
 
 Chaque lundi, Hibou relit les `requirements*.txt` de chaque dépôt. Quand le miroir a une version stable plus récente d’un
@@ -634,6 +645,8 @@ Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 
 ![« Agent de code » : tickets confiés à l’agent, dépendances, base de failles](../captures/0.13.0/supervision-agent.png)
 
+![« Dev » : durée des CI, pull requests en attente, résultats d’analyse par dépôt](../captures/0.17.0/supervision-dev.png)
+
 | Tableau | À regarder |
 | --- | --- |
 | Vue d’ensemble | machines joignables, âge de la dernière sauvegarde, température et mémoire des cartes, disques, processeurs ; derniers diagnostics et essais (échecs, âge en jours), contrôles à regarder (vide quand tout est passé) |
@@ -642,6 +655,7 @@ Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 | Agent de code | tickets confiés à l’agent (faits, en échec, refusés), durée moyenne, part de réussite ; mises à jour de dépendances en attente ; âge de la base de failles |
 | Qualité des réponses | part de 👍 par modèle, avis donnés, raisons des 👎, part des réponses notées, évolution sur 7 jours |
 | Consommation électrique | puissance des cartes et des serveurs maintenant et dans le temps, énergie sur 24 h et 30 jours |
+| Dev | durée médiane des CI et échecs, pull requests ouvertes et la plus ancienne, failles, code à risque et secrets par dépôt (lus dans la fiche technique), âge des règles Semgrep et des bases Trivy |
 | Usage par équipe | questions posées, temps de calcul des cartes, documents publiés et pull requests par équipe sur 30 jours ; questions sur 7 jours ; personnes derrière chaque barre |
 
 **Qualité des réponses.** Sous chaque réponse du chat, 👍 ou 👎 (avec une raison au choix) : Hibou relève ces avis toutes

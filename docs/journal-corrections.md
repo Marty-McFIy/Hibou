@@ -2235,3 +2235,19 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   ligne par le miroir ; `go get github.com/stretchr/testify` et crate serde servis par la forge ; DependanceManquante
   déclenchée par trois paquets NuGet demandés avant l'import ; N92 : `.revue-mois` à 0 → 3 pages dans le ticket, alerte
   PagesARevoir ; N93 : la connaissance personnelle d'alice absente de la liste de bob, 401 par son identifiant.
+
+### N96 — mise à jour : retour automatique à l'instantané en cas d'échec (#67)
+- L'instantané `hibou-avant-maj` et `hibou revenir` existaient (0.11.0). Ajouté : une fois l'instantané pris, une sortie en
+  erreur du script ou un contrôle final raté (conteneur arrêté, service principal muet) remet la VM dans cet état, la
+  redémarre, écrit un compte rendu sans secret dans `/var/log/hibou/maj-<rôle>-<date>.txt` et prévient par ntfy.
+  `HIBOU_RETOUR_AUTO=non` garde l'ancien comportement (rappel de `hibou revenir`). Une réussite laisse l'instantané en place.
+- Vérifié sur le banc : `HIBOU_ESSAI_RETOUR=1 hibou mettre-a-jour dev` (contrôle forcé en échec, sans rien casser) : VM
+  revenue à l'instantané, redémarrée, joignable, compte rendu écrit.
+
+### N97 — renouveler-secrets : compte rendu et toutes les copies (#61)
+- `hibou renouveler-secrets` couvrait déjà forge, doc et dev (y compris sur un autre hôte) et réécrivait `secrets.chiffre`.
+  Ajouté : compte rendu `/var/log/hibou/secrets-<date>.txt` (une ligne par rôle et par copie, sans secret), recopie de
+  `secrets.chiffre` et `SHA256SUMS` dans le bundle des autres nœuds du cluster quand il n'est pas partagé, et mise à jour de
+  la copie gardée pour la sauvegarde hors cluster.
+- Vérifié sur le banc : forge, doc et dev OK, copie hors cluster OK, puis essai complet.
+

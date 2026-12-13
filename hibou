@@ -5998,9 +5998,10 @@ maintenant, lignes = int(time.time()), []
 c = sqlite3.connect(f"file:{BASE}?mode=ro", uri=True, timeout=30) if os.path.exists(BASE) else None   # chat pas encore lancé
 for periode, jours in (("7j", 7), ("30j", 30)) if c else ():
     debut = maintenant - jours * 86400
-    avis, raisons, notes = {}, {}, {}
-    for data, in c.execute("SELECT data FROM feedback WHERE type = 'rating' AND created_at >= ?", (debut,)):
+    avis, raisons, notes, bases, pages = {}, {}, {}, {}, {}
+    for data, meta in c.execute("SELECT data, meta FROM feedback WHERE type = 'rating' AND created_at >= ?", (debut,)):
         d = json.loads(data) if isinstance(data, str) else (data or {})
+        meta = json.loads(meta) if isinstance(meta, str) else (meta or {})
         try:
             r = int(d.get("rating"))
         except (TypeError, ValueError):
@@ -6011,6 +6012,21 @@ for periode, jours in (("7j", 7), ("30j", 30)) if c else ():
         raison = d.get("reason") or "sans_raison"
         raison = raison if raison in RAISONS or raison == "sans_raison" else "other"
         raisons[(m, sens, raison)] = raisons.get((m, sens, raison), 0) + 1
+        # 0.20.0 (#23) : par base de connaissances citée, et pages citées dans les 👎 (noms de fichiers, jamais de question).
+        try:
+            ligne = c.execute("SELECT sources FROM chat_message WHERE id = ?", (meta.get("message_id") or "",)).fetchone()
+            srcs = json.loads((ligne or ["[]"])[0] or "[]")
+        except (sqlite3.Error, ValueError, TypeError):
+            srcs = []
+        vus = {etiquette((x.get("source") or {}).get("name")) for x in srcs if isinstance(x, dict)} or {"sans base"}
+        for b in vus:
+            bases[(b, sens)] = bases.get((b, sens), 0) + 1
+        if sens == "mauvais":
+            for x in srcs if isinstance(srcs, list) else []:
+                for md in (x.get("metadata") or []) if isinstance(x, dict) else []:
+                    nom = (md or {}).get("name") or ""
+                    if nom.endswith(".md"):
+                        pages[etiquette(nom.replace("--", "/"))] = pages.get(etiquette(nom.replace("--", "/")), 0) + 1
         n = (d.get("details") or {}).get("rating")
         if isinstance(n, (int, float)):
             notes.setdefault(m, []).append(n)
@@ -6018,6 +6034,10 @@ for periode, jours in (("7j", 7), ("30j", 30)) if c else ():
         lignes.append(f'hibou_avis{{periode="{periode}",modele="{m}",note="{s}"}} {n}')
     for (m, s, r), n in sorted(raisons.items()):
         lignes.append(f'hibou_avis_raison{{periode="{periode}",modele="{m}",note="{s}",raison="{r}"}} {n}')
+    for (b, s), n in sorted(bases.items()):
+        lignes.append(f'hibou_avis_base{{periode="{periode}",base="{b}",note="{s}"}} {n}')
+    for pg, n in sorted(pages.items()):
+        lignes.append(f'hibou_avis_page_mauvais{{periode="{periode}",page="{pg}"}} {n}')
     for m, ns in sorted(notes.items()):
         lignes.append(f'hibou_avis_note_moyenne{{periode="{periode}",modele="{m}"}} {sum(ns) / len(ns):.2f}')
     for m, n in c.execute("SELECT model_id, count(*) FROM chat_message WHERE role = 'assistant' AND created_at >= ? GROUP BY 1", (debut,)):
@@ -6118,6 +6138,15 @@ tableau_qualite() {
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"30j\"}) / on (modele) hibou_reponses{periode=\"30j\"}", legendFormat: "{{modele}}", refId: "A"}],
        options: {orientation: "horizontal", displayMode: "basic"},
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "bargauge", title: "Réponses jugées bonnes par base citée (30 jours)", datasource: $ds, gridPos: {x: 0, y: 27, w: 12, h: 9},
+       targets: [{expr: "sum by (base) (hibou_avis_base{periode=\"30j\",note=\"bon\"}) / sum by (base) (hibou_avis_base{periode=\"30j\"})", legendFormat: "{{base}}", refId: "A"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
+         steps: [{color: "#F0876B", value: null}, {color: "#8A93A6", value: 0.6}, {color: "#5CC8B8", value: 0.8}]}}}},
+      {type: "table", title: "Pages citées dans des réponses mal servies (👎, 30 jours) : à compléter", datasource: $ds, gridPos: {x: 12, y: 27, w: 12, h: 9},
+       targets: [{expr: "sort_desc(hibou_avis_page_mauvais{periode=\"30j\"})", format: "table", instant: true, refId: "A"}],
+       transformations: [{id: "organize", options: {excludeByName: {Time: true, __name__: true, instance: true, job: true, periode: true},
+         renameByName: {page: "Page", Value: "👎"}}}]},
       {type: "timeseries", title: "Part de 👍 sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 18, w: 24, h: 9},
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"7j\",note=\"bon\"}) / sum by (modele) (hibou_avis{periode=\"7j\"})", legendFormat: "{{modele}}", refId: "A"}],
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}}
@@ -10263,11 +10292,11 @@ c.commit()
 PY
   HIBOU_WEBUI_DB="$tq/webui.db" HIBOU_QUALITE_PROM="$tq/q.prom" python3 -I <(sed -n "/cat > \/usr\/local\/lib\/hibou\/qualite.py <<'PYQ'/,/^PYQ$/p" "$ICI_HIBOU/hibou" | sed '1d;$d') \
     || erreur "Qualité des réponses : relevé en échec."
-  grep -qx 'hibou_avis{periode="7j",modele="hibou",note="mauvais"} 2' "$tq/q.prom" && grep -qx 'hibou_avis{periode="30j",modele="hibou",note="bon"} 2' "$tq/q.prom" \
+  grep -qx 'hibou_avis{periode="7j",modele="hibou",note="mauvais"} 2' "$tq/q.prom" && grep -qx 'hibou_avis_base{periode="7j",base="sans base",note="mauvais"} 2' "$tq/q.prom" && grep -qx 'hibou_avis{periode="30j",modele="hibou",note="bon"} 2' "$tq/q.prom" \
     && grep -q 'raison="other"} 1' "$tq/q.prom" && grep -qx 'hibou_reponses{periode="7j",modele="hibou"} 10' "$tq/q.prom" && ! grep -q secret "$tq/q.prom" \
     || erreur "Qualité des réponses : relevé inattendu ($(tr '\n' ' ' < "$tq/q.prom"))."
   rm -rf "$tq"
-  tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 5' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
+  tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 7' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
   # Usage par équipe (0.15.0) : équipe de 3 publiée, équipe de 2 regroupée puis masquée, compte de service ignoré, aucun nom.
   local tu; tu=$(mktemp -d)
   python3 - "$tu" <<'PY'

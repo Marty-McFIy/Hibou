@@ -325,3 +325,4 @@ en-tête de cadre, bloc « cadre » de Caddy suffisant), N90 #52 (Continue dans 
 Reste pour publier : décision de publication 0.18.0, puis version, manuel et PDF, captures (portail, Continue), note de version.
 Point noté : Go de l'image est celui de Debian (1.19) ; les modèles déclarent `go 1.19`.
 Veille modèles (13/12) : tableau inchangé (choix du propriétaire). Candidat à surveiller : Inkling 2 Mini (26B MoE, Apache 2.0, BenchLM 56,4 contre 53,7 pour Qwen3.8-27B), architecture nouvelle à vérifier dans llama.cpp puis à mesurer avec hibou-eval avant tout changement.
+Veille Google (13/12) : Gemma 4 derrière nos Qwen à taille égale. EmbeddingGemma 2 (Apache 2.0) meilleur sur le code, moins bon en multilingue que Qwen3-Embedding, préfixes à gérer : piste éventuelle pour la recherche dans le code, à mesurer avant tout changement.

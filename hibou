@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.16.0"
+VERSION_HIBOU="0.17.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -48,6 +48,9 @@ SMARTCTL_EXPORTER="0.14.0"         # absent de Debian 13 : binaire officiel pris
 GITLEAKS="8.30.1"                  # 0.13.0 : secrets oubliés dans le code (CI et agent), binaire officiel, empreinte vérifiée
 OSV_SCANNER="2.7.1"                # 0.13.0 : dépendances à failles connues, hors ligne avec la base OSV du bundle
 OSV_ECOSYSTEMES="PyPI npm"         # bases OSV embarquées (~260 Mo), rafraîchies à chaque préparation
+SEMGREP="1.189.0"                  # 0.17.0 : analyse du code (CI), roue officielle PyPI, empreinte vérifiée
+SEMGREP_REGLES="p/default"         # jeu de règles Semgrep embarqué (~2,5 Mo), rafraîchi à chaque préparation
+TRIVY="0.77.0"                     # 0.17.0 : failles et mauvaises configurations (CI), binaire officiel, empreinte vérifiée
 
 # Images : le tag sert au téléchargement, l’empreinte (digest) est figée dans MANIFEST.md.
 declare -A IMAGES=(
@@ -1094,6 +1097,34 @@ configurer_bundle() {  # dossier
 # ─── Téléchargement (machine connectée) ─────────────────────────────────────
 # HIBOU_PARTIES limite le téléchargement, ex. HIBOU_PARTIES=apt,extra pour ne refaire que les paquets.
 # ─── Versions figées ────────────────────────────────────────────────────────
+# 0.17.0 (#65) : binaire Trivy officiel, empreinte vérifiée, dans le dossier donné.
+trivy_binaire() {  # dossier
+  local t="trivy_${TRIVY}_Linux-64bit.tar.gz" u="https://github.com/aquasecurity/trivy/releases/download/v$TRIVY"
+  ( cd "$1" && curl -fsSLO --retry 3 "$u/$t" \
+      && curl -fsSL --retry 3 "$u/trivy_${TRIVY}_checksums.txt" | grep " $t\$" | sha256sum -c --quiet \
+      && tar xzf "$t" trivy && rm -f "$t" && chmod 755 trivy ) \
+    || erreur "Trivy non téléchargé, ou empreinte invalide." "Vérifie l’accès à github.com, puis relance."
+}
+# Règles Semgrep (registre semgrep.dev, transfert HTTPS, fichier relu) et bases Trivy (artefacts OCI tirés par empreinte).
+semgrep_trivy_bases() {  # dossier extra
+  local x="$1" tmp; tmp=$(mktemp -d)
+  install -d "$x/semgrep" "$x/trivy"
+  curl -fsSL --retry 3 -o "$x/semgrep/regles.yml.partiel" "https://semgrep.dev/c/${SEMGREP_REGLES}" \
+    && head -1 "$x/semgrep/regles.yml.partiel" | grep -qx 'rules:' \
+    && (( $(grep -c '^- id: ' "$x/semgrep/regles.yml.partiel") > 100 )) \
+    && mv "$x/semgrep/regles.yml.partiel" "$x/semgrep/regles.yml" \
+    || { rm -f "$x/semgrep/regles.yml.partiel"; erreur "Règles Semgrep non téléchargées ou illisibles." "Vérifie l’accès à semgrep.dev, puis relance."; }
+  trivy_binaire "$tmp"
+  rm -rf "$x/trivy.partiel"; install -d "$tmp/vide"
+  "$tmp/trivy" image --download-db-only --cache-dir "$x/trivy.partiel" -q \
+    && "$tmp/trivy" config --cache-dir "$x/trivy.partiel" -q "$tmp/vide" >/dev/null \
+    && [[ -s "$x/trivy.partiel/db/trivy.db" && -d "$x/trivy.partiel/policy" ]] \
+    || { rm -rf "$x/trivy.partiel" "$tmp"; erreur "Bases Trivy non téléchargées." "Vérifie l’accès à ghcr.io (ou mirror.gcr.io), puis relance."; }
+  rm -rf "$x/trivy.partiel/fanal" "$x/trivy" "$tmp"; mv "$x/trivy.partiel" "$x/trivy"
+  date -u +%Y-%m-%d | tee "$x/semgrep/date" > "$x/trivy/date"
+  fait "Règles Semgrep ($(grep -c '^- id: ' "$x/semgrep/regles.yml") règles) et bases Trivy $TRIVY du $(cat "$x/trivy/date")."
+}
+
 # versions.lock, dans le bundle : empreinte de chaque image, version d’OpenCode, commit de ComfyUI,
 # révision de chaque modèle. Un nouveau bundle reprend ces versions ; seul HIBOU_ACTUALISER les change.
 verrou_lire()  { awk -v n="$1" '$1==n {print $2}' "$SORTIE/versions.lock" 2>/dev/null; }
@@ -1479,6 +1510,7 @@ CONSIGNE = (
     "Quand une remarque de sécurité découle d’un extrait de guide fourni (ANSSI, OWASP, NIST…), cite le guide entre crochets, "
     "par exemple [ANSSI · Usage sécurisé d’(Open)SSH, R12] ou [OWASP · Cheat Sheet · SQL Injection Prevention] ; "
     "n’invente jamais de référence. "
+    "Le réseau est isolé : ne propose jamais une dépendance que le dépôt n’utilise pas déjà, ni un téléchargement. "
     "Commence par « **Résumé** : » suivi de deux phrases au plus sur ce que change la pull request. "
     "Ensuite tes remarques, sans compliment. Si rien ne pose problème, après le résumé écris seulement : « Rien à signaler. »")
 ATTENTE_TESTS = int(os.environ.get("ATTENTE_TESTS", "1200"))  # secondes ; au-delà, avis donné sans le résultat des tests
@@ -1487,7 +1519,7 @@ NTFY = os.environ.get("NTFY", "http://ntfy/hibou-pr")  # notifications d’équi
 SECURITE = "/etc/hibou/securite.env"  # écrit par « hibou » à chaque passage (clé d’API du chat, base sécurité), relu à chaque relecture
 en_cours, verrou = set(), threading.Lock()
 relancer = {}   # (dépôt, numéro) -> arguments du dernier push arrivé pendant une relecture : relu ensuite, une seule fois
-REMARQUE = re.compile(r"^\s*(?:[-*]\s*|\d+[.)]\s*)?\*\*`?([^*`\n:]+?)`?:(\d+)(?:[-–]\d+)?`?\*\*")
+REMARQUE = re.compile(r"^\s*(?:[-*]\s*|\d+[.)]\s*)?\*\*`?([^*`\n:]+?)`?:L?(\d+)(?:[-–]L?\d+)?`?\*\*")   # B160 : « L2 » repris du diff numéroté
 
 
 def signature_valide(secret, corps, recue):
@@ -1585,13 +1617,27 @@ def numeroter(diff):
     return "\n".join(sortie)
 
 
+def blocs(texte):
+    """Paragraphes d'un avis, une remarque « **fichier:ligne** » par bloc même collée à la précédente (B160). Fonction pure."""
+    sortie = []
+    for p in texte.split("\n\n"):
+        cour = []
+        for l in p.splitlines():
+            if cour and REMARQUE.match(l):
+                sortie.append("\n".join(cour)); cour = []
+            cour.append(l)
+        if cour:
+            sortie.append("\n".join(cour))
+    return sortie
+
+
 def repartir(avis, diff):
     """(texte général, commentaires en ligne) : une remarque « **fichier:ligne** » sur une ligne du diff part en ligne.
 
     Fonction pure, testée par autotest. Une remarque hors du diff (ligne inventée, fichier non modifié) reste dans le texte.
     """
     vues, general, enligne = lignes_nouvelles(diff), [], []
-    for p in avis.split("\n\n"):
+    for p in blocs(avis):
         m = REMARQUE.match(p)
         if m and int(m.group(2)) in vues.get(m.group(1).strip(), ()):
             enligne.append({"path": m.group(1).strip(), "new_position": int(m.group(2)), "old_position": 0, "body": p.strip()})
@@ -1630,6 +1676,32 @@ def guides_securite(diff):
         return ""
 
 
+def probleme(remarque):
+    """Texte d’une remarque sans « **fichier:ligne** » ni gravité, pour reconnaître une remarque déjà refusée. Fonction pure."""
+    t = REMARQUE.sub("", remarque.strip(), count=1)
+    t = re.sub(r"^\s*[—–-]\s*(bloquant|important|mineur)\s*[—–-]\s*", "", t, flags=re.I)
+    return re.sub(r"\W+", " ", t).strip().lower()
+
+
+def contexte_depot(api, depot, sha, jeton, forgejo):
+    """(règles de relecture du dépôt, remarques refusées) ; ("", []) si rien ou illisible (#50)."""
+    regles, refusees = "", []
+    try:
+        regles = http("GET", f"{forgejo}/api/v1/repos/{depot}/raw/REGLES-RELECTURE.md?ref={sha or 'main'}", jeton)[:4000]
+    except Exception:
+        pass
+    try:   # fil résolu sans que la remarque n’ait été suivie : on ne la repropose pas
+        for r in json.loads(http("GET", f"{api}/reviews", jeton)):
+            if (r.get("user") or {}).get("login") != os.environ.get("COMPTE", "hibou-relecteur"):
+                continue
+            for c in json.loads(http("GET", f"{api}/reviews/{r['id']}/comments", jeton)):
+                if c.get("resolver"):
+                    refusees += [b for b in blocs(c.get("body", "")) if b.strip()]
+    except Exception:
+        pass
+    return regles, refusees
+
+
 def relire(depot, numero, titre, lien="", sha=""):
     e = os.environ
     api = f"{e['FORGEJO']}/api/v1/repos/{depot}/pulls/{numero}"
@@ -1644,11 +1716,17 @@ def relire(depot, numero, titre, lien="", sha=""):
         if not diff.strip():
             return
         guides = guides_securite(diff)
+        regles, refusees = contexte_depot(api, depot, sha, e["JETON"], e["FORGEJO"])
         tests, journal = resultat_tests(depot, sha, e["JETON"], e["FORGEJO"]) if sha else ("", "")
         demande = f"Pull request : {titre}\n\n```diff\n{numeroter(diff)}\n```"
         if journal:
             demande += ("\n\nLes tests de cette pull request échouent. Commence ton avis par la cause probable de l’échec, "
                         "rattachée au diff, et la correction à faire. Fin du journal :\n\n```\n" + journal + "\n```")
+        if regles:
+            demande += "\n\nRègles de relecture propres à ce dépôt (REGLES-RELECTURE.md), à appliquer :\n\n" + regles
+        if refusees:
+            demande += ("\n\nRemarques déjà faites et refusées par l’équipe, à ne pas reproposer :\n\n"
+                        + "\n".join("- " + r.splitlines()[0][:300] for r in refusees[:20]))
         if guides:
             demande += ("\n\nExtraits de guides de sécurité qui peuvent s’appliquer (ignore-les s’ils ne concernent pas ce code) :\n\n" + guides)
         rep = json.loads(http("POST", f"{e['LLM_URL']}/chat/completions", cle=e["LLM_CLE"], corps={
@@ -1659,10 +1737,10 @@ def relire(depot, numero, titre, lien="", sha=""):
             "messages": [{"role": "system", "content": CONSIGNE},
                          {"role": "user", "content": demande}]}))
         choix = rep["choices"][0]
-        vus, paragraphes = set(), []
-        for p in (choix["message"].get("content") or "").split("\n\n"):
-            if p.strip() and p.strip() not in vus:
-                vus.add(p.strip()); paragraphes.append(p.strip())
+        vus, paragraphes = {probleme(r) for r in refusees}, []
+        for p in blocs(choix["message"].get("content") or ""):
+            if p.strip() and p.strip() not in vus and probleme(p) not in vus:
+                vus.update((p.strip(), probleme(p))); paragraphes.append(p.strip())
         if not paragraphes and choix.get("finish_reason") == "length":  # rien d’écrit : ce n’est pas « Rien à signaler »
             raise ValueError("le modèle a atteint sa limite de longueur sans rendre d’avis")
         avis = "\n\n".join(paragraphes) or "Rien à signaler."
@@ -1761,12 +1839,16 @@ def autotest():
          "@@ -10,2 +11,2 @@\n k\n+l\ndiff --git a/vieux.py b/vieux.py\n--- a/vieux.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-z\n")
     assert lignes_nouvelles(d) == {"x.py": {1, 2, 3, 4, 11, 12}}, lignes_nouvelles(d)
     avis = ("**Résumé** : ajoute C.\n\n**x.py:3** — important — C sans test.\n\n- **`x.py:12`** — mineur — nom.\n\n"
-            "**x.py:7** — mineur — hors du diff.\n\n**y.py:1** — bloquant — autre fichier.\n\n<sub>Relecture Hibou</sub>")
+            "**x.py:7** — mineur — hors du diff.\n\n**y.py:1** — bloquant — autre fichier.\n\n**x.py:L4** — mineur — repris du diff numéroté.\n\n"
+            "**x.py:L1-L2** — mineur — plage.\n\n<sub>Relecture Hibou</sub>")
     g, l = repartir(avis, d)
-    assert [(c["path"], c["new_position"]) for c in l] == [("x.py", 3), ("x.py", 12)], l
+    assert [(c["path"], c["new_position"]) for c in l] == [("x.py", 3), ("x.py", 12), ("x.py", 4), ("x.py", 1)], l
     assert "Résumé" in g and "x.py:7" in g and "y.py:1" in g and "x.py:3" not in g, g
     nd = numeroter(d).splitlines()
     assert nd[4:8] == ["[L1]  a", "-b", "[L2] +B", "[L3] +C"] and "[L12] +l" in nd and "-z" in nd, nd
+    assert blocs("**a.py:1** — mineur — x.\nCorrection : y.\n**a.py:2** — bloquant — z.\n\nFin") == \
+        ["**a.py:1** — mineur — x.\nCorrection : y.", "**a.py:2** — bloquant — z.", "Fin"]
+    assert probleme("**x.py:3** — important — C sans test.") == probleme("- **`x.py:9`** — mineur — C sans test") == "c sans test"
     print("relecteur : autotest réussi")
 
 
@@ -1848,6 +1930,8 @@ telecharger() {
   done
   date -u +%Y-%m-%d > "$SORTIE/extra/osv/date"
   fait "Bases de failles OSV ($OSV_ECOSYSTEMES) du $(cat "$SORTIE/extra/osv/date")."
+  # 0.17.0 (#65) : règles Semgrep et bases Trivy (failles, contrôles de configuration) pour le job « securite » hors ligne.
+  semgrep_trivy_bases "$SORTIE/extra"
   if [[ ! -f "$SORTIE/extra/$IMAGE_CLOUD" ]]; then
     curl -fL -o "$SORTIE/extra/$IMAGE_CLOUD" "$IMAGE_CLOUD_URL/$IMAGE_CLOUD"
     curl -fsSL "$IMAGE_CLOUD_URL/SHA256SUMS" | grep " \*\?$IMAGE_CLOUD\$" | (cd "$SORTIE/extra" && sha256sum -c --quiet) \
@@ -1911,13 +1995,21 @@ telecharger() {
       && curl -fsSL --retry 3 "$og/osv-scanner_SHA256SUMS" | grep " osv-scanner_linux_amd64\$" | sha256sum -c --quiet \
       && mv osv-scanner_linux_amd64 osv-scanner && chmod 755 gitleaks osv-scanner ) \
     || erreur "gitleaks ou osv-scanner non téléchargé, ou empreinte invalide." "Vérifie l’accès à github.com, puis relance : HIBOU_PARTIES=images ./hibou telecharger …"
+  # 0.17.0 (#65) : Trivy (binaire) et Semgrep (roue PyPI, empreinte lue dans l'index de PyPI) pour le job « securite ».
+  trivy_binaire "$CTX"
+  local sg; sg=$(curl -fsSL --retry 3 "https://pypi.org/pypi/semgrep/$SEMGREP/json" | jq -r '.urls[] | select(.filename | test("manylinux.*x86_64")) | "\(.url) \(.digests.sha256)"' | head -1)
+  ( cd "$CTX" && f=$(basename "${sg%% *}") && curl -fsSL --retry 3 -o "$f" "${sg%% *}" && echo "${sg##* }  $f" | sha256sum -c --quiet ) \
+    || erreur "Semgrep $SEMGREP non téléchargé, ou empreinte invalide." "Vérifie l’accès à pypi.org, puis relance : HIBOU_PARTIES=images ./hibou telecharger …"
+  local sgw; sgw=$(basename "${sg%% *}")
   cat > "$CTX/Dockerfile" <<EOF
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest && rm -rf /var/lib/apt/lists/*
 RUN npm install -g opencode-ai@${OPENCODE_VERSION}
 # shortcut: OpenCode installe ses fournisseurs à la volée ; on précharge celui qu’on utilise. Vérifier au premier test hors ligne.
 RUN mkdir -p /home/node/.cache/opencode && cd /home/node/.cache/opencode && npm install @ai-sdk/openai-compatible && chown -R node:node /home/node/.cache
-COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets gitleaks osv-scanner /usr/local/bin/
+COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets gitleaks osv-scanner trivy hibou-fiche /usr/local/bin/
+COPY ${sgw} /tmp/
+RUN python3 -m venv /opt/semgrep && /opt/semgrep/bin/pip install -q --no-cache-dir /tmp/${sgw} && rm -f /tmp/${sgw} && ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep
 USER node
 WORKDIR /workspace
 ENTRYPOINT ["opencode"]
@@ -1964,19 +2056,26 @@ echo "Dépôt prêt : $d. Suite : cd $d && git checkout -b agent/<sujet> (agent/
 SH
   cat > "$CTX/forgejo-pr" <<'SH'
 #!/bin/sh
-# forgejo-pr "<titre>" "<description>" : depuis le dossier du projet, pousse la branche courante et ouvre la pull request vers main.
+# forgejo-pr ["<titre>"] ["<description>"] : depuis le dossier du projet, pousse la branche courante et ouvre la pull request vers main.
+# Sans titre ni description (#48), ils sont tirés des commits et du diff.
 set -eu
-t="${1:?Usage : forgejo-pr <titre> <description>}"; d="${2:-}"
+t="${1:-}"; d="${2:-}"
 b=$(git rev-parse --abbrev-ref HEAD)
 [ "$b" != main ] || { echo "Tu es sur main : crée d’abord une branche agent/<sujet>." >&2; exit 1; }
 p=$(git remote get-url origin | sed -E 's#\.git$##; s#.*/##')   # nom du dépôt dans Forgejo, pas celui du dossier
 # Fichiers suivis modifiés mais pas commités (un agent l’oublie souvent) : commités ici, avec le titre comme message (#47).
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  git commit -qam "$t" && echo "Modifications commitées : $t"
+  git commit -qam "${t:-Modifications de $b}" && echo "Modifications commitées : ${t:-Modifications de $b}"
 fi
 git fetch -q origin main
 if [ "$(git rev-list --count origin/main..HEAD)" -eq 0 ]; then
   echo "La branche $b n’a aucun commit de plus que main : rien à proposer. Commite d’abord (git add, git commit)." >&2; exit 1
+fi
+[ -n "$t" ] || t=$(git log --reverse --format=%s origin/main..HEAD | head -1)
+[ -n "$d" ] || d=$(printf 'Commits :\n%s\n\nFichiers :\n%s' "$(git log --reverse --format='- %s' origin/main..HEAD)" "$(git diff --stat origin/main...HEAD | tail -20)")
+# Relecture locale avant le push (#48) : aucun secret dans ce qui part.
+if command -v gitleaks >/dev/null && ! gitleaks git . --log-opts="origin/main..HEAD" --redact --no-banner >/dev/null 2>&1; then
+  echo "gitleaks a trouvé un secret dans les commits : rien n’est poussé. Détail : gitleaks git . --log-opts=origin/main..HEAD --redact" >&2; exit 1
 fi
 n=$(git status --porcelain | grep -c '^??' || true)
 [ "$n" -eq 0 ] || { echo "Attention : $n fichier(s) non suivi(s), absents de la pull request :" >&2; git status --porcelain | grep '^??' >&2; }
@@ -2017,7 +2116,121 @@ p="${1:-$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")}"
 curl -fsS -H "Authorization: token $FORGEJO_TOKEN" "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/issues?state=open&type=issues&limit=50" \
   | jq -r 'if length == 0 then "Aucun ticket ouvert." else .[] | "#\(.number) \(.title)\n\((.body // "") | .[0:600])\n" end'
 SH
-  chmod 755 "$CTX/forgejo-nouveau-depot" "$CTX/forgejo-pr" "$CTX/forgejo-tickets"
+  # 0.17.0 (#51) : fiche technique du dépôt, sans modèle : langages, dépendances, commandes de test et de build, arborescence.
+  cat > "$CTX/hibou-fiche" <<'PYF'
+#!/usr/bin/env python3
+"""hibou-fiche [dossier] : fiche technique Markdown d'un dépôt, sur la sortie standard (0.17.0, #51).
+
+Lue sans modèle : extensions des fichiers, fichiers de dépendances connus, cibles make et scripts npm.
+Variables facultatives HIBOU_FAILLES, HIBOU_CODE, HIBOU_SECRETS : résultats d'analyse ajoutés à la fiche (job « fiche » de la CI),
+et repris par le tableau Grafana « dev » depuis la ligne <!-- hibou-fiche … --> en fin de page.
+"""
+import json, os, re, sys, time
+
+IGNORE = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".mypy_cache", ".pytest_cache", "target", "vendor"}
+LANGAGES = {".py": "Python", ".js": "JavaScript", ".mjs": "JavaScript", ".ts": "TypeScript", ".tsx": "TypeScript", ".jsx": "JavaScript",
+            ".go": "Go", ".rs": "Rust", ".java": "Java", ".kt": "Kotlin", ".c": "C", ".h": "C", ".cpp": "C++", ".hpp": "C++", ".cs": "C#",
+            ".rb": "Ruby", ".php": "PHP", ".sh": "Shell", ".ps1": "PowerShell", ".sql": "SQL", ".html": "HTML", ".css": "CSS",
+            ".scss": "CSS", ".vue": "Vue", ".md": "Markdown", ".yml": "YAML", ".yaml": "YAML", ".tf": "Terraform", ".lua": "Lua"}
+DEPENDANCES = ["requirements.txt", "requirements-dev.txt", "pyproject.toml", "setup.py", "Pipfile", "package.json", "package-lock.json",
+               "yarn.lock", "pnpm-lock.yaml", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "Gemfile", "composer.json",
+               "Dockerfile", "docker-compose.yml", "compose.yaml"]
+
+
+def fichiers(racine):
+    for d, sous, noms in os.walk(racine):
+        sous[:] = sorted(x for x in sous if x not in IGNORE and not x.startswith("."))
+        for n in noms:
+            yield os.path.relpath(os.path.join(d, n), racine)
+
+
+def langages(liste, racine):
+    taille = {}
+    for f in liste:
+        l = LANGAGES.get(os.path.splitext(f)[1].lower())
+        if l:
+            try:
+                taille[l] = taille.get(l, 0) + os.path.getsize(os.path.join(racine, f))
+            except OSError:
+                pass
+    total = sum(taille.values()) or 1
+    return [(l, round(100 * t / total)) for l, t in sorted(taille.items(), key=lambda x: -x[1]) if 100 * t / total >= 1]
+
+
+def commandes(racine, liste):
+    test, build = [], []
+    mk = os.path.join(racine, "Makefile")
+    if os.path.isfile(mk):
+        cibles = re.findall(r"^([A-Za-z][\w-]*):", open(mk, errors="replace").read(), flags=re.M)
+        test += ["make test"] if "test" in cibles else []
+        build += ["make build"] if "build" in cibles else []
+    pj = os.path.join(racine, "package.json")
+    if os.path.isfile(pj):
+        try:
+            sc = json.load(open(pj)).get("scripts", {})
+        except ValueError:
+            sc = {}
+        test += ["npm test"] if "test" in sc else []
+        build += ["npm run build"] if "build" in sc else []
+    if any(re.search(r"(^|/)(test_[^/]*|[^/]*_test)\.py$", f) for f in liste) or os.path.isdir(os.path.join(racine, "tests")):
+        test.append("python3 -m pytest -q")
+    if os.path.isfile(os.path.join(racine, "pyproject.toml")):
+        build.append("python3 -m build")
+    if os.path.isfile(os.path.join(racine, "go.mod")):
+        test.append("go test ./..."); build.append("go build ./...")
+    if os.path.isfile(os.path.join(racine, "Cargo.toml")):
+        test.append("cargo test"); build.append("cargo build --release")
+    if os.path.isfile(os.path.join(racine, "Dockerfile")):
+        build.append("docker build .")
+    return list(dict.fromkeys(test)), list(dict.fromkeys(build))
+
+
+def arborescence(racine, maxi=40):
+    lignes = []
+    for n in sorted(os.listdir(racine)):
+        if n in IGNORE or n.startswith("."):
+            continue
+        p = os.path.join(racine, n)
+        if os.path.isdir(p):
+            sous = sorted(x for x in os.listdir(p) if x not in IGNORE and not x.startswith("."))
+            lignes.append(f"{n}/")
+            lignes += [f"  {x}{'/' if os.path.isdir(os.path.join(p, x)) else ''}" for x in sous[:8]]
+            if len(sous) > 8:
+                lignes.append(f"  … ({len(sous) - 8} de plus)")
+        else:
+            lignes.append(n)
+    return lignes[:maxi] + ([f"… ({len(lignes) - maxi} lignes de plus)"] if len(lignes) > maxi else [])
+
+
+def fiche(racine, depot="", commit="", env=os.environ):
+    liste = list(fichiers(racine))
+    l = langages(liste, racine)
+    deps = [f for f in liste if os.path.basename(f) in DEPENDANCES or re.fullmatch(r"requirements[\w.-]*\.txt", os.path.basename(f))]
+    test, build = commandes(racine, liste)
+    o = [f"# Fiche technique{(' · ' + depot) if depot else ''}", "",
+         f"_Mise à jour automatiquement à chaque fusion sur la branche principale{(' (commit ' + commit[:10] + ')') if commit else ''}, "
+         f"le {time.strftime('%d/%m/%Y à %H:%M')}. Ne pas modifier à la main : la prochaine fusion la réécrit._", "",
+         f"**{len(liste)} fichiers.**", "", "## Langages", ""]
+    o += [f"- {n} : {pc} %" for n, pc in l] or ["- Aucun langage reconnu."]
+    o += ["", "## Fichiers de dépendances", ""] + ([f"- `{f}`" for f in sorted(deps)[:30]] or ["- Aucun."])
+    o += ["", "## Commandes", "", "| Pour | Commande |", "| --- | --- |"]
+    o += [f"| Tests | `{c}` |" for c in test] or ["| Tests | aucune trouvée |"]
+    o += [f"| Build | `{c}` |" for c in build] or ["| Build | aucune trouvée |"]
+    o += ["", "## Arborescence", "", "```"] + arborescence(racine) + ["```"]
+    res = {k: env.get(v) for k, v in (("failles", "HIBOU_FAILLES"), ("code", "HIBOU_CODE"), ("secrets", "HIBOU_SECRETS"))}
+    if any(v not in (None, "") for v in res.values()):
+        o += ["", "## Analyse de sécurité (hors ligne)", "", "| Contrôle | Résultat |", "| --- | --- |",
+              f"| Failles connues des dépendances et mauvaises configurations (Trivy) | {res['failles'] or 'non lancé'} |",
+              f"| Code à risque (Semgrep) | {res['code'] or 'non lancé'} |",
+              f"| Secrets dans le code (gitleaks) | {res['secrets'] or 'non lancé'} |"]
+    o += ["", "<!-- hibou-fiche " + " ".join(f"{k}={v}" for k, v in res.items() if (v or "").isdigit()) + " -->", ""]
+    return "\n".join(o)
+
+
+if __name__ == "__main__":
+    print(fiche(sys.argv[1] if len(sys.argv) > 1 else ".", os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_SHA", "")))
+PYF
+  chmod 755 "$CTX/forgejo-nouveau-depot" "$CTX/forgejo-pr" "$CTX/forgejo-tickets" "$CTX/hibou-fiche"
   construire opencode; rm -rf "$CTX"
   # 0.16.0 : OpenCode pour les postes (Windows, Linux) avec son connecteur, servi par la page d’accueil ; aucun secret dedans.
   local kp="$SORTIE/extra/postes" os
@@ -2752,7 +2965,12 @@ copier_modeles() {  # $1 bundle, $2 rôle
     done
     [[ -s "$prec/modeles" ]] && note "Modèles précédents gardés pour un retour : $(tr '\n' ' ' < "$prec/modeles")" || rm -rf "$prec"
   fi
-  for alias in $(modeles_du_role "$2"); do note "$alias"; rsync -a --delete "$1/models/$2/$alias/" "/srv/models/$alias/"; done
+  # 0.17.0 : liens durs vers la copie du bundle dans la VM (même disque), les poids ne prennent la place qu'une fois.
+  for alias in $(modeles_du_role "$2"); do
+    note "$alias"; rm -rf "/srv/models/.$alias"
+    if cp -al "$1/models/$2/$alias" "/srv/models/.$alias" 2>/dev/null; then rm -rf "/srv/models/$alias"; mv "/srv/models/.$alias" "/srv/models/$alias"
+    else rm -rf "/srv/models/.$alias"; rsync -a --delete "$1/models/$2/$alias/" "/srv/models/$alias/"; fi
+  done
   for d in /srv/models/*/; do
     [[ -d "$d" && "$garder" != *" $(basename "$d") "* ]] && { note "retiré : $(basename "$d")"; rm -rf "$d"; }
   done
@@ -3258,6 +3476,7 @@ copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a ch
     [[ "$role" == forge && -d "$b/modeles" ]] && (cd "$b" && find modeles -type f)
     [[ "$role" == forge && -f "$b/securite/INDEX.tsv" ]] && (cd "$b" && find securite -type f)
     [[ "$role" == forge && -d "$b/extra/osv" ]] && (cd "$b" && find extra/osv -type f)   # 0.13.0 : CI de sécurité hors ligne
+    [[ "$role" == forge && -d "$b/extra/semgrep" ]] && (cd "$b" && find extra/semgrep extra/trivy -type f)   # 0.17.0 (#65)
     [[ "$role" == forge && -d "$b/extra/postes" ]] && (cd "$b" && find extra/postes -type f)   # 0.16.0 : OpenCode des postes
   } > "$liste"
   etape "Copie du bundle $role vers la VM"
@@ -4205,7 +4424,7 @@ groups:
         for: 1h
         annotations: { resume: "Aucun essai de restauration de forge réussi depuis plus de 40 jours (hibou essai-restauration sur son hôte)." }
       - alert: BaseFaillesAncienne
-        expr: time() - max(hibou_osv_base_timestamp) > 60 * 86400
+        expr: time() - min(hibou_securite_base_timestamp or hibou_osv_base_timestamp) > 60 * 86400
         for: 1h
         annotations: { resume: "La base de failles de la CI de sécurité a plus de 60 jours : prépare un bundle neuf (telecharger) et mets forge à jour." }
 EOF
@@ -5085,6 +5304,7 @@ PYA
   agent_etiquette
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent > /srv/supervision/grafana/dashboards/agent.json
   ! composant ci || dependances_installer
+  ! composant ci || dev_installer
   composants_actifs > /srv/hibou/composants   # référence de la prochaine mise à jour (composants ajoutés)
   saute miroir || importer_miroir "$b"
 }
@@ -5156,7 +5376,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 - Une commande échoue deux fois de suite : arrête, lis le message, change d'approche ou pose la question.
 - Projet existant : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet>\`
 - Jamais de push sur main. Travaille sur une branche : \`git checkout -b agent/<sujet>\`, puis commite.
-- Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request).
+- Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request ; sans arguments, titre et description sont tirés des commits).
 - Un lien en /compare/ n'est pas une pull request : seule \`forgejo-pr\` en ouvre une (elle affiche « Pull request ouverte : … »).
 - Pour savoir quoi faire dans un projet existant : \`forgejo-tickets\`. Pour régler un ticket, nomme ta branche \`agent/<numéro>-<sujet>\` : \`forgejo-pr\` ajoutera « Closes #<numéro> » et le ticket se fermera à la fusion.
 - Donne l'adresse de la pull request à la fin. Une personne la relit et la fusionne.
@@ -6998,6 +7218,19 @@ runner_ci() {
     printf '# HELP hibou_osv_base_timestamp Date de la base de failles OSV de la CI de sécurité\nhibou_osv_base_timestamp %s\n' \
       "$(date -d "$(cat /srv/hibou/osv/date)" +%s)" > /srv/supervision/metriques/osv.prom
   fi
+  # 0.17.0 (#65) : règles Semgrep et bases Trivy, même schéma ; âge de chaque base pour Grafana et l'alerte.
+  local base
+  for base in semgrep trivy; do
+    install -d -m 755 "/srv/hibou/$base"
+    [[ ! -d "$ICI_HIBOU/extra/$base" ]] || rsync -a --delete "$ICI_HIBOU/extra/$base/" "/srv/hibou/$base/"
+    chmod -R a+rX "/srv/hibou/$base"
+  done
+  if [[ -d /srv/supervision/metriques ]]; then
+    { echo '# HELP hibou_securite_base_timestamp Date de chaque base de la CI de sécurité (osv, semgrep, trivy)'
+      for base in osv semgrep trivy; do
+        [[ -f "/srv/hibou/$base/date" ]] && echo "hibou_securite_base_timestamp{base=\"$base\"} $(date -d "$(cat "/srv/hibou/$base/date")" +%s)"
+      done; true; } > /srv/supervision/metriques/securite.prom
+  fi
   # Fichier absent (première fois) : cat échoue, et pipefail ferait échouer l’affectation, donc le script, sans message.
   avant_ci=$({ cat /srv/forgejo/runner-ci/config.yml 2>/dev/null || true; } | sha256sum)
   ( umask 077; cat > /srv/forgejo/runner-ci/config.yml <<EOF
@@ -7012,6 +7245,14 @@ runner:
     HIBOU_NPM_REGISTRY: https://forge.$DOMAINE/api/packages/hibou/npm/
     HIBOU_PAQUETS_JETON: $jeton_ci
     OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: /osv
+    # 0.17.0 (#65) : Trivy et Semgrep hors ligne, bases du bundle en lecture seule.
+    TRIVY_CACHE_DIR: /trivy
+    TRIVY_CACHE_BACKEND: memory
+    TRIVY_SKIP_DB_UPDATE: "true"
+    TRIVY_SKIP_CHECK_UPDATE: "true"
+    TRIVY_OFFLINE_SCAN: "true"
+    SEMGREP_ENABLE_VERSION_CHECK: "0"
+    SEMGREP_SEND_METRICS: "off"
     # B149 : le miroir renvoie l'adresse des paquets en https://forge.<domaine> : autorité de Hibou pour pip, npm, curl et git.
     PIP_CERT: /etc/hibou/ca-bundle.crt
     REQUESTS_CA_BUNDLE: /etc/hibou/ca-bundle.crt
@@ -7022,8 +7263,8 @@ container:
   network: hibou-forge_default
   force_pull: false
   # 0.13.0 : bases de failles OSV du bundle, en lecture seule, pour osv-scanner hors ligne (job « Sécurité » de modele-projet).
-  options: -v /srv/hibou/osv:/osv:ro -v /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro
-  valid_volumes: ["/srv/hibou/osv", "/srv/hibou/ca-bundle.crt"]
+  options: -v /srv/hibou/osv:/osv:ro -v /srv/hibou/semgrep:/semgrep:ro -v /srv/hibou/trivy:/trivy:ro -v /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro
+  valid_volumes: ["/srv/hibou/osv", "/srv/hibou/semgrep", "/srv/hibou/trivy", "/srv/hibou/ca-bundle.crt"]
 EOF
   )
   if [[ ! -f /srv/forgejo/runner-ci/.runner ]]; then
@@ -7641,6 +7882,146 @@ WantedBy=timers.target
 U
   systemctl daemon-reload && systemctl enable --now hibou-dependances.timer >/dev/null 2>&1
   fait "Mises à jour de dépendances : chaque lundi, une pull request par dépôt quand le miroir a mieux."
+}
+
+dev_installer() {  # 0.17.0 (#51) : mesures du tableau Grafana « dev » (durée des CI, PR en attente, failles par dépôt), toutes les 15 min
+  [[ -f /srv/hibou/opencode.env && -d /srv/supervision/metriques ]] || return 0
+  install -d /usr/local/lib/hibou
+  cat > /usr/local/lib/hibou/dev.py <<'PYDEV'
+"""Hibou : mesures de l'activité de dev pour Grafana (0.17.0, #51), service hibou-dev-mesures.
+
+Lectures seules de l'API Forgejo avec le compte de l'agent : jobs de CI (durée, échecs), PR ouvertes (nombre, plus ancienne)
+et résultats d'analyse repris de la fiche technique du wiki (ligne <!-- hibou-fiche … -->). Bibliothèque standard seulement.
+"""
+import base64, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+from datetime import datetime
+
+ENV = dict(l.rstrip("\n").split("=", 1) for l in open(os.environ.get("HIBOU_AGENT_ENV", "/srv/hibou/opencode.env"))
+           if "=" in l and not l.startswith("#"))
+API = "http://127.0.0.1:3000/api/v1"
+ORG = ENV.get("FORGEJO_ORG", "hibou")
+H = {"Authorization": f"token {ENV.get('FORGEJO_TOKEN', '')}"}
+PROM = os.environ.get("HIBOU_DEV_PROM", "/srv/supervision/metriques/dev.prom")
+
+
+def api(p):
+    with urllib.request.urlopen(urllib.request.Request(API + p, headers=H), timeout=60) as f:
+        return json.loads(f.read() or "null")
+
+
+def t(x):
+    return datetime.fromisoformat(x.replace("Z", "+00:00")).timestamp()
+
+
+def runs(taches):
+    """[(durée en s, réussi)] par exécution de workflow (jobs regroupés par workflow et numéro), terminées seulement.
+
+    Fonction pure, testée par autotest.
+    """
+    g = {}
+    for j in taches:
+        g.setdefault((j.get("workflow_id"), j.get("run_number")), []).append(j)
+    sortie = []
+    for jobs in g.values():
+        if any(j.get("status") in ("running", "waiting", "blocked") for j in jobs):
+            continue
+        d = max(t(j["updated_at"]) for j in jobs) - min(t(j.get("run_started_at") or j["created_at"]) for j in jobs)
+        sortie.append((max(d, 0), all(j.get("status") in ("success", "skipped") for j in jobs)))
+    return sortie
+
+
+def fiche(texte):
+    m = re.search(r"<!-- hibou-fiche ([^>]*)-->", texte or "")
+    return {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", m.group(1))} if m else {}
+
+
+def main():
+    depots, page = [], 1
+    while True:
+        lot = api(f"/orgs/{ORG}/repos?limit=50&page={page}") or []
+        depots += [d for d in lot if not d.get("archived") and not d.get("empty")]
+        if len(lot) < 50:
+            break
+        page += 1
+    m, maintenant = [], time.time()
+    for d in depots:
+        n = d["name"]; e = f'depot="{n}"'
+        try:
+            r = runs((api(f"/repos/{ORG}/{n}/actions/tasks?limit=50") or {}).get("workflow_runs") or [])
+        except urllib.error.HTTPError:
+            r = []
+        if r:
+            durees = sorted(x for x, _ in r)
+            m += [f"hibou_dev_ci_duree_mediane_secondes{{{e}}} {durees[len(durees) // 2]:.0f}",
+                  f"hibou_dev_ci_executions{{{e}}} {len(r)}", f"hibou_dev_ci_echecs{{{e}}} {sum(1 for _, ok in r if not ok)}"]
+        prs = api(f"/repos/{ORG}/{n}/pulls?state=open&limit=50") or []
+        m.append(f"hibou_dev_pr_ouvertes{{{e}}} {len(prs)}")
+        if prs:
+            m.append(f"hibou_dev_pr_attente_max_heures{{{e}}} {(maintenant - min(t(p['created_at']) for p in prs)) / 3600:.1f}")
+        if d.get("has_wiki"):
+            try:
+                c = api(f"/repos/{ORG}/{n}/wiki/page/Fiche-technique")
+                for k, v in fiche(base64.b64decode(c.get("content_base64") or "").decode(errors="replace")).items():
+                    m.append(f'hibou_dev_analyse{{{e},type="{k}"}} {v}')
+            except urllib.error.HTTPError:
+                pass
+    m.append(f"hibou_dev_timestamp {int(maintenant)}")
+    open(PROM + ".tmp", "w").write("\n".join(m) + "\n")
+    os.replace(PROM + ".tmp", PROM)
+    print(f"BILAN depots={len(depots)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+PYDEV
+  cat > /etc/systemd/system/hibou-dev-mesures.service <<'U'
+[Unit]
+Description=Hibou : mesures de l'activité de dev (Grafana)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/hibou/dev.py
+U
+  cat > /etc/systemd/system/hibou-dev-mesures.timer <<'U'
+[Unit]
+Description=Hibou : mesures de l'activité de dev toutes les 15 minutes
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-dev-mesures.timer >/dev/null 2>&1
+  [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_dev > /srv/supervision/grafana/dashboards/dev.json
+  fait "Tableau Grafana « dev » : durée des CI, PR en attente, résultats d'analyse par dépôt."
+}
+
+tableau_dev() {
+  local ds='{"type":"prometheus","uid":"prometheus"}'
+  jq -n --argjson ds "$ds" '
+  def barres(t; x; y; w; e; u): {type: "bargauge", title: t, datasource: $ds, gridPos: {x: x, y: y, w: w, h: 9},
+    targets: [{expr: e, legendFormat: "{{depot}}", refId: "A", instant: true}], options: {orientation: "horizontal", displayMode: "basic"},
+    fieldConfig: {defaults: {unit: u, decimals: 0, color: {mode: "fixed", fixedColor: "#5CC8B8"}}}};
+  def stat(t; x; y; e; u; c): {type: "stat", title: t, datasource: $ds, gridPos: {x: x, y: y, w: 6, h: 5},
+    targets: [{expr: e, refId: "A", instant: true}], options: {reduceOptions: {calcs: ["lastNotNull"]}, colorMode: "value", graphMode: "none"},
+    fieldConfig: {defaults: ({unit: u, decimals: 0} + c)}};
+  def age: {thresholds: {mode: "absolute", steps: [{color: "#5CC8B8", value: null}, {color: "#F2B544", value: 30}, {color: "#F0876B", value: 60}]}, color: {mode: "thresholds"}};
+  {
+    uid: "hibou-dev", title: "Hibou · Dev", timezone: "browser", schemaVersion: 39, time: {from: "now-7d", to: "now"}, refresh: "15m",
+    description: "Durée des CI, pull requests en attente et résultats des analyses hors ligne, par dépôt. Mesuré toutes les 15 minutes (hibou-dev-mesures).",
+    panels: ([
+      stat("PR ouvertes"; 0; 0; "sum(hibou_dev_pr_ouvertes) or vector(0)"; "none"; {color: {mode: "fixed", fixedColor: "#F2B544"}}),
+      stat("Échecs de CI (50 derniers jobs)"; 6; 0; "sum(hibou_dev_ci_echecs) or vector(0)"; "none"; {color: {mode: "fixed", fixedColor: "#F0876B"}}),
+      stat("Âge des règles Semgrep"; 12; 0; "(time() - hibou_securite_base_timestamp{base=\"semgrep\"}) / 86400"; "suffix: j"; age),
+      stat("Âge des bases Trivy"; 18; 0; "(time() - hibou_securite_base_timestamp{base=\"trivy\"}) / 86400"; "suffix: j"; age),
+      barres("Durée médiane d’une CI"; 0; 5; 12; "hibou_dev_ci_duree_mediane_secondes"; "s"),
+      barres("PR en attente depuis (la plus ancienne)"; 12; 5; 12; "hibou_dev_pr_attente_max_heures"; "h"),
+      barres("Failles et mauvaises configurations (Trivy, main)"; 0; 14; 8; "hibou_dev_analyse{type=\"failles\"}"; "none"),
+      barres("Code à risque (Semgrep, main)"; 8; 14; 8; "hibou_dev_analyse{type=\"code\"}"; "none"),
+      barres("Secrets (gitleaks, main)"; 16; 14; 8; "hibou_dev_analyse{type=\"secrets\"}"; "none")
+    ]) | to_entries | map(.value + {id: (.key + 1)})
+  }'
 }
 
 recherche_installer() {  # 0.13.0 : recherche dans le code et les tickets pour l'assistant du chat (service hibou-recherche)
@@ -9595,6 +9976,26 @@ assert d.versions_miroir("Requests", lambda u: page) == ["2.34.2"] and "/simple/
 print("dependances : autotest réussi")
 PY
   rm -rf "$dp"
+  # Tableau « dev » et fiche technique (0.17.0, #51) : regroupement des jobs, ligne de la fiche, fiche d'un petit dépôt.
+  sed -n "/^  cat > \/usr\/local\/lib\/hibou\/dev.py <<'PYDEV'$/,/^PYDEV$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.dev.py"
+  sed -n "/^  cat > \"\$CTX\/hibou-fiche\" <<'PYF'$/,/^PYF$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.fiche.py"
+  install -d "$dp.depot/tests" && printf 'test:\n\tpytest\n' > "$dp.depot/Makefile" && echo 'flask==3.1.0' > "$dp.depot/requirements.txt" \
+    && echo 'def test_x(): pass' > "$dp.depot/tests/test_a.py" && printf 'FORGEJO_TOKEN=x\n' > "$dp.env"
+  HIBOU_AGENT_ENV="$dp.env" python3 -I - "$dp.dev.py" "$dp.fiche.py" "$dp.depot" <<'PY' || erreur "Tableau « dev » ou fiche technique : calcul incorrect."
+import importlib.util, sys
+def charger(n, p):
+    s = importlib.util.spec_from_file_location(n, p); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+d, f = charger("dev", sys.argv[1]), charger("fiche", sys.argv[2])
+j = lambda w, n, st, a, b: {"workflow_id": w, "run_number": n, "status": st, "run_started_at": a, "created_at": a, "updated_at": b}
+r = d.runs([j("t", 1, "success", "2026-01-01T00:00:00Z", "2026-01-01T00:01:00Z"), j("t", 1, "failure", "2026-01-01T00:00:10Z", "2026-01-01T00:02:00Z"),
+            j("t", 2, "running", "2026-01-01T01:00:00Z", "2026-01-01T01:00:05Z")])
+assert r == [(120.0, False)], r
+txt = f.fiche(sys.argv[3], "hibou/x", "abcdef1234567", {"HIBOU_FAILLES": "2", "HIBOU_CODE": "0", "HIBOU_SECRETS": ""})
+assert "| Tests | `make test` |" in txt and "`requirements.txt`" in txt and "Python : 100 %" in txt, txt
+assert d.fiche(txt) == {"failles": 2, "code": 0}, d.fiche(txt)
+print("dev et fiche : autotest réussi")
+PY
+  rm -rf "$dp.dev.py" "$dp.fiche.py" "$dp.depot" "$dp.env"
   # Recherche dans le code et les tickets (0.13.0) : mots utiles, classement, liens de l'outil du chat.
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/recherche.py <<'PYRECH'$/,/^PYRECH$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' \
     | HIBOU_AUTOTEST=1 python3 -I - || erreur "Recherche dans le code : mots ou classement incorrects."

@@ -2079,3 +2079,52 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Essai N78 : le script seul copié dans un autre dossier s'arrêtait sans message après la bannière (`hibou comptes lister`, rc 2).
   `config.env` était lu à côté du script (`$ICI_HIBOU`) et non dans le bundle partagé ; le `sed` de l'audit échouait et
   `set -e` arrêtait tout. Toutes les lectures de `config.env` passent par `$BUNDLE` (chargement, audit, maintenance, copie).
+
+## 0.17.0
+
+### N82 — modèles en un seul exemplaire dans doc et dev
+- Constat : chaque VM gardait deux copies complètes des poids, celle du bundle (`~hibou/hibou-bundle/models`, utile pour ne
+  retransférer que ce qui change) et celle de `/srv/models` lue par llama-swap.
+- `copier_modeles` pose désormais `/srv/models/<modèle>` en liens durs vers la copie du bundle (`cp -al`, même disque), avec
+  repli sur l’ancienne copie si les deux dossiers ne sont pas sur le même système de fichiers. Le retour arrière (N8) est inchangé.
+
+### N83 — forgejo-pr : titre et description tirés du diff, relecture avant le push (#48)
+- Titre et description deviennent facultatifs : titre = premier commit de la branche, description = liste des commits et
+  `git diff --stat`. L'agent peut toujours les écrire lui-même.
+- Avant le push, `gitleaks git` sur les commits de la branche : un secret trouvé arrête tout, rien ne part.
+- Vérifié sur un dépôt jetable : titre « Ajoute b » et description générés, arrêt propre si Forgejo est injoignable.
+
+### N84 — relecteur : règles par dépôt, remarques refusées non répétées (#50, #49)
+- `REGLES-RELECTURE.md` à la racine du dépôt (au commit relu) est ajouté à la demande, 4 000 caractères au plus.
+- Les remarques du relecteur dont le fil a été résolu sont données au modèle comme « à ne pas reproposer », puis retirées de
+  l'avis si elles reviennent quand même (même problème, fichier, ligne et gravité ignorés ; `probleme()` testée par l'autotest).
+- #49 : l'explication d'une CI en échec existait déjà (cause probable et correctif en tête de l'avis, à chaque push). Ajouté :
+  le modèle ne propose aucune dépendance que le dépôt n'utilise pas déjà, réseau isolé oblige.
+
+### N85 — Semgrep et Trivy hors ligne dans la CI de sécurité (#65)
+- Même schéma qu'osv-scanner : Trivy (binaire officiel, empreinte du fichier de sommes de contrôle) et Semgrep (roue PyPI,
+  empreinte lue dans l'index de PyPI) dans l'image `hibou/opencode`, versions figées en tête du script (`TRIVY`, `SEMGREP`).
+- `telecharger` (partie extra) pose `extra/semgrep/regles.yml` (jeu `p/default`, fichier relu) et `extra/trivy/` (base de
+  failles et contrôles de configuration, tirés par empreinte OCI), avec leur date. Copiés vers forge comme `extra/osv`, montés
+  en lecture seule dans le runner (`/semgrep`, `/trivy`), Trivy en cache mémoire, sans mise à jour ni accès réseau.
+- Job `securite` de `modele-projet` : deux étapes en `if: always()` ; base absente : contrôle sauté ; rien à analyser : réussite.
+  Trivy échoue à partir de MEDIUM, Semgrep sur tout résultat.
+- Métrique `hibou_securite_base_timestamp{base}` (osv, semgrep, trivy) ; l'alerte « BaseFaillesAncienne » prend la plus ancienne.
+- Poids : base Trivy ≈ 1,9 Go dans le bundle, règles Semgrep ≈ 2,5 Mo.
+
+### N86 — Fiche technique du dépôt et tableau Grafana « Dev » (#51)
+- `hibou-fiche` (dans l'image, sans modèle) : langages par taille, fichiers de dépendances, commandes de test et de build
+  (Makefile, scripts npm, pytest, go, cargo, Docker), arborescence courte, résultats Trivy, Semgrep et gitleaks.
+- Job `fiche` de `modele-projet`, sur push vers main seulement : la fiche est publiée dans le wiki du dépôt (page
+  « Fiche-technique ») par l'API avec le jeton de la CI : rien n'est commité, la protection de main est intacte.
+- `hibou-dev-mesures` (toutes les 15 min, lectures seules de l'API) : durée médiane des CI et échecs (50 derniers jobs),
+  PR ouvertes et plus ancienne, résultats d'analyse lus dans la ligne `<!-- hibou-fiche … -->` de la fiche. Tableau
+  Grafana « Hibou · Dev ». `runs()` et la fiche testées par l'autotest.
+
+### B160 — relecteur : remarques « fichier:L2 » jamais en ligne, fil résolu reproposé
+- Essai N84 : le modèle reprend la numérotation du diff (`**calcul.py:L2**`) ; l'expression des remarques n'acceptait que
+  `:2`, tout l'avis restait dans le texte général, donc aucun fil à résoudre. `L` facultatif désormais, plages comprises.
+- Deux remarques séparées par un simple retour à la ligne formaient un seul commentaire en ligne ; un fil résolu ne
+  correspondait alors à aucune remarque neuve et la règle était reproposée. Les avis et les fils résolus sont découpés
+  remarque par remarque (`blocs()`, testée par l'autotest).
+- Vérifié en essai : REGLES-RELECTURE.md suivi (« RÈGLE-TMP » sur la bonne ligne), fil résolu, push suivant : remarque absente.

@@ -284,10 +284,33 @@ dans le chat, filtre `lire_zip`), N71 (chartes : `exporter_document` 0.5.0, dép
 `hibou-chartes`, « range cette charte » depuis un .zip). Reste : essai à l’essai (zip, charte, trois exports, `hibou essai`),
 .zip dans l’import en masse, #41, #43. Reprise : essai à revérifier avec 05d8d07 (B158 : forge démarre, membres Forgejo avec poste-opencode ; B157 : consigne SSH
 de Hibou · Code, titre PDF à gauche, forgejo-pr depuis un clone renommé). Puis .zip dans l’import en masse, #41, #43 (carte
-en attente), essai de l’installateur Windows, image OpenCode à reconstruire à la publication. Prochains numéros : N82, B160.
+en attente), essai de l’installateur Windows, image OpenCode à reconstruire à la publication. Prochains numéros : N85, B160.
 
 ### 0.17.0 : déploiement centralisé (validé le 13/12)
 En plus de #48–#51 et #65 : (1) modèles posés une fois sur le stockage partagé, lus en lecture seule par doc et dev
 (vérifier d'abord comment ils sont stockés aujourd'hui) ; (2) sauvegardes VM et Forgejo sur le HDD, rotation, essai de
 restauration mensuel visible dans le diagnostic ; (3) `hibou reprendre <vm> <nœud>` (recréer sur un nœud avec carte libre) ;
 (4) réglages Hibou dans l'espace partagé du cluster, comme le bundle.
+
+### 0.17.0 : état au 13/12 (après-midi)
+Fait et essayé en essai : N82 (liens durs, `stat -c %h` = 2 sur tous les .gguf de doc et dev), N83 (PR sans arguments,
+titre et description tirés des commits ; branche avec faux secret jamais poussée), N84 avec B160 (règle du dépôt suivie,
+fil résolu non reproposé), N85 #65 (Trivy 0.77.0 et Semgrep 1.189.0 dans l'image, bases dans le bundle, job « securite » :
+5 failles et 2 configurations trouvées par Trivy, 2 remarques Semgrep sur un dépôt piégé), N86 #51 (page « Fiche technique »
+du wiki créée puis réécrite, tableau Grafana « Hibou · Dev » alimenté). `hibou essai` : 25 OK, 1 attention (consignes du
+gabarit laissées par le modèle). Prochains numéros : N87, B161.
+À faire à la publication : reconstruire l'image du relecteur (B160 essayé par copie à chaud dans le conteneur d’essai).
+Points notés : la base Trivy pèse 1,9 Go dans le bundle ; l'empreinte figée de llama-swap (`cuda`) n'existe plus sur ghcr.io
+(image locale gardée, à actualiser au prochain « Tout refaire »).
+
+### Consigne du propriétaire (13/12) : versions à la chaîne
+Quand plusieurs versions sont publiées à la suite, ne refaire aucune tâche récurrente (PDF du manuel, captures, README, site, démos,
+et toute tâche du même genre) que pour la dernière de la série : les intermédiaires seraient écrasées.
+Bilan du 13/12 après lecture du script : seul (1) manquait vraiment, fait en N82 (liens durs, pas de montage réseau dans les
+VM). (2) existe déjà (vzdump nocturne sur HIBOU_STOCKAGE_SAUVEGARDE, 7 jours et 4 semaines, essai de restauration mensuel),
+(3) aussi pour forge (haute-disponibilite, restaurer, reconstruire ; doc et dev se réinstallent depuis le bundle sur n'importe
+quel nœud), (4) est couvert par le bundle partagé N78 avec B159.
+
+### Consigne du propriétaire (13/12) : environnement d’essai jamais allumé pour rien
+L’environnement d’essai ne reste jamais allumé sans travail. Quand une question attend le propriétaire, avancer sur la version
+suivante en attendant. Seulement s'il n'y a vraiment plus rien à faire : pousser le travail, mettre HANDOFF à jour, arrêter proprement ses VM, puis éteindre son hôte Proxmox (jamais la production).

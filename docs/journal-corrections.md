@@ -2036,4 +2036,5 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   de développement avec captures, galerie, installation avec la dernière version lue dans le CHANGELOG, accès aux guides.
 - Le README devient la page « Présentation » ; la documentation reste générée depuis le dépôt par `.github/scripts/site.py`
   et republiée par `pages.yml` à chaque fusion sur `main`, donc à chaque version.
+- Charte appliquée : jetons et polices de `charte/` (Fraunces, Inter, JetBrains Mono), thèmes Nuit et Brume, logotype au lieu du nom en capitales, cartes en relief (`site/hibou.css`).
 - Validé : `mkdocs build` sans avertissement, aucune ressource en erreur, rendu vérifié sur écran large et téléphone.

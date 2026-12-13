@@ -2,8 +2,7 @@
 {# Page d'accueil du site (vitrine). Contenu générique uniquement : le dépôt est public. #}
 {% block tabs %}{{ super() }}
 <section class="hb-hero md-typeset">
-  <img src="{{ 'assets/hibou-symbole-sur-nuit.svg' | url }}" alt="" width="104" height="104">
-  <h1>Hibou</h1>
+  <h1><img src="{{ 'assets/hibou-logotype-sur-nuit.svg' | url }}" alt="Hibou" height="96"></h1>
   <p class="hb-slogan">Tes données restent chez toi. Tes IA aussi.</p>
   <p class="hb-sous">Deux IA locales, l’une pour la documentation, l’autre pour le code, installées d’un seul script sur
     Proxmox VE, dans un réseau sans Internet.</p>
@@ -15,7 +14,7 @@
 </section>
 {% endblock %}
 {% block content %}
-<div class="hb-grille">
+<div class="hb-grille hb-cartes">
   <div><h3>Rien ne sort</h3><p>Les VM Hibou n’ont aucune passerelle vers Internet. Tout entre par un bundle signé, vérifié par empreintes, aux versions figées.</p></div>
   <div><h3>Un seul script</h3><p><code>hibou</code> prépare le bundle, crée les VM, installe, met à jour, vérifie et revient en arrière si besoin.</p></div>
   <div><h3>Tes cartes, de 4 à 128 Go</h3><p>Le menu choisit les modèles qui tiennent sur ce que tu as : une carte ou plusieurs, une IA ou les deux.</p></div>
@@ -63,7 +62,7 @@ sudo ./hibou en-ligne /var/lib/hibou/bundle</code></pre>
 <p>Réseau isolé, bundle apporté sur disque, réponses du menu : <a href="{{ 'installation/' | url }}">guide d’installation</a>.
   Avant la production : <a href="{{ 'mise-en-production/' | url }}">mise en production</a>.</p>
 
-<div class="hb-grille">
+<div class="hb-grille hb-cartes">
   <a class="hb-carte" href="{{ 'FONCTIONNALITES/' | url }}"><h3>Fonctionnalités</h3><p>La liste complète, avec l’état de chaque point.</p></a>
   <a class="hb-carte" href="{{ 'architecture/' | url }}"><h3>Architecture</h3><p>Forge, doc, dev et le bundle.</p></a>
   <a class="hb-carte" href="{{ 'manuel/Hibou-manuel/' | url }}"><h3>Manuel</h3><p>Toute l’installation et l’exploitation, aussi en PDF.</p></a>

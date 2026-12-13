@@ -2,6 +2,13 @@
 
 _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (à jour de `main`)._
 
+## 0.20.0 : décision #62 (13/12/2026)
+
+Jérémy : « Je veux pouvoir tout faire depuis la page d'administration ». Retenu : page sur forge (connexion unique,
+administrateurs) + service sur l'hôte qui va chercher les demandes (jamais de connexion VM → hôte), liste fermée
+d'actions, demandes signées par la page et vérifiées par l'hôte, journal et compte rendu. Fait : N100. Ensuite : essai
+complet 0.20.0, puis #68 (Hibou de nuit) en 0.21.0.
+
 ## 0.15.0 en cours (mise à jour du 10/12/2026, fin de soirée)
 
 Branche `developpement-0.15.0`, poussée. Fait, autotest vert, essayé à l’essai : N64 maintenance annoncée, N65 clavier

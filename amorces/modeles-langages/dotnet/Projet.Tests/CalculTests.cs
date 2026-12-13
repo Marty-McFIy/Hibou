@@ -1,3 +1,5 @@
+using Xunit;
+
 namespace Projet.Tests;
 
 public class CalculTests

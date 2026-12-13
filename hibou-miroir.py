@@ -184,7 +184,9 @@ def rendre(script, *dossiers):
 
 def envoi(url, data, user, password, methode="PUT", entetes=None):
     """Envoi HTTP authentifié -> code HTTP (409 = déjà présent)."""
-    h = {"Authorization": "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode(), **(entetes or {})}
+    # Type explicite : sans lui, urllib annonce un formulaire et Forgejo lit le corps comme tel (400 « EOF »).
+    h = {"Authorization": "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode(),
+         "Content-Type": "application/octet-stream", **(entetes or {})}
     req = urllib.request.Request(url, data=data, method=methode, headers=h)
     try:
         return urllib.request.urlopen(req, timeout=300).status
@@ -318,7 +320,7 @@ def push_autres(d, a, base, only, dry):
     if "nuget" in only and (d / "nuget").is_dir():
         codes = []
         for f in sorted((d / "nuget").glob("*.nupkg")):
-            c = 0 if dry else envoi(f"{pk}/nuget/", f.read_bytes(), a.user, a.password)
+            c = 0 if dry else envoi(f"{pk}/nuget", f.read_bytes(), a.user, a.password)
             if c not in (200, 201, 409, 0): log(f"nuget ÉCHEC {f.name} : HTTP {c}")
             codes.append(c or 201)
         compte("nuget", codes)

@@ -8,7 +8,7 @@ Détail et preuves : `docs/journal-corrections.md` (N92 et suivants). Documentat
 - **Âge maximal des pages** par dossier (`.revue-mois`) ou par page (`revue-mois:`), alerte et ticket « Pages à revoir » une fois dépassé (N92, #59).
 - **Espace personnel de fichiers** : chacun dépose ses fichiers dans une connaissance privée et le chat les interroge avec « # », invisibles des autres (N93, #57).
 
-## 0.18.0 — en cours
+## 0.18.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N87 et suivants). Développement assisté.
 - **Modèles de projet** Python, Node et Go : squelette avec un test qui passe et CI comprise ; `forgejo-nouveau-depot <projet> go` (N87, #64).
 - **Agent sur ticket** : il pose ses questions dans le ticket quand la demande est floue, et corrige sa PR jusqu’à une CI verte avant la relecture (N88, #53).

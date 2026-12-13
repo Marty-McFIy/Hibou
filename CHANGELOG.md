@@ -7,6 +7,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 Détail et preuves : `docs/journal-corrections.md` (N87 et suivants). Développement assisté.
 - **Modèles de projet** Python, Node et Go : squelette avec un test qui passe et CI comprise ; `forgejo-nouveau-depot <projet> go` (N87, #64).
 - **Agent sur ticket** : il pose ses questions dans le ticket quand la demande est floue, et corrige sa PR jusqu’à une CI verte avant la relecture (N88, #53).
+- **Espace de travail** : une page à deux onglets, Chat et Code, sous l’adresse de l’accueil, avec la même connexion Forgejo (N89).
 
 ## 0.17.0 — en cours
 Détail et preuves : `docs/journal-corrections.md` (N82 et suivants). Déploiement centralisé.

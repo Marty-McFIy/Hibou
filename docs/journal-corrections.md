@@ -2145,3 +2145,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   repose « hibou », et l'agent repart avec ses réponses. `questions()` est vérifiée par une assertion au chargement.
 - Après la pull request, l'agent attend la CI de son commit ; en échec, il reçoit la fin du journal et corrige sur la même
   branche, trois fois au plus, dans la limite de durée existante. Métrique `hibou_agent_tickets_total{resultat="questions"}`.
+
+### N89 — portail « Chat / Code »
+- `accueil.<domaine>/espace/` : barre en haut à deux onglets, Chat (Open WebUI) et Code (OpenCode web de la personne). Chaque
+  application reste sur son sous-domaine, dans un cadre ; Code se charge au premier clic puis reste ouvert. `#code` ouvre Code.
+- Caddy : chat, code et forge (pour la page de connexion) perdent `X-Frame-Options` et ne s’affichent en cadre que dans
+  l’accueil (`frame-ancestors 'self' https://accueil.<domaine>`). Une seule connexion : les deux passent déjà par Forgejo.
+- Tuile « Espace de travail » sur l’accueil quand le chat et dev sont déployés. Hibou · Code reste dans le chat.
+- À vérifier à l’essai : en-têtes propres à OpenCode web, cookies des deux applications dans un cadre, connexion Forgejo en cadre.

@@ -4884,6 +4884,11 @@ installer_forge() {
 		file_server
 	}
 }
+# Portail Chat / Code (0.18.0) : ces sites peuvent s’afficher dans accueil.<domaine>/espace/, et nulle part ailleurs.
+(cadre) {
+	header -X-Frame-Options
+	header Content-Security-Policy "frame-ancestors 'self' https://accueil.$DOMAINE"
+}
 # Connexion unique par Forgejo pour les applications qui n’ont pas d’OIDC (ou pas le bon).
 # Argument : groupes Forgejo admis. À importer dans un bloc route, avant le service.
 (sso) {
@@ -4947,6 +4952,7 @@ http://accueil.$DOMAINE, accueil.$DOMAINE {
 }
 forge.$DOMAINE {
 	import hibou
+	import cadre   # la connexion Forgejo s’ouvre dans le portail
 	reverse_proxy forgejo:3000
 }
 docs.$DOMAINE {
@@ -4997,10 +5003,12 @@ alertes.$DOMAINE {
 }
 chat.$DOMAINE {
 	import hibou
+	import cadre
 	reverse_proxy open-webui:8080
 }
 code.$DOMAINE {
 	import hibou
+	import cadre
 	route {
 		request_header -X-Auth-Request-Email   # seul oauth2-proxy le fournit, jamais le navigateur
 		import sso hibou:dev,hibou:owners
@@ -5507,6 +5515,9 @@ summary { cursor: pointer; color: var(--texte); }
 <h2>Services</h2>
 <div class="grille">
 HTML
+    if composant chat && deploie dev; then
+      printf '<a class="tuile" href="/espace/"><strong>Espace de travail</strong><span>Le chat et l’agent de code dans une seule page, un onglet chacun.</span></a>\n'
+    fi
     ! composant chat || tuile chat "Chat" "Assistant Hibou : rédiger, publier la documentation, répondre avec ses sources, exporter."
     deploie dev && tuile code "Agent de code" "Ton espace OpenCode : il écrit le code, lance les tests et ouvre les pull requests."
     ! composant documentation || tuile docs "Documentation" "La documentation validée de l’équipe."
@@ -5546,6 +5557,49 @@ HTML
 HTML
     printf '</main></body>\n</html>\n'
   } > "$d/index.html.n" && mv "$d/index.html.n" "$d/index.html"
+  # Portail Chat / Code (0.18.0) : deux onglets, chaque application dans son cadre, gardée chargée quand on change d’onglet.
+  install -d "$d/espace"
+  cat > "$d/espace/index.html" <<HTML
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hibou · Espace de travail</title>
+<style>
+html, body { margin: 0; height: 100%; background: #0F1420; font: 15px/1.4 Inter, system-ui, sans-serif; }
+body { display: flex; flex-direction: column; }
+nav { display: flex; align-items: center; gap: .4rem; padding: .35rem .8rem; background: #171E2D; border-bottom: 1px solid #2F3B52; }
+nav a.logo { color: #E9E4D8; text-decoration: none; font-weight: 600; margin-right: .8rem; }
+nav button { font: inherit; padding: .35rem 1rem; border-radius: 8px; border: 1px solid #2F3B52; background: transparent; color: #8A93A6; cursor: pointer; }
+nav button[aria-selected="true"] { background: #F2B544; border-color: #F2B544; color: #0F1420; font-weight: 600; }
+nav button:focus-visible { outline: 2px solid #F2B544; outline-offset: 2px; }
+iframe { flex: 1; width: 100%; border: 0; }
+iframe[hidden] { display: none; }
+</style>
+</head>
+<body>
+<nav role="tablist" aria-label="Espace de travail">
+<a class="logo" href="/">Hibou</a>
+<button role="tab" id="t-chat" aria-controls="chat" aria-selected="true">Chat</button>
+<button role="tab" id="t-code" aria-controls="code" aria-selected="false">Code</button>
+</nav>
+<iframe id="chat" role="tabpanel" aria-labelledby="t-chat" title="Chat" src="https://chat.$DOMAINE/" allow="clipboard-read; clipboard-write; microphone"></iframe>
+<iframe id="code" role="tabpanel" aria-labelledby="t-code" title="Code" data-src="https://code.$DOMAINE/" allow="clipboard-read; clipboard-write" hidden></iframe>
+<script>
+function choisir(n) {
+  for (const o of ["chat", "code"]) {
+    const f = document.getElementById(o), b = document.getElementById("t-" + o), on = o === n;
+    b.setAttribute("aria-selected", on); f.hidden = !on;
+    if (on && !f.src) f.src = f.dataset.src;   // chargé au premier clic, puis gardé
+  }
+  history.replaceState(null, "", "#" + n);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => choisir(b.id.slice(2)));
+if (location.hash === "#code") choisir("code");
+</script>
+</body>
+</html>
+HTML
   chmod -R a+rX "$d"
 }
 

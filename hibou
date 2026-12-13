@@ -3649,7 +3649,7 @@ pbs_env() {  # → lignes d’environnement de proxmox-backup-client (fichier 60
 hors_cluster_installer() {  # hôte de forge ; bundle
   local b=$1 f=/usr/local/bin/hibou-hors-cluster
   if ! pbs_actif || ! composant sauvegarde; then
-    systemctl disable --now hibou-hors-cluster.timer >/dev/null 2>&1 || true
+    systemctl disable --now hibou-hors-cluster.timer hibou-essai-reprise.timer >/dev/null 2>&1 || true
     rm -f /etc/hibou/hors-cluster.env /etc/hibou/hors-cluster.cle
     return 0
   fi
@@ -3716,7 +3716,83 @@ Persistent=true
 WantedBy=timers.target
 U
   systemctl daemon-reload && systemctl enable --now hibou-hors-cluster.timer >/dev/null 2>&1
+  essai_reprise_installer
   fait "Sauvegarde hors cluster chaque nuit à 4 h 30 vers $(pbs_depot | sed 's/^[^@]*@[^@]*@//') (chiffrée, relue)."
+}
+
+# Essai mensuel de reprise depuis le PBS (0.20.0, #60) : troisième dimanche du mois à 5 h, la dernière sauvegarde hors
+# cluster est rapatriée comme le ferait « hibou reconstruire » (déchiffrement, empreintes), puis chaque pièce est ouverte :
+# copie de Forgejo (zip lisible, base SQL, dépôts git fsck), base du chat (intégrité SQLite), configuration du bundle, audit.
+# Durée et résultat dans Prometheus et dans un historique repris par le dossier de conformité. Rien n'est installé ni démarré.
+essai_reprise_installer() {
+  local f=/usr/local/bin/hibou-essai-reprise
+  cat > "$f" <<'SCRIPT'
+#!/bin/bash
+# Hibou : essai de reprise depuis la sauvegarde hors cluster (rapatriement et contrôle de chaque pièce, sans rien installer).
+set -u
+T=/var/lib/hibou/essai-reprise M=/var/lib/prometheus/node-exporter/hibou_essai_reprise.prom H=/var/lib/hibou/essais-reprise.tsv
+debut=$(date +%s) snap="" detail=""
+mesure() {  # réussi(0|1)
+  local der=0
+  [ -f "$M" ] && der=$(awk '/^hibou_essai_reprise_derniere_reussite_timestamp/ {print $2}' "$M")
+  [ "$1" = 1 ] && der=$(date +%s)
+  mkdir -p "${M%/*}"
+  printf 'hibou_essai_reprise_timestamp %s
+hibou_essai_reprise_reussi %s
+hibou_essai_reprise_duree_secondes %s
+hibou_essai_reprise_derniere_reussite_timestamp %s
+' \
+    "$(date +%s)" "$1" "$(( $(date +%s) - debut ))" "${der:-0}" > "$M.tmp" && mv "$M.tmp" "$M"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%F)" "$([ "$1" = 1 ] && echo réussi || echo échec)" "$(( $(date +%s) - debut ))" "${snap:-?}" "$detail" >> "$H"
+}
+echec() { detail="$*"; echo "ÉCHEC : $*"; mesure 0; exit 1; }
+trap 'rm -rf "$T"' EXIT
+set -a; . /etc/hibou/hors-cluster.env || echec "configuration du PBS absente"; set +a
+rm -rf "$T"; install -d -m 700 "$T"
+t=$(proxmox-backup-client snapshot list host/hibou-forge --output-format json 2>/dev/null | jq -r 'if length > 0 then max_by(."backup-time") | ."backup-time" else empty end')
+[ -n "$t" ] || echec "aucune sauvegarde host/hibou-forge sur le PBS"
+snap="host/hibou-forge/$(date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ)"
+proxmox-backup-client restore "$snap" hibou.pxar "$T/d" --keyfile /etc/hibou/hors-cluster.cle >/dev/null 2>&1 || echec "rapatriement de $snap impossible"
+( cd "$T/d" && sha256sum --quiet -c EMPREINTES ) || echec "empreintes fausses"
+z=$(ls "$T"/d/forgejo/forgejo-*.zip 2>/dev/null | head -1); [ -n "$z" ] || echec "pas de copie de Forgejo"
+python3 - "$z" "$T/f" <<'PY' || echec "copie de Forgejo illisible ou incomplète"
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None
+n = z.namelist(); assert any(x.endswith(".sql") for x in n), "base SQL absente"
+z.extractall(sys.argv[2], [x for x in n if x.startswith("repos/")])
+PY
+n=0; bad=0
+for r in $(find "$T/f" -maxdepth 4 -type d -name '*.git' 2>/dev/null); do
+  n=$((n + 1)); git -c safe.directory='*' -C "$r" fsck --no-progress --no-dangling >/dev/null 2>&1 || bad=$((bad + 1))
+done
+[ "$bad" = 0 ] || echec "$bad dépôt(s) abîmé(s) sur $n"
+python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); assert c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"' "$T/d/chat/webui.db" 2>/dev/null \
+  || echec "base du chat abîmée ou absente"
+[ -s "$T/d/bundle/config.env" ] && [ -s "$T/d/bundle/secrets.chiffre" ] || echec "configuration du bundle absente"
+detail="$n dépôt(s) contrôlé(s), base du chat intègre, $(du -sm "$T/d" | cut -f1) Mo"
+mesure 1
+echo "Réussi : $snap rapatriée et contrôlée en $(( $(date +%s) - debut )) s ($detail)."
+SCRIPT
+  chmod 755 "$f"
+  cat > /etc/systemd/system/hibou-essai-reprise.service <<'U'
+[Unit]
+Description=Hibou : essai de reprise depuis la sauvegarde hors cluster
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-essai-reprise
+U
+  cat > /etc/systemd/system/hibou-essai-reprise.timer <<'U'
+[Unit]
+Description=Hibou : essai de reprise hors cluster, troisième dimanche du mois
+[Timer]
+OnCalendar=Sun *-*-15..21 05:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-essai-reprise.timer >/dev/null 2>&1
+  fait "Essai de reprise depuis la sauvegarde hors cluster chaque troisième dimanche du mois (résultat au dossier de conformité)."
 }
 
 # Sur l’hôte de forge : régler (ou retirer) la sauvegarde hors cluster. Secret du jeton au clavier, ligne sur l’entrée standard
@@ -4496,6 +4572,9 @@ groups:
         expr: time() - max(hibou_essai_restauration_derniere_reussite_timestamp) > 40 * 86400
         for: 1h
         annotations: { resume: "Aucun essai de restauration de forge réussi depuis plus de 40 jours (hibou essai-restauration sur son hôte)." }
+      - alert: EssaiRepriseEnEchec   # 0.20.0 (#60)
+        expr: max(hibou_essai_reprise_reussi) == 0
+        annotations: { resume: "Le dernier essai de reprise depuis la sauvegarde hors cluster a échoué (sur l’hôte de forge : journalctl -u hibou-essai-reprise)." }
       - alert: BaseFaillesAncienne
         expr: time() - min(hibou_securite_base_timestamp or hibou_osv_base_timestamp) > 60 * 86400
         for: 1h
@@ -4511,7 +4590,7 @@ groups:
 EOF
   # Sauvegarde décochée : pas de copie de Forgejo, donc pas d’alerte sur son absence.
   composant sauvegarde || sed -i '/alert: SauvegardeJamaisReussie/,/annotations:.*copie nocturne/d; /B140 : une sauvegarde qui/d; /alert: EssaiRestauration/,/annotations:.*essai de restauration/d' /srv/supervision/prometheus/regles.yml
-  { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d' /srv/supervision/prometheus/regles.yml
+  { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d; /alert: EssaiRepriseEnEchec/,/annotations:.*essai de reprise/d' /srv/supervision/prometheus/regles.yml
   # shortcut: mise en forme par les modèles de ntfy (paramètres tpl, t, m) ; à vérifier sur la version de ntfy du bundle.
   # ntfy refuse urlquery dans ses modèles (400, toutes les alertes perdues) : le lien ne porte que le nom de l’alerte.
   # Message : résumé de chaque alerte ; avec la documentation (0.14.0), lien vers sa procédure (docs.<domaine>/alertes/<nom>/).
@@ -12265,6 +12344,7 @@ case "${1:-menu}" in
   partager-bundle) shift; partager_bundle "$@" ;;
   disque-paquets) shift; disque_paquets "$@" ;;
   essai-restauration) shift; essai_restauration "$@" ;;
+  essai-reprise) shift; exiger_root; [[ -x /usr/local/bin/hibou-essai-reprise ]] || erreur "Pas de sauvegarde hors cluster réglée sur cet hôte." "hibou hors-cluster"; /usr/local/bin/hibou-essai-reprise ;;
   hors-cluster) shift; hors_cluster "$@" ;;
   reconstruire) shift; reconstruire "$@" ;;
   audit) shift; audit "$@" ;;

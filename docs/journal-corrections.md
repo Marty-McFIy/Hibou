@@ -2185,3 +2185,9 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   Ajouté : un fichier `.revue-mois` (un nombre de mois) dans un dossier de `docs/` vaut pour ce dossier et ses sous-dossiers,
   et l'en-tête `revue-mois:` d'une page l'emporte. `mois_max()` vérifiée par une assertion au chargement.
 - Alerte Prometheus `PagesARevoir` dès qu'une page est dans le ticket (métrique `hibou_pages_a_revoir`, déjà publiée).
+
+### N93 — espace personnel de fichiers interrogeable par le chat (#57)
+- Open WebUI sait déjà tenir des connaissances privées (visibles de leur seul auteur) et les interroger dans le chat avec « # ».
+  Il manquait la permission : `workspace.knowledge` ouverte à tous, `sharing.public_knowledge` fermée, réglées par l'API à
+  chaque passage (le réglage est gardé en base, la variable d'environnement ne vaudrait que pour une base neuve).
+- Aucun outil ni modèle de plus. À vérifier à l'essai : un compte crée une connaissance, la voit et l'interroge ; un autre ne la voit pas.

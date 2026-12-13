@@ -6,6 +6,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 ## 0.19.0 — en cours
 Détail et preuves : `docs/journal-corrections.md` (N92 et suivants). Documentation et paquets.
 - **Âge maximal des pages** par dossier (`.revue-mois`) ou par page (`revue-mois:`), alerte et ticket « Pages à revoir » une fois dépassé (N92, #59).
+- **Espace personnel de fichiers** : chacun dépose ses fichiers dans une connaissance privée et le chat les interroge avec « # », invisibles des autres (N93, #57).
 
 ## 0.18.0 — en cours
 Détail et preuves : `docs/journal-corrections.md` (N87 et suivants). Développement assisté.

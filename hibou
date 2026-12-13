@@ -9701,6 +9701,12 @@ $(hors_ligne_consigne)"
   jq -c --arg c "$code_id" '.DEFAULT_MODELS = "hibou" | ([["hibou", $c][] | select(. != "")]) as $t
     | .MODEL_ORDER_LIST = ($t + ((.MODEL_ORDER_LIST // []) - $t))' <<< "$reglages" \
     | curl -fsS "${h[@]}" "$u/configs/models" -d @- >/dev/null || return 1
+  # 0.19.0 (#57) : espace personnel de fichiers = connaissances Open WebUI privées. Chacun peut en créer, jamais les partager
+  # publiquement ; le chat les interroge avec « # ». Réglage gardé en base : relu et complété à chaque passage.
+  curl -fsS "${h[@]}" "$u/users/default/permissions" \
+    | jq -c '.workspace.knowledge = true | .sharing.public_knowledge = false' \
+    | curl -fsS "${h[@]}" "$u/users/default/permissions" -d @- >/dev/null \
+    || note "Espace personnel de fichiers non ouvert : réglage des permissions d’Open WebUI refusé."
 
   else
     # Serveur doc retiré au menu : ses modèles (rédaction, documentation, sécurité, import) quittent le sélecteur.

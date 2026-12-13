@@ -20,7 +20,7 @@ fi
 # shellcheck disable=SC1091
 # Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=275 ./hibou …).
 _hibou_cmd=""; for _v in $(compgen -v HIBOU_); do _hibou_cmd+="$(declare -p "$_v");"; done
-[[ -f "$ICI_HIBOU/config.env" ]] && source "$ICI_HIBOU/config.env"
+[[ -f "$BUNDLE/config.env" ]] && source "$BUNDLE/config.env"
 eval "$_hibou_cmd"; unset _hibou_cmd
 
 # ─── Réglages (à relire avant chaque bundle) ────────────────────────────────
@@ -6204,7 +6204,7 @@ audit_commande() {
   ligne=$(jq -nc --arg t "$(date -Iseconds)" --arg q "${SUDO_USER:-${USER:-root}}@$(hostname -s)" --arg a "hibou $1" --arg o "${*:2}" \
     '{t: $t, source: "hibou", qui: $q, action: $a, objet: ($o | .[0:120]), adresse: ""}' 2>/dev/null) || return 0
   if [[ -d /srv/hibou/audit ]]; then printf '%s\n' "$ligne" >> /srv/hibou/audit/entree.jsonl 2>/dev/null || true; return 0; fi
-  ip=$(sed -n 's/^HIBOU_IP_FORGE=//p' "$ICI_HIBOU/config.env" 2>/dev/null | tr -d '"' | head -1)
+  ip=$(sed -n 's/^HIBOU_IP_FORGE=//p' "$BUNDLE/config.env" 2>/dev/null | tr -d '"' | head -1)
   [[ -n "$ip" && -f /root/.ssh/hibou_ed25519 ]] || return 0
   ( printf '%s\n' "$ligne" | timeout 10 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=5 \
       -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts -T "hibou@$ip" 'sudo tee -a /srv/hibou/audit/entree.jsonl >/dev/null' \
@@ -6270,7 +6270,7 @@ conformite() {  # [dossier] [--pdf]
 
 supervision_evaluation() {
   install -d /usr/local/lib/hibou
-  rsync -a "$ICI_HIBOU/hibou" "$ICI_HIBOU/config.env" /usr/local/lib/hibou/
+  rsync -a "$ICI_HIBOU/hibou" "$BUNDLE/config.env" /usr/local/lib/hibou/
   rsync -a --exclude resultats "$ICI_HIBOU/amorces/hibou-eval" /usr/local/lib/hibou/amorces/
   cat > /etc/systemd/system/hibou-eval.service <<'EOF'
 [Unit]
@@ -10599,9 +10599,9 @@ maintenance_ntfy() {  # titre texte [priorité] : sujet de l’équipe (celui qu
 maintenance() {  # [annoncer [message…] | retirer | etat]
   local act="${1:-etat}" r texte
   [[ $# -eq 0 ]] || shift
-  [[ -f "$ICI_HIBOU/config.env" ]] || erreur "config.env introuvable à côté du script." "Lance la commande depuis le dossier du bundle, sur l’hôte ou sur forge."
+  [[ -f "$BUNDLE/config.env" ]] || erreur "config.env introuvable dans le bundle ($BUNDLE)." "Lance la commande depuis le dossier du bundle, sur l’hôte ou sur forge."
   # shellcheck disable=SC1091
-  source "$ICI_HIBOU/config.env"
+  source "$BUNDLE/config.env"
   exiger_root
   case "$act" in
     annoncer)
@@ -10627,12 +10627,12 @@ maintenance_auto() {  # debut|fin libellé : annonce d’office de « hibou mett
   local r i
   if [[ "$1" == debut ]]; then
     [[ -z "${HIBOU_MAINT_AUTO:-}" ]] || return 0
-    r=$( ( source "$ICI_HIBOU/config.env"; maintenance_forge etat ) 2>/dev/null ) || { note "Annonce de maintenance non posée (forge injoignable)."; return 0; }
+    r=$( ( source "$BUNDLE/config.env"; maintenance_forge etat ) 2>/dev/null ) || { note "Annonce de maintenance non posée (forge injoignable)."; return 0; }
     case "$r" in
       ANNONCE*) export HIBOU_MAINT_AUTO=garder; note "Annonce de maintenance déjà affichée : je la laisse, retire-la à la fin (hibou maintenance retirer)." ;;
       AUCUNE|SANSCHAT)
         local t="Mise à jour de Hibou en cours ($2) : le chat ou les assistants peuvent être coupés quelques minutes. Pense à enregistrer ton travail."
-        ( source "$ICI_HIBOU/config.env"; maintenance_forge annoncer "$t" >/dev/null; maintenance_ntfy "Hibou · mise à jour" "$t" high ) 2>/dev/null || true
+        ( source "$BUNDLE/config.env"; maintenance_forge annoncer "$t" >/dev/null; maintenance_ntfy "Hibou · mise à jour" "$t" high ) 2>/dev/null || true
         export HIBOU_MAINT_AUTO=poser; trap 'ha_reprise; maintenance_auto_echec' EXIT
         fait "Mise à jour annoncée dans le chat et par ntfy (HIBOU_MAINTENANCE=non pour s’en passer)." ;;
     esac
@@ -10640,12 +10640,12 @@ maintenance_auto() {  # debut|fin libellé : annonce d’office de « hibou mett
     [[ "${HIBOU_MAINT_AUTO:-}" == poser ]] || return 0
     # Forge tout juste mise à jour : le chat redémarre peut-être encore, d’où quelques essais.
     for i in 1 2 3 4 5 6; do
-      r=$( ( source "$ICI_HIBOU/config.env"; maintenance_forge retirer ) 2>/dev/null ) && break
+      r=$( ( source "$BUNDLE/config.env"; maintenance_forge retirer ) 2>/dev/null ) && break
       sleep 20
     done
     HIBOU_MAINT_AUTO=""
     if [[ "$r" == RETIREE || "$r" == AUCUNE || "$r" == SANSCHAT ]]; then
-      ( source "$ICI_HIBOU/config.env"; maintenance_ntfy "Hibou · mise à jour terminée" "Hibou est de nouveau disponible. Merci de ta patience." ) || true
+      ( source "$BUNDLE/config.env"; maintenance_ntfy "Hibou · mise à jour terminée" "Hibou est de nouveau disponible. Merci de ta patience." ) || true
       fait "Annonce de mise à jour retirée."
     else note "Annonce non retirée du chat : hibou maintenance retirer."; fi
   fi
@@ -10869,7 +10869,7 @@ semaine() {  # [--afficher] : sur forge, résumé de la semaine dans ntfy (ou à
 }
 resume_hebdo() {  # forge : minuterie « Hibou cette semaine » (idempotent ; appelé par l’installation, la mise à jour et configurer)
   install -d /usr/local/lib/hibou
-  rsync -a "$ICI_HIBOU/hibou" "$ICI_HIBOU/config.env" /usr/local/lib/hibou/
+  rsync -a "$ICI_HIBOU/hibou" "$BUNDLE/config.env" /usr/local/lib/hibou/
   cat > /etc/systemd/system/hibou-semaine.service <<'EOF'
 [Unit]
 Description=Hibou : résumé de la semaine aux administrateurs (ntfy)

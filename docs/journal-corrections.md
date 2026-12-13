@@ -2074,3 +2074,8 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   sauvegardes et instantanés de la VM.
 - Reste : essai sur un stockage en HDD.
 
+
+### B159 — commandes lancées hors du bundle : config.env lu au mauvais endroit
+- Essai N78 : le script seul copié dans un autre dossier s'arrêtait sans message après la bannière (`hibou comptes lister`, rc 2).
+  `config.env` était lu à côté du script (`$ICI_HIBOU`) et non dans le bundle partagé ; le `sed` de l'audit échouait et
+  `set -e` arrêtait tout. Toutes les lectures de `config.env` passent par `$BUNDLE` (chargement, audit, maintenance, copie).

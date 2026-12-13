@@ -1964,19 +1964,26 @@ echo "Dépôt prêt : $d. Suite : cd $d && git checkout -b agent/<sujet> (agent/
 SH
   cat > "$CTX/forgejo-pr" <<'SH'
 #!/bin/sh
-# forgejo-pr "<titre>" "<description>" : depuis le dossier du projet, pousse la branche courante et ouvre la pull request vers main.
+# forgejo-pr ["<titre>"] ["<description>"] : depuis le dossier du projet, pousse la branche courante et ouvre la pull request vers main.
+# Sans titre ni description (#48), ils sont tirés des commits et du diff.
 set -eu
-t="${1:?Usage : forgejo-pr <titre> <description>}"; d="${2:-}"
+t="${1:-}"; d="${2:-}"
 b=$(git rev-parse --abbrev-ref HEAD)
 [ "$b" != main ] || { echo "Tu es sur main : crée d’abord une branche agent/<sujet>." >&2; exit 1; }
 p=$(git remote get-url origin | sed -E 's#\.git$##; s#.*/##')   # nom du dépôt dans Forgejo, pas celui du dossier
 # Fichiers suivis modifiés mais pas commités (un agent l’oublie souvent) : commités ici, avec le titre comme message (#47).
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  git commit -qam "$t" && echo "Modifications commitées : $t"
+  git commit -qam "${t:-Modifications de $b}" && echo "Modifications commitées : ${t:-Modifications de $b}"
 fi
 git fetch -q origin main
 if [ "$(git rev-list --count origin/main..HEAD)" -eq 0 ]; then
   echo "La branche $b n’a aucun commit de plus que main : rien à proposer. Commite d’abord (git add, git commit)." >&2; exit 1
+fi
+[ -n "$t" ] || t=$(git log --reverse --format=%s origin/main..HEAD | head -1)
+[ -n "$d" ] || d=$(printf 'Commits :\n%s\n\nFichiers :\n%s' "$(git log --reverse --format='- %s' origin/main..HEAD)" "$(git diff --stat origin/main...HEAD | tail -20)")
+# Relecture locale avant le push (#48) : aucun secret dans ce qui part.
+if command -v gitleaks >/dev/null && ! gitleaks git . --log-opts="origin/main..HEAD" --redact --no-banner >/dev/null 2>&1; then
+  echo "gitleaks a trouvé un secret dans les commits : rien n’est poussé. Détail : gitleaks git . --log-opts=origin/main..HEAD --redact" >&2; exit 1
 fi
 n=$(git status --porcelain | grep -c '^??' || true)
 [ "$n" -eq 0 ] || { echo "Attention : $n fichier(s) non suivi(s), absents de la pull request :" >&2; git status --porcelain | grep '^??' >&2; }
@@ -5161,7 +5168,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 - Une commande échoue deux fois de suite : arrête, lis le message, change d'approche ou pose la question.
 - Projet existant : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet>\`
 - Jamais de push sur main. Travaille sur une branche : \`git checkout -b agent/<sujet>\`, puis commite.
-- Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request).
+- Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request ; sans arguments, titre et description sont tirés des commits).
 - Un lien en /compare/ n'est pas une pull request : seule \`forgejo-pr\` en ouvre une (elle affiche « Pull request ouverte : … »).
 - Pour savoir quoi faire dans un projet existant : \`forgejo-tickets\`. Pour régler un ticket, nomme ta branche \`agent/<numéro>-<sujet>\` : \`forgejo-pr\` ajoutera « Closes #<numéro> » et le ticket se fermera à la fusion.
 - Donne l'adresse de la pull request à la fin. Une personne la relit et la fusionne.

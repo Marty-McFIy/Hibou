@@ -2087,3 +2087,9 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   retransférer que ce qui change) et celle de `/srv/models` lue par llama-swap.
 - `copier_modeles` pose désormais `/srv/models/<modèle>` en liens durs vers la copie du bundle (`cp -al`, même disque), avec
   repli sur l’ancienne copie si les deux dossiers ne sont pas sur le même système de fichiers. Le retour arrière (N8) est inchangé.
+
+### N83 — forgejo-pr : titre et description tirés du diff, relecture avant le push (#48)
+- Titre et description deviennent facultatifs : titre = premier commit de la branche, description = liste des commits et
+  `git diff --stat`. L'agent peut toujours les écrire lui-même.
+- Avant le push, `gitleaks git` sur les commits de la branche : un secret trouvé arrête tout, rien ne part.
+- Vérifié sur un dépôt jetable : titre « Ajoute b » et description générés, arrêt propre si Forgejo est injoignable.

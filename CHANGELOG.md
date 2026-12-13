@@ -6,6 +6,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 ## 0.17.0 — en cours
 Détail et preuves : `docs/journal-corrections.md` (N82 et suivants). Déploiement centralisé.
 - **Modèles** : les poids ne prennent plus la place qu’une fois dans doc et dev (liens durs vers la copie du bundle) (N82).
+- **forgejo-pr** sans arguments : titre et description tirés des commits et du diff, aucun push si gitleaks trouve un secret (N83, #48).
 
 ## 0.16.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N70 et suivants). Paquets et fichiers.

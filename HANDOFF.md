@@ -312,5 +312,5 @@ VM). (2) existe déjà (vzdump nocturne sur HIBOU_STOCKAGE_SAUVEGARDE, 7 jours e
 quel nœud), (4) est couvert par le bundle partagé N78 avec B159.
 
 ### Consigne du propriétaire (13/12) : environnement d’essai jamais allumé pour rien
-L’environnement d’essai ne reste jamais allumé sans travail. Dès qu'on attend une réponse du propriétaire ou qu'il n'y a plus rien à faire :
-pousser le travail, mettre HANDOFF à jour, arrêter proprement ses VM, puis éteindre son hôte Proxmox (jamais la production).
+L’environnement d’essai ne reste jamais allumé sans travail. Quand une question attend le propriétaire, avancer sur la version
+suivante en attendant. Seulement s'il n'y a vraiment plus rien à faire : pousser le travail, mettre HANDOFF à jour, arrêter proprement ses VM, puis éteindre son hôte Proxmox (jamais la production).

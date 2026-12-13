@@ -3,6 +3,15 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.19.0 — 13/12/2026
+Détail et preuves : `docs/journal-corrections.md` (N92 et suivants). Documentation et paquets.
+- **Âge maximal des pages** par dossier (`.revue-mois`) ou par page (`revue-mois:`), alerte et ticket « Pages à revoir » une fois dépassé (N92, #59).
+- **Espace personnel de fichiers** : chacun dépose ses fichiers dans une connaissance privée et le chat les interroge avec « # », invisibles des autres (N93, #57).
+- **Miroir étendu** : Maven, NuGet, Cargo, Go, Debian et RPM dans Forgejo, réglages posés pour l’agent et la CI, alerte quand un paquet demandé manque (N94, #55).
+- **Modèles de projet** Java (Maven, JUnit) et .NET (xUnit), CI hors ligne par le miroir ; Java 17 et .NET 8 dans l’image (N94, #64).
+- **Pages réservées à une équipe** (`equipe:` ou `.equipe`) : site, recherche, partage et chat ne montrent à chacun que ce qu’il peut lire (N95, #58).
+- **Corrections** : instances OpenCode bloquées par des montages absents (B162), envois du miroir refusés par Forgejo (B163), Maven bloqué par le certificat et CI de sécurité sans base Maven ni NuGet (B164).
+
 ## 0.18.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N87 et suivants). Développement assisté.
 - **Modèles de projet** Python, Node et Go : squelette avec un test qui passe et CI comprise ; `forgejo-nouveau-depot <projet> go` (N87, #64).

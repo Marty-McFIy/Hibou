@@ -2177,3 +2177,61 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - La base de failles OSV du bundle ne couvrait que PyPI et npm : `osv-scanner` hors ligne échouait sur un `go.mod`
   (« no offline version of the OSV database »). Base Go ajoutée (`OSV_ECOSYSTEMES`).
   Vérifié : dépôt Go neuf, job `securite` vert après ajout de la base (rouge avant).
+
+## 0.19.0
+
+### N92 — âge maximal par dossier, alerte sur les pages à revoir (#59)
+- L'inventaire vivant (ticket « Pages à revoir » dans hibou-docs) existait depuis 0.12.0 avec un âge unique (`REVUE_MOIS`).
+  Ajouté : un fichier `.revue-mois` (un nombre de mois) dans un dossier de `docs/` vaut pour ce dossier et ses sous-dossiers,
+  et l'en-tête `revue-mois:` d'une page l'emporte. `mois_max()` vérifiée par une assertion au chargement.
+- Alerte Prometheus `PagesARevoir` dès qu'une page est dans le ticket (métrique `hibou_pages_a_revoir`, déjà publiée).
+
+### N93 — espace personnel de fichiers interrogeable par le chat (#57)
+- Open WebUI sait déjà tenir des connaissances privées (visibles de leur seul auteur) et les interroger dans le chat avec « # ».
+  Il manquait la permission : `workspace.knowledge` ouverte à tous, `sharing.public_knowledge` fermée, réglées par l'API à
+  chaque passage (le réglage est gardé en base, la variable d'environnement ne vaudrait que pour une base neuve).
+- Aucun outil ni modèle de plus. À vérifier à l'essai : un compte crée une connaissance, la voit et l'interroge ; un autre ne la voit pas.
+
+### N94 — miroir étendu : Maven, NuGet, Cargo, Go, Debian, RPM ; modèles Java et .NET (#55, #64)
+- `miroir.d` reçoit six listes de plus (`maven-packages.txt`, `nuget-packages.txt`, `cargo-crates.txt`, `go-modules.txt`,
+  `debian-packages.txt`, `rpm-packages.txt`), jamais écrasées. La préparation résout chaque liste avec ses dépendances dans
+  un conteneur de l'écosystème (Maven 3.8.7 et Java 17 comme l'image de l'agent, SDK .NET 8, Rust, Go, Debian, AlmaLinux)
+  et l'import publie dans les registres de Forgejo (Maven, NuGet, Cargo en index « sparse », proxy Go, Debian, RPM).
+- Modèles `modele-java` (Maven, JUnit 5, greffons figés) et `modele-dotnet` (solution, xUnit) sur le schéma de N87 ; leurs
+  greffons et paquets de test sont mis dans le miroir à la préparation. `forgejo-nouveau-depot <projet> java|dotnet`.
+- Image de l'agent et de la CI : Java 17, Maven, .NET 8. Réglages posés pour tous (agent et CI) : `settings.xml` global de
+  Maven, `nuget.config` à la racine, `config.toml` de Cargo, `GOPROXY` vers forge, magasin Java avec l'autorité de Hibou.
+- Alerte `DependanceManquante` : le journal d'accès de Forgejo est lu toutes les 15 minutes, chaque paquet demandé et
+  absent (404) est compté (`hibou_miroir_manquant{type,paquet}`) ; l'alerte dit quoi ajouter à `miroir.d`.
+
+### N95 — pages et sources réservées à une équipe (#58)
+- Une page est réservée par son en-tête (`equipe: rh`) ou par un fichier `.equipe` dans son dossier (ou un parent).
+- Site : pages réservées hors du menu ; le service `hibou-docs-acces` (appelé par Caddy après la connexion) vérifie
+  l'équipe Forgejo de la personne à chaque page et filtre l'index de recherche. Les propriétaires lisent tout.
+- Partage réseau et copie hors ligne : pages réservées retirées (le compte « lecture » voit tout ce qui y est).
+- Chat : une base « Hibou · Documentation · <équipe> » par équipe, lisible par le seul groupe Open WebUI de l'équipe
+  (groupes recopiés de Forgejo à la connexion), rattachée aux modèles qui interrogent la documentation : Open WebUI ne
+  sert à chacun que les bases qu'il a le droit de lire.
+
+### B162 — instances OpenCode qui ne démarrent plus après la mise à jour
+- Les réglages de paquets (N94) montés dans les conteneurs n'existaient pas encore au premier démarrage : Docker crée alors
+  un dossier à leur place, et le montage échoue ensuite. Fichiers posés avant tout démarrage (`paquets_places`).
+
+### B163 — envois Maven, NuGet, Cargo et Go refusés par Forgejo à l'import du miroir
+- Sans type de contenu, Python annonce un formulaire : Forgejo lisait le corps comme tel (400 « EOF », 500 pour Go).
+  Type `application/octet-stream` imposé ; adresse d'envoi NuGet sans barre finale (404 sinon).
+- Un vieux POM que Forgejo ne sait pas lire (entité HTML `&oslash;`, plexus 1.0.4) est laissé de côté avec une ligne au
+  journal, sans compter comme un échec de l'import.
+
+### B164 — CI Java : Maven n'atteignait pas le miroir (PKIX) ; CI de sécurité sans base OSV Maven ni NuGet
+- Le magasin Java était fait à partir du lot de certificats du système : `keytool` n'importe que le premier certificat
+  d'un fichier, l'autorité de Hibou n'y était donc pas. Il est fait maintenant à partir de `hibou-ca.crt`.
+- osv-scanner refuse de finir sans la base de chaque écosystème trouvé : `OSV_ECOSYSTEMES` reçoit Maven, NuGet et crates.io.
+- Modèle .NET : `using Xunit;` explicite (le projet de test ne déclare pas d'espace de noms global).
+- Sur la forge d'essai, le premier import (avant B163) avait laissé 184 jars vides que les imports suivants voyaient
+  « déjà présents » (409) : versions supprimées, « hibou miroir » relancé. Aucune installation publiée n'a eu ce premier import.
+- Alerte : une entrée npm/npm restée dans l'état d'avant le filtre n'est plus publiée.
+- Vérifié sur le banc : PR de `modele-java` et `modele-dotnet` (forgejo-nouveau-depot) vertes, tests et sécurité, hors
+  ligne par le miroir ; `go get github.com/stretchr/testify` et crate serde servis par la forge ; DependanceManquante
+  déclenchée par trois paquets NuGet demandés avant l'import ; N92 : `.revue-mois` à 0 → 3 pages dans le ticket, alerte
+  PagesARevoir ; N93 : la connaissance personnelle d'alice absente de la liste de bob, 401 par son identifiant.

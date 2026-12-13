@@ -46,3 +46,9 @@ l’écran a changé : la liste ci-dessous donne la plus récente de chaque écr
 | Grafana, usage par équipe | [0.15.0/supervision-usage.png](0.15.0/supervision-usage.png) |
 | Grafana, Dev : CI, PR en attente, analyses par dépôt | [0.17.0/supervision-dev.png](0.17.0/supervision-dev.png) |
 | Grafana, évaluation des modèles | [0.9.14/supervision-evaluation.png](0.9.14/supervision-evaluation.png) |
+| Espace de travail, onglet Chat | [0.19.0/espace-chat.png](0.19.0/espace-chat.png) |
+| Espace de travail, onglet Code | [0.19.0/espace-code.png](0.19.0/espace-code.png) |
+| Connaissances personnelles | [0.19.0/chat-connaissances.png](0.19.0/chat-connaissances.png) |
+| Page réservée à une équipe | [0.19.0/docs-page-reservee.png](0.19.0/docs-page-reservee.png) |
+| Paquets du miroir dans Forgejo | [0.19.0/forge-paquets.png](0.19.0/forge-paquets.png) |
+| PR Java, CI hors ligne | [0.19.0/forge-pr-java.png](0.19.0/forge-pr-java.png) |

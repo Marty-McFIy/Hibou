@@ -38,10 +38,13 @@ jobs:
               python3 -m pytest -q; fait=1
             fi
             if [ -f package.json ] && grep -q '"test"' package.json; then npm test; fait=1; fi
-            # 0.18.0 (#64) : Go hors ligne, bibliothèque standard et modules déjà dans le dépôt (vendor/).
-            if [ -f go.mod ]; then GOPROXY=off GOFLAGS=-mod=mod go test ./...; fait=1; fi
+            # 0.18.0 (#64) : Go ; 0.19.0 (#55) : modules par le proxy Go de forge (GOPROXY du runner), hors ligne sinon.
+            if [ -f go.mod ]; then GOPROXY="${GOPROXY:-off}" GOFLAGS=-mod=mod go test ./...; fait=1; fi
+            # 0.19.0 (#64) : Java (Maven) et .NET, dépendances par les miroirs Maven et NuGet de forge.
+            if [ -f pom.xml ]; then mvn -B -q test; fait=1; fi
+            if [ -n "$(find . -maxdepth 2 \( -name '*.sln' -o -name '*.csproj' \) -print -quit)" ]; then dotnet test --nologo -v q; fait=1; fi
           fi
-          [ "$fait" = 1 ] || echo "Aucun test trouvé (dossier tests/, test_*.py, script npm « test », go.mod ou cible make « test »)."
+          [ "$fait" = 1 ] || echo "Aucun test trouvé (dossier tests/, test_*.py, script npm « test », go.mod, pom.xml, projet .NET ou cible make « test »)."
 
   securite:
     # 0.13.0 : secrets oubliés (gitleaks) et dépendances à failles connues (osv-scanner), hors ligne : la base de failles vient

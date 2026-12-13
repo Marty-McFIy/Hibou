@@ -14,6 +14,15 @@ Listes lues dans --src (une entrée par ligne, '#' = commentaire) :
   npm-packages.txt    paquets npm (nom ou nom@version)      -> registre npm de Forgejo
   git-repos.txt       URLs de dépôts git                     -> dépôts Forgejo (créés par l’API, puis push)
   docker-images.txt   images Docker (nom:tag)                -> registre de conteneurs de Forgejo
+  maven-packages.txt  groupId:artifactId:version             -> registre Maven de Forgejo (0.19.0, avec leurs dépendances)
+  nuget-packages.txt  Id ou Id@version                       -> registre NuGet de Forgejo
+  cargo-crates.txt    nom ou nom@version                     -> registre Cargo de Forgejo (index « sparse »)
+  go-modules.txt      module ou module@version               -> proxy Go de Forgejo
+  debian-packages.txt paquets Debian (HIBOU_DEBIAN, bookworm) -> registre Debian de Forgejo
+  rpm-packages.txt    paquets RPM (HIBOU_RPM, almalinux:9)   -> registre RPM de Forgejo
+
+Les squelettes de projet Java et .NET (HIBOU_MODELES/java et dotnet) sont construits à la préparation : leurs greffons
+et paquets de test entrent dans le miroir, donc leur CI passe hors ligne.
 
 --dry-run : affiche ce qui serait fait sans rien exécuter ni télécharger.
 """
@@ -93,11 +102,268 @@ def check_integrity(data, integrity):
         return True
     return base64.b64encode(hashlib.new(algo, data).digest()).decode() == b64
 
+TOUT = {"pypi", "npm", "git", "images", "maven", "nuget", "cargo", "go", "debian", "rpm"}
+
+# --------------------------------------------------------------------------- 0.19.0 (#55) : autres écosystèmes
+def maven_coord(ligne):
+    """« g:a:v » -> (g, a, v) ; None si la ligne n'a pas trois parties."""
+    p = ligne.split(":")
+    return tuple(p) if len(p) == 3 and all(p) else None
+
+def maven_pom(coords):
+    deps = "".join(f"<dependency><groupId>{g}</groupId><artifactId>{a}</artifactId><version>{v}</version></dependency>"
+                   for g, a, v in coords)
+    return ('<?xml version="1.0" encoding="UTF-8"?><project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>'
+            f'<groupId>hibou</groupId><artifactId>miroir</artifactId><version>0</version><packaging>pom</packaging><dependencies>{deps}</dependencies></project>')
+
+def maven_fichiers(m2):
+    """Fichiers d'un dépôt Maven local à publier : jar, pom, module… (ni sommes, ni états de Maven)."""
+    m2 = Path(m2); out = []
+    for f in sorted(m2.rglob("*")):
+        if not f.is_file() or f.name.startswith(("_", "maven-metadata", "resolver-status")):
+            continue
+        if f.suffix in (".sha1", ".md5", ".sha256", ".sha512", ".lastUpdated", ".asc", ".repositories", ".properties") :
+            continue
+        out.append(f.relative_to(m2).as_posix())
+    return out
+
+def nuget_ligne(l):
+    """« Id@version » ou « Id » -> (id, version ou "")."""
+    i, _, v = l.partition("@")
+    return i.strip(), v.strip()
+
+def cargo_publication(entree):
+    """Ligne de l'index de crates.io -> métadonnées de « cargo publish » (format de l'API d'envoi)."""
+    deps = []
+    for d in entree.get("deps", []):
+        nom = d.get("package") or d["name"]
+        deps.append({"name": nom, "version_req": d["req"], "features": d.get("features", []), "optional": d.get("optional", False),
+                     "default_features": d.get("default_features", True), "target": d.get("target"), "kind": d.get("kind", "normal"),
+                     "registry": None, "explicit_name_in_toml": d["name"] if d.get("package") else None})
+    features = {**entree.get("features", {}), **entree.get("features2", {})}
+    return {"name": entree["name"], "vers": entree["vers"], "deps": deps, "features": features, "authors": [],
+            "description": None, "documentation": None, "homepage": None, "readme": None, "readme_file": None,
+            "keywords": [], "categories": [], "license": None, "license_file": None, "repository": None,
+            "badges": {}, "links": entree.get("links"), "rust_version": entree.get("rust_version")}
+
+def cargo_corps(meta, crate):
+    """Corps binaire de l'envoi Cargo : longueur + JSON, longueur + .crate (petit-boutiste, 32 bits)."""
+    j = json.dumps(meta).encode()
+    return len(j).to_bytes(4, "little") + j + len(crate).to_bytes(4, "little") + crate
+
+def index_crates(nom):
+    """Chemin de l'index « sparse » de crates.io pour un nom de crate."""
+    n = nom.lower()
+    if len(n) <= 2:
+        return f"{len(n)}/{n}"
+    if len(n) == 3:
+        return f"3/{n[0]}/{n}"
+    return f"{n[:2]}/{n[2:4]}/{n}"
+
+def go_zips(cache):
+    """Module de cache Go (…/cache/download) -> [(module, version, zip)] ; le chemin encode les majuscules en « !x »."""
+    out = []
+    for z in sorted(Path(cache).rglob("@v/*.zip")):
+        mod = z.parent.parent.relative_to(cache).as_posix()
+        mod = re.sub(r"!([a-z])", lambda m: m.group(1).upper(), mod)
+        out.append((mod, z.stem, z))
+    return out
+
+def go_sans_zip(cache):
+    """Modules dont Go a lu le go.mod sans télécharger le code : leur zip est demandé aussi (sinon le proxy de Forgejo n'a pas le .mod)."""
+    out = []
+    for m in sorted(Path(cache).rglob("@v/*.mod")):
+        if not m.with_suffix(".zip").exists():
+            mod = re.sub(r"!([a-z])", lambda x: x.group(1).upper(), m.parent.parent.relative_to(cache).as_posix())
+            out.append(f"{mod}@{m.stem}")
+    return out
+
+def rendre(script, *dossiers):
+    """Conteneur lancé en root : fichiers rendus à l'utilisateur de la préparation, même en cas d'échec."""
+    return f"( {script} ); s=$?; chown -R {os.getuid()}:{os.getgid()} {' '.join(dossiers)}; exit $s"
+
+def envoi(url, data, user, password, methode="PUT", entetes=None):
+    """Envoi HTTP authentifié -> code HTTP (409 = déjà présent)."""
+    # Type explicite : sans lui, urllib annonce un formulaire et Forgejo lit le corps comme tel (400 « EOF »).
+    h = {"Authorization": "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode(),
+         "Content-Type": "application/octet-stream", **(entetes or {})}
+    req = urllib.request.Request(url, data=data, method=methode, headers=h)
+    try:
+        return urllib.request.urlopen(req, timeout=300).status
+    except urllib.error.HTTPError as x:
+        return x.code
+
+def prepare_autres(src, out, only, dry):
+    dk = docker_cmd()
+    modeles = Path(os.environ.get("HIBOU_MODELES", ""))
+    mav = [c for c in map(maven_coord, read_list(src / "maven-packages.txt")) if c]
+    nug = [nuget_ligne(l) for l in read_list(src / "nuget-packages.txt")]
+    car = read_list(src / "cargo-crates.txt")
+    gom = read_list(src / "go-modules.txt")
+    deb = read_list(src / "debian-packages.txt")
+    rpm = read_list(src / "rpm-packages.txt")
+    log(f"listes : maven={len(mav)} nuget={len(nug)} cargo={len(car)} go={len(gom)} debian={len(deb)} rpm={len(rpm)}")
+
+    if "maven" in only and (mav or (modeles / "java").is_dir()):
+        d = out / "maven"; shutil.rmtree(d, ignore_errors=True); (d / "m2").mkdir(parents=True)
+        work = out / "_maven"; shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
+        if mav:
+            (work / "liste").mkdir(); (work / "liste" / "pom.xml").write_text(maven_pom(mav))
+        if (modeles / "java").is_dir():
+            shutil.copytree(modeles / "java", work / "modele")
+        # Même Maven que l'image de l'agent (Debian bookworm : 3.8.7, Java 17) : mêmes greffons par défaut.
+        script = ("set -e; [ ! -d liste ] || (cd liste && mvn -B -q -Dmaven.repo.local=/m2 dependency:go-offline dependency:copy-dependencies -DoutputDirectory=/tmp/x); "
+                  "[ ! -d modele ] || (cd modele && mvn -B -q -Dmaven.repo.local=/m2 package dependency:go-offline)")
+        run([*dk, "run", "--rm", "-v", f"{work.resolve()}:/w", "-v", f"{(d / 'm2').resolve()}:/m2", "-w", "/w",
+             "maven:3.8.7-eclipse-temurin-17", "sh", "-c", rendre(script, "/w", "/m2")], dry)
+        shutil.rmtree(work, ignore_errors=True)
+        if not dry:
+            log(f"maven : {len(maven_fichiers(d / 'm2'))} fichiers")
+
+    if "nuget" in only and (nug or (modeles / "dotnet").is_dir()):
+        d = out / "nuget"; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True)
+        work = out / "_nuget"; shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
+        if (modeles / "dotnet").is_dir():
+            shutil.copytree(modeles / "dotnet", work / "modele")
+        refs = "".join(f'<PackageReference Include="{i}"' + (f' Version="{v}"' if v else ' Version="*"') + " />" for i, v in nug)
+        (work / "liste").mkdir()
+        (work / "liste" / "liste.csproj").write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup>{refs}</ItemGroup></Project>')
+        script = ("set -e; export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1; dotnet restore liste --packages /cache; "
+                  "[ ! -d modele ] || dotnet restore modele/Projet.sln --packages /cache")
+        cache = work / "cache"; cache.mkdir()
+        run([*dk, "run", "--rm", "-v", f"{work.resolve()}:/w", "-v", f"{cache.resolve()}:/cache", "-w", "/w",
+             "mcr.microsoft.com/dotnet/sdk:8.0", "sh", "-c", rendre(script, "/w", "/cache")], dry)
+        if not dry:
+            for f in cache.rglob("*.nupkg"):
+                shutil.copy2(f, d / f.name.lower())
+            log(f"nuget : {len(list(d.glob('*.nupkg')))} paquets")
+        shutil.rmtree(work, ignore_errors=True)
+
+    if "cargo" in only and car:
+        d = out / "cargo"; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True)
+        work = out / "_cargo"; shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
+        script = ("set -e; cargo new -q --lib /w/liste && cd /w/liste && "
+                  + " && ".join(f"cargo add -q {shlex.quote(c)}" for c in car) + " && cargo fetch -q")
+        run([*dk, "run", "--rm", "-e", "CARGO_HOME=/w/home", "-v", f"{work.resolve()}:/w", "rust:1-slim-bookworm", "sh", "-c", rendre(script, "/w")], dry)
+        if not dry:
+            index = []
+            for c in sorted((work / "home" / "registry" / "cache").rglob("*.crate")):
+                m = re.match(r"^(.+)-(\d+\.\d+\.\d+.*)\.crate$", c.name)
+                if not m:
+                    continue
+                nom, vers = m.groups()
+                lignes = urllib.request.urlopen(f"https://index.crates.io/{index_crates(nom)}", timeout=60).read().decode().splitlines()
+                entree = next((json.loads(l) for l in lignes if json.loads(l)["vers"] == vers), None)
+                if not entree:
+                    sys.exit(f"cargo : {nom} {vers} absent de l'index de crates.io")
+                shutil.copy2(c, d / c.name)
+                index.append({"file": c.name, "meta": cargo_publication(entree)})
+            (d / "index.json").write_text(json.dumps(index, indent=1))
+            log(f"cargo : {len(index)} crates")
+        shutil.rmtree(work, ignore_errors=True)
+
+    if "go" in only and gom:
+        d = out / "go"; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True)
+        work = out / "_go"; shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
+        mods = " ".join(shlex.quote(m if "@" in m else m + "@latest") for m in gom)
+        # Tout le graphe : go get, go mod download, puis le code des modules dont seul le go.mod avait été lu.
+        env = [*dk, "run", "--rm", "-e", "GOMODCACHE=/w/gomod", "-e", "GOFLAGS=-modcacherw", "-e", "GOTOOLCHAIN=local",
+               "-v", f"{work.resolve()}:/w", "golang:1-bookworm", "sh", "-c"]
+        run([*env, rendre(f"set -e; mkdir /w/liste && cd /w/liste && go mod init hibou/miroir 2>/dev/null && go get {mods} && go mod download all", "/w")], dry)
+        if not dry:
+            reste = go_sans_zip(work / "gomod" / "cache" / "download")
+            if reste:
+                run([*env, rendre("cd /w/liste && for m in " + " ".join(shlex.quote(m) for m in reste) + "; do go mod download \"$m\" || true; done", "/w")], dry)
+        if not dry:
+            index = []
+            for mod, vers, z in go_zips(work / "gomod" / "cache" / "download"):
+                f = safe(f"{mod}@{vers}") + ".zip"; shutil.copy2(z, d / f)
+                index.append({"module": mod, "version": vers, "file": f})
+            (d / "index.json").write_text(json.dumps(index, indent=1))
+            log(f"go : {len(index)} modules")
+        shutil.rmtree(work, ignore_errors=True)
+
+    if "debian" in only and deb:
+        dist = os.environ.get("HIBOU_DEBIAN", "bookworm")
+        d = out / "debian" / dist; shutil.rmtree(out / "debian", ignore_errors=True); d.mkdir(parents=True)
+        # Conteneur nu : apt télécharge le paquet et toutes ses dépendances absentes de l'image de base.
+        script = ("set -e; apt-get update -qq && apt-get install -y -qq --download-only --no-install-recommends "
+                  + " ".join(shlex.quote(p) for p in deb) + " && cp /var/cache/apt/archives/*.deb /out/")
+        run([*dk, "run", "--rm", "-v", f"{d.resolve()}:/out", f"debian:{dist}", "sh", "-c", rendre(script, "/out")], dry)
+
+    if "rpm" in only and rpm:
+        image = os.environ.get("HIBOU_RPM", "almalinux:9")
+        d = out / "rpm"; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True)
+        script = ("set -e; dnf -q -y install dnf-plugins-core >/dev/null && dnf -q download --resolve --alldeps --destdir /out "
+                  + " ".join(shlex.quote(p) for p in rpm))
+        run([*dk, "run", "--rm", "-v", f"{d.resolve()}:/out", image, "sh", "-c", rendre(script, "/out")], dry)
+
+def push_autres(d, a, base, only, dry):
+    echecs = 0
+    def compte(nom, codes):
+        nonlocal echecs
+        ok = sum(1 for c in codes if c in (200, 201, 202)); deja = sum(1 for c in codes if c == 409)
+        mauvais = [c for c in codes if c not in (200, 201, 202, 409)]
+        echecs += len(mauvais)
+        log(f"{nom} : {ok} publiés, {deja} déjà présents" + (f", {len(mauvais)} ÉCHEC(S) (HTTP {sorted(set(mauvais))})" if mauvais else ""))
+    pk = f"{base}/api/packages/{a.owner}"
+    if "maven" in only and (d / "maven" / "m2").is_dir():
+        fichiers = maven_fichiers(d / "maven" / "m2")
+        # pom avant jar : Forgejo rattache le fichier à la version créée par le premier envoi.
+        fichiers.sort(key=lambda f: (f.rsplit("/", 1)[0], not f.endswith(".pom"), f))
+        codes = []
+        for f in fichiers:
+            c = 0 if dry else envoi(f"{pk}/maven/{f}", (d / "maven" / "m2" / f).read_bytes(), a.user, a.password)
+            if c == 400 and f.endswith(".pom"):
+                # Vieux POM que Forgejo ne sait pas lire (entité HTML, ex. plexus 1.0.4) : laissé de côté, sans bloquer l'import.
+                log(f"maven ignoré {f} : POM refusé par Forgejo (XML non standard)"); continue
+            if c not in (200, 201, 409, 0): log(f"maven ÉCHEC {f} : HTTP {c}")
+            codes.append(c or 201)
+        compte("maven", codes)
+    if "nuget" in only and (d / "nuget").is_dir():
+        codes = []
+        for f in sorted((d / "nuget").glob("*.nupkg")):
+            c = 0 if dry else envoi(f"{pk}/nuget", f.read_bytes(), a.user, a.password)
+            if c not in (200, 201, 409, 0): log(f"nuget ÉCHEC {f.name} : HTTP {c}")
+            codes.append(c or 201)
+        compte("nuget", codes)
+    if "cargo" in only and (d / "cargo" / "index.json").is_file():
+        codes = []
+        for e in json.loads((d / "cargo" / "index.json").read_text()):
+            corps = cargo_corps(e["meta"], (d / "cargo" / e["file"]).read_bytes())
+            c = 0 if dry else envoi(f"{pk}/cargo/api/v1/crates/new", corps, a.user, a.password)
+            if c not in (200, 201, 409, 0): log(f"cargo ÉCHEC {e['file']} : HTTP {c}")
+            codes.append(c or 201)
+        compte("cargo", codes)
+    if "go" in only and (d / "go" / "index.json").is_file():
+        codes = []
+        for e in json.loads((d / "go" / "index.json").read_text()):
+            c = 0 if dry else envoi(f"{pk}/go/upload", (d / "go" / e["file"]).read_bytes(), a.user, a.password)
+            if c not in (200, 201, 409, 0): log(f"go ÉCHEC {e['module']}@{e['version']} : HTTP {c}")
+            codes.append(c or 201)
+        compte("go", codes)
+    if "debian" in only and (d / "debian").is_dir():
+        codes = []
+        for dist in sorted(p for p in (d / "debian").iterdir() if p.is_dir()):
+            for f in sorted(dist.glob("*.deb")):
+                c = 0 if dry else envoi(f"{pk}/debian/pool/{dist.name}/main/upload", f.read_bytes(), a.user, a.password)
+                if c not in (200, 201, 409, 0): log(f"debian ÉCHEC {f.name} : HTTP {c}")
+                codes.append(c or 201)
+        compte("debian", codes)
+    if "rpm" in only and (d / "rpm").is_dir():
+        codes = []
+        for f in sorted((d / "rpm").glob("*.rpm")):
+            c = 0 if dry else envoi(f"{pk}/rpm/upload", f.read_bytes(), a.user, a.password)
+            if c not in (200, 201, 409, 0): log(f"rpm ÉCHEC {f.name} : HTTP {c}")
+            codes.append(c or 201)
+        compte("rpm", codes)
+    return echecs
+
 # --------------------------------------------------------------------------- prepare
 def prepare(a):
     src, out, dry = Path(a.src), Path(a.out), a.dry_run
     out.mkdir(parents=True, exist_ok=True)
-    only = set(a.only.split(",")) if a.only else {"pypi", "npm", "git", "images"}
+    only = set(a.only.split(",")) if a.only else TOUT
 
     reqs = read_list(src / "requirements.txt")
     npms = read_list(src / "npm-packages.txt")
@@ -163,6 +429,7 @@ def prepare(a):
             index.append({"image": img, "file": f"images/{f.name}"})
         if not dry:
             (d / "index.json").write_text(json.dumps(index, indent=1))
+    prepare_autres(src, out, only, dry)
     log("préparation terminée")
 
 # --------------------------------------------------------------------------- push
@@ -183,7 +450,7 @@ def push(a):
     d, dry = Path(a.dir), a.dry_run
     SECRETS.update({a.password, a.token})
     base = a.url.rstrip("/")
-    only = set(a.only.split(",")) if a.only else {"pypi", "npm", "git", "images"}
+    only = set(a.only.split(",")) if a.only else TOUT
     host_port = re.sub(r"^https?://", "", base)
     registry = a.registry or host_port
 
@@ -276,6 +543,7 @@ def push(a):
             run([*dk, "tag", e["image"], ref], dry)
             run([*dk, "push", ref], dry)
             log(f"image publiée : {ref}")
+    echecs += push_autres(d, a, base, only, dry)
     if echecs:
         log(f"import terminé avec {echecs} échec(s)"); sys.exit(2)
     log("import terminé")

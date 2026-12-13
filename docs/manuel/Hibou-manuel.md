@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.17.0"
+version: "0.19.0"
 date: "13/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.17.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.19.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.17.0.tar.gz.sha256
-tar xzf hibou-0.17.0.tar.gz && cd hibou-0.17.0
+sha256sum -c hibou-0.19.0.tar.gz.sha256
+tar xzf hibou-0.19.0.tar.gz && cd hibou-0.19.0
 ./hibou autotest
 ```
 
@@ -394,6 +394,13 @@ dans la branche principale de tous les dépôts et dans les tickets de Forgejo, 
 
 ![Question sur le code : Hibou donne le dépôt, le fichier et le lien](../captures/0.13.0/chat-recherche-code.png)
 
+## Tes propres fichiers
+
+Dans **Espace de travail → Connaissances**, le bouton **Créer** ouvre une base à toi : dépose-y tes fichiers (PDF, Word,
+notes). Elle n’est visible que de toi. Dans le chat, tape `#` puis son nom pour que Hibou réponde à partir de ces fichiers.
+
+![Les connaissances d’une personne : ses notes, à côté des bases communes en lecture seule](../captures/0.19.0/chat-connaissances.png)
+
 ## Rédiger et exporter
 
 Demande le document en commençant par ce que tu veux : « Rédige une procédure pour… », « Écris une fiche technique sur… ».
@@ -526,10 +533,23 @@ revue: 2027-06-30        # date de la prochaine relecture
 ```
 
 Un ticket unique **« Pages à revoir »** dans `hibou-docs` liste chaque nuit les pages dont la date de revue est passée,
-celles qui n’ont pas bougé depuis douze mois (sans date de revue), celles dont le code source a changé, celles dont le dépôt
+celles qui n’ont pas bougé depuis douze mois (sans date de revue ; voir l’âge maximal ci-dessous), celles dont le code source a changé, celles dont le dépôt
 a été supprimé et celles citées dans des réponses notées 👎 du chat ; les responsables y sont assignés. Il se ferme seul quand la liste est vide. Le nombre de pages à revoir
 est aussi dans Grafana (`hibou_pages_a_revoir`). Pour voir la liste sans rien changer :
 `sudo hibou-inventaire --essai` sur forge.
+
+**Âge maximal.** Un fichier `.revue-mois` (un nombre de mois) posé dans un dossier de `docs/` vaut pour ce dossier et ses
+sous-dossiers ; l’en-tête `revue-mois: 6` d’une page l’emporte. Sans rien, c’est douze mois. Dès qu’une page est dans le
+ticket, l’alerte **PagesARevoir** prévient les administrateurs.
+
+### Pages réservées à une équipe
+
+Une page dont l’en-tête porte `equipe: rh`, ou tout un dossier qui contient un fichier `.equipe` (une équipe Forgejo par
+ligne), n’est lisible que par les membres de ces équipes et par les administrateurs. Le site renvoie « accès refusé » aux
+autres, la recherche du site ne leur propose pas la page, elle n’est pas copiée sur le partage hors ligne, et le chat ne
+s’en sert que pour les membres (une base de connaissances par équipe, « Hibou · Documentation · rh »).
+
+![Page réservée à l’équipe rh, vue par un de ses membres](../captures/0.19.0/docs-page-reservee.png)
 
 ### Gabarits
 
@@ -566,7 +586,12 @@ chaque publication. SMB3 seulement, réseaux privés seulement (`HIBOU_PARTAGE_R
 
 # 9. Développer avec l’agent
 
-Ouvre `https://code.<domaine>` (équipe `dev`) : tu arrives sur **ta** instance OpenCode. Ouvre le dossier
+Ouvre `https://accueil.<domaine>/espace/` : une seule page, deux onglets **Chat** et **Code**, une seule connexion Forgejo.
+L’onglet Code (équipe `dev`) est **ta** instance OpenCode, aussi joignable par `https://code.<domaine>`.
+
+![L’espace de travail : onglets Chat et Code dans la même page](../captures/0.19.0/espace-chat.png)
+
+![L’onglet Code : ton instance OpenCode](../captures/0.19.0/espace-code.png) Ouvre le dossier
 `/workspace`, crée une session et décris ce que tu veux.
 
 L’agent lit ses consignes (hors ligne, miroir, règles de Forgejo), puis :
@@ -580,10 +605,19 @@ L’agent lit ses consignes (hors ligne, miroir, règles de Forgejo), puis :
 Garde-fous : pas de push direct sur `main`, conteneur sans droits root, refus d’office de `sudo`, `apt` ou de
 l’affichage des secrets ; les autres commandes te sont soumises avant de s’exécuter.
 
+**Nouveau projet.** `forgejo-nouveau-depot <projet> <langage>` crée le dépôt depuis un modèle prêt à l’emploi, avec un
+test qui passe et la CI : `python`, `node`, `go`, `java` (Maven, JUnit 5) ou `dotnet` (solution .NET 8, xUnit).
+
+**Dans ton éditeur.** L’installateur de ton dépôt `poste-opencode` ajoute **Continue** à VS Code et JetBrains : chat et
+complétion en ligne par Hibou · Code. Dans le terminal, `/remote` reprend la conversation en cours dans la page web de ton
+espace, sur le même dépôt.
+
 ## Confier un ticket à l’agent
 
 Sans ouvrir OpenCode : pose l’étiquette **`hibou`** sur un ticket. Dans les 2 minutes, l’agent le prend
-(étiquette `hibou-en-cours`), travaille dans une instance à part et ouvre la pull request liée au ticket ; le ticket passe
+(étiquette `hibou-en-cours`), travaille dans une instance à part. Si la demande est floue, il pose ses questions dans le
+ticket (étiquette `hibou-questions`) et attend : réponds, puis remets l’étiquette `hibou`. Il corrige sa pull request jusqu’à
+une CI verte avant de la soumettre à la relecture. Il ouvre la pull request liée au ticket ; le ticket passe
 en `hibou-fait`, avec un commentaire qui donne le lien et la durée, ou en `hibou-echec` avec la raison. Seule l’équipe `dev`
 (ou un administrateur) peut confier un ticket : une étiquette posée par quelqu’un d’autre est retirée, avec un commentaire.
 
@@ -591,14 +625,14 @@ en `hibou-fait`, avec un commentaire qui donne le lien et la durée, ou en `hibo
 
 Un projet créé par l’agent (ou dans Forgejo depuis le dépôt modèle `modele-projet`) lance ses tests à chaque pull request,
 sur le runner `hibou-ci` : `make test` s’il y a une cible `test`, sinon pytest (dossier `tests/`, fichiers `test_*.py` ou
-`*_test.py`) et `npm test`. Les dépendances viennent du miroir. Le relecteur commence son avis par le résultat
+`*_test.py`), `npm test`, `go test`, `mvn test` et `dotnet test`. Les dépendances viennent du miroir. Le relecteur commence son avis par le résultat
 (« **Tests** : tests réussis » ou « tests en échec ») et, en cas d’échec, par la cause probable tirée du journal des tests.
 
 Le relecteur donne ensuite un **résumé** de la pull request, puis ses remarques **en commentaires sur les lignes concernées**,
 chacune avec sa gravité (bloquant, important, mineur). Un push pendant une relecture est relu juste après.
 
 Un second job, **`securite`**, tourne sans Internet : `gitleaks` cherche les secrets oubliés (jetons, mots de passe, clés,
-masqués dans le journal) et `osv-scanner` les dépendances qui ont des failles connues, d’après la base de failles PyPI et npm
+masqués dans le journal) et `osv-scanner` les dépendances qui ont des failles connues, d’après la base de failles PyPI, npm, Go, Maven, NuGet et crates.io
 apportée par le bundle (alerte si elle a plus de 60 jours : refais `telecharger` puis `mettre-a-jour forge`). L’agent lance
 aussi `gitleaks` avant d’ouvrir sa pull request.
 
@@ -627,8 +661,14 @@ Les éditeurs s’y branchent avec ta clé personnelle, à l’adresse `https://
 
 ## Miroir
 
-Les dépôts pip, npm, git et les images Docker du miroir sont publiés dans Forgejo. Un paquet absent : ajoute-le aux
-listes du miroir, puis `telecharger` et `mettre-a-jour forge`.
+Les dépôts pip, npm, Maven, NuGet, Cargo, Go, Debian, RPM, git et les images Docker du miroir sont publiés dans Forgejo ;
+l’agent et la CI sont déjà réglés pour s’en servir. Un paquet absent : ajoute-le aux listes de `miroir.d/`
+(`maven-packages.txt`, `nuget-packages.txt`…), puis `telecharger` et `mettre-a-jour forge`. Quand quelqu’un demande un
+paquet que le miroir n’a pas, l’alerte **DependanceManquante** le nomme dans Grafana.
+
+![Les paquets du miroir dans Forgejo](../captures/0.19.0/forge-paquets.png)
+
+![Pull request d’un projet Java : tests et sécurité passés hors ligne par le miroir](../captures/0.19.0/forge-pr-java.png)
 
 # Partie C — Exploitation {.partie}
 

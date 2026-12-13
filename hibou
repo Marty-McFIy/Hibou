@@ -5295,6 +5295,7 @@ EOF
   conformite_installer "$b"
   minuterie resume hibou-semaine resume_hebdo
   minuterie sauvegarde hibou-sauvegarde-forgejo sauvegarde_forgejo
+  paquets_places
   demarrer /srv/forgejo
   chown -R 1000:1000 /srv/forgejo/data/gitea/public
   service_certificats
@@ -7695,6 +7696,18 @@ EOF
     'command -v keytool >/dev/null || exit 0; c=$(readlink -f "$(command -v java)" | sed "s#/bin/java##")/lib/security/cacerts; cp "$c" /d/java-cacerts && chmod 644 /d/java-cacerts && keytool -importcert -noprompt -alias hibou -file /ca.crt -keystore /d/java-cacerts -storepass changeit >/dev/null' \
     || note "Magasin de certificats Java non préparé : Maven n'atteindra pas le miroir."
   chown -R 1000:1000 "$d"
+}
+paquets_places() {  # fichiers montés dans les conteneurs : présents avant tout démarrage (Docker créerait un dossier à leur place)
+  local d f
+  for d in /srv/hibou/paquets-dev /srv/hibou/paquets-ci; do
+    install -d -m 755 "$d"
+    for f in settings.xml NuGet.Config cargo.toml; do
+      [[ ! -d "$d/$f" ]] || rm -rf "${d:?}/$f"
+      [[ -e "$d/$f" ]] && continue
+      case $f in settings.xml) echo '<settings/>' ;; NuGet.Config) echo '<configuration/>' ;; *) echo '# réglages écrits par « hibou configurer »' ;; esac > "$d/$f"
+      chown 1000:1000 "$d/$f"
+    done
+  done
 }
 paquets_dev() {  # 0.19.0 (#55) : Go, Maven, NuGet et Cargo de l'agent par le miroir de forge, avec le jeton de hibou-dev
   [[ -f /srv/hibou/opencode.env ]] || return 0

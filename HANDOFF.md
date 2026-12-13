@@ -311,6 +311,6 @@ VM). (2) existe déjà (vzdump nocturne sur HIBOU_STOCKAGE_SAUVEGARDE, 7 jours e
 (3) aussi pour forge (haute-disponibilite, restaurer, reconstruire ; doc et dev se réinstallent depuis le bundle sur n'importe
 quel nœud), (4) est couvert par le bundle partagé N78 avec B159.
 
-### Consigne du propriétaire (13/12) : banc jamais allumé pour rien
-Le banc ne reste jamais allumé sans travail. Dès qu'on attend une réponse du propriétaire ou qu'il n'y a plus rien à faire :
-pousser le travail, mettre HANDOFF à jour, arrêter proprement les VM du banc, puis éteindre l'hôte Proxmox du banc (jamais la prod).
+### Consigne du propriétaire (13/12) : environnement d’essai jamais allumé pour rien
+L’environnement d’essai ne reste jamais allumé sans travail. Dès qu'on attend une réponse du propriétaire ou qu'il n'y a plus rien à faire :
+pousser le travail, mettre HANDOFF à jour, arrêter proprement ses VM, puis éteindre son hôte Proxmox (jamais la production).

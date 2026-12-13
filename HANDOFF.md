@@ -293,5 +293,5 @@ restauration mensuel visible dans le diagnostic ; (3) `hibou reprendre <vm> <nœ
 (4) réglages Hibou dans l'espace partagé du cluster, comme le bundle.
 
 ### Consigne du propriétaire (13/12) : versions à la chaîne
-Quand plusieurs versions sont publiées à la suite, ne refaire les tâches récurrentes (PDF du manuel, captures du GitHub,
-etc.) que pour la dernière de la série : les intermédiaires seraient écrasées.
+Quand plusieurs versions sont publiées à la suite, ne refaire aucune tâche récurrente (PDF du manuel, captures, README, site, démos,
+et toute tâche du même genre) que pour la dernière de la série : les intermédiaires seraient écrasées.

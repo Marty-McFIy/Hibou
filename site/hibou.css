@@ -7,9 +7,13 @@
 .md-header, .md-tabs { background: var(--nuit); }
 
 /* Vitrine (site/accueil.html) */
-.hb-hero { background: var(--nuit); color: #E9E4D8; text-align: center; padding: 3.5rem 1rem 3rem; }
+.hb-hero { background: radial-gradient(60rem 30rem at 50% -10%, #2B2618 0%, transparent 60%), linear-gradient(#0F1420, #131A29);
+  color: #E9E4D8; text-align: center; padding: 4.5rem 1rem 0; overflow: hidden; }
+.hb-surtitre { font-size: .75rem; letter-spacing: .18em; text-transform: uppercase; color: var(--ambre); margin: 0 0 .4rem; }
+.hb-hero-capture { display: block; width: min(64rem, 100%); margin: 2.5rem auto 0; border-radius: .9rem .9rem 0 0;
+  border: 1px solid #2F3B52; border-bottom: 0; box-shadow: 0 -10px 60px #F2B54422, 0 20px 60px #0008; }
 .hb-hero h1 { margin: 0 0 1rem; } .hb-hero h1 img { height: 6rem; width: auto; }
-.hb-slogan { font-family: var(--font-titre); font-weight: 600; font-size: 1.6rem; color: #E9E4D8; margin: .3rem 0; }
+.hb-slogan { font-family: var(--font-titre); font-weight: 600; font-size: clamp(1.6rem, 4vw, 2.6rem); line-height: 1.15; color: #E9E4D8; margin: .3rem 0; }
 .hb-sous { max-width: 38rem; margin: .6rem auto 1.6rem; color: #B9BFCC; }
 .hb-hero .md-button { margin: .3rem; border-radius: .5rem; color: #E9E4D8; border-color: #5A6680; }
 .hb-hero .md-button--primary { background: var(--ambre); border-color: var(--ambre); color: var(--nuit);
@@ -24,7 +28,17 @@ a.hb-carte:focus-visible { outline: 2px solid var(--anneau-focus); outline-offse
 .hb-ligne { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.5rem; align-items: center; }
 .hb-inverse > img { order: -1; }
 .hb-ligne img, .hb-galerie img { border-radius: .6rem; box-shadow: var(--relief-2); width: 100%; }
-.hb-galerie { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem; }
+.hb-galerie { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 1rem; }
 .hb-galerie figure { margin: 0; } .hb-galerie img { height: 14rem; object-fit: cover; object-position: top; }
 @media (max-width: 45em) { .hb-ligne { grid-template-columns: 1fr; } .hb-inverse > img { order: 0; } }
 @media (prefers-reduced-motion: reduce) { .hb-cartes > * { transition: none; } }
+
+/* Installation en trois étapes */
+.hb-etapes { list-style: none; counter-reset: etape; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; padding: 0; margin: 1.5rem 0 !important; }
+.hb-etapes li { counter-increment: etape; background: var(--surface); border: 1px solid var(--filet); border-radius: .75rem; padding: .4rem 1.1rem 1rem; margin: 0 !important; }
+.hb-etapes li::before { content: counter(etape); display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; margin-top: .8rem;
+  border-radius: 50%; background: var(--ambre); color: var(--nuit); font-weight: 700; }
+.hb-etapes h3 { margin: .6rem 0 .3rem !important; }
+.hb-etapes pre { margin: .4rem 0; }
+.md-typeset h2 { margin-top: 2.6rem; }
+@media (max-width: 45em) { .hb-hero { padding-top: 2.5rem; } .hb-surtitre { letter-spacing: .08em; font-size: .62rem; } .hb-hero h1 img { height: 4rem; } .hb-galerie { grid-template-columns: 1fr; } }

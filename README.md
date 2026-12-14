@@ -10,8 +10,6 @@
     <a href="https://github.com/Marty-McFIy/Hibou/releases/latest"><img src="https://img.shields.io/github/v/release/Marty-McFIy/Hibou?label=version&color=F2B544" alt="Dernière version"></a>
     <a href="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml"><img src="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml/badge.svg" alt="Contrôles"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52" alt="Licence MIT"></a>
-    <img src="https://img.shields.io/badge/Proxmox%20VE-9-0F1420" alt="Proxmox VE 9">
-    <img src="https://img.shields.io/badge/GPU-4%20%C3%A0%20128%20Go-5CC8B8" alt="De 4 à 128 Go de mémoire vidéo">
     <img src="https://img.shields.io/badge/r%C3%A9seau-hors%20ligne-8A93A6" alt="Hors ligne">
   </p>
   <p>
@@ -42,75 +40,66 @@ The interface and the documentation are in French; the [features list](docs/FONC
 </details>
 
 <p align="center">
-  <img src="docs/captures/0.11.0/demo-chat.webp" width="80%" alt="Démonstration : une question dans le chat, la réponse s’écrit en citant la procédure de la documentation, puis les boutons d’export et les suites proposées">
-</p>
-
-<p align="center">
-  <img src="docs/captures/0.11.0/chat-securite.png" width="49%" alt="Le chat répond à partir des guides de l’ANSSI, en citant ses sources">
-  <img src="docs/captures/0.9.14/forge-pull-request.png" width="49%" alt="Pull request de documentation avec l’avis ligne par ligne du relecteur Hibou">
-</p>
-<p align="center">
-  <img src="docs/captures/0.9.12/opencode.png" width="49%" alt="L’agent de code crée le dépôt, écrit le module et ses tests, puis ouvre la pull request">
-  <img src="docs/captures/0.9.14/supervision-llm.png" width="49%" alt="Supervision : file d’attente, contexte et vitesse des modèles en direct">
+  <img src="docs/captures/0.23.0/chat-sources.png" width="900" alt="Le chat répond à une question d’exploitation en citant la procédure exacte de la documentation">
 </p>
 
 ## Pourquoi Hibou
 
-Une équipe qui documente et qui code mérite une IA utile, sans confier ses procédures, son code ni ses incidents à un service
-extérieur. Hibou l’installe chez toi, sur tes serveurs, et la laisse là.
+<table>
+<tr>
+<td width="50%" valign="top"><b>Rien ne sort</b><br>Les VM Hibou n’ont aucune passerelle vers Internet. Tout entre par un bundle signé, aux versions figées.</td>
+<td width="50%" valign="top"><b>Un seul script</b><br><code>hibou</code> prépare, installe, met à jour, vérifie et revient en arrière.</td>
+</tr>
+<tr>
+<td valign="top"><b>De 4 à 128 Go de mémoire vidéo</b><br>Le menu choisit les modèles qui tiennent sur tes cartes.</td>
+<td valign="top"><b>Une personne décide</b><br>Tout ce qu’écrit une IA passe par une pull request relue.</td>
+</tr>
+</table>
 
-- **Rien ne sort.** Les VM Hibou n’ont aucune passerelle vers Internet. Tout entre par un bundle préparé sur une machine
-  connectée, vérifié par empreintes, aux versions figées : tu sais exactement ce qui tourne.
-- **Un seul script, du premier jour aux mises à jour.** `hibou` prépare le bundle, crée les VM sur Proxmox, installe, met à
-  jour, vérifie et évalue. Pas de chaîne d’outils à assembler.
-- **Tes cartes, de 4 à 128 Go de mémoire vidéo.** Le menu choisit les modèles qui tiennent sur ce que tu as : une carte ou
-  plusieurs, une IA ou les deux.
-- **Les IA proposent, une personne décide.** Chaque document et chaque ligne de code passent par une pull request relue ;
-  `main` est protégée partout.
+## En images
 
-## Fonctionnalités
+<table>
+<tr>
+<td width="50%"><img src="docs/captures/0.23.0/chat-procedure.png" width="440" alt="Procédure rédigée sur son gabarit, avec les boutons d’export"><br><sub><b>Rédiger</b> : procédures, fiches, guides, exportés en Word, PDF, PowerPoint ou Excel.</sub></td>
+<td width="50%"><img src="docs/captures/0.23.0/forge-pull-request.png" width="440" alt="Pull request avec l’avis du relecteur Hibou"><br><sub><b>Relire</b> : chaque pull request reçoit l’avis du relecteur ; une personne fusionne.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/captures/0.23.0/opencode.png" width="440" alt="L’agent de code crée le dépôt, écrit le module et ses tests, puis ouvre la pull request"><br><sub><b>Coder</b> : un agent par développeur, du ticket à la pull request.</sub></td>
+<td><img src="docs/captures/0.23.0/supervision-llm.png" width="440" alt="Supervision des modèles en direct"><br><sub><b>Superviser</b> : file d’attente, contexte et vitesse des modèles en direct.</sub></td>
+</tr>
+</table>
 
-Ce que l’équipe gagne au quotidien : des documents rédigés au bon format en quelques minutes, des réponses qui citent leurs
-sources, un agent de code qui livre par pull request, et une plateforme qui se surveille elle-même.
+<details>
+<summary><b>Toutes les fonctionnalités</b></summary>
 
 | | |
 | --- | --- |
-| **IA de documentation**<br>`chat.<domaine>`<br>Écrire moins, documenter plus | Rédaction guidée (procédure, fiche technique, guide, architecture, décision) ou ton propre gabarit, schémas Mermaid rendus en images, export Word, PDF, PowerPoint et Excel (styles au choix, modèle ou charte graphique de ton entreprise déposée en .zip), archives .zip lues dans la conversation, publication dans Forgejo par pull request, réponses sourcées sur la documentation validée, base de sécurité en option (ANSSI, CERT-FR, CNIL, NIST, OWASP, textes européens et tes textes de référence) |
-| **IA de développement**<br>`code.<domaine>`<br>Du ticket à la pull request | « Hibou · Code » dans le chat, et une instance OpenCode par développeur, hors ligne (pip et npm par le miroir) : elle crée le dépôt, commite et ouvre la pull request, qui fusionne seule dès qu’une personne l’approuve ; OpenCode s’installe sur Windows et Linux depuis un paquet personnel dans Forgejo (clé et certificat compris) ; autocomplétion pour les éditeurs ; dans le chat, « Documente le dépôt X » rédige la fiche technique et l’architecture d’un projet d’après son code |
-| **Forge**<br>Tout le travail au même endroit | Forgejo (dépôts, paquets, Actions), relecture automatique de chaque pull request, site de documentation, connexion unique (Active Directory possible), comptes créés un par un ou par fichier, file de priorité par personne |
-| **Exploitation**<br>Une plateforme qui se surveille | Supervision Grafana et alertes, évaluation hebdomadaire des modèles, sauvegarde nocturne, diagnostic et essai de bout en bout en une commande, rotation des secrets, composants à cocher, instantané avant chaque mise à jour et retour en une commande (`hibou revenir`) |
+| **IA de documentation** | Rédaction guidée ou sur ton gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel à ta charte, réponses sourcées sur la documentation validée, boutons Relire et Traduire, publication par pull request, base de sécurité en option (ANSSI, CERT-FR, CNIL, NIST, OWASP) |
+| **IA de développement** | « Hibou · Code » dans le chat, un agent OpenCode par développeur (Windows et Linux), autocomplétion, « Documente le dépôt X » |
+| **Forge** | Forgejo (dépôts, paquets, Actions), relecture automatique, site de documentation, connexion unique (Active Directory possible), file de priorité par personne |
+| **Exploitation** | Grafana et alertes, évaluation hebdomadaire, sauvegarde nocturne, Hibou de nuit, diagnostic et essai en une commande, rotation des secrets, retour arrière (`hibou revenir`) |
 
 Liste complète, avec l’état de validation de chaque point : [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md).
 
+</details>
+
 <p align="center">
-  <a href="docs/images/architecture.png"><img src="docs/images/architecture.png" width="100%" alt="Architecture : machine connectée, bundle, VM forge, VM doc et VM dev"></a>
-  <br><sub>Clique sur le schéma pour l’ouvrir en grand. Source vectorielle : <a href="docs/images/architecture.svg">architecture.svg</a>.</sub>
+  <a href="docs/images/architecture.svg"><img src="docs/images/architecture.svg" width="900" alt="Architecture : machine connectée, bundle signé, VM forge, VM doc et VM dev dans un réseau isolé"></a>
 </p>
-
-## En bref
-
-| | Hibou | Assembler soi-même |
-| --- | --- | --- |
-| Installation | Un script, un bundle signé | Une dizaine de projets à intégrer |
-| Réseau | Sans Internet, de bout en bout | Souvent des appels sortants à neutraliser |
-| Pour l’utilisateur | Deux choix : « Hibou » et « Hibou · Code » | Un modèle par usage, à choisir |
-| Mises à jour | Bundle différentiel, instantané et retour arrière | À la main |
-| Contrôle | Chaque changement d’une IA passe par une pull request | À organiser |
 
 ## Démarrage rapide
 
-Une archive signée, une commande, et la plateforme est en place.
+**1. Télécharger.** La [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) : l’archive `hibou-<version>.tar.gz`
+contient tout, avec son empreinte et sa signature.
 
-Télécharge la [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) : l’archive `hibou-<version>.tar.gz`
-contient tout (script, miroir, charte, amorces), avec son empreinte et sa signature ([vérifier une version](docs/signature.md)).
+**2. Vérifier** ([détail](docs/signature.md)).
 
 ```shell
 sha256sum -c hibou-<version>.tar.gz.sha256
 tar xzf hibou-<version>.tar.gz && cd hibou-<version>
 ```
 
-**Hôte Proxmox connecté à Internet** : une commande prépare le bundle dans une VM temporaire et installe tout
-(les VM Hibou, elles, restent sans Internet).
+**3. Installer** sur l’hôte Proxmox (les VM Hibou, elles, restent sans Internet).
 
 ```shell
 sudo ./hibou en-ligne /var/lib/hibou/bundle
@@ -176,7 +165,8 @@ de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l�
 
 ## Commandes
 
-Au quotidien, une poignée de commandes suffit ; chacune dit ce qu’elle fait et ce qu’il reste à faire.
+<details>
+<summary><b>Les commandes du quotidien</b></summary>
 
 | Commande | Où | Rôle |
 | --- | --- | --- |
@@ -188,6 +178,8 @@ Au quotidien, une poignée de commandes suffit ; chacune dit ce qu’elle fait e
 | `hibou evaluer tout` | forge | Note les modèles ; scores dans Grafana |
 | `hibou miroir` | forge | Republie le miroir pip, npm, git et images |
 | `hibou configurer` | forge | Rejoue comptes, dépôts et connexion unique |
+
+</details>
 
 `./hibou aide` liste toutes les commandes.
 

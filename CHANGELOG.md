@@ -3,6 +3,11 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.23.0 — en cours
+- **Refonte du dépôt et du site** : README épuré, page d’accueil du site en vitrine (installation en trois étapes, mode sombre automatique), schéma d’architecture redessiné en SVG.
+- **Captures** refaites en 3200 × 2000 (PNG sans perte), anciennes captures retirées.
+- **CI** : les contrôles tournent aussi sur les branches de version (N123).
+
 ## 0.22.0 — 14/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N103 et suivants). Exploitation et confort.
 - **Hibou de nuit, palier 2** : actions sûres faites seul, permises une à une (relance d’un conteneur ou d’une tâche, nettoyage du disque de forge, sauvegarde ratée), journal d’audit et section dans le rapport (N105, #69).

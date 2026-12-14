@@ -10,10 +10,10 @@ d'actions, demandes signées par la page et vérifiées par l'hôte, journal et 
 demande « diagnostic » exécutée par l'hôte et rendue dans la page, signature fausse et action hors liste refusées,
 accès anonyme renvoyé à la connexion.
 
-Reste pour 0.20.0 :
-1. Essai navigateur de la page (compte administrateur) : formulaires, historique, « comptes-ajouter » (mot de passe
-   masqué partout), « composants ».
-2. Essai complet (`hibou essai`) après mise à jour doc et dev ; manuel, captures, note de version, puis publication.
+Fait ensuite : essai navigateur (administrateur : page et action réussie ; autre compte : « Accès réservé »), deux
+défauts corrigés (en-têtes de connexion retirés par Caddy, appel des commandes), #73 (N101), essai complet 26/26.
+
+Reste pour 0.20.0 : manuel, captures, note de version, version 0.20.0, puis publication sur demande de Jérémy.
 Ensuite #68 (Hibou de nuit) en 0.21.0, branche `developpement-0.21.0` déjà amorcée.
 
 ## 0.15.0 en cours (mise à jour du 10/12/2026, fin de soirée)

@@ -11,7 +11,10 @@ ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
 # « hibou partager-bundle ». Sans lui, le bundle est le dossier du script, comme avant.
 BUNDLE="$ICI_HIBOU"
-if _p=$(cat /etc/pve/hibou-bundle 2>/dev/null) && [[ -n "$_p" && -f "$_p/config.env" ]]; then
+# 0.22.0 : sur l’hôte qui exporte le bundle en NFS (« hibou partage »), sa copie locale, en écriture, passe avant le partage.
+if _p=$(cat /etc/hibou/bundle-local 2>/dev/null) && [[ -n "$_p" && -f "$_p/config.env" ]]; then
+  BUNDLE="$_p"
+elif _p=$(cat /etc/pve/hibou-bundle 2>/dev/null) && [[ -n "$_p" && -f "$_p/config.env" ]]; then
   BUNDLE="$_p"
   [[ "$_p" == "$ICI_HIBOU" || ! -f "$ICI_HIBOU/secrets.chiffre" ]] || cmp -s "$_p/secrets.chiffre" "$ICI_HIBOU/secrets.chiffre" \
     || echo "Attention : la copie locale $ICI_HIBOU diffère du bundle partagé $_p, qui sert par défaut." >&2
@@ -12142,7 +12145,10 @@ partage() {
       pvesm add nfs hibou-bundle --server "$ip" --export "$PARTAGE" --content iso --options ro,vers=4.2 \
         --create-subdirs 0 >/dev/null || erreur "Ajout du stockage hibou-bundle impossible." "pvesm add nfs hibou-bundle --server $ip --export $PARTAGE …"
     fi
-    fait "Stockage hibou-bundle (NFS $ip:$PARTAGE, lecture seule) ajouté au cluster : chaque nœud le monte sous /mnt/pve/hibou-bundle."
+    install -d -m 755 /etc/hibou; echo "$PARTAGE/actuel" > /etc/hibou/bundle-local
+    echo /mnt/pve/hibou-bundle/actuel > /etc/pve/hibou-bundle
+    fait "Stockage hibou-bundle (NFS $ip:$PARTAGE, lecture seule) ajouté au cluster : chaque nœud le monte sous /mnt/pve/hibou-bundle,
+        et les commandes de Hibou le prennent d’office (sans chemin à donner)."
     note "Sur cet hôte, travaille dans $PARTAGE/actuel (comptes, secrets, réglages s’y écrivent). Sur les autres : /mnt/pve/hibou-bundle/actuel."
   fi
 }
@@ -12843,6 +12849,7 @@ aide() {
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
     hibou restaurer [forge] [dossier]    Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
     hibou haute-disponibilite [dossier] [retirer]  Forge redémarre sur un autre nœud du cluster si le sien tombe.
+    hibou partage exporter|publier <bundle>        Cet hôte partage le bundle en NFS (lecture seule) ; publier : nouvelle version, bascule.
     hibou partager-bundle <dossier> | retirer      Copie de référence du bundle sur un stockage partagé, prise par tous les nœuds.
     hibou disque-paquets [dossier] <stockage> [Go] Paquets et copies de forge sur un second disque (HDD), appliqué par mettre-a-jour forge.
     hibou essai-restauration [dossier]   Restaure la dernière sauvegarde de forge dans une VM isolée, la contrôle, la détruit.

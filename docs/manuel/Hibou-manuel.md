@@ -1031,8 +1031,10 @@ depuis ne se perdent pas.
 | Hôte qui exporte | `/srv/hibou-partage/actuel` (en écriture : comptes, secrets et réglages s’y enregistrent) |
 | Autres hôtes | `/mnt/pve/hibou-bundle/actuel` (lecture seule : mises à jour de leurs VM) |
 
-Par exemple, sur l’hôte de doc : `./hibou mettre-a-jour doc` lancé depuis `/mnt/pve/hibou-bundle/actuel`, ou
-`./hibou admin-web activer` depuis ce même dossier pour que la page d’administration le mette à jour. La signature du
+Les commandes de Hibou prennent ce bundle d’office sur tous les nœuds, sans chemin à donner (comme avec
+`hibou partager-bundle`, qui copie le bundle sur un stockage partagé déjà existant). Par exemple, sur l’hôte de doc :
+`/mnt/pve/hibou-bundle/actuel/hibou mettre-a-jour doc`, ou `… admin-web activer` pour que la page d’administration le
+mette à jour. La signature du
 bundle est contrôlée avant chaque mise à jour et avant chaque demande de la page.
 
 ## Restaurer forge

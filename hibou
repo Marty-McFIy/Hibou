@@ -268,7 +268,8 @@ modeles_du_role() {
 }
 
 # ─── Charte Hibou dans le terminal ──────────────────────────────────────────
-if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+# HIBOU_COULEUR=1 : passé par l’hôte à la partie jouée dans la VM, dont la sortie (ssh sans terminal) n’est pas un terminal.
+if [[ ( -t 1 || "${HIBOU_COULEUR:-}" == 1 ) && -z "${NO_COLOR:-}" ]]; then
   # Jetons de hibou-jetons.css : ambre F2B544, brume E9E4D8, pierre 8A93A6, danger F0876B, succès 5CC8B8.
   AMBRE=$'\e[38;2;242;181;68m'; BRUME=$'\e[38;2;233;228;216m'
   PIERRE=$'\e[38;2;138;147;166m'; DANGER=$'\e[38;2;240;135;107m'
@@ -3087,7 +3088,10 @@ agrandir_systeme() {
 }
 
 docker_nvidia() {
-  nvidia-ctk runtime configure --runtime=docker >/dev/null
+  # Messages de nvidia-ctk (« Loading config… », « Wrote updated config ») au journal, pas à l’écran.
+  install -d /var/log/hibou
+  nvidia-ctk runtime configure --runtime=docker >> /var/log/hibou/nvidia-ctk.log 2>&1 \
+    || erreur "Réglage du runtime NVIDIA de Docker impossible." "Journal : /var/log/hibou/nvidia-ctk.log"
   systemctl restart docker
 }
 
@@ -3605,7 +3609,7 @@ copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a ch
 
 dans_la_vm() {  # adresse rôle phase
   printf '%s\n' "$PHRASE" | ssh_vm "$1" \
-    "sudo HIBOU_IMBRIQUE=1 HIBOU_SAUTER='${HIBOU_SAUTER:-}' HIBOU_MAJ='${HIBOU_MAJ:-}' HIBOU_RENOUVELER='${HIBOU_RENOUVELER:-}' HIBOU_PHASE='$3' HIBOU_SANS_VERIF=1 NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou installer $2 hibou-bundle" \
+    "sudo HIBOU_IMBRIQUE=1 HIBOU_SAUTER='${HIBOU_SAUTER:-}' HIBOU_MAJ='${HIBOU_MAJ:-}' HIBOU_RENOUVELER='${HIBOU_RENOUVELER:-}' HIBOU_PHASE='$3' HIBOU_SANS_VERIF=1 NO_COLOR='${NO_COLOR:-}' HIBOU_COULEUR='${AMBRE:+1}' bash hibou-bundle/hibou installer $2 hibou-bundle" \
     || erreur "L’installation dans la VM s’est arrêtée." "Les messages ci-dessus disent pourquoi. Relance la même commande : les étapes déjà faites sont rapides."
 }
 
@@ -4149,11 +4153,22 @@ sur_proxmox() {  # rôle bundle
   dans_la_vm "$ip" "$role" socle
   # En mise à jour, on ne redémarre que si le noyau ou le pilote ont changé. Un nouveau pilote NVIDIA seul ne crée pas
   # reboot-required : l’ancien module reste chargé (« Driver/library version mismatch ») et nvidia-smi échoue : redémarrage aussi.
-  if [[ -n "${HIBOU_MAJ:-}" ]] && ! ssh_vm "$ip" 'test -f /var/run/reboot-required' && ssh_vm "$ip" 'nvidia-smi -L >/dev/null 2>&1'; then
+  # Module chargé ≠ module installé (pilote recompilé, pas encore chargé) : nvidia-smi peut encore répondre alors que les
+  # conteneurs n’ont plus de carte (génération d’images en panne) : redémarrage aussi.
+  if [[ -n "${HIBOU_MAJ:-}" ]] && ! ssh_vm "$ip" 'test -f /var/run/reboot-required' && ssh_vm "$ip" 'nvidia-smi -L >/dev/null 2>&1' \
+     && ssh_vm "$ip" '[ "$(cat /sys/module/nvidia/version 2>/dev/null)" = "$(modinfo -F version nvidia 2>/dev/null)" ]'; then
     HIBOU_SAUTER+=",redemarrage"; fi
   if ! saute redemarrage; then
-    etape "Redémarrage de la VM sur le pilote NVIDIA"
-    ssh_vm "$ip" 'sudo systemctl reboot' || true; sleep 20; attendre_ssh "$ip"
+    etape "Redémarrage de la VM sur le pilote NVIDIA (arrêt propre puis démarrage)"
+    # Arrêt complet puis démarrage, jamais de redémarrage à chaud ni de reset : les cartes en passthrough repartent d’un
+    # état propre. Un reset brutal d’une carte peut faire remonter une erreur matérielle PCIe à l’hôte (GHES).
+    local vid; vid="HIBOU_VMID_${role^^}"; vid="${!vid}"
+    if ! qm shutdown "$vid" --timeout 300 >/dev/null 2>&1; then
+      note "La VM $role ne s’est pas arrêtée seule en 5 min : arrêt forcé."
+      qm stop "$vid" >/dev/null 2>&1 || true
+    fi
+    sleep 5; qm start "$vid" >/dev/null || erreur "La VM $role ne redémarre pas." "Sur cet hôte : qm start $vid, puis dmesg | grep -iE 'vfio|GHES|AER'."
+    sleep 20; attendre_ssh "$ip"
     ssh_vm "$ip" nvidia-smi -L || erreur "La VM ne voit pas ses cartes." "Dans la VM : sudo dmesg | grep -i nvidia. Sur l’hôte : dmesg | grep -i vfio."
   fi
   dans_la_vm "$ip" "$role" suite
@@ -4248,8 +4263,16 @@ controle_apres_maj() {  # rôle adresse
   [[ "$role" == forge ]] && test="curl -fsS -o /dev/null http://localhost:3000/api/healthz" && dossier=/srv/forgejo
   arretes=$(ssh_vm "$ip" "cd $dossier && sudo docker compose ps -a --format '{{.Service}} {{.State}}' | awk '\$2 != \"running\" {print \$1}' | tr '\n' ' '" 2>/dev/null) || arretes="(VM injoignable)"
   [[ "${HIBOU_ESSAI_RETOUR:-}" != 1 ]] || arretes="(essai du retour automatique)"   # essai du filet, sans rien casser
+  # Cartes : nvidia-smi dans la VM, et la génération d’images (ComfyUI) doit voir une carte CUDA.
+  if [[ "$role" != forge && -z "$arretes" ]]; then
+    ssh_vm "$ip" 'nvidia-smi -L >/dev/null 2>&1' || arretes="(cartes NVIDIA invisibles : nvidia-smi en échec)"
+    if [[ -z "$arretes" ]] && ssh_vm "$ip" "cd $dossier && sudo docker compose ps --services 2>/dev/null | grep -qx comfyui"; then
+      ssh_vm "$ip" 'for i in $(seq 1 36); do curl -fsS localhost:8188/system_stats 2>/dev/null | grep -q "\"type\": *\"cuda\"" && exit 0; sleep 5; done; exit 1' 2>/dev/null \
+        || arretes="(génération d’images sans carte CUDA)"
+    fi
+  fi
   if [[ -z "$arretes" ]] && ssh_vm "$ip" "for i in \$(seq 1 24); do $test && exit 0; sleep 5; done; exit 1" 2>/dev/null; then
-    fait "Contrôle après mise à jour : $role répond, tous ses conteneurs tournent."
+    fait "Contrôle après mise à jour : $role répond, tous ses conteneurs tournent$([[ "$role" == forge ]] || printf ', cartes NVIDIA vues')."
     MAJ_RETOUR=""   # réussite : l’instantané reste, pour « hibou revenir » à la main
   else
     note "Contrôle après mise à jour : $role ne va pas bien${arretes:+ (arrêtés : ${arretes% })}."
@@ -11271,7 +11294,7 @@ revenir_modeles() {  # rôle [bundle]
   [[ -r /root/.ssh/hibou_ed25519 ]] || erreur "Je ne trouve pas la clé SSH des VM." "Lance la commande sur l’hôte Proxmox qui a installé $role."
   ip="HIBOU_IP_${role^^}"; ip="${!ip}"
   etape "Retour aux modèles précédents sur $role ($ip)"
-  ssh_vm "$ip" "sudo HIBOU_IMBRIQUE=1 NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou revenir-modeles-vm" || erreur "Le retour n’a pas pu se faire." "Les messages ci-dessus disent pourquoi."
+  ssh_vm "$ip" "sudo HIBOU_IMBRIQUE=1 NO_COLOR='${NO_COLOR:-}' HIBOU_COULEUR='${AMBRE:+1}' bash hibou-bundle/hibou revenir-modeles-vm" || erreur "Le retour n’a pas pu se faire." "Les messages ci-dessus disent pourquoi."
   apres=$(ssh_vm "$ip" 'ls /srv/models' | sort | tr '\n' ' '); attendus=$(modeles_du_role "$role" | sort | tr '\n' ' ')
   [[ "$apres" == "$attendus" ]] || note "Les noms des modèles ont changé entre les deux versions : les modèles du chat sur forge pointent encore vers les nouveaux.
         Pour un retour complet, relance « hibou mettre-a-jour $role » avec le bundle précédent."

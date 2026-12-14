@@ -2318,3 +2318,32 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   sans invention ; notification ntfy reçue ; écarts d'une passe à l'autre relevés ; arrêt d'urgence : passe refusée,
   entrée au journal, reprise ; lectures et rapport au journal d'audit. Deux mises à jour en échec pendant la mise au
   point : forge revenue seule à son instantané.
+
+## Exploitation (0.22.0)
+
+### N103 — Couleurs perdues dans la partie jouée dans la VM ; messages de nvidia-ctk à l'écran
+- Constat en production : dans `mettre-a-jour dev`, le premier « Fait » (hôte) est en couleur, la suite (jouée dans la VM :
+  module NVIDIA, système, DNS, ports, socle, images, modèles) ne l'est plus, et des lignes brutes de `nvidia-ctk`
+  (« Loading config… », « Wrote updated config… », « It is recommended that docker daemon be restarted ») s'intercalent.
+- Cause : dans la VM, la sortie part dans `ssh` sans terminal (la phrase arrive par l'entrée standard), donc la détection
+  `-t 1` coupe les couleurs ; `nvidia-ctk` écrit ses messages sur la sortie d'erreur, qui n'était pas redirigée.
+- Correction : l'hôte passe `HIBOU_COULEUR=1` à la VM quand il est lui-même en couleur (`NO_COLOR` reste prioritaire) ;
+  `nvidia-ctk` écrit dans `/var/log/hibou/nvidia-ctk.log`, et son échec arrête l'étape avec un message clair.
+
+### N104 — Génération d'images en panne après mise à jour de doc ; erreur matérielle de l'hôte au redémarrage
+- Constat en production : après `mettre-a-jour doc`, plus de génération d'images ; au redémarrage de la VM, l'hôte s'est
+  arrêté sur « GHES: Fatal hardware error » ; après redémarrage de l'hôte puis de la VM, tout remarche.
+- Cause probable : pilote recompilé mais l'ancien module encore chargé (le redémarrage était sauté tant que `nvidia-smi`
+  répondait), puis redémarrage à chaud de la VM qui remet la carte en passthrough à zéro sans la libérer ; l'erreur PCIe
+  est remontée par le micrologiciel du serveur.
+- Correction : redémarrage aussi quand la version du module chargé diffère de celle installée ; redémarrage par arrêt
+  propre (`qm shutdown`, arrêt forcé seulement après 5 min) puis `qm start`, jamais à chaud ; contrôle de fin : `nvidia-smi`
+  dans la VM et carte CUDA vue par la génération d'images, sinon retour automatique. Manuel : conduite à tenir après
+  une erreur GHES (redémarrer l'hôte, vérifier, journal matériel du serveur). Aucun bridage des cartes.
+
+### N105 — Hibou de nuit, palier 2 : actions sûres faites seul (#69)
+- Liste fermée, permise action par action (`hibou nuit actions`) : relancer un conteneur de Hibou arrêté sur erreur,
+  relancer une tâche de Hibou en échec (et une relance de la sauvegarde hors cluster sur l'hôte), nettoyer le disque de
+  forge au-delà de 85 %, relancer une sauvegarde Proxmox ratée (jeton séparé, rôle `HibouNuitSauvegarde`).
+- Dans la plage horaire seulement, une fois par cible et par nuit, arrêt d'urgence respecté ; journal d'audit ;
+  section « Fait seul cette nuit » dans le rapport.

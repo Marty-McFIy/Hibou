@@ -808,6 +808,25 @@ Toute commande d’écriture est refusée avant l’envoi ; chaque lecture va au
 
 ![Rapport du matin : relevé de Hibou, puis analyse et actions proposées](../captures/0.21.0/nuit-rapport.png)
 
+### Actions faites seul (palier 2)
+
+Tu peux permettre à Hibou de nuit quelques actions sûres, une par une ; sans permission, il reste en lecture seule.
+
+| Action | Ce que fait Hibou |
+| --- | --- |
+| `relancer-conteneur` | relance un conteneur de Hibou arrêté sur une erreur (un conteneur arrêté exprès reste arrêté) |
+| `relancer-tache` | relance une tâche ou une minuterie de Hibou en échec ; la sauvegarde hors cluster gagne une relance 20 min après un échec |
+| `nettoyer-disque` | au-delà de 85 % sur forge : images Docker sans étiquette, cache de construction, journaux de plus de 14 jours |
+| `relancer-sauvegarde` | relance la sauvegarde Proxmox ratée d’un invité dans les dernières 24 h, vers le stockage de sa sauvegarde planifiée (jeton à part, rôle `HibouNuitSauvegarde`) |
+
+```bash
+./hibou nuit actions relancer-conteneur,relancer-tache,nettoyer-disque,relancer-sauvegarde
+./hibou nuit actions aucune          # retour à la lecture seule
+```
+
+Chaque action ne se fait que dans la plage horaire, une fois par cible et par nuit ; l’arrêt d’urgence coupe aussi les
+actions. Tout va au journal d’audit, et le rapport du matin les liste dans « Fait seul cette nuit », réussies ou non.
+
 ## Journal d’audit
 
 Forge tient un journal d’audit **sans contenu** : on y lit qui a fait quoi et quand, jamais ce qui a été écrit. Toutes les
@@ -934,6 +953,22 @@ jour avec le même bundle, le chat peut citer des modèles qu’ils n’ont plus
 | Stockage | LVM-thin, ZFS, Ceph : natif ; NFS ou dossier : disques en qcow2 (créés ainsi depuis la 0.11.0) ; disque en raw sur NFS : pas d’instantané |
 | Pas d’instantané possible | la mise à jour s’arrête ; `HIBOU_INSTANTANE=non ./hibou mettre-a-jour <rôle>` passe outre, sans filet |
 | Sauvegarde | l’instantané ne remplace pas la sauvegarde nocturne de forge (chapitre 11) : il vit sur le même stockage que la VM |
+
+### Pilote NVIDIA ou noyau changé
+
+Quand une mise à jour change le noyau ou le pilote NVIDIA de doc ou dev, Hibou **arrête proprement** la VM puis la
+redémarre (jamais de redémarrage à chaud ni de reset), pour que les cartes repartent d’un état propre. Le contrôle de fin
+vérifie que la VM voit ses cartes (`nvidia-smi`) et, si la génération d’images est installée, qu’elle voit une carte CUDA ;
+sinon, retour automatique.
+
+**L’hôte Proxmox s’arrête sur « GHES: Fatal hardware error ».** C’est une erreur matérielle remontée par le serveur
+lui-même (souvent le bus PCIe d’une carte), pas un défaut de Hibou :
+
+1. Redémarre l’hôte, puis la VM si elle ne repart pas seule (`qm start <vmid>`).
+2. Vérifie dans la VM : `nvidia-smi`, puis une génération d’image dans le chat.
+3. Consulte le journal matériel du serveur (iDRAC, iLO ou équivalent : *System Event Log*) et, sur l’hôte,
+   `journalctl -k -b -1 | grep -iE 'GHES|AER|vfio'`. Une erreur qui revient désigne une carte, une carte réhausse ou
+   un emplacement à faire contrôler par le support matériel.
 
 ### Annoncer une maintenance
 

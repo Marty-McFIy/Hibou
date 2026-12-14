@@ -88,9 +88,9 @@ Le profil suit la mémoire vidéo de chaque serveur ; plusieurs cartes identique
 | 4 Go | Qwen3.5 4B (32k) + complétion 1.5B sur le processeur | Qwen3.5 4B (8k), vision | — |
 | 8 Go | Qwen3.5 9B (64k) + complétion 0.5B (1.5B dès 12 Go) | Qwen3.5 9B (32k) | — |
 | 16 Go | Qwen3.8 27B IQ3 (48k) + complétion 0.5B | Qwen3.8 27B IQ3 (32k), vision | — |
-| 24 Go | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k), vision | 12 Go |
+| 24 Go | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision | 12 Go |
 | 32 Go | Qwen4 35B-A3B Q4 (128k) + complétion 3B | Qwen4 35B-A3B Q5 (128k), vision | 12 à 16 Go |
-| 48 Go | Qwen4 35B-A3B Q8 (128k) ou Qwen3.8 27B Q8 + complétion 3B | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
+| 48 Go | Qwen4 35B-A3B Q6 (256k) + complétion 3B | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
 | 64 Go | Qwen3.8-Flash-Next Q3 (128k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q3 (128k), vision | 30 Go |
 | 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
 | 128 Go | Qwen3.8-Flash-Next Q4 (512k) ou Qwen4 35B-A3B Q8 + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
@@ -167,7 +167,6 @@ le bundle, l’arrête, puis installe forge, doc et dev. Les VM Hibou restent sa
 | Clavier des VM | AZERTY français par défaut (console Proxmox des VM) ; AZERTY belge, QWERTZ suisse romand ou QWERTY ; `HIBOU_CLAVIER` dans `config.env` pour changer, appliqué à la mise à jour suivante |
 | Cartes de doc et de dev | modèle exact et nombre ; le profil conseillé suit la mémoire vidéo |
 | Carte de recherche (doc) | « Oui » si l’hôte doc a une petite carte en plus ; elle peut être du même modèle que celle des images (deux cartes de 4 Go) |
-| Décodage spéculatif | proposé pour Qwen3.8 27B sur dev : plus rapide, un peu plus de mémoire |
 | Génération d’images | « Non » ; une carte dédiée en plus ; ou une des cartes du LLM de doc s’il en a au moins deux (à valider) |
 | Miroir | versions de Python, listes pip, npm, git et images Docker |
 | Documentation de sécurité | « Toutes (conseillé) » : ANSSI, CERT-FR, CNIL, textes européens, ENISA, NIST, OWASP, Cybermalveillance (environ 420 Mo), ou source par source ; plus tes propres textes de référence |
@@ -489,6 +488,14 @@ tokens sur le palier doc 24 Go avec moins de 28 Go de cartes (une soixantaine de
 Une longue conversation n’est jamais coupée : quand elle dépasse 70 % du contexte du modèle, les anciens échanges sont résumés
 et les quatre derniers messages restent tels quels. Le bouton « Compression du contexte » de la barre de saisie la coupe pour
 la conversation en cours ; le réglage personnel « Ne jamais compresser mes conversations » la coupe toujours.
+
+**Renfort du serveur dev.** Quand doc et dev servent le même modèle (palier doc 24 Go et palier dev 48 Go : Qwen4 35B-A3B),
+une demande « Hibou » part sur la carte de dev si elle est libre : rien en cours, rien en file. Sinon elle reste sur doc,
+sans rechargement de modèle. Hibou · Code garde toujours la priorité sur dev : une demande Hibou y passe en dernier, et une
+réponse déjà commencée va à son terme ; la demande suivante revient sur doc. Restent toujours sur doc : les demandes avec
+une image (la vision est sur doc), et une conversation trop longue pour le contexte de dev (prompt entier, plafond de
+réponse et 10 % de marge), qui y reste ensuite. Le graphique « Demandes Hibou par serveur » de Grafana montre la
+répartition. `HIBOU_RENFORT=0` dans `config.env` le coupe, appliqué à la mise à jour suivante.
 
 Il arrive que le modèle annonce « Je cherche dans la base… » au lieu de lancer la recherche : Hibou renvoie alors la demande
 d’office, en exigeant la recherche. Si la réponse s’arrête quand même là, renvoie la même demande (ou écris « vas-y »).

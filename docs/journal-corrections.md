@@ -2440,3 +2440,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - dev à deux modèles : OpenCode prend le modèle principal pour ses titres et résumés (`small_model`), et le modèle
   principal reste chargé après la mise à jour ; plus de rechargement de 30 à 40 Go en usage normal.
 - Modèles de rédaction et de réponse sourcée : température 0,3 et top_p 0,8 (valeurs conseillées pour Qwen sans raisonnement).
+
+### N117 — Cartes de dev inoccupées, deux modèles de dev qui se relaient
+- Constat : la carte de dev reste au repos quand personne ne code, pendant que doc sert seul toutes les demandes « Hibou » ;
+  au palier dev 48 Go, le 35B et le 27B se relayaient sur la même carte (30 à 40 Go rechargés à chaque bascule) pour un
+  écart faible en code ; dev n'avait que 128k.
+- Correction : renfort, une demande « Hibou » va au serveur dev quand il est libre et sert le même modèle, avec le dernier
+  rang (Hibou · Code passe devant), sans image et si la conversation tient dans son contexte ; sinon doc. Port 8080 de dev
+  ouvert au seul serveur doc, clé dédiée, mesure `hibou_llm_routage_total` et graphique Grafana. Palier dev 48 Go : 27B et
+  décodage spéculatif retirés, 35B en Q6 à 256k (~39 Go sur 48, repli à 128k si besoin). `HIBOU_RENFORT=0` le coupe.

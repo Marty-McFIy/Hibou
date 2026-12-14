@@ -103,7 +103,7 @@ GPUS=("RTX 6000 Ada|48" "RTX PRO 6000 Blackwell|96" "L40S|48" "RTX A6000|48" "RT
 PROFILS_DEV=("128 Go : Qwen3.8-Flash-Next Q4 (512k) ou Qwen4 35B-A3B Q8 + complétion 7B ; 30 Go de RAM"
              "96 Go : Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B ; 30 Go de RAM"
              "64 Go : Qwen3.8-Flash-Next Q3 (128k) ou Qwen4 35B-A3B Q8 + complétion 3B ; 30 Go de RAM"
-             "48 Go : Qwen4 35B-A3B Q8 (128k) ou Qwen3.8 27B Q8 + complétion 3B ; 22 Go de RAM"
+             "48 Go : Qwen4 35B-A3B Q6 (256k) + complétion 3B ; 22 Go de RAM"
              "32 Go : Qwen4 35B-A3B Q4 (128k) + complétion 3B ; 12 Go de RAM"
              "24 Go : Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B ; 12 Go de RAM"
              "16 Go : Qwen3.8 27B IQ3 (48k) + complétion 0.5B"
@@ -168,11 +168,13 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
         "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
       GROUPES="  principal: { swap: true, exclusive: false, members: [qwen3.8-flash-next, qwen4-35b-a3b] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
+    # 0.22.0 : un seul modèle (le 27B retiré : rechargements de 30 à 40 Go à chaque bascule, pas d’écart net en code).
+    # 35B en Q6 (~32 Go) + cache q8 256k (~2,8 Go) + complétion 3B (~3,5 Go) + tampons (~1 Go) ≈ 39 Go sur 48 ;
+    # si le modèle ne démarre pas, verifier_contexte redescend à 128k.
     dev:48) MODELES_ROLE=(
-        "qwen4-35b-a3b|$q4|*UD-Q8_K_XL*|131072|--cache-reuse 256 $ple"
-        "qwen3.8-27b|$q27|*UD-Q8_K_XL*|131072|--cache-reuse 256"
+        "qwen4-35b-a3b|$q4|*UD-Q6_K_XL*|262144|--cache-reuse 256 $ple"
         "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
-      GROUPES="  principal: { swap: true, exclusive: false, members: [qwen4-35b-a3b, qwen3.8-27b] }
+      GROUPES="  principal: { swap: false, exclusive: false, members: [qwen4-35b-a3b] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
     dev:32) MODELES_ROLE=(
         "qwen4-35b-a3b|$q4|*UD-Q4_K_XL*|131072|--cache-reuse 256 $ple"
@@ -238,7 +240,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
   PRINCIPAL="${MODELES_ROLE[0]%%|*}"
   # Décodage spéculatif sur dev : un petit modèle de la même famille propose les tokens, le 27B dense les valide.
   # Le projecteur de vision est retiré du 27B de dev (llama-server ne combine pas vision et ébauche) ; la vision reste sur doc.
-  if [[ "$1" == dev && "${HIBOU_SPECULATIF:-0}" == 1 ]]; then
+  if [[ "$1" == dev && "${HIBOU_SPECULATIF:-0}" == 1 ]] && printf '%s\n' "${MODELES_ROLE[@]}" | grep -q '^qwen3.8-27b|'; then
     local i a d m c x
     for i in "${!MODELES_ROLE[@]}"; do
       IFS='|' read -r a d m c x <<< "${MODELES_ROLE[i]}"
@@ -809,12 +811,8 @@ choisir_materiel_dev() {
   HIBOU_DEV_GPU="$DEV_GPU" HIBOU_DEV_GO="$DEV_GO" HIBOU_DEV_NB="$DEV_NB"
   choisir_profil dev $((DEV_GO * DEV_NB))
   choisir_modele_dev
+  # 0.22.0 : le décodage spéculatif ne servait qu’au 27B du palier 48 Go, retiré de ce palier.
   HIBOU_SPECULATIF=0
-  # Seulement au palier 48 Go, où le 27B est le second modèle : à 16 Go, 27B + ébauche + contexte ne tiennent pas.
-  if (( HIBOU_PROFIL_DEV == 48 )) && [[ "$HIBOU_DEV_CHOIX" != 1 ]]; then
-    local sp; choisir sp "Décodage spéculatif pour Qwen3.8 27B (plus rapide en code ; sa vision passe sur doc) ?" 2 "Non" "Oui"
-    HIBOU_SPECULATIF=$((sp - 1))
-  fi
 }
 
 # Paliers de dev à deux modèles principaux (« modèle 1 ou modèle 2 ») : l’un, l’autre, ou les deux (un seul chargé à la fois).
@@ -11395,14 +11393,18 @@ assert r.startswith("J'ai documenté **hibou/x**") and "https://f/p/3" in r and 
 assert callable(o.Tools().documenter_depot)
 PY
   # Choix du modèle de code de dev (paliers à deux modèles) : un seul gardé, ou les deux.
-  ( HIBOU_DEV_CHOIX=2; profil dev 48; [[ "${#MODELES_ROLE[@]}" == 2 && "$PRINCIPAL" == qwen3.8-27b && "$GROUPES" == *"members: [qwen3.8-27b] }"* ]] ) \
+  ( HIBOU_DEV_CHOIX=2; profil dev 96; [[ "${#MODELES_ROLE[@]}" == 2 && "$PRINCIPAL" == qwen4-35b-a3b && "$GROUPES" == *"members: [qwen4-35b-a3b] }"* ]] ) \
     || erreur "Choix du modèle de dev : modèle 2 seul mal appliqué."
+  # 0.22.0 : palier 48 Go à un seul modèle (35B Q6, 256k), sans 27B ni ébauche, même avec l’ancien choix « deux ».
+  ( HIBOU_DEV_CHOIX=deux HIBOU_SPECULATIF=1; profil dev 48; [[ "${#MODELES_ROLE[@]}" == 2 && "$PRINCIPAL" == qwen4-35b-a3b \
+      && "${MODELES_ROLE[0]}" == *"UD-Q6_K_XL"*"|262144|"* && "${MODELES_ROLE[*]}" != *27b* && "${MODELES_ROLE[*]}" != *ebauche* ]] ) \
+    || erreur "Palier dev 48 Go : 35B Q6 à 256k seul attendu."
   ( HIBOU_DEV_CHOIX=1; profil dev 128; [[ "${#MODELES_ROLE[@]}" == 2 && "$PRINCIPAL" == qwen3.8-flash-next && "$GROUPES" == *"members: [qwen3.8-flash-next] }"* ]] ) \
     || erreur "Choix du modèle de dev : modèle 1 seul mal appliqué."
-  ( HIBOU_DEV_CHOIX=deux; profil dev 48; [[ "${#MODELES_ROLE[@]}" == 3 && "$GROUPES" == *"[qwen4-35b-a3b, qwen3.8-27b]"* ]] && HIBOU_DEV_CHOIX=1 profil dev 32 \
+  ( HIBOU_DEV_CHOIX=deux; profil dev 96; [[ "${#MODELES_ROLE[@]}" == 3 && "$GROUPES" == *"[qwen3.8-flash-next, qwen4-35b-a3b]"* ]] && HIBOU_DEV_CHOIX=1 profil dev 32 \
     && [[ "${#MODELES_ROLE[@]}" == 2 ]] ) || erreur "Choix du modèle de dev : les deux, ou palier à un seul modèle, mal appliqués."
-  ( HIBOU_PALIERS=1 HIBOU_PROFIL_DEV=48; l1=$(HIBOU_DEV_CHOIX=1 libelle_dev_choisi); l2=$(HIBOU_DEV_CHOIX=2 libelle_dev_choisi)
-    [[ "$l1" == *"35B-A3B Q8"*"modèle 1 seul"* && "$l1" != *27B* && "$l2" == "48 Go : Qwen3.8 27B Q8 + complétion 3B"*"modèle 2 seul)" \
+  ( HIBOU_PALIERS=1 HIBOU_PROFIL_DEV=96; l1=$(HIBOU_DEV_CHOIX=1 libelle_dev_choisi); l2=$(HIBOU_DEV_CHOIX=2 libelle_dev_choisi)
+    [[ "$l1" == *"Flash-Next Q4"*"modèle 1 seul"* && "$l1" != *35B* && "$l2" == "96 Go : Qwen4 35B-A3B Q8 + complétion 3B"*"modèle 2 seul)" \
        && "$(HIBOU_DEV_CHOIX=deux libelle_dev_choisi)" == *" ou "* ]] ) || erreur "Manifeste : modèle de dev gardé mal décrit."
   # Signature hybride du bundle (0.12.0) : fichier local accepté, fichier signé changé, signature ML-DSA abîmée, autre clé
   # de préparation et bundle non signé après un signé : refusés.

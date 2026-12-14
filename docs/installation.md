@@ -55,7 +55,6 @@ Le menu demande :
 | forge : mémoire, cœurs | 32 Go, 8 proposés ; 12 Go et 2 cœurs au minimum |
 | Stockages | disques des VM, sauvegardes |
 | Cartes de dev et de doc | modèle et nombre ; le profil conseillé suit la mémoire vidéo |
-| Décodage spéculatif (dev, 27B) | « Non » par défaut ; « Oui » ajoute un petit modèle d’ébauche (à valider) |
 | Génération d’images | « Non », une carte dédiée en plus, ou une des cartes du LLM de doc s’il en a au moins deux (à valider) |
 | Carte de recherche (doc) | « Oui » si l’hôte doc a une petite carte en plus (4 à 8 Go) : elle porte les embeddings et le reranker au lieu de ralentir le LLM |
 | Miroir | « Oui » : versions de Python à couvrir ; listes pip, npm, git et images dans `miroir.d/` |

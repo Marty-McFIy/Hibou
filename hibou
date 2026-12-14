@@ -42,6 +42,8 @@ chrony dnsmasq curl git openssh-client openssh-server zstd jq rsync nftables clo
 PAQUETS_GPU="nvidia-open build-essential dkms linux-generic linux-headers-generic"
 # Forge, composant « partage » (0.14.0) : partage réseau de la documentation.
 PAQUETS_PARTAGE="samba"
+# Forge, Hibou de nuit (0.21.0) : lectures SNMP.
+PAQUETS_NUIT="snmp"
 # Hôtes Proxmox : plus de pilote NVIDIA, les cartes partent entières dans les VM (vfio-pci).
 PAQUETS_PVE="prometheus-node-exporter smartmontools ethtool zstd jq rsync"
 SMARTCTL_EXPORTER="0.14.0"         # absent de Debian 13 : binaire officiel pris sur GitHub
@@ -1905,7 +1907,7 @@ telecharger() {
     apt-get update -qq
     printf 'Package: nvidia-* libnvidia-* xserver-xorg-video-nvidia*\nPin: version $NVIDIA_VERSION*\nPin-Priority: 1001\n' > /etc/apt/preferences.d/hibou-nvidia
     rm -f /var/cache/apt/archives/*.deb; : > /tmp/vide
-    for lot in \"$PAQUETS_UBUNTU\" \"$PAQUETS_GPU\" \"$PAQUETS_PARTAGE\"; do
+    for lot in \"$PAQUETS_UBUNTU\" \"$PAQUETS_GPU\" \"$PAQUETS_PARTAGE\" \"$PAQUETS_NUIT\"; do
       apt-get -o Dir::State::status=/tmp/vide install -y -qq --download-only --no-install-recommends \$lot
     done
     cp /var/cache/apt/archives/*.deb /out/
@@ -3286,7 +3288,9 @@ nuit_installer() {  # bundle
   fi
   install -d -m 700 "$d"
   [[ -s "$d/cle_ssh" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit@forge.$DOMAINE" -f "$d/cle_ssh"
-  command -v snmpwalk >/dev/null || apt_hibou snmp >/dev/null 2>&1 || note "Hibou de nuit : outil SNMP absent du bundle (lectures SNMP en échec)."
+  # Sous-shell : apt_hibou s’arrête net en cas de refus ; ici, seules les lectures SNMP en pâtiraient.
+  command -v snmpwalk >/dev/null || ( source_locale "$b/apt/ubuntu"; apt_hibou $PAQUETS_NUIT ) >/dev/null 2>&1 \
+    || note "Hibou de nuit : outil SNMP absent du bundle (lectures SNMP impossibles ; « telecharger », partie apt, l’ajoute)."
   api GET /repos/hibou/hibou-nuit >/dev/null 2>&1 || api POST /orgs/hibou/repos '{"name":"hibou-nuit","private":true,"auto_init":true,"default_branch":"main","description":"Hibou de nuit : lectures de la nuit (historique des configurations) et rapports du matin. Lecture seule."}' >/dev/null \
     || { note "Hibou de nuit : dépôt hibou/hibou-nuit non créé, non installé."; return 0; }
   api PUT /repos/hibou/hibou-nuit/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true

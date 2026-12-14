@@ -2388,3 +2388,9 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   greffons, buildscript) par le miroir Maven de forge, adresse et jeton lus dans les réglages Maven déjà en place.
 - Modèles `rust` (cargo, un test) et `java-gradle` (JUnit 5) ; `forgejo-nouveau-depot … rust|java-gradle` ; CI :
   `cargo test` et `gradle test` ; JUnit et son lanceur ajoutés d'office au miroir Maven.
+
+### N111 — Mise à jour de forge arrêtée par « Text file busy »
+- Constat à l'essai (mise à jour lancée depuis la page d'administration) : `hibou-import` tournait pendant la mise à
+  jour ; le réécrire par-dessus a échoué et forge est revenue seule à son instantané.
+- Correction : les scripts de `/usr/local/bin` sont écrits dans un fichier neuf puis mis en place d'un coup (`mv`) ; le
+  script en cours finit avec l'ancienne version.

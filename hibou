@@ -436,7 +436,7 @@ minuterie() {  # composant minuterie fonction
 }
 attendre_forge_unite() {  # unité : après un arrêt, la minuterie rattrape au démarrage, avant que Forgejo réponde
   [[ -f "/etc/systemd/system/$1.service" ]] || return 0
-  cat > /usr/local/bin/hibou-attendre-forge <<'SH'
+  ecrire_script /usr/local/bin/hibou-attendre-forge <<'SH'
 #!/bin/sh
 # Attend que Forgejo réponde (5 min au plus), puis rend la main dans tous les cas.
 i=0; while [ $i -lt 60 ]; do curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:3000/api/healthz && exit 0; i=$((i + 1)); sleep 5; done; exit 0
@@ -616,7 +616,7 @@ def main():
 if __name__ == "__main__":
     main()
 PYQF
-  cat > /usr/local/bin/hibou-questions <<SH
+  ecrire_script /usr/local/bin/hibou-questions <<SH
 #!/bin/bash
 # Hibou : questions fréquentes → pages, dans le conteneur Open WebUI ; bilan pour Prometheus.
 set -euo pipefail
@@ -3283,7 +3283,7 @@ realm_proxmox() {
 # redémarrer en haute disponibilité (la tâche du cluster l’appelle là où forge se trouve ; absent, la sauvegarde échoue).
 crochet_vzdump() {
   install -d /var/lib/prometheus/node-exporter
-  cat > /usr/local/bin/hibou-vzdump-hook <<'EOF'
+  ecrire_script /usr/local/bin/hibou-vzdump-hook <<'EOF'
 #!/bin/sh
 # Appelé par vzdump : note l’heure de chaque sauvegarde réussie pour Prometheus.
 [ "$1" = "backup-end" ] || exit 0
@@ -3365,7 +3365,7 @@ nuit_installer() {  # bundle
         llm: (if '"$(deploie dev && echo true || echo false)"' then {url: $llm, cle: $cle} else null end),
         annuaire: (if $ad == "" then null else {serveur: $ad, ip: $adip, port: $adport, ca: "/srv/hibou/annuaire/ca.pem"} end),
         ntfy: "http://localhost/hibou"}' > "$d/config.json" )
-  cat > /usr/local/bin/hibou-nuit <<'SH'
+  ecrire_script /usr/local/bin/hibou-nuit <<'SH'
 #!/bin/bash
 # Hibou de nuit (palier 1, lecture seule). hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat]
 set -u
@@ -5019,7 +5019,7 @@ EOF
 sauvegarde_forgejo() {
   # B140 : dossiers à git (uid 1000 dans le conteneur) ; créés par root, la copie échouait chaque nuit sans que rien ne le dise.
   install -d -o 1000 -g 1000 -m 750 /srv/forgejo/data/sauvegardes /srv/forgejo/data/tmp
-  cat > /usr/local/bin/hibou-sauvegarde-forgejo <<'EOF'
+  ecrire_script /usr/local/bin/hibou-sauvegarde-forgejo <<'EOF'
 #!/bin/sh
 # Sauvegarde applicative de Forgejo, 14 jours gardés, heure de réussite publiée pour Prometheus.
 set -e
@@ -7189,7 +7189,7 @@ comptes_forgejo_sync() {
     j=$(jeton_neuf "$ADMIN" comptes "$portee") || { note "Comptes créés dans Forgejo : jeton impossible, synchronisation coupée."; return 0; }
     ( umask 077; printf 'JETON=%s\nOPENCODE=%s\n' "$j" "$(deploie dev && echo 1 || echo 0)" > /srv/hibou/comptes.env )
   else rm -f /srv/hibou/comptes.env; fi
-  cat > /usr/local/bin/hibou-comptes-forgejo <<'SH'
+  ecrire_script /usr/local/bin/hibou-comptes-forgejo <<'SH'
 #!/bin/bash
 # Membres de l’équipe dev créés dans Forgejo (hors liste du bundle) : instance OpenCode et route, ajoutées ou retirées.
 set -euo pipefail
@@ -8366,7 +8366,7 @@ if not SEC:
         api("PATCH", f"/repos/{DOCS}/issues/{ticket['number']}", json={"state": "closed"})
 print(f"BILAN pages={len(pages)} a_revoir={len(a_revoir)} refaites={len(refaites)} en_attente={len(attente)}")
 PYINV
-  cat > /usr/local/bin/hibou-inventaire <<'SH'
+  ecrire_script /usr/local/bin/hibou-inventaire <<'SH'
 #!/bin/bash
 # Hibou : inventaire vivant et pages à revoir, dans le conteneur Open WebUI ; bilan pour Prometheus.
 set -euo pipefail
@@ -9281,7 +9281,7 @@ MD
     api PUT /repos/hibou/hibou-chartes/contents/README.md "$(jq -nc --arg c "$lis" --arg s "$sha" '{content:$c,message:"Mode d’emploi",sha:$s}')" >/dev/null 2>&1 || true
   fi
   api PUT /repos/hibou/hibou-chartes/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
-  cat > /usr/local/bin/hibou-chartes <<'SH'
+  ecrire_script /usr/local/bin/hibou-chartes <<'SH'
 #!/bin/bash
 # Hibou : copie de hibou-chartes (main) dans /srv/hibou/modeles/chartes, remplacée d'un bloc ; rien si main n'a pas bougé.
 set -euo pipefail
@@ -9612,7 +9612,7 @@ def main():
 if __name__ == "__main__":
     sys.exit(main())
 PYIMP
-  cat > /usr/local/bin/hibou-import <<'SH'
+  ecrire_script /usr/local/bin/hibou-import <<'SH'
 #!/bin/bash
 # Hibou : import en masse depuis hibou-import, dans le conteneur Open WebUI ; bilan pour Prometheus.
 set -euo pipefail
@@ -11831,6 +11831,12 @@ disque_paquets() {  # [bundle] <stockage> [Go] : réglage gardé dans config.env
   HIBOU_STOCKAGE_DONNEES="$1"; HIBOU_DISQUE_DONNEES="${2:-500}"
   ecrire_config "$b"; maj_empreintes "$b" config.env
   fait "Disque des paquets : ${HIBOU_DISQUE_DONNEES} Go sur $HIBOU_STOCKAGE_DONNEES. Applique-le : hibou mettre-a-jour forge"
+}
+
+# Script remplacé d’un coup (fichier neuf puis mv) : écrire par-dessus un script en cours d’exécution échoue
+# (« Text file busy ») ou le modifie sous ses pieds.
+ecrire_script() {  # chemin ; contenu sur l’entrée standard
+  local t; t=$(mktemp "$1.XXXXXX"); cat > "$t"; chmod 755 "$t"; mv -f "$t" "$1"
 }
 
 maj_empreintes() {  # bundle fichier… : lignes de SHA256SUMS des fichiers réécrits sur place

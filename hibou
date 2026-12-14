@@ -5106,23 +5106,26 @@ http://accueil.$DOMAINE, accueil.$DOMAINE {
 	# 0.18.0 (#56) : « /remote » depuis le terminal d’un poste : la conversation OpenCode part dans l’instance de la personne.
 	# Clé personnelle vérifiée par le service hibou-remote de l’hôte ; HTTPS seulement.
 	# 0.20.0 (#62) : page d’administration, administrateurs seulement (groupe hibou:owners) ; service hibou-admin de forge.
+	# route : dans l’ordre écrit (sinon Caddy retire les en-têtes après forward_auth, qui passe avant request_header).
 	handle_path /admin/* {
-		request_header -X-Auth-Request-User
-		request_header -X-Auth-Request-Preferred-Username
-		forward_auth oauth2-proxy:4180 {
-			uri /oauth2/auth?allowed_groups=hibou:owners
-			header_up X-Real-IP {remote_host}
-			copy_headers X-Auth-Request-User X-Auth-Request-Preferred-Username
-			@anonyme status 401
-			handle_response @anonyme {
-				redir * /oauth2/sign_in?rd={scheme}://{host}{http.request.orig_uri}
+		route {
+			request_header -X-Auth-Request-User
+			request_header -X-Auth-Request-Preferred-Username
+			forward_auth oauth2-proxy:4180 {
+				uri /oauth2/auth?allowed_groups=hibou:owners
+				header_up X-Real-IP {remote_host}
+				copy_headers X-Auth-Request-User X-Auth-Request-Preferred-Username
+				@anonyme status 401
+				handle_response @anonyme {
+					redir * /oauth2/sign_in?rd={scheme}://{host}{http.request.orig_uri}
+				}
+				@interdit status 403
+				handle_response @interdit {
+					error 403
+				}
 			}
-			@interdit status 403
-			handle_response @interdit {
-				error 403
-			}
+			reverse_proxy host.docker.internal:8094
 		}
-		reverse_proxy host.docker.internal:8094
 	}
 	redir /admin /admin/
 	@remote {
@@ -11837,7 +11840,7 @@ PY
             local csv=""; if [[ " ${args[*]} " == *" @CSV@ "* ]]; then csv=$(mktemp); jq -r .csv <<< "$j" > "$csv"; args=("${args[@]/@CSV@/$csv}"); fi
             entree=$( { head -1 /etc/hibou/admin-phrase; jq -r '.entree[]' <<< "$j"; } )
             audit_commande "${args[@]}" 2>/dev/null || true
-            if sortie=$(printf '%s\n' "$entree" | NO_COLOR=1 HIBOU_ADMIN_WEB=1 timeout 7200 "$(readlink -f "$0")" "${args[0]}" "$b" "${args[@]:1}" 2>&1); then statut=réussi; else statut=échec; fi
+            if sortie=$(printf '%s\n' "$entree" | NO_COLOR=1 HIBOU_ADMIN_WEB=1 timeout 7200 "$b/hibou" "${args[@]}" 2>&1); then statut=réussi; else statut=échec; fi
             [[ -z "$csv" ]] || rm -f "$csv"
           fi
         fi

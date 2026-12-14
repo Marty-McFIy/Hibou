@@ -2410,3 +2410,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : les fichiers joints (guide PDF, Word, PowerPoint, logo, polices) sont lus ; couleurs, polices et logo en
   sont tirés et s'appliquent avant la charte par défaut. Bouton **Garder la charte** : propose la charte dans
   `hibou-chartes` par une pull request, avec les fichiers d'origine.
+
+### N114 — Documentation publiée refusée par la CI (tableaux compacts)
+- Constat en production : à la publication d'une documentation, la CI « documentation » de hibou-docs échoue dès
+  « Style Markdown » : douze erreurs MD060 (table-column-style) sur un tableau écrit « |a|b| ».
+- Cause : la mise en forme faite avant le commit (blocs de code, titres, listes) ne touchait pas aux tableaux.
+- Correction : avant le commit, chaque tableau est réécrit au style compact (barres en début et fin, une espace autour
+  des cellules, séparateurs « --- » avec l'alignement gardé, autant de cellules que l'en-tête, barre échappée dans le
+  code en ligne, lignes vides autour). Vérifié avec markdownlint-cli2 de l'image de la CI : zéro erreur. `hibou essai`
+  publie désormais un document avec un tableau compact et attend une CI verte.

@@ -1,0 +1,82 @@
+"""Hibou : liste fermée des actions de la page d'administration (0.20.0, #62).
+
+Lue des deux côtés : par la page (forge) avant de signer une demande, et par l'hôte Proxmox avant de l'exécuter.
+Une action hors de la liste, un paramètre manquant, en trop ou mal formé : refus. commande() donne la ligne « hibou … » à
+lancer et ce qui part sur l'entrée standard après la phrase (mot de passe initial, fichier CSV) : jamais dans la ligne.
+"""
+import re
+
+ID = r"[a-z][a-z0-9-]{1,30}"
+EQUIPES = r"doc|dev|doc,dev|dev,doc"
+COMPOSANTS = r"[a-z-]+(,[a-z-]+)*"
+
+ACTIONS = {
+    # nom: (libellé, {paramètre: expression}, paramètres facultatifs)
+    "comptes-ajouter": ("Ajouter une personne", {"id": ID, "courriel": r"[^@\s|;]+@[^@\s|;]+", "equipes": EQUIPES, "mdp": r"[^|\n]{8,128}"}, {"rang": r"[0-9]{1,4}"}),
+    "comptes-importer": ("Ajouter plusieurs personnes (CSV)", {"csv": r"[^\x00]{1,200000}"}, {}),
+    "comptes-equipes": ("Changer les équipes", {"id": ID, "equipes": EQUIPES}, {}),
+    "comptes-priorite": ("Changer la priorité", {"id": ID, "rang": r"[0-9]{1,4}"}, {}),
+    "comptes-nouvelle-cle": ("Nouvelle clé d'API", {"id": ID}, {}),
+    "comptes-retirer": ("Retirer une personne", {"id": ID}, {}),
+    "composants": ("Composants installés", {"liste": COMPOSANTS}, {}),
+    "mettre-a-jour": ("Mettre à jour", {"role": r"forge|doc|dev|tout"}, {}),
+    "diagnostic": ("Diagnostic", {}, {}),
+    "essai": ("Essai de bout en bout", {}, {}),
+    "renouveler-secrets": ("Renouveler les secrets", {}, {}),
+    "maintenance-annoncer": ("Annoncer une maintenance", {"message": r"[^\n\x00]{1,300}"}, {}),
+    "maintenance-retirer": ("Retirer l'annonce", {}, {}),
+}
+
+
+def verifier(action, params):
+    """→ None si la demande est valable, sinon la raison du refus. Fonction pure."""
+    if action not in ACTIONS:
+        return f"action inconnue : {action!r}"
+    if not isinstance(params, dict):
+        return "paramètres attendus en objet"
+    _, oblig, fac = ACTIONS[action]
+    for k in params:
+        if k not in oblig and k not in fac:
+            return f"paramètre en trop : {k}"
+    for k, rx in {**oblig, **fac}.items():
+        if k not in params:
+            if k in oblig:
+                return f"paramètre manquant : {k}"
+            continue
+        v = params[k]
+        if not isinstance(v, str) or not re.fullmatch(rx, v):
+            return f"paramètre refusé : {k}"
+    return None
+
+
+def commande(action, params):
+    """→ (arguments de « hibou », lignes pour l'entrée standard après la phrase). Demande déjà vérifiée."""
+    p = params
+    if action == "comptes-ajouter":
+        return ["comptes", "ajouter", p["id"], p["courriel"], p["equipes"]] + ([p["rang"]] if p.get("rang") else []), [p["mdp"]]
+    if action == "comptes-importer":
+        return ["comptes", "importer", "@CSV@"], []
+    if action in ("comptes-equipes",):
+        return ["comptes", "equipes", p["id"], p["equipes"]], []
+    if action == "comptes-priorite":
+        return ["comptes", "priorite", p["id"], p["rang"]], []
+    if action == "comptes-nouvelle-cle":
+        return ["comptes", "nouvelle-cle", p["id"]], []
+    if action == "comptes-retirer":
+        return ["comptes", "retirer", p["id"]], []
+    if action == "composants":
+        return ["composants", p["liste"]], []
+    if action == "mettre-a-jour":
+        return ["mettre-a-jour", p["role"]], []
+    if action == "maintenance-annoncer":
+        return ["maintenance", "annoncer", p["message"]], []
+    if action == "maintenance-retirer":
+        return ["maintenance", "retirer"], []
+    return [action], []
+
+
+assert verifier("diagnostic", {}) is None and verifier("rm", {}) and verifier("diagnostic", {"x": "1"})
+assert verifier("comptes-retirer", {"id": "bob; rm -rf /"}) and verifier("comptes-retirer", {"id": "bob"}) is None
+assert verifier("mettre-a-jour", {"role": "forge"}) is None and verifier("mettre-a-jour", {"role": "forge doc"})
+assert commande("comptes-ajouter", {"id": "eve", "courriel": "eve@x.fr", "equipes": "doc", "mdp": "motdepasse"}) == \
+    (["comptes", "ajouter", "eve", "eve@x.fr", "doc"], ["motdepasse"])

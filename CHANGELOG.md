@@ -3,12 +3,14 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## 0.20.0 — en cours
+## 0.20.0 — 14/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N96 et suivants). Exploitation sûre.
 - **Mise à jour avec retour arrière automatique** : erreur en route ou contrôle final raté, la VM revient seule à l’instantané d’avant, compte rendu et ntfy (N96, #67).
 - **Secrets renouvelés en une commande** partout, copies du bundle des autres nœuds et sauvegarde hors cluster comprises, avec compte rendu (N97, #61).
 - **Essai mensuel de reprise** depuis la sauvegarde hors cluster, résultat au dossier de conformité (N98, #60, #66).
 - **Qualité des réponses** par base de connaissances citée, et pages citées dans les 👎 à compléter (N99, #23).
+- **Page d’administration** : personnes, composants, mises à jour, diagnostic, essai, secrets depuis le navigateur ; demandes signées, tirées et exécutées par l’hôte Proxmox, compte rendu dans la page (N100, #62).
+- **Terminal OpenCode aux couleurs de Hibou** sur le poste comme dans la page : thème de la charte, consignes en français, commande `hibou-code` qui ouvre sur le hibou et le slogan (N101, #73).
 
 ## 0.19.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N92 et suivants). Documentation et paquets.

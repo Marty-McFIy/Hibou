@@ -2267,3 +2267,27 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Le tableau Grafana « Qualité des réponses » (0.12.0) montrait les avis par modèle. Ajoutés : part de 👍 par base de
   connaissances citée (`hibou_avis_base`) et tableau des pages citées dans des réponses notées 👎 sur 30 jours
   (`hibou_avis_page_mauvais`), pour savoir quoi compléter. Aucune question ni personne : seulement des noms de pages.
+
+### N100 — page d'administration (#62)
+- Décision : tout piloter depuis une page web, sans ouvrir aucun accès de la VM vers l'hôte Proxmox. Page
+  `accueil/admin/`, connexion unique, administrateurs seulement (groupe hibou:owners) ; elle dépose des demandes dans une
+  file sur forge, chacune signée (ssh-keygen, espace hibou-admin) avec une clé qui ne quitte pas forge. L'hôte va les
+  chercher toutes les 5 s (SSH sortant), vérifie la signature avec la clé publique retenue à `hibou admin-web activer`,
+  refuse une demande de plus de 15 minutes, revérifie la liste fermée avec son propre `actions.py`, exécute la commande
+  `hibou` correspondante et rend le compte rendu, affiché dans la page. Mot de passe et CSV passent par l'entrée standard,
+  jamais par la ligne de commande ni l'affichage ; chaque demande et chaque résultat vont au journal d'audit.
+- Actions : personnes (ajouter, importer CSV, équipes, priorité, nouvelle clé, retirer), composants (nouvelle commande
+  `hibou composants`), mises à jour, diagnostic, essai, renouvellement des secrets, annonce de maintenance.
+- La phrase du bundle est gardée sur l'hôte (root seul) pour exécuter les demandes ; `hibou admin-web desactiver` l'efface.
+- Vérifié sur le banc : demande « diagnostic » exécutée par l'hôte, compte rendu complet dans la page ; demande à
+  signature fausse refusée ; action hors liste refusée par la page ; accès anonyme refusé.
+
+### N101 — terminal OpenCode aux couleurs de Hibou (#73)
+- La page web (instance OpenCode de chaque personne) avait déjà le thème de la charte. Le poste ne l'avait pas : le thème
+  était retiré de sa configuration. Le dépôt `poste-opencode` porte maintenant le thème `hibou` et les consignes de ton
+  (français, tutoiement, sans les commandes propres au conteneur) ; les installateurs Windows et Linux les posent dans
+  `~/.config/opencode`, avec la commande `hibou-code` : le hibou, « Hibou · Code » et le slogan, puis OpenCode.
+- Limite : l'écran d'accueil et les menus d'OpenCode restent les siens (anglais, logo OpenCode) ; il ne permet pas de les
+  remplacer. Les réponses de l'agent sont en français par les consignes.
+- Vérifié : OpenCode du bundle lancé dans un terminal avec le thème posé par l'installateur, couleurs de la charte
+  (#8A93A6, #E9E4D8) relevées dans l'affichage ; lanceur `hibou-code` affiché puis OpenCode lancé.

@@ -2465,3 +2465,9 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Fichiers joints : toutes les extensions étaient déjà acceptées et les fichiers texte lus comme du texte quelle que soit
   l'extension ; un binaire inconnu était lu comme du texte (charabia envoyé au modèle). Il est désormais repéré par son
   contenu, retiré et signalé dans le chat. Taille plafonnée à 200 Mo par fichier (aucune limite avant).
+
+### N120 — Une mise à jour ne changeait pas la file de priorité
+- Constat : `hibou bench` a montré que le renfort ne s'appliquait pas après `mettre-a-jour doc` : le code de la file est
+  figé dans l'image construite lors du téléchargement, et une mise à jour du script seul ne le remplaçait pas.
+- Correction : le code de la file est écrit à chaque installation ou mise à jour dans `/srv/hibou/priorite.py` et monté
+  dans le conteneur ; l'image ne fournit plus que Python et ses dépendances.

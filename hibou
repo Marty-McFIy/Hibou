@@ -4645,6 +4645,8 @@ config_priorite() {  # rôle : clés et rangs des utilisateurs, services d’Ope
                  ($cr): {nom: "renfort-doc", rang: ($dernier + 1), anonyme: true}}}' \
     > /srv/hibou/priorite.json
   chmod 600 /srv/hibou/priorite.json
+  # Le code de la file vient du script, pas de l’image : une mise à jour l’applique sans reconstruire l’image (N120).
+  source_priorite > /srv/hibou/priorite.py && chmod 644 /srv/hibou/priorite.py
 }
 
 # Charge le modèle avec son ébauche ; si llama-server refuse la paire, on retire l’ébauche plutôt que de casser le modèle.
@@ -4817,7 +4819,7 @@ services:
     image: hibou/priorite:actuel
     restart: unless-stopped
     environment: { AMONT: "http://llama-swap:8080" }
-    volumes: ["./priorite.json:/etc/hibou/priorite.json:ro"]
+    volumes: ["./priorite.json:/etc/hibou/priorite.json:ro", "./priorite.py:/app/priorite.py:ro"]
     ports: ["8080:8080"]
     networks: [interne, externe]$comfy$(exportateurs)
 networks:

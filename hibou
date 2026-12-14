@@ -3287,9 +3287,10 @@ nuit_installer() {  # bundle
   install -d -m 700 "$d"
   [[ -s "$d/cle_ssh" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit@forge.$DOMAINE" -f "$d/cle_ssh"
   command -v snmpwalk >/dev/null || apt_hibou snmp >/dev/null 2>&1 || note "Hibou de nuit : outil SNMP absent du bundle (lectures SNMP en échec)."
-  api GET /repos/hibou/hibou-nuit >/dev/null 2>&1 || api POST /orgs/hibou/repos '{"name":"hibou-nuit","private":true,"auto_init":true,"default_branch":"main","description":"Hibou de nuit : lectures de la nuit (historique des configurations) et rapports du matin. Lecture seule."}' >/dev/null
+  api GET /repos/hibou/hibou-nuit >/dev/null 2>&1 || api POST /orgs/hibou/repos '{"name":"hibou-nuit","private":true,"auto_init":true,"default_branch":"main","description":"Hibou de nuit : lectures de la nuit (historique des configurations) et rapports du matin. Lecture seule."}' >/dev/null \
+    || { note "Hibou de nuit : dépôt hibou/hibou-nuit non créé, non installé."; return 0; }
   api PUT /repos/hibou/hibou-nuit/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
-  j=$(sed -n 's/^JETON=//p' "$d/forge.env" 2>/dev/null)
+  j=$(sed -n 's/^JETON=//p' "$d/forge.env" 2>/dev/null || true)   # premier passage : pas encore de fichier
   if [[ -z "$j" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/user; then
     j=$(jeton_neuf hibou-redac nuit '["write:repository","write:issue","read:user"]') || { note "Hibou de nuit : jeton Forgejo refusé, non installé."; return 0; }
     ( umask 077; printf 'JETON=%s\n' "$j" > "$d/forge.env" )
@@ -3301,7 +3302,7 @@ nuit_installer() {  # bundle
   for e in "${eq[@]}"; do
     [[ -n "$e" ]] || continue
     IFS='|' read -r nom type adr cpt port cmds <<< "$e"
-    sec=""; for s in "${HIBOU_NUIT_SECRETS[@]}"; do [[ "${s%%|*}" == "$nom" ]] && sec=${s#*|}; done
+    sec=""; for s in "${HIBOU_NUIT_SECRETS[@]}"; do if [[ "${s%%|*}" == "$nom" ]]; then sec=${s#*|}; fi; done
     json=$(jq -c --arg n "$nom" --arg t "$type" --arg a "$adr" --arg c "$cpt" --arg p "$port" --arg k "$cmds" --arg s "$sec" \
       '. + [{nom: $n, type: $t, adresse: $a, compte: $c, port: ($p | if . == "" then null else tonumber end), secret: $s,
              commandes: ($k | if . == "" then null else split(",") end)}]' <<< "$json")

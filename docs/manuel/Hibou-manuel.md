@@ -966,7 +966,7 @@ lui-même (souvent le bus PCIe d’une carte), pas un défaut de Hibou :
 
 1. Redémarre l’hôte, puis la VM si elle ne repart pas seule (`qm start <vmid>`).
 2. Vérifie dans la VM : `nvidia-smi`, puis une génération d’image dans le chat.
-3. Consulte le journal matériel du serveur (iDRAC, iLO ou équivalent : *System Event Log*) et, sur l’hôte,
+3. Consulte le journal matériel du serveur (contrôleur de gestion, journal des événements système) et, sur l’hôte,
    `journalctl -k -b -1 | grep -iE 'GHES|AER|vfio'`. Une erreur qui revient désigne une carte, une carte réhausse ou
    un emplacement à faire contrôler par le support matériel.
 

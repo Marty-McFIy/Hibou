@@ -877,7 +877,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -894,10 +894,11 @@ chiffrer_secrets() {  # dossier phrase
   [[ -v HIBOU_PBS_CLE ]] || HIBOU_PBS_CLE=""         # clé de chiffrement des sauvegardes hors cluster (base64)
   [[ -v HIBOU_NUIT_SECRETS ]] || HIBOU_NUIT_SECRETS=()   # Hibou de nuit : « équipement|secret » (communauté SNMP, jeton d’API)
   [[ -v HIBOU_NUIT_PVE_JETON ]] || HIBOU_NUIT_PVE_JETON=""   # jeton Proxmox en lecture seule (PVEAuditor) de Hibou de nuit
+  [[ -v HIBOU_NUIT_PVE_SAUVEGARDE ]] || HIBOU_NUIT_PVE_SAUVEGARDE=""   # jeton Proxmox « sauvegarde » (palier 2, relancer-sauvegarde)
   # declare -g : les variables restent globales quand « secrets » les relit dans une fonction.
   declare -p HIBOU_ADMIN_NOM HIBOU_ADMIN_MAIL HIBOU_ADMIN_MDP HIBOU_VM_MDP HIBOU_UTILISATEURS HIBOU_RETIRES \
              HIBOU_SSH_VM_B64 HIBOU_SSH_VM_PUB HIBOU_SSH_AGENT_B64 HIBOU_CLE_WEBUI HIBOU_CLE_OPENCODE HIBOU_CLE_RELECTEUR HIBOU_AD_MDP \
-             HIBOU_PBS_SECRET HIBOU_PBS_CLE HIBOU_NUIT_SECRETS HIBOU_NUIT_PVE_JETON \
+             HIBOU_PBS_SECRET HIBOU_PBS_CLE HIBOU_NUIT_SECRETS HIBOU_NUIT_PVE_JETON HIBOU_NUIT_PVE_SAUVEGARDE \
     | sed -E 's/^declare -- /declare -g /; s/^declare -a /declare -ga /' \
     | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -out "$1/secrets.chiffre" -pass fd:3 3<<<"$2"
 }
@@ -3312,11 +3313,11 @@ nuit_installer() {  # bundle
              commandes: ($k | if . == "" then null else split(",") end)}]' <<< "$json")
   done
   ( umask 077; jq -n --argjson eq "$json" --arg plage "${HIBOU_NUIT_PLAGE:-01:00-05:00}" --arg j "$j" \
-      --arg pve "${HIBOU_NUIT_PVE:-}" --arg pj "${HIBOU_NUIT_PVE_JETON:-}" --arg llm "http://$HIBOU_IP_DEV:8080/v1" --arg cle "$HIBOU_CLE_WEBUI" \
+      --arg pve "${HIBOU_NUIT_PVE:-}" --arg pj "${HIBOU_NUIT_PVE_JETON:-}" --arg ps "${HIBOU_NUIT_PVE_SAUVEGARDE:-}" --arg llm "http://$HIBOU_IP_DEV:8080/v1" --arg cle "$HIBOU_CLE_WEBUI" \
       --arg ad "${HIBOU_AD_SERVEUR:-}" --arg adip "${HIBOU_AD_IP:-}" --arg adport "${HIBOU_AD_PORT:-636}" \
       --argjson actions "$(jq -cn --arg a "${HIBOU_NUIT_ACTIONS:-}" '$a | split(",") | map(select(. != ""))')" \
       '{plage: $plage, equipements: $eq, actions: $actions, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit"},
-        proxmox: (if $pve == "" then null else {url: "https://\($pve)", jeton: $pj} end),
+        proxmox: (if $pve == "" then null else {url: "https://\($pve)", jeton: $pj, jeton_sauvegarde: $ps} end),
         llm: (if '"$(deploie dev && echo true || echo false)"' then {url: $llm, cle: $cle} else null end),
         annuaire: (if $ad == "" then null else {serveur: $ad, ip: $adip, port: $adport, ca: "/srv/hibou/annuaire/ca.pem"} end),
         ntfy: "http://localhost/hibou"}' > "$d/config.json" )
@@ -3350,7 +3351,7 @@ U
   printf '[Unit]\nDescription=Hibou de nuit, début de la plage horaire\n[Timer]\nOnCalendar=*-*-* %s\nPersistent=false\n[Install]\nWantedBy=timers.target\n' \
     "${HIBOU_NUIT_PLAGE%%-*}" > /etc/systemd/system/hibou-nuit.timer
   systemctl daemon-reload && systemctl enable --now hibou-nuit.timer >/dev/null 2>&1
-  fait "Hibou de nuit (palier 1, lecture seule) : chaque nuit de ${HIBOU_NUIT_PLAGE%%-*} à ${HIBOU_NUIT_PLAGE#*-}, rapport dans hibou-nuit et ntfy.
+  fait "Hibou de nuit ($([[ -n "${HIBOU_NUIT_ACTIONS:-}" ]] && echo "palier 2, actions : $HIBOU_NUIT_ACTIONS" || echo "palier 1, lecture seule")) : chaque nuit de ${HIBOU_NUIT_PLAGE%%-*} à ${HIBOU_NUIT_PLAGE#*-}, rapport dans hibou-nuit et ntfy.
         Clé publique à poser sur un compte en lecture seule de chaque équipement SSH : $(cat "$d/cle_ssh.pub")"
 }
 
@@ -11892,7 +11893,7 @@ nuit() {
       esac
       return ;;
     liste)
-      [[ "${HIBOU_NUIT_ACTIF:-non}" == oui ]] && echo "  Hibou de nuit actif, plage ${HIBOU_NUIT_PLAGE:-01:00-05:00}." || echo "  Hibou de nuit non activé (hibou nuit activer)."
+      [[ "${HIBOU_NUIT_ACTIF:-non}" == oui ]] && echo "  Hibou de nuit actif, plage ${HIBOU_NUIT_PLAGE:-01:00-05:00}, actions permises : ${HIBOU_NUIT_ACTIONS:-aucune (lecture seule)}." || echo "  Hibou de nuit non activé (hibou nuit activer)."
       local e; IFS=';' read -ra e <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
       for e in "${e[@]}"; do [[ -n "$e" ]] && echo "  - ${e//|/ · }"; done
       return ;;
@@ -11938,16 +11939,52 @@ nuit() {
       HIBOU_NUIT_EQUIPEMENTS="${HIBOU_NUIT_EQUIPEMENTS:+$HIBOU_NUIT_EQUIPEMENTS;}$nom|$type|$adr|$cpt|$port|$cmds"
       [[ -z "${sec:-}" ]] || HIBOU_NUIT_SECRETS+=("$nom|$sec")
       fait "Équipement $nom ajouté ($type, $adr)." ;;
+    actions)
+      # Palier 2 (0.22.0, #69) : actions sûres permises, liste fermée, séparées par des virgules (« aucune » : lecture seule).
+      local a x l=""; [[ "${1:-}" == aucune ]] && set -- ""
+      [[ $# -ge 1 ]] || erreur "Précise les actions permises." "hibou nuit actions relancer-conteneur,relancer-tache,nettoyer-disque,relancer-sauvegarde (ou aucune)"
+      IFS=',' read -ra a <<< "$1"
+      for x in "${a[@]}"; do
+        [[ "$x" =~ ^(relancer-conteneur|relancer-tache|nettoyer-disque|relancer-sauvegarde)$ ]] || erreur "Action inconnue : $x." "Permises : relancer-conteneur, relancer-tache, nettoyer-disque, relancer-sauvegarde."
+        [[ ",$l," == *",$x,"* ]] || l="${l:+$l,}$x"
+      done
+      HIBOU_NUIT_ACTIONS=$l
+      pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
+      if [[ ",$l," == *,relancer-sauvegarde,* ]]; then
+        [[ -n "${HIBOU_NUIT_PVE:-}" ]] || erreur "Active d’abord Hibou de nuit." "hibou nuit activer"
+        local pr="VM.Backup,VM.Audit,Datastore.AllocateSpace,Datastore.Audit,Sys.Audit"
+        pveum role modify HibouNuitSauvegarde --privs "$pr" >/dev/null 2>&1 || pveum role add HibouNuitSauvegarde --privs "$pr" >/dev/null
+        pveum acl modify / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null
+        local t; t=$(pveum user token add hibou-nuit@pve sauvegarde --privsep 1 --output-format json | jq -r .value)
+        [[ -n "$t" && "$t" != null ]] || erreur "Jeton Proxmox « sauvegarde » non créé."
+        pveum acl modify / --tokens 'hibou-nuit@pve!sauvegarde' --roles HibouNuitSauvegarde >/dev/null
+        HIBOU_NUIT_PVE_SAUVEGARDE="hibou-nuit@pve!sauvegarde=$t"
+      else
+        pveum acl modify / --users hibou-nuit@pve --roles PVEAuditor >/dev/null 2>&1 || true
+        pveum acl delete / --users hibou-nuit@pve --roles HibouNuitSauvegarde >/dev/null 2>&1 || true
+      fi
+      nuit_relance_hote "$l"
+      fait "Actions permises : ${l:-aucune (lecture seule)}." ;;
     retirer) [[ -n "${1:-}" ]] || erreur "Précise le nom : hibou nuit retirer <nom>."; nuit_retirer "$1"; fait "Équipement $1 retiré." ;;
-    desactiver) HIBOU_NUIT_ACTIF=non; pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
+    desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; nuit_relance_hote ""
+      pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
+      pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       fait "Hibou de nuit désactivé (jeton Proxmox supprimé)." ;;
-    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | arreter | reprendre | essai | liste | desactiver]" ;;
+    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | arreter | reprendre | essai | liste | desactiver]" ;;
   esac
   ecrire_config "$b"
   chiffrer_secrets "$b" "$PHRASE"
   maj_empreintes "$b" config.env secrets.chiffre
   fait "config.env et secrets.chiffre mis à jour. Recopie-les avec SHA256SUMS sur les autres copies de ce bundle."
   appliquer_role forge "$b"
+}
+nuit_relance_hote() {  # actions : la sauvegarde hors cluster tourne sur cet hôte ; relancer-tache lui donne une seconde chance
+  local d=/etc/systemd/system/hibou-hors-cluster.service.d
+  if [[ ",$1," == *,relancer-tache,* ]]; then
+    install -d "$d"
+    printf '# Hibou de nuit, palier 2 : une relance 20 min après un échec.\n[Unit]\nStartLimitIntervalSec=6h\nStartLimitBurst=2\n[Service]\nRestart=on-failure\nRestartSec=20min\n' > "$d/nuit-relance.conf"
+  else rm -f "$d/nuit-relance.conf"; fi
+  systemctl daemon-reload
 }
 nuit_retirer() {  # nom : retiré de la liste et des secrets (sans erreur s’il n’y est pas)
   local e l=() s n=()

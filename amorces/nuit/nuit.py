@@ -283,7 +283,7 @@ def main():
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import agir
         faites = agir.passe(c["actions"], journal, arret,
-                            lambda: FORCE or dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()))
+                            lambda: FORCE or dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()), c)
     anomalies = sorted(set(anomalies), key=anomalies.index)   # une alerte levée sur plusieurs cibles ne compte qu'une fois
     releve = ("## Anomalies relevées automatiquement\n" + ("\n".join(f"- {a}" for a in anomalies) or "- aucune") +
               "\n\n## Lectures en échec\n" + ("\n".join(f"- {x}" for x in echecs) or "- aucune") +

@@ -364,3 +364,17 @@ réglable, modèle de dev, comptes de service en lecture seule, journal, arrêt 
 équipement SSH, rapport du matin (en-tête relevé par le code, analyse du modèle de dev sous garde-fous), ntfy, écarts,
 arrêt d'urgence, journal d'audit. Reste : essai complet (`hibou essai`) après mise à jour doc et dev, manuel PDF,
 captures (rapport du matin), note de version, puis publication sur demande de Jérémy. Palier 2 (0.22.0) ensuite.
+
+### Hibou de nuit : quatre paliers (feuille de route)
+- Palier 1, 0.21.0 (#68) : lecture seule, rapport du matin dans Forgejo et ntfy.
+- Palier 2, 0.22.0 (#69) : actions sûres faites seules, liste fermée, permises une par une (`hibou nuit actions`).
+  Périmètre décidé le 14/12 : Hibou et cluster Proxmox (relancer conteneur ou service Hibou, minuterie de nuit en échec,
+  sauvegarde vzdump ratée, sauvegarde hors cluster ratée ; nettoyage au-delà de 85 %). Chaque action est réversible ou
+  ne fait qu'ajouter (une sauvegarde de plus).
+- Palier 3, 0.23.0 (#70) : changements réseau préparés la nuit et validés le matin, connecteurs par famille.
+- Palier 4, 0.24.0 (#71) : toute action sur le SI la nuit.
+
+### 0.22.0 : état au 14/12
+Moteur `amorces/nuit/agir.py` : relancer-conteneur, relancer-tache, nettoyer-disque, relancer-sauvegarde (jeton Proxmox
+« sauvegarde » séparé, rôle HibouNuitSauvegarde, créé seulement si l'action est permise). Sauvegarde hors cluster : avec
+relancer-tache, l'hôte lui donne une relance 20 min après un échec (drop-in systemd). Rapport : « Fait seul cette nuit ».

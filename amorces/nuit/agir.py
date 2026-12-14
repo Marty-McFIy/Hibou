@@ -3,7 +3,9 @@
 # que si elle est permise dans config.json (« actions »), pendant la plage horaire, sans arrêt d'urgence, une fois par
 # cible et par nuit. Contrôle raté : l'action est notée en échec et rien d'autre n'est tenté sur cette cible.
 # Tout va au journal d'audit et au rapport du matin (section « Fait seul cette nuit »).
-import json, re, shutil, subprocess, time
+import json, re, shutil, ssl, subprocess, time, urllib.parse, urllib.request
+
+CONFIG = {}   # config.json de Hibou de nuit, posé par passe()
 
 PROJETS = re.compile(r"^hibou-(forge|doc|dev)-")   # seuls les conteneurs de Hibou
 
@@ -72,16 +74,74 @@ def nettoyer_disque(_):
     return apres < avant, f"{libere:.1f} Go libérés, disque à {apres * 100 / shutil.disk_usage('/').total:.0f} %"
 
 
+# ─── Relancer une sauvegarde vzdump ratée dans les dernières 24 h ──────────────
+# Jeton « sauvegarde » à privilèges séparés (rôle HibouNuitSauvegarde : VM.Backup, Datastore.AllocateSpace et lectures),
+# créé par « hibou nuit actions » seulement si cette action est permise. Une sauvegarde ajoute une copie : rien à défaire.
+def _pve(chemin, methode="GET", corps=None):
+    p = CONFIG.get("proxmox") or {}
+    if not p.get("url") or not p.get("jeton_sauvegarde"):
+        raise RuntimeError("jeton sauvegarde absent")
+    r = urllib.request.Request(p["url"].rstrip("/") + "/api2/json" + chemin, method=methode,
+                               data=urllib.parse.urlencode(corps).encode() if corps else None,
+                               headers={"Authorization": f"PVEAPIToken={p['jeton_sauvegarde']}"})
+    with urllib.request.urlopen(r, timeout=60, context=ssl._create_unverified_context()) as rep:
+        return json.loads(rep.read())["data"]
+
+
+def invites_vzdump_rates(maintenant=None):
+    maintenant = maintenant or time.time()
+    taches = [t for t in _pve("/cluster/tasks") if t.get("type") == "vzdump" and t.get("endtime")
+              and maintenant - t.get("starttime", 0) < 86400]
+    rates, reussis = set(), set()
+    for t in sorted(taches, key=lambda t: t["starttime"]):
+        if t.get("status") == "OK":
+            reussis.update(_vmids_tache(t, ok=True)); rates -= reussis
+        else:
+            vm = _vmids_tache(t, ok=False)
+            rates |= vm; reussis -= vm
+    return sorted(rates, key=int)
+
+
+def _vmids_tache(t, ok):
+    if t.get("id"):
+        return {str(t["id"])}
+    # Tâche groupée (toutes les VM) : les invités se lisent dans le journal de la tâche.
+    log = _pve(f"/nodes/{t['node']}/tasks/{urllib.parse.quote(t['upid'], safe='')}/log?limit=5000")
+    motif = r"Finished Backup of VM (\d+)" if ok else r"ERROR: Backup of VM (\d+) failed"
+    return set(re.findall(motif, "\n".join(l.get("t", "") for l in log)))
+
+
+def relancer_sauvegarde(vmid):
+    res = _pve("/cluster/resources?type=vm")
+    inv = next((r for r in res if str(r.get("vmid")) == vmid), None)
+    if not inv:
+        return False, "invité introuvable"
+    taches = _pve("/cluster/backup")
+    tache = next((j for j in taches if j.get("enabled", 1) and (j.get("all") or vmid in str(j.get("vmid", "")).split(","))), None)
+    if not tache or not tache.get("storage"):
+        return False, "aucune sauvegarde planifiée ne couvre cet invité"
+    upid = _pve(f"/nodes/{inv['node']}/vzdump", "POST",
+                {"vmid": vmid, "storage": tache["storage"], "mode": tache.get("mode", "snapshot"), "compress": tache.get("compress", "zstd")})
+    for _ in range(360):   # jusqu'à 3 h
+        time.sleep(30)
+        st = _pve(f"/nodes/{inv['node']}/tasks/{urllib.parse.quote(upid, safe='')}/status")
+        if st.get("status") == "stopped":
+            return st.get("exitstatus") == "OK", f"vers {tache['storage']} : {st.get('exitstatus')}"
+    return False, "toujours en cours après 3 h"
+
+
 ACTIONS = {
     # nom : (libellé, détecter() → cibles, agir(cible) → (réussi, détail))
     "relancer-conteneur": ("Relancer un conteneur de Hibou arrêté par une panne", conteneurs_arretes, relancer_conteneur),
     "relancer-tache": ("Relancer une tâche de nuit de Hibou en échec", unites_en_echec, relancer_unite),
     "nettoyer-disque": (f"Nettoyer le disque de forge au-delà de {SEUIL_DISQUE} %", disque_plein, nettoyer_disque),
+    "relancer-sauvegarde": ("Relancer la sauvegarde ratée d'un invité Proxmox", invites_vzdump_rates, relancer_sauvegarde),
 }
 
 
-def passe(permises, journal, arret, dans_plage):
+def passe(permises, journal, arret, dans_plage, config=None):
     """Fait les actions permises qui s'appliquent ; → lignes du rapport. arret() et dans_plage() relus avant chaque action."""
+    CONFIG.clear(); CONFIG.update(config or {})
     lignes = []
     for nom in permises:
         if nom not in ACTIONS:
@@ -107,6 +167,6 @@ def passe(permises, journal, arret, dans_plage):
     return lignes
 
 
-assert set(ACTIONS) == {"relancer-conteneur", "relancer-tache", "nettoyer-disque"}
+assert set(ACTIONS) == {"relancer-conteneur", "relancer-tache", "nettoyer-disque", "relancer-sauvegarde"}
 assert PROJETS.match("hibou-forge-caddy-1") and not PROJETS.match("autre-projet-1")
 assert passe(["inconnue"], lambda *a: None, lambda: False, lambda: True) == ["- Action inconnue ignorée : inconnue"]

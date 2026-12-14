@@ -12127,7 +12127,8 @@ partage() {
   # Réglages du site (comptes, secrets, Hibou de nuit…) : ceux de la version en service, pas ceux du disque apporté.
   if [[ "$act" == publier ]]; then
     local f; for f in config.env secrets.chiffre; do
-      [[ -f "$PARTAGE/actuel/$f" ]] && cp -p "$PARTAGE/actuel/$f" "$PARTAGE/versions/.$nom/$f"
+      # rm d’abord : la copie peut être un lien dur vers la version en service (fichier inchangé).
+      [[ -f "$PARTAGE/actuel/$f" ]] && rm -f "$PARTAGE/versions/.$nom/$f" && cp -p "$PARTAGE/actuel/$f" "$PARTAGE/versions/.$nom/$f"
     done
     maj_empreintes "$PARTAGE/versions/.$nom" config.env secrets.chiffre
     note "config.env et secrets.chiffre repris de la version en service (réglages et comptes faits depuis)."

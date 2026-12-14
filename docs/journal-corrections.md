@@ -2455,6 +2455,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   doc 32 Go en IQ4 à 256k (Q4 à 128k et Q5 à 128k dépassaient la marge) ; doc 48 Go en Q6 à 256k (Q8 laissait moins de
   10 %) ; doc 8 Go à 64k ; dev et doc 64 Go au 35B Q8 à 256k seul (Flash-Next n'y tenait qu'en Q3 à 128k) ; 96, 24 et
   16 Go inchangés (choix du propriétaire), protégés par le repli. Essayé sur le banc (doc 8 Go) : prompt de 55 911 tokens lu en 61 s, 7,2 Go sur 8, réponse juste.
+
+### N119 — Aucun moyen de mesurer les performances
+- Constat : « hibou essai » dit si tout marche et « hibou evaluer » si les réponses sont bonnes, mais rien ne mesurait la
+  vitesse selon la taille du prompt, le contexte réellement servi ni le renfort ; impossible de comparer avant et après.
+- Ajout : `hibou bench` (et bouton dans Contrôles) : lecture et génération à 4k, 32k, 128k et près du maximum, premier token,
+  contexte servi, mémoire des cartes, aiguillage du renfort, recherche sur un jeu fixe ; ticket dans hibou-bench comparé
+  au précédent, métriques dans Grafana. Refusé en heures ouvrées sans confirmation.
 - Fichiers joints : toutes les extensions étaient déjà acceptées et les fichiers texte lus comme du texte quelle que soit
   l'extension ; un binaire inconnu était lu comme du texte (charabia envoyé au modèle). Il est désormais repéré par son
   contenu, retiré et signalé dans le chat. Taille plafonnée à 200 Mo par fichier (aucune limite avant).

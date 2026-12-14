@@ -2369,3 +2369,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : chaque hôte tire seulement les demandes de ses VM (mise à jour du rôle qu'il porte ; le reste pour l'hôte
   de forge) ; « tout » devient une demande signée par serveur déployé, forge en dernier ; une mise à jour peut attendre
   jusqu'à 6 h dans la file (un seul hôte les fait l'une après l'autre). Manuel : page à activer sur chaque hôte, même bundle.
+
+### N109 — Bundle partagé en NFS entre les hôtes
+- Demande du propriétaire : ne plus déplacer le disque du bundle entre les hôtes pour mettre Hibou à jour.
+- `hibou partage exporter` : copie du bundle dans un dossier versionné, vérification, export NFS en lecture seule au
+  réseau d'administration, stockage `hibou-bundle` ajouté au cluster (monté par chaque nœud). `hibou partage publier` :
+  nouvelle version copiée à côté (liens durs pour ce qui n'a pas changé), vérifiée, puis bascule atomique d'`actuel` ;
+  réglages et secrets du site repris de la version en service ; deux versions gardées.
+- Verrou du bundle local à l'hôte quand le bundle est en lecture seule ; page d'administration : signature du bundle
+  contrôlée avant chaque demande, service lancé depuis le bundle (suit la bascule). Paquet NFS ajouté aux paquets
+  Proxmox du bundle.

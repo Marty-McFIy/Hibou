@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.21.0"
+VERSION_HIBOU="0.22.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -45,7 +45,7 @@ PAQUETS_PARTAGE="samba"
 # Forge, Hibou de nuit (0.21.0) : lectures SNMP.
 PAQUETS_NUIT="snmp"
 # Hôtes Proxmox : plus de pilote NVIDIA, les cartes partent entières dans les VM (vfio-pci).
-PAQUETS_PVE="prometheus-node-exporter smartmontools ethtool zstd jq rsync"
+PAQUETS_PVE="prometheus-node-exporter smartmontools ethtool zstd jq rsync nfs-kernel-server"
 SMARTCTL_EXPORTER="0.14.0"         # absent de Debian 13 : binaire officiel pris sur GitHub
 GITLEAKS="8.30.1"                  # 0.13.0 : secrets oubliés dans le code (CI et agent), binaire officiel, empreinte vérifiée
 OSV_SCANNER="2.7.1"                # 0.13.0 : dépendances à failles connues, hors ligne avec la base OSV du bundle
@@ -886,7 +886,9 @@ ecrire_config() {  # dossier
 }
 
 verrou_bundle() {  # dossier : une seule commande d’écriture à la fois sur le bundle, même depuis deux hôtes (#43)
-  exec 9>>"$1/.verrou" && flock -w 900 9 || erreur "Le bundle est occupé par une autre commande (comptes, secrets…)." "Attends qu’elle finisse, puis relance."
+  # Bundle partagé en lecture seule (NFS, « hibou partage ») : verrou local à l’hôte.
+  local v="$1/.verrou"; [[ -w "$1" ]] || v="/run/hibou-verrou-$(printf '%s' "$1" | sha256sum | cut -c1-12)"
+  exec 9>>"$v" && flock -w 900 9 || erreur "Le bundle est occupé par une autre commande (comptes, secrets…)." "Attends qu’elle finisse, puis relance."
 }
 chiffrer_secrets() {  # dossier phrase
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()   # comptes retirés par « hibou comptes » : bloqués dans Forgejo
@@ -12042,6 +12044,73 @@ U
   fait "Page d’administration : https://accueil.$DOMAINE/admin/ (administrateurs ; actions exécutées par l’hôte après « hibou admin-web activer »)."
 }
 
+# Bundle partagé (0.22.0) : un hôte exporte le bundle en NFS, en lecture seule, au seul réseau d’administration ; il est
+# ajouté comme stockage du cluster (monté par chaque nœud sous /mnt/pve/hibou-bundle). Versions côte à côte, « actuel »
+# basculé d’un coup quand la nouvelle est copiée et vérifiée : un hôte ne voit jamais une copie à moitié faite.
+#   hibou partage exporter <bundle>   (hôte exportateur : NFS, première version, stockage du cluster)
+#   hibou partage publier <bundle>    (hôte exportateur : nouvelle version, bascule)
+#   hibou partage etat
+PARTAGE=${HIBOU_PARTAGE_DOSSIER:-/srv/hibou-partage}   # dossier exporté (sur un disque à part si possible)
+partage() {
+  exiger_root
+  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox."
+  local act="${1:-etat}" src="${2:-}"
+  case "$act" in
+    etat)
+      if [[ -L "$PARTAGE/actuel" ]]; then echo "  Exporté d’ici : $(readlink "$PARTAGE/actuel") ($(ls "$PARTAGE/versions" | wc -l) version(s) gardée(s))."; fi
+      if pvesm status 2>/dev/null | awk '{print $1}' | grep -qx hibou-bundle; then
+        echo "  Monté sur cet hôte : /mnt/pve/hibou-bundle/actuel"
+        echo "  Version : $(sed -n 's/^VERSION_HIBOU="\(.*\)"/\1/p' /mnt/pve/hibou-bundle/actuel/hibou 2>/dev/null)"
+      else echo "  Pas de bundle partagé sur ce cluster (hibou partage exporter <bundle>)."; fi
+      return ;;
+    exporter|publier) ;;
+    *) erreur "Action attendue : exporter, publier, etat." "hibou partage exporter /chemin/du/bundle" ;;
+  esac
+  [[ -n "$src" && -f "$src/SHA256SUMS" ]] || erreur "Indique le bundle à partager." "hibou partage $act /chemin/du/bundle"
+  src="$(cd "$src" && pwd -P)"
+  # shellcheck disable=SC1091
+  source "$src/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  [[ "$act" == publier && ! -L "$PARTAGE/actuel" ]] && erreur "Rien n’est encore exporté d’ici." "hibou partage exporter $src"
+  ( verifier "$src" ) || erreur "Bundle source abîmé ou mal signé : rien n’est partagé."
+  local nom; nom="$(sed -n 's/^VERSION_HIBOU="\(.*\)"/\1/p' "$src/hibou")-$(date +%Y%m%d-%H%M%S)"
+  install -d -m 755 "$PARTAGE/versions"
+  etape "Copie du bundle ($nom)"
+  # Modèles et images inchangés : liens durs vers la version actuelle (copie rapide, pas de place en double).
+  # Première version : liens durs vers la source si elle est sur le même disque.
+  local lien=(--link-dest="$src"); [[ -L "$PARTAGE/actuel" ]] && lien=(--link-dest="$(readlink -f "$PARTAGE/actuel")")
+  rsync -a --delete --exclude .verrou --exclude __pycache__ "${lien[@]}" "$src/" "$PARTAGE/versions/.$nom/" \
+    || erreur "Copie du bundle impossible." "Place libre : df -h $PARTAGE"
+  # Réglages du site (comptes, secrets, Hibou de nuit…) : ceux de la version en service, pas ceux du disque apporté.
+  if [[ "$act" == publier ]]; then
+    local f; for f in config.env secrets.chiffre; do
+      [[ -f "$PARTAGE/actuel/$f" ]] && cp -p "$PARTAGE/actuel/$f" "$PARTAGE/versions/.$nom/$f"
+    done
+    maj_empreintes "$PARTAGE/versions/.$nom" config.env secrets.chiffre
+    note "config.env et secrets.chiffre repris de la version en service (réglages et comptes faits depuis)."
+  fi
+  ( verifier "$PARTAGE/versions/.$nom" ) || { rm -rf "$PARTAGE/versions/.$nom"; erreur "La copie ne passe pas la vérification : rien n’a basculé."; }
+  mv "$PARTAGE/versions/.$nom" "$PARTAGE/versions/$nom"
+  ln -sfn "versions/$nom" "$PARTAGE/.actuel" && mv -T "$PARTAGE/.actuel" "$PARTAGE/actuel"
+  fait "Version $nom en place ; « actuel » y pointe."
+  # Deux versions gardées : la précédente sert de retour (ln -sfn versions/<précédente> actuel).
+  ls -1d "$PARTAGE"/versions/*/ 2>/dev/null | sort | head -n -2 | xargs -r rm -rf
+  if [[ "$act" == exporter ]]; then
+    etape "Partage NFS en lecture seule ($HIBOU_RESEAU)"
+    command -v exportfs >/dev/null || { source_locale "$src/apt/pve"; apt_hibou nfs-kernel-server; }
+    printf '# Hibou : bundle partagé, lecture seule, réseau d’administration seulement.\n%s %s(ro,no_subtree_check,no_root_squash,sec=sys)\n' \
+      "$PARTAGE" "$HIBOU_RESEAU" > /etc/exports.d/hibou.exports
+    systemctl enable --now nfs-server >/dev/null 2>&1; exportfs -ra
+    local ip; ip=$(ip -4 -o addr show | awk -v r="${HIBOU_RESEAU%/*}" '{split($4,a,"/"); split(r,b,"."); split(a[1],c,"."); if (b[1]==c[1] && b[2]==c[2] && b[3]==c[3]) {print a[1]; exit}}')
+    [[ -n "$ip" ]] || erreur "Cet hôte n’a pas d’adresse dans $HIBOU_RESEAU." "Le partage doit être joignable sur le réseau d’administration."
+    if ! pvesm status 2>/dev/null | awk '{print $1}' | grep -qx hibou-bundle; then
+      pvesm add nfs hibou-bundle --server "$ip" --export "$PARTAGE" --content iso --options ro,vers=4.2 \
+        --create-base-path 0 --create-subdirs 0 >/dev/null || erreur "Ajout du stockage hibou-bundle impossible." "pvesm add nfs hibou-bundle --server $ip --export $PARTAGE …"
+    fi
+    fait "Stockage hibou-bundle (NFS $ip:$PARTAGE, lecture seule) ajouté au cluster : chaque nœud le monte sous /mnt/pve/hibou-bundle."
+    note "Sur cet hôte, travaille dans $PARTAGE/actuel (comptes, secrets, réglages s’y écrivent). Sur les autres : /mnt/pve/hibou-bundle/actuel."
+  fi
+}
+
 admin_web() {  # [bundle] activer | desactiver | tirer
   { set +x; } 2>/dev/null
   exiger_root
@@ -12063,7 +12132,7 @@ admin_web() {  # [bundle] activer | desactiver | tirer
 Description=Hibou : exécution des demandes de la page d’administration (tirées de forge)
 After=network-online.target pve-cluster.service
 [Service]
-ExecStart=$(readlink -f "$0") admin-web $b tirer
+ExecStart=$b/hibou admin-web $b tirer
 Restart=always
 RestartSec=10
 [Install]
@@ -12106,7 +12175,9 @@ else:
     a, e = actions.commande(d["action"], d["params"]); print(json.dumps({"args": a, "entree": e, "csv": d["params"].get("csv", "")}))
 PY
 )
-          if [[ -z "$j" ]] || jq -e .refus <<< "$j" >/dev/null; then
+          if ! ( controler_signature "$b" ) >/dev/null 2>&1; then
+            statut=refusé; sortie="Signature du bundle invalide ($b) : rien n’est lancé. hibou verifier $b"
+          elif [[ -z "$j" ]] || jq -e .refus <<< "$j" >/dev/null; then
             statut=refusé; sortie="Refusée : $(jq -r '.refus // "demande illisible"' <<< "${j:-{\}}")"
           else
             mapfile -t args < <(jq -r '.args[]' <<< "$j")
@@ -12806,6 +12877,7 @@ case "${1:-menu}" in
   essai-restauration) shift; essai_restauration "$@" ;;
   nuit) shift; nuit "$@" ;;
   admin-web) shift; admin_web "$@" ;;
+  partage) shift; partage "$@" ;;
   composants) shift; composants_cmd "$@" ;;
   essai-reprise) shift; exiger_root; [[ -x /usr/local/bin/hibou-essai-reprise ]] || erreur "Pas de sauvegarde hors cluster réglée sur cet hôte." "hibou hors-cluster"; /usr/local/bin/hibou-essai-reprise ;;
   hors-cluster) shift; hors_cluster "$@" ;;

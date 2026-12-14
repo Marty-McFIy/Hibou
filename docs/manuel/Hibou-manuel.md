@@ -1005,6 +1005,33 @@ Sans message, un texte par défaut est utilisé. Chaque personne peut refermer l
 revenir. Une annonce posée à la main n’est pas retirée par `mettre-a-jour` : retire-la toi-même une fois l’intervention finie.
 Les autres bannières posées dans l’administration du chat ne sont jamais touchées.
 
+### Un seul bundle pour tous les hôtes
+
+Plutôt que de déplacer le disque du bundle d’un hôte à l’autre, un hôte le partage aux autres en NFS, **en lecture seule**
+et sur le seul réseau d’administration (`HIBOU_RESEAU` de `config.env`). Le partage devient un stockage du cluster,
+`hibou-bundle` : chaque nœud le monte tout seul sous `/mnt/pve/hibou-bundle`. Choisis de préférence l’hôte de forge.
+
+```bash
+./hibou partage exporter /chemin/du/bundle   # une fois : NFS, première version, stockage du cluster
+./hibou partage publier /chemin/du/nouveau   # à chaque nouvelle version (disque apporté, téléchargement)
+./hibou partage etat
+```
+
+Chaque version est copiée à côté de la précédente, vérifiée (empreintes et signature), puis `actuel` bascule d’un coup :
+aucun hôte ne voit une copie à moitié faite. Les modèles inchangés ne sont pas recopiés (liens durs). Les deux dernières
+versions sont gardées ; pour revenir à la précédente : `ln -sfn versions/<précédente> actuel` dans le dossier partagé.
+À la publication, `config.env` et `secrets.chiffre` sont repris de la version en service : les comptes et réglages faits
+depuis ne se perdent pas.
+
+| Où | Bundle à utiliser |
+| --- | --- |
+| Hôte qui exporte | `/srv/hibou-partage/actuel` (en écriture : comptes, secrets et réglages s’y enregistrent) |
+| Autres hôtes | `/mnt/pve/hibou-bundle/actuel` (lecture seule : mises à jour de leurs VM) |
+
+Par exemple, sur l’hôte de doc : `./hibou mettre-a-jour doc` lancé depuis `/mnt/pve/hibou-bundle/actuel`, ou
+`./hibou admin-web activer` depuis ce même dossier pour que la page d’administration le mette à jour. La signature du
+bundle est contrôlée avant chaque mise à jour et avant chaque demande de la page.
+
 ## Restaurer forge
 
 Disque perdu, données effacées par erreur, instantané déjà remplacé : la sauvegarde nocturne de la VM forge (stockage des

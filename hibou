@@ -1347,12 +1347,76 @@ def servir():
     mesures = Mesures(conf.get("contextes", {}))
     retirer = {"host", "content-length", "authorization", "transfer-encoding", "connection"}
 
+    renfort = conf.get("renfort")
+    en_renfort = [0]   # demandes parties sur dev depuis ce serveur : une seule à la fois
+
+    def avec_image(d):
+        return any(isinstance(m.get("content"), list) and any(isinstance(x, dict) and x.get("type") in ("image_url", "input_image")
+                                                              for x in m["content"]) for m in d.get("messages") or [] if isinstance(m, dict))
+
+    async def vers_renfort(req, corps, u):
+        """Demande « Hibou » servie par le serveur dev quand il est libre. None : elle reste ici (dev occupé, image, trop longue,
+        ou dev injoignable) ; rien n’est encore envoyé au client, le chemin habituel prend le relais."""
+        try:
+            d = json.loads(corps)
+        except ValueError:
+            return None
+        if not isinstance(d, dict) or d.get("model") != renfort["modele"] or en_renfort[0] or avec_image(d) \
+                or len(corps) // 3 > renfort["contexte"] * 0.8:
+            if isinstance(d, dict) and d.get("model") == renfort["modele"]:
+                mesures.ajouter("hibou_llm_routage_total", 1, modele=renfort["modele"], vers="doc")
+            return None
+        s = req.app["session"]
+        try:
+            async with s.get(renfort["url"] + "/hibou/libre", params={"modele": renfort["modele"]}, timeout=ClientTimeout(total=3)) as r:
+                libre = (await r.json(content_type=None)).get("libre")
+        except Exception:
+            libre = False
+        if not libre:
+            mesures.ajouter("hibou_llm_routage_total", 1, modele=renfort["modele"], vers="doc")
+            return None
+        # Mêmes réglages que sur doc : raisonnement coupé (doc tourne avec --reasoning-budget 0).
+        d["chat_template_kwargs"] = {**(d.get("chat_template_kwargs") or {}), "enable_thinking": False}
+        entetes = {k: v for k, v in req.headers.items() if k.lower() not in retirer and not k.lower().startswith("x-openwebui-user")}
+        entetes["Authorization"] = f"Bearer {renfort['cle']}"
+        en_renfort[0] += 1
+        fin, rep = b"", None
+        try:
+            async with s.post(renfort["url"] + req.path_qs, headers=entetes, data=json.dumps(d).encode()) as r:
+                if r.status != 200:
+                    print(f"renfort : dev répond {r.status}, la demande reste sur doc", flush=True)
+                    return None
+                rep = web.StreamResponse(status=200, headers={k: v for k, v in r.headers.items()
+                    if k.lower() not in ("content-length", "transfer-encoding", "connection", "content-encoding")})
+                await rep.prepare(req)
+                async for bloc in r.content.iter_any():
+                    fin = (fin + bloc)[-65536:]
+                    await rep.write(bloc)
+                await rep.write_eof()
+        except Exception as e:  # noqa: BLE001
+            if rep is None:
+                print(f"renfort : dev injoignable ({type(e).__name__}), la demande reste sur doc", flush=True)
+                return None
+            raise
+        finally:
+            en_renfort[0] -= 1
+        mesures.ajouter("hibou_llm_routage_total", 1, modele=renfort["modele"], vers="dev")
+        mesures.ajouter("hibou_llm_requetes_total", 1, modele=renfort["modele"], utilisateur=u["nom"])
+        t = lire_timings(fin)
+        if t:
+            mesures.ajouter("hibou_llm_tokens_generes_total", t.get("predicted_n", 0), modele=renfort["modele"], utilisateur=u["nom"])
+            mesures.ajouter("hibou_llm_generation_secondes_total", t.get("predicted_ms", 0) / 1000, modele=renfort["modele"], utilisateur=u["nom"])
+        print(f"{u['nom']} : demande servie par le serveur dev (libre)", flush=True)
+        return rep
+
     def qui(req):
         cle = req.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         if cle in conf["cles"]:
             return conf["cles"][cle]
         if cle in conf["services"]:
             s = conf["services"][cle]
+            if s.get("anonyme"):   # renfort venu de doc : dernier rang, quel que soit l’utilisateur
+                return {"nom": s["nom"], "rang": s["rang"]}
             mail = req.headers.get("X-OpenWebUI-User-Email", "").lower()
             return conf["courriels"].get(mail, {"nom": mail or s["nom"], "rang": s["rang"]})
         return None
@@ -1374,8 +1438,23 @@ def servir():
             rang = conf["courriels"].get(courriel, {}).get("rang", defaut)
             devant = 0 if p is None else int(p.occupe) + sum(1 for r, _, f in p.file if not f.done() and r <= rang)
             return web.json_response({"devant": devant})
+        if req.path == "/hibou/libre":  # renfort (0.22.0) : rien en cours ni en file pour ce modèle, et il est chargé
+            m = req.query.get("modele", "")
+            p = portes.get(m)
+            libre = p is None or (not p.occupe and not any(not f.done() for _, _, f in p.file))
+            if libre:
+                try:
+                    async with req.app["session"].get(amont + "/running", timeout=ClientTimeout(total=3)) as r:
+                        libre = m in {x.get("model") for x in (await r.json(content_type=None)).get("running", [])}
+                except Exception:
+                    libre = False
+            return web.json_response({"libre": libre})
         if u is None and req.path != "/health":
             return web.json_response({"error": {"message": "Clé d’API absente ou invalide."}}, status=401)
+        if renfort and req.method == "POST" and req.path == "/v1/chat/completions":
+            rep = await vers_renfort(req, corps, u)
+            if rep is not None:
+                return rep
         porte = None
         if req.method == "POST" and req.path in GARDE:
             try:
@@ -3162,6 +3241,7 @@ table inet hibou {
     type filter hook prerouting priority -150; policy accept;
     iifname "lo" accept   # localhost repasse par prerouting : sans cela, le contrôle de santé du script échoue
     meta nfproto ipv6 tcp dport { 8080, 8188, 9100, 9835 } drop
+$( [[ "${role:-}" == dev ]] && renfort_dev >/dev/null && echo "    tcp dport 8080 ip saddr ${HIBOU_IP_DOC} accept   # renfort : demandes « Hibou » de doc quand dev est libre" )
     tcp dport { 8080, 8188, 9100, 9835 } ip saddr != $HIBOU_IP_FORGE drop
   }
 }
@@ -4503,6 +4583,18 @@ config_llama_swap() {  # rôle
   } > /srv/hibou/llama-swap.yaml
 }
 
+# Renfort (0.22.0) : quand doc et dev servent le même modèle principal (ex. Qwen4 35B-A3B), une demande « Hibou » va au serveur
+# dev s’il est libre (rien en cours ni en file, modèle chargé), sinon reste sur doc. Hibou · Code garde la priorité sur dev :
+# la demande Hibou y a le dernier rang et une réponse déjà commencée va à son terme. HIBOU_RENFORT=0 le coupe.
+# Écrit « modèle contexte » du serveur dev, rien si le renfort n’a pas lieu d’être.
+renfort_dev() {
+  [[ "${HIBOU_RENFORT:-1}" != 0 ]] && deploie doc && deploie dev && [[ -n "${HIBOU_IP_DEV:-}" ]] || return 1
+  ( local pd; profil doc "$HIBOU_PROFIL_DOC"; pd="$PRINCIPAL"; profil dev "$HIBOU_PROFIL_DEV"
+    local l a c; for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c _ <<< "$l"
+      [[ "$a" == "$pd" ]] && { echo "$a $c"; exit 0; }; done; exit 1 )
+}
+cle_renfort() { printf 'renfort:%s' "$HIBOU_CLE_WEBUI" | sha256sum | cut -c1-48; }
+
 config_priorite() {  # rôle : clés et rangs des utilisateurs, services d’Open WebUI et OpenCode
   local u nom mail mdp eq k rang=0 rang_dev=""
   local cles="{}" courriels="{}"
@@ -4517,7 +4609,12 @@ config_priorite() {  # rôle : clés et rangs des utilisateurs, services d’Ope
     --arg w "$HIBOU_CLE_WEBUI" --arg o "$HIBOU_CLE_OPENCODE" --argjson rd "${rang_dev:-$rang}" --argjson dernier "$rang" \
     --argjson ctx "$(for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c x <<< "$l"; servi "$x" || continue; printf '%s\n%s\n' "$a" "$c"; done | jq -Rn '[inputs] | [range(0; length; 2) as $i | {(.[$i]): (.[$i+1] | tonumber)}] | add')" \
     --arg r "${HIBOU_CLE_RELECTEUR:-$HIBOU_CLE_WEBUI}" \
-    '{cles: $cles, courriels: $courriels, contextes: $ctx, services: {($w): {nom: "open-webui", rang: $dernier}, ($r): {nom: "relecteur", rang: $dernier}, ($o): {nom: "opencode", rang: $rd}}}' \
+    --arg cr "$(cle_renfort)" --argjson renfort "$(local m c; if [[ "${1:-}" == doc ]] && read -r m c < <(renfort_dev); then
+        jq -nc --arg u "http://$HIBOU_IP_DEV:8080" --arg k "$(cle_renfort)" --arg m "$m" --argjson c "$c" '{url:$u,cle:$k,modele:$m,contexte:$c}'
+      else echo null; fi)" \
+    '{cles: $cles, courriels: $courriels, contextes: $ctx, renfort: $renfort,
+      services: {($w): {nom: "open-webui", rang: $dernier}, ($r): {nom: "relecteur", rang: $dernier}, ($o): {nom: "opencode", rang: $rd},
+                 ($cr): {nom: "renfort-doc", rang: ($dernier + 1), anonyme: true}}}' \
     > /srv/hibou/priorite.json
   chmod 600 /srv/hibou/priorite.json
 }
@@ -4665,7 +4762,7 @@ installer_gpu() {  # rôle bundle
   install -d /srv/hibou /srv/hibou/metriques
   indices_gpu "$role"
   config_llama_swap "$role"
-  config_priorite
+  config_priorite "$role"
   local comfy=""
   if [[ "$role" == doc && "${HIBOU_IMG_NB:-0}" != 0 ]]; then
     local args; args=$(modele_image "$HIBOU_IMG_GO" | cut -d'|' -f4)

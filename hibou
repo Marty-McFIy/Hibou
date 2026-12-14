@@ -7408,8 +7408,11 @@ postes_opencode() {
       || { note "$nom : dépôt poste-opencode non créé."; continue; }
     tmp=$(mktemp -d)
     if git_auth clone -q "http://127.0.0.1:3000/$nom/poste-opencode.git" "$tmp/d"; then
-      # Adresse publique du serveur dev (le poste ne voit pas son IP interne) ; le thème de Hibou n’existe pas sur le poste.
-      jq --arg u "https://llm-dev.$DOMAINE/v1" '.provider.hibou.options.baseURL = $u | del(.theme)' "/srv/hibou/opencode/$nom.json" > "$tmp/d/opencode.json"
+      # Adresse publique du serveur dev (le poste ne voit pas son IP interne). 0.20.0 (#73) : même thème que la page web,
+      # installé avec ; consignes de ton (français, tutoiement) sans les commandes propres au conteneur.
+      jq --arg u "https://llm-dev.$DOMAINE/v1" '.provider.hibou.options.baseURL = $u' "/srv/hibou/opencode/$nom.json" > "$tmp/d/opencode.json"
+      cp /srv/hibou/charte/opencode/themes/hibou.json "$tmp/d/theme-hibou.json"
+      sed -n '1,/^## Travail/p' /srv/hibou/AGENTS.md | sed '$d' > "$tmp/d/AGENTS.md"
       cp /srv/hibou/hibou-ca.crt "$tmp/d/hibou-ca.crt"
       continue_config "$tmp/d/opencode.json" > "$tmp/d/continue-config.yaml"   # 0.18.0 (#52)
       poste_fichiers "$tmp/d" "$(cat "$d/version")"
@@ -7680,6 +7683,11 @@ $path = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($path -notlike "*$bin*") { [Environment]::SetEnvironmentVariable('Path', "$path;$bin", 'User') }
 # 3. Ta configuration (ta cle personnelle, les modeles du serveur dev)
 Copy-Item (Join-Path $ici 'opencode.json') (Join-Path $conf 'opencode.json') -Force
+New-Item -ItemType Directory -Force (Join-Path $conf 'themes') | Out-Null
+Copy-Item (Join-Path $ici 'theme-hibou.json') (Join-Path $conf 'themes\hibou.json') -Force
+Copy-Item (Join-Path $ici 'AGENTS.md') (Join-Path $conf 'AGENTS.md') -Force
+Copy-Item (Join-Path $ici 'hibou-code.ps1') (Join-Path $bin 'hibou-code.ps1') -Force
+Set-Content (Join-Path $bin 'hibou-code.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-code.ps1" %*' -Encoding ASCII
 Remove-Item $zip, $tmp -Recurse -Force
 # /remote : reprendre la conversation dans la page web de ton espace
 New-Item -ItemType Directory -Force (Join-Path $conf 'command') | Out-Null
@@ -7712,7 +7720,7 @@ if ($jb) {
   }
   Remove-Item $pz -Force
 }
-Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : opencode'
+Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : hibou-code (ou opencode)'
 PS
   cat > "$1/installer-linux.sh" <<'SH'
 #!/bin/sh
@@ -7728,6 +7736,8 @@ curl -fsS --cacert "$conf/hibou-ca.crt" "$accueil/postes/opencode-linux-x64.tar.
 install -m 755 "$t/opencode" "$HOME/.local/bin/opencode"
 cp -a "$t/cache/." "$HOME/.cache/opencode/"
 cp "$ici/opencode.json" "$conf/opencode.json"
+mkdir -p "$conf/themes"; cp "$ici/theme-hibou.json" "$conf/themes/hibou.json"; cp "$ici/AGENTS.md" "$conf/AGENTS.md"
+install -m 755 "$ici/hibou-code.sh" "$HOME/.local/bin/hibou-code"
 rm -rf "$t"
 mkdir -p "$conf/command"; cp "$ici/remote.md" "$conf/command/remote.md"   # /remote : reprendre la conversation dans la page web
 install -m 755 "$ici/hibou-remote.sh" "$HOME/.local/bin/hibou-remote"
@@ -7744,7 +7754,7 @@ for d in "$HOME"/.local/share/JetBrains/*20[0-9][0-9].[0-9]*; do
   rm -rf "$d/continue-intellij-extension"; python3 -m zipfile -e "$t.zip" "$d" && echo "Continue installé dans $(basename "$d") (redémarre l’IDE)."
 done
 rm -f "$t.zip"
-echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : opencode"
+echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : hibou-code (ou opencode)"
 SH
   # 0.18.0 (#56) : « /remote » dans OpenCode (ou hibou-remote dans le terminal) : la dernière conversation du dossier part dans
   # l’instance web de la personne. Commande OpenCode qui lance le script, puis se contente d’en recopier le résultat.
@@ -7756,6 +7766,24 @@ description: Reprendre cette conversation dans ton espace Hibou (page web)
 
 Recopie seulement le message ci-dessus, mot pour mot, sans rien faire d'autre.
 MD
+  # 0.20.0 (#73) : « hibou-code » : le hibou, le nom et le slogan, puis OpenCode (son écran d’accueil ne se change pas).
+  cat > "$1/hibou-code.sh" <<'SH'
+#!/bin/sh
+o=$(printf '\033[38;2;242;181;68m'); n=$(printf '\033[0m')
+printf '%s                  , _ ,\n                 ( o o )%s     Hibou · Code\n%s                /'"'"'` '"'"' `'"'"'\\%s     Tes données restent chez toi. Tes IA aussi.\n%s                |'"'"''"'"''"'"''"'"''"'"''"'"''"'"'|\n                   """%s\n\n' "$o" "$n" "$o" "$n" "$o" "$n"
+exec opencode "$@"
+SH
+  cat > "$1/hibou-code.ps1" <<'PS'
+# hibou-code : le hibou, le nom et le slogan, puis OpenCode.
+$e = [char]27; $o = "$e[38;2;242;181;68m"; $n = "$e[0m"
+Write-Host "$o                  , _ ,"
+Write-Host "                 ( o o )$n     Hibou - Code"
+Write-Host "$o                /'`` ' ``'\$n     Tes donnees restent chez toi. Tes IA aussi."
+Write-Host "$o                |'|"
+Write-Host "                   `"`"`"$n"
+Write-Host ""
+& opencode @args
+PS
   cat > "$1/hibou-remote.sh" <<'SH'
 #!/bin/sh
 # hibou-remote : envoie la dernière conversation OpenCode de ce dossier dans ton espace web Hibou (code.<domaine>).
@@ -7795,7 +7823,7 @@ OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à 
 
 1. En haut de cette page : **Code**, puis **Télécharger ZIP**. Dézippe.
 2. Windows : clic droit sur \`installer-windows.ps1\`, « Exécuter avec PowerShell ». Linux : \`sh installer-linux.sh\`.
-3. Rouvre le terminal, va dans ton projet et lance \`opencode\`.
+3. Rouvre le terminal, va dans ton projet et lance \`hibou-code\` : le hibou, puis OpenCode aux couleurs de Hibou (\`opencode\` marche aussi).
 
 L’installateur ajoute le certificat de Hibou, télécharge OpenCode depuis la page d’accueil de Hibou et pose ta configuration.
 Si VS Code ou un IDE JetBrains est installé, il y ajoute aussi l’extension **Continue**, branchée sur les mêmes modèles :

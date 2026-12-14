@@ -10,6 +10,7 @@ Détail et preuves : `docs/journal-corrections.md` (N96 et suivants). Exploitati
 - **Essai mensuel de reprise** depuis la sauvegarde hors cluster, résultat au dossier de conformité (N98, #60, #66).
 - **Qualité des réponses** par base de connaissances citée, et pages citées dans les 👎 à compléter (N99, #23).
 - **Page d’administration** : personnes, composants, mises à jour, diagnostic, essai, secrets depuis le navigateur ; demandes signées, tirées et exécutées par l’hôte Proxmox, compte rendu dans la page (N100, #62).
+- **Terminal OpenCode aux couleurs de Hibou** sur le poste comme dans la page : thème de la charte, consignes en français, commande `hibou-code` qui ouvre sur le hibou et le slogan (N101, #73).
 
 ## 0.19.0 — 13/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N92 et suivants). Documentation et paquets.

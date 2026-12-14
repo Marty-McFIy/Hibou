@@ -2281,3 +2281,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - La phrase du bundle est gardée sur l'hôte (root seul) pour exécuter les demandes ; `hibou admin-web desactiver` l'efface.
 - Vérifié sur le banc : demande « diagnostic » exécutée par l'hôte, compte rendu complet dans la page ; demande à
   signature fausse refusée ; action hors liste refusée par la page ; accès anonyme refusé.
+
+### N101 — terminal OpenCode aux couleurs de Hibou (#73)
+- La page web (instance OpenCode de chaque personne) avait déjà le thème de la charte. Le poste ne l'avait pas : le thème
+  était retiré de sa configuration. Le dépôt `poste-opencode` porte maintenant le thème `hibou` et les consignes de ton
+  (français, tutoiement, sans les commandes propres au conteneur) ; les installateurs Windows et Linux les posent dans
+  `~/.config/opencode`, avec la commande `hibou-code` : le hibou, « Hibou · Code » et le slogan, puis OpenCode.
+- Limite : l'écran d'accueil et les menus d'OpenCode restent les siens (anglais, logo OpenCode) ; il ne permet pas de les
+  remplacer. Les réponses de l'agent sont en français par les consignes.
+- Vérifié : OpenCode du bundle lancé dans un terminal avec le thème posé par l'installateur, couleurs de la charte
+  (#8A93A6, #E9E4D8) relevées dans l'affichage ; lanceur `hibou-code` affiché puis OpenCode lancé.

@@ -79,64 +79,138 @@ def historique(n=40):
     return vs
 
 
-def champ(nom, rx):
-    types = {"mdp": "password", "csv": "textarea"}
+def champ(nom, rx, oblig):
+    req = " required" if oblig else ""
     if nom == "role":
-        return f'<select name="{nom}">' + "".join(f"<option>{x}</option>" for x in ("forge", "doc", "dev", "tout")) + "</select>"
+        return f'<select name="{nom}">' + "".join(f"<option>{x}</option>" for x in ("tout", "forge", "doc", "dev")) + "</select>"
     if nom == "equipes":
         return f'<select name="{nom}"><option>doc</option><option>dev</option><option value="doc,dev">doc et dev</option></select>'
-    if types.get(nom) == "textarea":
-        return f'<textarea name="{nom}" rows="4" placeholder="identifiant;courriel;doc|dev|doc,dev[;mot de passe]"></textarea>'
-    return f'<input name="{nom}" type="{types.get(nom, "text")}" placeholder="{nom}">'
+    if nom == "csv":
+        return f'<textarea name="{nom}" rows="4"{req} placeholder="identifiant;courriel;doc|dev|doc,dev[;mot de passe]"></textarea>'
+    t = {"mdp": "password", "courriel": "email", "rang": "number"}.get(nom, "text")
+    return f'<input name="{nom}" type="{t}"{req} autocomplete="off" placeholder="{EXEMPLES.get(nom, "")}">'
 
 
-NOMS = {"id": "identifiant", "courriel": "courriel", "equipes": "équipes", "mdp": "mot de passe initial", "rang": "rang",
-        "liste": "composants (séparés par des virgules)", "role": "serveur", "message": "message", "csv": "fichier CSV"}
+NOMS = {"id": "Identifiant", "courriel": "Courriel", "equipes": "Équipes", "mdp": "Mot de passe initial", "rang": "Rang",
+        "liste": "Composants", "role": "Serveur", "message": "Message", "csv": "Fichier CSV"}
+EXEMPLES = {"id": "alice", "courriel": "alice@exemple.fr", "rang": "0 = prioritaire", "mdp": "8 caractères au moins",
+            "liste": "chat,code,images", "message": "Ce soir de 20 h à 21 h : mise à jour…"}
+# Regroupement de la liste fermée : une section par sujet, une carte par action, un bouton par carte.
+SECTIONS = [
+    ("personnes", "Personnes", "Comptes, équipes, priorité et clés.",
+     ["comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer"]),
+    ("serveurs", "Serveurs", "Mises à jour, composants et secrets.", ["mettre-a-jour", "composants", "renouveler-secrets"]),
+    ("controles", "Contrôles", "Vérifier que tout va bien.", ["diagnostic", "essai"]),
+    ("annonces", "Annonces", "Prévenir l'équipe avant une intervention.", ["maintenance-annoncer", "maintenance-retirer"]),
+]
+BOUTONS = {"comptes-ajouter": "Ajouter", "comptes-importer": "Importer", "comptes-equipes": "Changer", "comptes-priorite": "Changer",
+           "comptes-nouvelle-cle": "Nouvelle clé", "composants": "Appliquer", "comptes-retirer": "Retirer", "renouveler-secrets": "Renouveler", "mettre-a-jour": "Mettre à jour",
+           "diagnostic": "Lancer", "essai": "Lancer", "maintenance-retirer": "Retirer l'annonce", "maintenance-annoncer": "Annoncer"}
+SENSIBLES = {"comptes-retirer", "renouveler-secrets", "mettre-a-jour"}
+HIBOU_SVG = ('<svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><path d="M32 6c-12 0-22 9-22 22v18c0 7 6 12 13 12h18'
+             'c7 0 13-5 13-12V28C54 15 44 6 32 6z" fill="#F2B544"/><circle cx="23" cy="28" r="8" fill="#0E1424"/><circle cx="41" cy="28" '
+             'r="8" fill="#0E1424"/><circle cx="23" cy="28" r="3" fill="#E9E4D8"/><circle cx="41" cy="28" r="3" fill="#E9E4D8"/>'
+             '<path d="M29 37l3 5 3-5z" fill="#0E1424"/></svg>')
+
+
+def carte(a):
+    lib, ob, fac = actions.ACTIONS[a]
+    ch = "".join(f'<label><span>{NOMS.get(k, k)}{"" if k in ob else " <em>facultatif</em>"}</span>{champ(k, rx, k in ob)}</label>'
+                 for k, rx in {**ob, **fac}.items())
+    cls = " danger" if a in SENSIBLES else ""
+    return (f'<form class="carte" data-action="{a}" data-libelle="{html.escape(lib)}"><h3>{html.escape(lib)}</h3>{ch}'
+            f'<button class="principal{cls}">{BOUTONS.get(a, "Valider")}</button></form>')
 
 
 def page(qui):
-    formes = []
-    for a, (lib, ob, fac) in actions.ACTIONS.items():
-        ch = "".join(f"<label>{NOMS.get(k, k)}{'' if k in ob else ' (facultatif)'} {champ(k, rx)}</label>" for k, rx in {**ob, **fac}.items())
-        formes.append(f'<form data-action="{a}"><h3>{html.escape(lib)}</h3>{ch}<button>Demander</button></form>')
+    onglets = "".join(f'<button class="onglet" role="tab" data-cible="{i}">{t}</button>' for i, t, _, _ in SECTIONS)
+    onglets += '<button class="onglet" role="tab" data-cible="demandes">Demandes <span id="nb" class="pastille"></span></button>'
+    sections = "".join(f'<section data-id="{i}" class="volet" hidden><header><h2>{t}</h2><p>{d}</p></header>'
+                       f'<div class="grille">{"".join(carte(a) for a in l)}</div></section>' for i, t, d, l in SECTIONS)
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Hibou · Administration</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>body{{font-family:Inter,system-ui,sans-serif;background:#0E1424;color:#E8E2D4;margin:0;padding:24px 32px}}
-h1{{font-family:Georgia,serif;font-weight:600}} h3{{margin:0 0 8px;font-size:15px;color:#F5B942}}
-.grille{{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}}
-form{{background:#18203A;border:1px solid #2A3352;border-radius:10px;padding:14px}} label{{display:block;font-size:13px;margin:6px 0;color:#8A93A6}}
-input,select,textarea{{width:100%;box-sizing:border-box;background:#0E1424;color:#E8E2D4;border:1px solid #2A3352;border-radius:6px;padding:6px}}
-button{{margin-top:8px;background:#F5B942;color:#0E1424;border:0;border-radius:6px;padding:7px 12px;font-weight:600;cursor:pointer}}
-table{{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}} td,th{{border-bottom:1px solid #2A3352;padding:6px;text-align:left;vertical-align:top}}
-pre{{white-space:pre-wrap;max-height:240px;overflow:auto;background:#0B1020;padding:8px;border-radius:6px;margin:4px 0}}
-.r{{color:#5CC8B8}} .e{{color:#F0876B}}</style></head><body>
-<h1>Hibou · Administration</h1><p>Connecté : <strong>{html.escape(qui)}</strong>. Chaque demande est signée, exécutée par l'hôte Proxmox
-(liste fermée d'actions), journalisée ; son compte rendu s'affiche ci-dessous.</p>
-<div class="grille">{''.join(formes)}</div>
-<h2>Demandes</h2><table id="h"><tr><th>Quand</th><th>Qui</th><th>Action</th><th>État</th><th>Compte rendu</th></tr></table>
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light">
+<style>
+:root{{--fond:#0E1424;--surface:#151C30;--bord:#252E48;--texte:#E9E4D8;--doux:#8A93A6;--ambre:#F2B544;--danger:#F0876B;--succes:#5CC8B8;--champ:#0B1020}}
+@media (prefers-color-scheme: light){{:root{{--fond:#F7F5F0;--surface:#FFFFFF;--bord:#E4E0D6;--texte:#1B2033;--doux:#5E6678;--champ:#F7F5F0;--ambre:#C98A12;--danger:#B9472F}}}}
+*{{box-sizing:border-box}} body{{margin:0;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--fond);color:var(--texte)}}
+.barre{{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:14px 28px;background:color-mix(in srgb,var(--fond) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--bord)}}
+.barre h1{{font:600 18px/1 Georgia,"Times New Roman",serif;margin:0}} .barre .qui{{margin-left:auto;color:var(--doux);font-size:13px}}
+.barre .qui b{{color:var(--texte);font-weight:600}}
+nav{{display:flex;gap:4px;max-width:1100px;margin:0 auto;padding:12px 28px 0;overflow-x:auto;scrollbar-width:none}}
+.onglet{{background:none;border:0;color:var(--doux);font:inherit;font-weight:500;padding:8px 14px;border-radius:999px;cursor:pointer;white-space:nowrap}}
+.onglet:hover{{color:var(--texte)}} .onglet[aria-selected=true]{{background:var(--surface);color:var(--texte);box-shadow:inset 0 0 0 1px var(--bord)}}
+main{{max-width:1100px;margin:0 auto;padding:20px 28px 60px}} .volet header h2{{margin:0;font:600 22px Georgia,serif}}
+.volet header p{{margin:4px 0 18px;color:var(--doux)}}
+.grille{{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}}
+.carte{{display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--bord);border-radius:14px;padding:18px}}
+.carte h3{{margin:0 0 2px;font-size:15px;font-weight:600}}
+label{{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--doux)}} label em{{font-style:normal;opacity:.7}}
+input,select,textarea{{font:inherit;color:var(--texte);background:var(--champ);border:1px solid var(--bord);border-radius:8px;padding:8px 10px}}
+input:focus,select:focus,textarea:focus,button:focus-visible{{outline:2px solid var(--ambre);outline-offset:1px}}
+.principal{{margin-top:auto;align-self:flex-start;font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 16px;cursor:pointer;background:var(--ambre);color:#0E1424}}
+.principal.danger{{background:none;color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger)}} .principal:hover{{filter:brightness(1.08)}}
+.liste{{display:flex;flex-direction:column;gap:8px}} .vide{{color:var(--doux)}}
+details.demande{{background:var(--surface);border:1px solid var(--bord);border-radius:12px;padding:12px 16px}}
+details.demande summary{{display:flex;gap:12px;align-items:center;cursor:pointer;list-style:none}} summary::-webkit-details-marker{{display:none}}
+.quand{{color:var(--doux);font-size:13px;min-width:130px}} .act{{flex:1;font-weight:500}} .par{{color:var(--doux);font-weight:400}}
+.etat{{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--bord);color:var(--texte)}}
+.etat.r{{background:color-mix(in srgb,var(--succes) 20%,transparent);color:var(--succes)}} .etat.e{{background:color-mix(in srgb,var(--danger) 20%,transparent);color:var(--danger)}}
+.etat.c{{color:var(--ambre)}} pre{{white-space:pre-wrap;max-height:320px;overflow:auto;background:var(--champ);padding:10px;border-radius:8px;margin:10px 0 0;font-size:12px}}
+.pastille{{font-size:11px;background:var(--ambre);color:#0E1424;border-radius:999px;padding:0 7px;margin-left:4px}} .pastille:empty{{display:none}}
+.pied{{color:var(--doux);font-size:12px;margin-top:28px}}
+@media (max-width:600px){{.barre,nav,main{{padding-left:16px;padding-right:16px}} .quand{{min-width:0}} .barre .qui span{{display:none}}}}
+</style></head><body>
+<div class="barre">{HIBOU_SVG}<h1>Administration</h1><div class="qui"><span>Connecté : </span><b>{html.escape(qui)}</b></div></div>
+<nav role="tablist">{onglets}</nav>
+<main>{sections}
+<section data-id="demandes" class="volet" hidden><header><h2>Demandes</h2><p>Exécutées par l'hôte Proxmox, dans l'ordre ; le compte rendu s'ouvre d'un clic.</p></header>
+<div id="h" class="liste"></div></section>
+<p class="pied">Chaque demande est signée, vérifiée par l'hôte (liste fermée d'actions) et journalisée.</p></main>
 <script>
-const h = document.getElementById('h');
+const h = document.getElementById('h'), ouverts = new Set();
+function montrer(id) {{
+  document.querySelectorAll('.volet').forEach(s => s.hidden = s.dataset.id !== id);
+  document.querySelectorAll('.onglet').forEach(b => b.setAttribute('aria-selected', b.dataset.cible === id));
+  history.replaceState(null, '', '#' + id);
+}}
+document.querySelectorAll('.onglet').forEach(b => b.addEventListener('click', () => montrer(b.dataset.cible)));
+montrer((location.hash || '#personnes').slice(1)); scrollTo(0, 0);
 async function rafraichir() {{
   const r = await fetch('etat', {{headers: {{'X-Hibou-Admin': '1'}}}}); const l = await r.json();
-  h.querySelectorAll('tr:not(:first-child)').forEach(x => x.remove());
+  h.replaceChildren();
+  let actives = 0;
+  if (!l.length) {{ const p = document.createElement('p'); p.className = 'vide'; p.textContent = 'Aucune demande pour l’instant.'; h.append(p); }}
   for (const d of l) {{
-    const tr = h.insertRow(); const c = s => {{ const td = tr.insertCell(); td.textContent = s; return td; }};
-    c(d.t ? new Date(d.t * 1000).toLocaleString('fr-FR') : '—'); c(d.qui || '—');
-    c((d.action || '(demande illisible)') + ' ' + Object.entries(d.params || {{}}).map(([k, v]) => k + '=' + v).join(' '));
-    const e = c(d.statut); e.className = d.statut === 'réussi' ? 'r' : (d.statut === 'échec' || d.statut === 'refusé') ? 'e' : '';
-    const td = tr.insertCell(); if (d.compte_rendu) {{ const p = document.createElement('pre'); p.textContent = d.compte_rendu; td.appendChild(p); }}
+    const det = document.createElement('details'); det.className = 'demande'; det.open = ouverts.has(d.id);
+    det.addEventListener('toggle', () => det.open ? ouverts.add(d.id) : ouverts.delete(d.id));
+    const s = document.createElement('summary'), sp = (c, t) => {{ const e = document.createElement('span'); e.className = c; e.textContent = t; s.append(e); return e; }};
+    sp('quand', d.t ? new Date(d.t * 1000).toLocaleString('fr-FR', {{dateStyle: 'short', timeStyle: 'short'}}) : '—');
+    const a = sp('act', d.action || '(demande illisible)');
+    const par = Object.entries(d.params || {{}}).map(([k, v]) => k + '=' + v).join(' ');
+    if (par) {{ const e = document.createElement('span'); e.className = 'par'; e.textContent = ' · ' + par; a.append(e); }}
+    sp('quand', d.qui || '—');
+    const st = d.statut || '—'; if (st === 'en attente' || st === 'en cours') actives++;
+    sp('etat ' + (st === 'réussi' ? 'r' : (st === 'échec' || st === 'refusé') ? 'e' : 'c'), st);
+    det.append(s);
+    if (d.compte_rendu) {{ const p = document.createElement('pre'); p.textContent = d.compte_rendu; det.append(p); }}
+    h.append(det);
   }}
+  document.getElementById('nb').textContent = actives || '';
 }}
 document.querySelectorAll('form').forEach(f => f.addEventListener('submit', async ev => {{
   ev.preventDefault(); const p = {{}};
   f.querySelectorAll('input,select,textarea').forEach(x => {{ if (x.value) p[x.name] = x.value; }});
-  if (!confirm('Demander « ' + f.querySelector('h3').textContent + ' » ?')) return;
+  if (!confirm('Demander « ' + f.dataset.libelle + ' » ?')) return;
   const r = await fetch('demande', {{method: 'POST', headers: {{'Content-Type': 'application/json', 'X-Hibou-Admin': '1'}},
     body: JSON.stringify({{action: f.dataset.action, params: p}})}});
-  const t = await r.json(); if (!r.ok) alert('Refusé : ' + t.erreur); else f.reset(); rafraichir();
+  const t = await r.json(); if (!r.ok) {{ alert('Refusé : ' + t.erreur); return; }}
+  f.reset(); ouverts.add(t.id); montrer('demandes'); rafraichir();
 }}));
 rafraichir(); setInterval(rafraichir, 5000);
 </script></body></html>"""
+
+
+assert sorted(a for _, _, _, l in SECTIONS for a in l) == sorted(actions.ACTIONS), "chaque action dans une section"
 
 
 class R(http.server.BaseHTTPRequestHandler):

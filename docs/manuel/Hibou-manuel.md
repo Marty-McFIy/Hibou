@@ -363,7 +363,7 @@ chaque demande et son résultat vont au journal d’audit.
 ./hibou admin-web activer       # « ./hibou admin-web desactiver » détache la page et efface la phrase
 ```
 
-![Page d’administration : actions et historique avec leurs comptes rendus](../captures/0.20.0/admin.png)
+![Page d’administration : actions et historique avec leurs comptes rendus](../captures/0.22.0/admin.png)
 
 ## File de priorité
 

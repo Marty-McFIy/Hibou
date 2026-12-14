@@ -2355,3 +2355,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Suite : rien à changer côté Hibou, qui ne l'interdit pas ; le manuel explique comment l'activer dans une session
   (`Ctrl+Maj+A`, ou Paramètres une fois la session ouverte). Désactivée par défaut ; les refus (push sur `main`, `sudo`,
   secrets) et gitleaks restent en place.
+
+### N107 — Page d'administration épurée
+- Demande du propriétaire : une page plus épurée et moderne. Les 13 actions sont rangées en quatre onglets (Personnes,
+  Serveurs, Contrôles, Annonces) plus « Demandes » (avec le nombre en cours) ; une carte par action, un seul bouton au
+  verbe précis (Ajouter, Importer, Mettre à jour…), contour rouge pour les actions sensibles ; demandes en liste repliable
+  avec pastille d'état, compte rendu ouvert d'un clic. Couleurs de la charte, thème sombre et clair selon le système,
+  lisible sur téléphone, aucune ressource externe. Liste fermée et vérifications inchangées.

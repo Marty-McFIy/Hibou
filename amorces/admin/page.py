@@ -126,20 +126,21 @@ def champ(nom, rx, oblig):
 
 
 NOMS = {"id": "Identifiant", "courriel": "Courriel", "equipes": "Équipes", "mdp": "Mot de passe initial", "rang": "Rang",
-        "liste": "Composants", "role": "Serveur", "message": "Message", "csv": "Fichier CSV"}
+        "liste": "Composants", "role": "Serveur", "message": "Message", "csv": "Fichier CSV",
+        "confirmer": "Confirmer en heures ouvrées"}
 EXEMPLES = {"id": "alice", "courriel": "alice@exemple.fr", "rang": "0 = prioritaire", "mdp": "8 caractères au moins",
-            "liste": "chat,code,images", "message": "Ce soir de 20 h à 21 h : mise à jour…"}
+            "liste": "chat,code,images", "confirmer": "oui (charge les cartes)", "message": "Ce soir de 20 h à 21 h : mise à jour…"}
 # Regroupement de la liste fermée : une section par sujet, une carte par action, un bouton par carte.
 SECTIONS = [
     ("personnes", "Personnes", "Comptes, équipes, priorité et clés.",
      ["comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer"]),
     ("serveurs", "Serveurs", "Mises à jour, composants et secrets.", ["mettre-a-jour", "composants", "renouveler-secrets"]),
-    ("controles", "Contrôles", "Vérifier que tout va bien.", ["diagnostic", "essai"]),
+    ("controles", "Contrôles", "Vérifier que tout va bien.", ["diagnostic", "essai", "bench"]),
     ("annonces", "Annonces", "Prévenir l'équipe avant une intervention.", ["maintenance-annoncer", "maintenance-retirer"]),
 ]
 BOUTONS = {"comptes-ajouter": "Ajouter", "comptes-importer": "Importer", "comptes-equipes": "Changer", "comptes-priorite": "Changer",
            "comptes-nouvelle-cle": "Nouvelle clé", "composants": "Appliquer", "comptes-retirer": "Retirer", "renouveler-secrets": "Renouveler", "mettre-a-jour": "Mettre à jour",
-           "diagnostic": "Lancer", "essai": "Lancer", "maintenance-retirer": "Retirer l'annonce", "maintenance-annoncer": "Annoncer"}
+           "diagnostic": "Lancer", "essai": "Lancer", "bench": "Lancer", "maintenance-retirer": "Retirer l'annonce", "maintenance-annoncer": "Annoncer"}
 SENSIBLES = {"comptes-retirer", "renouveler-secrets", "mettre-a-jour"}
 HIBOU_SVG = ('<svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><path d="M32 6c-12 0-22 9-22 22v18c0 7 6 12 13 12h18'
              'c7 0 13-5 13-12V28C54 15 44 6 32 6z" fill="#F2B544"/><circle cx="23" cy="28" r="8" fill="#0E1424"/><circle cx="41" cy="28" '

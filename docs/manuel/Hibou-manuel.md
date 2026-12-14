@@ -266,6 +266,23 @@ notification, attente annoncée dans la file, tests et relecture d’une pull re
 `hibou evaluer tout` (sur forge) note les modèles sur des tâches de code, de rédaction et de vision ; l’évaluation
 repasse chaque dimanche à 4 h. Les résultats arrivent dans Grafana (chapitre 10).
 
+## Banc d’essai des performances
+
+Trois commandes, trois questions différentes : `hibou essai` dit si tout marche (connexion, chat, export, documentation) ;
+`hibou evaluer` dit si les réponses sont bonnes ; `hibou bench` dit à quelle vitesse et avec quelle charge. Lance-le après
+une mise à jour ou un changement de cartes, sur l’hôte de forge, ou depuis la page d’administration (Contrôles → Banc
+d’essai des performances). Il mesure, pour chaque modèle de doc et de dev :
+
+- la vitesse de lecture du prompt et de génération (tokens/s) et le temps du premier token, à 4k, 32k, 128k et près du
+  contexte maximal ;
+- le contexte réellement servi (s’il a été réduit au démarrage, c’est écrit) et la mémoire des cartes occupée ;
+- l’aiguillage du renfort (dev libre : la demande Hibou va sur dev ; dev occupé : elle reste sur doc) ;
+- la recherche dans les documents, sur un petit jeu fixe (temps et réponses justes).
+
+Le rapport est un ticket « Banc d’essai » dans le dépôt `hibou-bench`, comparé au banc précédent ; les courbes sont dans le
+tableau « Évaluation des modèles » de Grafana. Il charge les cartes 10 à 40 minutes : en heures ouvrées (du lundi au
+vendredi, de 8 h à 19 h), il faut confirmer (`hibou bench --oui`, ou « oui » dans la case de la page d’administration).
+
 # 6. Personnes et accès
 
 ## Comptes
@@ -1251,6 +1268,7 @@ le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable 
 | `hibou diagnostic` | hôte Proxmox | contrôle tout, rapport sans secret |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |
 | `hibou evaluer <doc\|dev\|tout>` | forge | note les modèles, met à jour Grafana |
+| `hibou bench [--oui]` | hôte de forge | banc d’essai des performances (vitesse, contexte, mémoire, renfort, recherche) |
 | `hibou revenir-modeles <doc\|dev>` | hôte Proxmox | remet les modèles d’avant le dernier changement |
 | `hibou renouveler-secrets` | hôte de forge | nouvelles clés, jetons et secrets de connexion |
 | `hibou admin-web activer` | hôte de forge | relie la page d’administration à l’hôte |

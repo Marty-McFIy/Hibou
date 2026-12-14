@@ -6329,6 +6329,19 @@ tableau_evaluation() {
     + [{type: "stat", title: "Dernière évaluation (jours)", datasource: $ds, gridPos: {x: 0, y: 19, w: 24, h: 5},
        targets: [{expr: "(time() - hibou_eval_derniere_timestamp) / 86400", legendFormat: "{{serveur}}", refId: "A"}],
        fieldConfig: {defaults: {decimals: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}, overrides: par_nom("^")}}]
+    # 0.22.0 : banc d’essai des performances (hibou bench).
+    + [{type: "row", title: "Banc d’essai (hibou bench)", collapsed: false, gridPos: {x: 0, y: 24, w: 24, h: 1}, panels: []},
+       {type: "bargauge", title: "Génération (tokens/s), par taille de prompt", datasource: $ds, gridPos: {x: 0, y: 25, w: 12, h: 10},
+        targets: [{expr: "hibou_bench_generation_tps", legendFormat: "{{serveur}} · {{modele}} · {{taille}}", refId: "A"}],
+        options: {orientation: "horizontal", displayMode: "basic"}, fieldConfig: {defaults: {color: {mode: "fixed", fixedColor: "#F2B544"}}}},
+       {type: "bargauge", title: "Premier token (s), par taille de prompt", datasource: $ds, gridPos: {x: 12, y: 25, w: 12, h: 10},
+        targets: [{expr: "hibou_bench_premier_token_secondes", legendFormat: "{{serveur}} · {{modele}} · {{taille}}", refId: "A"}],
+        options: {orientation: "horizontal", displayMode: "basic"}, fieldConfig: {defaults: {unit: "s", color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+       {type: "stat", title: "Contexte servi (tokens)", datasource: $ds, gridPos: {x: 0, y: 35, w: 12, h: 5},
+        targets: [{expr: "hibou_bench_contexte_reel", legendFormat: "{{serveur}} · {{modele}}", refId: "A"}]},
+       {type: "stat", title: "Renfort et recherche", datasource: $ds, gridPos: {x: 12, y: 35, w: 12, h: 5},
+        targets: [{expr: "hibou_bench_renfort_ok", legendFormat: "renfort {{cas}}", refId: "A"},
+                  {expr: "hibou_bench_recherche_justes_ratio", legendFormat: "recherche (justes)", refId: "B"}]}]
     ) | to_entries | map(.value + {id: (.key + 1)})
   }'
 }
@@ -11779,6 +11792,65 @@ diagnostic() {  # bundle
 }
 
 # Essai de bout en bout, comme une personne, avec un compte temporaire supprimé à la fin. Sur l’hôte de forge.
+# Banc d'essai des performances (0.22.0) : vitesse de lecture et de génération à 4k, 32k, 128k et près du contexte maximal,
+# contexte réellement servi, mémoire des cartes, aiguillage du renfort, recherche dans les documents. Charge les cartes
+# plusieurs minutes : refusé en heures ouvrées (lun.–ven., 8 h–19 h) sans --oui. Rapport en ticket dans hibou/hibou-bench.
+bench() {  # bundle [--oui]
+  { set +x; } 2>/dev/null
+  exiger_root
+  local b oui=0 a; for a in "$@"; do [[ "$a" == --oui ]] && oui=1; done
+  b="$(cd "$( [[ "${1:-}" == --oui || -z "${1:-}" ]] && echo "$BUNDLE" || echo "$1")" && pwd)"
+  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox de forge." "Sur cet hôte : hibou bench /chemin/du/bundle"
+  if (( ! oui )) && (( $(date +%u) <= 5 && 10#$(date +%H) >= 8 && 10#$(date +%H) < 19 )); then
+    erreur "Le banc d’essai charge les cartes plusieurs minutes : pas en heures ouvrées sans confirmation." \
+      "Relance le soir, ou confirme : hibou bench $b --oui (page d’administration : case « Confirmer »)."
+  fi
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  secrets "$b"
+  local f=HIBOU_IP_FORGE; f=${!f}
+  local rs=(rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts")
+  "${rs[@]}" "$b/hibou" "$b/config.env" "hibou@$f:hibou-bundle/" && "${rs[@]}" --mkpath "$b/amorces/hibou-eval/" "hibou@$f:hibou-bundle/amorces/hibou-eval/" \
+    || erreur "Copie du banc d’essai vers forge impossible." "Vérifie la connexion : ssh hibou@$f"
+  etape "Banc d’essai (10 à 40 min selon les contextes : les longs prompts prennent du temps)"
+  printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo HIBOU_IMBRIQUE=1 NO_COLOR=1 bash hibou-bundle/hibou bench-forge hibou-bundle" \
+    || erreur "Le banc d’essai s’est arrêté." "Les messages ci-dessus disent pourquoi."
+}
+
+bench_forge() {  # bundle — dans la VM forge, appelé par « hibou bench »
+  { set +x; } 2>/dev/null
+  exiger_root
+  local b; b="$(cd "$1" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  secrets "$b"
+  ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+  [[ -r /srv/hibou/secrets/cle-eval ]] || erreur "Clé d’évaluation absente sur forge." "Relance « hibou mettre-a-jour forge »."
+  local serveurs="[]" r n l a c x ip modeles renfort="" rer=""
+  for r in $(roles_ia); do
+    ip="HIBOU_IP_${r^^}"; [[ -n "${!ip:-}" ]] || continue
+    curl -fsS -m 5 "http://${!ip}:8080/health" >/dev/null 2>&1 || { note "Serveur $r injoignable : pas mesuré."; continue; }
+    n="HIBOU_PROFIL_${r^^}"; profil "$r" "${!n}"; modeles="{}"
+    for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c x <<< "$l"
+      [[ "$a" == fim || "$a" == ebauche || "$x" == *--embedding* || "$x" == *--reranking* ]] || ! servi "$x" && continue
+      modeles=$(jq -c --arg a "$a" --argjson c "$c" '. + {($a): $c}' <<< "$modeles"); done
+    serveurs=$(jq -c --arg s "$r" --arg u "http://${!ip}:8080" --arg i "${!ip}" --argjson m "$modeles" '. + [{serveur:$s,url:$u,ip:$i,modeles:$m}]' <<< "$serveurs")
+  done
+  local m_c; if read -r renfort m_c < <(renfort_dev); then :; else renfort=""; fi
+  [[ "${HIBOU_RERANKER:-0}" == 1 ]] && rer=qwen3-reranker
+  install -d -m 700 /srv/hibou/bench
+  python3 -I "$b/amorces/hibou-eval/bench.py" --serveurs "$serveurs" --cle-fichier /srv/hibou/secrets/cle-eval --renfort "$renfort" \
+    --embeddings "$(deploie doc && echo qwen3-embedding)" --reranker "$rer" --version "$VERSION_HIBOU" \
+    --dossier /srv/hibou/bench --metriques /srv/supervision/metriques/bench.prom || erreur "Mesures interrompues." "Voir les lignes ci-dessus."
+  # Ticket « Banc d’essai » dans hibou/hibou-bench (créé au premier banc) ; les précédents sont fermés, l’historique reste.
+  api GET /repos/hibou/hibou-bench >/dev/null 2>&1 \
+    || api POST /orgs/hibou/repos '{"name":"hibou-bench","description":"Bancs d’essai de Hibou (hibou bench)","private":true,"auto_init":true,"default_branch":"main"}' >/dev/null
+  local i; for i in $(api GET "/repos/hibou/hibou-bench/issues?state=open&type=issues&limit=50" | jq -r '.[].number'); do
+    api PATCH "/repos/hibou/hibou-bench/issues/$i" '{"state":"closed"}' >/dev/null; done
+  local t; t=$(api POST /repos/hibou/hibou-bench/issues "$(jq -nc --arg t "Banc d’essai du $(date '+%d/%m/%Y %H:%M')" --rawfile c /srv/hibou/bench/rapport.md '{title:$t,body:$c}')" | jq -r .html_url) \
+    && fait "Rapport : $t ; courbes dans Grafana (tableau « Banc d’essai »)." || note "Ticket non créé ; rapport dans /srv/hibou/bench/rapport.md sur forge."
+}
+
 essai() {  # bundle
   { set +x; } 2>/dev/null
   exiger_root
@@ -13071,6 +13143,8 @@ aide() {
     hibou conformite [dossier] [--pdf]   Dossier NIS2, ANSSI, RGPD avec les preuves relevées : pull request dans hibou-docs, PDF daté.
     hibou essai [dossier]                Sur l’hôte de forge : essai de bout en bout avec un compte temporaire.
     hibou evaluer <doc|dev|tout> [dossier]  Sur forge : note les modèles (code, rédaction, vision) et met à jour Grafana.
+    hibou bench [dossier] [--oui]        Sur l’hôte de forge : banc d’essai des performances (vitesse, contexte, mémoire des cartes,
+                                         renfort, recherche) ; ticket dans hibou-bench. Hors heures ouvrées, ou --oui.
     hibou revenir <forge|doc|dev> [dossier]   Sur l’hôte Proxmox : remet la VM comme avant sa dernière mise à jour (instantané pris au début).
     hibou revenir-modeles <doc|dev> [dossier]  Sur l’hôte Proxmox : remet les modèles d’avant le dernier changement (recul à l’évaluation).
     hibou miroir [dossier]               Sur forge : republie le miroir pip, npm, git, images dans Forgejo.
@@ -13121,6 +13195,8 @@ case "${1:-menu}" in
   annuaire)    shift; annuaire "$@" ;;
   essai)       shift; essai "$@" ;;
   essai-forge) shift; essai_forge "$@" ;;
+  bench)       shift; bench "$@" ;;
+  bench-forge) shift; bench_forge "$@" ;;
   evaluer)     shift; b="$(cd "${2:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; evaluer "${1:-tout}" "$b" ;;
   miroir)      shift; b="$(cd "${1:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; importer_miroir "$b" forcer ;;
   revenir-modeles) shift; revenir_modeles "$@" ;;

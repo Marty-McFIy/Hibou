@@ -358,3 +358,9 @@ Décision du propriétaire (13/12) pour Hibou de nuit : lecture **générique** 
 déclarés au menu du bundle), **connecteurs par famille** ajoutés pour les changements réseau du palier 3 (0.23.0).
 0.21.0 (#68, palier 1, lecture et rapports) : découverte du cluster Proxmox, de Prometheus et de l'annuaire ; plage horaire
 réglable, modèle de dev, comptes de service en lecture seule, journal, arrêt d'urgence, rapport du matin dans Forgejo et ntfy.
+
+### 0.21.0 : état au 14/12
+0.20.0 publiée le 14/12 (page de version unique). 0.21.0 : N102 (#68 palier 1) fait et vérifié à l'essai : activation,
+équipement SSH, rapport du matin (en-tête relevé par le code, analyse du modèle de dev sous garde-fous), ntfy, écarts,
+arrêt d'urgence, journal d'audit. Reste : essai complet (`hibou essai`) après mise à jour doc et dev, manuel PDF,
+captures (rapport du matin), note de version, puis publication sur demande de Jérémy. Palier 2 (0.22.0) ensuite.

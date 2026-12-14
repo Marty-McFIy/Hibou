@@ -277,11 +277,12 @@ def main():
         if diff:
             ecarts.append(f"### {nom}\n```diff\n{diff[:4000]}\n```")
         faits.append(f"# {nom}\n{texte[:8000]}")
+    anomalies = sorted(set(anomalies), key=anomalies.index)   # une alerte levée sur plusieurs cibles ne compte qu'une fois
     releve = ("## Anomalies relevées automatiquement\n" + ("\n".join(f"- {a}" for a in anomalies) or "- aucune") +
               "\n\n## Lectures en échec\n" + ("\n".join(f"- {x}" for x in echecs) or "- aucune") +
               "\n\n## Écarts depuis la nuit précédente\n" + ("\n\n".join(ecarts) or "aucun") + "\n\n## Lectures\n" + "\n\n".join(faits))
     # En tête, ce que le code a relevé lui-même (toujours juste) ; l'analyse du modèle vient après, si elle tient.
-    bref = ("## En bref\n" + f"{len(set(anomalies))} anomalie(s), {len(ecarts)} écart(s) de configuration, {len(echecs)} lecture(s) en échec.\n\n"
+    bref = ("## En bref\n" + f"{len(anomalies)} anomalie(s), {len(ecarts)} écart(s) de configuration, {len(echecs)} lecture(s) en échec.\n\n"
             + "\n".join(f"- {a}" for a in sorted(set(anomalies), key=anomalies.index)) + ("\n" if anomalies else "")
             + "".join(f"- Lecture en échec : {x}\n" for x in echecs))
     analyse = rediger(c, "\n".join(l for l in releve.split("\n## Lectures\n")[0].splitlines()) + "\n\n## Lectures (extraits)\n"

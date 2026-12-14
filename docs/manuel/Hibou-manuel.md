@@ -777,6 +777,35 @@ notifications y mènent directement.
 
 ![Alerte sans procédure : le lien propose de la rédiger avec Hibou](../captures/0.14.0/docs-alerte.png)
 
+## Hibou de nuit
+
+Chaque nuit, dans une plage horaire (01:00-05:00 par défaut), forge **lit** l’infrastructure sans rien changer et publie au
+matin un rapport dans le dépôt `hibou/hibou-nuit` (ticket « Rapport du matin du … ») avec une notification ntfy.
+
+| Lu | Comment |
+| --- | --- |
+| Cluster Proxmox | nœuds, quorum, VM et conteneurs, stockages ; jeton en lecture seule (rôle PVEAuditor) |
+| Supervision | alertes actives de Prometheus |
+| Annuaire | joignable, date de fin du certificat |
+| Équipements déclarés | SSH (compte en lecture seule), SNMP v2c ou API en lecture |
+
+Le rapport commence par ce que Hibou a relevé lui-même (anomalies, changements depuis la nuit précédente, lectures en
+échec), puis l’analyse du modèle de dev : anomalies par gravité, écarts en clair, **actions proposées**, qu’une personne
+valide ; aucune n’est faite. Les lectures sont gardées dans le dépôt : l’historique des configurations de chaque équipement.
+
+Sur l’hôte de forge :
+
+```bash
+./hibou nuit activer                 # jeton Proxmox en lecture seule, plage 01:00-05:00
+./hibou nuit ajouter                 # nom, ssh/snmp/api, adresse, compte, commandes (secret au clavier)
+./hibou nuit plage 22:00-05:00       # autre plage horaire
+./hibou nuit essai                   # une passe tout de suite, rapport publié
+./hibou nuit arreter                 # arrêt d’urgence (aussi « hibou-nuit arreter » sur forge) ; « reprendre » relance
+```
+
+Pour un équipement SSH : crée un compte sans droits d’écriture et pose dessus la clé publique que l’installation affiche.
+Toute commande d’écriture est refusée avant l’envoi ; chaque lecture va au journal d’audit.
+
 ## Journal d’audit
 
 Forge tient un journal d’audit **sans contenu** : on y lit qui a fait quoi et quand, jamais ce qui a été écrit. Toutes les

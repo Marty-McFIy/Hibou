@@ -3,7 +3,7 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## 0.22.0 — en cours
+## 0.22.0 — 14/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N103 et suivants). Exploitation et confort.
 - **Hibou de nuit, palier 2** : actions sûres faites seul, permises une à une (relance d’un conteneur ou d’une tâche, nettoyage du disque de forge, sauvegarde ratée), journal d’audit et section dans le rapport (N105, #69).
 - **Page d’administration** épurée en onglets, et « Mettre à jour tout » sur plusieurs hôtes, chacun pour ses VM (N107, N108).

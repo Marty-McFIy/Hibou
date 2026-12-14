@@ -38,7 +38,8 @@ def relancer_conteneur(nom):
         return False, out[:200]
     time.sleep(30)
     rc, etat = _cmd(["docker", "inspect", "-f", "{{.State.Status}} {{.State.Restarting}}", nom])
-    return etat.startswith("running false"), f"état après 30 s : {etat}"
+    ok = etat.startswith("running false")
+    return ok, "il tourne 30 s après" if ok else f"toujours en panne 30 s après ({etat})"
 
 
 # ─── Relancer une tâche de nuit de Hibou en échec ──────────────────────────────
@@ -163,7 +164,7 @@ def passe(permises, journal, arret, dans_plage, config=None):
             except Exception as x:   # noqa: BLE001
                 ok, detail = False, x.__class__.__name__
             journal("nuit action " + ("réussie" if ok else "en échec"), f"{nom} : {cible} : {detail}")
-            lignes.append(f"- {'Fait' if ok else 'Échec'} : {libelle.lower()} ({cible}) : {detail}")
+            lignes.append(f"- {'Fait' if ok else 'Échec'} : {libelle[0].lower() + libelle[1:]} ({cible}) : {detail}")
     return lignes
 
 

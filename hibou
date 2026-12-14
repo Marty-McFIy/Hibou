@@ -10294,7 +10294,9 @@ amorcer_open_webui() {  # bundle jeton_redac
   # 0.22.0 : morceaux de 2 000 caractères (recouvrement 200), 10 extraits au modèle (≈ 7k tokens) : une procédure n’est plus
   # coupée en deux. Seuil de pertinence 0,2 (avec le reranker seulement : il ne s’applique qu’au reclassement).
   # Taille des morceaux changée : les bases sont réindexées en arrière-plan (de quelques minutes à une heure).
-  rr=$(jq -c '. + {CHUNK_SIZE: 2000, CHUNK_OVERLAP: 200}' <<< "$rr")
+  # Fichiers joints (0.22.0) : toutes les extensions (liste vide), 200 Mo au plus par fichier ; un binaire illisible est
+  # signalé par le filtre lire_zip au lieu d'être lu comme du texte.
+  rr=$(jq -c '. + {CHUNK_SIZE: 2000, CHUNK_OVERLAP: 200, ALLOWED_FILE_EXTENSIONS: [], FILE_MAX_SIZE: 200}' <<< "$rr")
   local morceau_avant; morceau_avant=$(curl -fsS "${h[@]}" "$u/retrieval/config" | jq -r '.CHUNK_SIZE // empty')
   curl -fsS "${h[@]}" "$u/retrieval/config/update" -d "$rr" >/dev/null || return 1
   if [[ -n "$morceau_avant" && "$morceau_avant" != 2000 ]]; then

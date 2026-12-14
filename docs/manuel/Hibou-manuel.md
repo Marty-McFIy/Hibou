@@ -475,7 +475,7 @@ dans l’ordre, et remplit tes tableaux. Ce qui manque est marqué « À complé
 
 ![Compte rendu d’incident rédigé sur un gabarit fourni dans la demande](../captures/0.11.1/chat-gabarit.png)
 
-Tu peux aussi joindre des fichiers (Word, Excel, PowerPoint, PDF) : le modèle les lit. Un PDF scanné (pages en image) est
+Tu peux aussi joindre des fichiers de toute extension (200 Mo au plus) : Word, Excel, PowerPoint, PDF, et tout fichier texte (journaux `.log`, configurations `.conf`, `.yaml`, `.ini`, scripts `.ps1`, `.sh`, `.sql`, fichiers sans extension…), lus comme du texte. Un fichier binaire que Hibou ne sait pas lire (exécutable, base de données…) n'est pas transmis : il te le dit et propose une autre forme. Un PDF scanné (pages en image) est
 passé à la reconnaissance de caractères. Dans un tableur, une référence qui ressemble à un nombre en notation scientifique (« 12E345 »)
 est lue comme un nombre : écris-la entre guillemets ou précède-la d’une lettre. Les images ne sont lues que si le modèle de doc a la vision (paliers 4 Go, et 16 Go
 et plus ; pas le palier 8 Go).

@@ -2449,3 +2449,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   rang (Hibou · Code passe devant), sans image et si la conversation tient dans son contexte ; sinon doc. Port 8080 de dev
   ouvert au seul serveur doc, clé dédiée, mesure `hibou_llm_routage_total` et graphique Grafana. Palier dev 48 Go : 27B et
   décodage spéculatif retirés, 35B en Q6 à 256k (~39 Go sur 48, repli à 128k si besoin). `HIBOU_RENFORT=0` le coupe.
+
+### N118 — Paliers revus pour le contexte, fichiers joints de toute extension
+- Paliers (marge d'au moins 10 % de la mémoire des cartes) : dev 128 Go sans second modèle (Flash-Next seul, 512k) ; dev et
+  doc 32 Go en IQ4 à 256k (Q4 à 128k et Q5 à 128k dépassaient la marge) ; doc 48 Go en Q6 à 256k (Q8 laissait moins de
+  10 %) ; doc 8 Go à 64k. Essayé sur le banc (doc 8 Go) : prompt de 55 911 tokens lu en 61 s, 7,2 Go sur 8, réponse juste.
+- Fichiers joints : toutes les extensions étaient déjà acceptées et les fichiers texte lus comme du texte quelle que soit
+  l'extension ; un binaire inconnu était lu comme du texte (charabia envoyé au modèle). Il est désormais repéré par son
+  contenu, retiré et signalé dans le chat. Taille plafonnée à 200 Mo par fichier (aucune limite avant).

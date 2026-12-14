@@ -627,6 +627,12 @@ L’agent lit ses consignes (hors ligne, miroir, règles de Forgejo), puis :
 2. travaille sur une branche `agent/<numéro>-<sujet>` (le numéro du ticket, s’il y en a un), installe ce qu’il faut **par le miroir** et lance les tests ;
 3. pousse et ouvre la pull request « Demandé par @<toi> » ; le relecteur commente, une personne fusionne.
 
+**Accepter les permissions automatiquement.** Par défaut, l’agent te demande ton accord avant les commandes qui ne sont pas
+courantes. Pour qu’il ne demande plus pendant une session : dans la session, `Ctrl+Maj+A` (ou Paramètres, « Accepter
+automatiquement les permissions », une fois la session ouverte ; l’option est grisée tant qu’aucune session n’est ouverte,
+car elle vaut pour une session à la fois). Les refus restent : pas de push direct sur `main`, pas de `sudo`, pas de lecture
+des secrets, et gitleaks bloque toujours un secret au push.
+
 ![Une session de l’agent de code : dépôt créé, tests écrits, pull request ouverte](../captures/0.9.12/opencode.png)
 
 Garde-fous : pas de push direct sur `main`, conteneur sans droits root, refus d’office de `sudo`, `apt` ou de

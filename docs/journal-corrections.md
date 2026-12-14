@@ -2347,3 +2347,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   forge au-delà de 85 %, relancer une sauvegarde Proxmox ratée (jeton séparé, rôle `HibouNuitSauvegarde`).
 - Dans la plage horaire seulement, une fois par cible et par nuit, arrêt d'urgence respecté ; journal d'audit ;
   section « Fait seul cette nuit » dans le rapport.
+
+### N106 — « Accepter automatiquement les permissions » grisé dans la page web d'OpenCode
+- Constat en production : dans Paramètres de la page web de l'agent de code, l'option est grisée.
+- Cause : OpenCode rattache cette option à une session (et à son dossier) ; hors session (page d'accueil des projets),
+  il la grise. Vérifié dans le navigateur sur l'instance d'une personne : grisée hors session.
+- Suite : rien à changer côté Hibou, qui ne l'interdit pas ; le manuel explique comment l'activer dans une session
+  (`Ctrl+Maj+A`, ou Paramètres une fois la session ouverte). Désactivée par défaut ; les refus (push sur `main`, `sudo`,
+  secrets) et gitleaks restent en place.

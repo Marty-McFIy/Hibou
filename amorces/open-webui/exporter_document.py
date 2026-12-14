@@ -1,7 +1,7 @@
 """
 title: Exporter un document
 author: Hibou
-version: 0.6.3
+version: 0.6.4
 description: Crée un fichier Word, PDF, PowerPoint, Excel ou Markdown à partir du texte rédigé et le propose au téléchargement dans le chat.
 """
 # Hors ligne : python-docx, python-pptx et openpyxl sont dans l’image d’Open WebUI ; fpdf2 (PDF) est livré
@@ -230,7 +230,7 @@ async def fichiers_joints(files=None, chat_id: str = "") -> list:
     from open_webui.models.files import Files
     from open_webui.storage.provider import Storage
     att = lambda x: x if not inspect.isawaitable(x) else x
-    vus, ids = set(), []
+    vus, ids, exclus = set(), [], set()
     for f in files or []:
         ids.append((f.get("file") or {}).get("id") or f.get("id"))
     if chat_id:
@@ -238,13 +238,18 @@ async def fichiers_joints(files=None, chat_id: str = "") -> list:
             from open_webui.models.chats import Chats
             c = Chats.get_chat_by_id(chat_id)
             c = await c if inspect.isawaitable(c) else c
+            # Seulement ce que la personne a joint : les exports de Hibou (Word, PDF) sont attachés à ses réponses et
+            # portent sa propre charte, ils ne doivent pas s’y mêler (N122).
             for m in ((c.chat or {}).get("history") or {}).get("messages", {}).values() if c else []:
+                if m.get("role") != "user":
+                    exclus.update((f.get("file") or {}).get("id") or f.get("id") for f in (m.get("files") or []))
+                    continue
                 ids += [(f.get("file") or {}).get("id") or f.get("id") for f in (m.get("files") or [])]
         except Exception:
             pass
     out = []
     for i in ids:
-        if not i or i in vus:
+        if not i or i in vus or i in exclus:
             continue
         vus.add(i)
         info = Files.get_file_by_id(i)

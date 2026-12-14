@@ -2477,3 +2477,8 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   paquets sortant de ses conteneurs vers le port 8080 d'une autre VM : la file de doc n'atteignait pas dev et gardait tout.
 - Correction : le pare-feu ne filtre plus que ce qui arrive pour la VM elle-même ; les ports restent fermés à tout autre
   que forge (et doc vers dev pour le renfort). Vérifié : conteneur de doc → dev joignable, hôte → doc toujours refusé.
+
+### N122 — La charte gardée mêlait les exports de Hibou
+- Constat : essai au navigateur (charte PDF jointe, puis « Word », « PDF », « Garder la charte ») : la charte proposée
+  dans hibou-chartes prenait le nom et les polices du PDF exporté par Hibou, et l'export PDF prenait une couleur du Word exporté.
+- Correction : seuls les fichiers joints par la personne comptent ; ceux attachés aux réponses (exports) sont écartés.

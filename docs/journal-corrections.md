@@ -2482,3 +2482,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : essai au navigateur (charte PDF jointe, puis « Word », « PDF », « Garder la charte ») : la charte proposée
   dans hibou-chartes prenait le nom et les polices du PDF exporté par Hibou, et l'export PDF prenait une couleur du Word exporté.
 - Correction : seuls les fichiers joints par la personne comptent ; ceux attachés aux réponses (exports) sont écartés.
+
+### N123 — CI « Contrôles » rouge après la publication de la 0.22.0
+- Constat : l'autotest attendait encore quatre boutons d'export alors que « Garder la charte » (N113) en ajoute un
+  cinquième ; défaut du test seul, la version n'est pas touchée.
+- Pourquoi il a échappé : sur le banc, l'autotest s'arrêtait plus tôt sur la conversion des anciens paliers, faussée par
+  un réglage déjà chargé ; la suite n'était pas lue. Le contrôle des anciens paliers se fait désormais hors de tout réglage.
+- Procédure : la CI GitHub de la branche doit être verte avant chaque publication.

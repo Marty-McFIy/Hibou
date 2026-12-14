@@ -10900,7 +10900,7 @@ PY
   done
   [[ "$(modele_image 4 | cut -d'|' -f4)" == --lowvram && -z "$(modele_image 12 | cut -d'|' -f4)" ]] || erreur "modele_image incohérent."
   # Paliers : anciens numéros de ligne convertis en Go (N7).
-  [[ "$(palier_de dev 1) $(palier_de dev 2) $(palier_de doc 2) $(palier_de doc 4)" == "96 48 24 4" ]] || erreur "palier_de : conversion des anciens profils incohérente."
+  [[ "$(HIBOU_PALIERS=; palier_de dev 1) $(HIBOU_PALIERS=; palier_de dev 2) $(HIBOU_PALIERS=; palier_de doc 2) $(HIBOU_PALIERS=; palier_de doc 4)" == "96 48 24 4" ]] || erreur "palier_de : conversion des anciens profils incohérente."
   # Tableaux Grafana : un panneau par serveur déployé, couleur fixe par serveur.
   local n1 n2
   n1=$(HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=doc,dev tableau_llm | jq '[.panels[] | select(.title | endswith(" · dev"))] | length')
@@ -11172,7 +11172,7 @@ PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
 import importlib.util, sys
 s = importlib.util.spec_from_file_location("b", sys.argv[1]); b = importlib.util.module_from_spec(s); s.loader.exec_module(b)
-assert [a["id"] for a in b.Action.actions] == ["pdf", "docx", "pptx", "xlsx"]
+assert [a["id"] for a in b.Action.actions] == ["pdf", "docx", "pptx", "xlsx", "charte"]
 assert b.titre_de("---\nmodele: procedure\ntitre: Redémarrer ntfy\n---\n# Autre") == "Redémarrer ntfy"
 assert b.titre_de("Intro\n\n## Sauvegardes\ntexte") == "Sauvegardes"
 assert b.titre_de("Essai automatique réussi.") == "Essai automatique réussi"

@@ -2471,3 +2471,9 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   figé dans l'image construite lors du téléchargement, et une mise à jour du script seul ne le remplaçait pas.
 - Correction : le code de la file est écrit à chaque installation ou mise à jour dans `/srv/hibou/priorite.py` et monté
   dans le conteneur ; l'image ne fournit plus que Python et ses dépendances.
+
+### N121 — Le renfort ne partait jamais vers dev
+- Constat : après N120, `hibou bench` montrait encore « dev libre → dev : non ». Le pare-feu de doc filtrait aussi les
+  paquets sortant de ses conteneurs vers le port 8080 d'une autre VM : la file de doc n'atteignait pas dev et gardait tout.
+- Correction : le pare-feu ne filtre plus que ce qui arrive pour la VM elle-même ; les ports restent fermés à tout autre
+  que forge (et doc vers dev pour le renfort). Vérifié : conteneur de doc → dev joignable, hôte → doc toujours refusé.

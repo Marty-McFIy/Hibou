@@ -3268,6 +3268,7 @@ table inet hibou {
   chain entree {
     type filter hook prerouting priority -150; policy accept;
     iifname "lo" accept   # localhost repasse par prerouting : sans cela, le contrôle de santé du script échoue
+    fib daddr type != local accept   # ne filtre que ce qui arrive pour cette VM : les sorties des conteneurs (renfort vers dev) passent (N121)
     meta nfproto ipv6 tcp dport { 8080, 8188, 9100, 9835 } drop
 $( [[ "${role:-}" == dev ]] && renfort_dev >/dev/null && echo "    tcp dport 8080 ip saddr ${HIBOU_IP_DOC} accept   # renfort : demandes « Hibou » de doc quand dev est libre" )
     tcp dport { 8080, 8188, 9100, 9835 } ip saddr != $HIBOU_IP_FORGE drop

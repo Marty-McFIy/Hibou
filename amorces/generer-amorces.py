@@ -309,7 +309,7 @@ for tid, titre, public, _ in TEMPLATES:
                  "profile_image_url": "/static/hibou/symbole-sur-nuit.svg",
                  "toolIds": ["publier_forgejo", "exporter_document"],
                  "capabilities": {"vision": True, "citations": True}},
-        "params": {"system": CONSIGNE.format(titre=titre, template=tpl, dossier=DOSSIERS[tid]), "temperature": 0.4},
+        "params": {"system": CONSIGNE.format(titre=titre, template=tpl, dossier=DOSSIERS[tid]), "temperature": 0.3, "top_p": 0.8},
         "is_active": True,
     })
 ecrire("open-webui/modeles-hibou.json", json.dumps(modeles, ensure_ascii=False, indent=2) + "\n")

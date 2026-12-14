@@ -2427,3 +2427,16 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : palier doc 24 Go à 256k dès 28 Go de cartes, même modèle (Qwen4 n'a que 10 couches d'attention : ~10 Ko
   de cache q8 par token, ~2,8 Go pour 256k, ~24,5 Go en tout) ; compression à 70 % du contexte ; manuel : option de
   contenu complet d'un fichier joint. Aucun réglage des cartes touché.
+- Repli automatique : au démarrage, chaque modèle est chargé ; s'il ne démarre pas, la lecture par lots de 2 048 tokens
+  est retirée, puis le contexte divisé par deux (256k, 128k, 64k… jusqu'à 8k). La valeur qui marche reste et la forge en
+  règle la compression. Essayé sur le banc : contexte forcé à 1 024k sur une carte de 8 Go, ramené seul à 64k.
+
+### N116 — Réglages de lecture et de génération revus
+- Extraits envoyés au modèle : morceaux de 2 000 caractères (recouvrement 200) au lieu de 1 024, 10 extraits retenus au
+  lieu de 5 avec le reranker (30 candidats), seuil de pertinence 0,2 ; les bases sont réindexées en arrière-plan quand la
+  taille des morceaux change.
+- Lecture du prompt par lots de 2 048 tokens (`-b 2048 -ub 2048`) sur doc et dev : long document lu 1,5 à 2 fois plus vite ;
+  retirée seule si le modèle ne démarre plus.
+- dev à deux modèles : OpenCode prend le modèle principal pour ses titres et résumés (`small_model`), et le modèle
+  principal reste chargé après la mise à jour ; plus de rechargement de 30 à 40 Go en usage normal.
+- Modèles de rédaction et de réponse sourcée : température 0,3 et top_p 0,8 (valeurs conseillées pour Qwen sans raisonnement).

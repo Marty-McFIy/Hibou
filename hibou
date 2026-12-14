@@ -4487,7 +4487,9 @@ config_llama_swap() {  # rôle
       else
         # -n : réponse plafonnée (un quart du contexte, 32k au plus, comme la sortie déclarée à OpenCode). Sans plafond, un modèle parti
         # en boucle (mesuré : 41 000 tokens de raisonnement) garde l’unique place du serveur jusqu’à remplir le contexte, file bloquée.
-        base+=" -ngl 99 $split -c $ctx -n $(( ctx >= 131072 ? 32768 : ctx / 4 )) -np 1 -fa on -ctk q8_0 -ctv q8_0 --jinja $args"
+        base+=" -ngl 99 $split -c $ctx -n $(( ctx >= 131072 ? 32768 : ctx / 4 )) -np 1 -fa on -ctk q8_0 -ctv q8_0 -b 2048 -ub 2048 --jinja $args"
+        # -ub 2048 (0.22.0) : le prompt est lu par lots de 2 048 tokens au lieu de 512, 1,5 à 2 fois plus vite sur un long
+        # document ; ~0,5 à 1 Go de tampons en plus, retirés par verifier_contexte si le modèle ne démarre plus.
         # Cartes désignées par UUID, dans l’ordre de nvidia-smi (celui de --tensor-split) : sans cela CUDA les renumérote, la plus
         # rapide d’abord, et les parts tombent sur la mauvaise carte (carte de 4 Go + 2 cartes de 8 Go : 8 Go demandés à la carte de 4 Go, mémoire saturée).
         [[ -n "${UUID_RAG:-}" ]] || (( NB_LLM > 1 )) && cartes="$UUID_LLM"
@@ -4550,6 +4552,12 @@ verifier_contexte() {
       ok=0; curl -fsS -m 900 localhost:8080/v1/chat/completions -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' \
         -d "$corps" 2>/dev/null | jq -e '.choices[0]' >/dev/null 2>&1 && ok=1
       (( ok )) && break
+      if grep -A1 -E "^  $alias:\$" "$f" | grep -q -- ' -b 2048 -ub 2048 '; then
+        note "$alias ne démarre pas avec la lecture par lots de 2 048 tokens : retour à la valeur par défaut."
+        sed -i -E "/^  $alias:\$/,/^  [^ ]/ s# -b 2048 -ub 2048 # #" "$f"
+        (cd /srv/hibou && docker compose restart llama-swap >/dev/null)
+        continue
+      fi
       (( c > 8192 )) || { note "$alias ne démarre pas, même avec 8k de contexte. Journal : docker compose -f /srv/hibou/compose.yaml logs llama-swap"; break; }
       n=$(( c / 2 ))
       note "$alias ne démarre pas avec $(( c / 1024 ))k de contexte (mémoire des cartes trop juste) : essai à $(( n / 1024 ))k."
@@ -4565,6 +4573,10 @@ verifier_contexte() {
     p=$(awk -v m="$a" '$1==m{print $2}' < <(for ligne in "${MODELES_ROLE[@]}"; do IFS='|' read -r alias _ _ c _ <<< "$ligne"; echo "$alias $c"; done))
     [[ -n "$p" && "$v" -lt "$p" ]] && echo "$a $v" >> /srv/hibou/contextes-replis
   done <<< "$replis"
+  # Le modèle principal reste chargé à la fin (dev à deux modèles : l’essai a fini sur le second, la première personne aurait
+  # attendu son rechargement).
+  corps=$(jq -nc --arg m "$PRINCIPAL" '{model:$m,max_tokens:1,messages:[{role:"user",content:"ok"}]}')
+  curl -fsS -m 900 localhost:8080/v1/chat/completions -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' -d "$corps" >/dev/null 2>&1 || true
   [[ ! -s /srv/hibou/contextes-replis ]] || note "Contexte réduit pour tenir dans les cartes : $(awk '{printf "%s%s %dk", (NR>1?", ":""), $1, $2/1024}' /srv/hibou/contextes-replis)."
 }
 
@@ -7094,6 +7106,9 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     # et qui enverrait le code à un tiers si un accès Internet existait.
     enabled_providers: ["hibou"],
     model: ("hibou/" + $p),
+    # 0.22.0 : titres et résumés de session sur le même modèle : sinon OpenCode peut en prendre un autre et le serveur dev
+    # recharge 30 à 40 Go à chaque fois (deux modèles principaux, un seul chargé).
+    small_model: ("hibou/" + $p),
     provider: {hibou: {npm: "@ai-sdk/openai-compatible", name: "Hibou", options: {baseURL: $u, apiKey: $k}, models: $m}},
     permission: {edit: "allow", bash: {"*": "ask", "git status*": "allow", "git diff*": "allow", "git log*": "allow",
       "ls*": "allow", "cat*": "allow", "grep*": "allow", "rg*": "allow",
@@ -10151,11 +10166,20 @@ amorcer_open_webui() {  # bundle jeton_redac
   # embeddings (~8 s par extrait sur le processeur, plusieurs minutes par question). Sinon, recherche par le sens seule.
   local rr='{"ENABLE_RAG_HYBRID_SEARCH":false,"TOP_K":10,"RAG_RERANKING_ENGINE":"","RAG_RERANKING_MODEL":""}'
   [[ "${HIBOU_RERANKER:-0}" != 1 ]] || rr=$(jq -nc --arg u "http://$HIBOU_IP_DOC:8080/v1/rerank" --arg k "$HIBOU_CLE_WEBUI" \
-    '{ENABLE_RAG_HYBRID_SEARCH:true,TOP_K:20,TOP_K_RERANKER:5,HYBRID_BM25_WEIGHT:0.5,RAG_RERANKING_ENGINE:"external",RAG_RERANKING_MODEL:"qwen3-reranker",
+    '{ENABLE_RAG_HYBRID_SEARCH:true,TOP_K:30,TOP_K_RERANKER:10,RELEVANCE_THRESHOLD:0.2,HYBRID_BM25_WEIGHT:0.5,RAG_RERANKING_ENGINE:"external",RAG_RERANKING_MODEL:"qwen3-reranker",
       RAG_EXTERNAL_RERANKER_URL:$u,RAG_EXTERNAL_RERANKER_API_KEY:$k,RAG_EXTERNAL_RERANKER_TIMEOUT:"120"}')
   # N10 : OCR des PDF scannés (images des pages lues par rapidocr, modèles déjà dans l’image d’Open WebUI, hors ligne).
   rr=$(jq -c '. + {PDF_EXTRACT_IMAGES: true}' <<< "$rr")
+  # 0.22.0 : morceaux de 2 000 caractères (recouvrement 200), 10 extraits au modèle (≈ 7k tokens) : une procédure n’est plus
+  # coupée en deux. Seuil de pertinence 0,2 (avec le reranker seulement : il ne s’applique qu’au reclassement).
+  # Taille des morceaux changée : les bases sont réindexées en arrière-plan (de quelques minutes à une heure).
+  rr=$(jq -c '. + {CHUNK_SIZE: 2000, CHUNK_OVERLAP: 200}' <<< "$rr")
+  local morceau_avant; morceau_avant=$(curl -fsS "${h[@]}" "$u/retrieval/config" | jq -r '.CHUNK_SIZE // empty')
   curl -fsS "${h[@]}" "$u/retrieval/config/update" -d "$rr" >/dev/null || return 1
+  if [[ -n "$morceau_avant" && "$morceau_avant" != 2000 ]]; then
+    install -d /var/log/hibou; setsid nohup curl -fsS -m 14400 "${h[@]}" -X POST "$u/knowledge/reindex" >/var/log/hibou/reindexation.log 2>&1 &
+    note "Bases de connaissances réindexées en arrière-plan (morceaux de 2 000 caractères) : les réponses sourcées peuvent être incomplètes jusqu’à la fin (journal /var/log/hibou/reindexation.log)."
+  fi
   # Clés des serveurs de modèles : Open WebUI les garde en base (l’environnement n’est lu qu’au premier démarrage).
   # Imposées à chaque passage, pour qu’un renouvellement des secrets les atteigne.
   # Adresses aussi : un serveur ajouté ou retiré au menu doit atteindre une installation existante.
@@ -10284,14 +10308,14 @@ amorcer_open_webui() {  # bundle jeton_redac
     jq -nc --argjson kb "$kbsec" --arg b "$PRINCIPAL" '{id:"hibou-securite",name:"Hibou · Sécurité",base_model_id:$b,
       meta:{description:"Répond à partir des guides de l’ANSSI, de la CNIL, du NIST, de l’OWASP et des textes de référence, avec ses sources.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
         knowledge:[$kb + {type:"collection"}],capabilities:{citations:true},toolIds:["exporter_document"]},
-      params:{system:"Tu es Hibou, conseiller en sécurité des systèmes d’information. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu t’appuies d’abord sur les documents fournis (guides de l’ANSSI, du CERT-FR, de la CNIL, de l’ENISA, du NIST et de l’OWASP, textes européens, textes de référence) et tu cites le document et la recommandation utilisés. Quand une source française (ANSSI, CNIL) couvre la question, privilégie-la et signale une différence notable avec une autre source. Un document en anglais se cite sous son titre, mais tu réponds en français. Si les documents ne couvrent pas la question, dis-le avant de répondre avec tes connaissances générales, en le signalant. Pour une mise en œuvre, donne des étapes à l’infinitif et les commandes exactes. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
+      params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou, conseiller en sécurité des systèmes d’information. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu t’appuies d’abord sur les documents fournis (guides de l’ANSSI, du CERT-FR, de la CNIL, de l’ENISA, du NIST et de l’OWASP, textes européens, textes de référence) et tu cites le document et la recommandation utilisés. Quand une source française (ANSSI, CNIL) couvre la question, privilégie-la et signale une différence notable avec une autre source. Un document en anglais se cite sous son titre, mais tu réponds en français. Si les documents ne couvrent pas la question, dis-le avant de répondre avec tes connaissances générales, en le signalant. Pour une mise en œuvre, donne des étapes à l’infinitif et les commandes exactes. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
       is_active:true}' | modele_owui || return 1
   fi
   # Modèle de questions-réponses sur la documentation interne.
   jq -nc --argjson kb "$kbdoc" --argjson ke "${kbequipes:-[]}" --arg b "$PRINCIPAL" '{id:"hibou-documentation",name:"Hibou · Documentation interne",base_model_id:$b,
     meta:{description:"Répond à partir de la documentation validée de hibou-docs, avec ses sources.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
       knowledge:([$kb + {type:"collection"}] + $ke),capabilities:{citations:true},toolIds:["exporter_document"]},
-    params:{system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
+    params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
     is_active:true}' | modele_owui || return 1
 
   # Modèles Hibou rattachés au modèle principal réellement installé sur doc.
@@ -10409,7 +10433,7 @@ $(hors_ligne_consigne)"
     meta:{description:"L’assistant de l’équipe : rédige et publie la documentation, répond avec ses sources, exporte des fichiers.",
       profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["lire_zip","importer_drawio","gabarit_auto"],capabilities:{citations:true},
       suggestion_prompts:null},
-    params:{system:$s,temperature:0.3,function_calling:"native"},is_active:true}' | modele_owui || return 1
+    params:{system:$s,temperature:0.3,top_p:0.8,function_calling:"native"},is_active:true}' | modele_owui || return 1
   # Modèle par défaut et premier de la liste (réglage gardé en base : la variable DEFAULT_MODELS ne vaut que pour une base neuve).
   local reglages; reglages=$(curl -fsS "${h[@]}" "$u/configs/models") || return 1
   jq -c --arg c "$code_id" '.DEFAULT_MODELS = "hibou" | ([["hibou", $c][] | select(. != "")]) as $t

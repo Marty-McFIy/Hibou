@@ -99,6 +99,174 @@ def chartes_sans_yaml() -> list:
                   and not os.path.isfile(os.path.join(CHARTES, d, "charte.yaml"))) if os.path.isdir(CHARTES) else []
 
 
+# ─── Charte jointe à la conversation (0.22.0) ──────────────────────────────────────────────────────────────────────────
+# Guide de charte en PDF, Word ou PowerPoint, logo en image, polices : lus tels quels, sans passer par hibou-chartes.
+EXT_CHARTE = (".pdf", ".docx", ".pptx", ".png", ".jpg", ".jpeg", ".svg", ".ttf", ".otf")
+MOTS_CHARTE = re.compile(r"(?i)charte|graphi|brand|identit|logo|guide.?de.?style|style.?guide")
+
+
+def est_charte(nom: str, texte: str = "") -> bool:
+    """Fichier joint qui ressemble à une charte : par son nom, ou un document qui parle de charte graphique. Fonction pure."""
+    n = (nom or "").lower()
+    return n.endswith(EXT_CHARTE) and (bool(MOTS_CHARTE.search(n)) or n.endswith((".ttf", ".otf"))
+                                       or bool(re.search(r"(?i)charte graphique|identité visuelle|brand guide", texte[:20000])))
+
+
+def _lum(c) -> float:
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+def _hexas_texte(t: str) -> list:
+    """Couleurs écrites dans le guide : #C8102E, ou « RVB 200 16 46 » / « RGB 200, 16, 46 ». Fonction pure."""
+    out = ["#" + h.upper() for h in re.findall(r"#([0-9A-Fa-f]{6})\b", t)]
+    for r, g, b in re.findall(r"(?i)\b(?:RVB|RGB)\s*:?\s*\(?(\d{1,3})[\s,;/]+(\d{1,3})[\s,;/]+(\d{1,3})", t):
+        if max(int(r), int(g), int(b)) <= 255:
+            out.append("#%02X%02X%02X" % (int(r), int(g), int(b)))
+    return out
+
+
+def _famille(police: str) -> str:
+    """« ABCDEF+Montserrat-Bold » → « Montserrat ». Fonction pure."""
+    p = re.sub(r"^[A-Z]{6}\+", "", police or "").lstrip("/")
+    return re.split(r"[-_,]", p)[0].strip()
+
+
+def lire_guide(nom: str, donnees: bytes) -> dict:
+    """Ce qu’un fichier joint apporte : texte, couleurs, polices, images (logo possible)."""
+    import zipfile
+    n = nom.lower()
+    r = {"texte": "", "couleurs": [], "polices": [], "images": [], "fichiers_police": []}
+    if n.endswith((".png", ".jpg", ".jpeg", ".svg")):
+        r["images"].append((nom, donnees))
+    elif n.endswith((".ttf", ".otf")):
+        r["fichiers_police"].append((nom, donnees))
+    elif n.endswith((".docx", ".pptx")):
+        z = zipfile.ZipFile(io.BytesIO(donnees))
+        xml = " ".join(z.read(f).decode("utf-8", "replace") for f in z.namelist() if f.endswith(".xml") and ("theme" in f or "document" in f or "slide" in f))
+        r["texte"] = re.sub(r"<[^>]+>", " ", xml)
+        theme = " ".join(z.read(f).decode("utf-8", "replace") for f in z.namelist() if "theme/theme" in f)
+        for role in ("accent1", "dk2", "accent2"):
+            m = re.search(rf"<a:{role}>\s*<a:srgbClr val=\"([0-9A-Fa-f]{{6}})\"", theme)
+            if m:
+                r["couleurs"].append("#" + m.group(1).upper())
+        r["polices"] += [m for m in re.findall(r"<a:(?:major|minor)Font>\s*<a:latin typeface=\"([^\"]+)\"", theme) if m]
+        r["images"] += [(f.rsplit("/", 1)[-1], z.read(f)) for f in z.namelist() if re.search(r"/media/.+\.(png|jpe?g)$", f, re.I)]
+    elif n.endswith(".pdf"):
+        from pypdf import PdfReader
+        pdf = PdfReader(io.BytesIO(donnees))
+        r["texte"] = "\n".join((pg.extract_text() or "") for pg in pdf.pages[:20])
+        for pg in pdf.pages[:5]:
+            for f in ((pg.get("/Resources") or {}).get("/Font") or {}).values():
+                bf = str(f.get_object().get("/BaseFont", ""))
+                if bf:
+                    r["polices"].append(_famille(bf))
+            try:
+                r["images"] += [(im.name, im.data) for im in pg.images if im.name.lower().endswith((".png", ".jpg", ".jpeg"))]
+            except Exception:   # image d’un codage non pris en charge : ignorée
+                pass
+    r["couleurs"] = _hexas_texte(r["texte"]) + r["couleurs"]
+    return r
+
+
+def couleurs_image(donnees: bytes) -> list:
+    """Couleurs dominantes d’un logo (hors blanc, noir et gris). Pillow est dans l’image d’Open WebUI."""
+    from PIL import Image
+    im = Image.open(io.BytesIO(donnees)).convert("RGBA").resize((64, 64))
+    vues = [(n, c[:3]) for n, c in (im.getcolors(64 * 64) or []) if c[3] > 128]
+    vives = [(n, c) for n, c in vues if 30 < _lum(c) < 225 and max(c) - min(c) > 40]
+    return ["#%02X%02X%02X" % c for n, c in sorted(vives, reverse=True)[:3]]
+
+
+def charte_jointe(fichiers: list, cache: str) -> dict:
+    """[(nom, octets)] des fichiers joints → charte (mêmes clés que lire_charte), fichiers rangés dans cache. None si rien d’utile."""
+    import collections, hashlib, os
+    lus = [(n, lire_guide(n, b)) for n, b in fichiers]
+    couleurs = collections.Counter(c for _, r in lus for c in r["couleurs"])
+    images = [i for _, r in lus for i in r["images"]]
+    logo = sorted(images, key=lambda i: (("logo" not in i[0].lower()), -len(i[1]) if len(i[1]) < 2_000_000 else 0))[:1]
+    if logo and not couleurs:
+        try:
+            couleurs.update(couleurs_image(logo[0][1]))
+        except Exception:
+            pass
+    vives = [c for c, _ in couleurs.most_common() if 30 < _lum(couleur(c, (0, 0, 0))) < 225]
+    sombres = [c for c, _ in couleurs.most_common() if _lum(couleur(c, (255, 255, 255))) <= 60]
+    polices = [p for _, r in lus for p in r["polices"] if p and not re.search(r"(?i)symbol|wingding|dejavu", p)]
+    fpol = [f for _, r in lus for f in r["fichiers_police"]]
+    if not (vives or logo or polices or fpol):
+        return None
+    d = os.path.join(cache, hashlib.sha1(b"".join(b for _, b in fichiers)).hexdigest()[:16])
+    os.makedirs(d, exist_ok=True)
+    q = lambda v: '"' + str(v).replace('"', "'") + '"'
+    y = ["nom: " + q(os.path.splitext(fichiers[0][0])[0][:60]), "# Lue par Hibou dans les fichiers joints au chat.", "couleurs:"]
+    if vives:
+        y.append("  principale: " + q(vives[0]))
+    if sombres:
+        y.append("  sombre: " + q(sombres[0]))
+    y.append("polices:")
+    gras = [f for f, _ in fpol if re.search(r"(?i)bold|black|semibold|gras", f)]
+    for n, b in fpol:
+        open(os.path.join(d, os.path.basename(n)), "wb").write(b)
+    if polices:
+        y.append("  titre: " + q(polices[0]))
+        y.append("  texte: " + q(polices[1] if len(polices) > 1 else polices[0]))
+    if fpol:
+        y.append("  titre_fichier: " + q(os.path.basename((gras or [fpol[0][0]])[0])))
+        y.append("  texte_fichier: " + q(os.path.basename(next((f for f, _ in fpol if f not in gras), fpol[0][0]))))
+    if logo:
+        ext = os.path.splitext(logo[0][0])[1].lower() or ".png"
+        open(os.path.join(d, "logo" + ext), "wb").write(logo[0][1])
+        y.append("logo: " + q("logo" + ext))
+    texte = "\n".join(y) + "\n"
+    open(os.path.join(d, "charte.yaml"), "w", encoding="utf-8").write(texte)
+    ch = lire_charte(texte, d)
+    ch["dossier"], ch["yaml"] = d, texte
+    return ch
+
+
+async def fichiers_joints(files=None, chat_id: str = "") -> list:
+    """[(nom, octets)] des fichiers joints à la conversation qui ressemblent à une charte (message en cours et précédents)."""
+    import inspect
+    from open_webui.models.files import Files
+    from open_webui.storage.provider import Storage
+    att = lambda x: x if not inspect.isawaitable(x) else x
+    vus, ids = set(), []
+    for f in files or []:
+        ids.append((f.get("file") or {}).get("id") or f.get("id"))
+    if chat_id:
+        try:
+            from open_webui.models.chats import Chats
+            c = Chats.get_chat_by_id(chat_id)
+            c = await c if inspect.isawaitable(c) else c
+            for m in ((c.chat or {}).get("history") or {}).get("messages", {}).values() if c else []:
+                ids += [(f.get("file") or {}).get("id") or f.get("id") for f in (m.get("files") or [])]
+        except Exception:
+            pass
+    out = []
+    for i in ids:
+        if not i or i in vus:
+            continue
+        vus.add(i)
+        info = Files.get_file_by_id(i)
+        info = await info if inspect.isawaitable(info) else info
+        nom = getattr(info, "filename", "") or ""
+        if not info or not nom.lower().endswith(EXT_CHARTE):
+            continue
+        try:
+            b = open(Storage.get_file(info.path), "rb").read()
+        except Exception:
+            continue
+        texte = ""
+        if nom.lower().endswith((".pdf", ".docx", ".pptx")) and not MOTS_CHARTE.search(nom):
+            try:
+                texte = lire_guide(nom, b)["texte"]
+            except Exception:
+                continue
+        if est_charte(nom, texte):
+            out.append((nom, b))
+    return out
+
+
 def chartes_disponibles() -> list:
     import os
     return sorted(d for d in os.listdir(CHARTES) if os.path.isfile(os.path.join(CHARTES, d, "charte.yaml"))) if os.path.isdir(CHARTES) else []
@@ -689,7 +857,8 @@ class Tools:
         pass
 
     async def exporter_document(self, titre: str, contenu: str, type_fichier: str = "docx", style: str = "",
-                                __user__: dict = {}, __event_emitter__=None) -> str:
+                                __user__: dict = {}, __event_emitter__=None, __files__: list = None,
+                                __metadata__: dict = None) -> str:
         """
         Exporte un document dans un fichier à télécharger (PDF, Word, PowerPoint, Excel ou Markdown), attaché à la réponse.
         C’est le seul moyen de produire un fichier : appelle cet outil chaque fois que la personne demande un fichier,
@@ -711,6 +880,9 @@ class Tools:
             return f"Format inconnu : {format}. Choisis parmi {', '.join(FORMATS)}."
         if not (__user__ or {}).get("id"):
             return "Je ne sais pas pour qui créer le fichier : relance depuis le chat."
+        jointe = None
+        if re.search(r"(?i)joint", style or ""):   # « avec la charte jointe » : c’est la charte du chat, pas un nom
+            style = ""
         try:
             ch = charte(style) if format in ("docx", "pdf", "pptx") else None
             if style and nom_charte(style) not in STYLES and ch is None:
@@ -723,6 +895,12 @@ class Tools:
                 return f"Aucune charte n’est déposée dans hibou-chartes : je ne peux pas appliquer « {style} »."
             # Aucune charte nommée : modèle Word/PowerPoint de l’installation s’il existe, sinon la charte par défaut de l’entreprise.
             chemin_modele = modele(format, style) if format in ("docx", "pptx") and ch is None else ""
+            if ch is None and nom_charte(style) not in STYLES and format in ("docx", "pdf", "pptx"):
+                # Charte jointe au chat (guide PDF/Word/PowerPoint, logo, polices) : passe avant le modèle et la charte par défaut.
+                joints = await fichiers_joints(__files__, (__metadata__ or {}).get("chat_id", ""))
+                jointe = charte_jointe(joints, "/app/backend/data/cache/hibou-chartes-jointes") if joints else None
+                if jointe:
+                    ch, chemin_modele = jointe, ""
             if ch is None and not style and not chemin_modele and format in ("docx", "pdf", "pptx"):
                 ch = charte_par_defaut()
             if ch is not None:
@@ -748,4 +926,9 @@ class Tools:
             await __event_emitter__({"type": "files", "data": {"files": [
                 {"type": "file", "id": fichier.id, "url": f"/api/v1/files/{fichier.id}", "name": nom,
                  "size": len(donnees), "status": "uploaded", "file": fichier.model_dump()}]}})
-        return f"Fichier prêt : [{nom}]({url}) ({len(donnees) // 1024 + 1} Ko). Il est attaché à cette réponse."
+        retour = f"Fichier prêt : [{nom}]({url}) ({len(donnees) // 1024 + 1} Ko). Il est attaché à cette réponse."
+        if jointe:
+            retour += ("\nCharte jointe appliquée (couleur " + hexa(jointe["AMBRE"]) + ", police " + jointe["TITRE"]
+                       + (", logo" if jointe.get("logo") else "") + "). Pour l’utiliser d’office ensuite : bouton « Garder la charte » "
+                       "sous la réponse (elle est proposée dans hibou-chartes, à relire puis fusionner).")
+        return retour

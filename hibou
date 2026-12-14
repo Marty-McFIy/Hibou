@@ -3651,8 +3651,16 @@ copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a ch
 }
 
 dans_la_vm() {  # adresse rôle phase
+  # Contextes réduits au démarrage sur doc et dev (verifier_contexte) : la forge en règle la compression. Hôte lointain ou VM
+  # éteinte : rien, la forge garde le contexte du profil.
+  local replis="" r ip
+  if [[ "$2" == forge ]]; then
+    for r in doc dev; do ip="HIBOU_IP_${r^^}"; [[ -n "${!ip:-}" ]] || continue
+      replis+=$(ssh_vm "${!ip}" "cat /srv/hibou/contextes-replis 2>/dev/null" 2>/dev/null | awk -v r="$r" 'NF==2 && $2 ~ /^[0-9]+$/ {printf "%s:%s:%s,", r, $1, $2}') || true
+    done
+  fi
   printf '%s\n' "$PHRASE" | ssh_vm "$1" \
-    "sudo HIBOU_IMBRIQUE=1 HIBOU_SAUTER='${HIBOU_SAUTER:-}' HIBOU_MAJ='${HIBOU_MAJ:-}' HIBOU_RENOUVELER='${HIBOU_RENOUVELER:-}' HIBOU_PHASE='$3' HIBOU_SANS_VERIF=1 NO_COLOR='${NO_COLOR:-}' HIBOU_COULEUR='${AMBRE:+1}' bash hibou-bundle/hibou installer $2 hibou-bundle" \
+    "sudo HIBOU_CTX_REPLIS='$replis' HIBOU_IMBRIQUE=1 HIBOU_SAUTER='${HIBOU_SAUTER:-}' HIBOU_MAJ='${HIBOU_MAJ:-}' HIBOU_RENOUVELER='${HIBOU_RENOUVELER:-}' HIBOU_PHASE='$3' HIBOU_SANS_VERIF=1 NO_COLOR='${NO_COLOR:-}' HIBOU_COULEUR='${AMBRE:+1}' bash hibou-bundle/hibou installer $2 hibou-bundle" \
     || erreur "L’installation dans la VM s’est arrêtée." "Les messages ci-dessus disent pourquoi. Relance la même commande : les étapes déjà faites sont rapides."
 }
 
@@ -4529,6 +4537,37 @@ verifier_speculatif() {
   fi
 }
 
+# 0.22.0 : charge chaque modèle de chat avec son contexte ; s’il ne démarre pas (mémoire des cartes trop juste), le contexte est
+# divisé par deux et l’essai repris, jusqu’à 8k. La valeur qui marche reste dans llama-swap.yaml et dans contextes-replis
+# (lu par « hibou essai » et par la forge pour régler la compression). Les cartes ne sont jamais bridées : seul le contexte baisse.
+verifier_contexte() {
+  local f=/srv/hibou/llama-swap.yaml alias c n corps ok i replis=""
+  rm -f /srv/hibou/contextes-replis
+  while read -r alias c; do
+    while :; do
+      corps=$(jq -nc --arg m "$alias" '{model:$m,max_tokens:8,messages:[{role:"user",content:"Réponds juste : prêt."}]}')
+      for i in $(seq 1 30); do curl -fsS localhost:8080/health >/dev/null 2>&1 && break; sleep 2; done
+      ok=0; curl -fsS -m 900 localhost:8080/v1/chat/completions -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' \
+        -d "$corps" 2>/dev/null | jq -e '.choices[0]' >/dev/null 2>&1 && ok=1
+      (( ok )) && break
+      (( c > 8192 )) || { note "$alias ne démarre pas, même avec 8k de contexte. Journal : docker compose -f /srv/hibou/compose.yaml logs llama-swap"; break; }
+      n=$(( c / 2 ))
+      note "$alias ne démarre pas avec $(( c / 1024 ))k de contexte (mémoire des cartes trop juste) : essai à $(( n / 1024 ))k."
+      sed -i -E "/^  $alias:\$/,/^  [^ ]/ s# -c $c -n [0-9]+ # -c $n -n $(( n >= 131072 ? 32768 : n / 4 )) #" "$f"
+      (cd /srv/hibou && docker compose restart llama-swap >/dev/null)
+      c=$n
+    done
+    (( ok )) && replis+="$alias $c"$'\n'
+  done < <(awk '/^  [^ ].*:$/{a=$1; sub(":","",a)} / cmd: / && !/--embedding|--reranking/ && match($0,/ -c [0-9]+/){print a, substr($0,RSTART+4,RLENGTH-4)}' "$f" | grep -v '^fim ')
+  # Seuls les contextes réduits sont notés : la forge prend le plus petit entre le profil et cette valeur.
+  local ligne a v p
+  while read -r a v; do [[ -n "$a" ]] || continue
+    p=$(awk -v m="$a" '$1==m{print $2}' < <(for ligne in "${MODELES_ROLE[@]}"; do IFS='|' read -r alias _ _ c _ <<< "$ligne"; echo "$alias $c"; done))
+    [[ -n "$p" && "$v" -lt "$p" ]] && echo "$a $v" >> /srv/hibou/contextes-replis
+  done <<< "$replis"
+  [[ ! -s /srv/hibou/contextes-replis ]] || note "Contexte réduit pour tenir dans les cartes : $(awk '{printf "%s%s %dk", (NR>1?", ":""), $1, $2/1024}' /srv/hibou/contextes-replis)."
+}
+
 # Mise à jour sans tout redémarrer : « up » recrée ce dont la définition compose a changé ; un fichier de configuration
 # monté (charte, consignes, llama-swap.yaml…) remplacé sur le disque n’est pas vu par Docker. On compare donc l’empreinte
 # des montages de configuration avant et après, et seuls les conteneurs concernés redémarrent. Données exclues.
@@ -4654,6 +4693,7 @@ EOF
   [[ -z "${HIBOU_MAJ:-}" ]] || redemarrer_montages_changes /srv/hibou "$montages_avant"
   cartes_conteneurs "$role"
   verifier_speculatif
+  verifier_contexte
   fait "Serveur $role démarré : $NB_LLM carte(s) pour le LLM${UUID_RAG:+, 1 pour la recherche documentaire}, modèle principal $PRINCIPAL. API via https://llm-$role.$DOMAINE"
 }
 
@@ -10052,6 +10092,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   for r in $(roles_ia); do
     n="HIBOU_PROFIL_${r^^}"; profil "$r" "${!n}"; pre=""; [[ "$r" == dev ]] && deploie doc && pre="dev."
     for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c x <<< "$l"; [[ "$a" == fim ]] && continue
+      [[ ",${HIBOU_CTX_REPLIS:-}" =~ ,$r:$a:([0-9]+), ]] && (( BASH_REMATCH[1] < c )) && c=${BASH_REMATCH[1]}
       servi "$x" && [[ "$x" != *--embedding* && "$x" != *--reranking* ]] && ctx_json=$(jq -c --arg a "$pre$a" --argjson c "$c" '.[$a] = ([.[$a] // $c, $c] | min)' <<< "$ctx_json"); done
   done
   # Modèles de base enregistrés et ouverts à tous : sans eux, Open WebUI 0.13 refuse aux comptes non administrateurs

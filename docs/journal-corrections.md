@@ -2235,3 +2235,59 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   ligne par le miroir ; `go get github.com/stretchr/testify` et crate serde servis par la forge ; DependanceManquante
   déclenchée par trois paquets NuGet demandés avant l'import ; N92 : `.revue-mois` à 0 → 3 pages dans le ticket, alerte
   PagesARevoir ; N93 : la connaissance personnelle d'alice absente de la liste de bob, 401 par son identifiant.
+
+### N96 — mise à jour : retour automatique à l'instantané en cas d'échec (#67)
+- L'instantané `hibou-avant-maj` et `hibou revenir` existaient (0.11.0). Ajouté : une fois l'instantané pris, une sortie en
+  erreur du script ou un contrôle final raté (conteneur arrêté, service principal muet) remet la VM dans cet état, la
+  redémarre, écrit un compte rendu sans secret dans `/var/log/hibou/maj-<rôle>-<date>.txt` et prévient par ntfy.
+  `HIBOU_RETOUR_AUTO=non` garde l'ancien comportement (rappel de `hibou revenir`). Une réussite laisse l'instantané en place.
+- Vérifié sur le banc : `HIBOU_ESSAI_RETOUR=1 hibou mettre-a-jour dev` (contrôle forcé en échec, sans rien casser) : VM
+  revenue à l'instantané, redémarrée, joignable, compte rendu écrit.
+
+### N97 — renouveler-secrets : compte rendu et toutes les copies (#61)
+- `hibou renouveler-secrets` couvrait déjà forge, doc et dev (y compris sur un autre hôte) et réécrivait `secrets.chiffre`.
+  Ajouté : compte rendu `/var/log/hibou/secrets-<date>.txt` (une ligne par rôle et par copie, sans secret), recopie de
+  `secrets.chiffre` et `SHA256SUMS` dans le bundle des autres nœuds du cluster quand il n'est pas partagé, et mise à jour de
+  la copie gardée pour la sauvegarde hors cluster.
+- Vérifié sur le banc : forge, doc et dev OK, copie hors cluster OK, puis essai complet.
+
+
+### N98 — essai mensuel de reprise depuis la sauvegarde hors cluster (#60, #66)
+- Le troisième dimanche du mois à 5 h, l'hôte de forge rapatrie la dernière sauvegarde hors cluster comme le ferait
+  `hibou reconstruire` (déchiffrement, empreintes), puis ouvre chaque pièce : copie de Forgejo (zip, base SQL, dépôts
+  `git fsck`), base du chat (intégrité SQLite), configuration du bundle. Rien n'est installé ni démarré.
+- Résultat et durée dans Prometheus (`hibou_essai_reprise_*`), alerte EssaiRepriseEnEchec, historique
+  `/var/lib/hibou/essais-reprise.tsv`, ligne « Essai de reprise hors cluster » au dossier de conformité (NIS2 c), ANSSI 37).
+  `hibou essai-reprise` le lance tout de suite. Avec l'essai de restauration mensuel (vzdump dans une VM isolée, 0.12.0),
+  les deux sauvegardes sont relues et essayées chaque mois.
+- Vérifié sur le banc : premier essai en échec (PBS d'essai arrêté, échec bien consigné), puis sauvegarde envoyée et essai
+  réussi en 38 s (13 dépôts contrôlés, base du chat intègre) ; ligne « Vérifié » au dossier de conformité.
+
+### N99 — qualité des réponses par base et pages des 👎 (#23)
+- Le tableau Grafana « Qualité des réponses » (0.12.0) montrait les avis par modèle. Ajoutés : part de 👍 par base de
+  connaissances citée (`hibou_avis_base`) et tableau des pages citées dans des réponses notées 👎 sur 30 jours
+  (`hibou_avis_page_mauvais`), pour savoir quoi compléter. Aucune question ni personne : seulement des noms de pages.
+
+### N100 — page d'administration (#62)
+- Décision : tout piloter depuis une page web, sans ouvrir aucun accès de la VM vers l'hôte Proxmox. Page
+  `accueil/admin/`, connexion unique, administrateurs seulement (groupe hibou:owners) ; elle dépose des demandes dans une
+  file sur forge, chacune signée (ssh-keygen, espace hibou-admin) avec une clé qui ne quitte pas forge. L'hôte va les
+  chercher toutes les 5 s (SSH sortant), vérifie la signature avec la clé publique retenue à `hibou admin-web activer`,
+  refuse une demande de plus de 15 minutes, revérifie la liste fermée avec son propre `actions.py`, exécute la commande
+  `hibou` correspondante et rend le compte rendu, affiché dans la page. Mot de passe et CSV passent par l'entrée standard,
+  jamais par la ligne de commande ni l'affichage ; chaque demande et chaque résultat vont au journal d'audit.
+- Actions : personnes (ajouter, importer CSV, équipes, priorité, nouvelle clé, retirer), composants (nouvelle commande
+  `hibou composants`), mises à jour, diagnostic, essai, renouvellement des secrets, annonce de maintenance.
+- La phrase du bundle est gardée sur l'hôte (root seul) pour exécuter les demandes ; `hibou admin-web desactiver` l'efface.
+- Vérifié sur le banc : demande « diagnostic » exécutée par l'hôte, compte rendu complet dans la page ; demande à
+  signature fausse refusée ; action hors liste refusée par la page ; accès anonyme refusé.
+
+### N101 — terminal OpenCode aux couleurs de Hibou (#73)
+- La page web (instance OpenCode de chaque personne) avait déjà le thème de la charte. Le poste ne l'avait pas : le thème
+  était retiré de sa configuration. Le dépôt `poste-opencode` porte maintenant le thème `hibou` et les consignes de ton
+  (français, tutoiement, sans les commandes propres au conteneur) ; les installateurs Windows et Linux les posent dans
+  `~/.config/opencode`, avec la commande `hibou-code` : le hibou, « Hibou · Code » et le slogan, puis OpenCode.
+- Limite : l'écran d'accueil et les menus d'OpenCode restent les siens (anglais, logo OpenCode) ; il ne permet pas de les
+  remplacer. Les réponses de l'agent sont en français par les consignes.
+- Vérifié : OpenCode du bundle lancé dans un terminal avec le thème posé par l'installateur, couleurs de la charte
+  (#8A93A6, #E9E4D8) relevées dans l'affichage ; lanceur `hibou-code` affiché puis OpenCode lancé.

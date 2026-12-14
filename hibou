@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.19.0"
+VERSION_HIBOU="0.20.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -276,6 +276,7 @@ else
 fi
 
 symbole() {
+  [[ -z "${HIBOU_ADMIN_WEB:-}" ]] || return 0   # compte rendu de la page d’administration : pas de hibou en tête
   local l1='                  , _ ,'
   local l3="                /'\` ' \`'\\"
   local l4="                |'''''''|"
@@ -3649,7 +3650,7 @@ pbs_env() {  # → lignes d’environnement de proxmox-backup-client (fichier 60
 hors_cluster_installer() {  # hôte de forge ; bundle
   local b=$1 f=/usr/local/bin/hibou-hors-cluster
   if ! pbs_actif || ! composant sauvegarde; then
-    systemctl disable --now hibou-hors-cluster.timer >/dev/null 2>&1 || true
+    systemctl disable --now hibou-hors-cluster.timer hibou-essai-reprise.timer >/dev/null 2>&1 || true
     rm -f /etc/hibou/hors-cluster.env /etc/hibou/hors-cluster.cle
     return 0
   fi
@@ -3716,7 +3717,83 @@ Persistent=true
 WantedBy=timers.target
 U
   systemctl daemon-reload && systemctl enable --now hibou-hors-cluster.timer >/dev/null 2>&1
+  essai_reprise_installer
   fait "Sauvegarde hors cluster chaque nuit à 4 h 30 vers $(pbs_depot | sed 's/^[^@]*@[^@]*@//') (chiffrée, relue)."
+}
+
+# Essai mensuel de reprise depuis le PBS (0.20.0, #60) : troisième dimanche du mois à 5 h, la dernière sauvegarde hors
+# cluster est rapatriée comme le ferait « hibou reconstruire » (déchiffrement, empreintes), puis chaque pièce est ouverte :
+# copie de Forgejo (zip lisible, base SQL, dépôts git fsck), base du chat (intégrité SQLite), configuration du bundle, audit.
+# Durée et résultat dans Prometheus et dans un historique repris par le dossier de conformité. Rien n'est installé ni démarré.
+essai_reprise_installer() {
+  local f=/usr/local/bin/hibou-essai-reprise
+  cat > "$f" <<'SCRIPT'
+#!/bin/bash
+# Hibou : essai de reprise depuis la sauvegarde hors cluster (rapatriement et contrôle de chaque pièce, sans rien installer).
+set -u
+T=/var/lib/hibou/essai-reprise M=/var/lib/prometheus/node-exporter/hibou_essai_reprise.prom H=/var/lib/hibou/essais-reprise.tsv
+debut=$(date +%s) snap="" detail=""
+mesure() {  # réussi(0|1)
+  local der=0
+  [ -f "$M" ] && der=$(awk '/^hibou_essai_reprise_derniere_reussite_timestamp/ {print $2}' "$M")
+  [ "$1" = 1 ] && der=$(date +%s)
+  mkdir -p "${M%/*}"
+  printf 'hibou_essai_reprise_timestamp %s
+hibou_essai_reprise_reussi %s
+hibou_essai_reprise_duree_secondes %s
+hibou_essai_reprise_derniere_reussite_timestamp %s
+' \
+    "$(date +%s)" "$1" "$(( $(date +%s) - debut ))" "${der:-0}" > "$M.tmp" && mv "$M.tmp" "$M"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%F)" "$([ "$1" = 1 ] && echo réussi || echo échec)" "$(( $(date +%s) - debut ))" "${snap:-?}" "$detail" >> "$H"
+}
+echec() { detail="$*"; echo "ÉCHEC : $*"; mesure 0; exit 1; }
+trap 'rm -rf "$T"' EXIT
+set -a; . /etc/hibou/hors-cluster.env || echec "configuration du PBS absente"; set +a
+rm -rf "$T"; install -d -m 700 "$T"
+t=$(proxmox-backup-client snapshot list host/hibou-forge --output-format json 2>/dev/null | jq -r 'if length > 0 then max_by(."backup-time") | ."backup-time" else empty end')
+[ -n "$t" ] || echec "aucune sauvegarde host/hibou-forge sur le PBS"
+snap="host/hibou-forge/$(date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ)"
+proxmox-backup-client restore "$snap" hibou.pxar "$T/d" --keyfile /etc/hibou/hors-cluster.cle >/dev/null 2>&1 || echec "rapatriement de $snap impossible"
+( cd "$T/d" && sha256sum --quiet -c EMPREINTES ) || echec "empreintes fausses"
+z=$(ls "$T"/d/forgejo/forgejo-*.zip 2>/dev/null | head -1); [ -n "$z" ] || echec "pas de copie de Forgejo"
+python3 - "$z" "$T/f" <<'PY' || echec "copie de Forgejo illisible ou incomplète"
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None
+n = z.namelist(); assert any(x.endswith(".sql") for x in n), "base SQL absente"
+z.extractall(sys.argv[2], [x for x in n if x.startswith("repos/")])
+PY
+n=0; bad=0
+for r in $(find "$T/f" -maxdepth 4 -type d -name '*.git' 2>/dev/null); do
+  n=$((n + 1)); git -c safe.directory='*' -C "$r" fsck --no-progress --no-dangling >/dev/null 2>&1 || bad=$((bad + 1))
+done
+[ "$bad" = 0 ] || echec "$bad dépôt(s) abîmé(s) sur $n"
+python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); assert c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"' "$T/d/chat/webui.db" 2>/dev/null \
+  || echec "base du chat abîmée ou absente"
+[ -s "$T/d/bundle/config.env" ] && [ -s "$T/d/bundle/secrets.chiffre" ] || echec "configuration du bundle absente"
+detail="$n dépôt(s) contrôlé(s), base du chat intègre, $(du -sm "$T/d" | cut -f1) Mo"
+mesure 1
+echo "Réussi : $snap rapatriée et contrôlée en $(( $(date +%s) - debut )) s ($detail)."
+SCRIPT
+  chmod 755 "$f"
+  cat > /etc/systemd/system/hibou-essai-reprise.service <<'U'
+[Unit]
+Description=Hibou : essai de reprise depuis la sauvegarde hors cluster
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-essai-reprise
+U
+  cat > /etc/systemd/system/hibou-essai-reprise.timer <<'U'
+[Unit]
+Description=Hibou : essai de reprise hors cluster, troisième dimanche du mois
+[Timer]
+OnCalendar=Sun *-*-15..21 05:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-essai-reprise.timer >/dev/null 2>&1
+  fait "Essai de reprise depuis la sauvegarde hors cluster chaque troisième dimanche du mois (résultat au dossier de conformité)."
 }
 
 # Sur l’hôte de forge : régler (ou retirer) la sauvegarde hors cluster. Secret du jeton au clavier, ligne sur l’entrée standard
@@ -4033,7 +4110,49 @@ instantane_avant_maj() {  # rôle vmid
   qm snapshot "$id" "$INSTANTANE" --description "Hibou : etat avant la mise a jour vers $VERSION_HIBOU ($(date '+%d/%m/%Y %H:%M'))" >/dev/null 2>&1 \
     || erreur "Je ne peux pas prendre d’instantané de la VM $role ($id) : la mise à jour n’aurait pas de retour possible." \
          "Cause habituelle : disque en raw sur un stockage NFS ou dossier (qm config $id). Pour mettre à jour quand même : HIBOU_INSTANTANE=non hibou mettre-a-jour $role"
-  fait "Instantané pris. Si la mise à jour tourne mal : hibou revenir $role."
+  fait "Instantané pris. Si la mise à jour échoue, la VM y revient seule (HIBOU_RETOUR_AUTO=non pour l’éviter)."
+  # 0.20.0 (#67) : à partir d’ici, une sortie en erreur ou un contrôle final raté remet la VM dans cet état, avec compte rendu.
+  MAJ_RETOUR="$role $id"; trap 'retour_auto_sortie $?' EXIT
+}
+
+# Retour automatique (#67). Appelé à la sortie du script (erreur pendant la mise à jour) ou après un contrôle final raté.
+MAJ_RETOUR=""
+retour_auto_sortie() {  # code de sortie
+  local rc="$1"
+  if (( rc != 0 )) && [[ -n "$MAJ_RETOUR" ]]; then retour_auto "arrêt en erreur (code $rc)"; fi
+  ha_reprise; maintenance_auto_echec
+}
+retour_auto() {  # cause
+  [[ -n "$MAJ_RETOUR" ]] || return 0
+  local role="${MAJ_RETOUR% *}" id="${MAJ_RETOUR#* }" cause="$1" cr quand ip etat
+  MAJ_RETOUR=""
+  ip="HIBOU_IP_${role^^}"; ip="${!ip:-}"
+  install -d -m 700 /var/log/hibou; cr=/var/log/hibou/maj-$role-$(date +%Y%m%d-%H%M).txt
+  quand=$(qm config "$id" --snapshot "$INSTANTANE" 2>/dev/null | awk '/^snaptime:/ {print $2}')
+  {
+    echo "Hibou : compte rendu de mise à jour annulée"
+    echo "Date : $(date '+%d/%m/%Y %H:%M')"
+    echo "VM : $role ($id), mise à jour vers $VERSION_HIBOU"
+    echo "Cause : $cause"
+    [[ -n "$quand" ]] && echo "Instantané : $INSTANTANE du $(date -d "@$quand" '+%d/%m/%Y à %H:%M')"
+  } > "$cr"
+  if [[ "${HIBOU_RETOUR_AUTO:-oui}" == non ]]; then
+    echo "Retour : non fait (HIBOU_RETOUR_AUTO=non). Pour le faire : hibou revenir $role" >> "$cr"
+    note "Mise à jour de $role en échec ($cause). Pas de retour automatique (HIBOU_RETOUR_AUTO=non) : hibou revenir $role. Compte rendu : $cr"
+    return 0
+  fi
+  etape "Échec de la mise à jour de $role ($cause) : retour automatique à l’instantané d’avant"
+  ha_pause "$id"
+  if qm rollback "$id" "$INSTANTANE" --start 1 >/dev/null 2>&1; then
+    etat="VM remise dans son état d’avant la mise à jour et redémarrée"
+    if [[ -n "$ip" && -s /root/.ssh/hibou_ed25519 ]] && ( attendre_ssh "$ip" ) >/dev/null 2>&1; then etat+=", elle répond"; else etat+=", elle ne répond pas encore en SSH"; fi
+  else
+    etat="ÉCHEC du retour : à faire à la main (qm listsnapshot $id, puis qm rollback $id $INSTANTANE)"
+  fi
+  { echo "Retour : $etat."; echo "Ce qui a été fait dans la VM pendant la mise à jour est perdu ; l’instantané reste en place."
+    echo "Suite : lire le journal de la mise à jour, corriger, puis relancer « hibou mettre-a-jour $role »."; } >> "$cr"
+  ( source "$BUNDLE/config.env" 2>/dev/null; maintenance_ntfy "Hibou · mise à jour de $role annulée" "Cause : $cause. $etat. Compte rendu sur l’hôte : $cr" high ) >/dev/null 2>&1 || true
+  note "$etat. Compte rendu : $cr"
 }
 
 # Contrôle rapide après mise à jour : conteneurs en marche et service principal joignable ; sinon, rappel du retour.
@@ -4043,11 +4162,13 @@ controle_apres_maj() {  # rôle adresse
   test='curl -fsS -o /dev/null localhost:8080/health'
   [[ "$role" == forge ]] && test="curl -fsS -o /dev/null http://localhost:3000/api/healthz" && dossier=/srv/forgejo
   arretes=$(ssh_vm "$ip" "cd $dossier && sudo docker compose ps -a --format '{{.Service}} {{.State}}' | awk '\$2 != \"running\" {print \$1}' | tr '\n' ' '" 2>/dev/null) || arretes="(VM injoignable)"
+  [[ "${HIBOU_ESSAI_RETOUR:-}" != 1 ]] || arretes="(essai du retour automatique)"   # essai du filet, sans rien casser
   if [[ -z "$arretes" ]] && ssh_vm "$ip" "for i in \$(seq 1 24); do $test && exit 0; sleep 5; done; exit 1" 2>/dev/null; then
     fait "Contrôle après mise à jour : $role répond, tous ses conteneurs tournent."
+    MAJ_RETOUR=""   # réussite : l’instantané reste, pour « hibou revenir » à la main
   else
-    note "Contrôle après mise à jour : $role ne va pas bien${arretes:+ (arrêtés : ${arretes% })}.
-        Regarde : hibou diagnostic. Pour remettre la VM comme avant la mise à jour : hibou revenir $role"
+    note "Contrôle après mise à jour : $role ne va pas bien${arretes:+ (arrêtés : ${arretes% })}."
+    retour_auto "contrôle final raté${arretes:+ (arrêtés : ${arretes% })}"
   fi
 }
 
@@ -4452,6 +4573,9 @@ groups:
         expr: time() - max(hibou_essai_restauration_derniere_reussite_timestamp) > 40 * 86400
         for: 1h
         annotations: { resume: "Aucun essai de restauration de forge réussi depuis plus de 40 jours (hibou essai-restauration sur son hôte)." }
+      - alert: EssaiRepriseEnEchec   # 0.20.0 (#60)
+        expr: max(hibou_essai_reprise_reussi) == 0
+        annotations: { resume: "Le dernier essai de reprise depuis la sauvegarde hors cluster a échoué (sur l’hôte de forge : journalctl -u hibou-essai-reprise)." }
       - alert: BaseFaillesAncienne
         expr: time() - min(hibou_securite_base_timestamp or hibou_osv_base_timestamp) > 60 * 86400
         for: 1h
@@ -4467,7 +4591,7 @@ groups:
 EOF
   # Sauvegarde décochée : pas de copie de Forgejo, donc pas d’alerte sur son absence.
   composant sauvegarde || sed -i '/alert: SauvegardeJamaisReussie/,/annotations:.*copie nocturne/d; /B140 : une sauvegarde qui/d; /alert: EssaiRestauration/,/annotations:.*essai de restauration/d' /srv/supervision/prometheus/regles.yml
-  { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d' /srv/supervision/prometheus/regles.yml
+  { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d; /alert: EssaiRepriseEnEchec/,/annotations:.*essai de reprise/d' /srv/supervision/prometheus/regles.yml
   # shortcut: mise en forme par les modèles de ntfy (paramètres tpl, t, m) ; à vérifier sur la version de ntfy du bundle.
   # ntfy refuse urlquery dans ses modèles (400, toutes les alertes perdues) : le lien ne porte que le nom de l’alerte.
   # Message : résumé de chaque alerte ; avec la documentation (0.14.0), lien vers sa procédure (docs.<domaine>/alertes/<nom>/).
@@ -4982,6 +5106,29 @@ http://accueil.$DOMAINE, accueil.$DOMAINE {
 	}
 	# 0.18.0 (#56) : « /remote » depuis le terminal d’un poste : la conversation OpenCode part dans l’instance de la personne.
 	# Clé personnelle vérifiée par le service hibou-remote de l’hôte ; HTTPS seulement.
+	# 0.20.0 (#62) : page d’administration, administrateurs seulement (groupe hibou:owners) ; service hibou-admin de forge.
+	# route : dans l’ordre écrit (sinon Caddy retire les en-têtes après forward_auth, qui passe avant request_header).
+	handle_path /admin/* {
+		route {
+			request_header -X-Auth-Request-User
+			request_header -X-Auth-Request-Preferred-Username
+			forward_auth oauth2-proxy:4180 {
+				uri /oauth2/auth?allowed_groups=hibou:owners
+				header_up X-Real-IP {remote_host}
+				copy_headers X-Auth-Request-User X-Auth-Request-Preferred-Username
+				@anonyme status 401
+				handle_response @anonyme {
+					redir * /oauth2/sign_in?rd={scheme}://{host}{http.request.orig_uri}
+				}
+				@interdit status 403
+				handle_response @interdit {
+					error 403
+				}
+			}
+			reverse_proxy host.docker.internal:8094
+		}
+	}
+	redir /admin /admin/
 	@remote {
 		protocol https
 		method POST
@@ -5359,6 +5506,7 @@ EOF
   minuterie documentation hibou-import import_documents_installer
   minuterie chat hibou-chartes chartes_installer
   minuterie documentation hibou-questions questions_frequentes_installer
+  admin_page_installer "$b"
   # Alerte → procédure : message de chaque règle d'alerte, lu par la page docs/alertes/ (servi par Caddy, /alertes.json).
   if [[ -f /srv/supervision/prometheus/regles.yml ]]; then
     python3 -I - /srv/supervision/prometheus/regles.yml > /srv/hibou/charte/caddy/alertes.json <<'PYA' || true
@@ -5875,9 +6023,10 @@ maintenant, lignes = int(time.time()), []
 c = sqlite3.connect(f"file:{BASE}?mode=ro", uri=True, timeout=30) if os.path.exists(BASE) else None   # chat pas encore lancé
 for periode, jours in (("7j", 7), ("30j", 30)) if c else ():
     debut = maintenant - jours * 86400
-    avis, raisons, notes = {}, {}, {}
-    for data, in c.execute("SELECT data FROM feedback WHERE type = 'rating' AND created_at >= ?", (debut,)):
+    avis, raisons, notes, bases, pages = {}, {}, {}, {}, {}
+    for data, meta in c.execute("SELECT data, meta FROM feedback WHERE type = 'rating' AND created_at >= ?", (debut,)):
         d = json.loads(data) if isinstance(data, str) else (data or {})
+        meta = json.loads(meta) if isinstance(meta, str) else (meta or {})
         try:
             r = int(d.get("rating"))
         except (TypeError, ValueError):
@@ -5888,6 +6037,21 @@ for periode, jours in (("7j", 7), ("30j", 30)) if c else ():
         raison = d.get("reason") or "sans_raison"
         raison = raison if raison in RAISONS or raison == "sans_raison" else "other"
         raisons[(m, sens, raison)] = raisons.get((m, sens, raison), 0) + 1
+        # 0.20.0 (#23) : par base de connaissances citée, et pages citées dans les 👎 (noms de fichiers, jamais de question).
+        try:
+            ligne = c.execute("SELECT sources FROM chat_message WHERE id = ?", (meta.get("message_id") or "",)).fetchone()
+            srcs = json.loads((ligne or ["[]"])[0] or "[]")
+        except (sqlite3.Error, ValueError, TypeError):
+            srcs = []
+        vus = {etiquette((x.get("source") or {}).get("name")) for x in srcs if isinstance(x, dict)} or {"sans base"}
+        for b in vus:
+            bases[(b, sens)] = bases.get((b, sens), 0) + 1
+        if sens == "mauvais":
+            for x in srcs if isinstance(srcs, list) else []:
+                for md in (x.get("metadata") or []) if isinstance(x, dict) else []:
+                    nom = (md or {}).get("name") or ""
+                    if nom.endswith(".md"):
+                        pages[etiquette(nom.replace("--", "/"))] = pages.get(etiquette(nom.replace("--", "/")), 0) + 1
         n = (d.get("details") or {}).get("rating")
         if isinstance(n, (int, float)):
             notes.setdefault(m, []).append(n)
@@ -5895,6 +6059,10 @@ for periode, jours in (("7j", 7), ("30j", 30)) if c else ():
         lignes.append(f'hibou_avis{{periode="{periode}",modele="{m}",note="{s}"}} {n}')
     for (m, s, r), n in sorted(raisons.items()):
         lignes.append(f'hibou_avis_raison{{periode="{periode}",modele="{m}",note="{s}",raison="{r}"}} {n}')
+    for (b, s), n in sorted(bases.items()):
+        lignes.append(f'hibou_avis_base{{periode="{periode}",base="{b}",note="{s}"}} {n}')
+    for pg, n in sorted(pages.items()):
+        lignes.append(f'hibou_avis_page_mauvais{{periode="{periode}",page="{pg}"}} {n}')
     for m, ns in sorted(notes.items()):
         lignes.append(f'hibou_avis_note_moyenne{{periode="{periode}",modele="{m}"}} {sum(ns) / len(ns):.2f}')
     for m, n in c.execute("SELECT model_id, count(*) FROM chat_message WHERE role = 'assistant' AND created_at >= ? GROUP BY 1", (debut,)):
@@ -5995,6 +6163,15 @@ tableau_qualite() {
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"30j\"}) / on (modele) hibou_reponses{periode=\"30j\"}", legendFormat: "{{modele}}", refId: "A"}],
        options: {orientation: "horizontal", displayMode: "basic"},
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+      {type: "bargauge", title: "Réponses jugées bonnes par base citée (30 jours)", datasource: $ds, gridPos: {x: 0, y: 27, w: 12, h: 9},
+       targets: [{expr: "sum by (base) (hibou_avis_base{periode=\"30j\",note=\"bon\"}) / sum by (base) (hibou_avis_base{periode=\"30j\"})", legendFormat: "{{base}}", refId: "A"}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
+         steps: [{color: "#F0876B", value: null}, {color: "#8A93A6", value: 0.6}, {color: "#5CC8B8", value: 0.8}]}}}},
+      {type: "table", title: "Pages citées dans des réponses mal servies (👎, 30 jours) : à compléter", datasource: $ds, gridPos: {x: 12, y: 27, w: 12, h: 9},
+       targets: [{expr: "sort_desc(hibou_avis_page_mauvais{periode=\"30j\"})", format: "table", instant: true, refId: "A"}],
+       transformations: [{id: "organize", options: {excludeByName: {Time: true, __name__: true, instance: true, job: true, periode: true},
+         renameByName: {page: "Page", Value: "👎"}}}]},
       {type: "timeseries", title: "Part de 👍 sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 18, w: 24, h: 9},
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"7j\",note=\"bon\"}) / sum by (modele) (hibou_avis{periode=\"7j\"})", legendFormat: "{{modele}}", refId: "A"}],
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}}
@@ -6539,7 +6716,7 @@ R
 audit_commande() {
   case "${1:-}" in
     installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
-    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets) ;;
+    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|admin-web|composants) ;;
     *) return 0 ;;
   esac
   local ligne ip
@@ -7232,8 +7409,11 @@ postes_opencode() {
       || { note "$nom : dépôt poste-opencode non créé."; continue; }
     tmp=$(mktemp -d)
     if git_auth clone -q "http://127.0.0.1:3000/$nom/poste-opencode.git" "$tmp/d"; then
-      # Adresse publique du serveur dev (le poste ne voit pas son IP interne) ; le thème de Hibou n’existe pas sur le poste.
-      jq --arg u "https://llm-dev.$DOMAINE/v1" '.provider.hibou.options.baseURL = $u | del(.theme)' "/srv/hibou/opencode/$nom.json" > "$tmp/d/opencode.json"
+      # Adresse publique du serveur dev (le poste ne voit pas son IP interne). 0.20.0 (#73) : même thème que la page web,
+      # installé avec ; consignes de ton (français, tutoiement) sans les commandes propres au conteneur.
+      jq --arg u "https://llm-dev.$DOMAINE/v1" '.provider.hibou.options.baseURL = $u' "/srv/hibou/opencode/$nom.json" > "$tmp/d/opencode.json"
+      cp /srv/hibou/charte/opencode/themes/hibou.json "$tmp/d/theme-hibou.json"
+      sed -n '1,/^## Travail/p' /srv/hibou/AGENTS.md | sed '$d' > "$tmp/d/AGENTS.md"
       cp /srv/hibou/hibou-ca.crt "$tmp/d/hibou-ca.crt"
       continue_config "$tmp/d/opencode.json" > "$tmp/d/continue-config.yaml"   # 0.18.0 (#52)
       poste_fichiers "$tmp/d" "$(cat "$d/version")"
@@ -7504,6 +7684,11 @@ $path = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($path -notlike "*$bin*") { [Environment]::SetEnvironmentVariable('Path', "$path;$bin", 'User') }
 # 3. Ta configuration (ta cle personnelle, les modeles du serveur dev)
 Copy-Item (Join-Path $ici 'opencode.json') (Join-Path $conf 'opencode.json') -Force
+New-Item -ItemType Directory -Force (Join-Path $conf 'themes') | Out-Null
+Copy-Item (Join-Path $ici 'theme-hibou.json') (Join-Path $conf 'themes\hibou.json') -Force
+Copy-Item (Join-Path $ici 'AGENTS.md') (Join-Path $conf 'AGENTS.md') -Force
+Copy-Item (Join-Path $ici 'hibou-code.ps1') (Join-Path $bin 'hibou-code.ps1') -Force
+Set-Content (Join-Path $bin 'hibou-code.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-code.ps1" %*' -Encoding ASCII
 Remove-Item $zip, $tmp -Recurse -Force
 # /remote : reprendre la conversation dans la page web de ton espace
 New-Item -ItemType Directory -Force (Join-Path $conf 'command') | Out-Null
@@ -7536,7 +7721,7 @@ if ($jb) {
   }
   Remove-Item $pz -Force
 }
-Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : opencode'
+Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : hibou-code (ou opencode)'
 PS
   cat > "$1/installer-linux.sh" <<'SH'
 #!/bin/sh
@@ -7552,6 +7737,8 @@ curl -fsS --cacert "$conf/hibou-ca.crt" "$accueil/postes/opencode-linux-x64.tar.
 install -m 755 "$t/opencode" "$HOME/.local/bin/opencode"
 cp -a "$t/cache/." "$HOME/.cache/opencode/"
 cp "$ici/opencode.json" "$conf/opencode.json"
+mkdir -p "$conf/themes"; cp "$ici/theme-hibou.json" "$conf/themes/hibou.json"; cp "$ici/AGENTS.md" "$conf/AGENTS.md"
+install -m 755 "$ici/hibou-code.sh" "$HOME/.local/bin/hibou-code"
 rm -rf "$t"
 mkdir -p "$conf/command"; cp "$ici/remote.md" "$conf/command/remote.md"   # /remote : reprendre la conversation dans la page web
 install -m 755 "$ici/hibou-remote.sh" "$HOME/.local/bin/hibou-remote"
@@ -7568,7 +7755,7 @@ for d in "$HOME"/.local/share/JetBrains/*20[0-9][0-9].[0-9]*; do
   rm -rf "$d/continue-intellij-extension"; python3 -m zipfile -e "$t.zip" "$d" && echo "Continue installé dans $(basename "$d") (redémarre l’IDE)."
 done
 rm -f "$t.zip"
-echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : opencode"
+echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : hibou-code (ou opencode)"
 SH
   # 0.18.0 (#56) : « /remote » dans OpenCode (ou hibou-remote dans le terminal) : la dernière conversation du dossier part dans
   # l’instance web de la personne. Commande OpenCode qui lance le script, puis se contente d’en recopier le résultat.
@@ -7580,6 +7767,24 @@ description: Reprendre cette conversation dans ton espace Hibou (page web)
 
 Recopie seulement le message ci-dessus, mot pour mot, sans rien faire d'autre.
 MD
+  # 0.20.0 (#73) : « hibou-code » : le hibou, le nom et le slogan, puis OpenCode (son écran d’accueil ne se change pas).
+  cat > "$1/hibou-code.sh" <<'SH'
+#!/bin/sh
+o=$(printf '\033[38;2;242;181;68m'); n=$(printf '\033[0m')
+printf '%s                  , _ ,\n                 ( o o )%s     Hibou · Code\n%s                /'"'"'` '"'"' `'"'"'\\%s     Tes données restent chez toi. Tes IA aussi.\n%s                |'"'"''"'"''"'"''"'"''"'"''"'"''"'"'|\n                   """%s\n\n' "$o" "$n" "$o" "$n" "$o" "$n"
+exec opencode "$@"
+SH
+  cat > "$1/hibou-code.ps1" <<'PS'
+# hibou-code : le hibou, le nom et le slogan, puis OpenCode.
+$e = [char]27; $o = "$e[38;2;242;181;68m"; $n = "$e[0m"
+Write-Host "$o                  , _ ,"
+Write-Host "                 ( o o )$n     Hibou - Code"
+Write-Host "$o                /'`` ' ``'\$n     Tes donnees restent chez toi. Tes IA aussi."
+Write-Host "$o                |'|"
+Write-Host "                   `"`"`"$n"
+Write-Host ""
+& opencode @args
+PS
   cat > "$1/hibou-remote.sh" <<'SH'
 #!/bin/sh
 # hibou-remote : envoie la dernière conversation OpenCode de ce dossier dans ton espace web Hibou (code.<domaine>).
@@ -7619,7 +7824,7 @@ OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à 
 
 1. En haut de cette page : **Code**, puis **Télécharger ZIP**. Dézippe.
 2. Windows : clic droit sur \`installer-windows.ps1\`, « Exécuter avec PowerShell ». Linux : \`sh installer-linux.sh\`.
-3. Rouvre le terminal, va dans ton projet et lance \`opencode\`.
+3. Rouvre le terminal, va dans ton projet et lance \`hibou-code\` : le hibou, puis OpenCode aux couleurs de Hibou (\`opencode\` marche aussi).
 
 L’installateur ajoute le certificat de Hibou, télécharge OpenCode depuis la page d’accueil de Hibou et pose ta configuration.
 Si VS Code ou un IDE JetBrains est installé, il y ajoute aussi l’extension **Continue**, branchée sur les mêmes modèles :
@@ -10140,11 +10345,11 @@ c.commit()
 PY
   HIBOU_WEBUI_DB="$tq/webui.db" HIBOU_QUALITE_PROM="$tq/q.prom" python3 -I <(sed -n "/cat > \/usr\/local\/lib\/hibou\/qualite.py <<'PYQ'/,/^PYQ$/p" "$ICI_HIBOU/hibou" | sed '1d;$d') \
     || erreur "Qualité des réponses : relevé en échec."
-  grep -qx 'hibou_avis{periode="7j",modele="hibou",note="mauvais"} 2' "$tq/q.prom" && grep -qx 'hibou_avis{periode="30j",modele="hibou",note="bon"} 2' "$tq/q.prom" \
+  grep -qx 'hibou_avis{periode="7j",modele="hibou",note="mauvais"} 2' "$tq/q.prom" && grep -qx 'hibou_avis_base{periode="7j",base="sans base",note="mauvais"} 2' "$tq/q.prom" && grep -qx 'hibou_avis{periode="30j",modele="hibou",note="bon"} 2' "$tq/q.prom" \
     && grep -q 'raison="other"} 1' "$tq/q.prom" && grep -qx 'hibou_reponses{periode="7j",modele="hibou"} 10' "$tq/q.prom" && ! grep -q secret "$tq/q.prom" \
     || erreur "Qualité des réponses : relevé inattendu ($(tr '\n' ' ' < "$tq/q.prom"))."
   rm -rf "$tq"
-  tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 5' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
+  tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 7' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
   # Usage par équipe (0.15.0) : équipe de 3 publiée, équipe de 2 regroupée puis masquée, compte de service ignoré, aucun nom.
   local tu; tu=$(mktemp -d)
   python3 - "$tu" <<'PY'
@@ -10255,6 +10460,16 @@ assert attendu <= actions, actions - attendu
 assert sum(e["action"] == "pull request ouverte" for e in lignes) == 1 and not any("secret" in json.dumps(e) for e in lignes), lignes
 PY
   rm -rf "$ta"
+  # Page d’administration (0.20.0) : liste fermée, refus de tout ce qui en sort, rien de secret dans la ligne de commande.
+  python3 -I - "$ICI_HIBOU/amorces/admin" <<'PY' || erreur "Page d’administration : autotest en échec."
+import sys; sys.path.insert(0, sys.argv[1]); import actions as a
+assert a.verifier("rm", {}) and a.verifier("diagnostic", {"x": "1"}) and a.verifier("comptes-retirer", {"id": "a;reboot"})
+assert a.verifier("comptes-ajouter", {"id": "alice", "courriel": "a@b.c", "equipes": "doc"})   # mot de passe manquant
+p = {"id": "alice", "courriel": "a@b.c", "equipes": "doc", "mdp": "motdepasse-secret"}
+assert a.verifier("comptes-ajouter", p) is None
+l, e = a.commande("comptes-ajouter", p); assert "motdepasse-secret" not in " ".join(l) and "motdepasse-secret" in e, (l, e)
+assert a.verifier("mettre-a-jour", {"role": "forge; id"}) and a.verifier("mettre-a-jour", {"role": "forge"}) is None
+PY
   # Dossier de conformité (0.12.0) : référentiels complets, page valide sans aucun relevé.
   python3 -I - "$ICI_HIBOU/amorces/conformite/conformite.py" <<'PY' || erreur "Dossier de conformité : autotest en échec."
 import importlib.util, re, sys
@@ -11003,7 +11218,30 @@ renouveler_secrets() {  # bundle
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)
   fait "secrets.chiffre réécrit, même phrase de passe. Les copies plus anciennes du bundle ne correspondent plus : remplace-les."
 
-  for role in forge $(roles_ia); do appliquer_role "$role" "$b" HIBOU_RENOUVELER=1; done
+  # 0.20.0 (#61) : compte rendu sans secret, autres copies du bundle et copie de la sauvegarde hors cluster mises à jour.
+  local cr n ip en r ok=1 sec
+  install -d -m 700 /var/log/hibou; cr=/var/log/hibou/secrets-$(date +%Y%m%d-%H%M).txt
+  { echo "Hibou $VERSION_HIBOU : renouvellement des secrets du $(date '+%d/%m/%Y %H:%M') (aucun secret ici)"
+    echo "Bundle : $b (secrets.chiffre réécrit)"; } > "$cr"; chmod 600 "$cr"
+  for role in forge $(roles_ia); do
+    if ( appliquer_role "$role" "$b" HIBOU_RENOUVELER=1 ); then echo "OK      $role : nouveaux secrets appliqués" >> "$cr"
+    else echo "ÉCHEC   $role : à relancer (hibou mettre-a-jour $role)" >> "$cr"; ok=0; fi
+  done
+  if [[ -f /var/lib/hibou/hors-cluster/bundle/secrets.chiffre ]]; then
+    install -m 600 "$b/config.env" "$b/secrets.chiffre" /var/lib/hibou/hors-cluster/bundle/ && echo "OK      copie de la sauvegarde hors cluster" >> "$cr"
+  fi
+  # Copies du bundle au même chemin sur les autres nœuds (bundle non partagé) : sinon leurs secrets seraient les anciens.
+  sec=$(sha256sum "$b/secrets.chiffre" | cut -c1-64)
+  while read -r n ip en; do
+    [[ "$n" != "$(hostname)" && "$en" == 1 ]] || continue
+    r=$(ssh -o BatchMode=yes -o ConnectTimeout=5 "root@$ip" "test -f '$b/secrets.chiffre' && sha256sum '$b/secrets.chiffre' | cut -c1-64" 2>/dev/null) || r=""
+    if [[ -z "$r" ]]; then continue
+    elif [[ "$r" == "$sec" ]]; then echo "OK      bundle de $n : déjà à jour (partagé)" >> "$cr"
+    elif scp -q -o BatchMode=yes "$b/secrets.chiffre" "$b/SHA256SUMS" "root@$ip:$b/" 2>/dev/null; then echo "OK      bundle de $n : secrets.chiffre et SHA256SUMS recopiés" >> "$cr"
+    else echo "ÉCHEC   bundle de $n : recopie $b/secrets.chiffre et SHA256SUMS à la main" >> "$cr"; ok=0; fi
+  done < <(noeuds_cluster)
+  fait "Compte rendu : $cr"
+  (( ok )) || note "Une partie n’est pas passée : lis les lignes ÉCHEC du compte rendu."
   fait "Secrets renouvelés : clés d’API (nouvelles clés personnelles dans /root/hibou-acces.txt sur forge), jetons hibou-dev, hibou-redac et hibou-relecteur
         (anciens révoqués), applications de connexion Open WebUI, OpenCode, Grafana et Proxmox, secret du webhook de relecture."
   note "Inchangés : mots de passe des personnes et de l’administrateur (à changer dans Forgejo), phrase du bundle, clés SSH."
@@ -11539,6 +11777,127 @@ annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la
   maj_empreintes "$b" config.env secrets.chiffre
   fait "config.env et secrets.chiffre mis à jour. Recopie-les avec SHA256SUMS sur les autres copies de ce bundle."
   appliquer_role forge "$b"
+}
+
+# ─── Page d’administration (0.20.0, #62) ───────────────────────────────────
+# Sur forge : service hibou-admin (page + file de demandes signées). Sur l’hôte : « hibou admin-web activer » retient la clé
+# publique de la page et lance hibou-admin-hote, qui tire les demandes (SSH sortant vers forge), vérifie signature et liste
+# fermée, exécute, rend le compte rendu. La phrase du bundle est gardée sur l’hôte (root seul) pour ces exécutions.
+admin_page_installer() {  # bundle
+  local b=$1 d=/srv/hibou/admin
+  install -d -m 700 "$d" "$d/file" "$d/vues" /usr/local/lib/hibou/admin
+  [[ -s "$d/cle" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-admin@forge.$DOMAINE" -f "$d/cle"
+  install -m 644 "$b/amorces/admin/actions.py" "$b/amorces/admin/page.py" /usr/local/lib/hibou/admin/
+  cat > /etc/systemd/system/hibou-admin.service <<'U'
+[Unit]
+Description=Hibou : page d’administration (demandes signées, exécutées par l’hôte Proxmox)
+After=docker.service
+Requires=docker.service
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/admin/page.py
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+U
+  systemctl daemon-reload && systemctl enable hibou-admin >/dev/null 2>&1 && systemctl restart hibou-admin
+  fait "Page d’administration : https://accueil.$DOMAINE/admin/ (administrateurs ; actions exécutées par l’hôte après « hibou admin-web activer »)."
+}
+
+admin_web() {  # [bundle] activer | desactiver | tirer
+  { set +x; } 2>/dev/null
+  exiger_root
+  local b="$BUNDLE"
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou."
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  case "${1:-}" in
+    activer)
+      secrets "$b"
+      install -d -m 700 /etc/hibou /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
+      local pub; pub=$(ssh_vm "$HIBOU_IP_FORGE" 'sudo cat /srv/hibou/admin/cle.pub') || erreur "Clé de la page introuvable sur forge." "hibou mettre-a-jour forge, puis relance."
+      printf 'hibou-admin namespaces="hibou-admin" %s\n' "$pub" > /etc/hibou/admin-page.signataires
+      ( umask 077; printf '%s\n' "$PHRASE" > /etc/hibou/admin-phrase; printf '%s\n' "$b" > /etc/hibou/admin-bundle )
+      cat > /etc/systemd/system/hibou-admin-hote.service <<U
+[Unit]
+Description=Hibou : exécution des demandes de la page d’administration (tirées de forge)
+After=network-online.target pve-cluster.service
+[Service]
+ExecStart=$(readlink -f "$0") admin-web $b tirer
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target
+U
+      systemctl daemon-reload && systemctl enable --now hibou-admin-hote >/dev/null 2>&1 && systemctl restart hibou-admin-hote
+      fait "Page d’administration reliée à cet hôte : clé publique de la page retenue ($(awk '{print $NF}' <<< "$pub")), demandes tirées toutes les 5 s."
+      note "La phrase du bundle est gardée sur cet hôte (/etc/hibou/admin-phrase, root seul) pour exécuter les demandes. « hibou admin-web desactiver » l’efface." ;;
+    desactiver)
+      systemctl disable --now hibou-admin-hote >/dev/null 2>&1 || true
+      rm -f /etc/hibou/admin-phrase /etc/hibou/admin-page.signataires /etc/systemd/system/hibou-admin-hote.service
+      systemctl daemon-reload; fait "Page d’administration détachée de cet hôte (phrase effacée)." ;;
+    tirer)
+      [[ -s /etc/hibou/admin-phrase && -s /etc/hibou/admin-page.signataires ]] || erreur "Page non activée sur cet hôte." "hibou admin-web activer"
+      local t j dem sig id action statut sortie args entree f
+      while sleep 5; do
+        t=$(timeout 30 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts \
+              "hibou@$HIBOU_IP_FORGE" 'sudo python3 -I /usr/local/lib/hibou/admin/page.py prendre' 2>/dev/null) || continue
+        [[ -n "$t" ]] || continue
+        dem=$(jq -r .demande <<< "$t" 2>/dev/null) || continue; sig=$(jq -r .signature <<< "$t"); id=$(jq -r .id <<< "$dem" 2>/dev/null) || continue
+        [[ "$id" =~ ^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$ ]] || continue
+        f=$(mktemp); printf '%s' "$sig" > "$f"
+        if ! printf '%s' "$dem" | ssh-keygen -q -Y verify -f /etc/hibou/admin-page.signataires -I hibou-admin -n hibou-admin -s "$f" >/dev/null 2>&1; then
+          statut=refusé; sortie="Signature invalide : demande ignorée."
+        elif (( $(date +%s) - $(jq -r '.t // 0' <<< "$dem") > 900 )); then
+          statut=refusé; sortie="Demande de plus de 15 minutes : ignorée (à refaire)."
+        else
+          # Liste fermée revérifiée ici, par le même actions.py, lu dans le bundle de l’hôte (pas celui de forge).
+          j=$(HIBOU_DEMANDE="$dem" python3 -I - "$b/amorces/admin" <<'PY' 2>/dev/null || true
+import json, os, sys
+sys.path.insert(0, sys.argv[1]); import actions
+d = json.loads(os.environ["HIBOU_DEMANDE"]); r = actions.verifier(d["action"], d["params"])
+if r: print(json.dumps({"refus": r}))
+else:
+    a, e = actions.commande(d["action"], d["params"]); print(json.dumps({"args": a, "entree": e, "csv": d["params"].get("csv", "")}))
+PY
+)
+          if [[ -z "$j" ]] || jq -e .refus <<< "$j" >/dev/null; then
+            statut=refusé; sortie="Refusée : $(jq -r '.refus // "demande illisible"' <<< "${j:-{\}}")"
+          else
+            mapfile -t args < <(jq -r '.args[]' <<< "$j")
+            local csv=""; if [[ " ${args[*]} " == *" @CSV@ "* ]]; then csv=$(mktemp); jq -r .csv <<< "$j" > "$csv"; args=("${args[@]/@CSV@/$csv}"); fi
+            entree=$( { head -1 /etc/hibou/admin-phrase; jq -r '.entree[]' <<< "$j"; } )
+            audit_commande "${args[@]}" 2>/dev/null || true
+            if sortie=$(printf '%s\n' "$entree" | NO_COLOR=1 HIBOU_ADMIN_WEB=1 timeout 7200 "$b/hibou" "${args[@]}" 2>&1); then statut=réussi; else statut=échec; fi
+            [[ -z "$csv" ]] || rm -f "$csv"
+          fi
+        fi
+        rm -f "$f"
+        printf '%s\n' "$sortie" | tail -c 30000 | sed 's/\x1b\[[0-9;]*m//g' | timeout 30 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 \
+          -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts "hibou@$HIBOU_IP_FORGE" "sudo python3 -I /usr/local/lib/hibou/admin/page.py rendre $id $statut" || true
+      done ;;
+    *) erreur "Action attendue : activer, desactiver." "hibou admin-web activer" ;;
+  esac
+}
+
+# Composants installés (0.20.0, pour la page d’administration) : liste enregistrée dans config.env, puis forge mise à jour.
+composants_cmd() {  # [bundle] liste
+  exiger_root
+  local b="$BUNDLE"
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  if [[ -z "${1:-}" ]]; then echo "  Composants : $(composants_actifs | tr ',' ' ')"; return 0; fi
+  [[ "$1" =~ ^[a-z-]+(,[a-z-]+)*$ ]] || erreur "Liste attendue : composant,composant…"
+  local c; for c in ${1//,/ }; do [[ ",$(HIBOU_COMPOSANTS="" composants_actifs)," == *",$c,"* ]] || erreur "Composant inconnu : $c." "Connus : $(HIBOU_COMPOSANTS="" composants_actifs)"; done
+  verrou_bundle "$b"
+  secrets "$b"
+  HIBOU_COMPOSANTS=$1
+  ecrire_config "$b"; maj_empreintes "$b" config.env
+  fait "Composants enregistrés : $1."
+  HIBOU_MAJ=1 installer forge "$b"
 }
 
 # Depuis forge, avec les réglages en cours (avant de les enregistrer) : liaison et groupes. → ESSAI_ANNUAIRE (groupes ou erreur)
@@ -12123,6 +12482,8 @@ aide() {
     hibou mettre-a-jour <rôle> [dossier] Sur l’hôte Proxmox : n’apporte que ce qui a changé (images, modèles, cartes, réglages).
     hibou mettre-a-jour tout [dossier]   Sur l’hôte Proxmox : forge, puis doc, puis dev (VM de cet hôte), phrase demandée une fois.
     hibou configurer [dossier]           Sur forge : rejoue comptes, dépôts et connexion unique.
+    hibou admin-web [dossier] activer    Sur l’hôte Proxmox : relie la page d’administration (accueil/admin) à cet hôte.
+    hibou composants [dossier] [liste]   Sur l’hôte Proxmox : composants installés (liste séparée par des virgules), forge mise à jour.
     hibou renouveler-secrets [dossier]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
     hibou diagnostic [dossier]           Sur l’hôte Proxmox : contrôle tout, rapport sans secret dans /root.
     hibou en-ligne [dossier]             Hôte Proxmox connecté : prépare le bundle dans une VM temporaire et installe, sans disque.
@@ -12198,6 +12559,9 @@ case "${1:-menu}" in
   partager-bundle) shift; partager_bundle "$@" ;;
   disque-paquets) shift; disque_paquets "$@" ;;
   essai-restauration) shift; essai_restauration "$@" ;;
+  admin-web) shift; admin_web "$@" ;;
+  composants) shift; composants_cmd "$@" ;;
+  essai-reprise) shift; exiger_root; [[ -x /usr/local/bin/hibou-essai-reprise ]] || erreur "Pas de sauvegarde hors cluster réglée sur cet hôte." "hibou hors-cluster"; /usr/local/bin/hibou-essai-reprise ;;
   hors-cluster) shift; hors_cluster "$@" ;;
   reconstruire) shift; reconstruire "$@" ;;
   audit) shift; audit "$@" ;;

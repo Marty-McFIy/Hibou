@@ -11,7 +11,7 @@ PROM = "http://localhost:9090/api/v1/query?query="
 FORGEJO_DB = "/srv/forgejo/data/gitea/gitea.db"
 CHEMIN = "docs/conformite/dossier-de-conformite.md"
 TITRE = "Dossier de conformité"
-NOMS = {"sauvegarde": "Sauvegarde nocturne", "hors_cluster": "Copie hors cluster", "essai_restauration": "Essai de restauration",
+NOMS = {"sauvegarde": "Sauvegarde nocturne", "hors_cluster": "Copie hors cluster", "essai_restauration": "Essai de restauration", "essai_reprise": "Essai de reprise hors cluster",
         "audit": "Journal d'audit", "audit_scelle": "Journal en ajout seul", "diagnostic": "Diagnostic", "essai": "Essai de bout en bout",
         "pages": "Documentation à jour", "qualite": "Qualité des réponses", "alertes": "Alertes", "tls": "Chiffrement TLS",
         "comptes": "Comptes et droits", "mfa": "Double authentification", "annuaire": "Annuaire", "maj": "Mises à jour",
@@ -64,6 +64,11 @@ def releves():
     age("sauvegarde", 'hibou_sauvegarde_derniere_reussite_timestamp{type="vzdump"}', 1.1, "Sauvegarde nocturne des VM", 3)
     age("hors_cluster", 'hibou_sauvegarde_derniere_reussite_timestamp{type="hors-cluster"}', 1.1, "Sauvegarde chiffrée hors cluster (PBS)", 3)
     age("essai_restauration", "hibou_essai_restauration_derniere_reussite_timestamp", 40, "Essai de restauration mensuel")
+    # 0.20.0 (#60) : reprise mensuelle depuis le PBS ; seulement si une sauvegarde hors cluster est réglée.
+    if prom("max(hibou_essai_reprise_timestamp)"):
+        d = prom("max(hibou_essai_reprise_duree_secondes)") or [({}, 0)]
+        age("essai_reprise", "hibou_essai_reprise_derniere_reussite_timestamp", 40,
+            f"Essai de reprise mensuel depuis la copie hors cluster (dernier : {int(d[0][1]) // 60} min)" if d[0][1] >= 60 else f"Essai de reprise mensuel depuis la copie hors cluster (dernier : {int(d[0][1])} s)")
     age("audit", "hibou_audit_timestamp", 0.05, "Journal d'audit")
     for t in ("diagnostic", "essai"):
         # Plusieurs hôtes peuvent publier le même bilan : le plus élevé fait foi.
@@ -148,7 +153,7 @@ NIS2 = [
      "Procédure de gestion des incidents ; notification au CSIRT (ANSSI) : alerte sous 24 h, notification sous 72 h, rapport sous un mois"),
     ("c", "Continuité des activités : sauvegardes, reprise après sinistre, gestion de crise",
      "Sauvegarde nocturne, copie chiffrée hors cluster, essai de restauration mensuel, forge en haute disponibilité, "
-     "reconstruction complète depuis la copie hors cluster (hibou reconstruire)", ["sauvegarde", "hors_cluster", "essai_restauration"],
+     "reconstruction complète depuis la copie hors cluster (hibou reconstruire), essai de reprise mensuel", ["sauvegarde", "hors_cluster", "essai_restauration", "essai_reprise"],
      "Plan de continuité et de reprise, organisation de crise, exercice annuel"),
     ("d", "Sécurité de la chaîne d'approvisionnement",
      "Installation hors ligne depuis un bundle signé ; versions épinglées ; paquets servis par le miroir interne", ["signature", "hors_ligne"],
@@ -241,7 +246,7 @@ ANSSI = [
         (36, "Activer et configurer les journaux des composants les plus importants",
          "Journal d'audit sans contenu, journaux des services limités en taille", ["audit", "audit_scelle", "journaux"], ""),
         (37, "Définir et appliquer une politique de sauvegarde des composants critiques",
-         "Sauvegarde nocturne, copie hors cluster, essai de restauration", ["sauvegarde", "hors_cluster", "essai_restauration"], ""),
+         "Sauvegarde nocturne, copie hors cluster, essai de restauration", ["sauvegarde", "hors_cluster", "essai_restauration", "essai_reprise"], ""),
         (38, "Procéder à des contrôles et audits de sécurité réguliers puis appliquer les actions correctives associées",
          "Diagnostic et essai de bout en bout", ["diagnostic", "essai"], "Audit de sécurité externe"),
         (39, "Désigner un référent en sécurité des systèmes d'information et le faire connaître auprès du personnel", "", [],

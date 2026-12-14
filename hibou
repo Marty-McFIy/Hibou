@@ -3299,7 +3299,7 @@ nuit_installer() {  # bundle
     j=$(jeton_neuf hibou-redac nuit '["write:repository","write:issue","read:user"]') || { note "Hibou de nuit : jeton Forgejo refusé, non installé."; return 0; }
     ( umask 077; printf 'JETON=%s\n' "$j" > "$d/forge.env" )
   fi
-  install -m 644 "$b/amorces/nuit/nuit.py" /usr/local/lib/hibou/nuit.py
+  install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" /usr/local/lib/hibou/
   local eq=() e s nom type adr cpt port cmds sec
   IFS=';' read -ra eq <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
   local json='[]'
@@ -3314,7 +3314,8 @@ nuit_installer() {  # bundle
   ( umask 077; jq -n --argjson eq "$json" --arg plage "${HIBOU_NUIT_PLAGE:-01:00-05:00}" --arg j "$j" \
       --arg pve "${HIBOU_NUIT_PVE:-}" --arg pj "${HIBOU_NUIT_PVE_JETON:-}" --arg llm "http://$HIBOU_IP_DEV:8080/v1" --arg cle "$HIBOU_CLE_WEBUI" \
       --arg ad "${HIBOU_AD_SERVEUR:-}" --arg adip "${HIBOU_AD_IP:-}" --arg adport "${HIBOU_AD_PORT:-636}" \
-      '{plage: $plage, equipements: $eq, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit"},
+      --argjson actions "$(jq -cn --arg a "${HIBOU_NUIT_ACTIONS:-}" '$a | split(",") | map(select(. != ""))')" \
+      '{plage: $plage, equipements: $eq, actions: $actions, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit"},
         proxmox: (if $pve == "" then null else {url: "https://\($pve)", jeton: $pj} end),
         llm: (if '"$(deploie dev && echo true || echo false)"' then {url: $llm, cle: $cle} else null end),
         annuaire: (if $ad == "" then null else {serveur: $ad, ip: $adip, port: $adport, ca: "/srv/hibou/annuaire/ca.pem"} end),
@@ -10546,6 +10547,7 @@ PY
   rm -rf "$ta"
   # Hibou de nuit (0.21.0) : commandes de lecture seule et plage horaire (assertions au chargement).
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/nuit.py" || erreur "Hibou de nuit : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/agir.py" || erreur "Hibou de nuit (actions) : autotest en échec."
   # Page d’administration (0.20.0) : liste fermée, refus de tout ce qui en sort, rien de secret dans la ligne de commande.
   python3 -I - "$ICI_HIBOU/amorces/admin" <<'PY' || erreur "Page d’administration : autotest en échec."
 import sys; sys.path.insert(0, sys.argv[1]); import actions as a

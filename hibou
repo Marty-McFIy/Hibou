@@ -12097,6 +12097,7 @@ partage() {
   if [[ "$act" == exporter ]]; then
     etape "Partage NFS en lecture seule ($HIBOU_RESEAU)"
     command -v exportfs >/dev/null || { source_locale "$src/apt/pve"; apt_hibou nfs-kernel-server; }
+    install -d /etc/exports.d
     printf '# Hibou : bundle partagé, lecture seule, réseau d’administration seulement.\n%s %s(ro,no_subtree_check,no_root_squash,sec=sys)\n' \
       "$PARTAGE" "$HIBOU_RESEAU" > /etc/exports.d/hibou.exports
     systemctl enable --now nfs-server >/dev/null 2>&1; exportfs -ra
@@ -12104,7 +12105,7 @@ partage() {
     [[ -n "$ip" ]] || erreur "Cet hôte n’a pas d’adresse dans $HIBOU_RESEAU." "Le partage doit être joignable sur le réseau d’administration."
     if ! pvesm status 2>/dev/null | awk '{print $1}' | grep -qx hibou-bundle; then
       pvesm add nfs hibou-bundle --server "$ip" --export "$PARTAGE" --content iso --options ro,vers=4.2 \
-        --create-base-path 0 --create-subdirs 0 >/dev/null || erreur "Ajout du stockage hibou-bundle impossible." "pvesm add nfs hibou-bundle --server $ip --export $PARTAGE …"
+        --create-subdirs 0 >/dev/null || erreur "Ajout du stockage hibou-bundle impossible." "pvesm add nfs hibou-bundle --server $ip --export $PARTAGE …"
     fi
     fait "Stockage hibou-bundle (NFS $ip:$PARTAGE, lecture seule) ajouté au cluster : chaque nœud le monte sous /mnt/pve/hibou-bundle."
     note "Sur cet hôte, travaille dans $PARTAGE/actuel (comptes, secrets, réglages s’y écrivent). Sur les autres : /mnt/pve/hibou-bundle/actuel."

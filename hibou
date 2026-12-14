@@ -100,11 +100,11 @@ GPUS=("RTX 6000 Ada|48" "RTX PRO 6000 Blackwell|96" "L40S|48" "RTX A6000|48" "RT
 # Paliers : mémoire GPU totale du LLM (plusieurs cartes s’additionnent). La valeur gardée dans config.env (HIBOU_PROFIL_DEV,
 # HIBOU_PROFIL_DOC) est le palier en Go ; avant 0.9.13 c’était le numéro de ligne d’une liste plus courte (voir palier_de).
 # Qwen4 et Qwen3.8-Flash-Next ont une table de n-grammes (engram) gardée en mémoire système : -ot … =CPU, « + RAM » au menu.
-PROFILS_DEV=("128 Go : Qwen3.8-Flash-Next Q4 (512k) ou Qwen4 35B-A3B Q8 + complétion 7B ; 30 Go de RAM"
+PROFILS_DEV=("128 Go : Qwen3.8-Flash-Next Q4 (512k) + complétion 7B ; 30 Go de RAM"
              "96 Go : Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B ; 30 Go de RAM"
              "64 Go : Qwen3.8-Flash-Next Q3 (128k) ou Qwen4 35B-A3B Q8 + complétion 3B ; 30 Go de RAM"
              "48 Go : Qwen4 35B-A3B Q6 (256k) + complétion 3B ; 22 Go de RAM"
-             "32 Go : Qwen4 35B-A3B Q4 (128k) + complétion 3B ; 12 Go de RAM"
+             "32 Go : Qwen4 35B-A3B IQ4 (256k) + complétion 3B ; 12 Go de RAM"
              "24 Go : Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B ; 12 Go de RAM"
              "16 Go : Qwen3.8 27B IQ3 (48k) + complétion 0.5B"
              "8 Go : Qwen3.5 9B Q4 (64k) + complétion 0.5B (1.5B dès 12 Go)"
@@ -113,11 +113,11 @@ PROFILS_DEV_GO=(128 96 64 48 32 24 16 8 4)
 PROFILS_DOC=("128 Go : Qwen3.8-Flash-Next Q4 (512k), vision, embeddings ; 30 Go de RAM"
              "96 Go : Qwen3.8-Flash-Next Q4 (256k), vision, embeddings ; 30 Go de RAM"
              "64 Go : Qwen3.8-Flash-Next Q3 (128k), vision, embeddings ; 30 Go de RAM"
-             "48 Go : Qwen4 35B-A3B Q8 (256k), vision, embeddings ; 22 Go de RAM"
-             "32 Go : Qwen4 35B-A3B Q5 (128k), vision, embeddings ; 16 Go de RAM"
+             "48 Go : Qwen4 35B-A3B Q6 (256k), vision, embeddings ; 22 Go de RAM"
+             "32 Go : Qwen4 35B-A3B IQ4 (256k), vision, embeddings ; 16 Go de RAM"
              "24 Go : Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision, embeddings ; 12 Go de RAM"
              "16 Go : Qwen3.8 27B IQ3 (32k), vision, embeddings"
-             "8 Go : Qwen3.5 9B Q4 (32k), embeddings"
+             "8 Go : Qwen3.5 9B Q4 (64k), embeddings"
              "4 Go : Qwen3.5 4B Q4 (8k), vision, embeddings sur le processeur")
 PROFILS_DOC_GO=(128 96 64 48 32 24 16 8 4)
 
@@ -155,11 +155,11 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
   # Cache de contexte (q8) : Qwen4 n’a que 10 couches d’attention à 2 têtes KV, ~10 Ko par token (64k ≈ 0,7 Go) ; le 27B ~32 Ko.
   # Marge gardée d’environ 1 Go par palier pour les tampons de calcul ; la vision de dev 32/48 Go reste sur doc pour tenir.
   case "$1:$p" in
+    # 0.22.0 : un seul modèle principal (le 35B en second imposait des rechargements, pour un modèle moins bon).
     dev:128) MODELES_ROLE=(
         "qwen3.8-flash-next|$fn|*UD-Q4_K_XL*|524288|--cache-reuse 256 $ple"
-        "qwen4-35b-a3b|$q4|*UD-Q8_K_XL*,*mmproj-F16*|262144|--cache-reuse 256 $ple"
         "fim|Qwen/Qwen2.5-Coder-7B-Instruct-GGUF|*q8_0.gguf|16384|")
-      GROUPES="  principal: { swap: true, exclusive: false, members: [qwen3.8-flash-next, qwen4-35b-a3b] }
+      GROUPES="  principal: { swap: false, exclusive: false, members: [qwen3.8-flash-next] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
     dev:96|dev:64) local q=UD-Q4_K_XL c=262144; [[ $p == 64 ]] && q=UD-IQ3_XXS c=131072
       MODELES_ROLE=(
@@ -177,7 +177,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
       GROUPES="  principal: { swap: false, exclusive: false, members: [qwen4-35b-a3b] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
     dev:32) MODELES_ROLE=(
-        "qwen4-35b-a3b|$q4|*UD-Q4_K_XL*|131072|--cache-reuse 256 $ple"
+        "qwen4-35b-a3b|$q4|*UD-IQ4_XS*|262144|--cache-reuse 256 $ple"   # 0.22.0 : IQ4 20,5 + cache 256k 2,8 + 3B 3,5 + tampons ≈ 28 Go sur 32 (Q4_K_XL 128k dépassait 30)
         "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen4-35b-a3b, fim] }" ;;
     dev:24) MODELES_ROLE=(
@@ -204,9 +204,11 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
     doc:128|doc:96|doc:64) local q=UD-Q4_K_XL c=262144; [[ $p == 128 ]] && c=524288; [[ $p == 64 ]] && q=UD-IQ3_XXS c=131072
       MODELES_ROLE=("qwen3.8-flash-next|$fn|*$q*,*mmproj-F16*|$c|--reasoning-budget 0 $ple" "$emb")
       GROUPES="$rag" ;;
-    doc:48) MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-Q8_K_XL*,*mmproj-F16*|262144|--reasoning-budget 0 $ple" "$emb")
+    # 0.22.0 : Q6 (~32 Go) au lieu de Q8 (40,5) : 256k + vision + embeddings ≈ 37 Go sur 48 (Q8 laissait moins de 10 % de marge).
+    doc:48) MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-Q6_K_XL*,*mmproj-F16*|262144|--reasoning-budget 0 $ple" "$emb")
       GROUPES="$rag" ;;
-    doc:32) MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-Q5_K_XL*,*mmproj-F16*|131072|--reasoning-budget 0 $ple" "$emb")
+    # 0.22.0 : IQ4 à 256k (≈ 26 Go sur 32) au lieu de Q5 à 128k (≈ 32 Go, sans marge).
+    doc:32) MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-IQ4_XS*,*mmproj-F16*|262144|--reasoning-budget 0 $ple" "$emb")
       GROUPES="$rag" ;;
     # 0.22.0 : Qwen4 n’a que 10 couches d’attention (~10 Ko de cache q8 par token) : 256k ne coûtent que ~2,8 Go. Dès 28 Go de
     # cartes (ex. 4 × 8 Go), le palier 24 Go garde le même modèle et prend 256k (~24,5 Go en tout) ; sinon 64k.
@@ -215,7 +217,8 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
       GROUPES="$rag" ;;
     doc:16) MODELES_ROLE=("qwen3.8-27b|$q27|*UD-IQ3_S*,*mmproj-F16*|32768|--reasoning-budget 0" "$emb")
       GROUPES="$rag" ;;
-    doc:8) MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|32768|--reasoning-budget 0" "$emb")
+    # 0.22.0 : 64k comme dev 8 Go (mesuré : 6,8 Go sur une carte de 8 ; embeddings sur le processeur ou la carte de recherche).
+    doc:8) MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|65536|--reasoning-budget 0" "$emb")
       GROUPES="$rag" ;;
     # Projecteur vision sur le processeur : sur 4 Go, sur la carte il fait manquer la mémoire dès un prompt de quelques milliers de tokens.
     # Sans raisonnement : en 8k de contexte, le 4B tourne en boucle dans sa réflexion jusqu’à la limite et ne rend rien (3 tâches sur 8).

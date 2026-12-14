@@ -115,7 +115,7 @@ PROFILS_DOC=("128 Go : Qwen3.8-Flash-Next Q4 (512k), vision, embeddings ; 30 Go 
              "64 Go : Qwen3.8-Flash-Next Q3 (128k), vision, embeddings ; 30 Go de RAM"
              "48 Go : Qwen4 35B-A3B Q8 (256k), vision, embeddings ; 22 Go de RAM"
              "32 Go : Qwen4 35B-A3B Q5 (128k), vision, embeddings ; 16 Go de RAM"
-             "24 Go : Qwen4 35B-A3B IQ4 (64k), vision, embeddings ; 12 Go de RAM"
+             "24 Go : Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision, embeddings ; 12 Go de RAM"
              "16 Go : Qwen3.8 27B IQ3 (32k), vision, embeddings"
              "8 Go : Qwen3.5 9B Q4 (32k), embeddings"
              "4 Go : Qwen3.5 4B Q4 (8k), vision, embeddings sur le processeur")
@@ -206,7 +206,10 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
       GROUPES="$rag" ;;
     doc:32) MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-Q5_K_XL*,*mmproj-F16*|131072|--reasoning-budget 0 $ple" "$emb")
       GROUPES="$rag" ;;
-    doc:24) MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-IQ4_XS*,*mmproj-F16*|65536|--reasoning-budget 0 $ple" "$emb")
+    # 0.22.0 : Qwen4 n’a que 10 couches d’attention (~10 Ko de cache q8 par token) : 256k ne coûtent que ~2,8 Go. Dès 28 Go de
+    # cartes (ex. 4 × 8 Go), le palier 24 Go garde le même modèle et prend 256k (~24,5 Go en tout) ; sinon 64k.
+    doc:24) local c=65536; (( ${HIBOU_DOC_GO:-0} * ${HIBOU_DOC_NB:-1} >= 28 )) && c=262144
+      MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-IQ4_XS*,*mmproj-F16*|$c|--reasoning-budget 0 $ple" "$emb")
       GROUPES="$rag" ;;
     doc:16) MODELES_ROLE=("qwen3.8-27b|$q27|*UD-IQ3_S*,*mmproj-F16*|32768|--reasoning-budget 0" "$emb")
       GROUPES="$rag" ;;
@@ -10078,7 +10081,7 @@ amorcer_open_webui() {  # bundle jeton_redac
     '{id:"compression_contexte",name:"Compression du contexte",content:$c,meta:{description:"Résume les anciens échanges quand une conversation approche de la limite du modèle."}}')
   curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
     || curl -fsS "${h[@]}" "$u/functions/id/compression_contexte/update" -d "$fn" >/dev/null || return 1
-  jq -nc --arg c "$ctx_json" '{contextes:$c, seuil:0.5, garder:4}' | curl -fsS "${h[@]}" "$u/functions/id/compression_contexte/valves/update" -d @- >/dev/null || return 1
+  jq -nc --arg c "$ctx_json" '{contextes:$c, seuil:0.7, garder:4}' | curl -fsS "${h[@]}" "$u/functions/id/compression_contexte/valves/update" -d @- >/dev/null || return 1
   local etat; etat=$(curl -fsS "${h[@]}" "$u/functions/id/compression_contexte")
   [[ "$(jq -r .is_active <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/compression_contexte/toggle" >/dev/null || return 1
   [[ "$(jq -r .is_global <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/compression_contexte/toggle/global" >/dev/null || return 1

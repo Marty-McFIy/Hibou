@@ -2419,3 +2419,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   des cellules, séparateurs « --- » avec l'alignement gardé, autant de cellules que l'en-tête, barre échappée dans le
   code en ligne, lignes vides autour). Vérifié avec markdownlint-cli2 de l'image de la CI : zéro erreur. `hibou essai`
   publie désormais un document avec un tableau compact et attend une CI verte.
+
+### N115 — Contexte de Hibou ressenti comme court
+- Constat en production : « pas beaucoup de contexte avec Hibou » (palier doc 24 Go, quatre cartes de 8 Go).
+- Causes : le palier doc 24 Go servait 64k tokens alors que 32 Go de cartes étaient là (environ 22 Go utilisés) ; la
+  compression résumait les anciens échanges dès la moitié du contexte ; un fichier joint n'est lu que par extraits.
+- Correction : palier doc 24 Go à 256k dès 28 Go de cartes, même modèle (Qwen4 n'a que 10 couches d'attention : ~10 Ko
+  de cache q8 par token, ~2,8 Go pour 256k, ~24,5 Go en tout) ; compression à 70 % du contexte ; manuel : option de
+  contenu complet d'un fichier joint. Aucun réglage des cartes touché.

@@ -1,12 +1,12 @@
 """
 title: Compression du contexte
 author: Hibou
-version: 0.2.2
+version: 0.2.3
 description: Quand une conversation approche de la limite du modèle, résume les anciens échanges et garde les derniers tels quels. Bouton dans la barre de saisie pour la couper.
 """
 # Sans ce filtre, Open WebUI renvoie tout l’historique : au-delà du contexte du modèle, le serveur refuse la requête
 # (« exceeds the available context size ») et la conversation est perdue. Le filtre passe avant l’ajout des extraits
-# de la base de connaissances : il vise la moitié du contexte pour leur laisser la place.
+# de la base de connaissances : il vise 70 % du contexte (la moitié avant la 0.22.0) pour leur laisser la place.
 # Chacun garde la main : bouton « Compression du contexte » dans la barre de saisie (actif par défaut sur les modèles Hibou),
 # et réglage personnel « Ne jamais compresser mes conversations ».
 import json, os
@@ -33,7 +33,7 @@ def jetons(messages) -> int:
 class Filter:
     class Valves(BaseModel):
         contextes: str = Field("{}", description="Contexte de chaque modèle servi, en JSON (écrit par « hibou mettre-a-jour »).")
-        seuil: float = Field(0.5, description="Part du contexte au-delà de laquelle les anciens échanges sont résumés.")
+        seuil: float = Field(0.7, description="Part du contexte au-delà de laquelle les anciens échanges sont résumés.")
         garder: int = Field(4, description="Nombre minimal de derniers messages gardés tels quels.")
 
     class UserValves(BaseModel):

@@ -11912,6 +11912,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
   printf 'R\tok\tCompte d’essai temporaire\t%s\n' "$nom"
   if composant chat; then
     docker cp "$b/amorces/essai/hibou_essai.py" hibou-forge-open-webui-1:/tmp/hibou_essai.py >/dev/null
+    docker cp "$b/amorces/open-webui/publier_forgejo.py" hibou-forge-open-webui-1:/tmp/hibou_publier_forgejo.py >/dev/null
   docker cp /srv/hibou/hibou-ca.crt hibou-forge-open-webui-1:/tmp/hibou-ca.crt >/dev/null
   fi
   # Agent de code (serveur dev en ligne) : dépôt jetable avec un ticket, instance OpenCode temporaire au nom du compte d’essai.
@@ -11970,7 +11971,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
   fi
   api DELETE "/admin/users/$nom?purge=true" >/dev/null && printf 'R\tok\tMénage\tcompte d’essai supprimé (Forgejo, chat, Grafana)\n' \
     || printf 'R\tattention\tMénage\tsupprime le compte %s dans Forgejo\n' "$nom"
-  ! composant chat || docker exec hibou-forge-open-webui-1 rm -f /tmp/hibou_essai.py
+  ! composant chat || docker exec hibou-forge-open-webui-1 rm -f /tmp/hibou_essai.py /tmp/hibou_publier_forgejo.py
 }
 
 # Comptes des personnes : liste, ajout, équipes, priorité, retrait. La liste vit dans secrets.chiffre ; elle est

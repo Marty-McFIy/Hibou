@@ -444,11 +444,10 @@ try:
         raise Saute("composant documentation non installé")
     # 0.22.0 : tableau compact comme en écrit un modèle ; passé par la mise en forme de l’outil de publication, la CI doit l’accepter.
     try:
-        import asyncio, inspect, types
-        from open_webui.models.tools import Tools as OutilsOWUI
-        o = OutilsOWUI.get_tool_by_id("publier_forgejo")
-        o = asyncio.run(o) if inspect.isawaitable(o) else o
-        m = types.ModuleType("hibou_publier_forgejo"); exec(compile(o.content, "publier_forgejo", "exec"), m.__dict__)
+        import types
+        # Même code que l’outil installé : copié à côté de l’essai (le module open_webui n’est pas importable hors du serveur).
+        with open("/tmp/hibou_publier_forgejo.py", encoding="utf-8") as f:
+            m = types.ModuleType("hibou_publier_forgejo"); exec(compile(f.read(), "publier_forgejo", "exec"), m.__dict__)
         contenu = m.normaliser(contenu)
     except Exception as e:  # noqa: BLE001 : le runner dira si le tableau passe
         print(f"I\tmise en forme de publication indisponible : {e.__class__.__name__}", flush=True)

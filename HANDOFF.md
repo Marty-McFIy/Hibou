@@ -378,3 +378,12 @@ captures (rapport du matin), note de version, puis publication sur demande de J�
 Moteur `amorces/nuit/agir.py` : relancer-conteneur, relancer-tache, nettoyer-disque, relancer-sauvegarde (jeton Proxmox
 « sauvegarde » séparé, rôle HibouNuitSauvegarde, créé seulement si l'action est permise). Sauvegarde hors cluster : avec
 relancer-tache, l'hôte lui donne une relance 20 min après un échec (drop-in systemd). Rapport : « Fait seul cette nuit ».
+
+## Arrêt pour maintenance (14/12, 17 h 30) : ce qu'il reste de la 0.22.0
+
+- Code terminé et poussé : charte (bouton « Garder la charte »), tableaux compacts, repli de contexte, réglages RAG/échantillonnage, renfort doc→dev, paliers revus, fichiers de toute extension, `hibou bench` (N113 à N119).
+- Le redéploiement final a été arrêté avant les mises à jour doc, dev et forge : relancer maj-bundle, `partage publier`, puis « Mettre à jour tout ». Un dossier de publication partiel caché (préfixe « . ») peut rester dans le partage : le supprimer avant de republier.
+- Pas encore essayé en vrai : renfort (requêtes concurrentes, arrivée de Hibou · Code, longue conversation), charte dans le chat, fichiers de toute extension, `hibou bench`, `hibou essai` complet.
+- Restent à écrire : CHANGELOG 0.22.0, page de version, manuel PDF.
+- Publication de la 0.21.0 et de la 0.22.0 : seulement sur message écrit de Jérémy.
+- Disques : un ancien disque de bundle a été rebranché (étiquette HIBOU). Il ne faut ni le monter en écriture ni écrire dessus. Le bundle d'hier revient demain.

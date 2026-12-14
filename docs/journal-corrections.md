@@ -2453,7 +2453,8 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 ### N118 — Paliers revus pour le contexte, fichiers joints de toute extension
 - Paliers (marge d'au moins 10 % de la mémoire des cartes) : dev 128 Go sans second modèle (Flash-Next seul, 512k) ; dev et
   doc 32 Go en IQ4 à 256k (Q4 à 128k et Q5 à 128k dépassaient la marge) ; doc 48 Go en Q6 à 256k (Q8 laissait moins de
-  10 %) ; doc 8 Go à 64k. Essayé sur le banc (doc 8 Go) : prompt de 55 911 tokens lu en 61 s, 7,2 Go sur 8, réponse juste.
+  10 %) ; doc 8 Go à 64k ; dev et doc 64 Go au 35B Q8 à 256k seul (Flash-Next n'y tenait qu'en Q3 à 128k) ; 96, 24 et
+  16 Go inchangés (choix du propriétaire), protégés par le repli. Essayé sur le banc (doc 8 Go) : prompt de 55 911 tokens lu en 61 s, 7,2 Go sur 8, réponse juste.
 - Fichiers joints : toutes les extensions étaient déjà acceptées et les fichiers texte lus comme du texte quelle que soit
   l'extension ; un binaire inconnu était lu comme du texte (charabia envoyé au modèle). Il est désormais repéré par son
   contenu, retiré et signalé dans le chat. Taille plafonnée à 200 Mo par fichier (aucune limite avant).

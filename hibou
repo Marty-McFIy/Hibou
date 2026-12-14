@@ -102,7 +102,7 @@ GPUS=("RTX 6000 Ada|48" "RTX PRO 6000 Blackwell|96" "L40S|48" "RTX A6000|48" "RT
 # Qwen4 et Qwen3.8-Flash-Next ont une table de n-grammes (engram) gardée en mémoire système : -ot … =CPU, « + RAM » au menu.
 PROFILS_DEV=("128 Go : Qwen3.8-Flash-Next Q4 (512k) + complétion 7B ; 30 Go de RAM"
              "96 Go : Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B ; 30 Go de RAM"
-             "64 Go : Qwen3.8-Flash-Next Q3 (128k) ou Qwen4 35B-A3B Q8 + complétion 3B ; 30 Go de RAM"
+             "64 Go : Qwen4 35B-A3B Q8 (256k) + complétion 3B ; 22 Go de RAM"
              "48 Go : Qwen4 35B-A3B Q6 (256k) + complétion 3B ; 22 Go de RAM"
              "32 Go : Qwen4 35B-A3B IQ4 (256k) + complétion 3B ; 12 Go de RAM"
              "24 Go : Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B ; 12 Go de RAM"
@@ -112,7 +112,7 @@ PROFILS_DEV=("128 Go : Qwen3.8-Flash-Next Q4 (512k) + complétion 7B ; 30 Go de 
 PROFILS_DEV_GO=(128 96 64 48 32 24 16 8 4)
 PROFILS_DOC=("128 Go : Qwen3.8-Flash-Next Q4 (512k), vision, embeddings ; 30 Go de RAM"
              "96 Go : Qwen3.8-Flash-Next Q4 (256k), vision, embeddings ; 30 Go de RAM"
-             "64 Go : Qwen3.8-Flash-Next Q3 (128k), vision, embeddings ; 30 Go de RAM"
+             "64 Go : Qwen4 35B-A3B Q8 (256k), vision, embeddings ; 22 Go de RAM"
              "48 Go : Qwen4 35B-A3B Q6 (256k), vision, embeddings ; 22 Go de RAM"
              "32 Go : Qwen4 35B-A3B IQ4 (256k), vision, embeddings ; 16 Go de RAM"
              "24 Go : Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision, embeddings ; 12 Go de RAM"
@@ -161,7 +161,13 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
         "fim|Qwen/Qwen2.5-Coder-7B-Instruct-GGUF|*q8_0.gguf|16384|")
       GROUPES="  principal: { swap: false, exclusive: false, members: [qwen3.8-flash-next] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
-    dev:96|dev:64) local q=UD-Q4_K_XL c=262144; [[ $p == 64 ]] && q=UD-IQ3_XXS c=131072
+    # 0.22.0 : 64 Go passe au 35B Q8 à 256k seul (~48 Go) : Flash-Next n’y tenait qu’en Q3 (sous Q4), à 128k, sans marge.
+    dev:64) MODELES_ROLE=(
+        "qwen4-35b-a3b|$q4|*UD-Q8_K_XL*|262144|--cache-reuse 256 $ple"
+        "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
+      GROUPES="  principal: { swap: false, exclusive: false, members: [qwen4-35b-a3b] }
+  completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
+    dev:96) local q=UD-Q4_K_XL c=262144
       MODELES_ROLE=(
         "qwen3.8-flash-next|$fn|*$q*|$c|--cache-reuse 256 $ple"
         "qwen4-35b-a3b|$q4|*UD-Q8_K_XL*,*mmproj-F16*|262144|--cache-reuse 256 $ple"
@@ -201,7 +207,9 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
         "qwen3.5-4b|unsloth/Qwen3.5-4B-GGUF|*UD-Q4_K_XL*|32768|--cache-reuse 256 --reasoning-budget 0"   # cf. doc:4 ; 32k : OpenCode prend ~8k pour ses consignes et ses outils
         "fim|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|*q8_0*|4096|-ngl 0")   # complétion sur le processeur : 4B + 1.5B Q8 dépassent 4 Go
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen3.5-4b, fim] }" ;;
-    doc:128|doc:96|doc:64) local q=UD-Q4_K_XL c=262144; [[ $p == 128 ]] && c=524288; [[ $p == 64 ]] && q=UD-IQ3_XXS c=131072
+    doc:64) MODELES_ROLE=("qwen4-35b-a3b|$q4|*UD-Q8_K_XL*,*mmproj-F16*|262144|--reasoning-budget 0 $ple" "$emb")   # 0.22.0, cf. dev:64
+      GROUPES="$rag" ;;
+    doc:128|doc:96) local q=UD-Q4_K_XL c=262144; [[ $p == 128 ]] && c=524288
       MODELES_ROLE=("qwen3.8-flash-next|$fn|*$q*,*mmproj-F16*|$c|--reasoning-budget 0 $ple" "$emb")
       GROUPES="$rag" ;;
     # 0.22.0 : Q6 (~32 Go) au lieu de Q8 (40,5) : 256k + vision + embeddings ≈ 37 Go sur 48 (Q8 laissait moins de 10 % de marge).

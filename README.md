@@ -165,7 +165,7 @@ Une petite carte à part (4 Go) peut servir de **carte de recherche** : la reche
 | 24 Go | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision | 12 Go |
 | 32 Go | Qwen4 35B-A3B IQ4 (256k) + complétion 3B | Qwen4 35B-A3B IQ4 (256k), vision | 12 à 16 Go |
 | 48 Go | Qwen4 35B-A3B Q6 (256k) + complétion 3B | Qwen4 35B-A3B Q6 (256k), vision | 22 Go |
-| 64 Go | Qwen3.8-Flash-Next Q3 (128k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q3 (128k), vision | 30 Go |
+| 64 Go | Qwen4 35B-A3B Q8 (256k) + complétion 3B | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
 | 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
 | 128 Go | Qwen3.8-Flash-Next Q4 (512k) + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
 

@@ -2403,3 +2403,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : sans charte nommée (et sans modèle Word ou PowerPoint de l'installation), la charte marquée
   `defaut: true`, ou la seule du dépôt, s'applique d'office ; un dossier sans `charte.yaml` et un YAML mal écrit sont
   signalés dans le chat avec ce qu'il faut corriger. README du dépôt mis à jour.
+
+### N113 — Charte jointe au chat ignorée par l'export
+- Constat : la charte de l'entreprise fournie en PDF ou en Word dans la conversation n'était pas reprise par l'export.
+- Cause : l'export ne lisait que le dépôt `hibou-chartes` ; les fichiers joints n'étaient pas transmis à l'outil.
+- Correction : les fichiers joints (guide PDF, Word, PowerPoint, logo, polices) sont lus ; couleurs, polices et logo en
+  sont tirés et s'appliquent avant la charte par défaut. Bouton **Garder la charte** : propose la charte dans
+  `hibou-chartes` par une pull request, avec les fichiers d'origine.

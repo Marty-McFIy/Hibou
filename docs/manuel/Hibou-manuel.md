@@ -464,6 +464,11 @@ de l’entreprise) : styles de titres, listes, tableaux, et champs remplis d’a
 version, auteur, date, valideur). Le PDF garde la charte Hibou. Le bouton **Publier** met le document dans la documentation
 partagée (chapitre 8) ; tu peux aussi le demander à Hibou.
 
+Ta charte d’entreprise n’est pas encore dans `hibou-chartes` ? Joins-la à la conversation (guide de charte en PDF, Word ou
+PowerPoint, logo, polices) : l’export en reprend les couleurs, les polices et le logo. Le bouton **Garder la charte** la
+propose ensuite dans `hibou-chartes` (une pull request à relire et fusionner) ; ajoute `defaut: true` pour qu’elle
+s’applique d’office à tous les exports.
+
 ![Procédure rédigée sur son gabarit : boutons PDF, Word, PowerPoint et Excel sous la réponse](../captures/0.10.0/chat-procedure-boutons.png)
 
 Tu as ton propre gabarit (compte rendu, fiche maison) ? Colle-le dans la demande avec les faits : Hibou suit tes titres,

@@ -2291,3 +2291,30 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   remplacer. Les réponses de l'agent sont en français par les consignes.
 - Vérifié : OpenCode du bundle lancé dans un terminal avec le thème posé par l'installateur, couleurs de la charte
   (#8A93A6, #E9E4D8) relevées dans l'affichage ; lanceur `hibou-code` affiché puis OpenCode lancé.
+
+## Hibou de nuit (0.21.0)
+
+### N102 — Hibou de nuit, palier 1 : lecture seule et rapport du matin (#68)
+- Chaque nuit, dans une plage horaire réglable (01:00-05:00 par défaut), forge lit sans rien changer : le cluster Proxmox
+  (nœuds, quorum, VM et conteneurs, stockages ; jeton à rôle PVEAuditor créé par `hibou nuit activer`), les alertes
+  actives de Prometheus, l'annuaire (joignable, certificat) et les équipements déclarés : SSH (compte en lecture seule,
+  clé dédiée de forge ; commandes réseau courantes puis Linux), SNMP v2c ou API en GET. Les commandes d'écriture sont
+  refusées avant tout envoi.
+- Chaque lecture est gardée dans le dépôt `hibou/hibou-nuit` (historique des configurations) ; l'écart avec la nuit
+  précédente part au rapport. Rapport du matin : ticket « Rapport du matin du <date> », avec en tête ce que le code a
+  relevé (anomalies, écarts, lectures en échec), puis l'analyse du modèle de dev (anomalies par gravité, écarts en clair,
+  actions proposées, aucune faite), gardée seulement si elle passe des garde-fous (trois sections, longueur, pas de ligne
+  répétée ni de sortie de commande inventée) ; relevé brut replié en bas. Notification ntfy, métriques `hibou_nuit_*`,
+  chaque lecture au journal d'audit.
+- Arrêt d'urgence : `hibou-nuit arreter` sur forge (ou `hibou nuit arreter` sur l'hôte) coupe la passe en cours et les
+  suivantes, journalisé ; `reprendre` relance. Secrets (communauté SNMP, en-tête d'API, jeton Proxmox) dans
+  `secrets.chiffre`.
+- Défauts trouvés à l'essai et corrigés : premier passage sans fichier de jeton qui arrêtait l'installation ; outil SNMP
+  absent du bundle qui l'arrêtait aussi (désormais dans les paquets du bundle, absence non bloquante) ; analyse demandée
+  au premier modèle listé (la complétion de code, qui recopiait le relevé) au lieu du modèle principal, et raisonnement
+  qui consommait toute la réponse.
+- Vérifié sur le banc : `hibou nuit activer` puis `ajouter` (une VM en SSH, compte sans droits) ; `hibou nuit essai` :
+  rapport publié avec Proxmox, alertes, annuaire en échec (contrôleur arrêté) et lectures de la VM ; analyse juste et
+  sans invention ; notification ntfy reçue ; écarts d'une passe à l'autre relevés ; arrêt d'urgence : passe refusée,
+  entrée au journal, reprise ; lectures et rapport au journal d'audit. Deux mises à jour en échec pendant la mise au
+  point : forge revenue seule à son instantané.

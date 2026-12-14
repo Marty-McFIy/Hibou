@@ -349,3 +349,18 @@ Bogues : B162 (montages absents), B163 (envois du miroir), B164 (magasin Java, b
 Limite : le vieux POM plexus 1.0.4 est refusé par Forgejo, laissé de côté sans bloquer. Prochains numéros : N96, B165.
 Reste pour publier : décision de publication 0.19.0, puis manuel et PDF, captures, note de version.
 Consigne (13/12, 16:55 UTC) : environnement d'essai laissé allumé, le propriétaire est absent et ne peut pas le rallumer.
+
+### 0.20.0 : état au 13/12 (nuit) et cadrage de 0.21.0
+0.20.0 : N96 (#67 retour automatique), N97 (#61 renouveler-secrets), N98 (#60/#66 essai de reprise hors cluster), N99 (#23
+qualité par base). En attente du propriétaire : #62 (page d'administration, trois options proposées, recommandée : page sur
+forge sans ordres vers l'hôte).
+Décision du propriétaire (13/12) pour Hibou de nuit : lecture **générique** des équipements dès 0.21.0 (SSH, SNMP ou API,
+déclarés au menu du bundle), **connecteurs par famille** ajoutés pour les changements réseau du palier 3 (0.23.0).
+0.21.0 (#68, palier 1, lecture et rapports) : découverte du cluster Proxmox, de Prometheus et de l'annuaire ; plage horaire
+réglable, modèle de dev, comptes de service en lecture seule, journal, arrêt d'urgence, rapport du matin dans Forgejo et ntfy.
+
+### 0.21.0 : état au 14/12
+0.20.0 publiée le 14/12 (page de version unique). 0.21.0 : N102 (#68 palier 1) fait et vérifié à l'essai : activation,
+équipement SSH, rapport du matin (en-tête relevé par le code, analyse du modèle de dev sous garde-fous), ntfy, écarts,
+arrêt d'urgence, journal d'audit. Reste : essai complet (`hibou essai`) après mise à jour doc et dev, manuel PDF,
+captures (rapport du matin), note de version, puis publication sur demande de Jérémy. Palier 2 (0.22.0) ensuite.

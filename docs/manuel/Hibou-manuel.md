@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.20.0"
+version: "0.21.0"
 date: "13/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.20.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.21.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.20.0.tar.gz.sha256
-tar xzf hibou-0.20.0.tar.gz && cd hibou-0.20.0
+sha256sum -c hibou-0.21.0.tar.gz.sha256
+tar xzf hibou-0.21.0.tar.gz && cd hibou-0.21.0
 ./hibou autotest
 ```
 
@@ -776,6 +776,37 @@ l’alerte) ; Hibou rédige la procédure avec la ligne `alertes:` dans l’en-t
 notifications y mènent directement.
 
 ![Alerte sans procédure : le lien propose de la rédiger avec Hibou](../captures/0.14.0/docs-alerte.png)
+
+## Hibou de nuit
+
+Chaque nuit, dans une plage horaire (01:00-05:00 par défaut), forge **lit** l’infrastructure sans rien changer et publie au
+matin un rapport dans le dépôt `hibou/hibou-nuit` (ticket « Rapport du matin du … ») avec une notification ntfy.
+
+| Lu | Comment |
+| --- | --- |
+| Cluster Proxmox | nœuds, quorum, VM et conteneurs, stockages ; jeton en lecture seule (rôle PVEAuditor) |
+| Supervision | alertes actives de Prometheus |
+| Annuaire | joignable, date de fin du certificat |
+| Équipements déclarés | SSH (compte en lecture seule), SNMP v2c ou API en lecture |
+
+Le rapport commence par ce que Hibou a relevé lui-même (anomalies, changements depuis la nuit précédente, lectures en
+échec), puis l’analyse du modèle de dev : anomalies par gravité, écarts en clair, **actions proposées**, qu’une personne
+valide ; aucune n’est faite. Les lectures sont gardées dans le dépôt : l’historique des configurations de chaque équipement.
+
+Sur l’hôte de forge :
+
+```bash
+./hibou nuit activer                 # jeton Proxmox en lecture seule, plage 01:00-05:00
+./hibou nuit ajouter                 # nom, ssh/snmp/api, adresse, compte, commandes (secret au clavier)
+./hibou nuit plage 22:00-05:00       # autre plage horaire
+./hibou nuit essai                   # une passe tout de suite, rapport publié
+./hibou nuit arreter                 # arrêt d’urgence (aussi « hibou-nuit arreter » sur forge) ; « reprendre » relance
+```
+
+Pour un équipement SSH : crée un compte sans droits d’écriture et pose dessus la clé publique que l’installation affiche.
+Toute commande d’écriture est refusée avant l’envoi ; chaque lecture va au journal d’audit.
+
+![Rapport du matin : relevé de Hibou, puis analyse et actions proposées](../captures/0.21.0/nuit-rapport.png)
 
 ## Journal d’audit
 

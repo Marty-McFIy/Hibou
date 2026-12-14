@@ -3,6 +3,10 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.21.0 — 14/12/2026
+Détail et preuves : `docs/journal-corrections.md` (N102 et suivants). Hibou de nuit, palier 1.
+- **Hibou de nuit** : chaque nuit, lecture seule du cluster Proxmox, des alertes, de l’annuaire et des équipements déclarés (SSH, SNMP, API), historique des configurations, rapport du matin dans Forgejo et ntfy, arrêt d’urgence (N102, #68).
+
 ## 0.20.0 — 14/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N96 et suivants). Exploitation sûre.
 - **Mise à jour avec retour arrière automatique** : erreur en route ou contrôle final raté, la VM revient seule à l’instantané d’avant, compte rendu et ntfy (N96, #67).

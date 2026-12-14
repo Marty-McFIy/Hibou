@@ -353,7 +353,7 @@ administrateurs (groupe `Owners` de Forgejo) ; un autre compte voit « Accès r�
 | Maintenance | annoncer ou retirer la bannière du chat |
 
 La page ne touche jamais l’hôte. Elle signe chaque demande avec une clé gardée sur forge et la pose dans une file ; l’hôte
-vient la chercher toutes les 5 secondes, vérifie la signature, l’âge (15 minutes au plus) et la liste fermée des actions, lance
+vient la chercher toutes les 5 secondes, vérifie la signature, l’âge (15 minutes au plus, 6 h pour une mise à jour) et la liste fermée des actions, lance
 la commande et renvoie son compte rendu, affiché dans l’historique de la page. Mots de passe et CSV ne s’affichent nulle part ;
 chaque demande et son résultat vont au journal d’audit.
 
@@ -362,6 +362,16 @@ chaque demande et son résultat vont au journal d’audit.
 ```bash
 ./hibou admin-web activer       # « ./hibou admin-web desactiver » détache la page et efface la phrase
 ```
+
+**Plusieurs hôtes.** Quand forge, doc et dev sont sur des hôtes Proxmox différents, chaque hôte ne prend que ce qui le
+concerne : la mise à jour de la VM qu’il porte, et, pour l’hôte de forge, toutes les autres actions. « Mettre à jour tout »
+devient une demande par serveur (forge en dernier) : chaque hôte met à jour sa VM en même temps que les autres. À faire
+sur **chaque** hôte qui porte une VM de Hibou :
+
+1. y copier le même bundle (même version, mêmes `config.env` et `secrets.chiffre`) ;
+2. y lancer `./hibou admin-web activer`.
+
+Une mise à jour dont l’hôte n’a pas la page activée reste « en attente » dans l’historique.
 
 ![Page d’administration : actions et historique avec leurs comptes rendus](../captures/0.22.0/admin.png)
 

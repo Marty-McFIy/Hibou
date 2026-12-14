@@ -28,8 +28,34 @@ def chemin(etat, i):
     return os.path.join(D, etat, f"{i}.json")
 
 
+CONFIG = "/home/hibou/hibou-bundle/config.env"
+
+
+def roles_deployes():
+    """forge, puis doc et dev s'ils sont déployés (HIBOU_ROLES du bundle copié sur forge)."""
+    try:
+        m = re.search(r"^HIBOU_ROLES=(.*)$", open(CONFIG).read(), re.M)
+        r = [x for x in re.split(r"[^a-z]+", m.group(1)) if x in ("doc", "dev")] if m else ["doc", "dev"]
+    except OSError:
+        r = ["doc", "dev"]
+    return r + ["forge"]
+
+
+def role_de(action, params):
+    """Hôte qui exécute : celui de la VM mise à jour ; pour tout le reste, celui de forge."""
+    return params.get("role") if action == "mettre-a-jour" and params.get("role") in ("doc", "dev") else "forge"
+
+
 def deposer(qui, action, params):
-    i = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+    # « Mettre à jour tout » : une demande signée par serveur, tirée chacune par l'hôte de sa VM (trois hôtes en
+    # production, un seul sur un petit site : il les fait l'une après l'autre, forge en dernier).
+    if action == "mettre-a-jour" and params.get("role") == "tout":
+        return [deposer1(qui, action, {"role": r}, k) for k, r in enumerate(roles_deployes())][0]
+    return deposer1(qui, action, params)
+
+
+def deposer1(qui, action, params, k=0):
+    i = time.strftime("%Y%m%d-%H%M%S-") + f"{k:x}" + uuid.uuid4().hex[:5]
     demande = json.dumps({"id": i, "action": action, "params": params, "qui": qui, "t": int(time.time())}, ensure_ascii=False, sort_keys=True)
     sig = subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", os.path.join(D, "cle"), "-n", "hibou-admin"],
                          input=demande, capture_output=True, text=True, check=True).stdout
@@ -44,11 +70,19 @@ def deposer(qui, action, params):
     return i
 
 
-def prendre():
-    """Plus ancienne demande en attente → stdout (JSON), retirée de la file (son mot de passe ne reste pas sur forge)."""
+def prendre(roles=None):
+    """Plus ancienne demande en attente pour cet hôte → stdout (JSON), retirée de la file (son mot de passe ne reste pas
+    sur forge). roles : VM présentes sur l'hôte qui tire (« forge,doc ») ; absent : toutes (hôte d'avant la 0.22.0)."""
     for n in sorted(os.listdir(os.path.join(D, "file"))):
         p = os.path.join(D, "file", n)
         t = open(p).read()
+        if roles is not None:
+            try:
+                d = json.loads(json.loads(t)["demande"])
+                if role_de(d.get("action"), d.get("params") or {}) not in roles:
+                    continue
+            except (ValueError, KeyError, TypeError):
+                pass   # illisible : le premier hôte la prend et la refuse
         os.remove(p)
         v = chemin("vues", n[:-5])
         if os.path.exists(v):
@@ -210,6 +244,8 @@ rafraichir(); setInterval(rafraichir, 5000);
 </script></body></html>"""
 
 
+assert role_de("mettre-a-jour", {"role": "dev"}) == "dev" and role_de("diagnostic", {}) == "forge"
+assert role_de("mettre-a-jour", {"role": "forge"}) == "forge"
 assert sorted(a for _, _, _, l in SECTIONS for a in l) == sorted(actions.ACTIONS), "chaque action dans une section"
 
 
@@ -259,7 +295,7 @@ if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
     for x in ("file", "vues"):
         os.makedirs(os.path.join(D, x), mode=0o700, exist_ok=True)
     if sys.argv[1:2] == ["prendre"]:
-        sys.exit(prendre())
+        sys.exit(prendre(sys.argv[2].split(",") if len(sys.argv) > 2 else None))
     if sys.argv[1:2] == ["rendre"]:
         sys.exit(rendre(sys.argv[2], sys.argv[3]))
     ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True).stdout

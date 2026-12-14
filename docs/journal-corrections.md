@@ -2362,3 +2362,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   verbe précis (Ajouter, Importer, Mettre à jour…), contour rouge pour les actions sensibles ; demandes en liste repliable
   avec pastille d'état, compte rendu ouvert d'un clic. Couleurs de la charte, thème sombre et clair selon le système,
   lisible sur téléphone, aucune ressource externe. Liste fermée et vérifications inchangées.
+
+### N108 — « Mettre à jour tout » depuis la page d'administration sur plusieurs hôtes
+- Constat (relecture avant l'essai) : avec forge, doc et dev sur trois hôtes, la demande allait au premier hôte venu ;
+  celui de forge ne faisait pour doc et dev qu'une mise à jour de configuration (sans socle, images ni modèles).
+- Correction : chaque hôte tire seulement les demandes de ses VM (mise à jour du rôle qu'il porte ; le reste pour l'hôte
+  de forge) ; « tout » devient une demande signée par serveur déployé, forge en dernier ; une mise à jour peut attendre
+  jusqu'à 6 h dans la file (un seul hôte les fait l'une après l'autre). Manuel : page à activer sur chaque hôte, même bundle.

@@ -12079,17 +12079,22 @@ U
     tirer)
       [[ -s /etc/hibou/admin-phrase && -s /etc/hibou/admin-page.signataires ]] || erreur "Page non activée sur cet hôte." "hibou admin-web activer"
       local t j dem sig id action statut sortie args entree f
+      local r v mes
       while sleep 5; do
+        # Ne tirer que les demandes de cet hôte : mise à jour d’une VM qu’il porte ; le reste, s’il porte forge.
+        mes=""; for r in forge doc dev; do v="HIBOU_VMID_${r^^}"; [[ -n "${!v:-}" ]] && qm status "${!v}" >/dev/null 2>&1 && mes+="${mes:+,}$r"; done
+        [[ -n "$mes" ]] || continue
         t=$(timeout 30 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts \
-              "hibou@$HIBOU_IP_FORGE" 'sudo python3 -I /usr/local/lib/hibou/admin/page.py prendre' 2>/dev/null) || continue
+              "hibou@$HIBOU_IP_FORGE" "sudo python3 -I /usr/local/lib/hibou/admin/page.py prendre $mes" 2>/dev/null) || continue
         [[ -n "$t" ]] || continue
         dem=$(jq -r .demande <<< "$t" 2>/dev/null) || continue; sig=$(jq -r .signature <<< "$t"); id=$(jq -r .id <<< "$dem" 2>/dev/null) || continue
         [[ "$id" =~ ^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$ ]] || continue
         f=$(mktemp); printf '%s' "$sig" > "$f"
         if ! printf '%s' "$dem" | ssh-keygen -q -Y verify -f /etc/hibou/admin-page.signataires -I hibou-admin -n hibou-admin -s "$f" >/dev/null 2>&1; then
           statut=refusé; sortie="Signature invalide : demande ignorée."
-        elif (( $(date +%s) - $(jq -r '.t // 0' <<< "$dem") > 900 )); then
-          statut=refusé; sortie="Demande de plus de 15 minutes : ignorée (à refaire)."
+        elif (( $(date +%s) - $(jq -r '.t // 0' <<< "$dem") > $([[ "$(jq -r .action <<< "$dem")" == mettre-a-jour ]] && echo 21600 || echo 900) )); then
+          # Mise à jour : jusqu’à 6 h (« tout » sur un seul hôte attend la fin des serveurs précédents).
+          statut=refusé; sortie="Demande trop ancienne : ignorée (à refaire)."
         else
           # Liste fermée revérifiée ici, par le même actions.py, lu dans le bundle de l’hôte (pas celui de forge).
           j=$(HIBOU_DEMANDE="$dem" python3 -I - "$b/amorces/admin" <<'PY' 2>/dev/null || true

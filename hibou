@@ -1349,6 +1349,25 @@ def servir():
 
     renfort = conf.get("renfort")
     en_renfort = [0]   # demandes parties sur dev depuis ce serveur : une seule à la fois
+    trop_longues = {}  # conversations qui ont dépassé une fois le contexte de dev : elles restent sur doc
+
+    def tient_sur_dev(req, corps, d):
+        """Prompt entier (historique, extraits, consignes, outils : tout le corps, 1 token pour 3 caractères, prudent en français)
+        + plafond de réponse de dev + 10 % de marge, dans le contexte de dev. Une conversation qui a dépassé reste sur doc."""
+        conv = req.headers.get("X-OpenWebUI-Chat-Id", "")
+        if conv and conv in trop_longues:
+            return False
+        c = renfort["contexte"]
+        plafond = 32768 if c >= 131072 else c // 4
+        sortie = min(int(d.get("max_tokens") or d.get("max_completion_tokens") or plafond), plafond)
+        if len(corps) // 3 + sortie <= c * 0.9:
+            return True
+        if conv:
+            trop_longues[conv] = time.time()
+            if len(trop_longues) > 5000:   # borne : les plus anciennes sont oubliées
+                for k in sorted(trop_longues, key=trop_longues.get)[:1000]:
+                    trop_longues.pop(k, None)
+        return False
 
     def avec_image(d):
         return any(isinstance(m.get("content"), list) and any(isinstance(x, dict) and x.get("type") in ("image_url", "input_image")
@@ -1362,7 +1381,7 @@ def servir():
         except ValueError:
             return None
         if not isinstance(d, dict) or d.get("model") != renfort["modele"] or en_renfort[0] or avec_image(d) \
-                or len(corps) // 3 > renfort["contexte"] * 0.8:
+                or not tient_sur_dev(req, corps, d):
             if isinstance(d, dict) and d.get("model") == renfort["modele"]:
                 mesures.ajouter("hibou_llm_routage_total", 1, modele=renfort["modele"], vers="doc")
             return None

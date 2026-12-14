@@ -2489,3 +2489,17 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Pourquoi il a échappé : sur le banc, l'autotest s'arrêtait plus tôt sur la conversion des anciens paliers, faussée par
   un réglage déjà chargé ; la suite n'était pas lue. Le contrôle des anciens paliers se fait désormais hors de tout réglage.
 - Procédure : la CI GitHub de la branche doit être verte avant chaque publication.
+
+### N124 — « Searched knowledge » en anglais dans le chat
+- Constat : l'indicateur de recherche du chat restait en anglais (« Searched knowledge »), comme une dizaine de textes
+  voisins : la langue fr-FR d'Open WebUI les laisse vides et l'interface retombe sur l'anglais.
+- Correction : `amorces/open-webui/traduction-fr.json` donne leur traduction ; le morceau fr-FR réécrit au tutoiement (N20)
+  remplit aussi ces textes vides. Texte absent d'une version : laissé tel quel.
+- Preuve : après mise à jour de forge, le chat affiche « Documentation consultée » (capture `chat-sources` refaite).
+
+### N125 — Tableau « Qualité » vide malgré des votes
+- Constat : avec des votes 👍/👎 dans le chat, le tableau Grafana « Qualité » restait vide.
+- Cause : une réponse sans source est enregistrée avec `sources = null` ; la lecture des votes s'arrêtait sur cette valeur
+  et le fichier de métriques n'était jamais réécrit.
+- Correction : `null` vaut une liste vide.
+- Preuve : sur le banc, 48 votes répartis sur deux semaines donnent 117 séries `hibou_avis*` et le tableau se remplit.

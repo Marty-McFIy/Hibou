@@ -5952,11 +5952,12 @@ EOF
 }
 
 tutoiement_owui() {  # $1 bundle. N20 : textes français d’Open WebUI au tutoiement (morceau fr-FR réécrit, monté à sa place)
-  local t="$1/amorces/open-webui/tutoiement-fr.json" d=/srv/hibou/owui-fr r
+  local t="$1/amorces/open-webui/tutoiement-fr.json" tr="$1/amorces/open-webui/traduction-fr.json" d=/srv/hibou/owui-fr r
   install -d "$d"; rm -f "$d/chemin"
   [[ -f "$t" ]] || return 0
+  [[ -f "$tr" ]] || tr=/dev/null
   # shortcut: dépend de l’organisation du build d’Open WebUI 0.13 (chargeur des langues, littéraux JS). Texte inconnu : laissé tel quel.
-  r=$(docker run --rm -i --network none --entrypoint python3 -v "$t:/t.json:ro" -v "$d:/o" "${IMAGES[open-webui]}" - <<'PY'
+  r=$(docker run --rm -i --network none --entrypoint python3 -v "$t:/t.json:ro" -v "$tr:/tr.json:ro" -v "$d:/o" "${IMAGES[open-webui]}" - <<'PY'
 import glob, json, re
 racine = "/app/build/_app/immutable/chunks/"
 nom = None
@@ -5971,6 +5972,12 @@ for a, b in json.load(open("/t.json", encoding="utf-8")).items():
     for f, g in ((json.dumps(a, ensure_ascii=False), json.dumps(b, ensure_ascii=False)),
                  ("'" + a.replace("\\", "\\\\").replace("'", "\\'") + "'", "'" + b.replace("\\", "\\\\").replace("'", "\\'") + "'")):
         if f in s: s = s.replace(f, g); n += 1; break
+# N124 : textes laissés vides dans la langue fr-FR (l'interface affichait l'anglais, « Searched knowledge ») : traduits.
+try: manquants = json.load(open("/tr.json", encoding="utf-8"))
+except ValueError: manquants = {}
+for a, b in manquants.items():
+    f = json.dumps(a, ensure_ascii=False) + ':""'
+    if f in s: s = s.replace(f, json.dumps(a, ensure_ascii=False) + ":" + json.dumps(b, ensure_ascii=False)); n += 1
 open("/o/" + nom, "w", encoding="utf-8").write(s)
 open("/o/chemin", "w").write(nom)
 print(n)
@@ -6389,7 +6396,7 @@ for periode, jours in (("7j", 7), ("30j", 30)) if c else ():
         # 0.20.0 (#23) : par base de connaissances citée, et pages citées dans les 👎 (noms de fichiers, jamais de question).
         try:
             ligne = c.execute("SELECT sources FROM chat_message WHERE id = ?", (meta.get("message_id") or "",)).fetchone()
-            srcs = json.loads((ligne or ["[]"])[0] or "[]")
+            srcs = json.loads((ligne or ["[]"])[0] or "[]") or []   # N125 : « null » en base (réponse sans source)
         except (sqlite3.Error, ValueError, TypeError):
             srcs = []
         vus = {etiquette((x.get("source") or {}).get("name")) for x in srcs if isinstance(x, dict)} or {"sans base"}

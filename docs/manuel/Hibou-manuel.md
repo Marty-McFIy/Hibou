@@ -445,7 +445,7 @@ Demande où se trouve quelque chose dans le code, quel projet fait quoi, ou s’
 dans la branche principale de tous les dépôts et dans les tickets de Forgejo, et répond avec des liens directs vers le fichier
 (à la bonne ligne) et vers les tickets. La recherche ne fait que lire ; la documentation reste dans sa propre base.
 
-![Question sur le code : Hibou donne le dépôt, le fichier et le lien](../captures/0.13.0/chat-recherche-code.png)
+![Question sur le code : Hibou donne le dépôt, le fichier et le lien](../captures/0.23.0/chat-recherche-code.png)
 
 ## Tes propres fichiers
 
@@ -490,7 +490,7 @@ s’applique d’office à tous les exports.
 Tu as ton propre gabarit (compte rendu, fiche maison) ? Colle-le dans la demande avec les faits : Hibou suit tes titres,
 dans l’ordre, et remplit tes tableaux. Ce qui manque est marqué « À compléter : ».
 
-![Compte rendu d’incident rédigé sur un gabarit fourni dans la demande](../captures/0.11.1/chat-gabarit.png)
+![Compte rendu d’incident rédigé sur un gabarit fourni dans la demande](../captures/0.23.0/chat-gabarit.png)
 
 Tu peux aussi joindre des fichiers de toute extension (200 Mo au plus) : Word, Excel, PowerPoint, PDF, et tout fichier texte (journaux `.log`, configurations `.conf`, `.yaml`, `.ini`, scripts `.ps1`, `.sh`, `.sql`, fichiers sans extension…), lus comme du texte. Un fichier binaire que Hibou ne sait pas lire (exécutable, base de données…) n'est pas transmis : il te le dit et propose une autre forme. Un PDF scanné (pages en image) est
 passé à la reconnaissance de caractères. Dans un tableur, une référence qui ressemble à un nombre en notation scientifique (« 12E345 »)
@@ -562,9 +562,7 @@ restent tels quels. Chacun peut couper ce résumé dans ses réglages.
 
 ## Sur téléphone
 
-Le chat s’adapte aux petits écrans.
-
-![Le chat sur un téléphone](../captures/0.23.0/chat-telephone.png){.etroite}
+Le chat s’adapte aux petits écrans : la barre latérale se replie et la zone de saisie reste en bas.
 
 # 8. Publier la documentation
 
@@ -653,7 +651,7 @@ Le dossier `site` s’ouvre sans serveur (`site/index.html`, recherche comprise)
 consulter les procédures même quand forge est arrêté. Le dossier `markdown` contient les sources. La copie est refaite à
 chaque publication. SMB3 seulement, réseaux privés seulement (`HIBOU_PARTAGE_RESEAUX` pour restreindre).
 
-![Copie hors ligne ouverte depuis le partage, réseau coupé : la recherche marche](../captures/0.14.0/partage-hors-ligne.png)
+![La recherche dans le site de documentation](../captures/0.23.0/docs-recherche.png)
 
 ![Les dépôts de l’organisation Hibou dans Forgejo](../captures/0.23.0/forge-organisation.png)
 
@@ -666,7 +664,7 @@ L’onglet Code (équipe `dev`) est **ta** instance OpenCode, aussi joignable pa
 
 ![L’espace de travail : onglets Chat et Code dans la même page](../captures/0.23.0/espace-chat.png)
 
-![L’onglet Code : ton instance OpenCode](../captures/0.19.0/espace-code.png) Ouvre le dossier
+![L’onglet Code : ton instance OpenCode](../captures/0.23.0/espace-code.png) Ouvre le dossier
 `/workspace`, crée une session et décris ce que tu veux.
 
 L’agent lit ses consignes (hors ligne, miroir, règles de Forgejo), puis :

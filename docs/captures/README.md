@@ -5,7 +5,7 @@ Chaque dossier porte la version de Hibou avec laquelle les captures ont été pr
 
 ## Démonstration
 
-![Une question dans le chat, la réponse sourcée qui s’écrit, puis les boutons d’export](0.11.0/demo-chat.webp)
+![Une question dans le chat, la réponse sourcée qui s’écrit, puis les boutons d’export](0.23.0/demo-chat.webp)
 
 ## Chat (Open WebUI)
 
@@ -16,20 +16,18 @@ Chaque dossier porte la version de Hibou avec laquelle les captures ont été pr
 | Réponse sourcée sur la documentation | [0.23.0/chat-sources.png](0.23.0/chat-sources.png) |
 | Réponse appuyée sur les guides de sécurité | [0.23.0/chat-securite.png](0.23.0/chat-securite.png) |
 | Procédure sur son gabarit, boutons d’export | [0.23.0/chat-procedure.png](0.23.0/chat-procedure.png) |
-| Compte rendu sur un gabarit fourni dans la demande | [0.11.1/chat-gabarit.png](0.11.1/chat-gabarit.png) |
+| Compte rendu sur un gabarit fourni dans la demande | [0.23.0/chat-gabarit.png](0.23.0/chat-gabarit.png) |
 | Schéma Mermaid | [0.23.0/chat-schema.png](0.23.0/chat-schema.png) |
 | Sources : lien vers la section utilisée | [0.23.0/chat-sources.png](0.23.0/chat-sources.png) |
 | Bouton Traduire : traduction sous la réponse | [0.23.0/chat-traduire.png](0.23.0/chat-traduire.png) |
 | Page d’alerte sans procédure (rédiger avec Hibou) | [0.23.0/docs-alerte.png](0.23.0/docs-alerte.png) |
-| Copie hors ligne du partage réseau, recherche | [0.14.0/partage-hors-ligne.png](0.14.0/partage-hors-ligne.png) |
+| Recherche dans le site de documentation | [0.23.0/docs-recherche.png](0.23.0/docs-recherche.png) |
 | « Hibou · Code » : fonction et ses tests | [0.23.0/chat-code.png](0.23.0/chat-code.png) |
-| Sur un téléphone | [0.23.0/chat-telephone.png](0.23.0/chat-telephone.png) |
 
 ## Forge et documentation
 
 | Écran | Capture |
 | --- | --- |
-| Accueil sur un téléphone | [0.23.0/accueil-telephone.png](0.23.0/accueil-telephone.png) |
 | Page d’accueil des services | [0.23.0/accueil.png](0.23.0/accueil.png) |
 | Accueil, section « Pour toi » | [0.23.0/accueil-pour-toi.png](0.23.0/accueil-pour-toi.png) |
 | Dépôts de l’organisation | [0.23.0/forge-organisation.png](0.23.0/forge-organisation.png) |
@@ -51,7 +49,7 @@ Chaque dossier porte la version de Hibou avec laquelle les captures ont été pr
 | Grafana, Dev : CI, PR en attente, analyses par dépôt | [0.23.0/supervision-dev.png](0.23.0/supervision-dev.png) |
 | Grafana, évaluation des modèles | [0.23.0/supervision-eval.png](0.23.0/supervision-eval.png) |
 | Espace de travail, onglet Chat | [0.23.0/espace-chat.png](0.23.0/espace-chat.png) |
-| Espace de travail, onglet Code | [0.19.0/espace-code.png](0.19.0/espace-code.png) |
+| Espace de travail, onglet Code | [0.23.0/espace-code.png](0.23.0/espace-code.png) |
 | Connaissances personnelles | [0.23.0/chat-connaissances.png](0.23.0/chat-connaissances.png) |
 | Page réservée à une équipe | [0.23.0/docs-page-reservee.png](0.23.0/docs-page-reservee.png) |
 | Paquets du miroir dans Forgejo | [0.23.0/forge-paquets.png](0.23.0/forge-paquets.png) |

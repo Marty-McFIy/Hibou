@@ -6270,6 +6270,10 @@ tableau_llm() {
     + [{type: "timeseries", title: "Tokens générés par heure, par personne (tous serveurs)", datasource: $ds, gridPos: {x: 0, y: 56, w: 24, h: 8},
        targets: [{expr: "sum by (utilisateur) (increase(hibou_llm_tokens_generes_total[1h]))", legendFormat: "{{utilisateur}}", refId: "A"}],
        fieldConfig: {defaults: {unit: "short", color: {mode: "palette-classic-by-name"}, custom: {drawStyle: "bars", fillOpacity: 60}}}}]
+    # 0.22.0 : renfort, demandes « Hibou » servies par dev quand il est libre.
+    + [{type: "timeseries", title: "Demandes « Hibou » par serveur (renfort de dev)", datasource: $ds, gridPos: {x: 0, y: 64, w: 24, h: 8},
+       targets: [{expr: "sum by (vers) (increase(hibou_llm_routage_total[1h]))", legendFormat: "servies par {{vers}}", refId: "A"}],
+       fieldConfig: {defaults: {unit: "short", color: {mode: "palette-classic-by-name"}, custom: {drawStyle: "bars", fillOpacity: 60}}}}]
     ) | to_entries | map(.value + {id: (.key + 1)})
   }'
 }

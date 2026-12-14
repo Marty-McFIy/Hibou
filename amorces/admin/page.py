@@ -121,8 +121,8 @@ async function rafraichir() {{
   h.querySelectorAll('tr:not(:first-child)').forEach(x => x.remove());
   for (const d of l) {{
     const tr = h.insertRow(); const c = s => {{ const td = tr.insertCell(); td.textContent = s; return td; }};
-    c(new Date(d.t * 1000).toLocaleString('fr-FR')); c(d.qui);
-    c(d.action + ' ' + Object.entries(d.params || {{}}).map(([k, v]) => k + '=' + v).join(' '));
+    c(d.t ? new Date(d.t * 1000).toLocaleString('fr-FR') : '—'); c(d.qui || '—');
+    c((d.action || '(demande illisible)') + ' ' + Object.entries(d.params || {{}}).map(([k, v]) => k + '=' + v).join(' '));
     const e = c(d.statut); e.className = d.statut === 'réussi' ? 'r' : (d.statut === 'échec' || d.statut === 'refusé') ? 'e' : '';
     const td = tr.insertCell(); if (d.compte_rendu) {{ const p = document.createElement('pre'); p.textContent = d.compte_rendu; td.appendChild(p); }}
   }}

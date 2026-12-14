@@ -3,7 +3,7 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## 0.20.0 — en cours
+## 0.20.0 — 14/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N96 et suivants). Exploitation sûre.
 - **Mise à jour avec retour arrière automatique** : erreur en route ou contrôle final raté, la VM revient seule à l’instantané d’avant, compte rendu et ntfy (N96, #67).
 - **Secrets renouvelés en une commande** partout, copies du bundle des autres nœuds et sauvegarde hors cluster comprises, avec compte rendu (N97, #61).

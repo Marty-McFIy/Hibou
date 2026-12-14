@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.19.0"
+VERSION_HIBOU="0.20.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -276,6 +276,7 @@ else
 fi
 
 symbole() {
+  [[ -z "${HIBOU_ADMIN_WEB:-}" ]] || return 0   # compte rendu de la page d’administration : pas de hibou en tête
   local l1='                  , _ ,'
   local l3="                /'\` ' \`'\\"
   local l4="                |'''''''|"

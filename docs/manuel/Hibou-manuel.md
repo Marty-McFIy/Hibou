@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.19.0"
+version: "0.20.0"
 date: "13/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.19.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.20.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.19.0.tar.gz.sha256
-tar xzf hibou-0.19.0.tar.gz && cd hibou-0.19.0
+sha256sum -c hibou-0.20.0.tar.gz.sha256
+tar xzf hibou-0.20.0.tar.gz && cd hibou-0.20.0
 ./hibou autotest
 ```
 
@@ -337,6 +337,33 @@ ajoute-la aussi avec `hibou comptes`.
 | Grafana | par Forgejo | administration pour `Owners`, lecture pour les autres |
 | Proxmox | domaine OpenID `forgejo` | l’administrateur Hibou est administrateur Proxmox |
 | API des modèles | clé personnelle | rang de priorité de la personne |
+
+## Page d’administration
+
+`https://accueil.<domaine>/admin/` : tout ce qui se fait d’habitude sur l’hôte Proxmox, depuis le navigateur. Réservée aux
+administrateurs (groupe `Owners` de Forgejo) ; un autre compte voit « Accès réservé ».
+
+| Action | Ce qu’elle lance |
+| --- | --- |
+| Personnes | ajouter (mot de passe initial), importer un CSV, changer les équipes ou la priorité, nouvelle clé, retirer |
+| Composants | choisir les composants installés, forge mise à jour |
+| Mettre à jour | forge, doc, dev ou tout, avec instantané et retour automatique |
+| Diagnostic, essai | `hibou diagnostic`, `hibou essai` |
+| Renouveler les secrets | `hibou renouveler-secrets` |
+| Maintenance | annoncer ou retirer la bannière du chat |
+
+La page ne touche jamais l’hôte. Elle signe chaque demande avec une clé gardée sur forge et la pose dans une file ; l’hôte
+vient la chercher toutes les 5 secondes, vérifie la signature, l’âge (15 minutes au plus) et la liste fermée des actions, lance
+la commande et renvoie son compte rendu, affiché dans l’historique de la page. Mots de passe et CSV ne s’affichent nulle part ;
+chaque demande et son résultat vont au journal d’audit.
+
+À activer une fois, sur l’hôte de forge (la phrase du bundle y est alors gardée, lisible par root seul) :
+
+```bash
+./hibou admin-web activer       # « ./hibou admin-web desactiver » détache la page et efface la phrase
+```
+
+![Page d’administration : actions et historique avec leurs comptes rendus](../captures/0.20.0/admin.png)
 
 ## File de priorité
 
@@ -612,6 +639,11 @@ test qui passe et la CI : `python`, `node`, `go`, `java` (Maven, JUnit 5) ou `do
 complétion en ligne par Hibou · Code. Dans le terminal, `/remote` reprend la conversation en cours dans la page web de ton
 espace, sur le même dépôt.
 
+**Hibou · Code dans le terminal.** Même thème que la page web, consignes en français : lance `hibou-code` dans ton projet,
+le hibou et le slogan s’affichent, puis OpenCode (`opencode` marche aussi). Ses menus restent ceux d’OpenCode, en anglais.
+
+![Le terminal du poste : hibou-code, puis OpenCode aux couleurs de Hibou](../captures/0.20.0/terminal-hibou-code.png)
+
 ## Confier un ticket à l’agent
 
 Sans ouvrir OpenCode : pose l’étiquette **`hibou`** sur un ticket. Dans les 2 minutes, l’agent le prend
@@ -701,7 +733,8 @@ Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 **Qualité des réponses.** Sous chaque réponse du chat, 👍 ou 👎 (avec une raison au choix) : Hibou relève ces avis toutes
 les 15 minutes, par modèle, sans le texte, le commentaire ni le nom de la personne. Le détail reste dans Open WebUI
 (Administration → Évaluations), pour les administrateurs. Plus de 30 % de 👎 sur une semaine (10 avis au moins) déclenche
-une alerte, et une page de `hibou-docs` citée dans deux réponses notées 👎 en 30 jours rejoint le ticket « Pages à revoir ».
+une alerte, et une page de `hibou-docs` citée dans deux réponses notées 👎 en 30 jours rejoint le ticket « Pages à revoir ». Le tableau montre aussi la part de 👍 par base de connaissances citée et les pages citées
+dans des réponses notées 👎 sur 30 jours : ce qu’il faut compléter en premier.
 
 **Usage par équipe.** Toutes les heures, Hibou compte par équipe Forgejo (doc, dev…) les questions posées au chat, le temps
 de calcul des cartes pour leurs réponses, les documents publiés (bouton « Publier », une fois fusionnés) et les pull requests
@@ -846,8 +879,11 @@ Un seul jeu précédent est gardé ; la mise à jour suivante remettrait les mod
 
 Chaque `mettre-a-jour` commence par un **instantané** Proxmox de la VM, nommé `hibou-avant-maj` : disque seul (une VM à cartes
 passées n’accepte pas l’état mémoire), système de fichiers figé par l’agent invité, VM en marche, quelques secondes. À la fin,
-un **contrôle** vérifie que tous les conteneurs tournent et que Forgejo (forge) ou l’API des modèles (doc, dev) répondent ;
-sinon, le script le dit.
+un **contrôle** vérifie que tous les conteneurs tournent et que Forgejo (forge) ou l’API des modèles (doc, dev) répondent.
+
+**Retour automatique.** Si la mise à jour s’arrête sur une erreur ou si le contrôle échoue, la VM revient seule à
+l’instantané et redémarre ; le compte rendu est écrit dans `/var/log/hibou/maj-<rôle>-<date>.txt` et une notification part
+sur ntfy. `HIBOU_RETOUR_AUTO=non` garde la VM en l’état pour chercher la cause.
 
 Si la mise à jour a mal tourné, sur l’hôte Proxmox de la VM :
 
@@ -943,7 +979,8 @@ git clone /tmp/recup/repos/hibou/<dépôt>.git /tmp/recup/clone
   personnelles dans `/root/hibou-acces.txt` sur forge, à remettre puis effacer.
 - **Un secret a pu être vu** (essai, capture, journal) : `./hibou renouveler-secrets` sur l’hôte de forge. Nouvelles
   clés d’API, nouveaux jetons des comptes de service (anciens révoqués), nouvelles applications de connexion, nouveau
-  secret de webhook. Restent à changer à la main : mots de passe des personnes et de l’administrateur, phrase du bundle.
+  secret de webhook, partout (forge, doc, dev, copies du bundle des autres nœuds, sauvegarde hors cluster) ; compte rendu
+  dans `/var/log/hibou/secrets-<date>.txt`. Restent à changer à la main : mots de passe des personnes et de l’administrateur, phrase du bundle.
 - **Comptes** : double authentification de l’administrateur Forgejo ; branche `main` protégée partout, y compris pour
   les administrateurs.
 - **Versions figées** : `versions.lock` fixe chaque image, modèle et paquet ; `verifier` contrôle toutes les empreintes.
@@ -1008,6 +1045,11 @@ Hibou rapatrie l’instantané et contrôle ses empreintes, remet la configurati
 avec la même phrase ; l’ancienne est gardée en `*.avant-reconstruction`), installe forge (30 à 45 min), y reprend Forgejo
 (base remise depuis le SQL du dump, dépôts, pièces jointes, paquets) et le chat (conversations, fichiers, index), puis réaligne
 forge sur le bundle. Ensuite, si elles sont perdues aussi : `hibou installer doc` et `hibou installer dev` sur leurs hôtes.
+**Essai mensuel de reprise.** Le troisième dimanche du mois à 5 h, l’hôte de forge rapatrie la dernière sauvegarde hors
+cluster comme le ferait `reconstruire`, sans rien installer : empreintes, copie de Forgejo (base, dépôts), base du chat,
+configuration. Résultat dans la supervision (alerte si échec) et au dossier de conformité ; `./hibou essai-reprise` le lance
+tout de suite.
+
 Bundle sans réglage PBS (disque jamais mis à jour) : `HIBOU_PBS_CLE_FICHIER=<clé sauvegardée> ./hibou hors-cluster` d’abord.
 
 **Récupérer à la main** depuis le PBS (sur n’importe quelle machine qui a `proxmox-backup-client` et la clé) :
@@ -1076,6 +1118,9 @@ le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable 
 | `hibou evaluer <doc\|dev\|tout>` | forge | note les modèles, met à jour Grafana |
 | `hibou revenir-modeles <doc\|dev>` | hôte Proxmox | remet les modèles d’avant le dernier changement |
 | `hibou renouveler-secrets` | hôte de forge | nouvelles clés, jetons et secrets de connexion |
+| `hibou admin-web activer` | hôte de forge | relie la page d’administration à l’hôte |
+| `hibou composants [liste]` | hôte de forge | composants installés, forge mise à jour |
+| `hibou essai-reprise` | hôte de forge | essai de reprise depuis la sauvegarde hors cluster |
 | `hibou certificats` | forge | contrôle et répare les certificats internes (lancé seul à chaque démarrage) |
 | `hibou miroir` | forge | republie le miroir dans Forgejo |
 | `hibou maintenance [annoncer [message] \| retirer]` | hôte Proxmox ou forge | bannière dans le chat et notification ntfy (annonce d’office pendant `mettre-a-jour`) |

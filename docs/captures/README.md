@@ -52,3 +52,5 @@ l’écran a changé : la liste ci-dessous donne la plus récente de chaque écr
 | Page réservée à une équipe | [0.19.0/docs-page-reservee.png](0.19.0/docs-page-reservee.png) |
 | Paquets du miroir dans Forgejo | [0.19.0/forge-paquets.png](0.19.0/forge-paquets.png) |
 | PR Java, CI hors ligne | [0.19.0/forge-pr-java.png](0.19.0/forge-pr-java.png) |
+| Page d’administration | [0.20.0/admin.png](0.20.0/admin.png) |
+| Terminal du poste, hibou-code | [0.20.0/terminal-hibou-code.png](0.20.0/terminal-hibou-code.png) |

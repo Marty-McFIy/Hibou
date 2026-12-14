@@ -2379,3 +2379,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Verrou du bundle local à l'hôte quand le bundle est en lecture seule ; page d'administration : signature du bundle
   contrôlée avant chaque demande, service lancé depuis le bundle (suit la bascule). Paquet NFS ajouté aux paquets
   Proxmox du bundle.
+
+### N110 — Développer en Rust et avec Gradle
+- Demande du propriétaire : développer en Java et en Rust. Java était couvert (JDK, Maven, modèle `java`) ; manquaient
+  la chaîne Rust et Gradle.
+- Image de l'agent et de la CI : rustc et cargo (archive officielle, empreinte vérifiée), gcc pour l'édition de liens,
+  Gradle (distribution officielle, empreinte vérifiée) avec un script d'init qui remplace tous les dépôts (projet,
+  greffons, buildscript) par le miroir Maven de forge, adresse et jeton lus dans les réglages Maven déjà en place.
+- Modèles `rust` (cargo, un test) et `java-gradle` (JUnit 5) ; `forgejo-nouveau-depot … rust|java-gradle` ; CI :
+  `cargo test` et `gradle test` ; JUnit et son lanceur ajoutés d'office au miroir Maven.

@@ -47,6 +47,8 @@ PAQUETS_NUIT="snmp"
 # Hôtes Proxmox : plus de pilote NVIDIA, les cartes partent entières dans les VM (vfio-pci).
 PAQUETS_PVE="prometheus-node-exporter smartmontools ethtool zstd jq rsync nfs-kernel-server"
 SMARTCTL_EXPORTER="0.14.0"         # absent de Debian 13 : binaire officiel pris sur GitHub
+RUST_VERSION="1.92.0"              # 0.22.0 : rustc et cargo de l’agent et de la CI (archive officielle, empreinte vérifiée)
+GRADLE_VERSION="9.2.1"             # 0.22.0 : Gradle (distribution officielle, empreinte vérifiée), dépôts par le miroir Maven
 GITLEAKS="8.30.1"                  # 0.13.0 : secrets oubliés dans le code (CI et agent), binaire officiel, empreinte vérifiée
 OSV_SCANNER="2.7.1"                # 0.13.0 : dépendances à failles connues, hors ligne avec la base OSV du bundle
 OSV_ECOSYSTEMES="PyPI npm Go Maven NuGet crates.io"  # bases OSV embarquées, rafraîchies à chaque préparation
@@ -2019,9 +2021,42 @@ telecharger() {
   ( cd "$CTX" && f=$(basename "${sg%% *}") && curl -fsSL --retry 3 -o "$f" "${sg%% *}" && echo "${sg##* }  $f" | sha256sum -c --quiet ) \
     || erreur "Semgrep $SEMGREP non téléchargé, ou empreinte invalide." "Vérifie l’accès à pypi.org, puis relance : HIBOU_PARTIES=images ./hibou telecharger …"
   local sgw; sgw=$(basename "${sg%% *}")
+  # 0.22.0 : Rust (archive de static.rust-lang.org) et Gradle (services.gradle.org), empreintes officielles vérifiées.
+  local ru="rust-$RUST_VERSION-x86_64-unknown-linux-gnu.tar.xz" gr="gradle-$GRADLE_VERSION-bin.zip"
+  ( cd "$CTX" && curl -fsSLO --retry 3 "https://static.rust-lang.org/dist/$ru" \
+      && curl -fsSL --retry 3 "https://static.rust-lang.org/dist/$ru.sha256" | sha256sum -c --quiet \
+      && curl -fsSLO --retry 3 "https://services.gradle.org/distributions/$gr" \
+      && echo "$(curl -fsSL --retry 3 "https://services.gradle.org/distributions/$gr.sha256")  $gr" | sha256sum -c --quiet ) \
+    || erreur "Rust $RUST_VERSION ou Gradle $GRADLE_VERSION non téléchargé, ou empreinte invalide." "Vérifie l’accès à static.rust-lang.org et services.gradle.org, puis relance : HIBOU_PARTIES=images ./hibou telecharger …"
+  # Gradle : tous les dépôts remplacés par le miroir Maven de forge, lu dans les réglages Maven déjà en place
+  # (~/.m2/settings.xml ou /etc/maven/settings.xml : adresse et jeton). Aucun dépôt d’Internet n’est tenté.
+  cat > "$CTX/hibou.gradle" <<'GR'
+// Hibou : Gradle passe par le miroir Maven de forge (réseau isolé d'Internet).
+def f = [new File(System.getProperty("user.home"), ".m2/settings.xml"), new File("/etc/maven/settings.xml")].find { it.isFile() }
+if (f != null) {
+    def x = new groovy.xml.XmlSlurper().parse(f)
+    def adresse = x.mirrors.mirror[0].url.text()
+    def compte = x.servers.server.find { it.id.text() == x.mirrors.mirror[0].id.text() }
+    def u = compte?.username?.text(), m = compte?.password?.text()
+    def hibou = { RepositoryHandler r ->
+        r.all { ArtifactRepository d -> if (!(d instanceof MavenArtifactRepository) || d.url.toString() != adresse) { r.remove(d) } }
+        r.maven { MavenArtifactRepository d -> d.url = adresse; if (u) { d.credentials { c -> c.username = u; c.password = m } } }
+    }
+    beforeSettings { st -> hibou(st.pluginManagement.repositories); hibou(st.dependencyResolutionManagement.repositories) }
+    allprojects { p -> hibou(p.buildscript.repositories); hibou(p.repositories) }
+}
+GR
   cat > "$CTX/Dockerfile" <<EOF
 FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go default-jdk-headless maven && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go default-jdk-headless maven gcc libc6-dev unzip && rm -rf /var/lib/apt/lists/*
+# 0.22.0 : Rust (rustc, cargo ; crates par le registre Cargo de forge) et Gradle (miroir Maven de forge, script d’init).
+COPY $ru $gr hibou.gradle /tmp/
+RUN cd /tmp && tar xJf $ru && ./rust-$RUST_VERSION-x86_64-unknown-linux-gnu/install.sh --prefix=/usr/local \\
+      --components=rustc,cargo,rust-std-x86_64-unknown-linux-gnu --disable-ldconfig >/dev/null \\
+    && rm -rf /tmp/rust-* \\
+    && unzip -q /tmp/$gr -d /opt && ln -s /opt/gradle-$GRADLE_VERSION /opt/gradle && ln -s /opt/gradle/bin/gradle /usr/local/bin/gradle \\
+    && mkdir -p /opt/gradle/init.d && mv /tmp/hibou.gradle /opt/gradle/init.d/ && rm -f /tmp/$gr
+ENV GRADLE_OPTS="-Dorg.gradle.daemon=false" CARGO_NET_OFFLINE=false
 # 0.19.0 (#64) : .NET 8 (dépôt de Microsoft pour Debian 12), pour les projets C# ; paquets par le miroir NuGet de forge.
 RUN curl -fsSL -o /tmp/ms.deb https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb && dpkg -i /tmp/ms.deb && rm -f /tmp/ms.deb \\
     && apt-get update && apt-get install -y --no-install-recommends dotnet-sdk-8.0 && rm -rf /var/lib/apt/lists/*
@@ -2040,11 +2075,11 @@ EOF
   # Commandes toutes faites pour l’agent : un petit modèle se trompe d’adresse ou casse le JSON d’un curl écrit à la main.
   cat > "$CTX/forgejo-nouveau-depot" <<'SH'
 #!/bin/sh
-# forgejo-nouveau-depot <projet> [python|node|go|java|dotnet] : crée <org>/<projet> dans Forgejo (privé, branche main) et le clone dans /workspace/<projet>.
+# forgejo-nouveau-depot <projet> [python|node|go|java|java-gradle|rust|dotnet] : crée <org>/<projet> dans Forgejo (privé, branche main) et le clone dans /workspace/<projet>.
 set -eu
-p="${1:?Usage : forgejo-nouveau-depot <projet> [python|node|go|java|dotnet]}"
+p="${1:?Usage : forgejo-nouveau-depot <projet> [python|node|go|java|java-gradle|rust|dotnet]}"
 m=modele-projet
-case "${2:-}" in python|node|go|java|dotnet) m="modele-$2" ;; "") ;; *) echo "Langage inconnu : $2 (python, node, go, java ou dotnet)." >&2; exit 1 ;; esac
+case "${2:-}" in python|node|go|java|java-gradle|rust|dotnet) m="modele-$2" ;; "") ;; *) echo "Langage inconnu : $2 (python, node, go, java, java-gradle, rust ou dotnet)." >&2; exit 1 ;; esac
 case "$p" in *[!a-z0-9._-]*) echo "Nom refusé : minuscules, chiffres, . _ - seulement." >&2; exit 1 ;; esac
 d="/workspace/$p"; ancien=""; cree=1
 # Déjà cloné : rien à faire. Dossier commencé à la main : mis de côté, puis recopié dans le clone.
@@ -5719,7 +5754,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 ## Hors ligne
 - $(hors_ligne_consigne)
 - Internet n'existe pas ici : pypi.org, npmjs.com, github.com et opencode.ai ne répondent pas. N'essaie pas.
-- pip, npm, Go, Maven, NuGet et Cargo passent déjà par le miroir de Forgejo (réglages en place, rien à configurer). Un paquet absent du miroir : dis-le (l’administrateur reçoit une alerte), ne contourne pas.
+- pip, npm, Go, Maven, Gradle, NuGet et Cargo passent déjà par le miroir de Forgejo (réglages en place, rien à configurer ; Gradle : pas de wrapper, la commande gradle de l’image). Un paquet absent du miroir : dis-le (l’administrateur reçoit une alerte), ne contourne pas.
 - pytest est déjà installé dans le système : \`python3 -m pytest\`.
 - Avant \`forgejo-pr\` : \`gitleaks dir . --redact --no-banner\` (aucun mot de passe, jeton ou clé dans le code) ; la CI de la pull request le refait, avec les failles connues des dépendances.
 - Pour un environnement Python : \`python3 -m venv --system-site-packages .venv\` (garde pytest ; un .venv isolé ne le voit pas et le miroir ne l'a pas forcément).
@@ -7962,7 +7997,7 @@ modele_projet() {  # $1 bundle. N9 : dépôt modèle, tests à chaque pull reque
   api PATCH /repos/hibou/modele-projet '{"template":true}' >/dev/null
   # 0.18.0 (#64) : un modèle par langage, modele-projet plus un squelette avec un test qui passe.
   local l t
-  for l in python node go java dotnet; do
+  for l in python node go java java-gradle rust dotnet; do
     [[ -d "$b/amorces/modeles-langages/$l" ]] || continue
     if ! api GET "/repos/hibou/modele-$l" >/dev/null 2>&1; then
       api POST /orgs/hibou/repos "{\"name\":\"modele-$l\",\"auto_init\":true,\"default_branch\":\"main\",\"private\":true,\"description\":\"Modèle de projet $l : squelette et tests à chaque pull request\"}" >/dev/null

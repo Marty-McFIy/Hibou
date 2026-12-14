@@ -197,6 +197,9 @@ def prepare_autres(src, out, only, dry):
     dk = docker_cmd()
     modeles = Path(os.environ.get("HIBOU_MODELES", ""))
     mav = [c for c in map(maven_coord, read_list(src / "maven-packages.txt")) if c]
+    # 0.22.0 : le modèle Java Gradle teste avec JUnit 5 et son lanceur (Gradle ne les trouve pas seul).
+    if (Path(os.environ.get("HIBOU_MODELES", "")) / "java-gradle").is_dir():
+        mav += [c for c in map(maven_coord, ["org.junit.jupiter:junit-jupiter:5.11.4", "org.junit.platform:junit-platform-launcher:1.11.4"]) if c and c not in mav]
     nug = [nuget_ligne(l) for l in read_list(src / "nuget-packages.txt")]
     car = read_list(src / "cargo-crates.txt")
     gom = read_list(src / "go-modules.txt")

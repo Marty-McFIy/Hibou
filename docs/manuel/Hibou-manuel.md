@@ -484,7 +484,7 @@ et plus ; pas le palier 8 Go).
 Par défaut, Hibou ne lit d’un fichier joint que les passages les plus proches de ta question (cinq extraits d’environ
 1 000 caractères). Pour qu’il lise **tout le fichier** (relire un contrat entier, résumer un rapport), clique sur le fichier
 dans ta demande et active l’option de contenu complet. Le document entier compte alors dans le contexte du modèle : 64k
-tokens sur le palier doc 24 Go avec moins de 28 Go de cartes (environ 150 pages), 256k au-delà.
+tokens sur le palier doc 24 Go avec moins de 28 Go de cartes (une soixantaine de pages), 256k au-delà (environ 250 pages).
 
 Une longue conversation n’est jamais coupée : quand elle dépasse 70 % du contexte du modèle, les anciens échanges sont résumés
 et les quatre derniers messages restent tels quels. Le bouton « Compression du contexte » de la barre de saisie la coupe pour

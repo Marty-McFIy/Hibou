@@ -63,10 +63,40 @@ def charte(style: str):
     for d in sorted(os.listdir(CHARTES)):
         f = os.path.join(CHARTES, d, "charte.yaml")
         if os.path.isfile(f):
-            ch = lire_charte(open(f, encoding="utf-8").read(), os.path.join(CHARTES, d))
+            try:
+                ch = lire_charte(open(f, encoding="utf-8").read(), os.path.join(CHARTES, d))
+            except Exception as e:   # YAML mal formé : message clair plutôt qu’un échec muet de l’outil
+                if voulu == nom_charte(d):
+                    raise ChartIllisible(f"{d}/charte.yaml est mal écrit ({e.__class__.__name__} : {str(e).splitlines()[0][:120]}). "
+                                         "Corrige-le dans le dépôt hibou-chartes (modèle dans son README).")
+                continue
             if voulu in (nom_charte(d), nom_charte(ch["nom"])):
                 return ch
     return None
+
+
+class ChartIllisible(Exception):
+    pass
+
+
+def charte_par_defaut():
+    """0.22.0 : charte appliquée sans qu’on la nomme : celle marquée « defaut: true », ou la seule du dépôt. Sinon None."""
+    import os, yaml
+    ds = chartes_disponibles()
+    for d in ds:
+        try:
+            if (yaml.safe_load(open(os.path.join(CHARTES, d, "charte.yaml"), encoding="utf-8")) or {}).get("defaut") is True:
+                return charte(d)
+        except yaml.YAMLError:
+            continue
+    return charte(ds[0]) if len(ds) == 1 else None
+
+
+def chartes_sans_yaml() -> list:
+    """Dossiers de hibou-chartes sans charte.yaml : la charte n’est pas utilisable, on le dit au lieu de l’ignorer."""
+    import os
+    return sorted(d for d in os.listdir(CHARTES) if not d.startswith(".") and os.path.isdir(os.path.join(CHARTES, d))
+                  and not os.path.isfile(os.path.join(CHARTES, d, "charte.yaml"))) if os.path.isdir(CHARTES) else []
 
 
 def chartes_disponibles() -> list:
@@ -683,9 +713,18 @@ class Tools:
             return "Je ne sais pas pour qui créer le fichier : relance depuis le chat."
         try:
             ch = charte(style) if format in ("docx", "pdf", "pptx") else None
-            if style and nom_charte(style) not in STYLES and ch is None and chartes_disponibles():
-                return f"Charte inconnue : {style}. Chartes disponibles : {', '.join(chartes_disponibles())}."
+            if style and nom_charte(style) not in STYLES and ch is None:
+                sans = [d for d in chartes_sans_yaml() if nom_charte(d) == nom_charte(style)]
+                if sans:
+                    return (f"La charte {sans[0]} n’a pas de fichier charte.yaml : ajoute-le dans hibou-chartes/{sans[0]}/ "
+                            "(couleurs, polices, logo ; modèle dans le README du dépôt), puis réessaie dans 5 minutes.")
+                if chartes_disponibles():
+                    return f"Charte inconnue : {style}. Chartes disponibles : {', '.join(chartes_disponibles())}."
+                return f"Aucune charte n’est déposée dans hibou-chartes : je ne peux pas appliquer « {style} »."
+            # Aucune charte nommée : modèle Word/PowerPoint de l’installation s’il existe, sinon la charte par défaut de l’entreprise.
             chemin_modele = modele(format, style) if format in ("docx", "pptx") and ch is None else ""
+            if ch is None and not style and not chemin_modele and format in ("docx", "pdf", "pptx"):
+                ch = charte_par_defaut()
             if ch is not None:
                 donnees = avec_charte(ch, {"docx": en_docx, "pdf": en_pdf, "pptx": en_pptx}[format], titre, contenu)
             elif chemin_modele:   # modèle de l’entreprise ou style prêt à l’emploi
@@ -696,6 +735,8 @@ class Tools:
                            "md": lambda t, m: m.encode()}[format](titre, contenu)
         except ModuleNotFoundError as e:
             return f"Export {format} indisponible sur ce serveur ({e.name} absent du bundle)."
+        except ChartIllisible as e:
+            return f"Charte non appliquée : {e}"
         sans_accents = unicodedata.normalize("NFKD", titre).encode("ascii", "ignore").decode().lower()   # « Redémarrage » -> « redemarrage »
         nom = (re.sub(r"[^a-z0-9]+", "-", sans_accents).strip("-")[:60] or "document") + "." + format
         ident = str(uuid.uuid4())

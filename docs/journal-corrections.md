@@ -2394,3 +2394,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   jour ; le réécrire par-dessus a échoué et forge est revenue seule à son instantané.
 - Correction : les scripts de `/usr/local/bin` sont écrits dans un fichier neuf puis mis en place d'un coup (`mv`) ; le
   script en cours finit avec l'ancienne version.
+
+### N112 — Charte de l'entreprise non appliquée aux documents exportés
+- Constat en production : le document est créé, mais sans la charte de l'entreprise.
+- Causes trouvées : la charte ne s'appliquait que si on la nommait dans la demande (« avec la charte X ») ; un dossier de
+  `hibou-chartes` sans `charte.yaml` était ignoré sans rien dire ; un `charte.yaml` mal écrit faisait échouer l'outil
+  sans message.
+- Correction : sans charte nommée (et sans modèle Word ou PowerPoint de l'installation), la charte marquée
+  `defaut: true`, ou la seule du dépôt, s'applique d'office ; un dossier sans `charte.yaml` et un YAML mal écrit sont
+  signalés dans le chat avec ce qu'il faut corriger. README du dépôt mis à jour.

@@ -9272,9 +9272,11 @@ couleurs: {principale: "#C8102E", sombre: "#1A1A1A", clair: "#F5F5F5"}
 polices: {titre: Montserrat, texte: Open Sans, titre_fichier: polices/Montserrat-Bold.ttf, texte_fichier: polices/OpenSans.ttf}
 logo: logos/logo.png        # PNG ou JPG pour Word et PowerPoint
 logo_pdf: logos/logo.svg    # facultatif, SVG ou PNG pour le PDF
+defaut: true                # facultatif : appliquée sans qu’on la nomme (la seule charte du dépôt l’est d’office)
 ```
 
-Dans le chat : « exporte en Word avec la charte Mon entreprise ». Les changements fusionnés sur `main` servent sous 5 minutes.
+Dans le chat : « exporte en Word », ou « exporte en Word avec la charte Mon entreprise ». Les changements fusionnés sur
+`main` servent sous 5 minutes. Un dossier sans `charte.yaml`, ou un `charte.yaml` mal écrit, est signalé dans le chat.
 MD
 )
     sha=$(api GET /repos/hibou/hibou-chartes/contents/README.md 2>/dev/null | jq -r '.sha // empty')

@@ -7,3 +7,5 @@ node_modules/
 target/
 bin/
 obj/
+build/
+.gradle/

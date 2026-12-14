@@ -42,9 +42,12 @@ jobs:
             if [ -f go.mod ]; then GOPROXY="${GOPROXY:-off}" GOFLAGS=-mod=mod go test ./...; fait=1; fi
             # 0.19.0 (#64) : Java (Maven) et .NET, dépendances par les miroirs Maven et NuGet de forge.
             if [ -f pom.xml ]; then mvn -B -q test; fait=1; fi
+            # 0.22.0 : Gradle (dépôts par le miroir Maven de forge) et Rust (crates par le registre Cargo de forge).
+            if [ -f build.gradle ] || [ -f build.gradle.kts ]; then gradle -q test; fait=1; fi
+            if [ -f Cargo.toml ]; then cargo test -q; fait=1; fi
             if [ -n "$(find . -maxdepth 2 \( -name '*.sln' -o -name '*.csproj' \) -print -quit)" ]; then dotnet test --nologo -v q; fait=1; fi
           fi
-          [ "$fait" = 1 ] || echo "Aucun test trouvé (dossier tests/, test_*.py, script npm « test », go.mod, pom.xml, projet .NET ou cible make « test »)."
+          [ "$fait" = 1 ] || echo "Aucun test trouvé (dossier tests/, test_*.py, script npm « test », go.mod, pom.xml, build.gradle, Cargo.toml, projet .NET ou cible make « test »)."
 
   securite:
     # 0.13.0 : secrets oubliés (gitleaks) et dépendances à failles connues (osv-scanner), hors ligne : la base de failles vient

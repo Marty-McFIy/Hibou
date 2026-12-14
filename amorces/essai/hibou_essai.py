@@ -424,6 +424,12 @@ Vérifier la chaîne de documentation de Hibou.
 1. Ouvrir une pull request.
 2. Attendre le runner.
 
+Rôles des serveurs :
+|Serveur|Rôle|Commande|
+|-|:-:|-|
+|forge|Forgejo|`hibou etat \\| less`|
+|doc|Open WebUI|
+
 ## Vérification
 
 Le runner valide la page.
@@ -436,6 +442,15 @@ pr = None
 try:
     if not present("documentation"):
         raise Saute("composant documentation non installé")
+    # 0.22.0 : tableau compact comme en écrit un modèle ; passé par la mise en forme de l’outil de publication, la CI doit l’accepter.
+    try:
+        import types
+        # Même code que l’outil installé : copié à côté de l’essai (le module open_webui n’est pas importable hors du serveur).
+        with open("/tmp/hibou_publier_forgejo.py", encoding="utf-8") as f:
+            m = types.ModuleType("hibou_publier_forgejo"); exec(compile(f.read(), "publier_forgejo", "exec"), m.__dict__)
+        contenu = m.normaliser(contenu)
+    except Exception as e:  # noqa: BLE001 : le runner dira si le tableau passe
+        print(f"I\tmise en forme de publication indisponible : {e.__class__.__name__}", flush=True)
     forgejo("POST", "/repos/hibou/hibou-docs/branches", {"new_branch_name": branche, "old_branch_name": "main"})
     forgejo("POST", f"/repos/hibou/hibou-docs/contents/{chemin}", {"branch": branche, "message": "Essai automatique Hibou",
                                                                     "content": base64.b64encode(contenu.encode()).decode()})

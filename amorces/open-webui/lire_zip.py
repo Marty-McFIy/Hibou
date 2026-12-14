@@ -1,7 +1,7 @@
 """
 title: Lire une archive .zip
 author: Hibou
-version: 0.2.2
+version: 0.3.0
 description: Une archive .zip jointe au chat est ouverte côté serveur : chaque fichier texte ou code est transmis à Hibou comme s'il avait été joint seul ; le reste est listé avec la raison. « Range cette charte » la dépose dans hibou-chartes par pull request.
 """
 # 0.16.0 (#42) : Open WebUI ne lit pas les .zip. Bibliothèque standard seulement ; lire() est pure et testée par l'autotest.
@@ -56,6 +56,30 @@ def lire(donnees: bytes) -> tuple:
             taille_texte += len(texte)
             lus.append((nom, texte))
     return lus, ecartes
+
+
+# 0.22.0 : toute extension est acceptée. Un fichier texte (.log, .conf, .yaml, .ps1, .sql, sans extension…) est lu comme
+# du texte par Open WebUI ; les formats ci-dessous ont leur lecteur. Un autre binaire était lu comme du texte : du charabia
+# envoyé au modèle, sans rien dire. Il est maintenant retiré de la demande et signalé.
+LISIBLES = {"pdf", "docx", "doc", "xlsx", "xls", "pptx", "ppt", "odt", "ods", "odp", "epub", "msg", "eml", "rtf", "csv", "tsv",
+            "html", "htm", "xml", "md", "txt", "json", "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg",
+            "drawio", "dio", "zip"}
+
+
+def binaire(debut: bytes) -> bool:
+    """Contenu non textuel : octet nul, ou plus de 30 % d'octets de contrôle hors tabulation et sauts de ligne. Fonction pure."""
+    if not debut:
+        return False
+    if b"\x00" in debut:
+        return True
+    try:
+        debut.decode("utf-8")
+        return False
+    except UnicodeDecodeError as e:
+        if e.start >= len(debut) - 4:   # caractère coupé en fin d'extrait
+            return False
+    controle = sum(1 for o in debut if o < 32 and o not in (9, 10, 12, 13))
+    return controle / len(debut) > 0.3
 
 
 CHARTE_MAX = 300 * 1024 * 1024    # une charte garde ses sources lourdes (.ai, .eps, .dwg) : plafond à part
@@ -225,6 +249,19 @@ class Filter:
             fid = (f.get("file") or {}).get("id") or f.get("id")
             info = await _att(Files.get_file_by_id(fid)) if fid else None
             nom = getattr(info, "filename", "") or f.get("name", "")
+            ext = nom.lower().rsplit(".", 1)[-1] if "." in nom else ""
+            if info is not None and ext not in LISIBLES:
+                try:
+                    from open_webui.storage.provider import Storage
+                    with open(Storage.get_file(info.path), "rb") as h:
+                        debut = h.read(8192)
+                except Exception:   # noqa: BLE001 — fichier introuvable : laissé à Open WebUI
+                    debut = b""
+                if binaire(debut):
+                    ajouts.append(f"\n\n---\nLe fichier « {nom} » est un fichier binaire{f' (.{ext})' if ext else ''} que je ne sais pas "
+                                  "lire : il n'a pas été transmis. Dis-le à la personne et propose-lui de l'exporter en texte, PDF ou "
+                                  "tableur, ou d'en copier le contenu utile.")
+                    continue
             if info is None or not nom.lower().endswith(".zip"):
                 gardes.append(f); continue
             nom_charte = demande_charte(texte, nom)
@@ -250,5 +287,7 @@ class Filter:
         else:
             dernier["content"] = (c or "Résume le contenu de cette archive.") + ajout
         if __event_emitter__:
-            await __event_emitter__({"type": "status", "data": {"description": f"Archive lue : {n_lus} fichier(s).", "done": True}})
+            n_bin = sum(1 for x in ajouts if "est un fichier binaire" in x)
+            await __event_emitter__({"type": "status", "data": {"description": "Archive lue : " + str(n_lus) + " fichier(s)." if n_bin < len(ajouts)
+                                     else f"{n_bin} fichier(s) binaire(s) non lisible(s), non transmis.", "done": True}})
         return body

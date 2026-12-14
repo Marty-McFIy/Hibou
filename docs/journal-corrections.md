@@ -2318,3 +2318,167 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   sans invention ; notification ntfy reçue ; écarts d'une passe à l'autre relevés ; arrêt d'urgence : passe refusée,
   entrée au journal, reprise ; lectures et rapport au journal d'audit. Deux mises à jour en échec pendant la mise au
   point : forge revenue seule à son instantané.
+
+## Exploitation (0.22.0)
+
+### N103 — Couleurs perdues dans la partie jouée dans la VM ; messages de nvidia-ctk à l'écran
+- Constat en production : dans `mettre-a-jour dev`, le premier « Fait » (hôte) est en couleur, la suite (jouée dans la VM :
+  module NVIDIA, système, DNS, ports, socle, images, modèles) ne l'est plus, et des lignes brutes de `nvidia-ctk`
+  (« Loading config… », « Wrote updated config… », « It is recommended that docker daemon be restarted ») s'intercalent.
+- Cause : dans la VM, la sortie part dans `ssh` sans terminal (la phrase arrive par l'entrée standard), donc la détection
+  `-t 1` coupe les couleurs ; `nvidia-ctk` écrit ses messages sur la sortie d'erreur, qui n'était pas redirigée.
+- Correction : l'hôte passe `HIBOU_COULEUR=1` à la VM quand il est lui-même en couleur (`NO_COLOR` reste prioritaire) ;
+  `nvidia-ctk` écrit dans `/var/log/hibou/nvidia-ctk.log`, et son échec arrête l'étape avec un message clair.
+
+### N104 — Génération d'images en panne après mise à jour de doc ; erreur matérielle de l'hôte au redémarrage
+- Constat en production : après `mettre-a-jour doc`, plus de génération d'images ; au redémarrage de la VM, l'hôte s'est
+  arrêté sur « GHES: Fatal hardware error » ; après redémarrage de l'hôte puis de la VM, tout remarche.
+- Cause probable : pilote recompilé mais l'ancien module encore chargé (le redémarrage était sauté tant que `nvidia-smi`
+  répondait), puis redémarrage à chaud de la VM qui remet la carte en passthrough à zéro sans la libérer ; l'erreur PCIe
+  est remontée par le micrologiciel du serveur.
+- Correction : redémarrage aussi quand la version du module chargé diffère de celle installée ; redémarrage par arrêt
+  propre (`qm shutdown`, arrêt forcé seulement après 5 min) puis `qm start`, jamais à chaud ; contrôle de fin : `nvidia-smi`
+  dans la VM et carte CUDA vue par la génération d'images, sinon retour automatique. Manuel : conduite à tenir après
+  une erreur GHES (redémarrer l'hôte, vérifier, journal matériel du serveur). Aucun bridage des cartes.
+
+### N105 — Hibou de nuit, palier 2 : actions sûres faites seul (#69)
+- Liste fermée, permise action par action (`hibou nuit actions`) : relancer un conteneur de Hibou arrêté sur erreur,
+  relancer une tâche de Hibou en échec (et une relance de la sauvegarde hors cluster sur l'hôte), nettoyer le disque de
+  forge au-delà de 85 %, relancer une sauvegarde Proxmox ratée (jeton séparé, rôle `HibouNuitSauvegarde`).
+- Dans la plage horaire seulement, une fois par cible et par nuit, arrêt d'urgence respecté ; journal d'audit ;
+  section « Fait seul cette nuit » dans le rapport.
+
+### N106 — « Accepter automatiquement les permissions » grisé dans la page web d'OpenCode
+- Constat en production : dans Paramètres de la page web de l'agent de code, l'option est grisée.
+- Cause : OpenCode rattache cette option à une session (et à son dossier) ; hors session (page d'accueil des projets),
+  il la grise. Vérifié dans le navigateur sur l'instance d'une personne : grisée hors session.
+- Suite : rien à changer côté Hibou, qui ne l'interdit pas ; le manuel explique comment l'activer dans une session
+  (`Ctrl+Maj+A`, ou Paramètres une fois la session ouverte). Désactivée par défaut ; les refus (push sur `main`, `sudo`,
+  secrets) et gitleaks restent en place.
+
+### N107 — Page d'administration épurée
+- Demande du propriétaire : une page plus épurée et moderne. Les 13 actions sont rangées en quatre onglets (Personnes,
+  Serveurs, Contrôles, Annonces) plus « Demandes » (avec le nombre en cours) ; une carte par action, un seul bouton au
+  verbe précis (Ajouter, Importer, Mettre à jour…), contour rouge pour les actions sensibles ; demandes en liste repliable
+  avec pastille d'état, compte rendu ouvert d'un clic. Couleurs de la charte, thème sombre et clair selon le système,
+  lisible sur téléphone, aucune ressource externe. Liste fermée et vérifications inchangées.
+
+### N108 — « Mettre à jour tout » depuis la page d'administration sur plusieurs hôtes
+- Constat (relecture avant l'essai) : avec forge, doc et dev sur trois hôtes, la demande allait au premier hôte venu ;
+  celui de forge ne faisait pour doc et dev qu'une mise à jour de configuration (sans socle, images ni modèles).
+- Correction : chaque hôte tire seulement les demandes de ses VM (mise à jour du rôle qu'il porte ; le reste pour l'hôte
+  de forge) ; « tout » devient une demande signée par serveur déployé, forge en dernier ; une mise à jour peut attendre
+  jusqu'à 6 h dans la file (un seul hôte les fait l'une après l'autre). Manuel : page à activer sur chaque hôte, même bundle.
+
+### N109 — Bundle partagé en NFS entre les hôtes
+- Demande du propriétaire : ne plus déplacer le disque du bundle entre les hôtes pour mettre Hibou à jour.
+- `hibou partage exporter` : copie du bundle dans un dossier versionné, vérification, export NFS en lecture seule au
+  réseau d'administration, stockage `hibou-bundle` ajouté au cluster (monté par chaque nœud). `hibou partage publier` :
+  nouvelle version copiée à côté (liens durs pour ce qui n'a pas changé), vérifiée, puis bascule atomique d'`actuel` ;
+  réglages et secrets du site repris de la version en service ; deux versions gardées.
+- Verrou du bundle local à l'hôte quand le bundle est en lecture seule ; page d'administration : signature du bundle
+  contrôlée avant chaque demande, service lancé depuis le bundle (suit la bascule). Paquet NFS ajouté aux paquets
+  Proxmox du bundle.
+
+### N110 — Développer en Rust et avec Gradle
+- Demande du propriétaire : développer en Java et en Rust. Java était couvert (JDK, Maven, modèle `java`) ; manquaient
+  la chaîne Rust et Gradle.
+- Image de l'agent et de la CI : rustc et cargo (archive officielle, empreinte vérifiée), gcc pour l'édition de liens,
+  Gradle (distribution officielle, empreinte vérifiée) avec un script d'init qui remplace tous les dépôts (projet,
+  greffons, buildscript) par le miroir Maven de forge, adresse et jeton lus dans les réglages Maven déjà en place.
+- Modèles `rust` (cargo, un test) et `java-gradle` (JUnit 5) ; `forgejo-nouveau-depot … rust|java-gradle` ; CI :
+  `cargo test` et `gradle test` ; JUnit et son lanceur ajoutés d'office au miroir Maven.
+
+### N111 — Mise à jour de forge arrêtée par « Text file busy »
+- Constat à l'essai (mise à jour lancée depuis la page d'administration) : `hibou-import` tournait pendant la mise à
+  jour ; le réécrire par-dessus a échoué et forge est revenue seule à son instantané.
+- Correction : les scripts de `/usr/local/bin` sont écrits dans un fichier neuf puis mis en place d'un coup (`mv`) ; le
+  script en cours finit avec l'ancienne version.
+
+### N112 — Charte de l'entreprise non appliquée aux documents exportés
+- Constat en production : le document est créé, mais sans la charte de l'entreprise.
+- Causes trouvées : la charte ne s'appliquait que si on la nommait dans la demande (« avec la charte X ») ; un dossier de
+  `hibou-chartes` sans `charte.yaml` était ignoré sans rien dire ; un `charte.yaml` mal écrit faisait échouer l'outil
+  sans message.
+- Correction : sans charte nommée (et sans modèle Word ou PowerPoint de l'installation), la charte marquée
+  `defaut: true`, ou la seule du dépôt, s'applique d'office ; un dossier sans `charte.yaml` et un YAML mal écrit sont
+  signalés dans le chat avec ce qu'il faut corriger. README du dépôt mis à jour.
+
+### N113 — Charte jointe au chat ignorée par l'export
+- Constat : la charte de l'entreprise fournie en PDF ou en Word dans la conversation n'était pas reprise par l'export.
+- Cause : l'export ne lisait que le dépôt `hibou-chartes` ; les fichiers joints n'étaient pas transmis à l'outil.
+- Correction : les fichiers joints (guide PDF, Word, PowerPoint, logo, polices) sont lus ; couleurs, polices et logo en
+  sont tirés et s'appliquent avant la charte par défaut. Bouton **Garder la charte** : propose la charte dans
+  `hibou-chartes` par une pull request, avec les fichiers d'origine.
+
+### N114 — Documentation publiée refusée par la CI (tableaux compacts)
+- Constat en production : à la publication d'une documentation, la CI « documentation » de hibou-docs échoue dès
+  « Style Markdown » : douze erreurs MD060 (table-column-style) sur un tableau écrit « |a|b| ».
+- Cause : la mise en forme faite avant le commit (blocs de code, titres, listes) ne touchait pas aux tableaux.
+- Correction : avant le commit, chaque tableau est réécrit au style compact (barres en début et fin, une espace autour
+  des cellules, séparateurs « --- » avec l'alignement gardé, autant de cellules que l'en-tête, barre échappée dans le
+  code en ligne, lignes vides autour). Vérifié avec markdownlint-cli2 de l'image de la CI : zéro erreur. `hibou essai`
+  publie désormais un document avec un tableau compact et attend une CI verte.
+
+### N115 — Contexte de Hibou ressenti comme court
+- Constat en production : « pas beaucoup de contexte avec Hibou » (palier doc 24 Go, quatre cartes de 8 Go).
+- Causes : le palier doc 24 Go servait 64k tokens alors que 32 Go de cartes étaient là (environ 22 Go utilisés) ; la
+  compression résumait les anciens échanges dès la moitié du contexte ; un fichier joint n'est lu que par extraits.
+- Correction : palier doc 24 Go à 256k dès 28 Go de cartes, même modèle (Qwen4 n'a que 10 couches d'attention : ~10 Ko
+  de cache q8 par token, ~2,8 Go pour 256k, ~24,5 Go en tout) ; compression à 70 % du contexte ; manuel : option de
+  contenu complet d'un fichier joint. Aucun réglage des cartes touché.
+- Repli automatique : au démarrage, chaque modèle est chargé ; s'il ne démarre pas, la lecture par lots de 2 048 tokens
+  est retirée, puis le contexte divisé par deux (256k, 128k, 64k… jusqu'à 8k). La valeur qui marche reste et la forge en
+  règle la compression. Essayé sur le banc : contexte forcé à 1 024k sur une carte de 8 Go, ramené seul à 64k.
+
+### N116 — Réglages de lecture et de génération revus
+- Extraits envoyés au modèle : morceaux de 2 000 caractères (recouvrement 200) au lieu de 1 024, 10 extraits retenus au
+  lieu de 5 avec le reranker (30 candidats), seuil de pertinence 0,2 ; les bases sont réindexées en arrière-plan quand la
+  taille des morceaux change.
+- Lecture du prompt par lots de 2 048 tokens (`-b 2048 -ub 2048`) sur doc et dev : long document lu 1,5 à 2 fois plus vite ;
+  retirée seule si le modèle ne démarre plus.
+- dev à deux modèles : OpenCode prend le modèle principal pour ses titres et résumés (`small_model`), et le modèle
+  principal reste chargé après la mise à jour ; plus de rechargement de 30 à 40 Go en usage normal.
+- Modèles de rédaction et de réponse sourcée : température 0,3 et top_p 0,8 (valeurs conseillées pour Qwen sans raisonnement).
+
+### N117 — Cartes de dev inoccupées, deux modèles de dev qui se relaient
+- Constat : la carte de dev reste au repos quand personne ne code, pendant que doc sert seul toutes les demandes « Hibou » ;
+  au palier dev 48 Go, le 35B et le 27B se relayaient sur la même carte (30 à 40 Go rechargés à chaque bascule) pour un
+  écart faible en code ; dev n'avait que 128k.
+- Correction : renfort, une demande « Hibou » va au serveur dev quand il est libre et sert le même modèle, avec le dernier
+  rang (Hibou · Code passe devant), sans image et si la conversation tient dans son contexte ; sinon doc. Port 8080 de dev
+  ouvert au seul serveur doc, clé dédiée, mesure `hibou_llm_routage_total` et graphique Grafana. Palier dev 48 Go : 27B et
+  décodage spéculatif retirés, 35B en Q6 à 256k (~39 Go sur 48, repli à 128k si besoin). `HIBOU_RENFORT=0` le coupe.
+
+### N118 — Paliers revus pour le contexte, fichiers joints de toute extension
+- Paliers (marge d'au moins 10 % de la mémoire des cartes) : dev 128 Go sans second modèle (Flash-Next seul, 512k) ; dev et
+  doc 32 Go en IQ4 à 256k (Q4 à 128k et Q5 à 128k dépassaient la marge) ; doc 48 Go en Q6 à 256k (Q8 laissait moins de
+  10 %) ; doc 8 Go à 64k ; dev et doc 64 Go au 35B Q8 à 256k seul (Flash-Next n'y tenait qu'en Q3 à 128k) ; 96, 24 et
+  16 Go inchangés (choix du propriétaire), protégés par le repli. Essayé sur le banc (doc 8 Go) : prompt de 55 911 tokens lu en 61 s, 7,2 Go sur 8, réponse juste.
+
+### N119 — Aucun moyen de mesurer les performances
+- Constat : « hibou essai » dit si tout marche et « hibou evaluer » si les réponses sont bonnes, mais rien ne mesurait la
+  vitesse selon la taille du prompt, le contexte réellement servi ni le renfort ; impossible de comparer avant et après.
+- Ajout : `hibou bench` (et bouton dans Contrôles) : lecture et génération à 4k, 32k, 128k et près du maximum, premier token,
+  contexte servi, mémoire des cartes, aiguillage du renfort, recherche sur un jeu fixe ; ticket dans hibou-bench comparé
+  au précédent, métriques dans Grafana. Refusé en heures ouvrées sans confirmation.
+- Fichiers joints : toutes les extensions étaient déjà acceptées et les fichiers texte lus comme du texte quelle que soit
+  l'extension ; un binaire inconnu était lu comme du texte (charabia envoyé au modèle). Il est désormais repéré par son
+  contenu, retiré et signalé dans le chat. Taille plafonnée à 200 Mo par fichier (aucune limite avant).
+
+### N120 — Une mise à jour ne changeait pas la file de priorité
+- Constat : `hibou bench` a montré que le renfort ne s'appliquait pas après `mettre-a-jour doc` : le code de la file est
+  figé dans l'image construite lors du téléchargement, et une mise à jour du script seul ne le remplaçait pas.
+- Correction : le code de la file est écrit à chaque installation ou mise à jour dans `/srv/hibou/priorite.py` et monté
+  dans le conteneur ; l'image ne fournit plus que Python et ses dépendances.
+
+### N121 — Le renfort ne partait jamais vers dev
+- Constat : après N120, `hibou bench` montrait encore « dev libre → dev : non ». Le pare-feu de doc filtrait aussi les
+  paquets sortant de ses conteneurs vers le port 8080 d'une autre VM : la file de doc n'atteignait pas dev et gardait tout.
+- Correction : le pare-feu ne filtre plus que ce qui arrive pour la VM elle-même ; les ports restent fermés à tout autre
+  que forge (et doc vers dev pour le renfort). Vérifié : conteneur de doc → dev joignable, hôte → doc toujours refusé.
+
+### N122 — La charte gardée mêlait les exports de Hibou
+- Constat : essai au navigateur (charte PDF jointe, puis « Word », « PDF », « Garder la charte ») : la charte proposée
+  dans hibou-chartes prenait le nom et les polices du PDF exporté par Hibou, et l'export PDF prenait une couleur du Word exporté.
+- Correction : seuls les fichiers joints par la personne comptent ; ceux attachés aux réponses (exports) sont écartés.

@@ -65,7 +65,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Vision | Lecture de captures et de schémas (projecteur multimodal) | Validé (4/4 à l’évaluation) |
 | Embeddings | Qwen3-Embedding, pour la recherche dans la documentation : sur la carte de recherche s’il y en a une, sinon sur le processeur | Validé |
 | Autocomplétion de code | Modèle FIM dédié (0.5B à 7B selon le profil), pour les éditeurs ; sur la carte dès 8 Go, sur le processeur au profil 4 Go | Validé |
-| Décodage spéculatif | Petit modèle d’ébauche pour accélérer le 27B de dev (option du menu) | À valider |
+| Décodage spéculatif | Retiré du palier dev 48 Go en 0.22.0 avec le 27B (un seul modèle, 35B Q6 à 256k) | Retiré |
 | Génération d’images | ComfyUI sur une carte dédiée (option du menu), bouton « Image » dans la conversation ; deux cartes du même modèle possibles pour la recherche et les images | Validé (carte de 4 Go, Stable Diffusion 1.5 en 512 × 512 : 12 s par image, 18 s depuis la conversation ; bon pour des icônes, pas pour des schémas) |
 | Fonctionnement sans AVX2 | Serveur, embeddings et complétion sur processeur ancien | Validé |
 | Carte de recherche | Une petite carte à part porte les embeddings et le reranker, hors du partage des couches du LLM ; chaque modèle épinglé à ses cartes | Validé (carte de 4 Go : reranker 0,8 s, embeddings 0,17 s) |

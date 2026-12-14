@@ -3,6 +3,20 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.22.0 — 14/12/2026
+Détail et preuves : `docs/journal-corrections.md` (N103 et suivants). Exploitation et confort.
+- **Hibou de nuit, palier 2** : actions sûres faites seul, permises une à une (relance d’un conteneur ou d’une tâche, nettoyage du disque de forge, sauvegarde ratée), journal d’audit et section dans le rapport (N105, #69).
+- **Page d’administration** épurée en onglets, et « Mettre à jour tout » sur plusieurs hôtes, chacun pour ses VM (N107, N108).
+- **Bundle partagé en NFS** entre les hôtes : `hibou partage exporter` et `publier`, bascule atomique, deux versions gardées (N109).
+- **Rust et Gradle** dans l’agent et la CI, modèles `rust` et `java-gradle` (N110).
+- **Charte** : appliquée d’office aux exports, lue dans les fichiers joints au chat, bouton « Garder la charte » (N112, N113, N122).
+- **Contexte** : doc 24 Go à 256k, compression à 70 %, repli automatique si un modèle ne démarre pas (N115) ; paliers revus pour la mémoire des cartes (N118).
+- **Renfort** : une demande « Hibou » va au serveur dev quand il est libre, Hibou · Code garde la priorité (N117, N120, N121).
+- **Réglages** de lecture et de génération revus : extraits plus longs, lecture par lots, température 0,3 (N116).
+- **Fichiers joints** de toute extension : texte lu, binaire inconnu écarté et signalé, 200 Mo au plus (N119).
+- **`hibou bench`** : vitesse selon la taille du prompt, contexte servi, mémoire des cartes, renfort, recherche ; ticket et Grafana (N119).
+- **Corrections** : couleurs et messages dans la VM (N103), génération d’images après mise à jour de doc (N104), mise à jour de forge et « Text file busy » (N111), tableaux refusés par la CI de documentation (N114).
+
 ## 0.21.0 — 14/12/2026
 Détail et preuves : `docs/journal-corrections.md` (N102 et suivants). Hibou de nuit, palier 1.
 - **Hibou de nuit** : chaque nuit, lecture seule du cluster Proxmox, des alertes, de l’annuaire et des équipements déclarés (SSH, SNMP, API), historique des configurations, rapport du matin dans Forgejo et ntfy, arrêt d’urgence (N102, #68).

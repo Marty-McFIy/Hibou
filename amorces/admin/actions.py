@@ -22,6 +22,7 @@ ACTIONS = {
     "mettre-a-jour": ("Mettre à jour", {"role": r"forge|doc|dev|tout"}, {}),
     "diagnostic": ("Diagnostic", {}, {}),
     "essai": ("Essai de bout en bout", {}, {}),
+    "bench": ("Banc d'essai des performances", {}, {"confirmer": r"oui"}),
     "renouveler-secrets": ("Renouveler les secrets", {}, {}),
     "maintenance-annoncer": ("Annoncer une maintenance", {"message": r"[^\n\x00]{1,300}"}, {}),
     "maintenance-retirer": ("Retirer l'annonce", {}, {}),
@@ -72,6 +73,8 @@ def commande(action, params):
         return ["maintenance", "annoncer", p["message"]], []
     if action == "maintenance-retirer":
         return ["maintenance", "retirer"], []
+    if action == "bench":
+        return ["bench"] + (["--oui"] if p.get("confirmer") == "oui" else []), []
     return [action], []
 
 
@@ -80,3 +83,5 @@ assert verifier("comptes-retirer", {"id": "bob; rm -rf /"}) and verifier("compte
 assert verifier("mettre-a-jour", {"role": "forge"}) is None and verifier("mettre-a-jour", {"role": "forge doc"})
 assert commande("comptes-ajouter", {"id": "eve", "courriel": "eve@x.fr", "equipes": "doc", "mdp": "motdepasse"}) == \
     (["comptes", "ajouter", "eve", "eve@x.fr", "doc"], ["motdepasse"])
+assert commande("bench", {"confirmer": "oui"}) == (["bench", "--oui"], []) and commande("bench", {}) == (["bench"], [])
+assert verifier("bench", {"confirmer": "non"}) and verifier("bench", {}) is None

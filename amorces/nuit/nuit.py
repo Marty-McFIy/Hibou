@@ -277,6 +277,13 @@ def main():
         if diff:
             ecarts.append(f"### {nom}\n```diff\n{diff[:4000]}\n```")
         faits.append(f"# {nom}\n{texte[:8000]}")
+    # Palier 2 (0.22.0) : actions sûres permises dans config.json, faites seules après les lectures.
+    faites = []
+    if c.get("actions") and not ESSAI:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import agir
+        faites = agir.passe(c["actions"], journal, arret,
+                            lambda: FORCE or dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()), c)
     anomalies = sorted(set(anomalies), key=anomalies.index)   # une alerte levée sur plusieurs cibles ne compte qu'une fois
     releve = ("## Anomalies relevées automatiquement\n" + ("\n".join(f"- {a}" for a in anomalies) or "- aucune") +
               "\n\n## Lectures en échec\n" + ("\n".join(f"- {x}" for x in echecs) or "- aucune") +
@@ -284,7 +291,8 @@ def main():
     # En tête, ce que le code a relevé lui-même (toujours juste) ; l'analyse du modèle vient après, si elle tient.
     bref = ("## En bref\n" + f"{len(anomalies)} anomalie(s), {len(ecarts)} écart(s) de configuration, {len(echecs)} lecture(s) en échec.\n\n"
             + "\n".join(f"- {a}" for a in sorted(set(anomalies), key=anomalies.index)) + ("\n" if anomalies else "")
-            + "".join(f"- Lecture en échec : {x}\n" for x in echecs))
+            + "".join(f"- Lecture en échec : {x}\n" for x in echecs)
+            + ("\n## Fait seul cette nuit\n" + "\n".join(faites) + "\n" if faites else ""))
     analyse = rediger(c, "\n".join(l for l in releve.split("\n## Lectures\n")[0].splitlines()) + "\n\n## Lectures (extraits)\n"
                       + "\n\n".join(f[:1500] for f in faits))
     rapport = bref + ("\n## Analyse de Hibou\n" + analyse if analyse else

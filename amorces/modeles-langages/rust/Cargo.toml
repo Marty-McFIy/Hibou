@@ -1,0 +1,7 @@
+[package]
+name = "projet"
+version = "0.1.0"
+edition = "2021"
+
+# Crates par le registre Cargo de forge (crates.io est remplacé d'office) : cargo add serde, par exemple.
+[dependencies]

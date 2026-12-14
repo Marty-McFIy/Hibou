@@ -309,7 +309,7 @@ for tid, titre, public, _ in TEMPLATES:
                  "profile_image_url": "/static/hibou/symbole-sur-nuit.svg",
                  "toolIds": ["publier_forgejo", "exporter_document"],
                  "capabilities": {"vision": True, "citations": True}},
-        "params": {"system": CONSIGNE.format(titre=titre, template=tpl, dossier=DOSSIERS[tid]), "temperature": 0.4},
+        "params": {"system": CONSIGNE.format(titre=titre, template=tpl, dossier=DOSSIERS[tid]), "temperature": 0.3, "top_p": 0.8},
         "is_active": True,
     })
 ecrire("open-webui/modeles-hibou.json", json.dumps(modeles, ensure_ascii=False, indent=2) + "\n")
@@ -443,7 +443,63 @@ def normaliser(md: str) -> str:
             # Hors code en ligne : les segments entre accents graves restent tels quels.
             l = "`".join(p if k % 2 else URL_NUE.sub(lambda u: f"<{u.group(0)}>", p) for k, p in enumerate(l.split("`")))
         sortie.append(l)
-    return espacer("\\n".join(sortie)).rstrip("\\n") + "\\n"
+    return tableaux(espacer("\\n".join(sortie))).rstrip("\\n") + "\\n"
+
+
+def cellules(l: str) -> list:
+    """Cellules d'une ligne de tableau : une barre échappée (\\\\|) ou dans du code en ligne n'est pas un séparateur."""
+    l = l.strip()
+    if l.startswith("|"):
+        l = l[1:]
+    if l.endswith("|") and not l.endswith("\\\\|"):
+        l = l[:-1]
+    sortie, cur, code, i = [], "", False, 0
+    while i < len(l):
+        c = l[i]
+        if c == "\\\\" and i + 1 < len(l):
+            cur += l[i:i + 2]; i += 2; continue
+        if c == "`":
+            code = not code
+        if c == "|" and not code:
+            sortie.append(cur.strip()); cur = ""
+        else:
+            cur += "\\\\|" if c == "|" else c   # GFM coupe aussi dans le code en ligne
+        i += 1
+    return sortie + [cur.strip()]
+
+
+def tableaux(md: str) -> str:
+    """Tableaux au style « compact » de markdownlint (0.22.0, MD055, MD056, MD060) : barres en début et fin, une espace
+    de chaque côté des cellules, séparateurs « --- » (deux-points d'alignement gardés), autant de cellules que l'en-tête.
+    Un modèle écrit souvent « |a|b| » : la CI refusait alors la pull request. Hors blocs de code."""
+    lignes, dans_bloc, i = md.split("\\n"), False, 0
+    sep = re.compile(r"^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*$")
+    while i < len(lignes):
+        l = lignes[i]
+        if re.match(r"^\\s*(`{3,}|~{3,})", l):
+            dans_bloc = not dans_bloc
+        elif not dans_bloc and "|" in l and i + 1 < len(lignes) and "|" in lignes[i + 1] and sep.match(lignes[i + 1]) \\
+                and "-" in lignes[i + 1]:
+            entete = cellules(l)
+            n = len(entete)
+            def ligne(c):
+                c = (c + [""] * n)[:n] if len(c) < n else c[:n - 1] + [" | ".join(c[n - 1:])] if len(c) > n else c
+                return "|" + "|".join(f" {x} " if x else " " for x in c) + "|"   # cellule vide : une seule espace
+            al = [(":" if s.startswith(":") else "") + "---" + (":" if s.endswith(":") and len(s) > 1 else "")
+                  for s in cellules(lignes[i + 1])]
+            al = (al + ["---"] * n)[:n]
+            lignes[i], lignes[i + 1] = ligne(entete), "| " + " | ".join(al) + " |"
+            j = i + 2
+            while j < len(lignes) and lignes[j].strip() and "|" in lignes[j]:
+                lignes[j] = ligne(cellules(lignes[j])); j += 1
+            if i > 0 and lignes[i - 1].strip():
+                lignes.insert(i, ""); j += 1   # MD058 : lignes vides autour du tableau
+            if j < len(lignes) and lignes[j].strip():
+                lignes.insert(j, "")
+            i = j
+            continue
+        i += 1
+    return "\\n".join(lignes)
 
 
 def espacer(md: str) -> str:

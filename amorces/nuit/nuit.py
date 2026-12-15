@@ -284,6 +284,13 @@ def main():
         import agir
         faites = agir.passe(c["actions"], journal, arret,
                             lambda: FORCE or dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()), c)
+    # Palier 3 (0.24.0, #70) : tickets « à préparer » traduits en actions typées, appliquées seulement après validation.
+    preparees = []
+    if c.get("preparer") and not ESSAI:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import preparer
+        preparees = preparer.passe(c, sys.modules[__name__], journal, forge,
+                                   lambda: FORCE or dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()))
     anomalies = sorted(set(anomalies), key=anomalies.index)   # une alerte levée sur plusieurs cibles ne compte qu'une fois
     releve = ("## Anomalies relevées automatiquement\n" + ("\n".join(f"- {a}" for a in anomalies) or "- aucune") +
               "\n\n## Lectures en échec\n" + ("\n".join(f"- {x}" for x in echecs) or "- aucune") +
@@ -292,14 +299,16 @@ def main():
     bref = ("## En bref\n" + f"{len(anomalies)} anomalie(s), {len(ecarts)} écart(s) de configuration, {len(echecs)} lecture(s) en échec.\n\n"
             + "\n".join(f"- {a}" for a in sorted(set(anomalies), key=anomalies.index)) + ("\n" if anomalies else "")
             + "".join(f"- Lecture en échec : {x}\n" for x in echecs)
-            + ("\n## Fait seul cette nuit\n" + "\n".join(faites) + "\n" if faites else ""))
+            + ("\n## Fait seul cette nuit\n" + "\n".join(faites) + "\n" if faites else "")
+            + ("\n## À valider ce matin\n" + "\n".join(preparees) + f"\n\nApplique ou refuse depuis la [page d'administration]"
+               f"({c.get('admin_url', '')}#nuit), onglet Nuit : rien n'est appliqué sans une personne.\n" if preparees else ""))
     analyse = rediger(c, "\n".join(l for l in releve.split("\n## Lectures\n")[0].splitlines()) + "\n\n## Lectures (extraits)\n"
                       + "\n\n".join(f[:1500] for f in faits))
     rapport = bref + ("\n## Analyse de Hibou\n" + analyse if analyse else
                       "\n_Analyse du modèle de dev indisponible ou écartée par les garde-fous : le relevé ci-dessous fait foi._")
     jour = datetime.date.today().strftime("%d/%m/%Y")
     corps = (f"{rapport}\n\n---\n<details><summary>Relevé brut de la nuit</summary>\n\n{releve[:50000]}\n\n</details>\n\n"
-             f"_Hibou de nuit, palier 1 : lecture seule, rien n'a été changé. Durée : {int(time.time() - debut)} s. "
+             f"_Hibou de nuit : rien n'a été changé sur le réseau sans validation. Durée : {int(time.time() - debut)} s. "
              f"Arrêt d'urgence : `hibou-nuit arreter` sur forge._")
     if ESSAI:
         print(corps)
@@ -328,5 +337,28 @@ assert not analyse_valable("### Anomalies\n### Écarts\n### Actions\n" + "x\n" *
 assert not analyse_valable("### Anomalies\n### Écarts\n### Actions\n## cat /etc/hosts\n1.2.3.4 a")
 assert not analyse_valable("du texte sans sections")
 
+def valider(action, i, qui):
+    """hibou-nuit appliquer|refuser <id> <qui> : lancé par l'hôte après une demande signée de la page d'administration."""
+    c = json.load(open(os.path.join(D, "config.json")))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import preparer
+    preparer.charger_declarees(c, forge)
+    if action == "appliquer" and arret():
+        print("Hibou de nuit à l'arrêt (arrêt d'urgence) : rien n'est appliqué.")
+        return 1
+    ok, texte = (preparer.appliquer(i, qui, c, sys.modules[__name__], journal) if action == "appliquer"
+                 else preparer.refuser(i, qui, journal))
+    print(f"Proposition {i} : {texte}.")
+    try:   # trace dans le ticket d'origine
+        p = json.load(open(os.path.join(preparer.PROPOSITIONS, os.path.basename(i) + ".json")))
+        forge(c, "POST", f"/repos/{c['forge']['depot']}/issues/{p['ticket']}/comments",
+              corps={"body": f"Proposition `{i}` ({p['libelle'].lower()} sur {p['equipement']}) : **{texte}**, par {qui}."})
+    except Exception:   # noqa: BLE001
+        pass
+    return 0 if ok else 1
+
+
 if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
+    if sys.argv[1:2] in (["appliquer"], ["refuser"]) and len(sys.argv) == 4:
+        sys.exit(valider(sys.argv[1], sys.argv[2], sys.argv[3]))
     sys.exit(main())

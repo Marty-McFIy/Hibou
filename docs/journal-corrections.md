@@ -2510,3 +2510,23 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : `AGENTS.md` ne disait rien des tests ; `opencode.json` prenait l’alias comme nom affiché.
 - Correction : `AGENTS.md` : « Un test échoue : corrige le code, jamais le test » ; nom affiché « Hibou · Code » pour le modèle principal.
 - Preuve : `./hibou autotest` réussi ; à vérifier sur le banc avec une session neuve (tests verts sans retrait, gitleaks, pull request) en refaisant la capture `opencode`.
+
+### N127 — Clé d’un poste refusée (401) après un changement de comptes
+- Constat : après l’ajout d’une personne à l’équipe dev ou une nouvelle clé, OpenCode sur le poste répondait « Clé d’API
+  absente ou invalide » alors que la clé était la bonne.
+- Cause : le proxy de priorité des serveurs doc et dev lisait la liste des clés (`priorite.json`) une seule fois, au
+  démarrage ; `hibou comptes` réécrivait bien le fichier, mais le proxy gardait l’ancienne liste jusqu’à son redémarrage.
+- Correction : le proxy relit la liste dès que le fichier change (date de modification), sans redémarrage ; un fichier en
+  cours d’écriture garde l’ancienne liste jusqu’à la demande suivante. Le dépôt `poste-opencode` est réécrit dans la même
+  passe (rôle forge de `hibou comptes`).
+- Preuve : sur le banc, personne ajoutée à l’équipe dev puis appel `GET /v1/models` avec sa clé : 200 sans redémarrer le proxy.
+
+### N128 — Installateur OpenCode du poste Windows bloqué, clé jamais vérifiée
+- Constat : `installer-windows.ps1` refusé par la politique d’exécution de PowerShell ; une fois lancé à la main, OpenCode
+  répondait 401. Le `opencode.json` installé était un modèle à trous (`<…>`), pas celui du dépôt privé de la personne.
+- Correction : `installer-windows.cmd` à double-cliquer (`-ExecutionPolicy Bypass -NoProfile` pour ce lancement seulement,
+  politique de la machine inchangée) ; marque « téléchargé d’Internet » retirée des fichiers du dossier (`Unblock-File`) ;
+  les installateurs Windows et Linux refusent un `opencode.json` qui contient encore une valeur `<…>` et disent où
+  télécharger le bon ; la clé est essayée par un vrai appel au serveur dev, avec la cause en clair (vide, refusée :
+  serveur dev pas encore au courant, injoignable) et la possibilité de la coller.
+- Preuve : `pwsh` sous Linux pour la logique (clé vide, refusée, acceptée) ; installateur Linux essayé sur le banc.

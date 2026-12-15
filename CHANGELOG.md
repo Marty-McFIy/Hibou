@@ -3,6 +3,14 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.24.0 — en cours
+- **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »
+  est traduit par le modèle de dev en script Python lancé dans un bac à sable sans réseau ni identifiant (« Code Mode ») ; ses
+  lectures passent par un courtier en lecture seule. Seules des **actions typées** (VLAN, description, port en accès,
+  activation) peuvent être proposées : Hibou calcule la différence et le retour arrière, la page d’administration (onglet
+  Nuit) applique ou refuse, avec contrôle après coup et retour arrière automatique. Action manquante : pull request dans
+  `hibou-nuit`, relue une fois.
+
 ## 0.23.0 — en cours
 - **Refonte du dépôt et du site** : README épuré, page d’accueil du site en vitrine (installation en trois étapes, mode sombre automatique), schéma d’architecture redessiné en SVG.
 - **Captures** refaites en 3200 × 2000 (PNG sans perte), anciennes captures retirées : le code est montré avec « Hibou · Code », schéma du fonctionnement de Hibou, avis 👍/👎 dans la supervision qualité, animation de démonstration et recherche du site de documentation refaites ; captures sur téléphone retirées.

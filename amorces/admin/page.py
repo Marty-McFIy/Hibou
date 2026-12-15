@@ -137,7 +137,45 @@ SECTIONS = [
     ("serveurs", "Serveurs", "Mises à jour, composants et secrets.", ["mettre-a-jour", "composants", "renouveler-secrets"]),
     ("controles", "Contrôles", "Vérifier que tout va bien.", ["diagnostic", "essai", "bench"]),
     ("annonces", "Annonces", "Prévenir l'équipe avant une intervention.", ["maintenance-annoncer", "maintenance-retirer"]),
+    ("nuit", "Nuit", "Changements préparés par Hibou de nuit : relis la différence, puis applique ou refuse.",
+     ["nuit-appliquer", "nuit-refuser"]),
 ]
+PROPOSITIONS = "/srv/hibou/nuit/propositions"
+
+
+def propositions():
+    """Propositions de Hibou de nuit encore à valider (fichiers JSON écrits sur forge par preparer.py)."""
+    out = []
+    try:
+        noms = sorted(os.listdir(PROPOSITIONS))
+    except OSError:
+        return out
+    for f in noms:
+        try:
+            p = json.load(open(os.path.join(PROPOSITIONS, f)))
+        except (OSError, ValueError):
+            continue
+        if p.get("etat") == "à valider" and re.fullmatch(r"[0-9]{8}-[0-9]{1,4}", str(p.get("id"))):
+            out.append(p)
+    return out
+
+
+def cartes_nuit():
+    l = propositions()
+    if not l:
+        return '<p class="vide">Rien à valider : Hibou de nuit n’a rien préparé, ou tout a été traité.</p>'
+    e = html.escape
+    out = []
+    for p in l:
+        cache = f'<input type="hidden" name="id" value="{e(p["id"])}">'
+        lib = f'{p.get("libelle", "")} sur {p.get("equipement", "")}'
+        out.append(f'<div class="carte nuit"><h3>{e(lib)}</h3><p class="par">Ticket #{e(str(p.get("ticket")))} · {e(p.get("titre", ""))} · '
+                   f'risque <b>{e(p.get("risque", ""))}</b> · <code>{e(p["id"])}</code></p>'
+                   f'<pre>{e(p.get("difference", ""))}</pre><details><summary>Retour arrière</summary><pre>{e(chr(10).join(p.get("retour", [])))}</pre></details>'
+                   f'<div class="boutons"><form data-action="nuit-appliquer" data-libelle="{e("Appliquer : " + lib)}">{cache}'
+                   f'<button class="principal">Appliquer</button></form><form data-action="nuit-refuser" data-libelle="{e("Refuser : " + lib)}">'
+                   f'{cache}<button class="principal danger">Refuser</button></form></div></div>')
+    return "".join(out)
 BOUTONS = {"comptes-ajouter": "Ajouter", "comptes-importer": "Importer", "comptes-equipes": "Changer", "comptes-priorite": "Changer",
            "comptes-nouvelle-cle": "Nouvelle clé", "composants": "Appliquer", "comptes-retirer": "Retirer", "renouveler-secrets": "Renouveler", "mettre-a-jour": "Mettre à jour",
            "diagnostic": "Lancer", "essai": "Lancer", "bench": "Lancer", "maintenance-retirer": "Retirer l'annonce", "maintenance-annoncer": "Annoncer"}
@@ -161,7 +199,8 @@ def page(qui):
     onglets = "".join(f'<button class="onglet" role="tab" data-cible="{i}">{t}</button>' for i, t, _, _ in SECTIONS)
     onglets += '<button class="onglet" role="tab" data-cible="demandes">Demandes <span id="nb" class="pastille"></span></button>'
     sections = "".join(f'<section data-id="{i}" class="volet" hidden><header><h2>{t}</h2><p>{d}</p></header>'
-                       f'<div class="grille">{"".join(carte(a) for a in l)}</div></section>' for i, t, d, l in SECTIONS)
+                       f'<div class="grille{" large" if i == "nuit" else ""}">{cartes_nuit() if i == "nuit" else "".join(carte(a) for a in l)}</div></section>'
+                       for i, t, d, l in SECTIONS)
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Hibou · Administration</title>
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light">
 <style>
@@ -193,6 +232,8 @@ details.demande summary{{display:flex;gap:12px;align-items:center;cursor:pointer
 .etat.c{{color:var(--ambre)}} pre{{white-space:pre-wrap;max-height:320px;overflow:auto;background:var(--champ);padding:10px;border-radius:8px;margin:10px 0 0;font-size:12px}}
 .pastille{{font-size:11px;background:var(--ambre);color:#0E1424;border-radius:999px;padding:0 7px;margin-left:4px}} .pastille:empty{{display:none}}
 .pied{{color:var(--doux);font-size:12px;margin-top:28px}}
+.grille.large{{grid-template-columns:1fr}} .carte.nuit pre{{margin:0}} .boutons{{display:flex;gap:10px}} .boutons form{{margin:0}}
+.carte.nuit .par{{margin:0;color:var(--doux);font-size:13px}} code{{font-size:12px}}
 @media (max-width:600px){{.barre,nav,main{{padding-left:16px;padding-right:16px}} .quand{{min-width:0}} .barre .qui span{{display:none}}}}
 </style></head><body>
 <div class="barre">{HIBOU_SVG}<h1>Administration</h1><div class="qui"><span>Connecté : </span><b>{html.escape(qui)}</b></div></div>

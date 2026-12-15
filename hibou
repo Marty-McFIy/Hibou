@@ -895,7 +895,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -1350,8 +1350,22 @@ def servir():
     from aiohttp import web, ClientSession, ClientTimeout
 
     amont = os.environ.get("AMONT", "http://llama-swap:8080")
-    conf = json.load(open(os.environ.get("CONF", "/etc/hibou/priorite.json")))
+    chemin_conf = os.environ.get("CONF", "/etc/hibou/priorite.json")
+    conf = json.load(open(chemin_conf))
+    vu = [os.stat(chemin_conf).st_mtime]
     defaut = len(conf["courriels"])
+
+    def relire():
+        # N127 : clés relues dès que priorite.json change (personne ajoutée, nouvelle clé, secrets renouvelés) : plus
+        # besoin de redémarrer le proxy. Fichier en cours d’écriture : on garde l’ancienne liste et on réessaie après.
+        try:
+            m = os.stat(chemin_conf).st_mtime
+            if m != vu[0]:
+                n = json.load(open(chemin_conf))
+                conf["cles"], conf["courriels"], conf["services"] = n["cles"], n["courriels"], n["services"]
+                vu[0] = m
+        except (OSError, ValueError, KeyError):
+            pass
     portes = {}
     mesures = Mesures(conf.get("contextes", {}))
     retirer = {"host", "content-length", "authorization", "transfer-encoding", "connection"}
@@ -1438,6 +1452,7 @@ def servir():
         return rep
 
     def qui(req):
+        relire()
         cle = req.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         if cle in conf["cles"]:
             return conf["cles"][cle]
@@ -3456,27 +3471,32 @@ nuit_installer() {  # bundle
     j=$(jeton_neuf hibou-redac nuit '["write:repository","write:issue","read:user"]') || { note "Hibou de nuit : jeton Forgejo refusé, non installé."; return 0; }
     ( umask 077; printf 'JETON=%s\n' "$j" > "$d/forge.env" )
   fi
-  install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" /usr/local/lib/hibou/
-  local eq=() e s nom type adr cpt port cmds sec
+  install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" "$b/amorces/nuit/preparer.py" "$b/amorces/nuit/typees.py" /usr/local/lib/hibou/
+  # Palier 3 (0.24.0, #70) : clé à part pour les comptes d’écriture des équipements, servie seulement après validation.
+  [[ "${HIBOU_NUIT_PREPARER:-non}" != oui || -s "$d/cle_ssh_ecriture" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit-ecriture@forge.$DOMAINE" -f "$d/cle_ssh_ecriture"
+  api POST /repos/hibou/hibou-nuit/labels '{"name":"à préparer","color":"#5CC8B8","description":"Hibou de nuit prépare ce changement ; une personne le valide le matin"}' >/dev/null 2>&1 || true
+  local eq=() e s nom type adr cpt port cmds sec ecr
   IFS=';' read -ra eq <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
   local json='[]'
   for e in "${eq[@]}"; do
     [[ -n "$e" ]] || continue
-    IFS='|' read -r nom type adr cpt port cmds <<< "$e"
+    IFS='|' read -r nom type adr cpt port cmds ecr <<< "$e"
     sec=""; for s in "${HIBOU_NUIT_SECRETS[@]}"; do if [[ "${s%%|*}" == "$nom" ]]; then sec=${s#*|}; fi; done
-    json=$(jq -c --arg n "$nom" --arg t "$type" --arg a "$adr" --arg c "$cpt" --arg p "$port" --arg k "$cmds" --arg s "$sec" \
+    json=$(jq -c --arg n "$nom" --arg t "$type" --arg a "$adr" --arg c "$cpt" --arg p "$port" --arg k "$cmds" --arg s "$sec" --arg w "${ecr:-}" \
       '. + [{nom: $n, type: $t, adresse: $a, compte: $c, port: ($p | if . == "" then null else tonumber end), secret: $s,
+             compte_ecriture: (if $w == "" then null else $w end),
              commandes: ($k | if . == "" then null else split(",") end)}]' <<< "$json")
   done
   ( umask 077; jq -n --argjson eq "$json" --arg plage "${HIBOU_NUIT_PLAGE:-01:00-05:00}" --arg j "$j" \
       --arg pve "${HIBOU_NUIT_PVE:-}" --arg pj "${HIBOU_NUIT_PVE_JETON:-}" --arg ps "${HIBOU_NUIT_PVE_SAUVEGARDE:-}" --arg llm "http://$HIBOU_IP_DEV:8080/v1" --arg cle "$HIBOU_CLE_WEBUI" \
       --arg ad "${HIBOU_AD_SERVEUR:-}" --arg adip "${HIBOU_AD_IP:-}" --arg adport "${HIBOU_AD_PORT:-636}" \
       --argjson actions "$(jq -cn --arg a "${HIBOU_NUIT_ACTIONS:-}" '$a | split(",") | map(select(. != ""))')" \
+      --argjson prep "$([[ "${HIBOU_NUIT_PREPARER:-non}" == oui ]] && echo true || echo false)" --arg admin "https://accueil.$DOMAINE/admin/" \
       '{plage: $plage, equipements: $eq, actions: $actions, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit"},
         proxmox: (if $pve == "" then null else {url: "https://\($pve)", jeton: $pj, jeton_sauvegarde: $ps} end),
         llm: (if '"$(deploie dev && echo true || echo false)"' then {url: $llm, cle: $cle} else null end),
         annuaire: (if $ad == "" then null else {serveur: $ad, ip: $adip, port: $adport, ca: "/srv/hibou/annuaire/ca.pem"} end),
-        ntfy: "http://localhost/hibou"}' > "$d/config.json" )
+        ntfy: "http://localhost/hibou", preparer: $prep, bac_image: "python:3.13-slim", admin_url: $admin}' > "$d/config.json" )
   ecrire_script /usr/local/bin/hibou-nuit <<'SH'
 #!/bin/bash
 # Hibou de nuit (palier 1, lecture seule). hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat]
@@ -3487,12 +3507,14 @@ case "${1:-passe}" in
            printf '{"t":"%s","source":"hibou-nuit","qui":"%s","action":"nuit arrêt d’urgence","objet":"","adresse":""}\n' "$(date -Iseconds)" "${SUDO_USER:-root}" >> /srv/hibou/audit/entree.jsonl
            echo "Hibou de nuit arrêté : plus aucune lecture jusqu’à « hibou-nuit reprendre »." ;;
   reprendre) rm -f "$D/ARRET"; echo "Hibou de nuit repris : prochaine passe au début de la plage horaire." ;;
+  appliquer|refuser) [[ "${2:-}" =~ ^[0-9]{8}-[0-9]{1,4}$ ]] || { echo "Identifiant de proposition attendu (AAAAMMJJ-n)."; exit 1; }
+         exec python3 -I /usr/local/lib/hibou/nuit.py "$1" "$2" "${3:-root}" ;;
   etat) [ -f "$D/ARRET" ] && echo "À l’arrêt (arrêt d’urgence)." || echo "Actif, plage $(jq -r .plage "$D/config.json")."
         systemctl list-timers hibou-nuit.timer --no-pager | sed -n 2p ;;
   passe) shift
          p=$(docker inspect hibou-forge-prometheus-1 --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>/dev/null | awk '{print $1}')
          HIBOU_NUIT_PROM=${p:+http://$p:9090} exec python3 -I /usr/local/lib/hibou/nuit.py "$@" ;;
-  *) echo "hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat]"; exit 1 ;;
+  *) echo "hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat | appliquer <id> | refuser <id>]"; exit 1 ;;
 esac
 SH
   chmod 755 /usr/local/bin/hibou-nuit
@@ -3507,7 +3529,7 @@ U
   printf '[Unit]\nDescription=Hibou de nuit, début de la plage horaire\n[Timer]\nOnCalendar=*-*-* %s\nPersistent=false\n[Install]\nWantedBy=timers.target\n' \
     "${HIBOU_NUIT_PLAGE%%-*}" > /etc/systemd/system/hibou-nuit.timer
   systemctl daemon-reload && systemctl enable --now hibou-nuit.timer >/dev/null 2>&1
-  fait "Hibou de nuit ($([[ -n "${HIBOU_NUIT_ACTIONS:-}" ]] && echo "palier 2, actions : $HIBOU_NUIT_ACTIONS" || echo "palier 1, lecture seule")) : chaque nuit de ${HIBOU_NUIT_PLAGE%%-*} à ${HIBOU_NUIT_PLAGE#*-}, rapport dans hibou-nuit et ntfy.
+  fait "Hibou de nuit ($([[ -n "${HIBOU_NUIT_ACTIONS:-}" ]] && echo "palier 2, actions : $HIBOU_NUIT_ACTIONS" || echo "palier 1, lecture seule")$([[ "${HIBOU_NUIT_PREPARER:-non}" == oui ]] && echo ", changements préparés à valider le matin")) : chaque nuit de ${HIBOU_NUIT_PLAGE%%-*} à ${HIBOU_NUIT_PLAGE#*-}, rapport dans hibou-nuit et ntfy.
         Clé publique à poser sur un compte en lecture seule de chaque équipement SSH : $(cat "$d/cle_ssh.pub")"
 }
 
@@ -8015,11 +8037,17 @@ continue_config() {  # opencode.json du poste
 }
 poste_fichiers() {  # dossier version : installateurs (ASCII pour Windows PowerShell 5) et mode d’emploi
   cat > "$1/installer-windows.ps1" <<'PS'
-# Installe OpenCode branche sur Hibou (sans Internet). Dans le dossier dezippe :
-#   clic droit > Executer avec PowerShell, ou : powershell -ExecutionPolicy Bypass -File .\installer-windows.ps1
+# Installe OpenCode branche sur Hibou (sans Internet). Dans le dossier dezippe : double-clic sur installer-windows.cmd
+# (ou : powershell -NoProfile -ExecutionPolicy Bypass -File .\installer-windows.ps1)
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ici = $PSScriptRoot
+# Fichiers venus d'un ZIP telecharge : marque "telecharge d'Internet" retiree (sinon PowerShell refuse les scripts copies)
+Get-ChildItem -LiteralPath $ici -Recurse -File | Unblock-File
+# Le bon opencode.json vient de TON depot prive poste-opencode (forge, connecte avec ton compte) : pas d'un modele a trous
+if ((Get-Content (Join-Path $ici 'opencode.json') -Raw) -match '<[A-Z_]{3,}>') {
+  throw "Ce opencode.json est un modele (valeurs <...>), pas ta configuration. Dans la forge, connecte avec ton compte : ton depot prive poste-opencode > Code > Telecharger ZIP, puis relance l'installateur depuis ce dossier."
+}
 $url = (Get-Content (Join-Path $ici 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options.baseURL
 $accueil = ($url -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
 $conf = Join-Path $env:USERPROFILE '.config\opencode'
@@ -8043,8 +8071,34 @@ New-Item -ItemType Directory -Force $cache | Out-Null
 Copy-Item (Join-Path $tmp 'cache\*') $cache -Recurse -Force
 $path = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($path -notlike "*$bin*") { [Environment]::SetEnvironmentVariable('Path', "$path;$bin", 'User') }
-# 3. Ta configuration (ta cle personnelle, les modeles du serveur dev)
-Copy-Item (Join-Path $ici 'opencode.json') (Join-Path $conf 'opencode.json') -Force
+# 3. Ta configuration (ta cle personnelle, les modeles du serveur dev), cle essayee pour de vrai avant d'aller plus loin
+$cfg = Get-Content (Join-Path $ici 'opencode.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$cle = $cfg.provider.hibou.options.apiKey
+Import-Module Microsoft.PowerShell.Utility
+function Test-Cle($k) {
+  if (-not $k) { return 'vide' }
+  try { Invoke-WebRequest -UseBasicParsing -Uri "$url/models" -Headers @{ Authorization = "Bearer $k" } -TimeoutSec 20 | Out-Null; return 'ok' }
+  catch {
+    $r = $_.Exception.Response
+    if ($r -and [int]$r.StatusCode -eq 401) { return 'refusee' }
+    return "injoignable ($($_.Exception.Message))"
+  }
+}
+$etat = Test-Cle $cle
+while ($etat -ne 'ok') {
+  switch -Wildcard ($etat) {
+    'vide' { Write-Host "Aucune cle dans opencode.json : retelecharge le ZIP de ton depot poste-opencode." -ForegroundColor Yellow }
+    'refusee' { Write-Host "Cle refusee par le serveur dev (401). Elle est neuve ou renouvelee depuis la derniere mise a jour du serveur dev :" -ForegroundColor Yellow
+                Write-Host "un administrateur fait 'Mettre a jour' > dev dans la page d'administration, puis tu relances cet installateur." -ForegroundColor Yellow }
+    'injoignable*' { Write-Host "Serveur dev injoignable : $url ($etat). Verifie le reseau et le certificat, puis relance." -ForegroundColor Yellow }
+  }
+  $k = Read-Host "Colle ta cle (valeur apiKey de opencode.json dans ton depot poste-opencode), ou Entree pour arreter"
+  if (-not $k) { throw "Installation arretee : cle d'API non valide." }
+  $cle = $k.Trim(); $etat = Test-Cle $cle
+}
+Write-Host "Cle d'API acceptee par le serveur dev." -ForegroundColor Green
+$cfg.provider.hibou.options.apiKey = $cle
+[IO.File]::WriteAllText((Join-Path $conf 'opencode.json'), ($cfg | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
 New-Item -ItemType Directory -Force (Join-Path $conf 'themes') | Out-Null
 Copy-Item (Join-Path $ici 'theme-hibou.json') (Join-Path $conf 'themes\hibou.json') -Force
 Copy-Item (Join-Path $ici 'AGENTS.md') (Join-Path $conf 'AGENTS.md') -Force
@@ -8084,11 +8138,17 @@ if ($jb) {
 }
 Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : hibou-code (ou opencode)'
 PS
+  # Double-clic : lance le .ps1 pour ce processus seulement (politique de la machine inchangée), sans profil.
+  printf '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0installer-windows.ps1"\r\npause\r\n' > "$1/installer-windows.cmd"
   cat > "$1/installer-linux.sh" <<'SH'
 #!/bin/sh
 # Installe OpenCode branché sur Hibou (sans Internet). Dans le dossier dézippé : sh installer-linux.sh
 set -eu
 ici=$(cd "$(dirname "$0")" && pwd)
+if grep -qE '<[A-Z_]{3,}>' "$ici/opencode.json"; then
+  echo "Ce opencode.json est un modèle (valeurs <…>), pas ta configuration. Dans la forge, connecté avec ton compte :"
+  echo "ton dépôt privé poste-opencode > Code > Télécharger ZIP, puis relance l’installateur depuis ce dossier."; exit 1
+fi
 url=$(sed -n 's/.*"baseURL": *"\([^"]*\)".*/\1/p' "$ici/opencode.json" | head -n 1)
 accueil=$(echo "$url" | sed 's#^https://llm-dev\.#https://accueil.#; s#/v1$##')
 conf="$HOME/.config/opencode"; t=$(mktemp -d)
@@ -8098,6 +8158,23 @@ curl -fsS --cacert "$conf/hibou-ca.crt" "$accueil/postes/opencode-linux-x64.tar.
 install -m 755 "$t/opencode" "$HOME/.local/bin/opencode"
 cp -a "$t/cache/." "$HOME/.cache/opencode/"
 cp "$ici/opencode.json" "$conf/opencode.json"
+# Clé essayée pour de vrai : 401 = clé inconnue du serveur dev (neuve ou renouvelée depuis sa dernière mise à jour).
+cle=$(sed -n 's/.*"apiKey": *"\([^"]*\)".*/\1/p' "$conf/opencode.json" | head -n 1)
+while :; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" "$url/models" || true)
+  [ "$code" = 200 ] && { echo "Clé d’API acceptée par le serveur dev."; break; }
+  case "$code" in
+    401) echo "Clé refusée par le serveur dev (401) : un administrateur fait « Mettre à jour » > dev dans la page d’administration, puis relance." ;;
+    *) echo "Serveur dev injoignable ($url, code $code) : vérifie le réseau et le certificat." ;;
+  esac
+  printf 'Colle ta clé (apiKey de opencode.json, dépôt poste-opencode), ou Entrée pour arrêter : '; read -r k
+  [ -n "$k" ] || { echo "Installation arrêtée : clé d’API non valide."; exit 1; }
+  cle=$k; python3 - "$conf/opencode.json" "$cle" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1])); c["provider"]["hibou"]["options"]["apiKey"] = sys.argv[2]
+json.dump(c, open(sys.argv[1], "w"), ensure_ascii=False, indent=2)
+PY
+done
 mkdir -p "$conf/themes"; cp "$ici/theme-hibou.json" "$conf/themes/hibou.json"; cp "$ici/AGENTS.md" "$conf/AGENTS.md"
 install -m 755 "$ici/hibou-code.sh" "$HOME/.local/bin/hibou-code"
 rm -rf "$t"
@@ -8184,7 +8261,9 @@ PS
 OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à toi seul : il contient ta clé personnelle, ne le partage pas.
 
 1. En haut de cette page : **Code**, puis **Télécharger ZIP**. Dézippe.
-2. Windows : clic droit sur \`installer-windows.ps1\`, « Exécuter avec PowerShell ». Linux : \`sh installer-linux.sh\`.
+2. Windows : double-clic sur \`installer-windows.cmd\` (il débloque les fichiers du ZIP et lance PowerShell pour cette fois
+   seulement, sans changer la politique de la machine). Linux : \`sh installer-linux.sh\`. L’installateur essaie ta clé
+   auprès du serveur dev et dit quoi faire si elle est refusée.
 3. Rouvre le terminal, va dans ton projet et lance \`hibou-code\` : le hibou, puis OpenCode aux couleurs de Hibou (\`opencode\` marche aussi).
 
 L’installateur ajoute le certificat de Hibou, télécharge OpenCode depuis la page d’accueil de Hibou et pose ta configuration.
@@ -10838,6 +10917,8 @@ PY
   # Hibou de nuit (0.21.0) : commandes de lecture seule et plage horaire (assertions au chargement).
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/nuit.py" || erreur "Hibou de nuit : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/agir.py" || erreur "Hibou de nuit (actions) : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/typees.py" || erreur "Hibou de nuit (actions typées) : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/preparer.py" || erreur "Hibou de nuit (préparation) : autotest en échec."
   # Page d’administration (0.20.0) : liste fermée, refus de tout ce qui en sort, rien de secret dans la ligne de commande.
   python3 -I - "$ICI_HIBOU/amorces/admin" <<'PY' || erreur "Page d’administration : autotest en échec."
 import sys; sys.path.insert(0, sys.argv[1]); import actions as a
@@ -12242,13 +12323,18 @@ nuit() {
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   local act="${1:-liste}"; [[ $# -eq 0 ]] || shift
   case "$act" in
-    arreter|reprendre|essai)
+    arreter|reprendre|essai|appliquer|refuser)
       install -d -m 700 /root/.ssh
       [[ -s /root/.ssh/hibou_ed25519 ]] || { secrets "$b"; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519; }
       case "$act" in
         arreter) ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit arreter' ;;
         reprendre) ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit reprendre' ;;
         essai) etape "Passe d’essai de Hibou de nuit (hors plage, rapport publié)"; ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit passe --maintenant' ;;
+        appliquer|refuser)
+          # Palier 3 : lancé par la page d’administration (demande signée) ou à la main ; $2 : qui a validé.
+          [[ "${1:-}" =~ ^[0-9]{8}-[0-9]{1,4}$ ]] || erreur "Identifiant de proposition attendu." "hibou nuit $act AAAAMMJJ-n"
+          local q="${2:-${SUDO_USER:-root}}"; [[ "$q" =~ ^[A-Za-z0-9._@-]{1,64}$ ]] || q=inconnu
+          ssh_vm "$HIBOU_IP_FORGE" "sudo hibou-nuit $act $1 $q" ;;
       esac
       return ;;
     liste)
@@ -12325,11 +12411,33 @@ nuit() {
       nuit_relance_hote "$l"
       fait "Actions permises : ${l:-aucune (lecture seule)}." ;;
     retirer) [[ -n "${1:-}" ]] || erreur "Précise le nom : hibou nuit retirer <nom>."; nuit_retirer "$1"; fait "Équipement $1 retiré." ;;
-    desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; nuit_relance_hote ""
+    preparer)
+      # Palier 3 (0.24.0, #70) : tickets « à préparer » de hibou-nuit traduits la nuit en actions typées, validées le matin.
+      [[ "${1:-}" =~ ^(oui|non)$ ]] || erreur "Précise oui ou non." "hibou nuit preparer oui"
+      [[ "$1" == non || "${HIBOU_NUIT_ACTIF:-non}" == oui ]] || erreur "Active d’abord Hibou de nuit." "hibou nuit activer"
+      HIBOU_NUIT_PREPARER=$1
+      fait "Préparation des changements : $1. Ticket étiqueté « à préparer » dans hibou/hibou-nuit ; validation dans la page d’administration, onglet Nuit." ;;
+    ecriture)
+      # Compte d’écriture d’un équipement SSH, utilisé seulement pour appliquer une proposition validée (clé à part).
+      local e l=() s n=0 nom="${1:-}" cpt="${2:-}"
+      [[ "$nom" =~ ^[A-Za-z0-9._-]+$ && "$cpt" =~ ^[A-Za-z0-9._@-]*$ ]] || erreur "Précise l’équipement et le compte (vide : retirer)." "hibou nuit ecriture sw1 hibou-ecriture"
+      IFS=';' read -ra e <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
+      for s in "${e[@]}"; do
+        [[ -n "$s" ]] || continue
+        if [[ "${s%%|*}" == "$nom" ]]; then
+          local f; IFS='|' read -ra f <<< "$s"; [[ "${f[1]}" == ssh ]] || erreur "$nom n’est pas lu par SSH : pas d’écriture possible."
+          while (( ${#f[@]} < 7 )); do f+=(""); done; f[6]=$cpt; s=$(IFS='|'; echo "${f[*]:0:7}"); n=1
+        fi
+        l+=("$s")
+      done
+      (( n )) || erreur "Équipement inconnu : $nom." "hibou nuit liste"
+      HIBOU_NUIT_EQUIPEMENTS=$(IFS=';'; echo "${l[*]}")
+      fait "Compte d’écriture de $nom : ${cpt:-aucun}. Clé publique à déposer sur l’équipement : /srv/hibou/nuit/cle_ssh_ecriture.pub sur forge." ;;
+    desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       fait "Hibou de nuit désactivé (jeton Proxmox supprimé)." ;;
-    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | arreter | reprendre | essai | liste | desactiver]" ;;
+    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver]" ;;
   esac
   ecrire_config "$b"
   chiffrer_secrets "$b" "$PHRASE"
@@ -12511,7 +12619,7 @@ sys.path.insert(0, sys.argv[1]); import actions
 d = json.loads(os.environ["HIBOU_DEMANDE"]); r = actions.verifier(d["action"], d["params"])
 if r: print(json.dumps({"refus": r}))
 else:
-    a, e = actions.commande(d["action"], d["params"]); print(json.dumps({"args": a, "entree": e, "csv": d["params"].get("csv", "")}))
+    a, e = actions.commande(d["action"], d["params"], d.get("qui", "")); print(json.dumps({"args": a, "entree": e, "csv": d["params"].get("csv", "")}))
 PY
 )
           if ! ( controler_signature "$b" ) >/dev/null 2>&1; then

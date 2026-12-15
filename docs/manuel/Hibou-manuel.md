@@ -882,6 +882,44 @@ Tu peux permettre à Hibou de nuit quelques actions sûres, une par une ; sans p
 Chaque action ne se fait que dans la plage horaire, une fois par cible et par nuit ; l’arrêt d’urgence coupe aussi les
 actions. Tout va au journal d’audit, et le rapport du matin les liste dans « Fait seul cette nuit », réussies ou non.
 
+### Changements préparés la nuit, validés le matin (palier 3)
+
+Pour un changement sur un commutateur, ouvre un ticket dans `hibou/hibou-nuit` et étiquette-le **à préparer** : « Mets
+le port Gi1/0/5 de sw1 sur le VLAN 30 (téléphones) ». La nuit, Hibou le prépare ; le matin, tu appliques en un clic.
+
+1. **Lire et préparer.** Le modèle de dev écrit un court script Python contre une API de lecture (configuration en
+   cours, commandes `show`). Le script tourne dans un **bac à sable** : conteneur sans réseau, sans identifiant, en
+   lecture seule, 3 minutes et 30 appels au plus. Ses appels passent par un courtier qui détient le compte de lecture,
+   refuse toute commande d’écriture et journalise tout. Seul le résultat revient au modèle.
+2. **Proposer.** Le script ne change rien : il choisit une **action typée** du catalogue et ses paramètres. Hibou
+   calcule lui-même la différence avec la configuration lue, les lignes à envoyer et le **retour arrière**, puis
+   commente le ticket (étiquette « à valider ») et l’annonce dans le rapport du matin, section « À valider ce matin ».
+3. **Valider.** Page d’administration, onglet **Nuit** : la différence, le risque, le retour arrière, et deux boutons,
+   **Appliquer** et **Refuser**. L’hôte Proxmox vérifie la demande signée, puis forge relit la configuration (si elle a
+   changé depuis la nuit, la proposition est périmée), envoie les lignes par le compte d’écriture, relit et contrôle.
+   Contrôle raté : le retour arrière part seul. Le résultat et le nom de la personne vont au ticket et au journal d’audit.
+
+| Action typée | Effet (syntaxe IOS : Cisco, Aruba-CX, ProCurve, Dell…) | Risque |
+| --- | --- | --- |
+| `vlan-ajouter` | crée un VLAN nommé (2 à 4094) | faible |
+| `port-description` | change la description d’un port | faible |
+| `port-acces-vlan` | met un port en accès sur un VLAN (retour : l’ancien VLAN) | moyen |
+| `port-activer` / `port-desactiver` | `no shutdown` / `shutdown` | moyen / élevé |
+
+**Action manquante.** Si aucune ne convient, Hibou la décrit (paramètres et leurs expressions, lignes, retour arrière,
+lignes attendues, risque) et ouvre une **pull request** dans `hibou-nuit` (`actions/<nom>.json`). Une personne la relit
+une fois ; à la fusion, elle rejoint le catalogue. Une action ne contient jamais de code, et les lignes qui effacent,
+redémarrent ou touchent aux comptes et aux accès (`reload`, `erase`, `username`, `aaa`, `line vty`…) sont refusées.
+
+```bash
+./hibou nuit preparer oui                    # active la préparation (tickets « à préparer »)
+./hibou nuit ecriture sw1 hibou-ecriture     # compte d’écriture de sw1, servi seulement après validation
+./hibou nuit appliquer 20261215-1            # même chose que le bouton, depuis l’hôte (« refuser » aussi)
+```
+
+Le compte d’écriture a sa **propre clé** (`/srv/hibou/nuit/cle_ssh_ecriture.pub` sur forge, à poser sur l’équipement) :
+la passe de nuit ne s’en sert jamais. L’arrêt d’urgence bloque aussi l’application.
+
 ## Journal d’audit
 
 Forge tient un journal d’audit **sans contenu** : on y lit qui a fait quoi et quand, jamais ce qui a été écrit. Toutes les

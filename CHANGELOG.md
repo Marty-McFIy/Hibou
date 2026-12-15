@@ -33,7 +33,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Portail sur le domaine nu** : `https://<domaine>/espace/` (et la page d’accueil) ; l’ancienne adresse y renvoie. Gardé sur
   `accueil.<domaine>` si le domaine est celui de l’Active Directory.
 - **Portail** : chat. et code. ouverts seuls dans un onglet renvoient au portail, avec le bandeau Hibou | Chat | Code.
-- **OpenCode page web** : un dossier `workspace` pour chaque personne, ouvert par défaut, gardé aux mises à jour.
+- **OpenCode page web** : un dossier `workspace` pour chaque personne, ouvert par défaut, gardé aux mises à jour ; « accepter
+  automatiquement les permissions » n'est plus grisé, puisqu'un dossier est ouvert d'office.
 - **CI** : les PR « mise à jour des outils » ne sont plus annulées par le redémarrage du runner pendant la mise à jour (N134).
 - **Captures** : « Pour toi » n’est plus montré deux fois (même capture que l’accueil), sur le site et dans le manuel.
 - **README et site** : la première image est l’animation du chat (GIF, animé sur GitHub).

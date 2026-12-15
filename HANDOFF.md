@@ -12,7 +12,7 @@ Fait et essayé à l'essai :
 - N127 (clés relues sans redémarrage : 200 / 401 vérifiés), N129 (clés dans la page, clé commune affichée),
   N130 à N132 (défauts trouvés pendant l'essai).
 Reste : N128 non essayé sous Windows ni de bout en bout sous Linux ; manuel (captures onglet Nuit et clés) ; note de
-version ; CI verte ; publication sur message écrit de Jérémy. La 0.23.0 attend toujours son push forcé (accord écrit)
+version ; CI verte ; publication sur message écrit du propriétaire. La 0.23.0 attend toujours son push forcé (accord écrit)
 et la liste des captures à refaire.
 
 ## 0.23.0 : état au 15/12/2026, 01 h
@@ -21,17 +21,17 @@ Branche `developpement-0.23.0`, poussée, CI verte. Fait : refonte du README et 
 N123 à N126. Rien n'est fusionné ni publié.
 
 À faire, dans l'ordre :
-1. Réécrire l'historique de `developpement-0.23.0` (accord de Jérémy du 14/12) pour en retirer les anciennes captures
+1. Réécrire l'historique de `developpement-0.23.0` (accord du propriétaire du 14/12) pour en retirer les anciennes captures
    de supervision qui montraient des détails de l'installation d'essai ; sauvegarde locale de la branche d'abord,
    `--force-with-lease`, branche de version seulement (jamais `main` ni les tags), puis vérification sur les blobs.
 2. Refaire `opencode.png` après mise à jour : session neuve où l'agent écrit le code, passe les tests sans en retirer,
    lance gitleaks et ouvre la pull request ; modèle « Hibou · Code » ; onglet Contexte à droite sur 1/4 (preuve de N126).
-3. Note de version, PDF du manuel, CI verte, puis publication sur message écrit de Jérémy.
+3. Note de version, PDF du manuel, CI verte, puis publication sur message écrit du propriétaire.
 4. Ensuite : Hibou de nuit, puis #70 palier 3 (Code Mode et actions typées) sur sa propre branche.
 
 ## 0.20.0 : décision #62 (13/12/2026)
 
-Jérémy : « Je veux pouvoir tout faire depuis la page d'administration ». Retenu : page sur forge (connexion unique,
+Le propriétaire : « Je veux pouvoir tout faire depuis la page d'administration ». Retenu : page sur forge (connexion unique,
 administrateurs) + service sur l'hôte qui va chercher les demandes (jamais de connexion VM → hôte), liste fermée
 d'actions, demandes signées par la page et vérifiées par l'hôte, journal et compte rendu. Fait : N100, déployé à l'essai :
 demande « diagnostic » exécutée par l'hôte et rendue dans la page, signature fausse et action hors liste refusées,
@@ -40,7 +40,7 @@ accès anonyme renvoyé à la connexion.
 Fait ensuite : essai navigateur (administrateur : page et action réussie ; autre compte : « Accès réservé »), deux
 défauts corrigés (en-têtes de connexion retirés par Caddy, appel des commandes), #73 (N101), essai complet 26/26.
 
-Reste pour 0.20.0 : manuel, captures, note de version, version 0.20.0, puis publication sur demande de Jérémy.
+Reste pour 0.20.0 : manuel, captures, note de version, version 0.20.0, puis publication sur demande du propriétaire.
 Ensuite #68 (Hibou de nuit) en 0.21.0, branche `developpement-0.21.0` déjà amorcée.
 
 ## 0.15.0 en cours (mise à jour du 10/12/2026, fin de soirée)
@@ -402,7 +402,7 @@ réglable, modèle de dev, comptes de service en lecture seule, journal, arrêt 
 0.20.0 publiée le 14/12 (page de version unique). 0.21.0 : N102 (#68 palier 1) fait et vérifié à l'essai : activation,
 équipement SSH, rapport du matin (en-tête relevé par le code, analyse du modèle de dev sous garde-fous), ntfy, écarts,
 arrêt d'urgence, journal d'audit. Reste : essai complet (`hibou essai`) après mise à jour doc et dev, manuel PDF,
-captures (rapport du matin), note de version, puis publication sur demande de Jérémy. Palier 2 (0.22.0) ensuite.
+captures (rapport du matin), note de version, puis publication sur demande du propriétaire. Palier 2 (0.22.0) ensuite.
 
 ### Hibou de nuit : quatre paliers (feuille de route)
 - Palier 1, 0.21.0 (#68) : lecture seule, rapport du matin dans Forgejo et ntfy.
@@ -424,5 +424,5 @@ relancer-tache, l'hôte lui donne une relance 20 min après un échec (drop-in s
 - Le redéploiement final a été arrêté avant les mises à jour doc, dev et forge : relancer maj-bundle, `partage publier`, puis « Mettre à jour tout ». Un dossier de publication partiel caché (préfixe « . ») peut rester dans le partage : le supprimer avant de republier.
 - Pas encore essayé en vrai : renfort (requêtes concurrentes, arrivée de Hibou · Code, longue conversation), charte dans le chat, fichiers de toute extension, `hibou bench`, `hibou essai` complet.
 - Restent à écrire : CHANGELOG 0.22.0, page de version, manuel PDF.
-- Publication de la 0.21.0 et de la 0.22.0 : seulement sur message écrit de Jérémy.
+- Publication de la 0.21.0 et de la 0.22.0 : seulement sur message écrit du propriétaire.
 - Disques : un ancien disque de bundle a été rebranché (étiquette HIBOU). Il ne faut ni le monter en écriture ni écrire dessus. Le bundle d'hier revient demain.

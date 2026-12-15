@@ -230,14 +230,25 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
 
 ## Postes clients
 
-- Noms : utilise forge comme DNS, ou ajoute dans `/etc/hosts` l’adresse de forge pour `accueil`, `forge`, `chat`, `code`,
+- Noms : utilise forge comme DNS, ou ajoute dans `/etc/hosts` l’adresse de forge pour le domaine lui-même (`<domaine>`), `accueil`, `forge`, `chat`, `code`,
   `docs`, `supervision`, `etat`, `alertes`, `llm-doc`, `llm-dev` (seulement les composants installés).
-- Ouvre `http://accueil.<domaine>` (en HTTP, avant d’avoir le certificat) : la page d’accueil liste les services et propose
-  le certificat de l’autorité de Hibou à télécharger. Installe-le dans le système ou les navigateurs, puis passe en HTTPS.
+- Ouvre `http://<domaine>` (en HTTP, avant d’avoir le certificat ; `accueil.<domaine>` y mène aussi) : la page d’accueil,
+  en tableau de bord, donne ton espace de travail, « Pour toi », les services et l’administration, l’installation du poste
+  et le certificat de l’autorité de Hibou à télécharger. Installe-le dans le système ou les navigateurs, puis passe en HTTPS.
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
 
-![Page d’accueil : « Pour toi » (tickets, PR à relire, documents) puis les services](../captures/0.23.0/accueil.png)
+![Page d’accueil en tableau de bord : espace de travail, « Pour toi », services, administration, installation du poste](../captures/0.24.0/accueil-sombre.png)
+
+**Installer ton poste en une commande.** Dans le cadre « Installer sur ton poste », choisis Windows ou Linux et copie la
+commande (bouton « Copier ») :
+- Windows, dans PowerShell : `irm http://accueil.<domaine>/postes/installer.ps1 | iex`
+- Linux : `(curl -fsSL http://accueil.<domaine>/postes/installer.sh || wget -qO- http://accueil.<domaine>/postes/installer.sh) | bash`
+
+Le script vérifie l’empreinte du certificat de Hibou, demande ton identifiant et ton mot de passe de la forge sans les afficher
+ni les garder, puis propose OpenCode, l’éditeur (VSCodium + Continue) ou les deux. Il marche hors ligne et sur un poste minimal.
+Si un poste Linux n’a ni curl ni wget, installe l’un des deux depuis le miroir de paquets de Hibou, ou prends le ZIP de ton
+dépôt `poste-opencode` (`INSTALLER-OPENCODE`, `INSTALLER-EDITEUR`).
 
 **Pour toi.** En HTTPS, une fois connecté (bouton « Se connecter »), le haut de la page d’accueil montre tes tickets ouverts
 (assignés ou créés), les pull requests qui attendent ta relecture et tes derniers documents publiés depuis le chat (en relecture,

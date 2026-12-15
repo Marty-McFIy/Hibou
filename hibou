@@ -5878,6 +5878,7 @@ EOF
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
   minuterie documentation hibou-import import_documents_installer
+  minuterie documentation hibou-materiel materiel_installer
   minuterie chat hibou-chartes chartes_installer
   minuterie documentation hibou-questions questions_frequentes_installer
   nuit_installer "$b"
@@ -9683,6 +9684,55 @@ U
   fait "Chartes : dépôt hibou-chartes, copié pour les exports toutes les 5 minutes."
 }
 
+materiel_installer() {  # 0.24.0 : dépôt materiel, documentation du matériel rangée par constructeur et modèle
+  composant documentation || return 0
+  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
+  [[ -f "$env" ]] || { note "Matériel : jeton de rédaction absent (inventaire vivant non installé)."; return 0; }
+  api GET /repos/hibou/materiel >/dev/null 2>&1 \
+    || api POST /orgs/hibou/repos '{"name":"materiel","private":true,"auto_init":true,"default_branch":"main","description":"Documentation du matériel : dépose dans a-ranger/, Hibou range par constructeur et modèle."}' >/dev/null \
+    || { note "Matériel : dépôt materiel non créé."; return 0; }
+  api PUT /repos/hibou/materiel/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
+  # Dossier de dépôt visible dès le départ (Forgejo ne montre pas de dossier vide).
+  api GET /repos/hibou/materiel/contents/a-ranger/LISEZMOI.md >/dev/null 2>&1 \
+    || api POST /repos/hibou/materiel/contents/a-ranger/LISEZMOI.md "$(jq -nc --arg c "$(printf '%s\n' 'Glisse ici tes documents (PDF, Word, texte, photo de plaque signalétique) : Hibou les range toutes les 5 minutes.' | base64 -w0)" '{content:$c,message:"Dossier de dépôt"}')" >/dev/null 2>&1 || true
+  grep -q '^DEPOT_MATERIEL=' "$env" || echo 'DEPOT_MATERIEL=hibou/materiel' >> "$env"
+  install -d /usr/local/lib/hibou
+  install -m 644 "$ICI_HIBOU/amorces/materiel/ranger.py" /usr/local/lib/hibou/materiel.py
+  ecrire_script /usr/local/bin/hibou-materiel <<'SH'
+#!/bin/bash
+# Hibou : rangement de la documentation du matériel (dépôt materiel), dans le conteneur Open WebUI ; bilan pour Prometheus.
+set -euo pipefail
+r=$(docker exec -i --env-file /srv/hibou/inventaire.env hibou-forge-open-webui-1 sh -c \
+  'cd /app/backend && WEBUI_SECRET_KEY="$(cat data/.webui_secret_key 2>/dev/null)" PYTHONPATH=/app/backend exec python3 -' \
+  < /usr/local/lib/hibou/materiel.py 2>&1 | grep -v ' | INFO ' ) || { echo "$r"; exit 1; }
+echo "$r"
+b=$(grep '^BILAN ' <<< "$r" | tail -1)
+[ -n "$b" ] || exit 1
+v() { sed -n "s/.* $1=\([0-9]*\).*/\1/p" <<< "$b"; }
+printf 'hibou_materiel_timestamp %s\nhibou_materiel_attente %s\nhibou_materiel_a_verifier %s\n' "$(date +%s)" "$(v attente)" "$(v a_verifier)" \
+  > /srv/supervision/metriques/materiel.prom.tmp && mv /srv/supervision/metriques/materiel.prom.tmp /srv/supervision/metriques/materiel.prom
+SH
+  chmod 755 /usr/local/bin/hibou-materiel
+  cat > /etc/systemd/system/hibou-materiel.service <<'U'
+[Unit]
+Description=Hibou : rangement de la documentation du matériel (dépôt materiel)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n /run/hibou-materiel.lock /usr/local/bin/hibou-materiel
+U
+  cat > /etc/systemd/system/hibou-materiel.timer <<'U'
+[Unit]
+Description=Hibou : rangement du matériel toutes les 5 minutes
+[Timer]
+OnBootSec=6min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-materiel.timer >/dev/null 2>&1
+  fait "Matériel : documents déposés dans materiel/a-ranger → rangés par constructeur et modèle, et lisibles dans le chat (toutes les 5 minutes)."
+}
 import_documents_installer() {  # 0.14.0 : import en masse (dépôt hibou-import → une pull request par document dans hibou-docs)
   composant documentation || return 0
   local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
@@ -10705,8 +10755,14 @@ amorcer_open_webui() {  # bundle jeton_redac
     || curl -fsS "${h[@]}" "$u/functions/id/gabarit_auto/update" -d "$fn_g" >/dev/null || return 1
   etat_g=$(curl -fsS "${h[@]}" "$u/functions/id/gabarit_auto")
   [[ "$(jq -r .is_active <<< "$etat_g")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/gabarit_auto/toggle" >/dev/null || return 1
-  local bases outils_hibou consigne
-  bases=$(jq -c --argjson d "$kbdoc" --argjson s "${kbsec:-null}" --argjson ke "${kbequipes:-[]}" '[$d + {type:"collection"}] + $ke + (if $s then [$s + {type:"collection"}] else [] end)' <<< null)
+  local bases outils_hibou consigne kbmat=""
+  # 0.24.0 : base « Hibou · Matériel », remplie par le rangement du dépôt materiel.
+  if composant documentation; then
+    kbmat=$(curl -fsS "${h[@]}" "$u/knowledge/" | jq -c '(.items? // .)[] | select(.name=="Hibou · Matériel")' | head -1)
+    [[ -n "$kbmat" ]] || kbmat=$(curl -fsS "${h[@]}" "$u/knowledge/create" -d '{"name":"Hibou · Matériel","description":"Documentation du matériel, rangée par constructeur et modèle"}')
+    curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kbmat")/access/update" -d "{\"access_grants\":$public}" >/dev/null || kbmat=""
+  fi
+  bases=$(jq -c --argjson d "$kbdoc" --argjson s "${kbsec:-null}" --argjson m "${kbmat:-null}" --argjson ke "${kbequipes:-[]}" '[$d + {type:"collection"}] + $ke + (if $s then [$s + {type:"collection"}] else [] end) + (if $m then [$m + {type:"collection"}] else [] end)' <<< null)
   outils_hibou='["gabarits","publier_forgejo","exporter_document"]'
   [[ "$actif" == true ]] && outils_hibou='["gabarits","publier_forgejo","exporter_document","creer_icone"]'
   [[ "$doc" == true ]] && outils_hibou=$(jq -c '. + ["documenter_outil"]' <<< "$outils_hibou")
@@ -10718,6 +10774,8 @@ Selon la demande :
 - Question sur notre organisation, nos systèmes, nos procédures ou ce que dit la documentation interne : cherche d’abord dans la base « Hibou · Documentation » (identifiant $(jq -r .id <<< "$kbdoc")) avec l’outil query_knowledge_files, puis réponds uniquement à partir de ce que tu trouves, en citant chaque page et section utilisée par le lien de sa ligne « Source : », recopié tel quel ([Page › Section](adresse)). Si rien ne répond, dis-le en une phrase, sans marche à suivre ni commande de ton cru, et propose de rédiger la page manquante."
   [[ -n "${kbsec:-}" ]] && consigne+="
 - Question de sécurité des systèmes d’information : cherche d’abord dans la base « Hibou · Sécurité » (identifiant $(jq -r .id <<< "$kbsec")) avec l’outil query_knowledge_files, et cite le guide et la recommandation utilisés. Si la base ne couvre pas la question, dis-le avant de répondre avec tes connaissances générales."
+  [[ -n "${kbmat:-}" ]] && consigne+="
+- Question sur un équipement (caractéristiques, installation, réglage, panne, version d’un constructeur ou d’un modèle) : cherche d’abord dans la base « Hibou · Matériel » (identifiant $(jq -r .id <<< "$kbmat")) avec l’outil query_knowledge_files et cite le document par sa ligne « Source : ». Pour ranger un document de matériel, dis de le déposer dans le dossier a-ranger du dépôt materiel de la forge."
   consigne+="
 - Rédiger un document (procédure, fiche technique, guide utilisateur, document d’architecture, note de décision) : choisis le type d’après la demande ; s’il n’est pas clair, demande-le. Appelle l’outil gabarit avec ce type, puis suis exactement le gabarit et les règles qu’il renvoie.
 - Gabarit fourni dans la demande (titres à remplir) : rédige directement le document en suivant exactement ce gabarit, sans chercher dans les bases ni poser de question ; « À compléter : » pour un fait qui manque.
@@ -11099,6 +11157,7 @@ reste = [v for v in t.values() if re.search(r"\b(vous|votre|vos|veuillez)\b", v,
 assert not reste, reste[:3]
 PY
   # Import en masse (0.14.0) : fichiers retenus, type deviné, Word → Markdown (titres, listes, tableaux).
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/ranger.py" >/dev/null || erreur "Matériel : rangement mal calculé (chemins, doutes ou index)."
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/import.py <<'PYIMP'$/,/^PYIMP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "${TMPDIR:-/tmp}/hibou-import-autotest.py"
   python3 -I - "${TMPDIR:-/tmp}/hibou-import-autotest.py" <<'PY' || erreur "Import en masse : fichiers ou types mal reconnus."
 import importlib.util, io, sys

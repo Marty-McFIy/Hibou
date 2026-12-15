@@ -3,6 +3,15 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.25.0 — à paraître
+
+- **Hibou de nuit, palier 4** (#71) : règles d’autonomie par action typée et par équipement (`autonomie.json` de
+  `hibou-nuit`, relu par pull request) : « seul » applique la nuit sans attendre, « attendre » garde la validation du matin.
+  Au départ, tout attend ; un risque élevé n’est jamais appliqué seul par une règle générale. Instantané de la configuration
+  avant chaque changement, contrôle puis retour arrière automatique, rapport du matin et ticket qui disent ce qui a été
+  appliqué seul. Page d’administration : « Revenir en arrière » sur chaque changement appliqué seul, arrêt d’urgence et reprise.
+- **Hibou de nuit** : l’API du bac à sable accepte l’équipement entier comme son nom (N135).
+
 ## 0.24.0 — en cours
 - **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »
   est traduit par le modèle de dev en script Python lancé dans un bac à sable sans réseau ni identifiant (« Code Mode ») ; ses

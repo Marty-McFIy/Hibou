@@ -29,11 +29,12 @@ def _appel(f, **k):
     s.close(); r = json.loads(r)
     if "erreur" in r: raise RuntimeError(r["erreur"])
     return r["ok"]
+def _nom(e): return e.get("nom") if isinstance(e, dict) else e   # le script passe parfois l'équipement entier
 def equipements(): return _appel("equipements")
-def configuration(equipement): return _appel("configuration", equipement=equipement)
-def lire(equipement, commande): return _appel("lire", equipement=equipement, commande=commande)
+def configuration(equipement): return _appel("configuration", equipement=_nom(equipement))
+def lire(equipement, commande): return _appel("lire", equipement=_nom(equipement), commande=commande)
 def actions(): return _appel("actions")
-def proposer(action, equipement, **parametres): return _appel("proposer", action=action, equipement=equipement, parametres=parametres)
+def proposer(action, equipement, **parametres): return _appel("proposer", action=action, equipement=_nom(equipement), parametres=parametres)
 def action_manquante(nom, libelle, parametres, lignes, retour, attendu, risque, raison):
     return _appel("action_manquante", nom=nom, libelle=libelle, parametres=parametres, lignes=lignes, retour=retour,
                   attendu=attendu, risque=risque, raison=raison)
@@ -320,7 +321,7 @@ def passe(c, nuit, journal, forge, dans_plage):
         except Exception as x:   # noqa: BLE001
             lignes.append(f"- Ticket #{t['number']} : préparation en échec ({x.__class__.__name__}).")
             continue
-        conclusion = conclusion or (f"{len(props)} changement(s) préparé(s), chacun à valider à part." if props else "Rien de sûr à proposer pour ce ticket.")
+        conclusion = conclusion or (f"{len(props)} changement(s) préparé(s) : appliqué seul s’il relève d’une règle d’autonomie, sinon à valider à part." if props else "Rien de sûr à proposer pour ce ticket.")
         corps = [f"### Préparé cette nuit par Hibou\n{conclusion}"]
         attente = 0
         for p in props:

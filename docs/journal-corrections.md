@@ -2581,3 +2581,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : le modèle de projet (et ses PR) passe après les redémarrages.
 - Contournement : relancer les travaux échoués de la PR (« Relancer tous les travaux ») ou pousser un commit sur sa branche.
 - Preuve : annulations reproduites à l’essai aux heures des redémarrages de runner-ci ; après correction, mise à jour de forge complète : les jobs des PR d’outils (tests et sécurité, Trivy et Semgrep compris) réussissent, aucune annulation.
+
+### N135 — Préparation de nuit vide quand le script passe l’équipement entier
+- Constat : ticket simple (description d’un port) « rien de proposé » ; le script du modèle appelait
+  `si.configuration(equipement)` avec l’objet rendu par `si.equipements()`.
+- Cause : l’API du bac à sable n’acceptait que le nom.
+- Correction : `configuration`, `lire` et `proposer` acceptent l’équipement entier ou son nom.
+- Preuve : à l’essai, même ticket relancé : proposition faite et appliquée seule par la règle d’autonomie.

@@ -922,6 +922,15 @@ le port Gi1/0/5 de sw1 sur le VLAN 30 (téléphones) ». La nuit, Hibou le prép
 
 ![Onglet Nuit : deux changements préparés, la différence, le retour arrière, Appliquer ou Refuser](../captures/0.24.0/admin-nuit.png)
 
+**Palier 4 : appliquer seul.** Le fichier `autonomie.json` du dépôt `hibou-nuit` dit, par action typée et par équipement
+(`*` pour tous), si Hibou applique seul la nuit (`"mode": "seul"`) ou attend ta validation (`"attendre"`). La règle la
+plus précise gagne ; à égalité, « attendre ». Une action à risque élevé n’est appliquée seule que par une règle qui la nomme.
+Change ce fichier par pull request : il est relu comme le catalogue. Avant chaque changement, Hibou garde la configuration
+de l’équipement ; si le contrôle échoue, il revient en arrière seul. Le matin, l’onglet Nuit montre chaque changement
+appliqué seul avec **Revenir en arrière**, et le bouton **Arrêter** coupe tout de suite Hibou de nuit.
+
+![Onglet Nuit : changement appliqué seul, retour arrière en un clic, arrêt d’urgence](../captures/0.25.0/nuit-autonomie.png)
+
 | Action typée | Effet (syntaxe IOS : Cisco, Aruba-CX, ProCurve, Dell…) | Risque |
 | --- | --- | --- |
 | `vlan-ajouter` | crée un VLAN nommé (2 à 4094) | faible |

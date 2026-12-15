@@ -633,6 +633,18 @@ s’en sert que pour les membres (une base de connaissances par équipe, « Hibo
 Les gabarits sont les fichiers `templates/<type>.md` de `hibou-docs`. Hibou les lit à chaque demande : une section ajoutée
 ou renommée par pull request sert dès la fusion, dans le chat, dans le bouton Relire et dans le contrôle du runner.
 
+### Ranger la documentation du matériel
+
+Le dépôt `hibou/materiel` de la forge garde les manuels, fiches techniques, guides d’installation et photos de plaque
+signalétique de ton matériel. Glisse tes fichiers dans son dossier `a-ranger/` (**Ajouter un fichier → Téléverser un
+fichier**) : toutes les 5 minutes, Hibou lit chaque document, en tire le constructeur, le modèle, le type de document et sa
+version, et le range dans `<constructeur>/<modèle>/` sous un nom normalisé (`fiche-technique-2.1.pdf`). Un fichier déjà
+rangé (même contenu) est écarté. En cas de doute, le document va dans `a-verifier/` avec une question à côté. Une photo de
+plaque se range d’après son nom : nomme-la « plaque <constructeur> <modèle>.jpg ». Le README de la racine et celui de chaque
+constructeur listent ce qui est rangé, et le chat répond sur ces documents (base « Hibou · Matériel »).
+
+![Le dépôt materiel : documents rangés par constructeur, à vérifier, et l’index](../captures/0.24.0/materiel-depot.png)
+
 ### Importer des documents existants
 
 Dépose tes anciens documents (Word, PowerPoint, PDF texte, draw.io, Markdown, texte) dans le dépôt **`hibou-import`**, par

@@ -9702,8 +9702,9 @@ materiel_installer() {  # 0.24.0 : dépôt materiel, documentation du matériel 
 #!/bin/bash
 # Hibou : rangement de la documentation du matériel (dépôt materiel), dans le conteneur Open WebUI ; bilan pour Prometheus.
 set -euo pipefail
-r=$(docker exec -i --env-file /srv/hibou/inventaire.env hibou-forge-open-webui-1 sh -c \
-  'cd /app/backend && WEBUI_SECRET_KEY="$(cat data/.webui_secret_key 2>/dev/null)" PYTHONPATH=/app/backend exec python3 -' \
+cle=(); [ -f /srv/hibou/owui-cle.env ] && cle=(--env-file /srv/hibou/owui-cle.env)
+r=$(docker exec -i --env-file /srv/hibou/inventaire.env "${cle[@]}" hibou-forge-open-webui-1 sh -c \
+  'cd /app/backend && WEBUI_SECRET_KEY="${WEBUI_SECRET_KEY:-$(cat data/.webui_secret_key 2>/dev/null)}" PYTHONPATH=/app/backend exec python3 -' \
   < /usr/local/lib/hibou/materiel.py 2>&1 | grep -v ' | INFO ' ) || { echo "$r"; exit 1; }
 echo "$r"
 b=$(grep '^BILAN ' <<< "$r" | tail -1)
@@ -10626,6 +10627,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   systemctl stop hibou-securite 2>/dev/null || true
   cle_owui=$(curl -fsS "${h[@]}" -X POST "$u/auths/api_key" | jq -r '.api_key // empty')
   if [[ -n "$cle_owui" ]]; then
+    ( umask 077; echo "OWUI_CLE=$cle_owui" > /srv/hibou/owui-cle.env )   # 0.24.0 : rangement du matériel vers sa base du chat
     # Base remplie avec la documentation fusionnée (main de hibou-docs), par l’outil du bundle (toujours le plus récent) :
     # pas avec les documents de départ, qui effaceraient les pages validées depuis l’installation.
     local docs_main; docs_main=$(mktemp -d)

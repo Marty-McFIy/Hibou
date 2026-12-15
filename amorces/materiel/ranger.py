@@ -28,7 +28,7 @@ def slug(t):
 def a_ranger(chemins):
     """Fichiers de a-ranger/ aux formats lus. Fonction pure, testée par autotest."""
     return sorted(c for c in chemins if c.startswith("a-ranger/") and c.lower().endswith(EXT)
-                  and c.rsplit("/", 1)[-1].lower() != "readme.md")
+                  and c.rsplit("/", 1)[-1].lower() not in ("readme.md", "lisezmoi.md"))
 
 
 def lire_reponse(texte):
@@ -143,20 +143,11 @@ def fonction(ident):
 
 
 def owui():
-    """Jeton d'un administrateur d'Open WebUI, signé avec la clé du conteneur (rien de stocké)."""
-    from open_webui.models.users import Users
-    from open_webui.utils.auth import create_token
-    async def admin():
-        u = Users.get_super_admin_user() if hasattr(Users, "get_super_admin_user") else None
-        u = await u if inspect.isawaitable(u) else u
-        if not u:
-            r = Users.get_users(); r = await r if inspect.isawaitable(r) else r
-            liste = r.get("users", r) if isinstance(r, dict) else r
-            u = next((x for x in liste if getattr(x, "role", "") == "admin"), None)
-        return u
-    u = asyncio.run(admin())
-    t = create_token({"id": u.id}); t = asyncio.run(t) if inspect.isawaitable(t) else t
-    return {"Authorization": f"Bearer {t}"}
+    """Clé d'API d'Open WebUI posée par Hibou (renouvelée à chaque mise à jour de forge)."""
+    k = os.environ.get("OWUI_CLE", "")
+    if not k:
+        raise RuntimeError("clé d'Open WebUI absente")
+    return {"Authorization": f"Bearer {k}"}
 
 
 def vers_chat(ho, e, texte):
@@ -174,7 +165,10 @@ def vers_chat(ho, e, texte):
              f"Source : {FORGE}/{DEPOT}/src/branch/main/{requests.utils.quote(e['chemin'])}\n\n{texte[:200000]}")
     nom = e["chemin"].replace("/", "__") + ".md"
     f = requests.post(f"{OWUI}/files/", headers=ho, timeout=300, files={"file": (nom, fiche.encode(), "text/markdown")}).json()
-    requests.post(f"{OWUI}/knowledge/{kb['id']}/file/add", headers=ho, timeout=600, json={"file_id": f["id"]}).raise_for_status()
+    r = requests.post(f"{OWUI}/knowledge/{kb['id']}/file/add", headers=ho, timeout=600, json={"file_id": f["id"]})
+    if r.status_code == 400 and "uplicate" in r.text:   # même texte déjà dans la base (document remis après un retrait)
+        return
+    r.raise_for_status()
 
 
 def contenu(chemin):
@@ -212,15 +206,25 @@ def main():
         if emp in index:
             db += 1; msg = f"Doublon écarté : {nom} (déjà rangé : {index[emp]['chemin']})"
         else:
+            texte, r = "", None
             try:
                 texte = extraire(nom, brut.content); r = analyser(doc, nom, brut.content, texte)
             except Exception as x:  # noqa: BLE001
-                texte, r = "", {"constructeur": "", "modele": "", "type": "autre", "version": "", "confiance": 0, "erreur": x.__class__.__name__}
+                erreur = x.__class__.__name__
+                if ext in IMAGES:   # modèle sans vision : le nom du fichier peut suffire (« constructeur modèle - plaque.jpg »)
+                    try:
+                        r = analyser(doc, nom + ".txt", b"", "Plaque signalétique. La personne a écrit dans le nom de la photo le "
+                                     f"constructeur puis le modèle : « {nom.rsplit('.', 1)[0]} ».")
+                        r["confiance"] = max(r["confiance"], SEUIL)   # nommé par la personne : on la croit
+                        r = None if douteux(r) else r
+                    except Exception:  # noqa: BLE001
+                        r = None
+                r = r or {"constructeur": "", "modele": "", "type": "autre", "version": "", "confiance": 0, "erreur": erreur}
             if douteux(r):
                 av += 1; cible = f"a-verifier/{nom}"
                 q = (f"Hibou n'a pas su ranger « {nom} » avec assez de certitude.\n\nCompris : constructeur « {r['constructeur'] or '?'} », "
                      f"modèle « {r['modele'] or '?'} », type « {TYPES.get(r['type'])} », confiance {r['confiance']:.1f}"
-                     f"{' (erreur de lecture : ' + r['erreur'] + ')' if r.get('erreur') else ''}.\n\nQuel est le constructeur et le modèle ? "
+                     f"{' (photo non lue par le modèle doc : écris le constructeur et le modèle dans le nom du fichier)' if r.get('erreur') and ext in IMAGES else ' (erreur de lecture : ' + r['erreur'] + ')' if r.get('erreur') else ''}.\n\nQuel est le constructeur et le modèle ? "
                      f"Remets le fichier dans a-ranger/ en le renommant « constructeur modèle - {nom} », ou range-le à la main.\n")
                 ops += [{"operation": "create", "path": cible, "content": base64.b64encode(brut.content).decode()},
                         {"operation": "create", "path": cible + ".question.txt", "content": base64.b64encode(q.encode()).decode()}]
@@ -235,7 +239,7 @@ def main():
                     try:
                         vers_chat(ho, e, texte)
                     except Exception as x:  # noqa: BLE001
-                        print(f"{cible} : non envoyé au chat ({x.__class__.__name__})")
+                        print(f"{cible} : non envoyé au chat ({x.__class__.__name__} : {str(x)[:160]})")
         api("POST", f"/repos/{DEPOT}/contents", json={"branch": "main", "message": msg, "files": ops})
         print(msg)
     # Index et README réécrits en un commit.
@@ -254,7 +258,7 @@ def main():
 
 if __name__ == "__main__":
     if os.environ.get("HIBOU_AUTOTEST"):
-        assert a_ranger(["a-ranger/x.pdf", "a-ranger/README.md", "dell/r1/manuel.pdf", "a-ranger/y.exe", "a-ranger/p.JPG"]) == ["a-ranger/p.JPG", "a-ranger/x.pdf"]
+        assert a_ranger(["a-ranger/x.pdf", "a-ranger/README.md", "dell/r1/manuel.pdf", "a-ranger/y.exe", "a-ranger/p.JPG", "a-ranger/LISEZMOI.md"]) == ["a-ranger/p.JPG", "a-ranger/x.pdf"]
         r = lire_reponse('Voici : {"constructeur": "Exemplia Réseaux", "modele": "XS-24 Pro", "type": "Fiche technique", "version": "2.1", "confiance": 0.9}')
         assert r["type"] == "fiche-technique" and not douteux(r), r
         assert chemin_cible(r, ".pdf", set()) == "exemplia-reseaux/xs-24-pro/fiche-technique-2.1.pdf"

@@ -28,8 +28,12 @@ Chaque dossier porte la version de Hibou avec laquelle les captures ont été pr
 
 | Écran | Capture |
 | --- | --- |
-| Page d’accueil des services | [0.23.0/accueil.png](0.23.0/accueil.png) |
-| Accueil, section « Pour toi » | [0.23.0/accueil-pour-toi.png](0.23.0/accueil-pour-toi.png) |
+| Page d’accueil : « Pour toi » et les services | [0.23.0/accueil.png](0.23.0/accueil.png) |
+| Administration, onglet Nuit (changements à valider) | [0.24.0/admin-nuit.png](0.24.0/admin-nuit.png) |
+| Administration, clés d’API | [0.24.0/admin-cles.png](0.24.0/admin-cles.png) |
+| Poste : VSCodium et Continue | [0.24.0/poste-vscodium.png](0.24.0/poste-vscodium.png) |
+| Matériel : dépôt rangé | [0.24.0/materiel-depot.png](0.24.0/materiel-depot.png) |
+| Matériel : un constructeur | [0.24.0/materiel-constructeur.png](0.24.0/materiel-constructeur.png) |
 | Dépôts de l’organisation | [0.23.0/forge-organisation.png](0.23.0/forge-organisation.png) |
 | Pull request avec l’avis du relecteur | [0.23.0/forge-pull-request.png](0.23.0/forge-pull-request.png) |
 | Fichiers de la pull request | [0.23.0/forge-pull-request-fichiers.png](0.23.0/forge-pull-request-fichiers.png) |

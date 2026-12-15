@@ -26,7 +26,11 @@ ACTIONS = {
     "renouveler-secrets": ("Renouveler les secrets", {}, {}),
     "maintenance-annoncer": ("Annoncer une maintenance", {"message": r"[^\n\x00]{1,300}"}, {}),
     "maintenance-retirer": ("Retirer l'annonce", {}, {}),
+    # 0.24.0 (#70) : changements préparés par Hibou de nuit, appliqués ou refusés en un clic, le matin.
+    "nuit-appliquer": ("Appliquer un changement préparé", {"id": r"[0-9]{8}-[0-9]{1,4}"}, {}),
+    "nuit-refuser": ("Refuser un changement préparé", {"id": r"[0-9]{8}-[0-9]{1,4}"}, {}),
 }
+QUI = r"[A-Za-z0-9._@-]{1,64}"
 
 
 def verifier(action, params):
@@ -50,9 +54,11 @@ def verifier(action, params):
     return None
 
 
-def commande(action, params):
+def commande(action, params, qui=""):
     """→ (arguments de « hibou », lignes pour l'entrée standard après la phrase). Demande déjà vérifiée."""
     p = params
+    if action in ("nuit-appliquer", "nuit-refuser"):   # qui a validé : gardé dans la proposition et le journal
+        return ["nuit", action.split("-")[1], p["id"], qui if re.fullmatch(QUI, qui or "") else "inconnu"], []
     if action == "comptes-ajouter":
         return ["comptes", "ajouter", p["id"], p["courriel"], p["equipes"]] + ([p["rang"]] if p.get("rang") else []), [p["mdp"]]
     if action == "comptes-importer":
@@ -85,3 +91,6 @@ assert commande("comptes-ajouter", {"id": "eve", "courriel": "eve@x.fr", "equipe
     (["comptes", "ajouter", "eve", "eve@x.fr", "doc"], ["motdepasse"])
 assert commande("bench", {"confirmer": "oui"}) == (["bench", "--oui"], []) and commande("bench", {}) == (["bench"], [])
 assert verifier("bench", {"confirmer": "non"}) and verifier("bench", {}) is None
+assert commande("nuit-appliquer", {"id": "20261215-1"}, "alice") == (["nuit", "appliquer", "20261215-1", "alice"], [])
+assert commande("nuit-refuser", {"id": "20261215-1"}, "a b") == (["nuit", "refuser", "20261215-1", "inconnu"], [])
+assert verifier("nuit-appliquer", {"id": "../x"}) and verifier("nuit-appliquer", {"id": "20261215-12"}) is None

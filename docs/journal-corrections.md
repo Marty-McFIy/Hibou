@@ -2231,7 +2231,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Sur la forge d'essai, le premier import (avant B163) avait laissé 184 jars vides que les imports suivants voyaient
   « déjà présents » (409) : versions supprimées, « hibou miroir » relancé. Aucune installation publiée n'a eu ce premier import.
 - Alerte : une entrée npm/npm restée dans l'état d'avant le filtre n'est plus publiée.
-- Vérifié sur le banc : PR de `modele-java` et `modele-dotnet` (forgejo-nouveau-depot) vertes, tests et sécurité, hors
+- Vérifié à l’essai : PR de `modele-java` et `modele-dotnet` (forgejo-nouveau-depot) vertes, tests et sécurité, hors
   ligne par le miroir ; `go get github.com/stretchr/testify` et crate serde servis par la forge ; DependanceManquante
   déclenchée par trois paquets NuGet demandés avant l'import ; N92 : `.revue-mois` à 0 → 3 pages dans le ticket, alerte
   PagesARevoir ; N93 : la connaissance personnelle d'alice absente de la liste de bob, 401 par son identifiant.
@@ -2241,7 +2241,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   erreur du script ou un contrôle final raté (conteneur arrêté, service principal muet) remet la VM dans cet état, la
   redémarre, écrit un compte rendu sans secret dans `/var/log/hibou/maj-<rôle>-<date>.txt` et prévient par ntfy.
   `HIBOU_RETOUR_AUTO=non` garde l'ancien comportement (rappel de `hibou revenir`). Une réussite laisse l'instantané en place.
-- Vérifié sur le banc : `HIBOU_ESSAI_RETOUR=1 hibou mettre-a-jour dev` (contrôle forcé en échec, sans rien casser) : VM
+- Vérifié à l’essai : `HIBOU_ESSAI_RETOUR=1 hibou mettre-a-jour dev` (contrôle forcé en échec, sans rien casser) : VM
   revenue à l'instantané, redémarrée, joignable, compte rendu écrit.
 
 ### N97 — renouveler-secrets : compte rendu et toutes les copies (#61)
@@ -2249,7 +2249,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   Ajouté : compte rendu `/var/log/hibou/secrets-<date>.txt` (une ligne par rôle et par copie, sans secret), recopie de
   `secrets.chiffre` et `SHA256SUMS` dans le bundle des autres nœuds du cluster quand il n'est pas partagé, et mise à jour de
   la copie gardée pour la sauvegarde hors cluster.
-- Vérifié sur le banc : forge, doc et dev OK, copie hors cluster OK, puis essai complet.
+- Vérifié à l’essai : forge, doc et dev OK, copie hors cluster OK, puis essai complet.
 
 
 ### N98 — essai mensuel de reprise depuis la sauvegarde hors cluster (#60, #66)
@@ -2260,7 +2260,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   `/var/lib/hibou/essais-reprise.tsv`, ligne « Essai de reprise hors cluster » au dossier de conformité (NIS2 c), ANSSI 37).
   `hibou essai-reprise` le lance tout de suite. Avec l'essai de restauration mensuel (vzdump dans une VM isolée, 0.12.0),
   les deux sauvegardes sont relues et essayées chaque mois.
-- Vérifié sur le banc : premier essai en échec (PBS d'essai arrêté, échec bien consigné), puis sauvegarde envoyée et essai
+- Vérifié à l’essai : premier essai en échec (PBS d'essai arrêté, échec bien consigné), puis sauvegarde envoyée et essai
   réussi en 38 s (13 dépôts contrôlés, base du chat intègre) ; ligne « Vérifié » au dossier de conformité.
 
 ### N99 — qualité des réponses par base et pages des 👎 (#23)
@@ -2279,7 +2279,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Actions : personnes (ajouter, importer CSV, équipes, priorité, nouvelle clé, retirer), composants (nouvelle commande
   `hibou composants`), mises à jour, diagnostic, essai, renouvellement des secrets, annonce de maintenance.
 - La phrase du bundle est gardée sur l'hôte (root seul) pour exécuter les demandes ; `hibou admin-web desactiver` l'efface.
-- Vérifié sur le banc : demande « diagnostic » exécutée par l'hôte, compte rendu complet dans la page ; demande à
+- Vérifié à l’essai : demande « diagnostic » exécutée par l'hôte, compte rendu complet dans la page ; demande à
   signature fausse refusée ; action hors liste refusée par la page ; accès anonyme refusé.
 
 ### N101 — terminal OpenCode aux couleurs de Hibou (#73)
@@ -2313,7 +2313,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   absent du bundle qui l'arrêtait aussi (désormais dans les paquets du bundle, absence non bloquante) ; analyse demandée
   au premier modèle listé (la complétion de code, qui recopiait le relevé) au lieu du modèle principal, et raisonnement
   qui consommait toute la réponse.
-- Vérifié sur le banc : `hibou nuit activer` puis `ajouter` (une VM en SSH, compte sans droits) ; `hibou nuit essai` :
+- Vérifié à l’essai : `hibou nuit activer` puis `ajouter` (une VM en SSH, compte sans droits) ; `hibou nuit essai` :
   rapport publié avec Proxmox, alertes, annuaire en échec (contrôleur arrêté) et lectures de la VM ; analyse juste et
   sans invention ; notification ntfy reçue ; écarts d'une passe à l'autre relevés ; arrêt d'urgence : passe refusée,
   entrée au journal, reprise ; lectures et rapport au journal d'audit. Deux mises à jour en échec pendant la mise au
@@ -2429,7 +2429,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   contenu complet d'un fichier joint. Aucun réglage des cartes touché.
 - Repli automatique : au démarrage, chaque modèle est chargé ; s'il ne démarre pas, la lecture par lots de 2 048 tokens
   est retirée, puis le contexte divisé par deux (256k, 128k, 64k… jusqu'à 8k). La valeur qui marche reste et la forge en
-  règle la compression. Essayé sur le banc : contexte forcé à 1 024k sur une carte de 8 Go, ramené seul à 64k.
+  règle la compression. Essayé à l’essai : contexte forcé à 1 024k sur une carte de 8 Go, ramené seul à 64k.
 
 ### N116 — Réglages de lecture et de génération revus
 - Extraits envoyés au modèle : morceaux de 2 000 caractères (recouvrement 200) au lieu de 1 024, 10 extraits retenus au
@@ -2454,7 +2454,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Paliers (marge d'au moins 10 % de la mémoire des cartes) : dev 128 Go sans second modèle (Flash-Next seul, 512k) ; dev et
   doc 32 Go en IQ4 à 256k (Q4 à 128k et Q5 à 128k dépassaient la marge) ; doc 48 Go en Q6 à 256k (Q8 laissait moins de
   10 %) ; doc 8 Go à 64k ; dev et doc 64 Go au 35B Q8 à 256k seul (Flash-Next n'y tenait qu'en Q3 à 128k) ; 96, 24 et
-  16 Go inchangés (choix du propriétaire), protégés par le repli. Essayé sur le banc (doc 8 Go) : prompt de 55 911 tokens lu en 61 s, 7,2 Go sur 8, réponse juste.
+  16 Go inchangés (choix du propriétaire), protégés par le repli. Essayé à l’essai (doc 8 Go) : prompt de 55 911 tokens lu en 61 s, 7,2 Go sur 8, réponse juste.
 
 ### N119 — Aucun moyen de mesurer les performances
 - Constat : « hibou essai » dit si tout marche et « hibou evaluer » si les réponses sont bonnes, mais rien ne mesurait la
@@ -2486,7 +2486,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 ### N123 — CI « Contrôles » rouge après la publication de la 0.22.0
 - Constat : l'autotest attendait encore quatre boutons d'export alors que « Garder la charte » (N113) en ajoute un
   cinquième ; défaut du test seul, la version n'est pas touchée.
-- Pourquoi il a échappé : sur le banc, l'autotest s'arrêtait plus tôt sur la conversion des anciens paliers, faussée par
+- Pourquoi il a échappé : à l’essai, l'autotest s'arrêtait plus tôt sur la conversion des anciens paliers, faussée par
   un réglage déjà chargé ; la suite n'était pas lue. Le contrôle des anciens paliers se fait désormais hors de tout réglage.
 - Procédure : la CI GitHub de la branche doit être verte avant chaque publication.
 
@@ -2502,11 +2502,105 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : une réponse sans source est enregistrée avec `sources = null` ; la lecture des votes s'arrêtait sur cette valeur
   et le fichier de métriques n'était jamais réécrit.
 - Correction : `null` vaut une liste vide.
-- Preuve : sur le banc, 48 votes répartis sur deux semaines donnent 117 séries `hibou_avis*` et le tableau se remplit.
+- Preuve : à l’essai, 48 votes répartis sur deux semaines donnent 117 séries `hibou_avis*` et le tableau se remplit.
 
 ### N126 — L’agent de code retirait un test qui échouait
 - Constat : dans une session OpenCode, l’agent a supprimé un test en échec (« ce format n’est pas demandé ») pour obtenir une CI verte ;
   la barre d’OpenCode montrait aussi l’alias technique du modèle au lieu de « Hibou · Code ».
 - Cause : `AGENTS.md` ne disait rien des tests ; `opencode.json` prenait l’alias comme nom affiché.
 - Correction : `AGENTS.md` : « Un test échoue : corrige le code, jamais le test » ; nom affiché « Hibou · Code » pour le modèle principal.
-- Preuve : `./hibou autotest` réussi ; à vérifier sur le banc avec une session neuve (tests verts sans retrait, gitleaks, pull request) en refaisant la capture `opencode`.
+- Preuve : `./hibou autotest` réussi ; à vérifier à l’essai avec une session neuve (tests verts sans retrait, gitleaks, pull request) en refaisant la capture `opencode`.
+
+### N127 — Clé d’un poste refusée (401) après un changement de comptes
+- Constat : après l’ajout d’une personne à l’équipe dev ou une nouvelle clé, OpenCode sur le poste répondait « Clé d’API
+  absente ou invalide » alors que la clé était la bonne.
+- Cause : le proxy de priorité des serveurs doc et dev lisait la liste des clés (`priorite.json`) une seule fois, au
+  démarrage ; `hibou comptes` réécrivait bien le fichier, mais le proxy gardait l’ancienne liste jusqu’à son redémarrage.
+- Correction : le proxy relit la liste dès que le fichier change (date de modification), sans redémarrage ; un fichier en
+  cours d’écriture garde l’ancienne liste jusqu’à la demande suivante. Le dépôt `poste-opencode` est réécrit dans la même
+  passe (rôle forge de `hibou comptes`).
+- Preuve : à l’essai, clé ajoutée à `priorite.json` du serveur dev puis `GET /v1/models` : 200 ; clé inconnue : 401 ;
+  clé retirée : 401 ; proxy jamais redémarré (même heure de démarrage du conteneur avant et après).
+
+### N128 — Installateur OpenCode du poste Windows bloqué, clé jamais vérifiée
+- Constat : `installer-windows.ps1` refusé par la politique d’exécution de PowerShell ; une fois lancé à la main, OpenCode
+  répondait 401. Le `opencode.json` installé était un modèle à trous (`<…>`), pas celui du dépôt privé de la personne.
+- Correction : `installer-windows.cmd` à double-cliquer (`-ExecutionPolicy Bypass -NoProfile` pour ce lancement seulement,
+  politique de la machine inchangée) ; marque « téléchargé d’Internet » retirée des fichiers du dossier (`Unblock-File`) ;
+  les installateurs Windows et Linux refusent un `opencode.json` qui contient encore une valeur `<…>` et disent où
+  télécharger le bon ; la clé est essayée par un vrai appel au serveur dev, avec la cause en clair (vide, refusée :
+  serveur dev pas encore au courant, injoignable) et la possibilité de la coller.
+- Preuve : `bash -n` et `./hibou autotest`. Non essayé : PowerShell (pas de Windows ni de `pwsh` à l’essai) et
+  l’installateur Linux de bout en bout ; à vérifier sur un vrai poste avant la publication.
+  Validé le 15/12/2026 sur un PC Windows réel : installation en une commande (`irm … | iex`), OpenCode et éditeur (VSCodium + Continue) fonctionnent.
+
+### N129 — Clés personnelles visibles dans la page d’administration
+- Demande : retrouver la clé d’API d’une personne sans passer par l’hôte (`/root/hibou-acces.txt` sur forge).
+- Ajout : onglet Personnes, tableau des clés, masquées (`••••` et 4 derniers caractères), boutons « Afficher » et
+  « Copier », lien vers le dépôt `poste-opencode` des personnes de l’équipe dev. Page réservée aux administrateurs ;
+  la clé entière n’est servie qu’à la demande, et chaque affichage est noté au journal d’audit (qui, de qui ; jamais la clé).
+- Aussi : comptes créés dans Forgejo ou venus de l’annuaire (absents de `hibou-acces.txt`) avec la clé de leur instance
+  OpenCode, et la clé commune d’OpenCode, mêmes règles.
+- Preuve : autotest de la page ; dans le navigateur à l’essai, compte administrateur : 5 lignes masquées (personnes du
+  fichier d’accès, comptes dev sur la clé commune, clé commune), « Afficher » rend la clé commune entière (40 caractères).
+
+### N130 — Étiquette « à préparer » en double dans `hibou-nuit`
+- Constat : cinq étiquettes « à préparer » dans le dépôt `hibou-nuit` d’essai ; un ticket en recevait cinq.
+- Cause : l’étiquette était créée à chaque installation de forge, et Forgejo accepte deux étiquettes du même nom.
+- Correction : créée seulement si aucune ne porte déjà ce nom. La recherche des tickets à préparer encode le nom dans
+  l’adresse (`à` refusé tel quel : « Tickets à préparer illisibles (InvalidURL) » dans le rapport).
+- Preuve : à l’essai, passe suivante : ticket lu, trois propositions écrites.
+
+### N131 — Port « par défaut » annoncé absent ; retour arrière d’une description vide
+- Constat : pour un port sans aucune ligne en dessous (tout par défaut), la différence disait « n’existe pas dans la
+  configuration lue » ; le retour arrière d’une description jusque-là vide était `description -`, qui en aurait posé une.
+- Correction : un port est présent dès que sa ligne `interface` existe ; description vide avant : retour `no description`.
+  Rapport : conclusion par défaut quand le modèle n’en écrit pas (« 1 changement(s) préparé(s)… ») ; « FINI » écrit à la fin
+  de la conclusion retiré.
+- Preuve : autotest de `typees.py` (cas ajoutés) ; à l’essai, proposition refaite sans la mention.
+
+### N132 — Page d’administration : l’hôte gardait l’ancien code jusqu’au redémarrage
+- Constat : après une mise à jour du bundle, une proposition appliquée depuis la page notait « validée par inconnu ».
+- Cause : la boucle `hibou admin-web tirer` de l’hôte garde le code chargé à son démarrage ; le nouveau code (qui transmet
+  le nom de la personne) n’était pris qu’au redémarrage du service.
+- Correction : la boucle repart d’elle-même sur le nouveau code dès que `hibou` ou `config.env` du bundle change.
+- Preuve : à l’essai, après redémarrage du service : « appliquée, contrôle réussi, par hibou-admin ».
+
+### N133 — En-tête YAML d’une procédure affiché en gros titres dans le chat
+- Constat : en suivant un gabarit, le modèle recopie son en-tête (`---`, `modele: procedure`, `date: …`, `---`) ; le chat
+  l’affichait comme une suite de gros titres en tête de la réponse.
+- Cause : en Markdown, des lignes suivies de `---` forment un titre.
+- Correction : le filtre « gabarit » affiche cet en-tête comme un bloc `yaml` ; le texte enregistré de la réponse le garde
+  tel quel, pour la publication qui le lit.
+- Preuve : contrôles dans le filtre ; à l’essai, filtre chargé par Open WebUI appelé sur une réponse avec en-tête : bloc
+  `yaml` affiché, texte enregistré inchangé.
+
+### N134 — Travaux de CI annulés pendant la mise à jour de forge (« context canceled »)
+
+- Constat : après `hibou mettre-a-jour forge`, le job « securite » de la PR « mise à jour des outils » échoue en 1 s sur l’étape Trivy (« context canceled, unable to copy SUMMARY.md »).
+- Cause : la mise à jour ouvrait les PR d’outils (qui lancent la CI) puis redémarrait runner-ci et Forgejo : les travaux en cours étaient annulés. Trivy n’y est pour rien.
+- Correction : le modèle de projet (et ses PR) passe après les redémarrages.
+- Contournement : relancer les travaux échoués de la PR (« Relancer tous les travaux ») ou pousser un commit sur sa branche.
+- Preuve : annulations reproduites à l’essai aux heures des redémarrages de runner-ci ; après correction, mise à jour de forge complète : les jobs des PR d’outils (tests et sécurité, Trivy et Semgrep compris) réussissent, aucune annulation.
+### N136 — Continue : complétion en erreur 500, chat bloqué sur « Generating… »
+
+- Constat : à l’essai sur Windows, la complétion de Continue répond 500 (« upstream command exited prematurely ») et le chat reste sur « Generating… » ; le modèle s’affiche « Hibou · Code (qwen3.5-9b) ».
+- Cause : sur une carte de 8 Go, le 9B en 64k occupe désormais 7,2 Go : le modèle de complétion n’a plus la place et s’arrête au chargement (mémoire). Le chat demandait la réflexion du modèle, que Continue n’affiche pas : longue attente muette, et les requêtes suivantes de Continue s’empilaient dans la file.
+- Correction : sur ces cartes, complétion sur le processeur (modèle 0.5B, rapide), le 9B garde la carte ; Continue demande les réponses sans réflexion ; le modèle s’appelle « Hibou · Code ».
+- Contournement : aucun côté poste ; mise à jour du serveur dev puis réinstallation de l’éditeur.
+- Preuve : chargement de la complétion reproduit en échec (« cudaMalloc failed: out of memory ») ; après correction, complétion et chat répondent (voir notes de version).
+
+### N137 — « /remote » sans effet sous Windows
+
+- Constat : `/remote` dans OpenCode sous Windows ne fait rien apparaître dans la page web ; le service de la forge n’a reçu aucun envoi.
+- Cause : le script PowerShell s’arrêtait à la première ligne écrite sur la sortie d’erreur par une commande externe (git hors dépôt, journaux d’OpenCode), avant l’envoi ; et OpenCode lance la commande dans bash quand Git pour Windows est installé, qui ne trouve pas `hibou-remote.cmd`.
+- Correction : commandes externes tolérées, erreur du serveur affichée en clair, lanceur `hibou-remote` pour bash. Côté page web, chaque personne a un dossier `workspace` ouvert par défaut, où arrivent les conversations envoyées hors d’un dépôt cloné.
+- Contournement : lancer `hibou-remote` depuis PowerShell, dans le dossier du projet.
+- Preuve : sous Linux, conversation envoyée puis listée dans l’instance de la personne ; Windows à confirmer à l’essai.
+
+### N138 — Essai : « Attente annoncée » en échec alors que rien n’attend
+
+- Constat : `hibou essai` signale « aucune annonce alors que le modèle était occupé » à chaque passage.
+- Cause : le renfort (0.22.0) envoie la demande longue au serveur dev quand il est libre ; la demande courte est servie tout de suite par doc. Personne n’attend, il n’y a donc rien à annoncer : l’essai, écrit avant le renfort, supposait une file.
+- Correction : quand la demande courte finit avant la longue, l’essai conclut « aucune attente (renfort par dev) » au lieu d’un échec. L’annonce reste vérifiée quand une file existe.
+- Preuve : file du serveur doc à 0 pendant une demande longue, journal « demande servie par le serveur dev (libre) » ; essai suivant : contrôle OK.

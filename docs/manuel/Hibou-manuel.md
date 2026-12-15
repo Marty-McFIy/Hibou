@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.23.0"
+version: "0.24.0"
 date: "15/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.23.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.24.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.23.0.tar.gz.sha256
-tar xzf hibou-0.23.0.tar.gz && cd hibou-0.23.0
+sha256sum -c hibou-0.24.0.tar.gz.sha256
+tar xzf hibou-0.24.0.tar.gz && cd hibou-0.24.0
 ./hibou autotest
 ```
 
@@ -202,6 +202,12 @@ Le script crée la VM, installe Docker, Forgejo, le chat, OpenCode, Caddy, la su
 publie le miroir et configure la connexion unique, y compris celle de Proxmox par Forgejo. Il écrit sur forge
 `/root/hibou-acces.txt` (clés d’API des personnes, adresses), lisible par root seulement.
 
+Les clés se retrouvent aussi dans la page d’administration, onglet **Personnes** (administrateurs seulement) : masquées,
+avec **Afficher** et **Copier** ; chaque affichage est noté au journal d’audit. Les comptes créés dans Forgejo ou venus de
+l’annuaire y figurent avec la clé de leur OpenCode, ainsi que la clé commune.
+
+![Onglet Personnes : clés d’API masquées, Afficher, Copier, lien vers le dépôt poste-opencode](../captures/0.24.0/admin-cles.png)
+
 Sur l’hôte des cartes doc, puis sur celui des cartes dev :
 
 ```bash
@@ -224,21 +230,30 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
 
 ## Postes clients
 
-- Noms : utilise forge comme DNS, ou ajoute dans `/etc/hosts` l’adresse de forge pour `accueil`, `forge`, `chat`, `code`,
+- Noms : utilise forge comme DNS, ou ajoute dans `/etc/hosts` l’adresse de forge pour le domaine lui-même (`<domaine>`), `accueil`, `forge`, `chat`, `code`,
   `docs`, `supervision`, `etat`, `alertes`, `llm-doc`, `llm-dev` (seulement les composants installés).
-- Ouvre `http://accueil.<domaine>` (en HTTP, avant d’avoir le certificat) : la page d’accueil liste les services et propose
-  le certificat de l’autorité de Hibou à télécharger. Installe-le dans le système ou les navigateurs, puis passe en HTTPS.
+- Ouvre `http://<domaine>` (en HTTP, avant d’avoir le certificat ; `accueil.<domaine>` y mène aussi) : la page d’accueil,
+  en tableau de bord, donne ton espace de travail, « Pour toi », les services et l’administration, l’installation du poste
+  et le certificat de l’autorité de Hibou à télécharger. Installe-le dans le système ou les navigateurs, puis passe en HTTPS.
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
 
-![Page d’accueil : services, certificat de l’autorité interne, notifications](../captures/0.23.0/accueil.png)
+![Page d’accueil en tableau de bord : espace de travail, « Pour toi », services, administration, installation du poste](../captures/0.24.0/accueil-sombre.png)
+
+**Installer ton poste en une commande.** Dans le cadre « Installer sur ton poste », choisis Windows ou Linux et copie la
+commande (bouton « Copier ») :
+- Windows, dans PowerShell : `irm http://accueil.<domaine>/postes/installer.ps1 | iex`
+- Linux : `(curl -fsSL http://accueil.<domaine>/postes/installer.sh || wget -qO- http://accueil.<domaine>/postes/installer.sh) | bash`
+
+Le script vérifie l’empreinte du certificat de Hibou, demande ton identifiant et ton mot de passe de la forge sans les afficher
+ni les garder, puis propose OpenCode, l’éditeur (VSCodium + Continue) ou les deux. Il marche hors ligne et sur un poste minimal.
+Si un poste Linux n’a ni curl ni wget, installe l’un des deux depuis le miroir de paquets de Hibou, ou prends le ZIP de ton
+dépôt `poste-opencode` (`INSTALLER-OPENCODE`, `INSTALLER-EDITEUR`).
 
 **Pour toi.** En HTTPS, une fois connecté (bouton « Se connecter »), le haut de la page d’accueil montre tes tickets ouverts
 (assignés ou créés), les pull requests qui attendent ta relecture et tes derniers documents publiés depuis le chat (en relecture,
 publié ou refermé). C’est lu dans Forgejo au moment où tu ouvres la page, avec tes propres droits : rien n’est stocké, et la
 page ne reçoit jamais ton jeton (le serveur ne laisse passer que ces trois lectures).
-
-![« Pour toi » : tes tickets, tes PR à relire, tes derniers documents](../captures/0.23.0/accueil-pour-toi.png)
 
 # 5. Contrôler
 
@@ -629,6 +644,19 @@ s’en sert que pour les membres (une base de connaissances par équipe, « Hibo
 Les gabarits sont les fichiers `templates/<type>.md` de `hibou-docs`. Hibou les lit à chaque demande : une section ajoutée
 ou renommée par pull request sert dès la fusion, dans le chat, dans le bouton Relire et dans le contrôle du runner.
 
+### Ranger la documentation du matériel
+
+Le dépôt `hibou/materiel` de la forge garde les manuels, fiches techniques, guides d’installation et photos de plaque
+signalétique de ton matériel. Glisse tes fichiers dans son dossier `a-ranger/` (**Ajouter un fichier → Téléverser un
+fichier**) : toutes les 5 minutes, Hibou lit chaque document, en tire le constructeur, le modèle, le type de document et sa
+version, et le range dans `<constructeur>/<modèle>/` sous un nom normalisé (`fiche-technique-2.1.pdf`). Un fichier déjà
+rangé (même contenu) est écarté. En cas de doute, le document va dans `a-verifier/` avec une question à côté. Une photo de
+plaque est lue par le même modèle que les images du chat ; si elle reste illisible, elle va dans `a-verifier/`, avec ce
+que son nom suggère. Le README de la racine et celui de chaque
+constructeur listent ce qui est rangé, et le chat répond sur ces documents (base « Hibou · Matériel »).
+
+![Le dépôt materiel : documents rangés par constructeur, à vérifier, et l’index](../captures/0.24.0/materiel-depot.png)
+
 ### Importer des documents existants
 
 Dépose tes anciens documents (Word, PowerPoint, PDF texte, draw.io, Markdown, texte) dans le dépôt **`hibou-import`**, par
@@ -659,7 +687,7 @@ chaque publication. SMB3 seulement, réseaux privés seulement (`HIBOU_PARTAGE_R
 
 # 9. Développer avec l’agent
 
-Ouvre `https://accueil.<domaine>/espace/` : une seule page, deux onglets **Chat** et **Code**, une seule connexion Forgejo.
+Ouvre `https://<domaine>/espace/` (ou `https://accueil.<domaine>/espace/` si ton domaine est celui de l’Active Directory) : une seule page, deux onglets **Chat** et **Code**, une seule connexion Forgejo.
 L’onglet Code (équipe `dev`) est **ta** instance OpenCode, aussi joignable par `https://code.<domaine>`.
 
 ![L’espace de travail : onglets Chat et Code dans la même page](../captures/0.23.0/espace-chat.png)
@@ -690,9 +718,14 @@ test qui passe et la CI : `python`, `node`, `go`, `java` (Maven, JUnit 5), `java
 Gradle par le registre Maven, Cargo par le registre Cargo (crates listées dans `miroir.d/cargo-crates.txt` à la
 préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` de l’image est déjà réglée sur le miroir.
 
-**Dans ton éditeur.** L’installateur de ton dépôt `poste-opencode` ajoute **Continue** à VS Code et JetBrains : chat et
-complétion en ligne par Hibou · Code. Dans le terminal, `/remote` reprend la conversation en cours dans la page web de ton
-espace, sur le même dépôt.
+**Dans ton éditeur.** L’installateur d’éditeur de ton dépôt `poste-opencode` (`INSTALLER-EDITEUR.cmd` ou
+`INSTALLER-EDITEUR.sh`, à part de celui d’OpenCode) te laisse un éditeur prêt à l’emploi, sans Internet : si VS Code est absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet),
+puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
+en ligne. Continue est aussi ajouté aux IDE JetBrains installés. Dans le terminal, `/remote` reprend la conversation en
+cours dans la page web de ton espace, sur le même dépôt, ou dans ton dossier `workspace`, celui que la page web ouvre par
+défaut.
+
+![VSCodium installé par poste-opencode : Continue propose le corps d’une fonction avec Hibou · Code](../captures/0.24.0/poste-vscodium.png)
 
 **Hibou · Code dans le terminal.** Même thème que la page web, consignes en français : lance `hibou-code` dans ton projet,
 le hibou et le slogan s’affichent, puis OpenCode (`opencode` marche aussi). Ses menus restent ceux d’OpenCode, en anglais.
@@ -881,6 +914,46 @@ Tu peux permettre à Hibou de nuit quelques actions sûres, une par une ; sans p
 
 Chaque action ne se fait que dans la plage horaire, une fois par cible et par nuit ; l’arrêt d’urgence coupe aussi les
 actions. Tout va au journal d’audit, et le rapport du matin les liste dans « Fait seul cette nuit », réussies ou non.
+
+### Changements préparés la nuit, validés le matin (palier 3)
+
+Pour un changement sur un commutateur, ouvre un ticket dans `hibou/hibou-nuit` et étiquette-le **à préparer** : « Mets
+le port Gi1/0/5 de sw1 sur le VLAN 30 (téléphones) ». La nuit, Hibou le prépare ; le matin, tu appliques en un clic.
+
+1. **Lire et préparer.** Le modèle de dev écrit un court script Python contre une API de lecture (configuration en
+   cours, commandes `show`). Le script tourne dans un **bac à sable** : conteneur sans réseau, sans identifiant, en
+   lecture seule, 3 minutes et 30 appels au plus. Ses appels passent par un courtier qui détient le compte de lecture,
+   refuse toute commande d’écriture et journalise tout. Seul le résultat revient au modèle.
+2. **Proposer.** Le script ne change rien : il choisit une **action typée** du catalogue et ses paramètres. Hibou
+   calcule lui-même la différence avec la configuration lue, les lignes à envoyer et le **retour arrière**, puis
+   commente le ticket (étiquette « à valider ») et l’annonce dans le rapport du matin, section « À valider ce matin ».
+3. **Valider.** Page d’administration, onglet **Nuit** : la différence, le risque, le retour arrière, et deux boutons,
+   **Appliquer** et **Refuser**. L’hôte Proxmox vérifie la demande signée, puis forge relit la configuration (si elle a
+   changé depuis la nuit, la proposition est périmée), envoie les lignes par le compte d’écriture, relit et contrôle.
+   Contrôle raté : le retour arrière part seul. Le résultat et le nom de la personne vont au ticket et au journal d’audit.
+
+![Onglet Nuit : deux changements préparés, la différence, le retour arrière, Appliquer ou Refuser](../captures/0.24.0/admin-nuit.png)
+
+| Action typée | Effet (syntaxe IOS : Cisco, Aruba-CX, ProCurve, Dell…) | Risque |
+| --- | --- | --- |
+| `vlan-ajouter` | crée un VLAN nommé (2 à 4094) | faible |
+| `port-description` | change la description d’un port | faible |
+| `port-acces-vlan` | met un port en accès sur un VLAN (retour : l’ancien VLAN) | moyen |
+| `port-activer` / `port-desactiver` | `no shutdown` / `shutdown` | moyen / élevé |
+
+**Action manquante.** Si aucune ne convient, Hibou la décrit (paramètres et leurs expressions, lignes, retour arrière,
+lignes attendues, risque) et ouvre une **pull request** dans `hibou-nuit` (`actions/<nom>.json`). Une personne la relit
+une fois ; à la fusion, elle rejoint le catalogue. Une action ne contient jamais de code, et les lignes qui effacent,
+redémarrent ou touchent aux comptes et aux accès (`reload`, `erase`, `username`, `aaa`, `line vty`…) sont refusées.
+
+```bash
+./hibou nuit preparer oui                    # active la préparation (tickets « à préparer »)
+./hibou nuit ecriture sw1 hibou-ecriture     # compte d’écriture de sw1, servi seulement après validation
+./hibou nuit appliquer 20261215-1            # même chose que le bouton, depuis l’hôte (« refuser » aussi)
+```
+
+Le compte d’écriture a sa **propre clé** (`/srv/hibou/nuit/cle_ssh_ecriture.pub` sur forge, à poser sur l’équipement) :
+la passe de nuit ne s’en sert jamais. L’arrêt d’urgence bloque aussi l’application.
 
 ## Journal d’audit
 

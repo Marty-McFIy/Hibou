@@ -204,11 +204,16 @@ else:
         occupe = longue[2] not in fins
         courte = lancer("hibou", "Réponds seulement par le mot : bonjour.")
         t0 = time.time()
+        sans_attente = False   # la courte finit avant la longue : rien n’a attendu (renfort : l’une est servie par dev)
         while time.time() - t0 < 600 and not (longue[2] in fins and courte[2] in fins):
+            if courte[2] in fins and longue[2] not in fins:
+                sans_attente = True
             time.sleep(2)
         vus = [x for x in statuts.get(courte[2], []) if "avant la tienne" in x]
         if vus:
             resultat("ok", "Attente annoncée dans le chat", vus[0])
+        elif sans_attente:
+            resultat("ok", "Attente annoncée dans le chat", "aucune attente : les deux demandes servies en même temps (renfort par dev)")
         else:
             resultat("echec" if occupe else "attention", "Attente annoncée dans le chat",
                      "aucune annonce alors que le modèle était occupé" if occupe else "première demande finie trop tôt, rien à annoncer")

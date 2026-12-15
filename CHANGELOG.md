@@ -3,6 +3,43 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.24.0 — 15/12/2026
+- **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »
+  est traduit par le modèle de dev en script Python lancé dans un bac à sable sans réseau ni identifiant (« Code Mode ») ; ses
+  lectures passent par un courtier en lecture seule. Seules des **actions typées** (VLAN, description, port en accès,
+  activation) peuvent être proposées : Hibou calcule la différence et le retour arrière, la page d’administration (onglet
+  Nuit) applique ou refuse, avec contrôle après coup et retour arrière automatique. Action manquante : pull request dans
+  `hibou-nuit`, relue une fois.
+- **Poste OpenCode** : clés relues par les serveurs doc et dev sans redémarrage (N127) ; `INSTALLER-OPENCODE.cmd` à double-cliquer,
+  clé essayée avec la cause en clair, modèle `<…>` refusé (N128).
+- **Documentation du matériel** : dépôt `materiel` ; les documents déposés dans `a-ranger/` sont rangés par Hibou par
+  constructeur et modèle (type et version dans le nom), doublons écartés, doutes dans `a-verifier/` avec une question,
+  index par constructeur, et lisibles dans le chat (base « Hibou · Matériel »).
+- **Éditeur sur le poste** : le dépôt `poste-opencode` installe aussi, sans Internet, VSCodium en français si VS Code
+  manque, puis Continue (chat, modifications, complétion sur Hibou · Code) ; README et manuel à jour.
+- **Page d’administration** : clés d’API de chacun (et clé commune d’OpenCode) masquées, à afficher ou copier, chaque affichage
+  journalisé (N129) ; l’hôte prend le nouveau code sans redémarrage (N132).
+- **Hibou de nuit** : étiquette en double, port par défaut, retour arrière d’une description vide (N130, N131).
+- **Chat** : l’en-tête YAML d’une procédure s’affiche en bloc et non plus en gros titres (N133).
+- **Poste** : OpenCode et l’éditeur s’installent séparément (`INSTALLER-EDITEUR.cmd`, `INSTALLER-EDITEUR.sh`) ;
+  Continue s’affiche « Hibou · Code », répond sans réflexion et sa complétion marche sur les cartes de 8 Go (N136) ;
+  `/remote` sous Windows (N137).
+- **Installation du poste en une commande** : `irm http://accueil.<domaine>/postes/installer.ps1 | iex` ou
+  `curl -fsSL … /postes/installer.sh | bash` (ou wget) ; certificat vérifié par son empreinte, dépôt `poste-opencode` téléchargé avec le compte
+  de la forge (saisie masquée), choix OpenCode, éditeur ou les deux. Fichiers à lancer en majuscules (`INSTALLER-OPENCODE`,
+  `INSTALLER-EDITEUR`) ; le ZIP reste possible.
+- **Page d’accueil refaite** (tableau de bord) : espace de travail, « Pour toi », tuiles avec les icônes de la charte,
+  commandes d’installation à copier, Windows et Linux seulement ; photo de profil de l’administrateur (Forgejo, Open WebUI).
+- **Portail sur le domaine nu** : `https://<domaine>/espace/` (et la page d’accueil) ; l’ancienne adresse y renvoie. Gardé sur
+  `accueil.<domaine>` si le domaine est celui de l’Active Directory.
+- **Portail** : chat. et code. ouverts seuls dans un onglet renvoient au portail, avec le bandeau Hibou | Chat | Code.
+- **OpenCode page web** : un dossier `workspace` pour chaque personne, ouvert par défaut, gardé aux mises à jour ; « accepter
+  automatiquement les permissions » n'est plus grisé, puisqu'un dossier est ouvert d'office.
+- **CI** : les PR « mise à jour des outils » ne sont plus annulées par le redémarrage du runner pendant la mise à jour (N134).
+- **Captures** : « Pour toi » n’est plus montré deux fois (même capture que l’accueil), sur le site et dans le manuel.
+- **README et site** : la première image est l’animation du chat (GIF, animé sur GitHub).
+- **Essai** : « Attente annoncée » n'échoue plus quand le renfort dev sert la demande et que personne n'attend (N138).
+
 ## 0.23.0 — 15/12/2026
 - **Refonte du dépôt et du site** : README épuré, page d’accueil du site en vitrine (installation en trois étapes, mode sombre automatique), schéma d’architecture redessiné en SVG.
 - **Captures** refaites en 3200 × 2000 (PNG sans perte) dans l’espace Hibou (bandeau Chat | Code), anciennes captures retirées : le code est montré avec « Hibou · Code », schéma du fonctionnement de Hibou, avis 👍/👎 dans la supervision qualité, animation de démonstration et recherche du site de documentation refaites ; captures sur téléphone retirées.

@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.23.0"
+VERSION_HIBOU="0.24.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -60,6 +60,11 @@ SEMGREP_REGLES="p/default"         # jeu de règles Semgrep embarqué (~2,5 Mo),
 CONTINUE_VSCODE="2.1.0"            # 0.18.0 (#52) : extension Continue pour VS Code (Open VSX, empreinte publiée vérifiée)
 CONTINUE_JETBRAINS="1.0.67"        # 0.18.0 (#52) : plugin Continue pour JetBrains (Marketplace, empreinte figée ci-dessous)
 CONTINUE_JETBRAINS_SHA256="8409563c7d5b75fe1d89d9d484e21536ebb2aefb2091301beb65442e0b227489"
+VSCODIUM="1.143.17232"             # 0.24.0 : VSCodium (VS Code libre) pour les postes sans VS Code, empreintes figées ci-dessous
+VSCODIUM_WIN_SHA256="a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d"
+VSCODIUM_LINUX_SHA256="ca1895aa040bd91a09c709d79eac7862d8c1aa0237fdc25b503deeb8bcd87efd"
+VSCODE_FR="1.131.0"                # 0.24.0 : VSCodium en français (Open VSX, compatible VSCodium ≥ 1.131), empreinte figée
+VSCODE_FR_SHA256="3abe023cf1e9f7a27052f82eb3dca7afd6f85aa82134c672c3a7f3d1b9a3ab89"
 TRIVY="0.77.0"                     # 0.17.0 : failles et mauvaises configurations (CI), binaire officiel, empreinte vérifiée
 
 # Images : le tag sert au téléchargement, l’empreinte (digest) est figée dans MANIFEST.md.
@@ -198,7 +203,9 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
       # Mesuré sur carte de 8 Go : 9B en 64k = 6,8 Go ; la complétion 1.5B (1,6 Go + ~0,3 Go par processus) ne tient pas,
       # même avec le 9B en 32k. La 0.5B tient : 7,5 Go au total, pic 7,53 Go sur un prompt de 15 000 tokens, complétion 120 à 400 ms.
       if (( ${HIBOU_DEV_GO:-0} * ${HIBOU_DEV_NB:-1} < 12 )); then
-        MODELES_ROLE+=("fim|ggml-org/Qwen2.5-Coder-0.5B-Q8_0-GGUF|*q8_0*|8192|")
+        # 0.24.0 (N136) : avec le llama.cpp actuel, le 9B en 64k prend 7,2 Go : la complétion ne tient plus sur la carte et
+        # sortait en 500. Elle passe sur le processeur (0.5B : rapide), le 9B garde toute la carte.
+        MODELES_ROLE+=("fim|ggml-org/Qwen2.5-Coder-0.5B-Q8_0-GGUF|*q8_0*|8192|-ngl 0")
       else
         MODELES_ROLE+=("fim|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|*q8_0*|8192|")
       fi
@@ -895,7 +902,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -1350,8 +1357,22 @@ def servir():
     from aiohttp import web, ClientSession, ClientTimeout
 
     amont = os.environ.get("AMONT", "http://llama-swap:8080")
-    conf = json.load(open(os.environ.get("CONF", "/etc/hibou/priorite.json")))
+    chemin_conf = os.environ.get("CONF", "/etc/hibou/priorite.json")
+    conf = json.load(open(chemin_conf))
+    vu = [os.stat(chemin_conf).st_mtime]
     defaut = len(conf["courriels"])
+
+    def relire():
+        # N127 : clés relues dès que priorite.json change (personne ajoutée, nouvelle clé, secrets renouvelés) : plus
+        # besoin de redémarrer le proxy. Fichier en cours d’écriture : on garde l’ancienne liste et on réessaie après.
+        try:
+            m = os.stat(chemin_conf).st_mtime
+            if m != vu[0]:
+                n = json.load(open(chemin_conf))
+                conf["cles"], conf["courriels"], conf["services"] = n["cles"], n["courriels"], n["services"]
+                vu[0] = m
+        except (OSError, ValueError, KeyError):
+            pass
     portes = {}
     mesures = Mesures(conf.get("contextes", {}))
     retirer = {"host", "content-length", "authorization", "transfer-encoding", "connection"}
@@ -1438,6 +1459,7 @@ def servir():
         return rep
 
     def qui(req):
+        relire()
         cle = req.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         if cle in conf["cles"]:
             return conf["cles"][cle]
@@ -2430,6 +2452,18 @@ PYF
       && echo "$CONTINUE_JETBRAINS_SHA256  $kp/continue-jetbrains.zip" | sha256sum -c --quiet \
       || erreur "Plugin Continue pour JetBrains non téléchargé, ou empreinte différente de celle figée." "Vérifie l’accès à plugins.jetbrains.com, puis relance."
     echo "$CONTINUE_VSCODE $CONTINUE_JETBRAINS" > "$kp/extensions"
+  fi
+  # 0.24.0 : éditeur complet hors ligne : VSCodium (Windows en ZIP, Linux en tar.gz), posé par l'installateur si VS Code manque.
+  if [[ "$(cat "$kp/editeur" 2>/dev/null)" != "$VSCODIUM $VSCODE_FR" ]]; then
+    local gh="https://github.com/VSCodium/vscodium/releases/download/$VSCODIUM"
+    curl -fsSL --retry 3 -o "$kp/vscodium-win32-x64.zip" "$gh/VSCodium-win32-x64-$VSCODIUM.zip" \
+      && echo "$VSCODIUM_WIN_SHA256  $kp/vscodium-win32-x64.zip" | sha256sum -c --quiet \
+      && curl -fsSL --retry 3 -o "$kp/vscodium-linux-x64.tar.gz" "$gh/VSCodium-linux-x64-$VSCODIUM.tar.gz" \
+      && echo "$VSCODIUM_LINUX_SHA256  $kp/vscodium-linux-x64.tar.gz" | sha256sum -c --quiet \
+      && curl -fsSL --retry 3 -o "$kp/vscode-langue-fr.vsix" "https://open-vsx.org/api/MS-CEINTL/vscode-language-pack-fr/$VSCODE_FR/file/MS-CEINTL.vscode-language-pack-fr-$VSCODE_FR.vsix" \
+      && echo "$VSCODE_FR_SHA256  $kp/vscode-langue-fr.vsix" | sha256sum -c --quiet \
+      || erreur "VSCodium non téléchargé, ou empreinte différente de celle figée." "Vérifie l’accès à github.com, puis relance."
+    echo "$VSCODIUM $VSCODE_FR" > "$kp/editeur"
   fi
   note "docs-builder (construite localement)"
   CTX="$(mktemp -d)"
@@ -3456,27 +3490,34 @@ nuit_installer() {  # bundle
     j=$(jeton_neuf hibou-redac nuit '["write:repository","write:issue","read:user"]') || { note "Hibou de nuit : jeton Forgejo refusé, non installé."; return 0; }
     ( umask 077; printf 'JETON=%s\n' "$j" > "$d/forge.env" )
   fi
-  install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" /usr/local/lib/hibou/
-  local eq=() e s nom type adr cpt port cmds sec
+  install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" "$b/amorces/nuit/preparer.py" "$b/amorces/nuit/typees.py" /usr/local/lib/hibou/
+  # Palier 3 (0.24.0, #70) : clé à part pour les comptes d’écriture des équipements, servie seulement après validation.
+  [[ "${HIBOU_NUIT_PREPARER:-non}" != oui || -s "$d/cle_ssh_ecriture" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit-ecriture@forge.$DOMAINE" -f "$d/cle_ssh_ecriture"
+  # N130 : étiquette créée une seule fois (Forgejo accepte les doublons : une de plus à chaque mise à jour).
+  api GET "/repos/hibou/hibou-nuit/labels?limit=50" 2>/dev/null | jq -e 'any(.[]; .name == "à préparer")' >/dev/null || \
+  api POST /repos/hibou/hibou-nuit/labels '{"name":"à préparer","color":"#5CC8B8","description":"Hibou de nuit prépare ce changement ; une personne le valide le matin"}' >/dev/null 2>&1 || true
+  local eq=() e s nom type adr cpt port cmds sec ecr
   IFS=';' read -ra eq <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
   local json='[]'
   for e in "${eq[@]}"; do
     [[ -n "$e" ]] || continue
-    IFS='|' read -r nom type adr cpt port cmds <<< "$e"
+    IFS='|' read -r nom type adr cpt port cmds ecr <<< "$e"
     sec=""; for s in "${HIBOU_NUIT_SECRETS[@]}"; do if [[ "${s%%|*}" == "$nom" ]]; then sec=${s#*|}; fi; done
-    json=$(jq -c --arg n "$nom" --arg t "$type" --arg a "$adr" --arg c "$cpt" --arg p "$port" --arg k "$cmds" --arg s "$sec" \
+    json=$(jq -c --arg n "$nom" --arg t "$type" --arg a "$adr" --arg c "$cpt" --arg p "$port" --arg k "$cmds" --arg s "$sec" --arg w "${ecr:-}" \
       '. + [{nom: $n, type: $t, adresse: $a, compte: $c, port: ($p | if . == "" then null else tonumber end), secret: $s,
+             compte_ecriture: (if $w == "" then null else $w end),
              commandes: ($k | if . == "" then null else split(",") end)}]' <<< "$json")
   done
   ( umask 077; jq -n --argjson eq "$json" --arg plage "${HIBOU_NUIT_PLAGE:-01:00-05:00}" --arg j "$j" \
       --arg pve "${HIBOU_NUIT_PVE:-}" --arg pj "${HIBOU_NUIT_PVE_JETON:-}" --arg ps "${HIBOU_NUIT_PVE_SAUVEGARDE:-}" --arg llm "http://$HIBOU_IP_DEV:8080/v1" --arg cle "$HIBOU_CLE_WEBUI" \
       --arg ad "${HIBOU_AD_SERVEUR:-}" --arg adip "${HIBOU_AD_IP:-}" --arg adport "${HIBOU_AD_PORT:-636}" \
       --argjson actions "$(jq -cn --arg a "${HIBOU_NUIT_ACTIONS:-}" '$a | split(",") | map(select(. != ""))')" \
+      --argjson prep "$([[ "${HIBOU_NUIT_PREPARER:-non}" == oui ]] && echo true || echo false)" --arg admin "https://accueil.$DOMAINE/admin/" \
       '{plage: $plage, equipements: $eq, actions: $actions, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit"},
         proxmox: (if $pve == "" then null else {url: "https://\($pve)", jeton: $pj, jeton_sauvegarde: $ps} end),
         llm: (if '"$(deploie dev && echo true || echo false)"' then {url: $llm, cle: $cle} else null end),
         annuaire: (if $ad == "" then null else {serveur: $ad, ip: $adip, port: $adport, ca: "/srv/hibou/annuaire/ca.pem"} end),
-        ntfy: "http://localhost/hibou"}' > "$d/config.json" )
+        ntfy: "http://localhost/hibou", preparer: $prep, bac_image: "python:3.13-slim", admin_url: $admin}' > "$d/config.json" )
   ecrire_script /usr/local/bin/hibou-nuit <<'SH'
 #!/bin/bash
 # Hibou de nuit (palier 1, lecture seule). hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat]
@@ -3487,12 +3528,14 @@ case "${1:-passe}" in
            printf '{"t":"%s","source":"hibou-nuit","qui":"%s","action":"nuit arrêt d’urgence","objet":"","adresse":""}\n' "$(date -Iseconds)" "${SUDO_USER:-root}" >> /srv/hibou/audit/entree.jsonl
            echo "Hibou de nuit arrêté : plus aucune lecture jusqu’à « hibou-nuit reprendre »." ;;
   reprendre) rm -f "$D/ARRET"; echo "Hibou de nuit repris : prochaine passe au début de la plage horaire." ;;
+  appliquer|refuser) [[ "${2:-}" =~ ^[0-9]{8}-[0-9]{1,4}$ ]] || { echo "Identifiant de proposition attendu (AAAAMMJJ-n)."; exit 1; }
+         exec python3 -I /usr/local/lib/hibou/nuit.py "$1" "$2" "${3:-root}" ;;
   etat) [ -f "$D/ARRET" ] && echo "À l’arrêt (arrêt d’urgence)." || echo "Actif, plage $(jq -r .plage "$D/config.json")."
         systemctl list-timers hibou-nuit.timer --no-pager | sed -n 2p ;;
   passe) shift
          p=$(docker inspect hibou-forge-prometheus-1 --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>/dev/null | awk '{print $1}')
          HIBOU_NUIT_PROM=${p:+http://$p:9090} exec python3 -I /usr/local/lib/hibou/nuit.py "$@" ;;
-  *) echo "hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat]"; exit 1 ;;
+  *) echo "hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat | appliquer <id> | refuser <id>]"; exit 1 ;;
 esac
 SH
   chmod 755 /usr/local/bin/hibou-nuit
@@ -3507,7 +3550,7 @@ U
   printf '[Unit]\nDescription=Hibou de nuit, début de la plage horaire\n[Timer]\nOnCalendar=*-*-* %s\nPersistent=false\n[Install]\nWantedBy=timers.target\n' \
     "${HIBOU_NUIT_PLAGE%%-*}" > /etc/systemd/system/hibou-nuit.timer
   systemctl daemon-reload && systemctl enable --now hibou-nuit.timer >/dev/null 2>&1
-  fait "Hibou de nuit ($([[ -n "${HIBOU_NUIT_ACTIONS:-}" ]] && echo "palier 2, actions : $HIBOU_NUIT_ACTIONS" || echo "palier 1, lecture seule")) : chaque nuit de ${HIBOU_NUIT_PLAGE%%-*} à ${HIBOU_NUIT_PLAGE#*-}, rapport dans hibou-nuit et ntfy.
+  fait "Hibou de nuit ($([[ -n "${HIBOU_NUIT_ACTIONS:-}" ]] && echo "palier 2, actions : $HIBOU_NUIT_ACTIONS" || echo "palier 1, lecture seule")$([[ "${HIBOU_NUIT_PREPARER:-non}" == oui ]] && echo ", changements préparés à valider le matin")) : chaque nuit de ${HIBOU_NUIT_PLAGE%%-*} à ${HIBOU_NUIT_PLAGE#*-}, rapport dans hibou-nuit et ntfy.
         Clé publique à poser sur un compte en lecture seule de chaque équipement SSH : $(cat "$d/cle_ssh.pub")"
 }
 
@@ -5310,7 +5353,9 @@ installer_forge() {
     for n in $(noms_dns); do printf 'address=/%s.%s/%s\n' "$n" "$DOMAINE" "$HIBOU_IP_FORGE"; done
     for n in $(roles_ia); do i="HIBOU_IP_${n^^}"; p="HIBOU_IP_PVE_${n^^}"; printf 'address=/%s.%s/%s\naddress=/pve-%s.%s/%s\n' "$n" "$DOMAINE" "${!i}" "$n" "$DOMAINE" "${!p}"; done
     n=1; for ip in $HIBOU_IP_CLUSTER; do printf 'address=/pve%s.%s/%s\n' "$n" "$DOMAINE" "$ip"; n=$((n + 1)); done
+    ! portail_nu || printf 'host-record=%s,%s\n' "$DOMAINE" "$HIBOU_IP_FORGE"   # domaine nu seul (portail), pas ses sous-domaines
   } > /etc/dnsmasq.d/hibou.conf
+  portail_nu || note "Domaine $DOMAINE = domaine de l’Active Directory : portail laissé sur https://accueil.$DOMAINE/espace/ (le domaine nu reste aux contrôleurs de domaine)."
   systemctl enable dnsmasq >/dev/null 2>&1; systemctl restart dnsmasq
   printf 'local stratum 10\nallow %s\n' "$HIBOU_RESEAU" > /etc/chrony/conf.d/hibou.conf
   systemctl restart chrony
@@ -5377,7 +5422,7 @@ installer_forge() {
 # Portail Chat / Code (0.18.0) : ces sites peuvent s’afficher dans accueil.<domaine>/espace/, et nulle part ailleurs.
 (cadre) {
 	header -X-Frame-Options
-	header Content-Security-Policy "frame-ancestors 'self' https://accueil.$DOMAINE"
+	header Content-Security-Policy "frame-ancestors 'self' https://accueil.$DOMAINE https://$DOMAINE"
 }
 # Connexion unique par Forgejo pour les applications qui n’ont pas d’OIDC (ou pas le bon).
 # Argument : groupes Forgejo admis. À importer dans un bloc route, avant le service.
@@ -5404,7 +5449,8 @@ installer_forge() {
 	}
 }
 # Page d’accueil : aussi en HTTP, pour télécharger le certificat avant de l’avoir installé.
-http://accueil.$DOMAINE, accueil.$DOMAINE {
+http://accueil.$DOMAINE, accueil.$DOMAINE$(portail_nu && echo ", http://$DOMAINE, $DOMAINE") {
+$(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espace /espace/*\n\t}\n\tredir @espace_ancien https://%s{uri} 301   # 0.24.0 : portail sur le domaine nu\n' "$DOMAINE" "$DOMAINE")
 	import hibou
 	# « Pour toi » (0.15.0) : trois lectures de l’API Forgejo avec le jeton de la personne, ajouté ici depuis sa session
 	# oauth2-proxy (jamais vu par la page). Tout le reste de l’API est refusé.
@@ -5541,6 +5587,12 @@ alertes.$DOMAINE {
 chat.$DOMAINE {
 	import hibou
 	import cadre
+	# 0.24.0 : ouvert directement dans l’onglet (pas dans le portail) : vers le portail, avec le bandeau Hibou | Chat | Code
+	@haut {
+		path /
+		header Sec-Fetch-Dest document
+	}
+	redir @haut $(portail_url) 302
 	reverse_proxy open-webui:8080
 }
 code.$DOMAINE {
@@ -5548,7 +5600,13 @@ code.$DOMAINE {
 	import cadre
 	route {
 		request_header -X-Auth-Request-Email   # seul oauth2-proxy le fournit, jamais le navigateur
+		@haut {
+			path /
+			header Sec-Fetch-Dest document
+		}
+		redir @haut $(portail_url)#code 302   # 0.24.0 : hors du portail → portail (bandeau)
 		import sso hibou:dev,hibou:owners
+		redir / /L3dvcmtzcGFjZS93b3Jrc3BhY2U/session 302   # 0.24.0 : dossier /workspace/workspace ouvert par défaut
 $(routes_opencode)
 		import /etc/caddy/comptes/*.caddy
 		respond "$(deploie dev && echo "Pas d’espace OpenCode pour ce compte. Demande à l’administrateur de t’ajouter à l’équipe dev." || echo "L’agent de code n’est pas déployé sur cette installation de Hibou.")" 403
@@ -5681,7 +5739,7 @@ $(services_opencode)
       OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
       OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"   # « Pour toi » de l’accueil : jeton remis à Caddy seulement (copy_headers)
       OAUTH2_PROXY_COOKIE_DOMAINS: .$DOMAINE
-      OAUTH2_PROXY_WHITELIST_DOMAINS: .$DOMAINE
+      OAUTH2_PROXY_WHITELIST_DOMAINS: $DOMAINE,.$DOMAINE
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
       OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
       OAUTH2_PROXY_CUSTOM_SIGN_IN_LOGO: /etc/hibou/logo.svg
@@ -5812,7 +5870,8 @@ EOF
       # Ajouts 0.10.0 sur une forge déjà installée (idempotents) : modèle de projet, runner des tests, relecture qui lit les Actions,
       # page d’accueil, comptes créés dans Forgejo. runner-ci n’est démarré (profil ci du .env) qu’une fois enregistré.
       etape "Modèle de projet, tests, page d’accueil"
-      ! composant ci || { modele_projet "$b"; runner_ci; }
+      # N134 : modèle de projet (PR « mise à jour des outils », qui lancent la CI) après les redémarrages de runner-ci et de Forgejo.
+      ! composant ci || runner_ci
       ! deploie dev || paquets_dev
       # 0.19.0 (#58) : groupes d'Open WebUI tirés des équipes Forgejo (fichier écrit par « configurer », complété ici).
       [[ ! -f /srv/hibou/open-webui-oidc.env ]] || grep -q '^ENABLE_OAUTH_GROUP_MANAGEMENT=' /srv/hibou/open-webui-oidc.env \
@@ -5825,6 +5884,7 @@ EOF
       demarrer /srv/forgejo
       annuaire_forgejo
       comptes_forgejo_sync
+      ! composant ci || modele_projet "$b"
       if composant chat; then
         etape "Open WebUI : modèles rebranchés sur les modèles installés"
         amorcer_open_webui "$b" "" || note "Open WebUI n’a pas tout accepté : vérifie les modèles Hibou dans son espace de travail."
@@ -5835,6 +5895,7 @@ EOF
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
   minuterie documentation hibou-import import_documents_installer
+  minuterie documentation hibou-materiel materiel_installer
   minuterie chat hibou-chartes chartes_installer
   minuterie documentation hibou-questions questions_frequentes_installer
   nuit_installer "$b"
@@ -6025,12 +6086,26 @@ montage_tutoiement() {  # ligne de montage du morceau fr-FR tutoyé, si tutoieme
   local n; n=$(< /srv/hibou/owui-fr/chemin)
   printf '      - /srv/hibou/owui-fr/%s:/app/build/_app/immutable/chunks/%s:ro\n' "$n" "$n"
 }
-page_accueil() {  # accueil.<domaine> : services, certificat de l’autorité interne, notifications (N16)
+page_accueil() {  # accueil.<domaine> (et le domaine nu) : tableau de bord (0.24.0, maquette A), certificat de l’autorité interne
   local d=/srv/hibou/charte/caddy/accueil empreinte s
-  install -d "$d"
+  install -d "$d"; rm -rf "$d/maquette"
   cp /srv/hibou/hibou-ca.crt "$d/hibou-ca.crt"
   empreinte=$(openssl x509 -noout -fingerprint -sha256 -in "$d/hibou-ca.crt" | cut -d= -f2)
-  tuile() { printf '<a class="tuile" href="https://%s.%s/"><strong>%s</strong><span>%s</span></a>\n' "$1" "$DOMAINE" "$2" "$3"; }
+  # Icônes de la charte (charte/assets/Icones, trait 1,75, grille 24) embarquées : aucune ressource externe.
+  local -A ic=(
+    [message]='<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>'
+    [code]='<path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 5l-3 14"/>'
+    [document]='<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/>'
+    [dossier]='<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
+    [reglages]='<path d="M4 7h10"/><path d="M18 7h2"/><path d="M4 17h2"/><path d="M10 17h10"/><path d="M16 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/><path d="M8 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>'
+    [oeil]='<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>'
+    [valider]='<path d="M5 12.5l4.5 4.5L19 7.5"/>'
+    [alerte]='<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/>'
+  )
+  tuile() {  # url icône titre texte
+    printf '<a class="tuile" href="%s"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">%s</svg></span><div><b>%s</b><span>%s</span></div></a>\n' "$1" "${ic[$2]}" "$3" "$4"
+  }
+  local portail; portail=$(portail_url)
   {
     cat <<HTML
 <!doctype html>
@@ -6040,76 +6115,106 @@ page_accueil() {  # accueil.<domaine> : services, certificat de l’autorité in
 <title>Hibou · Accueil</title>
 <style>
 $(cat /srv/hibou/charte/caddy/polices.css)
-:root { --fond: #0F1420; --surface: #171E2D; --filet: #2F3B52; --texte: #E9E4D8; --texte-doux: #8A93A6; --accent: #F2B544; }
+:root { --fond: #0F1420; --fond2: #131A29; --surface: #171E2D; --surface2: #1C2436; --filet: #2F3B52; --texte: #E9E4D8; --texte-doux: #8A93A6; --accent: #F2B544; --accent-fonce: #B9842A; }
+* { box-sizing: border-box; }
 body { margin: 0; background: var(--fond); color: var(--texte); font: 16px/1.55 Inter, system-ui, sans-serif; }
-main { max-width: 60rem; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
-header { display: flex; align-items: center; gap: 1rem; }
-header svg { width: 64px; height: 64px; }
-h1 { font: 600 2.4rem/1.1 Fraunces, Georgia, serif; margin: 0; }
-h2 { font: 600 1.4rem/1.2 Fraunces, Georgia, serif; margin: 2.5rem 0 1rem; }
-p, li { color: var(--texte-doux); }
-.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; }
-.tuile { display: block; padding: 1.1rem 1.2rem; background: var(--surface); border: 1px solid var(--filet); border-radius: 14px; color: var(--texte); text-decoration: none; }
-.tuile:hover, .tuile:focus { border-color: var(--accent); outline: none; }
-.tuile strong { display: block; font-size: 1.1rem; margin-bottom: .3rem; }
-.tuile span { color: var(--texte-doux); font-size: .95rem; }
-code { font-family: "JetBrains Mono", monospace; color: var(--accent); word-break: break-all; }
-.bouton { display: inline-block; padding: .6rem 1.1rem; border-radius: 10px; background: var(--accent); color: var(--fond); font-weight: 600; text-decoration: none; }
-details { background: var(--surface); border: 1px solid var(--filet); border-radius: 10px; padding: .7rem 1rem; margin: .5rem 0; }
-summary { cursor: pointer; color: var(--texte); }
-#moi ul { list-style: none; margin: .4rem 0 0; padding: 0; } #moi li { padding: .3rem 0; border-top: 1px solid var(--filet); font-size: .95rem; }
+h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 600; margin: 0; }
+code, pre { font-family: "JetBrains Mono", ui-monospace, monospace; } code { word-break: break-all; }
+.barre { display: flex; align-items: center; gap: .8rem; padding: .8rem 2rem; border-bottom: 1px solid var(--filet); background: var(--fond2); }
+.barre svg { width: 36px; height: 36px; } .barre b { font: 600 1.25rem Fraunces, serif; } .barre .s { color: var(--texte-doux); font-size: .9rem; margin-left: auto; }
+main { max-width: 72rem; margin: 0 auto; padding: 2rem; }
+.haut, .deux { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.2rem; }
+.carte { background: var(--surface); border: 1px solid var(--filet); border-radius: 16px; padding: 1.4rem 1.5rem; }
+.principal { background: linear-gradient(135deg, #2B2618, #171E2D 60%); border-color: #4A3E22; }
+.principal h1 { font-size: 2rem; margin: .2rem 0 .4rem; } .principal p { color: #C9C2B2; margin: 0 0 1.2rem; }
+.bouton { display: inline-block; padding: .7rem 1.3rem; border-radius: 10px; background: var(--accent); color: var(--fond); font-weight: 700; text-decoration: none; box-shadow: 0 2px 0 var(--accent-fonce); }
+.bouton.sec { background: transparent; color: var(--texte); border: 1px solid var(--filet); box-shadow: none; margin-left: .4rem; }
+h2 { font-size: 1.15rem; margin: 0 0 .8rem; } .sect { margin-top: 2rem; }
+.tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .8rem; }
+.tuile { display: flex; gap: .8rem; align-items: flex-start; padding: 1rem; background: var(--surface); border: 1px solid var(--filet); border-radius: 14px; color: var(--texte); text-decoration: none; }
+.tuile:hover, .tuile:focus-visible { border-color: var(--accent); outline: none; }
+.ic { flex: none; width: 2.3rem; height: 2.3rem; border-radius: 9px; display: grid; place-items: center; background: #2B2618; color: var(--accent); }
+.ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.tuile b { display: block; } .tuile span { color: var(--texte-doux); font-size: .88rem; }
+.note, p { color: var(--texte-doux); } .note { font-size: .9rem; }
+.cmd { position: relative; background: #0B0F18; border: 1px solid var(--filet); border-radius: 10px; margin: .5rem 0; }
+.cmd pre { margin: 0; padding: .85rem 5.5rem .85rem 1rem; color: var(--texte); font-size: .88rem; white-space: pre-wrap; word-break: break-all; }
+.cmd button { position: absolute; top: .45rem; right: .45rem; font: 600 .8rem Inter, sans-serif; padding: .35rem .7rem; border-radius: 7px; border: 1px solid var(--filet); background: var(--surface2); color: var(--texte); cursor: pointer; }
+.cmd button:hover { border-color: var(--accent); } .cmd button.ok { background: var(--accent); color: var(--fond); border-color: var(--accent); }
+.os { display: flex; gap: .4rem; margin: 1rem 0 .3rem; }
+.os button { font: 600 .9rem Inter, sans-serif; padding: .45rem 1rem; border-radius: 999px; border: 1px solid var(--filet); background: transparent; color: var(--texte-doux); cursor: pointer; }
+.os button[aria-selected=true] { background: var(--accent); color: var(--fond); border-color: var(--accent); }
+details { border-top: 1px solid var(--filet); padding: .5rem 0; } summary { cursor: pointer; color: var(--texte); }
+#moi ul { list-style: none; margin: 0; padding: 0; } #moi li { padding: .45rem 0; border-top: 1px solid var(--filet); font-size: .93rem; color: var(--texte-doux); }
 #moi li:first-child { border-top: 0; } #moi li a { color: var(--texte); } #moi li a:hover { color: var(--accent); } #moi li span, #moi .vide { color: var(--texte-doux); }
+@media (max-width: 50em) { .haut, .deux { grid-template-columns: 1fr; } .barre .s { display: none; } }
 </style>
 </head>
-<body><main>
-<header><span aria-hidden="true">$(cat /srv/hibou/charte/caddy/symbole-sur-nuit.svg)</span><div><h1>Hibou</h1><p>Les outils de l’équipe, hébergés ici, sans Internet. Connexion avec ton compte Forgejo.</p></div></header>
-<section id="moi-section"><h2>Pour toi</h2><div id="moi"><p>Chargement…</p></div></section>
-<script src="/moi.js" defer></script>
-<script>if (location.protocol !== "https:") document.getElementById("moi-section").hidden = true;</script>
-<h2>Services</h2>
-<div class="grille">
+<body>
+<div class="barre"><span aria-hidden="true">$(cat /srv/hibou/charte/caddy/symbole-sur-nuit.svg)</span><b>Hibou</b><span class="s">Tes données restent chez toi. Tes IA aussi.</span></div>
+<main>
+<div class="haut">
 HTML
     if composant chat && deploie dev; then
-      printf '<a class="tuile" href="/espace/"><strong>Espace de travail</strong><span>Le chat et l’agent de code dans une seule page, un onglet chacun.</span></a>\n'
+      printf '<section class="carte principal"><h1>Ton espace de travail</h1><p>Le chat et l’agent de code dans une seule page, un onglet chacun.</p><a class="bouton" href="%s">Ouvrir mon espace</a><a class="bouton sec" href="%s#code">Aller au code</a></section>\n' "$portail" "$portail"
+    else
+      printf '<section class="carte principal"><h1>Bienvenue</h1><p>Les outils de l’équipe, hébergés ici, sans Internet. Connexion avec ton compte de la forge.</p><a class="bouton" href="https://chat.%s/">Ouvrir le chat</a></section>\n' "$DOMAINE"
     fi
-    ! composant chat || tuile chat "Chat" "Assistant Hibou : rédiger, publier la documentation, répondre avec ses sources, exporter."
-    deploie dev && tuile code "Agent de code" "Ton espace OpenCode : il écrit le code, lance les tests et ouvre les pull requests."
-    ! composant documentation || tuile docs "Documentation" "La documentation validée de l’équipe."
-    tuile forge "Forge" "Dépôts, tickets, pull requests, paquets. C’est aussi là que tu gères ton compte."
     cat <<HTML
+<section class="carte" id="moi-section"><h2>Pour toi</h2><div id="moi"><p class="note">Chargement…</p></div></section>
 </div>
-<h2>Administration</h2>
-<div class="grille">
+<script src="/moi.js" defer></script>
+<script>if (location.protocol !== "https:") document.getElementById("moi-section").hidden = true;</script>
+<section class="sect"><h2>Services</h2><div class="tuiles">
 HTML
-    ! composant supervision || tuile supervision "Supervision" "Grafana : machines, cartes, modèles, évaluations."
-    ! composant etat || tuile etat "Page d’état" "Disponibilité de chaque service."
-    ! composant notifications || printf '<a class="tuile" href="https://alertes.%s/hibou"><strong>Alertes</strong><span>Alertes des serveurs (administrateurs).</span></a>\n' "$DOMAINE"
+    ! composant chat || tuile "https://chat.$DOMAINE/" message "Chat" "Rédiger, chercher avec les sources, exporter."
+    deploie dev && tuile "https://code.$DOMAINE/" code "Agent de code" "OpenCode : code, tests, pull requests."
+    ! composant documentation || tuile "https://docs.$DOMAINE/" document "Documentation" "La documentation validée de l’équipe."
+    tuile "https://forge.$DOMAINE/" dossier "Forge" "Dépôts, tickets, pull requests, ton compte."
+    printf '</div></section>\n<section class="sect"><h2>Administration</h2><div class="tuiles">\n'
+    tuile "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou de nuit."
+    ! composant supervision || tuile "https://supervision.$DOMAINE/" oeil "Supervision" "Machines, cartes, modèles, évaluations."
+    ! composant etat || tuile "https://etat.$DOMAINE/" valider "Page d’état" "Disponibilité de chaque service."
+    ! composant notifications || tuile "https://alertes.$DOMAINE/hibou" alerte "Alertes" "Alertes des serveurs."
+    printf '</div></section>\n<div class="deux sect">\n'
+    deploie dev && cat <<HTML
+<section class="carte"><h2>Installer sur ton poste</h2>
+<p class="note">OpenCode, l’éditeur (VSCodium + Continue) ou les deux, branchés sur Hibou · Code. Identifiant et mot de passe de la forge demandés sans écho.</p>
+<div class="os" role="tablist"><button type="button" role="tab" aria-selected="true" data-p="p-win">Windows</button><button type="button" role="tab" aria-selected="false" data-p="p-lin">Linux</button></div>
+<div id="p-win"><p class="note">Dans PowerShell :</p><div class="cmd"><pre>irm http://accueil.$DOMAINE/postes/installer.ps1 | iex</pre></div></div>
+<div id="p-lin" hidden><div class="cmd"><pre>(curl -fsSL http://accueil.$DOMAINE/postes/installer.sh || wget -qO- http://accueil.$DOMAINE/postes/installer.sh) | bash</pre></div></div>
+<p class="note">Ou, dans la forge, ton dépôt <code>poste-opencode</code> : « Télécharger ZIP », puis <code>INSTALLER-OPENCODE</code> et <code>INSTALLER-EDITEUR</code>.</p>
+</section>
+HTML
     cat <<HTML
-</div>
-<h2>Certificat de Hibou</h2>
-<p>Les sites de Hibou sont signés par une autorité interne. Installe son certificat une fois sur chaque poste et téléphone :
-le navigateur ne signale plus de site « non sécurisé ».</p>
+<section class="carte"><h2>Certificat de Hibou</h2>
+<p class="note">À installer une fois par poste : plus d’alerte « site non sécurisé ». L’installation du poste le pose toute seule.</p>
 <p><a class="bouton" href="/hibou-ca.crt" download>Télécharger le certificat</a></p>
-<p>Empreinte SHA-256, à comparer avec celle que montre ton système : <code>$empreinte</code></p>
-<details><summary>Windows</summary><p>Ouvrir le fichier, « Installer le certificat », « Ordinateur local », puis « Placer tous les certificats dans le magasin suivant » :
-« Autorités de certification racines de confiance ».</p></details>
-<details><summary>macOS</summary><p>Ouvrir le fichier, l’ajouter au trousseau « Système », l’ouvrir dans Trousseaux d’accès, puis « Se fier » : « Toujours approuver ».</p></details>
-<details><summary>Linux (Debian, Ubuntu)</summary><p><code>sudo cp hibou-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates</code></p></details>
-<details><summary>Firefox (tous systèmes)</summary><p>Paramètres, « Vie privée et sécurité », « Afficher les certificats », onglet « Autorités », « Importer »,
-puis cocher « Confirmer cette AC pour identifier des sites web ».</p></details>
-<details><summary>Android</summary><p>Paramètres, « Sécurité », « Chiffrement et identifiants », « Installer un certificat », « Certificat CA ».</p></details>
-<details><summary>iPhone, iPad</summary><p>Ouvrir le lien dans Safari, puis Réglages, « Profil téléchargé », « Installer ».
-Ensuite Réglages, « Général », « Informations », « Réglages des certificats » : activer Hibou.</p></details>
+<p class="note">Empreinte SHA-256 : <code>$empreinte</code></p>
+<details><summary>Windows</summary><p class="note">Ouvrir le fichier, « Installer le certificat », « Ordinateur local », puis le magasin « Autorités de certification racines de confiance ».</p></details>
+<details><summary>Linux</summary><div class="cmd"><pre>sudo cp hibou-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates</pre></div></details>
+</section>
+</div>
+</main>
+<script>
+document.querySelectorAll(".cmd").forEach(function (b) {
+  var k = document.createElement("button"); k.type = "button"; k.textContent = "Copier";
+  k.onclick = function () {
+    var t = b.querySelector("pre").innerText;
+    var fin = function () { k.textContent = "Copié"; k.classList.add("ok"); setTimeout(function () { k.textContent = "Copier"; k.classList.remove("ok"); }, 1600); };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).then(fin); }
+    else { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); fin(); }
+  };
+  b.appendChild(k);
+});
+document.querySelectorAll(".os").forEach(function (g) {
+  g.querySelectorAll("button").forEach(function (x) {
+    x.onclick = function () { g.querySelectorAll("button").forEach(function (y) { y.setAttribute("aria-selected", y === x); document.getElementById(y.dataset.p).hidden = y !== x; }); };
+  });
+});
+</script>
 HTML
-    composant notifications && cat <<HTML
-<h2>Notifications</h2>
-<p>Pull requests à relire, relecture prête : abonne-toi au sujet <code>hibou-pr</code>.</p>
-<ul>
-<li>Dans le navigateur : <a href="https://alertes.$DOMAINE/hibou-pr" style="color: var(--accent)">alertes.$DOMAINE/hibou-pr</a>, puis « S’abonner ».</li>
-<li>Sur téléphone : application ntfy, serveur <code>https://alertes.$DOMAINE</code>, sujet <code>hibou-pr</code> (certificat installé d’abord).</li>
-</ul>
-HTML
-    printf '</main></body>\n</html>\n'
+    printf '</body>\n</html>\n'
   } > "$d/index.html.n" && mv "$d/index.html.n" "$d/index.html"
   # Portail Chat / Code (0.18.0) : deux onglets, chaque application dans son cadre, gardée chargée quand on change d’onglet.
   install -d "$d/espace"
@@ -7285,6 +7390,7 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     jq --arg k "$k" '.provider.hibou.options.apiKey = $k' /srv/hibou/opencode.json > "/srv/hibou/opencode/$nom.json"
     chmod 644 "/srv/hibou/opencode/$nom.json"
     install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
+  [[ -e "/srv/workspace/$nom/workspace" ]] || { git init -q -b main "/srv/workspace/$nom/workspace" && printf '# workspace\n\nTon dossier de travail par défaut dans OpenCode (page web). Clone tes dépôts à côté, dans /workspace.\n' > "/srv/workspace/$nom/workspace/README.md" && git -C "/srv/workspace/$nom/workspace" add README.md && git -C "/srv/workspace/$nom/workspace" -c user.name=Hibou -c user.email=hibou@localhost commit -qm "Dossier workspace" && chown -R 1000:1000 "/srv/workspace/$nom/workspace"; }   # 0.24.0 : ouvert par défaut dans code.
   done < <(utilisateurs_dev)
   # awk et non grep -v : « rien trouvé » n’est pas une erreur (grep sort en 1 et arrêtait la mise à jour).
   # Espaces personnels d’anciens membres (retirés, ou sortis de l’équipe dev) : ils ont aussi /srv/opencode/<nom>, conservés, pas signalés.
@@ -7441,6 +7547,7 @@ echo "services:" > "$compose"; n=0
 while read -r nom mail; do
   [[ -n "$nom" && "$nom" =~ ^[A-Za-z0-9._-]+$ ]] || continue
   install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
+  [[ -e "/srv/workspace/$nom/workspace" ]] || { git init -q -b main "/srv/workspace/$nom/workspace" && printf '# workspace\n\nTon dossier de travail par défaut dans OpenCode (page web). Clone tes dépôts à côté, dans /workspace.\n' > "/srv/workspace/$nom/workspace/README.md" && git -C "/srv/workspace/$nom/workspace" add README.md && git -C "/srv/workspace/$nom/workspace" -c user.name=Hibou -c user.email=hibou@localhost commit -qm "Dossier workspace" && chown -R 1000:1000 "/srv/workspace/$nom/workspace"; }   # 0.24.0 : ouvert par défaut dans code.
   install -m 644 /srv/hibou/opencode.json "/srv/hibou/opencode/$nom.json"
   sed -e "s/@NOM@/$nom/g" -e "s/@COURRIEL@/$mail/g" /srv/hibou/opencode-service.tpl >> "$compose"
   printf '@%s header X-Auth-Request-Email %s\nreverse_proxy @%s opencode-%s:4096\n' "$nom" "$mail" "$nom" "$nom" >> "$routes"
@@ -7756,6 +7863,99 @@ fichier_acces() {
   fait "Clés d’API et commande Proxmox dans $acces (lisible par root seulement)."
 }
 
+# 0.24.0 : installation en une commande (irm …/postes/installer.ps1 | iex, ou curl …/postes/installer.sh | sh). L’amorce est
+# générique, sans clé, servie aussi en HTTP par la page d’accueil (le certificat n’est pas encore connu du poste) : elle pose
+# le certificat après avoir affiché son empreinte (à comparer avec la page d’accueil), puis télécharge le dépôt privé
+# poste-opencode de la personne par l’API de Forgejo, avec son identifiant et son mot de passe (ou un jeton) demandés en
+# saisie masquée : rien dans l’historique. Puis OpenCode, l’éditeur ou les deux, par les installateurs du dépôt.
+amorce_postes() {  # $1 dossier /postes de la page d’accueil
+  local emp; emp=$(openssl x509 -noout -fingerprint -sha256 -in /srv/hibou/hibou-ca.crt | cut -d= -f2)
+  sed -e "s/@DOMAINE@/$DOMAINE/g" -e "s/@EMPREINTE@/$emp/g" > "$1/installer.ps1" <<'PS'
+# Hibou : installation du poste (OpenCode, editeur). Lancer dans PowerShell :  irm http://accueil.@DOMAINE@/postes/installer.ps1 | iex
+& {
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Write-Host 'Hibou - Tes donnees restent chez toi. Tes IA aussi.' -ForegroundColor Yellow
+$t = Join-Path $env:TEMP ('hibou-poste-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $t | Out-Null
+# 1. Certificat de Hibou : empreinte affichee, a comparer avec la page d'accueil (rubrique Certificat de Hibou)
+$ca = Join-Path $t 'hibou-ca.crt'
+Invoke-WebRequest -UseBasicParsing -Uri 'http://accueil.@DOMAINE@/hibou-ca.crt' -OutFile $ca
+$der = (New-Object Security.Cryptography.X509Certificates.X509Certificate2 $ca).RawData
+$emp = (([Security.Cryptography.SHA256]::Create().ComputeHash($der)) | ForEach-Object { $_.ToString('X2') }) -join ':'
+if ($emp -ne '@EMPREINTE@') { throw "Empreinte inattendue ($emp) : certificat refuse, rien n'est installe." }
+Write-Host "Certificat de Hibou, empreinte SHA-256 : $emp"
+Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+# 2. Ton depot prive poste-opencode, avec ton compte de la forge (saisie masquee, jamais dans l'historique)
+$nom = Read-Host 'Identifiant de la forge'
+$mdp = Read-Host 'Mot de passe (ou jeton) de la forge' -AsSecureString
+$clair = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($mdp))
+$auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${nom}:$clair")); $clair = $null
+$zip = Join-Path $t 'poste.zip'
+try { Invoke-WebRequest -UseBasicParsing -Uri "https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.zip" -Headers @{ Authorization = $auth } -OutFile $zip }
+catch { throw "Depot poste-opencode inaccessible avec ce compte (identifiant, mot de passe, ou equipe dev ?) : $($_.Exception.Message)" }
+$auth = $null
+Expand-Archive $zip $t -Force
+$ici = Join-Path $t 'poste-opencode'
+# 3. Quoi installer
+Write-Host '1. OpenCode (terminal)   2. Editeur (VSCodium + Continue)   3. Les deux'
+$c = Read-Host 'Ton choix [3]'; if (-not $c) { $c = '3' }
+if ($c -in '1', '3') { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ici 'installer-opencode.ps1') }
+if ($c -in '2', '3') { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ici 'installer-editeur.ps1') }
+Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue
+}
+PS
+  sed -e "s/@DOMAINE@/$DOMAINE/g" -e "s/@EMPREINTE@/$emp/g" > "$1/installer.sh" <<'SH'
+#!/bin/bash
+# Hibou : installation du poste (OpenCode, éditeur). Lancer :  (curl -fsSL http://accueil.@DOMAINE@/postes/installer.sh || wget -qO- http://accueil.@DOMAINE@/postes/installer.sh) | bash
+# (ou wget -qO- … | bash). Bash et coreutils seulement (+ tar, gzip) : pas d’openssl, python, jq, unzip, git ni sudo.
+set -eu
+echo "Hibou · Tes données restent chez toi. Tes IA aussi."
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+conf=$t   # tele() des installateurs : certificat dans $conf
+http_brut() {  # URL http://hote/chemin → fichier, en bash pur (ni curl ni wget)
+  local h=${1#http://}; local c=/${h#*/}; h=${h%%/*}
+  exec 3<>"/dev/tcp/$h/80"; printf 'GET %s HTTP/1.0\r\nHost: %s\r\n\r\n' "$c" "$h" >&3
+  sed '1,/^\r\{0,1\}$/d' <&3 > "$2"; exec 3<&-
+}
+if command -v curl >/dev/null 2>&1; then curl -fsS -o "$t/hibou-ca.crt" "http://accueil.@DOMAINE@/hibou-ca.crt"
+elif command -v wget >/dev/null 2>&1; then wget -q -O "$t/hibou-ca.crt" "http://accueil.@DOMAINE@/hibou-ca.crt"
+else http_brut "http://accueil.@DOMAINE@/hibou-ca.crt" "$t/hibou-ca.crt"; fi
+# Empreinte SHA-256 du certificat (DER), sans openssl : base64 et sha256sum de coreutils
+emp=$(sed '/-----/d' "$t/hibou-ca.crt" | tr -d '\r\n' | base64 -d | sha256sum | cut -c1-64 | tr a-f A-F | sed 's/../&:/g; s/:$//')
+[ "$emp" = "@EMPREINTE@" ] || { echo "Empreinte inattendue ($emp) : certificat refusé, rien n’est installé."; exit 1; }
+echo "Certificat de Hibou, empreinte SHA-256 : $emp (la même que sur la page d’accueil)"
+command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || {
+  echo "Ni curl ni wget : la suite passe par HTTPS avec ton mot de passe, impossible en bash pur."
+  echo "Installe curl ou wget depuis ton miroir de paquets, ou prends le ZIP de ton dépôt poste-opencode (clé USB)."; exit 1; }
+read -rp 'Identifiant de la forge : ' nom < /dev/tty
+read -rsp 'Mot de passe (ou jeton) de la forge : ' mdp < /dev/tty; echo > /dev/tty
+u="https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.tar.gz"
+# Identifiants jamais en argument (ni historique, ni liste des processus) : fichier temporaire 600 lu par curl ou wget
+umask 077
+if command -v curl >/dev/null 2>&1; then
+  printf 'user = "%s:%s"\n' "$nom" "$mdp" > "$t/auth"; ok=0; curl -fsS -K "$t/auth" --cacert "$t/hibou-ca.crt" -o "$t/poste.tar.gz" "$u" || ok=1
+else
+  printf 'user=%s\npassword=%s\nauth_no_challenge=on\n' "$nom" "$mdp" > "$t/auth"; ok=0
+  WGETRC="$t/auth" wget -q --ca-certificate="$t/hibou-ca.crt" -O "$t/poste.tar.gz" "$u" || ok=1
+fi
+mdp=; rm -f "$t/auth"; umask 022
+[ "$ok" = 0 ] || { echo "Dépôt poste-opencode inaccessible avec ce compte (identifiant, mot de passe, ou équipe dev ?)."; exit 1; }
+if command -v tar >/dev/null 2>&1; then tar xzf "$t/poste.tar.gz" -C "$t"
+elif command -v python3 >/dev/null 2>&1; then python3 -W ignore -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$t/poste.tar.gz" "$t"
+else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
+read -rp $'1. OpenCode (terminal)   2. Éditeur (VSCodium + Continue)   3. Les deux\nTon choix [3] : ' c < /dev/tty
+case "${c:-3}" in 1|3) bash "$t/poste-opencode/INSTALLER-OPENCODE.sh" < /dev/tty ;; esac
+case "${c:-3}" in 2|3) bash "$t/poste-opencode/INSTALLER-EDITEUR.sh" < /dev/tty ;; esac
+SH
+  chmod a+r "$1/installer.ps1" "$1/installer.sh"
+}
+# 0.24.0 : portail et page d’accueil aussi sur le domaine nu (https://<domaine>/espace/), sauf si ce domaine est celui de
+# l’Active Directory : le domaine nu y désigne les contrôleurs de domaine, il ne doit pas être détourné (accueil.<domaine> gardé).
+portail_nu() {
+  local ad; ad=$(grep -oiE 'DC=[^,]+' <<< "${HIBOU_AD_BASE:-}" | cut -d= -f2 | paste -sd. -)
+  [[ -z "$ad" || "${ad,,}" != "${DOMAINE,,}" ]]
+}
+portail_url() { if portail_nu; then echo "https://$DOMAINE/espace/"; else echo "https://accueil.$DOMAINE/espace/"; fi; }
 # 0.16.0 : OpenCode sur les postes. Le logiciel est sur la page d’accueil (sans secret) ; chaque personne de l’équipe dev a,
 # dans Forgejo, un dépôt privé poste-opencode : sa configuration (clé comprise), le certificat et les installateurs.
 postes_opencode() {
@@ -7763,6 +7963,7 @@ postes_opencode() {
   deploie dev || return 0
   if [[ -d "$ICI_HIBOU/extra/postes" ]]; then install -d "$d"; rsync -a --delete "$ICI_HIBOU/extra/postes/" "$d/"; chmod -R a+rX "$d"; fi
   [[ -f "$d/version" ]] || { note "OpenCode pour les postes absent du bundle : dépôts poste-opencode non créés."; return 0; }
+  amorce_postes "$d"
   while read -r nom <&3; do   # toutes les instances : bundle, Forgejo et annuaire
     [[ -f "/srv/hibou/opencode/$nom.json" ]] || continue
     api GET "/repos/$nom/poste-opencode" >/dev/null 2>&1 \
@@ -7927,7 +8128,7 @@ def preparer(session, nom, depot, ws=None):
     ws = ws or WS
     if not isinstance(session, dict) or not isinstance(session.get("info"), dict) or not isinstance(session.get("messages"), list):
         raise ValueError("ce n’est pas une conversation exportée par OpenCode")
-    dossier = "/workspace"
+    dossier = "/workspace/workspace" if os.path.isdir(os.path.join(ws, nom, "workspace")) else "/workspace"
     if re.fullmatch(r"[A-Za-z0-9._-]{1,100}", depot or "") and depot not in (".", "..") and os.path.isdir(os.path.join(ws, nom, depot)):
         dossier = f"/workspace/{depot}"
     titre = session["info"].get("title") or "Conversation"
@@ -8003,23 +8204,33 @@ U
 # 0.18.0 (#52) : configuration de Continue (VS Code, JetBrains) tirée de opencode.json : mêmes modèles, même clé, plus la
 # complétion en ligne par le modèle fim. Le certificat est posé à côté par l'installateur (~/.continue/hibou-ca.crt).
 continue_config() {  # opencode.json du poste
-  jq -r '.provider.hibou.options as $o | ($o.apiKey) as $k | ($o.baseURL) as $u |
+  # 0.24.0 (N136) : nom « Hibou · Code » seul ; sans réflexion (Continue ne l’affiche pas : « Generating… » sans fin, file bouchée).
+  jq -r '.provider.hibou.options as $o | ($o.apiKey) as $k | ($o.baseURL) as $u | (.provider.hibou.models | keys[0]) as $o0 |
     "# Continue branché sur Hibou · Code (posé par l’installateur du dépôt poste-opencode ; contient ta clé, ne le partage pas).",
     "name: Hibou", "version: 1.0.0", "schema: v1", "models:",
     (.provider.hibou.models | keys[] |
-      "  - name: Hibou · Code (\(.))", "    provider: openai", "    model: \(.)", "    apiBase: \($u)", "    apiKey: \($k)",
-      "    roles: [chat, edit, apply]", "    requestOptions:", "      caBundlePath: ~/.continue/hibou-ca.crt"),
+      "  - name: Hibou · Code\(if . == ($o0) then "" else " (2)" end)", "    provider: openai", "    model: \(.)", "    apiBase: \($u)", "    apiKey: \($k)",
+      "    roles: [chat, edit, apply]", "    requestOptions:", "      caBundlePath: ~/.continue/hibou-ca.crt",
+      "      extraBodyProperties:", "        chat_template_kwargs: { enable_thinking: false }"),
     "  - name: Hibou · Complétion", "    provider: openai", "    model: fim", "    apiBase: \($u)", "    apiKey: \($k)",
     "    roles: [autocomplete]", "    requestOptions:", "      caBundlePath: ~/.continue/hibou-ca.crt",
     "    promptTemplates:", "      autocomplete: \"<|fim_prefix|>{{{prefix}}}<|fim_suffix|>{{{suffix}}}<|fim_middle|>\""' "$1"   # modèle fim : Qwen2.5-Coder
 }
 poste_fichiers() {  # dossier version : installateurs (ASCII pour Windows PowerShell 5) et mode d’emploi
-  cat > "$1/installer-windows.ps1" <<'PS'
-# Installe OpenCode branche sur Hibou (sans Internet). Dans le dossier dezippe :
-#   clic droit > Executer avec PowerShell, ou : powershell -ExecutionPolicy Bypass -File .\installer-windows.ps1
+  # 0.24.0 : noms en majuscules pour les fichiers à lancer (OPENCODE, EDITEUR) ; anciens noms retirés du dépôt
+  rm -f "$1"/installer-windows.ps1 "$1"/installer-windows.cmd "$1"/installer-linux.sh "$1"/installer-editeur-windows.* "$1"/installer-editeur-linux.sh
+  cat > "$1/installer-opencode.ps1" <<'PS'
+# Installe OpenCode branche sur Hibou (sans Internet). Dans le dossier dezippe : double-clic sur INSTALLER-OPENCODE.cmd
+# (ou : powershell -NoProfile -ExecutionPolicy Bypass -File .\installer-opencode.ps1)
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ici = $PSScriptRoot
+# Fichiers venus d'un ZIP telecharge : marque "telecharge d'Internet" retiree (sinon PowerShell refuse les scripts copies)
+Get-ChildItem -LiteralPath $ici -Recurse -File | Unblock-File
+# Le bon opencode.json vient de TON depot prive poste-opencode (forge, connecte avec ton compte) : pas d'un modele a trous
+if ((Get-Content (Join-Path $ici 'opencode.json') -Raw) -match '<[A-Z_]{3,}>') {
+  throw "Ce opencode.json est un modele (valeurs <...>), pas ta configuration. Dans la forge, connecte avec ton compte : ton depot prive poste-opencode > Code > Telecharger ZIP, puis relance l'installateur depuis ce dossier."
+}
 $url = (Get-Content (Join-Path $ici 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options.baseURL
 $accueil = ($url -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
 $conf = Join-Path $env:USERPROFILE '.config\opencode'
@@ -8043,8 +8254,34 @@ New-Item -ItemType Directory -Force $cache | Out-Null
 Copy-Item (Join-Path $tmp 'cache\*') $cache -Recurse -Force
 $path = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($path -notlike "*$bin*") { [Environment]::SetEnvironmentVariable('Path', "$path;$bin", 'User') }
-# 3. Ta configuration (ta cle personnelle, les modeles du serveur dev)
-Copy-Item (Join-Path $ici 'opencode.json') (Join-Path $conf 'opencode.json') -Force
+# 3. Ta configuration (ta cle personnelle, les modeles du serveur dev), cle essayee pour de vrai avant d'aller plus loin
+$cfg = Get-Content (Join-Path $ici 'opencode.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$cle = $cfg.provider.hibou.options.apiKey
+Import-Module Microsoft.PowerShell.Utility
+function Test-Cle($k) {
+  if (-not $k) { return 'vide' }
+  try { Invoke-WebRequest -UseBasicParsing -Uri "$url/models" -Headers @{ Authorization = "Bearer $k" } -TimeoutSec 20 | Out-Null; return 'ok' }
+  catch {
+    $r = $_.Exception.Response
+    if ($r -and [int]$r.StatusCode -eq 401) { return 'refusee' }
+    return "injoignable ($($_.Exception.Message))"
+  }
+}
+$etat = Test-Cle $cle
+while ($etat -ne 'ok') {
+  switch -Wildcard ($etat) {
+    'vide' { Write-Host "Aucune cle dans opencode.json : retelecharge le ZIP de ton depot poste-opencode." -ForegroundColor Yellow }
+    'refusee' { Write-Host "Cle refusee par le serveur dev (401). Elle est neuve ou renouvelee depuis la derniere mise a jour du serveur dev :" -ForegroundColor Yellow
+                Write-Host "un administrateur fait 'Mettre a jour' > dev dans la page d'administration, puis tu relances cet installateur." -ForegroundColor Yellow }
+    'injoignable*' { Write-Host "Serveur dev injoignable : $url ($etat). Verifie le reseau et le certificat, puis relance." -ForegroundColor Yellow }
+  }
+  $k = Read-Host "Colle ta cle (valeur apiKey de opencode.json dans ton depot poste-opencode), ou Entree pour arreter"
+  if (-not $k) { throw "Installation arretee : cle d'API non valide." }
+  $cle = $k.Trim(); $etat = Test-Cle $cle
+}
+Write-Host "Cle d'API acceptee par le serveur dev." -ForegroundColor Green
+$cfg.provider.hibou.options.apiKey = $cle
+[IO.File]::WriteAllText((Join-Path $conf 'opencode.json'), ($cfg | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
 New-Item -ItemType Directory -Force (Join-Path $conf 'themes') | Out-Null
 Copy-Item (Join-Path $ici 'theme-hibou.json') (Join-Path $conf 'themes\hibou.json') -Force
 Copy-Item (Join-Path $ici 'AGENTS.md') (Join-Path $conf 'AGENTS.md') -Force
@@ -8056,18 +8293,70 @@ New-Item -ItemType Directory -Force (Join-Path $conf 'command') | Out-Null
 Copy-Item (Join-Path $ici 'remote.md') (Join-Path $conf 'command\remote.md') -Force
 Copy-Item (Join-Path $ici 'hibou-remote.ps1') (Join-Path $bin 'hibou-remote.ps1') -Force
 Set-Content (Join-Path $bin 'hibou-remote.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-remote.ps1"' -Encoding ASCII
-# 4. Continue dans VS Code et JetBrains (completion en ligne), s'ils sont installes
+# OpenCode lance « /remote » dans bash (Git pour Windows) s'il est installe : bash ignore .cmd, d'ou ce lanceur sans extension
+[IO.File]::WriteAllText((Join-Path $bin 'hibou-remote'), "#!/bin/sh`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$(cygpath -w `"`$(dirname `"`$0`")`")\hibou-remote.ps1`"`n", (New-Object Text.UTF8Encoding $false))
+Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : hibou-code (ou opencode)'
+Write-Host 'Editeur (VSCodium + Continue) : a part, avec INSTALLER-EDITEUR.cmd'
+PS
+  cat > "$1/installer-editeur.ps1" <<'PS'
+# Installe l'editeur branche sur Hibou (sans Internet) : VSCodium si VS Code est absent, puis Continue (chat, edition,
+# completion en ligne), aussi dans JetBrains s'il est installe. Independant d'OpenCode (INSTALLER-OPENCODE.cmd).
+# Dans le dossier dezippe : double-clic sur INSTALLER-EDITEUR.cmd
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ici = $PSScriptRoot
+Get-ChildItem -LiteralPath $ici -Recurse -File | Unblock-File
+if ((Get-Content (Join-Path $ici 'opencode.json') -Raw) -match '<[A-Z_]{3,}>') {
+  throw "Ce opencode.json est un modele (valeurs <...>), pas ta configuration. Dans la forge, connecte avec ton compte : ton depot prive poste-opencode > Code > Telecharger ZIP, puis relance l'installateur depuis ce dossier."
+}
+$url = (Get-Content (Join-Path $ici 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options.baseURL
+$accueil = ($url -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
+# Certificat de Hibou dans le magasin de l'utilisateur (telechargements depuis la page d'accueil)
+Import-Certificate -FilePath (Join-Path $ici 'hibou-ca.crt') -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+# Configuration de Continue (VS Code, VSCodium, JetBrains)
 $cont = Join-Path $env:USERPROFILE '.continue'
 New-Item -ItemType Directory -Force $cont | Out-Null
 Copy-Item (Join-Path $ici 'hibou-ca.crt') (Join-Path $cont 'hibou-ca.crt') -Force
 (Get-Content (Join-Path $ici 'continue-config.yaml') -Raw -Encoding UTF8).Replace('~/.continue/hibou-ca.crt', ((Join-Path $cont 'hibou-ca.crt') -replace '\\', '/')) | ForEach-Object { [IO.File]::WriteAllText((Join-Path $cont 'config.yaml'), $_, (New-Object Text.UTF8Encoding $false)) }
 $code = Get-Command code -ErrorAction SilentlyContinue
+if (-not $code) { $code = Get-Command codium -ErrorAction SilentlyContinue }
+$vsc = Join-Path $env:LOCALAPPDATA 'Programs\VSCodium'
+if (-not $code -and (Test-Path (Join-Path $vsc 'bin\codium.cmd'))) { $code = Get-Item (Join-Path $vsc 'bin\codium.cmd') }
+# Pas de VS Code : VSCodium (VS Code libre, sans telemetrie) depuis la page d'accueil de Hibou, sans Internet
+if (-not $code) {
+  $vz = Join-Path $env:TEMP 'vscodium.zip'
+  Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/vscodium-win32-x64.zip" -OutFile $vz
+  New-Item -ItemType Directory -Force $vsc | Out-Null
+  Expand-Archive $vz $vsc -Force
+  Remove-Item $vz -Force
+  $vb = Join-Path $vsc 'bin'
+  $path = [Environment]::GetEnvironmentVariable('Path', 'User')
+  if ($path -notlike "*$vb*") { [Environment]::SetEnvironmentVariable('Path', "$path;$vb", 'User') }
+  $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'VSCodium.lnk'
+  $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = (Join-Path $vsc 'VSCodium.exe'); $s.Save()
+  $code = Get-Item (Join-Path $vb 'codium.cmd')
+  Write-Host 'VSCodium installe (menu Demarrer).'
+}
+$us = Join-Path $env:APPDATA 'VSCodium\User'
+if ($code.Source -like '*codium*' -or $code.FullName -like '*codium*') {
+  New-Item -ItemType Directory -Force $us | Out-Null
+  if (-not (Test-Path (Join-Path $us 'settings.json'))) {
+    $lf = Join-Path $env:TEMP 'langue-fr.vsix'
+    Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/vscode-langue-fr.vsix" -OutFile $lf
+    & $(if ($code.Source) { $code.Source } else { $code.FullName }) --install-extension $lf --force | Out-Null
+    Remove-Item $lf -Force
+    $av = Join-Path $env:USERPROFILE '.vscode-oss\argv.json'
+    if (-not (Test-Path $av)) { New-Item -ItemType Directory -Force (Split-Path $av) | Out-Null; [IO.File]::WriteAllText($av, "{`n  `"locale`": `"fr`"`n}`n", (New-Object Text.UTF8Encoding $false)) }
+    [IO.File]::WriteAllText((Join-Path $us 'settings.json'), "{`n  `"update.mode`": `"none`",`n  `"extensions.autoCheckUpdates`": false,`n  `"extensions.autoUpdate`": false`n}`n", (New-Object Text.UTF8Encoding $false))
+  }
+}
 if ($code) {
+  $code = if ($code.Source) { $code.Source } else { $code.FullName }
   $vsix = Join-Path $env:TEMP 'continue.vsix'
   Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/continue-vscode-win32-x64.vsix" -OutFile $vsix
-  & $code.Source --install-extension $vsix --force | Out-Null
+  & $code --install-extension $vsix --force | Out-Null
   Remove-Item $vsix -Force
-  Write-Host 'Continue installe dans VS Code.'
+  Write-Host 'Continue installe dans l''editeur (chat, edition, completion sur Hibou).'
 }
 $jb = Get-ChildItem (Join-Path $env:APPDATA 'JetBrains') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^[A-Za-z]+20\d\d\.\d' }
 if ($jb) {
@@ -8082,41 +8371,122 @@ if ($jb) {
   }
   Remove-Item $pz -Force
 }
-Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : hibou-code (ou opencode)'
+Write-Host 'Editeur pret. Ouvre VSCodium (ou VS Code), panneau Continue : Hibou - Code.'
 PS
-  cat > "$1/installer-linux.sh" <<'SH'
+  # Double-clic : lance le .ps1 pour ce processus seulement (politique de la machine inchangée), sans profil.
+  printf '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0installer-opencode.ps1"\r\npause\r\n' > "$1/INSTALLER-OPENCODE.cmd"
+  printf '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0installer-editeur.ps1"\r\npause\r\n' > "$1/INSTALLER-EDITEUR.cmd"
+  cat > "$1/INSTALLER-OPENCODE.sh" <<'SH'
 #!/bin/sh
-# Installe OpenCode branché sur Hibou (sans Internet). Dans le dossier dézippé : sh installer-linux.sh
+# Installe OpenCode branché sur Hibou (sans Internet). Dans le dossier dézippé : sh INSTALLER-OPENCODE.sh
 set -eu
+# Téléchargement par curl ou, à défaut, wget (machines minimales), avec le certificat de Hibou
+tele() {  # URL [fichier] (sans fichier : sortie standard)
+  if command -v curl >/dev/null 2>&1; then curl -fsS --cacert "$conf/hibou-ca.crt" -o "${2:--}" "$1"
+  elif command -v wget >/dev/null 2>&1; then wget -q --ca-certificate="$conf/hibou-ca.crt" -O "${2:--}" "$1"
+  else echo "Ni curl ni wget sur ce poste : installe l’un des deux depuis ton miroir de paquets, puis relance."; exit 1; fi
+}
+detar() {  # archive.tar.gz dossier : tar, ou python3 si tar manque (Rocky minimal)
+  if command -v tar >/dev/null 2>&1; then tar xzf "$1" -C "$2"
+  elif command -v python3 >/dev/null 2>&1; then python3 -W ignore -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$1" "$2"
+  else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
+}
 ici=$(cd "$(dirname "$0")" && pwd)
+if grep -qE '<[A-Z_]{3,}>' "$ici/opencode.json"; then
+  echo "Ce opencode.json est un modèle (valeurs <…>), pas ta configuration. Dans la forge, connecté avec ton compte :"
+  echo "ton dépôt privé poste-opencode > Code > Télécharger ZIP, puis relance l’installateur depuis ce dossier."; exit 1
+fi
 url=$(sed -n 's/.*"baseURL": *"\([^"]*\)".*/\1/p' "$ici/opencode.json" | head -n 1)
 accueil=$(echo "$url" | sed 's#^https://llm-dev\.#https://accueil.#; s#/v1$##')
 conf="$HOME/.config/opencode"; t=$(mktemp -d)
 mkdir -p "$conf" "$HOME/.cache/opencode" "$HOME/.local/bin"
 cp "$ici/hibou-ca.crt" "$conf/hibou-ca.crt"
-curl -fsS --cacert "$conf/hibou-ca.crt" "$accueil/postes/opencode-linux-x64.tar.gz" | tar xz -C "$t"
+tele "$accueil/postes/opencode-linux-x64.tar.gz" "$t.tgz"; detar "$t.tgz" "$t"; rm -f "$t.tgz"
 install -m 755 "$t/opencode" "$HOME/.local/bin/opencode"
 cp -a "$t/cache/." "$HOME/.cache/opencode/"
 cp "$ici/opencode.json" "$conf/opencode.json"
+# Clé essayée pour de vrai : 401 = clé inconnue du serveur dev (neuve ou renouvelée depuis sa dernière mise à jour).
+cle=$(sed -n 's/.*"apiKey": *"\([^"]*\)".*/\1/p' "$conf/opencode.json" | head -n 1)
+while :; do
+  if command -v curl >/dev/null 2>&1; then
+    code=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" "$url/models" || true)
+  else
+    code=$(wget -q -S -O /dev/null --ca-certificate="$conf/hibou-ca.crt" --header "Authorization: Bearer $cle" "$url/models" 2>&1 | awk '/HTTP\//{c=$2} END{print c+0}' || true)
+  fi
+  [ "$code" = 200 ] && { echo "Clé d’API acceptée par le serveur dev."; break; }
+  case "$code" in
+    401) echo "Clé refusée par le serveur dev (401) : un administrateur fait « Mettre à jour » > dev dans la page d’administration, puis relance." ;;
+    *) echo "Serveur dev injoignable ($url, code $code) : vérifie le réseau et le certificat." ;;
+  esac
+  printf 'Colle ta clé (apiKey de opencode.json, dépôt poste-opencode), ou Entrée pour arrêter : '; read -r k
+  [ -n "$k" ] || { echo "Installation arrêtée : clé d’API non valide."; exit 1; }
+  cle=$(printf '%s' "$k" | tr -cd 'A-Za-z0-9._-')   # clé seule (lettres, chiffres, . _ -)
+  sed -i "s#\"apiKey\": *\"[^\"]*\"#\"apiKey\": \"$cle\"#" "$conf/opencode.json"
+done
 mkdir -p "$conf/themes"; cp "$ici/theme-hibou.json" "$conf/themes/hibou.json"; cp "$ici/AGENTS.md" "$conf/AGENTS.md"
 install -m 755 "$ici/hibou-code.sh" "$HOME/.local/bin/hibou-code"
 rm -rf "$t"
 mkdir -p "$conf/command"; cp "$ici/remote.md" "$conf/command/remote.md"   # /remote : reprendre la conversation dans la page web
 install -m 755 "$ici/hibou-remote.sh" "$HOME/.local/bin/hibou-remote"
 grep -q NODE_EXTRA_CA_CERTS "$HOME/.profile" 2>/dev/null || echo "export NODE_EXTRA_CA_CERTS=\"$conf/hibou-ca.crt\"" >> "$HOME/.profile"
+echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : hibou-code (ou opencode)"
+SH
+  cat > "$1/INSTALLER-EDITEUR.sh" <<'SH'
+#!/bin/sh
+# Installe l’éditeur branché sur Hibou (sans Internet) : VSCodium si VS Code est absent, puis Continue (chat, édition,
+# complétion en ligne), aussi dans JetBrains s’il est installé. Indépendant d’OpenCode (INSTALLER-OPENCODE.sh).
+# Dans le dossier dézippé : sh INSTALLER-EDITEUR.sh
+set -eu
+# Téléchargement par curl ou, à défaut, wget (machines minimales), avec le certificat de Hibou
+tele() {  # URL [fichier] (sans fichier : sortie standard)
+  if command -v curl >/dev/null 2>&1; then curl -fsS --cacert "$conf/hibou-ca.crt" -o "${2:--}" "$1"
+  elif command -v wget >/dev/null 2>&1; then wget -q --ca-certificate="$conf/hibou-ca.crt" -O "${2:--}" "$1"
+  else echo "Ni curl ni wget sur ce poste : installe l’un des deux depuis ton miroir de paquets, puis relance."; exit 1; fi
+}
+detar() {  # archive.tar.gz dossier : tar, ou python3 si tar manque (Rocky minimal)
+  if command -v tar >/dev/null 2>&1; then tar xzf "$1" -C "$2"
+  elif command -v python3 >/dev/null 2>&1; then python3 -W ignore -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$1" "$2"
+  else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
+}
+ici=$(cd "$(dirname "$0")" && pwd)
+if grep -qE '<[A-Z_]{3,}>' "$ici/opencode.json"; then
+  echo "Ce opencode.json est un modèle (valeurs <…>), pas ta configuration : télécharge le ZIP de ton dépôt privé poste-opencode."; exit 1
+fi
+url=$(sed -n 's/.*"baseURL": *"\([^"]*\)".*/\1/p' "$ici/opencode.json" | head -n 1)
+accueil=$(echo "$url" | sed 's#^https://llm-dev\.#https://accueil.#; s#/v1$##')
+conf="$ici"; t=$(mktemp -d)
+mkdir -p "$HOME/.local/bin"
 # Continue dans VS Code et JetBrains (complétion en ligne), s'ils sont installés
 mkdir -p "$HOME/.continue"; cp "$ici/hibou-ca.crt" "$HOME/.continue/hibou-ca.crt"; sed "s#~/.continue/#$HOME/.continue/#" "$ici/continue-config.yaml" > "$HOME/.continue/config.yaml"
-if command -v code >/dev/null 2>&1; then
-  curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.vsix" "$accueil/postes/continue-vscode-linux-x64.vsix"
-  code --install-extension "$t.vsix" --force >/dev/null && echo "Continue installé dans VS Code."; rm -f "$t.vsix"
+ed=$(command -v code || command -v codium || true)
+# Pas de VS Code : VSCodium (VS Code libre, sans télémétrie) depuis la page d’accueil de Hibou, sans Internet
+if [ -z "$ed" ]; then
+  v="$HOME/.local/share/vscodium"; rm -rf "$v"; mkdir -p "$v" "$HOME/.local/share/applications"
+  tele "$accueil/postes/vscodium-linux-x64.tar.gz" "$v.tgz"; detar "$v.tgz" "$v"; rm -f "$v.tgz"
+  ln -sf "$v/bin/codium" "$HOME/.local/bin/codium"; ed="$HOME/.local/bin/codium"
+  printf '[Desktop Entry]\nName=VSCodium\nExec=%s %%F\nIcon=%s/resources/app/resources/linux/code.png\nType=Application\nCategories=Development;\n' \
+    "$v/codium" "$v" > "$HOME/.local/share/applications/vscodium.desktop"
+  echo "VSCodium installé (commande codium)."
 fi
+case "$ed" in *codium*)
+  us="$HOME/.config/VSCodium/User"; mkdir -p "$us"
+  if [ ! -f "$us/settings.json" ]; then
+    tele "$accueil/postes/vscode-langue-fr.vsix" "$t.fr.vsix"
+    "$ed" --install-extension "$t.fr.vsix" --force >/dev/null 2>&1; rm -f "$t.fr.vsix"
+    [ -f "$HOME/.vscode-oss/argv.json" ] || { mkdir -p "$HOME/.vscode-oss"; printf '{\n  "locale": "fr"\n}\n' > "$HOME/.vscode-oss/argv.json"; }
+  fi
+  [ -f "$us/settings.json" ] || printf '{\n  "update.mode": "none",\n  "extensions.autoCheckUpdates": false,\n  "extensions.autoUpdate": false\n}\n' > "$us/settings.json" ;;
+esac
+tele "$accueil/postes/continue-vscode-linux-x64.vsix" "$t.vsix"
+"$ed" --install-extension "$t.vsix" --force >/dev/null 2>&1 && echo "Continue installé dans l’éditeur (chat, édition, complétion sur Hibou)."; rm -f "$t.vsix"
 for d in "$HOME"/.local/share/JetBrains/*20[0-9][0-9].[0-9]*; do
   [ -d "$d" ] || continue
-  [ -f "$t.zip" ] || curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.zip" "$accueil/postes/continue-jetbrains.zip"
+  [ -f "$t.zip" ] || tele "$accueil/postes/continue-jetbrains.zip" "$t.zip"
   rm -rf "$d/continue-intellij-extension"; python3 -m zipfile -e "$t.zip" "$d" && echo "Continue installé dans $(basename "$d") (redémarre l’IDE)."
 done
 rm -f "$t.zip"
-echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : hibou-code (ou opencode)"
+rm -rf "$t"
+echo "Éditeur prêt : lance codium (ou code), panneau Continue : Hibou · Code."
 SH
   # 0.18.0 (#56) : « /remote » dans OpenCode (ou hibou-remote dans le terminal) : la dernière conversation du dossier part dans
   # l’instance web de la personne. Commande OpenCode qui lance le script, puis se contente d’en recopier le résultat.
@@ -8168,28 +8538,53 @@ $ErrorActionPreference = 'Stop'
 $conf = Join-Path $env:USERPROFILE '.config\opencode'
 $o = (Get-Content (Join-Path $conf 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options
 $accueil = ($o.baseURL -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
-$id = (opencode session list 2>$null | Select-String -Pattern '^(ses_[A-Za-z0-9]+)' | Select-Object -First 1).Matches.Groups[1].Value
+# 0.24.0 (N137) : commandes externes en mode Continue (PowerShell 5 + Stop : la moindre ligne sur stderr, comme git hors
+# depot, arretait le script sans rien envoyer) ; certificat de Hibou accepte meme hors du magasin ; erreur du serveur affichee.
+$ErrorActionPreference = 'Continue'
+$id = (cmd /c "opencode session list 2>nul" | Select-String -Pattern '^(ses_[A-Za-z0-9]+)' | Select-Object -First 1).Matches.Groups[1].Value
 if (-not $id) { Write-Host 'Aucune conversation OpenCode dans ce dossier.'; exit 1 }
-$racine = (git rev-parse --show-toplevel 2>$null); if (-not $racine) { $racine = (Get-Location).Path }
+$racine = (cmd /c "git rev-parse --show-toplevel 2>nul"); if (-not $racine) { $racine = (Get-Location).Path }
 $t = [IO.Path]::GetTempFileName()
 cmd /c "opencode export $id > `"$t`" 2>nul"
-$r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$accueil/remote" -InFile $t -ContentType 'application/json' `
-  -Headers @{ Authorization = "Bearer $($o.apiKey)"; 'X-Hibou-Depot' = (Split-Path $racine -Leaf) }
-Remove-Item $t -Force
-Write-Host ([Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()))
+if ((Get-Item $t).Length -eq 0) { Write-Host "Export de la conversation $id impossible."; exit 1 }
+try {
+  $r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$accueil/remote" -InFile $t -ContentType 'application/json' `
+    -Headers @{ Authorization = "Bearer $($o.apiKey)"; 'X-Hibou-Depot' = (Split-Path $racine -Leaf) }
+  Write-Host ([Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()))
+} catch {
+  $m = $_.Exception.Message
+  if ($_.Exception.Response) { try { $m = (New-Object IO.StreamReader($_.Exception.Response.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd() } catch {} }
+  Write-Host "Envoi refuse : $m"; exit 1
+} finally { Remove-Item $t -Force -ErrorAction SilentlyContinue }
 PS
   cat > "$1/README.md" <<MD
 # OpenCode sur ton poste
 
 OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à toi seul : il contient ta clé personnelle, ne le partage pas.
 
+**En une commande** (identifiant et mot de passe de la forge demandés en saisie masquée, puis choix : OpenCode, éditeur ou
+les deux) :
+
+- Windows, dans PowerShell : \`irm http://accueil.$DOMAINE/postes/installer.ps1 | iex\`
+- Linux (curl ou wget, ce qui est présent) : \`(curl -fsSL http://accueil.$DOMAINE/postes/installer.sh || wget -qO- http://accueil.$DOMAINE/postes/installer.sh) | bash\`
+
+L’amorce vérifie l’empreinte du certificat de Hibou (affichée aussi sur la page d’accueil) avant de le poser.
+
+**Ou par le ZIP** :
+
 1. En haut de cette page : **Code**, puis **Télécharger ZIP**. Dézippe.
-2. Windows : clic droit sur \`installer-windows.ps1\`, « Exécuter avec PowerShell ». Linux : \`sh installer-linux.sh\`.
+2. **OpenCode** : Windows, double-clic sur \`INSTALLER-OPENCODE.cmd\` (il débloque les fichiers du ZIP et lance PowerShell pour
+   cette fois seulement, sans changer la politique de la machine) ; Linux, \`sh INSTALLER-OPENCODE.sh\`. L’installateur essaie ta
+   clé auprès du serveur dev et dit quoi faire si elle est refusée.
 3. Rouvre le terminal, va dans ton projet et lance \`hibou-code\` : le hibou, puis OpenCode aux couleurs de Hibou (\`opencode\` marche aussi).
 
 L’installateur ajoute le certificat de Hibou, télécharge OpenCode depuis la page d’accueil de Hibou et pose ta configuration.
-Si VS Code ou un IDE JetBrains est installé, il y ajoute aussi l’extension **Continue**, branchée sur les mêmes modèles :
-chat dans le panneau Continue, et complétion en ligne pendant que tu tapes (modèle de complétion de Hibou).
+
+**Éditeur (à part, si tu le veux)** : Windows, double-clic sur \`INSTALLER-EDITEUR.cmd\` ; Linux,
+\`sh INSTALLER-EDITEUR.sh\`. Si VS Code est absent, il installe **VSCodium** (VS Code libre, sans télémétrie ni mise à
+jour par Internet), puis l’extension **Continue** branchée sur « Hibou · Code » : chat dans le panneau Continue, édition du
+code sélectionné, et complétion en ligne pendant que tu tapes. Si un IDE JetBrains est installé, Continue y est ajouté aussi.
+Tout vient de la page d’accueil de Hibou : rien d’Internet.
 
 **Reprendre dans la page web** : dans OpenCode, tape \`/remote\` (ou \`hibou-remote\` dans le terminal). La dernière conversation
 du dossier apparaît dans ton espace https://code.<domaine>, titrée « (poste) … », dans le même dépôt s’il y est cloné.
@@ -9532,6 +9927,56 @@ U
   fait "Chartes : dépôt hibou-chartes, copié pour les exports toutes les 5 minutes."
 }
 
+materiel_installer() {  # 0.24.0 : dépôt materiel, documentation du matériel rangée par constructeur et modèle
+  composant documentation || return 0
+  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
+  [[ -f "$env" ]] || { note "Matériel : jeton de rédaction absent (inventaire vivant non installé)."; return 0; }
+  api GET /repos/hibou/materiel >/dev/null 2>&1 \
+    || api POST /orgs/hibou/repos '{"name":"materiel","private":true,"auto_init":true,"default_branch":"main","description":"Documentation du matériel : dépose dans a-ranger/, Hibou range par constructeur et modèle."}' >/dev/null \
+    || { note "Matériel : dépôt materiel non créé."; return 0; }
+  api PUT /repos/hibou/materiel/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
+  # Dossier de dépôt visible dès le départ (Forgejo ne montre pas de dossier vide).
+  api GET /repos/hibou/materiel/contents/a-ranger/LISEZMOI.md >/dev/null 2>&1 \
+    || api POST /repos/hibou/materiel/contents/a-ranger/LISEZMOI.md "$(jq -nc --arg c "$(printf '%s\n' 'Glisse ici tes documents (PDF, Word, texte, photo de plaque signalétique) : Hibou les range toutes les 5 minutes.' | base64 -w0)" '{content:$c,message:"Dossier de dépôt"}')" >/dev/null 2>&1 || true
+  grep -q '^DEPOT_MATERIEL=' "$env" || echo 'DEPOT_MATERIEL=hibou/materiel' >> "$env"
+  install -d /usr/local/lib/hibou
+  install -m 644 "$ICI_HIBOU/amorces/materiel/ranger.py" /usr/local/lib/hibou/materiel.py
+  ecrire_script /usr/local/bin/hibou-materiel <<'SH'
+#!/bin/bash
+# Hibou : rangement de la documentation du matériel (dépôt materiel), dans le conteneur Open WebUI ; bilan pour Prometheus.
+set -euo pipefail
+cle=(); [ -f /srv/hibou/owui-cle.env ] && cle=(--env-file /srv/hibou/owui-cle.env)
+r=$(docker exec -i --env-file /srv/hibou/inventaire.env "${cle[@]}" hibou-forge-open-webui-1 sh -c \
+  'cd /app/backend && WEBUI_SECRET_KEY="${WEBUI_SECRET_KEY:-$(cat data/.webui_secret_key 2>/dev/null)}" PYTHONPATH=/app/backend exec python3 -' \
+  < /usr/local/lib/hibou/materiel.py 2>&1 | grep -v ' | INFO ' ) || { echo "$r"; exit 1; }
+echo "$r"
+b=$(grep '^BILAN ' <<< "$r" | tail -1)
+[ -n "$b" ] || exit 1
+v() { sed -n "s/.* $1=\([0-9]*\).*/\1/p" <<< "$b"; }
+printf 'hibou_materiel_timestamp %s\nhibou_materiel_attente %s\nhibou_materiel_a_verifier %s\n' "$(date +%s)" "$(v attente)" "$(v a_verifier)" \
+  > /srv/supervision/metriques/materiel.prom.tmp && mv /srv/supervision/metriques/materiel.prom.tmp /srv/supervision/metriques/materiel.prom
+SH
+  chmod 755 /usr/local/bin/hibou-materiel
+  cat > /etc/systemd/system/hibou-materiel.service <<'U'
+[Unit]
+Description=Hibou : rangement de la documentation du matériel (dépôt materiel)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n /run/hibou-materiel.lock /usr/local/bin/hibou-materiel
+U
+  cat > /etc/systemd/system/hibou-materiel.timer <<'U'
+[Unit]
+Description=Hibou : rangement du matériel toutes les 5 minutes
+[Timer]
+OnBootSec=6min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-materiel.timer >/dev/null 2>&1
+  fait "Matériel : documents déposés dans materiel/a-ranger → rangés par constructeur et modèle, et lisibles dans le chat (toutes les 5 minutes)."
+}
 import_documents_installer() {  # 0.14.0 : import en masse (dépôt hibou-import → une pull request par document dans hibou-docs)
   composant documentation || return 0
   local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
@@ -10109,6 +10554,17 @@ EOF
 }
 
 # Premier administrateur d’Open WebUI créé par l’API, puis outil, modèles et base de templates.
+# 0.24.0 : photo de profil du compte administrateur (le hibou de la charte) dans Forgejo et Open WebUI. Grafana et ntfy n’ont
+# pas d’avatar téléversable (Grafana : Gravatar seulement, hors ligne ici) ; OpenCode n’a pas de profil.
+avatar_admin() {  # avatar.png url_owui en-têtes_owui...
+  local png=$1 u=$2; shift 2; [[ -f "$png" ]] || return 0
+  local b64; b64=$(base64 -w0 "$png")
+  api POST /user/avatar "{\"image\":\"$b64\"}" >/dev/null 2>&1 || note "Photo de profil de l’administrateur non posée dans Forgejo."
+  local nom; nom=$(curl -fsS "$@" "$u/auths/" | jq -r '.name // empty')
+  [[ -z "$nom" ]] || curl -fsS -o /dev/null "$@" "$u/auths/update/profile" \
+    --data-binary @<(jq -nc --arg n "$nom" --arg i "data:image/png;base64,$b64" '{name: $n, profile_image_url: $i}') \
+    || note "Photo de profil de l’administrateur non posée dans Open WebUI."
+}
 amorcer_open_webui() {  # bundle jeton_redac
   local u=http://127.0.0.1:8081/api/v1 jeton i
   for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8081/health >/dev/null 2>&1 && break; sleep 2; done
@@ -10425,6 +10881,8 @@ amorcer_open_webui() {  # bundle jeton_redac
   systemctl stop hibou-securite 2>/dev/null || true
   cle_owui=$(curl -fsS "${h[@]}" -X POST "$u/auths/api_key" | jq -r '.api_key // empty')
   if [[ -n "$cle_owui" ]]; then
+    ( umask 077; echo "OWUI_CLE=$cle_owui" > /srv/hibou/owui-cle.env )   # 0.24.0 : rangement du matériel vers sa base du chat
+    avatar_admin "$1/amorces/admin/avatar.png" "$u" "${h[@]}"
     # Base remplie avec la documentation fusionnée (main de hibou-docs), par l’outil du bundle (toujours le plus récent) :
     # pas avec les documents de départ, qui effaceraient les pages validées depuis l’installation.
     local docs_main; docs_main=$(mktemp -d)
@@ -10554,8 +11012,14 @@ amorcer_open_webui() {  # bundle jeton_redac
     || curl -fsS "${h[@]}" "$u/functions/id/gabarit_auto/update" -d "$fn_g" >/dev/null || return 1
   etat_g=$(curl -fsS "${h[@]}" "$u/functions/id/gabarit_auto")
   [[ "$(jq -r .is_active <<< "$etat_g")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/gabarit_auto/toggle" >/dev/null || return 1
-  local bases outils_hibou consigne
-  bases=$(jq -c --argjson d "$kbdoc" --argjson s "${kbsec:-null}" --argjson ke "${kbequipes:-[]}" '[$d + {type:"collection"}] + $ke + (if $s then [$s + {type:"collection"}] else [] end)' <<< null)
+  local bases outils_hibou consigne kbmat=""
+  # 0.24.0 : base « Hibou · Matériel », remplie par le rangement du dépôt materiel.
+  if composant documentation; then
+    kbmat=$(curl -fsS "${h[@]}" "$u/knowledge/" | jq -c '(.items? // .)[] | select(.name=="Hibou · Matériel")' | head -1)
+    [[ -n "$kbmat" ]] || kbmat=$(curl -fsS "${h[@]}" "$u/knowledge/create" -d '{"name":"Hibou · Matériel","description":"Documentation du matériel, rangée par constructeur et modèle"}')
+    curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kbmat")/access/update" -d "{\"access_grants\":$public}" >/dev/null || kbmat=""
+  fi
+  bases=$(jq -c --argjson d "$kbdoc" --argjson s "${kbsec:-null}" --argjson m "${kbmat:-null}" --argjson ke "${kbequipes:-[]}" '[$d + {type:"collection"}] + $ke + (if $s then [$s + {type:"collection"}] else [] end) + (if $m then [$m + {type:"collection"}] else [] end)' <<< null)
   outils_hibou='["gabarits","publier_forgejo","exporter_document"]'
   [[ "$actif" == true ]] && outils_hibou='["gabarits","publier_forgejo","exporter_document","creer_icone"]'
   [[ "$doc" == true ]] && outils_hibou=$(jq -c '. + ["documenter_outil"]' <<< "$outils_hibou")
@@ -10567,6 +11031,8 @@ Selon la demande :
 - Question sur notre organisation, nos systèmes, nos procédures ou ce que dit la documentation interne : cherche d’abord dans la base « Hibou · Documentation » (identifiant $(jq -r .id <<< "$kbdoc")) avec l’outil query_knowledge_files, puis réponds uniquement à partir de ce que tu trouves, en citant chaque page et section utilisée par le lien de sa ligne « Source : », recopié tel quel ([Page › Section](adresse)). Si rien ne répond, dis-le en une phrase, sans marche à suivre ni commande de ton cru, et propose de rédiger la page manquante."
   [[ -n "${kbsec:-}" ]] && consigne+="
 - Question de sécurité des systèmes d’information : cherche d’abord dans la base « Hibou · Sécurité » (identifiant $(jq -r .id <<< "$kbsec")) avec l’outil query_knowledge_files, et cite le guide et la recommandation utilisés. Si la base ne couvre pas la question, dis-le avant de répondre avec tes connaissances générales."
+  [[ -n "${kbmat:-}" ]] && consigne+="
+- Question sur un équipement (caractéristiques, installation, réglage, panne, version d’un constructeur ou d’un modèle) : cherche d’abord dans la base « Hibou · Matériel » (identifiant $(jq -r .id <<< "$kbmat")) avec l’outil query_knowledge_files et cite le document par sa ligne « Source : ». Pour ranger un document de matériel, dis de le déposer dans le dossier a-ranger du dépôt materiel de la forge."
   consigne+="
 - Rédiger un document (procédure, fiche technique, guide utilisateur, document d’architecture, note de décision) : choisis le type d’après la demande ; s’il n’est pas clair, demande-le. Appelle l’outil gabarit avec ce type, puis suis exactement le gabarit et les règles qu’il renvoie.
 - Gabarit fourni dans la demande (titres à remplir) : rédige directement le document en suivant exactement ce gabarit, sans chercher dans les bases ni poser de question ; « À compléter : » pour un fait qui manque.
@@ -10793,7 +11259,7 @@ PY
   rm -rf "$tw"
   tableau_consommation | jq -e '.uid == "hibou-consommation" and (.panels | length) == 7' >/dev/null || erreur "Consommation : tableau Grafana invalide."
   # « Pour toi » (0.15.0) : seules trois lectures GET passent, jeton du navigateur retiré, jamais renvoyé à la page.
-  local bloc_acc; bloc_acc=$(sed -n '/^http:\/\/accueil\.\$DOMAINE, accueil\.\$DOMAINE {/,/^}/p' "$ICI_HIBOU/hibou")
+  local bloc_acc; bloc_acc=$(sed -n '/^http:\/\/accueil\.\$DOMAINE, accueil\.\$DOMAINE.* {$/,/^}/p' "$ICI_HIBOU/hibou")
   grep -q 'request_header -X-Auth-Request-Access-Token' <<< "$bloc_acc" && grep -q 'method GET' <<< "$bloc_acc" \
     && grep -q 'protocol https' <<< "$bloc_acc" && grep -q 'header_up -X-Auth-Request-Access-Token' <<< "$bloc_acc" \
     && grep -q 'header_up -Cookie' <<< "$bloc_acc" && grep -q 'respond 403' <<< "$bloc_acc" \
@@ -10838,6 +11304,8 @@ PY
   # Hibou de nuit (0.21.0) : commandes de lecture seule et plage horaire (assertions au chargement).
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/nuit.py" || erreur "Hibou de nuit : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/agir.py" || erreur "Hibou de nuit (actions) : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/typees.py" || erreur "Hibou de nuit (actions typées) : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/preparer.py" || erreur "Hibou de nuit (préparation) : autotest en échec."
   # Page d’administration (0.20.0) : liste fermée, refus de tout ce qui en sort, rien de secret dans la ligne de commande.
   python3 -I - "$ICI_HIBOU/amorces/admin" <<'PY' || erreur "Page d’administration : autotest en échec."
 import sys; sys.path.insert(0, sys.argv[1]); import actions as a
@@ -10946,6 +11414,7 @@ reste = [v for v in t.values() if re.search(r"\b(vous|votre|vos|veuillez)\b", v,
 assert not reste, reste[:3]
 PY
   # Import en masse (0.14.0) : fichiers retenus, type deviné, Word → Markdown (titres, listes, tableaux).
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/ranger.py" >/dev/null || erreur "Matériel : rangement mal calculé (chemins, doutes ou index)."
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/import.py <<'PYIMP'$/,/^PYIMP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "${TMPDIR:-/tmp}/hibou-import-autotest.py"
   python3 -I - "${TMPDIR:-/tmp}/hibou-import-autotest.py" <<'PY' || erreur "Import en masse : fichiers ou types mal reconnus."
 import importlib.util, io, sys
@@ -11404,7 +11873,7 @@ except ValueError:
 print("remote : autotest réussi")
 PY
   echo '{"provider":{"hibou":{"options":{"baseURL":"https://llm-dev.x/v1","apiKey":"k"},"models":{"m1":{}}}}}' > "$dp.oc.json"
-  continue_config "$dp.oc.json" | python3 -c 'import sys, yaml; m = yaml.safe_load(sys.stdin)["models"]; assert [x["roles"] for x in m] == [["chat", "edit", "apply"], ["autocomplete"]] and m[1]["model"] == "fim"' 2>/dev/null \
+  continue_config "$dp.oc.json" | python3 -c 'import sys, yaml; m = yaml.safe_load(sys.stdin)["models"]; assert [x["roles"] for x in m] == [["chat", "edit", "apply"], ["autocomplete"]] and m[1]["model"] == "fim" and m[0]["name"] == "Hibou · Code" and m[0]["requestOptions"]["extraBodyProperties"]["chat_template_kwargs"]["enable_thinking"] is False' 2>/dev/null \
     || ! python3 -c 'import yaml' 2>/dev/null || erreur "Configuration Continue : YAML invalide."
   rm -rf "$dp.remote.py" "$dp.ws" "$dp.oc.json"
   # Recherche dans le code et les tickets (0.13.0) : mots utiles, classement, liens de l'outil du chat.
@@ -12242,13 +12711,18 @@ nuit() {
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   local act="${1:-liste}"; [[ $# -eq 0 ]] || shift
   case "$act" in
-    arreter|reprendre|essai)
+    arreter|reprendre|essai|appliquer|refuser)
       install -d -m 700 /root/.ssh
       [[ -s /root/.ssh/hibou_ed25519 ]] || { secrets "$b"; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519; }
       case "$act" in
         arreter) ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit arreter' ;;
         reprendre) ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit reprendre' ;;
         essai) etape "Passe d’essai de Hibou de nuit (hors plage, rapport publié)"; ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit passe --maintenant' ;;
+        appliquer|refuser)
+          # Palier 3 : lancé par la page d’administration (demande signée) ou à la main ; $2 : qui a validé.
+          [[ "${1:-}" =~ ^[0-9]{8}-[0-9]{1,4}$ ]] || erreur "Identifiant de proposition attendu." "hibou nuit $act AAAAMMJJ-n"
+          local q="${2:-${SUDO_USER:-root}}"; [[ "$q" =~ ^[A-Za-z0-9._@-]{1,64}$ ]] || q=inconnu
+          ssh_vm "$HIBOU_IP_FORGE" "sudo hibou-nuit $act $1 $q" ;;
       esac
       return ;;
     liste)
@@ -12325,11 +12799,33 @@ nuit() {
       nuit_relance_hote "$l"
       fait "Actions permises : ${l:-aucune (lecture seule)}." ;;
     retirer) [[ -n "${1:-}" ]] || erreur "Précise le nom : hibou nuit retirer <nom>."; nuit_retirer "$1"; fait "Équipement $1 retiré." ;;
-    desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; nuit_relance_hote ""
+    preparer)
+      # Palier 3 (0.24.0, #70) : tickets « à préparer » de hibou-nuit traduits la nuit en actions typées, validées le matin.
+      [[ "${1:-}" =~ ^(oui|non)$ ]] || erreur "Précise oui ou non." "hibou nuit preparer oui"
+      [[ "$1" == non || "${HIBOU_NUIT_ACTIF:-non}" == oui ]] || erreur "Active d’abord Hibou de nuit." "hibou nuit activer"
+      HIBOU_NUIT_PREPARER=$1
+      fait "Préparation des changements : $1. Ticket étiqueté « à préparer » dans hibou/hibou-nuit ; validation dans la page d’administration, onglet Nuit." ;;
+    ecriture)
+      # Compte d’écriture d’un équipement SSH, utilisé seulement pour appliquer une proposition validée (clé à part).
+      local e l=() s n=0 nom="${1:-}" cpt="${2:-}"
+      [[ "$nom" =~ ^[A-Za-z0-9._-]+$ && "$cpt" =~ ^[A-Za-z0-9._@-]*$ ]] || erreur "Précise l’équipement et le compte (vide : retirer)." "hibou nuit ecriture sw1 hibou-ecriture"
+      IFS=';' read -ra e <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
+      for s in "${e[@]}"; do
+        [[ -n "$s" ]] || continue
+        if [[ "${s%%|*}" == "$nom" ]]; then
+          local f; IFS='|' read -ra f <<< "$s"; [[ "${f[1]}" == ssh ]] || erreur "$nom n’est pas lu par SSH : pas d’écriture possible."
+          while (( ${#f[@]} < 7 )); do f+=(""); done; f[6]=$cpt; s=$(IFS='|'; echo "${f[*]:0:7}"); n=1
+        fi
+        l+=("$s")
+      done
+      (( n )) || erreur "Équipement inconnu : $nom." "hibou nuit liste"
+      HIBOU_NUIT_EQUIPEMENTS=$(IFS=';'; echo "${l[*]}")
+      fait "Compte d’écriture de $nom : ${cpt:-aucun}. Clé publique à déposer sur l’équipement : /srv/hibou/nuit/cle_ssh_ecriture.pub sur forge." ;;
+    desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       fait "Hibou de nuit désactivé (jeton Proxmox supprimé)." ;;
-    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | arreter | reprendre | essai | liste | desactiver]" ;;
+    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver]" ;;
   esac
   ecrire_config "$b"
   chiffrer_secrets "$b" "$PHRASE"
@@ -12487,8 +12983,11 @@ U
     tirer)
       [[ -s /etc/hibou/admin-phrase && -s /etc/hibou/admin-page.signataires ]] || erreur "Page non activée sur cet hôte." "hibou admin-web activer"
       local t j dem sig id action statut sortie args entree f
-      local r v mes
+      local r v mes empreinte; empreinte=$(cat "$b/hibou" "$b/config.env" 2>/dev/null | sha256sum)
       while sleep 5; do
+        # N132 : bundle mis à jour (nouvelle version publiée, réglage changé) : la boucle repart sur le nouveau code et le
+        # nouveau config.env ; sinon elle gardait jusqu’au redémarrage de l’hôte le code chargé au démarrage.
+        [[ "$(cat "$b/hibou" "$b/config.env" 2>/dev/null | sha256sum)" == "$empreinte" ]] || exec "$b/hibou" admin-web "$b" tirer
         # Ne tirer que les demandes de cet hôte : mise à jour d’une VM qu’il porte ; le reste, s’il porte forge.
         mes=""; for r in forge doc dev; do v="HIBOU_VMID_${r^^}"; [[ -n "${!v:-}" ]] && qm status "${!v}" >/dev/null 2>&1 && mes+="${mes:+,}$r"; done
         [[ -n "$mes" ]] || continue
@@ -12511,7 +13010,7 @@ sys.path.insert(0, sys.argv[1]); import actions
 d = json.loads(os.environ["HIBOU_DEMANDE"]); r = actions.verifier(d["action"], d["params"])
 if r: print(json.dumps({"refus": r}))
 else:
-    a, e = actions.commande(d["action"], d["params"]); print(json.dumps({"args": a, "entree": e, "csv": d["params"].get("csv", "")}))
+    a, e = actions.commande(d["action"], d["params"], d.get("qui", "")); print(json.dumps({"args": a, "entree": e, "csv": d["params"].get("csv", "")}))
 PY
 )
           if ! ( controler_signature "$b" ) >/dev/null 2>&1; then

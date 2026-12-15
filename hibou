@@ -3494,6 +3494,17 @@ nuit_installer() {  # bundle
   # N130 : étiquette créée une seule fois (Forgejo accepte les doublons : une de plus à chaque mise à jour).
   api GET "/repos/hibou/hibou-nuit/labels?limit=50" 2>/dev/null | jq -e 'any(.[]; .name == "à préparer")' >/dev/null || \
   api POST /repos/hibou/hibou-nuit/labels '{"name":"à préparer","color":"#5CC8B8","description":"Hibou de nuit prépare ce changement ; une personne le valide le matin"}' >/dev/null 2>&1 || true
+  # 0.25.0 (#71) : règles d'autonomie (palier 4), relues comme le catalogue. Fichier de départ : tout attend la validation.
+  api GET /repos/hibou/hibou-nuit/contents/autonomie.json >/dev/null 2>&1 || api POST /repos/hibou/hibou-nuit/contents/autonomie.json \
+    "$(jq -nc --arg c "$(base64 -w0 <<'J'
+{
+ "_lisezmoi": "Palier 4 : ce que Hibou de nuit applique seul, sans attendre la validation du matin. Une règle par action typée et/ou par équipement ('*' pour tous) ; mode 'seul' ou 'attendre'. La règle la plus précise gagne ; à égalité, 'attendre'. Une action à risque élevé n'est appliquée seule que par une règle qui la nomme. Change ce fichier par pull request : il est relu comme le catalogue.",
+ "regles": [
+  {"action": "*", "equipement": "*", "mode": "attendre"}
+ ]
+}
+J
+)" '{content:$c,message:"Règles d’autonomie (palier 4) : tout attend la validation"}')" >/dev/null 2>&1 || true
   local eq=() e s nom type adr cpt port cmds sec ecr
   IFS=';' read -ra eq <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
   local json='[]'
@@ -3526,7 +3537,7 @@ case "${1:-passe}" in
            printf '{"t":"%s","source":"hibou-nuit","qui":"%s","action":"nuit arrêt d’urgence","objet":"","adresse":""}\n' "$(date -Iseconds)" "${SUDO_USER:-root}" >> /srv/hibou/audit/entree.jsonl
            echo "Hibou de nuit arrêté : plus aucune lecture jusqu’à « hibou-nuit reprendre »." ;;
   reprendre) rm -f "$D/ARRET"; echo "Hibou de nuit repris : prochaine passe au début de la plage horaire." ;;
-  appliquer|refuser) [[ "${2:-}" =~ ^[0-9]{8}-[0-9]{1,4}$ ]] || { echo "Identifiant de proposition attendu (AAAAMMJJ-n)."; exit 1; }
+  appliquer|refuser|annuler) [[ "${2:-}" =~ ^[0-9]{8}-[0-9]{1,4}$ ]] || { echo "Identifiant de proposition attendu (AAAAMMJJ-n)."; exit 1; }
          exec python3 -I /usr/local/lib/hibou/nuit.py "$1" "$2" "${3:-root}" ;;
   etat) [ -f "$D/ARRET" ] && echo "À l’arrêt (arrêt d’urgence)." || echo "Actif, plage $(jq -r .plage "$D/config.json")."
         systemctl list-timers hibou-nuit.timer --no-pager | sed -n 2p ;;
@@ -12456,14 +12467,14 @@ nuit() {
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   local act="${1:-liste}"; [[ $# -eq 0 ]] || shift
   case "$act" in
-    arreter|reprendre|essai|appliquer|refuser)
+    arreter|reprendre|essai|appliquer|refuser|annuler)
       install -d -m 700 /root/.ssh
       [[ -s /root/.ssh/hibou_ed25519 ]] || { secrets "$b"; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519; }
       case "$act" in
         arreter) ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit arreter' ;;
         reprendre) ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit reprendre' ;;
         essai) etape "Passe d’essai de Hibou de nuit (hors plage, rapport publié)"; ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit passe --maintenant' ;;
-        appliquer|refuser)
+        appliquer|refuser|annuler)
           # Palier 3 : lancé par la page d’administration (demande signée) ou à la main ; $2 : qui a validé.
           [[ "${1:-}" =~ ^[0-9]{8}-[0-9]{1,4}$ ]] || erreur "Identifiant de proposition attendu." "hibou nuit $act AAAAMMJJ-n"
           local q="${2:-${SUDO_USER:-root}}"; [[ "$q" =~ ^[A-Za-z0-9._@-]{1,64}$ ]] || q=inconnu

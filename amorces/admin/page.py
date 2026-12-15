@@ -185,7 +185,7 @@ SECTIONS = [
     ("controles", "Contrôles", "Vérifier que tout va bien.", ["diagnostic", "essai", "bench"]),
     ("annonces", "Annonces", "Prévenir l'équipe avant une intervention.", ["maintenance-annoncer", "maintenance-retirer"]),
     ("nuit", "Nuit", "Changements préparés par Hibou de nuit : relis la différence, puis applique ou refuse.",
-     ["nuit-appliquer", "nuit-refuser"]),
+     ["nuit-appliquer", "nuit-refuser", "nuit-annuler", "nuit-arreter", "nuit-reprendre"]),
 ]
 PROPOSITIONS = "/srv/hibou/nuit/propositions"
 
@@ -207,12 +207,50 @@ def propositions():
     return out
 
 
+def appliques_seuls(jours=7):
+    """0.25.0 (#71) : changements appliqués seuls la nuit (règle d'autonomie), encore en place."""
+    import datetime
+    limite = (datetime.date.today() - datetime.timedelta(days=jours)).strftime("%Y%m%d")
+    out = []
+    try:
+        noms = sorted(os.listdir(PROPOSITIONS))
+    except OSError:
+        return out
+    for f in noms:
+        try:
+            p = json.load(open(os.path.join(PROPOSITIONS, f)))
+        except (OSError, ValueError):
+            continue
+        if p.get("seul") and p.get("etat") == "appliquée" and f[:8] >= limite and re.fullmatch(r"[0-9]{8}-[0-9]{1,4}", str(p.get("id"))):
+            out.append(p)
+    return out
+
+
+def carte_arret():
+    e = html.escape
+    if os.path.exists(os.path.join(os.path.dirname(PROPOSITIONS), "ARRET")):
+        return ('<div class="carte nuit arret"><h3>Hibou de nuit est à l’arrêt d’urgence</h3><p class="par">Plus aucune lecture ni '
+                'action la nuit. Les retours arrière restent possibles.</p><div class="boutons"><form data-action="nuit-reprendre" '
+                f'data-libelle="{e("Reprendre Hibou de nuit")}"><button class="principal">Reprendre</button></form></div></div>')
+    return ('<div class="carte nuit"><h3>Arrêt d’urgence</h3><p class="par">Arrête tout de suite Hibou de nuit : plus aucune lecture ni '
+            'action, jusqu’à la reprise.</p><div class="boutons"><form data-action="nuit-arreter" '
+            f'data-libelle="{e("Arrêt d’urgence de Hibou de nuit")}"><button class="principal danger">Arrêter</button></form></div></div>')
+
+
 def cartes_nuit():
     l = propositions()
-    if not l:
-        return '<p class="vide">Rien à valider : Hibou de nuit n’a rien préparé, ou tout a été traité.</p>'
     e = html.escape
-    out = []
+    out = [carte_arret()]
+    for p in appliques_seuls():
+        cache = f'<input type="hidden" name="id" value="{e(p["id"])}">'
+        lib = f'{p.get("libelle", "")} sur {p.get("equipement", "")}'
+        out.append(f'<div class="carte nuit"><h3>{e(lib)} · appliqué seul</h3><p class="par">Ticket #{e(str(p.get("ticket")))} · '
+                   f'{e(p.get("titre", ""))} · risque <b>{e(p.get("risque", ""))}</b> · <code>{e(p["id"])}</code> · {e(p.get("resultat", ""))}</p>'
+                   f'<pre>{e(p.get("difference", ""))}</pre><div class="boutons"><form data-action="nuit-annuler" '
+                   f'data-libelle="{e("Revenir en arrière : " + lib)}">{cache}<button class="principal danger">Revenir en arrière</button></form></div></div>')
+    if not l:
+        out.append('<p class="vide">Rien à valider : Hibou de nuit n’a rien préparé, ou tout a été traité.</p>')
+        return "".join(out)
     for p in l:
         cache = f'<input type="hidden" name="id" value="{e(p["id"])}">'
         lib = f'{p.get("libelle", "")} sur {p.get("equipement", "")}'

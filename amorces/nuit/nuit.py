@@ -338,7 +338,7 @@ assert not analyse_valable("### Anomalies\n### Écarts\n### Actions\n## cat /etc
 assert not analyse_valable("du texte sans sections")
 
 def valider(action, i, qui):
-    """hibou-nuit appliquer|refuser <id> <qui> : lancé par l'hôte après une demande signée de la page d'administration."""
+    """hibou-nuit appliquer|refuser|annuler <id> <qui> : lancé par l'hôte après une demande signée de la page d'administration."""
     c = json.load(open(os.path.join(D, "config.json")))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import preparer
@@ -346,8 +346,12 @@ def valider(action, i, qui):
     if action == "appliquer" and arret():
         print("Hibou de nuit à l'arrêt (arrêt d'urgence) : rien n'est appliqué.")
         return 1
-    ok, texte = (preparer.appliquer(i, qui, c, sys.modules[__name__], journal) if action == "appliquer"
-                 else preparer.refuser(i, qui, journal))
+    if action == "appliquer":
+        ok, texte = preparer.appliquer(i, qui, c, sys.modules[__name__], journal)
+    elif action == "annuler":   # palier 4 : retour arrière d'un changement appliqué (permis même à l'arrêt d'urgence)
+        ok, texte = preparer.annuler(i, qui, c, sys.modules[__name__], journal)
+    else:
+        ok, texte = preparer.refuser(i, qui, journal)
     print(f"Proposition {i} : {texte}.")
     try:   # trace dans le ticket d'origine
         p = json.load(open(os.path.join(preparer.PROPOSITIONS, os.path.basename(i) + ".json")))
@@ -359,6 +363,6 @@ def valider(action, i, qui):
 
 
 if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
-    if sys.argv[1:2] in (["appliquer"], ["refuser"]) and len(sys.argv) == 4:
+    if sys.argv[1:2] in (["appliquer"], ["refuser"], ["annuler"]) and len(sys.argv) == 4:
         sys.exit(valider(sys.argv[1], sys.argv[2], sys.argv[3]))
     sys.exit(main())

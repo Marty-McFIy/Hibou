@@ -5836,7 +5836,8 @@ EOF
       # Ajouts 0.10.0 sur une forge déjà installée (idempotents) : modèle de projet, runner des tests, relecture qui lit les Actions,
       # page d’accueil, comptes créés dans Forgejo. runner-ci n’est démarré (profil ci du .env) qu’une fois enregistré.
       etape "Modèle de projet, tests, page d’accueil"
-      ! composant ci || { modele_projet "$b"; runner_ci; }
+      # N134 : modèle de projet (PR « mise à jour des outils », qui lancent la CI) après les redémarrages de runner-ci et de Forgejo.
+      ! composant ci || runner_ci
       ! deploie dev || paquets_dev
       # 0.19.0 (#58) : groupes d'Open WebUI tirés des équipes Forgejo (fichier écrit par « configurer », complété ici).
       [[ ! -f /srv/hibou/open-webui-oidc.env ]] || grep -q '^ENABLE_OAUTH_GROUP_MANAGEMENT=' /srv/hibou/open-webui-oidc.env \
@@ -5849,6 +5850,7 @@ EOF
       demarrer /srv/forgejo
       annuaire_forgejo
       comptes_forgejo_sync
+      ! composant ci || modele_projet "$b"
       if composant chat; then
         etape "Open WebUI : modèles rebranchés sur les modèles installés"
         amorcer_open_webui "$b" "" || note "Open WebUI n’a pas tout accepté : vérifie les modèles Hibou dans son espace de travail."

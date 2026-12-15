@@ -2573,3 +2573,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   tel quel, pour la publication qui le lit.
 - Preuve : contrôles dans le filtre ; à l’essai, filtre chargé par Open WebUI appelé sur une réponse avec en-tête : bloc
   `yaml` affiché, texte enregistré inchangé.
+
+### N134 — Travaux de CI annulés pendant la mise à jour de forge (« context canceled »)
+
+- Constat : après `hibou mettre-a-jour forge`, le job « securite » de la PR « mise à jour des outils » échoue en 1 s sur l’étape Trivy (« context canceled, unable to copy SUMMARY.md »).
+- Cause : la mise à jour ouvrait les PR d’outils (qui lancent la CI) puis redémarrait runner-ci et Forgejo : les travaux en cours étaient annulés. Trivy n’y est pour rien.
+- Correction : le modèle de projet (et ses PR) passe après les redémarrages.
+- Contournement : relancer les travaux échoués de la PR (« Relancer tous les travaux ») ou pousser un commit sur sa branche.
+- Preuve : annulations reproduites sur l’installation d’essai aux heures exactes des redémarrages de runner-ci.

@@ -18,6 +18,7 @@ TYPES = {"manuel": "Manuel", "fiche-technique": "Fiche technique", "guide-instal
          "guide-utilisateur": "Guide utilisateur", "notice": "Notice", "note-de-version": "Note de version",
          "certificat": "Certificat", "schema": "Schéma", "plaque": "Plaque signalétique", "autre": "Document"}
 SEUIL = 0.6
+HO = None   # en-têtes de la clé d'Open WebUI, posés par main()
 
 
 def slug(t):
@@ -122,9 +123,16 @@ def analyser(doc, nom, donnees, texte):
                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(donnees).decode()}"}}]
     else:
         contenu = f"Fichier : {nom}\n\n{texte[:6000]}"
-    r = requests.post(f"{v['llm_url'].rstrip('/')}/chat/completions", timeout=600, headers={"Authorization": f"Bearer {v['cle']}"},
-                      json={"model": v["modele"], "temperature": 0, "max_tokens": 200, "chat_template_kwargs": {"enable_thinking": False},
-                            "messages": [{"role": "system", "content": CONSIGNE}, {"role": "user", "content": contenu}]})
+    corps = {"temperature": 0, "max_tokens": 200, "chat_template_kwargs": {"enable_thinking": False},
+             "messages": [{"role": "system", "content": CONSIGNE}, {"role": "user", "content": contenu}]}
+    if isinstance(contenu, list):   # image : même chemin que le chat (modèle de base de « Hibou », qui lit les images)
+        if not HO:
+            raise RuntimeError("clé d'Open WebUI absente")
+        m = requests.get(f"{OWUI}/models/model", params={"id": "hibou"}, headers=HO, timeout=30).json().get("base_model_id")
+        r = requests.post(OWUI.replace("/api/v1", "/api") + "/chat/completions", timeout=600, headers=HO, json={**corps, "model": m, "stream": False})
+    else:
+        r = requests.post(f"{v['llm_url'].rstrip('/')}/chat/completions", timeout=600, headers={"Authorization": f"Bearer {v['cle']}"},
+                          json={**corps, "model": v["modele"]})
     r.raise_for_status()
     return lire_reponse(r.json()["choices"][0]["message"].get("content") or "")
 
@@ -192,8 +200,9 @@ def main():
     c = contenu(INDEX)
     index = json.loads(base64.b64decode(c["content"])) if c else {}
     existants, rg, av, db = set(arbre), 0, 0, 0
+    global HO
     try:
-        ho = owui()
+        ho = HO = owui()
     except Exception as x:  # noqa: BLE001
         ho = None; print(f"Base du chat indisponible ({x.__class__.__name__}) : rangement seul.")
     for chemin in fichiers[:MAX]:
@@ -211,20 +220,20 @@ def main():
                 texte = extraire(nom, brut.content); r = analyser(doc, nom, brut.content, texte)
             except Exception as x:  # noqa: BLE001
                 erreur = x.__class__.__name__
-                if ext in IMAGES:   # modèle sans vision : le nom du fichier peut suffire (« constructeur modèle - plaque.jpg »)
+                if ext in IMAGES:   # photo illisible : le nom du fichier donne seulement une suggestion, rangée à vérifier
                     try:
-                        r = analyser(doc, nom + ".txt", b"", "Plaque signalétique. La personne a écrit dans le nom de la photo le "
-                                     f"constructeur puis le modèle : « {nom.rsplit('.', 1)[0]} ».")
-                        r["confiance"] = max(r["confiance"], SEUIL)   # nommé par la personne : on la croit
-                        r = None if douteux(r) else r
+                        sug = analyser(doc, nom + ".txt", b"", "Plaque signalétique. La personne a peut-être écrit dans le nom de la "
+                                       f"photo le constructeur puis le modèle : « {nom.rsplit('.', 1)[0]} ».")
+                        if sug["constructeur"] or sug["modele"]:
+                            erreur += f" ; d'après le nom : {sug['constructeur'] or '?'} / {sug['modele'] or '?'}"
                     except Exception:  # noqa: BLE001
-                        r = None
+                        pass
                 r = r or {"constructeur": "", "modele": "", "type": "autre", "version": "", "confiance": 0, "erreur": erreur}
             if douteux(r):
                 av += 1; cible = f"a-verifier/{nom}"
                 q = (f"Hibou n'a pas su ranger « {nom} » avec assez de certitude.\n\nCompris : constructeur « {r['constructeur'] or '?'} », "
                      f"modèle « {r['modele'] or '?'} », type « {TYPES.get(r['type'])} », confiance {r['confiance']:.1f}"
-                     f"{' (photo non lue par le modèle doc : écris le constructeur et le modèle dans le nom du fichier)' if r.get('erreur') and ext in IMAGES else ' (erreur de lecture : ' + r['erreur'] + ')' if r.get('erreur') else ''}.\n\nQuel est le constructeur et le modèle ? "
+                     f"{' (photo non lue : ' + r['erreur'] + ')' if r.get('erreur') and ext in IMAGES else ' (erreur de lecture : ' + r['erreur'] + ')' if r.get('erreur') else ''}.\n\nQuel est le constructeur et le modèle ? "
                      f"Remets le fichier dans a-ranger/ en le renommant « constructeur modèle - {nom} », ou range-le à la main.\n")
                 ops += [{"operation": "create", "path": cible, "content": base64.b64encode(brut.content).decode()},
                         {"operation": "create", "path": cible + ".question.txt", "content": base64.b64encode(q.encode()).decode()}]

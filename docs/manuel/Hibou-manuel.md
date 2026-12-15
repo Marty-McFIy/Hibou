@@ -640,7 +640,8 @@ signalétique de ton matériel. Glisse tes fichiers dans son dossier `a-ranger/`
 fichier**) : toutes les 5 minutes, Hibou lit chaque document, en tire le constructeur, le modèle, le type de document et sa
 version, et le range dans `<constructeur>/<modèle>/` sous un nom normalisé (`fiche-technique-2.1.pdf`). Un fichier déjà
 rangé (même contenu) est écarté. En cas de doute, le document va dans `a-verifier/` avec une question à côté. Une photo de
-plaque se range d’après son nom : nomme-la « plaque <constructeur> <modèle>.jpg ». Le README de la racine et celui de chaque
+plaque est lue par le même modèle que les images du chat ; si elle reste illisible, elle va dans `a-verifier/`, avec ce
+que son nom suggère. Le README de la racine et celui de chaque
 constructeur listent ce qui est rangé, et le chat répond sur ces documents (base « Hibou · Matériel »).
 
 ![Le dépôt materiel : documents rangés par constructeur, à vérifier, et l’index](../captures/0.24.0/materiel-depot.png)

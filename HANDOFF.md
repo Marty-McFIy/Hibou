@@ -272,6 +272,15 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
   désinstallation facile et complète** (distribution WSL, disque virtuel, modèles, pare-feu, hosts, autorité installée,
   raccourcis, tâches planifiées), sans jamais toucher à ce qui existait avant. Tout ce qui est ajouté est noté pour être retiré.
 
+- **Idées retenues le 15/12/2026 (après la 0.25.0)** ; toujours des boutons, filtres ou lectures automatiques, pas d'outils en plus :
+  - **0.26.0** : *Mémoire* (seuls les souvenirs pertinents, trouvés par recherche, plafond de jetons vers 500, interrupteur par
+    personne, page pour les voir et les effacer ; rien n'est injecté si rien n'est pertinent) ; *Recherche approfondie* (bouton
+    du chat, plusieurs étapes dans la doc, le matériel et Forgejo, rapport sourcé) ; *Tâches planifiées* (depuis la page
+    d'administration, une demande à heure fixe, résultat par ntfy, ticket ou message).
+  - **0.27.0** : *Créations* (nom choisi par le propriétaire) : panneau d'aperçu des schémas, tableaux et pages générés, avec export.
+  - **À étudier** : *Skills* (procédures maison relues une fois, réutilisables).
+  - **Abandonné** : *Projets* (doublon des dossiers d'Open WebUI) ; idée gardée : préconfigurer ces dossiers.
+
 ### Principes produit (à garder)
 - **Le moins de modèles possible dans le chat** : le sélecteur ne montre que « Hibou » et « Hibou · Code ». Toute nouvelle
   fonction passe par Hibou (filtre qui reconnaît la demande, bouton, outil en secours), jamais par un modèle de plus. Les

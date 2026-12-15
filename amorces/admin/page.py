@@ -24,6 +24,29 @@ def journal(qui, action, objet):
         pass
 
 
+ACCES = os.environ.get("HIBOU_ACCES", "/root/hibou-acces.txt")
+
+
+def cles():
+    """0.24.0 : clés d'API personnelles, lues dans hibou-acces.txt (forge, root seul). → {nom: (équipes, clé)}."""
+    out, dedans = {}, False
+    try:
+        lignes = open(ACCES, encoding="utf-8").read().splitlines()
+    except OSError:
+        return out
+    for l in lignes:
+        if l.startswith("Clés d’API personnelles"):
+            dedans = True
+            continue
+        if dedans:
+            if not l.strip():
+                break
+            m = re.fullmatch(r"\s+([a-z][a-z0-9-]{1,30})\s+([a-z,]+)\s+([A-Za-z0-9]{20,128})\s*", l)
+            if m:
+                out[m.group(1)] = (m.group(2), m.group(3))
+    return out
+
+
 def chemin(etat, i):
     return os.path.join(D, etat, f"{i}.json")
 
@@ -198,7 +221,10 @@ def carte(a):
 def page(qui):
     onglets = "".join(f'<button class="onglet" role="tab" data-cible="{i}">{t}</button>' for i, t, _, _ in SECTIONS)
     onglets += '<button class="onglet" role="tab" data-cible="demandes">Demandes <span id="nb" class="pastille"></span></button>'
-    sections = "".join(f'<section data-id="{i}" class="volet" hidden><header><h2>{t}</h2><p>{d}</p></header>'
+    tableau = ('<div class="carte cles"><h3>Clés d’API personnelles</h3><p class="par">Chat, OpenCode et Continue sur les postes. '
+               'Chaque affichage est noté au journal d’audit.</p><table id="cles"><thead><tr><th>Personne</th><th>Équipes</th>'
+               '<th>Clé</th><th></th></tr></thead><tbody></tbody></table></div>')
+    sections = "".join(f'<section data-id="{i}" class="volet" hidden><header><h2>{t}</h2><p>{d}</p></header>{tableau if i == "personnes" else ""}'
                        f'<div class="grille{" large" if i == "nuit" else ""}">{cartes_nuit() if i == "nuit" else "".join(carte(a) for a in l)}</div></section>'
                        for i, t, d, l in SECTIONS)
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Hibou · Administration</title>
@@ -232,6 +258,10 @@ details.demande summary{{display:flex;gap:12px;align-items:center;cursor:pointer
 .etat.c{{color:var(--ambre)}} pre{{white-space:pre-wrap;max-height:320px;overflow:auto;background:var(--champ);padding:10px;border-radius:8px;margin:10px 0 0;font-size:12px}}
 .pastille{{font-size:11px;background:var(--ambre);color:#0E1424;border-radius:999px;padding:0 7px;margin-left:4px}} .pastille:empty{{display:none}}
 .pied{{color:var(--doux);font-size:12px;margin-top:28px}}
+.carte.cles{{margin-bottom:16px}} table{{border-collapse:collapse;width:100%;font-size:14px}}
+th{{text-align:left;color:var(--doux);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--bord)}} td{{padding:6px 8px;border-bottom:1px solid var(--bord)}}
+td code{{font-size:13px}} td button{{font:inherit;font-size:13px;background:none;border:1px solid var(--bord);color:var(--texte);border-radius:6px;padding:2px 10px;cursor:pointer;margin-right:6px}}
+td a{{color:var(--ambre)}}
 .grille.large{{grid-template-columns:1fr}} .carte.nuit pre{{margin:0}} .boutons{{display:flex;gap:10px}} .boutons form{{margin:0}}
 .carte.nuit .par{{margin:0;color:var(--doux);font-size:13px}} code{{font-size:12px}}
 @media (max-width:600px){{.barre,nav,main{{padding-left:16px;padding-right:16px}} .quand{{min-width:0}} .barre .qui span{{display:none}}}}
@@ -282,10 +312,34 @@ document.querySelectorAll('form').forEach(f => f.addEventListener('submit', asyn
   const t = await r.json(); if (!r.ok) {{ alert('Refusé : ' + t.erreur); return; }}
   f.reset(); ouverts.add(t.id); montrer('demandes'); rafraichir();
 }}));
-rafraichir(); setInterval(rafraichir, 5000);
+async function lesCles() {{
+  const r = await fetch('cles', {{headers: {{'X-Hibou-Admin': '1'}}}}); if (!r.ok) return;
+  const tb = document.querySelector('#cles tbody'); tb.replaceChildren();
+  const forge = 'https://forge.' + location.hostname.replace(/^accueil\\./, '');
+  for (const c of await r.json()) {{
+    const tr = document.createElement('tr'), td = t => {{ const e = document.createElement('td'); if (t !== undefined) e.textContent = t; tr.append(e); return e; }};
+    td(c.nom); td(c.equipes);
+    const k = document.createElement('code'); k.textContent = '••••' + c.fin; td().append(k);
+    const act = td();
+    const voir = async () => {{ const x = await fetch('cle?nom=' + encodeURIComponent(c.nom), {{headers: {{'X-Hibou-Admin': '1'}}}}); return (await x.json()).cle; }};
+    const b1 = document.createElement('button'); b1.textContent = 'Afficher';
+    b1.onclick = async () => {{ if (b1.textContent === 'Masquer') {{ k.textContent = '••••' + c.fin; b1.textContent = 'Afficher'; return; }} k.textContent = await voir(); b1.textContent = 'Masquer'; }};
+    const b2 = document.createElement('button'); b2.textContent = 'Copier';
+    b2.onclick = async () => {{ await navigator.clipboard.writeText(await voir()); b2.textContent = 'Copiée'; setTimeout(() => b2.textContent = 'Copier', 2000); }};
+    act.append(b1, b2);
+    if (c.equipes.split(',').includes('dev')) {{ const a = document.createElement('a'); a.href = forge + '/' + c.nom + '/poste-opencode'; a.textContent = 'poste-opencode'; act.append(a); }}
+    tb.append(tr);
+  }}
+}}
+lesCles(); rafraichir(); setInterval(rafraichir, 5000);
 </script></body></html>"""
 
 
+_t = "/tmp/hibou-acces-essai.txt"
+open(_t, "w").write("x\nClés d’API personnelles (en-tête) :\n  https://a   https://b\n  alice                doc,dev   " + "A1" * 20 + "\n\nautre\n")
+ACCES, _a = _t, ACCES
+assert cles() == {"alice": ("doc,dev", "A1" * 20)}
+ACCES = _a; os.remove(_t)
 assert role_de("mettre-a-jour", {"role": "dev"}) == "dev" and role_de("diagnostic", {}) == "forge"
 assert role_de("mettre-a-jour", {"role": "forge"}) == "forge"
 assert sorted(a for _, _, _, l in SECTIONS for a in l) == sorted(actions.ACTIONS), "chaque action dans une section"
@@ -308,6 +362,17 @@ class R(http.server.BaseHTTPRequestHandler):
         if not self.qui():
             return self.envoyer(403, {"erreur": "connexion requise"})
         p = self.path.split("?")[0].rstrip("/")
+        if p.endswith("/cles") or p.endswith("/cle"):
+            if self.headers.get("X-Hibou-Admin") != "1":
+                return self.envoyer(403, {"erreur": "en-tête manquant"})
+            c = cles()
+            if p.endswith("/cles"):   # masquées : les 4 derniers caractères seulement
+                return self.envoyer(200, [{"nom": n, "equipes": e, "fin": k[-4:]} for n, (e, k) in c.items()])
+            nom = self.path.partition("nom=")[2].split("&")[0]
+            if nom not in c:
+                return self.envoyer(404, {"erreur": "personne inconnue"})
+            journal(self.qui(), "admin clé affichée", nom)   # qui a vu la clé de qui ; jamais la clé
+            return self.envoyer(200, {"nom": nom, "cle": c[nom][1]})
         if p.endswith("/etat"):
             if self.headers.get("X-Hibou-Admin") != "1":
                 return self.envoyer(403, {"erreur": "en-tête manquant"})

@@ -2530,3 +2530,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   télécharger le bon ; la clé est essayée par un vrai appel au serveur dev, avec la cause en clair (vide, refusée :
   serveur dev pas encore au courant, injoignable) et la possibilité de la coller.
 - Preuve : `pwsh` sous Linux pour la logique (clé vide, refusée, acceptée) ; installateur Linux essayé sur le banc.
+
+### N129 — Clés personnelles visibles dans la page d’administration
+- Demande : retrouver la clé d’API d’une personne sans passer par l’hôte (`/root/hibou-acces.txt` sur forge).
+- Ajout : onglet Personnes, tableau des clés, masquées (`••••` et 4 derniers caractères), boutons « Afficher » et
+  « Copier », lien vers le dépôt `poste-opencode` des personnes de l’équipe dev. Page réservée aux administrateurs ;
+  la clé entière n’est servie qu’à la demande, et chaque affichage est noté au journal d’audit (qui, de qui ; jamais la clé).
+- Preuve : autotest de la page (lecture du fichier d’accès) ; essai dans le navigateur sur le banc.

@@ -2597,3 +2597,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : commandes externes tolérées, erreur du serveur affichée en clair, lanceur `hibou-remote` pour bash. Côté page web, chaque personne a un dossier `workspace` ouvert par défaut, où arrivent les conversations envoyées hors d’un dépôt cloné.
 - Contournement : lancer `hibou-remote` depuis PowerShell, dans le dossier du projet.
 - Preuve : sous Linux, conversation envoyée puis listée dans l’instance de la personne ; Windows à confirmer à l’essai.
+
+### N138 — Essai : « Attente annoncée » en échec alors que rien n’attend
+
+- Constat : `hibou essai` signale « aucune annonce alors que le modèle était occupé » à chaque passage.
+- Cause : le renfort (0.22.0) envoie la demande longue au serveur dev quand il est libre ; la demande courte est servie tout de suite par doc. Personne n’attend, il n’y a donc rien à annoncer : l’essai, écrit avant le renfort, supposait une file.
+- Correction : quand la demande courte finit avant la longue, l’essai conclut « aucune attente (renfort par dev) » au lieu d’un échec. L’annonce reste vérifiée quand une file existe.
+- Preuve : file du serveur doc à 0 pendant une demande longue, journal « demande servie par le serveur dev (libre) » ; essai suivant : contrôle OK.

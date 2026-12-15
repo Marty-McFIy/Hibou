@@ -6086,12 +6086,26 @@ montage_tutoiement() {  # ligne de montage du morceau fr-FR tutoyé, si tutoieme
   local n; n=$(< /srv/hibou/owui-fr/chemin)
   printf '      - /srv/hibou/owui-fr/%s:/app/build/_app/immutable/chunks/%s:ro\n' "$n" "$n"
 }
-page_accueil() {  # accueil.<domaine> : services, certificat de l’autorité interne, notifications (N16)
+page_accueil() {  # accueil.<domaine> (et le domaine nu) : tableau de bord (0.24.0, maquette A), certificat de l’autorité interne
   local d=/srv/hibou/charte/caddy/accueil empreinte s
-  install -d "$d"
+  install -d "$d"; rm -rf "$d/maquette"
   cp /srv/hibou/hibou-ca.crt "$d/hibou-ca.crt"
   empreinte=$(openssl x509 -noout -fingerprint -sha256 -in "$d/hibou-ca.crt" | cut -d= -f2)
-  tuile() { printf '<a class="tuile" href="https://%s.%s/"><strong>%s</strong><span>%s</span></a>\n' "$1" "$DOMAINE" "$2" "$3"; }
+  # Icônes de la charte (charte/assets/Icones, trait 1,75, grille 24) embarquées : aucune ressource externe.
+  local -A ic=(
+    [message]='<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>'
+    [code]='<path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 5l-3 14"/>'
+    [document]='<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/>'
+    [dossier]='<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
+    [reglages]='<path d="M4 7h10"/><path d="M18 7h2"/><path d="M4 17h2"/><path d="M10 17h10"/><path d="M16 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/><path d="M8 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>'
+    [oeil]='<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>'
+    [valider]='<path d="M5 12.5l4.5 4.5L19 7.5"/>'
+    [alerte]='<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/>'
+  )
+  tuile() {  # url icône titre texte
+    printf '<a class="tuile" href="%s"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">%s</svg></span><div><b>%s</b><span>%s</span></div></a>\n' "$1" "${ic[$2]}" "$3" "$4"
+  }
+  local portail; portail=$(portail_url)
   {
     cat <<HTML
 <!doctype html>
@@ -6101,86 +6115,106 @@ page_accueil() {  # accueil.<domaine> : services, certificat de l’autorité in
 <title>Hibou · Accueil</title>
 <style>
 $(cat /srv/hibou/charte/caddy/polices.css)
-:root { --fond: #0F1420; --surface: #171E2D; --filet: #2F3B52; --texte: #E9E4D8; --texte-doux: #8A93A6; --accent: #F2B544; }
+:root { --fond: #0F1420; --fond2: #131A29; --surface: #171E2D; --surface2: #1C2436; --filet: #2F3B52; --texte: #E9E4D8; --texte-doux: #8A93A6; --accent: #F2B544; --accent-fonce: #B9842A; }
+* { box-sizing: border-box; }
 body { margin: 0; background: var(--fond); color: var(--texte); font: 16px/1.55 Inter, system-ui, sans-serif; }
-main { max-width: 60rem; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
-header { display: flex; align-items: center; gap: 1rem; }
-header svg { width: 64px; height: 64px; }
-h1 { font: 600 2.4rem/1.1 Fraunces, Georgia, serif; margin: 0; }
-h2 { font: 600 1.4rem/1.2 Fraunces, Georgia, serif; margin: 2.5rem 0 1rem; }
-p, li { color: var(--texte-doux); }
-.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; }
-.tuile { display: block; padding: 1.1rem 1.2rem; background: var(--surface); border: 1px solid var(--filet); border-radius: 14px; color: var(--texte); text-decoration: none; }
-.tuile:hover, .tuile:focus { border-color: var(--accent); outline: none; }
-.tuile strong { display: block; font-size: 1.1rem; margin-bottom: .3rem; }
-.tuile span { color: var(--texte-doux); font-size: .95rem; }
-code { font-family: "JetBrains Mono", monospace; color: var(--accent); word-break: break-all; }
-.bouton { display: inline-block; padding: .6rem 1.1rem; border-radius: 10px; background: var(--accent); color: var(--fond); font-weight: 600; text-decoration: none; }
-details { background: var(--surface); border: 1px solid var(--filet); border-radius: 10px; padding: .7rem 1rem; margin: .5rem 0; }
-summary { cursor: pointer; color: var(--texte); }
-#moi ul { list-style: none; margin: .4rem 0 0; padding: 0; } #moi li { padding: .3rem 0; border-top: 1px solid var(--filet); font-size: .95rem; }
+h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 600; margin: 0; }
+code, pre { font-family: "JetBrains Mono", ui-monospace, monospace; } code { word-break: break-all; }
+.barre { display: flex; align-items: center; gap: .8rem; padding: .8rem 2rem; border-bottom: 1px solid var(--filet); background: var(--fond2); }
+.barre svg { width: 36px; height: 36px; } .barre b { font: 600 1.25rem Fraunces, serif; } .barre .s { color: var(--texte-doux); font-size: .9rem; margin-left: auto; }
+main { max-width: 72rem; margin: 0 auto; padding: 2rem; }
+.haut, .deux { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.2rem; }
+.carte { background: var(--surface); border: 1px solid var(--filet); border-radius: 16px; padding: 1.4rem 1.5rem; }
+.principal { background: linear-gradient(135deg, #2B2618, #171E2D 60%); border-color: #4A3E22; }
+.principal h1 { font-size: 2rem; margin: .2rem 0 .4rem; } .principal p { color: #C9C2B2; margin: 0 0 1.2rem; }
+.bouton { display: inline-block; padding: .7rem 1.3rem; border-radius: 10px; background: var(--accent); color: var(--fond); font-weight: 700; text-decoration: none; box-shadow: 0 2px 0 var(--accent-fonce); }
+.bouton.sec { background: transparent; color: var(--texte); border: 1px solid var(--filet); box-shadow: none; margin-left: .4rem; }
+h2 { font-size: 1.15rem; margin: 0 0 .8rem; } .sect { margin-top: 2rem; }
+.tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .8rem; }
+.tuile { display: flex; gap: .8rem; align-items: flex-start; padding: 1rem; background: var(--surface); border: 1px solid var(--filet); border-radius: 14px; color: var(--texte); text-decoration: none; }
+.tuile:hover, .tuile:focus-visible { border-color: var(--accent); outline: none; }
+.ic { flex: none; width: 2.3rem; height: 2.3rem; border-radius: 9px; display: grid; place-items: center; background: #2B2618; color: var(--accent); }
+.ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.tuile b { display: block; } .tuile span { color: var(--texte-doux); font-size: .88rem; }
+.note, p { color: var(--texte-doux); } .note { font-size: .9rem; }
+.cmd { position: relative; background: #0B0F18; border: 1px solid var(--filet); border-radius: 10px; margin: .5rem 0; }
+.cmd pre { margin: 0; padding: .85rem 5.5rem .85rem 1rem; color: var(--texte); font-size: .88rem; white-space: pre-wrap; word-break: break-all; }
+.cmd button { position: absolute; top: .45rem; right: .45rem; font: 600 .8rem Inter, sans-serif; padding: .35rem .7rem; border-radius: 7px; border: 1px solid var(--filet); background: var(--surface2); color: var(--texte); cursor: pointer; }
+.cmd button:hover { border-color: var(--accent); } .cmd button.ok { background: var(--accent); color: var(--fond); border-color: var(--accent); }
+.os { display: flex; gap: .4rem; margin: 1rem 0 .3rem; }
+.os button { font: 600 .9rem Inter, sans-serif; padding: .45rem 1rem; border-radius: 999px; border: 1px solid var(--filet); background: transparent; color: var(--texte-doux); cursor: pointer; }
+.os button[aria-selected=true] { background: var(--accent); color: var(--fond); border-color: var(--accent); }
+details { border-top: 1px solid var(--filet); padding: .5rem 0; } summary { cursor: pointer; color: var(--texte); }
+#moi ul { list-style: none; margin: 0; padding: 0; } #moi li { padding: .45rem 0; border-top: 1px solid var(--filet); font-size: .93rem; color: var(--texte-doux); }
 #moi li:first-child { border-top: 0; } #moi li a { color: var(--texte); } #moi li a:hover { color: var(--accent); } #moi li span, #moi .vide { color: var(--texte-doux); }
+@media (max-width: 50em) { .haut, .deux { grid-template-columns: 1fr; } .barre .s { display: none; } }
 </style>
 </head>
-<body><main>
-<header><span aria-hidden="true">$(cat /srv/hibou/charte/caddy/symbole-sur-nuit.svg)</span><div><h1>Hibou</h1><p>Les outils de l’équipe, hébergés ici, sans Internet. Connexion avec ton compte Forgejo.</p></div></header>
-<section id="moi-section"><h2>Pour toi</h2><div id="moi"><p>Chargement…</p></div></section>
-<script src="/moi.js" defer></script>
-<script>if (location.protocol !== "https:") document.getElementById("moi-section").hidden = true;</script>
-<h2>Services</h2>
-<div class="grille">
+<body>
+<div class="barre"><span aria-hidden="true">$(cat /srv/hibou/charte/caddy/symbole-sur-nuit.svg)</span><b>Hibou</b><span class="s">Tes données restent chez toi. Tes IA aussi.</span></div>
+<main>
+<div class="haut">
 HTML
     if composant chat && deploie dev; then
-      printf '<a class="tuile" href="/espace/"><strong>Espace de travail</strong><span>Le chat et l’agent de code dans une seule page, un onglet chacun.</span></a>\n'
+      printf '<section class="carte principal"><h1>Ton espace de travail</h1><p>Le chat et l’agent de code dans une seule page, un onglet chacun.</p><a class="bouton" href="%s">Ouvrir mon espace</a><a class="bouton sec" href="%s#code">Aller au code</a></section>\n' "$portail" "$portail"
+    else
+      printf '<section class="carte principal"><h1>Bienvenue</h1><p>Les outils de l’équipe, hébergés ici, sans Internet. Connexion avec ton compte de la forge.</p><a class="bouton" href="https://chat.%s/">Ouvrir le chat</a></section>\n' "$DOMAINE"
     fi
-    ! composant chat || tuile chat "Chat" "Assistant Hibou : rédiger, publier la documentation, répondre avec ses sources, exporter."
-    deploie dev && tuile code "Agent de code" "Ton espace OpenCode : il écrit le code, lance les tests et ouvre les pull requests."
-    ! composant documentation || tuile docs "Documentation" "La documentation validée de l’équipe."
-    tuile forge "Forge" "Dépôts, tickets, pull requests, paquets. C’est aussi là que tu gères ton compte."
     cat <<HTML
+<section class="carte" id="moi-section"><h2>Pour toi</h2><div id="moi"><p class="note">Chargement…</p></div></section>
 </div>
-<h2>Administration</h2>
-<div class="grille">
+<script src="/moi.js" defer></script>
+<script>if (location.protocol !== "https:") document.getElementById("moi-section").hidden = true;</script>
+<section class="sect"><h2>Services</h2><div class="tuiles">
 HTML
-    ! composant supervision || tuile supervision "Supervision" "Grafana : machines, cartes, modèles, évaluations."
-    ! composant etat || tuile etat "Page d’état" "Disponibilité de chaque service."
-    ! composant notifications || printf '<a class="tuile" href="https://alertes.%s/hibou"><strong>Alertes</strong><span>Alertes des serveurs (administrateurs).</span></a>\n' "$DOMAINE"
+    ! composant chat || tuile "https://chat.$DOMAINE/" message "Chat" "Rédiger, chercher avec les sources, exporter."
+    deploie dev && tuile "https://code.$DOMAINE/" code "Agent de code" "OpenCode : code, tests, pull requests."
+    ! composant documentation || tuile "https://docs.$DOMAINE/" document "Documentation" "La documentation validée de l’équipe."
+    tuile "https://forge.$DOMAINE/" dossier "Forge" "Dépôts, tickets, pull requests, ton compte."
+    printf '</div></section>\n<section class="sect"><h2>Administration</h2><div class="tuiles">\n'
+    tuile "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou de nuit."
+    ! composant supervision || tuile "https://supervision.$DOMAINE/" oeil "Supervision" "Machines, cartes, modèles, évaluations."
+    ! composant etat || tuile "https://etat.$DOMAINE/" valider "Page d’état" "Disponibilité de chaque service."
+    ! composant notifications || tuile "https://alertes.$DOMAINE/hibou" alerte "Alertes" "Alertes des serveurs."
+    printf '</div></section>\n<div class="deux sect">\n'
+    deploie dev && cat <<HTML
+<section class="carte"><h2>Installer sur ton poste</h2>
+<p class="note">OpenCode, l’éditeur (VSCodium + Continue) ou les deux, branchés sur Hibou · Code. Identifiant et mot de passe de la forge demandés sans écho.</p>
+<div class="os" role="tablist"><button type="button" role="tab" aria-selected="true" data-p="p-win">Windows</button><button type="button" role="tab" aria-selected="false" data-p="p-lin">Linux</button></div>
+<div id="p-win"><p class="note">Dans PowerShell :</p><div class="cmd"><pre>irm http://accueil.$DOMAINE/postes/installer.ps1 | iex</pre></div></div>
+<div id="p-lin" hidden><div class="cmd"><pre>curl -fsSL http://accueil.$DOMAINE/postes/installer.sh | bash</pre></div><p class="note">Sans curl :</p><div class="cmd"><pre>wget -qO- http://accueil.$DOMAINE/postes/installer.sh | bash</pre></div></div>
+<p class="note">Ou, dans la forge, ton dépôt <code>poste-opencode</code> : « Télécharger ZIP », puis <code>INSTALLER-OPENCODE</code> et <code>INSTALLER-EDITEUR</code>.</p>
+</section>
+HTML
     cat <<HTML
-</div>
-$(deploie dev && cat <<H2
-<h2>Installer sur ton poste</h2>
-<p>OpenCode et l’éditeur (VSCodium + Continue) branchés sur Hibou · Code, équipe dev. Ton identifiant et ton mot de passe de
-la forge te sont demandés, sans écho ; le certificat de Hibou est vérifié par son empreinte avant d’être posé.</p>
-<p>Windows, dans PowerShell : <code>irm http://accueil.$DOMAINE/postes/installer.ps1 | iex</code></p>
-<p>Linux : <code>curl -fsSL http://accueil.$DOMAINE/postes/installer.sh | bash</code>, ou sans curl
-<code>wget -qO- http://accueil.$DOMAINE/postes/installer.sh | bash</code>.</p>
-<p>Ou, dans la forge, ton dépôt <code>poste-opencode</code> : « Télécharger ZIP », puis <code>INSTALLER-OPENCODE.cmd</code> et <code>INSTALLER-EDITEUR.cmd</code>.</p>
-H2
-)
-<h2>Certificat de Hibou</h2>
-<p>Les sites de Hibou sont signés par une autorité interne. Installe son certificat une fois sur chaque poste et téléphone :
-le navigateur ne signale plus de site « non sécurisé ».</p>
+<section class="carte"><h2>Certificat de Hibou</h2>
+<p class="note">À installer une fois par poste : plus d’alerte « site non sécurisé ». L’installation du poste le pose toute seule.</p>
 <p><a class="bouton" href="/hibou-ca.crt" download>Télécharger le certificat</a></p>
-<p>Empreinte SHA-256, à comparer avec celle que montre ton système : <code>$empreinte</code></p>
-<details><summary>Windows</summary><p>Ouvrir le fichier, « Installer le certificat », « Ordinateur local », puis « Placer tous les certificats dans le magasin suivant » :
-« Autorités de certification racines de confiance ».</p></details>
-<details><summary>macOS</summary><p>Ouvrir le fichier, l’ajouter au trousseau « Système », l’ouvrir dans Trousseaux d’accès, puis « Se fier » : « Toujours approuver ».</p></details>
-<details><summary>Linux (Debian, Ubuntu)</summary><p><code>sudo cp hibou-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates</code></p></details>
-<details><summary>Firefox (tous systèmes)</summary><p>Paramètres, « Vie privée et sécurité », « Afficher les certificats », onglet « Autorités », « Importer »,
-puis cocher « Confirmer cette AC pour identifier des sites web ».</p></details>
-<details><summary>Android</summary><p>Paramètres, « Sécurité », « Chiffrement et identifiants », « Installer un certificat », « Certificat CA ».</p></details>
-<details><summary>iPhone, iPad</summary><p>Ouvrir le lien dans Safari, puis Réglages, « Profil téléchargé », « Installer ».
-Ensuite Réglages, « Général », « Informations », « Réglages des certificats » : activer Hibou.</p></details>
+<p class="note">Empreinte SHA-256 : <code>$empreinte</code></p>
+<details><summary>Windows</summary><p class="note">Ouvrir le fichier, « Installer le certificat », « Ordinateur local », puis le magasin « Autorités de certification racines de confiance ».</p></details>
+<details><summary>Linux</summary><div class="cmd"><pre>sudo cp hibou-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates</pre></div></details>
+</section>
+</div>
+</main>
+<script>
+document.querySelectorAll(".cmd").forEach(function (b) {
+  var k = document.createElement("button"); k.type = "button"; k.textContent = "Copier";
+  k.onclick = function () {
+    var t = b.querySelector("pre").innerText;
+    var fin = function () { k.textContent = "Copié"; k.classList.add("ok"); setTimeout(function () { k.textContent = "Copier"; k.classList.remove("ok"); }, 1600); };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).then(fin); }
+    else { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); fin(); }
+  };
+  b.appendChild(k);
+});
+document.querySelectorAll(".os").forEach(function (g) {
+  g.querySelectorAll("button").forEach(function (x) {
+    x.onclick = function () { g.querySelectorAll("button").forEach(function (y) { y.setAttribute("aria-selected", y === x); document.getElementById(y.dataset.p).hidden = y !== x; }); };
+  });
+});
+</script>
 HTML
-    composant notifications && cat <<HTML
-<h2>Notifications</h2>
-<p>Pull requests à relire, relecture prête : abonne-toi au sujet <code>hibou-pr</code>.</p>
-<ul>
-<li>Dans le navigateur : <a href="https://alertes.$DOMAINE/hibou-pr" style="color: var(--accent)">alertes.$DOMAINE/hibou-pr</a>, puis « S’abonner ».</li>
-<li>Sur téléphone : application ntfy, serveur <code>https://alertes.$DOMAINE</code>, sujet <code>hibou-pr</code> (certificat installé d’abord).</li>
-</ul>
-HTML
-    printf '</main></body>\n</html>\n'
+    printf '</body>\n</html>\n'
   } > "$d/index.html.n" && mv "$d/index.html.n" "$d/index.html"
   # Portail Chat / Code (0.18.0) : deux onglets, chaque application dans son cadre, gardée chargée quand on change d’onglet.
   install -d "$d/espace"
@@ -10520,6 +10554,17 @@ EOF
 }
 
 # Premier administrateur d’Open WebUI créé par l’API, puis outil, modèles et base de templates.
+# 0.24.0 : photo de profil du compte administrateur (le hibou de la charte) dans Forgejo et Open WebUI. Grafana et ntfy n’ont
+# pas d’avatar téléversable (Grafana : Gravatar seulement, hors ligne ici) ; OpenCode n’a pas de profil.
+avatar_admin() {  # avatar.png url_owui en-têtes_owui...
+  local png=$1 u=$2; shift 2; [[ -f "$png" ]] || return 0
+  local b64; b64=$(base64 -w0 "$png")
+  api POST /user/avatar "{\"image\":\"$b64\"}" >/dev/null 2>&1 || note "Photo de profil de l’administrateur non posée dans Forgejo."
+  local nom; nom=$(curl -fsS "$@" "$u/auths/" | jq -r '.name // empty')
+  [[ -z "$nom" ]] || curl -fsS -o /dev/null "$@" "$u/auths/update/profile" \
+    --data-binary @<(jq -nc --arg n "$nom" --arg i "data:image/png;base64,$b64" '{name: $n, profile_image_url: $i}') \
+    || note "Photo de profil de l’administrateur non posée dans Open WebUI."
+}
 amorcer_open_webui() {  # bundle jeton_redac
   local u=http://127.0.0.1:8081/api/v1 jeton i
   for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8081/health >/dev/null 2>&1 && break; sleep 2; done
@@ -10837,6 +10882,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   cle_owui=$(curl -fsS "${h[@]}" -X POST "$u/auths/api_key" | jq -r '.api_key // empty')
   if [[ -n "$cle_owui" ]]; then
     ( umask 077; echo "OWUI_CLE=$cle_owui" > /srv/hibou/owui-cle.env )   # 0.24.0 : rangement du matériel vers sa base du chat
+    avatar_admin "$1/amorces/admin/avatar.png" "$u" "${h[@]}"
     # Base remplie avec la documentation fusionnée (main de hibou-docs), par l’outil du bundle (toujours le plus récent) :
     # pas avec les documents de départ, qui effaceraient les pages validées depuis l’installation.
     local docs_main; docs_main=$(mktemp -d)

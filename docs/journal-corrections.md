@@ -2532,6 +2532,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   serveur dev pas encore au courant, injoignable) et la possibilité de la coller.
 - Preuve : `bash -n` et `./hibou autotest`. Non essayé : PowerShell (pas de Windows ni de `pwsh` à l’essai) et
   l’installateur Linux de bout en bout ; à vérifier sur un vrai poste avant la publication.
+  Validé le 15/12/2026 sur un PC Windows réel : installation en une commande (`irm … | iex`), OpenCode et éditeur (VSCodium + Continue) fonctionnent.
 
 ### N129 — Clés personnelles visibles dans la page d’administration
 - Demande : retrouver la clé d’API d’une personne sans passer par l’hôte (`/root/hibou-acces.txt` sur forge).

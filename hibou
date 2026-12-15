@@ -6182,7 +6182,7 @@ HTML
 <p class="note">OpenCode, l’éditeur (VSCodium + Continue) ou les deux, branchés sur Hibou · Code. Identifiant et mot de passe de la forge demandés sans écho.</p>
 <div class="os" role="tablist"><button type="button" role="tab" aria-selected="true" data-p="p-win">Windows</button><button type="button" role="tab" aria-selected="false" data-p="p-lin">Linux</button></div>
 <div id="p-win"><p class="note">Dans PowerShell :</p><div class="cmd"><pre>irm http://accueil.$DOMAINE/postes/installer.ps1 | iex</pre></div></div>
-<div id="p-lin" hidden><div class="cmd"><pre>curl -fsSL http://accueil.$DOMAINE/postes/installer.sh | bash</pre></div><p class="note">Sans curl :</p><div class="cmd"><pre>wget -qO- http://accueil.$DOMAINE/postes/installer.sh | bash</pre></div></div>
+<div id="p-lin" hidden><div class="cmd"><pre>(curl -fsSL http://accueil.$DOMAINE/postes/installer.sh || wget -qO- http://accueil.$DOMAINE/postes/installer.sh) | bash</pre></div></div>
 <p class="note">Ou, dans la forge, ton dépôt <code>poste-opencode</code> : « Télécharger ZIP », puis <code>INSTALLER-OPENCODE</code> et <code>INSTALLER-EDITEUR</code>.</p>
 </section>
 HTML
@@ -7906,7 +7906,7 @@ Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue
 PS
   sed -e "s/@DOMAINE@/$DOMAINE/g" -e "s/@EMPREINTE@/$emp/g" > "$1/installer.sh" <<'SH'
 #!/bin/bash
-# Hibou : installation du poste (OpenCode, éditeur). Lancer :  curl -fsSL http://accueil.@DOMAINE@/postes/installer.sh | bash
+# Hibou : installation du poste (OpenCode, éditeur). Lancer :  (curl -fsSL http://accueil.@DOMAINE@/postes/installer.sh || wget -qO- http://accueil.@DOMAINE@/postes/installer.sh) | bash
 # (ou wget -qO- … | bash). Bash et coreutils seulement (+ tar, gzip) : pas d’openssl, python, jq, unzip, git ni sudo.
 set -eu
 echo "Hibou · Tes données restent chez toi. Tes IA aussi."
@@ -8566,7 +8566,7 @@ OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à 
 les deux) :
 
 - Windows, dans PowerShell : \`irm http://accueil.$DOMAINE/postes/installer.ps1 | iex\`
-- Linux : \`curl -fsSL http://accueil.$DOMAINE/postes/installer.sh | bash\` (sans curl : \`wget -qO- http://accueil.$DOMAINE/postes/installer.sh | bash\`)
+- Linux (curl ou wget, ce qui est présent) : \`(curl -fsSL http://accueil.$DOMAINE/postes/installer.sh || wget -qO- http://accueil.$DOMAINE/postes/installer.sh) | bash\`
 
 L’amorce vérifie l’empreinte du certificat de Hibou (affichée aussi sur la page d’accueil) avant de le poser.
 

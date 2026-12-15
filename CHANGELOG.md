@@ -21,6 +21,10 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   journalisé (N129) ; l’hôte prend le nouveau code sans redémarrage (N132).
 - **Hibou de nuit** : étiquette en double, port par défaut, retour arrière d’une description vide (N130, N131).
 - **Chat** : l’en-tête YAML d’une procédure s’affiche en bloc et non plus en gros titres (N133).
+- **Poste** : OpenCode et l’éditeur s’installent séparément (`installer-editeur-windows.cmd`, `installer-editeur-linux.sh`) ;
+  Continue s’affiche « Hibou · Code », répond sans réflexion et sa complétion marche sur les cartes de 8 Go (N136) ;
+  `/remote` sous Windows (N137).
+- **OpenCode page web** : un dossier `workspace` pour chaque personne, ouvert par défaut, gardé aux mises à jour.
 - **CI** : les PR « mise à jour des outils » ne sont plus annulées par le redémarrage du runner pendant la mise à jour (N134).
 - **Captures** : « Pour toi » n’est plus montré deux fois (même capture que l’accueil), sur le site et dans le manuel.
 - **README et site** : la première image est l’animation du chat (GIF, animé sur GitHub).

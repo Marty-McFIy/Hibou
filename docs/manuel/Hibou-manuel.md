@@ -707,11 +707,12 @@ test qui passe et la CI : `python`, `node`, `go`, `java` (Maven, JUnit 5), `java
 Gradle par le registre Maven, Cargo par le registre Cargo (crates listées dans `miroir.d/cargo-crates.txt` à la
 préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` de l’image est déjà réglée sur le miroir.
 
-**Dans ton éditeur.** L’installateur de ton dépôt `poste-opencode` te laisse un éditeur prêt à l’emploi, sans Internet :
-si VS Code est absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet),
+**Dans ton éditeur.** L’installateur d’éditeur de ton dépôt `poste-opencode` (`installer-editeur-windows.cmd` ou
+`installer-editeur-linux.sh`, à part de celui d’OpenCode) te laisse un éditeur prêt à l’emploi, sans Internet : si VS Code est absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet),
 puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
 en ligne. Continue est aussi ajouté aux IDE JetBrains installés. Dans le terminal, `/remote` reprend la conversation en
-cours dans la page web de ton espace, sur le même dépôt.
+cours dans la page web de ton espace, sur le même dépôt, ou dans ton dossier `workspace`, celui que la page web ouvre par
+défaut.
 
 ![VSCodium installé par poste-opencode : Continue propose le corps d’une fonction avec Hibou · Code](../captures/0.24.0/poste-vscodium.png)
 

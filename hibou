@@ -5920,6 +5920,7 @@ Tu travailles pour Hibou, une IA locale et hors ligne. Rien ne sort de ce résea
 ## Travail
 - Lis un fichier avant de le modifier. Propose le plus petit changement qui règle le problème.
 - Montre les commandes que tu lances. Ne supprime rien sans qu'on te le demande.
+- Un test échoue : corrige le code, jamais le test. Ne supprime, ne désactive et n'assouplis aucun test pour passer au vert ; si un test te semble faux, dis-le et demande.
 - Dans un projet existant, garde son style, ses outils et ses conventions.
 - Quand tu n'es pas sûr, pose une seule question précise.
 
@@ -7247,8 +7248,9 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     vision=false; [[ "$motifs" == *mmproj* ]] && vision=true
     # Sans limite déclarée, OpenCode suppose un contexte inconnu et compacte trop tard ou trop tôt.
     # Sortie réservée : un quart du contexte au plus. Égale au contexte, OpenCode croit la fenêtre pleine et compacte à chaque tour.
-    modeles=$(jq -c --arg a "$alias" --argjson c "$ctx" --argjson o $(( ctx >= 131072 ? 32768 : ctx / 4 )) --argjson v "$vision" \
-      '. + {($a): {name: $a, tool_call: true, attachment: $v, modalities: {input: (["text"] + (if $v then ["image"] else [] end)), output: ["text"]},
+    # Nom affiché dans OpenCode : celui du chat (« Hibou · Code »), l’alias technique seulement pour un second modèle.
+    modeles=$(jq -c --arg a "$alias" --arg p "$PRINCIPAL" --argjson c "$ctx" --argjson o $(( ctx >= 131072 ? 32768 : ctx / 4 )) --argjson v "$vision" \
+      '. + {($a): {name: (if $a == $p then "Hibou · Code" else "Hibou · Code · " + $a end), tool_call: true, attachment: $v, modalities: {input: (["text"] + (if $v then ["image"] else [] end)), output: ["text"]},
                    limit: {context: $c, output: $o}}}' <<< "$modeles")
   done
   # Refus immédiats : sans Internet ni droits root, ces commandes ne mènent nulle part et un petit modèle y perd des dizaines de tours.

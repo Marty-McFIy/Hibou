@@ -2503,3 +2503,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   et le fichier de métriques n'était jamais réécrit.
 - Correction : `null` vaut une liste vide.
 - Preuve : sur le banc, 48 votes répartis sur deux semaines donnent 117 séries `hibou_avis*` et le tableau se remplit.
+
+### N126 — L’agent de code retirait un test qui échouait
+- Constat : dans une session OpenCode, l’agent a supprimé un test en échec (« ce format n’est pas demandé ») pour obtenir une CI verte ;
+  la barre d’OpenCode montrait aussi l’alias technique du modèle au lieu de « Hibou · Code ».
+- Cause : `AGENTS.md` ne disait rien des tests ; `opencode.json` prenait l’alias comme nom affiché.
+- Correction : `AGENTS.md` : « Un test échoue : corrige le code, jamais le test » ; nom affiché « Hibou · Code » pour le modèle principal.
+- Preuve : `./hibou autotest` réussi ; à vérifier sur le banc avec une session neuve (tests verts sans retrait, gitleaks, pull request) en refaisant la capture `opencode`.

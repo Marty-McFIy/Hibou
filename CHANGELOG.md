@@ -7,6 +7,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Refonte du dépôt et du site** : README épuré, page d’accueil du site en vitrine (installation en trois étapes, mode sombre automatique), schéma d’architecture redessiné en SVG.
 - **Captures** refaites en 3200 × 2000 (PNG sans perte), anciennes captures retirées : le code est montré avec « Hibou · Code », schéma du fonctionnement de Hibou, avis 👍/👎 dans la supervision qualité, animation de démonstration et recherche du site de documentation refaites ; captures sur téléphone retirées.
 - **Chat** : les étapes de recherche s’affichent en français (« Documentation consultée », N124) ; la supervision qualité ne s’arrête plus sur une réponse sans sources (N125).
+- **Agent de code** : consigne « corrige le code, jamais le test » ; OpenCode affiche « Hibou · Code » (N126).
 - **CI** : les contrôles tournent aussi sur les branches de version (N123).
 
 ## 0.22.0 — 14/12/2026

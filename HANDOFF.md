@@ -2,6 +2,20 @@
 
 _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (à jour de `main`)._
 
+## 0.23.0 : état au 15/12/2026, 01 h
+
+Branche `developpement-0.23.0`, poussée, CI verte. Fait : refonte du README et du site, captures 3200 × 2000 refaites,
+N123 à N126. Rien n'est fusionné ni publié.
+
+À faire, dans l'ordre :
+1. Réécrire l'historique de `developpement-0.23.0` (accord de Jérémy du 14/12) pour en retirer les anciennes captures
+   de supervision qui montraient des détails de l'installation d'essai ; sauvegarde locale de la branche d'abord,
+   `--force-with-lease`, branche de version seulement (jamais `main` ni les tags), puis vérification sur les blobs.
+2. Refaire `opencode.png` après mise à jour : session neuve où l'agent écrit le code, passe les tests sans en retirer,
+   lance gitleaks et ouvre la pull request ; modèle « Hibou · Code » ; onglet Contexte à droite sur 1/4 (preuve de N126).
+3. Note de version, PDF du manuel, CI verte, puis publication sur message écrit de Jérémy.
+4. Ensuite : Hibou de nuit, puis #70 palier 3 (Code Mode et actions typées) sur sa propre branche.
+
 ## 0.20.0 : décision #62 (13/12/2026)
 
 Jérémy : « Je veux pouvoir tout faire depuis la page d'administration ». Retenu : page sur forge (connexion unique,

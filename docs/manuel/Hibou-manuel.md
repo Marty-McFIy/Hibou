@@ -1,8 +1,8 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.22.0"
-date: "13/12/2026"
+version: "0.23.0"
+date: "15/12/2026"
 ---
 
 # 1. Vue d’ensemble
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.22.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.23.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.22.0.tar.gz.sha256
-tar xzf hibou-0.22.0.tar.gz && cd hibou-0.22.0
+sha256sum -c hibou-0.23.0.tar.gz.sha256
+tar xzf hibou-0.23.0.tar.gz && cd hibou-0.23.0
 ./hibou autotest
 ```
 
@@ -231,14 +231,14 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
 
-![Page d’accueil : services, certificat de l’autorité interne, notifications](../captures/0.10.0/accueil.png)
+![Page d’accueil : services, certificat de l’autorité interne, notifications](../captures/0.23.0/accueil.png)
 
 **Pour toi.** En HTTPS, une fois connecté (bouton « Se connecter »), le haut de la page d’accueil montre tes tickets ouverts
 (assignés ou créés), les pull requests qui attendent ta relecture et tes derniers documents publiés depuis le chat (en relecture,
 publié ou refermé). C’est lu dans Forgejo au moment où tu ouvres la page, avec tes propres droits : rien n’est stocké, et la
 page ne reçoit jamais ton jeton (le serveur ne laisse passer que ces trois lectures).
 
-![« Pour toi » : tes tickets, tes PR à relire, tes derniers documents](../captures/0.15.0/accueil-pour-toi.png)
+![« Pour toi » : tes tickets, tes PR à relire, tes derniers documents](../captures/0.23.0/accueil-pour-toi.png)
 
 # 5. Contrôler
 
@@ -389,7 +389,7 @@ sur **chaque** hôte qui porte une VM de Hibou :
 
 Une mise à jour dont l’hôte n’a pas la page activée reste « en attente » dans l’historique.
 
-![Page d’administration : actions et historique avec leurs comptes rendus](../captures/0.22.0/admin.png)
+![Page d’administration : actions et historique avec leurs comptes rendus](../captures/0.23.0/admin.png)
 
 ## File de priorité
 
@@ -406,7 +406,7 @@ Les chapitres 7 à 9 montrent le travail quotidien : le chat, la publication de 
 Ouvre `https://chat.<domaine>` et connecte-toi avec Forgejo. Le modèle proposé d’office est **Hibou** : c’est lui qu’il
 te faut presque toujours.
 
-![Accueil du chat : l’assistant « Hibou », choisi d’office](../captures/0.11.1/chat-accueil.png)
+![Accueil du chat : l’assistant « Hibou », choisi d’office](../captures/0.23.0/chat-accueil.png)
 
 ## Les modèles Hibou
 
@@ -415,7 +415,7 @@ te faut presque toujours.
 | **Hibou** | tout le travail de documentation : questions sur la documentation validée et sur la base sécurité, rédaction d’un document selon son gabarit, lecture des fichiers joints, publication, documentation d’un dépôt de code (« documente le dépôt X », chapitre 8) |
 | **Hibou · Code** | le modèle de dev, pour une question de code dans le chat (l’agent de code a son propre site, chapitre 9) |
 
-![Le sélecteur du chat : Hibou et Hibou · Code](../captures/0.11.0/chat-modeles.png)
+![Le sélecteur du chat : Hibou et Hibou · Code](../captures/0.23.0/chat-modeles.png)
 
 Les modèles spécialisés des versions 0.9 (un par type de document, « Documentation interne », « Sécurité », « Import d’un
 document ») restent installés mais masqués : un administrateur peut les rendre visibles dans l’espace de travail d’Open WebUI.
@@ -429,14 +429,14 @@ Pose ta question : Hibou cherche dans les pages validées de `hibou-docs` et, si
 de l’ANSSI, du CERT-FR, de la CNIL, du NIST, de l’OWASP, les textes européens et tes textes de référence. Chaque réponse indique ses sources. Si la documentation ne couvre pas la question, il le
 dit et propose d’écrire la page manquante.
 
-![Réponse sourcée sur une procédure validée, boutons d’export et suites proposées](../captures/0.10.0/chat-documentation.png)
+![Réponse sourcée sur une procédure validée, boutons d’export et suites proposées](../captures/0.23.0/chat-sources.png)
 
-![Réponse appuyée sur les guides de l’ANSSI](../captures/0.11.0/chat-securite.png)
+![Réponse appuyée sur les guides de l’ANSSI](../captures/0.23.0/chat-securite.png)
 
 Quand la réponse s’appuie sur la documentation, une ligne **« Sources : »** termine la réponse avec un lien vers chaque
 section utilisée (« Mettre à jour Hibou › Retour arrière ») : un clic ouvre la page du site à cette section.
 
-![Réponse sourcée : lien direct vers la section utilisée](../captures/0.14.0/chat-sources.png)
+![Réponse sourcée : lien direct vers la section utilisée](../captures/0.23.0/chat-sources.png)
 
 ## Code et tickets
 
@@ -445,14 +445,14 @@ Demande où se trouve quelque chose dans le code, quel projet fait quoi, ou s’
 dans la branche principale de tous les dépôts et dans les tickets de Forgejo, et répond avec des liens directs vers le fichier
 (à la bonne ligne) et vers les tickets. La recherche ne fait que lire ; la documentation reste dans sa propre base.
 
-![Question sur le code : Hibou donne le dépôt, le fichier et le lien](../captures/0.13.0/chat-recherche-code.png)
+![Question sur le code : Hibou donne le dépôt, le fichier et le lien](../captures/0.23.0/chat-recherche-code.png)
 
 ## Tes propres fichiers
 
 Dans **Espace de travail → Connaissances**, le bouton **Créer** ouvre une base à toi : dépose-y tes fichiers (PDF, Word,
 notes). Elle n’est visible que de toi. Dans le chat, tape `#` puis son nom pour que Hibou réponde à partir de ces fichiers.
 
-![Les connaissances d’une personne : ses notes, à côté des bases communes en lecture seule](../captures/0.19.0/chat-connaissances.png)
+![Les connaissances d’une personne : ses notes, à côté des bases communes en lecture seule](../captures/0.23.0/chat-connaissances.png)
 
 ## Rédiger et exporter
 
@@ -485,12 +485,12 @@ PowerPoint, logo, polices) : l’export en reprend les couleurs, les polices et 
 propose ensuite dans `hibou-chartes` (une pull request à relire et fusionner) ; ajoute `defaut: true` pour qu’elle
 s’applique d’office à tous les exports.
 
-![Procédure rédigée sur son gabarit : boutons PDF, Word, PowerPoint et Excel sous la réponse](../captures/0.10.0/chat-procedure-boutons.png)
+![Procédure rédigée sur son gabarit : boutons PDF, Word, PowerPoint et Excel sous la réponse](../captures/0.23.0/chat-procedure.png)
 
 Tu as ton propre gabarit (compte rendu, fiche maison) ? Colle-le dans la demande avec les faits : Hibou suit tes titres,
 dans l’ordre, et remplit tes tableaux. Ce qui manque est marqué « À compléter : ».
 
-![Compte rendu d’incident rédigé sur un gabarit fourni dans la demande](../captures/0.11.1/chat-gabarit.png)
+![Compte rendu d’incident rédigé sur un gabarit fourni dans la demande](../captures/0.23.0/chat-gabarit.png)
 
 Tu peux aussi joindre des fichiers de toute extension (200 Mo au plus) : Word, Excel, PowerPoint, PDF, et tout fichier texte (journaux `.log`, configurations `.conf`, `.yaml`, `.ini`, scripts `.ps1`, `.sh`, `.sql`, fichiers sans extension…), lus comme du texte. Un fichier binaire que Hibou ne sait pas lire (exécutable, base de données…) n'est pas transmis : il te le dit et propose une autre forme. Un PDF scanné (pages en image) est
 passé à la reconnaissance de caractères. Dans un tableur, une référence qui ressemble à un nombre en notation scientifique (« 12E345 »)
@@ -526,7 +526,7 @@ Deux boutons de plus sous chaque réponse :
 | **Relire** | contrôle le document rédigé : sections du gabarit, consignes restées, « À compléter », en-tête ; puis avis du modèle (résumé, points bloquants, importants, mineurs). L’avis s’ajoute sous la réponse dans un bloc replié « Relecture : prêt à publier », « quelques points à revoir » ou « à corriger avant publication ». Il est consultatif et n’est pas publié. |
 | **Traduire** | traduit la réponse en anglais (ou en français si elle est en anglais) dans un bloc replié sous la réponse. Les commandes, le code, les adresses et l’en-tête du document restent tels quels. Un nouveau clic remplace la traduction. |
 
-![Traduction anglaise ajoutée sous une procédure : commandes et en-tête gardés](../captures/0.14.0/chat-traduire.png)
+![Traduction anglaise ajoutée sous une procédure : commandes et en-tête gardés](../captures/0.23.0/chat-traduire.png)
 
 ## Schémas et images
 
@@ -538,7 +538,7 @@ Tu as déjà un **schéma draw.io** (`.drawio`, `.drawio.xml`, `.dio`) ? Joins-l
 conteneurs, liens et leurs libellés), la redessine en Mermaid et rédige le document d’architecture sur son gabarit, sans
 rien inventer (« À compléter : » pour le reste). Attends que le fichier soit chargé avant d’envoyer ta demande.
 
-![Schéma d’architecture dessiné dans le chat à partir d’une description](../captures/0.11.0/chat-schema.png)
+![Schéma d’architecture dessiné dans le chat à partir d’une description](../captures/0.23.0/chat-schema.png)
 
 La **génération d’images** (illustrations, photos) n’est pas installée par défaut. C’est une option du menu de
 préparation (ComfyUI), qui demande une carte graphique à elle seule : une carte de 8 Go ou plus pour SDXL en
@@ -562,9 +562,7 @@ restent tels quels. Chacun peut couper ce résumé dans ses réglages.
 
 ## Sur téléphone
 
-Le chat s’adapte aux petits écrans.
-
-![Le chat sur un téléphone](../captures/0.11.0/chat-telephone.png){.etroite}
+Le chat s’adapte aux petits écrans : la barre latérale se replie et la zone de saisie reste en bas.
 
 # 8. Publier la documentation
 
@@ -579,9 +577,9 @@ La documentation suit le même chemin qu’un code : brouillon, pull request, co
 5. Le site `docs.<domaine>` est reconstruit et la base du chat resynchronisée : Hibou répond
    désormais avec cette page comme source.
 
-![Pull request ouverte depuis le chat, avec l’avis du relecteur](../captures/0.9.14/forge-pull-request.png)
+![Pull request ouverte depuis le chat, avec l’avis du relecteur](../captures/0.23.0/forge-pull-request.png)
 
-![Le document proposé, dans l’onglet « Fichiers modifiés »](../captures/0.9.14/forge-pull-request-fichiers.png)
+![Le document proposé, dans l’onglet « Fichiers modifiés »](../captures/0.23.0/forge-pull-request-fichiers.png)
 
 > Le relecteur est **consultatif** : avec un petit modèle, certains points sont discutables. La décision reste humaine.
 
@@ -624,7 +622,7 @@ ligne), n’est lisible que par les membres de ces équipes et par les administr
 autres, la recherche du site ne leur propose pas la page, elle n’est pas copiée sur le partage hors ligne, et le chat ne
 s’en sert que pour les membres (une base de connaissances par équipe, « Hibou · Documentation · rh »).
 
-![Page réservée à l’équipe rh, vue par un de ses membres](../captures/0.19.0/docs-page-reservee.png)
+![Page réservée à l’équipe rh, vue par un de ses membres](../captures/0.23.0/docs-page-reservee.png)
 
 ### Gabarits
 
@@ -653,20 +651,20 @@ Le dossier `site` s’ouvre sans serveur (`site/index.html`, recherche comprise)
 consulter les procédures même quand forge est arrêté. Le dossier `markdown` contient les sources. La copie est refaite à
 chaque publication. SMB3 seulement, réseaux privés seulement (`HIBOU_PARTAGE_RESEAUX` pour restreindre).
 
-![Copie hors ligne ouverte depuis le partage, réseau coupé : la recherche marche](../captures/0.14.0/partage-hors-ligne.png)
+![La recherche dans le site de documentation](../captures/0.23.0/docs-recherche.png)
 
-![Les dépôts de l’organisation Hibou dans Forgejo](../captures/0.9.14/forge-organisation.png)
+![Les dépôts de l’organisation Hibou dans Forgejo](../captures/0.23.0/forge-organisation.png)
 
-![Une page publiée sur le site de documentation](../captures/0.9.14/docs-page.png)
+![Une page publiée sur le site de documentation](../captures/0.23.0/docs-page.png)
 
 # 9. Développer avec l’agent
 
 Ouvre `https://accueil.<domaine>/espace/` : une seule page, deux onglets **Chat** et **Code**, une seule connexion Forgejo.
 L’onglet Code (équipe `dev`) est **ta** instance OpenCode, aussi joignable par `https://code.<domaine>`.
 
-![L’espace de travail : onglets Chat et Code dans la même page](../captures/0.19.0/espace-chat.png)
+![L’espace de travail : onglets Chat et Code dans la même page](../captures/0.23.0/espace-chat.png)
 
-![L’onglet Code : ton instance OpenCode](../captures/0.19.0/espace-code.png) Ouvre le dossier
+![L’onglet Code : ton instance OpenCode](../captures/0.23.0/espace-code.png) Ouvre le dossier
 `/workspace`, crée une session et décris ce que tu veux.
 
 L’agent lit ses consignes (hors ligne, miroir, règles de Forgejo), puis :
@@ -681,7 +679,7 @@ automatiquement les permissions », une fois la session ouverte ; l’option est
 car elle vaut pour une session à la fois). Les refus restent : pas de push direct sur `main`, pas de `sudo`, pas de lecture
 des secrets, et gitleaks bloque toujours un secret au push.
 
-![Une session de l’agent de code : dépôt créé, tests écrits, pull request ouverte](../captures/0.9.12/opencode.png)
+![Une session de l’agent de code : dépôt créé, tests écrits, pull request ouverte](../captures/0.23.0/opencode.png)
 
 Garde-fous : pas de push direct sur `main`, conteneur sans droits root, refus d’office de `sudo`, `apt` ou de
 l’affichage des secrets ; les autres commandes te sont soumises avant de s’exécuter.
@@ -734,7 +732,7 @@ passe sans erreur.
 langages, fichiers de dépendances, commandes de test et de build, arborescence courte et résultats des trois analyses.
 Rien n’est commité dans le dépôt.
 
-![Fiche technique d’un dépôt d’essai, dans son wiki](../captures/0.17.0/forge-fiche-technique.png)
+![Fiche technique d’un dépôt d’essai, dans son wiki](../captures/0.23.0/forge-fiche-technique.png)
 
 ## Mises à jour de dépendances
 
@@ -755,9 +753,9 @@ l’agent et la CI sont déjà réglés pour s’en servir. Un paquet absent : a
 (`maven-packages.txt`, `nuget-packages.txt`…), puis `telecharger` et `mettre-a-jour forge`. Quand quelqu’un demande un
 paquet que le miroir n’a pas, l’alerte **DependanceManquante** le nomme dans Grafana.
 
-![Les paquets du miroir dans Forgejo](../captures/0.19.0/forge-paquets.png)
+![Les paquets du miroir dans Forgejo](../captures/0.23.0/forge-paquets.png)
 
-![Pull request d’un projet Java : tests et sécurité passés hors ligne par le miroir](../captures/0.19.0/forge-pr-java.png)
+![Pull request d’un projet Java : tests et sécurité passés hors ligne par le miroir](../captures/0.23.0/forge-pr-java.png)
 
 # Partie C — Exploitation {.partie}
 
@@ -768,13 +766,13 @@ Les chapitres 10 à 14 couvrent la supervision, les sauvegardes, les mises à jo
 Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 
 
-![« LLM en direct » : modèles chargés, file d’attente, contexte, débit, usage par personne](../captures/0.9.14/supervision-llm.png)
+![« LLM en direct » : modèles chargés, file d’attente, contexte, débit, usage par personne](../captures/0.23.0/supervision-llm.png)
 
-![« Évaluation des modèles » : taux de réussite et débit par serveur](../captures/0.9.14/supervision-evaluation.png)
+![« Évaluation des modèles » : taux de réussite et débit par serveur](../captures/0.23.0/supervision-eval.png)
 
-![« Agent de code » : tickets confiés à l’agent, dépendances, base de failles](../captures/0.13.0/supervision-agent.png)
+![« Agent de code » : tickets confiés à l’agent, dépendances, base de failles](../captures/0.23.0/supervision-agent.png)
 
-![« Dev » : durée des CI, pull requests en attente, résultats d’analyse par dépôt](../captures/0.17.0/supervision-dev.png)
+![« Dev » : durée des CI, pull requests en attente, résultats d’analyse par dépôt](../captures/0.23.0/supervision-dev.png)
 
 | Tableau | À regarder |
 | --- | --- |
@@ -799,7 +797,7 @@ ouvertes. Aucun nom : une équipe de moins de 3 personnes est regroupée dans «
 s’il reste sous 3 personnes. Une personne de deux équipes compte dans les deux. Les comptes de service (relecture, paquets,
 lecture) sont ignorés.
 
-![« Usage par équipe » : questions, temps de calcul, documents publiés et pull requests par équipe](../captures/0.15.0/supervision-usage.png)
+![« Usage par équipe » : questions, temps de calcul, documents publiés et pull requests par équipe](../captures/0.23.0/supervision-usage.png)
 
 **Consommation électrique.** Hibou mesure, il ne bride jamais : aucune limite de puissance n’est posée sur les cartes ni sur
 les serveurs. La puissance des cartes est relevée d’office. Pour le serveur entier, Hibou lit chaque minute sa carte
@@ -832,7 +830,7 @@ Sinon, la page propose **« Rédiger la procédure avec Hibou »** : le chat s�
 l’alerte) ; Hibou rédige la procédure avec la ligne `alertes:` dans l’en-tête. Une fois publiée, les prochaines
 notifications y mènent directement.
 
-![Alerte sans procédure : le lien propose de la rédiger avec Hibou](../captures/0.14.0/docs-alerte.png)
+![Alerte sans procédure : le lien propose de la rédiger avec Hibou](../captures/0.23.0/docs-alerte.png)
 
 ## Hibou de nuit
 

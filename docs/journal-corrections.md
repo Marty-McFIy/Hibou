@@ -2482,3 +2482,31 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : essai au navigateur (charte PDF jointe, puis « Word », « PDF », « Garder la charte ») : la charte proposée
   dans hibou-chartes prenait le nom et les polices du PDF exporté par Hibou, et l'export PDF prenait une couleur du Word exporté.
 - Correction : seuls les fichiers joints par la personne comptent ; ceux attachés aux réponses (exports) sont écartés.
+
+### N123 — CI « Contrôles » rouge après la publication de la 0.22.0
+- Constat : l'autotest attendait encore quatre boutons d'export alors que « Garder la charte » (N113) en ajoute un
+  cinquième ; défaut du test seul, la version n'est pas touchée.
+- Pourquoi il a échappé : sur le banc, l'autotest s'arrêtait plus tôt sur la conversion des anciens paliers, faussée par
+  un réglage déjà chargé ; la suite n'était pas lue. Le contrôle des anciens paliers se fait désormais hors de tout réglage.
+- Procédure : la CI GitHub de la branche doit être verte avant chaque publication.
+
+### N124 — « Searched knowledge » en anglais dans le chat
+- Constat : l'indicateur de recherche du chat restait en anglais (« Searched knowledge »), comme une dizaine de textes
+  voisins : la langue fr-FR d'Open WebUI les laisse vides et l'interface retombe sur l'anglais.
+- Correction : `amorces/open-webui/traduction-fr.json` donne leur traduction ; le morceau fr-FR réécrit au tutoiement (N20)
+  remplit aussi ces textes vides. Texte absent d'une version : laissé tel quel.
+- Preuve : après mise à jour de forge, le chat affiche « Documentation consultée » (capture `chat-sources` refaite).
+
+### N125 — Tableau « Qualité » vide malgré des votes
+- Constat : avec des votes 👍/👎 dans le chat, le tableau Grafana « Qualité » restait vide.
+- Cause : une réponse sans source est enregistrée avec `sources = null` ; la lecture des votes s'arrêtait sur cette valeur
+  et le fichier de métriques n'était jamais réécrit.
+- Correction : `null` vaut une liste vide.
+- Preuve : sur le banc, 48 votes répartis sur deux semaines donnent 117 séries `hibou_avis*` et le tableau se remplit.
+
+### N126 — L’agent de code retirait un test qui échouait
+- Constat : dans une session OpenCode, l’agent a supprimé un test en échec (« ce format n’est pas demandé ») pour obtenir une CI verte ;
+  la barre d’OpenCode montrait aussi l’alias technique du modèle au lieu de « Hibou · Code ».
+- Cause : `AGENTS.md` ne disait rien des tests ; `opencode.json` prenait l’alias comme nom affiché.
+- Correction : `AGENTS.md` : « Un test échoue : corrige le code, jamais le test » ; nom affiché « Hibou · Code » pour le modèle principal.
+- Preuve : `./hibou autotest` réussi ; à vérifier sur le banc avec une session neuve (tests verts sans retrait, gitleaks, pull request) en refaisant la capture `opencode`.

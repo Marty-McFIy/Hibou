@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.22.0"
+VERSION_HIBOU="0.23.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -5920,6 +5920,7 @@ Tu travailles pour Hibou, une IA locale et hors ligne. Rien ne sort de ce résea
 ## Travail
 - Lis un fichier avant de le modifier. Propose le plus petit changement qui règle le problème.
 - Montre les commandes que tu lances. Ne supprime rien sans qu'on te le demande.
+- Un test échoue : corrige le code, jamais le test. Ne supprime, ne désactive et n'assouplis aucun test pour passer au vert ; si un test te semble faux, dis-le et demande.
 - Dans un projet existant, garde son style, ses outils et ses conventions.
 - Quand tu n'es pas sûr, pose une seule question précise.
 
@@ -5952,11 +5953,12 @@ EOF
 }
 
 tutoiement_owui() {  # $1 bundle. N20 : textes français d’Open WebUI au tutoiement (morceau fr-FR réécrit, monté à sa place)
-  local t="$1/amorces/open-webui/tutoiement-fr.json" d=/srv/hibou/owui-fr r
+  local t="$1/amorces/open-webui/tutoiement-fr.json" tr="$1/amorces/open-webui/traduction-fr.json" d=/srv/hibou/owui-fr r
   install -d "$d"; rm -f "$d/chemin"
   [[ -f "$t" ]] || return 0
+  [[ -f "$tr" ]] || tr=/dev/null
   # shortcut: dépend de l’organisation du build d’Open WebUI 0.13 (chargeur des langues, littéraux JS). Texte inconnu : laissé tel quel.
-  r=$(docker run --rm -i --network none --entrypoint python3 -v "$t:/t.json:ro" -v "$d:/o" "${IMAGES[open-webui]}" - <<'PY'
+  r=$(docker run --rm -i --network none --entrypoint python3 -v "$t:/t.json:ro" -v "$tr:/tr.json:ro" -v "$d:/o" "${IMAGES[open-webui]}" - <<'PY'
 import glob, json, re
 racine = "/app/build/_app/immutable/chunks/"
 nom = None
@@ -5971,6 +5973,12 @@ for a, b in json.load(open("/t.json", encoding="utf-8")).items():
     for f, g in ((json.dumps(a, ensure_ascii=False), json.dumps(b, ensure_ascii=False)),
                  ("'" + a.replace("\\", "\\\\").replace("'", "\\'") + "'", "'" + b.replace("\\", "\\\\").replace("'", "\\'") + "'")):
         if f in s: s = s.replace(f, g); n += 1; break
+# N124 : textes laissés vides dans la langue fr-FR (l'interface affichait l'anglais, « Searched knowledge ») : traduits.
+try: manquants = json.load(open("/tr.json", encoding="utf-8"))
+except ValueError: manquants = {}
+for a, b in manquants.items():
+    f = json.dumps(a, ensure_ascii=False) + ':""'
+    if f in s: s = s.replace(f, json.dumps(a, ensure_ascii=False) + ":" + json.dumps(b, ensure_ascii=False)); n += 1
 open("/o/" + nom, "w", encoding="utf-8").write(s)
 open("/o/chemin", "w").write(nom)
 print(n)
@@ -6389,7 +6397,7 @@ for periode, jours in (("7j", 7), ("30j", 30)) if c else ():
         # 0.20.0 (#23) : par base de connaissances citée, et pages citées dans les 👎 (noms de fichiers, jamais de question).
         try:
             ligne = c.execute("SELECT sources FROM chat_message WHERE id = ?", (meta.get("message_id") or "",)).fetchone()
-            srcs = json.loads((ligne or ["[]"])[0] or "[]")
+            srcs = json.loads((ligne or ["[]"])[0] or "[]") or []   # N125 : « null » en base (réponse sans source)
         except (sqlite3.Error, ValueError, TypeError):
             srcs = []
         vus = {etiquette((x.get("source") or {}).get("name")) for x in srcs if isinstance(x, dict)} or {"sans base"}
@@ -7240,8 +7248,9 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     vision=false; [[ "$motifs" == *mmproj* ]] && vision=true
     # Sans limite déclarée, OpenCode suppose un contexte inconnu et compacte trop tard ou trop tôt.
     # Sortie réservée : un quart du contexte au plus. Égale au contexte, OpenCode croit la fenêtre pleine et compacte à chaque tour.
-    modeles=$(jq -c --arg a "$alias" --argjson c "$ctx" --argjson o $(( ctx >= 131072 ? 32768 : ctx / 4 )) --argjson v "$vision" \
-      '. + {($a): {name: $a, tool_call: true, attachment: $v, modalities: {input: (["text"] + (if $v then ["image"] else [] end)), output: ["text"]},
+    # Nom affiché dans OpenCode : celui du chat (« Hibou · Code »), l’alias technique seulement pour un second modèle.
+    modeles=$(jq -c --arg a "$alias" --arg p "$PRINCIPAL" --argjson c "$ctx" --argjson o $(( ctx >= 131072 ? 32768 : ctx / 4 )) --argjson v "$vision" \
+      '. + {($a): {name: (if $a == $p then "Hibou · Code" else "Hibou · Code · " + $a end), tool_call: true, attachment: $v, modalities: {input: (["text"] + (if $v then ["image"] else [] end)), output: ["text"]},
                    limit: {context: $c, output: $o}}}' <<< "$modeles")
   done
   # Refus immédiats : sans Internet ni droits root, ces commandes ne mènent nulle part et un petit modèle y perd des dizaines de tours.
@@ -10900,7 +10909,7 @@ PY
   done
   [[ "$(modele_image 4 | cut -d'|' -f4)" == --lowvram && -z "$(modele_image 12 | cut -d'|' -f4)" ]] || erreur "modele_image incohérent."
   # Paliers : anciens numéros de ligne convertis en Go (N7).
-  [[ "$(palier_de dev 1) $(palier_de dev 2) $(palier_de doc 2) $(palier_de doc 4)" == "96 48 24 4" ]] || erreur "palier_de : conversion des anciens profils incohérente."
+  [[ "$(HIBOU_PALIERS=; palier_de dev 1) $(HIBOU_PALIERS=; palier_de dev 2) $(HIBOU_PALIERS=; palier_de doc 2) $(HIBOU_PALIERS=; palier_de doc 4)" == "96 48 24 4" ]] || erreur "palier_de : conversion des anciens profils incohérente."
   # Tableaux Grafana : un panneau par serveur déployé, couleur fixe par serveur.
   local n1 n2
   n1=$(HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=doc,dev tableau_llm | jq '[.panels[] | select(.title | endswith(" · dev"))] | length')
@@ -11172,7 +11181,7 @@ PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
 import importlib.util, sys
 s = importlib.util.spec_from_file_location("b", sys.argv[1]); b = importlib.util.module_from_spec(s); s.loader.exec_module(b)
-assert [a["id"] for a in b.Action.actions] == ["pdf", "docx", "pptx", "xlsx"]
+assert [a["id"] for a in b.Action.actions] == ["pdf", "docx", "pptx", "xlsx", "charte"]
 assert b.titre_de("---\nmodele: procedure\ntitre: Redémarrer ntfy\n---\n# Autre") == "Redémarrer ntfy"
 assert b.titre_de("Intro\n\n## Sauvegardes\ntexte") == "Sauvegardes"
 assert b.titre_de("Essai automatique réussi.") == "Essai automatique réussi"

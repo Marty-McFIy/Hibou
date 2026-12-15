@@ -5584,6 +5584,12 @@ alertes.$DOMAINE {
 chat.$DOMAINE {
 	import hibou
 	import cadre
+	# 0.24.0 : ouvert directement dans l’onglet (pas dans le portail) : vers le portail, avec le bandeau Hibou | Chat | Code
+	@haut {
+		path /
+		header Sec-Fetch-Dest document
+	}
+	redir @haut https://accueil.$DOMAINE/espace/ 302
 	reverse_proxy open-webui:8080
 }
 code.$DOMAINE {
@@ -5591,6 +5597,11 @@ code.$DOMAINE {
 	import cadre
 	route {
 		request_header -X-Auth-Request-Email   # seul oauth2-proxy le fournit, jamais le navigateur
+		@haut {
+			path /
+			header Sec-Fetch-Dest document
+		}
+		redir @haut https://accueil.$DOMAINE/espace/#code 302   # 0.24.0 : hors du portail → portail (bandeau)
 		import sso hibou:dev,hibou:owners
 		redir / /L3dvcmtzcGFjZS93b3Jrc3BhY2U/session 302   # 0.24.0 : dossier /workspace/workspace ouvert par défaut
 $(routes_opencode)

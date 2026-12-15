@@ -15,6 +15,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Page d’administration** : clés d’API de chacun (et clé commune d’OpenCode) masquées, à afficher ou copier, chaque affichage
   journalisé (N129) ; l’hôte prend le nouveau code sans redémarrage (N132).
 - **Hibou de nuit** : étiquette en double, port par défaut, retour arrière d’une description vide (N130, N131).
+- **Captures** : « Pour toi » n’est plus montré deux fois (même capture que l’accueil), sur le site et dans le manuel.
 
 ## 0.23.0 — 15/12/2026
 - **Refonte du dépôt et du site** : README épuré, page d’accueil du site en vitrine (installation en trois étapes, mode sombre automatique), schéma d’architecture redessiné en SVG.

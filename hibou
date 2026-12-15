@@ -63,6 +63,8 @@ CONTINUE_JETBRAINS_SHA256="8409563c7d5b75fe1d89d9d484e21536ebb2aefb2091301beb654
 VSCODIUM="1.143.17232"             # 0.24.0 : VSCodium (VS Code libre) pour les postes sans VS Code, empreintes figées ci-dessous
 VSCODIUM_WIN_SHA256="a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d"
 VSCODIUM_LINUX_SHA256="ca1895aa040bd91a09c709d79eac7862d8c1aa0237fdc25b503deeb8bcd87efd"
+VSCODE_FR="1.131.0"                # 0.24.0 : VSCodium en français (Open VSX, compatible VSCodium ≥ 1.131), empreinte figée
+VSCODE_FR_SHA256="3abe023cf1e9f7a27052f82eb3dca7afd6f85aa82134c672c3a7f3d1b9a3ab89"
 TRIVY="0.77.0"                     # 0.17.0 : failles et mauvaises configurations (CI), binaire officiel, empreinte vérifiée
 
 # Images : le tag sert au téléchargement, l’empreinte (digest) est figée dans MANIFEST.md.
@@ -2450,14 +2452,16 @@ PYF
     echo "$CONTINUE_VSCODE $CONTINUE_JETBRAINS" > "$kp/extensions"
   fi
   # 0.24.0 : éditeur complet hors ligne : VSCodium (Windows en ZIP, Linux en tar.gz), posé par l'installateur si VS Code manque.
-  if [[ "$(cat "$kp/editeur" 2>/dev/null)" != "$VSCODIUM" ]]; then
+  if [[ "$(cat "$kp/editeur" 2>/dev/null)" != "$VSCODIUM $VSCODE_FR" ]]; then
     local gh="https://github.com/VSCodium/vscodium/releases/download/$VSCODIUM"
     curl -fsSL --retry 3 -o "$kp/vscodium-win32-x64.zip" "$gh/VSCodium-win32-x64-$VSCODIUM.zip" \
       && echo "$VSCODIUM_WIN_SHA256  $kp/vscodium-win32-x64.zip" | sha256sum -c --quiet \
       && curl -fsSL --retry 3 -o "$kp/vscodium-linux-x64.tar.gz" "$gh/VSCodium-linux-x64-$VSCODIUM.tar.gz" \
       && echo "$VSCODIUM_LINUX_SHA256  $kp/vscodium-linux-x64.tar.gz" | sha256sum -c --quiet \
+      && curl -fsSL --retry 3 -o "$kp/vscode-langue-fr.vsix" "https://open-vsx.org/api/MS-CEINTL/vscode-language-pack-fr/$VSCODE_FR/file/MS-CEINTL.vscode-language-pack-fr-$VSCODE_FR.vsix" \
+      && echo "$VSCODE_FR_SHA256  $kp/vscode-langue-fr.vsix" | sha256sum -c --quiet \
       || erreur "VSCodium non téléchargé, ou empreinte différente de celle figée." "Vérifie l’accès à github.com, puis relance."
-    echo "$VSCODIUM" > "$kp/editeur"
+    echo "$VSCODIUM $VSCODE_FR" > "$kp/editeur"
   fi
   note "docs-builder (construite localement)"
   CTX="$(mktemp -d)"
@@ -8155,6 +8159,12 @@ $us = Join-Path $env:APPDATA 'VSCodium\User'
 if ($code.Source -like '*codium*' -or $code.FullName -like '*codium*') {
   New-Item -ItemType Directory -Force $us | Out-Null
   if (-not (Test-Path (Join-Path $us 'settings.json'))) {
+    $lf = Join-Path $env:TEMP 'langue-fr.vsix'
+    Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/vscode-langue-fr.vsix" -OutFile $lf
+    & $(if ($code.Source) { $code.Source } else { $code.FullName }) --install-extension $lf --force | Out-Null
+    Remove-Item $lf -Force
+    $av = Join-Path $env:USERPROFILE '.vscode-oss\argv.json'
+    if (-not (Test-Path $av)) { New-Item -ItemType Directory -Force (Split-Path $av) | Out-Null; [IO.File]::WriteAllText($av, "{`n  `"locale`": `"fr`"`n}`n", (New-Object Text.UTF8Encoding $false)) }
     [IO.File]::WriteAllText((Join-Path $us 'settings.json'), "{`n  `"update.mode`": `"none`",`n  `"extensions.autoCheckUpdates`": false,`n  `"extensions.autoUpdate`": false`n}`n", (New-Object Text.UTF8Encoding $false))
   }
 }
@@ -8238,10 +8248,15 @@ if [ -z "$ed" ]; then
 fi
 case "$ed" in *codium*)
   us="$HOME/.config/VSCodium/User"; mkdir -p "$us"
+  if [ ! -f "$us/settings.json" ]; then
+    curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.fr.vsix" "$accueil/postes/vscode-langue-fr.vsix"
+    "$ed" --install-extension "$t.fr.vsix" --force >/dev/null 2>&1; rm -f "$t.fr.vsix"
+    [ -f "$HOME/.vscode-oss/argv.json" ] || { mkdir -p "$HOME/.vscode-oss"; printf '{\n  "locale": "fr"\n}\n' > "$HOME/.vscode-oss/argv.json"; }
+  fi
   [ -f "$us/settings.json" ] || printf '{\n  "update.mode": "none",\n  "extensions.autoCheckUpdates": false,\n  "extensions.autoUpdate": false\n}\n' > "$us/settings.json" ;;
 esac
 curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.vsix" "$accueil/postes/continue-vscode-linux-x64.vsix"
-"$ed" --install-extension "$t.vsix" --force >/dev/null && echo "Continue installé dans l’éditeur (chat, édition, complétion sur Hibou)."; rm -f "$t.vsix"
+"$ed" --install-extension "$t.vsix" --force >/dev/null 2>&1 && echo "Continue installé dans l’éditeur (chat, édition, complétion sur Hibou)."; rm -f "$t.vsix"
 for d in "$HOME"/.local/share/JetBrains/*20[0-9][0-9].[0-9]*; do
   [ -d "$d" ] || continue
   [ -f "$t.zip" ] || curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.zip" "$accueil/postes/continue-jetbrains.zip"

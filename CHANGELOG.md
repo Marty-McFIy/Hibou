@@ -12,6 +12,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   `hibou-nuit`, relue une fois.
 - **Poste OpenCode** : clés relues par les serveurs doc et dev sans redémarrage (N127) ; `installer-windows.cmd` à double-cliquer,
   clé essayée avec la cause en clair, modèle `<…>` refusé (N128).
+- **Éditeur sur le poste** : le dépôt `poste-opencode` installe aussi, sans Internet, VSCodium en français si VS Code
+  manque, puis Continue (chat, modifications, complétion sur Hibou · Code) ; README et manuel à jour.
 - **Page d’administration** : clés d’API de chacun (et clé commune d’OpenCode) masquées, à afficher ou copier, chaque affichage
   journalisé (N129) ; l’hôte prend le nouveau code sans redémarrage (N132).
 - **Hibou de nuit** : étiquette en double, port par défaut, retour arrière d’une description vide (N130, N131).

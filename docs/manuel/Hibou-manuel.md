@@ -694,9 +694,13 @@ test qui passe et la CI : `python`, `node`, `go`, `java` (Maven, JUnit 5), `java
 Gradle par le registre Maven, Cargo par le registre Cargo (crates listées dans `miroir.d/cargo-crates.txt` à la
 préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` de l’image est déjà réglée sur le miroir.
 
-**Dans ton éditeur.** L’installateur de ton dépôt `poste-opencode` ajoute **Continue** à VS Code et JetBrains : chat et
-complétion en ligne par Hibou · Code. Dans le terminal, `/remote` reprend la conversation en cours dans la page web de ton
-espace, sur le même dépôt.
+**Dans ton éditeur.** L’installateur de ton dépôt `poste-opencode` te laisse un éditeur prêt à l’emploi, sans Internet :
+si VS Code est absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet),
+puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
+en ligne. Continue est aussi ajouté aux IDE JetBrains installés. Dans le terminal, `/remote` reprend la conversation en
+cours dans la page web de ton espace, sur le même dépôt.
+
+![VSCodium installé par poste-opencode : Continue propose le corps d’une fonction avec Hibou · Code](../captures/0.24.0/poste-vscodium.png)
 
 **Hibou · Code dans le terminal.** Même thème que la page web, consignes en français : lance `hibou-code` dans ton projet,
 le hibou et le slogan s’affichent, puis OpenCode (`opencode` marche aussi). Ses menus restent ceux d’OpenCode, en anglais.

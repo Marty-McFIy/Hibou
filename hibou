@@ -5353,7 +5353,9 @@ installer_forge() {
     for n in $(noms_dns); do printf 'address=/%s.%s/%s\n' "$n" "$DOMAINE" "$HIBOU_IP_FORGE"; done
     for n in $(roles_ia); do i="HIBOU_IP_${n^^}"; p="HIBOU_IP_PVE_${n^^}"; printf 'address=/%s.%s/%s\naddress=/pve-%s.%s/%s\n' "$n" "$DOMAINE" "${!i}" "$n" "$DOMAINE" "${!p}"; done
     n=1; for ip in $HIBOU_IP_CLUSTER; do printf 'address=/pve%s.%s/%s\n' "$n" "$DOMAINE" "$ip"; n=$((n + 1)); done
+    ! portail_nu || printf 'host-record=%s,%s\n' "$DOMAINE" "$HIBOU_IP_FORGE"   # domaine nu seul (portail), pas ses sous-domaines
   } > /etc/dnsmasq.d/hibou.conf
+  portail_nu || note "Domaine $DOMAINE = domaine de l’Active Directory : portail laissé sur https://accueil.$DOMAINE/espace/ (le domaine nu reste aux contrôleurs de domaine)."
   systemctl enable dnsmasq >/dev/null 2>&1; systemctl restart dnsmasq
   printf 'local stratum 10\nallow %s\n' "$HIBOU_RESEAU" > /etc/chrony/conf.d/hibou.conf
   systemctl restart chrony
@@ -5420,7 +5422,7 @@ installer_forge() {
 # Portail Chat / Code (0.18.0) : ces sites peuvent s’afficher dans accueil.<domaine>/espace/, et nulle part ailleurs.
 (cadre) {
 	header -X-Frame-Options
-	header Content-Security-Policy "frame-ancestors 'self' https://accueil.$DOMAINE"
+	header Content-Security-Policy "frame-ancestors 'self' https://accueil.$DOMAINE https://$DOMAINE"
 }
 # Connexion unique par Forgejo pour les applications qui n’ont pas d’OIDC (ou pas le bon).
 # Argument : groupes Forgejo admis. À importer dans un bloc route, avant le service.
@@ -5447,7 +5449,8 @@ installer_forge() {
 	}
 }
 # Page d’accueil : aussi en HTTP, pour télécharger le certificat avant de l’avoir installé.
-http://accueil.$DOMAINE, accueil.$DOMAINE {
+http://accueil.$DOMAINE, accueil.$DOMAINE$(portail_nu && echo ", http://$DOMAINE, $DOMAINE") {
+$(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espace /espace/*\n\t}\n\tredir @espace_ancien https://%s{uri} 301   # 0.24.0 : portail sur le domaine nu\n' "$DOMAINE" "$DOMAINE")
 	import hibou
 	# « Pour toi » (0.15.0) : trois lectures de l’API Forgejo avec le jeton de la personne, ajouté ici depuis sa session
 	# oauth2-proxy (jamais vu par la page). Tout le reste de l’API est refusé.
@@ -5589,7 +5592,7 @@ chat.$DOMAINE {
 		path /
 		header Sec-Fetch-Dest document
 	}
-	redir @haut https://accueil.$DOMAINE/espace/ 302
+	redir @haut $(portail_url) 302
 	reverse_proxy open-webui:8080
 }
 code.$DOMAINE {
@@ -5601,7 +5604,7 @@ code.$DOMAINE {
 			path /
 			header Sec-Fetch-Dest document
 		}
-		redir @haut https://accueil.$DOMAINE/espace/#code 302   # 0.24.0 : hors du portail → portail (bandeau)
+		redir @haut $(portail_url)#code 302   # 0.24.0 : hors du portail → portail (bandeau)
 		import sso hibou:dev,hibou:owners
 		redir / /L3dvcmtzcGFjZS93b3Jrc3BhY2U/session 302   # 0.24.0 : dossier /workspace/workspace ouvert par défaut
 $(routes_opencode)
@@ -5736,7 +5739,7 @@ $(services_opencode)
       OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
       OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"   # « Pour toi » de l’accueil : jeton remis à Caddy seulement (copy_headers)
       OAUTH2_PROXY_COOKIE_DOMAINS: .$DOMAINE
-      OAUTH2_PROXY_WHITELIST_DOMAINS: .$DOMAINE
+      OAUTH2_PROXY_WHITELIST_DOMAINS: $DOMAINE,.$DOMAINE
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
       OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
       OAUTH2_PROXY_CUSTOM_SIGN_IN_LOGO: /etc/hibou/logo.svg
@@ -7912,6 +7915,13 @@ case "${c:-3}" in 2|3) bash "$t/poste-opencode/INSTALLER-EDITEUR.sh" < /dev/tty 
 SH
   chmod a+r "$1/installer.ps1" "$1/installer.sh"
 }
+# 0.24.0 : portail et page d’accueil aussi sur le domaine nu (https://<domaine>/espace/), sauf si ce domaine est celui de
+# l’Active Directory : le domaine nu y désigne les contrôleurs de domaine, il ne doit pas être détourné (accueil.<domaine> gardé).
+portail_nu() {
+  local ad; ad=$(grep -oiE 'DC=[^,]+' <<< "${HIBOU_AD_BASE:-}" | cut -d= -f2 | paste -sd. -)
+  [[ -z "$ad" || "${ad,,}" != "${DOMAINE,,}" ]]
+}
+portail_url() { if portail_nu; then echo "https://$DOMAINE/espace/"; else echo "https://accueil.$DOMAINE/espace/"; fi; }
 # 0.16.0 : OpenCode sur les postes. Le logiciel est sur la page d’accueil (sans secret) ; chaque personne de l’équipe dev a,
 # dans Forgejo, un dépôt privé poste-opencode : sa configuration (clé comprise), le certificat et les installateurs.
 postes_opencode() {
@@ -11203,7 +11213,7 @@ PY
   rm -rf "$tw"
   tableau_consommation | jq -e '.uid == "hibou-consommation" and (.panels | length) == 7' >/dev/null || erreur "Consommation : tableau Grafana invalide."
   # « Pour toi » (0.15.0) : seules trois lectures GET passent, jeton du navigateur retiré, jamais renvoyé à la page.
-  local bloc_acc; bloc_acc=$(sed -n '/^http:\/\/accueil\.\$DOMAINE, accueil\.\$DOMAINE {/,/^}/p' "$ICI_HIBOU/hibou")
+  local bloc_acc; bloc_acc=$(sed -n '/^http:\/\/accueil\.\$DOMAINE, accueil\.\$DOMAINE.* {$/,/^}/p' "$ICI_HIBOU/hibou")
   grep -q 'request_header -X-Auth-Request-Access-Token' <<< "$bloc_acc" && grep -q 'method GET' <<< "$bloc_acc" \
     && grep -q 'protocol https' <<< "$bloc_acc" && grep -q 'header_up -X-Auth-Request-Access-Token' <<< "$bloc_acc" \
     && grep -q 'header_up -Cookie' <<< "$bloc_acc" && grep -q 'respond 403' <<< "$bloc_acc" \

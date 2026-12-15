@@ -676,7 +676,7 @@ chaque publication. SMB3 seulement, réseaux privés seulement (`HIBOU_PARTAGE_R
 
 # 9. Développer avec l’agent
 
-Ouvre `https://accueil.<domaine>/espace/` : une seule page, deux onglets **Chat** et **Code**, une seule connexion Forgejo.
+Ouvre `https://<domaine>/espace/` (ou `https://accueil.<domaine>/espace/` si ton domaine est celui de l’Active Directory) : une seule page, deux onglets **Chat** et **Code**, une seule connexion Forgejo.
 L’onglet Code (équipe `dev`) est **ta** instance OpenCode, aussi joignable par `https://code.<domaine>`.
 
 ![L’espace de travail : onglets Chat et Code dans la même page](../captures/0.23.0/espace-chat.png)

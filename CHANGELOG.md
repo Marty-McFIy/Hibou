@@ -28,6 +28,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   `curl -fsSL … /postes/installer.sh | bash` (ou wget) ; certificat vérifié par son empreinte, dépôt `poste-opencode` téléchargé avec le compte
   de la forge (saisie masquée), choix OpenCode, éditeur ou les deux. Fichiers à lancer en majuscules (`INSTALLER-OPENCODE`,
   `INSTALLER-EDITEUR`) ; le ZIP reste possible.
+- **Portail sur le domaine nu** : `https://<domaine>/espace/` (et la page d’accueil) ; l’ancienne adresse y renvoie. Gardé sur
+  `accueil.<domaine>` si le domaine est celui de l’Active Directory.
 - **Portail** : chat. et code. ouverts seuls dans un onglet renvoient au portail, avec le bandeau Hibou | Chat | Code.
 - **OpenCode page web** : un dossier `workspace` pour chaque personne, ouvert par défaut, gardé aux mises à jour.
 - **CI** : les PR « mise à jour des outils » ne sont plus annulées par le redémarrage du runner pendant la mise à jour (N134).

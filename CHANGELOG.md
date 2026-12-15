@@ -3,7 +3,7 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## 0.24.0 — en cours
+## 0.24.0 — 15/12/2026
 - **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »
   est traduit par le modèle de dev en script Python lancé dans un bac à sable sans réseau ni identifiant (« Code Mode ») ; ses
   lectures passent par un courtier en lecture seule. Seules des **actions typées** (VLAN, description, port en accès,

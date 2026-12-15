@@ -10,7 +10,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   activation) peuvent être proposées : Hibou calcule la différence et le retour arrière, la page d’administration (onglet
   Nuit) applique ou refuse, avec contrôle après coup et retour arrière automatique. Action manquante : pull request dans
   `hibou-nuit`, relue une fois.
-- **Poste OpenCode** : clés relues par les serveurs doc et dev sans redémarrage (N127) ; `installer-windows.cmd` à double-cliquer,
+- **Poste OpenCode** : clés relues par les serveurs doc et dev sans redémarrage (N127) ; `INSTALLER-OPENCODE.cmd` à double-cliquer,
   clé essayée avec la cause en clair, modèle `<…>` refusé (N128).
 - **Documentation du matériel** : dépôt `materiel` ; les documents déposés dans `a-ranger/` sont rangés par Hibou par
   constructeur et modèle (type et version dans le nom), doublons écartés, doutes dans `a-verifier/` avec une question,
@@ -21,9 +21,13 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   journalisé (N129) ; l’hôte prend le nouveau code sans redémarrage (N132).
 - **Hibou de nuit** : étiquette en double, port par défaut, retour arrière d’une description vide (N130, N131).
 - **Chat** : l’en-tête YAML d’une procédure s’affiche en bloc et non plus en gros titres (N133).
-- **Poste** : OpenCode et l’éditeur s’installent séparément (`installer-editeur-windows.cmd`, `installer-editeur-linux.sh`) ;
+- **Poste** : OpenCode et l’éditeur s’installent séparément (`INSTALLER-EDITEUR.cmd`, `INSTALLER-EDITEUR.sh`) ;
   Continue s’affiche « Hibou · Code », répond sans réflexion et sa complétion marche sur les cartes de 8 Go (N136) ;
   `/remote` sous Windows (N137).
+- **Installation du poste en une commande** : `irm http://accueil.<domaine>/postes/installer.ps1 | iex` ou
+  `curl … /postes/installer.sh | sh` ; certificat vérifié par son empreinte, dépôt `poste-opencode` téléchargé avec le compte
+  de la forge (saisie masquée), choix OpenCode, éditeur ou les deux. Fichiers à lancer en majuscules (`INSTALLER-OPENCODE`,
+  `INSTALLER-EDITEUR`) ; le ZIP reste possible.
 - **OpenCode page web** : un dossier `workspace` pour chaque personne, ouvert par défaut, gardé aux mises à jour.
 - **CI** : les PR « mise à jour des outils » ne sont plus annulées par le redémarrage du runner pendant la mise à jour (N134).
 - **Captures** : « Pour toi » n’est plus montré deux fois (même capture que l’accueil), sur le site et dans le manuel.

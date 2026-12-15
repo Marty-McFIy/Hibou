@@ -6133,6 +6133,15 @@ HTML
     ! composant notifications || printf '<a class="tuile" href="https://alertes.%s/hibou"><strong>Alertes</strong><span>Alertes des serveurs (administrateurs).</span></a>\n' "$DOMAINE"
     cat <<HTML
 </div>
+$(deploie dev && cat <<H2
+<h2>Installer sur ton poste</h2>
+<p>OpenCode et l’éditeur (VSCodium + Continue) branchés sur Hibou · Code, équipe dev. Ton identifiant et ton mot de passe de
+la forge te sont demandés, sans écho ; le certificat de Hibou est vérifié par son empreinte avant d’être posé.</p>
+<p>Windows, dans PowerShell : <code>irm http://accueil.$DOMAINE/postes/installer.ps1 | iex</code></p>
+<p>Linux : <code>curl -fsS http://accueil.$DOMAINE/postes/installer.sh | sh</code></p>
+<p>Ou, dans la forge, ton dépôt <code>poste-opencode</code> : « Télécharger ZIP », puis <code>INSTALLER-OPENCODE.cmd</code> et <code>INSTALLER-EDITEUR.cmd</code>.</p>
+H2
+)
 <h2>Certificat de Hibou</h2>
 <p>Les sites de Hibou sont signés par une autorité interne. Installe son certificat une fois sur chaque poste et téléphone :
 le navigateur ne signale plus de site « non sécurisé ».</p>
@@ -7805,6 +7814,70 @@ fichier_acces() {
   fait "Clés d’API et commande Proxmox dans $acces (lisible par root seulement)."
 }
 
+# 0.24.0 : installation en une commande (irm …/postes/installer.ps1 | iex, ou curl …/postes/installer.sh | sh). L’amorce est
+# générique, sans clé, servie aussi en HTTP par la page d’accueil (le certificat n’est pas encore connu du poste) : elle pose
+# le certificat après avoir affiché son empreinte (à comparer avec la page d’accueil), puis télécharge le dépôt privé
+# poste-opencode de la personne par l’API de Forgejo, avec son identifiant et son mot de passe (ou un jeton) demandés en
+# saisie masquée : rien dans l’historique. Puis OpenCode, l’éditeur ou les deux, par les installateurs du dépôt.
+amorce_postes() {  # $1 dossier /postes de la page d’accueil
+  local emp; emp=$(openssl x509 -noout -fingerprint -sha256 -in /srv/hibou/hibou-ca.crt | cut -d= -f2)
+  sed -e "s/@DOMAINE@/$DOMAINE/g" -e "s/@EMPREINTE@/$emp/g" > "$1/installer.ps1" <<'PS'
+# Hibou : installation du poste (OpenCode, editeur). Lancer dans PowerShell :  irm http://accueil.@DOMAINE@/postes/installer.ps1 | iex
+& {
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Write-Host 'Hibou - Tes donnees restent chez toi. Tes IA aussi.' -ForegroundColor Yellow
+$t = Join-Path $env:TEMP ('hibou-poste-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $t | Out-Null
+# 1. Certificat de Hibou : empreinte affichee, a comparer avec la page d'accueil (rubrique Certificat de Hibou)
+$ca = Join-Path $t 'hibou-ca.crt'
+Invoke-WebRequest -UseBasicParsing -Uri 'http://accueil.@DOMAINE@/hibou-ca.crt' -OutFile $ca
+$der = (New-Object Security.Cryptography.X509Certificates.X509Certificate2 $ca).RawData
+$emp = (([Security.Cryptography.SHA256]::Create().ComputeHash($der)) | ForEach-Object { $_.ToString('X2') }) -join ':'
+if ($emp -ne '@EMPREINTE@') { throw "Empreinte inattendue ($emp) : certificat refuse, rien n'est installe." }
+Write-Host "Certificat de Hibou, empreinte SHA-256 : $emp"
+Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+# 2. Ton depot prive poste-opencode, avec ton compte de la forge (saisie masquee, jamais dans l'historique)
+$nom = Read-Host 'Identifiant de la forge'
+$mdp = Read-Host 'Mot de passe (ou jeton) de la forge' -AsSecureString
+$clair = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($mdp))
+$auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${nom}:$clair")); $clair = $null
+$zip = Join-Path $t 'poste.zip'
+try { Invoke-WebRequest -UseBasicParsing -Uri "https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.zip" -Headers @{ Authorization = $auth } -OutFile $zip }
+catch { throw "Depot poste-opencode inaccessible avec ce compte (identifiant, mot de passe, ou equipe dev ?) : $($_.Exception.Message)" }
+$auth = $null
+Expand-Archive $zip $t -Force
+$ici = Join-Path $t 'poste-opencode'
+# 3. Quoi installer
+Write-Host '1. OpenCode (terminal)   2. Editeur (VSCodium + Continue)   3. Les deux'
+$c = Read-Host 'Ton choix [3]'; if (-not $c) { $c = '3' }
+if ($c -in '1', '3') { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ici 'installer-opencode.ps1') }
+if ($c -in '2', '3') { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ici 'installer-editeur.ps1') }
+Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue
+}
+PS
+  sed -e "s/@DOMAINE@/$DOMAINE/g" -e "s/@EMPREINTE@/$emp/g" > "$1/installer.sh" <<'SH'
+#!/bin/sh
+# Hibou : installation du poste (OpenCode, éditeur). Lancer :  curl -fsS http://accueil.@DOMAINE@/postes/installer.sh | sh
+set -eu
+echo "Hibou · Tes données restent chez toi. Tes IA aussi."
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+curl -fsS -o "$t/hibou-ca.crt" "http://accueil.@DOMAINE@/hibou-ca.crt"
+emp=$(openssl x509 -noout -fingerprint -sha256 -in "$t/hibou-ca.crt" | cut -d= -f2)
+[ "$emp" = "@EMPREINTE@" ] || { echo "Empreinte inattendue ($emp) : certificat refusé, rien n’est installé."; exit 1; }
+echo "Certificat de Hibou, empreinte SHA-256 : $emp (à comparer avec la page d’accueil)"
+printf 'Identifiant de la forge : ' > /dev/tty; read -r nom < /dev/tty
+printf 'Mot de passe (ou jeton) de la forge : ' > /dev/tty; stty -echo < /dev/tty; read -r mdp < /dev/tty; stty echo < /dev/tty; echo > /dev/tty
+# Identifiants passés à curl par l’entrée standard (-K -) : ni dans l’historique, ni dans la liste des processus
+printf 'user = "%s:%s"\n' "$nom" "$mdp" | curl -fsS -K - --cacert "$t/hibou-ca.crt" -o "$t/poste.tar.gz" \
+  "https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.tar.gz" \
+  || { echo "Dépôt poste-opencode inaccessible avec ce compte (identifiant, mot de passe, ou équipe dev ?)."; exit 1; }
+mdp=; tar xzf "$t/poste.tar.gz" -C "$t"
+printf '1. OpenCode (terminal)   2. Éditeur (VSCodium + Continue)   3. Les deux\nTon choix [3] : ' > /dev/tty; read -r c < /dev/tty
+case "${c:-3}" in 1|3) sh "$t/poste-opencode/INSTALLER-OPENCODE.sh" < /dev/tty ;; esac
+case "${c:-3}" in 2|3) sh "$t/poste-opencode/INSTALLER-EDITEUR.sh" < /dev/tty ;; esac
+SH
+  chmod a+r "$1/installer.ps1" "$1/installer.sh"
+}
 # 0.16.0 : OpenCode sur les postes. Le logiciel est sur la page d’accueil (sans secret) ; chaque personne de l’équipe dev a,
 # dans Forgejo, un dépôt privé poste-opencode : sa configuration (clé comprise), le certificat et les installateurs.
 postes_opencode() {
@@ -7812,6 +7885,7 @@ postes_opencode() {
   deploie dev || return 0
   if [[ -d "$ICI_HIBOU/extra/postes" ]]; then install -d "$d"; rsync -a --delete "$ICI_HIBOU/extra/postes/" "$d/"; chmod -R a+rX "$d"; fi
   [[ -f "$d/version" ]] || { note "OpenCode pour les postes absent du bundle : dépôts poste-opencode non créés."; return 0; }
+  amorce_postes "$d"
   while read -r nom <&3; do   # toutes les instances : bundle, Forgejo et annuaire
     [[ -f "/srv/hibou/opencode/$nom.json" ]] || continue
     api GET "/repos/$nom/poste-opencode" >/dev/null 2>&1 \
@@ -8065,9 +8139,11 @@ continue_config() {  # opencode.json du poste
     "    promptTemplates:", "      autocomplete: \"<|fim_prefix|>{{{prefix}}}<|fim_suffix|>{{{suffix}}}<|fim_middle|>\""' "$1"   # modèle fim : Qwen2.5-Coder
 }
 poste_fichiers() {  # dossier version : installateurs (ASCII pour Windows PowerShell 5) et mode d’emploi
-  cat > "$1/installer-windows.ps1" <<'PS'
-# Installe OpenCode branche sur Hibou (sans Internet). Dans le dossier dezippe : double-clic sur installer-windows.cmd
-# (ou : powershell -NoProfile -ExecutionPolicy Bypass -File .\installer-windows.ps1)
+  # 0.24.0 : noms en majuscules pour les fichiers à lancer (OPENCODE, EDITEUR) ; anciens noms retirés du dépôt
+  rm -f "$1"/installer-windows.ps1 "$1"/installer-windows.cmd "$1"/installer-linux.sh "$1"/installer-editeur-windows.* "$1"/installer-editeur-linux.sh
+  cat > "$1/installer-opencode.ps1" <<'PS'
+# Installe OpenCode branche sur Hibou (sans Internet). Dans le dossier dezippe : double-clic sur INSTALLER-OPENCODE.cmd
+# (ou : powershell -NoProfile -ExecutionPolicy Bypass -File .\installer-opencode.ps1)
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ici = $PSScriptRoot
@@ -8142,12 +8218,12 @@ Set-Content (Join-Path $bin 'hibou-remote.cmd') '@powershell -NoProfile -Executi
 # OpenCode lance « /remote » dans bash (Git pour Windows) s'il est installe : bash ignore .cmd, d'ou ce lanceur sans extension
 [IO.File]::WriteAllText((Join-Path $bin 'hibou-remote'), "#!/bin/sh`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$(cygpath -w `"`$(dirname `"`$0`")`")\hibou-remote.ps1`"`n", (New-Object Text.UTF8Encoding $false))
 Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : hibou-code (ou opencode)'
-Write-Host 'Editeur (VSCodium + Continue) : a part, avec installer-editeur-windows.cmd'
+Write-Host 'Editeur (VSCodium + Continue) : a part, avec INSTALLER-EDITEUR.cmd'
 PS
-  cat > "$1/installer-editeur-windows.ps1" <<'PS'
+  cat > "$1/installer-editeur.ps1" <<'PS'
 # Installe l'editeur branche sur Hibou (sans Internet) : VSCodium si VS Code est absent, puis Continue (chat, edition,
-# completion en ligne), aussi dans JetBrains s'il est installe. Independant d'OpenCode (installer-windows.cmd).
-# Dans le dossier dezippe : double-clic sur installer-editeur-windows.cmd
+# completion en ligne), aussi dans JetBrains s'il est installe. Independant d'OpenCode (INSTALLER-OPENCODE.cmd).
+# Dans le dossier dezippe : double-clic sur INSTALLER-EDITEUR.cmd
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ici = $PSScriptRoot
@@ -8220,11 +8296,11 @@ if ($jb) {
 Write-Host 'Editeur pret. Ouvre VSCodium (ou VS Code), panneau Continue : Hibou - Code.'
 PS
   # Double-clic : lance le .ps1 pour ce processus seulement (politique de la machine inchangée), sans profil.
-  printf '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0installer-windows.ps1"\r\npause\r\n' > "$1/installer-windows.cmd"
-  printf '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0installer-editeur-windows.ps1"\r\npause\r\n' > "$1/installer-editeur-windows.cmd"
-  cat > "$1/installer-linux.sh" <<'SH'
+  printf '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0installer-opencode.ps1"\r\npause\r\n' > "$1/INSTALLER-OPENCODE.cmd"
+  printf '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0installer-editeur.ps1"\r\npause\r\n' > "$1/INSTALLER-EDITEUR.cmd"
+  cat > "$1/INSTALLER-OPENCODE.sh" <<'SH'
 #!/bin/sh
-# Installe OpenCode branché sur Hibou (sans Internet). Dans le dossier dézippé : sh installer-linux.sh
+# Installe OpenCode branché sur Hibou (sans Internet). Dans le dossier dézippé : sh INSTALLER-OPENCODE.sh
 set -eu
 ici=$(cd "$(dirname "$0")" && pwd)
 if grep -qE '<[A-Z_]{3,}>' "$ici/opencode.json"; then
@@ -8265,11 +8341,11 @@ install -m 755 "$ici/hibou-remote.sh" "$HOME/.local/bin/hibou-remote"
 grep -q NODE_EXTRA_CA_CERTS "$HOME/.profile" 2>/dev/null || echo "export NODE_EXTRA_CA_CERTS=\"$conf/hibou-ca.crt\"" >> "$HOME/.profile"
 echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : hibou-code (ou opencode)"
 SH
-  cat > "$1/installer-editeur-linux.sh" <<'SH'
+  cat > "$1/INSTALLER-EDITEUR.sh" <<'SH'
 #!/bin/sh
 # Installe l’éditeur branché sur Hibou (sans Internet) : VSCodium si VS Code est absent, puis Continue (chat, édition,
-# complétion en ligne), aussi dans JetBrains s’il est installé. Indépendant d’OpenCode (installer-linux.sh).
-# Dans le dossier dézippé : sh installer-editeur-linux.sh
+# complétion en ligne), aussi dans JetBrains s’il est installé. Indépendant d’OpenCode (INSTALLER-OPENCODE.sh).
+# Dans le dossier dézippé : sh INSTALLER-EDITEUR.sh
 set -eu
 ici=$(cd "$(dirname "$0")" && pwd)
 if grep -qE '<[A-Z_]{3,}>' "$ici/opencode.json"; then
@@ -8385,16 +8461,26 @@ PS
 
 OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à toi seul : il contient ta clé personnelle, ne le partage pas.
 
+**En une commande** (identifiant et mot de passe de la forge demandés en saisie masquée, puis choix : OpenCode, éditeur ou
+les deux) :
+
+- Windows, dans PowerShell : \`irm http://accueil.$DOMAINE/postes/installer.ps1 | iex\`
+- Linux : \`curl -fsS http://accueil.$DOMAINE/postes/installer.sh | sh\`
+
+L’amorce vérifie l’empreinte du certificat de Hibou (affichée aussi sur la page d’accueil) avant de le poser.
+
+**Ou par le ZIP** :
+
 1. En haut de cette page : **Code**, puis **Télécharger ZIP**. Dézippe.
-2. **OpenCode** : Windows, double-clic sur \`installer-windows.cmd\` (il débloque les fichiers du ZIP et lance PowerShell pour
-   cette fois seulement, sans changer la politique de la machine) ; Linux, \`sh installer-linux.sh\`. L’installateur essaie ta
+2. **OpenCode** : Windows, double-clic sur \`INSTALLER-OPENCODE.cmd\` (il débloque les fichiers du ZIP et lance PowerShell pour
+   cette fois seulement, sans changer la politique de la machine) ; Linux, \`sh INSTALLER-OPENCODE.sh\`. L’installateur essaie ta
    clé auprès du serveur dev et dit quoi faire si elle est refusée.
 3. Rouvre le terminal, va dans ton projet et lance \`hibou-code\` : le hibou, puis OpenCode aux couleurs de Hibou (\`opencode\` marche aussi).
 
 L’installateur ajoute le certificat de Hibou, télécharge OpenCode depuis la page d’accueil de Hibou et pose ta configuration.
 
-**Éditeur (à part, si tu le veux)** : Windows, double-clic sur \`installer-editeur-windows.cmd\` ; Linux,
-\`sh installer-editeur-linux.sh\`. Si VS Code est absent, il installe **VSCodium** (VS Code libre, sans télémétrie ni mise à
+**Éditeur (à part, si tu le veux)** : Windows, double-clic sur \`INSTALLER-EDITEUR.cmd\` ; Linux,
+\`sh INSTALLER-EDITEUR.sh\`. Si VS Code est absent, il installe **VSCodium** (VS Code libre, sans télémétrie ni mise à
 jour par Internet), puis l’extension **Continue** branchée sur « Hibou · Code » : chat dans le panneau Continue, édition du
 code sélectionné, et complétion en ligne pendant que tu tapes. Si un IDE JetBrains est installé, Continue y est ajouté aussi.
 Tout vient de la page d’accueil de Hibou : rien d’Internet.

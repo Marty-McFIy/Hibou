@@ -178,8 +178,9 @@ bruno;bruno@hibou.lan;doc,dev;MotDePasse-initial-1
 ```
 
 OpenCode sur les postes : chaque personne de l’équipe dev trouve dans Forgejo son dépôt privé `poste-opencode` (sa
-configuration et sa clé, le certificat, un installateur Windows et un Linux). « Code », « Télécharger ZIP », puis
-`installer-windows.ps1` (clic droit, « Exécuter avec PowerShell ») ou `sh installer-linux.sh`. Le logiciel vient de la
+configuration et sa clé, le certificat, les installateurs). En une commande : `irm http://accueil.<domaine>/postes/installer.ps1 | iex`
+(Windows) ou `curl -fsS http://accueil.<domaine>/postes/installer.sh | sh` (Linux), avec l’identifiant et le mot de passe de
+la forge ; ou « Code », « Télécharger ZIP », puis `INSTALLER-OPENCODE.cmd` et `INSTALLER-EDITEUR.cmd` (`.sh` sous Linux). Le logiciel vient de la
 page d’accueil de Hibou (`/postes/`), sans Internet. Le dépôt suit les changements (nouvelle clé, modèles).
 Pour changer de cartes ou de profil : « Changer seulement les cartes et les modèles » au menu de `telecharger`.
 

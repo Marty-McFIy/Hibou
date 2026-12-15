@@ -2554,7 +2554,8 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : pour un port sans aucune ligne en dessous (tout par défaut), la différence disait « n’existe pas dans la
   configuration lue » ; le retour arrière d’une description jusque-là vide était `description -`, qui en aurait posé une.
 - Correction : un port est présent dès que sa ligne `interface` existe ; description vide avant : retour `no description`.
-  Rapport : conclusion par défaut quand le modèle n’en écrit pas (« 1 changement(s) préparé(s)… »).
+  Rapport : conclusion par défaut quand le modèle n’en écrit pas (« 1 changement(s) préparé(s)… ») ; « FINI » écrit à la fin
+  de la conclusion retiré.
 - Preuve : autotest de `typees.py` (cas ajoutés) ; à l’essai, proposition refaite sans la mention.
 
 ### N132 — Page d’administration : l’hôte gardait l’ancien code jusqu’au redémarrage

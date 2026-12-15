@@ -219,7 +219,8 @@ def preparer_ticket(c, nuit, journal, t, image):
         messages.append({"role": "assistant", "content": rep})
         code = code_du_modele(rep)
         if not code:
-            conclusion = re.sub(r"<think>.*?</think>", "", rep, flags=re.S).strip().removeprefix("FINI").strip(" :.-\n")[:1500]
+            conclusion = re.sub(r"<think>.*?</think>", "", rep, flags=re.S).strip().removeprefix("FINI").strip(" :.-\n")
+            conclusion = re.sub(r"\n+\s*FINI[\s.:]*$", "", conclusion).strip()[:1500]   # « FINI » mis à la fin
             break
         if not script_acceptable(code):
             sortie = "Script refusé : seuls les modules si, re, json, ipaddress, difflib, collections, itertools sont permis."

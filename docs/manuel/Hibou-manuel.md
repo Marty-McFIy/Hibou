@@ -202,6 +202,12 @@ Le script crée la VM, installe Docker, Forgejo, le chat, OpenCode, Caddy, la su
 publie le miroir et configure la connexion unique, y compris celle de Proxmox par Forgejo. Il écrit sur forge
 `/root/hibou-acces.txt` (clés d’API des personnes, adresses), lisible par root seulement.
 
+Les clés se retrouvent aussi dans la page d’administration, onglet **Personnes** (administrateurs seulement) : masquées,
+avec **Afficher** et **Copier** ; chaque affichage est noté au journal d’audit. Les comptes créés dans Forgejo ou venus de
+l’annuaire y figurent avec la clé de leur OpenCode, ainsi que la clé commune.
+
+![Onglet Personnes : clés d’API masquées, Afficher, Copier, lien vers le dépôt poste-opencode](../captures/0.24.0/admin-cles.png)
+
 Sur l’hôte des cartes doc, puis sur celui des cartes dev :
 
 ```bash
@@ -896,6 +902,8 @@ le port Gi1/0/5 de sw1 sur le VLAN 30 (téléphones) ». La nuit, Hibou le prép
    **Appliquer** et **Refuser**. L’hôte Proxmox vérifie la demande signée, puis forge relit la configuration (si elle a
    changé depuis la nuit, la proposition est périmée), envoie les lignes par le compte d’écriture, relit et contrôle.
    Contrôle raté : le retour arrière part seul. Le résultat et le nom de la personne vont au ticket et au journal d’audit.
+
+![Onglet Nuit : deux changements préparés, la différence, le retour arrière, Appliquer ou Refuser](../captures/0.24.0/admin-nuit.png)
 
 | Action typée | Effet (syntaxe IOS : Cisco, Aruba-CX, ProCurve, Dell…) | Risque |
 | --- | --- | --- |

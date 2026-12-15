@@ -2563,3 +2563,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   le nom de la personne) n’était pris qu’au redémarrage du service.
 - Correction : la boucle repart d’elle-même sur le nouveau code dès que `hibou` ou `config.env` du bundle change.
 - Preuve : à l’essai, après redémarrage du service : « appliquée, contrôle réussi, par hibou-admin ».
+
+### N133 — En-tête YAML d’une procédure affiché en gros titres dans le chat
+- Constat : en suivant un gabarit, le modèle recopie son en-tête (`---`, `modele: procedure`, `date: …`, `---`) ; le chat
+  l’affichait comme une suite de gros titres en tête de la réponse.
+- Cause : en Markdown, des lignes suivies de `---` forment un titre.
+- Correction : le filtre « gabarit » affiche cet en-tête comme un bloc `yaml` ; le texte enregistré de la réponse le garde
+  tel quel, pour la publication qui le lit.
+- Preuve : contrôles dans le filtre ; à l’essai, filtre chargé par Open WebUI appelé sur une réponse avec en-tête : bloc
+  `yaml` affiché, texte enregistré inchangé.

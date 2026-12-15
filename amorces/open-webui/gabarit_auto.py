@@ -125,6 +125,19 @@ def texte_de(message: dict) -> str:
     return c or ""
 
 
+# N133 : en-tête YAML d'un gabarit (« --- / modele: … / --- ») recopié par le modèle : Markdown en faisait de gros titres.
+# Affiché comme un bloc yaml ; le texte enregistré (content) garde l'en-tête, que la publication lit.
+RE_ENTETE = re.compile(r"(^|\n)---[ \t]*\n((?:[A-Za-z_][\w-]*:[^\n]*\n)+)---[ \t]*(?=\n|$)")
+
+
+def entete_en_bloc(texte: str) -> str:
+    return RE_ENTETE.sub(lambda m: m.group(1) + "```yaml\n" + m.group(2) + "```", texte, count=1)
+
+
+assert entete_en_bloc("Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n# X") == "Voici :\n\n```yaml\nmodele: procedure\ntitre: X\n```\n# X"
+assert entete_en_bloc("a\n\n---\n\nb") == "a\n\n---\n\nb"
+
+
 RE_ID_FICHIER = re.compile(r"\s*\(?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?")
 RE_SOURCE = re.compile(r"Source : \[([^\]]+)\]\((https?://[^)\s]+)\)")
 
@@ -207,6 +220,8 @@ class Filter:
             m["content"] = ajouter_alertes(demande, m.get("content") or "")
             for t in textes:
                 t["text"] = ajouter_alertes(demande, t.get("text") or "")
+        for t in textes:
+            t["text"] = entete_en_bloc(t.get("text") or "")
         if m.get("sources"):
             # Identifiant interne de fichier recopié par le modèle après une citation : « (aa3baeb6-6bdc-…) ».
             m["content"] = RE_ID_FICHIER.sub("", m.get("content") or "")

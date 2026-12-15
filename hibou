@@ -60,6 +60,9 @@ SEMGREP_REGLES="p/default"         # jeu de règles Semgrep embarqué (~2,5 Mo),
 CONTINUE_VSCODE="2.1.0"            # 0.18.0 (#52) : extension Continue pour VS Code (Open VSX, empreinte publiée vérifiée)
 CONTINUE_JETBRAINS="1.0.67"        # 0.18.0 (#52) : plugin Continue pour JetBrains (Marketplace, empreinte figée ci-dessous)
 CONTINUE_JETBRAINS_SHA256="8409563c7d5b75fe1d89d9d484e21536ebb2aefb2091301beb65442e0b227489"
+VSCODIUM="1.143.17232"             # 0.24.0 : VSCodium (VS Code libre) pour les postes sans VS Code, empreintes figées ci-dessous
+VSCODIUM_WIN_SHA256="a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d"
+VSCODIUM_LINUX_SHA256="ca1895aa040bd91a09c709d79eac7862d8c1aa0237fdc25b503deeb8bcd87efd"
 TRIVY="0.77.0"                     # 0.17.0 : failles et mauvaises configurations (CI), binaire officiel, empreinte vérifiée
 
 # Images : le tag sert au téléchargement, l’empreinte (digest) est figée dans MANIFEST.md.
@@ -2445,6 +2448,16 @@ PYF
       && echo "$CONTINUE_JETBRAINS_SHA256  $kp/continue-jetbrains.zip" | sha256sum -c --quiet \
       || erreur "Plugin Continue pour JetBrains non téléchargé, ou empreinte différente de celle figée." "Vérifie l’accès à plugins.jetbrains.com, puis relance."
     echo "$CONTINUE_VSCODE $CONTINUE_JETBRAINS" > "$kp/extensions"
+  fi
+  # 0.24.0 : éditeur complet hors ligne : VSCodium (Windows en ZIP, Linux en tar.gz), posé par l'installateur si VS Code manque.
+  if [[ "$(cat "$kp/editeur" 2>/dev/null)" != "$VSCODIUM" ]]; then
+    local gh="https://github.com/VSCodium/vscodium/releases/download/$VSCODIUM"
+    curl -fsSL --retry 3 -o "$kp/vscodium-win32-x64.zip" "$gh/VSCodium-win32-x64-$VSCODIUM.zip" \
+      && echo "$VSCODIUM_WIN_SHA256  $kp/vscodium-win32-x64.zip" | sha256sum -c --quiet \
+      && curl -fsSL --retry 3 -o "$kp/vscodium-linux-x64.tar.gz" "$gh/VSCodium-linux-x64-$VSCODIUM.tar.gz" \
+      && echo "$VSCODIUM_LINUX_SHA256  $kp/vscodium-linux-x64.tar.gz" | sha256sum -c --quiet \
+      || erreur "VSCodium non téléchargé, ou empreinte différente de celle figée." "Vérifie l’accès à github.com, puis relance."
+    echo "$VSCODIUM" > "$kp/editeur"
   fi
   note "docs-builder (construite localement)"
   CTX="$(mktemp -d)"
@@ -8120,12 +8133,38 @@ New-Item -ItemType Directory -Force $cont | Out-Null
 Copy-Item (Join-Path $ici 'hibou-ca.crt') (Join-Path $cont 'hibou-ca.crt') -Force
 (Get-Content (Join-Path $ici 'continue-config.yaml') -Raw -Encoding UTF8).Replace('~/.continue/hibou-ca.crt', ((Join-Path $cont 'hibou-ca.crt') -replace '\\', '/')) | ForEach-Object { [IO.File]::WriteAllText((Join-Path $cont 'config.yaml'), $_, (New-Object Text.UTF8Encoding $false)) }
 $code = Get-Command code -ErrorAction SilentlyContinue
+if (-not $code) { $code = Get-Command codium -ErrorAction SilentlyContinue }
+$vsc = Join-Path $env:LOCALAPPDATA 'Programs\VSCodium'
+if (-not $code -and (Test-Path (Join-Path $vsc 'bin\codium.cmd'))) { $code = Get-Item (Join-Path $vsc 'bin\codium.cmd') }
+# Pas de VS Code : VSCodium (VS Code libre, sans telemetrie) depuis la page d'accueil de Hibou, sans Internet
+if (-not $code) {
+  $vz = Join-Path $env:TEMP 'vscodium.zip'
+  Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/vscodium-win32-x64.zip" -OutFile $vz
+  New-Item -ItemType Directory -Force $vsc | Out-Null
+  Expand-Archive $vz $vsc -Force
+  Remove-Item $vz -Force
+  $vb = Join-Path $vsc 'bin'
+  $path = [Environment]::GetEnvironmentVariable('Path', 'User')
+  if ($path -notlike "*$vb*") { [Environment]::SetEnvironmentVariable('Path', "$path;$vb", 'User') }
+  $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'VSCodium.lnk'
+  $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = (Join-Path $vsc 'VSCodium.exe'); $s.Save()
+  $code = Get-Item (Join-Path $vb 'codium.cmd')
+  Write-Host 'VSCodium installe (menu Demarrer).'
+}
+$us = Join-Path $env:APPDATA 'VSCodium\User'
+if ($code.Source -like '*codium*' -or $code.FullName -like '*codium*') {
+  New-Item -ItemType Directory -Force $us | Out-Null
+  if (-not (Test-Path (Join-Path $us 'settings.json'))) {
+    [IO.File]::WriteAllText((Join-Path $us 'settings.json'), "{`n  `"update.mode`": `"none`",`n  `"extensions.autoCheckUpdates`": false,`n  `"extensions.autoUpdate`": false`n}`n", (New-Object Text.UTF8Encoding $false))
+  }
+}
 if ($code) {
+  $code = if ($code.Source) { $code.Source } else { $code.FullName }
   $vsix = Join-Path $env:TEMP 'continue.vsix'
   Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/continue-vscode-win32-x64.vsix" -OutFile $vsix
-  & $code.Source --install-extension $vsix --force | Out-Null
+  & $code --install-extension $vsix --force | Out-Null
   Remove-Item $vsix -Force
-  Write-Host 'Continue installe dans VS Code.'
+  Write-Host 'Continue installe dans l''editeur (chat, edition, completion sur Hibou).'
 }
 $jb = Get-ChildItem (Join-Path $env:APPDATA 'JetBrains') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^[A-Za-z]+20\d\d\.\d' }
 if ($jb) {
@@ -8187,10 +8226,22 @@ install -m 755 "$ici/hibou-remote.sh" "$HOME/.local/bin/hibou-remote"
 grep -q NODE_EXTRA_CA_CERTS "$HOME/.profile" 2>/dev/null || echo "export NODE_EXTRA_CA_CERTS=\"$conf/hibou-ca.crt\"" >> "$HOME/.profile"
 # Continue dans VS Code et JetBrains (complétion en ligne), s'ils sont installés
 mkdir -p "$HOME/.continue"; cp "$ici/hibou-ca.crt" "$HOME/.continue/hibou-ca.crt"; sed "s#~/.continue/#$HOME/.continue/#" "$ici/continue-config.yaml" > "$HOME/.continue/config.yaml"
-if command -v code >/dev/null 2>&1; then
-  curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.vsix" "$accueil/postes/continue-vscode-linux-x64.vsix"
-  code --install-extension "$t.vsix" --force >/dev/null && echo "Continue installé dans VS Code."; rm -f "$t.vsix"
+ed=$(command -v code || command -v codium || true)
+# Pas de VS Code : VSCodium (VS Code libre, sans télémétrie) depuis la page d’accueil de Hibou, sans Internet
+if [ -z "$ed" ]; then
+  v="$HOME/.local/share/vscodium"; rm -rf "$v"; mkdir -p "$v" "$HOME/.local/share/applications"
+  curl -fsS --cacert "$conf/hibou-ca.crt" "$accueil/postes/vscodium-linux-x64.tar.gz" | tar xz -C "$v"
+  ln -sf "$v/bin/codium" "$HOME/.local/bin/codium"; ed="$HOME/.local/bin/codium"
+  printf '[Desktop Entry]\nName=VSCodium\nExec=%s %%F\nIcon=%s/resources/app/resources/linux/code.png\nType=Application\nCategories=Development;\n' \
+    "$v/codium" "$v" > "$HOME/.local/share/applications/vscodium.desktop"
+  echo "VSCodium installé (commande codium)."
 fi
+case "$ed" in *codium*)
+  us="$HOME/.config/VSCodium/User"; mkdir -p "$us"
+  [ -f "$us/settings.json" ] || printf '{\n  "update.mode": "none",\n  "extensions.autoCheckUpdates": false,\n  "extensions.autoUpdate": false\n}\n' > "$us/settings.json" ;;
+esac
+curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.vsix" "$accueil/postes/continue-vscode-linux-x64.vsix"
+"$ed" --install-extension "$t.vsix" --force >/dev/null && echo "Continue installé dans l’éditeur (chat, édition, complétion sur Hibou)."; rm -f "$t.vsix"
 for d in "$HOME"/.local/share/JetBrains/*20[0-9][0-9].[0-9]*; do
   [ -d "$d" ] || continue
   [ -f "$t.zip" ] || curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.zip" "$accueil/postes/continue-jetbrains.zip"
@@ -8271,8 +8322,10 @@ OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à 
 3. Rouvre le terminal, va dans ton projet et lance \`hibou-code\` : le hibou, puis OpenCode aux couleurs de Hibou (\`opencode\` marche aussi).
 
 L’installateur ajoute le certificat de Hibou, télécharge OpenCode depuis la page d’accueil de Hibou et pose ta configuration.
-Si VS Code ou un IDE JetBrains est installé, il y ajoute aussi l’extension **Continue**, branchée sur les mêmes modèles :
-chat dans le panneau Continue, et complétion en ligne pendant que tu tapes (modèle de complétion de Hibou).
+Il pose aussi un **éditeur prêt à l’emploi** : si VS Code est absent, il installe **VSCodium** (VS Code libre, sans
+télémétrie ni mise à jour par Internet), puis l’extension **Continue** branchée sur les mêmes modèles : chat dans le panneau
+Continue, édition du code sélectionné, et complétion en ligne pendant que tu tapes (modèle de complétion de Hibou).
+Si un IDE JetBrains est installé, Continue y est ajouté aussi. Tout vient de la page d’accueil de Hibou : rien d’Internet.
 
 **Reprendre dans la page web** : dans OpenCode, tape \`/remote\` (ou \`hibou-remote\` dans le terminal). La dernière conversation
 du dossier apparaît dans ton espace https://code.<domaine>, titrée « (poste) … », dans le même dépôt s’il y est cloné.

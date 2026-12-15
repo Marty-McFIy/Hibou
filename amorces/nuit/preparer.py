@@ -7,7 +7,7 @@
 # différence et le retour arrière, et une personne applique le matin, en un clic, depuis la page d'administration.
 # Action absente du catalogue : le script peut la décrire (si.action_manquante) ; Hibou ouvre une pull request dans
 # hibou-nuit, une personne la relit une fois, la fusion l'ajoute au catalogue.
-import base64, datetime, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+import base64, datetime, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typees  # noqa: E402
@@ -272,7 +272,7 @@ def passe(c, nuit, journal, forge, dans_plage):
     if not image or not c.get("llm"):
         return ["- Préparation impossible : bac à sable ou modèle de dev absent."]
     try:
-        tickets = forge(c, "GET", f"/repos/{depot}/issues?state=open&type=issues&labels={ETIQUETTE}&limit=20")
+        tickets = forge(c, "GET", f"/repos/{depot}/issues?state=open&type=issues&labels={urllib.parse.quote(ETIQUETTE)}&limit=20")
     except Exception as x:   # noqa: BLE001
         return [f"- Tickets à préparer illisibles ({x.__class__.__name__})."]
     lignes, jour = [], datetime.date.today().strftime("%Y%m%d")
@@ -287,7 +287,8 @@ def passe(c, nuit, journal, forge, dans_plage):
         except Exception as x:   # noqa: BLE001
             lignes.append(f"- Ticket #{t['number']} : préparation en échec ({x.__class__.__name__}).")
             continue
-        corps = [f"### Préparé cette nuit par Hibou\n{conclusion or ''}"]
+        conclusion = conclusion or (f"{len(props)} changement(s) préparé(s), chacun à valider à part." if props else "Rien de sûr à proposer pour ce ticket.")
+        corps = [f"### Préparé cette nuit par Hibou\n{conclusion}"]
         for p in props:
             n += 1
             p = enregistrer(p, t, ident(jour, n))

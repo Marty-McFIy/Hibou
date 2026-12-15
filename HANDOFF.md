@@ -2,6 +2,19 @@
 
 _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (à jour de `main`)._
 
+## 0.24.0 : état au 15/12/2026, 11 h
+
+Branche `developpement-0.24.0` (partie de la 0.23.0 à l'historique réécrit), jalons : #70 → 0.24.0, #71 → 0.25.0.
+Fait et essayé à l'essai :
+- #70 palier 3 : ticket « à préparer » → trois propositions typées (VLAN, port en accès, description) ; appliquées depuis
+  la page d'administration avec contrôle réussi ; une appliquée dans le mauvais ordre : contrôle échoué, retour arrière
+  fait ; re-préparation : seule la ligne manquante est proposée. Commutateur d'essai : faux IOS en SSH (hors dépôt).
+- N127 (clés relues sans redémarrage : 200 / 401 vérifiés), N129 (clés dans la page, clé commune affichée),
+  N130 à N132 (défauts trouvés pendant l'essai).
+Reste : N128 non essayé sous Windows ni de bout en bout sous Linux ; manuel (captures onglet Nuit et clés) ; note de
+version ; CI verte ; publication sur message écrit de Jérémy. La 0.23.0 attend toujours son push forcé (accord écrit)
+et la liste des captures à refaire.
+
 ## 0.23.0 : état au 15/12/2026, 01 h
 
 Branche `developpement-0.23.0`, poussée, CI verte. Fait : refonte du README et du site, captures 3200 × 2000 refaites,

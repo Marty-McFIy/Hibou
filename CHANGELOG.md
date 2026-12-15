@@ -10,6 +10,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   activation) peuvent être proposées : Hibou calcule la différence et le retour arrière, la page d’administration (onglet
   Nuit) applique ou refuse, avec contrôle après coup et retour arrière automatique. Action manquante : pull request dans
   `hibou-nuit`, relue une fois.
+- **Poste OpenCode** : clés relues par les serveurs doc et dev sans redémarrage (N127) ; `installer-windows.cmd` à double-cliquer,
+  clé essayée avec la cause en clair, modèle `<…>` refusé (N128).
+- **Page d’administration** : clés d’API de chacun (et clé commune d’OpenCode) masquées, à afficher ou copier, chaque affichage
+  journalisé (N129) ; l’hôte prend le nouveau code sans redémarrage (N132).
+- **Hibou de nuit** : étiquette en double, port par défaut, retour arrière d’une description vide (N130, N131).
 
 ## 0.23.0 — en cours
 - **Refonte du dépôt et du site** : README épuré, page d’accueil du site en vitrine (installation en trois étapes, mode sombre automatique), schéma d’architecture redessiné en SVG.

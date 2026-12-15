@@ -3474,6 +3474,8 @@ nuit_installer() {  # bundle
   install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" "$b/amorces/nuit/preparer.py" "$b/amorces/nuit/typees.py" /usr/local/lib/hibou/
   # Palier 3 (0.24.0, #70) : clé à part pour les comptes d’écriture des équipements, servie seulement après validation.
   [[ "${HIBOU_NUIT_PREPARER:-non}" != oui || -s "$d/cle_ssh_ecriture" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit-ecriture@forge.$DOMAINE" -f "$d/cle_ssh_ecriture"
+  # N130 : étiquette créée une seule fois (Forgejo accepte les doublons : une de plus à chaque mise à jour).
+  api GET "/repos/hibou/hibou-nuit/labels?limit=50" 2>/dev/null | jq -e 'any(.[]; .name == "à préparer")' >/dev/null || \
   api POST /repos/hibou/hibou-nuit/labels '{"name":"à préparer","color":"#5CC8B8","description":"Hibou de nuit prépare ce changement ; une personne le valide le matin"}' >/dev/null 2>&1 || true
   local eq=() e s nom type adr cpt port cmds sec ecr
   IFS=';' read -ra eq <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
@@ -12595,8 +12597,11 @@ U
     tirer)
       [[ -s /etc/hibou/admin-phrase && -s /etc/hibou/admin-page.signataires ]] || erreur "Page non activée sur cet hôte." "hibou admin-web activer"
       local t j dem sig id action statut sortie args entree f
-      local r v mes
+      local r v mes empreinte; empreinte=$(cat "$b/hibou" "$b/config.env" 2>/dev/null | sha256sum)
       while sleep 5; do
+        # N132 : bundle mis à jour (nouvelle version publiée, réglage changé) : la boucle repart sur le nouveau code et le
+        # nouveau config.env ; sinon elle gardait jusqu’au redémarrage de l’hôte le code chargé au démarrage.
+        [[ "$(cat "$b/hibou" "$b/config.env" 2>/dev/null | sha256sum)" == "$empreinte" ]] || exec "$b/hibou" admin-web "$b" tirer
         # Ne tirer que les demandes de cet hôte : mise à jour d’une VM qu’il porte ; le reste, s’il porte forge.
         mes=""; for r in forge doc dev; do v="HIBOU_VMID_${r^^}"; [[ -n "${!v:-}" ]] && qm status "${!v}" >/dev/null 2>&1 && mes+="${mes:+,}$r"; done
         [[ -n "$mes" ]] || continue

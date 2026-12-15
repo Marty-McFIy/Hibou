@@ -132,11 +132,15 @@ def preparer(cat, action, params, config):
     d = cat[action]
     valeurs = {**etat_avant(action, params, config), **params}
     lignes, retour = remplir(d["lignes"], valeurs), remplir(d["retour"], valeurs)
+    # N131 : pas de description avant → retour « no description » (et non « description - », qui en poserait une).
+    retour = [" no description" if l == " description -" and valeurs.get("ancienne_description") == "-" else l for l in retour]
     present = {l.rstrip() for l in config.splitlines()}
     diff = []
     if "interface" in params:
         bloc = bloc_interface(config, params["interface"])
-        diff.append(f"  interface {params['interface']}" + ("" if bloc or not config else "   (n'existe pas dans la configuration lue)"))
+        # N131 : un port sans aucune ligne en dessous (tout par défaut) existe bien.
+        existe = any(re.fullmatch(rf"interface\s+{re.escape(params['interface'])}\s*", l.strip(), re.I) for l in config.splitlines())
+        diff.append(f"  interface {params['interface']}" + ("" if existe or not config else "   (n'existe pas dans la configuration lue)"))
         nouvelles = [l.rstrip() for l in lignes[1:]]
         for l in bloc:
             remplace = any(l.split()[:2] == n.split()[:2] and l != n for n in nouvelles)
@@ -172,6 +176,10 @@ vlan 20
 assert verifier(BASE, "vlan-ajouter", {"vlan": "30", "nom": "voip"}) is None
 assert verifier(BASE, "vlan-ajouter", {"vlan": "1", "nom": "x"}) and verifier(BASE, "vlan-ajouter", {"vlan": "30", "nom": "a;b"})
 assert verifier(BASE, "port-description", {"interface": "Gi1/0/5", "texte": "x\nreload"}) and verifier(BASE, "rm", {})
+_V = "interface Gi1/0/7\n!\nvlan 30\n name x\n"
+assert "n'existe pas" not in preparer(BASE, "port-description", {"interface": "Gi1/0/7", "texte": "Imprimante"}, _V)["difference"]
+assert preparer(BASE, "port-description", {"interface": "Gi1/0/7", "texte": "Imprimante"}, _V)["retour"] == ["interface Gi1/0/7", " no description"]
+assert "n'existe pas" in preparer(BASE, "port-description", {"interface": "Gi1/0/9", "texte": "Imprimante"}, _V)["difference"]
 assert bloc_interface(_C, "Gi1/0/5") == [" description imprimante", " switchport access vlan 20"]
 _p = preparer(BASE, "port-acces-vlan", {"interface": "Gi1/0/5", "vlan": "30"}, _C)
 assert _p["retour"] == ["interface Gi1/0/5", " switchport access vlan 20"] and "+  switchport access vlan 30" in _p["difference"]

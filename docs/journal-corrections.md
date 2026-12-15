@@ -2519,7 +2519,8 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : le proxy relit la liste dès que le fichier change (date de modification), sans redémarrage ; un fichier en
   cours d’écriture garde l’ancienne liste jusqu’à la demande suivante. Le dépôt `poste-opencode` est réécrit dans la même
   passe (rôle forge de `hibou comptes`).
-- Preuve : sur le banc, personne ajoutée à l’équipe dev puis appel `GET /v1/models` avec sa clé : 200 sans redémarrer le proxy.
+- Preuve : sur le banc, clé ajoutée à `priorite.json` du serveur dev puis `GET /v1/models` : 200 ; clé inconnue : 401 ;
+  clé retirée : 401 ; proxy jamais redémarré (même heure de démarrage du conteneur avant et après).
 
 ### N128 — Installateur OpenCode du poste Windows bloqué, clé jamais vérifiée
 - Constat : `installer-windows.ps1` refusé par la politique d’exécution de PowerShell ; une fois lancé à la main, OpenCode
@@ -2529,7 +2530,8 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   les installateurs Windows et Linux refusent un `opencode.json` qui contient encore une valeur `<…>` et disent où
   télécharger le bon ; la clé est essayée par un vrai appel au serveur dev, avec la cause en clair (vide, refusée :
   serveur dev pas encore au courant, injoignable) et la possibilité de la coller.
-- Preuve : `pwsh` sous Linux pour la logique (clé vide, refusée, acceptée) ; installateur Linux essayé sur le banc.
+- Preuve : `bash -n` et `./hibou autotest`. Non essayé : PowerShell (pas de Windows ni de `pwsh` sur le banc) et
+  l’installateur Linux de bout en bout ; à vérifier sur un vrai poste avant la publication.
 
 ### N129 — Clés personnelles visibles dans la page d’administration
 - Demande : retrouver la clé d’API d’une personne sans passer par l’hôte (`/root/hibou-acces.txt` sur forge).
@@ -2538,4 +2540,26 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   la clé entière n’est servie qu’à la demande, et chaque affichage est noté au journal d’audit (qui, de qui ; jamais la clé).
 - Aussi : comptes créés dans Forgejo ou venus de l’annuaire (absents de `hibou-acces.txt`) avec la clé de leur instance
   OpenCode, et la clé commune d’OpenCode, mêmes règles.
-- Preuve : autotest de la page (lecture du fichier d’accès) ; essai dans le navigateur sur le banc.
+- Preuve : autotest de la page ; dans le navigateur sur le banc, compte administrateur : 5 lignes masquées (personnes du
+  fichier d’accès, comptes dev sur la clé commune, clé commune), « Afficher » rend la clé commune entière (40 caractères).
+
+### N130 — Étiquette « à préparer » en double dans `hibou-nuit`
+- Constat : cinq étiquettes « à préparer » dans le dépôt `hibou-nuit` du banc ; un ticket en recevait cinq.
+- Cause : l’étiquette était créée à chaque installation de forge, et Forgejo accepte deux étiquettes du même nom.
+- Correction : créée seulement si aucune ne porte déjà ce nom. La recherche des tickets à préparer encode le nom dans
+  l’adresse (`à` refusé tel quel : « Tickets à préparer illisibles (InvalidURL) » dans le rapport).
+- Preuve : sur le banc, passe suivante : ticket lu, trois propositions écrites.
+
+### N131 — Port « par défaut » annoncé absent ; retour arrière d’une description vide
+- Constat : pour un port sans aucune ligne en dessous (tout par défaut), la différence disait « n’existe pas dans la
+  configuration lue » ; le retour arrière d’une description jusque-là vide était `description -`, qui en aurait posé une.
+- Correction : un port est présent dès que sa ligne `interface` existe ; description vide avant : retour `no description`.
+  Rapport : conclusion par défaut quand le modèle n’en écrit pas (« 1 changement(s) préparé(s)… »).
+- Preuve : autotest de `typees.py` (cas ajoutés) ; sur le banc, proposition refaite sans la mention.
+
+### N132 — Page d’administration : l’hôte gardait l’ancien code jusqu’au redémarrage
+- Constat : après une mise à jour du bundle, une proposition appliquée depuis la page notait « validée par inconnu ».
+- Cause : la boucle `hibou admin-web tirer` de l’hôte garde le code chargé à son démarrage ; le nouveau code (qui transmet
+  le nom de la personne) n’était pris qu’au redémarrage du service.
+- Correction : la boucle repart d’elle-même sur le nouveau code dès que `hibou` ou `config.env` du bundle change.
+- Preuve : sur le banc, après redémarrage du service : « appliquée, contrôle réussi, par hibou-admin ».

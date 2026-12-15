@@ -2532,6 +2532,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   serveur dev pas encore au courant, injoignable) et la possibilité de la coller.
 - Preuve : `bash -n` et `./hibou autotest`. Non essayé : PowerShell (pas de Windows ni de `pwsh` à l’essai) et
   l’installateur Linux de bout en bout ; à vérifier sur un vrai poste avant la publication.
+  Validé le 15/12/2026 sur un PC Windows réel : installation en une commande (`irm … | iex`), OpenCode et éditeur (VSCodium + Continue) fonctionnent.
 
 ### N129 — Clés personnelles visibles dans la page d’administration
 - Demande : retrouver la clé d’API d’une personne sans passer par l’hôte (`/root/hibou-acces.txt` sur forge).
@@ -2588,3 +2589,25 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : l’API du bac à sable n’acceptait que le nom.
 - Correction : `configuration`, `lire` et `proposer` acceptent l’équipement entier ou son nom.
 - Preuve : à l’essai, même ticket relancé : proposition faite et appliquée seule par la règle d’autonomie.
+### N136 — Continue : complétion en erreur 500, chat bloqué sur « Generating… »
+
+- Constat : à l’essai sur Windows, la complétion de Continue répond 500 (« upstream command exited prematurely ») et le chat reste sur « Generating… » ; le modèle s’affiche « Hibou · Code (qwen3.5-9b) ».
+- Cause : sur une carte de 8 Go, le 9B en 64k occupe désormais 7,2 Go : le modèle de complétion n’a plus la place et s’arrête au chargement (mémoire). Le chat demandait la réflexion du modèle, que Continue n’affiche pas : longue attente muette, et les requêtes suivantes de Continue s’empilaient dans la file.
+- Correction : sur ces cartes, complétion sur le processeur (modèle 0.5B, rapide), le 9B garde la carte ; Continue demande les réponses sans réflexion ; le modèle s’appelle « Hibou · Code ».
+- Contournement : aucun côté poste ; mise à jour du serveur dev puis réinstallation de l’éditeur.
+- Preuve : chargement de la complétion reproduit en échec (« cudaMalloc failed: out of memory ») ; après correction, complétion et chat répondent (voir notes de version).
+
+### N137 — « /remote » sans effet sous Windows
+
+- Constat : `/remote` dans OpenCode sous Windows ne fait rien apparaître dans la page web ; le service de la forge n’a reçu aucun envoi.
+- Cause : le script PowerShell s’arrêtait à la première ligne écrite sur la sortie d’erreur par une commande externe (git hors dépôt, journaux d’OpenCode), avant l’envoi ; et OpenCode lance la commande dans bash quand Git pour Windows est installé, qui ne trouve pas `hibou-remote.cmd`.
+- Correction : commandes externes tolérées, erreur du serveur affichée en clair, lanceur `hibou-remote` pour bash. Côté page web, chaque personne a un dossier `workspace` ouvert par défaut, où arrivent les conversations envoyées hors d’un dépôt cloné.
+- Contournement : lancer `hibou-remote` depuis PowerShell, dans le dossier du projet.
+- Preuve : sous Linux, conversation envoyée puis listée dans l’instance de la personne ; Windows à confirmer à l’essai.
+
+### N138 — Essai : « Attente annoncée » en échec alors que rien n’attend
+
+- Constat : `hibou essai` signale « aucune annonce alors que le modèle était occupé » à chaque passage.
+- Cause : le renfort (0.22.0) envoie la demande longue au serveur dev quand il est libre ; la demande courte est servie tout de suite par doc. Personne n’attend, il n’y a donc rien à annoncer : l’essai, écrit avant le renfort, supposait une file.
+- Correction : quand la demande courte finit avant la longue, l’essai conclut « aucune attente (renfort par dev) » au lieu d’un échec. L’annonce reste vérifiée quand une file existe.
+- Preuve : file du serveur doc à 0 pendant une demande longue, journal « demande servie par le serveur dev (libre) » ; essai suivant : contrôle OK.

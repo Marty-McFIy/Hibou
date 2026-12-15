@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.23.0"
+version: "0.24.0"
 date: "15/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.23.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.24.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -131,8 +131,8 @@ Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.23.0.tar.gz.sha256
-tar xzf hibou-0.23.0.tar.gz && cd hibou-0.23.0
+sha256sum -c hibou-0.24.0.tar.gz.sha256
+tar xzf hibou-0.24.0.tar.gz && cd hibou-0.24.0
 ./hibou autotest
 ```
 
@@ -230,14 +230,25 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
 
 ## Postes clients
 
-- Noms : utilise forge comme DNS, ou ajoute dans `/etc/hosts` l’adresse de forge pour `accueil`, `forge`, `chat`, `code`,
+- Noms : utilise forge comme DNS, ou ajoute dans `/etc/hosts` l’adresse de forge pour le domaine lui-même (`<domaine>`), `accueil`, `forge`, `chat`, `code`,
   `docs`, `supervision`, `etat`, `alertes`, `llm-doc`, `llm-dev` (seulement les composants installés).
-- Ouvre `http://accueil.<domaine>` (en HTTP, avant d’avoir le certificat) : la page d’accueil liste les services et propose
-  le certificat de l’autorité de Hibou à télécharger. Installe-le dans le système ou les navigateurs, puis passe en HTTPS.
+- Ouvre `http://<domaine>` (en HTTP, avant d’avoir le certificat ; `accueil.<domaine>` y mène aussi) : la page d’accueil,
+  en tableau de bord, donne ton espace de travail, « Pour toi », les services et l’administration, l’installation du poste
+  et le certificat de l’autorité de Hibou à télécharger. Installe-le dans le système ou les navigateurs, puis passe en HTTPS.
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
 
-![Page d’accueil : « Pour toi » (tickets, PR à relire, documents) puis les services](../captures/0.23.0/accueil.png)
+![Page d’accueil en tableau de bord : espace de travail, « Pour toi », services, administration, installation du poste](../captures/0.24.0/accueil-sombre.png)
+
+**Installer ton poste en une commande.** Dans le cadre « Installer sur ton poste », choisis Windows ou Linux et copie la
+commande (bouton « Copier ») :
+- Windows, dans PowerShell : `irm http://accueil.<domaine>/postes/installer.ps1 | iex`
+- Linux : `(curl -fsSL http://accueil.<domaine>/postes/installer.sh || wget -qO- http://accueil.<domaine>/postes/installer.sh) | bash`
+
+Le script vérifie l’empreinte du certificat de Hibou, demande ton identifiant et ton mot de passe de la forge sans les afficher
+ni les garder, puis propose OpenCode, l’éditeur (VSCodium + Continue) ou les deux. Il marche hors ligne et sur un poste minimal.
+Si un poste Linux n’a ni curl ni wget, installe l’un des deux depuis le miroir de paquets de Hibou, ou prends le ZIP de ton
+dépôt `poste-opencode` (`INSTALLER-OPENCODE`, `INSTALLER-EDITEUR`).
 
 **Pour toi.** En HTTPS, une fois connecté (bouton « Se connecter »), le haut de la page d’accueil montre tes tickets ouverts
 (assignés ou créés), les pull requests qui attendent ta relecture et tes derniers documents publiés depuis le chat (en relecture,
@@ -676,7 +687,7 @@ chaque publication. SMB3 seulement, réseaux privés seulement (`HIBOU_PARTAGE_R
 
 # 9. Développer avec l’agent
 
-Ouvre `https://accueil.<domaine>/espace/` : une seule page, deux onglets **Chat** et **Code**, une seule connexion Forgejo.
+Ouvre `https://<domaine>/espace/` (ou `https://accueil.<domaine>/espace/` si ton domaine est celui de l’Active Directory) : une seule page, deux onglets **Chat** et **Code**, une seule connexion Forgejo.
 L’onglet Code (équipe `dev`) est **ta** instance OpenCode, aussi joignable par `https://code.<domaine>`.
 
 ![L’espace de travail : onglets Chat et Code dans la même page](../captures/0.23.0/espace-chat.png)
@@ -707,11 +718,12 @@ test qui passe et la CI : `python`, `node`, `go`, `java` (Maven, JUnit 5), `java
 Gradle par le registre Maven, Cargo par le registre Cargo (crates listées dans `miroir.d/cargo-crates.txt` à la
 préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` de l’image est déjà réglée sur le miroir.
 
-**Dans ton éditeur.** L’installateur de ton dépôt `poste-opencode` te laisse un éditeur prêt à l’emploi, sans Internet :
-si VS Code est absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet),
+**Dans ton éditeur.** L’installateur d’éditeur de ton dépôt `poste-opencode` (`INSTALLER-EDITEUR.cmd` ou
+`INSTALLER-EDITEUR.sh`, à part de celui d’OpenCode) te laisse un éditeur prêt à l’emploi, sans Internet : si VS Code est absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet),
 puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
 en ligne. Continue est aussi ajouté aux IDE JetBrains installés. Dans le terminal, `/remote` reprend la conversation en
-cours dans la page web de ton espace, sur le même dépôt.
+cours dans la page web de ton espace, sur le même dépôt, ou dans ton dossier `workspace`, celui que la page web ouvre par
+défaut.
 
 ![VSCodium installé par poste-opencode : Continue propose le corps d’une fonction avec Hibou · Code](../captures/0.24.0/poste-vscodium.png)
 

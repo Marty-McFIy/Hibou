@@ -5,7 +5,7 @@
 # Local. Isolé. Discret.
 set -euo pipefail
 
-VERSION_HIBOU="0.22.0"
+VERSION_HIBOU="0.23.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par

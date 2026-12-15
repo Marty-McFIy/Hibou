@@ -4,6 +4,12 @@ Toutes les versions, de la plus récente à la plus ancienne. Le détail de chac
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
 ## 0.25.0 — à paraître
+- **/remote « piloter le poste »** (à faire, choisi le 15/12) : comme un contrôle à distance. La session reste sur le poste
+  (fichiers, outils), rien n’est copié pour travailler. Le poste ouvre une seule connexion sortante vers Hibou (WebSocket par
+  Caddy, reconnexion seule après coupure ou veille). La page code. (et le téléphone) liste les sessions de poste de la
+  personne (nom du poste, dossier), s’y branche et continue la même conversation en direct, synchronisée dans les deux sens,
+  demandes d’autorisation des deux côtés. Accès réservé à la personne (oauth2-proxy, jeton lié au compte), journalisé.
+  `/remote` active ou coupe le mode ; option pour l’activer par défaut. Poste éteint : copie sur le serveur, comme avant.
 
 - **Hibou de nuit, palier 4** (#71) : règles d’autonomie par action typée et par équipement (`autonomie.json` de
   `hibou-nuit`, relu par pull request) : « seul » applique la nuit sans attendre, « attendre » garde la validation du matin.

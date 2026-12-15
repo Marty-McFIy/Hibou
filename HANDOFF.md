@@ -278,6 +278,9 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
     du chat, plusieurs étapes dans la doc, le matériel et Forgejo, rapport sourcé) ; *Tâches planifiées* (depuis la page
     d'administration, une demande à heure fixe, résultat par ntfy, ticket ou message).
   - **0.27.0** : *Créations* (nom choisi par le propriétaire) : panneau d'aperçu des schémas, tableaux et pages générés, avec export.
+  - **0.28.0** (pas avant la fin de la 0.27.0) : intégrations *Bureautique* (complément Office dans le ruban, servi localement,
+    et extension LibreOffice) et *Navigateur* (extension Edge et Firefox, « Demander à Hibou » sur un texte sélectionné) ;
+    installation hors ligne en une commande, avec la clé de la personne.
   - **À étudier** : *Skills* (procédures maison relues une fois, réutilisables).
   - **Abandonné** : *Projets* (doublon des dossiers d'Open WebUI) ; idée gardée : préconfigurer ces dossiers.
 

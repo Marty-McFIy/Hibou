@@ -6138,7 +6138,8 @@ $(deploie dev && cat <<H2
 <p>OpenCode et l’éditeur (VSCodium + Continue) branchés sur Hibou · Code, équipe dev. Ton identifiant et ton mot de passe de
 la forge te sont demandés, sans écho ; le certificat de Hibou est vérifié par son empreinte avant d’être posé.</p>
 <p>Windows, dans PowerShell : <code>irm http://accueil.$DOMAINE/postes/installer.ps1 | iex</code></p>
-<p>Linux : <code>curl -fsS http://accueil.$DOMAINE/postes/installer.sh | sh</code></p>
+<p>Linux : <code>curl -fsSL http://accueil.$DOMAINE/postes/installer.sh | bash</code>, ou sans curl
+<code>wget -qO- http://accueil.$DOMAINE/postes/installer.sh | bash</code>.</p>
 <p>Ou, dans la forge, ton dépôt <code>poste-opencode</code> : « Télécharger ZIP », puis <code>INSTALLER-OPENCODE.cmd</code> et <code>INSTALLER-EDITEUR.cmd</code>.</p>
 H2
 )
@@ -7856,25 +7857,47 @@ Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue
 }
 PS
   sed -e "s/@DOMAINE@/$DOMAINE/g" -e "s/@EMPREINTE@/$emp/g" > "$1/installer.sh" <<'SH'
-#!/bin/sh
-# Hibou : installation du poste (OpenCode, éditeur). Lancer :  curl -fsS http://accueil.@DOMAINE@/postes/installer.sh | sh
+#!/bin/bash
+# Hibou : installation du poste (OpenCode, éditeur). Lancer :  curl -fsSL http://accueil.@DOMAINE@/postes/installer.sh | bash
+# (ou wget -qO- … | bash). Bash et coreutils seulement (+ tar, gzip) : pas d’openssl, python, jq, unzip, git ni sudo.
 set -eu
 echo "Hibou · Tes données restent chez toi. Tes IA aussi."
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
-curl -fsS -o "$t/hibou-ca.crt" "http://accueil.@DOMAINE@/hibou-ca.crt"
-emp=$(openssl x509 -noout -fingerprint -sha256 -in "$t/hibou-ca.crt" | cut -d= -f2)
+conf=$t   # tele() des installateurs : certificat dans $conf
+http_brut() {  # URL http://hote/chemin → fichier, en bash pur (ni curl ni wget)
+  local h=${1#http://}; local c=/${h#*/}; h=${h%%/*}
+  exec 3<>"/dev/tcp/$h/80"; printf 'GET %s HTTP/1.0\r\nHost: %s\r\n\r\n' "$c" "$h" >&3
+  sed '1,/^\r\{0,1\}$/d' <&3 > "$2"; exec 3<&-
+}
+if command -v curl >/dev/null 2>&1; then curl -fsS -o "$t/hibou-ca.crt" "http://accueil.@DOMAINE@/hibou-ca.crt"
+elif command -v wget >/dev/null 2>&1; then wget -q -O "$t/hibou-ca.crt" "http://accueil.@DOMAINE@/hibou-ca.crt"
+else http_brut "http://accueil.@DOMAINE@/hibou-ca.crt" "$t/hibou-ca.crt"; fi
+# Empreinte SHA-256 du certificat (DER), sans openssl : base64 et sha256sum de coreutils
+emp=$(sed '/-----/d' "$t/hibou-ca.crt" | tr -d '\r\n' | base64 -d | sha256sum | cut -c1-64 | tr a-f A-F | sed 's/../&:/g; s/:$//')
 [ "$emp" = "@EMPREINTE@" ] || { echo "Empreinte inattendue ($emp) : certificat refusé, rien n’est installé."; exit 1; }
-echo "Certificat de Hibou, empreinte SHA-256 : $emp (à comparer avec la page d’accueil)"
-printf 'Identifiant de la forge : ' > /dev/tty; read -r nom < /dev/tty
-printf 'Mot de passe (ou jeton) de la forge : ' > /dev/tty; stty -echo < /dev/tty; read -r mdp < /dev/tty; stty echo < /dev/tty; echo > /dev/tty
-# Identifiants passés à curl par l’entrée standard (-K -) : ni dans l’historique, ni dans la liste des processus
-printf 'user = "%s:%s"\n' "$nom" "$mdp" | curl -fsS -K - --cacert "$t/hibou-ca.crt" -o "$t/poste.tar.gz" \
-  "https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.tar.gz" \
-  || { echo "Dépôt poste-opencode inaccessible avec ce compte (identifiant, mot de passe, ou équipe dev ?)."; exit 1; }
-mdp=; tar xzf "$t/poste.tar.gz" -C "$t"
-printf '1. OpenCode (terminal)   2. Éditeur (VSCodium + Continue)   3. Les deux\nTon choix [3] : ' > /dev/tty; read -r c < /dev/tty
-case "${c:-3}" in 1|3) sh "$t/poste-opencode/INSTALLER-OPENCODE.sh" < /dev/tty ;; esac
-case "${c:-3}" in 2|3) sh "$t/poste-opencode/INSTALLER-EDITEUR.sh" < /dev/tty ;; esac
+echo "Certificat de Hibou, empreinte SHA-256 : $emp (la même que sur la page d’accueil)"
+command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || {
+  echo "Ni curl ni wget : la suite passe par HTTPS avec ton mot de passe, impossible en bash pur."
+  echo "Installe curl ou wget depuis ton miroir de paquets, ou prends le ZIP de ton dépôt poste-opencode (clé USB)."; exit 1; }
+read -rp 'Identifiant de la forge : ' nom < /dev/tty
+read -rsp 'Mot de passe (ou jeton) de la forge : ' mdp < /dev/tty; echo > /dev/tty
+u="https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.tar.gz"
+# Identifiants jamais en argument (ni historique, ni liste des processus) : fichier temporaire 600 lu par curl ou wget
+umask 077
+if command -v curl >/dev/null 2>&1; then
+  printf 'user = "%s:%s"\n' "$nom" "$mdp" > "$t/auth"; ok=0; curl -fsS -K "$t/auth" --cacert "$t/hibou-ca.crt" -o "$t/poste.tar.gz" "$u" || ok=1
+else
+  printf 'user=%s\npassword=%s\nauth_no_challenge=on\n' "$nom" "$mdp" > "$t/auth"; ok=0
+  WGETRC="$t/auth" wget -q --ca-certificate="$t/hibou-ca.crt" -O "$t/poste.tar.gz" "$u" || ok=1
+fi
+mdp=; rm -f "$t/auth"; umask 022
+[ "$ok" = 0 ] || { echo "Dépôt poste-opencode inaccessible avec ce compte (identifiant, mot de passe, ou équipe dev ?)."; exit 1; }
+if command -v tar >/dev/null 2>&1; then tar xzf "$t/poste.tar.gz" -C "$t"
+elif command -v python3 >/dev/null 2>&1; then python3 -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$t/poste.tar.gz" "$t"
+else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
+read -rp $'1. OpenCode (terminal)   2. Éditeur (VSCodium + Continue)   3. Les deux\nTon choix [3] : ' c < /dev/tty
+case "${c:-3}" in 1|3) bash "$t/poste-opencode/INSTALLER-OPENCODE.sh" < /dev/tty ;; esac
+case "${c:-3}" in 2|3) bash "$t/poste-opencode/INSTALLER-EDITEUR.sh" < /dev/tty ;; esac
 SH
   chmod a+r "$1/installer.ps1" "$1/installer.sh"
 }
@@ -8302,6 +8325,17 @@ PS
 #!/bin/sh
 # Installe OpenCode branché sur Hibou (sans Internet). Dans le dossier dézippé : sh INSTALLER-OPENCODE.sh
 set -eu
+# Téléchargement par curl ou, à défaut, wget (machines minimales), avec le certificat de Hibou
+tele() {  # URL [fichier] (sans fichier : sortie standard)
+  if command -v curl >/dev/null 2>&1; then curl -fsS --cacert "$conf/hibou-ca.crt" -o "${2:--}" "$1"
+  elif command -v wget >/dev/null 2>&1; then wget -q --ca-certificate="$conf/hibou-ca.crt" -O "${2:--}" "$1"
+  else echo "Ni curl ni wget sur ce poste : installe l’un des deux depuis ton miroir de paquets, puis relance."; exit 1; fi
+}
+detar() {  # archive.tar.gz dossier : tar, ou python3 si tar manque (Rocky minimal)
+  if command -v tar >/dev/null 2>&1; then tar xzf "$1" -C "$2"
+  elif command -v python3 >/dev/null 2>&1; then python3 -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$1" "$2"
+  else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
+}
 ici=$(cd "$(dirname "$0")" && pwd)
 if grep -qE '<[A-Z_]{3,}>' "$ici/opencode.json"; then
   echo "Ce opencode.json est un modèle (valeurs <…>), pas ta configuration. Dans la forge, connecté avec ton compte :"
@@ -8312,14 +8346,18 @@ accueil=$(echo "$url" | sed 's#^https://llm-dev\.#https://accueil.#; s#/v1$##')
 conf="$HOME/.config/opencode"; t=$(mktemp -d)
 mkdir -p "$conf" "$HOME/.cache/opencode" "$HOME/.local/bin"
 cp "$ici/hibou-ca.crt" "$conf/hibou-ca.crt"
-curl -fsS --cacert "$conf/hibou-ca.crt" "$accueil/postes/opencode-linux-x64.tar.gz" | tar xz -C "$t"
+tele "$accueil/postes/opencode-linux-x64.tar.gz" "$t.tgz"; detar "$t.tgz" "$t"; rm -f "$t.tgz"
 install -m 755 "$t/opencode" "$HOME/.local/bin/opencode"
 cp -a "$t/cache/." "$HOME/.cache/opencode/"
 cp "$ici/opencode.json" "$conf/opencode.json"
 # Clé essayée pour de vrai : 401 = clé inconnue du serveur dev (neuve ou renouvelée depuis sa dernière mise à jour).
 cle=$(sed -n 's/.*"apiKey": *"\([^"]*\)".*/\1/p' "$conf/opencode.json" | head -n 1)
 while :; do
-  code=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" "$url/models" || true)
+  if command -v curl >/dev/null 2>&1; then
+    code=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" "$url/models" || true)
+  else
+    code=$(wget -q -S -O /dev/null --ca-certificate="$conf/hibou-ca.crt" --header "Authorization: Bearer $cle" "$url/models" 2>&1 | awk '/HTTP\//{c=$2} END{print c+0}' || true)
+  fi
   [ "$code" = 200 ] && { echo "Clé d’API acceptée par le serveur dev."; break; }
   case "$code" in
     401) echo "Clé refusée par le serveur dev (401) : un administrateur fait « Mettre à jour » > dev dans la page d’administration, puis relance." ;;
@@ -8327,11 +8365,8 @@ while :; do
   esac
   printf 'Colle ta clé (apiKey de opencode.json, dépôt poste-opencode), ou Entrée pour arrêter : '; read -r k
   [ -n "$k" ] || { echo "Installation arrêtée : clé d’API non valide."; exit 1; }
-  cle=$k; python3 - "$conf/opencode.json" "$cle" <<'PY'
-import json, sys
-c = json.load(open(sys.argv[1])); c["provider"]["hibou"]["options"]["apiKey"] = sys.argv[2]
-json.dump(c, open(sys.argv[1], "w"), ensure_ascii=False, indent=2)
-PY
+  cle=$(printf '%s' "$k" | tr -cd 'A-Za-z0-9._-')   # clé seule (lettres, chiffres, . _ -)
+  sed -i "s#\"apiKey\": *\"[^\"]*\"#\"apiKey\": \"$cle\"#" "$conf/opencode.json"
 done
 mkdir -p "$conf/themes"; cp "$ici/theme-hibou.json" "$conf/themes/hibou.json"; cp "$ici/AGENTS.md" "$conf/AGENTS.md"
 install -m 755 "$ici/hibou-code.sh" "$HOME/.local/bin/hibou-code"
@@ -8347,6 +8382,17 @@ SH
 # complétion en ligne), aussi dans JetBrains s’il est installé. Indépendant d’OpenCode (INSTALLER-OPENCODE.sh).
 # Dans le dossier dézippé : sh INSTALLER-EDITEUR.sh
 set -eu
+# Téléchargement par curl ou, à défaut, wget (machines minimales), avec le certificat de Hibou
+tele() {  # URL [fichier] (sans fichier : sortie standard)
+  if command -v curl >/dev/null 2>&1; then curl -fsS --cacert "$conf/hibou-ca.crt" -o "${2:--}" "$1"
+  elif command -v wget >/dev/null 2>&1; then wget -q --ca-certificate="$conf/hibou-ca.crt" -O "${2:--}" "$1"
+  else echo "Ni curl ni wget sur ce poste : installe l’un des deux depuis ton miroir de paquets, puis relance."; exit 1; fi
+}
+detar() {  # archive.tar.gz dossier : tar, ou python3 si tar manque (Rocky minimal)
+  if command -v tar >/dev/null 2>&1; then tar xzf "$1" -C "$2"
+  elif command -v python3 >/dev/null 2>&1; then python3 -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$1" "$2"
+  else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
+}
 ici=$(cd "$(dirname "$0")" && pwd)
 if grep -qE '<[A-Z_]{3,}>' "$ici/opencode.json"; then
   echo "Ce opencode.json est un modèle (valeurs <…>), pas ta configuration : télécharge le ZIP de ton dépôt privé poste-opencode."; exit 1
@@ -8361,7 +8407,7 @@ ed=$(command -v code || command -v codium || true)
 # Pas de VS Code : VSCodium (VS Code libre, sans télémétrie) depuis la page d’accueil de Hibou, sans Internet
 if [ -z "$ed" ]; then
   v="$HOME/.local/share/vscodium"; rm -rf "$v"; mkdir -p "$v" "$HOME/.local/share/applications"
-  curl -fsS --cacert "$conf/hibou-ca.crt" "$accueil/postes/vscodium-linux-x64.tar.gz" | tar xz -C "$v"
+  tele "$accueil/postes/vscodium-linux-x64.tar.gz" "$v.tgz"; detar "$v.tgz" "$v"; rm -f "$v.tgz"
   ln -sf "$v/bin/codium" "$HOME/.local/bin/codium"; ed="$HOME/.local/bin/codium"
   printf '[Desktop Entry]\nName=VSCodium\nExec=%s %%F\nIcon=%s/resources/app/resources/linux/code.png\nType=Application\nCategories=Development;\n' \
     "$v/codium" "$v" > "$HOME/.local/share/applications/vscodium.desktop"
@@ -8370,17 +8416,17 @@ fi
 case "$ed" in *codium*)
   us="$HOME/.config/VSCodium/User"; mkdir -p "$us"
   if [ ! -f "$us/settings.json" ]; then
-    curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.fr.vsix" "$accueil/postes/vscode-langue-fr.vsix"
+    tele "$accueil/postes/vscode-langue-fr.vsix" "$t.fr.vsix"
     "$ed" --install-extension "$t.fr.vsix" --force >/dev/null 2>&1; rm -f "$t.fr.vsix"
     [ -f "$HOME/.vscode-oss/argv.json" ] || { mkdir -p "$HOME/.vscode-oss"; printf '{\n  "locale": "fr"\n}\n' > "$HOME/.vscode-oss/argv.json"; }
   fi
   [ -f "$us/settings.json" ] || printf '{\n  "update.mode": "none",\n  "extensions.autoCheckUpdates": false,\n  "extensions.autoUpdate": false\n}\n' > "$us/settings.json" ;;
 esac
-curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.vsix" "$accueil/postes/continue-vscode-linux-x64.vsix"
+tele "$accueil/postes/continue-vscode-linux-x64.vsix" "$t.vsix"
 "$ed" --install-extension "$t.vsix" --force >/dev/null 2>&1 && echo "Continue installé dans l’éditeur (chat, édition, complétion sur Hibou)."; rm -f "$t.vsix"
 for d in "$HOME"/.local/share/JetBrains/*20[0-9][0-9].[0-9]*; do
   [ -d "$d" ] || continue
-  [ -f "$t.zip" ] || curl -fsS --cacert "$conf/hibou-ca.crt" -o "$t.zip" "$accueil/postes/continue-jetbrains.zip"
+  [ -f "$t.zip" ] || tele "$accueil/postes/continue-jetbrains.zip" "$t.zip"
   rm -rf "$d/continue-intellij-extension"; python3 -m zipfile -e "$t.zip" "$d" && echo "Continue installé dans $(basename "$d") (redémarre l’IDE)."
 done
 rm -f "$t.zip"
@@ -8465,7 +8511,7 @@ OpenCode $2, branché sur « Hibou · Code », sans Internet. Ce dépôt est à 
 les deux) :
 
 - Windows, dans PowerShell : \`irm http://accueil.$DOMAINE/postes/installer.ps1 | iex\`
-- Linux : \`curl -fsS http://accueil.$DOMAINE/postes/installer.sh | sh\`
+- Linux : \`curl -fsSL http://accueil.$DOMAINE/postes/installer.sh | bash\` (sans curl : \`wget -qO- http://accueil.$DOMAINE/postes/installer.sh | bash\`)
 
 L’amorce vérifie l’empreinte du certificat de Hibou (affichée aussi sur la page d’accueil) avant de le poser.
 

@@ -25,7 +25,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   Continue s’affiche « Hibou · Code », répond sans réflexion et sa complétion marche sur les cartes de 8 Go (N136) ;
   `/remote` sous Windows (N137).
 - **Installation du poste en une commande** : `irm http://accueil.<domaine>/postes/installer.ps1 | iex` ou
-  `curl … /postes/installer.sh | sh` ; certificat vérifié par son empreinte, dépôt `poste-opencode` téléchargé avec le compte
+  `curl -fsSL … /postes/installer.sh | bash` (ou wget) ; certificat vérifié par son empreinte, dépôt `poste-opencode` téléchargé avec le compte
   de la forge (saisie masquée), choix OpenCode, éditeur ou les deux. Fichiers à lancer en majuscules (`INSTALLER-OPENCODE`,
   `INSTALLER-EDITEUR`) ; le ZIP reste possible.
 - **OpenCode page web** : un dossier `workspace` pour chaque personne, ouvert par défaut, gardé aux mises à jour.

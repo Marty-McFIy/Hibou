@@ -6,7 +6,7 @@ et déposée dans la file. L'hôte Proxmox vient la chercher (connexion sortante
 signature avec la clé publique qu'il a retenue, revérifie la demande, l'exécute et rend son compte rendu, affiché ici.
 Ligne de commande (root, appelée par l'hôte en SSH) : page.py prendre | page.py rendre <id> <statut> (compte rendu sur stdin).
 """
-import html, http.server, json, os, re, subprocess, sys, time, uuid
+import html, http.server, json, os, re, subprocess, sys, time, urllib.parse, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import actions  # noqa: E402
@@ -44,7 +44,31 @@ def cles():
             m = re.fullmatch(r"\s+([a-z][a-z0-9-]{1,30})\s+([a-z,]+)\s+([A-Za-z0-9]{20,128})\s*", l)
             if m:
                 out[m.group(1)] = (m.group(2), m.group(3))
+    # Comptes créés dans Forgejo ou venus de l'annuaire : pas dans hibou-acces.txt ; leur clé est celle de leur instance
+    # OpenCode (souvent la clé commune). Plus la clé commune elle-même.
+    commune = cle_opencode(OPENCODE + ".json")
+    try:
+        noms = sorted(f[:-5] for f in os.listdir(OPENCODE) if f.endswith(".json"))
+    except OSError:
+        noms = []
+    for n in noms:
+        k = cle_opencode(os.path.join(OPENCODE, n + ".json"))
+        if k and n not in out and re.fullmatch(r"[a-z][a-z0-9._-]{1,63}", n):
+            out[n] = ("dev (clé commune)" if k == commune else "dev", k)
+    if commune:
+        out["(clé commune)"] = ("OpenCode, comptes sans clé à eux", commune)
     return out
+
+
+OPENCODE = os.environ.get("HIBOU_OPENCODE", "/srv/hibou/opencode")
+
+
+def cle_opencode(f):
+    try:
+        k = json.load(open(f))["provider"]["hibou"]["options"]["apiKey"]
+        return k if isinstance(k, str) and re.fullmatch(r"[A-Za-z0-9]{20,128}", k) else ""
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
 
 
 def chemin(etat, i):
@@ -327,7 +351,7 @@ async function lesCles() {{
     const b2 = document.createElement('button'); b2.textContent = 'Copier';
     b2.onclick = async () => {{ await navigator.clipboard.writeText(await voir()); b2.textContent = 'Copiée'; setTimeout(() => b2.textContent = 'Copier', 2000); }};
     act.append(b1, b2);
-    if (c.equipes.split(',').includes('dev')) {{ const a = document.createElement('a'); a.href = forge + '/' + c.nom + '/poste-opencode'; a.textContent = 'poste-opencode'; act.append(a); }}
+    if (c.equipes.startsWith('dev') || c.equipes.split(',').includes('dev')) {{ const a = document.createElement('a'); a.href = forge + '/' + c.nom + '/poste-opencode'; a.textContent = 'poste-opencode'; act.append(a); }}
     tb.append(tr);
   }}
 }}
@@ -337,9 +361,9 @@ lesCles(); rafraichir(); setInterval(rafraichir, 5000);
 
 _t = "/tmp/hibou-acces-essai.txt"
 open(_t, "w").write("x\nClés d’API personnelles (en-tête) :\n  https://a   https://b\n  alice                doc,dev   " + "A1" * 20 + "\n\nautre\n")
-ACCES, _a = _t, ACCES
+ACCES, _a, OPENCODE, _o = _t, ACCES, "/nonexistent", OPENCODE
 assert cles() == {"alice": ("doc,dev", "A1" * 20)}
-ACCES = _a; os.remove(_t)
+ACCES, OPENCODE = _a, _o; os.remove(_t)
 assert role_de("mettre-a-jour", {"role": "dev"}) == "dev" and role_de("diagnostic", {}) == "forge"
 assert role_de("mettre-a-jour", {"role": "forge"}) == "forge"
 assert sorted(a for _, _, _, l in SECTIONS for a in l) == sorted(actions.ACTIONS), "chaque action dans une section"
@@ -368,7 +392,7 @@ class R(http.server.BaseHTTPRequestHandler):
             c = cles()
             if p.endswith("/cles"):   # masquées : les 4 derniers caractères seulement
                 return self.envoyer(200, [{"nom": n, "equipes": e, "fin": k[-4:]} for n, (e, k) in c.items()])
-            nom = self.path.partition("nom=")[2].split("&")[0]
+            nom = urllib.parse.unquote(self.path.partition("nom=")[2].split("&")[0])
             if nom not in c:
                 return self.envoyer(404, {"erreur": "personne inconnue"})
             journal(self.qui(), "admin clé affichée", nom)   # qui a vu la clé de qui ; jamais la clé

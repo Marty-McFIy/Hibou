@@ -40,7 +40,7 @@ The interface and the documentation are in French; the [features list](docs/FONC
 </details>
 
 <p align="center">
-  <img src="docs/captures/0.23.0/chat-sources.png" width="900" alt="Le chat répond à une question d’exploitation en citant la procédure exacte de la documentation">
+  <img src="docs/captures/0.23.0/demo-chat.gif" width="900" alt="Le chat de Hibou : une question d’exploitation, la réponse cite la procédure exacte de la documentation">
 </p>
 
 ## Pourquoi Hibou

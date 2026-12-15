@@ -20,6 +20,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Chat** : l’en-tête YAML d’une procédure s’affiche en bloc et non plus en gros titres (N133).
 - **CI** : les PR « mise à jour des outils » ne sont plus annulées par le redémarrage du runner pendant la mise à jour (N134).
 - **Captures** : « Pour toi » n’est plus montré deux fois (même capture que l’accueil), sur le site et dans le manuel.
+- **README et site** : la première image est l’animation du chat (GIF, animé sur GitHub).
 
 ## 0.23.0 — 15/12/2026
 - **Refonte du dépôt et du site** : README épuré, page d’accueil du site en vitrine (installation en trois étapes, mode sombre automatique), schéma d’architecture redessiné en SVG.

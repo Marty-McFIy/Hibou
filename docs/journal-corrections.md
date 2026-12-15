@@ -2580,4 +2580,4 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : la mise à jour ouvrait les PR d’outils (qui lancent la CI) puis redémarrait runner-ci et Forgejo : les travaux en cours étaient annulés. Trivy n’y est pour rien.
 - Correction : le modèle de projet (et ses PR) passe après les redémarrages.
 - Contournement : relancer les travaux échoués de la PR (« Relancer tous les travaux ») ou pousser un commit sur sa branche.
-- Preuve : annulations reproduites sur l’installation d’essai aux heures exactes des redémarrages de runner-ci.
+- Preuve : annulations reproduites à l’essai aux heures des redémarrages de runner-ci ; après correction, mise à jour de forge complète : les jobs des PR d’outils (tests et sécurité, Trivy et Semgrep compris) réussissent, aucune annulation.

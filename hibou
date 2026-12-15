@@ -7904,7 +7904,7 @@ fi
 mdp=; rm -f "$t/auth"; umask 022
 [ "$ok" = 0 ] || { echo "Dépôt poste-opencode inaccessible avec ce compte (identifiant, mot de passe, ou équipe dev ?)."; exit 1; }
 if command -v tar >/dev/null 2>&1; then tar xzf "$t/poste.tar.gz" -C "$t"
-elif command -v python3 >/dev/null 2>&1; then python3 -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$t/poste.tar.gz" "$t"
+elif command -v python3 >/dev/null 2>&1; then python3 -W ignore -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$t/poste.tar.gz" "$t"
 else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
 read -rp $'1. OpenCode (terminal)   2. Éditeur (VSCodium + Continue)   3. Les deux\nTon choix [3] : ' c < /dev/tty
 case "${c:-3}" in 1|3) bash "$t/poste-opencode/INSTALLER-OPENCODE.sh" < /dev/tty ;; esac
@@ -8344,7 +8344,7 @@ tele() {  # URL [fichier] (sans fichier : sortie standard)
 }
 detar() {  # archive.tar.gz dossier : tar, ou python3 si tar manque (Rocky minimal)
   if command -v tar >/dev/null 2>&1; then tar xzf "$1" -C "$2"
-  elif command -v python3 >/dev/null 2>&1; then python3 -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$1" "$2"
+  elif command -v python3 >/dev/null 2>&1; then python3 -W ignore -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$1" "$2"
   else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
 }
 ici=$(cd "$(dirname "$0")" && pwd)
@@ -8401,7 +8401,7 @@ tele() {  # URL [fichier] (sans fichier : sortie standard)
 }
 detar() {  # archive.tar.gz dossier : tar, ou python3 si tar manque (Rocky minimal)
   if command -v tar >/dev/null 2>&1; then tar xzf "$1" -C "$2"
-  elif command -v python3 >/dev/null 2>&1; then python3 -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$1" "$2"
+  elif command -v python3 >/dev/null 2>&1; then python3 -W ignore -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$1" "$2"
   else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
 }
 ici=$(cd "$(dirname "$0")" && pwd)

@@ -13,6 +13,9 @@ Ajouts du 16/12 (jalon 0.25.0) : #81 hibou-code bloqué par la stratégie d’ex
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, à intégrer à l’installateur) ; #82 actions de la page d’administration
 en file d’attente sans explication, « Annonces » renommée « Maintenance » (bandeau de maintenance d’Open WebUI) ; #83 refonte
 de la page d’administration dans le style de l’accueil et du site.
+#84 Hibou · Code : l’acceptation automatique des permissions redemande à chaque fois ou reste grisée (constaté en prod).
+À faire aussi : essai complet de « Mettre à jour tout » depuis la page d’administration sur le banc, et dire clairement dans la page
+ses prérequis (`hibou admin-web activer` sur l’hôte).
 Après : 0.26.0 (Mémoire, Recherche approfondie, Tâches planifiées), 0.27.0 (Créations), 0.28.0 (bureautique, navigateur).
 
 ## 0.24.0 : état au 15/12/2026, 11 h

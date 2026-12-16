@@ -9,6 +9,10 @@ _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (�
 arrière, arrêt d'urgence ; N135) ; conception de /remote « piloter le poste » dans le CHANGELOG.
 À faire : coder /remote « piloter le poste » ; #71 en liste fermée (titre et texte du ticket à revoir sur message écrit du
 propriétaire) ; essai complet, captures, note de version, CI verte, publication sur message écrit.
+Ajouts du 16/12 (jalon 0.25.0) : #81 hibou-code bloqué par la stratégie d’exécution PowerShell (contournement constaté :
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, à intégrer à l’installateur) ; #82 actions de la page d’administration
+en file d’attente sans explication, « Annonces » renommée « Maintenance » (bandeau de maintenance d’Open WebUI) ; #83 refonte
+de la page d’administration dans le style de l’accueil et du site.
 Après : 0.26.0 (Mémoire, Recherche approfondie, Tâches planifiées), 0.27.0 (Créations), 0.28.0 (bureautique, navigateur).
 
 ## 0.24.0 : état au 15/12/2026, 11 h

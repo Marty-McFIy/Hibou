@@ -5594,6 +5594,8 @@ installer_forge() {
   if deploie dev; then config_opencode; else rm -f /srv/hibou/opencode.json; fi   # sans serveur dev : pas d’OpenCode
   config_open_webui_env
   page_erreur
+  amont_secret
+  cloison_installer
   cat > /srv/forgejo/Caddyfile <<EOF
 {
 	local_certs
@@ -5642,6 +5644,10 @@ installer_forge() {
 (cadre) {
 	header -X-Frame-Options
 	header Content-Security-Policy "frame-ancestors 'self' https://accueil.$DOMAINE https://$DOMAINE"
+}
+# Services de l’hôte forge (docker0) : secret du site, que seul Caddy connaît (env_file à lui seul), exigé par chaque service.
+(amont) {
+	header_up X-Hibou-Amont {env.HIBOU_AMONT}
 }
 # Connexion unique par Forgejo pour les applications qui n’ont pas d’OIDC (ou pas le bon).
 # Argument : groupes Forgejo admis. À importer dans un bloc route, avant le service.
@@ -5708,10 +5714,11 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 		route {
 			request_header -X-Auth-Request-User
 			request_header -X-Auth-Request-Preferred-Username
+			request_header -X-Auth-Request-Groups
 			forward_auth oauth2-proxy:4180 {
 				uri /oauth2/auth?allowed_groups=hibou:owners
 				header_up X-Real-IP {remote_host}
-				copy_headers X-Auth-Request-User X-Auth-Request-Preferred-Username
+				copy_headers X-Auth-Request-User X-Auth-Request-Preferred-Username X-Auth-Request-Groups
 				@anonyme status 401
 				handle_response @anonyme {
 					redir * /oauth2/sign_in?rd={scheme}://{host}{http.request.orig_uri}
@@ -5721,7 +5728,9 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 					error 403
 				}
 			}
-			reverse_proxy host.docker.internal:8094
+			reverse_proxy host.docker.internal:8094 {
+				import amont
+			}
 		}
 	}
 	redir /admin /admin/
@@ -5735,7 +5744,9 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 		request_body {
 			max_size 20MB
 		}
-		reverse_proxy host.docker.internal:8092
+		reverse_proxy host.docker.internal:8092 {
+			import amont
+		}
 	}
 	handle {
 		root * /srv/charte/accueil
@@ -5755,7 +5766,9 @@ docs.$DOMAINE {
 		# Pages réservées à une équipe (0.19.0, #58) : droit vérifié par hibou-docs-acces, recherche sans les pages interdites.
 		handle /search/search_index.json {
 			rewrite * /index
-			reverse_proxy host.docker.internal:8093
+			reverse_proxy host.docker.internal:8093 {
+				import amont
+			}
 		}
 		forward_auth host.docker.internal:8093 {
 			uri /verifier
@@ -5763,6 +5776,7 @@ docs.$DOMAINE {
 			handle_response @reserve {
 				error "Cette page est réservée à une équipe. Demande à son responsable de t’y ajouter dans Forgejo." 403
 			}
+			import amont
 		}
 		root * /srv/docs
 		# Alerte → procédure (0.14.0) : alerte sans page déclarée → page qui propose de la rédiger avec Hibou.
@@ -5876,6 +5890,7 @@ code.$DOMAINE {
 		# service hibou-remote de l'hôte, qui vérifie que le poste est à la personne connectée.
 		@poste expression "path('/hibou-poste', '/hibou-poste/*') || {http.request.cookie.hibou-poste} != ''"
 		reverse_proxy @poste host.docker.internal:8092 {
+			import amont
 			flush_interval -1
 		}
 		# Premier passage : ce thème, sauf choix de la personne ; puis le dossier /workspace/workspace, ouvert par défaut (0.24.0).
@@ -6081,6 +6096,7 @@ $(services_opencode)
     image: ${IMAGES[caddy]}
     restart: unless-stopped
     extra_hosts: ["host.docker.internal:host-gateway"]   # 0.18.0 (#56) : service hibou-remote de l’hôte
+    env_file: ["/srv/hibou/amont.env"]   # secret ajouté par Caddy vers les services de l’hôte ; aucun autre conteneur ne l’a
     ports: ["80:80", "443:443"]   # 80 : page d’accueil en HTTP (certificat à télécharger avant de l’installer), le reste redirigé vers HTTPS
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data", "/srv/docs-site:/srv/docs:ro", "/srv/hibou/charte/caddy:/srv/charte:ro", "/srv/hibou/caddy-comptes:/etc/caddy/comptes:ro"]
 volumes: { caddy: {}, prometheus: {}, grafana: {}, uptime-kuma: {}, ntfy: {}, open-webui: {} }
@@ -8308,7 +8324,7 @@ Caddy l'interroge après la connexion (oauth2-proxy) : X-Auth-Request-Groups don
 X-Forwarded-Uri la page demandée. La carte /srv/docs-site/.equipes.json (écrite par le runner de hibou-docs) dit quelles
 adresses sont réservées et à qui. GET /verifier → 200 ou 403 ; GET /index → index de recherche sans les pages interdites.
 """
-import http.server, json, os, posixpath, re, subprocess, sys, urllib.parse
+import hmac, http.server, json, os, posixpath, re, subprocess, sys, urllib.parse
 
 SITE = os.environ.get("HIBOU_DOCS_SITE", "/srv/docs-site")
 _carte = {"mtime": None, "c": {}}
@@ -8357,6 +8373,19 @@ def filtrer(index, c, equipes):
 
 
 class R(http.server.BaseHTTPRequestHandler):
+    def parse_request(self):
+        # Seul Caddy joint ce service : en-tête X-Hibou-Amont égal au secret du site, comparé en temps constant ; sans secret : refus.
+        if not super().parse_request():
+            return False
+        try:
+            secret = open(os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")).read().strip()
+        except OSError:
+            secret = ""
+        if len(secret) < 32 or not hmac.compare_digest((self.headers.get("X-Hibou-Amont") or "").encode(), secret.encode()):
+            self.send_error(403)
+            return False
+        return True
+
     def envoyer(self, code, corps, type_="text/html; charset=utf-8"):
         b = corps.encode() if isinstance(corps, str) else corps
         self.send_response(code); self.send_header("Content-Type", type_); self.send_header("Content-Length", str(len(b)))
@@ -8606,6 +8635,19 @@ def page(titre, corps):
 
 
 class R(http.server.BaseHTTPRequestHandler):
+    def parse_request(self):
+        # Seul Caddy joint ce service : en-tête X-Hibou-Amont égal au secret du site, comparé en temps constant ; sans secret : refus.
+        if not super().parse_request():
+            return False
+        try:
+            secret = open(os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")).read().strip()
+        except OSError:
+            secret = ""
+        if len(secret) < 32 or not hmac.compare_digest((self.headers.get("X-Hibou-Amont") or "").encode(), secret.encode()):
+            self.send_error(403)
+            return False
+        return True
+
     def repondre(self, code, texte):
         b = (texte + "\n").encode()
         self.send_response(code); self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -12186,6 +12228,37 @@ PY
     && grep -q 'header_up -Cookie' <<< "$bloc_acc" && grep -q 'respond 403' <<< "$bloc_acc" \
     && [[ $(grep -c '^		path /moi/api/user /moi/api/repos/issues/search /moi/api/repos/' <<< "$bloc_acc") == 1 ]] \
     || erreur "Pour toi : la route /moi/api/ de l’accueil laisse passer plus que trois lectures."
+  # Services de l’hôte forge : chaque passage de Caddy vers host.docker.internal ajoute le secret ; services qui l’exigent.
+  local caddyf; caddyf=$(sed -n '/cat > \/srv\/forgejo\/Caddyfile <<EOF/,/^EOF$/p' "$ICI_HIBOU/hibou")
+  [[ $(grep -cE '(reverse_proxy|forward_auth) (@[a-z]+ )?host\.docker\.internal:809[234] \{$' <<< "$caddyf") == \
+     $(grep -cE 'host\.docker\.internal:809[234]' <<< "$caddyf") ]] \
+    && (( $(grep -c 'import amont' <<< "$caddyf") >= $(grep -cE 'host\.docker\.internal:809[234]' <<< "$caddyf") )) \
+    || erreur "Services de l’hôte forge : un passage de Caddy vers docker0 n’ajoute pas le secret (import amont)."
+  (( $(grep -c 'compare_digest((self.headers.get("X-Hibou-Amont")' "$ICI_HIBOU/hibou") >= 3 )) && grep -q 'def amont_ok' "$ICI_HIBOU/amorces/admin/page.py" \
+    && grep -q 'env_file: \["/srv/hibou/amont.env"\]' "$ICI_HIBOU/hibou" \
+    || erreur "Services de l’hôte forge : hibou-docs-acces, hibou-remote et la page d’administration exigent le secret de Caddy."
+  local t; t=$(mktemp -d)
+  printf '%040d' 0 > "$t/s"
+  ICI_HIBOU="$ICI_HIBOU" HIBOU_AMONT_FICHIER="$t/s" python3 - "$t/s" <<'PYAM' || erreur "Services de l’hôte forge : le contrôle du secret laisse passer une demande sans lui."
+import hmac, http.server, os, sys, threading, urllib.request
+src = open(os.environ["ICI_HIBOU"] + "/hibou").read()
+i = src.index("remote.py <<'PYREM'"); j = src.index("    def parse_request(self):", i); k = src.index("        return True\n", j) + 20
+ns = {"hmac": hmac, "os": os, "http": http}
+exec("import http.server\nclass R(http.server.BaseHTTPRequestHandler):\n" + src[j:k] +
+     "    def do_GET(self):\n        self.send_response(200); self.end_headers()\n    def log_message(self, *a):\n        pass\n", ns)
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ns["R"]); threading.Thread(target=srv.serve_forever, daemon=True).start()
+url = "http://127.0.0.1:%d/" % srv.server_address[1]
+def code(h):
+    try:
+        return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=5).status
+    except Exception as e:
+        return getattr(e, "code", 0)
+assert code({}) == 403 and code({"X-Hibou-Amont": "0" * 39}) == 403 and code({"X-Hibou-Amont": "0" * 40}) == 200
+os.environ["HIBOU_AMONT_FICHIER"] = sys.argv[1] + ".absent"
+assert code({"X-Hibou-Amont": "0" * 40}) == 403, "sans secret configuré : refus"
+srv.shutdown()
+PYAM
+  rm -rf "$t"
   ! sed -n "/cat > \/srv\/hibou\/charte\/caddy\/accueil\/moi.js.n <<'JS'/,/^JS$/p" "$ICI_HIBOU/hibou" | grep -q 'innerHTML' \
     || erreur "Pour toi : un titre de ticket serait interprété comme du HTML (innerHTML)."
   ! grep -nE 'power-limit|nvidia-smi +(-pl|--power-limit)|PowerLimit' "$ICI_HIBOU/hibou" | grep -v "grep -nE" >/dev/null || erreur "Consommation : une limite de puissance est posée quelque part (jamais de bridage)."
@@ -13868,6 +13941,83 @@ nuit_retirer() {  # nom : retiré de la liste et des secrets (sans erreur s’il
   HIBOU_NUIT_EQUIPEMENTS=$(IFS=';'; echo "${l[*]}")
   for s in "${HIBOU_NUIT_SECRETS[@]}"; do [[ "${s%%|*}" == "$1" ]] || n+=("$s"); done
   HIBOU_NUIT_SECRETS=("${n[@]}")
+}
+
+# ─── Services de l’hôte forge réservés à Caddy ───────────────────────────
+# Les services de l’hôte forge (page d’administration 8094, droits de la documentation 8093, /remote 8092) écoutent sur
+# docker0 et lisent l’identité dans des en-têtes posés par Caddy après la connexion. Deux protections : un secret propre au
+# site, ajouté par Caddy (X-Hibou-Amont, env_file de Caddy seul) et exigé par chaque service ; et une cloison nftables qui
+# réserve ces ports, et ceux des instances OpenCode (4096), à Caddy et à l’hôte (plus Open WebUI pour « hibou essai »).
+amont_secret() {
+  local f=/srv/hibou/amont.secret
+  install -d -m 755 /srv/hibou
+  if [[ ! -s $f ]] || (( $(wc -c < "$f") < 33 )); then
+    ( umask 077; openssl rand -hex 32 > "$f.tmp" && mv "$f.tmp" "$f" )
+  fi
+  chmod 600 "$f"
+  ( umask 077; printf 'HIBOU_AMONT=%s\n' "$(cat "$f")" > /srv/hibou/amont.env )
+  chmod 600 /srv/hibou/amont.env
+}
+cloison_installer() {
+  cat > /usr/local/sbin/hibou-cloison <<'CLO'
+#!/bin/bash
+# Hibou : ports des services de l'hôte (8092-8094) et des instances OpenCode (4096) réservés à Caddy et à l'hôte.
+# Reposé chaque minute (les adresses des conteneurs changent quand ils redémarrent). « hibou-cloison retirer » : retour en arrière.
+set -euo pipefail
+ipde() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$1" 2>/dev/null | awk '{print $1}'; }
+if [[ ${1:-} == retirer ]]; then nft delete table inet hibou_cloison 2>/dev/null || true; nft delete table bridge hibou_cloison 2>/dev/null || true; exit 0; fi
+caddy=$(ipde hibou-forge-caddy-1); owui=$(ipde hibou-forge-open-webui-1)
+reseau=$(docker network inspect hibou-forge_default -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' 2>/dev/null || true)
+sous=${reseau% *}; passerelle=${reseau#* }
+[[ $caddy =~ ^[0-9.]+$ && $passerelle =~ ^[0-9.]+$ && $sous =~ ^[0-9./]+$ ]] || exit 0   # Docker pas encore prêt : au prochain passage
+oc="$caddy, $passerelle"; [[ $owui =~ ^[0-9.]+$ ]] && oc="$oc, $owui"
+nft -f - <<NFT
+table inet hibou_cloison
+delete table inet hibou_cloison
+table inet hibou_cloison {
+  chain entree {
+    type filter hook input priority -10; policy accept;
+    tcp dport { 8092, 8093, 8094 } ip saddr $caddy accept
+    tcp dport { 8092, 8093, 8094 } iifname "lo" accept
+    tcp dport { 8092, 8093, 8094 } drop
+  }
+}
+table bridge hibou_cloison
+delete table bridge hibou_cloison
+table bridge hibou_cloison {
+  chain relais {
+    type filter hook forward priority -10; policy accept;
+    ip daddr $sous tcp dport 4096 ip saddr { $oc } accept
+    ip daddr $sous tcp dport 4096 drop
+  }
+}
+NFT
+CLO
+  chmod 755 /usr/local/sbin/hibou-cloison
+  # Mesure provisoire d'avant (même rôle) : remplacée par celle-ci.
+  if [[ -f /etc/systemd/system/hibou-garde-docker0.timer ]]; then
+    systemctl disable --now hibou-garde-docker0.timer >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/hibou-garde-docker0.{service,timer} /usr/local/sbin/hibou-garde-docker0
+    nft delete table inet hibou_garde 2>/dev/null || true; nft delete table bridge hibou_garde 2>/dev/null || true
+  fi
+  cat > /etc/systemd/system/hibou-cloison.service <<'U'
+[Unit]
+Description=Hibou : services de l’hôte et instances OpenCode réservés à Caddy
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hibou-cloison
+U
+  cat > /etc/systemd/system/hibou-cloison.timer <<'U'
+[Unit]
+Description=Hibou : cloison reposée chaque minute
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=1min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-cloison.timer >/dev/null 2>&1 || true
 }
 
 # ─── Page d’administration (0.20.0, #62) ───────────────────────────────────

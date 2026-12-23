@@ -4,7 +4,7 @@ _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (�
 
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
-Charte posée sur la 0.24.0, puis `developpement-0.25.0` (7207720) fusionnée dedans. Décision du propriétaire (23/12) : fonctions
+Charte posée sur la 0.24.0, puis `developpement-0.25.0` (56497d7) fusionnée dedans. Décision du propriétaire (23/12) : fonctions
 de la page d’administration 0.25.0, habillage de la charte 3. Corrections de la charte renumérotées N147 à N154.
 Rien n’est encore essayé sur un serveur. Reste, une fois le banc libre : fusionner la fin de la 0.25.0 ; bundle (`telecharger`,
 « La garder ») ; `mettre-a-jour forge`, `diagnostic`, `essai` ; pull request « mise à jour des outils » de `hibou-docs`, puis bloc
@@ -32,7 +32,12 @@ et décide de l’heure par actions.horaire. Le bundle de l’hôte d’essai n�
 avant d’essayer ces deux actions de bout en bout (même geste que « Mettre à jour tout »).
 Décision du propriétaire (#90, 23/12) : complétion 7B avec contrôle sur la vraie carte et retour automatique au 3B ;
 paliers dev 48 et 64 Go en 7B Q8, 32 et 96 Go en 7B Q6_K ; contexte 8192 ; bundle avec les deux modèles. À faire ensuite.
-Reprise : #90 (contrôle 7B/3B), puis essai complet de la 0.25.0 (Mettre à jour tout, révocation, captures), essais Windows du propriétaire.
+#90 fait (23/12, N156) : 7B Q8 (48/64 Go) ou Q6_K (32/96 Go) + 3B en repli, controle_completion sur dev, garde au démarrage,
+diagnostic et page d’administration. Essais réels au banc avec le palier d’essai HIBOU_COMPLETION_ESSAI=1|2 (0.5B carte/processeur) :
+retour au 3B (64k : ne se charge pas ; 16k : marge 891 Mio), 7B gardé (8k : marge 1 059 Mio), coupure simulée. dev remis en palier
+8 Go normal ensuite. Vraies cartes 32 à 96 Go : premier contrôle chez le propriétaire. N155 : essai de reprise, PBS injoignable.
+Numéros N147 à N154 réservés à la charte 3 (autre branche).
+Reprise : essai complet de la 0.25.0 (Mettre à jour tout, révocation, captures), essais Windows du propriétaire.
 
 ## 0.25.0 : état au 15/12/2026, 23 h 30
 

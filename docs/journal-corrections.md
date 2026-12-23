@@ -2655,6 +2655,20 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
 - Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.
 
+### N156 — Complétion : le 3B partout de 32 à 96 Go, alors que le 7B est meilleur
+
+- Constat : sur 100 exemples réels (5 langages, une ligne masquée), le 7B trouve 34 lignes justes contre 26 pour le 3B ; les paliers dev 32 à 96 Go servaient le 3B.
+- Cause : la place du 7B à côté du modèle principal n’était pas sûre sur toutes les cartes, et rien ne la vérifiait.
+- Correction : 7B (Q8 à 48 et 64 Go, Q6_K à 32 et 96 Go) avec le 3B en repli dans le bundle ; `controle_completion` à chaque installation et mise à jour de dev : 3B posé d’abord, puis 7B chargé avec le modèle principal, contexte principal réel comparé au profil, marge mesurée (1 Go au moins), longue réponse et complétions en même temps, p90 du 7B et du 3B sur les mêmes 20 exemples ; décision écrite dans `/srv/hibou/completion`, une mesure Prometheus, le diagnostic et la page d’administration. Une coupure pendant le contrôle remet le 3B au démarrage (service lancé avant Docker).
+- Preuve : autotests de la décision (chaque cas de refus, les deux cas d’acceptation), des profils (7B, repli non servi, contexte principal inchangé) et du choix gardé. Au banc (carte de 8 Go, palier d’essai où la 0.5B sur la carte tient la place du 7B et la 0.5B sur le processeur celle du 3B) : contexte principal 64k, le « 7B » ne se charge pas à côté, 3B remis ; contexte 16k, marge 891 Mio, 3B remis (p90 0,12 s contre 0,78 s) ; contexte 8k, marge 1 059 Mio, « 7B » gardé (p90 0,12 s contre 0,88 s). Coupure simulée (marqueur d’essai laissé) : au démarrage, le 3B revient et le choix dit « contrôle interrompu ». Les vraies cartes de 32 à 96 Go seront contrôlées pour la première fois chez l’utilisateur.
+
+### N155 — Essai de reprise hors cluster : « aucune sauvegarde » alors que le PBS était injoignable
+
+- Constat : l’essai de reprise du 22/12 a échoué avec « aucune sauvegarde host/hibou-forge sur le PBS ».
+- Cause : la liste des sauvegardes était lue avec ses erreurs jetées ; un PBS éteint donnait une liste vide. Au banc, le PBS d’essai (conteneur) n’avait pas redémarré : effet du banc, mais message faux.
+- Correction : une erreur de connexion ou d’accès est rapportée comme telle, avec la première ligne d’erreur du client.
+- Preuve : PBS d’essai rallumé, sauvegarde hors cluster puis essai de reprise relancés.
+
 ### N146 — Page d’administration : une demande signée pouvait être rejouée, et rien ne se programmait
 
 - Constat : l’hôte acceptait deux fois la même demande signée tant qu’elle avait moins de 15 minutes (6 h pour une mise à jour) ; aucune mise à jour ne pouvait attendre une heure choisie ; la page ne montrait ni l’état des serveurs, ni les sauvegardes, ni les règles d’autonomie.

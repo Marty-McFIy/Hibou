@@ -398,6 +398,15 @@ def version_bundle():
         return None
 
 
+def completion():
+    """#90 : modèle de complétion gardé au dernier contrôle de dev, et ses délais ; None si jamais contrôlé."""
+    c = prometheus("hibou_completion_7b")
+    if not c:
+        return None
+    p = {m.get("modele"): v for m, v in prometheus("hibou_completion_p90_secondes") or []}
+    return {"modele": "7B" if c[0][1] == 1 else "3B", "p90_7b": p.get("7b"), "p90_3b": p.get("3b")}
+
+
 def en_file(nom):
     """Réponses en cours ou en attente : la série n'existe qu'après la première demande ; 0 si le serveur de file répond."""
     if not prometheus("hibou_llm_contexte_max"):
@@ -461,6 +470,7 @@ def donnees():
                               [(m, compte(p, time.time() - 7 * 86400)) for m, p in rs], prometheus("hibou_llm_contexte_max")),
             "controles": controles, "personnes": personnes, "regles": regles, "erreur_regles": err_regles,
             "propositions": propositions(), "appliques": appliques_seuls(), "arret": os.path.exists(os.path.join(os.path.dirname(PROPOSITIONS), "ARRET")),
+            "completion": completion(),
             "composants": composants_connus(), "composants_actifs": reglage("HIBOU_COMPOSANTS").split(","),
             "acces": journal_acces(lignes), "demandes": h, "hote_vu": vu}
 

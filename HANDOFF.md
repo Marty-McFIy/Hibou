@@ -18,6 +18,10 @@ de la page d’administration dans le style de l’accueil et du site.
 ses prérequis (`hibou admin-web activer` sur l’hôte).
 #85 Bundle de référence sur le partage NFS : la mise à jour copie d’abord le nouveau bundle du disque vers le partage, le
 vérifie, garde config, secrets et l’ancienne version, puis met la prod à jour depuis le partage (plus besoin du disque ensuite).
+#86 Création d’images (ComfyUI) hors service après la mise à jour sur la VM doc ; un arrêt puis démarrage de la VM l’a
+réparée (un reboot faisait planter l’hôte). Cause à prouver. Règle : VM avec carte redémarrée par qm shutdown puis qm start,
+jamais reboot ; la mise à jour finit par une petite image de contrôle si le service d’images est déployé.
+Ordre : #86, #81, #82, #84, #85, fin de #71, /remote ; #83 maquette d’abord. Dernière activité par personne : date et outil.
 Après : 0.26.0 (Mémoire, Recherche approfondie, Tâches planifiées), 0.27.0 (Créations), 0.28.0 (bureautique, navigateur).
 
 ## 0.24.0 : état au 15/12/2026, 11 h

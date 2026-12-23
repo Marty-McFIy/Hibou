@@ -2,6 +2,18 @@
 
 _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (à jour de `main`)._
 
+## 0.25.0 : point de reprise au 23/12/2026
+
+Fait depuis : #87 installation en une commande ; #71 `hibou nuit revoquer` ; /remote « piloter le poste » (N145 : tunnel SSH
+sortant vers un compte bridé, relais dans hibou-remote, verrou, clés retirées avec le compte, port 22 documenté ; essayé sur un
+poste Linux, Windows à essayer par le propriétaire) ; #91 « Hibou de nuit » devient « Hibou · Infra » (textes lus seulement).
+#90 premières mesures (carte de 8 Go, 15 exemples à trou en Python, PowerShell, Bash, YAML, JavaScript, contexte 8192) :
+3B Q8 : 12/15 (infill et completions), total médian 80 ms, 3,7 Go ; 7B Q4_K_M : 14/15 infill, 13/15 completions, total médian
+105-112 ms, 5,1 Go. Reste : 7B Q6_K (téléchargé, pas encore mesuré), mémoire au pic avec le contexte principal plein sur les
+paliers 32 à 96 Go (non mesurables ici : ils gardent le 3B tant que non prouvés), Continue et /infill vérifiés sur carte de 8 Go.
+Reprise : #90 (Q6), puis #83 page d’administration d’après la maquette validée (six onglets : Vue d’ensemble, Personnes,
+Serveurs, Infra, Maintenance, Demandes), puis essai complet de la 0.25.0, captures, essais Windows du propriétaire.
+
 ## 0.25.0 : état au 15/12/2026, 23 h 30
 
 0.24.0 publiée (tag signé v0.24.0, page de version, 0.23.0 retirée, #70 et jalon fermés). `main` fusionnée dans

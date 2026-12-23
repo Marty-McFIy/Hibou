@@ -14222,6 +14222,27 @@ maintenance() {  # [annoncer [message…] | retirer | etat]
     *) erreur "Action inconnue : $act." "hibou maintenance annoncer [message] | retirer | etat" ;;
   esac
 }
+# 0.26.0 (#76) : tâches planifiées, gardées et lancées sur forge (amorces/taches/taches.py). Depuis la page
+# d'administration, l'hôte passe la phrase puis l'invite sur l'entrée standard : la phrase est lue et jetée ici.
+taches() {  # ajouter <nom> <HH:MM> <jours> <envoi> [qui] (invite sur l'entrée standard) | retirer <nom> | liste
+  [[ -f "$BUNDLE/config.env" ]] || erreur "config.env introuvable dans le bundle ($BUNDLE)."
+  # shellcheck disable=SC1091
+  source "$BUNDLE/config.env"
+  exiger_root
+  local q invite=""
+  case "${1:-liste}" in
+    ajouter)
+      [[ $# -ge 5 ]] || erreur "hibou taches ajouter <nom> <HH:MM> <jours> <envoi> [qui] (invite sur l’entrée standard)"
+      if [[ -n "${HIBOU_ADMIN_WEB:-}" ]]; then IFS= read -r _ || true; fi   # phrase du bundle, inutile ici
+      invite=$(cat)
+      q=$(printf '%q ' ajouter "$2" "$3" "$4" "$5" "${6:-$(id -un)}")
+      printf '%s' "$invite" | maintenance_distante "sudo python3 -I /usr/local/lib/hibou/taches.py $q" ;;
+    retirer) [[ $# -eq 2 ]] || erreur "hibou taches retirer <nom>"
+      maintenance_distante "sudo python3 -I /usr/local/lib/hibou/taches.py retirer $(printf '%q' "$2")" < /dev/null ;;
+    liste) maintenance_distante "sudo python3 -I /usr/local/lib/hibou/taches.py liste" < /dev/null ;;
+    *) erreur "Action inconnue : $1." "hibou taches ajouter|retirer|liste" ;;
+  esac
+}
 maintenance_auto() {  # debut|fin libellé : annonce d’office de « hibou mettre-a-jour » (sur l’hôte Proxmox, au mieux)
   [[ -f /etc/pve/.version && "${HIBOU_MAINTENANCE:-oui}" != non && -f /root/.ssh/hibou_ed25519 ]] || return 0
   [[ "$1" == fin || ( -n "${2:-}" && "$2" != noeud ) ]] || return 0   # le rôle noeud ne coupe rien pour l’équipe
@@ -14570,6 +14591,7 @@ case "${1:-menu}" in
     else par_le_partage "${2:-}"; HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "${1:-}" ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}; maintenance_auto fin; fi ;;
   semaine)     shift; semaine "$@" ;;
   maintenance) shift; maintenance "$@" ;;
+  taches)      shift; taches "$@" ;;
   configurer)  shift; configurer "$@" ;;
   renouveler-secrets) shift; renouveler_secrets "$@" ;;
   diagnostic)  shift; diagnostic "$@" ;;

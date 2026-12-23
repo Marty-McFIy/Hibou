@@ -1,0 +1,17 @@
+<!-- @dsCard group="Données" height=360 -->
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Liste</title></head>
+<body>
+<div class="hb-demo hb-demo--grille">
+<div><span class="hb-note">repos</span><ul class="hb-liste"><li class="hb-liste__ligne"><span class="hb-liste__corps"><span class="hb-liste__titre">forge</span><span class="hb-liste__detail">Dépôts, comptes et accès</span></span><span class="hb-etat hb-etat--reussi"><span class="hb-etat__point"></span>en marche</span></li><li class="hb-liste__ligne hb-liste__ligne--erreur"><span class="hb-icone hb-icone--alerte" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">Une mise à jour a échoué hier</span><span class="hb-liste__detail">La version précédente est revenue.</span></span></li></ul></div>
+<div><span class="hb-note">survol, focus</span><ul class="hb-liste"><li><a class="hb-liste__ligne hb-liste__ligne--lien survol" href="#"><span class="hb-liste__corps"><span class="hb-liste__titre">Libérer de la place</span><span class="hb-liste__detail">DisquePresquePlein</span></span><span class="hb-icone hb-icone--chevron-droit hb-icone--sm" aria-hidden="true"></span></a></li><li><a class="hb-liste__ligne hb-liste__ligne--lien focus" href="#"><span class="hb-liste__corps"><span class="hb-liste__titre">Vérifier la sauvegarde</span><span class="hb-liste__detail">SauvegardeEnRetard</span></span><span class="hb-icone hb-icone--chevron-droit hb-icone--sm" aria-hidden="true"></span></a></li></ul></div>
+<div><span class="hb-note">chargement</span><ul class="hb-liste" aria-busy="true" aria-label="Lecture en cours"><li class="hb-liste__ligne"><span class="hb-liste__corps" style="display:grid;gap:8px"><span class="hb-squelette" style="width:45%"></span><span class="hb-squelette" style="width:70%"></span></span></li><li class="hb-liste__ligne"><span class="hb-liste__corps" style="display:grid;gap:8px"><span class="hb-squelette" style="width:35%"></span><span class="hb-squelette" style="width:60%"></span></span></li></ul></div>
+<div><span class="hb-note">vide</span><p class="hb-vide">Rien à valider.</p></div>
+<div><span class="hb-note">erreur</span><p class="hb-vide hb-vide--erreur"><span class="hb-icone hb-icone--alerte" aria-hidden="true"></span>Lecture impossible. Vérifie que forge répond. <button class="hb-bouton hb-bouton--petit">Réessayer</button></p></div>
+</div>
+<script>
+window.Hibou.montrerEtats();
+</script>
+</body>
+</html>

@@ -34,6 +34,15 @@ _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (�
 Autotests : `python3 -I amorces/taches/taches.py autotest`, `python3 -I amorces/open-webui/recherche_approfondie.py`,
 fonctions pures de souvenirs.py (choisir, demande, memoire_active), actions.py (verifier, commande des tâches).
 
+## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
+
+Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions
+de la page d’administration 0.25.0, habillage de la charte 3. Corrections de la charte renumérotées N147 à N154.
+Rien n’est encore essayé sur un serveur. Reste, une fois le banc libre : fusionner la fin de la 0.25.0 ; bundle (`telecharger`,
+« La garder ») ; `mettre-a-jour forge`, `diagnostic`, `essai` ; pull request « mise à jour des outils » de `hibou-docs`, puis bloc
+palette de `amorces/hibou-docs/mkdocs.yml` ; écrans en Nuit et en Brume ; éditeur sous Windows ; captures (celles de
+l’administration dans `docs/captures/charte-3/` montrent la page d’avant la fusion), note de version, PDF du manuel.
+
 ## 0.25.0 : point de reprise au 23/12/2026
 
 Fait depuis : #87 installation en une commande ; #71 `hibou nuit revoquer` ; /remote « piloter le poste » (N145 : tunnel SSH

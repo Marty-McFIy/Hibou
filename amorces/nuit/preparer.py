@@ -369,7 +369,7 @@ def etiquettes(c, forge, t, nom):
     depot = c["forge"]["depot"]
     ex = {e["name"]: e["id"] for e in forge(c, "GET", f"/repos/{depot}/labels")}
     if nom not in ex:
-        ex[nom] = forge(c, "POST", f"/repos/{depot}/labels", corps={"name": nom, "color": "#F2B544"})["id"]
+        ex[nom] = forge(c, "POST", f"/repos/{depot}/labels", corps={"name": nom, "color": c["forge"]["couleur"]})["id"]
     garde = [e["id"] for e in t.get("labels", []) if e["name"] != ETIQUETTE]
     forge(c, "PUT", f"/repos/{depot}/issues/{t['number']}/labels", corps={"labels": sorted(set(garde + [ex[nom]]))})
 

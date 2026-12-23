@@ -18,8 +18,8 @@
       "light": "#F0876B"
     },
     "warning": {
-      "dark": "#F2B544",
-      "light": "#F2B544"
+      "dark": "#F0876B",
+      "light": "#F0876B"
     },
     "success": {
       "dark": "#5CC8B8",
@@ -114,20 +114,20 @@
       "light": "#E9E4D8"
     },
     "markdownHeading": {
-      "dark": "#F2B544",
-      "light": "#F2B544"
+      "dark": "#E9E4D8",
+      "light": "#E9E4D8"
     },
     "markdownLink": {
       "dark": "#F2B544",
       "light": "#F2B544"
     },
     "markdownLinkText": {
-      "dark": "#E9E4D8",
-      "light": "#E9E4D8"
-    },
-    "markdownCode": {
       "dark": "#F2B544",
       "light": "#F2B544"
+    },
+    "markdownCode": {
+      "dark": "#5CC8B8",
+      "light": "#5CC8B8"
     },
     "markdownBlockQuote": {
       "dark": "#8A93A6",
@@ -146,16 +146,16 @@
       "light": "#2F3B52"
     },
     "markdownListItem": {
-      "dark": "#F2B544",
-      "light": "#F2B544"
+      "dark": "#8A93A6",
+      "light": "#8A93A6"
     },
     "markdownListEnumeration": {
-      "dark": "#F2B544",
-      "light": "#F2B544"
+      "dark": "#8A93A6",
+      "light": "#8A93A6"
     },
     "markdownImage": {
-      "dark": "#F2B544",
-      "light": "#F2B544"
+      "dark": "#E9E4D8",
+      "light": "#E9E4D8"
     },
     "markdownImageText": {
       "dark": "#8A93A6",
@@ -174,24 +174,24 @@
       "light": "#F2B544"
     },
     "syntaxFunction": {
-      "dark": "#5CC8B8",
-      "light": "#5CC8B8"
+      "dark": "#E9E4D8",
+      "light": "#E9E4D8"
     },
     "syntaxVariable": {
       "dark": "#E9E4D8",
       "light": "#E9E4D8"
     },
     "syntaxString": {
-      "dark": "#C9B98F",
-      "light": "#C9B98F"
+      "dark": "#5CC8B8",
+      "light": "#5CC8B8"
     },
     "syntaxNumber": {
       "dark": "#F0876B",
       "light": "#F0876B"
     },
     "syntaxType": {
-      "dark": "#9FB3D9",
-      "light": "#9FB3D9"
+      "dark": "#E9E4D8",
+      "light": "#E9E4D8"
     },
     "syntaxOperator": {
       "dark": "#8A93A6",

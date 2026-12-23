@@ -48,7 +48,7 @@ def sommaire(h):
 
 
 CSS = """
-@font-face { font-family: Fraunces; src: url("%(p)s/Fraunces-600.woff2"); font-weight: 600; }
+@font-face { font-family: Fraunces; src: url("%(p)s/Fraunces-variable.woff2"); font-weight: 500 600; }
 @font-face { font-family: Inter; src: url("%(p)s/Inter-variable.woff2"); font-weight: 100 900; }
 @font-face { font-family: Mono; src: url("%(p)s/JetBrainsMono-500.woff2"); }
 @page { size: A4; margin: 20mm 18mm 22mm 18mm;

@@ -2,7 +2,7 @@ name: Site de documentation
 on:
   push:
     branches: [main]
-    paths: ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "docs/**", "charte/assets/Logos/**", "charte/tokens.css", "charte/fonts/**", "mkdocs.yml", "site/**", ".github/scripts/site.py", ".github/workflows/pages.yml"]
+    paths: ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "docs/**", "charte/assets/Logos/**", "charte/commun/**", "amorces/hibou-docs/docs/assets/hibou-mkdocs.css", "mkdocs.yml", "site/**", ".github/scripts/site.py", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:

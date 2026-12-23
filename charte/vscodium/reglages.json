@@ -1,0 +1,9 @@
+{
+  "update.mode": "none",
+  "extensions.autoCheckUpdates": false,
+  "extensions.autoUpdate": false,
+  "window.autoDetectColorScheme": true,
+  "workbench.preferredDarkColorTheme": "Hibou Nuit",
+  "workbench.preferredLightColorTheme": "Hibou Brume",
+  "editor.fontFamily": "'JetBrains Mono', monospace"
+}

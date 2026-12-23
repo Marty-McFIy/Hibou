@@ -7,10 +7,12 @@ var api={
  logoHTML:svgLogo,
  Logo:function(o){return el(svgLogo(o));},
  Logotype:function(o){o=o||{};return el('<span class="hb-logotype" style="--taille:'+(o.taille||64)+'px">'+svgLogo(o)+'<span class="hb-logotype__nom">Hibou</span></span>');},
- IconeApp:function(o){o=o||{};return el('<span class="hb-app'+(o.vivante?' hb-app--vivante':'')+'" style="--taille:'+(o.taille||96)+'px" role="img" aria-label="Hibou">'+svgLogo({variante:"sur-nuit",etat:o.etat})+'</span>');},
+ IconeApp:function(o){o=o||{};return el('<span class="hb-app'+(o.vivante?' hb-app--vivante':'')+'" data-theme="nuit" style="--taille:'+(o.taille||96)+'px" role="img" aria-label="Hibou">'+svgLogo({variante:"sur-nuit",etat:o.etat})+'</span>');},
  Icone:function(nom,o){o=o||{};return el('<span class="hb-icone hb-icone--'+nom+(o.taille?' hb-icone--'+o.taille:'')+'" aria-hidden="true"></span>');},
  Reponse:function(texte){var p=document.createElement("p");p.className="hb-reponse";texte.split(" ").forEach(function(m,i){var s=document.createElement("span");s.className="hb-reponse__mot";s.style.setProperty("--i",i);s.textContent=m+" ";p.appendChild(s);});return p;},
  etat:function(svg,e){svg.setAttribute("data-etat",e);},
- icones:["ecrire", "document", "dossier", "terminal", "code", "puce", "modele", "disque", "hors-ligne", "verrou", "bouclier", "oeil", "lune", "eclair", "envoyer", "arreter", "copier", "recherche", "reglages", "plus", "fermer", "valider", "alerte", "info", "corbeille", "telecharger", "rafraichir", "historique", "resumer", "corriger", "reformuler", "message", "chevron-droit", "chevron-bas", "menu"]
+ /* Aperçus : les classes .survol et .focus montrent les vraies règles :hover et :focus-visible, sans souris ni clavier. */
+ montrerEtats:function(){var o="";Array.prototype.forEach.call(document.styleSheets,function(f){var l=[];try{l=f.cssRules;}catch(e){}Array.prototype.forEach.call(l,function(r){if(/:hover|:focus-visible/.test(r.selectorText||""))o+=r.cssText.replace(/:hover/g,".survol").replace(/:focus-visible/g,".focus");});});document.head.appendChild(document.createElement("style")).textContent=o;},
+ icones:["ecrire", "document", "dossier", "terminal", "code", "puce", "modele", "disque", "hors-ligne", "verrou", "bouclier", "oeil", "lune", "eclair", "envoyer", "arreter", "copier", "recherche", "reglages", "plus", "fermer", "valider", "alerte", "info", "corbeille", "telecharger", "rafraichir", "historique", "resumer", "corriger", "reformuler", "message", "chevron-droit", "chevron-bas", "menu", "accueil", "personnes", "serveur", "infra", "maintenance"]
 };
 window.Hibou=Object.assign(window.Hibou||{},api);})();

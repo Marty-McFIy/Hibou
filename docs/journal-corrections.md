@@ -2655,6 +2655,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
 - Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.
 
+### N157 — Mise à jour programmée : le bandeau annonçait l’heure en UTC
+
+- Constat : programmée pour 22 h 00 depuis la page, la mise à jour était annoncée « le 24/12 à 21 h 00 » dans le chat.
+- Cause : le message était daté sur forge, dont l’horloge est en UTC ; la personne voit l’heure de son navigateur.
+- Correction : la page envoie l’heure telle que la personne l’a choisie (jj/mm/aaaa hh:mm, format vérifié) ; sans elle, l’heure est écrite en UTC, marquée comme telle.
+- Preuve : au banc, mise à jour programmée à 22:43 : bandeau « le 23/12/2026 22:43 », demande gardée dans la file jusqu’à l’heure, puis partie et exécutée par l’hôte.
+
 ### N156 — Complétion : le 3B partout de 32 à 96 Go, alors que le 7B est meilleur
 
 - Constat : sur 100 exemples réels (5 langages, une ligne masquée), le 7B trouve 34 lignes justes contre 26 pour le 3B ; les paliers dev 32 à 96 Go servaient le 3B.
@@ -2683,3 +2690,64 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : aucun moyen pour la page web d’atteindre l’OpenCode du poste.
 - Correction : `hibou-code` lance OpenCode en serveur local (mot de passe tiré au hasard) et s’y attache ; `/remote` ouvre un tunnel SSH sortant vers un compte de forge bridé (redirection distante seule, vers les ports de la personne, commande imposée) ; le service hibou-remote vérifie la personne connectée et relaie la page, les flux et les WebSocket. La copie reste en secours (`/remote copier`).
 - Preuve : au banc, poste Linux : poste listé, session ouverte depuis la page web, message envoyé du web, autorisation demandée et donnée dans la page, commande exécutée sur le poste ; personne d’autre refusée ; `/remote` coupe et l’inscription disparaît. Autotest : plages, clé bridée, inscription refusée hors plage ou mal formée. Poste Windows : pas encore essayé.
+
+## Charte 3 (0.25.0)
+
+### N147 — `charte/generer-themes.py` ne tournait que sur la machine d’origine
+
+- Constat : le script lit et écrit dans `/mnt/user-data/…` et vide des dossiers avant d’écrire.
+- Cause : chemins écrits en dur.
+- Correction : tout est lu et écrit dans `charte/`, à côté du script ; il n’efface qu’une police retirée de la charte. Il dérive aussi `tokens.css` et arrête tout si un texte passe sous 4,5:1, un bord ou une série sous 3:1.
+- Contournement : aucun.
+- Preuve : lancé sur les jetons de la version 2, il rend chaque fichier texte à l’octet près et des images identiques au pixel.
+
+### N148 — Pages d’administration, d’alerte et « mes postes » hors charte, état ambre illisible en thème clair
+
+- Constat : palette à part (`#0E1424`, `#151C30`…), titres en Georgia, « en attente » en `#C98A12` sur `#E4E0D6`, soit 2,2:1 ; page « alerte sans procédure » blanche, en system-ui ; liste des postes pilotables en couleurs écrites à la main.
+- Cause : pages écrites hors de la charte, couleurs en dur.
+- Correction : `amorces/admin/page.html` garde toutes les fonctions de la page de la 0.25.0 (N146) et ne prend plus que les jetons et les composants `hb-` ; même chose pour `outils/alertes.py` et la page `hibou-poste`. L’autotest refuse une couleur en dur ou une action sans bouton dans la page d’administration.
+- Contournement : aucun.
+- Preuve : page réelle avec des données d’exemple, six onglets et la fiche d’une personne, en Nuit et en Brume, à 1440 et 390 pixels : texte à 4,5:1 au moins, aucun débordement. Les 21 sortes de demandes, sauf la reprise après arrêt, et l’annulation envoyées depuis les boutons, paramètres relus. À confirmer sur un serveur.
+
+### N149 — Logo de Grafana non remplacé
+
+- Constat : le logo orange de Grafana reste affiché.
+- Cause : Grafana 13.3 sert ses images depuis `public/build/`, et le nom de son logo porte une empreinte ; le montage visait `public/img/`.
+- Correction : quatre montages sur les chemins de la 13.3.2, à revérifier à chaque version.
+- Contournement : aucun.
+- Preuve : Grafana 13.3.2 lancé avec ces fichiers et les huit tableaux de Hibou : le hibou s’affiche.
+
+### N150 — Agent de code, éditeur et schémas en gris neutre
+
+- Constat : la page web d’OpenCode, VSCodium et les schémas Mermaid gardent leurs couleurs d’origine.
+- Cause : aucun thème fourni ; la page web d’OpenCode n’accepte que les siens.
+- Correction : Caddy sert `charte/opencode/page-web.js` à la place du thème « ayu » d’OpenCode ; une extension de thème (`charte/vscodium/theme-hibou.vsix`) est posée avec VSCodium ; `charte/mermaid/hibou.json` sert aux exports et à la documentation.
+- Contournement : choisir un autre thème dans les réglages de chaque outil.
+- Preuve : OpenCode 1.19.6 derrière Caddy 2.11.4, VSCodium 1.143.17232 avec l’extension, Mermaid 11.17.2 : écrans relus et contrastes mesurés dans les deux thèmes. Installateur Linux du poste lancé pour de vrai : poste vierge, relance, réglages déjà personnels (gardés), extension abîmée (dite, sans arrêter la suite). Celui de Windows : syntaxe lue et message d’échec essayé avec PowerShell 7.5.4 ; à confirmer sur un poste.
+
+### N151 — Accueil « clair » et « sombre » : le même fichier
+
+- Constat : `docs/captures/0.24.0/accueil-clair.png` est la copie d’`accueil-sombre.png`.
+- Correction : doublon retiré ; `docs/captures/charte-3/` montre chaque écran dans les deux thèmes.
+- Preuve : 16 captures, 8 par thème.
+
+### N152 — Avatars tirés au hasard dans la forge
+
+- Constat : l’organisation et les comptes de Hibou ont des motifs aléatoires.
+- Correction : `avatars_hibou` pose la tuile de la charte pour l’organisation, `hibou-redac`, `hibou-relecteur`, `hibou-dev` et `hibou-ci`. L’avatar des personnes ne change pas.
+- Preuve : fonction lancée sur Forgejo 17.0.4 : l’organisation et les quatre comptes changent, une personne garde le sien.
+
+### N153 — Points d’état et yeux d’attente invisibles quand le poste réduit les mouvements
+
+- Constat : avec « Réduire les animations » activé, le point devant « en marche » et les deux yeux de l’attente disparaissent ; seul le mot reste.
+- Cause : la règle `prefers-reduced-motion` de `bundle.css` remettait `width: auto` à tous les éléments animés, pour la frappe du terminal ; un point sans contenu tombe alors à zéro.
+- Correction : la largeur n’est remise que pour la frappe du terminal.
+- Preuve : largeur mesurée de chaque élément animé, avec et sans réduction : identique.
+
+### N154 — Forge : textes illisibles sur couleur, code pâle et logo perdu sur Brume
+
+- Constat, sur Forgejo 17.0.4 : « Ouvert » en blanc sur vert clair (2,0:1) et « Quitter » sur rouge clair (2,5:1) en Nuit ; code à 2,4:1, boutons d’un gris froid et logo réduit à ses yeux sur Brume ; bouton principal brun une fois cliqué ; fil d’activité presque tout en ambre.
+- Cause : le thème ne fixait que 43 des 229 couleurs de Forgejo ; les autres, et sa coloration du code, venaient de ses thèmes d’origine.
+- Correction : `generer-themes.py` donne un jeton à chaque couleur, gammes de gris comprises, reprend la coloration du code des autres outils et un logo par thème. Un lien de navigation garde la couleur du texte.
+- Contournement : aucun.
+- Preuve : 22 pages de Forgejo 17.0.4 à 1440 et 390 pixels, en Nuit et en Brume, avec message d’erreur, sélection, surlignage, focus et survol : 4,5:1 au moins pour le texte.

@@ -164,5 +164,6 @@ forge et à chaque mise à jour, et renouvelé s’il lui reste moins de 30 jour
 
 ## Charte
 
-Thèmes Forgejo (`hibou-nuit`, `hibou-brume`, `hibou-auto`), Open WebUI (CSS, logos, écran de démarrage), OpenCode,
-Grafana, site docs, pages d’erreur de Caddy, couleurs du terminal : toutes issues des jetons de `charte/`.
+Thèmes Forgejo (`hibou-nuit`, `hibou-brume`, `hibou-auto`), Open WebUI (CSS, logos, écran de démarrage), OpenCode (terminal et
+page web), VSCodium, schémas Mermaid, tableaux Grafana, site docs, pages maison et pages d’erreur de Caddy, couleurs du terminal :
+toutes issues des jetons de `charte/`. Ce qui change dans chaque outil, et ce qu’on laisse : [charte/OUTILS.md](../charte/OUTILS.md).

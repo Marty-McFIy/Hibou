@@ -34,6 +34,19 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   appliqué seul. Page d’administration : « Revenir en arrière » sur chaque changement appliqué seul, arrêt d’urgence et reprise.
   `hibou nuit revoquer` retire tous les accès d’un geste (arrêt d’urgence, jetons Proxmox supprimés, clés SSH détruites sur forge).
 - **Hibou · Infra** : l’API du bac à sable accepte l’équipement entier comme son nom (N135).
+- **Charte 3** : la même marque, plus épurée. Textes alignés sur le dépôt ; ambre réservé à l’action principale, au focus et à l’état
+  actif ; titres en Fraunces 500 ; cartes et terminal à plat ; Nuit et Brume montrés à égalité. Treize composants (onglets, tableau,
+  jauge, panneau, confirmation, notification, bandeau, case, liste…), cinq icônes, trois couleurs de graphique lisibles par les
+  daltoniens, seuils doublés d’une texture. `charte/generer-themes.py` tourne partout (N147).
+- **Page d’administration aux couleurs de la charte** : mêmes fonctions, jetons et composants de la charte, Nuit et Brume selon le poste (N148).
+- **Alerte sans procédure, accueil, espace de travail, page d’erreur, documentation, site public** : mêmes jetons, deux thèmes selon le
+  poste, plus aucune police chargée depuis Internet.
+- **Outils tiers** : [une fiche](charte/OUTILS.md) dit ce qui change, par quel fichier, et ce qu’on laisse. Chat épuré ; page web de
+  l’agent de code, VSCodium, schémas et tableaux Grafana aux couleurs de Hibou (N149, N150) ; avatars de Hibou dans la forge (N152).
+- **Forge** : toutes ses couleurs et sa coloration du code suivent la charte, en Nuit comme en Brume ; l’ambre n’y marque plus que
+  l’action principale (N154).
+- **Chat** : la dictée et l’appel vocal, sans moteur de voix ici, ne s’affichent plus que pour les administrateurs.
+- **Mouvement réduit** : les points d’état et les yeux de l’attente restent visibles (N153).
 
 ## 0.24.0 — 15/12/2026
 - **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »

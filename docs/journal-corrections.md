@@ -2633,3 +2633,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : la page dépose la demande, l’hôte Proxmox vient la chercher ; sans `hibou admin-web activer` sur l’hôte, ou hôte éteint, rien ne la prend et la page ne le savait pas.
 - Correction : l’hôte note chacun de ses passages ; si une demande attend depuis plus d’une minute et que l’hôte n’est pas passé depuis 3 minutes (ou jamais), l’onglet Demandes affiche la raison et la commande à lancer. « Annonces » devient « Maintenance » : « Afficher le bandeau de maintenance », « Retirer le bandeau ».
 - Preuve : service de l’hôte arrêté, demande de diagnostic déposée : l’avertissement s’affiche (« l’hôte Proxmox n’est pas passé depuis 5 min ») ; service relancé : la demande est prise.
+
+### N142 — Hibou · Code : acceptation automatique qui redemande ou reste grisée (#84)
+
+- Constat : dans le terminal, Hibou · Code demande l’autorisation à chaque commande même « en auto » ; dans la page web, le réglage d’acceptation automatique reste parfois grisé.
+- Cause : l’acceptation automatique d’OpenCode est une option de la page web, liée au dossier ouvert (grisée tant qu’aucun dossier n’est ouvert) ; le terminal ne l’a pas. Seules les règles de la configuration s’appliquent partout, et elles demandent pour toute commande hors de la liste courante.
+- Correction : nouveau mode **auto** (touche Tab, terminal et page web, à côté de « build » et « plan ») : modifications et commandes sans question ; les refus de sécurité (push sur main, sudo, apt, lecture des secrets, suppression de .git…) restent appliqués.
+- Preuve : sur un poste d’essai, `opencode run --agent auto` lance `date > heure.txt` sans question ; le fichier est créé.

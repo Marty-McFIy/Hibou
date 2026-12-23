@@ -7421,7 +7421,12 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
       "apt*": "deny", "su *": "deny", "*--index-url*": "deny", "*--break-system-packages*": "deny",
       "*echo*TOKEN*": "deny", "*printenv*": "deny", "env": "deny", "*/proc/*/environ*": "deny",
       "*rm -*r* .git": "deny", "*rm -*r* .git *": "deny", "*rm -*r* .git/*": "deny", "*rm -*r* */.git*": "deny"}}
-  }' > /srv/hibou/opencode.json
+  }
+  # #84 : mode « auto » (touche Tab, dans le terminal comme dans la page web) : plus aucune question, sauf les refus
+  # ci-dessus, toujours appliqués. Fiable, contrairement à l’acceptation automatique de la page web (par dossier, grisée
+  # tant qu’aucun dossier n’est ouvert) ; le terminal, lui, n’en a pas.
+  | .agent = {auto: {mode: "primary", description: "Hibou · Code sans questions : modifie et lance les commandes seul (les refus de sécurité restent).",
+      permission: {edit: "allow", bash: ({"*": "allow"} + (.permission.bash | with_entries(select(.value == "deny"))))}}}' > /srv/hibou/opencode.json
   chmod 644 /srv/hibou/opencode.json
   # Une instance par personne de l’équipe dev : son espace, ses sessions, sa clé (donc son rang dans la file du serveur dev).
   local nom mail k

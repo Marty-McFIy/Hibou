@@ -292,8 +292,8 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
 - **Mis de côté** : double authentification pour tous (#16). Le site n’a ni serveur de courriel ni téléphone par personne :
   le moment venu, TOTP ou clés WebAuthn. Mises à jour npm (verrou à régénérer). Compte rendu de réunion (refusé).
 - **Hibou sous Windows, en dernier, pas prioritaire.** WSL2 + Docker, tout-en-un (forge + un seul serveur de modèles), sans
-  Proxmox. Pour une personne seule qui teste ou construit un projet. Carte NVIDIA de 16 Go ou plus, accès depuis ce PC
-  seulement (fichier hosts), installation en ligne d’abord, installateur PowerShell, rôle « seul ». **Exigence forte :
+  Proxmox. Pour une personne seule qui teste ou construit un projet. Une seule carte NVIDIA, partagée avec l’affichage, 8 Go visés (à prouver), accès depuis ce PC
+  seulement (fichier hosts), installation tout en ligne (pas de mode hors ligne), installateur PowerShell, rôle « seul ». **Exigence forte :
   désinstallation facile et complète** (distribution WSL, disque virtuel, modèles, pare-feu, hosts, autorité installée,
   raccourcis, tâches planifiées), sans jamais toucher à ce qui existait avant. Tout ce qui est ajouté est noté pour être retiré.
 
@@ -306,6 +306,9 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
   - **0.28.0** (pas avant la fin de la 0.27.0) : intégrations *Bureautique* (complément Office dans le ruban, servi localement,
     et extension LibreOffice) et *Navigateur* (extension Edge et Firefox, « Demander à Hibou » sur un texte sélectionné) ;
     installation hors ligne en une commande, avec la clé de la personne.
+  - **0.29.0** : Hibou sur Linux sans Proxmox, une seule machine Ubuntu ou Debian (#88).
+  - **0.30.0** : démo Windows par WSL2 (#89) : tout en ligne, une commande pour installer, une pour tout désinstaller,
+    une seule carte graphique partagée avec l’affichage (8 Go visés, à prouver).
   - **À étudier** : *Skills* (procédures maison relues une fois, réutilisables).
   - **Abandonné** : *Projets* (doublon des dossiers d'Open WebUI) ; idée gardée : préconfigurer ces dossiers.
 

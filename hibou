@@ -1191,6 +1191,25 @@ verrou_ecrire() {
   { grep -v "^$1 " "$SORTIE/versions.lock" 2>/dev/null || true; echo "$1 $2"; } | sort > "$SORTIE/versions.lock.tmp"
   mv "$SORTIE/versions.lock.tmp" "$SORTIE/versions.lock"
 }
+# Image cloud Ubuntu (telecharger, en-ligne) : téléchargée en .part, contrôlée, puis seulement renommée. Un fichier déjà
+# là sans marque de contrôle (coupure, ancienne version) est recontrôlé ; s'il ne correspond plus (image « release »
+# remplacée chez Ubuntu, ou fichier abîmé), il est retéléchargé. SHA256SUMS injoignable : arrêt, rien n'est gardé.
+image_cloud_obtenir() {  # chemin final
+  local f=$1 attendu
+  install -d "$(dirname "$f")"
+  rm -f "$f.part"
+  [[ -s "$f" && -f "$f.verifie" && "$(cat "$f.verifie")" == "$(stat -c %s.%Y "$f")" ]] && return 0
+  attendu=$(curl -fsSL --retry 3 "${HIBOU_IMAGE_CLOUD_URL:-$IMAGE_CLOUD_URL}/SHA256SUMS" | awk -v n="$IMAGE_CLOUD" '$2 == n || $2 == "*" n {print $1; exit}') || attendu=""
+  [[ $attendu =~ ^[0-9a-f]{64}$ ]] || erreur "Empreinte officielle de l’image Ubuntu introuvable (SHA256SUMS injoignable ou sans $IMAGE_CLOUD)." "Vérifie l’accès à ${HIBOU_IMAGE_CLOUD_URL:-$IMAGE_CLOUD_URL}, puis relance."
+  if [[ -s "$f" ]] && [[ "$(sha256sum < "$f" | cut -d' ' -f1)" == "$attendu" ]]; then
+    stat -c %s.%Y "$f" > "$f.verifie"; return 0
+  fi
+  rm -f "$f" "$f.verifie"
+  curl -fL --retry 3 -o "$f.part" "${HIBOU_IMAGE_CLOUD_URL:-$IMAGE_CLOUD_URL}/$IMAGE_CLOUD" || { rm -f "$f.part"; erreur "Image Ubuntu non téléchargée." "${HIBOU_IMAGE_CLOUD_URL:-$IMAGE_CLOUD_URL}"; }
+  [[ "$(sha256sum < "$f.part" | cut -d' ' -f1)" == "$attendu" ]] || { rm -f "$f.part"; erreur "L’image Ubuntu ne correspond pas à l’empreinte officielle : effacée." "Relance le téléchargement."; }
+  mv "$f.part" "$f" && stat -c %s.%Y "$f" > "$f.verifie"
+}
+
 actualiser() {  # clé : vrai si pas encore figée, ou si l’utilisateur l’a demandé
   [[ -z "$(verrou_lire "$1")" || ",${HIBOU_ACTUALISER:-}," == *",tout,"* || ",${HIBOU_ACTUALISER:-}," == *",${1#*:},"* ]]
 }
@@ -2104,11 +2123,7 @@ telecharger() {
   fait "Bases de failles OSV ($OSV_ECOSYSTEMES) du $(cat "$SORTIE/extra/osv/date")."
   # 0.17.0 (#65) : règles Semgrep et bases Trivy (failles, contrôles de configuration) pour le job « securite » hors ligne.
   semgrep_trivy_bases "$SORTIE/extra"
-  if [[ ! -f "$SORTIE/extra/$IMAGE_CLOUD" ]]; then
-    curl -fL -o "$SORTIE/extra/$IMAGE_CLOUD" "$IMAGE_CLOUD_URL/$IMAGE_CLOUD"
-    curl -fsSL "$IMAGE_CLOUD_URL/SHA256SUMS" | grep " \*\?$IMAGE_CLOUD\$" | (cd "$SORTIE/extra" && sha256sum -c --quiet) \
-      || { rm -f "$SORTIE/extra/$IMAGE_CLOUD"; erreur "L’image cloud ne correspond pas à l’empreinte officielle." "Relance le téléchargement."; }
-  fi
+  image_cloud_obtenir "$SORTIE/extra/$IMAGE_CLOUD"
   fait "Exportateur SMART $SMARTCTL_EXPORTER et image cloud $UBUNTU_VERSION dans extra/."
 
   fi
@@ -14283,11 +14298,7 @@ en_ligne() {  # [dossier du bundle sur cet hôte]
     ( umask 077; printf 'PREPA_ID=%s\nPREPA_PONT=%s\nPREPA_IP=%s\nPREPA_GW=%s\nPREPA_DISQUE=%s\n' "$id" "$pont" "$ip" "$gw" "$disque" > "$reglages" )
     st=$(stockage_vm); [[ -n "$st" ]] || erreur "Aucun stockage Proxmox n’accepte de disques de VM." "Indique-le avec HIBOU_STOCKAGE=<nom>."
     local img=/var/lib/vz/template/hibou/$IMAGE_CLOUD
-    if [[ ! -s "$img" ]]; then
-      install -d "$(dirname "$img")"
-      curl -fsSL -o "$img.part" "$IMAGE_CLOUD_URL/$IMAGE_CLOUD" && mv "$img.part" "$img" || erreur "Image Ubuntu non téléchargée." "$IMAGE_CLOUD_URL"
-      (cd "$(dirname "$img")" && curl -fsSL "$IMAGE_CLOUD_URL/SHA256SUMS" | grep " \*\?$IMAGE_CLOUD\$" | sha256sum -c --quiet) || erreur "Empreinte de l’image Ubuntu invalide." "Supprime $img et relance."
-    fi
+    image_cloud_obtenir "$img"
     [[ -f /root/.ssh/hibou_prepa ]] || ssh-keygen -q -t ed25519 -N '' -C "hibou-prepa@$(hostname)" -f /root/.ssh/hibou_prepa
     qm create "$id" --name hibou-preparation --memory 8192 --cores 4 --cpu host --net0 "virtio,bridge=$pont" \
       --scsihw virtio-scsi-single --ostype l26 --serial0 socket >/dev/null

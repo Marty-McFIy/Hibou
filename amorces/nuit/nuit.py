@@ -1,4 +1,4 @@
-# Hibou de nuit, palier 1 (0.21.0, #68) : lecture seule et rapport du matin. Lancé sur forge par hibou-nuit.
+# Hibou · Infra, palier 1 (0.21.0, #68) : lecture seule et rapport du matin. Lancé sur forge par hibou-nuit.
 # Lit, pendant la plage horaire réglée, ce qui est déclaré dans config.json :
 #   - équipements génériques : SSH (commandes de lecture), SNMP (système, interfaces), API HTTP (GET) ;
 #   - découverte : cluster Proxmox (jeton en lecture seule, rôle PVEAuditor), alertes de Prometheus, annuaire (s'il est réglé).
@@ -85,7 +85,7 @@ def lire_ssh(e):
         if sortie:
             break
     if not sortie:
-        raise RuntimeError("aucune commande de lecture n'a répondu (compte, clé publique de Hibou de nuit ou adresse)")
+        raise RuntimeError("aucune commande de lecture n'a répondu (compte, clé publique de Hibou · Infra ou adresse)")
     return "\n\n".join(sortie)
 
 
@@ -216,7 +216,7 @@ def analyse_valable(t):
 def rediger(c, faits):
     """Analyse du modèle de dev, gardée seulement si elle passe analyse_valable ; sinon None (le relevé suffit)."""
     l = c.get("llm") or {}
-    consigne = ("Tu es Hibou de nuit. Rédige en français, en Markdown, l'analyse du matin pour l'équipe d'exploitation, "
+    consigne = ("Tu es Hibou · Infra. Rédige en français, en Markdown, l'analyse du matin pour l'équipe d'exploitation, "
                 "à partir du relevé ci-dessous (lecture seule : rien n'a été changé). Exactement trois sections de niveau 3 : "
                 "« ### Anomalies » (classées par gravité), « ### Écarts de configuration » (ce qui a changé depuis la nuit "
                 "précédente, en clair), « ### Actions proposées » (concrètes, à valider par une personne ; aucune n'est faite). "
@@ -245,7 +245,7 @@ def rediger(c, faits):
 def main():
     c = json.load(open(os.path.join(D, "config.json")))
     if arret():
-        print("Hibou de nuit à l'arrêt (arrêt d'urgence) : rien n'est lu. hibou-nuit reprendre pour relancer.")
+        print("Hibou · Infra à l'arrêt (arrêt d'urgence) : rien n'est lu. hibou-nuit reprendre pour relancer.")
         return 0
     if not FORCE and not dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()):
         print(f"Hors de la plage horaire ({c.get('plage')}) : rien n'est lu.")
@@ -301,14 +301,14 @@ def main():
             + "".join(f"- Lecture en échec : {x}\n" for x in echecs)
             + ("\n## Fait seul cette nuit\n" + "\n".join(faites) + "\n" if faites else "")
             + ("\n## À valider ce matin\n" + "\n".join(preparees) + f"\n\nApplique ou refuse depuis la [page d'administration]"
-               f"({c.get('admin_url', '')}#infra), onglet Infra : rien n'est appliqué sans une personne.\n" if preparees else ""))
+               f"({c.get('admin_url', '')}#nuit), onglet Infra : rien n'est appliqué sans une personne.\n" if preparees else ""))
     analyse = rediger(c, "\n".join(l for l in releve.split("\n## Lectures\n")[0].splitlines()) + "\n\n## Lectures (extraits)\n"
                       + "\n\n".join(f[:1500] for f in faits))
     rapport = bref + ("\n## Analyse de Hibou\n" + analyse if analyse else
                       "\n_Analyse du modèle de dev indisponible ou écartée par les garde-fous : le relevé ci-dessous fait foi._")
     jour = datetime.date.today().strftime("%d/%m/%Y")
     corps = (f"{rapport}\n\n---\n<details><summary>Relevé brut de la nuit</summary>\n\n{releve[:50000]}\n\n</details>\n\n"
-             f"_Hibou de nuit : rien n'a été changé sur le réseau sans validation. Durée : {int(time.time() - debut)} s. "
+             f"_Hibou · Infra : rien n'a été changé sur le réseau sans validation. Durée : {int(time.time() - debut)} s. "
              f"Arrêt d'urgence : `hibou-nuit arreter` sur forge._")
     if ESSAI:
         print(corps)
@@ -318,7 +318,7 @@ def main():
     n = c.get("ntfy")
     if n:
         try:
-            subprocess.run(["docker", "exec", "hibou-forge-ntfy-1", "ntfy", "publish", "--quiet", "--title", f"Hibou de nuit · {jour}",
+            subprocess.run(["docker", "exec", "hibou-forge-ntfy-1", "ntfy", "publish", "--quiet", "--title", f"Hibou · Infra · {jour}",
                             "--priority", "high" if anomalies or echecs else "default", "--click", t.get("html_url", ""),
                             n, f"{len(anomalies)} anomalie(s), {len(ecarts)} écart(s), {len(echecs)} lecture(s) en échec. Rapport : {t.get('html_url', '')}"],
                            capture_output=True, timeout=30)
@@ -338,16 +338,20 @@ assert not analyse_valable("### Anomalies\n### Écarts\n### Actions\n## cat /etc
 assert not analyse_valable("du texte sans sections")
 
 def valider(action, i, qui):
-    """hibou-nuit appliquer|refuser <id> <qui> : lancé par l'hôte après une demande signée de la page d'administration."""
+    """hibou-nuit appliquer|refuser|annuler <id> <qui> : lancé par l'hôte après une demande signée de la page d'administration."""
     c = json.load(open(os.path.join(D, "config.json")))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import preparer
     preparer.charger_declarees(c, forge)
     if action == "appliquer" and arret():
-        print("Hibou de nuit à l'arrêt (arrêt d'urgence) : rien n'est appliqué.")
+        print("Hibou · Infra à l'arrêt (arrêt d'urgence) : rien n'est appliqué.")
         return 1
-    ok, texte = (preparer.appliquer(i, qui, c, sys.modules[__name__], journal) if action == "appliquer"
-                 else preparer.refuser(i, qui, journal))
+    if action == "appliquer":
+        ok, texte = preparer.appliquer(i, qui, c, sys.modules[__name__], journal)
+    elif action == "annuler":   # palier 4 : retour arrière d'un changement appliqué (permis même à l'arrêt d'urgence)
+        ok, texte = preparer.annuler(i, qui, c, sys.modules[__name__], journal)
+    else:
+        ok, texte = preparer.refuser(i, qui, journal)
     print(f"Proposition {i} : {texte}.")
     try:   # trace dans le ticket d'origine
         p = json.load(open(os.path.join(preparer.PROPOSITIONS, os.path.basename(i) + ".json")))
@@ -358,7 +362,27 @@ def valider(action, i, qui):
     return 0 if ok else 1
 
 
+def autonomie(spec, qui):
+    """hibou-nuit autonomie <action=seul|attendre,…> <qui> : règles écrites dans autonomie.json (demande signée de la page)."""
+    c = json.load(open(os.path.join(D, "config.json")))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import preparer
+    choix = dict(x.split("=", 1) for x in spec.split(",") if "=" in x)
+    depot, chemin = c["forge"]["depot"], "autonomie.json"
+    r = forge(c, "GET", f"/repos/{depot}/contents/{chemin}?ref=main")
+    contenu = json.loads(base64.b64decode(r["content"]))
+    contenu["regles"] = preparer.regles_fusionnees(contenu.get("regles", []), choix)
+    forge(c, "PUT", f"/repos/{depot}/contents/{chemin}", corps={
+        "content": base64.b64encode(json.dumps(contenu, ensure_ascii=False, indent=1).encode()).decode(), "sha": r["sha"],
+        "branch": "main", "message": f"Règles d'autonomie changées par {qui} (page d'administration)"})
+    journal("nuit autonomie", f"{spec} par {qui}")
+    print("Règles d'autonomie enregistrées : " + ", ".join(f"{a} : {'seul' if m == 'seul' else 'attendre ton accord'}" for a, m in sorted(choix.items())) + ".")
+    return 0
+
+
 if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
-    if sys.argv[1:2] in (["appliquer"], ["refuser"]) and len(sys.argv) == 4:
+    if sys.argv[1:2] == ["autonomie"] and len(sys.argv) == 4:
+        sys.exit(autonomie(sys.argv[2], sys.argv[3]))
+    if sys.argv[1:2] in (["appliquer"], ["refuser"], ["annuler"]) and len(sys.argv) == 4:
         sys.exit(valider(sys.argv[1], sys.argv[2], sys.argv[3]))
     sys.exit(main())

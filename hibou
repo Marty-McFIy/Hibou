@@ -45,7 +45,7 @@ chrony dnsmasq curl git openssh-client openssh-server zstd jq rsync nftables clo
 PAQUETS_GPU="nvidia-open build-essential dkms linux-generic linux-headers-generic"
 # Forge, composant « partage » (0.14.0) : partage réseau de la documentation.
 PAQUETS_PARTAGE="samba"
-# Forge, Hibou de nuit (0.21.0) : lectures SNMP.
+# Forge, Hibou · Infra (0.21.0) : lectures SNMP.
 PAQUETS_NUIT="snmp"
 # Hôtes Proxmox : plus de pilote NVIDIA, les cartes partent entières dans les VM (vfio-pci).
 PAQUETS_PVE="prometheus-node-exporter smartmontools ethtool zstd jq rsync nfs-kernel-server"
@@ -919,8 +919,8 @@ chiffrer_secrets() {  # dossier phrase
   [[ -v HIBOU_AD_MDP ]] || HIBOU_AD_MDP=""      # mot de passe du compte de liaison à l’annuaire (« hibou annuaire »)
   [[ -v HIBOU_PBS_SECRET ]] || HIBOU_PBS_SECRET=""   # jeton du Proxmox Backup Server hors cluster (« hibou hors-cluster »)
   [[ -v HIBOU_PBS_CLE ]] || HIBOU_PBS_CLE=""         # clé de chiffrement des sauvegardes hors cluster (base64)
-  [[ -v HIBOU_NUIT_SECRETS ]] || HIBOU_NUIT_SECRETS=()   # Hibou de nuit : « équipement|secret » (communauté SNMP, jeton d’API)
-  [[ -v HIBOU_NUIT_PVE_JETON ]] || HIBOU_NUIT_PVE_JETON=""   # jeton Proxmox en lecture seule (PVEAuditor) de Hibou de nuit
+  [[ -v HIBOU_NUIT_SECRETS ]] || HIBOU_NUIT_SECRETS=()   # Hibou · Infra : « équipement|secret » (communauté SNMP, jeton d’API)
+  [[ -v HIBOU_NUIT_PVE_JETON ]] || HIBOU_NUIT_PVE_JETON=""   # jeton Proxmox en lecture seule (PVEAuditor) de Hibou · Infra
   [[ -v HIBOU_NUIT_PVE_SAUVEGARDE ]] || HIBOU_NUIT_PVE_SAUVEGARDE=""   # jeton Proxmox « sauvegarde » (palier 2, relancer-sauvegarde)
   # declare -g : les variables restent globales quand « secrets » les relit dans une fonction.
   declare -p HIBOU_ADMIN_NOM HIBOU_ADMIN_MAIL HIBOU_ADMIN_MDP HIBOU_VM_MDP HIBOU_UTILISATEURS HIBOU_RETIRES \
@@ -3465,9 +3465,9 @@ sauvegarde_forge() {  # hôte de forge : tâche vzdump nocturne et métrique de 
   hors_cluster_installer "${BUNDLE_HOTE:-$ICI_HIBOU}"
 }
 
-# ─── Hibou de nuit, palier 1 (0.21.0, #68) : lecture seule et rapport du matin ─────────────
+# ─── Hibou · Infra, palier 1 (0.21.0, #68) : lecture seule et rapport du matin ─────────────
 # Réglé sur l’hôte par « hibou nuit » (équipements dans config.env, secrets dans secrets.chiffre). Sur forge : config.json
-# (600), clé SSH propre à Hibou de nuit (sa clé publique est à poser sur un compte en lecture seule de chaque équipement),
+# (600), clé SSH propre à Hibou · Infra (sa clé publique est à poser sur un compte en lecture seule de chaque équipement),
 # dépôt hibou/hibou-nuit (lectures et rapports), minuterie au début de la plage horaire. Rien n’est jamais écrit sur le SI.
 nuit_installer() {  # bundle
   local b=$1 d=/srv/hibou/nuit j
@@ -3481,13 +3481,13 @@ nuit_installer() {  # bundle
   [[ -s "$d/cle_ssh" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit@forge.$DOMAINE" -f "$d/cle_ssh"
   # Sous-shell : apt_hibou s’arrête net en cas de refus ; ici, seules les lectures SNMP en pâtiraient.
   command -v snmpwalk >/dev/null || ( source_locale "$b/apt/ubuntu"; apt_hibou $PAQUETS_NUIT ) >/dev/null 2>&1 \
-    || note "Hibou de nuit : outil SNMP absent du bundle (lectures SNMP impossibles ; « telecharger », partie apt, l’ajoute)."
-  api GET /repos/hibou/hibou-nuit >/dev/null 2>&1 || api POST /orgs/hibou/repos '{"name":"hibou-nuit","private":true,"auto_init":true,"default_branch":"main","description":"Hibou de nuit : lectures de la nuit (historique des configurations) et rapports du matin. Lecture seule."}' >/dev/null \
-    || { note "Hibou de nuit : dépôt hibou/hibou-nuit non créé, non installé."; return 0; }
+    || note "Hibou · Infra : outil SNMP absent du bundle (lectures SNMP impossibles ; « telecharger », partie apt, l’ajoute)."
+  api GET /repos/hibou/hibou-nuit >/dev/null 2>&1 || api POST /orgs/hibou/repos '{"name":"hibou-nuit","private":true,"auto_init":true,"default_branch":"main","description":"Hibou · Infra : lectures de la nuit (historique des configurations) et rapports du matin. Lecture seule."}' >/dev/null \
+    || { note "Hibou · Infra : dépôt hibou/hibou-nuit non créé, non installé."; return 0; }
   api PUT /repos/hibou/hibou-nuit/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
   j=$(sed -n 's/^JETON=//p' "$d/forge.env" 2>/dev/null || true)   # premier passage : pas encore de fichier
   if [[ -z "$j" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/user; then
-    j=$(jeton_neuf hibou-redac nuit '["write:repository","write:issue","read:user"]') || { note "Hibou de nuit : jeton Forgejo refusé, non installé."; return 0; }
+    j=$(jeton_neuf hibou-redac nuit '["write:repository","write:issue","read:user"]') || { note "Hibou · Infra : jeton Forgejo refusé, non installé."; return 0; }
     ( umask 077; printf 'JETON=%s\n' "$j" > "$d/forge.env" )
   fi
   install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" "$b/amorces/nuit/preparer.py" "$b/amorces/nuit/typees.py" /usr/local/lib/hibou/
@@ -3495,7 +3495,18 @@ nuit_installer() {  # bundle
   [[ "${HIBOU_NUIT_PREPARER:-non}" != oui || -s "$d/cle_ssh_ecriture" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit-ecriture@forge.$DOMAINE" -f "$d/cle_ssh_ecriture"
   # N130 : étiquette créée une seule fois (Forgejo accepte les doublons : une de plus à chaque mise à jour).
   api GET "/repos/hibou/hibou-nuit/labels?limit=50" 2>/dev/null | jq -e 'any(.[]; .name == "à préparer")' >/dev/null || \
-  api POST /repos/hibou/hibou-nuit/labels '{"name":"à préparer","color":"'"$(jeton succes)"'","description":"Hibou de nuit prépare ce changement ; une personne le valide le matin"}' >/dev/null 2>&1 || true
+  api POST /repos/hibou/hibou-nuit/labels '{"name":"à préparer","color":"'"$(jeton succes)"'","description":"Hibou · Infra prépare ce changement ; une personne le valide le matin"}' >/dev/null 2>&1 || true
+  # 0.25.0 (#71) : règles d'autonomie (palier 4), relues comme le catalogue. Fichier de départ : tout attend la validation.
+  api GET /repos/hibou/hibou-nuit/contents/autonomie.json >/dev/null 2>&1 || api POST /repos/hibou/hibou-nuit/contents/autonomie.json \
+    "$(jq -nc --arg c "$(base64 -w0 <<'J'
+{
+ "_lisezmoi": "Palier 4 : ce que Hibou · Infra applique seul, sans attendre la validation du matin. Une règle par action typée et/ou par équipement ('*' pour tous) ; mode 'seul' ou 'attendre'. La règle la plus précise gagne ; à égalité, 'attendre'. Une action à risque élevé n'est appliquée seule que par une règle qui la nomme. Change ce fichier par pull request : il est relu comme le catalogue.",
+ "regles": [
+  {"action": "*", "equipement": "*", "mode": "attendre"}
+ ]
+}
+J
+)" '{content:$c,message:"Règles d’autonomie (palier 4) : tout attend la validation"}')" >/dev/null 2>&1 || true
   local eq=() e s nom type adr cpt port cmds sec ecr
   IFS=';' read -ra eq <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
   local json='[]'
@@ -3520,16 +3531,18 @@ nuit_installer() {  # bundle
         ntfy: "http://localhost/hibou", preparer: $prep, bac_image: "python:3.13-slim", admin_url: $admin}' > "$d/config.json" )
   ecrire_script /usr/local/bin/hibou-nuit <<'SH'
 #!/bin/bash
-# Hibou de nuit (palier 1, lecture seule). hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat]
+# Hibou · Infra (palier 1, lecture seule). hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat]
 set -u
 D=/srv/hibou/nuit
 case "${1:-passe}" in
   arreter) touch "$D/ARRET"; systemctl kill hibou-nuit.service 2>/dev/null
            printf '{"t":"%s","source":"hibou-nuit","qui":"%s","action":"nuit arrêt d’urgence","objet":"","adresse":""}\n' "$(date -Iseconds)" "${SUDO_USER:-root}" >> /srv/hibou/audit/entree.jsonl
-           echo "Hibou de nuit arrêté : plus aucune lecture jusqu’à « hibou-nuit reprendre »." ;;
-  reprendre) rm -f "$D/ARRET"; echo "Hibou de nuit repris : prochaine passe au début de la plage horaire." ;;
-  appliquer|refuser) [[ "${2:-}" =~ ^[0-9]{8}-[0-9]{1,4}$ ]] || { echo "Identifiant de proposition attendu (AAAAMMJJ-n)."; exit 1; }
+           echo "Hibou · Infra arrêté : plus aucune lecture jusqu’à « hibou-nuit reprendre »." ;;
+  reprendre) rm -f "$D/ARRET"; echo "Hibou · Infra repris : prochaine passe au début de la plage horaire." ;;
+  appliquer|refuser|annuler) [[ "${2:-}" =~ ^[0-9]{8}-[0-9]{1,4}$ ]] || { echo "Identifiant de proposition attendu (AAAAMMJJ-n)."; exit 1; }
          exec python3 -I /usr/local/lib/hibou/nuit.py "$1" "$2" "${3:-root}" ;;
+  autonomie) [[ "${2:-}" =~ ^[a-z][a-z0-9-]{2,40}=(seul|attendre)(,[a-z][a-z0-9-]{2,40}=(seul|attendre)){0,40}$ ]] || { echo "Règles attendues : action=seul|attendre,…"; exit 1; }
+         exec python3 -I /usr/local/lib/hibou/nuit.py autonomie "$2" "${3:-root}" ;;
   etat) [ -f "$D/ARRET" ] && echo "À l’arrêt (arrêt d’urgence)." || echo "Actif, plage $(jq -r .plage "$D/config.json")."
         systemctl list-timers hibou-nuit.timer --no-pager | sed -n 2p ;;
   passe) shift
@@ -3541,16 +3554,16 @@ SH
   chmod 755 /usr/local/bin/hibou-nuit
   cat > /etc/systemd/system/hibou-nuit.service <<'U'
 [Unit]
-Description=Hibou de nuit : lectures (lecture seule) et rapport du matin
+Description=Hibou · Infra : lectures (lecture seule) et rapport du matin
 After=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/hibou-nuit passe
 U
-  printf '[Unit]\nDescription=Hibou de nuit, début de la plage horaire\n[Timer]\nOnCalendar=*-*-* %s\nPersistent=false\n[Install]\nWantedBy=timers.target\n' \
+  printf '[Unit]\nDescription=Hibou · Infra, début de la plage horaire\n[Timer]\nOnCalendar=*-*-* %s\nPersistent=false\n[Install]\nWantedBy=timers.target\n' \
     "${HIBOU_NUIT_PLAGE%%-*}" > /etc/systemd/system/hibou-nuit.timer
   systemctl daemon-reload && systemctl enable --now hibou-nuit.timer >/dev/null 2>&1
-  fait "Hibou de nuit ($([[ -n "${HIBOU_NUIT_ACTIONS:-}" ]] && echo "palier 2, actions : $HIBOU_NUIT_ACTIONS" || echo "palier 1, lecture seule")$([[ "${HIBOU_NUIT_PREPARER:-non}" == oui ]] && echo ", changements préparés à valider le matin")) : chaque nuit de ${HIBOU_NUIT_PLAGE%%-*} à ${HIBOU_NUIT_PLAGE#*-}, rapport dans hibou-nuit et ntfy.
+  fait "Hibou · Infra ($([[ -n "${HIBOU_NUIT_ACTIONS:-}" ]] && echo "palier 2, actions : $HIBOU_NUIT_ACTIONS" || echo "palier 1, lecture seule")$([[ "${HIBOU_NUIT_PREPARER:-non}" == oui ]] && echo ", changements préparés à valider le matin")) : chaque nuit de ${HIBOU_NUIT_PLAGE%%-*} à ${HIBOU_NUIT_PLAGE#*-}, rapport dans hibou-nuit et ntfy.
         Clé publique à poser sur un compte en lecture seule de chaque équipement SSH : $(cat "$d/cle_ssh.pub")"
 }
 
@@ -4458,6 +4471,32 @@ retour_auto() {  # cause
   note "$etat. Compte rendu : $cr"
 }
 
+# Image de contrôle (#86) : petit graphe ComfyUI envoyé dans la VM doc ; vrai si une image est produite en 3 min.
+image_controle() {  # adresse
+  local f; f=$(modele_image "${HIBOU_IMG_GO:-0}" | cut -d'|' -f2)
+  ssh_vm "$1" "F='$f' python3 -" <<'PY'
+import json, os, time, urllib.request as u
+b = "http://localhost:8188"
+g = {"1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": os.environ["F"]}},
+     "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "owl", "clip": ["1", 1]}},
+     "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+     "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 64, "height": 64, "batch_size": 1}},
+     "5": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0],
+           "seed": 1, "steps": 1, "cfg": 1.0, "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0}},
+     "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
+     "7": {"class_type": "SaveImage", "inputs": {"images": ["6", 0], "filename_prefix": "hibou-controle"}}}
+r = json.load(u.urlopen(u.Request(b + "/prompt", json.dumps({"prompt": g}).encode(), {"Content-Type": "application/json"}), timeout=30))
+pid = r["prompt_id"]
+for _ in range(90):
+    h = json.load(u.urlopen(f"{b}/history/{pid}", timeout=10)).get(pid)
+    if h:
+        ok = h.get("status", {}).get("status_str") == "success" and any(o.get("images") for o in h.get("outputs", {}).values())
+        raise SystemExit(0 if ok else 1)
+    time.sleep(2)
+raise SystemExit(1)
+PY
+}
+
 # Contrôle rapide après mise à jour : conteneurs en marche et service principal joignable ; sinon, rappel du retour.
 controle_apres_maj() {  # rôle adresse
   local role="$1" ip="$2" arretes test dossier=/srv/hibou
@@ -4472,6 +4511,9 @@ controle_apres_maj() {  # rôle adresse
     if [[ -z "$arretes" ]] && ssh_vm "$ip" "cd $dossier && sudo docker compose ps --services 2>/dev/null | grep -qx comfyui"; then
       ssh_vm "$ip" 'for i in $(seq 1 36); do curl -fsS localhost:8188/system_stats 2>/dev/null | grep -q "\"type\": *\"cuda\"" && exit 0; sleep 5; done; exit 1' 2>/dev/null \
         || arretes="(génération d’images sans carte CUDA)"
+      # #86 : CUDA visible ne suffit pas (création d’images en panne après une mise à jour, alors que la carte répondait) :
+      # on crée une vraie petite image (64 × 64, une étape) et on attend le fichier.
+      [[ -n "$arretes" ]] || image_controle "$ip" || arretes="(création d’une image de contrôle impossible)"
     fi
   fi
   if [[ -z "$arretes" ]] && ssh_vm "$ip" "for i in \$(seq 1 24); do $test && exit 0; sleep 5; done; exit 1" 2>/dev/null; then
@@ -5509,9 +5551,10 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 	@remote {
 		protocol https
 		method POST
-		path /remote
+		path /remote /remote/cle
 	}
 	handle @remote {
+		request_header -X-Auth-Request-Email
 		request_body {
 			max_size 20MB
 		}
@@ -5614,6 +5657,12 @@ code.$DOMAINE {
 			rewrite * /opencode-web.js
 			header Cache-Control no-cache
 			file_server
+		}
+		# 0.25.0 : « piloter le poste » : liste des postes, et tout le site vers l'OpenCode du poste choisi (témoin), par le
+		# service hibou-remote de l'hôte, qui vérifie que le poste est à la personne connectée.
+		@poste expression "path('/hibou-poste', '/hibou-poste/*') || {http.request.cookie.hibou-poste} != ''"
+		reverse_proxy @poste host.docker.internal:8092 {
+			flush_interval -1
 		}
 		# Premier passage : ce thème, sauf choix de la personne ; puis le dossier /workspace/workspace, ouvert par défaut (0.24.0).
 		handle / {
@@ -6155,7 +6204,7 @@ HTML
     ! composant documentation || lien_service "https://docs.$DOMAINE/" document "Documentation" "La documentation validée de l’équipe."
     lien_service "https://forge.$DOMAINE/" dossier "Forge" "Dépôts, tickets, pull requests, ton compte."
     printf '</ul></section>\n<section><h2 class="t-intertitre">Administration</h2><ul class="hb-liste">\n'
-    lien_service "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou de nuit."
+    lien_service "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou · Infra."
     ! composant supervision || lien_service "https://supervision.$DOMAINE/" oeil "Supervision" "Machines, cartes, modèles, évaluations."
     ! composant etat || lien_service "https://etat.$DOMAINE/" valider "Page d’état" "Disponibilité de chaque service."
     ! composant notifications || lien_service "https://alertes.$DOMAINE/hibou" alerte "Alertes" "Alertes des serveurs."
@@ -7370,7 +7419,12 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
       "apt*": "deny", "su *": "deny", "*--index-url*": "deny", "*--break-system-packages*": "deny",
       "*echo*TOKEN*": "deny", "*printenv*": "deny", "env": "deny", "*/proc/*/environ*": "deny",
       "*rm -*r* .git": "deny", "*rm -*r* .git *": "deny", "*rm -*r* .git/*": "deny", "*rm -*r* */.git*": "deny"}}
-  }' > /srv/hibou/opencode.json
+  }
+  # #84 : mode « auto » (touche Tab, dans le terminal comme dans la page web) : plus aucune question, sauf les refus
+  # ci-dessus, toujours appliqués. Fiable, contrairement à l’acceptation automatique de la page web (par dossier, grisée
+  # tant qu’aucun dossier n’est ouvert) ; le terminal, lui, n’en a pas.
+  | .agent = {auto: {mode: "primary", description: "Hibou · Code sans questions : modifie et lance les commandes seul (les refus de sécurité restent).",
+      permission: {edit: "allow", bash: ({"*": "allow"} + (.permission.bash | with_entries(select(.value == "deny"))))}}}' > /srv/hibou/opencode.json
   chmod 644 /srv/hibou/opencode.json
   # Une instance par personne de l’équipe dev : son espace, ses sessions, sa clé (donc son rang dans la file du serveur dev).
   local nom mail k
@@ -8091,12 +8145,25 @@ remote_installer() {
 
 POST /remote, « Authorization: Bearer <clé personnelle> », en-tête X-Hibou-Depot (nom du dépôt sur le poste), corps : sortie
 de « opencode export ». La clé désigne la personne (/srv/hibou/opencode/<nom>.json) ; rien d’autre n’est accepté.
+
+0.25.0 : « piloter le poste ». POST /remote/cle (même clé) inscrit la clé SSH du poste pour un tunnel sortant vers le compte
+hibou-poste de forge (redirection distante seule, ports réservés à la personne). Le poste y annonce son OpenCode local
+(poste-ssh, /run/hibou-poste/<nom>/<port>.json). Depuis code.<domaine> (personne connectée par oauth2-proxy, courriel donné par
+Caddy), /hibou-poste/ liste ses postes ; « Ouvrir » pose un témoin et tout code.<domaine> passe alors, pour elle seule, à
+l’OpenCode de son poste (mot de passe du serveur local ajouté ici, jamais vu du navigateur), WebSocket compris.
 """
-import hmac, http.server, json, os, re, subprocess, sys, tempfile, uuid
+import base64, fcntl, glob, hmac, html, http.client, http.server, json, os, re, select, socket, subprocess, sys, tempfile, time, urllib.parse, uuid
 
 CLES = os.environ.get("HIBOU_REMOTE_CLES", "/srv/hibou/opencode")
 WS = os.environ.get("HIBOU_REMOTE_WS", "/srv/workspace")
 DOMAINE = os.environ.get("HIBOU_DOMAINE", "hibou.lan")
+POSTES = os.environ.get("HIBOU_POSTES", "/run/hibou-poste")
+PLAGES = os.environ.get("HIBOU_POSTE_PLAGES", "/var/lib/hibou-poste/plages.json")
+CLES_SSH = os.environ.get("HIBOU_POSTE_CLES", "/var/lib/hibou-poste/.ssh/authorized_keys")
+COMPTES = os.environ.get("HIBOU_POSTE_COMPTES", "/srv/forgejo/Caddyfile /srv/hibou/caddy-comptes/*.caddy")
+BASE, LARGEUR, MAX_CLES = 40000, 10, 10
+TEMOIN = "hibou-poste"
+SAUTS = {"connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authorization"}
 
 
 def personne(cle):
@@ -8129,6 +8196,153 @@ def preparer(session, nom, depot, ws=None):
     return session, dossier
 
 
+# ─── Piloter le poste (0.25.0) ─────────────────────────────────────────────────────────────────────────────────────────
+def plage(nom, plages, creer=False):
+    """(premier, dernier) port de la personne ; attribué une fois pour toutes. Fonction pure sur le dictionnaire."""
+    if nom not in plages:
+        if not creer:
+            return None
+        pris = set(plages.values())
+        plages[nom] = next(i for i in range(len(pris) + 1) if i not in pris)
+    p = BASE + plages[nom] * LARGEUR
+    return p, p + LARGEUR - 1
+
+
+def ligne_cle(nom, cle, p):
+    """Ligne authorized_keys : redirection distante seule, vers ses ports seulement, commande imposée. Fonction pure."""
+    m = re.fullmatch(r"(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) ([A-Za-z0-9+/]{40,800}={0,2})(?: [^\n]{0,100})?", (cle or "").strip())
+    if not m or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", nom):
+        raise ValueError("clé publique SSH attendue (ssh-ed25519 …)")
+    ports = ",".join(f'permitlisten="127.0.0.1:{x}"' for x in range(p[0], p[1] + 1))
+    return f'restrict,port-forwarding,{ports},command="/usr/local/lib/hibou/poste-ssh {nom}" {m.group(1)} {m.group(2)} {nom}'
+
+
+class Verrou:
+    """Verrou entre fils et processus (inscriptions simultanées, retrait d'un compte) sur plages.json et authorized_keys."""
+    def __enter__(self):
+        self.f = open(os.path.join(os.path.dirname(PLAGES), ".verrou"), "a")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+
+    def __exit__(self, *a):
+        fcntl.flock(self.f, fcntl.LOCK_UN); self.f.close()
+
+
+def garder(lignes, nom):
+    """authorized_keys sans les clés de poste de la personne. Fonction pure."""
+    return [x for x in lignes if not x.endswith(" " + nom)]
+
+
+def retirer_postes(nom):
+    """Compte retiré ou nouvelle clé : clés de poste retirées, tunnels coupés. La plage reste à la personne (jamais réattribuée)."""
+    with Verrou():
+        try:
+            lignes = open(CLES_SSH).read().splitlines()
+        except OSError:
+            lignes = []
+        with open(CLES_SSH + ".tmp", "w") as f:
+            f.write("".join(x + "\n" for x in garder(lignes, nom) if x.strip()))
+        os.chmod(CLES_SSH + ".tmp", 0o644)
+        os.replace(CLES_SSH + ".tmp", CLES_SSH)
+    subprocess.run(["pkill", "-u", "hibou-poste", "-f", f"poste-ssh {nom}$"], capture_output=True)
+    for f in glob.glob(os.path.join(POSTES, nom, "*.json")):
+        try:
+            os.unlink(f)
+        except OSError:
+            pass
+
+
+def inscrire_cle(nom, cle):
+    with Verrou():
+        return _inscrire_cle(nom, cle)
+
+
+def _inscrire_cle(nom, cle):
+    try:
+        plages = json.load(open(PLAGES))
+    except (OSError, ValueError):
+        plages = {}
+    p = plage(nom, plages, creer=True)
+    ligne = ligne_cle(nom, cle, p)
+    with open(PLAGES + ".tmp", "w") as f:
+        json.dump(plages, f)
+    os.replace(PLAGES + ".tmp", PLAGES)
+    try:
+        lignes = [x for x in open(CLES_SSH).read().splitlines() if x.strip()]
+    except OSError:
+        lignes = []
+    corps = ligne.split()[-2]   # même clé déjà inscrite : remplacée
+    autres = [x for x in lignes if not (x.endswith(" " + nom) and corps in x)]
+    siennes = [x for x in autres if x.endswith(" " + nom)]
+    for x in siennes[:max(0, len(siennes) - MAX_CLES + 1)]:   # 10 postes au plus par personne : les plus anciens sortent
+        autres.remove(x)
+    with open(CLES_SSH + ".tmp", "w") as f:
+        f.write("\n".join(autres + [ligne]) + "\n")
+    os.chmod(CLES_SSH + ".tmp", 0o644)
+    os.replace(CLES_SSH + ".tmp", CLES_SSH)
+    hote = open("/etc/ssh/ssh_host_ed25519_key.pub").read().split()[:2]
+    return f"PLAGE {p[0]} {p[1]}\nHOTE forge.{DOMAINE}\nCLE {' '.join(hote)}"
+
+
+def nom_de(mail):
+    """Personne dont c'est le courriel, d'après les routes de code.<domaine> écrites par Hibou."""
+    if not mail:
+        return None
+    for motif in COMPTES.split():
+        for f in glob.glob(motif):
+            try:
+                for m in re.finditer(r"@([A-Za-z0-9._-]+) header X-Auth-Request-Email (\S+)", open(f).read()):
+                    if m.group(2).lower() == mail.lower():
+                        return m.group(1)
+            except OSError:
+                pass
+    return None
+
+
+def postes(nom):
+    """Postes connectés de la personne : [{port, mdp, poste, dossier, depuis}], vérifiés joignables."""
+    r = []
+    for f in sorted(glob.glob(os.path.join(POSTES, nom, "*.json"))):
+        try:
+            p = json.load(open(f))
+            with socket.create_connection(("127.0.0.1", int(p["port"])), timeout=1):
+                r.append(p)
+        except (OSError, ValueError, KeyError):
+            pass
+    return r
+
+
+def chemin_dossier(d):
+    """Adresse de la page d'un dossier dans l'interface web d'OpenCode (base64url sans remplissage). Fonction pure."""
+    return "/" + base64.urlsafe_b64encode(d.encode()).decode().rstrip("=") + "/session"
+
+
+def charte(fic):
+    """Fichier de la charte posé sur forge ; vide s’il manque : la page reste lisible, sans habillage."""
+    try:
+        with open(os.path.join("/srv/hibou/charte", fic), encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def bandeau(p):
+    # Posé dans la page d’OpenCode, qui n’a pas les jetons : couleurs de marque lues dans tokens.json.
+    j = {x["name"]: x["value"] for x in json.loads(charte("tokens.json") or '{"color":{"tokens":[]}}')["color"]["tokens"]}
+    fond, texte, bord = j.get("nuit", "black"), j.get("brume", "white"), j.get("pierre", "gray")
+    t = html.escape(f"{p.get('poste', '?')} · {p.get('dossier', '')}")
+    return (f'<div id="hibou-poste" style="position:fixed;z-index:99999;bottom:8px;right:8px;background:{fond};color:{texte};'
+            f'border:1px solid {bord};font:14px/1.4 Inter,system-ui,sans-serif;padding:8px 12px;border-radius:10px">'
+            f'Poste : {t} · <a href="/hibou-poste/" style="color:inherit;text-decoration:underline">postes</a> · '
+            '<a href="/hibou-poste/quitter" style="color:inherit;text-decoration:underline">revenir à mon espace</a></div>')
+
+
+def page(titre, corps):
+    return ('<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>{html.escape(titre)}</title><style>{charte("caddy/charte.css")}\n'
+            'main{max-width:736px;margin:0 auto;padding:var(--espace-8) var(--espace-5)}h1{margin:0}.hb-liste,.hb-bandeau{margin:var(--espace-5) 0}</style>'
+            f'<main><h1 class="t-titre">{html.escape(titre)}</h1>{corps}</main></html>')
+
+
 class R(http.server.BaseHTTPRequestHandler):
     def repondre(self, code, texte):
         b = (texte + "\n").encode()
@@ -8136,13 +8350,22 @@ class R(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 
     def do_POST(self):
+        if self.path not in ("/remote", "/remote/cle"):
+            return self.navigateur()
         n = int(self.headers.get("Content-Length") or 0)
         cle = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
         nom = personne(cle)
         if not nom:
             return self.repondre(401, "Clé inconnue : relance l’installateur de ton dépôt poste-opencode.")
-        if self.path != "/remote" or not 0 < n <= 20_000_000:
+        if not 0 < n <= 20_000_000:
             return self.repondre(400, "Requête refusée.")
+        if self.path == "/remote/cle":
+            try:
+                t = inscrire_cle(nom, self.rfile.read(n).decode(errors="replace"))
+            except ValueError as x:
+                return self.repondre(400, f"Clé refusée : {x}.")
+            print(f"{nom} : clé de poste inscrite", flush=True)
+            return self.repondre(200, t)
         try:
             session, dossier = preparer(json.loads(self.rfile.read(n)), nom, self.headers.get("X-Hibou-Depot", ""))
         except ValueError as x:
@@ -8166,16 +8389,239 @@ class R(http.server.BaseHTTPRequestHandler):
         print(f"{nom} : conversation importée dans {dossier}", flush=True)
         self.repondre(200, f"Conversation reprise dans ton espace : https://code.{DOMAINE}/ (dossier {dossier}, titre « {session['info']['title']} »).")
 
+    do_GET = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = do_HEAD = lambda self: self.navigateur()
+
+    # ── Navigateur (code.<domaine>, personne connectée) ──
+    def html(self, code, texte, entetes=()):
+        b = texte.encode()
+        self.send_response(code)
+        for k, v in entetes:
+            self.send_header(k, v)
+        self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(b))); self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(b)
+
+    def temoin(self):
+        for m in re.finditer(r"(?:^|;)\s*" + TEMOIN + r"=(\d{1,5})", self.headers.get("Cookie") or ""):
+            return int(m.group(1))
+        return None
+
+    def navigateur(self):
+        nom = nom_de(self.headers.get("X-Auth-Request-Email"))
+        if not nom:
+            return self.html(403, page("Accès refusé", "<p>Connecte-toi à Hibou · Code avec ton compte de l’équipe dev.</p>"))
+        u = urllib.parse.urlsplit(self.path)
+        if u.path in ("/hibou-poste", "/hibou-poste/"):
+            return self.liste(nom)
+        if u.path == "/hibou-poste/quitter":
+            print(f"{nom} : retour à son espace du serveur", flush=True)
+            return self.html(302, "", [("Location", "/"), ("Set-Cookie", f"{TEMOIN}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax")])
+        if u.path == "/hibou-poste/ouvrir":
+            q = urllib.parse.parse_qs(u.query).get("p", [""])[0]
+            p = next((x for x in postes(nom) if str(x["port"]) == q), None)
+            if not p:
+                return self.liste(nom, "Ce poste n’est plus connecté.")
+            print(f"{nom} : pilote le poste {p.get('poste')} ({p.get('dossier')}) depuis le web", flush=True)
+            return self.html(302, "", [("Location", chemin_dossier(p.get("dossier") or "/")),
+                                       ("Set-Cookie", f"{TEMOIN}={p['port']}; Path=/; Secure; HttpOnly; SameSite=Lax")])
+        port = self.temoin()
+        p = next((x for x in postes(nom) if x["port"] == port), None)
+        if not p:
+            if "document" in (self.headers.get("Sec-Fetch-Dest") or "document") or self.headers.get("Sec-Fetch-Dest") == "iframe":
+                return self.liste(nom, "Le poste choisi n’est plus connecté (éteint, en veille ou /remote coupé).")
+            return self.repondre(502, "Poste déconnecté.")
+        if u.path == "/" and self.command == "GET":
+            return self.html(302, "", [("Location", chemin_dossier(p.get("dossier") or "/"))])
+        self.relayer(p)
+
+    def liste(self, nom, message=""):
+        ps = postes(nom)
+        corps = f'<div class="hb-bandeau hb-bandeau--erreur"><span class="hb-icone hb-icone--alerte" aria-hidden="true"></span><span class="hb-bandeau__texte">{html.escape(message)}</span></div>' if message else ""
+        corps += "<p>Les sessions OpenCode de tes postes lancées avec <code>hibou-code</code>, où <code>/remote</code> a été activé. " \
+                 "Tu reprends la même conversation en direct, sur le poste (fichiers et outils du poste).</p>"
+        corps += '<ul class="hb-liste">' if ps else ""
+        for n, p in enumerate(ps):
+            corps += (f'<li class="hb-liste__ligne"><span class="hb-liste__corps"><span class="hb-liste__titre">{html.escape(str(p.get("poste")))}</span>'
+                      f'<span class="hb-liste__detail">{html.escape(str(p.get("dossier")))}, connecté depuis {html.escape(str(p.get("depuis", "")))}</span></span>'
+                      f'<a class="hb-bouton{"" if n else " hb-bouton--principal"}" href="/hibou-poste/ouvrir?p={int(p["port"])}">Ouvrir</a></li>')
+        corps += "</ul>" if ps else ""
+        if not ps:
+            corps += "<p class=\"hb-vide\">Aucun poste connecté. Sur ton poste : <code>hibou-code</code>, puis <code>/remote</code>. " \
+                     "Poste éteint : <code>/remote copier</code> avant de partir reprend la conversation ici, sur le serveur.</p>"
+        corps += '<p><a class="hb-lien" href="/hibou-poste/quitter">Revenir à mon espace du serveur</a></p>'
+        self.html(200, page("Hibou · Code : mes postes", corps), [("Set-Cookie", f"{TEMOIN}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax")] if message else [])
+
+    def relayer(self, p):
+        """Requête du navigateur vers l'OpenCode du poste, par le tunnel ; réponses en flux (SSE), WebSocket par copie brute."""
+        auth = "Basic " + base64.b64encode(f"opencode:{p['mdp']}".encode()).decode()
+        n = int(self.headers.get("Content-Length") or 0)
+        corps = self.rfile.read(n) if n > 0 else None
+        if (self.headers.get("Upgrade") or "").lower() == "websocket":
+            return self.tuyau(p, auth)
+        h = {k: v for k, v in self.headers.items() if k.lower() not in SAUTS | {"authorization", "cookie", "accept-encoding", "host"}
+             and not k.lower().startswith("x-auth-request")}
+        h.update({"Authorization": auth, "Accept-Encoding": "identity", "Host": f"127.0.0.1:{p['port']}"})
+        c = http.client.HTTPConnection("127.0.0.1", int(p["port"]), timeout=3600)
+        try:
+            c.request(self.command, self.path, body=corps, headers=h)
+            r = c.getresponse()
+        except OSError:
+            return self.repondre(502, "Poste injoignable.")
+        typ = r.getheader("Content-Type") or ""
+        if typ.startswith("text/html") and self.command == "GET":
+            b = r.read().decode("utf-8", "replace")
+            i = b.rfind("</body>")
+            b = (b[:i] + bandeau(p) + b[i:]) if i >= 0 else b + bandeau(p)
+            return self.html(r.status, b, [(k, v) for k, v in r.getheaders() if k.lower() not in SAUTS | {"content-length", "content-type"}])
+        self.send_response(r.status)
+        for k, v in r.getheaders():
+            if k.lower() not in SAUTS | {"content-length"}:
+                self.send_header(k, v)
+        if r.getheader("Content-Length"):
+            self.send_header("Content-Length", r.getheader("Content-Length"))
+        self.send_header("Connection", "close"); self.end_headers(); self.close_connection = True
+        try:
+            while True:
+                b = r.read1(65536)
+                if not b:
+                    break
+                self.wfile.write(b); self.wfile.flush()
+        except OSError:
+            pass
+        finally:
+            c.close()
+
+    def tuyau(self, p, auth):
+        try:
+            s = socket.create_connection(("127.0.0.1", int(p["port"])), timeout=10)
+        except OSError:
+            return self.repondre(502, "Poste injoignable.")
+        lignes = [f"{self.command} {self.path} HTTP/1.1", f"Host: 127.0.0.1:{p['port']}", f"Authorization: {auth}"]
+        lignes += [f"{k}: {v}" for k, v in self.headers.items() if k.lower() not in {"host", "authorization", "cookie"} and not k.lower().startswith("x-auth-request")]
+        s.sendall(("\r\n".join(lignes) + "\r\n\r\n").encode())
+        s.settimeout(None); self.close_connection = True
+        a, b = self.connection, s
+        try:
+            while True:
+                lus, _, _ = select.select([a, b], [], [], 3600)
+                if not lus:
+                    break
+                for x in lus:
+                    d = x.recv(65536)
+                    if not d:
+                        return
+                    (b if x is a else a).sendall(d)
+        except OSError:
+            pass
+        finally:
+            s.close()
+
     def log_message(self, *a):
         pass
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1:2] == ["retirer"]:   # hibou comptes retirer | nouvelle-cle
+    for n in sys.argv[2:]:
+        if re.fullmatch(r"[A-Za-z0-9._-]{1,64}", n):
+            retirer_postes(n); print(f"{n} : clés de poste retirées, tunnels coupés", flush=True)
+elif __name__ == "__main__":
     ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True).stdout
     m = re.search(r"inet ([0-9.]+)/", ip)
     adresse = sys.argv[1] if len(sys.argv) > 1 else (m.group(1) if m else "127.0.0.1")
     http.server.ThreadingHTTPServer((adresse, 8092), R).serve_forever()
 PYREM
+  # 0.25.0 (« piloter le poste ») : compte hibou-poste pour les tunnels sortants des postes (redirection distante seule,
+  # vers les ports de la personne, commande imposée poste-ssh) ; clés inscrites par /remote/cle (clé personnelle).
+  id hibou-poste >/dev/null 2>&1 || useradd --system --home-dir /var/lib/hibou-poste --create-home --shell /bin/sh hibou-poste
+  usermod -p '*' hibou-poste
+  install -d -o root -g hibou-poste -m 750 /var/lib/hibou-poste; install -d -o root -g root -m 755 /var/lib/hibou-poste/.ssh
+  [[ -f /var/lib/hibou-poste/.ssh/authorized_keys ]] || install -m 644 /dev/null /var/lib/hibou-poste/.ssh/authorized_keys
+  [[ -f /var/lib/hibou-poste/plages.json ]] || echo '{}' > /var/lib/hibou-poste/plages.json
+  chmod 644 /var/lib/hibou-poste/plages.json
+  echo 'd /run/hibou-poste 0700 hibou-poste hibou-poste -' > /etc/tmpfiles.d/hibou-poste.conf; systemd-tmpfiles --create /etc/tmpfiles.d/hibou-poste.conf
+  cat > /usr/local/lib/hibou/poste-ssh <<'PYPOSTE'
+#!/usr/bin/python3 -I
+"""Hibou : commande imposée du compte hibou-poste de forge (0.25.0, « piloter le poste »).
+
+Lancée par sshd pour la clé d'un poste : « inscrire <port> <mot de passe> <poste> <dossier en base64> ». Le port doit être
+dans la plage de la personne (sshd n'autorise d'ailleurs que ceux-là). Le poste reste inscrit tant que la connexion vit :
+un octet part toutes les 20 s ; dès qu'il ne passe plus, l'inscription est retirée.
+"""
+import base64, datetime, json, os, re, signal, sys, time
+
+POSTES = "/run/hibou-poste"
+PLAGES = "/var/lib/hibou-poste/plages.json"
+
+
+def lire(nom, commande, plages):
+    """→ inscription (dict) ou ValueError. Fonction pure."""
+    m = re.fullmatch(r"inscrire (\d{4,5}) ([A-Za-z0-9]{16,128}) ([A-Za-z0-9._-]{1,63}) ([A-Za-z0-9+/=]{4,800})", commande or "")
+    if not m or nom not in plages:
+        raise ValueError("commande refusée")
+    port, debut = int(m.group(1)), 40000 + plages[nom] * 10
+    if not debut <= port < debut + 10:
+        raise ValueError("port hors de ta plage")
+    try:
+        dossier = base64.b64decode(m.group(4), validate=True).decode("utf-8")
+    except ValueError:
+        raise ValueError("dossier illisible")
+    if not dossier or len(dossier) > 500 or any(ord(c) < 32 for c in dossier):
+        raise ValueError("dossier illisible")
+    return {"port": port, "mdp": m.group(2), "poste": m.group(3), "dossier": dossier,
+            "depuis": datetime.datetime.now().astimezone().strftime("%d/%m %H:%M")}
+
+
+def main():
+    nom = sys.argv[1] if len(sys.argv) > 1 else ""
+    try:
+        p = lire(nom, os.environ.get("SSH_ORIGINAL_COMMAND", ""), json.load(open(PLAGES)))
+    except (OSError, ValueError) as x:
+        print(f"Refusé : {x}.", flush=True)
+        return 1
+    d = os.path.join(POSTES, nom)
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    f = os.path.join(d, f"{p['port']}.json")
+    with open(f + ".tmp", "w", opener=lambda c, fl: os.open(c, fl, 0o600)) as t:
+        json.dump(p, t)
+    os.replace(f + ".tmp", f)
+    for g in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(g, lambda *a: sys.exit(0))
+    print(f"Poste inscrit : {p['poste']}.", flush=True)
+    try:
+        while True:
+            time.sleep(20)
+            sys.stdout.write("."); sys.stdout.flush()
+    except (OSError, KeyboardInterrupt):
+        pass
+    finally:
+        try:
+            if json.load(open(f)).get("mdp") == p["mdp"]:
+                os.unlink(f)
+        except (OSError, ValueError):
+            pass
+
+
+if __name__ == "__main__" and not os.environ.get("HIBOU_AUTOTEST"):
+    sys.exit(main())
+PYPOSTE
+  chmod 755 /usr/local/lib/hibou/poste-ssh
+  cat > /etc/ssh/sshd_config.d/70-hibou-poste.conf <<'SSHD'
+# Hibou : tunnels des postes (« piloter le poste ») : redirection distante seule, rien d'autre.
+Match User hibou-poste
+	AllowTcpForwarding remote
+	GatewayPorts no
+	AllowStreamLocalForwarding no
+	AllowAgentForwarding no
+	X11Forwarding no
+	PermitTTY no
+	PasswordAuthentication no
+	KbdInteractiveAuthentication no
+	ClientAliveInterval 20
+	ClientAliveCountMax 3
+SSHD
+  if sshd -t 2>/dev/null; then systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+  else rm -f /etc/ssh/sshd_config.d/70-hibou-poste.conf; note "« piloter le poste » : réglage SSH refusé par sshd, pilotage indisponible."; fi
   cat > /etc/systemd/system/hibou-remote.service <<U
 [Unit]
 Description=Hibou : conversations OpenCode reprises depuis les postes (/remote)
@@ -8276,16 +8722,19 @@ $cfg.provider.hibou.options.apiKey = $cle
 New-Item -ItemType Directory -Force (Join-Path $conf 'themes') | Out-Null
 Copy-Item (Join-Path $ici 'theme-hibou.json') (Join-Path $conf 'themes\hibou.json') -Force
 Copy-Item (Join-Path $ici 'AGENTS.md') (Join-Path $conf 'AGENTS.md') -Force
-Copy-Item (Join-Path $ici 'hibou-code.ps1') (Join-Path $bin 'hibou-code.ps1') -Force
-Set-Content (Join-Path $bin 'hibou-code.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-code.ps1" %*' -Encoding ASCII
+# #81 : dans PowerShell, « hibou-code » prend le .ps1 avant le .cmd, et la strategie d'execution par defaut le bloque.
+# Le script porte donc un autre nom : seul le lanceur .cmd (strategie contournee pour lui seul) repond a « hibou-code ».
+Remove-Item (Join-Path $bin 'hibou-code.ps1'), (Join-Path $bin 'hibou-remote.ps1') -Force -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $ici 'hibou-code.ps1') (Join-Path $bin 'hibou-code-lanceur.ps1') -Force
+Set-Content (Join-Path $bin 'hibou-code.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-code-lanceur.ps1" %*' -Encoding ASCII
 Remove-Item $zip, $tmp -Recurse -Force
 # /remote : reprendre la conversation dans la page web de ton espace
 New-Item -ItemType Directory -Force (Join-Path $conf 'command') | Out-Null
 Copy-Item (Join-Path $ici 'remote.md') (Join-Path $conf 'command\remote.md') -Force
-Copy-Item (Join-Path $ici 'hibou-remote.ps1') (Join-Path $bin 'hibou-remote.ps1') -Force
-Set-Content (Join-Path $bin 'hibou-remote.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-remote.ps1"' -Encoding ASCII
+Copy-Item (Join-Path $ici 'hibou-remote.ps1') (Join-Path $bin 'hibou-remote-lanceur.ps1') -Force
+Set-Content (Join-Path $bin 'hibou-remote.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-remote-lanceur.ps1" %*' -Encoding ASCII
 # OpenCode lance « /remote » dans bash (Git pour Windows) s'il est installe : bash ignore .cmd, d'ou ce lanceur sans extension
-[IO.File]::WriteAllText((Join-Path $bin 'hibou-remote'), "#!/bin/sh`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$(cygpath -w `"`$(dirname `"`$0`")`")\hibou-remote.ps1`"`n", (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText((Join-Path $bin 'hibou-remote'), "#!/bin/sh`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$(cygpath -w `"`$(dirname `"`$0`")`")\hibou-remote-lanceur.ps1`" `"`$@`"`n", (New-Object Text.UTF8Encoding $false))
 Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : hibou-code (ou opencode)'
 Write-Host 'Editeur (VSCodium + Continue) : a part, avec INSTALLER-EDITEUR.cmd'
 PS
@@ -8488,9 +8937,9 @@ SH
   # l’instance web de la personne. Commande OpenCode qui lance le script, puis se contente d’en recopier le résultat.
   cat > "$1/remote.md" <<'MD'
 ---
-description: Reprendre cette conversation dans ton espace Hibou (page web)
+description: Piloter ce poste depuis la page web de Hibou (ou couper) ; « /remote copier » copie la conversation sur le serveur
 ---
-!`hibou-remote`
+!`hibou-remote $ARGUMENTS`
 
 Recopie seulement le message ci-dessus, mot pour mot, sans rien faire d'autre.
 MD
@@ -8499,7 +8948,24 @@ MD
 #!/bin/sh
 o=$(printf '\033[38;2;242;181;68m'); n=$(printf '\033[0m')
 printf '%s                  , _ ,\n                 ( o o )%s     Hibou · Code\n%s                /'"'"'` '"'"' `'"'"'\\%s     Tes données restent chez toi. Tes IA aussi.\n%s                |'"'"''"'"''"'"''"'"''"'"''"'"''"'"'|\n                   """%s\n\n' "$o" "$n" "$o" "$n" "$o" "$n"
-exec opencode "$@"
+# 0.25.0 (« piloter le poste ») : OpenCode tourne en serveur local (127.0.0.1, mot de passe tiré au hasard) et le terminal s’y
+# attache ; /remote ouvre ou coupe le tunnel vers Hibou, pour reprendre la même session en direct depuis la page web.
+# Avec des arguments (autre usage d’OpenCode), ou si le serveur local ne démarre pas : OpenCode comme avant.
+[ $# -eq 0 ] && command -v curl >/dev/null 2>&1 || exec opencode "$@"
+d="$HOME/.config/opencode/hibou-poste"; mkdir -p "$d"; chmod 700 "$d"
+port=$(awk 'BEGIN{srand(); print 20000 + int(rand() * 20000)}')
+OPENCODE_SERVER_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+HIBOU_POSTE_URL="http://127.0.0.1:$port"; HIBOU_POSTE_DOSSIER=$(pwd)
+export OPENCODE_SERVER_PASSWORD HIBOU_POSTE_URL HIBOU_POSTE_DOSSIER
+opencode serve --hostname 127.0.0.1 --port "$port" > "$d/serveur-$port.log" 2>&1 &
+sp=$!
+i=0; until curl -fs -u "opencode:$OPENCODE_SERVER_PASSWORD" "$HIBOU_POSTE_URL/global/health" >/dev/null 2>&1; do
+  i=$((i + 1)); [ $i -lt 100 ] && kill -0 $sp 2>/dev/null || { kill $sp 2>/dev/null; exec opencode; }; sleep 0.2
+done
+[ -f "$d/par-defaut" ] && hibou-remote activer
+trap '' INT
+opencode attach "$HIBOU_POSTE_URL" --dir "$HIBOU_POSTE_DOSSIER"
+hibou-remote couper >/dev/null 2>&1; kill $sp 2>/dev/null; rm -f "$d/serveur-$port.log"
 SH
   cat > "$1/hibou-code.ps1" <<'PS'
 # hibou-code : le hibou, le nom et le slogan, puis OpenCode.
@@ -8510,48 +8976,213 @@ Write-Host "$o                /'`` ' ``'\$n     Tes donnees restent chez toi. Te
 Write-Host "$o                |'|"
 Write-Host "                   `"`"`"$n"
 Write-Host ""
-& opencode @args
+# 0.25.0 (piloter le poste) : OpenCode en serveur local (127.0.0.1, mot de passe tire au hasard), le terminal s'y attache ;
+# /remote ouvre ou coupe le tunnel vers Hibou. Avec des arguments, ou si le serveur local ne demarre pas : OpenCode comme avant.
+$oc = (Get-Command opencode -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+if ($args.Count -gt 0 -or -not $oc) { & opencode @args; exit $LASTEXITCODE }
+$d = Join-Path $env:USERPROFILE '.config\opencode\hibou-poste'
+New-Item -ItemType Directory -Force $d | Out-Null
+$port = Get-Random -Minimum 20000 -Maximum 40000
+$b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+$env:OPENCODE_SERVER_PASSWORD = -join ($b | ForEach-Object { $_.ToString('x2') })
+$env:HIBOU_POSTE_URL = "http://127.0.0.1:$port"; $env:HIBOU_POSTE_DOSSIER = (Get-Location).Path
+$auth = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:$($env:OPENCODE_SERVER_PASSWORD)")) }
+$log = Join-Path $d "serveur-$port"
+$sp = Start-Process $oc -ArgumentList 'serve', '--hostname', '127.0.0.1', '--port', $port -WindowStyle Hidden -PassThru `
+  -RedirectStandardOutput "$log.log" -RedirectStandardError "$log.err"
+$pret = $false
+for ($i = 0; $i -lt 100 -and -not $sp.HasExited; $i++) {
+  try { Invoke-WebRequest -UseBasicParsing -Uri "$($env:HIBOU_POSTE_URL)/global/health" -Headers $auth -TimeoutSec 2 | Out-Null; $pret = $true; break }
+  catch { Start-Sleep -Milliseconds 200 }
+}
+if (-not $pret) { Stop-Process $sp -Force -ErrorAction SilentlyContinue; & $oc; exit $LASTEXITCODE }
+$remote = Join-Path $PSScriptRoot 'hibou-remote-lanceur.ps1'
+if (Test-Path (Join-Path $d 'par-defaut')) { & $remote activer }
+try { & $oc attach $env:HIBOU_POSTE_URL --dir $env:HIBOU_POSTE_DOSSIER }
+finally {
+  & $remote couper | Out-Null
+  Stop-Process $sp -Force -ErrorAction SilentlyContinue
+  Remove-Item "$log.log", "$log.err" -Force -ErrorAction SilentlyContinue
+}
 PS
   cat > "$1/hibou-remote.sh" <<'SH'
 #!/bin/sh
-# hibou-remote : envoie la dernière conversation OpenCode de ce dossier dans ton espace web Hibou (code.<domaine>).
+# hibou-remote (/remote dans OpenCode) :
+#   sans argument : dans hibou-code, ouvre ou coupe le pilotage de cette session depuis la page web (code.<domaine>) ;
+#                   ailleurs, copie la dernière conversation de ce dossier sur le serveur (secours, poste éteint ensuite) ;
+#   activer | couper | copier | par-defaut oui|non.
 set -eu
-conf="$HOME/.config/opencode"
+conf="$HOME/.config/opencode"; d="$conf/hibou-poste"; mkdir -p "$d"; chmod 700 "$d"
 cle=$(sed -n 's/.*"apiKey": *"\([^"]*\)".*/\1/p' "$conf/opencode.json" | head -n 1)
 url=$(sed -n 's/.*"baseURL": *"\([^"]*\)".*/\1/p' "$conf/opencode.json" | head -n 1)
 accueil=$(echo "$url" | sed 's#^https://llm-dev\.#https://accueil.#; s#/v1$##')
-id=$(opencode session list 2>/dev/null | sed -n 's/^\(ses_[A-Za-z0-9]*\).*/\1/p' | head -n 1)
-[ -n "$id" ] || { echo "Aucune conversation OpenCode dans ce dossier."; exit 1; }
-depot=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
-t=$(mktemp); opencode export "$id" > "$t" 2>/dev/null
-curl -sS --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" -H "X-Hibou-Depot: $depot" \
-  -H "Content-Type: application/json" --data-binary "@$t" "$accueil/remote"
-rm -f "$t"
+code=$(echo "$accueil" | sed 's#^https://accueil\.#https://code.#')
+lport=$(echo "${HIBOU_POSTE_URL:-}" | sed -n 's#.*:\([0-9]*\)$#\1#p')
+pidf="$d/tunnel-$lport.pid"
+actif() { [ -n "$lport" ] && [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; }
+
+copier() {
+  id=$(opencode session list 2>/dev/null | sed -n 's/^\(ses_[A-Za-z0-9]*\).*/\1/p' | head -n 1)
+  [ -n "$id" ] || { echo "Aucune conversation OpenCode dans ce dossier."; exit 1; }
+  depot=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
+  t=$(mktemp); opencode export "$id" > "$t" 2>/dev/null
+  curl -sS --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" -H "X-Hibou-Depot: $depot" \
+    -H "Content-Type: application/json" --data-binary "@$t" "$accueil/remote"
+  rm -f "$t"
+}
+
+tunnel() {  # boucle de connexion (en fond) : reconnexion seule après coupure ou veille
+  while [ -f "$pidf" ] && curl -fs -u "opencode:$OPENCODE_SERVER_PASSWORD" "$HIBOU_POSTE_URL/global/health" >/dev/null 2>&1; do
+    r=$(curl -fsS --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" --data-binary "@$d/cle.pub" "$accueil/remote/cle" 2>/dev/null) || { sleep 15; continue; }
+    set -- $(echo "$r" | sed -n 's/^PLAGE //p'); hote=$(echo "$r" | sed -n 's/^HOTE //p')
+    [ $# -eq 2 ] && [ -n "$hote" ] || { sleep 15; continue; }
+    echo "$hote $(echo "$r" | sed -n 's/^CLE //p')" > "$d/known_hosts"
+    b64=$(printf '%s' "$HIBOU_POSTE_DOSSIER" | base64 | tr -d '\n'); nomp=$(hostname | tr -cd 'A-Za-z0-9._-' | cut -c1-63)
+    p=$1
+    while [ "$p" -le "$2" ]; do
+      ssh -n -T -i "$d/cle" -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile="$d/known_hosts" -o StrictHostKeyChecking=yes \
+        -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 \
+        -R "127.0.0.1:$p:127.0.0.1:$lport" "hibou-poste@$hote" "inscrire $p $OPENCODE_SERVER_PASSWORD ${nomp:-poste} $b64" \
+        > /dev/null 2> "$d/tunnel.err" || true
+      grep -qi "forwarding failed\|port forwarding" "$d/tunnel.err" && { p=$((p + 1)); continue; }
+      break
+    done
+    sleep 5
+  done
+}
+
+case "${1:-}" in
+  "") if [ -z "$lport" ]; then copier
+      elif actif; then exec "$0" couper
+      else exec "$0" activer; fi ;;
+  copier) copier ;;
+  activer)
+    [ -n "$lport" ] || { echo "Lance OpenCode avec hibou-code pour piloter ce poste depuis la page web. Ici : /remote copier reprend la conversation sur le serveur."; exit 1; }
+    actif && { echo "Ce poste est déjà pilotable : $code/hibou-poste/"; exit 0; }
+    command -v ssh >/dev/null 2>&1 || { echo "Client SSH absent : installe openssh-client, puis relance /remote."; exit 1; }
+    [ -f "$d/cle" ] || ssh-keygen -q -t ed25519 -N "" -C "hibou-poste" -f "$d/cle"
+    r=$(curl -sS --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" --data-binary "@$d/cle.pub" -w '\n%{http_code}' "$accueil/remote/cle") || { echo "Hibou injoignable : $accueil"; exit 1; }
+    [ "$(echo "$r" | tail -n 1)" = 200 ] || { echo "Inscription refusée : $(echo "$r" | head -n 1)"; exit 1; }
+    echo 0 > "$pidf"; rm -f "$d/tunnel.err"
+    if command -v setsid >/dev/null 2>&1; then setsid "$0" tunnel </dev/null >/dev/null 2>&1 & else nohup "$0" tunnel </dev/null >/dev/null 2>&1 & fi
+    echo $! > "$pidf"
+    sleep 8
+    if grep -qiE "refused|timed out|no route|could not resolve|permission denied|host key" "$d/tunnel.err" 2>/dev/null; then
+      echo "Hibou injoignable en SSH ($(head -n 1 "$d/tunnel.err")) : le port 22 de forge doit être ouvert depuis ce poste ; demande-le à ton administrateur. Nouvel essai seul toutes les 5 s ; /remote pour arrêter."
+    else echo "Pilotage ouvert : $code/hibou-poste/ (même session, en direct). /remote de nouveau pour couper."; fi ;;
+  tunnel) tunnel ;;
+  couper)
+    actif || { echo "Le pilotage n’était pas ouvert."; exit 0; }
+    pid=$(cat "$pidf"); rm -f "$pidf"
+    pkill -P "$pid" 2>/dev/null || true; kill "$pid" 2>/dev/null || true
+    echo "Pilotage coupé : la session reste sur ce poste seulement." ;;
+  par-defaut)
+    case "${2:-}" in oui) touch "$d/par-defaut"; echo "Pilotage ouvert à chaque hibou-code.";;
+      non) rm -f "$d/par-defaut"; echo "Pilotage à ouvrir avec /remote.";; *) echo "hibou-remote par-defaut oui|non"; exit 1;; esac ;;
+  *) echo "hibou-remote [activer | couper | copier | par-defaut oui|non]"; exit 1 ;;
+esac
 SH
   cat > "$1/hibou-remote.ps1" <<'PS'
-# hibou-remote : envoie la derniere conversation OpenCode de ce dossier dans ton espace web Hibou (code.<domaine>).
-$ErrorActionPreference = 'Stop'
-$conf = Join-Path $env:USERPROFILE '.config\opencode'
-$o = (Get-Content (Join-Path $conf 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options
-$accueil = ($o.baseURL -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
+# hibou-remote (/remote dans OpenCode) :
+#   sans argument : dans hibou-code, ouvre ou coupe le pilotage de cette session depuis la page web (code.<domaine>) ;
+#                   ailleurs, copie la derniere conversation de ce dossier sur le serveur (secours, poste eteint ensuite) ;
+#   activer | couper | copier | par-defaut oui|non.
 # 0.24.0 (N137) : commandes externes en mode Continue (PowerShell 5 + Stop : la moindre ligne sur stderr, comme git hors
 # depot, arretait le script sans rien envoyer) ; certificat de Hibou accepte meme hors du magasin ; erreur du serveur affichee.
 $ErrorActionPreference = 'Continue'
-$id = (cmd /c "opencode session list 2>nul" | Select-String -Pattern '^(ses_[A-Za-z0-9]+)' | Select-Object -First 1).Matches.Groups[1].Value
-if (-not $id) { Write-Host 'Aucune conversation OpenCode dans ce dossier.'; exit 1 }
-$racine = (cmd /c "git rev-parse --show-toplevel 2>nul"); if (-not $racine) { $racine = (Get-Location).Path }
-$t = [IO.Path]::GetTempFileName()
-cmd /c "opencode export $id > `"$t`" 2>nul"
-if ((Get-Item $t).Length -eq 0) { Write-Host "Export de la conversation $id impossible."; exit 1 }
-try {
-  $r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$accueil/remote" -InFile $t -ContentType 'application/json' `
-    -Headers @{ Authorization = "Bearer $($o.apiKey)"; 'X-Hibou-Depot' = (Split-Path $racine -Leaf) }
-  Write-Host ([Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()))
-} catch {
-  $m = $_.Exception.Message
-  if ($_.Exception.Response) { try { $m = (New-Object IO.StreamReader($_.Exception.Response.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd() } catch {} }
-  Write-Host "Envoi refuse : $m"; exit 1
-} finally { Remove-Item $t -Force -ErrorAction SilentlyContinue }
+$conf = Join-Path $env:USERPROFILE '.config\opencode'
+$d = Join-Path $conf 'hibou-poste'; New-Item -ItemType Directory -Force $d | Out-Null
+$o = (Get-Content (Join-Path $conf 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options
+$accueil = ($o.baseURL -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
+$code = $accueil -replace '^https://accueil\.', 'https://code.'
+$lport = if ($env:HIBOU_POSTE_URL -match ':(\d+)$') { $Matches[1] } else { '' }
+$pidf = Join-Path $d "tunnel-$lport.pid"
+$cmd = if ($args.Count) { $args[0] } else { '' }
+
+function Envoyer($chemin, $fichier, $entetes) {
+  try {
+    $r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$accueil$chemin" -InFile $fichier -ContentType 'application/json' -Headers $entetes
+    return @{ ok = $true; texte = [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) }
+  } catch {
+    $m = $_.Exception.Message
+    if ($_.Exception.Response) { try { $m = (New-Object IO.StreamReader($_.Exception.Response.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd() } catch {} }
+    return @{ ok = $false; texte = $m }
+  }
+}
+function Actif { if (-not $lport -or -not (Test-Path $pidf)) { return $false }; [bool](Get-Process -Id ([int](Get-Content $pidf)) -ErrorAction SilentlyContinue) }
+function Sante {
+  $a = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:$($env:OPENCODE_SERVER_PASSWORD)"))
+  try { Invoke-WebRequest -UseBasicParsing -Uri "$($env:HIBOU_POSTE_URL)/global/health" -Headers @{ Authorization = $a } -TimeoutSec 5 | Out-Null; $true } catch { $false }
+}
+function Inscrire { Envoyer '/remote/cle' (Join-Path $d 'cle.pub') @{ Authorization = "Bearer $($o.apiKey)" } }
+
+function Copier {
+  $id = (cmd /c "opencode session list 2>nul" | Select-String -Pattern '^(ses_[A-Za-z0-9]+)' | Select-Object -First 1).Matches.Groups[1].Value
+  if (-not $id) { Write-Host 'Aucune conversation OpenCode dans ce dossier.'; exit 1 }
+  $racine = (cmd /c "git rev-parse --show-toplevel 2>nul"); if (-not $racine) { $racine = (Get-Location).Path }
+  $t = [IO.Path]::GetTempFileName()
+  cmd /c "opencode export $id > `"$t`" 2>nul"
+  if ((Get-Item $t).Length -eq 0) { Write-Host "Export de la conversation $id impossible."; exit 1 }
+  $r = Envoyer '/remote' $t @{ Authorization = "Bearer $($o.apiKey)"; 'X-Hibou-Depot' = (Split-Path $racine -Leaf) }
+  Remove-Item $t -Force -ErrorAction SilentlyContinue
+  if ($r.ok) { Write-Host $r.texte } else { Write-Host "Envoi refuse : $($r.texte)"; exit 1 }
+}
+
+function Tunnel {  # boucle de connexion (fenetre cachee) : reconnexion seule apres coupure ou veille
+  $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($env:HIBOU_POSTE_DOSSIER))
+  $nomp = ($env:COMPUTERNAME -replace '[^A-Za-z0-9._-]', ''); if (-not $nomp) { $nomp = 'poste' }
+  $err = Join-Path $d 'tunnel.err'
+  while ((Test-Path $pidf) -and (Sante)) {
+    $r = Inscrire
+    if (-not $r.ok -or $r.texte -notmatch 'PLAGE (\d+) (\d+)') { Start-Sleep 15; continue }
+    $a = [int]$Matches[1]; $z = [int]$Matches[2]
+    $hote = if ($r.texte -match 'HOTE (\S+)') { $Matches[1] } else { '' }
+    if ($r.texte -match 'CLE (\S+ \S+)') { [IO.File]::WriteAllText((Join-Path $d 'known_hosts'), "$hote $($Matches[1])`n", (New-Object Text.UTF8Encoding $false)) }
+    for ($p = $a; $p -le $z; $p++) {
+      & ssh.exe -n -T -i (Join-Path $d 'cle') -o IdentitiesOnly=yes -o BatchMode=yes -o "UserKnownHostsFile=$(Join-Path $d 'known_hosts')" `
+        -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 `
+        -R "127.0.0.1:${p}:127.0.0.1:$lport" "hibou-poste@$hote" "inscrire $p $($env:OPENCODE_SERVER_PASSWORD) $nomp $b64" 2> $err | Out-Null
+      if (Select-String -Path $err -Pattern 'forwarding failed' -Quiet) { continue }
+      break
+    }
+    Start-Sleep 5
+  }
+}
+
+switch ($cmd) {
+  '' { if (-not $lport) { Copier } elseif (Actif) { & $PSCommandPath couper } else { & $PSCommandPath activer } }
+  'copier' { Copier }
+  'activer' {
+    if (-not $lport) { Write-Host 'Lance OpenCode avec hibou-code pour piloter ce poste depuis la page web. Ici : /remote copier reprend la conversation sur le serveur.'; exit 1 }
+    if (Actif) { Write-Host "Ce poste est deja pilotable : $code/hibou-poste/"; exit 0 }
+    if (-not (Get-Command ssh.exe -ErrorAction SilentlyContinue)) { Write-Host 'Client SSH absent : Parametres > Applications > Fonctionnalites facultatives > Client OpenSSH, puis relance /remote.'; exit 1 }
+    if (-not (Test-Path (Join-Path $d 'cle'))) { & ssh-keygen.exe -q -t ed25519 -N '""' -C hibou-poste -f (Join-Path $d 'cle') | Out-Null }
+    $r = Inscrire
+    if (-not $r.ok) { Write-Host "Inscription refusee : $($r.texte)"; exit 1 }
+    '0' | Set-Content $pidf; Remove-Item (Join-Path $d 'tunnel.err') -Force -ErrorAction SilentlyContinue
+    $t = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", 'tunnel'
+    "$($t.Id)" | Set-Content $pidf
+    Start-Sleep 8
+    $e = Join-Path $d 'tunnel.err'
+    if ((Test-Path $e) -and (Select-String -Path $e -Pattern 'refused|timed out|no route|could not resolve|permission denied|host key' -Quiet)) {
+      Write-Host "Hibou injoignable en SSH ($((Get-Content $e | Select-Object -First 1))) : le port 22 de forge doit etre ouvert depuis ce poste ; demande-le a ton administrateur. Nouvel essai seul toutes les 5 s ; /remote pour arreter."
+    } else { Write-Host "Pilotage ouvert : $code/hibou-poste/ (meme session, en direct). /remote de nouveau pour couper." }
+  }
+  'tunnel' { Tunnel }
+  'couper' {
+    if (-not (Actif)) { Write-Host "Le pilotage n'etait pas ouvert."; exit 0 }
+    $t = [int](Get-Content $pidf); Remove-Item $pidf -Force
+    Get-CimInstance Win32_Process -Filter "ParentProcessId=$t" -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Stop-Process -Id $t -Force -ErrorAction SilentlyContinue
+    Write-Host 'Pilotage coupe : la session reste sur ce poste seulement.'
+  }
+  'par-defaut' {
+    if ($args[1] -eq 'oui') { New-Item -ItemType File -Force (Join-Path $d 'par-defaut') | Out-Null; Write-Host 'Pilotage ouvert a chaque hibou-code.' }
+    elseif ($args[1] -eq 'non') { Remove-Item (Join-Path $d 'par-defaut') -Force -ErrorAction SilentlyContinue; Write-Host 'Pilotage a ouvrir avec /remote.' }
+    else { Write-Host 'hibou-remote par-defaut oui|non'; exit 1 }
+  }
+  default { Write-Host 'hibou-remote [activer | couper | copier | par-defaut oui|non]'; exit 1 }
+}
 PS
   cat > "$1/README.md" <<MD
 # OpenCode sur ton poste
@@ -11112,6 +11743,10 @@ installer() {
     secrets "$b"
     if [[ -n "${HIBOU_SANS_VERIF:-}" ]]; then :; else verifier "$b"; fi
     if [[ "$role" == forge ]]; then installer_forge "$b"; else installer_gpu "$role" "$b"; fi
+    # 0.25.0 (#83) : version installée, lue par la page d’administration (onglet Serveurs) via la supervision.
+    local m; for m in /srv/supervision/metriques /srv/hibou/metriques; do
+      [[ -d "$m" ]] && printf 'hibou_version_installee{version="%s"} %s\n' "$VERSION_HIBOU" "$(date +%s)" > "$m/version.prom" && break
+    done
   fi
   printf '\n'; dire "J’ai terminé le rôle $role${HIBOU_PHASE:+ (phase $HIBOU_PHASE)}."
 }
@@ -11308,11 +11943,11 @@ assert attendu <= actions, actions - attendu
 assert sum(e["action"] == "pull request ouverte" for e in lignes) == 1 and not any("secret" in json.dumps(e) for e in lignes), lignes
 PY
   rm -rf "$ta"
-  # Hibou de nuit (0.21.0) : commandes de lecture seule et plage horaire (assertions au chargement).
-  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/nuit.py" || erreur "Hibou de nuit : autotest en échec."
-  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/agir.py" || erreur "Hibou de nuit (actions) : autotest en échec."
-  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/typees.py" || erreur "Hibou de nuit (actions typées) : autotest en échec."
-  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/preparer.py" || erreur "Hibou de nuit (préparation) : autotest en échec."
+  # Hibou · Infra (0.21.0) : commandes de lecture seule et plage horaire (assertions au chargement).
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/nuit.py" || erreur "Hibou · Infra : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/agir.py" || erreur "Hibou · Infra (actions) : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/typees.py" || erreur "Hibou · Infra (actions typées) : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/preparer.py" || erreur "Hibou · Infra (préparation) : autotest en échec."
   # Page d’administration (0.20.0) : liste fermée, refus de tout ce qui en sort, rien de secret dans la ligne de commande.
   python3 -I - "$ICI_HIBOU/amorces/admin" <<'PY' || erreur "Page d’administration : autotest en échec."
 import sys; sys.path.insert(0, sys.argv[1]); import actions as a
@@ -11883,7 +12518,45 @@ try:
     r.preparer({"x": 1}, "alice", "projet", sys.argv[2]); raise SystemExit("conversation invalide acceptée")
 except ValueError:
     pass
+# 0.25.0 : piloter le poste : plages, ligne de clé bridée, adresse du dossier
+pl = {}
+assert r.plage("alice", pl, creer=True) == (40000, 40009) and r.plage("bob", pl, creer=True) == (40010, 40019) and r.plage("alice", pl) == (40000, 40009)
+assert r.plage("eve", pl) is None
+l = r.ligne_cle("bob", "ssh-ed25519 " + "A" * 68 + " moi@pc", (40010, 40019))
+assert l.startswith("restrict,port-forwarding,permitlisten=\"127.0.0.1:40010\"") and 'command="/usr/local/lib/hibou/poste-ssh bob"' in l and l.endswith(" bob") and "40020" not in l, l
+for mauvaise in ["", "ssh-ed25519 AAAA", "ssh-ed25519 " + "A" * 68 + "\ncommand=x", 'from="*" ssh-ed25519 ' + "A" * 68]:
+    try:
+        r.ligne_cle("bob", mauvaise, (40010, 40019)); raise SystemExit("clé invalide acceptée : " + mauvaise)
+    except ValueError:
+        pass
+assert r.chemin_dossier("/workspace/workspace") == "/L3dvcmtzcGFjZS93b3Jrc3BhY2U/session"
+assert r.garder(["a k1 alice", "a k2 bob", "a k3 alice", "a k4 malice"], "alice") == ["a k2 bob", "a k4 malice"]
+import json, os, tempfile, threading
+t = tempfile.mkdtemp(); r.PLAGES = os.path.join(t, "plages.json"); r.CLES_SSH = os.path.join(t, "ak")
+open(r.PLAGES, "w").write("{}")
+hote = "/etc/ssh/ssh_host_ed25519_key.pub"
+if os.path.exists(hote):
+    fils = [threading.Thread(target=r.inscrire_cle, args=(f"p{i}", "ssh-ed25519 " + chr(65 + i) * 68)) for i in range(12)]
+    [f.start() for f in fils]; [f.join() for f in fils]
+    pl = json.load(open(r.PLAGES)); assert sorted(pl.values()) == list(range(12)), pl
+    assert len(open(r.CLES_SSH).read().splitlines()) == 12
+    r.POSTES = t; r.retirer_postes("p3")
+    assert len(open(r.CLES_SSH).read().splitlines()) == 11 and json.load(open(r.PLAGES))["p3"] == pl["p3"]
+    assert r.plage("nouveau", json.load(open(r.PLAGES)), creer=True)[0] == 40000 + 12 * 10   # plage de p3 jamais réattribuée
 print("remote : autotest réussi")
+PY
+  sed -n "/^  cat > \/usr\/local\/lib\/hibou\/poste-ssh <<'PYPOSTE'$/,/^PYPOSTE$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.poste.py"
+  HIBOU_AUTOTEST=1 python3 -I - "$dp.poste.py" <<'PY' || erreur "/remote : inscription de poste mal contrôlée."
+import base64, importlib.util, sys
+s = importlib.util.spec_from_file_location("p", sys.argv[1]); p = importlib.util.module_from_spec(s); s.loader.exec_module(p)
+d = base64.b64encode("C:\\Users\\moi\\projet é".encode()).decode()
+assert p.lire("alice", f"inscrire 40012 {'a' * 20} PC-1 {d}", {"alice": 1})["dossier"] == "C:\\Users\\moi\\projet é"
+for c in [f"inscrire 40002 {'a' * 20} PC {d}", f"inscrire 40012 {'a' * 20} PC {d}; id", f"inscrire 40012 court PC {d}", "id"]:
+    try:
+        p.lire("alice", c, {"alice": 1}); raise SystemExit("inscription acceptée : " + c)
+    except ValueError:
+        pass
+print("poste : autotest réussi")
 PY
   echo '{"provider":{"hibou":{"options":{"baseURL":"https://llm-dev.x/v1","apiKey":"k"},"models":{"m1":{}}}}}' > "$dp.oc.json"
   continue_config "$dp.oc.json" | python3 -c 'import sys, yaml; m = yaml.safe_load(sys.stdin)["models"]; assert [x["roles"] for x in m] == [["chat", "edit", "apply"], ["autocomplete"]] and m[1]["model"] == "fim" and m[0]["name"] == "Hibou · Code" and m[0]["requestOptions"]["extraBodyProperties"]["chat_template_kwargs"]["enable_thinking"] is False' 2>/dev/null \
@@ -12570,6 +13243,12 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   lister
   install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
   local role; for role in forge $(roles_ia); do appliquer_role "$role" "$b"; done
+  # 0.25.0 : compte retiré ou nouvelle clé : ses clés de poste (« piloter le poste ») retirées et ses tunnels coupés ;
+  # après une nouvelle clé, le poste se réinscrit seul avec elle (dépôt poste-opencode retéléchargé).
+  if [[ "$action" == retirer || "$action" == nouvelle-cle ]]; then
+    ssh_vm "$HIBOU_IP_FORGE" "sudo python3 /usr/local/lib/hibou/remote.py retirer $nom" >/dev/null 2>&1 \
+      || note "Clés de poste de $nom non retirées (forge injoignable) : relance la commande."
+  fi
   fait "Comptes appliqués. Clés personnelles : /root/hibou-acces.txt sur forge."
 }
 
@@ -12709,7 +13388,7 @@ annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la
   appliquer_role forge "$b"
 }
 
-# Hibou de nuit (0.21.0, #68) : réglage sur l’hôte Proxmox. hibou nuit [bundle] [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM |
+# Hibou · Infra (0.21.0, #68) : réglage sur l’hôte Proxmox. hibou nuit [bundle] [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM |
 # arreter | reprendre | essai | liste]. Un équipement : nom, type (ssh, snmp ou api), adresse, compte, port, commandes de lecture
 # (facultatives, séparées par des virgules). Secret (communauté SNMP, en-tête d’autorisation d’API) au clavier ou HIBOU_NUIT_SECRET_FICHIER.
 # Découverte : jeton Proxmox en lecture seule (rôle PVEAuditor) créé ici ; Prometheus et l’annuaire sont déjà connus de forge.
@@ -12724,14 +13403,18 @@ nuit() {
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   local act="${1:-liste}"; [[ $# -eq 0 ]] || shift
   case "$act" in
-    arreter|reprendre|essai|appliquer|refuser)
+    arreter|reprendre|essai|appliquer|refuser|annuler|autonomie)
       install -d -m 700 /root/.ssh
       [[ -s /root/.ssh/hibou_ed25519 ]] || { secrets "$b"; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519; }
       case "$act" in
         arreter) ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit arreter' ;;
         reprendre) ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit reprendre' ;;
-        essai) etape "Passe d’essai de Hibou de nuit (hors plage, rapport publié)"; ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit passe --maintenant' ;;
-        appliquer|refuser)
+        essai) etape "Passe d’essai de Hibou · Infra (hors plage, rapport publié)"; ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit passe --maintenant' ;;
+        autonomie)   # 0.25.0 (#83) : règles « Seul » / « Attendre mon accord » de la page d’administration ; $2 : qui.
+          [[ "${1:-}" =~ ^[a-z][a-z0-9-]{2,40}=(seul|attendre)(,[a-z][a-z0-9-]{2,40}=(seul|attendre)){0,40}$ ]] || erreur "Règles attendues." "hibou nuit autonomie vlan-ajouter=seul,port-desactiver=attendre"
+          local q="${2:-${SUDO_USER:-root}}"; [[ "$q" =~ ^[A-Za-z0-9._@-]{1,64}$ ]] || q=inconnu
+          ssh_vm "$HIBOU_IP_FORGE" "sudo hibou-nuit autonomie $1 $q" ;;
+        appliquer|refuser|annuler)
           # Palier 3 : lancé par la page d’administration (demande signée) ou à la main ; $2 : qui a validé.
           [[ "${1:-}" =~ ^[0-9]{8}-[0-9]{1,4}$ ]] || erreur "Identifiant de proposition attendu." "hibou nuit $act AAAAMMJJ-n"
           local q="${2:-${SUDO_USER:-root}}"; [[ "$q" =~ ^[A-Za-z0-9._@-]{1,64}$ ]] || q=inconnu
@@ -12739,7 +13422,7 @@ nuit() {
       esac
       return ;;
     liste)
-      [[ "${HIBOU_NUIT_ACTIF:-non}" == oui ]] && echo "  Hibou de nuit actif, plage ${HIBOU_NUIT_PLAGE:-01:00-05:00}, actions permises : ${HIBOU_NUIT_ACTIONS:-aucune (lecture seule)}." || echo "  Hibou de nuit non activé (hibou nuit activer)."
+      [[ "${HIBOU_NUIT_ACTIF:-non}" == oui ]] && echo "  Hibou · Infra actif, plage ${HIBOU_NUIT_PLAGE:-01:00-05:00}, actions permises : ${HIBOU_NUIT_ACTIONS:-aucune (lecture seule)}." || echo "  Hibou · Infra non activé (hibou nuit activer)."
       local e; IFS=';' read -ra e <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
       for e in "${e[@]}"; do [[ -n "$e" ]] && echo "  - ${e//|/ · }"; done
       return ;;
@@ -12753,7 +13436,7 @@ nuit() {
       HIBOU_NUIT_ACTIF=oui; HIBOU_NUIT_PLAGE=${HIBOU_NUIT_PLAGE:-01:00-05:00}
       # Jeton Proxmox en lecture seule : utilisateur hibou-nuit@pve, rôle PVEAuditor sur /, jeton à privilèges séparés.
       pveum user list --output-format json 2>/dev/null | jq -e '.[] | select(.userid == "hibou-nuit@pve")' >/dev/null \
-        || pveum user add hibou-nuit@pve --comment "Hibou de nuit : lecture seule" >/dev/null
+        || pveum user add hibou-nuit@pve --comment "Hibou · Infra : lecture seule" >/dev/null
       pveum acl modify / --users hibou-nuit@pve --roles PVEAuditor >/dev/null
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true
       local t; t=$(pveum user token add hibou-nuit@pve lecture --privsep 1 --output-format json | jq -r .value)
@@ -12797,7 +13480,7 @@ nuit() {
       HIBOU_NUIT_ACTIONS=$l
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       if [[ ",$l," == *,relancer-sauvegarde,* ]]; then
-        [[ -n "${HIBOU_NUIT_PVE:-}" ]] || erreur "Active d’abord Hibou de nuit." "hibou nuit activer"
+        [[ -n "${HIBOU_NUIT_PVE:-}" ]] || erreur "Active d’abord Hibou · Infra." "hibou nuit activer"
         local pr="VM.Backup,VM.Audit,Datastore.AllocateSpace,Datastore.Audit,Sys.Audit"
         pveum role modify HibouNuitSauvegarde --privs "$pr" >/dev/null 2>&1 || pveum role add HibouNuitSauvegarde --privs "$pr" >/dev/null
         pveum acl modify / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null
@@ -12815,7 +13498,7 @@ nuit() {
     preparer)
       # Palier 3 (0.24.0, #70) : tickets « à préparer » de hibou-nuit traduits la nuit en actions typées, validées le matin.
       [[ "${1:-}" =~ ^(oui|non)$ ]] || erreur "Précise oui ou non." "hibou nuit preparer oui"
-      [[ "$1" == non || "${HIBOU_NUIT_ACTIF:-non}" == oui ]] || erreur "Active d’abord Hibou de nuit." "hibou nuit activer"
+      [[ "$1" == non || "${HIBOU_NUIT_ACTIF:-non}" == oui ]] || erreur "Active d’abord Hibou · Infra." "hibou nuit activer"
       HIBOU_NUIT_PREPARER=$1
       fait "Préparation des changements : $1. Ticket étiqueté « à préparer » dans hibou/hibou-nuit ; validation dans la page d’administration, onglet Infra." ;;
     ecriture)
@@ -12837,8 +13520,20 @@ nuit() {
     desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
-      fait "Hibou de nuit désactivé (jeton Proxmox supprimé)." ;;
-    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver]" ;;
+      fait "Hibou · Infra désactivé (jeton Proxmox supprimé)." ;;
+    revoquer)
+      # 0.25.0 (#71) : tous les accès de Hibou · Infra révoqués d’un geste. Arrêt d’urgence d’abord, puis jetons Proxmox
+      # supprimés et clés SSH (lecture et écriture) détruites sur forge : les clés publiques posées sur les équipements ne
+      # servent plus à personne. Réactiver : hibou nuit activer, puis poser les nouvelles clés publiques.
+      ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit arreter; sudo rm -f /srv/hibou/nuit/cle_ssh /srv/hibou/nuit/cle_ssh.pub /srv/hibou/nuit/cle_ssh_ecriture /srv/hibou/nuit/cle_ssh_ecriture.pub' >/dev/null \
+        || note "Forge injoignable : arrête Hibou · Infra et supprime ses clés SSH sur forge dès que possible."
+      HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
+      pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
+      pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
+      pveum acl delete / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null 2>&1 || true
+      fait "Accès de Hibou · Infra révoqués : arrêt d’urgence, jetons Proxmox supprimés, clés SSH détruites sur forge."
+      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture)." ;;
+    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver | revoquer]" ;;
   esac
   ecrire_config "$b"
   chiffrer_secrets "$b" "$PHRASE"
@@ -12850,7 +13545,7 @@ nuit_relance_hote() {  # actions : la sauvegarde hors cluster tourne sur cet hô
   local d=/etc/systemd/system/hibou-hors-cluster.service.d
   if [[ ",$1," == *,relancer-tache,* ]]; then
     install -d "$d"
-    printf '# Hibou de nuit, palier 2 : une relance 20 min après un échec.\n[Unit]\nStartLimitIntervalSec=6h\nStartLimitBurst=2\n[Service]\nRestart=on-failure\nRestartSec=20min\n' > "$d/nuit-relance.conf"
+    printf '# Hibou · Infra, palier 2 : une relance 20 min après un échec.\n[Unit]\nStartLimitIntervalSec=6h\nStartLimitBurst=2\n[Service]\nRestart=on-failure\nRestartSec=20min\n' > "$d/nuit-relance.conf"
   else rm -f "$d/nuit-relance.conf"; fi
   systemctl daemon-reload
 }
@@ -12923,7 +13618,7 @@ partage() {
   local lien=(--link-dest="$src"); [[ -L "$PARTAGE/actuel" ]] && lien=(--link-dest="$(readlink -f "$PARTAGE/actuel")")
   rsync -a --delete --exclude .verrou --exclude __pycache__ "${lien[@]}" "$src/" "$PARTAGE/versions/.$nom/" \
     || erreur "Copie du bundle impossible." "Place libre : df -h $PARTAGE"
-  # Réglages du site (comptes, secrets, Hibou de nuit…) : ceux de la version en service, pas ceux du disque apporté.
+  # Réglages du site (comptes, secrets, Hibou · Infra…) : ceux de la version en service, pas ceux du disque apporté.
   if [[ "$act" == publier ]]; then
     local f; for f in config.env secrets.chiffre; do
       # rm d’abord : la copie peut être un lien dur vers la version en service (fichier inchangé).
@@ -12996,7 +13691,7 @@ U
     tirer)
       [[ -s /etc/hibou/admin-phrase && -s /etc/hibou/admin-page.signataires ]] || erreur "Page non activée sur cet hôte." "hibou admin-web activer"
       local t j dem sig id action statut sortie args entree f
-      local r v mes empreinte; empreinte=$(cat "$b/hibou" "$b/config.env" 2>/dev/null | sha256sum)
+      local r v mes h empreinte; empreinte=$(cat "$b/hibou" "$b/config.env" 2>/dev/null | sha256sum)
       while sleep 5; do
         # N132 : bundle mis à jour (nouvelle version publiée, réglage changé) : la boucle repart sur le nouveau code et le
         # nouveau config.env ; sinon elle gardait jusqu’au redémarrage de l’hôte le code chargé au démarrage.
@@ -13012,10 +13707,23 @@ U
         f=$(mktemp); printf '%s' "$sig" > "$f"
         if ! printf '%s' "$dem" | ssh-keygen -q -Y verify -f /etc/hibou/admin-page.signataires -I hibou-admin -n hibou-admin -s "$f" >/dev/null 2>&1; then
           statut=refusé; sortie="Signature invalide : demande ignorée."
-        elif (( $(date +%s) - $(jq -r '.t // 0' <<< "$dem") > $([[ "$(jq -r .action <<< "$dem")" == mettre-a-jour ]] && echo 21600 || echo 900) )); then
-          # Mise à jour : jusqu’à 6 h (« tout » sur un seul hôte attend la fin des serveurs précédents).
-          statut=refusé; sortie="Demande trop ancienne : ignorée (à refaire)."
+        elif grep -qx "$id" /var/lib/hibou/admin-faites 2>/dev/null; then
+          # 0.25.0 (#83) : une demande signée ne sert qu’une fois (rejouée depuis forge : refusée).
+          statut=refusé; sortie="Demande déjà exécutée : rejeu refusé."
+        elif h=$(HIBOU_DEMANDE="$dem" python3 -I - "$b/amorces/admin" <<'PY' 2>/dev/null
+import json, os, sys, time
+sys.path.insert(0, sys.argv[1]); import actions
+d = json.loads(os.environ["HIBOU_DEMANDE"])
+pret, raison = actions.horaire(d.get("action"), d.get("params") or {}, int(time.time()), int(d.get("t") or 0))
+print("ok" if pret else (raison or "Pas encore l’heure : la page n’aurait pas dû la donner."))
+PY
+); [[ "$h" != ok ]]; then
+          # Mise à jour : jusqu’à 6 h (« tout » sur un seul hôte attend la fin des serveurs précédents) ; programmée : à
+          # l’heure dite, jamais plus de 15 min en retard.
+          statut=refusé; sortie="Refusée : ${h:-horaire illisible}."
         else
+          install -d -m 700 /var/lib/hibou; echo "$id" >> /var/lib/hibou/admin-faites
+          tail -n 5000 /var/lib/hibou/admin-faites > /var/lib/hibou/admin-faites.tmp && mv /var/lib/hibou/admin-faites.tmp /var/lib/hibou/admin-faites
           # Liste fermée revérifiée ici, par le même actions.py, lu dans le bundle de l’hôte (pas celui de forge).
           j=$(HIBOU_DEMANDE="$dem" python3 -I - "$b/amorces/admin" <<'PY' 2>/dev/null || true
 import json, os, sys
@@ -13278,6 +13986,26 @@ recap_maj() {
     printf '    %-6s %-13s %s\n' "$r" "$s" "$e"
   done
   return 0
+}
+
+# #85 : mise à jour depuis un disque apporté, sur l’hôte qui exporte le bundle partagé : le nouveau bundle est d’abord
+# copié sur le partage (vérifié, config.env et secrets.chiffre du site repris, version précédente gardée), puis la mise
+# à jour lit le partage. Le disque n’est plus nécessaire ensuite. → PARTAGE_BUNDLE : bundle à utiliser.
+par_le_partage() {  # bundle_donné
+  local d="$1" vd va
+  PARTAGE_BUNDLE="$d"
+  [[ -n "$d" && -f "$d/SHA256SUMS" && -L "$PARTAGE/actuel" ]] || return 0
+  d="$(cd "$d" && pwd -P)"
+  [[ "$d" == "$(readlink -f "$PARTAGE/actuel")" || "$d" == "$PARTAGE"/* ]] && return 0
+  vd=$(sed -n 's/^VERSION_HIBOU="\(.*\)"/\1/p' "$d/hibou"); va=$(sed -n 's/^VERSION_HIBOU="\(.*\)"/\1/p' "$PARTAGE/actuel/hibou")
+  if [[ "$vd" == "$va" ]] && cmp -s <(grep -v ' \./\(config\.env\|secrets\.chiffre\)$' "$d/SHA256SUMS") \
+                                  <(grep -v ' \./\(config\.env\|secrets\.chiffre\)$' "$PARTAGE/actuel/SHA256SUMS"); then
+    note "Le partage a déjà ce bundle ($va) : la mise à jour le lit."
+  else
+    etape "Copie du bundle apporté ($vd) sur le partage, avant la mise à jour (l’actuel, $va, est gardé)"
+    partage publier "$d"
+  fi
+  PARTAGE_BUNDLE="$PARTAGE/actuel"
 }
 
 mettre_a_jour_tout() {  # [bundle] : forge, puis doc, puis dev, pour les VM de cet hôte ; phrase de passe demandée une fois
@@ -13648,7 +14376,7 @@ aide() {
     hibou mettre-a-jour <rôle> [dossier] Sur l’hôte Proxmox : n’apporte que ce qui a changé (images, modèles, cartes, réglages).
     hibou mettre-a-jour tout [dossier]   Sur l’hôte Proxmox : forge, puis doc, puis dev (VM de cet hôte), phrase demandée une fois.
     hibou configurer [dossier]           Sur forge : rejoue comptes, dépôts et connexion unique.
-    hibou nuit [dossier] [action]        Sur l’hôte Proxmox : Hibou de nuit (lecture seule, rapport du matin) : activer, ajouter, plage, essai, arreter.
+    hibou nuit [dossier] [action]        Sur l’hôte Proxmox : Hibou · Infra (lecture seule, rapport du matin) : activer, ajouter, plage, essai, arreter.
     hibou admin-web [dossier] activer    Sur l’hôte Proxmox : relie la page d’administration (accueil/admin) à cet hôte.
     hibou composants [dossier] [liste]   Sur l’hôte Proxmox : composants installés (liste séparée par des virgules), forge mise à jour.
     hibou renouveler-secrets [dossier]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
@@ -13708,7 +14436,9 @@ case "${1:-menu}" in
   appliquer)   shift; HIBOU_EPINGLER=1 appliquer_differentiel "$@" ;;
   signer)      shift; signer_bundle "$(cd "${1:-$BUNDLE}" && pwd)" ;;
   installer)   shift; HIBOU_EPINGLER=1 installer "$@" ;;
-  mettre-a-jour) shift; export HIBOU_EPINGLER=1; if [[ "${1:-}" == tout ]]; then shift; mettre_a_jour_tout "$@"; else HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "$@"; maintenance_auto fin; fi ;;
+  mettre-a-jour) shift; export HIBOU_EPINGLER=1
+    if [[ "${1:-}" == tout ]]; then shift; par_le_partage "${1:-}"; mettre_a_jour_tout ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}
+    else par_le_partage "${2:-}"; HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "${1:-}" ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}; maintenance_auto fin; fi ;;
   semaine)     shift; semaine "$@" ;;
   maintenance) shift; maintenance "$@" ;;
   configurer)  shift; configurer "$@" ;;

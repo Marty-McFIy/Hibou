@@ -2,6 +2,79 @@
 
 _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (à jour de `main`)._
 
+## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
+
+Charte posée sur la 0.24.0, puis `developpement-0.25.0` (7207720) fusionnée dedans. Décision du propriétaire (23/12) : fonctions
+de la page d’administration 0.25.0, habillage de la charte 3. Corrections de la charte renumérotées N147 à N154.
+Rien n’est encore essayé sur un serveur. Reste, une fois le banc libre : fusionner la fin de la 0.25.0 ; bundle (`telecharger`,
+« La garder ») ; `mettre-a-jour forge`, `diagnostic`, `essai` ; pull request « mise à jour des outils » de `hibou-docs`, puis bloc
+palette de `amorces/hibou-docs/mkdocs.yml` ; écrans en Nuit et en Brume ; éditeur sous Windows ; captures (celles de
+l’administration dans `docs/captures/charte-3/` montrent la page d’avant la fusion), note de version, PDF du manuel.
+
+## 0.25.0 : point de reprise au 23/12/2026
+
+Fait depuis : #87 installation en une commande ; #71 `hibou nuit revoquer` ; /remote « piloter le poste » (N145 : tunnel SSH
+sortant vers un compte bridé, relais dans hibou-remote, verrou, clés retirées avec le compte, port 22 documenté ; essayé sur un
+poste Linux, Windows à essayer par le propriétaire) ; #91 « Hibou de nuit » devient « Hibou · Infra » (textes lus seulement).
+#90 premières mesures (carte de 8 Go, 15 exemples à trou en Python, PowerShell, Bash, YAML, JavaScript, contexte 8192) :
+3B Q8 : 12/15 (infill et completions), total médian 80 ms, 3,7 Go ; 7B Q4_K_M : 14/15 infill, 13/15 completions, total médian
+105-112 ms, 5,1 Go. Reste : 7B Q6_K (téléchargé, pas encore mesuré), mémoire au pic avec le contexte principal plein sur les
+paliers 32 à 96 Go (non mesurables ici : ils gardent le 3B tant que non prouvés), Continue et /infill vérifiés sur carte de 8 Go.
+#90 mesures sur 100 exemples à trou tirés de vrais fichiers (20 par langage, une ligne masquée, réponse exacte), carte de 8 Go,
+contexte 8192 : 3B Q8 26/100 (PowerShell 0/20), similarité 0,62, délai médian 0,56-0,78 s, p90 0,95 s, 3,8 Go ;
+7B Q4_K_M 32-34/100, similarité 0,67-0,68, médian 0,69-0,76 s, p90 1,5 s, 5,1 Go ; 7B Q6_K 34/100, similarité 0,68-0,69,
+médian 0,74-0,91 s, p90 1,7-1,8 s, 6,5 Go. Format FIM du 7B validé avec /infill et /v1/completions (celui de Continue).
+Aucun palier changé : les paliers à 3B (dev 32 à 96 Go) ne sont pas mesurables au banc (pic mémoire avec le contexte principal plein).
+#83 fait (23/12 soir, N146) : nouvelle page d’administration à six onglets, déployée à chaud sur la forge d’essai (anciens
+page.py et actions.py gardés dans /root/avant-83 sur la VM), captures bureau et téléphone dans docs/captures/0.25.0.
+Nouvelles actions nuit-autonomie et mettre-a-jour-programmee ; l’hôte refuse un rejeu (liste /var/lib/hibou/admin-faites)
+et décide de l’heure par actions.horaire. Le bundle de l’hôte d’essai n’a pas encore ces changements : à signer et déployer
+avant d’essayer ces deux actions de bout en bout (même geste que « Mettre à jour tout »).
+Décision du propriétaire (#90, 23/12) : complétion 7B avec contrôle sur la vraie carte et retour automatique au 3B ;
+paliers dev 48 et 64 Go en 7B Q8, 32 et 96 Go en 7B Q6_K ; contexte 8192 ; bundle avec les deux modèles. À faire ensuite.
+Reprise : #90 (contrôle 7B/3B), puis essai complet de la 0.25.0 (Mettre à jour tout, révocation, captures), essais Windows du propriétaire.
+
+## 0.25.0 : état au 15/12/2026, 23 h 30
+
+0.24.0 publiée (tag signé v0.24.0, page de version, 0.23.0 retirée, #70 et jalon fermés). `main` fusionnée dans
+`developpement-0.25.0`. Fait sur cette branche : #71 palier 4 (autonomie par action et par équipement, instantané, retour
+arrière, arrêt d'urgence ; N135) ; conception de /remote « piloter le poste » dans le CHANGELOG.
+À faire : coder /remote « piloter le poste » ; #71 en liste fermée (titre et texte du ticket à revoir sur message écrit du
+propriétaire) ; essai complet, captures, note de version, CI verte, publication sur message écrit.
+Ajouts du 16/12 (jalon 0.25.0) : #81 hibou-code bloqué par la stratégie d’exécution PowerShell (contournement constaté :
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, à intégrer à l’installateur) ; #82 actions de la page d’administration
+en file d’attente sans explication, « Annonces » renommée « Maintenance » (bandeau de maintenance d’Open WebUI) ; #83 refonte
+de la page d’administration dans le style de l’accueil et du site.
+#84 Hibou · Code : l’acceptation automatique des permissions redemande à chaque fois ou reste grisée (constaté en prod).
+À faire aussi : essai complet de « Mettre à jour tout » depuis la page d’administration sur le banc, et dire clairement dans la page
+ses prérequis (`hibou admin-web activer` sur l’hôte).
+#85 Bundle de référence sur le partage NFS : la mise à jour copie d’abord le nouveau bundle du disque vers le partage, le
+vérifie, garde config, secrets et l’ancienne version, puis met la prod à jour depuis le partage (plus besoin du disque ensuite).
+#86 Création d’images (ComfyUI) hors service après la mise à jour sur la VM doc ; un arrêt puis démarrage de la VM l’a
+réparée (un reboot faisait planter l’hôte). Cause à prouver. Règle : VM avec carte redémarrée par qm shutdown puis qm start,
+jamais reboot ; la mise à jour finit par une petite image de contrôle si le service d’images est déployé.
+#86 : contrôle par image fait (N139) ; cause non prouvée, journaux de prod attendus vers le 6 janvier (ne pas attendre).
+#87 Installation en ligne en une commande (amorce servie par le site, empreinte et signatures vérifiées avant toute exécution,
+lecture sur /dev/tty, tout dans une fonction appelée en dernière ligne, puis `hibou en-ligne`).
+#90 Complétion (`fim`) : remplacer Qwen2.5-Coder 3B (licence recherche et évaluation seulement) sans aucune perte (qualité,
+contexte des modèles principaux, vitesse). Comparatif reproductible (exemples à trou Python, PowerShell, Bash, YAML, JavaScript ;
+taux de bonnes réponses, premier jeton, délai total, mémoire de carte ; 3B en référence), jetons FIM vérifiés avec /infill et
+Continue, cartes de 8 Go comprises ; licence lue sur la fiche officielle. Changer seulement là où le nouveau fait au moins aussi
+bien. Candidat : Qwen2.5-Coder 7B base (licence à lire sur la fiche), contexte 8192 ; dev 48/64 Go Q8_0
+(ggml-org/Qwen2.5-Coder-7B-Q8_0-GGUF), 96 Go Q6_K, 32 Go Q6_K sinon Q4_K_M (dépôt tiers : vérifier noms et empreintes) ;
+instruct officiel seulement si au moins aussi bon. Autres paliers : 3B gardé. Risque principal : délai (≈ 2× le 3B).
+Paliers mesurés sur le banc à distinguer des estimés ; un palier estimé garde le 3B.
+Ordre : #81, #82, #84, #85, #87, fin de #71, /remote ; #83 maquette d’abord. Dernière activité par personne : date et outil.
+Vitesse, après la 0.25.0 (à essayer au banc, rien de mesuré chez nous) : MTP sur Qwen4 (gains publiés 0,9 à 1,9×) ;
+mode `tensor` de llama.cpp pour un rôle à plusieurs cartes (18 à 20 % publiés avec deux cartes identiques, expérimental,
+mémoire en plus possible, gain inconnu sur cartes différentes).
+#83 : maquette préparée par le coordinateur ; rien à développer avant l’avis du propriétaire.
+Essais Windows à faire par le propriétaire, en une fois avant publication : (1) réinstaller le poste depuis poste-opencode
+retéléchargé, sans Set-ExecutionPolicy ; (2) nouveau terminal, `hibou-code` démarre (#81) ; (3) dans hibou-code, `/remote` :
+message « Pilotage ouvert », puis code.<domaine>/hibou-poste/ au téléphone : Ouvrir, envoyer un message, autoriser une commande,
+vérifier le fichier sur le PC ; (4) `/remote` coupe : le poste disparaît de la liste ; (5) `/remote copier` hors hibou-code.
+Après : 0.26.0 (Mémoire, Recherche approfondie, Tâches planifiées), 0.27.0 (Créations), 0.28.0 (bureautique, navigateur).
+
 ## 0.24.0 : état au 15/12/2026, 11 h
 
 Branche `developpement-0.24.0` (partie de la 0.23.0 à l'historique réécrit), jalons : #70 → 0.24.0, #71 → 0.25.0.
@@ -267,8 +340,8 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
 - **Mis de côté** : double authentification pour tous (#16). Le site n’a ni serveur de courriel ni téléphone par personne :
   le moment venu, TOTP ou clés WebAuthn. Mises à jour npm (verrou à régénérer). Compte rendu de réunion (refusé).
 - **Hibou sous Windows, en dernier, pas prioritaire.** WSL2 + Docker, tout-en-un (forge + un seul serveur de modèles), sans
-  Proxmox. Pour une personne seule qui teste ou construit un projet. Carte NVIDIA de 16 Go ou plus, accès depuis ce PC
-  seulement (fichier hosts), installation en ligne d’abord, installateur PowerShell, rôle « seul ». **Exigence forte :
+  Proxmox. Pour une personne seule qui teste ou construit un projet. Une seule carte NVIDIA, partagée avec l’affichage, 8 Go visés (à prouver), accès depuis ce PC
+  seulement (fichier hosts), installation tout en ligne (pas de mode hors ligne), installateur PowerShell, rôle « seul ». **Exigence forte :
   désinstallation facile et complète** (distribution WSL, disque virtuel, modèles, pare-feu, hosts, autorité installée,
   raccourcis, tâches planifiées), sans jamais toucher à ce qui existait avant. Tout ce qui est ajouté est noté pour être retiré.
 
@@ -281,6 +354,9 @@ production), #19 (transcription audio), #33 à #40 (1.0.0, veille).
   - **0.28.0** (pas avant la fin de la 0.27.0) : intégrations *Bureautique* (complément Office dans le ruban, servi localement,
     et extension LibreOffice) et *Navigateur* (extension Edge et Firefox, « Demander à Hibou » sur un texte sélectionné) ;
     installation hors ligne en une commande, avec la clé de la personne.
+  - **0.29.0** : Hibou sur Linux sans Proxmox, une seule machine Ubuntu ou Debian (#88).
+  - **0.30.0** : démo Windows par WSL2 (#89) : tout en ligne, une commande pour installer, une pour tout désinstaller,
+    une seule carte graphique partagée avec l’affichage (8 Go visés, à prouver).
   - **À étudier** : *Skills* (procédures maison relues une fois, réutilisables).
   - **Abandonné** : *Projets* (doublon des dossiers d'Open WebUI) ; idée gardée : préconfigurer ces dossiers.
 

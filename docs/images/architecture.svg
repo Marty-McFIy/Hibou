@@ -68,7 +68,7 @@
   <text x="666" y="486" class="det">Grafana, alertes</text>
   <text x="404" y="546" class="det">Accueil, DNS et heure, miroir pip, npm, git et images,</text>
   <text x="404" y="568" class="det">évaluation hebdomadaire, sauvegarde nocturne,</text>
-  <text x="404" y="590" class="det">Hibou de nuit (lecture seule, rapport du matin)</text>
+  <text x="404" y="590" class="det">Hibou · Infra (lecture seule, rapport du matin)</text>
   <text x="404" y="630" class="mono">hibou installer forge</text>
 
   <rect x="960" y="168" width="248" height="228" rx="14" class="carte"/>

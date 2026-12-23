@@ -32,3 +32,9 @@ img.etroite, .etroite img { max-width: 360px; }
 [dir] .md-typeset .hb-etapes li { counter-increment: etape; min-width: 0; margin: 0; }
 .hb-etapes li::before { content: counter(etape); display: block; margin-bottom: var(--espace-2); color: var(--texte-doux); font-family: var(--font-titre); font-size: 1.3rem; }
 @media (max-width: 45em) { .hb-ligne { grid-template-columns: 1fr; } .hb-inverse > div { order: 0; } }
+
+/* Commande d’installation avec bouton Copier (#87) */
+.hb-commande { position: relative; margin: var(--espace-4) 0 var(--espace-5); }
+.hb-commande pre { margin: 0; padding-right: 6.5rem; }
+.hb-copier { position: absolute; top: 50%; right: var(--espace-2); transform: translateY(-50%); padding: var(--espace-1) var(--espace-3); border: 1px solid var(--filet-fort); border-radius: var(--rayon-md); background: var(--surface-haute); color: var(--texte); font: inherit; font-size: .75rem; cursor: pointer; }
+.hb-copier:focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }

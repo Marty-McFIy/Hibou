@@ -1,4 +1,4 @@
-# Hibou de nuit, palier 3 (0.24.0, #70) : changements réseau préparés la nuit, validés le matin.
+# Hibou · Infra, palier 3 (0.24.0, #70) : changements réseau préparés la nuit, validés le matin.
 # « Code Mode » : pour chaque ticket « à préparer » de hibou/hibou-nuit, le modèle de dev écrit un court script Python
 # contre une API typée (module si). Le script tourne dans un bac à sable : conteneur sans réseau, sans identifiants, en
 # lecture seule, mémoire et durée bornées. Ses appels passent par un courtier (ici, une socket Unix) qui détient les comptes
@@ -14,10 +14,10 @@ import typees  # noqa: E402
 
 D = os.environ.get("HIBOU_NUIT_DOSSIER", "/srv/hibou/nuit")
 PROPOSITIONS = os.path.join(D, "propositions")
-ETIQUETTE, A_VALIDER = "à préparer", "à valider"
+ETIQUETTE, A_VALIDER, FAIT_SEUL = "à préparer", "à valider", "fait cette nuit"
 APPELS_MAX, TOURS_MAX, DUREE_SCRIPT = 30, 3, 180
 
-CLIENT = r'''"""API de Hibou de nuit pour ton script (bac à sable : pas de réseau, pas de fichier, pas d'identifiant)."""
+CLIENT = r'''"""API de Hibou · Infra pour ton script (bac à sable : pas de réseau, pas de fichier, pas d'identifiant)."""
 import json, socket
 def _appel(f, **k):
     s = socket.socket(socket.AF_UNIX); s.connect("/courtier/si.sock")
@@ -29,11 +29,12 @@ def _appel(f, **k):
     s.close(); r = json.loads(r)
     if "erreur" in r: raise RuntimeError(r["erreur"])
     return r["ok"]
+def _nom(e): return e.get("nom") if isinstance(e, dict) else e   # le script passe parfois l'équipement entier
 def equipements(): return _appel("equipements")
-def configuration(equipement): return _appel("configuration", equipement=equipement)
-def lire(equipement, commande): return _appel("lire", equipement=equipement, commande=commande)
+def configuration(equipement): return _appel("configuration", equipement=_nom(equipement))
+def lire(equipement, commande): return _appel("lire", equipement=_nom(equipement), commande=commande)
 def actions(): return _appel("actions")
-def proposer(action, equipement, **parametres): return _appel("proposer", action=action, equipement=equipement, parametres=parametres)
+def proposer(action, equipement, **parametres): return _appel("proposer", action=action, equipement=_nom(equipement), parametres=parametres)
 def action_manquante(nom, libelle, parametres, lignes, retour, attendu, risque, raison):
     return _appel("action_manquante", nom=nom, libelle=libelle, parametres=parametres, lignes=lignes, retour=retour,
                   attendu=attendu, risque=risque, raison=raison)
@@ -194,7 +195,7 @@ def modele(c):
     return next(i for i in ids if not re.search(r"fim|ebauche|embedding|reranker", i))
 
 
-CONSIGNE = ("Tu es Hibou de nuit. Une personne demande un changement sur le réseau. Tu le prépares, tu ne l'appliques jamais : "
+CONSIGNE = ("Tu es Hibou · Infra. Une personne demande un changement sur le réseau. Tu le prépares, tu ne l'appliques jamais : "
             "une personne validera le matin. Écris UN court script Python dans un bloc ```python. Le module si est importé ; "
             "aucun autre accès (pas de réseau, pas de fichier). Lis d'abord ce qu'il faut (si.configuration, si.lire), puis "
             "appelle si.proposer avec une action du catalogue (si.actions()). Si aucune action ne convient, décris-la avec "
@@ -245,11 +246,14 @@ def enregistrer(proposition, t, i):
     return p
 
 
-def texte_proposition(p, admin):
+def texte_proposition(p, admin, seul=None):
+    if seul:   # palier 4 : appliqué la nuit par une règle d'autonomie relue
+        return (f"**{p['libelle']}** sur `{p['equipement']}` · risque **{p['risque']}** · `{p['id']}` · **appliqué seul** : {seul}\n\n"
+                f"Différence :\n```diff\n{p['difference']}\n```\nRetour arrière : [page d'administration, section Infra]({admin}#nuit).")
     return (f"**{p['libelle']}** sur `{p['equipement']}` · risque **{p['risque']}** · proposition `{p['id']}`\n\n"
             f"Différence :\n```diff\n{p['difference']}\n```\nLignes envoyées :\n```\n" + "\n".join(p["lignes"]) +
             "\n```\nRetour arrière (envoyé seul si le contrôle échoue) :\n```\n" + "\n".join(p["retour"]) + "\n```\n"
-            f"Valider : [page d'administration, section Nuit]({admin}#nuit). Rien n'est appliqué sans toi.")
+            f"Valider : [page d'administration, section Infra]({admin}#nuit). Rien n'est appliqué sans toi.")
 
 
 def charger_declarees(c, forge):
@@ -266,10 +270,47 @@ def charger_declarees(c, forge):
     return out
 
 
+# ─── Palier 4 (0.25.0, #71) : autonomie réglée par action et par équipement ──────────────────────────────────────────
+# autonomie.json sur main de hibou-nuit (relu et fusionné comme les actions) :
+#   {"regles": [{"action": "port-description", "equipement": "*", "mode": "seul"}, …]}
+# Sans règle : « attendre » (validation du matin). Un risque élevé n'est jamais appliqué seul par une règle « * » sur l'action.
+def mode_pour(regles, action, equipement, risque):
+    """→ "seul" ou "attendre". La règle la plus précise gagne. Fonction pure, testée."""
+    meilleur, rang = "attendre", -1
+    for r in regles or []:
+        a, e, m = r.get("action", "*"), r.get("equipement", "*"), r.get("mode")
+        if m not in ("seul", "attendre") or a not in ("*", action) or e not in ("*", equipement):
+            continue
+        if m == "seul" and risque == "élevé" and a == "*":
+            continue
+        n = (2 if a != "*" else 0) + (1 if e != "*" else 0)
+        if n > rang or (n == rang and m == "attendre"):   # à égalité, la prudence l'emporte
+            meilleur, rang = m, n
+    return meilleur
+
+
+def regles_fusionnees(anciennes, choix):
+    """Page d'administration (#83) : choix {action: "seul"|"attendre"} remplace la règle générale de chaque action nommée
+    (équipement « * ») ; les règles par équipement restent. Jamais de règle « * » sur l'action. Fonction pure."""
+    garde = [r for r in anciennes or [] if not (r.get("action") in choix and r.get("equipement", "*") == "*")]
+    return garde + [{"action": a, "equipement": "*", "mode": m} for a, m in sorted(choix.items())
+                    if re.fullmatch(r"[a-z][a-z0-9-]{2,40}", a) and m in ("seul", "attendre")]
+
+
+def charger_autonomie(c, forge):
+    try:
+        r = forge(c, "GET", f"/repos/{c['forge']['depot']}/contents/autonomie.json?ref=main")
+        c["autonomie"] = json.loads(base64.b64decode(r["content"])).get("regles", [])
+    except Exception:   # noqa: BLE001 — pas de fichier : tout attend la validation
+        c["autonomie"] = []
+    return c["autonomie"]
+
+
 def passe(c, nuit, journal, forge, dans_plage):
     """Prépare chaque ticket ouvert étiqueté « à préparer ». → lignes pour le rapport du matin."""
     depot, image, admin = c["forge"]["depot"], c.get("bac_image"), c.get("admin_url", "")
     charger_declarees(c, forge)
+    charger_autonomie(c, forge)
     if not image or not c.get("llm"):
         return ["- Préparation impossible : bac à sable ou modèle de dev absent."]
     try:
@@ -288,11 +329,19 @@ def passe(c, nuit, journal, forge, dans_plage):
         except Exception as x:   # noqa: BLE001
             lignes.append(f"- Ticket #{t['number']} : préparation en échec ({x.__class__.__name__}).")
             continue
-        conclusion = conclusion or (f"{len(props)} changement(s) préparé(s), chacun à valider à part." if props else "Rien de sûr à proposer pour ce ticket.")
+        conclusion = conclusion or (f"{len(props)} changement(s) préparé(s) : appliqué seul s’il relève d’une règle d’autonomie, sinon à valider à part." if props else "Rien de sûr à proposer pour ce ticket.")
         corps = [f"### Préparé cette nuit par Hibou\n{conclusion}"]
+        attente = 0
         for p in props:
             n += 1
             p = enregistrer(p, t, ident(jour, n))
+            if mode_pour(c.get("autonomie"), p["action"], p["equipement"], p["risque"]) == "seul" and not nuit.arret() and dans_plage():
+                ok, texte = appliquer(p["id"], "hibou-nuit", c, nuit, journal, seul=True)
+                corps.append(texte_proposition(p, admin, seul=texte))
+                lignes.append(f"- Ticket #{t['number']} : {p['libelle'].lower()} sur {p['equipement']} **appliqué seul** (règle d'autonomie) : "
+                              f"{texte} · `{p['id']}`, retour arrière en un clic dans la page d'administration")
+                continue
+            attente += 1
             corps.append(texte_proposition(p, admin))
             lignes.append(f"- Ticket #{t['number']} : {p['libelle'].lower()} sur {p['equipement']} (risque {p['risque']}), à valider : `{p['id']}`")
         for nom, d, raison in manq:
@@ -306,8 +355,10 @@ def passe(c, nuit, journal, forge, dans_plage):
             f"```python\n{code[:3000]}\n```\n```text\n{sortie[:2000]}\n```" for code, sortie in echanges) + "\n</details>")
         try:
             forge(c, "POST", f"/repos/{depot}/issues/{t['number']}/comments", corps={"body": "\n\n".join(corps)})
-            if props:
+            if attente:
                 etiquettes(c, forge, t, A_VALIDER)
+            elif props:
+                etiquettes(c, forge, t, FAIT_SEUL)
         except Exception:   # noqa: BLE001
             pass
     return lignes
@@ -333,7 +384,7 @@ def proposer_action(c, forge, nom, d, raison, t):
                      "new_branch": br})
         pr = forge(c, "POST", f"/repos/{depot}/pulls", corps={
             "head": br, "base": "main", "title": f"Nouvelle action typée : {d['libelle']}",
-            "body": f"Proposée par Hibou de nuit pour le ticket #{t['number']}.\n\n{raison}\n\nÀ relire : paramètres (expressions), "
+            "body": f"Proposée par Hibou · Infra pour le ticket #{t['number']}.\n\n{raison}\n\nÀ relire : paramètres (expressions), "
                     "lignes, retour arrière, lignes attendues, risque. Une fois fusionnée, Hibou pourra la proposer ; "
                     "chaque usage restera validé le matin par une personne."})
         return pr.get("html_url", "pull request ouverte")
@@ -353,7 +404,7 @@ def ssh_ecriture(e, lignes, cle):
     return r.returncode, (r.stdout + r.stderr)[-1500:]
 
 
-def appliquer(i, qui, c, nuit, journal):
+def appliquer(i, qui, c, nuit, journal, seul=False):
     """Applique la proposition i validée par qui, contrôle, fait le retour arrière si le contrôle échoue. → (ok, texte)."""
     chemin = os.path.join(PROPOSITIONS, os.path.basename(i) + ".json")
     if not re.fullmatch(r"[0-9]{8}-[0-9]{1,4}", i) or not os.path.exists(chemin):
@@ -368,6 +419,11 @@ def appliquer(i, qui, c, nuit, journal):
     if not e:
         return False, "équipement retiré depuis la préparation"
     avant = nuit.lire_ssh({**e, "commandes": ["show running-config"]}).split("\n", 1)[-1]
+    # Instantané de la configuration d'avant (palier 4) : gardé à côté de la proposition, pour le retour arrière à la main.
+    inst = os.path.join(D, "instantanes"); os.makedirs(inst, mode=0o700, exist_ok=True)
+    with open(os.open(os.path.join(inst, i + ".cfg"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(avant)
+    p["instantane"] = f"instantanes/{i}.cfg"
     neuf = typees.preparer(cat, p["action"], p["params"], avant)
     if neuf["lignes"] != p["lignes"]:
         p["etat"] = "périmée"
@@ -384,11 +440,52 @@ def appliquer(i, qui, c, nuit, journal):
             p["etat"] = "annulée" if rc2 == 0 else "à vérifier"
             texte = ("contrôle échoué : retour arrière fait" if rc2 == 0 else "contrôle échoué et retour arrière en échec : à vérifier à la main") \
                 + f" ({(out or out2).strip()[-200:]})"
-    p.update(valide_par=qui, applique=datetime.datetime.now().astimezone().isoformat(timespec="seconds"), resultat=texte)
+    p.update(valide_par=qui, seul=seul, applique=datetime.datetime.now().astimezone().isoformat(timespec="seconds"), resultat=texte)
     with open(chemin, "w") as f:
         json.dump(p, f, ensure_ascii=False, indent=1)
     journal("nuit appliquer " + p["etat"], f"{i} : {texte[:100]}")
     return p["etat"] == "appliquée", texte
+
+
+def annuler(i, qui, c, nuit, journal):
+    """Retour arrière d'un changement appliqué (seul la nuit, ou validé) : lignes de retour, puis contrôle."""
+    chemin = os.path.join(PROPOSITIONS, os.path.basename(i) + ".json")
+    if not re.fullmatch(r"[0-9]{8}-[0-9]{1,4}", i) or not os.path.exists(chemin):
+        return False, "proposition inconnue"
+    p = json.load(open(chemin))
+    if p.get("etat") != "appliquée":
+        return False, f"rien à annuler (proposition {p.get('etat')})"
+    e = next((x for x in c.get("equipements", []) if x["nom"] == p["equipement"]), None)
+    if not e:
+        return False, "équipement retiré depuis"
+    journal("nuit annuler", f"{i} par {qui} : {p['action']} sur {p['equipement']}")
+    rc, out = ssh_ecriture(e, p["retour"], os.path.join(D, "cle_ssh_ecriture"))
+    apres = nuit.lire_ssh({**e, "commandes": ["show running-config"]}).split("\n", 1)[-1] if rc == 0 else ""
+    ok = rc == 0 and not (p.get("attendu") and typees.controle(p, apres))
+    p.update(etat="annulée" if ok else "à vérifier", annule_par=qui,
+             annule=datetime.datetime.now().astimezone().isoformat(timespec="seconds"))
+    texte = "retour arrière fait" if ok else f"retour arrière incertain, à vérifier à la main ({out.strip()[-200:]})"
+    p["resultat"] = texte
+    with open(chemin, "w") as f:
+        json.dump(p, f, ensure_ascii=False, indent=1)
+    journal("nuit annuler " + p["etat"], f"{i} : {texte[:100]}")
+    return ok, texte
+
+
+def appliques_seuls(jours=7):
+    """Changements appliqués seuls par Hibou · Infra ces derniers jours, encore en place (page d'administration)."""
+    if not os.path.isdir(PROPOSITIONS):
+        return []
+    limite = (datetime.date.today() - datetime.timedelta(days=jours)).strftime("%Y%m%d")
+    out = []
+    for f in sorted(os.listdir(PROPOSITIONS)):
+        try:
+            p = json.load(open(os.path.join(PROPOSITIONS, f)))
+        except (OSError, ValueError):
+            continue
+        if p.get("seul") and p.get("etat") == "appliquée" and f[:8] >= limite:
+            out.append(p)
+    return out
 
 
 def refuser(i, qui, journal):
@@ -425,3 +522,17 @@ assert code_du_modele("FINI : rien à faire.") is None
 assert script_acceptable("import re\nc = si.configuration('sw1')\nprint(re.findall('vlan', c))")
 assert not script_acceptable("import os\nos.system('x')") and not script_acceptable("open('/etc/passwd')")
 assert not script_acceptable("__import__('os')") and not script_acceptable("from subprocess import run")
+assert mode_pour([], "vlan-ajouter", "sw1", "faible") == "attendre"
+assert mode_pour([{"action": "*", "equipement": "*", "mode": "seul"}], "port-description", "sw1", "faible") == "seul"
+assert mode_pour([{"action": "*", "equipement": "*", "mode": "seul"}], "port-desactiver", "sw1", "élevé") == "attendre"
+assert mode_pour([{"action": "port-desactiver", "equipement": "*", "mode": "seul"}], "port-desactiver", "sw1", "élevé") == "seul"
+assert mode_pour([{"action": "*", "equipement": "*", "mode": "seul"}, {"action": "*", "equipement": "coeur", "mode": "attendre"}],
+                 "vlan-ajouter", "coeur", "faible") == "attendre"
+assert mode_pour([{"action": "vlan-ajouter", "equipement": "*", "mode": "seul"}, {"action": "*", "equipement": "coeur", "mode": "attendre"}],
+                 "vlan-ajouter", "coeur", "faible") == "seul"
+assert mode_pour([{"action": "vlan-ajouter", "mode": "peut-etre"}], "vlan-ajouter", "sw1", "faible") == "attendre"
+assert regles_fusionnees([{"action": "vlan-ajouter", "equipement": "*", "mode": "attendre"}, {"action": "vlan-ajouter", "equipement": "coeur", "mode": "attendre"},
+                          {"action": "*", "equipement": "*", "mode": "attendre"}], {"vlan-ajouter": "seul", "port-desactiver": "attendre"}) == [
+    {"action": "vlan-ajouter", "equipement": "coeur", "mode": "attendre"}, {"action": "*", "equipement": "*", "mode": "attendre"},
+    {"action": "port-desactiver", "equipement": "*", "mode": "attendre"}, {"action": "vlan-ajouter", "equipement": "*", "mode": "seul"}]
+assert regles_fusionnees([], {"*": "seul", "x;y": "seul", "vlan-ajouter": "toujours"}) == []

@@ -2582,6 +2582,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : le modèle de projet (et ses PR) passe après les redémarrages.
 - Contournement : relancer les travaux échoués de la PR (« Relancer tous les travaux ») ou pousser un commit sur sa branche.
 - Preuve : annulations reproduites à l’essai aux heures des redémarrages de runner-ci ; après correction, mise à jour de forge complète : les jobs des PR d’outils (tests et sécurité, Trivy et Semgrep compris) réussissent, aucune annulation.
+
+### N135 — Préparation de nuit vide quand le script passe l’équipement entier
+- Constat : ticket simple (description d’un port) « rien de proposé » ; le script du modèle appelait
+  `si.configuration(equipement)` avec l’objet rendu par `si.equipements()`.
+- Cause : l’API du bac à sable n’acceptait que le nom.
+- Correction : `configuration`, `lire` et `proposer` acceptent l’équipement entier ou son nom.
+- Preuve : à l’essai, même ticket relancé : proposition faite et appliquée seule par la règle d’autonomie.
 ### N136 — Continue : complétion en erreur 500, chat bloqué sur « Generating… »
 
 - Constat : à l’essai sur Windows, la complétion de Continue répond 500 (« upstream command exited prematurely ») et le chat reste sur « Generating… » ; le modèle s’affiche « Hibou · Code (qwen3.5-9b) ».
@@ -2605,9 +2612,67 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : quand la demande courte finit avant la longue, l’essai conclut « aucune attente (renfort par dev) » au lieu d’un échec. L’annonce reste vérifiée quand une file existe.
 - Preuve : file du serveur doc à 0 pendant une demande longue, journal « demande servie par le serveur dev (libre) » ; essai suivant : contrôle OK.
 
-## Charte 3 (prochaine version)
+### N139 — Création d’images en panne après une mise à jour, alors que le contrôle passait (#86)
 
-### N139 — `charte/generer-themes.py` ne tournait que sur la machine d’origine
+- Constat : après une mise à jour, la création d’images ne marchait plus sur le serveur doc ; un arrêt puis un démarrage de la VM l’a rétablie. Un redémarrage à chaud de la VM, lui, a fait planter l’hôte.
+- Cause : non prouvée. Le code de mise à jour redémarre déjà les VM à cartes par arrêt complet puis démarrage (jamais à chaud), et seulement si le noyau ou le pilote changent ; rien n’a changé côté images entre 0.22.0 et 0.24.0. Le contrôle final ne vérifiait que la présence d’une carte CUDA dans le service d’images, ce qui peut être vrai alors que la création échoue. Une carte mal réinitialisée reste une hypothèse.
+- Correction : le contrôle après mise à jour crée une vraie image (64 × 64, une étape) quand le service d’images est déployé ; s’il échoue, le retour automatique s’applique comme pour un conteneur arrêté. Rappel au manuel : une VM avec carte se redémarre par arrêt puis démarrage, jamais par redémarrage à chaud.
+- Preuve : image de contrôle produite en 77 s (chargement du modèle compris) avec le service d’images sur une carte de 4 Go à l’essai.
+
+### N140 — « hibou-code » bloqué par la stratégie d’exécution de PowerShell (#81)
+
+- Constat : après l’installation en une commande, dans un nouveau terminal PowerShell, `hibou-code` échoue ; il marche après `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- Cause : l’installateur pose `hibou-code.ps1` et son lanceur `hibou-code.cmd` dans le même dossier. PowerShell choisit le `.ps1` avant le `.cmd`, et la stratégie d’exécution par défaut de Windows refuse les scripts. Même chose pour `hibou-remote`.
+- Correction : les scripts s’appellent désormais `hibou-code-lanceur.ps1` et `hibou-remote-lanceur.ps1` ; seuls les lanceurs `.cmd` (qui contournent la stratégie pour ce seul script) répondent à `hibou-code` et `hibou-remote`. L’installateur retire les anciens `.ps1`. La stratégie d’exécution de la personne n’est pas modifiée.
+- Contournement : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou lancer `hibou-code.cmd`.
+- Preuve : à confirmer sur un poste Windows (pas de Windows sur le banc).
+
+### N141 — Page d’administration : demandes « en attente » sans explication, « Annonces » mal compris (#82)
+
+- Constat : une action (par exemple l’essai) reste « en attente » sans dire pourquoi ; l’onglet « Annonces » ne laissait pas deviner qu’il pose le bandeau de maintenance du chat.
+- Cause : la page dépose la demande, l’hôte Proxmox vient la chercher ; sans `hibou admin-web activer` sur l’hôte, ou hôte éteint, rien ne la prend et la page ne le savait pas.
+- Correction : l’hôte note chacun de ses passages ; si une demande attend depuis plus d’une minute et que l’hôte n’est pas passé depuis 3 minutes (ou jamais), l’onglet Demandes affiche la raison et la commande à lancer. « Annonces » devient « Maintenance » : « Afficher le bandeau de maintenance », « Retirer le bandeau ».
+- Preuve : service de l’hôte arrêté, demande de diagnostic déposée : l’avertissement s’affiche (« l’hôte Proxmox n’est pas passé depuis 5 min ») ; service relancé : la demande est prise.
+
+### N142 — Hibou · Code : acceptation automatique qui redemande ou reste grisée (#84)
+
+- Constat : dans le terminal, Hibou · Code demande l’autorisation à chaque commande même « en auto » ; dans la page web, le réglage d’acceptation automatique reste parfois grisé.
+- Cause : l’acceptation automatique d’OpenCode est une option de la page web, liée au dossier ouvert (grisée tant qu’aucun dossier n’est ouvert) ; le terminal ne l’a pas. Seules les règles de la configuration s’appliquent partout, et elles demandent pour toute commande hors de la liste courante.
+- Correction : nouveau mode **auto** (touche Tab, terminal et page web, à côté de « build » et « plan ») : modifications et commandes sans question ; les refus de sécurité (push sur main, sudo, apt, lecture des secrets, suppression de .git…) restent appliqués.
+- Preuve : sur un poste d’essai, `opencode run --agent auto` lance `date > heure.txt` sans question ; le fichier est créé.
+
+### N143 — Mise à jour depuis un disque : le partage n’était pas mis à jour d’abord (#85)
+
+- Constat : sur un site avec bundle partagé en NFS, mettre à jour depuis le disque apporté demandait deux étapes (`partage publier`, puis `mettre-a-jour` en donnant le bon chemin) ; en donnant le disque à `mettre-a-jour`, la prod dépendait du disque et le partage restait sur l’ancienne version.
+- Cause : `mettre-a-jour` utilisait tel quel le bundle donné.
+- Correction : sur l’hôte qui exporte, `mettre-a-jour <rôle|tout> <bundle du disque>` copie d’abord le bundle sur le partage (vérifié, réglages et secrets du site repris, version précédente gardée), puis met à jour depuis le partage. Bundle identique déjà sur le partage : rien n’est recopié.
+- Preuve : choix du bundle essayé (bundle identique : partage lu sans copie ; bundle différent : copie puis partage ; partage donné ou aucun bundle : inchangé). La copie elle-même est `partage publier`, éprouvée depuis la 0.22.0.
+
+### N144 — Installer en ligne demandait de télécharger l’archive à la main (#87)
+
+- Constat : pour installer en ligne, il fallait télécharger l’archive, son empreinte et ses signatures, les vérifier, extraire, puis lancer `hibou en-ligne`.
+- Cause : aucune amorce publiée.
+- Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
+- Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.
+
+### N146 — Page d’administration : une demande signée pouvait être rejouée, et rien ne se programmait
+
+- Constat : l’hôte acceptait deux fois la même demande signée tant qu’elle avait moins de 15 minutes (6 h pour une mise à jour) ; aucune mise à jour ne pouvait attendre une heure choisie ; la page ne montrait ni l’état des serveurs, ni les sauvegardes, ni les règles d’autonomie.
+- Cause : pas de liste des demandes faites ; l’âge était le seul contrôle d’heure.
+- Correction : l’hôte garde les identifiants exécutés et refuse un rejeu ; `actions.horaire` décide si une demande part (programmée : pas avant son heure, refusée au-delà de 15 min de retard ou de 7 jours) ; nouvelle page à six onglets lue dans Prometheus, le journal d’audit et `autonomie.json`, « inconnu » quand une mesure manque ; nouvelles actions `nuit-autonomie` et `mettre-a-jour-programmee`.
+- Relecture des captures : utilisation sur 7 jours comptée par les requêtes aux modèles (chat, OpenCode, éditeur), compteur remis à zéro au redémarrage compris ; carte vide affichée « modèle en veille » ; « Dernière sauvegarde » ; ambre au-delà des seuils des alertes (26 h, 40 jours), rouge sur échec connu ; « Seul » grisé pour un risque élevé ; différence colorée ; avertissement « interface absente » ; accords des nombres.
+- Preuve : autotests (horaire : avant l’heure, à l’heure, en retard, trop loin ; fusion des règles, risque élevé jamais seul par règle générale ; activité sans contenu ; chaque action de la liste fermée a son bouton) ; au banc : page déployée sur forge, données réelles, captures bureau et téléphone (390 px sans défilement horizontal), aucune erreur JavaScript.
+
+### N145 — /remote ne faisait qu’une copie : la session du poste n’était pas pilotable à distance
+
+- Constat : `/remote` copiait la conversation sur le serveur ; la suite se faisait sans les fichiers ni les outils du poste, et deux conversations divergeaient.
+- Cause : aucun moyen pour la page web d’atteindre l’OpenCode du poste.
+- Correction : `hibou-code` lance OpenCode en serveur local (mot de passe tiré au hasard) et s’y attache ; `/remote` ouvre un tunnel SSH sortant vers un compte de forge bridé (redirection distante seule, vers les ports de la personne, commande imposée) ; le service hibou-remote vérifie la personne connectée et relaie la page, les flux et les WebSocket. La copie reste en secours (`/remote copier`).
+- Preuve : au banc, poste Linux : poste listé, session ouverte depuis la page web, message envoyé du web, autorisation demandée et donnée dans la page, commande exécutée sur le poste ; personne d’autre refusée ; `/remote` coupe et l’inscription disparaît. Autotest : plages, clé bridée, inscription refusée hors plage ou mal formée. Poste Windows : pas encore essayé.
+
+## Charte 3 (0.25.0)
+
+### N147 — `charte/generer-themes.py` ne tournait que sur la machine d’origine
 
 - Constat : le script lit et écrit dans `/mnt/user-data/…` et vide des dossiers avant d’écrire.
 - Cause : chemins écrits en dur.
@@ -2615,15 +2680,15 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : aucun.
 - Preuve : lancé sur les jetons de la version 2, il rend chaque fichier texte à l’octet près et des images identiques au pixel.
 
-### N140 — Pages d’administration et d’alerte hors charte, état ambre illisible en thème clair
+### N148 — Pages d’administration, d’alerte et « mes postes » hors charte, état ambre illisible en thème clair
 
-- Constat : palette à part (`#0E1424`, `#151C30`…), titres en Georgia, « en attente » en `#C98A12` sur `#E4E0D6`, soit 2,2:1 ; page « alerte sans procédure » blanche, en system-ui.
-- Cause : pages écrites avant la charte, couleurs en dur.
-- Correction : `amorces/admin/page.html` et `outils/alertes.py` ne prennent plus que les jetons et les composants `hb-` ; l’administration passe à six onglets, avec panneau, confirmation et notifications.
+- Constat : palette à part (`#0E1424`, `#151C30`…), titres en Georgia, « en attente » en `#C98A12` sur `#E4E0D6`, soit 2,2:1 ; page « alerte sans procédure » blanche, en system-ui ; liste des postes pilotables en couleurs écrites à la main.
+- Cause : pages écrites hors de la charte, couleurs en dur.
+- Correction : `amorces/admin/page.html` garde toutes les fonctions de la page de la 0.25.0 (N146) et ne prend plus que les jetons et les composants `hb-` ; même chose pour `outils/alertes.py` et la page `hibou-poste`. L’autotest refuse une couleur en dur ou une action sans bouton dans la page d’administration.
 - Contournement : aucun.
-- Preuve : contraste mesuré sur chaque texte affiché, en Nuit et en Brume, à 1440 et 390 pixels : 4,5:1 au moins, 3:1 pour les bords et les icônes. Clavier, clé affichée puis effacée, confirmation, demande signée et mise en file essayés sur la page réelle avec des données d’exemple. À confirmer sur un serveur.
+- Preuve : page réelle avec des données d’exemple, six onglets et la fiche d’une personne, en Nuit et en Brume, à 1440 et 390 pixels : texte à 4,5:1 au moins, aucun débordement. Les 21 sortes de demandes, sauf la reprise après arrêt, et l’annulation envoyées depuis les boutons, paramètres relus. À confirmer sur un serveur.
 
-### N141 — Logo de Grafana non remplacé
+### N149 — Logo de Grafana non remplacé
 
 - Constat : le logo orange de Grafana reste affiché.
 - Cause : Grafana 13.3 sert ses images depuis `public/build/`, et le nom de son logo porte une empreinte ; le montage visait `public/img/`.
@@ -2631,7 +2696,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : aucun.
 - Preuve : Grafana 13.3.2 lancé avec ces fichiers et les huit tableaux de Hibou : le hibou s’affiche.
 
-### N142 — Agent de code, éditeur et schémas en gris neutre
+### N150 — Agent de code, éditeur et schémas en gris neutre
 
 - Constat : la page web d’OpenCode, VSCodium et les schémas Mermaid gardent leurs couleurs d’origine.
 - Cause : aucun thème fourni ; la page web d’OpenCode n’accepte que les siens.
@@ -2639,26 +2704,26 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : choisir un autre thème dans les réglages de chaque outil.
 - Preuve : OpenCode 1.19.6 derrière Caddy 2.11.4, VSCodium 1.143.17232 avec l’extension, Mermaid 11.17.2 : écrans relus et contrastes mesurés dans les deux thèmes. Installateur Linux du poste lancé pour de vrai : poste vierge, relance, réglages déjà personnels (gardés), extension abîmée (dite, sans arrêter la suite). Celui de Windows : syntaxe lue et message d’échec essayé avec PowerShell 7.5.4 ; à confirmer sur un poste.
 
-### N143 — Accueil « clair » et « sombre » : le même fichier
+### N151 — Accueil « clair » et « sombre » : le même fichier
 
 - Constat : `docs/captures/0.24.0/accueil-clair.png` est la copie d’`accueil-sombre.png`.
 - Correction : doublon retiré ; `docs/captures/charte-3/` montre chaque écran dans les deux thèmes.
 - Preuve : 16 captures, 8 par thème.
 
-### N144 — Avatars tirés au hasard dans la forge
+### N152 — Avatars tirés au hasard dans la forge
 
 - Constat : l’organisation et les comptes de Hibou ont des motifs aléatoires.
 - Correction : `avatars_hibou` pose la tuile de la charte pour l’organisation, `hibou-redac`, `hibou-relecteur`, `hibou-dev` et `hibou-ci`. L’avatar des personnes ne change pas.
 - Preuve : fonction lancée sur Forgejo 17.0.4 : l’organisation et les quatre comptes changent, une personne garde le sien.
 
-### N145 — Points d’état et yeux d’attente invisibles quand le poste réduit les mouvements
+### N153 — Points d’état et yeux d’attente invisibles quand le poste réduit les mouvements
 
 - Constat : avec « Réduire les animations » activé, le point devant « en marche » et les deux yeux de l’attente disparaissent ; seul le mot reste.
 - Cause : la règle `prefers-reduced-motion` de `bundle.css` remettait `width: auto` à tous les éléments animés, pour la frappe du terminal ; un point sans contenu tombe alors à zéro.
 - Correction : la largeur n’est remise que pour la frappe du terminal.
 - Preuve : largeur mesurée de chaque élément animé, avec et sans réduction : identique.
 
-### N146 — Forge : textes illisibles sur couleur, code pâle et logo perdu sur Brume
+### N154 — Forge : textes illisibles sur couleur, code pâle et logo perdu sur Brume
 
 - Constat, sur Forgejo 17.0.4 : « Ouvert » en blanc sur vert clair (2,0:1) et « Quitter » sur rouge clair (2,5:1) en Nuit ; code à 2,4:1, boutons d’un gris froid et logo réduit à ses yeux sur Brume ; bouton principal brun une fois cliqué ; fil d’activité presque tout en ambre.
 - Cause : le thème ne fixait que 43 des 229 couleurs de Forgejo ; les autres, et sa coloration du code, venaient de ses thèmes d’origine.

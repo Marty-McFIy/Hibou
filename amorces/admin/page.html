@@ -6,264 +6,170 @@
 <link rel="stylesheet" href="/charte.css">
 <style>
 main { max-width: 1168px; margin: 0 auto; padding: var(--espace-8) var(--espace-5); }
+main > * + * { margin-top: var(--espace-8); }
+main > .tete + .hb-bandeau, main > .tete + .hb-carte, main > .hb-bandeau + .hb-carte { margin-top: var(--espace-6); }
 section { min-width: 0; }
-.volet > * + section, .volet > * + .colonnes { margin-top: var(--espace-8); }
+h1, h2, h3 { margin: 0; }
 .tete { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--espace-4); }
 .tete p { margin: var(--espace-3) 0 0; color: var(--texte-doux); }
-h1, h2, h3 { margin: 0; }
-h2 { margin-bottom: var(--espace-3); }
+.titre { display: flex; align-items: center; gap: var(--espace-3); margin-bottom: var(--espace-3); }
 .colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: var(--espace-7) var(--espace-8); }
 .deux { grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); }
-#a-traiter { margin-top: var(--espace-6); }
-#v-accueil .deux { display: flex; flex-wrap: wrap; }
-#v-accueil .deux > :first-child { flex: 2 1 560px; }
-#v-accueil .deux > :last-child { flex: 1 1 280px; }
 .note { margin: var(--espace-3) 0; color: var(--texte-doux); font-size: 14px; line-height: 1.5; }
 .jauges { display: grid; gap: var(--espace-5); padding-top: var(--espace-3); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-2); margin-top: var(--espace-4); }
-.formulaire { display: grid; width: 100%; justify-items: start; gap: var(--espace-4); }
-.formulaire .hb-champ { width: 100%; max-width: 440px; min-width: 0; }
-.hb-liste__ligne .formulaire, .actions .formulaire, .tete .formulaire { width: auto; }
-.hb-liste__ligne .formulaire { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--espace-2) var(--espace-4); }
-.hb-liste__ligne:has(.hb-case) { flex-wrap: wrap; }
-.hb-liste__ligne:has(.hb-case) .hb-liste__corps { flex-basis: 240px; }
-.hb-liste__ligne:has(.hb-case) .formulaire { margin-left: auto; }
+.raccourcis { margin-left: calc(var(--espace-4) * -1); }
+.formulaire { display: grid; justify-items: start; gap: var(--espace-4); }
+.hb-champ { width: 100%; max-width: 440px; min-width: 0; }
+.hb-tableau__cadre { margin-top: var(--espace-5); }
+.cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: var(--espace-1) var(--espace-4); }
 .hb-code { margin: var(--espace-3) 0; }
+.hb-code.cle { width: 100%; margin: 0; }
 .hb-code pre { max-height: 320px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.hb-panneau form + form { margin-top: var(--espace-5); }
+.plus { color: var(--succes); }
+.moins { color: var(--danger); }
+.prop + .prop { margin-top: var(--espace-6); padding-top: var(--espace-6); border-top: 1px solid var(--filet); }
 details > summary { padding: var(--espace-2) 0; cursor: pointer; }
-#demandes details { border-top: 1px solid var(--filet); }
-#demandes details:first-child { border-top: 0; }
+#demandes details + details { border-top: 1px solid var(--filet); }
 #demandes summary { display: flex; align-items: center; gap: var(--espace-4); min-height: 56px; padding: var(--espace-3) 0; list-style: none; }
 #demandes summary::-webkit-details-marker { display: none; }
-@media (max-width: 600px) { .hb-liste__ligne:has(.formulaire) { flex-wrap: wrap; } .hb-liste__ligne .formulaire { justify-content: flex-start; } }
+@media (max-width: 600px) { .hb-liste__ligne:has(.hb-bouton, select) { flex-wrap: wrap; } .hb-liste__ligne:has(.hb-bouton, select) .hb-liste__corps { flex-basis: 60%; } .m { display: none; } }
 </style>
 </head>
 <body>
 <header class="hb-barre">
 <a class="hb-barre__nom" href="/"><svg class="hb-logo" viewBox="0 0 120 120" aria-hidden="true" data-etat="veille"><path class="hb-logo__tete" d="M18 34 L36 12 L52 30 H68 L84 12 L102 34 V74 A42 42 0 0 1 18 74 Z"/><circle class="hb-logo__orbite" cx="44" cy="60" r="17"/><circle class="hb-logo__orbite" cx="76" cy="60" r="17"/><g class="hb-logo__regard"><circle class="hb-logo__iris" cx="44" cy="60" r="10"/><circle class="hb-logo__iris" cx="76" cy="60" r="10"/><circle class="hb-logo__pupille" cx="44" cy="60" r="4.5"/><circle class="hb-logo__pupille" cx="76" cy="60" r="4.5"/></g><path class="hb-logo__bec" d="M54 74 L66 74 L60 88 Z"/></svg>Administration</a>
-<div class="hb-onglets" role="tablist" aria-label="Administration">@ONGLETS@</div>
+<div class="hb-onglets" role="tablist" aria-label="Administration"></div>
 <span class="hb-barre__fin">@QUI@</span>
 </header>
-<main>
-
-<div class="volet" id="v-accueil" role="tabpanel" aria-labelledby="o-accueil" hidden>
-<div class="tete"><div><h1 class="t-titre">Bonjour</h1><p class="t-corps" id="resume" role="status">Lecture de l’état de Hibou…</p></div></div>
-<section class="hb-carte hb-carte--haute" id="a-traiter" aria-labelledby="t-traiter" hidden><h2 class="hb-carte__titre" id="t-traiter">À traiter</h2><ul class="hb-liste" id="points"></ul></section>
-<div class="colonnes">
-<section aria-labelledby="t-serveurs"><h2 class="t-intertitre" id="t-serveurs">Serveurs</h2><ul class="hb-liste" id="marche" aria-busy="true">@ATTENTE@</ul></section>
-<section aria-labelledby="t-cartes"><h2 class="t-intertitre" id="t-cartes">Cartes et modèles</h2><div class="jauges" id="memoire" aria-busy="true"><span class="hb-squelette"></span><span class="hb-squelette"></span></div><p class="note" id="charge"></p></section>
-<section aria-labelledby="t-sauvegardes"><h2 class="t-intertitre" id="t-sauvegardes">Sauvegardes</h2><ul class="hb-liste" id="sauvegardes" aria-busy="true">@ATTENTE@</ul></section>
-</div>
-<div class="colonnes deux">
-<section aria-labelledby="t-dernieres"><h2 class="t-intertitre" id="t-dernieres">Dernières demandes</h2><div class="hb-tableau__cadre"><table class="hb-tableau"><thead><tr><th scope="col">Demande</th><th scope="col">Quand</th><th scope="col">Par</th><th scope="col">État</th></tr></thead><tbody id="dernieres"></tbody></table></div></section>
-<section aria-labelledby="t-usage"><h2 class="t-intertitre" id="t-usage">Utilisation sur 7 jours</h2><div class="hb-barres" id="usage" style="padding-top: var(--espace-3)" aria-busy="true"><span class="hb-squelette"></span><span class="hb-squelette"></span></div><p class="note">Des nombres seulement, jamais de contenu.</p></section>
-</div>
-<div class="actions" style="margin: var(--espace-7) 0 0 calc(var(--espace-4) * -1)">
-<button class="hb-bouton hb-bouton--discret" data-ouvrir="ajout"><span class="hb-icone hb-icone--plus" aria-hidden="true"></span>Ajouter une personne</button>
-<button class="hb-bouton hb-bouton--discret" data-aller="serveurs"><span class="hb-icone hb-icone--bouclier" aria-hidden="true"></span>Lancer un diagnostic</button>
-<button class="hb-bouton hb-bouton--discret" data-aller="maintenance"><span class="hb-icone hb-icone--maintenance" aria-hidden="true"></span>Annoncer une maintenance</button>
-</div>
-</div>
-
-<div class="volet" id="v-personnes" role="tabpanel" aria-labelledby="o-personnes" hidden>
-<div class="tete"><div><h1 class="t-titre">Personnes</h1><p class="t-corps">Ouvre une personne pour changer ses équipes, sa priorité ou sa clé.</p></div>
-<button class="hb-bouton hb-bouton--principal" data-ouvrir="ajout"><span class="hb-icone hb-icone--plus" aria-hidden="true"></span>Ajouter</button></div>
-<section>
-<label class="hb-champ" style="max-width: 440px"><span class="hb-champ__libelle">Chercher une personne</span><input class="hb-champ__saisie" id="chercher" type="search" autocomplete="off"></label>
-<div class="hb-tableau__cadre" style="margin-top: var(--espace-5)"><table class="hb-tableau" id="cles" aria-busy="true"><thead><tr><th scope="col">Personne</th><th scope="col">Équipes</th><th scope="col">Clé</th></tr></thead><tbody><tr><td><span class="hb-squelette" style="width: 40%"></span></td><td><span class="hb-squelette" style="width: 40%"></span></td><td><span class="hb-squelette" style="width: 40%"></span></td></tr></tbody></table></div>
-<p id="cles-vide" class="hb-vide" hidden></p>
-</section>
-</div>
-
-<div class="volet" id="v-serveurs" role="tabpanel" aria-labelledby="o-serveurs" hidden>
-<div class="tete"><div><h1 class="t-titre">Serveurs</h1><p class="t-corps">Ils se mettent à jour l’un après l’autre, forge en dernier.</p></div>@TOUT@</div>
-<section><ul class="hb-liste">@SERVEURS@</ul></section>
-<div class="colonnes deux">
-<section><h2 class="t-intertitre">Contrôles</h2><ul class="hb-liste">@CONTROLES@</ul></section>
-<section><h2 class="t-intertitre">Espace disque</h2><div class="jauges" id="disque" aria-busy="true"><span class="hb-squelette"></span><span class="hb-squelette"></span></div></section>
-</div>
-<div class="colonnes deux">
-<section><h2 class="t-intertitre">Composants</h2>@COMPOSANTS@</section>
-<section><h2 class="t-intertitre">Secrets</h2><p class="note">Remplace les mots de passe internes de Hibou.</p>@SECRETS@</section>
-</div>
-<section><h2 class="t-intertitre">Une demande reste en attente ?</h2><p class="note">L’hôte Proxmox doit être activé une fois pour venir chercher les demandes.</p>
-<div class="hb-code hb-code--ligne"><code>hibou admin-web &lt;bundle&gt; activer</code><button class="hb-bouton hb-bouton--discret hb-bouton--petit" data-copier="hibou admin-web &lt;bundle&gt; activer">Copier</button></div></section>
-</div>
-
-<div class="volet" id="v-infra" role="tabpanel" aria-labelledby="o-infra" hidden>
-<div class="tete"><div><h1 class="t-titre">Infra</h1><p class="t-corps">Changements préparés par Hibou de nuit : relis la différence, puis applique ou refuse.</p></div></div>
-@CHANGEMENTS@
-</div>
-
-<div class="volet" id="v-maintenance" role="tabpanel" aria-labelledby="o-maintenance" hidden>
-<div class="tete"><div><h1 class="t-titre">Maintenance</h1><p class="t-corps">Un bandeau dans le chat et une notification à l’équipe.</p></div></div>
-<div class="colonnes deux">
-<section><h2 class="t-intertitre">Message</h2>@ANNONCER@<div class="actions">@RETIRER@</div></section>
-<section><h2 class="t-intertitre">Aperçu dans le chat</h2><div class="hb-bandeau"><span class="hb-bandeau__texte" id="apercu"></span></div></section>
-</div>
-</div>
-
-<div class="volet" id="v-demandes" role="tabpanel" aria-labelledby="o-demandes" hidden>
-<div class="tete"><div><h1 class="t-titre">Demandes</h1><p class="t-corps">Exécutées dans l’ordre par l’hôte Proxmox. Ouvre une demande pour lire son compte rendu.</p></div></div>
-<section id="demandes" aria-busy="true"><span class="hb-squelette" style="width: 40%"></span></section>
-<p class="note">Chaque demande est signée, vérifiée par l’hôte (liste fermée d’actions) et journalisée.</p>
-</div>
-</main>
-
-<dialog class="hb-panneau" id="ajout" aria-labelledby="t-ajout">
-<div class="hb-panneau__tete"><h2 class="hb-panneau__titre" id="t-ajout">Ajouter une personne</h2><button class="hb-bouton hb-bouton--discret hb-bouton--rond" data-fermer aria-label="Fermer"><span class="hb-icone hb-icone--fermer" aria-hidden="true"></span></button></div>
-@AJOUTER@
-<div class="hb-panneau__section"><h3 class="hb-liste__titre">Plusieurs personnes</h3>@IMPORTER@</div>
-</dialog>
-<dialog class="hb-panneau" id="fiche" aria-labelledby="t-fiche">
-<div class="hb-panneau__tete"><h2 class="hb-panneau__titre" id="t-fiche"></h2><button class="hb-bouton hb-bouton--discret hb-bouton--rond" data-fermer aria-label="Fermer"><span class="hb-icone hb-icone--fermer" aria-hidden="true"></span></button></div>
-<div class="compte">@FICHE@</div>
-<div class="hb-panneau__section"><h3 class="hb-liste__titre">Clé personnelle</h3><div class="hb-code hb-code--ligne" style="width: 100%; margin: 0"><code id="cle"></code><button class="hb-bouton hb-bouton--discret hb-bouton--petit" id="afficher">Afficher</button><button class="hb-bouton hb-bouton--discret hb-bouton--petit" id="copier">Copier</button></div>
-<p class="hb-champ__aide" style="margin: 0">Chaque affichage est noté au journal d’audit. <a class="hb-lien" id="poste">Dépôt poste-opencode</a></p><div class="compte">@NOUVELLE_CLE@</div></div>
-<div class="hb-panneau__section compte">@RETRAIT@</div>
-</dialog>
-<dialog class="hb-confirmation" id="confirmation" aria-labelledby="t-conf"><h2 class="hb-confirmation__titre" id="t-conf"></h2><p class="hb-confirmation__texte"></p>
-<div class="hb-confirmation__actions"><button class="hb-bouton" id="oui"></button><button class="hb-bouton hb-bouton--discret" data-fermer>Annuler</button></div></dialog>
-<div class="hb-notifications" id="notifications" popover="manual" aria-live="polite"></div>
-
-<script>
-const $ = (s, d = document) => d.querySelector(s), $$ = (s, d = document) => [...d.querySelectorAll(s)];
-const ROLES = @ROLES@, LIBELLES = @LIBELLES@, A_VALIDER = @A_VALIDER@, ENTETE = {headers: {'X-Hibou-Admin': '1'}};
-// textContent partout : aucun nom, message ou compte rendu n'est interprété comme du HTML.
-function el(nom, classe = '', ...dedans) { const e = document.createElement(nom); e.className = classe; e.append(...dedans.filter(x => x !== '' && x != null)); return e; }
-const icone = (n, c = '') => { const e = el('span', 'hb-icone hb-icone--' + n + c); e.setAttribute('aria-hidden', 'true'); return e; };
-const etat = (sorte, mot, ic) => el('span', 'hb-etat' + (sorte && ' hb-etat--' + sorte), ic ? icone(ic, ' hb-icone--sm') : el('span', 'hb-etat__point'), mot);
-const ligne = (titre, detail, fin, ic, err) => el('li', 'hb-liste__ligne' + (err ? ' hb-liste__ligne--erreur' : ''), ic && icone(ic), el('span', 'hb-liste__corps', el('span', 'hb-liste__titre', titre), el('span', 'hb-liste__detail', detail)), fin);
-const vide = (t, err) => el('p', 'hb-vide' + (err ? ' hb-vide--erreur' : ''), err && icone('alerte'), t);
-const bouton = (t, c, f) => { const b = el('button', 'hb-bouton' + c, t); b.onclick = f; return b; };
-const poser = (id, ...x) => { const z = $('#' + id); z.removeAttribute('aria-busy'); z.replaceChildren(...x); };
-const lire = async c => { const r = await fetch(c, ENTETE); if (!r.ok) throw new Error(r.status); return r.json(); };
-const quand = t => { const d = new Date(t * 1000), h = d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}), j = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
-  return j === 0 ? 'Aujourd’hui à ' + h : j === 1 ? 'Hier à ' + h : j < 31 ? 'Il y a ' + j + ' jours' : 'Le ' + d.toLocaleDateString('fr-FR'); };
-
-function notifier(texte, sorte, action) {
-  const n = el('div', 'hb-notification' + (sorte ? ' hb-notification--' + sorte : ''), icone(sorte === 'erreur' ? 'alerte' : sorte ? 'valider' : 'info'), el('span', 'hb-notification__texte', texte), action), z = $('#notifications');
-  if (sorte === 'erreur') { const f = bouton(icone('fermer', ' hb-icone--sm'), ' hb-bouton--discret hb-bouton--petit hb-bouton--rond', () => n.remove()); f.setAttribute('aria-label', 'Fermer'); n.append(f); }
-  z.append(n); z.hidePopover(); z.showPopover();   // au-dessus d'un panneau ouvert
-  if (sorte !== 'erreur') setTimeout(() => n.remove(), 5000);
-}
-
-// ── Onglets ──
-const ALIAS = {controles: 'serveurs', annonces: 'maintenance', nuit: 'infra'};   // adresses d'avant la 0.25.0
-function montrer(id) {
-  id = ALIAS[id] || id; if (!$('#v-' + id)) id = 'accueil';
-  $$('.volet').forEach(v => v.hidden = v.id !== 'v-' + id);
-  $$('[role=tab]').forEach(o => { const on = o.id === 'o-' + id; o.setAttribute('aria-selected', on); o.tabIndex = on ? 0 : -1; if (on) o.scrollIntoView({block: 'nearest', inline: 'nearest'}); });
-  history.replaceState(null, '', '#' + id); scrollTo(0, 0);
-}
-$$('[role=tab]').forEach((o, i, tous) => { o.onclick = () => montrer(o.id.slice(2)); o.onkeydown = e => {
-  const n = {ArrowRight: i + 1, ArrowLeft: i - 1 + tous.length, Home: 0, End: tous.length - 1}[e.key]; if (n === undefined) return; e.preventDefault(); const x = tous[n % tous.length]; montrer(x.id.slice(2)); x.focus(); }; });
-$$('[data-aller]').forEach(b => b.onclick = () => montrer(b.dataset.aller));
-$$('[data-ouvrir]').forEach(b => b.onclick = () => $('#' + b.dataset.ouvrir).showModal());
-$$('[data-fermer]').forEach(b => b.onclick = () => b.closest('dialog').close());
-$$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));   // clic sur le voile
-$$('[data-copier]').forEach(b => b.onclick = () => copier(b, async () => b.dataset.copier));
-addEventListener('hashchange', () => montrer(location.hash.slice(1)));
-async function copier(b, texte) { const t = b.textContent; try { await navigator.clipboard.writeText(await texte()); b.textContent = 'Copié'; } catch { b.textContent = 'Copie refusée'; } setTimeout(() => b.textContent = t, 2000); }
-
-// ── Demandes ──
-const ouverts = new Set(); let demandes = [], mesures;
-const ETATS = {'réussi': ['reussi', 'valider'], 'échec': ['erreur', 'fermer'], 'refusé': ['erreur', 'fermer'], 'en cours': ['actif'], 'en attente': ['']};
-const libelle = d => { const p = d.params || {}, x = p.id || p.role || p.liste || p.message; return (LIBELLES[d.action] || d.action || 'Demande illisible') + (x ? ' : ' + x : ''); };
-const etatDe = d => { const [s, i] = ETATS[d.statut] || ['']; return etat(s, d.statut || 'inconnu', i); };
-async function rafraichir() {
-  try { demandes = await lire('etat'); } catch { poser('demandes', vide('Demandes illisibles. Recharge la page.', true)); return; }
-  poser('demandes', ...demandes.map(d => {
-    const s = el('summary', '', el('span', 'hb-liste__corps', el('span', 'hb-liste__titre', libelle(d)), el('span', 'hb-liste__detail', quand(d.t || 0) + ', par ' + (d.qui || 'inconnu'))), etatDe(d));
-    const p = el('pre', '', d.compte_rendu || 'L’hôte Proxmox va venir chercher cette demande.'); p.tabIndex = 0;
-    const x = el('details', '', s, el('div', 'hb-code', p)); x.open = ouverts.has(d.id); x.ontoggle = () => x.open ? ouverts.add(d.id) : ouverts.delete(d.id); return x;
-  }));
-  if (!demandes.length) poser('demandes', vide('Aucune demande pour l’instant.'));
-  poser('dernieres', ...demandes.slice(0, 3).map(d => el('tr', '', ...[libelle(d), quand(d.t || 0), d.qui || 'inconnu', etatDe(d)].map(x => el('td', '', x)))));
-  $('#n-demandes').textContent = demandes.filter(d => d.statut === 'en attente' || d.statut === 'en cours').length || '';
-  resumer();
-}
-
-// ── Vue d'ensemble ──
-function jauge(nom, v) {
-  const e = v >= 90 ? 'critique' : v >= 80 ? 'surveiller' : '', t = Math.round(v) + ' %' + (e ? ', ' + (e === 'critique' ? 'critique' : 'à surveiller') : '');
-  const p = el('span', 'hb-jauge__part'), r = el('div', 'hb-jauge__rail', p); p.style.width = Math.min(v, 100) + '%';
-  r.setAttribute('role', 'meter'); r.setAttribute('aria-label', nom); r.setAttribute('aria-valuemin', 0); r.setAttribute('aria-valuemax', 100); r.setAttribute('aria-valuenow', Math.round(v)); r.setAttribute('aria-valuetext', t);
-  const j = el('div', 'hb-jauge', el('div', 'hb-jauge__tete', nom, el('span', 'hb-jauge__valeur', e && icone('alerte', ' hb-icone--sm'), t)), r); if (e) j.dataset.etat = e; return j;
-}
-const NOMBRES = ['Rien ne demande', 'Un point demande', 'Deux points demandent', 'Trois points demandent', 'Quatre points demandent', 'Cinq points demandent'];
-function resumer() {
-  const points = [], voir = (t, o) => bouton(t, ' hb-bouton--discret', () => montrer(o));
-  if (A_VALIDER.length) points.push(['infra', A_VALIDER.length > 1 ? A_VALIDER.length + ' changements à valider' : '1 changement à valider', A_VALIDER.join(', ') + '.', bouton('Relire', ' hb-bouton--principal', () => montrer('infra'))]);
-  for (const a of mesures?.alertes || []) { const l = el('a', 'hb-bouton hb-bouton--discret', 'Quoi faire'); l.href = 'https://docs.' + location.hostname.replace(/^accueil\./, '') + '/alertes/' + a.nom + '/'; points.push(['alerte', a.resume || a.nom, a.nom, l, true]); }
-  for (const d of demandes.filter(d => d.statut === 'échec' && Date.now() / 1000 - d.t < 86400)) points.push(['alerte', 'Une demande a échoué', libelle(d) + ', ' + quand(d.t).toLowerCase(), voir('Voir', 'demandes'), true]);
-  $('#a-traiter').hidden = !points.length; $('#points').replaceChildren(...points.map(([i, t, d, f, e]) => ligne(t, d, f, i, e)));
-  $('#resume').textContent = (NOMBRES[points.length] || points.length + ' points demandent') + ' ton attention.' + (mesures === undefined ? '' : mesures ? (points.length ? ' Le reste va bien.' : ' Tout va bien.') : ' Pas de mesures : la supervision est absente ou ne répond pas.');
-}
-async function mesurer() {
-  try { mesures = await lire('mesures'); } catch { mesures = null; }
-  const m = mesures, sans = () => vide('Pas de mesure.'), roles = Object.keys(ROLES), v = (n, k = '') => m?.[n]?.[k];
-  poser('marche', ...roles.map(r => ligne(r, ROLES[r], !m ? etat('', 'sans mesure') : v('marche', r) === 1 ? etat('reussi', 'en marche') : etat('erreur', 'ne répond plus', 'alerte'))));
-  $$('[data-serveur]').forEach(s => { const x = !m ? etat('', 'sans mesure') : v('marche', s.dataset.serveur) === 1 ? etat('reussi', 'en marche') : etat('erreur', 'ne répond plus', 'alerte'); x.dataset.serveur = s.dataset.serveur; s.replaceWith(x); });
-  const jauges = (n, noms) => { const l = roles.filter(r => v(n, r) !== undefined).map(r => jauge(noms[r] || r, v(n, r))); return l.length ? l : [sans()]; };
-  poser('memoire', ...jauges('memoire', {doc: 'doc : Hibou', dev: 'dev : Hibou · Code'})); poser('disque', ...jauges('disque', {}));
-  $('#charge').textContent = v('en_cours') === undefined ? '' : (v('en_cours') || 'Aucune') + (v('en_cours') > 1 ? ' réponses' : ' réponse') + ' en cours, ' + (v('en_attente') || 'personne') + ' en attente.';
-  const s = [['Copie de forge', v('sauvegarde', 'forgejo'), 26], ['Image des serveurs', v('sauvegarde', 'vzdump'), 26], ['Copie hors cluster', v('sauvegarde', 'hors-cluster'), 30], ['Essai de restauration', v('restauration'), 40 * 24]].filter(x => x[1]);
-  poser('sauvegardes', ...(s.length ? s.map(([n, t, h]) => ligne(n, quand(t), Date.now() / 1000 - t < h * 3600 ? etat('reussi', n.startsWith('Essai') ? 'réussi' : 'réussie', 'valider') : etat('erreur', 'en retard', 'alerte'))) : [sans()]));
-  const u = [['Chat, sur doc', v('reponses', 'doc'), 2], ['Hibou · Code, sur dev', v('reponses', 'dev'), 1]].filter(x => x[1] !== undefined), max = Math.max(1, ...u.map(x => x[1]));
-  poser('usage', ...(u.length ? u.map(([n, k, serie]) => { const t = el('span', 'hb-barres__trait'), d = el('div', '', el('div', 'hb-barres__tete', n, el('span', 'hb-barres__valeur', Math.round(k) + ' réponses')), t); d.dataset.serie = serie; t.style.width = 100 * k / max + '%'; return d; }) : [sans()]));
-  resumer();
-}
-
-// ── Personnes ──
-let personnes = [];
-async function lesCles() {
-  try { personnes = await lire('cles'); } catch { $('#cles tbody').replaceChildren(); $('#cles-vide').hidden = false; $('#cles-vide').replaceWith(Object.assign(vide('Liste illisible. Recharge la page.', true), {id: 'cles-vide'})); return; }
-  $('#cles').removeAttribute('aria-busy');
-  $('#cles tbody').replaceChildren(...personnes.map(p => { const b = bouton(p.nom, '', () => fiche(p)); b.className = 'hb-tableau__ouvrir'; return el('tr', '', el('td', '', b), el('td', '', p.equipes.replace(',', ' et ')), el('td', '', el('code', '', '••••' + p.fin))); }));
-  filtrer();
-}
-function filtrer() {
-  const q = $('#chercher').value.trim().toLowerCase(); let n = 0;
-  $$('#cles tbody tr').forEach(tr => { tr.hidden = !tr.textContent.toLowerCase().includes(q); n += !tr.hidden; });
-  const z = $('#cles-vide'); z.hidden = n > 0; z.textContent = personnes.length ? 'Personne ne porte ce nom.' : 'Personne pour l’instant. Ajoute une première personne.';
-}
-$('#chercher').oninput = filtrer;
-function fiche(p) {
-  const f = $('#fiche'), masquee = '••••••••' + p.fin, voir = async () => (await lire('cle?nom=' + encodeURIComponent(p.nom))).cle, compte = !p.nom.startsWith('(');
-  $('#t-fiche').textContent = p.nom; $$('input[name=id]', f).forEach(i => i.value = p.nom); $$('.compte', f).forEach(c => c.hidden = !compte);
-  const e = $('select[name=equipes]', f); e.value = p.equipes; if (e.selectedIndex < 0) e.selectedIndex = 0;
-  $('#cle').textContent = masquee; $('#afficher').textContent = 'Afficher';
-  $('#afficher').onclick = async () => { const on = $('#afficher').textContent === 'Afficher'; try { $('#cle').textContent = on ? await voir() : masquee; $('#afficher').textContent = on ? 'Masquer' : 'Afficher'; } catch { notifier('Clé illisible. Recharge la page.', 'erreur'); } };
-  $('#copier').onclick = () => copier($('#copier'), voir);
-  const l = $('#poste'); l.hidden = !compte || !p.equipes.includes('dev'); l.href = 'https://forge.' + location.hostname.replace(/^accueil\./, '') + '/' + p.nom + '/poste-opencode';
-  f.showModal();
-}
-$('#fiche').addEventListener('close', () => $('#cle').textContent = '');   // une clé affichée ne reste pas dans la page
-
-// ── Envoi d'une demande ──
-$$('form').forEach(f => f.addEventListener('submit', ev => {
-  ev.preventDefault(); const p = Object.fromEntries([...new FormData(f)].filter(([, v]) => v)), b = $('button', f), nom = f.dataset.libelle + (p.id && f.closest('#fiche') ? ' : ' + p.id : '');
-  if (!f.dataset.question) return envoyer(f, p, b, nom);
-  const c = $('#confirmation'), oui = $('#oui'), danger = b.classList.contains('hb-bouton--danger');
-  $('#t-conf').textContent = nom; $('.hb-confirmation__texte').textContent = f.dataset.question; oui.textContent = b.textContent; oui.className = 'hb-bouton ' + (danger ? 'hb-bouton--danger' : 'hb-bouton--principal');
-  oui.onclick = async () => { oui.ariaBusy = 'true'; oui.textContent = 'En cours…'; await envoyer(f, p, b, nom); oui.ariaBusy = null; c.close(); };
-  c.showModal(); if (danger) $('[data-fermer]', c).focus();
-}));
-async function envoyer(f, params, b, nom) {
-  b.disabled = true;
-  try {
-    const r = await fetch('demande', {method: 'POST', headers: {'Content-Type': 'application/json', ...ENTETE.headers}, body: JSON.stringify({action: f.dataset.action, params})}), t = await r.json();
-    if (!r.ok) return notifier('Demande refusée : ' + t.erreur, 'erreur');
-    $$('.hb-panneau[open]').forEach(d => d.close()); if (f.closest('#ajout')) f.reset();
-    ouverts.add(t.id); notifier(nom + ' : demande envoyée.', '', bouton('Voir', ' hb-bouton--discret hb-bouton--petit', () => montrer('demandes'))); rafraichir();
-  } catch { notifier('Demande non envoyée : forge ne répond pas. Réessaie dans une minute.', 'erreur'); }
-  finally { b.disabled = false; }
-}
-const message = $('#v-maintenance textarea'), apercu = () => $('#apercu').textContent = message.value || 'Écris le message : il s’affichera ici.';
-message.oninput = apercu; apercu();
-montrer(location.hash.slice(1)); lesCles(); rafraichir(); mesurer(); setInterval(rafraichir, 5000); setInterval(mesurer, 60000);
-</script>
+<main id="volet" role="tabpanel"><span class="hb-squelette" style="width: 40%"></span></main>
+<dialog class="hb-panneau" id="pan" aria-labelledby="t-pan"></dialog>
+<dialog class="hb-confirmation" id="conf" aria-labelledby="t-conf"></dialog>
+<div class="hb-notifications" id="notes" popover="manual" aria-live="polite"></div>
+<script>{
+const i=(n,c="")=>`<span class="hb-icone hb-icone--${n}${c}" aria-hidden="true"></span>`,$=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const T=[["accueil","Vue d’ensemble","accueil"],["personnes","Personnes","personnes"],["serveurs","Serveurs","serveur"],["nuit","Infra","infra"],["maintenance","Maintenance","maintenance"],["demandes","Demandes","historique"]];
+const H={"X-Hibou-Admin":"1"};let D=null,cur="accueil";
+const LIB={"comptes-ajouter":"Ajouter une personne","comptes-importer":"Ajouter plusieurs personnes","comptes-equipes":"Changer les équipes","comptes-priorite":"Changer la priorité","comptes-nouvelle-cle":"Nouvelle clé","comptes-retirer":"Retirer une personne","composants":"Composants installés","mettre-a-jour":"Mettre à jour","mettre-a-jour-programmee":"Mise à jour programmée","diagnostic":"Diagnostic","essai":"Essai de bout en bout","bench":"Mesure des performances","renouveler-secrets":"Renouveler les secrets","maintenance-annoncer":"Afficher le bandeau de maintenance","maintenance-retirer":"Retirer le bandeau","nuit-appliquer":"Appliquer un changement","nuit-refuser":"Refuser un changement","nuit-annuler":"Revenir en arrière","nuit-arreter":"Arrêt d’urgence de Hibou · Infra","nuit-reprendre":"Reprendre Hibou · Infra","nuit-autonomie":"Changer les règles d’autonomie"};
+const depuis=t=>{if(!t)return null;const s=D.maintenant-t;if(s<0)return"dans "+duree(-s);return s<90?"à l’instant":"il y a "+duree(s)};
+const duree=s=>s<3600?Math.round(s/60)+" min":s<86400?Math.round(s/3600)+" h":Math.round(s/86400)+" jour"+(s>=172800?"s":"");
+const quand=t=>new Date(t*1000).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"});
+const iso=t=>t?depuis(Date.parse(t)/1000|0):null;
+const pl=(n,m)=>n+" "+m+(n>1?"s":"");
+const E={ok:["reussi","valider"],ko:["erreur","fermer"],a:["veille",""],v:["erreur","alerte"],"":["",""]};
+// état : toujours un mot, avec une icône ou un point ; la couleur ne porte jamais seule le sens
+const etat=(k,t)=>{const [s,ic]=E[k||""];return `<span class="hb-etat${s&&" hb-etat--"+s}">${ic?i(ic," hb-icone--sm"):'<span class="hb-etat__point"></span>'}${esc(t)}</span>`};
+const jauge=(n,v,t)=>{const s=v==null?"":v>=90?"critique":v>79?"surveiller":"",x=v==null?"inconnu":t+(s?s==="critique"?", critique":", à surveiller":"");
+ return `<div class="hb-jauge"${s&&` data-etat="${s}"`}><div class="hb-jauge__tete"><span>${esc(n)}</span><span class="hb-jauge__valeur">${s&&i("alerte"," hb-icone--sm")}${esc(x)}</span></div><div class="hb-jauge__rail"${v==null?"":` role="meter" aria-label="${esc(n)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v}" aria-valuetext="${esc(x)}"`}><span class="hb-jauge__part" style="width:${v??0}%"></span></div></div>`};
+const barre=(n,v,t,k)=>`<div data-serie="${k}"><div class="hb-barres__tete"><span>${esc(n)}</span><span class="hb-barres__valeur">${esc(t)}</span></div><span class="hb-barres__trait" style="width:${v}%"></span></div>`;
+const cl={réussi:"ok",échec:"ko",refusé:"ko","en attente":"a","en cours":"a",programmée:"a",annulée:""};
+const C={p:" hb-bouton--principal",r:" hb-bouton--danger",d:" hb-bouton--discret"};
+const b=(t,a,c="",ico="")=>`<button class="hb-bouton${C[c]||""}" data-a="${a}">${ico&&i(ico)}${t}</button>`;
+// bouton de demande : action, paramètres (JSON), question de confirmation (vide : sans confirmation)
+const dem=(t,act,par={},c="",ico="",q="")=>`<button class="hb-bouton${C[c]||""}" data-d="${act}" data-par='${esc(JSON.stringify(par))}' data-q="${esc(q)}" data-t="${esc(t)}">${ico&&i(ico)}${t}</button>`;
+const li=(t,d,fin="",ic="",err=false)=>`<li class="hb-liste__ligne${err?" hb-liste__ligne--erreur":""}">${ic&&i(ic)}<div class="hb-liste__corps"><span class="hb-liste__titre">${t}</span><span class="hb-liste__detail">${d}</span></div>${fin}</li>`;
+const vide=(t,n="p")=>`<${n} class="hb-vide">${t}</${n}>`;
+const alerte=t=>`<div class="hb-bandeau hb-bandeau--erreur">${i("alerte")}<span class="hb-bandeau__texte">${t}</span></div>`;
+const code=t=>`<div class="hb-code"><pre tabindex="0">${t}</pre></div>`;
+const diff=t=>code(String(t??"").split("\n").map(l=>`<span class="${l[0]==="+"?"plus":l[0]==="-"?"moins":""}">${esc(l)}</span>`).join("\n"));
+const absente=p=>String(p.difference||"").includes("n'existe pas dans la configuration lue")?alerte("Interface absente de la configuration lue : vérifie le nom avant d’appliquer."):"";
+const tete=(t,p,x="")=>`<div class="tete"><div><h1 class="t-titre">${t}</h1><p class="t-corps">${p}</p></div>${x}</div>`;
+const sec=(t,x,fin="")=>`<section><div class="titre"><h2 class="t-intertitre">${t}</h2>${fin}</div>${x}</section>`;
+const champ=(t,s,aide="")=>`<label class="hb-champ"><span class="hb-champ__libelle">${t}</span>${s}${aide&&`<span class="hb-champ__aide">${aide}</span>`}</label>`;
+const ROLE={forge:"Dépôts, comptes et accès",doc:"Chat, documents et images",dev:"Hibou · Code"};
+const marche=s=>s.en_marche==null?etat("","inconnu"):s.en_marche?etat("ok","en marche"):etat("v","arrêté");
+const libd=d=>(LIB[d.action]||d.action||"(demande illisible)")+(d.params&&(d.params.role||d.params.id)?" : "+(d.params.role||d.params.id):"");
+const dl=n=>D.demandes.slice(0,n).map(d=>li(esc(libd(d)),d.t?quand(d.t):"",etat(cl[d.statut],d.statut))).join("")||vide("Aucune demande pour l’instant.","li");
+const attente=()=>{const ab=!D.hote_vu||D.maintenant-D.hote_vu>180,v=D.demandes.some(d=>d.statut==="en attente"&&D.maintenant-d.t>60);return ab&&v?alerte(`Des demandes restent en attente : ${D.hote_vu?"l’hôte Proxmox n’est pas passé depuis "+duree(D.maintenant-D.hote_vu):"aucun hôte Proxmox ne vient les chercher"}. Sur l’hôte : <code>hibou admin-web activer</code>`):""};
+const V={
+accueil:()=>{const tr=[],np=D.propositions.length,ech=D.demandes.filter(d=>d.statut==="échec"&&D.maintenant-(d.fin||d.t)<86400),S=D.sauvegardes;
+ if(np)tr.push(li(pl(np,"changement")+" à valider","Préparé"+(np>1?"s":"")+" par Hibou · Infra",b("Relire","nuit","p"),"infra"));
+ if(ech.length)tr.push(li(pl(ech.length,"demande")+" en échec depuis hier",esc(libd(ech[0])),b("Voir","demandes","d"),"alerte",true));
+ if(S.forge&&D.maintenant-S.forge>129600)tr.push(li("Sauvegarde de forge en retard","Dernière réussie "+depuis(S.forge),b("Voir","serveurs","d"),"alerte",true));
+ D.disques.filter(x=>x.pourcent>85).forEach(x=>tr.push(li(`Disque de ${x.role} à ${x.pourcent} %`,"À libérer ou agrandir",b("Voir","serveurs","d"),"disque",true)));
+ if(D.controles&&D.controles.echec)tr.push(li(pl(D.controles.echec,"contrôle")+" en échec","Au dernier diagnostic",b("Voir","demandes","d"),"bouclier",true));
+ const sv=[["Dernière sauvegarde de forge",S.forge,93600,false],["Copie hors cluster",S.hors_cluster,93600,S.hors_cluster_echec],["Essai de restauration",S.restauration,3456000,S.restauration_echec]];
+ const u=D.usage,mx=u?Math.max(1,...Object.values(u)):1;
+ return tete("Bonjour",tr.length?"Ce qui demande ton attention, puis l’état de Hibou.":"Rien ne demande ton attention.")+attente()+(tr.length?`<section class="hb-carte hb-carte--haute"><h2 class="hb-carte__titre">À traiter</h2><ul class="hb-liste">${tr.join("")}</ul></section>`:"")
++`<div class="colonnes">${sec("Serveurs",`<ul class="hb-liste">${D.serveurs.map(s=>li(s.role,ROLE[s.role],marche(s))).join("")}</ul>`)}
+${sec("Cartes et modèles",`<div class="jauges">${D.cartes.map(c=>jauge(c.role+(c.role==="dev"?" : Hibou · Code":" : Hibou"),c.pourcent,c.charge===false&&c.pourcent<5?"modèle en veille":c.pourcent+" % de mémoire")).join("")}</div><p class="note">${D.llm_en_cours==null?"Réponses en cours : inconnu.":pl(D.llm_en_cours,"réponse")+" en cours, "+D.llm_en_attente+" en attente."}</p>`)}
+${sec("Sauvegardes",`<ul class="hb-liste">${sv.map(x=>li(x[0],x[3]?"dernier essai "+(x[0]==="Copie hors cluster"?"de reprise ":"")+"en échec":x[1]?quand(x[1]):"jamais vue",x[3]?etat("ko","échec"):x[1]?etat(D.maintenant-x[1]>x[2]?"v":"ok",depuis(x[1])+(D.maintenant-x[1]>x[2]?", en retard":"")):etat("","inconnu"))).join("")}</ul>`)}</div>
+<div class="colonnes deux">${sec("Dernières demandes",`<ul class="hb-liste">${dl(3)}</ul>`)}
+${sec("Utilisation sur 7 jours",(u?`<div class="hb-barres jauges">${Object.entries(u).map(([k,v],n)=>barre(k,Math.round(100*v/mx),pl(v,"requête"),n+1)).join("")}</div>`:vide("Inconnu : mesure absente."))+'<p class="note">Requêtes aux modèles. Des nombres seulement, jamais de contenu.</p>')}</div>
+<div class="actions raccourcis">${b("Ajouter une personne","ajout","d","plus")}${dem("Lancer un diagnostic","diagnostic",{},"d","bouclier")}${b("Annoncer une maintenance","maintenance","d","maintenance")}</div>`},
+personnes:()=>tete("Personnes","Ouvre une personne pour changer ses équipes, sa priorité ou sa clé.",b("Ajouter","ajout","p","plus"))+`<section>${champ("Chercher une personne",'<input class="hb-champ__saisie" id="q" type="search" autocomplete="off">')}
+<div class="hb-tableau__cadre"><table class="hb-tableau"><thead><tr><th scope="col">Personne</th><th scope="col">Équipes</th><th scope="col">Dernière activité</th><th scope="col" class="m">Clé</th></tr></thead><tbody>${D.personnes.map((p,k)=>`<tr data-p="${k}"><td><button class="hb-tableau__ouvrir">${esc(p.nom)}</button></td><td>${esc(p.equipes)}</td><td>${p.activite?esc(iso(p.activite[0]))+", "+esc(p.activite[1]):"jamais vue"}</td><td class="m"><code>••••${esc(p.fin)}</code></td></tr>`).join("")}</tbody></table></div>${D.personnes.length?"":vide("Personne pour l’instant. Ajoute une première personne.")}<p class="note">Dernière activité : date et outil seulement, jamais le contenu des échanges.</p></section>`,
+serveurs:()=>{const prog=D.demandes.filter(d=>d.statut==="programmée");
+ return tete("Serveurs",D.version?"Bundle de forge : version "+esc(D.version)+".":"Version du bundle : inconnue.",dem("Tout mettre à jour","mettre-a-jour",{role:"tout"},"p","rafraichir","Les serveurs se mettent à jour l’un après l’autre, avec le bandeau de maintenance. En cas d’échec, retour automatique à la version précédente."))+attente()
++`<section><ul class="hb-liste">${D.serveurs.map(s=>li(s.role,ROLE[s.role]+". Version "+esc(s.version||"inconnue"),marche(s)+dem("Mettre à jour","mettre-a-jour",{role:s.role},"d","","Le service sera coupé pendant la mise à jour."))).join("")}</ul></section>
+<div class="colonnes deux">${sec("Contrôles",`<p class="note">Dernier diagnostic : ${D.controles?`${pl(D.controles.ok,"réussi")}, ${pl(D.controles.attention,"point")} d’attention, ${pl(D.controles.echec,"échec")}`:"inconnu"}.</p><ul class="hb-liste">${[["Diagnostic","Vérifie tous les services","bouclier","diagnostic",{},""],["Essai de bout en bout","Pose de vraies questions à Hibou","valider","essai",{},""],["Mesure des performances","Charge les cartes pendant le test","eclair","bench",{confirmer:"oui"},"Les réponses seront plus lentes pendant la mesure."]].map(c=>li(c[0],c[1],dem("Lancer",c[3],c[4],"","",c[5]),c[2])).join("")}</ul>`)}
+${sec("Espace disque",`<div class="jauges">${D.disques.map(x=>jauge(x.role,x.pourcent,x.pourcent+" %")).join("")}</div>`)}</div>
+<div class="colonnes deux">${sec("Programmer la mise à jour",`<p class="note">Tout Hibou, sans personne devant l’écran. Annulable avant le départ.</p>${prog.length?`<ul class="hb-liste">${prog.map(d=>li(esc(libd(d)),quand(d.params.quand),`<button class="hb-bouton hb-bouton--danger" data-annuler="${esc(d.id)}">Annuler</button>`,"historique")).join("")}</ul>`:""}
+<div class="formulaire">${champ("Quand",`<select class="hb-champ__saisie" id="pq">${heures().map(h=>`<option value="${h[0]}">${h[1]}</option>`).join("")}</select>`)}<label class="hb-case"><input type="checkbox" id="pp" checked>Prévenir l’équipe dans le chat</label><button class="hb-bouton" data-prog>Programmer</button></div>`)}
+${sec("Composants",`<div class="cases" id="comp">${D.composants.map(c=>`<label class="hb-case"><input type="checkbox" value="${esc(c.id)}"${D.composants_actifs.includes(c.id)?" checked":""}>${esc(c.libelle.split(" : ")[0].split(" (")[0])}</label>`).join("")||vide("Inconnus.")}</div><div class="actions"><button class="hb-bouton" data-comp>Appliquer</button></div>`)}</div>
+<div class="colonnes deux">${sec("Secrets",`<p class="note">Remplace les mots de passe internes de Hibou.</p>${dem("Renouveler les secrets","renouveler-secrets",{},"r","","Les services redémarrent pendant l’opération.")}`)}
+${sec("Une demande reste en attente ?",`<p class="note">L’hôte Proxmox doit être activé une fois pour venir chercher les demandes.</p><div class="hb-code hb-code--ligne"><code>hibou admin-web activer</code><button class="hb-bouton hb-bouton--discret hb-bouton--petit" data-copie="hibou admin-web activer">Copier</button></div>`)}</div>`},
+nuit:()=>tete("Hibou · Infra",D.arret?"À l’arrêt : plus aucune lecture ni action la nuit.":"Relis la différence, puis applique ou refuse.",D.arret?dem("Reprendre","nuit-reprendre",{},"p"):dem("Arrêt d’urgence","nuit-arreter",{},"r","arreter","Hibou · Infra s’arrête tout de suite, jusqu’à ce que tu le relances."))
++sec("À valider",D.propositions.map((p,k)=>`<div class="prop"><h3 class="hb-liste__titre">${esc(p.libelle)} sur ${esc(p.equipement)}</h3><p class="note">Ticket #${esc(p.ticket)}, risque ${esc(p.risque)}, <code>${esc(p.id)}</code></p>${diff(p.difference)}${absente(p)}<details><summary>Retour en arrière prévu</summary>${code(esc((p.retour||[]).join("\n")))}</details><div class="actions">${dem("Appliquer","nuit-appliquer",{id:p.id},k||D.arret?"":"p","","« "+p.libelle+" » sera envoyé à "+p.equipement+".")}${dem("Refuser","nuit-refuser",{id:p.id},"r")}</div></div>`).join("")||vide("Rien à valider."),`<span class="hb-compte">${D.propositions.length||""}</span>`)
++sec("Appliqués seuls",D.appliques.map(p=>`<div class="prop"><h3 class="hb-liste__titre">${esc(p.libelle)} sur ${esc(p.equipement)}</h3><p class="note">Ticket #${esc(p.ticket)}, risque ${esc(p.risque)}, ${esc(p.resultat||"")}</p>${diff(p.difference)}<div class="actions">${dem("Revenir en arrière","nuit-annuler",{id:p.id},"r","","Le retour en arrière prévu sera envoyé à "+p.equipement+".")}</div></div>`).join("")||vide("Rien n’a été appliqué seul."),'<span class="hb-note">7 derniers jours</span>')
++sec("Ce qu’il peut faire seul",`<p class="note">Pour chaque action : l’appliquer la nuit, ou attendre ton accord. Les règles par équipement du dépôt hibou-nuit restent.</p>${D.erreur_regles?alerte(esc(D.erreur_regles)):""}<ul class="hb-liste" id="regles">${D.regles.map(a=>li(esc(a.libelle),"risque "+esc(a.risque)+(a.seul_interdit?" : attend toujours ton accord, jamais appliqué seul par une règle générale":""),`<select class="hb-champ__saisie" data-act="${esc(a.action)}" aria-label="${esc(a.libelle)}"${a.mode==null?" disabled":""}>${a.mode==null?"<option>inconnu</option>":""}<option value="attendre"${a.mode==="attendre"?" selected":""}>Attendre mon accord</option><option value="seul"${a.mode==="seul"&&!a.seul_interdit?" selected":""}${a.seul_interdit?" disabled":""}>Seul${a.seul_interdit?" (interdit : risque élevé)":""}</option></select>`)).join("")}</ul><div class="actions"><button class="hb-bouton" data-regles>Enregistrer les règles</button></div>`),
+maintenance:()=>tete("Maintenance","Un bandeau dans le chat et une notification à l’équipe.")+`<div class="colonnes deux">${sec("Message",`<div class="formulaire">${champ("Ce que l’équipe doit savoir",'<textarea class="hb-champ__saisie" id="msg" rows="4" maxlength="300">Ce soir de 20 h à 21 h : mise à jour de Hibou. Le chat sera coupé quelques minutes.</textarea>')}</div><div class="actions"><button class="hb-bouton hb-bouton--principal" data-band>Afficher le bandeau</button>${dem("Retirer le bandeau","maintenance-retirer",{},"d")}</div>`)}${sec("Aperçu dans le chat",'<div class="hb-bandeau"><span class="hb-bandeau__texte" id="ap"></span></div>')}</div>`,
+demandes:()=>tete("Demandes","Exécutées dans l’ordre par l’hôte Proxmox. Ouvre une demande pour lire son compte rendu.")+attente()+`<section id="demandes">${D.demandes.map((d,k)=>`<details data-id="${esc(d.id)}"${k?"":" open"}><summary><div class="hb-liste__corps"><span class="hb-liste__titre">${esc(libd(d))}</span><span class="hb-liste__detail">${d.t?quand(d.t):""}, par ${esc(d.qui)}${d.statut==="programmée"?", départ "+quand(d.params.quand):""}</span></div>${etat(cl[d.statut],d.statut)}</summary>${d.statut==="programmée"?`<div class="actions"><button class="hb-bouton hb-bouton--danger" data-annuler="${esc(d.id)}">Annuler</button></div>`:""}${code(esc(d.compte_rendu||(d.statut==="en attente"?"L’hôte Proxmox va venir chercher cette demande.":"Pas encore de compte rendu.")))}</details>`).join("")||vide("Aucune demande pour l’instant.")}</section>`
++sec("Journal des accès",`<p class="note">Qui a fait quoi, sans aucun contenu d’échange.</p><ul class="hb-liste">${D.acces.map(x=>li(esc(x.qui)+" : "+esc(x.quoi),esc(iso(x.t)||""))).join("")||vide("Journal vide ou illisible.","li")}</ul>`)
+};
+function heures(){const o=[],n=new Date(),f=(d,h)=>{const x=new Date(d);x.setHours(h,0,0,0);return x};
+ const c=[[f(n,22),"Ce soir à 22 h"],[f(+n+864e5,22),"Demain à 22 h"]];const s=new Date(n);s.setDate(n.getDate()+((6-n.getDay()+7)%7||7));c.push([f(s,8),"Samedi à 8 h"]);
+ return c.filter(x=>x[0]-n>3e5).map(x=>[Math.floor(x[0]/1000),x[1]+" ("+x[0].toLocaleDateString("fr-FR")+")"])}
+const aller=(n,haut)=>{n={infra:"nuit",controles:"serveurs",annonces:"maintenance"}[n]||n;if(!V[n])n="accueil";const meme=n===cur&&$("main>.tete"),ouverts=meme?[...document.querySelectorAll("details[data-id]")].map(x=>[x.dataset.id,x.open]):[];cur=n;
+ const att=D.demandes.filter(d=>d.statut==="en attente"||d.statut==="en cours").length,foc=document.activeElement?.role==="tab";
+ $(".hb-onglets").innerHTML=T.map(t=>`<button class="hb-onglets__onglet" role="tab" id="o-${t[0]}" aria-controls="volet" data-a="${t[0]}" aria-selected="${t[0]===n}" tabindex="${t[0]===n?0:-1}">${i(t[2]," hb-icone--sm")}${t[1]}<span class="hb-compte">${t[0]==="nuit"&&D.propositions.length?D.propositions.length:t[0]==="demandes"&&att?att:""}</span></button>`).join("");
+ const o=$("#o-"+n);o.scrollIntoView({block:"nearest",inline:"nearest"});if(foc)o.focus();
+ $("main").setAttribute("aria-labelledby","o-"+n);$("main").innerHTML=V[n]();ouverts.forEach(([k,v])=>{const x=document.querySelector(`details[data-id="${CSS.escape(k)}"]`);if(x)x.open=v});
+ if(n==="maintenance")$("#ap").textContent=$("#msg").value;history.replaceState(null,"","#"+n);if(haut)scrollTo(0,0)};
+$(".hb-onglets").addEventListener("keydown",e=>{const l=T.map(t=>t[0]),k=l.indexOf(cur),n={ArrowRight:k+1,ArrowLeft:k-1+l.length,Home:0,End:l.length-1}[e.key];if(n===undefined)return;e.preventDefault();aller(l[n%l.length],true);$("#o-"+cur).focus()});
+// au-dessus d'un panneau ouvert (popover) ; une erreur reste jusqu'à ce qu'on la ferme
+const mot=(t,err)=>{const z=$("#notes"),n=document.createElement("div");n.className="hb-notification"+(err?" hb-notification--erreur":"");n.innerHTML=i(err?"alerte":"info")+`<span class="hb-notification__texte">${esc(t)}</span>`+(err?`<button class="hb-bouton hb-bouton--discret hb-bouton--petit hb-bouton--rond" data-note aria-label="Fermer">${i("fermer"," hb-icone--sm")}</button>`:"");z.append(n);z.hidePopover();z.showPopover();if(!err)setTimeout(()=>n.remove(),5000)};
+const fermer=`<button class="hb-bouton hb-bouton--discret hb-bouton--rond" data-f aria-label="Fermer">${i("fermer")}</button>`;
+const haut=t=>`<div class="hb-panneau__tete"><h2 class="hb-panneau__titre" id="t-pan">${t}</h2>${fermer}</div>`,EQ=[["doc","Doc"],["dev","Dev"],["doc,dev","Doc et dev"]];
+const fiche=k=>{const p=D.personnes[k],compte=/^[a-z][a-z0-9-]{1,30}$/.test(p.nom);$("#pan").innerHTML=haut(esc(p.nom))+`<p class="note">Dernière activité : ${p.activite?esc(iso(p.activite[0]))+", "+esc(p.activite[1]):"jamais vue"}</p>
+${compte?`<div class="formulaire">${champ("Équipes",`<select class="hb-champ__saisie" id="fe">${EQ.map(e=>`<option value="${e[0]}"${p.equipes.startsWith(e[0])&&(e[0]!=="doc"||!p.equipes.includes("dev"))?" selected":""}>${e[1]}</option>`).join("")}</select>`)}<button class="hb-bouton" data-eq="${esc(p.nom)}">Changer les équipes</button>
+${champ("Priorité",'<input class="hb-champ__saisie" id="fr" type="number" min="0" value="10">',"0 passe en premier.")}<button class="hb-bouton" data-rg="${esc(p.nom)}">Changer la priorité</button></div>`:""}
+<div class="hb-panneau__section"><h3 class="hb-liste__titre">Clé personnelle</h3><div class="hb-code hb-code--ligne cle"><code id="k">••••••••${esc(p.fin)}</code><button class="hb-bouton hb-bouton--discret hb-bouton--petit" data-voir="${esc(p.nom)}" data-fin="${esc(p.fin)}">Afficher</button><button class="hb-bouton hb-bouton--discret hb-bouton--petit" data-cop="${esc(p.nom)}">Copier</button></div><span class="hb-champ__aide">Chaque affichage est noté au journal.</span>
+${compte?dem("Nouvelle clé","comptes-nouvelle-cle",{id:p.nom},"","","L’ancienne clé cessera de marcher sur ses postes ; ses tunnels « piloter le poste » sont coupés."):""}</div>${compte?`<div class="hb-panneau__section">${dem("Retirer cette personne","comptes-retirer",{id:p.nom},"r","","Son accès, sa clé et ses clés de poste seront supprimés. Ses dépôts restent.")}</div>`:""}`;$("#pan").showModal()};
+const ajout=()=>{$("#pan").innerHTML=haut("Ajouter une personne")+`<div class="formulaire">${champ("Identifiant",'<input class="hb-champ__saisie" id="ai" placeholder="alice" autocomplete="off">',"En minuscules, sans accent : lettres, chiffres, tirets.")}${champ("Courriel",'<input class="hb-champ__saisie" id="ac" type="email" placeholder="alice@exemple.fr">')}${champ("Équipes",`<select class="hb-champ__saisie" id="ae">${EQ.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join("")}</select>`)}${champ("Mot de passe initial",'<input class="hb-champ__saisie" id="am" type="password" autocomplete="new-password">',"8 caractères au moins.")}<button class="hb-bouton hb-bouton--principal" data-ajout>Ajouter</button></div>
+<div class="hb-panneau__section"><h3 class="hb-liste__titre">Plusieurs personnes</h3>${champ("Une ligne par personne",'<textarea class="hb-champ__saisie" id="acsv" rows="4" placeholder="identifiant;courriel;doc|dev|doc,dev[;mot de passe]"></textarea>')}<button class="hb-bouton" data-import>Importer</button></div>`;$("#pan").showModal()};
+async function envoyer(action,params,extra={}){const r=await fetch("demande",{method:"POST",headers:{...H,"Content-Type":"application/json"},body:JSON.stringify({action,params,...extra})});const t=await r.json();
+ if(!r.ok){mot("Refusé : "+t.erreur,true);return false}if($("#pan").open)$("#pan").close();mot("Demande envoyée : l’hôte Proxmox va la chercher");await charger();return true}
+function confirmer(titre,q,ok,danger){$("#conf").innerHTML=`<h2 class="hb-confirmation__titre" id="t-conf">${esc(titre)}</h2><p class="hb-confirmation__texte">${esc(q)}</p><div class="hb-confirmation__actions"><button class="hb-bouton${danger?C.r:C.p}" data-ok>Confirmer</button><button class="hb-bouton hb-bouton--discret" data-f>Annuler</button></div>`;$("#conf")._ok=ok;$("#conf").showModal();if(danger)$("#conf [data-f]").focus()}
+const voirCle=async n=>(await (await fetch("cle?nom="+encodeURIComponent(n),{headers:H})).json()).cle;
+document.addEventListener("click",async e=>{if(e.target.matches("dialog"))return e.target.close();const x=e.target.closest("button,tr[data-p]");if(!x)return;const d=x.dataset;
+ if(x.matches("tr[data-p]")||x.closest("tr[data-p]"))return fiche(+x.closest("tr[data-p]").dataset.p);
+ if("note"in d)return x.parentNode.remove();
+ if("f"in d)return x.closest("dialog").close();
+ if("ok"in d){const f=$("#conf")._ok;$("#conf").close();return f&&f()}
+ if(d.a==="ajout")return ajout();if(d.a){aller(d.a,true);return}
+ if(d.voir){const k=$("#k");if(x.textContent.includes("Masquer")){k.textContent="••••••••"+d.fin;x.textContent="Afficher";return}k.textContent=await voirCle(d.voir);x.textContent="Masquer";return}
+ if(d.cop){try{await navigator.clipboard.writeText(await voirCle(d.cop));mot("Clé copiée")}catch(_){mot("Copie refusée par le navigateur",true)}return}
+ if(d.copie){navigator.clipboard.writeText(d.copie).then(()=>mot("Copié"),()=>mot("Copie refusée par le navigateur",true));return}
+ if(d.d){const par=JSON.parse(d.par||"{}");if(!d.q)return envoyer(d.d,par);return confirmer(d.t,d.q,()=>envoyer(d.d,par),x.classList.contains("hb-bouton--danger"))}
+ if("comp"in d){const l=[...document.querySelectorAll("#comp input:checked")].map(c=>c.value).join(",");return confirmer("Composants installés","Forge appliquera : "+l+". Les composants décochés sont retirés.",()=>envoyer("composants",{liste:l}))}
+ if("band"in d)return envoyer("maintenance-annoncer",{message:$("#msg").value.trim()});
+ if("regles"in d){const r=[...document.querySelectorAll("#regles select:not([disabled])")].map(s=>s.dataset.act+"="+s.value).join(",");const seuls=[...document.querySelectorAll("#regles select")].filter(s=>s.value==="seul").length;
+  return confirmer("Changer les règles d’autonomie",seuls?seuls+" action(s) réglée(s) sur « Seul » s’appliqueront la nuit sans te demander.":"Tout attendra ton accord.",()=>envoyer("nuit-autonomie",{regles:r}))}
+ if("prog"in d){const q=$("#pq").value;if(!q)return mot("Choisis une heure");const pv=$("#pp").checked;
+  return confirmer("Mise à jour programmée","Tout Hibou se mettra à jour le "+quand(+q)+". Tu pourras l’annuler avant."+(pv?" L’équipe est prévenue dans le chat dès maintenant.":""),()=>envoyer("mettre-a-jour-programmee",{role:"tout",quand:q},{prevenir:pv}))}
+ if(d.annuler){return confirmer("Annuler la mise à jour programmée","Elle ne partira pas ; le bandeau annoncé est retiré.",async()=>{const r=await fetch("annuler",{method:"POST",headers:{...H,"Content-Type":"application/json"},body:JSON.stringify({id:d.annuler})});const t=await r.json();mot(r.ok?"Mise à jour annulée":"Refusé : "+t.erreur,!r.ok);charger()})}
+ if(d.eq)return envoyer("comptes-equipes",{id:d.eq,equipes:$("#fe").value});
+ if(d.rg)return envoyer("comptes-priorite",{id:d.rg,rang:String($("#fr").value)});
+ if("ajout"in d)return envoyer("comptes-ajouter",{id:$("#ai").value.trim(),courriel:$("#ac").value.trim(),equipes:$("#ae").value,mdp:$("#am").value});
+ if("import"in d)return envoyer("comptes-importer",{csv:$("#acsv").value});
+});
+document.addEventListener("input",e=>{if(e.target.id==="q"){const v=e.target.value.toLowerCase();document.querySelectorAll("tr[data-p]").forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(v))}if(e.target.id==="msg")$("#ap").textContent=e.target.value});
+async function charger(){try{const r=await fetch("donnees",{headers:H});if(!r.ok)throw 0;D=await r.json()}catch(_){if(!D){$("main").innerHTML=alerte("Page illisible : réessaie dans un instant.");return}}
+ if(!document.querySelector("dialog[open]")&&!(document.activeElement&&document.activeElement.matches("input,textarea,select")))aller(cur)}
+addEventListener("hashchange",()=>aller(location.hash.slice(1)));cur=location.hash.slice(1)||"accueil";$("#pan").addEventListener("close",()=>$("#pan").replaceChildren());   // une clé affichée ne reste pas dans la page
+charger();setInterval(charger,10000);
+}</script>
 </body>
 </html>

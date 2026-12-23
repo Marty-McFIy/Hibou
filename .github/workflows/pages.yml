@@ -29,6 +29,7 @@ jobs:
           pip install -q 'mkdocs-material>=9,<10'
           python3 .github/scripts/site.py
           mkdocs build
+          cp site/installer.sh _site/installer.sh   # installation en une commande (#87)
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

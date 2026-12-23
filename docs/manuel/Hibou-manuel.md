@@ -374,14 +374,35 @@ ajoute-la aussi avec `hibou comptes`.
 `https://accueil.<domaine>/admin/` : tout ce qui se fait d’habitude sur l’hôte Proxmox, depuis le navigateur. Réservée aux
 administrateurs (groupe `Owners` de Forgejo) ; un autre compte voit « Accès réservé ».
 
-| Onglet | Ce qu’on y trouve |
+Six onglets, utilisables aussi sur un téléphone :
+
+| Onglet | Ce qu’on y voit et fait |
 | --- | --- |
-| Vue d’ensemble | ce qui demande ton attention, puis l’état des serveurs, des cartes et des sauvegardes (lu dans Prometheus) |
-| Personnes | ajouter (mot de passe initial), importer un CSV, changer les équipes ou la priorité, clé d’API, nouvelle clé, retirer |
-| Serveurs | mettre à jour forge, doc, dev ou tout, avec instantané et retour automatique ; diagnostic, essai, mesure des performances ; composants installés ; secrets à renouveler |
-| Infra | les changements préparés par Hibou de nuit, à appliquer ou à refuser |
-| Maintenance | annoncer ou retirer la bannière du chat, avec un aperçu |
-| Demandes | l’historique, avec le compte rendu de chaque demande |
+| Vue d’ensemble | ce qui est à traiter (changements à valider, demande en échec, sauvegarde en retard, disque plein), état des serveurs, mémoire des cartes, sauvegardes, utilisation sur 7 jours (des nombres seulement), dernières demandes, raccourcis |
+| Personnes | recherche, équipes, dernière activité (date et outil seulement, jamais le contenu), fin de clé ; fiche : équipes, priorité, clé (chaque affichage est noté au journal), nouvelle clé, retirer ; ajout seul ou en CSV |
+| Serveurs | version de chaque serveur, Mettre à jour (un serveur ou tout), diagnostic, essai, mesure des performances, composants, secrets, espace disque, **mise à jour programmée** |
+| Infra | Hibou · Infra : arrêt d’urgence et reprise, changements à valider, appliqués seuls sur 7 jours (Revenir en arrière), **ce qu’il peut faire seul** |
+| Maintenance | bandeau du chat avec aperçu, notification à l’équipe |
+| Demandes | chaque demande et son compte rendu ; journal des accès, sans aucun contenu d’échange |
+
+Une valeur que Hibou ne mesure pas s’affiche « inconnu », jamais une valeur inventée. Toute action sensible demande une
+confirmation dans la page.
+
+**Mise à jour programmée.** Choisis l’heure (7 jours au plus), avec ou sans prévenir l’équipe dans le chat (bandeau posé tout
+de suite). La demande signée attend dans la file de forge ; « Annuler » la retire tant qu’elle n’est pas partie, et retire le
+bandeau. L’hôte ne la lance qu’à son heure, et la refuse si elle a plus de 15 minutes de retard (hôte éteint à l’heure dite) :
+elle ne part jamais en retard sans toi. Une demande déjà exécutée n’est jamais rejouée (l’hôte garde la liste des demandes faites).
+
+**Ce qu’il peut faire seul.** Pour chaque action de Hibou · Infra, « Seul » ou « Attendre mon accord ». « Enregistrer les
+règles » envoie une demande signée qui réécrit les règles générales de `autonomie.json` (dépôt `hibou-nuit`, commit au nom
+de la personne, journal d’audit) ; les règles par équipement restent. Un risque élevé n’est jamais appliqué seul par une règle
+générale, même réglé sur « Seul ». Même chose en ligne de commande : `hibou nuit autonomie port-activer=seul,vlan-ajouter=attendre`.
+
+![Page d’administration, vue d’ensemble](../captures/0.25.0/admin-accueil.png)
+
+![Onglet Serveurs : mise à jour, contrôles, composants, mise à jour programmée](../captures/0.25.0/admin-serveurs.png)
+
+![Confirmation avant une action sensible](../captures/0.25.0/admin-confirmation.png)
 
 La page ne touche jamais l’hôte. Elle signe chaque demande avec une clé gardée sur forge et la pose dans une file ; l’hôte
 vient la chercher toutes les 5 secondes, vérifie la signature, l’âge (15 minutes au plus, 6 h pour une mise à jour) et la liste fermée des actions, lance
@@ -394,6 +415,9 @@ chaque demande et son résultat vont au journal d’audit.
 ./hibou admin-web activer       # « ./hibou admin-web desactiver » détache la page et efface la phrase
 ```
 
+Tant que ce n’est pas fait, les demandes restent « en attente » : la page le dit dans l’onglet Demandes, avec la commande à
+lancer. Elle le dit aussi quand l’hôte n’est pas passé depuis plus de 3 minutes (hôte éteint, service `hibou-admin` arrêté).
+
 **Plusieurs hôtes.** Quand forge, doc et dev sont sur des hôtes Proxmox différents, chaque hôte ne prend que ce qui le
 concerne : la mise à jour de la VM qu’il porte, et, pour l’hôte de forge, toutes les autres actions. « Mettre à jour tout »
 devient une demande par serveur (forge en dernier) : chaque hôte met à jour sa VM en même temps que les autres. À faire
@@ -405,6 +429,8 @@ sur **chaque** hôte qui porte une VM de Hibou :
 Une mise à jour dont l’hôte n’a pas la page activée reste « en attente » dans l’historique.
 
 ![Page d’administration, vue d’ensemble : ce qui demande ton attention, puis l’état des serveurs](../captures/charte-3/admin-nuit.png)
+
+![Page d’administration sur un téléphone](../captures/0.25.0/admin-tel-accueil.png)
 
 ## File de priorité
 
@@ -701,11 +727,10 @@ L’agent lit ses consignes (hors ligne, miroir, règles de Forgejo), puis :
 2. travaille sur une branche `agent/<numéro>-<sujet>` (le numéro du ticket, s’il y en a un), installe ce qu’il faut **par le miroir** et lance les tests ;
 3. pousse et ouvre la pull request « Demandé par @<toi> » ; le relecteur commente, une personne fusionne.
 
-**Accepter les permissions automatiquement.** Par défaut, l’agent te demande ton accord avant les commandes qui ne sont pas
-courantes. Pour qu’il ne demande plus pendant une session : dans la session, `Ctrl+Maj+A` (ou Paramètres, « Accepter
-automatiquement les permissions », une fois la session ouverte ; l’option est grisée tant qu’aucune session n’est ouverte,
-car elle vaut pour une session à la fois). Les refus restent : pas de push direct sur `main`, pas de `sudo`, pas de lecture
-des secrets, et gitleaks bloque toujours un secret au push.
+**Mode auto (sans questions).** Par défaut, l’agent te demande ton accord avant les commandes qui ne sont pas courantes.
+Pour qu’il ne demande plus, passe en mode **auto** avec la touche `Tab` (dans le terminal comme dans la page web ; `Tab`
+encore pour revenir à « build » ou « plan ») : il modifie et lance ses commandes seul. Les refus restent : pas de push direct
+sur `main`, pas de `sudo` ni d’`apt`, pas de lecture des secrets, pas de suppression de `.git`, et gitleaks bloque toujours un secret au push.
 
 ![Une session de l’agent de code : dépôt créé, tests écrits, pull request ouverte](../captures/0.23.0/opencode.png)
 
@@ -721,9 +746,22 @@ préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` 
 **Dans ton éditeur.** L’installateur d’éditeur de ton dépôt `poste-opencode` (`INSTALLER-EDITEUR.cmd` ou
 `INSTALLER-EDITEUR.sh`, à part de celui d’OpenCode) te laisse un éditeur prêt à l’emploi, sans Internet : si VS Code est absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet),
 les thèmes **Hibou Nuit** et **Hibou Brume** (choisis selon le réglage clair ou sombre du poste), puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
-en ligne. Continue est aussi ajouté aux IDE JetBrains installés. Dans le terminal, `/remote` reprend la conversation en
-cours dans la page web de ton espace, sur le même dépôt, ou dans ton dossier `workspace`, celui que la page web ouvre par
-défaut.
+en ligne. Continue est aussi ajouté aux IDE JetBrains installés.
+
+**Piloter ton poste depuis la page web (`/remote`).** Dans OpenCode lancé par `hibou-code`, tape `/remote` : la session
+devient pilotable depuis `https://code.<domaine>/hibou-poste/`, au bureau comme au téléphone. **Ouvrir** reprend la même
+conversation en direct, synchronisée dans les deux sens ; les commandes tournent sur le poste, avec ses fichiers et ses outils,
+et les demandes d’autorisation s’affichent des deux côtés. Un bandeau rappelle le poste piloté et ramène à ton espace du
+serveur. `/remote` de nouveau coupe ; `hibou-remote par-defaut oui` l’ouvre à chaque `hibou-code`.
+
+- Le poste ouvre une seule connexion sortante, SSH vers forge, avec sa propre clé, inscrite par ta clé personnelle ; elle se
+  rétablit seule après une coupure ou une veille. Le compte côté forge ne permet que ce tunnel, vers tes ports seulement.
+- OpenCode reste sur le poste, en écoute sur `127.0.0.1` avec un mot de passe tiré à chaque lancement, que le navigateur ne
+  voit jamais. Seule la personne connectée voit et ouvre ses postes ; chaque ouverture est journalisée.
+- Client SSH nécessaire (présent sous Linux et Windows 10 ou 11, « Client OpenSSH »), et le port TCP 22 de forge ouvert
+  depuis le poste. Sinon, `/remote` le dit et réessaie seul. Compte retiré ou nouvelle clé : clés de poste retirées, tunnels coupés.
+- **Poste éteint ensuite :** `/remote copier` copie la conversation dans ton espace du serveur, sur le même dépôt s’il y est
+  cloné ; c’est aussi ce que fait `/remote` hors de `hibou-code`.
 
 ![VSCodium installé par poste-opencode : Continue propose le corps d’une fonction avec Hibou · Code](../captures/0.24.0/poste-vscodium.png)
 
@@ -865,7 +903,7 @@ notifications y mènent directement.
 
 ![Alerte sans procédure : Hibou propose de la rédiger](../captures/charte-3/alerte-nuit.png)
 
-## Hibou de nuit
+## Hibou · Infra
 
 Chaque nuit, dans une plage horaire (01:00-05:00 par défaut), forge **lit** l’infrastructure sans rien changer et publie au
 matin un rapport dans le dépôt `hibou/hibou-nuit` (ticket « Rapport du matin du … ») avec une notification ntfy.
@@ -898,7 +936,7 @@ Toute commande d’écriture est refusée avant l’envoi ; chaque lecture va au
 
 ### Actions faites seul (palier 2)
 
-Tu peux permettre à Hibou de nuit quelques actions sûres, une par une ; sans permission, il reste en lecture seule.
+Tu peux permettre à Hibou · Infra quelques actions sûres, une par une ; sans permission, il reste en lecture seule.
 
 | Action | Ce que fait Hibou |
 | --- | --- |
@@ -934,6 +972,15 @@ le port Gi1/0/5 de sw1 sur le VLAN 30 (téléphones) ». La nuit, Hibou le prép
 
 ![Onglet Infra : un changement préparé, la différence, le retour arrière, Appliquer ou Refuser](../captures/charte-3/admin-infra-nuit.png)
 
+**Palier 4 : appliquer seul.** Le fichier `autonomie.json` du dépôt `hibou-nuit` dit, par action typée et par équipement
+(`*` pour tous), si Hibou applique seul la nuit (`"mode": "seul"`) ou attend ta validation (`"attendre"`). La règle la
+plus précise gagne ; à égalité, « attendre ». Une action à risque élevé n’est appliquée seule que par une règle qui la nomme.
+Change ce fichier par pull request : il est relu comme le catalogue. Avant chaque changement, Hibou garde la configuration
+de l’équipement ; si le contrôle échoue, il revient en arrière seul. Le matin, l’onglet Infra montre chaque changement
+appliqué seul avec **Revenir en arrière**, et le bouton **Arrêter** coupe tout de suite Hibou · Infra.
+
+![Onglet Infra : changement appliqué seul, retour arrière en un clic, arrêt d’urgence](../captures/0.25.0/nuit-autonomie.png)
+
 | Action typée | Effet (syntaxe IOS : Cisco, Aruba-CX, ProCurve, Dell…) | Risque |
 | --- | --- | --- |
 | `vlan-ajouter` | crée un VLAN nommé (2 à 4094) | faible |
@@ -954,6 +1001,10 @@ redémarrent ou touchent aux comptes et aux accès (`reload`, `erase`, `username
 
 Le compte d’écriture a sa **propre clé** (`/srv/hibou/nuit/cle_ssh_ecriture.pub` sur forge, à poser sur l’équipement) :
 la passe de nuit ne s’en sert jamais. L’arrêt d’urgence bloque aussi l’application.
+
+**Tout révoquer d’un geste.** `./hibou nuit revoquer` arrête Hibou · Infra, supprime ses jetons Proxmox et détruit ses
+clés SSH de lecture et d’écriture sur forge : plus aucun accès ne fonctionne, même si un équipement garde la clé publique.
+Il reste à retirer ces clés et comptes des équipements. Pour repartir : `./hibou nuit activer`, puis poser les nouvelles clés.
 
 ## Journal d’audit
 
@@ -1058,6 +1109,12 @@ Un seul jeu précédent est gardé ; la mise à jour suivante remettrait les mod
 Chaque `mettre-a-jour` commence par un **instantané** Proxmox de la VM, nommé `hibou-avant-maj` : disque seul (une VM à cartes
 passées n’accepte pas l’état mémoire), système de fichiers figé par l’agent invité, VM en marche, quelques secondes. À la fin,
 un **contrôle** vérifie que tous les conteneurs tournent et que Forgejo (forge) ou l’API des modèles (doc, dev) répondent.
+Sur doc et dev, il vérifie aussi que les cartes sont vues ; si la création d’images est installée, il crée une petite image de
+contrôle (quelques secondes, une minute au plus avec le chargement du modèle).
+
+**VM avec cartes : arrêt puis démarrage, jamais de redémarrage à chaud.** Pour redémarrer doc ou dev, fais `qm shutdown <id>`
+puis `qm start <id>` (ou Arrêter puis Démarrer dans Proxmox), jamais « Redémarrer » ni `reboot` dans la VM : une carte passée
+à la VM peut repartir dans un mauvais état, voire faire planter l’hôte. La mise à jour suit toujours cette règle.
 
 **Retour automatique.** Si la mise à jour s’arrête sur une erreur ou si le contrôle échoue, la VM revient seule à
 l’instantané et redémarre ; le compte rendu est écrit dans `/var/log/hibou/maj-<rôle>-<date>.txt` et une notification part
@@ -1134,6 +1191,11 @@ aucun hôte ne voit une copie à moitié faite. Les modèles inchangés ne sont 
 versions sont gardées ; pour revenir à la précédente : `ln -sfn versions/<précédente> actuel` dans le dossier partagé.
 À la publication, `config.env` et `secrets.chiffre` sont repris de la version en service : les comptes et réglages faits
 depuis ne se perdent pas.
+
+**Mettre à jour depuis le disque, en une fois.** Sur l’hôte qui exporte, `./hibou mettre-a-jour tout /media/disque/hibou-bundle`
+(ou `forge`, `doc`, `dev`) copie d’abord le bundle du disque sur le partage (comme `partage publier`), puis met la prod à
+jour depuis le partage. Le disque peut être débranché ensuite : les commandes suivantes lisent le partage. Si le partage a
+déjà ce bundle, rien n’est recopié.
 
 | Où | Bundle à utiliser |
 | --- | --- |

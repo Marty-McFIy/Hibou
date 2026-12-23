@@ -3,21 +3,45 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## Prochaine version
+## 0.25.0 — à paraître
+- **Hibou de nuit devient Hibou · Infra** : nouveau nom dans la page d’administration (onglet « Infra »), les rapports, les notifications, la documentation ; commande `hibou nuit`, dépôt `hibou-nuit` et réglages inchangés (#91).
+- **Installation en une commande** : `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash` sur l’hôte Proxmox télécharge la dernière version, vérifie empreinte et signatures (ed25519, ML-DSA-87) puis lance l’installation en ligne ; bouton Copier sur le site, archive et hors ligne inchangés (#87, N144).
+- **Bundle partagé** : `mettre-a-jour <rôle|tout> <disque>` copie d’abord le bundle sur le partage NFS (vérifié, réglages gardés, version précédente gardée), puis met à jour depuis le partage (#85, N143).
+- **Hibou · Code** : mode « auto » (touche Tab) sans questions, refus de sécurité gardés ; remplace l’acceptation automatique de la page web, grisée sans dossier et absente du terminal (#84, N142).
+- **Page d’administration** : « Annonces » devient « Maintenance » (bandeau du chat et notification) ; une demande qui reste en attente parce qu’aucun hôte ne vient la chercher affiche la commande à lancer (`hibou admin-web activer`) (#82).
+- **Poste Windows** : `hibou-code` et `hibou-remote` marchent sans changer la stratégie d’exécution de PowerShell (#81, N140).
+- **Mise à jour** : le contrôle final crée une petite image quand la création d’images est installée ; une création en panne déclenche le retour automatique (#86, N139). Manuel : VM à cartes redémarrées par arrêt puis démarrage, jamais à chaud.
+- **/remote « piloter le poste »** : dans `hibou-code`, `/remote` rend la session pilotable depuis la page web
+  (`code.<domaine>/hibou-poste/`), en direct, sur le poste, autorisations des deux côtés ; connexion sortante seule (SSH vers
+  un compte qui ne permet que ce tunnel), reconnexion seule, réservé à la personne, journalisé. `/remote copier` garde la
+  copie sur le serveur pour un poste éteint (N145).
+
+- **Nouvelle page d’administration** (#83) : six onglets (Vue d’ensemble, Personnes, Serveurs, Infra, Maintenance, Demandes),
+  polices de la charte intégrées, aucune ressource extérieure, utilisable sur téléphone. Ce qui est à traiter, état des
+  serveurs, cartes, sauvegardes, utilisation (des nombres), dernière activité par personne (date et outil seulement), journal
+  des accès sans contenu ; « inconnu » quand une mesure manque. Mise à jour programmée (annulable, bandeau, jamais lancée en
+  retard), règles « Seul / Attendre mon accord » de Hibou · Infra par demande signée (`hibou nuit autonomie`), confirmation de
+  chaque action sensible, rejeu d’une demande déjà faite refusé par l’hôte. Version installée publiée pour la supervision (N146).
+- **Hibou · Infra, palier 4** (#71) : règles d’autonomie par action typée et par équipement (`autonomie.json` de
+  `hibou-nuit`, relu par pull request) : « seul » applique la nuit sans attendre, « attendre » garde la validation du matin.
+  Au départ, tout attend ; un risque élevé n’est jamais appliqué seul par une règle générale. Instantané de la configuration
+  avant chaque changement, contrôle puis retour arrière automatique, rapport du matin et ticket qui disent ce qui a été
+  appliqué seul. Page d’administration : « Revenir en arrière » sur chaque changement appliqué seul, arrêt d’urgence et reprise.
+  `hibou nuit revoquer` retire tous les accès d’un geste (arrêt d’urgence, jetons Proxmox supprimés, clés SSH détruites sur forge).
+- **Hibou · Infra** : l’API du bac à sable accepte l’équipement entier comme son nom (N135).
 - **Charte 3** : la même marque, plus épurée. Textes alignés sur le dépôt ; ambre réservé à l’action principale, au focus et à l’état
   actif ; titres en Fraunces 500 ; cartes et terminal à plat ; Nuit et Brume montrés à égalité. Treize composants (onglets, tableau,
   jauge, panneau, confirmation, notification, bandeau, case, liste…), cinq icônes, trois couleurs de graphique lisibles par les
-  daltoniens, seuils doublés d’une texture. `charte/generer-themes.py` tourne partout (N139).
-- **Page d’administration** : six onglets sur la charte ; la vue d’ensemble dit d’abord ce qui demande ton attention, puis l’état des
-  serveurs, des cartes et des sauvegardes (N140). L’onglet Nuit s’appelle Infra.
+  daltoniens, seuils doublés d’une texture. `charte/generer-themes.py` tourne partout (N147).
+- **Page d’administration aux couleurs de la charte** : mêmes fonctions, jetons et composants de la charte, Nuit et Brume selon le poste (N148).
 - **Alerte sans procédure, accueil, espace de travail, page d’erreur, documentation, site public** : mêmes jetons, deux thèmes selon le
   poste, plus aucune police chargée depuis Internet.
 - **Outils tiers** : [une fiche](charte/OUTILS.md) dit ce qui change, par quel fichier, et ce qu’on laisse. Chat épuré ; page web de
-  l’agent de code, VSCodium, schémas et tableaux Grafana aux couleurs de Hibou (N141, N142) ; avatars de Hibou dans la forge (N144).
+  l’agent de code, VSCodium, schémas et tableaux Grafana aux couleurs de Hibou (N149, N150) ; avatars de Hibou dans la forge (N152).
 - **Forge** : toutes ses couleurs et sa coloration du code suivent la charte, en Nuit comme en Brume ; l’ambre n’y marque plus que
-  l’action principale (N146).
+  l’action principale (N154).
 - **Chat** : la dictée et l’appel vocal, sans moteur de voix ici, ne s’affichent plus que pour les administrateurs.
-- **Mouvement réduit** : les points d’état et les yeux de l’attente restent visibles (N145).
+- **Mouvement réduit** : les points d’état et les yeux de l’attente restent visibles (N153).
 
 ## 0.24.0 — 15/12/2026
 - **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »

@@ -6,7 +6,7 @@ et déposée dans la file. L'hôte Proxmox vient la chercher (connexion sortante
 signature avec la clé publique qu'il a retenue, revérifie la demande, l'exécute et rend son compte rendu, affiché ici.
 Ligne de commande (root, appelée par l'hôte en SSH) : page.py prendre | page.py rendre <id> <statut> (compte rendu sur stdin).
 """
-import html, http.server, json, os, re, subprocess, sys, time, urllib.parse, urllib.request, uuid
+import html, http.server, json, os, re, subprocess, sys, time, urllib.parse, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import actions  # noqa: E402
@@ -24,8 +24,6 @@ def journal(qui, action, objet):
         pass
 
 
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html"), encoding="utf-8") as _f:
-    PAGE = _f.read()
 ACCES = os.environ.get("HIBOU_ACCES", "/root/hibou-acces.txt")
 
 
@@ -92,10 +90,18 @@ def roles_deployes():
 
 def role_de(action, params):
     """Hôte qui exécute : celui de la VM mise à jour ; pour tout le reste, celui de forge."""
-    return params.get("role") if action == "mettre-a-jour" and params.get("role") in ("doc", "dev") else "forge"
+    return params.get("role") if action in ("mettre-a-jour", "mettre-a-jour-programmee") and params.get("role") in ("doc", "dev") else "forge"
 
 
-def deposer(qui, action, params):
+def deposer(qui, action, params, prevenir=False):
+    if action == "mettre-a-jour-programmee":
+        # Une seule demande : l'hôte de forge la lance à l'heure (« mettre-a-jour tout » fait les serveurs l'un après l'autre).
+        i = deposer1(qui, action, params)
+        if prevenir:
+            m = "Mise à jour de Hibou le " + time.strftime("%d/%m à %H h %M", time.localtime(int(params["quand"]))) + " : le chat sera coupé quelques minutes."
+            j = deposer1(qui, "maintenance-annoncer", {"message": m}, 1)
+            v = chemin("vues", i); d = json.load(open(v)); d["annonce"] = j; json.dump(d, open(v, "w"))
+        return i
     # « Mettre à jour tout » : une demande signée par serveur, tirée chacune par l'hôte de sa VM (trois hôtes en
     # production, un seul sur un petit site : il les fait l'une après l'autre, forge en dernier).
     if action == "mettre-a-jour" and params.get("role") == "tout":
@@ -114,7 +120,8 @@ def deposer1(qui, action, params, k=0):
     # Ce que la page affiche : jamais le mot de passe ni le contenu du CSV.
     vue = {k: ("•••" if k in ("mdp", "csv") else v) for k, v in params.items()}
     with open(chemin("vues", i), "w") as f:
-        json.dump({"id": i, "action": action, "params": vue, "qui": qui, "t": int(time.time()), "statut": "en attente"}, f)
+        json.dump({"id": i, "action": action, "params": vue, "qui": qui, "t": int(time.time()),
+                   "statut": "programmée" if action == "mettre-a-jour-programmee" else "en attente"}, f)
     journal(qui, f"admin {action}", " ".join(f"{k}={v}" for k, v in vue.items()))
     return i
 
@@ -122,9 +129,18 @@ def deposer1(qui, action, params, k=0):
 def prendre(roles=None):
     """Plus ancienne demande en attente pour cet hôte → stdout (JSON), retirée de la file (son mot de passe ne reste pas
     sur forge). roles : VM présentes sur l'hôte qui tire (« forge,doc ») ; absent : toutes (hôte d'avant la 0.22.0)."""
+    # #82 : l'hôte est passé (même sans rien prendre) : la page sait que les demandes seront traitées.
+    with open(os.path.join(D, "hote-vu"), "w") as f:
+        f.write(str(int(time.time())))
     for n in sorted(os.listdir(os.path.join(D, "file"))):
         p = os.path.join(D, "file", n)
         t = open(p).read()
+        try:   # programmée : reste dans la file (annulable) jusqu'à son heure
+            q = json.loads(json.loads(t)["demande"]).get("params", {}).get("quand")
+            if q and int(q) > time.time():
+                continue
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
         if roles is not None:
             try:
                 d = json.loads(json.loads(t)["demande"])
@@ -152,6 +168,24 @@ def rendre(i, statut):
     return 0
 
 
+def annuler(qui, i):
+    """Annule une mise à jour programmée encore dans la file ; retire le bandeau annoncé. → message d'erreur ou None."""
+    if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}", str(i)):
+        return "demande inconnue"
+    try:
+        os.remove(chemin("file", i))
+    except OSError:
+        return "déjà partie ou inconnue"
+    v = chemin("vues", i)
+    d = json.load(open(v)) if os.path.exists(v) else {"id": i}
+    d.update(statut="annulée", fin=int(time.time()), compte_rendu=f"Annulée par {qui} avant le départ.")
+    json.dump(d, open(v, "w"))
+    journal(qui, "admin annulation", i)
+    if d.get("annonce"):
+        deposer1(qui, "maintenance-retirer", {})
+    return None
+
+
 def historique(n=40):
     vs = []
     for f in sorted(os.listdir(os.path.join(D, "vues")), reverse=True)[:n]:
@@ -162,92 +196,11 @@ def historique(n=40):
     return vs
 
 
-# ─── Mesures de la vue d'ensemble : Prometheus, sur la même VM. Des nombres seulement, jamais de contenu. ───
-REQUETES = {
-    "marche": 'max by (machine) (up{machine=~"forge|doc|dev"})',
-    "memoire": '100 * sum by (machine) (nvidia_smi_memory_used_bytes{machine=~"doc|dev"}) / sum by (machine) (nvidia_smi_memory_total_bytes)',
-    "disque": 'max by (machine) (100 * (1 - node_filesystem_avail_bytes{machine=~"forge|doc|dev",fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes))',
-    "en_cours": "sum(hibou_llm_en_cours)", "en_attente": "sum(hibou_llm_en_attente)",
-    "sauvegarde": "max by (type) (hibou_sauvegarde_derniere_reussite_timestamp)",
-    "restauration": "max(hibou_essai_restauration_derniere_reussite_timestamp)",
-    "reponses": "sum by (serveur) (increase(hibou_llm_requetes_total[7d]))"}
-
-
-def mesures(base=os.environ.get("HIBOU_ADMIN_PROM", "")):
-    """→ {nom: {étiquette: valeur}, "alertes": […]} ; None si la supervision est absente ou ne répond pas."""
-    try:
-        if not base:
-            ip = subprocess.run(["docker", "inspect", "hibou-forge-prometheus-1", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"],
-                                capture_output=True, text=True, timeout=5).stdout.split()
-            base = f"http://{ip[0]}:9090"
-        lire = lambda c: json.load(urllib.request.urlopen(f"{base}/api/v1/{c}", timeout=4))["data"]
-        out = {}
-        for nom, q in REQUETES.items():
-            points = lire("query?" + urllib.parse.urlencode({"query": q}))["result"]
-            out[nom] = {next(iter(s["metric"].values()), ""): float(s["value"][1]) for s in points if s["value"][1] not in ("NaN", "+Inf", "-Inf")}
-        out["alertes"] = [{"nom": a["labels"].get("alertname", ""), "resume": a["annotations"].get("resume", "")}
-                          for a in lire("alerts")["alerts"] if a.get("state") == "firing"]
-        return out
-    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
-        return None
-
-
-NOMS = {"id": "Identifiant", "courriel": "Courriel", "equipes": "Équipes", "mdp": "Mot de passe initial", "rang": "Priorité",
-        "liste": "Composants", "message": "Message", "csv": "Une ligne par personne"}
-AIDES = {"id": "En minuscules, sans accent : lettres, chiffres, tirets.", "rang": "0 passe en premier.", "mdp": "8 caractères au moins.", "liste": "Séparés par des virgules : chat,code,images."}
-EXEMPLES = {"id": "alice", "courriel": "alice@exemple.fr", "csv": "identifiant;courriel;doc|dev|doc,dev[;mot de passe]"}
-BOUTONS = {"comptes-ajouter": "Ajouter", "comptes-importer": "Importer", "comptes-equipes": "Changer les équipes", "comptes-priorite": "Changer la priorité",
-           "comptes-nouvelle-cle": "Nouvelle clé", "comptes-retirer": "Retirer cette personne", "composants": "Appliquer", "renouveler-secrets": "Renouveler les secrets",
-           "mettre-a-jour": "Mettre à jour", "diagnostic": "Lancer", "essai": "Lancer", "bench": "Lancer", "maintenance-annoncer": "Annoncer",
-           "maintenance-retirer": "Retirer l'annonce", "nuit-appliquer": "Appliquer", "nuit-refuser": "Refuser"}
-# Ce qui coupe un service, touche une personne ou ne se défait pas demande un accord, avec sa conséquence.
-CONSEQUENCES = {"mettre-a-jour": "Le service sera coupé pendant la mise à jour. En cas d’échec, la version précédente revient toute seule.",
-                "composants": "Les composants absents de la liste seront arrêtés.",
-                "renouveler-secrets": "Les mots de passe internes changent et les services redémarrent.",
-                "bench": "Les réponses seront plus lentes pendant la mesure.",
-                "comptes-nouvelle-cle": "L’ancienne clé cessera de marcher sur ses postes.",
-                "comptes-retirer": "Son accès et sa clé seront supprimés.",
-                "nuit-appliquer": "Le changement part sur l’équipement.", "nuit-refuser": "Hibou de nuit n’appliquera pas ce changement."}
-# Une action appartient à un onglet : l'autotest vérifie qu'aucune ne manque.
-ONGLETS = {"personnes": ["comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer"],
-           "serveurs": ["mettre-a-jour", "composants", "renouveler-secrets", "diagnostic", "essai", "bench"],
-           "infra": ["nuit-appliquer", "nuit-refuser"], "maintenance": ["maintenance-annoncer", "maintenance-retirer"]}
-SERVEURS = {"forge": "Dépôts, comptes et accès", "doc": "Chat, documents et images", "dev": "Hibou · Code"}
-
-
-def icone(nom, c=""):
-    return f'<span class="hb-icone{c} hb-icone--{nom}" aria-hidden="true"></span>'
-
-
-def champ(nom, oblig, valeur=""):
-    req, v = " required" if oblig else "", html.escape(valeur, quote=True)
-    if nom == "equipes":
-        s = '<select class="hb-champ__saisie" name="equipes"><option value="doc">doc</option><option value="dev">dev</option><option value="doc,dev">doc et dev</option></select>'
-    elif nom in ("csv", "message"):
-        s = f'<textarea class="hb-champ__saisie" name="{nom}" rows="4"{" maxlength=300" if nom == "message" else ""}{req} placeholder="{EXEMPLES.get(nom, "")}">{v}</textarea>'
-    else:
-        t = {"mdp": "password", "courriel": "email", "rang": "number"}.get(nom, "text")
-        s = f'<input class="hb-champ__saisie" name="{nom}" type="{t}" value="{v}"{req} autocomplete="{"new-password" if nom == "mdp" else "off"}" placeholder="{EXEMPLES.get(nom, "")}">'
-    aide = f'<span class="hb-champ__aide">{AIDES[nom]}</span>' if nom in AIDES else ""
-    return f'<label class="hb-champ"><span class="hb-champ__libelle">{NOMS[nom]}{"" if oblig else ", facultatif"}</span>{s}{aide}</label>'
-
-
-def formulaire(a, bouton="", fixes=None, valeurs=None, libelle="", extra="", texte=""):
-    """Une action de la liste fermée → son formulaire. fixes : paramètres déjà connus, envoyés sans être montrés."""
-    lib, ob, fac = actions.ACTIONS[a]
-    fixes, e = fixes or {}, html.escape
-    caches = "".join(f'<input type="hidden" name="{k}" value="{e(v, quote=True)}">' for k, v in fixes.items())
-    champs = "".join(champ(k, k in ob, (valeurs or {}).get(k, "")) for k in {**ob, **fac} if k not in fixes and k != "confirmer")
-    q = f' data-question="{e(CONSEQUENCES[a], quote=True)}"' if a in CONSEQUENCES else ""
-    return (f'<form class="formulaire" data-action="{a}" data-libelle="{e(libelle or lib, quote=True)}"{q}>{caches}{champs}{extra}'
-            f'<button class="hb-bouton{bouton}">{texte or BOUTONS[a]}</button></form>')
-
-
 PROPOSITIONS = "/srv/hibou/nuit/propositions"
 
 
 def propositions():
-    """Propositions de Hibou de nuit encore à valider (fichiers JSON écrits sur forge par preparer.py)."""
+    """Propositions de Hibou · Infra encore à valider (fichiers JSON écrits sur forge par preparer.py)."""
     out = []
     try:
         noms = sorted(os.listdir(PROPOSITIONS))
@@ -263,59 +216,266 @@ def propositions():
     return out
 
 
-def changements():
-    """Onglet Infra : les changements préparés, avec leur différence et leur retour arrière."""
-    e, out = html.escape, []
-    for k, p in enumerate(propositions()):
-        lib = f'{p.get("libelle", "")} sur {p.get("equipement", "")}'
-        out.append(f'<section><h2 class="t-intertitre">{e(lib)}</h2><p class="note">Ticket #{e(str(p.get("ticket")))}, {e(p.get("titre", ""))}. Risque {e(p.get("risque", ""))}.</p>'
-                   f'<div class="hb-code"><pre tabindex="0">{e(p.get("difference", ""))}</pre></div>'
-                   f'<details><summary>Retour en arrière prévu</summary><div class="hb-code"><pre tabindex="0">{e(chr(10).join(p.get("retour", [])))}</pre></div></details>'
-                   f'<div class="actions">{formulaire("nuit-appliquer", "" if k else " hb-bouton--principal", {"id": p["id"]}, libelle="Appliquer : " + lib)}'
-                   f'{formulaire("nuit-refuser", " hb-bouton--danger", {"id": p["id"]}, libelle="Refuser : " + lib)}</div></section>')
-    return "".join(out) or '<p class="hb-vide">Rien à valider. Hibou de nuit n’a rien préparé, ou tout a été traité.</p>'
-
-
-def composants_actuels():
+def appliques_seuls(jours=7):
+    """0.25.0 (#71) : changements appliqués seuls la nuit (règle d'autonomie), encore en place."""
+    import datetime
+    limite = (datetime.date.today() - datetime.timedelta(days=jours)).strftime("%Y%m%d")
+    out = []
     try:
-        m = re.search(r"^HIBOU_COMPOSANTS=[\"']?([a-z,-]*)", open(CONFIG).read(), re.M)
-        return m.group(1) if m else ""
+        noms = sorted(os.listdir(PROPOSITIONS))
+    except OSError:
+        return out
+    for f in noms:
+        try:
+            p = json.load(open(os.path.join(PROPOSITIONS, f)))
+        except (OSError, ValueError):
+            continue
+        if p.get("seul") and p.get("etat") == "appliquée" and f[:8] >= limite and re.fullmatch(r"[0-9]{8}-[0-9]{1,4}", str(p.get("id"))):
+            out.append(p)
+    return out
+
+
+# ─── 0.25.0 (#83) : données de la page, lues dans ce qui existe déjà ; une donnée absente vaut None (« inconnu »). ───
+AUDIT_DOSSIER = os.path.dirname(AUDIT)
+BUNDLE_FORGE = os.path.dirname(CONFIG)
+_cache = {}
+
+
+def prometheus(expr):
+    """→ [(étiquettes, valeur)] ou None si la supervision ne répond pas (Prometheus du réseau Docker de forge)."""
+    import urllib.request
+    try:
+        if "ip" not in _cache or time.time() - _cache.get("ip_t", 0) > 300:
+            ip = subprocess.run(["docker", "inspect", "hibou-forge-prometheus-1", "--format",
+                                 "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"], capture_output=True, text=True, timeout=10).stdout.split()
+            _cache["ip"], _cache["ip_t"] = (ip[0] if ip else ""), time.time()
+        if not _cache["ip"]:
+            return None
+        u = f"http://{_cache['ip']}:9090/api/v1/query?" + urllib.parse.urlencode({"query": expr})
+        r = json.load(urllib.request.urlopen(u, timeout=5))
+        return [(x["metric"], float(x["value"][1])) for x in r["data"]["result"]]
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def prometheus_serie(expr):
+    """Vecteur de séries (expr[7d:5m]) → [(étiquettes, [(t, v)…])] ou None."""
+    import urllib.request
+    if prometheus("vector(1)") is None:
+        return None
+    try:
+        u = f"http://{_cache['ip']}:9090/api/v1/query?" + urllib.parse.urlencode({"query": expr})
+        r = json.load(urllib.request.urlopen(u, timeout=10))
+        return [(x["metric"], [(float(t), float(v)) for t, v in x["values"]]) for x in r["data"]["result"]]
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def compte(points, debut):
+    """Compteur sur une fenêtre → nombre d'événements : hausses, remises à zéro (redémarrage) comprises ; une série née
+    dans la fenêtre compte sa première valeur (le compteur naît à la première requête). Fonction pure."""
+    if not points:
+        return 0
+    n = points[0][1] if points[0][0] > debut + 600 else 0
+    for (_, a), (_, b) in zip(points, points[1:]):
+        n += b - a if b >= a else b
+    return n
+
+
+def reglage(nom, texte=None):
+    try:
+        texte = texte if texte is not None else open(CONFIG).read()
+        m = re.search(rf"^{nom}=(.*)$", texte, re.M)
+        return m.group(1).replace("\\", "").strip("'\"") if m else ""
     except OSError:
         return ""
 
 
-def ligne(titre, detail, fin="", ic="", attr=""):
-    return (f'<li class="hb-liste__ligne"{attr}>{icone(ic) if ic else ""}<span class="hb-liste__corps"><span class="hb-liste__titre">{titre}</span>'
-            f'<span class="hb-liste__detail">{detail}</span></span>{fin}</li>')
+def outil_de(source, action):
+    """Ligne du journal d'audit → outil (Chat, Code, Forge, Supervision) ou None. Jamais le contenu. Fonction pure."""
+    if source == "chat" or (source == "connexion" and "Open WebUI" in action):
+        return "Chat"
+    if source == "connexion" and "OpenCode" in action:
+        return "Code"
+    if source == "connexion" and "Forgejo" in action:
+        return "Forge"
+    if source == "connexion" and "Grafana" in action:
+        return "Supervision"
+    return None
+
+
+def activites(lignes):
+    """Dernière activité par personne : {qui: (date ISO, outil)}. Fonction pure sur les lignes JSON du journal."""
+    out = {}
+    for l in lignes:
+        try:
+            d = json.loads(l)
+        except ValueError:
+            continue
+        o = outil_de(d.get("source"), d.get("action", ""))
+        if o and d.get("qui") and d.get("t", "") >= out.get(d["qui"], ("", ""))[0]:
+            out[d["qui"]] = (d["t"], o)
+    return out
+
+
+def lignes_audit(mois=2):
+    fs = sorted(f for f in os.listdir(AUDIT_DOSSIER) if re.fullmatch(r"[0-9]{4}-[0-9]{2}\.jsonl", f))[-mois:] if os.path.isdir(AUDIT_DOSSIER) else []
+    for f in fs:
+        try:
+            yield from open(os.path.join(AUDIT_DOSSIER, f), encoding="utf-8")
+        except OSError:
+            pass
+
+
+ACCES_SOURCES = {"connexion", "admin", "droits"}
+
+
+def journal_acces(lignes, n=12):
+    """Derniers accès et gestes d'administration : qui, quoi, quand ; jamais de contenu. Fonction pure."""
+    out = []
+    for l in lignes:
+        try:
+            d = json.loads(l)
+        except ValueError:
+            continue
+        if d.get("source") in ACCES_SOURCES:
+            quoi = d.get("action", "")
+            if d.get("action") == "admin clé affichée":
+                quoi = f"a affiché la clé de {d.get('objet', '')}"
+            out.append({"t": d.get("t", ""), "qui": d.get("qui", ""), "quoi": quoi[:80]})
+    return sorted(out, key=lambda x: x["t"], reverse=True)[:n]
+
+
+def usage_7j(series, serveurs_vus):
+    """Requêtes aux modèles sur 7 jours, par usage : {"Chat": n, "Hibou · Code": n, "Complétion dans l’éditeur": n}.
+    None si aucun serveur de modèles n'est mesuré. Chat, OpenCode, éditeur et relecteur comptent tous. Fonction pure."""
+    if not serveurs_vus or series is None:
+        return None
+    u = {"Chat": 0, "Hibou · Code": 0, "Complétion dans l’éditeur": 0}
+    for m, v in series:
+        k = "Complétion dans l’éditeur" if m.get("modele") == "fim" else "Hibou · Code" if m.get("serveur") == "dev" else "Chat"
+        u[k] += round(v)
+    return u
+
+
+def regles_autonomie():
+    """(catalogue [{action, libelle, risque, mode}], erreur). Mode actuel d'après la règle générale de l'action."""
+    try:
+        sys.path.insert(0, "/usr/local/lib/hibou")
+        import typees
+        base = typees.BASE
+    except Exception:   # noqa: BLE001
+        return [], "Hibou · Infra n’est pas installé sur forge."
+    regles, err = [], None
+    try:
+        import base64, urllib.request
+        jeton = re.search(r"^JETON=(.*)$", open("/srv/hibou/nuit/forge.env").read(), re.M).group(1)
+        r = urllib.request.Request("http://127.0.0.1:3000/api/v1/repos/hibou/hibou-nuit/contents/autonomie.json?ref=main",
+                                   headers={"Authorization": f"token {jeton}"})
+        regles = json.loads(base64.b64decode(json.load(urllib.request.urlopen(r, timeout=5))["content"])).get("regles", [])
+    except Exception:   # noqa: BLE001
+        err = "Règles illisibles (dépôt hibou-nuit) : affichées « inconnu »."
+    out = []
+    for a, d in base.items():
+        m = next((r.get("mode") for r in regles if r.get("action") == a and r.get("equipement", "*") == "*"), "attendre")
+        out.append({"action": a, "libelle": d["libelle"], "risque": d["risque"], "mode": None if err else m,
+                    "seul_interdit": d["risque"] == "élevé"})
+    return out, err
+
+
+def composants_connus():
+    try:
+        t = open(os.path.join(BUNDLE_FORGE, "hibou"), encoding="utf-8").read()
+        return [{"id": m.group(1), "libelle": m.group(2)} for m in re.finditer(r'^  \[([a-z-]+)\]="([^"]*)"', t[t.index("LIBELLES_COMPOSANTS"):t.index("LIBELLES_COMPOSANTS") + 4000], re.M)]
+    except (OSError, ValueError):
+        return []
+
+
+def version_bundle():
+    try:
+        return re.search(r'^VERSION_HIBOU="([^"]+)"', open(os.path.join(BUNDLE_FORGE, "hibou"), encoding="utf-8").read(), re.M).group(1)
+    except (OSError, AttributeError):
+        return None
+
+
+def en_file(nom):
+    """Réponses en cours ou en attente : la série n'existe qu'après la première demande ; 0 si le serveur de file répond."""
+    if not prometheus("hibou_llm_contexte_max"):
+        return None
+    return int(sum(v for _, v in prometheus(nom) or []))
+
+
+def par_machine(series, cle="machine"):
+    return {m.get(cle): v for m, v in series or []}
+
+
+def donnees():
+    roles = ["forge"] + [r for r in roles_deployes() if r != "forge"]
+    ips = {r: reglage(f"HIBOU_IP_{r.upper()}") for r in roles}
+    up = prometheus('up{job="noeuds"}')
+    version = prometheus("hibou_version_installee")
+    serveurs = []
+    for r in roles:
+        u = next((v for m, v in up or [] if m.get("instance", "").split(":")[0] == ips[r]), None)
+        ver = next((m.get("version") for m, v in version or [] if m.get("machine") == r), None)
+        serveurs.append({"role": r, "en_marche": None if u is None else u == 1, "version": ver})
+    cartes = []
+    tot, uti = prometheus("nvidia_smi_memory_total_bytes"), prometheus("nvidia_smi_memory_used_bytes")
+    charge = prometheus("hibou_llm_charge")
+    for r in roles[1:]:
+        t = sum(v for m, v in tot or [] if m.get("instance", "").split(":")[0] == ips[r])
+        n = sum(v for m, v in uti or [] if m.get("instance", "").split(":")[0] == ips[r])
+        ch = [v for m, v in charge or [] if m.get("serveur") == r and m.get("modele") not in ("qwen3-embedding", "qwen3-reranker")]
+        cartes.append({"role": r, "pourcent": round(100 * n / t) if tot is not None and t else None,
+                       "charge": None if charge is None else any(v == 1 for v in ch)})
+    sv = prometheus("hibou_sauvegarde_derniere_reussite_timestamp")
+    er = prometheus("hibou_essai_restauration_derniere_reussite_timestamp")
+    sauvegardes = {"forge": max([v for m, v in sv or [] if m.get("type") == "forgejo"], default=None),
+                   "hors_cluster": max([v for m, v in sv or [] if m.get("type") == "hors-cluster"], default=None),
+                   "restauration": max([v for _, v in er or []], default=None),
+                   "restauration_echec": any(v == 0 for _, v in prometheus("hibou_essai_restauration_reussi") or []),
+                   "hors_cluster_echec": any(v == 0 for _, v in prometheus("hibou_essai_reprise_reussi") or [])}
+    dispo, taille = prometheus('node_filesystem_avail_bytes{mountpoint="/"}'), prometheus('node_filesystem_size_bytes{mountpoint="/"}')
+    disques = []
+    for r in roles:
+        a = next((v for m, v in dispo or [] if m.get("instance", "").split(":")[0] == ips[r]), None)
+        t = next((v for m, v in taille or [] if m.get("instance", "").split(":")[0] == ips[r]), None)
+        disques.append({"role": r, "pourcent": round(100 * (1 - a / t)) if a is not None and t else None})
+    ctl = prometheus('hibou_controles{type="diagnostic"}')
+    controles = None
+    if ctl:
+        controles = {e: int(max([v for m, v in ctl if m.get("etat") == e], default=0)) for e in ("ok", "attention", "echec")}
+    lignes = list(lignes_audit())
+    act = activites(lignes)
+    personnes = [{"nom": n, "equipes": e, "fin": k[-4:], "activite": act.get(n)} for n, (e, k) in cles().items()]
+    regles, err_regles = regles_autonomie()
+    h = historique(60)
+    try:
+        vu = int(open(os.path.join(D, "hote-vu")).read())
+    except (OSError, ValueError):
+        vu = 0
+    return {"maintenant": int(time.time()), "version": version_bundle(), "serveurs": serveurs, "cartes": cartes,
+            "llm_en_cours": en_file("hibou_llm_en_cours"), "llm_en_attente": en_file("hibou_llm_en_attente"),
+            "sauvegardes": sauvegardes, "disques": disques,
+            "usage": usage_7j(None if (rs := prometheus_serie("hibou_llm_requetes_total[7d:5m]")) is None else
+                              [(m, compte(p, time.time() - 7 * 86400)) for m, p in rs], prometheus("hibou_llm_contexte_max")),
+            "controles": controles, "personnes": personnes, "regles": regles, "erreur_regles": err_regles,
+            "propositions": propositions(), "appliques": appliques_seuls(), "arret": os.path.exists(os.path.join(os.path.dirname(PROPOSITIONS), "ARRET")),
+            "composants": composants_connus(), "composants_actifs": reglage("HIBOU_COMPOSANTS").split(","),
+            "acces": journal_acces(lignes), "demandes": h, "hote_vu": vu}
+
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html"), encoding="utf-8") as _f:
+    PAGE = _f.read()   # habillage : jetons et composants de la charte (/charte.css)
+# Toutes les actions de la liste fermée ont leur bouton dans la page (vérifié plus bas).
+ACTIONS_PAGE = {"comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer",
+                "composants", "mettre-a-jour", "mettre-a-jour-programmee", "diagnostic", "essai", "bench", "renouveler-secrets",
+                "maintenance-annoncer", "maintenance-retirer", "nuit-appliquer", "nuit-refuser", "nuit-annuler", "nuit-arreter",
+                "nuit-reprendre", "nuit-autonomie"}
 
 
 def page(qui):
-    n = len(propositions())
-    onglets = "".join(f'<button class="hb-onglets__onglet" role="tab" id="o-{i}" aria-controls="v-{i}" aria-selected="false" tabindex="-1">{icone(ic, " hb-icone--sm")}{t}'
-                      f'<span class="hb-compte" id="n-{i}">{c or ""}</span></button>' for i, t, ic, c in (
-                          ("accueil", "Vue d’ensemble", "accueil", 0), ("personnes", "Personnes", "personnes", 0), ("serveurs", "Serveurs", "serveur", 0),
-                          ("infra", "Infra", "infra", n), ("maintenance", "Maintenance", "maintenance", 0), ("demandes", "Demandes", "historique", 0)))
-    serveurs = [r for r in SERVEURS if r in roles_deployes()]
-    attente = '<li class="hb-liste__ligne"><span class="hb-liste__corps"><span class="hb-squelette" style="width: 60%"></span></span></li>' * 2
-    maj = lambda r: formulaire("mettre-a-jour", " hb-bouton--discret", {"role": r}, libelle=f"Mettre à jour : {r}")
-    heures = '<label class="hb-case"><input type="checkbox" name="confirmer" value="oui">Même en heures ouvrées</label>'
-    valeurs = {
-        "ONGLETS": onglets, "QUI": html.escape(qui), "ATTENTE": attente, "CHANGEMENTS": changements(),
-        "A_VALIDER": json.dumps([f'{p.get("libelle", "")} sur {p.get("equipement", "")}' for p in propositions()], ensure_ascii=False).replace("<", "\\u003c"),
-        "SERVEURS": "".join(ligne(r, SERVEURS[r], f'<span class="hb-etat" data-serveur="{r}"></span>' + maj(r)) for r in serveurs),
-        "LIBELLES": json.dumps({a: v[0] for a, v in actions.ACTIONS.items()}, ensure_ascii=False),
-        "ROLES": json.dumps({r: SERVEURS[r] for r in serveurs}, ensure_ascii=False),
-        "TOUT": formulaire("mettre-a-jour", " hb-bouton--principal", {"role": "tout"}, libelle="Mettre à jour : tout", texte="Tout mettre à jour"),
-        "CONTROLES": ligne("Diagnostic", "Vérifie tous les services.", formulaire("diagnostic"), "bouclier")
-                     + ligne("Essai de bout en bout", "Pose de vraies questions à Hibou.", formulaire("essai"), "valider")
-                     + ligne("Mesure des performances", "Charge les cartes pendant le test.", formulaire("bench", extra=heures), "eclair"),
-        "COMPOSANTS": formulaire("composants", valeurs={"liste": composants_actuels()}), "SECRETS": formulaire("renouveler-secrets", " hb-bouton--danger"),
-        "ANNONCER": formulaire("maintenance-annoncer", " hb-bouton--principal", valeurs={"message": "Ce soir de 20 h à 21 h : mise à jour de Hibou. Le chat sera coupé quelques minutes."}),
-        "RETIRER": formulaire("maintenance-retirer", " hb-bouton--discret"),
-        "AJOUTER": formulaire("comptes-ajouter", " hb-bouton--principal"), "IMPORTER": formulaire("comptes-importer"),
-        "FICHE": formulaire("comptes-equipes", "", {"id": ""}) + formulaire("comptes-priorite", "", {"id": ""}),
-        "NOUVELLE_CLE": formulaire("comptes-nouvelle-cle", "", {"id": ""}), "RETRAIT": formulaire("comptes-retirer", " hb-bouton--danger", {"id": ""})}
-    return re.sub(r"@([A-Z_]+)@", lambda m: valeurs[m[1]], PAGE)   # une seule passe : un texte affiché n'est jamais relu comme une marque
+    return PAGE.replace("@QUI@", html.escape(qui))
 
 
 _t = "/tmp/hibou-acces-essai.txt"
@@ -325,12 +485,20 @@ assert cles() == {"alice": ("doc,dev", "A1" * 20)}
 ACCES, OPENCODE = _a, _o; os.remove(_t)
 assert role_de("mettre-a-jour", {"role": "dev"}) == "dev" and role_de("diagnostic", {}) == "forge"
 assert role_de("mettre-a-jour", {"role": "forge"}) == "forge"
-assert sorted(a for l in ONGLETS.values() for a in l) == sorted(actions.ACTIONS), "chaque action dans un onglet"
-assert set(BOUTONS) == set(actions.ACTIONS) and set(CONSEQUENCES) <= set(BOUTONS)
-_h = page('<b>"@QUI@')
-assert "&lt;b&gt;&quot;@QUI@" in _h and "<b>" not in _h, "nom affiché tel quel"
-assert all(f'data-action="{a}"' in _h for a in actions.ACTIONS if not a.startswith("nuit-")), "chaque action a son formulaire"
-assert mesures("http://127.0.0.1:9") is None
+assert ACTIONS_PAGE == set(actions.ACTIONS), "chaque action de la liste fermée a son bouton"
+assert outil_de("connexion", "accès à OpenCode") == "Code" and outil_de("chat", "x") == "Chat" and outil_de("admin", "x") is None
+_l = ['{"t":"2026-12-01T10:00:00","source":"chat","qui":"alice","action":"question","objet":"secret"}',
+      '{"t":"2026-12-02T10:00:00","source":"connexion","qui":"alice","action":"accès à OpenCode"}', "illisible",
+      '{"t":"2026-12-03T10:00:00","source":"admin","qui":"jeremy","action":"admin clé affichée","objet":"alice"}']
+assert activites(_l) == {"alice": ("2026-12-02T10:00:00", "Code")}
+assert journal_acces(_l)[0] == {"t": "2026-12-03T10:00:00", "qui": "jeremy", "quoi": "a affiché la clé de alice"}
+assert all("secret" not in json.dumps(x) for x in journal_acces(_l))
+assert compte([], 0) == 0 and compte([(5000, 1), (5300, 3), (5600, 1)], 0) == 4 and compte([(100, 7), (400, 9)], 0) == 2
+assert usage_7j([], []) is None and usage_7j(None, [1]) is None and usage_7j([], [1]) == {"Chat": 0, "Hibou · Code": 0, "Complétion dans l’éditeur": 0}
+assert usage_7j([({"serveur": "dev", "modele": "fim"}, 3.4), ({"serveur": "dev", "modele": "q"}, 4), ({"serveur": "doc", "modele": "q"}, 2)], [1]) == {"Chat": 2, "Hibou · Code": 4, "Complétion dans l’éditeur": 3}
+assert "&lt;b&gt;" in page("<b>") and "@QUI@" not in page("x"), "nom affiché tel quel"
+assert not re.search(r"https?://|#[0-9A-Fa-f]{6}\b", PAGE), "ni ressource extérieure, ni couleur en dur"
+assert all(f'"{a}"' in PAGE[PAGE.index("const V="):] for a in ACTIONS_PAGE), "chaque action a son bouton dans page.html"
 
 
 class R(http.server.BaseHTTPRequestHandler):
@@ -361,26 +529,42 @@ class R(http.server.BaseHTTPRequestHandler):
                 return self.envoyer(404, {"erreur": "personne inconnue"})
             journal(self.qui(), "admin clé affichée", nom)   # qui a vu la clé de qui ; jamais la clé
             return self.envoyer(200, {"nom": nom, "cle": c[nom][1]})
-        if p.endswith("/etat") or p.endswith("/mesures"):
+        if p.endswith("/hote"):   # dernier passage de l'hôte qui exécute les demandes (#82)
+            try:
+                vu = int(open(os.path.join(D, "hote-vu")).read())
+            except (OSError, ValueError):
+                vu = 0
+            return self.envoyer(200, {"vu": vu, "maintenant": int(time.time())})
+        if p.endswith("/donnees"):
             if self.headers.get("X-Hibou-Admin") != "1":
                 return self.envoyer(403, {"erreur": "en-tête manquant"})
-            return self.envoyer(200, historique() if p.endswith("/etat") else mesures())
+            return self.envoyer(200, donnees())
+        if p.endswith("/etat"):
+            if self.headers.get("X-Hibou-Admin") != "1":
+                return self.envoyer(403, {"erreur": "en-tête manquant"})
+            return self.envoyer(200, historique())
         return self.envoyer(200, page(self.qui()), "text/html")
 
     def do_POST(self):
         # X-Hibou-Admin : un formulaire d'un autre site ne peut pas l'ajouter (protection contre les requêtes forgées).
-        if not self.qui() or self.headers.get("X-Hibou-Admin") != "1" or not self.path.rstrip("/").endswith("/demande"):
+        fin = self.path.rstrip("/").rsplit("/", 1)[-1]
+        if not self.qui() or self.headers.get("X-Hibou-Admin") != "1" or fin not in ("demande", "annuler"):
             return self.envoyer(403, {"erreur": "refusé"})
         try:
             d = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 300000)))
             a, p = d.get("action"), d.get("params") or {}
         except (ValueError, AttributeError):
             return self.envoyer(400, {"erreur": "demande illisible"})
+        if fin == "annuler":
+            e = annuler(self.qui(), d.get("id"))
+            return self.envoyer(400 if e else 200, {"erreur": e} if e else {"ok": True})
         raison = actions.verifier(a, p)
         if raison:
             journal(self.qui(), "admin refusé", f"{a} : {raison}")
             return self.envoyer(400, {"erreur": raison})
-        return self.envoyer(200, {"id": deposer(self.qui(), a, p)})
+        if a == "mettre-a-jour-programmee" and not 0 < int(p["quand"]) - time.time() <= actions.PROGRAMMATION_MAX:
+            return self.envoyer(400, {"erreur": "heure passée ou à plus de 7 jours"})
+        return self.envoyer(200, {"id": deposer(self.qui(), a, p, d.get("prevenir") is True)})
 
     def log_message(self, *a):
         pass

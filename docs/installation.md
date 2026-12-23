@@ -17,11 +17,23 @@ son hôte Proxmox. Les commandes d’installation se lancent en root sur l’hô
 
 ## Installation en ligne (sans disque de transport)
 
-Si l’hôte Proxmox qui portera forge a accès à Internet, une seule commande fait tout, sur place :
+Si l’hôte Proxmox qui portera forge a accès à Internet, une seule commande fait tout, sur place, sans télécharger
+l’archive à la main (en root) :
+
+```bash
+curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash
+```
+
+Elle récupère la dernière version publiée (`HIBOU_VERSION=0.25.0` devant `bash` pour une autre), vérifie son empreinte et
+ses signatures (ed25519, et ML-DSA-87 si OpenSSL la connaît) avec les clés publiques écrites dans le script, et s’arrête
+sans rien exécuter au moindre écart. Elle refuse une machine qui n’est pas un hôte Proxmox, sans Internet ou sans 5 Go
+libres dans `/var/lib/hibou`. Puis elle lance, depuis l’archive vérifiée :
 
 ```bash
 sudo ./hibou en-ligne /var/lib/hibou/bundle
 ```
+
+ce que tu peux aussi faire toi-même après avoir téléchargé et vérifié l’archive.
 
 1. Elle crée une **VM de préparation** (Ubuntu et Docker) sur un pont qui mène à Internet : numéro, pont, adresse et
    passerelle sont demandés une fois (compter 60 Go de disque pour 4 Go de cartes, 300 Go pour 48 Go et plus : le cache de Docker double la place du bundle).
@@ -118,6 +130,10 @@ Si doc est installé après forge (cas normal), relance une fois `./hibou mettre
 - Certificat : installe l’autorité de Hibou, `/srv/hibou/hibou-ca.crt` sur forge.
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
+
+**Ports à ouvrir des postes vers forge** : TCP 443 (pages, chat, code, API des modèles) ; TCP 2222 (git en SSH) ; TCP 22
+pour « piloter le poste » (`/remote` dans `hibou-code` : tunnel sortant vers un compte qui ne permet que lui). Port 22 fermé :
+`/remote` le dit et réessaie seul ; `/remote copier` reste possible par le 443.
 
 ## 6. Mettre à jour
 

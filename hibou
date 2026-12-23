@@ -4469,6 +4469,32 @@ retour_auto() {  # cause
   note "$etat. Compte rendu : $cr"
 }
 
+# Image de contrôle (#86) : petit graphe ComfyUI envoyé dans la VM doc ; vrai si une image est produite en 3 min.
+image_controle() {  # adresse
+  local f; f=$(modele_image "${HIBOU_IMG_GO:-0}" | cut -d'|' -f2)
+  ssh_vm "$1" "F='$f' python3 -" <<'PY'
+import json, os, time, urllib.request as u
+b = "http://localhost:8188"
+g = {"1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": os.environ["F"]}},
+     "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "owl", "clip": ["1", 1]}},
+     "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+     "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 64, "height": 64, "batch_size": 1}},
+     "5": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0],
+           "seed": 1, "steps": 1, "cfg": 1.0, "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0}},
+     "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
+     "7": {"class_type": "SaveImage", "inputs": {"images": ["6", 0], "filename_prefix": "hibou-controle"}}}
+r = json.load(u.urlopen(u.Request(b + "/prompt", json.dumps({"prompt": g}).encode(), {"Content-Type": "application/json"}), timeout=30))
+pid = r["prompt_id"]
+for _ in range(90):
+    h = json.load(u.urlopen(f"{b}/history/{pid}", timeout=10)).get(pid)
+    if h:
+        ok = h.get("status", {}).get("status_str") == "success" and any(o.get("images") for o in h.get("outputs", {}).values())
+        raise SystemExit(0 if ok else 1)
+    time.sleep(2)
+raise SystemExit(1)
+PY
+}
+
 # Contrôle rapide après mise à jour : conteneurs en marche et service principal joignable ; sinon, rappel du retour.
 controle_apres_maj() {  # rôle adresse
   local role="$1" ip="$2" arretes test dossier=/srv/hibou
@@ -4483,6 +4509,9 @@ controle_apres_maj() {  # rôle adresse
     if [[ -z "$arretes" ]] && ssh_vm "$ip" "cd $dossier && sudo docker compose ps --services 2>/dev/null | grep -qx comfyui"; then
       ssh_vm "$ip" 'for i in $(seq 1 36); do curl -fsS localhost:8188/system_stats 2>/dev/null | grep -q "\"type\": *\"cuda\"" && exit 0; sleep 5; done; exit 1' 2>/dev/null \
         || arretes="(génération d’images sans carte CUDA)"
+      # #86 : CUDA visible ne suffit pas (création d’images en panne après une mise à jour, alors que la carte répondait) :
+      # on crée une vraie petite image (64 × 64, une étape) et on attend le fichier.
+      [[ -n "$arretes" ]] || image_controle "$ip" || arretes="(création d’une image de contrôle impossible)"
     fi
   fi
   if [[ -z "$arretes" ]] && ssh_vm "$ip" "for i in \$(seq 1 24); do $test && exit 0; sleep 5; done; exit 1" 2>/dev/null; then

@@ -4,6 +4,7 @@ Toutes les versions, de la plus récente à la plus ancienne. Le détail de chac
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
 ## 0.25.0 — à paraître
+- **Mise à jour** : le contrôle final crée une petite image quand la création d’images est installée ; une création en panne déclenche le retour automatique (#86, N139). Manuel : VM à cartes redémarrées par arrêt puis démarrage, jamais à chaud.
 - **/remote « piloter le poste »** (à faire, choisi le 15/12) : comme un contrôle à distance. La session reste sur le poste
   (fichiers, outils), rien n’est copié pour travailler. Le poste ouvre une seule connexion sortante vers Hibou (WebSocket par
   Caddy, reconnexion seule après coupure ou veille). La page code. (et le téléphone) liste les sessions de poste de la

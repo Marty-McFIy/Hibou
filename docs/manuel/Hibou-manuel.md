@@ -1067,6 +1067,12 @@ Un seul jeu précédent est gardé ; la mise à jour suivante remettrait les mod
 Chaque `mettre-a-jour` commence par un **instantané** Proxmox de la VM, nommé `hibou-avant-maj` : disque seul (une VM à cartes
 passées n’accepte pas l’état mémoire), système de fichiers figé par l’agent invité, VM en marche, quelques secondes. À la fin,
 un **contrôle** vérifie que tous les conteneurs tournent et que Forgejo (forge) ou l’API des modèles (doc, dev) répondent.
+Sur doc et dev, il vérifie aussi que les cartes sont vues ; si la création d’images est installée, il crée une petite image de
+contrôle (quelques secondes, une minute au plus avec le chargement du modèle).
+
+**VM avec cartes : arrêt puis démarrage, jamais de redémarrage à chaud.** Pour redémarrer doc ou dev, fais `qm shutdown <id>`
+puis `qm start <id>` (ou Arrêter puis Démarrer dans Proxmox), jamais « Redémarrer » ni `reboot` dans la VM : une carte passée
+à la VM peut repartir dans un mauvais état, voire faire planter l’hôte. La mise à jour suit toujours cette règle.
 
 **Retour automatique.** Si la mise à jour s’arrête sur une erreur ou si le contrôle échoue, la VM revient seule à
 l’instantané et redémarre ; le compte rendu est écrit dans `/var/log/hibou/maj-<rôle>-<date>.txt` et une notification part

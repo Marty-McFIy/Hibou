@@ -2611,3 +2611,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : le renfort (0.22.0) envoie la demande longue au serveur dev quand il est libre ; la demande courte est servie tout de suite par doc. Personne n’attend, il n’y a donc rien à annoncer : l’essai, écrit avant le renfort, supposait une file.
 - Correction : quand la demande courte finit avant la longue, l’essai conclut « aucune attente (renfort par dev) » au lieu d’un échec. L’annonce reste vérifiée quand une file existe.
 - Preuve : file du serveur doc à 0 pendant une demande longue, journal « demande servie par le serveur dev (libre) » ; essai suivant : contrôle OK.
+
+### N139 — Création d’images en panne après une mise à jour, alors que le contrôle passait (#86)
+
+- Constat : après une mise à jour, la création d’images ne marchait plus sur le serveur doc ; un arrêt puis un démarrage de la VM l’a rétablie. Un redémarrage à chaud de la VM, lui, a fait planter l’hôte.
+- Cause : non prouvée. Le code de mise à jour redémarre déjà les VM à cartes par arrêt complet puis démarrage (jamais à chaud), et seulement si le noyau ou le pilote changent ; rien n’a changé côté images entre 0.22.0 et 0.24.0. Le contrôle final ne vérifiait que la présence d’une carte CUDA dans le service d’images, ce qui peut être vrai alors que la création échoue. Une carte mal réinitialisée reste une hypothèse.
+- Correction : le contrôle après mise à jour crée une vraie image (64 × 64, une étape) quand le service d’images est déployé ; s’il échoue, le retour automatique s’applique comme pour un conteneur arrêté. Rappel au manuel : une VM avec carte se redémarre par arrêt puis démarrage, jamais par redémarrage à chaud.
+- Preuve : image de contrôle produite en 77 s (chargement du modèle compris) avec le service d’images sur une carte de 4 Go à l’essai.

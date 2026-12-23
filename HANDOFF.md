@@ -33,6 +33,10 @@ bien. Candidat : Qwen2.5-Coder 7B base (licence à lire sur la fiche), contexte 
 instruct officiel seulement si au moins aussi bon. Autres paliers : 3B gardé. Risque principal : délai (≈ 2× le 3B).
 Paliers mesurés sur le banc à distinguer des estimés ; un palier estimé garde le 3B.
 Ordre : #81, #82, #84, #85, #87, fin de #71, /remote ; #83 maquette d’abord. Dernière activité par personne : date et outil.
+Vitesse, après la 0.25.0 (à essayer au banc, rien de mesuré chez nous) : MTP sur Qwen4 (gains publiés 0,9 à 1,9×) ;
+mode `tensor` de llama.cpp pour un rôle à plusieurs cartes (18 à 20 % publiés avec deux cartes identiques, expérimental,
+mémoire en plus possible, gain inconnu sur cartes différentes).
+#83 : maquette préparée par le coordinateur ; rien à développer avant l’avis du propriétaire.
 Après : 0.26.0 (Mémoire, Recherche approfondie, Tâches planifiées), 0.27.0 (Créations), 0.28.0 (bureautique, navigateur).
 
 ## 0.24.0 : état au 15/12/2026, 11 h

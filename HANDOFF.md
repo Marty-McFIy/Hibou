@@ -11,7 +11,12 @@ poste Linux, Windows à essayer par le propriétaire) ; #91 « Hibou de nuit » 
 3B Q8 : 12/15 (infill et completions), total médian 80 ms, 3,7 Go ; 7B Q4_K_M : 14/15 infill, 13/15 completions, total médian
 105-112 ms, 5,1 Go. Reste : 7B Q6_K (téléchargé, pas encore mesuré), mémoire au pic avec le contexte principal plein sur les
 paliers 32 à 96 Go (non mesurables ici : ils gardent le 3B tant que non prouvés), Continue et /infill vérifiés sur carte de 8 Go.
-Reprise : #90 (Q6), puis #83 page d’administration d’après la maquette validée (six onglets : Vue d’ensemble, Personnes,
+#90 mesures sur 100 exemples à trou tirés de vrais fichiers (20 par langage, une ligne masquée, réponse exacte), carte de 8 Go,
+contexte 8192 : 3B Q8 26/100 (PowerShell 0/20), similarité 0,62, délai médian 0,56-0,78 s, p90 0,95 s, 3,8 Go ;
+7B Q4_K_M 32-34/100, similarité 0,67-0,68, médian 0,69-0,76 s, p90 1,5 s, 5,1 Go ; 7B Q6_K 34/100, similarité 0,68-0,69,
+médian 0,74-0,91 s, p90 1,7-1,8 s, 6,5 Go. Format FIM du 7B validé avec /infill et /v1/completions (celui de Continue).
+Aucun palier changé : les paliers à 3B (dev 32 à 96 Go) ne sont pas mesurables au banc (pic mémoire avec le contexte principal plein).
+Reprise : #83 page d’administration d’après la maquette validée (six onglets : Vue d’ensemble, Personnes,
 Serveurs, Infra, Maintenance, Demandes), puis essai complet de la 0.25.0, captures, essais Windows du propriétaire.
 
 ## 0.25.0 : état au 15/12/2026, 23 h 30

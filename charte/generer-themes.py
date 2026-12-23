@@ -1,6 +1,6 @@
-"""Génère tokens.css et les thèmes Hibou (Forgejo, Open WebUI, OpenCode, VSCodium, Mermaid) depuis tokens.json.
+"""Génère tokens.css et les thèmes Hibou (Forgejo, Open WebUI, OpenCode, VSCodium, Mermaid, ntfy, Uptime Kuma) depuis tokens.json.
 
-Tout est lu et écrit dans charte/, à côté de ce script : python3 charte/generer-themes.py (demande cairosvg, pour les PNG).
+Tout est lu et écrit dans charte/, à côté de ce script, sauf le schéma d'architecture, écrit dans docs/images/ : python3 charte/generer-themes.py (demande cairosvg, pour les PNG).
 """
 import io, json, re, pathlib, zipfile, cairosvg
 
@@ -457,4 +457,150 @@ ecrire("commun/hibou-jetons.css", f"""/* Jetons Hibou, générés depuis tokens.
 """)
 polices("commun/fonts")
 logos("commun/logos")
+
+# ─── ntfy et Uptime Kuma ────────────────────────────────────────────────────
+# Leur page charge cette feuille en dernier (page_erreur et Caddyfile du script hibou, qui pose polices et logos à côté) ; « :root:root:root » l'emporte sur leurs propres règles.
+fleche = lambda th: ("url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23" + C[th]["texte-doux"][1:]
+                     + "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m2 5 6 6 6-6'/></svg>\")")   # flèche d'une liste déroulante
+def outil(titre, nuit, brume, regles):
+    r = "\n".join(l if not l or l.startswith(("/*", "@")) else ":root:root:root " + l for l in regles.strip().splitlines())
+    return f"""/* Hibou : {titre}, généré depuis tokens.json. */
+{POLICES.replace("{p}", "fonts")}
+:root {{
+{chr(10).join(unis + familles)}
+}}
+{nuit[0]}{{
+{lignes("nuit")}
+  --logo: url("symbole-sur-nuit.svg");
+  --fleche: {fleche("nuit")};
+}}{nuit[1]}
+{brume[0]}{{
+{lignes("brume")}
+  --logo: url("symbole-sur-brume.svg");
+  --fleche: {fleche("brume")};
+}}{brume[1]}
+{r}
+"""
+
+ecrire("outils/ntfy.css", outil("ntfy 2.38", (":root ", ""), ("@media (prefers-color-scheme: light) { :root ", " }"), """
+:is(body, main, #splash) { background: var(--fond); color: var(--texte); }
+:is(body, button, input, textarea, .MuiTypography-root, .MuiButtonBase-root, .MuiInputBase-root, .MuiFormLabel-root, .MuiListSubheader-root, .MuiTooltip-tooltip) { font-family: var(--font-texte); }
+:is(code, pre) { font-family: var(--font-code); }
+:is(.MuiTypography-h5, .MuiTypography-h6, .MuiDialogTitle-root) { font-family: var(--font-titre); font-weight: 500; }
+:is(.MuiTypography-root, .MuiInputBase-root, .MuiSelect-select, .MuiSelect-select span, .MuiSvgIcon-root, .MuiTableCell-root) { color: inherit; }
+a { color: var(--accent-texte); text-decoration: underline; }
+/* Bandeau et barre latérale à plat, séparés par un filet. */
+.MuiPaper-root { background: var(--surface); color: var(--texte); box-shadow: none; }
+.MuiAppBar-root { background: var(--surface); color: var(--texte); box-shadow: none; border-bottom: 1px solid var(--filet); }
+.MuiToolbar-root { background: none; }
+:is(.MuiAppBar-root, #splash) img { content: var(--logo); border-radius: 0; }
+.MuiDrawer-paper { background: var(--fond); color: var(--texte); border-color: var(--filet); }
+.MuiListSubheader-root { background: none; color: var(--texte-doux); }
+.MuiDivider-root { border-color: var(--filet); }
+.MuiListItemButton-root:hover { background: var(--surface); }
+.MuiListItemButton-root.Mui-selected { background: var(--surface-haute); box-shadow: inset 2px 0 var(--accent-texte); }
+/* Cartes à plat ; fenêtres et menus en relief. */
+.MuiCard-root { background: var(--surface); color: var(--texte); border: 1px solid var(--filet); box-shadow: none; }
+:is(.MuiDialog-paper, .MuiMenu-paper, .MuiPopover-paper, .MuiSnackbarContent-root) { background: var(--surface-haute); color: var(--texte); border: 1px solid var(--filet); box-shadow: var(--relief-3); }
+.MuiDialogContentText-root, :root:root:root .MuiFormHelperText-root, :root:root:root .MuiFormLabel-root, :root:root:root .MuiInputBase-input::placeholder { color: var(--texte-doux); opacity: 1; }
+:is(.MuiInput-root, .MuiFilledInput-root)::before { border-bottom-color: var(--filet-fort); }
+:is(.MuiInput-root, .MuiFilledInput-root)::after { border-bottom-color: var(--accent-fonce); }
+.MuiOutlinedInput-notchedOutline { border-color: var(--filet-fort); }
+.MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color: var(--accent-fonce); }
+/* Actions d'une notification : neutres. */
+.MuiButton-root { color: var(--texte); text-transform: none; letter-spacing: 0; font-weight: 600; }
+.MuiButton-root:hover { background: var(--surface-haute); }
+.MuiButton-root.Mui-disabled { color: var(--texte-doux); }
+.MuiButton-contained:not(.Mui-disabled) { background: var(--accent); color: var(--sur-accent); box-shadow: var(--relief-accent); }
+.MuiButton-outlined { border-color: var(--filet-fort); }
+.MuiBadge-badge { background: var(--texte); color: var(--fond); }
+.MuiAlert-root { background: var(--surface-haute); color: var(--texte); border-radius: 0; }
+.MuiAlert-icon { color: var(--texte-doux); }
+:is(.MuiAlert-colorError .MuiAlert-icon, .Mui-error) { color: var(--danger); }
+:is(.MuiSwitch-switchBase, .MuiCheckbox-root, .MuiRadio-root).Mui-checked { color: var(--accent); }
+.MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track { background: var(--accent-fonce); }
+.MuiCircularProgress-root { color: var(--texte-doux); }
+.MuiTableCell-root { border-color: var(--filet); }
+.MuiMenuItem-root:hover, :root:root:root .MuiMenuItem-root.Mui-selected { background: var(--surface); }
+::selection { background: var(--accent-doux); color: var(--texte); }
+.Mui-focusVisible, :root:root:root :is(a, button, [role="button"]):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
+"""))
+
+ecrire("outils/uptime-kuma.css", outil("Uptime Kuma 2", (":root:has(body.dark) ", ""), (":root:not(:has(body.dark)) ", ""), """
+/* Relevés dessinés sur un canevas : lit ces variables. */
+{ --bs-primary: var(--succes); --bs-danger: var(--danger); --bs-warning: var(--serie-3); --maintenance: var(--serie-1); }
+:is(.wrap, .hp-bar-big) { --beat-empty-color: var(--filet-fort); }
+:is(body, #app, .dark, .light) { background: var(--fond); color: var(--texte); font-family: var(--font-texte); }
+:is(h1, h2, h3, h4, h5, header .title) { font-family: var(--font-titre); font-weight: 500; }
+:is(code, pre, .code-editor, .css-editor) { font-family: var(--font-code); }
+:is(a:not(.btn), header .title, .nav-link, .table, .list-group-item, .form-label, .page-link) { color: var(--texte); }
+:is(.url a, .form-text a, p a, .go-back) { color: var(--accent-texte) !important; }
+:is(.form-text, .text-muted, .word, .timespan, .monitor-id, .text-secondary, .frontend-version, .shadow-box p.col-4) { color: var(--texte-doux) !important; }
+code { color: var(--texte); }
+/* Bandeau à plat ; la page ouverte porte une tranche d'ambre. */
+header { background: var(--surface); border-bottom: 1px solid var(--filet) !important; }
+header object { display: none; }
+header .title::before { content: ""; display: inline-block; width: 32px; height: 32px; margin: 0 12px; background: var(--logo) center / contain no-repeat; vertical-align: middle; }
+.nav-link:is(:hover, .dropdown-profile-pic *) { background: var(--surface-haute); color: var(--texte); }
+.nav-link.active { background: var(--surface-haute); color: var(--texte); box-shadow: inset 0 -2px var(--accent-texte); }
+.bottom-nav { background: var(--surface); border-top: 1px solid var(--filet); }
+.bottom-nav a.active { color: var(--texte); }
+.profile-pic { background: var(--texte) !important; color: var(--fond) !important; }
+/* Cartes à plat ; menus et fenêtres en relief. */
+:is(.shadow-box:not(.alert), .list-group-item, .sidebar) { background: var(--surface); border: 1px solid var(--filet); box-shadow: none; }
+.shadow-box .shadow-box { background: none; border-color: transparent; }
+:is(.list-header, .settings-content-header) { background: var(--surface) !important; border-bottom: 1px solid var(--filet) !important; }
+:is(.item, .menu-item, .tags-list-row, .tag-monitors-list-row):hover { background: var(--surface-haute) !important; }
+:is(.monitor-list .item.active, .active > .menu-item, .menu-item.active) { background: var(--surface-haute) !important; border-color: transparent !important; box-shadow: inset 2px 0 var(--accent-texte); }
+:is(.dropdown-menu, .filter-dropdown-menu, .modal-content, .multiselect__content-wrapper, .tooltip-content) { background: var(--surface-haute) !important; color: var(--texte); border-color: var(--filet); box-shadow: var(--relief-3); }
+:is(.modal-header, .modal-footer, hr, td, th, tr) { border-color: var(--filet) !important; }
+:is(hr, .dropdown-divider) { background-color: var(--filet); opacity: 1; }
+.dropdown-item { color: var(--texte); }
+:is(.dropdown-item:hover, .dropdown-item:focus, .dropdown-item.active, .multiselect__option--highlight, .multiselect__option--selected) { background: var(--surface) !important; color: var(--texte) !important; }
+.multiselect__option--highlight::after { background: none !important; color: var(--texte-doux) !important; }
+.multiselect__tag { background: var(--surface-haute) !important; color: var(--texte); }
+.fixed-bottom-bar { background: var(--surface); border-top: 1px solid var(--filet); }
+/* Champs enfoncés. */
+:is(.form-control, .form-select, .form-check-input, .multiselect__tags, .multiselect__input, .multiselect__single, .input-group-text, .code-editor, .css-editor) { background-color: var(--fond-creux); color: var(--texte); border-color: var(--filet-fort); }
+:is(.multiselect__input, .multiselect__single) { border-color: transparent; }
+:not(.form-floating) > .form-control::placeholder { color: var(--texte-doux); opacity: 1; }
+.form-select { background-image: var(--fleche); }
+:is(.form-control, .form-select, .form-check-input):focus { border-color: var(--accent-fonce); box-shadow: var(--anneau-focus); }
+.form-check-input:checked { background-color: var(--accent-fonce); border-color: var(--accent-fonce); }
+/* Ambre : l'action principale de l'écran seulement (ajouter une sonde, sinon enregistrer) ; les autres boutons sont neutres. */
+:is(.btn-primary, .btn-normal, .btn-dark, .btn-info, .btn-secondary, .btn-success, .btn-light, .btn-warning, .btn-outline-primary, .btn-outline-normal, .btn-outline-secondary, .btn-outline-warning, .btn-outline-danger, .btn-danger, .filter-dropdown-status) { background: var(--surface-haute); color: var(--texte); border: 1px solid var(--filet-fort); }
+:is(.btn-danger, .btn-outline-danger, .text-danger) { color: var(--danger) !important; }
+:is(.btn-primary, .btn-normal, .btn-danger, .btn-outline-normal, .filter-dropdown-status, .btn-outline-primary, .btn-outline-danger, .btn-light):is(:hover, .active) { background: var(--surface); }
+.btn-check:checked + .btn { background: var(--surface); color: var(--texte); border-color: var(--accent-fonce); box-shadow: inset 0 -2px var(--accent-texte); }
+:is([type="submit"], .fixed-bottom-bar .btn, .modal-footer .btn:last-child).btn-primary, :root:not(:has([type="submit"].btn-primary, .fixed-bottom-bar .btn-primary)) .btn-primary[href="/add"] { background: var(--accent); border-color: var(--accent-fonce); color: var(--sur-accent); }
+.btn-group .btn { border-color: var(--filet); }
+:is(.btn, a, .nav-link):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
+/* États : pastille pleine, toujours avec un mot ou un pourcentage. */
+.badge { color: var(--fond) !important; }
+.badge.status-pill:is(.running, .paused), .badge.simple-status { background: none !important; color: var(--texte) !important; border-color: var(--filet-fort); }
+.badge.bg-primary { background: var(--succes) !important; }
+.badge.bg-danger { background: var(--danger) !important; }
+.badge.bg-warning { background: var(--serie-3) !important; }
+.badge.bg-maintenance { background: var(--serie-1) !important; }
+.badge.bg-secondary { background: var(--texte-doux) !important; }
+.num { color: var(--texte); }
+:is(.text-primary, .status-up, .overall-status .ok, .link-active) { color: var(--succes) !important; }
+:is(.status-down, .overall-status .danger, .remove) { color: var(--danger) !important; }
+:is(.text-warning, .status-pending, .overall-status .warning) { color: var(--serie-3) !important; }
+:is(.status-maintenance, .text-maintenance) { color: var(--serie-1) !important; }
+.alert { background: var(--surface-haute) !important; color: var(--texte) !important; border-color: var(--filet-fort); }
+.Vue-Toastification__toast { background: var(--surface-haute); color: var(--texte); border: 1px solid var(--filet-fort); box-shadow: var(--relief-3); font-family: var(--font-texte); }
+.Vue-Toastification__toast--error { border-color: var(--danger); }
+.Vue-Toastification__toast--success { border-color: var(--succes); }
+.spinner { color: var(--texte-doux); }
+:is(h5.settings-subheading, h5)::after { border-color: var(--filet) !important; }
+::-webkit-scrollbar-thumb { background: var(--filet-fort); }
+::selection { background: var(--accent-doux); color: var(--texte); }
+"""))
+
+# ─── Schéma d'architecture du README et du manuel ───────────────────────────
+# « {jeton} » dans la source, un fichier par thème ; Brume est celui du manuel, imprimé.
+schema = (ICI / "assets/architecture.svg").read_text(encoding="utf-8")
+for th, nom in (("brume", "architecture.svg"), ("nuit", "architecture-nuit.svg")):
+    (ICI.parent / "docs/images" / nom).write_text(re.sub(r"\{([a-z-]+)\}", lambda j: C[th][j[1]], schema), encoding="utf-8")
 print("ok")

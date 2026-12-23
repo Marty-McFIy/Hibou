@@ -4,6 +4,7 @@ Toutes les versions, de la plus récente à la plus ancienne. Le détail de chac
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
 ## 0.25.0 — à paraître
+- **Hibou de nuit devient Hibou · Infra** : nouveau nom dans la page d’administration (onglet « Infra »), les rapports, les notifications, la documentation ; commande `hibou nuit`, dépôt `hibou-nuit` et réglages inchangés (#91).
 - **Installation en une commande** : `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash` sur l’hôte Proxmox télécharge la dernière version, vérifie empreinte et signatures (ed25519, ML-DSA-87) puis lance l’installation en ligne ; bouton Copier sur le site, archive et hors ligne inchangés (#87, N144).
 - **Bundle partagé** : `mettre-a-jour <rôle|tout> <disque>` copie d’abord le bundle sur le partage NFS (vérifié, réglages gardés, version précédente gardée), puis met à jour depuis le partage (#85, N143).
 - **Hibou · Code** : mode « auto » (touche Tab) sans questions, refus de sécurité gardés ; remplace l’acceptation automatique de la page web, grisée sans dossier et absente du terminal (#84, N142).
@@ -15,13 +16,13 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   un compte qui ne permet que ce tunnel), reconnexion seule, réservé à la personne, journalisé. `/remote copier` garde la
   copie sur le serveur pour un poste éteint (N145).
 
-- **Hibou de nuit, palier 4** (#71) : règles d’autonomie par action typée et par équipement (`autonomie.json` de
+- **Hibou · Infra, palier 4** (#71) : règles d’autonomie par action typée et par équipement (`autonomie.json` de
   `hibou-nuit`, relu par pull request) : « seul » applique la nuit sans attendre, « attendre » garde la validation du matin.
   Au départ, tout attend ; un risque élevé n’est jamais appliqué seul par une règle générale. Instantané de la configuration
   avant chaque changement, contrôle puis retour arrière automatique, rapport du matin et ticket qui disent ce qui a été
   appliqué seul. Page d’administration : « Revenir en arrière » sur chaque changement appliqué seul, arrêt d’urgence et reprise.
   `hibou nuit revoquer` retire tous les accès d’un geste (arrêt d’urgence, jetons Proxmox supprimés, clés SSH détruites sur forge).
-- **Hibou de nuit** : l’API du bac à sable accepte l’équipement entier comme son nom (N135).
+- **Hibou · Infra** : l’API du bac à sable accepte l’équipement entier comme son nom (N135).
 
 ## 0.24.0 — 15/12/2026
 - **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »

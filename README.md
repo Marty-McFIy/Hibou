@@ -77,7 +77,7 @@ The interface and the documentation are in French; the [features list](docs/FONC
 | **IA de documentation** | Rédaction guidée ou sur ton gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel à ta charte, réponses sourcées sur la documentation validée, boutons Relire et Traduire, publication par pull request, base de sécurité en option (ANSSI, CERT-FR, CNIL, NIST, OWASP) |
 | **IA de développement** | « Hibou · Code » dans le chat, un agent OpenCode par développeur (Windows et Linux), autocomplétion, « Documente le dépôt X » |
 | **Forge** | Forgejo (dépôts, paquets, Actions), relecture automatique, site de documentation, connexion unique (Active Directory possible), file de priorité par personne |
-| **Exploitation** | Grafana et alertes, évaluation hebdomadaire, sauvegarde nocturne, Hibou de nuit, diagnostic et essai en une commande, rotation des secrets, retour arrière (`hibou revenir`) |
+| **Exploitation** | Grafana et alertes, évaluation hebdomadaire, sauvegarde nocturne, Hibou · Infra, diagnostic et essai en une commande, rotation des secrets, retour arrière (`hibou revenir`) |
 
 Liste complète, avec l’état de validation de chaque point : [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md).
 

@@ -879,7 +879,7 @@ notifications y mènent directement.
 
 ![Alerte sans procédure : le lien propose de la rédiger avec Hibou](../captures/0.23.0/docs-alerte.png)
 
-## Hibou de nuit
+## Hibou · Infra
 
 Chaque nuit, dans une plage horaire (01:00-05:00 par défaut), forge **lit** l’infrastructure sans rien changer et publie au
 matin un rapport dans le dépôt `hibou/hibou-nuit` (ticket « Rapport du matin du … ») avec une notification ntfy.
@@ -912,7 +912,7 @@ Toute commande d’écriture est refusée avant l’envoi ; chaque lecture va au
 
 ### Actions faites seul (palier 2)
 
-Tu peux permettre à Hibou de nuit quelques actions sûres, une par une ; sans permission, il reste en lecture seule.
+Tu peux permettre à Hibou · Infra quelques actions sûres, une par une ; sans permission, il reste en lecture seule.
 
 | Action | Ce que fait Hibou |
 | --- | --- |
@@ -941,21 +941,21 @@ le port Gi1/0/5 de sw1 sur le VLAN 30 (téléphones) ». La nuit, Hibou le prép
 2. **Proposer.** Le script ne change rien : il choisit une **action typée** du catalogue et ses paramètres. Hibou
    calcule lui-même la différence avec la configuration lue, les lignes à envoyer et le **retour arrière**, puis
    commente le ticket (étiquette « à valider ») et l’annonce dans le rapport du matin, section « À valider ce matin ».
-3. **Valider.** Page d’administration, onglet **Nuit** : la différence, le risque, le retour arrière, et deux boutons,
+3. **Valider.** Page d’administration, onglet **Infra** : la différence, le risque, le retour arrière, et deux boutons,
    **Appliquer** et **Refuser**. L’hôte Proxmox vérifie la demande signée, puis forge relit la configuration (si elle a
    changé depuis la nuit, la proposition est périmée), envoie les lignes par le compte d’écriture, relit et contrôle.
    Contrôle raté : le retour arrière part seul. Le résultat et le nom de la personne vont au ticket et au journal d’audit.
 
-![Onglet Nuit : deux changements préparés, la différence, le retour arrière, Appliquer ou Refuser](../captures/0.24.0/admin-nuit.png)
+![Onglet Infra : deux changements préparés, la différence, le retour arrière, Appliquer ou Refuser](../captures/0.24.0/admin-nuit.png)
 
 **Palier 4 : appliquer seul.** Le fichier `autonomie.json` du dépôt `hibou-nuit` dit, par action typée et par équipement
 (`*` pour tous), si Hibou applique seul la nuit (`"mode": "seul"`) ou attend ta validation (`"attendre"`). La règle la
 plus précise gagne ; à égalité, « attendre ». Une action à risque élevé n’est appliquée seule que par une règle qui la nomme.
 Change ce fichier par pull request : il est relu comme le catalogue. Avant chaque changement, Hibou garde la configuration
-de l’équipement ; si le contrôle échoue, il revient en arrière seul. Le matin, l’onglet Nuit montre chaque changement
-appliqué seul avec **Revenir en arrière**, et le bouton **Arrêter** coupe tout de suite Hibou de nuit.
+de l’équipement ; si le contrôle échoue, il revient en arrière seul. Le matin, l’onglet Infra montre chaque changement
+appliqué seul avec **Revenir en arrière**, et le bouton **Arrêter** coupe tout de suite Hibou · Infra.
 
-![Onglet Nuit : changement appliqué seul, retour arrière en un clic, arrêt d’urgence](../captures/0.25.0/nuit-autonomie.png)
+![Onglet Infra : changement appliqué seul, retour arrière en un clic, arrêt d’urgence](../captures/0.25.0/nuit-autonomie.png)
 
 | Action typée | Effet (syntaxe IOS : Cisco, Aruba-CX, ProCurve, Dell…) | Risque |
 | --- | --- | --- |
@@ -978,7 +978,7 @@ redémarrent ou touchent aux comptes et aux accès (`reload`, `erase`, `username
 Le compte d’écriture a sa **propre clé** (`/srv/hibou/nuit/cle_ssh_ecriture.pub` sur forge, à poser sur l’équipement) :
 la passe de nuit ne s’en sert jamais. L’arrêt d’urgence bloque aussi l’application.
 
-**Tout révoquer d’un geste.** `./hibou nuit revoquer` arrête Hibou de nuit, supprime ses jetons Proxmox et détruit ses
+**Tout révoquer d’un geste.** `./hibou nuit revoquer` arrête Hibou · Infra, supprime ses jetons Proxmox et détruit ses
 clés SSH de lecture et d’écriture sur forge : plus aucun accès ne fonctionne, même si un équipement garde la clé publique.
 Il reste à retirer ces clés et comptes des équipements. Pour repartir : `./hibou nuit activer`, puis poser les nouvelles clés.
 

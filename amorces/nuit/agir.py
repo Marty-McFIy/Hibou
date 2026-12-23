@@ -1,11 +1,11 @@
-# Hibou de nuit, palier 2 (0.22.0, #69) : actions sûres faites seul, sur forge.
+# Hibou · Infra, palier 2 (0.22.0, #69) : actions sûres faites seul, sur forge.
 # Liste fermée : chaque action sait détecter quand elle s'applique, agir, contrôler le résultat. Une action ne se fait
 # que si elle est permise dans config.json (« actions »), pendant la plage horaire, sans arrêt d'urgence, une fois par
 # cible et par nuit. Contrôle raté : l'action est notée en échec et rien d'autre n'est tenté sur cette cible.
 # Tout va au journal d'audit et au rapport du matin (section « Fait seul cette nuit »).
 import json, re, shutil, ssl, subprocess, time, urllib.parse, urllib.request
 
-CONFIG = {}   # config.json de Hibou de nuit, posé par passe()
+CONFIG = {}   # config.json de Hibou · Infra, posé par passe()
 
 PROJETS = re.compile(r"^hibou-(forge|doc|dev)-")   # seuls les conteneurs de Hibou
 

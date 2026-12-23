@@ -1,4 +1,4 @@
-# Hibou de nuit, palier 3 (0.24.0, #70) : actions typées, la seule voie pour changer un équipement.
+# Hibou · Infra, palier 3 (0.24.0, #70) : actions typées, la seule voie pour changer un équipement.
 # Une action typée est une déclaration, pas du code : paramètres (expressions régulières), lignes à envoyer, lignes de retour
 # arrière, lignes attendues après coup, risque. Le modèle ne fait que choisir une action et ses paramètres ; Hibou calcule la
 # différence (lecture de la configuration en cours), et rien n'est appliqué avant qu'une personne valide le matin.

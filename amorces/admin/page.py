@@ -189,14 +189,14 @@ SECTIONS = [
     # #82 : « Maintenance » (et non « Annonces ») : le bandeau de maintenance du chat, plus une notification à l'équipe.
     ("annonces", "Maintenance", "Afficher le bandeau de maintenance dans le chat et prévenir l'équipe, puis le retirer.",
      ["maintenance-annoncer", "maintenance-retirer"]),
-    ("nuit", "Nuit", "Changements préparés par Hibou de nuit : relis la différence, puis applique ou refuse.",
+    ("nuit", "Infra", "Changements préparés par Hibou · Infra : relis la différence, puis applique ou refuse.",
      ["nuit-appliquer", "nuit-refuser", "nuit-annuler", "nuit-arreter", "nuit-reprendre"]),
 ]
 PROPOSITIONS = "/srv/hibou/nuit/propositions"
 
 
 def propositions():
-    """Propositions de Hibou de nuit encore à valider (fichiers JSON écrits sur forge par preparer.py)."""
+    """Propositions de Hibou · Infra encore à valider (fichiers JSON écrits sur forge par preparer.py)."""
     out = []
     try:
         noms = sorted(os.listdir(PROPOSITIONS))
@@ -234,12 +234,12 @@ def appliques_seuls(jours=7):
 def carte_arret():
     e = html.escape
     if os.path.exists(os.path.join(os.path.dirname(PROPOSITIONS), "ARRET")):
-        return ('<div class="carte nuit arret"><h3>Hibou de nuit est à l’arrêt d’urgence</h3><p class="par">Plus aucune lecture ni '
+        return ('<div class="carte nuit arret"><h3>Hibou · Infra est à l’arrêt d’urgence</h3><p class="par">Plus aucune lecture ni '
                 'action la nuit. Les retours arrière restent possibles.</p><div class="boutons"><form data-action="nuit-reprendre" '
-                f'data-libelle="{e("Reprendre Hibou de nuit")}"><button class="principal">Reprendre</button></form></div></div>')
-    return ('<div class="carte nuit"><h3>Arrêt d’urgence</h3><p class="par">Arrête tout de suite Hibou de nuit : plus aucune lecture ni '
+                f'data-libelle="{e("Reprendre Hibou · Infra")}"><button class="principal">Reprendre</button></form></div></div>')
+    return ('<div class="carte nuit"><h3>Arrêt d’urgence</h3><p class="par">Arrête tout de suite Hibou · Infra : plus aucune lecture ni '
             'action, jusqu’à la reprise.</p><div class="boutons"><form data-action="nuit-arreter" '
-            f'data-libelle="{e("Arrêt d’urgence de Hibou de nuit")}"><button class="principal danger">Arrêter</button></form></div></div>')
+            f'data-libelle="{e("Arrêt d’urgence de Hibou · Infra")}"><button class="principal danger">Arrêter</button></form></div></div>')
 
 
 def cartes_nuit():
@@ -254,7 +254,7 @@ def cartes_nuit():
                    f'<pre>{e(p.get("difference", ""))}</pre><div class="boutons"><form data-action="nuit-annuler" '
                    f'data-libelle="{e("Revenir en arrière : " + lib)}">{cache}<button class="principal danger">Revenir en arrière</button></form></div></div>')
     if not l:
-        out.append('<p class="vide">Rien à valider : Hibou de nuit n’a rien préparé, ou tout a été traité.</p>')
+        out.append('<p class="vide">Rien à valider : Hibou · Infra n’a rien préparé, ou tout a été traité.</p>')
         return "".join(out)
     for p in l:
         cache = f'<input type="hidden" name="id" value="{e(p["id"])}">'

@@ -26,13 +26,13 @@ ACTIONS = {
     "renouveler-secrets": ("Renouveler les secrets", {}, {}),
     "maintenance-annoncer": ("Afficher le bandeau de maintenance", {"message": r"[^\n\x00]{1,300}"}, {}),
     "maintenance-retirer": ("Retirer le bandeau", {}, {}),
-    # 0.24.0 (#70) : changements préparés par Hibou de nuit, appliqués ou refusés en un clic, le matin.
+    # 0.24.0 (#70) : changements préparés par Hibou · Infra, appliqués ou refusés en un clic, le matin.
     "nuit-appliquer": ("Appliquer un changement préparé", {"id": r"[0-9]{8}-[0-9]{1,4}"}, {}),
     "nuit-refuser": ("Refuser un changement préparé", {"id": r"[0-9]{8}-[0-9]{1,4}"}, {}),
     # 0.25.0 (#71) : retour arrière d'un changement appliqué seul, arrêt d'urgence et reprise.
     "nuit-annuler": ("Revenir en arrière sur un changement appliqué", {"id": r"[0-9]{8}-[0-9]{1,4}"}, {}),
-    "nuit-arreter": ("Arrêt d'urgence de Hibou de nuit", {}, {}),
-    "nuit-reprendre": ("Reprendre Hibou de nuit", {}, {}),
+    "nuit-arreter": ("Arrêt d'urgence de Hibou · Infra", {}, {}),
+    "nuit-reprendre": ("Reprendre Hibou · Infra", {}, {}),
 }
 QUI = r"[A-Za-z0-9._@-]{1,64}"
 

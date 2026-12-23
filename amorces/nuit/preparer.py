@@ -1,4 +1,4 @@
-# Hibou de nuit, palier 3 (0.24.0, #70) : changements réseau préparés la nuit, validés le matin.
+# Hibou · Infra, palier 3 (0.24.0, #70) : changements réseau préparés la nuit, validés le matin.
 # « Code Mode » : pour chaque ticket « à préparer » de hibou/hibou-nuit, le modèle de dev écrit un court script Python
 # contre une API typée (module si). Le script tourne dans un bac à sable : conteneur sans réseau, sans identifiants, en
 # lecture seule, mémoire et durée bornées. Ses appels passent par un courtier (ici, une socket Unix) qui détient les comptes
@@ -17,7 +17,7 @@ PROPOSITIONS = os.path.join(D, "propositions")
 ETIQUETTE, A_VALIDER, FAIT_SEUL = "à préparer", "à valider", "fait cette nuit"
 APPELS_MAX, TOURS_MAX, DUREE_SCRIPT = 30, 3, 180
 
-CLIENT = r'''"""API de Hibou de nuit pour ton script (bac à sable : pas de réseau, pas de fichier, pas d'identifiant)."""
+CLIENT = r'''"""API de Hibou · Infra pour ton script (bac à sable : pas de réseau, pas de fichier, pas d'identifiant)."""
 import json, socket
 def _appel(f, **k):
     s = socket.socket(socket.AF_UNIX); s.connect("/courtier/si.sock")
@@ -195,7 +195,7 @@ def modele(c):
     return next(i for i in ids if not re.search(r"fim|ebauche|embedding|reranker", i))
 
 
-CONSIGNE = ("Tu es Hibou de nuit. Une personne demande un changement sur le réseau. Tu le prépares, tu ne l'appliques jamais : "
+CONSIGNE = ("Tu es Hibou · Infra. Une personne demande un changement sur le réseau. Tu le prépares, tu ne l'appliques jamais : "
             "une personne validera le matin. Écris UN court script Python dans un bloc ```python. Le module si est importé ; "
             "aucun autre accès (pas de réseau, pas de fichier). Lis d'abord ce qu'il faut (si.configuration, si.lire), puis "
             "appelle si.proposer avec une action du catalogue (si.actions()). Si aucune action ne convient, décris-la avec "
@@ -249,11 +249,11 @@ def enregistrer(proposition, t, i):
 def texte_proposition(p, admin, seul=None):
     if seul:   # palier 4 : appliqué la nuit par une règle d'autonomie relue
         return (f"**{p['libelle']}** sur `{p['equipement']}` · risque **{p['risque']}** · `{p['id']}` · **appliqué seul** : {seul}\n\n"
-                f"Différence :\n```diff\n{p['difference']}\n```\nRetour arrière : [page d'administration, section Nuit]({admin}#nuit).")
+                f"Différence :\n```diff\n{p['difference']}\n```\nRetour arrière : [page d'administration, section Infra]({admin}#nuit).")
     return (f"**{p['libelle']}** sur `{p['equipement']}` · risque **{p['risque']}** · proposition `{p['id']}`\n\n"
             f"Différence :\n```diff\n{p['difference']}\n```\nLignes envoyées :\n```\n" + "\n".join(p["lignes"]) +
             "\n```\nRetour arrière (envoyé seul si le contrôle échoue) :\n```\n" + "\n".join(p["retour"]) + "\n```\n"
-            f"Valider : [page d'administration, section Nuit]({admin}#nuit). Rien n'est appliqué sans toi.")
+            f"Valider : [page d'administration, section Infra]({admin}#nuit). Rien n'est appliqué sans toi.")
 
 
 def charger_declarees(c, forge):
@@ -376,7 +376,7 @@ def proposer_action(c, forge, nom, d, raison, t):
                      "new_branch": br})
         pr = forge(c, "POST", f"/repos/{depot}/pulls", corps={
             "head": br, "base": "main", "title": f"Nouvelle action typée : {d['libelle']}",
-            "body": f"Proposée par Hibou de nuit pour le ticket #{t['number']}.\n\n{raison}\n\nÀ relire : paramètres (expressions), "
+            "body": f"Proposée par Hibou · Infra pour le ticket #{t['number']}.\n\n{raison}\n\nÀ relire : paramètres (expressions), "
                     "lignes, retour arrière, lignes attendues, risque. Une fois fusionnée, Hibou pourra la proposer ; "
                     "chaque usage restera validé le matin par une personne."})
         return pr.get("html_url", "pull request ouverte")
@@ -465,7 +465,7 @@ def annuler(i, qui, c, nuit, journal):
 
 
 def appliques_seuls(jours=7):
-    """Changements appliqués seuls par Hibou de nuit ces derniers jours, encore en place (page d'administration)."""
+    """Changements appliqués seuls par Hibou · Infra ces derniers jours, encore en place (page d'administration)."""
     if not os.path.isdir(PROPOSITIONS):
         return []
     limite = (datetime.date.today() - datetime.timedelta(days=jours)).strftime("%Y%m%d")

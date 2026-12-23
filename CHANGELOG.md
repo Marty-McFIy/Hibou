@@ -10,12 +10,10 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Page d’administration** : « Annonces » devient « Maintenance » (bandeau du chat et notification) ; une demande qui reste en attente parce qu’aucun hôte ne vient la chercher affiche la commande à lancer (`hibou admin-web activer`) (#82).
 - **Poste Windows** : `hibou-code` et `hibou-remote` marchent sans changer la stratégie d’exécution de PowerShell (#81, N140).
 - **Mise à jour** : le contrôle final crée une petite image quand la création d’images est installée ; une création en panne déclenche le retour automatique (#86, N139). Manuel : VM à cartes redémarrées par arrêt puis démarrage, jamais à chaud.
-- **/remote « piloter le poste »** (à faire, choisi le 15/12) : comme un contrôle à distance. La session reste sur le poste
-  (fichiers, outils), rien n’est copié pour travailler. Le poste ouvre une seule connexion sortante vers Hibou (WebSocket par
-  Caddy, reconnexion seule après coupure ou veille). La page code. (et le téléphone) liste les sessions de poste de la
-  personne (nom du poste, dossier), s’y branche et continue la même conversation en direct, synchronisée dans les deux sens,
-  demandes d’autorisation des deux côtés. Accès réservé à la personne (oauth2-proxy, jeton lié au compte), journalisé.
-  `/remote` active ou coupe le mode ; option pour l’activer par défaut. Poste éteint : copie sur le serveur, comme avant.
+- **/remote « piloter le poste »** : dans `hibou-code`, `/remote` rend la session pilotable depuis la page web
+  (`code.<domaine>/hibou-poste/`), en direct, sur le poste, autorisations des deux côtés ; connexion sortante seule (SSH vers
+  un compte qui ne permet que ce tunnel), reconnexion seule, réservé à la personne, journalisé. `/remote copier` garde la
+  copie sur le serveur pour un poste éteint (N145).
 
 - **Hibou de nuit, palier 4** (#71) : règles d’autonomie par action typée et par équipement (`autonomie.json` de
   `hibou-nuit`, relu par pull request) : « seul » applique la nuit sans attendre, « attendre » garde la validation du matin.

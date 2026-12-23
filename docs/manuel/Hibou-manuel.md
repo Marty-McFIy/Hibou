@@ -723,9 +723,21 @@ préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` 
 **Dans ton éditeur.** L’installateur d’éditeur de ton dépôt `poste-opencode` (`INSTALLER-EDITEUR.cmd` ou
 `INSTALLER-EDITEUR.sh`, à part de celui d’OpenCode) te laisse un éditeur prêt à l’emploi, sans Internet : si VS Code est absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet),
 puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
-en ligne. Continue est aussi ajouté aux IDE JetBrains installés. Dans le terminal, `/remote` reprend la conversation en
-cours dans la page web de ton espace, sur le même dépôt, ou dans ton dossier `workspace`, celui que la page web ouvre par
-défaut.
+en ligne. Continue est aussi ajouté aux IDE JetBrains installés.
+
+**Piloter ton poste depuis la page web (`/remote`).** Dans OpenCode lancé par `hibou-code`, tape `/remote` : la session
+devient pilotable depuis `https://code.<domaine>/hibou-poste/`, au bureau comme au téléphone. **Ouvrir** reprend la même
+conversation en direct, synchronisée dans les deux sens ; les commandes tournent sur le poste, avec ses fichiers et ses outils,
+et les demandes d’autorisation s’affichent des deux côtés. Un bandeau rappelle le poste piloté et ramène à ton espace du
+serveur. `/remote` de nouveau coupe ; `hibou-remote par-defaut oui` l’ouvre à chaque `hibou-code`.
+
+- Le poste ouvre une seule connexion sortante, SSH vers forge, avec sa propre clé, inscrite par ta clé personnelle ; elle se
+  rétablit seule après une coupure ou une veille. Le compte côté forge ne permet que ce tunnel, vers tes ports seulement.
+- OpenCode reste sur le poste, en écoute sur `127.0.0.1` avec un mot de passe tiré à chaque lancement, que le navigateur ne
+  voit jamais. Seule la personne connectée voit et ouvre ses postes ; chaque ouverture est journalisée.
+- Client SSH nécessaire : présent sous Linux et Windows 10 ou 11 (« Client OpenSSH »).
+- **Poste éteint ensuite :** `/remote copier` copie la conversation dans ton espace du serveur, sur le même dépôt s’il y est
+  cloné ; c’est aussi ce que fait `/remote` hors de `hibou-code`.
 
 ![VSCodium installé par poste-opencode : Continue propose le corps d’une fonction avec Hibou · Code](../captures/0.24.0/poste-vscodium.png)
 

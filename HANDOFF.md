@@ -2,6 +2,36 @@
 
 _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (à jour de `main`)._
 
+## 0.26.0 : conception (23/12/2026, sans VM ; branche developpement-0.26.0 partie de developpement-0.25.0)
+
+**#74 Mémoire : seulement les souvenirs utiles** — `amorces/open-webui/souvenirs.py` (filtre Open WebUI).
+- Souvenirs gardés par Open WebUI (table memory) : la personne les voit et les efface dans Réglages → Personnalisation →
+  Mémoire, et coupe la mémoire au même endroit (interrupteur par personne, coupé par défaut).
+- À chaque question : score cosinus de chaque souvenir avec la question (modèle d'embeddings déjà servi), seuil 0,45,
+  plafond 500 jetons (estimés à 4 caractères), du plus pertinent au moins pertinent ; rien si rien ne passe le seuil.
+- « Souviens-toi que … » ajoute un souvenir ; « oublie que … » efface ceux qui le contiennent. Aucune extraction automatique
+  de souvenirs depuis les conversations (rien n'est retenu sans que la personne le demande).
+- Reste à faire avec VM : installer le filtre (même chemin que gabarit_auto), activer ENABLE_MEMORIES, le relier aux modèles
+  Hibou et Hibou · Code, vérifier les noms d'API internes d'Open WebUI de la version du bundle (Memories, EMBEDDING_FUNCTION).
+
+**#75 Recherche approfondie** — `amorces/open-webui/recherche_approfondie.py` (bouton sous la réponse, comme l'export).
+- Découpage en 2 à 4 sous-questions par le modèle, recherche de chacune dans les bases de connaissances lisibles par la
+  personne (documentation, Hibou · Matériel) et dans la forge (outil rechercher_code, droits de la personne), 12 extraits
+  numérotés au plus, rapport rédigé à partir des seuls extraits, renvois sans source retirés, liste des sources. Export par
+  les boutons existants (PDF, Word…). Reste à faire avec VM : installation, essai sur la base Exemplia et le dépôt materiel.
+
+**#76 Tâches planifiées** — `amorces/taches/taches.py` (forge) et actions `tache-ajouter` / `tache-retirer` (liste fermée).
+- Nom, heure HH:MM, jours (tous, ouvres, ou lun,mar…), envoi (notification ntfy, ou ticket dans un dépôt Forgejo), invite
+  (5 à 4000 caractères, sur l'entrée standard, jamais dans la ligne de commande) ; 50 tâches au plus.
+- Minuteur chaque minute : une tâche part entre l'heure et 15 min après, une fois par jour ; machine éteinte : sautée, pas
+  rattrapée. Notée comme partie avant de lancer (pas de boucle si elle plante). Journal : date, tâche, statut, durée, jamais
+  la réponse.
+- Reste à faire : « hibou taches … » (sous-commande, minuteur systemd, clé de service et jeton Forgejo dans service.env),
+  onglet « Tâches » de la page d'administration après la charte 3 (assert ACTIONS_SANS_BOUTON à retirer alors).
+
+Autotests : `python3 -I amorces/taches/taches.py autotest`, `python3 -I amorces/open-webui/recherche_approfondie.py`,
+fonctions pures de souvenirs.py (choisir, demande, memoire_active), actions.py (verifier, commande des tâches).
+
 ## 0.25.0 : point de reprise au 23/12/2026
 
 Fait depuis : #87 installation en une commande ; #71 `hibou nuit revoquer` ; /remote « piloter le poste » (N145 : tunnel SSH

@@ -40,6 +40,11 @@ ACTIONS = {
     # mise à jour programmée : partie à l'heure dite (« quand », secondes depuis 1970), annulable avant.
     "nuit-autonomie": ("Changer les règles d'autonomie", {"regles": REGLES}, {}),
     "mettre-a-jour-programmee": ("Mise à jour programmée", {"role": r"forge|doc|dev|tout", "quand": r"[0-9]{10}"}, {}),
+    # 0.26.0 (#76) : tâches planifiées (demande à Hibou à heure fixe) ; l'invite part sur l'entrée standard, jamais dans la ligne.
+    "tache-ajouter": ("Ajouter une tâche planifiée", {"nom": r"[a-z][a-z0-9-]{1,30}", "heure": r"([01][0-9]|2[0-3]):[0-5][0-9]",
+                      "jours": r"tous|ouvres|(lun|mar|mer|jeu|ven|sam|dim)(,(lun|mar|mer|jeu|ven|sam|dim)){0,6}",
+                      "envoi": r"notification|ticket:[A-Za-z0-9][A-Za-z0-9._-]{0,39}/[A-Za-z0-9][A-Za-z0-9._-]{0,59}", "invite": r"[^\x00]{5,4000}"}, {}),
+    "tache-retirer": ("Retirer une tâche planifiée", {"nom": r"[a-z][a-z0-9-]{1,30}"}, {}),
 }
 QUI = r"[A-Za-z0-9._@-]{1,64}"
 
@@ -90,6 +95,10 @@ def commande(action, params, qui=""):
         return ["nuit", "autonomie", p["regles"], qui if re.fullmatch(QUI, qui or "") else "inconnu"], []
     if action == "mettre-a-jour-programmee":
         return ["mettre-a-jour", p["role"]], []
+    if action == "tache-ajouter":
+        return ["taches", "ajouter", p["nom"], p["heure"], p["jours"], p["envoi"], qui if re.fullmatch(QUI, qui or "") else "inconnu"], [p["invite"]]
+    if action == "tache-retirer":
+        return ["taches", "retirer", p["nom"]], []
     if action in ("nuit-arreter", "nuit-reprendre"):
         return ["nuit", action.split("-")[1]], []
     if action in ("nuit-appliquer", "nuit-refuser", "nuit-annuler"):   # qui a validé : gardé dans la proposition et le journal

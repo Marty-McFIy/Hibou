@@ -1,0 +1,140 @@
+"""
+title: Recherche approfondie
+author: Hibou
+version: 0.26.0
+description: Bouton sous la question : recherche en plusieurs étapes dans la documentation, le dépôt materiel et la forge (code et tickets), puis rapport sourcé, exportable avec les boutons d'export.
+"""
+# 0.26.0 (#75). Étapes : 1) le modèle découpe la question en 2 à 4 sous-questions ; 2) chacune est cherchée dans les bases de
+# connaissances de la personne (documentation, Hibou · Matériel) et dans la forge (outil « rechercher_code », droits de la
+# personne) ; 3) le modèle rédige un rapport qui ne cite que les extraits trouvés, numérotés [n] ; 4) liste des sources.
+# Rien ne sort du site : mêmes modèles, mêmes bases, mêmes droits que le chat.
+import re
+
+PICTO = ("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' "
+         "stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='10.5' cy='10.5' r='6.5'/><path d='M20 20l-4.8-4.8'/>"
+         "<path d='M8 10.5h5M10.5 8v5'/></svg>")
+MAX_SOUS = 4
+MAX_EXTRAITS = 12
+
+
+def sous_questions(texte: str, question: str):
+    """Sortie du modèle (une sous-question par ligne, numérotée ou à puces) → 1 à 4 sous-questions, sans doublon ; la question
+    elle-même si rien n'est lisible. Fonction pure."""
+    vus, out = set(), []
+    for l in (texte or "").splitlines():
+        l = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", l).strip()
+        if len(l) < 8 or not l.endswith("?") and len(l) > 200:
+            continue
+        k = l.lower()
+        if k not in vus:
+            vus.add(k); out.append(l[:200])
+        if len(out) == MAX_SOUS:
+            break
+    return out or [question[:200]]
+
+
+def numeroter(extraits):
+    """[(source, texte)] → [(n, source, texte)] : doublons de texte retirés, même source = même numéro, 12 extraits au plus.
+    Fonction pure."""
+    nums, vus, out = {}, set(), []
+    for src, txt in extraits:
+        t = (txt or "").strip()
+        if not t or t[:300] in vus:
+            continue
+        vus.add(t[:300])
+        n = nums.setdefault(src, len(nums) + 1)
+        out.append((n, src, t[:1500]))
+        if len(out) == MAX_EXTRAITS:
+            break
+    return out
+
+
+def contexte(numerotes) -> str:
+    return "\n\n".join(f"[{n}] ({src})\n{t}" for n, src, t in numerotes)
+
+
+def sources(numerotes) -> str:
+    vus = {}
+    for n, src, _ in numerotes:
+        vus.setdefault(n, src)
+    return "\n".join(f"{n}. {s}" for n, s in sorted(vus.items()))
+
+
+def rapport(question: str, corps: str, numerotes) -> str:
+    """Rapport final : titre, corps rédigé, sources ; renvois [n] sans source correspondante retirés. Fonction pure."""
+    connus = {n for n, _, _ in numerotes}
+    corps = re.sub(r"\[(\d+)\]", lambda m: m.group(0) if int(m.group(1)) in connus else "", corps or "").strip()
+    s = sources(numerotes)
+    return f"# Recherche approfondie : {question.strip()[:120]}\n\n{corps or 'Rien de pertinent trouvé dans la documentation ni la forge.'}" \
+           + (f"\n\n## Sources\n\n{s}" if s else "")
+
+
+class Action:
+    actions = [{"id": "approfondir", "name": "Recherche approfondie", "icon_url": PICTO}]
+
+    async def action(self, body: dict, __user__=None, __request__=None, __event_emitter__=None, __id__=None, **_):
+        from open_webui.models.users import Users
+        from open_webui.utils.chat import generate_chat_completion
+        user = Users.get_user_by_id(__user__["id"])
+        msgs = [m for m in body.get("messages") or [] if m.get("role") == "user"]
+        if not msgs:
+            return
+        question, modele = msgs[-1].get("content") or "", body.get("model")
+
+        async def dire(t, fini=False):
+            if __event_emitter__:
+                await __event_emitter__({"type": "status", "data": {"description": t, "done": fini}})
+
+        async def demander(consigne, n=900):
+            r = await generate_chat_completion(__request__, {"model": modele, "stream": False, "max_tokens": n,
+                                                             "messages": [{"role": "user", "content": consigne}]}, user)
+            return r["choices"][0]["message"]["content"] if isinstance(r, dict) else ""
+
+        await dire("Découpage de la question…")
+        sq = sous_questions(await demander("Découpe cette question en 2 à 4 sous-questions de recherche, une par ligne, sans rien "
+                                           f"d'autre :\n{question}", 300), question)
+        extraits = []
+        for k, q in enumerate(sq, 1):
+            await dire(f"Recherche {k}/{len(sq)} : {q}")
+            try:
+                from open_webui.retrieval.utils import query_collection
+                from open_webui.models.knowledge import Knowledges
+                bases = [b for b in Knowledges.get_knowledge_bases_by_user_id(user.id, "read")]
+                r = await query_collection(collection_names=[b.id for b in bases], queries=[q],
+                                           embedding_function=__request__.app.state.EMBEDDING_FUNCTION, k=4)
+                noms = {b.id: b.name for b in bases}
+                for docs, metas in zip(r.get("documents", [[]]), r.get("metadatas", [[]])):
+                    for d, m in zip(docs, metas):
+                        extraits.append((f"{noms.get((m or {}).get('collection'), 'Documentation')} : {(m or {}).get('name') or (m or {}).get('source', '')}", d))
+            except Exception:   # noqa: BLE001
+                pass
+            try:
+                from open_webui.models.tools import Tools as T
+                outil = T.get_tool_by_id("rechercher_code")
+                if outil:
+                    from open_webui.utils.plugin import load_tool_module_by_id
+                    mod, _ = load_tool_module_by_id("rechercher_code")
+                    res = mod.rechercher_code_et_tickets(q)
+                    if res and "aucun" not in res.lower()[:40]:
+                        extraits.append(("Forge : code et tickets", res))
+            except Exception:   # noqa: BLE001
+                pass
+        num = numeroter(extraits)
+        await dire("Rédaction du rapport…")
+        corps = await demander("Rédige un rapport clair en français qui répond à la question, en t'appuyant UNIQUEMENT sur les extraits "
+                               "ci-dessous ; cite chaque affirmation avec son numéro [n] ; dis ce qui manque.\n\n"
+                               f"Question : {question}\n\nExtraits :\n{contexte(num)}", 2500) if num else ""
+        await dire("Rapport prêt.", True)
+        return {"content": rapport(question, corps, num)}
+
+
+if __name__ == "__main__":
+    assert sous_questions("1. Quel VLAN pour l'impression ?\n- Quel switch porte le port Gi1/0/3 ?\n1. Quel VLAN pour l'impression ?\nok", "Q") \
+        == ["Quel VLAN pour l'impression ?", "Quel switch porte le port Gi1/0/3 ?"]
+    assert sous_questions("", "Ma question ?") == ["Ma question ?"]
+    n = numeroter([("A", "x" * 10), ("B", "y"), ("A", "z"), ("C", "x" * 10), ("D", "")])
+    assert n == [(1, "A", "x" * 10), (2, "B", "y"), (1, "A", "z")]
+    r = rapport("Q ?", "Selon [1] et [7].", n)
+    assert "[1]" in r and "[7]" not in r and "## Sources\n\n1. A\n2. B" in r
+    assert "Rien de pertinent" in rapport("Q", "", [])
+    print("recherche approfondie : autotest réussi")

@@ -83,6 +83,12 @@ declare -A IMAGES=(
   [node-exporter]="quay.io/prometheus/node-exporter:v1.13.1"
   [gpu-exporter]="docker.io/utkuozdemir/nvidia_gpu_exporter:1.19.0"   # 2.x : binaire cgo qui exige AVX2 (x86-64-v3), refusé par les processeurs plus anciens
 )
+# Images dont l’étiquette bouge (main, cuda) : empreinte essayée, prise même quand on actualise. Pour changer de version :
+# essayer la nouvelle, puis remplacer l’empreinte ici (docker inspect --format '{{index .RepoDigests 0}}').
+declare -A EMPREINTES=(
+  [open-webui]="ghcr.io/open-webui/open-webui@sha256:ff7f7cbb4545aacec2c22d085b2bc406b299c119bd98747421124a1a6c03795f"   # 0.13.5 (version de l’image)
+  [llama-swap]="ghcr.io/mostlygeek/llama-swap@sha256:8ea9195c21a5c1022e420971a254b89fec07fc2a6bd0f1a1bac44ebbc936ce96"
+)
 LOCALES="opencode docs-builder priorite comfyui miroir relecteur"   # images construites sur la machine connectée
 # OpenCode : version figée dans versions.lock au premier bundle (dernière publiée sur npm à ce moment-là).
 COMFY_BASE="pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime"   # à vérifier : CUDA 12.8 couvre Turing, Ampere, Ada et Blackwell
@@ -2120,7 +2126,9 @@ telecharger() {
   for nom in "${!IMAGES[@]}"; do
     note "$nom"
     local ref="${IMAGES[$nom]}" fige
-    if actualiser "image:$nom"; then
+    if [[ -n "${EMPREINTES[$nom]:-}" ]]; then
+      [[ "$(verrou_lire "image:$nom")" == "${EMPREINTES[$nom]}" ]] || verrou_ecrire "image:$nom" "${EMPREINTES[$nom]}"
+    elif actualiser "image:$nom"; then
       docker pull -q --platform linux/amd64 "$ref" >/dev/null
       verrou_ecrire "image:$nom" "$(docker inspect --format '{{index .RepoDigests 0}}' "$ref")"
     fi
@@ -12127,6 +12135,10 @@ PY
     unset -n libs seuils
   done
   for role in "${!ROLE_IMAGES[@]}"; do
+    for n in "${!EMPREINTES[@]}"; do
+      [[ -n "${IMAGES[$n]:-}" && "${EMPREINTES[$n]}" =~ ^[a-z0-9./-]+@sha256:[0-9a-f]{64}$ && "${EMPREINTES[$n]%@*}" == "${IMAGES[$n]%:*}" ]] \
+        || erreur "Empreinte figée de l’image $n mal formée ou sans image correspondante."
+    done
     for alias in ${ROLE_IMAGES[$role]}; do
       [[ " $LOCALES " == *" $alias "* || -n "${IMAGES[$alias]:-}" ]] || erreur "Image $alias du rôle $role absente de IMAGES."
     done

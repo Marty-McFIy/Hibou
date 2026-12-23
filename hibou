@@ -13315,6 +13315,26 @@ recap_maj() {
   return 0
 }
 
+# #85 : mise à jour depuis un disque apporté, sur l’hôte qui exporte le bundle partagé : le nouveau bundle est d’abord
+# copié sur le partage (vérifié, config.env et secrets.chiffre du site repris, version précédente gardée), puis la mise
+# à jour lit le partage. Le disque n’est plus nécessaire ensuite. → PARTAGE_BUNDLE : bundle à utiliser.
+par_le_partage() {  # bundle_donné
+  local d="$1" vd va
+  PARTAGE_BUNDLE="$d"
+  [[ -n "$d" && -f "$d/SHA256SUMS" && -L "$PARTAGE/actuel" ]] || return 0
+  d="$(cd "$d" && pwd -P)"
+  [[ "$d" == "$(readlink -f "$PARTAGE/actuel")" || "$d" == "$PARTAGE"/* ]] && return 0
+  vd=$(sed -n 's/^VERSION_HIBOU="\(.*\)"/\1/p' "$d/hibou"); va=$(sed -n 's/^VERSION_HIBOU="\(.*\)"/\1/p' "$PARTAGE/actuel/hibou")
+  if [[ "$vd" == "$va" ]] && cmp -s <(grep -v ' \./\(config\.env\|secrets\.chiffre\)$' "$d/SHA256SUMS") \
+                                  <(grep -v ' \./\(config\.env\|secrets\.chiffre\)$' "$PARTAGE/actuel/SHA256SUMS"); then
+    note "Le partage a déjà ce bundle ($va) : la mise à jour le lit."
+  else
+    etape "Copie du bundle apporté ($vd) sur le partage, avant la mise à jour (l’actuel, $va, est gardé)"
+    partage publier "$d"
+  fi
+  PARTAGE_BUNDLE="$PARTAGE/actuel"
+}
+
 mettre_a_jour_tout() {  # [bundle] : forge, puis doc, puis dev, pour les VM de cet hôte ; phrase de passe demandée une fois
   exiger_root
   [[ -f /etc/pve/.version ]] || erreur "« mettre-a-jour tout » se lance sur un hôte Proxmox de Hibou." "Dans une VM : hibou installer <rôle> (l’hôte pilote la VM)."
@@ -13743,7 +13763,9 @@ case "${1:-menu}" in
   appliquer)   shift; HIBOU_EPINGLER=1 appliquer_differentiel "$@" ;;
   signer)      shift; signer_bundle "$(cd "${1:-$BUNDLE}" && pwd)" ;;
   installer)   shift; HIBOU_EPINGLER=1 installer "$@" ;;
-  mettre-a-jour) shift; export HIBOU_EPINGLER=1; if [[ "${1:-}" == tout ]]; then shift; mettre_a_jour_tout "$@"; else HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "$@"; maintenance_auto fin; fi ;;
+  mettre-a-jour) shift; export HIBOU_EPINGLER=1
+    if [[ "${1:-}" == tout ]]; then shift; par_le_partage "${1:-}"; mettre_a_jour_tout ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}
+    else par_le_partage "${2:-}"; HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "${1:-}" ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}; maintenance_auto fin; fi ;;
   semaine)     shift; semaine "$@" ;;
   maintenance) shift; maintenance "$@" ;;
   configurer)  shift; configurer "$@" ;;

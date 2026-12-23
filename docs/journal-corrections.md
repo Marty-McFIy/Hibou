@@ -2640,3 +2640,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : l’acceptation automatique d’OpenCode est une option de la page web, liée au dossier ouvert (grisée tant qu’aucun dossier n’est ouvert) ; le terminal ne l’a pas. Seules les règles de la configuration s’appliquent partout, et elles demandent pour toute commande hors de la liste courante.
 - Correction : nouveau mode **auto** (touche Tab, terminal et page web, à côté de « build » et « plan ») : modifications et commandes sans question ; les refus de sécurité (push sur main, sudo, apt, lecture des secrets, suppression de .git…) restent appliqués.
 - Preuve : sur un poste d’essai, `opencode run --agent auto` lance `date > heure.txt` sans question ; le fichier est créé.
+
+### N143 — Mise à jour depuis un disque : le partage n’était pas mis à jour d’abord (#85)
+
+- Constat : sur un site avec bundle partagé en NFS, mettre à jour depuis le disque apporté demandait deux étapes (`partage publier`, puis `mettre-a-jour` en donnant le bon chemin) ; en donnant le disque à `mettre-a-jour`, la prod dépendait du disque et le partage restait sur l’ancienne version.
+- Cause : `mettre-a-jour` utilisait tel quel le bundle donné.
+- Correction : sur l’hôte qui exporte, `mettre-a-jour <rôle|tout> <bundle du disque>` copie d’abord le bundle sur le partage (vérifié, réglages et secrets du site repris, version précédente gardée), puis met à jour depuis le partage. Bundle identique déjà sur le partage : rien n’est recopié.
+- Preuve : choix du bundle essayé (bundle identique : partage lu sans copie ; bundle différent : copie puis partage ; partage donné ou aucun bundle : inchangé). La copie elle-même est `partage publier`, éprouvée depuis la 0.22.0.

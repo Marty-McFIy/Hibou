@@ -1152,6 +1152,11 @@ versions sont gardées ; pour revenir à la précédente : `ln -sfn versions/<pr
 À la publication, `config.env` et `secrets.chiffre` sont repris de la version en service : les comptes et réglages faits
 depuis ne se perdent pas.
 
+**Mettre à jour depuis le disque, en une fois.** Sur l’hôte qui exporte, `./hibou mettre-a-jour tout /media/disque/hibou-bundle`
+(ou `forge`, `doc`, `dev`) copie d’abord le bundle du disque sur le partage (comme `partage publier`), puis met la prod à
+jour depuis le partage. Le disque peut être débranché ensuite : les commandes suivantes lisent le partage. Si le partage a
+déjà ce bundle, rien n’est recopié.
+
 | Où | Bundle à utiliser |
 | --- | --- |
 | Hôte qui exporte | `/srv/hibou-partage/actuel` (en écriture : comptes, secrets et réglages s’y enregistrent) |

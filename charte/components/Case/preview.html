@@ -1,0 +1,11 @@
+<!-- @dsCard group="Contrôles" height=80 -->
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Case</title></head>
+<body>
+<div class="hb-demo"><label class="hb-case"><input type="checkbox">Repos</label><label class="hb-case survol"><input type="checkbox">Survol</label><label class="hb-case"><input type="checkbox" class="focus">Focus</label><label class="hb-case"><input type="checkbox" checked>Cochée</label><label class="hb-case"><input type="checkbox" id="p">Partielle</label><label class="hb-case"><input type="checkbox" checked disabled>Désactivée</label><label class="hb-case hb-case--erreur"><input type="checkbox">Obligatoire</label></div>
+<script>
+window.Hibou.montrerEtats();document.getElementById("p").indeterminate=true;
+</script>
+</body>
+</html>

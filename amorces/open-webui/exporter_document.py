@@ -306,13 +306,13 @@ def polices_pdf():
     Fraunces et Inter sont variables : on fige la taille optique et la graisse. Repli sur DejaVu si la conversion échoue."""
     import os
     cache = "/app/backend/data/cache/hibou-polices/"
-    voulues = {"titre": "Fraunces-600.ttf", "texte": "Inter-400.ttf", "texte-gras": "Inter-600.ttf", "code": "JetBrainsMono-500.ttf"}
+    voulues = {"titre": "Fraunces-500.ttf", "texte": "Inter-400.ttf", "texte-gras": "Inter-600.ttf", "code": "JetBrainsMono-500.ttf"}
     try:
         if not all(os.path.exists(cache + f) for f in voulues.values()):
             from fontTools.ttLib import TTFont
             from fontTools.varLib import instancer
             os.makedirs(cache, exist_ok=True)
-            for source, axes, cible in (("Fraunces-600", {"opsz": 24}, "Fraunces-600.ttf"), ("Inter-variable", {"wght": 400, "opsz": 14}, "Inter-400.ttf"),
+            for source, axes, cible in (("Fraunces-variable", {"wght": 500, "opsz": 24}, "Fraunces-500.ttf"), ("Inter-variable", {"wght": 400, "opsz": 14}, "Inter-400.ttf"),
                                         ("Inter-variable", {"wght": 600, "opsz": 14}, "Inter-600.ttf"), ("JetBrainsMono-500", {}, "JetBrainsMono-500.ttf")):
                 f = TTFont(POLICES_CHARTE + source + ".woff2"); f.flavor = None
                 if "fvar" in f:

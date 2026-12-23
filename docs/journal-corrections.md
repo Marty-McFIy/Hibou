@@ -2604,3 +2604,64 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : le renfort (0.22.0) envoie la demande longue au serveur dev quand il est libre ; la demande courte est servie tout de suite par doc. Personne n’attend, il n’y a donc rien à annoncer : l’essai, écrit avant le renfort, supposait une file.
 - Correction : quand la demande courte finit avant la longue, l’essai conclut « aucune attente (renfort par dev) » au lieu d’un échec. L’annonce reste vérifiée quand une file existe.
 - Preuve : file du serveur doc à 0 pendant une demande longue, journal « demande servie par le serveur dev (libre) » ; essai suivant : contrôle OK.
+
+## Charte 3 (prochaine version)
+
+### N139 — `charte/generer-themes.py` ne tournait que sur la machine d’origine
+
+- Constat : le script lit et écrit dans `/mnt/user-data/…` et vide des dossiers avant d’écrire.
+- Cause : chemins écrits en dur.
+- Correction : tout est lu et écrit dans `charte/`, à côté du script ; il n’efface qu’une police retirée de la charte. Il dérive aussi `tokens.css` et arrête tout si un texte passe sous 4,5:1, un bord ou une série sous 3:1.
+- Contournement : aucun.
+- Preuve : lancé sur les jetons de la version 2, il rend chaque fichier texte à l’octet près et des images identiques au pixel.
+
+### N140 — Pages d’administration et d’alerte hors charte, état ambre illisible en thème clair
+
+- Constat : palette à part (`#0E1424`, `#151C30`…), titres en Georgia, « en attente » en `#C98A12` sur `#E4E0D6`, soit 2,2:1 ; page « alerte sans procédure » blanche, en system-ui.
+- Cause : pages écrites avant la charte, couleurs en dur.
+- Correction : `amorces/admin/page.html` et `outils/alertes.py` ne prennent plus que les jetons et les composants `hb-` ; l’administration passe à six onglets, avec panneau, confirmation et notifications.
+- Contournement : aucun.
+- Preuve : contraste mesuré sur chaque texte affiché, en Nuit et en Brume, à 1440 et 390 pixels : 4,5:1 au moins, 3:1 pour les bords et les icônes. Clavier, clé affichée puis effacée, confirmation, demande signée et mise en file essayés sur la page réelle avec des données d’exemple. À confirmer sur un serveur.
+
+### N141 — Logo de Grafana non remplacé
+
+- Constat : le logo orange de Grafana reste affiché.
+- Cause : Grafana 13.3 sert ses images depuis `public/build/`, et le nom de son logo porte une empreinte ; le montage visait `public/img/`.
+- Correction : quatre montages sur les chemins de la 13.3.2, à revérifier à chaque version.
+- Contournement : aucun.
+- Preuve : Grafana 13.3.2 lancé avec ces fichiers et les huit tableaux de Hibou : le hibou s’affiche.
+
+### N142 — Agent de code, éditeur et schémas en gris neutre
+
+- Constat : la page web d’OpenCode, VSCodium et les schémas Mermaid gardent leurs couleurs d’origine.
+- Cause : aucun thème fourni ; la page web d’OpenCode n’accepte que les siens.
+- Correction : Caddy sert `charte/opencode/page-web.js` à la place du thème « ayu » d’OpenCode ; une extension de thème (`charte/vscodium/theme-hibou.vsix`) est posée avec VSCodium ; `charte/mermaid/hibou.json` sert aux exports et à la documentation.
+- Contournement : choisir un autre thème dans les réglages de chaque outil.
+- Preuve : OpenCode 1.19.6 derrière Caddy 2.11.4, VSCodium 1.143.17232 avec l’extension, Mermaid 11.17.2 : écrans relus et contrastes mesurés dans les deux thèmes. Installateur Linux du poste lancé pour de vrai : poste vierge, relance, réglages déjà personnels (gardés), extension abîmée (dite, sans arrêter la suite). Celui de Windows : syntaxe lue et message d’échec essayé avec PowerShell 7.5.4 ; à confirmer sur un poste.
+
+### N143 — Accueil « clair » et « sombre » : le même fichier
+
+- Constat : `docs/captures/0.24.0/accueil-clair.png` est la copie d’`accueil-sombre.png`.
+- Correction : doublon retiré ; `docs/captures/charte-3/` montre chaque écran dans les deux thèmes.
+- Preuve : 16 captures, 8 par thème.
+
+### N144 — Avatars tirés au hasard dans la forge
+
+- Constat : l’organisation et les comptes de Hibou ont des motifs aléatoires.
+- Correction : `avatars_hibou` pose la tuile de la charte pour l’organisation, `hibou-redac`, `hibou-relecteur`, `hibou-dev` et `hibou-ci`. L’avatar des personnes ne change pas.
+- Preuve : fonction lancée sur Forgejo 17.0.4 : l’organisation et les quatre comptes changent, une personne garde le sien.
+
+### N145 — Points d’état et yeux d’attente invisibles quand le poste réduit les mouvements
+
+- Constat : avec « Réduire les animations » activé, le point devant « en marche » et les deux yeux de l’attente disparaissent ; seul le mot reste.
+- Cause : la règle `prefers-reduced-motion` de `bundle.css` remettait `width: auto` à tous les éléments animés, pour la frappe du terminal ; un point sans contenu tombe alors à zéro.
+- Correction : la largeur n’est remise que pour la frappe du terminal.
+- Preuve : largeur mesurée de chaque élément animé, avec et sans réduction : identique.
+
+### N146 — Forge : textes illisibles sur couleur, code pâle et logo perdu sur Brume
+
+- Constat, sur Forgejo 17.0.4 : « Ouvert » en blanc sur vert clair (2,0:1) et « Quitter » sur rouge clair (2,5:1) en Nuit ; code à 2,4:1, boutons d’un gris froid et logo réduit à ses yeux sur Brume ; bouton principal brun une fois cliqué ; fil d’activité presque tout en ambre.
+- Cause : le thème ne fixait que 43 des 229 couleurs de Forgejo ; les autres, et sa coloration du code, venaient de ses thèmes d’origine.
+- Correction : `generer-themes.py` donne un jeton à chaque couleur, gammes de gris comprises, reprend la coloration du code des autres outils et un logo par thème. Un lien de navigation garde la couleur du texte.
+- Contournement : aucun.
+- Preuve : 22 pages de Forgejo 17.0.4 à 1440 et 390 pixels, en Nuit et en Brume, avec message d’erreur, sélection, surlignage, focus et survol : 4,5:1 au moins pour le texte.

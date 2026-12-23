@@ -8,23 +8,22 @@ docs_dir: _site_src      # préparé par .github/scripts/site.py (README et docs
 site_dir: _site
 theme:
   name: material
+  font: false               # polices de la charte, aucune requête vers Google Fonts
   custom_dir: site          # gabarit de la page d’accueil (vitrine)
   language: fr
-  logo: assets/hibou-symbole-sur-nuit.svg
-  favicon: assets/hibou-symbole-sur-nuit.svg
+  logo: assets/charte/logos/symbole-sur-nuit.svg
+  favicon: assets/charte/logos/favicon.svg
   palette:
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
       primary: custom
-      accent: amber
-      toggle: {icon: material/weather-sunny, name: Thème clair}
+      toggle: {icon: material/weather-sunny, name: Thème Brume}
     - media: "(prefers-color-scheme: light)"
       scheme: default
       primary: custom
-      accent: amber
-      toggle: {icon: material/weather-night, name: Thème sombre}
+      toggle: {icon: material/weather-night, name: Thème Nuit}
   features: [navigation.sections, navigation.top, search.highlight, content.code.copy, toc.follow]
-extra_css: [assets/charte/tokens.css, assets/site.css, assets/hibou.css]
+extra_css: [assets/charte/hibou-jetons.css, assets/charte/hibou-mkdocs.css, assets/hibou.css]
 markdown_extensions:
   - attr_list
   - md_in_html

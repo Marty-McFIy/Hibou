@@ -1,0 +1,15 @@
+<!-- @dsCard group="Surfaces" height=520 -->
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Panneau</title></head>
+<body>
+<div class="hb-demo hb-demo--grille">
+<div><span class="hb-note">ouvert</span><dialog class="hb-panneau" open style="position:static;width:100%;height:auto;border-width:1px;border-radius:var(--rayon-lg);animation:none"><div class="hb-panneau__tete"><h2 class="hb-panneau__titre">alice</h2><button class="hb-bouton hb-bouton--discret hb-bouton--rond" aria-label="Fermer"><span class="hb-icone hb-icone--fermer" aria-hidden="true"></span></button></div><form style="display:grid;justify-items:start;gap:var(--espace-4)"><label class="hb-champ"><span class="hb-champ__libelle">Priorité</span><input class="hb-champ__saisie" type="number" value="10"><span class="hb-champ__aide">0 passe en premier.</span></label><button type="button" class="hb-bouton hb-bouton--principal">Enregistrer</button></form><section class="hb-panneau__section"><button class="hb-bouton hb-bouton--danger">Retirer cette personne</button></section></dialog></div>
+<div><span class="hb-note">chargement</span><dialog class="hb-panneau" open style="position:static;width:100%;height:auto;border-width:1px;border-radius:var(--rayon-lg);animation:none" aria-busy="true"><div class="hb-panneau__tete"><h2 class="hb-panneau__titre">bruno</h2><button class="hb-bouton hb-bouton--discret hb-bouton--rond" aria-label="Fermer"><span class="hb-icone hb-icone--fermer" aria-hidden="true"></span></button></div><div style="display:grid;gap:12px"><span class="hb-squelette" style="width:40%"></span><span class="hb-squelette" style="width:80%"></span><span class="hb-squelette" style="width:65%"></span></div></dialog></div>
+<div><span class="hb-note">erreur</span><dialog class="hb-panneau" open style="position:static;width:100%;height:auto;border-width:1px;border-radius:var(--rayon-lg);animation:none"><div class="hb-panneau__tete"><h2 class="hb-panneau__titre">chloe</h2><button class="hb-bouton hb-bouton--discret hb-bouton--rond" aria-label="Fermer"><span class="hb-icone hb-icone--fermer" aria-hidden="true"></span></button></div><p class="hb-vide hb-vide--erreur"><span class="hb-icone hb-icone--alerte" aria-hidden="true"></span>Fiche illisible. Ferme et rouvre-la.</p></dialog></div>
+</div>
+<script>
+
+</script>
+</body>
+</html>

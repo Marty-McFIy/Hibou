@@ -158,7 +158,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Sauvegarde hors cluster | `hibou hors-cluster` : Proxmox Backup Server, chiffrée côté client, relue après envoi ; jeton qui n’efface rien | Validé |
 | Reconstruire après la perte du cluster | `hibou reconstruire` : nouvelle forge depuis l’instantané hors cluster, données identiques | Validé (41 min) |
 | Haute disponibilité de forge | Activée seule si le cluster le permet (quorum, 3 votes, stockage partagé) ; jamais sur les hôtes de doc et dev | À valider (bascule réelle) |
-| Qualité des réponses | Pouces 👍/👎 du chat comptés par modèle et raison, sans contenu ; tableau Grafana, alerte | Validé |
+| Qualité des réponses | Avis du chat (pouce levé ou baissé) comptés par modèle et raison, sans contenu ; tableau Grafana, alerte | Validé |
 | Consommation électrique | « Hibou · Consommation électrique » : cartes d’office, serveurs entiers par Redfish (compte en lecture seule), énergie 24 h et 30 jours ; jamais de bridage | Validé (cartes) ; serveurs : autotest, à valider sur une vraie carte |
 | Usage par équipe | « Hibou · Usage par équipe » : questions, temps de calcul des cartes, documents publiés, pull requests par équipe ; aucun nom, seuil de 3 personnes | Validé (essai) |
 | Tableau de l’agent | « Hibou · Agent de code » : tickets confiés (faits, échecs, refus), durée, réussite, dépendances en attente, âge de la base de failles | Validé |

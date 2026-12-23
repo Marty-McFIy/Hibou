@@ -1,12 +1,12 @@
-"""Génère les thèmes Hibou (Forgejo, Open WebUI, OpenCode) depuis tokens.json."""
-import json, re, shutil, pathlib, cairosvg
+"""Génère tokens.css et les thèmes Hibou (Forgejo, Open WebUI, OpenCode, VSCodium, Mermaid) depuis tokens.json.
 
-SRC = pathlib.Path("/mnt/user-data/outputs/artifacts/840599f0-8ded-4fe2-bcc7-7f1df2997d8e/project")
-LOGOS = pathlib.Path("/mnt/user-data/outputs/logos")
-OUT = pathlib.Path("/mnt/user-data/outputs/charte")
-shutil.rmtree(OUT, ignore_errors=True)
+Tout est lu et écrit dans charte/, à côté de ce script : python3 charte/generer-themes.py (demande cairosvg, pour les PNG).
+"""
+import io, json, re, pathlib, zipfile, cairosvg
 
-t = json.loads((SRC / "tokens.json").read_text())
+ICI = pathlib.Path(__file__).resolve().parent
+
+t = json.loads((ICI / "tokens.json").read_text(encoding="utf-8"))
 brut = {x["name"]: x["value"] for x in t["color"]["tokens"]}
 
 def val(nom, theme):
@@ -26,11 +26,18 @@ def lum(h):
 def ratio(a, b):
     la, lb = sorted((lum(a), lum(b)), reverse=True)
     return (la + 0.05) / (lb + 0.05)
+def melange(a, b, p):   # p % de a, le reste de b
+    return "#" + "".join(f"{round((int(a[i:i + 2], 16) * p + int(b[i:i + 2], 16) * (100 - p)) / 100):02X}" for i in (1, 3, 5))
 for th, c in C.items():
-    for txt, fond in [("texte", "fond"), ("texte", "surface"), ("texte-doux", "fond"), ("accent-texte", "fond"), ("sur-accent", "accent")]:
+    for txt, fond in [("texte", "fond"), ("texte", "surface"), ("texte", "surface-haute"), ("texte", "fond-creux"), ("texte-doux", "fond"), ("texte-doux", "surface"),
+                      ("texte-doux", "surface-haute"), ("texte-doux", "fond-creux"), ("accent-texte", "fond"), ("sur-accent", "accent")]:
         assert ratio(c[txt], c[fond]) >= 4.5, (th, txt, fond, ratio(c[txt], c[fond]))
+    # Bords, icônes et marques de graphique : 3:1.
+    for trait in ("filet-fort", "accent-fonce", "accent-texte", "succes", "danger", "serie-1", "serie-2", "serie-3"):
+        for fond in ("fond", "surface", "surface-haute"):
+            assert ratio(c[trait], c[fond]) >= 3, (th, trait, fond, ratio(c[trait], c[fond]))
 
-POLICES = """@font-face { font-family: "Fraunces"; src: url("{p}/Fraunces-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+POLICES = """@font-face { font-family: "Fraunces"; src: url("{p}/Fraunces-variable.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
 @font-face { font-family: "Inter"; src: url("{p}/Inter-variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("{p}/JetBrainsMono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 """
@@ -38,27 +45,94 @@ TEXTE = 'Inter, system-ui, sans-serif'
 CODE = '"JetBrains Mono", ui-monospace, monospace'
 TITRE = 'Fraunces, Georgia, serif'
 
-def ecrire(chemin, contenu, mode="w"):
-    p = OUT / chemin
+def ecrire(chemin, contenu):
+    p = ICI / chemin
     p.parent.mkdir(parents=True, exist_ok=True)
-    (p.write_bytes if isinstance(contenu, bytes) else p.write_text)(contenu)
+    p.write_bytes(contenu if isinstance(contenu, bytes) else contenu.encode("utf-8"))
+
+def logo(nom):
+    return (ICI / "assets/Logos" / f"hibou-{nom}").read_bytes()
 
 def logos(dossier):
-    for nom, fichier in [("favicon.svg", "b7b75ab9e6e23236bc36392f5252fd92.svg"), ("symbole-sur-nuit.svg", "6cae2d01eae95425f22f583769a101c3.svg"),
-                         ("symbole-sur-brume.svg", "e501f73a1dec833df7d39b789bdf6e84.svg"), ("icone-app.svg", "a7b54c7bce0e322a01185ce5dc09552c.svg")]:
-        ecrire(f"{dossier}/{nom}", (LOGOS / fichier).read_bytes())
+    for nom in ("favicon.svg", "symbole-sur-nuit.svg", "symbole-sur-brume.svg", "icone-app.svg"):
+        ecrire(f"{dossier}/{nom}", logo(nom))
 
 def polices(dossier):
-    for f in (SRC / "fonts").iterdir():
-        ecrire(f"{dossier}/{f.name}", f.read_bytes())
+    sources = {f.name: f.read_bytes() for f in (ICI / "fonts").glob("*.woff2")}
+    for f in (ICI / dossier).glob("*.woff2"):
+        if f.name not in sources:
+            f.unlink()   # une police retirée de la charte ne reste pas dans les copies
+    for nom, octets in sources.items():
+        ecrire(f"{dossier}/{nom}", octets)
 
-def png(svg, taille):
-    return cairosvg.svg2png(bytestring=(LOGOS / svg).read_bytes(), output_width=taille, output_height=taille)
+def png(nom, taille):
+    return cairosvg.svg2png(bytestring=logo(nom), output_width=taille, output_height=taille)
+
+# ─── tokens.css ─────────────────────────────────────────────────────────────
+def css(v):   # « {nom} » → var(--nom)
+    return re.sub(r"\{(.+)\}", r"var(--\1)", v)
+
+def par_theme(famille, th):
+    return [f'  --{x["name"]}:{css(x["value"][th] if isinstance(x["value"], dict) else x["value"])};' for x in t[famille]["tokens"]]
+
+ty = t["type"]
+familles = [f"  --font-{k}:{v};" for k, v in ty["families"].items()]
+unis = [f'  --{x["name"]}:{x["value"]};' for k, v in t.items() if k not in ("color", "shadow", "type") and isinstance(v, dict) for x in v["tokens"]]
+styles = [f'.{s["name"]}{{font-family:var(--font-{g["family"]});font-size:{s["fontSize"]};line-height:{s["lineHeight"]};font-weight:{s["fontWeight"]};'
+          + (f'letter-spacing:{s["letterSpacing"]}; text-transform:uppercase;' if "letterSpacing" in s else "") + "}"   # seules les étiquettes sont espacées, et en capitales
+          for g in ty["groups"] for s in g["styles"]]
+bloc = lambda th: "\n".join(par_theme("color", th) + par_theme("shadow", th))
+ecrire("tokens.css", "\n".join(["/* Hibou — généré depuis tokens.json (ne pas modifier à la main) */",
+    *(f'@font-face{{font-family:"{f["family"]}";src:url("{f["file"]}") format("woff2");font-weight:{f["weight"]};font-style:{f["style"]};font-display:swap}}' for f in ty["fonts"]),
+    ':root,[data-theme="nuit"]{', bloc("nuit"), "}", '[data-theme="brume"]{', bloc("brume"), "}",
+    ":root{", *unis, *familles, "}", *styles]) + "\n")
 
 # ─── Forgejo ────────────────────────────────────────────────────────────────
 FJ = "forgejo/public/assets"
+# Forgejo tire son interface de deux gammes de gris (« steel » la nuit, « zinc » le jour) : les voici sur les jetons.
+GRIS = {"nuit": ("steel", {"fond": "900 850 800", "surface": "750", "surface-haute": "700 650 600", "filet": "550", "filet-fort": "500 450 400",
+                           "texte-doux": "350 300 250 200", "texte": "150 100"}),
+        "brume": ("zinc", {"surface-haute": "50 150", "surface": "100", "filet": "200 250", "filet-fort": "300 350 400 450",
+                           "texte-doux": "500 550 600 650", "texte": "700 750 800 850 900"})}
+# Puis chaque variable « --color-… », par jeton. Ouvert ou réussi : succes ; fermé ou en échec : danger ; en cours : accent-texte ; fusionné ou en attente : neutre.
+FORGE = {
+    "fond": "body nav-bg secondary-nav-bg footer header-wrapper primary-contrast white",   # white : le texte posé sur une couleur
+    "fond-creux": "input-background input-toggle-background markup-code-block markup-code-inline code-bg",
+    "surface": "box-body box-header card secondary-bg warning-bg info-bg light markup-table-row diff-inactive diff-moved-row-bg",
+    "surface-haute": "box-body-highlight menu nav-hover-bg hover active button reaction-bg indicator-offline-20 indicator-idle-20 indicator-active-20",
+    "filet": "secondary light-border timeline expand-button info-border label-bg label-bg-alt label-hover-bg label-active-bg",
+    "filet-fort": "secondary-dark-1 input-border warning-border",
+    "texte": "text text-dark text-light input-text label-text selection-fg error-text success-text warning-text info-text",
+    "texte-doux": "text-light-1 text-light-2 text-light-3 indicator-offline yellow-badge thin-blue",
+    "accent": "accent",
+    "accent-texte": "primary primary-dark-1 primary-dark-2 primary-dark-3 primary-dark-4 primary-light-1 primary-light-2 input-border-hover indicator-active highlight-fg",
+    # primary-light-3 est le fond d'une sélection dans l'éditeur de fichiers, primary-light-6 celui d'un champ prérempli : jamais l'ambre plein.
+    "accent-doux": "primary-light-3 primary-light-4 primary-light-5 primary-light-6 primary-light-7 primary-alpha-10 primary-alpha-20 small-accent selection-bg highlight-bg reaction-active-bg reaction-hover-bg yellow-badge-bg yellow-badge-hover-bg",
+    "succes": "success-border green-badge indicator-idle",
+    "succes-doux": "success-bg green-badge-bg green-badge-hover-bg diff-added-row-bg diff-added-row-border diff-added-word-bg",
+    "danger": "error-border red-badge orange-badge thin-red-highlight",
+    "danger-doux": "error-bg error-bg-active error-bg-hover red-badge-bg red-badge-hover-bg orange-badge-bg orange-badge-hover-bg diff-removed-row-bg "
+                   "diff-removed-row-border diff-removed-word-bg"}
+NUANCES = {"succes": "green teal olive", "danger": "red orange", "accent-texte": "blue", "texte-doux": "yellow violet purple pink brown gold grey"}
+TOUJOURS_NUIT = {"fond-creux": "console-bg", "surface": "console-hover-bg", "surface-haute": "console-active-bg console-menu-bg tooltip-bg", "filet": "console-border",
+                 "filet-fort": "console-menu-border", "texte": "console-fg tooltip-text", "texte-doux": "console-fg-subtle"}   # journaux et infobulles
+# Coloration du code (classes de Chroma) : la même répartition que dans OpenCode et VSCodium.
+CHROMA = {"texte-doux": "c c1 ch cm cp cpf cs go gu o p w", "accent-texte": "k kc kd kn kp kr kt ow nt", "succes": "s s1 s2 sa sb sc sd se sh si sr ss sx dl",
+          "danger": "m mb mf mh mi mo il gr gt err", "texte": "bp n na nb nc nd ne nf ni nl nn no nv nx vc vg vi gd ge gh gi gp gs"}
 def forgejo(th):
     c, o, base = C[th], O[th], "forgejo-dark" if th == "nuit" else "forgejo-light"
+    par = lambda noms, jetons, suffixes=("",): {f"--color-{n}{s}": jetons[j] for j, ns in noms.items() for n in ns.split() for s in suffixes}
+    gamme, crans = GRIS[th]
+    v = {f"--{gamme}-{n}": c[j] for j, ns in crans.items() for n in ns.split()}
+    v |= {f"--color-{n}-alpha-{p}": f"{c[j]}{round(p * 2.55):02X}" for n, j in (("primary", "accent-texte"), ("secondary", "filet")) for p in range(10, 100, 10)}
+    v |= par(NUANCES, c, ("", "-light", "-dark-1", "-dark-2")) | {k.replace("-color-", "-color-thin-"): x for k, x in par(NUANCES, c).items()} | par(FORGE, c) | par(TOUJOURS_NUIT, C["nuit"])
+    variables = "\n".join(f"  {k}: {x};" for k, x in v.items())
+    pas = (("light-4", "fond", 45), ("light-2", "fond", 70), ("", "fond", 100), ("dark-2", "texte", 75), ("dark-4", "texte", 50))
+    calendrier = " ".join(f"--color-primary{'-' * bool(n)}{n}: {melange(c['serie-1'], c[j], x)};" for n, j, x in pas)
+    brume = "" if th == "nuit" else """img[src$="/logo.svg"] { content: url("../img/logo-brume.svg"); }
+.cm-content { filter: brightness(.7); }   /* l’éditeur de fichiers garde les couleurs de Forgejo, prévues pour du blanc : assombries, elles passent 4,5:1 */
+"""
+    code = "\n".join(f".chroma :is({', '.join('.' + n for n in ns.split())}) {{ color: {c[j]}; }}" for j, ns in CHROMA.items())
     return f"""/* Hibou {th.capitalize()} — thème Forgejo généré depuis tokens.json. */
 @import url("./theme-{base}.css");
 {POLICES.replace("{p}", "../fonts")}
@@ -68,51 +142,9 @@ gitea-theme-meta-info {{ --theme-display-name: "Hibou {th.capitalize()}"; }}
   --is-dark-theme: {"true" if th == "nuit" else "false"};
   --fonts-proportional: {TEXTE};
   --fonts-monospace: {CODE};
-  --color-body: {c["fond"]};
-  --color-box-body: {c["surface"]};
-  --color-box-body-highlight: {c["surface-haute"]};
-  --color-box-header: {c["surface-haute"]};
-  --color-card: {c["surface"]};
-  --color-menu: {c["surface-haute"]};
-  --color-nav-bg: {c["fond-creux"]};
-  --color-nav-hover-bg: {c["surface"]};
-  --color-secondary-nav-bg: {c["fond"]};
-  --color-footer: {c["fond-creux"]};
-  --color-header-wrapper: {c["fond-creux"]};
-  --color-text: {c["texte"]};
-  --color-text-dark: {c["texte"]};
-  --color-text-light: {c["texte"]};
-  --color-text-light-1: {c["texte-doux"]};
-  --color-text-light-2: {c["texte-doux"]};
-  --color-text-light-3: {c["texte-doux"]};
-  --color-primary: {c["accent-texte"]};
-  --color-primary-contrast: {c["fond"]};
-  --color-primary-dark-1: {c["accent-texte"]};
-  --color-primary-light-1: {c["accent-texte"]};
-  --color-primary-alpha-10: {c["accent-doux"]};
-  --color-primary-alpha-20: {c["accent-doux"]};
-  --color-secondary: {c["filet"]};
-  --color-secondary-dark-1: {c["filet-fort"]};
-  --color-light-border: {c["filet"]};
-  --color-input-background: {c["fond-creux"]};
-  --color-input-border: {c["filet-fort"]};
-  --color-input-border-hover: {c["accent-texte"]};
-  --color-input-text: {c["texte"]};
-  --color-hover: {c["surface-haute"]};
-  --color-active: {c["accent-doux"]};
-  --color-markup-code-block: {c["fond-creux"]};
-  --color-markup-code-inline: {c["fond-creux"]};
-  --color-code-bg: {c["fond-creux"]};
-  --color-console-bg: {C["nuit"]["fond-creux"]};
-  --color-console-fg: {C["nuit"]["texte"]};
-  --color-green: {c["succes"]};
-  --color-red: {c["danger"]};
-  --color-accent: {c["accent"]};
-  --color-small-accent: {c["accent-doux"]};
-  --color-diff-added-row-bg: {c["succes-doux"]};
-  --color-diff-removed-row-bg: {c["danger-doux"]};
   --border-radius: 8px;
   --border-radius-medium: 14px;
+{variables}
 }}
 
 /* Action principale : ambre et sur-accent, jamais de blanc sur l’ambre. */
@@ -121,14 +153,42 @@ gitea-theme-meta-info {{ --theme-display-name: "Hibou {th.capitalize()}"; }}
   box-shadow: {o["relief-accent"]};
   transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }}
-.ui.primary.button:hover {{ background: {c["accent"]}; color: {c["sur-accent"]}; transform: translateY(-1px); }}
+.ui.primary.button:is(:hover, :focus, :active), .ui.primary.buttons .button:is(:hover, :focus, :active) {{ background: {c["accent"]}; color: {c["sur-accent"]}; }}
+.ui.primary.button:hover {{ transform: translateY(-1px); }}
 .ui.primary.button:active {{ transform: translateY(2px); box-shadow: {o["creux"]}; }}
-.ui.segment, .ui.attached.segment, .ui.card, .ui.cards > .card {{ box-shadow: {o["relief-1"]}; }}
+.button.primary {{ --button-background: {c["accent"]}; --button-background-hover: {c["accent"]}; --button-border-color: {c["accent-fonce"]}; --button-color: {c["sur-accent"]}; }}
+:is(#repo-clone-https, #repo-clone-ssh).primary {{ background: {c["accent-doux"]}; color: {c["texte"]}; box-shadow: none; transform: none; }}
+#review-box .review-comments-counter {{ background: {c["sur-accent"]} !important; color: {c["accent"]}; }}
+.ui.segment, .ui.attached.segment, .ui.card, .ui.cards > .card {{ box-shadow: none; }}
 .ui.dropdown .menu, .ui.modal, .tippy-box {{ box-shadow: {o["relief-3"]}; }}
 input, textarea, .ui.input input, .ui.form input, .ui.form textarea {{ box-shadow: {o["creux"]}; }}
 :focus-visible {{ outline: none; box-shadow: {o["anneau-focus"]} !important; }}
-h1, h2, .ui.header, .markup h1, .markup h2 {{ font-family: {TITRE}; font-weight: 600; }}
-.terminal, .job-step-container {{ background: {C["nuit"]["fond-creux"]}; color: {C["nuit"]["texte"]}; }}
+/* Un lien de navigation garde la couleur du texte ; dans un texte, il est en accent et souligné. L’ambre va à l’action principale, à l’état actif et au focus. */
+a {{ color: {c["texte"]}; }}
+.text.primary {{ color: inherit !important; }}
+:is(.markup, .comment-body, .ui.message) a:not(.ui) {{ color: {c["accent-texte"]}; text-decoration: underline; text-underline-offset: .2em; }}
+/* Fraunces pour les vrais titres (22 px et plus) ; un en-tête de cadre reste en Inter. */
+h1, h2, :is(h1, h2).ui.header, .markup :is(h1, h2) {{ font-family: {TITRE}; font-weight: 500; }}
+/* Bouton coloré : encre « fond ». Danger : au trait, comme dans la charte. */
+.ui:is(.green, .teal, .blue, .yellow, .purple).button:not(.basic) {{ color: {c["fond"]}; }}
+.ui:is(.red, .orange).button:not(.basic) {{ background: transparent; color: {c["danger"]}; box-shadow: inset 0 0 0 1px {c["danger"]}; }}
+.ui:is(.red, .orange).button:not(.basic):hover {{ background: {c["danger-doux"]}; color: {c["texte"]}; }}
+:is(form input[type=checkbox]):checked::after {{ background: {c["sur-accent"]}; }}
+:is(form, .markup) input[type=checkbox] {{ border-radius: 30%; }}   /* la proportion de hb-case ; 8 px en feraient un rond */
+.svg:is(.octicon-file-directory-fill, .octicon-file-submodule) {{ color: {c["texte-doux"]} !important; }}
+.CodeMirror-selected {{ background: {c["accent-doux"]} !important; }}
+/* Calendrier d’activité : une donnée, donc serie-1, du plus pâle au plus fort. */
+#user-heatmap {{ --color-secondary-alpha-60: {c["filet"]}; {calendrier} }}
+.ui.toggle.checkbox input:not(:checked) ~ label::after {{ background: {c["texte-doux"]}; }}
+.attention-warning {{ --attention-color: {c["danger"]}; }}
+mark {{ background: {c["accent-doux"]}; color: {c["texte"]}; }}
+/* Différences : un mot changé est souligné, le texte garde le contraste de sa ligne. */
+.added-code {{ box-shadow: inset 0 -2px 0 {c["succes"]}; }}
+.removed-code {{ box-shadow: inset 0 -2px 0 {c["danger"]}; }}
+{code}
+.chroma .gi {{ background: {c["succes-doux"]}; }}
+.chroma .gd {{ background: {c["danger-doux"]}; }}
+{brume}.terminal, .job-step-container {{ background: {C["nuit"]["fond-creux"]}; color: {C["nuit"]["texte"]}; }}
 @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; animation: none !important; }} }}
 """
 
@@ -140,82 +200,118 @@ ecrire(f"{FJ}/css/theme-hibou-auto.css", """/* Hibou Auto — suit le réglage c
 gitea-theme-meta-info { --theme-display-name: "Hibou Auto"; }
 """)
 polices(f"{FJ}/fonts")
-ecrire(f"{FJ}/img/logo.svg", (LOGOS / "6cae2d01eae95425f22f583769a101c3.svg").read_bytes())
-ecrire(f"{FJ}/img/favicon.svg", (LOGOS / "b7b75ab9e6e23236bc36392f5252fd92.svg").read_bytes())
-ecrire(f"{FJ}/img/logo.png", png("6cae2d01eae95425f22f583769a101c3.svg", 512))
-ecrire(f"{FJ}/img/favicon.png", png("b7b75ab9e6e23236bc36392f5252fd92.svg", 180))
-ecrire(f"{FJ}/img/apple-touch-icon.png", png("a7b54c7bce0e322a01185ce5dc09552c.svg", 180))
-ecrire(f"{FJ}/img/avatar_default.png", png("a7b54c7bce0e322a01185ce5dc09552c.svg", 256))
+ecrire(f"{FJ}/img/logo.svg", logo("symbole-sur-nuit.svg"))
+ecrire(f"{FJ}/img/logo-brume.svg", logo("symbole-sur-brume.svg"))
+ecrire(f"{FJ}/img/favicon.svg", logo("favicon.svg"))
+ecrire(f"{FJ}/img/logo.png", png("symbole-sur-nuit.svg", 512))
+ecrire(f"{FJ}/img/favicon.png", png("favicon.svg", 180))
+ecrire(f"{FJ}/img/apple-touch-icon.png", png("icone-app.svg", 180))
+ecrire(f"{FJ}/img/avatar_default.png", png("icone-app.svg", 256))
 
 # ─── Open WebUI ─────────────────────────────────────────────────────────────
-# Open WebUI teinte son interface par une échelle --color-gray-* : on la remplace par la gamme Hibou.
+# Jusqu'à la 0.13.4, l'interface se teinte par --color-gray-*, une gamme pour les deux thèmes. Depuis la 0.13.5, elle lit
+# --app-base-0 (clair) à --app-base-1000 (foncé), une gamme par thème. On pose les deux : le bundle prend la dernière image.
 n, b = C["nuit"], C["brume"]
 gamme = {"50": b["surface-haute"], "100": b["surface"], "200": b["fond"], "300": b["fond-creux"], "400": b["filet"],
          "500": n["texte-doux"], "600": b["texte-doux"], "700": n["filet"], "800": n["surface-haute"], "850": n["surface"],
-         "900": n["fond"], "950": n["fond-creux"]}
+         "900": n["fond"], "950": n["fond"]}
+echelles = {
+    "brume": ("fond", "surface-haute", "surface-haute", "filet", "filet-fort", "texte-doux", "texte-doux", "texte-doux", "texte", "texte", "texte", "texte", "texte", "texte"),
+    "nuit": ("texte", "texte", "texte", "texte", "texte", "texte-doux", "texte-doux", "texte-doux", "filet", "surface-haute", "surface", "fond", "fond", "fond-creux")}
+crans = ("0", "50", "100", "200", "300", "400", "500", "600", "700", "800", "850", "900", "950", "1000")
+echelle = lambda th: " ".join(f"--app-base-{k}: {C[th][j]};" for k, j in zip(crans, echelles[th], strict=True))
 gris = "\n".join(f"  --color-gray-{k}: {v};" for k, v in gamme.items())
+INVITE = ":is(#message-input-container, #chat-input-container:not(#message-input-container *))"   # 0.13.5, puis avant
+BLOC = 'div:has(> div[class*="language-"])'
+
+def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
+    c, o, h = C[th], O[th], "html.dark" if th == "nuit" else "html:not(.dark)"
+    return f"""
+/* ── {th.capitalize()} ── */
+{h} {{ {echelle(th)} }}
+{h}, {h} body {{ background: {c["fond"]}; color: {c["texte"]}; }}
+/* Barre latérale à plat ; la conversation ouverte porte une tranche d’ambre de 2 px, le reste est en couleur de texte. */
+{h} #sidebar {{ --app-base-50: {c["fond"]}; --app-base-950: {c["fond"]}; background: {c["fond"]} !important; color: {c["texte"]}; }}
+{h} #sidebar > div {{ border-color: {c["filet"]} !important; }}
+{h} #sidebar :has(> a[aria-current="page"]) {{ background: {c["surface-haute"]}; }}
+{h} #sidebar :has(> a[aria-current="page"])::before {{ background: {c["accent-texte"]}; }}
+{h} #sidebar .bg-sky-500 {{ background: {c["texte"]}; }}
+/* Un lien dans un texte, une source : ambre et souligné. Ailleurs, la couleur du texte. */
+{h} :is(.markdown-prose, .markdown, .marked) a {{ color: {c["accent-texte"]}; }}
+{h} ::selection {{ background: {c["accent-doux"]}; color: {c["texte"]}; }}
+/* Invite posée ; son bord passe à l’ambre quand elle a le focus (Hibou écoute). */
+{h} {INVITE} {{ background: {c["surface-haute"]} !important; border: 1px solid {c["filet-fort"]} !important; box-shadow: {o["relief-1"]} !important; }}
+{h} {INVITE}:focus-within {{ border-color: {c["accent-fonce"]} !important; box-shadow: {o["relief-1"]}, {o["lueur"]} !important; }}
+{h} #send-message-button:not(:disabled) {{ box-shadow: {o["relief-accent"]}; }}
+{h} {INVITE} button:is(.dark\\:bg-base-0, .dark\\:bg-white):not(#send-message-button) {{ background: transparent; color: {c["texte-doux"]}; }}
+/* Bulle de question, code et bandeau. Le code prend fond-creux : clair en Brume, sombre en Nuit. */
+{h} .chat-user .rounded-3xl {{ background: {c["surface-haute"]}; }}
+{h} {BLOC} {{ background: {c["fond-creux"]}; border-color: {c["filet"]}; color: {c["texte"]}; }}
+{h} .cm-gutters {{ color: {c["texte-doux"]} !important; }}
+{h} .codespan {{ background: {c["surface"]}; color: {c["texte"]}; }}
+{h} [role="menu"] {{ background: {c["surface-haute"]}; border-color: {c["filet"]}; box-shadow: {o["relief-3"]}; }}
+{h} .no-drag-region.backdrop-blur-xl {{ background: {c["surface"]}; color: {c["texte"]}; }}
+/* Schémas Mermaid : Open WebUI impose le thème « dark » ou « default », on repeint le SVG. */
+{h} svg[aria-roledescription] :is(.node, .actor-man) :is(rect, circle, ellipse, polygon, path), {h} svg[aria-roledescription] :is(rect.actor, .labelBox, .note, .entityBox, .stateGroup rect) {{ fill: {c["surface-haute"]} !important; stroke: {c["filet-fort"]} !important; }}
+{h} svg[aria-roledescription] .cluster rect {{ fill: {c["surface"]} !important; stroke: {c["filet"]} !important; }}
+{h} svg[aria-roledescription] :is(.flowchart-link, .messageLine0, .messageLine1, .actor-line, .loopLine, .relation, .transition, .relationshipLine) {{ stroke: {c["texte-doux"]} !important; }}
+{h} svg[aria-roledescription] :is(.marker, .arrowheadPath, .arrowMarkerPath, marker path) {{ fill: {c["texte-doux"]} !important; stroke: {c["texte-doux"]} !important; }}
+{h} svg[aria-roledescription] :is(text, tspan, .nodeLabel, .edgeLabel, .cluster-label, foreignObject span, foreignObject p) {{ fill: {c["texte"]} !important; color: {c["texte"]} !important; }}
+{h} svg[aria-roledescription] :is(.edgeLabel, .edgeLabel p, .labelBkg) {{ background-color: {c["fond"]} !important; }}
+{h} svg[aria-roledescription] .edgeLabel rect {{ fill: {c["fond"]} !important; }}
+/* Focus clavier : anneau plein, 2 px décollés de 2 px. */
+{h} :focus-visible {{ box-shadow: {o["anneau-focus"]} !important; }}
+"""
+
 ecrire("open-webui/custom.css", f"""/* Hibou — Open WebUI, généré depuis tokens.json. Monté sur /app/build/static/custom.css (Open WebUI 0.13). */
 {POLICES.replace("{p}", "/static/hibou")}
 :root {{
 {gris}
-  /* Noir et blanc purs d’Open WebUI (calques, panneaux, écran de connexion) : fond nuit et fond brume. */
+  /* Noir et blanc purs d’avant la 0.13.5 (calques, panneaux, écran de connexion). */
   --color-black: {n["fond"]};
   --color-white: {b["fond"]};
-  --hb-accent: {n["accent"]};
-  --hb-sur-accent: {n["sur-accent"]};
 }}
-/* Thème clair : texte secondaire en texte-doux Brume (6:1). La gamme commune garde le gris Nuit, illisible sur brume (2,4:1). */
 html:not(.dark) {{ --color-gray-400: {b["texte-doux"]}; --color-gray-500: {b["texte-doux"]}; }}
-html, body {{ font-family: {TEXTE}; background: {b["fond"]}; color: {b["texte"]}; }}
-html.dark, html.dark body {{ background: {n["fond"]}; color: {n["texte"]}; }}
-code, pre, kbd, .font-mono {{ font-family: {CODE}; }}
-h1, h2, .text-2xl, .text-3xl {{ font-family: {TITRE}; font-weight: 600; }}
+html, body {{ font-family: {TEXTE}; }}
+code, pre, kbd, .font-mono, .cm-scroller {{ font-family: {CODE} !important; }}
+h1, h2, .text-2xl, .text-3xl {{ font-family: {TITRE}; font-weight: 500; }}
 /* Fraunces pour les titres seulement : étiquettes, boutons et descriptions qu’ils contiennent restent en Inter. */
 :is(h1, h2, .text-2xl, .text-3xl) :is(.text-xs, .text-sm, .text-base, p, button) {{ font-family: {TEXTE}; font-weight: 400; }}
 
-/* Liens et invites : accent-texte, lisible dans les deux thèmes. */
-a {{ color: {b["accent-texte"]}; }}
-html.dark a {{ color: {n["accent-texte"]}; }}
-::selection {{ background: {n["accent"]}; color: {n["sur-accent"]}; }}
-
-/* Bouton d’envoi : action principale. */
-#send-message-button:not(:disabled) {{ background: {n["accent"]} !important; color: {n["sur-accent"]} !important; box-shadow: {O["nuit"]["relief-accent"]}; }}
-
-/* Champ de saisie en creux. */
-#chat-input-container {{ box-shadow: {O["brume"]["creux"]}; border-radius: 22px; background: {b["fond-creux"]} !important; }}
-html.dark #chat-input-container {{ box-shadow: {O["nuit"]["creux"]}; background: {n["fond-creux"]} !important; }}
-/* Le champ lui-même est transparent : creux, arrondi et focus (lueur) sont portés par le conteneur, sinon double cadre et texte collé au bord. */
-#chat-input-container #chat-input, #chat-input-container textarea {{ box-shadow: none !important; border-radius: 0 !important; background: transparent !important; outline: none !important; padding: 8px 14px !important; }}
-/* Blocs de code : numéros de ligne sans pastille. */
-.cm-gutters, .cm-gutterElement, .cm-lineNumbers .cm-gutterElement {{ background: transparent !important; border: none !important; }}
-
-/* Invite : bord accent-fonce et lueur quand elle a le focus (Hibou écoute). */
-#chat-input-container:focus-within {{ border-color: #8A5F0A !important; box-shadow: inset 0 2px 4px rgba(15,20,32,0.16), 0 0 0 1px rgba(138,95,10,0.5), 0 0 20px rgba(242,181,68,0.55) !important; }}
-html.dark #chat-input-container:focus-within {{ border-color: #B9821F !important; box-shadow: inset 0 2px 4px rgba(0,0,0,0.6), 0 0 0 1px rgba(242,181,68,0.4), 0 0 24px rgba(242,181,68,0.3) !important; }}
-/* Focus clavier : anneau plein, 2 px décollés de 2 px. */
-:focus-visible {{ outline: none !important; box-shadow: {O["brume"]["anneau-focus"]} !important; }}
-html.dark :focus-visible {{ box-shadow: {O["nuit"]["anneau-focus"]} !important; }}
-
-/* Blocs de code : le terminal reste nuit dans les deux thèmes. */
-pre, .codeblock {{ background: {n["fond-creux"]} !important; color: {n["texte"]} !important; }}
-
+/* Envoyer : l’action principale, le seul bouton d’ambre. */
+#send-message-button:not(:disabled) {{ background: {n["accent"]} !important; color: {n["sur-accent"]} !important; }}
+{INVITE} {{ border-radius: 22px !important; }}
+/* Le champ lui-même est transparent : bord et focus sont portés par le conteneur, sinon double cadre. */
+{INVITE} :is(#chat-input, textarea, .ProseMirror) {{ box-shadow: none !important; outline: none !important; background: transparent !important; }}
+#sidebar :has(> a[aria-current="page"]) {{ position: relative; }}
+#sidebar :has(> a[aria-current="page"])::before {{ content: ""; position: absolute; inset: 6px auto 6px 0; width: 2px; }}
+#sidebar-new-chat-button {{ white-space: nowrap; }}
+#sidebar-new-chat-button:not(:hover) > :last-child {{ display: none; }}   /* l’aide au raccourci prend la place du libellé français */
+#sidebar a[href^="/c/"] > div[aria-hidden="true"] {{ display: none; }}   /* l’heure : les groupes « Aujourd’hui », « Hier » suffisent, un lecteur d’écran la lit encore */
+:is(.markdown-prose, .markdown, .marked) a {{ font-weight: inherit; text-decoration: underline; text-underline-offset: .2em; }}
+/* Un seul fond pour l’en-tête, les numéros de ligne et le code. */
+{BLOC} {{ border-radius: 8px; }}
+{BLOC} :is(.bg-base-0, .bg-base-50, .bg-white, .bg-gray-50, pre, .hljs, .cm-editor, .cm-gutters, .cm-gutterElement, .cm-activeLine) {{ background: transparent !important; border-color: transparent !important; }}
+.no-drag-region.backdrop-blur-xl [class*="uppercase"] {{ background: none; color: inherit; text-transform: none; font-weight: 600; }}
+:focus-visible {{ outline: 2px solid transparent !important; }}
+{owui("brume")}{owui("nuit")}
 @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; animation: none !important; }} }}
 """)
 polices("open-webui/hibou")
 logos("open-webui/hibou")
-for nom, svg, taille in [("favicon.png", "b7b75ab9e6e23236bc36392f5252fd92.svg", 32), ("favicon-96x96.png", "b7b75ab9e6e23236bc36392f5252fd92.svg", 96),
-                         ("favicon-dark.png", "b7b75ab9e6e23236bc36392f5252fd92.svg", 96), ("apple-touch-icon.png", "a7b54c7bce0e322a01185ce5dc09552c.svg", 180),
-                         ("logo.png", "a7b54c7bce0e322a01185ce5dc09552c.svg", 512), ("splash.png", "e501f73a1dec833df7d39b789bdf6e84.svg", 512),
-                         ("splash-dark.png", "6cae2d01eae95425f22f583769a101c3.svg", 512)]:
+for nom, svg, taille in [("favicon.png", "favicon.svg", 32), ("favicon-96x96.png", "favicon.svg", 96),
+                         ("favicon-dark.png", "favicon.svg", 96), ("apple-touch-icon.png", "icone-app.svg", 180),
+                         ("logo.png", "icone-app.svg", 512), ("splash.png", "symbole-sur-brume.svg", 512),
+                         ("splash-dark.png", "symbole-sur-nuit.svg", 512)]:
     ecrire(f"open-webui/static/{nom}", png(svg, taille))
-ecrire("open-webui/static/favicon.svg", (LOGOS / "b7b75ab9e6e23236bc36392f5252fd92.svg").read_bytes())
+ecrire("open-webui/static/favicon.svg", logo("favicon.svg"))
 
 # ─── OpenCode ───────────────────────────────────────────────────────────────
 # Le terminal reste nuit dans les deux thèmes : une seule valeur par clé.
 p = C["nuit"]
 cle = {
     "primary": p["accent"], "secondary": p["texte-doux"], "accent": p["accent"],
-    "error": p["danger"], "warning": p["accent"], "success": p["succes"], "info": p["texte"],
+    "error": p["danger"], "warning": p["danger"], "success": p["succes"], "info": p["texte"],
     "text": p["texte"], "textMuted": p["texte-doux"],
     "background": p["fond"], "backgroundPanel": p["surface"], "backgroundElement": p["surface-haute"],
     "border": p["filet"], "borderActive": p["accent"], "borderSubtle": p["filet"],
@@ -223,12 +319,12 @@ cle = {
     "diffHighlightAdded": p["succes"], "diffHighlightRemoved": p["danger"],
     "diffAddedBg": p["succes-doux"], "diffRemovedBg": p["danger-doux"], "diffContextBg": p["fond"],
     "diffLineNumber": p["texte-doux"], "diffAddedLineNumberBg": p["succes-doux"], "diffRemovedLineNumberBg": p["danger-doux"],
-    "markdownText": p["texte"], "markdownHeading": p["accent"], "markdownLink": p["accent"], "markdownLinkText": p["texte"],
-    "markdownCode": p["accent"], "markdownBlockQuote": p["texte-doux"], "markdownEmph": p["texte"], "markdownStrong": p["texte"],
-    "markdownHorizontalRule": p["filet"], "markdownListItem": p["accent"], "markdownListEnumeration": p["accent"],
-    "markdownImage": p["accent"], "markdownImageText": p["texte-doux"], "markdownCodeBlock": p["texte"],
-    "syntaxComment": p["texte-doux"], "syntaxKeyword": p["accent"], "syntaxFunction": p["succes"], "syntaxVariable": p["texte"],
-    "syntaxString": "#C9B98F", "syntaxNumber": p["danger"], "syntaxType": "#9FB3D9", "syntaxOperator": p["texte-doux"],
+    "markdownText": p["texte"], "markdownHeading": p["texte"], "markdownLink": p["accent"], "markdownLinkText": p["accent"],
+    "markdownCode": p["succes"], "markdownBlockQuote": p["texte-doux"], "markdownEmph": p["texte"], "markdownStrong": p["texte"],
+    "markdownHorizontalRule": p["filet"], "markdownListItem": p["texte-doux"], "markdownListEnumeration": p["texte-doux"],
+    "markdownImage": p["texte"], "markdownImageText": p["texte-doux"], "markdownCodeBlock": p["texte"],
+    "syntaxComment": p["texte-doux"], "syntaxKeyword": p["accent"], "syntaxFunction": p["texte"], "syntaxVariable": p["texte"],
+    "syntaxString": p["succes"], "syntaxNumber": p["danger"], "syntaxType": p["texte"], "syntaxOperator": p["texte-doux"],
     "syntaxPunctuation": p["texte-doux"],
 }
 for nom, v in cle.items():
@@ -236,16 +332,124 @@ for nom, v in cle.items():
 ecrire("opencode/themes/hibou.json", json.dumps({"$schema": "https://opencode.ai/theme.json",
     "theme": {k: {"dark": v, "light": v} for k, v in cle.items()}}, indent=2, ensure_ascii=False) + "\n")
 
+# Page web : OpenCode n'y accepte que ses propres thèmes. Caddy sert ce fichier à la place de son thème « ayu » (même format,
+# desktop-theme.json) ; OpenCode en déduit les teintes qui ne sont pas données ici.
+PAGE_WEB = {
+    "overrides": {
+        "texte": "text-base text-strong syntax-primitive syntax-variable syntax-property syntax-type syntax-object markdown-heading markdown-text markdown-strong markdown-emph markdown-code "
+                 "markdown-image markdown-code-block",
+        "texte-doux": "text-weak text-weaker syntax-comment syntax-operator syntax-punctuation markdown-block-quote markdown-list-item markdown-list-enumeration markdown-image-text",
+        "accent-texte": "syntax-keyword markdown-link markdown-link-text", "succes": "syntax-string syntax-regexp", "danger": "syntax-constant",
+        "fond-creux": "background-stronger", "filet": "markdown-horizontal-rule surface-disabled", "accent": "icon-strong-base", "sur-accent": "icon-invert-base",
+        "surface": "surface-base surface-base-hover surface-base-active surface-raised-base-hover surface-raised-base-active"},
+    "v2Overrides": {
+        "fond": "v2-background-bg-deep v2-background-bg-base", "surface-haute": "v2-background-bg-layer-01 v2-background-bg-layer-02", "surface": "v2-background-bg-layer-03",
+        "accent": "v2-background-bg-contrast v2-background-bg-accent", "sur-accent": "v2-text-text-contrast v2-icon-icon-contrast",
+        "texte": "v2-text-text-base", "texte-doux": "v2-text-text-muted v2-text-text-faint v2-icon-icon-base v2-icon-icon-muted",
+        "accent-texte": "v2-text-text-accent v2-text-text-accent-hover v2-icon-icon-accent", "filet": "v2-border-border-muted v2-border-border-base v2-background-bg-layer-04",
+        "filet-fort": "v2-border-border-strong", "anneau": "v2-border-border-focus"}}
+page_web = lambda c: {"palette": {"neutral": c["fond"], "ink": c["texte"], "primary": c["accent"], "accent": c["accent"], "interactive": c["accent"], "info": c["texte-doux"],
+                                  "success": c["succes"], "warning": c["danger"], "error": c["danger"], "diffAdd": c["succes"], "diffDelete": c["danger"]},
+                      **{bloc: {k: c[j] for j, cles in v.items() for k in cles.split()} for bloc, v in PAGE_WEB.items()}}
+ecrire("opencode/page-web.js", "export default " + json.dumps({"name": "Hibou", "id": "ayu", "light": page_web(C["brume"]), "dark": page_web(C["nuit"])}, indent=1, ensure_ascii=False) + ";\n")
+
+# ─── VSCodium ───────────────────────────────────────────────────────────────
+# Une extension de thème (Hibou Nuit, Hibou Brume), posée avec l'éditeur, et les réglages qui la choisissent selon le poste.
+EDITEUR = {
+    "fond": "editor.background activityBar.background sideBar.background sideBarSectionHeader.background titleBar.activeBackground titleBar.inactiveBackground "
+            "statusBar.background statusBar.noFolderBackground tab.activeBackground tab.inactiveBackground tab.border editorGroupHeader.tabsBackground panel.background "
+            "activityBarBadge.foreground terminal.background editorGutter.background breadcrumb.background tab.unfocusedActiveBackground "
+            "tab.unfocusedInactiveBackground tab.hoverBackground tab.activeBorder statusBar.inactiveBackground",
+    "texte": "foreground editor.foreground activityBar.foreground activityBarBadge.background sideBar.foreground sideBarTitle.foreground sideBarSectionHeader.foreground "
+             "titleBar.activeForeground tab.activeForeground panelTitle.activeForeground list.activeSelectionForeground list.inactiveSelectionForeground list.hoverForeground "
+             "input.foreground dropdown.foreground button.secondaryForeground badge.foreground quickInput.foreground menu.foreground menu.selectionForeground "
+             "notifications.foreground editorLineNumber.activeForeground statusBar.debuggingForeground statusBarItem.remoteForeground terminal.foreground "
+             "gitDecoration.modifiedResourceForeground statusBarItem.prominentForeground statusBarItem.prominentHoverForeground commandCenter.foreground "
+             "commandCenter.activeForeground editorWidget.foreground editorSuggestWidget.foreground editorSuggestWidget.selectedForeground quickInputList.focusForeground "
+             "quickInputList.focusIconForeground banner.foreground textPreformat.foreground",
+    "texte-doux": "descriptionForeground activityBar.inactiveForeground titleBar.inactiveForeground statusBar.foreground tab.inactiveForeground panelTitle.inactiveForeground "
+                  "input.placeholderForeground editorLineNumber.foreground gitDecoration.ignoredResourceForeground editorGutter.modifiedBackground icon.foreground "
+                  "breadcrumb.foreground banner.iconForeground notificationsInfoIcon.foreground editorBracketHighlight.foreground1 editorBracketHighlight.foreground2 "
+                  "editorBracketHighlight.foreground3",
+    "surface": "editor.lineHighlightBackground menu.selectionBackground textPreformat.background quickInputList.focusBackground editorSuggestWidget.selectedBackground",
+    "surface-haute": "list.activeSelectionBackground list.inactiveSelectionBackground list.hoverBackground dropdown.background button.secondaryBackground badge.background "
+                     "editorWidget.background quickInput.background menu.background notifications.background statusBar.debuggingBackground statusBarItem.remoteBackground "
+                     "statusBarItem.prominentBackground statusBarItem.prominentHoverBackground editorSuggestWidget.background editorHoverWidget.background "
+                     "dropdown.listBackground quickInputTitle.background notificationCenterHeader.background breadcrumbPicker.background banner.background",
+    "fond-creux": "input.background commandCenter.background commandCenter.activeBackground",
+    "filet": "activityBar.border sideBar.border sideBarSectionHeader.border titleBar.border statusBar.border editorGroupHeader.tabsBorder editorGroup.border panel.border "
+             "editorWidget.border menu.border notifications.border editorIndentGuide.background1 widget.border editorSuggestWidget.border "
+             "editorHoverWidget.border commandCenter.border",
+    "filet-fort": "input.border dropdown.border editorIndentGuide.activeBackground1 commandCenter.activeBorder tree.indentGuidesStroke",
+    "anneau": "focusBorder list.focusOutline activityBar.activeFocusBorder statusBar.focusBorder statusBarItem.focusBorder editorSuggestWidget.focusOutline",
+    "accent": "button.background button.hoverBackground extensionButton.prominentBackground extensionButton.prominentHoverBackground progressBar.background",
+    "accent-fonce": "button.border",
+    "sur-accent": "button.foreground extensionButton.prominentForeground",
+    "accent-texte": "activityBar.activeBorder tab.activeBorderTop panelTitle.activeBorder textLink.foreground textLink.activeForeground list.highlightForeground editorCursor.foreground "
+                    "activityBarTop.activeBorder editorSuggestWidget.highlightForeground quickInputList.focusHighlightForeground notificationLink.foreground editorLink.activeForeground",
+    "accent-doux": "editor.selectionBackground editor.findMatchBackground terminal.selectionBackground",
+    "succes": "gitDecoration.addedResourceForeground gitDecoration.untrackedResourceForeground editorGutter.addedBackground",
+    "danger": "errorForeground editorError.foreground gitDecoration.deletedResourceForeground editorGutter.deletedBackground "
+              "editorBracketHighlight.unexpectedBracket.foreground"}
+VOILES = "editor.findMatchHighlightBackground editor.rangeHighlightBackground editor.wordHighlightBackground editor.wordHighlightStrongBackground editor.wordHighlightTextBackground"
+couleurs = lambda th: {**{k: C[th][j] for j, cles in EDITEUR.items() for k in cles.split()}, **{k: C[th]["accent-doux"] + "99" for k in VOILES.split()}}   # voiles : l'éditeur les superpose
+# Coloration du code : la même répartition que dans OpenCode ; le reste est en « texte ».
+COLORATION = {
+    "texte-doux": "comment punctuation.definition.comment keyword.operator punctuation markup.quote meta.separator",
+    "accent-texte": "keyword storage constant.language constant.character.escape entity.name.tag markup.underline.link keyword.operator.new keyword.operator.expression "
+                    "keyword.operator.logical.python keyword.control.anchor.regexp keyword.operator.quantifier.regexp",
+    "succes": "string punctuation.definition.string markup.inline.raw markup.inserted",
+    "danger": "constant.numeric keyword.other.unit constant.other.color markup.deleted invalid"}
+code = lambda th: [{"scope": s.split(), "settings": {"foreground": C[th][j]}} for j, s in COLORATION.items()] + [
+    {"scope": ["string.quoted meta.embedded", "string.template meta.embedded", "meta.template.expression"], "settings": {"foreground": C[th]["texte"]}},
+    {"scope": ["markup.heading", "markup.bold"], "settings": {"fontStyle": "bold"}}, {"scope": "markup.italic", "settings": {"fontStyle": "italic"}}]
+themes = {f"Hibou {th.capitalize()}": {"type": base, "semanticHighlighting": True, "colors": couleurs(th), "tokenColors": code(th)} for th, base in (("nuit", "dark"), ("brume", "light"))}
+paquet = {"name": "theme-hibou", "publisher": "hibou", "displayName": "Hibou", "description": "Thèmes Nuit et Brume de Hibou", "version": f"{t['version']}.0.0",
+          "engines": {"vscode": "^1.80.0"}, "categories": ["Themes"], "contributes": {"themes": [
+              {"label": n, "uiTheme": "vs-dark" if t["type"] == "dark" else "vs", "path": f"./{n}.json"} for n, t in themes.items()]}}
+tampon = io.BytesIO()
+with zipfile.ZipFile(tampon, "w") as z:   # sans compression et à date fixe : le même fichier à chaque passage
+    for f, contenu in {"package": paquet, **themes}.items():
+        z.writestr(zipfile.ZipInfo(f"extension/{f}.json"), json.dumps(contenu, indent=1, ensure_ascii=False))
+ecrire("vscodium/theme-hibou.vsix", tampon.getvalue())
+ecrire("vscodium/reglages.json", json.dumps({
+    "update.mode": "none", "extensions.autoCheckUpdates": False, "extensions.autoUpdate": False,
+    "window.autoDetectColorScheme": True, "workbench.preferredDarkColorTheme": "Hibou Nuit", "workbench.preferredLightColorTheme": "Hibou Brume",
+    "editor.fontFamily": "'JetBrains Mono', monospace"}, indent=2, ensure_ascii=False) + "\n")
+
+# ─── Mermaid ────────────────────────────────────────────────────────────────
+# Schémas rendus en image (site de documentation, exports Word, PDF et PowerPoint) : toujours posés sur un fond clair, donc Brume.
+m = C["brume"]
+ecrire("mermaid/hibou.json", json.dumps({"theme": "base", "themeVariables": {
+    "fontFamily": TEXTE, "background": m["surface-haute"], "textColor": m["texte"], "titleColor": m["texte"], "lineColor": m["texte-doux"],
+    "primaryColor": m["surface-haute"], "primaryTextColor": m["texte"], "primaryBorderColor": m["filet-fort"],
+    "secondaryColor": m["surface"], "secondaryTextColor": m["texte"], "secondaryBorderColor": m["filet-fort"],
+    "tertiaryColor": m["surface"], "tertiaryTextColor": m["texte"], "tertiaryBorderColor": m["filet"],
+    "clusterBkg": m["surface"], "clusterBorder": m["filet"], "edgeLabelBackground": m["surface-haute"],
+    "actorLineColor": m["filet-fort"], "signalColor": m["texte-doux"], "signalTextColor": m["texte"],
+    "noteBkgColor": m["surface"], "noteBorderColor": m["filet-fort"], "noteTextColor": m["texte"],
+    "activationBkgColor": m["fond-creux"], "activationBorderColor": m["filet-fort"],
+    "pie1": m["serie-1"], "pie2": m["serie-2"], "pie3": m["serie-3"], "pie4": m["texte"], "pieStrokeColor": m["surface-haute"], "pieOuterStrokeColor": m["filet-fort"],
+    "pieSectionTextColor": m["texte"]}}, indent=2, ensure_ascii=False) + "\n")
+
 # ─── Commun : jetons CSS pour tout outil maison ─────────────────────────────
-lignes = lambda th: "\n".join(f"  --{k}: {v};" for k, v in C[th].items()) + "\n" + "\n".join(f"  --{k}: {v};" for k, v in O[th].items())
-ecrire("commun/hibou-jetons.css", f"""/* Jetons Hibou, générés depuis tokens.json. data-theme="nuit" (défaut) ou "brume" sur <html>. */
+# Sans data-theme, la page suit le réglage clair ou sombre du poste. MkDocs Material pose data-md-color-scheme : slate est Nuit, default est Brume.
+lignes = lambda th: "\n".join([f'  color-scheme: {"dark" if th == "nuit" else "light"};', *(f"  --{k}: {v};" for k, v in C[th].items()), *(f"  --{k}: {v};" for k, v in O[th].items())])
+ecrire("commun/hibou-jetons.css", f"""/* Jetons Hibou, générés depuis tokens.json. data-theme="nuit" ou "brume" sur <html> ; sans rien, le réglage du poste. */
 {POLICES.replace("{p}", "./fonts")}
-:root, [data-theme="nuit"] {{
+:root {{
+{chr(10).join(unis + familles)}
+}}
+:root, [data-theme="nuit"], [data-md-color-scheme="slate"] {{
 {lignes("nuit")}
 }}
-[data-theme="brume"] {{
+@media (prefers-color-scheme: light) {{ :root:not([data-theme]) {{
+{lignes("brume")}
+}} }}
+[data-theme="brume"], [data-md-color-scheme="default"], .md-typeset img[src$=".svg"] {{   /* un schéma exporté est dessiné pour un fond clair */
 {lignes("brume")}
 }}
+{chr(10).join(styles)}
 """)
 polices("commun/fonts")
 logos("commun/logos")

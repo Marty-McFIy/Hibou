@@ -301,7 +301,7 @@ def main():
             + "".join(f"- Lecture en échec : {x}\n" for x in echecs)
             + ("\n## Fait seul cette nuit\n" + "\n".join(faites) + "\n" if faites else "")
             + ("\n## À valider ce matin\n" + "\n".join(preparees) + f"\n\nApplique ou refuse depuis la [page d'administration]"
-               f"({c.get('admin_url', '')}#nuit), onglet Nuit : rien n'est appliqué sans une personne.\n" if preparees else ""))
+               f"({c.get('admin_url', '')}#infra), onglet Infra : rien n'est appliqué sans une personne.\n" if preparees else ""))
     analyse = rediger(c, "\n".join(l for l in releve.split("\n## Lectures\n")[0].splitlines()) + "\n\n## Lectures (extraits)\n"
                       + "\n\n".join(f[:1500] for f in faits))
     rapport = bref + ("\n## Analyse de Hibou\n" + analyse if analyse else

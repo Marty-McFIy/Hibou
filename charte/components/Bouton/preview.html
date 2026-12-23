@@ -1,17 +1,21 @@
-<!-- @dsCard group="Actions" height=150 -->
+<!-- @dsCard group="Actions" height=330 -->
 <!doctype html>
 <html lang="fr">
 <head><meta charset="utf-8"><title>Bouton</title></head>
 <body>
-<div class="hb-demo">
-<button class="hb-bouton hb-bouton--principal hb-bouton--grand"><span class="hb-icone hb-icone--eclair"></span>Lancer le modèle</button>
-<button class="hb-bouton"><span class="hb-icone hb-icone--copier"></span>Copier</button>
-<button class="hb-bouton hb-bouton--discret">Annuler</button>
-<button class="hb-bouton hb-bouton--rond" aria-label="Réglages"><span class="hb-icone hb-icone--reglages"></span></button>
-<button class="hb-bouton hb-bouton--principal hb-bouton--rond" aria-label="Envoyer"><span class="hb-icone hb-icone--envoyer"></span></button>
-<button class="hb-bouton" disabled>Indisponible</button></div>
+<div class="hb-demo hb-demo--grille">
+<div><span class="hb-note">principal, un par écran</span><div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--espace-3)"><button class="hb-bouton hb-bouton--principal">Relire</button><button class="hb-bouton hb-bouton--principal hb-bouton--rond" aria-label="Envoyer"><span class="hb-icone hb-icone--envoyer"></span></button></div></div>
+<div><span class="hb-note">neutre</span><div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--espace-3)"><button class="hb-bouton"><span class="hb-icone hb-icone--copier"></span>Copier</button><button class="hb-bouton hb-bouton--rond" aria-label="Réglages"><span class="hb-icone hb-icone--reglages"></span></button></div></div>
+<div><span class="hb-note">discret</span><div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--espace-3)"><button class="hb-bouton hb-bouton--discret">Annuler</button><button class="hb-bouton hb-bouton--discret hb-bouton--petit hb-bouton--rond" aria-label="Copier"><span class="hb-icone hb-icone--sm hb-icone--copier"></span></button></div></div>
+<div><span class="hb-note">danger</span><button class="hb-bouton hb-bouton--danger">Retirer</button></div>
+<div><span class="hb-note">survol</span><div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--espace-3)"><button class="hb-bouton hb-bouton--principal survol">Relire</button><button class="hb-bouton survol">Copier</button><button class="hb-bouton hb-bouton--discret survol">Annuler</button></div></div>
+<div><span class="hb-note">focus</span><div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--espace-3)"><button class="hb-bouton hb-bouton--principal focus">Relire</button><button class="hb-bouton focus">Copier</button><button class="hb-bouton hb-bouton--discret focus">Annuler</button></div></div>
+<div><span class="hb-note">désactivé</span><div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--espace-3)"><button class="hb-bouton hb-bouton--principal" disabled>Relire</button><button class="hb-bouton" disabled>Copier</button></div></div>
+<div><span class="hb-note">en cours</span><button class="hb-bouton" aria-busy="true">En cours…</button></div>
+<div><span class="hb-note">tailles</span><div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--espace-3)"><button class="hb-bouton hb-bouton--petit">Petit</button><button class="hb-bouton hb-bouton--grand">Grand</button></div></div>
+</div>
 <script>
-
+window.Hibou.montrerEtats();
 </script>
 </body>
 </html>

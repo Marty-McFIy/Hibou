@@ -1,5 +1,5 @@
 /* Hibou — Open WebUI, généré depuis tokens.json. Monté sur /app/build/static/custom.css (Open WebUI 0.13). */
-@font-face { font-family: "Fraunces"; src: url("/static/hibou/Fraunces-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("/static/hibou/Fraunces-variable.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
 @font-face { font-family: "Inter"; src: url("/static/hibou/Inter-variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("/static/hibou/JetBrainsMono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 
@@ -15,46 +15,103 @@
   --color-gray-800: #1F2839;
   --color-gray-850: #171E2D;
   --color-gray-900: #0F1420;
-  --color-gray-950: #0A0E17;
-  /* Noir et blanc purs d’Open WebUI (calques, panneaux, écran de connexion) : fond nuit et fond brume. */
+  --color-gray-950: #0F1420;
+  /* Noir et blanc purs d’avant la 0.13.5 (calques, panneaux, écran de connexion). */
   --color-black: #0F1420;
   --color-white: #E9E4D8;
-  --hb-accent: #F2B544;
-  --hb-sur-accent: #0F1420;
 }
-/* Thème clair : texte secondaire en texte-doux Brume (6:1). La gamme commune garde le gris Nuit, illisible sur brume (2,4:1). */
 html:not(.dark) { --color-gray-400: #4A5468; --color-gray-500: #4A5468; }
-html, body { font-family: Inter, system-ui, sans-serif; background: #E9E4D8; color: #0F1420; }
-html.dark, html.dark body { background: #0F1420; color: #E9E4D8; }
-code, pre, kbd, .font-mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
-h1, h2, .text-2xl, .text-3xl { font-family: Fraunces, Georgia, serif; font-weight: 600; }
+html, body { font-family: Inter, system-ui, sans-serif; }
+code, pre, kbd, .font-mono, .cm-scroller { font-family: "JetBrains Mono", ui-monospace, monospace !important; }
+h1, h2, .text-2xl, .text-3xl { font-family: Fraunces, Georgia, serif; font-weight: 500; }
 /* Fraunces pour les titres seulement : étiquettes, boutons et descriptions qu’ils contiennent restent en Inter. */
 :is(h1, h2, .text-2xl, .text-3xl) :is(.text-xs, .text-sm, .text-base, p, button) { font-family: Inter, system-ui, sans-serif; font-weight: 400; }
 
-/* Liens et invites : accent-texte, lisible dans les deux thèmes. */
-a { color: #7A4F00; }
-html.dark a { color: #F2B544; }
-::selection { background: #F2B544; color: #0F1420; }
+/* Envoyer : l’action principale, le seul bouton d’ambre. */
+#send-message-button:not(:disabled) { background: #F2B544 !important; color: #0F1420 !important; }
+:is(#message-input-container, #chat-input-container:not(#message-input-container *)) { border-radius: 22px !important; }
+/* Le champ lui-même est transparent : bord et focus sont portés par le conteneur, sinon double cadre. */
+:is(#message-input-container, #chat-input-container:not(#message-input-container *)) :is(#chat-input, textarea, .ProseMirror) { box-shadow: none !important; outline: none !important; background: transparent !important; }
+#sidebar :has(> a[aria-current="page"]) { position: relative; }
+#sidebar :has(> a[aria-current="page"])::before { content: ""; position: absolute; inset: 6px auto 6px 0; width: 2px; }
+#sidebar-new-chat-button { white-space: nowrap; }
+#sidebar-new-chat-button:not(:hover) > :last-child { display: none; }   /* l’aide au raccourci prend la place du libellé français */
+#sidebar a[href^="/c/"] > div[aria-hidden="true"] { display: none; }   /* l’heure : les groupes « Aujourd’hui », « Hier » suffisent, un lecteur d’écran la lit encore */
+:is(.markdown-prose, .markdown, .marked) a { font-weight: inherit; text-decoration: underline; text-underline-offset: .2em; }
+/* Un seul fond pour l’en-tête, les numéros de ligne et le code. */
+div:has(> div[class*="language-"]) { border-radius: 8px; }
+div:has(> div[class*="language-"]) :is(.bg-base-0, .bg-base-50, .bg-white, .bg-gray-50, pre, .hljs, .cm-editor, .cm-gutters, .cm-gutterElement, .cm-activeLine) { background: transparent !important; border-color: transparent !important; }
+.no-drag-region.backdrop-blur-xl [class*="uppercase"] { background: none; color: inherit; text-transform: none; font-weight: 600; }
+:focus-visible { outline: 2px solid transparent !important; }
 
-/* Bouton d’envoi : action principale. */
-#send-message-button:not(:disabled) { background: #F2B544 !important; color: #0F1420 !important; box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 0 #b9821f, 0 6px 14px rgba(0,0,0,0.4); }
-
-/* Champ de saisie en creux. */
-#chat-input-container { box-shadow: inset 0 2px 4px rgba(15,20,32,0.16), inset 0 -1px 0 rgba(255,255,255,0.7); border-radius: 22px; background: #DCD6C7 !important; }
-html.dark #chat-input-container { box-shadow: inset 0 2px 4px rgba(0,0,0,0.6), inset 0 -1px 0 rgba(233,228,216,0.05); background: #0A0E17 !important; }
-/* Le champ lui-même est transparent : creux, arrondi et focus (lueur) sont portés par le conteneur, sinon double cadre et texte collé au bord. */
-#chat-input-container #chat-input, #chat-input-container textarea { box-shadow: none !important; border-radius: 0 !important; background: transparent !important; outline: none !important; padding: 8px 14px !important; }
-/* Blocs de code : numéros de ligne sans pastille. */
-.cm-gutters, .cm-gutterElement, .cm-lineNumbers .cm-gutterElement { background: transparent !important; border: none !important; }
-
-/* Invite : bord accent-fonce et lueur quand elle a le focus (Hibou écoute). */
-#chat-input-container:focus-within { border-color: #8A5F0A !important; box-shadow: inset 0 2px 4px rgba(15,20,32,0.16), 0 0 0 1px rgba(138,95,10,0.5), 0 0 20px rgba(242,181,68,0.55) !important; }
-html.dark #chat-input-container:focus-within { border-color: #B9821F !important; box-shadow: inset 0 2px 4px rgba(0,0,0,0.6), 0 0 0 1px rgba(242,181,68,0.4), 0 0 24px rgba(242,181,68,0.3) !important; }
+/* ── Brume ── */
+html:not(.dark) { --app-base-0: #E9E4D8; --app-base-50: #FBF8F1; --app-base-100: #FBF8F1; --app-base-200: #C9C3B4; --app-base-300: #787262; --app-base-400: #4A5468; --app-base-500: #4A5468; --app-base-600: #4A5468; --app-base-700: #0F1420; --app-base-800: #0F1420; --app-base-850: #0F1420; --app-base-900: #0F1420; --app-base-950: #0F1420; --app-base-1000: #0F1420; }
+html:not(.dark), html:not(.dark) body { background: #E9E4D8; color: #0F1420; }
+/* Barre latérale à plat ; la conversation ouverte porte une tranche d’ambre de 2 px, le reste est en couleur de texte. */
+html:not(.dark) #sidebar { --app-base-50: #E9E4D8; --app-base-950: #E9E4D8; background: #E9E4D8 !important; color: #0F1420; }
+html:not(.dark) #sidebar > div { border-color: #C9C3B4 !important; }
+html:not(.dark) #sidebar :has(> a[aria-current="page"]) { background: #FBF8F1; }
+html:not(.dark) #sidebar :has(> a[aria-current="page"])::before { background: #7A4F00; }
+html:not(.dark) #sidebar .bg-sky-500 { background: #0F1420; }
+/* Un lien dans un texte, une source : ambre et souligné. Ailleurs, la couleur du texte. */
+html:not(.dark) :is(.markdown-prose, .markdown, .marked) a { color: #7A4F00; }
+html:not(.dark) ::selection { background: #F1E0B4; color: #0F1420; }
+/* Invite posée ; son bord passe à l’ambre quand elle a le focus (Hibou écoute). */
+html:not(.dark) :is(#message-input-container, #chat-input-container:not(#message-input-container *)) { background: #FBF8F1 !important; border: 1px solid #787262 !important; box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 2px rgba(15,20,32,0.18) !important; }
+html:not(.dark) :is(#message-input-container, #chat-input-container:not(#message-input-container *)):focus-within { border-color: #8A5F0A !important; box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 2px rgba(15,20,32,0.18), 0 0 0 1px #8a5f0a !important; }
+html:not(.dark) #send-message-button:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 2px 0 #8a5f0a, 0 6px 14px rgba(15,20,32,0.2); }
+html:not(.dark) :is(#message-input-container, #chat-input-container:not(#message-input-container *)) button:is(.dark\:bg-base-0, .dark\:bg-white):not(#send-message-button) { background: transparent; color: #4A5468; }
+/* Bulle de question, code et bandeau. Le code prend fond-creux : clair en Brume, sombre en Nuit. */
+html:not(.dark) .chat-user .rounded-3xl { background: #FBF8F1; }
+html:not(.dark) div:has(> div[class*="language-"]) { background: #DCD6C7; border-color: #C9C3B4; color: #0F1420; }
+html:not(.dark) .cm-gutters { color: #4A5468 !important; }
+html:not(.dark) .codespan { background: #F2EEE4; color: #0F1420; }
+html:not(.dark) [role="menu"] { background: #FBF8F1; border-color: #C9C3B4; box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 4px 8px rgba(15,20,32,0.12), 0 24px 48px rgba(15,20,32,0.2); }
+html:not(.dark) .no-drag-region.backdrop-blur-xl { background: #F2EEE4; color: #0F1420; }
+/* Schémas Mermaid : Open WebUI impose le thème « dark » ou « default », on repeint le SVG. */
+html:not(.dark) svg[aria-roledescription] :is(.node, .actor-man) :is(rect, circle, ellipse, polygon, path), html:not(.dark) svg[aria-roledescription] :is(rect.actor, .labelBox, .note, .entityBox, .stateGroup rect) { fill: #FBF8F1 !important; stroke: #787262 !important; }
+html:not(.dark) svg[aria-roledescription] .cluster rect { fill: #F2EEE4 !important; stroke: #C9C3B4 !important; }
+html:not(.dark) svg[aria-roledescription] :is(.flowchart-link, .messageLine0, .messageLine1, .actor-line, .loopLine, .relation, .transition, .relationshipLine) { stroke: #4A5468 !important; }
+html:not(.dark) svg[aria-roledescription] :is(.marker, .arrowheadPath, .arrowMarkerPath, marker path) { fill: #4A5468 !important; stroke: #4A5468 !important; }
+html:not(.dark) svg[aria-roledescription] :is(text, tspan, .nodeLabel, .edgeLabel, .cluster-label, foreignObject span, foreignObject p) { fill: #0F1420 !important; color: #0F1420 !important; }
+html:not(.dark) svg[aria-roledescription] :is(.edgeLabel, .edgeLabel p, .labelBkg) { background-color: #E9E4D8 !important; }
+html:not(.dark) svg[aria-roledescription] .edgeLabel rect { fill: #E9E4D8 !important; }
 /* Focus clavier : anneau plein, 2 px décollés de 2 px. */
-:focus-visible { outline: none !important; box-shadow: 0 0 0 2px #e9e4d8, 0 0 0 4px #0f1420 !important; }
-html.dark :focus-visible { box-shadow: 0 0 0 2px #0f1420, 0 0 0 4px #f2b544 !important; }
+html:not(.dark) :focus-visible { box-shadow: 0 0 0 2px #e9e4d8, 0 0 0 4px #0f1420 !important; }
 
-/* Blocs de code : le terminal reste nuit dans les deux thèmes. */
-pre, .codeblock { background: #0A0E17 !important; color: #E9E4D8 !important; }
+/* ── Nuit ── */
+html.dark { --app-base-0: #E9E4D8; --app-base-50: #E9E4D8; --app-base-100: #E9E4D8; --app-base-200: #E9E4D8; --app-base-300: #E9E4D8; --app-base-400: #8A93A6; --app-base-500: #8A93A6; --app-base-600: #8A93A6; --app-base-700: #2F3B52; --app-base-800: #1F2839; --app-base-850: #171E2D; --app-base-900: #0F1420; --app-base-950: #0F1420; --app-base-1000: #0A0E17; }
+html.dark, html.dark body { background: #0F1420; color: #E9E4D8; }
+/* Barre latérale à plat ; la conversation ouverte porte une tranche d’ambre de 2 px, le reste est en couleur de texte. */
+html.dark #sidebar { --app-base-50: #0F1420; --app-base-950: #0F1420; background: #0F1420 !important; color: #E9E4D8; }
+html.dark #sidebar > div { border-color: #2F3B52 !important; }
+html.dark #sidebar :has(> a[aria-current="page"]) { background: #1F2839; }
+html.dark #sidebar :has(> a[aria-current="page"])::before { background: #F2B544; }
+html.dark #sidebar .bg-sky-500 { background: #E9E4D8; }
+/* Un lien dans un texte, une source : ambre et souligné. Ailleurs, la couleur du texte. */
+html.dark :is(.markdown-prose, .markdown, .marked) a { color: #F2B544; }
+html.dark ::selection { background: #2B2618; color: #E9E4D8; }
+/* Invite posée ; son bord passe à l’ambre quand elle a le focus (Hibou écoute). */
+html.dark :is(#message-input-container, #chat-input-container:not(#message-input-container *)) { background: #1F2839 !important; border: 1px solid #6A7893 !important; box-shadow: inset 0 1px 0 rgba(233,228,216,0.07), 0 1px 2px rgba(0,0,0,0.5) !important; }
+html.dark :is(#message-input-container, #chat-input-container:not(#message-input-container *)):focus-within { border-color: #B9821F !important; box-shadow: inset 0 1px 0 rgba(233,228,216,0.07), 0 1px 2px rgba(0,0,0,0.5), 0 0 0 1px #b9821f !important; }
+html.dark #send-message-button:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 0 #b9821f, 0 6px 14px rgba(0,0,0,0.4); }
+html.dark :is(#message-input-container, #chat-input-container:not(#message-input-container *)) button:is(.dark\:bg-base-0, .dark\:bg-white):not(#send-message-button) { background: transparent; color: #8A93A6; }
+/* Bulle de question, code et bandeau. Le code prend fond-creux : clair en Brume, sombre en Nuit. */
+html.dark .chat-user .rounded-3xl { background: #1F2839; }
+html.dark div:has(> div[class*="language-"]) { background: #0A0E17; border-color: #2F3B52; color: #E9E4D8; }
+html.dark .cm-gutters { color: #8A93A6 !important; }
+html.dark .codespan { background: #171E2D; color: #E9E4D8; }
+html.dark [role="menu"] { background: #1F2839; border-color: #2F3B52; box-shadow: inset 0 1px 0 rgba(233,228,216,0.1), 0 4px 8px rgba(0,0,0,0.45), 0 24px 48px rgba(0,0,0,0.55); }
+html.dark .no-drag-region.backdrop-blur-xl { background: #171E2D; color: #E9E4D8; }
+/* Schémas Mermaid : Open WebUI impose le thème « dark » ou « default », on repeint le SVG. */
+html.dark svg[aria-roledescription] :is(.node, .actor-man) :is(rect, circle, ellipse, polygon, path), html.dark svg[aria-roledescription] :is(rect.actor, .labelBox, .note, .entityBox, .stateGroup rect) { fill: #1F2839 !important; stroke: #6A7893 !important; }
+html.dark svg[aria-roledescription] .cluster rect { fill: #171E2D !important; stroke: #2F3B52 !important; }
+html.dark svg[aria-roledescription] :is(.flowchart-link, .messageLine0, .messageLine1, .actor-line, .loopLine, .relation, .transition, .relationshipLine) { stroke: #8A93A6 !important; }
+html.dark svg[aria-roledescription] :is(.marker, .arrowheadPath, .arrowMarkerPath, marker path) { fill: #8A93A6 !important; stroke: #8A93A6 !important; }
+html.dark svg[aria-roledescription] :is(text, tspan, .nodeLabel, .edgeLabel, .cluster-label, foreignObject span, foreignObject p) { fill: #E9E4D8 !important; color: #E9E4D8 !important; }
+html.dark svg[aria-roledescription] :is(.edgeLabel, .edgeLabel p, .labelBkg) { background-color: #0F1420 !important; }
+html.dark svg[aria-roledescription] .edgeLabel rect { fill: #0F1420 !important; }
+/* Focus clavier : anneau plein, 2 px décollés de 2 px. */
+html.dark :focus-visible { box-shadow: 0 0 0 2px #0f1420, 0 0 0 4px #f2b544 !important; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

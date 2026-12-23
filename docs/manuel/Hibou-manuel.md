@@ -206,7 +206,7 @@ Les clés se retrouvent aussi dans la page d’administration, onglet **Personne
 avec **Afficher** et **Copier** ; chaque affichage est noté au journal d’audit. Les comptes créés dans Forgejo ou venus de
 l’annuaire y figurent avec la clé de leur OpenCode, ainsi que la clé commune.
 
-![Onglet Personnes : clés d’API masquées, Afficher, Copier, lien vers le dépôt poste-opencode](../captures/0.24.0/admin-cles.png)
+![Onglet Personnes : la fiche d’une personne, sa clé d’API masquée, Afficher et Copier](../captures/charte-3/admin-personnes-nuit.png)
 
 Sur l’hôte des cartes doc, puis sur celui des cartes dev :
 
@@ -238,7 +238,7 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
 
-![Page d’accueil en tableau de bord : espace de travail, « Pour toi », services, administration, installation du poste](../captures/0.24.0/accueil-sombre.png)
+![Page d’accueil en tableau de bord : espace de travail, « Pour toi », services, administration, installation du poste](../captures/charte-3/accueil-nuit.png)
 
 **Installer ton poste en une commande.** Dans le cadre « Installer sur ton poste », choisis Windows ou Linux et copie la
 commande (bouton « Copier ») :
@@ -285,8 +285,8 @@ repasse chaque dimanche à 4 h. Les résultats arrivent dans Grafana (chapitre 1
 
 Trois commandes, trois questions différentes : `hibou essai` dit si tout marche (connexion, chat, export, documentation) ;
 `hibou evaluer` dit si les réponses sont bonnes ; `hibou bench` dit à quelle vitesse et avec quelle charge. Lance-le après
-une mise à jour ou un changement de cartes, sur l’hôte de forge, ou depuis la page d’administration (Contrôles → Banc
-d’essai des performances). Il mesure, pour chaque modèle de doc et de dev :
+une mise à jour ou un changement de cartes, sur l’hôte de forge, ou depuis la page d’administration (Serveurs →
+Mesure des performances). Il mesure, pour chaque modèle de doc et de dev :
 
 - la vitesse de lecture du prompt et de génération (tokens/s) et le temps du premier token, à 4k, 32k, 128k et près du
   contexte maximal ;
@@ -296,7 +296,7 @@ d’essai des performances). Il mesure, pour chaque modèle de doc et de dev :
 
 Le rapport est un ticket « Banc d’essai » dans le dépôt `hibou-bench`, comparé au banc précédent ; les courbes sont dans le
 tableau « Évaluation des modèles » de Grafana. Il charge les cartes 10 à 40 minutes : en heures ouvrées (du lundi au
-vendredi, de 8 h à 19 h), il faut confirmer (`hibou bench --oui`, ou « oui » dans la case de la page d’administration).
+vendredi, de 8 h à 19 h), il faut confirmer (`hibou bench --oui`, ou la case « Même en heures ouvrées » de la page d’administration).
 
 # 6. Personnes et accès
 
@@ -374,14 +374,14 @@ ajoute-la aussi avec `hibou comptes`.
 `https://accueil.<domaine>/admin/` : tout ce qui se fait d’habitude sur l’hôte Proxmox, depuis le navigateur. Réservée aux
 administrateurs (groupe `Owners` de Forgejo) ; un autre compte voit « Accès réservé ».
 
-| Action | Ce qu’elle lance |
+| Onglet | Ce qu’on y trouve |
 | --- | --- |
-| Personnes | ajouter (mot de passe initial), importer un CSV, changer les équipes ou la priorité, nouvelle clé, retirer |
-| Composants | choisir les composants installés, forge mise à jour |
-| Mettre à jour | forge, doc, dev ou tout, avec instantané et retour automatique |
-| Diagnostic, essai | `hibou diagnostic`, `hibou essai` |
-| Renouveler les secrets | `hibou renouveler-secrets` |
-| Maintenance | annoncer ou retirer la bannière du chat |
+| Vue d’ensemble | ce qui demande ton attention, puis l’état des serveurs, des cartes et des sauvegardes (lu dans Prometheus) |
+| Personnes | ajouter (mot de passe initial), importer un CSV, changer les équipes ou la priorité, clé d’API, nouvelle clé, retirer |
+| Serveurs | mettre à jour forge, doc, dev ou tout, avec instantané et retour automatique ; diagnostic, essai, mesure des performances ; composants installés ; secrets à renouveler |
+| Infra | les changements préparés par Hibou de nuit, à appliquer ou à refuser |
+| Maintenance | annoncer ou retirer la bannière du chat, avec un aperçu |
+| Demandes | l’historique, avec le compte rendu de chaque demande |
 
 La page ne touche jamais l’hôte. Elle signe chaque demande avec une clé gardée sur forge et la pose dans une file ; l’hôte
 vient la chercher toutes les 5 secondes, vérifie la signature, l’âge (15 minutes au plus, 6 h pour une mise à jour) et la liste fermée des actions, lance
@@ -404,7 +404,7 @@ sur **chaque** hôte qui porte une VM de Hibou :
 
 Une mise à jour dont l’hôte n’a pas la page activée reste « en attente » dans l’historique.
 
-![Page d’administration : actions et historique avec leurs comptes rendus](../captures/0.23.0/admin.png)
+![Page d’administration, vue d’ensemble : ce qui demande ton attention, puis l’état des serveurs](../captures/charte-3/admin-nuit.png)
 
 ## File de priorité
 
@@ -622,7 +622,7 @@ revue: 2027-06-30        # date de la prochaine relecture
 
 Un ticket unique **« Pages à revoir »** dans `hibou-docs` liste chaque nuit les pages dont la date de revue est passée,
 celles qui n’ont pas bougé depuis douze mois (sans date de revue ; voir l’âge maximal ci-dessous), celles dont le code source a changé, celles dont le dépôt
-a été supprimé et celles citées dans des réponses notées 👎 du chat ; les responsables y sont assignés. Il se ferme seul quand la liste est vide. Le nombre de pages à revoir
+a été supprimé et celles citées dans des réponses mal notées du chat ; les responsables y sont assignés. Il se ferme seul quand la liste est vide. Le nombre de pages à revoir
 est aussi dans Grafana (`hibou_pages_a_revoir`). Pour voir la liste sans rien changer :
 `sudo hibou-inventaire --essai` sur forge.
 
@@ -720,7 +720,7 @@ préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` 
 
 **Dans ton éditeur.** L’installateur d’éditeur de ton dépôt `poste-opencode` (`INSTALLER-EDITEUR.cmd` ou
 `INSTALLER-EDITEUR.sh`, à part de celui d’OpenCode) te laisse un éditeur prêt à l’emploi, sans Internet : si VS Code est absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet),
-puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
+les thèmes **Hibou Nuit** et **Hibou Brume** (choisis selon le réglage clair ou sombre du poste), puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
 en ligne. Continue est aussi ajouté aux IDE JetBrains installés. Dans le terminal, `/remote` reprend la conversation en
 cours dans la page web de ton espace, sur le même dépôt, ou dans ton dossier `workspace`, celui que la page web ouvre par
 défaut.
@@ -813,16 +813,16 @@ Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
 | LLM en direct | file d’attente, contexte utilisé, tokens par seconde, attente et usage par personne |
 | Évaluation | notes et débit de chaque modèle, évolution |
 | Agent de code | tickets confiés à l’agent (faits, en échec, refusés), durée moyenne, part de réussite ; mises à jour de dépendances en attente ; âge de la base de failles |
-| Qualité des réponses | part de 👍 par modèle, avis donnés, raisons des 👎, part des réponses notées, évolution sur 7 jours |
+| Qualité des réponses | part d’avis positifs par modèle, avis donnés, raisons des avis négatifs, part des réponses notées, évolution sur 7 jours |
 | Consommation électrique | puissance des cartes et des serveurs maintenant et dans le temps, énergie sur 24 h et 30 jours |
 | Dev | durée médiane des CI et échecs, pull requests ouvertes et la plus ancienne, failles, code à risque et secrets par dépôt (lus dans la fiche technique), âge des règles Semgrep et des bases Trivy |
 | Usage par équipe | questions posées, temps de calcul des cartes, documents publiés et pull requests par équipe sur 30 jours ; questions sur 7 jours ; personnes derrière chaque barre |
 
-**Qualité des réponses.** Sous chaque réponse du chat, 👍 ou 👎 (avec une raison au choix) : Hibou relève ces avis toutes
+**Qualité des réponses.** Sous chaque réponse du chat, pouce levé ou baissé (avec une raison au choix) : Hibou relève ces avis toutes
 les 15 minutes, par modèle, sans le texte, le commentaire ni le nom de la personne. Le détail reste dans Open WebUI
-(Administration → Évaluations), pour les administrateurs. Plus de 30 % de 👎 sur une semaine (10 avis au moins) déclenche
-une alerte, et une page de `hibou-docs` citée dans deux réponses notées 👎 en 30 jours rejoint le ticket « Pages à revoir ». Le tableau montre aussi la part de 👍 par base de connaissances citée et les pages citées
-dans des réponses notées 👎 sur 30 jours : ce qu’il faut compléter en premier.
+(Administration → Évaluations), pour les administrateurs. Plus de 30 % d’avis négatifs sur une semaine (10 avis au moins) déclenche
+une alerte, et une page de `hibou-docs` citée dans deux réponses mal notées en 30 jours rejoint le ticket « Pages à revoir ». Le tableau montre aussi la part d’avis positifs par base de connaissances citée et les pages citées
+dans des réponses mal notées sur 30 jours : ce qu’il faut compléter en premier.
 
 **Usage par équipe.** Toutes les heures, Hibou compte par équipe Forgejo (doc, dev…) les questions posées au chat, le temps
 de calcul des cartes pour leurs réponses, les documents publiés (bouton « Publier », une fois fusionnés) et les pull requests
@@ -863,7 +863,7 @@ Sinon, la page propose **« Rédiger la procédure avec Hibou »** : le chat s�
 l’alerte) ; Hibou rédige la procédure avec la ligne `alertes:` dans l’en-tête. Une fois publiée, les prochaines
 notifications y mènent directement.
 
-![Alerte sans procédure : le lien propose de la rédiger avec Hibou](../captures/0.23.0/docs-alerte.png)
+![Alerte sans procédure : Hibou propose de la rédiger](../captures/charte-3/alerte-nuit.png)
 
 ## Hibou de nuit
 
@@ -927,12 +927,12 @@ le port Gi1/0/5 de sw1 sur le VLAN 30 (téléphones) ». La nuit, Hibou le prép
 2. **Proposer.** Le script ne change rien : il choisit une **action typée** du catalogue et ses paramètres. Hibou
    calcule lui-même la différence avec la configuration lue, les lignes à envoyer et le **retour arrière**, puis
    commente le ticket (étiquette « à valider ») et l’annonce dans le rapport du matin, section « À valider ce matin ».
-3. **Valider.** Page d’administration, onglet **Nuit** : la différence, le risque, le retour arrière, et deux boutons,
+3. **Valider.** Page d’administration, onglet **Infra** : la différence, le risque, le retour arrière, et deux boutons,
    **Appliquer** et **Refuser**. L’hôte Proxmox vérifie la demande signée, puis forge relit la configuration (si elle a
    changé depuis la nuit, la proposition est périmée), envoie les lignes par le compte d’écriture, relit et contrôle.
    Contrôle raté : le retour arrière part seul. Le résultat et le nom de la personne vont au ticket et au journal d’audit.
 
-![Onglet Nuit : deux changements préparés, la différence, le retour arrière, Appliquer ou Refuser](../captures/0.24.0/admin-nuit.png)
+![Onglet Infra : un changement préparé, la différence, le retour arrière, Appliquer ou Refuser](../captures/charte-3/admin-infra-nuit.png)
 
 | Action typée | Effet (syntaxe IOS : Cisco, Aruba-CX, ProCurve, Dell…) | Risque |
 | --- | --- | --- |

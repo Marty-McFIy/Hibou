@@ -43,42 +43,64 @@ REDIRECTION = """<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <body><p>Procédure de l'alerte {nom} : <a href="/{cible}">/{cible}</a></p></body></html>
 """
 
+# Page servie par Caddy pour toute alerte sans procédure : jetons et composants de la charte, copiés dans docs/assets/.
 INCONNUE = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Alerte sans procédure</title>
-<style>body{font-family:system-ui,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.5}
-a.bouton{display:inline-block;padding:.6rem 1rem;border-radius:.4rem;background:#c98a1b;color:#111;text-decoration:none;font-weight:600}
-code{background:#8882;padding:.1rem .3rem;border-radius:.2rem}</style></head>
-<body><h1>Alerte <code id="nom">?</code></h1>
-<p id="resume"></p>
-<p>Aucune page de la documentation ne déclare encore cette alerte.</p>
-<p><a class="bouton" id="chat" href="#">Rédiger la procédure avec Hibou</a></p>
-<p>Une fois la procédure publiée, ajoute <code>alertes: [<span id="nom2">?</span>]</code> dans son en-tête :
-les prochaines notifications de cette alerte y mèneront directement.</p>
-<p><a href="/">Documentation</a> · procédures connues : <span id="connues">aucune</span></p>
+<title>Alerte sans procédure · Hibou</title>
+<link rel="stylesheet" href="/assets/hibou-jetons.css"><link rel="stylesheet" href="/assets/hibou-composants.css">
+<style>
+main { max-width: 688px; margin: 0 auto; padding: var(--espace-8) var(--espace-5); }
+section { margin-top: var(--espace-8); }
+h1, h2, p { margin: 0; }
+h1 { margin-top: var(--espace-2) !important; font-size: clamp(28px, 7vw, 52px) !important; overflow-wrap: anywhere; }
+.doux { color: var(--texte-doux); }
+</style></head>
+<body>
+<header class="hb-barre"><a class="hb-barre__nom" href="/">
+<svg class="hb-logo" viewBox="0 0 120 120" aria-hidden="true" data-etat="ecoute"><path class="hb-logo__tete" d="M18 34 L36 12 L52 30 H68 L84 12 L102 34 V74 A42 42 0 0 1 18 74 Z"/><circle class="hb-logo__orbite" cx="44" cy="60" r="17"/><circle class="hb-logo__orbite" cx="76" cy="60" r="17"/><g class="hb-logo__regard"><circle class="hb-logo__iris" cx="44" cy="60" r="10"/><circle class="hb-logo__iris" cx="76" cy="60" r="10"/><circle class="hb-logo__pupille" cx="44" cy="60" r="4.5"/><circle class="hb-logo__pupille" cx="76" cy="60" r="4.5"/></g><path class="hb-logo__bec" d="M54 74 L66 74 L60 88 Z"/></svg>Documentation</a></header>
+<main>
+<p><span class="hb-etat hb-etat--erreur"><span class="hb-icone hb-icone--sm hb-icone--alerte" aria-hidden="true"></span>Alerte sans procédure</span></p>
+<h1 class="t-titre" id="nom"></h1>
+<p class="t-corps" id="resume" style="margin-top: var(--espace-4)" hidden></p>
+<p class="t-corps doux" style="margin-top: var(--espace-4)">Personne n’a encore écrit quoi faire. Hibou peut préparer une première version à partir de ce message, et tu la relis avant de la publier.</p>
+<p style="margin-top: var(--espace-6)"><a class="hb-bouton hb-bouton--principal hb-bouton--grand" id="chat" href="#">Rédiger la procédure avec Hibou</a></p>
+<section><h2 class="t-intertitre">Une fois publiée, relie-la à l’alerte</h2>
+<p class="t-corps-petit doux" style="margin: var(--espace-2) 0 var(--espace-4)">Ajoute cette ligne à l’en-tête de la page. Les prochaines notifications y mèneront directement.</p>
+<div class="hb-code hb-code--ligne"><code id="ligne"></code><button class="hb-bouton hb-bouton--discret hb-bouton--petit" id="copier">Copier</button></div></section>
+<section><h2 class="t-intertitre" style="margin-bottom: var(--espace-2)">Alertes qui ont déjà leur procédure</h2>
+<ul class="hb-liste" id="connues"></ul><p class="hb-vide" id="aucune">Aucune pour l’instant. Celle-ci sera la première.</p></section>
+</main>
 <script>
 const connues = {connues};
-const nom = (location.pathname.match(/\\/alertes\\/([A-Za-z][A-Za-z0-9_]*)/) || [])[1] || "";
+const $ = i => document.getElementById(i), nom = (location.pathname.match(/\\/alertes\\/([A-Za-z][A-Za-z0-9_]*)/) || [])[1] || "";
 const resume = new URLSearchParams(location.search).get("r") || "";
-document.getElementById("nom").textContent = nom || "inconnue";
-document.getElementById("nom2").textContent = nom || "NomAlerte";
-document.getElementById("resume").textContent = resume;
-const liste = document.getElementById("connues");
-const noms = Object.keys(connues).sort();
-if (noms.length) { liste.textContent = ""; noms.forEach((n, i) => { const a = document.createElement("a");
-  a.href = "/" + connues[n]; a.textContent = n; if (i) liste.append(", "); liste.append(a); }); }
-const lien = document.getElementById("chat");
+// Nom d'alerte en un seul mot : une césure possible avant chaque majuscule. textContent partout, rien n'est lu comme du HTML.
+const couper = (e, t) => e.replaceChildren(...t.split(/(?=[A-Z])/).flatMap(m => [document.createElement("wbr"), m]));
+couper($("nom"), nom || "Alerte inconnue"); couper($("ligne"), "alertes: [" + (nom || "NomAlerte") + "]");
+for (const n of Object.keys(connues).sort()) {
+  const li = document.createElement("li"), a = document.createElement("a"), c = document.createElement("span"), f = document.createElement("span");
+  li.append(a); a.append(c, f); a.className = "hb-liste__ligne hb-liste__ligne--lien"; a.href = "/" + connues[n][0]; c.className = "hb-liste__corps"; f.className = "hb-icone hb-icone--sm hb-icone--chevron-droit"; f.ariaHidden = "true";
+  for (const [k, t] of [["titre", connues[n][1]], ["detail", n]]) { const s = document.createElement("span"); s.className = "hb-liste__" + k; s.textContent = t; c.append(s); }
+  $("connues").append(li); $("aucune").hidden = true;
+}
+$("copier").onclick = async () => { let t = "Copié"; try { await navigator.clipboard.writeText($("ligne").textContent); } catch { t = "Copie refusée"; } $("copier").textContent = t; setTimeout(() => $("copier").textContent = "Copier", 2000); };
 function preparer(message) {
-  if (message) document.getElementById("resume").textContent = "Message de l'alerte : " + message;
+  $("resume").textContent = message; $("resume").hidden = !message;
   const demande = "Rédige une procédure courte : que faire quand l'alerte de supervision « " + nom + " » se déclenche" +
     (message ? " (message : « " + message + " »)" : "") +
     ". Écris « À compléter : » pour ce que tu ne sais pas. Titre : « Réagir à l'alerte " + nom + " ». Mets « alertes: [" + nom + "] » dans l'en-tête du document.";
-  lien.href = location.origin.replace("://docs.", "://chat.") + "/?models=hibou&q=" + encodeURIComponent(demande);
+  $("chat").href = location.origin.replace("://docs.", "://chat.") + "/?models=hibou&q=" + encodeURIComponent(demande);
 }
 preparer(resume);
 // Message de la règle (alertes.json, écrit par Hibou sur forge) : contexte pour la rédaction.
 fetch("/alertes.json").then(r => r.ok ? r.json() : {}).then(d => { if (!resume && d[nom]) preparer(d[nom]); }).catch(() => {});
 </script></body></html>
 """
+
+
+def titre_de(texte, defaut):
+    """Premier titre de la page, sinon son adresse. Fonction pure."""
+    m = re.search(r"^# +(.+?) *#*$", re.sub(r"\A---\n.*?\n---", "", texte, flags=re.S), flags=re.M)
+    return m.group(1).replace("`", "").replace("*", "") if m else defaut
 
 
 def main(site):
@@ -88,11 +110,12 @@ def main(site):
             if not f.endswith(".md"):
                 continue
             p = os.path.join(racine, f)
-            for nom in alertes_de(open(p, encoding="utf-8").read()):
-                connues.setdefault(nom, adresse(p))
+            texte = open(p, encoding="utf-8").read()
+            for nom in alertes_de(texte):
+                connues.setdefault(nom, (adresse(p), titre_de(texte, adresse(p))))
     d = os.path.join(site, "alertes")
     os.makedirs(d, exist_ok=True)
-    for nom, cible in connues.items():
+    for nom, (cible, _) in connues.items():
         os.makedirs(os.path.join(d, nom), exist_ok=True)
         with open(os.path.join(d, nom, "index.html"), "w", encoding="utf-8") as s:
             s.write(REDIRECTION.format(nom=html.escape(nom), cible=html.escape(cible)))
@@ -100,6 +123,8 @@ def main(site):
         s.write(INCONNUE.replace("{connues}", json.dumps(connues, ensure_ascii=False).replace("</", "<\\/")))
     print(f"Alertes reliées à une procédure : {len(connues)}.")
 
+
+assert titre_de("---\ntitre: x\n# commentaire\n---\n\n# Libérer de la `place`\n", "x/") == "Libérer de la place" and titre_de("## Non\n", "x/") == "x/"
 
 if __name__ == "__main__":
     main(sys.argv[1])

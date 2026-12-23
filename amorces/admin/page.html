@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hibou · Administration</title>
+<link rel="stylesheet" href="/charte.css">
+<style>
+main { max-width: 1168px; margin: 0 auto; padding: var(--espace-8) var(--espace-5); }
+section { min-width: 0; }
+.volet > * + section, .volet > * + .colonnes { margin-top: var(--espace-8); }
+.tete { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--espace-4); }
+.tete p { margin: var(--espace-3) 0 0; color: var(--texte-doux); }
+h1, h2, h3 { margin: 0; }
+h2 { margin-bottom: var(--espace-3); }
+.colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: var(--espace-7) var(--espace-8); }
+.deux { grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); }
+#a-traiter { margin-top: var(--espace-6); }
+#v-accueil .deux { display: flex; flex-wrap: wrap; }
+#v-accueil .deux > :first-child { flex: 2 1 560px; }
+#v-accueil .deux > :last-child { flex: 1 1 280px; }
+.note { margin: var(--espace-3) 0; color: var(--texte-doux); font-size: 14px; line-height: 1.5; }
+.jauges { display: grid; gap: var(--espace-5); padding-top: var(--espace-3); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-2); margin-top: var(--espace-4); }
+.formulaire { display: grid; width: 100%; justify-items: start; gap: var(--espace-4); }
+.formulaire .hb-champ { width: 100%; max-width: 440px; min-width: 0; }
+.hb-liste__ligne .formulaire, .actions .formulaire, .tete .formulaire { width: auto; }
+.hb-liste__ligne .formulaire { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--espace-2) var(--espace-4); }
+.hb-liste__ligne:has(.hb-case) { flex-wrap: wrap; }
+.hb-liste__ligne:has(.hb-case) .hb-liste__corps { flex-basis: 240px; }
+.hb-liste__ligne:has(.hb-case) .formulaire { margin-left: auto; }
+.hb-code { margin: var(--espace-3) 0; }
+.hb-code pre { max-height: 320px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hb-panneau form + form { margin-top: var(--espace-5); }
+details > summary { padding: var(--espace-2) 0; cursor: pointer; }
+#demandes details { border-top: 1px solid var(--filet); }
+#demandes details:first-child { border-top: 0; }
+#demandes summary { display: flex; align-items: center; gap: var(--espace-4); min-height: 56px; padding: var(--espace-3) 0; list-style: none; }
+#demandes summary::-webkit-details-marker { display: none; }
+@media (max-width: 600px) { .hb-liste__ligne:has(.formulaire) { flex-wrap: wrap; } .hb-liste__ligne .formulaire { justify-content: flex-start; } }
+</style>
+</head>
+<body>
+<header class="hb-barre">
+<a class="hb-barre__nom" href="/"><svg class="hb-logo" viewBox="0 0 120 120" aria-hidden="true" data-etat="veille"><path class="hb-logo__tete" d="M18 34 L36 12 L52 30 H68 L84 12 L102 34 V74 A42 42 0 0 1 18 74 Z"/><circle class="hb-logo__orbite" cx="44" cy="60" r="17"/><circle class="hb-logo__orbite" cx="76" cy="60" r="17"/><g class="hb-logo__regard"><circle class="hb-logo__iris" cx="44" cy="60" r="10"/><circle class="hb-logo__iris" cx="76" cy="60" r="10"/><circle class="hb-logo__pupille" cx="44" cy="60" r="4.5"/><circle class="hb-logo__pupille" cx="76" cy="60" r="4.5"/></g><path class="hb-logo__bec" d="M54 74 L66 74 L60 88 Z"/></svg>Administration</a>
+<div class="hb-onglets" role="tablist" aria-label="Administration">@ONGLETS@</div>
+<span class="hb-barre__fin">@QUI@</span>
+</header>
+<main>
+
+<div class="volet" id="v-accueil" role="tabpanel" aria-labelledby="o-accueil" hidden>
+<div class="tete"><div><h1 class="t-titre">Bonjour</h1><p class="t-corps" id="resume" role="status">Lecture de l’état de Hibou…</p></div></div>
+<section class="hb-carte hb-carte--haute" id="a-traiter" aria-labelledby="t-traiter" hidden><h2 class="hb-carte__titre" id="t-traiter">À traiter</h2><ul class="hb-liste" id="points"></ul></section>
+<div class="colonnes">
+<section aria-labelledby="t-serveurs"><h2 class="t-intertitre" id="t-serveurs">Serveurs</h2><ul class="hb-liste" id="marche" aria-busy="true">@ATTENTE@</ul></section>
+<section aria-labelledby="t-cartes"><h2 class="t-intertitre" id="t-cartes">Cartes et modèles</h2><div class="jauges" id="memoire" aria-busy="true"><span class="hb-squelette"></span><span class="hb-squelette"></span></div><p class="note" id="charge"></p></section>
+<section aria-labelledby="t-sauvegardes"><h2 class="t-intertitre" id="t-sauvegardes">Sauvegardes</h2><ul class="hb-liste" id="sauvegardes" aria-busy="true">@ATTENTE@</ul></section>
+</div>
+<div class="colonnes deux">
+<section aria-labelledby="t-dernieres"><h2 class="t-intertitre" id="t-dernieres">Dernières demandes</h2><div class="hb-tableau__cadre"><table class="hb-tableau"><thead><tr><th scope="col">Demande</th><th scope="col">Quand</th><th scope="col">Par</th><th scope="col">État</th></tr></thead><tbody id="dernieres"></tbody></table></div></section>
+<section aria-labelledby="t-usage"><h2 class="t-intertitre" id="t-usage">Utilisation sur 7 jours</h2><div class="hb-barres" id="usage" style="padding-top: var(--espace-3)" aria-busy="true"><span class="hb-squelette"></span><span class="hb-squelette"></span></div><p class="note">Des nombres seulement, jamais de contenu.</p></section>
+</div>
+<div class="actions" style="margin: var(--espace-7) 0 0 calc(var(--espace-4) * -1)">
+<button class="hb-bouton hb-bouton--discret" data-ouvrir="ajout"><span class="hb-icone hb-icone--plus" aria-hidden="true"></span>Ajouter une personne</button>
+<button class="hb-bouton hb-bouton--discret" data-aller="serveurs"><span class="hb-icone hb-icone--bouclier" aria-hidden="true"></span>Lancer un diagnostic</button>
+<button class="hb-bouton hb-bouton--discret" data-aller="maintenance"><span class="hb-icone hb-icone--maintenance" aria-hidden="true"></span>Annoncer une maintenance</button>
+</div>
+</div>
+
+<div class="volet" id="v-personnes" role="tabpanel" aria-labelledby="o-personnes" hidden>
+<div class="tete"><div><h1 class="t-titre">Personnes</h1><p class="t-corps">Ouvre une personne pour changer ses équipes, sa priorité ou sa clé.</p></div>
+<button class="hb-bouton hb-bouton--principal" data-ouvrir="ajout"><span class="hb-icone hb-icone--plus" aria-hidden="true"></span>Ajouter</button></div>
+<section>
+<label class="hb-champ" style="max-width: 440px"><span class="hb-champ__libelle">Chercher une personne</span><input class="hb-champ__saisie" id="chercher" type="search" autocomplete="off"></label>
+<div class="hb-tableau__cadre" style="margin-top: var(--espace-5)"><table class="hb-tableau" id="cles" aria-busy="true"><thead><tr><th scope="col">Personne</th><th scope="col">Équipes</th><th scope="col">Clé</th></tr></thead><tbody><tr><td><span class="hb-squelette" style="width: 40%"></span></td><td><span class="hb-squelette" style="width: 40%"></span></td><td><span class="hb-squelette" style="width: 40%"></span></td></tr></tbody></table></div>
+<p id="cles-vide" class="hb-vide" hidden></p>
+</section>
+</div>
+
+<div class="volet" id="v-serveurs" role="tabpanel" aria-labelledby="o-serveurs" hidden>
+<div class="tete"><div><h1 class="t-titre">Serveurs</h1><p class="t-corps">Ils se mettent à jour l’un après l’autre, forge en dernier.</p></div>@TOUT@</div>
+<section><ul class="hb-liste">@SERVEURS@</ul></section>
+<div class="colonnes deux">
+<section><h2 class="t-intertitre">Contrôles</h2><ul class="hb-liste">@CONTROLES@</ul></section>
+<section><h2 class="t-intertitre">Espace disque</h2><div class="jauges" id="disque" aria-busy="true"><span class="hb-squelette"></span><span class="hb-squelette"></span></div></section>
+</div>
+<div class="colonnes deux">
+<section><h2 class="t-intertitre">Composants</h2>@COMPOSANTS@</section>
+<section><h2 class="t-intertitre">Secrets</h2><p class="note">Remplace les mots de passe internes de Hibou.</p>@SECRETS@</section>
+</div>
+<section><h2 class="t-intertitre">Une demande reste en attente ?</h2><p class="note">L’hôte Proxmox doit être activé une fois pour venir chercher les demandes.</p>
+<div class="hb-code hb-code--ligne"><code>hibou admin-web &lt;bundle&gt; activer</code><button class="hb-bouton hb-bouton--discret hb-bouton--petit" data-copier="hibou admin-web &lt;bundle&gt; activer">Copier</button></div></section>
+</div>
+
+<div class="volet" id="v-infra" role="tabpanel" aria-labelledby="o-infra" hidden>
+<div class="tete"><div><h1 class="t-titre">Infra</h1><p class="t-corps">Changements préparés par Hibou de nuit : relis la différence, puis applique ou refuse.</p></div></div>
+@CHANGEMENTS@
+</div>
+
+<div class="volet" id="v-maintenance" role="tabpanel" aria-labelledby="o-maintenance" hidden>
+<div class="tete"><div><h1 class="t-titre">Maintenance</h1><p class="t-corps">Un bandeau dans le chat et une notification à l’équipe.</p></div></div>
+<div class="colonnes deux">
+<section><h2 class="t-intertitre">Message</h2>@ANNONCER@<div class="actions">@RETIRER@</div></section>
+<section><h2 class="t-intertitre">Aperçu dans le chat</h2><div class="hb-bandeau"><span class="hb-bandeau__texte" id="apercu"></span></div></section>
+</div>
+</div>
+
+<div class="volet" id="v-demandes" role="tabpanel" aria-labelledby="o-demandes" hidden>
+<div class="tete"><div><h1 class="t-titre">Demandes</h1><p class="t-corps">Exécutées dans l’ordre par l’hôte Proxmox. Ouvre une demande pour lire son compte rendu.</p></div></div>
+<section id="demandes" aria-busy="true"><span class="hb-squelette" style="width: 40%"></span></section>
+<p class="note">Chaque demande est signée, vérifiée par l’hôte (liste fermée d’actions) et journalisée.</p>
+</div>
+</main>
+
+<dialog class="hb-panneau" id="ajout" aria-labelledby="t-ajout">
+<div class="hb-panneau__tete"><h2 class="hb-panneau__titre" id="t-ajout">Ajouter une personne</h2><button class="hb-bouton hb-bouton--discret hb-bouton--rond" data-fermer aria-label="Fermer"><span class="hb-icone hb-icone--fermer" aria-hidden="true"></span></button></div>
+@AJOUTER@
+<div class="hb-panneau__section"><h3 class="hb-liste__titre">Plusieurs personnes</h3>@IMPORTER@</div>
+</dialog>
+<dialog class="hb-panneau" id="fiche" aria-labelledby="t-fiche">
+<div class="hb-panneau__tete"><h2 class="hb-panneau__titre" id="t-fiche"></h2><button class="hb-bouton hb-bouton--discret hb-bouton--rond" data-fermer aria-label="Fermer"><span class="hb-icone hb-icone--fermer" aria-hidden="true"></span></button></div>
+<div class="compte">@FICHE@</div>
+<div class="hb-panneau__section"><h3 class="hb-liste__titre">Clé personnelle</h3><div class="hb-code hb-code--ligne" style="width: 100%; margin: 0"><code id="cle"></code><button class="hb-bouton hb-bouton--discret hb-bouton--petit" id="afficher">Afficher</button><button class="hb-bouton hb-bouton--discret hb-bouton--petit" id="copier">Copier</button></div>
+<p class="hb-champ__aide" style="margin: 0">Chaque affichage est noté au journal d’audit. <a class="hb-lien" id="poste">Dépôt poste-opencode</a></p><div class="compte">@NOUVELLE_CLE@</div></div>
+<div class="hb-panneau__section compte">@RETRAIT@</div>
+</dialog>
+<dialog class="hb-confirmation" id="confirmation" aria-labelledby="t-conf"><h2 class="hb-confirmation__titre" id="t-conf"></h2><p class="hb-confirmation__texte"></p>
+<div class="hb-confirmation__actions"><button class="hb-bouton" id="oui"></button><button class="hb-bouton hb-bouton--discret" data-fermer>Annuler</button></div></dialog>
+<div class="hb-notifications" id="notifications" popover="manual" aria-live="polite"></div>
+
+<script>
+const $ = (s, d = document) => d.querySelector(s), $$ = (s, d = document) => [...d.querySelectorAll(s)];
+const ROLES = @ROLES@, LIBELLES = @LIBELLES@, A_VALIDER = @A_VALIDER@, ENTETE = {headers: {'X-Hibou-Admin': '1'}};
+// textContent partout : aucun nom, message ou compte rendu n'est interprété comme du HTML.
+function el(nom, classe = '', ...dedans) { const e = document.createElement(nom); e.className = classe; e.append(...dedans.filter(x => x !== '' && x != null)); return e; }
+const icone = (n, c = '') => { const e = el('span', 'hb-icone hb-icone--' + n + c); e.setAttribute('aria-hidden', 'true'); return e; };
+const etat = (sorte, mot, ic) => el('span', 'hb-etat' + (sorte && ' hb-etat--' + sorte), ic ? icone(ic, ' hb-icone--sm') : el('span', 'hb-etat__point'), mot);
+const ligne = (titre, detail, fin, ic, err) => el('li', 'hb-liste__ligne' + (err ? ' hb-liste__ligne--erreur' : ''), ic && icone(ic), el('span', 'hb-liste__corps', el('span', 'hb-liste__titre', titre), el('span', 'hb-liste__detail', detail)), fin);
+const vide = (t, err) => el('p', 'hb-vide' + (err ? ' hb-vide--erreur' : ''), err && icone('alerte'), t);
+const bouton = (t, c, f) => { const b = el('button', 'hb-bouton' + c, t); b.onclick = f; return b; };
+const poser = (id, ...x) => { const z = $('#' + id); z.removeAttribute('aria-busy'); z.replaceChildren(...x); };
+const lire = async c => { const r = await fetch(c, ENTETE); if (!r.ok) throw new Error(r.status); return r.json(); };
+const quand = t => { const d = new Date(t * 1000), h = d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}), j = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  return j === 0 ? 'Aujourd’hui à ' + h : j === 1 ? 'Hier à ' + h : j < 31 ? 'Il y a ' + j + ' jours' : 'Le ' + d.toLocaleDateString('fr-FR'); };
+
+function notifier(texte, sorte, action) {
+  const n = el('div', 'hb-notification' + (sorte ? ' hb-notification--' + sorte : ''), icone(sorte === 'erreur' ? 'alerte' : sorte ? 'valider' : 'info'), el('span', 'hb-notification__texte', texte), action), z = $('#notifications');
+  if (sorte === 'erreur') { const f = bouton(icone('fermer', ' hb-icone--sm'), ' hb-bouton--discret hb-bouton--petit hb-bouton--rond', () => n.remove()); f.setAttribute('aria-label', 'Fermer'); n.append(f); }
+  z.append(n); z.hidePopover(); z.showPopover();   // au-dessus d'un panneau ouvert
+  if (sorte !== 'erreur') setTimeout(() => n.remove(), 5000);
+}
+
+// ── Onglets ──
+const ALIAS = {controles: 'serveurs', annonces: 'maintenance', nuit: 'infra'};   // adresses d'avant la 0.25.0
+function montrer(id) {
+  id = ALIAS[id] || id; if (!$('#v-' + id)) id = 'accueil';
+  $$('.volet').forEach(v => v.hidden = v.id !== 'v-' + id);
+  $$('[role=tab]').forEach(o => { const on = o.id === 'o-' + id; o.setAttribute('aria-selected', on); o.tabIndex = on ? 0 : -1; if (on) o.scrollIntoView({block: 'nearest', inline: 'nearest'}); });
+  history.replaceState(null, '', '#' + id); scrollTo(0, 0);
+}
+$$('[role=tab]').forEach((o, i, tous) => { o.onclick = () => montrer(o.id.slice(2)); o.onkeydown = e => {
+  const n = {ArrowRight: i + 1, ArrowLeft: i - 1 + tous.length, Home: 0, End: tous.length - 1}[e.key]; if (n === undefined) return; e.preventDefault(); const x = tous[n % tous.length]; montrer(x.id.slice(2)); x.focus(); }; });
+$$('[data-aller]').forEach(b => b.onclick = () => montrer(b.dataset.aller));
+$$('[data-ouvrir]').forEach(b => b.onclick = () => $('#' + b.dataset.ouvrir).showModal());
+$$('[data-fermer]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));   // clic sur le voile
+$$('[data-copier]').forEach(b => b.onclick = () => copier(b, async () => b.dataset.copier));
+addEventListener('hashchange', () => montrer(location.hash.slice(1)));
+async function copier(b, texte) { const t = b.textContent; try { await navigator.clipboard.writeText(await texte()); b.textContent = 'Copié'; } catch { b.textContent = 'Copie refusée'; } setTimeout(() => b.textContent = t, 2000); }
+
+// ── Demandes ──
+const ouverts = new Set(); let demandes = [], mesures;
+const ETATS = {'réussi': ['reussi', 'valider'], 'échec': ['erreur', 'fermer'], 'refusé': ['erreur', 'fermer'], 'en cours': ['actif'], 'en attente': ['']};
+const libelle = d => { const p = d.params || {}, x = p.id || p.role || p.liste || p.message; return (LIBELLES[d.action] || d.action || 'Demande illisible') + (x ? ' : ' + x : ''); };
+const etatDe = d => { const [s, i] = ETATS[d.statut] || ['']; return etat(s, d.statut || 'inconnu', i); };
+async function rafraichir() {
+  try { demandes = await lire('etat'); } catch { poser('demandes', vide('Demandes illisibles. Recharge la page.', true)); return; }
+  poser('demandes', ...demandes.map(d => {
+    const s = el('summary', '', el('span', 'hb-liste__corps', el('span', 'hb-liste__titre', libelle(d)), el('span', 'hb-liste__detail', quand(d.t || 0) + ', par ' + (d.qui || 'inconnu'))), etatDe(d));
+    const p = el('pre', '', d.compte_rendu || 'L’hôte Proxmox va venir chercher cette demande.'); p.tabIndex = 0;
+    const x = el('details', '', s, el('div', 'hb-code', p)); x.open = ouverts.has(d.id); x.ontoggle = () => x.open ? ouverts.add(d.id) : ouverts.delete(d.id); return x;
+  }));
+  if (!demandes.length) poser('demandes', vide('Aucune demande pour l’instant.'));
+  poser('dernieres', ...demandes.slice(0, 3).map(d => el('tr', '', ...[libelle(d), quand(d.t || 0), d.qui || 'inconnu', etatDe(d)].map(x => el('td', '', x)))));
+  $('#n-demandes').textContent = demandes.filter(d => d.statut === 'en attente' || d.statut === 'en cours').length || '';
+  resumer();
+}
+
+// ── Vue d'ensemble ──
+function jauge(nom, v) {
+  const e = v >= 90 ? 'critique' : v >= 80 ? 'surveiller' : '', t = Math.round(v) + ' %' + (e ? ', ' + (e === 'critique' ? 'critique' : 'à surveiller') : '');
+  const p = el('span', 'hb-jauge__part'), r = el('div', 'hb-jauge__rail', p); p.style.width = Math.min(v, 100) + '%';
+  r.setAttribute('role', 'meter'); r.setAttribute('aria-label', nom); r.setAttribute('aria-valuemin', 0); r.setAttribute('aria-valuemax', 100); r.setAttribute('aria-valuenow', Math.round(v)); r.setAttribute('aria-valuetext', t);
+  const j = el('div', 'hb-jauge', el('div', 'hb-jauge__tete', nom, el('span', 'hb-jauge__valeur', e && icone('alerte', ' hb-icone--sm'), t)), r); if (e) j.dataset.etat = e; return j;
+}
+const NOMBRES = ['Rien ne demande', 'Un point demande', 'Deux points demandent', 'Trois points demandent', 'Quatre points demandent', 'Cinq points demandent'];
+function resumer() {
+  const points = [], voir = (t, o) => bouton(t, ' hb-bouton--discret', () => montrer(o));
+  if (A_VALIDER.length) points.push(['infra', A_VALIDER.length > 1 ? A_VALIDER.length + ' changements à valider' : '1 changement à valider', A_VALIDER.join(', ') + '.', bouton('Relire', ' hb-bouton--principal', () => montrer('infra'))]);
+  for (const a of mesures?.alertes || []) { const l = el('a', 'hb-bouton hb-bouton--discret', 'Quoi faire'); l.href = 'https://docs.' + location.hostname.replace(/^accueil\./, '') + '/alertes/' + a.nom + '/'; points.push(['alerte', a.resume || a.nom, a.nom, l, true]); }
+  for (const d of demandes.filter(d => d.statut === 'échec' && Date.now() / 1000 - d.t < 86400)) points.push(['alerte', 'Une demande a échoué', libelle(d) + ', ' + quand(d.t).toLowerCase(), voir('Voir', 'demandes'), true]);
+  $('#a-traiter').hidden = !points.length; $('#points').replaceChildren(...points.map(([i, t, d, f, e]) => ligne(t, d, f, i, e)));
+  $('#resume').textContent = (NOMBRES[points.length] || points.length + ' points demandent') + ' ton attention.' + (mesures === undefined ? '' : mesures ? (points.length ? ' Le reste va bien.' : ' Tout va bien.') : ' Pas de mesures : la supervision est absente ou ne répond pas.');
+}
+async function mesurer() {
+  try { mesures = await lire('mesures'); } catch { mesures = null; }
+  const m = mesures, sans = () => vide('Pas de mesure.'), roles = Object.keys(ROLES), v = (n, k = '') => m?.[n]?.[k];
+  poser('marche', ...roles.map(r => ligne(r, ROLES[r], !m ? etat('', 'sans mesure') : v('marche', r) === 1 ? etat('reussi', 'en marche') : etat('erreur', 'ne répond plus', 'alerte'))));
+  $$('[data-serveur]').forEach(s => { const x = !m ? etat('', 'sans mesure') : v('marche', s.dataset.serveur) === 1 ? etat('reussi', 'en marche') : etat('erreur', 'ne répond plus', 'alerte'); x.dataset.serveur = s.dataset.serveur; s.replaceWith(x); });
+  const jauges = (n, noms) => { const l = roles.filter(r => v(n, r) !== undefined).map(r => jauge(noms[r] || r, v(n, r))); return l.length ? l : [sans()]; };
+  poser('memoire', ...jauges('memoire', {doc: 'doc : Hibou', dev: 'dev : Hibou · Code'})); poser('disque', ...jauges('disque', {}));
+  $('#charge').textContent = v('en_cours') === undefined ? '' : (v('en_cours') || 'Aucune') + (v('en_cours') > 1 ? ' réponses' : ' réponse') + ' en cours, ' + (v('en_attente') || 'personne') + ' en attente.';
+  const s = [['Copie de forge', v('sauvegarde', 'forgejo'), 26], ['Image des serveurs', v('sauvegarde', 'vzdump'), 26], ['Copie hors cluster', v('sauvegarde', 'hors-cluster'), 30], ['Essai de restauration', v('restauration'), 40 * 24]].filter(x => x[1]);
+  poser('sauvegardes', ...(s.length ? s.map(([n, t, h]) => ligne(n, quand(t), Date.now() / 1000 - t < h * 3600 ? etat('reussi', n.startsWith('Essai') ? 'réussi' : 'réussie', 'valider') : etat('erreur', 'en retard', 'alerte'))) : [sans()]));
+  const u = [['Chat, sur doc', v('reponses', 'doc'), 2], ['Hibou · Code, sur dev', v('reponses', 'dev'), 1]].filter(x => x[1] !== undefined), max = Math.max(1, ...u.map(x => x[1]));
+  poser('usage', ...(u.length ? u.map(([n, k, serie]) => { const t = el('span', 'hb-barres__trait'), d = el('div', '', el('div', 'hb-barres__tete', n, el('span', 'hb-barres__valeur', Math.round(k) + ' réponses')), t); d.dataset.serie = serie; t.style.width = 100 * k / max + '%'; return d; }) : [sans()]));
+  resumer();
+}
+
+// ── Personnes ──
+let personnes = [];
+async function lesCles() {
+  try { personnes = await lire('cles'); } catch { $('#cles tbody').replaceChildren(); $('#cles-vide').hidden = false; $('#cles-vide').replaceWith(Object.assign(vide('Liste illisible. Recharge la page.', true), {id: 'cles-vide'})); return; }
+  $('#cles').removeAttribute('aria-busy');
+  $('#cles tbody').replaceChildren(...personnes.map(p => { const b = bouton(p.nom, '', () => fiche(p)); b.className = 'hb-tableau__ouvrir'; return el('tr', '', el('td', '', b), el('td', '', p.equipes.replace(',', ' et ')), el('td', '', el('code', '', '••••' + p.fin))); }));
+  filtrer();
+}
+function filtrer() {
+  const q = $('#chercher').value.trim().toLowerCase(); let n = 0;
+  $$('#cles tbody tr').forEach(tr => { tr.hidden = !tr.textContent.toLowerCase().includes(q); n += !tr.hidden; });
+  const z = $('#cles-vide'); z.hidden = n > 0; z.textContent = personnes.length ? 'Personne ne porte ce nom.' : 'Personne pour l’instant. Ajoute une première personne.';
+}
+$('#chercher').oninput = filtrer;
+function fiche(p) {
+  const f = $('#fiche'), masquee = '••••••••' + p.fin, voir = async () => (await lire('cle?nom=' + encodeURIComponent(p.nom))).cle, compte = !p.nom.startsWith('(');
+  $('#t-fiche').textContent = p.nom; $$('input[name=id]', f).forEach(i => i.value = p.nom); $$('.compte', f).forEach(c => c.hidden = !compte);
+  const e = $('select[name=equipes]', f); e.value = p.equipes; if (e.selectedIndex < 0) e.selectedIndex = 0;
+  $('#cle').textContent = masquee; $('#afficher').textContent = 'Afficher';
+  $('#afficher').onclick = async () => { const on = $('#afficher').textContent === 'Afficher'; try { $('#cle').textContent = on ? await voir() : masquee; $('#afficher').textContent = on ? 'Masquer' : 'Afficher'; } catch { notifier('Clé illisible. Recharge la page.', 'erreur'); } };
+  $('#copier').onclick = () => copier($('#copier'), voir);
+  const l = $('#poste'); l.hidden = !compte || !p.equipes.includes('dev'); l.href = 'https://forge.' + location.hostname.replace(/^accueil\./, '') + '/' + p.nom + '/poste-opencode';
+  f.showModal();
+}
+$('#fiche').addEventListener('close', () => $('#cle').textContent = '');   // une clé affichée ne reste pas dans la page
+
+// ── Envoi d'une demande ──
+$$('form').forEach(f => f.addEventListener('submit', ev => {
+  ev.preventDefault(); const p = Object.fromEntries([...new FormData(f)].filter(([, v]) => v)), b = $('button', f), nom = f.dataset.libelle + (p.id && f.closest('#fiche') ? ' : ' + p.id : '');
+  if (!f.dataset.question) return envoyer(f, p, b, nom);
+  const c = $('#confirmation'), oui = $('#oui'), danger = b.classList.contains('hb-bouton--danger');
+  $('#t-conf').textContent = nom; $('.hb-confirmation__texte').textContent = f.dataset.question; oui.textContent = b.textContent; oui.className = 'hb-bouton ' + (danger ? 'hb-bouton--danger' : 'hb-bouton--principal');
+  oui.onclick = async () => { oui.ariaBusy = 'true'; oui.textContent = 'En cours…'; await envoyer(f, p, b, nom); oui.ariaBusy = null; c.close(); };
+  c.showModal(); if (danger) $('[data-fermer]', c).focus();
+}));
+async function envoyer(f, params, b, nom) {
+  b.disabled = true;
+  try {
+    const r = await fetch('demande', {method: 'POST', headers: {'Content-Type': 'application/json', ...ENTETE.headers}, body: JSON.stringify({action: f.dataset.action, params})}), t = await r.json();
+    if (!r.ok) return notifier('Demande refusée : ' + t.erreur, 'erreur');
+    $$('.hb-panneau[open]').forEach(d => d.close()); if (f.closest('#ajout')) f.reset();
+    ouverts.add(t.id); notifier(nom + ' : demande envoyée.', '', bouton('Voir', ' hb-bouton--discret hb-bouton--petit', () => montrer('demandes'))); rafraichir();
+  } catch { notifier('Demande non envoyée : forge ne répond pas. Réessaie dans une minute.', 'erreur'); }
+  finally { b.disabled = false; }
+}
+const message = $('#v-maintenance textarea'), apercu = () => $('#apercu').textContent = message.value || 'Écris le message : il s’affichera ici.';
+message.oninput = apercu; apercu();
+montrer(location.hash.slice(1)); lesCles(); rafraichir(); mesurer(); setInterval(rafraichir, 5000); setInterval(mesurer, 60000);
+</script>
+</body>
+</html>

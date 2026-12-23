@@ -3,6 +3,22 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## Prochaine version
+- **Charte 3** : la même marque, plus épurée. Textes alignés sur le dépôt ; ambre réservé à l’action principale, au focus et à l’état
+  actif ; titres en Fraunces 500 ; cartes et terminal à plat ; Nuit et Brume montrés à égalité. Treize composants (onglets, tableau,
+  jauge, panneau, confirmation, notification, bandeau, case, liste…), cinq icônes, trois couleurs de graphique lisibles par les
+  daltoniens, seuils doublés d’une texture. `charte/generer-themes.py` tourne partout (N139).
+- **Page d’administration** : six onglets sur la charte ; la vue d’ensemble dit d’abord ce qui demande ton attention, puis l’état des
+  serveurs, des cartes et des sauvegardes (N140). L’onglet Nuit s’appelle Infra.
+- **Alerte sans procédure, accueil, espace de travail, page d’erreur, documentation, site public** : mêmes jetons, deux thèmes selon le
+  poste, plus aucune police chargée depuis Internet.
+- **Outils tiers** : [une fiche](charte/OUTILS.md) dit ce qui change, par quel fichier, et ce qu’on laisse. Chat épuré ; page web de
+  l’agent de code, VSCodium, schémas et tableaux Grafana aux couleurs de Hibou (N141, N142) ; avatars de Hibou dans la forge (N144).
+- **Forge** : toutes ses couleurs et sa coloration du code suivent la charte, en Nuit comme en Brume ; l’ambre n’y marque plus que
+  l’action principale (N146).
+- **Chat** : la dictée et l’appel vocal, sans moteur de voix ici, ne s’affichent plus que pour les administrateurs.
+- **Mouvement réduit** : les points d’état et les yeux de l’attente restent visibles (N145).
+
 ## 0.24.0 — 15/12/2026
 - **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »
   est traduit par le modèle de dev en script Python lancé dans un bac à sable sans réseau ni identifiant (« Code Mode ») ; ses

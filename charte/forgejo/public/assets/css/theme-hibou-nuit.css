@@ -1,6 +1,6 @@
 /* Hibou Nuit — thème Forgejo généré depuis tokens.json. */
 @import url("./theme-forgejo-dark.css");
-@font-face { font-family: "Fraunces"; src: url("../fonts/Fraunces-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("../fonts/Fraunces-variable.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
 @font-face { font-family: "Inter"; src: url("../fonts/Inter-variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("../fonts/JetBrainsMono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 
@@ -10,51 +10,223 @@ gitea-theme-meta-info { --theme-display-name: "Hibou Nuit"; }
   --is-dark-theme: true;
   --fonts-proportional: Inter, system-ui, sans-serif;
   --fonts-monospace: "JetBrains Mono", ui-monospace, monospace;
-  --color-body: #0F1420;
-  --color-box-body: #171E2D;
-  --color-box-body-highlight: #1F2839;
-  --color-box-header: #1F2839;
-  --color-card: #171E2D;
-  --color-menu: #1F2839;
-  --color-nav-bg: #0A0E17;
-  --color-nav-hover-bg: #171E2D;
-  --color-secondary-nav-bg: #0F1420;
-  --color-footer: #0A0E17;
-  --color-header-wrapper: #0A0E17;
-  --color-text: #E9E4D8;
-  --color-text-dark: #E9E4D8;
-  --color-text-light: #E9E4D8;
-  --color-text-light-1: #8A93A6;
-  --color-text-light-2: #8A93A6;
-  --color-text-light-3: #8A93A6;
-  --color-primary: #F2B544;
-  --color-primary-contrast: #0F1420;
-  --color-primary-dark-1: #F2B544;
-  --color-primary-light-1: #F2B544;
+  --border-radius: 8px;
+  --border-radius-medium: 14px;
+  --steel-900: #0F1420;
+  --steel-850: #0F1420;
+  --steel-800: #0F1420;
+  --steel-750: #171E2D;
+  --steel-700: #1F2839;
+  --steel-650: #1F2839;
+  --steel-600: #1F2839;
+  --steel-550: #2F3B52;
+  --steel-500: #6A7893;
+  --steel-450: #6A7893;
+  --steel-400: #6A7893;
+  --steel-350: #8A93A6;
+  --steel-300: #8A93A6;
+  --steel-250: #8A93A6;
+  --steel-200: #8A93A6;
+  --steel-150: #E9E4D8;
+  --steel-100: #E9E4D8;
   --color-primary-alpha-10: #2B2618;
   --color-primary-alpha-20: #2B2618;
-  --color-secondary: #2F3B52;
-  --color-secondary-dark-1: #6A7893;
-  --color-light-border: #2F3B52;
+  --color-primary-alpha-30: #F2B5444C;
+  --color-primary-alpha-40: #F2B54466;
+  --color-primary-alpha-50: #F2B5447F;
+  --color-primary-alpha-60: #F2B54499;
+  --color-primary-alpha-70: #F2B544B2;
+  --color-primary-alpha-80: #F2B544CC;
+  --color-primary-alpha-90: #F2B544E5;
+  --color-secondary-alpha-10: #2F3B521A;
+  --color-secondary-alpha-20: #2F3B5233;
+  --color-secondary-alpha-30: #2F3B524C;
+  --color-secondary-alpha-40: #2F3B5266;
+  --color-secondary-alpha-50: #2F3B527F;
+  --color-secondary-alpha-60: #2F3B5299;
+  --color-secondary-alpha-70: #2F3B52B2;
+  --color-secondary-alpha-80: #2F3B52CC;
+  --color-secondary-alpha-90: #2F3B52E5;
+  --color-green: #5CC8B8;
+  --color-green-light: #5CC8B8;
+  --color-green-dark-1: #5CC8B8;
+  --color-green-dark-2: #5CC8B8;
+  --color-teal: #5CC8B8;
+  --color-teal-light: #5CC8B8;
+  --color-teal-dark-1: #5CC8B8;
+  --color-teal-dark-2: #5CC8B8;
+  --color-olive: #5CC8B8;
+  --color-olive-light: #5CC8B8;
+  --color-olive-dark-1: #5CC8B8;
+  --color-olive-dark-2: #5CC8B8;
+  --color-red: #F0876B;
+  --color-red-light: #F0876B;
+  --color-red-dark-1: #F0876B;
+  --color-red-dark-2: #F0876B;
+  --color-orange: #F0876B;
+  --color-orange-light: #F0876B;
+  --color-orange-dark-1: #F0876B;
+  --color-orange-dark-2: #F0876B;
+  --color-blue: #F2B544;
+  --color-blue-light: #F2B544;
+  --color-blue-dark-1: #F2B544;
+  --color-blue-dark-2: #F2B544;
+  --color-yellow: #8A93A6;
+  --color-yellow-light: #8A93A6;
+  --color-yellow-dark-1: #8A93A6;
+  --color-yellow-dark-2: #8A93A6;
+  --color-violet: #8A93A6;
+  --color-violet-light: #8A93A6;
+  --color-violet-dark-1: #8A93A6;
+  --color-violet-dark-2: #8A93A6;
+  --color-purple: #8A93A6;
+  --color-purple-light: #8A93A6;
+  --color-purple-dark-1: #8A93A6;
+  --color-purple-dark-2: #8A93A6;
+  --color-pink: #8A93A6;
+  --color-pink-light: #8A93A6;
+  --color-pink-dark-1: #8A93A6;
+  --color-pink-dark-2: #8A93A6;
+  --color-brown: #8A93A6;
+  --color-brown-light: #8A93A6;
+  --color-brown-dark-1: #8A93A6;
+  --color-brown-dark-2: #8A93A6;
+  --color-gold: #8A93A6;
+  --color-gold-light: #8A93A6;
+  --color-gold-dark-1: #8A93A6;
+  --color-gold-dark-2: #8A93A6;
+  --color-grey: #8A93A6;
+  --color-grey-light: #8A93A6;
+  --color-grey-dark-1: #8A93A6;
+  --color-grey-dark-2: #8A93A6;
+  --color-thin-green: #5CC8B8;
+  --color-thin-teal: #5CC8B8;
+  --color-thin-olive: #5CC8B8;
+  --color-thin-red: #F0876B;
+  --color-thin-orange: #F0876B;
+  --color-thin-blue: #8A93A6;
+  --color-thin-yellow: #8A93A6;
+  --color-thin-violet: #8A93A6;
+  --color-thin-purple: #8A93A6;
+  --color-thin-pink: #8A93A6;
+  --color-thin-brown: #8A93A6;
+  --color-thin-gold: #8A93A6;
+  --color-thin-grey: #8A93A6;
+  --color-body: #0F1420;
+  --color-nav-bg: #0F1420;
+  --color-secondary-nav-bg: #0F1420;
+  --color-footer: #0F1420;
+  --color-header-wrapper: #0F1420;
+  --color-primary-contrast: #0F1420;
+  --color-white: #0F1420;
   --color-input-background: #0A0E17;
-  --color-input-border: #6A7893;
-  --color-input-border-hover: #F2B544;
-  --color-input-text: #E9E4D8;
-  --color-hover: #1F2839;
-  --color-active: #2B2618;
+  --color-input-toggle-background: #0A0E17;
   --color-markup-code-block: #0A0E17;
   --color-markup-code-inline: #0A0E17;
   --color-code-bg: #0A0E17;
-  --color-console-bg: #0A0E17;
-  --color-console-fg: #E9E4D8;
-  --color-green: #5CC8B8;
-  --color-red: #F0876B;
+  --color-box-body: #171E2D;
+  --color-box-header: #171E2D;
+  --color-card: #171E2D;
+  --color-secondary-bg: #171E2D;
+  --color-warning-bg: #171E2D;
+  --color-info-bg: #171E2D;
+  --color-light: #171E2D;
+  --color-markup-table-row: #171E2D;
+  --color-diff-inactive: #171E2D;
+  --color-diff-moved-row-bg: #171E2D;
+  --color-box-body-highlight: #1F2839;
+  --color-menu: #1F2839;
+  --color-nav-hover-bg: #1F2839;
+  --color-hover: #1F2839;
+  --color-active: #1F2839;
+  --color-button: #1F2839;
+  --color-reaction-bg: #1F2839;
+  --color-indicator-offline-20: #1F2839;
+  --color-indicator-idle-20: #1F2839;
+  --color-indicator-active-20: #1F2839;
+  --color-secondary: #2F3B52;
+  --color-light-border: #2F3B52;
+  --color-timeline: #2F3B52;
+  --color-expand-button: #2F3B52;
+  --color-info-border: #2F3B52;
+  --color-label-bg: #2F3B52;
+  --color-label-bg-alt: #2F3B52;
+  --color-label-hover-bg: #2F3B52;
+  --color-label-active-bg: #2F3B52;
+  --color-secondary-dark-1: #6A7893;
+  --color-input-border: #6A7893;
+  --color-warning-border: #6A7893;
+  --color-text: #E9E4D8;
+  --color-text-dark: #E9E4D8;
+  --color-text-light: #E9E4D8;
+  --color-input-text: #E9E4D8;
+  --color-label-text: #E9E4D8;
+  --color-selection-fg: #E9E4D8;
+  --color-error-text: #E9E4D8;
+  --color-success-text: #E9E4D8;
+  --color-warning-text: #E9E4D8;
+  --color-info-text: #E9E4D8;
+  --color-text-light-1: #8A93A6;
+  --color-text-light-2: #8A93A6;
+  --color-text-light-3: #8A93A6;
+  --color-indicator-offline: #8A93A6;
+  --color-yellow-badge: #8A93A6;
   --color-accent: #F2B544;
+  --color-primary: #F2B544;
+  --color-primary-dark-1: #F2B544;
+  --color-primary-dark-2: #F2B544;
+  --color-primary-dark-3: #F2B544;
+  --color-primary-dark-4: #F2B544;
+  --color-primary-light-1: #F2B544;
+  --color-primary-light-2: #F2B544;
+  --color-input-border-hover: #F2B544;
+  --color-indicator-active: #F2B544;
+  --color-highlight-fg: #F2B544;
+  --color-primary-light-3: #2B2618;
+  --color-primary-light-4: #2B2618;
+  --color-primary-light-5: #2B2618;
+  --color-primary-light-6: #2B2618;
+  --color-primary-light-7: #2B2618;
   --color-small-accent: #2B2618;
+  --color-selection-bg: #2B2618;
+  --color-highlight-bg: #2B2618;
+  --color-reaction-active-bg: #2B2618;
+  --color-reaction-hover-bg: #2B2618;
+  --color-yellow-badge-bg: #2B2618;
+  --color-yellow-badge-hover-bg: #2B2618;
+  --color-success-border: #5CC8B8;
+  --color-green-badge: #5CC8B8;
+  --color-indicator-idle: #5CC8B8;
+  --color-success-bg: #12312E;
+  --color-green-badge-bg: #12312E;
+  --color-green-badge-hover-bg: #12312E;
   --color-diff-added-row-bg: #12312E;
+  --color-diff-added-row-border: #12312E;
+  --color-diff-added-word-bg: #12312E;
+  --color-error-border: #F0876B;
+  --color-red-badge: #F0876B;
+  --color-orange-badge: #F0876B;
+  --color-thin-red-highlight: #F0876B;
+  --color-error-bg: #3A1E18;
+  --color-error-bg-active: #3A1E18;
+  --color-error-bg-hover: #3A1E18;
+  --color-red-badge-bg: #3A1E18;
+  --color-red-badge-hover-bg: #3A1E18;
+  --color-orange-badge-bg: #3A1E18;
+  --color-orange-badge-hover-bg: #3A1E18;
   --color-diff-removed-row-bg: #3A1E18;
-  --border-radius: 8px;
-  --border-radius-medium: 14px;
+  --color-diff-removed-row-border: #3A1E18;
+  --color-diff-removed-word-bg: #3A1E18;
+  --color-console-bg: #0A0E17;
+  --color-console-hover-bg: #171E2D;
+  --color-console-active-bg: #1F2839;
+  --color-console-menu-bg: #1F2839;
+  --color-tooltip-bg: #1F2839;
+  --color-console-border: #2F3B52;
+  --color-console-menu-border: #6A7893;
+  --color-console-fg: #E9E4D8;
+  --color-tooltip-text: #E9E4D8;
+  --color-console-fg-subtle: #8A93A6;
 }
 
 /* Action principale : ambre et sur-accent, jamais de blanc sur l’ambre. */
@@ -63,12 +235,44 @@ gitea-theme-meta-info { --theme-display-name: "Hibou Nuit"; }
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 0 #b9821f, 0 6px 14px rgba(0,0,0,0.4);
   transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.ui.primary.button:hover { background: #F2B544; color: #0F1420; transform: translateY(-1px); }
+.ui.primary.button:is(:hover, :focus, :active), .ui.primary.buttons .button:is(:hover, :focus, :active) { background: #F2B544; color: #0F1420; }
+.ui.primary.button:hover { transform: translateY(-1px); }
 .ui.primary.button:active { transform: translateY(2px); box-shadow: inset 0 2px 4px rgba(0,0,0,0.6), inset 0 -1px 0 rgba(233,228,216,0.05); }
-.ui.segment, .ui.attached.segment, .ui.card, .ui.cards > .card { box-shadow: inset 0 1px 0 rgba(233,228,216,0.07), 0 1px 2px rgba(0,0,0,0.5); }
+.button.primary { --button-background: #F2B544; --button-background-hover: #F2B544; --button-border-color: #B9821F; --button-color: #0F1420; }
+:is(#repo-clone-https, #repo-clone-ssh).primary { background: #2B2618; color: #E9E4D8; box-shadow: none; transform: none; }
+#review-box .review-comments-counter { background: #0F1420 !important; color: #F2B544; }
+.ui.segment, .ui.attached.segment, .ui.card, .ui.cards > .card { box-shadow: none; }
 .ui.dropdown .menu, .ui.modal, .tippy-box { box-shadow: inset 0 1px 0 rgba(233,228,216,0.1), 0 4px 8px rgba(0,0,0,0.45), 0 24px 48px rgba(0,0,0,0.55); }
 input, textarea, .ui.input input, .ui.form input, .ui.form textarea { box-shadow: inset 0 2px 4px rgba(0,0,0,0.6), inset 0 -1px 0 rgba(233,228,216,0.05); }
 :focus-visible { outline: none; box-shadow: 0 0 0 2px #0f1420, 0 0 0 4px #f2b544 !important; }
-h1, h2, .ui.header, .markup h1, .markup h2 { font-family: Fraunces, Georgia, serif; font-weight: 600; }
+/* Un lien de navigation garde la couleur du texte ; dans un texte, il est en accent et souligné. L’ambre va à l’action principale, à l’état actif et au focus. */
+a { color: #E9E4D8; }
+.text.primary { color: inherit !important; }
+:is(.markup, .comment-body, .ui.message) a:not(.ui) { color: #F2B544; text-decoration: underline; text-underline-offset: .2em; }
+/* Fraunces pour les vrais titres (22 px et plus) ; un en-tête de cadre reste en Inter. */
+h1, h2, :is(h1, h2).ui.header, .markup :is(h1, h2) { font-family: Fraunces, Georgia, serif; font-weight: 500; }
+/* Bouton coloré : encre « fond ». Danger : au trait, comme dans la charte. */
+.ui:is(.green, .teal, .blue, .yellow, .purple).button:not(.basic) { color: #0F1420; }
+.ui:is(.red, .orange).button:not(.basic) { background: transparent; color: #F0876B; box-shadow: inset 0 0 0 1px #F0876B; }
+.ui:is(.red, .orange).button:not(.basic):hover { background: #3A1E18; color: #E9E4D8; }
+:is(form input[type=checkbox]):checked::after { background: #0F1420; }
+:is(form, .markup) input[type=checkbox] { border-radius: 30%; }   /* la proportion de hb-case ; 8 px en feraient un rond */
+.svg:is(.octicon-file-directory-fill, .octicon-file-submodule) { color: #8A93A6 !important; }
+.CodeMirror-selected { background: #2B2618 !important; }
+/* Calendrier d’activité : une donnée, donc serie-1, du plus pâle au plus fort. */
+#user-heatmap { --color-secondary-alpha-60: #2F3B52; --color-primary-light-4: #2E547A; --color-primary-light-2: #3F78AD; --color-primary: #54A3E9; --color-primary-dark-2: #79B3E5; --color-primary-dark-4: #9EC4E0; }
+.ui.toggle.checkbox input:not(:checked) ~ label::after { background: #8A93A6; }
+.attention-warning { --attention-color: #F0876B; }
+mark { background: #2B2618; color: #E9E4D8; }
+/* Différences : un mot changé est souligné, le texte garde le contraste de sa ligne. */
+.added-code { box-shadow: inset 0 -2px 0 #5CC8B8; }
+.removed-code { box-shadow: inset 0 -2px 0 #F0876B; }
+.chroma :is(.c, .c1, .ch, .cm, .cp, .cpf, .cs, .go, .gu, .o, .p, .w) { color: #8A93A6; }
+.chroma :is(.k, .kc, .kd, .kn, .kp, .kr, .kt, .ow, .nt) { color: #F2B544; }
+.chroma :is(.s, .s1, .s2, .sa, .sb, .sc, .sd, .se, .sh, .si, .sr, .ss, .sx, .dl) { color: #5CC8B8; }
+.chroma :is(.m, .mb, .mf, .mh, .mi, .mo, .il, .gr, .gt, .err) { color: #F0876B; }
+.chroma :is(.bp, .n, .na, .nb, .nc, .nd, .ne, .nf, .ni, .nl, .nn, .no, .nv, .nx, .vc, .vg, .vi, .gd, .ge, .gh, .gi, .gp, .gs) { color: #E9E4D8; }
+.chroma .gi { background: #12312E; }
+.chroma .gd { background: #3A1E18; }
 .terminal, .job-step-container { background: #0A0E17; color: #E9E4D8; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

@@ -6563,8 +6563,9 @@ main .hb-logo { --taille: 72px; margin-left: -11px; }
 </head>
 <body><main>
 {{$code := print (placeholder "http.error.status_code")}}{{if eq $code "403"}}{{include "/symbole-erreur.svg"}}<h1 class="t-titre" style="margin: var(--espace-5) 0 0">Accès réservé</h1>
-<p class="t-corps">{{with placeholder "http.error.message"}}{{.}}{{else}}Ton compte n’est pas dans un groupe autorisé pour <code class="hb-code">{{.Host}}</code>. Demande l’accès à l’administrateur de Hibou.{{end}}</p>{{else}}{{include "/symbole-endormi.svg"}}<h1 class="t-titre" style="margin: var(--espace-5) 0 0">Ce service ne répond pas</h1>
-<p class="t-corps">Il démarre peut-être encore. Réessaie dans une minute ; sinon, regarde https://supervision.</p>
+<p class="t-corps">{{with placeholder "http.error.message"}}{{.}}{{else}}Ton compte n’est pas dans un groupe autorisé pour <code class="hb-code">{{.Host}}</code>. Demande l’accès à l’administrateur de Hibou.{{end}}</p>{{else if eq $code "404"}}{{include "/symbole-endormi.svg"}}<h1 class="t-titre" style="margin: var(--espace-5) 0 0">Page introuvable</h1>
+<p class="t-corps">Il n’y a rien à cette adresse sur <code class="hb-code">{{.Host}}</code>. Vérifie le lien ; la page a peut-être été déplacée ou renommée.</p>{{else}}{{include "/symbole-endormi.svg"}}<h1 class="t-titre" style="margin: var(--espace-5) 0 0">Ce service ne répond pas</h1>
+<p class="t-corps">Il démarre peut-être encore. Réessaie dans une minute ; sinon, regarde la supervision ou préviens l’administrateur de Hibou.</p>
 <p class="t-legende" style="color: var(--texte-doux)">Erreur {{$code}} sur {{.Host}}</p>{{end}}
 </main></body>
 </html>
@@ -12224,6 +12225,10 @@ PY
     HIBOU_COMPOSANTS=supervision,notifications,resume; HIBOU_ROLES=dev
     [[ "$(composants_actifs)" == supervision,notifications,resume,alertes ]] || erreur "Composants : alertmanager avec supervision et notifications ($(composants_actifs))."
     composant alertes && ! composant chat || erreur "Composants : composant() ne suit pas composants_actifs."
+    # N411 : « hibou composants <liste> » accepte chaque composant connu et refuse les autres (écriture et installation simulées).
+    ( exiger_root() { :; }; verrou_bundle() { :; }; secrets() { :; }; ecrire_config() { :; }; maj_empreintes() { :; }; installer() { :; }; fait() { :; }
+      BUNDLE=$(mktemp -d); echo 'HIBOU_DOMAINE=x.lan' > "$BUNDLE/config.env"; trap 'rm -rf "$BUNDLE"' EXIT
+      composants_cmd "$COMPOSANTS" && ! ( composants_cmd chat,inconnu ) >/dev/null 2>&1 ) || erreur "hibou composants : liste valide refusée, ou composant inconnu accepté."
     [[ " $(absents services) " == *" open-webui "* && " $(absents services) " != *" alertmanager "* ]] || erreur "Composants : services absents mal calculés."
     local t; t=$(mktemp -d)
     printf 'services:\n  forgejo:\n    image: f\n  open-webui:\n    image: o\n    volumes:\n      - a:/b\n  ntfy:\n    image: n\nvolumes: { a: {} }\n' > "$t/c"
@@ -12279,8 +12284,6 @@ PY
     && diff -r "$d/a" "$d/b" >/dev/null && [[ "$(sort "$d/diff/RETIRES" | paste -sd' ')" == "retire vide/retire" ]] \
     || erreur "Bundle différentiel : le bundle mis à jour ne correspond pas au nouveau."
   rm -rf "$d"
-  # Icônes (N12) : détourage et vectorisation d’une image de synthèse (fond coloré bruité, sujet à trois couleurs).
-  # Assistant unique : chaque type de document (et ses noms courants) mène à son gabarit, avec date et dossier de publication.
   # Garde-fou des modèles (B118) : une tâche ratée de plus n’est pas un recul, deux le sont.
   python3 - "$ICI_HIBOU/amorces/hibou-eval" <<'PY' || erreur "Garde-fou des modèles : recul mal jugé."
 import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])   # pas de __pycache__ dans le bundle
@@ -12572,6 +12575,7 @@ for x in c:
     t = type_demande(VAR.sub("valeur", x["content"]))
     assert t == attendu.get(x["command"]), (x["command"], t)
 PY
+  # Assistant unique : chaque type de document (et ses noms courants) mène à son gabarit, avec date et dossier de publication.
   python3 - "$ICI_HIBOU/amorces/open-webui/gabarits.py" <<'PY' || erreur "Outil gabarits : un type de document ne mène pas à son gabarit."
 import asyncio, importlib.util, sys
 s = importlib.util.spec_from_file_location("g", sys.argv[1]); g = importlib.util.module_from_spec(s); s.loader.exec_module(g)
@@ -12585,6 +12589,7 @@ for demande, attendu in [("procédure", "modele: procedure"), ("Fiche technique"
     assert attendu in r and "{{CURRENT_DATE}}" not in r and "date: 20" in r and "docs/" in r and "{dossier}" not in r, demande
 assert t.gabarit("recette").startswith("Type inconnu")
 PY
+  # Icônes (N12) : détourage et vectorisation d’une image de synthèse (fond coloré bruité, sujet à trois couleurs).
   if python3 -c 'import numpy, PIL, vtracer' 2>/dev/null; then
     python3 - "$ICI_HIBOU/amorces/open-webui" <<'PY' || erreur "Icônes : détourage ou vectorisation incorrects."
 import io, re, sys, types
@@ -13025,7 +13030,8 @@ renouveler_secrets() {  # bundle
   sec=$(sha256sum "$b/secrets.chiffre" | cut -c1-64)
   while read -r n ip en; do
     [[ "$n" != "$(hostname)" && "$en" == 1 ]] || continue
-    r=$(ssh -o BatchMode=yes -o ConnectTimeout=5 "root@$ip" "test -f '$b/secrets.chiffre' && sha256sum '$b/secrets.chiffre' | cut -c1-64" 2>/dev/null) || r=""
+    # -n : sans lui, ssh avale la suite de la liste et seul le premier autre nœud est traité (N410).
+    r=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "root@$ip" "test -f '$b/secrets.chiffre' && sha256sum '$b/secrets.chiffre' | cut -c1-64" 2>/dev/null) || r=""
     if [[ -z "$r" ]]; then continue
     elif [[ "$r" == "$sec" ]]; then echo "OK      bundle de $n : déjà à jour (partagé)" >> "$cr"
     elif scp -q -o BatchMode=yes "$b/secrets.chiffre" "$b/SHA256SUMS" "root@$ip:$b/" 2>/dev/null; then echo "OK      bundle de $n : secrets.chiffre et SHA256SUMS recopiés" >> "$cr"
@@ -13038,7 +13044,6 @@ renouveler_secrets() {  # bundle
   note "Inchangés : mots de passe des personnes et de l’administrateur (à changer dans Forgejo), phrase du bundle, clés SSH."
 }
 
-# Contrôle de tout ce qui tourne sur cet hôte, avec un rapport sans secret à joindre à un ticket. Ne modifie rien.
 # Bilan d’un diagnostic ou d’un essai pour Prometheus (N21) : compteurs, date, et nom de chaque contrôle en échec ou en attention.
 publier_controles() {  # type(diagnostic|essai) rapport ok attention echec
   local d=/var/lib/prometheus/node-exporter f
@@ -13057,6 +13062,7 @@ publier_controles() {  # type(diagnostic|essai) rapport ok attention echec
   } > "$f.tmp" && chmod 644 "$f.tmp" && mv "$f.tmp" "$f"
 }
 
+# Contrôle de tout ce qui tourne sur cet hôte, avec un rapport sans secret à joindre à un ticket. Ne modifie rien.
 diagnostic() {  # bundle
   exiger_root
   local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
@@ -13217,7 +13223,6 @@ diagnostic() {  # bundle
   else dire "Tout va bien : $n_ok contrôles OK. Rapport : $rapport"; fi
 }
 
-# Essai de bout en bout, comme une personne, avec un compte temporaire supprimé à la fin. Sur l’hôte de forge.
 # Banc d'essai des performances (0.22.0) : vitesse de lecture et de génération à 4k, 32k, 128k et près du contexte maximal,
 # contexte réellement servi, mémoire des cartes, aiguillage du renfort, recherche dans les documents. Charge les cartes
 # plusieurs minutes : refusé en heures ouvrées (lun.–ven., 8 h–19 h) sans --oui. Rapport en ticket dans hibou/hibou-bench.
@@ -13277,6 +13282,7 @@ bench_forge() {  # bundle — dans la VM forge, appelé par « hibou bench »
     && fait "Rapport : $t ; courbes dans Grafana (tableau « Banc d’essai »)." || note "Ticket non créé ; rapport dans /srv/hibou/bench/rapport.md sur forge."
 }
 
+# Essai de bout en bout, comme une personne, avec un compte temporaire supprimé à la fin. Sur l’hôte de forge.
 essai() {  # bundle
   { set +x; } 2>/dev/null
   exiger_root
@@ -13647,8 +13653,9 @@ annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la
   appliquer_role forge "$b"
 }
 
-# Hibou · Infra (0.21.0, #68) : réglage sur l’hôte Proxmox. hibou nuit [bundle] [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM |
-# arreter | reprendre | essai | liste]. Un équipement : nom, type (ssh, snmp ou api), adresse, compte, port, commandes de lecture
+# Hibou · Infra (0.21.0, #68) : réglage sur l’hôte Proxmox. hibou nuit [bundle] [liste | activer | desactiver |
+# plage HH:MM-HH:MM | ajouter | retirer <nom> | actions <liste> | preparer oui|non | ecriture <nom> <compte> | essai | arreter |
+# reprendre | revoquer | appliquer|refuser|annuler <id> | autonomie <règles>]. Un équipement : nom, type (ssh, snmp ou api), adresse, compte, port, commandes de lecture
 # (facultatives, séparées par des virgules). Secret (communauté SNMP, en-tête d’autorisation d’API) au clavier ou HIBOU_NUIT_SECRET_FICHIER.
 # Découverte : jeton Proxmox en lecture seule (rôle PVEAuditor) créé ici ; Prometheus et l’annuaire sont déjà connus de forge.
 nuit() {
@@ -14024,7 +14031,7 @@ composants_cmd() {  # [bundle] liste
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   if [[ -z "${1:-}" ]]; then echo "  Composants : $(composants_actifs | tr ',' ' ')"; return 0; fi
   [[ "$1" =~ ^[a-z-]+(,[a-z-]+)*$ ]] || erreur "Liste attendue : composant,composant…"
-  local c; for c in ${1//,/ }; do [[ ",$(HIBOU_COMPOSANTS="" composants_actifs)," == *",$c,"* ]] || erreur "Composant inconnu : $c." "Connus : $(HIBOU_COMPOSANTS="" composants_actifs)"; done
+  local c; for c in ${1//,/ }; do [[ ",$COMPOSANTS," == *",$c,"* ]] || erreur "Composant inconnu : $c." "Connus : $COMPOSANTS"; done
   verrou_bundle "$b"
   secrets "$b"
   HIBOU_COMPOSANTS=$1

@@ -6,7 +6,7 @@
 # configuration d'une nuit à l'autre) et dans le journal d'audit. Le modèle de dev rédige le rapport du matin (anomalies,
 # écarts, actions proposées), publié en ticket dans hibou-nuit et annoncé par ntfy. Aucune commande d'écriture : rien n'est
 # changé sur le SI. Arrêt d'urgence : fichier ARRET (hibou-nuit arreter), relu avant chaque lecture.
-import base64, datetime, json, os, re, shlex, ssl, subprocess, sys, time, urllib.parse, urllib.request
+import base64, datetime, json, os, re, ssl, subprocess, sys, time, urllib.request
 
 D = os.environ.get("HIBOU_NUIT_DOSSIER", "/srv/hibou/nuit")
 ARRET = os.path.join(D, "ARRET")

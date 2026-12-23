@@ -3,7 +3,7 @@
     python3 -B amorces/generer-amorces.py            # génère dans un dossier temporaire et liste les écarts avec amorces/
     python3 -B amorces/generer-amorces.py --ecrire   # recopie les fichiers générés dans amorces/ (les autres restent)
 
-Les amorces écrites à la main (outils, essai, autres fonctions Open WebUI…) ne sont jamais effacées : seuls les 27 fichiers
+Les amorces écrites à la main (outils, essai, autres fonctions Open WebUI…) ne sont jamais effacées : seuls les 26 fichiers
 générés sont comparés ou remplacés. Avant la 0.11.0, ce script visait un ancien dossier et effaçait sa cible entière.
 """
 import filecmp, json, pathlib, shutil, sys, tempfile, textwrap
@@ -84,7 +84,7 @@ Documentation produite avec Hibou. Chaque document part d’un template de `temp
 
 À chaque pull request, le runner vérifie le style Markdown, la présence des sections du template et la validité des schémas Mermaid. À la fusion dans `main`, le site est publié sur `docs.hibou.lan`.
 
-Pour ajouter un type de document, crée un fichier dans `templates/` avec la liste `sections`. Le modèle correspondant dans Open WebUI se régénère avec `outils/modeles_open_webui.py`.
+Un template modifié ici sert dans le chat dès la fusion. Un nouveau type de document s’ajoute dans le paquet Hibou (`amorces/generer-amorces.py`), pas seulement dans `templates/`.
 """)
 ecrire("hibou-docs/docs/index.md", """
 # Documentation
@@ -424,13 +424,12 @@ class Tools:
                 + f"\\nGabarit « {g['titre']} » :\\n\\n{template}").replace("{{CURRENT_DATE}}", jour)
 ''' % (json.dumps(GABARITS, ensure_ascii=False), REGLES)
 (OUT / "open-webui/gabarits.py").write_text(OUTIL_GABARITS)
-ecrire("hibou-docs/outils/modeles_open_webui.py", "# Régénère amorces/open-webui/modeles-hibou.json depuis templates/ : voir gen_amorces.py dans le paquet hibou.\n")
 
 ecrire("open-webui/publier_forgejo.py", '''
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.4.3
+version: 0.4.4
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
 import base64, datetime, re
@@ -709,6 +708,10 @@ class Tools:
                 "body": (resume + "\\n\\n" if resume else "") + f"Demandé par {auteur}" + (f" ({courriel})" if courriel else "")
                         + ", rédigé avec Hibou. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
+            try:   # pas de branche vide laissée dans hibou-docs
+                self._api("DELETE", f"/branches/{requests.utils.quote(branche, safe='')}")
+            except requests.RequestException:
+                pass
             return f"Forgejo a refusé la mise à jour ({e}). Vérifie le jeton et le dépôt dans les réglages de l’outil."
         return f"J’ai ouvert la pull request de mise à jour : {pr.get('html_url')}"
 ''')

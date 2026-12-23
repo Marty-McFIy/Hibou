@@ -74,8 +74,10 @@ def lancer(t):
         {"Content-Type": "application/json", "Authorization": f"Bearer {env['CLE']}"})
     reponse = json.load(urllib.request.urlopen(r, timeout=1800))["choices"][0]["message"]["content"]
     titre = f"Hibou · tâche « {t['nom']} » du {time.strftime('%d/%m à %H h %M')}"
-    if t["envoi"] == "notification":
-        urllib.request.urlopen(urllib.request.Request(env["NTFY"], reponse[:3800].encode(), {"Title": titre.encode(), "Tags": "owl"}), timeout=30)
+    if t["envoi"] == "notification":   # même chemin que le résumé de la semaine : ntfy du conteneur de forge, sujet hibou
+        import subprocess
+        subprocess.run(["docker", "exec", "hibou-forge-ntfy-1", "ntfy", "publish", "--quiet", "--title", titre, "--tags", "owl",
+                        "http://localhost/hibou", reponse[:3800]], check=True, timeout=60)
     else:
         depot = t["envoi"].split(":", 1)[1]
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:3000/api/v1/repos/{depot}/issues", json.dumps(
@@ -84,6 +86,8 @@ def lancer(t):
 
 
 def tourner():
+    if not os.path.exists(os.path.join(D, "service.env")):
+        return   # pas encore configuré (clé de service, jeton) : rien ne part
     ts, etat_p = charger(), os.path.join(D, "dernieres.json")
     try:
         dern = json.load(open(etat_p))

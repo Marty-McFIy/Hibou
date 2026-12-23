@@ -6012,6 +6012,7 @@ EOF
   audit_installer
   conformite_installer "$b"
   minuterie resume hibou-semaine resume_hebdo
+  taches_installer
   minuterie sauvegarde hibou-sauvegarde-forgejo sauvegarde_forgejo
   paquets_places
   demarrer /srv/forgejo
@@ -11285,6 +11286,7 @@ EOF
   ! composant accueil || { page_accueil; page_moi; }
   fichiers_comptes
   minuterie resume hibou-semaine resume_hebdo
+  taches_installer
   demarrer /srv/forgejo
   local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma)
   # shellcheck disable=SC2086
@@ -14513,6 +14515,29 @@ EOF
   systemctl daemon-reload && systemctl enable --now hibou-semaine.timer >/dev/null 2>&1 \
     || note "Minuterie hibou-semaine non activée : systemctl enable --now hibou-semaine.timer"
   fait "Résumé de la semaine aux administrateurs : chaque lundi à 8 h dans ntfy (hibou semaine --afficher pour le voir)."
+}
+taches_installer() {  # forge : tâches planifiées (0.26.0, #76), minuteur chaque minute ; idempotent
+  install -d /usr/local/lib/hibou; install -d -m 700 /srv/hibou/taches
+  install -m 644 "$ICI_HIBOU/amorces/taches/taches.py" /usr/local/lib/hibou/taches.py
+  cat > /etc/systemd/system/hibou-taches.service <<'EOF'
+[Unit]
+Description=Hibou : tâches planifiées dues
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/taches.py tourner
+EOF
+  cat > /etc/systemd/system/hibou-taches.timer <<'EOF'
+[Unit]
+Description=Hibou : tâches planifiées (chaque minute)
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl daemon-reload && systemctl enable --now hibou-taches.timer >/dev/null 2>&1 \
+    || note "Minuterie hibou-taches non activée : systemctl enable --now hibou-taches.timer"
 }
 
 aide() {

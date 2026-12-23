@@ -5649,7 +5649,7 @@ code.$DOMAINE {
 		import sso hibou:dev,hibou:owners
 		# 0.25.0 : « piloter le poste » : liste des postes, et tout le site vers l'OpenCode du poste choisi (témoin), par le
 		# service hibou-remote de l'hôte, qui vérifie que le poste est à la personne connectée.
-		@poste expression `path('/hibou-poste', '/hibou-poste/*') || {http.request.cookie.hibou-poste} != ""`
+		@poste expression "path('/hibou-poste', '/hibou-poste/*') || {http.request.cookie.hibou-poste} != ''"
 		reverse_proxy @poste host.docker.internal:8092 {
 			flush_interval -1
 		}

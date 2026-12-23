@@ -89,10 +89,10 @@ Le profil suit la mémoire vidéo de chaque serveur ; plusieurs cartes identique
 | 8 Go | Qwen3.5 9B (64k) + complétion 0.5B (1.5B dès 12 Go) | Qwen3.5 9B (64k) | — |
 | 16 Go | Qwen3.8 27B IQ3 (48k) + complétion 0.5B | Qwen3.8 27B IQ3 (32k), vision | — |
 | 24 Go | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision | 12 Go |
-| 32 Go | Qwen4 35B-A3B IQ4 (256k) + complétion 3B | Qwen4 35B-A3B IQ4 (256k), vision | 12 à 16 Go |
-| 48 Go | Qwen4 35B-A3B Q6 (256k) + complétion 3B | Qwen4 35B-A3B Q6 (256k), vision | 22 Go |
-| 64 Go | Qwen4 35B-A3B Q8 (256k) + complétion 3B | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
-| 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
+| 32 Go | Qwen4 35B-A3B IQ4 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B IQ4 (256k), vision | 12 à 16 Go |
+| 48 Go | Qwen4 35B-A3B Q6 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q6 (256k), vision | 22 Go |
+| 64 Go | Qwen4 35B-A3B Q8 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
+| 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 7B (3B en repli) | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
 | 128 Go | Qwen3.8-Flash-Next Q4 (512k) + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
 
 Sur dev, à partir de 48 Go, le palier propose **deux modèles de code** (« modèle 1 ou modèle 2 »). La préparation du bundle
@@ -100,6 +100,17 @@ demande lequel télécharger : le modèle 1 seul, le modèle 2 seul, ou les deux
 la carte ; on passe de l’un à l’autre dans OpenCode ou le chat (le changement prend le temps du chargement, quelques dizaines de
 secondes). Le choix se change ensuite par « Changer seulement les cartes et les modèles » au menu de `telecharger`, puis
 `hibou mettre-a-jour dev`.
+
+**Complétion 7B contrôlée (32 à 96 Go).** Le bundle porte deux modèles de complétion : Qwen2.5-Coder 7B (Q8 à 48 et
+64 Go, Q6_K à 32 et 96 Go) et le 3B. À chaque installation ou mise à jour de dev, Hibou contrôle le 7B sur ta vraie carte :
+modèle principal chargé avec tout son contexte, puis le 7B à côté ; 1 Go de mémoire libre au moins ; une longue réponse et des
+complétions en même temps sans erreur ; délai du 7B (p90 sur 20 exemples) à 1 s au plus, ou pas plus lent que le 3B mesuré
+sur les mêmes exemples. Sinon, le 3B revient seul, sans faire échouer la mise à jour. Le choix et les chiffres sont dans le
+compte rendu, le diagnostic, la page d’administration (onglet Serveurs) et `/srv/hibou/completion` sur dev ; ils restent jusqu’au
+contrôle suivant. Un contrôle interrompu (coupure, délai dépassé) laisse le 3B. Place prise dans le bundle : 8,1 Go (Q8) ou
+6,3 Go (Q6_K) pour le 7B, 3,3 Go pour le 3B. Mesuré sur 100 exemples : 7B 34 justes sur 100, 3B 26. Licences : Qwen2.5-Coder
+7B sous apache-2.0 (fichiers GGUF du dépôt mradermacher/Qwen2.5-Coder-7B-GGUF, révision figée dans `versions.lock`, empreintes
+vérifiées) ; 3B sous la licence Qwen Research (usage non commercial).
 
 Le palier conseillé est le plus grand qui tient dans la mémoire vidéo totale. Qwen4 et Qwen3.8-Flash-Next gardent leur table
 de n-grammes (engram) dans la mémoire système de la VM, pas sur la carte : prévois cette RAM en plus (l’installation prévient

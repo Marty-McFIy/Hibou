@@ -398,6 +398,15 @@ def version_bundle():
         return None
 
 
+def completion():
+    """#90 : modèle de complétion gardé au dernier contrôle de dev, et ses délais ; None si jamais contrôlé."""
+    c = prometheus("hibou_completion_7b")
+    if not c:
+        return None
+    p = {m.get("modele"): v for m, v in prometheus("hibou_completion_p90_secondes") or []}
+    return {"modele": "7B" if c[0][1] == 1 else "3B", "p90_7b": p.get("7b"), "p90_3b": p.get("3b")}
+
+
 def en_file(nom):
     """Réponses en cours ou en attente : la série n'existe qu'après la première demande ; 0 si le serveur de file répond."""
     if not prometheus("hibou_llm_contexte_max"):
@@ -461,6 +470,7 @@ def donnees():
                               [(m, compte(p, time.time() - 7 * 86400)) for m, p in rs], prometheus("hibou_llm_contexte_max")),
             "controles": controles, "personnes": personnes, "regles": regles, "erreur_regles": err_regles,
             "propositions": propositions(), "appliques": appliques_seuls(), "arret": os.path.exists(os.path.join(os.path.dirname(PROPOSITIONS), "ARRET")),
+            "completion": completion(),
             "composants": composants_connus(), "composants_actifs": reglage("HIBOU_COMPOSANTS").split(","),
             "acces": journal_acces(lignes), "demandes": h, "hote_vu": vu}
 
@@ -593,7 +603,7 @@ accueil:()=>{const tr=[],np=D.propositions.length,ech=D.demandes.filter(d=>d.sta
 <div class="g g2"><section class="c"><h2>Dernières demandes</h2><ul class="l">${dl(3)}</ul></section><section class="c"><h2>Raccourcis</h2><div class="bs">${b("Ajouter une personne","ajout","","plus")}${dem("Lancer un diagnostic","diagnostic",{},"","bouclier")}${b("Annoncer une maintenance","maintenance","","alerte")}</div></section></div>`},
 personnes:()=>tete("Personnes","Clique sur une personne pour changer ses équipes, sa priorité ou sa clé.",b("Ajouter","ajout","p","plus"))+`<section class="c"><input id="q" type="search" placeholder="Chercher une personne" aria-label="Chercher une personne"><table style="margin-top:.7rem"><thead><tr><th>Personne</th><th>Équipes</th><th>Dernière activité</th><th class="m">Clé</th></tr></thead><tbody>${D.personnes.map((p,k)=>`<tr data-p="${k}"><td><button class="nom">${esc(p.nom)}</button></td><td>${esc(p.equipes)}</td><td>${p.activite?esc(iso(p.activite[0]))+", "+esc(p.activite[1]):"jamais vue"}</td><td class="m"><code>••••${esc(p.fin)}</code></td></tr>`).join("")}</tbody></table><p class="d" style="margin-top:.8rem">Dernière activité : date et outil seulement, jamais le contenu des échanges.</p></section>`,
 serveurs:()=>{const prog=D.demandes.filter(d=>d.statut==="programmée");
- return tete("Serveurs",D.version?"Bundle de forge : version "+esc(D.version)+".":"Version du bundle : inconnue.",dem("Mettre à jour tout","mettre-a-jour",{role:"tout"},"p","rafraichir","Les serveurs se mettent à jour l’un après l’autre, avec le bandeau de maintenance. En cas d’échec, retour automatique à la version précédente."))+attente()+`<div class="g g3">${D.serveurs.map(s=>`<section class="c"><div class="ligne"><h2>${s.role}</h2>${s.en_marche==null?'<span class="e">inconnu</span>':s.en_marche?'<span class="e ok">En marche</span>':'<span class="e ko">Arrêté</span>'}</div><p class="d">${{forge:"Dépôts, comptes et accès",doc:"Chat, documents et images",dev:"Hibou · Code"}[s.role]}</p><p style="margin-top:.8rem">Version ${s.version?"<b>"+esc(s.version)+"</b>":inconnu}</p><div class="bs">${dem("Mettre à jour","mettre-a-jour",{role:s.role},"","","Le service sera coupé pendant la mise à jour.")}</div></section>`).join("")}</div>
+ return tete("Serveurs",D.version?"Bundle de forge : version "+esc(D.version)+".":"Version du bundle : inconnue.",dem("Mettre à jour tout","mettre-a-jour",{role:"tout"},"p","rafraichir","Les serveurs se mettent à jour l’un après l’autre, avec le bandeau de maintenance. En cas d’échec, retour automatique à la version précédente."))+attente()+`<div class="g g3">${D.serveurs.map(s=>`<section class="c"><div class="ligne"><h2>${s.role}</h2>${s.en_marche==null?'<span class="e">inconnu</span>':s.en_marche?'<span class="e ok">En marche</span>':'<span class="e ko">Arrêté</span>'}</div><p class="d">${{forge:"Dépôts, comptes et accès",doc:"Chat, documents et images",dev:"Hibou · Code"}[s.role]}</p><p style="margin-top:.8rem">Version ${s.version?"<b>"+esc(s.version)+"</b>":inconnu}</p>${s.role==="dev"&&D.completion?`<p class="d">Complétion ${D.completion.modele}${D.completion.modele==="3B"?" (7B non retenu au dernier contrôle)":""}, p90 ${(D.completion.modele==="7B"?D.completion.p90_7b:D.completion.p90_3b)??"inconnu"} s</p>`:""}<div class="bs">${dem("Mettre à jour","mettre-a-jour",{role:s.role},"","","Le service sera coupé pendant la mise à jour.")}</div></section>`).join("")}</div>
 <div class="g g2"><div class="col"><section class="c"><h2>Contrôles</h2>${D.controles?`<p class="d">Dernier diagnostic : ${pl(D.controles.ok,"réussi")}, ${pl(D.controles.attention,"point")} d’attention, ${pl(D.controles.echec,"échec")}.</p>`:'<p class="d">Dernier diagnostic : inconnu.</p>'}<ul class="l">${[["Diagnostic","Vérifie tous les services","bouclier","diagnostic",{},""],["Essai de bout en bout","Pose de vraies questions à Hibou","valider","essai",{},""],["Mesure des performances","Charge les cartes pendant le test","eclair","bench",{confirmer:"oui"},"Les réponses seront plus lentes pendant la mesure."]].map(c=>`<li><span class="ic">${i(c[2])}</span><div><b>${c[0]}</b><div class="d">${c[1]}</div></div>${dem("Lancer",c[3],c[4],"","",c[5])}</li>`).join("")}</ul></section>
 <section class="c"><h2>Espace disque</h2>${D.disques.map(x=>jauge(x.role,x.pourcent,x.pourcent+" %"+(x.pourcent>85?", à surveiller":""))).join("")}</section><section class="c"><h2>Programmer la mise à jour</h2><p class="d">Tout Hibou, sans personne devant l’écran. Annulable avant le départ.</p>
 ${prog.map(d=>`<div class="cmd" style="padding:.4rem .4rem .4rem 1rem"><span style="flex:1">${esc(libd(d))}, ${quand(d.params.quand)}</span><button class="b r" data-annuler="${esc(d.id)}">Annuler</button></div>`).join("")}

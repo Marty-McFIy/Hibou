@@ -16,6 +16,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   un compte qui ne permet que ce tunnel), reconnexion seule, réservé à la personne, journalisé. `/remote copier` garde la
   copie sur le serveur pour un poste éteint (N145).
 
+- **Complétion 7B contrôlée** (#90) : dev 48 et 64 Go en Qwen2.5-Coder 7B Q8, 32 et 96 Go en Q6_K (contexte 8192, format FIM
+  et modèles principaux inchangés), 3B dans le bundle en repli. Contrôle sur la vraie carte à chaque installation et mise à jour
+  (chargement côte à côte, contexte principal entier, 1 Go de marge, charge simultanée, délai p90) ; retour seul au 3B sinon,
+  choix et chiffres dans le compte rendu, le diagnostic et la page d’administration (N156).
+- **Essai de reprise hors cluster** : un PBS injoignable n’est plus annoncé « aucune sauvegarde » (N155).
 - **Nouvelle page d’administration** (#83) : six onglets (Vue d’ensemble, Personnes, Serveurs, Infra, Maintenance, Demandes),
   polices de la charte intégrées, aucune ressource extérieure, utilisable sur téléphone. Ce qui est à traiter, état des
   serveurs, cartes, sauvegardes, utilisation (des nombres), dernière activité par personne (date et outil seulement), journal

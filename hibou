@@ -106,10 +106,10 @@ GPUS=("RTX 6000 Ada|48" "RTX PRO 6000 Blackwell|96" "L40S|48" "RTX A6000|48" "RT
 # HIBOU_PROFIL_DOC) est le palier en Go ; avant 0.9.13 c’était le numéro de ligne d’une liste plus courte (voir palier_de).
 # Qwen4 et Qwen3.8-Flash-Next ont une table de n-grammes (engram) gardée en mémoire système : -ot … =CPU, « + RAM » au menu.
 PROFILS_DEV=("128 Go : Qwen3.8-Flash-Next Q4 (512k) + complétion 7B ; 30 Go de RAM"
-             "96 Go : Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B ; 30 Go de RAM"
-             "64 Go : Qwen4 35B-A3B Q8 (256k) + complétion 3B ; 22 Go de RAM"
-             "48 Go : Qwen4 35B-A3B Q6 (256k) + complétion 3B ; 22 Go de RAM"
-             "32 Go : Qwen4 35B-A3B IQ4 (256k) + complétion 3B ; 12 Go de RAM"
+             "96 Go : Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 7B (3B en repli) ; 30 Go de RAM"
+             "64 Go : Qwen4 35B-A3B Q8 (256k) + complétion 7B (3B en repli) ; 22 Go de RAM"
+             "48 Go : Qwen4 35B-A3B Q6 (256k) + complétion 7B (3B en repli) ; 22 Go de RAM"
+             "32 Go : Qwen4 35B-A3B IQ4 (256k) + complétion 7B (3B en repli) ; 12 Go de RAM"
              "24 Go : Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B ; 12 Go de RAM"
              "16 Go : Qwen3.8 27B IQ3 (48k) + complétion 0.5B"
              "8 Go : Qwen3.5 9B Q4 (64k) + complétion 0.5B (1.5B dès 12 Go)"
@@ -159,6 +159,10 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
   # Flash-Next IQ3_XXS 54,8, Q4_K_XL 82,5 ; Qwen3.8 27B IQ3_S 12,0, Q8_K_XL 31,5 ; projecteur de vision 0,9.
   # Cache de contexte (q8) : Qwen4 n’a que 10 couches d’attention à 2 têtes KV, ~10 Ko par token (64k ≈ 0,7 Go) ; le 27B ~32 Ko.
   # Marge gardée d’environ 1 Go par palier pour les tampons de calcul ; la vision de dev 32/48 Go reste sur doc pour tenir.
+  # 0.25.0 (#90) : complétion 7B (Q8 si la place le permet, Q6_K sinon), contrôlée sur la vraie carte à chaque installation
+  # ou mise à jour de dev (controle_completion) ; le 3B reste dans le bundle et revient seul si le 7B ne passe pas.
+  # Mesuré sur 100 exemples (5 langages) : 7B 34/100 justes, 3B 26/100. Licence du 7B : apache-2.0 (Qwen/Qwen2.5-Coder-7B).
+  local f7="mradermacher/Qwen2.5-Coder-7B-GGUF" f3="fim-repli|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|@repli"
   case "$1:$p" in
     # 0.22.0 : un seul modèle principal (le 35B en second imposait des rechargements, pour un modèle moins bon).
     dev:128) MODELES_ROLE=(
@@ -169,14 +173,14 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
     # 0.22.0 : 64 Go passe au 35B Q8 à 256k seul (~48 Go) : Flash-Next n’y tenait qu’en Q3 (sous Q4), à 128k, sans marge.
     dev:64) MODELES_ROLE=(
         "qwen4-35b-a3b|$q4|*UD-Q8_K_XL*|262144|--cache-reuse 256 $ple"
-        "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
+        "fim|$f7|*Coder-7B.Q8_0.gguf|8192|" "$f3")
       GROUPES="  principal: { swap: false, exclusive: false, members: [qwen4-35b-a3b] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
     dev:96) local q=UD-Q4_K_XL c=262144
       MODELES_ROLE=(
         "qwen3.8-flash-next|$fn|*$q*|$c|--cache-reuse 256 $ple"
         "qwen4-35b-a3b|$q4|*UD-Q8_K_XL*,*mmproj-F16*|262144|--cache-reuse 256 $ple"
-        "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
+        "fim|$f7|*Coder-7B.Q6_K.gguf|8192|" "$f3")
       GROUPES="  principal: { swap: true, exclusive: false, members: [qwen3.8-flash-next, qwen4-35b-a3b] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
     # 0.22.0 : un seul modèle (le 27B retiré : rechargements de 30 à 40 Go à chaque bascule, pas d’écart net en code).
@@ -184,12 +188,12 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
     # si le modèle ne démarre pas, verifier_contexte redescend à 128k.
     dev:48) MODELES_ROLE=(
         "qwen4-35b-a3b|$q4|*UD-Q6_K_XL*|262144|--cache-reuse 256 $ple"
-        "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
+        "fim|$f7|*Coder-7B.Q8_0.gguf|8192|" "$f3")
       GROUPES="  principal: { swap: false, exclusive: false, members: [qwen4-35b-a3b] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
     dev:32) MODELES_ROLE=(
         "qwen4-35b-a3b|$q4|*UD-IQ4_XS*|262144|--cache-reuse 256 $ple"   # 0.22.0 : IQ4 20,5 + cache 256k 2,8 + 3B 3,5 + tampons ≈ 28 Go sur 32 (Q4_K_XL 128k dépassait 30)
-        "fim|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|*q8_0*|8192|")
+        "fim|$f7|*Coder-7B.Q6_K.gguf|8192|" "$f3")
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen4-35b-a3b, fim] }" ;;
     dev:24) MODELES_ROLE=(
         "qwen4-35b-a3b|$q4|*UD-IQ4_XS*|65536|--cache-reuse 256 $ple"
@@ -208,6 +212,12 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
         MODELES_ROLE+=("fim|ggml-org/Qwen2.5-Coder-0.5B-Q8_0-GGUF|*q8_0*|8192|-ngl 0")
       else
         MODELES_ROLE+=("fim|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|*q8_0*|8192|")
+      fi
+      # Palier d'essai du contrôle de complétion (banc à carte de 8 Go, HIBOU_COMPLETION_ESSAI) : la 0.5B sur la carte tient
+      # la place du 7B, la 0.5B sur le processeur celle du 3B ; 2 : contexte principal à 8k pour que la marge suffise.
+      if [[ -n "${HIBOU_COMPLETION_ESSAI:-}" ]]; then
+        MODELES_ROLE=("qwen3.5-9b|unsloth/Qwen3.5-9B-GGUF|*UD-Q4_K_XL*|$([[ $HIBOU_COMPLETION_ESSAI == 2 ]] && echo 8192 || echo 65536)|--cache-reuse 256"
+          "fim|ggml-org/Qwen2.5-Coder-0.5B-Q8_0-GGUF|*q8_0*|8192|" "fim-repli|ggml-org/Qwen2.5-Coder-0.5B-Q8_0-GGUF|*q8_0*|8192|-ngl 0 @repli")
       fi
       GROUPES="  code: { swap: false, exclusive: true, members: [qwen3.5-9b, fim] }" ;;
     dev:4) MODELES_ROLE=(
@@ -272,7 +282,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
 EBAUCHE_DEPOT="unsloth/Qwen3.5-0.8B-GGUF"
 EBAUCHE_MOTIF="*Q8_0*"
 ARGS_EBAUCHE="-md /models/%s -ngld 99 --draft-max 16 --draft-min 1"
-servi() { [[ "$1" != *@fichier* ]]; }   # les fichiers d’ébauche ne sont pas des modèles exposés
+servi() { [[ "$1" != *@fichier* && "$1" != *@repli* ]]; }   # ébauche, complétion de repli : pas exposées sous leur nom   # les fichiers d’ébauche ne sont pas des modèles exposés
 
 # Génération d’images : checkpoint selon la mémoire de la carte dédiée.
 modele_image() {  # Go → "dépôt|fichier|taille|arguments ComfyUI"
@@ -4055,7 +4065,10 @@ echec() { detail="$*"; echo "ÉCHEC : $*"; mesure 0; exit 1; }
 trap 'rm -rf "$T"' EXIT
 set -a; . /etc/hibou/hors-cluster.env || echec "configuration du PBS absente"; set +a
 rm -rf "$T"; install -d -m 700 "$T"
-t=$(proxmox-backup-client snapshot list host/hibou-forge --output-format json 2>/dev/null | jq -r 'if length > 0 then max_by(."backup-time") | ."backup-time" else empty end')
+# N155 : un PBS injoignable était annoncé « aucune sauvegarde » ; la cause réelle est maintenant dans le rapport.
+l=$(proxmox-backup-client snapshot list host/hibou-forge --output-format json 2>"$T/err") \
+  || echec "PBS injoignable ou accès refusé : $(grep -m1 -iE 'error|erreur' "$T/err" | cut -c1-160)"
+t=$(printf '%s' "$l" | jq -r 'if length > 0 then max_by(."backup-time") | ."backup-time" else empty end')
 [ -n "$t" ] || echec "aucune sauvegarde host/hibou-forge sur le PBS"
 snap="host/hibou-forge/$(date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ)"
 proxmox-backup-client restore "$snap" hibou.pxar "$T/d" --keyfile /etc/hibou/hors-cluster.cle >/dev/null 2>&1 || echec "rapatriement de $snap impossible"
@@ -4669,9 +4682,13 @@ config_llama_swap() {  # rôle
     for ligne in "${MODELES_ROLE[@]}"; do
       IFS='|' read -r alias _ _ ctx args <<< "$ligne"
       servi "$args" || continue
+      local src="$alias"   # #90 : « fim » servi depuis le 7B seulement s'il a passé le contrôle ; sinon depuis le 3B
+      if [[ "$alias" == fim && "$(completion_choisie)" != 7b ]] && printf '%s\n' "${MODELES_ROLE[@]}" | grep -q '^fim-repli|'; then
+        IFS='|' read -r _ _ _ ctx args <<< "$(printf '%s\n' "${MODELES_ROLE[@]}" | grep '^fim-repli|')"; args="${args/@repli/}"; src=fim-repli
+      fi
       # shellcheck disable=SC2059
       [[ "$args" == *@ebauche* ]] && args="${args/@ebauche/$(printf -- "$ARGS_EBAUCHE" "$(gguf ebauche)")}"
-      base="/app/llama-server --port \${PORT} -m /models/$(gguf "$alias")"
+      base="/app/llama-server --port \${PORT} -m /models/$(gguf "$src")"
       [[ -n "$(mmproj "$alias")" ]] && base+=" --mmproj /models/$(mmproj "$alias")"
       local cartes=""
       if [[ "$args" == *--embedding* || "$args" == *--reranking* ]]; then
@@ -4791,6 +4808,121 @@ verifier_contexte() {
   corps=$(jq -nc --arg m "$PRINCIPAL" '{model:$m,max_tokens:1,messages:[{role:"user",content:"ok"}]}')
   curl -fsS -m 900 localhost:8080/v1/chat/completions -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' -d "$corps" >/dev/null 2>&1 || true
   [[ ! -s /srv/hibou/contextes-replis ]] || note "Contexte réduit pour tenir dans les cartes : $(awk '{printf "%s%s %dk", (NR>1?", ":""), $1, $2/1024}' /srv/hibou/contextes-replis)."
+}
+
+# ─── #90 (0.25.0) : complétion 7B contrôlée sur la vraie carte, retour seul au 3B ───────────────────────────────────────
+# Le choix est gardé dans /srv/hibou/completion (« choix=7b|3b », raison, chiffres) jusqu'au prochain contrôle (installation
+# ou mise à jour de dev). Sans fichier, ou contrôle interrompu : 3B.
+COMPLETION=/srv/hibou/completion
+completion_choisie() { [[ -n "${HIBOU_COMPLETION_FORCE:-}" ]] && { echo "$HIBOU_COMPLETION_FORCE"; return; }
+  sed -n 's/^choix=//p' "$COMPLETION" 2>/dev/null | head -1; }
+
+# Décision, fonction pure : principal_ok fim_ok contexte_reel contexte_attendu marge_mio ensemble_ok p90_7b p90_3b
+# → « 7b » ou « 3b <raison> ». 7B gardé si tout se charge, contexte principal entier, 1 Go de marge, réponse longue et
+# complétion ensemble sans erreur, et p90 du 7B à 1 s au plus ou pas plus lent que celui du 3B (mêmes exemples, même carte).
+decision_completion() {
+  local po=$1 fo=$2 cr=$3 ca=$4 marge=$5 ens=$6 p7=$7 p3=$8
+  [[ "$po" == 1 ]] || { echo "3b le modèle principal ne se charge pas à côté du 7B"; return; }
+  [[ "$fo" == 1 ]] || { echo "3b le 7B ne se charge pas à côté du modèle principal"; return; }
+  [[ "$cr" =~ ^[0-9]+$ && "$cr" == "$ca" ]] || { echo "3b contexte principal réel ${cr:-inconnu} au lieu de $ca"; return; }
+  [[ "$marge" =~ ^[0-9]+$ ]] && (( marge >= 1024 )) || { echo "3b marge de mémoire ${marge:-inconnue} Mio (1024 au moins)"; return; }
+  [[ "$ens" == 1 ]] || { echo "3b réponse longue et complétion ensemble en erreur"; return; }
+  [[ "$p7" =~ ^[0-9.]+$ && "$p3" =~ ^[0-9.]+$ ]] || { echo "3b délai non mesuré"; return; }
+  if awk -v a="$p7" -v b="$p3" 'BEGIN{exit !(a <= 1.0 || a <= b)}'; then echo 7b
+  else echo "3b délai du 7B trop long (p90 ${p7} s contre ${p3} s pour le 3B)"; fi
+}
+
+# p90 (s) de la complétion « fim » sur 20 exemples tirés des fichiers Python du système (mêmes exemples à chaque mesure).
+mesure_completion() {
+  python3 -I - "$HIBOU_CLE_WEBUI" <<'PY'
+import glob, json, sys, time, urllib.request
+cle = sys.argv[1]
+fichiers = sorted(glob.glob("/usr/lib/python3*/[a-p]*.py"))[:20]
+cas = []
+for f in fichiers:
+    l = open(f, encoding="utf-8", errors="replace").read().splitlines()
+    k = next((i for i in range(len(l) // 2, len(l)) if len(l[i].strip()) > 20), None)
+    if k is not None:
+        cas.append(("\n".join(l[max(0, k - 60):k]) + "\n", "\n" + "\n".join(l[k + 1:k + 20])))
+def un(p, s):
+    corps = json.dumps({"model": "fim", "max_tokens": 32, "temperature": 0, "stop": ["\n"],
+                        "prompt": f"<|fim_prefix|>{p}<|fim_suffix|>{s}<|fim_middle|>"}).encode()
+    r = urllib.request.Request("http://localhost:8080/v1/completions", corps, {"Content-Type": "application/json", "Authorization": f"Bearer {cle}"})
+    t = time.time(); json.load(urllib.request.urlopen(r, timeout=120)); return time.time() - t
+try:
+    un(*cas[0]); un(*cas[1])   # chauffe
+    d = sorted(un(p, s) for p, s in cas)
+    print(f"{d[int(0.9 * (len(d) - 1))]:.2f}")
+except Exception:   # noqa: BLE001
+    print("")
+PY
+}
+
+controle_completion() {
+  printf '%s\n' "${MODELES_ROLE[@]}" | grep -q '^fim-repli|' || return 0
+  local f=/srv/hibou/llama-swap.yaml cle="$HIBOU_CLE_WEBUI" ca cr po=0 fo=0 ens=0 marge="" p3="" p7="" d i debut=$SECONDS
+  etape "Complétion : contrôle du 7B sur cette carte (retour au 3B s'il ne passe pas)"
+  ca=$(for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c _ <<< "$l"; [[ "$a" == "$PRINCIPAL" ]] && echo "$c"; done || true)
+  # Le 3B d'abord, en place et noté comme choix : une coupure ou un délai dépassé pendant le contrôle le laisse servir.
+  HIBOU_COMPLETION_FORCE=3b config_llama_swap dev; cp "$f" "$f.3b"
+  HIBOU_COMPLETION_FORCE=7b config_llama_swap dev; cp "$f" "$f.7b"
+  # Contextes réduits par verifier_contexte : repris dans les deux variantes.
+  local a c; while read -r a c; do [[ -n "$a" ]] || continue
+    sed -i -E "/^  $a:\$/,/^  [^ ]/ s# -c [0-9]+ -n [0-9]+ # -c $c -n $(( c >= 131072 ? 32768 : c / 4 )) #" "$f.3b" "$f.7b"; done < <(cat /srv/hibou/contextes-replis 2>/dev/null)
+  printf 'choix=3b\nraison=contrôle en cours\n' > "$COMPLETION"
+  appel() {  # modèle jetons [contenu]
+    curl -fsS -m "${4:-900}" localhost:8080/v1/chat/completions -H "Authorization: Bearer $cle" -H 'Content-Type: application/json' \
+      -d "$(jq -nc --arg m "$1" --argjson n "$2" --arg c "${3:-Réponds juste : prêt.}" '{model:$m,max_tokens:$n,messages:[{role:"user",content:$c}]}')" 2>/dev/null | jq -e '.choices[0]' >/dev/null 2>&1
+  }
+  fim1() { curl -fsS -m 120 localhost:8080/v1/completions -H "Authorization: Bearer $cle" -H 'Content-Type: application/json' \
+      -d '{"model":"fim","max_tokens":16,"prompt":"<|fim_prefix|>def somme(a, b):\n    <|fim_suffix|>\n<|fim_middle|>"}' 2>/dev/null | jq -e '.choices[0]' >/dev/null 2>&1; }
+  relancer() { cp "$1" "$f"; (cd /srv/hibou && docker compose restart llama-swap >/dev/null); for i in $(seq 1 60); do curl -fsS localhost:8080/health >/dev/null 2>&1 && break; sleep 2; done; }
+  relancer "$f.3b"; appel "$PRINCIPAL" 4 >/dev/null || true; p3=$(mesure_completion)
+  touch /srv/hibou/completion-essai   # lu au démarrage de la VM : remet le 3B si la machine s'est arrêtée pendant l'essai
+  relancer "$f.7b"
+  appel "$PRINCIPAL" 4 && po=1
+  (( po )) && fim1 && fo=1
+  if (( po && fo )); then appel "$PRINCIPAL" 1 "ok" || po=0; fi   # principal toujours là après le chargement du 7B
+  cr=$(grep -A1 -E "^  $PRINCIPAL:\$" "$f" | grep -oE ' -c [0-9]+' | grep -oE '[0-9]+' || true)
+  marge=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | sort -n | head -1 | tr -d ' ' || true)
+  if (( po && fo )); then
+    # Réponse longue du modèle principal et complétions en même temps.
+    appel "$PRINCIPAL" 512 "Explique en détail, avec des exemples de code, comment écrire des tests unitaires en Python." 900 & local pid=$!
+    sleep 3; ens=1; for i in 1 2 3 4 5; do fim1 || ens=0; done; wait "$pid" || ens=0
+    p7=$(mesure_completion)
+  fi
+  (( SECONDS - debut < 1800 )) || { po=0; note "Contrôle de la complétion trop long : 3B gardé."; }
+  d=$(decision_completion "$po" "$fo" "$cr" "$ca" "$marge" "$ens" "$p7" "$p3")
+  if [[ "$d" == 7b ]]; then
+    printf 'choix=7b\nraison=7B gardé : tout se charge, contexte entier, marge suffisante, délai correct\n' > "$COMPLETION"
+  else
+    relancer "$f.3b"; printf 'choix=3b\nraison=%s\n' "${d#3b }" > "$COMPLETION"
+  fi
+  printf 'p90_7b=%s\np90_3b=%s\nmarge_mio=%s\ncontexte_principal=%s/%s\ndate=%s\n' "${p7:-inconnu}" "${p3:-inconnu}" "${marge:-inconnue}" "${cr:-?}" "$ca" "$(date -Is)" >> "$COMPLETION"
+  rm -f /srv/hibou/completion-essai "$f.7b"
+  { printf 'hibou_completion_7b %s\n' "$([[ "$d" == 7b ]] && echo 1 || echo 0)"
+    if [[ -n "$p7" ]]; then printf 'hibou_completion_p90_secondes{modele="7b"} %s\n' "$p7"; fi
+    if [[ -n "$p3" ]]; then printf 'hibou_completion_p90_secondes{modele="3b"} %s\n' "$p3"; fi
+    if [[ "$marge" =~ ^[0-9]+$ ]]; then printf 'hibou_completion_marge_octets %s\n' "$(( marge * 1048576 ))"; fi; } > /srv/hibou/metriques/completion.prom
+  appel "$PRINCIPAL" 1 ok || true   # modèle principal chargé à la fin
+  if [[ "$d" == 7b ]]; then fait "Complétion 7B gardée (p90 ${p7} s, 3B ${p3:-?} s, marge ${marge} Mio)."
+  else note "Complétion : 3B gardé (${d#3b }). 7B p90 ${p7:-?} s, 3B ${p3:-?} s, marge ${marge:-?} Mio."; fi
+}
+
+# Démarrage de la VM : un contrôle de complétion interrompu (coupure) laisse le 3B. Avant Docker, qui relance llama-swap seul.
+garde_completion() {
+  cat > /etc/systemd/system/hibou-completion-garde.service <<'EOF'
+[Unit]
+Description=Hibou : complétion 3B remise si un contrôle a été interrompu
+Before=docker.service
+ConditionPathExists=/srv/hibou/completion-essai
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'cp /srv/hibou/llama-swap.yaml.3b /srv/hibou/llama-swap.yaml && printf "choix=3b\nraison=contrôle interrompu\n" > /srv/hibou/completion; rm -f /srv/hibou/completion-essai'
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload && systemctl enable hibou-completion-garde.service >/dev/null 2>&1
 }
 
 # Mise à jour sans tout redémarrer : « up » recrée ce dont la définition compose a changé ; un fichier de configuration
@@ -4919,6 +5051,7 @@ EOF
   cartes_conteneurs "$role"
   verifier_speculatif
   verifier_contexte
+  [[ "$role" != dev ]] || { garde_completion; controle_completion; }
   fait "Serveur $role démarré : $NB_LLM carte(s) pour le LLM${UUID_RAG:+, 1 pour la recherche documentaire}, modèle principal $PRINCIPAL. API via https://llm-$role.$DOMAINE"
 }
 
@@ -12561,18 +12694,34 @@ assert r.startswith("J'ai documenté **hibou/x**") and "https://f/p/3" in r and 
 assert callable(o.Tools().documenter_depot)
 PY
   # Choix du modèle de code de dev (paliers à deux modèles) : un seul gardé, ou les deux.
-  ( HIBOU_DEV_CHOIX=2; profil dev 96; [[ "${#MODELES_ROLE[@]}" == 2 && "$PRINCIPAL" == qwen4-35b-a3b && "$GROUPES" == *"members: [qwen4-35b-a3b] }"* ]] ) \
+  ( HIBOU_DEV_CHOIX=2; profil dev 96; [[ "${#MODELES_ROLE[@]}" == 3 && "$PRINCIPAL" == qwen4-35b-a3b && "$GROUPES" == *"members: [qwen4-35b-a3b] }"* ]] ) \
     || erreur "Choix du modèle de dev : modèle 2 seul mal appliqué."
   # 0.22.0 : palier 48 Go à un seul modèle (35B Q6, 256k), sans 27B ni ébauche, même avec l’ancien choix « deux ».
-  ( HIBOU_DEV_CHOIX=deux HIBOU_SPECULATIF=1; profil dev 48; [[ "${#MODELES_ROLE[@]}" == 2 && "$PRINCIPAL" == qwen4-35b-a3b \
+  ( HIBOU_DEV_CHOIX=deux HIBOU_SPECULATIF=1; profil dev 48; [[ "${#MODELES_ROLE[@]}" == 3 && "$PRINCIPAL" == qwen4-35b-a3b \
       && "${MODELES_ROLE[0]}" == *"UD-Q6_K_XL"*"|262144|"* && "${MODELES_ROLE[*]}" != *27b* && "${MODELES_ROLE[*]}" != *ebauche* ]] ) \
     || erreur "Palier dev 48 Go : 35B Q6 à 256k seul attendu."
+  # #90 : décision de la complétion, tous les cas ; profils 32 à 96 Go avec le 7B et le 3B de repli (non servi).
+  [[ "$(decision_completion 1 1 262144 262144 2048 1 0.80 0.60)" == 7b && "$(decision_completion 1 1 262144 262144 2048 1 1.40 1.50)" == 7b \
+     && "$(decision_completion 0 1 262144 262144 2048 1 0.5 0.5)" == "3b le modèle principal"* \
+     && "$(decision_completion 1 0 262144 262144 2048 1 0.5 0.5)" == "3b le 7B ne se charge"* \
+     && "$(decision_completion 1 1 131072 262144 2048 1 0.5 0.5)" == "3b contexte principal réel 131072"* \
+     && "$(decision_completion 1 1 "" 262144 2048 1 0.5 0.5)" == "3b contexte principal réel inconnu"* \
+     && "$(decision_completion 1 1 262144 262144 900 1 0.5 0.5)" == "3b marge"* && "$(decision_completion 1 1 262144 262144 "" 1 0.5 0.5)" == "3b marge"* \
+     && "$(decision_completion 1 1 262144 262144 2048 0 0.5 0.5)" == "3b réponse longue"* \
+     && "$(decision_completion 1 1 262144 262144 2048 1 "" 0.5)" == "3b délai non mesuré" \
+     && "$(decision_completion 1 1 262144 262144 2048 1 1.70 0.95)" == "3b délai du 7B trop long"* ]] || erreur "Décision de la complétion 7B/3B fausse."
+  ( for p in 32 48 64 96; do profil dev "$p"; l=$(printf '%s\n' "${MODELES_ROLE[@]}")
+      grep -q "^fim|mradermacher/Qwen2.5-Coder-7B-GGUF|\*Coder-7B.$([[ $p == 48 || $p == 64 ]] && echo Q8_0 || echo Q6_K).gguf|8192|" <<< "$l" \
+        && grep -q '^fim-repli|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|.*@repli$' <<< "$l" && ! servi "@repli" || exit 1
+      [[ "${MODELES_ROLE[0]}" == *"|262144|"* ]] || exit 1; done ) || erreur "Profils dev 32 à 96 Go : complétion 7B et repli 3B attendus, contexte principal inchangé."
+  ( t=$(mktemp); trap 'rm -f "$t"' EXIT; COMPLETION=$t; [[ -z "$(completion_choisie)" ]] && printf 'choix=7b\n' > "$t" && [[ "$(completion_choisie)" == 7b ]] \
+      && [[ "$(HIBOU_COMPLETION_FORCE=3b completion_choisie)" == 3b ]] ) || erreur "Choix de complétion gardé mal lu."
   ( HIBOU_DEV_CHOIX=1; profil dev 128; [[ "${#MODELES_ROLE[@]}" == 2 && "$PRINCIPAL" == qwen3.8-flash-next && "$GROUPES" == *"members: [qwen3.8-flash-next] }"* ]] ) \
     || erreur "Choix du modèle de dev : modèle 1 seul mal appliqué."
-  ( HIBOU_DEV_CHOIX=deux; profil dev 96; [[ "${#MODELES_ROLE[@]}" == 3 && "$GROUPES" == *"[qwen3.8-flash-next, qwen4-35b-a3b]"* ]] && HIBOU_DEV_CHOIX=1 profil dev 32 \
-    && [[ "${#MODELES_ROLE[@]}" == 2 ]] ) || erreur "Choix du modèle de dev : les deux, ou palier à un seul modèle, mal appliqués."
+  ( HIBOU_DEV_CHOIX=deux; profil dev 96; [[ "${#MODELES_ROLE[@]}" == 4 && "$GROUPES" == *"[qwen3.8-flash-next, qwen4-35b-a3b]"* ]] && HIBOU_DEV_CHOIX=1 profil dev 32 \
+    && [[ "${#MODELES_ROLE[@]}" == 3 ]] ) || erreur "Choix du modèle de dev : les deux, ou palier à un seul modèle, mal appliqués."
   ( HIBOU_PALIERS=1 HIBOU_PROFIL_DEV=96; l1=$(HIBOU_DEV_CHOIX=1 libelle_dev_choisi); l2=$(HIBOU_DEV_CHOIX=2 libelle_dev_choisi)
-    [[ "$l1" == *"Flash-Next Q4"*"modèle 1 seul"* && "$l1" != *35B* && "$l2" == "96 Go : Qwen4 35B-A3B Q8 + complétion 3B"*"modèle 2 seul)" \
+    [[ "$l1" == *"Flash-Next Q4"*"modèle 1 seul"* && "$l1" != *35B* && "$l2" == "96 Go : Qwen4 35B-A3B Q8 + complétion 7B (3B en repli)"*"modèle 2 seul)" \
        && "$(HIBOU_DEV_CHOIX=deux libelle_dev_choisi)" == *" ou "* ]] ) || erreur "Manifeste : modèle de dev gardé mal décrit."
   # Signature hybride du bundle (0.12.0) : fichier local accepté, fichier signé changé, signature ML-DSA abîmée, autre clé
   # de préparation et bundle non signé après un signé : refusés.
@@ -12920,6 +13069,11 @@ diagnostic() {  # bundle
       if (( nb >= attendu )); then diag ok "VM $role : $nb carte(s) NVIDIA" "$(ssh_vm "$ip" "nvidia-smi --query-gpu=name,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits | awk -F', ' '{printf \"%s%s : %d/%d Mio, %d °C\", (NR>1 ? \" ; \" : \"\"), \$1, \$2, \$3, \$4}'")"
       else diag echec "VM $role : $nb carte(s) vue(s) sur $attendu" "nvidia-smi"; fi
       ssh_vm "$ip" "curl -fsS -m 5 localhost:8080/health >/dev/null" && diag ok "API des modèles $role en ligne" || diag echec "API des modèles $role hors ligne"
+      if [[ "$role" == dev ]]; then   # #90 : complétion gardée au dernier contrôle, et pourquoi
+        local cpl; cpl=$(ssh_vm "$ip" "cat /srv/hibou/completion 2>/dev/null" || true)
+        if [[ "$cpl" == *choix=7b* ]]; then diag ok "Complétion 7B ($(sed -n 's/^p90_7b=/p90 /p' <<< "$cpl") s, marge $(sed -n 's/^marge_mio=//p' <<< "$cpl") Mio)"
+        elif [[ "$cpl" == *choix=3b* ]]; then diag ok "Complétion 3B : $(sed -n 's/^raison=//p' <<< "$cpl")"; fi
+      fi
       if ssh_vm "$ip" "sudo docker exec hibou-$role-llama-swap-1 nvidia-smi -L >/dev/null 2>&1"; then diag ok "Serveur de modèles $role : accès aux cartes"
       else diag echec "Serveur de modèles $role : pas d’accès aux cartes (modèles sur le processeur)" "sudo docker restart hibou-$role-llama-swap-1"; fi
     fi

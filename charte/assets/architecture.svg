@@ -1,0 +1,88 @@
+<svg class="archi" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="titre desc">
+  <title id="titre">Architecture de Hibou</title>
+  <desc id="desc">Une machine connectée prépare un bundle signé ; dans le réseau isolé, la VM forge sert les applications et interroge les VM doc et dev, qui portent les cartes graphiques.</desc>
+  <defs>
+    <marker id="fleche" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="{texte-doux}"/>
+    </marker>
+    <style>
+      .archi text { font-family: Inter, system-ui, sans-serif; fill: {texte}; }
+      .archi .titre { font: 600 26px Fraunces, Georgia, serif; }
+      .archi .sur { font-size: 12px; font-weight: 600; letter-spacing: .12em; fill: {texte-doux}; }
+      .archi .nom { font-size: 16px; font-weight: 600; }
+      .archi .det { font-size: 13px; fill: {texte-doux}; }
+      .archi .mono { font: 500 13px "JetBrains Mono", ui-monospace, monospace; }
+      .archi .carte { fill: {surface}; stroke: {filet}; }
+      .archi .tuile { fill: {surface-haute}; }
+      .archi .trait { fill: none; stroke: {texte-doux}; stroke-width: 2; marker-end: url(#fleche); }
+    </style>
+  </defs>
+
+  <rect width="1280" height="720" rx="20" fill="{fond}"/>
+  <text x="48" y="62" class="titre">Hibou, deux IA locales en réseau isolé</text>
+  <text x="48" y="90" class="det">Tout entre par un bundle signé. Rien ne sort.</text>
+
+  <rect x="48" y="130" width="240" height="140" rx="14" class="carte"/>
+  <text x="70" y="160" class="sur">MACHINE CONNECTÉE</text>
+  <text x="70" y="192" class="mono">hibou telecharger</text>
+  <text x="70" y="220" class="det">paquets, images, modèles,</text>
+  <text x="70" y="240" class="det">miroir pip et npm</text>
+
+  <rect x="48" y="320" width="240" height="140" rx="14" fill="{surface-haute}" stroke="{accent-fonce}"/>
+  <text x="70" y="350" class="sur" style="fill:{accent-texte}">BUNDLE SIGNÉ</text>
+  <text x="70" y="380" class="nom">sur disque</text>
+  <text x="70" y="406" class="det">SHA-256, versions figées,</text>
+  <text x="70" y="426" class="det">ed25519 + ML-DSA-87,</text>
+  <text x="70" y="446" class="det">secrets chiffrés</text>
+  <path d="M168 270 V316" class="trait"/>
+  <path d="M288 390 H350" class="trait"/>
+
+  <rect x="356" y="118" width="876" height="560" rx="18" fill="none" stroke="{filet-fort}" stroke-dasharray="6 6"/>
+  <text x="380" y="148" class="sur">RÉSEAU ISOLÉ · AUCUNE SORTIE · PROXMOX VE</text>
+
+  <rect x="380" y="168" width="520" height="486" rx="14" class="carte"/>
+  <text x="404" y="200" class="sur">VM FORGE</text>
+  <text x="404" y="226" class="det">Caddy, TLS interne, connexion unique</text>
+  <rect x="404" y="246" width="230" height="78" rx="10" class="tuile"/>
+  <text x="422" y="276" class="nom">Forgejo</text>
+  <text x="422" y="302" class="det">dépôts, paquets, Actions</text>
+  <rect x="648" y="246" width="230" height="78" rx="10" class="tuile"/>
+  <text x="666" y="276" class="nom">Chat · Open WebUI</text>
+  <text x="666" y="302" class="det">Hibou et Hibou · Code</text>
+  <rect x="404" y="338" width="230" height="78" rx="10" class="tuile"/>
+  <text x="422" y="368" class="nom">OpenCode × N</text>
+  <text x="422" y="394" class="det">un agent par développeur</text>
+  <rect x="648" y="338" width="230" height="78" rx="10" class="tuile"/>
+  <text x="666" y="368" class="nom">Relecteur</text>
+  <text x="666" y="394" class="det">avis sur chaque pull request</text>
+  <rect x="404" y="430" width="230" height="78" rx="10" class="tuile"/>
+  <text x="422" y="460" class="nom">Site de documentation</text>
+  <text x="422" y="486" class="det">publié par la CI</text>
+  <rect x="648" y="430" width="230" height="78" rx="10" class="tuile"/>
+  <text x="666" y="460" class="nom">Supervision</text>
+  <text x="666" y="486" class="det">Grafana, alertes</text>
+  <text x="404" y="546" class="det">Accueil, DNS et heure, miroir pip, npm, git et images,</text>
+  <text x="404" y="568" class="det">évaluation hebdomadaire, sauvegarde nocturne,</text>
+  <text x="404" y="590" class="det">Hibou · Infra (lecture seule, rapport du matin)</text>
+  <text x="404" y="630" class="mono">hibou installer forge</text>
+
+  <rect x="960" y="168" width="248" height="228" rx="14" class="carte"/>
+  <text x="982" y="200" class="sur">VM DOC · GPU</text>
+  <text x="982" y="232" class="nom">llama.cpp, llama-swap</text>
+  <text x="982" y="262" class="det">rédaction et vision</text>
+  <text x="982" y="284" class="det">recherche (embeddings)</text>
+  <text x="982" y="306" class="det">images (option)</text>
+  <text x="982" y="372" class="mono">file de priorité</text>
+
+  <rect x="960" y="426" width="248" height="228" rx="14" class="carte"/>
+  <text x="982" y="458" class="sur">VM DEV · GPU</text>
+  <text x="982" y="490" class="nom">llama.cpp, llama-swap</text>
+  <text x="982" y="520" class="det">agent de code</text>
+  <text x="982" y="542" class="det">relecture des PR</text>
+  <text x="982" y="564" class="det">autocomplétion (FIM)</text>
+  <text x="982" y="630" class="mono">file de priorité</text>
+
+  <path d="M900 282 H956" class="trait" marker-start="url(#fleche)"/>
+  <path d="M900 540 H956" class="trait" marker-start="url(#fleche)"/>
+  <path d="M1084 396 V422" class="trait" marker-start="url(#fleche)"/>
+</svg>

@@ -2655,6 +2655,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
 - Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.
 
+### N157 — Mise à jour programmée : le bandeau annonçait l’heure en UTC
+
+- Constat : programmée pour 22 h 00 depuis la page, la mise à jour était annoncée « le 24/12 à 21 h 00 » dans le chat.
+- Cause : le message était daté sur forge, dont l’horloge est en UTC ; la personne voit l’heure de son navigateur.
+- Correction : la page envoie l’heure telle que la personne l’a choisie (jj/mm/aaaa hh:mm, format vérifié) ; sans elle, l’heure est écrite en UTC, marquée comme telle.
+- Preuve : au banc, mise à jour programmée à 22:43 : bandeau « le 23/12/2026 22:43 », demande gardée dans la file jusqu’à l’heure, puis partie et exécutée par l’hôte.
+
 ### N156 — Complétion : le 3B partout de 32 à 96 Go, alors que le 7B est meilleur
 
 - Constat : sur 100 exemples réels (5 langages, une ligne masquée), le 7B trouve 34 lignes justes contre 26 pour le 3B ; les paliers dev 32 à 96 Go servaient le 3B.

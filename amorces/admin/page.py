@@ -120,6 +120,9 @@ def deposer1(qui, action, params, k=0):
 def prendre(roles=None):
     """Plus ancienne demande en attente pour cet hôte → stdout (JSON), retirée de la file (son mot de passe ne reste pas
     sur forge). roles : VM présentes sur l'hôte qui tire (« forge,doc ») ; absent : toutes (hôte d'avant la 0.22.0)."""
+    # #82 : l'hôte est passé (même sans rien prendre) : la page sait que les demandes seront traitées.
+    with open(os.path.join(D, "hote-vu"), "w") as f:
+        f.write(str(int(time.time())))
     for n in sorted(os.listdir(os.path.join(D, "file"))):
         p = os.path.join(D, "file", n)
         t = open(p).read()
@@ -183,7 +186,9 @@ SECTIONS = [
      ["comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer"]),
     ("serveurs", "Serveurs", "Mises à jour, composants et secrets.", ["mettre-a-jour", "composants", "renouveler-secrets"]),
     ("controles", "Contrôles", "Vérifier que tout va bien.", ["diagnostic", "essai", "bench"]),
-    ("annonces", "Annonces", "Prévenir l'équipe avant une intervention.", ["maintenance-annoncer", "maintenance-retirer"]),
+    # #82 : « Maintenance » (et non « Annonces ») : le bandeau de maintenance du chat, plus une notification à l'équipe.
+    ("annonces", "Maintenance", "Afficher le bandeau de maintenance dans le chat et prévenir l'équipe, puis le retirer.",
+     ["maintenance-annoncer", "maintenance-retirer"]),
     ("nuit", "Nuit", "Changements préparés par Hibou de nuit : relis la différence, puis applique ou refuse.",
      ["nuit-appliquer", "nuit-refuser", "nuit-annuler", "nuit-arreter", "nuit-reprendre"]),
 ]
@@ -263,7 +268,7 @@ def cartes_nuit():
     return "".join(out)
 BOUTONS = {"comptes-ajouter": "Ajouter", "comptes-importer": "Importer", "comptes-equipes": "Changer", "comptes-priorite": "Changer",
            "comptes-nouvelle-cle": "Nouvelle clé", "composants": "Appliquer", "comptes-retirer": "Retirer", "renouveler-secrets": "Renouveler", "mettre-a-jour": "Mettre à jour",
-           "diagnostic": "Lancer", "essai": "Lancer", "bench": "Lancer", "maintenance-retirer": "Retirer l'annonce", "maintenance-annoncer": "Annoncer"}
+           "diagnostic": "Lancer", "essai": "Lancer", "bench": "Lancer", "maintenance-retirer": "Retirer le bandeau", "maintenance-annoncer": "Afficher le bandeau"}
 SENSIBLES = {"comptes-retirer", "renouveler-secrets", "mettre-a-jour"}
 HIBOU_SVG = ('<svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><path d="M32 6c-12 0-22 9-22 22v18c0 7 6 12 13 12h18'
              'c7 0 13-5 13-12V28C54 15 44 6 32 6z" fill="#F2B544"/><circle cx="23" cy="28" r="8" fill="#0E1424"/><circle cx="41" cy="28" '
@@ -325,14 +330,14 @@ th{{text-align:left;color:var(--doux);font-weight:500;padding:6px 8px;border-bot
 td code{{font-size:13px}} td button{{font:inherit;font-size:13px;background:none;border:1px solid var(--bord);color:var(--texte);border-radius:6px;padding:2px 10px;cursor:pointer;margin-right:6px}}
 td a{{color:var(--ambre)}}
 .grille.large{{grid-template-columns:1fr}} .carte.nuit pre{{margin:0}} .boutons{{display:flex;gap:10px}} .boutons form{{margin:0}}
-.carte.nuit .par{{margin:0;color:var(--doux);font-size:13px}} code{{font-size:12px}}
+.carte.nuit .par{{margin:0;color:var(--doux);font-size:13px}} .alerte{{margin:0 0 12px;padding:10px 14px;border-radius:10px;border:1px solid #b8860b;background:rgba(242,177,64,.12)}} code{{font-size:12px}}
 @media (max-width:600px){{.barre,nav,main{{padding-left:16px;padding-right:16px}} .quand{{min-width:0}} .barre .qui span{{display:none}}}}
 </style></head><body>
 <div class="barre">{HIBOU_SVG}<h1>Administration</h1><div class="qui"><span>Connecté : </span><b>{html.escape(qui)}</b></div></div>
 <nav role="tablist">{onglets}</nav>
 <main>{sections}
 <section data-id="demandes" class="volet" hidden><header><h2>Demandes</h2><p>Exécutées par l'hôte Proxmox, dans l'ordre ; le compte rendu s'ouvre d'un clic.</p></header>
-<div id="h" class="liste"></div></section>
+<p id="hote" class="alerte" hidden></p><div id="h" class="liste"></div></section>
 <p class="pied">Chaque demande est signée, vérifiée par l'hôte (liste fermée d'actions) et journalisée.</p></main>
 <script>
 const h = document.getElementById('h'), ouverts = new Set();
@@ -364,6 +369,17 @@ async function rafraichir() {{
     h.append(det);
   }}
   document.getElementById('nb').textContent = actives || '';
+  // #82 : une demande « en attente » ne part que si l'hôte Proxmox passe la chercher ; sinon, on dit quoi faire.
+  const ho = document.getElementById('hote');
+  try {{
+    const e = await (await fetch('hote', {{headers: {{'X-Hibou-Admin': '1'}}}})).json();
+    const absent = !e.vu || e.maintenant - e.vu > 180;
+    const attend = l.some(d => d.statut === 'en attente' && d.t && e.maintenant - d.t > 60);
+    ho.hidden = !(absent && attend);
+    ho.textContent = !e.vu
+      ? "Les demandes restent en attente : aucun hôte Proxmox ne vient les chercher. Sur l'hôte Proxmox (une fois par hôte), lance : hibou admin-web activer"
+      : "Les demandes restent en attente : l'hôte Proxmox n'est pas passé depuis " + Math.round((e.maintenant - e.vu) / 60) + " min (éteint, ou service hibou-admin arrêté). Sur l'hôte : hibou admin-web activer";
+  }} catch (_) {{ ho.hidden = true; }}
 }}
 document.querySelectorAll('form').forEach(f => f.addEventListener('submit', async ev => {{
   ev.preventDefault(); const p = {{}};
@@ -435,6 +451,12 @@ class R(http.server.BaseHTTPRequestHandler):
                 return self.envoyer(404, {"erreur": "personne inconnue"})
             journal(self.qui(), "admin clé affichée", nom)   # qui a vu la clé de qui ; jamais la clé
             return self.envoyer(200, {"nom": nom, "cle": c[nom][1]})
+        if p.endswith("/hote"):   # dernier passage de l'hôte qui exécute les demandes (#82)
+            try:
+                vu = int(open(os.path.join(D, "hote-vu")).read())
+            except (OSError, ValueError):
+                vu = 0
+            return self.envoyer(200, {"vu": vu, "maintenant": int(time.time())})
         if p.endswith("/etat"):
             if self.headers.get("X-Hibou-Admin") != "1":
                 return self.envoyer(403, {"erreur": "en-tête manquant"})

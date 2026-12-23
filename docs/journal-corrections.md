@@ -2626,3 +2626,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : les scripts s’appellent désormais `hibou-code-lanceur.ps1` et `hibou-remote-lanceur.ps1` ; seuls les lanceurs `.cmd` (qui contournent la stratégie pour ce seul script) répondent à `hibou-code` et `hibou-remote`. L’installateur retire les anciens `.ps1`. La stratégie d’exécution de la personne n’est pas modifiée.
 - Contournement : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou lancer `hibou-code.cmd`.
 - Preuve : à confirmer sur un poste Windows (pas de Windows sur le banc).
+
+### N141 — Page d’administration : demandes « en attente » sans explication, « Annonces » mal compris (#82)
+
+- Constat : une action (par exemple l’essai) reste « en attente » sans dire pourquoi ; l’onglet « Annonces » ne laissait pas deviner qu’il pose le bandeau de maintenance du chat.
+- Cause : la page dépose la demande, l’hôte Proxmox vient la chercher ; sans `hibou admin-web activer` sur l’hôte, ou hôte éteint, rien ne la prend et la page ne le savait pas.
+- Correction : l’hôte note chacun de ses passages ; si une demande attend depuis plus d’une minute et que l’hôte n’est pas passé depuis 3 minutes (ou jamais), l’onglet Demandes affiche la raison et la commande à lancer. « Annonces » devient « Maintenance » : « Afficher le bandeau de maintenance », « Retirer le bandeau ».
+- Preuve : service de l’hôte arrêté, demande de diagnostic déposée : l’avertissement s’affiche (« l’hôte Proxmox n’est pas passé depuis 5 min ») ; service relancé : la demande est prise.

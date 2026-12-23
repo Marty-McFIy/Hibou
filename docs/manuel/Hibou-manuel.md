@@ -381,7 +381,7 @@ administrateurs (groupe `Owners` de Forgejo) ; un autre compte voit « Accès r�
 | Mettre à jour | forge, doc, dev ou tout, avec instantané et retour automatique |
 | Diagnostic, essai | `hibou diagnostic`, `hibou essai` |
 | Renouveler les secrets | `hibou renouveler-secrets` |
-| Maintenance | annoncer ou retirer la bannière du chat |
+| Maintenance | afficher ou retirer le bandeau de maintenance du chat, avec une notification à l’équipe |
 
 La page ne touche jamais l’hôte. Elle signe chaque demande avec une clé gardée sur forge et la pose dans une file ; l’hôte
 vient la chercher toutes les 5 secondes, vérifie la signature, l’âge (15 minutes au plus, 6 h pour une mise à jour) et la liste fermée des actions, lance
@@ -393,6 +393,9 @@ chaque demande et son résultat vont au journal d’audit.
 ```bash
 ./hibou admin-web activer       # « ./hibou admin-web desactiver » détache la page et efface la phrase
 ```
+
+Tant que ce n’est pas fait, les demandes restent « en attente » : la page le dit dans l’onglet Demandes, avec la commande à
+lancer. Elle le dit aussi quand l’hôte n’est pas passé depuis plus de 3 minutes (hôte éteint, service `hibou-admin` arrêté).
 
 **Plusieurs hôtes.** Quand forge, doc et dev sont sur des hôtes Proxmox différents, chaque hôte ne prend que ce qui le
 concerne : la mise à jour de la VM qu’il porte, et, pour l’hôte de forge, toutes les autres actions. « Mettre à jour tout »

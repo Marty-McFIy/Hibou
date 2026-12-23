@@ -24,8 +24,8 @@ ACTIONS = {
     "essai": ("Essai de bout en bout", {}, {}),
     "bench": ("Banc d'essai des performances", {}, {"confirmer": r"oui"}),
     "renouveler-secrets": ("Renouveler les secrets", {}, {}),
-    "maintenance-annoncer": ("Annoncer une maintenance", {"message": r"[^\n\x00]{1,300}"}, {}),
-    "maintenance-retirer": ("Retirer l'annonce", {}, {}),
+    "maintenance-annoncer": ("Afficher le bandeau de maintenance", {"message": r"[^\n\x00]{1,300}"}, {}),
+    "maintenance-retirer": ("Retirer le bandeau", {}, {}),
     # 0.24.0 (#70) : changements préparés par Hibou de nuit, appliqués ou refusés en un clic, le matin.
     "nuit-appliquer": ("Appliquer un changement préparé", {"id": r"[0-9]{8}-[0-9]{1,4}"}, {}),
     "nuit-refuser": ("Refuser un changement préparé", {"id": r"[0-9]{8}-[0-9]{1,4}"}, {}),

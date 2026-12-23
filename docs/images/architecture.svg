@@ -1,30 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="titre desc">
+<svg class="archi" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="titre desc">
   <title id="titre">Architecture de Hibou</title>
   <desc id="desc">Une machine connectée prépare un bundle signé ; dans le réseau isolé, la VM forge sert les applications et interroge les VM doc et dev, qui portent les cartes graphiques.</desc>
   <defs>
-    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-      <path d="M0,1 L10,5 L0,9 z" fill="#F2B544"/>
+    <marker id="fleche" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#4A5468"/>
     </marker>
-    <marker id="fp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-      <path d="M0,1 L10,5 L0,9 z" fill="#8A93A6"/>
-    </marker>
-    <linearGradient id="fond" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#131A29"/><stop offset="1" stop-color="#0F1420"/>
-    </linearGradient>
     <style>
-      text { font-family: Inter, 'Segoe UI', Roboto, sans-serif; fill: #E9E4D8; }
-      .t1 { font: 600 26px Fraunces, Georgia, serif; fill: #E9E4D8; }
-      .sur { font-size: 12px; font-weight: 600; letter-spacing: .12em; fill: #F2B544; }
-      .nom { font-size: 16px; font-weight: 600; }
-      .det { font-size: 13px; fill: #8A93A6; }
-      .mono { font: 500 13px 'JetBrains Mono', Consolas, monospace; fill: #F2B544; }
-      .carte { fill: #171E2D; stroke: #2F3B52; }
-      .tuile { fill: #1F2839; }
+      .archi text { font-family: Inter, system-ui, sans-serif; fill: #0F1420; }
+      .archi .titre { font: 600 26px Fraunces, Georgia, serif; }
+      .archi .sur { font-size: 12px; font-weight: 600; letter-spacing: .12em; fill: #4A5468; }
+      .archi .nom { font-size: 16px; font-weight: 600; }
+      .archi .det { font-size: 13px; fill: #4A5468; }
+      .archi .mono { font: 500 13px "JetBrains Mono", ui-monospace, monospace; }
+      .archi .carte { fill: #F2EEE4; stroke: #C9C3B4; }
+      .archi .tuile { fill: #FBF8F1; }
+      .archi .trait { fill: none; stroke: #4A5468; stroke-width: 2; marker-end: url(#fleche); }
     </style>
   </defs>
 
-  <rect width="1280" height="720" rx="20" fill="url(#fond)"/>
-  <text x="48" y="62" class="t1">Hibou, deux IA locales en réseau isolé</text>
+  <rect width="1280" height="720" rx="20" fill="#E9E4D8"/>
+  <text x="48" y="62" class="titre">Hibou, deux IA locales en réseau isolé</text>
   <text x="48" y="90" class="det">Tout entre par un bundle signé. Rien ne sort.</text>
 
   <rect x="48" y="130" width="240" height="140" rx="14" class="carte"/>
@@ -33,17 +28,17 @@
   <text x="70" y="220" class="det">paquets, images, modèles,</text>
   <text x="70" y="240" class="det">miroir pip et npm</text>
 
-  <rect x="48" y="320" width="240" height="140" rx="14" fill="#2B2618" stroke="#F2B544"/>
-  <text x="70" y="350" class="sur">BUNDLE SIGNÉ</text>
+  <rect x="48" y="320" width="240" height="140" rx="14" fill="#FBF8F1" stroke="#8A5F0A"/>
+  <text x="70" y="350" class="sur" style="fill:#7A4F00">BUNDLE SIGNÉ</text>
   <text x="70" y="380" class="nom">sur disque</text>
   <text x="70" y="406" class="det">SHA-256, versions figées,</text>
   <text x="70" y="426" class="det">ed25519 + ML-DSA-87,</text>
   <text x="70" y="446" class="det">secrets chiffrés</text>
-  <path d="M168 270 V316" stroke="#F2B544" stroke-width="2" marker-end="url(#f)"/>
-  <path d="M288 390 H350" stroke="#F2B544" stroke-width="2" marker-end="url(#f)"/>
+  <path d="M168 270 V316" class="trait"/>
+  <path d="M288 390 H350" class="trait"/>
 
-  <rect x="356" y="118" width="876" height="560" rx="18" fill="none" stroke="#2F3B52" stroke-dasharray="6 6"/>
-  <text x="380" y="148" class="sur" style="fill:#8A93A6">RÉSEAU ISOLÉ · AUCUNE SORTIE · PROXMOX VE</text>
+  <rect x="356" y="118" width="876" height="560" rx="18" fill="none" stroke="#787262" stroke-dasharray="6 6"/>
+  <text x="380" y="148" class="sur">RÉSEAU ISOLÉ · AUCUNE SORTIE · PROXMOX VE</text>
 
   <rect x="380" y="168" width="520" height="486" rx="14" class="carte"/>
   <text x="404" y="200" class="sur">VM FORGE</text>
@@ -87,7 +82,7 @@
   <text x="982" y="564" class="det">autocomplétion (FIM)</text>
   <text x="982" y="630" class="mono">file de priorité</text>
 
-  <path d="M900 282 H956" stroke="#F2B544" stroke-width="2" marker-end="url(#f)" marker-start="url(#f)"/>
-  <path d="M900 540 H956" stroke="#F2B544" stroke-width="2" marker-end="url(#f)" marker-start="url(#f)"/>
-  <path d="M1084 396 V422" stroke="#8A93A6" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#fp)" marker-start="url(#fp)"/>
+  <path d="M900 282 H956" class="trait" marker-start="url(#fleche)"/>
+  <path d="M900 540 H956" class="trait" marker-start="url(#fleche)"/>
+  <path d="M1084 396 V422" class="trait" marker-start="url(#fleche)"/>
 </svg>

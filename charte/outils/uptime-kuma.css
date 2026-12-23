@@ -1,0 +1,179 @@
+/* Hibou : Uptime Kuma 2, généré depuis tokens.json. */
+@font-face { font-family: "Fraunces"; src: url("fonts/Fraunces-variable.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("fonts/Inter-variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+
+:root {
+  --espace-1:4px;
+  --espace-2:8px;
+  --espace-3:12px;
+  --espace-4:16px;
+  --espace-5:24px;
+  --espace-6:32px;
+  --espace-7:48px;
+  --espace-8:64px;
+  --rayon-sm:6px;
+  --rayon-md:8px;
+  --rayon-lg:14px;
+  --rayon-xl:22px;
+  --rayon-pilule:999px;
+  --duree-instant:90ms;
+  --duree-rapide:160ms;
+  --duree-posee:280ms;
+  --duree-lente:480ms;
+  --duree-veille:4200ms;
+  --courbe-sortie:cubic-bezier(0.2, 0.8, 0.2, 1);
+  --courbe-entree:cubic-bezier(0.5, 0, 0.9, 0.3);
+  --courbe-ressort:cubic-bezier(0.34, 1.45, 0.64, 1);
+  --courbe-veille:cubic-bezier(0.45, 0, 0.55, 1);
+  --font-titre:Fraunces, Georgia, serif;
+  --font-texte:Inter, system-ui, sans-serif;
+  --font-code:"JetBrains Mono", ui-monospace, monospace;
+}
+:root:has(body.dark) {
+  color-scheme: dark;
+  --nuit: #0F1420;
+  --ardoise: #2F3B52;
+  --ambre: #F2B544;
+  --brume: #E9E4D8;
+  --pierre: #8A93A6;
+  --fond: #0F1420;
+  --fond-creux: #0A0E17;
+  --surface: #171E2D;
+  --surface-haute: #1F2839;
+  --filet: #2F3B52;
+  --filet-fort: #6A7893;
+  --texte: #E9E4D8;
+  --texte-doux: #8A93A6;
+  --accent: #F2B544;
+  --sur-accent: #0F1420;
+  --accent-fonce: #B9821F;
+  --accent-texte: #F2B544;
+  --accent-doux: #2B2618;
+  --succes: #5CC8B8;
+  --succes-doux: #12312E;
+  --danger: #F0876B;
+  --danger-doux: #3A1E18;
+  --serie-1: #54A3E9;
+  --serie-2: #AD5890;
+  --serie-3: #7D8927;
+  --logo-bec: #2F3B52;
+  --anneau: #F2B544;
+  --relief-1: inset 0 1px 0 rgba(233,228,216,0.07), 0 1px 2px rgba(0,0,0,0.5);
+  --relief-2: inset 0 1px 0 rgba(233,228,216,0.08), 0 2px 4px rgba(0,0,0,0.45), 0 8px 20px rgba(0,0,0,0.4);
+  --relief-3: inset 0 1px 0 rgba(233,228,216,0.1), 0 4px 8px rgba(0,0,0,0.45), 0 24px 48px rgba(0,0,0,0.55);
+  --creux: inset 0 2px 4px rgba(0,0,0,0.6), inset 0 -1px 0 rgba(233,228,216,0.05);
+  --relief-accent: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 0 #b9821f, 0 6px 14px rgba(0,0,0,0.4);
+  --lueur: 0 0 0 1px #b9821f;
+  --anneau-focus: 0 0 0 2px #0f1420, 0 0 0 4px #f2b544;
+  --logo: url("symbole-sur-nuit.svg");
+  --fleche: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238A93A6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m2 5 6 6 6-6'/></svg>");
+}
+:root:not(:has(body.dark)) {
+  color-scheme: light;
+  --nuit: #0F1420;
+  --ardoise: #2F3B52;
+  --ambre: #F2B544;
+  --brume: #E9E4D8;
+  --pierre: #8A93A6;
+  --fond: #E9E4D8;
+  --fond-creux: #DCD6C7;
+  --surface: #F2EEE4;
+  --surface-haute: #FBF8F1;
+  --filet: #C9C3B4;
+  --filet-fort: #787262;
+  --texte: #0F1420;
+  --texte-doux: #4A5468;
+  --accent: #F2B544;
+  --sur-accent: #0F1420;
+  --accent-fonce: #8A5F0A;
+  --accent-texte: #7A4F00;
+  --accent-doux: #F1E0B4;
+  --succes: #0B5F54;
+  --succes-doux: #CFE6DC;
+  --danger: #9E2D17;
+  --danger-doux: #F3D5C9;
+  --serie-1: #155097;
+  --serie-2: #A0628F;
+  --serie-3: #688A35;
+  --logo-bec: #F2B544;
+  --anneau: #0F1420;
+  --relief-1: inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 2px rgba(15,20,32,0.18);
+  --relief-2: inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 4px rgba(15,20,32,0.12), 0 8px 20px rgba(15,20,32,0.14);
+  --relief-3: inset 0 1px 0 rgba(255,255,255,0.95), 0 4px 8px rgba(15,20,32,0.12), 0 24px 48px rgba(15,20,32,0.2);
+  --creux: inset 0 2px 4px rgba(15,20,32,0.16), inset 0 -1px 0 rgba(255,255,255,0.7);
+  --relief-accent: inset 0 1px 0 rgba(255,255,255,0.55), 0 2px 0 #8a5f0a, 0 6px 14px rgba(15,20,32,0.2);
+  --lueur: 0 0 0 1px #8a5f0a;
+  --anneau-focus: 0 0 0 2px #e9e4d8, 0 0 0 4px #0f1420;
+  --logo: url("symbole-sur-brume.svg");
+  --fleche: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%234A5468' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m2 5 6 6 6-6'/></svg>");
+}
+/* Relevés dessinés sur un canevas : lit ces variables. */
+:root:root:root { --bs-primary: var(--succes); --bs-danger: var(--danger); --bs-warning: var(--serie-3); --maintenance: var(--serie-1); }
+:root:root:root :is(.wrap, .hp-bar-big) { --beat-empty-color: var(--filet-fort); }
+:root:root:root :is(body, #app, .dark, .light) { background: var(--fond); color: var(--texte); font-family: var(--font-texte); }
+:root:root:root :is(h1, h2, h3, h4, h5, header .title) { font-family: var(--font-titre); font-weight: 500; }
+:root:root:root :is(code, pre, .code-editor, .css-editor) { font-family: var(--font-code); }
+:root:root:root :is(a:not(.btn), header .title, .nav-link, .table, .list-group-item, .form-label, .page-link) { color: var(--texte); }
+:root:root:root :is(.url a, .form-text a, p a, .go-back) { color: var(--accent-texte) !important; }
+:root:root:root :is(.form-text, .text-muted, .word, .timespan, .monitor-id, .text-secondary, .frontend-version, .shadow-box p.col-4) { color: var(--texte-doux) !important; }
+:root:root:root code { color: var(--texte); }
+/* Bandeau à plat ; la page ouverte porte une tranche d'ambre. */
+:root:root:root header { background: var(--surface); border-bottom: 1px solid var(--filet) !important; }
+:root:root:root header object { display: none; }
+:root:root:root header .title::before { content: ""; display: inline-block; width: 32px; height: 32px; margin: 0 12px; background: var(--logo) center / contain no-repeat; vertical-align: middle; }
+:root:root:root .nav-link:is(:hover, .dropdown-profile-pic *) { background: var(--surface-haute); color: var(--texte); }
+:root:root:root .nav-link.active { background: var(--surface-haute); color: var(--texte); box-shadow: inset 0 -2px var(--accent-texte); }
+:root:root:root .bottom-nav { background: var(--surface); border-top: 1px solid var(--filet); }
+:root:root:root .bottom-nav a.active { color: var(--texte); }
+:root:root:root .profile-pic { background: var(--texte) !important; color: var(--fond) !important; }
+/* Cartes à plat ; menus et fenêtres en relief. */
+:root:root:root :is(.shadow-box:not(.alert), .list-group-item, .sidebar) { background: var(--surface); border: 1px solid var(--filet); box-shadow: none; }
+:root:root:root .shadow-box .shadow-box { background: none; border-color: transparent; }
+:root:root:root :is(.list-header, .settings-content-header) { background: var(--surface) !important; border-bottom: 1px solid var(--filet) !important; }
+:root:root:root :is(.item, .menu-item, .tags-list-row, .tag-monitors-list-row):hover { background: var(--surface-haute) !important; }
+:root:root:root :is(.monitor-list .item.active, .active > .menu-item, .menu-item.active) { background: var(--surface-haute) !important; border-color: transparent !important; box-shadow: inset 2px 0 var(--accent-texte); }
+:root:root:root :is(.dropdown-menu, .filter-dropdown-menu, .modal-content, .multiselect__content-wrapper, .tooltip-content) { background: var(--surface-haute) !important; color: var(--texte); border-color: var(--filet); box-shadow: var(--relief-3); }
+:root:root:root :is(.modal-header, .modal-footer, hr, td, th, tr) { border-color: var(--filet) !important; }
+:root:root:root :is(hr, .dropdown-divider) { background-color: var(--filet); opacity: 1; }
+:root:root:root .dropdown-item { color: var(--texte); }
+:root:root:root :is(.dropdown-item:hover, .dropdown-item:focus, .dropdown-item.active, .multiselect__option--highlight, .multiselect__option--selected) { background: var(--surface) !important; color: var(--texte) !important; }
+:root:root:root .multiselect__option--highlight::after { background: none !important; color: var(--texte-doux) !important; }
+:root:root:root .multiselect__tag { background: var(--surface-haute) !important; color: var(--texte); }
+:root:root:root .fixed-bottom-bar { background: var(--surface); border-top: 1px solid var(--filet); }
+/* Champs enfoncés. */
+:root:root:root :is(.form-control, .form-select, .form-check-input, .multiselect__tags, .multiselect__input, .multiselect__single, .input-group-text, .code-editor, .css-editor) { background-color: var(--fond-creux); color: var(--texte); border-color: var(--filet-fort); }
+:root:root:root :is(.multiselect__input, .multiselect__single) { border-color: transparent; }
+:root:root:root :not(.form-floating) > .form-control::placeholder { color: var(--texte-doux); opacity: 1; }
+:root:root:root .form-select { background-image: var(--fleche); }
+:root:root:root :is(.form-control, .form-select, .form-check-input):focus { border-color: var(--accent-fonce); box-shadow: var(--anneau-focus); }
+:root:root:root .form-check-input:checked { background-color: var(--accent-fonce); border-color: var(--accent-fonce); }
+/* Ambre : l'action principale de l'écran seulement (ajouter une sonde, sinon enregistrer) ; les autres boutons sont neutres. */
+:root:root:root :is(.btn-primary, .btn-normal, .btn-dark, .btn-info, .btn-secondary, .btn-success, .btn-light, .btn-warning, .btn-outline-primary, .btn-outline-normal, .btn-outline-secondary, .btn-outline-warning, .btn-outline-danger, .btn-danger, .filter-dropdown-status) { background: var(--surface-haute); color: var(--texte); border: 1px solid var(--filet-fort); }
+:root:root:root :is(.btn-danger, .btn-outline-danger, .text-danger) { color: var(--danger) !important; }
+:root:root:root :is(.btn-primary, .btn-normal, .btn-danger, .btn-outline-normal, .filter-dropdown-status, .btn-outline-primary, .btn-outline-danger, .btn-light):is(:hover, .active) { background: var(--surface); }
+:root:root:root .btn-check:checked + .btn { background: var(--surface); color: var(--texte); border-color: var(--accent-fonce); box-shadow: inset 0 -2px var(--accent-texte); }
+:root:root:root :is([type="submit"], .fixed-bottom-bar .btn, .modal-footer .btn:last-child).btn-primary, :root:not(:has([type="submit"].btn-primary, .fixed-bottom-bar .btn-primary)) .btn-primary[href="/add"] { background: var(--accent); border-color: var(--accent-fonce); color: var(--sur-accent); }
+:root:root:root .btn-group .btn { border-color: var(--filet); }
+:root:root:root :is(.btn, a, .nav-link):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
+/* États : pastille pleine, toujours avec un mot ou un pourcentage. */
+:root:root:root .badge { color: var(--fond) !important; }
+:root:root:root .badge.status-pill:is(.running, .paused), .badge.simple-status { background: none !important; color: var(--texte) !important; border-color: var(--filet-fort); }
+:root:root:root .badge.bg-primary { background: var(--succes) !important; }
+:root:root:root .badge.bg-danger { background: var(--danger) !important; }
+:root:root:root .badge.bg-warning { background: var(--serie-3) !important; }
+:root:root:root .badge.bg-maintenance { background: var(--serie-1) !important; }
+:root:root:root .badge.bg-secondary { background: var(--texte-doux) !important; }
+:root:root:root .num { color: var(--texte); }
+:root:root:root :is(.text-primary, .status-up, .overall-status .ok, .link-active) { color: var(--succes) !important; }
+:root:root:root :is(.status-down, .overall-status .danger, .remove) { color: var(--danger) !important; }
+:root:root:root :is(.text-warning, .status-pending, .overall-status .warning) { color: var(--serie-3) !important; }
+:root:root:root :is(.status-maintenance, .text-maintenance) { color: var(--serie-1) !important; }
+:root:root:root .alert { background: var(--surface-haute) !important; color: var(--texte) !important; border-color: var(--filet-fort); }
+:root:root:root .Vue-Toastification__toast { background: var(--surface-haute); color: var(--texte); border: 1px solid var(--filet-fort); box-shadow: var(--relief-3); font-family: var(--font-texte); }
+:root:root:root .Vue-Toastification__toast--error { border-color: var(--danger); }
+:root:root:root .Vue-Toastification__toast--success { border-color: var(--succes); }
+:root:root:root .spinner { color: var(--texte-doux); }
+:root:root:root :is(h5.settings-subheading, h5)::after { border-color: var(--filet) !important; }
+:root:root:root ::-webkit-scrollbar-thumb { background: var(--filet-fort); }
+:root:root:root ::selection { background: var(--accent-doux); color: var(--texte); }

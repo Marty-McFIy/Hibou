@@ -3,14 +3,14 @@
     <source media="(prefers-color-scheme: dark)" srcset="charte/assets/Logos/hibou-symbole-sur-nuit.svg">
     <img src="charte/assets/Logos/hibou-symbole-sur-brume.svg" width="112" alt="">
   </picture>
-  <h1>HIBOU</h1>
+  <h1>Hibou</h1>
   <p><strong>Tes données restent chez toi. Tes IA aussi.</strong></p>
   <p>Deux IA locales, l’une pour la documentation, l’autre pour le code, installées d’un seul script dans un réseau sans Internet.</p>
   <p>
-    <a href="https://github.com/Marty-McFIy/Hibou/releases/latest"><img src="https://img.shields.io/github/v/release/Marty-McFIy/Hibou?label=version&color=F2B544" alt="Dernière version"></a>
+    <a href="https://github.com/Marty-McFIy/Hibou/releases/latest"><img src="https://img.shields.io/github/v/release/Marty-McFIy/Hibou?label=version&labelColor=0F1420&color=2F3B52" alt="Dernière version"></a>
     <a href="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml"><img src="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml/badge.svg" alt="Contrôles"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52" alt="Licence MIT"></a>
-    <img src="https://img.shields.io/badge/r%C3%A9seau-hors%20ligne-8A93A6" alt="Hors ligne">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52?labelColor=0F1420" alt="Licence MIT"></a>
+    <img src="https://img.shields.io/badge/r%C3%A9seau-hors%20ligne-2F3B52?labelColor=0F1420" alt="Hors ligne">
   </p>
   <p>
     <a href="#démarrage-rapide"><b>Démarrage rapide</b></a> ·
@@ -84,7 +84,10 @@ Liste complète, avec l’état de validation de chaque point : [docs/FONCTIONNA
 </details>
 
 <p align="center">
-  <a href="docs/images/architecture.svg"><img src="docs/images/architecture.svg" width="900" alt="Architecture : machine connectée, bundle signé, VM forge, VM doc et VM dev dans un réseau isolé"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-nuit.svg">
+    <img src="docs/images/architecture.svg" width="900" alt="Architecture : machine connectée, bundle signé, VM forge, VM doc et VM dev dans un réseau isolé">
+  </picture>
 </p>
 
 ## Démarrage rapide

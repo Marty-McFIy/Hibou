@@ -1815,7 +1815,7 @@ def notifier(titre, message, lien=""):
     """Notification ntfy ; un échec n’empêche jamais la relecture."""
     try:
         # Titre et lien en paramètres : les en-têtes HTTP n’acceptent pas les accents.
-        q = urllib.parse.urlencode({"title": titre, "tags": "owl", **({"click": lien} if lien else {})})
+        q = urllib.parse.urlencode({"title": titre, **({"click": lien} if lien else {})})
         r = urllib.request.Request(f"{NTFY}?{q}", data=message.encode(), method="POST")
         urllib.request.urlopen(r, timeout=10).read()
     except Exception as x:
@@ -5602,6 +5602,29 @@ installer_forge() {
 		file_server
 	}
 }
+# Charte des outils tiers : feuilles, polices et icônes d’onglet (charte/OUTILS.md).
+(outils) {
+	handle_path /hibou-charte/* {
+		root * /srv/charte/outils
+		file_server
+	}
+	handle /icon.svg {
+		root * /srv/charte/outils
+		rewrite * /favicon.svg
+		file_server
+	}
+	handle /static/images/favicon.ico {
+		root * /srv/charte/outils
+		rewrite * /favicon.png
+		file_server
+	}
+	@pomme path /apple-touch-icon.png /static/images/apple-touch-icon.png
+	handle @pomme {
+		root * /srv/charte/outils
+		rewrite * /apple-touch-icon.png
+		file_server
+	}
+}
 # Portail Chat / Code (0.18.0) : ces sites peuvent s’afficher dans accueil.<domaine>/espace/, et nulle part ailleurs.
 (cadre) {
 	header -X-Frame-Options
@@ -5723,6 +5746,10 @@ docs.$DOMAINE {
 		}
 		forward_auth host.docker.internal:8093 {
 			uri /verifier
+			@reserve status 403
+			handle_response @reserve {
+				error "Cette page est réservée à une équipe. Demande à son responsable de t’y ajouter dans Forgejo." 403
+			}
 		}
 		root * /srv/docs
 		# Alerte → procédure (0.14.0) : alerte sans page déclarée → page qui propose de la rédiger avec Hibou.
@@ -5748,6 +5775,16 @@ etat.$DOMAINE {
 	import hibou
 	route {
 		import sso hibou:owners
+		import outils
+		# Charte : la feuille de l’outil, puis la nôtre. Le nom de la sienne change à chaque version, « index- » reste.
+		@feuille {
+			path_regexp ^/assets/index-[A-Za-z0-9_-]+\.css\$
+			not query origine=1
+		}
+		handle @feuille {
+			header Content-Type text/css
+			respond * "@import url('{path}?origine=1'); @import url('/hibou-charte/uptime-kuma.css');"
+		}
 		reverse_proxy uptime-kuma:3001
 	}
 }
@@ -5764,6 +5801,16 @@ alertes.$DOMAINE {
 			handle_response @refuse {
 				error 403
 			}
+		}
+		import outils
+		# Charte : config.js est lu à chaque ouverture, alors que l’application garde ses propres feuilles en cache.
+		@feuille {
+			path /config.js
+			not query origine=1
+		}
+		handle @feuille {
+			header Content-Type text/javascript
+			respond "self.document ? document.write('<script src=/config.js?origine=1></' + 'script><link rel=stylesheet href=/hibou-charte/ntfy.css>') : importScripts('/config.js?origine=1')"
 		}
 		reverse_proxy ntfy:80
 	}
@@ -5945,11 +5992,9 @@ $(services_opencode)
       OAUTH2_PROXY_WHITELIST_DOMAINS: $DOMAINE,.$DOMAINE
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
       OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
-      OAUTH2_PROXY_CUSTOM_SIGN_IN_LOGO: /etc/hibou/logo.svg
-      OAUTH2_PROXY_BANNER: "Hibou"
-      OAUTH2_PROXY_FOOTER: "-"
+      OAUTH2_PROXY_CUSTOM_TEMPLATES_DIR: /etc/hibou/connexion   # page d’erreur de la charte (page_erreur) ; pas d’écran de connexion, voir ci-dessus
       SSL_CERT_FILE: /etc/hibou/ca-bundle.crt
-    volumes: ["/srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro", "/srv/hibou/charte/commun/logos/symbole-sur-nuit.svg:/etc/hibou/logo.svg:ro"]
+    volumes: ["/srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro", "/srv/hibou/charte/connexion:/etc/hibou/connexion:ro"]
   rendu-schemas:
     image: hibou/docs-builder:actuel
     profiles: [apps]
@@ -6500,6 +6545,8 @@ page_erreur() {  # charte.css (polices, jetons, composants) pour les pages maiso
     cat "$c/components/bundle.css"
   } > /srv/hibou/charte/caddy/charte.css
   cp "$c/opencode/page-web.js" /srv/hibou/charte/caddy/opencode-web.js   # thème de l’agent de code dans le navigateur
+  install -d /srv/hibou/charte/caddy/outils   # feuilles de ntfy et d’Uptime Kuma, avec polices et logos
+  cp -r "$c"/outils/*.css "$c/commun/fonts" "$c"/commun/logos/*.svg "$c/open-webui/static/favicon.png" "$c/open-webui/static/apple-touch-icon.png" /srv/hibou/charte/caddy/outils/
   symbole_charte endormi > /srv/hibou/charte/caddy/symbole-endormi.svg; symbole_charte erreur > /srv/hibou/charte/caddy/symbole-erreur.svg
   rm -f /srv/hibou/charte/caddy/polices.css /srv/hibou/charte/caddy/symbole-sur-nuit.svg   # avant la charte 3
   cat > /srv/hibou/charte/caddy/erreur.html <<'HTML'
@@ -6516,12 +6563,42 @@ main .hb-logo { --taille: 72px; margin-left: -11px; }
 </head>
 <body><main>
 {{$code := print (placeholder "http.error.status_code")}}{{if eq $code "403"}}{{include "/symbole-erreur.svg"}}<h1 class="t-titre" style="margin: var(--espace-5) 0 0">Accès réservé</h1>
-<p class="t-corps">Ton compte n’est pas dans un groupe autorisé pour <code class="hb-code">{{.Host}}</code>. Demande l’accès à l’administrateur de Hibou.</p>{{else}}{{include "/symbole-endormi.svg"}}<h1 class="t-titre" style="margin: var(--espace-5) 0 0">Ce service ne répond pas</h1>
+<p class="t-corps">{{with placeholder "http.error.message"}}{{.}}{{else}}Ton compte n’est pas dans un groupe autorisé pour <code class="hb-code">{{.Host}}</code>. Demande l’accès à l’administrateur de Hibou.{{end}}</p>{{else}}{{include "/symbole-endormi.svg"}}<h1 class="t-titre" style="margin: var(--espace-5) 0 0">Ce service ne répond pas</h1>
 <p class="t-corps">Il démarre peut-être encore. Réessaie dans une minute ; sinon, regarde https://supervision.</p>
 <p class="t-legende" style="color: var(--texte-doux)">Erreur {{$code}} sur {{.Host}}</p>{{end}}
 </main></body>
 </html>
 HTML
+  # Connexion refusée ou expirée : même page, dans le format d’oauth2-proxy. Elle porte la charte, car /oauth2/ part vers lui sur tous les sites.
+  install -d /srv/hibou/charte/connexion
+  {
+    cat <<'HTML'
+{{define "error.html"}}<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hibou · connexion</title>
+<style>
+HTML
+    cat /srv/hibou/charte/caddy/charte.css
+    cat <<'HTML'
+main { max-width: 40rem; margin: 0 auto; padding: 18vh var(--espace-5) var(--espace-8); }
+main .hb-logo { --taille: 72px; margin-left: -11px; }
+</style>
+</head>
+<body><main>
+HTML
+    symbole_charte erreur
+    cat <<'HTML'
+<h1 class="t-titre" style="margin: var(--espace-5) 0 0">{{if eq .StatusCode 403}}Accès réservé{{else}}Connexion interrompue{{end}}</h1>
+<p class="t-corps">{{if eq .StatusCode 403}}Ton compte n’est pas dans un groupe autorisé, ou la page de connexion est restée ouverte trop longtemps. Réessaie ; sinon, demande l’accès à l’administrateur de Hibou.{{else}}Hibou n’a pas pu vérifier ton compte auprès de la forge. Réessaie dans une minute ; sinon, préviens l’administrateur de Hibou.{{end}}</p>
+<form method="GET" action="{{.ProxyPrefix}}/sign_in"><input type="hidden" name="rd" value="{{.Redirect}}"><button class="hb-bouton hb-bouton--principal" type="submit">Se connecter</button></form>
+<p class="t-legende" style="color: var(--texte-doux)">Erreur {{.StatusCode}}{{if .RequestID}} · demande <code class="hb-code">{{.RequestID}}</code>{{end}}{{if .Message}}<br>{{.Message}}{{end}}</p>
+</main></body>
+</html>{{end}}
+HTML
+  } > /srv/hibou/charte/connexion/error.html
+  chmod -R a+rX /srv/hibou/charte/connexion
 }
 
 # Évaluation : copie locale de l’outil, minuterie hebdomadaire, tableau Grafana et alertes.
@@ -8060,7 +8137,8 @@ amorce_postes() {  # $1 dossier /postes de la page d’accueil
 & {
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-Write-Host 'Hibou - Tes donnees restent chez toi. Tes IA aussi.' -ForegroundColor Yellow
+$e = [char]27; $pierre = "$e[38;2;138;147;166m"; $fin = "$e[0m"   # couleurs de la charte
+Write-Host "${pierre}Hibou - Tes donnees restent chez toi. Tes IA aussi.$fin"
 $t = Join-Path $env:TEMP ('hibou-poste-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $t | Out-Null
 # 1. Certificat de Hibou : empreinte affichee, a comparer avec la page d'accueil (rubrique Certificat de Hibou)
 $ca = Join-Path $t 'hibou-ca.crt'
@@ -8246,8 +8324,7 @@ class R(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/verifier"):
             if permis(carte(), self.headers.get("X-Forwarded-Uri", "/"), equipes):
                 return self.envoyer(200, "")
-            return self.envoyer(403, "<!doctype html><meta charset=utf-8><title>Page réservée</title>"
-                                     "<p style='font-family:sans-serif'>Cette page est réservée à une équipe. Demande à son responsable de t’y ajouter dans Forgejo.</p>")
+            return self.envoyer(403, "")   # Caddy affiche la page « Accès réservé » de la charte
         if self.path.startswith("/index"):
             try:
                 index = json.load(open(os.path.join(SITE, "search", "search_index.json"), encoding="utf-8"))
@@ -8846,19 +8923,20 @@ function Test-Cle($k) {
     return "injoignable ($($_.Exception.Message))"
   }
 }
+$e = [char]27; $danger = "$e[38;2;240;135;107m"; $succes = "$e[38;2;92;200;184m"; $fin = "$e[0m"   # couleurs de la charte
 $etat = Test-Cle $cle
 while ($etat -ne 'ok') {
   switch -Wildcard ($etat) {
-    'vide' { Write-Host "Aucune cle dans opencode.json : retelecharge le ZIP de ton depot poste-opencode." -ForegroundColor Yellow }
-    'refusee' { Write-Host "Cle refusee par le serveur dev (401). Elle est neuve ou renouvelee depuis la derniere mise a jour du serveur dev :" -ForegroundColor Yellow
-                Write-Host "un administrateur fait 'Mettre a jour' > dev dans la page d'administration, puis tu relances cet installateur." -ForegroundColor Yellow }
-    'injoignable*' { Write-Host "Serveur dev injoignable : $url ($etat). Verifie le reseau et le certificat, puis relance." -ForegroundColor Yellow }
+    'vide' { Write-Host "${danger}Aucune cle$fin dans opencode.json : retelecharge le ZIP de ton depot poste-opencode." }
+    'refusee' { Write-Host "${danger}Cle refusee$fin par le serveur dev (401). Elle est neuve ou renouvelee depuis la derniere mise a jour du serveur dev :"
+                Write-Host "un administrateur fait 'Mettre a jour' > dev dans la page d'administration, puis tu relances cet installateur." }
+    'injoignable*' { Write-Host "${danger}Serveur dev injoignable$fin : $url ($etat). Verifie le reseau et le certificat, puis relance." }
   }
   $k = Read-Host "Colle ta cle (valeur apiKey de opencode.json dans ton depot poste-opencode), ou Entree pour arreter"
   if (-not $k) { throw "Installation arretee : cle d'API non valide." }
   $cle = $k.Trim(); $etat = Test-Cle $cle
 }
-Write-Host "Cle d'API acceptee par le serveur dev." -ForegroundColor Green
+Write-Host "${succes}Cle d'API acceptee$fin par le serveur dev."
 $cfg.provider.hibou.options.apiKey = $cle
 [IO.File]::WriteAllText((Join-Path $conf 'opencode.json'), ($cfg | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
 New-Item -ItemType Directory -Force (Join-Path $conf 'themes') | Out-Null
@@ -11921,6 +11999,18 @@ autotest() {
   wait $! || true
   [[ -f "$vm/r" ]] || erreur "Vérification rapide : un fichier mis à jour avec sa ligne de SHA256SUMS n’est pas relu seul."
   rm -rf "$vb" "$vm"
+  # Charte : les couleurs écrites pour un terminal sont celles de charte/tokens.json, jamais les 16 couleurs d’origine.
+  python3 -I - "$ICI_HIBOU" <<'PY' || erreur "Couleur de terminal hors de la charte."
+import json, pathlib, re, sys
+ici = pathlib.Path(sys.argv[1]); v = json.loads((ici / "charte/tokens.json").read_text())["color"]["tokens"]
+jetons = {c.upper() for x in v for c in (x["value"].values() if isinstance(x["value"], dict) else [x["value"]])}
+for f in [ici / "hibou", ici / "site/installer.sh", *(ici / "amorces").rglob("*.py")]:
+    if not f.is_file(): continue   # le bundle n’emporte pas site/
+    t = f.read_text(encoding="utf-8")
+    hors = {"#%02X%02X%02X" % tuple(map(int, c)) for c in re.findall(r"38;2;(\d+);(\d+);(\d+)m", t)} - jetons
+    assert not hors, (f.name, hors)
+    assert not re.search(r"-Foreground" r"Color |(?:printf|echo).*\\(?:033|e)\[(?:\d;)?3[0-7]m", t), f.name
+PY
   # Modèles d’export (0.11.0) : quatre styles livrés, champs du contrat lus dans l’en-tête du document.
   local st; for st in hibou classique moderne sobre; do
     [[ -s "$ICI_HIBOU/amorces/modeles-documents/$st.docx" && -s "$ICI_HIBOU/amorces/modeles-documents/$st.pptx" ]] || erreur "Modèle d’export $st absent des amorces."
@@ -14234,7 +14324,7 @@ maintenance_forge() {  # annoncer|retirer|etat [texte] → POSEE, RETIREE, AUCUN
   maintenance_distante "C=hibou-forge-open-webui-1; if sudo docker inspect \$C >/dev/null 2>&1; then sudo docker exec -i \$C python3 - $q; else echo SANSCHAT; fi" < "$py"
 }
 maintenance_ntfy() {  # titre texte [priorité] : sujet de l’équipe (celui que la page d’accueil fait suivre)
-  local q; q=$(printf '%q ' --title "$1" --priority "${3:-default}" --tags wrench http://localhost/hibou-pr "$2")
+  local q; q=$(printf '%q ' --title "$1" --priority "${3:-default}" http://localhost/hibou-pr "$2")
   maintenance_distante "sudo docker inspect hibou-forge-ntfy-1 >/dev/null 2>&1 && sudo docker exec hibou-forge-ntfy-1 ntfy publish --quiet $q" < /dev/null >/dev/null 2>&1
 }
 maintenance() {  # [annoncer [message…] | retirer | etat]
@@ -14499,7 +14589,7 @@ if __name__ == "__main__":
         print(f"{titre}\n\n{texte}")
     else:
         subprocess.run(["docker", "exec", NTFY, "ntfy", "publish", "--quiet", "--title", titre, "--priority", prio,
-                        "--tags", "owl", "http://localhost/hibou", texte], check=True, timeout=60)
+                        "http://localhost/hibou", texte], check=True, timeout=60)
         print(f"Résumé publié dans ntfy (sujet hibou) : {titre}.")
 PY
 }

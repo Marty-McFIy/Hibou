@@ -2618,3 +2618,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : non prouvée. Le code de mise à jour redémarre déjà les VM à cartes par arrêt complet puis démarrage (jamais à chaud), et seulement si le noyau ou le pilote changent ; rien n’a changé côté images entre 0.22.0 et 0.24.0. Le contrôle final ne vérifiait que la présence d’une carte CUDA dans le service d’images, ce qui peut être vrai alors que la création échoue. Une carte mal réinitialisée reste une hypothèse.
 - Correction : le contrôle après mise à jour crée une vraie image (64 × 64, une étape) quand le service d’images est déployé ; s’il échoue, le retour automatique s’applique comme pour un conteneur arrêté. Rappel au manuel : une VM avec carte se redémarre par arrêt puis démarrage, jamais par redémarrage à chaud.
 - Preuve : image de contrôle produite en 77 s (chargement du modèle compris) avec le service d’images sur une carte de 4 Go à l’essai.
+
+### N140 — « hibou-code » bloqué par la stratégie d’exécution de PowerShell (#81)
+
+- Constat : après l’installation en une commande, dans un nouveau terminal PowerShell, `hibou-code` échoue ; il marche après `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- Cause : l’installateur pose `hibou-code.ps1` et son lanceur `hibou-code.cmd` dans le même dossier. PowerShell choisit le `.ps1` avant le `.cmd`, et la stratégie d’exécution par défaut de Windows refuse les scripts. Même chose pour `hibou-remote`.
+- Correction : les scripts s’appellent désormais `hibou-code-lanceur.ps1` et `hibou-remote-lanceur.ps1` ; seuls les lanceurs `.cmd` (qui contournent la stratégie pour ce seul script) répondent à `hibou-code` et `hibou-remote`. L’installateur retire les anciens `.ps1`. La stratégie d’exécution de la personne n’est pas modifiée.
+- Contournement : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou lancer `hibou-code.cmd`.
+- Preuve : à confirmer sur un poste Windows (pas de Windows sur le banc).

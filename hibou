@@ -8325,16 +8325,19 @@ $cfg.provider.hibou.options.apiKey = $cle
 New-Item -ItemType Directory -Force (Join-Path $conf 'themes') | Out-Null
 Copy-Item (Join-Path $ici 'theme-hibou.json') (Join-Path $conf 'themes\hibou.json') -Force
 Copy-Item (Join-Path $ici 'AGENTS.md') (Join-Path $conf 'AGENTS.md') -Force
-Copy-Item (Join-Path $ici 'hibou-code.ps1') (Join-Path $bin 'hibou-code.ps1') -Force
-Set-Content (Join-Path $bin 'hibou-code.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-code.ps1" %*' -Encoding ASCII
+# #81 : dans PowerShell, « hibou-code » prend le .ps1 avant le .cmd, et la strategie d'execution par defaut le bloque.
+# Le script porte donc un autre nom : seul le lanceur .cmd (strategie contournee pour lui seul) repond a « hibou-code ».
+Remove-Item (Join-Path $bin 'hibou-code.ps1'), (Join-Path $bin 'hibou-remote.ps1') -Force -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $ici 'hibou-code.ps1') (Join-Path $bin 'hibou-code-lanceur.ps1') -Force
+Set-Content (Join-Path $bin 'hibou-code.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-code-lanceur.ps1" %*' -Encoding ASCII
 Remove-Item $zip, $tmp -Recurse -Force
 # /remote : reprendre la conversation dans la page web de ton espace
 New-Item -ItemType Directory -Force (Join-Path $conf 'command') | Out-Null
 Copy-Item (Join-Path $ici 'remote.md') (Join-Path $conf 'command\remote.md') -Force
-Copy-Item (Join-Path $ici 'hibou-remote.ps1') (Join-Path $bin 'hibou-remote.ps1') -Force
-Set-Content (Join-Path $bin 'hibou-remote.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-remote.ps1"' -Encoding ASCII
+Copy-Item (Join-Path $ici 'hibou-remote.ps1') (Join-Path $bin 'hibou-remote-lanceur.ps1') -Force
+Set-Content (Join-Path $bin 'hibou-remote.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-remote-lanceur.ps1"' -Encoding ASCII
 # OpenCode lance « /remote » dans bash (Git pour Windows) s'il est installe : bash ignore .cmd, d'ou ce lanceur sans extension
-[IO.File]::WriteAllText((Join-Path $bin 'hibou-remote'), "#!/bin/sh`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$(cygpath -w `"`$(dirname `"`$0`")`")\hibou-remote.ps1`"`n", (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText((Join-Path $bin 'hibou-remote'), "#!/bin/sh`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$(cygpath -w `"`$(dirname `"`$0`")`")\hibou-remote-lanceur.ps1`"`n", (New-Object Text.UTF8Encoding $false))
 Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : hibou-code (ou opencode)'
 Write-Host 'Editeur (VSCodium + Continue) : a part, avec INSTALLER-EDITEUR.cmd'
 PS

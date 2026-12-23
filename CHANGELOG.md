@@ -4,6 +4,7 @@ Toutes les versions, de la plus récente à la plus ancienne. Le détail de chac
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
 ## 0.25.0 — à paraître
+- **Poste Windows** : `hibou-code` et `hibou-remote` marchent sans changer la stratégie d’exécution de PowerShell (#81, N140).
 - **Mise à jour** : le contrôle final crée une petite image quand la création d’images est installée ; une création en panne déclenche le retour automatique (#86, N139). Manuel : VM à cartes redémarrées par arrêt puis démarrage, jamais à chaud.
 - **/remote « piloter le poste »** (à faire, choisi le 15/12) : comme un contrôle à distance. La session reste sur le poste
   (fichiers, outils), rien n’est copié pour travailler. Le poste ouvre une seule connexion sortante vers Hibou (WebSocket par

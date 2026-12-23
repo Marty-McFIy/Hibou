@@ -2,6 +2,11 @@ name: Évolution
 description: Une fonction à ajouter ou à améliorer
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Hibou vise la simplicité : deux choix pour l’utilisateur, « Hibou » et « Hibou · Code », et tout hors ligne.
+        Décris le besoin plutôt que la solution. Aucun nom d’entreprise, adresse ni secret.
   - type: textarea
     id: besoin
     attributes:

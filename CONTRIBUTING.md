@@ -1,6 +1,6 @@
 # Contribuer
 
-1. Le script `hibou` reste un seul fichier Bash. Avant tout envoi : `bash -n hibou` et `./hibou autotest`.
+1. Le script `hibou` reste un seul fichier Bash. Avant tout envoi : les contrôles de la partie [Tests](#tests).
 2. Rien ne se télécharge à l’installation : tout passe par `hibou telecharger` et le bundle.
 3. Rien de propre à un site dans le script : un réglage d’installation passe par le menu ou une variable `HIBOU_*`.
    Hibou doit fonctionner de 4 Go à 128 Go de mémoire vidéo, sur une ou plusieurs cartes.
@@ -18,7 +18,7 @@ Les fonctions encore à valider sont listées dans [docs/FONCTIONNALITES.md](doc
 
 ## Versions
 
-- Une version par lot : une version mineure (`0.x.0`) regroupe un lot de fonctions, toutes essayées en essai avant
+- Une version par lot : une version mineure (`0.x.0`) regroupe un lot de fonctions, toutes essayées de bout en bout avant
   la publication. Les petites améliorations attendent la version suivante.
 - Correctif (`0.x.y`) seulement pour un défaut bloquant : installation ou mise à jour cassée, faille de sécurité, perte de données.
 - Sur GitHub, seule la dernière version a une page de version. Les précédentes restent disponibles par leur tag signé
@@ -26,7 +26,7 @@ Les fonctions encore à valider sont listées dans [docs/FONCTIONNALITES.md](doc
 - Chaque version a ses notes dans `docs/notes-de-version/`, une entrée au CHANGELOG, et ses preuves au journal.
 - Avant de publier : CI au vert, `hibou essai` et `hibou diagnostic` réussis en essai.
 - L’archive, son empreinte et le tag sont signés (voir [docs/signature.md](docs/signature.md)).
-  Signature sur la machine du propriétaire seulement (clés jamais dans GitHub, choix du 11/12/2026).
+  Signature sur la machine du propriétaire seulement (clés jamais dans GitHub).
 - Captures : à chaque version, refaire seulement les écrans qui ont changé, dans `docs/captures/<version>/`, en essai
   (aucun nom, adresse ou document propre à une installation réelle). Mettre à jour la galerie
   [docs/captures/README.md](docs/captures/README.md) (la capture la plus récente de chaque écran) et les liens du README et du manuel,
@@ -34,6 +34,13 @@ Les fonctions encore à valider sont listées dans [docs/FONCTIONNALITES.md](doc
 
 ## Tests
 
+```shell
+bash -n hibou && shellcheck -S error hibou   # syntaxe
+./hibou autotest                             # cohérence des réglages (Python : numpy, pillow, vtracer, requests, pyyaml)
+python3 -B amorces/generer-amorces.py        # amorces embarquées dans hibou à jour (--ecrire pour les refaire)
+python3 .github/scripts/liens.py             # liens de la documentation
+```
+
 `./hibou autotest` vérifie sans matériel la cohérence des paliers, des modèles, des images et de la répartition des cartes.
 Toute fonction qui calcule quelque chose sans toucher au système (palier, répartition, migration de configuration) y ajoute
-ses cas, y compris le bogue qu’elle corrige. La CI le lance à chaque envoi.
+ses cas, y compris le bogue qu’elle corrige. La CI lance ces contrôles à chaque envoi.

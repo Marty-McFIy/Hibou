@@ -2,7 +2,7 @@
 # hibou — bundle hors ligne.
 #   Machine connectée : « hibou telecharger » pose les questions, puis prépare le bundle.
 #   Infrastructure isolée : « hibou installer <rôle> » sur l’hôte Proxmox, tout est automatique.
-# Local. Isolé. Discret.
+# Tes données restent chez toi. Tes IA aussi.
 set -euo pipefail
 
 VERSION_HIBOU="0.24.0"
@@ -21,7 +21,7 @@ elif _p=$(cat /etc/pve/hibou-bundle 2>/dev/null) && [[ -n "$_p" && -f "$_p/confi
 fi
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
 # shellcheck disable=SC1091
-# Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=275 ./hibou …).
+# Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=30 ./hibou …).
 _hibou_cmd=""; for _v in $(compgen -v HIBOU_); do _hibou_cmd+="$(declare -p "$_v");"; done
 [[ -f "$BUNDLE/config.env" ]] && source "$BUNDLE/config.env"
 eval "$_hibou_cmd"; unset _hibou_cmd
@@ -184,7 +184,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
       GROUPES="  principal: { swap: true, exclusive: false, members: [qwen3.8-flash-next, qwen4-35b-a3b] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
     # 0.22.0 : un seul modèle (le 27B retiré : rechargements de 30 à 40 Go à chaque bascule, pas d’écart net en code).
-    # 35B en Q6 (~32 Go) + cache q8 256k (~2,8 Go) + complétion 3B (~3,5 Go) + tampons (~1 Go) ≈ 39 Go sur 48 ;
+    # 35B en Q6 (~32 Go) + cache q8 256k (~2,8 Go) + complétion 7B Q8 (~8 Go, 3B en repli) + tampons (~1 Go) ≈ 44 Go sur 48 ;
     # si le modèle ne démarre pas, verifier_contexte redescend à 128k.
     dev:48) MODELES_ROLE=(
         "qwen4-35b-a3b|$q4|*UD-Q6_K_XL*|262144|--cache-reuse 256 $ple"
@@ -255,7 +255,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
     MODELES_ROLE+=("qwen3-reranker|ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF|*q8_0*|8192|-ngl 0 --reranking")
     GROUPES="${GROUPES/members: \[qwen3-embedding\]/members: [qwen3-embedding, qwen3-reranker]}"
   fi
-  # dev 48 Go et plus : deux modèles principaux, un seul chargé à la fois. HIBOU_DEV_CHOIX 1 ou 2 n’en garde qu’un
+  # dev 96 Go : deux modèles principaux, un seul chargé à la fois. HIBOU_DEV_CHOIX 1 ou 2 n’en garde qu’un
   # (téléchargé, installé, servi) ; vide ou « deux » : les deux, au choix dans OpenCode et le chat.
   local deux='principal:[^]]*members: [[]([^],]+), ([^]]+)[]]'
   if [[ "$1" == dev && "${HIBOU_DEV_CHOIX:-deux}" =~ ^[12]$ && "$GROUPES" =~ $deux ]]; then
@@ -282,7 +282,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
 EBAUCHE_DEPOT="unsloth/Qwen3.5-0.8B-GGUF"
 EBAUCHE_MOTIF="*Q8_0*"
 ARGS_EBAUCHE="-md /models/%s -ngld 99 --draft-max 16 --draft-min 1"
-servi() { [[ "$1" != *@fichier* && "$1" != *@repli* ]]; }   # ébauche, complétion de repli : pas exposées sous leur nom   # les fichiers d’ébauche ne sont pas des modèles exposés
+servi() { [[ "$1" != *@fichier* && "$1" != *@repli* ]]; }   # ébauche, complétion de repli : pas exposées sous leur nom
 
 # Génération d’images : checkpoint selon la mémoire de la carte dédiée.
 modele_image() {  # Go → "dépôt|fichier|taille|arguments ComfyUI"
@@ -997,7 +997,7 @@ choisir_sources_securite() {  # → HIBOU_SECURITE_SOURCES
 choisir_securite() {  # dossier → HIBOU_SECURITE, HIBOU_SECURITE_SOURCES
   etape "Documentation de sécurité"
   note "Guides et textes de référence (ANSSI, CERT-FR, CNIL, Europe, ENISA, NIST, OWASP…), et les tiens (IGI 1300, II 901…), dans une base du chat."
-  local secu; choisir secu "L’ajouter au bundle (environ 250 Mo avec toutes les sources) ?" 2 "Non" "Oui"
+  local secu; choisir secu "L’ajouter au bundle (environ 420 Mo avec toutes les sources) ?" 2 "Non" "Oui"
   HIBOU_SECURITE=$((secu - 1))
   if (( HIBOU_SECURITE )); then
     choisir_sources_securite
@@ -1077,7 +1077,7 @@ configurer_bundle() {  # dossier
   deploie dev && demander HIBOU_DISQUE_DEV "Disque de dev (Go)" 600 '^[0-9]+$'
   demander HIBOU_RAM_FORGE "Mémoire de forge (Go)" 32 '^[0-9]+$'
   demander HIBOU_CPU_FORGE "Cœurs de forge" 8 '^[0-9]+$'
-  note "doc et dev prennent toute la mémoire et tous les cœurs de leur hôte, moins 16 Go et 4 fils pour Proxmox (HIBOU_RAM_GPU, HIBOU_CPU_GPU pour moins)."
+  note "doc et dev prennent toute la mémoire et tous les cœurs de leur hôte, moins un quart de la mémoire (16 Go au minimum) et 4 fils pour Proxmox (HIBOU_RAM_GPU, HIBOU_CPU_GPU pour moins)."
   demander HIBOU_STOCKAGE "Stockage Proxmox des disques (vide = celui qui a le plus de place)" "" '^[A-Za-z0-9_-]*$'
   note "Paquets (miroirs pip, npm, conteneurs, registre) et copies de Forgejo : les plus gros fichiers de forge. Ils peuvent aller"
   note "sur un second disque, sur un stockage Proxmox moins cher (HDD). Vide = sur le disque de forge."
@@ -3711,8 +3711,8 @@ creer_vm() {  # rôle bundle
     # Sans cela, doc et dev demandaient chacune « tout l’hôte » et la seconde ne démarrait pas.
     local total part=1 fils
     # Réserve de l’hôte : 16 Go et au moins un quart de la mémoire (0.14.0). Avec des cartes passées à la VM, toute sa mémoire
-    # est verrouillée au démarrage ; serveur (251 Go, 2 nœuds NUMA, système sur clé USB, sans swap) : à 236 Go, la VM laissait
-    # ~15 Go à l’hôte, qui s’est figé pendant le démarrage (répondait au ping, plus au reste).
+    # est verrouillée au démarrage : avec ~15 Go laissés à un gros hôte sans swap, il s’est figé pendant le démarrage de la VM
+    # (répondait au ping, plus au reste).
     total=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo); total=$(( total - (total / 4 > 16384 ? total / 4 : 16384) ))
     fils=$(( $(nproc) - 4 ))
     qm status "$HIBOU_VMID_FORGE" >/dev/null 2>&1 && total=$(( total - HIBOU_RAM_FORGE * 1024 ))
@@ -14545,6 +14545,7 @@ aide() {
     hibou disque-paquets [dossier] <stockage> [Go] Paquets et copies de forge sur un second disque (HDD), appliqué par mettre-a-jour forge.
     hibou essai-restauration [dossier]   Restaure la dernière sauvegarde de forge dans une VM isolée, la contrôle, la détruit.
     hibou hors-cluster [dossier] [retirer]  Sauvegarde chiffrée de forge (Forgejo, chat, configuration) vers un PBS hors cluster.
+    hibou essai-reprise                  Rouvre et contrôle la sauvegarde hors cluster (lancé seul chaque mois).
     hibou reconstruire [dossier]         Cluster perdu : refait forge depuis le PBS hors cluster (Forgejo, chat, configuration).
     hibou audit [jours] [personne]       Journal d’audit sans contenu : connexions, accès, droits, activité (7 jours par défaut).
     hibou conformite [dossier] [--pdf]   Dossier NIS2, ANSSI, RGPD avec les preuves relevées : pull request dans hibou-docs, PDF daté.
@@ -14570,7 +14571,7 @@ aide() {
   ${GRAS}${BRUME}Options${FIN}
     HIBOU_SAUTER=vm,copie     installer : étapes à sauter, sans question
     HIBOU_STOCKAGE=<nom>      installer : stockage Proxmox des disques
-    HIBOU_RAM_GPU=48          installer doc/dev : mémoire de la VM en Go (défaut : tout l’hôte − 16 Go)
+    HIBOU_RAM_GPU=48          installer doc/dev : mémoire de la VM en Go (défaut : tout l’hôte, moins un quart, 16 Go au minimum)
     HIBOU_CPU_GPU=12          installer doc/dev : fils de la VM (défaut : tous − 4)
     HIBOU_PARTIES=apt,extra   telecharger : ne refait que certaines parties
     HIBOU_SUPPORT_GO=512      telecharger : taille du disque de transport

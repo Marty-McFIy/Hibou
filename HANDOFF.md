@@ -16,8 +16,14 @@ contexte 8192 : 3B Q8 26/100 (PowerShell 0/20), similarité 0,62, délai médian
 7B Q4_K_M 32-34/100, similarité 0,67-0,68, médian 0,69-0,76 s, p90 1,5 s, 5,1 Go ; 7B Q6_K 34/100, similarité 0,68-0,69,
 médian 0,74-0,91 s, p90 1,7-1,8 s, 6,5 Go. Format FIM du 7B validé avec /infill et /v1/completions (celui de Continue).
 Aucun palier changé : les paliers à 3B (dev 32 à 96 Go) ne sont pas mesurables au banc (pic mémoire avec le contexte principal plein).
-Reprise : #83 page d’administration d’après la maquette validée (six onglets : Vue d’ensemble, Personnes,
-Serveurs, Infra, Maintenance, Demandes), puis essai complet de la 0.25.0, captures, essais Windows du propriétaire.
+#83 fait (23/12 soir, N146) : nouvelle page d’administration à six onglets, déployée à chaud sur la forge d’essai (anciens
+page.py et actions.py gardés dans /root/avant-83 sur la VM), captures bureau et téléphone dans docs/captures/0.25.0.
+Nouvelles actions nuit-autonomie et mettre-a-jour-programmee ; l’hôte refuse un rejeu (liste /var/lib/hibou/admin-faites)
+et décide de l’heure par actions.horaire. Le bundle de l’hôte d’essai n’a pas encore ces changements : à signer et déployer
+avant d’essayer ces deux actions de bout en bout (même geste que « Mettre à jour tout »).
+Décision du propriétaire (#90, 23/12) : complétion 7B avec contrôle sur la vraie carte et retour automatique au 3B ;
+paliers dev 48 et 64 Go en 7B Q8, 32 et 96 Go en 7B Q6_K ; contexte 8192 ; bundle avec les deux modèles. À faire ensuite.
+Reprise : #90 (contrôle 7B/3B), puis essai complet de la 0.25.0 (Mettre à jour tout, révocation, captures), essais Windows du propriétaire.
 
 ## 0.25.0 : état au 15/12/2026, 23 h 30
 

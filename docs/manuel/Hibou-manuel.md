@@ -374,14 +374,35 @@ ajoute-la aussi avec `hibou comptes`.
 `https://accueil.<domaine>/admin/` : tout ce qui se fait d’habitude sur l’hôte Proxmox, depuis le navigateur. Réservée aux
 administrateurs (groupe `Owners` de Forgejo) ; un autre compte voit « Accès réservé ».
 
-| Action | Ce qu’elle lance |
+Six onglets, utilisables aussi sur un téléphone :
+
+| Onglet | Ce qu’on y voit et fait |
 | --- | --- |
-| Personnes | ajouter (mot de passe initial), importer un CSV, changer les équipes ou la priorité, nouvelle clé, retirer |
-| Composants | choisir les composants installés, forge mise à jour |
-| Mettre à jour | forge, doc, dev ou tout, avec instantané et retour automatique |
-| Diagnostic, essai | `hibou diagnostic`, `hibou essai` |
-| Renouveler les secrets | `hibou renouveler-secrets` |
-| Maintenance | afficher ou retirer le bandeau de maintenance du chat, avec une notification à l’équipe |
+| Vue d’ensemble | ce qui est à traiter (changements à valider, demande en échec, sauvegarde en retard, disque plein), état des serveurs, mémoire des cartes, sauvegardes, utilisation sur 7 jours (des nombres seulement), dernières demandes, raccourcis |
+| Personnes | recherche, équipes, dernière activité (date et outil seulement, jamais le contenu), fin de clé ; fiche : équipes, priorité, clé (chaque affichage est noté au journal), nouvelle clé, retirer ; ajout seul ou en CSV |
+| Serveurs | version de chaque serveur, Mettre à jour (un serveur ou tout), diagnostic, essai, mesure des performances, composants, secrets, espace disque, **mise à jour programmée** |
+| Infra | Hibou · Infra : arrêt d’urgence et reprise, changements à valider, appliqués seuls sur 7 jours (Revenir en arrière), **ce qu’il peut faire seul** |
+| Maintenance | bandeau du chat avec aperçu, notification à l’équipe |
+| Demandes | chaque demande et son compte rendu ; journal des accès, sans aucun contenu d’échange |
+
+Une valeur que Hibou ne mesure pas s’affiche « inconnu », jamais une valeur inventée. Toute action sensible demande une
+confirmation dans la page.
+
+**Mise à jour programmée.** Choisis l’heure (7 jours au plus), avec ou sans prévenir l’équipe dans le chat (bandeau posé tout
+de suite). La demande signée attend dans la file de forge ; « Annuler » la retire tant qu’elle n’est pas partie, et retire le
+bandeau. L’hôte ne la lance qu’à son heure, et la refuse si elle a plus de 15 minutes de retard (hôte éteint à l’heure dite) :
+elle ne part jamais en retard sans toi. Une demande déjà exécutée n’est jamais rejouée (l’hôte garde la liste des demandes faites).
+
+**Ce qu’il peut faire seul.** Pour chaque action de Hibou · Infra, « Seul » ou « Attendre mon accord ». « Enregistrer les
+règles » envoie une demande signée qui réécrit les règles générales de `autonomie.json` (dépôt `hibou-nuit`, commit au nom
+de la personne, journal d’audit) ; les règles par équipement restent. Un risque élevé n’est jamais appliqué seul par une règle
+générale, même réglé sur « Seul ». Même chose en ligne de commande : `hibou nuit autonomie port-activer=seul,vlan-ajouter=attendre`.
+
+![Page d’administration, vue d’ensemble](../captures/0.25.0/admin-accueil.png)
+
+![Onglet Serveurs : mise à jour, contrôles, composants, mise à jour programmée](../captures/0.25.0/admin-serveurs.png)
+
+![Confirmation avant une action sensible](../captures/0.25.0/admin-confirmation.png)
 
 La page ne touche jamais l’hôte. Elle signe chaque demande avec une clé gardée sur forge et la pose dans une file ; l’hôte
 vient la chercher toutes les 5 secondes, vérifie la signature, l’âge (15 minutes au plus, 6 h pour une mise à jour) et la liste fermée des actions, lance
@@ -407,7 +428,7 @@ sur **chaque** hôte qui porte une VM de Hibou :
 
 Une mise à jour dont l’hôte n’a pas la page activée reste « en attente » dans l’historique.
 
-![Page d’administration : actions et historique avec leurs comptes rendus](../captures/0.23.0/admin.png)
+![Page d’administration sur un téléphone](../captures/0.25.0/admin-tel-accueil.png)
 
 ## File de priorité
 

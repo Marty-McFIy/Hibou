@@ -362,7 +362,27 @@ def valider(action, i, qui):
     return 0 if ok else 1
 
 
+def autonomie(spec, qui):
+    """hibou-nuit autonomie <action=seul|attendre,…> <qui> : règles écrites dans autonomie.json (demande signée de la page)."""
+    c = json.load(open(os.path.join(D, "config.json")))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import preparer
+    choix = dict(x.split("=", 1) for x in spec.split(",") if "=" in x)
+    depot, chemin = c["forge"]["depot"], "autonomie.json"
+    r = forge(c, "GET", f"/repos/{depot}/contents/{chemin}?ref=main")
+    contenu = json.loads(base64.b64decode(r["content"]))
+    contenu["regles"] = preparer.regles_fusionnees(contenu.get("regles", []), choix)
+    forge(c, "PUT", f"/repos/{depot}/contents/{chemin}", corps={
+        "content": base64.b64encode(json.dumps(contenu, ensure_ascii=False, indent=1).encode()).decode(), "sha": r["sha"],
+        "branch": "main", "message": f"Règles d'autonomie changées par {qui} (page d'administration)"})
+    journal("nuit autonomie", f"{spec} par {qui}")
+    print("Règles d'autonomie enregistrées : " + ", ".join(f"{a} : {'seul' if m == 'seul' else 'attendre ton accord'}" for a, m in sorted(choix.items())) + ".")
+    return 0
+
+
 if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
+    if sys.argv[1:2] == ["autonomie"] and len(sys.argv) == 4:
+        sys.exit(autonomie(sys.argv[2], sys.argv[3]))
     if sys.argv[1:2] in (["appliquer"], ["refuser"], ["annuler"]) and len(sys.argv) == 4:
         sys.exit(valider(sys.argv[1], sys.argv[2], sys.argv[3]))
     sys.exit(main())

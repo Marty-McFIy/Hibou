@@ -289,6 +289,14 @@ def mode_pour(regles, action, equipement, risque):
     return meilleur
 
 
+def regles_fusionnees(anciennes, choix):
+    """Page d'administration (#83) : choix {action: "seul"|"attendre"} remplace la règle générale de chaque action nommée
+    (équipement « * ») ; les règles par équipement restent. Jamais de règle « * » sur l'action. Fonction pure."""
+    garde = [r for r in anciennes or [] if not (r.get("action") in choix and r.get("equipement", "*") == "*")]
+    return garde + [{"action": a, "equipement": "*", "mode": m} for a, m in sorted(choix.items())
+                    if re.fullmatch(r"[a-z][a-z0-9-]{2,40}", a) and m in ("seul", "attendre")]
+
+
 def charger_autonomie(c, forge):
     try:
         r = forge(c, "GET", f"/repos/{c['forge']['depot']}/contents/autonomie.json?ref=main")
@@ -523,3 +531,8 @@ assert mode_pour([{"action": "*", "equipement": "*", "mode": "seul"}, {"action":
 assert mode_pour([{"action": "vlan-ajouter", "equipement": "*", "mode": "seul"}, {"action": "*", "equipement": "coeur", "mode": "attendre"}],
                  "vlan-ajouter", "coeur", "faible") == "seul"
 assert mode_pour([{"action": "vlan-ajouter", "mode": "peut-etre"}], "vlan-ajouter", "sw1", "faible") == "attendre"
+assert regles_fusionnees([{"action": "vlan-ajouter", "equipement": "*", "mode": "attendre"}, {"action": "vlan-ajouter", "equipement": "coeur", "mode": "attendre"},
+                          {"action": "*", "equipement": "*", "mode": "attendre"}], {"vlan-ajouter": "seul", "port-desactiver": "attendre"}) == [
+    {"action": "vlan-ajouter", "equipement": "coeur", "mode": "attendre"}, {"action": "*", "equipement": "*", "mode": "attendre"},
+    {"action": "port-desactiver", "equipement": "*", "mode": "attendre"}, {"action": "vlan-ajouter", "equipement": "*", "mode": "seul"}]
+assert regles_fusionnees([], {"*": "seul", "x;y": "seul", "vlan-ajouter": "toujours"}) == []

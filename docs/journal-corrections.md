@@ -2655,6 +2655,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
 - Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.
 
+### N146 — Page d’administration : une demande signée pouvait être rejouée, et rien ne se programmait
+
+- Constat : l’hôte acceptait deux fois la même demande signée tant qu’elle avait moins de 15 minutes (6 h pour une mise à jour) ; aucune mise à jour ne pouvait attendre une heure choisie ; la page ne montrait ni l’état des serveurs, ni les sauvegardes, ni les règles d’autonomie.
+- Cause : pas de liste des demandes faites ; l’âge était le seul contrôle d’heure.
+- Correction : l’hôte garde les identifiants exécutés et refuse un rejeu ; `actions.horaire` décide si une demande part (programmée : pas avant son heure, refusée au-delà de 15 min de retard ou de 7 jours) ; nouvelle page à six onglets lue dans Prometheus, le journal d’audit et `autonomie.json`, « inconnu » quand une mesure manque ; nouvelles actions `nuit-autonomie` et `mettre-a-jour-programmee`.
+- Preuve : autotests (horaire : avant l’heure, à l’heure, en retard, trop loin ; fusion des règles, risque élevé jamais seul par règle générale ; activité sans contenu ; chaque action de la liste fermée a son bouton) ; au banc : page déployée sur forge, données réelles, captures bureau et téléphone (390 px sans défilement horizontal), aucune erreur JavaScript.
+
 ### N145 — /remote ne faisait qu’une copie : la session du poste n’était pas pilotable à distance
 
 - Constat : `/remote` copiait la conversation sur le serveur ; la suite se faisait sans les fichiers ni les outils du poste, et deux conversations divergeaient.

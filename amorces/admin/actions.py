@@ -9,6 +9,9 @@ import re
 ID = r"[a-z][a-z0-9-]{1,30}"
 EQUIPES = r"doc|dev|doc,dev|dev,doc"
 COMPOSANTS = r"[a-z-]+(,[a-z-]+)*"
+REGLES = r"[a-z][a-z0-9-]{2,40}=(seul|attendre)(,[a-z][a-z0-9-]{2,40}=(seul|attendre)){0,40}"
+PROGRAMMATION_MAX = 7 * 86400   # une mise à jour se programme au plus 7 jours à l'avance
+RETARD_MAX = 900                # partie plus de 15 min après l'heure dite (hôte éteint) : refusée, à reprogrammer
 
 ACTIONS = {
     # nom: (libellé, {paramètre: expression}, paramètres facultatifs)
@@ -33,6 +36,10 @@ ACTIONS = {
     "nuit-annuler": ("Revenir en arrière sur un changement appliqué", {"id": r"[0-9]{8}-[0-9]{1,4}"}, {}),
     "nuit-arreter": ("Arrêt d'urgence de Hibou · Infra", {}, {}),
     "nuit-reprendre": ("Reprendre Hibou · Infra", {}, {}),
+    # 0.25.0 (#83) : règles « Seul » / « Attendre mon accord » par action typée nommée (jamais de règle générale) ;
+    # mise à jour programmée : partie à l'heure dite (« quand », secondes depuis 1970), annulable avant.
+    "nuit-autonomie": ("Changer les règles d'autonomie", {"regles": REGLES}, {}),
+    "mettre-a-jour-programmee": ("Mise à jour programmée", {"role": r"forge|doc|dev|tout", "quand": r"[0-9]{10}"}, {}),
 }
 QUI = r"[A-Za-z0-9._@-]{1,64}"
 
@@ -58,9 +65,31 @@ def verifier(action, params):
     return None
 
 
+def horaire(action, params, maintenant, t):
+    """Heure de départ d'une demande : → (prête, raison du refus ou None). Pour l'hôte, avant d'exécuter. Fonction pure.
+    Une demande ordinaire part tout de suite (refusée au-delà de 15 min, 6 h pour une mise à jour) ; une demande
+    programmée attend son heure, et n'est jamais lancée en retard sans contrôle."""
+    if action == "mettre-a-jour-programmee":
+        q = int(params.get("quand") or 0)
+        if q - t > PROGRAMMATION_MAX:
+            return False, "programmée trop loin (7 jours au plus)"
+        if maintenant < q:
+            return False, None
+        if maintenant - q > RETARD_MAX:
+            return False, "heure dépassée de plus de 15 min (hôte absent ?) : à reprogrammer"
+        return True, None
+    if maintenant - t > (21600 if action == "mettre-a-jour" else 900):
+        return False, "demande trop ancienne : ignorée (à refaire)"
+    return True, None
+
+
 def commande(action, params, qui=""):
     """→ (arguments de « hibou », lignes pour l'entrée standard après la phrase). Demande déjà vérifiée."""
     p = params
+    if action == "nuit-autonomie":
+        return ["nuit", "autonomie", p["regles"], qui if re.fullmatch(QUI, qui or "") else "inconnu"], []
+    if action == "mettre-a-jour-programmee":
+        return ["mettre-a-jour", p["role"]], []
     if action in ("nuit-arreter", "nuit-reprendre"):
         return ["nuit", action.split("-")[1]], []
     if action in ("nuit-appliquer", "nuit-refuser", "nuit-annuler"):   # qui a validé : gardé dans la proposition et le journal
@@ -102,3 +131,14 @@ assert commande("nuit-annuler", {"id": "20261215-1"}, "bob") == (["nuit", "annul
 assert commande("nuit-arreter", {}, "bob") == (["nuit", "arreter"], [])
 assert commande("nuit-refuser", {"id": "20261215-1"}, "a b") == (["nuit", "refuser", "20261215-1", "inconnu"], [])
 assert verifier("nuit-appliquer", {"id": "../x"}) and verifier("nuit-appliquer", {"id": "20261215-12"}) is None
+assert verifier("nuit-autonomie", {"regles": "vlan-ajouter=seul,port-desactiver=attendre"}) is None
+assert verifier("nuit-autonomie", {"regles": "*=seul"}) and verifier("nuit-autonomie", {"regles": "a=seul;id"})
+assert commande("nuit-autonomie", {"regles": "vlan-ajouter=seul"}, "bob") == (["nuit", "autonomie", "vlan-ajouter=seul", "bob"], [])
+assert commande("mettre-a-jour-programmee", {"role": "tout", "quand": "1800000000"}) == (["mettre-a-jour", "tout"], [])
+_p = {"quand": "1800000000"}
+assert horaire("mettre-a-jour-programmee", _p, 1799999000, 1799990000) == (False, None)            # pas encore l'heure
+assert horaire("mettre-a-jour-programmee", _p, 1800000100, 1799990000) == (True, None)             # à l'heure
+assert horaire("mettre-a-jour-programmee", _p, 1800001000, 1799990000)[1]                          # en retard : refus
+assert horaire("mettre-a-jour-programmee", _p, 1800000000, 1800000000 - 8 * 86400)[1]              # trop loin
+assert horaire("diagnostic", {}, 1000, 0)[1] and horaire("diagnostic", {}, 100, 0) == (True, None)
+assert horaire("mettre-a-jour", {}, 20000, 0) == (True, None)

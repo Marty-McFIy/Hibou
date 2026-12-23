@@ -16,6 +16,12 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   un compte qui ne permet que ce tunnel), reconnexion seule, réservé à la personne, journalisé. `/remote copier` garde la
   copie sur le serveur pour un poste éteint (N145).
 
+- **Nouvelle page d’administration** (#83) : six onglets (Vue d’ensemble, Personnes, Serveurs, Infra, Maintenance, Demandes),
+  polices de la charte intégrées, aucune ressource extérieure, utilisable sur téléphone. Ce qui est à traiter, état des
+  serveurs, cartes, sauvegardes, utilisation (des nombres), dernière activité par personne (date et outil seulement), journal
+  des accès sans contenu ; « inconnu » quand une mesure manque. Mise à jour programmée (annulable, bandeau, jamais lancée en
+  retard), règles « Seul / Attendre mon accord » de Hibou · Infra par demande signée (`hibou nuit autonomie`), confirmation de
+  chaque action sensible, rejeu d’une demande déjà faite refusé par l’hôte. Version installée publiée pour la supervision (N146).
 - **Hibou · Infra, palier 4** (#71) : règles d’autonomie par action typée et par équipement (`autonomie.json` de
   `hibou-nuit`, relu par pull request) : « seul » applique la nuit sans attendre, « attendre » garde la validation du matin.
   Au départ, tout attend ; un risque élevé n’est jamais appliqué seul par une règle générale. Instantané de la configuration

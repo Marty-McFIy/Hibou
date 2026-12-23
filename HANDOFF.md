@@ -37,6 +37,10 @@ Vitesse, après la 0.25.0 (à essayer au banc, rien de mesuré chez nous) : MTP 
 mode `tensor` de llama.cpp pour un rôle à plusieurs cartes (18 à 20 % publiés avec deux cartes identiques, expérimental,
 mémoire en plus possible, gain inconnu sur cartes différentes).
 #83 : maquette préparée par le coordinateur ; rien à développer avant l’avis du propriétaire.
+Essais Windows à faire par le propriétaire, en une fois avant publication : (1) réinstaller le poste depuis poste-opencode
+retéléchargé, sans Set-ExecutionPolicy ; (2) nouveau terminal, `hibou-code` démarre (#81) ; (3) dans hibou-code, `/remote` :
+message « Pilotage ouvert », puis code.<domaine>/hibou-poste/ au téléphone : Ouvrir, envoyer un message, autoriser une commande,
+vérifier le fichier sur le PC ; (4) `/remote` coupe : le poste disparaît de la liste ; (5) `/remote copier` hors hibou-code.
 Après : 0.26.0 (Mémoire, Recherche approfondie, Tâches planifiées), 0.27.0 (Créations), 0.28.0 (bureautique, navigateur).
 
 ## 0.24.0 : état au 15/12/2026, 11 h

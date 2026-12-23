@@ -8159,7 +8159,7 @@ hibou-poste de forge (redirection distante seule, ports réservés à la personn
 Caddy), /hibou-poste/ liste ses postes ; « Ouvrir » pose un témoin et tout code.<domaine> passe alors, pour elle seule, à
 l’OpenCode de son poste (mot de passe du serveur local ajouté ici, jamais vu du navigateur), WebSocket compris.
 """
-import base64, glob, hmac, html, http.client, http.server, json, os, re, select, socket, subprocess, sys, tempfile, time, urllib.parse, uuid
+import base64, fcntl, glob, hmac, html, http.client, http.server, json, os, re, select, socket, subprocess, sys, tempfile, time, urllib.parse, uuid
 
 CLES = os.environ.get("HIBOU_REMOTE_CLES", "/srv/hibou/opencode")
 WS = os.environ.get("HIBOU_REMOTE_WS", "/srv/workspace")
@@ -8224,7 +8224,46 @@ def ligne_cle(nom, cle, p):
     return f'restrict,port-forwarding,{ports},command="/usr/local/lib/hibou/poste-ssh {nom}" {m.group(1)} {m.group(2)} {nom}'
 
 
+class Verrou:
+    """Verrou entre fils et processus (inscriptions simultanées, retrait d'un compte) sur plages.json et authorized_keys."""
+    def __enter__(self):
+        self.f = open(os.path.join(os.path.dirname(PLAGES), ".verrou"), "a")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+
+    def __exit__(self, *a):
+        fcntl.flock(self.f, fcntl.LOCK_UN); self.f.close()
+
+
+def garder(lignes, nom):
+    """authorized_keys sans les clés de poste de la personne. Fonction pure."""
+    return [x for x in lignes if not x.endswith(" " + nom)]
+
+
+def retirer_postes(nom):
+    """Compte retiré ou nouvelle clé : clés de poste retirées, tunnels coupés. La plage reste à la personne (jamais réattribuée)."""
+    with Verrou():
+        try:
+            lignes = open(CLES_SSH).read().splitlines()
+        except OSError:
+            lignes = []
+        with open(CLES_SSH + ".tmp", "w") as f:
+            f.write("".join(x + "\n" for x in garder(lignes, nom) if x.strip()))
+        os.chmod(CLES_SSH + ".tmp", 0o644)
+        os.replace(CLES_SSH + ".tmp", CLES_SSH)
+    subprocess.run(["pkill", "-u", "hibou-poste", "-f", f"poste-ssh {nom}$"], capture_output=True)
+    for f in glob.glob(os.path.join(POSTES, nom, "*.json")):
+        try:
+            os.unlink(f)
+        except OSError:
+            pass
+
+
 def inscrire_cle(nom, cle):
+    with Verrou():
+        return _inscrire_cle(nom, cle)
+
+
+def _inscrire_cle(nom, cle):
     try:
         plages = json.load(open(PLAGES))
     except (OSError, ValueError):
@@ -8477,7 +8516,11 @@ class R(http.server.BaseHTTPRequestHandler):
         pass
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1:2] == ["retirer"]:   # hibou comptes retirer | nouvelle-cle
+    for n in sys.argv[2:]:
+        if re.fullmatch(r"[A-Za-z0-9._-]{1,64}", n):
+            retirer_postes(n); print(f"{n} : clés de poste retirées, tunnels coupés", flush=True)
+elif __name__ == "__main__":
     ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True).stdout
     m = re.search(r"inet ([0-9.]+)/", ip)
     adresse = sys.argv[1] if len(sys.argv) > 1 else (m.group(1) if m else "127.0.0.1")
@@ -9010,10 +9053,13 @@ case "${1:-}" in
     [ -f "$d/cle" ] || ssh-keygen -q -t ed25519 -N "" -C "hibou-poste" -f "$d/cle"
     r=$(curl -sS --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" --data-binary "@$d/cle.pub" -w '\n%{http_code}' "$accueil/remote/cle") || { echo "Hibou injoignable : $accueil"; exit 1; }
     [ "$(echo "$r" | tail -n 1)" = 200 ] || { echo "Inscription refusée : $(echo "$r" | head -n 1)"; exit 1; }
-    echo 0 > "$pidf"
+    echo 0 > "$pidf"; rm -f "$d/tunnel.err"
     if command -v setsid >/dev/null 2>&1; then setsid "$0" tunnel </dev/null >/dev/null 2>&1 & else nohup "$0" tunnel </dev/null >/dev/null 2>&1 & fi
     echo $! > "$pidf"
-    echo "Pilotage ouvert : $code/hibou-poste/ (même session, en direct). /remote de nouveau pour couper." ;;
+    sleep 8
+    if grep -qiE "refused|timed out|no route|could not resolve|permission denied|host key" "$d/tunnel.err" 2>/dev/null; then
+      echo "Hibou injoignable en SSH ($(head -n 1 "$d/tunnel.err")) : le port 22 de forge doit être ouvert depuis ce poste ; demande-le à ton administrateur. Nouvel essai seul toutes les 5 s ; /remote pour arrêter."
+    else echo "Pilotage ouvert : $code/hibou-poste/ (même session, en direct). /remote de nouveau pour couper."; fi ;;
   tunnel) tunnel ;;
   couper)
     actif || { echo "Le pilotage n’était pas ouvert."; exit 0; }
@@ -9103,10 +9149,14 @@ switch ($cmd) {
     if (-not (Test-Path (Join-Path $d 'cle'))) { & ssh-keygen.exe -q -t ed25519 -N '""' -C hibou-poste -f (Join-Path $d 'cle') | Out-Null }
     $r = Inscrire
     if (-not $r.ok) { Write-Host "Inscription refusee : $($r.texte)"; exit 1 }
-    '0' | Set-Content $pidf
+    '0' | Set-Content $pidf; Remove-Item (Join-Path $d 'tunnel.err') -Force -ErrorAction SilentlyContinue
     $t = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", 'tunnel'
     "$($t.Id)" | Set-Content $pidf
-    Write-Host "Pilotage ouvert : $code/hibou-poste/ (meme session, en direct). /remote de nouveau pour couper."
+    Start-Sleep 8
+    $e = Join-Path $d 'tunnel.err'
+    if ((Test-Path $e) -and (Select-String -Path $e -Pattern 'refused|timed out|no route|could not resolve|permission denied|host key' -Quiet)) {
+      Write-Host "Hibou injoignable en SSH ($((Get-Content $e | Select-Object -First 1))) : le port 22 de forge doit etre ouvert depuis ce poste ; demande-le a ton administrateur. Nouvel essai seul toutes les 5 s ; /remote pour arreter."
+    } else { Write-Host "Pilotage ouvert : $code/hibou-poste/ (meme session, en direct). /remote de nouveau pour couper." }
   }
   'tunnel' { Tunnel }
   'couper' {
@@ -12449,6 +12499,19 @@ for mauvaise in ["", "ssh-ed25519 AAAA", "ssh-ed25519 " + "A" * 68 + "\ncommand=
     except ValueError:
         pass
 assert r.chemin_dossier("/workspace/workspace") == "/L3dvcmtzcGFjZS93b3Jrc3BhY2U/session"
+assert r.garder(["a k1 alice", "a k2 bob", "a k3 alice", "a k4 malice"], "alice") == ["a k2 bob", "a k4 malice"]
+import json, os, tempfile, threading
+t = tempfile.mkdtemp(); r.PLAGES = os.path.join(t, "plages.json"); r.CLES_SSH = os.path.join(t, "ak")
+open(r.PLAGES, "w").write("{}")
+hote = "/etc/ssh/ssh_host_ed25519_key.pub"
+if os.path.exists(hote):
+    fils = [threading.Thread(target=r.inscrire_cle, args=(f"p{i}", "ssh-ed25519 " + chr(65 + i) * 68)) for i in range(12)]
+    [f.start() for f in fils]; [f.join() for f in fils]
+    pl = json.load(open(r.PLAGES)); assert sorted(pl.values()) == list(range(12)), pl
+    assert len(open(r.CLES_SSH).read().splitlines()) == 12
+    r.POSTES = t; r.retirer_postes("p3")
+    assert len(open(r.CLES_SSH).read().splitlines()) == 11 and json.load(open(r.PLAGES))["p3"] == pl["p3"]
+    assert r.plage("nouveau", json.load(open(r.PLAGES)), creer=True)[0] == 40000 + 12 * 10   # plage de p3 jamais réattribuée
 print("remote : autotest réussi")
 PY
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/poste-ssh <<'PYPOSTE'$/,/^PYPOSTE$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.poste.py"
@@ -13149,6 +13212,12 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   lister
   install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
   local role; for role in forge $(roles_ia); do appliquer_role "$role" "$b"; done
+  # 0.25.0 : compte retiré ou nouvelle clé : ses clés de poste (« piloter le poste ») retirées et ses tunnels coupés ;
+  # après une nouvelle clé, le poste se réinscrit seul avec elle (dépôt poste-opencode retéléchargé).
+  if [[ "$action" == retirer || "$action" == nouvelle-cle ]]; then
+    ssh_vm "$HIBOU_IP_FORGE" "sudo python3 /usr/local/lib/hibou/remote.py retirer $nom" >/dev/null 2>&1 \
+      || note "Clés de poste de $nom non retirées (forge injoignable) : relance la commande."
+  fi
   fait "Comptes appliqués. Clés personnelles : /root/hibou-acces.txt sur forge."
 }
 

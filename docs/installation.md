@@ -131,6 +131,10 @@ Si doc est installé après forge (cas normal), relance une fois `./hibou mettre
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
 
+**Ports à ouvrir des postes vers forge** : TCP 443 (pages, chat, code, API des modèles) ; TCP 2222 (git en SSH) ; TCP 22
+pour « piloter le poste » (`/remote` dans `hibou-code` : tunnel sortant vers un compte qui ne permet que lui). Port 22 fermé :
+`/remote` le dit et réessaie seul ; `/remote copier` reste possible par le 443.
+
 ## 6. Mettre à jour
 
 ```bash

@@ -735,7 +735,8 @@ serveur. `/remote` de nouveau coupe ; `hibou-remote par-defaut oui` l’ouvre à
   rétablit seule après une coupure ou une veille. Le compte côté forge ne permet que ce tunnel, vers tes ports seulement.
 - OpenCode reste sur le poste, en écoute sur `127.0.0.1` avec un mot de passe tiré à chaque lancement, que le navigateur ne
   voit jamais. Seule la personne connectée voit et ouvre ses postes ; chaque ouverture est journalisée.
-- Client SSH nécessaire : présent sous Linux et Windows 10 ou 11 (« Client OpenSSH »).
+- Client SSH nécessaire (présent sous Linux et Windows 10 ou 11, « Client OpenSSH »), et le port TCP 22 de forge ouvert
+  depuis le poste. Sinon, `/remote` le dit et réessaie seul. Compte retiré ou nouvelle clé : clés de poste retirées, tunnels coupés.
 - **Poste éteint ensuite :** `/remote copier` copie la conversation dans ton espace du serveur, sur le même dépôt s’il y est
   cloné ; c’est aussi ce que fait `/remote` hors de `hibou-code`.
 

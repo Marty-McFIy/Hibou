@@ -4091,6 +4091,7 @@ n=0; bad=0
 for r in $(find "$T/f" -maxdepth 4 -type d -name '*.git' 2>/dev/null); do
   n=$((n + 1)); git -c safe.directory='*' -C "$r" fsck --no-progress --no-dangling >/dev/null 2>&1 || bad=$((bad + 1))
 done
+[ "$n" -gt 0 ] || echec "aucun dépôt dans la copie de Forgejo"
 [ "$bad" = 0 ] || echec "$bad dépôt(s) abîmé(s) sur $n"
 python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); assert c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"' "$T/d/chat/webui.db" 2>/dev/null \
   || echec "base du chat abîmée ou absente"
@@ -7356,7 +7357,8 @@ R
 audit_commande() {
   case "${1:-}" in
     installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
-    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|nuit|admin-web|composants) ;;
+    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|nuit|admin-web|composants|\
+    partage|miroir|maintenance|certificats) ;;
     *) return 0 ;;
   esac
   local ligne ip
@@ -7593,10 +7595,6 @@ utilisateurs_dev() {  # « nom courriel clé » pour chaque utilisateur de l’�
   return 0
 }
 
-# N19 : comptes créés dans Forgejo, sans passer par « hibou comptes » sur l’hôte. L’administrateur crée la personne dans Forgejo et
-# l’ajoute à l’équipe dev : en 5 minutes au plus, forge lui donne son instance OpenCode (clé de service d’OpenCode, donc rang des
-# développeurs) et prévient les administrateurs. Le chat marchait déjà (connexion par Forgejo, rang « service »). La liste du
-# bundle reste la référence : rang précis, clé personnelle, retrait par « hibou comptes ».
 # ─── Annuaire : Active Directory (0.12.0) ───────────────────────────────────
 # Forgejo interroge l’annuaire (LDAPS) : connexion avec le compte de l’entreprise, comptes créés et désactivés toutes les
 # 5 minutes selon les groupes Hibou (imbriqués compris, comptes désactivés exclus), administrateurs par leur groupe. La minuterie
@@ -7677,6 +7675,10 @@ annuaire_forgejo() {  # Forgejo démarré, ADMIN et MDP connus : source d’auth
   fait "Annuaire relié : ${n:-0} personne(s) dans les groupes Hibou. Comptes et équipes suivent l’annuaire toutes les 5 minutes."
 }
 
+# N19 : comptes créés dans Forgejo, sans passer par « hibou comptes » sur l’hôte. L’administrateur crée la personne dans Forgejo et
+# l’ajoute à l’équipe dev : en 5 minutes au plus, forge lui donne son instance OpenCode (clé de service d’OpenCode, donc rang des
+# développeurs) et prévient les administrateurs. Le chat marchait déjà (connexion par Forgejo, rang « service »). La liste du
+# bundle reste la référence : rang précis, clé personnelle, retrait par « hibou comptes ».
 comptes_forgejo_sync() {
   install -d -m 755 /srv/hibou/caddy-comptes
   [[ -f /srv/hibou/caddy-comptes/vide.caddy ]] || echo "# routes des comptes créés dans Forgejo (hibou-comptes-forgejo)" > /srv/hibou/caddy-comptes/vide.caddy
@@ -7986,10 +7988,8 @@ comptes_forgejo() {
   fait "${#HIBOU_UTILISATEURS[@]} personne(s) ; mot de passe à changer à la première connexion."
 }
 
-# Relecteur : serveur et modèle de dev, ou aucun (notifications seules) si dev n’est pas déployé. Réécrit en mise à jour :
-# relecteur.env n’est créé que par « configurer », un changement de profil ou de serveurs doit l’atteindre.
 # hibou-redac lit le code de tous les dépôts (équipe « lecture », lecture seule) : « Documenter un dépôt » (0.11.0).
-# Il n’écrit toujours que dans hibou-docs (collaborateur).
+# Il n’écrit que là où il est collaborateur : hibou-docs, hibou-import, materiel, hibou-chartes.
 lecture_redac() {
   api GET /users/hibou-redac >/dev/null 2>&1 || return 0
   [[ -n "$(equipe_id lecture)" ]] \
@@ -8005,6 +8005,8 @@ retirer_webhook_relecteur() {
   done
   return 0
 }
+# Relecteur : serveur et modèle de dev, ou aucun (notifications seules) si dev n’est pas déployé. Réécrit en mise à jour :
+# relecteur.env n’est créé que par « configurer », un changement de profil ou de serveurs doit l’atteindre.
 relecteur_llm() {
   [[ -f /srv/hibou/relecteur.env ]] || return 0
   local llm="" modele=""
@@ -9353,8 +9355,12 @@ jour par Internet), puis l’extension **Continue** branchée sur « Hibou · Co
 code sélectionné, et complétion en ligne pendant que tu tapes. Si un IDE JetBrains est installé, Continue y est ajouté aussi.
 Tout vient de la page d’accueil de Hibou : rien d’Internet.
 
-**Reprendre dans la page web** : dans OpenCode, tape \`/remote\` (ou \`hibou-remote\` dans le terminal). La dernière conversation
-du dossier apparaît dans ton espace https://code.<domaine>, titrée « (poste) … », dans le même dépôt s’il y est cloné.
+**Piloter ce poste depuis la page web** : lance OpenCode avec \`hibou-code\`, puis tape \`/remote\`. La même session s’ouvre en
+direct sur https://code.$DOMAINE/hibou-poste/, avec les fichiers et les outils du poste ; \`/remote\` de nouveau la coupe.
+
+**Poste éteint ensuite** : \`/remote copier\` copie la dernière conversation du dossier dans ton espace https://code.$DOMAINE,
+titrée « (poste) … », dans le même dépôt s’il y est cloné.
+
 Ce dépôt est mis à jour par Hibou (nouvelle clé, nouveaux modèles) : télécharge-le de nouveau et relance l’installateur.
 MD
 }
@@ -9608,7 +9614,7 @@ try:
         except (TypeError, ValueError):
             continue
         ligne = b.execute("SELECT sources FROM chat_message WHERE id = ?", (meta.get("message_id") or "",)).fetchone()
-        noms = {m.get("name") for s in json.loads((ligne or ["[]"])[0] or "[]") for m in (s.get("metadata") or [])}
+        noms = {m.get("name") for s in json.loads((ligne or ["[]"])[0] or "[]") or [] for m in (s.get("metadata") or [])}
         for n in noms:
             if n and n.endswith(".md"):
                 chemin = "docs/" + n.replace("--", "/")
@@ -10534,7 +10540,7 @@ def classer(lignes, termes, par_fichier=2, fichiers=8):
 
 def branche(git):
     tete = open(os.path.join(git, "HEAD")).read().strip()
-    return tete.rsplit("/", 1)[-1] if tete.startswith("ref:") else "main"
+    return tete.split("refs/heads/", 1)[-1] if tete.startswith("ref:") else "main"
 
 
 def code(termes):
@@ -10944,8 +10950,8 @@ def modele(doc, systeme, demande, max_tokens=6144):
 def ranger(chemin, sous, message, raison=None):
     """Déplace le fichier d'origine dans traites/ ou en-echec/ (un seul commit), avec la raison à côté en cas d'échec."""
     c = api("GET", f"/repos/{IMPORT}/contents/{requests.utils.quote(chemin)}?ref=main")
-    nom = chemin.rsplit("/", 1)[-1]
-    cible = f"{sous}/{datetime.date.today().isoformat()}-{nom}"
+    # Heure et dossier dans le nom : deux fichiers homonymes le même jour bloquaient l'import, qui rouvrait la même pull request (N406).
+    cible = f"{sous}/{datetime.datetime.now():%Y-%m-%d-%H%M%S}-{chemin.replace('/', '-')}"
     ops = [{"operation": "delete", "path": chemin, "sha": c["sha"]},
            {"operation": "create", "path": cible, "content": c["content"].replace("\n", "")}]
     if raison:
@@ -11141,7 +11147,7 @@ configurer() {
   jeton_redac=$(jeton_neuf hibou-redac open-webui '["write:repository"]') || erreur "Forgejo refuse le jeton de hibou-redac." "Relance « hibou configurer »."
   lecture_redac
   docs_acces_installer
-  fait "hibou-redac n’écrit que dans hibou-docs, par branches ; il lit les autres dépôts pour les documenter."
+  fait "hibou-redac écrit dans hibou-docs par branches relues, et dans ses dépôts de dépose (hibou-import, materiel, hibou-chartes) ; il lit les autres."
 
   etape "Runner Forgejo Actions"
   if [[ ! -f /srv/forgejo/runner/.runner ]]; then
@@ -11320,7 +11326,6 @@ EOF
   printf '\n'; dire "Forge configurée. Installe maintenant doc et dev depuis leurs hôtes."
 }
 
-# Premier administrateur d’Open WebUI créé par l’API, puis outil, modèles et base de templates.
 # 0.24.0 : photo de profil du compte administrateur (le hibou de la charte) dans Forgejo et Open WebUI. Grafana et ntfy n’ont
 # pas d’avatar téléversable (Grafana : Gravatar seulement, hors ligne ici) ; OpenCode n’a pas de profil.
 avatars_hibou() {  # la tuile de la charte pour l’organisation et les comptes de service, à la place des motifs tirés au hasard
@@ -11341,6 +11346,7 @@ avatar_admin() {  # avatar.png url_owui en-têtes_owui...
     --data-binary @<(jq -nc --arg n "$nom" --arg i "data:image/png;base64,$b64" '{name: $n, profile_image_url: $i}') \
     || note "Photo de profil de l’administrateur non posée dans Open WebUI."
 }
+# Premier administrateur d’Open WebUI créé par l’API, puis outils, boutons, modèles et bases de connaissances.
 amorcer_open_webui() {  # bundle jeton_redac
   local u=http://127.0.0.1:8081/api/v1 jeton i
   for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8081/health >/dev/null 2>&1 && break; sleep 2; done
@@ -11699,14 +11705,14 @@ amorcer_open_webui() {  # bundle jeton_redac
     jq -nc --argjson kb "$kbsec" --arg b "$PRINCIPAL" '{id:"hibou-securite",name:"Hibou · Sécurité",base_model_id:$b,
       meta:{description:"Répond à partir des guides de l’ANSSI, de la CNIL, du NIST, de l’OWASP et des textes de référence, avec ses sources.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
         knowledge:[$kb + {type:"collection"}],capabilities:{citations:true},toolIds:["exporter_document"]},
-      params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou, conseiller en sécurité des systèmes d’information. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu t’appuies d’abord sur les documents fournis (guides de l’ANSSI, du CERT-FR, de la CNIL, de l’ENISA, du NIST et de l’OWASP, textes européens, textes de référence) et tu cites le document et la recommandation utilisés. Quand une source française (ANSSI, CNIL) couvre la question, privilégie-la et signale une différence notable avec une autre source. Un document en anglais se cite sous son titre, mais tu réponds en français. Si les documents ne couvrent pas la question, dis-le avant de répondre avec tes connaissances générales, en le signalant. Pour une mise en œuvre, donne des étapes à l’infinitif et les commandes exactes. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
+      params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou, conseiller en sécurité des systèmes d’information. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu t’appuies d’abord sur les documents fournis (guides de l’ANSSI, du CERT-FR, de la CNIL, de l’ENISA, du NIST et de l’OWASP, textes européens, textes de référence) et tu cites le document et la recommandation utilisés. Quand une source française (ANSSI, CNIL) couvre la question, privilégie-la et signale une différence notable avec une autre source. Un document en anglais se cite sous son titre, mais tu réponds en français. Si les documents ne couvrent pas la question, dis-le avant de répondre avec tes connaissances générales, en le signalant. Pour une mise en œuvre, donne des étapes à l’infinitif et les commandes exactes. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses."},
       is_active:true}' | modele_owui || return 1
   fi
   # Modèle de questions-réponses sur la documentation interne.
   jq -nc --argjson kb "$kbdoc" --argjson ke "${kbequipes:-[]}" --arg b "$PRINCIPAL" '{id:"hibou-documentation",name:"Hibou · Documentation interne",base_model_id:$b,
     meta:{description:"Répond à partir de la documentation validée de hibou-docs, avec ses sources.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
       knowledge:([$kb + {type:"collection"}] + $ke),capabilities:{citations:true},toolIds:["exporter_document"]},
-    params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
+    params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses."},
     is_active:true}' | modele_owui || return 1
 
   # Modèles Hibou rattachés au modèle principal réellement installé sur doc.
@@ -11767,8 +11773,6 @@ amorcer_open_webui() {  # bundle jeton_redac
   curl -fsS "${h[@]}" "$u/tools/create" -d "$outil" >/dev/null 2>&1 \
     || curl -fsS "${h[@]}" "$u/tools/id/gabarits/update" -d "$outil" >/dev/null || return 1
   curl -fsS "${h[@]}" "$u/tools/id/gabarits/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
-  # Gabarit joint d’office quand on demande de rédiger un type de document connu (filtre rattaché au seul modèle « Hibou ») :
-  # le 9B oubliait une fois sur trois d’appeler l’outil.
   # Import des schémas draw.io (0.14.0) : fichier joint lu, transmis en texte et en Mermaid avec le gabarit « architecture ».
   local fn_d etat_d; fn_d=$(jq -n --rawfile c "$1/amorces/open-webui/importer_drawio.py" \
     '{id:"importer_drawio",name:"Importer un schéma draw.io",content:$c,meta:{description:"Lit un schéma draw.io joint et en tire une page d’architecture."}}')
@@ -11783,6 +11787,8 @@ amorcer_open_webui() {  # bundle jeton_redac
     || curl -fsS "${h[@]}" "$u/functions/id/lire_zip/update" -d "$fn_z" >/dev/null || return 1
   etat_z=$(curl -fsS "${h[@]}" "$u/functions/id/lire_zip")
   [[ "$(jq -r .is_active <<< "$etat_z")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/lire_zip/toggle" >/dev/null || return 1
+  # Gabarit joint d’office quand on demande de rédiger un type de document connu (filtre rattaché au seul modèle « Hibou ») :
+  # le 9B oubliait une fois sur trois d’appeler l’outil.
   local fn_g etat_g; fn_g=$(jq -n --rawfile c "$1/amorces/open-webui/gabarit_auto.py" \
     '{id:"gabarit_auto",name:"Gabarit automatique",content:$c,meta:{description:"Joint le gabarit quand on demande de rédiger un document."}}')
   curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_g" >/dev/null 2>&1 \

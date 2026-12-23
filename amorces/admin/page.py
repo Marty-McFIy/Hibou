@@ -93,12 +93,15 @@ def role_de(action, params):
     return params.get("role") if action in ("mettre-a-jour", "mettre-a-jour-programmee") and params.get("role") in ("doc", "dev") else "forge"
 
 
-def deposer(qui, action, params, prevenir=False):
+def deposer(qui, action, params, prevenir=False, libelle=""):
     if action == "mettre-a-jour-programmee":
         # Une seule demande : l'hôte de forge la lance à l'heure (« mettre-a-jour tout » fait les serveurs l'un après l'autre).
         i = deposer1(qui, action, params)
         if prevenir:
-            m = "Mise à jour de Hibou le " + time.strftime("%d/%m à %H h %M", time.localtime(int(params["quand"]))) + " : le chat sera coupé quelques minutes."
+            # Heure dite telle que la personne l'a vue (son fuseau) : les VM tournent en UTC (N157).
+            h = libelle if re.fullmatch(r"[0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}", libelle or "") else \
+                time.strftime("%d/%m/%Y %H:%M UTC", time.gmtime(int(params["quand"])))
+            m = f"Mise à jour de Hibou le {h} : le chat sera coupé quelques minutes."
             j = deposer1(qui, "maintenance-annoncer", {"message": m}, 1)
             v = chemin("vues", i); d = json.load(open(v)); d["annonce"] = j; json.dump(d, open(v, "w"))
         return i
@@ -574,7 +577,7 @@ class R(http.server.BaseHTTPRequestHandler):
             return self.envoyer(400, {"erreur": raison})
         if a == "mettre-a-jour-programmee" and not 0 < int(p["quand"]) - time.time() <= actions.PROGRAMMATION_MAX:
             return self.envoyer(400, {"erreur": "heure passée ou à plus de 7 jours"})
-        return self.envoyer(200, {"id": deposer(self.qui(), a, p, d.get("prevenir") is True)})
+        return self.envoyer(200, {"id": deposer(self.qui(), a, p, d.get("prevenir") is True, str(d.get("libelle") or "")[:40])})
 
     def log_message(self, *a):
         pass

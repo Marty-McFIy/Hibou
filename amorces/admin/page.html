@@ -159,7 +159,7 @@ document.addEventListener("click",async e=>{if(e.target.matches("dialog"))return
  if("regles"in d){const r=[...document.querySelectorAll("#regles select:not([disabled])")].map(s=>s.dataset.act+"="+s.value).join(",");const seuls=[...document.querySelectorAll("#regles select")].filter(s=>s.value==="seul").length;
   return confirmer("Changer les règles d’autonomie",seuls?seuls+" action(s) réglée(s) sur « Seul » s’appliqueront la nuit sans te demander.":"Tout attendra ton accord.",()=>envoyer("nuit-autonomie",{regles:r}))}
  if("prog"in d){const q=$("#pq").value;if(!q)return mot("Choisis une heure");const pv=$("#pp").checked;
-  return confirmer("Mise à jour programmée","Tout Hibou se mettra à jour le "+quand(+q)+". Tu pourras l’annuler avant."+(pv?" L’équipe est prévenue dans le chat dès maintenant.":""),()=>envoyer("mettre-a-jour-programmee",{role:"tout",quand:q},{prevenir:pv}))}
+  return confirmer("Mise à jour programmée","Tout Hibou se mettra à jour le "+quand(+q)+". Tu pourras l’annuler avant."+(pv?" L’équipe est prévenue dans le chat dès maintenant.":""),()=>envoyer("mettre-a-jour-programmee",{role:"tout",quand:q},{prevenir:pv,libelle:quand(+q)}))}
  if(d.annuler){return confirmer("Annuler la mise à jour programmée","Elle ne partira pas ; le bandeau annoncé est retiré.",async()=>{const r=await fetch("annuler",{method:"POST",headers:{...H,"Content-Type":"application/json"},body:JSON.stringify({id:d.annuler})});const t=await r.json();mot(r.ok?"Mise à jour annulée":"Refusé : "+t.erreur,!r.ok);charger()})}
  if(d.eq)return envoyer("comptes-equipes",{id:d.eq,equipes:$("#fe").value});
  if(d.rg)return envoyer("comptes-priorite",{id:d.rg,rang:String($("#fr").value)});

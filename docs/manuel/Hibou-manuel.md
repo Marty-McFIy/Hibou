@@ -966,6 +966,10 @@ redémarrent ou touchent aux comptes et aux accès (`reload`, `erase`, `username
 Le compte d’écriture a sa **propre clé** (`/srv/hibou/nuit/cle_ssh_ecriture.pub` sur forge, à poser sur l’équipement) :
 la passe de nuit ne s’en sert jamais. L’arrêt d’urgence bloque aussi l’application.
 
+**Tout révoquer d’un geste.** `./hibou nuit revoquer` arrête Hibou de nuit, supprime ses jetons Proxmox et détruit ses
+clés SSH de lecture et d’écriture sur forge : plus aucun accès ne fonctionne, même si un équipement garde la clé publique.
+Il reste à retirer ces clés et comptes des équipements. Pour repartir : `./hibou nuit activer`, puis poser les nouvelles clés.
+
 ## Journal d’audit
 
 Forge tient un journal d’audit **sans contenu** : on y lit qui a fait quoi et quand, jamais ce qui a été écrit. Toutes les

@@ -22,6 +22,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   Au départ, tout attend ; un risque élevé n’est jamais appliqué seul par une règle générale. Instantané de la configuration
   avant chaque changement, contrôle puis retour arrière automatique, rapport du matin et ticket qui disent ce qui a été
   appliqué seul. Page d’administration : « Revenir en arrière » sur chaque changement appliqué seul, arrêt d’urgence et reprise.
+  `hibou nuit revoquer` retire tous les accès d’un geste (arrêt d’urgence, jetons Proxmox supprimés, clés SSH détruites sur forge).
 - **Hibou de nuit** : l’API du bac à sable accepte l’équipement entier comme son nom (N135).
 
 ## 0.24.0 — 15/12/2026

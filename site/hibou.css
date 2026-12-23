@@ -42,3 +42,8 @@ a.hb-carte:focus-visible { outline: 2px solid var(--anneau-focus); outline-offse
 .hb-etapes pre { margin: .4rem 0; }
 .md-typeset h2 { margin-top: 2.6rem; }
 @media (max-width: 45em) { .hb-hero { padding-top: 2.5rem; } .hb-surtitre { letter-spacing: .08em; font-size: .62rem; } .hb-hero h1 img { height: 4rem; } .hb-galerie { grid-template-columns: 1fr; } }
+
+/* Commande d’installation avec bouton Copier (#87) */
+.hb-commande{position:relative;margin:1rem 0 1.5rem}
+.hb-commande pre{margin:0;padding-right:6.5rem}
+.hb-copier{position:absolute;top:50%;right:.6rem;transform:translateY(-50%);padding:.35rem .8rem;border-radius:.5rem;border:1px solid var(--md-default-fg-color--lighter,#888);background:var(--md-default-bg-color,#fff);color:inherit;font:inherit;font-size:.75rem;cursor:pointer}

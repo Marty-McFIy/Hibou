@@ -17,11 +17,23 @@ son hôte Proxmox. Les commandes d’installation se lancent en root sur l’hô
 
 ## Installation en ligne (sans disque de transport)
 
-Si l’hôte Proxmox qui portera forge a accès à Internet, une seule commande fait tout, sur place :
+Si l’hôte Proxmox qui portera forge a accès à Internet, une seule commande fait tout, sur place, sans télécharger
+l’archive à la main (en root) :
+
+```bash
+curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash
+```
+
+Elle récupère la dernière version publiée (`HIBOU_VERSION=0.25.0` devant `bash` pour une autre), vérifie son empreinte et
+ses signatures (ed25519, et ML-DSA-87 si OpenSSL la connaît) avec les clés publiques écrites dans le script, et s’arrête
+sans rien exécuter au moindre écart. Elle refuse une machine qui n’est pas un hôte Proxmox, sans Internet ou sans 5 Go
+libres dans `/var/lib/hibou`. Puis elle lance, depuis l’archive vérifiée :
 
 ```bash
 sudo ./hibou en-ligne /var/lib/hibou/bundle
 ```
+
+ce que tu peux aussi faire toi-même après avoir téléchargé et vérifié l’archive.
 
 1. Elle crée une **VM de préparation** (Ubuntu et Docker) sur un pont qui mène à Internet : numéro, pont, adresse et
    passerelle sont demandés une fois (compter 60 Go de disque pour 4 Go de cartes, 300 Go pour 48 Go et plus : le cache de Docker double la place du bundle).

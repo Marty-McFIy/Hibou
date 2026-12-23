@@ -2647,3 +2647,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : `mettre-a-jour` utilisait tel quel le bundle donné.
 - Correction : sur l’hôte qui exporte, `mettre-a-jour <rôle|tout> <bundle du disque>` copie d’abord le bundle sur le partage (vérifié, réglages et secrets du site repris, version précédente gardée), puis met à jour depuis le partage. Bundle identique déjà sur le partage : rien n’est recopié.
 - Preuve : choix du bundle essayé (bundle identique : partage lu sans copie ; bundle différent : copie puis partage ; partage donné ou aucun bundle : inchangé). La copie elle-même est `partage publier`, éprouvée depuis la 0.22.0.
+
+### N144 — Installer en ligne demandait de télécharger l’archive à la main (#87)
+
+- Constat : pour installer en ligne, il fallait télécharger l’archive, son empreinte et ses signatures, les vérifier, extraire, puis lancer `hibou en-ligne`.
+- Cause : aucune amorce publiée.
+- Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
+- Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.

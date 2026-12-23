@@ -4,6 +4,7 @@ Toutes les versions, de la plus récente à la plus ancienne. Le détail de chac
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
 ## 0.25.0 — à paraître
+- **Installation en une commande** : `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash` sur l’hôte Proxmox télécharge la dernière version, vérifie empreinte et signatures (ed25519, ML-DSA-87) puis lance l’installation en ligne ; bouton Copier sur le site, archive et hors ligne inchangés (#87, N144).
 - **Bundle partagé** : `mettre-a-jour <rôle|tout> <disque>` copie d’abord le bundle sur le partage NFS (vérifié, réglages gardés, version précédente gardée), puis met à jour depuis le partage (#85, N143).
 - **Hibou · Code** : mode « auto » (touche Tab) sans questions, refus de sécurité gardés ; remplace l’acceptation automatique de la page web, grisée sans dossier et absente du terminal (#84, N142).
 - **Page d’administration** : « Annonces » devient « Maintenance » (bandeau du chat et notification) ; une demande qui reste en attente parce qu’aucun hôte ne vient la chercher affiche la commande à lancer (`hibou admin-web activer`) (#82).

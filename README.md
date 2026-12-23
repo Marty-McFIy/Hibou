@@ -89,6 +89,15 @@ Liste complète, avec l’état de validation de chaque point : [docs/FONCTIONNA
 
 ## Démarrage rapide
 
+**En une commande**, sur l’hôte Proxmox qui portera forge, connecté à Internet, en root : la dernière version est
+téléchargée, son empreinte et ses signatures sont vérifiées, puis l’installation en ligne démarre.
+
+```shell
+curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash
+```
+
+**Ou à la main :**
+
 **1. Télécharger.** La [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) : l’archive `hibou-<version>.tar.gz`
 contient tout, avec son empreinte et sa signature.
 

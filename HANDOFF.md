@@ -28,7 +28,10 @@ lecture sur /dev/tty, tout dans une fonction appelée en dernière ligne, puis `
 contexte des modèles principaux, vitesse). Comparatif reproductible (exemples à trou Python, PowerShell, Bash, YAML, JavaScript ;
 taux de bonnes réponses, premier jeton, délai total, mémoire de carte ; 3B en référence), jetons FIM vérifiés avec /infill et
 Continue, cartes de 8 Go comprises ; licence lue sur la fiche officielle. Changer seulement là où le nouveau fait au moins aussi
-bien. Attendre la recommandation par palier avant tout téléchargement ou changement de modèle.
+bien. Candidat : Qwen2.5-Coder 7B base (licence à lire sur la fiche), contexte 8192 ; dev 48/64 Go Q8_0
+(ggml-org/Qwen2.5-Coder-7B-Q8_0-GGUF), 96 Go Q6_K, 32 Go Q6_K sinon Q4_K_M (dépôt tiers : vérifier noms et empreintes) ;
+instruct officiel seulement si au moins aussi bon. Autres paliers : 3B gardé. Risque principal : délai (≈ 2× le 3B).
+Paliers mesurés sur le banc à distinguer des estimés ; un palier estimé garde le 3B.
 Ordre : #81, #82, #84, #85, #87, fin de #71, /remote ; #83 maquette d’abord. Dernière activité par personne : date et outil.
 Après : 0.26.0 (Mémoire, Recherche approfondie, Tâches planifiées), 0.27.0 (Créations), 0.28.0 (bureautique, navigateur).
 

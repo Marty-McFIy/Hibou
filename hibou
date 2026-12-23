@@ -2169,7 +2169,7 @@ telecharger() {
     url="${spacy% *}"
     curl -fsSL --retry 3 -o "$SORTIE/owui-py/$(basename "$url")" "$url" \
       && (cd "$SORTIE/owui-py" && echo "${spacy#* }  $(basename "$url")" | sha256sum -c --quiet) \
-      || erreur "Modèle spaCy non téléchargé ou empreinte invalide." "Relance : HIBOU_PARTIES=images ./hibou telecharger …"
+      || { rm -f "$SORTIE/owui-py/$(basename "$url")"; erreur "Modèle spaCy non téléchargé ou empreinte invalide : fichier effacé." "Relance : HIBOU_PARTIES=images ./hibou telecharger …"; }
     verrou_ecrire owui-py "$(cd "$SORTIE/owui-py" && ls *.whl | sed 's/-py.*//;s/-cp.*//' | tr '\n' ',' | sed 's/,$//')"
   fi
   note "opencode (construite localement)"

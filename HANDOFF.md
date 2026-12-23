@@ -24,6 +24,11 @@ jamais reboot ; la mise à jour finit par une petite image de contrôle si le se
 #86 : contrôle par image fait (N139) ; cause non prouvée, journaux de prod attendus vers le 6 janvier (ne pas attendre).
 #87 Installation en ligne en une commande (amorce servie par le site, empreinte et signatures vérifiées avant toute exécution,
 lecture sur /dev/tty, tout dans une fonction appelée en dernière ligne, puis `hibou en-ligne`).
+#90 Complétion (`fim`) : remplacer Qwen2.5-Coder 3B (licence recherche et évaluation seulement) sans aucune perte (qualité,
+contexte des modèles principaux, vitesse). Comparatif reproductible (exemples à trou Python, PowerShell, Bash, YAML, JavaScript ;
+taux de bonnes réponses, premier jeton, délai total, mémoire de carte ; 3B en référence), jetons FIM vérifiés avec /infill et
+Continue, cartes de 8 Go comprises ; licence lue sur la fiche officielle. Changer seulement là où le nouveau fait au moins aussi
+bien. Attendre la recommandation par palier avant tout téléchargement ou changement de modèle.
 Ordre : #81, #82, #84, #85, #87, fin de #71, /remote ; #83 maquette d’abord. Dernière activité par personne : date et outil.
 Après : 0.26.0 (Mémoire, Recherche approfondie, Tâches planifiées), 0.27.0 (Créations), 0.28.0 (bureautique, navigateur).
 

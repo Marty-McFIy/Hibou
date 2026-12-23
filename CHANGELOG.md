@@ -3,6 +3,14 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.27.0 — à paraître
+- **Créations** (#77) : un panneau s’ouvre à côté de la conversation et montre ce que Hibou a produit : pages web, images SVG, schémas
+  Mermaid et tableaux, un onglet par création. Exports PNG et SVG (schémas, images), HTML (pages), tableur CSV (tableaux), copie et
+  plein écran. Une page ou une image s’ouvre seule ; schémas et tableaux par le bouton « Créations ». Une page tourne isolée : ni
+  accès au chat, ni ressource extérieure. Aux couleurs de la charte 3, en Nuit et en Brume, bureau et téléphone (N200, N201).
+- **Aperçu d’origine d’Open WebUI** : il ne s’ouvre plus seul (« Créations » le remplace) et reste au bouton « Aperçu » d’un bloc de
+  code ; il ne charge plus de ressource extérieure (N201).
+
 ## 0.25.0 — à paraître
 - **Hibou de nuit devient Hibou · Infra** : nouveau nom dans la page d’administration (onglet « Infra »), les rapports, les notifications, la documentation ; commande `hibou nuit`, dépôt `hibou-nuit` et réglages inchangés (#91).
 - **Installation en une commande** : `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash` sur l’hôte Proxmox télécharge la dernière version, vérifie empreinte et signatures (ed25519, ML-DSA-87) puis lance l’installation en ligne ; bouton Copier sur le site, archive et hors ligne inchangés (#87, N144).

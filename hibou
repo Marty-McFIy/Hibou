@@ -5570,6 +5570,7 @@ installer_forge() {
   rsync -a "$b/charte/forgejo/public/" /srv/forgejo/data/gitea/public/
   rsync -a "$b/charte/" /srv/hibou/charte/
   tutoiement_owui "$b"
+  creations_owui "$b"
   installer_modeles "$b"
   saisie_brute_owui
   if deploie dev; then config_opencode; else rm -f /srv/hibou/opencode.json; fi   # sans serveur dev : pas d’OpenCode
@@ -5901,6 +5902,7 @@ $(hote_annuaire)
       - /srv/hibou/hibou-spacy.pth:/usr/local/lib/python3.12/site-packages/hibou-spacy.pth:ro
       - /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro
       - /srv/hibou/charte/open-webui/custom.css:/app/build/static/custom.css:ro   # Open WebUI 0.13 sert /static/custom.css depuis build/static
+      - /srv/hibou/charte/open-webui/loader.js:/app/build/static/loader.js:ro   # panneau « Créations » (0.27.0) ; recopié au démarrage, comme les icônes
       - /srv/hibou/charte/open-webui/hibou:/app/backend/open_webui/static/hibou:ro
       # shortcut: Open WebUI recopie ses icônes depuis /app/build/static au démarrage ; on remplace la source. À revérifier à chaque version.
       - /srv/hibou/charte/open-webui/static/favicon.png:/app/build/static/favicon.png:ro
@@ -6247,6 +6249,20 @@ PY
     *) note "Open WebUI au tutoiement : $r textes sur $(jq length "$t")." ;;
   esac
 }
+creations_owui() {  # $1 bundle. Panneau « Créations » (0.27.0, #77) : script de la page, style et réglages Mermaid de la charte
+  local d=/srv/hibou/charte/open-webui
+  install -m 644 "$1/amorces/open-webui/creations.js" "$d/loader.js"
+  install -m 644 "$1/charte/mermaid/hibou.json" "$d/hibou/mermaid.json"
+  # Mermaid vient de mermaid-cli (image docs-builder) : la même version que les schémas des exports, aucun téléchargement de plus.
+  # shellcheck disable=SC2016
+  docker run --rm --network none --entrypoint sh hibou/docs-builder:actuel \
+      -c 'cat "$(find "$(npm root -g)/@mermaid-js" -path "*/mermaid/dist/mermaid.min.js" | head -1)"' > "$d/hibou/mermaid.min.js.n" 2>/dev/null \
+    && [[ -s "$d/hibou/mermaid.min.js.n" ]] && mv "$d/hibou/mermaid.min.js.n" "$d/hibou/mermaid.min.js" && chmod 644 "$d/hibou/mermaid.min.js" \
+    || { rm -f "$d/hibou/mermaid.min.js.n"; note "Créations : Mermaid introuvable dans docs-builder, les schémas ne s’afficheront pas dans le panneau."; }
+}
+creations_consigne() {  # comment écrire une page que le panneau peut montrer
+  echo "Page web, maquette ou petite application demandée : donne un seul bloc html complet, avec un titre (<title>), CSS et JavaScript dedans, sans aucune ressource extérieure (ni CDN, ni police, ni image en ligne) : elle s’ouvre à côté de la conversation, dans le panneau Créations. Pour la corriger, redonne la page entière."
+}
 saisie_brute_owui() {  # B123 : champ de saisie du chat sans typographie automatique (« -- » devenait « — », « -> » « → », guillemets courbes)
   local d=/srv/hibou/owui-saisie r
   install -d "$d"; rm -f "$d/chemin"
@@ -6406,7 +6422,7 @@ iframe[hidden] { display: none; }
 <button class="hb-onglets__onglet" role="tab" id="t-code" aria-controls="code" aria-selected="false">Code</button>
 </div>
 </header>
-<iframe id="chat" role="tabpanel" aria-labelledby="t-chat" title="Chat" src="https://chat.$DOMAINE/" allow="clipboard-read; clipboard-write; microphone"></iframe>
+<iframe id="chat" role="tabpanel" aria-labelledby="t-chat" title="Chat" src="https://chat.$DOMAINE/" allow="clipboard-read; clipboard-write; microphone; fullscreen"></iframe>
 <iframe id="code" role="tabpanel" aria-labelledby="t-code" title="Code" data-src="https://code.$DOMAINE/" allow="clipboard-read; clipboard-write" hidden></iframe>
 <script>
 function choisir(n) {
@@ -7841,6 +7857,7 @@ RAG_EMBEDDING_MODEL=qwen3-embedding
 RAG_EMBEDDING_BATCH_SIZE=16
 RAG_EMBEDDING_CONCURRENT_REQUESTS=4
 ENABLE_SIGNUP=false
+IFRAME_CSP=default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'
 ENABLE_INITIAL_ADMIN_SIGNUP=true
 ENABLE_API_KEY=true
 ENABLE_API_KEYS=true
@@ -11495,7 +11512,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   local code_id=""
   if deploie dev; then profil dev "$HIBOU_PROFIL_DEV"; code_id="$PRINCIPAL"; deploie doc && code_id="dev.$PRINCIPAL"; fi
   for a in $(jq -r 'keys[]' <<< "$ctx_json"); do
-    jq -nc --arg i "$a" --arg c "$code_id" --arg h "$(hors_ligne_consigne)" '{id:$i,name:(if $i == $c then "Hibou · Code" else $i end),base_model_id:null,
+    jq -nc --arg i "$a" --arg c "$code_id" --arg h "$(creations_consigne) $(hors_ligne_consigne)" '{id:$i,name:(if $i == $c then "Hibou · Code" else $i end),base_model_id:null,
       meta:(if $i == $c then {description:"Questions de programmation : expliquer, écrire ou corriger du code (modèle du serveur dev).",
         profile_image_url:"/static/hibou/symbole-sur-nuit.svg"} else {} end),
       params:(if $i == $c then {system:("Tu es Hibou · Code, l’assistant de programmation de l’équipe. Tu réponds en français, au tutoiement, "
@@ -11817,6 +11834,7 @@ Selon la demande :
   [[ -f /srv/hibou/recherche.env ]] && consigne+="
 - Où se trouve quelque chose dans le code, quel projet fait quoi, s’il existe un ticket sur un problème : appelle d’abord l’outil rechercher_code_et_tickets, avec deux à quatre mots pris dans la question elle-même (ne demande jamais de mots-clés à la personne), puis réponds avec les liens donnés ; la base « Hibou · Documentation » ne contient ni le code ni les tickets."
   consigne+="
+- $(creations_consigne)
 - Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
   consigne+="
 
@@ -11838,6 +11856,11 @@ $(hors_ligne_consigne)"
     | jq -c '.workspace.knowledge = true | .sharing.public_knowledge = false | .chat.call = false | .chat.stt = false' \
     | curl -fsS "${h[@]}" "$u/users/default/permissions" -d @- >/dev/null \
     || note "Espace personnel de fichiers non ouvert : réglage des permissions d’Open WebUI refusé."
+  # 0.27.0 : l’aperçu d’origine ne s’ouvre plus tout seul, « Créations » prend sa place (il reste au bouton « Aperçu » d’un bloc de
+  # code, seul chemin dans une conversation temporaire). Réglage gardé en base ; le choix d’une personne passe avant.
+  curl -fsS "${h[@]}" "$u/auths/admin/config" | jq -c '.DEFAULT_INTERFACE_SETTINGS = ((.DEFAULT_INTERFACE_SETTINGS // {}) + {detectArtifacts: false})' \
+    | curl -fsS "${h[@]}" "$u/auths/admin/config" -d @- >/dev/null \
+    || note "Aperçu d’origine encore ouvert automatiquement : réglage d’interface d’Open WebUI refusé."
 
   else
     # Serveur doc retiré au menu : ses modèles (rédaction, documentation, sécurité, import) quittent le sélecteur.

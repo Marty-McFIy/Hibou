@@ -7,6 +7,7 @@ Les outils que Hibou assemble gardent leur interface. La charte leur donne les m
 | Outil | Ce que la charte change | Par quel fichier | Ce qu'on laisse |
 | --- | --- | --- | --- |
 | **Open WebUI** 0.13 | Couleurs, polices, conversation ouverte, invite, bouton d'envoi, blocs de code, schémas, bandeau, logos | `open-webui/custom.css`, `open-webui/static/` | Ses icônes, la coloration du code, la mention « (Open WebUI) » demandée par sa licence, les boutons vocaux pour les administrateurs |
+| **Créations**, panneau du chat | Tout : jetons et composants `hb-` de la charte, dans un shadow DOM ; les schémas restent en Brume | `open-webui/hibou/creations.css` ; le panneau est `amorces/open-webui/creations.js` (à la racine du dépôt) | Le contenu d’une page écrite par Hibou |
 | **Forgejo** 17 | Trois thèmes (Nuit, Brume, selon le poste) : toutes ses couleurs, la coloration du code, les polices, le logo de chaque thème ; avatars de l'organisation et des comptes de Hibou | `forgejo/public/assets/`, `avatars_hibou` dans le script `hibou` | Ses icônes, la couleur de chaque langage, l'avatar de chaque personne. L'éditeur de fichiers garde ses couleurs, assombries sur Brume pour rester lisibles |
 | **Grafana** 13.3 | Couleurs des tableaux, logo, thème par défaut | Jetons écrits `@serie-1`, `@danger`… dans le script `hibou` | Les couleurs et la police de l'interface : Grafana n'accepte que ses thèmes, `sapphiredusk` est le plus proche de Nuit. Pas de Brume, pas de hachures : le seuil « à surveiller » passe en `texte-doux` |
 | **OpenCode**, page web 1.19 | Couleurs, coloration du code, bouton d'envoi, Nuit ou Brume selon le poste | `opencode/page-web.js` | Son logo, ses icônes, ses polices |
@@ -27,6 +28,7 @@ Les outils que Hibou assemble gardent leur interface. La charte leur donne les m
 | Outil | Ce qui peut bouger | Ce qui se passe alors |
 | --- | --- | --- |
 | Open WebUI | Les sélecteurs de `custom.css` | La zone touchée reprend les gris d'origine, déjà ramenés aux teintes de la charte |
+| Open WebUI, panneau « Créations » | Le fichier `/static/loader.js`, l’API `/api/v1/chats/<id>`, les identifiants `message-…` des messages | Le bouton « Créations » n’apparaît plus, ou plus à jour ; le chat marche |
 | Grafana | Le nom du fichier du logo, qui porte une empreinte (`grafana_icon.8da070fb.svg`) | Le logo de Grafana revient |
 | OpenCode | Le nom du fichier du thème remplacé (`/assets/ayu-….js`) et la clé `opencode-theme-id` | Le thème « ayu » d'origine s'affiche, fond nuit à un point près |
 | Forgejo | Les variables de ses thèmes et leurs deux gammes de gris (`--steel-…`, `--zinc-…`) | Une couleur ajoutée par Forgejo garde sa valeur d'origine |

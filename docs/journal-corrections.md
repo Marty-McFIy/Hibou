@@ -2751,3 +2751,21 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `generer-themes.py` donne un jeton à chaque couleur, gammes de gris comprises, reprend la coloration du code des autres outils et un logo par thème. Un lien de navigation garde la couleur du texte.
 - Contournement : aucun.
 - Preuve : 22 pages de Forgejo 17.0.4 à 1440 et 390 pixels, en Nuit et en Brume, avec message d’erreur, sélection, surlignage, focus et survol : 4,5:1 au moins pour le texte.
+
+## Créations (0.27.0)
+
+### N200 — Schémas et tableaux du chat sans aperçu commun ni export PNG
+
+- Constat : l’aperçu d’Open WebUI ne montre que le HTML et le SVG ; un schéma ou un tableau se lit dans la réponse seulement, et les créations d’une conversation ne se retrouvent pas ensemble.
+- Cause : fonction absente d’Open WebUI 0.13 et 0.14.
+- Correction : `amorces/open-webui/creations.js`, monté à la place de `/static/loader.js` (point d’accroche prévu par Open WebUI). Il relit la conversation par l’API avec la session de la personne et montre chaque création dans un panneau. Style généré par `charte/generer-themes.py` (`open-webui/hibou/creations.css`), dans un shadow DOM. Mermaid vient de l’image docs-builder : même version que les exports, rien de plus à télécharger.
+- Limites : une conversation temporaire n’est pas enregistrée, donc pas de Créations (le bouton « Aperçu » d’un bloc de code y reste). Tableur : CSV (point-virgule, UTF-8 avec BOM) ; le bouton « Excel » sous la réponse donne le classeur mis en page.
+- Preuve : `.github/scripts/essai-creations.js` (lecture des réponses, exports, formules neutralisées) dans la CI ; vrai Open WebUI 0.13.5 et 0.14.3 avec un modèle simulé : schéma, tableau, page, image SVG et schéma illisible, téléchargements relus, clavier, rechargement, Nuit et Brume, 1440 et 390 pixels. À confirmer sur un serveur avec les vrais modèles.
+
+### N201 — Une page générée pouvait charger des ressources extérieures dans l’aperçu
+
+- Constat : une page d’essai avec une feuille de style et une image en ligne provoquait deux demandes vers l’extérieur depuis l’aperçu d’origine.
+- Cause : aucune règle de contenu par défaut (`IFRAME_CSP` vide).
+- Correction : `IFRAME_CSP` posé dans `open-webui.env` et même règle dans le panneau (`default-src 'none'`, styles et scripts écrits dans la page seulement) ; bac à sable sans origine : la page n’atteint ni le chat, ni sa session. Un SVG est affiché comme une image, ses scripts ne s’exécutent pas.
+- Limite : un lien cliqué dans la page peut encore ouvrir son adresse dans le cadre ; aucune règle de contenu ne l’empêche.
+- Preuve : les deux demandes sont bloquées par la règle (« csp ») dans les deux versions ; la page d’essai ne lit pas le document parent ; le script d’un SVG ne s’exécute pas.

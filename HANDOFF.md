@@ -11,6 +11,18 @@ Rien n’est encore essayé sur un serveur. Reste, une fois le banc libre : fusi
 palette de `amorces/hibou-docs/mkdocs.yml` ; écrans en Nuit et en Brume ; éditeur sous Windows ; captures (celles de
 l’administration dans `docs/captures/charte-3/` montrent la page d’avant la fusion), note de version, PDF du manuel.
 
+## 0.27.0 : Créations (#77), état au 23/12/2026
+
+Branche `developpement-0.27.0`, partie de `developpement-charte-3` (0.25.0 comprise). Numéros N200 à N229 réservés.
+Fait : panneau (`amorces/open-webui/creations.js`), style généré, pose par `creations_owui`, consigne `creations_consigne` aux deux
+modèles, aperçu d’origine en repli, `IFRAME_CSP`, essai en CI. Essayé hors banc avec Open WebUI 0.13.5 et 0.14.3 installés par pip et
+un faux modèle : rien n’a encore tourné sur un serveur Hibou.
+Reste au banc (forge ; doc et dev allumés, non modifiés) : bundle, `mettre-a-jour forge`, `hibou diagnostic` ; `/static/hibou/mermaid.min.js`
+servi ; avec les vrais modèles, demander une page, un schéma, un tableau et une correction de la page (Hibou, puis Hibou · Code) :
+bloc html complet, sans CDN ; exports et plein écran depuis le portail ; compte non administrateur ; captures finales.
+À savoir : l’image Open WebUI suit `main`. Un bundle neuf peut prendre la 0.14, qui a ses propres « artéfacts » enregistrés et partagés
+(`ENABLE_ARTIFACTS`) : les garder ou les couper est à décider à ce moment-là.
+
 ## 0.25.0 : point de reprise au 23/12/2026
 
 Fait depuis : #87 installation en une commande ; #71 `hibou nuit revoquer` ; /remote « piloter le poste » (N145 : tunnel SSH

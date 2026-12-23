@@ -258,6 +258,30 @@ def prometheus(expr):
         return None
 
 
+def prometheus_serie(expr):
+    """Vecteur de séries (expr[7d:5m]) → [(étiquettes, [(t, v)…])] ou None."""
+    import urllib.request
+    if prometheus("vector(1)") is None:
+        return None
+    try:
+        u = f"http://{_cache['ip']}:9090/api/v1/query?" + urllib.parse.urlencode({"query": expr})
+        r = json.load(urllib.request.urlopen(u, timeout=10))
+        return [(x["metric"], [(float(t), float(v)) for t, v in x["values"]]) for x in r["data"]["result"]]
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def compte(points, debut):
+    """Compteur sur une fenêtre → nombre d'événements : hausses, remises à zéro (redémarrage) comprises ; une série née
+    dans la fenêtre compte sa première valeur (le compteur naît à la première requête). Fonction pure."""
+    if not points:
+        return 0
+    n = points[0][1] if points[0][0] > debut + 600 else 0
+    for (_, a), (_, b) in zip(points, points[1:]):
+        n += b - a if b >= a else b
+    return n
+
+
 def reglage(nom, texte=None):
     try:
         texte = texte if texte is not None else open(CONFIG).read()
@@ -322,18 +346,15 @@ def journal_acces(lignes, n=12):
     return sorted(out, key=lambda x: x["t"], reverse=True)[:n]
 
 
-def usage_7j(series):
-    """hibou_reponses{periode="7j"} → {"Chat": n, "Hibou · Code": n} ; None si la mesure manque. Fonction pure."""
-    if series is None:
+def usage_7j(series, serveurs_vus):
+    """Requêtes aux modèles sur 7 jours, par usage : {"Chat": n, "Hibou · Code": n, "Complétion dans l’éditeur": n}.
+    None si aucun serveur de modèles n'est mesuré. Chat, OpenCode, éditeur et relecteur comptent tous. Fonction pure."""
+    if not serveurs_vus or series is None:
         return None
-    u = {"Chat": 0, "Hibou · Code": 0}
-    if not any(m.get("periode") == "7j" for m, _ in series):
-        return None
+    u = {"Chat": 0, "Hibou · Code": 0, "Complétion dans l’éditeur": 0}
     for m, v in series:
-        if m.get("periode") != "7j":
-            continue
-        mod = m.get("modele", "")
-        u["Hibou · Code" if mod.startswith("dev.") or "code" in mod else "Chat"] += int(v)
+        k = "Complétion dans l’éditeur" if m.get("modele") == "fim" else "Hibou · Code" if m.get("serveur") == "dev" else "Chat"
+        u[k] += round(v)
     return u
 
 
@@ -357,7 +378,8 @@ def regles_autonomie():
     out = []
     for a, d in base.items():
         m = next((r.get("mode") for r in regles if r.get("action") == a and r.get("equipement", "*") == "*"), "attendre")
-        out.append({"action": a, "libelle": d["libelle"], "risque": d["risque"], "mode": None if err else m})
+        out.append({"action": a, "libelle": d["libelle"], "risque": d["risque"], "mode": None if err else m,
+                    "seul_interdit": d["risque"] == "élevé"})
     return out, err
 
 
@@ -376,6 +398,13 @@ def version_bundle():
         return None
 
 
+def en_file(nom):
+    """Réponses en cours ou en attente : la série n'existe qu'après la première demande ; 0 si le serveur de file répond."""
+    if not prometheus("hibou_llm_contexte_max"):
+        return None
+    return int(sum(v for _, v in prometheus(nom) or []))
+
+
 def par_machine(series, cle="machine"):
     return {m.get(cle): v for m, v in series or []}
 
@@ -392,15 +421,20 @@ def donnees():
         serveurs.append({"role": r, "en_marche": None if u is None else u == 1, "version": ver})
     cartes = []
     tot, uti = prometheus("nvidia_smi_memory_total_bytes"), prometheus("nvidia_smi_memory_used_bytes")
+    charge = prometheus("hibou_llm_charge")
     for r in roles[1:]:
         t = sum(v for m, v in tot or [] if m.get("instance", "").split(":")[0] == ips[r])
         n = sum(v for m, v in uti or [] if m.get("instance", "").split(":")[0] == ips[r])
-        cartes.append({"role": r, "pourcent": round(100 * n / t) if tot is not None and t else None})
+        ch = [v for m, v in charge or [] if m.get("serveur") == r and m.get("modele") not in ("qwen3-embedding", "qwen3-reranker")]
+        cartes.append({"role": r, "pourcent": round(100 * n / t) if tot is not None and t else None,
+                       "charge": None if charge is None else any(v == 1 for v in ch)})
     sv = prometheus("hibou_sauvegarde_derniere_reussite_timestamp")
     er = prometheus("hibou_essai_restauration_derniere_reussite_timestamp")
     sauvegardes = {"forge": max([v for m, v in sv or [] if m.get("type") == "forgejo"], default=None),
                    "hors_cluster": max([v for m, v in sv or [] if m.get("type") == "hors-cluster"], default=None),
-                   "restauration": max([v for _, v in er or []], default=None)}
+                   "restauration": max([v for _, v in er or []], default=None),
+                   "restauration_echec": any(v == 0 for _, v in prometheus("hibou_essai_restauration_reussi") or []),
+                   "hors_cluster_echec": any(v == 0 for _, v in prometheus("hibou_essai_reprise_reussi") or [])}
     dispo, taille = prometheus('node_filesystem_avail_bytes{mountpoint="/"}'), prometheus('node_filesystem_size_bytes{mountpoint="/"}')
     disques = []
     for r in roles:
@@ -421,9 +455,10 @@ def donnees():
     except (OSError, ValueError):
         vu = 0
     return {"maintenant": int(time.time()), "version": version_bundle(), "serveurs": serveurs, "cartes": cartes,
-            "llm_en_cours": next((int(v) for _, v in prometheus("sum(hibou_llm_en_cours)") or []), None),
-            "llm_en_attente": next((int(v) for _, v in prometheus("sum(hibou_llm_en_attente)") or []), None),
-            "sauvegardes": sauvegardes, "usage": usage_7j(prometheus('hibou_reponses{periode="7j"}')), "disques": disques,
+            "llm_en_cours": en_file("hibou_llm_en_cours"), "llm_en_attente": en_file("hibou_llm_en_attente"),
+            "sauvegardes": sauvegardes, "disques": disques,
+            "usage": usage_7j(None if (rs := prometheus_serie("hibou_llm_requetes_total[7d:5m]")) is None else
+                              [(m, compte(p, time.time() - 7 * 86400)) for m, p in rs], prometheus("hibou_llm_contexte_max")),
             "controles": controles, "personnes": personnes, "regles": regles, "erreur_regles": err_regles,
             "propositions": propositions(), "appliques": appliques_seuls(), "arret": os.path.exists(os.path.join(os.path.dirname(PROPOSITIONS), "ARRET")),
             "composants": composants_connus(), "composants_actifs": reglage("HIBOU_COMPOSANTS").split(","),
@@ -471,6 +506,8 @@ dialog{margin:0 0 0 auto;height:100dvh;max-height:none;width:min(27rem,100vw);ma
 .sec{border-top:1px solid var(--filet);margin-top:1.3rem;padding-top:1.1rem}
 .j{height:8px;border-radius:9px;background:#0B0F18;overflow:hidden;margin-top:.45rem}.j i{display:block;height:100%;background:var(--ok);border-radius:9px}.j i.h{background:var(--ambre)}
 .jauge{margin-top:.9rem}.jauge .ligne span:last-child{color:var(--doux);white-space:nowrap}.l select{width:auto}
+.prop{margin-top:1rem;padding-top:1rem;border-top:2px solid var(--filet)}.prop:first-of-type{border-top:0}pre .plus{color:var(--ok)}pre .moins{color:var(--danger)}.alerte .i{vertical-align:-4px;color:var(--ambre)}
+.col{display:grid;gap:1rem;align-content:start}
 .alerte{margin:0 0 1rem;padding:.8rem 1rem;border-radius:12px;border:1px solid #6b5420;background:#2B2618}
 #mot{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:var(--texte);color:var(--fond);border-radius:10px;padding:.7rem 1.1rem;font-weight:600;width:max-content;max-width:92vw}
 @media(max-width:820px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
@@ -527,42 +564,45 @@ const depuis=t=>{if(!t)return null;const s=D.maintenant-t;if(s<0)return"dans "+d
 const duree=s=>s<3600?Math.round(s/60)+" min":s<86400?Math.round(s/3600)+" h":Math.round(s/86400)+" jour"+(s>=172800?"s":"");
 const quand=t=>new Date(t*1000).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"});
 const iso=t=>t?depuis(Date.parse(t)/1000|0):null;
+const pl=(n,m)=>n+" "+m+(n>1?"s":"");
 const jauge=(n,v,t)=>`<div class="jauge"><div class="ligne"><span>${esc(n)}</span><span>${v==null?"inconnu":esc(t)}</span></div><div class="j"><i style="width:${v??0}%"${v>79?' class="h"':""}></i></div></div>`;
 const cl={réussi:"ok",échec:"ko",refusé:"ko","en attente":"a","en cours":"a",programmée:"a",annulée:""};
 const b=(t,a,c="",ico="")=>`<button class="b ${c}" data-a="${a}">${ico&&i(ico)}${t}</button>`;
 // bouton de demande : action, paramètres (JSON), question de confirmation (vide : sans confirmation)
 const dem=(t,act,par={},c="",ico="",q="")=>`<button class="b ${c}" data-d="${act}" data-par='${esc(JSON.stringify(par))}' data-q="${esc(q)}" data-t="${esc(t)}">${ico&&i(ico)}${t}</button>`;
+const diff=t=>`<pre>${String(t??"").split("\n").map(l=>`<span class="${l[0]==="+"?"plus":l[0]==="-"?"moins":""}">${esc(l)}</span>`).join("\n")}</pre>`;
+const absente=p=>String(p.difference||"").includes("n'existe pas dans la configuration lue")?`<p class="alerte" style="margin:.8rem 0 0">${i("alerte")} Interface absente de la configuration lue : vérifie le nom avant d’appliquer.</p>`:"";
 const tete=(t,p,x="")=>`<div class="titre"><div><h1>${t}</h1><p>${p}</p></div>${x}</div>`;
 const libd=d=>(LIB[d.action]||d.action||"(demande illisible)")+(d.params&&(d.params.role||d.params.id)?" : "+(d.params.role||d.params.id):"");
 const dl=n=>D.demandes.slice(0,n).map(d=>`<li><div><b>${esc(libd(d))}</b><div class="d">${d.t?quand(d.t):""}</div></div><span class="e ${cl[d.statut]||""}">${esc(d.statut)}</span></li>`).join("")||'<li><div class="d">Aucune demande pour l’instant.</div></li>';
 const attente=()=>{const ab=!D.hote_vu||D.maintenant-D.hote_vu>180,v=D.demandes.some(d=>d.statut==="en attente"&&D.maintenant-d.t>60);return ab&&v?`<p class="alerte">Des demandes restent en attente : ${D.hote_vu?"l’hôte Proxmox n’est pas passé depuis "+duree(D.maintenant-D.hote_vu):"aucun hôte Proxmox ne vient les chercher"}. Sur l’hôte : <code>hibou admin-web activer</code></p>`:""};
 const V={
 accueil:()=>{const tr=[],np=D.propositions.length,ech=D.demandes.filter(d=>d.statut==="échec"&&D.maintenant-(d.fin||d.t)<86400);
- if(np)tr.push(`<li><span class="ic">${i("lune")}</span><div><b>${np} changement${np>1?"s":""} à valider</b><div class="d">Préparé${np>1?"s":""} par Hibou · Infra</div></div>${b("Voir","nuit")}</li>`);
- if(ech.length)tr.push(`<li><span class="ic">${i("alerte")}</span><div><b>${ech.length} demande${ech.length>1?"s":""} en échec depuis hier</b><div class="d">${esc(libd(ech[0]))}</div></div>${b("Voir","demandes")}</li>`);
+ if(np)tr.push(`<li><span class="ic">${i("lune")}</span><div><b>${pl(np,"changement")} à valider</b><div class="d">Préparé${np>1?"s":""} par Hibou · Infra</div></div>${b("Voir","nuit")}</li>`);
+ if(ech.length)tr.push(`<li><span class="ic">${i("alerte")}</span><div><b>${pl(ech.length,"demande")} en échec depuis hier</b><div class="d">${esc(libd(ech[0]))}</div></div>${b("Voir","demandes")}</li>`);
  const vieux=D.sauvegardes.forge&&D.maintenant-D.sauvegardes.forge>129600;if(vieux)tr.push(`<li><span class="ic">${i("alerte")}</span><div><b>Sauvegarde de forge en retard</b><div class="d">Dernière réussie ${depuis(D.sauvegardes.forge)}</div></div>${b("Voir","serveurs")}</li>`);
  D.disques.filter(x=>x.pourcent>85).forEach(x=>tr.push(`<li><span class="ic">${i("disque")}</span><div><b>Disque de ${x.role} à ${x.pourcent} %</b><div class="d">À libérer ou agrandir</div></div>${b("Voir","serveurs")}</li>`));
- if(D.controles&&D.controles.echec)tr.push(`<li><span class="ic">${i("bouclier")}</span><div><b>${D.controles.echec} contrôle${D.controles.echec>1?"s":""} en échec</b><div class="d">Au dernier diagnostic</div></div>${b("Voir","demandes")}</li>`);
- const sv=[["Cette nuit, forge",D.sauvegardes.forge],["Copie hors cluster",D.sauvegardes.hors_cluster],["Essai de restauration",D.sauvegardes.restauration]];
+ if(D.controles&&D.controles.echec)tr.push(`<li><span class="ic">${i("bouclier")}</span><div><b>${pl(D.controles.echec,"contrôle")} en échec</b><div class="d">Au dernier diagnostic</div></div>${b("Voir","demandes")}</li>`);
+ const S=D.sauvegardes,sv=[["Dernière sauvegarde de forge",S.forge,93600,false],["Copie hors cluster",S.hors_cluster,93600,S.hors_cluster_echec],["Essai de restauration",S.restauration,3456000,S.restauration_echec]];
  const u=D.usage,mx=u?Math.max(1,...Object.values(u)):1;
  return tete("Bonjour","Ce qui demande ton attention, puis l’état de Hibou.")+attente()+`<div class="g g2"><section class="c phare"><h2>À traiter</h2><ul class="l">${tr.join("")||'<li><div class="d">Rien à traiter.</div></li>'}</ul></section>
 <section class="c"><h2>Serveurs</h2><ul class="l">${D.serveurs.map(s=>`<li><div><b>${s.role}</b><div class="d">${{forge:"Dépôts, comptes et accès",doc:"Chat, documents et images",dev:"Hibou · Code"}[s.role]}</div></div>${s.en_marche==null?'<span class="e">inconnu</span>':s.en_marche?'<span class="e ok">En marche</span>':'<span class="e ko">Arrêté</span>'}</li>`).join("")}</ul></section></div>
-<div class="g g3"><section class="c"><h2>Cartes et modèles</h2>${D.cartes.map(c=>jauge(c.role+(c.role==="dev"?" : Hibou · Code":" : Hibou"),c.pourcent,c.pourcent+" % de mémoire")).join("")}<p class="d" style="margin-top:.9rem">${D.llm_en_cours==null?"Réponses en cours : inconnu.":D.llm_en_cours+" réponse(s) en cours, "+(D.llm_en_attente||0)+" en attente."}</p></section>
-<section class="c"><h2>Sauvegardes</h2><ul class="l">${sv.map(x=>`<li><div><b>${x[0]}</b><div class="d">${x[1]?quand(x[1]):"jamais vue"}</div></div>${x[1]?`<span class="e ok">${depuis(x[1])}</span>`:'<span class="e">inconnu</span>'}</li>`).join("")}</ul></section>
-<section class="c"><h2>Utilisation sur 7 jours</h2>${u?Object.entries(u).map(([k,v])=>jauge(k,Math.round(100*v/mx),v+" réponse"+(v>1?"s":""))).join("").replace(/ class="h"/g,""):'<p class="d" style="margin-top:.9rem">inconnu (mesure absente)</p>'}<p class="d" style="margin-top:.9rem">Des nombres seulement, jamais de contenu.</p></section></div>
+<div class="g g3"><section class="c"><h2>Cartes et modèles</h2>${D.cartes.map(c=>jauge(c.role+(c.role==="dev"?" : Hibou · Code":" : Hibou"),c.pourcent,c.charge===false&&c.pourcent<5?"modèle en veille":c.pourcent+" % de mémoire")).join("")}<p class="d" style="margin-top:.9rem">${D.llm_en_cours==null?"Réponses en cours : inconnu.":pl(D.llm_en_cours,"réponse")+" en cours, "+D.llm_en_attente+" en attente."}</p></section>
+<section class="c"><h2>Sauvegardes</h2><ul class="l">${sv.map(x=>`<li><div><b>${x[0]}</b><div class="d">${x[3]?"dernier essai "+(x[0]==="Copie hors cluster"?"de reprise ":"")+"en échec":x[1]?quand(x[1]):"jamais vue"}</div></div>${x[3]?'<span class="e ko">échec</span>':x[1]?`<span class="e ${D.maintenant-x[1]>x[2]?"a":"ok"}">${depuis(x[1])}</span>`:'<span class="e">inconnu</span>'}</li>`).join("")}</ul></section>
+<section class="c"><h2>Utilisation sur 7 jours</h2>${u?Object.entries(u).map(([k,v])=>jauge(k,Math.round(100*v/mx),pl(v,"requête"))).join("").replace(/ class="h"/g,""):'<p class="d" style="margin-top:.9rem">inconnu (mesure absente)</p>'}<p class="d" style="margin-top:.9rem">Requêtes aux modèles. Des nombres seulement, jamais de contenu.</p></section></div>
 <div class="g g2"><section class="c"><h2>Dernières demandes</h2><ul class="l">${dl(3)}</ul></section><section class="c"><h2>Raccourcis</h2><div class="bs">${b("Ajouter une personne","ajout","","plus")}${dem("Lancer un diagnostic","diagnostic",{},"","bouclier")}${b("Annoncer une maintenance","maintenance","","alerte")}</div></section></div>`},
 personnes:()=>tete("Personnes","Clique sur une personne pour changer ses équipes, sa priorité ou sa clé.",b("Ajouter","ajout","p","plus"))+`<section class="c"><input id="q" type="search" placeholder="Chercher une personne" aria-label="Chercher une personne"><table style="margin-top:.7rem"><thead><tr><th>Personne</th><th>Équipes</th><th>Dernière activité</th><th class="m">Clé</th></tr></thead><tbody>${D.personnes.map((p,k)=>`<tr data-p="${k}"><td><button class="nom">${esc(p.nom)}</button></td><td>${esc(p.equipes)}</td><td>${p.activite?esc(iso(p.activite[0]))+", "+esc(p.activite[1]):"jamais vue"}</td><td class="m"><code>••••${esc(p.fin)}</code></td></tr>`).join("")}</tbody></table><p class="d" style="margin-top:.8rem">Dernière activité : date et outil seulement, jamais le contenu des échanges.</p></section>`,
 serveurs:()=>{const prog=D.demandes.filter(d=>d.statut==="programmée");
  return tete("Serveurs",D.version?"Bundle de forge : version "+esc(D.version)+".":"Version du bundle : inconnue.",dem("Mettre à jour tout","mettre-a-jour",{role:"tout"},"p","rafraichir","Les serveurs se mettent à jour l’un après l’autre, avec le bandeau de maintenance. En cas d’échec, retour automatique à la version précédente."))+attente()+`<div class="g g3">${D.serveurs.map(s=>`<section class="c"><div class="ligne"><h2>${s.role}</h2>${s.en_marche==null?'<span class="e">inconnu</span>':s.en_marche?'<span class="e ok">En marche</span>':'<span class="e ko">Arrêté</span>'}</div><p class="d">${{forge:"Dépôts, comptes et accès",doc:"Chat, documents et images",dev:"Hibou · Code"}[s.role]}</p><p style="margin-top:.8rem">Version ${s.version?"<b>"+esc(s.version)+"</b>":inconnu}</p><div class="bs">${dem("Mettre à jour","mettre-a-jour",{role:s.role},"","","Le service sera coupé pendant la mise à jour.")}</div></section>`).join("")}</div>
-<div class="g g2"><section class="c"><h2>Contrôles</h2>${D.controles?`<p class="d">Dernier diagnostic : ${D.controles.ok} réussis, ${D.controles.attention} points d’attention, ${D.controles.echec} échec${D.controles.echec>1?"s":""}.</p>`:'<p class="d">Dernier diagnostic : inconnu.</p>'}<ul class="l">${[["Diagnostic","Vérifie tous les services","bouclier","diagnostic",{},""],["Essai de bout en bout","Pose de vraies questions à Hibou","valider","essai",{},""],["Mesure des performances","Charge les cartes pendant le test","eclair","bench",{confirmer:"oui"},"Les réponses seront plus lentes pendant la mesure."]].map(c=>`<li><span class="ic">${i(c[2])}</span><div><b>${c[0]}</b><div class="d">${c[1]}</div></div>${dem("Lancer",c[3],c[4],"","",c[5])}</li>`).join("")}</ul></section>
-<section class="c"><h2>Composants</h2><div class="chs" id="comp">${D.composants.map(c=>`<label class="ch"><input type="checkbox" value="${esc(c.id)}"${D.composants_actifs.includes(c.id)?" checked":""}>${esc(c.libelle.split(" : ")[0].split(" (")[0])}</label>`).join("")||'<p class="d">inconnu</p>'}</div><div class="bs"><button class="b" data-comp>Appliquer</button></div><div class="sec"><h3>Secrets</h3><p class="d">Remplace les mots de passe internes de Hibou.</p><div class="bs">${dem("Renouveler les secrets","renouveler-secrets",{},"r","verrou","Les services redémarrent pendant l’opération.")}</div></div></section></div>
-<div class="g g2"><section class="c"><h2>Espace disque</h2>${D.disques.map(x=>jauge(x.role,x.pourcent,x.pourcent+" %"+(x.pourcent>85?", à surveiller":""))).join("")}</section><section class="c"><h2>Programmer la mise à jour</h2><p class="d">Tout Hibou, sans personne devant l’écran. Annulable avant le départ.</p>
+<div class="g g2"><div class="col"><section class="c"><h2>Contrôles</h2>${D.controles?`<p class="d">Dernier diagnostic : ${pl(D.controles.ok,"réussi")}, ${pl(D.controles.attention,"point")} d’attention, ${pl(D.controles.echec,"échec")}.</p>`:'<p class="d">Dernier diagnostic : inconnu.</p>'}<ul class="l">${[["Diagnostic","Vérifie tous les services","bouclier","diagnostic",{},""],["Essai de bout en bout","Pose de vraies questions à Hibou","valider","essai",{},""],["Mesure des performances","Charge les cartes pendant le test","eclair","bench",{confirmer:"oui"},"Les réponses seront plus lentes pendant la mesure."]].map(c=>`<li><span class="ic">${i(c[2])}</span><div><b>${c[0]}</b><div class="d">${c[1]}</div></div>${dem("Lancer",c[3],c[4],"","",c[5])}</li>`).join("")}</ul></section>
+<section class="c"><h2>Espace disque</h2>${D.disques.map(x=>jauge(x.role,x.pourcent,x.pourcent+" %"+(x.pourcent>85?", à surveiller":""))).join("")}</section><section class="c"><h2>Programmer la mise à jour</h2><p class="d">Tout Hibou, sans personne devant l’écran. Annulable avant le départ.</p>
 ${prog.map(d=>`<div class="cmd" style="padding:.4rem .4rem .4rem 1rem"><span style="flex:1">${esc(libd(d))}, ${quand(d.params.quand)}</span><button class="b r" data-annuler="${esc(d.id)}">Annuler</button></div>`).join("")}
 <label>Quand<select id="pq">${heures().map(h=>`<option value="${h[0]}">${h[1]}</option>`).join("")}</select></label><label class="ch" style="margin-top:.6rem"><input type="checkbox" id="pp" checked>Prévenir l’équipe dans le chat</label><div class="bs"><button class="b" data-prog>${i("historique")}Programmer</button></div></section></div>
+<section class="c"><h2>Composants</h2><div class="chs" id="comp">${D.composants.map(c=>`<label class="ch"><input type="checkbox" value="${esc(c.id)}"${D.composants_actifs.includes(c.id)?" checked":""}>${esc(c.libelle.split(" : ")[0].split(" (")[0])}</label>`).join("")||'<p class="d">inconnu</p>'}</div><div class="bs"><button class="b" data-comp>Appliquer</button></div><div class="sec"><h3>Secrets</h3><p class="d">Remplace les mots de passe internes de Hibou.</p><div class="bs">${dem("Renouveler les secrets","renouveler-secrets",{},"r","verrou","Les services redémarrent pendant l’opération.")}</div></div></section></div>
 <section class="c"><h2>Une demande reste en attente ?</h2><p class="d">L’hôte Proxmox doit être activé une fois pour venir chercher les demandes.</p><div class="cmd"><code>hibou admin-web activer</code><button class="b" data-copie="hibou admin-web activer">${i("copier")}Copier</button></div></section>`},
-nuit:()=>tete("Hibou · Infra",D.arret?"À l’arrêt : plus aucune lecture ni action la nuit.":"Relis la différence, puis applique ou refuse.",D.arret?dem("Reprendre","nuit-reprendre",{},"p"):dem("Arrêt d’urgence","nuit-arreter",{},"r","alerte","Hibou · Infra s’arrête tout de suite, jusqu’à ce que tu le relances."))+`<div class="g"><section class="c"><div class="ligne"><h2>À valider</h2><span class="e a">${D.propositions.length}</span></div>${D.propositions.map(p=>`<h3 style="margin-top:.9rem">${esc(p.libelle)} sur ${esc(p.equipement)}</h3><p class="d">Ticket #${esc(p.ticket)}, risque ${esc(p.risque)}, <code>${esc(p.id)}</code></p><pre>${esc(p.difference)}</pre><details><summary>${i("chevron-droit")}<div>Retour en arrière prévu</div></summary><pre style="margin:0 0 .8rem">${esc((p.retour||[]).join("\n"))}</pre></details><div class="bs">${dem("Appliquer","nuit-appliquer",{id:p.id},"p","","« "+p.libelle+" » sera envoyé à "+p.equipement+".")}${dem("Refuser","nuit-refuser",{id:p.id},"r")}</div>`).join("")||'<p class="d" style="margin-top:.7rem">Rien à valider.</p>'}</section>
-<section class="c"><div class="ligne"><h2>Appliqués seuls</h2><span class="d">7 derniers jours</span></div>${D.appliques.map(p=>`<h3 style="margin-top:.9rem">${esc(p.libelle)} sur ${esc(p.equipement)}</h3><p class="d">Ticket #${esc(p.ticket)}, risque ${esc(p.risque)}, ${esc(p.resultat||"")}</p><pre>${esc(p.difference)}</pre><div class="bs">${dem("Revenir en arrière","nuit-annuler",{id:p.id},"r","","Le retour en arrière prévu sera envoyé à "+p.equipement+".")}</div>`).join("")||'<p class="d" style="margin-top:.7rem">Rien n’a été appliqué seul.</p>'}</section>
-<section class="c"><h2>Ce qu’il peut faire seul</h2><p class="d">Pour chaque action : l’appliquer la nuit, ou attendre ton accord. Les règles par équipement du dépôt hibou-nuit restent.</p>${D.erreur_regles?`<p class="alerte" style="margin-top:.8rem">${esc(D.erreur_regles)}</p>`:""}<ul class="l" id="regles">${D.regles.map(a=>`<li><div><b>${esc(a.libelle)}</b><div class="d">risque ${esc(a.risque)}</div></div><select data-act="${esc(a.action)}" aria-label="${esc(a.libelle)}"${a.mode==null?" disabled":""}>${a.mode==null?"<option>inconnu</option>":""}<option value="attendre"${a.mode==="attendre"?" selected":""}>Attendre mon accord</option><option value="seul"${a.mode==="seul"?" selected":""}>Seul</option></select></li>`).join("")}</ul><div class="bs"><button class="b p" data-regles>Enregistrer les règles</button></div></section></div>`,
+nuit:()=>tete("Hibou · Infra",D.arret?"À l’arrêt : plus aucune lecture ni action la nuit.":"Relis la différence, puis applique ou refuse.",D.arret?dem("Reprendre","nuit-reprendre",{},"p"):dem("Arrêt d’urgence","nuit-arreter",{},"r","alerte","Hibou · Infra s’arrête tout de suite, jusqu’à ce que tu le relances."))+`<div class="g"><section class="c"><div class="ligne"><h2>À valider</h2><span class="e a">${D.propositions.length}</span></div>${D.propositions.map(p=>`<div class="prop"><h3>${esc(p.libelle)} sur ${esc(p.equipement)}</h3><p class="d">Ticket #${esc(p.ticket)}, risque ${esc(p.risque)}, <code>${esc(p.id)}</code></p>${diff(p.difference)}${absente(p)}<details><summary>${i("chevron-droit")}<div>Retour en arrière prévu</div></summary><pre style="margin:0 0 .8rem">${esc((p.retour||[]).join("\n"))}</pre></details><div class="bs">${dem("Appliquer","nuit-appliquer",{id:p.id},"p","","« "+p.libelle+" » sera envoyé à "+p.equipement+".")}${dem("Refuser","nuit-refuser",{id:p.id},"r")}</div></div>`).join("")||'<p class="d" style="margin-top:.7rem">Rien à valider.</p>'}</section>
+<section class="c"><div class="ligne"><h2>Appliqués seuls</h2><span class="d">7 derniers jours</span></div>${D.appliques.map(p=>`<div class="prop"><h3>${esc(p.libelle)} sur ${esc(p.equipement)}</h3><p class="d">Ticket #${esc(p.ticket)}, risque ${esc(p.risque)}, ${esc(p.resultat||"")}</p>${diff(p.difference)}<div class="bs">${dem("Revenir en arrière","nuit-annuler",{id:p.id},"r","","Le retour en arrière prévu sera envoyé à "+p.equipement+".")}</div></div>`).join("")||'<p class="d" style="margin-top:.7rem">Rien n’a été appliqué seul.</p>'}</section>
+<section class="c"><h2>Ce qu’il peut faire seul</h2><p class="d">Pour chaque action : l’appliquer la nuit, ou attendre ton accord. Les règles par équipement du dépôt hibou-nuit restent.</p>${D.erreur_regles?`<p class="alerte" style="margin-top:.8rem">${esc(D.erreur_regles)}</p>`:""}<ul class="l" id="regles">${D.regles.map(a=>`<li><div><b>${esc(a.libelle)}</b><div class="d">risque ${esc(a.risque)}${a.seul_interdit?" : attend toujours ton accord, jamais appliqué seul par une règle générale":""}</div></div><select data-act="${esc(a.action)}" aria-label="${esc(a.libelle)}"${a.mode==null?" disabled":""}>${a.mode==null?"<option>inconnu</option>":""}<option value="attendre"${a.mode==="attendre"?" selected":""}>Attendre mon accord</option><option value="seul"${a.mode==="seul"&&!a.seul_interdit?" selected":""}${a.seul_interdit?" disabled":""}>Seul${a.seul_interdit?" (interdit : risque élevé)":""}</option></select></li>`).join("")}</ul><div class="bs"><button class="b p" data-regles>Enregistrer les règles</button></div></section></div>`,
 maintenance:()=>tete("Maintenance","Un bandeau dans le chat et une notification à l’équipe.")+`<div class="g g2"><section class="c"><h2>Message</h2><label>Ce que l’équipe doit savoir<textarea id="msg" rows="3" maxlength="300">Ce soir de 20 h à 21 h : mise à jour de Hibou. Le chat sera coupé quelques minutes.</textarea></label><div class="bs"><button class="b p" data-band>Afficher le bandeau</button>${dem("Retirer le bandeau","maintenance-retirer")}</div></section><section class="c"><h2>Aperçu dans le chat</h2><div class="faux"><div class="bandeau" id="ap"></div><div>Comment puis-je t’aider ?</div></div></section></div>`,
 demandes:()=>tete("Demandes","Exécutées dans l’ordre par l’hôte Proxmox. Clique pour lire le compte rendu.")+attente()+`<section class="c">${D.demandes.map((d,k)=>`<details${k?"":" open"}><summary><div><b>${esc(libd(d))}</b><div class="d">${d.t?quand(d.t):""}, par ${esc(d.qui)}${d.statut==="programmée"?", départ "+quand(d.params.quand):""}</div></div><span class="e ${cl[d.statut]||""}">${esc(d.statut)}</span></summary>${d.statut==="programmée"?`<div class="bs" style="margin:0 0 1rem"><button class="b r" data-annuler="${esc(d.id)}">Annuler</button></div>`:""}<pre style="margin:0 0 1rem">${esc(d.compte_rendu||(d.statut==="en attente"?"L’hôte Proxmox va venir chercher cette demande.":""))}</pre></details>`).join("")||'<p class="d">Aucune demande pour l’instant.</p>'}</section><section class="c" style="margin-top:1rem"><h2>Journal des accès</h2><p class="d">Qui a fait quoi, sans aucun contenu d’échange.</p><ul class="l">${D.acces.map(x=>`<li><div>${esc(x.qui)} : ${esc(x.quoi)}</div><span class="d">${esc(iso(x.t)||"")}</span></li>`).join("")||'<li><div class="d">Journal vide ou illisible.</div></li>'}</ul></section>`
 };
@@ -626,8 +666,9 @@ _l = ['{"t":"2026-12-01T10:00:00","source":"chat","qui":"alice","action":"questi
 assert activites(_l) == {"alice": ("2026-12-02T10:00:00", "Code")}
 assert journal_acces(_l)[0] == {"t": "2026-12-03T10:00:00", "qui": "jeremy", "quoi": "a affiché la clé de alice"}
 assert all("secret" not in json.dumps(x) for x in journal_acces(_l))
-assert usage_7j(None) is None and usage_7j([({"periode": "30j", "modele": "doc.x"}, 9)]) is None
-assert usage_7j([({"periode": "7j", "modele": "dev.hibou-code"}, 4), ({"periode": "7j", "modele": "doc.hibou"}, 2)]) == {"Chat": 2, "Hibou · Code": 4}
+assert compte([], 0) == 0 and compte([(5000, 1), (5300, 3), (5600, 1)], 0) == 4 and compte([(100, 7), (400, 9)], 0) == 2
+assert usage_7j([], []) is None and usage_7j(None, [1]) is None and usage_7j([], [1]) == {"Chat": 0, "Hibou · Code": 0, "Complétion dans l’éditeur": 0}
+assert usage_7j([({"serveur": "dev", "modele": "fim"}, 3.4), ({"serveur": "dev", "modele": "q"}, 4), ({"serveur": "doc", "modele": "q"}, 2)], [1]) == {"Chat": 2, "Hibou · Code": 4, "Complétion dans l’éditeur": 3}
 assert "fonts.googleapis" not in page("x") and "Maquette" not in page("x")
 
 

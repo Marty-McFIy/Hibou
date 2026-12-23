@@ -11,7 +11,8 @@ _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (�
   plafond 500 jetons (estimés à 4 caractères), du plus pertinent au moins pertinent ; rien si rien ne passe le seuil.
 - « Souviens-toi que … » ajoute un souvenir ; « oublie que … » efface ceux qui le contiennent. Aucune extraction automatique
   de souvenirs depuis les conversations (rien n'est retenu sans que la personne le demande).
-- Reste à faire avec VM : installer le filtre (même chemin que gabarit_auto), activer ENABLE_MEMORIES, le relier aux modèles
+- Fait sans VM : filtre installé avec le bouton d'export (fonction globale), ENABLE_MEMORIES=true dans l'environnement d'Open WebUI.
+- Reste à faire avec VM : vérifier que l'injection d'origine d'Open WebUI ne joint pas en plus tous les souvenirs (sinon la couper), le relier aux modèles
   Hibou et Hibou · Code, vérifier les noms d'API internes d'Open WebUI de la version du bundle (Memories, EMBEDDING_FUNCTION).
 
 **#75 Recherche approfondie** — `amorces/open-webui/recherche_approfondie.py` (bouton sous la réponse, comme l'export).
@@ -26,7 +27,8 @@ _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (�
 - Minuteur chaque minute : une tâche part entre l'heure et 15 min après, une fois par jour ; machine éteinte : sautée, pas
   rattrapée. Notée comme partie avant de lancer (pas de boucle si elle plante). Journal : date, tâche, statut, durée, jamais
   la réponse.
-- Reste à faire : « hibou taches … » (sous-commande, minuteur systemd, clé de service et jeton Forgejo dans service.env),
+- Fait sans VM : « hibou taches ajouter|retirer|liste », minuteur hibou-taches sur forge (installé avec le résumé de la semaine).
+- Reste à faire avec VM : service.env (clé d'API Open WebUI de service, jeton Forgejo), essai d'une tâche notification et ticket,
   onglet « Tâches » de la page d'administration après la charte 3 (assert ACTIONS_SANS_BOUTON à retirer alors).
 
 Autotests : `python3 -I amorces/taches/taches.py autotest`, `python3 -I amorces/open-webui/recherche_approfondie.py`,

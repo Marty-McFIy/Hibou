@@ -7856,6 +7856,7 @@ ENABLE_SIGNUP=false
 ENABLE_INITIAL_ADMIN_SIGNUP=true
 ENABLE_API_KEY=true
 ENABLE_API_KEYS=true
+ENABLE_MEMORIES=true
 DEFAULT_MODELS=hibou
 DEFAULT_PROMPT_SUGGESTIONS=$(jq -c . <<'JSON'
 [{"title":["Résumer","un texte"],"content":"Résume le texte suivant en cinq phrases courtes :\n\n"},
@@ -11395,6 +11396,18 @@ amorcer_open_webui() {  # bundle jeton_redac
   local etat_b; etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_exporter")
   [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle" >/dev/null || return 1
   [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle/global" >/dev/null || return 1
+  # 0.26.0 (#74, #75) : souvenirs utiles (filtre global, n'agit que si la personne a allumé sa mémoire) et bouton
+  # « Recherche approfondie » sous la réponse ; même chemin que l'export : créés ou mis à jour, actifs, pour tout le monde.
+  local nouv fid fnom fdesc; for nouv in "souvenirs|Souvenirs utiles|Souvenirs pertinents seulement, 500 jetons au plus." \
+                          "recherche_approfondie|Recherche approfondie|Bouton : recherche en plusieurs étapes, rapport sourcé."; do
+    IFS='|' read -r fid fnom fdesc <<< "$nouv"
+    fn=$(jq -n --rawfile c "$1/amorces/open-webui/$fid.py" --arg i "$fid" --arg n "$fnom" --arg d "$fdesc" '{id:$i,name:$n,content:$c,meta:{description:$d}}')
+    curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+      || curl -fsS "${h[@]}" "$u/functions/id/$fid/update" -d "$fn" >/dev/null || return 1
+    etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/$fid")
+    [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/$fid/toggle" >/dev/null || return 1
+    [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/$fid/toggle/global" >/dev/null || return 1
+  done
   # Bouton « Traduire » (0.14.0) : français ↔ anglais, code et adresses gardés, sous la réponse ; pour tout le monde.
   fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_traduire.py" \
     '{id:"bouton_traduire",name:"Traduire la réponse",content:$c,meta:{description:"Bouton sous chaque réponse : traduction français ↔ anglais."}}')

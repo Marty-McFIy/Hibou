@@ -95,7 +95,7 @@ Le profil suit la mémoire vidéo de chaque serveur ; plusieurs cartes identique
 | 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 7B (3B en repli) | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
 | 128 Go | Qwen3.8-Flash-Next Q4 (512k) + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
 
-Sur dev, à partir de 48 Go, le palier propose **deux modèles de code** (« modèle 1 ou modèle 2 »). La préparation du bundle
+Sur dev, le palier 96 Go propose **deux modèles de code** (« modèle 1 ou modèle 2 »). La préparation du bundle
 demande lequel télécharger : le modèle 1 seul, le modèle 2 seul, ou les deux. Avec les deux, un seul est chargé à la fois sur
 la carte ; on passe de l’un à l’autre dans OpenCode ou le chat (le changement prend le temps du chargement, quelques dizaines de
 secondes). Le choix se change ensuite par « Changer seulement les cartes et les modèles » au menu de `telecharger`, puis
@@ -253,6 +253,7 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
 
 **Installer ton poste en une commande.** Dans le cadre « Installer sur ton poste », choisis Windows ou Linux et copie la
 commande (bouton « Copier ») :
+
 - Windows, dans PowerShell : `irm http://accueil.<domaine>/postes/installer.ps1 | iex`
 - Linux : `(curl -fsSL http://accueil.<domaine>/postes/installer.sh || wget -qO- http://accueil.<domaine>/postes/installer.sh) | bash`
 
@@ -276,7 +277,6 @@ Sur chaque hôte, `./hibou diagnostic` contrôle tout ce qui tourne : VM, cartes
 sauvegarde, quorum du cluster. Le rapport, sans secret, est écrit dans `/root`, et son bilan part dans Grafana
 (« Vue d’ensemble ») ; un contrôle en échec déclenche une alerte.
 
-
 ## Essai de bout en bout
 
 Sur l’hôte de forge, `./hibou essai` crée un compte temporaire et refait le parcours complet d’une personne : connexion
@@ -285,7 +285,6 @@ joints Word, Excel, PowerPoint, PDF et PDF scanné, bouton d’export, pull requ
 notification, attente annoncée dans la file, tests et relecture d’une pull request de code, boutons Publier et Word,
 « Documenter un dépôt », agent de code, puis il efface le compte. Les contrôles d’un composant non installé sont marqués
 « SAUTÉ ». Son bilan part aussi dans Grafana.
-
 
 ## Évaluation des modèles
 
@@ -478,8 +477,8 @@ avec un modèle de dev. L’interface tutoie, comme le reste de Hibou.
 ## Réponses sourcées
 
 Pose ta question : Hibou cherche dans les pages validées de `hibou-docs` et, si la base sécurité est installée, dans les guides
-de l’ANSSI, du CERT-FR, de la CNIL, du NIST, de l’OWASP, les textes européens et tes textes de référence. Chaque réponse indique ses sources. Si la documentation ne couvre pas la question, il le
-dit et propose d’écrire la page manquante.
+de l’ANSSI, du CERT-FR, de la CNIL, du NIST, de l’OWASP, les textes européens et tes textes de référence. Chaque réponse indique ses sources. Si la documentation ne couvre pas la question,
+il le dit et propose d’écrire la page manquante.
 
 ![Réponse sourcée sur une procédure validée, boutons d’export et suites proposées](../captures/0.23.0/chat-sources.png)
 
@@ -487,8 +486,6 @@ dit et propose d’écrire la page manquante.
 
 Quand la réponse s’appuie sur la documentation, une ligne **« Sources : »** termine la réponse avec un lien vers chaque
 section utilisée (« Mettre à jour Hibou › Retour arrière ») : un clic ouvre la page du site à cette section.
-
-![Réponse sourcée : lien direct vers la section utilisée](../captures/0.23.0/chat-sources.png)
 
 ## Code et tickets
 
@@ -562,19 +559,17 @@ dans l’ordre, et remplit tes tableaux. Ce qui manque est marqué « À complé
 
 ![Compte rendu d’incident rédigé sur un gabarit fourni dans la demande](../captures/0.23.0/chat-gabarit.png)
 
-Tu peux aussi joindre des fichiers de toute extension (200 Mo au plus) : Word, Excel, PowerPoint, PDF, et tout fichier texte (journaux `.log`, configurations `.conf`, `.yaml`, `.ini`, scripts `.ps1`, `.sh`, `.sql`, fichiers sans extension…), lus comme du texte. Un fichier binaire que Hibou ne sait pas lire (exécutable, base de données…) n'est pas transmis : il te le dit et propose une autre forme. Un PDF scanné (pages en image) est
-passé à la reconnaissance de caractères. Dans un tableur, une référence qui ressemble à un nombre en notation scientifique (« 12E345 »)
+Tu peux aussi joindre des fichiers de toute extension (200 Mo au plus) : Word, Excel, PowerPoint, PDF, archives `.zip`, et tout
+fichier texte (journaux `.log`, configurations `.conf`, `.yaml`, `.ini`, scripts `.ps1`, `.sh`, `.sql`, fichiers sans
+extension…), lus comme du texte. Un fichier binaire que Hibou ne sait pas lire (exécutable, base de données…) n’est pas
+transmis : il te le dit et propose une autre forme. Un PDF scanné (pages en image) est passé à la reconnaissance de caractères. Dans un tableur, une référence qui ressemble à un nombre en notation scientifique (« 12E345 »)
 est lue comme un nombre : écris-la entre guillemets ou précède-la d’une lettre. Les images ne sont lues que si le modèle de doc a la vision (paliers 4 Go, et 16 Go
 et plus ; pas le palier 8 Go).
 
-Par défaut, Hibou ne lit d’un fichier joint que les passages les plus proches de ta question (cinq extraits d’environ
-1 000 caractères). Pour qu’il lise **tout le fichier** (relire un contrat entier, résumer un rapport), clique sur le fichier
+Par défaut, Hibou ne lit d’un fichier joint que les passages les plus proches de ta question (dix extraits d’environ
+2 000 caractères). Pour qu’il lise **tout le fichier** (relire un contrat entier, résumer un rapport), clique sur le fichier
 dans ta demande et active l’option de contenu complet. Le document entier compte alors dans le contexte du modèle : 64k
 tokens sur le palier doc 24 Go avec moins de 28 Go de cartes (une soixantaine de pages), 256k au-delà (environ 250 pages).
-
-Une longue conversation n’est jamais coupée : quand elle dépasse 70 % du contexte du modèle, les anciens échanges sont résumés
-et les quatre derniers messages restent tels quels. Le bouton « Compression du contexte » de la barre de saisie la coupe pour
-la conversation en cours ; le réglage personnel « Ne jamais compresser mes conversations » la coupe toujours.
 
 **Renfort du serveur dev.** Quand doc et dev servent le même modèle (palier doc 24 Go et palier dev 48 Go : Qwen4 35B-A3B),
 une demande « Hibou » part sur la carte de dev si elle est libre : rien en cours, rien en file. Sinon elle reste sur doc,
@@ -627,8 +622,9 @@ le message disparaît dès que la réponse commence. Si le serveur du modèle es
 
 ## Longues conversations
 
-Au-delà de la moitié du contexte du modèle, les anciens échanges sont résumés automatiquement ; les derniers messages
-restent tels quels. Chacun peut couper ce résumé dans ses réglages.
+Une longue conversation n’est jamais coupée : quand elle dépasse 70 % du contexte du modèle, les anciens échanges sont résumés
+et les quatre derniers messages restent tels quels. Le bouton « Compression du contexte » de la barre de saisie arrête ce
+résumé pour la conversation en cours ; le réglage personnel « Ne jamais compresser mes conversations » l’arrête toujours.
 
 ## Sur téléphone
 
@@ -742,13 +738,15 @@ chaque publication. SMB3 seulement, réseaux privés seulement (`HIBOU_PARTAGE_R
 
 # 9. Développer avec l’agent
 
-Ouvre `https://<domaine>/espace/` (ou `https://accueil.<domaine>/espace/` si ton domaine est celui de l’Active Directory) : une seule page, deux onglets **Chat** et **Code**, une seule connexion Forgejo.
+Ouvre `https://<domaine>/espace/` (ou `https://accueil.<domaine>/espace/` si ton domaine est celui de l’Active Directory) :
+une seule page, deux onglets **Chat** et **Code**, une seule connexion Forgejo.
 L’onglet Code (équipe `dev`) est **ta** instance OpenCode, aussi joignable par `https://code.<domaine>`.
 
 ![L’espace de travail : onglets Chat et Code dans la même page](../captures/0.23.0/espace-chat.png)
 
-![L’onglet Code : ton instance OpenCode](../captures/0.23.0/espace-code.png) Ouvre le dossier
-`/workspace`, crée une session et décris ce que tu veux.
+![L’onglet Code : ton instance OpenCode](../captures/0.23.0/espace-code.png)
+
+Ouvre le dossier `/workspace`, crée une session et décris ce que tu veux.
 
 L’agent lit ses consignes (hors ligne, miroir, règles de Forgejo), puis :
 
@@ -773,8 +771,8 @@ Gradle par le registre Maven, Cargo par le registre Cargo (crates listées dans 
 préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` de l’image est déjà réglée sur le miroir.
 
 **Dans ton éditeur.** L’installateur d’éditeur de ton dépôt `poste-opencode` (`INSTALLER-EDITEUR.cmd` ou
-`INSTALLER-EDITEUR.sh`, à part de celui d’OpenCode) te laisse un éditeur prêt à l’emploi, sans Internet : si VS Code est absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet),
-les thèmes **Hibou Nuit** et **Hibou Brume** (choisis selon le réglage clair ou sombre du poste), puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
+`INSTALLER-EDITEUR.sh`, à part de celui d’OpenCode) te laisse un éditeur prêt à l’emploi, sans Internet : si VS Code est
+absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet), les thèmes **Hibou Nuit** et **Hibou Brume** (choisis selon le réglage clair ou sombre du poste), puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
 en ligne. Continue est aussi ajouté aux IDE JetBrains installés.
 
 **Piloter ton poste depuis la page web (`/remote`).** Dans OpenCode lancé par `hibou-code`, tape `/remote` : la session
@@ -859,12 +857,11 @@ paquet que le miroir n’a pas, l’alerte **DependanceManquante** le nomme dans
 
 # Partie C — Exploitation {.partie}
 
-Les chapitres 10 à 14 couvrent la supervision, les sauvegardes, les mises à jour, la sécurité et le dépannage.
+Les chapitres 10 à 14 couvrent la supervision, les sauvegardes, les mises à jour, la sécurité et le dépannage ; le chapitre 15 liste les commandes.
 
 # 10. Supervision et alertes
 
-Grafana (`supervision.<domaine>`) propose cinq tableaux Hibou.
-
+Grafana (`supervision.<domaine>`) propose huit tableaux Hibou.
 
 ![« LLM en direct » : modèles chargés, file d’attente, contexte, débit, usage par personne](../captures/0.23.0/supervision-llm.png)
 
@@ -914,7 +911,6 @@ Ajoute `CA=/chemin/ca.pem` dans `bmc.conf` si la carte a un certificat signé pa
 est accepté tel quel. La prochaine `hibou mettre-a-jour` de l’hôte (ou `preparer`) active le relevé. Sans ce fichier, seules
 les cartes sont mesurées et le tableau l’indique. L’énergie est la somme des mesures minute par minute : les heures où une
 machine est éteinte ne comptent pas.
-
 
 Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillés rouges dans « Température GPU ».
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les
@@ -1097,6 +1093,144 @@ qm destroy <nouvel id> --purge 1
 
 Mesuré : 11 min pour 22 Go, puis 4 min de démarrage.
 
+## Restaurer forge
+
+Disque perdu, données effacées par erreur, instantané déjà remplacé : la sauvegarde nocturne de la VM forge (stockage des
+sauvegardes, 7 jours et 4 semaines) la remet en état. Sur l’hôte Proxmox qui porte forge :
+
+```bash
+./hibou restaurer                          # choisit parmi les sauvegardes, la plus récente par défaut
+HIBOU_SAUVEGARDE=<volid> ./hibou restaurer # une sauvegarde précise (pvesm list <stockage>)
+```
+
+Hibou affiche la date de la sauvegarde et ce qui sera perdu, puis demande de taper « restaurer ». Dans l’ordre :
+
+1. l’état actuel de forge est sauvegardé sur le même stockage, sans élagage : une restauration se défait en restaurant cette
+   sauvegarde-là. Si la VM n’a plus de disque, `HIBOU_SANS_SECURITE=1` passe cette étape ;
+2. la VM est remplacée par la sauvegarde et redémarre ;
+3. forge est réalignée sur le bundle : version, secrets, comptes du bundle, annuaire. Une sauvegarde faite avant une mise à jour
+   ou avant `renouveler-secrets` redevient donc cohérente avec doc et dev.
+
+Tout ce qui a été fait dans forge depuis la sauvegarde est perdu (dépôts, tickets, comptes créés dans Forgejo, conversations).
+Les comptes de l’annuaire reviennent seuls en 5 minutes. doc et dev n’ont pas de sauvegarde : rien en eux qu’un `installer` ne
+refasse depuis le bundle. Forge en haute disponibilité : Hibou met le gestionnaire en attente le temps de la restauration
+(état « ignored »), puis le remet comme avant, même si la commande s’arrête en route ; `hibou revenir forge` fait de même.
+
+**Essai de restauration chaque mois** : le premier dimanche du mois à 5 h, l’hôte de forge restaure la dernière sauvegarde
+dans une VM temporaire, **réseau débranché** (elle a la même adresse que forge : jamais branchée), vérifie de l’intérieur par
+l’agent QEMU que Forgejo et Open WebUI répondent et que chaque dépôt est intègre (`git fsck`), puis la détruit. La forge en
+service n’est pas touchée. Il faut la mémoire d’une petite forge libre sur l’hôte (8 Go au plus, `HIBOU_RAM_ESSAI` en Mo
+pour moins). Résultat : `hibou diagnostic`, alertes « essai en échec » et « aucun essai réussi depuis 40 jours ». À la demande :
+
+```bash
+./hibou essai-restauration    # 10 à 30 min ; journal de la minuterie : journalctl -u hibou-essai-restauration
+```
+
+**Un seul dépôt** à récupérer : forge garde aussi, chaque nuit à 2 h, une copie de Forgejo dans
+`/srv/forgejo/data/sauvegardes/forgejo-<date>.zip` (14 jours). Elle contient chaque dépôt sous `repos/<organisation>/<dépôt>.git` :
+
+```bash
+# sur forge (Python est présent, unzip non)
+sudo python3 - /srv/forgejo/data/sauvegardes/forgejo-<date>.zip <dépôt> <<'P'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1]); d = f"repos/hibou/{sys.argv[2]}.git/"
+z.extractall("/tmp/recup", [n for n in z.namelist() if n.startswith(d)])
+P
+git clone /tmp/recup/repos/hibou/<dépôt>.git /tmp/recup/clone
+# puis pousser vers un nouveau dépôt créé dans Forgejo, et effacer /tmp/recup
+```
+
+## Sauvegarde hors cluster (Proxmox Backup Server)
+
+La sauvegarde nocturne de la VM forge reste dans le cluster. Pour survivre à la perte du cluster ou du stockage partagé (incendie,
+rançongiciel), l’hôte de forge envoie aussi chaque nuit à 4 h 30, à un **Proxmox Backup Server hors cluster** :
+la dernière copie de Forgejo (dépôts, tickets, comptes), le chat (base copiée à chaud, fichiers déposés, index) et la
+configuration du bundle (`config.env`, `secrets.chiffre`). Quelques Go, dédupliqués d’une nuit à l’autre.
+
+- **Chiffré sur l’hôte** avant l’envoi : le PBS ne voit rien. La clé est gardée dans `secrets.chiffre` (donc sur le disque du
+  bundle, hors du cluster) ; garde-la aussi sur papier, au coffre :
+  `proxmox-backup-client key paperkey /etc/hibou/hors-cluster.cle`. **Sans elle, les sauvegardes sont illisibles.**
+- **Relu** après chaque envoi : l’instantané est rapatrié et chaque fichier comparé à son empreinte.
+- Suivi : `hibou diagnostic`, alerte « sauvegarde hors-cluster de plus de 26 h » et « jamais réussie ».
+
+Sur le PBS (une fois, par son administrateur) :
+
+```bash
+proxmox-backup-manager datastore create hibou /chemin/du/datastore
+proxmox-backup-manager user create hibou@pbs
+proxmox-backup-manager user generate-token hibou@pbs sauvegarde          # note le secret affiché
+proxmox-backup-manager acl update /datastore/hibou DatastoreBackup --auth-id hibou@pbs
+proxmox-backup-manager acl update /datastore/hibou DatastoreBackup --auth-id 'hibou@pbs!sauvegarde'
+proxmox-backup-manager prune-job create hibou-elagage --store hibou --schedule daily --keep-daily 14 --keep-weekly 8 --keep-monthly 12
+proxmox-backup-manager verify-job create hibou-verif --store hibou --schedule 'sat 06:00' --ignore-verified true --outdated-after 30
+```
+
+Le rôle **DatastoreBackup** seul suffit et protège : Hibou peut envoyer, pas effacer. Élagage et vérification se font sur le PBS.
+Puis, sur l’hôte de forge :
+
+```bash
+./hibou hors-cluster            # adresse, datastore, jeton, secret (au clavier ou HIBOU_PBS_SECRET_FICHIER=…), empreinte à confirmer
+./hibou hors-cluster retirer    # arrête les envois (la clé reste dans secrets.chiffre)
+```
+
+**Cluster ou stockage partagé perdus** : sur un hôte Proxmox (neuf ou réparé), avec un bundle de la **même version** (le disque du
+bundle porte la clé dans `secrets.chiffre`) :
+
+```bash
+./hibou reconstruire     # instantané au menu (le plus récent par défaut), puis taper « reconstruire »
+```
+
+Hibou rapatrie l’instantané et contrôle ses empreintes, remet la configuration du bundle à l’état sauvegardé (si elle s’ouvre
+avec la même phrase ; l’ancienne est gardée en `*.avant-reconstruction`), installe forge (30 à 45 min), y reprend Forgejo
+(base remise depuis le SQL du dump, dépôts, pièces jointes, paquets) et le chat (conversations, fichiers, index), puis réaligne
+forge sur le bundle. Ensuite, si elles sont perdues aussi : `hibou installer doc` et `hibou installer dev` sur leurs hôtes.
+
+**Essai mensuel de reprise.** Le troisième dimanche du mois à 5 h, l’hôte de forge rapatrie la dernière sauvegarde hors
+cluster comme le ferait `reconstruire`, sans rien installer : empreintes, copie de Forgejo (base, dépôts), base du chat,
+configuration. Résultat dans la supervision (alerte si échec) et au dossier de conformité ; `./hibou essai-reprise` le lance
+tout de suite.
+
+Bundle sans réglage PBS (disque jamais mis à jour) : `HIBOU_PBS_CLE_FICHIER=<clé sauvegardée> ./hibou hors-cluster` d’abord.
+
+**Récupérer à la main** depuis le PBS (sur n’importe quelle machine qui a `proxmox-backup-client` et la clé) :
+
+```bash
+export PBS_REPOSITORY='hibou@pbs!sauvegarde@<pbs>:hibou'
+proxmox-backup-client snapshot list
+proxmox-backup-client restore host/hibou-forge/<date> hibou.pxar /tmp/recup --keyfile <clé>
+# /tmp/recup/bundle : config.env et secrets.chiffre → avec un bundle de la même version, « installer forge » refait forge ;
+# /tmp/recup/forgejo/forgejo-<date>.zip : dépôts (voir « Un seul dépôt » plus haut) ; /tmp/recup/chat : base et fichiers du chat.
+```
+
+## Haute disponibilité de forge
+
+Sur un cluster Proxmox, forge peut redémarrer seule sur un autre nœud si le sien tombe (2 à 3 minutes d’interruption, rien de
+perdu sur disque). `installer forge` et `mettre-a-jour forge` l’activent dès que c’est possible ; sinon ils disent pourquoi.
+
+| Condition | Pourquoi |
+| --- | --- |
+| Cluster d’au moins 3 votes (3 nœuds, ou 2 et un QDevice), avec quorum | un nœud seul ne doit jamais se croire majoritaire |
+| Disques de forge (cloud-init compris) sur un stockage partagé : NFS, Ceph… | l’autre nœud doit voir le même disque |
+| Aucune carte ni clé USB passée à forge | forge n’en a pas : doc et dev, elles, restent hors HA |
+
+Ce que fait Hibou :
+
+- forge devient une ressource HA (`vm:<vmid>`, état « started », 2 redémarrages puis 2 déplacements au plus) ;
+- règle stricte `hibou-forge` : forge ne va **jamais** sur les hôtes de doc et dev (leurs VM prennent presque toute la mémoire) ;
+- le crochet de la sauvegarde nocturne est copié sur chaque nœud où forge peut aller (SSH root du cluster ; sinon
+  `hibou installer noeud` sur ce nœud) : la sauvegarde de 3 h suit forge ;
+- processeur de forge au modèle commun `x86-64-v2-AES` (au lieu de `host`), pour migrer entre nœuds de générations
+  différentes ; pris en compte au prochain redémarrage de forge (une VM créée en 0.12.0 l’a dès le départ).
+  `HIBOU_CPU_TYPE_FORGE` dans `config.env` pour un autre modèle commun à tous les nœuds.
+
+```bash
+./hibou haute-disponibilite           # sur le nœud qui porte forge : active (ou dit ce qui manque)
+./hibou haute-disponibilite retirer   # retire forge du gestionnaire ; choix gardé (HIBOU_HA_FORGE=non dans config.env)
+```
+
+`hibou diagnostic` montre l’état (« Haute disponibilité de forge active ») ou ce qui manque. Pour arrêter un nœud proprement,
+le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable <nœud>`) déplace forge à chaud avant.
+
 # 12. Mettre à jour
 
 ```bash
@@ -1237,54 +1371,6 @@ Les commandes de Hibou prennent ce bundle d’office sur tous les nœuds, sans c
 mette à jour. La signature du
 bundle est contrôlée avant chaque mise à jour et avant chaque demande de la page.
 
-## Restaurer forge
-
-Disque perdu, données effacées par erreur, instantané déjà remplacé : la sauvegarde nocturne de la VM forge (stockage des
-sauvegardes, 7 jours et 4 semaines) la remet en état. Sur l’hôte Proxmox qui porte forge :
-
-```bash
-./hibou restaurer                          # choisit parmi les sauvegardes, la plus récente par défaut
-HIBOU_SAUVEGARDE=<volid> ./hibou restaurer # une sauvegarde précise (pvesm list <stockage>)
-```
-
-Hibou affiche la date de la sauvegarde et ce qui sera perdu, puis demande de taper « restaurer ». Dans l’ordre :
-
-1. l’état actuel de forge est sauvegardé sur le même stockage, sans élagage : une restauration se défait en restaurant cette
-   sauvegarde-là. Si la VM n’a plus de disque, `HIBOU_SANS_SECURITE=1` passe cette étape ;
-2. la VM est remplacée par la sauvegarde et redémarre ;
-3. forge est réalignée sur le bundle : version, secrets, comptes du bundle, annuaire. Une sauvegarde faite avant une mise à jour
-   ou avant `renouveler-secrets` redevient donc cohérente avec doc et dev.
-
-Tout ce qui a été fait dans forge depuis la sauvegarde est perdu (dépôts, tickets, comptes créés dans Forgejo, conversations).
-Les comptes de l’annuaire reviennent seuls en 5 minutes. doc et dev n’ont pas de sauvegarde : rien en eux qu’un `installer` ne
-refasse depuis le bundle. Forge en haute disponibilité : Hibou met le gestionnaire en attente le temps de la restauration
-(état « ignored »), puis le remet comme avant, même si la commande s’arrête en route ; `hibou revenir forge` fait de même.
-
-**Essai de restauration chaque mois** : le premier dimanche du mois à 5 h, l’hôte de forge restaure la dernière sauvegarde
-dans une VM temporaire, **réseau débranché** (elle a la même adresse que forge : jamais branchée), vérifie de l’intérieur par
-l’agent QEMU que Forgejo et Open WebUI répondent et que chaque dépôt est intègre (`git fsck`), puis la détruit. La forge en
-service n’est pas touchée. Il faut la mémoire d’une petite forge libre sur l’hôte (8 Go au plus, `HIBOU_RAM_ESSAI` en Mo
-pour moins). Résultat : `hibou diagnostic`, alertes « essai en échec » et « aucun essai réussi depuis 40 jours ». À la demande :
-
-```bash
-./hibou essai-restauration    # 10 à 30 min ; journal de la minuterie : journalctl -u hibou-essai-restauration
-```
-
-**Un seul dépôt** à récupérer : forge garde aussi, chaque nuit à 2 h, une copie de Forgejo dans
-`/srv/forgejo/data/sauvegardes/forgejo-<date>.zip` (14 jours). Elle contient chaque dépôt sous `repos/<organisation>/<dépôt>.git` :
-
-```bash
-# sur forge (Python est présent, unzip non)
-sudo python3 - /srv/forgejo/data/sauvegardes/forgejo-<date>.zip <dépôt> <<'P'
-import sys, zipfile
-z = zipfile.ZipFile(sys.argv[1]); d = f"repos/hibou/{sys.argv[2]}.git/"
-z.extractall("/tmp/recup", [n for n in z.namelist() if n.startswith(d)])
-P
-git clone /tmp/recup/repos/hibou/<dépôt>.git /tmp/recup/clone
-# puis pousser vers un nouveau dépôt créé dans Forgejo, et effacer /tmp/recup
-```
-
-
 # 13. Sécurité
 
 - **Réseau** : aucune VM ne sort sur Internet ; les ports des serveurs d’IA ne répondent qu’à forge ; tout passe par
@@ -1315,96 +1401,7 @@ git clone /tmp/recup/repos/hibou/<dépôt>.git /tmp/recup/clone
 | Forge perdue ou données effacées | `./hibou restaurer` sur l’hôte de forge (sauvegarde nocturne, puis réalignement sur le bundle) |
 | « Je ne peux pas prendre d’instantané » | disque en raw sur NFS ou dossier : déplace le disque au format qcow2 (interface Proxmox, « Déplacer le disque »), ou `HIBOU_INSTANTANE=non` |
 
-## Sauvegarde hors cluster (Proxmox Backup Server)
-
-La sauvegarde nocturne de la VM forge reste dans le cluster. Pour survivre à la perte du cluster ou du stockage partagé (incendie,
-rançongiciel), l’hôte de forge envoie aussi chaque nuit à 4 h 30, à un **Proxmox Backup Server hors cluster** :
-la dernière copie de Forgejo (dépôts, tickets, comptes), le chat (base copiée à chaud, fichiers déposés, index) et la
-configuration du bundle (`config.env`, `secrets.chiffre`). Quelques Go, dédupliqués d’une nuit à l’autre.
-
-- **Chiffré sur l’hôte** avant l’envoi : le PBS ne voit rien. La clé est gardée dans `secrets.chiffre` (donc sur le disque du
-  bundle, hors du cluster) ; garde-la aussi sur papier, au coffre :
-  `proxmox-backup-client key paperkey /etc/hibou/hors-cluster.cle`. **Sans elle, les sauvegardes sont illisibles.**
-- **Relu** après chaque envoi : l’instantané est rapatrié et chaque fichier comparé à son empreinte.
-- Suivi : `hibou diagnostic`, alerte « sauvegarde hors-cluster de plus de 26 h » et « jamais réussie ».
-
-Sur le PBS (une fois, par son administrateur) :
-
-```bash
-proxmox-backup-manager datastore create hibou /chemin/du/datastore
-proxmox-backup-manager user create hibou@pbs
-proxmox-backup-manager user generate-token hibou@pbs sauvegarde          # note le secret affiché
-proxmox-backup-manager acl update /datastore/hibou DatastoreBackup --auth-id hibou@pbs
-proxmox-backup-manager acl update /datastore/hibou DatastoreBackup --auth-id 'hibou@pbs!sauvegarde'
-proxmox-backup-manager prune-job create hibou-elagage --store hibou --schedule daily --keep-daily 14 --keep-weekly 8 --keep-monthly 12
-proxmox-backup-manager verify-job create hibou-verif --store hibou --schedule 'sat 06:00' --ignore-verified true --outdated-after 30
-```
-
-Le rôle **DatastoreBackup** seul suffit et protège : Hibou peut envoyer, pas effacer. Élagage et vérification se font sur le PBS.
-Puis, sur l’hôte de forge :
-
-```bash
-./hibou hors-cluster            # adresse, datastore, jeton, secret (au clavier ou HIBOU_PBS_SECRET_FICHIER=…), empreinte à confirmer
-./hibou hors-cluster retirer    # arrête les envois (la clé reste dans secrets.chiffre)
-```
-
-**Cluster ou stockage partagé perdus** : sur un hôte Proxmox (neuf ou réparé), avec un bundle de la **même version** (le disque du
-bundle porte la clé dans `secrets.chiffre`) :
-
-```bash
-./hibou reconstruire     # instantané au menu (le plus récent par défaut), puis taper « reconstruire »
-```
-
-Hibou rapatrie l’instantané et contrôle ses empreintes, remet la configuration du bundle à l’état sauvegardé (si elle s’ouvre
-avec la même phrase ; l’ancienne est gardée en `*.avant-reconstruction`), installe forge (30 à 45 min), y reprend Forgejo
-(base remise depuis le SQL du dump, dépôts, pièces jointes, paquets) et le chat (conversations, fichiers, index), puis réaligne
-forge sur le bundle. Ensuite, si elles sont perdues aussi : `hibou installer doc` et `hibou installer dev` sur leurs hôtes.
-**Essai mensuel de reprise.** Le troisième dimanche du mois à 5 h, l’hôte de forge rapatrie la dernière sauvegarde hors
-cluster comme le ferait `reconstruire`, sans rien installer : empreintes, copie de Forgejo (base, dépôts), base du chat,
-configuration. Résultat dans la supervision (alerte si échec) et au dossier de conformité ; `./hibou essai-reprise` le lance
-tout de suite.
-
-Bundle sans réglage PBS (disque jamais mis à jour) : `HIBOU_PBS_CLE_FICHIER=<clé sauvegardée> ./hibou hors-cluster` d’abord.
-
-**Récupérer à la main** depuis le PBS (sur n’importe quelle machine qui a `proxmox-backup-client` et la clé) :
-
-```bash
-export PBS_REPOSITORY='hibou@pbs!sauvegarde@<pbs>:hibou'
-proxmox-backup-client snapshot list
-proxmox-backup-client restore host/hibou-forge/<date> hibou.pxar /tmp/recup --keyfile <clé>
-# /tmp/recup/bundle : config.env et secrets.chiffre → avec un bundle de la même version, « installer forge » refait forge ;
-# /tmp/recup/forgejo/forgejo-<date>.zip : dépôts (voir « Un seul dépôt » plus haut) ; /tmp/recup/chat : base et fichiers du chat.
-```
-
-## Haute disponibilité de forge
-
-Sur un cluster Proxmox, forge peut redémarrer seule sur un autre nœud si le sien tombe (2 à 3 minutes d’interruption, rien de
-perdu sur disque). `installer forge` et `mettre-a-jour forge` l’activent dès que c’est possible ; sinon ils disent pourquoi.
-
-| Condition | Pourquoi |
-| --- | --- |
-| Cluster d’au moins 3 votes (3 nœuds, ou 2 et un QDevice), avec quorum | un nœud seul ne doit jamais se croire majoritaire |
-| Disques de forge (cloud-init compris) sur un stockage partagé : NFS, Ceph… | l’autre nœud doit voir le même disque |
-| Aucune carte ni clé USB passée à forge | forge n’en a pas : doc et dev, elles, restent hors HA |
-
-Ce que fait Hibou :
-- forge devient une ressource HA (`vm:<vmid>`, état « started », 2 redémarrages puis 2 déplacements au plus) ;
-- règle stricte `hibou-forge` : forge ne va **jamais** sur les hôtes de doc et dev (leurs VM prennent presque toute la mémoire) ;
-- le crochet de la sauvegarde nocturne est copié sur chaque nœud où forge peut aller (SSH root du cluster ; sinon
-  `hibou installer noeud` sur ce nœud) : la sauvegarde de 3 h suit forge ;
-- processeur de forge au modèle commun `x86-64-v2-AES` (au lieu de `host`), pour migrer entre nœuds de générations
-  différentes ; pris en compte au prochain redémarrage de forge (une VM créée en 0.12.0 l’a dès le départ).
-  `HIBOU_CPU_TYPE_FORGE` dans `config.env` pour un autre modèle commun à tous les nœuds.
-
-```bash
-./hibou haute-disponibilite           # sur le nœud qui porte forge : active (ou dit ce qui manque)
-./hibou haute-disponibilite retirer   # retire forge du gestionnaire ; choix gardé (HIBOU_HA_FORGE=non dans config.env)
-```
-
-`hibou diagnostic` montre l’état (« Haute disponibilité de forge active ») ou ce qui manque. Pour arrêter un nœud proprement,
-le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable <nœud>`) déplace forge à chaud avant.
-
-## Commandes
+# 15. Commandes
 
 | Commande | Où | Effet |
 | --- | --- | --- |
@@ -1422,6 +1419,7 @@ le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable 
 | `hibou annuaire [retirer]` | hôte de forge | relie Hibou à l’Active Directory (ou coupe la liaison) |
 | `hibou haute-disponibilite [retirer]` | hôte de forge | forge redémarre sur un autre nœud du cluster si le sien tombe |
 | `hibou essai-restauration` | hôte de forge | restaure la dernière sauvegarde dans une VM isolée, la contrôle, la détruit |
+| `hibou essai-reprise` | hôte de forge | rouvre et contrôle la dernière sauvegarde hors cluster |
 | `hibou hors-cluster [retirer]` | hôte de forge | sauvegarde chiffrée vers un Proxmox Backup Server hors cluster |
 | `hibou reconstruire` | hôte Proxmox | cluster perdu : refait forge depuis le PBS hors cluster |
 | `hibou audit [jours] [personne]` | hôte Proxmox ou forge | journal d’audit sans contenu (7 jours par défaut) |
@@ -1435,11 +1433,14 @@ le mode maintenance de Proxmox (`ha-manager crm-command node-maintenance enable 
 | `hibou renouveler-secrets` | hôte de forge | nouvelles clés, jetons et secrets de connexion |
 | `hibou admin-web activer` | hôte de forge | relie la page d’administration à l’hôte |
 | `hibou composants [liste]` | hôte de forge | composants installés, forge mise à jour |
-| `hibou essai-reprise` | hôte de forge | essai de reprise depuis la sauvegarde hors cluster |
 | `hibou certificats` | forge | contrôle et répare les certificats internes (lancé seul à chaque démarrage) |
 | `hibou miroir` | forge | republie le miroir dans Forgejo |
 | `hibou maintenance [annoncer [message] \| retirer]` | hôte Proxmox ou forge | bannière dans le chat et notification ntfy (annonce d’office pendant `mettre-a-jour`) |
 | `hibou semaine [--afficher]` | forge | résumé de la semaine aux administrateurs (seul le lundi à 8 h) |
+| `hibou nuit [action]` | hôte de forge | Hibou · Infra : activer, ajouter, plage, essai, arreter… |
+| `hibou partage exporter\|publier\|etat` | hôte qui partage | bundle partagé aux autres hôtes en NFS |
+| `hibou partager-bundle <dossier>` | hôte Proxmox | bundle copié sur un stockage partagé existant |
+| `hibou disque-paquets <stockage> [Go]` | hôte de forge | paquets et copies de forge sur un second disque |
 | `hibou configurer` | forge | rejoue comptes, dépôts et connexion unique |
 | `hibou autotest` | partout | cohérence des réglages |
 

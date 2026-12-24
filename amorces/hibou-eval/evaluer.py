@@ -34,6 +34,8 @@ def bloc(texte, langage):
 
 
 def noter_code(tache, reponse, isoler):
+    if reponse.startswith("[erreur API"):   # pas de réponse du serveur : ce n'est pas une faute du modèle
+        return 0, reponse[1:-1]
     code = bloc(reponse, "python")
     if code is None:
         return 0, "aucun bloc python"

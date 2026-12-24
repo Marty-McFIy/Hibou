@@ -3,7 +3,7 @@
     python3 -B amorces/generer-amorces.py            # génère dans un dossier temporaire et liste les écarts avec amorces/
     python3 -B amorces/generer-amorces.py --ecrire   # recopie les fichiers générés dans amorces/ (les autres restent)
 
-Les amorces écrites à la main (outils, essai, autres fonctions Open WebUI…) ne sont jamais effacées : seuls les 27 fichiers
+Les amorces écrites à la main (outils, essai, autres fonctions Open WebUI…) ne sont jamais effacées : seuls les 26 fichiers
 générés sont comparés ou remplacés. Avant la 0.11.0, ce script visait un ancien dossier et effaçait sa cible entière.
 """
 import filecmp, json, pathlib, shutil, sys, tempfile, textwrap
@@ -84,7 +84,7 @@ Documentation produite avec Hibou. Chaque document part d’un template de `temp
 
 À chaque pull request, le runner vérifie le style Markdown, la présence des sections du template et la validité des schémas Mermaid. À la fusion dans `main`, le site est publié sur `docs.hibou.lan`.
 
-Pour ajouter un type de document, crée un fichier dans `templates/` avec la liste `sections`. Le modèle correspondant dans Open WebUI se régénère avec `outils/modeles_open_webui.py`.
+Un template modifié ici sert dans le chat dès la fusion. Un nouveau type de document s’ajoute dans le paquet Hibou (`amorces/generer-amorces.py`), pas seulement dans `templates/`.
 """)
 ecrire("hibou-docs/docs/index.md", """
 # Documentation
@@ -189,13 +189,17 @@ body[data-md-color-scheme][data-md-color-primary] {
 .md-typeset :is(.headerlink, .md-button) { text-decoration: none; }
 /* Navigation en couleur de texte ; la page ouverte porte une tranche d’ambre de 2 px. */
 .md-nav__link:is(:hover, :focus, .md-nav__link--active) { color: var(--texte); }
-.md-nav__item > .md-nav__link--active { margin-left: -10px; padding-left: 8px; border-left: 2px solid var(--accent-texte); font-weight: 600; }
+.md-nav__item > .md-nav__link--active { font-weight: 600; }
+@media screen and (min-width: 76.25em) { .md-nav__item > .md-nav__link--active { margin-left: -10px; padding-left: 8px; border-left: 2px solid var(--accent-texte); } }
 .md-typeset :is(pre > code, .highlight) { border-radius: var(--rayon-md); }
 .md-typeset img[src$=".svg"] { padding: var(--espace-3); border-radius: var(--rayon-md); background: var(--surface-haute); }
+.md-code__button { color: var(--texte-doux); }
 .md-search__form { border-radius: var(--rayon-md) !important; background: var(--fond-creux); }
+.md-typeset summary::after { color: var(--texte-doux) !important; }
+.md-search-result h2 { font-family: var(--font-texte) !important; font-weight: 600 !important; }
 .md-search-result__meta { background: var(--surface); }
-@media screen and (max-width: 76.2344em) { .md-nav .md-nav__title { background: var(--surface); } }
-.md-typeset :is(.admonition, details) { border: 1px solid var(--filet); border-radius: var(--rayon-md); background: var(--surface); box-shadow: none; }
+@media screen and (max-width: 76.2344em) { .md-nav--primary .md-nav__title { background: var(--surface); } }
+.md-typeset :is(.admonition, details) { border: 1px solid var(--filet) !important; border-radius: var(--rayon-md); background: var(--surface); box-shadow: none; }
 .md-typeset :is(.admonition-title, summary) { background: none !important; }
 .md-typeset :is(.admonition-title, summary)::before { background-color: var(--texte-doux) !important; }
 .md-typeset :is(.warning, .danger, .failure, .bug) > :is(.admonition-title, summary)::before { background-color: var(--danger) !important; }
@@ -203,7 +207,7 @@ body[data-md-color-scheme][data-md-color-primary] {
 /* Focus clavier : anneau plein, 2 px décollés de 2 px. Mouvement arrêté sur demande du système. */
 :focus-visible { outline: 2px solid transparent !important; border-radius: 2px; box-shadow: var(--anneau-focus) !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-""")
+""" + (CHARTE / "mkdocs-icones.css").read_text(encoding="utf-8"))
 ecrire("hibou-docs/.markdownlint-cli2.yaml", """
 config:
   default: true
@@ -424,13 +428,12 @@ class Tools:
                 + f"\\nGabarit « {g['titre']} » :\\n\\n{template}").replace("{{CURRENT_DATE}}", jour)
 ''' % (json.dumps(GABARITS, ensure_ascii=False), REGLES)
 (OUT / "open-webui/gabarits.py").write_text(OUTIL_GABARITS)
-ecrire("hibou-docs/outils/modeles_open_webui.py", "# Régénère amorces/open-webui/modeles-hibou.json depuis templates/ : voir gen_amorces.py dans le paquet hibou.\n")
 
 ecrire("open-webui/publier_forgejo.py", '''
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.4.3
+version: 0.4.4
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
 import base64, datetime, re
@@ -709,6 +712,10 @@ class Tools:
                 "body": (resume + "\\n\\n" if resume else "") + f"Demandé par {auteur}" + (f" ({courriel})" if courriel else "")
                         + ", rédigé avec Hibou. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
+            try:   # pas de branche vide laissée dans hibou-docs
+                self._api("DELETE", f"/branches/{requests.utils.quote(branche, safe='')}")
+            except requests.RequestException:
+                pass
             return f"Forgejo a refusé la mise à jour ({e}). Vérifie le jeton et le dépôt dans les réglages de l’outil."
         return f"J’ai ouvert la pull request de mise à jour : {pr.get('html_url')}"
 ''')

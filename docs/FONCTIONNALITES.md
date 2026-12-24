@@ -35,7 +35,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | --- | --- | --- |
 | Installation sans question | `hibou installer forge\|doc\|dev\|noeud` : VM créée par cloud-init, bundle copié, tout installé et vérifié | Validé |
 | Passthrough des cartes | Cartes confiées à `vfio-pci` sans redémarrer l’hôte, ajoutées à la VM, vérifiées par `nvidia-smi` | Validé (3 cartes) |
-| Plusieurs cartes | Le modèle se répartit au prorata de la mémoire sur les cartes du modèle choisi au menu ; une carte différente reste au repos ou sert de carte de recherche ; chaque serveur épinglé à ses cartes par UUID | Validé (2 × cartes de 8 Go : 56 tokens/s pour le 9B) |
+| Plusieurs cartes | Le modèle se répartit au prorata de la mémoire sur les cartes du modèle choisi au menu ; une carte différente reste au repos ou sert de carte de recherche ; chaque serveur épinglé à ses cartes par UUID | Validé (2 cartes de 8 Go : 56 tokens/s pour le 9B) |
 | Hôte partagé | `HIBOU_RAM_GPU`, `HIBOU_CPU_GPU` : mémoire et fils de la VM GPU | Validé |
 | doc et dev sur un même hôte | Mémoire partagée en deux, cartes réparties par rôle (recherche, images, LLM) ; les deux VM tournent ensemble | Validé (carte de 4 Go + 1 carte de 8 Go pour doc, 1 carte de 8 Go pour dev) |
 | Mise à jour | `hibou mettre-a-jour <rôle>` : n’apporte que ce qui a changé, garde comptes, secrets, conversations et dépôts ; ne redémarre que les services dont la configuration change ; s’arrête si un service redémarre en boucle ; redémarre seule la VM quand le pilote NVIDIA change ; `mettre-a-jour tout` enchaîne forge, doc et dev d’un même hôte | Validé |

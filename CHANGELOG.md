@@ -50,6 +50,16 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Accès refusé** : page réservée à une équipe et connexion interrompue ont la même page d’erreur que le reste, avec quoi faire (N301).
 - **Terminal et notifications** : mêmes couleurs dans le script, l’installation en une commande et les installateurs Windows ; plus d’émoji (N302).
 - **Manuel PDF et schéma d’architecture** : couleurs de la charte, schéma en Nuit et en Brume, texte du manuel de nouveau à sa taille normale (N303).
+- **Hibou · Infra** : renommer un VLAN déjà présent ne prépare plus sa suppression comme retour arrière (N417).
+- **Commandes** : `hibou composants` accepte tous les composants (N411) ; `renouveler-secrets` traite tous les nœuds du cluster (N410) ;
+  `partage`, `miroir`, `maintenance` et `certificats` entrent dans le journal d’audit (N402).
+- **Contrôles plus honnêtes** : un essai de reprise sans aucun dépôt échoue (N401) ; le dossier de conformité écrit « Non relevé » sans
+  mesure et juge le second facteur des administrateurs (N412) ; une panne du serveur n’est plus une faute du modèle (N413).
+- **Documents** : fichiers du même nom acceptés à l’import et au rangement du matériel (N406, N416) ; « Documenter un dépôt » voit plus de
+  50 dépôts et les commandes Java, Gradle et .NET (N400, N415) ; plus de branche vide après un refus (N414).
+- **Réponses sourcées** : température de 0,3 réellement appliquée (N407) ; liens vers le code et inventaire des avis corrigés (N404, N405).
+- **Site, documentation, dépôt** : relus en entier ; page « Page introuvable » (N409), aide de l’installation en une commande (N408), manuel
+  réorganisé, fichiers inutilisés retirés.
 
 ## 0.24.0 — 15/12/2026
 - **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »
@@ -311,7 +321,7 @@ Détail et preuves : `docs/journal-corrections.md` (B87 à B93, installation neu
 - **Téléchargement des modèles** direct, repris après coupure, empreinte vérifiée ; plus de blocage muet de `hf download` (B90) ;
   modèle commun à doc et dev téléchargé une fois (B91) ; cache Docker vidé pendant la préparation (B89).
 - **Profil 9B dès 8 Go** pour doc et dev ; complétion 0.5B sur dev sous 12 Go (B93).
-- Validé : installation neuve complète, doc et dev ensemble sur un serveur (carte de 4 Go + 2 × cartes de 8 Go) ; essai 20 OK, diagnostic 33 OK.
+- Validé : installation neuve complète, doc et dev ensemble sur un serveur (carte de 4 Go + 2 cartes de 8 Go) ; essai 20 OK, diagnostic 33 OK.
 
 ## 0.9.9 — 04/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B86, mise à jour depuis l’archive publiée).
@@ -329,7 +339,7 @@ Détail et preuves : `docs/journal-corrections.md` (B83 à B85, N5, restauration
 ## 0.9.7 — 04/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B74 à B82, comparaison des placements de cartes).
 - **Cartes** : le modèle ne s’étend que sur les cartes du modèle choisi au menu ; une carte différente reste au repos (mesuré : 29 tokens/s sur
-  carte de 4 Go + 2 × cartes de 8 Go, 55 sur les deux cartes de 8 Go seules) (B78). Parts au prorata de la mémoire, appliquées aux bonnes cartes (B74, B77).
+  carte de 4 Go + 2 cartes de 8 Go, 55 sur les deux cartes de 8 Go seules) (B78). Parts au prorata de la mémoire, appliquées aux bonnes cartes (B74, B77).
 - **Plafond de réponse** : un quart du contexte, 32k au plus. Une réponse en boucle (41 000 tokens mesurés) bloquait tout le serveur (B81).
 - **doc et dev** : modèles de dev préfixés `dev.` dans le chat ; un même nom sur les deux serveurs n’est plus mélangé (B82).
   Profil dev changé : OpenCode et le relecteur suivent le nouveau modèle (B80).
@@ -337,7 +347,7 @@ Détail et preuves : `docs/journal-corrections.md` (B74 à B82, comparaison des 
 
 ## 0.9.6 — 03/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B70 à B73, validation multi-cartes).
-- **Validé sur matériel** : modèle réparti sur 2 cartes (56 tokens/s pour Qwen3.5 9B sur 2 × cartes de 8 Go), carte de recherche de 4 Go
+- **Validé sur matériel** : modèle réparti sur 2 cartes (56 tokens/s pour Qwen3.5 9B sur 2 cartes de 8 Go), carte de recherche de 4 Go
   (reranker 0,8 s au lieu de 44 s, embeddings 0,17 s au lieu de 8 s), recherche hybride.
 - **Certificats** : forge restée éteinte plus de 7 jours ne servait plus que des certificats expirés (connexion unique en panne) : intermédiaire d’un an,
   contrôle et réparation au démarrage et à chaque mise à jour (B70).

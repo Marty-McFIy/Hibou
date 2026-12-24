@@ -153,7 +153,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
   local rag="  rag: { persistent: true, swap: false, exclusive: false, members: [qwen3-embedding] }"
   local ple="-ot per_layer_token_embd=CPU"   # table de n-grammes (engram) en mémoire système : de la RAM, pas de la mémoire vidéo
   local q4="unsloth/Qwen4-35B-A3B-GGUF" fn="unsloth/Qwen3.8-Flash-Next-GGUF" q27="unsloth/Qwen3.8-27B-GGUF"
-  # doc : raisonnement coupé sur tous les profils. Mesuré (9B, 2 × cartes de 8 Go) : ~3 000 tokens de réflexion par réponse, même pour
+  # doc : raisonnement coupé sur tous les profils. Mesuré (9B, 2 cartes de 8 Go) : ~3 000 tokens de réflexion par réponse, même pour
   # « réponds bonjour », soit une à plusieurs minutes ; rédaction et réponses sourcées n’en ont pas besoin. dev le garde (code).
   # Tailles des poids sur la carte (Hugging Face, 2026-12-05) : Qwen4 35B-A3B IQ4_XS 20,5 Go, Q4_K_XL 24,7, Q5_K_XL 27,8, Q8_K_XL 40,5 ;
   # Flash-Next IQ3_XXS 54,8, Q4_K_XL 82,5 ; Qwen3.8 27B IQ3_S 12,0, Q8_K_XL 31,5 ; projecteur de vision 0,9.
@@ -4655,7 +4655,7 @@ indices_gpu() {  # rôle → IDX_LLM, IDX_IMG, IDX_RAG (listes JSON de chaînes)
   fi
   for l in "${lignes[@]}"; do idx="${l%%,*}"; [[ " ${img[*]} ${rag[*]} " == *" $idx "* ]] || llm+=("$idx"); done
   # Le LLM ne s’étend que sur les cartes du modèle choisi au menu : réparti par couches, il passe par chaque carte à chaque token,
-  # la plus lente fixe le pas. Mesuré (9B, 2 × cartes de 8 Go + carte de 4 Go) : 29 tokens/s sur les trois, 55 sur les deux cartes de 8 Go seules.
+  # la plus lente fixe le pas. Mesuré (9B, 2 cartes de 8 Go + carte de 4 Go) : 29 tokens/s sur les trois, 55 sur les deux cartes de 8 Go seules.
   local n="HIBOU_${1^^}_GPU" choisies=() autres=()
   if [[ -n "${!n:-}" ]]; then
     for idx in "${llm[@]}"; do

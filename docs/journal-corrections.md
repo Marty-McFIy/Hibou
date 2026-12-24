@@ -1,6 +1,6 @@
-# Journal des corrections — Hibou 0.9.0
+# Journal des corrections
 
-Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
+De la 0.9.0 à aujourd’hui, dans l’ordre des versions : les plus récentes sont en bas. Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 
 ## A1 — Profil « ≥ 4 Go » absent (amélioration)
 
@@ -339,7 +339,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   Contextes réglés par le script d'après les profils (le plus petit si doc et dev servent le même nom : `qwen3.5-4b` 8192 et non 32768).
 - Test : page de chat en alice, 40 messages (34 356 caractères, ~10 400 tokens, qui donnaient 400 sans filtre) + « quel est le code donné au début ? » :
   « je résume 31 anciens messages », résumé en 51 s, réponse **« 4721 »** juste en 66 s. **Prouvé.**
-- Pour 4 × cartes de 8 Go (32 Go, profil doc ≥ 24 Go : Gemma 4 26B 64k ou Qwen3.8 27B 32k), le seuil tombe à 32k ou 16k tokens d'historique.
+- Pour 4 cartes de 8 Go (32 Go, profil doc ≥ 24 Go : Gemma 4 26B 64k ou Qwen3.8 27B 32k), le seuil tombe à 32k ou 16k tokens d'historique.
 
 ## B34 — doc : un espace par personne
 - Conversations et fichiers : déjà propres à chaque compte dans Open WebUI (fichier d'alice : 404 pour bob, B32).
@@ -383,21 +383,6 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   Effet de bord utile : la base de templates se remplit dès l'installation de doc (plus besoin de relancer `mettre-a-jour forge`, cf. B8).
 - Test : `mettre-a-jour doc` : « J'ai terminé le rôle forge (phase owui) », modèles Hibou sur `qwen3.5-9b`, contextes du filtre à jour, `PROFIL_DOC=3` dans la configuration de l'évaluation. **Prouvé.**
   Retour à `doc:4` : « retiré : doc · qwen3.5-9b » (6 min 12 s), `mettre-a-jour doc` : 4B servi, Open WebUI rebranché sur `qwen3.5-4b` automatiquement. **Prouvé dans les deux sens.**
-
-## Phase 6.3 — Sauvegarde ; B38 — une sauvegarde manuelle ne met pas la métrique à jour
-- `vzdump 210 --storage hibou-sauvegardes --mode snapshot` : `fs-freeze` puis `fs-thaw` par l'agent invité, 80 Gio lus en 135 s, archive 24 Go (sans compression : défaut de vzdump), 2 min 17 s.
-  Avec `--compress zstd` : 14,5 Go, 2 min 40 s. La tâche planifiée de 3 h a bien tourné la nuit précédente (métrique à 03:02).
-- B38 : la métrique `hibou_sauvegarde_derniere_reussite_timestamp` ne bouge pas après une sauvegarde manuelle : le crochet n'est attaché qu'à la tâche planifiée ;
-  et la configuration de sauvegarde n'était pas rejouée en mise à jour.
-  Diff : fonction `sauvegarde_forge` (tâche, crochet) rejouée en mise à jour de forge ; crochet limité à la VM forge (sinon une autre VM sauvegardée une fois déclencherait l'alerte « plus de 26 h ») ;
-  `script:` global dans `/etc/vzdump.conf` de l'hôte s'il n'y en a pas déjà un (sinon note, rien n'est écrasé).
-  Test : `mettre-a-jour forge` n° 42, puis `vzdump 210 … --compress zstd` : fichier de métrique à l'heure exacte de la fin, relevé par Prometheus (`job noeuds`). **Prouvé.**
-
-## Phase 6.4 — Restauration
-- `qmrestore` de l'archive zstd vers la VM 299 (`--unique 1`, stockage des VM) : 7 min 41 s ; renommée `hibou-restauration`, `onboot 0`, carte réseau coupée (`link_down=1`, même adresse que forge).
-- Démarrée : agent invité prêt en 20 s, 14 conteneurs relancés ; Forgejo `/api/healthz` 200, Open WebUI `{"status":true}` ;
-  6 comptes, 4 dépôts, `main` de hibou-docs avec la fusion de la PR n° 8 ; Open WebUI : 3 utilisateurs, 10 modèles, 11 conversations, 40 fichiers, 2 bases, 2 outils, 1 filtre ;
-  espace OpenCode d'alice présent. Puis arrêtée et supprimée (`qm destroy 299 --purge`). **Prouvé.**
 
 ## Phase 6.3 — Sauvegarde ; B38 — une sauvegarde manuelle ne met pas la métrique à jour
 - `vzdump 210 --storage hibou-sauvegardes --mode snapshot` : `fs-freeze` puis `fs-thaw` par l'agent invité, 80 Gio lus en 135 s, archive 24 Go (sans compression : défaut de vzdump), 2 min 17 s.
@@ -773,8 +758,8 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   régénérée », intermédiaire valable jusqu'au 3 décembre 2027, service activé ; essai 18 OK, diagnostic sans échec. **Prouvé** (le scénario « plus d'un an d'arrêt » reste théorique).
 - Matériel d'essai : une carte de 4 Go et deux cartes de 8 Go (pilote 620.70.06 : Turing reconnu).
 
-## Validation sur matériel : 2 × cartes de 8 Go + carte de 4 Go (carte de recherche) — F1 et F6
-- Menu « Changer seulement les cartes » : doc = 2 × cartes de 8 Go (profil « ≥ 12 Go », Qwen3.5 9B), carte de recherche carte de 4 Go, reranker ; `mettre-a-jour doc` n° 18 :
+## Validation sur matériel : 2 cartes de 8 Go + carte de 4 Go (carte de recherche) — F1 et F6
+- Menu « Changer seulement les cartes » : doc = 2 cartes de 8 Go (profil « ≥ 12 Go », Qwen3.5 9B), carte de recherche carte de 4 Go, reranker ; `mettre-a-jour doc` n° 18 :
   « 10 fonctions PCI NVIDIA confiées à vfio-pci », « Cartes de la VM : 03:00 → 02:00 03:00 04:00 », « 2 carte(s) pour le LLM, 1 pour la recherche documentaire ».
 - Mesures : 9B réparti `--tensor-split 1,1` (3,1 et 3,7 Go par carte de 8 Go), **56 tokens/s** générés ; carte de 4 Go : embeddings et reranker seuls (3,2 Go sur 4) ;
   reranker **0,83 s** pour 5 extraits (44 s sur le processeur), embedding **0,17 s** (8 s). Open WebUI : « Starting hybrid search », « ExternalReranker:predict ».
@@ -798,7 +783,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 ## B74 — Modèle réparti à parts égales sur des cartes de tailles différentes
 - Constat : `--tensor-split 1,1,1` quelle que soit la mémoire ; avec une carte de 4 Go et deux cartes de 8 Go au service du LLM, la petite carte reçoit un tiers des couches.
 - Diff : `PARTS_LLM` = mémoire de chaque carte du LLM en Go (`nvidia-smi --query-gpu=memory.total`), passée à `--tensor-split` ; parts égales seulement si la mesure échoue.
-- Test : essai à blanc carte de 4 Go + 2 × cartes de 8 Go → `4,8,8` ; doc en service (carte de 4 Go en carte de recherche) → `--tensor-split 8,8`, 9B à 51 tokens/s. **Prouvé.**
+- Test : essai à blanc carte de 4 Go + 2 cartes de 8 Go → `4,8,8` ; doc en service (carte de 4 Go en carte de recherche) → `--tensor-split 8,8`, 9B à 51 tokens/s. **Prouvé.**
 
 ## B75 — `hibou evaluer doc` s'arrête (code 1) avec une carte de recherche
 - Constat : la boucle des modèles prenait le reranker (`--reranking`) pour un modèle de chat à noter, puis `familles="doc$( (( vision )) && echo ,vision)"` rendait 1 sans vision
@@ -813,7 +798,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Test : `mettre-a-jour dev` n° 9 (espaces alice, carole, dave dans /srv/workspace et /srv/opencode) : plus aucun message. **Prouvé.**
 
 ## B77 — Parts du modèle appliquées aux mauvaises cartes (ordre CUDA ≠ ordre nvidia-smi)
-- Constat : dev avec carte de 4 Go + 2 × cartes de 8 Go : modèle principal arrêté au démarrage (HTTP 500), « cudaMalloc failed: out of memory » sur CUDA2.
+- Constat : dev avec carte de 4 Go + 2 cartes de 8 Go : modèle principal arrêté au démarrage (HTTP 500), « cudaMalloc failed: out of memory » sur CUDA2.
   `llama-server --list-devices` : CUDA0/1 = carte de 8 Go, CUDA2 = carte de 4 Go ; nvidia-smi : 0 = carte de 4 Go. Les parts `4,8,8` (ordre nvidia-smi) donnaient 8 Go à la carte de 4 Go.
 - Diff : `CUDA_VISIBLE_DEVICES` = UUID des cartes du LLM, dans l'ordre de nvidia-smi, dès qu'il y a plus d'une carte (avant : seulement avec une carte de recherche).
 - Test : config forcée `4,8,8` + UUID ordonnés : le modèle démarre (29 tokens/s, voir B78). **Prouvé.**
@@ -855,7 +840,6 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   partaient sur dev (raisonnement actif, place prise aux développeurs) ou sur doc arrêté. En production, `qwen3.8-27b` est proposé pour doc et pour dev.
 - Diff : doc et dev déployés : la connexion dev a `prefix_id: "dev"` (modèles `dev.<nom>`) ; contextes de la compression et modèles de base suivent ces noms.
 - Test : `mettre-a-jour dev` n° 10 : `openai.api_configs` = `{"1":{"enable":true,"prefix_id":"dev"}}`, modèles de base `qwen3.5-9b` (doc) et `dev.qwen3.5-9b`. **Prouvé** (essai dev : 14 contrôles OK).
-
 
 ## B83 — Compression du contexte des modèles de dev envoyée au serveur doc
 - Constat (relecture du filtre après B82) : `_resumer` appelle toujours la première adresse (doc) ; un modèle `dev.<nom>` y est inconnu (404) : résumé impossible.
@@ -903,7 +887,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Constat : `cartes_vm` passait toutes les cartes NVIDIA de l'hôte à la VM du rôle ; deux VM ne peuvent pas avoir la même carte.
 - Diff : `cartes_du_role` : hôte partagé → doc prend sa carte de recherche, sa carte d'images puis ses cartes de LLM (modèle et nombre du menu),
   dev ensuite parmi les restantes ; résultat identique quel que soit l'ordre d'installation ; refus clair s'il en manque. Hôte seul : toutes, comme avant.
-- Test à blanc (carte de 4 Go + 2 × cartes de 8 Go) : doc → 02:00 et 03:00, dev → 04:00 ; dev avec 2 cartes → « Pas assez de cartes « carte de 8 Go » libres (1 sur 2) » ;
+- Test à blanc (carte de 4 Go + 2 cartes de 8 Go) : doc → 02:00 et 03:00, dev → 04:00 ; dev avec 2 cartes → « Pas assez de cartes « carte de 8 Go » libres (1 sur 2) » ;
   hôtes séparés → toutes. Réel (installation neuve, après la suite plus bas) : doc 02:00 + 03:00, dev 04:00, les deux VM démarrées. **Prouvé.**
 
 ## B89 — `telecharger` : le cache Docker remplissait le disque de la VM de préparation
@@ -1100,7 +1084,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Diff : épinglage limité à `nvidia-* libnvidia-* xserver-xorg-video-nvidia*` (préparation et VM) ; version passée à 620.70.10 (la plus récente).
 - Test : conteneur Ubuntu 26.04 + dépôt CUDA : candidat 620.70.06 avec la nouvelle règle (620.70.10 avec l'ancienne) ; seconde passe sans avertissement. **Prouvé.**
 
-### B103 — gpu-exporter 2.0 refuse de démarrer sur un processeurs sans AVX2
+### B103 — gpu-exporter 2.0 refuse de démarrer sur un processeur sans AVX2
 - Symptôme : `mettre-a-jour doc` : « Service(s) qui redémarrent en boucle : gpu-exporter » ; journal « CPU ISA level is lower than required ».
 - Cause : la 2.0 est un binaire cgo (NVML) lié à une glibc qui exige x86-64-v3.
 - Diff : figé en 1.19.0 (dernière 1.x, statique).
@@ -1164,12 +1148,12 @@ l'hôte d'essai (carte de 4 Go de la recherche prêtée aux images), puis retour
 
 ### Invite négative élargie : mesure (2026-12-05)
 - Test : 3 sujets (hibou, serveur, fusée) écrits comme le modèle de doc les réécrit, 3 graines, ancienne invite négative contre la nouvelle
-  (+ photo, realistic, 3d render, frame) ; même carte carte de 4 Go, 11 s par image.
+  (+ photo, realistic, 3d render, frame) ; même carte de 4 Go, 11 s par image.
 - Constat : écart faible, aucun rendu « céramique » ni d'un côté ni de l'autre. Ce rendu venait du prompt réécrit lors de l'essai en conversation,
   pas de l'invite négative. Le « fond blanc » demandé est souvent ignoré par Stable Diffusion 1.5 (fond bleu). Nouvelle invite gardée (neutre à légèrement plus plat).
 - Captures du manuel refaites pour Forgejo 17 et Grafana 13 ; captures inutilisées retirées du dépôt.
 
-## 0.10.0 — essais à l’essai (2026-12-05 et 06)
+## 0.10.0 — essais (2026-12-05 et 06)
 
 ### B109 — Mise à jour de forge : `runner-ci` redémarre en boucle
 - Constat : `mettre-a-jour forge` s'arrête sur « Service(s) qui redémarrent en boucle : runner-ci » (« cannot open config file /data/config.yml »).
@@ -1316,7 +1300,7 @@ l'hôte d'essai (carte de 4 Go de la recherche prêtée aux images), puis retour
 
 ### B119 — Clé d'évaluation lisible dans la liste des processus de forge
 - Constat (essai) : `hibou evaluer` passait la clé d'API en argument (`--cle "$(cat …)"`), visible par `ps` pendant toute l'évaluation.
-- Correction : `evaluer.py --cle-fichier` (le script le lit lui-même) ; `--cle` reste possible mais déconseillé. Sur le essai, la clé
+- Correction : `evaluer.py --cle-fichier` (le script le lit lui-même) ; `--cle` reste possible mais déconseillé. Pendant les essais, la clé
   a pu apparaître dans une sortie de commande de l'agent : `hibou renouveler-secrets` en fin d'essais.
 - Étendu aux identifiants de l'administrateur : `api()`, les `curl -u` directs (jetons, miroir, Grafana) et les `git` d'amorçage
   ne les passent plus en argument. curl lit une configuration par un tube (`-K <(config_curl …)`, printf interne à bash), git reçoit
@@ -1555,8 +1539,7 @@ l'hôte d'essai (carte de 4 Go de la recherche prêtée aux images), puis retour
   stockages en fichiers (dir, nfs, cifs, glusterfs, cephfs). Essayé à l’essai : instantané à chaud de dev (carte passée) en 2 s.
 
 ### B130 — Grafana : ligne orange sans légende dans « Température GPU »
-- Remarque sur la capture du tableau : c'était le seuil d'alerte (85 °C), tracé de la même couleur que « doc · carte de 8 Go
-  carte de 8 Go (1) ». Seuil en pointillés rouges, info-bulle du panneau qui l'explique (alerte GpuTropChaud).
+- Remarque sur la capture du tableau : c'était le seuil d'alerte (85 °C), tracé de la même couleur que « doc · carte de 8 Go (1) ». Seuil en pointillés rouges, info-bulle du panneau qui l'explique (alerte GpuTropChaud).
 
 ### N30 — Choix du modèle de code de dev : modèle 1, modèle 2 ou les deux (06/12)
 - Les paliers de dev à « modèle 1 ou modèle 2 » (48 Go et plus) téléchargeaient les deux sans le dire. Nouvelle question à la
@@ -1613,9 +1596,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Publication avec `publier_document` et le chemin du gabarit ; modification d'un document publié (`lire_document`, puis
   `mettre_a_jour_document` après accord), jusque-là seulement dans les règles du gabarit.
 
-# 0.12.0 — production solide et sécurité (09/12/2026)
-
-## Production
+## Production (0.12.0)
 
 ### N32 — Annuaire de l'entreprise (Active Directory)
 - `hibou annuaire [dossier] [retirer]` : contrôleur de domaine (nom de son certificat, IP facultative), LDAPS, base, compte de
@@ -1689,7 +1670,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   clés SSH, secrets de Forgejo, applications OAuth.
 - Preuve : forge détruite puis reconstruite d'une traite en **41 min**, données identiques au relevé de référence.
 
-## Documentation et qualité
+## Documentation et qualité (0.12.0)
 
 ### N39 — Inventaire vivant et pages à revoir
 - « Documenter un dépôt » note le dépôt et le commit documentés ; chaque nuit, les fiches dont le code a changé sont refaites
@@ -1706,7 +1687,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Avis du chat comptés par modèle et par raison, sans contenu ni personne ; tableau Grafana, alerte au-delà de 30 % de 👎 ;
   une page citée dans plusieurs réponses mal notées part dans « Pages à revoir ».
 
-## Sécurité
+## Sécurité (0.12.0)
 
 ### N41 — Journal d'audit sans contenu
 - Accès aux applications, échecs de connexion par adresse, actions d'administration, écarts de droits, usage du chat, commandes
@@ -1723,7 +1704,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Archives de version signées en ed25519 et en ML-DSA-87 ; clé publique dans `docs/signature/`, procédure dans `signature.md`.
   Preuve : archive modifiée d'un octet refusée.
 
-## Agent de code
+## Agent de code (0.12.0)
 
 ### B136 — Manifeste et choix du modèle de dev
 - La ligne dev du manifeste citait les deux modèles même quand un seul était gardé.
@@ -1741,7 +1722,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   un petit modèle en concluait que le clone avait échoué. Protection seulement à la création ; dépôt existant → tickets ouverts
   affichés. Preuve : essai 26/26, agent : PR liée au ticket.
 
-# 0.13.0 — Hibou dev (09/12/2026)
+## Hibou dev (0.13.0)
 
 ### N44 — Confier un ticket à l’agent par l’étiquette « hibou »
 - Étiquettes `hibou`, `hibou-en-cours`, `hibou-fait`, `hibou-echec` ; toutes les 2 minutes, forge traite les tickets étiquetés
@@ -2074,7 +2055,6 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   sauvegardes et instantanés de la VM.
 - Reste : essai sur un stockage en HDD.
 
-
 ### B159 — commandes lancées hors du bundle : config.env lu au mauvais endroit
 - Essai N78 : le script seul copié dans un autre dossier s'arrêtait sans message après la bannière (`hibou comptes lister`, rc 2).
   `config.env` était lu à côté du script (`$ICI_HIBOU`) et non dans le bundle partagé ; le `sed` de l'audit échouait et
@@ -2250,7 +2230,6 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   `secrets.chiffre` et `SHA256SUMS` dans le bundle des autres nœuds du cluster quand il n'est pas partagé, et mise à jour de
   la copie gardée pour la sauvegarde hors cluster.
 - Vérifié à l’essai : forge, doc et dev OK, copie hors cluster OK, puis essai complet.
-
 
 ### N98 — essai mensuel de reprise depuis la sauvegarde hors cluster (#60, #66)
 - Le troisième dimanche du mois à 5 h, l'hôte de forge rapatrie la dernière sauvegarde hors cluster comme le ferait
@@ -2589,6 +2568,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : l’API du bac à sable n’acceptait que le nom.
 - Correction : `configuration`, `lire` et `proposer` acceptent l’équipement entier ou son nom.
 - Preuve : à l’essai, même ticket relancé : proposition faite et appliquée seule par la règle d’autonomie.
+
 ### N136 — Continue : complétion en erreur 500, chat bloqué sur « Generating… »
 
 - Constat : à l’essai sur Windows, la complétion de Continue répond 500 (« upstream command exited prematurely ») et le chat reste sur « Generating… » ; le modèle s’affiche « Hibou · Code (qwen3.5-9b) ».
@@ -2781,3 +2761,156 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : images limitées à la largeur, lignes de code repliées. Couleurs lues dans `charte/tokens.json` ; schéma d’architecture mis dans la page, avec les polices de la charte.
 - Contournement : aucun.
 - Preuve : manuel rendu en 74 pages, couverture pleine page, plus aucun élément plus large que la feuille. Le PDF livré sera refait avec les captures de la version.
+
+## Relecture du dépôt (0.25.0)
+
+Relecture ligne par ligne du script, des amorces, de la documentation et du site. Sauf mention contraire, preuve hors serveur : à confirmer à l’essai.
+
+### N400 — Fiche technique : commandes Java, Gradle et .NET absentes
+
+- Constat : la fiche d’un projet Java ou .NET disait les commandes de test et de construction « à compléter ».
+- Cause : seuls Python, Node, Go, Rust et `make` étaient reconnus, alors que des modèles Java et .NET sont livrés.
+- Correction : `pom.xml`, `build.gradle`, `build.gradle.kts`, `.sln` et `.csproj` reconnus, dépendances comprises.
+- Contournement : écrire les commandes à la main dans la fiche.
+- Preuve : autotest (projets java, java-gradle, dotnet et rust).
+
+### N401 — Essai de reprise réussi sans aucun dépôt
+
+- Constat : une copie de Forgejo vide passait pour une reprise réussie.
+- Cause : le contrôle comptait les dépôts abîmés, pas les dépôts trouvés.
+- Correction : aucun dépôt trouvé est un échec.
+- Contournement : lire le nombre de dépôts dans le compte rendu.
+- Preuve : relecture et `bash -n` ; pas d’essai de reprise lancé.
+
+### N402 — Journal d’audit : quatre commandes oubliées
+
+- Constat : `partage`, `miroir`, `maintenance` et `certificats` ne laissaient pas de trace dans le journal d’audit.
+- Cause : liste des commandes tracées non complétée quand elles sont arrivées.
+- Correction : ajoutées à la liste.
+- Contournement : aucun.
+- Preuve : relecture de la liste contre l’aide du script.
+
+### N403 — Poste : le LISEZ-MOI décrivait l’ancien `/remote`
+
+- Constat : le dépôt `poste-opencode` parlait d’une copie de la session sur le serveur, avec une adresse `<domaine>` non remplacée.
+- Cause : texte non repris avec N145.
+- Correction : section réécrite (pilotage en direct, `/remote copier` pour un poste éteint), vraie adresse posée au déploiement.
+- Contournement : le manuel était juste.
+- Preuve : relecture du texte produit.
+
+### N404 — Inventaire vivant : une réponse sans source faisait perdre tous les avis
+
+- Constat : la lecture des avis s’arrêtait à la première réponse sans source.
+- Cause : ces sources sont enregistrées « null » ; même défaut que N125, resté dans `inventaire.py`.
+- Correction : « null » lu comme une liste vide.
+- Contournement : aucun.
+- Preuve : relecture et compilation.
+
+### N405 — Recherche dans le code : lien faux
+
+- Constat : le lien vers un fichier ne menait nulle part si la branche principale contient « / ».
+- Cause : seul le dernier morceau du nom de la branche était gardé.
+- Correction : le nom entier est repris.
+- Contournement : ouvrir le dépôt et chercher le fichier.
+- Preuve : relecture et compilation.
+
+### N406 — Import en masse bloqué par deux fichiers du même nom
+
+- Constat : deux fichiers du même nom déposés le même jour bloquaient le rangement ; la même pull request revenait toutes les 5 minutes.
+- Cause : la destination d’un fichier traité ne portait que la date et le nom.
+- Correction : elle porte aussi l’heure et le dossier.
+- Contournement : renommer l’un des deux fichiers.
+- Preuve : relecture et compilation.
+
+### N407 — Réponses sourcées : température 0,2 au lieu de 0,3
+
+- Constat : « Documentation interne » et « Sécurité » répondaient à 0,2, alors que N116 a retenu 0,3.
+- Cause : réglage écrit deux fois, la seconde valeur l’emportait.
+- Correction : une seule valeur, 0,3.
+- Contournement : aucun.
+- Preuve : autotest ; qualité des réponses à mesurer avec `hibou evaluer doc`.
+
+### N408 — Installation en une commande : mauvais noms de paquets
+
+- Constat : quand il manque un outil, le message proposait d’installer des paquets qui n’existent pas (`ssh-keygen`, `sha256sum`) ; sans terminal, la question restait sans réponse possible.
+- Cause : nom de la commande pris pour celui du paquet ; `/dev/tty` lisible ne veut pas dire qu’un terminal est là.
+- Correction : `curl tar coreutils openssh-client` ; le terminal est réellement ouvert avant d’être utilisé.
+- Contournement : installer ces paquets à la main.
+- Preuve : `essai-installer.sh`.
+
+### N409 — Page introuvable annoncée comme une panne
+
+- Constat : une page absente de la documentation affichait « Ce service ne répond pas » ; le lien vers la supervision était coupé.
+- Cause : aucun cas pour le code 404 dans `erreur.html`.
+- Correction : « Page introuvable », avec quoi faire ; le lien coupé est remplacé par une phrase.
+- Contournement : aucun.
+- Preuve : relecture du modèle ; à voir dans Caddy.
+
+### N410 — Renouvellement des secrets : un seul autre nœud traité
+
+- Constat : sur un cluster, `hibou renouveler-secrets` ne recopiait les nouveaux secrets du bundle que sur le premier des autres nœuds.
+- Cause : `ssh` lisait la liste des nœuds à la place de la boucle.
+- Correction : `ssh -n`.
+- Contournement : relancer la copie sur les nœuds restants.
+- Preuve : relecture ; à confirmer sur un cluster.
+
+### N411 — `hibou composants` : « Composant inconnu »
+
+- Constat : seul `chat` était accepté, tous les autres composants étaient refusés.
+- Cause : les noms étaient comparés aux composants choisis, vidés pour l’occasion, et non aux composants connus ; seul `chat`, gardé d’office avec doc, restait.
+- Correction : comparaison avec la liste des composants connus.
+- Contournement : `telecharger`, menu « Changer les composants de forge ».
+- Preuve : assertion ajoutée à l’autotest.
+
+### N412 — Conformité : « Vérifié » sans preuve lue
+
+- Constat : Prometheus arrêté, les alertes et la qualité étaient quand même « Vérifié » ; un administrateur sans second facteur passait inaperçu si d’autres comptes en avaient un.
+- Cause : pas de réponse lue comme zéro ; comptes avec second facteur comparés au nombre d’administrateurs, un compte à deux moyens compté deux fois.
+- Correction : « Non relevé » sans réponse ; le contrôle porte sur les administrateurs sans second facteur.
+- Contournement : regarder la supervision et la liste des comptes.
+- Preuve : requête essayée sur une base réduite.
+
+### N413 — Évaluation du code : une panne notée comme une faute du modèle
+
+- Constat : serveur en erreur, la tâche de code était notée « aucun bloc python ».
+- Correction : notée « erreur API », comme les autres familles (suite de N4).
+- Contournement : relancer l’évaluation.
+- Preuve : notation d’une réponse en erreur.
+
+### N414 — Publication refusée : branche vide laissée dans `hibou-docs`
+
+- Constat : une mise à jour de page refusée par la forge laissait sa branche.
+- Correction : la branche est supprimée en cas de refus, comme pour une nouvelle page (B127).
+- Contournement : supprimer la branche à la main.
+- Preuve : relecture et compilation.
+
+### N415 — « Documenter un dépôt » : dépôts absents
+
+- Constat : au-delà de 50 dépôts, les suivants étaient introuvables ; un dépôt dont la branche principale contient « / » ne pouvait pas être lu.
+- Cause : première page seulement ; nom de branche mis tel quel dans l’adresse.
+- Correction : toutes les pages sont lues ; la lecture se fait par le commit.
+- Contournement : aucun.
+- Preuve : relecture et compilation.
+
+### N416 — Matériel : rangement bloqué, document effacé
+
+- Constat : deux fichiers douteux du même nom bloquaient la file toutes les 5 minutes ; un document retiré à la main puis déposé de nouveau était effacé comme « doublon ».
+- Cause : nom déjà pris dans `a-verifier/` ; empreinte cherchée dans l’index sans vérifier que le fichier existe encore.
+- Correction : le second devient `nom-2` ; un document n’est un doublon que si l’original est là.
+- Contournement : renommer le fichier avant de le déposer.
+- Preuve : autotest de `ranger.py`.
+
+### N417 — Hibou · Infra : renommer un VLAN, retour arrière dangereux
+
+- Constat : pour un VLAN déjà présent, le retour arrière d’un changement de nom était `no vlan` : il aurait coupé les ports qui l’utilisent.
+- Cause : retour arrière écrit pour une création seulement.
+- Correction : l’ancien nom est remis (`no name` s’il n’y en avait pas). Une proposition dont le retour arrière n’est plus le bon devient « périmée ».
+- Contournement : refuser les propositions de renommage et le faire à la main.
+- Preuve : cas ajoutés dans `typees.py`.
+
+### N418 — Essai de bout en bout : bouton Word attendu sous un seul nom
+
+- Constat : le contrôle pouvait échouer alors que le bouton était là.
+- Correction : les deux formes de son nom sont acceptées.
+- Contournement : vérifier le bouton dans le chat.
+- Preuve : compilation ; à confirmer avec `hibou essai`.

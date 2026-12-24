@@ -3115,3 +3115,22 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff : `modeles-hibou.json` n’est plus généré ; la mise à jour supprime les cinq fiches. La base « Hibou · Templates », lue par eux seuls, n’est plus
   créée ; celle d’une installation existante reste (une personne a pu s’en servir) et peut être supprimée dans Open WebUI.
 - Test : sur Open WebUI 0.13.5 et 0.14.3, une fiche présente est supprimée, une fiche absente est passée sans erreur. Texte de `gabarits.py` inchangé.
+
+### N593 — Données d’une personne et durée de conservation
+
+- Constat : « retirer » garde tout, et rien ne permettait d’effacer. Supprimer le compte dans Open WebUI laisse dans la base et sur le disque ses
+  fichiers, leurs vecteurs, ses mémoires, notes, dossiers, évaluations (avec une copie de la conversation) et automatisations.
+- Diff : `hibou comptes effacer <identifiant> [courriel]` (hôte), qui lance `effacer-forge` sur forge et `amorces/open-webui/effacer.py` dans le
+  conteneur du chat. Résumé, puis identifiant à taper ; refus pour l’administrateur, une personne de la liste, un compte qui peut encore se
+  connecter, une instance OpenCode en marche, une adresse qui appartient à un autre compte. Le partagé passe à l’administrateur. Le compte Forgejo
+  part en dernier, sans purge, et reste bloqué s’il porte des dépôts personnels. `hibou conservation <mois>` pose une minuterie nocturne ; absente
+  par défaut, et sur une valeur illisible. Changer la durée arrête d’abord l’ancienne.
+- Le script n’utilise pas l’API du chat : elle refuse la conversation d’un autre si `ENABLE_ADMIN_CHAT_ACCESS` est coupé, et la 0.14 refuse un jeton
+  signé hors d’une session. Chroma laisse l’index et le texte d’une collection supprimée sur le disque : dossier retiré, base tassée.
+- Test : sur Open WebUI 0.13.5 et 0.14.3, deux personnes ; après l’effacement, plus aucune trace de la première dans aucune table ni dans les
+  fichiers des deux bases, base et prompt partagés gardés, données de la seconde intactes. Sur un vrai Forgejo 17 : refus, dépôt personnel gardé,
+  reprise, ticket gardé au nom de « Ghost ». Conservation : la conversation ancienne et son fichier partent, le fichier cité ailleurs reste.
+  Autotest : tri partagé ou personnel, table inconnue signalée, durée en mois, garde-fous. Au banc : commande complète depuis l’hôte, compte Grafana,
+  personne de l’annuaire, minuterie de nuit.
+- Limite : le journal d’audit, les commits et les sauvegardes gardent l’identifiant ; une table ajoutée par une prochaine version du chat est
+  signalée à l’écran, pas effacée.

@@ -320,6 +320,7 @@ vendredi, de 8 h à 19 h), il faut confirmer (`hibou bench --oui`, ou la case «
 ./hibou comptes priorite carole 1
 ./hibou comptes nouvelle-cle carole                # clé personnelle perdue ou exposée : remplacée partout
 ./hibou comptes retirer carole                     # connexion bloquée ; dépôts et travail gardés
+./hibou comptes effacer carole                     # après « retirer » : ses données, définitivement
 ```
 
 Chaque changement s’applique à forge (compte Forgejo, équipes, instance OpenCode), à doc et à dev (clé personnelle et
@@ -329,6 +330,37 @@ Sans accès à l’hôte, un administrateur peut aussi créer la personne **dire
 (ou `doc`). En 5 minutes au plus, forge lui crée son instance OpenCode et prévient les administrateurs par ntfy. Elle passe dans
 la file au rang des services ; pour lui donner un rang précis ou une clé personnelle, ajoute-la ensuite avec `hibou comptes`.
 La retirer de l’équipe dans Forgejo lui coupe l’accès à OpenCode.
+
+### Effacer les données d’une personne
+
+« Retirer » bloque la connexion et garde tout. Quand la personne demande l’effacement, ou au terme du délai que l’entreprise
+s’est fixé, `hibou comptes effacer <identifiant>` efface définitivement ce qui lui est propre. La commande montre d’abord ce
+qu’elle va faire, puis demande de taper l’identifiant ; elle refuse une personne qui peut encore se connecter.
+
+| Où | Effacé | Gardé |
+| --- | --- | --- |
+| Chat | compte, conversations, fichiers, mémoires, notes, évaluations, automatisations | bases, prompts et dossiers partagés, avec les fichiers dont ils se servent : ils passent au nom de l’administrateur |
+| Hibou · Code | espace de travail et conversations, **travail non poussé compris** | rien |
+| Forgejo | compte et dépôt `poste-opencode` | tickets et commentaires (auteur « Ghost »), commits ; le compte reste, bloqué, tant qu’il porte des dépôts personnels : transfère-les ou supprime-les, puis relance |
+| Supervision | compte Grafana | mesures par équipe, sans nom |
+
+Restent aussi le journal d’audit (sans contenu, 12 mois) et les sauvegardes, jusqu’à leur rotation : après une restauration,
+relance la commande. Si le compte Forgejo n’existe déjà plus, ajoute l’adresse : `hibou comptes effacer carole carole@hibou.lan`.
+
+### Durée de conservation des conversations
+
+Par défaut, Hibou n’efface aucune conversation : chaque personne supprime les siennes. L’administrateur peut fixer une durée :
+
+```bash
+./hibou conservation               # la durée en place
+./hibou conservation 12            # effacer après 12 mois sans activité : montre combien, puis se confirme
+./hibou conservation jamais        # tout garder, dès maintenant
+```
+
+La durée s’applique après `hibou mettre-a-jour forge`, puis chaque nuit à 3 h 30. Elle compte depuis la dernière activité de la
+conversation et vaut pour toutes, épinglées et archivées comprises ; les fichiers joints partent avec, sauf s’ils servent
+ailleurs. Une réponse notée garde sa note, sans la copie de la conversation. C’est définitif : préviens l’équipe avant.
+Les conversations de Hibou · Code ne sont pas concernées.
 
 ### Annuaire de l’entreprise (Active Directory)
 
@@ -1409,7 +1441,8 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou reconstruire` | hôte Proxmox | cluster perdu : refait forge depuis le PBS hors cluster |
 | `hibou audit [jours] [personne]` | hôte Proxmox ou forge | journal d’audit sans contenu (7 jours par défaut) |
 | `hibou conformite [--pdf]` | hôte Proxmox | dossier NIS2, ANSSI, RGPD avec les preuves relevées ; PDF daté |
-| `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer |
+| `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer, effacer |
+| `hibou conservation [<mois>\|jamais]` | hôte Proxmox | conversations du chat effacées après tant de mois sans activité (jamais par défaut) |
 | `hibou diagnostic` | hôte Proxmox | contrôle tout, rapport sans secret |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |
 | `hibou evaluer <doc\|dev\|tout>` | forge | note les modèles, met à jour Grafana |

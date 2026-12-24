@@ -19,7 +19,7 @@ redéfinit. Un seul serveur de modèles porte les noms hibou-doc et hibou-dev ; 
 Essayé en conteneur (systemd, vrai Docker, vrais modèles sur le processeur, carte simulée) : Ubuntu 26.04 avec toutes les commandes,
 Debian 13 avec installation, diagnostic, mise à jour, retour et désinstallation. Défauts communs avec Proxmox corrigés : N260 à N262.
 Reste au banc, avec une vraie carte : passage des cartes sans toucher `daemon.json`, seuils de mémoire libre de `seul_palier`,
-réflexion coupée et gardée, `mettre-a-jour` d’une forge Proxmox sans changement. La 0.25.0 a sa propre version de N260 : garder la sienne.
+réflexion coupée et gardée, `mettre-a-jour` d’une forge Proxmox sans changement. N260 et N261 sont aussi dans la 0.25.0.
 La 0.30.0 (essai sur Windows, #89, `site/installer.ps1`) part de cette branche.
 
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`

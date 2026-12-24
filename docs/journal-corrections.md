@@ -2635,6 +2635,22 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
 - Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.
 
+### N261 — Installation arrêtée sans message quand « État des services » n’est pas choisi
+
+- Constat : l’installation de forge s’arrête à « Applications de connexion », sans erreur affichée, si le composant `etat` est absent.
+- Cause : la liste des conteneurs à recréer finit par un test ; sans ce composant, l’affectation échoue et `set -e` coupe l’installation. Présent depuis la 0.11.0.
+- Correction : la liste rend toujours un succès ; un contrôle de l’autotest refuse cette écriture.
+- Contournement : garder le composant `etat`.
+- Preuve : à l’essai, installation de forge sans les composants facultatifs.
+
+### N260 — Installation neuve de forge arrêtée sur `hibou-ca.crt`
+
+- Constat : sur une machine neuve, l’installation s’arrête à « Applications de connexion » : « cp: -r not specified; omitting directory /srv/hibou/hibou-ca.crt ».
+- Cause : le magasin de certificats Java de l’agent (0.19.0) monte ce fichier dans un conteneur avant que l’étape suivante l’ait copié depuis Caddy ; Docker crée alors un dossier du même nom. Une forge déjà installée a le fichier et ne voit rien.
+- Correction : certificat copié depuis Caddy s’il manque, dossier laissé par une installation arrêtée retiré, conteneur lancé seulement si le fichier est là.
+- Contournement : `sudo rm -r /srv/hibou/hibou-ca.crt`, copier `root.crt` depuis le conteneur Caddy, relancer.
+- Preuve : forge neuve sur Proxmox avec le script d’avant : arrêt à ce message ; avec la correction : installation menée au-delà de cette étape (suite ci-dessous).
+
 ### N158 — Open WebUI suivait l’étiquette « main » : un bundle préparé plus tard prenait une version jamais essayée
 
 - Constat : `IMAGES[open-webui]` vaut `…/open-webui:main` et `IMAGES[llama-swap]` `…:cuda` ; un bundle neuf (ou « Tout actualiser », ou l’installation en ligne) figeait l’empreinte du moment, donc une version que personne n’avait essayée.
@@ -2770,22 +2786,6 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : images limitées à la largeur, lignes de code repliées. Couleurs lues dans `charte/tokens.json` ; schéma d’architecture mis dans la page, avec les polices de la charte.
 - Contournement : aucun.
 - Preuve : manuel rendu en 74 pages, couverture pleine page, plus aucun élément plus large que la feuille. Le PDF livré sera refait avec les captures de la version.
-
-### N260 — Installation neuve de forge arrêtée sur `hibou-ca.crt`
-
-- Constat : sur une machine neuve, l’installation s’arrête à la page d’accueil : « cp: -r not specified; omitting directory /srv/hibou/hibou-ca.crt ».
-- Cause : le magasin de certificats Java de l’agent (0.19.0) monte ce fichier dans un conteneur avant que l’étape suivante l’ait copié depuis Caddy ; Docker crée alors un dossier du même nom. Une forge déjà installée a le fichier et ne voit rien.
-- Correction : certificat copié depuis Caddy s’il manque, dossier laissé par une installation arrêtée retiré, conteneur lancé seulement si le fichier est là.
-- Contournement : `sudo rm -r /srv/hibou/hibou-ca.crt`, copier `root.crt` depuis le conteneur Caddy, relancer.
-- Preuve : installation sur une machine Ubuntu 26.04 neuve (mode « seul »). Forge neuve sur Proxmox : à confirmer.
-
-### N261 — Installation arrêtée sans message quand « État des services » n’est pas choisi
-
-- Constat : l’installation de forge s’arrête à « Applications de connexion », sans erreur affichée, si le composant `etat` est absent.
-- Cause : la liste des conteneurs à recréer finit par un test ; sans ce composant, l’affectation échoue et `set -e` coupe l’installation. Présent depuis la 0.11.0.
-- Correction : la liste rend toujours un succès ; un contrôle de l’autotest refuse cette écriture.
-- Contournement : garder le composant `etat`.
-- Preuve : installation avec les seuls composants chat, documentation et accueil.
 
 ### N262 — « curl: (22) … 403 » affiché à chaque passage, jeton de la recherche refait pour rien
 

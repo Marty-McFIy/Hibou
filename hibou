@@ -12319,9 +12319,9 @@ PY
     unset -n libs seuils
   done
   for role in "${!ROLE_IMAGES[@]}"; do
-    for n in "${!EMPREINTES[@]}"; do
-      [[ -n "${IMAGES[$n]:-}" && "${EMPREINTES[$n]}" =~ ^[a-z0-9./-]+@sha256:[0-9a-f]{64}$ && "${EMPREINTES[$n]%@*}" == "${IMAGES[$n]%:*}" ]] \
-        || erreur "Empreinte figée de l’image $n mal formée ou sans image correspondante."
+    for ne in "${!EMPREINTES[@]}"; do
+      [[ -n "${IMAGES[$ne]:-}" && "${EMPREINTES[$ne]}" =~ ^[a-z0-9./-]+@sha256:[0-9a-f]{64}$ && "${EMPREINTES[$ne]%@*}" == "${IMAGES[$ne]%:*}" ]] \
+        || erreur "Empreinte figée de l’image $ne mal formée ou sans image correspondante."
     done
     for alias in ${ROLE_IMAGES[$role]}; do
       [[ " $LOCALES " == *" $alias "* || -n "${IMAGES[$alias]:-}" ]] || erreur "Image $alias du rôle $role absente de IMAGES."

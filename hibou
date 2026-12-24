@@ -12279,7 +12279,7 @@ PYAM
   sed -n "/cat > \/usr\/local\/sbin\/hibou-cloison <<'CLO'/,/^CLO$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$t/cloison"
   printf '#!/bin/bash\ncase "$1 $4" in\n  "inspect hibou-forge-caddy-1") echo "172.18.0.5 ";;\n  "inspect "*) echo "Error: No such object" >&2; exit 1;;\n  network*) echo "172.18.0.0/16 172.18.0.1";;\nesac\n' > "$t/docker"; chmod +x "$t/docker"
   PATH="$t:$PATH" HIBOU_CLOISON_ESSAI="$t/regles" bash "$t/cloison" \
-    && grep -q 'ip saddr 172.18.0.5 accept' "$t/regles" && grep -q 'tcp dport 4096 ip saddr { 172.18.0.5, 172.18.0.1 } accept' "$t/regles" \
+    && grep -q 'ip saddr 172.18.0.5 accept' "$t/regles" && ! grep -q 'dport 80' "$t/regles" && grep -q 'tcp dport 4096 ip saddr { 172.18.0.5, 172.18.0.1 } accept' "$t/regles" \
     || erreur "Cloison : un composant absent empêche de poser la règle (tout resterait fermé, Caddy compris)."
   rm -rf "$t"
   ! sed -n "/cat > \/srv\/hibou\/charte\/caddy\/accueil\/moi.js.n <<'JS'/,/^JS$/p" "$ICI_HIBOU/hibou" | grep -q 'innerHTML' \
@@ -13978,7 +13978,8 @@ nuit_retirer() {  # nom : retiré de la liste et des secrets (sans erreur s’il
 # docker0 et lisent l’identité dans des en-têtes posés par Caddy après la connexion. Deux protections : un secret propre au
 # site, ajouté par Caddy (X-Hibou-Amont, env_file de Caddy seul) et exigé par chaque service ; et une cloison nftables qui
 # réserve ces ports, et ceux des instances OpenCode (4096), à Caddy et à l’hôte (plus Open WebUI pour « hibou essai ») ;
-# Prometheus (9090) et Alertmanager (9093) à Grafana, Prometheus, Caddy et l’hôte. Fermé dès le démarrage, avant Docker.
+# Prometheus (9090) et Alertmanager (9093) à Grafana, Prometheus, Caddy et l’hôte ; ntfy à Caddy, Alertmanager et au
+# relecteur. Fermé dès le démarrage, avant Docker.
 amont_secret() {
   local f=/srv/hibou/amont.secret
   install -d -m 755 /srv/hibou
@@ -14021,12 +14022,20 @@ NFT
 fi
 caddy=$(ipde hibou-forge-caddy-1); owui=$(ipde hibou-forge-open-webui-1)
 graf=$(ipde hibou-forge-grafana-1); prom=$(ipde hibou-forge-prometheus-1)
+ntfy=$(ipde hibou-forge-ntfy-1); am=$(ipde hibou-forge-alertmanager-1); rel=$(ipde hibou-forge-relecteur-1)
 reseau=$(docker network inspect hibou-forge_default -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' 2>/dev/null || true)
 [[ -n "${HIBOU_CLOISON_ESSAI:-}" ]] && nft() { cat > "$HIBOU_CLOISON_ESSAI"; }   # autotest : règles écrites dans un fichier
 sous=${reseau% *}; passerelle=${reseau#* }
 [[ $caddy =~ ^[0-9.]+$ && $passerelle =~ ^[0-9.]+$ && $sous =~ ^[0-9./]+$ ]] || exit 0   # Docker pas encore prêt : au prochain passage
 oc="$caddy, $passerelle"; if [[ $owui =~ ^[0-9.]+$ ]]; then oc="$oc, $owui"; fi
 sup="$caddy, $passerelle"; for v in "$graf" "$prom"; do if [[ $v =~ ^[0-9.]+$ ]]; then sup="$sup, $v"; fi; done
+# ntfy (sans compte) : publié par Alertmanager et le relecteur, lu par les téléphones à travers Caddy ; rien d'autre.
+notif=""
+if [[ $ntfy =~ ^[0-9.]+$ ]]; then
+  pub="$caddy, $passerelle"; for v in "$am" "$rel"; do if [[ $v =~ ^[0-9.]+$ ]]; then pub="$pub, $v"; fi; done
+  notif="ip daddr $ntfy tcp dport 80 ip saddr { $pub } accept
+    ip daddr $ntfy tcp dport 80 drop"
+fi
 nft -f - <<NFT
 table inet hibou_cloison
 delete table inet hibou_cloison
@@ -14047,6 +14056,7 @@ table bridge hibou_cloison {
     ip daddr $sous tcp dport 4096 drop
     ip daddr $sous tcp dport { 9090, 9093 } ip saddr { $sup } accept
     ip daddr $sous tcp dport { 9090, 9093 } drop
+    $notif
   }
 }
 NFT

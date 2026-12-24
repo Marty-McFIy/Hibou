@@ -15,6 +15,9 @@ HIBOU_SEUL=1 HIBOU_RENFORT=0
 export HIBOU_CLES_PREPARATION=$SEUL_ETAT/cles
 # Jamais le socle des VM ; le miroir de paquets n’a pas de sens sur une machine reliée à Internet.
 HIBOU_SAUTER="socle,miroir${HIBOU_SAUTER:+,$HIBOU_SAUTER}"
+# Version d’essai pour Windows (0.30.0, #89) : même mode, dans une distribution WSL à part, préparée par site/installer.ps1.
+seul_wsl() { [[ -d /usr/lib/wsl/lib ]]; }
+if seul_wsl; then PATH+=:/usr/lib/wsl/lib; fi   # nvidia-smi : pilote de Windows
 COMPOSANTS=${COMPOSANTS/,partage/}   # partage SMB : réglerait le Samba de la machine
 [[ ! -r "$SEUL_PHRASE" ]] || PHRASE=$(cat "$SEUL_PHRASE")
 
@@ -166,6 +169,7 @@ seul_controles() {  # rien n’est modifié ici ; la première raison de refuser
     || erreur "$v n’est pas prévu (Ubuntu 26.04 ou Debian 13)." "HIBOU_FORCER=1 pour essayer quand même, sans garantie."
   [[ -d /run/systemd/system ]] || erreur "systemd ne tourne pas sur cette machine." "Hibou en a besoin pour démarrer ses services."
   if ! nvidia-smi -L >/dev/null 2>&1; then
+    ! seul_wsl || erreur "La carte NVIDIA n’est pas visible depuis Linux." "Mets à jour le pilote NVIDIA de Windows et WSL (wsl --update), redémarre le PC, puis relance."
     case "$os" in ubuntu*) v="sudo ubuntu-drivers install, puis redémarre" ;; *) v="paquet nvidia-driver (dépôt non-free), puis redémarre : https://wiki.debian.org/NvidiaGraphicsDrivers" ;; esac
     erreur "Aucune carte NVIDIA utilisable (nvidia-smi ne répond pas)." "Installe d’abord le pilote : $v. Hibou n’installe ni ne remplace jamais le pilote."
   fi
@@ -185,6 +189,8 @@ seul_controles() {  # rien n’est modifié ici ; la première raison de refuser
       [[ -z "$(ss -Hltn "sport = :$d")" ]] || erreur "Le port $d est déjà pris${v:+ par $v}." "Arrête ce service, puis relance. Ports utilisés par Hibou : 80, 443, 2222, 3000, 8080, 8081."
     done
   fi
+  # WSL : le disque annoncé est virtuel ; la place réelle est contrôlée côté Windows.
+  if seul_wsl; then fait "WSL, pilote NVIDIA $(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1)."; return 0; fi
   local libre; libre=$(df --output=avail -BG /opt /srv /var/lib | tail -n +2 | tr -dc '0-9\n' | sort -n | head -1)
   seul_installe || (( libre >= 100 )) || [[ -n "${HIBOU_FORCER:-}" ]] || erreur "Il reste ${libre} Go sur le disque ; il en faut 100, et 200 pour être à l’aise."
   (( libre >= 200 )) || note "Il reste ${libre} Go sur le disque : 200 sont conseillés."
@@ -214,6 +220,7 @@ seul_questions() {  # → configuration et secrets dans $SEUL_DOSSIER
   HIBOU_IMG_NB=0 HIBOU_RAG_NB=0 HIBOU_RERANKER=0 HIBOU_SPECULATIF=0 HIBOU_DEV_CHOIX=1 HIBOU_MIROIR=0 HIBOU_PY_VERSIONS="" HIBOU_SECURITE=0 HIBOU_SECURITE_SOURCES="" HIBOU_MODELE_EXPORT=hibou
   HIBOU_SEUL_ACCES=${HIBOU_SEUL_ACCES:-poste}
   etape "Tes choix"
+  [[ -z "${HIBOU_SEUL_DEMO:-}" ]] || HIBOU_COMPOSANTS=chat,documentation,accueil
   if [[ ! -v HIBOU_COMPOSANTS ]]; then
     choisir c "Que veux-tu installer ?" 1 "Tout Hibou, comme sur un serveur (supervision, tests, relecture, notifications…)" \
       "L’essentiel : chat, documentation, agent de code, sauvegarde (moins de mémoire)" "Choisir un par un"
@@ -224,11 +231,13 @@ seul_questions() {  # → configuration et secrets dans $SEUL_DOSSIER
   [[ "$nom" != hibou-* ]] || erreur "Les identifiants hibou-… sont réservés." "Relance avec un autre."
   demander_mdp mdp "Ton mot de passe (aussi celui du compte administrateur hibou-admin)"
   mail="$nom@$HIBOU_DOMAINE"
+  if [[ -z "${HIBOU_SEUL_DEMO:-}" ]]; then   # Windows : déjà dit et confirmé par installer.ps1
   dire "Hibou va ajouter à cette machine : Docker et les outils NVIDIA pour conteneurs s’ils manquent, /opt/hibou, /srv, ses noms"
   dire "(*.$HIBOU_DOMAINE) dans /etc/hosts et son certificat dans le système, Firefox et Chrome. Rien n’est ouvert au réseau."
   dire "« sudo hibou seul desinstaller » retire tout cela, et seulement cela."
   choisir c "On y va ? (30 à 60 Go à télécharger)" 1 "Installer" "Arrêter ici"
   [[ "$c" == 1 ]] || { note "Rien n’a été modifié."; exit 0; }
+  fi
 
   HIBOU_ADMIN_NOM=hibou-admin HIBOU_ADMIN_MAIL="hibou-admin@$HIBOU_DOMAINE" HIBOU_ADMIN_MDP=$mdp HIBOU_VM_MDP=""
   HIBOU_UTILISATEURS=("$nom|$mail|$mdp|doc,dev|$(cle)")
@@ -323,10 +332,15 @@ services:
   priorite:
     ports: !override ["127.0.0.1:8080:8080"]
     networks: { interne: {}, externe: {}, forge: { aliases: [hibou-doc, hibou-dev] } }
-  gpu-exporter:
+  gpu-exporter:$(composant supervision || printf '\n    profiles: [jamais]')
     ports: !override []
     networks: { forge: { aliases: [hibou-carte] } }
   node-exporter: { profiles: [jamais] }   # celui de la forge suffit : même machine
+$(! seul_wsl || cat <<'W'
+  llama-swap:   # WSL : une carte ne s’y choisit pas par son numéro, toutes sont données
+    deploy: { resources: { reservations: { devices: !override [{ driver: nvidia, count: all, capabilities: [gpu] }] } } }
+W
+)
 networks: { forge: { external: true, name: hibou-forge_default } }
 EOF
   # Une machine, un serveur de modèles : chaque mesure relevée une seule fois.

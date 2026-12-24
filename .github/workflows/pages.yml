@@ -30,6 +30,10 @@ jobs:
           python3 .github/scripts/site.py
           mkdocs build
           cp site/installer.sh _site/installer.sh   # installation en une commande (#87)
+          # Version d'essai pour Windows (#89) : même script pour installer et désinstaller, icône tirée de la charte.
+          cp site/installer.ps1 _site/installer.ps1
+          { echo '$env:HIBOU_ACTION = "desinstaller"'; cat site/installer.ps1; } > _site/desinstaller.ps1
+          python3 -c 'import struct,sys; p=open(sys.argv[1],"rb").read(); open(sys.argv[2],"wb").write(struct.pack("<3H4B2H2I",0,1,1,96,96,0,0,1,32,len(p),22)+p)' charte/open-webui/static/favicon-96x96.png _site/hibou.ico
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

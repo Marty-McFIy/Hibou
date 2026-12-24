@@ -6078,8 +6078,8 @@ $(services_opencode)
       OAUTH2_PROXY_REVERSE_PROXY: "true"
       OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
       OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"   # « Pour toi » de l’accueil : jeton remis à Caddy seulement (copy_headers)
-      # Jeton Forgejo valable 1 h : renouvelé avant, sinon « Pour toi » redemandait la connexion (N530).
-      OAUTH2_PROXY_COOKIE_REFRESH: 50m
+      # Jeton Forgejo valable 1 h : renouvelé souvent, la session suit aussi les équipes de la personne (N530).
+      OAUTH2_PROXY_COOKIE_REFRESH: 5m
       OAUTH2_PROXY_COOKIE_DOMAINS: .$DOMAINE
       OAUTH2_PROXY_WHITELIST_DOMAINS: $DOMAINE,.$DOMAINE
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
@@ -7919,6 +7919,55 @@ if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
     done
   done
 fi
+# Personne sortie de Hibou (retirée, désactivée dans l’annuaire, plus dans aucune équipe) : sa session du chat et de
+# Grafana, qui ne passent pas par la connexion unique, coupée tout de suite ; rendue à son retour. Chat relancé ensuite
+# (connexion temps réel déjà ouverte), dès qu’aucune réponse n’est en cours, au plus tard 10 minutes après.
+sortis() {
+  local e=/srv/hibou/etat dans u id k ga="" g=() gc="" owui=http://127.0.0.1:8081/api/v1
+  install -d -m 700 "$e"; touch "$e/membres.txt" "$e/sortis.txt"
+  dans=$(for t in doc dev Owners; do
+    id=$(api "/orgs/hibou/teams/search?q=$t" | jq -r --arg n "$t" '.data[] | select(.name == $n) | .id')
+    [[ -z "$id" ]] || api "/teams/$id/members?limit=500" | jq -r '.[] | select(.active != false and .prohibit_login != true) | .login | ascii_downcase'
+  done | sort -u) || return 0
+  [[ -n "$dans" ]] || return 0   # Forgejo injoignable ou réponse vide : rien
+  [[ -f /srv/hibou/owui-cle.env ]] && k=$(sed -n 's/^OWUI_CLE=//p' /srv/hibou/owui-cle.env)
+  if [[ -f /srv/supervision/grafana.env ]]; then
+    local dom; dom=$(sed -n "s/^HIBOU_DOMAINE=['\"]\{0,1\}\([^'\"]*\).*/\1/p" /usr/local/lib/hibou/config.env)
+    gc=$(mktemp); trap 'rm -f "$gc"' RETURN
+    printf 'user = "%s:%s"\n' "$(sed -n 's/^GF_SECURITY_ADMIN_USER=//p' /srv/supervision/grafana.env)" "$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' /srv/supervision/grafana.env)" > "$gc"
+    g=(-fsSk -m 20 -K "$gc" --resolve "supervision.$dom:443:127.0.0.1"); ga="https://supervision.$dom/api"
+  fi
+  chat() {  # identifiant rôle
+    [[ -n "${k:-}" ]] || return 0
+    local j; j=$(curl -fsS -m 20 -H "Authorization: Bearer $k" "$owui/users/search?query=$1" | jq -c --arg m "$1" '[.users[]? | select((.email | split("@")[0] | ascii_downcase) == $m)][0] // empty') || return 0
+    [[ -n "$j" && "$(jq -r .role <<< "$j")" != admin ]] || return 0
+    curl -fsS -m 20 -o /dev/null -H "Authorization: Bearer $k" -H 'Content-Type: application/json' -X POST "$owui/users/$(jq -r .id <<< "$j")/update" \
+      -d "$(jq -c --arg r "$2" '{role:$r,name:.name,email:.email,profile_image_url:(.profile_image_url // "/user.png")}' <<< "$j")" || true
+  }
+  graf() {  # identifiant disable|enable
+    (( ${#g[@]} )) || return 0
+    local i; i=$(curl "${g[@]}" "$ga/users/lookup?loginOrEmail=$1" 2>/dev/null | jq -r '.id // empty') || return 0
+    [[ -n "$i" ]] || return 0
+    [[ "$2" == enable ]] || curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/logout" || true
+    curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/$2" || true
+  }
+  for u in $(comm -23 "$e/membres.txt" <(printf '%s\n' "$dans")); do
+    grep -qxF "$u" "$e/sortis.txt" && continue
+    chat "$u" pending; graf "$u" disable; echo "$u" >> "$e/sortis.txt"; date +%s > "$e/chat-a-relancer"
+    echo "Sortie de Hibou : $u (chat en attente, Grafana désactivé)."
+  done
+  for u in $(comm -12 <(sort -u "$e/sortis.txt") <(printf '%s\n' "$dans")); do
+    chat "$u" user; graf "$u" enable; sed -i "/^$u\$/d" "$e/sortis.txt"; echo "Retour dans Hibou : $u (chat et Grafana rendus)."
+  done
+  printf '%s\n' "$dans" > "$e/membres.txt"
+  if [[ -f "$e/chat-a-relancer" ]]; then
+    local n; n=$(docker exec hibou-forge-prometheus-1 wget -qO- 'http://localhost:9090/api/v1/query?query=sum(hibou_llm_en_cours)' 2>/dev/null | jq -r '.data.result[0].value[1] // "0"')
+    if [[ "${n:-1}" == 0 ]] || (( $(date +%s) - $(cat "$e/chat-a-relancer") >= 600 )); then
+      docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer" && echo "Chat relancé : connexions temps réel des personnes sorties coupées."
+    fi
+  fi
+}
+sortis || true
 [[ "${OPENCODE:-1}" == 1 ]] || exit 0
 equipe=$(api "/orgs/hibou/teams/search?q=dev" | jq -r '.data[] | select(.name == "dev") | .id')
 membres=$(api "/teams/$equipe/members?limit=500" | jq -r --arg c "$connus" '($c | split("\n")) as $k | .[]
@@ -8196,6 +8245,12 @@ comptes_forgejo() {
     api GET "/users/$nom" >/dev/null 2>&1 || continue
     api PATCH "/admin/users/$nom" '{"prohibit_login":true}' >/dev/null
     for equipe in doc dev; do api DELETE "/teams/$(equipe_id "$equipe")/members/$nom" >/dev/null 2>&1 || true; done
+    # Administrateurs (Owners) quittés aussi, sauf le dernier : l’organisation ne doit jamais rester sans propriétaire.
+    local own; own=$(equipe_id Owners)
+    if [[ -n "$own" ]] && api GET "/teams/$own/members?limit=500" | jq -e --arg n "$nom" 'any(.[]; .login == $n)' >/dev/null 2>&1; then
+      if (( $(api GET "/teams/$own/members?limit=500" | jq length) > 1 )); then api DELETE "/teams/$own/members/$nom" >/dev/null 2>&1 || true
+      else note "$nom est le dernier administrateur (Owners) : gardé dans Owners. Ajoute d’abord un autre administrateur, puis relance."; fi
+    fi
     note "$nom : retiré (connexion bloquée)"
   done
   fait "${#HIBOU_UTILISATEURS[@]} personne(s) ; mot de passe à changer à la première connexion."
@@ -12534,6 +12589,13 @@ PY
     (( $(grep -c "^\$ProgressPreference = 'SilentlyContinue'" "$0") >= 3 )) || erreur "Installateurs Windows : barre de progression lente de PowerShell 5.1 (N172)."
     grep -q 'une seule inscription par poste et par dossier' "$0" || erreur "Poste inscrit deux fois après une coupure du réseau (N172)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
+    # Personne retirée : sessions coupées en 10 minutes au plus, partout.
+    grep -q '^      OAUTH2_PROXY_COOKIE_REFRESH: 5m$' "$0" || erreur "Retrait : la connexion unique doit relire les équipes toutes les 5 minutes."
+    grep -q '^sortis || true$' "$0" && grep -q 'chat "$u" pending; graf "$u" disable' "$0" && grep -q 'chat "$u" user; graf "$u" enable' "$0" \
+      || erreur "Retrait : chat et Grafana doivent être coupés à la sortie et rendus au retour."
+    grep -q 'docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer"' "$0" || erreur "Retrait : connexions temps réel du chat à couper."
+    grep -q 'dernier administrateur (Owners)' "$0" || erreur "Retrait : Owners quitté, sauf le dernier administrateur."
+    grep -q '\[\[ "$action" != retirer \]\] || ordre="$(roles_ia) forge"' "$0" || erreur "Retrait : clés personnelles coupées d’abord sur doc et dev."
     [[ "$(type -t qm)" == function ]] && type qm | grep -q '9>&-' || erreur "Verrou du bundle : une VM démarrée par qm le garderait (N170)."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."
     # Alertes : liste fermée pour doc et dev (GET/HEAD, sujet hibou-pr exact) ; jamais un filtre par préfixe de chemin.
@@ -13869,7 +13931,9 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   fait "secrets.chiffre mis à jour. Les autres copies de ce bundle ne le sont pas : recopie secrets.chiffre et SHA256SUMS."
   lister
   install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
-  local role; for role in forge $(roles_ia); do appliquer_role "$role" "$b"; done
+  # Retrait : clés personnelles coupées d’abord sur doc et dev, puis forge.
+  local role ordre="forge $(roles_ia)"; [[ "$action" != retirer ]] || ordre="$(roles_ia) forge"
+  for role in $ordre; do appliquer_role "$role" "$b"; done
   # 0.25.0 : compte retiré ou nouvelle clé : ses clés de poste (« piloter le poste ») retirées et ses tunnels coupés ;
   # après une nouvelle clé, le poste se réinscrit seul avec elle (dépôt poste-opencode retéléchargé).
   if [[ "$action" == retirer || "$action" == nouvelle-cle ]]; then

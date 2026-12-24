@@ -9448,12 +9448,16 @@ pidf="$d/tunnel-$lport.pid"
 actif() { [ -n "$lport" ] && [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; }
 
 copier() {
-  id=$(opencode session list 2>/dev/null | sed -n 's/^\(ses_[A-Za-z0-9]*\).*/\1/p' | head -n 1)
+  # N182 : hors de hibou-code, /remote copier ouvre lui-même une session neuve (« New session - <date> ») : elle est sautée.
+  id=$(opencode session list 2>/dev/null | grep -vE '^ses_[A-Za-z0-9]+ +New session - [0-9]{4}-' | sed -n 's/^\(ses_[A-Za-z0-9]*\).*/\1/p' | head -n 1)
   [ -n "$id" ] || { echo "Aucune conversation OpenCode dans ce dossier."; exit 1; }
   depot=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
   t=$(mktemp); opencode export "$id" > "$t" 2>/dev/null
+  # N183 : OpenCode n'affiche pas la sortie d'une commande en échec, et sans forge le modèle ne répond pas non plus :
+  # l'erreur sort sur la sortie standard, avec le code 0, pour rester lisible dans /remote.
   curl -sS --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" -H "X-Hibou-Depot: $depot" \
-    -H "Content-Type: application/json" --data-binary "@$t" "$accueil/remote"
+    -H "Content-Type: application/json" --data-binary "@$t" "$accueil/remote" 2>&1 \
+    || echo "Hibou injoignable : conversation non copiée, elle reste sur ce poste. Réessaie /remote copier quand le réseau de Hibou répond."
   rm -f "$t"
 }
 
@@ -9516,6 +9520,8 @@ SH
 # 0.24.0 (N137) : commandes externes en mode Continue (PowerShell 5 + Stop : la moindre ligne sur stderr, comme git hors
 # depot, arretait le script sans rien envoyer) ; certificat de Hibou accepte meme hors du magasin ; erreur du serveur affichee.
 $ErrorActionPreference = 'Continue'
+# N181 : OpenCode lit la sortie en UTF-8 ; sans cela, les « » et accents des reponses du serveur arrivent illisibles.
+try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
 $conf = Join-Path $env:USERPROFILE '.config\opencode'
 $d = Join-Path $conf 'hibou-poste'; New-Item -ItemType Directory -Force $d | Out-Null
 $o = (Get-Content (Join-Path $conf 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options
@@ -9543,7 +9549,8 @@ function Sante {
 function Inscrire { Envoyer '/remote/cle' (Join-Path $d 'cle.pub') @{ Authorization = "Bearer $($o.apiKey)" } }
 
 function Copier {
-  $id = (cmd /c "opencode session list 2>nul" | Select-String -Pattern '^(ses_[A-Za-z0-9]+)' | Select-Object -First 1).Matches.Groups[1].Value
+  # N182 : hors de hibou-code, /remote copier ouvre lui-meme une session neuve (New session - <date>) : elle est sautee.
+  $id = (cmd /c "opencode session list 2>nul" | Select-String -Pattern '^(ses_[A-Za-z0-9]+)' | Where-Object { $_.Line -notmatch '^ses_\S+ +New session - \d{4}-' } | Select-Object -First 1).Matches.Groups[1].Value
   if (-not $id) { Write-Host 'Aucune conversation OpenCode dans ce dossier.'; exit 1 }
   $racine = (cmd /c "git rev-parse --show-toplevel 2>nul"); if (-not $racine) { $racine = (Get-Location).Path }
   $t = [IO.Path]::GetTempFileName()
@@ -9551,7 +9558,9 @@ function Copier {
   if ((Get-Item $t).Length -eq 0) { Write-Host "Export de la conversation $id impossible."; exit 1 }
   $r = Envoyer '/remote' $t @{ Authorization = "Bearer $($o.apiKey)"; 'X-Hibou-Depot' = (Split-Path $racine -Leaf) }
   Remove-Item $t -Force -ErrorAction SilentlyContinue
-  if ($r.ok) { Write-Host $r.texte } else { Write-Host "Envoi refuse : $($r.texte)"; exit 1 }
+  # N183 : code 0 meme en echec : OpenCode n'affiche pas la sortie d'une commande en echec, et sans forge le modele ne
+  # repond pas non plus ; le message reste ainsi lisible dans /remote.
+  if ($r.ok) { Write-Host $r.texte } else { Write-Host "Hibou injoignable ou envoi refuse ($($r.texte)) : conversation non copiee, elle reste sur ce poste. Reessaie /remote copier quand le reseau de Hibou repond."; exit 0 }
 }
 
 function Tunnel {  # boucle de connexion (fenetre cachee) : reconnexion seule apres coupure ou veille
@@ -12463,6 +12472,9 @@ PY
     grep -q "UserKnownHostsFile=known_hosts'," "$0" && grep -q 'ArgumentList $sa -WorkingDirectory $d' "$0" || erreur "Poste Windows : dossier avec espace, clé d’hôte introuvable pour /remote (N178)."
     grep -q "fj = Join-Path \$etat 'forge.jeton'" "$0" && grep -q 'scopes\\":\[\\"read:repository' "$0" || erreur "Poste : la réinstallation redemande les identifiants de la forge (N179)."
     grep -q "Rename-Item \$exe ('opencode.exe.ancien-'" "$0" || erreur "Poste Windows : réinstallation refusée quand OpenCode est ouvert (N180)."
+    grep -q 'N181 : OpenCode lit la sortie en UTF-8' "$0" || erreur "Poste Windows : réponses de /remote illisibles (accents, guillemets) (N181)."
+    (( $(grep -c 'New session - ' "$0") >= 2 )) || erreur "Poste : /remote copier hors de hibou-code copie la session vide qu’il vient d’ouvrir (N182)."
+    grep -q 'conversation non copiee, elle reste sur ce poste' "$0" && grep -q 'conversation non copiée, elle reste sur ce poste' "$0" || erreur "Poste : /remote copier muet quand Hibou est injoignable (N183)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     [[ "$(type -t qm)" == function ]] && type qm | grep -q '9>&-' || erreur "Verrou du bundle : une VM démarrée par qm le garderait (N170)."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."

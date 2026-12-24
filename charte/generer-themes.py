@@ -687,6 +687,7 @@ header { background: var(--surface); border-bottom: 1px solid var(--filet) !impo
 header object { display: none; }
 header .title::before { content: ""; display: inline-block; width: 32px; height: 32px; margin: 0 12px; background: var(--logo) center / contain no-repeat; vertical-align: middle; }
 img[src$="/icon.svg"] { content: var(--logo); }
+object[data$="/icon.svg"] { box-sizing: border-box; padding-left: 64px; background: var(--logo) center / contain no-repeat; }
 .nav-link:is(:hover, .dropdown-profile-pic *) { background: var(--surface-haute); color: var(--texte); }
 .nav-link.active { background: var(--surface-haute); color: var(--texte); box-shadow: inset 0 -2px var(--accent-texte); }
 .bottom-nav { background: var(--surface); border-top: 1px solid var(--filet); }

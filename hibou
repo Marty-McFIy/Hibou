@@ -12274,6 +12274,14 @@ assert code({"X-Hibou-Amont": "0" * 40}) == 403, "sans secret configuré : refus
 srv.shutdown()
 PYAM
   rm -rf "$t"
+  # Cloison : un composant absent (Grafana, Open WebUI…) ne doit pas l’empêcher de poser la règle.
+  t=$(mktemp -d)
+  sed -n "/cat > \/usr\/local\/sbin\/hibou-cloison <<'CLO'/,/^CLO$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$t/cloison"
+  printf '#!/bin/bash\ncase "$1 $4" in\n  "inspect hibou-forge-caddy-1") echo "172.18.0.5 ";;\n  "inspect "*) echo "Error: No such object" >&2; exit 1;;\n  network*) echo "172.18.0.0/16 172.18.0.1";;\nesac\n' > "$t/docker"; chmod +x "$t/docker"
+  PATH="$t:$PATH" HIBOU_CLOISON_ESSAI="$t/regles" bash "$t/cloison" \
+    && grep -q 'ip saddr 172.18.0.5 accept' "$t/regles" && grep -q 'tcp dport 4096 ip saddr { 172.18.0.5, 172.18.0.1 } accept' "$t/regles" \
+    || erreur "Cloison : un composant absent empêche de poser la règle (tout resterait fermé, Caddy compris)."
+  rm -rf "$t"
   ! sed -n "/cat > \/srv\/hibou\/charte\/caddy\/accueil\/moi.js.n <<'JS'/,/^JS$/p" "$ICI_HIBOU/hibou" | grep -q 'innerHTML' \
     || erreur "Pour toi : un titre de ticket serait interprété comme du HTML (innerHTML)."
   ! grep -nE 'power-limit|nvidia-smi +(-pl|--power-limit)|PowerLimit' "$ICI_HIBOU/hibou" | grep -v "grep -nE" >/dev/null || erreur "Consommation : une limite de puissance est posée quelque part (jamais de bridage)."
@@ -13987,7 +13995,7 @@ cloison_installer() {
 # Hibou : ports des services de l'hôte (8092-8094) et des instances OpenCode (4096) réservés à Caddy et à l'hôte.
 # Reposé chaque minute (les adresses des conteneurs changent quand ils redémarrent). « hibou-cloison retirer » : retour en arrière.
 set -euo pipefail
-ipde() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$1" 2>/dev/null | awk '{print $1}'; }
+ipde() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$1" 2>/dev/null | awk '{print $1}' || true; }   # composant absent : vide
 if [[ ${1:-} == retirer ]]; then nft delete table inet hibou_cloison 2>/dev/null || true; nft delete table bridge hibou_cloison 2>/dev/null || true; exit 0; fi
 if [[ ${1:-} == strict ]]; then   # au démarrage, avant Docker : tout fermé (Caddy compris) jusqu'au premier passage
   nft -f - <<NFT
@@ -14014,10 +14022,11 @@ fi
 caddy=$(ipde hibou-forge-caddy-1); owui=$(ipde hibou-forge-open-webui-1)
 graf=$(ipde hibou-forge-grafana-1); prom=$(ipde hibou-forge-prometheus-1)
 reseau=$(docker network inspect hibou-forge_default -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' 2>/dev/null || true)
+[[ -n "${HIBOU_CLOISON_ESSAI:-}" ]] && nft() { cat > "$HIBOU_CLOISON_ESSAI"; }   # autotest : règles écrites dans un fichier
 sous=${reseau% *}; passerelle=${reseau#* }
 [[ $caddy =~ ^[0-9.]+$ && $passerelle =~ ^[0-9.]+$ && $sous =~ ^[0-9./]+$ ]] || exit 0   # Docker pas encore prêt : au prochain passage
-oc="$caddy, $passerelle"; [[ $owui =~ ^[0-9.]+$ ]] && oc="$oc, $owui"
-sup="$caddy, $passerelle"; for v in "$graf" "$prom"; do [[ $v =~ ^[0-9.]+$ ]] && sup="$sup, $v"; done
+oc="$caddy, $passerelle"; if [[ $owui =~ ^[0-9.]+$ ]]; then oc="$oc, $owui"; fi
+sup="$caddy, $passerelle"; for v in "$graf" "$prom"; do if [[ $v =~ ^[0-9.]+$ ]]; then sup="$sup, $v"; fi; done
 nft -f - <<NFT
 table inet hibou_cloison
 delete table inet hibou_cloison

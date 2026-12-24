@@ -2647,8 +2647,8 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 
 - Constat (essai réel) : « hibou comptes retirer » d'une personne ; la fin de la commande vise la dernière personne de la liste affichée, pas celle qui est retirée.
 - Cause : l'affichage de la liste réutilisait la variable qui portait le nom de la personne visée.
-- Correction : variables locales à l'affichage ; contrôle dans l'autotest.
-- Preuve : à venir (retrait refait au banc).
+- Correction : variables locales à l'affichage ; l'autotest rejoue « retirer » et « nouvelle-cle » sur trois comptes fictifs, commandes simulées, et vérifie que seule la personne visée est touchée (il échoue bien sur l'ancien code).
+- Preuve : retrait refait au banc : la personne retirée perd tous ses accès, une personne témoin garde son équipe, son jeton, son rôle dans le chat et sa connexion, relevés avant et après.
 
 ### N183 — Poste : /remote copier muet quand Hibou est injoignable
 

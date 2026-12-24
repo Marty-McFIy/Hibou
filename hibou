@@ -12476,6 +12476,7 @@ PY
     (( $(grep -c 'New session - ' "$0") >= 2 )) || erreur "Poste : /remote copier hors de hibou-code copie la session vide qu’il vient d’ouvrir (N182)."
     grep -q 'conversation non copiee, elle reste sur ce poste' "$0" && grep -q 'conversation non copiée, elle reste sur ce poste' "$0" || erreur "Poste : /remote copier muet quand Hibou est injoignable (N183)."
     declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' || erreur "Comptes : après un retrait ou une nouvelle clé, la suite vise la dernière personne listée (N184)."
+    essai_comptes_cible || erreur "Comptes : « retirer » ou « nouvelle-cle » vise une autre personne que celle demandée (N184, essai avec trois comptes fictifs)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     [[ "$(type -t qm)" == function ]] && type qm | grep -q '9>&-' || erreur "Verrou du bundle : une VM démarrée par qm le garderait (N170)."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."
@@ -13671,13 +13672,32 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
 
 # Comptes des personnes : liste, ajout, équipes, priorité, retrait. La liste vit dans secrets.chiffre ; elle est
 # appliquée à forge (comptes, équipes, instance OpenCode), doc et dev (clé personnelle et rang dans la file).
+est_hote_pve() { [[ -f /etc/pve/.version ]]; }
+cle_ssh_vm() { install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519; }
+# N184 : contrôle de comportement de « comptes retirer » et « nouvelle-cle » : trois comptes fictifs, commandes vers les VM
+# simulées et notées ; seule la personne visée doit apparaître. Aucun fichier de l’hôte n’est touché.
+essai_comptes_cible() {
+  local t; t=$(mktemp -d); install -d "$t/b"; printf 'HIBOU_DOMAINE=essai.lan\n' > "$t/b/config.env"; : > "$t/b/SHA256SUMS"; : > "$t/b/secrets.chiffre"
+  (
+    est_hote_pve() { :; }; exiger_root() { :; }; verrou_bundle() { :; }; chiffrer_secrets() { :; }; cle_ssh_vm() { :; }
+    appliquer_role() { :; }; roles_ia() { echo doc; }; cle() { echo neuve; }
+    secrets() { HIBOU_UTILISATEURS=("aa|aa@essai.lan|m|doc|k1" "bb|bb@essai.lan|m|dev|k2" "cc|cc@essai.lan|m|doc|k3"); HIBOU_RETIRES=(); PHRASE=x; HIBOU_IP_FORGE=192.0.2.1; }
+    ssh_vm() { echo "$2" >> "$t/cmd-$ESSAI_CAS"; }
+    ESSAI_CAS=retirer comptes "$t/b" retirer aa
+    ESSAI_CAS=cle comptes "$t/b" nouvelle-cle bb
+  ) > /dev/null 2>&1
+  local ok=0
+  grep -q 'retirer aa' "$t/cmd-retirer" 2>/dev/null && ! grep -qwE 'bb|cc' "$t/cmd-retirer" \
+    && grep -q 'retirer bb' "$t/cmd-cle" 2>/dev/null && ! grep -qwE 'aa|cc' "$t/cmd-cle" || ok=1
+  rm -rf "$t"; return "$ok"
+}
 comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | retirer <id>]
   { set +x; } 2>/dev/null
   exiger_root
   local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi   # dossier du bundle facultatif
   b="$(cd "$b" && pwd)"
-  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur un hôte : hibou comptes /chemin/du/bundle"
+  est_hote_pve || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur un hôte : hibou comptes /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   verrou_bundle "$b"
@@ -13770,7 +13790,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)
   fait "secrets.chiffre mis à jour. Les autres copies de ce bundle ne le sont pas : recopie secrets.chiffre et SHA256SUMS."
   lister
-  install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
+  cle_ssh_vm
   local role; for role in forge $(roles_ia); do appliquer_role "$role" "$b"; done
   # 0.25.0 : compte retiré ou nouvelle clé : ses clés de poste (« piloter le poste ») retirées et ses tunnels coupés ;
   # après une nouvelle clé, le poste se réinscrit seul avec elle (dépôt poste-opencode retéléchargé).

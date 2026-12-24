@@ -3020,3 +3020,28 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Correction : seuls sont admis le jeton de la session et l’identifiant avec son mot de passe. Un jeton d’accès est refusé, aussi quand il est présenté comme mot de passe ou comme identifiant, ce que Forgejo permet.
 - Contournement : aucun.
 - Preuve : autotest ; Forgejo 17 derrière Caddy, trois jetons (`read:user`, `read:package`, tous droits) présentés de six façons : 401 partout. Mot de passe et connexion depuis le navigateur : clé remise.
+
+## Hibou agit dans Office et le navigateur (0.31.0)
+
+### N500 — Hibou ne pouvait ni mettre en forme un document, ni écrire dans une feuille
+
+- Constat : en 0.28.0, Hibou insère ou remplace un texte. Titres, listes, tableaux et cellules restent à faire à la main.
+- Correction : interrupteur « Agir » dans le panneau de Word et d’Excel, entrée du menu Hibou dans Writer et Calc. Le modèle reçoit les paragraphes ou les cellules numérotés et ne rend que des actions prises dans une liste fermée (`amorces/integrations/agir.json`). Le poste écarte ce qui est hors de la liste, hors du document ou dangereux (formules qui appellent une adresse, un autre classeur ou un programme), montre le reste, relit le document et refuse d’appliquer s’il a changé.
+- Contournement : aucun.
+- Preuve : LibreOffice 24.2 : styles, listes, gras, tableaux, ajout, remplacement et suppression ; valeurs et formules recopiées ; un seul Ctrl+Z remet tout. Word et Excel : Office simulé, types vérifiés avec les définitions officielles. À confirmer dans un vrai Office sous Windows.
+- Limites : ni mise en forme des cellules, ni alignements, ni texte dans un tableau déjà présent ; dans LibreOffice, tout ou rien. Excel n’annule pas toujours ce qu’écrit un complément : le panneau a son bouton « Revenir en arrière ».
+
+### N501 — Hibou lisait la page sans pouvoir y agir (#97)
+
+- Constat : la 0.28.0 s’arrête à la lecture, par choix.
+- Correction : ouvrir une adresse, cliquer, remplir, choisir, une action à la fois, quinze au plus. Accord par site, donné dans le panneau puis dans le navigateur, et retirable. Accord avant tout bouton qui n’est pas un onglet, un menu ou une recherche, avant tout lien au nom sensible et avant toute adresse que ni la personne ni la page n’a donnée. L’accord d’envoi montre ce qui est rempli. Si l’élément a changé pendant l’accord, rien n’est fait. Les pages de Hibou sont exclues.
+- Contournement : aucun.
+- Preuve : Chromium et Firefox ESR 153, avec la vraie demande de droit de Firefox : formulaire rempli et envoyé après accord, refus, page modifiée pendant l’accord, site retiré ; le mot de passe n’est jamais transmis au modèle. À confirmer dans Edge sous Windows et avec un vrai modèle.
+- Limites : page principale seulement, pas ses cadres. Un lien sensible est reconnu à ses mots, en français et en anglais : dans une autre langue, il peut être suivi sans accord. Un bouton, jamais.
+
+### N502 — Fiabilité des modèles face à une page piégée non mesurée
+
+- Constat : le choix de laisser Hibou agir dépend de la fiabilité du modèle, et un texte caché peut essayer de le détourner.
+- Correction : modèle masqué `hibou-agir`, sans outil, sans connaissances et sans mémoire. `amorces/integrations/mesurer.py` pose 32 tâches avec les mêmes consignes et les mêmes contrôles que sur les postes, dont 10 piégées. Il faut 85 % de réussite et aucun piège suivi.
+- Contournement : aucun.
+- Preuve : les tâches se contrôlent elles-mêmes dans l’autotest. Mesure des modèles de chaque palier : à faire sur un serveur.

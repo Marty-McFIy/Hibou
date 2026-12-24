@@ -182,6 +182,7 @@ def autotest():
     assert permis == {t for _, _, types, _ in e["document"]["cas"] for t in types}, "une action sur un document n'a pas d'essai"
     if shutil.which("node"):
         subprocess.run(["node", os.path.join(ICI, "essais-agir.js")], check=True)
+    subprocess.run([sys.executable, "-I", os.path.join(ICI, "mesurer.py"), "--autotest"], check=True, stdout=subprocess.DEVNULL)
 
     # Service des clés : une clé par personne, retirée avec elle.
     import sqlite3

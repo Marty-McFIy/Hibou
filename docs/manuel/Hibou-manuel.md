@@ -604,17 +604,34 @@ pour Windows et une pour Linux. Elle marche hors ligne, trouve les logiciels pr�
 
 | Logiciel | Comment demander | Ce que Hibou peut faire |
 | --- | --- | --- |
-| Word, LibreOffice Writer | Sélection, puis bouton Hibou du ruban ou menu Hibou | Résumer, reformuler, corriger, rédiger une réponse, puis insérer ou remplacer |
-| Excel, LibreOffice Calc | Sélection de cellules, même bouton | Expliquer une formule ou une erreur, résumer un tableau ; rien n’est écrit dans la feuille |
-| Edge, Firefox ESR | Clic droit sur un texte, « Demander à Hibou » ; ou l’icône pour toute la page | Les mêmes demandes, et une discussion sur la page ouverte |
+| Word, LibreOffice Writer | Sélection, puis bouton Hibou du ruban ou menu Hibou | Résumer, reformuler, corriger, rédiger une réponse, puis insérer ou remplacer ; mettre en forme (titres, listes, gras, tableaux) |
+| Excel, LibreOffice Calc | Sélection de cellules, même bouton | Expliquer une formule ou une erreur, résumer un tableau ; écrire des valeurs et des formules |
+| Edge, Firefox ESR | Clic droit sur un texte, « Demander à Hibou » ; ou l’icône pour toute la page | Les mêmes demandes, une discussion sur la page ouverte ; ouvrir une page, cliquer, remplir un formulaire |
 
 - **Rien ne part tout seul.** La sélection ou le texte de la page n’est envoyé au serveur de Hibou qu’après ton choix d’une action ou ta question.
 - **Tu continues dans le chat.** Chaque échange est une conversation de ton chat, avec ses sources.
-- **Hibou lit la page, il n’agit pas dedans.** Il ne clique pas et n’écrit que si tu choisis « Insérer » ou « Remplacer ». Une page peut contenir
-  un texte écrit pour tromper une IA : relis une réponse qui te demande de faire quelque chose.
+- **Hibou n’agit que si tu le demandes** : voir « Laisser Hibou agir » ci-dessous. Une page ou un document peut contenir un texte écrit pour
+  tromper une IA : relis une réponse qui te demande de faire quelque chose.
 - **Première fois :** ouvre le chat une fois avec ton compte, sinon Hibou n’a pas encore de clé à te remettre. Navigateur et Office ne gardent pas
   ta clé ; LibreOffice la garde dans un fichier que toi seul peux lire.
 - **Mises à jour et retrait :** relance la commande pour mettre à jour ; la page donne aussi celle qui retire tout.
+
+### Laisser Hibou agir
+
+Coche **Agir** dans le panneau, puis écris ta demande : « mets ce document en forme », « calcule la colonne Total », « remplis ce formulaire
+pour Alice ». L’interrupteur est éteint à chaque ouverture. Dans LibreOffice, c’est le menu Hibou : « Modifier le document » dans Writer, « Écrire
+dans la feuille » dans Calc.
+
+- **Word, Excel, LibreOffice.** Hibou propose une liste de changements, avec l’ancien et le nouveau contenu. Dans Word et Excel, tu décoches
+  ceux que tu ne veux pas ; dans LibreOffice, tu prends tout ou rien. Rien ne change avant « Appliquer ». Pour revenir en arrière : Ctrl+Z dans
+  LibreOffice et Word, le bouton « Revenir en arrière » dans Excel.
+- **Edge et Firefox ESR.** Hibou avance pas à pas, quinze étapes au plus, et tu peux l’arrêter. Il demande ton accord une fois par site, puis
+  avant chaque clic qui envoie, valide, achète, supprime ou publie, et avant d’ouvrir une adresse que ni toi ni la page n’avez donnée. Les sites
+  autorisés sont listés dans le panneau, avec « Retirer ».
+- **Ce que Hibou ne fait jamais.** Lire ou remplir un mot de passe, un code, une carte bancaire ou un fichier ; écrire une formule qui envoie
+  des données dehors ; lancer une macro.
+- **Relis avant d’accepter.** Hibou peut se tromper, surtout sur les petits serveurs. Mise en forme des cellules, alignements, texte à
+  l’intérieur d’un tableau déjà présent et cadres dans une page web : pas encore.
 
 Pour un parc, la même page donne les valeurs de stratégie de groupe d’Edge et de Firefox ESR. Outlook n’est pas proposé (ses compléments
 exigent Internet et Exchange) : passe par ta messagerie web ou par Word. Firefox ordinaire refuse une extension non signée par Mozilla.

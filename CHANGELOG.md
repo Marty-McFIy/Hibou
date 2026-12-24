@@ -3,6 +3,16 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.31.0 — à paraître
+- **Hibou agit dans Word et Writer** : titres, styles, listes, gras, tableaux, texte ajouté, remplacé ou supprimé, dans la sélection ou tout le
+  document. Les changements sont montrés d’abord, rien ne bouge avant « Appliquer » (N500).
+- **Hibou écrit dans Excel et Calc** : valeurs et formules, recopiées sur une plage, avec l’ancien contenu affiché quand une cellule est déjà
+  remplie. Les formules qui sortent de la feuille sont refusées (N500).
+- **Hibou agit dans Edge et Firefox ESR** (#97) : ouvrir une page, suivre un lien, remplir et choisir. Accord une fois par site, puis avant
+  chaque envoi, validation, achat ou suppression. Mots de passe, codes et cartes bancaires jamais lus ni remplis (N501).
+- **Instructions cachées** : le modèle choisit dans une liste fermée d’actions, sans aucun outil ; chaque proposition est contrôlée sur le poste.
+  `amorces/integrations/mesurer.py` mesure un modèle sur 32 tâches, dont 10 piégées ; la fonction ne sort pas s’il suit un seul piège (N502).
+
 ## 0.28.0 — à paraître
 - **Hibou dans Word, Excel et LibreOffice** (#79) : sélectionne un texte ou des cellules, puis résumer, reformuler, corriger, rédiger une
   réponse ou expliquer une formule, avec les sources de la documentation. Complément Office servi par la forge, sans Microsoft Store ;

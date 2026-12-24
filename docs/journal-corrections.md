@@ -2704,7 +2704,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat (essai réel) : « hibou comptes ajouter » d’une personne hors annuaire ; quelques minutes plus tard, la synchronisation de l’annuaire la sort des équipes doc et dev, et la connexion unique lui répond « Accès réservé ».
 - Cause : la liste des comptes du bundle (jamais sortis par l’annuaire) n’était écrite sur forge qu’après l’ajout aux équipes ; une synchronisation passée entre les deux ne la connaissait pas.
 - Correction : liste écrite avant l’ajout aux équipes ; contrôle de l’ordre dans l’autotest.
-- Preuve : à venir (retour réel au banc).
+- Preuve : une personne hors annuaire rendue au banc par « hibou comptes ajouter » est toujours dans ses équipes doc et dev 30 minutes plus tard, plusieurs synchronisations passées.
 
 ### N175 — Forgejo 17.0.5 : corrige CVE-2026-159194
 
@@ -2764,7 +2764,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 
 - Constat : à l’installation du poste, Windows demande de confirmer un certificat « Caddy Local Authority » avec son empreinte SHA-1, alors que l’installateur et la page d’accueil n’affichent que la SHA-256 : rien à comparer.
 - Correction : l’installateur et la page d’accueil affichent aussi le nom et l’empreinte SHA-1 montrés par Windows, avec la consigne ; la vérification SHA-256 automatique reste.
-- Preuve : à venir (essai réel sous Windows 11).
+- Preuve : essai réel sous Windows 11 (compte avec espace et accent) : l'empreinte SHA-1 affichée par l'installateur est celle que montre la fenêtre de Windows ; capture prise.
 
 ### N165 — Essai « Attente annoncée » en échec alors que la file fonctionne
 

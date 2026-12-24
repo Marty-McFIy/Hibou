@@ -2790,3 +2790,11 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : images limitées à la largeur, lignes de code repliées. Couleurs lues dans `charte/tokens.json` ; schéma d’architecture mis dans la page, avec les polices de la charte.
 - Contournement : aucun.
 - Preuve : manuel rendu en 74 pages, couverture pleine page, plus aucun élément plus large que la feuille. Le PDF livré sera refait avec les captures de la version.
+
+### N260 — Installation neuve de forge arrêtée sur `hibou-ca.crt`
+
+- Constat : sur une machine neuve, l’installation s’arrête à la page d’accueil : « cp: -r not specified; omitting directory /srv/hibou/hibou-ca.crt ».
+- Cause : le magasin de certificats Java de l’agent (0.19.0) monte ce fichier dans un conteneur avant que l’étape suivante l’ait copié depuis Caddy ; Docker crée alors un dossier du même nom. Une forge déjà installée a le fichier et ne voit rien.
+- Correction : certificat copié depuis Caddy s’il manque, dossier laissé par une installation arrêtée retiré, conteneur lancé seulement si le fichier est là.
+- Contournement : `sudo rm -r /srv/hibou/hibou-ca.crt`, copier `root.crt` depuis le conteneur Caddy, relancer.
+- Preuve : installation sur une machine Ubuntu 26.04 neuve (mode « seul »). Forge neuve sur Proxmox : à confirmer.

@@ -11,6 +11,9 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **/remote copier** : la réponse donne l’adresse directe de la conversation ; une deuxième copie ne remplace plus la première (N622).
 
 ## 0.25.0 — à paraître
+- **Postes** : /remote copier explique pourquoi quand Hibou est injoignable, au lieu de ne rien afficher (N183).
+- **Postes** : /remote copier dans un OpenCode lancé seul copie la dernière conversation, plus la session vide qu'il vient d'ouvrir (N182).
+- **Poste Windows** : guillemets et accents lisibles dans les réponses de /remote (N181).
 - **Poste Windows** : la réinstallation passe même quand OpenCode est ouvert (N180).
 - **Postes** : relancer l’installateur ne redemande plus les identifiants de la forge tant que l’accès enregistré marche (N179).
 - **Poste Windows** : /remote marche aussi quand le dossier de la personne contient un espace (N178).

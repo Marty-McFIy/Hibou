@@ -2643,6 +2643,27 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N183 — Poste : /remote copier muet quand Hibou est injoignable
+
+- Constat (essai réel, Windows 11, forge bloquée depuis le poste) : « /remote copier » dans OpenCode n'affiche rien ; seul « getaddrinfo ENOTFOUND » apparaît en bas.
+- Cause : OpenCode n'insère pas la sortie d'une commande qui finit en échec, et sans forge le modèle ne peut pas répondre non plus.
+- Correction : en cas d'échec, l'explication sort sur la sortie standard avec le code 0 (Windows et Linux) ; contrôle dans l'autotest.
+- Preuve : même poste, forge toujours bloquée : « Hibou injoignable ou envoi refusé (… accueil.<domaine>) : conversation non copiée, elle reste sur ce poste. »
+
+### N182 — Poste : /remote copier hors de hibou-code copie une session vide
+
+- Constat (essai réel, Windows 11) : dans un OpenCode lancé seul, « /remote copier » copie « New session - <date> », vide, au lieu de la dernière conversation.
+- Cause : la commande ouvre elle-même une session neuve, qui arrive en tête de la liste des sessions.
+- Correction : les sessions neuves sans titre (« New session - <date> ») sont sautées ; contrôle dans l'autotest.
+- Preuve : même poste : la dernière conversation, titrée, est copiée et reprise sur code.<domaine>.
+
+### N181 — Poste Windows : guillemets et accents illisibles dans les réponses de /remote
+
+- Constat (essai réel, Windows 11) : la réponse de /remote copier montre « ◆ » à la place des guillemets « ».
+- Cause : PowerShell 5.1 écrit dans la page de code de la console, OpenCode lit de l'UTF-8.
+- Correction : sortie de hibou-remote en UTF-8 ; contrôle dans l'autotest.
+- Preuve : même poste : « titre « (poste) … » » lisible.
+
 ### N180 — Poste Windows : réinstallation refusée quand OpenCode est ouvert
 
 - Constat (essai réel, Windows 11) : relancer l’installateur pendant qu’OpenCode tourne dans un autre terminal s’arrête sur « Le processus ne peut pas accéder au fichier opencode.exe ».

@@ -124,6 +124,10 @@ seul_chemins() {  # → chemins présents, relatifs à /
       root/hibou-acces.txt var/lib/hibou/{agent,audit,dependances,manquants.json} etc/systemd/system/hibou-* etc/systemd/system/*.wants/hibou-* usr/local/bin/hibou-* \
       var/lib/docker/volumes/hibou-{forge,doc}_*/ | while IFS= read -r p; do [[ ! -e "$p" && ! -L "$p" ]] || echo "${p%/}"; done )
 }
+seul_effacer() {
+  local p; chattr -R -a /srv/hibou/audit 2>/dev/null || true   # journal d’audit en ajout seul : ni effaçable ni remplaçable sinon
+  seul_chemins | while IFS= read -r p; do rm -rf "/${p:?}"; done
+}
 seul_archive_sure() {  # liste d’une archive sur l’entrée : vrai si tout est à Hibou, sans « .. », et si la configuration y est
   awk -v ok='^((srv/(forgejo|hibou|docs-site|workspace|opencode|supervision)|etc/hibou|var/log/hibou|usr/local/lib/hibou|var/lib/hibou/(agent|audit|dependances)|var/lib/docker/volumes/hibou-(forge|doc)_[^/]+)(/|$)|(opt/hibou/(config[.]env|secrets[.]chiffre)|root/hibou-acces[.]txt|var/lib/hibou/manquants[.]json|etc/systemd/system/(([a-z.-]+[.]wants/)?hibou-[^/]*|hibou-[^/]*[.]d/[^/]+)|usr/local/bin/hibou-[^/]*)$)' \
     '{sub("/$", "")} $0 !~ ok || /(^|[/])[.][.]([/]|$)/ {mal = 1} $0 == "opt/hibou/config.env" {conf = 1} END {exit mal || !conf}'
@@ -447,7 +451,7 @@ seul_poser_copie() {  # archive : remplace les données et la configuration par 
   systemctl stop 'hibou-*' 2>/dev/null || true
   # shellcheck disable=SC2046
   c=$(seul_conteneurs | sort -u); [[ -z "$c" ]] || docker rm -f $c >/dev/null
-  seul_chemins | while IFS= read -r c; do rm -rf "/${c:?}"; done
+  seul_effacer
   tar -C / --numeric-owner --xattrs --acls --zstd -xpf "$1" || erreur "Archive illisible en cours de route : $1" "Regarde la place libre (df -h), puis relance. État d’avant : $SEUL_ETAT/avant-restauration.tar.zst"
   for c in "${SEUL_REFAITS[@]}"; do
     [[ ! -d "$SEUL_DOSSIER/extra/${c%:*}" ]] || { install -d "/srv/hibou/${c#*:}"; rsync -a "$SEUL_DOSSIER/extra/${c%:*}/" "/srv/hibou/${c#*:}/"; }
@@ -458,7 +462,11 @@ seul_relancer() {
   local s c; c=$(seul_conteneurs | sort -u)
   # shellcheck disable=SC2086
   if [[ -n "$c" ]]; then docker start $c >/dev/null || erreur "Des conteneurs de Hibou ne démarrent pas." "sudo hibou seul diagnostic les nomme."
-  else demarrer /srv/forgejo; demarrer /srv/hibou; secrets "$SEUL_DOSSIER"; recherche_installer; fi   # retirés par un retour à la version d’avant
+  else   # retirés par un retour à la version d’avant
+    demarrer /srv/forgejo; demarrer /srv/hibou
+    secrets "$SEUL_DOSSIER"; ADMIN=$HIBOU_ADMIN_NOM MDP=$HIBOU_ADMIN_MDP; recherche_installer
+  fi
+  systemctl reset-failed 'hibou-*' 2>/dev/null || true   # échecs de l’arrêt
   for s in $(cd /etc/systemd/system && ls -d hibou-*.service hibou-*.timer 2>/dev/null); do
     if [[ "$s" == *.timer ]] || grep -q '^Restart=' "/etc/systemd/system/$s"; then systemctl start "$s" 2>/dev/null || true; fi
   done
@@ -643,7 +651,7 @@ seul_desinstaller() {
     if [[ -f "$SEUL_ETAT/docker" && -z "$garde_docker" ]] && ! command -v dockerd >/dev/null; then rm -rf /var/lib/docker /var/lib/containerd /etc/docker; fi
   fi
   rm -f /etc/apt/sources.list.d/hibou-nvidia-ctk.list /etc/apt/keyrings/hibou-nvidia-ctk.asc
-  seul_chemins | while IFS= read -r x; do rm -rf "/${x:?}"; done
+  seul_effacer
   rm -rf "$SEUL_DOSSIER" /srv/models /srv/models.avant /srv/models.precedent /var/lib/hibou
   rm -f /usr/local/bin/hibou
   systemctl daemon-reload; systemctl reset-failed 'hibou-*' 2>/dev/null

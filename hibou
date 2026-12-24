@@ -8400,7 +8400,7 @@ $deja = $false
 if ((Test-Path $fj) -and (Test-Path $fn)) {
   try {
     $nom = (Get-Content $fn -Raw).Trim()
-    $js = Get-Content $fj -Raw | ConvertTo-SecureString
+    $js = (Get-Content $fj -Raw).Trim() | ConvertTo-SecureString
     & $archive $nom ('token ' + [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($js)))
     $deja = $true; Write-Host "Compte de la forge deja enregistre : $nom"
   } catch { Write-Host "Acces enregistre refuse : identifiants demandes." }
@@ -9274,6 +9274,11 @@ Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Expand-Archive $zip $tmp
 $bin = Join-Path $env:LOCALAPPDATA 'Programs\opencode'
 New-Item -ItemType Directory -Force $bin | Out-Null
+# N180 : OpenCode peut tourner pendant la réinstallation ; Windows refuse d'écraser un programme ouvert mais accepte de le
+# renommer : l'ancien est mis de côté (effacé à la prochaine installation), le nouveau prend sa place.
+Get-ChildItem $bin -Filter 'opencode.exe.ancien-*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+$exe = Join-Path $bin 'opencode.exe'
+if (Test-Path $exe) { try { Remove-Item $exe -Force -ErrorAction Stop } catch { Rename-Item $exe ('opencode.exe.ancien-' + [guid]::NewGuid().ToString('N').Substring(0, 8)) } }
 Copy-Item (Join-Path $tmp 'opencode.exe') $bin -Force
 $cache = Join-Path $env:USERPROFILE '.cache\opencode'
 New-Item -ItemType Directory -Force $cache | Out-Null
@@ -12687,6 +12692,7 @@ PY
     grep -q 'une seule inscription par poste et par dossier' "$0" || erreur "Poste inscrit deux fois après une coupure du réseau (N172)."
     grep -q "UserKnownHostsFile=known_hosts'," "$0" && grep -q 'ArgumentList $sa -WorkingDirectory $d' "$0" || erreur "Poste Windows : dossier avec espace, clé d’hôte introuvable pour /remote (N178)."
     grep -q "fj = Join-Path \$etat 'forge.jeton'" "$0" && grep -q 'scopes\\":\[\\"read:repository' "$0" || erreur "Poste : la réinstallation redemande les identifiants de la forge (N179)."
+    grep -q "Rename-Item \$exe ('opencode.exe.ancien-'" "$0" || erreur "Poste Windows : réinstallation refusée quand OpenCode est ouvert (N180)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     # Personne retirée : sessions coupées en 10 minutes au plus, partout.
     grep -q '^      OAUTH2_PROXY_COOKIE_REFRESH: 5m$' "$0" || erreur "Retrait : la connexion unique doit relire les équipes toutes les 5 minutes."

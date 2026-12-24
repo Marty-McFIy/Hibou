@@ -1,0 +1,151 @@
+/* Hibou : ntfy 2.38, généré depuis tokens.json. */
+@font-face { font-family: "Fraunces"; src: url("fonts/Fraunces-variable.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("fonts/Inter-variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+
+:root {
+  --espace-1:4px;
+  --espace-2:8px;
+  --espace-3:12px;
+  --espace-4:16px;
+  --espace-5:24px;
+  --espace-6:32px;
+  --espace-7:48px;
+  --espace-8:64px;
+  --rayon-sm:6px;
+  --rayon-md:8px;
+  --rayon-lg:14px;
+  --rayon-xl:22px;
+  --rayon-pilule:999px;
+  --duree-instant:90ms;
+  --duree-rapide:160ms;
+  --duree-posee:280ms;
+  --duree-lente:480ms;
+  --duree-veille:4200ms;
+  --courbe-sortie:cubic-bezier(0.2, 0.8, 0.2, 1);
+  --courbe-entree:cubic-bezier(0.5, 0, 0.9, 0.3);
+  --courbe-ressort:cubic-bezier(0.34, 1.45, 0.64, 1);
+  --courbe-veille:cubic-bezier(0.45, 0, 0.55, 1);
+  --font-titre:Fraunces, Georgia, serif;
+  --font-texte:Inter, system-ui, sans-serif;
+  --font-code:"JetBrains Mono", ui-monospace, monospace;
+}
+:root {
+  color-scheme: dark;
+  --nuit: #0F1420;
+  --ardoise: #2F3B52;
+  --ambre: #F2B544;
+  --brume: #E9E4D8;
+  --pierre: #8A93A6;
+  --fond: #0F1420;
+  --fond-creux: #0A0E17;
+  --surface: #171E2D;
+  --surface-haute: #1F2839;
+  --filet: #2F3B52;
+  --filet-fort: #6A7893;
+  --texte: #E9E4D8;
+  --texte-doux: #8A93A6;
+  --accent: #F2B544;
+  --sur-accent: #0F1420;
+  --accent-fonce: #B9821F;
+  --accent-texte: #F2B544;
+  --accent-doux: #2B2618;
+  --succes: #5CC8B8;
+  --succes-doux: #12312E;
+  --danger: #F0876B;
+  --danger-doux: #3A1E18;
+  --serie-1: #54A3E9;
+  --serie-2: #AD5890;
+  --serie-3: #7D8927;
+  --logo-bec: #2F3B52;
+  --anneau: #F2B544;
+  --relief-1: inset 0 1px 0 rgba(233,228,216,0.07), 0 1px 2px rgba(0,0,0,0.5);
+  --relief-2: inset 0 1px 0 rgba(233,228,216,0.08), 0 2px 4px rgba(0,0,0,0.45), 0 8px 20px rgba(0,0,0,0.4);
+  --relief-3: inset 0 1px 0 rgba(233,228,216,0.1), 0 4px 8px rgba(0,0,0,0.45), 0 24px 48px rgba(0,0,0,0.55);
+  --creux: inset 0 2px 4px rgba(0,0,0,0.6), inset 0 -1px 0 rgba(233,228,216,0.05);
+  --relief-accent: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 0 #b9821f, 0 6px 14px rgba(0,0,0,0.4);
+  --lueur: 0 0 0 1px #b9821f;
+  --anneau-focus: 0 0 0 2px #0f1420, 0 0 0 4px #f2b544;
+  --logo: url("symbole-sur-nuit.svg");
+  --fleche: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238A93A6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m2 5 6 6 6-6'/></svg>");
+}
+@media (prefers-color-scheme: light) { :root {
+  color-scheme: light;
+  --nuit: #0F1420;
+  --ardoise: #2F3B52;
+  --ambre: #F2B544;
+  --brume: #E9E4D8;
+  --pierre: #8A93A6;
+  --fond: #E9E4D8;
+  --fond-creux: #DCD6C7;
+  --surface: #F2EEE4;
+  --surface-haute: #FBF8F1;
+  --filet: #C9C3B4;
+  --filet-fort: #787262;
+  --texte: #0F1420;
+  --texte-doux: #4A5468;
+  --accent: #F2B544;
+  --sur-accent: #0F1420;
+  --accent-fonce: #8A5F0A;
+  --accent-texte: #7A4F00;
+  --accent-doux: #F1E0B4;
+  --succes: #0B5F54;
+  --succes-doux: #CFE6DC;
+  --danger: #9E2D17;
+  --danger-doux: #F3D5C9;
+  --serie-1: #155097;
+  --serie-2: #A0628F;
+  --serie-3: #688A35;
+  --logo-bec: #F2B544;
+  --anneau: #0F1420;
+  --relief-1: inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 2px rgba(15,20,32,0.18);
+  --relief-2: inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 4px rgba(15,20,32,0.12), 0 8px 20px rgba(15,20,32,0.14);
+  --relief-3: inset 0 1px 0 rgba(255,255,255,0.95), 0 4px 8px rgba(15,20,32,0.12), 0 24px 48px rgba(15,20,32,0.2);
+  --creux: inset 0 2px 4px rgba(15,20,32,0.16), inset 0 -1px 0 rgba(255,255,255,0.7);
+  --relief-accent: inset 0 1px 0 rgba(255,255,255,0.55), 0 2px 0 #8a5f0a, 0 6px 14px rgba(15,20,32,0.2);
+  --lueur: 0 0 0 1px #8a5f0a;
+  --anneau-focus: 0 0 0 2px #e9e4d8, 0 0 0 4px #0f1420;
+  --logo: url("symbole-sur-brume.svg");
+  --fleche: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%234A5468' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m2 5 6 6 6-6'/></svg>");
+} }
+:root:root:root :is(body, main, #splash) { background: var(--fond); color: var(--texte); }
+:root:root:root :is(body, button, input, textarea, .MuiTypography-root, .MuiButtonBase-root, .MuiInputBase-root, .MuiFormLabel-root, .MuiListSubheader-root, .MuiTooltip-tooltip) { font-family: var(--font-texte); }
+:root:root:root :is(code, pre) { font-family: var(--font-code); }
+:root:root:root :is(.MuiTypography-h5, .MuiTypography-h6, .MuiDialogTitle-root) { font-family: var(--font-titre); font-weight: 500; }
+:root:root:root :is(.MuiTypography-root, .MuiInputBase-root, .MuiSelect-select, .MuiSelect-select span, .MuiSvgIcon-root, .MuiTableCell-root) { color: inherit; }
+:root:root:root a { color: var(--accent-texte); text-decoration: underline; }
+/* Bandeau et barre latérale à plat, séparés par un filet. */
+:root:root:root .MuiPaper-root { background: var(--surface); color: var(--texte); box-shadow: none; }
+:root:root:root .MuiAppBar-root { background: var(--surface); color: var(--texte); box-shadow: none; border-bottom: 1px solid var(--filet); }
+:root:root:root .MuiToolbar-root { background: none; }
+:root:root:root :is(.MuiAppBar-root, #splash) img { content: var(--logo); border-radius: 0; }
+:root:root:root .MuiDrawer-paper { background: var(--fond); color: var(--texte); border-color: var(--filet); }
+:root:root:root .MuiListSubheader-root { background: none; color: var(--texte-doux); }
+:root:root:root .MuiDivider-root { border-color: var(--filet); }
+:root:root:root .MuiListItemButton-root:hover { background: var(--surface); }
+:root:root:root .MuiListItemButton-root.Mui-selected { background: var(--surface-haute); box-shadow: inset 2px 0 var(--accent-texte); }
+/* Cartes à plat ; fenêtres et menus en relief. */
+:root:root:root .MuiCard-root { background: var(--surface); color: var(--texte); border: 1px solid var(--filet); box-shadow: none; }
+:root:root:root :is(.MuiDialog-paper, .MuiMenu-paper, .MuiPopover-paper, .MuiSnackbarContent-root) { background: var(--surface-haute); color: var(--texte); border: 1px solid var(--filet); box-shadow: var(--relief-3); }
+:root:root:root .MuiDialogContentText-root, :root:root:root .MuiFormHelperText-root, :root:root:root .MuiFormLabel-root, :root:root:root .MuiInputBase-input::placeholder { color: var(--texte-doux); opacity: 1; }
+:root:root:root :is(.MuiInput-root, .MuiFilledInput-root)::before { border-bottom-color: var(--filet-fort); }
+:root:root:root :is(.MuiInput-root, .MuiFilledInput-root)::after { border-bottom-color: var(--accent-fonce); }
+:root:root:root .MuiOutlinedInput-notchedOutline { border-color: var(--filet-fort); }
+:root:root:root .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color: var(--accent-fonce); }
+/* Actions d'une notification : neutres. */
+:root:root:root .MuiButton-root { color: var(--texte); text-transform: none; letter-spacing: 0; font-weight: 600; }
+:root:root:root .MuiButton-root:hover { background: var(--surface-haute); }
+:root:root:root .MuiButton-root.Mui-disabled { color: var(--texte-doux); }
+:root:root:root .MuiButton-contained:not(.Mui-disabled) { background: var(--accent); color: var(--sur-accent); box-shadow: var(--relief-accent); }
+:root:root:root .MuiButton-outlined { border-color: var(--filet-fort); }
+:root:root:root .MuiBadge-badge { background: var(--texte); color: var(--fond); }
+:root:root:root .MuiAlert-root { background: var(--surface-haute); color: var(--texte); border-radius: 0; }
+:root:root:root .MuiAlert-icon { color: var(--texte-doux); }
+:root:root:root :is(.MuiAlert-colorError .MuiAlert-icon, .Mui-error) { color: var(--danger); }
+:root:root:root :is(.MuiSwitch-switchBase, .MuiCheckbox-root, .MuiRadio-root).Mui-checked { color: var(--accent); }
+:root:root:root .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track { background: var(--accent-fonce); }
+:root:root:root .MuiCircularProgress-root { color: var(--texte-doux); }
+:root:root:root .MuiTableCell-root { border-color: var(--filet); }
+:root:root:root .MuiMenuItem-root:hover, :root:root:root .MuiMenuItem-root.Mui-selected { background: var(--surface); }
+:root:root:root ::selection { background: var(--accent-doux); color: var(--texte); }
+:root:root:root .Mui-focusVisible, :root:root:root :is(a, button, [role="button"]):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }

@@ -1039,7 +1039,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   compilés dans des fichiers JavaScript au nom changeant à chaque version : non modifiés (bricolage fragile).
 - Open WebUI, thème clair : blocs de code dessinés par l'éditeur intégré, restés clairs (la charte veut le terminal nuit dans les deux thèmes).
 - OpenCode web : thèmes intégrés seulement, choisis et gardés par navigateur (`opencode-theme-id`) ; le thème `hibou` ne vaut que pour le terminal (TUI).
-- Grafana (page de connexion contournée, voir B39), Uptime Kuma et ntfy : pas de personnalisation dans leurs versions libres ;
+- Grafana (page de connexion contournée, voir B39), Uptime Kuma et ntfy : pas de personnalisation dans leurs versions libres (depuis, charte posée par Caddy, N300) ;
   Uptime Kuma permet un CSS et un logo sur ses pages de statut publiques seulement (à configurer dans son interface si on en publie une).
 
 ## Constats sur les agents (doc et dev), profil ≥ 4 Go
@@ -2751,3 +2751,33 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `generer-themes.py` donne un jeton à chaque couleur, gammes de gris comprises, reprend la coloration du code des autres outils et un logo par thème. Un lien de navigation garde la couleur du texte.
 - Contournement : aucun.
 - Preuve : 22 pages de Forgejo 17.0.4 à 1440 et 390 pixels, en Nuit et en Brume, avec message d’erreur, sélection, surlignage, focus et survol : 4,5:1 au moins pour le texte.
+
+### N300 — ntfy et Uptime Kuma gardaient leurs couleurs
+
+- Constat : `alertes.` et `etat.` restent en vert, avec leur logo et leurs polices. Le journal les disait non personnalisables.
+- Cause : aucun réglage de thème dans leurs versions libres, donc rien n’avait été fait.
+- Correction : `generer-themes.py` écrit `charte/outils/ntfy.css` et `uptime-kuma.css` ; Caddy les ajoute à la page après la feuille de l’outil. Pour ntfy, par `config.js` : l’application garde ses propres feuilles en cache et n’aurait pas vu la nôtre.
+- Contournement : aucun.
+- Preuve : ntfy 2.38.3 et Uptime Kuma 2 lancés derrière Caddy avec les blocs du script, 2 et 11 écrans en Nuit et en Brume : texte à 4,5:1 au moins, couleurs relues une par une. À confirmer sur un serveur, avec la connexion unique devant.
+
+### N301 — « Page réservée » et connexion refusée hors charte
+
+- Constat : une page de documentation réservée à une équipe répond par une ligne sans style ; une connexion refusée affiche la page d’origine d’oauth2-proxy, en anglais.
+- Correction : le refus du service de documentation passe par la page « Accès réservé » de Caddy, avec son propre message ; `page_erreur` écrit aussi le modèle `error.html` d’oauth2-proxy.
+- Contournement : aucun.
+- Preuve : Caddy 2 et oauth2-proxy 7.15.6 lancés avec ces fichiers : codes 403 et 500 gardés, message juste, deux thèmes. À confirmer sur un serveur.
+
+### N302 — Couleurs du terminal et émojis hors charte
+
+- Constat : `installer.sh` et les installateurs PowerShell prennent le jaune, le vert et le rouge du terminal ; les notifications portent un émoji.
+- Correction : valeurs des jetons partout, rien quand la sortie n’est pas un terminal ; étiquettes d’émoji retirées. L’autotest refuse une couleur de terminal qui n’est pas un jeton.
+- Contournement : aucun.
+- Preuve : autotest. Installateurs Windows : à confirmer sur un poste.
+
+### N303 — Manuel PDF réduit d’un tiers
+
+- Constat : couverture arrêtée aux deux tiers de la page et texte minuscule dans tout le manuel.
+- Cause : une image de 3 200 pixels et des lignes de code plus larges que la page ; Chromium réduit alors tout le document pour les faire entrer.
+- Correction : images limitées à la largeur, lignes de code repliées. Couleurs lues dans `charte/tokens.json` ; schéma d’architecture mis dans la page, avec les polices de la charte.
+- Contournement : aucun.
+- Preuve : manuel rendu en 74 pages, couverture pleine page, plus aucun élément plus large que la feuille. Le PDF livré sera refait avec les captures de la version.

@@ -47,6 +47,10 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   l’action principale (N154).
 - **Chat** : la dictée et l’appel vocal, sans moteur de voix ici, ne s’affichent plus que pour les administrateurs.
 - **Mouvement réduit** : les points d’état et les yeux de l’attente restent visibles (N153).
+- **Alertes et état des services** : ntfy et Uptime Kuma prennent les couleurs, les polices et le logo de Hibou, en Nuit et en Brume (N300).
+- **Accès refusé** : page réservée à une équipe et connexion interrompue ont la même page d’erreur que le reste, avec quoi faire (N301).
+- **Terminal et notifications** : mêmes couleurs dans le script, l’installation en une commande et les installateurs Windows ; plus d’émoji (N302).
+- **Manuel PDF et schéma d’architecture** : couleurs de la charte, schéma en Nuit et en Brume, texte du manuel de nouveau à sa taille normale (N303).
 
 ## 0.24.0 — 15/12/2026
 - **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »

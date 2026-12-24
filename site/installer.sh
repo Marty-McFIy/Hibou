@@ -70,10 +70,10 @@ S64Ml/ZXSBYcQ6zZMOwaZeoaaSdiYqRnVO2OKPue1f69SZX2JHP37TAQdhKltT8Y
 a8/DAtwyZvESHUfj01gR1+ZVB2xfMQ==
 -----END PUBLIC KEY-----'
 
-# Jetons de la charte (hibou-jetons.css) : ambre, succès, danger, pierre.
+# Mêmes couleurs que le script hibou : jetons ambre, succes, danger et pierre de charte/tokens.json (Nuit).
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
-  AMBRE=$'\e[1;38;2;242;181;68m' SUCCES=$'\e[38;2;92;200;184m' DANGER=$'\e[38;2;240;135;107m' PIERRE=$'\e[38;2;138;147;166m' FIN=$'\e[0m'
-else AMBRE="" SUCCES="" DANGER="" PIERRE="" FIN=""; fi
+  AMBRE=$'\033[38;2;242;181;68m'; SUCCES=$'\033[38;2;92;200;184m'; DANGER=$'\033[38;2;240;135;107m'; PIERRE=$'\033[38;2;138;147;166m'; FIN=$'\033[0m'
+else AMBRE=""; SUCCES=""; DANGER=""; PIERRE=""; FIN=""; fi
 dire()    { printf '%s▸%s %s\n' "$AMBRE" "$FIN" "$*"; }
 fait()    { printf '  %sFait%s  %s\n' "$SUCCES" "$FIN" "$*"; }
 arreter() { printf '\n  %sErreur%s  %s\n' "$DANGER" "$FIN" "$1" >&2; [ -n "${2:-}" ] && printf '  %s%s%s\n' "$PIERRE" "$2" "$FIN" >&2; exit 1; }

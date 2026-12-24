@@ -451,7 +451,7 @@ seul_poser_copie() {  # archive : remplace les données et la configuration par 
   local c; tar --zstd -tf "$1" | seul_archive_sure || erreur "Cette archive n’est pas une sauvegarde de Hibou, ou elle est abîmée : $1"
   systemctl stop 'hibou-*' 2>/dev/null || true
   # shellcheck disable=SC2046
-  c=$(seul_conteneurs | sort -u); [[ -z "$c" ]] || docker rm -f $c >/dev/null
+  c=$(seul_conteneurs | sort -u); [[ -z "$c" ]] || docker rm -fv $c >/dev/null
   seul_effacer
   tar -C / --numeric-owner --xattrs --acls --zstd -xpf "$1" || erreur "Archive illisible en cours de route : $1" "Regarde la place libre (df -h), puis relance. État d’avant : $SEUL_ETAT/avant-restauration.tar.zst"
   for c in "${SEUL_REFAITS[@]}"; do
@@ -614,7 +614,7 @@ seul_desinstaller() {
   for x in $(cd /etc/systemd/system && ls -d hibou-*.timer hibou-*.service 2>/dev/null); do systemctl disable --now "$x" >/dev/null 2>&1; done
   local docker_la=""; systemctl start docker >/dev/null 2>&1; docker info >/dev/null 2>&1 && docker_la=1
   if [[ -n "$docker_la" ]]; then
-    { seul_conteneurs; docker network inspect -f '{{range $k, $v := .Containers}}{{$k}} {{end}}' hibou-forge_default 2>/dev/null | tr ' ' '\n'; } | grep . | sort -u | xargs -r docker rm -f >/dev/null 2>&1
+    { seul_conteneurs; docker network inspect -f '{{range $k, $v := .Containers}}{{$k}} {{end}}' hibou-forge_default 2>/dev/null | tr ' ' '\n'; } | grep . | sort -u | xargs -r docker rm -fv >/dev/null 2>&1
     docker volume ls -q | grep -E '^hibou-(forge|doc)_' | xargs -r docker volume rm >/dev/null 2>&1
     docker network ls --format '{{.Name}}' | grep -E '^hibou-(forge|doc)_' | xargs -r docker network rm >/dev/null 2>&1
     # Images de Hibou, sauf celles d’avant et celles qu’un autre conteneur utilise (docker rmi les refuse).

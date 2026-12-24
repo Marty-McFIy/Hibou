@@ -338,6 +338,7 @@ erreur() { printf '\n  %sErreur%s  %s\n' "$DANGER" "$FIN" "$1" >&2; [[ -n "${2:-
 
 exiger_root() { [[ $EUID -eq 0 ]] || erreur "Il me faut les droits administrateur." "Relance avec sudo."; }
 exiger_cmd()  { command -v "$1" >/dev/null || erreur "La commande $1 est absente." "${2:-Installe-la puis relance.}"; }
+sur_hote() { [[ -f /etc/pve/.version ]]; }   # toujours vrai en mode « seul » : la machine est son propre hôte (amorces/seul)
 cle() { head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40; }
 
 # ─── Questions (machine connectée uniquement) ───────────────────────────────
@@ -1241,6 +1242,16 @@ GARDE = ("/v1/chat/completions", "/v1/completions", "/v1/responses", "/v1/messag
 compteur = itertools.count()
 
 
+def sans_reflexion(corps):
+    """Corps de la demande, réflexion du modèle coupée (0.29.0, une seule machine : « doc » et « dev » partagent le modèle)."""
+    try:
+        d = json.loads(corps)
+        d["chat_template_kwargs"] = {**(d.get("chat_template_kwargs") or {}), "enable_thinking": False}
+        return json.dumps(d).encode()
+    except (ValueError, TypeError, AttributeError):
+        return corps
+
+
 class Porte:
     def __init__(self):
         self.occupe, self.file = False, []
@@ -1511,6 +1522,8 @@ def servir():
             return web.json_response({"libre": libre})
         if u is None and req.path != "/health":
             return web.json_response({"error": {"message": "Clé d’API absente ou invalide."}}, status=401)
+        if req.path == "/v1/chat/completions" and req.host.split(":")[0] in conf.get("sans_reflexion", ()):
+            corps = sans_reflexion(corps)
         if renfort and req.method == "POST" and req.path == "/v1/chat/completions":
             rep = await vers_renfort(req, corps, u)
             if rep is not None:
@@ -1631,6 +1644,9 @@ async def _autotest():
     flux = b'data: {"choices":[]}\n\ndata: {"choices":[],"timings":{"prompt_n":12,"predicted_n":30,"predicted_ms":600.0}}\n\ndata: [DONE]\n'
     assert lire_timings(flux)["predicted_n"] == 30
     assert lire_timings(b'{"id":1}') is None
+    d = json.loads(sans_reflexion(b'{"model":"m","chat_template_kwargs":{"a":1,"enable_thinking":true}}'))
+    assert d == {"model": "m", "chat_template_kwargs": {"a": 1, "enable_thinking": False}}
+    assert sans_reflexion(b"[1]") == b"[1]" and sans_reflexion(b"x") == b"x"   # illisible : transmis tel quel
     m = Mesures({"x": 1024}); m.ajouter("hibou_llm_requetes_total", 1, modele="x", utilisateur="alice")
     texte = m.texte({"x": Porte()}, {"x"})
     assert 'hibou_llm_requetes_total{modele="x",utilisateur="alice"} 1.0' in texte and 'hibou_llm_charge{modele="x"} 1' in texte, texte
@@ -2038,7 +2054,7 @@ telecharger() {
   choisir_actualisation
   DOMAINE="$HIBOU_DOMAINE"
   local libre; libre=$(df --output=avail -BG "$SORTIE" | tail -1 | tr -dc 0-9)
-  (( libre >= 250 )) || note "Il reste ${libre} Go sur la destination ; prévois environ 250 Go."
+  (( libre >= 250 )) || [[ -n "${HIBOU_SEUL:-}" ]] || note "Il reste ${libre} Go sur la destination ; prévois environ 250 Go."
   dire "Je prépare le bundle dans $SORTIE."
 
   if veut apt; then
@@ -2097,7 +2113,7 @@ telecharger() {
   fait "Bases de failles OSV ($OSV_ECOSYSTEMES) du $(cat "$SORTIE/extra/osv/date")."
   # 0.17.0 (#65) : règles Semgrep et bases Trivy (failles, contrôles de configuration) pour le job « securite » hors ligne.
   semgrep_trivy_bases "$SORTIE/extra"
-  if [[ ! -f "$SORTIE/extra/$IMAGE_CLOUD" ]]; then
+  if [[ ! -f "$SORTIE/extra/$IMAGE_CLOUD" && -z "${HIBOU_SEUL:-}" ]]; then
     curl -fL -o "$SORTIE/extra/$IMAGE_CLOUD" "$IMAGE_CLOUD_URL/$IMAGE_CLOUD"
     curl -fsSL "$IMAGE_CLOUD_URL/SHA256SUMS" | grep " \*\?$IMAGE_CLOUD\$" | (cd "$SORTIE/extra" && sha256sum -c --quiet) \
       || { rm -f "$SORTIE/extra/$IMAGE_CLOUD"; erreur "L’image cloud ne correspond pas à l’empreinte officielle." "Relance le téléchargement."; }
@@ -2109,7 +2125,7 @@ telecharger() {
   etape "Images Docker"
   # Versions remplacées aux préparations précédentes (images sans étiquette) : jamais réutilisées, elles remplissaient le disque
   # de la machine connectée (mesuré : 64 images, 37 Go, « no space left on device » au bout de quelques mises à jour).
-  docker image prune -f >/dev/null 2>&1 || true
+  [[ -n "${HIBOU_SEUL:-}" ]] || docker image prune -f >/dev/null 2>&1 || true   # « seul » : Docker sert aussi à la personne
   local libre_docker; libre_docker=$(df --output=avail -BG "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)" 2>/dev/null | tail -1 | tr -dc 0-9)
   # Avec la génération d’images, ComfyUI (base PyTorch, ~15 Go) s’ajoute aux ~20 Go des autres images, plus la place de construction.
   local besoin_docker=25; [[ "${HIBOU_IMG_NB:-0}" == 0 ]] || besoin_docker=45
@@ -2537,7 +2553,7 @@ EOF
     # Sa version figée aussi, sinon le manifeste la liste encore (B138).
     [[ -f "$SORTIE/versions.lock" ]] && { grep -v "^image:$n " "$SORTIE/versions.lock" > "$SORTIE/versions.lock.tmp" || true; mv "$SORTIE/versions.lock.tmp" "$SORTIE/versions.lock"; }
   done
-  docker image prune -f >/dev/null 2>&1 || true   # versions remplacées par celles de cette préparation
+  [[ -n "${HIBOU_SEUL:-}" ]] || docker image prune -f >/dev/null 2>&1 || true   # versions remplacées par celles de cette préparation
   fait "Images enregistrées."
 
   fi
@@ -4999,7 +5015,7 @@ installer_gpu() {  # rôle bundle
     fait "Socle installé."
   fi
   [[ "${HIBOU_PHASE:-}" == socle ]] && return 0
-  { systemctl disable --now dnsmasq; systemctl reset-failed dnsmasq; } >/dev/null 2>&1 || true   # installations déjà faites (voir client_reseau)
+  [[ -n "${HIBOU_SEUL:-}" ]] || { systemctl disable --now dnsmasq; systemctl reset-failed dnsmasq; } >/dev/null 2>&1 || true   # installations déjà faites (voir client_reseau)
   journaux_docker
   nvidia-smi >/dev/null 2>&1 || erreur "Le pilote NVIDIA ne répond pas (pas chargé, ou version chargée différente de celle installée)." \
     "Redémarre la VM, puis relance avec HIBOU_SAUTER=socle. Détail : nvidia-smi ; sudo dmesg | grep NVRM"
@@ -6111,7 +6127,7 @@ print(json.dumps(r, ensure_ascii=False))
 PYA
   fi
   if composant partage; then partage_installer "$b"
-  elif systemctl is-enabled --quiet smbd 2>/dev/null; then
+  elif [[ -z "${HIBOU_SEUL:-}" ]] && systemctl is-enabled --quiet smbd 2>/dev/null; then
     systemctl disable --now smbd >/dev/null 2>&1 || true; runner_volumes; note "Partage réseau arrêté (composant « partage » décoché)."
   fi
   agent_etiquette
@@ -12884,7 +12900,7 @@ renouveler_secrets() {  # bundle
   { set +x; } 2>/dev/null   # jamais de trace : les secrets apparaîtraient en clair
   exiger_root
   local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
-  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou." "Sur cet hôte : hibou renouveler-secrets /chemin/du/bundle"
+  sur_hote || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou." "Sur cet hôte : hibou renouveler-secrets /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   verifier "$b"
@@ -13303,7 +13319,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi   # dossier du bundle facultatif
   b="$(cd "$b" && pwd)"
-  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur un hôte : hibou comptes /chemin/du/bundle"
+  sur_hote || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur un hôte : hibou comptes /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   verrou_bundle "$b"
@@ -13814,7 +13830,7 @@ admin_web() {  # [bundle] activer | desactiver | tirer
   local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
   b="$(cd "$b" && pwd)"
-  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou."
+  sur_hote || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou."
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   case "${1:-}" in
@@ -14535,6 +14551,7 @@ aide() {
     hibou composants [dossier] [liste]   Sur l’hôte Proxmox : composants installés (liste séparée par des virgules), forge mise à jour.
     hibou renouveler-secrets [dossier]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
     hibou diagnostic [dossier]           Sur l’hôte Proxmox : contrôle tout, rapport sans secret dans /root.
+    hibou seul                           Machine Ubuntu ou Debian sans Proxmox : installer, mettre à jour, sauvegarder, désinstaller…
     hibou en-ligne [dossier]             Hôte Proxmox connecté : prépare le bundle dans une VM temporaire et installe, sans disque.
     hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, retirer ; appliqué à forge, doc, dev.
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
@@ -14580,6 +14597,9 @@ aide() {
 EOF
 }
 
+# 0.29.0 (#88) : une seule machine Ubuntu ou Debian, sans Proxmox.
+# shellcheck source=amorces/seul/seul.sh
+[[ -z "${HIBOU_SEUL:-}" && "${1:-}" != seul ]] || source "$ICI_HIBOU/amorces/seul/seul.sh"
 [[ -n "${HIBOU_IMBRIQUE:-}" ]] || symbole   # pas de hibou à chaque relance dans une VM
 audit_commande "$@"
 case "${1:-menu}" in
@@ -14600,6 +14620,7 @@ case "${1:-menu}" in
   diagnostic)  shift; diagnostic "$@" ;;
   certificats) shift; b="$(cd "${1:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; exiger_root; certificats_caddy ;;
   en-ligne)    shift; en_ligne "$@" ;;
+  seul)        shift; seul "$@" ;;
   comptes)     shift; comptes "$@" ;;
   annuaire)    shift; annuaire "$@" ;;
   essai)       shift; essai "$@" ;;

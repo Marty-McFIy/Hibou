@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Hibou : installation en ligne en une commande, sur l'hôte Proxmox qui portera forge (en root) :
-#   curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash
+# Hibou : installation en ligne en une commande, en root :
+#   curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash          sur l'hôte Proxmox qui portera forge
+#   curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | sudo bash     sur une machine Ubuntu 26.04 ou Debian 13
 # Une version précise :  curl -fsSL …/installer.sh | HIBOU_VERSION=0.25.0 bash
 # Le script télécharge l'archive de la version publiée, vérifie son empreinte et ses signatures (ed25519, et ML-DSA-87 si
-# OpenSSL la connaît) avec les clés publiques écrites ci-dessous, puis lance « hibou en-ligne ». Au moindre écart, il
+# OpenSSL la connaît) avec les clés publiques écrites ci-dessous, puis lance « hibou en-ligne » (Proxmox)
+# ou « hibou seul installer » (Ubuntu, Debian ; installe ou met à jour). Au moindre écart, il
 # s'arrête sans rien exécuter de l'archive. Tout est dans des fonctions, appelées à la dernière ligne : un téléchargement
 # coupé n'exécute rien. Les questions sont posées au terminal (/dev/tty), même quand le script arrive par un tube.
 set -euo pipefail
@@ -68,9 +70,13 @@ S64Ml/ZXSBYcQ6zZMOwaZeoaaSdiYqRnVO2OKPue1f69SZX2JHP37TAQdhKltT8Y
 a8/DAtwyZvESHUfj01gR1+ZVB2xfMQ==
 -----END PUBLIC KEY-----'
 
-dire()    { printf '\033[1;33m▸\033[0m %s\n' "$*"; }
-fait()    { printf '  \033[32mFait\033[0m  %s\n' "$*"; }
-arreter() { printf '\n  \033[31mErreur\033[0m  %s\n' "$1" >&2; [ -n "${2:-}" ] && printf '  %s\n' "$2" >&2; exit 1; }
+# Jetons de la charte (hibou-jetons.css) : ambre, succès, danger, pierre.
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  AMBRE=$'\e[1;38;2;242;181;68m' SUCCES=$'\e[38;2;92;200;184m' DANGER=$'\e[38;2;240;135;107m' PIERRE=$'\e[38;2;138;147;166m' FIN=$'\e[0m'
+else AMBRE="" SUCCES="" DANGER="" PIERRE="" FIN=""; fi
+dire()    { printf '%s▸%s %s\n' "$AMBRE" "$FIN" "$*"; }
+fait()    { printf '  %sFait%s  %s\n' "$SUCCES" "$FIN" "$*"; }
+arreter() { printf '\n  %sErreur%s  %s\n' "$DANGER" "$FIN" "$1" >&2; [ -n "${2:-}" ] && printf '  %s%s%s\n' "$PIERRE" "$2" "$FIN" >&2; exit 1; }
 
 # Vérifie l'archive $1 avec $1.sha256, $1.sig et $1.sig.mldsa ; signataires et clé ML-DSA en $2 et $3 (pour l'autotest).
 verifier_archive() {
@@ -90,11 +96,17 @@ verifier_archive() {
 }
 
 principal() {
-  [ "$(id -u)" = 0 ] || arreter "Lance-moi en root, sur l'hôte Proxmox qui portera forge." "curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | sudo bash"
-  [ -f /etc/pve/.version ] || arreter "Cette machine n'est pas un hôte Proxmox VE." "Hibou s'installe sur Proxmox VE 8 ou 9. Sans Proxmox : la version Linux seule est prévue plus tard."
-  for c in curl tar sha256sum ssh-keygen; do command -v "$c" >/dev/null || arreter "Commande absente : $c." "apt install $c"; done
+  [ "$(id -u)" = 0 ] || arreter "Lance-moi en root." "curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | sudo bash"
+  local seul="" c
+  if [ ! -f /etc/pve/.version ]; then
+    case "$(. /etc/os-release 2>/dev/null; echo "${ID:-} ${VERSION_ID:-}")" in
+      "ubuntu 26.04"|"debian 13") seul=1 ;;
+      *) arreter "Hibou ne s'installe pas sur ce système." "Il faut Proxmox VE 8 ou 9, Ubuntu 26.04 ou Debian 13." ;;
+    esac
+  fi
+  for c in curl tar sha256sum ssh-keygen; do command -v "$c" >/dev/null || arreter "Commande absente : $c." "apt install $([ "$c" = ssh-keygen ] && echo openssh-client || echo "$c")"; done
   [ -r /dev/tty ] || arreter "Pas de terminal pour poser les questions." "Lance la commande dans une console ou une session SSH."
-  curl -fsS -m 20 -o /dev/null "https://api.github.com" || arreter "Cet hôte n'accède pas à Internet (GitHub injoignable)." \
+  curl -fsS -m 20 -o /dev/null "https://api.github.com" || arreter "Cette machine n'accède pas à Internet (GitHub injoignable)." \
     "L'installation en ligne en a besoin. Sans Internet : archive et disque de transport (voir docs/installation.md)."
   local v="${HIBOU_VERSION:-}" dest=/var/lib/hibou t libre
   if [ -z "$v" ]; then
@@ -104,7 +116,7 @@ principal() {
   case "$v" in *[!0-9.]*|"") arreter "Version invalide : $v." "Exemple : HIBOU_VERSION=0.25.0" ;; esac
   install -d -m 750 "$dest"
   libre=$(df -Pk "$dest" | awk 'NR==2 {print int($4/1048576)}')
-  [ "$libre" -ge 5 ] || arreter "Place insuffisante dans $dest (${libre} Go libres)." "Il faut au moins 5 Go ici ; le bundle, lui, va dans la VM de préparation."
+  [ "$libre" -ge 5 ] || arreter "Place insuffisante dans $dest (${libre} Go libres)." "Il faut au moins 5 Go ici ; les modèles et les images demandent davantage."
   dire "Hibou $v : téléchargement et vérification"
   t=$(mktemp -d "$dest/.amorce.XXXXXX")
   local a="$t/hibou-$v.tar.gz" u="https://github.com/$DEPOT/releases/download/v$v/hibou-$v.tar.gz" f r
@@ -116,8 +128,12 @@ principal() {
   rm -rf "$dest/hibou-$v"; tar -xzf "$a" -C "$dest" || { rm -rf "$t"; arreter "Archive illisible."; }
   rm -rf "$t"
   fait "Hibou $v dans $dest/hibou-$v."
-  dire "Installation en ligne (hibou en-ligne)"
   cd "$dest/hibou-$v"
+  if [ -n "$seul" ]; then
+    [ -f amorces/seul/seul.sh ] || arreter "Hibou $v ne s'installe que sur Proxmox." "L'installation sur Ubuntu et Debian commence avec Hibou 0.29.0."
+    exec ./hibou seul installer < /dev/tty
+  fi
+  dire "Installation en ligne (hibou en-ligne)"
   exec ./hibou en-ligne < /dev/tty
 }
 

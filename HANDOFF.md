@@ -12,12 +12,18 @@ _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (�
 - « Souviens-toi que … » ajoute un souvenir ; « oublie que … » efface ceux qui le contiennent. Aucune extraction automatique
   de souvenirs depuis les conversations (rien n'est retenu sans que la personne le demande).
 - Fait sans VM : filtre installé avec le bouton d'export (fonction globale), ENABLE_MEMORIES=true dans l'environnement d'Open WebUI.
-- Reste à faire avec VM : vérifier que l'injection d'origine d'Open WebUI ne joint pas en plus tous les souvenirs (sinon la couper), le relier aux modèles
-  Hibou et Hibou · Code, vérifier les noms d'API internes d'Open WebUI de la version du bundle (Memories, EMBEDDING_FUNCTION).
+- Relu dans le code d'Open WebUI v0.13.5 (24/12) : API asynchrone (await partout), l'interrupteur arrive avec chaque demande
+  (`features.memory`), l'injection d'origine joint tous les souvenirs « user » sans seuil : coupée par
+  ENABLE_MEMORY_SYSTEM_CONTEXT=false (et ENABLE_MEMORY_BACKGROUND_REVIEW=false : aucune extraction automatique). Ajout et
+  retrait par les routes de la mémoire (permission vérifiée, index tenu à jour) ; recherche par `query_memory` (index de la
+  mémoire, score Chroma (1 + cos) / 2 ramené au cosinus) au lieu d'un calcul d'embeddings par souvenir.
+- Reste à faire avec VM : essai réel ; vérifier qu'une configuration déjà enregistrée en base ne garde pas l'injection
+  d'origine (configuration persistante) ; le relier aux modèles Hibou et Hibou · Code.
 
 **#75 Recherche approfondie** — `amorces/open-webui/recherche_approfondie.py` (bouton sous la réponse, comme l'export).
 - Découpage en 2 à 4 sous-questions par le modèle, recherche de chacune dans les bases de connaissances lisibles par la
-  personne (documentation, Hibou · Matériel) et dans la forge (outil rechercher_code, droits de la personne), 12 extraits
+  personne (documentation, Hibou · Matériel ; droits vérifiés par `check_access_by_user_id`) et dans la forge (outil
+  rechercher_code, avec sa clé de service lue dans ses réglages), 12 extraits
   numérotés au plus, rapport rédigé à partir des seuls extraits, renvois sans source retirés, liste des sources. Export par
   les boutons existants (PDF, Word…). Reste à faire avec VM : installation, essai sur la base Exemplia et le dépôt materiel.
 

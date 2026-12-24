@@ -75,7 +75,7 @@ class Action:
     async def action(self, body: dict, __user__=None, __request__=None, __event_emitter__=None, __id__=None, **_):
         from open_webui.models.users import Users
         from open_webui.utils.chat import generate_chat_completion
-        user = Users.get_user_by_id(__user__["id"])
+        user = await Users.get_user_by_id(__user__["id"])   # API d'Open WebUI 0.13 : asynchrone
         msgs = [m for m in body.get("messages") or [] if m.get("role") == "user"]
         if not msgs:
             return
@@ -99,9 +99,10 @@ class Action:
             try:
                 from open_webui.retrieval.utils import query_collection
                 from open_webui.models.knowledge import Knowledges
-                bases = [b for b in Knowledges.get_knowledge_bases_by_user_id(user.id, "read")]
-                r = await query_collection(collection_names=[b.id for b in bases], queries=[q],
-                                           embedding_function=__request__.app.state.EMBEDDING_FUNCTION, k=4)
+                bases = [b for b in await Knowledges.get_knowledge_bases()
+                         if await Knowledges.check_access_by_user_id(b.id, user.id, "read")]   # droits de la personne
+                r = await query_collection(__request__, collection_names=[b.id for b in bases], queries=[q],
+                                           embedding_function=__request__.app.state.EMBEDDING_FUNCTION, k=4, user=user) if bases else {}
                 noms = {b.id: b.name for b in bases}
                 for docs, metas in zip(r.get("documents", [[]]), r.get("metadatas", [[]])):
                     for d, m in zip(docs, metas):
@@ -110,11 +111,13 @@ class Action:
                 pass
             try:
                 from open_webui.models.tools import Tools as T
-                outil = T.get_tool_by_id("rechercher_code")
+                outil = await T.get_tool_by_id("rechercher_code")
                 if outil:
+                    import asyncio
                     from open_webui.utils.plugin import load_tool_module_by_id
-                    mod, _ = load_tool_module_by_id("rechercher_code")
-                    res = mod.rechercher_code_et_tickets(q)
+                    inst, _, _ = await load_tool_module_by_id("rechercher_code")
+                    inst.valves = inst.Valves(**(await T.get_tool_valves_by_id("rechercher_code") or {}))   # clé du service
+                    res = await asyncio.to_thread(inst.rechercher_code_et_tickets, q)
                     if res and "aucun" not in res.lower()[:40]:
                         extraits.append(("Forge : code et tickets", res))
             except Exception:   # noqa: BLE001

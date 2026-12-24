@@ -7858,6 +7858,8 @@ ENABLE_INITIAL_ADMIN_SIGNUP=true
 ENABLE_API_KEY=true
 ENABLE_API_KEYS=true
 ENABLE_MEMORIES=true
+ENABLE_MEMORY_SYSTEM_CONTEXT=false
+ENABLE_MEMORY_BACKGROUND_REVIEW=false
 DEFAULT_MODELS=hibou
 DEFAULT_PROMPT_SUGGESTIONS=$(jq -c . <<'JSON'
 [{"title":["Résumer","un texte"],"content":"Résume le texte suivant en cinq phrases courtes :\n\n"},

@@ -3134,3 +3134,16 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   personne de l’annuaire, minuterie de nuit.
 - Limite : le journal d’audit, les commits et les sauvegardes gardent l’identifiant ; une table ajoutée par une prochaine version du chat est
   signalée à l’écran, pas effacée.
+
+## Lot 2 — chat (après la 0.25.0)
+
+### N594 — Tâches planifiées : les automatisations d’Open WebUI
+
+- Constat : la 0.26.0 écrivait son propre planificateur (`amorces/taches/taches.py`, minuterie chaque minute, commande `hibou taches`, deux actions
+  de la page d’administration). Open WebUI a le même depuis la 0.13 : horaires, historique, arrêt, exécution avec les droits de la personne.
+- Diff : seule la livraison reste à Hibou. `amorces/open-webui/livrer_tache.py`, fonction d’événement, lit la fin du nom de l’automatisation et envoie la
+  réponse à ntfy ou en ticket. Jeton de `hibou-redac` limité aux tickets, gardé dans `taches.env` ; l’ancien était celui de l’administrateur.
+- Corrigé au passage : un échec n’était noté que dans un journal, il est maintenant notifié ; une réponse de plus de 4 096 octets devenait une pièce
+  jointe dans ntfy, elle est coupée avant avec un lien vers la conversation.
+- Test : vraies automatisations lancées sur Open WebUI 0.13.5 et 0.14.3 (l’appel d’une demande à un faux modèle), vrais ntfy et Forgejo 17 : sans
+  crochets rien ne part ; notification ; ticket ; dépôt absent et modèle absent signalés. Autotest : lecture du nom, coupe, refus, échec.

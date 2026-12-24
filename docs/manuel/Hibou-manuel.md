@@ -639,6 +639,23 @@ Une longue conversation n’est jamais coupée : quand elle dépasse 70 % du con
 et les quatre derniers messages restent tels quels. Le bouton « Compression du contexte » de la barre de saisie arrête ce
 résumé pour la conversation en cours ; le réglage personnel « Ne jamais compresser mes conversations » l’arrête toujours.
 
+## Tâches planifiées
+
+Le chat sait poser une demande à Hibou à heure fixe : clique ton nom en bas à gauche, **Automatisations**, puis donne une
+demande, un modèle (« Hibou ») et un horaire. La réponse arrive dans une conversation. Pour la recevoir ailleurs, termine le **nom** de
+l’automatisation par l’un de ces mots entre crochets :
+
+| Nom | La réponse arrive |
+| --- | --- |
+| `Bilan du lundi` | dans le chat |
+| `Bilan du lundi [notification]` | aussi en notification, sujet des administrateurs |
+| `Bilan du lundi [ticket hibou/suivi]` | aussi en ticket dans ce dépôt, au nom de `hibou-redac` |
+
+Une tâche ainsi nommée qui échoue, ou dont le ticket est refusé, le dit par notification. Une tâche travaille avec les droits de
+la personne qui l’a créée. Seul l’administrateur du chat peut en créer ; pour ouvrir la fonction à d’autres, coche « Automatisations » dans les
+permissions d’un groupe (Administration, Utilisateurs, Groupes). Ces personnes pourront alors envoyer une notification aux
+administrateurs et écrire un ticket dans tous les dépôts de l’équipe Hibou.
+
 ## Sur téléphone
 
 Le chat s’adapte aux petits écrans : la barre latérale se replie et la zone de saisie reste en bas.

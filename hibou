@@ -11850,6 +11850,21 @@ amorcer_open_webui() {  # bundle jeton_redac
   etat=$(curl -fsS "${h[@]}" "$u/functions/id/disponibilite_serveurs")
   [[ "$(jq -r .is_active <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/disponibilite_serveurs/toggle" >/dev/null || return 1
   [[ "$(jq -r .is_global <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/disponibilite_serveurs/toggle/global" >/dev/null || return 1
+  # Tâches planifiées (N594) : automatisations d’Open WebUI, livrées en notification ou en ticket selon la fin de leur nom.
+  local jt=""; [[ ! -f /srv/hibou/taches.env ]] || jt=$(sed -n 's/^JETON=//p' /srv/hibou/taches.env)
+  if [[ -z "$jt" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $jt" http://127.0.0.1:3000/api/v1/user; then
+    jt=$(jeton_neuf hibou-redac taches '["read:user","write:issue"]') || { jt=""; note "Tâches planifiées : Forgejo refuse le jeton, l’envoi en ticket échouera (relance « hibou mettre-a-jour forge »)."; }
+    ( umask 077; printf 'JETON=%s\n' "$jt" > /srv/hibou/taches.env )
+  fi
+  fn=$(jq -n --rawfile c "$1/amorces/open-webui/livrer_tache.py" \
+    '{id:"livrer_tache",name:"Livraison des tâches planifiées",content:$c,meta:{description:"Résultat d’une automatisation envoyé en notification ou en ticket, selon la fin de son nom."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/livrer_tache/update" -d "$fn" >/dev/null || return 1
+  jq -nc --arg n "$(! composant notifications || echo http://ntfy)" --arg j "$jt" --arg c "https://chat.$DOMAINE" \
+    '{ntfy_url:$n,sujet:"hibou",forgejo_url:"http://forgejo:3000",jeton:$j,chat_url:$c}' \
+    | curl -fsS "${h[@]}" "$u/functions/id/livrer_tache/valves/update" -d @- >/dev/null || return 1
+  etat=$(curl -fsS "${h[@]}" "$u/functions/id/livrer_tache")
+  [[ "$(jq -r .is_active <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/livrer_tache/toggle" >/dev/null || return 1
   if [[ -n "$2" ]]; then   # installation : jeton de hibou-redac (en mise à jour, les valves déjà en place sont gardées)
   jq -nc --arg f "https://forge.$DOMAINE" --arg j "$2" '{forgejo_url:$f,depot:"hibou/hibou-docs",jeton:$j}' \
     | curl -fsS "${h[@]}" "$u/tools/id/publier_forgejo/valves/update" -d @- >/dev/null || return 1
@@ -13202,6 +13217,33 @@ assert lancer("annoncer", "Demain") == "POSEE" and len(etat) == 2 and etat[1]["c
 assert lancer("retirer") == "RETIREE" and [b["id"] for b in etat] == ["admin"] and lancer("retirer") == "AUCUNE"
 print("maintenance : autotest réussi")
 PY
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/livrer_tache.py" <<'PY' || erreur "Tâches planifiées : livraison mal lue ou mal envoyée."
+import asyncio, importlib.util, sys, types
+p = types.ModuleType("pydantic"); p.BaseModel = type("BaseModel", (), {}); p.Field = lambda d=None, **k: d
+sys.modules.update(aiohttp=types.ModuleType("aiohttp"), pydantic=p)
+s = importlib.util.spec_from_file_location("l", sys.argv[1]); l = importlib.util.module_from_spec(s); s.loader.exec_module(l)
+assert l.destination("Veille [notification]") == ("notification", None) and l.destination("Bilan [ Ticket  hibou/suivi ] ") == ("ticket", "hibou/suivi")
+assert not any(l.destination(n) for n in ("Veille", "[notification] veille", "x [ticket ../y]", "x [ticket a/b/c]", None))
+assert l.couper("é" * 10, 7) == "ééé…" and l.couper("abc", 3) == "abc"
+chat = types.SimpleNamespace(chat={"history": {"currentId": "2", "messages": {"2": {"content": "<details>réflexion</details>\nRéponse"}}}})
+class Chats:
+    async def get_chat_by_id(i): return chat
+sys.modules["open_webui.models.chats"] = types.SimpleNamespace(Chats=Chats)
+sys.modules.update({"open_webui": types.ModuleType("o"), "open_webui.models": types.ModuleType("m")})
+f, envois = l.Event(), []
+f.valves.ntfy_url, f.valves.forgejo_url, refus = "http://n", "http://f", []
+async def envoyer(url, corps, entetes=None):
+    if url in refus: raise RuntimeError("code 404")
+    envois.append((url, corps.get("message") or corps["body"]))
+f.envoyer = envoyer
+def tourne(nom, e="automation.run_completed", **d): envois.clear(); asyncio.run(f.event({"event": e, "data": {"name": nom, "chat_id": "c", **d}})); return list(envois)
+T = "http://f/api/v1/repos/a/b/issues"
+assert tourne("x") == [] and tourne("x [notification]", "chat.created") == []
+assert tourne("x [notification]") == [("http://n", "Réponse")] and tourne("x [ticket a/b]") == [(T, "Réponse")]
+refus.append(T); assert tourne("x [ticket a/b]")[0][1].startswith("Ticket non créé dans a/b (code 404)")
+assert tourne("x [ticket a/b]", "automation.run_failed", error="panne") == [("http://n", "La tâche a échoué : panne")]
+print("tâches planifiées : autotest réussi")
+PY
   python3 -I - "$ICI_HIBOU/amorces/open-webui/effacer.py" <<'PY' || erreur "Données d’une personne : tri faux entre ce qui s’efface et ce qui reste."
 import datetime, importlib.util, sqlite3, sys
 s = importlib.util.spec_from_file_location("e", sys.argv[1]); e = importlib.util.module_from_spec(s); s.loader.exec_module(e)
@@ -13833,6 +13875,7 @@ comptes_effacer() {  # bundle identifiant [courriel] — appelé par « hibou co
   [[ "$nom" =~ $IDENTIFIANT_EFFACABLE ]] || erreur "Identifiant refusé : $nom."
   [[ -z "$mail" || "$mail" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || erreur "Adresse refusée : $mail."
   [[ "${nom,,}" != "${HIBOU_ADMIN_NOM,,}" ]] || erreur "$nom est l’administrateur de Hibou : son compte ne s’efface pas."
+  [[ " ${HIBOU_ADMINISTRATEURS[*]-} " != *" $nom "* ]] || erreur "$nom a le rôle administrateur." "Retire-le d’abord : hibou comptes administrateur $nom non"
   [[ "$(index_de "$nom")" == -1 ]] || erreur "$nom est encore dans la liste des personnes." "D’abord : hibou comptes retirer $nom"
   local rs=(rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts")
   "${rs[@]}" "$b/hibou" "$b/config.env" "hibou@$f:hibou-bundle/" && "${rs[@]}" --mkpath "$b/amorces/open-webui/effacer.py" "hibou@$f:hibou-bundle/amorces/open-webui/" \

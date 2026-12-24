@@ -12705,10 +12705,12 @@ PY
     grep -q 'N181 : OpenCode lit la sortie en UTF-8' "$0" || erreur "Poste Windows : réponses de /remote illisibles (accents, guillemets) (N181)."
     (( $(grep -c 'New session - ' "$0") >= 2 )) || erreur "Poste : /remote copier hors de hibou-code copie la session vide qu’il vient d’ouvrir (N182)."
     grep -q 'conversation non copiee, elle reste sur ce poste' "$0" && grep -q 'conversation non copiée, elle reste sur ce poste' "$0" || erreur "Poste : /remote copier muet quand Hibou est injoignable (N183)."
+    declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' || erreur "Comptes : après un retrait ou une nouvelle clé, la suite vise la dernière personne listée (N184)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     # Personne retirée : sessions coupées en 10 minutes au plus, partout.
     grep -q '^      OAUTH2_PROXY_COOKIE_REFRESH: 5m$' "$0" || erreur "Retrait : la connexion unique doit relire les équipes toutes les 5 minutes."
     grep -q '^sortis || true$' "$0" && grep -q 'hibou-acces couper "$u"' "$0" && grep -q 'hibou-acces rendre "$u"' "$0" && grep -q "DELETE FROM oauth2_grant WHERE user_id" "$0" && grep -q 'admin reset-admin-password "$MDP"' "$0" && grep -q 'connexion bloquée et accès coupés sur forge, sans attendre la suite' "$0" \
+      && declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' && declare -f comptes | grep -q 'nom="${HIBOU_RETIRES\[-1\]}"' \
       || erreur "Retrait : chat et Grafana doivent être coupés à la sortie et rendus au retour."
     grep -q 'docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer"' "$0" || erreur "Retrait : connexions temps réel du chat à couper."
     grep -q 'dernier administrateur (Owners)' "$0" || erreur "Retrait : Owners quitté, sauf le dernier administrateur."
@@ -13962,7 +13964,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()
   local action="${1:-}" nom mail mdp eq k i trouve=-1 rang
   lister() {
-    local n=1 u
+    local n=1 u nom mail mdp eq k   # N184 : variables locales, sinon « nom » désigne ensuite la dernière personne listée
     dire "Personnes, dans l’ordre de priorité (1 passe devant) :"
     for u in "${HIBOU_UTILISATEURS[@]}"; do IFS='|' read -r nom mail mdp eq k <<< "$u"; printf '    %s%2d%s  %-20s %-28s %s\n' "$AMBRE" "$n" "$FIN" "$nom" "$mail" "$eq"; n=$((n + 1)); done
     (( ${#HIBOU_RETIRES[@]} == 0 )) || note "Retirés (connexion bloquée) : ${HIBOU_RETIRES[*]}"
@@ -14051,6 +14053,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   # Retrait : connexion bloquée et accès coupés sur forge tout de suite (l’application complète prend plusieurs minutes),
   # puis clés personnelles coupées sur doc et dev, puis forge.
   if [[ "$action" == retirer ]]; then
+    nom="${HIBOU_RETIRES[-1]}"   # N184 : la personne retirée, quoi qu’ait fait lister
     ssh_vm "$HIBOU_IP_FORGE" "sudo python3 -c 'import sqlite3, sys; c = sqlite3.connect(\"/srv/forgejo/data/gitea/gitea.db\", timeout=30); c.execute(\"UPDATE user SET prohibit_login = 1 WHERE lower_name = ?\", (sys.argv[1],)); c.commit()' $nom && sudo /usr/local/lib/hibou/hibou-acces couper $nom" >/dev/null 2>&1 \
       && fait "$nom : connexion bloquée et accès coupés sur forge, sans attendre la suite." \
       || note "Coupure immédiate impossible (forge injoignable) : elle se fera avec la mise à jour de forge."

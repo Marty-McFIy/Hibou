@@ -2655,6 +2655,27 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
 - Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.
 
+### N166 — Nouvelle personne de l’équipe dev sans dépôt poste-opencode jusqu’à la mise à jour suivante
+
+- Constat : une personne ajoutée à l’équipe dev (annuaire ou Forgejo) a son espace OpenCode en 5 minutes, mais l’installation du poste échoue : « Depot poste-opencode inaccessible (404) ».
+- Cause : le dépôt n’était créé que par `mettre-a-jour forge` ; la synchronisation des comptes ne s’en occupait pas. Un compte « essai-… » n’a jamais d’espace, sans que rien ne le dise.
+- Correction : la synchronisation des comptes lance `hibou postes-depots` (jeton dédié posé à la mise à jour) : dépôt créé avec l’espace, refait s’il manque, retiré quand la personne quitte l’équipe dev. L’installateur explique un dépôt pas encore prêt. `hibou comptes` et la page d’administration signalent les comptes « essai-… ».
+- Contournement : relancer `mettre-a-jour forge`.
+- Preuve : à venir (essai réel au banc).
+
+### N167 — Certificat : Windows montre une autre empreinte que celle affichée
+
+- Constat : à l’installation du poste, Windows demande de confirmer un certificat « Caddy Local Authority » avec son empreinte SHA-1, alors que l’installateur et la page d’accueil n’affichent que la SHA-256 : rien à comparer.
+- Correction : l’installateur et la page d’accueil affichent aussi le nom et l’empreinte SHA-1 montrés par Windows, avec la consigne ; la vérification SHA-256 automatique reste.
+- Preuve : à venir (essai réel sous Windows 11).
+
+### N165 — Essai « Attente annoncée » en échec alors que la file fonctionne
+
+- Constat : l’essai complet signale par intermittence « aucune annonce alors que le modèle était occupé » (troisième fois depuis le 15/12).
+- Cause : le test, pas la fonction. Depuis le renfort (0.22.0), la demande longue part sur le serveur dev quand il est libre : doc reste libre et la courte n’a rien à attendre (journal du service de priorité : « demande servie par le serveur dev (libre) »). S’y ajoutait un délai fixe de 3 s, parfois plus court que la recherche dans les bases et la préparation des outils.
+- Correction : deux demandes longues (l’une sur dev ou en file, l’autre tient doc), chacune attendue jusqu’à son premier morceau de réponse, puis la courte ; un essai où rien n’a attendu reste un succès.
+- Preuve : PREUVE_A_VENIR
+
 ### N261 — Installation arrêtée sans message quand « État des services » n’est pas choisi
 
 - Constat : l’installation de forge s’arrête à « Applications de connexion », sans erreur affichée, si le composant `etat` est absent.

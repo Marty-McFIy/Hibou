@@ -4,6 +4,7 @@ Toutes les versions, de la plus récente à la plus ancienne. Le détail de chac
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
 ## 0.25.0 — à paraître
+- **Poste Windows** : /remote marche aussi quand le dossier de la personne contient un espace (N178).
 - **Chat** : la première connexion par Forgejo passe du premier coup, même après la documentation ou Grafana (N177).
 - **Comptes** : une personne ajoutée ou revenue n’est plus sortie de ses équipes par la synchronisation de l’annuaire (N176).
 - **Forgejo 17.0.5** : corrige CVE-2026-159194 (N175).

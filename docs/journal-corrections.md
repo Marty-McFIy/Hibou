@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N178 — Poste Windows : /remote refusé quand le dossier de la personne contient un espace
+
+- Constat (essai réel, Windows 11, compte « Élodie Essai ») : installation et hibou-code passent ; /remote répond « Hibou injoignable en SSH (No ED25519 host key is known…) » alors que la clé d’hôte est bien enregistrée.
+- Cause : ssh coupe la valeur de l’option UserKnownHostsFile à l’espace ; le chemin « C:\Users\Élodie Essai\… » devenait « Essai\… », fichier introuvable.
+- Correction : le tunnel lance ssh depuis le dossier du poste, avec des chemins relatifs pour la clé et les clés d’hôte ; contrôle dans l’autotest.
+- Preuve : même poste, même compte : « Pilotage ouvert », poste inscrit sur la forge.
+
 ### N177 — Première connexion au chat refusée après l’écran « Autoriser »
 
 - Constat (essai réel) : la première connexion d’une personne au chat, après l’écran « Autoriser l’application » de Forgejo, finit sur « Sign-in with your identity provider failed » ; le deuxième essai passe.

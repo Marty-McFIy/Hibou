@@ -9710,10 +9710,12 @@ function Tunnel {  # boucle de connexion (fenetre cachee) : reconnexion seule ap
     for ($p = $a; $p -le $z; $p++) {
       # N173 : terminal de hibou-code ferme d'un coup (croix, fin de session) : son bloc finally ne tourne pas. Le tunnel
       # surveille hibou-code et arrete alors le tunnel et le serveur OpenCode du poste, au lieu de rester inscrit.
-      $sa = @('-n', '-T', '-i', "`"$(Join-Path $d 'cle')`"", '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', "`"UserKnownHostsFile=$(Join-Path $d 'known_hosts')`"",
+      # N178 : chemins relatifs (ssh lancé depuis $d) : ssh coupe la valeur de UserKnownHostsFile à l'espace, et le dossier
+      # de la personne peut en contenir un (« C:\Users\Prénom Nom »).
+      $sa = @('-n', '-T', '-i', 'cle', '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'UserKnownHostsFile=known_hosts',
         '-o', 'StrictHostKeyChecking=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-o', 'ConnectTimeout=15',
         '-R', "127.0.0.1:${p}:127.0.0.1:$lport", "hibou-poste@$hote", "`"inscrire $p $($env:OPENCODE_SERVER_PASSWORD) $nomp $b64`"")
-      $s = Start-Process ssh.exe -ArgumentList $sa -WindowStyle Hidden -PassThru -RedirectStandardError $err -RedirectStandardOutput "$err.out"
+      $s = Start-Process ssh.exe -ArgumentList $sa -WorkingDirectory $d -WindowStyle Hidden -PassThru -RedirectStandardError $err -RedirectStandardOutput "$err.out"
       while (-not $s.HasExited) {
         if ($env:HIBOU_CODE_PID -and -not (Get-Process -Id ([int]$env:HIBOU_CODE_PID) -ErrorAction SilentlyContinue)) {
           Stop-Process $s -Force -ErrorAction SilentlyContinue
@@ -12645,6 +12647,7 @@ PY
       || erreur "Comptes : liste du bundle écrite après les équipes, l’annuaire peut sortir une personne ajoutée (N176)."
     (( $(grep -c "^\$ProgressPreference = 'SilentlyContinue'" "$0") >= 3 )) || erreur "Installateurs Windows : barre de progression lente de PowerShell 5.1 (N172)."
     grep -q 'une seule inscription par poste et par dossier' "$0" || erreur "Poste inscrit deux fois après une coupure du réseau (N172)."
+    grep -q "UserKnownHostsFile=known_hosts'," "$0" && grep -q 'ArgumentList $sa -WorkingDirectory $d' "$0" || erreur "Poste Windows : dossier avec espace, clé d’hôte introuvable pour /remote (N178)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     # Personne retirée : sessions coupées en 10 minutes au plus, partout.
     grep -q '^      OAUTH2_PROXY_COOKIE_REFRESH: 5m$' "$0" || erreur "Retrait : la connexion unique doit relire les équipes toutes les 5 minutes."

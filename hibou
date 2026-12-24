@@ -11937,20 +11937,6 @@ amorcer_open_webui() {  # bundle jeton_redac
   # Sans serveur doc, pas d’embeddings : ni bases de connaissances, ni modèles de rédaction ; le chat sert le modèle de dev.
   local base="${principal_doc:-aucun}"
   if deploie doc; then
-  # Base de connaissances avec les templates de hibou-docs.
-  local kb f fid
-  kb=$(curl -fsS "${h[@]}" "$u/knowledge/" | jq -c '(.items? // .)[] | select(.name=="Hibou · Templates")' | head -1)
-  [[ -n "$kb" ]] || kb=$(curl -fsS "${h[@]}" "$u/knowledge/create" -d '{"name":"Hibou · Templates","description":"Templates de hibou-docs"}')
-  curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kb")/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
-  # Remplie tant qu’elle est vide : à la première installation de forge, les embeddings (VM doc) n’existent pas encore.
-  # GET /knowledge/{id} ne liste plus ses fichiers : on compte par /files (champ total).
-  if [[ "$(curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kb")/files" | jq '.total // 0')" == 0 ]]; then
-    for f in "$1"/amorces/hibou-docs/templates/*.md; do
-      fid=$(curl -fsS -H "Authorization: Bearer $jeton" -F "file=@$f" "$u/files/?process_in_background=false" | jq -r .id)   # texte extrait avant l’ajout à la base
-      curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kb")/file/add" -d "{\"file_id\":\"$fid\"}" >/dev/null 2>&1 \
-        || { note "Base « Hibou · Templates » vide : les embeddings de doc ne répondent pas. Après « installer doc », relance « hibou mettre-a-jour forge »."; break; }
-    done
-  fi
   profil doc "$HIBOU_PROFIL_DOC"
   # Base « Hibou · Documentation » : alimentée par le runner à chaque fusion dans hibou-docs.
   local kbdoc cle_owui
@@ -12017,10 +12003,7 @@ amorcer_open_webui() {  # bundle jeton_redac
     params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses."},
     is_active:true}' | modele_owui || return 1
 
-  # Modèles Hibou rattachés au modèle principal réellement installé sur doc.
   profil doc "$HIBOU_PROFIL_DOC"; base="$PRINCIPAL"
-  jq -c --arg b "$base" --argjson kb "$kb" '.[] | .base_model_id = $b | .meta.knowledge = [$kb + {type: "collection"}]' \
-    "$1/amorces/open-webui/modeles-hibou.json" | while read -r m; do modele_owui <<< "$m" || exit 1; done || return 1
   # Import d’un document existant (Word, PDF…) : le texte extrait par Open WebUI est repris dans le gabarit Hibou le plus proche.
   local gabarits="" g
   for g in "$1"/amorces/hibou-docs/templates/*.md; do
@@ -12157,11 +12140,16 @@ $(hors_ligne_consigne)"
   else
     # Serveur doc retiré au menu : ses modèles (rédaction, documentation, sécurité, import) quittent le sélecteur.
     local m
-    for m in hibou hibou-documentation hibou-securite hibou-import hibou-icones $(jq -r '.[].id' "$1/amorces/open-webui/modeles-hibou.json"); do
+    for m in hibou hibou-documentation hibou-securite hibou-import hibou-icones; do
       curl -fsS "${h[@]}" "$u/models/model?id=$m" >/dev/null 2>&1 || continue
       jq -nc --arg i "$m" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:false}' | modele_owui || return 1
     done
   fi
+  # Un modèle par type de document, masqués depuis la 0.11.0 : retirés (N592), « Hibou » joint le gabarit lui-même (gabarit_auto).
+  for m in hibou-procedure hibou-fiche-technique hibou-guide-utilisateur hibou-architecture hibou-decision; do
+    curl -fsS "${h[@]}" "$u/models/model?id=$m" >/dev/null 2>&1 || continue
+    curl -fsS "${h[@]}" "$u/models/model/delete" -d "{\"id\":\"$m\"}" >/dev/null || return 1
+  done
   # Modèles techniques masqués du sélecteur : embeddings et autocomplétion ne servent pas au chat.
   for m in qwen3-embedding qwen3-reranker fim; do
     jq -nc --arg i "$m" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:false}' | modele_owui || return 1
@@ -13609,7 +13597,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
   if deploie doc && ! curl -fsS -m 5 "http://$HIBOU_IP_DOC:8080/health" >/dev/null 2>&1; then
     echo "Serveur doc injoignable : chat, réponses sourcées et export non essayés."; sans_doc=--sans-doc
   elif deploie doc; then
-    attendus="hibou,hibou-documentation,hibou-procedure,hibou-fiche-technique,hibou-guide-utilisateur,hibou-architecture,hibou-decision,hibou-import"
+    attendus="hibou,hibou-documentation,hibou-import"
     [[ -f "$b/securite/INDEX.tsv" ]] && attendus+=",hibou-securite"
   else sans_doc=--sans-doc; fi
   deploie dev || sans_doc+=" --sans-relecture"

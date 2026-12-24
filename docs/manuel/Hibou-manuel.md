@@ -468,8 +468,7 @@ te faut presque toujours.
 
 ![Le sélecteur du chat : Hibou et Hibou · Code](../captures/0.23.0/chat-modeles.png)
 
-Les modèles spécialisés des versions 0.9 (un par type de document, « Documentation interne », « Sécurité », « Import d’un
-document ») restent installés mais masqués : un administrateur peut les rendre visibles dans l’espace de travail d’Open WebUI.
+Trois modèles spécialisés (« Documentation interne », « Sécurité », « Import d’un document ») restent installés mais masqués : un administrateur peut les rendre visibles dans l’espace de travail d’Open WebUI.
 
 Titres, étiquettes et suggestions de suite sont produits par le modèle de doc, rapide, même dans une conversation
 avec un modèle de dev. L’interface tutoie, comme le reste de Hibou.

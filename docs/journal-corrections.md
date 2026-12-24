@@ -3107,3 +3107,11 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   relancer Uptime Kuma à part dans `/root/hibou-uptime-kuma.txt` (lisible par root), un avis à l’écran et dans ntfy.
 - Test : vrai Uptime Kuma 2 avec une surveillance, arrêté puis retiré : liste juste, base inchangée, rien au second passage. Autotest : jamais configuré,
   configuré sans surveillance, deux surveillances. Au banc : mise à jour d’une forge qui a le composant.
+
+### N592 — Cinq modèles de rédaction masqués retirés
+
+- Constat : un modèle par type de document (`hibou-procedure`, `hibou-fiche-technique`, `hibou-guide-utilisateur`, `hibou-architecture`, `hibou-decision`),
+  masqués depuis la 0.11.0 ; le gabarit est joint d’office par « Hibou » (`gabarit_auto`).
+- Diff : `modeles-hibou.json` n’est plus généré ; la mise à jour supprime les cinq fiches. La base « Hibou · Templates », lue par eux seuls, n’est plus
+  créée ; celle d’une installation existante reste (une personne a pu s’en servir) et peut être supprimée dans Open WebUI.
+- Test : sur Open WebUI 0.13.5 et 0.14.3, une fiche présente est supprimée, une fiche absente est passée sans erreur. Texte de `gabarits.py` inchangé.

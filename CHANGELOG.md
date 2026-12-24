@@ -6,6 +6,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 ## Après la 0.25.0 — numéro donné à la publication
 - **Alerte quand un service s’arrête** : le chat, la forge, l’agent de chaque personne et la documentation sont appelés chaque minute depuis forge ; sans réponse pendant 5 minutes, les administrateurs sont prévenus dans ntfy. Frise « Services de forge » dans Grafana (N590).
 - **Uptime Kuma retiré** : installé sans aucune surveillance, il est remplacé par cette alerte. Un site qui y avait saisi les siennes garde ses données et reçoit leur liste, avec la commande pour le relancer à part (N591).
+- **Cinq modèles de rédaction masqués retirés** : « Hibou » joint déjà le gabarit lui-même. Une conversation ouverte avec l’un d’eux se poursuit en choisissant « Hibou » (N592).
 
 ## 0.25.0 — à paraître
 - **Poste Windows** : fermer le terminal de hibou-code d’un coup arrête aussi le pilotage depuis la page web (N173).

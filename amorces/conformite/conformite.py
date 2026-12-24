@@ -85,9 +85,9 @@ def releves():
     p["pages"] = ("na", "Inventaire vivant pas encore passé") if not v else \
         ("ok" if v[0][1] == 0 else "attention", f"Documentation : {int(v[0][1])} page(s) à revoir (ticket « Pages à revoir »)")
     v = prom("sum(hibou_avis)")
-    p["qualite"] = ("ok", f"Qualité des réponses suivie : {int(v[0][1]) if v else 0} avis sur 30 jours")
-    regles = prom('count(ALERTS{alertstate="firing"})') or []
-    p["alertes"] = ("ok", "Alertes Prometheus vers les administrateurs (ntfy) : "
+    p["qualite"] = ("na", "Avis non relevés (Prometheus ne répond pas)") if v is None else ("ok", f"Qualité des réponses suivie : {int(v[0][1]) if v else 0} avis sur 30 jours")
+    regles = prom('count(ALERTS{alertstate="firing"})')
+    p["alertes"] = ("na", "Alertes non relevées (Prometheus ne répond pas)") if regles is None else ("ok", "Alertes Prometheus vers les administrateurs (ntfy) : "
                     + (f"{int(regles[0][1])} alerte(s) active(s) en ce moment" if regles else "aucune alerte active"))
     # Autorité de certification interne : TLS sur tous les sites.
     try:
@@ -104,10 +104,11 @@ def releves():
         p["comptes"] = ("ok", f"{n} comptes nominatifs actifs dont {adm or 0} administrateur(s), {ad or 0} venant de l'annuaire")
     else:
         p["comptes"] = ("na", "Comptes Forgejo non lus")
-    deux = forgejo("SELECT (SELECT count(DISTINCT uid) FROM two_factor) + (SELECT count(DISTINCT user_id) FROM webauthn_credential)")
-    adm = (comptes or (0, 0, 0))[1] or 0
+    # Un compte qui a le TOTP et une clé ne compte qu'une fois ; ce sont les administrateurs sans second facteur qui décident.
+    second = "(SELECT uid FROM two_factor UNION SELECT user_id FROM webauthn_credential)"
+    deux = forgejo(f"SELECT count(*), (SELECT count(*) FROM user WHERE type = 0 AND is_active = 1 AND is_admin = 1 AND id NOT IN {second}) FROM {second}")
     p["mfa"] = ("na", "Double authentification non relevée") if deux is None else \
-        ("ok" if adm and deux[0] >= adm else "attention", f"Double authentification (TOTP ou clé) : {deux[0]} compte(s) l'ont activée")
+        ("attention" if deux[1] else "ok", f"Double authentification (TOTP ou clé) : {deux[0]} compte(s) l'ont activée, {deux[1]} administrateur(s) sans")
     p["annuaire"] = ("ok", "Comptes et équipes suivent l'Active Directory toutes les 5 minutes (départ = accès coupé)") \
         if os.path.exists("/srv/hibou/annuaire.env") else ("attention", "Pas d'annuaire relié : comptes tenus à la main dans Hibou")
     try:

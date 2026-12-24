@@ -66,7 +66,9 @@
 <h3>Ou à la main, en trois étapes</h3>
 <ol class="hb-etapes">
   <li><h3>Télécharger</h3><p>La <a href="https://github.com/Marty-McFIy/Hibou/releases/latest">dernière version</a> : une archive, son empreinte et sa signature.</p></li>
-  <li><h3>Vérifier</h3><pre><code>sha256sum -c hibou-{{ page.meta.version }}.tar.gz.sha256</code></pre><p><a href="{{ 'signature/' | url }}">Vérifier la signature</a></p></li>
+  <li><h3>Vérifier</h3><pre><code>sha256sum -c hibou-{{ page.meta.version }}.tar.gz.sha256
+tar xzf hibou-{{ page.meta.version }}.tar.gz
+cd hibou-{{ page.meta.version }}</code></pre><p><a href="{{ 'signature/' | url }}">Vérifier la signature</a></p></li>
   <li><h3>Installer</h3><pre><code>sudo ./hibou en-ligne /var/lib/hibou/bundle</code></pre><p>Réseau isolé : <a href="{{ 'installation/' | url }}">guide d’installation</a>.</p></li>
 </ol>
 

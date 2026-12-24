@@ -4,7 +4,7 @@
 # différence (lecture de la configuration en cours), et rien n'est appliqué avant qu'une personne valide le matin.
 # Catalogue : les actions de base ci-dessous, plus celles relues et fusionnées dans hibou/hibou-nuit (dossier actions/,
 # un fichier JSON par action, proposé par Hibou en pull request quand une action manque).
-import json, re
+import re
 
 # Famille « ios » : syntaxe de configuration à la Cisco IOS (aussi Aruba-OS-CX, HPE ProCurve, Dell OS, la plupart des
 # commutateurs d'entrée de gamme). Les lignes passent entre « configure terminal » et « end ».
@@ -135,6 +135,11 @@ def preparer(cat, action, params, config):
     # N131 : pas de description avant → retour « no description » (et non « description - », qui en poserait une).
     retour = [" no description" if l == " description -" and valeurs.get("ancienne_description") == "-" else l for l in retour]
     present = {l.rstrip() for l in config.splitlines()}
+    attendu = remplir(d["attendu"], valeurs)
+    if action == "vlan-ajouter" and lignes[0] in present:
+        # VLAN déjà là : seul son nom change, le retour arrière remet l'ancien (« no vlan » couperait les ports qui l'utilisent).
+        ancien = re.search(rf"(?m)^{lignes[0]}\s*\n(?: .*\n)*? name (\S+)", config + "\n")
+        retour, attendu = [lignes[0], f" name {ancien.group(1)}" if ancien else " no name"], lignes
     diff = []
     if "interface" in params:
         bloc = bloc_interface(config, params["interface"])
@@ -152,7 +157,7 @@ def preparer(cat, action, params, config):
         diff += [("  " if l.rstrip() in present else "+ ") + l.rstrip() for l in lignes]
     rien = all(l.startswith("  ") for l in diff if not l.startswith("  (")) and not any(l.startswith(("+", "-")) for l in diff)
     return {"action": action, "libelle": d["libelle"], "params": params, "risque": d["risque"], "lignes": lignes, "retour": retour,
-            "attendu": remplir(d["attendu"], valeurs), "difference": "\n".join(diff), "sans_effet": rien}
+            "attendu": attendu, "difference": "\n".join(diff), "sans_effet": rien}
 
 
 def controle(proposition, config_apres):
@@ -187,6 +192,10 @@ assert "-  switchport access vlan 20" in _p["difference"] and not _p["sans_effet
 assert preparer(BASE, "port-activer", {"interface": "Gi1/0/5"}, _C)["sans_effet"]
 assert not preparer(BASE, "port-activer", {"interface": "Gi1/0/6"}, _C)["sans_effet"]
 assert preparer(BASE, "vlan-ajouter", {"vlan": "20", "nom": "bureaux"}, _C)["sans_effet"]
+_r = preparer(BASE, "vlan-ajouter", {"vlan": "20", "nom": "voix"}, _C)
+assert _r["retour"] == ["vlan 20", " name bureaux"] and not controle(_r, _C)
+assert preparer(BASE, "vlan-ajouter", {"vlan": "20", "nom": "voix"}, "vlan 20\n!\nvlan 30\n name x\n")["retour"] == ["vlan 20", " no name"]
+assert preparer(BASE, "vlan-ajouter", {"vlan": "40", "nom": "voix"}, _C)["retour"] == ["no vlan 40"]
 assert controle(_p, _C.replace("vlan 20\n!\ninterface Gi1/0/6", "vlan 30\n!\ninterface Gi1/0/6")) and not controle(_p, _C)
 assert all(valider_declaration(n, d) is None for n, d in BASE.items())
 assert valider_declaration("acl-x", {**BASE["vlan-ajouter"], "lignes": ["reload"]})

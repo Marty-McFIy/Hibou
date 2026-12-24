@@ -20,7 +20,7 @@ COMPOSANTS=${COMPOSANTS/,partage/}   # partage SMB : réglerait le Samba de la m
 
 # ─── Ce que les autres fonctions font autrement ici ─────────────────────────
 seul_garder() { eval "$1_base() $(declare -f "$1" | tail -n +2)"; }   # garde l’original sous <nom>_base
-for _f in profil config_priorite ecrire_config fichiers_comptes journaux_docker installer construire roles_ia signer_bundle; do seul_garder "$_f"; done; unset _f
+for _f in profil config_priorite ecrire_config fichiers_comptes journaux_docker installer construire roles_ia signer_bundle image_charte; do seul_garder "$_f"; done; unset _f
 
 sur_hote() { true; }
 clavier_vm() { :; }; pare_feu() { :; }; remote_installer() { :; }
@@ -64,6 +64,7 @@ enregistrer() {
 }
 signer_bundle() { signer_bundle_base "$@" >/dev/null; }   # même machine : aucune empreinte à noter ni à comparer
 construire() { local i; for i in $(awk 'toupper($1)=="FROM" {print $2}' "$CTX/Dockerfile"); do seul_noter images "$i"; done; construire_base "$@"; }
+image_charte() { image_charte_base "$@"; seul_noter images "hibou/$1:actuel"; }
 charger_images() {
   local n i; for n in $(images_du_role "$2"); do
     i=${IMAGES[$n]:-hibou/$n:actuel}

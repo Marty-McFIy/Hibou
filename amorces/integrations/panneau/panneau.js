@@ -1,0 +1,121 @@
+/* Panneau « Demander à Hibou ». hote.js fournit window.HOTE :
+   { type et vide (connus après pret()), pret(): Promise, suivre(f), ouvrir(url): Promise<fermer(), avec fermer.ferme>, inserer?(texte), remplacer?(texte) }
+   f reçoit { texte, origine, page?, note? } à chaque nouvelle sélection, ou pour la page entière (page).
+   Une action ouvre une nouvelle conversation ; une question écrite continue celle qui est à l'écran. */
+(() => {
+  const $ = (id) => document.getElementById(id), logo = document.querySelector(".hb-logo");
+  const montrer = (id, oui) => { $(id).hidden = !oui; };
+  let selection = { texte: "" }, suite = null, envoye = "", arret = null, suivante;
+
+  function erreur(t) { montrer("erreur", !!t); $("erreur-texte").textContent = t || ""; if (t) logo.dataset.etat = "erreur"; }
+
+  function choisir(s) {
+    if (arret) { suivante = s; return; }   // une réponse en cours garde sa sélection
+    selection = s && s.texte.trim() ? s : { texte: "" };
+    const t = selection.texte;
+    montrer("extrait", !!t); montrer("vide", !t && !$("fil").firstChild);
+    $("vide").textContent = (s && s.note) || HOTE.vide;
+    document.querySelectorAll("#actions [data-remplace]").forEach((b) => { b.hidden = !!selection.page; });   // une page ne se reformule pas
+    $("extrait-texte").textContent = t.trim().slice(0, 600);
+    $("origine").textContent = selection.origine || "Sélection";
+    montrer("coupe", t.length > HIBOU.limite);
+    $("coupe").textContent = `Texte très long : Hibou lira les ${HIBOU.limite.toLocaleString("fr-FR")} premiers caractères.`;
+  }
+
+  function occuper(oui) {
+    document.querySelectorAll("#actions button, #oublier, #neuve").forEach((b) => { b.disabled = oui; });
+    const b = $("envoyer"); b.type = oui ? "button" : "submit"; b.disabled = !oui && !$("saisie").value.trim();
+    b.setAttribute("aria-label", oui ? "Arrêter" : "Envoyer");
+    b.firstElementChild.className = `hb-icone hb-icone--${oui ? "arreter" : "envoyer"}`;
+  }
+
+  function neuve() { suite = null; envoye = ""; erreur(""); $("fil").replaceChildren(); montrer("neuve", false); choisir(selection); }
+
+  async function poser(libelle, demande, action) {
+    if (arret) return;
+    if (action) neuve();
+    const depuis = selection, joint = action || depuis.texte !== envoye ? depuis.texte : "";   // un texte déjà donné n'est pas renvoyé
+    const tour = $("tour").content.firstElementChild.cloneNode(true), q = (c) => tour.querySelector(c), contenu = q(".hb-reponse");
+    const bas = () => { const z = document.querySelector("main"); if (z.scrollHeight - z.scrollTop - z.clientHeight < 160) z.scrollTop = z.scrollHeight; };
+    arret = new AbortController(); erreur(""); occuper(true); montrer("vide", false); montrer("neuve", true);
+    q(".question").textContent = libelle; $("fil").append(tour); tour.scrollIntoView({ block: "nearest" }); logo.dataset.etat = "reflexion";
+    try {
+      const r = await Client.demander(Client.composer(demande, joint), suite, (t) => {
+        if (!t) return;
+        contenu.innerHTML = Client.rendu(t); q(".etat").textContent = "Hibou écrit…"; logo.dataset.etat = "ecriture"; bas();
+      }, arret.signal);
+      suite = r.suite; if (joint) envoye = joint;
+      contenu.innerHTML = Client.rendu(r.texte); q(".chat").href = r.lien;
+      q(".suites").hidden = false; q(".copier").hidden = !r.texte;
+      q(".inserer").hidden = !r.texte || !HOTE.inserer; q(".remplacer").hidden = !r.texte || !(action && action.remplace) || !HOTE.remplacer;
+      const texte = Client.enTexte(r.texte), faire = (quoi, mot) => async (ev) => {
+        const b = ev.currentTarget; erreur("");
+        try { await HOTE[quoi](texte, depuis); fait(b, mot); } catch (e) { erreur(e.message); }
+      };
+      q(".inserer").onclick = faire("inserer", "Inséré"); q(".remplacer").onclick = faire("remplacer", "Remplacé");
+      q(".copier").onclick = (ev) => copier(ev.currentTarget, texte);
+      if (!r.texte) contenu.textContent = r.arrete ? "Réponse arrêtée." : "Hibou n'a rien répondu. Reformule ta demande.";
+      $("annonce").textContent = r.arrete ? "Réponse arrêtée." : "Réponse prête."; logo.dataset.etat = "veille";
+    } catch (e) {
+      if (!contenu.textContent) tour.remove();
+      if (!action && !$("saisie").value) $("saisie").value = demande;   // la question n'est pas perdue
+      if (e.name === "AbortError") logo.dataset.etat = "veille"; else if (e.genre === "connexion") porte(e); else erreur(e.genre ? e.message : "Le panneau a rencontré une erreur. Ferme-le, puis rouvre-le.");
+      if (!e.genre && e.name !== "AbortError") console.error(e);
+    } finally {
+      q(".attente").remove(); arret = null; occuper(false); bas();
+      if (suivante !== undefined) { choisir(suivante); suivante = undefined; }
+    }
+  }
+
+  /* Porte d'entrée : pas connecté, chat jamais ouvert, ou Hibou muet. */
+  function porte(e) {
+    const lien = { connexion: Client.CONNEXION, chat: `${Client.CHAT}/` }[e.genre], b = $("porte-bouton");
+    montrer("porte", true); montrer("travail", false); montrer("invite", false); logo.dataset.etat = e.genre === "reseau" ? "endormi" : "veille";
+    $("porte-titre").textContent = { connexion: "Connexion", chat: "Une première fois dans le chat", reseau: "Hibou ne répond pas" }[e.genre] || "Accès impossible";
+    $("porte-texte").textContent = e.message;
+    b.textContent = { connexion: "Se connecter", chat: "Ouvrir le chat" }[e.genre] || "Réessayer";
+    b.onclick = async () => {
+      if (!lien) return entrer();
+      b.setAttribute("aria-busy", "true");
+      try {
+        const fermer = await HOTE.ouvrir(lien);
+        for (let i = 0; i < 150; i++) {   // cinq minutes pour se connecter
+          await new Promise((r) => setTimeout(r, 2000));
+          if (fermer.ferme) break;   // fenêtre refermée par la personne
+          if (await Client.connecter().then(() => true, () => false)) { fermer(); break; }
+        }
+      } catch { /* fenêtre refusée ou fermée : l'écran de connexion reste */ }
+      b.removeAttribute("aria-busy"); entrer();
+    };
+  }
+
+  async function entrer() {
+    try { await Client.connecter(); } catch (e) { return porte(e); }
+    montrer("porte", false); montrer("travail", true); montrer("invite", true); logo.dataset.etat = "veille";
+  }
+
+  function fait(b, mot) { const t = b.lastChild, avant = t.data; if (b.dataset.fait) return; b.dataset.fait = 1; t.data = mot; $("annonce").textContent = mot; setTimeout(() => { t.data = avant; delete b.dataset.fait; }, 2000); }
+  async function copier(b, t) {
+    try { await navigator.clipboard.writeText(t); } catch {   // panneau d'Office : presse-papiers moderne parfois refusé
+      const z = document.createElement("textarea"); z.value = t; document.body.append(z); z.select(); document.execCommand("copy"); z.remove();
+    }
+    fait(b, "Copié");
+  }
+  $("neuve").onclick = () => { neuve(); $("saisie").focus(); };
+  $("oublier").onclick = () => { choisir(null); $("saisie").focus(); };
+  $("saisie").oninput = () => { if (!arret) $("envoyer").disabled = !$("saisie").value.trim(); };
+  $("saisie").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!arret) $("invite").requestSubmit(); } };
+  $("envoyer").onclick = () => { if (arret) arret.abort(); };
+  $("invite").onsubmit = (e) => { e.preventDefault(); const q = $("saisie").value.trim(); if (!q || arret) return; $("saisie").value = ""; poser(q, q); };
+
+  HOTE.pret().then(() => {
+    for (const a of HIBOU.actions.filter((x) => x.ou.includes(HOTE.type))) {
+      const b = document.createElement("button"), i = document.createElement("span");
+      b.type = "button"; b.className = "hb-bouton hb-bouton--petit"; i.className = `hb-icone hb-icone--sm hb-icone--${a.icone}`; i.setAttribute("aria-hidden", "true");
+      b.append(i, a.libelle); b.onclick = () => poser(a.libelle, a.demande, a); if (a.remplace) b.dataset.remplace = 1; $("actions").append(b);
+    }
+    $("vide").textContent = HOTE.vide;
+    HOTE.suivre(choisir);
+    return entrer();
+  });
+})();

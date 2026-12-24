@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="TaskPaneApp">
+  <Id>@ID@</Id>
+  <Version>@VERSION@.0</Version>
+  <ProviderName>Hibou</ProviderName>
+  <DefaultLocale>fr-FR</DefaultLocale>
+  <DisplayName DefaultValue="Hibou"/>
+  <Description DefaultValue="Résumer, reformuler, répondre, expliquer une formule. Tes données restent chez toi."/>
+  <IconUrl DefaultValue="https://accueil.@DOMAINE@/integrations/bureautique/icones/32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://accueil.@DOMAINE@/integrations/bureautique/icones/128.png"/>
+  <SupportUrl DefaultValue="https://accueil.@DOMAINE@/integrations/"/>
+  <Hosts>
+    <Host Name="Document"/>
+    <Host Name="Workbook"/>
+  </Hosts>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://accueil.@DOMAINE@/integrations/bureautique/panneau.html"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Document">
+        <DesktopFormFactor>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="Hibou.GroupeWord">
+                <Label resid="Hibou.Nom"/>
+                <Icon><bt:Image size="16" resid="Hibou.16"/><bt:Image size="32" resid="Hibou.32"/><bt:Image size="80" resid="Hibou.80"/></Icon>
+                <Control xsi:type="Button" id="Hibou.BoutonWord">
+                  <Label resid="Hibou.Bouton"/>
+                  <Supertip><Title resid="Hibou.Bouton"/><Description resid="Hibou.Aide"/></Supertip>
+                  <Icon><bt:Image size="16" resid="Hibou.16"/><bt:Image size="32" resid="Hibou.32"/><bt:Image size="80" resid="Hibou.80"/></Icon>
+                  <Action xsi:type="ShowTaskpane"><TaskpaneId>Hibou</TaskpaneId><SourceLocation resid="Hibou.Panneau"/></Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+      <Host xsi:type="Workbook">
+        <DesktopFormFactor>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="Hibou.GroupeExcel">
+                <Label resid="Hibou.Nom"/>
+                <Icon><bt:Image size="16" resid="Hibou.16"/><bt:Image size="32" resid="Hibou.32"/><bt:Image size="80" resid="Hibou.80"/></Icon>
+                <Control xsi:type="Button" id="Hibou.BoutonExcel">
+                  <Label resid="Hibou.Bouton"/>
+                  <Supertip><Title resid="Hibou.Bouton"/><Description resid="Hibou.Aide"/></Supertip>
+                  <Icon><bt:Image size="16" resid="Hibou.16"/><bt:Image size="32" resid="Hibou.32"/><bt:Image size="80" resid="Hibou.80"/></Icon>
+                  <Action xsi:type="ShowTaskpane"><TaskpaneId>Hibou</TaskpaneId><SourceLocation resid="Hibou.Panneau"/></Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Hibou.16" DefaultValue="https://accueil.@DOMAINE@/integrations/bureautique/icones/16.png"/>
+        <bt:Image id="Hibou.32" DefaultValue="https://accueil.@DOMAINE@/integrations/bureautique/icones/32.png"/>
+        <bt:Image id="Hibou.80" DefaultValue="https://accueil.@DOMAINE@/integrations/bureautique/icones/80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Hibou.Panneau" DefaultValue="https://accueil.@DOMAINE@/integrations/bureautique/panneau.html"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="Hibou.Nom" DefaultValue="Hibou"/>
+        <bt:String id="Hibou.Bouton" DefaultValue="Demander à Hibou"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="Hibou.Aide" DefaultValue="Résumer, reformuler ou expliquer la sélection, avec les sources de la documentation."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

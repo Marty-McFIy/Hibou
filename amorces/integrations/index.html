@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hibou · Dans tes logiciels</title>
+<link rel="stylesheet" href="/charte.css">
+<style>
+main { max-width: 1088px; margin: 0 auto; padding: var(--espace-8) var(--espace-5); }
+section { min-width: 0; margin-top: var(--espace-8); }
+h1, h2 { margin: 0 0 var(--espace-3); }
+.colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 0 var(--espace-8); }
+.note { margin: var(--espace-3) 0; color: var(--texte-doux); font-size: 15px; }
+.hb-code { margin: var(--espace-3) 0; }
+.hb-code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+summary { padding: var(--espace-2) 0; cursor: pointer; }
+</style>
+</head>
+<body>
+<header class="hb-barre"><a class="hb-barre__nom" href="/">@LOGO@Hibou</a><span class="hb-barre__fin">Tes données restent chez toi. Tes IA aussi.</span></header>
+<main>
+<h1 class="t-titre">Hibou dans tes logiciels</h1>
+<p class="t-corps" style="color: var(--texte-doux)">Sélectionne un texte ou des cellules, demande à Hibou. Il répond avec les sources de la documentation, et la conversation reste dans ton chat.</p>
+<section><h2 class="t-intertitre">Installer sur ton poste</h2>
+<p class="note">Une commande : elle trouve Word, Excel, LibreOffice, Edge et Firefox, et n’installe que ce qui sert. Relance-la pour mettre à jour.</p>
+<div class="hb-onglets" role="tablist" aria-label="Système du poste"><button type="button" class="hb-onglets__onglet" role="tab" aria-selected="true" data-p="p-win">Windows</button><button type="button" class="hb-onglets__onglet" role="tab" aria-selected="false" data-p="p-lin">Linux</button></div>
+<div id="p-win"><p class="note">Dans PowerShell :</p><div class="hb-code"><pre>irm http://accueil.@DOMAINE@/integrations/installer.ps1 | iex</pre></div></div>
+<div id="p-lin" hidden><p class="note">Dans un terminal :</p><div class="hb-code"><pre>(curl -fsSL http://accueil.@DOMAINE@/integrations/installer.sh || wget -qO- http://accueil.@DOMAINE@/integrations/installer.sh) | bash</pre></div></div>
+</section>
+<div class="colonnes">
+<section><h2 class="t-intertitre">Ce que tu peux demander</h2><ul class="hb-liste">
+<li class="hb-liste__ligne"><span class="hb-icone hb-icone--document" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">Word et Writer</span><span class="hb-liste__detail">Résumer, reformuler, corriger, rédiger une réponse, puis insérer dans le document.</span></span></li>
+<li class="hb-liste__ligne"><span class="hb-icone hb-icone--resumer" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">Excel et Calc</span><span class="hb-liste__detail">Expliquer une formule ou une erreur, résumer un tableau. Rien n’est écrit dans la feuille.</span></span></li>
+<li class="hb-liste__ligne"><span class="hb-icone hb-icone--message" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">Edge et Firefox</span><span class="hb-liste__detail">Clic droit sur un texte, « Demander à Hibou », ou l’icône de Hibou pour discuter de la page ouverte. Aussi pour répondre à un courriel dans ta messagerie web.</span></span></li>
+</ul></section>
+<section><h2 class="t-intertitre">Bon à savoir</h2>
+<p class="note">Rien n’est envoyé tant que tu n’as pas choisi une action ou posé une question. Seule ta sélection part (ou le texte de la page, si tu cliques sur l’icône sans rien sélectionner), vers le serveur de Hibou. Hibou lit la page, il n’y clique pas et n’y écrit que si tu choisis « Insérer » ou « Remplacer ».</p>
+<p class="note">Outlook n’est pas proposé : ses compléments exigent Internet et un serveur Exchange.</p>
+<p class="note">Firefox : version ESR seulement. La version ordinaire refuse une extension qui n’est pas signée par Mozilla.</p>
+</section>
+</div>
+<section><h2 class="t-intertitre">Pour l’administrateur du parc</h2>
+<p class="note">Edge et Firefox ESR peuvent recevoir l’extension par stratégie de groupe, sans rien faire sur les postes. Les postes doivent faire confiance au <a class="hb-lien" href="/hibou-ca.crt" download>certificat de Hibou</a>.</p>
+<details><summary>Edge (poste membre d’un domaine)</summary>
+<p class="note">Stratégie « Contrôler les extensions installées en mode silencieux » (ExtensionInstallForcelist) :</p>
+<div class="hb-code"><pre>@EDGE@;https://accueil.@DOMAINE@/integrations/navigateur/edge.xml</pre></div></details>
+<details><summary>Firefox ESR</summary>
+<p class="note">Stratégie « Gestion des extensions » (ExtensionSettings), à fusionner avec la tienne :</p>
+<div class="hb-code"><pre>{"@FIREFOX@": {"installation_mode": "force_installed", "install_url": "https://accueil.@DOMAINE@/integrations/navigateur/hibou-firefox.xpi"}}</pre></div>
+<p class="note">Stratégie « Préférences » (Preferences). Elle autorise toute extension non signée sur ces postes : garde l’installation d’extensions fermée aux personnes si c’est ta règle.</p>
+<div class="hb-code"><pre>{"xpinstall.signatures.required": {"Value": false, "Status": "default"}}</pre></div></details>
+<details><summary>Word et Excel</summary>
+<p class="note">Valeur de registre de chaque compte, avec le <a class="hb-lien" href="bureautique/manifest.xml" download>manifeste</a> copié sur le poste. Microsoft réserve cette méthode aux essais : une mise à jour d’Office peut la changer.</p>
+<div class="hb-code"><pre>HKCU\Software\Microsoft\Office\16.0\WEF\Developer
+@ID@ = chemin du manifeste</pre></div></details>
+<details><summary>Retirer Hibou d’un poste</summary>
+<div class="hb-code"><pre>$env:HIBOU_RETIRER=1; irm http://accueil.@DOMAINE@/integrations/installer.ps1 | iex</pre></div>
+<div class="hb-code"><pre>curl -fsSL http://accueil.@DOMAINE@/integrations/installer.sh | bash -s -- retirer</pre></div></details>
+</section>
+</main>
+<script>
+document.querySelectorAll("div.hb-code").forEach(function (b) {
+  var k = document.createElement("button"), t = document.createElement("div"); t.className = "hb-code__tete"; t.append(document.createElement("span"), k); b.prepend(t);
+  k.type = "button"; k.className = "hb-bouton hb-bouton--discret hb-bouton--petit"; k.textContent = "Copier";
+  k.onclick = function () {
+    var t = b.querySelector("pre").textContent, fin = function () { k.textContent = "Copié"; setTimeout(function () { k.textContent = "Copier"; }, 2000); };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).then(fin); }
+    else { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); fin(); }
+  };
+});
+document.querySelectorAll("[role=tablist] button").forEach(function (x, _, tous) {
+  x.onclick = function () { tous.forEach(function (y) { y.setAttribute("aria-selected", y === x); document.getElementById(y.dataset.p).hidden = y !== x; }); };
+});
+</script>
+</body>
+</html>

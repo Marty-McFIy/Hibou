@@ -62,7 +62,7 @@ def menus(actions, version):
     """Menu « Hibou » de Writer et de Calc."""
     o, n = [], 0
     for contexte, ou in (("com.sun.star.text.TextDocument", "writer"), ("com.sun.star.sheet.SpreadsheetDocument", "calc")):
-        for a in [x for x in actions if ou in x["ou"]] + [{"id": "question", "libelle": "Poser une question…"}]:
+        for a in [x for x in actions if ou in x["ou"]] + [{"id": "question", "libelle": "Poser une question…"}, {"id": "agir", "libelle": "Modifier le document…" if ou == "writer" else "Écrire dans la feuille…"}]:
             n += 1
             o.append(f'<node oor:name="M{n:02}" oor:op="replace"><prop oor:name="URL"><value>service:fr.hibou.Demander?{a["id"]}</value></prop>'
                      f'<prop oor:name="Title"><value>{html.escape(a["libelle"])}</value></prop><prop oor:name="Target"><value>_self</value></prop>'
@@ -86,11 +86,13 @@ def construire(sortie, domaine, version, charte, certificat, cle, office=None):
             "EDGE": "".join(chr(97 + int(c, 16)) for c in hashlib.sha256(pub).hexdigest()[:32]), "FIREFOX": f"hibou@{domaine}",
             "EMPREINTE": ":".join(re.findall("..", hashlib.sha256(der).hexdigest().upper())), "CA_DER": base64.b64encode(der).decode()}
     poser = lambda t: re.sub(r"@([A-Z_]+)@", lambda m: mots.get(m[1], m[0]), t)
-    reglages = {"domaine": domaine, **json.loads(lu("actions.json"))}
+    agir = json.loads(lu("agir.json"))
+    del agir["systeme"]   # consigne du modèle hibou-agir, posée par le script hibou
+    reglages = {"domaine": domaine, **json.loads(lu("actions.json")), "agir": agir}
     icones = {f"icones/{n}": octets("icones", n) for n in sorted(os.listdir(os.path.join(ICI, "icones")))}
     with open(charte, encoding="utf-8") as f:
         css = f.read()
-    panneau = {"panneau.html": poser(lu("panneau", "panneau.html")), "panneau.css": lu("panneau", "panneau.css"), "panneau.js": lu("panneau", "panneau.js"),
+    panneau = {"panneau.html": poser(lu("panneau", "panneau.html")), "panneau.css": lu("panneau", "panneau.css"), "panneau.js": lu("panneau", "panneau.js"), "gestes.js": lu("panneau", "gestes.js"), "agir.js": lu("panneau", "agir.js"),
                "client.js": lu("panneau", "client.js"), "config.js": f"window.HIBOU = {json.dumps(reglages, ensure_ascii=False)};\n", **icones}
 
     # Navigateurs : même code, un manifeste chacun.
@@ -103,7 +105,7 @@ def construire(sortie, domaine, version, charte, certificat, cle, office=None):
     zip_edge = archive({**ext, "manifest.json": json.dumps(edge, ensure_ascii=False, indent=1)})
 
     # LibreOffice
-    lo = {n: poser(lu("libreoffice", *n.split("/"))) for n in ("composant.py", "pythonpath/hibou_client.py", "META-INF/manifest.xml", "description.xml")}
+    lo = {n: poser(lu("libreoffice", *n.split("/"))) for n in ("composant.py", "pythonpath/hibou_client.py", "pythonpath/hibou_gestes.py", "META-INF/manifest.xml", "description.xml")}
     lo.update({"Addons.xcu": menus(reglages["actions"], version), "config.json": json.dumps(reglages, ensure_ascii=False), "icones/48.png": icones["icones/48.png"]})
 
     f = {"index.html": poser(lu("index.html")), "connecte.html": poser(lu("connecte.html")), "installer.ps1": poser(lu("installer.ps1")), "installer.sh": poser(lu("installer.sh")),
@@ -166,6 +168,20 @@ def autotest():
     sys.path.insert(0, os.path.join(ICI, "libreoffice", "pythonpath"))
     import hibou_client
     assert hibou_client.a_poser("# A [1] **b**\n\n| H | A |\n| --- | :-: |\n| 8 | R |\n\nfin\n\nSources : [x](https://a/b)") == "A b\n\nH\tA\n8\tR\n\nfin"
+
+    # Hibou agit (0.31.0) : seules les actions permises passent ; mêmes cas pour Writer et Calc (Python), Office et les navigateurs (node).
+    import hibou_gestes as g
+    e = json.loads(lu("essais-agir.json"))
+    for nom, plan, types, ecartes in e["document"]["cas"]:
+        r = g.document(plan, e["document"]["lignes"])
+        assert ([a["type"] for a in r[0]], r[1]) == (types, ecartes), (nom, r)
+    for cellule, fin, contenu, bon in e["cellules"]:
+        assert (len(g.cellules({"actions": [{"type": "ecrire", "cellule": cellule, "fin": fin, "contenu": contenu}]})[0]) == 1) is bon, (cellule, contenu)
+    agir = json.loads(lu("agir.json"))
+    permis = {a["properties"]["type"]["const"] for a in agir["document"]["schema"]["properties"]["actions"]["items"]["anyOf"]}
+    assert permis == {t for _, _, types, _ in e["document"]["cas"] for t in types}, "une action sur un document n'a pas d'essai"
+    if shutil.which("node"):
+        subprocess.run(["node", os.path.join(ICI, "essais-agir.js")], check=True)
 
     # Service des clés : une clé par personne, retirée avec elle.
     import sqlite3

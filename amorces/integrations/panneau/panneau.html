@@ -24,12 +24,13 @@
 </div>
 <div id="fil" aria-label="Conversation" role="log"></div>
 <div class="hb-bandeau hb-bandeau--erreur" id="erreur" role="alert" hidden><span class="hb-icone hb-icone--alerte" aria-hidden="true"></span><p class="hb-bandeau__texte" id="erreur-texte"></p></div>
+<div id="sites" hidden><h2 class="t-legende">Sites où Hibou peut agir</h2><ul id="sites-liste"></ul></div>
 <p class="hors-ecran" id="annonce" role="status"></p>
 </section>
 </main>
 <form class="hb-invite hb-invite--bloc" id="invite" hidden>
 <textarea class="hb-invite__texte" id="saisie" rows="2" aria-label="Ta question" placeholder="Demande à Hibou…"></textarea>
-<div class="hb-invite__commandes"><button type="submit" class="hb-bouton hb-bouton--principal hb-bouton--rond" id="envoyer" aria-label="Envoyer" disabled><span class="hb-icone hb-icone--envoyer" aria-hidden="true"></span></button></div>
+<div class="hb-invite__commandes"><label class="hb-bascule" id="mode" hidden><input type="checkbox" role="switch" id="agir"><span class="hb-bascule__rail"></span>Agir</label><button type="submit" class="hb-bouton hb-bouton--principal hb-bouton--rond" id="envoyer" aria-label="Envoyer" disabled><span class="hb-icone hb-icone--envoyer" aria-hidden="true"></span></button></div>
 </form>
 <template id="tour"><article class="tour">
 <p class="t-legende question"></p>
@@ -44,7 +45,9 @@
 </article></template>
 <script src="config.js"></script>
 <script src="client.js"></script>
+<script src="gestes.js"></script>
 <script src="hote.js"></script>
+<script src="agir.js"></script>
 <script src="panneau.js"></script>
 </body>
 </html>

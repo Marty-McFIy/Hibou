@@ -1,6 +1,6 @@
 /* Hibou : question posée au chat depuis Word, Excel ou le navigateur (#79, #80). La question passe par le même chemin que
    le chat : mêmes droits, mêmes sources, et la conversation reste dans l'historique de la personne.
-   window.HIBOU (config.js) : { domaine, consigne, limite, actions }. */
+   window.HIBOU (config.js) : { domaine, consigne, limite, actions, agir }. */
 (() => {
   const H = window.HIBOU, CHAT = `https://chat.${H.domaine}`, ACCUEIL = `https://accueil.${H.domaine}`;
   const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,24 +30,25 @@
     return r.json();
   }
 
-  function composer(demande, texte) {
+  function composer(demande, texte, consigne = H.consigne) {
     if (!texte) return demande;
     // Une balise fermante dans la page ne doit pas faire sortir son texte du cadre.
     const net = texte.slice(0, H.limite).replace(/<(\/?)\s*texte\s*>/gi, "‹$1texte›");
-    return H.consigne.replace(/\{demande\}|\{texte\}/g, (m) => (m === "{demande}" ? demande : net));
+    return consigne.replace(/\{demande\}|\{texte\}/g, (m) => (m === "{demande}" ? demande : net));
   }
 
   // Réflexion et appels d'outils que le chat replie dans <details> : rien à montrer ici.
   const nettoyer = (t) => (t || "").replace(/<details\b[\s\S]*?(<\/details>|$)/g, "").trim();
 
-  /* suite : { chat_id, parent, messages } de la réponse précédente, ou null pour une nouvelle conversation. */
-  async function demander(question, suite, partiel, signal) {
+  /* suite : { chat_id, parent, messages } de la réponse précédente, ou null pour une nouvelle conversation.
+     forme : { model, response_format } pour agir (agir.js). Le chat relit lui-même l'historique depuis « parent ». */
+  async function demander(question, suite, partiel, signal, forme = { model: "hibou-poste" }) {
     if (!cle) await connecter();
     const id = crypto.randomUUID(), moi = crypto.randomUUID(), parent = suite ? suite.parent : null;
     const messages = [...(suite ? suite.messages : []), { role: "user", content: question }];
     const debut = await api("/api/chat/completions", {
-      model: "hibou-poste", stream: true, parent_id: parent, ...(suite && { chat_id: suite.chat_id }), session_id: "hibou-poste", id, messages,
-      user_message: { id: moi, role: "user", content: question, models: ["hibou-poste"], timestamp: Math.floor(Date.now() / 1000), parentId: parent, childrenIds: [id] },
+      ...forme, stream: true, parent_id: parent, ...(suite && { chat_id: suite.chat_id }), session_id: "hibou-poste", id, messages,
+      user_message: { id: moi, role: "user", content: question, models: [forme.model], timestamp: Math.floor(Date.now() / 1000), parentId: parent, childrenIds: [id] },
       background_tasks: suite ? {} : { title_generation: true } }, signal);
     const chemin = `/api/v1/chats/${debut.chat_id}`, lien = `${CHAT}/c/${debut.chat_id}`;
     const lire = async () => (await api(chemin)).chat.history.messages[id] || {};

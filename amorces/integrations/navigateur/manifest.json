@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Demander à Hibou",
-  "description": "Parle de la page ouverte ou d'un texte sélectionné avec Hibou. La réponse vient de tes serveurs, avec ses sources.",
+  "description": "Parle de la page ouverte avec Hibou, ou laisse-le y agir avec ton accord. La réponse vient de tes serveurs, avec ses sources.",
   "version": "@VERSION@",
   "icons": {"16": "icones/16.png", "32": "icones/32.png", "48": "icones/48.png", "128": "icones/128.png"},
   "action": {"default_title": "Demander à Hibou", "default_icon": {"16": "icones/16.png", "32": "icones/32.png"}},
   "permissions": ["activeTab", "contextMenus", "scripting", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "host_permissions": ["https://accueil.@DOMAINE@/*", "https://chat.@DOMAINE@/*"]
 }

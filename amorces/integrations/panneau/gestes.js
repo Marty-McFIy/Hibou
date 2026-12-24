@@ -1,0 +1,108 @@
+/* Hibou agit (0.31.0) : contrôle de ce que le modèle propose. Rien ici ne touche au document ni à la page.
+   Une action hors de la liste, hors du document ou dangereuse est écartée ; les autres sont montrées à la personne avant d'être appliquées.
+   Même règles dans libreoffice/pythonpath/hibou_gestes.py ; essais communs : essais-agir.json. */
+(() => {
+  const STYLES = { titre: "Titre du document", titre1: "Titre 1", titre2: "Titre 2", titre3: "Titre 3", normal: "Texte normal", citation: "Citation", puces: "Liste à puces", numeros: "Liste numérotée" };
+  const EFFETS = { gras: "Gras", italique: "Italique", souligne: "Souligné" };
+  const texte = (t) => typeof t === "string", entier = Number.isInteger;
+  const une = (t) => t.replace(/[\r\n\t\v]+/g, " ").trim();
+  const court = (t, n = 70) => { t = une(t); return t.length > n ? `${t.slice(0, n)}…` : t; };
+
+  // Réponse du modèle : JSON imposé par le schéma ; un modèle qui l'entoure de texte reste lisible.
+  function lire(t) { try { return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { return null; } }
+  const actions = (p) => (p && Array.isArray(p.actions) ? p.actions.filter((a) => a && typeof a === "object") : []);
+
+  /* lignes : [{ n, style, texte }], numérotées à partir de 1. → { gestes: [{ type…, titre, avant, apres }], ecartes } */
+  function document_(plan, lignes) {
+    const gestes = [], pris = new Set(), bons = new Set(), max = lignes.length, l = (n) => lignes[n - 1], la = (n) => entier(n) && n >= 1 && n <= max;
+    const plage = (a) => la(a.de) && la(a.a) && a.de <= a.a, suite = (de, a) => Array.from({ length: a - de + 1 }, (_, i) => de + i);
+    const tableau = (t) => Array.isArray(t) && t.length && t.length <= 60 && t.every((r) => Array.isArray(r) && r.length && r.length <= 12 && r.every(texte));
+    const carre = (t) => { const c = Math.max(...t.map((r) => r.length)); return t.map((r) => [...r.map(une), ...Array(c - r.length).fill("")]); };   // rangée trop courte : complétée
+    const mots = (t) => t.map((r) => r.map(une).join(" | ")).join("\n");
+    let ecartes = 0;
+    const toutes = actions(plan);
+    // D'abord ce qui fait disparaître un paragraphe : les autres actions sur ce paragraphe n'ont plus de sens.
+    for (const a of toutes) {
+      const p = a.type === "supprimer" && la(a.n) ? [a.n] : a.type === "tableau" && plage(a) && tableau(a.lignes) ? suite(a.de, a.a) : null;
+      if (p && !p.some((n) => pris.has(n))) { bons.add(a); p.forEach((n) => pris.add(n)); }
+    }
+    const refait = new Set();
+    for (const a of toutes) {
+      const libre = (n) => la(n) && !pris.has(n);
+      if (a.type === "style" && plage(a) && Object.hasOwn(STYLES, a.style)) {
+        const n = suite(a.de, a.a).filter((x) => libre(x) && l(x).style !== a.style && l(x).texte.trim());
+        if (n.length) gestes.push({ type: "style", n, style: a.style, titre: STYLES[a.style], apres: n.map((x) => court(l(x).texte)).join("\n") });
+      } else if (a.type === "remplacer" && libre(a.n) && !refait.has(a.n) && texte(a.texte) && une(a.texte)) {
+        refait.add(a.n);
+        if (une(a.texte) !== une(l(a.n).texte)) gestes.push({ type: "remplacer", n: a.n, texte: une(a.texte), titre: "Remplacer", avant: l(a.n).texte, apres: une(a.texte) });
+      } else if (a.type === "inserer" && (a.apres === 0 || la(a.apres)) && texte(a.texte) && une(a.texte) && Object.hasOwn(STYLES, a.style)) {
+        gestes.push({ type: "inserer", apres_n: a.apres, texte: une(a.texte), style: a.style, titre: `Ajouter · ${STYLES[a.style]}`, apres: une(a.texte) });
+      } else if (a.type === "accent" && libre(a.n) && Object.hasOwn(EFFETS, a.effet) && texte(a.extrait) && a.extrait.trim() && a.extrait.length <= 200 && l(a.n).texte.includes(a.extrait)) {
+        gestes.push({ type: "accent", n: a.n, extrait: a.extrait, effet: a.effet, titre: EFFETS[a.effet], apres: a.extrait });
+      } else if (a.type === "inserer_tableau" && (a.apres === 0 || la(a.apres)) && tableau(a.lignes)) {
+        gestes.push({ type: "inserer_tableau", apres_n: a.apres, lignes: carre(a.lignes), titre: "Ajouter un tableau", apres: mots(a.lignes) });
+      } else if (a.type === "supprimer" && bons.has(a)) gestes.push({ type: "supprimer", n: a.n, titre: "Supprimer", avant: l(a.n).texte });
+      else if (a.type === "tableau" && bons.has(a)) gestes.push({ type: "tableau", de: a.de, a: a.a, lignes: carre(a.lignes), titre: "Mettre en tableau", avant: suite(a.de, a.a).map((n) => l(n).texte).join("\n"), apres: mots(a.lignes) });
+      else ecartes++;
+    }
+    return { gestes, ecartes };
+  }
+
+  // Une formule peut envoyer des données dehors ou lancer un programme : fonctions qui sortent de la feuille, DDE, autre classeur.
+  const DANGER = /\b(WEBSERVICE|SERVICEWEB|HYPERLINK|LIEN[._]HYPERTEXTE|IMAGE|DDE|RTD|CALL|REGISTER(\.ID)?|EXEC|FILTERXML|STOCKHISTORY|IMPORT\w*|CUBE\w*|MACRO)\s*\(|:\/\/|\\\\|\[[^\]]*\.\w+\]|'?file:|#\$/i;
+  const horsTexte = (f) => f.replace(/"(?:[^"]|"")*"/g, '""');   // « | » dans un texte est permis, ailleurs c'est du DDE
+  const formule = (c) => /^\s*[=+\-@]/.test(c) && !/^\s*[+-]?[\d.,\s]+%?$/.test(c);
+  const dangereuse = (c) => texte(c) && formule(c) && (DANGER.test(c) || horsTexte(c).includes("|"));
+  function adresse(t) {
+    const m = texte(t) && t.trim().toUpperCase().replace(/\$/g, "").match(/^([A-Z]{1,3})([1-9]\d{0,6})$/);
+    if (!m) return null;
+    const x = [...m[1]].reduce((s, c) => s * 26 + c.charCodeAt(0) - 64, 0) - 1, y = +m[2] - 1;
+    return x < 16384 && y < 1048576 ? { x, y, nom: m[1] + m[2] } : null;
+  }
+  function cellules(plan) {
+    const gestes = []; let ecartes = 0;
+    for (const a of actions(plan)) {
+      const d = adresse(a.cellule), f = a.fin === undefined || a.fin === "" ? d : adresse(a.fin), c = a.contenu;
+      const bon = a.type === "ecrire" && d && f && d.x <= f.x && d.y <= f.y && (f.x - d.x + 1) * (f.y - d.y + 1) <= 10000 && (Number.isFinite(c) || (texte(c) && c.length <= 8000 && !dangereuse(c)));
+      if (!bon) { ecartes++; continue; }
+      const plage = d.nom === f.nom ? d.nom : `${d.nom}:${f.nom}`;
+      gestes.push({ type: "ecrire", plage, x: d.x, y: d.y, l: f.x - d.x + 1, h: f.y - d.y + 1, contenu: c, titre: c === "" ? `Effacer ${plage}` : plage, apres: String(c) });
+    }
+    return { gestes, ecartes };
+  }
+
+  /* Navigateur. e : élément relevé dans la page { genre, nom, href, anodin }. */
+  const plat = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const SENSIBLE = new RegExp("\\b(" + ["envoy\\w*", "envoi", "supprim\\w*", "suppression", "effacer", "retirer", "vider", "annuler", "resili\\w*", "achat", "achet\\w*", "commander", "payer", "paiement", "regler", "virement", "virer", "transfer\\w*", "don", "donner",
+    "publier", "poster", "partager", "inviter", "valider", "validation", "confirm\\w*", "sign(er|ature)", "accept\\w*", "j'accepte", "autoris\\w*", "refus\\w*", "approuv\\w*", "fusionner", "abonn\\w*", "(de)?sinscri\\w*", "inscri\\w*", "creer", "enregistrer", "sauvegarder", "modifier", "remplacer", "reinitialiser",
+    "(de)?connexion", "(de)?connecter", "deconnect\\w*", "telecharger", "installer", "executer", "lancer", "redemarrer", "arreter", "eteindre",
+    "send", "delete", "remove", "clear", "cancel", "buy", "purchase", "order", "checkout", "pay", "payment", "transfer", "donate", "publish", "post", "share", "invite", "submit", "confirm", "agree", "accept", "allow", "approve", "authorize", "merge", "(un)?subscribe", "sign ?(up|in|out)", "log ?(in|out)", "register", "create", "save", "update", "reset", "download", "install", "run", "execute", "restart", "stop", "shutdown"].join("|") + ")\\b");
+  const web = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && !x.username && !x.password ? x : null; } catch { return null; } };
+  // Sans accord : un lien ordinaire, un onglet, un menu, une case, une recherche. Tout autre bouton demande l'accord, quel que soit son nom.
+  function sensible(e) {
+    if (SENSIBLE.test(plat(e.nom).replace(/[_-]/g, " "))) return true;
+    if (e.genre === "lien") { const u = web(e.href); return !u || SENSIBLE.test(plat(decodeURIComponent(u.pathname.replace(/%(?![\da-f]{2})/gi, "")) + " " + u.search).replace(/[_/&=?+.-]/g, " ")); }
+    return !e.anodin;
+  }
+  /* Adresse que ni la personne ni la page n'a donnée : à montrer avant de l'ouvrir (elle peut emporter des données). */
+  const connue = (url, demande, elements) => {
+    const sans = (u) => u.replace(/#.*$/, "").replace(/\/$/, ""), u = web(url);
+    if (!u) return false;
+    const donnees = (demande.match(/https?:\/\/[^\s<>"'»)]+/g) || []).map((x) => x.replace(/[.,;:!?]+$/, "")), nue = (u.pathname === "/" && !u.search);
+    return [...donnees, ...elements.filter((e) => e.genre === "lien" && !sensible(e)).map((e) => e.href)].some((x) => web(x) && sans(web(x).href) === sans(u.href)) || (nue && demande.toLowerCase().includes(u.hostname.replace(/^www\./, "")));
+  };
+  function page(plan, elements) {
+    const a = plan && plan.action, e = a && entier(a.n) ? elements.find((x) => x.n === a.n) : null;
+    if (!a) return null;
+    if (a.type === "ouvrir") { const u = texte(a.url) && web(a.url.trim()); return u ? { type: "ouvrir", url: u.href } : null; }
+    if (a.type === "cliquer") return e && ["lien", "bouton", "case"].includes(e.genre) && (e.genre !== "lien" || web(e.href)) ? { type: "cliquer", e } : null;
+    if (a.type === "remplir") return e && e.genre === "champ" && texte(a.texte) && a.texte.length <= 20000 ? { type: "remplir", e, texte: a.texte } : null;
+    if (a.type === "choisir") return e && e.genre === "liste" && texte(a.choix) && e.choix.includes(a.choix) ? { type: "choisir", e, choix: a.choix } : null;
+    if (a.type === "fini" && texte(a.reponse)) return { type: "fini", texte: a.reponse };
+    if (a.type === "bloque" && texte(a.raison)) return { type: "bloque", texte: a.raison };
+    return null;
+  }
+
+  const G = { lire, document: document_, cellules, dangereuse, sensible, connue, page, web, court };
+  if (typeof window === "undefined") module.exports = G; else window.Gestes = G;
+})();

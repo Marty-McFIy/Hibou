@@ -42,18 +42,20 @@ class Client:
         except (OSError, ValueError):
             raise Erreur("Hibou ne répond pas. Vérifie le réseau, puis réessaie.") from None
 
-    def composer(self, demande, texte):
+    def composer(self, demande, texte, consigne=None):
         if not texte:
             return demande
         net = re.sub(r"<(/?)\s*texte\s*>", r"‹\1texte›", texte[:self.r["limite"]], flags=re.I)
-        return re.sub(r"\{demande\}|\{texte\}", lambda m: demande if m.group() == "{demande}" else net, self.r["consigne"])
+        return re.sub(r"\{demande\}|\{texte\}", lambda m: demande if m.group() == "{demande}" else net, consigne or self.r["consigne"])
 
-    def demander(self, question, partiel, arrete):
-        """Texte de la réponse et lien de la conversation ; partiel(texte) au fil de l'eau, arrete() → True pour couper."""
+    def demander(self, question, partiel, arrete, forme=None):
+        """Texte de la réponse et lien de la conversation ; partiel(texte) au fil de l'eau, arrete() → True pour couper.
+        forme : {model, response_format} pour agir dans le document."""
+        forme = forme or {"model": "hibou-poste"}
         i, moi = str(uuid.uuid4()), str(uuid.uuid4())
         n = self.api("/api/chat/completions", {
-            "model": "hibou-poste", "stream": True, "parent_id": None, "session_id": "hibou-poste", "id": i, "messages": [{"role": "user", "content": question}],
-            "user_message": {"id": moi, "role": "user", "content": question, "models": ["hibou-poste"], "timestamp": int(time.time()), "parentId": None, "childrenIds": [i]},
+            **forme, "stream": True, "parent_id": None, "session_id": "hibou-poste", "id": i, "messages": [{"role": "user", "content": question}],
+            "user_message": {"id": moi, "role": "user", "content": question, "models": [forme["model"]], "timestamp": int(time.time()), "parentId": None, "childrenIds": [i]},
             "background_tasks": {"title_generation": True}})["chat_id"]
         lire = lambda: self.api(f"/api/v1/chats/{n}")["chat"]["history"]["messages"].get(i) or {}
         m, rates = {}, 0

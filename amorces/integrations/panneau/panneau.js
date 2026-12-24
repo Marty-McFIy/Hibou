@@ -1,5 +1,6 @@
 /* Panneau « Demander à Hibou ». hote.js fournit window.HOTE :
-   { type et vide (connus après pret()), pret(): Promise, suivre(f), ouvrir(url): Promise<fermer(), avec fermer.ferme>, inserer?(texte), remplacer?(texte) }
+   { type et vide (connus après pret()), pret(): Promise, suivre(f), ouvrir(url): Promise<fermer(), avec fermer.ferme>, inserer?(texte), remplacer?(texte),
+     agir? et ce que demande agir.js }
    f reçoit { texte, origine, page?, note? } à chaque nouvelle sélection, ou pour la page entière (page).
    Une action ouvre une nouvelle conversation ; une question écrite continue celle qui est à l'écran. */
 (() => {
@@ -23,7 +24,7 @@
   }
 
   function occuper(oui) {
-    document.querySelectorAll("#actions button, #oublier, #neuve").forEach((b) => { b.disabled = oui; });
+    document.querySelectorAll("#actions button, #oublier, #neuve, #agir").forEach((b) => { b.disabled = oui; });
     const b = $("envoyer"); b.type = oui ? "button" : "submit"; b.disabled = !oui && !$("saisie").value.trim();
     b.setAttribute("aria-label", oui ? "Arrêter" : "Envoyer");
     b.firstElementChild.className = `hb-icone hb-icone--${oui ? "arreter" : "envoyer"}`;
@@ -31,15 +32,24 @@
 
   function neuve() { suite = null; envoye = ""; erreur(""); $("fil").replaceChildren(); montrer("neuve", false); choisir(selection); }
 
+  const agit = () => $("agir").checked && !$("mode").hidden;
   async function poser(libelle, demande, action) {
     if (arret) return;
+    const agir = !action && agit();   // une action du haut (résumer, corriger…) reste une question
     if (action) neuve();
-    const depuis = selection, joint = action || depuis.texte !== envoye ? depuis.texte : "";   // un texte déjà donné n'est pas renvoyé
+    const depuis = selection, joint = !agir && (action || depuis.texte !== envoye) ? depuis.texte : "";   // un texte déjà donné n'est pas renvoyé
     const tour = $("tour").content.firstElementChild.cloneNode(true), q = (c) => tour.querySelector(c), contenu = q(".hb-reponse");
     const bas = () => { const z = document.querySelector("main"); if (z.scrollHeight - z.scrollTop - z.clientHeight < 160) z.scrollTop = z.scrollHeight; };
     arret = new AbortController(); erreur(""); occuper(true); montrer("vide", false); montrer("neuve", true);
     q(".question").textContent = libelle; $("fil").append(tour); tour.scrollIntoView({ block: "nearest" }); logo.dataset.etat = "reflexion";
     try {
+      if (agir) {
+        const r = await Agir.mener(demande, { contenu, etat: (t) => { q(".etat").textContent = t; }, signal: arret.signal, bas });
+        if (r.lien) { q(".chat").href = r.lien; q(".suites").hidden = false; q(".copier").hidden = true; }
+        if (!contenu.textContent) contenu.textContent = "Arrêté.";
+        $("annonce").textContent = r.arrete ? "Arrêté." : "Hibou a fini."; logo.dataset.etat = "veille";
+        return;
+      }
       const r = await Client.demander(Client.composer(demande, joint), suite, (t) => {
         if (!t) return;
         contenu.innerHTML = Client.rendu(t); q(".etat").textContent = "Hibou écrit…"; logo.dataset.etat = "ecriture"; bas();
@@ -62,7 +72,7 @@
       if (e.name === "AbortError") logo.dataset.etat = "veille"; else if (e.genre === "connexion") porte(e); else erreur(e.genre ? e.message : "Le panneau a rencontré une erreur. Ferme-le, puis rouvre-le.");
       if (!e.genre && e.name !== "AbortError") console.error(e);
     } finally {
-      q(".attente").remove(); arret = null; occuper(false); bas();
+      q(".attente").remove(); arret = null; occuper(false); bas(); if (agir) sites();
       if (suivante !== undefined) { choisir(suivante); suivante = undefined; }
     }
   }
@@ -103,6 +113,18 @@
   }
   $("neuve").onclick = () => { neuve(); $("saisie").focus(); };
   $("oublier").onclick = () => { choisir(null); $("saisie").focus(); };
+  // Bascule « Agir » : coupée à chaque ouverture du panneau.
+  async function sites() {
+    const l = HOTE.page && agit() ? await HOTE.page.autorises() : [];
+    montrer("sites", l.length > 0);
+    $("sites-liste").replaceChildren(...l.map((o) => {
+      const li = document.createElement("li"), b = document.createElement("button"), h = new URL(o).host;
+      b.type = "button"; b.className = "hb-bouton hb-bouton--discret hb-bouton--petit"; b.textContent = "Retirer"; b.setAttribute("aria-label", `Retirer ${h}`);
+      b.onclick = async () => { await HOTE.page.retirer(o); sites(); };
+      li.append(h, b); return li;
+    }));
+  }
+  $("agir").onchange = () => { $("saisie").placeholder = agit() ? HOTE.exemple : "Demande à Hibou…"; $("saisie").focus(); sites(); };
   $("saisie").oninput = () => { if (!arret) $("envoyer").disabled = !$("saisie").value.trim(); };
   $("saisie").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!arret) $("invite").requestSubmit(); } };
   $("envoyer").onclick = () => { if (arret) arret.abort(); };
@@ -114,7 +136,7 @@
       b.type = "button"; b.className = "hb-bouton hb-bouton--petit"; i.className = `hb-icone hb-icone--sm hb-icone--${a.icone}`; i.setAttribute("aria-hidden", "true");
       b.append(i, a.libelle); b.onclick = () => poser(a.libelle, a.demande, a); if (a.remplace) b.dataset.remplace = 1; $("actions").append(b);
     }
-    $("vide").textContent = HOTE.vide;
+    $("vide").textContent = HOTE.vide; montrer("mode", !!HOTE.agir);
     HOTE.suivre(choisir);
     return entrer();
   });

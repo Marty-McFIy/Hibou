@@ -11,6 +11,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Paliers de 16 Go et plus** : signalés « pas encore mesurés » dans le README et le menu (#17, N564).
 
 ## 0.25.0 — à paraître
+- **Forgejo 17.0.5** : corrige CVE-2026-159194 (N175).
 - **Forge** : les listes lues par l’API ne s’arrêtent plus à 50 lignes (N174).
 - **Poste Windows** : fermer le terminal de hibou-code d’un coup arrête aussi le pilotage depuis la page web (N173).
 - **Poste Windows** : installation plus rapide sous PowerShell 5.1, poste affiché une seule fois après une coupure du réseau, message de /remote recopié tel quel (N172).

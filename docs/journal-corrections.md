@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N175 — Forgejo 17.0.5 : corrige CVE-2026-159194
+
+- Constat : l’étiquette « 17 » installait Forgejo 17.0.2. Faille publique CVE-2026-159194 (une demande de fusion peut lancer un workflow avec les secrets du dépôt), corrigée en 17.0.5. Les 17.0.3 et 17.0.4 corrigent aussi d’autres défauts publiés.
+- Cause : image désignée par sa seule version majeure.
+- Correction : image figée sur codeberg.org/forgejo/forgejo:17.0.5 ; la veille compare désormais la version complète. Hibou n’utilise ni clés SSH DSA (ed25519 seulement), ni renommage de branche protégée, ni jetons limités à un dépôt.
+- Preuve : contrôle des images vert ; forge d’essai en 17.0.5, essai complet à venir.
+
 ### N174 — Forge : listes de plus de 50 lignes coupées
 
 - Constat (essai réel, Forgejo 17) : une lecture par l’API avec limit=500 rend 50 lignes au plus (55 tickets d’essai, 50 rendus).

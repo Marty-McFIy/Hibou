@@ -2807,6 +2807,38 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : ouvrir l’agent de code dans le navigateur.
 - Preuve : page relevée avec un compte de l’équipe dev sur une forge d’essai (relais de 179 octets, réponse 200).
 
+## Office et navigateur (0.28.0)
+
+### N230 — Hibou absent de Word, Excel et LibreOffice (#79)
+
+- Constat : pour travailler un texte ou une formule, il faut copier vers le chat, puis recopier la réponse.
+- Correction : `amorces/integrations/` : complément Office (volet, bouton dans le ruban) et extension LibreOffice, fabriqués sur la forge par `construire.py` avec le domaine, le certificat et la charte. `Office.js` est pris au `telecharger` (version et empreinte figées) et servi par l’accueil. La clé du chat est remise par `/integrations/cle`, après vérification par la forge.
+- Contournement : aucun.
+- Preuve : LibreOffice 24.2 : remplacer, annuler en une fois, expliquer une formule, arrêter une réponse. Word et Excel : logique essayée avec un Office simulé, `Office.js` se charge sans appel extérieur. À confirmer dans un vrai Office sous Windows.
+- Limites : Outlook exige Internet et un serveur Exchange pour ses compléments, il est donc laissé ; Microsoft réserve aux essais la valeur de registre utilisée pour Word et Excel.
+
+### N231 — Hibou absent du navigateur (#80)
+
+- Constat : même aller-retour pour une page web ou une messagerie web.
+- Correction : une extension, deux paquets (Edge et Firefox) : clic droit sur une sélection, ou icône pour discuter de la page ouverte ; réponse au fil de l’eau, plusieurs messages dans la même conversation, insertion dans le champ d’où vient la sélection.
+- Contournement : aucun.
+- Preuve : chaîne complète montée à part (Forgejo 17, connexion unique, Caddy, Open WebUI 0.13, modèle simulé) : Chromium et Firefox ESR 153, installés par stratégie, connexion, sélection, page, deux messages. À confirmer sur un serveur avec un vrai modèle, et dans Edge sous Windows.
+- Limites : Firefox ESR seulement, avec un réglage qui y autorise toute extension non signée ; Edge : installation automatique sur un poste membre d’un domaine, sinon chargement à la main.
+
+### N232 — Panneaux : une page lue pouvait faire appeler un outil qui écrit
+
+- Constat : pendant le développement, le panneau passait par le modèle « Hibou », qui a des outils pour écrire dans une note, une tâche ou l’agenda, et pour lire les autres conversations. Une page peut contenir un texte caché qui s’adresse au modèle.
+- Correction : modèle masqué `hibou-poste` : même modèle, mêmes connaissances, seulement des outils de lecture de la documentation et l’heure. Le texte de la page est encadré et annoncé comme une donnée. La réponse est affichée sans exécuter de HTML ni charger d’image.
+- Contournement : aucun.
+- Preuve : liste des outils reçus par le serveur de modèles relevée depuis Chromium et LibreOffice : plus aucun outil qui écrit. Tenue d’un vrai modèle face à une page piégée : à mesurer sur un serveur.
+
+### N233 — Clé du chat : un jeton d’accès de la forge suffisait à l’obtenir
+
+- Constat : pendant le développement, `/integrations/cle` acceptait tout jeton de Forgejo capable de lire le compte. Un jeton limité, donné à un outil, s’échangeait contre une clé complète du chat.
+- Correction : seuls sont admis le jeton de la session et l’identifiant avec son mot de passe. Un jeton d’accès est refusé, aussi quand il est présenté comme mot de passe ou comme identifiant, ce que Forgejo permet.
+- Contournement : aucun.
+- Preuve : autotest ; Forgejo 17 derrière Caddy, trois jetons (`read:user`, `read:package`, tous droits) présentés de six façons : 401 partout. Mot de passe et connexion depuis le navigateur : clé remise.
+
 ## Relecture du dépôt (0.25.0)
 
 Relecture ligne par ligne du script, des amorces, de la documentation et du site. Sauf mention contraire, preuve hors serveur : à confirmer à l’essai.
@@ -2975,48 +3007,16 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff (`charte/generer-themes.py`) : `::selection` sur la racine seulement, d’où il s’hérite ; icônes reconnues par leur tracé (`path[d^="…"] { d: … }`),
   sans `:has` ; `aplatir` écrit les `:is(…)` finaux en liste. Même correction pour ntfy et la page web d’OpenCode.
 - Test (Open WebUI 0.13.5, faux modèle, réponse de 32 s, même machine) : 97 blocages sans la charte, 219 avant, 93 et 114 après (deux passages). Écrans relus en Nuit et
-  en Brume : chat, administration, alertes, page de l’agent. Au banc : à refaire.
+  en Brume : chat, administration, alertes, page de l’agent. Au banc, même réponse longue : 334 blocages et 28 s avant, 2 à 4 et 0,3 s au plus après (1 à 3 sans la charte).
 
 ### N309 — Forge toujours en Nuit
 
 - Symptôme : la forge s’ouvre en Nuit sur un poste en clair, quand les autres outils suivent le poste.
 - Diff : `FORGEJO__ui__DEFAULT_THEME: hibou-auto`. Un compte déjà créé garde le thème enregistré ; il le change dans Configuration, Apparence.
-- Test : au banc, à faire.
+- Test (banc) : un compte neuf suit bien le poste.
 
 ### N310 — État des services : seuls les yeux visibles en Nuit
 
-- Symptôme : sur une page de statut, l’icône (carré nuit) se confond avec le fond nuit.
+- Symptôme : sur une page de statut et à la création de l’administrateur, l’icône (carré nuit) se confond avec le fond nuit, et reste un carré foncé en Brume.
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
-- Test : page de statut créée puis relue en Nuit et en Brume.
-
-## Office et navigateur (0.28.0)
-
-### N230 — Hibou absent de Word, Excel et LibreOffice (#79)
-
-- Constat : pour travailler un texte ou une formule, il faut copier vers le chat, puis recopier la réponse.
-- Correction : `amorces/integrations/` : complément Office (volet, bouton dans le ruban) et extension LibreOffice, fabriqués sur la forge par `construire.py` avec le domaine, le certificat et la charte. `Office.js` est pris au `telecharger` (version et empreinte figées) et servi par l’accueil. La clé du chat est remise par `/integrations/cle`, après vérification par la forge.
-- Contournement : aucun.
-- Preuve : LibreOffice 24.2 : remplacer, annuler en une fois, expliquer une formule, arrêter une réponse. Word et Excel : logique essayée avec un Office simulé, `Office.js` se charge sans appel extérieur. À confirmer dans un vrai Office sous Windows.
-- Limites : Outlook exige Internet et un serveur Exchange pour ses compléments, il est donc laissé ; Microsoft réserve aux essais la valeur de registre utilisée pour Word et Excel.
-
-### N231 — Hibou absent du navigateur (#80)
-
-- Constat : même aller-retour pour une page web ou une messagerie web.
-- Correction : une extension, deux paquets (Edge et Firefox) : clic droit sur une sélection, ou icône pour discuter de la page ouverte ; réponse au fil de l’eau, plusieurs messages dans la même conversation, insertion dans le champ d’où vient la sélection.
-- Contournement : aucun.
-- Preuve : chaîne complète montée à part (Forgejo 17, connexion unique, Caddy, Open WebUI 0.13, modèle simulé) : Chromium et Firefox ESR 153, installés par stratégie, connexion, sélection, page, deux messages. À confirmer sur un serveur avec un vrai modèle, et dans Edge sous Windows.
-- Limites : Firefox ESR seulement, avec un réglage qui y autorise toute extension non signée ; Edge : installation automatique sur un poste membre d’un domaine, sinon chargement à la main.
-
-### N232 — Panneaux : une page lue pouvait faire appeler un outil qui écrit
-
-- Constat : pendant le développement, le panneau passait par le modèle « Hibou », qui a des outils pour écrire dans une note, une tâche ou l’agenda, et pour lire les autres conversations. Une page peut contenir un texte caché qui s’adresse au modèle.
-- Correction : modèle masqué `hibou-poste` : même modèle, mêmes connaissances, seulement des outils de lecture de la documentation et l’heure. Le texte de la page est encadré et annoncé comme une donnée. La réponse est affichée sans exécuter de HTML ni charger d’image.
-- Contournement : aucun.
-- Preuve : liste des outils reçus par le serveur de modèles relevée depuis Chromium et LibreOffice : plus aucun outil qui écrit. Tenue d’un vrai modèle face à une page piégée : à mesurer sur un serveur.
-
-### N233 — Clé du chat : un jeton d’accès de la forge suffisait à l’obtenir
-
-- Constat : pendant le développement, `/integrations/cle` acceptait tout jeton de Forgejo capable de lire le compte. Un jeton limité, donné à un outil, s’échangeait contre une clé complète du chat.
-- Correction : seuls sont admis le jeton de la session et l’identifiant avec son mot de passe. Un jeton d’accès est refusé, aussi quand il est présenté comme mot de passe ou comme identifiant, ce que Forgejo permet.
-- Contournement : aucun.
-- Preuve : autotest ; Forgejo 17 derrière Caddy, trois jetons (`read:user`, `read:package`, tous droits) présentés de six façons : 401 partout. Mot de passe et connexion depuis le navigateur : clé remise.
+- Test : les deux pages relues en Nuit et en Brume sur un Uptime Kuma neuf.

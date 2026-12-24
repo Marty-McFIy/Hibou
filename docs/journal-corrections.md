@@ -2779,6 +2779,14 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : `sudo rm -r /srv/hibou/hibou-ca.crt`, copier `root.crt` depuis le conteneur Caddy, relancer.
 - Preuve : installation sur une machine Ubuntu 26.04 neuve (mode « seul »). Forge neuve sur Proxmox : à confirmer.
 
+### N261 — Installation arrêtée sans message quand « État des services » n’est pas choisi
+
+- Constat : l’installation de forge s’arrête à « Applications de connexion », sans erreur affichée, si le composant `etat` est absent.
+- Cause : la liste des conteneurs à recréer finit par un test ; sans ce composant, l’affectation échoue et `set -e` coupe l’installation. Présent depuis la 0.11.0.
+- Correction : la liste rend toujours un succès ; un contrôle de l’autotest refuse cette écriture.
+- Contournement : garder le composant `etat`.
+- Preuve : installation avec les seuls composants chat, documentation et accueil.
+
 ### N304 — Grafana restait dans ses couleurs, sans Brume
 
 - Constat : seuls les tableaux suivaient la charte ; l’interface, la connexion et les menus restaient ceux de Grafana, en anglais, toujours sombres.

@@ -28,7 +28,6 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   (`code.<domaine>/hibou-poste/`), en direct, sur le poste, autorisations des deux côtés ; connexion sortante seule (SSH vers
   un compte qui ne permet que ce tunnel), reconnexion seule, réservé à la personne, journalisé. `/remote copier` garde la
   copie sur le serveur pour un poste éteint (N145).
-
 - **Complétion 7B contrôlée** (#90) : dev 48 et 64 Go en Qwen2.5-Coder 7B Q8, 32 et 96 Go en Q6_K (contexte 8192, format FIM
   et modèles principaux inchangés), 3B dans le bundle en repli. Contrôle sur la vraie carte à chaque installation et mise à jour
   (chargement côte à côte, contexte principal entier, 1 Go de marge, charge simultanée, délai p90) ; retour seul au 3B sinon,
@@ -64,6 +63,20 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Accès refusé** : page réservée à une équipe et connexion interrompue ont la même page d’erreur que le reste, avec quoi faire (N301).
 - **Terminal et notifications** : mêmes couleurs dans le script, l’installation en une commande et les installateurs Windows ; plus d’émoji (N302).
 - **Manuel PDF et schéma d’architecture** : couleurs de la charte, schéma en Nuit et en Brume, texte du manuel de nouveau à sa taille normale (N303).
+- **Supervision** : toute l’interface de Grafana en Nuit et en Brume, en français, avec les polices, les icônes et le logo de Hibou ; les tableaux suivent le thème (N304).
+- **Icônes de la charte dans chaque outil** : alertes, état des services, forge, agent de code, chat, documentation. Courbes et nom « Hibou · État »,
+  éditeur de fichiers de la forge, code et états du chat aux couleurs de Hibou (N305, N306).
+- **VSCodium** : icônes de fichiers et couleurs du terminal de Hibou (N307).
+- **Hibou · Infra** : renommer un VLAN déjà présent ne prépare plus sa suppression comme retour arrière (N417).
+- **Commandes** : `hibou composants` accepte tous les composants (N411) ; `renouveler-secrets` traite tous les nœuds du cluster (N410) ;
+  `partage`, `miroir`, `maintenance` et `certificats` entrent dans le journal d’audit (N402).
+- **Contrôles plus honnêtes** : un essai de reprise sans aucun dépôt échoue (N401) ; le dossier de conformité écrit « Non relevé » sans
+  mesure et juge le second facteur des administrateurs (N412) ; une panne du serveur n’est plus une faute du modèle (N413).
+- **Documents** : fichiers du même nom acceptés à l’import et au rangement du matériel (N406, N416) ; « Documenter un dépôt » voit plus de
+  50 dépôts et les commandes Java, Gradle et .NET (N400, N415) ; plus de branche vide après un refus (N414).
+- **Réponses sourcées** : température de 0,3 réellement appliquée (N407) ; liens vers le code et inventaire des avis corrigés (N404, N405).
+- **Site, documentation, dépôt** : relus en entier ; « Page introuvable » (N409), installation en une commande (N408, N419), manuel
+  réorganisé, fichiers inutilisés retirés.
 
 ## 0.24.0 — 15/12/2026
 - **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »
@@ -96,11 +109,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   `accueil.<domaine>` si le domaine est celui de l’Active Directory.
 - **Portail** : chat. et code. ouverts seuls dans un onglet renvoient au portail, avec le bandeau Hibou | Chat | Code.
 - **OpenCode page web** : un dossier `workspace` pour chaque personne, ouvert par défaut, gardé aux mises à jour ; « accepter
-  automatiquement les permissions » n'est plus grisé, puisqu'un dossier est ouvert d'office.
+  automatiquement les permissions » n’est plus grisé, puisqu’un dossier est ouvert d’office.
 - **CI** : les PR « mise à jour des outils » ne sont plus annulées par le redémarrage du runner pendant la mise à jour (N134).
 - **Captures** : « Pour toi » n’est plus montré deux fois (même capture que l’accueil), sur le site et dans le manuel.
 - **README et site** : la première image est l’animation du chat (GIF, animé sur GitHub).
-- **Essai** : « Attente annoncée » n'échoue plus quand le renfort dev sert la demande et que personne n'attend (N138).
+- **Essai** : « Attente annoncée » n’échoue plus quand le renfort dev sert la demande et que personne n’attend (N138).
 
 ## 0.23.0 — 15/12/2026
 - **Refonte du dépôt et du site** : README épuré, page d’accueil du site en vitrine (installation en trois étapes, mode sombre automatique), schéma d’architecture redessiné en SVG.
@@ -313,7 +326,7 @@ Détail et preuves : `docs/journal-corrections.md` (B97 à B100, N6).
 
 ## 0.9.11 — 05/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B94 à B96, redémarrage, charge, renouvellement des secrets).
-- **Tâches de fond du chat** envoyées au modèle de doc : sur un modèle de dev, un titre prenait 85 à 98 s et bloquait l'agent (B95).
+- **Tâches de fond du chat** envoyées au modèle de doc : sur un modèle de dev, un titre prenait 85 à 98 s et bloquait l’agent (B95).
 - **Évaluations** doc et dev simultanées : un fichier de résultats chacune (B94).
 - **Téléchargement des modèles** : passage plafonné à 1 h et repris ; arrêt seulement après 10 passages sans progrès (B96).
 - Validé : redémarrage complet, charge à plusieurs, renouvellement des secrets.
@@ -325,7 +338,7 @@ Détail et preuves : `docs/journal-corrections.md` (B87 à B93, installation neu
 - **Téléchargement des modèles** direct, repris après coupure, empreinte vérifiée ; plus de blocage muet de `hf download` (B90) ;
   modèle commun à doc et dev téléchargé une fois (B91) ; cache Docker vidé pendant la préparation (B89).
 - **Profil 9B dès 8 Go** pour doc et dev ; complétion 0.5B sur dev sous 12 Go (B93).
-- Validé : installation neuve complète, doc et dev ensemble sur un serveur (carte de 4 Go + 2 × cartes de 8 Go) ; essai 20 OK, diagnostic 33 OK.
+- Validé : installation neuve complète, doc et dev ensemble sur un serveur (carte de 4 Go + 2 cartes de 8 Go) ; essai 20 OK, diagnostic 33 OK.
 
 ## 0.9.9 — 04/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B86, mise à jour depuis l’archive publiée).
@@ -343,7 +356,7 @@ Détail et preuves : `docs/journal-corrections.md` (B83 à B85, N5, restauration
 ## 0.9.7 — 04/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B74 à B82, comparaison des placements de cartes).
 - **Cartes** : le modèle ne s’étend que sur les cartes du modèle choisi au menu ; une carte différente reste au repos (mesuré : 29 tokens/s sur
-  carte de 4 Go + 2 × cartes de 8 Go, 55 sur les deux cartes de 8 Go seules) (B78). Parts au prorata de la mémoire, appliquées aux bonnes cartes (B74, B77).
+  carte de 4 Go + 2 cartes de 8 Go, 55 sur les deux cartes de 8 Go seules) (B78). Parts au prorata de la mémoire, appliquées aux bonnes cartes (B74, B77).
 - **Plafond de réponse** : un quart du contexte, 32k au plus. Une réponse en boucle (41 000 tokens mesurés) bloquait tout le serveur (B81).
 - **doc et dev** : modèles de dev préfixés `dev.` dans le chat ; un même nom sur les deux serveurs n’est plus mélangé (B82).
   Profil dev changé : OpenCode et le relecteur suivent le nouveau modèle (B80).
@@ -351,7 +364,7 @@ Détail et preuves : `docs/journal-corrections.md` (B74 à B82, comparaison des 
 
 ## 0.9.6 — 03/12/2026
 Détail et preuves : `docs/journal-corrections.md` (B70 à B73, validation multi-cartes).
-- **Validé sur matériel** : modèle réparti sur 2 cartes (56 tokens/s pour Qwen3.5 9B sur 2 × cartes de 8 Go), carte de recherche carte de 4 Go
+- **Validé sur matériel** : modèle réparti sur 2 cartes (56 tokens/s pour Qwen3.5 9B sur 2 cartes de 8 Go), carte de recherche de 4 Go
   (reranker 0,8 s au lieu de 44 s, embeddings 0,17 s au lieu de 8 s), recherche hybride.
 - **Certificats** : forge restée éteinte plus de 7 jours ne servait plus que des certificats expirés (connexion unique en panne) : intermédiaire d’un an,
   contrôle et réparation au démarrage et à chaque mise à jour (B70).
@@ -400,44 +413,44 @@ Détail et preuves : `docs/journal-corrections.md` (B46 à B59, F1 à F13).
 - Prompts des rédacteurs : date du jour, dossier de publication, publication sur accord, outils jamais nommés (B48) ; chat : invite sans double cadre (B47) ;
   embeddings limités à 4 requêtes simultanées imposées à chaque passage (B51, la variable n’était lue qu’au premier démarrage).
 - Mises à jour sans tout redémarrer : seuls les conteneurs dont un fichier de configuration a changé redémarrent (B45).
-- `hibou-docs` : la PR d'outils est ouverte au nom de hibou-redac, approuvable par un administrateur ; `publier_forgejo` refuse un gabarit non rempli (B44).
+- `hibou-docs` : la PR d’outils est ouverte au nom de hibou-redac, approuvable par un administrateur ; `publier_forgejo` refuse un gabarit non rempli (B44).
 
 ## 0.9.1
 Détail et preuves : `docs/journal-corrections.md` (B39 à B43).
-- Charte appliquée au maximum (B42) : documents exportés aux polices et couleurs Hibou (Fraunces, Inter, JetBrains Mono, code en terminal nuit), lueur de l'invite, Fraunces limitée aux titres, focus du site docs ; rédacteurs au tutoiement et étapes à l'infinitif (B43).
+- Charte appliquée au maximum (B42) : documents exportés aux polices et couleurs Hibou (Fraunces, Inter, JetBrains Mono, code en terminal nuit), lueur de l’invite, Fraunces limitée aux titres, focus du site docs ; rédacteurs au tutoiement et étapes à l’infinitif (B43).
 - Supervision : **connexion à Grafana par Forgejo réparée** (autorité Hibou conservée à chaque mise à jour), accueil sur le tableau Hibou (B39).
-- Charte : CSS d'Open WebUI 0.13 enfin chargé (nuit et brume, contrastes du thème clair), page « Accès réservé », recherche du site docs lisible (B40, B41).
+- Charte : CSS d’Open WebUI 0.13 enfin chargé (nuit et brume, contrastes du thème clair), page « Accès réservé », recherche du site docs lisible (B40, B41).
 - Charte : thèmes générés (`commun`, `forgejo`, `open-webui`, `opencode`) publiés dans `charte/`, nécessaires au script.
 - `hibou-docs` : outils, gabarit Procédure et charte du site mis à jour par pull request (synchronisation du chat après fusion vérifiée).
 - README : schéma d’architecture en PNG haute définition (agrandissable), source SVG conservée.
 
-## 0.9.0 — corrections d'essai
+## 0.9.0 — corrections d’essai
 Détail, symptômes et preuves : `docs/journal-corrections.md`.
 - Profil « ≥ 4 Go » (`doc:4`, `dev:5`) : projecteur vision et complétion sur le processeur, raisonnement coupé (évaluations doc 93 %, vision 100 %, code 75 %).
 - `telecharger` : plus de bruit `debconf` (B1), premier passage des images (B2), « La garder » relit `config.env` (B3), images locales non reconstruites sans changement (B4).
-- Installation : apt lit le bundle local (B5), clé SSH de l'agent en 600 (B6), métapaquets noyau `virtual` retirés avant le pilote (B11),
+- Installation : apt lit le bundle local (B5), clé SSH de l’agent en 600 (B6), métapaquets noyau `virtual` retirés avant le pilote (B11),
   domaine Proxmox `forgejo` modifiable (B12), pare-feu ouvert à `lo` (B13) et réappliqué en mise à jour (B14).
 - Miroir : PyPI publié fichier par fichier sans mot de passe dans les journaux (B7), dépôts git complets (B9) et acceptés par git (B10).
 - Open WebUI : base Templates remplie dès que doc répond (B8), embeddings sans 429 (B15), synchronisation de la documentation par `reset` (B16).
-- Évaluation : une erreur d'API compte 0 et est signalée (N4).
-- Agent OpenCode : sortie réservée = contexte / 4 (B17 : il compactait à chaque tour) ; `dev:5` en contexte 32k ; `pytest` dans l'image,
+- Évaluation : une erreur d’API compte 0 et est signalée (N4).
+- Agent OpenCode : sortie réservée = contexte / 4 (B17 : il compactait à chaque tour) ; `dev:5` en contexte 32k ; `pytest` dans l’image,
   consignes « Hors ligne », commandes `forgejo-nouveau-depot` et `forgejo-pr`, refus immédiats (`apt`, `su`, `--index-url`…), consignes rejouées en mise à jour (B18).
 - Open WebUI : les 8 modèles (dont « Documentation interne ») sont créés ou mis à jour, sans `|| true` (B21).
-- Agent dev : `main` protégée dans chaque dépôt qu'il crée, rien à la racine de /workspace, `rm -r … .git` refusé (B22) ; le relecteur signale ses échecs dans la PR (B23).
-- Relecteur : au plus 10 remarques, pénalité de répétition, doublons retirés (B24 : le 4B bouclait jusqu'à la limite).
+- Agent dev : `main` protégée dans chaque dépôt qu’il crée, rien à la racine de /workspace, `rm -r … .git` refusé (B22) ; le relecteur signale ses échecs dans la PR (B23).
+- Relecteur : au plus 10 remarques, pénalité de répétition, doublons retirés (B24 : le 4B bouclait jusqu’à la limite).
 - Documentation : base du chat resynchronisée depuis `main`, outils de `hibou-docs` mis à jour par pull request (B35).
 - Proxmox : connexion par Forgejo opérationnelle (résolution de forge, émetteur exact, rejouée en mise à jour) (B36).
-- Changement de profil : Open WebUI et l'évaluation suivent automatiquement doc et dev (B37) ; sauvegarde manuelle comptée (B38).
+- Changement de profil : Open WebUI et l’évaluation suivent automatiquement doc et dev (B37) ; sauvegarde manuelle comptée (B38).
 - Sauvegarde : une sauvegarde manuelle de forge met aussi la métrique à jour (B38).
 - Chat : **les comptes non administrateurs peuvent enfin utiliser les modèles Hibou** (droits Open WebUI 0.13, B31) ;
   **export Word, PDF, PowerPoint, Excel** téléchargeable dans la conversation (B32) ; **compression automatique** des longues conversations (B33) ;
   publication au nom de la personne, branche `redaction/<personne>/…` (B34).
 - Agent dev : `.venv` avec `--system-site-packages`, paquets sans numéro de version. Messages du script indépendants du matériel.
-- OpenCode : **une instance par personne** de l'équipe dev (espace, conversations conservées aux mises à jour, clé de priorité, commits à son nom) (B30, B27).
-- Agent dev : plus de création de dépôt par push, miroir pip toujours compatible avec le Python de l'agent (B25) ; secrets jamais affichés (B26) ;
+- OpenCode : **une instance par personne** de l’équipe dev (espace, conversations conservées aux mises à jour, clé de priorité, commits à son nom) (B30, B27).
+- Agent dev : plus de création de dépôt par push, miroir pip toujours compatible avec le Python de l’agent (B25) ; secrets jamais affichés (B26) ;
   `.gitignore` de départ et consigne sur les liens `/compare/` (B29). Mise à jour : arrêt si un conteneur redémarre en boucle (B28).
 - Profils : `dev:2` en Coder-Next Q3 et `doc:2` en Gemma Q4 pour tenir dans 48 et 24 Go, complétion 7B téléchargée une seule fois (A2).
-- Rédaction : `publier_forgejo` 0.2.0 met le Markdown aux règles du runner avant publication (B19) ; l'outil est mis à jour à chaque `mettre-a-jour forge` (B20).
+- Rédaction : `publier_forgejo` 0.2.0 met le Markdown aux règles du runner avant publication (B19) ; l’outil est mis à jour à chaque `mettre-a-jour forge` (B20).
 
 ## 0.1.0
 - Script `hibou` : `telecharger`, `verifier`, `installer` (pve, forge, doc, dev).

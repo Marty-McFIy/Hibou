@@ -96,8 +96,8 @@ verifier_archive() {
 principal() {
   [ "$(id -u)" = 0 ] || arreter "Lance-moi en root, sur l'hôte Proxmox qui portera forge." "curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | sudo bash"
   [ -f /etc/pve/.version ] || arreter "Cette machine n'est pas un hôte Proxmox VE." "Hibou s'installe sur Proxmox VE 8 ou 9. Sans Proxmox : la version Linux seule est prévue plus tard."
-  for c in curl tar sha256sum ssh-keygen; do command -v "$c" >/dev/null || arreter "Commande absente : $c." "apt install $c"; done
-  [ -r /dev/tty ] || arreter "Pas de terminal pour poser les questions." "Lance la commande dans une console ou une session SSH."
+  for c in curl tar sha256sum ssh-keygen; do command -v "$c" >/dev/null || arreter "Commande absente : $c." "apt install curl tar coreutils openssh-client"; done
+  { : < /dev/tty; } 2>/dev/null || arreter "Pas de terminal pour poser les questions." "Lance la commande dans une console ou une session SSH."
   curl -fsS -m 20 -o /dev/null "https://api.github.com" || arreter "Cet hôte n'accède pas à Internet (GitHub injoignable)." \
     "L'installation en ligne en a besoin. Sans Internet : archive et disque de transport (voir docs/installation.md)."
   local v="${HIBOU_VERSION:-}" dest=/var/lib/hibou t libre

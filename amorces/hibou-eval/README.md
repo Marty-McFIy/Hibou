@@ -16,9 +16,7 @@ Forge l’exécute seule après chaque installation de doc ou dev, puis chaque d
 sudo /usr/local/lib/hibou/hibou evaluer doc /usr/local/lib/hibou
 ```
 
-Ou directement :
-
-Depuis la VM forge (Docker requis pour isoler le code produit) :
+Ou directement, pour choisir les modèles et les familles (Docker requis, il isole le code produit) :
 
 ```bash
 python3 evaluer.py --api https://llm-dev.hibou.lan/v1 --cle-fichier cle-dev --modeles qwen4-35b-a3b,qwen3.8-27b --familles code

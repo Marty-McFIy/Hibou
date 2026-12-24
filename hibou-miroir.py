@@ -30,7 +30,7 @@ import argparse, base64, hashlib, json, os, re, shlex, shutil, subprocess, sys, 
 from pathlib import Path
 
 # --------------------------------------------------------------------------- utilitaires
-def log(msg): print(f"[hibou mirror] {msg}", flush=True)
+def log(msg): print(f"[hibou miroir] {msg}", flush=True)
 
 def read_list(path):
     p = Path(path)
@@ -459,7 +459,7 @@ def push(a):
 
     echecs = 0   # comptés : le script hibou ne marque le miroir « importé » que sans échec, pour réessayer sinon
 
-    # --- PyPI (twine dans un venv alimenté hors ligne depuis tools/)
+    # --- PyPI (twine de l’image hibou/miroir)
     pyfiles = sorted(p for p in (d / "pypi").glob("*") if p.is_file()) if (d / "pypi").is_dir() else []
     if pyfiles and "pypi" in only:
         # Forgejo refuse --skip-existing : un envoi par fichier, 409 = déjà présent. Mot de passe par l’environnement.

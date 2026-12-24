@@ -2988,3 +2988,36 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Symptôme : sur une page de statut, l’icône (carré nuit) se confond avec le fond nuit.
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
 - Test : page de statut créée puis relue en Nuit et en Brume.
+
+## 0.33.0 : modèles candidats et vitesse (N370 à N399)
+
+### N370 — Un meilleur modèle connu, aucun moyen de le prendre sans risque
+
+- Symptôme : la veille du 23/12 propose des modèles pour cinq paliers et les images ; les remplacer d’office pourrait faire perdre
+  qualité, contexte ou vitesse, et les paliers 24, 96 et 128 Go ne sont pas mesurables au banc.
+- Diff (`hibou`) : `candidat`, `appliquer_candidats`, `modeles_images`, `workflow_image` ; le candidat voyage dans le bundle à côté du
+  modèle en place, dans son dossier. Décision gardée dans doc et dev (`/srv/hibou/candidats`) et relue avant chaque installation.
+- Test : autotest, chaque palier de dev et de doc dans quatre états (sans candidat, à mesurer, écarté, adopté) : contexte jamais plus
+  petit une fois adopté, vision gardée sur doc, bundle sans candidat inchangé.
+
+### N371 — Comparer puis adopter, ou revenir
+
+- Diff : `hibou comparer-modeles` (trois passages de `hibou-eval` par modèle), `adoption` dans `evaluer.py`, `candidat-vm` dans la VM,
+  retour au modèle en place sur erreur, Ctrl-C ou coupure de la VM. Une mesure cassée (tâche sans réponse, tout raté) ne décide rien.
+- Trouvé en simulant : la commande s’arrêtait sans message après la mesure du modèle en place (`grep -v` rend 1 quand rien ne reste) ;
+  un exécuteur de code en panne donnait 0 aux deux modèles et le candidat passait. Corrigés.
+- Test (simulation : faux serveur de modèles, fausses cartes, faux SSH) : adoption ; refus pour qualité ; candidat qui ne démarre pas ; mesure
+  cassée ; Ctrl-C pendant l’évaluation ; images faites, puis refusées par ComfyUI ; annulation. Configuration de départ revenue à l’identique
+  après chaque refus. Au banc : à faire.
+
+### N372 — Options de vitesse gardées seulement si elles servent
+
+- Diff : `controle_vitesse` après le contrôle de la complétion ; MTP (`draft-mtp`, deux tokens d’avance) puis `--split-mode tensor`, qui
+  demande un cache non compressé, donc plus de mémoire. Résultat gardé par configuration dans `/srv/hibou/vitesse`.
+- Test (simulation) : gain gardé, gain nul ou négatif écarté, marge sous 1 Go écartée, option refusée par le moteur écartée. Au banc : à faire.
+
+### N373 — Décodage spéculatif par second modèle retiré
+
+- Symptôme : `--draft-max` et `--draft-min` n’existent plus dans llama.cpp ; un bundle avec cette option n’aurait pas démarré.
+- Diff : option, second modèle et contrôle retirés ; llama-swap v286 (llama.cpp b13642), image reprise même si une ancienne est en cache.
+- Test : autotest ; options relues dans la documentation de llama.cpp b13642. Au banc : à faire.

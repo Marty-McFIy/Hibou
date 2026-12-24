@@ -5,6 +5,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 ## 0.34.0 — à paraître
 - **« Pour toi » reste connecté** : la session de l’accueil se renouvelle seule au lieu d’expirer au bout d’une heure (N530).
+- **Contrôle anti-fuite** du dépôt public, avant l’envoi et dans la CI : adresses, noms internes, numéros, clés, et les vraies valeurs du site sans jamais les écrire (N531).
 
 ## 0.25.0 — à paraître
 - **Hibou de nuit devient Hibou · Infra** : nouveau nom dans la page d’administration (onglet « Infra »), les rapports, les notifications, la documentation ; commande `hibou nuit`, dépôt `hibou-nuit` et réglages inchangés (#91).

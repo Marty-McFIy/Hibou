@@ -12174,7 +12174,7 @@ class H(http.server.BaseHTTPRequestHandler):
 s = http.server.HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start()
 open(f"{d}/bmc.conf", "w").write(f"URL=http://127.0.0.1:{s.server_port}\nCOMPTE=lecture\n"); open(f"{d}/bmc.secret", "w").write("mot-de-passe-test\n")
 subprocess.run([sys.executable, "-I", f"{d}/puissance.py"], check=True, env=dict(os.environ, HIBOU_BMC_CONF=f"{d}/bmc.conf",
-               HIBOU_BMC_SECRET=f"{d}/bmc.secret", HIBOU_PUISSANCE_PROM=f"{d}/p.prom"))
+               HIBOU_BMC_SECRET=f"{d}/bmc.secret", HIBOU_PUISSANCE_PROM=f"{d}/p.prom"))   # gitleaks:allow
 p = open(f"{d}/p.prom").read()
 assert 'hibou_serveur_puissance_watts{chassis="System.Embedded.1"} 412' in p and 'hibou_serveur_puissance_watts{chassis="1"} 230.5' in p, p
 assert "hibou_serveur_puissance_lue 1" in p and "mot-de-passe" not in p and "127.0.0.1" not in p, p
@@ -12182,7 +12182,7 @@ assert vus and all(m == "GET" and ok for m, ok in vus), vus
 s.shutdown()
 open(f"{d}/bmc.conf", "w").write("URL=http://127.0.0.1:9\nCOMPTE=lecture\n")   # carte injoignable : relevé à 0, pas d'arrêt
 subprocess.run([sys.executable, "-I", f"{d}/puissance.py"], check=True, capture_output=True, env=dict(os.environ, HIBOU_BMC_CONF=f"{d}/bmc.conf",
-               HIBOU_BMC_SECRET=f"{d}/bmc.secret", HIBOU_PUISSANCE_PROM=f"{d}/p.prom"))
+               HIBOU_BMC_SECRET=f"{d}/bmc.secret", HIBOU_PUISSANCE_PROM=f"{d}/p.prom"))   # gitleaks:allow
 assert "hibou_serveur_puissance_lue 0" in open(f"{d}/p.prom").read()
 PY
   rm -rf "$tw"

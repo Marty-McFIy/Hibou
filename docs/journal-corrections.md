@@ -3034,3 +3034,14 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Symptôme : sur une page de statut et à la création de l’administrateur, l’icône (carré nuit) se confond avec le fond nuit, et reste un carré foncé en Brume.
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
 - Test : les deux pages relues en Nuit et en Brume sur un Uptime Kuma neuf.
+
+### N530 — « Pour toi » redemandait la connexion au bout d’une heure (0.34.0)
+
+- Symptôme : sur l’accueil, « Pour toi » affiche « Connecte-toi » une heure après l’ouverture de la session, alors que la documentation et l’agent restent ouverts.
+- Cause : le jeton Forgejo gardé par oauth2-proxy dure une heure et n’était jamais renouvelé. `OAUTH2_PROXY_COOKIE_REFRESH` seul aggrave la panne : la
+  session renouvelée n’arrive pas au navigateur (`forward_auth` de Caddy garde l’en-tête `Set-Cookie`), et Forgejo refuse un second
+  renouvellement (« token was already used ») : tous les sites derrière la connexion unique répondaient 401.
+- Diff : renouvellement à 50 min ; `(sso)` écrit en entier, qui rend le témoin au navigateur ; `moi.js` appelle `/oauth2/auth` d’abord ;
+  `INVALIDATE_REFRESH_TOKENS: "false"` dans Forgejo (une page envoie plusieurs requêtes à la fois avec le même témoin).
+- Test (vraies images Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, durées ramenées à 30 s) : 401 avant ; après, 200 au-delà de la durée du jeton, 20 requêtes
+  simultanées en 200, un seul renouvellement ensuite ; en-tête de groupe imité sans session : refusé. Au banc : laisser l’accueil ouvert plus d’une heure.

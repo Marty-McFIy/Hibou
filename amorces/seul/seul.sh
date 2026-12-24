@@ -121,11 +121,11 @@ seul_bloc() {  # fichier [retirer]
 # Tout ce que Hibou pose hors de /opt/hibou et des modèles : copié par la sauvegarde, retiré par la désinstallation.
 seul_chemins() {  # → chemins présents, relatifs à /
   ( cd / && shopt -s nullglob && printf '%s\n' srv/{forgejo,hibou,docs-site,workspace,opencode,supervision}/ etc/hibou/ var/log/hibou/ usr/local/lib/hibou/ \
-      root/hibou-acces.txt etc/systemd/system/hibou-* etc/systemd/system/*.wants/hibou-* usr/local/bin/hibou-* \
+      root/hibou-acces.txt var/lib/hibou/{agent,audit,dependances,manquants.json} etc/systemd/system/hibou-* etc/systemd/system/*.wants/hibou-* usr/local/bin/hibou-* \
       var/lib/docker/volumes/hibou-{forge,doc}_*/ | while IFS= read -r p; do [[ ! -e "$p" && ! -L "$p" ]] || echo "${p%/}"; done )
 }
 seul_archive_sure() {  # liste d’une archive sur l’entrée : vrai si tout est à Hibou, sans « .. », et si la configuration y est
-  awk -v ok='^((srv/(forgejo|hibou|docs-site|workspace|opencode|supervision)|etc/hibou|var/log/hibou|usr/local/lib/hibou|var/lib/docker/volumes/hibou-(forge|doc)_[^/]+)(/|$)|(opt/hibou/(config[.]env|secrets[.]chiffre)|root/hibou-acces[.]txt|etc/systemd/system/([a-z.-]+[.]wants/)?hibou-[^/]*|usr/local/bin/hibou-[^/]*)$)' \
+  awk -v ok='^((srv/(forgejo|hibou|docs-site|workspace|opencode|supervision)|etc/hibou|var/log/hibou|usr/local/lib/hibou|var/lib/hibou/(agent|audit|dependances)|var/lib/docker/volumes/hibou-(forge|doc)_[^/]+)(/|$)|(opt/hibou/(config[.]env|secrets[.]chiffre)|root/hibou-acces[.]txt|var/lib/hibou/manquants[.]json|etc/systemd/system/([a-z.-]+[.]wants/)?hibou-[^/]*|usr/local/bin/hibou-[^/]*)$)' \
     '{sub("/$", "")} $0 !~ ok || /(^|[/])[.][.]([/]|$)/ {mal = 1} $0 == "opt/hibou/config.env" {conf = 1} END {exit mal || !conf}'
 }
 seul_autotest() {

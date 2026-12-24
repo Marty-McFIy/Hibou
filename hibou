@@ -11419,7 +11419,7 @@ EOF
   fichier_acces
   postes_opencode
   ! composant etat || note "Uptime Kuma : crée son administrateur sur https://etat.$DOMAINE au premier accès."
-  printf '\n'; dire "Forge configurée. Installe maintenant doc et dev depuis leurs hôtes."
+  [[ -n "${HIBOU_SEUL:-}" ]] || { printf '\n'; dire "Forge configurée. Installe maintenant doc et dev depuis leurs hôtes."; }
 }
 
 # Premier administrateur d’Open WebUI créé par l’API, puis outil, modèles et base de templates.

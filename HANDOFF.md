@@ -2,6 +2,17 @@
 
 _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (à jour de `main`)._
 
+## 0.29.0 : état au 24/12/2026, branche `developpement-0.29.0` (#88)
+
+Hibou sur une machine Ubuntu 26.04 ou Debian 13, sans Proxmox. Tout est dans `amorces/seul/seul.sh`, chargé par `hibou` quand
+`HIBOU_SEUL=1` est dans `config.env` ou pour `hibou seul …` : il garde l’original de quelques fonctions sous `<nom>_base` et les
+redéfinit. Un seul serveur de modèles porte les noms hibou-doc et hibou-dev ; `priorite` coupe la réflexion pour le premier
+(`sans_reflexion`). L’état de la machine (paquets, images ajoutés) est dans `/var/lib/hibou/seul`, lu par la désinstallation.
+Essayé dans une machine Ubuntu 26.04 en conteneur (systemd, vrai Docker, vrais modèles sur le processeur, carte simulée).
+Reste au banc, avec une vraie carte : passage des cartes sans toucher `daemon.json`, seuils de mémoire libre de `seul_palier`,
+réflexion coupée et gardée, `mettre-a-jour` d’une forge Proxmox sans changement. La 0.25.0 a sa propre version de N260 : garder la sienne.
+La 0.30.0 (essai sur Windows, #89, `site/installer.ps1`) part de cette branche.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions

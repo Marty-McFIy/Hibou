@@ -1,6 +1,7 @@
 """Veille des versions : compare les images et les outils figés dans `hibou` aux dernières versions publiées en amont.
 
-Signale aussi ce qui sort du support éditeur dans les 60 jours (dates de endoflife.date).
+Signale aussi ce qui sort du support éditeur dans les 60 jours (dates de endoflife.date), et marque « prioritaire » une version
+dont les notes parlent de sécurité. Le ticket est public : il ne dit jamais quelle faille est corrigée.
 Sortie : un rapport Markdown sur la sortie standard, vide si tout est à jour. Bibliothèque standard uniquement.
 Les étiquettes flottantes (cuda, main, 2) sont rafraîchies par `hibou telecharger` : elles ne sont pas suivies ici.
 """
@@ -8,8 +9,9 @@ import datetime, json, os, re, sys, urllib.request
 
 # image -> (forge, dépôt amont, préfixe des tags à suivre, remarque)
 AMONT = {
-    "forgejo": ("codeberg", "forgejo/forgejo", "v", "version majeure : migration de la base au démarrage, sans retour"),
+    "forgejo": ("forgejo", "forgejo/forgejo", "v", "si la majeure change : migration de la base au démarrage, sans retour"),
     "forgejo-runner": ("forgejo", "forgejo/runner", "v", ""),
+    "caddy": ("github", "caddyserver/caddy", "v", ""),
     "prometheus": ("github", "prometheus/prometheus", "v", ""),
     "alertmanager": ("github", "prometheus/alertmanager", "v", ""),
     "node-exporter": ("github", "prometheus/node_exporter", "v", ""),
@@ -47,9 +49,8 @@ SUPPORT = {
 PREAVIS = 60   # jours ; une version de Forgejo n’est suivie qu’environ 105 jours : plus long, la ligne serait presque toujours là
 # Version majeure à ne pas dépasser (choix assumé, noté dans le script et le journal).
 PLAFOND = {"gpu-exporter": 1}
-API = {"github": "https://api.github.com/repos/{}/releases/latest",
-       "codeberg": "https://codeberg.org/api/v1/repos/{}/releases/latest",
-       "forgejo": "https://code.forgejo.org/api/v1/repos/{}/releases/latest",
+API = {"github": "https://api.github.com/repos/{}/releases?per_page=50",
+       "forgejo": "https://code.forgejo.org/api/v1/repos/{}/releases?limit=50",
        "pypi": "https://pypi.org/pypi/{}/json", "openvsx": "https://open-vsx.org/api/{}",
        "npm": "https://registry.npmjs.org/{}/latest", "support": "https://endoflife.date/api/v1/products/{}"}
 
@@ -63,13 +64,24 @@ def lire(forge, depot):
     entetes = {"Accept": "application/json", "User-Agent": "hibou-veille"}
     if forge == "github" and os.environ.get("GITHUB_TOKEN"):
         entetes["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
-    with urllib.request.urlopen(urllib.request.Request(API[forge].format(depot), headers=entetes), timeout=30) as r:
-        return json.load(r)
+    with urllib.request.urlopen(urllib.request.Request(API.get(forge, "{}").format(depot), headers=entetes), timeout=30) as r:
+        return json.load(r) if forge in API else r.read().decode()
 
 
-def derniere(forge, depot):
-    d = lire(forge, depot)
-    return d["info"]["version"] if forge == "pypi" else d["version"] if forge in ("openvsx", "npm") else d["tag_name"]
+def plus_recentes(d, forge, a, n, plafond):
+    """{étiquette: notes} des versions stables plus récentes que a (comparée sur ses n premiers nombres), de la plus haute à la plus basse."""
+    if forge in ("pypi", "openvsx", "npm"):
+        d = [{"tag_name": d["info"]["version"] if forge == "pypi" else d["version"]}]
+    r = {x["tag_name"]: x.get("body") or "" for x in d if not x.get("prerelease") and not x.get("draft") and version(x["tag_name"])}
+    r = {t: c for t, c in r.items() if version(t)[:n] > a[:n] and version(t)[0] <= (plafond or version(t)[0])}
+    return dict(sorted(r.items(), key=lambda x: version(x[0]), reverse=True))
+
+
+def prioritaire(depot, notes):
+    """Une des versions parues depuis corrige-t-elle une faille, d’après ses notes ?"""
+    if depot == "forgejo/forgejo":   # notes hors de l’API, une par version
+        notes = {t: lire("texte", f"https://code.forgejo.org/{depot}/raw/branch/forgejo/release-notes-published/{t.lstrip('v')}.md") for t in notes}
+    return any(re.search(r"securit|vulnerab|CVE-\d|GHSA-", c, re.I) for c in notes.values())
 
 
 def fin_proche(releases, v, jour):
@@ -98,18 +110,17 @@ def figees(script):
 def main(script="hibou"):
     lignes, erreurs = [], []
     for nom, tag, forge, depot, remarque in figees(script):
+        if not (a := version(tag)):
+            continue
         try:
-            amont = derniere(forge, depot)
+            # Tag figé sur une version majeure seule (runner:13) : on ne compare que la majeure.
+            notes = plus_recentes(lire(forge, depot), forge, a, tag.lstrip("v").count(".") + 1, PLAFOND.get(nom))
+            urgent = prioritaire(depot, notes)
         except Exception as x:
             erreurs.append(f"- {nom} : amont injoignable ({x.__class__.__name__})")
             continue
-        a, b = version(tag), version(amont)
-        if not (a and b) or b[0] > PLAFOND.get(nom, b[0]):
-            continue
-        # Tag figé sur une version majeure seule (forgejo:17, runner:13) : on ne compare que la majeure.
-        n = tag.lstrip("v").count(".") + 1
-        if b[:n] > a[:n]:
-            lignes.append(f"| {nom} | `{tag}` | `{amont}` | {remarque} |")
+        if notes:
+            lignes.append(f"| {nom} | `{tag}` | `{next(iter(notes))}` | {'**prioritaire** ' if urgent else ''}{remarque} |")
     if lignes:
         print("Versions plus récentes publiées en amont. À essayer avec `HIBOU_ACTUALISER` en essai avant de les figer.\n")
         print("| Image ou outil | Figée | Amont | Remarque |\n| --- | --- | --- | --- |")
@@ -135,6 +146,10 @@ def autotest(script="hibou"):
     src, r = open(script, encoding="utf-8").read(), [{"name": "17.0", "eolFrom": "2027-01-28"}, {"name": "18.0", "eolFrom": None}]
     assert figees(script) and all(chercher(m, src) for m in SUPPORT.values())
     assert fin_proche(r, "17", datetime.date(2026, 11, 29)) == "2027-01-28" and not fin_proche(r, "17", datetime.date(2026, 11, 28))
+    d = [{"tag_name": t, "body": c} for t, c in (("v1.0.9", "Security"), ("v3.1.0", ""), ("v3.0.6", "Security bug fixes"), ("v3.0.5", "CVE-1"), ("v4.0.0-rc1", ""))]
+    n = plus_recentes(d, "github", (3, 0, 5), 3, None)
+    assert list(n) == ["v3.1.0", "v3.0.6"] and prioritaire("x", n) and not prioritaire("x", plus_recentes(d, "github", (3, 0, 6), 3, None))
+    assert not plus_recentes(d, "github", (3, 0, 0), 1, None) and not plus_recentes(d, "github", (2, 0, 0), 3, 2)
     assert fin_proche(r, "17", datetime.date(2027, 3, 1)) and not fin_proche(r, "18", datetime.date(2027, 3, 1))
 
 

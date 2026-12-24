@@ -6,8 +6,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 ## Socle à jour — à paraître (numéro donné à la publication)
 - **Open WebUI 0.14.3** : outils, boutons, exports, textes en français et charte adaptés. Après la mise à jour, chacun se reconnecte une fois. Les anciens formats `.doc` et `.ppt` ne sont plus lus : les enregistrer en `.docx` ou `.pptx` (N560).
 - **.NET 10** : l’agent de code, la CI, le modèle de projet C# et le miroir NuGet quittent .NET 8, qui n’est plus maintenu ; un projet resté en .NET 8 se construit encore (#95, N561).
-- **Forgejo 18 préparé** : réglages valables en 17 et en 18, longues listes de l’API rendues d’un coup (N562).
-- **Veille des versions** : outils téléchargés, Open WebUI, llama-swap et OpenCode suivis ; les fins de support éditeur sont annoncées 60 jours avant (#40, N563).
+- **Forgejo 18 préparé** : réglages valables en 17 et en 18, secret retiré de la 18 rendu facultatif (N562).
+- **Veille des versions** : outils téléchargés, Open WebUI, llama-swap, Caddy et OpenCode suivis ; les versions correctives de sécurité sont marquées « prioritaire » ; les fins de support éditeur sont annoncées 60 jours avant (#40, N563).
 - **Paliers de 16 Go et plus** : signalés « pas encore mesurés » dans le README et le menu (#17, N564).
 
 ## 0.25.0 — à paraître

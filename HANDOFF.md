@@ -19,7 +19,7 @@ vraies images hors d’un serveur (détail au journal). Numéro de version donn�
 
 Passer à Forgejo 18, une fois publiée (prévue le 14/01/2027, avant l’arrêt de la 17 le 28/01/2027) :
 
-- lire ses notes de version ; `IMAGES[forgejo]` en `:18` ; migration sur une copie remplie en 17, puis au banc ; pas de retour sans instantané ;
+- lire ses notes de version ; `IMAGES[forgejo]` en version exacte (`:18.0.x`, jamais `:18` : la veille ne verrait pas ses correctifs) ; migration sur une copie remplie en 17, puis au banc ; pas de retour sans instantané ;
 - revérifier les lectures directes de `gitea.db` (usage, audit, conformité), `ACCESS_LOG_TEMPLATE`, les thèmes de la charte (`charte/OUTILS.md`), la
   connexion unique, l’annuaire et les tâches du runner ; clés SSH DSA refusées : prévenir les personnes concernées ;
 - la 18 est suivie jusqu’au 29/04/2027 ; la 19, prévue le 15/04/2027, est la prochaine version longue (jusqu’en juillet 2028).

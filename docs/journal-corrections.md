@@ -3125,7 +3125,7 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 ### N562 — Préparer Forgejo 18
 
 - Constat : la 18 (prévue le 14/01/2027, la 17 s’arrête le 28/01/2027) coupe toutes les listes de l’API et retire `forgejo generate secret INTERNAL_TOKEN`.
-- Diff : `DEFAULT_PAGING_NUM` et `MAX_RESPONSE_ITEMS` à 500 ; `INTERNAL_TOKEN` n’est plus créé par Hibou (la 17 l’écrit elle-même dans `app.ini`) ni
+- Diff : listes de l’API à 500 lignes (N174) ; `INTERNAL_TOKEN` n’est plus créé par Hibou (la 17 l’écrit elle-même dans `app.ini`) ni
   exigé à la restauration.
 - Test (Forgejo 17) : démarrage sans ce secret, 60 étiquettes rendues sur 60. La 18 n’est pas essayée : aucune image publiée à ce jour. Étapes du
   passage dans HANDOFF.md.
@@ -3135,7 +3135,10 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Constat : la veille du lundi ne lisait que les images. `opencode-ai` est arrêté à la 1.19.6, la suite sort sous `@opencode/cli` : rien ne le disait.
 - Diff (`.github/scripts/veille.py`) : outils du script (repris de N436), OpenCode, et dates de endoflife.date pour Forgejo, Grafana, Ubuntu, Debian,
   Node, Python et .NET, annoncées 60 jours avant ; autotest sans réseau dans les contrôles.
-- Test : OpenCode 2.6.7 et la fin de Forgejo 17 (28/01/2027) signalés.
+  Une version dont les notes parlent de sécurité est marquée « prioritaire », sans autre détail : le ticket est public. Caddy figé en 2.11.9 pour être
+  suivi. Forgejo lu sur `code.forgejo.org`, avec ses notes de version.
+- Test : OpenCode 2.6.7 et la fin de Forgejo 17 (28/01/2027) signalés ; marque « prioritaire » vue sur de vraies notes de Forgejo. Celles de GitHub :
+  seulement simulées, à lire dans le premier ticket du lundi.
 
 ### N564 — Paliers jamais mesurés présentés comme les autres (#17)
 

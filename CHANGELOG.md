@@ -16,6 +16,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - Rien n’est encore mesuré sur de vraies cartes.
 
 ## 0.25.0 — à paraître
+- **Nouvelle personne de l’équipe dev** : son dépôt poste-opencode est créé avec son espace OpenCode, en 5 minutes, et retiré quand elle quitte l’équipe ; l’installation du poste ne bute plus sur « dépôt inaccessible » (N166).
+- **Certificat sous Windows** : l’installation et la page d’accueil montrent le nom et l’empreinte SHA-1 que Windows affiche, pour comparer avant de répondre Oui (N167).
+- **Essai « Attente annoncée »** : il ne signale plus d’échec quand le renfort par dev a servi la première demande (N165).
+- **Installation neuve de forge** : elle s’arrêtait sur `hibou-ca.crt` (« cp: -r not specified ») et, sans le composant « État des services », sans message avant la fin (N260, N261).
+- **Versions des images figées** : Open WebUI (v0.13.5) et llama-swap (v282, llama.cpp b13235) suivaient une étiquette mouvante (`main`, `cuda`) : étiquette de version et empreinte du registre, contrôlées par la CI, même quand on actualise ; un bundle préparé plus tard, ou l’installation en ligne, reçoit les mêmes (N158).
 - **Hibou de nuit devient Hibou · Infra** : nouveau nom dans la page d’administration (onglet « Infra »), les rapports, les notifications, la documentation ; commande `hibou nuit`, dépôt `hibou-nuit` et réglages inchangés (#91).
 - **Installation en une commande** : `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash` sur l’hôte Proxmox télécharge la dernière version, vérifie empreinte et signatures (ed25519, ML-DSA-87) puis lance l’installation en ligne ; bouton Copier sur le site, archive et hors ligne inchangés (#87, N144).
 - **Bundle partagé** : `mettre-a-jour <rôle|tout> <disque>` copie d’abord le bundle sur le partage NFS (vérifié, réglages gardés, version précédente gardée), puis met à jour depuis le partage (#85, N143).

@@ -4,7 +4,7 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 
 ## 0.33.0 : état au 24/12/2026, branche `developpement-0.33.0`
 
-Partie de `developpement-charte-3`. Règle du propriétaire : un modèle ne change que s’il ne fait rien perdre une fois mesuré.
+Base : `developpement-0.25.0` (charte 3 comprise). Règle du propriétaire : un modèle ne change que s’il ne fait rien perdre une fois mesuré.
 Écrit et simulé (N370 à N373) ; **rien n’est mesuré sur de vraies cartes**. Passage au banc après la 0.32.0 :
 
 1. `telecharger` avec les candidats ; `mettre-a-jour dev` puis `doc` : lignes « Vitesse de … » du compte rendu, `diagnostic`.
@@ -56,6 +56,11 @@ diagnostic et page d’administration. Essais réels au banc avec le palier d’
 retour au 3B (64k : ne se charge pas ; 16k : marge 891 Mio), 7B gardé (8k : marge 1 059 Mio), coupure simulée. dev remis en palier
 8 Go normal ensuite. Vraies cartes 32 à 96 Go : premier contrôle chez le propriétaire. N155 : essai de reprise, PBS injoignable.
 Numéros N147 à N154 réservés à la charte 3 (autre branche).
+Essai complet du 23/12 soir (banc, bundle signé avec les fichiers de la branche, publié sur le partage de l’hôte) :
+« Mettre à jour tout » depuis la page (doc, dev, forge réussis) ; règles d’autonomie par la page (commit dans hibou-nuit) ;
+mise à jour programmée : annulée (bandeau retiré) puis une autre partie à l’heure et réussie (N157 : heure du bandeau) ;
+rejeu d’une demande signée refusé ; sauvegarde hors cluster et essai de reprise réussis (PBS d’essai rallumé, N155) ;
+`hibou nuit revoquer` : jeton Proxmox et ACL supprimés, clés SSH détruites sur forge, arrêt d’urgence ; réactivation ensuite.
 Reprise : essai complet de la 0.25.0 (Mettre à jour tout, révocation, captures), essais Windows du propriétaire.
 
 Encore ouvert après la 0.25.0 :

@@ -2635,6 +2635,52 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
 - Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.
 
+### N166 — Nouvelle personne de l’équipe dev sans dépôt poste-opencode jusqu’à la mise à jour suivante
+
+- Constat : une personne ajoutée à l’équipe dev (annuaire ou Forgejo) a son espace OpenCode en 5 minutes, mais l’installation du poste échoue : « Depot poste-opencode inaccessible (404) ».
+- Cause : le dépôt n’était créé que par `mettre-a-jour forge` ; la synchronisation des comptes ne s’en occupait pas. Un compte « essai-… » n’a jamais d’espace, sans que rien ne le dise.
+- Correction : la synchronisation des comptes lance `hibou postes-depots` (jeton dédié posé à la mise à jour) : dépôt créé avec l’espace, refait s’il manque, retiré quand la personne quitte l’équipe dev. L’installateur explique un dépôt pas encore prêt. `hibou comptes` et la page d’administration signalent les comptes « essai-… ».
+- Contournement : relancer `mettre-a-jour forge`.
+- Preuve : à venir (essai réel au banc).
+
+### N167 — Certificat : Windows montre une autre empreinte que celle affichée
+
+- Constat : à l’installation du poste, Windows demande de confirmer un certificat « Caddy Local Authority » avec son empreinte SHA-1, alors que l’installateur et la page d’accueil n’affichent que la SHA-256 : rien à comparer.
+- Correction : l’installateur et la page d’accueil affichent aussi le nom et l’empreinte SHA-1 montrés par Windows, avec la consigne ; la vérification SHA-256 automatique reste.
+- Preuve : à venir (essai réel sous Windows 11).
+
+### N165 — Essai « Attente annoncée » en échec alors que la file fonctionne
+
+- Constat : l’essai complet signale par intermittence « aucune annonce alors que le modèle était occupé » (troisième fois depuis le 15/12).
+- Cause : le test, pas la fonction. Depuis le renfort (0.22.0), la demande longue part sur le serveur dev quand il est libre : doc reste libre et la courte n’a rien à attendre (journal du service de priorité : « demande servie par le serveur dev (libre) »). S’y ajoutait un délai fixe de 3 s, parfois plus court que la recherche dans les bases et la préparation des outils.
+- Correction : deux demandes longues (l’une sur dev ou en file, l’autre tient doc), chacune attendue jusqu’à son premier morceau de réponse, puis la courte ; un essai où rien n’a attendu reste un succès.
+- Preuve : PREUVE_A_VENIR
+
+### N261 — Installation arrêtée sans message quand « État des services » n’est pas choisi
+
+- Constat : l’installation de forge s’arrête à « Applications de connexion », sans erreur affichée, si le composant `etat` est absent.
+- Cause : la liste des conteneurs à recréer finit par un test ; sans ce composant, l’affectation échoue et `set -e` coupe l’installation. Présent depuis la 0.11.0.
+- Correction : la liste rend toujours un succès ; un contrôle de l’autotest refuse cette écriture.
+- Contournement : garder le composant `etat`.
+- Preuve : forge neuve sur Proxmox sans « Supervision » ni « État des services » : installation menée jusqu’au bout.
+
+### N260 — Installation neuve de forge arrêtée sur `hibou-ca.crt`
+
+- Constat : sur une machine neuve, l’installation s’arrête à « Applications de connexion » : « cp: -r not specified; omitting directory /srv/hibou/hibou-ca.crt ».
+- Cause : le magasin de certificats Java de l’agent (0.19.0) monte ce fichier dans un conteneur avant que l’étape suivante l’ait copié depuis Caddy ; Docker crée alors un dossier du même nom. Une forge déjà installée a le fichier et ne voit rien.
+- Correction : certificat copié depuis Caddy s’il manque, dossier laissé par une installation arrêtée retiré, conteneur lancé seulement si le fichier est là.
+- Contournement : `sudo rm -r /srv/hibou/hibou-ca.crt`, copier `root.crt` depuis le conteneur Caddy, relancer.
+- Preuve : forge neuve sur Proxmox avec le script d’avant : arrêt à ce message ; avec la correction : installation menée jusqu’au bout, accueil et chat joignables.
+
+### N158 — Open WebUI suivait l’étiquette « main » : un bundle préparé plus tard prenait une version jamais essayée
+
+- Constat : `IMAGES[open-webui]` vaut `…/open-webui:main` et `IMAGES[llama-swap]` `…:cuda` ; un bundle neuf (ou « Tout actualiser », ou l’installation en ligne) figeait l’empreinte du moment, donc une version que personne n’avait essayée.
+- Cause : l’empreinte n’était figée qu’au premier bundle de chaque machine (versions.lock), pas dans le script.
+- Correction : tableau `EMPREINTES` dans le script : ces deux images sont toujours prises par l’empreinte essayée (Open WebUI 0.13.5), même quand on actualise ; autotest de la forme et de la correspondance avec `IMAGES`. Les autres images suivent une étiquette de version (ou majeure : caddy 2, forgejo 17, runner 13, uptime-kuma 2), figée par versions.lock.
+- Premier essai faux : les empreintes relevées dans le bundle du banc étaient les identifiants locaux des images chargées, pas des empreintes du registre ; celle de llama-swap répondait 404, donc un bundle neuf aurait échoué.
+- Correction finale : étiquettes de version dans `IMAGES` (Open WebUI `v0.13.5`, llama-swap `v282-cuda-b13235`, mêmes versions que celles du banc : llama-swap v282, llama.cpp b13235) et leurs empreintes de manifeste dans `EMPREINTES` ; `telecharger` s’arrête avec un message clair si une image manque au registre ; contrôle de CI `images.py` (requête HEAD au registre, sans téléchargement) pour chaque image de `IMAGES` et `EMPREINTES`.
+- Preuve : `images.py` : 15 images présentes. `hibou en-ligne` lance le même `telecharger` dans sa VM de préparation, donc les mêmes empreintes. Essai de bout en bout avec ces deux images, prises au registre par leur empreinte : 26 contrôles OK, aucun échec.
+
 ### N157 — Mise à jour programmée : le bandeau annonçait l’heure en UTC
 
 - Constat : programmée pour 22 h 00 depuis la page, la mise à jour était annoncée « le 24/12 à 21 h 00 » dans le chat.
@@ -3019,5 +3065,5 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 ### N373 — Décodage spéculatif par second modèle retiré
 
 - Symptôme : `--draft-max` et `--draft-min` n’existent plus dans llama.cpp ; un bundle avec cette option n’aurait pas démarré.
-- Diff : option, second modèle et contrôle retirés ; llama-swap v286 (llama.cpp b13642), image reprise même si une ancienne est en cache.
+- Diff : option, second modèle et contrôle retirés ; llama-swap v286 (llama.cpp b13642), étiquette et empreinte du registre figées dans `IMAGES` et `EMPREINTES`.
 - Test : autotest ; options relues dans la documentation de llama.cpp b13642. Au banc : à faire.

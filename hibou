@@ -7933,10 +7933,11 @@ while read -r nom mail; do
 done <<< "$membres"
 (( n )) || echo "services: {}" > "$compose"
 # N166 : personne sortie de l’équipe dev → plus d’instance ni de dépôt poste-opencode (retiré par hibou postes-depots).
-for f in /srv/hibou/opencode/*.json; do
-  [[ -e "$f" ]] || continue; nom=$(basename "$f" .json)
+# Seulement les instances créées par cette synchronisation (route au passage précédent) : un compte du bundle tout juste
+# ajouté n’est pas encore dans utilisateurs-bundle.txt pendant la mise à jour, son fichier doit rester (N169).
+for nom in $(sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null); do
   grep -qixF "$nom" <<< "$connus" && continue
-  grep -q "^@$nom header" "$routes" || rm -f "$f"
+  grep -q "^@$nom header" "$routes" || rm -f "/srv/hibou/opencode/$nom.json"
 done
 avant=$({ cat /srv/forgejo/compose.comptes.yaml /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null || true; } | sha256sum)
 nouveaux=$(comm -13 <(sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null | sort) <(sed -n 's/^@\([^ ]*\) header.*/\1/p' "$routes" | sort) | tr '\n' ' ')
@@ -12471,6 +12472,9 @@ PY
     # N166 : la synchronisation des comptes crée aussi le dépôt poste-opencode ; N167 : empreinte SHA-1 montrée comme Windows.
     grep -q '/usr/local/lib/hibou/hibou postes-depots' "$0" && grep -q '^  postes-depots) shift; postes_depots ;;' "$0" \
       || erreur "Comptes : la synchronisation ne crée pas les dépôts poste-opencode."
+    # N169 : la synchronisation ne retire que les instances qu’elle a créées (route précédente), jamais celle d’un compte du bundle.
+    grep -q 'for nom in $(sed -n .*caddy-comptes/comptes.caddy' "$0" && ! grep -q '^for f in /srv/hibou/opencode/[*][.]json' "$0" \
+      || erreur "Comptes : la synchronisation peut retirer l’instance d’un compte du bundle."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."
     # Alertes : liste fermée pour doc et dev (GET/HEAD, sujet hibou-pr exact) ; jamais un filtre par préfixe de chemin.
     local bloc_alertes; bloc_alertes=$(sed -n '/^alertes\.\$DOMAINE {/,/^}/p' "$0")

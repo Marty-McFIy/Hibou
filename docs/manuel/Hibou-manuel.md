@@ -898,9 +898,14 @@ Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillé
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les
 sauvegardes et les alertes (ntfy) ; `hibou semaine --afficher` sur forge le montre à l’écran.
 
-Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, réponses mal notées, contrôle en échec, base de failles ancienne…) arrivent aux
+Les alertes (service arrêté, machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, réponses mal notées, contrôle en échec, base de failles ancienne…) arrivent aux
 administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
 services est sur `etat.<domaine>`.
+
+**Service arrêté.** Chaque minute, forge appelle le chat, la forge, l’agent de chaque personne et la documentation, par la même
+adresse que toi. Sans réponse pendant 5 minutes, l’alerte `ServiceArrete` dit lequel ; « Services de forge », dans la vue
+d’ensemble de Grafana, montre les arrêts passés. Les notifications passent elles aussi par forge : si Caddy ou ntfy s’arrête,
+elles n’arrivent qu’à son retour.
 
 **De l’alerte à la procédure.** Chaque notification d’alerte se termine par « Procédure : https://docs.<domaine>/alertes/<Nom>/ ».
 Si une page de la documentation déclare cette alerte dans son en-tête (`alertes: [SauvegardeEnRetard]`), le lien y mène.

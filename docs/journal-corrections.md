@@ -3085,3 +3085,16 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   `INVALIDATE_REFRESH_TOKENS: "false"` dans Forgejo (une page envoie plusieurs requêtes à la fois avec le même témoin).
 - Test (vraies images Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, durées ramenées à 30 s) : 401 avant ; après, 200 au-delà de la durée du jeton, 20 requêtes
   simultanées en 200, un seul renouvellement ensuite ; en-tête de groupe imité sans session : refusé. Au banc : laisser l’accueil ouvert plus d’une heure.
+
+## Lot 3 — exploitation (après la 0.25.0)
+
+### N590 — Aucune alerte quand un service de forge s’arrête
+
+- Symptôme : le chat, la forge, l’agent ou la documentation tombe pendant que la machine tourne : aucune alerte. Prometheus ne surveillait que les
+  machines, les cartes, les modèles et les disques.
+- Diff : `amorces/supervision/services.sh`, lancé chaque minute (`hibou-services.timer`) : un appel à chaque service par Caddy, un à chaque instance
+  OpenCode, résultat dans `services.prom` ; règles `ServiceArrete` (5 min, pour laisser passer une mise à jour) et `ServicesPasSurveilles` ; frise
+  « Services de forge » dans la vue d’ensemble. La minuterie n’attend pas la forge au démarrage : une forge arrêtée doit se voir.
+- Test (vrais Prometheus 3.16, Alertmanager 0.35, ntfy 2.38 et Caddy 2, services simulés, délai ramené à 20 s) : chat puis instance arrêtés, alerte
+  reçue dans ntfy avec le nom du service, puis levée au retour. Autotest : un chat en 502 et une instance arrêtée. Au banc : arrêter chaque conteneur.
+- Limite : si Caddy, ntfy ou toute la supervision s’arrête, la notification attend leur retour.

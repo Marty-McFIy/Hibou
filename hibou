@@ -5160,6 +5160,17 @@ groups:
         for: 1h
         annotations: { resume: "Des pages de documentation ont dépassé leur âge maximal : voir le ticket « Pages à revoir » de hibou-docs." }
 EOF
+  # Services (amorces/supervision/services.sh) : 5 min, pour laisser passer un redémarrage ou une mise à jour.
+  cat >> /srv/supervision/prometheus/regles.yml <<'EOF'
+      - alert: ServiceArrete
+        expr: min by (service, detail) (hibou_service_actif) == 0
+        for: 5m
+        annotations: { resume: "{{ $labels.service }}{{ $labels.detail }} ne répond plus depuis 5 minutes, alors que forge est allumée. Sur l’hôte de forge : hibou diagnostic." }
+      - alert: ServicesPasSurveilles
+        expr: time() - max(hibou_services_timestamp) > 900
+        for: 5m
+        annotations: { resume: "Le chat, la forge, l’agent et la documentation ne sont plus surveillés depuis 15 minutes. Sur forge : journalctl -u hibou-services." }
+EOF
   # Sauvegarde décochée : pas de copie de Forgejo, donc pas d’alerte sur son absence.
   composant sauvegarde || sed -i '/alert: SauvegardeJamaisReussie/,/annotations:.*copie nocturne/d; /B140 : une sauvegarde qui/d; /alert: EssaiRestauration/,/annotations:.*essai de restauration/d' /srv/supervision/prometheus/regles.yml
   { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d; /alert: EssaiRepriseEnEchec/,/annotations:.*essai de reprise/d' /srv/supervision/prometheus/regles.yml
@@ -5432,11 +5443,52 @@ EOF
        targets: [{expr: "hibou_controle_signale", format: "table", instant: true, refId: "A"}],
        fieldConfig: {defaults: {noValue: "Rien à regarder : tous les contrôles sont passés."}},
        transformations: [{id: "organize", options: {excludeByName: {Time: true, Value: true, __name__: true, instance: true, job: true},
-         renameByName: {etat: "État", controle: "Contrôle", type: "Commande", machine: "Machine"}}}]}
+         renameByName: {etat: "État", controle: "Contrôle", type: "Commande", machine: "Machine"}}}]},
+      # Relevé de hibou-services (remplace la page d’état d’Uptime Kuma).
+      {id: 92, type: "state-timeline", title: "Services de forge", gridPos: {x: 0, y: 46, w: 24, h: 8},
+       datasource: {type: "prometheus", uid: "prometheus"},
+       description: "Le chat, la forge, l’agent et la documentation, appelés chaque minute. Arrêté pendant 5 min : l’alerte « ServiceArrete » prévient les administrateurs (si les notifications sont installées).",
+       targets: [{expr: "min by (service, detail) (hibou_service_actif)", legendFormat: "{{service}}{{detail}}", refId: "A"}],
+       options: {showValue: "never", mergeValues: true},
+       fieldConfig: {defaults: {mappings: [{type: "value", options: {"0": {text: "arrêté", color: "@danger"}, "1": {text: "répond", color: "@succes"}}}],
+         color: {mode: "thresholds"}, thresholds: {mode: "absolute", steps: [{color: "@danger", value: null}, {color: "@succes", value: 1}]}}}}
     ]' \
     /srv/supervision/grafana/dashboards/hibou.json | couleurs_charte > /srv/supervision/grafana/dashboards/hibou.json.n &&
     mv /srv/supervision/grafana/dashboards/hibou.json.n /srv/supervision/grafana/dashboards/hibou.json
   fait "Prometheus, alertes, Grafana, Uptime Kuma et ntfy configurés."
+}
+
+# Alerte de service arrêté : sans attendre-forge (minuterie) : une forge arrêtée doit se voir, pas retarder le relevé.
+services_installer() {  # bundle
+  if ! composant supervision; then
+    systemctl disable --now hibou-services.timer >/dev/null 2>&1 || true
+    rm -f /srv/supervision/metriques/services.prom; return 0
+  fi
+  local s=forge
+  ! composant chat || s+=" chat"
+  ! composant documentation || s+=" documentation"
+  ! deploie dev || s+=" agent"
+  install -m 755 "$1/amorces/supervision/services.sh" /usr/local/bin/hibou-services
+  cat > /etc/systemd/system/hibou-services.service <<EOF
+[Unit]
+Description=Hibou : le chat, la forge, l’agent et la documentation répondent-ils ?
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-services $DOMAINE /srv/supervision/metriques/services.prom $s
+EOF
+  cat > /etc/systemd/system/hibou-services.timer <<'U'
+[Unit]
+Description=Hibou : services de forge contrôlés chaque minute
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-services.timer >/dev/null 2>&1
+  fait "Alerte si un service s’arrête : $s."
 }
 
 sauvegarde_forgejo() {
@@ -6190,6 +6242,7 @@ EOF
   minuterie documentation hibou-materiel materiel_installer
   minuterie chat hibou-chartes chartes_installer
   minuterie documentation hibou-questions questions_frequentes_installer
+  services_installer "$b"
   nuit_installer "$b"
   admin_page_installer "$b"
   # Alerte → procédure : message de chaque règle d'alerte, lu par la page docs/alertes/ (servi par Caddy, /alertes.json).
@@ -13108,6 +13161,26 @@ YML
   ! grep -nE '[^=]comm -[0-9]+ .*(etat_verification|empreintes_norm)' "$0" | grep -v 'LC_ALL=C comm' | grep -v "grep -nE" \
     || erreur "comm sans LC_ALL=C sur des listes triées en ordre C : échec sous une langue en_US ou fr_FR (B153)."
   # N64 : bannière de maintenance posée et retirée sans toucher aux autres bannières (appels à l’API simulés).
+  # Alerte de service arrêté (N590) : curl, docker et systemctl simulés ; le chat répond 502, l’instance de bob est arrêtée.
+  (
+    d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; mkdir "$d/bin"
+    cat > "$d/bin/curl" <<'SH'
+#!/bin/bash
+case "$*" in *https://chat.*) printf 502 ;; *https://code.*|*https://docs.*) printf 302 ;; *https://*) printf 200 ;; *http://10.0.0.2:*) exit 0 ;; *) exit 7 ;; esac
+SH
+    cat > "$d/bin/docker" <<'SH'
+#!/bin/bash
+case "$*" in "ps -a"*) printf 'hibou-forge-opencode-alice-1\nhibou-forge-opencode-bob-1\n' ;; *alice*) echo 10.0.0.2 ;; *) echo ;; esac
+SH
+    printf '#!/bin/bash\nexit 0\n' | tee "$d/bin/systemctl" > "$d/bin/sleep"; chmod +x "$d"/bin/*
+    PATH="$d/bin:$PATH" bash "$ICI_HIBOU/amorces/supervision/services.sh" x.lan "$d/s.prom" forge chat agent documentation
+    [[ "$(grep -v 'pages du site\|timestamp' "$d/s.prom")" == 'hibou_service_actif{service="La forge",detail=""} 1
+hibou_service_actif{service="Le chat",detail=""} 0
+hibou_service_actif{service="L’agent de code",detail=""} 1
+hibou_service_actif{service="L’agent de code",detail=" de alice"} 1
+hibou_service_actif{service="L’agent de code",detail=" de bob"} 0
+hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hibou_services_timestamp [0-9]' "$d/s.prom" || { cat "$d/s.prom"; exit 1; }
+  ) || erreur "Alerte de service arrêté : relevé faux."
   python3 -I - "$ICI_HIBOU/amorces/open-webui/maintenance.py" <<'PY' || erreur "Maintenance annoncée : bannière mal posée ou mal retirée."
 import importlib.util, io, sys, contextlib
 s = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)

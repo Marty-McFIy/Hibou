@@ -12,7 +12,7 @@ SEUL_ETAT=/var/lib/hibou/seul        # ce que Hibou a ajouté à la machine, lu 
 SEUL_PHRASE=/etc/hibou/seul-phrase   # phrase des secrets, root seul
 SEUL_CA=/usr/local/share/ca-certificates/hibou-seul.crt
 HIBOU_SEUL=1 HIBOU_RENFORT=0
-export HIBOU_CLES_PREPARATION=$SEUL_ETAT/cles
+export HIBOU_CLES_PREPARATION=$SEUL_ETAT/cles XDG_CACHE_HOME=$SEUL_ETAT/cache   # rien dans le dossier de root
 # Jamais le socle des VM ; le miroir de paquets n’a pas de sens sur une machine reliée à Internet.
 HIBOU_SAUTER="socle,miroir${HIBOU_SAUTER:+,$HIBOU_SAUTER}"
 # Version d’essai pour Windows (0.30.0, #89) : même mode, dans une distribution WSL à part, préparée par site/installer.ps1.
@@ -23,7 +23,7 @@ COMPOSANTS=${COMPOSANTS/,partage/}   # partage SMB : réglerait le Samba de la m
 
 # ─── Ce que les autres fonctions font autrement ici ─────────────────────────
 seul_garder() { eval "$1_base() $(declare -f "$1" | tail -n +2)"; }   # garde l’original sous <nom>_base
-for _f in profil config_priorite ecrire_config fichiers_comptes journaux_docker installer construire roles_ia; do seul_garder "$_f"; done; unset _f
+for _f in profil config_priorite ecrire_config fichiers_comptes journaux_docker installer construire roles_ia signer_bundle image_charte; do seul_garder "$_f"; done; unset _f
 
 sur_hote() { true; }
 clavier_vm() { :; }; pare_feu() { :; }; remote_installer() { :; }
@@ -65,7 +65,9 @@ enregistrer() {
   docker image inspect "$2" >/dev/null 2>&1 || erreur "Image $1 non téléchargée." "Vérifie la connexion, puis relance la même commande : ce qui est déjà là est gardé."
   echo "$1 $2 $3" >> "$SORTIE/images/digests.txt"; seul_noter images "$2"
 }
+signer_bundle() { signer_bundle_base "$@" >/dev/null; }   # même machine : aucune empreinte à noter ni à comparer
 construire() { local i; for i in $(awk 'toupper($1)=="FROM" {print $2}' "$CTX/Dockerfile"); do seul_noter images "$i"; done; construire_base "$@"; }
+image_charte() { image_charte_base "$@"; seul_noter images "hibou/$1:actuel"; }
 charger_images() {
   local n i; for n in $(images_du_role "$2"); do
     i=${IMAGES[$n]:-hibou/$n:actuel}
@@ -123,11 +125,15 @@ seul_bloc() {  # fichier [retirer]
 # Tout ce que Hibou pose hors de /opt/hibou et des modèles : copié par la sauvegarde, retiré par la désinstallation.
 seul_chemins() {  # → chemins présents, relatifs à /
   ( cd / && shopt -s nullglob && printf '%s\n' srv/{forgejo,hibou,docs-site,workspace,opencode,supervision}/ etc/hibou/ var/log/hibou/ usr/local/lib/hibou/ \
-      root/hibou-acces.txt etc/systemd/system/hibou-* etc/systemd/system/*.wants/hibou-* usr/local/bin/hibou-* \
+      root/hibou-acces.txt var/lib/hibou/{agent,audit,dependances,manquants.json} etc/systemd/system/hibou-* etc/systemd/system/*.wants/hibou-* usr/local/bin/hibou-* \
       var/lib/docker/volumes/hibou-{forge,doc}_*/ | while IFS= read -r p; do [[ ! -e "$p" && ! -L "$p" ]] || echo "${p%/}"; done )
 }
+seul_effacer() {
+  local p; chattr -R -a /srv/hibou/audit 2>/dev/null || true   # journal d’audit en ajout seul : ni effaçable ni remplaçable sinon
+  seul_chemins | while IFS= read -r p; do rm -rf "/${p:?}"; done
+}
 seul_archive_sure() {  # liste d’une archive sur l’entrée : vrai si tout est à Hibou, sans « .. », et si la configuration y est
-  awk -v ok='^((srv/(forgejo|hibou|docs-site|workspace|opencode|supervision)|etc/hibou|var/log/hibou|usr/local/lib/hibou|var/lib/docker/volumes/hibou-(forge|doc)_[^/]+)(/|$)|(opt/hibou/(config[.]env|secrets[.]chiffre)|root/hibou-acces[.]txt|etc/systemd/system/([a-z.-]+[.]wants/)?hibou-[^/]*|usr/local/bin/hibou-[^/]*)$)' \
+  awk -v ok='^((srv/(forgejo|hibou|docs-site|workspace|opencode|supervision)|etc/hibou|var/log/hibou|usr/local/lib/hibou|var/lib/hibou/(agent|audit|dependances)|var/lib/docker/volumes/hibou-(forge|doc)_[^/]+)(/|$)|(opt/hibou/(config[.]env|secrets[.]chiffre)|root/hibou-acces[.]txt|var/lib/hibou/manquants[.]json|etc/systemd/system/(([a-z.-]+[.]wants/)?hibou-[^/]*|hibou-[^/]*[.]d/[^/]+)|usr/local/bin/hibou-[^/]*)$)' \
     '{sub("/$", "")} $0 !~ ok || /(^|[/])[.][.]([/]|$)/ {mal = 1} $0 == "opt/hibou/config.env" {conf = 1} END {exit mal || !conf}'
 }
 seul_autotest() {
@@ -142,7 +148,7 @@ seul_autotest() {
   [[ "$(grep -c Hibou "$x")" == 2 && "$(grep -c '127.0.0.1 [ab]$' "$x")" == 1 ]] || erreur "Seul : bloc en double."
   seul_bloc "$x" retirer < /dev/null; cmp -s "$x" "$x.avant" || erreur "Seul : fichier non rendu à l’identique."; rm -f "$x" "$x.avant"
   local base=$'opt/hibou/config.env\n'
-  printf 'opt/hibou/config.env\nsrv/forgejo/\nsrv/forgejo/data/x\netc/hibou/seul-phrase\nvar/lib/docker/volumes/hibou-forge_caddy/_data\n' | seul_archive_sure || erreur "Seul : archive saine refusée."
+  printf 'opt/hibou/config.env\nsrv/forgejo/\nsrv/forgejo/data/x\netc/hibou/seul-phrase\netc/systemd/system/hibou-eval.service.d/\netc/systemd/system/hibou-eval.service.d/attendre-forge.conf\nvar/lib/docker/volumes/hibou-forge_caddy/_data\n' | seul_archive_sure || erreur "Seul : archive saine refusée."
   ! seul_archive_sure <<< srv/forgejo || erreur "Seul : archive sans configuration acceptée."
   for x in etc/shadow srv/autre srv/forgejo/../../etc/passwd 'usr/local/bin/hibou-x/../../../etc/passwd' var/lib/docker/volumes/autre/_data etc/hibouvole; do
     ! seul_archive_sure <<< "$base$x" || erreur "Seul : archive avec $x acceptée."
@@ -258,7 +264,9 @@ seul_paquets() {  # Docker et outils manquants ; ce qui est ajouté est noté
   for c in jq rsync zstd curl git python3 update-ca-certificates:ca-certificates openssl ssh-keygen:openssh-client certutil:libnss3-tools ss:iproute2; do command -v "${c%%:*}" >/dev/null || p+=("${c##*:}"); done
   python3 -c 'import ensurepip' 2>/dev/null || p+=(python3-venv)
   if ! command -v docker >/dev/null; then : > "$SEUL_ETAT/docker"; p+=(docker.io); fi
-  c=$(. /etc/os-release; [[ "$ID" == debian ]] && echo docker-compose || echo docker-compose-v2)
+  c=$(. /etc/os-release; echo "$ID")
+  [[ "$c" != debian || ! -f "$SEUL_ETAT/docker" ]] || p+=(docker-cli)   # Debian 13 : la commande « docker » est à part
+  if [[ "$c" == debian ]]; then c=docker-compose; else c=docker-compose-v2; fi
   docker compose version >/dev/null 2>&1 || p+=("$c")
   docker buildx version >/dev/null 2>&1 || p+=(docker-buildx)
   if ! command -v nvidia-container-runtime-hook >/dev/null; then
@@ -421,6 +429,7 @@ seul_poser() {  # dans /opt/hibou : télécharge, installe forge puis le serveur
   etape "Certificat dans le système et les navigateurs"
   seul_navigateurs poser
   echo "$VERSION_HIBOU" > "$SEUL_ETAT/version"
+  rm -f "$SEUL_ETAT/maj"
   rm -rf /var/lib/hibou/hibou-[0-9]*/   # archives dépliées par installer.sh : tout est dans /opt/hibou
   # shellcheck disable=SC1091
   source "$SEUL_DOSSIER/config.env"; secrets "$SEUL_DOSSIER"
@@ -435,6 +444,8 @@ seul_conteneurs() { docker ps -aq --filter label=com.docker.compose.project=hibo
 seul_exiger() { exiger_root; seul_installe || erreur "Hibou n’est pas installé seul sur cette machine." "sudo ./hibou seul installer"
   exec 8>"$SEUL_ETAT/verrou"; flock -n 8 || erreur "Une autre commande « hibou seul » est en cours." "Attends sa fin, puis relance."; }
 
+# Refaits depuis /opt/hibou/extra : jamais dans une copie (3 Go).
+SEUL_REFAITS=(osv semgrep trivy postes:charte/caddy/accueil/postes)
 seul_copier() {  # archive : données et configuration, conteneurs arrêtés le temps de la copie (bases cohérentes), modèles exclus
   local f=$1 marche unites besoin libre ok=0 liste; liste=$(mktemp)
   install -m 600 /dev/null "$f.partiel" || erreur "Je ne peux pas écrire dans $(dirname "$f")."
@@ -445,9 +456,11 @@ seul_copier() {  # archive : données et configuration, conteneurs arrêtés le 
   # hibou-admin-hote : c’est lui qui lance cette commande quand elle est demandée depuis la page d’administration.
   unites=$(systemctl list-units --plain --no-legend --state=active 'hibou-*' | awk '$1 !~ /^hibou-(admin-hote|services)[.]/ {print $1}')
   # shellcheck disable=SC2086  # relancés même si la copie échoue ou si on l’interrompt
-  if ( trap 'docker start $marche; systemctl start $unites' EXIT; trap 'exit 1' INT TERM
-       systemctl stop $unites; docker stop -t 30 $marche
-       tar -C / --numeric-owner --xattrs --acls -cf - -T "$liste" | zstd -q -T0 -3 -f -o "$f.partiel" && zstd -q -t "$f.partiel" ) >/dev/null 2>&1; then ok=1; fi
+  # « || true » : avec set -e, un échec dans le piège ferait passer une copie réussie pour ratée.
+  if ( trap '[[ -z "$marche" ]] || docker start $marche || true; [[ -z "$unites" ]] || systemctl start $unites || true' EXIT; trap 'exit 1' INT TERM
+       [[ -z "$unites" ]] || systemctl stop $unites; [[ -z "$marche" ]] || docker stop -t 30 $marche
+       tar -C / --numeric-owner --xattrs --acls --exclude-from=<(for c in "${SEUL_REFAITS[@]}"; do echo "srv/hibou/${c#*:}"; done) -cf - -T "$liste" | zstd -q -T0 -3 -f -o "$f.partiel" \
+         && tar --zstd -tf "$f.partiel" | seul_archive_sure ) >/dev/null 2>&1; then ok=1; fi
   rm -f "$liste"
   (( ok )) || { rm -f "$f.partiel"; erreur "Copie impossible : rien n’est changé." "Regarde la place libre (df -h) et le journal de Docker."; }
   mv "$f.partiel" "$f"
@@ -456,17 +469,32 @@ seul_poser_copie() {  # archive : remplace les données et la configuration par 
   local c; tar --zstd -tf "$1" | seul_archive_sure || erreur "Cette archive n’est pas une sauvegarde de Hibou, ou elle est abîmée : $1"
   systemctl stop 'hibou-*' 2>/dev/null || true
   # shellcheck disable=SC2046
-  c=$(seul_conteneurs | sort -u); [[ -z "$c" ]] || docker rm -f $c >/dev/null
-  seul_chemins | while IFS= read -r c; do rm -rf "/${c:?}"; done
+  c=$(seul_conteneurs | sort -u); [[ -z "$c" ]] || docker rm -fv $c >/dev/null
+  seul_effacer
   tar -C / --numeric-owner --xattrs --acls --zstd -xpf "$1" || erreur "Archive illisible en cours de route : $1" "Regarde la place libre (df -h), puis relance. État d’avant : $SEUL_ETAT/avant-restauration.tar.zst"
+  for c in "${SEUL_REFAITS[@]}"; do
+    [[ ! -d "$SEUL_DOSSIER/extra/${c%:*}" ]] || { install -d "/srv/hibou/${c#*:}"; rsync -a "$SEUL_DOSSIER/extra/${c%:*}/" "/srv/hibou/${c#*:}/"; }
+  done
   systemctl daemon-reload
 }
 seul_relancer() {
-  docker network inspect hibou-forge_default >/dev/null 2>&1 || true
-  demarrer /srv/forgejo; demarrer /srv/hibou
-  local s; for s in $(cd /etc/systemd/system && ls -d hibou-*.service hibou-*.timer 2>/dev/null); do
+  local s c; c=$(seul_conteneurs | sort -u)
+  # shellcheck disable=SC2086
+  if [[ -n "$c" ]]; then docker start $c >/dev/null || erreur "Des conteneurs de Hibou ne démarrent pas." "sudo hibou seul diagnostic les nomme."
+  else   # retirés par un retour à la version d’avant
+    demarrer /srv/forgejo; demarrer /srv/hibou
+    secrets "$SEUL_DOSSIER"; ADMIN=$HIBOU_ADMIN_NOM MDP=$HIBOU_ADMIN_MDP; recherche_installer
+  fi
+  systemctl reset-failed 'hibou-*' 2>/dev/null || true   # échecs de l’arrêt
+  for s in $(cd /etc/systemd/system && ls -d hibou-*.service hibou-*.timer 2>/dev/null); do
     if [[ "$s" == *.timer ]] || grep -q '^Restart=' "/etc/systemd/system/$s"; then systemctl start "$s" 2>/dev/null || true; fi
   done
+  seul_attendre
+}
+seul_attendre() {  # le chat est le dernier prêt : trois minutes au plus
+  composant chat || return 0
+  local i; for i in $(seq 1 60); do curl -fsS -m 5 -o /dev/null "https://chat.$HIBOU_DOMAINE/health" 2>/dev/null && return 0; sleep 3; done
+  note "Le chat met plus de trois minutes à revenir : sudo hibou seul diagnostic dit pourquoi."
 }
 
 seul_sauvegarder() {
@@ -476,6 +504,7 @@ seul_sauvegarder() {
   d=$(cd "$d" && pwd); [[ ! "$d" =~ ^(/srv/|/opt/hibou|/etc/hibou|/var/lib/(hibou|docker)) ]] || erreur "$d est dans Hibou : la désinstallation l’effacerait." "Choisis un autre dossier."
   etape "Sauvegarde (Hibou s’arrête quelques minutes)"
   local f; f="$d/hibou-$(date +%Y%m%d-%H%M).tar.zst"; seul_copier "$f"; date +%s > "$SEUL_ETAT/sauvegarde"
+  seul_attendre
   fait "Sauvegarde : $f ($(du -h "$f" | cut -f1)). Pour la remettre : sudo hibou seul restaurer $f"
   note "Elle contient tes conversations, tes dépôts et les clés de Hibou, en clair : range-la en lieu sûr. Les modèles n’y sont pas."
 }
@@ -497,6 +526,19 @@ seul_restaurer() {
   HIBOU_MAJ=1 exec env HIBOU_IMBRIQUE=1 "$SEUL_DOSSIER/hibou" seul poser
 }
 
+seul_garder_avant() {  # données, images, modèles et script d’avant une mise à jour
+  local a=$SEUL_ETAT/avant x n=0; rm -rf "$a" /srv/models.avant; install -d -m 700 "$a"
+  cp "$SEUL_ETAT/version" "$a/"
+  seul_copier "$a/donnees.tar.zst"
+  # Images : la version d’avant reste étiquetée hibou-avant/…, sinon Docker pourrait l’effacer.
+  docker images --format '{{.Repository}}:{{.Tag}}' | { grep '^hibou-avant/' || true; } | xargs -r docker rmi >/dev/null 2>&1 || true
+  while IFS= read -r x; do
+    docker image inspect "$x" >/dev/null 2>&1 || continue; n=$((n + 1)); docker tag "$x" "hibou-avant/$n:avant"; echo "$n $x" >> "$a/images"
+  done < "$SEUL_ETAT/images"
+  cp -al /srv/models /srv/models.avant   # liens : aucune place prise tant que les modèles ne changent pas
+  rsync -a --exclude /models --exclude /extra "$SEUL_DOSSIER/" "$a/code/"
+  : > "$SEUL_ETAT/maj"   # retiré à la fin : une mise à jour coupée puis relancée ne remplace pas cette copie
+}
 seul_mettre_a_jour() {  # [dossier de la nouvelle version] ; sans dossier : dernière version publiée, téléchargée et vérifiée
   local neuf="${1:-}" x
   if [[ -z "$neuf" ]]; then exec bash "$SEUL_DOSSIER/site/installer.sh"; fi
@@ -504,16 +546,7 @@ seul_mettre_a_jour() {  # [dossier de la nouvelle version] ; sans dossier : dern
   [[ "$(printf '%s\n' "$x" "$(cat "$SEUL_ETAT/version")" | sort -V | tail -1)" == "$x" ]] || erreur "Hibou $x est plus ancien que la version installée ($(cat "$SEUL_ETAT/version"))." "Pour revenir en arrière : sudo hibou seul revenir"
   etape "Mise à jour : $(cat "$SEUL_ETAT/version") vers $x"
   dire "Je garde d’abord l’état actuel : « sudo hibou seul revenir » y ramène."
-  local a=$SEUL_ETAT/avant; rm -rf "$a" /srv/models.avant; install -d -m 700 "$a"
-  cp "$SEUL_ETAT/version" "$a/"
-  seul_copier "$a/donnees.tar.zst"
-  # Images : la version d’avant reste étiquetée hibou-avant/…, sinon Docker pourrait l’effacer.
-  docker images --format '{{.Repository}}:{{.Tag}}' | { grep '^hibou-avant/' || true; } | xargs -r docker rmi >/dev/null 2>&1 || true
-  local n=0; while IFS= read -r x; do
-    docker image inspect "$x" >/dev/null 2>&1 || continue; n=$((n + 1)); docker tag "$x" "hibou-avant/$n:avant"; echo "$n $x" >> "$a/images"
-  done < "$SEUL_ETAT/images"
-  cp -al /srv/models /srv/models.avant   # liens : aucune place prise tant que les modèles ne changent pas
-  rsync -a --exclude /models --exclude /extra "$SEUL_DOSSIER/" "$a/code/"
+  if [[ -f "$SEUL_ETAT/maj" ]]; then note "Mise à jour reprise : l’état d’avant est déjà gardé."; else seul_garder_avant; fi
   ICI_HIBOU=$neuf seul_code
   HIBOU_ACTUALISER=tout HIBOU_MAJ=1 exec 8>&- env HIBOU_IMBRIQUE=1 "$SEUL_DOSSIER/hibou" seul poser
 }
@@ -522,14 +555,15 @@ seul_revenir() {
   seul_exiger
   local a=$SEUL_ETAT/avant n x c; [[ -f "$a/donnees.tar.zst" && -f "$a/images" ]] || erreur "Aucune version précédente gardée." "Le retour n’est possible qu’après une mise à jour."
   [[ "${HIBOU_OUI:-}" == 1 ]] || { choisir c "Revenir à Hibou $(cat "$a/version") du $(date -r "$a/donnees.tar.zst" '+%d/%m à %H:%M') ? Ce qui a été fait depuis sera perdu." 2 "Oui, revenir" "Non"; [[ "$c" == 1 ]] || return 0; }
+  tar --zstd -tf "$a/donnees.tar.zst" | seul_archive_sure || erreur "La copie d’avant la mise à jour est abîmée : rien n’est changé." "Si tu as une sauvegarde : sudo hibou seul restaurer <fichier>"
   etape "Retour à Hibou $(cat "$a/version")"
   while read -r n x; do docker tag "hibou-avant/$n:avant" "$x"; done < "$a/images"
   rsync -a --delete --exclude /models --exclude /extra "$a/code/" "$SEUL_DOSSIER/"
   if [[ -d /srv/models.avant ]]; then rm -rf /srv/models.retour; cp -al /srv/models.avant /srv/models.retour; rm -rf /srv/models; mv /srv/models.retour /srv/models; fi
   seul_poser_copie "$a/donnees.tar.zst"
-  cp "$a/version" "$SEUL_ETAT/version"
-  seul_relancer
+  cp "$a/version" "$SEUL_ETAT/version"; rm -f "$SEUL_ETAT/maj"
   fait "Hibou $(cat "$a/version") est revenu, avec ses données d’avant la mise à jour."
+  exec 8>&- "$SEUL_DOSSIER/hibou" seul demarrer   # le script de la version revenue recrée ses conteneurs
 }
 
 seul_arreter() { seul_exiger; systemctl disable hibou-services >/dev/null 2>&1 || true
@@ -537,7 +571,9 @@ seul_arreter() { seul_exiger; systemctl disable hibou-services >/dev/null 2>&1 |
   # shellcheck disable=SC2046
   docker stop -t 30 $(docker ps -q --filter name='^hibou-') >/dev/null 2>&1 || true
   fait "Hibou est arrêté : la carte graphique et la mémoire sont libres. Pour le relancer : sudo hibou seul demarrer"; }
-seul_demarrer() { seul_exiger; systemctl enable hibou-services >/dev/null 2>&1 || true; seul_relancer; fait "Hibou est démarré : https://$DOMAINE"; }
+seul_demarrer() { seul_exiger; systemctl enable hibou-services >/dev/null 2>&1 || true
+  seul_compose   # noms remis dans /etc/hosts si un outil de la machine l’a réécrit
+  seul_relancer; fait "Hibou est démarré : https://$DOMAINE"; }
 
 seul_reseau() {  # ouvrir | fermer
   seul_exiger
@@ -569,7 +605,7 @@ seul_diagnostic() {
   then ligne ok "$PRINCIPAL répond en $(( ($(date +%s%N) - e) / 1000000 )) ms"; else ligne ko "$PRINCIPAL ne répond pas : sudo docker logs --tail 50 hibou-doc-llama-swap-1"; fi
   for n in $(noms_dns); do
     c=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$n.$DOMAINE/" || true)
-    if [[ "$c" =~ ^[234] ]]; then ligne ok "https://$n.$DOMAINE ($c)"; else ligne ko "https://$n.$DOMAINE ne répond pas ($c)"; fi
+    if [[ "$c" =~ ^[234] ]]; then ligne ok "https://$n.$DOMAINE ($c)"; else ligne ko "https://$n.$DOMAINE ne répond pas ($c)$(grep -q '^# >>> Hibou >>>$' /etc/hosts || echo ". Noms absents de /etc/hosts : sudo hibou seul demarrer")"; fi
   done
   if docker exec hibou-forge-caddy-1 wget -q --no-check-certificate -O /dev/null "https://forge.$DOMAINE/api/healthz" 2>/dev/null; then ligne ok "Les conteneurs trouvent forge.$DOMAINE"; else ligne ko "Les conteneurs ne trouvent pas forge.$DOMAINE : connexion unique en panne"; fi
   x=$(ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|172\.17\.)' | grep -E ':(80|443|2222|3000|8080|8081|9100|9835)$' | tr '\n' ' ' || true)
@@ -596,7 +632,7 @@ seul_desinstaller() {
   for x in $(cd /etc/systemd/system && ls -d hibou-*.timer hibou-*.service 2>/dev/null); do systemctl disable --now "$x" >/dev/null 2>&1; done
   local docker_la=""; systemctl start docker >/dev/null 2>&1; docker info >/dev/null 2>&1 && docker_la=1
   if [[ -n "$docker_la" ]]; then
-    { seul_conteneurs; docker network inspect -f '{{range $k, $v := .Containers}}{{$k}} {{end}}' hibou-forge_default 2>/dev/null | tr ' ' '\n'; } | grep . | sort -u | xargs -r docker rm -f >/dev/null 2>&1
+    { seul_conteneurs; docker network inspect -f '{{range $k, $v := .Containers}}{{$k}} {{end}}' hibou-forge_default 2>/dev/null | tr ' ' '\n'; } | grep . | sort -u | xargs -r docker rm -fv >/dev/null 2>&1
     docker volume ls -q | grep -E '^hibou-(forge|doc)_' | xargs -r docker volume rm >/dev/null 2>&1
     docker network ls --format '{{.Name}}' | grep -E '^hibou-(forge|doc)_' | xargs -r docker network rm >/dev/null 2>&1
     # Images de Hibou, sauf celles d’avant et celles qu’un autre conteneur utilise (docker rmi les refuse).
@@ -636,7 +672,7 @@ seul_desinstaller() {
     if [[ -f "$SEUL_ETAT/docker" && -z "$garde_docker" ]] && ! command -v dockerd >/dev/null; then rm -rf /var/lib/docker /var/lib/containerd /etc/docker; fi
   fi
   rm -f /etc/apt/sources.list.d/hibou-nvidia-ctk.list /etc/apt/keyrings/hibou-nvidia-ctk.asc
-  seul_chemins | while IFS= read -r x; do rm -rf "/${x:?}"; done
+  seul_effacer
   rm -rf "$SEUL_DOSSIER" /srv/models /srv/models.avant /srv/models.precedent /var/lib/hibou
   rm -f /usr/local/bin/hibou
   systemctl daemon-reload; systemctl reset-failed 'hibou-*' 2>/dev/null

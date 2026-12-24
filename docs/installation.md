@@ -12,8 +12,8 @@ Sans Proxmox, sur une machine Ubuntu ou Debian : [Hibou sur une seule machine](m
 - **forge** : un nœud Proxmox quelconque (ou un cluster). 2 cœurs, 12 Go de RAM et 80 Go de disque au minimum (validé) ;
   le menu propose 8 cœurs, 32 Go et 200 Go.
 - **Stockages Proxmox** : un pour les disques des VM, un pour les sauvegardes de forge (type « VZDump backup file »).
-- **Réseau** : un pont Proxmox (par exemple `vmbr1`) relié au réseau isolé, et quatre adresses libres (forge, doc, dev,
-  plus celles des hôtes). Aucune passerelle vers Internet n’est nécessaire.
+- **Réseau** : un pont Proxmox (par exemple `vmbr1`) relié au réseau isolé, et une adresse libre par VM
+  (forge, doc, dev), en plus de celles des hôtes. Aucune passerelle vers Internet n’est nécessaire.
 - **Machine connectée** : Ubuntu avec Docker, python3-venv, git, zstd, openssl, rsync, et un **disque séparé** pour le
   bundle (20 à 300 Go selon les profils). Le script refuse d’écrire le bundle sur le disque système.
 

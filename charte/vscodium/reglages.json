@@ -5,5 +5,6 @@
   "window.autoDetectColorScheme": true,
   "workbench.preferredDarkColorTheme": "Hibou Nuit",
   "workbench.preferredLightColorTheme": "Hibou Brume",
+  "workbench.iconTheme": "hibou",
   "editor.fontFamily": "'JetBrains Mono', monospace"
 }

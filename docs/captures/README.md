@@ -32,15 +32,12 @@ Les captures ci-dessous datent d’avant la charte 3.
 | --- | --- |
 | Accueil, assistant « Hibou » choisi d’office | [0.23.0/chat-accueil.png](0.23.0/chat-accueil.png) |
 | Sélecteur : Hibou et Hibou · Code | [0.23.0/chat-modeles.png](0.23.0/chat-modeles.png) |
-| Réponse sourcée sur la documentation | [0.23.0/chat-sources.png](0.23.0/chat-sources.png) |
+| Réponse sourcée, lien vers la section utilisée | [0.23.0/chat-sources.png](0.23.0/chat-sources.png) |
 | Réponse appuyée sur les guides de sécurité | [0.23.0/chat-securite.png](0.23.0/chat-securite.png) |
 | Procédure sur son gabarit, boutons d’export | [0.23.0/chat-procedure.png](0.23.0/chat-procedure.png) |
 | Compte rendu sur un gabarit fourni dans la demande | [0.23.0/chat-gabarit.png](0.23.0/chat-gabarit.png) |
 | Schéma Mermaid | [0.23.0/chat-schema.png](0.23.0/chat-schema.png) |
-| Sources : lien vers la section utilisée | [0.23.0/chat-sources.png](0.23.0/chat-sources.png) |
 | Bouton Traduire : traduction sous la réponse | [0.23.0/chat-traduire.png](0.23.0/chat-traduire.png) |
-| Page d’alerte sans procédure (rédiger avec Hibou) | [0.23.0/docs-alerte.png](0.23.0/docs-alerte.png) |
-| Recherche dans le site de documentation | [0.23.0/docs-recherche.png](0.23.0/docs-recherche.png) |
 | « Hibou · Code » : fonction et ses tests | [0.23.0/chat-code.png](0.23.0/chat-code.png) |
 
 ## Forge et documentation
@@ -57,6 +54,8 @@ Les captures ci-dessous datent d’avant la charte 3.
 | Pull request avec l’avis du relecteur | [0.23.0/forge-pull-request.png](0.23.0/forge-pull-request.png) |
 | Fichiers de la pull request | [0.23.0/forge-pull-request-fichiers.png](0.23.0/forge-pull-request-fichiers.png) |
 | Site de documentation | [0.23.0/docs-page.png](0.23.0/docs-page.png) |
+| Recherche dans le site de documentation | [0.23.0/docs-recherche.png](0.23.0/docs-recherche.png) |
+| Page d’alerte sans procédure (rédiger avec Hibou) | [0.23.0/docs-alerte.png](0.23.0/docs-alerte.png) |
 | Fiche technique du dépôt (wiki, réécrite à chaque fusion) | [0.23.0/forge-fiche-technique.png](0.23.0/forge-fiche-technique.png) |
 
 ## Code, supervision, terminal

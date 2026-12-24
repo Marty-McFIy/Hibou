@@ -18,8 +18,8 @@ jobs:
   construire:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Construire le site
@@ -34,7 +34,7 @@ jobs:
           cp site/installer.ps1 _site/installer.ps1
           { echo '$env:HIBOU_ACTION = "desinstaller"'; cat site/installer.ps1; } > _site/desinstaller.ps1
           python3 -c 'import struct,sys; p=open(sys.argv[1],"rb").read(); open(sys.argv[2],"wb").write(struct.pack("<3H4B2H2I",0,1,1,96,96,0,0,1,32,len(p),22)+p)' charte/open-webui/static/favicon-96x96.png _site/hibou.ico
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
   publier:
@@ -45,4 +45,4 @@ jobs:
       url: ${{ steps.deploiement.outputs.page_url }}
     steps:
       - id: deploiement
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

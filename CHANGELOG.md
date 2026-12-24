@@ -51,6 +51,10 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Accès refusé** : page réservée à une équipe et connexion interrompue ont la même page d’erreur que le reste, avec quoi faire (N301).
 - **Terminal et notifications** : mêmes couleurs dans le script, l’installation en une commande et les installateurs Windows ; plus d’émoji (N302).
 - **Manuel PDF et schéma d’architecture** : couleurs de la charte, schéma en Nuit et en Brume, texte du manuel de nouveau à sa taille normale (N303).
+- **Supervision** : toute l’interface de Grafana en Nuit et en Brume, en français, avec les polices, les icônes et le logo de Hibou ; les tableaux suivent le thème (N304).
+- **Icônes de la charte dans chaque outil** : alertes, état des services, forge, agent de code, chat, documentation. Courbes et nom « Hibou · État »,
+  éditeur de fichiers de la forge, code et états du chat aux couleurs de Hibou (N305, N306).
+- **VSCodium** : icônes de fichiers et couleurs du terminal de Hibou (N307).
 
 ## 0.24.0 — 15/12/2026
 - **Hibou de nuit, palier 3 (#70)** : changements réseau préparés la nuit, validés le matin en un clic. Un ticket « à préparer »

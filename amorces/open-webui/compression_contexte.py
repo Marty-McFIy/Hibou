@@ -42,7 +42,7 @@ class Filter:
     def __init__(self):
         self.valves = self.Valves()
         self.toggle = True   # bouton dans la barre de saisie : le filtre n’agit que s’il est activé pour la conversation
-        self.icon = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM2Qjc2OTAiIHN0cm9rZS13aWR0aD0iMS43NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNNCA2aDE2Ij48L3BhdGg+PHBhdGggZD0iTTQgMTBoMTYiPjwvcGF0aD48cGF0aCBkPSJNNCAxNGgxMCI+PC9wYXRoPjxwYXRoIGQ9Ik00IDE4aDYiPjwvcGF0aD48L3N2Zz4="
+        self.icon = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIxLjc1IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik00IDZoMTYiPjwvcGF0aD48cGF0aCBkPSJNNCAxMGgxNiI+PC9wYXRoPjxwYXRoIGQ9Ik00IDE0aDEwIj48L3BhdGg+PHBhdGggZD0iTTQgMThoNiI+PC9wYXRoPjwvc3ZnPg=="
         self.resumes = {}  # conversation -> (nombre de messages déjà résumés, résumé)
 
     async def _resumer(self, modele: str, resume: str, messages) -> str:

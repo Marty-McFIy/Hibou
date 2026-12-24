@@ -289,6 +289,7 @@ def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
 {h} {{ {echelle(th)} }}
 {h} {{ {teintes(th)} }}
 {h} :is([class~="bg-red-500"], [class~="bg-sky-500"], [class~="bg-blue-500"], [class~="bg-blue-600"]).text-white {{ color: {c["fond"]}; }}
+{h} :is([class*="text-[#4f6f93]"], [class*="text-[#4f7a5a]"], [class*="text-[#6e7781]"], [class*="text-[#8b949e]"]) {{ color: {c["texte-doux"]}; }}   /* couleurs écrites en dur : rôles, états */
 {h} :is(#auth-page, #auth-container) {{ background: {c["fond"]}; }}
 {h} :is(.prose, [class*="-prose"]) {{ {prose(th)} }}
 {h}, {h} body {{ background: {c["fond"]}; color: {c["texte"]}; }}

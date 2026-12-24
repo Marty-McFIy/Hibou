@@ -2781,3 +2781,32 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : images limitées à la largeur, lignes de code repliées. Couleurs lues dans `charte/tokens.json` ; schéma d’architecture mis dans la page, avec les polices de la charte.
 - Contournement : aucun.
 - Preuve : manuel rendu en 74 pages, couverture pleine page, plus aucun élément plus large que la feuille. Le PDF livré sera refait avec les captures de la version.
+
+### N304 — Grafana restait dans ses couleurs, sans Brume
+
+- Constat : seuls les tableaux suivaient la charte ; l’interface, la connexion et les menus restaient ceux de Grafana, en anglais, toujours sombres.
+- Cause : Grafana n’accepte que ses propres thèmes, sans réglage pour en ajouter un.
+- Correction : `image_charte` prépare au déploiement une copie locale de l’image, retouchée par `charte/retouches.py` (thèmes Nuit et Brume, polices, icônes, logo, titres). Aucun accès Internet. Si un repère manque, l’image d’origine sert telle quelle et le compte rendu le dit. Les tableaux nomment des teintes de notre thème : ils suivent Nuit et Brume.
+- Contournement : aucun.
+- Preuve : Grafana 13.3.2 lancé avec les tableaux de Hibou : tableaux, alertes, exploration, sources, modification, connexion, page introuvable, en Nuit et en Brume ; repli essayé avec une mauvaise image. À confirmer sur un serveur, avec la connexion unique.
+
+### N305 — Icônes, courbes et noms d’origine dans les outils
+
+- Constat : icônes d’origine dans ntfy, Uptime Kuma, Forgejo, la page de l’agent de code, le chat et la documentation ; courbe verte et « Uptime Kuma » dans le bandeau ; grand logo OpenCode ; éditeur de fichiers de la forge hors charte.
+- Correction : une icône qui a son équivalent dans la charte est remplacée par un masque, à la couleur du texte ; courbe et nom d’Uptime Kuma par `retouches.py` ; feuille `opencode-web.css` servie après celle de l’outil ; couleurs de l’éditeur de Forgejo reprises des jetons.
+- Contournement : aucun.
+- Preuve : ntfy 2.38.3, Uptime Kuma 2.5, Forgejo 17.0.5, OpenCode 1.19.6 et Material 9.8.3 lancés avec ces fichiers, écrans relus en Nuit et en Brume.
+
+### N306 — Chat : code, états et bouton de connexion hors charte
+
+- Constat : code coloré en violet, bleu et vert, étiquettes et états dans les couleurs de Tailwind, texte des réponses en gris-bleu, bouton « Connexion » gris. L’icône de « Compression du contexte » portait une couleur absente des jetons.
+- Correction : chaque famille de couleurs d’Open WebUI prend un état de la charte ; le code a la même répartition que dans la forge et l’éditeur ; « Connexion » est l’action principale ; l’icône prend la couleur des autres.
+- Contournement : aucun.
+- Preuve : Open WebUI 0.13.5 avec un faux serveur de modèles : 9 écrans par thème relevés couleur par couleur, plus aucune hors jetons sauf celles de « rôle » en administration, corrigées ensuite.
+
+### N307 — VSCodium : icônes de fichiers et terminal d’origine
+
+- Constat : icônes de fichiers colorées de l’éditeur, terminal intégré clair en Brume, 16 couleurs d’origine.
+- Correction : jeu d’icônes de fichiers « Hibou » dans la même extension ; terminal nuit dans les deux thèmes, avec les états et les séries de la charte.
+- Contournement : choisir le jeu d’icônes à la main (Fichier, Préférences, Thème) si l’éditeur a déjà ses réglages.
+- Preuve : VSCodium 1.143.17232 pour Linux et l’extension Continue lancés avec ces fichiers. Windows : à confirmer sur un poste.

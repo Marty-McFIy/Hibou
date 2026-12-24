@@ -423,6 +423,7 @@ seul_poser() {  # dans /opt/hibou : télécharge, installe forge puis le serveur
   echo "$VERSION_HIBOU" > "$SEUL_ETAT/version"
   # shellcheck disable=SC1091
   source "$SEUL_DOSSIER/config.env"; secrets "$SEUL_DOSSIER"
+  ! seul_wsl || return 0   # la suite (adresses, certificat, raccourcis) est faite et dite par installer.ps1
   printf '\n'; fait "Hibou est prêt : https://$DOMAINE"
   dire "Ferme puis rouvre ton navigateur, et connecte-toi avec « ${HIBOU_UTILISATEURS[0]%%|*} »."
   note "Contrôle : sudo hibou seul diagnostic. Rendre la carte à un jeu : sudo hibou seul arreter. Le reste : hibou seul"

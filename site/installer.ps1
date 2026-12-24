@@ -20,7 +20,7 @@ $Script = Join-Path $Dossier 'hibou.ps1'
 $Menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Hibou'
 $Fiche = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Hibou'
 $Domaine = 'hibou.lan'
-$Sites = @($Domaine) + ('accueil', 'forge', 'docs', 'chat', 'code', 'llm-doc', 'llm-dev' | ForEach-Object { "$_.$Domaine" })
+$RunOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
 
 # Couleurs de la charte (charte/tokens.json, Nuit), rien si la sortie est redirigee
 $e = [char]27; $ambre = "$e[38;2;242;181;68m"; $succes = "$e[38;2;92;200;184m"; $danger = "$e[38;2;240;135;107m"; $pierre = "$e[38;2;138;147;166m"; $fin = "$e[0m"
@@ -28,7 +28,7 @@ if ([Console]::IsOutputRedirected -or $env:NO_COLOR) { $ambre = $succes = $dange
 function Etape($t) { Write-Host ''; Write-Host "${ambre}>$fin $t" }
 function Fait($t) { Write-Host "  ${succes}Fait$fin  $t" }
 function Note($t) { Write-Host "  $pierre$t$fin" }
-function Arreter($t, $suite) { Write-Host ''; Write-Host "  ${danger}Erreur$fin  $t"; if ($suite) { Note $suite }; throw [OperationCanceledException]'hibou' }
+function Arreter($t, $suite) { Write-Host ''; Write-Host "  ${danger}Erreur$fin  $t"; if ($suite) { Note $suite }; if ($Action -ne 'installer') { Start-Sleep 10 }; throw [OperationCanceledException]'hibou' }
 
 # Bloc a nous dans hosts, pose ou retire ; le reste garde ses octets (Latin-1 lit et ecrit tout sans perte).
 function Bloc-Hosts([string]$texte, [string[]]$noms) {
@@ -37,13 +37,21 @@ function Bloc-Hosts([string]$texte, [string[]]$noms) {
   if ($t -and -not $t.EndsWith("`n")) { $t += "`r`n" }
   return $t + "# >>> Hibou >>>`r`n" + (($noms | ForEach-Object { "127.0.0.1 $_`r`n" }) -join '') + "# <<< Hibou <<<`r`n"
 }
+# SHA256SUMS d'Ubuntu : empreinte et nom de l'image WSL la plus recente.
+function Derniere-Image([string]$sommes) {
+  $l = @($sommes -split "`n" | Where-Object { $_ -match '^[0-9a-f]{64} [ *]ubuntu-[0-9.]+-wsl-amd64\.wsl\s*$' } | Sort-Object { [version]([regex]::Match($_, 'ubuntu-([0-9.]+)-').Groups[1].Value) })
+  if (-not $l) { Arreter 'Image Ubuntu introuvable.' 'Reessaie plus tard ; si ca recommence, signale-le.' }
+  return $l[-1].Trim() -split ' [ *]', 2
+}
 # Execute un bloc en administrateur (une fenetre d'accord de Windows). Le bloc voyage dans la commande : aucun fichier a modifier entre-temps.
 function En-Admin([string]$code) {
   $b = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("`$ErrorActionPreference='Stop'; try { $code; exit 0 } catch { Write-Host `$_ -ForegroundColor Red; Start-Sleep 8; exit 1 }"))
   try { $p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList "-NoProfile -EncodedCommand $b" } catch { return $false }
   return ($p.ExitCode -eq 0)
 }
-function Distributions { $l = & wsl.exe --list --quiet 2>$null; if ($LASTEXITCODE -ne 0) { return @() }; return @($l | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) }
+# PowerShell 5.1 : rediriger les erreurs d'un programme avec Stop leve une exception ; ici, seul le code de retour compte.
+function Wsl-Muet { $ErrorActionPreference = 'Continue'; & wsl.exe @args 2>$null }
+function Distributions { $l = Wsl-Muet --list --quiet; if ($LASTEXITCODE -ne 0) { return @() }; return @($l | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) }
 function Linux { & wsl.exe -d $Nom -u root --cd / --exec @args }
 function Hosts-Et-Certificat([string[]]$noms, [string]$certificat, [string]$empreinte) {
   # La fonction voyage avec la commande : un fichier hosts de plusieurs Mo (listes de blocage) ne tiendrait pas dedans.
@@ -62,8 +70,9 @@ function Controler {
   if ($os.Build -lt 19045) { Arreter "Windows trop ancien (version $($os.Build))." 'Il faut Windows 11, ou Windows 10 22H2.' }
   $smi = Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue
   if (-not $smi) { Arreter 'Aucune carte NVIDIA utilisable.' 'Installe le pilote : https://www.nvidia.com/fr-fr/drivers/ puis relance.' }
-  $carte = (& nvidia-smi.exe --query-gpu=name,memory.total,memory.free --format=csv,noheader,nounits | Sort-Object { [int](($_ -split ', ')[2]) } -Descending | Select-Object -First 1) -split ', '
-  if ($LASTEXITCODE -ne 0 -or $carte.Count -lt 3) { Arreter 'La carte NVIDIA ne repond pas.' 'Mets le pilote a jour, redemarre, puis relance.' }
+  $l = @(& nvidia-smi.exe --query-gpu=name,memory.total,memory.free --format=csv,noheader,nounits)
+  $carte = @(); if ($LASTEXITCODE -eq 0 -and $l) { $carte = ($l | Sort-Object { [int](($_ -split ', ')[2]) } -Descending | Select-Object -First 1) -split ', ' }
+  if ($carte.Count -lt 3) { Arreter 'La carte NVIDIA ne repond pas.' 'Mets le pilote a jour, redemarre, puis relance.' }
   if ([int]$carte[2] -lt 3500) { Arreter "$($carte[0]) : $($carte[2]) Mio libres, il en faut 3500." 'Ferme les jeux et les logiciels qui utilisent la carte, puis relance.' }
   $pc = Get-CimInstance Win32_ComputerSystem
   $ram = [math]::Round($pc.TotalPhysicalMemory / 1GB)
@@ -72,21 +81,24 @@ function Controler {
     Arreter 'La virtualisation est coupee dans le BIOS.' 'Active-la (Intel VT-x, ou AMD SVM) : https://support.microsoft.com/windows c5578302-6e43-4b4b-a449-8ced115f58e1' }
   $libre = [math]::Floor((Get-PSDrive ($Dossier.Substring(0, 1))).Free / 1GB)
   if ($libre -lt 60) { Arreter "Il reste $libre Go sur le disque : il en faut 60." }
+  $pris = @(Get-NetTCPConnection -State Listen -LocalPort 80, 443 -ErrorAction SilentlyContinue)
+  if ($pris) { Arreter "Le port $($pris[0].LocalPort) est deja pris par $((Get-Process -Id $pris[0].OwningProcess).ProcessName)." 'Arrete ce logiciel (souvent IIS, Apache ou un autre serveur web), puis relance.' }
   Fait "$($carte[0]), $([math]::Round([int]$carte[2] / 1024)) Go libres sur $([math]::Round([int]$carte[1] / 1024)) ; $ram Go de memoire ; $libre Go de disque libres."
 }
 
 function Preparer-Wsl {
-  & wsl.exe --version *> $null
+  Wsl-Muet --version | Out-Null
   if ($LASTEXITCODE -eq 0) { return }
   Etape 'WSL, la partie Linux de Windows'
   Note 'Windows va demander ton accord. Un redemarrage suivra ; l''installation reprendra toute seule.'
   New-Item -ItemType Directory -Force $Dossier | Out-Null
   $marque = Join-Path $Dossier 'wsl-ajoute'
+  $avant = (Get-CimInstance Win32_OptionalFeature -Filter "Name='VirtualMachinePlatform'").InstallState   # 1 : deja active, a laisser
   if (-not (En-Admin 'wsl.exe --install --no-distribution; if ($LASTEXITCODE -ne 0) { throw "wsl --install : code $LASTEXITCODE" }')) {
     Arreter 'WSL n''a pas pu etre installe.' 'Dans un PowerShell administrateur : wsl --install --no-distribution, redemarre, puis relance.' }
-  Set-Content $marque 'WSL installe par Hibou'
-  New-Item -Force 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -ErrorAction SilentlyContinue | Out-Null
-  Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' 'Hibou' "powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -Command `"irm $Site/installer.ps1 | iex`""
+  Set-Content $marque "$avant"
+  if (-not (Test-Path $RunOnce)) { New-Item $RunOnce | Out-Null }   # jamais -Force : il viderait la cle
+  Set-ItemProperty $RunOnce 'Hibou' "powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -Command `"irm $Site/installer.ps1 | iex`""
   Fait 'WSL est installe.'
   if ((Read-Host '  Redemarrer maintenant ? (o/n) [o]') -notmatch '^[nN]') { Restart-Computer } else { Note 'Redemarre quand tu veux : l''installation reprendra a l''ouverture de ta session.' }
   throw [OperationCanceledException]'redemarrage'
@@ -97,8 +109,7 @@ function Preparer-Linux {
   Etape 'Ubuntu, dans une machine a part'
   New-Item -ItemType Directory -Force $Dossier | Out-Null
   $u = 'https://releases.ubuntu.com/26.04'
-  $ligne = ((Invoke-WebRequest -UseBasicParsing "$u/SHA256SUMS").Content -split "`n" | Where-Object { $_ -match 'wsl-amd64\.wsl' } | Sort-Object | Select-Object -Last 1).Trim()
-  $empreinte, $fichier = $ligne -split '\s+\*?', 2
+  $empreinte, $fichier = Derniere-Image ((New-Object Net.WebClient).DownloadString("$u/SHA256SUMS"))
   $f = Join-Path $Dossier $fichier
   Invoke-WebRequest -UseBasicParsing "$u/$fichier" -OutFile $f
   if ((Get-FileHash $f -Algorithm SHA256).Hash -ne $empreinte) { Remove-Item $f; Arreter 'Ubuntu telecharge mais abime : rien n''est installe.' 'Relance la commande.' }
@@ -115,12 +126,12 @@ function Installer {
   Write-Host "${pierre}Hibou - Tes donnees restent chez toi. Tes IA aussi.$fin"
   $deja = (Distributions) -contains $Nom
   if (-not $deja) { Controler }
-  Preparer-Wsl
-  if (-not $deja) {
+  if (-not $deja -and -not (Test-Path (Join-Path $Dossier 'wsl-ajoute'))) {   # apres le redemarrage : deja accepte
     Note 'Hibou va ajouter : une machine Linux a part (WSL), des adresses en .hibou.lan dans le fichier hosts, un certificat et un dossier au menu Demarrer.'
     Note 'Compte 20 a 40 Go a telecharger. La desinstallation retire tout, en une commande.'
     if ((Read-Host '  On y va ? (o/n) [o]') -match '^[nN]') { Note 'Rien n''a ete modifie.'; return }
   }
+  Preparer-Wsl
   Preparer-Linux
   Veiller
   # Archive de Hibou : empreinte et signatures verifiees par installer.sh avant toute execution. Relance : met a jour ou reprend.
@@ -132,7 +143,8 @@ function Installer {
   $b64 = ($pem -replace '-----[^-]+-----', '') -replace '\s', ''
   $c = New-Object Security.Cryptography.X509Certificates.X509Certificate2 (, [Convert]::FromBase64String($b64))
   Set-Content (Join-Path $Dossier 'certificat') $c.Thumbprint
-  if (-not (Hosts-Et-Certificat $Sites $b64 '')) { Arreter 'Adresses et certificat non poses.' 'Relance la commande et accepte la fenetre de Windows.' }
+  $noms = @("$(Linux grep "^127.*hibou-forge" /etc/hosts)" -split '\s+' | Where-Object { $_ -match '^[a-z.-]+\.lan$' })
+  if (-not (Hosts-Et-Certificat $noms $b64 '')) { Arreter 'Adresses et certificat non poses.' 'Relance la commande et accepte la fenetre de Windows.' }
   # Raccourcis, et entree dans les applications installees
   Invoke-WebRequest -UseBasicParsing "$Site/installer.ps1" -OutFile $Script
   New-Item -ItemType Directory -Force $Menu | Out-Null
@@ -189,11 +201,14 @@ function Desinstaller {
   if (-not (Hosts-Et-Certificat @() '' $empreinte)) { Arreter 'Adresses et certificat encore la.' 'Relance la commande et accepte la fenetre de Windows.' }
   Fait 'Adresses et certificat retires.'
   # WSL ajoute par Hibou et sans autre distribution : retire aussi. Deja la avant, ou utilise ailleurs : intact.
-  if ((Test-Path (Join-Path $Dossier 'wsl-ajoute')) -and -not (Distributions)) {
-    if (En-Admin 'wsl.exe --uninstall; dism.exe /online /disable-feature /featurename:VirtualMachinePlatform /norestart /quiet; if ($LASTEXITCODE -notin 0, 3010) { throw "dism : $LASTEXITCODE" }') { Fait 'WSL retire (effectif au prochain redemarrage).' }
+  $marque = Join-Path $Dossier 'wsl-ajoute'
+  if ((Test-Path $marque) -and -not (Distributions)) {
+    $code = 'wsl.exe --uninstall; if ($LASTEXITCODE -ne 0) { throw "wsl --uninstall : $LASTEXITCODE" }'
+    if ("$(Get-Content $marque)".Trim() -ne '1') { $code += '; dism.exe /online /disable-feature /featurename:VirtualMachinePlatform /norestart /quiet; if ($LASTEXITCODE -notin 0, 3010) { throw "dism : $LASTEXITCODE" }' }
+    if (En-Admin $code) { Fait 'WSL retire (effectif au prochain redemarrage).' }
     else { Note 'WSL est reste. Pour le retirer, en administrateur : wsl --uninstall' }
   }
-  Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' 'Hibou' -ErrorAction SilentlyContinue
+  Remove-ItemProperty $RunOnce 'Hibou' -ErrorAction SilentlyContinue
   foreach ($x in @($Menu, $Fiche, $Dossier)) { if (Test-Path $x) { Remove-Item $x -Recurse -Force } }
   Write-Host ''; Fait 'Hibou est desinstalle. Ton pilote NVIDIA et tes fichiers n''ont pas ete touches.'
 }

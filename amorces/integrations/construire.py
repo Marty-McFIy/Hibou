@@ -177,6 +177,16 @@ def autotest():
                            INSERT INTO "user" VALUES ('1', 'Alice@hibou.lan', 2), ('2', 'bob@hibou.lan', 3), ('0', 'installation@hibou.lan', 1);
                            INSERT INTO api_key VALUES ('k', '0', 'sk-synchro', 1, 1);""")
         b.close()
+        # Un jeton d'accès (« pat », « limite » sans droit de lire le compte) ne donne pas de clé, quelle que soit la façon de le présenter.
+        alice = {"login": "Alice", "email": "alice@hibou.lan"}
+        b64 = lambda t: "Basic " + base64.b64encode(t.encode()).decode()
+        forge = {"Bearer a.b.c": alice, "Bearer pat": alice, "token pat": alice, "token limite": {}, "token a.b.c": alice, b64("alice:mdp"): alice, b64("alice:été"): alice,
+                 **{b64(t): alice for t in ("alice:pat", "alice:limite", "alice:a.b.c", "pat:x-oauth-basic", "pat:")}}
+        cles.compte = forge.get
+        for a in ("Bearer a.b.c", b64("alice:mdp"), b64("alice:été")):
+            assert cles.courriel(a) == "alice@hibou.lan", a
+        for a in ("Bearer pat", "token pat", "token a.b.c", "Bearer x.y.z", "Basic ?", b64("alice:faux"), b64("alice:mdp\n"), *(b64(t) for t in ("alice:pat", "alice:limite", "alice:a.b.c", "pat:x-oauth-basic", "pat:"))):
+            assert cles.courriel(a) is None, "jeton d'accès accepté : " + a
         qui = {"token a": "alice@hibou.lan", "token b": "bob@hibou.lan", "token c": "carole@hibou.lan", "token d": "dan@ailleurs.lan"}
         cles.courriel = qui.get
         cles.membres = lambda: {"alice@hibou.lan", "bob@hibou.lan", "carole@hibou.lan"}

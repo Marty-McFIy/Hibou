@@ -1,11 +1,12 @@
 """Hibou : clé personnelle du chat pour Office, LibreOffice et le navigateur (0.28.0, #79 et #80), service hibou-integrations.
 
 GET /integrations/cle, avec l'en-tête Authorization de la personne : jeton de sa session, ajouté par Caddy (navigateur, Office), ou
-identifiant et mot de passe de la forge (installateur, pour LibreOffice). Forgejo dit qui elle est.
+identifiant et mot de passe de la forge (installateur, pour LibreOffice). Forgejo dit qui elle est. Un jeton d'accès de la forge est
+refusé, même en guise de mot de passe : donné à un outil avec des droits limités, il ouvrirait tout le chat.
 Réponse : sa clé d'Open WebUI, créée au premier appel. Le chat répond donc avec ses droits et garde la conversation chez elle.
 Toutes les heures, la clé de toute personne sortie de l'organisation hibou est supprimée.
 """
-import http.server, json, os, re, secrets, sqlite3, subprocess, sys, threading, time, urllib.error, urllib.request
+import base64, http.server, json, os, re, secrets, sqlite3, subprocess, sys, threading, time, urllib.error, urllib.request
 
 FORGE = os.environ.get("HIBOU_FORGE", "http://127.0.0.1:3000/api/v1")
 WEBUI = os.environ.get("HIBOU_WEBUI_DB", "/var/lib/docker/volumes/hibou-forge_open-webui/_data/webui.db")
@@ -17,14 +18,35 @@ def lire(chemin, autorisation):
         return json.load(r)
 
 
-def courriel(autorisation):
-    """Adresse de la personne selon Forgejo, ou None si l'identification est refusée."""
+def compte(autorisation):
+    """Compte selon Forgejo, None si l'identification est inconnue, {} si elle est connue mais trop limitée pour lire le compte."""
     try:
-        return lire("/user", autorisation)["email"].lower()
+        return lire("/user", autorisation)
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
-            return None
+            return None if e.code == 401 else {}
         raise
+
+
+def courriel(autorisation):
+    """Adresse de la personne, ou None. Admis : jeton de session (JWT signé par Forgejo) et mot de passe ; jamais un jeton d'accès."""
+    genre, _, valeur = autorisation.partition(" ")
+    if genre.lower() == "bearer" and valeur.count(".") == 2:
+        return (compte(autorisation) or {}).get("email", "").lower() or None
+    if genre.lower() != "basic":
+        return None
+    try:
+        nom, _, secret = base64.b64decode(valeur, validate=True).decode().partition(":")
+    except ValueError:
+        return None
+    # Forgejo accepte un jeton à la place du mot de passe ou de l'identifiant : le secret ne doit rien ouvrir seul, le nom doit être le sien.
+    if not secret or not secret.isprintable() or not (u := compte(autorisation)):
+        return None
+    if nom.lower() not in (u["login"].lower(), u["email"].lower()):
+        return None
+    if secret.isascii() and compte(f"token {secret}") is not None:
+        return None
+    return u["email"].lower()
 
 
 def membres():

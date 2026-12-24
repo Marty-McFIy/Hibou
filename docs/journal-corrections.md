@@ -2804,3 +2804,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : modèle masqué `hibou-poste` : même modèle, mêmes connaissances, seulement des outils de lecture de la documentation et l’heure. Le texte de la page est encadré et annoncé comme une donnée. La réponse est affichée sans exécuter de HTML ni charger d’image.
 - Contournement : aucun.
 - Preuve : liste des outils reçus par le serveur de modèles relevée depuis Chromium et LibreOffice : plus aucun outil qui écrit. Tenue d’un vrai modèle face à une page piégée : à mesurer sur un serveur.
+
+### N233 — Clé du chat : un jeton d’accès de la forge suffisait à l’obtenir
+
+- Constat : pendant le développement, `/integrations/cle` acceptait tout jeton de Forgejo capable de lire le compte. Un jeton limité, donné à un outil, s’échangeait contre une clé complète du chat.
+- Correction : seuls sont admis le jeton de la session et l’identifiant avec son mot de passe. Un jeton d’accès est refusé, aussi quand il est présenté comme mot de passe ou comme identifiant, ce que Forgejo permet.
+- Contournement : aucun.
+- Preuve : autotest ; Forgejo 17 derrière Caddy, trois jetons (`read:user`, `read:package`, tous droits) présentés de six façons : 401 partout. Mot de passe et connexion depuis le navigateur : clé remise.

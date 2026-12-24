@@ -7896,9 +7896,9 @@ comptes_forgejo_sync() {
   ecrire_script /usr/local/lib/hibou/hibou-acces <<'SH'
 #!/bin/bash
 # hibou-acces couper <identifiant> | rendre <identifiant> | relancer-chat
-#   couper : jetons d’accès et autorisations OAuth Forgejo supprimés ; compte du chat en attente ; Grafana déconnecté et désactivé ; chat relancé
+#   couper : jetons d’accès et autorisations OAuth Forgejo supprimés ; compte du chat en attente ; Grafana déconnecté ; chat relancé
 #            ensuite (connexion temps réel déjà ouverte). La connexion unique relit ses équipes toutes les 5 minutes.
-#   rendre : chat et Grafana rendus (les jetons, eux, sont à recréer par la personne).
+#   rendre : chat rendu ; Grafana se rouvre à la connexion suivante (les jetons sont à recréer par la personne).
 #   relancer-chat : relance demandée par couper, faite dès qu’aucune réponse n’est en cours, au plus tard 10 minutes après.
 set -uo pipefail
 action=${1:-}; u=$(tr '[:upper:]' '[:lower:]' <<< "${2:-}")
@@ -7940,16 +7940,23 @@ fi
 if [[ -f /srv/supervision/grafana.env ]]; then
   dom=$(sed -n "s/^HIBOU_DOMAINE=['\"]\{0,1\}\([^'\"]*\).*/\1/p" /usr/local/lib/hibou/config.env)
   gc=$(mktemp); trap 'rm -f "$gc"' EXIT
-  printf 'user = "%s:%s"\n' "$(sed -n 's/^GF_SECURITY_ADMIN_USER=//p' /srv/supervision/grafana.env)" "$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' /srv/supervision/grafana.env)" > "$gc"
+  # Administrateur de Grafana : celui du premier démarrage (« admin » si Grafana a démarré avant le réglage de Hibou).
   g=(-fsSk -m 20 -K "$gc" --resolve "supervision.$dom:443:127.0.0.1"); ga="https://supervision.$dom/api"
-  i=$(curl "${g[@]}" "$ga/users/lookup?loginOrEmail=$u" 2>/dev/null | jq -r '.id // empty')
+  for qui in "$(sed -n 's/^GF_SECURITY_ADMIN_USER=//p' /srv/supervision/grafana.env)" admin; do
+    printf 'user = "%s:%s"\n' "$qui" "$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' /srv/supervision/grafana.env)" > "$gc"
+    curl "${g[@]}" -o /dev/null "$ga/admin/settings" 2>/dev/null && break
+  done
+  # Compte créé par la connexion unique : identifiant = courriel ; on retient celui dont la partie avant « @ » est la personne.
+  i=$(curl "${g[@]}" "$ga/users/search?perpage=1000&query=$u" 2>/dev/null \
+      | jq -r --arg u "$u" '[.users[]? | select(((.login | split("@")[0]) == $u) or ((.email | split("@")[0] | ascii_downcase) == $u))][0].id // empty')
   if [[ -n "$i" ]]; then
-    [[ "$action" == rendre ]] || curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/logout" || true
-    curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/$([[ "$action" == couper ]] && echo disable || echo enable)" || true
+    # Compte venu de la connexion unique : Grafana refuse de le désactiver ; la déconnexion suffit, la reconnexion passe par
+    # Forgejo, qui la refuse (hors équipes ou compte bloqué).
+    [[ "$action" == rendre ]] || curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/logout" 2>/dev/null || true
   fi
 fi
 if [[ "$action" == couper ]]; then date +%s > "$e/chat-a-relancer"; echo "Accès de $u coupés (jetons, autorisations OAuth, chat, Grafana)."
-else echo "Accès de $u rendus (chat, Grafana)."; fi
+else echo "Accès de $u rendus (chat ; Grafana à la prochaine connexion)."; fi
 SH
   ecrire_script /usr/local/bin/hibou-comptes-forgejo <<'SH'
 #!/bin/bash
@@ -11691,6 +11698,9 @@ OPENID_PROVIDER_URL=https://forge.$DOMAINE/.well-known/openid-configuration
 OAUTH_CLIENT_ID=${owui% *}
 OAUTH_CLIENT_SECRET=${owui#* }
 OAUTH_SCOPES=openid email profile groups
+# N177 : PKCE comme les autres applications. Sans lui, l’écran « Autoriser » de Forgejo reprend le code_challenge laissé dans
+# la session par la connexion unique des sites, et la première connexion au chat échoue.
+OAUTH_CODE_CHALLENGE_METHOD=S256
 ENABLE_OAUTH_ROLE_MANAGEMENT=true
 OAUTH_ROLES_CLAIM=groups
 OAUTH_ALLOWED_ROLES=hibou:doc,hibou:dev,hibou:owners
@@ -11744,6 +11754,11 @@ EOF
   local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma; true)
   # shellcheck disable=SC2086
   [[ -z "$recreer" ]] || (cd /srv/forgejo && docker compose up -d --force-recreate $recreer >/dev/null 2>&1) || true
+  # Mot de passe de l’administrateur de Grafana remis sur celui de Hibou (grafana.env) : la variable ne compte qu’au premier
+  # démarrage, et hibou-acces s’en sert pour déconnecter et désactiver une personne sortie.
+  if composant supervision; then
+    local k; for k in $(seq 1 30); do docker exec hibou-forge-grafana-1 grafana cli --homepath /usr/share/grafana --config /etc/grafana/grafana.ini admin reset-admin-password "$MDP" >/dev/null 2>&1 && break; sleep 2; done
+  fi
   fait "Connexion unique par Forgejo$(composant chat && echo " : Open WebUI")$(deploie dev && echo ", OpenCode")$(composant supervision && echo ", Grafana")."
   annuaire_forgejo
   comptes_forgejo_sync
@@ -12633,7 +12648,7 @@ PY
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     # Personne retirée : sessions coupées en 10 minutes au plus, partout.
     grep -q '^      OAUTH2_PROXY_COOKIE_REFRESH: 5m$' "$0" || erreur "Retrait : la connexion unique doit relire les équipes toutes les 5 minutes."
-    grep -q '^sortis || true$' "$0" && grep -q 'hibou-acces couper "$u"' "$0" && grep -q 'hibou-acces rendre "$u"' "$0" && grep -q "DELETE FROM oauth2_grant WHERE user_id" "$0" \
+    grep -q '^sortis || true$' "$0" && grep -q 'hibou-acces couper "$u"' "$0" && grep -q 'hibou-acces rendre "$u"' "$0" && grep -q "DELETE FROM oauth2_grant WHERE user_id" "$0" && grep -q 'admin reset-admin-password "$MDP"' "$0" \
       || erreur "Retrait : chat et Grafana doivent être coupés à la sortie et rendus au retour."
     grep -q 'docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer"' "$0" || erreur "Retrait : connexions temps réel du chat à couper."
     grep -q 'dernier administrateur (Owners)' "$0" || erreur "Retrait : Owners quitté, sauf le dernier administrateur."

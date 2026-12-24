@@ -931,6 +931,9 @@ verrou_bundle() {  # dossier : une seule commande d’écriture à la fois sur l
   local v="$1/.verrou"; [[ -w "$1" ]] || v="/run/hibou-verrou-$(printf '%s' "$1" | sha256sum | cut -c1-12)"
   exec 9>>"$v" && flock -w 900 9 || erreur "Le bundle est occupé par une autre commande (comptes, secrets…)." "Attends qu’elle finisse, puis relance."
 }
+# N170 : une VM démarrée par qm (retour à l’instantané, redémarrage) héritait du verrou du bundle et le gardait tant
+# qu’elle tournait : toute commande suivante attendait 15 minutes puis s’arrêtait. qm ne reçoit jamais le descripteur 9.
+qm() { command qm "$@" 9>&-; }
 chiffrer_secrets() {  # dossier phrase
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()   # comptes retirés par « hibou comptes » : bloqués dans Forgejo
   [[ -v HIBOU_AD_MDP ]] || HIBOU_AD_MDP=""      # mot de passe du compte de liaison à l’annuaire (« hibou annuaire »)
@@ -12344,6 +12347,7 @@ PY
     # N169 : la synchronisation ne retire que les instances qu’elle a créées (route précédente), jamais celle d’un compte du bundle.
     grep -q 'for nom in $(sed -n .*caddy-comptes/comptes.caddy' "$0" && ! grep -q '^for f in /srv/hibou/opencode/[*][.]json' "$0" \
       || erreur "Comptes : la synchronisation peut retirer l’instance d’un compte du bundle."
+    [[ "$(type -t qm)" == function ]] && type qm | grep -q '9>&-' || erreur "Verrou du bundle : une VM démarrée par qm le garderait (N170)."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."
     # N411 : « hibou composants <liste> » accepte chaque composant connu et refuse les autres (écriture et installation simulées).
     ( exiger_root() { :; }; verrou_bundle() { :; }; secrets() { :; }; ecrire_config() { :; }; maj_empreintes() { :; }; installer() { :; }; fait() { :; }

@@ -4,6 +4,7 @@ Toutes les versions, de la plus récente à la plus ancienne. Le détail de chac
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
 ## 0.25.0 — à paraître
+- **Bundle plus jamais bloqué après un retour à l’instantané** : la VM redémarrée ne garde plus le verrou des commandes (N170).
 - **Ajout d’une personne fiabilisé** : la mise à jour de forge qui suit ne s’annule plus à cause de son espace OpenCode (N169).
 - **« Pour toi » reste connecté** : la session de l’accueil se renouvelle seule au lieu d’expirer au bout d’une heure (N530).
 - **Nouvelle personne de l’équipe dev** : son dépôt poste-opencode est créé avec son espace OpenCode, en 5 minutes, et retiré quand elle quitte l’équipe ; l’installation du poste ne bute plus sur « dépôt inaccessible » (N166).

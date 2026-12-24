@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N170 — Bundle « occupé » après un retour automatique à l’instantané
+
+- Constat : après une mise à jour annulée (retour automatique à l’instantané), « hibou comptes » attend 15 minutes puis répond « Le bundle est occupé par une autre commande ».
+- Cause : la VM redémarrée par qm héritait du verrou du bundle ouvert par la commande, et le gardait tant qu’elle tournait.
+- Correction : qm est toujours lancé sans ce descripteur.
+- Preuve : à venir.
+
 ### N169 — Ajout d’une personne : mise à jour de forge annulée (instance OpenCode)
 
 - Constat : « hibou comptes ajouter » d’une personne de l’équipe dev : la mise à jour de forge échoue (« not a directory » au montage de son fichier OpenCode) et revient à l’instantané.

@@ -68,10 +68,13 @@ def journal(nom, statut, duree):
 def lancer(t):
     """Demande à Hibou (Open WebUI, clé de service) puis envoi. → statut."""
     import urllib.request
-    env = dict(l.split("=", 1) for l in open("/srv/hibou/taches/service.env").read().split("\n") if "=" in l)
-    r = urllib.request.Request("http://127.0.0.1:8080/api/chat/completions", json.dumps(
+    env = {}
+    for f in ("/srv/hibou/owui-cle.env", os.path.join(D, "service.env")):   # OWUI_CLE (chat), JETON (Forgejo, tickets)
+        env.update(l.split("=", 1) for l in open(f).read().split("\n") if "=" in l)
+    # Open WebUI est publié sur la boucle locale de forge au port 8081 (compose) ; Forgejo au port 3000.
+    r = urllib.request.Request("http://127.0.0.1:8081/api/chat/completions", json.dumps(
         {"model": "hibou", "stream": False, "messages": [{"role": "user", "content": t["invite"]}]}).encode(),
-        {"Content-Type": "application/json", "Authorization": f"Bearer {env['CLE']}"})
+        {"Content-Type": "application/json", "Authorization": f"Bearer {env['OWUI_CLE']}"})
     reponse = json.load(urllib.request.urlopen(r, timeout=1800))["choices"][0]["message"]["content"]
     titre = f"Hibou · tâche « {t['nom']} » du {time.strftime('%d/%m à %H h %M')}"
     if t["envoi"] == "notification":   # même chemin que le résumé de la semaine : ntfy du conteneur de forge, sujet hibou
@@ -86,8 +89,8 @@ def lancer(t):
 
 
 def tourner():
-    if not os.path.exists(os.path.join(D, "service.env")):
-        return   # pas encore configuré (clé de service, jeton) : rien ne part
+    if not os.path.exists("/srv/hibou/owui-cle.env") or not os.path.exists(os.path.join(D, "service.env")):
+        return   # pas encore configuré (clé du chat, jeton) : rien ne part
     ts, etat_p = charger(), os.path.join(D, "dernieres.json")
     try:
         dern = json.load(open(etat_p))

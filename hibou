@@ -14602,6 +14602,15 @@ WantedBy=timers.target
 EOF
   systemctl daemon-reload && systemctl enable --now hibou-taches.timer >/dev/null 2>&1 \
     || note "Minuterie hibou-taches non activée : systemctl enable --now hibou-taches.timer"
+  # Envoi en ticket : jeton de l'administrateur limité aux tickets (gardé s'il marche encore). La clé du chat est relue à
+  # chaque passage dans owui-cle.env, renouvelée par la configuration d'Open WebUI.
+  local env=/srv/hibou/taches/service.env j="" ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP"
+  [[ -f "$env" ]] && j=$(sed -n 's/^JETON=//p' "$env")
+  if [[ -z "$j" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/user; then
+    j=$(jeton_neuf "$ADMIN" taches '["write:issue","read:repository"]' 2>/dev/null) || j=""
+  fi
+  ( umask 077; printf 'JETON=%s\n' "$j" > "$env" )
+  [[ -n "$j" ]] || note "Tâches planifiées : Forgejo refuse le jeton, l’envoi en ticket échouera (relancer hibou mettre-a-jour forge)."
 }
 
 aide() {

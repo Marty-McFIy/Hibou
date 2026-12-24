@@ -34,7 +34,10 @@ _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (�
   rattrapée. Notée comme partie avant de lancer (pas de boucle si elle plante). Journal : date, tâche, statut, durée, jamais
   la réponse.
 - Fait sans VM : « hibou taches ajouter|retirer|liste », minuteur hibou-taches sur forge (installé avec le résumé de la semaine).
-- Reste à faire avec VM : service.env (clé d'API Open WebUI de service, jeton Forgejo), essai d'une tâche notification et ticket,
+- Fait le 24/12 sans VM : Open WebUI appelé au port 8081 de la boucle locale (8080 n'y est pas publié) avec la clé de
+  owui-cle.env (relue à chaque passage) ; service.env = jeton Forgejo de l'administrateur limité aux tickets, posé par
+  taches_installer. Les tâches tournent donc avec les droits de l'administrateur : seuls les administrateurs en créent.
+- Reste à faire avec VM : essai d'une tâche notification et ticket,
   onglet « Tâches » de la page d'administration après la charte 3 (assert ACTIONS_SANS_BOUTON à retirer alors).
 
 Autotests : `python3 -I amorces/taches/taches.py autotest`, `python3 -I amorces/open-webui/recherche_approfondie.py`,

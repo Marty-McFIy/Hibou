@@ -256,11 +256,41 @@ gris = "\n".join(f"  --color-gray-{k}: {v};" for k, v in gamme.items())
 INVITE = ":is(#message-input-container, #chat-input-container:not(#message-input-container *))"   # 0.13.5, puis avant
 BLOC = 'div:has(> div[class*="language-"])'
 
+# Teintes de Tailwind (états, étiquettes, bandeaux) : chaque famille prend un état de la charte. Pâles et foncées s'échangent d'un thème à l'autre.
+FAMILLES = {"danger": ("red rose", "danger-doux"), "accent-texte": ("orange amber yellow", "accent-doux"), "succes": ("green emerald teal lime", "succes-doux"),
+            "serie-1": ("blue sky cyan indigo", "surface-haute"), "texte-doux": ("purple violet pink fuchsia", "surface-haute")}
+def teintes(th):
+    c, vives = C[th], range(4, 11) if th == "brume" else range(7)
+    return " ".join(f"--color-{f}-{k}: {c[j if i in vives else doux]};" for j, (fs, doux) in FAMILLES.items() for f in fs.split()
+                    for i, k in enumerate((50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950)))
+# Texte des réponses (Tailwind Typography) : la même valeur pour ses deux jeux, le thème est déjà choisi ici.
+PROSE = {"texte": "body headings lead bold code kbd links pre-code", "texte-doux": "quotes counters captions bullets", "filet": "hr quote-borders th-borders td-borders kbd-shadows", "fond-creux": "pre-bg"}
+prose = lambda th: " ".join(f"--tw-prose-{s}{k}: {C[th][j]};" for j, ks in PROSE.items() for k in ks.split() for s in ("", "invert-"))
+# Coloration du code : CodeMirror numérote ses classes dans l'ordre de chargement (« one dark » en Nuit, sa palette par défaut en Brume).
+CM_CHAT = {"nuit": {"accent-texte": "p", "texte": "q r t u 11", "danger": "s 12 14", "texte-doux": "v w", "succes": "13"},
+           "brume": {"accent-texte": "b", "texte": "7 g h i j k l", "danger": "c d f n", "succes": "e", "texte-doux": "5 m"}}
+HLJS = {"accent-texte": "keyword doctag template-tag template-variable selector-tag literal", "texte": "title attr attribute variable built_in symbol name subst section emphasis strong type operator property params",
+        "danger": "number deletion", "succes": "string regexp addition", "texte-doux": "comment code formula quote meta bullet"}
+# Ses icônes n'ont pas de nom : on les reconnaît au début de leur tracé.
+ICONES_CHAT = icones({
+    "ecrire": ["M14.3632 5.65156", "M16.862 4.487"], "recherche": ["M17 17L21 21", "m21 21-5.197"], "document": ["M4 19V5C4 3.89543 4.89543", "M19.5 14.25v-2.625"],
+    "chevron-droit": ["M9 6L15 12L9 18", "m8.25 4.5 7.5 7.5"], "chevron-bas": ["m19.5 8.25-7.5", "M6 9L12 15L18 9"], "plus": ["M6 12H12M18 12", "M12 4.5v15m7.5", "M10.75 4.75a"],
+    "message": ["M8 10L12 10L16"], "copier": ["M19.4 20H9.6C9", "M15.666 3.888A2.25"], "telecharger": ["M6 20L18 20", "M3 16.5v2.25A2.25"], "rafraichir": ["M21.1679 8C19", "M16.023 9.348"],
+    "reglages": ["M10.5 6h9.75M10.5", "M12 15C13.6569 15 15"], "fermer": ["M6.75827 17.2426", "M6.28 5.22a.75.75 0 00", "M6 18 17.94 6", "M6 18 18 6M6"], "info": ["M12 11.5V16.5", "m11.25 11.25.041"],
+    "verrou": ["M16 12H17.4C17"], "disque": ["M5 12V18C5 18", "M4 6V12C4 12"], "modele": ["M4 7.5C4 5.57"], "infra": ["M14 11.9976C14"], "corbeille": ["m14.74 9-.346", "M20 9L18.005"],
+    "envoyer": ["M8 14a.75.75 0 0 1-.75-.75V4.56"], "arreter": ["M2.25 12c0-5.385"], "valider": ["m4.5 12.75 6 6", "M5 13L9 17L19 7", "m5 12 4.7 4.5"], "oeil": ["M8 9.5a1.5", "M2.036 12.322"],
+    "dossier": ["M2.25 12.75V12"], "resumer": ["M10 6.5h10M10 12h10"], "code": ["M17.25 6.75 22.5"], "historique": ["M12 6v6h4.5", "M12 6L12 12L18 12"], "alerte": ["M12 9v3.75"]},
+    lambda d: f'svg:has(> path[d^="{d}"])')
+
 def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
     c, o, h = C[th], O[th], "html.dark" if th == "nuit" else "html:not(.dark)"
     return f"""
 /* ── {th.capitalize()} ── */
 {h} {{ {echelle(th)} }}
+{h} {{ {teintes(th)} }}
+{h} :is([class~="bg-red-500"], [class~="bg-sky-500"], [class~="bg-blue-500"], [class~="bg-blue-600"]).text-white {{ color: {c["fond"]}; }}
+{h} :is(#auth-page, #auth-container) {{ background: {c["fond"]}; }}
+{h} :is(.prose, [class*="-prose"]) {{ {prose(th)} }}
 {h}, {h} body {{ background: {c["fond"]}; color: {c["texte"]}; }}
 /* Barre latérale à plat ; la conversation ouverte porte une tranche d’ambre de 2 px, le reste est en couleur de texte. */
 {h} #sidebar {{ --app-base-50: {c["fond"]}; --app-base-950: {c["fond"]}; background: {c["fond"]} !important; color: {c["texte"]}; }}
@@ -280,6 +310,14 @@ def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
 {h} .chat-user .rounded-3xl {{ background: {c["surface-haute"]}; }}
 {h} {BLOC} {{ background: {c["fond-creux"]}; border-color: {c["filet"]}; color: {c["texte"]}; }}
 {h} .cm-gutters {{ color: {c["texte-doux"]} !important; }}
+{h} .cm-editor, {h} .cm-line {{ color: {c["texte"]}; }}
+{h} .cm-editor :is(.cm-activeLine, .cm-activeLineGutter) {{ background: {c["surface"]}; }}
+{h} .cm-editor .cm-selectionBackground {{ background: {c["accent-doux"]} !important; }}
+{h} .cm-editor .cm-cursor {{ border-left-color: {c["accent-texte"]}; }}
+{chr(10).join(f"{h} .cm-editor :is({', '.join('.ͼ' + n for n in ns.split())}) {{ color: {c[j]}; }}" for j, ns in CM_CHAT[th].items())}
+{chr(10).join(f"{h} :is({', '.join('.hljs-' + n for n in ns.split())}) {{ color: {c[j]}; }}" for j, ns in HLJS.items())}
+{h} .hljs-addition {{ background: {c["succes-doux"]}; }}
+{h} .hljs-deletion {{ background: {c["danger-doux"]}; }}
 {h} .codespan {{ background: {c["surface"]}; color: {c["texte"]}; }}
 {h} [role="menu"] {{ background: {c["surface-haute"]}; border-color: {c["filet"]}; box-shadow: {o["relief-3"]}; }}
 {h} .no-drag-region.backdrop-blur-xl {{ background: {c["surface"]}; color: {c["texte"]}; }}
@@ -315,7 +353,9 @@ h1, h2, .text-2xl, .text-3xl {{ font-family: {TITRE}; font-weight: 500; }}
 {INVITE} {{ border-radius: 22px !important; }}
 /* Le champ lui-même est transparent : bord et focus sont portés par le conteneur, sinon double cadre. */
 {INVITE} :is(#chat-input, textarea, .ProseMirror) {{ box-shadow: none !important; outline: none !important; background: transparent !important; }}
-#sidebar :has(> a[aria-current="page"]) {{ position: relative; }}
+/* Page de connexion : une seule action principale. */
+#auth-page form button[type="submit"], #auth-container form button[type="submit"] {{ background: {n["accent"]} !important; color: {n["sur-accent"]} !important; font-weight: 600; }}
+{ICONES_CHAT}#sidebar :has(> a[aria-current="page"]) {{ position: relative; }}
 #sidebar :has(> a[aria-current="page"])::before {{ content: ""; position: absolute; inset: 6px auto 6px 0; width: 2px; }}
 #sidebar-new-chat-button {{ white-space: nowrap; }}
 #sidebar-new-chat-button:not(:hover) > :last-child {{ display: none; }}   /* l’aide au raccourci prend la place du libellé français */
@@ -390,12 +430,12 @@ ecrire("opencode/page-web.js", "export default " + json.dumps({"name": "Hibou", 
 EDITEUR = {
     "fond": "editor.background activityBar.background sideBar.background sideBarSectionHeader.background titleBar.activeBackground titleBar.inactiveBackground "
             "statusBar.background statusBar.noFolderBackground tab.activeBackground tab.inactiveBackground tab.border editorGroupHeader.tabsBackground panel.background "
-            "activityBarBadge.foreground terminal.background editorGutter.background breadcrumb.background tab.unfocusedActiveBackground "
+            "activityBarBadge.foreground editorGutter.background breadcrumb.background tab.unfocusedActiveBackground "
             "tab.unfocusedInactiveBackground tab.hoverBackground tab.activeBorder statusBar.inactiveBackground",
     "texte": "foreground editor.foreground activityBar.foreground activityBarBadge.background sideBar.foreground sideBarTitle.foreground sideBarSectionHeader.foreground "
              "titleBar.activeForeground tab.activeForeground panelTitle.activeForeground list.activeSelectionForeground list.inactiveSelectionForeground list.hoverForeground "
              "input.foreground dropdown.foreground button.secondaryForeground badge.foreground quickInput.foreground menu.foreground menu.selectionForeground "
-             "notifications.foreground editorLineNumber.activeForeground statusBar.debuggingForeground statusBarItem.remoteForeground terminal.foreground "
+             "notifications.foreground editorLineNumber.activeForeground statusBar.debuggingForeground statusBarItem.remoteForeground "
              "gitDecoration.modifiedResourceForeground statusBarItem.prominentForeground statusBarItem.prominentHoverForeground commandCenter.foreground "
              "commandCenter.activeForeground editorWidget.foreground editorSuggestWidget.foreground editorSuggestWidget.selectedForeground quickInputList.focusForeground "
              "quickInputList.focusIconForeground banner.foreground textPreformat.foreground",
@@ -419,12 +459,34 @@ EDITEUR = {
     "sur-accent": "button.foreground extensionButton.prominentForeground",
     "accent-texte": "activityBar.activeBorder tab.activeBorderTop panelTitle.activeBorder textLink.foreground textLink.activeForeground list.highlightForeground editorCursor.foreground "
                     "activityBarTop.activeBorder editorSuggestWidget.highlightForeground quickInputList.focusHighlightForeground notificationLink.foreground editorLink.activeForeground",
-    "accent-doux": "editor.selectionBackground editor.findMatchBackground terminal.selectionBackground",
+    "accent-doux": "editor.selectionBackground editor.findMatchBackground",
     "succes": "gitDecoration.addedResourceForeground gitDecoration.untrackedResourceForeground editorGutter.addedBackground",
     "danger": "errorForeground editorError.foreground gitDecoration.deletedResourceForeground editorGutter.deletedBackground "
               "editorBracketHighlight.unexpectedBracket.foreground"}
 VOILES = "editor.findMatchHighlightBackground editor.rangeHighlightBackground editor.wordHighlightBackground editor.wordHighlightStrongBackground editor.wordHighlightTextBackground"
-couleurs = lambda th: {**{k: C[th][j] for j, cles in EDITEUR.items() for k in cles.split()}, **{k: C[th]["accent-doux"] + "99" for k in VOILES.split()}}   # voiles : l'éditeur les superpose
+# Le terminal reste nuit dans les deux thèmes, comme partout dans Hibou ; ses 16 couleurs sont celles des états et des séries.
+TERMINAL = {"fond": "background ansiBlack", "texte": "foreground ansiWhite ansiBrightWhite", "accent": "ansiYellow ansiBrightYellow", "accent-doux": "selectionBackground", "succes": "ansiGreen ansiBrightGreen",
+            "danger": "ansiRed ansiBrightRed", "serie-1": "ansiBlue ansiBrightBlue", "serie-2": "ansiMagenta ansiBrightMagenta", "texte-doux": "ansiCyan ansiBrightCyan ansiBrightBlack"}
+couleurs = lambda th: {**{k: C[th][j] for j, cles in EDITEUR.items() for k in cles.split()}, **{k: C[th]["accent-doux"] + "99" for k in VOILES.split()},   # voiles : l'éditeur les superpose
+                       **{f"terminal.{k}": C["nuit"][j] for j, cles in TERMINAL.items() for k in cles.split()}, "terminalCursor.foreground": C["nuit"]["accent"],
+                       **{f"scrollbarSlider.{k}ackground": C[th]["filet-fort"] + a for k, a in (("b", "66"), ("hoverB", "99"), ("activeB", "CC"))}}
+# Icônes de fichiers : celles de la charte, par famille. Le dossier et le document servent de repli.
+FICHIERS = {
+    "code": "py js mjs cjs ts tsx jsx java kt go rs c h cpp hpp cs php rb lua swift scala html css scss vue svelte xml",
+    "terminal": "sh bash zsh fish ps1 psm1 bat cmd", "reglages": "json jsonc yaml yml toml ini conf cfg env properties editorconfig", "resumer": "md markdown txt rst adoc log",
+    "disque": "sql db sqlite sqlite3 parquet csv tsv", "infra": "tf tfvars hcl", "verrou": "pem key crt cer csr lock", "oeil": "png jpg jpeg gif svg webp ico pdf", "telecharger": "zip gz tgz tar 7z xz zst deb rpm vsix whl"}
+NOMS = {"serveur": "dockerfile containerfile compose.yaml compose.yml docker-compose.yml docker-compose.yaml caddyfile", "code": "makefile justfile jenkinsfile", "verrou": "package-lock.json yarn.lock poetry.lock go.sum cargo.lock"}
+def icone_fichier(nom, th):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{C[th]["texte-doux"]}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{dessin(nom)}</svg>\n')
+def table_icones(suffixe):
+    d = lambda n: n + suffixe
+    return {"file": d("document"), "folder": d("dossier"), "folderExpanded": d("dossier"), "rootFolder": d("dossier"), "rootFolderExpanded": d("dossier"),
+            "fileExtensions": {e: d(n) for n, es in FICHIERS.items() for e in es.split()}, "fileNames": {e: d(n) for n, es in NOMS.items() for e in es.split()},
+            # Pour les fichiers sans extension.
+            "languageIds": {"shellscript": d("terminal"), "dockerfile": d("serveur"), "python": d("code"), "makefile": d("code")}}
+dessins = sorted({"document", "dossier", *FICHIERS, *NOMS})
+icones_fichiers = {"hidesExplorerArrows": False, "iconDefinitions": {n + s: {"iconPath": f"./icones/{n}{s}.svg"} for n in dessins for s in ("", "-brume")},
+                   **table_icones(""), "light": table_icones("-brume")}
 # Coloration du code : la même répartition que dans OpenCode ; le reste est en « texte ».
 COLORATION = {
     "texte-doux": "comment punctuation.definition.comment keyword.operator punctuation markup.quote meta.separator",
@@ -438,15 +500,19 @@ code = lambda th: [{"scope": s.split(), "settings": {"foreground": C[th][j]}} fo
 themes = {f"Hibou {th.capitalize()}": {"type": base, "semanticHighlighting": True, "colors": couleurs(th), "tokenColors": code(th)} for th, base in (("nuit", "dark"), ("brume", "light"))}
 paquet = {"name": "theme-hibou", "publisher": "hibou", "displayName": "Hibou", "description": "Thèmes Nuit et Brume de Hibou", "version": f"{t['version']}.0.0",
           "engines": {"vscode": "^1.80.0"}, "categories": ["Themes"], "contributes": {"themes": [
-              {"label": n, "uiTheme": "vs-dark" if t["type"] == "dark" else "vs", "path": f"./{n}.json"} for n, t in themes.items()]}}
+              {"label": n, "uiTheme": "vs-dark" if t["type"] == "dark" else "vs", "path": f"./{n}.json"} for n, t in themes.items()],
+              "iconThemes": [{"id": "hibou", "label": "Hibou", "path": "./icones.json"}]}}
 tampon = io.BytesIO()
 with zipfile.ZipFile(tampon, "w") as z:   # sans compression et à date fixe : le même fichier à chaque passage
-    for f, contenu in {"package": paquet, **themes}.items():
+    for f, contenu in {"package": paquet, "icones": icones_fichiers, **themes}.items():
         z.writestr(zipfile.ZipInfo(f"extension/{f}.json"), json.dumps(contenu, indent=1, ensure_ascii=False))
+    for n in dessins:
+        for s, th in (("", "nuit"), ("-brume", "brume")):
+            z.writestr(zipfile.ZipInfo(f"extension/icones/{n}{s}.svg"), icone_fichier(n, th))
 ecrire("vscodium/theme-hibou.vsix", tampon.getvalue())
 ecrire("vscodium/reglages.json", json.dumps({
     "update.mode": "none", "extensions.autoCheckUpdates": False, "extensions.autoUpdate": False,
-    "window.autoDetectColorScheme": True, "workbench.preferredDarkColorTheme": "Hibou Nuit", "workbench.preferredLightColorTheme": "Hibou Brume",
+    "window.autoDetectColorScheme": True, "workbench.preferredDarkColorTheme": "Hibou Nuit", "workbench.preferredLightColorTheme": "Hibou Brume", "workbench.iconTheme": "hibou",
     "editor.fontFamily": "'JetBrains Mono', monospace"}, indent=2, ensure_ascii=False) + "\n")
 
 # ─── Mermaid ────────────────────────────────────────────────────────────────
@@ -667,6 +733,18 @@ svg[viewBox="0 0 720 129"] > * { display: none; }
     "fermer": ["close", "close-small", "xmark-small", "outline-xmark"], "copier": ["outline-copy", "copy"], "envoyer": ["arrow-up"], "terminal": ["console", "terminal"], "corbeille": ["trash"],
     "code": ["code"], "oeil": ["eye", "glasses"], "serveur": ["server"], "historique": ["reset", "outline-reset"], "message": ["bubble-5", "comment"], "arreter": ["stop"]},
     lambda n: f'svg:has(> use:is([href="#opencode-icon-{n}"], [href="#opencode-v2-icon-{n}"]))')))
+
+# ─── Documentation (MkDocs Material) ────────────────────────────────────────
+# Repris à la fin de hibou-mkdocs.css par amorces/generer-amorces.py. Presque toutes ses icônes sont des variables ; les autres, des svg.
+VARIABLES_MKDOCS = {
+    "corriger": ["admonition-icon--note"], "resumer": ["admonition-icon--abstract", "toc-icon"], "info": ["admonition-icon--info", "admonition-icon--question"], "eclair": ["admonition-icon--tip"],
+    "valider": ["admonition-icon--success", "tasklist-icon--checked"], "alerte": ["admonition-icon--warning", "admonition-icon--danger", "admonition-icon--failure"], "maintenance": ["admonition-icon--bug"],
+    "code": ["admonition-icon--example"], "message": ["admonition-icon--quote"], "copier": ["clipboard-icon", "code-copy-icon"],
+    "chevron-droit": ["details-icon", "nav-icon--next", "tabbed-icon--next"], "document": ["search-result-icon"]}
+ecrire("commun/mkdocs-icones.css", "/* Icônes de la charte : généré par charte/generer-themes.py. */\nbody[data-md-color-scheme][data-md-color-primary] {\n"
+       + "".join(f"  --md-{v}: {tracer(dessin(n)).split(' center /')[0]};\n" for n, vs in VARIABLES_MKDOCS.items() for v in vs) + "}\n"
+       + icones({"recherche": ['.md-header__button[for="__search"] svg', '.md-search__icon[for="__search"] svg:first-child'], "menu": ['.md-header__button[for="__drawer"] svg'],
+                 "lune": ['.md-header__button[for^="__palette"] svg'], "fermer": ['.md-search__icon[type="reset"] svg']}, str))
 
 # ─── Grafana ────────────────────────────────────────────────────────────────
 # Grafana n'accepte aucun thème de l'extérieur : charte/retouches.py pose celui-ci à la place de « Dark » et « Light », au

@@ -189,13 +189,17 @@ body[data-md-color-scheme][data-md-color-primary] {
 .md-typeset :is(.headerlink, .md-button) { text-decoration: none; }
 /* Navigation en couleur de texte ; la page ouverte porte une tranche d’ambre de 2 px. */
 .md-nav__link:is(:hover, :focus, .md-nav__link--active) { color: var(--texte); }
-.md-nav__item > .md-nav__link--active { margin-left: -10px; padding-left: 8px; border-left: 2px solid var(--accent-texte); font-weight: 600; }
+.md-nav__item > .md-nav__link--active { font-weight: 600; }
+@media screen and (min-width: 76.25em) { .md-nav__item > .md-nav__link--active { margin-left: -10px; padding-left: 8px; border-left: 2px solid var(--accent-texte); } }
 .md-typeset :is(pre > code, .highlight) { border-radius: var(--rayon-md); }
 .md-typeset img[src$=".svg"] { padding: var(--espace-3); border-radius: var(--rayon-md); background: var(--surface-haute); }
+.md-code__button { color: var(--texte-doux); }
 .md-search__form { border-radius: var(--rayon-md) !important; background: var(--fond-creux); }
+.md-typeset summary::after { color: var(--texte-doux) !important; }
+.md-search-result h2 { font-family: var(--font-texte) !important; font-weight: 600 !important; }
 .md-search-result__meta { background: var(--surface); }
-@media screen and (max-width: 76.2344em) { .md-nav .md-nav__title { background: var(--surface); } }
-.md-typeset :is(.admonition, details) { border: 1px solid var(--filet); border-radius: var(--rayon-md); background: var(--surface); box-shadow: none; }
+@media screen and (max-width: 76.2344em) { .md-nav--primary .md-nav__title { background: var(--surface); } }
+.md-typeset :is(.admonition, details) { border: 1px solid var(--filet) !important; border-radius: var(--rayon-md); background: var(--surface); box-shadow: none; }
 .md-typeset :is(.admonition-title, summary) { background: none !important; }
 .md-typeset :is(.admonition-title, summary)::before { background-color: var(--texte-doux) !important; }
 .md-typeset :is(.warning, .danger, .failure, .bug) > :is(.admonition-title, summary)::before { background-color: var(--danger) !important; }
@@ -203,7 +207,7 @@ body[data-md-color-scheme][data-md-color-primary] {
 /* Focus clavier : anneau plein, 2 px décollés de 2 px. Mouvement arrêté sur demande du système. */
 :focus-visible { outline: 2px solid transparent !important; border-radius: 2px; box-shadow: var(--anneau-focus) !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-""")
+""" + (CHARTE / "mkdocs-icones.css").read_text(encoding="utf-8"))
 ecrire("hibou-docs/.markdownlint-cli2.yaml", """
 config:
   default: true

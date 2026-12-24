@@ -69,8 +69,8 @@ TRIVY="0.77.0"                     # 0.17.0 : failles et mauvaises configuration
 
 # Images : le tag sert au téléchargement, l’empreinte (digest) est figée dans MANIFEST.md.
 declare -A IMAGES=(
-  [llama-swap]="ghcr.io/mostlygeek/llama-swap:cuda"
-  [open-webui]="ghcr.io/open-webui/open-webui:main"
+  [llama-swap]="ghcr.io/mostlygeek/llama-swap:v282-cuda-b13235"   # llama-swap v282, llama.cpp b13235
+  [open-webui]="ghcr.io/open-webui/open-webui:v0.13.5"
   [forgejo]="codeberg.org/forgejo/forgejo:17"
   [caddy]="docker.io/library/caddy:2"
   [oauth2-proxy]="quay.io/oauth2-proxy/oauth2-proxy:v7.15.6"
@@ -82,6 +82,13 @@ declare -A IMAGES=(
   [ntfy]="docker.io/binwiederhier/ntfy:v2.38.3"
   [node-exporter]="quay.io/prometheus/node-exporter:v1.13.1"
   [gpu-exporter]="docker.io/utkuozdemir/nvidia_gpu_exporter:1.19.0"   # 2.x : binaire cgo qui exige AVX2 (x86-64-v3), refusé par les processeurs plus anciens
+)
+# Empreinte de manifeste (celle du registre, pas l’identifiant local d’une image chargée) de la version essayée, prise même
+# quand on actualise. Pour changer : essayer la nouvelle étiquette de version, puis relever son empreinte au registre
+# (skopeo inspect --format '{{.Digest}}' docker://<image:étiquette>). La CI vérifie que chacune existe encore.
+declare -A EMPREINTES=(
+  [open-webui]="ghcr.io/open-webui/open-webui@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22"   # v0.13.5
+  [llama-swap]="ghcr.io/mostlygeek/llama-swap@sha256:7ef735eed0d7d1a6a19676bdf3ca304a90532d1bcfeb3ddc3520ee622f978a67"   # v282-cuda-b13235
 )
 LOCALES="opencode docs-builder priorite comfyui miroir relecteur"   # images construites sur la machine connectée
 # OpenCode : version figée dans versions.lock au premier bundle (dernière publiée sur npm à ce moment-là).
@@ -2120,13 +2127,17 @@ telecharger() {
   for nom in "${!IMAGES[@]}"; do
     note "$nom"
     local ref="${IMAGES[$nom]}" fige
-    if actualiser "image:$nom"; then
+    if [[ -n "${EMPREINTES[$nom]:-}" ]]; then
+      [[ "$(verrou_lire "image:$nom")" == "${EMPREINTES[$nom]}" ]] || verrou_ecrire "image:$nom" "${EMPREINTES[$nom]}"
+    elif actualiser "image:$nom"; then
       docker pull -q --platform linux/amd64 "$ref" >/dev/null
       verrou_ecrire "image:$nom" "$(docker inspect --format '{{index .RepoDigests 0}}' "$ref")"
     fi
     # Toujours tirée par son empreinte figée, puis étiquetée comme les fichiers compose l’attendent.
     fige=$(verrou_lire "image:$nom")
-    docker pull -q --platform linux/amd64 "$fige" >/dev/null && docker tag "$fige" "$ref"
+    docker pull -q --platform linux/amd64 "$fige" >/dev/null \
+      || erreur "Image $nom introuvable au registre : $fige" "Elle a pu être retirée par son éditeur. Mets à jour IMAGES et EMPREINTES avec une version présente (voir le commentaire au-dessus d’EMPREINTES), ou prends une version plus récente de Hibou."
+    docker tag "$fige" "$ref"
     enregistrer "$nom" "$ref" "$fige"
   done
   # Export PDF (outil exporter_document) : fpdf2 et ses dépendances, prises par le pip de l’image Open WebUI (même Python).
@@ -9415,7 +9426,10 @@ cainfo = "/etc/hibou/ca-bundle.crt"
 EOF
   )
   # Java : magasin de certificats du système plus l'autorité de Hibou (Maven ne lit pas les PEM).
-  docker run --rm -u 0 -v /srv/hibou/hibou-ca.crt:/ca.crt:ro -v "$d:/d" --entrypoint sh hibou/opencode:actuel -c \
+  # Première installation : le certificat n’est pas encore copié ici, et Docker créerait un dossier à sa place (N260).
+  [[ ! -d /srv/hibou/hibou-ca.crt ]] || rm -r /srv/hibou/hibou-ca.crt
+  { [[ -f /srv/hibou/hibou-ca.crt ]] || docker cp hibou-forge-caddy-1:/data/caddy/pki/authorities/local/root.crt /srv/hibou/hibou-ca.crt >/dev/null 2>&1; } \
+    && docker run --rm -u 0 -v /srv/hibou/hibou-ca.crt:/ca.crt:ro -v "$d:/d" --entrypoint sh hibou/opencode:actuel -c \
     'command -v keytool >/dev/null || exit 0; c=$(readlink -f "$(command -v java)" | sed "s#/bin/java##")/lib/security/cacerts; cp "$c" /d/java-cacerts && chmod 644 /d/java-cacerts && keytool -importcert -noprompt -alias hibou -file /ca.crt -keystore /d/java-cacerts -storepass changeit >/dev/null' \
     || note "Magasin de certificats Java non préparé : Maven n'atteindra pas le miroir."
   chown -R 1000:1000 "$d"
@@ -11297,7 +11311,7 @@ EOF
   minuterie resume hibou-semaine resume_hebdo
   taches_installer
   demarrer /srv/forgejo
-  local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma)
+  local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma; true)
   # shellcheck disable=SC2086
   [[ -z "$recreer" ]] || (cd /srv/forgejo && docker compose up -d --force-recreate $recreer >/dev/null 2>&1) || true
   fait "Connexion unique par Forgejo$(composant chat && echo " : Open WebUI")$(deploie dev && echo ", OpenCode")$(composant supervision && echo ", Grafana")."
@@ -12136,6 +12150,8 @@ PY
     HIBOU_COMPOSANTS=supervision,notifications,resume; HIBOU_ROLES=dev
     [[ "$(composants_actifs)" == supervision,notifications,resume,alertes ]] || erreur "Composants : alertmanager avec supervision et notifications ($(composants_actifs))."
     composant alertes && ! composant chat || erreur "Composants : composant() ne suit pas composants_actifs."
+    # N261 : « x=$(…; composant y && echo z) » arrête l’installation (set -e) quand y n’est pas choisi.
+    ! grep -nE '[a-z_]+=\$\((.*; )?composant [a-z]+ && echo [^;|)]*\)[[:space:]]*$' "$0" || erreur "Composants : affectation qui échoue sans le composant."
     [[ " $(absents services) " == *" open-webui "* && " $(absents services) " != *" alertmanager "* ]] || erreur "Composants : services absents mal calculés."
     local t; t=$(mktemp -d)
     printf 'services:\n  forgejo:\n    image: f\n  open-webui:\n    image: o\n    volumes:\n      - a:/b\n  ntfy:\n    image: n\nvolumes: { a: {} }\n' > "$t/c"
@@ -12161,6 +12177,10 @@ PY
     unset -n libs seuils
   done
   for role in "${!ROLE_IMAGES[@]}"; do
+    for ne in "${!EMPREINTES[@]}"; do
+      [[ -n "${IMAGES[$ne]:-}" && "${EMPREINTES[$ne]}" =~ ^[a-z0-9./-]+@sha256:[0-9a-f]{64}$ && "${EMPREINTES[$ne]%@*}" == "${IMAGES[$ne]%:*}" ]] \
+        || erreur "Empreinte figée de l’image $ne mal formée ou sans image correspondante."
+    done
     for alias in ${ROLE_IMAGES[$role]}; do
       [[ " $LOCALES " == *" $alias "* || -n "${IMAGES[$alias]:-}" ]] || erreur "Image $alias du rôle $role absente de IMAGES."
     done

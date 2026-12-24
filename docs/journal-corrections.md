@@ -2791,35 +2791,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : choisir le jeu d’icônes à la main (Fichier, Préférences, Thème) si l’éditeur a déjà ses réglages.
 - Preuve : VSCodium 1.143.17232 pour Linux et l’extension Continue lancés avec ces fichiers. Windows : à confirmer sur un poste.
 
-### N230 — Hibou absent de Word, Excel et LibreOffice (#79)
+### N163 — Alertes (ntfy) : carré plein à la place du symbole
 
-- Constat : pour travailler un texte ou une formule, il faut copier vers le chat, puis recopier la réponse.
-- Correction : `amorces/integrations/` : complément Office (volet, bouton dans le ruban) et extension LibreOffice, fabriqués sur la forge par `construire.py` avec le domaine, le certificat et la charte. `Office.js` est pris au `telecharger` (version et empreinte figées) et servi par l’accueil. La clé du chat est remise par `/integrations/cle`, après vérification par la forge.
+- Constat : sur la page des alertes sans abonnement, un carré gris plein au-dessus de « Il semble que vous n’ayez pas encore d’abonnements », en Nuit et en Brume ; le symbole du bandeau était aussi dessiné en carré.
+- Cause : la règle qui redessine les icônes de priorité de ntfy (images SVG intégrées) prenait aussi les deux logos de ntfy, qui sont du même genre.
+- Correction : les logos sont exclus de cette règle ; celui de la page vide prend le symbole de la charte, comme le bandeau.
 - Contournement : aucun.
-- Preuve : LibreOffice 24.2 : remplacer, annuler en une fois, expliquer une formule, arrêter une réponse. Word et Excel : logique essayée avec un Office simulé, `Office.js` se charge sans appel extérieur. À confirmer dans un vrai Office sous Windows.
-- Limites : Outlook exige Internet et un serveur Exchange pour ses compléments, il est donc laissé ; Microsoft réserve aux essais la valeur de registre utilisée pour Word et Excel.
-
-### N231 — Hibou absent du navigateur (#80)
-
-- Constat : même aller-retour pour une page web ou une messagerie web.
-- Correction : une extension, deux paquets (Edge et Firefox) : clic droit sur une sélection, ou icône pour discuter de la page ouverte ; réponse au fil de l’eau, plusieurs messages dans la même conversation, insertion dans le champ d’où vient la sélection.
-- Contournement : aucun.
-- Preuve : chaîne complète montée à part (Forgejo 17, connexion unique, Caddy, Open WebUI 0.13, modèle simulé) : Chromium et Firefox ESR 153, installés par stratégie, connexion, sélection, page, deux messages. À confirmer sur un serveur avec un vrai modèle, et dans Edge sous Windows.
-- Limites : Firefox ESR seulement, avec un réglage qui y autorise toute extension non signée ; Edge : installation automatique sur un poste membre d’un domaine, sinon chargement à la main.
-
-### N232 — Panneaux : une page lue pouvait faire appeler un outil qui écrit
-
-- Constat : pendant le développement, le panneau passait par le modèle « Hibou », qui a des outils pour écrire dans une note, une tâche ou l’agenda, et pour lire les autres conversations. Une page peut contenir un texte caché qui s’adresse au modèle.
-- Correction : modèle masqué `hibou-poste` : même modèle, mêmes connaissances, seulement des outils de lecture de la documentation et l’heure. Le texte de la page est encadré et annoncé comme une donnée. La réponse est affichée sans exécuter de HTML ni charger d’image.
-- Contournement : aucun.
-- Preuve : liste des outils reçus par le serveur de modèles relevée depuis Chromium et LibreOffice : plus aucun outil qui écrit. Tenue d’un vrai modèle face à une page piégée : à mesurer sur un serveur.
-
-### N233 — Clé du chat : un jeton d’accès de la forge suffisait à l’obtenir
-
-- Constat : pendant le développement, `/integrations/cle` acceptait tout jeton de Forgejo capable de lire le compte. Un jeton limité, donné à un outil, s’échangeait contre une clé complète du chat.
-- Correction : seuls sont admis le jeton de la session et l’identifiant avec son mot de passe. Un jeton d’accès est refusé, aussi quand il est présenté comme mot de passe ou comme identifiant, ce que Forgejo permet.
-- Contournement : aucun.
-- Preuve : autotest ; Forgejo 17 derrière Caddy, trois jetons (`read:user`, `read:package`, tous droits) présentés de six façons : 401 partout. Mot de passe et connexion depuis le navigateur : clé remise.
+- Preuve : page des alertes rechargée sans cache sur une forge d’essai, en Nuit et en Brume.
 
 ## Relecture du dépôt (0.25.0)
 
@@ -2980,3 +2958,35 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Correction : un seul bouton, commandes repliées, pied de page en français.
 - Contournement : aucun.
 - Preuve : site construit, cinq pages en Nuit et en Brume à 1440 et 390 pixels, aucun débordement.
+
+## Office et navigateur (0.28.0)
+
+### N230 — Hibou absent de Word, Excel et LibreOffice (#79)
+
+- Constat : pour travailler un texte ou une formule, il faut copier vers le chat, puis recopier la réponse.
+- Correction : `amorces/integrations/` : complément Office (volet, bouton dans le ruban) et extension LibreOffice, fabriqués sur la forge par `construire.py` avec le domaine, le certificat et la charte. `Office.js` est pris au `telecharger` (version et empreinte figées) et servi par l’accueil. La clé du chat est remise par `/integrations/cle`, après vérification par la forge.
+- Contournement : aucun.
+- Preuve : LibreOffice 24.2 : remplacer, annuler en une fois, expliquer une formule, arrêter une réponse. Word et Excel : logique essayée avec un Office simulé, `Office.js` se charge sans appel extérieur. À confirmer dans un vrai Office sous Windows.
+- Limites : Outlook exige Internet et un serveur Exchange pour ses compléments, il est donc laissé ; Microsoft réserve aux essais la valeur de registre utilisée pour Word et Excel.
+
+### N231 — Hibou absent du navigateur (#80)
+
+- Constat : même aller-retour pour une page web ou une messagerie web.
+- Correction : une extension, deux paquets (Edge et Firefox) : clic droit sur une sélection, ou icône pour discuter de la page ouverte ; réponse au fil de l’eau, plusieurs messages dans la même conversation, insertion dans le champ d’où vient la sélection.
+- Contournement : aucun.
+- Preuve : chaîne complète montée à part (Forgejo 17, connexion unique, Caddy, Open WebUI 0.13, modèle simulé) : Chromium et Firefox ESR 153, installés par stratégie, connexion, sélection, page, deux messages. À confirmer sur un serveur avec un vrai modèle, et dans Edge sous Windows.
+- Limites : Firefox ESR seulement, avec un réglage qui y autorise toute extension non signée ; Edge : installation automatique sur un poste membre d’un domaine, sinon chargement à la main.
+
+### N232 — Panneaux : une page lue pouvait faire appeler un outil qui écrit
+
+- Constat : pendant le développement, le panneau passait par le modèle « Hibou », qui a des outils pour écrire dans une note, une tâche ou l’agenda, et pour lire les autres conversations. Une page peut contenir un texte caché qui s’adresse au modèle.
+- Correction : modèle masqué `hibou-poste` : même modèle, mêmes connaissances, seulement des outils de lecture de la documentation et l’heure. Le texte de la page est encadré et annoncé comme une donnée. La réponse est affichée sans exécuter de HTML ni charger d’image.
+- Contournement : aucun.
+- Preuve : liste des outils reçus par le serveur de modèles relevée depuis Chromium et LibreOffice : plus aucun outil qui écrit. Tenue d’un vrai modèle face à une page piégée : à mesurer sur un serveur.
+
+### N233 — Clé du chat : un jeton d’accès de la forge suffisait à l’obtenir
+
+- Constat : pendant le développement, `/integrations/cle` acceptait tout jeton de Forgejo capable de lire le compte. Un jeton limité, donné à un outil, s’échangeait contre une clé complète du chat.
+- Correction : seuls sont admis le jeton de la session et l’identifiant avec son mot de passe. Un jeton d’accès est refusé, aussi quand il est présenté comme mot de passe ou comme identifiant, ce que Forgejo permet.
+- Contournement : aucun.
+- Preuve : autotest ; Forgejo 17 derrière Caddy, trois jetons (`read:user`, `read:package`, tous droits) présentés de six façons : 401 partout. Mot de passe et connexion depuis le navigateur : clé remise.

@@ -448,11 +448,19 @@ seul_poser_copie() {  # archive : remplace les données et la configuration par 
   systemctl daemon-reload
 }
 seul_relancer() {
-  docker network inspect hibou-forge_default >/dev/null 2>&1 || true
-  demarrer /srv/forgejo; demarrer /srv/hibou
-  local s; for s in $(cd /etc/systemd/system && ls -d hibou-*.service hibou-*.timer 2>/dev/null); do
+  local s c; c=$(seul_conteneurs | sort -u)
+  # shellcheck disable=SC2086
+  if [[ -n "$c" ]]; then docker start $c >/dev/null || erreur "Des conteneurs de Hibou ne démarrent pas." "sudo hibou seul diagnostic les nomme."
+  else demarrer /srv/forgejo; demarrer /srv/hibou; secrets "$SEUL_DOSSIER"; recherche_installer; fi   # retirés par un retour à la version d’avant
+  for s in $(cd /etc/systemd/system && ls -d hibou-*.service hibou-*.timer 2>/dev/null); do
     if [[ "$s" == *.timer ]] || grep -q '^Restart=' "/etc/systemd/system/$s"; then systemctl start "$s" 2>/dev/null || true; fi
   done
+  seul_attendre
+}
+seul_attendre() {  # le chat est le dernier prêt : trois minutes au plus
+  composant chat || return 0
+  local i; for i in $(seq 1 60); do curl -fsS -m 5 -o /dev/null "https://chat.$HIBOU_DOMAINE/health" 2>/dev/null && return 0; sleep 3; done
+  note "Le chat met plus de trois minutes à revenir : sudo hibou seul diagnostic dit pourquoi."
 }
 
 seul_sauvegarder() {
@@ -462,6 +470,7 @@ seul_sauvegarder() {
   d=$(cd "$d" && pwd); [[ ! "$d" =~ ^(/srv/|/opt/hibou|/etc/hibou|/var/lib/(hibou|docker)) ]] || erreur "$d est dans Hibou : la désinstallation l’effacerait." "Choisis un autre dossier."
   etape "Sauvegarde (Hibou s’arrête quelques minutes)"
   local f; f="$d/hibou-$(date +%Y%m%d-%H%M).tar.zst"; seul_copier "$f"; date +%s > "$SEUL_ETAT/sauvegarde"
+  seul_attendre
   fait "Sauvegarde : $f ($(du -h "$f" | cut -f1)). Pour la remettre : sudo hibou seul restaurer $f"
   note "Elle contient tes conversations, tes dépôts et les clés de Hibou, en clair : range-la en lieu sûr. Les modèles n’y sont pas."
 }
@@ -514,8 +523,8 @@ seul_revenir() {
   if [[ -d /srv/models.avant ]]; then rm -rf /srv/models.retour; cp -al /srv/models.avant /srv/models.retour; rm -rf /srv/models; mv /srv/models.retour /srv/models; fi
   seul_poser_copie "$a/donnees.tar.zst"
   cp "$a/version" "$SEUL_ETAT/version"
-  seul_relancer
   fait "Hibou $(cat "$a/version") est revenu, avec ses données d’avant la mise à jour."
+  exec 8>&- "$SEUL_DOSSIER/hibou" seul demarrer   # le script de la version revenue recrée ses conteneurs
 }
 
 seul_arreter() { seul_exiger; systemctl disable hibou-services >/dev/null 2>&1 || true

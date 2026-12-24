@@ -42,7 +42,7 @@ Le modèle est choisi d’après la mémoire **libre** de la carte, bureau ouver
 | 22 Go | Qwen4 35B-A3B (28 Go de mémoire) | 64k |
 | 26 Go et plus | mêmes modèles que sur un serveur | 256k et plus |
 
-« Hibou » et « Hibou · Code » utilisent ce même modèle : sans réflexion pour le premier, avec pour le second. Deux
+« Hibou » et « Hibou · Code » utilisent ce même modèle : sans réflexion pour le premier, avec pour le second (le 4B n’en fait jamais). Deux
 demandes en même temps passent l’une après l’autre.
 
 ## Tous les jours

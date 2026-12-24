@@ -3147,3 +3147,21 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   jointe dans ntfy, elle est coupée avant avec un lien vers la conversation.
 - Test : vraies automatisations lancées sur Open WebUI 0.13.5 et 0.14.3 (l’appel d’une demande à un faux modèle), vrais ntfy et Forgejo 17 : sans
   crochets rien ne part ; notification ; ticket ; dépôt absent et modèle absent signalés. Autotest : lecture du nom, coupe, refus, échec.
+
+### N595 — Artéfacts d’Open WebUI 0.14 en double avec les Créations
+
+- Constat : Open WebUI 0.14 enregistre et partage ses propres « artéfacts », actifs d’office. Hibou a déjà les Créations (0.27.0), avec schémas,
+  tableaux et exports que les artéfacts n’ont pas : deux endroits pour la même chose.
+- Diff : `ENABLE_ARTIFACTS=false` dans `open-webui.env`. Sans effet en 0.13.5, qui ne connaît pas ce réglage.
+- Test : Open WebUI 0.14.3 neuf, avec et sans le réglage : l’API des artéfacts répond 403 (200 sans), et reste coupée quand l’administrateur
+  réenregistre les réglages généraux, ce que fait aussi Hibou.
+
+### N596 — Partage des dossiers : les équipes d’Open WebUI 0.14 essayées, version de Hibou gardée
+
+- Question : les droits de la 0.14 remplacent-ils la limite « au sein des équipes seulement » écrite pour la 0.34.0 (N536) ?
+- Constat : non, ils sont moins stricts. Groupes en « membres seulement », partage avec des personnes coupé : la fenêtre ne propose que les groupes de
+  la personne, mais le serveur accepte aussi un groupe dont elle n’est pas membre, et le groupe de toute l’organisation. Les documents d’un
+  dossier partagé sont lus avec les droits de son propriétaire. Les nouvelles « équipes » de la 0.14 sont indépendantes de celles de Forgejo.
+- Suite : aucun code ici. `dossiers_partage.py` (0.34.0) s’applique tel quel à la 0.14.3, et « Équipes » (`features.teams`, `allow_teams`) reste coupé.
+- Test : Open WebUI 0.14.3, trois comptes et trois groupes. D’origine, partage accepté vers une autre équipe et l’organisation, dossier lu par une
+  personne hors équipe. Retouché : accepté vers son équipe seulement, 403 ailleurs.

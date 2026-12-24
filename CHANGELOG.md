@@ -10,6 +10,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Effacer les données d’une personne** : `hibou comptes effacer <identifiant>`, après « retirer », montre ce qui part puis efface définitivement ses conversations, fichiers, mémoires, notes, espace de travail et comptes. Ce qu’elle a partagé reste à l’équipe (N593).
 - **Durée de conservation des conversations** : `hibou conservation <mois>` efface chaque nuit celles qui n’ont plus d’activité depuis cette durée. Désactivé tant que l’administrateur ne l’a pas choisi (N593).
 - **Tâches planifiées** : les automatisations du chat posent une demande à Hibou à heure fixe ; un nom qui finit par `[notification]` ou `[ticket équipe/dépôt]` envoie aussi la réponse là, et signale un échec (N594).
+- **Créations** : le panneau de Hibou reste le seul ; les artéfacts d’Open WebUI 0.14, qui font moins, sont coupés (N595).
 
 ## 0.25.0 — à paraître
 - **Poste Windows** : fermer le terminal de hibou-code d’un coup arrête aussi le pilotage depuis la page web (N173).

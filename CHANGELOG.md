@@ -4,6 +4,7 @@ Toutes les versions, de la plus récente à la plus ancienne. Le détail de chac
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
 ## 0.25.0 — à paraître
+- **Forge** : les listes lues par l’API ne s’arrêtent plus à 50 lignes (N174).
 - **Poste Windows** : fermer le terminal de hibou-code d’un coup arrête aussi le pilotage depuis la page web (N173).
 - **Poste Windows** : installation plus rapide sous PowerShell 5.1, poste affiché une seule fois après une coupure du réseau, message de /remote recopié tel quel (N172).
 - **Piloter le poste depuis un téléphone** : boutons d’autorisation toujours visibles, reprise de la session lancée sur le poste, durée de connexion au lieu d’une heure UTC (N171).

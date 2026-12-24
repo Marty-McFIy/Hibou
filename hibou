@@ -5952,6 +5952,9 @@ services:
       # Pas de création par push : un dépôt né ainsi n’a ni main ni protection. L’agent passe par forgejo-nouveau-depot.
       FORGEJO__repository__ENABLE_PUSH_CREATE_ORG: "false"
       FORGEJO__repository__DEFAULT_BRANCH: main
+      # Les scripts de Hibou lisent des listes jusqu’à 500 (Forgejo en rend 50 au plus par défaut, même avec limit=500).
+      FORGEJO__api__DEFAULT_PAGING_NUM: "500"
+      FORGEJO__api__MAX_RESPONSE_ITEMS: "500"
       FORGEJO__webhook__ALLOWED_HOST_LIST: relecteur   # seul hôte interne joignable par les webhooks
       FORGEJO__DEFAULT__APP_NAME: "Hibou · Forge"
       FORGEJO__ui__THEMES: hibou-nuit,hibou-brume,hibou-auto,forgejo-dark,forgejo-light

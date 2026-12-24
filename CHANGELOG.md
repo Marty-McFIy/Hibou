@@ -3,6 +3,11 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.30.0 — à paraître
+- **Essayer Hibou sur Windows** (#89) : `irm https://marty-mcfiy.github.io/Hibou/installer.ps1 | iex` installe tout sur un PC avec
+  une carte NVIDIA, dans une distribution WSL à part ; `desinstaller.ps1` retire tout, WSL compris si Hibou l’avait ajouté.
+  Raccourcis pour ouvrir, arrêter (la carte est rendue) et désinstaller. Détail : [Essayer Hibou sur Windows](docs/essai-windows.md).
+
 ## 0.29.0 — à paraître
 - **Hibou sans Proxmox** (#88) : une machine Ubuntu 26.04 ou Debian 13 avec une carte NVIDIA suffit. La même commande en une ligne
   installe tout, choisit le modèle d’après la mémoire libre de la carte et n’ouvre rien au réseau. `hibou seul` contrôle, arrête,

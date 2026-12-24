@@ -3,7 +3,7 @@
 Trois temps : préparer le bundle sur une machine connectée, l’apporter sur un disque, installer chaque rôle depuis
 son hôte Proxmox. Les commandes d’installation se lancent en root sur l’hôte ; le script crée lui-même les VM.
 
-Sans Proxmox, sur une machine Ubuntu ou Debian : [Hibou sur une seule machine](machine-seule.md).
+Sans Proxmox, sur une machine Ubuntu ou Debian : [Hibou sur une seule machine](machine-seule.md). Pour un simple essai sur un PC Windows : [Essayer Hibou sur Windows](essai-windows.md).
 
 ## 0. Avant de commencer
 

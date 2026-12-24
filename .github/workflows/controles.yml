@@ -20,6 +20,8 @@ jobs:
         run: python3 .github/scripts/liens.py
       - name: Images encore présentes au registre (sans téléchargement)
         run: python3 .github/scripts/images.py hibou
+      - name: Installateur Windows (syntaxe et fonctions, sans Windows)
+        run: pwsh -NoProfile -File .github/scripts/essai-windows.ps1
       - name: Python des amorces et du miroir
         run: python3 -m py_compile hibou-miroir.py $(find amorces -name '*.py')
       - name: JSON des amorces

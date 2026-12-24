@@ -2988,3 +2988,14 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Symptôme : sur une page de statut et à la création de l’administrateur, l’icône (carré nuit) se confond avec le fond nuit, et reste un carré foncé en Brume.
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
 - Test : les deux pages relues en Nuit et en Brume sur un Uptime Kuma neuf.
+
+### N350 — Hibou · Code : seules les procédures de l’équipe sont proposées à l’agent
+
+- Diff : `permission.skill` dans `opencode.json`, serveur et postes.
+- Test : requête reçue par un faux modèle, agents par défaut et « auto » : la procédure de l’équipe y est, un autre skill n’y est pas.
+
+### N351 — Gabarit de rédaction joint à une procédure lancée
+
+- Constat : « `/procedure-x` fais-le sur srv-1 » contient un verbe de rédaction et le mot « procedure » : le filtre `gabarit_auto` joignait le gabarit à remplir.
+- Diff : `premiere_phrase` retire d’abord les procédures choisies par `/`.
+- Test : assertion dans le filtre, lue par `hibou autotest`.

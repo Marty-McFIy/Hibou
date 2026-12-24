@@ -2,6 +2,19 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## 0.32.0 : procédures réutilisables (#78), état au 24/12/2026
+
+Branche `developpement-0.32.0`, partie de `developpement-charte-3`. Choix du propriétaire (24/12) : chat et Hibou · Code, avant la
+1.0.0. Numéros N350 à N369 réservés.
+Fait : `amorces/hibou-docs/outils/procedures.py` (pages retenues, dossier de Hibou · Code), `synchroniser_procedures` (skills du chat,
+droits par équipe), `builtinTools.skills` coupé sur tous les modèles, volume `/srv/docs-procedures` (écrit par le runner, lu par
+OpenCode), relecture par `hibou-comptes-forgejo` quand l’instance est au repos, `/remote/procedures` et `hibou-remote procedures` pour
+les postes. Essayé hors banc : Open WebUI 0.13.5, OpenCode 1.19.6 et PowerShell 7 sous Linux, avec un faux modèle.
+Reste au banc (forge, doc et dev) : `mettre-a-jour forge`, fusion de la pull request des outils de `hibou-docs`, une procédure publique et
+une réservée ; les vrais modèles suivent-ils les étapes sans en sauter ; relecture en 5 minutes au plus ; poste Windows (PowerShell 5.1)
+et poste Linux ; captures, note de version, PDF du manuel. Dans le menu « / », la rubrique s’appelle encore « Skills » : ce mot est
+une variable dans la langue fr-FR d’Open WebUI, que `tutoiement_owui` ne sait pas remplacer.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions
@@ -119,7 +132,8 @@ python3 .github/scripts/liens.py                         # liens et images de la
   pour installer, une pour tout désinstaller, une seule carte partagée avec l’affichage.
 - **1.0.0** : alertes par courriel (#35), analyse des images à la préparation (#36), premier passage guidé (#37), notifications
   personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40).
-- **À étudier** : Skills (#78). **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).
+- **0.32.0** : procédures réutilisables dans le chat et Hibou · Code (#78), avant la 1.0.0.
+- **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).
   **Écarté** : Projets (doublon des dossiers d’Open WebUI), compte rendu de réunion.
 
 ## Principes produit

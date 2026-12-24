@@ -68,8 +68,11 @@ enregistrer() {
 signer_bundle() { signer_bundle_base "$@" >/dev/null; }   # même machine : aucune empreinte à noter ni à comparer
 construire() { local i; for i in $(awk 'toupper($1)=="FROM" {print $2}' "$CTX/Dockerfile"); do seul_noter images "$i"; done; construire_base "$@"; }
 image_charte() { image_charte_base "$@"; seul_noter images "hibou/$1:actuel"; }
+# Images des composants non choisis : ni téléchargées, ni attendues (open-webui sert aussi à préparer des modules).
+seul_images_absentes() { printf ' %s %s ' "$(absents services | sed 's/open-webui//')" "$(composant supervision || echo gpu-exporter)"; }
 charger_images() {
-  local n i; for n in $(images_du_role "$2"); do
+  local n i sans; sans=$(seul_images_absentes); for n in $(images_du_role "$2"); do
+    [[ "$sans" != *" $n "* ]] || continue
     i=${IMAGES[$n]:-hibou/$n:actuel}
     docker image inspect "$i" >/dev/null 2>&1 || erreur "L’image $i manque." "Relance : sudo hibou seul installer"
   done
@@ -153,6 +156,7 @@ seul_autotest() {
   for x in etc/shadow srv/autre srv/forgejo/../../etc/passwd 'usr/local/bin/hibou-x/../../../etc/passwd' var/lib/docker/volumes/autre/_data etc/hibouvole; do
     ! seul_archive_sure <<< "$base$x" || erreur "Seul : archive avec $x acceptée."
   done
+  [[ "$(COMPOSANTS=chat,documentation HIBOU_COMPOSANTS=chat,documentation seul_images_absentes)" == *" grafana "*" gpu-exporter "* ]] || erreur "Seul : images des composants absents."
   # Chaque palier : un modèle principal, embeddings et complétion ; le même principal pour doc et dev.
   local p a; for p in 128 96 64 48 32 24 16 8 4; do
     HIBOU_PROFIL_DOC=$p HIBOU_SEUL_CONTEXTE=32768; profil dev; a=$PRINCIPAL; (( ${#MODELES_ROLE[@]} == 2 )) || erreur "Seul : profil dev $p."
@@ -423,7 +427,8 @@ seul_poser() {  # dans /opt/hibou : télécharge, installe forge puis le serveur
   exiger_root
   exec 8>"$SEUL_ETAT/verrou"; flock -n 8 || erreur "Une autre commande « hibou seul » est en cours." "Attends sa fin, puis relance."
   # Sans « || » : il couperait l’arrêt à la première erreur (set -e) dans toute la préparation.
-  ( SEUL_PREPARATION=1 HIBOU_PARTIES=extra,images,modeles HIBOU_FORCER=1 HIBOU_ACTUALISER=${HIBOU_ACTUALISER:-}; telecharger "$SEUL_DOSSIER" )
+  ( SEUL_PREPARATION=1 HIBOU_PARTIES=extra,images,modeles HIBOU_FORCER=1 HIBOU_ACTUALISER=${HIBOU_ACTUALISER:-}
+    for x in $(seul_images_absentes); do unset "IMAGES[$x]"; done; telecharger "$SEUL_DOSSIER" )
   seul_compose
   installer forge "$SEUL_DOSSIER"
   installer doc "$SEUL_DOSSIER"

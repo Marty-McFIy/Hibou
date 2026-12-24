@@ -6828,7 +6828,7 @@ tableau_evaluation() {
     ]
     + [par_serveur(10; 9; "Évolution des scores · \(.)"; "timeseries"; "hibou_eval_score{serveur=\"SRV\"}"; "{{modele}} · {{famille}}";
         {mode: "fixed", fixedColor: couleur(.)}; {}) | .fieldConfig.defaults += {unit: "percentunit", min: 0, max: 1}
-        | serveur_du_panneau as $s | .fieldConfig.overrides = nuancier($s; {doc: ["doc", "vision", "code"], dev: ["code", "vision", "doc"]}[$s] // []; "^.* · NOM$")]
+        | serveur_du_panneau as $s | .fieldConfig.overrides = nuancier($s; {doc: ["doc", "vision", "code", "equipe"], dev: ["code", "vision", "doc", "equipe"]}[$s] // []; "^.* · NOM$")]
     + [{type: "stat", title: "Dernière évaluation (jours)", datasource: $ds, gridPos: {x: 0, y: 19, w: 24, h: 5},
        targets: [{expr: "(time() - hibou_eval_derniere_timestamp) / 86400", legendFormat: "{{serveur}}", refId: "A"}],
        fieldConfig: {defaults: {decimals: 1, color: {mode: "fixed", fixedColor: "@texte-doux"}}, overrides: par_nom("^")}}]
@@ -7709,6 +7709,13 @@ evaluer() {  # doc|dev|tout [dossier] — serveurs déployés seulement
   [[ "$quoi" =~ ^(doc|dev|tout)$ ]] || erreur "Serveur inconnu : $quoi." "Choisis doc, dev ou tout."
   local travail=/srv/hibou/eval
   install -d "$travail"; rsync -a --exclude resultats "$b/amorces/hibou-eval/" "$travail/"
+  # 1.0.0 (#39) : questions de l’équipe, lues dans main (relu et approuvé) du dépôt hibou-eval ; archive jamais extraite.
+  local depot_eval=/srv/forgejo/data/git/repositories/hibou/hibou-eval.git q_equipe=()
+  rm -f "$travail/equipe.tar"
+  if git -c safe.directory='*' -C "$depot_eval" cat-file -e main:equipe 2>/dev/null; then
+    git -c safe.directory='*' -C "$depot_eval" archive -o "$travail/equipe.tar" main equipe && q_equipe=(--equipe "$travail/equipe.tar") \
+      || note "Questions de l’équipe illisibles dans hibou-eval : évaluation sans elles."
+  fi
   for role in $(roles_ia); do
     [[ "$quoi" == tout || "$quoi" == "$role" ]] || continue
     n="HIBOU_PROFIL_${role^^}"; profil "$role" "${!n}"
@@ -7725,7 +7732,7 @@ evaluer() {  # doc|dev|tout [dossier] — serveurs déployés seulement
     # Clé de service d’Open WebUI : dernier rang, l’évaluation passe toujours après les utilisateurs.
     (cd "$travail" && python3 evaluer.py --api "http://${!ip}:8080/v1" --cle-fichier /srv/hibou/secrets/cle-eval \
       --modeles "$(IFS=,; echo "${modeles[*]}")" --familles "$familles" --reference "$PRINCIPAL" \
-      --serveur "$role" --metriques "/srv/supervision/metriques/eval-$role.prom" --historique "$travail/historique.json") \
+      --serveur "$role" --metriques "/srv/supervision/metriques/eval-$role.prom" --historique "$travail/historique.json" "${q_equipe[@]}") \
       || note "L’évaluation de $role s’est arrêtée ; les résultats partiels sont dans $travail/resultats."
   done
   fait "Résultats dans $travail/resultats (CSV et réponses brutes), scores dans https://supervision.$DOMAINE"
@@ -8124,7 +8131,7 @@ outils_par_pr() {  # dépôt dossier_amorce [auteur de la PR, hibou-redac par d�
   api GET "/repos/hibou/$1/pulls?state=open" | jq -e --arg b "$b" 'any(.[]; .head.ref == $b)' >/dev/null && ouverte=1
   tmp=$(mktemp -d)
   git_auth clone -q "http://127.0.0.1:3000/hibou/$1.git" "$tmp/d" || { rm -rf "$tmp"; return 1; }
-  for p in outils .forgejo templates .markdownlint-cli2.yaml docs/assets; do   # docs/assets : charte du site
+  for p in outils .forgejo templates .markdownlint-cli2.yaml docs/assets equipe/README.md; do   # docs/assets : charte du site
     [[ -e "$2/$p" ]] && install -d "$tmp/d/$(dirname "$p")" && cp -a "$2/$p" "$tmp/d/$(dirname "$p")/"
   done
   if [[ -n "$(git -C "$tmp/d" status --porcelain)" ]]; then
@@ -11339,6 +11346,8 @@ configurer() {
     if ! api GET "/repos/hibou/$depot" >/dev/null 2>&1; then
       api POST /orgs/hibou/repos "{\"name\":\"$depot\",\"auto_init\":true,\"default_branch\":\"main\",\"private\":true}" >/dev/null
       [[ -d "$b/amorces/$depot" ]] && amorcer "$depot" "$b/amorces/$depot"
+    elif [[ "$depot" == hibou-eval ]]; then   # 1.0.0 : questions de l’équipe sur une forge déjà installée
+      outils_par_pr hibou-eval "$b/amorces/hibou-eval" "" || note "hibou-eval : dépôt illisible, outils non comparés."
     fi
     api GET "/repos/hibou/$depot/branch_protections/main" >/dev/null 2>&1 \
       || api POST "/repos/hibou/$depot/branch_protections" '{"rule_name":"main","enable_push":false,"required_approvals":1,"block_on_rejected_reviews":true,"dismiss_stale_approvals":true}' >/dev/null
@@ -12417,11 +12426,37 @@ PY
   # Garde-fou des modèles (B118) : une tâche ratée de plus n’est pas un recul, deux le sont.
   python3 - "$ICI_HIBOU/amorces/hibou-eval" <<'PY' || erreur "Garde-fou des modèles : recul mal jugé."
 import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])   # pas de __pycache__ dans le bundle
+import evaluer, pathlib, tarfile, io, tempfile, types
 from evaluer import comparer
+from outils import questions
 assert comparer({"code": 0.875}, {"code": 0.75}, 0.10, {"code": 8}) == []
 assert comparer({"code": 0.875}, {"code": 0.625}, 0.10, {"code": 8}) == [("code", 0.875, 0.625)]
 assert comparer({"doc": 0.80}, {"doc": 0.68}, 0.10, {"doc": 40}) == [("doc", 0.80, 0.68)]
 assert comparer({"doc": 0.80}, {"doc": 0.75}, 0.10) == [] and comparer({"a": 1.0}, {"b": 0.0}, 0.10) == []
+# Questions de l’équipe (1.0.0, #39) : l’exemple du README est valable, la notation tient compte des variantes, rien de personnel ne passe.
+modele = (pathlib.Path(sys.argv[1]) / "equipe/README.md").read_text().split("```markdown\n")[1].split("```")[0]
+q, defauts = questions.lire(modele)
+assert defauts == [] and q["attendus"] == [["8 semaines", "huit semaines", "deux mois"], ["équipe infrastructure", "équipe infra"]], (q, defauts)
+assert questions.noter(q, "On les garde **Huit semaines** ; l’EQUIPE INFRA restaure.") == (1, "") and questions.noter(q, "18 semaines") [0] == 0
+for texte, mot in (("a.b@societe.fr", "électronique"), ("06 12 34 56 78", "téléphone"), ("10.1.2.3", "adresse IP"), ("huit semaines ?", "déjà")):
+    assert any(mot in d for d in questions.lire(modele.replace("Combien", texte + " Combien"))[1]), texte
+assert questions.lire(modele.replace("Combien", "a@exemple.fr 192.0.2.10 version 1.2.3 Combien"))[1] == []
+with tempfile.TemporaryDirectory() as d:
+    d = pathlib.Path(d)
+    with tarfile.open(d / "e.tar", "w") as t:
+        for nom, lien in (("equipe/doc/a.md", ""), ("equipe/dev/b.md", ""), ("equipe/doc/lien.md", "/etc/passwd"), ("equipe/README.md", "")):
+            m = tarfile.TarInfo(nom); m.size = 0 if lien else len(modele.encode())
+            if lien: m.type, m.linkname = tarfile.SYMTYPE, lien
+            t.addfile(m, None if lien else io.BytesIO(modele.encode()))
+    bonnes, avis, jeu = questions.charger(d / "e.tar", "doc")
+    assert [n for n, _ in bonnes] == ["a"] and avis == [] and jeu
+    o = types.SimpleNamespace(reference="m", historique=str(d / "h.json"), serveur="doc", recul=0.1)
+    ligne = [["", "m", "equipe", "a", 0, 0, 0, "", ""]]
+    import contextlib
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert evaluer.garde_fou(o, {"m": {"equipe": [9, 10, 1, 1]}}, ligne, "j1") == 0
+        assert evaluer.garde_fou(o, {"m": {"equipe": [5, 10, 1, 1]}}, ligne, "j1") == 1   # même jeu : recul
+        assert evaluer.garde_fou(o, {"m": {"equipe": [5, 10, 1, 1]}}, ligne, "j2") == 0   # jeu changé : nouvelle référence
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/tutoiement-fr.json" <<'PY' || erreur "Tutoiement : table invalide ou vouvoiement restant."
 import json, re, sys

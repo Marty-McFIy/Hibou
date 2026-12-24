@@ -107,8 +107,7 @@ def api(m, p, **kw):
 def extraire(nom, donnees):
     n = nom.lower()
     if n.endswith(".pdf"):
-        import pypdf
-        return "\n\n".join((p.extract_text() or "") for p in pypdf.PdfReader(io.BytesIO(donnees)).pages[:8])
+        return lire_pdf(donnees)[0]   # noqa: F821  amorces/open-webui/lire_pdf.py, placé devant ce fichier au lancement
     if n.endswith(".docx"):
         import docx
         return "\n".join(p.text for p in docx.Document(io.BytesIO(donnees)).paragraphs)

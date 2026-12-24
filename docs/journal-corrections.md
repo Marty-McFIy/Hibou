@@ -3078,3 +3078,12 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   le dernier renouvellement des secrets : anciens jetons révoqués de nouveau.
 - Test (commandes Proxmox simulées, page dans Chromium en 1280 et 390 px, 24/12) : sans le mot « restaurer », rien ne part ; sauvegarde inconnue ou mauvais mot :
   refus, rien n’a changé ; sauvegarde de sécurité faite avant ; liste mal formée : l’ancienne reste. Au banc : une vraie restauration lancée de la page.
+
+### N534 — PDF scannés dans l’import en masse (0.34.0)
+
+- Constat : un PDF scanné partait dans `en-echec/` avec « joins-le dans le chat » ; dans le dépôt du matériel, il n’était pas lu du tout. Un document de plus de
+  40 000 caractères était coupé sans que la pull request le dise.
+- Diff : `amorces/open-webui/lire_pdf.py`, commun aux deux : une page de moins de 40 caractères passe par rapidocr (déjà dans l’image du chat, hors ligne, deux
+  cœurs), 60 pages au plus. La pull request dit les pages lues ainsi et une fin laissée de côté. Matériel : tout le document est lu, plus 8 pages.
+- Test (vraie image Open WebUI 0.13.5, sans réseau, 24/12) : scan de 2 pages, penché de 0,6° et flouté : tout le texte, accents, adresse et numéro de série
+  exacts, 5,5 s avec le chargement (quelques espaces manquent) ; page blanche : refus avec la marche à suivre. Au banc : un vrai scan de bout en bout.

@@ -692,11 +692,12 @@ constructeur listent ce qui est rangé, et le chat répond sur ces documents (ba
 
 ### Importer des documents existants
 
-Dépose tes anciens documents (Word, PowerPoint, PDF texte, draw.io, Markdown, texte) dans le dépôt **`hibou-import`**, par
+Dépose tes anciens documents (Word, PowerPoint, PDF, scannés compris, draw.io, Markdown, texte) dans le dépôt **`hibou-import`**, par
 l’interface de Forgejo ou par git. Toutes les 5 minutes, Hibou en prend trois : il devine le type de document, le réécrit
 fidèlement sur le bon gabarit et ouvre une pull request par document dans `hibou-docs`. L’original passe dans `traites/`
-(avec le lien de la pull request) ou dans `en-echec/` avec la raison (PDF scanné : passe-le plutôt dans le chat, qui fait
-la reconnaissance de caractères).
+(avec le lien de la pull request) ou dans `en-echec/` avec la raison. Un PDF scanné est lu par reconnaissance de
+caractères (60 pages au plus par document) : la pull request le signale, relis-y surtout les chiffres, les adresses et les
+numéros de série.
 
 ### Questions fréquentes
 

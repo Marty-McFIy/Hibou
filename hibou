@@ -10928,6 +10928,7 @@ materiel_installer() {  # 0.24.0 : dépôt materiel, documentation du matériel 
   grep -q '^DEPOT_MATERIEL=' "$env" || echo 'DEPOT_MATERIEL=hibou/materiel' >> "$env"
   install -d /usr/local/lib/hibou
   install -m 644 "$ICI_HIBOU/amorces/materiel/ranger.py" /usr/local/lib/hibou/materiel.py
+  install -m 644 "$ICI_HIBOU/amorces/open-webui/lire_pdf.py" /usr/local/lib/hibou/
   ecrire_script /usr/local/bin/hibou-materiel <<'SH'
 #!/bin/bash
 # Hibou : rangement de la documentation du matériel (dépôt materiel), dans le conteneur Open WebUI ; bilan pour Prometheus.
@@ -10935,7 +10936,7 @@ set -euo pipefail
 cle=(); [ -f /srv/hibou/owui-cle.env ] && cle=(--env-file /srv/hibou/owui-cle.env)
 r=$(docker exec -i --env-file /srv/hibou/inventaire.env "${cle[@]}" hibou-forge-open-webui-1 sh -c \
   'cd /app/backend && WEBUI_SECRET_KEY="${WEBUI_SECRET_KEY:-$(cat data/.webui_secret_key 2>/dev/null)}" PYTHONPATH=/app/backend exec python3 -' \
-  < /usr/local/lib/hibou/materiel.py 2>&1 | grep -v ' | INFO ' ) || { echo "$r"; exit 1; }
+  < <(cat /usr/local/lib/hibou/lire_pdf.py /usr/local/lib/hibou/materiel.py) 2>&1 | grep -v ' | INFO ' ) || { echo "$r"; exit 1; }
 echo "$r"
 b=$(grep '^BILAN ' <<< "$r" | tail -1)
 [ -n "$b" ] || exit 1
@@ -10972,16 +10973,20 @@ import_documents_installer() {  # 0.14.0 : import en masse (dépôt hibou-import
   if ! api GET /repos/hibou/hibou-import >/dev/null 2>&1; then
     api POST /orgs/hibou/repos '{"name":"hibou-import","private":true,"auto_init":true,"default_branch":"main","description":"Dépose ici des documents Word, PDF ou draw.io : Hibou en fait une pull request par document dans hibou-docs."}' >/dev/null \
       || { note "Import en masse : dépôt hibou-import non créé."; return 0; }
+  fi
+  # Mode d’emploi écrit à la création, puis refait s’il date d’avant la lecture des PDF scannés (N534).
+  if [[ "$(api GET /repos/hibou/hibou-import/raw/README.md 2>/dev/null)" != *"scannés aussi"* ]]; then
     local lis sha; lis=$(base64 -w0 <<'MD'
 # Importer des documents dans la documentation
 
 Glisse ici tes documents (bouton **Ajouter un fichier → Téléverser un fichier**) : Word (`.docx`), PowerPoint (`.pptx`),
-PDF avec du texte, schémas draw.io (`.drawio`), Markdown ou texte, ou une archive `.zip` qui en contient. Un sous-dossier par thème si tu veux.
+PDF (scannés aussi), schémas draw.io (`.drawio`), Markdown ou texte, ou une archive `.zip` qui en contient. Un sous-dossier par thème si tu veux.
 
 Toutes les 5 minutes, Hibou prend les nouveaux fichiers, choisit le gabarit le plus proche (procédure, fiche technique,
 guide utilisateur, architecture, note de décision), reprend le contenu fidèlement et ouvre **une pull request par document**
 dans `hibou-docs`. Ce qui manque est marqué « À compléter ». Le fichier d'origine passe dans `traites/` (le lien de sa pull
-request est dans l'historique), ou dans `en-echec/` avec la raison (PDF scanné : joins-le dans le chat, qui lit les images).
+request est dans l'historique), ou dans `en-echec/` avec la raison. Un document scanné est lu par reconnaissance
+de caractères : la pull request le dit, relis-y les chiffres et les adresses.
 MD
 )
     sha=$(api GET /repos/hibou/hibou-import/contents/README.md 2>/dev/null | jq -r '.sha // empty')
@@ -10989,6 +10994,7 @@ MD
   fi
   api PUT /repos/hibou/hibou-import/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
   grep -q '^DEPOT_IMPORT=' "$env" || echo 'DEPOT_IMPORT=hibou/hibou-import' >> "$env"
+  install -d /usr/local/lib/hibou; install -m 644 "$ICI_HIBOU/amorces/open-webui/lire_pdf.py" /usr/local/lib/hibou/
   cat > /usr/local/lib/hibou/import.py <<'PYIMP'
 # Hibou : import en masse (0.14.0). Lancé toutes les 5 minutes dans le conteneur Open WebUI par hibou-import.
 # Fichiers nouveaux de hibou-import (hors traites/ et en-echec/) → texte → gabarit le plus proche → document réécrit par le
@@ -11101,6 +11107,9 @@ def docx_en_markdown(donnees):
     return "\n\n".join(lignes)
 
 
+LUES = {}   # fichier → pages passées par la reconnaissance de caractères (dites dans la pull request)
+
+
 def extraire(nom, donnees):
     """(texte, type imposé ou None, raison d'échec ou None)."""
     n = nom.lower()
@@ -11112,10 +11121,12 @@ def extraire(nom, donnees):
         return "\n\n".join(f"## Diapositive {i}\n\n" + "\n".join(s.text_frame.text for s in d.shapes if s.has_text_frame)
                            for i, d in enumerate(diapos, 1)), None, None
     if n.endswith(".pdf"):
-        import pypdf
-        t = "\n\n".join((p.extract_text() or "") for p in pypdf.PdfReader(io.BytesIO(donnees)).pages)
-        if len(t.strip()) < 200:
-            return "", None, "PDF sans texte (scanné) : joins-le dans le chat, qui lit les images, puis publie le résultat."
+        t, lues, laissees = lire_pdf(donnees)   # amorces/open-webui/lire_pdf.py, placé devant ce fichier au lancement
+        if len(t.strip()) < 100:
+            return "", None, "PDF illisible : ni texte, ni page scannée assez nette. Scanne-le de nouveau, droit et à 200 points par pouce au moins."
+        if lues:
+            LUES[nom] = f"{lues} page(s) scannée(s), lue(s) par reconnaissance de caractères" + \
+                (f" ; {laissees} page(s) laissée(s) de côté (60 au plus par document)" if laissees else "")
         return t, None, None
     texte = donnees.decode("utf-8", "replace")
     if n.endswith((".drawio", ".dio", ".drawio.xml")) or "<mxfile" in texte[:500]:
@@ -11179,6 +11190,8 @@ def importer(chemin, doc, publier):
     texte, impose, raison = extraire(chemin, brut.content)
     if raison:
         return None, raison
+    if len(texte.strip()) > 40000:   # dit dans la pull request : une fin perdue en silence passerait pour un document complet
+        LUES[chemin] = "; ".join(x for x in (LUES.get(chemin), "document long : seuls les 40 000 premiers caractères sont repris") if x)
     texte = texte.strip()[:40000]
     type_doc = impose or deviner_type(chemin, texte)
     if not type_doc:
@@ -11219,6 +11232,7 @@ def importer(chemin, doc, publier):
         "body": f"Repris par Hibou depuis `{chemin}` (dépôt {IMPORT}) dans le gabarit **{libelle}**"
                 f"{' (imposé : schéma draw.io)' if impose else ''}.\n\n{manque} point(s) « À compléter ». Compare avec "
                 f"l'original (dans `traites/` de {IMPORT}) avant de fusionner : rien ne doit manquer ni être inventé."
+                + (f"\n\n**À relire avec attention** : {LUES[chemin]}. Vérifie surtout les chiffres, adresses et numéros de série." if chemin in LUES else "")
                 + ("\n\nUn document du même nom existe déjà : cette pull request le remplace." if sha else "")})
     return pr, None
 
@@ -11265,7 +11279,7 @@ set -euo pipefail
 # Clé d'Open WebUI lue dans son fichier, dans le conteneur (la variable y est vide : start.sh la lit au démarrage).
 r=$(docker exec -i --env-file /srv/hibou/inventaire.env hibou-forge-open-webui-1 sh -c \
   'WEBUI_SECRET_KEY="$(cat /app/backend/data/.webui_secret_key 2>/dev/null)" exec python3 - "$@"' sh "$@" \
-  < /usr/local/lib/hibou/import.py 2>&1 | grep -v ' | INFO ' ) || { echo "$r"; exit 1; }
+  < <(cat /usr/local/lib/hibou/lire_pdf.py /usr/local/lib/hibou/import.py) 2>&1 | grep -v ' | INFO ' ) || { echo "$r"; exit 1; }
 echo "$r"
 b=$(grep '^BILAN ' <<< "$r" | tail -1)
 [ -n "$b" ] || exit 1
@@ -12447,6 +12461,7 @@ assert not reste, reste[:3]
 PY
   # Import en masse (0.14.0) : fichiers retenus, type deviné, Word → Markdown (titres, listes, tableaux).
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/ranger.py" >/dev/null || erreur "Matériel : rangement mal calculé (chemins, doutes ou index)."
+  python3 -I "$ICI_HIBOU/amorces/open-webui/lire_pdf.py" || erreur "PDF scannés : lignes mal remises dans l’ordre."
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/import.py <<'PYIMP'$/,/^PYIMP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "${TMPDIR:-/tmp}/hibou-import-autotest.py"
   python3 -I - "${TMPDIR:-/tmp}/hibou-import-autotest.py" <<'PY' || erreur "Import en masse : fichiers ou types mal reconnus."
 import importlib.util, io, sys

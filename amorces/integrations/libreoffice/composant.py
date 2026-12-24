@@ -289,6 +289,8 @@ class Demander(unohelper.Base, XJobExecutor):
         except h.Erreur as e:
             return self.dire(doc, str(e))
         writer = doc.supportsService("com.sun.star.text.TextDocument")
+        if action == "agir" and not client.r["agir"]:
+            return self.dire(doc, client.r["sans_agir"])
         if action == "agir":
             try:
                 cible = (Writer if writer else Calc)(self, doc)

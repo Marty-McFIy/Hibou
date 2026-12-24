@@ -136,7 +136,7 @@
       b.type = "button"; b.className = "hb-bouton hb-bouton--petit"; i.className = `hb-icone hb-icone--sm hb-icone--${a.icone}`; i.setAttribute("aria-hidden", "true");
       b.append(i, a.libelle); b.onclick = () => poser(a.libelle, a.demande, a); if (a.remplace) b.dataset.remplace = 1; $("actions").append(b);
     }
-    $("vide").textContent = HOTE.vide; montrer("mode", !!HOTE.agir);
+    $("vide").textContent = [HOTE.vide, HOTE.agir && HIBOU.sans_agir].filter(Boolean).join(" "); montrer("mode", !!(HOTE.agir && HIBOU.agir));
     HOTE.suivre(choisir);
     return entrer();
   });

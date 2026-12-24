@@ -630,7 +630,8 @@ dans la feuille » dans Calc.
   autorisés sont listés dans le panneau, avec « Retirer ».
 - **Ce que Hibou ne fait jamais.** Lire ou remplir un mot de passe, un code, une carte bancaire ou un fichier ; écrire une formule qui envoie
   des données dehors ; lancer une macro.
-- **Relis avant d’accepter.** Hibou peut se tromper, surtout sur les petits serveurs. Mise en forme des cellules, alignements, texte à
+- **Pas sur les plus petits serveurs.** Avec une carte de 4 Go, le modèle n’est pas assez fiable : Hibou répond, il n’agit pas.
+- **Relis avant d’accepter.** Hibou peut se tromper. Mise en forme des cellules, alignements, texte à
   l’intérieur d’un tableau déjà présent et cadres dans une page web : pas encore.
 
 Pour un parc, la même page donne les valeurs de stratégie de groupe d’Edge et de Firefox ESR. Outlook n’est pas proposé (ses compléments

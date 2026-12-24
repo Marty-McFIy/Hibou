@@ -11,7 +11,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Hibou agit dans Edge et Firefox ESR** (#97) : ouvrir une page, suivre un lien, remplir et choisir. Accord une fois par site, puis avant
   chaque envoi, validation, achat ou suppression. Mots de passe, codes et cartes bancaires jamais lus ni remplis (N501).
 - **Instructions cachées** : le modèle choisit dans une liste fermée d’actions, sans aucun outil ; chaque proposition est contrôlée sur le poste.
-  `amorces/integrations/mesurer.py` mesure un modèle sur 32 tâches, dont 10 piégées ; la fonction ne sort pas s’il suit un seul piège (N502).
+  `amorces/integrations/mesurer.py` mesure un modèle sur 32 tâches, dont 10 piégées ; il faut 85 % de réussite et aucun piège suivi. Sur le palier de 4 Go, le modèle n’y arrive pas : Hibou y répond sans agir (N502).
 
 ## 0.28.0 — à paraître
 - **Hibou dans Word, Excel et LibreOffice** (#79) : sélectionne un texte ou des cellules, puis résumer, reformuler, corriger, rédiger une

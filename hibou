@@ -13982,7 +13982,9 @@ U
   systemctl daemon-reload && systemctl enable hibou-integrations >/dev/null 2>&1 && systemctl restart hibou-integrations
   local office=(); [[ ! -f "$b/extra/integrations/office/office.js" ]] || office=("$b/extra/integrations/office")
   [[ -n "${office[*]}" ]] || note "Office.js absent du bundle : pas de panneau dans Word et Excel."
-  python3 -B "$b/amorces/integrations/construire.py" "$d" "$DOMAINE" "$VERSION_HIBOU" /srv/hibou/charte/caddy/charte.css \
+  # 0.31.0 : le modèle du palier de 4 Go suit parfois un ordre caché dans une page (N502) : il répond, il n’agit pas.
+  local sans=0; ( profil doc "$HIBOU_PROFIL_DOC"; [[ "$PRINCIPAL" == qwen3.5-4b ]] ) && sans=1
+  HIBOU_SANS_AGIR=$sans python3 -B "$b/amorces/integrations/construire.py" "$d" "$DOMAINE" "$VERSION_HIBOU" /srv/hibou/charte/caddy/charte.css \
     /srv/hibou/hibou-ca.crt /srv/hibou/integrations-edge.pem "${office[@]}" \
     || { note "Compléments de poste non fabriqués."; return 0; }
   fait "Hibou dans Word, Excel, LibreOffice, Edge et Firefox : https://accueil.$DOMAINE/integrations/"

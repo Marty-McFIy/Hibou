@@ -127,5 +127,5 @@
     return conclure(`Arrêté après ${agir.page.etapes} étapes. Regarde où en est la page, puis demande la suite.`);
   }
 
-  window.Agir = { mener: (demande, ui) => (HOTE.agir === "page" ? navigateur : document_)(HOTE.agir, demande, ui) };
+  window.Agir = agir && { mener: (demande, ui) => (HOTE.agir === "page" ? navigateur : document_)(HOTE.agir, demande, ui) };
 })();

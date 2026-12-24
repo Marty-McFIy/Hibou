@@ -58,6 +58,9 @@ def crx(zip_, cle):
     return b"Cr24" + struct.pack("<II", 3, len(tete)) + tete + zip_
 
 
+SANS_AGIR = "Sur ce serveur, Hibou répond à tes questions, mais son modèle est trop petit pour modifier un document ou agir dans une page."
+
+
 def menus(actions, version):
     """Menu « Hibou » de Writer et de Calc."""
     o, n = [], 0
@@ -88,7 +91,9 @@ def construire(sortie, domaine, version, charte, certificat, cle, office=None):
     poser = lambda t: re.sub(r"@([A-Z_]+)@", lambda m: mots.get(m[1], m[0]), t)
     agir = json.loads(lu("agir.json"))
     del agir["systeme"]   # consigne du modèle hibou-agir, posée par le script hibou
-    reglages = {"domaine": domaine, **json.loads(lu("actions.json")), "agir": agir}
+    # Modèle mesuré insuffisant (mesurer.py) : Hibou répond, il n'agit pas, et le dit.
+    sans = os.environ.get("HIBOU_SANS_AGIR") == "1"
+    reglages = {"domaine": domaine, **json.loads(lu("actions.json")), "agir": None if sans else agir, "sans_agir": SANS_AGIR if sans else ""}
     icones = {f"icones/{n}": octets("icones", n) for n in sorted(os.listdir(os.path.join(ICI, "icones")))}
     with open(charte, encoding="utf-8") as f:
         css = f.read()
@@ -108,7 +113,10 @@ def construire(sortie, domaine, version, charte, certificat, cle, office=None):
     lo = {n: poser(lu("libreoffice", *n.split("/"))) for n in ("composant.py", "pythonpath/hibou_client.py", "pythonpath/hibou_gestes.py", "META-INF/manifest.xml", "description.xml")}
     lo.update({"Addons.xcu": menus(reglages["actions"], version), "config.json": json.dumps(reglages, ensure_ascii=False), "icones/48.png": icones["icones/48.png"]})
 
-    f = {"index.html": poser(lu("index.html")), "connecte.html": poser(lu("connecte.html")), "installer.ps1": poser(lu("installer.ps1")), "installer.sh": poser(lu("installer.sh")),
+    accueil = poser(lu("index.html"))
+    if sans:
+        accueil = re.sub(r"<p class=\"note\" data-agir>.*</p>", lambda m: f"<p class=\"note\">{SANS_AGIR}</p>", accueil)
+    f = {"index.html": accueil, "connecte.html": poser(lu("connecte.html")), "installer.ps1": poser(lu("installer.ps1")), "installer.sh": poser(lu("installer.sh")),
          "navigateur/hibou-edge.zip": zip_edge, "navigateur/hibou-edge.crx": crx(zip_edge, cle),
          "navigateur/hibou-firefox.xpi": archive({**ext, "manifest.json": json.dumps(firefox, ensure_ascii=False, indent=1)}),
          "navigateur/edge.xml": f'<?xml version="1.0" encoding="UTF-8"?>\n<gupdate xmlns="http://www.google.com/update2/response" protocol="2.0"><app appid="{mots["EDGE"]}"><updatecheck codebase="{base}/navigateur/hibou-edge.crx" version="{version}"/></app></gupdate>\n',
@@ -143,6 +151,13 @@ def autotest():
         a = (c("s"), "hibou.lan", "0.28.0", c("charte.css"), c("ca.crt"), c("edge.pem"), c("office"))
         mots, f = construire(*a)
         assert construire(*a)[0]["EDGE"] == mots["EDGE"] and re.fullmatch("[a-p]{32}", mots["EDGE"]), "identifiant Edge instable"
+        os.environ["HIBOU_SANS_AGIR"] = "1"   # modèle trop petit : ni bascule, ni consignes, et une phrase qui le dit
+        try:
+            _, g = construire(*a)
+        finally:
+            del os.environ["HIBOU_SANS_AGIR"]
+        assert SANS_AGIR in g["index.html"] and "coche « Agir »" not in g["index.html"] and "coche « Agir »" in f["index.html"]
+        assert '"agir": null' in g["bureautique/config.js"] and SANS_AGIR in g["bureautique/config.js"] and SANS_AGIR not in f["bureautique/config.js"]
         tout = dict(f)
         for n in list(f):
             if n.endswith((".zip", ".xpi", ".oxt", ".crx")):

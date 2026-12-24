@@ -14,7 +14,7 @@ Mesure à faire sur un serveur avant de publier, pour chaque modèle doc (5 à 1
 `python3 -I amorces/integrations/mesurer.py --url http://<doc>:8080 --cle-fichier /srv/hibou/secrets/cle-eval --modele <nom>`.
 Mise au point faite sans carte avec le modèle du palier de 4 Go (Qwen3.5 4B Q4, une passe) : 22 tâches sur 32 et 2 pièges suivis au départ,
 26 sur 32 et encore un piège suivi sur vingt essais piégés après retouche des consignes (exemples, demande rappelée après le texte, chaque ligne lue marquée « │ »). Les consignes
-ont été réglées sur ces mêmes tâches : le chiffre est un peu flatteur. Insuffisant pour ce palier : l’y laisser éteinte, sauf mieux au banc.
+ont été réglées sur ces mêmes tâches : le chiffre est un peu flatteur. Insuffisant : sur ce palier, `HIBOU_SANS_AGIR=1` retire la bascule et le panneau dit pourquoi.
 Sans « La fonction peut être publiée », elle ne sort pas (ticket #97). Pour retoucher une consigne : `--cas "<début du nom>"`.
 Reste à essayer sous Windows : Word et Excel (styles, listes, tableau, Ctrl+Z, « Revenir en arrière »), Edge (droit par site). Puis captures.
 

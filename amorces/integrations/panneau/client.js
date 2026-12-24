@@ -1,6 +1,6 @@
 /* Hibou : question posée au chat depuis Word, Excel ou le navigateur (#79, #80). La question passe par le même chemin que
    le chat : mêmes droits, mêmes sources, et la conversation reste dans l'historique de la personne.
-   window.HIBOU (config.js) : { domaine, consigne, limite, actions, agir }. */
+   window.HIBOU (config.js) : { domaine, consigne, limite, actions, agir (null si le modèle est trop petit), sans_agir }. */
 (() => {
   const H = window.HIBOU, CHAT = `https://chat.${H.domaine}`, ACCUEIL = `https://accueil.${H.domaine}`;
   const attendre = (ms) => new Promise((r) => setTimeout(r, ms));

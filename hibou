@@ -8247,17 +8247,38 @@ Write-Host "Windows va demander de l'installer. Il l'appelle << $($x509.GetNameI
 Write-Host "Si c'est bien celle-ci, reponds Oui. Sinon, Non : rien ne sera installe."
 Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
 # 2. Ton depot prive poste-opencode, avec ton compte de la forge (saisie masquee, jamais dans l'historique)
+$zip = Join-Path $t 'poste.zip'
+$etat = Join-Path $HOME '.config\opencode\hibou-poste'; $fj = Join-Path $etat 'forge.jeton'; $fn = Join-Path $etat 'forge.nom'
+$archive = { param($n, $a) Invoke-WebRequest -UseBasicParsing -Uri "https://forge.@DOMAINE@/api/v1/repos/$n/poste-opencode/archive/main.zip" -Headers @{ Authorization = $a } -OutFile $zip }
+$deja = $false
+# N179 : a la reinstallation, le jeton de lecture enregistre (chiffre pour ce compte Windows) evite de redemander les identifiants.
+if ((Test-Path $fj) -and (Test-Path $fn)) {
+  try {
+    $nom = (Get-Content $fn -Raw).Trim()
+    $js = Get-Content $fj -Raw | ConvertTo-SecureString
+    & $archive $nom ('token ' + [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($js)))
+    $deja = $true; Write-Host "Compte de la forge deja enregistre : $nom"
+  } catch { Write-Host "Acces enregistre refuse : identifiants demandes." }
+}
+if (-not $deja) {
 $nom = Read-Host 'Identifiant de la forge'
 $mdp = Read-Host 'Mot de passe (ou jeton) de la forge' -AsSecureString
 $clair = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($mdp))
 $auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${nom}:$clair")); $clair = $null
-$zip = Join-Path $t 'poste.zip'
-try { Invoke-WebRequest -UseBasicParsing -Uri "https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.zip" -Headers @{ Authorization = $auth } -OutFile $zip }
+try { & $archive $nom $auth }
 catch {
   # N166 : le depot est cree dans les 5 minutes qui suivent l'ajout a l'equipe dev.
   if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) { throw "Ton depot poste-opencode n'est pas encore pret : il est cree au plus 5 minutes apres ton ajout a l'equipe dev. Reessaie dans quelques minutes ; si rien ne change, demande a l'administrateur de verifier que ton compte est dans l'equipe dev." }
   throw "Depot poste-opencode inaccessible avec ce compte (identifiant ou mot de passe ?) : $($_.Exception.Message)" }
+# Jeton en lecture seule pour les prochaines installations ; s'il n'est pas cree, rien ne change.
+try {
+  $corps = @{ name = "hibou-poste-$env:COMPUTERNAME-" + [guid]::NewGuid().ToString('N').Substring(0, 8); scopes = @('read:repository') } | ConvertTo-Json
+  $r = Invoke-RestMethod -Method Post -Uri "https://forge.@DOMAINE@/api/v1/users/$nom/tokens" -Headers @{ Authorization = $auth } -ContentType 'application/json' -Body $corps
+  New-Item -ItemType Directory -Force $etat | Out-Null
+  ConvertTo-SecureString $r.sha1 -AsPlainText -Force | ConvertFrom-SecureString | Set-Content $fj; Set-Content $fn $nom
+} catch { }
 $auth = $null
+}
 Expand-Archive $zip $t -Force
 $ici = Join-Path $t 'poste-opencode'
 # 3. Quoi installer
@@ -8291,6 +8312,16 @@ echo "Certificat de Hibou, empreinte SHA-256 : $emp (la même que sur la page d�
 command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || {
   echo "Ni curl ni wget : la suite passe par HTTPS avec ton mot de passe, impossible en bash pur."
   echo "Installe curl ou wget depuis ton miroir de paquets, ou prends le ZIP de ton dépôt poste-opencode (clé USB)."; exit 1; }
+etat="$HOME/.config/opencode/hibou-poste"; ok=1
+# N179 : à la réinstallation, le jeton de lecture enregistré (fichier 600) évite de redemander les identifiants.
+if [ -s "$etat/forge.jeton" ] && command -v curl >/dev/null 2>&1; then
+  IFS=: read -r nom jt < "$etat/forge.jeton"; umask 077
+  printf 'header = "Authorization: token %s"\n' "$jt" > "$t/auth"; jt=
+  curl -fsS -K "$t/auth" --cacert "$t/hibou-ca.crt" -o "$t/poste.tar.gz" "https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.tar.gz" && ok=0
+  rm -f "$t/auth"; umask 022
+  if [ "$ok" = 0 ]; then echo "Compte de la forge déjà enregistré : $nom"; else echo "Accès enregistré refusé : identifiants demandés."; fi
+fi
+if [ "$ok" != 0 ]; then
 read -rp 'Identifiant de la forge : ' nom < /dev/tty
 read -rsp 'Mot de passe (ou jeton) de la forge : ' mdp < /dev/tty; echo > /dev/tty
 u="https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.tar.gz"
@@ -8302,7 +8333,14 @@ else
   printf 'user=%s\npassword=%s\nauth_no_challenge=on\n' "$nom" "$mdp" > "$t/auth"; ok=0
   WGETRC="$t/auth" wget -q --ca-certificate="$t/hibou-ca.crt" -O "$t/poste.tar.gz" "$u" || ok=1
 fi
+if [ "$ok" = 0 ] && command -v curl >/dev/null 2>&1; then   # jeton en lecture seule pour les prochaines installations
+  j=$(curl -fsS -K "$t/auth" --cacert "$t/hibou-ca.crt" -H 'Content-Type: application/json' \
+    -d "{\"name\":\"hibou-poste-$(hostname)-$RANDOM$RANDOM\",\"scopes\":[\"read:repository\"]}" \
+    "https://forge.@DOMAINE@/api/v1/users/$nom/tokens" 2>/dev/null | sed -n 's/.*"sha1":"\([0-9a-f]*\)".*/\1/p') || j=
+  [ -n "$j" ] && mkdir -p "$etat" && printf '%s:%s\n' "$nom" "$j" > "$etat/forge.jeton"; j=
+fi
 mdp=; rm -f "$t/auth"; umask 022
+fi
 [ "$ok" = 0 ] || { echo "Dépôt poste-opencode inaccessible avec ce compte. Identifiant ou mot de passe faux, ou dépôt pas encore prêt : il est créé au plus 5 minutes après ton ajout à l’équipe dev."; exit 1; }
 if command -v tar >/dev/null 2>&1; then tar xzf "$t/poste.tar.gz" -C "$t"
 elif command -v python3 >/dev/null 2>&1; then python3 -W ignore -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$t/poste.tar.gz" "$t"
@@ -12418,6 +12456,7 @@ PY
     (( $(grep -c "^\$ProgressPreference = 'SilentlyContinue'" "$0") >= 3 )) || erreur "Installateurs Windows : barre de progression lente de PowerShell 5.1 (N172)."
     grep -q 'une seule inscription par poste et par dossier' "$0" || erreur "Poste inscrit deux fois après une coupure du réseau (N172)."
     grep -q "UserKnownHostsFile=known_hosts'," "$0" && grep -q 'ArgumentList $sa -WorkingDirectory $d' "$0" || erreur "Poste Windows : dossier avec espace, clé d’hôte introuvable pour /remote (N178)."
+    grep -q "fj = Join-Path \$etat 'forge.jeton'" "$0" && grep -q 'scopes\\":\[\\"read:repository' "$0" || erreur "Poste : la réinstallation redemande les identifiants de la forge (N179)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     [[ "$(type -t qm)" == function ]] && type qm | grep -q '9>&-' || erreur "Verrou du bundle : une VM démarrée par qm le garderait (N170)."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."

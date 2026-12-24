@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N179 — Poste : la réinstallation redemande les identifiants de la forge
+
+- Constat (essai réel, Windows 11) : relancer l’installateur sur un poste déjà installé redemande l’identifiant et le mot de passe de la forge.
+- Cause : l’installateur ne gardait rien de la première installation.
+- Correction : après la première installation, un jeton de la forge en lecture seule est enregistré sur le poste (chiffré pour le compte Windows, fichier 600 sous Linux) ; à la réinstallation, il sert d’abord, et les identifiants ne sont demandés que s’il est refusé ; contrôle dans l’autotest.
+- Preuve : à venir (réinstallation réelle).
+
 ### N178 — Poste Windows : /remote refusé quand le dossier de la personne contient un espace
 
 - Constat (essai réel, Windows 11, compte « Élodie Essai ») : installation et hibou-code passent ; /remote répond « Hibou injoignable en SSH (No ED25519 host key is known…) » alors que la clé d’hôte est bien enregistrée.

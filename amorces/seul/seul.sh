@@ -553,7 +553,9 @@ seul_arreter() { seul_exiger; systemctl disable hibou-services >/dev/null 2>&1 |
   # shellcheck disable=SC2046
   docker stop -t 30 $(docker ps -q --filter name='^hibou-') >/dev/null 2>&1 || true
   fait "Hibou est arrêté : la carte graphique et la mémoire sont libres. Pour le relancer : sudo hibou seul demarrer"; }
-seul_demarrer() { seul_exiger; systemctl enable hibou-services >/dev/null 2>&1 || true; seul_relancer; fait "Hibou est démarré : https://$DOMAINE"; }
+seul_demarrer() { seul_exiger; systemctl enable hibou-services >/dev/null 2>&1 || true
+  seul_compose   # noms remis dans /etc/hosts si un outil de la machine l’a réécrit
+  seul_relancer; fait "Hibou est démarré : https://$DOMAINE"; }
 
 seul_reseau() {  # ouvrir | fermer
   seul_exiger
@@ -585,7 +587,7 @@ seul_diagnostic() {
   then ligne ok "$PRINCIPAL répond en $(( ($(date +%s%N) - e) / 1000000 )) ms"; else ligne ko "$PRINCIPAL ne répond pas : sudo docker logs --tail 50 hibou-doc-llama-swap-1"; fi
   for n in $(noms_dns); do
     c=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$n.$DOMAINE/" || true)
-    if [[ "$c" =~ ^[234] ]]; then ligne ok "https://$n.$DOMAINE ($c)"; else ligne ko "https://$n.$DOMAINE ne répond pas ($c)"; fi
+    if [[ "$c" =~ ^[234] ]]; then ligne ok "https://$n.$DOMAINE ($c)"; else ligne ko "https://$n.$DOMAINE ne répond pas ($c)$(grep -q '^# >>> Hibou >>>$' /etc/hosts || echo ". Noms absents de /etc/hosts : sudo hibou seul demarrer")"; fi
   done
   if docker exec hibou-forge-caddy-1 wget -q --no-check-certificate -O /dev/null "https://forge.$DOMAINE/api/healthz" 2>/dev/null; then ligne ok "Les conteneurs trouvent forge.$DOMAINE"; else ligne ko "Les conteneurs ne trouvent pas forge.$DOMAINE : connexion unique en panne"; fi
   x=$(ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|172\.17\.)' | grep -E ':(80|443|2222|3000|8080|8081|9100|9835)$' | tr '\n' ' ' || true)

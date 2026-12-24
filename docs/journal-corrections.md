@@ -3096,3 +3096,15 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   quatre panneaux de plus ; ticket trié par ce qui est à écrire d’abord ; jointure de `qualite.py` corrigée.
 - Test (vraie image Open WebUI 0.13.5, 5 comptes, 10 conversations, modèle et Forgejo simulés, 24/12) : sujet de 4 personnes sans réponse montré, sujet de
   2 personnes absent partout, texte d’une question absent des métriques et du ticket ; avis rattaché à sa base et à sa page.
+
+### N536 — Dossiers du chat préparés et partagés dans les équipes (0.34.0)
+
+- Demande : préparer des dossiers du chat et permettre leur partage au sein des équipes, sans rien ouvrir de plus.
+- Diff : `dossiers_partage.py` retouche trois fichiers d’Open WebUI 0.13.5 au déploiement (partage réservé aux équipes de la personne, administrateurs compris ;
+  documents d’un dossier filtrés selon la personne qui demande). Texte attendu introuvable, ou retouche absente du chat qui tourne : le partage reste fermé.
+  `dossiers.py` (toutes les 5 minutes) crée chaque dossier une seule fois, suit la consigne sauf si la personne l’a réécrite, retire le partage avec une équipe
+  quittée. Avertissement dans la fenêtre de partage, 21 textes du chat traduits.
+- Test (vraie image, 4 comptes, 4 groupes, modèle simulé, 24/12) : partage refusé vers une autre équipe, l’organisation, une personne, tout le monde, ou une liste
+  mêlée ; accepté vers son équipe. Un membre lit les conversations et suit la consigne, mais une base réservée à une autre équipe ne lui arrive ni par la
+  recherche automatique, ni par les outils ; une personne hors équipe n’a rien. Dossier supprimé : ne revient pas. Équipe quittée : accès retiré au passage suivant.
+- Reste au banc : groupes venus de Forgejo, dossiers créés à la première connexion, charte de la fenêtre de partage.

@@ -5659,6 +5659,7 @@ installer_forge() {
   tutoiement_owui "$b"
   installer_modeles "$b"
   saisie_brute_owui
+  dossiers_owui "$b"
   if deploie dev; then config_opencode; else rm -f /srv/hibou/opencode.json; fi   # sans serveur dev : pas d’OpenCode
   config_open_webui_env
   page_erreur
@@ -6076,6 +6077,7 @@ $(hote_annuaire)
       - /srv/hibou/charte/open-webui/static/logo.png:/app/build/static/logo.png:ro
 $(montage_tutoiement)
 $(montage_saisie)
+$(montage_dossiers)
 $(services_opencode)
   oauth2-proxy:
     image: ${IMAGES[oauth2-proxy]}
@@ -6254,6 +6256,7 @@ EOF
   minuterie documentation hibou-import import_documents_installer
   minuterie documentation hibou-materiel materiel_installer
   minuterie chat hibou-chartes chartes_installer
+  minuterie chat hibou-dossiers dossiers_installer
   minuterie documentation hibou-questions questions_frequentes_installer
   nuit_installer "$b"
   admin_page_installer "$b"
@@ -6442,6 +6445,41 @@ montage_tutoiement() {  # ligne de montage du morceau fr-FR tutoyé, si tutoieme
   [[ -s /srv/hibou/owui-fr/chemin ]] || return 0
   local n; n=$(< /srv/hibou/owui-fr/chemin)
   printf '      - /srv/hibou/owui-fr/%s:/app/build/_app/immutable/chunks/%s:ro\n' "$n" "$n"
+}
+dossiers_owui() {  # $1 bundle. N536 : partage des dossiers du chat limité aux équipes (trois fichiers d’Open WebUI retouchés, montés à leur place)
+  local d=/srv/hibou/owui-dossiers r=1
+  install -d "$d"; rm -f "$d/montages"
+  # shortcut: dépend du code d’Open WebUI 0.13. Texte attendu introuvable : aucun montage, et le partage des dossiers reste fermé.
+  docker run --rm -i --network none --entrypoint python3 -v "$d:/o" "${IMAGES[open-webui]}" - < "$1/amorces/open-webui/dossiers_partage.py" >/dev/null 2>&1 && r=0
+  ((r == 0)) || { rm -f "$d/montages"; note "Partage des dossiers du chat laissé fermé : cette version d’Open WebUI n’est pas reconnue."; }
+}
+montage_dossiers() {  # lignes de montage des fichiers retouchés par dossiers_owui
+  [[ -s /srv/hibou/owui-dossiers/montages ]] || return 0
+  sed 's#^\([^ ]*\) \(.*\)$#      - /srv/hibou/owui-dossiers/\1:\2:ro#' /srv/hibou/owui-dossiers/montages
+}
+dossiers_installer() {  # N536 : dossiers du chat préparés pour chaque personne, partages hors équipe retirés
+  local src="$ICI_HIBOU/amorces/open-webui"
+  install -d /usr/local/lib/hibou
+  install -m 644 "$src/dossiers.py" "$src/dossiers.json" /usr/local/lib/hibou/
+  cat > /etc/systemd/system/hibou-dossiers.service <<'U'
+[Unit]
+Description=Hibou : dossiers du chat préparés, partages limités aux équipes
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/dossiers.py
+U
+  cat > /etc/systemd/system/hibou-dossiers.timer <<'U'
+[Unit]
+Description=Hibou : dossiers du chat toutes les 5 minutes
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-dossiers.timer >/dev/null 2>&1
+  fait "Dossiers du chat préparés pour chaque personne (liste : dossiers.json de hibou-docs, sinon celle de Hibou)."
 }
 symbole_charte() {  # [état] : le symbole vivant de la charte (classes hb-logo), aux couleurs du thème
   printf '<svg class="hb-logo" viewBox="0 0 120 120" aria-hidden="true"%s><g class="hb-logo__corps"><path class="hb-logo__tete" d="M18 34 L36 12 L52 30 H68 L84 12 L102 34 V74 A42 42 0 0 1 18 74 Z"/><circle class="hb-logo__orbite" cx="44" cy="60" r="17"/><circle class="hb-logo__orbite" cx="76" cy="60" r="17"/><g class="hb-logo__regard"><circle class="hb-logo__iris" cx="44" cy="60" r="10"/><circle class="hb-logo__iris" cx="76" cy="60" r="10"/><circle class="hb-logo__pupille" cx="44" cy="60" r="4.5"/><circle class="hb-logo__pupille" cx="76" cy="60" r="4.5"/></g><path class="hb-logo__bec" d="M54 74 L66 74 L60 88 Z"/></g></svg>' "${1:+ data-etat=\"$1\"}"
@@ -12142,8 +12180,11 @@ $(hors_ligne_consigne)"
   # 0.19.0 (#57) : espace personnel de fichiers = connaissances Open WebUI privées. Chacun peut en créer, jamais les partager
   # publiquement ; le chat les interroge avec « # ». Réglage gardé en base : relu et complété à chaque passage.
   # Dictée et mode vocal retirés : aucun moteur de voix n’est installé (les administrateurs voient encore les boutons).
+  # 0.34.0 (N536) : partage d’un dossier avec une équipe, seulement si le chat qui tourne porte la limite aux équipes.
+  local partage=false
+  docker exec hibou-forge-open-webui-1 grep -q 'Hibou : équipes de la personne' /app/backend/open_webui/utils/access_control/__init__.py 2>/dev/null && partage=true
   curl -fsS "${h[@]}" "$u/users/default/permissions" \
-    | jq -c '.workspace.knowledge = true | .sharing.public_knowledge = false | .chat.call = false | .chat.stt = false' \
+    | jq -c --argjson p "$partage" '.sharing.folders = $p | .workspace.knowledge = true | .sharing.public_knowledge = false | .chat.call = false | .chat.stt = false' \
     | curl -fsS "${h[@]}" "$u/users/default/permissions" -d @- >/dev/null \
     || note "Espace personnel de fichiers non ouvert : réglage des permissions d’Open WebUI refusé."
 
@@ -12528,6 +12569,7 @@ assert not reste, reste[:3]
 PY
   # Import en masse (0.14.0) : fichiers retenus, type deviné, Word → Markdown (titres, listes, tableaux).
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/ranger.py" >/dev/null || erreur "Matériel : rangement mal calculé (chemins, doutes ou index)."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/dossiers.py" || erreur "Dossiers du chat : liste invalide, dossier recréé ou partage hors équipe gardé."
   python3 -I "$ICI_HIBOU/amorces/open-webui/lire_pdf.py" || erreur "PDF scannés : lignes mal remises dans l’ordre."
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/import.py <<'PYIMP'$/,/^PYIMP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "${TMPDIR:-/tmp}/hibou-import-autotest.py"
   python3 -I - "${TMPDIR:-/tmp}/hibou-import-autotest.py" <<'PY' || erreur "Import en masse : fichiers ou types mal reconnus."

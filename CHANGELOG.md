@@ -8,6 +8,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Sauvegarder et remettre forge en un bouton** dans la page d’administration : liste des sauvegardes, état actuel gardé d’abord, mot à taper pour confirmer ; `hibou sauvegarder` en ligne de commande (N533).
 - **PDF scannés** lus dans l’import en masse et dans le dépôt du matériel, par la reconnaissance de caractères déjà présente ; la pull request le signale. Un manuel du matériel est lu en entier, plus seulement ses 8 premières pages (N534).
 - **Qualité des réponses** : sujets demandés sans page, questions restées sans réponse et part de ces questions, dans Grafana et dans le ticket « Questions fréquentes ». Jamais en dessous de 3 personnes, sans question ni auteur. L’avis par base citée, vide depuis Open WebUI 0.13.5, est de nouveau rempli (N535).
+- **Dossiers du chat** : Procédures, Dépannage et Comptes rendus préparés pour chacun, avec leur consigne (liste à toi dans `dossiers.json` de hibou-docs). Un dossier se partage avec une de ses équipes, jamais plus large ; la fenêtre prévient que tout s’y lit, et chacun ne lit par ce dossier que les documents auxquels il a droit (N536).
 - **Contrôle anti-fuite** du dépôt public, avant l’envoi et dans la CI : adresses, noms internes, numéros, clés, et les vraies valeurs du site sans jamais les écrire (N531).
 
 ## 0.25.0 — à paraître

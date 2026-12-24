@@ -5837,7 +5837,14 @@ alertes.$DOMAINE {
 	route {
 		import sso hibou:doc,hibou:dev,hibou:owners
 		# Sujet « hibou » (alertes des serveurs) : administrateurs seulement. « hibou-pr » (pull requests) : toutes les équipes.
-		@alertes path /hibou /hibou/*
+		# Liste fermée : doc et dev lisent seulement la page, ses fichiers et le sujet hibou-pr sous sa forme exacte ;
+		# tout le reste (autres sujets, listes à virgule, envois, compte, pièces jointes, chemins inconnus) : administrateurs.
+		@alertes {
+			not {
+				method GET HEAD
+				path / /index.html /config.js /sw.js /manifest.json /static/* /hibou-charte/* /favicon.ico /v1/health /v1/config /hibou-pr /hibou-pr/json /hibou-pr/sse /hibou-pr/raw /hibou-pr/ws /hibou-pr/auth
+			}
+		}
 		forward_auth @alertes oauth2-proxy:4180 {
 			uri /oauth2/auth?allowed_groups=hibou:owners
 			header_up X-Real-IP {remote_host}
@@ -12366,6 +12373,11 @@ PY
     HIBOU_COMPOSANTS=supervision,notifications,resume; HIBOU_ROLES=dev
     [[ "$(composants_actifs)" == supervision,notifications,resume,alertes ]] || erreur "Composants : alertmanager avec supervision et notifications ($(composants_actifs))."
     composant alertes && ! composant chat || erreur "Composants : composant() ne suit pas composants_actifs."
+    # Alertes : liste fermée pour doc et dev (GET/HEAD, sujet hibou-pr exact) ; jamais un filtre par préfixe de chemin.
+    local bloc_alertes; bloc_alertes=$(sed -n '/^alertes\.\$DOMAINE {/,/^}/p' "$0")
+    grep -q 'method GET HEAD' <<<"$bloc_alertes" && grep -q 'not {' <<<"$bloc_alertes" \
+      && ! grep -Eq '@alertes path |path /hibou /hibou|path /hibou-pr/\*' <<<"$bloc_alertes" \
+      || erreur "Alertes : la règle d’accès de doc et dev doit être une liste fermée."
     # N411 : « hibou composants <liste> » accepte chaque composant connu et refuse les autres (écriture et installation simulées).
     ( exiger_root() { :; }; verrou_bundle() { :; }; secrets() { :; }; ecrire_config() { :; }; maj_empreintes() { :; }; installer() { :; }; fait() { :; }
       BUNDLE=$(mktemp -d); echo 'HIBOU_DOMAINE=x.lan' > "$BUNDLE/config.env"; trap 'rm -rf "$BUNDLE"' EXIT

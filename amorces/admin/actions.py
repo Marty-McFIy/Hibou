@@ -27,6 +27,11 @@ ACTIONS = {
     "essai": ("Essai de bout en bout", {}, {}),
     "bench": ("Banc d'essai des performances", {}, {"confirmer": r"oui"}),
     "renouveler-secrets": ("Renouveler les secrets", {}, {}),
+    # 0.34.0 : renouvellement seul (N532), sauvegarde complète et retour à une sauvegarde (N533). « volume » : nom que Proxmox
+    # donne à la sauvegarde ; hibou restaurer le compare à la liste du stockage, il ne sert jamais de chemin.
+    "secrets-auto": ("Renouvellement automatique des secrets", {"jours": r"non|30|90|180"}, {}),
+    "sauvegarder": ("Sauvegarder forge", {}, {}),
+    "restaurer": ("Remettre forge à une sauvegarde", {"volume": r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}:backup/[A-Za-z0-9._:/-]{1,120}", "confirmer": r"restaurer"}, {}),
     "maintenance-annoncer": ("Afficher le bandeau de maintenance", {"message": r"[^\n\x00]{1,300}"}, {}),
     "maintenance-retirer": ("Retirer le bandeau", {}, {}),
     # 0.24.0 (#70) : changements préparés par Hibou · Infra, appliqués ou refusés en un clic, le matin.
@@ -114,6 +119,10 @@ def commande(action, params, qui=""):
         return ["maintenance", "annoncer", p["message"]], []
     if action == "maintenance-retirer":
         return ["maintenance", "retirer"], []
+    if action == "secrets-auto":
+        return ["renouveler-secrets", "auto", p["jours"]], []
+    if action == "restaurer":
+        return ["restaurer", "forge", p["volume"]], [p["confirmer"]]
     if action == "bench":
         return ["bench"] + (["--oui"] if p.get("confirmer") == "oui" else []), []
     return [action], []
@@ -125,6 +134,11 @@ assert verifier("mettre-a-jour", {"role": "forge"}) is None and verifier("mettre
 assert commande("comptes-ajouter", {"id": "eve", "courriel": "eve@x.fr", "equipes": "doc", "mdp": "motdepasse"}) == \
     (["comptes", "ajouter", "eve", "eve@x.fr", "doc"], ["motdepasse"])
 assert commande("bench", {"confirmer": "oui"}) == (["bench", "--oui"], []) and commande("bench", {}) == (["bench"], [])
+assert commande("secrets-auto", {"jours": "90"}) == (["renouveler-secrets", "auto", "90"], []) and verifier("secrets-auto", {"jours": "1"})
+_v = "nas:backup/vzdump-qemu-900-2026_12_24-03_00_00.vma.zst"
+assert verifier("restaurer", {"volume": _v}) and verifier("restaurer", {"volume": "/etc/passwd", "confirmer": "restaurer"})
+assert verifier("restaurer", {"volume": "pbs:backup/vm/900/2026-12-24T02:00:00Z", "confirmer": "restaurer"}) is None
+assert commande("restaurer", {"volume": _v, "confirmer": "restaurer"}) == (["restaurer", "forge", _v], ["restaurer"])
 assert verifier("bench", {"confirmer": "non"}) and verifier("bench", {}) is None
 assert commande("nuit-appliquer", {"id": "20261215-1"}, "alice") == (["nuit", "appliquer", "20261215-1", "alice"], [])
 assert commande("nuit-annuler", {"id": "20261215-1"}, "bob") == (["nuit", "annuler", "20261215-1", "bob"], [])

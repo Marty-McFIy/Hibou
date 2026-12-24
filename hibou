@@ -2147,7 +2147,8 @@ telecharger() {
       [[ "$(verrou_lire "image:$nom")" == "${EMPREINTES[$nom]}" ]] || verrou_ecrire "image:$nom" "${EMPREINTES[$nom]}"
     elif actualiser "image:$nom"; then
       docker pull -q --platform linux/amd64 "$ref" >/dev/null
-      verrou_ecrire "image:$nom" "$(docker inspect --format '{{index .RepoDigests 0}}' "$ref")"
+      # Celle de ce registre : la même image peut porter d’autres noms ici, sans existence au registre (hibou-avant/…).
+      verrou_ecrire "image:$nom" "$(docker inspect --format '{{join .RepoDigests "\n"}}' "$ref" | grep -m1 -v '^hibou-avant/')"
     fi
     # Toujours tirée par son empreinte figée, puis étiquetée comme les fichiers compose l’attendent.
     fige=$(verrou_lire "image:$nom")

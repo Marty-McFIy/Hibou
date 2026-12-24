@@ -408,6 +408,7 @@ seul_poser() {  # dans /opt/hibou : télécharge, installe forge puis le serveur
   etape "Certificat dans le système et les navigateurs"
   seul_navigateurs poser
   echo "$VERSION_HIBOU" > "$SEUL_ETAT/version"
+  rm -f "$SEUL_ETAT/maj"
   rm -rf /var/lib/hibou/hibou-[0-9]*/   # archives dépliées par installer.sh : tout est dans /opt/hibou
   # shellcheck disable=SC1091
   source "$SEUL_DOSSIER/config.env"; secrets "$SEUL_DOSSIER"
@@ -492,6 +493,19 @@ seul_restaurer() {
   HIBOU_MAJ=1 exec env HIBOU_IMBRIQUE=1 "$SEUL_DOSSIER/hibou" seul poser
 }
 
+seul_garder_avant() {  # données, images, modèles et script d’avant une mise à jour
+  local a=$SEUL_ETAT/avant x n=0; rm -rf "$a" /srv/models.avant; install -d -m 700 "$a"
+  cp "$SEUL_ETAT/version" "$a/"
+  seul_copier "$a/donnees.tar.zst"
+  # Images : la version d’avant reste étiquetée hibou-avant/…, sinon Docker pourrait l’effacer.
+  docker images --format '{{.Repository}}:{{.Tag}}' | { grep '^hibou-avant/' || true; } | xargs -r docker rmi >/dev/null 2>&1 || true
+  while IFS= read -r x; do
+    docker image inspect "$x" >/dev/null 2>&1 || continue; n=$((n + 1)); docker tag "$x" "hibou-avant/$n:avant"; echo "$n $x" >> "$a/images"
+  done < "$SEUL_ETAT/images"
+  cp -al /srv/models /srv/models.avant   # liens : aucune place prise tant que les modèles ne changent pas
+  rsync -a --exclude /models --exclude /extra "$SEUL_DOSSIER/" "$a/code/"
+  : > "$SEUL_ETAT/maj"   # retiré à la fin : une mise à jour coupée puis relancée ne remplace pas cette copie
+}
 seul_mettre_a_jour() {  # [dossier de la nouvelle version] ; sans dossier : dernière version publiée, téléchargée et vérifiée
   local neuf="${1:-}" x
   if [[ -z "$neuf" ]]; then exec bash "$SEUL_DOSSIER/site/installer.sh"; fi
@@ -499,16 +513,7 @@ seul_mettre_a_jour() {  # [dossier de la nouvelle version] ; sans dossier : dern
   [[ "$(printf '%s\n' "$x" "$(cat "$SEUL_ETAT/version")" | sort -V | tail -1)" == "$x" ]] || erreur "Hibou $x est plus ancien que la version installée ($(cat "$SEUL_ETAT/version"))." "Pour revenir en arrière : sudo hibou seul revenir"
   etape "Mise à jour : $(cat "$SEUL_ETAT/version") vers $x"
   dire "Je garde d’abord l’état actuel : « sudo hibou seul revenir » y ramène."
-  local a=$SEUL_ETAT/avant; rm -rf "$a" /srv/models.avant; install -d -m 700 "$a"
-  cp "$SEUL_ETAT/version" "$a/"
-  seul_copier "$a/donnees.tar.zst"
-  # Images : la version d’avant reste étiquetée hibou-avant/…, sinon Docker pourrait l’effacer.
-  docker images --format '{{.Repository}}:{{.Tag}}' | { grep '^hibou-avant/' || true; } | xargs -r docker rmi >/dev/null 2>&1 || true
-  local n=0; while IFS= read -r x; do
-    docker image inspect "$x" >/dev/null 2>&1 || continue; n=$((n + 1)); docker tag "$x" "hibou-avant/$n:avant"; echo "$n $x" >> "$a/images"
-  done < "$SEUL_ETAT/images"
-  cp -al /srv/models /srv/models.avant   # liens : aucune place prise tant que les modèles ne changent pas
-  rsync -a --exclude /models --exclude /extra "$SEUL_DOSSIER/" "$a/code/"
+  if [[ -f "$SEUL_ETAT/maj" ]]; then note "Mise à jour reprise : l’état d’avant est déjà gardé."; else seul_garder_avant; fi
   ICI_HIBOU=$neuf seul_code
   HIBOU_ACTUALISER=tout HIBOU_MAJ=1 exec 8>&- env HIBOU_IMBRIQUE=1 "$SEUL_DOSSIER/hibou" seul poser
 }
@@ -522,7 +527,7 @@ seul_revenir() {
   rsync -a --delete --exclude /models --exclude /extra "$a/code/" "$SEUL_DOSSIER/"
   if [[ -d /srv/models.avant ]]; then rm -rf /srv/models.retour; cp -al /srv/models.avant /srv/models.retour; rm -rf /srv/models; mv /srv/models.retour /srv/models; fi
   seul_poser_copie "$a/donnees.tar.zst"
-  cp "$a/version" "$SEUL_ETAT/version"
+  cp "$a/version" "$SEUL_ETAT/version"; rm -f "$SEUL_ETAT/maj"
   fait "Hibou $(cat "$a/version") est revenu, avec ses données d’avant la mise à jour."
   exec 8>&- "$SEUL_DOSSIER/hibou" seul demarrer   # le script de la version revenue recrée ses conteneurs
 }

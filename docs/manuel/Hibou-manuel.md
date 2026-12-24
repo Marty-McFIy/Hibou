@@ -748,7 +748,7 @@ l’affichage des secrets ; les autres commandes te sont soumises avant de s’e
 
 **Nouveau projet.** `forgejo-nouveau-depot <projet> <langage>` crée le dépôt depuis un modèle prêt à l’emploi, avec un
 test qui passe et la CI : `python`, `node`, `go`, `java` (Maven, JUnit 5), `java-gradle` (Gradle, JUnit 5),
-`rust` (Cargo) ou `dotnet` (solution .NET 8, xUnit). Toutes les dépendances viennent du miroir de forge : Maven et
+`rust` (Cargo) ou `dotnet` (solution .NET 10, xUnit). Toutes les dépendances viennent du miroir de forge : Maven et
 Gradle par le registre Maven, Cargo par le registre Cargo (crates listées dans `miroir.d/cargo-crates.txt` à la
 préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` de l’image est déjà réglée sur le miroir.
 

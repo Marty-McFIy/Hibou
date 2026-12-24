@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demander à Hibou</title>
+<link rel="stylesheet" href="charte.css">
+<link rel="stylesheet" href="panneau.css">
+</head>
+<body>
+<header class="hb-barre"><span class="hb-barre__nom">@LOGO@Hibou</span><button type="button" class="hb-bouton hb-bouton--discret hb-bouton--rond hb-bouton--petit" id="neuve" aria-label="Nouvelle conversation" title="Nouvelle conversation" hidden><span class="hb-icone hb-icone--plus" aria-hidden="true"></span></button></header>
+<main>
+<section id="porte" hidden>
+<h1 class="t-intertitre" id="porte-titre">Connexion</h1>
+<p id="porte-texte"></p>
+<button type="button" class="hb-bouton hb-bouton--principal" id="porte-bouton"></button>
+</section>
+<section id="travail" hidden>
+<p class="hb-vide" id="vide"></p>
+<div id="extrait" hidden>
+<div class="tete"><h2 class="t-legende" id="origine">Sélection</h2><button type="button" class="hb-bouton hb-bouton--discret hb-bouton--rond hb-bouton--petit" id="oublier" aria-label="Oublier la sélection"><span class="hb-icone hb-icone--sm hb-icone--fermer" aria-hidden="true"></span></button></div>
+<p id="extrait-texte"></p>
+<p class="hb-note" id="coupe" hidden></p>
+<div class="actions" id="actions" role="group" aria-label="Que faire de la sélection"></div>
+</div>
+<div id="fil" aria-label="Conversation" role="log"></div>
+<div class="hb-bandeau hb-bandeau--erreur" id="erreur" role="alert" hidden><span class="hb-icone hb-icone--alerte" aria-hidden="true"></span><p class="hb-bandeau__texte" id="erreur-texte"></p></div>
+<p class="hors-ecran" id="annonce" role="status"></p>
+</section>
+</main>
+<form class="hb-invite hb-invite--bloc" id="invite" hidden>
+<textarea class="hb-invite__texte" id="saisie" rows="2" aria-label="Ta question" placeholder="Demande à Hibou…"></textarea>
+<div class="hb-invite__commandes"><button type="submit" class="hb-bouton hb-bouton--principal hb-bouton--rond" id="envoyer" aria-label="Envoyer" disabled><span class="hb-icone hb-icone--envoyer" aria-hidden="true"></span></button></div>
+</form>
+<template id="tour"><article class="tour">
+<p class="t-legende question"></p>
+<div class="attente"><span class="hb-attente" aria-hidden="true"><i></i><i></i></span><span class="etat">Hibou réfléchit…</span></div>
+<div class="hb-reponse"></div>
+<div class="actions suites" hidden>
+<button type="button" class="hb-bouton hb-bouton--petit remplacer" hidden><span class="hb-icone hb-icone--sm hb-icone--reformuler" aria-hidden="true"></span>Remplacer la sélection</button>
+<button type="button" class="hb-bouton hb-bouton--petit inserer" hidden><span class="hb-icone hb-icone--sm hb-icone--plus" aria-hidden="true"></span>Insérer</button>
+<button type="button" class="hb-bouton hb-bouton--petit copier"><span class="hb-icone hb-icone--sm hb-icone--copier" aria-hidden="true"></span>Copier</button>
+<a class="hb-bouton hb-bouton--discret hb-bouton--petit chat" target="_blank" rel="noopener"><span class="hb-icone hb-icone--sm hb-icone--message" aria-hidden="true"></span>Ouvrir dans le chat</a>
+</div>
+</article></template>
+<script src="config.js"></script>
+<script src="client.js"></script>
+<script src="hote.js"></script>
+<script src="panneau.js"></script>
+</body>
+</html>

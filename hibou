@@ -1178,6 +1178,50 @@ semgrep_trivy_bases() {  # dossier extra
   fait "Règles Semgrep ($(grep -c '^- id: ' "$x/semgrep/regles.yml") règles) et bases Trivy $TRIVY du $(cat "$x/trivy/date")."
 }
 
+# 1.0.0 (#36) : failles connues des images livrées, relevées par Trivy avec la base du bundle. Rapport ANALYSE-IMAGES.md dans le
+# bundle, donc couvert par SHA256SUMS et par la signature. Il informe et ne bloque jamais : un correctif vient de l’amont.
+analyser_images() {
+  local x="$SORTIE/extra/trivy" c="${XDG_CACHE_HOME:-$HOME/.cache}/hibou-trivy" d n ref _
+  [[ -s "$x/db/trivy.db" ]] || { note "Images non analysées : base Trivy absente (partie « extra » jamais préparée)."; return 0; }
+  etape "Failles connues des images (Trivy $TRIVY, base du $(cat "$x/date"))"
+  # Export des images et base Java (téléchargée au besoin) : sur les disques de la machine connectée, jamais dans le bundle.
+  rm -rf "$SORTIE"/.analyse.*   # préparation interrompue
+  d=$(mktemp -d -p "$SORTIE" .analyse.XXXX); install -d "$c"; ln -sfn "$x/db" "$c/db"
+  trivy_binaire "$d"
+  while read -r n ref _; do
+    TMPDIR=$d "$d/trivy" image -q --scanners vuln --skip-db-update --offline-scan --timeout 30m --cache-dir "$c" -f json -o "$d/$n.json" "$ref" 2>"$d/$n.err" \
+      || { rm -f "$d/$n.json"; echo "$n" >> "$d/echecs"; note "$n non analysée : $(grep . "$d/$n.err" | tail -1 | cut -c1-300 || true)"; }
+  done < <(sort "$SORTIE/images/digests.txt")
+  { echo "# Failles connues des images"; echo
+    echo "Relevé du $(date +%F) par Trivy $TRIVY, base du $(cat "$x/date"). Une faille « corrigée » a une version corrigée publiée par"
+    echo "l’éditeur du paquet ; elle arrive dans Hibou avec la version suivante de l’image. Une faille listée n’est pas forcément"
+    echo "exploitable : le composant touché peut ne jamais servir."
+    [[ ! -f "$d/echecs" ]] || { echo; echo "Images non analysées : $(paste -sd, "$d/echecs" | sed 's/,/, /g')."; }
+    rapport_images "$d"/*.json
+  } > "$SORTIE/ANALYSE-IMAGES.md"
+  fait "$(sed -n 's/^\*\*Total : \(.*\)\*\*$/\1/p' "$SORTIE/ANALYSE-IMAGES.md") Détail : ANALYSE-IMAGES.md."
+  rm -rf "$d"
+}
+# Rapports JSON de Trivy (<image>.json) → tableaux Markdown. Fonction pure, testée par l’autotest.
+rapport_images() {
+  jq -nr '
+    def net: tostring | gsub("[|\\n\\r`<>]"; " ") | .[0:120];
+    def nb($s): [.[] | select(.Severity == $s)] | length;
+    def corrigees: [.[] | select((.Severity == "CRITICAL" or .Severity == "HIGH") and (.FixedVersion // "") != "")];
+    [inputs | {image: (input_filename | sub(".*/"; "") | sub("\\.json$"; "")),
+               f: ([.Results[]?.Vulnerabilities[]?] | unique_by([.VulnerabilityID, .PkgName, .InstalledVersion]))}] as $r
+    | ($r | map(.f) | add // []) as $tout
+    | "", "**Total : \($r | length) images, \($tout | nb("CRITICAL")) failles critiques et \($tout | nb("HIGH")) hautes, dont \($tout | corrigees | length) corrigées en amont.**", "",
+      "| Image | Critiques | Hautes | Moyennes | Basses | Critiques et hautes corrigées |", "| --- | --- | --- | --- | --- | --- |",
+      ($r[] | "| \(.image) | \(.f | nb("CRITICAL")) | \(.f | nb("HIGH")) | \(.f | nb("MEDIUM")) | \(.f | nb("LOW")) | \(.f | corrigees | length) |"),
+      "", "## Critiques et hautes corrigées en amont", "",
+      (if ($tout | corrigees | length) == 0 then "Aucune." else
+        "| Image | Paquet | Livrée | Corrigée | Failles |", "| --- | --- | --- | --- | --- |",
+        ($r[] | .image as $i | .f | corrigees | group_by([.PkgName, .InstalledVersion])[]
+          | "| \($i) | \(.[0].PkgName | net) | \(.[0].InstalledVersion | net) | \(map(.FixedVersion | split(", ")[]) | unique | join(", ") | net) | \((map(select(.Severity == "CRITICAL") | .VulnerabilityID + " (critique)") + map(select(.Severity == "HIGH") | .VulnerabilityID)) as $l | ($l[:8] | join(", ")) + (if ($l | length) > 8 then " et \(($l | length) - 8) autres" else "" end)) |")
+       end)' "$@"
+}
+
 # versions.lock, dans le bundle : empreinte de chaque image, version d’OpenCode, commit de ComfyUI,
 # révision de chaque modèle. Un nouveau bundle reprend ces versions ; seul HIBOU_ACTUALISER les change.
 verrou_lire()  { awk -v n="$1" '$1==n {print $2}' "$SORTIE/versions.lock" 2>/dev/null; }
@@ -2546,6 +2590,7 @@ EOF
   done
   docker image prune -f >/dev/null 2>&1 || true   # versions remplacées par celles de cette préparation
   fait "Images enregistrées."
+  analyser_images
 
   fi
   if veut modeles; then
@@ -12973,6 +13018,14 @@ PY
     [[ "$c" == $'user = "svc@ad.x.lan:a\\"b\\\\c"\ncacert = "/ca.pem"\nresolve = "dc1.ad.x.lan:636:10.0.0.4"' \
        && "$u" == "ldaps://dc1.ad.x.lan:636/DC%3Dad%2CDC%3Dx?cn?sub?%28cn%3DHibou%20Doc%29" && "$(hote_annuaire)" == *'extra_hosts: ["dc1.ad.x.lan:10.0.0.4"]' ]] \
     && HIBOU_AD_SERVEUR="" && [[ -z "$(hote_annuaire)" ]] ) || erreur "Annuaire : configuration curl, URL ou nom du serveur incorrects."
+  # Failles des images (1.0.0, #36) : comptes, doublons, correctif connu, texte de la base sans effet sur le tableau.
+  ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+    v() { printf '{"VulnerabilityID":"%s","PkgName":"%s","InstalledVersion":"1","FixedVersion":"%s","Severity":"%s"}' "$@"; }
+    printf '{"Results":[{"Vulnerabilities":[%s,%s,%s,%s]},{"Type":"x"}]}' "$(v CVE-1 'a|b' 2 CRITICAL)" "$(v CVE-1 'a|b' 2 CRITICAL)" "$(v CVE-2 c '' HIGH)" "$(v CVE-3 c 2 LOW)" > "$d/un.json"
+    echo '{"SchemaVersion":2}' > "$d/vide.json"
+    s=$(rapport_images "$d/un.json" "$d/vide.json")
+    [[ "$s" == *"**Total : 2 images, 1 failles critiques et 1 hautes, dont 1 corrigées en amont.**"*"| un | 1 | 1 | 0 | 1 | 1 |"*"| vide | 0 | 0 | 0 | 0 | 0 |"*"| un | a b | 1 | 2 | CVE-1 (critique) |"* ]] ) \
+    || erreur "Failles des images : rapport incorrect."
   # Courriel (1.0.0, #35) : bloc d’Alertmanager selon le relais, secret jamais dans le fichier, noms passés tels quels.
   ( HIBOU_SMTP_SERVEUR="" DOMAINE=x.lan; [[ "$(config_alertmanager m)" != *email_configs* && -z "$(hote_courriel)" ]] || exit 1
     HIBOU_SMTP_SERVEUR=smtp.x.lan HIBOU_SMTP_IP=10.0.0.5 HIBOU_SMTP_PORT=587 HIBOU_SMTP_TLS=starttls HIBOU_SMTP_UTILISATEUR='dom\svc"x' HIBOU_SMTP_MDP='s"e\c' \

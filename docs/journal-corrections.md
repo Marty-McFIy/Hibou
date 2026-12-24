@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N172 — Poste Windows : téléchargement lent, poste en double après une coupure, /remote mal recopié
+
+- Constat (essai réel, Windows 11, PowerShell 5.1) : l’installation passe 7 min à télécharger ; après une coupure du réseau, le poste apparaît deux fois dans « mes postes » ; la première fois, le modèle répète la consigne de /remote au lieu du message.
+- Cause : la barre de progression de PowerShell 5.1 ralentit Invoke-WebRequest ; le poste se réinscrit sur un autre port avant que l’ancien tunnel ne tombe ; consigne placée après le message.
+- Correction : barre de progression coupée, message d’avancement simple ; une seule inscription par poste et par dossier, la plus récente ; consigne avant le message, entre deux lignes « ---- ». Le serveur retire déjà un tunnel muet en 60 s (ClientAliveInterval 20, 3 essais).
+- Preuve : à venir.
+
 ### N171 — Piloter le poste depuis un téléphone : boutons d’autorisation cachés, nouvelle session, heure UTC
 
 - Constat (essai réel, Windows 11 et page à taille de téléphone) : le bandeau « Poste : … » couvrait les boutons « Autoriser » d’OpenCode ; « Ouvrir » arrivait sur une nouvelle session au lieu de celle où /remote venait d’être lancé ; « connecté depuis » donnait l’heure UTC.

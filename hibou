@@ -8221,6 +8221,7 @@ amorce_postes() {  # $1 dossier /postes de la page d’accueil
 # Hibou : installation du poste (OpenCode, editeur). Lancer dans PowerShell :  irm http://accueil.@DOMAINE@/postes/installer.ps1 | iex
 & {
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # N172 : la barre de progression de PowerShell 5.1 ralentit les telechargements (7 min)
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $e = [char]27; $pierre = "$e[38;2;138;147;166m"; $fin = "$e[0m"   # couleurs de la charte
 Write-Host "${pierre}Hibou - Tes donnees restent chez toi. Tes IA aussi.$fin"
@@ -8944,6 +8945,15 @@ def main():
     with open(f + ".tmp", "w", opener=lambda c, fl: os.open(c, fl, 0o600)) as t:
         json.dump(p, t)
     os.replace(f + ".tmp", f)
+    # N172 : après une coupure du réseau, le poste se réinscrit sur un autre port avant que l'ancien tunnel ne tombe : une
+    # seule inscription par poste et par dossier, la plus récente.
+    for g in os.listdir(d):
+        q = os.path.join(d, g)
+        try:
+            if q != f and g.endswith(".json") and (lambda x: (x.get("poste"), x.get("dossier")) == (p["poste"], p["dossier"]))(json.load(open(q))):
+                os.unlink(q)
+        except (OSError, ValueError):
+            pass
     for g in (signal.SIGHUP, signal.SIGTERM):
         signal.signal(g, lambda *a: sys.exit(0))
     print(f"Poste inscrit : {p['poste']}.", flush=True)
@@ -9019,6 +9029,7 @@ poste_fichiers() {  # dossier version : installateurs (ASCII pour Windows PowerS
 # Installe OpenCode branche sur Hibou (sans Internet). Dans le dossier dezippe : double-clic sur INSTALLER-OPENCODE.cmd
 # (ou : powershell -NoProfile -ExecutionPolicy Bypass -File .\installer-opencode.ps1)
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # N172 : barre de progression de PowerShell 5.1 trop lente ; messages simples a la place
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ici = $PSScriptRoot
 # Fichiers venus d'un ZIP telecharge : marque "telecharge d'Internet" retiree (sinon PowerShell refuse les scripts copies)
@@ -9039,6 +9050,7 @@ Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out
 # 2. OpenCode et son connecteur, depuis la page d'accueil de Hibou
 $zip = Join-Path $env:TEMP 'opencode-windows-x64.zip'
 $tmp = Join-Path $env:TEMP 'opencode-hibou'
+Write-Host "Telechargement d'OpenCode depuis Hibou (une minute environ)..."
 Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/opencode-windows-x64.zip" -OutFile $zip
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Expand-Archive $zip $tmp
@@ -9103,6 +9115,7 @@ PS
 # completion en ligne), aussi dans JetBrains s'il est installe. Independant d'OpenCode (INSTALLER-OPENCODE.cmd).
 # Dans le dossier dezippe : double-clic sur INSTALLER-EDITEUR.cmd
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # N172 : barre de progression de PowerShell 5.1 trop lente ; messages simples a la place
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ici = $PSScriptRoot
 Get-ChildItem -LiteralPath $ici -Recurse -File | Unblock-File
@@ -9125,6 +9138,7 @@ if (-not $code -and (Test-Path (Join-Path $vsc 'bin\codium.cmd'))) { $code = Get
 # Pas de VS Code : VSCodium (VS Code libre, sans telemetrie) depuis la page d'accueil de Hibou, sans Internet
 if (-not $code) {
   $vz = Join-Path $env:TEMP 'vscodium.zip'
+  Write-Host "Telechargement de VSCodium depuis Hibou (une a deux minutes)..."
   Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/vscodium-win32-x64.zip" -OutFile $vz
   New-Item -ItemType Directory -Force $vsc | Out-Null
   Expand-Archive $vz $vsc -Force
@@ -9299,9 +9313,10 @@ SH
 ---
 description: Piloter ce poste depuis la page web de Hibou (ou couper) ; « /remote copier » copie la conversation sur le serveur
 ---
+Réponds uniquement par le texte placé entre les deux lignes « ---- », mot pour mot, sans les « ---- » et sans rien ajouter.
+----
 !`hibou-remote $ARGUMENTS`
-
-Recopie seulement le message ci-dessus, mot pour mot, sans rien faire d'autre.
+----
 MD
   # 0.20.0 (#73) : « hibou-code » : le hibou, le nom et le slogan, puis OpenCode (son écran d’accueil ne se change pas).
   cat > "$1/hibou-code.sh" <<'SH'
@@ -12373,6 +12388,8 @@ PY
     # N169 : la synchronisation ne retire que les instances qu’elle a créées (route précédente), jamais celle d’un compte du bundle.
     grep -q 'for nom in $(sed -n .*caddy-comptes/comptes.caddy' "$0" && ! grep -q '^for f in /srv/hibou/opencode/[*][.]json' "$0" \
       || erreur "Comptes : la synchronisation peut retirer l’instance d’un compte du bundle."
+    (( $(grep -c "^\$ProgressPreference = 'SilentlyContinue'" "$0") >= 3 )) || erreur "Installateurs Windows : barre de progression lente de PowerShell 5.1 (N172)."
+    grep -q 'une seule inscription par poste et par dossier' "$0" || erreur "Poste inscrit deux fois après une coupure du réseau (N172)."
     [[ "$(type -t qm)" == function ]] && type qm | grep -q '9>&-' || erreur "Verrou du bundle : une VM démarrée par qm le garderait (N170)."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."
     # N411 : « hibou composants <liste> » accepte chaque composant connu et refuse les autres (écriture et installation simulées).

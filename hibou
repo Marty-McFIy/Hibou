@@ -12648,7 +12648,7 @@ PY
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     # Personne retirée : sessions coupées en 10 minutes au plus, partout.
     grep -q '^      OAUTH2_PROXY_COOKIE_REFRESH: 5m$' "$0" || erreur "Retrait : la connexion unique doit relire les équipes toutes les 5 minutes."
-    grep -q '^sortis || true$' "$0" && grep -q 'hibou-acces couper "$u"' "$0" && grep -q 'hibou-acces rendre "$u"' "$0" && grep -q "DELETE FROM oauth2_grant WHERE user_id" "$0" && grep -q 'admin reset-admin-password "$MDP"' "$0" \
+    grep -q '^sortis || true$' "$0" && grep -q 'hibou-acces couper "$u"' "$0" && grep -q 'hibou-acces rendre "$u"' "$0" && grep -q "DELETE FROM oauth2_grant WHERE user_id" "$0" && grep -q 'admin reset-admin-password "$MDP"' "$0" && grep -q 'connexion bloquée et accès coupés sur forge, sans attendre la suite' "$0" \
       || erreur "Retrait : chat et Grafana doivent être coupés à la sortie et rendus au retour."
     grep -q 'docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer"' "$0" || erreur "Retrait : connexions temps réel du chat à couper."
     grep -q 'dernier administrateur (Owners)' "$0" || erreur "Retrait : Owners quitté, sauf le dernier administrateur."
@@ -13988,7 +13988,13 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   fait "secrets.chiffre mis à jour. Les autres copies de ce bundle ne le sont pas : recopie secrets.chiffre et SHA256SUMS."
   lister
   install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
-  # Retrait : clés personnelles coupées d’abord sur doc et dev, puis forge.
+  # Retrait : connexion bloquée et accès coupés sur forge tout de suite (l’application complète prend plusieurs minutes),
+  # puis clés personnelles coupées sur doc et dev, puis forge.
+  if [[ "$action" == retirer ]]; then
+    ssh_vm "$HIBOU_IP_FORGE" "sudo python3 -c 'import sqlite3, sys; c = sqlite3.connect(\"/srv/forgejo/data/gitea/gitea.db\", timeout=30); c.execute(\"UPDATE user SET prohibit_login = 1 WHERE lower_name = ?\", (sys.argv[1],)); c.commit()' $nom && sudo /usr/local/lib/hibou/hibou-acces couper $nom" >/dev/null 2>&1 \
+      && fait "$nom : connexion bloquée et accès coupés sur forge, sans attendre la suite." \
+      || note "Coupure immédiate impossible (forge injoignable) : elle se fera avec la mise à jour de forge."
+  fi
   local role ordre="forge $(roles_ia)"; [[ "$action" != retirer ]] || ordre="$(roles_ia) forge"
   for role in $ordre; do appliquer_role "$role" "$b"; done
   # 0.25.0 : compte retiré ou nouvelle clé : ses clés de poste (« piloter le poste ») retirées et ses tunnels coupés ;

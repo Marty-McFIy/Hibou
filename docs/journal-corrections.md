@@ -2914,3 +2914,10 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Correction : les deux formes de son nom sont acceptées.
 - Contournement : vérifier le bouton dans le chat.
 - Preuve : compilation ; à confirmer avec `hibou essai`.
+
+### N419 — Site : deux boutons de copie l’un sur l’autre, commandes coupées
+
+- Constat : sur l’accueil, l’icône de copie du thème recouvrait le bouton « Copier » ; les commandes des trois étapes étaient tronquées ; pied de page en anglais.
+- Correction : un seul bouton, commandes repliées, pied de page en français.
+- Contournement : aucun.
+- Preuve : site construit, cinq pages en Nuit et en Brume à 1440 et 390 pixels, aucun débordement.

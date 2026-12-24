@@ -58,7 +58,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Documents** : fichiers du même nom acceptés à l’import et au rangement du matériel (N406, N416) ; « Documenter un dépôt » voit plus de
   50 dépôts et les commandes Java, Gradle et .NET (N400, N415) ; plus de branche vide après un refus (N414).
 - **Réponses sourcées** : température de 0,3 réellement appliquée (N407) ; liens vers le code et inventaire des avis corrigés (N404, N405).
-- **Site, documentation, dépôt** : relus en entier ; page « Page introuvable » (N409), aide de l’installation en une commande (N408), manuel
+- **Site, documentation, dépôt** : relus en entier ; « Page introuvable » (N409), installation en une commande (N408, N419), manuel
   réorganisé, fichiers inutilisés retirés.
 
 ## 0.24.0 — 15/12/2026

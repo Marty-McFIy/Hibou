@@ -22,8 +22,9 @@ un faux modèle : rien n’a encore tourné sur un serveur Hibou.
 Reste au banc (forge ; doc et dev allumés, non modifiés) : bundle, `mettre-a-jour forge`, `hibou diagnostic` ; `/static/hibou/mermaid.min.js`
 servi ; avec les vrais modèles, demander une page, un schéma, un tableau et une correction de la page (Hibou, puis Hibou · Code) :
 bloc html complet, sans CDN ; exports et plein écran depuis le portail ; compte non administrateur ; captures finales.
-À savoir : l’image Open WebUI suit `main`. Un bundle neuf peut prendre la 0.14, qui a ses propres « artéfacts » enregistrés et partagés
-(`ENABLE_ARTIFACTS`) : les garder ou les couper est à décider à ce moment-là.
+Open WebUI : la 0.25.0 fige l’image en 0.13.5 par empreinte (N158, arrive ici avec la fusion de la 0.25.0 dans la charte). C’est le même
+commit source que la version essayée. Le jour d’un passage en 0.14 : le panneau y marche déjà, mais elle a ses propres « artéfacts »
+enregistrés et partagés (`ENABLE_ARTIFACTS`), à garder ou à couper à ce moment-là.
 
 ## 0.25.0 : point de reprise au 23/12/2026
 

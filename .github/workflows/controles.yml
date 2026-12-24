@@ -15,7 +15,7 @@ jobs:
       - name: Syntaxe et erreurs du script
         run: |
           bash -n hibou
-          shellcheck -S error hibou
+          shellcheck -S error hibou amorces/seul/seul.sh
       - name: Liens et images de la documentation
         run: python3 .github/scripts/liens.py
       - name: Python des amorces et du miroir

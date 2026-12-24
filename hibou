@@ -12938,6 +12938,8 @@ PY
   local fam s; fam=$(grep -oE '^ +\("[a-z]+", "https?://|^ +\("[a-z]+", "[A-Za-z]+/[A-Za-z0-9._-]+", "' "$0" | grep -oE '"[a-z]+"' | tr -d '"' | sort -u | tr '\n' ' ')
   for s in $fam anssi certfr; do [[ -n "${LIBELLES_SECURITE[$s]:-}" && ",$SOURCES_SECURITE," == *",$s,"* ]] || erreur "Source de sécurité sans libellé au menu : $s."; done
   for s in ${SOURCES_SECURITE//,/ }; do [[ " $fam anssi certfr " == *" $s "* ]] || erreur "Source de sécurité au menu sans téléchargement : $s."; done
+  # shellcheck source=amorces/seul/seul.sh
+  ( source "$ICI_HIBOU/amorces/seul/seul.sh"; seul_autotest )   # 0.29.0 (#88)
   fait "Configuration cohérente : $n lignes de modèles, ${#IMAGES[@]} images, 3 rôles."
 }
 

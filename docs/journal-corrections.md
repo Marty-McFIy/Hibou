@@ -3059,3 +3059,22 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   lignes ajoutées et les messages de chaque commit. Vraies valeurs du site cherchées aussi, lues dans un secret GitHub ou un fichier du poste, jamais écrites ni
   affichées. gitleaks 8.30.1 en plus dans la CI. Crochet `pre-push` : la CI arrive après la publication.
 - Test : dépôt d’essai avec une adresse et un nom ajoutés puis retirés : trouvés dans l’historique, valeur absente du compte rendu. Dépôt entier : aucune fuite.
+
+### N532 — Secrets renouvelés seuls (0.34.0)
+
+- Constat : `hibou renouveler-secrets` n’existait qu’à la main, et changeait aussi les clés personnelles : chaque poste était à refaire. Deux défauts vus en le
+  relisant : une VM arrêtée ou injoignable était notée « OK » dans le compte rendu ; `if ( … )` coupait `set -e`, une étape ratée passait inaperçue.
+- Ajout : `renouveler-secrets auto <jours|non>` (coupé par défaut), minuterie de l’hôte à 5 h 30, phrase déjà gardée pour la page d’administration. Clés
+  personnelles laissées. Jeton Forgejo et jetons Proxmox de Hibou · Infra renouvelés aussi, ce que la commande à la main ne faisait pas. Tout ou rien : un serveur
+  injoignable ou une sauvegarde en cours reporte d’une nuit. Résultat dans ntfy (sujet hibou).
+- Test (fonctions du script, commandes Proxmox simulées, 24/12) : rien avant l’échéance ; reporté si doc est injoignable ou si forge est verrouillée ; doc arrêté
+  ou forge en échec : ÉCHEC au compte rendu, code 1, notification urgente ; passage réussi : clés changées, clé d’Alice identique. Au banc : un vrai passage.
+
+### N533 — Sauvegarde et restauration depuis la page d’administration (0.34.0)
+
+- Constat : sauvegarder ou remettre forge demandait une session root sur l’hôte.
+- Ajout : actions `sauvegarder` et `restaurer` dans la liste fermée ; l’hôte envoie à la page les sauvegardes du stockage ; `hibou sauvegarder`. La sauvegarde
+  choisie est comparée à la liste de l’hôte. Restauration sans limite de durée (coupée en route, elle laisserait forge inutilisable). Sauvegarde plus vieille que
+  le dernier renouvellement des secrets : anciens jetons révoqués de nouveau.
+- Test (commandes Proxmox simulées, page dans Chromium en 1280 et 390 px, 24/12) : sans le mot « restaurer », rien ne part ; sauvegarde inconnue ou mauvais mot :
+  refus, rien n’a changé ; sauvegarde de sécurité faite avant ; liste mal formée : l’ancienne reste. Au banc : une vraie restauration lancée de la page.

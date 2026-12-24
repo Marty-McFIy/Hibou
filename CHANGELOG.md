@@ -4,6 +4,8 @@ Toutes les versions, de la plus récente à la plus ancienne. Le détail de chac
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
 ## 0.34.0 — à paraître
+- **Secrets renouvelés seuls** : `hibou renouveler-secrets auto 90`, ou un choix dans la page d’administration. La nuit, sans toucher aux clés personnelles ; reporté si un serveur manque ; résultat en notification (N532).
+- **Sauvegarder et remettre forge en un bouton** dans la page d’administration : liste des sauvegardes, état actuel gardé d’abord, mot à taper pour confirmer ; `hibou sauvegarder` en ligne de commande (N533).
 - **Contrôle anti-fuite** du dépôt public, avant l’envoi et dans la CI : adresses, noms internes, numéros, clés, et les vraies valeurs du site sans jamais les écrire (N531).
 
 ## 0.25.0 — à paraître

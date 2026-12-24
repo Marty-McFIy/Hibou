@@ -919,7 +919,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER SECRETS_JOURS; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -3514,7 +3514,7 @@ nuit_installer() {  # bundle
     || { note "Hibou · Infra : dépôt hibou/hibou-nuit non créé, non installé."; return 0; }
   api PUT /repos/hibou/hibou-nuit/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
   j=$(sed -n 's/^JETON=//p' "$d/forge.env" 2>/dev/null || true)   # premier passage : pas encore de fichier
-  if [[ -z "$j" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/user; then
+  if [[ -z "$j" || -n "${HIBOU_RENOUVELER:-}" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/user; then
     j=$(jeton_neuf hibou-redac nuit '["write:repository","write:issue","read:user"]') || { note "Hibou · Infra : jeton Forgejo refusé, non installé."; return 0; }
     ( umask 077; printf 'JETON=%s\n' "$j" > "$d/forge.env" )
   fi
@@ -4586,21 +4586,41 @@ revenir() {  # rôle [bundle]
 
 # Sur l’hôte de forge : remet la VM forge dans l’état d’une sauvegarde nocturne (vzdump), puis la réaligne sur ce bundle (version,
 # secrets, comptes, annuaire). L’état actuel est sauvegardé d’abord : une restauration se défait en restaurant cette sauvegarde-là.
-restaurer() {  # [forge] [bundle] ; sauvegarde au menu (la plus récente par défaut) ou HIBOU_SAUVEGARDE=<volid> ; HIBOU_SANS_SECURITE=1
+sauvegardes_forge() {  # VM stockage → JSON, la plus récente d’abord
+  timeout 30 pvesh get "/nodes/$(hostname)/storage/$2/content" --content backup --vmid "$1" --output-format json 2>/dev/null | jq -c 'sort_by(-.ctime)'
+}
+sauvegarder() {  # [bundle] : sauvegarde complète de forge, tout de suite (dépôts, chat, comptes, réglages) ; sans phrase
+  exiger_root
+  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"
+  [[ -n "${HIBOU_STOCKAGE_SAUVEGARDE:-}" ]] || erreur "Aucun stockage de sauvegarde dans la configuration." "Les sauvegardes de forge vont sur le stockage choisi au menu du bundle."
+  qm status "$HIBOU_VMID_FORGE" >/dev/null 2>&1 || erreur "La VM forge ($HIBOU_VMID_FORGE) n’est pas sur cet hôte." "Lance la commande sur le nœud qui la porte."
+  etape "Sauvegarde complète de forge sur $HIBOU_STOCKAGE_SAUVEGARDE"
+  # keep-all : ne rien effacer maintenant ; la tâche de la nuit fait ensuite son tri habituel.
+  vzdump "$HIBOU_VMID_FORGE" --storage "$HIBOU_STOCKAGE_SAUVEGARDE" --mode snapshot --compress zstd --prune-backups keep-all=1 \
+    --notes-template "Hibou {{guestname}} : à la demande" < /dev/null 2>&1 | tail -n 5
+  fait "Forge sauvegardée. À remettre avec « hibou restaurer » ou depuis la page d’administration."
+  note "Triée ensuite avec celles de la nuit : une par jour pendant 7 jours, puis une par semaine pendant 4 semaines.
+        Les modèles et les réglages de doc et dev n’y sont pas : ils se remettent depuis le bundle."
+}
+restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente par défaut) ou HIBOU_SAUVEGARDE=<volid> ; HIBOU_SANS_SECURITE=1
   { set +x; } 2>/dev/null
   exiger_root
   [[ "${1:-forge}" == forge ]] || erreur "Seule la VM forge a des sauvegardes : doc et dev se réinstallent depuis le bundle." "hibou installer doc (ou dev)"
   [[ "${1:-}" != forge ]] || shift
-  local b id st noeud liste=() libelles=() l c vol quand r
-  b="$(cd "${1:-$BUNDLE}" && pwd)"
+  local b id st noeud liste=() libelles=() l c vol quand r age
+  b="$BUNDLE"; if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  local HIBOU_SAUVEGARDE="${1:-${HIBOU_SAUVEGARDE:-}}"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   id=$HIBOU_VMID_FORGE; st=${HIBOU_STOCKAGE_SAUVEGARDE:-}
   [[ -n "$st" ]] || erreur "Aucun stockage de sauvegarde dans la configuration." "Les sauvegardes de forge vont sur le stockage choisi au menu du bundle."
   noeud=$(pvesh get /cluster/resources --type vm --output-format json 2>/dev/null | jq -r --argjson i "$id" '.[] | select(.vmid == $i) | .node')
   [[ -z "$noeud" || "$noeud" == "$(hostname)" ]] || erreur "La VM forge ($id) est sur le nœud $noeud." "Lance la commande sur $noeud."
-  mapfile -t liste < <(pvesh get "/nodes/$(hostname)/storage/$st/content" --content backup --vmid "$id" --output-format json 2>/dev/null \
-    | jq -r 'sort_by(-.ctime) | .[] | "\(.volid)\t\(.ctime)\t\(.size)"')
+  mapfile -t liste < <(sauvegardes_forge "$id" "$st" \
+    | jq -r '.[] | "\(.volid)\t\(.ctime)\t\(.size)"')
   (( ${#liste[@]} )) || erreur "Aucune sauvegarde de forge ($id) sur $st." "Elles sont faites chaque nuit à 3 h (pvesm list $st)."
   if [[ -n "${HIBOU_SAUVEGARDE:-}" ]]; then
     for l in "${liste[@]}"; do [[ "${l%%$'\t'*}" == "$HIBOU_SAUVEGARDE" ]] && vol=$l; done
@@ -4610,10 +4630,11 @@ restaurer() {  # [forge] [bundle] ; sauvegarde au menu (la plus récente par dé
     choisir c "Sauvegarde de forge à remettre" 1 "${libelles[@]}"
     vol=${liste[c-1]}
   fi
-  IFS=$'\t' read -r vol quand _ <<< "$vol"; quand=$(date -d "@$quand" '+%d/%m/%Y à %H:%M')
+  IFS=$'\t' read -r vol quand _ <<< "$vol"; age=$quand; quand=$(date -d "@$quand" '+%d/%m/%Y à %H:%M')
   note "La VM forge va revenir à son état du $quand, puis être réalignée sur ce bundle ($VERSION_HIBOU).
         Tout ce qui a été fait dans forge depuis sera perdu : dépôts, tickets, comptes, conversations du chat, tableaux.
         L’état actuel est sauvegardé d’abord sur $st (restaurable de la même façon)."
+  [[ -z "${HIBOU_ADMIN_WEB:-}" ]] || secrets "$b"   # page d’administration : la phrase arrive avant la confirmation
   read -rp "  Tape « restaurer » pour confirmer : " r || r=""
   [[ "$r" == restaurer ]] || erreur "Restauration annulée : rien n’a changé."
   secrets "$b"
@@ -4635,7 +4656,9 @@ restaurer() {  # [forge] [bundle] ; sauvegarde au menu (la plus récente par dé
   attendre_ssh "$HIBOU_IP_FORGE"
   fait "Forge restaurée dans son état du $quand."
   etape "Réalignement de forge sur ce bundle"
-  appliquer_role forge "$b"
+  # Sauvegarde d’avant le dernier renouvellement des secrets : elle ramène les anciens jetons, qui sont révoqués de nouveau.
+  local neufs; neufs=$(cat /var/lib/hibou/secrets-renouveles 2>/dev/null || echo 0)
+  if (( age < neufs )); then appliquer_role forge "$b" HIBOU_RENOUVELER=1; else appliquer_role forge "$b"; fi
   note "Les copies de Forgejo faites chaque nuit dans la VM (/srv/forgejo/data/sauvegardes, 14 jours) servent à récupérer un
         dépôt seul sans tout restaurer (manuel, « Restaurer forge »)."
 }
@@ -7498,7 +7521,7 @@ R
 # Commandes d’administration lancées sur un hôte : versées au journal d’audit de forge (au mieux, sans attendre).
 audit_commande() {
   case "${1:-}" in
-    installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
+    installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|sauvegarder|restaurer|haute-disponibilite|\
     hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|nuit|admin-web|composants|\
     partage|miroir|maintenance|certificats) ;;
     *) return 0 ;;
@@ -13010,6 +13033,10 @@ PY
     [[ "$c" == $'user = "svc@ad.x.lan:a\\"b\\\\c"\ncacert = "/ca.pem"\nresolve = "dc1.ad.x.lan:636:10.0.0.4"' \
        && "$u" == "ldaps://dc1.ad.x.lan:636/DC%3Dad%2CDC%3Dx?cn?sub?%28cn%3DHibou%20Doc%29" && "$(hote_annuaire)" == *'extra_hosts: ["dc1.ad.x.lan:10.0.0.4"]' ]] \
     && HIBOU_AD_SERVEUR="" && [[ -z "$(hote_annuaire)" ]] ) || erreur "Annuaire : configuration curl, URL ou nom du serveur incorrects."
+  # Secrets renouvelés seuls (N532) : à l’échéance seulement, jamais si le réglage est coupé ou la date inconnue.
+  { secrets_a_echeance 1000 90 $((1000 + 90 * 86400)) && ! secrets_a_echeance 1000 90 $((999 + 90 * 86400)) \
+    && ! secrets_a_echeance 1000 non 9999999999 && ! secrets_a_echeance "" 90 9999999999 && ! secrets_a_echeance 1000 0 9999999999; } \
+    || erreur "Renouvellement automatique des secrets : échéance mal calculée."
   # Menu : actions selon la machine ; mettre-a-jour tout : récapitulatif ; résumé de la semaine : mise en forme.
   [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,$([[ -f /etc/pve/corosync.conf ]] && echo haute-disponibilite,)diagnostic,essai,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
     || erreur "Menu : actions proposées sur l’hôte de forge et doc incorrectes."
@@ -13078,14 +13105,14 @@ appliquer_role() {  # rôle bundle [variables...]
     etape "Application à $role (VM $vmid, sur cet hôte)"
     ( export HIBOU_MAJ=1 "${@:3}"; HIBOU_SAUTER="${HIBOU_SAUTER:-verif},miroir,evaluation"; sur_proxmox "$role" "$b" )
   elif [[ -n "$etat" ]]; then
-    note "VM $role ($vmid) arrêtée sur cet hôte : lance « hibou mettre-a-jour $role » à son démarrage."
+    ROLE_NON_FAIT=1; note "VM $role ($vmid) arrêtée sur cet hôte : lance « hibou mettre-a-jour $role » à son démarrage."
   elif ssh_vm "$ip" true 2>/dev/null; then
     etape "Application à $role ($ip, VM d’un autre hôte : configuration seulement)"
     ( export HIBOU_MAJ=1 "${@:3}"; HIBOU_SAUTER="verif,socle,images,modeles,redemarrage,miroir,evaluation"
       copier_vers_vm "$role" "$b" "$ip"
       if [[ "$role" == forge ]]; then dans_la_vm "$ip" forge ""; else dans_la_vm "$ip" "$role" suite; fi )
   else
-    note "VM $role injoignable depuis cet hôte ($ip) : copie ce bundle sur son hôte et lance « hibou mettre-a-jour $role »."
+    ROLE_NON_FAIT=1; note "VM $role injoignable depuis cet hôte ($ip) : copie ce bundle sur son hôte et lance « hibou mettre-a-jour $role »."
   fi
 }
 
@@ -13112,13 +13139,74 @@ revenir_modeles() {  # rôle [bundle]
 
 # Nouvelles clés d’API, nouveaux jetons des comptes de service, nouvelles applications de connexion et secret du webhook,
 # appliqués à toutes les VM en marche. Les mots de passe des personnes et la phrase du bundle ne changent pas.
-renouveler_secrets() {  # bundle
+# Rotation automatique (0.34.0, N532) : réglage HIBOU_SECRETS_JOURS, minuterie de l’hôte, phrase déjà gardée pour la page
+# d’administration. Clés personnelles laissées : les postes les portent, une coupure de nuit les mettrait hors service.
+secrets_a_echeance() {  # dernier renouvellement (secondes, vide : inconnu) jours maintenant → vrai s’il faut renouveler
+  [[ "$2" =~ ^[1-9][0-9]*$ && "$1" =~ ^[0-9]+$ ]] && (( $3 - $1 >= $2 * 86400 ))
+}
+secrets_mesure() {  # jours : date du dernier renouvellement et réglage, pour la page d’administration et l’alerte
+  local d=/var/lib/prometheus/node-exporter
+  [[ -d "$d" ]] || return 0
+  printf 'hibou_secrets_auto_jours %s\nhibou_secrets_renouveles_timestamp %s\n' "${1/non/0}" "$(cat /var/lib/hibou/secrets-renouveles 2>/dev/null || echo 0)" \
+    > "$d/hibou_secrets.prom.tmp" && chmod 644 "$d/hibou_secrets.prom.tmp" && mv "$d/hibou_secrets.prom.tmp" "$d/hibou_secrets.prom"
+}
+secrets_auto() {  # bundle jours|non
+  local b=$1 j=$2
+  [[ "$j" =~ ^(non|[1-9][0-9]{1,2})$ ]] && { [[ "$j" == non ]] || (( j >= 7 )); } || erreur "Précise un nombre de jours (7 au moins), ou non." "hibou renouveler-secrets auto 90"
+  [[ -w "$b/secrets.chiffre" ]] || erreur "Ce bundle est en lecture seule ici." "Lance la commande sur l’hôte qui partage le bundle."
+  [[ "$j" == non || -s /etc/hibou/admin-phrase ]] || erreur "La phrase du bundle n’est pas gardée sur cet hôte : rien ne peut se renouveler seul." "hibou admin-web activer, puis relance."
+  verrou_bundle "$b"
+  HIBOU_SECRETS_JOURS=$j; ecrire_config "$b"; maj_empreintes "$b" config.env
+  install -d -m 700 /var/lib/hibou
+  if [[ "$j" == non ]]; then
+    systemctl disable --now hibou-secrets.timer >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/hibou-secrets.{service,timer}; systemctl daemon-reload
+    fait "Renouvellement automatique des secrets coupé."
+  else
+    [[ -s /var/lib/hibou/secrets-renouveles ]] || date +%s > /var/lib/hibou/secrets-renouveles   # compte à partir d’aujourd’hui
+    printf '[Unit]\nDescription=Hibou : renouvellement automatique des secrets\nAfter=network-online.target pve-cluster.service\n[Service]\nType=oneshot\nExecStart=/bin/sh -c '"'"'head -1 /etc/hibou/admin-phrase | exec "%s/hibou" renouveler-secrets "%s" echeance'"'"'\n' "$b" "$b" > /etc/systemd/system/hibou-secrets.service
+    printf '[Unit]\nDescription=Hibou : échéance des secrets, chaque nuit\n[Timer]\nOnCalendar=*-*-* 05:30\nRandomizedDelaySec=10min\n[Install]\nWantedBy=timers.target\n' > /etc/systemd/system/hibou-secrets.timer
+    systemctl daemon-reload && systemctl enable --now hibou-secrets.timer >/dev/null
+    fait "Secrets des services renouvelés seuls tous les $j jours, vers 5 h 30 ; prochain : $(date -d "@$(( $(cat /var/lib/hibou/secrets-renouveles) + j * 86400 ))" '+%d/%m/%Y')."
+    note "Clés personnelles non touchées. Après chaque passage, une copie du bundle gardée ailleurs (disque, autre hôte) ne correspond plus : recopie secrets.chiffre et SHA256SUMS."
+  fi
+  secrets_mesure "$j"
+}
+secrets_echeance() {  # bundle ; lancé par la minuterie
+  local b=$1 role ip dernier; dernier=$(cat /var/lib/hibou/secrets-renouveles 2>/dev/null || true)
+  secrets_mesure "${HIBOU_SECRETS_JOURS:-0}"
+  secrets_a_echeance "$dernier" "${HIBOU_SECRETS_JOURS:-0}" "$(date +%s)" || { note "Rien à renouveler aujourd’hui."; return 0; }
+  # Tout ou rien : une VM éteinte garderait les anciennes clés et ne parlerait plus aux autres. On attend la nuit suivante.
+  for role in forge $(roles_ia); do
+    ip="HIBOU_IP_${role^^}"
+    ssh_vm "${!ip}" true 2>/dev/null < /dev/null || { note "$role est injoignable : renouvellement reporté à la nuit prochaine."
+      maintenance_ntfy "Hibou · secrets" "Renouvellement reporté : $role est injoignable." default hibou || true; return 0; }
+  done
+  if qm config "$HIBOU_VMID_FORGE" 2>/dev/null | grep -q '^lock:'; then note "Sauvegarde de forge en cours : renouvellement reporté à la nuit prochaine."; return 0; fi
+  # Processus à part, et non « if ( renouveler_secrets ) » : là, set -e ne s’applique plus et une étape ratée passerait inaperçue.
+  if HIBOU_GARDER_CLES=1 "$b/hibou" renouveler-secrets "$b"; then
+    maintenance_ntfy "Hibou · secrets" "Clés et jetons des services renouvelés. Recopie secrets.chiffre et SHA256SUMS sur les autres copies du bundle." default hibou || true
+  else
+    maintenance_ntfy "Hibou · secrets" "Renouvellement incomplet : lis le dernier compte rendu /var/log/hibou/secrets-*.txt de l’hôte, puis relance le serveur en échec." high hibou || true
+    return 1
+  fi
+}
+
+renouveler_secrets() {  # [bundle] [auto <jours|non> | echeance]
   { set +x; } 2>/dev/null   # jamais de trace : les secrets apparaîtraient en clair
   exiger_root
-  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
+  local b="$BUNDLE"
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou." "Sur cet hôte : hibou renouveler-secrets /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  case "${1:-}" in
+    "") ;;
+    auto) secrets_auto "$b" "${2:-}"; return ;;
+    echeance) secrets_echeance "$b"; return ;;
+    *) erreur "Action inconnue : $1." "hibou renouveler-secrets [dossier] [auto <jours|non>]" ;;
+  esac
   verifier "$b"
   verrou_bundle "$b"
   secrets "$b"
@@ -13128,10 +13216,13 @@ renouveler_secrets() {  # bundle
 
   etape "Nouvelles clés"
   HIBOU_CLE_WEBUI=$(cle); HIBOU_CLE_OPENCODE=$(cle); HIBOU_CLE_RELECTEUR=$(cle)
-  for i in "${!HIBOU_UTILISATEURS[@]}"; do
+  [[ -n "${HIBOU_GARDER_CLES:-}" ]] || for i in "${!HIBOU_UTILISATEURS[@]}"; do
     IFS='|' read -r nom mail mdp eq k <<< "${HIBOU_UTILISATEURS[$i]}"
     HIBOU_UTILISATEURS[i]="$nom|$mail|$mdp|$eq|$(cle)"
   done
+  # Jetons Proxmox de Hibou · Infra : même nom, mêmes droits (l’ACL porte sur le nom du jeton, elle est reposée après la suppression).
+  [[ -z "${HIBOU_NUIT_PVE_JETON:-}" ]] || HIBOU_NUIT_PVE_JETON=$(jeton_pve lecture PVEAuditor)
+  [[ -z "${HIBOU_NUIT_PVE_SAUVEGARDE:-}" ]] || HIBOU_NUIT_PVE_SAUVEGARDE=$(jeton_pve sauvegarde HibouNuitSauvegarde)
   chiffrer_secrets "$b" "$PHRASE"
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)
   fait "secrets.chiffre réécrit, même phrase de passe. Les copies plus anciennes du bundle ne correspondent plus : remplace-les."
@@ -13142,7 +13233,9 @@ renouveler_secrets() {  # bundle
   { echo "Hibou $VERSION_HIBOU : renouvellement des secrets du $(date '+%d/%m/%Y %H:%M') (aucun secret ici)"
     echo "Bundle : $b (secrets.chiffre réécrit)"; } > "$cr"; chmod 600 "$cr"
   for role in forge $(roles_ia); do
-    if ( appliquer_role "$role" "$b" HIBOU_RENOUVELER=1 ); then echo "OK      $role : nouveaux secrets appliqués" >> "$cr"
+    # Sous-shell hors de « if » : set -e y reste actif. Une VM arrêtée ou injoignable (code 3) n’a pas reçu les nouveaux secrets.
+    set +e; ( set -e; appliquer_role "$role" "$b" HIBOU_RENOUVELER=1; [[ -z "${ROLE_NON_FAIT:-}" ]] || exit 3 ); r=$?; set -e
+    if (( r == 0 )); then echo "OK      $role : nouveaux secrets appliqués" >> "$cr"
     else echo "ÉCHEC   $role : à relancer (hibou mettre-a-jour $role)" >> "$cr"; ok=0; fi
   done
   if [[ -f /var/lib/hibou/hors-cluster/bundle/secrets.chiffre ]]; then
@@ -13160,8 +13253,12 @@ renouveler_secrets() {  # bundle
     else echo "ÉCHEC   bundle de $n : recopie $b/secrets.chiffre et SHA256SUMS à la main" >> "$cr"; ok=0; fi
   done < <(noeuds_cluster)
   fait "Compte rendu : $cr"
-  (( ok )) || note "Une partie n’est pas passée : lis les lignes ÉCHEC du compte rendu."
-  fait "Secrets renouvelés : clés d’API (nouvelles clés personnelles dans /root/hibou-acces.txt sur forge), jetons hibou-dev, hibou-redac et hibou-relecteur
+  install -d -m 700 /var/lib/hibou; date +%s > /var/lib/hibou/secrets-renouveles; secrets_mesure "${HIBOU_SECRETS_JOURS:-0}"
+  if (( ! ok )); then
+    note "Une partie n’est pas passée : lis les lignes ÉCHEC du compte rendu."
+    [[ -z "${HIBOU_GARDER_CLES:-}" ]] || return 1   # minuterie : l’échec part dans ntfy
+  fi
+  fait "Secrets renouvelés : clés d’API ($([[ -n "${HIBOU_GARDER_CLES:-}" ]] && echo "clés personnelles inchangées" || echo "nouvelles clés personnelles dans /root/hibou-acces.txt sur forge")), jetons hibou-dev, hibou-redac et hibou-relecteur
         (anciens révoqués), applications de connexion Open WebUI, OpenCode, Grafana et Proxmox, secret du webhook de relecture."
   note "Inchangés : mots de passe des personnes et de l’administrateur (à changer dans Forgejo), phrase du bundle, clés SSH."
 }
@@ -13781,6 +13878,14 @@ annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la
 # reprendre | revoquer | appliquer|refuser|annuler <id> | autonomie <règles>]. Un équipement : nom, type (ssh, snmp ou api), adresse, compte, port, commandes de lecture
 # (facultatives, séparées par des virgules). Secret (communauté SNMP, en-tête d’autorisation d’API) au clavier ou HIBOU_NUIT_SECRET_FICHIER.
 # Découverte : jeton Proxmox en lecture seule (rôle PVEAuditor) créé ici ; Prometheus et l’annuaire sont déjà connus de forge.
+jeton_pve() {  # nom rôle → « hibou-nuit@pve!nom=secret », l’ancien du même nom supprimé
+  local t
+  pveum user token delete hibou-nuit@pve "$1" >/dev/null 2>&1 || true
+  t=$(pveum user token add hibou-nuit@pve "$1" --privsep 1 --output-format json | jq -r .value)
+  [[ -n "$t" && "$t" != null ]] || erreur "Jeton Proxmox « $1 » non créé." "pveum user token add hibou-nuit@pve $1 --privsep 1"
+  pveum acl modify / --tokens "hibou-nuit@pve!$1" --roles "$2" >/dev/null
+  printf 'hibou-nuit@pve!%s=%s' "$1" "$t"
+}
 nuit() {
   { set +x; } 2>/dev/null
   exiger_root
@@ -13827,11 +13932,7 @@ nuit() {
       pveum user list --output-format json 2>/dev/null | jq -e '.[] | select(.userid == "hibou-nuit@pve")' >/dev/null \
         || pveum user add hibou-nuit@pve --comment "Hibou · Infra : lecture seule" >/dev/null
       pveum acl modify / --users hibou-nuit@pve --roles PVEAuditor >/dev/null
-      pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true
-      local t; t=$(pveum user token add hibou-nuit@pve lecture --privsep 1 --output-format json | jq -r .value)
-      [[ -n "$t" && "$t" != null ]] || erreur "Jeton Proxmox non créé." "pveum user token add hibou-nuit@pve lecture --privsep 1"
-      pveum acl modify / --tokens 'hibou-nuit@pve!lecture' --roles PVEAuditor >/dev/null
-      HIBOU_NUIT_PVE_JETON="hibou-nuit@pve!lecture=$t"
+      HIBOU_NUIT_PVE_JETON=$(jeton_pve lecture PVEAuditor)
       HIBOU_NUIT_PVE="$(ip -4 route get "$HIBOU_IP_FORGE" | sed -n 's/.* src \([0-9.]*\).*/\1/p'):8006"
       fait "Jeton Proxmox en lecture seule créé (hibou-nuit@pve, rôle PVEAuditor) ; forge lira le cluster par $HIBOU_NUIT_PVE." ;;
     plage)
@@ -13867,17 +13968,14 @@ nuit() {
         [[ ",$l," == *",$x,"* ]] || l="${l:+$l,}$x"
       done
       HIBOU_NUIT_ACTIONS=$l
-      pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       if [[ ",$l," == *,relancer-sauvegarde,* ]]; then
         [[ -n "${HIBOU_NUIT_PVE:-}" ]] || erreur "Active d’abord Hibou · Infra." "hibou nuit activer"
         local pr="VM.Backup,VM.Audit,Datastore.AllocateSpace,Datastore.Audit,Sys.Audit"
         pveum role modify HibouNuitSauvegarde --privs "$pr" >/dev/null 2>&1 || pveum role add HibouNuitSauvegarde --privs "$pr" >/dev/null
         pveum acl modify / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null
-        local t; t=$(pveum user token add hibou-nuit@pve sauvegarde --privsep 1 --output-format json | jq -r .value)
-        [[ -n "$t" && "$t" != null ]] || erreur "Jeton Proxmox « sauvegarde » non créé."
-        pveum acl modify / --tokens 'hibou-nuit@pve!sauvegarde' --roles HibouNuitSauvegarde >/dev/null
-        HIBOU_NUIT_PVE_SAUVEGARDE="hibou-nuit@pve!sauvegarde=$t"
+        HIBOU_NUIT_PVE_SAUVEGARDE=$(jeton_pve sauvegarde HibouNuitSauvegarde)
       else
+        pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
         pveum acl modify / --users hibou-nuit@pve --roles PVEAuditor >/dev/null 2>&1 || true
         pveum acl delete / --users hibou-nuit@pve --roles HibouNuitSauvegarde >/dev/null 2>&1 || true
       fi
@@ -14080,7 +14178,7 @@ U
     tirer)
       [[ -s /etc/hibou/admin-phrase && -s /etc/hibou/admin-page.signataires ]] || erreur "Page non activée sur cet hôte." "hibou admin-web activer"
       local t j dem sig id action statut sortie args entree f
-      local r v mes h empreinte; empreinte=$(cat "$b/hibou" "$b/config.env" 2>/dev/null | sha256sum)
+      local r v mes h empreinte tour=0 duree; empreinte=$(cat "$b/hibou" "$b/config.env" 2>/dev/null | sha256sum)
       while sleep 5; do
         # N132 : bundle mis à jour (nouvelle version publiée, réglage changé) : la boucle repart sur le nouveau code et le
         # nouveau config.env ; sinon elle gardait jusqu’au redémarrage de l’hôte le code chargé au démarrage.
@@ -14088,6 +14186,12 @@ U
         # Ne tirer que les demandes de cet hôte : mise à jour d’une VM qu’il porte ; le reste, s’il porte forge.
         mes=""; for r in forge doc dev; do v="HIBOU_VMID_${r^^}"; [[ -n "${!v:-}" ]] && qm status "${!v}" >/dev/null 2>&1 && mes+="${mes:+,}$r"; done
         [[ -n "$mes" ]] || continue
+        # Sauvegardes disponibles, montrées par la page : au départ, toutes les 10 min, et juste après une sauvegarde ou une restauration.
+        if [[ ",$mes," == *,forge,* && -n "${HIBOU_STOCKAGE_SAUVEGARDE:-}" ]] && (( tour++ % 120 == 0 )); then
+          sauvegardes_forge "$HIBOU_VMID_FORGE" "$HIBOU_STOCKAGE_SAUVEGARDE" | jq -c '[.[:30][] | {vol: .volid, t: .ctime, taille: .size, note: (.notes // "")}]' \
+            | timeout 30 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts \
+              "hibou@$HIBOU_IP_FORGE" "sudo python3 -I /usr/local/lib/hibou/admin/page.py sauvegardes" 2>/dev/null || true
+        fi
         t=$(timeout 30 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts \
               "hibou@$HIBOU_IP_FORGE" "sudo python3 -I /usr/local/lib/hibou/admin/page.py prendre $mes" 2>/dev/null) || continue
         [[ -n "$t" ]] || continue
@@ -14132,13 +14236,15 @@ PY
             local csv=""; if [[ " ${args[*]} " == *" @CSV@ "* ]]; then csv=$(mktemp); jq -r .csv <<< "$j" > "$csv"; args=("${args[@]/@CSV@/$csv}"); fi
             entree=$( { head -1 /etc/hibou/admin-phrase; jq -r '.entree[]' <<< "$j"; } )
             audit_commande "${args[@]}" 2>/dev/null || true
-            if sortie=$(printf '%s\n' "$entree" | NO_COLOR=1 HIBOU_ADMIN_WEB=1 timeout 7200 "$b/hibou" "${args[@]}" 2>&1); then statut=réussi; else statut=échec; fi
+            # Une restauration coupée en route laisserait forge inutilisable : elle seule n’a pas de durée limite (0).
+            duree=7200; case "${args[0]}" in restaurer) duree=0; tour=0 ;; sauvegarder) duree=43200; tour=0 ;; esac
+            if sortie=$(printf '%s\n' "$entree" | NO_COLOR=1 HIBOU_ADMIN_WEB=1 timeout "$duree" "$b/hibou" "${args[@]}" 2>&1); then statut=réussi; else statut=échec; fi
             [[ -z "$csv" ]] || rm -f "$csv"
           fi
         fi
         rm -f "$f"
         printf '%s\n' "$sortie" | tail -c 30000 | sed 's/\x1b\[[0-9;]*m//g' | timeout 30 ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 \
-          -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts "hibou@$HIBOU_IP_FORGE" "sudo python3 -I /usr/local/lib/hibou/admin/page.py rendre $id $statut" || true
+          -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts "hibou@$HIBOU_IP_FORGE" "sudo python3 -I /usr/local/lib/hibou/admin/page.py rendre $id $statut $(jq -r '.action // "" | select(test("^[a-z-]{1,40}$"))' <<< "$dem")" || true
       done ;;
     *) erreur "Action attendue : activer, desactiver." "hibou admin-web activer" ;;
   esac
@@ -14453,8 +14559,8 @@ maintenance_forge() {  # annoncer|retirer|etat [texte] → POSEE, RETIREE, AUCUN
   q=$(printf '%q ' "$@")
   maintenance_distante "C=hibou-forge-open-webui-1; if sudo docker inspect \$C >/dev/null 2>&1; then sudo docker exec -i \$C python3 - $q; else echo SANSCHAT; fi" < "$py"
 }
-maintenance_ntfy() {  # titre texte [priorité] : sujet de l’équipe (celui que la page d’accueil fait suivre)
-  local q; q=$(printf '%q ' --title "$1" --priority "${3:-default}" http://localhost/hibou-pr "$2")
+maintenance_ntfy() {  # titre texte [priorité] [sujet] : par défaut, celui de l’équipe (que la page d’accueil fait suivre)
+  local q; q=$(printf '%q ' --title "$1" --priority "${3:-default}" "http://localhost/${4:-hibou-pr}" "$2")
   maintenance_distante "sudo docker inspect hibou-forge-ntfy-1 >/dev/null 2>&1 && sudo docker exec hibou-forge-ntfy-1 ntfy publish --quiet $q" < /dev/null >/dev/null 2>&1
 }
 maintenance() {  # [annoncer [message…] | retirer | etat]
@@ -14768,12 +14874,14 @@ aide() {
     hibou nuit [dossier] [action]        Sur l’hôte Proxmox : Hibou · Infra (lectures de la nuit, rapport du matin) : activer, ajouter, plage, essai, arreter…
     hibou admin-web [dossier] activer    Sur l’hôte Proxmox : relie la page d’administration (accueil/admin) à cet hôte.
     hibou composants [dossier] [liste]   Sur l’hôte Proxmox : composants installés (liste séparée par des virgules), forge mise à jour.
-    hibou renouveler-secrets [dossier]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
+    hibou renouveler-secrets [dossier] [auto <jours|non>]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
+                         auto 90 : refait seul tous les 90 jours, la nuit, sans toucher aux clés personnelles ; non : coupé.
     hibou diagnostic [dossier]           Sur l’hôte Proxmox : contrôle tout, rapport sans secret dans /root.
     hibou en-ligne [dossier]             Hôte Proxmox connecté : prépare le bundle dans une VM temporaire et installe, sans disque.
     hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, retirer ; appliqué à forge, doc, dev.
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
-    hibou restaurer [forge] [dossier]    Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
+    hibou sauvegarder [dossier]          Sur l’hôte de forge : sauvegarde complète de forge, tout de suite.
+    hibou restaurer [forge] [dossier] [sauvegarde]   Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
     hibou haute-disponibilite [dossier] [retirer]  Forge redémarre sur un autre nœud du cluster si le sien tombe.
     hibou partage exporter|publier <bundle>        Cet hôte partage le bundle en NFS (lecture seule) ; publier : nouvelle version, bascule.
     hibou partager-bundle <dossier> | retirer      Copie de référence du bundle sur un stockage partagé, prise par tous les nœuds.
@@ -14847,6 +14955,7 @@ case "${1:-menu}" in
   miroir)      shift; b="$(cd "${1:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; importer_miroir "$b" forcer ;;
   revenir-modeles) shift; revenir_modeles "$@" ;;
   revenir) shift; revenir "$@" ;;
+  sauvegarder) shift; sauvegarder "$@" ;;
   restaurer) shift; restaurer "$@" ;;
   haute-disponibilite) shift; haute_disponibilite "$@" ;;
   partager-bundle) shift; partager_bundle "$@" ;;

@@ -160,11 +160,33 @@ def prendre(roles=None):
     return 0
 
 
-def rendre(i, statut):
+def recevoir_sauvegardes(texte):
+    """Sauvegardes de forge vues par l'hôte (N533) → sauvegardes.json. Entrée mal formée : liste d'avant gardée."""
+    try:
+        l = [{"vol": str(x["vol"]), "t": int(x["t"]), "taille": int(x["taille"]), "note": str(x["note"])[:120]} for x in json.loads(texte)]
+    except (ValueError, KeyError, TypeError):
+        return 1
+    p = os.path.join(D, "sauvegardes.json")
+    with open(p + ".tmp", "w") as f:
+        json.dump(l, f)
+    os.replace(p + ".tmp", p)
+    return 0
+
+
+def liste_sauvegardes():
+    """→ liste, ou None si l'hôte n'en a jamais envoyé."""
+    try:
+        return json.load(open(os.path.join(D, "sauvegardes.json")))
+    except (OSError, ValueError):
+        return None
+
+
+def rendre(i, statut, action=""):
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}", i) or statut not in ("réussi", "échec", "refusé"):
         return 1
     v = chemin("vues", i)
-    d = json.load(open(v)) if os.path.exists(v) else {"id": i}
+    # Vue absente après une restauration : forge est revenue avant la demande.
+    d = json.load(open(v)) if os.path.exists(v) else {"id": i, "t": int(time.time()), "qui": "hôte", "action": action if action in actions.ACTIONS else "", "params": {}}
     d.update(statut=statut, fin=int(time.time()), compte_rendu=sys.stdin.read()[-30000:])
     json.dump(d, open(v, "w"))
     journal("hôte", f"admin {d.get('action', '?')} : {statut}", i)
@@ -468,7 +490,10 @@ def donnees():
         vu = 0
     return {"maintenant": int(time.time()), "version": version_bundle(), "serveurs": serveurs, "cartes": cartes,
             "llm_en_cours": en_file("hibou_llm_en_cours"), "llm_en_attente": en_file("hibou_llm_en_attente"),
-            "sauvegardes": sauvegardes, "disques": disques,
+            "sauvegardes": sauvegardes, "liste_sauvegardes": liste_sauvegardes(),
+            "secrets": {"jours": max([int(v) for _, v in prometheus("hibou_secrets_auto_jours") or []], default=None),
+                        "t": max([v for _, v in prometheus("hibou_secrets_renouveles_timestamp") or []], default=0)},
+            "disques": disques,
             "usage": usage_7j(None if (rs := prometheus_serie("hibou_llm_requetes_total[7d:5m]")) is None else
                               [(m, compte(p, time.time() - 7 * 86400)) for m, p in rs], prometheus("hibou_llm_contexte_max")),
             "controles": controles, "personnes": personnes, "regles": regles, "erreur_regles": err_regles,
@@ -483,6 +508,7 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html"),
 # Toutes les actions de la liste fermée ont leur bouton dans la page (vérifié plus bas).
 ACTIONS_PAGE = {"comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer",
                 "composants", "mettre-a-jour", "mettre-a-jour-programmee", "diagnostic", "essai", "bench", "renouveler-secrets",
+                "secrets-auto", "sauvegarder", "restaurer",
                 "maintenance-annoncer", "maintenance-retirer", "nuit-appliquer", "nuit-refuser", "nuit-annuler", "nuit-arreter",
                 "nuit-reprendre", "nuit-autonomie"}
 
@@ -589,7 +615,9 @@ if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
     if sys.argv[1:2] == ["prendre"]:
         sys.exit(prendre(sys.argv[2].split(",") if len(sys.argv) > 2 else None))
     if sys.argv[1:2] == ["rendre"]:
-        sys.exit(rendre(sys.argv[2], sys.argv[3]))
+        sys.exit(rendre(sys.argv[2], sys.argv[3], *sys.argv[4:5]))
+    if sys.argv[1:2] == ["sauvegardes"]:
+        sys.exit(recevoir_sauvegardes(sys.stdin.read()))
     ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True).stdout
     m = re.search(r"inet ([0-9.]+)/", ip)
     http.server.ThreadingHTTPServer((m.group(1) if m else "127.0.0.1", 8094), R).serve_forever()

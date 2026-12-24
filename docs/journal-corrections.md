@@ -2643,12 +2643,19 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N180 — Poste Windows : réinstallation refusée quand OpenCode est ouvert
+
+- Constat (essai réel, Windows 11) : relancer l’installateur pendant qu’OpenCode tourne dans un autre terminal s’arrête sur « Le processus ne peut pas accéder au fichier opencode.exe ».
+- Cause : Windows refuse d’écraser un programme en cours d’exécution.
+- Correction : l’ancien opencode.exe est renommé (Windows l’accepte même ouvert) puis effacé à l’installation suivante ; contrôle dans l’autotest.
+- Preuve : même poste, OpenCode ouvert dans l’autre onglet : « OpenCode installé », sans erreur.
+
 ### N179 — Poste : la réinstallation redemande les identifiants de la forge
 
 - Constat (essai réel, Windows 11) : relancer l’installateur sur un poste déjà installé redemande l’identifiant et le mot de passe de la forge.
 - Cause : l’installateur ne gardait rien de la première installation.
 - Correction : après la première installation, un jeton de la forge en lecture seule est enregistré sur le poste (chiffré pour le compte Windows, fichier 600 sous Linux) ; à la réinstallation, il sert d’abord, et les identifiants ne sont demandés que s’il est refusé ; contrôle dans l’autotest.
-- Preuve : à venir (réinstallation réelle).
+- Preuve : Windows 11, compte « Élodie Essai » : première installation avec identifiants, puis réinstallation : « Compte de la forge déjà enregistré », aucune question. Un premier essai a montré que la fin de ligne du fichier enregistré faisait refuser le jeton : corrigé avant la preuve.
 
 ### N178 — Poste Windows : /remote refusé quand le dossier de la personne contient un espace
 

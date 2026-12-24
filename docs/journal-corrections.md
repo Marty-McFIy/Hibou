@@ -2643,6 +2643,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N168 — CI : image « absente » alors que le registre était seulement saturé
+
+- Constat : le contrôle des images signalait « ABSENTE » une image dont le registre répondait 429 (trop de requêtes) ; la CI échouait à tort.
+- Correction : trois états. Présente ; absente (404, ou 401/403 après jeton) ; non vérifiée (429, 5xx, délai ou panne réseau, jeton compris) après deux nouveaux essais qui respectent Retry-After (30 s au plus). « Non vérifiée » est un avertissement, seule une absence fait échouer. Classement des codes vérifié par assert.
+- Preuve : contrôle complet relancé, toutes les images présentes.
+
 ### N167 — Certificat : Windows montre une autre empreinte que celle affichée
 
 - Constat : à l’installation du poste, Windows demande de confirmer un certificat « Caddy Local Authority » avec son empreinte SHA-1, alors que l’installateur et la page d’accueil n’affichent que la SHA-256 : rien à comparer.
@@ -2654,7 +2660,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : l’essai complet signale par intermittence « aucune annonce alors que le modèle était occupé » (troisième fois depuis le 15/12).
 - Cause : le test, pas la fonction. Depuis le renfort (0.22.0), la demande longue part sur le serveur dev quand il est libre : doc reste libre et la courte n’a rien à attendre (journal du service de priorité : « demande servie par le serveur dev (libre) »). S’y ajoutait un délai fixe de 3 s, parfois plus court que la recherche dans les bases et la préparation des outils.
 - Correction : deux demandes longues (l’une sur dev ou en file, l’autre tient doc), chacune attendue jusqu’à son premier morceau de réponse, puis la courte ; un essai où rien n’a attendu reste un succès.
-- Preuve : PREUVE_A_VENIR
+- Preuve : essai complet au banc le 24/12 : « Attente annoncée dans le chat » OK (« 1 demande passe avant la tienne »), 26 contrôles OK.
 
 ### N261 — Installation arrêtée sans message quand « État des services » n’est pas choisi
 
@@ -3035,9 +3041,7 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
 - Test : les deux pages relues en Nuit et en Brume sur un Uptime Kuma neuf.
 
-## 0.33.0 : modèles candidats et vitesse (N370 à N399)
-
-### N370 — Un meilleur modèle connu, aucun moyen de le prendre sans risque
+### N370 — Un meilleur modèle connu, aucun moyen de le prendre sans risque (0.33.0)
 
 - Symptôme : la veille du 23/12 propose des modèles pour cinq paliers et les images ; les remplacer d’office pourrait faire perdre
   qualité, contexte ou vitesse, et les paliers 24, 96 et 128 Go ne sont pas mesurables au banc.
@@ -3046,7 +3050,7 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Test : autotest, chaque palier de dev et de doc dans quatre états (sans candidat, à mesurer, écarté, adopté) : contexte jamais plus
   petit une fois adopté, vision gardée sur doc, bundle sans candidat inchangé.
 
-### N371 — Comparer puis adopter, ou revenir
+### N371 — Comparer puis adopter, ou revenir (0.33.0)
 
 - Diff : `hibou comparer-modeles` (trois passages de `hibou-eval` par modèle), `adoption` dans `evaluer.py`, `candidat-vm` dans la VM,
   retour au modèle en place sur erreur, Ctrl-C ou coupure de la VM. Une mesure cassée (tâche sans réponse, tout raté) ne décide rien.
@@ -3056,14 +3060,25 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   cassée ; Ctrl-C pendant l’évaluation ; images faites, puis refusées par ComfyUI ; annulation. Configuration de départ revenue à l’identique
   après chaque refus. Au banc : à faire.
 
-### N372 — Options de vitesse gardées seulement si elles servent
+### N372 — Options de vitesse gardées seulement si elles servent (0.33.0)
 
 - Diff : `controle_vitesse` après le contrôle de la complétion ; MTP (`draft-mtp`, deux tokens d’avance) puis `--split-mode tensor`, qui
   demande un cache non compressé, donc plus de mémoire. Résultat gardé par configuration dans `/srv/hibou/vitesse`.
 - Test (simulation) : gain gardé, gain nul ou négatif écarté, marge sous 1 Go écartée, option refusée par le moteur écartée. Au banc : à faire.
 
-### N373 — Décodage spéculatif par second modèle retiré
+### N373 — Décodage spéculatif par second modèle retiré (0.33.0)
 
 - Symptôme : `--draft-max` et `--draft-min` n’existent plus dans llama.cpp ; un bundle avec cette option n’aurait pas démarré.
 - Diff : option, second modèle et contrôle retirés ; llama-swap v286 (llama.cpp b13642), étiquette et empreinte du registre figées dans `IMAGES` et `EMPREINTES`.
 - Test : autotest ; options relues dans la documentation de llama.cpp b13642. Au banc : à faire.
+
+### N530 — « Pour toi » redemandait la connexion au bout d’une heure (0.34.0)
+
+- Symptôme : sur l’accueil, « Pour toi » affiche « Connecte-toi » une heure après l’ouverture de la session, alors que la documentation et l’agent restent ouverts.
+- Cause : le jeton Forgejo gardé par oauth2-proxy dure une heure et n’était jamais renouvelé. `OAUTH2_PROXY_COOKIE_REFRESH` seul aggrave la panne : la
+  session renouvelée n’arrive pas au navigateur (`forward_auth` de Caddy garde l’en-tête `Set-Cookie`), et Forgejo refuse un second
+  renouvellement (« token was already used ») : tous les sites derrière la connexion unique répondaient 401.
+- Diff : renouvellement à 50 min ; `(sso)` écrit en entier, qui rend le témoin au navigateur ; `moi.js` appelle `/oauth2/auth` d’abord ;
+  `INVALIDATE_REFRESH_TOKENS: "false"` dans Forgejo (une page envoie plusieurs requêtes à la fois avec le même témoin).
+- Test (vraies images Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, durées ramenées à 30 s) : 401 avant ; après, 200 au-delà de la durée du jeton, 20 requêtes
+  simultanées en 200, un seul renouvellement ensuite ; en-tête de groupe imité sans session : refusé. Au banc : laisser l’accueil ouvert plus d’une heure.

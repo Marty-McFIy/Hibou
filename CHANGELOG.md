@@ -16,6 +16,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - Rien n’est encore mesuré sur de vraies cartes.
 
 ## 0.25.0 — à paraître
+- **« Pour toi » reste connecté** : la session de l’accueil se renouvelle seule au lieu d’expirer au bout d’une heure (N530).
 - **Nouvelle personne de l’équipe dev** : son dépôt poste-opencode est créé avec son espace OpenCode, en 5 minutes, et retiré quand elle quitte l’équipe ; l’installation du poste ne bute plus sur « dépôt inaccessible » (N166).
 - **Certificat sous Windows** : l’installation et la page d’accueil montrent le nom et l’empreinte SHA-1 que Windows affiche, pour comparer avant de répondre Oui (N167).
 - **Essai « Attente annoncée »** : il ne signale plus d’échec quand le renfort par dev a servi la première demande (N165).

@@ -42,6 +42,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Réseau isolé | DNS et heure servis par forge, autorité de certification interne, TLS partout | Validé |
 | Supervision des autres nœuds | `hibou installer noeud` | À valider |
 | Installation en ligne | `hibou en-ligne` sur un hôte Proxmox connecté : VM de préparation créée d’office, même menu, bundle rapatrié et vérifié, installation ou mise à jour de forge, doc et dev sans disque de transport | Validé |
+| Une seule machine, sans Proxmox | `hibou seul` sur Ubuntu 26.04 ou Debian 13 : installation en ligne en une commande, modèle choisi d’après la mémoire libre de la carte, un serveur de modèles pour doc et dev, rien d’ouvert au réseau ; diagnostic, arrêt, sauvegarde, restauration, mise à jour, retour et désinstallation ([guide](machine-seule.md)) | À valider sur une vraie carte |
 | doc et dev au choix | Menu « Serveurs d’IA » : les deux, doc seul ou dev seul ; forge s’adapte (chat, OpenCode, relecture, supervision) | Validé (les trois cas) |
 | Menu | `hibou` sans argument : actions possibles sur cette machine (mettre à jour, comptes, diagnostic, essai, revenir…) | Validé |
 | Diagnostic | `hibou diagnostic` : stockages, quorum, cartes (modèle, mémoire, température), sauvegarde, VM, conteneurs, sites, certificats ; rapport sans secret | Validé (32 contrôles) |

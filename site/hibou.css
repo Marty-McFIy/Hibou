@@ -36,5 +36,6 @@ img.etroite, .etroite img { max-width: 360px; }
 /* Commande d’installation avec bouton Copier (#87) */
 .hb-commande { position: relative; margin: var(--espace-4) 0 var(--espace-5); }
 .hb-commande pre { margin: 0; padding-right: 6.5rem; }
+.hb-commande .md-code__nav { display: none; }   /* bouton du thème : le nôtre est à côté */
 .hb-copier { position: absolute; top: 50%; right: var(--espace-2); transform: translateY(-50%); padding: var(--espace-1) var(--espace-3); border: 1px solid var(--filet-fort); border-radius: var(--rayon-md); background: var(--surface-haute); color: var(--texte); font: inherit; font-size: .75rem; cursor: pointer; }
 .hb-copier:focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }

@@ -58,7 +58,10 @@
 
 <h2 id="installer">Installer en une commande</h2>
 <p>Sur l’hôte Proxmox qui portera forge, connecté à Internet, en root : la commande télécharge la dernière version, vérifie son empreinte et ses signatures, puis lance l’installation en ligne.</p>
-<div class="hb-commande"><pre><code id="hb-cmd">curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash</code></pre><button type="button" class="hb-copier" onclick="navigator.clipboard.writeText(document.getElementById('hb-cmd').textContent).then(()=>{this.textContent='Copié';setTimeout(()=>this.textContent='Copier',1500)})">Copier</button></div>
+{% macro commande(c) %}<div class="hb-commande"><pre><code>{{ c }}</code></pre><button type="button" class="hb-copier" onclick="navigator.clipboard.writeText(this.parentNode.querySelector('code').textContent).then(()=>{this.textContent='Copié';setTimeout(()=>this.textContent='Copier',1500)})">Copier</button></div>{% endmacro %}
+{{ commande("curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash") }}
+<p><strong>Sans Proxmox</strong>, sur une machine Ubuntu 26.04 ou Debian 13 avec une carte NVIDIA, serveur ou poste de travail : <a href="{{ 'machine-seule/' | url }}">Hibou sur une seule machine</a>.</p>
+{{ commande("curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | sudo bash") }}
 
 <h3>Ou à la main, en trois étapes</h3>
 <ol class="hb-etapes">

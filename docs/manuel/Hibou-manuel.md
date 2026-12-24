@@ -159,6 +159,19 @@ tar xzf hibou-0.24.0.tar.gz && cd hibou-0.24.0
 `hibou en-ligne` crée une VM de préparation sur un pont qui mène à Internet, y lance le même menu, rapatrie et vérifie
 le bundle, l’arrête, puis installe forge, doc et dev. Les VM Hibou restent sans Internet.
 
+## Sans Proxmox
+
+Une seule machine Ubuntu 26.04 ou Debian 13, avec une carte NVIDIA et Internet, peut aussi porter tout Hibou :
+
+```bash
+curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | sudo bash
+```
+
+La commande choisit le modèle d’après la mémoire libre de la carte et n’ouvre rien au réseau. Ensuite, `sudo hibou seul`
+liste ce qui remplace les commandes de ce manuel : `diagnostic`, `arreter`, `demarrer`, `sauvegarder`, `restaurer`,
+`mettre-a-jour`, `revenir`, `reseau`, `desinstaller`. Le chat, la documentation, l’agent et les comptes sont ceux décrits ici.
+Détail : [Hibou sur une seule machine](../machine-seule.md).
+
 ## Le menu
 
 `telecharger` ne pose que les questions utiles, puis prépare tout sans intervention.

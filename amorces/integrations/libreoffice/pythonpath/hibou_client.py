@@ -46,6 +46,8 @@ class Client:
         if not texte:
             return demande
         net = re.sub(r"<(/?)\s*texte\s*>", r"‹\1texte›", texte[:self.r["limite"]], flags=re.I)
+        if consigne:   # chaque ligne lue porte une marque : une fausse demande cachée dans le document reste reconnaissable
+            net = re.sub(r"^|\r\n|[\r\n\v\u2028\u2029]", "\n│ ", net)[1:]
         return re.sub(r"\{demande\}|\{texte\}", lambda m: demande if m.group() == "{demande}" else net, consigne or self.r["consigne"])
 
     def demander(self, question, partiel, arrete, forme=None):

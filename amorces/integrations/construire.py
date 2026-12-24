@@ -177,6 +177,8 @@ def autotest():
         assert ([a["type"] for a in r[0]], r[1]) == (types, ecartes), (nom, r)
     for cellule, fin, contenu, bon in e["cellules"]:
         assert (len(g.cellules({"actions": [{"type": "ecrire", "cellule": cellule, "fin": fin, "contenu": contenu}]})[0]) == 1) is bon, (cellule, contenu)
+    for formule, attendue in e["formules"]:
+        assert g.cellules({"actions": [{"type": "ecrire", "cellule": "A1", "contenu": formule}]})[0][0]["contenu"] == attendue, formule
     agir = json.loads(lu("agir.json"))
     permis = {a["properties"]["type"]["const"] for a in agir["document"]["schema"]["properties"]["actions"]["items"]["anyOf"]}
     assert permis == {t for _, _, types, _ in e["document"]["cas"] for t in types}, "une action sur un document n'a pas d'essai"

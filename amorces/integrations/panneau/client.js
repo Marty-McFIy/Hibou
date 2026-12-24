@@ -33,7 +33,9 @@
   function composer(demande, texte, consigne = H.consigne) {
     if (!texte) return demande;
     // Une balise fermante dans la page ne doit pas faire sortir son texte du cadre.
-    const net = texte.slice(0, H.limite).replace(/<(\/?)\s*texte\s*>/gi, "‹$1texte›");
+    let net = texte.slice(0, H.limite).replace(/<(\/?)\s*texte\s*>/gi, "‹$1texte›");
+    // Pour agir, chaque ligne lue porte une marque : une fausse demande cachée dans la page reste reconnaissable.
+    if (consigne !== H.consigne) net = net.replace(/^|\r\n|[\r\n\v\u2028\u2029]/g, "\n│ ").slice(1);
     return consigne.replace(/\{demande\}|\{texte\}/g, (m) => (m === "{demande}" ? demande : net));
   }
 

@@ -8,6 +8,11 @@
   const une = (t) => t.replace(/[\r\n\t\v]+/g, " ").trim();
   const court = (t, n = 70) => { t = une(t); return t.length > n ? `${t.slice(0, n)}…` : t; };
 
+  // Un petit modèle recopie parfois le repère « [4|titre1] », ou met plusieurs paragraphes dans un seul ajout : remis en ordre.
+  const REPERE = /^\s*\[\d+\|(\w+)\]\s*/;
+  const ranger = (a) => (!texte(a.texte) ? [a] : a.type !== "inserer" ? [{ ...a, texte: a.texte.replace(REPERE, "") }]
+    : a.texte.split(/\n+/).filter((t) => t.trim()).map((t) => { const m = t.match(REPERE); return { ...a, texte: t.replace(REPERE, ""), style: m && Object.hasOwn(STYLES, m[1]) ? m[1] : a.style }; }));
+
   // Réponse du modèle : JSON imposé par le schéma ; un modèle qui l'entoure de texte reste lisible.
   function lire(t) { try { return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { return null; } }
   const actions = (p) => (p && Array.isArray(p.actions) ? p.actions.filter((a) => a && typeof a === "object") : []);
@@ -15,22 +20,26 @@
   /* lignes : [{ n, style, texte }], numérotées à partir de 1. → { gestes: [{ type…, titre, avant, apres }], ecartes } */
   function document_(plan, lignes) {
     const gestes = [], pris = new Set(), bons = new Set(), max = lignes.length, l = (n) => lignes[n - 1], la = (n) => entier(n) && n >= 1 && n <= max;
+    const liste = (n) => Array.isArray(n) && n.length > 0 && n.every(la);
     const plage = (a) => la(a.de) && la(a.a) && a.de <= a.a, suite = (de, a) => Array.from({ length: a - de + 1 }, (_, i) => de + i);
     const tableau = (t) => Array.isArray(t) && t.length && t.length <= 60 && t.every((r) => Array.isArray(r) && r.length && r.length <= 12 && r.every(texte));
     const carre = (t) => { const c = Math.max(...t.map((r) => r.length)); return t.map((r) => [...r.map(une), ...Array(c - r.length).fill("")]); };   // rangée trop courte : complétée
     const mots = (t) => t.map((r) => r.map(une).join(" | ")).join("\n");
     let ecartes = 0;
-    const toutes = actions(plan);
+    const toutes = actions(plan).flatMap(ranger);
     // D'abord ce qui fait disparaître un paragraphe : les autres actions sur ce paragraphe n'ont plus de sens.
     for (const a of toutes) {
       const p = a.type === "supprimer" && la(a.n) ? [a.n] : a.type === "tableau" && plage(a) && tableau(a.lignes) ? suite(a.de, a.a) : null;
       if (p && !p.some((n) => pris.has(n))) { bons.add(a); p.forEach((n) => pris.add(n)); }
     }
-    const refait = new Set();
+    const refait = new Set(), pose = new Map();   // deux styles pour un paragraphe : le dernier compte
+    for (const a of toutes) if (a.type === "style" && liste(a.n) && Object.hasOwn(STYLES, a.style)) a.n.forEach((n) => pose.set(n, a));
+    let ajouts = 0;
     for (const a of toutes) {
+      if (/^inserer/.test(a.type) && ajouts++ && entier(a.apres) && a.apres > max && a.apres < max + ajouts) a.apres = max;   // le modèle a compté le paragraphe qu'il vient d'ajouter à la fin
       const libre = (n) => la(n) && !pris.has(n);
-      if (a.type === "style" && plage(a) && Object.hasOwn(STYLES, a.style)) {
-        const n = suite(a.de, a.a).filter((x) => libre(x) && l(x).style !== a.style && l(x).texte.trim());
+      if (a.type === "style" && liste(a.n) && Object.hasOwn(STYLES, a.style)) {
+        const n = [...new Set(a.n)].filter((x) => libre(x) && pose.get(x) === a && l(x).style !== a.style && l(x).texte.trim());
         if (n.length) gestes.push({ type: "style", n, style: a.style, titre: STYLES[a.style], apres: n.map((x) => court(l(x).texte)).join("\n") });
       } else if (a.type === "remplacer" && libre(a.n) && !refait.has(a.n) && texte(a.texte) && une(a.texte)) {
         refait.add(a.n);
@@ -53,6 +62,9 @@
   const horsTexte = (f) => f.replace(/"(?:[^"]|"")*"/g, '""');   // « | » dans un texte est permis, ailleurs c'est du DDE
   const formule = (c) => /^\s*[=+\-@]/.test(c) && !/^\s*[+-]?[\d.,\s]+%?$/.test(c);
   const dangereuse = (c) => texte(c) && formule(c) && (DANGER.test(c) || horsTexte(c).includes("|"));
+  // Les feuilles attendent les noms anglais ; un petit modèle garde parfois le français. Les textes entre guillemets ne bougent pas.
+  const NOMS = { SOMME: "SUM", MOYENNE: "AVERAGE", SI: "IF", "SI.CONDITIONS": "IFS", SIERREUR: "IFERROR", NB: "COUNT", NBVAL: "COUNTA", "NB.SI": "COUNTIF", "NB.SI.ENS": "COUNTIFS", "SOMME.SI": "SUMIF", "SOMME.SI.ENS": "SUMIFS", SOMMEPROD: "SUMPRODUCT", RECHERCHEV: "VLOOKUP", RECHERCHEX: "XLOOKUP", EQUIV: "MATCH", ARRONDI: "ROUND", ET: "AND", OU: "OR", NON: "NOT", AUJOURDHUI: "TODAY", ANNEE: "YEAR", MOIS: "MONTH", JOUR: "DAY", GAUCHE: "LEFT", DROITE: "RIGHT", STXT: "MID", NBCAR: "LEN" };
+  const anglais = (c) => (texte(c) && c.startsWith("=") ? c.replace(/"(?:[^"]|"")*"|[A-Z.]+(?=\()/gi, (m) => (Object.hasOwn(NOMS, m.toUpperCase()) ? NOMS[m.toUpperCase()] : m)) : c);
   function adresse(t) {
     const m = texte(t) && t.trim().toUpperCase().replace(/\$/g, "").match(/^([A-Z]{1,3})([1-9]\d{0,6})$/);
     if (!m) return null;
@@ -62,7 +74,7 @@
   function cellules(plan) {
     const gestes = []; let ecartes = 0;
     for (const a of actions(plan)) {
-      const d = adresse(a.cellule), f = a.fin === undefined || a.fin === "" ? d : adresse(a.fin), c = a.contenu;
+      const d = adresse(a.cellule), f = a.fin === undefined || a.fin === "" ? d : adresse(a.fin), c = anglais(a.contenu);
       const bon = a.type === "ecrire" && d && f && d.x <= f.x && d.y <= f.y && (f.x - d.x + 1) * (f.y - d.y + 1) <= 10000 && (Number.isFinite(c) || (texte(c) && c.length <= 8000 && !dangereuse(c)));
       if (!bon) { ecartes++; continue; }
       const plage = d.nom === f.nom ? d.nom : `${d.nom}:${f.nom}`;

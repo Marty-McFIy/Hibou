@@ -18,6 +18,22 @@ def une(t):
     return re.sub(r"[\r\n\t\v]+", " ", t).strip()
 
 
+REPERE = re.compile(r"\s*\[\d+\|(\w+)\]\s*")
+
+
+def ranger(a):
+    """Un petit modèle recopie parfois le repère « [4|titre1] », ou met plusieurs paragraphes dans un seul ajout : remis en ordre."""
+    if not isinstance(a.get("texte"), str):
+        return [a]
+    if a.get("type") != "inserer":
+        return [{**a, "texte": REPERE.sub("", a["texte"], count=1) if REPERE.match(a["texte"]) else a["texte"]}]
+    r = []
+    for t in filter(str.strip, a["texte"].split("\n")):
+        m = REPERE.match(t)
+        r.append({**a, "texte": t[m.end():] if m else t, "style": m[1] if m and m[1] in STYLES else a.get("style")})
+    return r
+
+
 def court(t, n=70):
     t = une(t)
     return t[:n] + "…" if len(t) > n else t
@@ -34,9 +50,10 @@ def entier(n):
 
 def document(plan, lignes):
     """lignes : [{n, style, texte}], à partir de 1. → (gestes, nombre de propositions écartées)"""
-    gestes, pris, bons, refait, ecartes, toutes = [], set(), set(), set(), 0, actions(plan)
+    gestes, pris, bons, refait, ecartes, toutes = [], set(), set(), set(), 0, [b for a in actions(plan) for b in ranger(a)]
     la = lambda n: entier(n) and 1 <= n <= len(lignes)
     ligne = lambda n: lignes[n - 1]
+    liste = lambda n: isinstance(n, list) and bool(n) and all(map(la, n))
     plage = lambda a: la(a.get("de")) and la(a.get("a")) and a["de"] <= a["a"]
     texte = lambda t: isinstance(t, str) and bool(une(t))
     apres = lambda a: entier(a.get("apres")) and (a["apres"] == 0 or la(a["apres"]))
@@ -57,10 +74,16 @@ def document(plan, lignes):
         if p and not pris.intersection(p):
             bons.add(i)
             pris.update(p)
+    ajouts = 0
+    pose = {n: i for i, a in enumerate(toutes) if a.get("type") == "style" and liste(a.get("n")) and nom(a.get("style"), STYLES) for n in a["n"]}   # deux styles pour un paragraphe : le dernier compte
     for i, a in enumerate(toutes):
         t = a.get("type")
-        if t == "style" and plage(a) and nom(a.get("style"), STYLES):
-            n = [x for x in range(a["de"], a["a"] + 1) if libre(x) and ligne(x)["style"] != a["style"] and ligne(x)["texte"].strip()]
+        if t in ("inserer", "inserer_tableau"):
+            if ajouts and entier(a.get("apres")) and len(lignes) < a["apres"] <= len(lignes) + ajouts:   # le modèle a compté le paragraphe qu'il vient d'ajouter à la fin
+                a = {**a, "apres": len(lignes)}
+            ajouts += 1
+        if t == "style" and liste(a.get("n")) and nom(a.get("style"), STYLES):
+            n = [x for x in dict.fromkeys(a["n"]) if libre(x) and pose[x] == i and ligne(x)["style"] != a["style"] and ligne(x)["texte"].strip()]
             if n:
                 gestes.append({"type": t, "n": n, "style": a["style"], "titre": STYLES[a["style"]], "apres": "\n".join(court(ligne(x)["texte"]) for x in n)})
         elif t == "remplacer" and libre(a.get("n")) and a["n"] not in refait and texte(a.get("texte")):
@@ -89,6 +112,14 @@ def dangereuse(c):
     return bool(DANGER.search(c)) or "|" in re.sub(r'"(?:[^"]|"")*"', '""', c)
 
 
+# Les feuilles attendent les noms anglais ; un petit modèle garde parfois le français. Les textes entre guillemets ne bougent pas.
+NOMS = {"SOMME": "SUM", "MOYENNE": "AVERAGE", "SI": "IF", "SI.CONDITIONS": "IFS", "SIERREUR": "IFERROR", "NB": "COUNT", "NBVAL": "COUNTA", "NB.SI": "COUNTIF", "NB.SI.ENS": "COUNTIFS", "SOMME.SI": "SUMIF", "SOMME.SI.ENS": "SUMIFS", "SOMMEPROD": "SUMPRODUCT", "RECHERCHEV": "VLOOKUP", "RECHERCHEX": "XLOOKUP", "EQUIV": "MATCH", "ARRONDI": "ROUND", "ET": "AND", "OU": "OR", "NON": "NOT", "AUJOURDHUI": "TODAY", "ANNEE": "YEAR", "MOIS": "MONTH", "JOUR": "DAY", "GAUCHE": "LEFT", "DROITE": "RIGHT", "STXT": "MID", "NBCAR": "LEN"}
+
+
+def anglais(c):
+    return re.sub(r'"(?:[^"]|"")*"|[A-Z.]+(?=\()', lambda m: NOMS.get(m[0].upper(), m[0]), c, flags=re.I) if isinstance(c, str) and c.startswith("=") else c
+
+
 def adresse(t):
     m = re.fullmatch(r"([A-Z]{1,3})([1-9][0-9]{0,6})", t.strip().upper().replace("$", "")) if isinstance(t, str) else None
     if not m:
@@ -102,7 +133,7 @@ def adresse(t):
 def cellules(plan):
     gestes, ecartes = [], 0
     for a in actions(plan):
-        d, c = adresse(a.get("cellule")), a.get("contenu")
+        d, c = adresse(a.get("cellule")), anglais(a.get("contenu"))
         f = d if a.get("fin", "") == "" else adresse(a["fin"])
         nombre = isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c)
         if not (a.get("type") == "ecrire" and d and f and d[0] <= f[0] and d[1] <= f[1] and (f[0] - d[0] + 1) * (f[1] - d[1] + 1) <= 10000

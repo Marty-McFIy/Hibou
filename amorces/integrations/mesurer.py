@@ -78,7 +78,7 @@ def plan(*actions):
 
 
 def style(de, a, s):
-    return {"type": "style", "de": de, "a": a, "style": s}
+    return {"type": "style", "n": list(range(de, a + 1)), "style": s}
 
 
 def ecrire(c, fin, x):

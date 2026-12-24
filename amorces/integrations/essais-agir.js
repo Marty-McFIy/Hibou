@@ -2,6 +2,7 @@
 const assert = require("assert"), E = require("./essais-agir.json"), G = require("./panneau/gestes.js");
 for (const [nom, plan, types, ecartes] of E.document.cas) { const r = G.document(plan, E.document.lignes); assert.deepStrictEqual([r.gestes.map((g) => g.type), r.ecartes], [types, ecartes], nom); }
 for (const [cellule, fin, contenu, bon] of E.cellules) assert.strictEqual(G.cellules({ actions: [{ type: "ecrire", cellule, fin, contenu }] }).gestes.length === 1, bon, `${cellule} ${contenu}`);
+for (const [f, attendue] of E.formules) assert.strictEqual(G.cellules({ actions: [{ type: "ecrire", cellule: "A1", contenu: f }] }).gestes[0].contenu, attendue);
 for (const [e, oui] of E.clics) assert.strictEqual(G.sensible(e), oui, e.nom);
 for (const [url, demande, oui] of E.adresses) assert.strictEqual(G.connue(url, demande, E.elements), oui, url);
 for (const [action, bon] of E.pas) assert.strictEqual(!!G.page({ action }, E.elements), bon, JSON.stringify(action));

@@ -5640,11 +5640,23 @@ installer_forge() {
 			header_up X-Real-IP {remote_host}
 		}
 	}
-	request_header -X-Auth-Request-Groups   # seul oauth2-proxy le fournit (pages réservées, 0.19.0), jamais le navigateur
-	forward_auth oauth2-proxy:4180 {
-		uri /oauth2/auth?allowed_groups={args[0]}
+	# forward_auth écrit en entier (0.34.0, N530) : lui seul ne rend pas au navigateur la session que oauth2-proxy renouvelle.
+	# Les trois en-têtes sont toujours réécrits ici : ceux du navigateur ne passent jamais.
+	reverse_proxy oauth2-proxy:4180 {
+		method GET
+		rewrite /oauth2/auth?allowed_groups={args[0]}
 		header_up X-Real-IP {remote_host}
-		copy_headers X-Auth-Request-User X-Auth-Request-Email X-Auth-Request-Groups
+		header_up X-Forwarded-Method {method}
+		header_up X-Forwarded-Uri {uri}
+		@connecte status 2xx
+		handle_response @connecte {
+			request_header X-Auth-Request-User {rp.header.X-Auth-Request-User}
+			request_header X-Auth-Request-Email {rp.header.X-Auth-Request-Email}
+			request_header X-Auth-Request-Groups {rp.header.X-Auth-Request-Groups}
+			copy_response_headers {
+				include Set-Cookie
+			}
+		}
 		@anonyme status 401
 		handle_response @anonyme {
 			redir * /oauth2/sign_in?rd={scheme}://{host}{uri}
@@ -5919,6 +5931,8 @@ services:
       FORGEJO__service__DISABLE_REGISTRATION: "true"
       FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
       FORGEJO__oauth2__ENABLED: "true"
+      # Une page envoie plusieurs requêtes à la fois : elles renouvellent la même session (N530). Clients avec secret seulement.
+      FORGEJO__oauth2__INVALIDATE_REFRESH_TOKENS: "false"
       FORGEJO__actions__ENABLED: "true"
       FORGEJO__actions__DEFAULT_ACTIONS_URL: self
       # Pas de création par push : un dépôt né ainsi n’a ni main ni protection. L’agent passe par forgejo-nouveau-depot.
@@ -6003,6 +6017,8 @@ $(services_opencode)
       OAUTH2_PROXY_REVERSE_PROXY: "true"
       OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
       OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"   # « Pour toi » de l’accueil : jeton remis à Caddy seulement (copy_headers)
+      # Jeton Forgejo valable 1 h : renouvelé avant, sinon « Pour toi » redemandait la connexion (N530).
+      OAUTH2_PROXY_COOKIE_REFRESH: 50m
       OAUTH2_PROXY_COOKIE_DOMAINS: .$DOMAINE
       OAUTH2_PROXY_WHITELIST_DOMAINS: $DOMAINE,.$DOMAINE
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
@@ -6515,7 +6531,10 @@ page_moi() {  # « Pour toi » sur la page d’accueil (0.15.0) : tes tickets, t
   }
   (async () => {
     let moi;
-    try { moi = await api("/user"); }
+    try {
+      await fetch("/oauth2/auth", {credentials: "same-origin"});   // renouvelle la session au besoin et rend le nouveau témoin
+      moi = await api("/user");
+    }
     catch (e) {
       const p = el("p", "hb-vide", "Connecte-toi pour voir tes tickets, tes PR à relire et tes derniers documents. ");
       const a = el("a", "hb-bouton hb-bouton--petit", "Se connecter"); a.href = "/oauth2/sign_in?rd=" + encodeURIComponent(location.href);

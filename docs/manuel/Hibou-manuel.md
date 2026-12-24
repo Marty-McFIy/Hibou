@@ -689,8 +689,7 @@ Hibou suit les étapes dans l’ordre et demande ton accord avant de supprimer, 
 te guide et n’exécute rien. Une page réservée à une équipe n’est proposée qu’à ses membres, dans le chat seulement. Retirer la ligne
 de l’en-tête, ou la page, retire la procédure.
 
-L’agent ne se voit proposer que ces procédures, pas les skills d’un dépôt cloné. Le tri se fait sur le nom : un dépôt qui nommerait le
-sien `procedure-…` passerait. Relis un dépôt inconnu avant d’y lancer l’agent.
+L’agent ne se voit proposer que ces procédures. Relis un dépôt inconnu avant d’y lancer l’agent.
 
 ### Gabarits
 

@@ -7664,8 +7664,7 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     # recharge 30 à 40 Go à chaque fois (deux modèles principaux, un seul chargé).
     small_model: ("hibou/" + $p),
     provider: {hibou: {npm: "@ai-sdk/openai-compatible", name: "Hibou", options: {baseURL: $u, apiKey: $k}, models: $m}},
-    # 0.32.0 (#78) : l’agent ne se voit proposer que les procédures relues de hibou-docs, pas les skills d’un dépôt cloné.
-    # shortcut: le nom fait foi, un dépôt cloné peut nommer le sien « procedure-… » ; à revoir si OpenCode sait limiter par dossier.
+    # 0.32.0 (#78) : l’agent ne se voit proposer que les procédures relues de hibou-docs.
     permission: {skill: {"*": "deny", "procedure-*": "allow"}, edit: "allow", bash: {"*": "ask", "git status*": "allow", "git diff*": "allow", "git log*": "allow",
       "ls*": "allow", "cat*": "allow", "grep*": "allow", "rg*": "allow",
       # Travail courant sans question (N69, choix du propriétaire) ; le reste demande, les refus ci-dessous passent après.

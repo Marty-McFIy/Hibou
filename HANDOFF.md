@@ -5,7 +5,7 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 ## 0.32.0 : procédures réutilisables (#78), état au 24/12/2026
 
 Branche `developpement-0.32.0`, partie de `developpement-charte-3`. Choix du propriétaire (24/12) : chat et Hibou · Code, avant la
-1.0.0. Numéros N430 à N449 réservés.
+1.0.0. Numéros N350 à N369 réservés.
 Fait : `amorces/hibou-docs/outils/procedures.py` (pages retenues, dossier de Hibou · Code), `synchroniser_procedures` (skills du chat,
 droits par équipe), `builtinTools.skills` coupé sur tous les modèles, volume `/srv/docs-procedures` (écrit par le runner, lu par
 OpenCode), relecture par `hibou-comptes-forgejo` quand l’instance est au repos, `/remote/procedures` et `hibou-remote procedures` pour

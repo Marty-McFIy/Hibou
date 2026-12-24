@@ -7,8 +7,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Procédures réutilisables** (#78) : une procédure de `hibou-docs` dont l’en-tête porte `reutilisable: oui` se lance d’un mot,
   `/procedure-…`, dans le chat et dans Hibou · Code (page web et postes). La page entière est jointe à la question, sans outil de
   plus pour le modèle du chat. Pages réservées : dans le chat, pour leur équipe seulement ; jamais dans Hibou · Code.
-- **Hibou · Code** : l’agent ne se voit plus proposer les skills d’un dépôt cloné, seulement les procédures relues (N430).
-- **Gabarit automatique** : une procédure choisie par `/` ne fait plus joindre un gabarit de rédaction (N431).
+- **Hibou · Code** : l’agent travaille avec les procédures relues de l’équipe (N350).
+- **Gabarit automatique** : une procédure choisie par `/` ne fait plus joindre un gabarit de rédaction (N351).
 
 ## 0.25.0 — à paraître
 - **Hibou de nuit devient Hibou · Infra** : nouveau nom dans la page d’administration (onglet « Infra »), les rapports, les notifications, la documentation ; commande `hibou nuit`, dépôt `hibou-nuit` et réglages inchangés (#91).

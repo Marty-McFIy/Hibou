@@ -11,7 +11,7 @@ import json, os, pathlib, re, shutil, sys, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import equipes as eq
 
-PREFIXE = "procedure-"   # aussi le motif autorisé dans opencode.json : les autres skills (dépôt cloné) ne sont pas proposés à l'agent
+PREFIXE = "procedure-"   # aussi le motif autorisé dans opencode.json
 CONSIGNE = ("Procédure relue par l’équipe. Suis ses étapes dans l’ordre, avec ses commandes exactes, sans en ajouter ni en sauter. "
             "Adapte seulement les noms et les valeurs donnés par la personne ; s’il en manque un, demande-le. "
             "Avant une étape qui supprime, arrête ou remplace quelque chose, demande son accord. "

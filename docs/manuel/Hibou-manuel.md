@@ -390,7 +390,7 @@ Six onglets, utilisables aussi sur un téléphone :
 | --- | --- |
 | Vue d’ensemble | ce qui est à traiter (changements à valider, demande en échec, sauvegarde en retard, disque plein), état des serveurs, mémoire des cartes, sauvegardes, utilisation sur 7 jours (des nombres seulement), dernières demandes, raccourcis |
 | Personnes | recherche, équipes, dernière activité (date et outil seulement, jamais le contenu), fin de clé ; fiche : équipes, priorité, clé (chaque affichage est noté au journal), nouvelle clé, retirer ; ajout seul ou en CSV |
-| Serveurs | version de chaque serveur, Mettre à jour (un serveur ou tout), diagnostic, essai, mesure des performances, composants, secrets, espace disque, **mise à jour programmée** |
+| Serveurs | version de chaque serveur, Mettre à jour (un serveur ou tout), diagnostic, essai, mesure des performances, composants, sauvegardes de forge, secrets et leur renouvellement automatique, espace disque, **mise à jour programmée** |
 | Infra | Hibou · Infra : arrêt d’urgence et reprise, changements à valider, appliqués seuls sur 7 jours (Revenir en arrière), **ce qu’il peut faire seul** |
 | Maintenance | bandeau du chat avec aperçu, notification à l’équipe |
 | Demandes | chaque demande et son compte rendu ; journal des accès, sans aucun contenu d’échange |
@@ -402,6 +402,14 @@ confirmation dans la page.
 de suite). La demande signée attend dans la file de forge ; « Annuler » la retire tant qu’elle n’est pas partie, et retire le
 bandeau. L’hôte ne la lance qu’à son heure, et la refuse si elle a plus de 15 minutes de retard (hôte éteint à l’heure dite) :
 elle ne part jamais en retard sans toi. Une demande déjà exécutée n’est jamais rejouée (l’hôte garde la liste des demandes faites).
+
+**Sauvegarder et remettre forge.** Onglet Serveurs, « Sauvegardes de forge » : « Sauvegarder maintenant », et la liste de celles
+qui existent. Remettre une sauvegarde demande de taper « restaurer » ; Hibou garde d’abord l’état actuel, puis fait la même
+chose que `hibou restaurer` (chapitre 11). La page est coupée pendant l’opération, et son compte rendu y revient ensuite.
+
+**Secrets renouvelés seuls.** Même onglet, « Renouvellement automatique » : jamais (au départ), 30, 90 ou 180 jours. Le
+passage se fait la nuit, vers 5 h 30 ; les clés personnelles ne changent pas, les postes continuent de marcher. Si un
+serveur est injoignable ou si une sauvegarde tourne, c’est reporté d’une nuit. Le résultat arrive dans ntfy.
 
 **Ce qu’il peut faire seul.** Pour chaque action de Hibou · Infra, « Seul » ou « Attendre mon accord ». « Enregistrer les
 règles » envoie une demande signée qui réécrit les règles générales de `autonomie.json` (dépôt `hibou-nuit`, commit au nom
@@ -597,6 +605,17 @@ simples. Pour un schéma, demande plutôt du Mermaid : Stable Diffusion ne sait 
 Avec la génération d’images, l’outil **Créer une icône** fait une icône prête à l’emploi : l’image est détourée, ramenée aux
 couleurs de la charte et rendue en SVG, à télécharger depuis la réponse.
 
+## Dossiers et partage avec ton équipe
+
+Trois dossiers t’attendent dans la barre latérale : **Procédures**, **Dépannage** et **Comptes rendus**. Chacun a sa consigne,
+que Hibou suit dans les conversations que tu y ranges. Renomme-les, réécris la consigne ou supprime-les : ils ne reviennent pas.
+
+Un dossier se partage avec une de tes équipes, jamais plus large. **Tout ce qu’il contient devient lisible par l’équipe**, y
+compris ce que tu y ajoutes ensuite : la fenêtre de partage le rappelle. Les documents joints au dossier restent soumis aux
+droits de chacun. Quand tu quittes une équipe, le partage avec elle est retiré.
+
+Pour changer les dossiers proposés à tous, un administrateur ajoute `dossiers.json` à la racine de `hibou-docs`.
+
 ## Quand il faut attendre
 
 Une carte ne traite qu’une demande à la fois par modèle. Quand d’autres demandes passent avant la tienne, le chat l’annonce ;
@@ -704,6 +723,10 @@ numéros de série.
 Chaque lundi, Hibou regroupe les premières questions posées au chat les 30 derniers jours. Un sujet demandé par **au moins
 trois personnes** apparaît dans le ticket « Questions fréquentes » de `hibou-docs`, avec un titre neutre, la page la plus
 proche si elle existe et un lien « Rédiger avec Hibou ». Le ticket ne contient ni question telle quelle, ni nom, ni date.
+
+Le même ticket, trié par ce qui est à écrire d’abord, dit aussi quels sujets n’ont **aucune page** et lesquels sont restés
+**sans réponse** (Hibou ne savait pas, ou la réponse a été mal notée). Grafana en montre l’évolution. Même règle des trois
+personnes : en dessous, rien n’apparaît.
 
 ### Partage réseau hors ligne
 
@@ -941,6 +964,20 @@ Pour un équipement SSH : crée un compte sans droits d’écriture et pose dess
 Toute commande d’écriture est refusée avant l’envoi ; chaque lecture va au journal d’audit.
 
 ![Rapport du matin : relevé de Hibou, puis analyse et actions proposées](../captures/0.21.0/nuit-rapport.png)
+
+### Parc matériel et vulnérabilités
+
+Chaque nuit, Hibou tire des mêmes lectures le constructeur, le modèle, le numéro de série et la version de chaque équipement
+déclaré, et les écrit dans `PARC.md` du dépôt `hibou-nuit`. Pour un équipement en SSH, `show version` doit être dans ses
+commandes. Dans le chat, cite un numéro de série, un nom, un modèle ou une version : Hibou répond avec la ligne du parc,
+aux seules personnes dont l’équipe lit ce dépôt.
+
+Chaque version est comparée à la base des vulnérabilités du NIST, prise par `hibou telecharger` et embarquée dans le bundle. Le
+rapport du matin annonce une vulnérabilité grave une seule fois, celles déjà exploitées d’abord ; `PARC.md` garde le total.
+
+- « possible » : la version est concernée, pas forcément ta configuration. L’avis du constructeur tranche ;
+- « non vérifié » : modèle ou version absent de la base. Ce n’est pas « aucune vulnérabilité » ;
+- la base a l’âge du bundle (date en tête de `PARC.md`) : pour la rafraîchir, `telecharger` puis `mettre-a-jour forge`.
 
 ### Actions faites seul (palier 2)
 
@@ -1387,6 +1424,8 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
   Caddy en TLS.
 - **Secrets** : chiffrés dans le bundle (`secrets.chiffre`, phrase de passe) ; jamais affichés par le script ; clés
   personnelles dans `/root/hibou-acces.txt` sur forge, à remettre puis effacer.
+- **Renouvellement automatique** : `./hibou renouveler-secrets auto 90` (jours, ou `non`), ou la page d’administration. Clés
+  personnelles gardées.
 - **Un secret a pu être vu** (essai, capture, journal) : `./hibou renouveler-secrets` sur l’hôte de forge. Nouvelles
   clés d’API, nouveaux jetons des comptes de service (anciens révoqués), nouvelles applications de connexion, nouveau
   secret de webhook, partout (forge, doc, dev, copies du bundle des autres nœuds, sauvegarde hors cluster) ; compte rendu
@@ -1441,13 +1480,15 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou bench [--oui]` | hôte de forge | banc d’essai des performances (vitesse, contexte, mémoire, renfort, recherche) |
 | `hibou revenir-modeles <doc\|dev>` | hôte Proxmox | remet les modèles d’avant le dernier changement |
 | `hibou renouveler-secrets` | hôte de forge | nouvelles clés, jetons et secrets de connexion |
+| `hibou renouveler-secrets auto <jours\|non>` | hôte de forge | renouvellement seul, la nuit, sans toucher aux clés personnelles |
+| `hibou sauvegarder` | hôte de forge | sauvegarde de forge tout de suite |
 | `hibou admin-web activer` | hôte de forge | relie la page d’administration à l’hôte |
 | `hibou composants [liste]` | hôte de forge | composants installés, forge mise à jour |
 | `hibou certificats` | forge | contrôle et répare les certificats internes (lancé seul à chaque démarrage) |
 | `hibou miroir` | forge | republie le miroir dans Forgejo |
 | `hibou maintenance [annoncer [message] \| retirer]` | hôte Proxmox ou forge | bannière dans le chat et notification ntfy (annonce d’office pendant `mettre-a-jour`) |
 | `hibou semaine [--afficher]` | forge | résumé de la semaine aux administrateurs (seul le lundi à 8 h) |
-| `hibou nuit [action]` | hôte de forge | Hibou · Infra : activer, ajouter, plage, essai, arreter… |
+| `hibou nuit [action]` | hôte de forge | Hibou · Infra : activer, ajouter, plage, docs, essai, arreter… |
 | `hibou partage exporter\|publier\|etat` | hôte qui partage | bundle partagé aux autres hôtes en NFS |
 | `hibou partager-bundle <dossier>` | hôte Proxmox | bundle copié sur un stockage partagé existant |
 | `hibou disque-paquets <stockage> [Go]` | hôte de forge | paquets et copies de forge sur un second disque |

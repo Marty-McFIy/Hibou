@@ -2146,6 +2146,9 @@ telecharger() {
       || { rm -f "$z.partiel"; erreur "Base de failles OSV $e non téléchargée ou abîmée." "Vérifie l’accès à osv-vulnerabilities.storage.googleapis.com, puis relance."; }
   done
   date -u +%Y-%m-%d > "$SORTIE/extra/osv/date"
+  # 0.34.0 (N540) : vulnérabilités connues du matériel (extrait de la base publique du NIST), comparées ensuite sur place.
+  if e=$(python3 -I "$ICI_HIBOU/amorces/materiel/vulnerabilites.py" "$SORTIE/extra/vulnerabilites"); then fait "Matériel : $e."
+  else note "Base des vulnérabilités du matériel non rafraîchie (nvd.nist.gov injoignable ?) : $([[ -f "$SORTIE/extra/vulnerabilites/nvd.json.gz" ]] && echo "celle du bundle précédent est gardée" || echo "le parc dira « non vérifié »")."; fi
   fait "Bases de failles OSV ($OSV_ECOSYSTEMES) du $(cat "$SORTIE/extra/osv/date")."
   # 0.17.0 (#65) : règles Semgrep et bases Trivy (failles, contrôles de configuration) pour le job « securite » hors ligne.
   semgrep_trivy_bases "$SORTIE/extra"
@@ -3567,7 +3570,9 @@ nuit_installer() {  # bundle
     ( umask 077; printf 'JETON=%s\n' "$j" > "$d/forge.env" )
   fi
   install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" "$b/amorces/nuit/preparer.py" "$b/amorces/nuit/typees.py" \
-    "$b/amorces/nuit/documentation.py" /usr/local/lib/hibou/
+    "$b/amorces/nuit/documentation.py" "$b/amorces/nuit/parc.py" "$b/amorces/materiel/vulnerabilites.py" /usr/local/lib/hibou/
+  install -d -m 755 /srv/hibou/vulnerabilites
+  [[ ! -s "$b/extra/vulnerabilites/nvd.json.gz" ]] || install -m 644 "$b/extra/vulnerabilites/nvd.json.gz" /srv/hibou/vulnerabilites/
   # Palier 3 (0.24.0, #70) : clé à part pour les comptes d’écriture des équipements, servie seulement après validation.
   [[ "${HIBOU_NUIT_PREPARER:-non}" != oui || -s "$d/cle_ssh_ecriture" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit-ecriture@forge.$DOMAINE" -f "$d/cle_ssh_ecriture"
   # N130 : étiquette créée une seule fois (Forgejo accepte les doublons : une de plus à chaque mise à jour).
@@ -3882,6 +3887,7 @@ copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a ch
     [[ "$role" == forge && -d "$b/modeles" ]] && (cd "$b" && find modeles -type f)
     [[ "$role" == forge && -f "$b/securite/INDEX.tsv" ]] && (cd "$b" && find securite -type f)
     [[ "$role" == forge && -d "$b/extra/osv" ]] && (cd "$b" && find extra/osv -type f)   # 0.13.0 : CI de sécurité hors ligne
+    [[ "$role" == forge && -d "$b/extra/vulnerabilites" ]] && (cd "$b" && find extra/vulnerabilites -type f)   # 0.34.0 (N540)
     [[ "$role" == forge && -d "$b/extra/semgrep" ]] && (cd "$b" && find extra/semgrep extra/trivy -type f)   # 0.17.0 (#65)
     [[ "$role" == forge && -d "$b/extra/postes" ]] && (cd "$b" && find extra/postes -type f)   # 0.16.0 : OpenCode des postes
   } > "$liste"
@@ -5647,7 +5653,7 @@ installer_forge() {
     [[ -f "$roue" ]] || continue
     case "$(basename "$roue")" in en_core_web_*) python3 -m zipfile -e "$roue" "$owui_spacy" ;; *) python3 -m zipfile -e "$roue" "$owui_py" ;; esac
   done
-  install -d /srv/hibou/owui-py /srv/hibou/owui-spacy
+  install -d /srv/hibou/owui-py /srv/hibou/owui-spacy /srv/hibou/parc
   rsync -a --delete "$owui_py/" /srv/hibou/owui-py/; rsync -a --delete "$owui_spacy/" /srv/hibou/owui-spacy/; rm -rf "$owui_py" "$owui_spacy"
   printf '/app/hibou-spacy\n' > /srv/hibou/hibou-spacy.pth
   chmod -R a+rX /srv/hibou/owui-spacy; chmod 644 /srv/hibou/hibou-spacy.pth
@@ -6065,6 +6071,7 @@ $(hote_annuaire)
     volumes:
       - open-webui:/app/backend/data
       - /srv/hibou/owui-py:/app/hibou-py:ro
+      - /srv/hibou/parc:/app/hibou-parc:ro   # parc matériel relevé la nuit (0.34.0)
       - /srv/hibou/owui-spacy:/app/hibou-spacy:ro
       - /srv/hibou/modeles:/app/hibou-modeles:ro   # modèles Word et PowerPoint des exports (0.11.0)
       # shortcut: site-packages de l’image Open WebUI 0.13 (Python 3.12). À revérifier à chaque version d’Open WebUI.
@@ -12126,6 +12133,13 @@ amorcer_open_webui() {  # bundle jeton_redac
     || curl -fsS "${h[@]}" "$u/functions/id/lire_zip/update" -d "$fn_z" >/dev/null || return 1
   etat_z=$(curl -fsS "${h[@]}" "$u/functions/id/lire_zip")
   [[ "$(jq -r .is_active <<< "$etat_z")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/lire_zip/toggle" >/dev/null || return 1
+  # Parc matériel (0.34.0, N539) : numéro de série, version ou vulnérabilité demandés dans le chat → lignes relevées la nuit.
+  local fn_p etat_p; fn_p=$(jq -n --rawfile c "$1/amorces/open-webui/parc_materiel.py" \
+    '{id:"parc_materiel",name:"Parc matériel",content:$c,meta:{description:"Joint les lignes du parc matériel quand la question porte sur une série, une version ou une vulnérabilité."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_p" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/parc_materiel/update" -d "$fn_p" >/dev/null || return 1
+  etat_p=$(curl -fsS "${h[@]}" "$u/functions/id/parc_materiel")
+  [[ "$(jq -r .is_active <<< "$etat_p")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/parc_materiel/toggle" >/dev/null || return 1
   # Gabarit joint d’office quand on demande de rédiger un type de document connu (filtre rattaché au seul modèle « Hibou ») :
   # le 9B oubliait une fois sur trois d’appeler l’outil.
   local fn_g etat_g; fn_g=$(jq -n --rawfile c "$1/amorces/open-webui/gabarit_auto.py" \
@@ -12175,7 +12189,7 @@ Selon la demande :
 $(hors_ligne_consigne)"
   jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
     meta:{description:"L’assistant de l’équipe : rédige et publie la documentation, répond avec ses sources, exporte des fichiers.",
-      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["lire_zip","importer_drawio","gabarit_auto"],capabilities:{citations:true},
+      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["lire_zip","importer_drawio","gabarit_auto","parc_materiel"],capabilities:{citations:true},
       suggestion_prompts:null},
     params:{system:$s,temperature:0.3,top_p:0.8,function_calling:"native"},is_active:true}' | modele_owui || return 1
   # Modèle par défaut et premier de la liste (réglage gardé en base : la variable DEFAULT_MODELS ne vaut que pour une base neuve).
@@ -12447,6 +12461,9 @@ PY
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/nuit.py" || erreur "Hibou · Infra : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/agir.py" || erreur "Hibou · Infra (actions) : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/documentation.py" || erreur "Hibou · Infra (documentation) : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/vulnerabilites.py" || erreur "Vulnérabilités du matériel : versions mal comparées."
+  HIBOU_AUTOTEST=1 PYTHONPATH="$ICI_HIBOU/amorces/materiel" python3 "$ICI_HIBOU/amorces/nuit/parc.py" || erreur "Parc matériel : série, modèle ou version mal lus."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/parc_materiel.py" || erreur "Parc matériel (chat) : question mal reconnue."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/typees.py" || erreur "Hibou · Infra (actions typées) : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/preparer.py" || erreur "Hibou · Infra (préparation) : autotest en échec."
   # Page d’administration (0.20.0) : liste fermée, refus de tout ce qui en sort, rien de secret dans la ligne de commande.

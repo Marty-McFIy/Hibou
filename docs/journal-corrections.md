@@ -3132,3 +3132,24 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Test (mêmes simulations) : un routeur Junos et un contrôle d’accès par API (jeton OAuth, certificat interne) : famille et action proposées la première nuit, changement
   préparé la seconde, appliqué, contrôlé, puis annulé avec la valeur d’avant.
 - Reste au banc : la qualité de ce que le vrai modèle écrit à partir d’une vraie documentation, et un équipement réel.
+
+### N539 — Parc matériel relevé la nuit et cherchable dans le chat (0.34.0)
+
+- Constat : retrouver un équipement par son numéro de série ou sa version de micrologiciel demandait de se connecter dessus. La recherche du chat compare le
+  sens, pas les numéros.
+- Diff : `parc.py` tire constructeur, modèle, numéro de série et version des lectures déjà faites (`show version`, ENTITY-MIB en SNMP, réponses d’API) et écrit
+  `PARC.md`. Le filtre `parc_materiel` joint au message les lignes dont le numéro, le nom, la version ou le modèle est cité, à l’identique ; pas d’outil de plus.
+- Garde-fous : seulement les équipes qui lisent `hibou-nuit` dans Forgejo ; une lecture en échec garde la dernière fiche connue, avec sa date.
+- Test (nuit complète, Forgejo et équipements simulés, SSH, SNMP et API ; vraie image Open WebUI, 24/12) : trois équipements relevés ; une personne de l’équipe
+  reçoit la ligne, une autre rien ; un message sans rapport n’est pas touché.
+- Reste au banc : un équipement réel.
+
+### N540 — Vulnérabilités connues du matériel, hors Internet (0.34.0)
+
+- Demande : signaler les vulnérabilités d’un équipement à partir de sa version, sans Internet sur le site.
+- Diff : `vulnerabilites.py`, lancé par `telecharger`, réduit les fichiers annuels du NIST (depuis 2015) aux micrologiciels et systèmes d’équipements : 206 Mo
+  lus, 27 495 vulnérabilités sur 27 773 produits, 2,2 Mo dans le bundle, moins d’une minute. NIST injoignable : base précédente gardée et note, pas d’échec.
+- Limite dite partout : « possible » d’après la version ; la configuration et l’avis du constructeur tranchent. Modèle ou version absent : « non vérifié ».
+  VMware ESXi écarté : la base range ses mises à jour (« update 3x ») hors du numéro de version, la comparaison dirait « rien » à tort.
+- Test (vraie base du 24/12) : IOS 15.2(7)E3 et ArubaOS-CX 10.10.1000 reconnus, déjà exploitées en premier ; deuxième nuit sans répétition ; base absente :
+  « non vérifié » partout et rapport publié.

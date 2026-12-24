@@ -2,6 +2,33 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## 0.34.0 : état au 24/12/2026, branche `developpement-0.34.0`
+
+Partie de `developpement-charte-3`, avec `developpement-0.25.0` fusionnée jusqu’à c00c24b. Les idées restées sans suite, N530 à N540
+(N541 à N559 libres). Code et documentation finis ; **rien n’est encore essayé sur un serveur**. `VERSION_HIBOU` à changer à la publication.
+
+Essayé hors serveur : vraie image Open WebUI 0.13.5 (dossiers, qualité, parc), vrai bac à sable de Hibou · Infra avec Forgejo, modèle et
+équipements simulés, vraie base du NIST, commandes Proxmox simulées, page d’administration dans Chromium.
+
+À faire au banc, dans cet ordre (bundle de cette branche, puis `mettre-a-jour forge`, `diagnostic`, `essai`) :
+
+1. Accueil laissé ouvert plus d’une heure : « Pour toi » toujours rempli (N530).
+2. `telecharger` : ligne « Matériel : … vulnérabilités », base copiée dans `/srv/hibou/vulnerabilites` sur forge (N540).
+3. `mettre-a-jour forge` : retouche du chat posée, trois dossiers créés à la connexion, fenêtre de partage en Nuit et en Brume, équipes
+   venues de Forgejo, partage avec une autre équipe refusé (N536).
+4. PDF réellement scanné dans `hibou-import`, puis dans `materiel/a-ranger/` (N534).
+5. Tableau de qualité dans Grafana et ticket du lundi (N535).
+6. `sauvegarder` depuis la page, un document ajouté, puis restauration depuis la page : document disparu, sauvegarde de sécurité faite (N533).
+7. `renouveler-secrets auto 30` avec une date avancée : doc, dev, forge, connexion unique, agent et postes marchent ; notification reçue (N532).
+8. Hibou · Infra avec le vrai modèle : une vraie documentation dans `materiel`, un équipement hors IOS ; juger la famille et l’action proposées (N537, N538).
+9. Parc sur un équipement réel (SSH et SNMP), puis question dans le chat avec un compte de l’équipe et un autre (N539).
+
+Fusion avec les autres versions, points de contact à relire : `compose` d’Open WebUI (montages, image retouchée), `filterIds` du modèle
+« Hibou », liste des variables de `ecrire_config`, `amorces/admin/` (page et actions), `nuit.py` et `preparer.py`. Les retouches de
+`dossiers_partage.py` visent Open WebUI 0.13.5 : à une autre version, texte introuvable, le partage reste fermé et l’installation le dit.
+Le contrôle anti-fuite lit les valeurs du site dans le secret GitHub `HIBOU_VALEURS_SITE`, à créer par le propriétaire ; sans lui, les règles
+générales s’appliquent seules.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions
@@ -122,6 +149,7 @@ python3 .github/scripts/liens.py                         # liens et images de la
 - **0.28.0** : bureautique (complément Office local et LibreOffice, #79) et navigateur (« Demander à Hibou », #80).
 - **0.29.0** : Hibou sur Linux sans Proxmox (#88). **0.30.0** : démonstration Windows par WSL2 (#89), tout en ligne, une commande
   pour installer, une pour tout désinstaller, une seule carte partagée avec l’affichage.
+- **0.34.0** : idées restées sans suite (N530 à N540), voir plus haut.
 - **1.0.0** : alertes par courriel (#35), analyse des images à la préparation (#36), premier passage guidé (#37), notifications
   personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40).
 - **À étudier** : Skills (#78). **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).

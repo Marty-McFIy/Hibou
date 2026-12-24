@@ -2975,19 +2975,19 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff (`charte/generer-themes.py`) : `::selection` sur la racine seulement, d’où il s’hérite ; icônes reconnues par leur tracé (`path[d^="…"] { d: … }`),
   sans `:has` ; `aplatir` écrit les `:is(…)` finaux en liste. Même correction pour ntfy et la page web d’OpenCode.
 - Test (Open WebUI 0.13.5, faux modèle, réponse de 32 s, même machine) : 97 blocages sans la charte, 219 avant, 93 et 114 après (deux passages). Écrans relus en Nuit et
-  en Brume : chat, administration, alertes, page de l’agent. Au banc : à refaire.
+  en Brume : chat, administration, alertes, page de l’agent. Au banc, même réponse longue : 334 blocages et 28 s avant, 2 à 4 et 0,3 s au plus après (1 à 3 sans la charte).
 
 ### N309 — Forge toujours en Nuit
 
 - Symptôme : la forge s’ouvre en Nuit sur un poste en clair, quand les autres outils suivent le poste.
 - Diff : `FORGEJO__ui__DEFAULT_THEME: hibou-auto`. Un compte déjà créé garde le thème enregistré ; il le change dans Configuration, Apparence.
-- Test : au banc, à faire.
+- Test (banc) : un compte neuf suit bien le poste.
 
 ### N310 — État des services : seuls les yeux visibles en Nuit
 
-- Symptôme : sur une page de statut, l’icône (carré nuit) se confond avec le fond nuit.
+- Symptôme : sur une page de statut et à la création de l’administrateur, l’icône (carré nuit) se confond avec le fond nuit, et reste un carré foncé en Brume.
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
-- Test : page de statut créée puis relue en Nuit et en Brume.
+- Test : les deux pages relues en Nuit et en Brume sur un Uptime Kuma neuf.
 
 ## 1.0.0 (24/12/2026)
 

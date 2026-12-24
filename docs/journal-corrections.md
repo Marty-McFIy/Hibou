@@ -3087,3 +3087,12 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   cœurs), 60 pages au plus. La pull request dit les pages lues ainsi et une fin laissée de côté. Matériel : tout le document est lu, plus 8 pages.
 - Test (vraie image Open WebUI 0.13.5, sans réseau, 24/12) : scan de 2 pages, penché de 0,6° et flouté : tout le texte, accents, adresse et numéro de série
   exacts, 5,5 s avec le chargement (quelques espaces manquent) ; page blanche : refus avec la marche à suivre. Au banc : un vrai scan de bout en bout.
+
+### N535 — Sources manquantes et questions sans réponse (0.34.0)
+
+- Constat : le tableau de qualité ne disait pas ce qui manque à la documentation. En l’étendant, défaut trouvé : Open WebUI 0.13.5 nomme une ligne
+  « <conversation>-<message> » et l’avis ne donne que le message ; les avis « par base citée » et les pages mal notées restaient vides (« sans base »).
+- Diff : `questions.py` lit la première réponse et l’avis de chaque question (« ne sait pas » ou mal notée), écrit les sujets sans page et sans réponse ;
+  quatre panneaux de plus ; ticket trié par ce qui est à écrire d’abord ; jointure de `qualite.py` corrigée.
+- Test (vraie image Open WebUI 0.13.5, 5 comptes, 10 conversations, modèle et Forgejo simulés, 24/12) : sujet de 4 personnes sans réponse montré, sujet de
+  2 personnes absent partout, texte d’une question absent des métriques et du ticket ; avis rattaché à sa base et à sa page.

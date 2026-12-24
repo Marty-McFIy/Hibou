@@ -498,6 +498,8 @@ questions_frequentes_installer() {
 # Un sujet n'est retenu que s'il vient d'au moins PERSONNES personnes différentes. Le ticket « Questions fréquentes »
 # de hibou-docs ne montre ni question brute, ni auteur, ni date : un titre de sujet écrit par le modèle, le nombre de
 # personnes, la page la plus proche s'il y en a une, et un lien pour rédiger la page avec Hibou.
+# 0.34.0 (N535) : sujets sans page et sujets restés sans réponse, aussi dans le tableau « Qualité des réponses ». Même seuil :
+# en dessous de PERSONNES personnes, aucun chiffre.
 import asyncio, base64, datetime, inspect, json, math, os, re, sys, types, urllib.parse
 
 TITRE = "Questions fréquentes"
@@ -505,6 +507,27 @@ CONSIGNE = ("Voici des questions posées par plusieurs personnes à l'assistant 
             "court (au plus 10 mots), neutre, en français, sans nom de personne, de client ni donnée personnelle, sans "
             "guillemets ni ponctuation finale. Réponds par le titre seul.")
 IGNORER = re.compile(r"^(Inventaire vivant|Essai automatique|### Task:|Documente hibou/)", re.I)
+
+# Réponse qui dit ne pas savoir (la consigne de Hibou est de le dire en une phrase, au début).
+SANS_REPONSE = re.compile(
+    r"\b(documentation|documents?|pages?|sources?|extraits?|base)\b[^.?!]{0,80}?\bne\s+(me\s+|te\s+|le\s+)?"
+    r"(contien\w*|mentionn\w*|précis\w*|indiqu\w*|couvr\w*|décri\w*|parl\w*|trait\w*|donn\w*|di[ts]\w*|permet\w*)\s+(pas|rien|aucun)"
+    r"|\bn['’]ai\s+(pas|rien)\s+trouvé|\bne\s+(trouve|dispose|sais)\s+(pas|rien|aucun)"
+    r"|\baucune?\s+(page|document|information|source|procédure|mention|documentation)\b[^.?!]{0,60}?\b(ne\b|n['’])"
+    r"|\b(ne\s+figure|n['’]apparaît|n['’]est)\s+(pas|nulle part)\s+(dans\s+(la|les)\s+(documentation|documents?|pages?|sources?)|documenté)", re.I)
+
+
+def sans_reponse(reponse, note=None):
+    """La réponse dit ne pas savoir, ou la personne l'a jugée mauvaise. Fonction pure."""
+    return bool(note is not None and note < 0 or SANS_REPONSE.search((reponse or "")[:500]))
+
+
+def metriques(sujets, personnes=3):
+    """sujets : [(titre, nb_personnes, page, nb_personnes_sans_réponse)] → lignes Prometheus. Un sujet n'est là que s'il vient
+    d'assez de personnes ; « sans réponse » n'est dit que si assez de personnes l'ont vécu. Fonction pure."""
+    net = lambda t: re.sub(r'["\\\\\n]', " ", t).strip()   # noqa: E731
+    l = [f'hibou_questions_sujet{{sujet="{net(t)}",page="{"oui" if p else "non"}"}} {n}' for t, n, p, _ in sujets if n >= personnes]
+    return l + [f'hibou_questions_sans_reponse{{sujet="{net(t)}",page="{"oui" if p else "non"}"}} {s}' for t, _, p, s in sujets if s >= personnes]
 
 
 def texte_de(contenu):
@@ -549,16 +572,19 @@ def frequents(groupes, personnes=3):
     return sorted(g, key=lambda x: (-len(x["personnes"]), -len(x["indices"])))
 
 
-def corps_ticket(sujets, chat):
-    """sujets : [(titre, nb_personnes, page_proche_ou_vide)] → corps du ticket (sans question brute). Fonction pure."""
+def corps_ticket(sujets, chat, personnes=3):
+    """sujets : [(titre, nb_personnes, page_proche_ou_vide, nb_personnes_sans_réponse)] → corps du ticket (sans question brute). Fonction pure."""
     lignes = []
-    for titre, n, page in sujets:
+    # À écrire en premier : sans page, puis restés sans réponse, puis les plus demandés.
+    for titre, n, page, sans in sorted(sujets, key=lambda s: (bool(s[2]), -(s[3] if s[3] >= personnes else 0), -s[1])):
         q = urllib.parse.quote(f"Rédige une page de documentation sur : {titre}.")
-        lignes.append(f"| {titre} | {n} | {page or '—'} | [Rédiger avec Hibou]({chat}/?models=hibou&q={q}) |")
+        lignes.append(f"| {titre} | {n} | {sans if sans >= personnes else '—'} | {page or 'à écrire'} | [Rédiger avec Hibou]({chat}/?models=hibou&q={q}) |")
     return ("Sujets qui reviennent dans les questions posées au chat, tenus à jour chaque semaine par Hibou. "
             "Les questions elles-mêmes ne sont pas recopiées : ni texte, ni auteur, ni date ; un sujet n'apparaît "
             "que s'il vient de plusieurs personnes. Si une page proche existe, elle est peut-être à compléter ou "
-            "difficile à trouver.\n\n| Sujet | Personnes | Page proche | Rédiger |\n| --- | --- | --- | --- |\n"
+            "difficile à trouver. « Sans réponse » : personnes à qui Hibou a répondu qu'il ne savait pas, ou qui ont mal noté "
+            f"la réponse ; rien n'est dit en dessous de {personnes}.\n\n"
+            "| Sujet | Personnes | Sans réponse | Page proche | Rédiger |\n| --- | --- | --- | --- | --- |\n"
             + "\n".join(lignes) + "\n")
 
 
@@ -599,14 +625,26 @@ def main():
 
     b = sqlite3.connect("file:/app/backend/data/webui.db?mode=ro", uri=True, timeout=30)
     debut = int(datetime.datetime.now().timestamp()) - jours * 86400
-    lignes = [(u, texte_de(c)) for u, c in b.execute(
-        "SELECT user_id, content FROM chat_message WHERE role = 'user' AND parent_id IS NULL AND created_at >= ?", (debut,))]
-    lignes = [(u, t) for u, t in lignes if u and retenue(t)]
-    nb_personnes = len({u for u, _ in lignes})
+    # Première réponse à chaque question et avis donné : (conversation, message) → texte, note. Identifiant d'Open WebUI :
+    # « <conversation>-<message> » pour la ligne, <message> seul dans parent_id et dans les avis.
+    notes, reponses = {}, {}
+    for data, meta in b.execute("SELECT data, meta FROM feedback WHERE type = 'rating' AND created_at >= ?", (debut,)):
+        d, m = (json.loads(x) if isinstance(x, str) else x or {} for x in (data, meta))
+        try:
+            notes[f"{m.get('chat_id')}-{m.get('message_id')}"] = int(d.get("rating"))
+        except (TypeError, ValueError):
+            pass
+    for i, conv, parent, c in b.execute("SELECT id, chat_id, parent_id, content FROM chat_message WHERE role = 'assistant' "
+                                        "AND parent_id IS NOT NULL AND created_at >= ? ORDER BY created_at DESC", (debut,)):
+        reponses[f"{conv}-{parent}"] = (texte_de(c), notes.get(i))
+    lignes = [(u, texte_de(c), sans_reponse(*reponses.get(i, ("", None)))) for i, u, c in b.execute(
+        "SELECT id, user_id, content FROM chat_message WHERE role = 'user' AND parent_id IS NULL AND created_at >= ?", (debut,))]
+    lignes = [l for l in lignes if l[0] and retenue(l[1])]
+    nb_personnes = len({l[0] for l in lignes})
     sujets = []
     if nb_personnes >= personnes:
-        vs = vecteurs([t for _, t in lignes])
-        groupes = frequents(regrouper(list(zip((u for u, _ in lignes), vs)), seuil), personnes)
+        vs = vecteurs([l[1] for l in lignes])
+        groupes = frequents(regrouper(list(zip((l[0] for l in lignes), vs)), seuil), personnes)
         v = Functions.get_function_valves_by_id("documenter_depot")
         v = (asyncio.run(v) if inspect.isawaitable(v) else v) or {}
         if groupes and not v.get("llm_url"):
@@ -636,13 +674,13 @@ def main():
                 j = max(range(len(vp)), key=lambda k: cos(g["centre"], vp[k]))
                 if cos(g["centre"], vp[j]) >= seuil:
                     proche = f"[{pages[j][1]}]({web}/src/branch/main/{pages[j][0]})"
-            sujets.append((titre, len(g["personnes"]), proche))
+            sujets.append((titre, len(g["personnes"]), proche, len({lignes[i][0] for i in g["indices"] if lignes[i][2]})))
     chat = os.environ.get("CHAT_URL", "").rstrip("/")
     if not sec:
         ticket = next((i for i in api("GET", f"/repos/{docs}/issues?state=open&type=issues&limit=50&q={urllib.parse.quote(TITRE)}")
                        if i.get("title") == TITRE), None)
         if sujets:
-            corps = corps_ticket(sujets, chat)
+            corps = corps_ticket(sujets, chat, personnes)
             if ticket:
                 api("PATCH", f"/repos/{docs}/issues/{ticket['number']}", json={"body": corps})
             else:
@@ -650,6 +688,13 @@ def main():
         elif ticket:
             api("POST", f"/repos/{docs}/issues/{ticket['number']}/comments", json={"body": "Plus aucun sujet fréquent cette semaine."})
             api("PATCH", f"/repos/{docs}/issues/{ticket['number']}", json={"state": "closed"})
+    for l in metriques(sujets, personnes):
+        print("PROM " + l)
+    muettes = [l[0] for l in lignes if l[2]]
+    if nb_personnes >= personnes:
+        print(f"PROM hibou_questions_total {len(lignes)}")
+        if len(set(muettes)) >= personnes:
+            print(f"PROM hibou_questions_sans_reponse_total {len(muettes)}")
     print(f"BILAN questions={len(lignes)} personnes={nb_personnes} sujets={len(sujets)} couverts={sum(1 for s in sujets if s[2])}")
 
 
@@ -662,13 +707,13 @@ PYQF
 set -euo pipefail
 r=\$(docker exec -i --env-file /srv/hibou/inventaire.env -e CHAT_URL=https://chat.$DOMAINE -e QUESTIONS_PERSONNES=${HIBOU_QUESTIONS_PERSONNES:-3} \\
   hibou-forge-open-webui-1 python3 - "\$@" < /usr/local/lib/hibou/questions.py 2>&1 | grep -v ' | INFO ') || { echo "\$r"; exit 1; }
-echo "\$r"
+grep -v '^PROM ' <<< "\$r"
 b=\$(grep '^BILAN ' <<< "\$r" | tail -1)
 [ -n "\$b" ] || exit 1
 v() { sed -n "s/.* \$1=\\([0-9]*\\).*/\\1/p" <<< "\$b"; }
 m=/srv/supervision/metriques/questions.prom
-printf 'hibou_questions_timestamp %s\\nhibou_questions_sujets %s\\nhibou_questions_sujets_couverts %s\\n' \\
-  "\$(date +%s)" "\$(v sujets)" "\$(v couverts)" > "\$m.tmp" && mv "\$m.tmp" "\$m"
+{ printf 'hibou_questions_timestamp %s\\nhibou_questions_sujets %s\\nhibou_questions_sujets_couverts %s\\n' \\
+    "\$(date +%s)" "\$(v sujets)" "\$(v couverts)"; sed -n 's/^PROM //p' <<< "\$r"; } > "\$m.tmp" && mv "\$m.tmp" "\$m"
 SH
   chmod 755 /usr/local/bin/hibou-questions
   cat > /etc/systemd/system/hibou-questions.service <<'U'
@@ -6845,7 +6890,9 @@ for periode, jours in (("7j", 7), ("30j", 30)) if c else ():
         raisons[(m, sens, raison)] = raisons.get((m, sens, raison), 0) + 1
         # 0.20.0 (#23) : par base de connaissances citée, et pages citées dans les 👎 (noms de fichiers, jamais de question).
         try:
-            ligne = c.execute("SELECT sources FROM chat_message WHERE id = ?", (meta.get("message_id") or "",)).fetchone()
+            # Open WebUI nomme la ligne « <conversation>-<message> » ; l’avis ne donne que les deux morceaux (N535).
+            msg = meta.get("message_id") or ""
+            ligne = c.execute("SELECT sources FROM chat_message WHERE id IN (?, ?)", (msg, f"{meta.get('chat_id')}-{msg}")).fetchone()
             srcs = json.loads((ligne or ["[]"])[0] or "[]") or []   # N125 : « null » en base (réponse sans source)
         except (sqlite3.Error, ValueError, TypeError):
             srcs = []
@@ -6980,7 +7027,27 @@ tableau_qualite() {
          renameByName: {page: "Page", Value: "Avis négatifs"}}}]},
       {type: "timeseries", title: "Part d’avis positifs sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 18, w: 24, h: 9},
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"7j\",note=\"bon\"}) / sum by (modele) (hibou_avis{periode=\"7j\"})", legendFormat: "{{modele}}", refId: "A"}],
-       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}}
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}},
+      {type: "table", title: "Sources manquantes : sujets demandés sans page (30 jours)", datasource: $ds, gridPos: {x: 0, y: 36, w: 12, h: 9},
+       description: "Sujets venus d’au moins 3 personnes, relevés chaque lundi. Ni question, ni auteur. Pour écrire la page : ticket « Questions fréquentes » de hibou-docs.",
+       targets: [{expr: "sort_desc(hibou_questions_sujet{page=\"non\"})", format: "table", instant: true, refId: "A"}],
+       transformations: [{id: "organize", options: {excludeByName: {Time: true, __name__: true, instance: true, job: true, page: true},
+         renameByName: {sujet: "Sujet", Value: "Personnes"}}}]},
+      {type: "table", title: "Questions restées sans réponse (30 jours)", datasource: $ds, gridPos: {x: 12, y: 36, w: 12, h: 9},
+       description: "Hibou a répondu qu’il ne savait pas, ou la réponse a été mal notée, pour au moins 3 personnes. Page « oui » : elle existe, à compléter.",
+       targets: [{expr: "sort_desc(hibou_questions_sans_reponse)", format: "table", instant: true, refId: "A"}],
+       transformations: [{id: "organize", options: {excludeByName: {Time: true, __name__: true, instance: true, job: true},
+         renameByName: {sujet: "Sujet", page: "Page existante", Value: "Personnes"}}}]},
+      {type: "stat", title: "Part des questions sans réponse (30 jours)", datasource: $ds, gridPos: {x: 0, y: 45, w: 12, h: 5},
+       targets: [{expr: "hibou_questions_sans_reponse_total / hibou_questions_total", refId: "A", instant: true}],
+       options: {reduceOptions: {calcs: ["lastNotNull"]}, colorMode: "value", graphMode: "none"},
+       fieldConfig: {defaults: {unit: "percentunit", noValue: "moins de 3 personnes", thresholds: {mode: "absolute",
+         steps: [{color: "@succes", value: null}, {color: "@texte-doux", value: 0.15}, {color: "@danger", value: 0.3}]}, color: {mode: "thresholds"}}}},
+      {type: "stat", title: "Sujets fréquents qui ont une page", datasource: $ds, gridPos: {x: 12, y: 45, w: 12, h: 5},
+       targets: [{expr: "hibou_questions_sujets_couverts / (hibou_questions_sujets > 0)", refId: "A", instant: true}],
+       options: {reduceOptions: {calcs: ["lastNotNull"]}, colorMode: "value", graphMode: "none"},
+       fieldConfig: {defaults: {unit: "percentunit", noValue: "aucun sujet", thresholds: {mode: "absolute",
+         steps: [{color: "@danger", value: null}, {color: "@texte-doux", value: 0.5}, {color: "@succes", value: 0.8}]}, color: {mode: "thresholds"}}}}
     ]) | to_entries | map(.value + {id: (.key + 1)})
   }'
 }
@@ -12218,7 +12285,7 @@ PY
     && grep -q 'raison="other"} 1' "$tq/q.prom" && grep -qx 'hibou_reponses{periode="7j",modele="hibou"} 10' "$tq/q.prom" && ! grep -q secret "$tq/q.prom" \
     || erreur "Qualité des réponses : relevé inattendu ($(tr '\n' ' ' < "$tq/q.prom"))."
   rm -rf "$tq"
-  tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 7' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
+  tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 11' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
   # Usage par équipe (0.15.0) : équipe de 3 publiée, équipe de 2 regroupée puis masquée, compte de service ignoré, aucun nom.
   local tu; tu=$(mktemp -d)
   python3 - "$tu" <<'PY'
@@ -12542,8 +12609,18 @@ g = q.regrouper(el, 0.9)
 assert len(g) == 2 and sorted(len(x["personnes"]) for x in g) == [2, 3], g
 f = q.frequents(g, 3)
 assert len(f) == 1 and f[0]["personnes"] == {"a", "b", "c"}
-c = q.corps_ticket([("Redémarrer ntfy", 3, "")], "https://chat.x")
-assert "| Redémarrer ntfy | 3 | — | [Rédiger avec Hibou](https://chat.x/?models=hibou&q=R%C3%A9dige" in c, c
+c = q.corps_ticket([("Couvert", 9, "[P](u)", 4), ("Redémarrer ntfy", 3, "", 2)], "https://chat.x")
+assert "| Redémarrer ntfy | 3 | — | à écrire | [Rédiger avec Hibou](https://chat.x/?models=hibou&q=R%C3%A9dige" in c, c
+assert "| Couvert | 9 | 4 | [P](u) |" in c and c.index("Redémarrer") < c.index("Couvert"), c
+for t in ("La documentation ne contient pas cette information. Veux-tu rédiger la page ?", "Je n’ai rien trouvé à ce sujet.",
+          "Aucune page de la documentation n’explique ce réglage.", "Les documents fournis ne précisent pas la durée.", "Ce n’est pas documenté."):
+    assert q.sans_reponse(t), t
+for t in ("Lance `systemctl restart ntfy`. Source : Procédure ntfy.", "Le service ne contient pas de base : rien à sauvegarder.",
+          "Aucune coupure : le redémarrage dure 2 s.", "", None):
+    assert not q.sans_reponse(t), t
+assert q.sans_reponse("Voilà.", -1) and not q.sans_reponse("Voilà.", 1)
+m = q.metriques([('A "b"', 5, "", 3), ("C", 3, "p", 2), ("D", 2, "", 2)])
+assert m == ['hibou_questions_sujet{sujet="A  b",page="non"} 5', 'hibou_questions_sujet{sujet="C",page="oui"} 3', 'hibou_questions_sans_reponse{sujet="A  b",page="non"} 3'], m
 print("questions : autotest réussi")
 PY
   rm -f "$tqf"

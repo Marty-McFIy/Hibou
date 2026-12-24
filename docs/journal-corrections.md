@@ -2660,7 +2660,9 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : `IMAGES[open-webui]` vaut `…/open-webui:main` et `IMAGES[llama-swap]` `…:cuda` ; un bundle neuf (ou « Tout actualiser », ou l’installation en ligne) figeait l’empreinte du moment, donc une version que personne n’avait essayée.
 - Cause : l’empreinte n’était figée qu’au premier bundle de chaque machine (versions.lock), pas dans le script.
 - Correction : tableau `EMPREINTES` dans le script : ces deux images sont toujours prises par l’empreinte essayée (Open WebUI 0.13.5), même quand on actualise ; autotest de la forme et de la correspondance avec `IMAGES`. Les autres images suivent une étiquette de version (ou majeure : caddy 2, forgejo 17, runner 13, uptime-kuma 2), figée par versions.lock.
-- Preuve : empreintes relevées dans le bundle du banc (`images/digests.txt`) ; l’image en service au banc annonce 0.13.5. `hibou en-ligne` lance le même `telecharger` dans sa VM de préparation, donc les mêmes empreintes.
+- Premier essai faux : les empreintes relevées dans le bundle du banc étaient les identifiants locaux des images chargées, pas des empreintes du registre ; celle de llama-swap répondait 404, donc un bundle neuf aurait échoué.
+- Correction finale : étiquettes de version dans `IMAGES` (Open WebUI `v0.13.5`, llama-swap `v282-cuda-b13235`, mêmes versions que celles du banc : llama-swap v282, llama.cpp b13235) et leurs empreintes de manifeste dans `EMPREINTES` ; `telecharger` s’arrête avec un message clair si une image manque au registre ; contrôle de CI `images.py` (requête HEAD au registre, sans téléchargement) pour chaque image de `IMAGES` et `EMPREINTES`.
+- Preuve : `images.py` : 15 images présentes. `hibou en-ligne` lance le même `telecharger` dans sa VM de préparation, donc les mêmes empreintes. Essai court des deux images téléchargées depuis le registre : ci-dessous.
 
 ### N157 — Mise à jour programmée : le bandeau annonçait l’heure en UTC
 

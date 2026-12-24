@@ -18,6 +18,8 @@ jobs:
           shellcheck -S error hibou amorces/seul/seul.sh
       - name: Liens et images de la documentation
         run: python3 .github/scripts/liens.py
+      - name: Images encore présentes au registre (sans téléchargement)
+        run: python3 .github/scripts/images.py hibou
       - name: Python des amorces et du miroir
         run: python3 -m py_compile hibou-miroir.py $(find amorces -name '*.py')
       - name: JSON des amorces

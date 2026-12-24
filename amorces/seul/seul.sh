@@ -407,6 +407,7 @@ seul_poser() {  # dans /opt/hibou : télécharge, installe forge puis le serveur
   etape "Certificat dans le système et les navigateurs"
   seul_navigateurs poser
   echo "$VERSION_HIBOU" > "$SEUL_ETAT/version"
+  rm -rf /var/lib/hibou/hibou-[0-9]*/   # archives dépliées par installer.sh : tout est dans /opt/hibou
   # shellcheck disable=SC1091
   source "$SEUL_DOSSIER/config.env"; secrets "$SEUL_DOSSIER"
   printf '\n'; fait "Hibou est prêt : https://$DOMAINE"

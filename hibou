@@ -2161,7 +2161,10 @@ telecharger() {
     verrou_ecrire owui-py "$(cd "$SORTIE/owui-py" && ls *.whl | sed 's/-py.*//;s/-cp.*//' | tr '\n' ',' | sed 's/,$//')"
   fi
   note "opencode (construite localement)"
-  actualiser opencode && verrou_ecrire opencode "$(docker run --rm node:22-bookworm-slim npm view opencode-ai version 2>/dev/null)"
+  # OpenCode 2 (paquet @opencode/cli) : un verrou resté en 1.x désigne l’ancien paquet, arrêté. Une version 3 attendra d’être essayée.
+  if actualiser opencode || [[ "$(verrou_lire opencode)" == 1.* ]]; then
+    verrou_ecrire opencode "$(docker run --rm node:22-bookworm-slim npm view '@opencode/cli@2' version --json 2>/dev/null | jq -r 'if type == "array" then .[-1] else . end')"
+  fi
   local OPENCODE_VERSION; OPENCODE_VERSION=$(verrou_lire opencode)
   [[ -n "$OPENCODE_VERSION" ]] || erreur "Version d’OpenCode introuvable sur npm." "Vérifie l’accès à registry.npmjs.org."
   CTX="$(mktemp -d)"
@@ -2220,9 +2223,8 @@ ENV GRADLE_OPTS="-Dorg.gradle.daemon=false" CARGO_NET_OFFLINE=false
 RUN curl -fsSL -o /tmp/ms.deb https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb && dpkg -i /tmp/ms.deb && rm -f /tmp/ms.deb \\
     && apt-get update && apt-get install -y --no-install-recommends dotnet-sdk-8.0 && rm -rf /var/lib/apt/lists/*
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
-RUN npm install -g opencode-ai@${OPENCODE_VERSION}
-# shortcut: OpenCode installe ses fournisseurs à la volée ; on précharge celui qu’on utilise. Vérifier au premier test hors ligne.
-RUN mkdir -p /home/node/.cache/opencode && cd /home/node/.cache/opencode && npm install @ai-sdk/openai-compatible && chown -R node:node /home/node/.cache
+# Son connecteur OpenAI est dans le programme : rien à précharger pour tourner sans Internet.
+RUN npm install -g @opencode/cli@${OPENCODE_VERSION}
 COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets gitleaks osv-scanner trivy hibou-fiche /usr/local/bin/
 COPY ${sgw} /tmp/
 RUN python3 -m venv /opt/semgrep && /opt/semgrep/bin/pip install -q --no-cache-dir /tmp/${sgw} && rm -f /tmp/${sgw} && ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep
@@ -2456,17 +2458,17 @@ if __name__ == "__main__":
 PYF
   chmod 755 "$CTX/forgejo-nouveau-depot" "$CTX/forgejo-pr" "$CTX/forgejo-tickets" "$CTX/hibou-fiche"
   construire opencode; rm -rf "$CTX"
-  # 0.16.0 : OpenCode pour les postes (Windows, Linux) avec son connecteur, servi par la page d’accueil ; aucun secret dedans.
+  # 0.16.0 : OpenCode pour les postes (Windows, Linux), servi par la page d’accueil ; aucun secret dedans.
   local kp="$SORTIE/extra/postes" os
   if [[ "$(cat "$kp/version" 2>/dev/null)" != "$OPENCODE_VERSION" ]]; then
     CTX="$(mktemp -d)"; chmod 777 "$CTX"
     docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$CTX:/k" -w /k node:22-bookworm-slim sh -c \
-      "npm pack -q opencode-windows-x64@$OPENCODE_VERSION opencode-linux-x64@$OPENCODE_VERSION >/dev/null && mkdir cache && cd cache && npm install -q --no-audit --no-fund @ai-sdk/openai-compatible >/dev/null" \
+      "npm pack -q @opencode/cli-windows-x64@$OPENCODE_VERSION @opencode/cli-linux-x64@$OPENCODE_VERSION >/dev/null" \
       || erreur "OpenCode pour les postes non téléchargé." "Vérifie l’accès à registry.npmjs.org, puis relance."
-    for os in windows linux; do install -d "$CTX/$os"; tar xzf "$CTX"/opencode-$os-x64-*.tgz -C "$CTX/$os" --strip-components=2 package/bin; cp -a "$CTX/cache" "$CTX/$os/"; done
+    for os in windows linux; do install -d "$CTX/$os"; tar xzf "$CTX"/opencode-cli-$os-x64-*.tgz -C "$CTX/$os" --strip-components=2 package/bin; done
     rm -rf "$kp"; install -d "$kp"
-    (cd "$CTX/windows" && python3 -m zipfile -c "$kp/opencode-windows-x64.zip" opencode.exe cache)
-    tar czf "$kp/opencode-linux-x64.tar.gz" -C "$CTX/linux" opencode cache
+    (cd "$CTX/windows" && python3 -m zipfile -c "$kp/opencode-windows-x64.zip" opencode.exe)
+    tar czf "$kp/opencode-linux-x64.tar.gz" -C "$CTX/linux" opencode
     echo "$OPENCODE_VERSION" > "$kp/version"; rm -rf "$CTX"
   fi
   # 0.18.0 (#52) : Continue pour VS Code (Windows, Linux) et JetBrains, branché sur Hibou · Code par le dépôt poste-opencode.
@@ -5863,40 +5865,34 @@ code.$DOMAINE {
 		request_header -X-Auth-Request-Email   # seul oauth2-proxy le fournit, jamais le navigateur
 		@haut {
 			path /
+			not query session=*
 			header Sec-Fetch-Dest document
 		}
-		redir @haut $(portail_url)#code 302   # 0.24.0 : hors du portail → portail (bandeau)
+		redir @haut $(portail_url)#code 302   # 0.24.0 : hors du portail → portail (bandeau) ; sauf l’adresse d’une session
 		import sso hibou:dev,hibou:owners
-		# OpenCode web n’accepte que ses propres thèmes : le fichier de son thème « ayu » est remplacé par celui de la charte.
-		# shortcut: chemin relevé dans la 1.19.6 ; s’il change, « ayu » d’origine s’affiche (fond nuit à un point près), à revoir alors.
-		@theme path_regexp ^/assets/ayu-........\.js\$
-		handle @theme {
+		# Thème de la charte, à la place de la liste d’OpenCode ; au premier passage il est choisi, sauf choix de la personne.
+		# shortcut: adresses et réglage relevés dans la 2.6.7 ; s’ils changent, les couleurs d’OpenCode reviennent, rien d’autre.
+		handle /themes.json {
 			root * /srv/charte
-			rewrite * /opencode-web.js
+			rewrite * /opencode-web.json
 			header Cache-Control no-cache
 			file_server
 		}
-		import outils
-		# Charte : la feuille d’OpenCode, puis la nôtre (polices, icônes, logo).
-		@feuille {
-			path_regexp ^/assets/index-[A-Za-z0-9_-]+\.css\$
+		@demarrage {
+			path /boot.js
 			not query origine=1
 		}
-		handle @feuille {
-			header Content-Type text/css
+		handle @demarrage {
+			header Content-Type text/javascript
 			header Cache-Control no-cache
-			respond * "@import url('{path}?origine=1'); @import url('/hibou-charte/opencode-web.css');"
+			respond "try{const c='opencode.global.dat:rune.settings',r=JSON.parse(localStorage[c]||'{}');if(!r.theme){r.theme='hibou';localStorage[c]=JSON.stringify(r)}}catch(e){}await import('/boot.js?origine=1')"
 		}
+		import outils
 		# 0.25.0 : « piloter le poste » : liste des postes, et tout le site vers l'OpenCode du poste choisi (témoin), par le
 		# service hibou-remote de l'hôte, qui vérifie que le poste est à la personne connectée.
-		@poste expression "path('/hibou-poste', '/hibou-poste/*') || {http.request.cookie.hibou-poste} != ''"
+		@poste expression "path('/hibou-poste', '/hibou-poste/*') || header_regexp('Cookie', '(^|; ?)hibou-poste=[0-9]')"   # pas « != '' » : vrai aussi sans témoin
 		reverse_proxy @poste host.docker.internal:8092 {
 			flush_interval -1
-		}
-		# Premier passage : ce thème, sauf choix de la personne ; puis le dossier /workspace/workspace, ouvert par défaut (0.24.0).
-		handle / {
-			header Content-Type "text/html; charset=utf-8"
-			respond "<!doctype html><script>try{localStorage['opencode-theme-id']||(localStorage['opencode-theme-id']='ayu')}catch(e){}location.replace('/L3dvcmtzcGFjZS93b3Jrc3BhY2U/session')</script>"
 		}
 $(routes_opencode)
 		import /etc/caddy/comptes/*.caddy
@@ -6110,7 +6106,7 @@ EOF
   retirer_blocs /srv/forgejo/compose.yaml compose $(absents services)
   # shellcheck disable=SC2046
   retirer_blocs /srv/forgejo/Caddyfile caddy $(absents sites)
-  chmod 600 /srv/forgejo/compose.yaml
+  chmod 600 /srv/forgejo/compose.yaml /srv/forgejo/Caddyfile   # mots de passe des instances OpenCode dans les deux
   [[ -f /srv/hibou/ca-bundle.crt ]] || cp /etc/ssl/certs/ca-certificates.crt /srv/hibou/ca-bundle.crt
   supervision
   minuterie evaluation hibou-eval supervision_evaluation
@@ -6592,7 +6588,7 @@ page_erreur() {  # charte.css (polices, jetons, composants) pour les pages maiso
     grep -v '^@font-face' "$c/commun/hibou-jetons.css"
     cat "$c/components/bundle.css"
   } > /srv/hibou/charte/caddy/charte.css
-  cp "$c/opencode/page-web.js" /srv/hibou/charte/caddy/opencode-web.js   # thème de l’agent de code dans le navigateur
+  cp "$c/opencode/page-web.json" /srv/hibou/charte/caddy/opencode-web.json   # thème de l’agent de code dans le navigateur
   install -d /srv/hibou/charte/caddy/outils   # feuilles de ntfy et d’Uptime Kuma, avec polices et logos
   cp -r "$c"/outils/* "$c/commun/fonts" "$c"/commun/logos/*.svg "$c/open-webui/static/favicon.png" "$c/open-webui/static/apple-touch-icon.png" /srv/hibou/charte/caddy/outils/
   symbole_charte endormi > /srv/hibou/charte/caddy/symbole-endormi.svg; symbole_charte erreur > /srv/hibou/charte/caddy/symbole-erreur.svg
@@ -7678,46 +7674,52 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     vision=false; [[ "$motifs" == *mmproj* ]] && vision=true
     # Sans limite déclarée, OpenCode suppose un contexte inconnu et compacte trop tard ou trop tôt.
     # Sortie réservée : un quart du contexte au plus. Égale au contexte, OpenCode croit la fenêtre pleine et compacte à chaque tour.
+    # Réflexion : le modèle en décide seul ; sans « effort: [] », OpenCode propose trois niveaux que le serveur dev ne connaît pas.
     # Nom affiché dans OpenCode : celui du chat (« Hibou · Code »), l’alias technique seulement pour un second modèle.
     modeles=$(jq -c --arg a "$alias" --arg p "$PRINCIPAL" --argjson c "$ctx" --argjson o $(( ctx >= 131072 ? 32768 : ctx / 4 )) --argjson v "$vision" \
-      '. + {($a): {name: (if $a == $p then "Hibou · Code" else "Hibou · Code · " + $a end), tool_call: true, attachment: $v, modalities: {input: (["text"] + (if $v then ["image"] else [] end)), output: ["text"]},
+      '. + {($a): {name: (if $a == $p then "Hibou · Code" else "Hibou · Code · " + $a end), capabilities: {tools: true, reasoning: {supported: true, effort: []}, input: (["text"] + (if $v then ["image"] else [] end)), output: ["text"]},
                    limit: {context: $c, output: $o}}}' <<< "$modeles")
   done
   # Refus immédiats : sans Internet ni droits root, ces commandes ne mènent nulle part et un petit modèle y perd des dizaines de tours.
-  jq -n --arg p "$PRINCIPAL" --arg u "http://$HIBOU_IP_DEV:8080/v1" --arg k "$HIBOU_CLE_OPENCODE" --argjson m "$modeles" '{
-    "$schema": "https://opencode.ai/config.json", theme: "hibou", autoupdate: false, share: "disabled",
+  # Dans les règles, la dernière qui convient l’emporte : les refus restent à la fin.
+  jq -n --arg p "$PRINCIPAL" --arg u "http://$HIBOU_IP_DEV:8080/v1" --arg k "$HIBOU_CLE_OPENCODE" --argjson m "$modeles" '
+  def regles($action; $effet; $motifs): $motifs | map({action: $action, resource: ., effect: $effet});
+  regles("shell"; "deny"; ["git push*main*", "sudo*", "apt*", "su *", "*--index-url*", "*--break-system-packages*",
+      "*echo*TOKEN*", "*printenv*", "env", "*/proc/*/environ*", "*rm -*r* .git", "*rm -*r* .git *", "*rm -*r* .git/*", "*rm -*r* */.git*"]) as $refus |
+  {
+    "$schema": "https://opencode.ai/config.json", update: "disable", share: "disabled",
     # Seul le serveur dev : sans cela, OpenCode propose aussi « OpenCode Zen » (modèles hébergés sur opencode.ai), injoignable ici
     # et qui enverrait le code à un tiers si un accès Internet existait.
-    enabled_providers: ["hibou"],
+    policies: [{action: "provider.use", resource: "*", effect: "deny"}, {action: "provider.use", resource: "hibou", effect: "allow"}],
     model: ("hibou/" + $p),
-    # 0.22.0 : titres et résumés de session sur le même modèle : sinon OpenCode peut en prendre un autre et le serveur dev
-    # recharge 30 à 40 Go à chaque fois (deux modèles principaux, un seul chargé).
-    small_model: ("hibou/" + $p),
-    provider: {hibou: {npm: "@ai-sdk/openai-compatible", name: "Hibou", options: {baseURL: $u, apiKey: $k}, models: $m}},
-    permission: {edit: "allow", bash: {"*": "ask", "git status*": "allow", "git diff*": "allow", "git log*": "allow",
-      "ls*": "allow", "cat*": "allow", "grep*": "allow", "rg*": "allow",
-      # Travail courant sans question (N69, choix du propriétaire) ; le reste demande, les refus ci-dessous passent après.
-      "head*": "allow", "tail*": "allow", "wc*": "allow", "find*": "allow", "mkdir*": "allow", "touch*": "allow",
-      "git add*": "allow", "git commit*": "allow", "git checkout*": "allow", "git switch*": "allow", "git branch*": "allow",
-      "git stash*": "allow", "git fetch*": "allow", "git pull*": "allow", "git show*": "allow",
-      "python*": "allow", "pytest*": "allow", "node*": "allow", "npm test*": "allow", "npm run*": "allow", "make*": "allow",
-      "forgejo-pr*": "allow", "forgejo-tickets*": "allow", "forgejo-nouveau-depot*": "allow",
-      "git push*main*": "deny", "sudo*": "deny",
-      "apt*": "deny", "su *": "deny", "*--index-url*": "deny", "*--break-system-packages*": "deny",
-      "*echo*TOKEN*": "deny", "*printenv*": "deny", "env": "deny", "*/proc/*/environ*": "deny",
-      "*rm -*r* .git": "deny", "*rm -*r* .git *": "deny", "*rm -*r* .git/*": "deny", "*rm -*r* */.git*": "deny"}}
-  }
-  # #84 : mode « auto » (touche Tab, dans le terminal comme dans la page web) : plus aucune question, sauf les refus
-  # ci-dessus, toujours appliqués. Fiable, contrairement à l’acceptation automatique de la page web (par dossier, grisée
-  # tant qu’aucun dossier n’est ouvert) ; le terminal, lui, n’en a pas.
-  | .agent = {auto: {mode: "primary", description: "Hibou · Code sans questions : modifie et lance les commandes seul (les refus de sécurité restent).",
-      permission: {edit: "allow", bash: ({"*": "allow"} + (.permission.bash | with_entries(select(.value == "deny"))))}}}' > /srv/hibou/opencode.json
+    providers: {hibou: {package: "@opencode/ai/providers/openai-compatible", name: "Hibou", settings: {baseURL: $u, apiKey: $k}, models: $m}},
+    # Par défaut OpenCode permet tout ; modifier un fichier du projet reste permis, sauf à l’agent « plan », qui ne fait que lire.
+    permissions: (regles("external_directory"; "ask"; ["*"])
+      # Recherche sur le web : chez un tiers, même depuis un poste relié à Internet. Les autres : lancer des sessions ou des tâches
+      # planifiées depuis l’agent, ce qui contournerait les questions ; retirés du même coup de chaque message envoyé au modèle.
+      + (["websearch", "execute", "automation_*", "opencode_*"] | map({action: ., resource: "*", effect: "deny"}))
+      + regles("shell"; "ask"; ["*"])
+      + regles("shell"; "allow"; ["git status*", "git diff*", "git log*", "ls*", "cat*", "grep*", "rg*",
+      # Travail courant sans question (N69, choix du propriétaire) ; le reste demande, les refus passent après.
+      "head*", "tail*", "wc*", "find*", "mkdir*", "touch*",
+      "git add*", "git commit*", "git checkout*", "git switch*", "git branch*", "git stash*", "git fetch*", "git pull*", "git show*",
+      "python*", "pytest*", "node*", "npm test*", "npm run*", "make*",
+      "forgejo-pr*", "forgejo-tickets*", "forgejo-nouveau-depot*"]) + $refus),
+    agents: {
+      # 0.22.0 : titres de session sur le même modèle : sinon OpenCode peut en prendre un autre et le serveur dev
+      # recharge 30 à 40 Go à chaque fois (deux modèles principaux, un seul chargé).
+      title: {model: ("hibou/" + $p)},
+      # #84 : mode « auto » (touche Tab, dans le terminal comme dans la page web) : plus aucune question pour les commandes et
+      # les fichiers du projet, sauf les refus ci-dessus, toujours appliqués.
+      auto: {mode: "primary", description: "Hibou · Code sans questions : modifie et lance les commandes seul (les refus de sécurité restent).",
+        permissions: (regles("shell"; "allow"; ["*"]) + $refus)}}
+  }' > /srv/hibou/opencode.json
   chmod 644 /srv/hibou/opencode.json
   # Une instance par personne de l’équipe dev : son espace, ses sessions, sa clé (donc son rang dans la file du serveur dev).
   local nom mail k
   install -d /srv/hibou/opencode
   while read -r nom mail k; do
-    jq --arg k "$k" '.provider.hibou.options.apiKey = $k' /srv/hibou/opencode.json > "/srv/hibou/opencode/$nom.json"
+    jq --arg k "$k" '.providers.hibou.settings.apiKey = $k' /srv/hibou/opencode.json > "/srv/hibou/opencode/$nom.json"
     chmod 644 "/srv/hibou/opencode/$nom.json"
     install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
   [[ -e "/srv/workspace/$nom/workspace" ]] || { git init -q -b main "/srv/workspace/$nom/workspace" && printf '# workspace\n\nTon dossier de travail par défaut dans OpenCode (page web). Clone tes dépôts à côté, dans /workspace.\n' > "/srv/workspace/$nom/workspace/README.md" && git -C "/srv/workspace/$nom/workspace" add README.md && git -C "/srv/workspace/$nom/workspace" -c user.name=Hibou -c user.email=hibou@localhost commit -qm "Dossier workspace" && chown -R 1000:1000 "/srv/workspace/$nom/workspace"; }   # 0.24.0 : ouvert par défaut dans code.
@@ -7829,7 +7831,8 @@ comptes_forgejo_sync() {
   [[ -f /srv/hibou/caddy-comptes/vide.caddy ]] || echo "# routes des comptes créés dans Forgejo (hibou-comptes-forgejo)" > /srv/hibou/caddy-comptes/vide.caddy
   [[ -f /srv/forgejo/compose.comptes.yaml ]] || echo "services: {}" > /srv/forgejo/compose.comptes.yaml
   local u nom; for u in "${HIBOU_UTILISATEURS[@]}"; do echo "${u%%|*}"; done > /srv/hibou/utilisateurs-bundle.txt
-  service_opencode_un @NOM@ @COURRIEL@ > /srv/hibou/opencode-service.tpl
+  service_opencode_un @NOM@ @COURRIEL@ @MDP@ > /srv/hibou/opencode-service.tpl
+  mdp_opencode x >/dev/null   # crée le secret, même sans personne dans la liste du bundle
   echo "$ADMIN" >> /srv/hibou/utilisateurs-bundle.txt   # jamais sorti d’une équipe par l’annuaire
   if deploie dev || annuaire_actif; then
     # Annuaire : la minuterie ajoute et retire des membres des équipes doc et dev (écriture sur l’organisation).
@@ -7869,6 +7872,7 @@ if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
   done
 fi
 [[ "${OPENCODE:-1}" == 1 ]] || exit 0
+[[ -s /srv/hibou/secrets/opencode ]] || { echo "Secret des instances OpenCode absent : relance « hibou mettre-a-jour forge »."; exit 1; }
 equipe=$(api "/orgs/hibou/teams/search?q=dev" | jq -r '.data[] | select(.name == "dev") | .id')
 membres=$(api "/teams/$equipe/members?limit=500" | jq -r --arg c "$connus" '($c | split("\n")) as $k | .[]
   | select((.login | test("^(essai-|hibou-)") | not) and (.is_admin | not) and ([.login] | inside($k) | not)) | "\(.login) \(.email)"')
@@ -7879,8 +7883,10 @@ while read -r nom mail; do
   install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
   [[ -e "/srv/workspace/$nom/workspace" ]] || { git init -q -b main "/srv/workspace/$nom/workspace" && printf '# workspace\n\nTon dossier de travail par défaut dans OpenCode (page web). Clone tes dépôts à côté, dans /workspace.\n' > "/srv/workspace/$nom/workspace/README.md" && git -C "/srv/workspace/$nom/workspace" add README.md && git -C "/srv/workspace/$nom/workspace" -c user.name=Hibou -c user.email=hibou@localhost commit -qm "Dossier workspace" && chown -R 1000:1000 "/srv/workspace/$nom/workspace"; }   # 0.24.0 : ouvert par défaut dans code.
   install -m 644 /srv/hibou/opencode.json "/srv/hibou/opencode/$nom.json"
-  sed -e "s/@NOM@/$nom/g" -e "s/@COURRIEL@/$mail/g" /srv/hibou/opencode-service.tpl >> "$compose"
-  printf '@%s header X-Auth-Request-Email %s\nreverse_proxy @%s opencode-%s:4096\n' "$nom" "$mail" "$nom" "$nom" >> "$routes"
+  mdp=$(printf '%s:%s' "$(cat /srv/hibou/secrets/opencode)" "$nom" | sha256sum | cut -c1-48)   # comme mdp_opencode
+  sed -e "s/@NOM@/$nom/g" -e "s/@COURRIEL@/$mail/g" -e "s/@MDP@/$mdp/g" /srv/hibou/opencode-service.tpl >> "$compose"
+  printf '@%s header X-Auth-Request-Email %s\nreverse_proxy @%s opencode-%s:4096 {\n\theader_up Authorization "Basic %s"\n}\n' \
+    "$nom" "$mail" "$nom" "$nom" "$(printf 'opencode:%s' "$mdp" | base64 -w0)" >> "$routes"
   n=$((n + 1))
 done <<< "$membres"
 (( n )) || echo "services: {}" > "$compose"
@@ -7893,7 +7899,7 @@ for nom in $(sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/compt
 done
 avant=$({ cat /srv/forgejo/compose.comptes.yaml /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null || true; } | sha256sum)
 nouveaux=$(comm -13 <(sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null | sort) <(sed -n 's/^@\([^ ]*\) header.*/\1/p' "$routes" | sort) | tr '\n' ' ')
-install -m 600 "$compose" /srv/forgejo/compose.comptes.yaml; install -m 644 "$routes" /srv/hibou/caddy-comptes/comptes.caddy; rm -f "$compose" "$routes"
+install -m 600 "$compose" /srv/forgejo/compose.comptes.yaml; install -m 600 "$routes" /srv/hibou/caddy-comptes/comptes.caddy; rm -f "$compose" "$routes"
 if [[ "$(cat /srv/forgejo/compose.comptes.yaml /srv/hibou/caddy-comptes/comptes.caddy | sha256sum)" == "$avant" ]]; then
   # Dépôt poste-opencode manquant (première fois, ou création ratée au passage précédent) : on le refait.
   for f in /srv/hibou/opencode/*.json; do [[ -e "$f" ]] || continue
@@ -7931,20 +7937,29 @@ U
   systemctl start hibou-comptes-forgejo.service || note "Comptes créés dans Forgejo : premier passage en échec (journalctl -u hibou-comptes-forgejo)."
 }
 
+# OpenCode 2 demande toujours un mot de passe : un par personne, tiré d’un secret de forge. Caddy l’ajoute, personne ne le voit.
+mdp_opencode() {  # nom → mot de passe de son instance (même calcul dans hibou-comptes-forgejo)
+  local f=/srv/hibou/secrets/opencode
+  [[ -s "$f" ]] || { install -d -m 700 /srv/hibou/secrets; ( umask 077; cle > "$f" ); }
+  printf '%s:%s' "$(cat "$f")" "$1" | sha256sum | cut -c1-48
+}
+
 routes_opencode() {  # Caddyfile : chaque personne vers sa propre instance
   local nom mail k
   while read -r nom mail k; do
-    printf '\t\t@%s header X-Auth-Request-Email %s\n\t\treverse_proxy @%s opencode-%s:4096\n' "$nom" "$mail" "$nom" "$nom"
+    printf '\t\t@%s header X-Auth-Request-Email %s\n\t\treverse_proxy @%s opencode-%s:4096 {\n\t\t\theader_up Authorization "Basic %s"\n\t\t}\n' \
+      "$nom" "$mail" "$nom" "$nom" "$(printf 'opencode:%s' "$(mdp_opencode "$nom")" | base64 -w0)"
   done < <(utilisateurs_dev)
 }
 
-service_opencode_un() {  # nom courriel → service compose de son instance OpenCode
-  local nom=$1 mail=$2
+service_opencode_un() {  # nom courriel [mot de passe] → service compose de son instance OpenCode
+  local nom=$1 mail=$2 mdp=${3:-$(mdp_opencode "$1")}
   cat <<YAML
   opencode-$nom:
     image: hibou/opencode:actuel
     profiles: [apps]
     restart: unless-stopped
+    working_dir: /workspace/workspace   # 0.24.0 : dossier ouvert par défaut dans la page web
     volumes:
       - /srv/workspace/$nom:/workspace
       - /srv/opencode/$nom:/home/node/.local   # sessions et état. Tout .local : monté plus bas, Docker crée .local au nom de root.
@@ -7961,6 +7976,7 @@ service_opencode_un() {  # nom courriel → service compose de son instance Open
       - /srv/hibou/paquets-dev/cargo.toml:/.cargo/config.toml:ro
     env_file: [{ path: /srv/hibou/opencode.env, required: false }]
     environment:
+      OPENCODE_PASSWORD: "$mdp"
       CURL_CA_BUNDLE: /etc/hibou/ca-bundle.crt
       GIT_SSL_CAINFO: /etc/hibou/ca-bundle.crt
       NODE_EXTRA_CA_CERTS: /etc/hibou/ca-bundle.crt
@@ -8330,7 +8346,7 @@ postes_opencode() {
     if git_auth clone -q "http://127.0.0.1:3000/$nom/poste-opencode.git" "$tmp/d"; then
       # Adresse publique du serveur dev (le poste ne voit pas son IP interne). 0.20.0 (#73) : même thème que la page web,
       # installé avec ; consignes de ton (français, tutoiement) sans les commandes propres au conteneur.
-      jq --arg u "https://llm-dev.$DOMAINE/v1" '.provider.hibou.options.baseURL = $u' "/srv/hibou/opencode/$nom.json" > "$tmp/d/opencode.json"
+      jq --arg u "https://llm-dev.$DOMAINE/v1" '.providers.hibou.settings.baseURL = $u' "/srv/hibou/opencode/$nom.json" > "$tmp/d/opencode.json"
       cp /srv/hibou/charte/opencode/themes/hibou.json "$tmp/d/theme-hibou.json"
       cp /srv/hibou/charte/vscodium/reglages.json "$tmp/d/reglages-vscodium.json"
       cp /srv/hibou/charte/vscodium/theme-hibou.vsix "$tmp/d/"
@@ -8478,7 +8494,7 @@ remote_installer() {
 """Hibou : import d’une conversation OpenCode venue d’un poste (0.18.0, #56), service hibou-remote.
 
 POST /remote, « Authorization: Bearer <clé personnelle> », en-tête X-Hibou-Depot (nom du dépôt sur le poste), corps : sortie
-de « opencode export ». La clé désigne la personne (/srv/hibou/opencode/<nom>.json) ; rien d’autre n’est accepté.
+de « opencode session export ». La clé désigne la personne (/srv/hibou/opencode/<nom>.json) ; rien d’autre n’est accepté.
 
 0.25.0 : « piloter le poste ». POST /remote/cle (même clé) inscrit la clé SSH du poste pour un tunnel sortant vers le compte
 hibou-poste de forge (redirection distante seule, ports réservés à la personne). Le poste y annonce son OpenCode local
@@ -8486,7 +8502,7 @@ hibou-poste de forge (redirection distante seule, ports réservés à la personn
 Caddy), /hibou-poste/ liste ses postes ; « Ouvrir » pose un témoin et tout code.<domaine> passe alors, pour elle seule, à
 l’OpenCode de son poste (mot de passe du serveur local ajouté ici, jamais vu du navigateur), WebSocket compris.
 """
-import base64, fcntl, glob, hmac, html, http.client, http.server, json, os, re, select, socket, subprocess, sys, tempfile, time, urllib.parse, uuid
+import base64, fcntl, glob, hashlib, hmac, html, http.client, http.server, json, os, re, select, socket, subprocess, sys, time, urllib.parse, uuid
 
 CLES = os.environ.get("HIBOU_REMOTE_CLES", "/srv/hibou/opencode")
 WS = os.environ.get("HIBOU_REMOTE_WS", "/srv/workspace")
@@ -8507,7 +8523,7 @@ def personne(cle):
         if not f.endswith(".json"):
             continue
         try:
-            k = json.load(open(os.path.join(CLES, f)))["provider"]["hibou"]["options"]["apiKey"]
+            k = json.load(open(os.path.join(CLES, f)))["providers"]["hibou"]["settings"]["apiKey"]
         except (OSError, ValueError, KeyError, TypeError):
             continue
         if cle and hmac.compare_digest(str(k), cle):
@@ -8515,19 +8531,41 @@ def personne(cle):
     return trouve
 
 
-def preparer(session, nom, depot, ws=None):
-    """(conversation à importer, dossier dans l’instance). Fonction pure sauf la lecture du dossier, testée par autotest."""
-    ws = ws or WS
+def preparer(texte, nom, depot, ws=None):
+    """(conversation à importer, dossier dans l’instance). Pure sauf la lecture du dossier et le tirage au sort, testée par autotest."""
+    ws, tirage = ws or WS, uuid.uuid4().hex
+    # OpenCode refuse une conversation déjà importée : identifiants neufs à chaque copie, la précédente reste telle quelle.
+    session = json.loads(re.sub(r"\b((?:ses|msg)_[0-9a-f]{12})([A-Za-z0-9]{14})\b",
+                                lambda m: m[1] + hashlib.sha256((tirage + m[0]).encode()).hexdigest()[:14], texte))
     if not isinstance(session, dict) or not isinstance(session.get("info"), dict) or not isinstance(session.get("messages"), list):
         raise ValueError("ce n’est pas une conversation exportée par OpenCode")
+    if not isinstance(session["info"].get("location"), dict):
+        raise ValueError("elle vient d’une ancienne version d’OpenCode ; relance l’installateur de ton dépôt poste-opencode, puis /remote copier")
     dossier = "/workspace/workspace" if os.path.isdir(os.path.join(ws, nom, "workspace")) else "/workspace"
     if re.fullmatch(r"[A-Za-z0-9._-]{1,100}", depot or "") and depot not in (".", "..") and os.path.isdir(os.path.join(ws, nom, depot)):
         dossier = f"/workspace/{depot}"
     titre = session["info"].get("title") or "Conversation"
     if not titre.startswith("(poste) "):
         session["info"]["title"] = "(poste) " + titre
-    session["info"]["directory"] = dossier
+    session["location"] = session["info"]["location"] = {"directory": dossier}
     return session, dossier
+
+
+def importer(nom, session):
+    """Conversation posée dans l’instance de la personne, par son API (adresse et mot de passe lus dans son conteneur)."""
+    r = subprocess.run(["docker", "inspect", f"hibou-forge-opencode-{nom}-1"], capture_output=True, timeout=30, check=True)
+    d = json.loads(r.stdout)[0]
+    ip = next(x["IPAddress"] for x in d["NetworkSettings"]["Networks"].values() if x.get("IPAddress"))
+    mdp = next(x.partition("=")[2] for x in d["Config"]["Env"] if x.startswith("OPENCODE_PASSWORD="))
+    c = http.client.HTTPConnection(ip, 4096, timeout=120)
+    c.request("POST", "/api/experimental/session/import", json.dumps(session).encode(), {"Content-Type": "application/json", "Authorization": basic(mdp)})
+    r = c.getresponse()
+    if r.status != 200:
+        raise OSError(f"{r.status} {r.read(300).decode(errors='replace')}")
+
+
+def basic(mdp):
+    return "Basic " + base64.b64encode(f"opencode:{mdp}".encode()).decode()
 
 
 # ─── Piloter le poste (0.25.0) ─────────────────────────────────────────────────────────────────────────────────────────
@@ -8645,9 +8683,9 @@ def postes(nom):
     return r
 
 
-def chemin_dossier(d, session=""):
-    """Adresse de la page d'un dossier (ou d'une de ses sessions) dans l'interface web d'OpenCode (base64url sans remplissage). Fonction pure."""
-    return "/" + base64.urlsafe_b64encode(d.encode()).decode().rstrip("=") + "/session" + (f"/{session}" if session else "")
+def adresse_session(session=""):
+    """Page d'une session dans l'interface web d'OpenCode ; sans session, le dossier où tourne le serveur du poste. Fonction pure."""
+    return f"/?session={session}" if session else "/"
 
 
 def depuis(p, maintenant=None):
@@ -8663,12 +8701,13 @@ def derniere_session(p):
     """Session la plus récente du dossier sur le poste (celle où /remote vient d'être lancé) ; vide si le poste ne répond pas."""
     try:
         c = http.client.HTTPConnection("127.0.0.1", int(p["port"]), timeout=3)
-        c.request("GET", "/session", headers={"Authorization": "Basic " + base64.b64encode(f"opencode:{p['mdp']}".encode()).decode()})
+        q = urllib.parse.urlencode({"directory": p.get("dossier") or "/", "parentID": "null"})
+        c.request("GET", "/api/session?" + q, headers={"Authorization": basic(p["mdp"])})
         r = c.getresponse()
-        ses = json.loads(r.read()) if r.status == 200 else []
-        ses = [x for x in ses if isinstance(x, dict) and x.get("directory") == p.get("dossier") and re.fullmatch(r"ses_[A-Za-z0-9]+", str(x.get("id", "")))]
+        ses = json.loads(r.read())["data"] if r.status == 200 else []
+        ses = [x for x in ses if re.fullmatch(r"ses_[A-Za-z0-9]+", str(x.get("id", "")))]
         return max(ses, key=lambda x: (x.get("time") or {}).get("updated", 0))["id"] if ses else ""
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return ""
 
 
@@ -8683,15 +8722,15 @@ def charte(fic):
 
 def bandeau(p):
     # Posé dans la page d’OpenCode, qui n’a pas les jetons : couleurs de marque lues dans tokens.json. Pas de script (CSP
-    # d’OpenCode) : un <details> replié (un toucher l’ouvre) ; sur un téléphone il part en haut, pour ne jamais cacher les
-    # boutons d’autorisation d’OpenCode, en bas de l’écran (N171).
+    # d’OpenCode) : un <details> replié (un toucher l’ouvre), en haut à droite, à côté des onglets : l’invite, le choix du
+    # modèle et les boutons d’autorisation d’OpenCode sont en bas (N171).
     j = {x["name"]: x["value"] for x in json.loads(charte("tokens.json") or '{"color":{"tokens":[]}}')["color"]["tokens"]}
     fond, texte, bord = j.get("nuit", "black"), j.get("brume", "white"), j.get("pierre", "gray")
     t = html.escape(f"{p.get('poste', '?')} · {p.get('dossier', '')}")
-    return ('<style>#hibou-poste{position:fixed;z-index:99999;bottom:8px;left:8px;max-width:min(40vw,520px);'
-            f'background:{fond};color:{texte};border:1px solid {bord};font:14px/1.4 Inter,system-ui,sans-serif;padding:6px 12px;border-radius:10px}}'
+    return ('<style>#hibou-poste{position:fixed;z-index:99999;top:6px;right:8px;max-width:min(40vw,420px);'
+            f'background:{fond};color:{texte};border:1px solid {bord};font:13px/1.4 Inter,system-ui,sans-serif;padding:5px 12px;border-radius:10px}}'
             '#hibou-poste summary{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hibou-poste a{color:inherit;text-decoration:underline}'
-            '@media (max-width:640px){#hibou-poste{bottom:auto;left:auto;top:52px;right:8px;font-size:13px;max-width:60vw}#hibou-poste[open]{max-width:calc(100vw - 16px)}}</style>'
+            '@media (max-width:640px){#hibou-poste[open]{max-width:calc(100vw - 16px)}}</style>'
             f'<details id="hibou-poste"><summary>Poste : {t}</summary>'
             '<a href="/hibou-poste/">postes</a> · <a href="/hibou-poste/quitter">revenir à mon espace</a></details>')
 
@@ -8727,27 +8766,16 @@ class R(http.server.BaseHTTPRequestHandler):
             print(f"{nom} : clé de poste inscrite", flush=True)
             return self.repondre(200, t)
         try:
-            session, dossier = preparer(json.loads(self.rfile.read(n)), nom, self.headers.get("X-Hibou-Depot", ""))
+            session, dossier = preparer(self.rfile.read(n).decode(errors="replace"), nom, self.headers.get("X-Hibou-Depot", ""))
         except ValueError as x:
             return self.repondre(400, f"Conversation illisible : {x}.")
-        c = f"hibou-forge-opencode-{nom}-1"
-        cible = f"/tmp/remote-{uuid.uuid4().hex}.json"
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as t:
-            json.dump(session, t)
         try:
-            r = subprocess.run(["docker", "cp", t.name, f"{c}:{cible}"], capture_output=True, timeout=60)
-            if r.returncode == 0:
-                subprocess.run(["docker", "exec", "-u", "0", c, "chown", "node", cible], capture_output=True, timeout=30)
-                r = subprocess.run(["docker", "exec", "-u", "node", "-w", dossier, c, "opencode", "import", cible],
-                                   capture_output=True, timeout=120)
-                subprocess.run(["docker", "exec", "-u", "0", c, "rm", "-f", cible], capture_output=True, timeout=30)
-        finally:
-            os.unlink(t.name)
-        if r.returncode:
-            print(f"{nom} : import refusé : {r.stderr.decode(errors='replace')[-300:]}", flush=True)
+            importer(nom, session)
+        except (OSError, ValueError, KeyError, IndexError, StopIteration, subprocess.SubprocessError, http.client.HTTPException) as x:
+            print(f"{nom} : import refusé : {x.__class__.__name__} {str(x)[:300]}", flush=True)
             return self.repondre(502, "Ton espace OpenCode n’a pas accepté la conversation. Est-il démarré ? Réessaie dans un instant.")
         print(f"{nom} : conversation importée dans {dossier}", flush=True)
-        self.repondre(200, f"Conversation reprise dans ton espace : https://code.{DOMAINE}/ (dossier {dossier}, titre « {session['info']['title']} »).")
+        self.repondre(200, f"Conversation reprise dans ton espace : https://code.{DOMAINE}{adresse_session(session['info'].get('id', ''))} (dossier {dossier}, titre « {session['info']['title']} »).")
 
     do_GET = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = do_HEAD = lambda self: self.navigateur()
 
@@ -8783,7 +8811,7 @@ class R(http.server.BaseHTTPRequestHandler):
             if not p:
                 return self.liste(nom, "Ce poste n’est plus connecté.")
             print(f"{nom} : pilote le poste {p.get('poste')} ({p.get('dossier')}) depuis le web", flush=True)
-            return self.html(302, "", [("Location", chemin_dossier(p.get("dossier") or "/", derniere_session(p))),
+            return self.html(302, "", [("Location", adresse_session(derniere_session(p))),
                                        ("Set-Cookie", f"{TEMOIN}={p['port']}; Path=/; Secure; HttpOnly; SameSite=Lax")])
         port = self.temoin()
         p = next((x for x in postes(nom) if x["port"] == port), None)
@@ -8791,8 +8819,6 @@ class R(http.server.BaseHTTPRequestHandler):
             if "document" in (self.headers.get("Sec-Fetch-Dest") or "document") or self.headers.get("Sec-Fetch-Dest") == "iframe":
                 return self.liste(nom, "Le poste choisi n’est plus connecté (éteint, en veille ou /remote coupé).")
             return self.repondre(502, "Poste déconnecté.")
-        if u.path == "/" and self.command == "GET":
-            return self.html(302, "", [("Location", chemin_dossier(p.get("dossier") or "/"))])
         self.relayer(p)
 
     def liste(self, nom, message=""):
@@ -8814,14 +8840,17 @@ class R(http.server.BaseHTTPRequestHandler):
 
     def relayer(self, p):
         """Requête du navigateur vers l'OpenCode du poste, par le tunnel ; réponses en flux (SSE), WebSocket par copie brute."""
-        auth = "Basic " + base64.b64encode(f"opencode:{p['mdp']}".encode()).decode()
+        auth = basic(p["mdp"])
         n = int(self.headers.get("Content-Length") or 0)
         corps = self.rfile.read(n) if n > 0 else None
         if (self.headers.get("Upgrade") or "").lower() == "websocket":
             return self.tuyau(p, auth)
-        h = {k: v for k, v in self.headers.items() if k.lower() not in SAUTS | {"authorization", "cookie", "accept-encoding", "host"}
-             and not k.lower().startswith("x-auth-request")}
-        h.update({"Authorization": auth, "Accept-Encoding": "identity", "Host": f"127.0.0.1:{p['port']}"})
+        # La page elle-même : en clair et en entier (bandeau à y poser ; la même page vient aussi de l'espace du serveur, avec la même
+        # étiquette de cache). Le reste : compressé comme le navigateur le demande, le programme de la page pèse 29 Mo sans cela.
+        est_page = (self.headers.get("Sec-Fetch-Dest") or "document") in ("document", "iframe")
+        ote = {"authorization", "cookie", "host"} | ({"accept-encoding", "if-none-match", "if-modified-since"} if est_page else set())
+        h = {k: v for k, v in self.headers.items() if k.lower() not in SAUTS | ote and not k.lower().startswith("x-auth-request")}
+        h.update({"Authorization": auth, "Host": f"127.0.0.1:{p['port']}"} | ({"Accept-Encoding": "identity"} if est_page else {}))
         c = http.client.HTTPConnection("127.0.0.1", int(p["port"]), timeout=3600)
         try:
             c.request(self.command, self.path, body=corps, headers=h)
@@ -8829,7 +8858,7 @@ class R(http.server.BaseHTTPRequestHandler):
         except OSError:
             return self.repondre(502, "Poste injoignable.")
         typ = r.getheader("Content-Type") or ""
-        if typ.startswith("text/html") and self.command == "GET":
+        if est_page and typ.startswith("text/html") and self.command == "GET":
             b = r.read().decode("utf-8", "replace")
             i = b.rfind("</body>")
             b = (b[:i] + bandeau(p) + b[i:]) if i >= 0 else b + bandeau(p)
@@ -9011,10 +9040,10 @@ U
 # complétion en ligne par le modèle fim. Le certificat est posé à côté par l'installateur (~/.continue/hibou-ca.crt).
 continue_config() {  # opencode.json du poste
   # 0.24.0 (N136) : nom « Hibou · Code » seul ; sans réflexion (Continue ne l’affiche pas : « Generating… » sans fin, file bouchée).
-  jq -r '.provider.hibou.options as $o | ($o.apiKey) as $k | ($o.baseURL) as $u | (.provider.hibou.models | keys[0]) as $o0 |
+  jq -r '.providers.hibou.settings as $o | ($o.apiKey) as $k | ($o.baseURL) as $u | (.providers.hibou.models | keys[0]) as $o0 |
     "# Continue branché sur Hibou · Code (posé par l’installateur du dépôt poste-opencode ; contient ta clé, ne le partage pas).",
     "name: Hibou", "version: 1.0.0", "schema: v1", "models:",
-    (.provider.hibou.models | keys[] |
+    (.providers.hibou.models | keys[] |
       "  - name: Hibou · Code\(if . == ($o0) then "" else " (2)" end)", "    provider: openai", "    model: \(.)", "    apiBase: \($u)", "    apiKey: \($k)",
       "    roles: [chat, edit, apply]", "    requestOptions:", "      caBundlePath: ~/.continue/hibou-ca.crt",
       "      extraBodyProperties:", "        chat_template_kwargs: { enable_thinking: false }"),
@@ -9038,7 +9067,7 @@ Get-ChildItem -LiteralPath $ici -Recurse -File | Unblock-File
 if ((Get-Content (Join-Path $ici 'opencode.json') -Raw) -match '<[A-Z_]{3,}>') {
   throw "Ce opencode.json est un modele (valeurs <...>), pas ta configuration. Dans la forge, connecte avec ton compte : ton depot prive poste-opencode > Code > Telecharger ZIP, puis relance l'installateur depuis ce dossier."
 }
-$url = (Get-Content (Join-Path $ici 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options.baseURL
+$url = (Get-Content (Join-Path $ici 'opencode.json') -Raw | ConvertFrom-Json).providers.hibou.settings.baseURL
 $accueil = ($url -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
 $conf = Join-Path $env:USERPROFILE '.config\opencode'
 New-Item -ItemType Directory -Force $conf | Out-Null
@@ -9047,7 +9076,7 @@ $ca = Join-Path $conf 'hibou-ca.crt'
 Copy-Item (Join-Path $ici 'hibou-ca.crt') $ca -Force
 Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
 [Environment]::SetEnvironmentVariable('NODE_EXTRA_CA_CERTS', $ca, 'User')
-# 2. OpenCode et son connecteur, depuis la page d'accueil de Hibou
+# 2. OpenCode, depuis la page d'accueil de Hibou
 $zip = Join-Path $env:TEMP 'opencode-windows-x64.zip'
 $tmp = Join-Path $env:TEMP 'opencode-hibou'
 Write-Host "Telechargement d'OpenCode depuis Hibou (une minute environ)..."
@@ -9056,15 +9085,15 @@ Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Expand-Archive $zip $tmp
 $bin = Join-Path $env:LOCALAPPDATA 'Programs\opencode'
 New-Item -ItemType Directory -Force $bin | Out-Null
+$exe = Join-Path $bin 'opencode.exe'
+# OpenCode 2 garde un service en fond, qui tient le programme ouvert : arrete avant de le remplacer (la version 1 n'en a pas)
+if ((Test-Path $exe) -and ("$(& $exe --version)" -match 'v2\.')) { & $exe service stop | Out-Null }
 Copy-Item (Join-Path $tmp 'opencode.exe') $bin -Force
-$cache = Join-Path $env:USERPROFILE '.cache\opencode'
-New-Item -ItemType Directory -Force $cache | Out-Null
-Copy-Item (Join-Path $tmp 'cache\*') $cache -Recurse -Force
 $path = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($path -notlike "*$bin*") { [Environment]::SetEnvironmentVariable('Path', "$path;$bin", 'User') }
 # 3. Ta configuration (ta cle personnelle, les modeles du serveur dev), cle essayee pour de vrai avant d'aller plus loin
 $cfg = Get-Content (Join-Path $ici 'opencode.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$cle = $cfg.provider.hibou.options.apiKey
+$cle = $cfg.providers.hibou.settings.apiKey
 Import-Module Microsoft.PowerShell.Utility
 function Test-Cle($k) {
   if (-not $k) { return 'vide' }
@@ -9089,10 +9118,12 @@ while ($etat -ne 'ok') {
   $cle = $k.Trim(); $etat = Test-Cle $cle
 }
 Write-Host "${succes}Cle d'API acceptee$fin par le serveur dev."
-$cfg.provider.hibou.options.apiKey = $cle
+$cfg.providers.hibou.settings.apiKey = $cle
 [IO.File]::WriteAllText((Join-Path $conf 'opencode.json'), ($cfg | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
 New-Item -ItemType Directory -Force (Join-Path $conf 'themes') | Out-Null
 Copy-Item (Join-Path $ici 'theme-hibou.json') (Join-Path $conf 'themes\hibou.json') -Force
+$cli = Join-Path $conf 'cli.json'   # theme du terminal : pose une fois, ton choix reste ensuite
+if (-not (Test-Path $cli)) { [IO.File]::WriteAllText($cli, '{"theme":{"name":"hibou","mode":"dark"}}', (New-Object Text.UTF8Encoding $false)) }
 Copy-Item (Join-Path $ici 'AGENTS.md') (Join-Path $conf 'AGENTS.md') -Force
 # #81 : dans PowerShell, « hibou-code » prend le .ps1 avant le .cmd, et la strategie d'execution par defaut le bloque.
 # Le script porte donc un autre nom : seul le lanceur .cmd (strategie contournee pour lui seul) repond a « hibou-code ».
@@ -9122,7 +9153,7 @@ Get-ChildItem -LiteralPath $ici -Recurse -File | Unblock-File
 if ((Get-Content (Join-Path $ici 'opencode.json') -Raw) -match '<[A-Z_]{3,}>') {
   throw "Ce opencode.json est un modele (valeurs <...>), pas ta configuration. Dans la forge, connecte avec ton compte : ton depot prive poste-opencode > Code > Telecharger ZIP, puis relance l'installateur depuis ce dossier."
 }
-$url = (Get-Content (Join-Path $ici 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options.baseURL
+$url = (Get-Content (Join-Path $ici 'opencode.json') -Raw | ConvertFrom-Json).providers.hibou.settings.baseURL
 $accueil = ($url -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
 # Certificat de Hibou dans le magasin de l'utilisateur (telechargements depuis la page d'accueil)
 Import-Certificate -FilePath (Join-Path $ici 'hibou-ca.crt') -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
@@ -9216,11 +9247,12 @@ fi
 url=$(sed -n 's/.*"baseURL": *"\([^"]*\)".*/\1/p' "$ici/opencode.json" | head -n 1)
 accueil=$(echo "$url" | sed 's#^https://llm-dev\.#https://accueil.#; s#/v1$##')
 conf="$HOME/.config/opencode"; t=$(mktemp -d)
-mkdir -p "$conf" "$HOME/.cache/opencode" "$HOME/.local/bin"
+mkdir -p "$conf" "$HOME/.local/bin"
 cp "$ici/hibou-ca.crt" "$conf/hibou-ca.crt"
 tele "$accueil/postes/opencode-linux-x64.tar.gz" "$t.tgz"; detar "$t.tgz" "$t"; rm -f "$t.tgz"
+# OpenCode 2 garde un service en fond : arrêté, il repart avec la nouvelle version (la version 1 n’en a pas).
+case "$("$HOME/.local/bin/opencode" --version 2>/dev/null || true)" in *v2.*) "$HOME/.local/bin/opencode" service stop >/dev/null 2>&1 || true ;; esac
 install -m 755 "$t/opencode" "$HOME/.local/bin/opencode"
-cp -a "$t/cache/." "$HOME/.cache/opencode/"
 cp "$ici/opencode.json" "$conf/opencode.json"
 # Clé essayée pour de vrai : 401 = clé inconnue du serveur dev (neuve ou renouvelée depuis sa dernière mise à jour).
 cle=$(sed -n 's/.*"apiKey": *"\([^"]*\)".*/\1/p' "$conf/opencode.json" | head -n 1)
@@ -9240,7 +9272,9 @@ while :; do
   cle=$(printf '%s' "$k" | tr -cd 'A-Za-z0-9._-')   # clé seule (lettres, chiffres, . _ -)
   sed -i "s#\"apiKey\": *\"[^\"]*\"#\"apiKey\": \"$cle\"#" "$conf/opencode.json"
 done
-mkdir -p "$conf/themes"; cp "$ici/theme-hibou.json" "$conf/themes/hibou.json"; cp "$ici/AGENTS.md" "$conf/AGENTS.md"
+mkdir -p "$conf/themes"; cp "$ici/theme-hibou.json" "$conf/themes/hibou.json"
+[ -f "$conf/cli.json" ] || echo '{"theme":{"name":"hibou","mode":"dark"}}' > "$conf/cli.json"   # thème du terminal : posé une fois, ton choix reste ensuite
+cp "$ici/AGENTS.md" "$conf/AGENTS.md"
 install -m 755 "$ici/hibou-code.sh" "$HOME/.local/bin/hibou-code"
 rm -rf "$t"
 mkdir -p "$conf/command"; cp "$ici/remote.md" "$conf/command/remote.md"   # /remote : reprendre la conversation dans la page web
@@ -9329,17 +9363,17 @@ printf '%s                  , _ ,\n                 ( o o )%s     Hibou · Code\
 [ $# -eq 0 ] && command -v curl >/dev/null 2>&1 || exec opencode "$@"
 d="$HOME/.config/opencode/hibou-poste"; mkdir -p "$d"; chmod 700 "$d"
 port=$(awk 'BEGIN{srand(); print 20000 + int(rand() * 20000)}')
-OPENCODE_SERVER_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+OPENCODE_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 HIBOU_POSTE_URL="http://127.0.0.1:$port"; HIBOU_POSTE_DOSSIER=$(pwd)
-export OPENCODE_SERVER_PASSWORD HIBOU_POSTE_URL HIBOU_POSTE_DOSSIER
+export OPENCODE_PASSWORD HIBOU_POSTE_URL HIBOU_POSTE_DOSSIER
 opencode serve --hostname 127.0.0.1 --port "$port" > "$d/serveur-$port.log" 2>&1 &
 sp=$!
-i=0; until curl -fs -u "opencode:$OPENCODE_SERVER_PASSWORD" "$HIBOU_POSTE_URL/global/health" >/dev/null 2>&1; do
+i=0; until curl -fs -u "opencode:$OPENCODE_PASSWORD" "$HIBOU_POSTE_URL/api/info" >/dev/null 2>&1; do
   i=$((i + 1)); [ $i -lt 100 ] && kill -0 $sp 2>/dev/null || { kill $sp 2>/dev/null; exec opencode; }; sleep 0.2
 done
 [ -f "$d/par-defaut" ] && hibou-remote activer
 trap '' INT
-opencode attach "$HIBOU_POSTE_URL" --dir "$HIBOU_POSTE_DOSSIER"
+opencode --server "$HIBOU_POSTE_URL" "$HIBOU_POSTE_DOSSIER"
 hibou-remote couper >/dev/null 2>&1; kill $sp 2>/dev/null; rm -f "$d/serveur-$port.log"
 SH
   cat > "$1/hibou-code.ps1" <<'PS'
@@ -9359,22 +9393,22 @@ $d = Join-Path $env:USERPROFILE '.config\opencode\hibou-poste'
 New-Item -ItemType Directory -Force $d | Out-Null
 $port = Get-Random -Minimum 20000 -Maximum 40000
 $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
-$env:OPENCODE_SERVER_PASSWORD = -join ($b | ForEach-Object { $_.ToString('x2') })
+$env:OPENCODE_PASSWORD = -join ($b | ForEach-Object { $_.ToString('x2') })
 $env:HIBOU_POSTE_URL = "http://127.0.0.1:$port"; $env:HIBOU_POSTE_DOSSIER = (Get-Location).Path
 $env:HIBOU_CODE_PID = "$PID"   # N173 : le tunnel de /remote s'arrete avec ce terminal, meme ferme d'un coup
-$auth = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:$($env:OPENCODE_SERVER_PASSWORD)")) }
+$auth = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:$($env:OPENCODE_PASSWORD)")) }
 $log = Join-Path $d "serveur-$port"
 $sp = Start-Process $oc -ArgumentList 'serve', '--hostname', '127.0.0.1', '--port', $port -WindowStyle Hidden -PassThru `
   -RedirectStandardOutput "$log.log" -RedirectStandardError "$log.err"
 $pret = $false
 for ($i = 0; $i -lt 100 -and -not $sp.HasExited; $i++) {
-  try { Invoke-WebRequest -UseBasicParsing -Uri "$($env:HIBOU_POSTE_URL)/global/health" -Headers $auth -TimeoutSec 2 | Out-Null; $pret = $true; break }
+  try { Invoke-WebRequest -UseBasicParsing -Uri "$($env:HIBOU_POSTE_URL)/api/info" -Headers $auth -TimeoutSec 2 | Out-Null; $pret = $true; break }
   catch { Start-Sleep -Milliseconds 200 }
 }
 if (-not $pret) { Stop-Process $sp -Force -ErrorAction SilentlyContinue; & $oc; exit $LASTEXITCODE }
 $remote = Join-Path $PSScriptRoot 'hibou-remote-lanceur.ps1'
 if (Test-Path (Join-Path $d 'par-defaut')) { & $remote activer }
-try { & $oc attach $env:HIBOU_POSTE_URL --dir $env:HIBOU_POSTE_DOSSIER }
+try { & $oc --server $env:HIBOU_POSTE_URL $env:HIBOU_POSTE_DOSSIER }
 finally {
   & $remote couper | Out-Null
   Stop-Process $sp -Force -ErrorAction SilentlyContinue
@@ -9398,17 +9432,18 @@ pidf="$d/tunnel-$lport.pid"
 actif() { [ -n "$lport" ] && [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; }
 
 copier() {
-  id=$(opencode session list 2>/dev/null | sed -n 's/^\(ses_[A-Za-z0-9]*\).*/\1/p' | head -n 1)
+  if [ -n "$lport" ]; then set -- --server "$HIBOU_POSTE_URL"; else set -- --standalone; fi   # serveur de hibou-code, sinon le temps de la copie
+  id=$(opencode session list --format json "$@" 2>/dev/null | sed -n 's/.*"id": *"\(ses_[A-Za-z0-9]*\)".*/\1/p' | head -n 1)
   [ -n "$id" ] || { echo "Aucune conversation OpenCode dans ce dossier."; exit 1; }
   depot=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
-  t=$(mktemp); opencode export "$id" > "$t" 2>/dev/null
+  t=$(mktemp); opencode session export "$@" "$id" > "$t" 2>/dev/null
   curl -sS --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" -H "X-Hibou-Depot: $depot" \
     -H "Content-Type: application/json" --data-binary "@$t" "$accueil/remote"
   rm -f "$t"
 }
 
 tunnel() {  # boucle de connexion (en fond) : reconnexion seule après coupure ou veille
-  while [ -f "$pidf" ] && curl -fs -u "opencode:$OPENCODE_SERVER_PASSWORD" "$HIBOU_POSTE_URL/global/health" >/dev/null 2>&1; do
+  while [ -f "$pidf" ] && curl -fs -u "opencode:$OPENCODE_PASSWORD" "$HIBOU_POSTE_URL/api/info" >/dev/null 2>&1; do
     r=$(curl -fsS --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" --data-binary "@$d/cle.pub" "$accueil/remote/cle" 2>/dev/null) || { sleep 15; continue; }
     set -- $(echo "$r" | sed -n 's/^PLAGE //p'); hote=$(echo "$r" | sed -n 's/^HOTE //p')
     [ $# -eq 2 ] && [ -n "$hote" ] || { sleep 15; continue; }
@@ -9418,7 +9453,7 @@ tunnel() {  # boucle de connexion (en fond) : reconnexion seule après coupure o
     while [ "$p" -le "$2" ]; do
       ssh -n -T -i "$d/cle" -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile="$d/known_hosts" -o StrictHostKeyChecking=yes \
         -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 \
-        -R "127.0.0.1:$p:127.0.0.1:$lport" "hibou-poste@$hote" "inscrire $p $OPENCODE_SERVER_PASSWORD ${nomp:-poste} $b64" \
+        -R "127.0.0.1:$p:127.0.0.1:$lport" "hibou-poste@$hote" "inscrire $p $OPENCODE_PASSWORD ${nomp:-poste} $b64" \
         > /dev/null 2> "$d/tunnel.err" || true
       grep -qi "forwarding failed\|port forwarding" "$d/tunnel.err" && { p=$((p + 1)); continue; }
       break
@@ -9468,7 +9503,7 @@ SH
 $ErrorActionPreference = 'Continue'
 $conf = Join-Path $env:USERPROFILE '.config\opencode'
 $d = Join-Path $conf 'hibou-poste'; New-Item -ItemType Directory -Force $d | Out-Null
-$o = (Get-Content (Join-Path $conf 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options
+$o = (Get-Content (Join-Path $conf 'opencode.json') -Raw | ConvertFrom-Json).providers.hibou.settings
 $accueil = ($o.baseURL -replace '^https://llm-dev\.', 'https://accueil.') -replace '/v1$', ''
 $code = $accueil -replace '^https://accueil\.', 'https://code.'
 $lport = if ($env:HIBOU_POSTE_URL -match ':(\d+)$') { $Matches[1] } else { '' }
@@ -9487,17 +9522,18 @@ function Envoyer($chemin, $fichier, $entetes) {
 }
 function Actif { if (-not $lport -or -not (Test-Path $pidf)) { return $false }; [bool](Get-Process -Id ([int](Get-Content $pidf)) -ErrorAction SilentlyContinue) }
 function Sante {
-  $a = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:$($env:OPENCODE_SERVER_PASSWORD)"))
-  try { Invoke-WebRequest -UseBasicParsing -Uri "$($env:HIBOU_POSTE_URL)/global/health" -Headers @{ Authorization = $a } -TimeoutSec 5 | Out-Null; $true } catch { $false }
+  $a = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:$($env:OPENCODE_PASSWORD)"))
+  try { Invoke-WebRequest -UseBasicParsing -Uri "$($env:HIBOU_POSTE_URL)/api/info" -Headers @{ Authorization = $a } -TimeoutSec 5 | Out-Null; $true } catch { $false }
 }
 function Inscrire { Envoyer '/remote/cle' (Join-Path $d 'cle.pub') @{ Authorization = "Bearer $($o.apiKey)" } }
 
 function Copier {
-  $id = (cmd /c "opencode session list 2>nul" | Select-String -Pattern '^(ses_[A-Za-z0-9]+)' | Select-Object -First 1).Matches.Groups[1].Value
+  $srv = if ($lport) { "--server $($env:HIBOU_POSTE_URL)" } else { '--standalone' }   # serveur de hibou-code, sinon le temps de la copie
+  $id = (cmd /c "opencode session list --format json $srv 2>nul" | Select-String -Pattern '"id": *"(ses_[A-Za-z0-9]+)"' | Select-Object -First 1).Matches.Groups[1].Value
   if (-not $id) { Write-Host 'Aucune conversation OpenCode dans ce dossier.'; exit 1 }
   $racine = (cmd /c "git rev-parse --show-toplevel 2>nul"); if (-not $racine) { $racine = (Get-Location).Path }
   $t = [IO.Path]::GetTempFileName()
-  cmd /c "opencode export $id > `"$t`" 2>nul"
+  cmd /c "opencode session export $srv $id > `"$t`" 2>nul"
   if ((Get-Item $t).Length -eq 0) { Write-Host "Export de la conversation $id impossible."; exit 1 }
   $r = Envoyer '/remote' $t @{ Authorization = "Bearer $($o.apiKey)"; 'X-Hibou-Depot' = (Split-Path $racine -Leaf) }
   Remove-Item $t -Force -ErrorAction SilentlyContinue
@@ -9519,7 +9555,7 @@ function Tunnel {  # boucle de connexion (fenetre cachee) : reconnexion seule ap
       # surveille hibou-code et arrete alors le tunnel et le serveur OpenCode du poste, au lieu de rester inscrit.
       $sa = @('-n', '-T', '-i', "`"$(Join-Path $d 'cle')`"", '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', "`"UserKnownHostsFile=$(Join-Path $d 'known_hosts')`"",
         '-o', 'StrictHostKeyChecking=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-o', 'ConnectTimeout=15',
-        '-R', "127.0.0.1:${p}:127.0.0.1:$lport", "hibou-poste@$hote", "`"inscrire $p $($env:OPENCODE_SERVER_PASSWORD) $nomp $b64`"")
+        '-R', "127.0.0.1:${p}:127.0.0.1:$lport", "hibou-poste@$hote", "`"inscrire $p $($env:OPENCODE_PASSWORD) $nomp $b64`"")
       $s = Start-Process ssh.exe -ArgumentList $sa -WindowStyle Hidden -PassThru -RedirectStandardError $err -RedirectStandardOutput "$err.out"
       while (-not $s.HasExited) {
         if ($env:HIBOU_CODE_PID -and -not (Get-Process -Id ([int]$env:HIBOU_CODE_PID) -ErrorAction SilentlyContinue)) {
@@ -10057,7 +10093,7 @@ Un ticket ouvert portant l'étiquette « hibou », posée par un membre de l'éq
 Un ticket à la fois (le modèle de dev sert aussi les personnes : la file de priorité les fait passer avant).
 Bibliothèque standard seulement. Rien n'est écrit hors du ticket, de la branche de l'agent et de /var/lib/hibou/agent.
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import base64, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 ENV = dict(l.rstrip("\n").split("=", 1) for l in open(os.environ.get("HIBOU_AGENT_ENV", "/srv/hibou/opencode.env"))
            if "=" in l and not l.startswith("#"))
@@ -10139,21 +10175,24 @@ def mesurer(resultat, duree):
         os.replace(PROM + ".tmp", PROM)
 
 
+MDP = os.urandom(24).hex()   # OpenCode 2 demande toujours un mot de passe ; celui-ci ne sert qu'à ce passage
+
+
 def oc(url, m, p, corps=None):
-    r = urllib.request.Request(url + p, method=m, data=json.dumps(corps).encode() if corps is not None else None,
-                               headers={"Content-Type": "application/json"})
+    r = urllib.request.Request(f"{url}/api{p}", method=m, data=json.dumps(corps).encode() if corps is not None else None,
+                               headers={"Content-Type": "application/json", "Authorization": "Basic " + base64.b64encode(f"opencode:{MDP}".encode()).decode()})
     with urllib.request.urlopen(r, timeout=60) as f:
         d = f.read()
-        return json.loads(d) if d else None
+        return json.loads(d).get("data") if d else None
 
 
 def attendre(url, sid, t0):
     """Attend que la session OpenCode soit au repos, en acceptant ses demandes de permission une fois."""
     time.sleep(5)
     while time.time() - t0 < DUREE:
-        for dm in oc(url, "GET", "/permission") or []:   # personne devant l'écran : ce qu'une personne accepterait, une fois
-            oc(url, "POST", f"/permission/{dm['id']}/reply", {"reply": "once"})
-        if (oc(url, "GET", "/session/status") or {}).get(sid, {}).get("type", "idle") == "idle":
+        for dm in oc(url, "GET", "/permission/request") or []:   # personne devant l'écran : ce qu'une personne accepterait, une fois
+            oc(url, "POST", f"/session/{dm['sessionID']}/permission/{dm['id']}/reply", {"decision": "once"})
+        if sid not in (oc(url, "GET", "/session/active") or {}):
             return
         time.sleep(5)
 
@@ -10215,19 +10254,19 @@ def traiter(t, ids):
            "-v", f"/srv/hibou/ca-bundle.crt:{ca}:ro", "--env-file", "/srv/hibou/opencode.env",
            "-e", f"CURL_CA_BUNDLE={ca}", "-e", f"GIT_SSL_CAINFO={ca}", "-e", f"NODE_EXTRA_CA_CERTS={ca}",
            "-e", f"HIBOU_UTILISATEUR={qui}", "-e", f"GIT_AUTHOR_NAME={qui}", "-e", f"GIT_AUTHOR_EMAIL={qui}@{DOMAINE}",
-           "-e", "GIT_COMMITTER_NAME=hibou-dev", "-e", f"GIT_COMMITTER_EMAIL=hibou-dev@{DOMAINE}", "hibou/opencode:actuel"]
+           "-e", "GIT_COMMITTER_NAME=hibou-dev", "-e", f"GIT_COMMITTER_EMAIL=hibou-dev@{DOMAINE}", "-e", "OPENCODE_PASSWORD", "hibou/opencode:actuel"]
     dernier, pr = "", None
     try:
-        subprocess.run(cmd, check=True, capture_output=True)
+        subprocess.run(cmd, check=True, capture_output=True, env={**os.environ, "OPENCODE_PASSWORD": MDP})
         ip = subprocess.run(["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", nom],
                             check=True, capture_output=True, text=True).stdout.strip()
         url = f"http://{ip}:4096"
         for _ in range(60):
             try:
-                oc(url, "GET", "/session"); break
+                oc(url, "GET", "/info"); break
             except Exception:
                 time.sleep(2)
-        sid = oc(url, "POST", "/session", {"title": f"Ticket {depot}#{n}"})["id"]
+        sid = oc(url, "POST", "/session", {"title": f"Ticket {depot}#{n}", "location": {"directory": "/workspace"}})["id"]
         corps = (t.get("body") or "").strip()[:4000]
         # Échanges du ticket (réponses aux questions d'un passage précédent), sans les messages d'état de l'agent.
         fil = "\n\n".join(f"@{(c.get('user') or {}).get('login', '?')} : {(c.get('body') or '').strip()[:1500]}"
@@ -10239,7 +10278,7 @@ def traiter(t, ids):
                    "« QUESTIONS : » suivie de tes questions, courtes et numérotées.\n\n"
                    f"Sinon fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis une branche agent/{n}-<sujet>, le travail "
                    f"avec ses tests, git add et git commit, puis forgejo-pr \"<titre>\" \"<description>\" (il ajoute « Closes #{n} »).")
-        oc(url, "POST", f"/session/{sid}/prompt_async", {"parts": [{"type": "text", "text": demande}]})
+        oc(url, "POST", f"/session/{sid}/prompt", {"text": demande})
         attendre(url, sid, t0)
         # CI verte avant relecture (#53) : l'agent corrige sur la même branche, trois essais au plus.
         for _ in range(3):
@@ -10249,14 +10288,13 @@ def traiter(t, ids):
             ok, journal = ci(depot, pr["head"]["sha"], t0)
             if ok:
                 break
-            oc(url, "POST", f"/session/{sid}/prompt_async", {"parts": [{"type": "text", "text":
+            oc(url, "POST", f"/session/{sid}/prompt", {"text":
                 "La CI de ta pull request échoue. Corrige sur la même branche, commite et fais git push "
-                "(pas de nouvelle pull request). Fin du journal :\n\n" + journal}]})
+                "(pas de nouvelle pull request). Fin du journal :\n\n" + journal})
             attendre(url, sid, t0)
-        for m in oc(url, "GET", f"/session/{sid}/message") or []:
-            for p in m.get("parts", []):
-                if p.get("type") == "text" and (m.get("info") or {}).get("role") == "assistant":
-                    dernier = p.get("text", "")
+        textes = [p["text"] for m in oc(url, "GET", f"/session/{sid}/message?order=desc&type=assistant") or []
+                  for p in reversed(m.get("content") or []) if p.get("type") == "text" and p.get("text")]
+        dernier = textes[0] if textes else ""   # du plus récent au plus ancien
     except Exception as e:  # noqa: BLE001
         dernier = dernier or f"{e.__class__.__name__}: {str(e)[:200]}"
     finally:
@@ -12939,14 +12977,19 @@ PY
   python3 -I - "$dp.remote.py" "$dp.ws" <<'PY' || erreur "/remote : conversation mal préparée."
 import importlib.util, sys
 s = importlib.util.spec_from_file_location("r", sys.argv[1]); r = importlib.util.module_from_spec(s); s.loader.exec_module(r)
-c, d = r.preparer({"info": {"title": "Essai", "directory": "C:/x"}, "messages": []}, "alice", "projet", sys.argv[2])
-assert d == "/workspace/projet" and c["info"]["directory"] == d and c["info"]["title"] == "(poste) Essai", (c, d)
-assert r.preparer({"info": {}, "messages": []}, "alice", "../etc", sys.argv[2])[1] == "/workspace"
-assert r.preparer({"info": {}, "messages": []}, "alice", "absent", sys.argv[2])[1] == "/workspace"
-try:
-    r.preparer({"x": 1}, "alice", "projet", sys.argv[2]); raise SystemExit("conversation invalide acceptée")
-except ValueError:
-    pass
+conv = '{"info": {"id": "ses_d57869969ffeW26cmtgTBC8tvR", "title": "Essai", "location": {"directory": "C:/x"}}, "messages": [{"id": "msg_2a879674b001wxnwVVtOV627aj", "text": "vu msg_2a879674b001wxnwVVtOV627aj"}]}'
+c, d = r.preparer(conv, "alice", "projet", sys.argv[2])
+assert d == "/workspace/projet" and c["info"]["location"] == c["location"] == {"directory": d} and c["info"]["title"] == "(poste) Essai", (c, d)
+m = c["messages"][0]   # identifiants neufs, de même longueur, partout les mêmes dans la conversation
+assert m["id"].startswith("msg_2a879674b001") and len(m["id"]) == 30 and m["id"] not in conv and m["text"] == "vu " + m["id"], m
+assert r.preparer(conv, "alice", "projet", sys.argv[2])[0]["info"]["id"] != c["info"]["id"]
+for depot in ("../etc", "absent"):
+    assert r.preparer(conv, "alice", depot, sys.argv[2])[1] == "/workspace"
+for faux in ('{"x": 1}', "pas du JSON", '{"info": {"directory": "/x"}, "messages": []}'):   # la dernière : export d’OpenCode 1
+    try:
+        r.preparer(faux, "alice", "projet", sys.argv[2]); raise SystemExit("conversation invalide acceptée")
+    except ValueError:
+        pass
 # 0.25.0 : piloter le poste : plages, ligne de clé bridée, adresse du dossier
 pl = {}
 assert r.plage("alice", pl, creer=True) == (40000, 40009) and r.plage("bob", pl, creer=True) == (40010, 40019) and r.plage("alice", pl) == (40000, 40009)
@@ -12958,8 +13001,7 @@ for mauvaise in ["", "ssh-ed25519 AAAA", "ssh-ed25519 " + "A" * 68 + "\ncommand=
         r.ligne_cle("bob", mauvaise, (40010, 40019)); raise SystemExit("clé invalide acceptée : " + mauvaise)
     except ValueError:
         pass
-assert r.chemin_dossier("/workspace/workspace") == "/L3dvcmtzcGFjZS93b3Jrc3BhY2U/session"
-assert r.chemin_dossier("/w", "ses_ab1") == "/L3c/session/ses_ab1"   # N171 : même session que /remote
+assert r.adresse_session() == "/" and r.adresse_session("ses_ab1") == "/?session=ses_ab1"   # N171 : même session que /remote
 assert r.depuis({"t": 1000}, 1000 + 125 * 60) == "connecté il y a 2 h 05" and r.depuis({"t": 1000}, 1030) == "connecté à l’instant"
 assert r.depuis({"depuis": "24/12 13:51"}) == "connecté depuis 24/12 13:51"
 assert r.garder(["a k1 alice", "a k2 bob", "a k3 alice", "a k4 malice"], "alice") == ["a k2 bob", "a k4 malice"]
@@ -12990,7 +13032,15 @@ for c in [f"inscrire 40002 {'a' * 20} PC {d}", f"inscrire 40012 {'a' * 20} PC {d
         pass
 print("poste : autotest réussi")
 PY
-  echo '{"provider":{"hibou":{"options":{"baseURL":"https://llm-dev.x/v1","apiKey":"k"},"models":{"m1":{}}}}}' > "$dp.oc.json"
+  # OpenCode 2 : la dernière règle qui convient l’emporte. Dans les réglages écrits, les refus viennent donc en dernier, partout où
+  # des commandes sont permises, et l’agent « auto » les a tous.
+  ( PRINCIPAL=m HIBOU_IP_DEV=x HIBOU_CLE_OPENCODE=k modeles='{}'
+    eval "$(sed -n '/^  jq -n --arg p "$PRINCIPAL" --arg u "http:/,/^  }. > \/srv\/hibou\/opencode.json$/p' "$ICI_HIBOU/hibou" | sed 's# > /srv/hibou/opencode.json$##')" ) \
+    | jq -e 'def refus: map(select(.action == "shell")) | . as $r | (map(.effect == "deny") | index(true)) as $i | $r[$i:];
+        (.permissions | refus) as $g | (.agents.auto.permissions | refus) as $a
+        | $g == $a and ($g | length) > 10 and ($g | all(.effect == "deny")) and any($g[]; .resource == "sudo*")' >/dev/null \
+    || erreur "Réglages d’OpenCode : un refus n’est plus en dernier, ou manque au mode « auto »."
+  echo '{"providers":{"hibou":{"settings":{"baseURL":"https://llm-dev.x/v1","apiKey":"k"},"models":{"m1":{}}}}}' > "$dp.oc.json"
   continue_config "$dp.oc.json" | python3 -c 'import sys, yaml; m = yaml.safe_load(sys.stdin)["models"]; assert [x["roles"] for x in m] == [["chat", "edit", "apply"], ["autocomplete"]] and m[1]["model"] == "fim" and m[0]["name"] == "Hibou · Code" and m[0]["requestOptions"]["extraBodyProperties"]["chat_template_kwargs"]["enable_thinking"] is False' 2>/dev/null \
     || ! python3 -c 'import yaml' 2>/dev/null || erreur "Configuration Continue : YAML invalide."
   rm -rf "$dp.remote.py" "$dp.ws" "$dp.oc.json"
@@ -13547,7 +13597,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
       && api POST "/repos/hibou/$depot/contents/calcul.py" "$(jq -nc --arg c "$(printf 'def additionner(a, b):\n    return a + b\n' | base64 -w0)" '{content:$c,message:"Fonction additionner"}')" >/dev/null \
       && api POST "/repos/hibou/$depot/issues" '{"title":"Ajouter une fonction soustraire","body":"Dans calcul.py, ajouter soustraire(a, b) qui renvoie a - b, avec un test pytest."}' >/dev/null \
       && { docker rm -f hibou-essai-opencode >/dev/null 2>&1 || true; } \
-      && docker run -d --name hibou-essai-opencode --network hibou-forge_default \
+      && docker run -d -e OPENCODE_PASSWORD="$(printf 'opencode:%s' "$mdp" | sha256sum | cut -c1-48)" --name hibou-essai-opencode --network hibou-forge_default \
            -v "$travail/espace:/workspace" -v "$travail/etat:/home/node/.local" \
            -v /srv/hibou/opencode.json:/home/node/.config/opencode/opencode.json:ro -v /srv/hibou/ssh:/home/node/.ssh:ro \
            -v /srv/hibou/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro -v /srv/hibou/npmrc:/home/node/.npmrc:ro -v /srv/hibou/paquets-dev:/etc/hibou/paquets:ro -v /srv/hibou/paquets-dev/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-dev/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-dev/cargo.toml:/.cargo/config.toml:ro \

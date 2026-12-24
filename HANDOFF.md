@@ -2,6 +2,21 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## OpenCode 2 : état au 24/12/2026 (N620 à N623, pour la 1.0.0)
+
+Branche partie de `developpement-0.25.0`. Essayé ici avec le vrai OpenCode 2.6.7, un vrai Caddy, un vrai sshd et un faux modèle ; rien au banc.
+À essayer au banc, dans cet ordre :
+
+1. Bundle : l’image `opencode` se construit, `versions.lock` passe de 1.19.6 à 2.x sans rien demander, archives des postes sans `cache`.
+2. `mettre-a-jour forge` sur une forge qui a des conversations 1.19.6 : elles s’ouvrent encore dans `code.` ; compte créé dans Forgejo compris.
+3. Vrai modèle : une session complète, une image jointe, la compaction, puis `hibou essai` et un ticket étiqueté `hibou`.
+4. `code.` ouvert dans le portail : onglet Code, retour depuis `/hibou-poste/`, thème Nuit et Brume.
+5. Poste Windows (PowerShell 5.1) : installateur par-dessus une 1.19.6 puis par-dessus une 2.x, service d’OpenCode en marche ;
+   `hibou-code`, `/remote`, `/remote copier`. Les scripts n’ont eu ici qu’un contrôle de syntaxe.
+
+À la fusion de la 0.32.0 (procédures) : `/global/dispose` et `/session/status` n’existent plus. `POST /api/location/reload` relit les
+procédures sans couper les réponses en cours, le contrôle de repos devient inutile. Permissions `skill` à écrire au format 2.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions

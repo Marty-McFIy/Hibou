@@ -5,7 +5,7 @@ avec un compte d’essai temporaire. Mot de passe sur l’entrée standard, jama
 Sortie : une ligne par contrôle, « R<TAB>ok|attention|echec<TAB>libellé<TAB>détail », lue par le script hibou.
 Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--sans-doc]
         [--sans-relecture] [--agent <url> <dépôt>] [--composants <liste>]"""
-import base64, datetime, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+import base64, datetime, hashlib, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 import socketio
 
@@ -559,28 +559,30 @@ def ci_relecture(depot):
 
 # ─── Agent de code : un ticket traité de bout en bout ──────────────────────
 def agent(url, depot):
+    mdp = hashlib.sha256(f"opencode:{MDP}".encode()).hexdigest()[:48]   # mot de passe de l’instance, tiré de celui du compte (hibou essai)
+
     def oc(m, p, corps=None):
-        r = urllib.request.Request(url + p, method=m, data=json.dumps(corps).encode() if corps is not None else None,
-                                   headers={"Content-Type": "application/json"})
+        r = urllib.request.Request(f"{url}/api{p}", method=m, data=json.dumps(corps).encode() if corps is not None else None,
+                                   headers={"Content-Type": "application/json", "Authorization": "Basic " + base64.b64encode(f"opencode:{mdp}".encode()).decode()})
         with urllib.request.urlopen(r, timeout=60) as f:
             d = f.read()
-            return json.loads(d) if d else None
+            return json.loads(d).get("data") if d else None
     t0 = time.time()
     for _ in range(30):  # l’instance temporaire démarre
         try:
-            oc("GET", "/session"); break
+            oc("GET", "/info"); break
         except Exception:
             time.sleep(2)
     else:
         resultat("echec", "Agent de code", "l’instance OpenCode d’essai ne répond pas"); return
-    sid = oc("POST", "/session", {"title": "Essai Hibou"})["id"]
-    oc("POST", f"/session/{sid}/prompt_async", {"parts": [{"type": "text", "text":
-        f"Dans le dépôt hibou/{depot} : regarde les tickets ouverts, traite le ticket n° 1, puis ouvre une pull request."}]})
+    sid = oc("POST", "/session", {"title": "Essai Hibou", "location": {"directory": "/workspace"}})["id"]
+    oc("POST", f"/session/{sid}/prompt", {"text":
+        f"Dans le dépôt hibou/{depot} : regarde les tickets ouverts, traite le ticket n° 1, puis ouvre une pull request."})
     time.sleep(3)
     while time.time() - t0 < 1200:
-        for demande in oc("GET", "/permission") or []:   # ce que la personne accepterait : une fois, rien de refusé d’office
-            oc("POST", f"/permission/{demande['id']}/reply", {"reply": "once"})
-        if (oc("GET", "/session/status") or {}).get(sid, {}).get("type", "idle") == "idle":
+        for demande in oc("GET", "/permission/request") or []:   # ce que la personne accepterait : une fois, rien de refusé d’office
+            oc("POST", f"/session/{demande['sessionID']}/permission/{demande['id']}/reply", {"decision": "once"})
+        if sid not in (oc("GET", "/session/active") or {}):
             break
         time.sleep(3)
     prs = [p for p in forgejo("GET", f"/repos/hibou/{depot}/pulls?state=all") if p["head"]["ref"] != "essai-ci"]

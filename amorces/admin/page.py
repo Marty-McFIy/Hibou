@@ -65,7 +65,7 @@ OPENCODE = os.environ.get("HIBOU_OPENCODE", "/srv/hibou/opencode")
 
 def cle_opencode(f):
     try:
-        k = json.load(open(f))["provider"]["hibou"]["options"]["apiKey"]
+        k = json.load(open(f))["providers"]["hibou"]["settings"]["apiKey"]
         return k if isinstance(k, str) and re.fullmatch(r"[A-Za-z0-9]{20,128}", k) else ""
     except (OSError, ValueError, KeyError, TypeError):
         return ""

@@ -3085,3 +3085,41 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   `INVALIDATE_REFRESH_TOKENS: "false"` dans Forgejo (une page envoie plusieurs requêtes à la fois avec le même témoin).
 - Test (vraies images Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, durées ramenées à 30 s) : 401 avant ; après, 200 au-delà de la durée du jeton, 20 requêtes
   simultanées en 200, un seul renouvellement ensuite ; en-tête de groupe imité sans session : refusé. Au banc : laisser l’accueil ouvert plus d’une heure.
+
+### N620 — OpenCode 2 (`@opencode/cli`)
+
+- Constat : `opencode-ai` est arrêté à la 1.19.6 ; la suite est `@opencode/cli` (2.6.7 essayée ; même mainteneur, même dépôt, signatures
+  et attestations npm vérifiées). Interface du serveur, réglages, commandes et page web changent.
+- Diff : image et archives des postes (connecteur OpenAI intégré, plus de cache npm à livrer) ; un verrou de bundle resté en 1.x passe seul
+  à la 2 ; `opencode.json` au format 2 ; page web : `/themes.json` et `/boot.js` remplacés par Caddy, instance lancée dans
+  `/workspace/workspace` ; `/remote`, `hibou-code`, agent des tickets et `hibou essai` sur la nouvelle interface.
+- Réglages : hors du projet, OpenCode 2 ne demande plus rien par défaut : la question est remise. Refusés : la recherche sur le web (chez un
+  tiers) et les outils qui lancent des sessions ou des tâches planifiées. Niveaux de réflexion retirés, le serveur dev n’en a pas.
+- Test (OpenCode 2.6.7 réel, faux modèle, sans réseau) : 32 commandes et fichiers, permis, demandés ou refusés comme prévu dans « build »,
+  « plan » et « auto » ; ticket traité avec une autorisation acceptée ; installateur Linux lancé deux fois ; `hibou-code` puis `/remote` par un
+  vrai sshd, session ouverte dans la page web, au bureau et en 390 pixels ; page web en Nuit et en Brume, aucune requête hors de
+  Hibou. Base de la 1.19.6 relue par la 2.6.7, et l’inverse. Scripts PowerShell : syntaxe seulement.
+- Reste : `eval "sudo …"` et `bash -c "sudo …"` échappent au refus de `sudo` en mode « auto » ; ce refus évite des
+  tours inutiles, le conteneur n’a pas `sudo`.
+
+### N621 — Instances OpenCode : mot de passe par personne
+
+- Constat : OpenCode 2 exige un mot de passe ; les instances n’en avaient pas, Caddy seul les protégeait.
+- Diff : `mdp_opencode`, tiré d’un secret de forge (`/srv/hibou/secrets/opencode`) et du nom ; donné au conteneur et ajouté par Caddy ; même calcul
+  dans `hibou-comptes-forgejo`. `Caddyfile` et routes des comptes en lecture pour root seulement. Agent des tickets : un mot de passe par passage.
+- Test : bloc `code.<domaine>` généré par `hibou` et lancé dans un vrai Caddy : 401 en direct sans mot de passe, 200 par Caddy.
+
+### N622 — /remote copier : deuxième copie ignorée
+
+- Constat : OpenCode 2 répond « Session already exists » et sort en 0 quand une conversation est déjà importée.
+- Diff : identifiants neufs à chaque copie, import par l’interface du serveur de la personne, adresse de la conversation dans la réponse.
+  Conversation d’un poste resté en 1.x : refus clair, qui demande de relancer l’installateur.
+- Test : autotest ; deux copies de suite, un export 1.19.6, une clé inconnue.
+
+### N623 — Page web : bandeau du poste et retour à son espace
+
+- Constat : le bandeau « Poste : … » cachait le choix de l’agent, en bas de la nouvelle page ; la page du serveur, gardée en cache, pouvait
+  s’afficher sans bandeau (même étiquette de cache des deux côtés). Avec Caddy 2.10.2 et 2.11.4, sans témoin `hibou-poste`, la condition
+  `{http.request.cookie.hibou-poste} != ''` est vraie et envoie tout le monde vers la liste des postes ; la 2.11.9, celle de forge, n’a pas ce défaut.
+- Diff : bandeau en haut à droite ; page demandée sans étiquette de cache ; condition écrite avec `header_regexp`, juste dans les trois versions.
+- Test : trois versions de Caddy, sans témoin, témoin vide, autre témoin, témoin du poste ; captures au bureau et en 390 pixels.

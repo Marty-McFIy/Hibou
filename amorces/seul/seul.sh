@@ -257,11 +257,12 @@ seul_ecrire_reponses() {
   ecrire_config "$SEUL_DOSSIER"; ( umask 077; chiffrer_secrets "$SEUL_DOSSIER" "$PHRASE" )
 }
 
+seul_installes() { dpkg-query -f '${db:Status-Abbrev} ${Package}\n' -W | sed -n 's/^.i *//p' | sort; }   # sans ceux retirés dont les réglages restent
 seul_paquets() {  # Docker et outils manquants ; ce qui est ajouté est noté
   etape "Docker et outils"
-  local avant p=() c ctk=""; install -d /etc/apt/keyrings; avant=$(mktemp); dpkg-query -f '${Package}\n' -W | sort > "$avant"
+  local avant p=() c ctk=""; install -d /etc/apt/keyrings; avant=$(mktemp); seul_installes > "$avant"
   export DEBIAN_FRONTEND=noninteractive
-  for c in jq rsync zstd curl git python3 update-ca-certificates:ca-certificates openssl ssh-keygen:openssh-client certutil:libnss3-tools ss:iproute2; do command -v "${c%%:*}" >/dev/null || p+=("${c##*:}"); done
+  for c in jq rsync zstd curl git python3 update-ca-certificates:ca-certificates openssl ssh-keygen:openssh-client certutil:libnss3-tools ss:iproute2 chattr:e2fsprogs; do command -v "${c%%:*}" >/dev/null || p+=("${c##*:}"); done
   python3 -c 'import ensurepip' 2>/dev/null || p+=(python3-venv)
   if ! command -v docker >/dev/null; then : > "$SEUL_ETAT/docker"; p+=(docker.io); fi
   c=$(. /etc/os-release; echo "$ID")
@@ -290,7 +291,7 @@ seul_paquets() {  # Docker et outils manquants ; ce qui est ajouté est noté
     # --no-remove : jamais un paquet de la personne retiré pour en poser un.
     apt-get install -y -qq --no-remove --no-install-recommends "${p[@]}" >/dev/null || erreur "apt refuse l’installation de : ${p[*]}" "Lance à la main pour voir pourquoi : sudo apt-get install --no-remove ${p[*]}"
   fi
-  dpkg-query -f '${Package}\n' -W | sort | comm -13 "$avant" - >> "$SEUL_ETAT/paquets"; sort -u -o "$SEUL_ETAT/paquets" "$SEUL_ETAT/paquets"; rm -f "$avant"
+  seul_installes | comm -13 "$avant" - >> "$SEUL_ETAT/paquets"; sort -u -o "$SEUL_ETAT/paquets" "$SEUL_ETAT/paquets"; rm -f "$avant"
   [[ -z "$ctk" ]] || systemctl restart docker
   systemctl enable --now docker >/dev/null 2>&1 || true
   c=$(docker compose version --short 2>/dev/null | tr -d v); [[ "$(printf '2.24.4\n%s\n' "$c" | sort -V | head -1)" == 2.24.4 ]] \

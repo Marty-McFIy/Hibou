@@ -12,7 +12,7 @@ SEUL_ETAT=/var/lib/hibou/seul        # ce que Hibou a ajouté à la machine, lu 
 SEUL_PHRASE=/etc/hibou/seul-phrase   # phrase des secrets, root seul
 SEUL_CA=/usr/local/share/ca-certificates/hibou-seul.crt
 HIBOU_SEUL=1 HIBOU_RENFORT=0
-export HIBOU_CLES_PREPARATION=$SEUL_ETAT/cles
+export HIBOU_CLES_PREPARATION=$SEUL_ETAT/cles XDG_CACHE_HOME=$SEUL_ETAT/cache   # rien dans le dossier de root
 # Jamais le socle des VM ; le miroir de paquets n’a pas de sens sur une machine reliée à Internet.
 HIBOU_SAUTER="socle,miroir${HIBOU_SAUTER:+,$HIBOU_SAUTER}"
 COMPOSANTS=${COMPOSANTS/,partage/}   # partage SMB : réglerait le Samba de la machine
@@ -20,7 +20,7 @@ COMPOSANTS=${COMPOSANTS/,partage/}   # partage SMB : réglerait le Samba de la m
 
 # ─── Ce que les autres fonctions font autrement ici ─────────────────────────
 seul_garder() { eval "$1_base() $(declare -f "$1" | tail -n +2)"; }   # garde l’original sous <nom>_base
-for _f in profil config_priorite ecrire_config fichiers_comptes journaux_docker installer construire roles_ia; do seul_garder "$_f"; done; unset _f
+for _f in profil config_priorite ecrire_config fichiers_comptes journaux_docker installer construire roles_ia signer_bundle; do seul_garder "$_f"; done; unset _f
 
 sur_hote() { true; }
 clavier_vm() { :; }; pare_feu() { :; }; remote_installer() { :; }
@@ -62,6 +62,7 @@ enregistrer() {
   docker image inspect "$2" >/dev/null 2>&1 || erreur "Image $1 non téléchargée." "Vérifie la connexion, puis relance la même commande : ce qui est déjà là est gardé."
   echo "$1 $2 $3" >> "$SORTIE/images/digests.txt"; seul_noter images "$2"
 }
+signer_bundle() { signer_bundle_base "$@" >/dev/null; }   # même machine : aucune empreinte à noter ni à comparer
 construire() { local i; for i in $(awk 'toupper($1)=="FROM" {print $2}' "$CTX/Dockerfile"); do seul_noter images "$i"; done; construire_base "$@"; }
 charger_images() {
   local n i; for n in $(images_du_role "$2"); do

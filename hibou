@@ -7896,7 +7896,7 @@ comptes_forgejo_sync() {
   ecrire_script /usr/local/lib/hibou/hibou-acces <<'SH'
 #!/bin/bash
 # hibou-acces couper <identifiant> | rendre <identifiant> | relancer-chat
-#   couper : jetons d’accès Forgejo supprimés ; compte du chat en attente ; Grafana déconnecté et désactivé ; chat relancé
+#   couper : jetons d’accès et autorisations OAuth Forgejo supprimés ; compte du chat en attente ; Grafana déconnecté et désactivé ; chat relancé
 #            ensuite (connexion temps réel déjà ouverte). La connexion unique relit ses équipes toutes les 5 minutes.
 #   rendre : chat et Grafana rendus (les jetons, eux, sont à recréer par la personne).
 #   relancer-chat : relance demandée par couper, faite dès qu’aucune réponse n’est en cours, au plus tard 10 minutes après.
@@ -7919,6 +7919,15 @@ if [[ "$action" == couper && -n "${JETON:-}" ]]; then
     curl -fsS -m 20 -o /dev/null -X DELETE -H "Authorization: token $JETON" -H "Sudo: $u" "http://127.0.0.1:3000/api/v1/users/$u/tokens/$t" || true
   done
 fi
+# Autorisations OAuth données par la personne (connexion unique, chat, supervision) : sans elles, plus de renouvellement.
+if [[ "$action" == couper && -f /srv/forgejo/data/gitea/gitea.db ]]; then
+  python3 - "$u" <<'PY' || true
+import sqlite3, sys
+c = sqlite3.connect("/srv/forgejo/data/gitea/gitea.db", timeout=30)
+with c:
+    c.execute("DELETE FROM oauth2_grant WHERE user_id IN (SELECT id FROM user WHERE lower_name = ?)", (sys.argv[1],))
+PY
+fi
 k=""; [[ -f /srv/hibou/owui-cle.env ]] && k=$(sed -n 's/^OWUI_CLE=//p' /srv/hibou/owui-cle.env)
 if [[ -n "$k" ]]; then
   owui=http://127.0.0.1:8081/api/v1
@@ -7939,7 +7948,7 @@ if [[ -f /srv/supervision/grafana.env ]]; then
     curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/$([[ "$action" == couper ]] && echo disable || echo enable)" || true
   fi
 fi
-if [[ "$action" == couper ]]; then date +%s > "$e/chat-a-relancer"; echo "Accès de $u coupés (jetons, chat, Grafana)."
+if [[ "$action" == couper ]]; then date +%s > "$e/chat-a-relancer"; echo "Accès de $u coupés (jetons, autorisations OAuth, chat, Grafana)."
 else echo "Accès de $u rendus (chat, Grafana)."; fi
 SH
   ecrire_script /usr/local/bin/hibou-comptes-forgejo <<'SH'
@@ -12617,7 +12626,7 @@ PY
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     # Personne retirée : sessions coupées en 10 minutes au plus, partout.
     grep -q '^      OAUTH2_PROXY_COOKIE_REFRESH: 5m$' "$0" || erreur "Retrait : la connexion unique doit relire les équipes toutes les 5 minutes."
-    grep -q '^sortis || true$' "$0" && grep -q 'hibou-acces couper "$u"' "$0" && grep -q 'hibou-acces rendre "$u"' "$0" \
+    grep -q '^sortis || true$' "$0" && grep -q 'hibou-acces couper "$u"' "$0" && grep -q 'hibou-acces rendre "$u"' "$0" && grep -q "DELETE FROM oauth2_grant WHERE user_id" "$0" \
       || erreur "Retrait : chat et Grafana doivent être coupés à la sortie et rendus au retour."
     grep -q 'docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer"' "$0" || erreur "Retrait : connexions temps réel du chat à couper."
     grep -q 'dernier administrateur (Owners)' "$0" || erreur "Retrait : Owners quitté, sauf le dernier administrateur."

@@ -84,7 +84,7 @@ if ($office) {
 if ($unopkg) {
   Write-Host 'LibreOffice : ta cle personnelle est demandee a la forge avec ton compte.'
   $nom = Read-Host 'Identifiant de la forge'
-  $mdp = Read-Host 'Mot de passe (ou jeton) de la forge' -AsSecureString
+  $mdp = Read-Host 'Mot de passe de la forge' -AsSecureString
   $clair = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($mdp))
   $auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${nom}:$clair")); $clair = $null
   try {

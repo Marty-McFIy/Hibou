@@ -254,7 +254,9 @@ seul_paquets() {  # Docker et outils manquants ; ce qui est ajouté est noté
   for c in jq rsync zstd curl git python3 update-ca-certificates:ca-certificates openssl ssh-keygen:openssh-client certutil:libnss3-tools ss:iproute2; do command -v "${c%%:*}" >/dev/null || p+=("${c##*:}"); done
   python3 -c 'import ensurepip' 2>/dev/null || p+=(python3-venv)
   if ! command -v docker >/dev/null; then : > "$SEUL_ETAT/docker"; p+=(docker.io); fi
-  c=$(. /etc/os-release; [[ "$ID" == debian ]] && echo docker-compose || echo docker-compose-v2)
+  c=$(. /etc/os-release; echo "$ID")
+  [[ "$c" != debian || ! -f "$SEUL_ETAT/docker" ]] || p+=(docker-cli)   # Debian 13 : la commande « docker » est à part
+  if [[ "$c" == debian ]]; then c=docker-compose; else c=docker-compose-v2; fi
   docker compose version >/dev/null 2>&1 || p+=("$c")
   docker buildx version >/dev/null 2>&1 || p+=(docker-buildx)
   if ! command -v nvidia-container-runtime-hook >/dev/null; then

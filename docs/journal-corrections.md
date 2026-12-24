@@ -2799,6 +2799,14 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : aucun.
 - Preuve : page des alertes rechargée sans cache sur une forge d’essai, en Nuit et en Brume.
 
+### N164 — Essai : « Connexion à OpenCode par Forgejo » en échec avec la charte
+
+- Constat : `hibou essai` signale un échec « arrivé sur code.<domaine>/ » alors que la connexion marche.
+- Cause : avec la charte, l’accueil d’OpenCode est un court relais (choix du thème, puis la session), sans balise `<html>` ; l’essai cherchait cette balise.
+- Correction : le relais est accepté.
+- Contournement : ouvrir l’agent de code dans le navigateur.
+- Preuve : page relevée avec un compte de l’équipe dev sur une forge d’essai (relais de 179 octets, réponse 200).
+
 ## Relecture du dépôt (0.25.0)
 
 Relecture ligne par ligne du script, des amorces, de la documentation et du site. Sauf mention contraire, preuve hors serveur : à confirmer à l’essai.
@@ -2958,6 +2966,28 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Correction : un seul bouton, commandes repliées, pied de page en français.
 - Contournement : aucun.
 - Preuve : site construit, cinq pages en Nuit et en Brume à 1440 et 390 pixels, aucun débordement.
+
+### N308 — Chat figé pendant une longue réponse
+
+- Symptôme (banc) : avec la charte, une réponse de 46 s bloque le navigateur 334 fois, 28 s en tout, jusqu’à 350 ms d’affilée ; sans elle, 2 fois.
+- Causes : `::selection` posé par thème sur tous les éléments oblige le navigateur à recalculer le style de toute la page à chaque mot ;
+  96 règles d’icônes en `svg:has(> path…)` sont relues à chaque mot ; des règles finissant par `:is(…)` sont lues pour chaque élément.
+- Diff (`charte/generer-themes.py`) : `::selection` sur la racine seulement, d’où il s’hérite ; icônes reconnues par leur tracé (`path[d^="…"] { d: … }`),
+  sans `:has` ; `aplatir` écrit les `:is(…)` finaux en liste. Même correction pour ntfy et la page web d’OpenCode.
+- Test (Open WebUI 0.13.5, faux modèle, réponse de 32 s, même machine) : 97 blocages sans la charte, 219 avant, 93 et 114 après (deux passages). Écrans relus en Nuit et
+  en Brume : chat, administration, alertes, page de l’agent. Au banc : à refaire.
+
+### N309 — Forge toujours en Nuit
+
+- Symptôme : la forge s’ouvre en Nuit sur un poste en clair, quand les autres outils suivent le poste.
+- Diff : `FORGEJO__ui__DEFAULT_THEME: hibou-auto`. Un compte déjà créé garde le thème enregistré ; il le change dans Configuration, Apparence.
+- Test : au banc, à faire.
+
+### N310 — État des services : seuls les yeux visibles en Nuit
+
+- Symptôme : sur une page de statut, l’icône (carré nuit) se confond avec le fond nuit.
+- Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
+- Test : page de statut créée puis relue en Nuit et en Brume.
 
 ## Office et navigateur (0.28.0)
 

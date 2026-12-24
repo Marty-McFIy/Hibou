@@ -5975,7 +5975,7 @@ services:
       FORGEJO__webhook__ALLOWED_HOST_LIST: relecteur   # seul hôte interne joignable par les webhooks
       FORGEJO__DEFAULT__APP_NAME: "Hibou · Forge"
       FORGEJO__ui__THEMES: hibou-nuit,hibou-brume,hibou-auto,forgejo-dark,forgejo-light
-      FORGEJO__ui__DEFAULT_THEME: hibou-nuit
+      FORGEJO__ui__DEFAULT_THEME: hibou-auto   # Nuit ou Brume selon le poste ; chacun peut fixer l’un des deux
       # Annuaire (0.12.0) : personnes de l’Active Directory synchronisées toutes les 5 minutes (désactivées quand elles
       # sortent des groupes Hibou) ; autorité de l’annuaire ajoutée aux autorités du système, nom du serveur au besoin.
       FORGEJO__cron_0X2E_sync_external_users__SCHEDULE: "@every 5m"

@@ -27,14 +27,15 @@ Les outils que Hibou assemble gardent leur interface. La charte leur donne les m
 - **Aucune valeur en dur dans le script `hibou`** : un tableau Grafana écrit `@serie-2`, remplacé au déploiement par une teinte que notre thème définit en Nuit et en Brume. Un nom inconnu arrête le script.
 - **Un outil sans thème, servi par Caddy** (ntfy, Uptime Kuma, page web d'OpenCode) charge notre feuille après la sienne : l'application n'est pas modifiée, et sans notre feuille elle reprend son apparence d'origine.
 - **Ce qu'une feuille ne peut pas atteindre** (thème de Grafana, courbes d'Uptime Kuma) est retouché dans une copie locale de l'image, `hibou/<outil>:actuel`, au déploiement et sans Internet (`image_charte` dans le script `hibou`, `retouches.py`). La copie est refaite quand l'image ou la charte change. Si un repère manque, l'image d'origine sert telle quelle, avec un avertissement : l'outil marche, sans la charte.
-- **Une icône d'un outil devient la nôtre par un masque** : son dessin s'efface, celui de `assets/Icones/` prend la couleur du texte. Sans équivalent dans la charte, elle reste.
+- **Une icône d'un outil devient la nôtre par un masque**, ou par son tracé quand l'outil ne la nomme pas (chat, ntfy, page web d'OpenCode ; propriété CSS `d`). Sans équivalent dans la charte, elle reste. Safari ne connaît pas `d` : il garde les icônes d'origine de ces trois outils.
+- **Une feuille ne ralentit jamais l'outil.** Pendant qu'une réponse s'écrit, le navigateur relit à chaque mot les règles trop larges. Pas de `::selection` hors de la racine, pas de `svg:has(…)`, et une règle se termine par une classe, une balise ou un identifiant (`aplatir` s'en charge pour le chat).
 - **Un outil absent de cette liste** reçoit d'abord `commun/hibou-jetons.css` : les jetons, les polices et les deux thèmes suffisent à une page simple.
 
 ## À revérifier quand un outil change de version
 
 | Outil | Ce qui peut bouger | Ce qui se passe alors |
 | --- | --- | --- |
-| Open WebUI | Les sélecteurs de `custom.css`, le tracé de ses icônes, l'ordre des classes `.ͼ…` de son éditeur | La zone touchée reprend les gris d'origine, déjà ramenés aux teintes de la charte ; une icône ou une couleur de code revient |
+| Open WebUI | Les sélecteurs de `custom.css` (dont `.selected` et le cadre des blocs de code, `.rounded-2xl.my-0.5.overflow-clip`), le tracé de ses icônes, l'ordre des classes `.ͼ…` de son éditeur | La zone touchée reprend les gris d'origine, déjà ramenés aux teintes de la charte ; une icône ou une couleur de code revient |
 | Grafana | Les repères de `retouches.py` : fabrique de thèmes, manifeste des fichiers, dossiers d'icônes | Le déploiement le dit et garde l'image d'origine |
 | OpenCode | Le nom du fichier du thème remplacé (`/assets/ayu-….js`), la clé `opencode-theme-id`, le nom de sa feuille (`/assets/index-….css`) et de ses icônes | Le thème « ayu » d'origine s'affiche, fond nuit à un point près ; polices et icônes d'origine |
 | Forgejo | Les variables de ses thèmes et leurs deux gammes de gris (`--steel-…`, `--zinc-…`), l'ordre des classes `.ͼ…` de son éditeur | Une couleur ajoutée par Forgejo garde sa valeur d'origine ; une couleur de code change de rôle dans l'éditeur |

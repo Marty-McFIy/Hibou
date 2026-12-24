@@ -2643,6 +2643,41 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N178 — Poste Windows : /remote refusé quand le dossier de la personne contient un espace
+
+- Constat (essai réel, Windows 11, compte « Élodie Essai ») : installation et hibou-code passent ; /remote répond « Hibou injoignable en SSH (No ED25519 host key is known…) » alors que la clé d’hôte est bien enregistrée.
+- Cause : ssh coupe la valeur de l’option UserKnownHostsFile à l’espace ; le chemin « C:\Users\Élodie Essai\… » devenait « Essai\… », fichier introuvable.
+- Correction : le tunnel lance ssh depuis le dossier du poste, avec des chemins relatifs pour la clé et les clés d’hôte ; contrôle dans l’autotest.
+- Preuve : même poste, même compte : « Pilotage ouvert », poste inscrit sur la forge.
+
+### N177 — Première connexion au chat refusée après l’écran « Autoriser »
+
+- Constat (essai réel) : la première connexion d’une personne au chat, après l’écran « Autoriser l’application » de Forgejo, finit sur « Sign-in with your identity provider failed » ; le deuxième essai passe.
+- Cause : sur l’écran d’accord, Forgejo garde dans la session le code_challenge de la demande précédente (la connexion unique des sites, en PKCE) et l’applique au chat, qui n’en envoyait pas : l’échange du code est refusé. Reproduit sur un Forgejo nu, en 17.0.2 comme en 17.0.5.
+- Correction : le chat utilise aussi PKCE (S256) ; hibou essai fait la première connexion au chat après celle des sites, dans la même session.
+- Preuve : compte neuf, accords donnés à la suite pour la documentation, Grafana puis le chat : trois échanges acceptés, chat ouvert du premier coup.
+
+### N176 — Personne ajoutée ou revenue sortie de ses équipes par l’annuaire
+
+- Constat (essai réel) : « hibou comptes ajouter » d’une personne hors annuaire ; quelques minutes plus tard, la synchronisation de l’annuaire la sort des équipes doc et dev, et la connexion unique lui répond « Accès réservé ».
+- Cause : la liste des comptes du bundle (jamais sortis par l’annuaire) n’était écrite sur forge qu’après l’ajout aux équipes ; une synchronisation passée entre les deux ne la connaissait pas.
+- Correction : liste écrite avant l’ajout aux équipes ; contrôle de l’ordre dans l’autotest.
+- Preuve : à venir (retour réel au banc).
+
+### N175 — Forgejo 17.0.5 : corrige CVE-2026-159194
+
+- Constat : l’étiquette « 17 » installait Forgejo 17.0.2. Faille publique CVE-2026-159194 (une demande de fusion peut lancer un workflow avec les secrets du dépôt), corrigée en 17.0.5. Les 17.0.3 et 17.0.4 corrigent aussi d’autres défauts publiés.
+- Cause : image désignée par sa seule version majeure.
+- Correction : image figée sur codeberg.org/forgejo/forgejo:17.0.5 ; la veille compare désormais la version complète. Hibou n’utilise ni clés SSH DSA (ed25519 seulement), ni renommage de branche protégée, ni jetons limités à un dépôt.
+- Preuve : contrôle des images vert ; forge d’essai en 17.0.5, essai complet à venir.
+
+### N174 — Forge : listes de plus de 50 lignes coupées
+
+- Constat (essai réel, Forgejo 17) : une lecture par l’API avec limit=500 rend 50 lignes au plus (55 tickets d’essai, 50 rendus).
+- Cause : Forgejo plafonne chaque réponse à 50 éléments par défaut ([api] MAX_RESPONSE_ITEMS), quelle que soit la valeur de limit.
+- Correction : service forgejo avec DEFAULT_PAGING_NUM et MAX_RESPONSE_ITEMS à 500 ; les scripts de Hibou lisent des listes jusqu’à 500.
+- Preuve : même lecture après la correction : 55 lignes, avec ou sans limit.
+
 ### N173 — Poste Windows : terminal fermé d’un coup, poste toujours pilotable
 
 - Constat (essai réel, Windows 11) : après /remote, fermer la fenêtre du terminal par la croix laisse le poste dans « mes postes » ; le serveur OpenCode et le tunnel continuent de tourner, cachés.

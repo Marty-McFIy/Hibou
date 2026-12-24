@@ -11,6 +11,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **/remote copier** : la réponse donne l’adresse directe de la conversation ; une deuxième copie ne remplace plus la première (N622).
 
 ## 0.25.0 — à paraître
+- **Poste Windows** : /remote marche aussi quand le dossier de la personne contient un espace (N178).
+- **Chat** : la première connexion par Forgejo passe du premier coup, même après la documentation ou Grafana (N177).
+- **Comptes** : une personne ajoutée ou revenue n’est plus sortie de ses équipes par la synchronisation de l’annuaire (N176).
+- **Forgejo 17.0.5** : corrige CVE-2026-159194 (N175).
+- **Forge** : les listes lues par l’API ne s’arrêtent plus à 50 lignes (N174).
 - **Poste Windows** : fermer le terminal de hibou-code d’un coup arrête aussi le pilotage depuis la page web (N173).
 - **Poste Windows** : installation plus rapide sous PowerShell 5.1, poste affiché une seule fois après une coupure du réseau, message de /remote recopié tel quel (N172).
 - **Piloter le poste depuis un téléphone** : boutons d’autorisation toujours visibles, reprise de la session lancée sur le poste, durée de connexion au lieu d’une heure UTC (N171).

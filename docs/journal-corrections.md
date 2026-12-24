@@ -2643,18 +2643,25 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N173 — Poste Windows : terminal fermé d’un coup, poste toujours pilotable
+
+- Constat (essai réel, Windows 11) : après /remote, fermer la fenêtre du terminal par la croix laisse le poste dans « mes postes » ; le serveur OpenCode et le tunnel continuent de tourner, cachés.
+- Cause : le nettoyage de hibou-code (bloc finally) ne tourne pas quand la console est fermée d’un coup.
+- Correction : le tunnel surveille le terminal de hibou-code ; s’il disparaît, il arrête le tunnel et le serveur OpenCode du poste.
+- Preuve : essai réel, Windows 11 : fenêtre fermée par la croix, poste retiré de « mes postes » en 20 s, plus aucun processus ssh ni opencode.
+
 ### N172 — Poste Windows : téléchargement lent, poste en double après une coupure, /remote mal recopié
 
 - Constat (essai réel, Windows 11, PowerShell 5.1) : l’installation passe 7 min à télécharger ; après une coupure du réseau, le poste apparaît deux fois dans « mes postes » ; la première fois, le modèle répète la consigne de /remote au lieu du message.
 - Cause : la barre de progression de PowerShell 5.1 ralentit Invoke-WebRequest ; le poste se réinscrit sur un autre port avant que l’ancien tunnel ne tombe ; consigne placée après le message.
 - Correction : barre de progression coupée, message d’avancement simple ; une seule inscription par poste et par dossier, la plus récente ; consigne avant le message, entre deux lignes « ---- ». Le serveur retire déjà un tunnel muet en 60 s (ClientAliveInterval 20, 3 essais).
-- Preuve : à venir.
+- Preuve (inscription) : réseau du poste coupé 70 s puis rétabli : une seule inscription 15 s après ; veille simulée de 100 s : inscription gardée, pilotage repris. Temps d’installation : à venir.
 
 ### N171 — Piloter le poste depuis un téléphone : boutons d’autorisation cachés, nouvelle session, heure UTC
 
 - Constat (essai réel, Windows 11 et page à taille de téléphone) : le bandeau « Poste : … » couvrait les boutons « Autoriser » d’OpenCode ; « Ouvrir » arrivait sur une nouvelle session au lieu de celle où /remote venait d’être lancé ; « connecté depuis » donnait l’heure UTC.
 - Correction : bandeau replié (un toucher l’ouvre), en haut de l’écran sur un téléphone ; « Ouvrir » va sur la session la plus récente du dossier sur le poste ; « connecté il y a … » au lieu d’une heure.
-- Preuve : à venir.
+- Preuve : essai réel, page à taille de téléphone : bandeau en haut, « Autoriser une fois » touché, commande lancée sur Windows (fichier commande.txt présent) ; « Ouvrir » arrive sur la session du dossier.
 
 ### N170 — Bundle « occupé » après un retour automatique à l’instantané
 

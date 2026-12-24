@@ -7888,6 +7888,57 @@ comptes_forgejo_sync() {
     j=$(jeton_neuf "$ADMIN" comptes "$portee") || { note "Comptes créés dans Forgejo : jeton impossible, synchronisation coupée."; return 0; }
     ( umask 077; printf 'JETON=%s\nOPENCODE=%s\n' "$j" "$(deploie dev && echo 1 || echo 0)" > /srv/hibou/comptes.env )
   else rm -f /srv/hibou/comptes.env; fi
+  # Coupure des accès d’une personne, à part pour servir ailleurs (perte d’un rôle) : « couper <identifiant> » ne désactive
+  # pas le compte ; « hibou comptes retirer » et la synchronisation l’appellent, puis bloquent la connexion s’il le faut.
+  ecrire_script /usr/local/lib/hibou/hibou-acces <<'SH'
+#!/bin/bash
+# hibou-acces couper <identifiant> | rendre <identifiant> | relancer-chat
+#   couper : jetons d’accès Forgejo supprimés ; compte du chat en attente ; Grafana déconnecté et désactivé ; chat relancé
+#            ensuite (connexion temps réel déjà ouverte). La connexion unique relit ses équipes toutes les 5 minutes.
+#   rendre : chat et Grafana rendus (les jetons, eux, sont à recréer par la personne).
+#   relancer-chat : relance demandée par couper, faite dès qu’aucune réponse n’est en cours, au plus tard 10 minutes après.
+set -uo pipefail
+action=${1:-}; u=$(tr '[:upper:]' '[:lower:]' <<< "${2:-}")
+e=/srv/hibou/etat; install -d -m 700 "$e"
+[[ "$action" == relancer-chat || "$u" =~ ^[a-z0-9._-]+$ ]] || { echo "Usage : hibou-acces couper|rendre <identifiant> | relancer-chat" >&2; exit 2; }
+if [[ "$action" == relancer-chat ]]; then
+  [[ -f "$e/chat-a-relancer" ]] || exit 0
+  n=$(docker exec hibou-forge-prometheus-1 wget -qO- 'http://localhost:9090/api/v1/query?query=sum(hibou_llm_en_cours)' 2>/dev/null | jq -r '.data.result[0].value[1] // "0"')
+  if [[ "${n:-1}" == 0 ]] || (( $(date +%s) - $(cat "$e/chat-a-relancer") >= 600 )); then
+    docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer" && echo "Chat relancé : connexions temps réel des personnes sorties coupées."
+  fi
+  exit 0
+fi
+[[ -f /srv/hibou/comptes.env ]] && . /srv/hibou/comptes.env
+# Jetons de la personne (Sudo, réservé à l’administrateur) : un jeton ne passe pas par la connexion unique.
+if [[ "$action" == couper && -n "${JETON:-}" ]]; then
+  for t in $(curl -fsS -m 20 -H "Authorization: token $JETON" -H "Sudo: $u" "http://127.0.0.1:3000/api/v1/users/$u/tokens" 2>/dev/null | jq -r '.[].id' 2>/dev/null); do
+    curl -fsS -m 20 -o /dev/null -X DELETE -H "Authorization: token $JETON" -H "Sudo: $u" "http://127.0.0.1:3000/api/v1/users/$u/tokens/$t" || true
+  done
+fi
+k=""; [[ -f /srv/hibou/owui-cle.env ]] && k=$(sed -n 's/^OWUI_CLE=//p' /srv/hibou/owui-cle.env)
+if [[ -n "$k" ]]; then
+  owui=http://127.0.0.1:8081/api/v1
+  j=$(curl -fsS -m 20 -H "Authorization: Bearer $k" "$owui/users/search?query=$u" | jq -c --arg m "$u" '[.users[]? | select((.email | split("@")[0] | ascii_downcase) == $m)][0] // empty' 2>/dev/null)
+  if [[ -n "$j" && "$(jq -r .role <<< "$j")" != admin ]]; then
+    curl -fsS -m 20 -o /dev/null -H "Authorization: Bearer $k" -H 'Content-Type: application/json' -X POST "$owui/users/$(jq -r .id <<< "$j")/update" \
+      -d "$(jq -c --arg r "$([[ "$action" == couper ]] && echo pending || echo user)" '{role:$r,name:.name,email:.email,profile_image_url:(.profile_image_url // "/user.png")}' <<< "$j")" || true
+  fi
+fi
+if [[ -f /srv/supervision/grafana.env ]]; then
+  dom=$(sed -n "s/^HIBOU_DOMAINE=['\"]\{0,1\}\([^'\"]*\).*/\1/p" /usr/local/lib/hibou/config.env)
+  gc=$(mktemp); trap 'rm -f "$gc"' EXIT
+  printf 'user = "%s:%s"\n' "$(sed -n 's/^GF_SECURITY_ADMIN_USER=//p' /srv/supervision/grafana.env)" "$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' /srv/supervision/grafana.env)" > "$gc"
+  g=(-fsSk -m 20 -K "$gc" --resolve "supervision.$dom:443:127.0.0.1"); ga="https://supervision.$dom/api"
+  i=$(curl "${g[@]}" "$ga/users/lookup?loginOrEmail=$u" 2>/dev/null | jq -r '.id // empty')
+  if [[ -n "$i" ]]; then
+    [[ "$action" == rendre ]] || curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/logout" || true
+    curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/$([[ "$action" == couper ]] && echo disable || echo enable)" || true
+  fi
+fi
+if [[ "$action" == couper ]]; then date +%s > "$e/chat-a-relancer"; echo "Accès de $u coupés (jetons, chat, Grafana)."
+else echo "Accès de $u rendus (chat, Grafana)."; fi
+SH
   ecrire_script /usr/local/bin/hibou-comptes-forgejo <<'SH'
 #!/bin/bash
 # Membres de l’équipe dev créés dans Forgejo (hors liste du bundle) : instance OpenCode et route, ajoutées ou retirées.
@@ -7919,53 +7970,25 @@ if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
     done
   done
 fi
-# Personne sortie de Hibou (retirée, désactivée dans l’annuaire, plus dans aucune équipe) : sa session du chat et de
-# Grafana, qui ne passent pas par la connexion unique, coupée tout de suite ; rendue à son retour. Chat relancé ensuite
-# (connexion temps réel déjà ouverte), dès qu’aucune réponse n’est en cours, au plus tard 10 minutes après.
+# Personne sortie de Hibou (retirée, désactivée dans l’annuaire, plus dans aucune équipe) : accès coupés tout de suite
+# par « hibou-acces couper » ; rendus à son retour par « hibou-acces rendre ».
 sortis() {
-  local e=/srv/hibou/etat dans u id k ga="" g=() gc="" owui=http://127.0.0.1:8081/api/v1
+  local e=/srv/hibou/etat dans u id
   install -d -m 700 "$e"; touch "$e/membres.txt" "$e/sortis.txt"
   dans=$(for t in doc dev Owners; do
     id=$(api "/orgs/hibou/teams/search?q=$t" | jq -r --arg n "$t" '.data[] | select(.name == $n) | .id')
     [[ -z "$id" ]] || api "/teams/$id/members?limit=500" | jq -r '.[] | select(.active != false and .prohibit_login != true) | .login | ascii_downcase'
   done | sort -u) || return 0
   [[ -n "$dans" ]] || return 0   # Forgejo injoignable ou réponse vide : rien
-  [[ -f /srv/hibou/owui-cle.env ]] && k=$(sed -n 's/^OWUI_CLE=//p' /srv/hibou/owui-cle.env)
-  if [[ -f /srv/supervision/grafana.env ]]; then
-    local dom; dom=$(sed -n "s/^HIBOU_DOMAINE=['\"]\{0,1\}\([^'\"]*\).*/\1/p" /usr/local/lib/hibou/config.env)
-    gc=$(mktemp); trap 'rm -f "$gc"' RETURN
-    printf 'user = "%s:%s"\n' "$(sed -n 's/^GF_SECURITY_ADMIN_USER=//p' /srv/supervision/grafana.env)" "$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' /srv/supervision/grafana.env)" > "$gc"
-    g=(-fsSk -m 20 -K "$gc" --resolve "supervision.$dom:443:127.0.0.1"); ga="https://supervision.$dom/api"
-  fi
-  chat() {  # identifiant rôle
-    [[ -n "${k:-}" ]] || return 0
-    local j; j=$(curl -fsS -m 20 -H "Authorization: Bearer $k" "$owui/users/search?query=$1" | jq -c --arg m "$1" '[.users[]? | select((.email | split("@")[0] | ascii_downcase) == $m)][0] // empty') || return 0
-    [[ -n "$j" && "$(jq -r .role <<< "$j")" != admin ]] || return 0
-    curl -fsS -m 20 -o /dev/null -H "Authorization: Bearer $k" -H 'Content-Type: application/json' -X POST "$owui/users/$(jq -r .id <<< "$j")/update" \
-      -d "$(jq -c --arg r "$2" '{role:$r,name:.name,email:.email,profile_image_url:(.profile_image_url // "/user.png")}' <<< "$j")" || true
-  }
-  graf() {  # identifiant disable|enable
-    (( ${#g[@]} )) || return 0
-    local i; i=$(curl "${g[@]}" "$ga/users/lookup?loginOrEmail=$1" 2>/dev/null | jq -r '.id // empty') || return 0
-    [[ -n "$i" ]] || return 0
-    [[ "$2" == enable ]] || curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/logout" || true
-    curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/$2" || true
-  }
   for u in $(comm -23 "$e/membres.txt" <(printf '%s\n' "$dans")); do
     grep -qxF "$u" "$e/sortis.txt" && continue
-    chat "$u" pending; graf "$u" disable; echo "$u" >> "$e/sortis.txt"; date +%s > "$e/chat-a-relancer"
-    echo "Sortie de Hibou : $u (chat en attente, Grafana désactivé)."
+    /usr/local/lib/hibou/hibou-acces couper "$u" && echo "$u" >> "$e/sortis.txt"
   done
   for u in $(comm -12 <(sort -u "$e/sortis.txt") <(printf '%s\n' "$dans")); do
-    chat "$u" user; graf "$u" enable; sed -i "/^$u\$/d" "$e/sortis.txt"; echo "Retour dans Hibou : $u (chat et Grafana rendus)."
+    /usr/local/lib/hibou/hibou-acces rendre "$u" && sed -i "/^$u\$/d" "$e/sortis.txt"
   done
   printf '%s\n' "$dans" > "$e/membres.txt"
-  if [[ -f "$e/chat-a-relancer" ]]; then
-    local n; n=$(docker exec hibou-forge-prometheus-1 wget -qO- 'http://localhost:9090/api/v1/query?query=sum(hibou_llm_en_cours)' 2>/dev/null | jq -r '.data.result[0].value[1] // "0"')
-    if [[ "${n:-1}" == 0 ]] || (( $(date +%s) - $(cat "$e/chat-a-relancer") >= 600 )); then
-      docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer" && echo "Chat relancé : connexions temps réel des personnes sorties coupées."
-    fi
-  fi
+  /usr/local/lib/hibou/hibou-acces relancer-chat
 }
 sortis || true
 [[ "${OPENCODE:-1}" == 1 ]] || exit 0
@@ -12591,7 +12614,7 @@ PY
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     # Personne retirée : sessions coupées en 10 minutes au plus, partout.
     grep -q '^      OAUTH2_PROXY_COOKIE_REFRESH: 5m$' "$0" || erreur "Retrait : la connexion unique doit relire les équipes toutes les 5 minutes."
-    grep -q '^sortis || true$' "$0" && grep -q 'chat "$u" pending; graf "$u" disable' "$0" && grep -q 'chat "$u" user; graf "$u" enable' "$0" \
+    grep -q '^sortis || true$' "$0" && grep -q 'hibou-acces couper "$u"' "$0" && grep -q 'hibou-acces rendre "$u"' "$0" \
       || erreur "Retrait : chat et Grafana doivent être coupés à la sortie et rendus au retour."
     grep -q 'docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer"' "$0" || erreur "Retrait : connexions temps réel du chat à couper."
     grep -q 'dernier administrateur (Owners)' "$0" || erreur "Retrait : Owners quitté, sauf le dernier administrateur."

@@ -15,6 +15,8 @@ Les outils que Hibou assemble gardent leur interface. La charte leur donne les m
 | **Mermaid** 11 | Schémas en image (exports, documentation), toujours en Brume puisque posés sur du papier | `mermaid/hibou.json` ; dans le chat, `open-webui/custom.css` | Une couleur écrite dans un schéma par son auteur |
 | **ntfy** 2.38 (alertes) | Couleurs, polices, logo, Nuit ou Brume selon le poste ; aucun émoji dans les notifications de Hibou | `outils/ntfy.css` | Ses icônes, les flèches rouges de priorité |
 | **Uptime Kuma** 2 (état des services) | Couleurs, polices, logo, relevés, Nuit ou Brume selon le poste ou le réglage de la personne ; l'ambre à une seule action par écran | `outils/uptime-kuma.css` | Son nom, ses icônes, la forme de ses boutons, les couleurs du graphique de temps de réponse |
+| **Word, Excel, Edge, Firefox** (panneau de Hibou) | Tout le panneau, Nuit ou Brume selon le poste | `../amorces/integrations/panneau/panneau.css`, jetons ajoutés à la fabrication | Le ruban et les menus du logiciel |
+| **LibreOffice** (extension de Hibou) | Icône et nom | `../amorces/integrations/icones/` | La fenêtre : LibreOffice y impose ses propres boutons et couleurs |
 | **oauth2-proxy** 7 (connexion unique) | Page de connexion refusée ou interrompue | `page_erreur` dans le script `hibou` | Le détail technique, en anglais, sous le message |
 | **MkDocs** (Material 9) | Couleurs, polices, code, encadrés, logo, Nuit ou Brume selon le poste | `commun/hibou-jetons.css`, `amorces/hibou-docs/docs/assets/hibou-mkdocs.css` (à la racine du dépôt) | Ses icônes |
 

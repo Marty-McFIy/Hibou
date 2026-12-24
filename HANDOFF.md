@@ -2,6 +2,16 @@
 
 _Écrit le 10/12/2026, à la fin de la 0.14.0. Branche `developpement-0.14.0` (à jour de `main`)._
 
+## 0.28.0 : état au 24/12/2026, branche `developpement-0.28.0`
+
+Partie de `developpement-charte-3`. #79 et #80 développés (N230 à N232), sans serveur : tout est dans `amorces/integrations/` ; dans le script,
+`integrations_installer`, le modèle masqué `hibou-poste`, la route `/integrations/cle` et `OFFICE_JS`.
+Décision du propriétaire (23/12) : le panneau du navigateur **lit** la page en 0.28.0 ; cliquer et remplir viendront dans une version à part,
+avec accord par site et avant chaque action sensible, une fois la fiabilité des modèles mesurée.
+Reste à essayer : `telecharger` (prend `Office.js`), `mettre-a-jour forge`, vraie réponse sourcée dans le panneau, page piégée, essai et
+diagnostic ; sous Windows : Word, Excel, Edge sur un poste de domaine, Firefox ESR, `installer.ps1`. Puis captures, note de version, PDF.
+Pièges : la clé du tout premier compte du chat sert à la synchronisation, elle n’est jamais purgée ; dans LibreOffice, un paragraphe est `\r`.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions

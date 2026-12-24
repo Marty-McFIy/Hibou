@@ -54,8 +54,7 @@
       };
       q(".inserer").onclick = faire("inserer", "Inséré"); q(".remplacer").onclick = faire("remplacer", "Remplacé");
       q(".copier").onclick = (ev) => copier(ev.currentTarget, texte);
-      if (r.question_posee) contenu.insertAdjacentHTML("beforeend", "<p>Hibou te pose une question : réponds-lui dans le chat.</p>");
-      else if (!r.texte) contenu.textContent = r.arrete ? "Réponse arrêtée." : "Hibou n'a rien répondu. Reformule ta demande.";
+      if (!r.texte) contenu.textContent = r.arrete ? "Réponse arrêtée." : "Hibou n'a rien répondu. Reformule ta demande.";
       $("annonce").textContent = r.arrete ? "Réponse arrêtée." : "Réponse prête."; logo.dataset.etat = "veille";
     } catch (e) {
       if (!contenu.textContent) tour.remove();

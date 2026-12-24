@@ -3,6 +3,19 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.28.0 — à paraître
+- **Hibou dans Word, Excel et LibreOffice** (#79) : sélectionne un texte ou des cellules, puis résumer, reformuler, corriger, rédiger une
+  réponse ou expliquer une formule, avec les sources de la documentation. Complément Office servi par la forge, sans Microsoft Store ;
+  extension `.oxt` pour LibreOffice. Rien n’est écrit dans une feuille de calcul (N230).
+- **Hibou dans Edge et Firefox ESR** (#80) : panneau à côté de la page. Clic droit sur un texte, « Demander à Hibou », ou l’icône pour
+  discuter de la page ouverte, sur plusieurs messages. Hibou lit la page ; il n’y clique pas (N231).
+- **Une commande par poste**, hors ligne : la page « Dans tes logiciels » de l’accueil donne celle de Windows et celle de Linux, les
+  valeurs pour une stratégie de groupe et la commande pour tout retirer.
+- **Clé de la personne** : remise à l’ouverture du panneau après la connexion habituelle, jamais gardée dans le navigateur ni dans Office.
+- **Instructions cachées dans une page** : ces panneaux passent par un modèle masqué qui n’a que des outils de lecture (N232).
+- **Limites** : Outlook n’accepte pas de complément sans Internet ; Firefox ordinaire refuse une extension non signée par Mozilla ; Edge
+  n’accepte l’installation automatique que sur un poste membre d’un domaine.
+
 ## 0.25.0 — à paraître
 - **Hibou de nuit devient Hibou · Infra** : nouveau nom dans la page d’administration (onglet « Infra »), les rapports, les notifications, la documentation ; commande `hibou nuit`, dépôt `hibou-nuit` et réglages inchangés (#91).
 - **Installation en une commande** : `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash` sur l’hôte Proxmox télécharge la dernière version, vérifie empreinte et signatures (ed25519, ML-DSA-87) puis lance l’installation en ligne ; bouton Copier sur le site, archive et hors ligne inchangés (#87, N144).

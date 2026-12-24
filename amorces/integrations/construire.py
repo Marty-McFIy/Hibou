@@ -162,6 +162,11 @@ def autotest():
                 compile(t, n, "exec")
         assert f["installer.ps1"].isascii(), "installer.ps1 : ASCII seulement (PowerShell 5)"
 
+    # Texte posé dans un document : ni marques, ni sources, ni tableau en barres.
+    sys.path.insert(0, os.path.join(ICI, "libreoffice", "pythonpath"))
+    import hibou_client
+    assert hibou_client.a_poser("# A [1] **b**\n\n| H | A |\n| --- | :-: |\n| 8 | R |\n\nfin\n\nSources : [x](https://a/b)") == "A b\n\nH\tA\n8\tR\n\nfin"
+
     # Service des clés : une clé par personne, retirée avec elle.
     import sqlite3
     import cles

@@ -52,8 +52,8 @@ class Client:
         """Texte de la réponse et lien de la conversation ; partiel(texte) au fil de l'eau, arrete() → True pour couper."""
         i, moi = str(uuid.uuid4()), str(uuid.uuid4())
         n = self.api("/api/chat/completions", {
-            "model": "hibou", "stream": True, "parent_id": None, "session_id": "hibou-poste", "id": i, "messages": [{"role": "user", "content": question}],
-            "user_message": {"id": moi, "role": "user", "content": question, "models": ["hibou"], "timestamp": int(time.time()), "parentId": None, "childrenIds": [i]},
+            "model": "hibou-poste", "stream": True, "parent_id": None, "session_id": "hibou-poste", "id": i, "messages": [{"role": "user", "content": question}],
+            "user_message": {"id": moi, "role": "user", "content": question, "models": ["hibou-poste"], "timestamp": int(time.time()), "parentId": None, "childrenIds": [i]},
             "background_tasks": {"title_generation": True}})["chat_id"]
         lire = lambda: self.api(f"/api/v1/chats/{n}")["chat"]["history"]["messages"].get(i) or {}
         m, rates = {}, 0
@@ -75,10 +75,7 @@ class Client:
             m = lire()
         if m.get("error"):
             raise Erreur("Hibou n'a pas pu répondre. Réessaie dans une minute.")
-        t = nettoyer(m.get("content"))
-        if any(o.get("name") == "ask_user" and o.get("status") == "pending" for o in m.get("output") or []):
-            t += "\n\nHibou te pose une question : réponds-lui dans le chat."
-        return t.strip(), f"{self.chat}/c/{n}"
+        return nettoyer(m.get("content")), f"{self.chat}/c/{n}"
 
 
 def nettoyer(t):
@@ -89,7 +86,7 @@ def lisible(md):
     """Réponse sans marques Markdown ; les liens gardent leur adresse."""
     for motif, par in ((r"^\s*```.*\n?", ""), (r"^#{1,6}\s+", ""), (r"\*\*(.+?)\*\*", r"\1"), (r"`([^`\n]+)`", r"\1"), (r"\[([^\]]+)\]\((https?://[^\s)]+)\)", r"\1 (\2)")):
         md = re.sub(motif, par, md, flags=re.M)
-    md = re.sub(r"^\|[\s:|-]+\|\n?", "", md, flags=re.M)   # tableau : une ligne par rangée, colonnes séparées par des tabulations
+    md = re.sub(r"^\|[ \t:|-]+\|\n?", "", md, flags=re.M)   # tableau : une ligne par rangée, colonnes séparées par des tabulations
     md = re.sub(r"^\|(.*)\|[ \t]*$", lambda m: "\t".join(c.strip() for c in m[1].split("|")), md, flags=re.M)
     return md.strip()
 

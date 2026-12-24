@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.8.1
+version: 0.8.2
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
@@ -236,6 +236,8 @@ class Filter:
         return body
 
     async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
+        if body.get("model") == "hibou-poste":   # 0.28.0 : page web ou document en matière, jamais une demande de gabarit
+            return body
         messages = body.get("messages") or []
         dernier = next((m for m in reversed(messages) if m.get("role") == "user"), None)
         # Documenter un dépôt : fait ici, sans attendre que le modèle pense à son outil (le 9B répondait « pas d'accès aux dépôts ») ;

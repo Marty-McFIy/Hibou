@@ -602,6 +602,28 @@ simples. Pour un schéma, demande plutôt du Mermaid : Stable Diffusion ne sait 
 Avec la génération d’images, l’outil **Créer une icône** fait une icône prête à l’emploi : l’image est détourée, ramenée aux
 couleurs de la charte et rendue en SVG, à télécharger depuis la réponse.
 
+## Dans tes logiciels et ton navigateur
+
+Hibou s’ouvre aussi à côté de ton document ou de ta page web. Sur la page d’accueil, « Dans tes logiciels » donne une commande
+pour Windows et une pour Linux. Elle marche hors ligne, trouve les logiciels présents et n’installe que ce qui sert.
+
+| Logiciel | Comment demander | Ce que Hibou peut faire |
+| --- | --- | --- |
+| Word, LibreOffice Writer | Sélection, puis bouton Hibou du ruban ou menu Hibou | Résumer, reformuler, corriger, rédiger une réponse, puis insérer ou remplacer |
+| Excel, LibreOffice Calc | Sélection de cellules, même bouton | Expliquer une formule ou une erreur, résumer un tableau ; rien n’est écrit dans la feuille |
+| Edge, Firefox ESR | Clic droit sur un texte, « Demander à Hibou » ; ou l’icône pour toute la page | Les mêmes demandes, et une discussion sur la page ouverte |
+
+- **Rien ne part tout seul.** La sélection ou le texte de la page n’est envoyé au serveur de Hibou qu’après ton choix d’une action ou ta question.
+- **Tu continues dans le chat.** Chaque échange est une conversation de ton chat, avec ses sources.
+- **Hibou lit la page, il n’agit pas dedans.** Il ne clique pas et n’écrit que si tu choisis « Insérer » ou « Remplacer ». Une page peut contenir
+  un texte écrit pour tromper une IA : relis une réponse qui te demande de faire quelque chose.
+- **Première fois :** ouvre le chat une fois avec ton compte, sinon Hibou n’a pas encore de clé à te remettre. Navigateur et Office ne gardent pas
+  ta clé ; LibreOffice la garde dans un fichier que toi seul peux lire.
+- **Mises à jour et retrait :** relance la commande pour mettre à jour ; la page donne aussi celle qui retire tout.
+
+Pour un parc, la même page donne les valeurs de stratégie de groupe d’Edge et de Firefox ESR. Outlook n’est pas proposé (ses compléments
+exigent Internet et Exchange) : passe par ta messagerie web ou par Word. Firefox ordinaire refuse une extension non signée par Mozilla.
+
 ## Quand il faut attendre
 
 Une carte ne traite qu’une demande à la fois par modèle. Quand d’autres demandes passent avant la tienne, le chat l’annonce ;

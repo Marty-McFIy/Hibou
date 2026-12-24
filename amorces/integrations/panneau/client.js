@@ -46,8 +46,8 @@
     const id = crypto.randomUUID(), moi = crypto.randomUUID(), parent = suite ? suite.parent : null;
     const messages = [...(suite ? suite.messages : []), { role: "user", content: question }];
     const debut = await api("/api/chat/completions", {
-      model: "hibou", stream: true, parent_id: parent, ...(suite && { chat_id: suite.chat_id }), session_id: "hibou-poste", id, messages,
-      user_message: { id: moi, role: "user", content: question, models: ["hibou"], timestamp: Math.floor(Date.now() / 1000), parentId: parent, childrenIds: [id] },
+      model: "hibou-poste", stream: true, parent_id: parent, ...(suite && { chat_id: suite.chat_id }), session_id: "hibou-poste", id, messages,
+      user_message: { id: moi, role: "user", content: question, models: ["hibou-poste"], timestamp: Math.floor(Date.now() / 1000), parentId: parent, childrenIds: [id] },
       background_tasks: suite ? {} : { title_generation: true } }, signal);
     const chemin = `/api/v1/chats/${debut.chat_id}`, lien = `${CHAT}/c/${debut.chat_id}`;
     const lire = async () => (await api(chemin)).chat.history.messages[id] || {};
@@ -61,9 +61,8 @@
     }
     if (m && m.done) { await attendre(400); m = await lire().catch(() => m); }   // les sources arrivent juste après la fin
     if (m && m.error) throw new Erreur("autre", "Hibou n'a pas pu répondre. Réessaie dans une minute.");
-    const question_posee = ((m && m.output) || []).some((o) => o.name === "ask_user" && o.status === "pending");
     const texte = nettoyer(m && m.content);
-    return { texte, lien, question_posee, arrete: signal.aborted, suite: { chat_id: debut.chat_id, parent: id, messages: [...messages, { role: "assistant", content: texte }] } };
+    return { texte, lien, arrete: signal.aborted, suite: { chat_id: debut.chat_id, parent: id, messages: [...messages, { role: "assistant", content: texte }] } };
   }
 
   /* Markdown → HTML : tout est échappé d'abord ; ni image, ni HTML de la réponse, liens http(s) seulement. */
@@ -106,7 +105,7 @@
   // Texte à poser dans un document ou un courriel : ni marques, ni ligne de sources, ni numéros de citation.
   const enTexte = (md) => md.replace(/\n+Sources : \[[^\n]*$/, "").replace(/ ?\[\d+(?:\s*,\s*\d+)*\]/g, "").replace(/^\s*```.*\n?/gm, "")
     .replace(/^#{1,6}\s+/gm, "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/`([^`\n]+)`/g, "$1").replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1 ($2)")
-    .replace(/^\|[\s:|-]+\|\n?/gm, "").replace(/^\|(.*)\|[ \t]*$/gm, (_, l) => l.split("|").map((c) => c.trim()).join("\t")).trim();   // tableau : colonnes séparées par des tabulations
+    .replace(/^\|[ \t:|-]+\|\n?/gm, "").replace(/^\|(.*)\|[ \t]*$/gm, (_, l) => l.split("|").map((c) => c.trim()).join("\t")).trim();   // tableau : colonnes séparées par des tabulations
 
   window.Client = { connecter, demander, composer, rendu, enTexte, Erreur, CHAT, CONNEXION: `${ACCUEIL}/oauth2/sign_in?rd=${encodeURIComponent(`${ACCUEIL}/integrations/connecte.html`)}` };
 })();

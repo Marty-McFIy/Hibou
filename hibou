@@ -69,8 +69,8 @@ TRIVY="0.77.0"                     # 0.17.0 : failles et mauvaises configuration
 
 # Images : le tag sert au téléchargement, l’empreinte (digest) est figée dans MANIFEST.md.
 declare -A IMAGES=(
-  [llama-swap]="ghcr.io/mostlygeek/llama-swap:cuda"
-  [open-webui]="ghcr.io/open-webui/open-webui:main"
+  [llama-swap]="ghcr.io/mostlygeek/llama-swap:v282-cuda-b13235"   # llama-swap v282, llama.cpp b13235
+  [open-webui]="ghcr.io/open-webui/open-webui:v0.13.5"
   [forgejo]="codeberg.org/forgejo/forgejo:17"
   [caddy]="docker.io/library/caddy:2"
   [oauth2-proxy]="quay.io/oauth2-proxy/oauth2-proxy:v7.15.6"
@@ -82,6 +82,13 @@ declare -A IMAGES=(
   [ntfy]="docker.io/binwiederhier/ntfy:v2.38.3"
   [node-exporter]="quay.io/prometheus/node-exporter:v1.13.1"
   [gpu-exporter]="docker.io/utkuozdemir/nvidia_gpu_exporter:1.19.0"   # 2.x : binaire cgo qui exige AVX2 (x86-64-v3), refusé par les processeurs plus anciens
+)
+# Empreinte de manifeste (celle du registre, pas l’identifiant local d’une image chargée) de la version essayée, prise même
+# quand on actualise. Pour changer : essayer la nouvelle étiquette de version, puis relever son empreinte au registre
+# (skopeo inspect --format '{{.Digest}}' docker://<image:étiquette>). La CI vérifie que chacune existe encore.
+declare -A EMPREINTES=(
+  [open-webui]="ghcr.io/open-webui/open-webui@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22"   # v0.13.5
+  [llama-swap]="ghcr.io/mostlygeek/llama-swap@sha256:7ef735eed0d7d1a6a19676bdf3ca304a90532d1bcfeb3ddc3520ee622f978a67"   # v282-cuda-b13235
 )
 LOCALES="opencode docs-builder priorite comfyui miroir relecteur"   # images construites sur la machine connectée
 # OpenCode : version figée dans versions.lock au premier bundle (dernière publiée sur npm à ce moment-là).
@@ -2120,13 +2127,17 @@ telecharger() {
   for nom in "${!IMAGES[@]}"; do
     note "$nom"
     local ref="${IMAGES[$nom]}" fige
-    if actualiser "image:$nom"; then
+    if [[ -n "${EMPREINTES[$nom]:-}" ]]; then
+      [[ "$(verrou_lire "image:$nom")" == "${EMPREINTES[$nom]}" ]] || verrou_ecrire "image:$nom" "${EMPREINTES[$nom]}"
+    elif actualiser "image:$nom"; then
       docker pull -q --platform linux/amd64 "$ref" >/dev/null
       verrou_ecrire "image:$nom" "$(docker inspect --format '{{index .RepoDigests 0}}' "$ref")"
     fi
     # Toujours tirée par son empreinte figée, puis étiquetée comme les fichiers compose l’attendent.
     fige=$(verrou_lire "image:$nom")
-    docker pull -q --platform linux/amd64 "$fige" >/dev/null && docker tag "$fige" "$ref"
+    docker pull -q --platform linux/amd64 "$fige" >/dev/null \
+      || erreur "Image $nom introuvable au registre : $fige" "Elle a pu être retirée par son éditeur. Mets à jour IMAGES et EMPREINTES avec une version présente (voir le commentaire au-dessus d’EMPREINTES), ou prends une version plus récente de Hibou."
+    docker tag "$fige" "$ref"
     enregistrer "$nom" "$ref" "$fige"
   done
   # Export PDF (outil exporter_document) : fpdf2 et ses dépendances, prises par le pip de l’image Open WebUI (même Python).
@@ -5640,7 +5651,7 @@ installer_forge() {
 			header_up X-Real-IP {remote_host}
 		}
 	}
-	# forward_auth écrit en entier (0.34.0, N530) : lui seul ne rend pas au navigateur la session que oauth2-proxy renouvelle.
+	# forward_auth écrit en entier (0.25.0, N530) : lui seul ne rend pas au navigateur la session que oauth2-proxy renouvelle.
 	# Les trois en-têtes sont toujours réécrits ici : ceux du navigateur ne passent jamais.
 	reverse_proxy oauth2-proxy:4180 {
 		method GET
@@ -6372,6 +6383,8 @@ page_accueil() {  # accueil.<domaine> (et le domaine nu) : tableau de bord (0.24
   install -d "$d"; rm -rf "$d/maquette"
   cp /srv/hibou/hibou-ca.crt "$d/hibou-ca.crt"
   empreinte=$(openssl x509 -noout -fingerprint -sha256 -in "$d/hibou-ca.crt" | cut -d= -f2)
+  local sha1 nomca; sha1=$(openssl x509 -noout -fingerprint -sha1 -in "$d/hibou-ca.crt" | cut -d= -f2 | tr -d : | sed 's/.\{8\}/& /g;s/ $//')
+  nomca=$(openssl x509 -noout -subject -nameopt multiline -in "$d/hibou-ca.crt" | sed -n 's/^ *commonName *= *//p')   # N167
   cp /srv/hibou/charte/caddy/charte.css "$d/charte.css"
   lien_service() {  # url icône titre texte
     printf '<li><a class="hb-liste__ligne hb-liste__ligne--lien" href="%s"><span class="hb-icone hb-icone--%s" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">%s</span><span class="hb-liste__detail">%s</span></span></a></li>\n' "$1" "$2" "$3" "$4"
@@ -6437,6 +6450,7 @@ HTML
 <p class="note">À installer une fois par poste : plus d’alerte « site non sécurisé ». L’installation du poste le pose toute seule.</p>
 <p><a class="hb-bouton" href="/hibou-ca.crt" download>Télécharger le certificat</a></p>
 <p class="note">Empreinte SHA-256 : <code class="hb-code">$empreinte</code></p>
+<p class="note">Windows affiche son nom, « $nomca », et son empreinte SHA-1 : <code class="hb-code">$sha1</code>. Si ce n’est pas celle-ci, réponds « Non ».</p>
 <details><summary>Windows</summary><p class="note">Ouvrir le fichier, « Installer le certificat », « Ordinateur local », puis le magasin « Autorités de certification racines de confiance ».</p></details>
 <details><summary>Linux</summary><div class="hb-code"><pre>sudo cp hibou-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates</pre></div></details>
 </section>
@@ -7867,12 +7881,28 @@ while read -r nom mail; do
   n=$((n + 1))
 done <<< "$membres"
 (( n )) || echo "services: {}" > "$compose"
+# N166 : personne sortie de l’équipe dev → plus d’instance ni de dépôt poste-opencode (retiré par hibou postes-depots).
+for f in /srv/hibou/opencode/*.json; do
+  [[ -e "$f" ]] || continue; nom=$(basename "$f" .json)
+  grep -qixF "$nom" <<< "$connus" && continue
+  grep -q "^@$nom header" "$routes" || rm -f "$f"
+done
 avant=$({ cat /srv/forgejo/compose.comptes.yaml /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null || true; } | sha256sum)
 nouveaux=$(comm -13 <(sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null | sort) <(sed -n 's/^@\([^ ]*\) header.*/\1/p' "$routes" | sort) | tr '\n' ' ')
 install -m 600 "$compose" /srv/forgejo/compose.comptes.yaml; install -m 644 "$routes" /srv/hibou/caddy-comptes/comptes.caddy; rm -f "$compose" "$routes"
-[[ "$(cat /srv/forgejo/compose.comptes.yaml /srv/hibou/caddy-comptes/comptes.caddy | sha256sum)" != "$avant" ]] || exit 0
+if [[ "$(cat /srv/forgejo/compose.comptes.yaml /srv/hibou/caddy-comptes/comptes.caddy | sha256sum)" == "$avant" ]]; then
+  # Dépôt poste-opencode manquant (première fois, ou création ratée au passage précédent) : on le refait.
+  for f in /srv/hibou/opencode/*.json; do [[ -e "$f" ]] || continue
+    [[ -f /srv/hibou/postes.env ]] || break
+    curl -fsS -m 20 -o /dev/null -K <(. /srv/hibou/postes.env; printf 'user = "%s:%s"\n' "$ADMIN" "$MDP") \
+      "http://127.0.0.1:3000/api/v1/repos/$(basename "$f" .json)/poste-opencode" 2>/dev/null \
+      || { /usr/local/lib/hibou/hibou postes-depots || true; break; }
+  done
+  exit 0
+fi
 (cd /srv/forgejo && docker compose up -d --quiet-pull --remove-orphans >/dev/null 2>&1)
 docker exec hibou-forge-caddy-1 caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
+/usr/local/lib/hibou/hibou postes-depots || echo "Dépôts poste-opencode : à refaire au prochain passage."
 [[ -z "${nouveaux// }" ]] || docker exec hibou-forge-ntfy-1 ntfy publish --quiet --title "Hibou · comptes" http://localhost/hibou \
   "Espace OpenCode créé pour : $nouveaux(créé dans Forgejo, équipe dev). Rang et clé personnelle : hibou comptes sur l’hôte." >/dev/null 2>&1 || true
 SH
@@ -8197,7 +8227,12 @@ Invoke-WebRequest -UseBasicParsing -Uri 'http://accueil.@DOMAINE@/hibou-ca.crt' 
 $der = (New-Object Security.Cryptography.X509Certificates.X509Certificate2 $ca).RawData
 $emp = (([Security.Cryptography.SHA256]::Create().ComputeHash($der)) | ForEach-Object { $_.ToString('X2') }) -join ':'
 if ($emp -ne '@EMPREINTE@') { throw "Empreinte inattendue ($emp) : certificat refuse, rien n'est installe." }
-Write-Host "Certificat de Hibou, empreinte SHA-256 : $emp"
+Write-Host "Certificat de Hibou, empreinte SHA-256 : $emp (verifiee)"
+# N167 : Windows demande confirmation avec un autre nom et l'empreinte SHA-1 : on les affiche pour comparer.
+$x509 = New-Object Security.Cryptography.X509Certificates.X509Certificate2 $ca
+$s1 = ($x509.Thumbprint -replace '(.{8})', '$1 ').Trim()
+Write-Host "Windows va demander de l'installer. Il l'appelle << $($x509.GetNameInfo('SimpleName', $false)) >> et montre l'empreinte (sha1) : $s1"
+Write-Host "Si c'est bien celle-ci, reponds Oui. Sinon, Non : rien ne sera installe."
 Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
 # 2. Ton depot prive poste-opencode, avec ton compte de la forge (saisie masquee, jamais dans l'historique)
 $nom = Read-Host 'Identifiant de la forge'
@@ -8206,7 +8241,10 @@ $clair = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServ
 $auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${nom}:$clair")); $clair = $null
 $zip = Join-Path $t 'poste.zip'
 try { Invoke-WebRequest -UseBasicParsing -Uri "https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.zip" -Headers @{ Authorization = $auth } -OutFile $zip }
-catch { throw "Depot poste-opencode inaccessible avec ce compte (identifiant, mot de passe, ou equipe dev ?) : $($_.Exception.Message)" }
+catch {
+  # N166 : le depot est cree dans les 5 minutes qui suivent l'ajout a l'equipe dev.
+  if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) { throw "Ton depot poste-opencode n'est pas encore pret : il est cree au plus 5 minutes apres ton ajout a l'equipe dev. Reessaie dans quelques minutes ; si rien ne change, demande a l'administrateur de verifier que ton compte est dans l'equipe dev." }
+  throw "Depot poste-opencode inaccessible avec ce compte (identifiant ou mot de passe ?) : $($_.Exception.Message)" }
 $auth = $null
 Expand-Archive $zip $t -Force
 $ici = Join-Path $t 'poste-opencode'
@@ -8253,7 +8291,7 @@ else
   WGETRC="$t/auth" wget -q --ca-certificate="$t/hibou-ca.crt" -O "$t/poste.tar.gz" "$u" || ok=1
 fi
 mdp=; rm -f "$t/auth"; umask 022
-[ "$ok" = 0 ] || { echo "Dépôt poste-opencode inaccessible avec ce compte (identifiant, mot de passe, ou équipe dev ?)."; exit 1; }
+[ "$ok" = 0 ] || { echo "Dépôt poste-opencode inaccessible avec ce compte. Identifiant ou mot de passe faux, ou dépôt pas encore prêt : il est créé au plus 5 minutes après ton ajout à l’équipe dev."; exit 1; }
 if command -v tar >/dev/null 2>&1; then tar xzf "$t/poste.tar.gz" -C "$t"
 elif command -v python3 >/dev/null 2>&1; then python3 -W ignore -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$t/poste.tar.gz" "$t"
 else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
@@ -8301,8 +8339,29 @@ postes_opencode() {
     else note "$nom : dépôt poste-opencode illisible."; fi
     rm -rf "$tmp"
   done 3< <(find /srv/hibou/opencode -maxdepth 1 -type f -name '*.json' -printf '%f\n' | sed 's/\.json$//')   # git et curl lisent l’entrée standard
+  # N166 : dépôt d’une personne sortie de l’équipe dev (plus d’instance) retiré : il porte la clé du serveur dev.
+  local r; for r in $(api GET "/repos/search?q=poste-opencode&limit=50" | jq -r '.data[] | select(.name == "poste-opencode") | .owner.login'); do
+    [[ -f "/srv/hibou/opencode/$r.json" ]] && continue
+    api DELETE "/repos/$r/poste-opencode" >/dev/null && echo "$r : dépôt poste-opencode retiré (plus dans l’équipe dev)."
+  done
+  [[ -n "${HIBOU_POSTES_MINUTERIE:-}" ]] && return 0
   fait "OpenCode pour les postes : dépôt privé poste-opencode de chaque personne de l’équipe dev, « Télécharger ZIP »."
+  # N166 : jeton de la synchronisation des comptes pour créer les dépôts des nouvelles personnes dans les 5 minutes.
+  local jp; jp=$(jeton_neuf "$ADMIN" postes '["write:admin","write:repository","read:user","read:organization"]') \
+    && ( umask 077; printf 'ADMIN=%q\nMDP=%q\n' "$ADMIN" "$jp" > /srv/hibou/postes.env ) \
+    || note "Dépôts poste-opencode des nouvelles personnes : jeton impossible, ils attendront la prochaine mise à jour."
   remote_installer
+}
+# N166 : « hibou postes-depots », lancé par hibou-comptes-forgejo dans la VM forge quand l’équipe dev change.
+postes_depots() {
+  exiger_root
+  [[ -f /srv/hibou/postes.env ]] || exit 0
+  # shellcheck disable=SC1091
+  source /usr/local/lib/hibou/config.env; DOMAINE="$HIBOU_DOMAINE"
+  # shellcheck disable=SC1091
+  source /srv/hibou/postes.env
+  VERSION_HIBOU=$(cat /usr/local/lib/hibou/version 2>/dev/null || echo "?")
+  ICI_HIBOU=/nulle-part HIBOU_POSTES_MINUTERIE=1 postes_opencode
 }
 # 0.18.0 (#56) : reprendre dans la page web une conversation OpenCode commencée dans le terminal du poste. Le poste envoie la
 # conversation exportée (opencode export) avec sa clé personnelle ; elle est importée dans l’instance de la personne, dans le
@@ -9555,7 +9614,10 @@ cainfo = "/etc/hibou/ca-bundle.crt"
 EOF
   )
   # Java : magasin de certificats du système plus l'autorité de Hibou (Maven ne lit pas les PEM).
-  docker run --rm -u 0 -v /srv/hibou/hibou-ca.crt:/ca.crt:ro -v "$d:/d" --entrypoint sh hibou/opencode:actuel -c \
+  # Première installation : le certificat n’est pas encore copié ici, et Docker créerait un dossier à sa place (N260).
+  [[ ! -d /srv/hibou/hibou-ca.crt ]] || rm -r /srv/hibou/hibou-ca.crt
+  { [[ -f /srv/hibou/hibou-ca.crt ]] || docker cp hibou-forge-caddy-1:/data/caddy/pki/authorities/local/root.crt /srv/hibou/hibou-ca.crt >/dev/null 2>&1; } \
+    && docker run --rm -u 0 -v /srv/hibou/hibou-ca.crt:/ca.crt:ro -v "$d:/d" --entrypoint sh hibou/opencode:actuel -c \
     'command -v keytool >/dev/null || exit 0; c=$(readlink -f "$(command -v java)" | sed "s#/bin/java##")/lib/security/cacerts; cp "$c" /d/java-cacerts && chmod 644 /d/java-cacerts && keytool -importcert -noprompt -alias hibou -file /ca.crt -keystore /d/java-cacerts -storepass changeit >/dev/null' \
     || note "Magasin de certificats Java non préparé : Maven n'atteindra pas le miroir."
   chown -R 1000:1000 "$d"
@@ -11436,7 +11498,7 @@ EOF
   fichiers_comptes
   minuterie resume hibou-semaine resume_hebdo
   demarrer /srv/forgejo
-  local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma)
+  local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma; true)
   # shellcheck disable=SC2086
   [[ -z "$recreer" ]] || (cd /srv/forgejo && docker compose up -d --force-recreate $recreer >/dev/null 2>&1) || true
   fait "Connexion unique par Forgejo$(composant chat && echo " : Open WebUI")$(deploie dev && echo ", OpenCode")$(composant supervision && echo ", Grafana")."
@@ -12275,10 +12337,16 @@ PY
     HIBOU_COMPOSANTS=supervision,notifications,resume; HIBOU_ROLES=dev
     [[ "$(composants_actifs)" == supervision,notifications,resume,alertes ]] || erreur "Composants : alertmanager avec supervision et notifications ($(composants_actifs))."
     composant alertes && ! composant chat || erreur "Composants : composant() ne suit pas composants_actifs."
+    # N166 : la synchronisation des comptes crée aussi le dépôt poste-opencode ; N167 : empreinte SHA-1 montrée comme Windows.
+    grep -q '/usr/local/lib/hibou/hibou postes-depots' "$0" && grep -q '^  postes-depots) shift; postes_depots ;;' "$0" \
+      || erreur "Comptes : la synchronisation ne crée pas les dépôts poste-opencode."
+    grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."
     # N411 : « hibou composants <liste> » accepte chaque composant connu et refuse les autres (écriture et installation simulées).
     ( exiger_root() { :; }; verrou_bundle() { :; }; secrets() { :; }; ecrire_config() { :; }; maj_empreintes() { :; }; installer() { :; }; fait() { :; }
       BUNDLE=$(mktemp -d); echo 'HIBOU_DOMAINE=x.lan' > "$BUNDLE/config.env"; trap 'rm -rf "$BUNDLE"' EXIT
       composants_cmd "$COMPOSANTS" && ! ( composants_cmd chat,inconnu ) >/dev/null 2>&1 ) || erreur "hibou composants : liste valide refusée, ou composant inconnu accepté."
+    # N261 : « x=$(…; composant y && echo z) » arrête l’installation (set -e) quand y n’est pas choisi.
+    ! grep -nE '[a-z_]+=\$\((.*; )?composant [a-z]+ && echo [^;|)]*\)[[:space:]]*$' "$0" || erreur "Composants : affectation qui échoue sans le composant."
     [[ " $(absents services) " == *" open-webui "* && " $(absents services) " != *" alertmanager "* ]] || erreur "Composants : services absents mal calculés."
     local t; t=$(mktemp -d)
     printf 'services:\n  forgejo:\n    image: f\n  open-webui:\n    image: o\n    volumes:\n      - a:/b\n  ntfy:\n    image: n\nvolumes: { a: {} }\n' > "$t/c"
@@ -12304,6 +12372,10 @@ PY
     unset -n libs seuils
   done
   for role in "${!ROLE_IMAGES[@]}"; do
+    for ne in "${!EMPREINTES[@]}"; do
+      [[ -n "${IMAGES[$ne]:-}" && "${EMPREINTES[$ne]}" =~ ^[a-z0-9./-]+@sha256:[0-9a-f]{64}$ && "${EMPREINTES[$ne]%@*}" == "${IMAGES[$ne]%:*}" ]] \
+        || erreur "Empreinte figée de l’image $ne mal formée ou sans image correspondante."
+    done
     for alias in ${ROLE_IMAGES[$role]}; do
       [[ " $LOCALES " == *" $alias "* || -n "${IMAGES[$alias]:-}" ]] || erreur "Image $alias du rôle $role absente de IMAGES."
     done
@@ -13476,6 +13548,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
     dire "Personnes, dans l’ordre de priorité (1 passe devant) :"
     for u in "${HIBOU_UTILISATEURS[@]}"; do IFS='|' read -r nom mail mdp eq k <<< "$u"; printf '    %s%2d%s  %-20s %-28s %s\n' "$AMBRE" "$n" "$FIN" "$nom" "$mail" "$eq"; n=$((n + 1)); done
     (( ${#HIBOU_RETIRES[@]} == 0 )) || note "Retirés (connexion bloquée) : ${HIBOU_RETIRES[*]}"
+    note "Un compte « essai-… » créé dans Forgejo ou l’annuaire n’a pas d’espace OpenCode ni de dépôt poste-opencode : ce préfixe est réservé aux essais."   # N166
   }
   index_de() { local j u; for j in "${!HIBOU_UTILISATEURS[@]}"; do [[ "${HIBOU_UTILISATEURS[j]%%|*}" == "$1" ]] && { echo "$j"; return 0; }; done; echo -1; }
   if [[ -z "$action" ]]; then   # menu
@@ -14767,6 +14840,7 @@ case "${1:-menu}" in
   annuaire)    shift; annuaire "$@" ;;
   essai)       shift; essai "$@" ;;
   essai-forge) shift; essai_forge "$@" ;;
+  postes-depots) shift; postes_depots ;;
   bench)       shift; bench "$@" ;;
   bench-forge) shift; bench_forge "$@" ;;
   evaluer)     shift; b="$(cd "${2:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; evaluer "${1:-tout}" "$b" ;;

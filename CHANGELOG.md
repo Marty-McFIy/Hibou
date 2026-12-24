@@ -11,6 +11,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **/remote copier** : la réponse donne l’adresse directe de la conversation ; une deuxième copie ne remplace plus la première (N622).
 
 ## 0.25.0 — à paraître
+- **Poste Windows** : la réinstallation passe même quand OpenCode est ouvert (N180).
+- **Postes** : relancer l’installateur ne redemande plus les identifiants de la forge tant que l’accès enregistré marche (N179).
 - **Poste Windows** : /remote marche aussi quand le dossier de la personne contient un espace (N178).
 - **Chat** : la première connexion par Forgejo passe du premier coup, même après la documentation ou Grafana (N177).
 - **Comptes** : une personne ajoutée ou revenue n’est plus sortie de ses équipes par la synchronisation de l’annuaire (N176).

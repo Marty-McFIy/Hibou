@@ -122,6 +122,7 @@ python3 .github/scripts/liens.py                         # liens et images de la
 
 ## Limites connues
 
+- Éditeur : à la première ouverture, Continue montre une carte qui propose des clés OpenAI, Anthropic ou Gemini. Il suffit de la fermer : Hibou · Code est déjà configuré et répond sans clé.
 - Une VM doc ou dev déjà créée garde sa mémoire : à réduire à la main si elle dépasse les trois quarts de l’hôte
   (`qm set <vmid> --memory <Mo>`).
 - Questions fréquentes : regroupement jamais observé avec plusieurs vraies personnes.

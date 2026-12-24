@@ -53,7 +53,7 @@ ca=--cacert; command -v curl >/dev/null 2>&1 || ca=--ca-certificate
 if [ -n "$unopkg" ]; then
   echo "LibreOffice : ta clé personnelle est demandée à la forge avec ton compte."
   read -rp 'Identifiant de la forge : ' nom < /dev/tty
-  read -rsp 'Mot de passe (ou jeton) de la forge : ' mdp < /dev/tty; echo > /dev/tty
+  read -rsp 'Mot de passe de la forge : ' mdp < /dev/tty; echo > /dev/tty
   umask 077; mkdir -p "$conf"
   # Identifiants jamais en argument (ni historique, ni liste des processus) : fichier temporaire 600
   if [ "$ca" = --cacert ]; then

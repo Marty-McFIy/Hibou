@@ -2,7 +2,7 @@
 # hibou — bundle hors ligne.
 #   Machine connectée : « hibou telecharger » pose les questions, puis prépare le bundle.
 #   Infrastructure isolée : « hibou installer <rôle> » sur l’hôte Proxmox, tout est automatique.
-# Local. Isolé. Discret.
+# Tes données restent chez toi. Tes IA aussi.
 set -euo pipefail
 
 VERSION_HIBOU="0.24.0"
@@ -21,7 +21,7 @@ elif _p=$(cat /etc/pve/hibou-bundle 2>/dev/null) && [[ -n "$_p" && -f "$_p/confi
 fi
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
 # shellcheck disable=SC1091
-# Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=275 ./hibou …).
+# Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=30 ./hibou …).
 _hibou_cmd=""; for _v in $(compgen -v HIBOU_); do _hibou_cmd+="$(declare -p "$_v");"; done
 [[ -f "$BUNDLE/config.env" ]] && source "$BUNDLE/config.env"
 eval "$_hibou_cmd"; unset _hibou_cmd
@@ -160,7 +160,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
   local rag="  rag: { persistent: true, swap: false, exclusive: false, members: [qwen3-embedding] }"
   local ple="-ot per_layer_token_embd=CPU"   # table de n-grammes (engram) en mémoire système : de la RAM, pas de la mémoire vidéo
   local q4="unsloth/Qwen4-35B-A3B-GGUF" fn="unsloth/Qwen3.8-Flash-Next-GGUF" q27="unsloth/Qwen3.8-27B-GGUF"
-  # doc : raisonnement coupé sur tous les profils. Mesuré (9B, 2 × cartes de 8 Go) : ~3 000 tokens de réflexion par réponse, même pour
+  # doc : raisonnement coupé sur tous les profils. Mesuré (9B, 2 cartes de 8 Go) : ~3 000 tokens de réflexion par réponse, même pour
   # « réponds bonjour », soit une à plusieurs minutes ; rédaction et réponses sourcées n’en ont pas besoin. dev le garde (code).
   # Tailles des poids sur la carte (Hugging Face, 2026-12-05) : Qwen4 35B-A3B IQ4_XS 20,5 Go, Q4_K_XL 24,7, Q5_K_XL 27,8, Q8_K_XL 40,5 ;
   # Flash-Next IQ3_XXS 54,8, Q4_K_XL 82,5 ; Qwen3.8 27B IQ3_S 12,0, Q8_K_XL 31,5 ; projecteur de vision 0,9.
@@ -191,7 +191,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
       GROUPES="  principal: { swap: true, exclusive: false, members: [qwen3.8-flash-next, qwen4-35b-a3b] }
   completion: { persistent: true, swap: false, exclusive: false, members: [fim] }" ;;
     # 0.22.0 : un seul modèle (le 27B retiré : rechargements de 30 à 40 Go à chaque bascule, pas d’écart net en code).
-    # 35B en Q6 (~32 Go) + cache q8 256k (~2,8 Go) + complétion 3B (~3,5 Go) + tampons (~1 Go) ≈ 39 Go sur 48 ;
+    # 35B en Q6 (~32 Go) + cache q8 256k (~2,8 Go) + complétion 7B Q8 (~8 Go, 3B en repli) + tampons (~1 Go) ≈ 44 Go sur 48 ;
     # si le modèle ne démarre pas, verifier_contexte redescend à 128k.
     dev:48) MODELES_ROLE=(
         "qwen4-35b-a3b|$q4|*UD-Q6_K_XL*|262144|--cache-reuse 256 $ple"
@@ -262,7 +262,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
     MODELES_ROLE+=("qwen3-reranker|ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF|*q8_0*|8192|-ngl 0 --reranking")
     GROUPES="${GROUPES/members: \[qwen3-embedding\]/members: [qwen3-embedding, qwen3-reranker]}"
   fi
-  # dev 48 Go et plus : deux modèles principaux, un seul chargé à la fois. HIBOU_DEV_CHOIX 1 ou 2 n’en garde qu’un
+  # dev 96 Go : deux modèles principaux, un seul chargé à la fois. HIBOU_DEV_CHOIX 1 ou 2 n’en garde qu’un
   # (téléchargé, installé, servi) ; vide ou « deux » : les deux, au choix dans OpenCode et le chat.
   local deux='principal:[^]]*members: [[]([^],]+), ([^]]+)[]]'
   if [[ "$1" == dev && "${HIBOU_DEV_CHOIX:-deux}" =~ ^[12]$ && "$GROUPES" =~ $deux ]]; then
@@ -289,7 +289,7 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
 EBAUCHE_DEPOT="unsloth/Qwen3.5-0.8B-GGUF"
 EBAUCHE_MOTIF="*Q8_0*"
 ARGS_EBAUCHE="-md /models/%s -ngld 99 --draft-max 16 --draft-min 1"
-servi() { [[ "$1" != *@fichier* && "$1" != *@repli* ]]; }   # ébauche, complétion de repli : pas exposées sous leur nom   # les fichiers d’ébauche ne sont pas des modèles exposés
+servi() { [[ "$1" != *@fichier* && "$1" != *@repli* ]]; }   # ébauche, complétion de repli : pas exposées sous leur nom
 
 # Génération d’images : checkpoint selon la mémoire de la carte dédiée.
 modele_image() {  # Go → "dépôt|fichier|taille|arguments ComfyUI"
@@ -1004,7 +1004,7 @@ choisir_sources_securite() {  # → HIBOU_SECURITE_SOURCES
 choisir_securite() {  # dossier → HIBOU_SECURITE, HIBOU_SECURITE_SOURCES
   etape "Documentation de sécurité"
   note "Guides et textes de référence (ANSSI, CERT-FR, CNIL, Europe, ENISA, NIST, OWASP…), et les tiens (IGI 1300, II 901…), dans une base du chat."
-  local secu; choisir secu "L’ajouter au bundle (environ 250 Mo avec toutes les sources) ?" 2 "Non" "Oui"
+  local secu; choisir secu "L’ajouter au bundle (environ 420 Mo avec toutes les sources) ?" 2 "Non" "Oui"
   HIBOU_SECURITE=$((secu - 1))
   if (( HIBOU_SECURITE )); then
     choisir_sources_securite
@@ -1084,7 +1084,7 @@ configurer_bundle() {  # dossier
   deploie dev && demander HIBOU_DISQUE_DEV "Disque de dev (Go)" 600 '^[0-9]+$'
   demander HIBOU_RAM_FORGE "Mémoire de forge (Go)" 32 '^[0-9]+$'
   demander HIBOU_CPU_FORGE "Cœurs de forge" 8 '^[0-9]+$'
-  note "doc et dev prennent toute la mémoire et tous les cœurs de leur hôte, moins 16 Go et 4 fils pour Proxmox (HIBOU_RAM_GPU, HIBOU_CPU_GPU pour moins)."
+  note "doc et dev prennent toute la mémoire et tous les cœurs de leur hôte, moins un quart de la mémoire (16 Go au minimum) et 4 fils pour Proxmox (HIBOU_RAM_GPU, HIBOU_CPU_GPU pour moins)."
   demander HIBOU_STOCKAGE "Stockage Proxmox des disques (vide = celui qui a le plus de place)" "" '^[A-Za-z0-9_-]*$'
   note "Paquets (miroirs pip, npm, conteneurs, registre) et copies de Forgejo : les plus gros fichiers de forge. Ils peuvent aller"
   note "sur un second disque, sur un stockage Proxmox moins cher (HDD). Vide = sur le disque de forge."
@@ -1822,7 +1822,7 @@ def notifier(titre, message, lien=""):
     """Notification ntfy ; un échec n’empêche jamais la relecture."""
     try:
         # Titre et lien en paramètres : les en-têtes HTTP n’acceptent pas les accents.
-        q = urllib.parse.urlencode({"title": titre, "tags": "owl", **({"click": lien} if lien else {})})
+        q = urllib.parse.urlencode({"title": titre, **({"click": lien} if lien else {})})
         r = urllib.request.Request(f"{NTFY}?{q}", data=message.encode(), method="POST")
         urllib.request.urlopen(r, timeout=10).read()
     except Exception as x:
@@ -2045,7 +2045,7 @@ telecharger() {
   choisir_actualisation
   DOMAINE="$HIBOU_DOMAINE"
   local libre; libre=$(df --output=avail -BG "$SORTIE" | tail -1 | tr -dc 0-9)
-  (( libre >= 250 )) || note "Il reste ${libre} Go sur la destination ; prévois environ 250 Go."
+  (( libre >= 250 )) || note "Il reste ${libre} Go sur la destination ; un bundle prend de 20 à 300 Go selon les cartes choisies."
   dire "Je prépare le bundle dans $SORTIE."
 
   if veut apt; then
@@ -2348,7 +2348,7 @@ LANGAGES = {".py": "Python", ".js": "JavaScript", ".mjs": "JavaScript", ".ts": "
             ".rb": "Ruby", ".php": "PHP", ".sh": "Shell", ".ps1": "PowerShell", ".sql": "SQL", ".html": "HTML", ".css": "CSS",
             ".scss": "CSS", ".vue": "Vue", ".md": "Markdown", ".yml": "YAML", ".yaml": "YAML", ".tf": "Terraform", ".lua": "Lua"}
 DEPENDANCES = ["requirements.txt", "requirements-dev.txt", "pyproject.toml", "setup.py", "Pipfile", "package.json", "package-lock.json",
-               "yarn.lock", "pnpm-lock.yaml", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "Gemfile", "composer.json",
+               "yarn.lock", "pnpm-lock.yaml", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "Gemfile", "composer.json",
                "Dockerfile", "docker-compose.yml", "compose.yaml"]
 
 
@@ -2395,6 +2395,12 @@ def commandes(racine, liste):
         test.append("go test ./..."); build.append("go build ./...")
     if os.path.isfile(os.path.join(racine, "Cargo.toml")):
         test.append("cargo test"); build.append("cargo build --release")
+    if os.path.isfile(os.path.join(racine, "pom.xml")):
+        test.append("mvn test"); build.append("mvn package")
+    if any(os.path.isfile(os.path.join(racine, n)) for n in ("build.gradle", "build.gradle.kts")):
+        test.append("gradle test"); build.append("gradle build")
+    if any(f.endswith((".sln", ".csproj")) for f in liste):
+        test.append("dotnet test"); build.append("dotnet build")
     if os.path.isfile(os.path.join(racine, "Dockerfile")):
         build.append("docker build .")
     return list(dict.fromkeys(test)), list(dict.fromkeys(build))
@@ -2420,7 +2426,7 @@ def arborescence(racine, maxi=40):
 def fiche(racine, depot="", commit="", env=os.environ):
     liste = list(fichiers(racine))
     l = langages(liste, racine)
-    deps = [f for f in liste if os.path.basename(f) in DEPENDANCES or re.fullmatch(r"requirements[\w.-]*\.txt", os.path.basename(f))]
+    deps = [f for f in liste if os.path.basename(f) in DEPENDANCES or re.fullmatch(r"requirements[\w.-]*\.txt|.*\.csproj", os.path.basename(f))]
     test, build = commandes(racine, liste)
     o = [f"# Fiche technique{(' · ' + depot) if depot else ''}", "",
          f"_Mise à jour automatiquement à chaque fusion sur la branche principale{(' (commit ' + commit[:10] + ')') if commit else ''}, "
@@ -3489,7 +3495,8 @@ sauvegarde_forge() {  # hôte de forge : tâche vzdump nocturne et métrique de 
 # ─── Hibou · Infra, palier 1 (0.21.0, #68) : lecture seule et rapport du matin ─────────────
 # Réglé sur l’hôte par « hibou nuit » (équipements dans config.env, secrets dans secrets.chiffre). Sur forge : config.json
 # (600), clé SSH propre à Hibou · Infra (sa clé publique est à poser sur un compte en lecture seule de chaque équipement),
-# dépôt hibou/hibou-nuit (lectures et rapports), minuterie au début de la plage horaire. Rien n’est jamais écrit sur le SI.
+# dépôt hibou/hibou-nuit (lectures et rapports), minuterie au début de la plage horaire. Écriture sur le SI : actions typées
+# seulement, permises ou validées une par une (paliers 2 à 4).
 nuit_installer() {  # bundle
   local b=$1 d=/srv/hibou/nuit j
   HIBOU_NUIT_PLAGE=${HIBOU_NUIT_PLAGE:-01:00-05:00}
@@ -3503,7 +3510,7 @@ nuit_installer() {  # bundle
   # Sous-shell : apt_hibou s’arrête net en cas de refus ; ici, seules les lectures SNMP en pâtiraient.
   command -v snmpwalk >/dev/null || ( source_locale "$b/apt/ubuntu"; apt_hibou $PAQUETS_NUIT ) >/dev/null 2>&1 \
     || note "Hibou · Infra : outil SNMP absent du bundle (lectures SNMP impossibles ; « telecharger », partie apt, l’ajoute)."
-  api GET /repos/hibou/hibou-nuit >/dev/null 2>&1 || api POST /orgs/hibou/repos '{"name":"hibou-nuit","private":true,"auto_init":true,"default_branch":"main","description":"Hibou · Infra : lectures de la nuit (historique des configurations) et rapports du matin. Lecture seule."}' >/dev/null \
+  api GET /repos/hibou/hibou-nuit >/dev/null 2>&1 || api POST /orgs/hibou/repos '{"name":"hibou-nuit","private":true,"auto_init":true,"default_branch":"main","description":"Hibou · Infra : lectures de la nuit (historique des configurations), changements préparés et rapports du matin."}' >/dev/null \
     || { note "Hibou · Infra : dépôt hibou/hibou-nuit non créé, non installé."; return 0; }
   api PUT /repos/hibou/hibou-nuit/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
   j=$(sed -n 's/^JETON=//p' "$d/forge.env" 2>/dev/null || true)   # premier passage : pas encore de fichier
@@ -3516,7 +3523,7 @@ nuit_installer() {  # bundle
   [[ "${HIBOU_NUIT_PREPARER:-non}" != oui || -s "$d/cle_ssh_ecriture" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit-ecriture@forge.$DOMAINE" -f "$d/cle_ssh_ecriture"
   # N130 : étiquette créée une seule fois (Forgejo accepte les doublons : une de plus à chaque mise à jour).
   api GET "/repos/hibou/hibou-nuit/labels?limit=50" 2>/dev/null | jq -e 'any(.[]; .name == "à préparer")' >/dev/null || \
-  api POST /repos/hibou/hibou-nuit/labels '{"name":"à préparer","color":"#5CC8B8","description":"Hibou · Infra prépare ce changement ; une personne le valide le matin"}' >/dev/null 2>&1 || true
+  api POST /repos/hibou/hibou-nuit/labels '{"name":"à préparer","color":"'"$(jeton succes)"'","description":"Hibou · Infra prépare ce changement ; une personne le valide le matin"}' >/dev/null 2>&1 || true
   # 0.25.0 (#71) : règles d'autonomie (palier 4), relues comme le catalogue. Fichier de départ : tout attend la validation.
   api GET /repos/hibou/hibou-nuit/contents/autonomie.json >/dev/null 2>&1 || api POST /repos/hibou/hibou-nuit/contents/autonomie.json \
     "$(jq -nc --arg c "$(base64 -w0 <<'J'
@@ -3544,15 +3551,15 @@ J
       --arg pve "${HIBOU_NUIT_PVE:-}" --arg pj "${HIBOU_NUIT_PVE_JETON:-}" --arg ps "${HIBOU_NUIT_PVE_SAUVEGARDE:-}" --arg llm "http://$HIBOU_IP_DEV:8080/v1" --arg cle "$HIBOU_CLE_WEBUI" \
       --arg ad "${HIBOU_AD_SERVEUR:-}" --arg adip "${HIBOU_AD_IP:-}" --arg adport "${HIBOU_AD_PORT:-636}" \
       --argjson actions "$(jq -cn --arg a "${HIBOU_NUIT_ACTIONS:-}" '$a | split(",") | map(select(. != ""))')" \
-      --argjson prep "$([[ "${HIBOU_NUIT_PREPARER:-non}" == oui ]] && echo true || echo false)" --arg admin "https://accueil.$DOMAINE/admin/" \
-      '{plage: $plage, equipements: $eq, actions: $actions, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit"},
+      --argjson prep "$([[ "${HIBOU_NUIT_PREPARER:-non}" == oui ]] && echo true || echo false)" --arg admin "https://accueil.$DOMAINE/admin/" --arg coul "$(jeton accent)" \
+      '{plage: $plage, equipements: $eq, actions: $actions, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit", couleur: $coul},
         proxmox: (if $pve == "" then null else {url: "https://\($pve)", jeton: $pj, jeton_sauvegarde: $ps} end),
         llm: (if '"$(deploie dev && echo true || echo false)"' then {url: $llm, cle: $cle} else null end),
         annuaire: (if $ad == "" then null else {serveur: $ad, ip: $adip, port: $adport, ca: "/srv/hibou/annuaire/ca.pem"} end),
         ntfy: "http://localhost/hibou", preparer: $prep, bac_image: "python:3.13-slim", admin_url: $admin}' > "$d/config.json" )
   ecrire_script /usr/local/bin/hibou-nuit <<'SH'
 #!/bin/bash
-# Hibou · Infra (palier 1, lecture seule). hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat]
+# Hibou · Infra : hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat | appliquer | refuser | annuler | autonomie]
 set -u
 D=/srv/hibou/nuit
 case "${1:-passe}" in
@@ -3569,13 +3576,13 @@ case "${1:-passe}" in
   passe) shift
          p=$(docker inspect hibou-forge-prometheus-1 --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>/dev/null | awk '{print $1}')
          HIBOU_NUIT_PROM=${p:+http://$p:9090} exec python3 -I /usr/local/lib/hibou/nuit.py "$@" ;;
-  *) echo "hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat | appliquer <id> | refuser <id>]"; exit 1 ;;
+  *) echo "hibou-nuit [passe [--maintenant] [--essai] | arreter | reprendre | etat | appliquer <id> | refuser <id> | annuler <id> | autonomie <action=seul|attendre,…>]"; exit 1 ;;
 esac
 SH
   chmod 755 /usr/local/bin/hibou-nuit
   cat > /etc/systemd/system/hibou-nuit.service <<'U'
 [Unit]
-Description=Hibou · Infra : lectures (lecture seule) et rapport du matin
+Description=Hibou · Infra : lectures de la nuit et rapport du matin
 After=docker.service
 [Service]
 Type=oneshot
@@ -3722,8 +3729,8 @@ creer_vm() {  # rôle bundle
     # Sans cela, doc et dev demandaient chacune « tout l’hôte » et la seconde ne démarrait pas.
     local total part=1 fils
     # Réserve de l’hôte : 16 Go et au moins un quart de la mémoire (0.14.0). Avec des cartes passées à la VM, toute sa mémoire
-    # est verrouillée au démarrage ; serveur (251 Go, 2 nœuds NUMA, système sur clé USB, sans swap) : à 236 Go, la VM laissait
-    # ~15 Go à l’hôte, qui s’est figé pendant le démarrage (répondait au ping, plus au reste).
+    # est verrouillée au démarrage : avec ~15 Go laissés à un gros hôte sans swap, il s’est figé pendant le démarrage de la VM
+    # (répondait au ping, plus au reste).
     total=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo); total=$(( total - (total / 4 > 16384 ? total / 4 : 16384) ))
     fils=$(( $(nproc) - 4 ))
     qm status "$HIBOU_VMID_FORGE" >/dev/null 2>&1 && total=$(( total - HIBOU_RAM_FORGE * 1024 ))
@@ -4095,6 +4102,7 @@ n=0; bad=0
 for r in $(find "$T/f" -maxdepth 4 -type d -name '*.git' 2>/dev/null); do
   n=$((n + 1)); git -c safe.directory='*' -C "$r" fsck --no-progress --no-dangling >/dev/null 2>&1 || bad=$((bad + 1))
 done
+[ "$n" -gt 0 ] || echec "aucun dépôt dans la copie de Forgejo"
 [ "$bad" = 0 ] || echec "$bad dépôt(s) abîmé(s) sur $n"
 python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); assert c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"' "$T/d/chat/webui.db" 2>/dev/null \
   || echec "base du chat abîmée ou absente"
@@ -4658,7 +4666,7 @@ indices_gpu() {  # rôle → IDX_LLM, IDX_IMG, IDX_RAG (listes JSON de chaînes)
   fi
   for l in "${lignes[@]}"; do idx="${l%%,*}"; [[ " ${img[*]} ${rag[*]} " == *" $idx "* ]] || llm+=("$idx"); done
   # Le LLM ne s’étend que sur les cartes du modèle choisi au menu : réparti par couches, il passe par chaque carte à chaque token,
-  # la plus lente fixe le pas. Mesuré (9B, 2 × cartes de 8 Go + carte de 4 Go) : 29 tokens/s sur les trois, 55 sur les deux cartes de 8 Go seules.
+  # la plus lente fixe le pas. Mesuré (9B, 2 cartes de 8 Go + carte de 4 Go) : 29 tokens/s sur les trois, 55 sur les deux cartes de 8 Go seules.
   local n="HIBOU_${1^^}_GPU" choisies=() autres=()
   if [[ -n "${!n:-}" ]]; then
     for idx in "${llm[@]}"; do
@@ -5210,7 +5218,7 @@ EOF
     "defaults": {
      "color": {
       "mode": "fixed",
-      "fixedColor": "#5CC8B8"
+      "fixedColor": "@succes"
      }
     }
    },
@@ -5243,11 +5251,11 @@ EOF
       "mode": "absolute",
       "steps": [
        {
-        "color": "#5CC8B8",
+        "color": "@succes",
         "value": null
        },
        {
-        "color": "#F0876B",
+        "color": "@danger",
         "value": 26
        }
       ]
@@ -5288,11 +5296,11 @@ EOF
       "mode": "absolute",
       "steps": [
        {
-        "color": "#8A93A6",
+        "color": "@texte-doux",
         "value": null
        },
        {
-        "color": "#E5484D",
+        "color": "@danger",
         "value": 85
        }
       ]
@@ -5351,15 +5359,15 @@ EOF
       "mode": "absolute",
       "steps": [
        {
-        "color": "#5CC8B8",
+        "color": "@succes",
         "value": null
        },
        {
-        "color": "#8A93A6",
+        "color": "@texte-doux",
         "value": 75
        },
        {
-        "color": "#F0876B",
+        "color": "@danger",
         "value": 85
        }
       ]
@@ -5396,13 +5404,13 @@ EOF
  ]
 }
 EOF
-  # Une couleur par machine, la même que dans les tableaux LLM et Évaluation (doc ambre, dev bleu ; hôtes corail et violet) ;
-  # cartes de doc en teintes chaudes, de dev en teintes froides, une teinte nette par numéro de carte.
+  # Une couleur par serveur, la même que dans les tableaux LLM et Évaluation (doc mauve, dev bleu). Son hôte Proxmox a la même en
+  # pointillé, et chaque carte graphique son trait.
   jq "$JQ_TEINTES"'
-    def machine(m; c): {matcher: {id: "byRegexp", options: "^\(m)( .*)?$"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: c}}]};
-    def cartes(m; l): l | to_entries[] | machine("\(m) · .* \\(\(.key)\\)"; .value);
-    [machine("forge"; "#E9E4D8"), machine("doc"; "#F2B544"), machine("dev"; "#6FA8F5"), machine("pve-doc"; "#F0876B"), machine("pve-dev"; "#A78BFA")] as $m
-    | [cartes("doc"; teintes("doc")), cartes("dev"; teintes("dev"))] as $c
+    def machine(m; c; n): {matcher: {id: "byRegexp", options: "^\(m)( .*)?$"}, properties: peinture(c; n)};
+    def cartes(m): range(6) as $k | machine("\(m) · .* \\(\($k)\\)"; couleur(m); $k);
+    [machine("forge"; "@texte"; 0), machine("doc"; couleur("doc"); 0), machine("dev"; couleur("dev"); 0), machine("pve-doc"; couleur("doc"); 1), machine("pve-dev"; couleur("dev"); 1)] as $m
+    | [cartes("doc"), cartes("dev")] as $c
     | .panels |= map(if .type != "timeseries" then . elif (.title | test("GPU")) then .fieldConfig.overrides = $m + $c
                      else .fieldConfig.overrides = $m end)
     # Bilans de « hibou diagnostic » et « hibou essai » (N21), écrits par les hôtes Proxmox.
@@ -5413,9 +5421,9 @@ EOF
        targets: [{expr: "hibou_controles{etat=\"echec\"}", legendFormat: "{{type}} · {{machine}}", refId: "A"},
                  {expr: "(time() - hibou_controles_timestamp) / 86400", legendFormat: "{{type}} · {{machine}} : jours", refId: "B"}],
        options: {textMode: "value_and_name", colorMode: "value"},
-       fieldConfig: {defaults: {decimals: 0, thresholds: {mode: "absolute", steps: [{color: "#5CC8B8", value: null}, {color: "#F0876B", value: 1}]}},
+       fieldConfig: {defaults: {decimals: 0, thresholds: {mode: "absolute", steps: [{color: "@succes", value: null}, {color: "@danger", value: 1}]}},
          overrides: [{matcher: {id: "byFrameRefID", options: "B"}, properties: [{id: "decimals", value: 1},
-           {id: "thresholds", value: {mode: "absolute", steps: [{color: "#8A93A6", value: null}, {color: "#F0876B", value: 8}]}}]}]}},
+           {id: "thresholds", value: {mode: "absolute", steps: [{color: "@texte-doux", value: null}, {color: "@danger", value: 8}]}}]}]}},
       {id: 91, type: "table", title: "Contrôles à regarder", gridPos: {x: 12, y: 40, w: 12, h: 6},
        datasource: {type: "prometheus", uid: "prometheus"},
        targets: [{expr: "hibou_controle_signale", format: "table", instant: true, refId: "A"}],
@@ -5423,7 +5431,7 @@ EOF
        transformations: [{id: "organize", options: {excludeByName: {Time: true, Value: true, __name__: true, instance: true, job: true},
          renameByName: {etat: "État", controle: "Contrôle", type: "Commande", machine: "Machine"}}}]}
     ]' \
-    /srv/supervision/grafana/dashboards/hibou.json > /srv/supervision/grafana/dashboards/hibou.json.n &&
+    /srv/supervision/grafana/dashboards/hibou.json | couleurs_charte > /srv/supervision/grafana/dashboards/hibou.json.n &&
     mv /srv/supervision/grafana/dashboards/hibou.json.n /srv/supervision/grafana/dashboards/hibou.json
   fait "Prometheus, alertes, Grafana, Uptime Kuma et ntfy configurés."
 }
@@ -5605,6 +5613,31 @@ installer_forge() {
 		file_server
 	}
 }
+# Charte des outils tiers : feuilles, polices et icônes d’onglet (charte/OUTILS.md).
+(outils) {
+	handle_path /hibou-charte/* {
+		root * /srv/charte/outils
+		file_server
+	}
+	@favicon path /icon.svg /favicon-*.svg
+	handle @favicon {
+		root * /srv/charte/outils
+		rewrite * /favicon.svg
+		file_server
+	}
+	@onglet path /static/images/favicon.ico /favicon-*.ico /favicon-*.png
+	handle @onglet {
+		root * /srv/charte/outils
+		rewrite * /favicon.png
+		file_server
+	}
+	@pomme path /apple-touch-icon*.png /icon-192x192.png /icon-512x512.png /static/images/apple-touch-icon.png /static/images/ntfy.png
+	handle @pomme {
+		root * /srv/charte/outils
+		rewrite * /apple-touch-icon.png
+		file_server
+	}
+}
 # Portail Chat / Code (0.18.0) : ces sites peuvent s’afficher dans accueil.<domaine>/espace/, et nulle part ailleurs.
 (cadre) {
 	header -X-Frame-Options
@@ -5726,6 +5759,10 @@ docs.$DOMAINE {
 		}
 		forward_auth host.docker.internal:8093 {
 			uri /verifier
+			@reserve status 403
+			handle_response @reserve {
+				error "Cette page est réservée à une équipe. Demande à son responsable de t’y ajouter dans Forgejo." 403
+			}
 		}
 		root * /srv/docs
 		# Alerte → procédure (0.14.0) : alerte sans page déclarée → page qui propose de la rédiger avec Hibou.
@@ -5751,7 +5788,19 @@ etat.$DOMAINE {
 	import hibou
 	route {
 		import sso hibou:owners
-		reverse_proxy uptime-kuma:3001
+		import outils
+		# Charte : la feuille de l’outil, puis la nôtre. Le nom de la sienne change à chaque version, « index- » reste.
+		@feuille {
+			path_regexp ^/assets/index-[A-Za-z0-9_-]+\.css\$
+			not query origine=1
+		}
+		handle @feuille {
+			header Content-Type text/css
+			respond * "@import url('{path}?origine=1'); @import url('/hibou-charte/uptime-kuma.css');"
+		}
+		reverse_proxy uptime-kuma:3001 {
+			header_up Accept-Encoding gzip   # jamais la copie .br : elle garde les couleurs d’origine
+		}
 	}
 }
 alertes.$DOMAINE {
@@ -5767,6 +5816,16 @@ alertes.$DOMAINE {
 			handle_response @refuse {
 				error 403
 			}
+		}
+		import outils
+		# Charte : config.js est lu à chaque ouverture, alors que l’application garde ses propres feuilles en cache.
+		@feuille {
+			path /config.js
+			not query origine=1
+		}
+		handle @feuille {
+			header Content-Type text/javascript
+			respond "self.document ? document.write('<script src=/config.js?origine=1></' + 'script><script src=/hibou-charte/ntfy.js></' + 'script><link rel=stylesheet href=/hibou-charte/ntfy.css>') : importScripts('/config.js?origine=1')"
 		}
 		reverse_proxy ntfy:80
 	}
@@ -5793,13 +5852,37 @@ code.$DOMAINE {
 		}
 		redir @haut $(portail_url)#code 302   # 0.24.0 : hors du portail → portail (bandeau)
 		import sso hibou:dev,hibou:owners
+		# OpenCode web n’accepte que ses propres thèmes : le fichier de son thème « ayu » est remplacé par celui de la charte.
+		# shortcut: chemin relevé dans la 1.19.6 ; s’il change, « ayu » d’origine s’affiche (fond nuit à un point près), à revoir alors.
+		@theme path_regexp ^/assets/ayu-........\.js\$
+		handle @theme {
+			root * /srv/charte
+			rewrite * /opencode-web.js
+			header Cache-Control no-cache
+			file_server
+		}
+		import outils
+		# Charte : la feuille d’OpenCode, puis la nôtre (polices, icônes, logo).
+		@feuille {
+			path_regexp ^/assets/index-[A-Za-z0-9_-]+\.css\$
+			not query origine=1
+		}
+		handle @feuille {
+			header Content-Type text/css
+			header Cache-Control no-cache
+			respond * "@import url('{path}?origine=1'); @import url('/hibou-charte/opencode-web.css');"
+		}
 		# 0.25.0 : « piloter le poste » : liste des postes, et tout le site vers l'OpenCode du poste choisi (témoin), par le
 		# service hibou-remote de l'hôte, qui vérifie que le poste est à la personne connectée.
 		@poste expression "path('/hibou-poste', '/hibou-poste/*') || {http.request.cookie.hibou-poste} != ''"
 		reverse_proxy @poste host.docker.internal:8092 {
 			flush_interval -1
 		}
-		redir / /L3dvcmtzcGFjZS93b3Jrc3BhY2U/session 302   # 0.24.0 : dossier /workspace/workspace ouvert par défaut
+		# Premier passage : ce thème, sauf choix de la personne ; puis le dossier /workspace/workspace, ouvert par défaut (0.24.0).
+		handle / {
+			header Content-Type "text/html; charset=utf-8"
+			respond "<!doctype html><script>try{localStorage['opencode-theme-id']||(localStorage['opencode-theme-id']='ayu')}catch(e){}location.replace('/L3dvcmtzcGFjZS93b3Jrc3BhY2U/session')</script>"
+		}
 $(routes_opencode)
 		import /etc/caddy/comptes/*.caddy
 		respond "$(deploie dev && echo "Pas d’espace OpenCode pour ce compte. Demande à l’administrateur de t’ajouter à l’équipe dev." || echo "L’agent de code n’est pas déployé sur cette installation de Hibou.")" 403
@@ -5819,7 +5902,7 @@ class R(http.server.BaseHTTPRequestHandler):
             self.send_error(400); return
         with tempfile.TemporaryDirectory() as d:
             open(f"{d}/s.mmd", "wb").write(self.rfile.read(n))
-            r = subprocess.run(["mmdc", "-p", "/etc/puppeteer.json", "-i", f"{d}/s.mmd", "-o", f"{d}/s.png", "-s", "2", "-b", "white"],
+            r = subprocess.run(["mmdc", "-p", "/etc/puppeteer.json", "-c", "/mermaid.json", "-i", f"{d}/s.mmd", "-o", f"{d}/s.png", "-s", "2", "-b", "white"],
                                capture_output=True, timeout=60)
             if r.returncode or not os.path.exists(f"{d}/s.png"):
                 self.send_error(422, r.stderr.decode(errors="replace")[-300:].replace("\n", " ")); return
@@ -5855,7 +5938,7 @@ services:
       FORGEJO__webhook__ALLOWED_HOST_LIST: relecteur   # seul hôte interne joignable par les webhooks
       FORGEJO__DEFAULT__APP_NAME: "Hibou · Forge"
       FORGEJO__ui__THEMES: hibou-nuit,hibou-brume,hibou-auto,forgejo-dark,forgejo-light
-      FORGEJO__ui__DEFAULT_THEME: hibou-nuit
+      FORGEJO__ui__DEFAULT_THEME: hibou-auto   # Nuit ou Brume selon le poste ; chacun peut fixer l’un des deux
       # Annuaire (0.12.0) : personnes de l’Active Directory synchronisées toutes les 5 minutes (désactivées quand elles
       # sortent des groupes Hibou) ; autorité de l’annuaire ajoutée aux autorités du système, nom du serveur au besoin.
       FORGEJO__cron_0X2E_sync_external_users__SCHEDULE: "@every 5m"
@@ -5935,18 +6018,16 @@ $(services_opencode)
       OAUTH2_PROXY_WHITELIST_DOMAINS: $DOMAINE,.$DOMAINE
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
       OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
-      OAUTH2_PROXY_CUSTOM_SIGN_IN_LOGO: /etc/hibou/logo.svg
-      OAUTH2_PROXY_BANNER: "Hibou"
-      OAUTH2_PROXY_FOOTER: "-"
+      OAUTH2_PROXY_CUSTOM_TEMPLATES_DIR: /etc/hibou/connexion   # page d’erreur de la charte (page_erreur) ; pas d’écran de connexion, voir ci-dessus
       SSL_CERT_FILE: /etc/hibou/ca-bundle.crt
-    volumes: ["/srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro", "/srv/hibou/charte/commun/logos/symbole-sur-nuit.svg:/etc/hibou/logo.svg:ro"]
+    volumes: ["/srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro", "/srv/hibou/charte/connexion:/etc/hibou/connexion:ro"]
   rendu-schemas:
     image: hibou/docs-builder:actuel
     profiles: [apps]
     restart: unless-stopped
     user: "1000:1000"
     command: [python3, /rendu.py]
-    volumes: ["/srv/hibou/rendu-schemas.py:/rendu.py:ro"]
+    volumes: ["/srv/hibou/rendu-schemas.py:/rendu.py:ro", "/srv/hibou/charte/mermaid/hibou.json:/mermaid.json:ro"]
   relecteur:
     image: hibou/relecteur:actuel
     profiles: [apps]
@@ -5963,7 +6044,7 @@ $(services_opencode)
     restart: unless-stopped
     volumes: ["/srv/supervision/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro"]
   grafana:
-    image: ${IMAGES[grafana]}
+    image: hibou/grafana:actuel   # image d’origine aux couleurs de Hibou (image_charte)
     restart: unless-stopped
     env_file: [{ path: /srv/supervision/grafana.env, required: false }]
     environment:
@@ -5971,18 +6052,15 @@ $(services_opencode)
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
-      GF_USERS_DEFAULT_THEME: dark
+      GF_USERS_DEFAULT_THEME: system   # Hibou Nuit ou Brume selon le poste (image_charte) ; chacun peut fixer l’un des deux
+      GF_USERS_DEFAULT_LANGUAGE: fr-FR
       GF_BRANDING_APP_TITLE: "Hibou · Supervision"
     volumes:
       - grafana:/var/lib/grafana
       - /srv/supervision/grafana:/etc/grafana/provisioning:ro
       - /srv/supervision/ca.crt:/etc/hibou/ca.crt:ro
-      # shortcut: logo et icônes remplacés dans l’image (la marque blanche est réservée à Grafana Enterprise). À revérifier à chaque version.
-      - /srv/hibou/charte/commun/logos/symbole-sur-nuit.svg:/usr/share/grafana/public/img/grafana_icon.svg:ro
-      - /srv/hibou/charte/open-webui/static/favicon.png:/usr/share/grafana/public/img/fav32.png:ro
-      - /srv/hibou/charte/open-webui/static/apple-touch-icon.png:/usr/share/grafana/public/img/apple-touch-icon.png:ro
   uptime-kuma:
-    image: ${IMAGES[uptime-kuma]}
+    image: hibou/uptime-kuma:actuel   # image d’origine aux couleurs de Hibou (image_charte)
     restart: unless-stopped
     environment: { NODE_EXTRA_CA_CERTS: /etc/hibou/ca.crt }
     volumes: ["uptime-kuma:/app/data", "/srv/supervision/ca.crt:/etc/hibou/ca.crt:ro"]
@@ -6019,7 +6097,9 @@ EOF
   minuterie evaluation hibou-eval supervision_evaluation
   qualite_reponses
   usage_equipes_installer
-  tableau_consommation > /srv/supervision/grafana/dashboards/consommation.json
+  ! composant supervision || image_charte grafana /usr/share/grafana/public
+  ! composant etat || image_charte uptime-kuma /app/dist
+  tableau_consommation | couleurs_charte > /srv/supervision/grafana/dashboards/consommation.json
   audit_installer
   conformite_installer "$b"
   minuterie resume hibou-semaine resume_hebdo
@@ -6111,7 +6191,7 @@ PYA
     systemctl disable --now smbd >/dev/null 2>&1 || true; runner_volumes; note "Partage réseau arrêté (composant « partage » décoché)."
   fi
   agent_etiquette
-  [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent > /srv/supervision/grafana/dashboards/agent.json
+  [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent | couleurs_charte > /srv/supervision/grafana/dashboards/agent.json
   ! composant ci || dependances_installer
   ! composant ci || dev_installer
   ! composant ci || manquants_installer
@@ -6279,6 +6359,9 @@ montage_tutoiement() {  # ligne de montage du morceau fr-FR tutoyé, si tutoieme
   local n; n=$(< /srv/hibou/owui-fr/chemin)
   printf '      - /srv/hibou/owui-fr/%s:/app/build/_app/immutable/chunks/%s:ro\n' "$n" "$n"
 }
+symbole_charte() {  # [état] : le symbole vivant de la charte (classes hb-logo), aux couleurs du thème
+  printf '<svg class="hb-logo" viewBox="0 0 120 120" aria-hidden="true"%s><g class="hb-logo__corps"><path class="hb-logo__tete" d="M18 34 L36 12 L52 30 H68 L84 12 L102 34 V74 A42 42 0 0 1 18 74 Z"/><circle class="hb-logo__orbite" cx="44" cy="60" r="17"/><circle class="hb-logo__orbite" cx="76" cy="60" r="17"/><g class="hb-logo__regard"><circle class="hb-logo__iris" cx="44" cy="60" r="10"/><circle class="hb-logo__iris" cx="76" cy="60" r="10"/><circle class="hb-logo__pupille" cx="44" cy="60" r="4.5"/><circle class="hb-logo__pupille" cx="76" cy="60" r="4.5"/></g><path class="hb-logo__bec" d="M54 74 L66 74 L60 88 Z"/></g></svg>' "${1:+ data-etat=\"$1\"}"
+}
 page_accueil() {  # accueil.<domaine> (et le domaine nu) : tableau de bord (0.24.0, maquette A), certificat de l’autorité interne
   local d=/srv/hibou/charte/caddy/accueil empreinte s
   install -d "$d"; rm -rf "$d/maquette"
@@ -6286,19 +6369,9 @@ page_accueil() {  # accueil.<domaine> (et le domaine nu) : tableau de bord (0.24
   empreinte=$(openssl x509 -noout -fingerprint -sha256 -in "$d/hibou-ca.crt" | cut -d= -f2)
   local sha1 nomca; sha1=$(openssl x509 -noout -fingerprint -sha1 -in "$d/hibou-ca.crt" | cut -d= -f2 | tr -d : | sed 's/.\{8\}/& /g;s/ $//')
   nomca=$(openssl x509 -noout -subject -nameopt multiline -in "$d/hibou-ca.crt" | sed -n 's/^ *commonName *= *//p')   # N167
-  # Icônes de la charte (charte/assets/Icones, trait 1,75, grille 24) embarquées : aucune ressource externe.
-  local -A ic=(
-    [message]='<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>'
-    [code]='<path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 5l-3 14"/>'
-    [document]='<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/>'
-    [dossier]='<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
-    [reglages]='<path d="M4 7h10"/><path d="M18 7h2"/><path d="M4 17h2"/><path d="M10 17h10"/><path d="M16 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/><path d="M8 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>'
-    [oeil]='<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>'
-    [valider]='<path d="M5 12.5l4.5 4.5L19 7.5"/>'
-    [alerte]='<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/>'
-  )
-  tuile() {  # url icône titre texte
-    printf '<a class="tuile" href="%s"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">%s</svg></span><div><b>%s</b><span>%s</span></div></a>\n' "$1" "${ic[$2]}" "$3" "$4"
+  cp /srv/hibou/charte/caddy/charte.css "$d/charte.css"
+  lien_service() {  # url icône titre texte
+    printf '<li><a class="hb-liste__ligne hb-liste__ligne--lien" href="%s"><span class="hb-icone hb-icone--%s" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">%s</span><span class="hb-liste__detail">%s</span></span></a></li>\n' "$1" "$2" "$3" "$4"
   }
   local portail; portail=$(portail_url)
   {
@@ -6308,102 +6381,77 @@ page_accueil() {  # accueil.<domaine> (et le domaine nu) : tableau de bord (0.24
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hibou · Accueil</title>
+<link rel="stylesheet" href="/charte.css">
 <style>
-$(cat /srv/hibou/charte/caddy/polices.css)
-:root { --fond: #0F1420; --fond2: #131A29; --surface: #171E2D; --surface2: #1C2436; --filet: #2F3B52; --texte: #E9E4D8; --texte-doux: #8A93A6; --accent: #F2B544; --accent-fonce: #B9842A; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--fond); color: var(--texte); font: 16px/1.55 Inter, system-ui, sans-serif; }
-h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 600; margin: 0; }
-code, pre { font-family: "JetBrains Mono", ui-monospace, monospace; } code { word-break: break-all; }
-.barre { display: flex; align-items: center; gap: .8rem; padding: .8rem 2rem; border-bottom: 1px solid var(--filet); background: var(--fond2); }
-.barre svg { width: 36px; height: 36px; } .barre b { font: 600 1.25rem Fraunces, serif; } .barre .s { color: var(--texte-doux); font-size: .9rem; margin-left: auto; }
-main { max-width: 72rem; margin: 0 auto; padding: 2rem; }
-.haut, .deux { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.2rem; }
-.carte { background: var(--surface); border: 1px solid var(--filet); border-radius: 16px; padding: 1.4rem 1.5rem; }
-.principal { background: linear-gradient(135deg, #2B2618, #171E2D 60%); border-color: #4A3E22; }
-.principal h1 { font-size: 2rem; margin: .2rem 0 .4rem; } .principal p { color: #C9C2B2; margin: 0 0 1.2rem; }
-.bouton { display: inline-block; padding: .7rem 1.3rem; border-radius: 10px; background: var(--accent); color: var(--fond); font-weight: 700; text-decoration: none; box-shadow: 0 2px 0 var(--accent-fonce); }
-.bouton.sec { background: transparent; color: var(--texte); border: 1px solid var(--filet); box-shadow: none; margin-left: .4rem; }
-h2 { font-size: 1.15rem; margin: 0 0 .8rem; } .sect { margin-top: 2rem; }
-.tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .8rem; }
-.tuile { display: flex; gap: .8rem; align-items: flex-start; padding: 1rem; background: var(--surface); border: 1px solid var(--filet); border-radius: 14px; color: var(--texte); text-decoration: none; }
-.tuile:hover, .tuile:focus-visible { border-color: var(--accent); outline: none; }
-.ic { flex: none; width: 2.3rem; height: 2.3rem; border-radius: 9px; display: grid; place-items: center; background: #2B2618; color: var(--accent); }
-.ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.tuile b { display: block; } .tuile span { color: var(--texte-doux); font-size: .88rem; }
-.note, p { color: var(--texte-doux); } .note { font-size: .9rem; }
-.cmd { position: relative; background: #0B0F18; border: 1px solid var(--filet); border-radius: 10px; margin: .5rem 0; }
-.cmd pre { margin: 0; padding: .85rem 5.5rem .85rem 1rem; color: var(--texte); font-size: .88rem; white-space: pre-wrap; word-break: break-all; }
-.cmd button { position: absolute; top: .45rem; right: .45rem; font: 600 .8rem Inter, sans-serif; padding: .35rem .7rem; border-radius: 7px; border: 1px solid var(--filet); background: var(--surface2); color: var(--texte); cursor: pointer; }
-.cmd button:hover { border-color: var(--accent); } .cmd button.ok { background: var(--accent); color: var(--fond); border-color: var(--accent); }
-.os { display: flex; gap: .4rem; margin: 1rem 0 .3rem; }
-.os button { font: 600 .9rem Inter, sans-serif; padding: .45rem 1rem; border-radius: 999px; border: 1px solid var(--filet); background: transparent; color: var(--texte-doux); cursor: pointer; }
-.os button[aria-selected=true] { background: var(--accent); color: var(--fond); border-color: var(--accent); }
-details { border-top: 1px solid var(--filet); padding: .5rem 0; } summary { cursor: pointer; color: var(--texte); }
-#moi ul { list-style: none; margin: 0; padding: 0; } #moi li { padding: .45rem 0; border-top: 1px solid var(--filet); font-size: .93rem; color: var(--texte-doux); }
-#moi li:first-child { border-top: 0; } #moi li a { color: var(--texte); } #moi li a:hover { color: var(--accent); } #moi li span, #moi .vide { color: var(--texte-doux); }
-@media (max-width: 50em) { .haut, .deux { grid-template-columns: 1fr; } .barre .s { display: none; } }
+main { max-width: 1088px; margin: 0 auto; padding: var(--espace-8) var(--espace-5); }
+section { min-width: 0; margin-top: var(--espace-8); }
+h2 { margin: 0 0 var(--espace-3); }
+.colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 0 var(--espace-8); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--espace-2); margin-top: var(--espace-6); }
+.note { margin: var(--espace-3) 0; color: var(--texte-doux); font-size: 15px; }
+.hb-code { margin: var(--espace-3) 0; }
+.hb-code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+summary { padding: var(--espace-2) 0; cursor: pointer; }
 </style>
 </head>
 <body>
-<div class="barre"><span aria-hidden="true">$(cat /srv/hibou/charte/caddy/symbole-sur-nuit.svg)</span><b>Hibou</b><span class="s">Tes données restent chez toi. Tes IA aussi.</span></div>
+<header class="hb-barre"><a class="hb-barre__nom" href="/">$(symbole_charte veille)Hibou</a><span class="hb-barre__fin">Tes données restent chez toi. Tes IA aussi.</span></header>
 <main>
-<div class="haut">
 HTML
     if composant chat && deploie dev; then
-      printf '<section class="carte principal"><h1>Ton espace de travail</h1><p>Le chat et l’agent de code dans une seule page, un onglet chacun.</p><a class="bouton" href="%s">Ouvrir mon espace</a><a class="bouton sec" href="%s#code">Aller au code</a></section>\n' "$portail" "$portail"
+      printf '<h1 class="t-titre" style="margin: 0">Ton espace de travail</h1><p class="t-corps" style="color: var(--texte-doux)">Le chat et l’agent de code dans une seule page, un onglet chacun.</p><div class="actions"><a class="hb-bouton hb-bouton--principal hb-bouton--grand" href="%s">Ouvrir mon espace</a><a class="hb-bouton hb-bouton--discret hb-bouton--grand" href="%s#code">Aller au code</a></div>\n' "$portail" "$portail"
     else
-      printf '<section class="carte principal"><h1>Bienvenue</h1><p>Les outils de l’équipe, hébergés ici, sans Internet. Connexion avec ton compte de la forge.</p><a class="bouton" href="https://chat.%s/">Ouvrir le chat</a></section>\n' "$DOMAINE"
+      printf '<h1 class="t-titre" style="margin: 0">Bienvenue</h1><p class="t-corps" style="color: var(--texte-doux)">Les outils de l’équipe, hébergés ici, sans Internet. Connexion avec ton compte de la forge.</p><div class="actions"><a class="hb-bouton hb-bouton--principal hb-bouton--grand" href="https://chat.%s/">Ouvrir le chat</a></div>\n' "$DOMAINE"
     fi
     cat <<HTML
-<section class="carte" id="moi-section"><h2>Pour toi</h2><div id="moi"><p class="note">Chargement…</p></div></section>
-</div>
+<section id="moi-section"><h2 class="t-intertitre">Pour toi</h2><div id="moi" aria-busy="true"><span class="hb-squelette" style="width: 40%"></span></div></section>
 <script src="/moi.js" defer></script>
 <script>if (location.protocol !== "https:") document.getElementById("moi-section").hidden = true;</script>
-<section class="sect"><h2>Services</h2><div class="tuiles">
+<div class="colonnes">
+<section><h2 class="t-intertitre">Services</h2><ul class="hb-liste">
 HTML
-    ! composant chat || tuile "https://chat.$DOMAINE/" message "Chat" "Rédiger, chercher avec les sources, exporter."
-    deploie dev && tuile "https://code.$DOMAINE/" code "Agent de code" "OpenCode : code, tests, pull requests."
-    ! composant documentation || tuile "https://docs.$DOMAINE/" document "Documentation" "La documentation validée de l’équipe."
-    tuile "https://forge.$DOMAINE/" dossier "Forge" "Dépôts, tickets, pull requests, ton compte."
-    printf '</div></section>\n<section class="sect"><h2>Administration</h2><div class="tuiles">\n'
-    tuile "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou · Infra."
-    ! composant supervision || tuile "https://supervision.$DOMAINE/" oeil "Supervision" "Machines, cartes, modèles, évaluations."
-    ! composant etat || tuile "https://etat.$DOMAINE/" valider "Page d’état" "Disponibilité de chaque service."
-    ! composant notifications || tuile "https://alertes.$DOMAINE/hibou" alerte "Alertes" "Alertes des serveurs."
-    printf '</div></section>\n<div class="deux sect">\n'
+    ! composant chat || lien_service "https://chat.$DOMAINE/" message "Chat" "Rédiger, chercher avec les sources, exporter."
+    deploie dev && lien_service "https://code.$DOMAINE/" code "Agent de code" "OpenCode : code, tests, pull requests."
+    ! composant documentation || lien_service "https://docs.$DOMAINE/" document "Documentation" "La documentation validée de l’équipe."
+    lien_service "https://forge.$DOMAINE/" dossier "Forge" "Dépôts, tickets, pull requests, ton compte."
+    printf '</ul></section>\n<section><h2 class="t-intertitre">Administration</h2><ul class="hb-liste">\n'
+    lien_service "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou · Infra."
+    ! composant supervision || lien_service "https://supervision.$DOMAINE/" oeil "Supervision" "Machines, cartes, modèles, évaluations."
+    ! composant etat || lien_service "https://etat.$DOMAINE/" valider "Page d’état" "Disponibilité de chaque service."
+    ! composant notifications || lien_service "https://alertes.$DOMAINE/hibou" alerte "Alertes" "Alertes des serveurs."
+    printf '</ul></section>\n</div>\n<div class="colonnes">\n'
     deploie dev && cat <<HTML
-<section class="carte"><h2>Installer sur ton poste</h2>
+<section><h2 class="t-intertitre">Installer sur ton poste</h2>
 <p class="note">OpenCode, l’éditeur (VSCodium + Continue) ou les deux, branchés sur Hibou · Code. Identifiant et mot de passe de la forge demandés sans écho.</p>
-<div class="os" role="tablist"><button type="button" role="tab" aria-selected="true" data-p="p-win">Windows</button><button type="button" role="tab" aria-selected="false" data-p="p-lin">Linux</button></div>
-<div id="p-win"><p class="note">Dans PowerShell :</p><div class="cmd"><pre>irm http://accueil.$DOMAINE/postes/installer.ps1 | iex</pre></div></div>
-<div id="p-lin" hidden><div class="cmd"><pre>(curl -fsSL http://accueil.$DOMAINE/postes/installer.sh || wget -qO- http://accueil.$DOMAINE/postes/installer.sh) | bash</pre></div></div>
-<p class="note">Ou, dans la forge, ton dépôt <code>poste-opencode</code> : « Télécharger ZIP », puis <code>INSTALLER-OPENCODE</code> et <code>INSTALLER-EDITEUR</code>.</p>
+<div class="hb-onglets" role="tablist" aria-label="Système du poste"><button type="button" class="hb-onglets__onglet" role="tab" aria-selected="true" data-p="p-win">Windows</button><button type="button" class="hb-onglets__onglet" role="tab" aria-selected="false" data-p="p-lin">Linux</button></div>
+<div id="p-win"><p class="note">Dans PowerShell :</p><div class="hb-code"><pre>irm http://accueil.$DOMAINE/postes/installer.ps1 | iex</pre></div></div>
+<div id="p-lin" hidden><div class="hb-code"><pre>(curl -fsSL http://accueil.$DOMAINE/postes/installer.sh || wget -qO- http://accueil.$DOMAINE/postes/installer.sh) | bash</pre></div></div>
+<p class="note">Ou, dans la forge, ton dépôt <code class="hb-code">poste-opencode</code> : « Télécharger ZIP », puis <code class="hb-code">INSTALLER-OPENCODE</code> et <code class="hb-code">INSTALLER-EDITEUR</code>.</p>
 </section>
 HTML
     cat <<HTML
-<section class="carte"><h2>Certificat de Hibou</h2>
+<section><h2 class="t-intertitre">Certificat de Hibou</h2>
 <p class="note">À installer une fois par poste : plus d’alerte « site non sécurisé ». L’installation du poste le pose toute seule.</p>
-<p><a class="bouton" href="/hibou-ca.crt" download>Télécharger le certificat</a></p>
-<p class="note">Empreinte SHA-256 : <code>$empreinte</code></p>
-<p class="note">Windows affiche son nom, « $nomca », et son empreinte SHA-1 : <code>$sha1</code>. Si ce n’est pas celle-ci, réponds « Non ».</p>
+<p><a class="hb-bouton" href="/hibou-ca.crt" download>Télécharger le certificat</a></p>
+<p class="note">Empreinte SHA-256 : <code class="hb-code">$empreinte</code></p>
+<p class="note">Windows affiche son nom, « $nomca », et son empreinte SHA-1 : <code class="hb-code">$sha1</code>. Si ce n’est pas celle-ci, réponds « Non ».</p>
 <details><summary>Windows</summary><p class="note">Ouvrir le fichier, « Installer le certificat », « Ordinateur local », puis le magasin « Autorités de certification racines de confiance ».</p></details>
-<details><summary>Linux</summary><div class="cmd"><pre>sudo cp hibou-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates</pre></div></details>
+<details><summary>Linux</summary><div class="hb-code"><pre>sudo cp hibou-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates</pre></div></details>
 </section>
 </div>
 </main>
 <script>
-document.querySelectorAll(".cmd").forEach(function (b) {
-  var k = document.createElement("button"); k.type = "button"; k.textContent = "Copier";
+document.querySelectorAll("div.hb-code").forEach(function (b) {
+  var k = document.createElement("button"), t = document.createElement("div"); t.className = "hb-code__tete"; t.append(document.createElement("span"), k); b.prepend(t);
+  k.type = "button"; k.className = "hb-bouton hb-bouton--discret hb-bouton--petit"; k.textContent = "Copier";
   k.onclick = function () {
     var t = b.querySelector("pre").innerText;
-    var fin = function () { k.textContent = "Copié"; k.classList.add("ok"); setTimeout(function () { k.textContent = "Copier"; k.classList.remove("ok"); }, 1600); };
+    var fin = function () { k.textContent = "Copié"; setTimeout(function () { k.textContent = "Copier"; }, 2000); };
     if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).then(fin); }
     else { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); fin(); }
   };
-  b.appendChild(k);
 });
-document.querySelectorAll(".os").forEach(function (g) {
+document.querySelectorAll("[role=tablist]").forEach(function (g) {
   g.querySelectorAll("button").forEach(function (x) {
     x.onclick = function () { g.querySelectorAll("button").forEach(function (y) { y.setAttribute("aria-selected", y === x); document.getElementById(y.dataset.p).hidden = y !== x; }); };
   });
@@ -6420,24 +6468,23 @@ HTML
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hibou · Espace de travail</title>
+<link rel="stylesheet" href="/charte.css">
 <style>
-html, body { margin: 0; height: 100%; background: #0F1420; font: 15px/1.4 Inter, system-ui, sans-serif; }
+html, body { height: 100%; }
 body { display: flex; flex-direction: column; }
-nav { display: flex; align-items: center; gap: .4rem; padding: .35rem .8rem; background: #171E2D; border-bottom: 1px solid #2F3B52; }
-nav a.logo { color: #E9E4D8; text-decoration: none; font-weight: 600; margin-right: .8rem; }
-nav button { font: inherit; padding: .35rem 1rem; border-radius: 8px; border: 1px solid #2F3B52; background: transparent; color: #8A93A6; cursor: pointer; }
-nav button[aria-selected="true"] { background: #F2B544; border-color: #F2B544; color: #0F1420; font-weight: 600; }
-nav button:focus-visible { outline: 2px solid #F2B544; outline-offset: 2px; }
+.hb-barre, .hb-barre .hb-onglets__onglet { min-height: 44px; }
 iframe { flex: 1; width: 100%; border: 0; }
 iframe[hidden] { display: none; }
 </style>
 </head>
 <body>
-<nav role="tablist" aria-label="Espace de travail">
-<a class="logo" href="/">Hibou</a>
-<button role="tab" id="t-chat" aria-controls="chat" aria-selected="true">Chat</button>
-<button role="tab" id="t-code" aria-controls="code" aria-selected="false">Code</button>
-</nav>
+<header class="hb-barre">
+<a class="hb-barre__nom" href="/">$(symbole_charte)Hibou</a>
+<div class="hb-onglets" role="tablist" aria-label="Espace de travail">
+<button class="hb-onglets__onglet" role="tab" id="t-chat" aria-controls="chat" aria-selected="true">Chat</button>
+<button class="hb-onglets__onglet" role="tab" id="t-code" aria-controls="code" aria-selected="false">Code</button>
+</div>
+</header>
 <iframe id="chat" role="tabpanel" aria-labelledby="t-chat" title="Chat" src="https://chat.$DOMAINE/" allow="clipboard-read; clipboard-write; microphone"></iframe>
 <iframe id="code" role="tabpanel" aria-labelledby="t-code" title="Code" data-src="https://code.$DOMAINE/" allow="clipboard-read; clipboard-write" hidden></iframe>
 <script>
@@ -6449,7 +6496,7 @@ function choisir(n) {
   }
   history.replaceState(null, "", "#" + n);
 }
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => choisir(b.id.slice(2)));
+document.querySelectorAll("[role=tab]").forEach(b => b.onclick = () => choisir(b.id.slice(2)));
 if (location.hash === "#code") choisir("code");
 </script>
 </body>
@@ -6470,12 +6517,13 @@ page_moi() {  # « Pour toi » sur la page d’accueil (0.15.0) : tes tickets, t
   const date = (t) => new Date(t).toLocaleDateString("fr-FR", {day: "numeric", month: "short"});
   const el = (nom, classe, texte) => { const e = document.createElement(nom); if (classe) e.className = classe; if (texte) e.textContent = texte; return e; };
   function bloc(titre, elements, vide) {
-    const section = el("div", "tuile"), ul = el("ul");
-    section.append(el("strong", "", titre), ul);
-    if (!elements.length) ul.append(el("li", "vide", vide));
+    const section = el("div"), ul = el("ul", "hb-liste");
+    section.append(el("h3", "hb-liste__titre", titre));
+    section.append(elements.length ? ul : el("p", "hb-vide", vide));
     for (const e of elements) {   // textContent : aucun titre interprété comme du HTML
-      const li = el("li"), a = el("a", "", e.titre);
-      a.href = e.lien; li.append(a, el("span", "", " · " + e.detail)); ul.append(li);
+      const li = el("li"), a = el("a", "hb-liste__ligne hb-liste__ligne--lien"), corps = el("span", "hb-liste__corps");
+      corps.append(el("span", "hb-liste__titre", e.titre), el("span", "hb-liste__detail", e.detail));
+      a.href = e.lien; a.append(corps); li.append(a); ul.append(li);
     }
     return section;
   }
@@ -6483,9 +6531,9 @@ page_moi() {  # « Pour toi » sur la page d’accueil (0.15.0) : tes tickets, t
     let moi;
     try { moi = await api("/user"); }
     catch (e) {
-      const p = el("p", "", "Connecte-toi pour voir tes tickets, tes PR à relire et tes derniers documents. ");
-      const a = el("a", "bouton", "Se connecter"); a.href = "/oauth2/sign_in?rd=" + encodeURIComponent(location.href);
-      p.append(a); zone.replaceChildren(p); return;
+      const p = el("p", "hb-vide", "Connecte-toi pour voir tes tickets, tes PR à relire et tes derniers documents. ");
+      const a = el("a", "hb-bouton hb-bouton--petit", "Se connecter"); a.href = "/oauth2/sign_in?rd=" + encodeURIComponent(location.href);
+      p.append(a); zone.removeAttribute("aria-busy"); zone.replaceChildren(p); return;
     }
     const recherche = (q) => api("/repos/issues/search?state=open&limit=8&" + q).catch(() => []);
     const [assignes, crees, relire] = await Promise.all([recherche("type=issues&assigned=true"), recherche("type=issues&created=true"),
@@ -6494,14 +6542,14 @@ page_moi() {  # « Pour toi » sur la page d’accueil (0.15.0) : tes tickets, t
     // Documents publiés avec le bouton « Publier » du chat : branche redaction/<partie avant l’@ du courriel>/…
     const personne = ((moi.email || "").split("@")[0] || moi.login).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 30);
     const prs = await api("/repos/DOCS/pulls?state=all&sort=recentupdate&limit=50").catch(() => []);
-    const grille = el("div", "grille");
+    const grille = el("div", "colonnes");
     grille.append(
       bloc("Tes tickets", [...assignes, ...crees].filter(t => !vus.has(t.id) && vus.add(t.id)).slice(0, 8).map(ligne), "Aucun ticket ouvert pour toi."),
       bloc("Tes PR à relire", relire.map(ligne), "Aucune PR n’attend ta relecture."),
       bloc("Tes derniers documents", prs.filter(p => p.head && p.head.ref.startsWith("redaction/" + personne + "/")).slice(0, 6)
         .map(p => ({titre: p.title, lien: p.html_url, detail: (p.merged ? "publié" : p.state === "open" ? "en relecture" : "refermé") + " · " + date(p.updated_at)})),
         "Aucun document publié depuis le chat."));
-    zone.replaceChildren(el("p", "", "Bonjour " + (moi.full_name || moi.login) + "."), grille);
+    zone.removeAttribute("aria-busy"); zone.replaceChildren(grille);
   })();
 })();
 JS
@@ -6510,56 +6558,114 @@ JS
   chmod a+r /srv/hibou/charte/caddy/accueil/moi.js
 }
 
-page_erreur() {  # gabarit Caddy (templates) avec les jetons, polices et symbole de la charte
+page_erreur() {  # charte.css (polices, jetons, composants) pour les pages maison, et gabarit Caddy (templates) des erreurs
   install -d /srv/hibou/charte/caddy
   # Tout est intégré à la page : en cas d’erreur, les autres chemins partent vers le service en panne.
-  local c=/srv/hibou/charte/commun f
-  cp "$c/logos/symbole-sur-nuit.svg" /srv/hibou/charte/caddy/
+  local c=/srv/hibou/charte f nom fic poids
   {
-    for f in "Fraunces|Fraunces-600|600" "Inter|Inter-variable|100 900" "JetBrains Mono|JetBrainsMono-500|500"; do
+    for f in "Fraunces|Fraunces-variable|500 600" "Inter|Inter-variable|100 900" "JetBrains Mono|JetBrainsMono-500|500"; do
       IFS='|' read -r nom fic poids <<< "$f"
-      printf '@font-face { font-family: "%s"; src: url(data:font/woff2;base64,%s) format("woff2"); font-weight: %s; }\n' "$nom" "$(base64 -w0 "$c/fonts/$fic.woff2")" "$poids"
+      printf '@font-face { font-family: "%s"; src: url(data:font/woff2;base64,%s) format("woff2"); font-weight: %s; font-display: swap; }\n' "$nom" "$(base64 -w0 "$c/commun/fonts/$fic.woff2")" "$poids"
     done
-  } > /srv/hibou/charte/caddy/polices.css
+    grep -v '^@font-face' "$c/commun/hibou-jetons.css"
+    cat "$c/components/bundle.css"
+  } > /srv/hibou/charte/caddy/charte.css
+  cp "$c/opencode/page-web.js" /srv/hibou/charte/caddy/opencode-web.js   # thème de l’agent de code dans le navigateur
+  install -d /srv/hibou/charte/caddy/outils   # feuilles de ntfy et d’Uptime Kuma, avec polices et logos
+  cp -r "$c"/outils/* "$c/commun/fonts" "$c"/commun/logos/*.svg "$c/open-webui/static/favicon.png" "$c/open-webui/static/apple-touch-icon.png" /srv/hibou/charte/caddy/outils/
+  symbole_charte endormi > /srv/hibou/charte/caddy/symbole-endormi.svg; symbole_charte erreur > /srv/hibou/charte/caddy/symbole-erreur.svg
+  rm -f /srv/hibou/charte/caddy/polices.css /srv/hibou/charte/caddy/symbole-sur-nuit.svg   # avant la charte 3
   cat > /srv/hibou/charte/caddy/erreur.html <<'HTML'
 <!doctype html>
-<html lang="fr" data-theme="nuit">
+<html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hibou · {{placeholder "http.error.status_code"}}</title>
 <style>
-{{include "/polices.css"}}
-:root { --fond: #0F1420; --surface: #171E2D; --filet: #2F3B52; --texte: #E9E4D8; --texte-doux: #8A93A6; --accent: #F2B544; }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--fond); color: var(--texte); font: 16px/1.5 Inter, system-ui, sans-serif; }
-main { max-width: 32rem; padding: 2.5rem 2rem; background: var(--surface); border: 1px solid var(--filet); border-radius: 14px; text-align: center; }
-.symbole svg { width: 72px; height: 72px; }
-h1 { font: 600 2rem/1.2 Fraunces, Georgia, serif; margin: 1rem 0 .5rem; }
-code { font-family: "JetBrains Mono", monospace; color: var(--accent); }
-p { color: var(--texte-doux); margin: .25rem 0; }
+{{include "/charte.css"}}
+main { max-width: 40rem; margin: 0 auto; padding: 18vh var(--espace-5) var(--espace-8); }
+main .hb-logo { --taille: 72px; margin-left: -11px; }
 </style>
 </head>
 <body><main>
-<div class="symbole" aria-hidden="true">{{include "/symbole-sur-nuit.svg"}}</div>
-{{$code := print (placeholder "http.error.status_code")}}{{if eq $code "403"}}<h1>Accès réservé</h1>
-<p>Ton compte n’est pas dans un groupe autorisé pour <code>{{.Host}}</code>.</p>
-<p>Demande l’accès à l’administrateur de Hibou.</p>{{else}}<h1>Ce service ne répond pas</h1>
-<p>Erreur <code>{{$code}}</code> sur <code>{{.Host}}</code>.</p>
-<p>Il démarre peut-être encore. Réessaie dans une minute ; sinon, regarde https://supervision.</p>{{end}}
+{{$code := print (placeholder "http.error.status_code")}}{{if eq $code "403"}}{{include "/symbole-erreur.svg"}}<h1 class="t-titre" style="margin: var(--espace-5) 0 0">Accès réservé</h1>
+<p class="t-corps">{{with placeholder "http.error.message"}}{{.}}{{else}}Ton compte n’est pas dans un groupe autorisé pour <code class="hb-code">{{.Host}}</code>. Demande l’accès à l’administrateur de Hibou.{{end}}</p>{{else if eq $code "404"}}{{include "/symbole-endormi.svg"}}<h1 class="t-titre" style="margin: var(--espace-5) 0 0">Page introuvable</h1>
+<p class="t-corps">Il n’y a rien à cette adresse sur <code class="hb-code">{{.Host}}</code>. Vérifie le lien ; la page a peut-être été déplacée ou renommée.</p>{{else}}{{include "/symbole-endormi.svg"}}<h1 class="t-titre" style="margin: var(--espace-5) 0 0">Ce service ne répond pas</h1>
+<p class="t-corps">Il démarre peut-être encore. Réessaie dans une minute ; sinon, regarde la supervision ou préviens l’administrateur de Hibou.</p>
+<p class="t-legende" style="color: var(--texte-doux)">Erreur {{$code}} sur {{.Host}}</p>{{end}}
 </main></body>
 </html>
 HTML
+  # Connexion refusée ou expirée : même page, dans le format d’oauth2-proxy. Elle porte la charte, car /oauth2/ part vers lui sur tous les sites.
+  install -d /srv/hibou/charte/connexion
+  {
+    cat <<'HTML'
+{{define "error.html"}}<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hibou · connexion</title>
+<style>
+HTML
+    cat /srv/hibou/charte/caddy/charte.css
+    cat <<'HTML'
+main { max-width: 40rem; margin: 0 auto; padding: 18vh var(--espace-5) var(--espace-8); }
+main .hb-logo { --taille: 72px; margin-left: -11px; }
+</style>
+</head>
+<body><main>
+HTML
+    symbole_charte erreur
+    cat <<'HTML'
+<h1 class="t-titre" style="margin: var(--espace-5) 0 0">{{if eq .StatusCode 403}}Accès réservé{{else}}Connexion interrompue{{end}}</h1>
+<p class="t-corps">{{if eq .StatusCode 403}}Ton compte n’est pas dans un groupe autorisé, ou la page de connexion est restée ouverte trop longtemps. Réessaie ; sinon, demande l’accès à l’administrateur de Hibou.{{else}}Hibou n’a pas pu vérifier ton compte auprès de la forge. Réessaie dans une minute ; sinon, préviens l’administrateur de Hibou.{{end}}</p>
+<form method="GET" action="{{.ProxyPrefix}}/sign_in"><input type="hidden" name="rd" value="{{.Redirect}}"><button class="hb-bouton hb-bouton--principal" type="submit">Se connecter</button></form>
+<p class="t-legende" style="color: var(--texte-doux)">Erreur {{.StatusCode}}{{if .RequestID}} · demande <code class="hb-code">{{.RequestID}}</code>{{end}}{{if .Message}}<br>{{.Message}}{{end}}</p>
+</main></body>
+</html>{{end}}
+HTML
+  } > /srv/hibou/charte/connexion/error.html
+  chmod -R a+rX /srv/hibou/charte/connexion
+}
+
+# Grafana et Uptime Kuma n’acceptent pas de thème : charte/retouches.py pose le nôtre dans une copie de leur image. Repère
+# introuvable (nouvelle version) : l’image d’origine sert telle quelle, l’outil marche toujours.
+image_charte() {  # image, dossier des pages dans cette image
+  local src="${IMAGES[$1]}" cle d c
+  cle=$({ docker image inspect -f '{{.Id}}' "$src"; cd /srv/hibou/charte && find retouches.py grafana commun open-webui/static assets/Icones -type f -print0 | sort -z | xargs -0 sha256sum; } | sha256sum | cut -c1-64)
+  [[ "$(docker image inspect -f '{{index .Config.Labels "hibou.charte"}}' "hibou/$1:actuel" 2>/dev/null)" != "$cle" ]] || return 0
+  d=$(mktemp -d); c=$(docker create "$src")
+  if docker cp -q "$c:$2" "$d/origine" && python3 -B /srv/hibou/charte/retouches.py "$1" "$d/origine" "$d/sortie" \
+      && docker cp -q "$d/sortie/." "$c:$2" && docker commit -c "LABEL hibou.charte=$cle" "$c" "hibou/$1:actuel" >/dev/null; then
+    fait "$1 aux couleurs de Hibou."
+  else
+    docker tag "$src" "hibou/$1:actuel"; note "$1 garde ses couleurs d’origine : la charte ne reconnaît pas cette version."
+  fi
+  docker rm "$c" >/dev/null; rm -rf "$d"
 }
 
 # Évaluation : copie locale de l’outil, minuterie hebdomadaire, tableau Grafana et alertes.
-# Couleurs des serveurs dans Grafana (doc ambre, dev bleu) et panneaux répétés par serveur déployé ($srv, « SRV » dans l'expression).
+# Couleurs des tableaux Grafana : écrites « @jeton » ci-dessous, remplacées par la teinte de Grafana qui porte ce jeton
+# (charte/generer-themes.py, TEINTES) : elle suit le thème, Nuit ou Brume.
+couleurs_charte() {
+  jq '{"serie-1": "blue", "serie-2": "purple", "serie-3": "yellow", succes: "green", danger: "red", texte: "text", "texte-doux": "orange"} as $teintes
+    | walk(if type == "string" and test("^@[a-z0-9-]+$") then $teintes[.[1:]] // error("jeton sans teinte : " + .) else . end)'
+}
+jeton() {  # valeur d’un jeton de la charte, en Nuit
+  local f=/srv/hibou/charte/tokens.json; [[ -f "$f" ]] || f="$ICI_HIBOU/charte/tokens.json"
+  jq -r --arg n "$1" 'def valeur($n): ([.color.tokens[] | select(.name == $n).value][0] // error("jeton inconnu : " + $n)) as $v
+      | ($v | if type == "object" then .nuit else . end) as $c | if $c | startswith("{") then valeur($c[1:-1]) else $c end; valeur($n)' "$f"
+}
+# Couleurs des serveurs dans Grafana (doc mauve, dev bleu) et panneaux répétés par serveur déployé ($srv, « SRV » dans l'expression).
 JQ_TEINTES='
-  def couleur(s): {doc: "#F2B544", dev: "#6FA8F5"}[s] // "#8A93A6";
-  # Teintes nettement différentes, chaudes pour doc, froides pour dev : la première est la couleur du serveur.
-  def teintes(s): {doc: ["#F2B544", "#F0876B", "#E46FB8", "#E8E07A", "#FF9442", "#C08552"],
-                   dev: ["#6FA8F5", "#5CC8B8", "#A78BFA", "#7BD389", "#67D4F0", "#8F9BFF"]}[s] // ["#8A93A6"];
+  def couleur(s): {doc: "@serie-2", dev: "@serie-1"}[s] // "@texte-doux";
+  # Quatre couleurs distinctes pour toute vision ; la première est celle du serveur. Au-delà, le trait change.
+  def teintes(s): {doc: ["@serie-2", "@serie-1", "@serie-3", "@texte"], dev: ["@serie-1", "@serie-2", "@serie-3", "@texte"]}[s] // ["@texte-doux"];
+  def peinture(c; n): [{id: "color", value: {mode: "fixed", fixedColor: c}}]
+    + (if n == 0 then [] else [{id: "custom.lineStyle", value: {fill: "dash", dash: [[10, 6], [2, 6], [16, 6]][(n - 1) % 3]}}] end);
   # Une teinte par nom (modèle, famille) dans un panneau du serveur s ; « NOM » dans le motif est remplacé par le nom.
-  def nuancier(s; noms; motif): [noms | to_entries[] | (teintes(s) as $t | $t[.key % ($t | length)]) as $c |
-      .value as $v | {matcher: {id: "byRegexp", options: (motif | gsub("NOM"; $v))}, properties: [{id: "color", value: {mode: "fixed", fixedColor: $c}}]}];
+  def nuancier(s; noms; motif): [noms | to_entries[] | teintes(s) as $t | .key as $k | .value as $v |
+      {matcher: {id: "byRegexp", options: (motif | gsub("NOM"; $v))}, properties: peinture($t[$k % ($t | length)]; $k / ($t | length) | floor)}];
   def serveur_du_panneau: .title | split(" · ") | last;
 '
 JQ_COULEURS="$JQ_TEINTES"'
@@ -6573,7 +6679,7 @@ JQ_COULEURS="$JQ_TEINTES"'
 '
 
 tableau_llm() {
-  # Couleur fixe par serveur (doc ambre, dev bleu) ; un panneau par serveur pour les séries par modèle ou par personne,
+  # Couleur fixe par serveur (doc mauve, dev bleu) ; un panneau par serveur pour les séries par modèle ou par personne,
   # chaque série d'un panneau avec sa propre couleur, liée à son nom.
   local ds='{"type":"prometheus","uid":"prometheus"}' srv mod r
   srv=$(roles_ia | jq -R . | jq -cs .)
@@ -6586,19 +6692,19 @@ tableau_llm() {
   {
     uid: "hibou-llm", title: "Hibou · LLM en direct", timezone: "browser", schemaVersion: 39,
     time: {from: "now-6h", to: "now"}, refresh: "15s",
-    description: "doc en ambre, dev en bleu.",
+    description: "doc en mauve, dev en bleu.",
     panels: ([
       {id: 1, type: "table", title: "Modèles chargés", datasource: $ds, gridPos: {x: 0, y: 0, w: 8, h: 7},
        targets: [{expr: "hibou_llm_charge == 1", format: "table", instant: true, refId: "A"}],
        transformations: [{id: "organize", options: {excludeByName: {Time: true, Value: true, __name__: true, instance: true, job: true}}}]},
       {id: 2, type: "stat", title: "En file d’attente", datasource: $ds, gridPos: {x: 8, y: 0, w: 8, h: 7},
        targets: [{expr: "sum by (serveur) (hibou_llm_en_attente)", legendFormat: "{{serveur}}", refId: "A"}],
-       fieldConfig: {defaults: {thresholds: {mode: "absolute", steps: [{color: "#5CC8B8", value: null}, {color: "#F0876B", value: 1}]}}}},
+       fieldConfig: {defaults: {thresholds: {mode: "absolute", steps: [{color: "@succes", value: null}, {color: "@danger", value: 1}]}}}},
       {id: 3, type: "bargauge", title: "Contexte utilisé (dernière requête)", datasource: $ds, gridPos: {x: 16, y: 0, w: 8, h: 7},
        targets: [{expr: "hibou_llm_contexte_utilise / hibou_llm_contexte_max", legendFormat: "{{serveur}} · {{modele}}", refId: "A"}],
        options: {orientation: "horizontal", displayMode: "basic"},
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
-         steps: [{color: "#5CC8B8", value: null}, {color: "#8A93A6", value: 0.7}, {color: "#F0876B", value: 0.9}]}}}}
+         steps: [{color: "@succes", value: null}, {color: "@texte-doux", value: 0.7}, {color: "@danger", value: 0.9}]}}}}
     ]
     + [ts("Génération (tokens/s)"; 7; "sum by (modele) (rate(hibou_llm_tokens_generes_total{serveur=\"SRV\"}[5m])) / sum by (modele) (rate(hibou_llm_generation_secondes_total{serveur=\"SRV\"}[5m]))"; "{{modele}}"; {mode: "fixed", fixedColor: couleur(.)}) | par_modele]
     + [ts("Lecture du prompt (tokens/s)"; 15; "sum by (modele) (rate(hibou_llm_tokens_prompt_total{serveur=\"SRV\"}[5m])) / sum by (modele) (rate(hibou_llm_prompt_secondes_total{serveur=\"SRV\"}[5m]))"; "{{modele}}"; {mode: "fixed", fixedColor: couleur(.)}) | par_modele]
@@ -6623,32 +6729,32 @@ tableau_evaluation() {
   jq -n --argjson ds "$ds" --argjson srv "$srv" "$JQ_COULEURS"'{
     uid: "hibou-eval", title: "Hibou · Évaluation des modèles", timezone: "browser", schemaVersion: 39,
     time: {from: "now-90d", to: "now"}, refresh: "5m",
-    description: "doc en ambre, dev en bleu.",
+    description: "doc en mauve, dev en bleu.",
     panels: ([
       {type: "bargauge", title: "Tâches réussies", datasource: $ds, gridPos: {x: 0, y: 0, w: 12, h: 10},
        targets: [{expr: "hibou_eval_score", legendFormat: "{{serveur}} · {{modele}} · {{famille}}", refId: "A"}],
        options: {orientation: "horizontal", displayMode: "basic"},
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
-         steps: [{color: "#F0876B", value: null}, {color: "#8A93A6", value: 0.5}, {color: "#5CC8B8", value: 0.8}]}}}},
+         steps: [{color: "@danger", value: null}, {color: "@texte-doux", value: 0.5}, {color: "@succes", value: 0.8}]}}}},
       {type: "bargauge", title: "Vitesse (tokens/s)", datasource: $ds, gridPos: {x: 12, y: 0, w: 12, h: 10},
        targets: [{expr: "hibou_eval_tokens_par_seconde", legendFormat: "{{serveur}} · {{modele}} · {{famille}}", refId: "A"}],
        options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {unit: "none", color: {mode: "fixed", fixedColor: "#8A93A6"}}, overrides: par_nom("^")}}
+       fieldConfig: {defaults: {unit: "none", color: {mode: "fixed", fixedColor: "@texte-doux"}}, overrides: par_nom("^")}}
     ]
     + [par_serveur(10; 9; "Évolution des scores · \(.)"; "timeseries"; "hibou_eval_score{serveur=\"SRV\"}"; "{{modele}} · {{famille}}";
         {mode: "fixed", fixedColor: couleur(.)}; {}) | .fieldConfig.defaults += {unit: "percentunit", min: 0, max: 1}
         | serveur_du_panneau as $s | .fieldConfig.overrides = nuancier($s; {doc: ["doc", "vision", "code"], dev: ["code", "vision", "doc"]}[$s] // []; "^.* · NOM$")]
     + [{type: "stat", title: "Dernière évaluation (jours)", datasource: $ds, gridPos: {x: 0, y: 19, w: 24, h: 5},
        targets: [{expr: "(time() - hibou_eval_derniere_timestamp) / 86400", legendFormat: "{{serveur}}", refId: "A"}],
-       fieldConfig: {defaults: {decimals: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}, overrides: par_nom("^")}}]
+       fieldConfig: {defaults: {decimals: 1, color: {mode: "fixed", fixedColor: "@texte-doux"}}, overrides: par_nom("^")}}]
     # 0.22.0 : banc d’essai des performances (hibou bench).
     + [{type: "row", title: "Banc d’essai (hibou bench)", collapsed: false, gridPos: {x: 0, y: 24, w: 24, h: 1}, panels: []},
        {type: "bargauge", title: "Génération (tokens/s), par taille de prompt", datasource: $ds, gridPos: {x: 0, y: 25, w: 12, h: 10},
         targets: [{expr: "hibou_bench_generation_tps", legendFormat: "{{serveur}} · {{modele}} · {{taille}}", refId: "A"}],
-        options: {orientation: "horizontal", displayMode: "basic"}, fieldConfig: {defaults: {color: {mode: "fixed", fixedColor: "#F2B544"}}}},
+        options: {orientation: "horizontal", displayMode: "basic"}, fieldConfig: {defaults: {color: {mode: "fixed", fixedColor: "@serie-1"}}}},
        {type: "bargauge", title: "Premier token (s), par taille de prompt", datasource: $ds, gridPos: {x: 12, y: 25, w: 12, h: 10},
         targets: [{expr: "hibou_bench_premier_token_secondes", legendFormat: "{{serveur}} · {{modele}} · {{taille}}", refId: "A"}],
-        options: {orientation: "horizontal", displayMode: "basic"}, fieldConfig: {defaults: {unit: "s", color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+        options: {orientation: "horizontal", displayMode: "basic"}, fieldConfig: {defaults: {unit: "s", color: {mode: "fixed", fixedColor: "@texte-doux"}}}},
        {type: "stat", title: "Contexte servi (tokens)", datasource: $ds, gridPos: {x: 0, y: 35, w: 12, h: 5},
         targets: [{expr: "hibou_bench_contexte_reel", legendFormat: "{{serveur}} · {{modele}}", refId: "A"}]},
        {type: "stat", title: "Renfort et recherche", datasource: $ds, gridPos: {x: 12, y: 35, w: 12, h: 5},
@@ -6732,7 +6838,7 @@ os.replace(SORTIE + ".tmp", SORTIE)
 PYQ
   cat > /etc/systemd/system/hibou-qualite.service <<'U'
 [Unit]
-Description=Hibou : qualité des réponses (avis 👍/👎 du chat)
+Description=Hibou : qualité des réponses (avis du chat)
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/qualite.py
@@ -6748,14 +6854,14 @@ WantedBy=timers.target
 U
   systemctl daemon-reload && systemctl enable --now hibou-qualite.timer >/dev/null 2>&1
   systemctl start hibou-qualite.service >/dev/null 2>&1 || note "Qualité des réponses : premier relevé en échec (journalctl -u hibou-qualite)."
-  tableau_qualite > /srv/supervision/grafana/dashboards/qualite.json
+  tableau_qualite | couleurs_charte > /srv/supervision/grafana/dashboards/qualite.json
   cat >> /srv/supervision/prometheus/regles.yml <<'R'
       - alert: ReponsesMalNotees
         expr: (sum by (modele) (hibou_avis{periode="7j",note="mauvais"}) / sum by (modele) (hibou_avis{periode="7j"})) > 0.3 and sum by (modele) (hibou_avis{periode="7j"}) >= 10
         for: 1h
-        annotations: { resume: "{{ $labels.modele }} : {{ $value | humanizePercentage }} des réponses notées cette semaine le sont 👎. Raisons dans Grafana (Qualité des réponses), détail dans Open WebUI (Administration → Évaluations)." }
+        annotations: { resume: "{{ $labels.modele }} : {{ $value | humanizePercentage }} des réponses notées cette semaine ont un avis négatif. Raisons dans Grafana (Qualité des réponses), détail dans Open WebUI (Administration → Évaluations)." }
 R
-  fait "Qualité des réponses : avis 👍/👎 relevés toutes les 15 minutes, tableau « Hibou · Qualité des réponses »."
+  fait "Qualité des réponses : avis relevés toutes les 15 minutes, tableau « Hibou · Qualité des réponses »."
 }
 
 tableau_agent() {  # 0.13.0 : agent par étiquette, mises à jour de dépendances, base de failles de la CI
@@ -6770,27 +6876,27 @@ tableau_agent() {  # 0.13.0 : agent par étiquette, mises à jour de dépendance
     time: {from: "now-30d", to: "now"}, refresh: "5m",
     description: "Tickets confiés à l’agent par l’étiquette « hibou », mises à jour de dépendances proposées depuis le miroir, âge de la base de failles de la CI.",
     panels: ([
-      stat("Tickets faits (total)"; 0; 0; "sum(hibou_agent_tickets_total{resultat=\"fait\"}) or vector(0)"; "none"; fixe("#5CC8B8")),
-      stat("Tickets en échec (total)"; 6; 0; "sum(hibou_agent_tickets_total{resultat=\"echec\"}) or vector(0)"; "none"; fixe("#F0876B")),
-      stat("Refusés (hors dev)"; 12; 0; "sum(hibou_agent_tickets_total{resultat=\"refuse\"}) or vector(0)"; "none"; fixe("#8A93A6")),
-      stat("Durée moyenne (réussis)"; 18; 0; "sum(hibou_agent_duree_secondes_total{resultat=\"fait\"}) / sum(hibou_agent_tickets_total{resultat=\"fait\"})"; "s"; fixe("#F2B544")),
+      stat("Tickets faits (total)"; 0; 0; "sum(hibou_agent_tickets_total{resultat=\"fait\"}) or vector(0)"; "none"; fixe("@succes")),
+      stat("Tickets en échec (total)"; 6; 0; "sum(hibou_agent_tickets_total{resultat=\"echec\"}) or vector(0)"; "none"; fixe("@danger")),
+      stat("Refusés (hors dev)"; 12; 0; "sum(hibou_agent_tickets_total{resultat=\"refuse\"}) or vector(0)"; "none"; fixe("@texte-doux")),
+      stat("Durée moyenne (réussis)"; 18; 0; "sum(hibou_agent_duree_secondes_total{resultat=\"fait\"}) / sum(hibou_agent_tickets_total{resultat=\"fait\"})"; "s"; fixe("@texte")),
       {type: "timeseries", title: "Tickets traités (par heure)", datasource: $ds, gridPos: {x: 0, y: 5, w: 16, h: 9}, interval: "1h",
        targets: [{expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"fait\"}[1h])))", legendFormat: "fait", refId: "A"},
                  {expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"echec\"}[1h])))", legendFormat: "échec", refId: "B"},
                  {expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"refuse\"}[1h])))", legendFormat: "refusé", refId: "C"}],
        fieldConfig: {defaults: {unit: "none", decimals: 0, custom: {drawStyle: "bars", fillOpacity: 70, stacking: {mode: "normal"}}},
-         overrides: [{matcher: {id: "byName", options: "fait"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "#5CC8B8"}}]},
-                     {matcher: {id: "byName", options: "échec"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "#F0876B"}}]},
-                     {matcher: {id: "byName", options: "refusé"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "#8A93A6"}}]}]}},
+         overrides: [{matcher: {id: "byName", options: "fait"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "@succes"}}]},
+                     {matcher: {id: "byName", options: "échec"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "@danger"}}]},
+                     {matcher: {id: "byName", options: "refusé"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "@texte-doux"}}]}]}},
       {type: "gauge", title: "Tickets réussis", datasource: $ds, gridPos: {x: 16, y: 5, w: 8, h: 9},
        targets: [{expr: "sum(hibou_agent_tickets_total{resultat=\"fait\"}) / sum(hibou_agent_tickets_total{resultat=~\"fait|echec\"})", refId: "A", instant: true}],
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
-         steps: [{color: "#F0876B", value: null}, {color: "#8A93A6", value: 0.5}, {color: "#5CC8B8", value: 0.8}]}}}},
-      stat("Paquets à mettre à jour"; 0; 14; "hibou_dependances_a_jour"; "none"; fixe("#F2B544")),
-      stat("PR de dépendances"; 6; 14; "hibou_dependances_pull_requests"; "none"; fixe("#8A93A6")),
-      stat("Dépendances vues il y a"; 12; 14; "(time() - hibou_dependances_timestamp) / 3600"; "suffix: h"; fixe("#8A93A6")),
+         steps: [{color: "@danger", value: null}, {color: "@texte-doux", value: 0.5}, {color: "@succes", value: 0.8}]}}}},
+      stat("Paquets à mettre à jour"; 0; 14; "hibou_dependances_a_jour"; "none"; fixe("@texte")),
+      stat("PR de dépendances"; 6; 14; "hibou_dependances_pull_requests"; "none"; fixe("@texte-doux")),
+      stat("Dépendances vues il y a"; 12; 14; "(time() - hibou_dependances_timestamp) / 3600"; "suffix: h"; fixe("@texte-doux")),
       stat("Âge de la base de failles"; 18; 14; "(time() - hibou_osv_base_timestamp) / 86400"; "suffix: j";
-        {thresholds: {mode: "absolute", steps: [{color: "#5CC8B8", value: null}, {color: "#F2B544", value: 30}, {color: "#F0876B", value: 60}]}, color: {mode: "thresholds"}})
+        {thresholds: {mode: "absolute", steps: [{color: "@succes", value: null}, {color: "@texte-doux", value: 30}, {color: "@danger", value: 60}]}, color: {mode: "thresholds"}})
     ]) | to_entries | map(.value + {id: (.key + 1)})
   }'
 }
@@ -6800,37 +6906,37 @@ tableau_qualite() {
   jq -n --argjson ds "$ds" '{
     uid: "hibou-qualite", title: "Hibou · Qualité des réponses", timezone: "browser", schemaVersion: 39,
     time: {from: "now-30d", to: "now"}, refresh: "15m",
-    description: "Avis 👍/👎 donnés sous les réponses du chat. Ni contenu ni personne : le détail est dans Open WebUI (Administration → Évaluations).",
+    description: "Avis donnés sous les réponses du chat. Ni contenu ni personne : le détail est dans Open WebUI (Administration → Évaluations).",
     panels: ([
       {type: "bargauge", title: "Réponses jugées bonnes (30 jours)", datasource: $ds, gridPos: {x: 0, y: 0, w: 12, h: 9},
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"30j\",note=\"bon\"}) / sum by (modele) (hibou_avis{periode=\"30j\"})", legendFormat: "{{modele}}", refId: "A"}],
        options: {orientation: "horizontal", displayMode: "basic"},
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
-         steps: [{color: "#F0876B", value: null}, {color: "#8A93A6", value: 0.6}, {color: "#5CC8B8", value: 0.8}]}}}},
+         steps: [{color: "@danger", value: null}, {color: "@texte-doux", value: 0.6}, {color: "@succes", value: 0.8}]}}}},
       {type: "bargauge", title: "Avis donnés (30 jours)", datasource: $ds, gridPos: {x: 12, y: 0, w: 12, h: 9},
        targets: [{expr: "sum by (modele, note) (hibou_avis{periode=\"30j\"})", legendFormat: "{{modele}} · {{note}}", refId: "A"}],
        options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {unit: "none", color: {mode: "fixed", fixedColor: "#8A93A6"}},
-         overrides: [{matcher: {id: "byRegexp", options: ".* · bon$"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "#5CC8B8"}}]},
-                     {matcher: {id: "byRegexp", options: ".* · mauvais$"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "#F0876B"}}]}]}},
-      {type: "bargauge", title: "Raisons des 👎 (30 jours)", datasource: $ds, gridPos: {x: 0, y: 9, w: 12, h: 9},
+       fieldConfig: {defaults: {unit: "none", color: {mode: "fixed", fixedColor: "@texte-doux"}},
+         overrides: [{matcher: {id: "byRegexp", options: ".* · bon$"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "@succes"}}]},
+                     {matcher: {id: "byRegexp", options: ".* · mauvais$"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "@danger"}}]}]}},
+      {type: "bargauge", title: "Raisons des avis négatifs (30 jours)", datasource: $ds, gridPos: {x: 0, y: 9, w: 12, h: 9},
        targets: [{expr: "sum by (raison) (hibou_avis_raison{periode=\"30j\",note=\"mauvais\"})", legendFormat: "{{raison}}", refId: "A"}],
        options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {unit: "none", color: {mode: "fixed", fixedColor: "#F0876B"}}}},
+       fieldConfig: {defaults: {unit: "none", color: {mode: "fixed", fixedColor: "@danger"}}}},
       {type: "bargauge", title: "Réponses notées (30 jours)", datasource: $ds, gridPos: {x: 12, y: 9, w: 12, h: 9},
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"30j\"}) / on (modele) hibou_reponses{periode=\"30j\"}", legendFormat: "{{modele}}", refId: "A"}],
        options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, color: {mode: "fixed", fixedColor: "@texte-doux"}}}},
       {type: "bargauge", title: "Réponses jugées bonnes par base citée (30 jours)", datasource: $ds, gridPos: {x: 0, y: 27, w: 12, h: 9},
        targets: [{expr: "sum by (base) (hibou_avis_base{periode=\"30j\",note=\"bon\"}) / sum by (base) (hibou_avis_base{periode=\"30j\"})", legendFormat: "{{base}}", refId: "A"}],
        options: {orientation: "horizontal", displayMode: "basic"},
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
-         steps: [{color: "#F0876B", value: null}, {color: "#8A93A6", value: 0.6}, {color: "#5CC8B8", value: 0.8}]}}}},
-      {type: "table", title: "Pages citées dans des réponses mal servies (👎, 30 jours) : à compléter", datasource: $ds, gridPos: {x: 12, y: 27, w: 12, h: 9},
+         steps: [{color: "@danger", value: null}, {color: "@texte-doux", value: 0.6}, {color: "@succes", value: 0.8}]}}}},
+      {type: "table", title: "Pages citées dans des réponses mal notées (30 jours) : à compléter", datasource: $ds, gridPos: {x: 12, y: 27, w: 12, h: 9},
        targets: [{expr: "sort_desc(hibou_avis_page_mauvais{periode=\"30j\"})", format: "table", instant: true, refId: "A"}],
        transformations: [{id: "organize", options: {excludeByName: {Time: true, __name__: true, instance: true, job: true, periode: true},
-         renameByName: {page: "Page", Value: "👎"}}}]},
-      {type: "timeseries", title: "Part de 👍 sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 18, w: 24, h: 9},
+         renameByName: {page: "Page", Value: "Avis négatifs"}}}]},
+      {type: "timeseries", title: "Part d’avis positifs sur 7 jours glissants", datasource: $ds, gridPos: {x: 0, y: 18, w: 24, h: 9},
        targets: [{expr: "sum by (modele) (hibou_avis{periode=\"7j\",note=\"bon\"}) / sum by (modele) (hibou_avis{periode=\"7j\"})", legendFormat: "{{modele}}", refId: "A"}],
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1}}}
     ]) | to_entries | map(.value + {id: (.key + 1)})
@@ -6937,16 +7043,16 @@ tableau_consommation() {
     panels: ([
       {type: "stat", title: "Cartes, maintenant", datasource: $ds, gridPos: {x: 0, y: 0, w: 6, h: 5},
        targets: [{expr: "sum(nvidia_smi_power_draw_watts)", legendFormat: "cartes", refId: "A"}],
-       fieldConfig: {defaults: {unit: "watt", decimals: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+       fieldConfig: {defaults: {unit: "watt", decimals: 0, color: {mode: "fixed", fixedColor: "@texte-doux"}}}},
       {type: "stat", title: "Serveurs, maintenant", datasource: $ds, gridPos: {x: 6, y: 0, w: 6, h: 5},
        targets: [{expr: "sum(hibou_serveur_puissance_watts)", legendFormat: "serveurs", refId: "A"}],
-       fieldConfig: {defaults: {unit: "watt", decimals: 0, noValue: "Carte d’administration non configurée", color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+       fieldConfig: {defaults: {unit: "watt", decimals: 0, noValue: "Carte d’administration non configurée", color: {mode: "fixed", fixedColor: "@texte-doux"}}}},
       {type: "stat", title: "Cartes, 24 h", datasource: $ds, gridPos: {x: 12, y: 0, w: 6, h: 5},
        targets: [{expr: "sum(sum_over_time(nvidia_smi_power_draw_watts[24h:1m])) / 60000", legendFormat: "cartes", refId: "A"}],
-       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, color: {mode: "fixed", fixedColor: "@texte-doux"}}}},
       {type: "stat", title: "Serveurs, 24 h", datasource: $ds, gridPos: {x: 18, y: 0, w: 6, h: 5},
        targets: [{expr: "sum(sum_over_time(hibou_serveur_puissance_watts[24h:1m])) / 60000", legendFormat: "serveurs", refId: "A"}],
-       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, noValue: "—", color: {mode: "fixed", fixedColor: "#8A93A6"}}}},
+       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, noValue: "—", color: {mode: "fixed", fixedColor: "@texte-doux"}}}},
       {type: "timeseries", title: "Puissance des cartes", datasource: $ds, gridPos: {x: 0, y: 5, w: 12, h: 9},
        targets: [{expr: "nvidia_smi_power_draw_watts * on(uuid) group_left(name, index) nvidia_smi_gpu_info", legendFormat: "{{machine}} · {{index}} · {{name}}", refId: "A"}],
        fieldConfig: {defaults: {unit: "watt", min: 0}}},
@@ -6957,7 +7063,7 @@ tableau_consommation() {
        targets: [{expr: "sum by (machine) (sum_over_time(nvidia_smi_power_draw_watts[30d:1m])) / 60000", legendFormat: "cartes · {{machine}}", refId: "A"},
                  {expr: "sum by (machine) (sum_over_time(hibou_serveur_puissance_watts[30d:1m])) / 60000", legendFormat: "serveur · {{machine}}", refId: "B"}],
        options: {orientation: "horizontal", displayMode: "basic"},
-       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, min: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}}}
+       fieldConfig: {defaults: {unit: "kwatth", decimals: 1, min: 0, color: {mode: "fixed", fixedColor: "@texte-doux"}}}}
     ]) | to_entries | map(.value + {id: (.key + 1)})
   }'
 }
@@ -7085,7 +7191,7 @@ WantedBy=timers.target
 U
   systemctl daemon-reload && systemctl enable --now hibou-usage.timer >/dev/null 2>&1
   systemctl start hibou-usage.service >/dev/null 2>&1 || note "Usage par équipe : premier relevé en échec (journalctl -u hibou-usage)."
-  tableau_usage > /srv/supervision/grafana/dashboards/usage.json
+  tableau_usage | couleurs_charte > /srv/supervision/grafana/dashboards/usage.json
   fait "Usage par équipe : relevé toutes les heures, sans nom (équipes de moins de 3 personnes regroupées), tableau « Hibou · Usage par équipe »."
 }
 
@@ -7094,7 +7200,7 @@ tableau_usage() {
   jq -n --argjson ds "$ds" '
   def barres($titre; $expr; $unite; $x; $y): {type: "bargauge", title: $titre, datasource: $ds, gridPos: {x: $x, y: $y, w: 12, h: 8},
     targets: [{expr: $expr, legendFormat: "{{equipe}}", refId: "A"}], options: {orientation: "horizontal", displayMode: "basic"},
-    fieldConfig: {defaults: {unit: $unite, min: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}}};
+    fieldConfig: {defaults: {unit: $unite, min: 0, color: {mode: "fixed", fixedColor: "@texte-doux"}}}};
   {
     uid: "hibou-usage", title: "Hibou · Usage par équipe", timezone: "browser", schemaVersion: 39,
     time: {from: "now-30d", to: "now"}, refresh: "1h",
@@ -7111,7 +7217,7 @@ tableau_usage() {
        targets: [{expr: "hibou_usage_personnes", legendFormat: "{{equipe}}", refId: "A"},
                  {expr: "hibou_usage_personnes_regroupees", legendFormat: "non affichées", refId: "B"}],
        options: {orientation: "horizontal", displayMode: "basic", reduceOptions: {calcs: ["lastNotNull"]}},
-       fieldConfig: {defaults: {unit: "none", min: 0, decimals: 0, color: {mode: "fixed", fixedColor: "#8A93A6"}}},
+       fieldConfig: {defaults: {unit: "none", min: 0, decimals: 0, color: {mode: "fixed", fixedColor: "@texte-doux"}}},
        description: "Nombre de personnes derrière chaque barre (une personne de deux équipes compte dans les deux). « non affichées » : personnes d’un groupe resté sous le seuil de 3."}
     ]) | to_entries | map(.value + {id: (.key + 1)})
   }'
@@ -7374,7 +7480,8 @@ R
 audit_commande() {
   case "${1:-}" in
     installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
-    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|nuit|admin-web|composants) ;;
+    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|nuit|admin-web|composants|\
+    partage|miroir|maintenance|certificats) ;;
     *) return 0 ;;
   esac
   local ligne ip
@@ -7484,7 +7591,7 @@ EOF
         for: 1h
         annotations: { resume: "Le serveur {{ $labels.serveur }} n’a pas été évalué depuis plus de 8 jours. Regarde : journalctl -u hibou-eval." }
 EOF
-  tableau_evaluation > /srv/supervision/grafana/dashboards/evaluation.json
+  tableau_evaluation | couleurs_charte > /srv/supervision/grafana/dashboards/evaluation.json
   fait "Évaluation chaque dimanche à 4 h, tableau « Hibou · Évaluation des modèles » et alertes en place."
   supervision_llm
 }
@@ -7506,7 +7613,7 @@ supervision_llm() {
         for: 1m
         annotations: { resume: "{{ $labels.modele }} ({{ $labels.serveur }}) a utilisé {{ $value | humanizePercentage }} de son contexte. Au-delà, le début de la conversation est perdu : ouvre une nouvelle conversation." }
 EOF
-  tableau_llm > /srv/supervision/grafana/dashboards/llm.json
+  tableau_llm | couleurs_charte > /srv/supervision/grafana/dashboards/llm.json
   fait "Tableau « Hibou · LLM en direct » et alertes d’attente et de contexte en place."
 }
 
@@ -7611,10 +7718,6 @@ utilisateurs_dev() {  # « nom courriel clé » pour chaque utilisateur de l’�
   return 0
 }
 
-# N19 : comptes créés dans Forgejo, sans passer par « hibou comptes » sur l’hôte. L’administrateur crée la personne dans Forgejo et
-# l’ajoute à l’équipe dev : en 5 minutes au plus, forge lui donne son instance OpenCode (clé de service d’OpenCode, donc rang des
-# développeurs) et prévient les administrateurs. Le chat marchait déjà (connexion par Forgejo, rang « service »). La liste du
-# bundle reste la référence : rang précis, clé personnelle, retrait par « hibou comptes ».
 # ─── Annuaire : Active Directory (0.12.0) ───────────────────────────────────
 # Forgejo interroge l’annuaire (LDAPS) : connexion avec le compte de l’entreprise, comptes créés et désactivés toutes les
 # 5 minutes selon les groupes Hibou (imbriqués compris, comptes désactivés exclus), administrateurs par leur groupe. La minuterie
@@ -7695,6 +7798,10 @@ annuaire_forgejo() {  # Forgejo démarré, ADMIN et MDP connus : source d’auth
   fait "Annuaire relié : ${n:-0} personne(s) dans les groupes Hibou. Comptes et équipes suivent l’annuaire toutes les 5 minutes."
 }
 
+# N19 : comptes créés dans Forgejo, sans passer par « hibou comptes » sur l’hôte. L’administrateur crée la personne dans Forgejo et
+# l’ajoute à l’équipe dev : en 5 minutes au plus, forge lui donne son instance OpenCode (clé de service d’OpenCode, donc rang des
+# développeurs) et prévient les administrateurs. Le chat marchait déjà (connexion par Forgejo, rang « service »). La liste du
+# bundle reste la référence : rang précis, clé personnelle, retrait par « hibou comptes ».
 comptes_forgejo_sync() {
   install -d -m 755 /srv/hibou/caddy-comptes
   [[ -f /srv/hibou/caddy-comptes/vide.caddy ]] || echo "# routes des comptes créés dans Forgejo (hibou-comptes-forgejo)" > /srv/hibou/caddy-comptes/vide.caddy
@@ -8020,10 +8127,8 @@ comptes_forgejo() {
   fait "${#HIBOU_UTILISATEURS[@]} personne(s) ; mot de passe à changer à la première connexion."
 }
 
-# Relecteur : serveur et modèle de dev, ou aucun (notifications seules) si dev n’est pas déployé. Réécrit en mise à jour :
-# relecteur.env n’est créé que par « configurer », un changement de profil ou de serveurs doit l’atteindre.
 # hibou-redac lit le code de tous les dépôts (équipe « lecture », lecture seule) : « Documenter un dépôt » (0.11.0).
-# Il n’écrit toujours que dans hibou-docs (collaborateur).
+# Il n’écrit que là où il est collaborateur : hibou-docs, hibou-import, materiel, hibou-chartes.
 lecture_redac() {
   api GET /users/hibou-redac >/dev/null 2>&1 || return 0
   [[ -n "$(equipe_id lecture)" ]] \
@@ -8039,6 +8144,8 @@ retirer_webhook_relecteur() {
   done
   return 0
 }
+# Relecteur : serveur et modèle de dev, ou aucun (notifications seules) si dev n’est pas déployé. Réécrit en mise à jour :
+# relecteur.env n’est créé que par « configurer », un changement de profil ou de serveurs doit l’atteindre.
 relecteur_llm() {
   [[ -f /srv/hibou/relecteur.env ]] || return 0
   local llm="" modele=""
@@ -8092,7 +8199,8 @@ amorce_postes() {  # $1 dossier /postes de la page d’accueil
 & {
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-Write-Host 'Hibou - Tes donnees restent chez toi. Tes IA aussi.' -ForegroundColor Yellow
+$e = [char]27; $pierre = "$e[38;2;138;147;166m"; $fin = "$e[0m"   # couleurs de la charte
+Write-Host "${pierre}Hibou - Tes donnees restent chez toi. Tes IA aussi.$fin"
 $t = Join-Path $env:TEMP ('hibou-poste-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $t | Out-Null
 # 1. Certificat de Hibou : empreinte affichee, a comparer avec la page d'accueil (rubrique Certificat de Hibou)
 $ca = Join-Path $t 'hibou-ca.crt'
@@ -8200,6 +8308,8 @@ postes_opencode() {
       # installé avec ; consignes de ton (français, tutoiement) sans les commandes propres au conteneur.
       jq --arg u "https://llm-dev.$DOMAINE/v1" '.provider.hibou.options.baseURL = $u' "/srv/hibou/opencode/$nom.json" > "$tmp/d/opencode.json"
       cp /srv/hibou/charte/opencode/themes/hibou.json "$tmp/d/theme-hibou.json"
+      cp /srv/hibou/charte/vscodium/reglages.json "$tmp/d/reglages-vscodium.json"
+      cp /srv/hibou/charte/vscodium/theme-hibou.vsix "$tmp/d/"
       sed -n '1,/^## Travail/p' /srv/hibou/AGENTS.md | sed '$d' > "$tmp/d/AGENTS.md"
       cp /srv/hibou/hibou-ca.crt "$tmp/d/hibou-ca.crt"
       continue_config "$tmp/d/opencode.json" > "$tmp/d/continue-config.yaml"   # 0.18.0 (#52)
@@ -8305,8 +8415,7 @@ class R(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/verifier"):
             if permis(carte(), self.headers.get("X-Forwarded-Uri", "/"), equipes):
                 return self.envoyer(200, "")
-            return self.envoyer(403, "<!doctype html><meta charset=utf-8><title>Page réservée</title>"
-                                     "<p style='font-family:sans-serif'>Cette page est réservée à une équipe. Demande à son responsable de t’y ajouter dans Forgejo.</p>")
+            return self.envoyer(403, "")   # Caddy affiche la page « Accès réservé » de la charte
         if self.path.startswith("/index"):
             try:
                 index = json.load(open(os.path.join(SITE, "search", "search_index.json"), encoding="utf-8"))
@@ -8517,21 +8626,31 @@ def chemin_dossier(d):
     return "/" + base64.urlsafe_b64encode(d.encode()).decode().rstrip("=") + "/session"
 
 
+def charte(fic):
+    """Fichier de la charte posé sur forge ; vide s’il manque : la page reste lisible, sans habillage."""
+    try:
+        with open(os.path.join("/srv/hibou/charte", fic), encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
 def bandeau(p):
+    # Posé dans la page d’OpenCode, qui n’a pas les jetons : couleurs de marque lues dans tokens.json.
+    j = {x["name"]: x["value"] for x in json.loads(charte("tokens.json") or '{"color":{"tokens":[]}}')["color"]["tokens"]}
+    fond, texte, bord = j.get("nuit", "black"), j.get("brume", "white"), j.get("pierre", "gray")
     t = html.escape(f"{p.get('poste', '?')} · {p.get('dossier', '')}")
-    return ('<div id="hibou-poste" style="position:fixed;z-index:99999;bottom:8px;right:8px;background:#1c2340;color:#f2b544;'
-            'font:12px system-ui,sans-serif;padding:6px 10px;border-radius:8px;box-shadow:0 2px 8px #0005">'
-            f'Poste : {t} · <a href="/hibou-poste/" style="color:#fff">postes</a> · '
-            '<a href="/hibou-poste/quitter" style="color:#fff">revenir à mon espace</a></div>')
+    return (f'<div id="hibou-poste" style="position:fixed;z-index:99999;bottom:8px;right:8px;background:{fond};color:{texte};'
+            f'border:1px solid {bord};font:14px/1.4 Inter,system-ui,sans-serif;padding:8px 12px;border-radius:10px">'
+            f'Poste : {t} · <a href="/hibou-poste/" style="color:inherit;text-decoration:underline">postes</a> · '
+            '<a href="/hibou-poste/quitter" style="color:inherit;text-decoration:underline">revenir à mon espace</a></div>')
 
 
 def page(titre, corps):
     return ('<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{html.escape(titre)}</title><style>body{{font:15px system-ui,sans-serif;background:#0f1428;color:#e8e8f0;'
-            'max-width:46rem;margin:2rem auto;padding:0 1rem}h1{color:#f2b544;font-size:1.4rem}a.b{display:inline-block;'
-            'background:#f2b544;color:#0f1428;padding:.4rem .9rem;border-radius:.5rem;text-decoration:none;font-weight:600}'
-            '.p{border:1px solid #333a5c;border-radius:.6rem;padding:.8rem 1rem;margin:.8rem 0}code{color:#f2b544}</style>'
-            f'<h1>{html.escape(titre)}</h1>{corps}</html>')
+            f'<title>{html.escape(titre)}</title><style>{charte("caddy/charte.css")}\n'
+            'main{max-width:736px;margin:0 auto;padding:var(--espace-8) var(--espace-5)}h1{margin:0}.hb-liste,.hb-bandeau{margin:var(--espace-5) 0}</style>'
+            f'<main><h1 class="t-titre">{html.escape(titre)}</h1>{corps}</main></html>')
 
 
 class R(http.server.BaseHTTPRequestHandler):
@@ -8628,17 +8747,19 @@ class R(http.server.BaseHTTPRequestHandler):
 
     def liste(self, nom, message=""):
         ps = postes(nom)
-        corps = f'<p class="p" style="border-color:#f2b544">{html.escape(message)}</p>' if message else ""
+        corps = f'<div class="hb-bandeau hb-bandeau--erreur"><span class="hb-icone hb-icone--alerte" aria-hidden="true"></span><span class="hb-bandeau__texte">{html.escape(message)}</span></div>' if message else ""
         corps += "<p>Les sessions OpenCode de tes postes lancées avec <code>hibou-code</code>, où <code>/remote</code> a été activé. " \
                  "Tu reprends la même conversation en direct, sur le poste (fichiers et outils du poste).</p>"
-        for p in ps:
-            corps += (f'<div class="p"><b>{html.escape(str(p.get("poste")))}</b> · {html.escape(str(p.get("dossier")))}<br>'
-                      f'<small>connecté depuis {html.escape(str(p.get("depuis", "")))}</small><br><br>'
-                      f'<a class="b" href="/hibou-poste/ouvrir?p={int(p["port"])}">Ouvrir</a></div>')
+        corps += '<ul class="hb-liste">' if ps else ""
+        for n, p in enumerate(ps):
+            corps += (f'<li class="hb-liste__ligne"><span class="hb-liste__corps"><span class="hb-liste__titre">{html.escape(str(p.get("poste")))}</span>'
+                      f'<span class="hb-liste__detail">{html.escape(str(p.get("dossier")))}, connecté depuis {html.escape(str(p.get("depuis", "")))}</span></span>'
+                      f'<a class="hb-bouton{"" if n else " hb-bouton--principal"}" href="/hibou-poste/ouvrir?p={int(p["port"])}">Ouvrir</a></li>')
+        corps += "</ul>" if ps else ""
         if not ps:
-            corps += "<p class=\"p\">Aucun poste connecté. Sur ton poste : <code>hibou-code</code>, puis <code>/remote</code>. " \
+            corps += "<p class=\"hb-vide\">Aucun poste connecté. Sur ton poste : <code>hibou-code</code>, puis <code>/remote</code>. " \
                      "Poste éteint : <code>/remote copier</code> avant de partir reprend la conversation ici, sur le serveur.</p>"
-        corps += '<p><a href="/hibou-poste/quitter" style="color:#f2b544">Revenir à mon espace du serveur</a></p>'
+        corps += '<p><a class="hb-lien" href="/hibou-poste/quitter">Revenir à mon espace du serveur</a></p>'
         self.html(200, page("Hibou · Code : mes postes", corps), [("Set-Cookie", f"{TEMOIN}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax")] if message else [])
 
     def relayer(self, p):
@@ -8893,19 +9014,20 @@ function Test-Cle($k) {
     return "injoignable ($($_.Exception.Message))"
   }
 }
+$e = [char]27; $danger = "$e[38;2;240;135;107m"; $succes = "$e[38;2;92;200;184m"; $fin = "$e[0m"   # couleurs de la charte
 $etat = Test-Cle $cle
 while ($etat -ne 'ok') {
   switch -Wildcard ($etat) {
-    'vide' { Write-Host "Aucune cle dans opencode.json : retelecharge le ZIP de ton depot poste-opencode." -ForegroundColor Yellow }
-    'refusee' { Write-Host "Cle refusee par le serveur dev (401). Elle est neuve ou renouvelee depuis la derniere mise a jour du serveur dev :" -ForegroundColor Yellow
-                Write-Host "un administrateur fait 'Mettre a jour' > dev dans la page d'administration, puis tu relances cet installateur." -ForegroundColor Yellow }
-    'injoignable*' { Write-Host "Serveur dev injoignable : $url ($etat). Verifie le reseau et le certificat, puis relance." -ForegroundColor Yellow }
+    'vide' { Write-Host "${danger}Aucune cle$fin dans opencode.json : retelecharge le ZIP de ton depot poste-opencode." }
+    'refusee' { Write-Host "${danger}Cle refusee$fin par le serveur dev (401). Elle est neuve ou renouvelee depuis la derniere mise a jour du serveur dev :"
+                Write-Host "un administrateur fait 'Mettre a jour' > dev dans la page d'administration, puis tu relances cet installateur." }
+    'injoignable*' { Write-Host "${danger}Serveur dev injoignable$fin : $url ($etat). Verifie le reseau et le certificat, puis relance." }
   }
   $k = Read-Host "Colle ta cle (valeur apiKey de opencode.json dans ton depot poste-opencode), ou Entree pour arreter"
   if (-not $k) { throw "Installation arretee : cle d'API non valide." }
   $cle = $k.Trim(); $etat = Test-Cle $cle
 }
-Write-Host "Cle d'API acceptee par le serveur dev." -ForegroundColor Green
+Write-Host "${succes}Cle d'API acceptee$fin par le serveur dev."
 $cfg.provider.hibou.options.apiKey = $cle
 [IO.File]::WriteAllText((Join-Path $conf 'opencode.json'), ($cfg | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
 New-Item -ItemType Directory -Force (Join-Path $conf 'themes') | Out-Null
@@ -8969,14 +9091,17 @@ if (-not $code) {
 $us = Join-Path $env:APPDATA 'VSCodium\User'
 if ($code.Source -like '*codium*' -or $code.FullName -like '*codium*') {
   New-Item -ItemType Directory -Force $us | Out-Null
+  $cx = if ($code.Source) { $code.Source } else { $code.FullName }
+  & $cx --install-extension (Join-Path $ici 'theme-hibou.vsix') --force | Out-Null   # themes Hibou Nuit et Hibou Brume
+  if ($LASTEXITCODE) { Write-Host 'Themes Hibou non poses : l''editeur garde ses couleurs. Relance ce script.' }
   if (-not (Test-Path (Join-Path $us 'settings.json'))) {
     $lf = Join-Path $env:TEMP 'langue-fr.vsix'
     Invoke-WebRequest -UseBasicParsing -Uri "$accueil/postes/vscode-langue-fr.vsix" -OutFile $lf
-    & $(if ($code.Source) { $code.Source } else { $code.FullName }) --install-extension $lf --force | Out-Null
+    & $cx --install-extension $lf --force | Out-Null
     Remove-Item $lf -Force
     $av = Join-Path $env:USERPROFILE '.vscode-oss\argv.json'
     if (-not (Test-Path $av)) { New-Item -ItemType Directory -Force (Split-Path $av) | Out-Null; [IO.File]::WriteAllText($av, "{`n  `"locale`": `"fr`"`n}`n", (New-Object Text.UTF8Encoding $false)) }
-    [IO.File]::WriteAllText((Join-Path $us 'settings.json'), "{`n  `"update.mode`": `"none`",`n  `"extensions.autoCheckUpdates`": false,`n  `"extensions.autoUpdate`": false`n}`n", (New-Object Text.UTF8Encoding $false))
+    Copy-Item (Join-Path $ici 'reglages-vscodium.json') (Join-Path $us 'settings.json')
   }
 }
 if ($code) {
@@ -9099,12 +9224,14 @@ if [ -z "$ed" ]; then
 fi
 case "$ed" in *codium*)
   us="$HOME/.config/VSCodium/User"; mkdir -p "$us"
+  "$ed" --install-extension "$ici/theme-hibou.vsix" --force >/dev/null 2>&1 \
+    || echo "Thèmes Hibou non posés : l’éditeur garde ses couleurs. Relance ce script."   # Hibou Nuit et Hibou Brume
   if [ ! -f "$us/settings.json" ]; then
     tele "$accueil/postes/vscode-langue-fr.vsix" "$t.fr.vsix"
     "$ed" --install-extension "$t.fr.vsix" --force >/dev/null 2>&1; rm -f "$t.fr.vsix"
     [ -f "$HOME/.vscode-oss/argv.json" ] || { mkdir -p "$HOME/.vscode-oss"; printf '{\n  "locale": "fr"\n}\n' > "$HOME/.vscode-oss/argv.json"; }
   fi
-  [ -f "$us/settings.json" ] || printf '{\n  "update.mode": "none",\n  "extensions.autoCheckUpdates": false,\n  "extensions.autoUpdate": false\n}\n' > "$us/settings.json" ;;
+  [ -f "$us/settings.json" ] || cp "$ici/reglages-vscodium.json" "$us/settings.json" ;;
 esac
 tele "$accueil/postes/continue-vscode-linux-x64.vsix" "$t.vsix"
 "$ed" --install-extension "$t.vsix" --force >/dev/null 2>&1 && echo "Continue installé dans l’éditeur (chat, édition, complétion sur Hibou)."; rm -f "$t.vsix"
@@ -9397,8 +9524,12 @@ jour par Internet), puis l’extension **Continue** branchée sur « Hibou · Co
 code sélectionné, et complétion en ligne pendant que tu tapes. Si un IDE JetBrains est installé, Continue y est ajouté aussi.
 Tout vient de la page d’accueil de Hibou : rien d’Internet.
 
-**Reprendre dans la page web** : dans OpenCode, tape \`/remote\` (ou \`hibou-remote\` dans le terminal). La dernière conversation
-du dossier apparaît dans ton espace https://code.<domaine>, titrée « (poste) … », dans le même dépôt s’il y est cloné.
+**Piloter ce poste depuis la page web** : lance OpenCode avec \`hibou-code\`, puis tape \`/remote\`. La même session s’ouvre en
+direct sur https://code.$DOMAINE/hibou-poste/, avec les fichiers et les outils du poste ; \`/remote\` de nouveau la coupe.
+
+**Poste éteint ensuite** : \`/remote copier\` copie la dernière conversation du dossier dans ton espace https://code.$DOMAINE,
+titrée « (poste) … », dans le même dépôt s’il y est cloné.
+
 Ce dépôt est mis à jour par Hibou (nouvelle clé, nouveaux modèles) : télécharge-le de nouveau et relance l’installateur.
 MD
 }
@@ -9655,7 +9786,7 @@ try:
         except (TypeError, ValueError):
             continue
         ligne = b.execute("SELECT sources FROM chat_message WHERE id = ?", (meta.get("message_id") or "",)).fetchone()
-        noms = {m.get("name") for s in json.loads((ligne or ["[]"])[0] or "[]") for m in (s.get("metadata") or [])}
+        noms = {m.get("name") for s in json.loads((ligne or ["[]"])[0] or "[]") or [] for m in (s.get("metadata") or [])}
         for n in noms:
             if n and n.endswith(".md"):
                 chemin = "docs/" + n.replace("--", "/")
@@ -9708,7 +9839,7 @@ for chemin in pages:
         if der and der < aujourdhui - datetime.timedelta(days=30 * mm) and not revue:
             raisons.append(f"inchangée depuis le {der.isoformat()} (plus de {mm} mois)")
     if mal_citees.get(chemin, 0) >= SEUIL:
-        raisons.append(f"citée dans {mal_citees[chemin]} réponses notées 👎 du chat (30 jours)")
+        raisons.append(f"citée dans {mal_citees[chemin]} réponses mal notées du chat (30 jours)")
     m = re.match(r"^hibou/([A-Za-z0-9._-]+)@([0-9a-f]{7,64})$", e.get("source", ""))
     if m:
         depot, commit = m.groups()
@@ -9829,14 +9960,14 @@ agent_etiquette() {  # 0.13.0 : étiquette « hibou » sur un ticket → l'agent
   existantes=$(api GET "/orgs/hibou/labels?limit=100" 2>/dev/null | jq -r '.[].name' || true)
   while IFS='|' read -r e c d; do
     grep -qx "$e" <<< "$existantes" \
-      || api POST "/orgs/hibou/labels" "$(jq -nc --arg n "$e" --arg c "$c" --arg d "$d" '{name:$n, color:$c, description:$d}')" >/dev/null \
+      || api POST "/orgs/hibou/labels" "$(jq -nc --arg n "$e" --arg c "$(jeton "$c")" --arg d "$d" '{name:$n, color:$c, description:$d}')" >/dev/null \
       || note "Étiquette « $e » non créée : l'agent par étiquette ne pourra pas suivre ses tickets."
   done <<'L'
-hibou|#6f42c1|À poser par l'équipe dev : l'agent Hibou traite le ticket et ouvre une pull request
-hibou-en-cours|#d4a72c|L'agent Hibou travaille sur ce ticket
-hibou-fait|#2da44e|L'agent Hibou a ouvert une pull request à relire
-hibou-echec|#cf222e|L'agent Hibou n'a pas abouti : voir son commentaire
-hibou-questions|#0969da|L'agent Hibou attend des précisions : réponds dans le ticket puis repose « hibou »
+hibou|ambre|À poser par l'équipe dev : l'agent Hibou traite le ticket et ouvre une pull request
+hibou-en-cours|brume|L'agent Hibou travaille sur ce ticket
+hibou-fait|succes|L'agent Hibou a ouvert une pull request à relire
+hibou-echec|danger|L'agent Hibou n'a pas abouti : voir son commentaire
+hibou-questions|pierre|L'agent Hibou attend des précisions : réponds dans le ticket puis repose « hibou »
 L
   install -d /usr/local/lib/hibou /var/lib/hibou/agent
   cat > /usr/local/lib/hibou/agent_etiquette.py <<'PYAG'
@@ -10392,7 +10523,7 @@ OnUnitActiveSec=15min
 WantedBy=timers.target
 U
   systemctl daemon-reload && systemctl enable --now hibou-dev-mesures.timer >/dev/null 2>&1
-  [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_dev > /srv/supervision/grafana/dashboards/dev.json
+  [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_dev | couleurs_charte > /srv/supervision/grafana/dashboards/dev.json
   fait "Tableau Grafana « dev » : durée des CI, PR en attente, résultats d'analyse par dépôt."
 }
 
@@ -10498,17 +10629,17 @@ tableau_dev() {
   jq -n --argjson ds "$ds" '
   def barres(t; x; y; w; e; u): {type: "bargauge", title: t, datasource: $ds, gridPos: {x: x, y: y, w: w, h: 9},
     targets: [{expr: e, legendFormat: "{{depot}}", refId: "A", instant: true}], options: {orientation: "horizontal", displayMode: "basic"},
-    fieldConfig: {defaults: {unit: u, decimals: 0, color: {mode: "fixed", fixedColor: "#5CC8B8"}}}};
+    fieldConfig: {defaults: {unit: u, decimals: 0, color: {mode: "fixed", fixedColor: "@succes"}}}};
   def stat(t; x; y; e; u; c): {type: "stat", title: t, datasource: $ds, gridPos: {x: x, y: y, w: 6, h: 5},
     targets: [{expr: e, refId: "A", instant: true}], options: {reduceOptions: {calcs: ["lastNotNull"]}, colorMode: "value", graphMode: "none"},
     fieldConfig: {defaults: ({unit: u, decimals: 0} + c)}};
-  def age: {thresholds: {mode: "absolute", steps: [{color: "#5CC8B8", value: null}, {color: "#F2B544", value: 30}, {color: "#F0876B", value: 60}]}, color: {mode: "thresholds"}};
+  def age: {thresholds: {mode: "absolute", steps: [{color: "@succes", value: null}, {color: "@texte-doux", value: 30}, {color: "@danger", value: 60}]}, color: {mode: "thresholds"}};
   {
     uid: "hibou-dev", title: "Hibou · Dev", timezone: "browser", schemaVersion: 39, time: {from: "now-7d", to: "now"}, refresh: "15m",
     description: "Durée des CI, pull requests en attente et résultats des analyses hors ligne, par dépôt. Mesuré toutes les 15 minutes (hibou-dev-mesures).",
     panels: ([
-      stat("PR ouvertes"; 0; 0; "sum(hibou_dev_pr_ouvertes) or vector(0)"; "none"; {color: {mode: "fixed", fixedColor: "#F2B544"}}),
-      stat("Échecs de CI (50 derniers jobs)"; 6; 0; "sum(hibou_dev_ci_echecs) or vector(0)"; "none"; {color: {mode: "fixed", fixedColor: "#F0876B"}}),
+      stat("PR ouvertes"; 0; 0; "sum(hibou_dev_pr_ouvertes) or vector(0)"; "none"; {color: {mode: "fixed", fixedColor: "@texte"}}),
+      stat("Échecs de CI (50 derniers jobs)"; 6; 0; "sum(hibou_dev_ci_echecs) or vector(0)"; "none"; {color: {mode: "fixed", fixedColor: "@danger"}}),
       stat("Âge des règles Semgrep"; 12; 0; "(time() - hibou_securite_base_timestamp{base=\"semgrep\"}) / 86400"; "suffix: j"; age),
       stat("Âge des bases Trivy"; 18; 0; "(time() - hibou_securite_base_timestamp{base=\"trivy\"}) / 86400"; "suffix: j"; age),
       barres("Durée médiane d’une CI"; 0; 5; 12; "hibou_dev_ci_duree_mediane_secondes"; "s"),
@@ -10581,7 +10712,7 @@ def classer(lignes, termes, par_fichier=2, fichiers=8):
 
 def branche(git):
     tete = open(os.path.join(git, "HEAD")).read().strip()
-    return tete.rsplit("/", 1)[-1] if tete.startswith("ref:") else "main"
+    return tete.split("refs/heads/", 1)[-1] if tete.startswith("ref:") else "main"
 
 
 def code(termes):
@@ -10991,8 +11122,8 @@ def modele(doc, systeme, demande, max_tokens=6144):
 def ranger(chemin, sous, message, raison=None):
     """Déplace le fichier d'origine dans traites/ ou en-echec/ (un seul commit), avec la raison à côté en cas d'échec."""
     c = api("GET", f"/repos/{IMPORT}/contents/{requests.utils.quote(chemin)}?ref=main")
-    nom = chemin.rsplit("/", 1)[-1]
-    cible = f"{sous}/{datetime.date.today().isoformat()}-{nom}"
+    # Heure et dossier dans le nom : deux fichiers homonymes le même jour bloquaient l'import, qui rouvrait la même pull request (N406).
+    cible = f"{sous}/{datetime.datetime.now():%Y-%m-%d-%H%M%S}-{chemin.replace('/', '-')}"
     ops = [{"operation": "delete", "path": chemin, "sha": c["sha"]},
            {"operation": "create", "path": cible, "content": c["content"].replace("\n", "")}]
     if raison:
@@ -11188,7 +11319,7 @@ configurer() {
   jeton_redac=$(jeton_neuf hibou-redac open-webui '["write:repository"]') || erreur "Forgejo refuse le jeton de hibou-redac." "Relance « hibou configurer »."
   lecture_redac
   docs_acces_installer
-  fait "hibou-redac n’écrit que dans hibou-docs, par branches ; il lit les autres dépôts pour les documenter."
+  fait "hibou-redac écrit dans hibou-docs par branches relues, et dans ses dépôts de dépose (hibou-import, materiel, hibou-chartes) ; il lit les autres."
 
   etape "Runner Forgejo Actions"
   if [[ ! -f /srv/forgejo/runner/.runner ]]; then
@@ -11367,9 +11498,17 @@ EOF
   printf '\n'; dire "Forge configurée. Installe maintenant doc et dev depuis leurs hôtes."
 }
 
-# Premier administrateur d’Open WebUI créé par l’API, puis outil, modèles et base de templates.
 # 0.24.0 : photo de profil du compte administrateur (le hibou de la charte) dans Forgejo et Open WebUI. Grafana et ntfy n’ont
 # pas d’avatar téléversable (Grafana : Gravatar seulement, hors ligne ici) ; OpenCode n’a pas de profil.
+avatars_hibou() {  # la tuile de la charte pour l’organisation et les comptes de service, à la place des motifs tirés au hasard
+  local j c; j=$(jq -nc --arg i "$(base64 -w0 /srv/hibou/charte/forgejo/public/assets/img/avatar_default.png)" '{image: $i}') || return 0
+  api POST /orgs/hibou/avatar "$j" >/dev/null 2>&1 || note "Avatar de l’organisation non posé dans Forgejo."
+  for c in hibou-redac hibou-relecteur hibou-dev hibou-ci; do
+    api GET "/users/$c" >/dev/null 2>&1 || continue
+    curl -fsS -o /dev/null -K <(config_curl "$ADMIN" "$MDP") -H "Sudo: $c" -H 'Content-Type: application/json' -X POST \
+      http://127.0.0.1:3000/api/v1/user/avatar --data-binary @<(printf '%s' "$j") 2>/dev/null || note "Avatar de $c non posé dans Forgejo."
+  done
+}
 avatar_admin() {  # avatar.png url_owui en-têtes_owui...
   local png=$1 u=$2; shift 2; [[ -f "$png" ]] || return 0
   local b64; b64=$(base64 -w0 "$png")
@@ -11379,6 +11518,7 @@ avatar_admin() {  # avatar.png url_owui en-têtes_owui...
     --data-binary @<(jq -nc --arg n "$nom" --arg i "data:image/png;base64,$b64" '{name: $n, profile_image_url: $i}') \
     || note "Photo de profil de l’administrateur non posée dans Open WebUI."
 }
+# Premier administrateur d’Open WebUI créé par l’API, puis outils, boutons, modèles et bases de connaissances.
 amorcer_open_webui() {  # bundle jeton_redac
   local u=http://127.0.0.1:8081/api/v1 jeton i
   for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8081/health >/dev/null 2>&1 && break; sleep 2; done
@@ -11697,6 +11837,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   if [[ -n "$cle_owui" ]]; then
     ( umask 077; echo "OWUI_CLE=$cle_owui" > /srv/hibou/owui-cle.env )   # 0.24.0 : rangement du matériel vers sa base du chat
     avatar_admin "$1/amorces/admin/avatar.png" "$u" "${h[@]}"
+    avatars_hibou
     # Base remplie avec la documentation fusionnée (main de hibou-docs), par l’outil du bundle (toujours le plus récent) :
     # pas avec les documents de départ, qui effaceraient les pages validées depuis l’installation.
     local docs_main; docs_main=$(mktemp -d)
@@ -11736,14 +11877,14 @@ amorcer_open_webui() {  # bundle jeton_redac
     jq -nc --argjson kb "$kbsec" --arg b "$PRINCIPAL" '{id:"hibou-securite",name:"Hibou · Sécurité",base_model_id:$b,
       meta:{description:"Répond à partir des guides de l’ANSSI, de la CNIL, du NIST, de l’OWASP et des textes de référence, avec ses sources.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
         knowledge:[$kb + {type:"collection"}],capabilities:{citations:true},toolIds:["exporter_document"]},
-      params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou, conseiller en sécurité des systèmes d’information. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu t’appuies d’abord sur les documents fournis (guides de l’ANSSI, du CERT-FR, de la CNIL, de l’ENISA, du NIST et de l’OWASP, textes européens, textes de référence) et tu cites le document et la recommandation utilisés. Quand une source française (ANSSI, CNIL) couvre la question, privilégie-la et signale une différence notable avec une autre source. Un document en anglais se cite sous son titre, mais tu réponds en français. Si les documents ne couvrent pas la question, dis-le avant de répondre avec tes connaissances générales, en le signalant. Pour une mise en œuvre, donne des étapes à l’infinitif et les commandes exactes. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
+      params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou, conseiller en sécurité des systèmes d’information. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu t’appuies d’abord sur les documents fournis (guides de l’ANSSI, du CERT-FR, de la CNIL, de l’ENISA, du NIST et de l’OWASP, textes européens, textes de référence) et tu cites le document et la recommandation utilisés. Quand une source française (ANSSI, CNIL) couvre la question, privilégie-la et signale une différence notable avec une autre source. Un document en anglais se cite sous son titre, mais tu réponds en français. Si les documents ne couvrent pas la question, dis-le avant de répondre avec tes connaissances générales, en le signalant. Pour une mise en œuvre, donne des étapes à l’infinitif et les commandes exactes. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses."},
       is_active:true}' | modele_owui || return 1
   fi
   # Modèle de questions-réponses sur la documentation interne.
   jq -nc --argjson kb "$kbdoc" --argjson ke "${kbequipes:-[]}" --arg b "$PRINCIPAL" '{id:"hibou-documentation",name:"Hibou · Documentation interne",base_model_id:$b,
     meta:{description:"Répond à partir de la documentation validée de hibou-docs, avec ses sources.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
       knowledge:([$kb + {type:"collection"}] + $ke),capabilities:{citations:true},toolIds:["exporter_document"]},
-    params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses.",temperature:0.2},
+    params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses."},
     is_active:true}' | modele_owui || return 1
 
   # Modèles Hibou rattachés au modèle principal réellement installé sur doc.
@@ -11804,8 +11945,6 @@ amorcer_open_webui() {  # bundle jeton_redac
   curl -fsS "${h[@]}" "$u/tools/create" -d "$outil" >/dev/null 2>&1 \
     || curl -fsS "${h[@]}" "$u/tools/id/gabarits/update" -d "$outil" >/dev/null || return 1
   curl -fsS "${h[@]}" "$u/tools/id/gabarits/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
-  # Gabarit joint d’office quand on demande de rédiger un type de document connu (filtre rattaché au seul modèle « Hibou ») :
-  # le 9B oubliait une fois sur trois d’appeler l’outil.
   # Import des schémas draw.io (0.14.0) : fichier joint lu, transmis en texte et en Mermaid avec le gabarit « architecture ».
   local fn_d etat_d; fn_d=$(jq -n --rawfile c "$1/amorces/open-webui/importer_drawio.py" \
     '{id:"importer_drawio",name:"Importer un schéma draw.io",content:$c,meta:{description:"Lit un schéma draw.io joint et en tire une page d’architecture."}}')
@@ -11820,6 +11959,8 @@ amorcer_open_webui() {  # bundle jeton_redac
     || curl -fsS "${h[@]}" "$u/functions/id/lire_zip/update" -d "$fn_z" >/dev/null || return 1
   etat_z=$(curl -fsS "${h[@]}" "$u/functions/id/lire_zip")
   [[ "$(jq -r .is_active <<< "$etat_z")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/lire_zip/toggle" >/dev/null || return 1
+  # Gabarit joint d’office quand on demande de rédiger un type de document connu (filtre rattaché au seul modèle « Hibou ») :
+  # le 9B oubliait une fois sur trois d’appeler l’outil.
   local fn_g etat_g; fn_g=$(jq -n --rawfile c "$1/amorces/open-webui/gabarit_auto.py" \
     '{id:"gabarit_auto",name:"Gabarit automatique",content:$c,meta:{description:"Joint le gabarit quand on demande de rédiger un document."}}')
   curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_g" >/dev/null 2>&1 \
@@ -11877,8 +12018,9 @@ $(hors_ligne_consigne)"
     | curl -fsS "${h[@]}" "$u/configs/models" -d @- >/dev/null || return 1
   # 0.19.0 (#57) : espace personnel de fichiers = connaissances Open WebUI privées. Chacun peut en créer, jamais les partager
   # publiquement ; le chat les interroge avec « # ». Réglage gardé en base : relu et complété à chaque passage.
+  # Dictée et mode vocal retirés : aucun moteur de voix n’est installé (les administrateurs voient encore les boutons).
   curl -fsS "${h[@]}" "$u/users/default/permissions" \
-    | jq -c '.workspace.knowledge = true | .sharing.public_knowledge = false' \
+    | jq -c '.workspace.knowledge = true | .sharing.public_knowledge = false | .chat.call = false | .chat.stt = false' \
     | curl -fsS "${h[@]}" "$u/users/default/permissions" -d @- >/dev/null \
     || note "Espace personnel de fichiers non ouvert : réglage des permissions d’Open WebUI refusé."
 
@@ -11951,6 +12093,18 @@ autotest() {
   wait $! || true
   [[ -f "$vm/r" ]] || erreur "Vérification rapide : un fichier mis à jour avec sa ligne de SHA256SUMS n’est pas relu seul."
   rm -rf "$vb" "$vm"
+  # Charte : les couleurs écrites pour un terminal sont celles de charte/tokens.json, jamais les 16 couleurs d’origine.
+  python3 -I - "$ICI_HIBOU" <<'PY' || erreur "Couleur de terminal hors de la charte."
+import json, pathlib, re, sys
+ici = pathlib.Path(sys.argv[1]); v = json.loads((ici / "charte/tokens.json").read_text())["color"]["tokens"]
+jetons = {c.upper() for x in v for c in (x["value"].values() if isinstance(x["value"], dict) else [x["value"]])}
+for f in [ici / "hibou", ici / "site/installer.sh", *(ici / "amorces").rglob("*.py")]:
+    if not f.is_file(): continue   # le bundle n’emporte pas site/
+    t = f.read_text(encoding="utf-8")
+    hors = {"#%02X%02X%02X" % tuple(map(int, c)) for c in re.findall(r"38;2;(\d+);(\d+);(\d+)m", t)} - jetons
+    assert not hors, (f.name, hors)
+    assert not re.search(r"-Foreground" r"Color |(?:printf|echo).*\\(?:033|e)\[(?:\d;)?3[0-7]m", t), f.name
+PY
   # Modèles d’export (0.11.0) : quatre styles livrés, champs du contrat lus dans l’en-tête du document.
   local st; for st in hibou classique moderne sobre; do
     [[ -s "$ICI_HIBOU/amorces/modeles-documents/$st.docx" && -s "$ICI_HIBOU/amorces/modeles-documents/$st.pptx" ]] || erreur "Modèle d’export $st absent des amorces."
@@ -12168,6 +12322,10 @@ PY
     grep -q '/usr/local/lib/hibou/hibou postes-depots' "$0" && grep -q '^  postes-depots) shift; postes_depots ;;' "$0" \
       || erreur "Comptes : la synchronisation ne crée pas les dépôts poste-opencode."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."
+    # N411 : « hibou composants <liste> » accepte chaque composant connu et refuse les autres (écriture et installation simulées).
+    ( exiger_root() { :; }; verrou_bundle() { :; }; secrets() { :; }; ecrire_config() { :; }; maj_empreintes() { :; }; installer() { :; }; fait() { :; }
+      BUNDLE=$(mktemp -d); echo 'HIBOU_DOMAINE=x.lan' > "$BUNDLE/config.env"; trap 'rm -rf "$BUNDLE"' EXIT
+      composants_cmd "$COMPOSANTS" && ! ( composants_cmd chat,inconnu ) >/dev/null 2>&1 ) || erreur "hibou composants : liste valide refusée, ou composant inconnu accepté."
     # N261 : « x=$(…; composant y && echo z) » arrête l’installation (set -e) quand y n’est pas choisi.
     ! grep -nE '[a-z_]+=\$\((.*; )?composant [a-z]+ && echo [^;|)]*\)[[:space:]]*$' "$0" || erreur "Composants : affectation qui échoue sans le composant."
     [[ " $(absents services) " == *" open-webui "* && " $(absents services) " != *" alertmanager "* ]] || erreur "Composants : services absents mal calculés."
@@ -12211,8 +12369,14 @@ PY
   n1=$(HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=doc,dev tableau_llm | jq '[.panels[] | select(.title | endswith(" · dev"))] | length')
   n2=$(HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=doc tableau_llm | jq '[.panels[] | select(.title | endswith(" · dev"))] | length')
   [[ "$n1" == 6 && "$n2" == 0 ]] || erreur "Tableau LLM : panneaux par serveur incohérents ($n1, $n2)."
-  HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=dev tableau_evaluation | jq -e '[.panels[] | .fieldConfig.defaults.color.fixedColor // empty] | index("#6FA8F5") != null' >/dev/null \
+  HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=dev tableau_evaluation | jq -e '[.panels[] | .fieldConfig.defaults.color.fixedColor // empty] | index("@serie-1") != null' >/dev/null \
     || erreur "Tableau Évaluation : couleur de dev absente."
+  # Couleurs lues dans la charte : plus une seule écrite dans un tableau, et aucun jeton oublié.
+  for n1 in llm evaluation agent qualite consommation usage dev; do
+    HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=doc,dev "tableau_$n1" | jq -e '[.. | strings | select(test("^#[0-9A-Fa-f]{6}$"))] == []' >/dev/null || erreur "Tableau $n1 : couleur écrite en dur."
+    HIBOU_PROFIL_DOC=24 HIBOU_PROFIL_DEV=48 HIBOU_ROLES=doc,dev "tableau_$n1" | couleurs_charte | jq -e '[.. | strings | select(startswith("@"))] == []' >/dev/null || erreur "Tableau $n1 : jeton de la charte inconnu."
+  done
+  [[ "$(jeton serie-1)$(jeton accent)" =~ ^(#[0-9A-F]{6}){2}$ ]] || erreur "jeton : valeur de la charte illisible."
   # Bundle différentiel (N11) : un bundle mis à jour par différentiel doit être identique au nouveau.
   local d; d=$(mktemp -d)
   mkdir -p "$d/a/x" "$d/b/x"; cp "$ICI_HIBOU/hibou" "$d/a/hibou"; cp "$ICI_HIBOU/hibou" "$d/b/hibou"
@@ -12223,8 +12387,6 @@ PY
     && diff -r "$d/a" "$d/b" >/dev/null && [[ "$(sort "$d/diff/RETIRES" | paste -sd' ')" == "retire vide/retire" ]] \
     || erreur "Bundle différentiel : le bundle mis à jour ne correspond pas au nouveau."
   rm -rf "$d"
-  # Icônes (N12) : détourage et vectorisation d’une image de synthèse (fond coloré bruité, sujet à trois couleurs).
-  # Assistant unique : chaque type de document (et ses noms courants) mène à son gabarit, avec date et dossier de publication.
   # Garde-fou des modèles (B118) : une tâche ratée de plus n’est pas un recul, deux le sont.
   python3 - "$ICI_HIBOU/amorces/hibou-eval" <<'PY' || erreur "Garde-fou des modèles : recul mal jugé."
 import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])   # pas de __pycache__ dans le bundle
@@ -12516,6 +12678,7 @@ for x in c:
     t = type_demande(VAR.sub("valeur", x["content"]))
     assert t == attendu.get(x["command"]), (x["command"], t)
 PY
+  # Assistant unique : chaque type de document (et ses noms courants) mène à son gabarit, avec date et dossier de publication.
   python3 - "$ICI_HIBOU/amorces/open-webui/gabarits.py" <<'PY' || erreur "Outil gabarits : un type de document ne mène pas à son gabarit."
 import asyncio, importlib.util, sys
 s = importlib.util.spec_from_file_location("g", sys.argv[1]); g = importlib.util.module_from_spec(s); s.loader.exec_module(g)
@@ -12529,6 +12692,7 @@ for demande, attendu in [("procédure", "modele: procedure"), ("Fiche technique"
     assert attendu in r and "{{CURRENT_DATE}}" not in r and "date: 20" in r and "docs/" in r and "{dossier}" not in r, demande
 assert t.gabarit("recette").startswith("Type inconnu")
 PY
+  # Icônes (N12) : détourage et vectorisation d’une image de synthèse (fond coloré bruité, sujet à trois couleurs).
   if python3 -c 'import numpy, PIL, vtracer' 2>/dev/null; then
     python3 - "$ICI_HIBOU/amorces/open-webui" <<'PY' || erreur "Icônes : détourage ou vectorisation incorrects."
 import io, re, sys, types
@@ -12607,7 +12771,7 @@ PY
   sed -n "/^  cat > \"\$CTX\/hibou-fiche\" <<'PYF'$/,/^PYF$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.fiche.py"
   install -d "$dp.depot/tests" && printf 'test:\n\tpytest\n' > "$dp.depot/Makefile" && echo 'flask==3.1.0' > "$dp.depot/requirements.txt" \
     && echo 'def test_x(): pass' > "$dp.depot/tests/test_a.py" && printf 'FORGEJO_TOKEN=x\n' > "$dp.env"
-  HIBOU_AGENT_ENV="$dp.env" python3 -I - "$dp.dev.py" "$dp.fiche.py" "$dp.depot" <<'PY' || erreur "Tableau « dev » ou fiche technique : calcul incorrect."
+  HIBOU_AGENT_ENV="$dp.env" python3 -I - "$dp.dev.py" "$dp.fiche.py" "$dp.depot" "$ICI_HIBOU" <<'PY' || erreur "Tableau « dev » ou fiche technique : calcul incorrect."
 import importlib.util, sys
 def charger(n, p):
     s = importlib.util.spec_from_file_location(n, p); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
@@ -12618,6 +12782,8 @@ r = d.runs([j("t", 1, "success", "2026-01-01T00:00:00Z", "2026-01-01T00:01:00Z")
 assert r == [(120.0, False)], r
 txt = f.fiche(sys.argv[3], "hibou/x", "abcdef1234567", {"HIBOU_FAILLES": "2", "HIBOU_CODE": "0", "HIBOU_SECRETS": ""})
 assert "| Tests | `make test` |" in txt and "`requirements.txt`" in txt and "Python : 100 %" in txt, txt
+for l, c in (("java", "mvn test"), ("java-gradle", "gradle test"), ("dotnet", "dotnet test"), ("rust", "cargo test")):   # N400
+    assert f"| Tests | `{c}` |" in f.fiche(f"{sys.argv[4]}/amorces/modeles-langages/{l}"), l
 assert d.fiche(txt) == {"failles": 2, "code": 0}, d.fiche(txt)
 print("dev et fiche : autotest réussi")
 PY
@@ -12967,7 +13133,8 @@ renouveler_secrets() {  # bundle
   sec=$(sha256sum "$b/secrets.chiffre" | cut -c1-64)
   while read -r n ip en; do
     [[ "$n" != "$(hostname)" && "$en" == 1 ]] || continue
-    r=$(ssh -o BatchMode=yes -o ConnectTimeout=5 "root@$ip" "test -f '$b/secrets.chiffre' && sha256sum '$b/secrets.chiffre' | cut -c1-64" 2>/dev/null) || r=""
+    # -n : sans lui, ssh avale la suite de la liste et seul le premier autre nœud est traité (N410).
+    r=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "root@$ip" "test -f '$b/secrets.chiffre' && sha256sum '$b/secrets.chiffre' | cut -c1-64" 2>/dev/null) || r=""
     if [[ -z "$r" ]]; then continue
     elif [[ "$r" == "$sec" ]]; then echo "OK      bundle de $n : déjà à jour (partagé)" >> "$cr"
     elif scp -q -o BatchMode=yes "$b/secrets.chiffre" "$b/SHA256SUMS" "root@$ip:$b/" 2>/dev/null; then echo "OK      bundle de $n : secrets.chiffre et SHA256SUMS recopiés" >> "$cr"
@@ -12980,7 +13147,6 @@ renouveler_secrets() {  # bundle
   note "Inchangés : mots de passe des personnes et de l’administrateur (à changer dans Forgejo), phrase du bundle, clés SSH."
 }
 
-# Contrôle de tout ce qui tourne sur cet hôte, avec un rapport sans secret à joindre à un ticket. Ne modifie rien.
 # Bilan d’un diagnostic ou d’un essai pour Prometheus (N21) : compteurs, date, et nom de chaque contrôle en échec ou en attention.
 publier_controles() {  # type(diagnostic|essai) rapport ok attention echec
   local d=/var/lib/prometheus/node-exporter f
@@ -12999,6 +13165,7 @@ publier_controles() {  # type(diagnostic|essai) rapport ok attention echec
   } > "$f.tmp" && chmod 644 "$f.tmp" && mv "$f.tmp" "$f"
 }
 
+# Contrôle de tout ce qui tourne sur cet hôte, avec un rapport sans secret à joindre à un ticket. Ne modifie rien.
 diagnostic() {  # bundle
   exiger_root
   local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
@@ -13159,7 +13326,6 @@ diagnostic() {  # bundle
   else dire "Tout va bien : $n_ok contrôles OK. Rapport : $rapport"; fi
 }
 
-# Essai de bout en bout, comme une personne, avec un compte temporaire supprimé à la fin. Sur l’hôte de forge.
 # Banc d'essai des performances (0.22.0) : vitesse de lecture et de génération à 4k, 32k, 128k et près du contexte maximal,
 # contexte réellement servi, mémoire des cartes, aiguillage du renfort, recherche dans les documents. Charge les cartes
 # plusieurs minutes : refusé en heures ouvrées (lun.–ven., 8 h–19 h) sans --oui. Rapport en ticket dans hibou/hibou-bench.
@@ -13219,6 +13385,7 @@ bench_forge() {  # bundle — dans la VM forge, appelé par « hibou bench »
     && fait "Rapport : $t ; courbes dans Grafana (tableau « Banc d’essai »)." || note "Ticket non créé ; rapport dans /srv/hibou/bench/rapport.md sur forge."
 }
 
+# Essai de bout en bout, comme une personne, avec un compte temporaire supprimé à la fin. Sur l’hôte de forge.
 essai() {  # bundle
   { set +x; } 2>/dev/null
   exiger_root
@@ -13590,8 +13757,9 @@ annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la
   appliquer_role forge "$b"
 }
 
-# Hibou · Infra (0.21.0, #68) : réglage sur l’hôte Proxmox. hibou nuit [bundle] [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM |
-# arreter | reprendre | essai | liste]. Un équipement : nom, type (ssh, snmp ou api), adresse, compte, port, commandes de lecture
+# Hibou · Infra (0.21.0, #68) : réglage sur l’hôte Proxmox. hibou nuit [bundle] [liste | activer | desactiver |
+# plage HH:MM-HH:MM | ajouter | retirer <nom> | actions <liste> | preparer oui|non | ecriture <nom> <compte> | essai | arreter |
+# reprendre | revoquer | appliquer|refuser|annuler <id> | autonomie <règles>]. Un équipement : nom, type (ssh, snmp ou api), adresse, compte, port, commandes de lecture
 # (facultatives, séparées par des virgules). Secret (communauté SNMP, en-tête d’autorisation d’API) au clavier ou HIBOU_NUIT_SECRET_FICHIER.
 # Découverte : jeton Proxmox en lecture seule (rôle PVEAuditor) créé ici ; Prometheus et l’annuaire sont déjà connus de forge.
 nuit() {
@@ -13768,7 +13936,7 @@ admin_page_installer() {  # bundle
   local b=$1 d=/srv/hibou/admin
   install -d -m 700 "$d" "$d/file" "$d/vues" /usr/local/lib/hibou/admin
   [[ -s "$d/cle" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-admin@forge.$DOMAINE" -f "$d/cle"
-  install -m 644 "$b/amorces/admin/actions.py" "$b/amorces/admin/page.py" /usr/local/lib/hibou/admin/
+  install -m 644 "$b/amorces/admin/actions.py" "$b/amorces/admin/page.py" "$b/amorces/admin/page.html" /usr/local/lib/hibou/admin/
   cat > /etc/systemd/system/hibou-admin.service <<'U'
 [Unit]
 Description=Hibou : page d’administration (demandes signées, exécutées par l’hôte Proxmox)
@@ -13967,7 +14135,7 @@ composants_cmd() {  # [bundle] liste
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   if [[ -z "${1:-}" ]]; then echo "  Composants : $(composants_actifs | tr ',' ' ')"; return 0; fi
   [[ "$1" =~ ^[a-z-]+(,[a-z-]+)*$ ]] || erreur "Liste attendue : composant,composant…"
-  local c; for c in ${1//,/ }; do [[ ",$(HIBOU_COMPOSANTS="" composants_actifs)," == *",$c,"* ]] || erreur "Composant inconnu : $c." "Connus : $(HIBOU_COMPOSANTS="" composants_actifs)"; done
+  local c; for c in ${1//,/ }; do [[ ",$COMPOSANTS," == *",$c,"* ]] || erreur "Composant inconnu : $c." "Connus : $COMPOSANTS"; done
   verrou_bundle "$b"
   secrets "$b"
   HIBOU_COMPOSANTS=$1
@@ -14267,7 +14435,7 @@ maintenance_forge() {  # annoncer|retirer|etat [texte] → POSEE, RETIREE, AUCUN
   maintenance_distante "C=hibou-forge-open-webui-1; if sudo docker inspect \$C >/dev/null 2>&1; then sudo docker exec -i \$C python3 - $q; else echo SANSCHAT; fi" < "$py"
 }
 maintenance_ntfy() {  # titre texte [priorité] : sujet de l’équipe (celui que la page d’accueil fait suivre)
-  local q; q=$(printf '%q ' --title "$1" --priority "${3:-default}" --tags wrench http://localhost/hibou-pr "$2")
+  local q; q=$(printf '%q ' --title "$1" --priority "${3:-default}" http://localhost/hibou-pr "$2")
   maintenance_distante "sudo docker inspect hibou-forge-ntfy-1 >/dev/null 2>&1 && sudo docker exec hibou-forge-ntfy-1 ntfy publish --quiet $q" < /dev/null >/dev/null 2>&1
 }
 maintenance() {  # [annoncer [message…] | retirer | etat]
@@ -14532,7 +14700,7 @@ if __name__ == "__main__":
         print(f"{titre}\n\n{texte}")
     else:
         subprocess.run(["docker", "exec", NTFY, "ntfy", "publish", "--quiet", "--title", titre, "--priority", prio,
-                        "--tags", "owl", "http://localhost/hibou", texte], check=True, timeout=60)
+                        "http://localhost/hibou", texte], check=True, timeout=60)
         print(f"Résumé publié dans ntfy (sujet hibou) : {titre}.")
 PY
 }
@@ -14578,7 +14746,7 @@ aide() {
     hibou mettre-a-jour <rôle> [dossier] Sur l’hôte Proxmox : n’apporte que ce qui a changé (images, modèles, cartes, réglages).
     hibou mettre-a-jour tout [dossier]   Sur l’hôte Proxmox : forge, puis doc, puis dev (VM de cet hôte), phrase demandée une fois.
     hibou configurer [dossier]           Sur forge : rejoue comptes, dépôts et connexion unique.
-    hibou nuit [dossier] [action]        Sur l’hôte Proxmox : Hibou · Infra (lecture seule, rapport du matin) : activer, ajouter, plage, essai, arreter.
+    hibou nuit [dossier] [action]        Sur l’hôte Proxmox : Hibou · Infra (lectures de la nuit, rapport du matin) : activer, ajouter, plage, essai, arreter…
     hibou admin-web [dossier] activer    Sur l’hôte Proxmox : relie la page d’administration (accueil/admin) à cet hôte.
     hibou composants [dossier] [liste]   Sur l’hôte Proxmox : composants installés (liste séparée par des virgules), forge mise à jour.
     hibou renouveler-secrets [dossier]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
@@ -14593,6 +14761,7 @@ aide() {
     hibou disque-paquets [dossier] <stockage> [Go] Paquets et copies de forge sur un second disque (HDD), appliqué par mettre-a-jour forge.
     hibou essai-restauration [dossier]   Restaure la dernière sauvegarde de forge dans une VM isolée, la contrôle, la détruit.
     hibou hors-cluster [dossier] [retirer]  Sauvegarde chiffrée de forge (Forgejo, chat, configuration) vers un PBS hors cluster.
+    hibou essai-reprise                  Rouvre et contrôle la sauvegarde hors cluster (lancé seul chaque mois).
     hibou reconstruire [dossier]         Cluster perdu : refait forge depuis le PBS hors cluster (Forgejo, chat, configuration).
     hibou audit [jours] [personne]       Journal d’audit sans contenu : connexions, accès, droits, activité (7 jours par défaut).
     hibou conformite [dossier] [--pdf]   Dossier NIS2, ANSSI, RGPD avec les preuves relevées : pull request dans hibou-docs, PDF daté.
@@ -14618,7 +14787,7 @@ aide() {
   ${GRAS}${BRUME}Options${FIN}
     HIBOU_SAUTER=vm,copie     installer : étapes à sauter, sans question
     HIBOU_STOCKAGE=<nom>      installer : stockage Proxmox des disques
-    HIBOU_RAM_GPU=48          installer doc/dev : mémoire de la VM en Go (défaut : tout l’hôte − 16 Go)
+    HIBOU_RAM_GPU=48          installer doc/dev : mémoire de la VM en Go (défaut : tout l’hôte, moins un quart, 16 Go au minimum)
     HIBOU_CPU_GPU=12          installer doc/dev : fils de la VM (défaut : tous − 4)
     HIBOU_PARTIES=apt,extra   telecharger : ne refait que certaines parties
     HIBOU_SUPPORT_GO=512      telecharger : taille du disque de transport

@@ -3,16 +3,16 @@ chaîne de documentation (pull request, runner, relecture). Lancé par « hibou 
 avec un compte d’essai temporaire. Mot de passe sur l’entrée standard, jamais affiché.
 
 Sortie : une ligne par contrôle, « R<TAB>ok|attention|echec<TAB>libellé<TAB>détail », lue par le script hibou.
-Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--agent <url> <dépôt>]
-        [--composants <liste>]"""
+Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--sans-doc]
+        [--sans-relecture] [--agent <url> <dépôt>] [--composants <liste>]"""
 import base64, datetime, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 import socketio
 
 DOMAINE, COMPTE, CA, ATTENDUS = sys.argv[1:5]
 SANS_DEV = "--sans-dev" in sys.argv
-SANS_DOC = "--sans-doc" in sys.argv
-SANS_RELECTURE = "--sans-relecture" in sys.argv   # pas de serveur dev installé : les PR sont notifiées, pas relues   # installation sans serveur doc : ni bases de connaissances, ni fichiers joints (embeddings)
+SANS_DOC = "--sans-doc" in sys.argv   # installation sans serveur doc : ni bases de connaissances, ni fichiers joints (embeddings)
+SANS_RELECTURE = "--sans-relecture" in sys.argv   # pas de serveur dev installé : les PR sont notifiées, pas relues
 AGENT = sys.argv[sys.argv.index("--agent") + 1:sys.argv.index("--agent") + 3] if "--agent" in sys.argv else None
 # Composants installés (0.11.0, écran « Composants ») ; absent : tous. Les contrôles des composants absents sont « sautés ».
 COMPOSANTS = set(sys.argv[sys.argv.index("--composants") + 1].split(",")) if "--composants" in sys.argv else None
@@ -299,9 +299,9 @@ else:
         try:
             api("POST", "/api/chat/actions/bouton_exporter.docx", {"model": "hibou", "chat_id": cid_p, "id": aid_p, "session_id": sio.get_sid(),
                                                                    "messages": [{"id": aid_p, "role": "assistant", "content": r[0]}]})
-            while time.time() - t0 < 120 and not any((f.get("name") or "").endswith(".docx") for f in (fichiers.get(aid_p) or [])[avant_w:]):
-                time.sleep(1)
             nom_f = lambda f: f.get("name") or (f.get("file") or {}).get("filename") or ""
+            while time.time() - t0 < 120 and not any(nom_f(f).endswith(".docx") for f in (fichiers.get(aid_p) or [])[avant_w:]):
+                time.sleep(1)
             fich = [f for f in (fichiers.get(aid_p) or [])[avant_w:] if nom_f(f).endswith(".docx")][-1:]
             if not fich:
                 resultat("echec", "Bouton « Word » sous une réponse", "aucun fichier attaché")
@@ -390,7 +390,8 @@ if urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "n’est pas dépl
 elif urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "Pas d’espace OpenCode" in html:
     # Le compte d’essai passe la connexion et le contrôle d’équipe, mais n’a pas d’instance : réponse attendue.
     resultat("ok", "Connexion à OpenCode par Forgejo", f"{time.time() - t:.1f} s, droits vérifiés")
-elif urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "oauth2" not in urllib.parse.urlsplit(url).path and "<html" in html.lower():
+elif urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "oauth2" not in urllib.parse.urlsplit(url).path and ("<html" in html.lower() or html.lower().startswith("<!doctype html")):
+    # Charte : la page d'accueil d'OpenCode est un court relais (thème, puis la session) sans balise <html>.
     resultat("ok", "Connexion à OpenCode par Forgejo", f"{time.time() - t:.1f} s")
 else:
     resultat("echec", "Connexion à OpenCode par Forgejo", f"arrivé sur {urllib.parse.urlsplit(url).netloc}{urllib.parse.urlsplit(url).path}")

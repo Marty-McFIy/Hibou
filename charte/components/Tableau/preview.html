@@ -1,0 +1,16 @@
+<!-- @dsCard group="Données" height=440 -->
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Tableau</title></head>
+<body>
+<div class="hb-demo hb-demo--grille">
+<div><span class="hb-note">repos, survol, focus</span><div class="hb-tableau__cadre"><table class="hb-tableau"><thead><tr><th scope="col">Personne</th><th scope="col">Équipes</th><th scope="col">Clé</th></tr></thead><tbody><tr><td><button class="hb-tableau__ouvrir">alice</button></td><td>doc et dev</td><td>••••4f2a</td></tr><tr class="survol"><td><button class="hb-tableau__ouvrir">bruno</button></td><td>doc</td><td>••••91bc</td></tr><tr><td><button class="hb-tableau__ouvrir focus">chloe</button></td><td>dev</td><td>••••c07e</td></tr></tbody></table></div></div>
+<div><span class="hb-note">chargement</span><div class="hb-tableau__cadre"><table class="hb-tableau" aria-busy="true"><thead><tr><th scope="col">Personne</th><th scope="col">Équipes</th><th scope="col">Clé</th></tr></thead><tbody><tr><td><span class="hb-squelette" style="width:60%"></span></td><td><span class="hb-squelette" style="width:80%"></span></td><td><span class="hb-squelette" style="width:70%"></span></td></tr><tr><td><span class="hb-squelette" style="width:50%"></span></td><td><span class="hb-squelette" style="width:60%"></span></td><td><span class="hb-squelette" style="width:70%"></span></td></tr></tbody></table></div></div>
+<div><span class="hb-note">vide</span><div class="hb-tableau__cadre"><table class="hb-tableau"><thead><tr><th scope="col">Personne</th><th scope="col">Équipes</th><th scope="col">Clé</th></tr></thead><tbody></tbody></table></div><p class="hb-vide">Personne pour l'instant. Ajoute une première personne.</p></div>
+<div><span class="hb-note">erreur</span><div class="hb-tableau__cadre"><table class="hb-tableau"><thead><tr><th scope="col">Personne</th><th scope="col">Équipes</th><th scope="col">Clé</th></tr></thead><tbody></tbody></table></div><p class="hb-vide hb-vide--erreur"><span class="hb-icone hb-icone--alerte" aria-hidden="true"></span>Liste illisible. Recharge la page.</p></div>
+</div>
+<script>
+window.Hibou.montrerEtats();
+</script>
+</body>
+</html>

@@ -68,9 +68,13 @@ S64Ml/ZXSBYcQ6zZMOwaZeoaaSdiYqRnVO2OKPue1f69SZX2JHP37TAQdhKltT8Y
 a8/DAtwyZvESHUfj01gR1+ZVB2xfMQ==
 -----END PUBLIC KEY-----'
 
-dire()    { printf '\033[1;33m▸\033[0m %s\n' "$*"; }
-fait()    { printf '  \033[32mFait\033[0m  %s\n' "$*"; }
-arreter() { printf '\n  \033[31mErreur\033[0m  %s\n' "$1" >&2; [ -n "${2:-}" ] && printf '  %s\n' "$2" >&2; exit 1; }
+# Mêmes couleurs que le script hibou : jetons ambre, succes, danger et pierre de charte/tokens.json (Nuit).
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  AMBRE=$'\033[38;2;242;181;68m'; SUCCES=$'\033[38;2;92;200;184m'; DANGER=$'\033[38;2;240;135;107m'; PIERRE=$'\033[38;2;138;147;166m'; FIN=$'\033[0m'
+else AMBRE=""; SUCCES=""; DANGER=""; PIERRE=""; FIN=""; fi
+dire()    { printf '%s▸%s %s\n' "$AMBRE" "$FIN" "$*"; }
+fait()    { printf '  %sFait%s  %s\n' "$SUCCES" "$FIN" "$*"; }
+arreter() { printf '\n  %sErreur%s  %s\n' "$DANGER" "$FIN" "$1" >&2; [ -n "${2:-}" ] && printf '  %s%s%s\n' "$PIERRE" "$2" "$FIN" >&2; exit 1; }
 
 # Vérifie l'archive $1 avec $1.sha256, $1.sig et $1.sig.mldsa ; signataires et clé ML-DSA en $2 et $3 (pour l'autotest).
 verifier_archive() {
@@ -92,8 +96,8 @@ verifier_archive() {
 principal() {
   [ "$(id -u)" = 0 ] || arreter "Lance-moi en root, sur l'hôte Proxmox qui portera forge." "curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | sudo bash"
   [ -f /etc/pve/.version ] || arreter "Cette machine n'est pas un hôte Proxmox VE." "Hibou s'installe sur Proxmox VE 8 ou 9. Sans Proxmox : la version Linux seule est prévue plus tard."
-  for c in curl tar sha256sum ssh-keygen; do command -v "$c" >/dev/null || arreter "Commande absente : $c." "apt install $c"; done
-  [ -r /dev/tty ] || arreter "Pas de terminal pour poser les questions." "Lance la commande dans une console ou une session SSH."
+  for c in curl tar sha256sum ssh-keygen; do command -v "$c" >/dev/null || arreter "Commande absente : $c." "apt install curl tar coreutils openssh-client"; done
+  { : < /dev/tty; } 2>/dev/null || arreter "Pas de terminal pour poser les questions." "Lance la commande dans une console ou une session SSH."
   curl -fsS -m 20 -o /dev/null "https://api.github.com" || arreter "Cet hôte n'accède pas à Internet (GitHub injoignable)." \
     "L'installation en ligne en a besoin. Sans Internet : archive et disque de transport (voir docs/installation.md)."
   local v="${HIBOU_VERSION:-}" dest=/var/lib/hibou t libre

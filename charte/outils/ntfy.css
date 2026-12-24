@@ -1,0 +1,180 @@
+/* Hibou : ntfy 2.38, généré depuis tokens.json. */
+@font-face { font-family: "Fraunces"; src: url("fonts/Fraunces-variable.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("fonts/Inter-variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+
+:root {
+  --espace-1:4px;
+  --espace-2:8px;
+  --espace-3:12px;
+  --espace-4:16px;
+  --espace-5:24px;
+  --espace-6:32px;
+  --espace-7:48px;
+  --espace-8:64px;
+  --rayon-sm:6px;
+  --rayon-md:8px;
+  --rayon-lg:14px;
+  --rayon-xl:22px;
+  --rayon-pilule:999px;
+  --duree-instant:90ms;
+  --duree-rapide:160ms;
+  --duree-posee:280ms;
+  --duree-lente:480ms;
+  --duree-veille:4200ms;
+  --courbe-sortie:cubic-bezier(0.2, 0.8, 0.2, 1);
+  --courbe-entree:cubic-bezier(0.5, 0, 0.9, 0.3);
+  --courbe-ressort:cubic-bezier(0.34, 1.45, 0.64, 1);
+  --courbe-veille:cubic-bezier(0.45, 0, 0.55, 1);
+  --font-titre:Fraunces, Georgia, serif;
+  --font-texte:Inter, system-ui, sans-serif;
+  --font-code:"JetBrains Mono", ui-monospace, monospace;
+}
+:root {
+  color-scheme: dark;
+  --nuit: #0F1420;
+  --ardoise: #2F3B52;
+  --ambre: #F2B544;
+  --brume: #E9E4D8;
+  --pierre: #8A93A6;
+  --fond: #0F1420;
+  --fond-creux: #0A0E17;
+  --surface: #171E2D;
+  --surface-haute: #1F2839;
+  --filet: #2F3B52;
+  --filet-fort: #6A7893;
+  --texte: #E9E4D8;
+  --texte-doux: #8A93A6;
+  --accent: #F2B544;
+  --sur-accent: #0F1420;
+  --accent-fonce: #B9821F;
+  --accent-texte: #F2B544;
+  --accent-doux: #2B2618;
+  --succes: #5CC8B8;
+  --succes-doux: #12312E;
+  --danger: #F0876B;
+  --danger-doux: #3A1E18;
+  --serie-1: #54A3E9;
+  --serie-2: #AD5890;
+  --serie-3: #7D8927;
+  --logo-bec: #2F3B52;
+  --anneau: #F2B544;
+  --relief-1: inset 0 1px 0 rgba(233,228,216,0.07), 0 1px 2px rgba(0,0,0,0.5);
+  --relief-2: inset 0 1px 0 rgba(233,228,216,0.08), 0 2px 4px rgba(0,0,0,0.45), 0 8px 20px rgba(0,0,0,0.4);
+  --relief-3: inset 0 1px 0 rgba(233,228,216,0.1), 0 4px 8px rgba(0,0,0,0.45), 0 24px 48px rgba(0,0,0,0.55);
+  --creux: inset 0 2px 4px rgba(0,0,0,0.6), inset 0 -1px 0 rgba(233,228,216,0.05);
+  --relief-accent: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 0 #b9821f, 0 6px 14px rgba(0,0,0,0.4);
+  --lueur: 0 0 0 1px #b9821f;
+  --anneau-focus: 0 0 0 2px #0f1420, 0 0 0 4px #f2b544;
+  --logo: url("symbole-sur-nuit.svg");
+  --fleche: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238A93A6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m2 5 6 6 6-6'/></svg>");
+}
+@media (prefers-color-scheme: light) { :root {
+  color-scheme: light;
+  --nuit: #0F1420;
+  --ardoise: #2F3B52;
+  --ambre: #F2B544;
+  --brume: #E9E4D8;
+  --pierre: #8A93A6;
+  --fond: #E9E4D8;
+  --fond-creux: #DCD6C7;
+  --surface: #F2EEE4;
+  --surface-haute: #FBF8F1;
+  --filet: #C9C3B4;
+  --filet-fort: #787262;
+  --texte: #0F1420;
+  --texte-doux: #4A5468;
+  --accent: #F2B544;
+  --sur-accent: #0F1420;
+  --accent-fonce: #8A5F0A;
+  --accent-texte: #7A4F00;
+  --accent-doux: #F1E0B4;
+  --succes: #0B5F54;
+  --succes-doux: #CFE6DC;
+  --danger: #9E2D17;
+  --danger-doux: #F3D5C9;
+  --serie-1: #155097;
+  --serie-2: #A0628F;
+  --serie-3: #688A35;
+  --logo-bec: #F2B544;
+  --anneau: #0F1420;
+  --relief-1: inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 2px rgba(15,20,32,0.18);
+  --relief-2: inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 4px rgba(15,20,32,0.12), 0 8px 20px rgba(15,20,32,0.14);
+  --relief-3: inset 0 1px 0 rgba(255,255,255,0.95), 0 4px 8px rgba(15,20,32,0.12), 0 24px 48px rgba(15,20,32,0.2);
+  --creux: inset 0 2px 4px rgba(15,20,32,0.16), inset 0 -1px 0 rgba(255,255,255,0.7);
+  --relief-accent: inset 0 1px 0 rgba(255,255,255,0.55), 0 2px 0 #8a5f0a, 0 6px 14px rgba(15,20,32,0.2);
+  --lueur: 0 0 0 1px #8a5f0a;
+  --anneau-focus: 0 0 0 2px #e9e4d8, 0 0 0 4px #0f1420;
+  --logo: url("symbole-sur-brume.svg");
+  --fleche: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%234A5468' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m2 5 6 6 6-6'/></svg>");
+} }
+:root:root:root :is(body, main, #splash) { background: var(--fond); color: var(--texte); }
+:root:root:root :is(body, button, input, textarea, .MuiTypography-root, .MuiButtonBase-root, .MuiInputBase-root, .MuiFormLabel-root, .MuiListSubheader-root, .MuiTooltip-tooltip) { font-family: var(--font-texte); }
+:root:root:root :is(code, pre) { font-family: var(--font-code); }
+:root:root:root :is(.MuiTypography-h5, .MuiTypography-h6, .MuiDialogTitle-root) { font-family: var(--font-titre); font-weight: 500; }
+:root:root:root :is(.MuiTypography-root, .MuiInputBase-root, .MuiSelect-select, .MuiSelect-select span, .MuiSvgIcon-root, .MuiTableCell-root) { color: inherit; }
+:root:root:root a { color: var(--accent-texte); text-decoration: underline; }
+/* Bandeau et barre latérale à plat, séparés par un filet. */
+:root:root:root .MuiPaper-root { background: var(--surface); color: var(--texte); box-shadow: none; }
+:root:root:root .MuiAppBar-root { background: var(--surface); color: var(--texte); box-shadow: none; border-bottom: 1px solid var(--filet); }
+:root:root:root .MuiToolbar-root { background: none; }
+:root:root:root :is(.MuiAppBar-root, #splash, .MuiTypography-h5) img { content: var(--logo); border-radius: 0; }
+:root:root:root .MuiTypography-h5 img { width: 48px; height: 48px; }   /* page sans abonnement : le symbole, pas un carré */
+:root:root:root .MuiDrawer-paper { background: var(--fond); color: var(--texte); border-color: var(--filet); }
+:root:root:root .MuiListSubheader-root { background: none; color: var(--texte-doux); }
+:root:root:root .MuiDivider-root { border-color: var(--filet); }
+:root:root:root .MuiListItemButton-root:hover { background: var(--surface); }
+:root:root:root .MuiListItemButton-root.Mui-selected { background: var(--surface-haute); box-shadow: inset 2px 0 var(--accent-texte); }
+/* Cartes à plat ; fenêtres et menus en relief. */
+:root:root:root .MuiCard-root { background: var(--surface); color: var(--texte); border: 1px solid var(--filet); box-shadow: none; }
+:root:root:root :is(.MuiDialog-paper, .MuiMenu-paper, .MuiPopover-paper, .MuiSnackbarContent-root) { background: var(--surface-haute); color: var(--texte); border: 1px solid var(--filet); box-shadow: var(--relief-3); }
+:root:root:root .MuiDialogContentText-root, :root:root:root .MuiFormHelperText-root, :root:root:root .MuiFormLabel-root, :root:root:root .MuiInputBase-input::placeholder { color: var(--texte-doux); opacity: 1; }
+:root:root:root :is(.MuiInput-root, .MuiFilledInput-root)::before { border-bottom-color: var(--filet-fort); }
+:root:root:root :is(.MuiInput-root, .MuiFilledInput-root)::after { border-bottom-color: var(--accent-fonce); }
+:root:root:root .MuiOutlinedInput-notchedOutline { border-color: var(--filet-fort); }
+:root:root:root .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color: var(--accent-fonce); }
+/* Actions d'une notification : neutres. */
+:root:root:root .MuiButton-root { color: var(--texte); text-transform: none; letter-spacing: 0; font-weight: 600; }
+:root:root:root .MuiButton-root:hover { background: var(--surface-haute); }
+:root:root:root .MuiButton-root.Mui-disabled { color: var(--texte-doux); }
+:root:root:root .MuiButton-contained:not(.Mui-disabled) { background: var(--accent); color: var(--sur-accent); box-shadow: var(--relief-accent); }
+:root:root:root .MuiButton-outlined { border-color: var(--filet-fort); }
+:root:root:root .MuiBadge-badge { background: var(--texte); color: var(--fond); }
+:root:root:root .MuiAlert-root { background: var(--surface-haute); color: var(--texte); border-radius: 0; }
+:root:root:root .MuiAlert-icon { color: var(--texte-doux); }
+:root:root:root :is(.MuiAlert-colorError .MuiAlert-icon, .Mui-error) { color: var(--danger); }
+:root:root:root :is(.MuiSwitch-switchBase, .MuiCheckbox-root, .MuiRadio-root).Mui-checked { color: var(--accent); }
+:root:root:root .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track { background: var(--accent-fonce); }
+:root:root:root .MuiCircularProgress-root { color: var(--texte-doux); }
+:root:root:root .MuiTableCell-root { border-color: var(--filet); }
+:root:root:root .MuiMenuItem-root:hover, :root:root:root .MuiMenuItem-root.Mui-selected { background: var(--surface); }
+:root:root:root ::selection { background: var(--accent-doux); color: var(--texte); }
+:root:root:root .Mui-focusVisible, :root:root:root :is(a, button, [role="button"]):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
+/* Icônes de la charte. Priorité : chevrons vers le haut en danger, vers le bas en neutre. */
+:root:root:root path[d^="M7.41 15.41"] { rotate: 180deg; transform-origin: 12px 12px; }
+:root:root:root img[src^="data:image/svg"]:not([alt*="ogo"]) { content: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'/>"); width: 20px; height: 20px; background: var(--texte-doux); }
+:root:root:root img[src*="c60000"] { background: var(--danger); }
+:root:root:root img[src^="data:image/svg"][alt$="5"] { mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M6 10l6 -5 6 5'/><path d='M6 15l6 -5 6 5'/><path d='M6 20l6 -5 6 5'/></svg>") center / contain no-repeat; }
+:root:root:root img[src^="data:image/svg"][alt$="4"] { mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M6 12l6 -5 6 5'/><path d='M6 18l6 -5 6 5'/></svg>") center / contain no-repeat; }
+:root:root:root img[src^="data:image/svg"][alt$="2"] { mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M6 6l6 5 6 -5'/><path d='M6 12l6 5 6 -5'/></svg>") center / contain no-repeat; }
+:root:root:root img[src^="data:image/svg"][alt$="1"] { mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M6 4l6 5 6 -5'/><path d='M6 9l6 5 6 -5'/><path d='M6 14l6 5 6 -5'/></svg>") center / contain no-repeat; }
+@supports (d: path('M0 0')) {   /* sinon : ses icônes d'origine */
+:root:root:root path[d^="M3 18h18v-2H3z"], path[d^="M12 5.99L19.53"], path[d^="M19 6.41"], path[d^="M20 2H4c-1.1"], path[d^="M19.14 12.94"], path[d^="M19 3H5c-1.1"], path[d^="M2.01 21"], path[d^="M19 13h-6v6"], path[d^="M3 17.25V21"], path[d^="M7.41 15.41"], path[d^="M7 10l5 5 5-5z"], path[d^="M9 16.17"], path[d^="M6 19c0 1.1"], path[d^="M12 4.5C7 4.5"], path[d^="M16 1H4c-1.1"] { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+:root:root:root path[d^="M3 18h18v-2H3z"] ~ path, path[d^="M3 18h18v-2H3z"] ~ circle, path[d^="M3 18h18v-2H3z"] ~ rect, path[d^="M3 18h18v-2H3z"] ~ line, path[d^="M12 5.99L19.53"] ~ path, path[d^="M12 5.99L19.53"] ~ circle, path[d^="M12 5.99L19.53"] ~ rect, path[d^="M12 5.99L19.53"] ~ line, path[d^="M19 6.41"] ~ path, path[d^="M19 6.41"] ~ circle, path[d^="M19 6.41"] ~ rect, path[d^="M19 6.41"] ~ line, path[d^="M20 2H4c-1.1"] ~ path, path[d^="M20 2H4c-1.1"] ~ circle, path[d^="M20 2H4c-1.1"] ~ rect, path[d^="M20 2H4c-1.1"] ~ line, path[d^="M19.14 12.94"] ~ path, path[d^="M19.14 12.94"] ~ circle, path[d^="M19.14 12.94"] ~ rect, path[d^="M19.14 12.94"] ~ line, path[d^="M19 3H5c-1.1"] ~ path, path[d^="M19 3H5c-1.1"] ~ circle, path[d^="M19 3H5c-1.1"] ~ rect, path[d^="M19 3H5c-1.1"] ~ line, path[d^="M2.01 21"] ~ path, path[d^="M2.01 21"] ~ circle, path[d^="M2.01 21"] ~ rect, path[d^="M2.01 21"] ~ line, path[d^="M19 13h-6v6"] ~ path, path[d^="M19 13h-6v6"] ~ circle, path[d^="M19 13h-6v6"] ~ rect, path[d^="M19 13h-6v6"] ~ line, path[d^="M3 17.25V21"] ~ path, path[d^="M3 17.25V21"] ~ circle, path[d^="M3 17.25V21"] ~ rect, path[d^="M3 17.25V21"] ~ line, path[d^="M7.41 15.41"] ~ path, path[d^="M7.41 15.41"] ~ circle, path[d^="M7.41 15.41"] ~ rect, path[d^="M7.41 15.41"] ~ line, path[d^="M7 10l5 5 5-5z"] ~ path, path[d^="M7 10l5 5 5-5z"] ~ circle, path[d^="M7 10l5 5 5-5z"] ~ rect, path[d^="M7 10l5 5 5-5z"] ~ line, path[d^="M9 16.17"] ~ path, path[d^="M9 16.17"] ~ circle, path[d^="M9 16.17"] ~ rect, path[d^="M9 16.17"] ~ line, path[d^="M6 19c0 1.1"] ~ path, path[d^="M6 19c0 1.1"] ~ circle, path[d^="M6 19c0 1.1"] ~ rect, path[d^="M6 19c0 1.1"] ~ line, path[d^="M12 4.5C7 4.5"] ~ path, path[d^="M12 4.5C7 4.5"] ~ circle, path[d^="M12 4.5C7 4.5"] ~ rect, path[d^="M12 4.5C7 4.5"] ~ line, path[d^="M16 1H4c-1.1"] ~ path, path[d^="M16 1H4c-1.1"] ~ circle, path[d^="M16 1H4c-1.1"] ~ rect, path[d^="M16 1H4c-1.1"] ~ line { display: none; }
+:root:root:root [viewBox='0 0 16 16'] > path[d^="M3 18h18v-2H3z"], [viewBox='0 0 16 16'] > path[d^="M12 5.99L19.53"], [viewBox='0 0 16 16'] > path[d^="M19 6.41"], [viewBox='0 0 16 16'] > path[d^="M20 2H4c-1.1"], [viewBox='0 0 16 16'] > path[d^="M19.14 12.94"], [viewBox='0 0 16 16'] > path[d^="M19 3H5c-1.1"], [viewBox='0 0 16 16'] > path[d^="M2.01 21"], [viewBox='0 0 16 16'] > path[d^="M19 13h-6v6"], [viewBox='0 0 16 16'] > path[d^="M3 17.25V21"], [viewBox='0 0 16 16'] > path[d^="M7.41 15.41"], [viewBox='0 0 16 16'] > path[d^="M7 10l5 5 5-5z"], [viewBox='0 0 16 16'] > path[d^="M9 16.17"], [viewBox='0 0 16 16'] > path[d^="M6 19c0 1.1"], [viewBox='0 0 16 16'] > path[d^="M12 4.5C7 4.5"], [viewBox='0 0 16 16'] > path[d^="M16 1H4c-1.1"] { transform: scale(0.6667); }
+:root:root:root [viewBox='0 0 20 20'] > path[d^="M3 18h18v-2H3z"], [viewBox='0 0 20 20'] > path[d^="M12 5.99L19.53"], [viewBox='0 0 20 20'] > path[d^="M19 6.41"], [viewBox='0 0 20 20'] > path[d^="M20 2H4c-1.1"], [viewBox='0 0 20 20'] > path[d^="M19.14 12.94"], [viewBox='0 0 20 20'] > path[d^="M19 3H5c-1.1"], [viewBox='0 0 20 20'] > path[d^="M2.01 21"], [viewBox='0 0 20 20'] > path[d^="M19 13h-6v6"], [viewBox='0 0 20 20'] > path[d^="M3 17.25V21"], [viewBox='0 0 20 20'] > path[d^="M7.41 15.41"], [viewBox='0 0 20 20'] > path[d^="M7 10l5 5 5-5z"], [viewBox='0 0 20 20'] > path[d^="M9 16.17"], [viewBox='0 0 20 20'] > path[d^="M6 19c0 1.1"], [viewBox='0 0 20 20'] > path[d^="M12 4.5C7 4.5"], [viewBox='0 0 20 20'] > path[d^="M16 1H4c-1.1"] { transform: scale(0.8333); }
+:root:root:root path[d^="M3 18h18v-2H3z"] { d: path('M4 7h16 M4 12h16 M4 17h16'); }
+:root:root:root path[d^="M12 5.99L19.53"] { d: path('M12 4l9 16H3z M12 10v4 M12 17h.01'); }
+:root:root:root path[d^="M19 6.41"] { d: path('M6 6l12 12 M18 6L6 18'); }
+:root:root:root path[d^="M20 2H4c-1.1"] { d: path('M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z'); }
+:root:root:root path[d^="M19.14 12.94"] { d: path('M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M8 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'); }
+:root:root:root path[d^="M19 3H5c-1.1"] { d: path('M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M14 3v5h5 M9 13h6 M9 17h4'); }
+:root:root:root path[d^="M2.01 21"] { d: path('M12 19V5 M6 11l6-6 6 6'); }
+:root:root:root path[d^="M19 13h-6v6"] { d: path('M12 5v14 M5 12h14'); }
+:root:root:root path[d^="M3 17.25V21"] { d: path('M4 20l3.5-1L19 7.5a2.1 2.1 0 0 0-3-3L4.5 16z M14 6.5l3 3'); }
+:root:root:root path[d^="M7.41 15.41"], path[d^="M7 10l5 5 5-5z"] { d: path('M6 9l6 6 6-6'); }
+:root:root:root path[d^="M9 16.17"] { d: path('M5 12.5l4.5 4.5L19 7.5'); }
+:root:root:root path[d^="M6 19c0 1.1"] { d: path('M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5 M14 11v5'); }
+:root:root:root path[d^="M12 4.5C7 4.5"] { d: path('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'); }
+:root:root:root path[d^="M16 1H4c-1.1"] { d: path('M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3'); }
+:root:root:root }

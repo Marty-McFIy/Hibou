@@ -3,6 +3,25 @@
 Chaque dossier porte la version de Hibou avec laquelle les captures ont été prises. Les captures récentes font
 3200 × 2000 pixels (fenêtre de 1600 × 1000, densité 2), en PNG sans perte.
 
+## Charte 3
+
+Les écrans maison et les outils aux couleurs de la charte 3, dans ses deux thèmes. Les pages et les outils sont les vrais, les
+données sont des exemples : personne, clé ou serveur réel n’y figure. 2880 pixels de large, PNG à 256 couleurs.
+
+| Écran | Nuit | Brume |
+| --- | --- | --- |
+| Page d’accueil | [accueil-nuit.png](charte-3/accueil-nuit.png) | [accueil-brume.png](charte-3/accueil-brume.png) |
+| Administration, vue d’ensemble | [admin-nuit.png](charte-3/admin-nuit.png) | [admin-brume.png](charte-3/admin-brume.png) |
+| Administration, fiche d’une personne | [admin-personnes-nuit.png](charte-3/admin-personnes-nuit.png) | [admin-personnes-brume.png](charte-3/admin-personnes-brume.png) |
+| Administration, changement à valider | [admin-infra-nuit.png](charte-3/admin-infra-nuit.png) | [admin-infra-brume.png](charte-3/admin-infra-brume.png) |
+| Alerte sans procédure | [alerte-nuit.png](charte-3/alerte-nuit.png) | [alerte-brume.png](charte-3/alerte-brume.png) |
+| Chat (Open WebUI 0.13.5) | [chat-nuit.png](charte-3/chat-nuit.png) | [chat-brume.png](charte-3/chat-brume.png) |
+| Pull request dans la forge (Forgejo 17.0.4) | [forge-nuit.png](charte-3/forge-nuit.png) | [forge-brume.png](charte-3/forge-brume.png) |
+| Agent de code dans le navigateur (OpenCode 1.19.6) | [code-nuit.png](charte-3/code-nuit.png) | [code-brume.png](charte-3/code-brume.png) |
+| Éditeur du poste (VSCodium 1.143) | [editeur-nuit.png](charte-3/editeur-nuit.png) | [editeur-brume.png](charte-3/editeur-brume.png) |
+
+Les captures ci-dessous datent d’avant la charte 3.
+
 ## Démonstration
 
 ![Une question dans le chat, la réponse sourcée qui s’écrit, puis les boutons d’export](0.23.0/demo-chat.webp)
@@ -13,15 +32,12 @@ Chaque dossier porte la version de Hibou avec laquelle les captures ont été pr
 | --- | --- |
 | Accueil, assistant « Hibou » choisi d’office | [0.23.0/chat-accueil.png](0.23.0/chat-accueil.png) |
 | Sélecteur : Hibou et Hibou · Code | [0.23.0/chat-modeles.png](0.23.0/chat-modeles.png) |
-| Réponse sourcée sur la documentation | [0.23.0/chat-sources.png](0.23.0/chat-sources.png) |
+| Réponse sourcée, lien vers la section utilisée | [0.23.0/chat-sources.png](0.23.0/chat-sources.png) |
 | Réponse appuyée sur les guides de sécurité | [0.23.0/chat-securite.png](0.23.0/chat-securite.png) |
 | Procédure sur son gabarit, boutons d’export | [0.23.0/chat-procedure.png](0.23.0/chat-procedure.png) |
 | Compte rendu sur un gabarit fourni dans la demande | [0.23.0/chat-gabarit.png](0.23.0/chat-gabarit.png) |
 | Schéma Mermaid | [0.23.0/chat-schema.png](0.23.0/chat-schema.png) |
-| Sources : lien vers la section utilisée | [0.23.0/chat-sources.png](0.23.0/chat-sources.png) |
 | Bouton Traduire : traduction sous la réponse | [0.23.0/chat-traduire.png](0.23.0/chat-traduire.png) |
-| Page d’alerte sans procédure (rédiger avec Hibou) | [0.23.0/docs-alerte.png](0.23.0/docs-alerte.png) |
-| Recherche dans le site de documentation | [0.23.0/docs-recherche.png](0.23.0/docs-recherche.png) |
 | « Hibou · Code » : fonction et ses tests | [0.23.0/chat-code.png](0.23.0/chat-code.png) |
 
 ## Forge et documentation
@@ -38,6 +54,8 @@ Chaque dossier porte la version de Hibou avec laquelle les captures ont été pr
 | Pull request avec l’avis du relecteur | [0.23.0/forge-pull-request.png](0.23.0/forge-pull-request.png) |
 | Fichiers de la pull request | [0.23.0/forge-pull-request-fichiers.png](0.23.0/forge-pull-request-fichiers.png) |
 | Site de documentation | [0.23.0/docs-page.png](0.23.0/docs-page.png) |
+| Recherche dans le site de documentation | [0.23.0/docs-recherche.png](0.23.0/docs-recherche.png) |
+| Page d’alerte sans procédure (rédiger avec Hibou) | [0.23.0/docs-alerte.png](0.23.0/docs-alerte.png) |
 | Fiche technique du dépôt (wiki, réécrite à chaque fusion) | [0.23.0/forge-fiche-technique.png](0.23.0/forge-fiche-technique.png) |
 
 ## Code, supervision, terminal

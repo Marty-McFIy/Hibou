@@ -7,7 +7,7 @@
 # différence et le retour arrière, et une personne applique le matin, en un clic, depuis la page d'administration.
 # Action absente du catalogue : le script peut la décrire (si.action_manquante) ; Hibou ouvre une pull request dans
 # hibou-nuit, une personne la relit une fois, la fusion l'ajoute au catalogue.
-import base64, datetime, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse
+import base64, datetime, json, os, re, socket, subprocess, sys, tempfile, threading, time, urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typees  # noqa: E402
@@ -369,7 +369,7 @@ def etiquettes(c, forge, t, nom):
     depot = c["forge"]["depot"]
     ex = {e["name"]: e["id"] for e in forge(c, "GET", f"/repos/{depot}/labels")}
     if nom not in ex:
-        ex[nom] = forge(c, "POST", f"/repos/{depot}/labels", corps={"name": nom, "color": "#F2B544"})["id"]
+        ex[nom] = forge(c, "POST", f"/repos/{depot}/labels", corps={"name": nom, "color": c["forge"]["couleur"]})["id"]
     garde = [e["id"] for e in t.get("labels", []) if e["name"] != ETIQUETTE]
     forge(c, "PUT", f"/repos/{depot}/issues/{t['number']}/labels", corps={"labels": sorted(set(garde + [ex[nom]]))})
 
@@ -425,7 +425,7 @@ def appliquer(i, qui, c, nuit, journal, seul=False):
         f.write(avant)
     p["instantane"] = f"instantanes/{i}.cfg"
     neuf = typees.preparer(cat, p["action"], p["params"], avant)
-    if neuf["lignes"] != p["lignes"]:
+    if (neuf["lignes"], neuf["retour"]) != (p["lignes"], p["retour"]):   # retour arrière compris : il remettrait un état qui n'est plus le bon
         p["etat"] = "périmée"
         texte = "la configuration a changé depuis la préparation : proposition périmée, à refaire"
     else:

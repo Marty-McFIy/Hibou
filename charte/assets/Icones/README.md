@@ -1,6 +1,6 @@
 # Icônes
 
-Jeu maison de 35 icônes au trait : grille 24 px, trait 1,75 px, bouts et angles ronds, aucun remplissage.
+Jeu maison de 40 icônes au trait : grille 24 px, trait 1,75 px, bouts et angles ronds, aucun remplissage.
 
 - Dans une interface, utiliser la classe `hb-icone hb-icone--<nom>` de `components/bundle.css` : l'icône prend la couleur du texte (`color`).
 - Les fichiers SVG ci-dessous servent hors CSS (documents, maquettes). Ils sont à encre unique `#6B7690`, lisible sur `nuit` comme sur `brume` (≥ 3,5:1) ; changer l'attribut `stroke` pour une autre encre.
@@ -42,3 +42,8 @@ Jeu maison de 35 icônes au trait : grille 24 px, trait 1,75 px, bouts et angles
 - `chevron-droit.svg` — Ouvrir, suivant.
 - `chevron-bas.svg` — Déplier.
 - `menu.svg` — Menu.
+- `accueil.svg` — Vue d'ensemble, retour à l'accueil.
+- `personnes.svg` — Comptes, équipes.
+- `serveur.svg` — Un serveur de l'équipe : forge, doc, dev.
+- `infra.svg` — Le réseau et ses équipements, Hibou · Infra.
+- `maintenance.svg` — Une intervention annoncée. Pas `alerte`, qui dit qu'une chose a échoué.

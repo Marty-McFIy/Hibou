@@ -97,20 +97,12 @@ def main():
             open(cible, "w", encoding="utf-8").write(texte)
         else:
             shutil.copyfile(f, cible)
-    # Couleurs de la charte (nuit, ardoise, ambre) pour le thème du site.
-    os.makedirs(os.path.join(SORTIE, "assets"), exist_ok=True)
-    open(os.path.join(SORTIE, "assets", "site.css"), "w").write(
-        ":root, [data-md-color-scheme=slate], [data-md-color-scheme=default] {\n"
-        "  --md-primary-fg-color: #0F1420; --md-primary-fg-color--light: #2F3B52; --md-primary-fg-color--dark: #0F1420;\n"
-        "  --md-accent-fg-color: #F2B544; }\n"
-        "[data-md-color-scheme=slate] { --md-default-bg-color: #0F1420; --md-typeset-a-color: #F2B544; }\n"
-        "[data-md-color-scheme=default] { --md-typeset-a-color: #8A5A00; }\n"
-        "img.etroite, .etroite img { max-width: 360px; }\n"
-        )
-    # Charte Hibou (jetons, polices) : thème Brume pour le schéma clair du site, Nuit sinon.
-    shutil.copytree("charte/fonts", os.path.join(SORTIE, "assets", "charte", "fonts"))
-    jetons = open("charte/tokens.css", encoding="utf-8").read().replace('[data-theme="brume"]', '[data-theme="brume"],[data-md-color-scheme=default]')
-    open(os.path.join(SORTIE, "assets", "charte", "tokens.css"), "w", encoding="utf-8").write(jetons)
+    # Charte Hibou : jetons, polices, logos, et le même thème Material que la documentation interne.
+    charte = os.path.join(SORTIE, "assets", "charte")
+    for d in ("fonts", "logos"):
+        shutil.copytree(os.path.join("charte/commun", d), os.path.join(charte, d))
+    for f in ("charte/commun/hibou-jetons.css", "amorces/hibou-docs/docs/assets/hibou-mkdocs.css"):
+        shutil.copy(f, charte)
     shutil.copyfile("site/hibou.css", os.path.join(SORTIE, "assets", "hibou.css"))
     # Accueil : vitrine (site/accueil.html), avec la dernière version publiée lue dans le CHANGELOG.
     version = re.search(r"^## (\d+\.\d+\.\d+) — \d", open("CHANGELOG.md", encoding="utf-8").read(), re.M).group(1)

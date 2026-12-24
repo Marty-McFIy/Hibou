@@ -1,11 +1,12 @@
-<!-- @dsCard group="Contrôles" height=130 -->
+<!-- @dsCard group="Contrôles" height=260 -->
 <!doctype html>
 <html lang="fr">
 <head><meta charset="utf-8"><title>Invite</title></head>
 <body>
-<div class="hb-demo hb-demo--col"><div class="hb-invite"><button class="hb-bouton hb-bouton--discret hb-bouton--rond" aria-label="Joindre un document"><span class="hb-icone hb-icone--document"></span></button><textarea class="hb-invite__texte" rows="1" placeholder="Demande à Hibou de relire, résumer ou écrire…" autofocus></textarea><button class="hb-bouton hb-bouton--principal hb-bouton--rond" aria-label="Envoyer"><span class="hb-icone hb-icone--envoyer"></span></button></div></div>
+<div class="hb-demo hb-demo--col"><div class="hb-invite"><button class="hb-bouton hb-bouton--discret hb-bouton--rond" aria-label="Joindre un document"><span class="hb-icone hb-icone--document"></span></button><textarea class="hb-invite__texte" rows="1" placeholder="Demande à Hibou de relire, résumer ou écrire…"></textarea><button class="hb-bouton hb-bouton--principal hb-bouton--rond" aria-label="Envoyer" disabled><span class="hb-icone hb-icone--envoyer"></span></button></div>
+<div class="hb-invite hb-invite--bloc"><textarea class="hb-invite__texte" rows="1" id="t">Relis ce paragraphe.</textarea><div class="hb-invite__commandes"><button class="hb-bouton hb-bouton--discret hb-bouton--rond" aria-label="Joindre un document"><span class="hb-icone hb-icone--plus"></span></button><button class="hb-bouton hb-bouton--discret" style="margin-left:auto">Hibou<span class="hb-icone hb-icone--sm hb-icone--chevron-bas"></span></button><button class="hb-bouton hb-bouton--principal hb-bouton--rond" aria-label="Envoyer"><span class="hb-icone hb-icone--envoyer"></span></button></div></div></div>
 <script>
-document.querySelector("textarea").focus()
+document.getElementById("t").focus()
 </script>
 </body>
 </html>

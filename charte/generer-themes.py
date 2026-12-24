@@ -594,7 +594,8 @@ a { color: var(--accent-texte); text-decoration: underline; }
 .MuiPaper-root { background: var(--surface); color: var(--texte); box-shadow: none; }
 .MuiAppBar-root { background: var(--surface); color: var(--texte); box-shadow: none; border-bottom: 1px solid var(--filet); }
 .MuiToolbar-root { background: none; }
-:is(.MuiAppBar-root, #splash) img { content: var(--logo); border-radius: 0; }
+:is(.MuiAppBar-root, #splash, .MuiTypography-h5) img { content: var(--logo); border-radius: 0; }
+.MuiTypography-h5 img { width: 48px; height: 48px; }   /* page sans abonnement : le symbole, pas un carré */
 .MuiDrawer-paper { background: var(--fond); color: var(--texte); border-color: var(--filet); }
 .MuiListSubheader-root { background: none; color: var(--texte-doux); }
 .MuiDivider-root { border-color: var(--filet); }
@@ -627,7 +628,7 @@ a { color: var(--accent-texte); text-decoration: underline; }
 .Mui-focusVisible, :root:root:root :is(a, button, [role="button"]):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
 /* Icônes de la charte. Priorité : chevrons vers le haut en danger, vers le bas en neutre. */
 svg:has(> path[d^="M7.41 15.41"]) { rotate: 180deg; }
-img[src^="data:image/svg"] { content: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'/>"); width: 20px; height: 20px; background: var(--texte-doux); }
+img[src^="data:image/svg"]:not([alt*="ogo"]) { content: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'/>"); width: 20px; height: 20px; background: var(--texte-doux); }
 img[src*="c60000"] { background: var(--danger); }
 """ + "\n".join(f'img[src^="data:image/svg"][alt$="{p}"] {{ mask: {chevrons(*y)}; }}' for p, y in {5: ((10, -5), (15, -5), (20, -5)), 4: ((12, -5), (18, -5)), 2: ((6, 5), (12, 5)), 1: ((4, 5), (9, 5), (14, 5))}.items())
 + "\n" + ICONES_NTFY))

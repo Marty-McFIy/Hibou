@@ -118,7 +118,8 @@
 :root:root:root .MuiPaper-root { background: var(--surface); color: var(--texte); box-shadow: none; }
 :root:root:root .MuiAppBar-root { background: var(--surface); color: var(--texte); box-shadow: none; border-bottom: 1px solid var(--filet); }
 :root:root:root .MuiToolbar-root { background: none; }
-:root:root:root :is(.MuiAppBar-root, #splash) img { content: var(--logo); border-radius: 0; }
+:root:root:root :is(.MuiAppBar-root, #splash, .MuiTypography-h5) img { content: var(--logo); border-radius: 0; }
+:root:root:root .MuiTypography-h5 img { width: 48px; height: 48px; }   /* page sans abonnement : le symbole, pas un carré */
 :root:root:root .MuiDrawer-paper { background: var(--fond); color: var(--texte); border-color: var(--filet); }
 :root:root:root .MuiListSubheader-root { background: none; color: var(--texte-doux); }
 :root:root:root .MuiDivider-root { border-color: var(--filet); }
@@ -151,7 +152,7 @@
 :root:root:root .Mui-focusVisible, :root:root:root :is(a, button, [role="button"]):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
 /* Icônes de la charte. Priorité : chevrons vers le haut en danger, vers le bas en neutre. */
 :root:root:root svg:has(> path[d^="M7.41 15.41"]) { rotate: 180deg; }
-:root:root:root img[src^="data:image/svg"] { content: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'/>"); width: 20px; height: 20px; background: var(--texte-doux); }
+:root:root:root img[src^="data:image/svg"]:not([alt*="ogo"]) { content: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'/>"); width: 20px; height: 20px; background: var(--texte-doux); }
 :root:root:root img[src*="c60000"] { background: var(--danger); }
 :root:root:root img[src^="data:image/svg"][alt$="5"] { mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M6 10l6 -5 6 5'/><path d='M6 15l6 -5 6 5'/><path d='M6 20l6 -5 6 5'/></svg>") center / contain no-repeat; }
 :root:root:root img[src^="data:image/svg"][alt$="4"] { mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M6 12l6 -5 6 5'/><path d='M6 18l6 -5 6 5'/></svg>") center / contain no-repeat; }

@@ -2643,6 +2643,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N168 — CI : image « absente » alors que le registre était seulement saturé
+
+- Constat : le contrôle des images signalait « ABSENTE » une image dont le registre répondait 429 (trop de requêtes) ; la CI échouait à tort.
+- Correction : trois états. Présente ; absente (404, ou 401/403 après jeton) ; non vérifiée (429, 5xx, délai ou panne réseau, jeton compris) après deux nouveaux essais qui respectent Retry-After (30 s au plus). « Non vérifiée » est un avertissement, seule une absence fait échouer. Classement des codes vérifié par assert.
+- Preuve : contrôle complet relancé, toutes les images présentes.
+
 ### N167 — Certificat : Windows montre une autre empreinte que celle affichée
 
 - Constat : à l’installation du poste, Windows demande de confirmer un certificat « Caddy Local Authority » avec son empreinte SHA-1, alors que l’installateur et la page d’accueil n’affichent que la SHA-256 : rien à comparer.
@@ -2654,7 +2660,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : l’essai complet signale par intermittence « aucune annonce alors que le modèle était occupé » (troisième fois depuis le 15/12).
 - Cause : le test, pas la fonction. Depuis le renfort (0.22.0), la demande longue part sur le serveur dev quand il est libre : doc reste libre et la courte n’a rien à attendre (journal du service de priorité : « demande servie par le serveur dev (libre) »). S’y ajoutait un délai fixe de 3 s, parfois plus court que la recherche dans les bases et la préparation des outils.
 - Correction : deux demandes longues (l’une sur dev ou en file, l’autre tient doc), chacune attendue jusqu’à son premier morceau de réponse, puis la courte ; un essai où rien n’a attendu reste un succès.
-- Preuve : PREUVE_A_VENIR
+- Preuve : essai complet au banc le 24/12 : « Attente annoncée dans le chat » OK (« 1 demande passe avant la tienne »), 26 contrôles OK.
 
 ### N261 — Installation arrêtée sans message quand « État des services » n’est pas choisi
 

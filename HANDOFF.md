@@ -8,7 +8,8 @@ Hibou sur une machine Ubuntu 26.04 ou Debian 13, sans Proxmox. Tout est dans `am
 `HIBOU_SEUL=1` est dans `config.env` ou pour `hibou seul …` : il garde l’original de quelques fonctions sous `<nom>_base` et les
 redéfinit. Un seul serveur de modèles porte les noms hibou-doc et hibou-dev ; `priorite` coupe la réflexion pour le premier
 (`sans_reflexion`). L’état de la machine (paquets, images ajoutés) est dans `/var/lib/hibou/seul`, lu par la désinstallation.
-Essayé dans une machine Ubuntu 26.04 en conteneur (systemd, vrai Docker, vrais modèles sur le processeur, carte simulée).
+Essayé en conteneur (systemd, vrai Docker, vrais modèles sur le processeur, carte simulée) : Ubuntu 26.04 avec toutes les commandes,
+Debian 13 avec installation, diagnostic, mise à jour, retour et désinstallation. Défauts communs avec Proxmox corrigés : N260 à N262.
 Reste au banc, avec une vraie carte : passage des cartes sans toucher `daemon.json`, seuils de mémoire libre de `seul_palier`,
 réflexion coupée et gardée, `mettre-a-jour` d’une forge Proxmox sans changement. La 0.25.0 a sa propre version de N260 : garder la sienne.
 La 0.30.0 (essai sur Windows, #89, `site/installer.ps1`) part de cette branche.

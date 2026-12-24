@@ -10625,7 +10625,7 @@ recherche_installer() {  # 0.13.0 : recherche dans le code et les tickets pour l
   composant chat || { docker rm -f hibou-recherche >/dev/null 2>&1 || true; return 0; }
   local env=/srv/hibou/recherche.env j="" cle=""
   [[ -f "$env" ]] && { j=$(sed -n 's/^JETON=//p' "$env"); cle=$(sed -n 's/^CLE=//p' "$env"); }
-  if [[ -z "$j" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/user; then
+  if [[ -z "$j" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/orgs/hibou 2>/dev/null; then
     j=$(jeton_neuf hibou-redac recherche '["read:issue","read:repository","read:organization"]') \
       || { note "Forgejo refuse le jeton de la recherche : recherche dans le code et les tickets non installée."; return 0; }
   fi

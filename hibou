@@ -8644,9 +8644,31 @@ def postes(nom):
     return r
 
 
-def chemin_dossier(d):
-    """Adresse de la page d'un dossier dans l'interface web d'OpenCode (base64url sans remplissage). Fonction pure."""
-    return "/" + base64.urlsafe_b64encode(d.encode()).decode().rstrip("=") + "/session"
+def chemin_dossier(d, session=""):
+    """Adresse de la page d'un dossier (ou d'une de ses sessions) dans l'interface web d'OpenCode (base64url sans remplissage). Fonction pure."""
+    return "/" + base64.urlsafe_b64encode(d.encode()).decode().rstrip("=") + "/session" + (f"/{session}" if session else "")
+
+
+def depuis(p, maintenant=None):
+    """« connecté il y a … » : durée, sans fuseau (VM forge en UTC, personne à son heure). Fonction pure si maintenant est donné."""
+    t = p.get("t")
+    if not isinstance(t, int):
+        return f"connecté depuis {p.get('depuis', '')}"
+    m = max(0, int((maintenant or time.time()) - t) // 60)
+    return "connecté à l’instant" if m < 1 else f"connecté il y a {m} min" if m < 60 else f"connecté il y a {m // 60} h {m % 60:02d}"
+
+
+def derniere_session(p):
+    """Session la plus récente du dossier sur le poste (celle où /remote vient d'être lancé) ; vide si le poste ne répond pas."""
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", int(p["port"]), timeout=3)
+        c.request("GET", "/session", headers={"Authorization": "Basic " + base64.b64encode(f"opencode:{p['mdp']}".encode()).decode()})
+        r = c.getresponse()
+        ses = json.loads(r.read()) if r.status == 200 else []
+        ses = [x for x in ses if isinstance(x, dict) and x.get("directory") == p.get("dossier") and re.fullmatch(r"ses_[A-Za-z0-9]+", str(x.get("id", "")))]
+        return max(ses, key=lambda x: (x.get("time") or {}).get("updated", 0))["id"] if ses else ""
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
 
 
 def charte(fic):
@@ -8659,14 +8681,18 @@ def charte(fic):
 
 
 def bandeau(p):
-    # Posé dans la page d’OpenCode, qui n’a pas les jetons : couleurs de marque lues dans tokens.json.
+    # Posé dans la page d’OpenCode, qui n’a pas les jetons : couleurs de marque lues dans tokens.json. Pas de script (CSP
+    # d’OpenCode) : un <details> replié (un toucher l’ouvre) ; sur un téléphone il part en haut, pour ne jamais cacher les
+    # boutons d’autorisation d’OpenCode, en bas de l’écran (N171).
     j = {x["name"]: x["value"] for x in json.loads(charte("tokens.json") or '{"color":{"tokens":[]}}')["color"]["tokens"]}
     fond, texte, bord = j.get("nuit", "black"), j.get("brume", "white"), j.get("pierre", "gray")
     t = html.escape(f"{p.get('poste', '?')} · {p.get('dossier', '')}")
-    return (f'<div id="hibou-poste" style="position:fixed;z-index:99999;bottom:8px;right:8px;background:{fond};color:{texte};'
-            f'border:1px solid {bord};font:14px/1.4 Inter,system-ui,sans-serif;padding:8px 12px;border-radius:10px">'
-            f'Poste : {t} · <a href="/hibou-poste/" style="color:inherit;text-decoration:underline">postes</a> · '
-            '<a href="/hibou-poste/quitter" style="color:inherit;text-decoration:underline">revenir à mon espace</a></div>')
+    return ('<style>#hibou-poste{position:fixed;z-index:99999;bottom:8px;left:8px;max-width:min(40vw,520px);'
+            f'background:{fond};color:{texte};border:1px solid {bord};font:14px/1.4 Inter,system-ui,sans-serif;padding:6px 12px;border-radius:10px}}'
+            '#hibou-poste summary{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hibou-poste a{color:inherit;text-decoration:underline}'
+            '@media (max-width:640px){#hibou-poste{bottom:auto;left:auto;top:52px;right:8px;font-size:13px;max-width:60vw}#hibou-poste[open]{max-width:calc(100vw - 16px)}}</style>'
+            f'<details id="hibou-poste"><summary>Poste : {t}</summary>'
+            '<a href="/hibou-poste/">postes</a> · <a href="/hibou-poste/quitter">revenir à mon espace</a></details>')
 
 
 def page(titre, corps):
@@ -8756,7 +8782,7 @@ class R(http.server.BaseHTTPRequestHandler):
             if not p:
                 return self.liste(nom, "Ce poste n’est plus connecté.")
             print(f"{nom} : pilote le poste {p.get('poste')} ({p.get('dossier')}) depuis le web", flush=True)
-            return self.html(302, "", [("Location", chemin_dossier(p.get("dossier") or "/")),
+            return self.html(302, "", [("Location", chemin_dossier(p.get("dossier") or "/", derniere_session(p))),
                                        ("Set-Cookie", f"{TEMOIN}={p['port']}; Path=/; Secure; HttpOnly; SameSite=Lax")])
         port = self.temoin()
         p = next((x for x in postes(nom) if x["port"] == port), None)
@@ -8776,7 +8802,7 @@ class R(http.server.BaseHTTPRequestHandler):
         corps += '<ul class="hb-liste">' if ps else ""
         for n, p in enumerate(ps):
             corps += (f'<li class="hb-liste__ligne"><span class="hb-liste__corps"><span class="hb-liste__titre">{html.escape(str(p.get("poste")))}</span>'
-                      f'<span class="hb-liste__detail">{html.escape(str(p.get("dossier")))}, connecté depuis {html.escape(str(p.get("depuis", "")))}</span></span>'
+                      f'<span class="hb-liste__detail">{html.escape(str(p.get("dossier")))}, {html.escape(depuis(p))}</span></span>'
                       f'<a class="hb-bouton{"" if n else " hb-bouton--principal"}" href="/hibou-poste/ouvrir?p={int(p["port"])}">Ouvrir</a></li>')
         corps += "</ul>" if ps else ""
         if not ps:
@@ -8902,7 +8928,7 @@ def lire(nom, commande, plages):
     if not dossier or len(dossier) > 500 or any(ord(c) < 32 for c in dossier):
         raise ValueError("dossier illisible")
     return {"port": port, "mdp": m.group(2), "poste": m.group(3), "dossier": dossier,
-            "depuis": datetime.datetime.now().astimezone().strftime("%d/%m %H:%M")}
+            "depuis": datetime.datetime.now().astimezone().strftime("%d/%m %H:%M"), "t": int(time.time())}
 
 
 def main():
@@ -12903,6 +12929,9 @@ for mauvaise in ["", "ssh-ed25519 AAAA", "ssh-ed25519 " + "A" * 68 + "\ncommand=
     except ValueError:
         pass
 assert r.chemin_dossier("/workspace/workspace") == "/L3dvcmtzcGFjZS93b3Jrc3BhY2U/session"
+assert r.chemin_dossier("/w", "ses_ab1") == "/L3c/session/ses_ab1"   # N171 : même session que /remote
+assert r.depuis({"t": 1000}, 1000 + 125 * 60) == "connecté il y a 2 h 05" and r.depuis({"t": 1000}, 1030) == "connecté à l’instant"
+assert r.depuis({"depuis": "24/12 13:51"}) == "connecté depuis 24/12 13:51"
 assert r.garder(["a k1 alice", "a k2 bob", "a k3 alice", "a k4 malice"], "alice") == ["a k2 bob", "a k4 malice"]
 import json, os, tempfile, threading
 t = tempfile.mkdtemp(); r.PLAGES = os.path.join(t, "plages.json"); r.CLES_SSH = os.path.join(t, "ak")

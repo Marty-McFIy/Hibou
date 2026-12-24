@@ -2643,6 +2643,12 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N171 — Piloter le poste depuis un téléphone : boutons d’autorisation cachés, nouvelle session, heure UTC
+
+- Constat (essai réel, Windows 11 et page à taille de téléphone) : le bandeau « Poste : … » couvrait les boutons « Autoriser » d’OpenCode ; « Ouvrir » arrivait sur une nouvelle session au lieu de celle où /remote venait d’être lancé ; « connecté depuis » donnait l’heure UTC.
+- Correction : bandeau replié (un toucher l’ouvre), en haut de l’écran sur un téléphone ; « Ouvrir » va sur la session la plus récente du dossier sur le poste ; « connecté il y a … » au lieu d’une heure.
+- Preuve : à venir.
+
 ### N170 — Bundle « occupé » après un retour automatique à l’instantané
 
 - Constat : après une mise à jour annulée (retour automatique à l’instantané), « hibou comptes » attend 15 minutes puis répond « Le bundle est occupé par une autre commande ».

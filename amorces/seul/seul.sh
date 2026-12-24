@@ -438,8 +438,9 @@ seul_copier() {  # archive : données et configuration, conteneurs arrêtés le 
   # hibou-admin-hote : c’est lui qui lance cette commande quand elle est demandée depuis la page d’administration.
   unites=$(systemctl list-units --plain --no-legend --state=active 'hibou-*' | awk '$1 !~ /^hibou-(admin-hote|services)[.]/ {print $1}')
   # shellcheck disable=SC2086  # relancés même si la copie échoue ou si on l’interrompt
-  if ( trap 'docker start $marche; systemctl start $unites' EXIT; trap 'exit 1' INT TERM
-       systemctl stop $unites; docker stop -t 30 $marche
+  # « || true » : avec set -e, un échec dans le piège ferait passer une copie réussie pour ratée.
+  if ( trap '[[ -z "$marche" ]] || docker start $marche || true; [[ -z "$unites" ]] || systemctl start $unites || true' EXIT; trap 'exit 1' INT TERM
+       [[ -z "$unites" ]] || systemctl stop $unites; [[ -z "$marche" ]] || docker stop -t 30 $marche
        tar -C / --numeric-owner --xattrs --acls --exclude-from=<(for c in "${SEUL_REFAITS[@]}"; do echo "srv/hibou/${c#*:}"; done) -cf - -T "$liste" | zstd -q -T0 -3 -f -o "$f.partiel" \
          && tar --zstd -tf "$f.partiel" | seul_archive_sure ) >/dev/null 2>&1; then ok=1; fi
   rm -f "$liste"

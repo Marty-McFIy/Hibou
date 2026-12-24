@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N169 — Ajout d’une personne : mise à jour de forge annulée (instance OpenCode)
+
+- Constat : « hibou comptes ajouter » d’une personne de l’équipe dev : la mise à jour de forge échoue (« not a directory » au montage de son fichier OpenCode) et revient à l’instantané.
+- Cause : la synchronisation des comptes (toutes les 5 minutes) retirait le fichier d’instance de tout compte absent de la liste du bundle. Pendant la mise à jour, la personne tout juste ajoutée n’y est pas encore : son fichier disparaissait, Docker créait un dossier à la place.
+- Correction : la synchronisation ne retire que les instances qu’elle a créées elle-même (route du passage précédent).
+- Preuve : à venir (ajout réel au banc).
+
 ### N168 — CI : image « absente » alors que le registre était seulement saturé
 
 - Constat : le contrôle des images signalait « ABSENTE » une image dont le registre répondait 429 (trop de requêtes) ; la CI échouait à tort.

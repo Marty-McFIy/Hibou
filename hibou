@@ -13969,7 +13969,8 @@ nuit_retirer() {  # nom : retiré de la liste et des secrets (sans erreur s’il
 # Les services de l’hôte forge (page d’administration 8094, droits de la documentation 8093, /remote 8092) écoutent sur
 # docker0 et lisent l’identité dans des en-têtes posés par Caddy après la connexion. Deux protections : un secret propre au
 # site, ajouté par Caddy (X-Hibou-Amont, env_file de Caddy seul) et exigé par chaque service ; et une cloison nftables qui
-# réserve ces ports, et ceux des instances OpenCode (4096), à Caddy et à l’hôte (plus Open WebUI pour « hibou essai »).
+# réserve ces ports, et ceux des instances OpenCode (4096), à Caddy et à l’hôte (plus Open WebUI pour « hibou essai ») ;
+# Prometheus (9090) et Alertmanager (9093) à Grafana, Prometheus, Caddy et l’hôte. Fermé dès le démarrage, avant Docker.
 amont_secret() {
   local f=/srv/hibou/amont.secret
   install -d -m 755 /srv/hibou
@@ -13988,11 +13989,35 @@ cloison_installer() {
 set -euo pipefail
 ipde() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$1" 2>/dev/null | awk '{print $1}'; }
 if [[ ${1:-} == retirer ]]; then nft delete table inet hibou_cloison 2>/dev/null || true; nft delete table bridge hibou_cloison 2>/dev/null || true; exit 0; fi
+if [[ ${1:-} == strict ]]; then   # au démarrage, avant Docker : tout fermé (Caddy compris) jusqu'au premier passage
+  nft -f - <<NFT
+table inet hibou_cloison
+delete table inet hibou_cloison
+table inet hibou_cloison {
+  chain entree {
+    type filter hook input priority -10; policy accept;
+    tcp dport { 8092, 8093, 8094 } iifname "lo" accept
+    tcp dport { 8092, 8093, 8094 } drop
+  }
+}
+table bridge hibou_cloison
+delete table bridge hibou_cloison
+table bridge hibou_cloison {
+  chain relais {
+    type filter hook forward priority -10; policy accept;
+    tcp dport { 4096, 9090, 9093 } drop
+  }
+}
+NFT
+  exit 0
+fi
 caddy=$(ipde hibou-forge-caddy-1); owui=$(ipde hibou-forge-open-webui-1)
+graf=$(ipde hibou-forge-grafana-1); prom=$(ipde hibou-forge-prometheus-1)
 reseau=$(docker network inspect hibou-forge_default -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' 2>/dev/null || true)
 sous=${reseau% *}; passerelle=${reseau#* }
 [[ $caddy =~ ^[0-9.]+$ && $passerelle =~ ^[0-9.]+$ && $sous =~ ^[0-9./]+$ ]] || exit 0   # Docker pas encore prêt : au prochain passage
 oc="$caddy, $passerelle"; [[ $owui =~ ^[0-9.]+$ ]] && oc="$oc, $owui"
+sup="$caddy, $passerelle"; for v in "$graf" "$prom"; do [[ $v =~ ^[0-9.]+$ ]] && sup="$sup, $v"; done
 nft -f - <<NFT
 table inet hibou_cloison
 delete table inet hibou_cloison
@@ -14011,6 +14036,8 @@ table bridge hibou_cloison {
     type filter hook forward priority -10; policy accept;
     ip daddr $sous tcp dport 4096 ip saddr { $oc } accept
     ip daddr $sous tcp dport 4096 drop
+    ip daddr $sous tcp dport { 9090, 9093 } ip saddr { $sup } accept
+    ip daddr $sous tcp dport { 9090, 9093 } drop
   }
 }
 NFT
@@ -14019,7 +14046,8 @@ CLO
   # Mesure provisoire d'avant (même rôle) : remplacée par celle-ci.
   if [[ -f /etc/systemd/system/hibou-garde-docker0.timer ]]; then
     systemctl disable --now hibou-garde-docker0.timer >/dev/null 2>&1 || true
-    rm -f /etc/systemd/system/hibou-garde-docker0.{service,timer} /usr/local/sbin/hibou-garde-docker0
+    systemctl disable hibou-garde-docker0-strict.service hibou-garde-docker0.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/hibou-garde-docker0{,-strict}.service /etc/systemd/system/hibou-garde-docker0.timer /usr/local/sbin/hibou-garde-docker0
     nft delete table inet hibou_garde 2>/dev/null || true; nft delete table bridge hibou_garde 2>/dev/null || true
   fi
   cat > /etc/systemd/system/hibou-cloison.service <<'U'
@@ -14030,16 +14058,30 @@ After=docker.service
 Type=oneshot
 ExecStart=/usr/local/sbin/hibou-cloison
 U
+  cat > /etc/systemd/system/hibou-cloison-strict.service <<'U'
+[Unit]
+Description=Hibou : services de l’hôte et instances OpenCode fermés au démarrage, avant Docker
+DefaultDependencies=no
+After=local-fs.target
+Before=docker.service network-pre.target
+Wants=network-pre.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hibou-cloison strict
+[Install]
+WantedBy=multi-user.target
+U
   cat > /etc/systemd/system/hibou-cloison.timer <<'U'
 [Unit]
 Description=Hibou : cloison reposée chaque minute
 [Timer]
-OnBootSec=20s
+OnBootSec=5s
 OnUnitActiveSec=1min
 [Install]
 WantedBy=timers.target
 U
-  systemctl daemon-reload && systemctl enable --now hibou-cloison.timer >/dev/null 2>&1 || true
+  systemctl daemon-reload && systemctl enable hibou-cloison-strict.service >/dev/null 2>&1 && systemctl enable --now hibou-cloison.timer >/dev/null 2>&1 || true
+  systemctl start hibou-cloison.service >/dev/null 2>&1 || true
 }
 
 # ─── Page d’administration (0.20.0, #62) ───────────────────────────────────

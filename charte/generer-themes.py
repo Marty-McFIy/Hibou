@@ -68,6 +68,17 @@ def polices(dossier):
 def png(nom, taille):
     return cairosvg.svg2png(bytestring=logo(nom), output_width=taille, output_height=taille)
 
+# Icônes de la charte posées sur celles d'un outil, par feuille de style.
+def tracer(formes):   # icône au trait, en masque : la couleur est celle du texte
+    return ("url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'>"
+            + formes.replace('"', "'") + "</svg>\") center / contain no-repeat")
+def dessin(nom):
+    return re.search(r"<svg[^>]*>(.*)</svg>", (ICI / f"assets/Icones/{nom}.svg").read_text(encoding="utf-8"), re.S)[1].replace("></path>", "/>")
+def icones(table, repere):   # {icône de la charte: les siennes} : le dessin d'origine s'efface sous le nôtre
+    r = [f":is({', '.join(repere(x) for x in siennes)}) {{ background: currentColor; mask: {tracer(dessin(nom))}; }}" for nom, siennes in table.items()]
+    tous = ", ".join(repere(x) for siennes in table.values() for x in siennes)
+    return "\n".join(r + [f":is({tous}) > * {{ display: none; }}"]) + "\n"
+
 # ─── tokens.css ─────────────────────────────────────────────────────────────
 def css(v):   # « {nom} » → var(--nom)
     return re.sub(r"\{(.+)\}", r"var(--\1)", v)
@@ -119,6 +130,27 @@ TOUJOURS_NUIT = {"fond-creux": "console-bg", "surface": "console-hover-bg", "sur
 # Coloration du code (classes de Chroma) : la même répartition que dans OpenCode et VSCodium.
 CHROMA = {"texte-doux": "c c1 ch cm cp cpf cs go gu o p w", "accent-texte": "k kc kd kn kp kr kt ow nt", "succes": "s s1 s2 sa sb sc sd se sh si sr ss sx dl",
           "danger": "m mb mf mh mi mo il gr gt err", "texte": "bp n na nb nc nd ne nf ni nl nn no nv nx vc vg vi gd ge gh gi gp gs"}
+# Éditeur de fichiers : CodeMirror nomme ses classes dans l'ordre où il les crée (relevé dans la 17.0.5) ; si l'ordre change, les
+# rôles se décalent, mais toutes ces couleurs se lisent sur le fond.
+CM = {"accent-texte": "p q 13", "texte": "r s t", "texte-doux": "v y", "succes": "w x", "danger": "u z"}
+editeur_forge = lambda c: "\n".join(f".cm-editor :is({', '.join('.ͼ' + n for n in ns.split())}) {{ color: {c[j]}; }}" for j, ns in CM.items()) + f"""
+.cm-editor .cm-content {{ caret-color: {c["texte"]}; }}
+.cm-editor .cm-cursor {{ border-left-color: {c["texte"]}; }}
+.cm-editor :is(.cm-activeLine, .cm-activeLineGutter) {{ background: {c["surface"]}80; }}
+.cm-editor .cm-gutters {{ background: {c["fond-creux"]}; color: {c["texte-doux"]}; }}
+.cm-editor .cm-selectionLayer .cm-selectionBackground {{ background: {c["accent-doux"]} !important; }}
+.cm-editor :is(.cm-searchMatch, .cm-matchingBracket) {{ background: {c["accent-doux"]}; outline: 1px solid {c["filet-fort"]}; }}
+.cm-editor .cm-searchMatch-selected {{ outline: 2px solid {c["accent-fonce"]}; }}
+.cm-editor .cm-nonmatchingBracket {{ background: {c["danger-doux"]}; }}
+.cm-editor :is(.cm-panels, .cm-tooltip) {{ background: {c["surface-haute"]}; color: {c["texte"]}; border-color: {c["filet"]}; }}
+.cm-editor .cm-tooltip-autocomplete ul li[aria-selected] {{ background: {c["accent-doux"]}; color: {c["texte"]}; }}
+.cm-editor .cm-foldPlaceholder {{ background: {c["surface-haute"]}; color: {c["texte"]}; border-color: {c["filet-fort"]}; }}"""
+ICONES_FORGE = icones({
+    "menu": ["three-bars"], "plus": ["plus"], "personnes": ["person", "people", "organization"], "info": ["info", "question"], "serveur": ["server"], "recherche": ["search"],
+    "verrou": ["lock"], "oeil": ["eye"], "code": ["code"], "disque": ["database"], "historique": ["history"], "copier": ["copy"], "dossier": ["file-directory-fill", "file-directory"],
+    "document": ["file"], "ecrire": ["pencil"], "telecharger": ["download"], "corbeille": ["trash"], "fermer": ["x"], "reglages": ["gear", "tools"], "valider": ["check"],
+    "chevron-bas": ["triangle-down", "chevron-down"], "chevron-droit": ["chevron-right"], "alerte": ["alert"], "accueil": ["home"], "rafraichir": ["sync"],
+    "message": ["comment", "comment-discussion"], "bouclier": ["shield"], "eclair": ["zap"]}, lambda n: f"svg.octicon-{n}")
 def forgejo(th):
     c, o, base = C[th], O[th], "forgejo-dark" if th == "nuit" else "forgejo-light"
     par = lambda noms, jetons, suffixes=("",): {f"--color-{n}{s}": jetons[j] for j, ns in noms.items() for n in ns.split() for s in suffixes}
@@ -130,7 +162,6 @@ def forgejo(th):
     pas = (("light-4", "fond", 45), ("light-2", "fond", 70), ("", "fond", 100), ("dark-2", "texte", 75), ("dark-4", "texte", 50))
     calendrier = " ".join(f"--color-primary{'-' * bool(n)}{n}: {melange(c['serie-1'], c[j], x)};" for n, j, x in pas)
     brume = "" if th == "nuit" else """img[src$="/logo.svg"] { content: url("../img/logo-brume.svg"); }
-.cm-content { filter: brightness(.7); }   /* l’éditeur de fichiers garde les couleurs de Forgejo, prévues pour du blanc : assombries, elles passent 4,5:1 */
 """
     code = "\n".join(f".chroma :is({', '.join('.' + n for n in ns.split())}) {{ color: {c[j]}; }}" for j, ns in CHROMA.items())
     return f"""/* Hibou {th.capitalize()} — thème Forgejo généré depuis tokens.json. */
@@ -186,7 +217,8 @@ mark {{ background: {c["accent-doux"]}; color: {c["texte"]}; }}
 .added-code {{ box-shadow: inset 0 -2px 0 {c["succes"]}; }}
 .removed-code {{ box-shadow: inset 0 -2px 0 {c["danger"]}; }}
 {code}
-.chroma .gi {{ background: {c["succes-doux"]}; }}
+{editeur_forge(c)}
+{ICONES_FORGE}.chroma .gi {{ background: {c["succes-doux"]}; }}
 .chroma .gd {{ background: {c["danger-doux"]}; }}
 {brume}.terminal, .job-step-container {{ background: {C["nuit"]["fond-creux"]}; color: {C["nuit"]["texte"]}; }}
 @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; animation: none !important; }} }}
@@ -478,6 +510,12 @@ def outil(titre, nuit, brume, regles):
 {r}
 """
 
+# ntfy ne nomme pas ses icônes : on les reconnaît au début de leur tracé.
+ICONES_NTFY = icones({
+    "menu": ["M3 18h18v-2H3z"], "alerte": ["M12 5.99L19.53"], "fermer": ["M19 6.41"], "message": ["M20 2H4c-1.1"], "reglages": ["M19.14 12.94"], "document": ["M19 3H5c-1.1"],
+    "envoyer": ["M2.01 21"], "plus": ["M19 13h-6v6"], "ecrire": ["M3 17.25V21"], "chevron-bas": ["M7.41 15.41", "M7 10l5 5 5-5z"], "valider": ["M9 16.17"], "corbeille": ["M6 19c0 1.1"],
+    "oeil": ["M12 4.5C7 4.5"], "copier": ["M16 1H4c-1.1"]}, lambda d: f'svg:has(> path[d^="{d}"])')
+chevrons = lambda *y: tracer("".join(f'<path d="M6 {a}l6 {b} 6 {-b}"/>' for a, b in y))
 ecrire("outils/ntfy.css", outil("ntfy 2.38", (":root ", ""), ("@media (prefers-color-scheme: light) { :root ", " }"), """
 :is(body, main, #splash) { background: var(--fond); color: var(--texte); }
 :is(body, button, input, textarea, .MuiTypography-root, .MuiButtonBase-root, .MuiInputBase-root, .MuiFormLabel-root, .MuiListSubheader-root, .MuiTooltip-tooltip) { font-family: var(--font-texte); }
@@ -520,7 +558,12 @@ a { color: var(--accent-texte); text-decoration: underline; }
 .MuiMenuItem-root:hover, :root:root:root .MuiMenuItem-root.Mui-selected { background: var(--surface); }
 ::selection { background: var(--accent-doux); color: var(--texte); }
 .Mui-focusVisible, :root:root:root :is(a, button, [role="button"]):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
-"""))
+/* Icônes de la charte. Priorité : chevrons vers le haut en danger, vers le bas en neutre. */
+svg:has(> path[d^="M7.41 15.41"]) { rotate: 180deg; }
+img[src^="data:image/svg"] { content: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'/>"); width: 20px; height: 20px; background: var(--texte-doux); }
+img[src*="c60000"] { background: var(--danger); }
+""" + "\n".join(f'img[src^="data:image/svg"][alt$="{p}"] {{ mask: {chevrons(*y)}; }}' for p, y in {5: ((10, -5), (15, -5), (20, -5)), 4: ((12, -5), (18, -5)), 2: ((6, 5), (12, 5)), 1: ((4, 5), (9, 5), (14, 5))}.items())
++ "\n" + ICONES_NTFY))
 
 ecrire("outils/uptime-kuma.css", outil("Uptime Kuma 2", (":root:has(body.dark) ", ""), (":root:not(:has(body.dark)) ", ""), """
 /* Relevés dessinés sur un canevas : lit ces variables. */
@@ -588,11 +631,112 @@ header .title::before { content: ""; display: inline-block; width: 32px; height:
 .Vue-Toastification__toast { background: var(--surface-haute); color: var(--texte); border: 1px solid var(--filet-fort); box-shadow: var(--relief-3); font-family: var(--font-texte); }
 .Vue-Toastification__toast--error { border-color: var(--danger); }
 .Vue-Toastification__toast--success { border-color: var(--succes); }
+.lost-connection { background: var(--danger) !important; color: var(--fond) !important; }
+.lost-connection a { color: var(--fond) !important; }
+.btn-period-toggle { color: var(--texte) !important; }
+object { color-scheme: light; }
 .spinner { color: var(--texte-doux); }
 :is(h5.settings-subheading, h5)::after { border-color: var(--filet) !important; }
 ::-webkit-scrollbar-thumb { background: var(--filet-fort); }
 ::selection { background: var(--accent-doux); color: var(--texte); }
-"""))
+/* Formes : boutons, champs et cartes de la charte, au lieu des pilules. */
+:is(.btn, .form-control, .form-select, .multiselect__tags, .input-group-text, .nav-link, .alert) { border-radius: var(--rayon-md) !important; }
+.btn-group > .btn:not(:last-child) { border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+.btn-group > .btn ~ .btn { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
+:is(.shadow-box, .modal-content, .dropdown-menu) { border-radius: var(--rayon-lg); }
+:is(.item, .menu-item, .dropdown-item) { border-radius: var(--rayon-sm); }
+""" + icones({
+    "accueil": ["tachometer-alt"], "menu": ["stream", "list"], "maintenance": ["wrench"], "reglages": ["cog"], "chevron-bas": ["angle-down", "chevron-down"], "copier": ["copy", "clone"],
+    "corbeille": ["trash"], "fermer": ["times"], "valider": ["check"], "ecrire": ["edit"], "plus": ["plus"], "oeil": ["eye"], "info": ["info-circle", "question-circle"],
+    "alerte": ["exclamation-triangle", "exclamation-circle"], "document": ["file"], "message": ["bullhorn"], "historique": ["undo"], "bouclier": ["certificate", "award"]},
+    lambda n: f'svg[data-icon="{n}"]')))
+
+# Page web d'OpenCode : ses couleurs viennent de opencode/page-web.js ; ici, ce que son thème ne règle pas.
+ecrire("outils/opencode-web.css", outil("OpenCode web 1.19", (':root[data-color-scheme="dark"] ', ""), (':root:not([data-color-scheme="dark"]) ', ""), """
+{ --font-family-sans: var(--font-texte); --font-family-text: var(--font-texte); --v2-font-family-sans: var(--font-texte); --font-family-mono: var(--font-code); --font-mono: var(--font-code); }
+{ background-color: var(--fond) !important; }
+:is(h1, h2) { font-family: var(--font-titre); font-weight: 500; }
+/* Le nom du logiciel, en filigrane au-dessus de l'invite, laisse la place au hibou. */
+svg[viewBox="0 0 720 129"] { background: var(--logo) center / contain no-repeat; }
+svg[viewBox="0 0 720 129"] > * { display: none; }
+:is(button, a, [role="button"], [role="option"], [role="tab"]):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
+::selection { background: var(--accent-doux); color: var(--texte); }
+""" + icones({
+    "ecrire": ["edit", "pencil-line"], "dossier": ["folder"], "info": ["help", "info"], "recherche": ["magnifying-glass", "magnifying-glass-menu"], "menu": ["menu"], "plus": ["plus", "plus-small"],
+    "reglages": ["settings-gear", "outline-sliders", "sliders"], "chevron-bas": ["chevron-down", "outline-chevron-down"], "chevron-droit": ["chevron-right"], "valider": ["check", "check-small"],
+    "fermer": ["close", "close-small", "xmark-small", "outline-xmark"], "copier": ["outline-copy", "copy"], "envoyer": ["arrow-up"], "terminal": ["console", "terminal"], "corbeille": ["trash"],
+    "code": ["code"], "oeil": ["eye", "glasses"], "serveur": ["server"], "historique": ["reset", "outline-reset"], "message": ["bubble-5", "comment"], "arreter": ["stop"]},
+    lambda n: f'svg:has(> use:is([href="#opencode-icon-{n}"], [href="#opencode-v2-icon-{n}"]))')))
+
+# ─── Grafana ────────────────────────────────────────────────────────────────
+# Grafana n'accepte aucun thème de l'extérieur : charte/retouches.py pose celui-ci à la place de « Dark » et « Light », au
+# déploiement. Même format que ses thèmes intégrés. « css » : couleurs d'origine de ses feuilles et de sa page, par jeton.
+# Les tableaux nomment ces teintes (couleurs_charte du script hibou) : elles changent avec le thème. « orange » est neutre, l'ambre étant réservé à l'action.
+TEINTES = {"red": "danger", "orange": "texte-doux", "yellow": "serie-3", "green": "succes", "blue": "serie-1", "purple": "serie-2"}
+DEGRES = ("super-light-", "light-", "", "semi-dark-", "dark-")
+CSS_GRAFANA = {
+    "nuit": {"111217": "fond", "181b1f": "surface", "22252b": "surface-haute", "ccccdc": "texte", "d8d9da": "texte", "fff": "texte", "f4f5f8": "texte", "f2f2f2": "texte",
+             "343436": "fond-creux", "141414": "fond-creux", "1f1f20": "fond-creux", "282b31": "surface-haute", "303032": "surface-haute", "414350": "filet", "404357": "filet",
+             "424345": "filet", "555": "filet-fort", "999": "texte-doux", "8e8e8e": "texte-doux", "d10e5c": "danger", "d44a3a": "danger", "ed2e18": "danger", "1a7f4b": "succes",
+             "33a2e5": "accent", "3d71d9": "accent", "6e9fff": "accent-texte", "5794f2": "accent-texte", "f90": "accent", "ecbb13": "accent", "f79520": "accent", "eb7b18": "accent",
+             "93c": "serie-2", "7a29a3": "serie-2"},
+    "brume": {"fbfbfb": "fond", "fff": "surface-haute", "f4f5f5": "surface", "f4f5f8": "surface", "f2f2f2": "surface", "ececec": "surface", "d8d9da": "filet", "b3b3b3": "filet-fort",
+              "24292e": "texte", "161719": "texte", "141414": "texte", "2f363c": "texte", "52545c": "texte", "555": "texte-doux", "999": "texte-doux", "8e8e8e": "texte-doux",
+              "e0226e": "danger", "ed2e18": "danger", "e55400": "danger", "1b855e": "succes", "1f62e0": "accent-texte", "6e9fff": "accent-texte", "1f60c4": "accent-texte",
+              "3871dc": "accent", "ff9830": "accent", "f90": "accent", "ecbb13": "accent", "f79520": "accent", "93c": "serie-2", "7a29a3": "serie-2"},
+}
+def grafana(th):
+    c = C[th]
+    voile = lambda a: f"{c['texte']}{round(a * 255):02X}"   # texte transparent : survol et sélection, sur n'importe quel fond
+    plein = {"nuit": c["fond"], "brume": c["surface-haute"]}[th]   # texte posé sur une couleur pleine
+    def etat(nom, texte=None, doux=None, sur=plein):
+        return {"main": c[nom], "text": c[texte or nom], "border": c[nom], "contrastText": sur, "shade": melange(c[nom], c["texte"], 88)} \
+            | ({"transparent": c[doux], "background": c[doux], "subtleBackground": c[doux]} if doux else {})
+    accent = etat("accent", "accent-texte", sur=c["sur-accent"]) | {"border": c["accent-fonce"], "shade": melange(c["accent"], c["accent-fonce"], 80), "transparent": c["accent-doux"]}
+    neutre = etat("texte-doux", "texte", "surface-haute")   # information, « à surveiller » : sans couleur (l'ambre est réservé à l'action)
+    pastille = lambda fond, texte: {"background": c[fond], "border": c[texte], "text": c[texte]}
+    clair, fonce = (c["texte"], c["fond"]) if th == "nuit" else (c["surface-haute"], c["texte"])
+    teinte = lambda j: [melange(c[j], clair, 45), melange(c[j], clair, 72), c[j], melange(c[j], fonce, 78), melange(c[j], fonce, 60)]
+    titre = lambda taille, ligne: {"fontFamily": TITRE, "fontWeight": 500, "fontSize": taille, "lineHeight": ligne, "letterSpacing": 0}
+    for fond in ("fond", "surface", "surface-haute"):
+        assert ratio(c["accent-texte"], c[fond]) >= 4.5 and ratio(c["danger"], c[fond]) >= 4.5 and ratio(c["succes"], c[fond]) >= 4.5, (th, fond)
+    for plat in ("danger", "succes", "texte-doux"):
+        assert ratio(plein, c[plat]) >= 4.5, (th, plat)
+    return {
+        "theme": {
+            "name": {"nuit": "Hibou Nuit", "brume": "Hibou Brume"}[th],
+            "colors": {
+                "mode": {"nuit": "dark", "brume": "light"}[th],
+                "primary": accent, "accent": accent, "tertiary": etat("serie-2"),
+                "secondary": {"main": c["surface-haute"], "shade": melange(c["surface-haute"], c["texte"], 90), "transparent": voile(.08), "text": c["texte"], "contrastText": c["texte"],
+                              "border": c["filet-fort"], "subtleBorder": c["filet"]},
+                "info": neutre, "warning": neutre, "error": etat("danger", doux="danger-doux"), "success": etat("succes", doux="succes-doux"),
+                "text": {"primary": c["texte"], "secondary": c["texte-doux"], "disabled": c["texte-doux"], "link": c["accent-texte"], "maxContrast": c["texte"]},
+                "background": {"canvas": c["fond"], "page": c["fond"], "primary": c["surface"], "secondary": c["surface-haute"], "elevated": c["surface-haute"]},
+                "border": {"weak": c["filet"], "medium": c["filet-fort"], "strong": c["filet-fort"]},
+                "gradients": {"brandHorizontal": f"linear-gradient({c['accent']}, {c['accent']})", "brandVertical": f"linear-gradient({c['accent']}, {c['accent']})"},
+                "action": {"hover": voile(.1), "selected": voile(.12), "selectedBorder": c["accent"], "focus": voile(.12), "disabledBackground": voile(.04), "disabledText": c["texte-doux"]},
+                "scrollbar": c["filet-fort"],
+            },
+            "shape": {"borderRadiusSm": 6, "borderRadius": 8, "borderRadiusLg": 14},
+            "shadows": {f"z{n}": O[th][f"relief-{n}"] for n in (1, 2, 3)},
+            "typography": {"fontFamily": TEXTE, "fontFamilyMonospace": CODE, "xxl": titre(28, 36), "xl": titre(24, 30), "h1": titre(28, 36), "h2": titre(24, 30)},
+            "visualization": {"hues": [{"name": h, "shades": [{"name": d + h, "color": x} | ({"primary": True} if not d else {}) for d, x in zip(DEGRES, teinte(j))]}
+                                       for h, j in TEINTES.items()],
+                              "palette": [d + h for d in ("", *{"nuit": ("super-light-", "light-"), "brume": ("dark-", "semi-dark-")}[th]) for h in ("blue", "purple", "yellow", "orange")]},
+            "components": {"textHighlight": {"text": c["texte"], "background": c["accent-doux"]}, "tooltip": {"borderColor": c["filet"]}, "dropdown": {"borderColor": c["filet"]},
+                           "drawer": {"borderColor": c["filet"]}, "overlay": {"background": c["fond-creux"] + "B3"}, "input": {"background": c["fond-creux"]},
+                           "codeEditor": {"keyword": c["accent-texte"], "controlKeyword": c["accent-texte"], "type": c["texte"], "function": c["texte"], "number": c["texte"],
+                                          "string": c["succes"], "regexp": c["succes"], "heading": c["texte"]},
+                           "tag": {"colors": [{"background": c["surface-haute"], "text": c["texte"]}]},
+                           "home": {"background": {"fade": c["surface"], "highlight": "transparent", "right": "transparent", "left": "transparent"}},
+                           "badge": {n: pastille("surface-haute", "texte") for n in ("blue", "purple", "orange", "darkgrey")}
+                           | {"red": pastille("danger-doux", "danger"), "green": pastille("succes-doux", "succes"), "brand": pastille("accent-doux", "accent-texte")}},
+        },
+        "css": {o: c[j] for o, j in CSS_GRAFANA[th].items()},
+    }
+for th in C:
+    ecrire(f"grafana/{th}.json", json.dumps(grafana(th), ensure_ascii=False, indent=1) + "\n")
 
 # ─── Schéma d'architecture du README et du manuel ───────────────────────────
 # « {jeton} » dans la source, un fichier par thème ; Brume est celui du manuel, imprimé.

@@ -5600,17 +5600,19 @@ installer_forge() {
 		root * /srv/charte/outils
 		file_server
 	}
-	handle /icon.svg {
+	@favicon path /icon.svg /favicon-*.svg
+	handle @favicon {
 		root * /srv/charte/outils
 		rewrite * /favicon.svg
 		file_server
 	}
-	handle /static/images/favicon.ico {
+	@onglet path /static/images/favicon.ico /favicon-*.ico /favicon-*.png
+	handle @onglet {
 		root * /srv/charte/outils
 		rewrite * /favicon.png
 		file_server
 	}
-	@pomme path /apple-touch-icon.png /static/images/apple-touch-icon.png
+	@pomme path /apple-touch-icon*.png /icon-192x192.png /icon-512x512.png /static/images/apple-touch-icon.png /static/images/ntfy.png
 	handle @pomme {
 		root * /srv/charte/outils
 		rewrite * /apple-touch-icon.png
@@ -5777,7 +5779,9 @@ etat.$DOMAINE {
 			header Content-Type text/css
 			respond * "@import url('{path}?origine=1'); @import url('/hibou-charte/uptime-kuma.css');"
 		}
-		reverse_proxy uptime-kuma:3001
+		reverse_proxy uptime-kuma:3001 {
+			header_up Accept-Encoding gzip   # jamais la copie .br : elle garde les couleurs d’origine
+		}
 	}
 }
 alertes.$DOMAINE {
@@ -5802,7 +5806,7 @@ alertes.$DOMAINE {
 		}
 		handle @feuille {
 			header Content-Type text/javascript
-			respond "self.document ? document.write('<script src=/config.js?origine=1></' + 'script><link rel=stylesheet href=/hibou-charte/ntfy.css>') : importScripts('/config.js?origine=1')"
+			respond "self.document ? document.write('<script src=/config.js?origine=1></' + 'script><script src=/hibou-charte/ntfy.js></' + 'script><link rel=stylesheet href=/hibou-charte/ntfy.css>') : importScripts('/config.js?origine=1')"
 		}
 		reverse_proxy ntfy:80
 	}
@@ -5837,6 +5841,17 @@ code.$DOMAINE {
 			rewrite * /opencode-web.js
 			header Cache-Control no-cache
 			file_server
+		}
+		import outils
+		# Charte : la feuille d’OpenCode, puis la nôtre (polices, icônes, logo).
+		@feuille {
+			path_regexp ^/assets/index-[A-Za-z0-9_-]+\.css\$
+			not query origine=1
+		}
+		handle @feuille {
+			header Content-Type text/css
+			header Cache-Control no-cache
+			respond * "@import url('{path}?origine=1'); @import url('/hibou-charte/opencode-web.css');"
 		}
 		# 0.25.0 : « piloter le poste » : liste des postes, et tout le site vers l'OpenCode du poste choisi (témoin), par le
 		# service hibou-remote de l'hôte, qui vérifie que le poste est à la personne connectée.
@@ -6010,7 +6025,7 @@ $(services_opencode)
     restart: unless-stopped
     volumes: ["/srv/supervision/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro"]
   grafana:
-    image: ${IMAGES[grafana]}
+    image: hibou/grafana:actuel   # image d’origine aux couleurs de Hibou (image_charte)
     restart: unless-stopped
     env_file: [{ path: /srv/supervision/grafana.env, required: false }]
     environment:
@@ -6018,20 +6033,15 @@ $(services_opencode)
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
-      GF_USERS_DEFAULT_THEME: sapphiredusk   # thème intégré le plus proche de Nuit (Grafana n’en charge pas d’autre) ; chacun peut en changer
+      GF_USERS_DEFAULT_THEME: system   # Hibou Nuit ou Brume selon le poste (image_charte) ; chacun peut fixer l’un des deux
+      GF_USERS_DEFAULT_LANGUAGE: fr-FR
       GF_BRANDING_APP_TITLE: "Hibou · Supervision"
     volumes:
       - grafana:/var/lib/grafana
       - /srv/supervision/grafana:/etc/grafana/provisioning:ro
       - /srv/supervision/ca.crt:/etc/hibou/ca.crt:ro
-      # shortcut: logo et icônes remplacés dans l’image (la marque blanche est réservée à Grafana Enterprise). Chemins de la 13.3.2,
-      # à revérifier à chaque version : le nom du logo porte une empreinte.
-      - /srv/hibou/charte/commun/logos/symbole-sur-nuit.svg:/usr/share/grafana/public/build/img/grafana_icon.svg:ro
-      - /srv/hibou/charte/commun/logos/symbole-sur-nuit.svg:/usr/share/grafana/public/build/static/img/grafana_icon.8da070fb.svg:ro
-      - /srv/hibou/charte/open-webui/static/favicon.png:/usr/share/grafana/public/build/img/fav32.png:ro
-      - /srv/hibou/charte/open-webui/static/apple-touch-icon.png:/usr/share/grafana/public/build/img/apple-touch-icon.png:ro
   uptime-kuma:
-    image: ${IMAGES[uptime-kuma]}
+    image: hibou/uptime-kuma:actuel   # image d’origine aux couleurs de Hibou (image_charte)
     restart: unless-stopped
     environment: { NODE_EXTRA_CA_CERTS: /etc/hibou/ca.crt }
     volumes: ["uptime-kuma:/app/data", "/srv/supervision/ca.crt:/etc/hibou/ca.crt:ro"]
@@ -6068,6 +6078,8 @@ EOF
   minuterie evaluation hibou-eval supervision_evaluation
   qualite_reponses
   usage_equipes_installer
+  ! composant supervision || image_charte grafana /usr/share/grafana/public
+  ! composant etat || image_charte uptime-kuma /app/dist
   tableau_consommation | couleurs_charte > /srv/supervision/grafana/dashboards/consommation.json
   audit_installer
   conformite_installer "$b"
@@ -6538,7 +6550,7 @@ page_erreur() {  # charte.css (polices, jetons, composants) pour les pages maiso
   } > /srv/hibou/charte/caddy/charte.css
   cp "$c/opencode/page-web.js" /srv/hibou/charte/caddy/opencode-web.js   # thème de l’agent de code dans le navigateur
   install -d /srv/hibou/charte/caddy/outils   # feuilles de ntfy et d’Uptime Kuma, avec polices et logos
-  cp -r "$c"/outils/*.css "$c/commun/fonts" "$c"/commun/logos/*.svg "$c/open-webui/static/favicon.png" "$c/open-webui/static/apple-touch-icon.png" /srv/hibou/charte/caddy/outils/
+  cp -r "$c"/outils/* "$c/commun/fonts" "$c"/commun/logos/*.svg "$c/open-webui/static/favicon.png" "$c/open-webui/static/apple-touch-icon.png" /srv/hibou/charte/caddy/outils/
   symbole_charte endormi > /srv/hibou/charte/caddy/symbole-endormi.svg; symbole_charte erreur > /srv/hibou/charte/caddy/symbole-erreur.svg
   rm -f /srv/hibou/charte/caddy/polices.css /srv/hibou/charte/caddy/symbole-sur-nuit.svg   # avant la charte 3
   cat > /srv/hibou/charte/caddy/erreur.html <<'HTML'
@@ -6593,15 +6605,34 @@ HTML
   chmod -R a+rX /srv/hibou/charte/connexion
 }
 
-# Évaluation : copie locale de l’outil, minuterie hebdomadaire, tableau Grafana et alertes.
-# Couleurs des tableaux Grafana : écrites « @jeton » ci-dessous, remplacées par leur valeur en Nuit (charte/tokens.json fait foi).
-couleurs_charte() {
-  local f=/srv/hibou/charte/tokens.json; [[ -f "$f" ]] || f="$ICI_HIBOU/charte/tokens.json"
-  jq --slurpfile t "$f" 'def valeur($n): ([$t[0].color.tokens[] | select(.name == $n).value][0] // error("jeton inconnu : " + $n))
-      | (if type == "object" then .nuit else . end) | if startswith("{") then valeur(.[1:-1]) else . end;
-    walk(if type == "string" and test("^@[a-z0-9-]+$") then valeur(.[1:]) else . end)'
+# Grafana et Uptime Kuma n’acceptent pas de thème : charte/retouches.py pose le nôtre dans une copie de leur image. Repère
+# introuvable (nouvelle version) : l’image d’origine sert telle quelle, l’outil marche toujours.
+image_charte() {  # image, dossier des pages dans cette image
+  local src="${IMAGES[$1]}" cle d c
+  cle=$({ docker image inspect -f '{{.Id}}' "$src"; cd /srv/hibou/charte && find retouches.py grafana commun open-webui/static assets/Icones -type f -print0 | sort -z | xargs -0 sha256sum; } | sha256sum | cut -c1-64)
+  [[ "$(docker image inspect -f '{{index .Config.Labels "hibou.charte"}}' "hibou/$1:actuel" 2>/dev/null)" != "$cle" ]] || return 0
+  d=$(mktemp -d); c=$(docker create "$src")
+  if docker cp -q "$c:$2" "$d/origine" && python3 -B /srv/hibou/charte/retouches.py "$1" "$d/origine" "$d/sortie" \
+      && docker cp -q "$d/sortie/." "$c:$2" && docker commit -c "LABEL hibou.charte=$cle" "$c" "hibou/$1:actuel" >/dev/null; then
+    fait "$1 aux couleurs de Hibou."
+  else
+    docker tag "$src" "hibou/$1:actuel"; note "$1 garde ses couleurs d’origine : la charte ne reconnaît pas cette version."
+  fi
+  docker rm "$c" >/dev/null; rm -rf "$d"
 }
-jeton() { jq -n --arg j "@$1" '$j' | couleurs_charte | jq -r .; }   # valeur d’un jeton de la charte
+
+# Évaluation : copie locale de l’outil, minuterie hebdomadaire, tableau Grafana et alertes.
+# Couleurs des tableaux Grafana : écrites « @jeton » ci-dessous, remplacées par la teinte de Grafana qui porte ce jeton
+# (charte/generer-themes.py, TEINTES) : elle suit le thème, Nuit ou Brume.
+couleurs_charte() {
+  jq '{"serie-1": "blue", "serie-2": "purple", "serie-3": "yellow", succes: "green", danger: "red", texte: "text", "texte-doux": "orange"} as $teintes
+    | walk(if type == "string" and test("^@[a-z0-9-]+$") then $teintes[.[1:]] // error("jeton sans teinte : " + .) else . end)'
+}
+jeton() {  # valeur d’un jeton de la charte, en Nuit
+  local f=/srv/hibou/charte/tokens.json; [[ -f "$f" ]] || f="$ICI_HIBOU/charte/tokens.json"
+  jq -r --arg n "$1" 'def valeur($n): ([.color.tokens[] | select(.name == $n).value][0] // error("jeton inconnu : " + $n)) as $v
+      | ($v | if type == "object" then .nuit else . end) as $c | if $c | startswith("{") then valeur($c[1:-1]) else $c end; valeur($n)' "$f"
+}
 # Couleurs des serveurs dans Grafana (doc mauve, dev bleu) et panneaux répétés par serveur déployé ($srv, « SRV » dans l'expression).
 JQ_TEINTES='
   def couleur(s): {doc: "@serie-2", dev: "@serie-1"}[s] // "@texte-doux";

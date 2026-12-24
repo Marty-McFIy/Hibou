@@ -125,7 +125,7 @@ seul_chemins() {  # → chemins présents, relatifs à /
       var/lib/docker/volumes/hibou-{forge,doc}_*/ | while IFS= read -r p; do [[ ! -e "$p" && ! -L "$p" ]] || echo "${p%/}"; done )
 }
 seul_archive_sure() {  # liste d’une archive sur l’entrée : vrai si tout est à Hibou, sans « .. », et si la configuration y est
-  awk -v ok='^((srv/(forgejo|hibou|docs-site|workspace|opencode|supervision)|etc/hibou|var/log/hibou|usr/local/lib/hibou|var/lib/hibou/(agent|audit|dependances)|var/lib/docker/volumes/hibou-(forge|doc)_[^/]+)(/|$)|(opt/hibou/(config[.]env|secrets[.]chiffre)|root/hibou-acces[.]txt|var/lib/hibou/manquants[.]json|etc/systemd/system/([a-z.-]+[.]wants/)?hibou-[^/]*|usr/local/bin/hibou-[^/]*)$)' \
+  awk -v ok='^((srv/(forgejo|hibou|docs-site|workspace|opencode|supervision)|etc/hibou|var/log/hibou|usr/local/lib/hibou|var/lib/hibou/(agent|audit|dependances)|var/lib/docker/volumes/hibou-(forge|doc)_[^/]+)(/|$)|(opt/hibou/(config[.]env|secrets[.]chiffre)|root/hibou-acces[.]txt|var/lib/hibou/manquants[.]json|etc/systemd/system/(([a-z.-]+[.]wants/)?hibou-[^/]*|hibou-[^/]*[.]d/[^/]+)|usr/local/bin/hibou-[^/]*)$)' \
     '{sub("/$", "")} $0 !~ ok || /(^|[/])[.][.]([/]|$)/ {mal = 1} $0 == "opt/hibou/config.env" {conf = 1} END {exit mal || !conf}'
 }
 seul_autotest() {
@@ -140,7 +140,7 @@ seul_autotest() {
   [[ "$(grep -c Hibou "$x")" == 2 && "$(grep -c '127.0.0.1 [ab]$' "$x")" == 1 ]] || erreur "Seul : bloc en double."
   seul_bloc "$x" retirer < /dev/null; cmp -s "$x" "$x.avant" || erreur "Seul : fichier non rendu à l’identique."; rm -f "$x" "$x.avant"
   local base=$'opt/hibou/config.env\n'
-  printf 'opt/hibou/config.env\nsrv/forgejo/\nsrv/forgejo/data/x\netc/hibou/seul-phrase\nvar/lib/docker/volumes/hibou-forge_caddy/_data\n' | seul_archive_sure || erreur "Seul : archive saine refusée."
+  printf 'opt/hibou/config.env\nsrv/forgejo/\nsrv/forgejo/data/x\netc/hibou/seul-phrase\netc/systemd/system/hibou-eval.service.d/\netc/systemd/system/hibou-eval.service.d/attendre-forge.conf\nvar/lib/docker/volumes/hibou-forge_caddy/_data\n' | seul_archive_sure || erreur "Seul : archive saine refusée."
   ! seul_archive_sure <<< srv/forgejo || erreur "Seul : archive sans configuration acceptée."
   for x in etc/shadow srv/autre srv/forgejo/../../etc/passwd 'usr/local/bin/hibou-x/../../../etc/passwd' var/lib/docker/volumes/autre/_data etc/hibouvole; do
     ! seul_archive_sure <<< "$base$x" || erreur "Seul : archive avec $x acceptée."
@@ -422,6 +422,8 @@ seul_conteneurs() { docker ps -aq --filter label=com.docker.compose.project=hibo
 seul_exiger() { exiger_root; seul_installe || erreur "Hibou n’est pas installé seul sur cette machine." "sudo ./hibou seul installer"
   exec 8>"$SEUL_ETAT/verrou"; flock -n 8 || erreur "Une autre commande « hibou seul » est en cours." "Attends sa fin, puis relance."; }
 
+# Refaits depuis /opt/hibou/extra : jamais dans une copie (3 Go).
+SEUL_REFAITS=(osv semgrep trivy postes:charte/caddy/accueil/postes)
 seul_copier() {  # archive : données et configuration, conteneurs arrêtés le temps de la copie (bases cohérentes), modèles exclus
   local f=$1 marche unites besoin libre ok=0 liste; liste=$(mktemp)
   install -m 600 /dev/null "$f.partiel" || erreur "Je ne peux pas écrire dans $(dirname "$f")."
@@ -434,7 +436,8 @@ seul_copier() {  # archive : données et configuration, conteneurs arrêtés le 
   # shellcheck disable=SC2086  # relancés même si la copie échoue ou si on l’interrompt
   if ( trap 'docker start $marche; systemctl start $unites' EXIT; trap 'exit 1' INT TERM
        systemctl stop $unites; docker stop -t 30 $marche
-       tar -C / --numeric-owner --xattrs --acls -cf - -T "$liste" | zstd -q -T0 -3 -f -o "$f.partiel" && zstd -q -t "$f.partiel" ) >/dev/null 2>&1; then ok=1; fi
+       tar -C / --numeric-owner --xattrs --acls --exclude-from=<(for c in "${SEUL_REFAITS[@]}"; do echo "srv/hibou/${c#*:}"; done) -cf - -T "$liste" | zstd -q -T0 -3 -f -o "$f.partiel" \
+         && tar --zstd -tf "$f.partiel" | seul_archive_sure ) >/dev/null 2>&1; then ok=1; fi
   rm -f "$liste"
   (( ok )) || { rm -f "$f.partiel"; erreur "Copie impossible : rien n’est changé." "Regarde la place libre (df -h) et le journal de Docker."; }
   mv "$f.partiel" "$f"
@@ -446,6 +449,9 @@ seul_poser_copie() {  # archive : remplace les données et la configuration par 
   c=$(seul_conteneurs | sort -u); [[ -z "$c" ]] || docker rm -f $c >/dev/null
   seul_chemins | while IFS= read -r c; do rm -rf "/${c:?}"; done
   tar -C / --numeric-owner --xattrs --acls --zstd -xpf "$1" || erreur "Archive illisible en cours de route : $1" "Regarde la place libre (df -h), puis relance. État d’avant : $SEUL_ETAT/avant-restauration.tar.zst"
+  for c in "${SEUL_REFAITS[@]}"; do
+    [[ ! -d "$SEUL_DOSSIER/extra/${c%:*}" ]] || { install -d "/srv/hibou/${c#*:}"; rsync -a "$SEUL_DOSSIER/extra/${c%:*}/" "/srv/hibou/${c#*:}/"; }
+  done
   systemctl daemon-reload
 }
 seul_relancer() {
@@ -522,6 +528,7 @@ seul_revenir() {
   seul_exiger
   local a=$SEUL_ETAT/avant n x c; [[ -f "$a/donnees.tar.zst" && -f "$a/images" ]] || erreur "Aucune version précédente gardée." "Le retour n’est possible qu’après une mise à jour."
   [[ "${HIBOU_OUI:-}" == 1 ]] || { choisir c "Revenir à Hibou $(cat "$a/version") du $(date -r "$a/donnees.tar.zst" '+%d/%m à %H:%M') ? Ce qui a été fait depuis sera perdu." 2 "Oui, revenir" "Non"; [[ "$c" == 1 ]] || return 0; }
+  tar --zstd -tf "$a/donnees.tar.zst" | seul_archive_sure || erreur "La copie d’avant la mise à jour est abîmée : rien n’est changé." "Si tu as une sauvegarde : sudo hibou seul restaurer <fichier>"
   etape "Retour à Hibou $(cat "$a/version")"
   while read -r n x; do docker tag "hibou-avant/$n:avant" "$x"; done < "$a/images"
   rsync -a --delete --exclude /models --exclude /extra "$a/code/" "$SEUL_DOSSIER/"

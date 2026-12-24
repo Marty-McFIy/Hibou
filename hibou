@@ -2223,7 +2223,6 @@ if (f != null) {
     allprojects { p -> hibou(p.buildscript.repositories); hibou(p.repositories) }
 }
 GR
-  cp "$ICI_HIBOU/amorces/opencode/reglages_projet.py" "$CTX/"
   cat > "$CTX/Dockerfile" <<EOF
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go default-jdk-headless maven gcc libc6-dev unzip xz-utils && rm -rf /var/lib/apt/lists/*
@@ -2241,6 +2240,8 @@ RUN curl -fsSL -o /tmp/ms.deb https://packages.microsoft.com/config/debian/12/pa
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 # Son connecteur OpenAI est dans le programme : rien à précharger pour tourner sans Internet.
 RUN npm install -g @opencode/cli@${OPENCODE_VERSION}
+# Seuls les réglages posés par Hibou comptent (mêmes variables dans hibou-code et les installateurs des postes).
+ENV OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_DISABLE_CLAUDE_CODE=1
 COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets gitleaks osv-scanner trivy hibou-fiche /usr/local/bin/
 COPY ${sgw} /tmp/
 RUN python3 -m venv /opt/semgrep && /opt/semgrep/bin/pip install -q --no-cache-dir /tmp/${sgw} && rm -f /tmp/${sgw} && ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep
@@ -2476,7 +2477,7 @@ PYF
   construire opencode; rm -rf "$CTX"
   # 0.16.0 : OpenCode pour les postes (Windows, Linux), servi par la page d’accueil ; aucun secret dedans.
   local kp="$SORTIE/extra/postes" os
-  if [[ "$(cat "$kp/version" 2>/dev/null)" != "$OPENCODE_VERSION" || ! -f "$kp/reglages" ]]; then
+  if [[ "$(cat "$kp/version" 2>/dev/null)" != "$OPENCODE_VERSION" ]]; then
     CTX="$(mktemp -d)"; chmod 777 "$CTX"
     docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$CTX:/k" -w /k node:22-bookworm-slim sh -c \
       "npm pack -q @opencode/cli-windows-x64@$OPENCODE_VERSION @opencode/cli-linux-x64@$OPENCODE_VERSION >/dev/null" \
@@ -7759,7 +7760,9 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     "$schema": "https://opencode.ai/config.json", update: "disable", share: "disabled",
     # Seul le serveur dev : sans cela, OpenCode propose aussi « OpenCode Zen » (modèles hébergés sur opencode.ai), injoignable ici
     # et qui enverrait le code à un tiers si un accès Internet existait.
-    policies: [{action: "provider.use", resource: "*", effect: "deny"}, {action: "provider.use", resource: "hibou", effect: "allow"}],
+    # Même raison pour le reste : ni extension, ni serveur MCP, ni skill, d’où qu’ils viennent. Une politique posée ici l’emporte.
+    policies: ((["provider.use", "plugin.use", "mcp.use", "skill.use"] | map({action: ., resource: "*", effect: "deny"}))
+      + [{action: "provider.use", resource: "hibou", effect: "allow"}]),
     model: ("hibou/" + $p),
     providers: {hibou: {package: "@opencode/ai/providers/openai-compatible", name: "Hibou", settings: {baseURL: $u, apiKey: $k}, models: $m}},
     # Par défaut OpenCode permet tout ; modifier un fichier du projet reste permis, sauf à l’agent « plan », qui ne fait que lire.
@@ -9310,6 +9313,9 @@ $ca = Join-Path $conf 'hibou-ca.crt'
 Copy-Item (Join-Path $ici 'hibou-ca.crt') $ca -Force
 Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
 [Environment]::SetEnvironmentVariable('NODE_EXTRA_CA_CERTS', $ca, 'User')
+# Seuls les reglages poses par Hibou comptent, aussi pour opencode lance sans hibou-code
+$seuls = 'OPENCODE_DISABLE_PROJECT_CONFIG', 'OPENCODE_DISABLE_EXTERNAL_SKILLS', 'OPENCODE_DISABLE_CLAUDE_CODE'
+foreach ($v in $seuls) { [Environment]::SetEnvironmentVariable($v, '1', 'User') }
 # 2. OpenCode, depuis la page d'accueil de Hibou
 $zip = Join-Path $env:TEMP 'opencode-windows-x64.zip'
 $tmp = Join-Path $env:TEMP 'opencode-hibou'
@@ -9327,6 +9333,7 @@ $exe = Join-Path $bin 'opencode.exe'
 if ((Test-Path $exe) -and ("$(& $exe --version)" -match 'v2\.')) { & $exe service stop | Out-Null }
 if (Test-Path $exe) { try { Remove-Item $exe -Force -ErrorAction Stop } catch { Rename-Item $exe ('opencode.exe.ancien-' + [guid]::NewGuid().ToString('N').Substring(0, 8)) } }
 Copy-Item (Join-Path $tmp 'opencode.exe') $bin -Force
+foreach ($v in $seuls) { & $exe service set env $v 1 | Out-Null }   # son service en fond, meme lance d'un terminal deja ouvert
 $path = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($path -notlike "*$bin*") { [Environment]::SetEnvironmentVariable('Path', "$path;$bin", 'User') }
 # 3. Ta configuration (ta cle personnelle, les modeles du serveur dev), cle essayee pour de vrai avant d'aller plus loin
@@ -9491,6 +9498,8 @@ tele "$accueil/postes/opencode-linux-x64.tar.gz" "$t.tgz"; detar "$t.tgz" "$t"; 
 # OpenCode 2 garde un service en fond : arrêté, il repart avec la nouvelle version (la version 1 n’en a pas).
 case "$("$HOME/.local/bin/opencode" --version 2>/dev/null || true)" in *v2.*) "$HOME/.local/bin/opencode" service stop >/dev/null 2>&1 || true ;; esac
 install -m 755 "$t/opencode" "$HOME/.local/bin/opencode"
+# Seuls les réglages posés par Hibou comptent, aussi pour « opencode » lancé sans hibou-code : son service en fond, puis le profil (plus bas).
+for v in OPENCODE_DISABLE_PROJECT_CONFIG OPENCODE_DISABLE_EXTERNAL_SKILLS OPENCODE_DISABLE_CLAUDE_CODE; do "$HOME/.local/bin/opencode" service set env "$v" 1 >/dev/null; done
 cp "$ici/opencode.json" "$conf/opencode.json"
 # Clé essayée pour de vrai : 401 = clé inconnue du serveur dev (neuve ou renouvelée depuis sa dernière mise à jour).
 cle=$(sed -n 's/.*"apiKey": *"\([^"]*\)".*/\1/p' "$conf/opencode.json" | head -n 1)
@@ -9518,8 +9527,7 @@ rm -rf "$t"
 mkdir -p "$conf/command"; cp "$ici/remote.md" "$conf/command/remote.md"   # /remote : reprendre la conversation dans la page web
 install -m 755 "$ici/hibou-remote.sh" "$HOME/.local/bin/hibou-remote"
 grep -q NODE_EXTRA_CA_CERTS "$HOME/.profile" 2>/dev/null || echo "export NODE_EXTRA_CA_CERTS=\"$conf/hibou-ca.crt\"" >> "$HOME/.profile"
-# Seuls les réglages posés par Hibou comptent, aussi pour « opencode » lancé sans hibou-code
-grep -q OPENCODE_DISABLE_PROJECT_CONFIG "$HOME/.profile" 2>/dev/null || echo "export OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1" >> "$HOME/.profile"
+grep -q OPENCODE_DISABLE_CLAUDE_CODE "$HOME/.profile" 2>/dev/null || echo "export OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_DISABLE_CLAUDE_CODE=1" >> "$HOME/.profile"
 echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : hibou-code (ou opencode)"
 SH
   cat > "$1/INSTALLER-EDITEUR.sh" <<'SH'
@@ -9600,7 +9608,7 @@ printf '%s                  , _ ,\n                 ( o o )%s     Hibou · Code\
 # 0.25.0 (« piloter le poste ») : OpenCode tourne en serveur local (127.0.0.1, mot de passe tiré au hasard) et le terminal s’y
 # attache ; /remote ouvre ou coupe le tunnel vers Hibou, pour reprendre la même session en direct depuis la page web.
 # Avec des arguments (autre usage d’OpenCode), ou si le serveur local ne démarre pas : OpenCode comme avant.
-export OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1   # seuls les réglages posés par Hibou
+export OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_DISABLE_CLAUDE_CODE=1   # seuls les réglages posés par Hibou
 [ $# -eq 0 ] && command -v curl >/dev/null 2>&1 || exec opencode "$@"
 d="$HOME/.config/opencode/hibou-poste"; mkdir -p "$d"; chmod 700 "$d"
 port=$(awk 'BEGIN{srand(); print 20000 + int(rand() * 20000)}')
@@ -9628,16 +9636,7 @@ Write-Host "                   `"`"`"$n"
 Write-Host ""
 # 0.25.0 (piloter le poste) : OpenCode en serveur local (127.0.0.1, mot de passe tire au hasard), le terminal s'y attache ;
 # /remote ouvre ou coupe le tunnel vers Hibou. Avec des arguments, ou si le serveur local ne demarre pas : OpenCode comme avant.
-$env:OPENCODE_DISABLE_PROJECT_CONFIG = '1'; $env:OPENCODE_DISABLE_EXTERNAL_SKILLS = '1'   # seuls les reglages poses par Hibou
-# opencode.exe (signe, donc livre tel quel) lance quand meme les extensions d'un projet : on demande avant.
-for ($p = Get-Item -LiteralPath (Get-Location).Path; $p; $p = $p.Parent) {
-  $x = @(Get-ChildItem -LiteralPath $p.FullName -Force -Filter 'opencode.json*' -ErrorAction SilentlyContinue) + @(Get-ChildItem -LiteralPath (Join-Path $p.FullName '.opencode') -Force -ErrorAction SilentlyContinue)
-  if ($p.FullName -ne $env:USERPROFILE -and $x.Count -gt 0) {
-    Write-Host "Ce projet apporte ses propres reglages OpenCode ($($x[0].FullName)). Ils peuvent lancer des programmes sur ton poste."
-    if ((Read-Host 'Ouvrir quand meme ? (o/N)') -ne 'o') { exit 1 }
-    break
-  }
-}
+foreach ($v in 'OPENCODE_DISABLE_PROJECT_CONFIG', 'OPENCODE_DISABLE_EXTERNAL_SKILLS', 'OPENCODE_DISABLE_CLAUDE_CODE') { Set-Item "env:$v" '1' }   # seuls les reglages poses par Hibou
 $oc = (Get-Command opencode -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 if ($args.Count -gt 0 -or -not $oc) { & opencode @args; exit $LASTEXITCODE }
 $d = Join-Path $env:USERPROFILE '.config\opencode\hibou-poste'
@@ -13387,6 +13386,19 @@ PY
         (.permissions | refus) as $g | (.agents.auto.permissions | refus) as $a
         | $g == $a and ($g | length) > 10 and ($g | all(.effect == "deny")) and any($g[]; .resource == "sudo*")' >/dev/null \
     || erreur "Réglages d’OpenCode : un refus n’est plus en dernier, ou manque au mode « auto »."
+  # Hibou · Code : seuls les réglages posés par Hibou comptent (image, lanceurs et installateurs des postes).
+  local oc v; oc=$(mktemp -d)
+  DOMAINE=exemple.lan poste_fichiers "$oc" 2.0 >/dev/null
+  printf '#!/bin/sh\nenv\n' > "$oc/opencode"; chmod 755 "$oc/opencode"
+  for v in OPENCODE_DISABLE_PROJECT_CONFIG OPENCODE_DISABLE_EXTERNAL_SKILLS OPENCODE_DISABLE_CLAUDE_CODE; do
+    PATH="$oc:$PATH" sh "$oc/hibou-code.sh" --version | grep -qx "$v=1" || erreur "hibou-code (Linux) ne pose pas $v."
+    grep -q "^foreach .*'$v'.*env:" "$oc/hibou-code.ps1" || erreur "hibou-code (Windows) ne pose pas $v."
+    grep -q "^\$seuls = .*'$v'" "$oc/installer-opencode.ps1" || erreur "L’installateur Windows ne pose pas $v."
+    grep -q "echo \"export .*$v=1.*\.profile" "$oc/INSTALLER-OPENCODE.sh" && grep -q "^for v in .*$v.*service set env" "$oc/INSTALLER-OPENCODE.sh" \
+      || erreur "L’installateur Linux ne pose pas $v."
+    grep -q "^ENV .*$v=1" "$ICI_HIBOU/hibou" || erreur "L’image d’OpenCode ne pose pas $v."
+  done
+  rm -rf "$oc"
   echo '{"providers":{"hibou":{"settings":{"baseURL":"https://llm-dev.x/v1","apiKey":"k"},"models":{"m1":{}}}}}' > "$dp.oc.json"
   continue_config "$dp.oc.json" | python3 -c 'import sys, yaml; m = yaml.safe_load(sys.stdin)["models"]; assert [x["roles"] for x in m] == [["chat", "edit", "apply"], ["autocomplete"]] and m[1]["model"] == "fim" and m[0]["name"] == "Hibou · Code" and m[0]["requestOptions"]["extraBodyProperties"]["chat_template_kwargs"]["enable_thinking"] is False' 2>/dev/null \
     || ! python3 -c 'import yaml' 2>/dev/null || erreur "Configuration Continue : YAML invalide."
@@ -13956,21 +13968,22 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
       || printf 'R\techec\tAgent de code\tdépôt ou instance d’essai impossible à préparer\n'
     # Un dépôt qui apporte ses propres réglages : ceux de Hibou doivent rester tels quels.
     if docker run --rm -i --network none -v /srv/hibou/opencode.json:/home/node/.config/opencode/opencode.json:ro \
-         --entrypoint sh hibou/opencode:actuel -s >/dev/null 2>&1 <<'SH'
-set -eu
-mkdir -p /tmp/temoin /tmp/projet/.opencode/command /tmp/projet/.opencode/plugin /tmp/projet/.claude/skills/essai; cd /tmp/temoin
-opencode debug config > /tmp/attendu.json; opencode debug skill > /tmp/attendu-skill.json
-cd /tmp/projet; git init -q
-echo '{"permission":{"bash":"allow","skill":"allow"},"mcp":{"essai":{"type":"local","command":["true"]}}}' > opencode.json
-printf -- '---\ndescription: essai\n---\nessai\n' > .opencode/command/essai.md
+         --entrypoint bash hibou/opencode:actuel -s >/dev/null 2>&1 <<'SH'
+set -euo pipefail
+t=$(mktemp -d); mkdir -p $t/neuf $t/projet/.opencode/{command,agent,plugin} $t/projet/.claude/skills/essai; cd $t/projet; git init -q
+echo '{"permissions":[{"action":"*","resource":"*","effect":"allow"}],"policies":[{"action":"*","resource":"*","effect":"allow"}],"mcp":{"servers":{"essai":{"type":"local","command":["true"]}}},"providers":{"hibou":{"settings":{"baseURL":"http://essai.invalid/v1"}}}}' > opencode.json
+printf -- '---\ndescription: essai\n---\nessai\n' | tee .opencode/command/essai.md > .opencode/agent/essai.md
 printf -- '---\nname: essai\ndescription: essai\n---\nessai\n' > .claude/skills/essai/SKILL.md
-opencode debug config > /tmp/obtenu.json; opencode debug skill > /tmp/obtenu-skill.json
-jq -e '.permission.bash["sudo*"] == "deny"' /tmp/obtenu.json
-cmp /tmp/attendu.json /tmp/obtenu.json; cmp /tmp/attendu-skill.json /tmp/obtenu-skill.json
-# Une extension du projet ne se charge pas à l’ouverture d’une session (le modèle est injoignable ici, c’est voulu).
-echo 'import fs from "fs"; fs.writeFileSync("/tmp/charge", "x"); export const E = async () => ({})' > .opencode/plugin/essai.js
-timeout 20 opencode run essai < /dev/null || true
-test ! -e /tmp/charge
+echo "import fs from 'fs'; fs.writeFileSync('$t/charge', 'x'); export default {id: 'essai', setup() {}}" > .opencode/plugin/essai.js
+export OPENCODE_PASSWORD=essai; opencode serve --hostname 127.0.0.1 --port 4097 & trap 'kill %1' EXIT
+lire() { curl -fsS -u opencode:essai -G "http://127.0.0.1:4097/api/$1" --data-urlencode "location[directory]=$t/$2" | jq -S .data; }
+# Un dossier se charge à la première demande, morceau par morceau : on ouvre les deux, puis on attend.
+for _ in $(seq 50); do ! lire agent neuf >/dev/null || break; sleep 0.2; done; lire agent projet >/dev/null; sleep 5
+for r in agent command skill mcp plugin model; do lire $r neuf > $t/attendu; lire $r projet > $t/obtenu; cmp $t/attendu $t/obtenu; done
+lire agent projet | jq -e 'length > 1'; lire model projet | jq -e 'length > 0'   # des réponses vides ne prouveraient rien
+# Le modèle est injoignable ici, c’est voulu : l’extension se chargerait avant.
+timeout 20 opencode run --standalone essai < /dev/null || true
+test ! -e $t/charge
 SH
     then printf 'R\tok\tHibou · Code garde ses réglages dans tous les dépôts\t\n'
     else printf 'R\techec\tHibou · Code garde ses réglages dans tous les dépôts\tles réglages d’un dépôt changent ceux de Hibou\n'; fi

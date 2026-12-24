@@ -2213,10 +2213,11 @@ RUN cd /tmp && tar xJf $ru && ./rust-$RUST_VERSION-x86_64-unknown-linux-gnu/inst
     && unzip -q /tmp/$gr -d /opt && ln -s /opt/gradle-$GRADLE_VERSION /opt/gradle && ln -s /opt/gradle/bin/gradle /usr/local/bin/gradle \\
     && mkdir -p /opt/gradle/init.d && mv /tmp/hibou.gradle /opt/gradle/init.d/ && rm -f /tmp/$gr
 ENV GRADLE_OPTS="-Dorg.gradle.daemon=false" CARGO_NET_OFFLINE=false
-# 0.19.0 (#64) : .NET 8 (dépôt de Microsoft pour Debian 12), pour les projets C# ; paquets par le miroir NuGet de forge.
+# 0.19.0 (#64), .NET 10 depuis la 0.26.0 (#95) : dépôt de Microsoft pour Debian 12, paquets par le miroir NuGet de forge.
+# DOTNET_ROLL_FORWARD=Major : un projet resté en net8.0 (pack de références au miroir) se teste avec le runtime 10.
 RUN curl -fsSL -o /tmp/ms.deb https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb && dpkg -i /tmp/ms.deb && rm -f /tmp/ms.deb \\
-    && apt-get update && apt-get install -y --no-install-recommends dotnet-sdk-8.0 && rm -rf /var/lib/apt/lists/*
-ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+    && apt-get update && apt-get install -y --no-install-recommends dotnet-sdk-10.0 && rm -rf /var/lib/apt/lists/*
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 DOTNET_ROLL_FORWARD=Major
 RUN npm install -g opencode-ai@${OPENCODE_VERSION}
 # shortcut: OpenCode installe ses fournisseurs à la volée ; on précharge celui qu’on utilise. Vérifier au premier test hors ligne.
 RUN mkdir -p /home/node/.cache/opencode && cd /home/node/.cache/opencode && npm install @ai-sdk/openai-compatible && chown -R node:node /home/node/.cache
@@ -12150,6 +12151,9 @@ PY
     HIBOU_COMPOSANTS=supervision,notifications,resume; HIBOU_ROLES=dev
     [[ "$(composants_actifs)" == supervision,notifications,resume,alertes ]] || erreur "Composants : alertmanager avec supervision et notifications ($(composants_actifs))."
     composant alertes && ! composant chat || erreur "Composants : composant() ne suit pas composants_actifs."
+    # #95 : .NET 10 partout (image, modèle de projet, miroir NuGet) ; net8.0 ne reste qu'en cible secondaire du miroir.
+    ! grep -rqs 'net8\.0</TargetFramework>' "$ICI_HIBOU/amorces/modeles-langages" && ! grep -q 'dotnet-sdk-[8]\.\|dotnet/sdk:[8]\.' "$0" "$ICI_HIBOU/hibou-miroir.py" \
+      || erreur ".NET : une référence à .NET 8 reste dans le modèle, l'image ou le miroir."
     # N261 : « x=$(…; composant y && echo z) » arrête l’installation (set -e) quand y n’est pas choisi.
     ! grep -nE '[a-z_]+=\$\((.*; )?composant [a-z]+ && echo [^;|)]*\)[[:space:]]*$' "$0" || erreur "Composants : affectation qui échoue sans le composant."
     [[ " $(absents services) " == *" open-webui "* && " $(absents services) " != *" alertmanager "* ]] || erreur "Composants : services absents mal calculés."

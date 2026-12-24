@@ -2655,6 +2655,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
 - Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.
 
+### N162 — .NET 8 n’est plus maintenu (#95)
+
+- Constat : l’image de l’agent et de la CI installait le SDK .NET 8, le modèle `modele-dotnet` visait `net8.0` et le miroir NuGet se préparait avec `dotnet/sdk:8.0`. Microsoft ne maintient plus .NET 8 depuis le 10/11/2026 ; .NET 10 l’est jusqu’en novembre 2028.
+- Correction : SDK `dotnet-sdk-10.0`, modèle en `net10.0`, miroir préparé avec `dotnet/sdk:10.0` pour `net10.0` et `net8.0` (le pack de références de .NET 8 reste au miroir) ; `DOTNET_ROLL_FORWARD=Major` dans l’image : un projet resté en `net8.0` se construit et se teste avec le runtime 10. L’autotest refuse toute référence restante à .NET 8.
+- Contournement : aucun.
+- Preuve : autotest. Construction hors ligne de `modele-dotnet` par la CI et par Hibou · Code, et projet resté en `net8.0` : à confirmer à l’essai.
+
 ### N261 — Installation arrêtée sans message quand « État des services » n’est pas choisi
 
 - Constat : l’installation de forge s’arrête à « Applications de connexion », sans erreur affichée, si le composant `etat` est absent.

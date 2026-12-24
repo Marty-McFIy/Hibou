@@ -3,6 +3,9 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.26.0 — à paraître
+- **.NET 10** : l’agent de code, la CI, le modèle de projet C# et le miroir NuGet passent de .NET 8 (plus maintenu) à .NET 10 ; un projet resté en .NET 8 se construit encore (#95, N162).
+
 ## 0.25.0 — à paraître
 - **Installation neuve de forge** : elle s’arrêtait sur `hibou-ca.crt` (« cp: -r not specified ») et, sans le composant « État des services », sans message avant la fin (N260, N261).
 - **Versions des images figées** : Open WebUI (v0.13.5) et llama-swap (v282, llama.cpp b13235) suivaient une étiquette mouvante (`main`, `cuda`) : étiquette de version et empreinte du registre, contrôlées par la CI, même quand on actualise ; un bundle préparé plus tard, ou l’installation en ligne, reçoit les mêmes (N158).

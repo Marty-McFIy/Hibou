@@ -912,7 +912,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS SMTP_SERVEUR SMTP_IP SMTP_PORT SMTP_TLS SMTP_UTILISATEUR SMTP_DE SMTP_A SMTP_CA CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -927,6 +927,7 @@ verrou_bundle() {  # dossier : une seule commande d’écriture à la fois sur l
 chiffrer_secrets() {  # dossier phrase
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()   # comptes retirés par « hibou comptes » : bloqués dans Forgejo
   [[ -v HIBOU_AD_MDP ]] || HIBOU_AD_MDP=""      # mot de passe du compte de liaison à l’annuaire (« hibou annuaire »)
+  [[ -v HIBOU_SMTP_MDP ]] || HIBOU_SMTP_MDP=""  # mot de passe du relais de courriel, s’il en demande un (« hibou courriel »)
   [[ -v HIBOU_PBS_SECRET ]] || HIBOU_PBS_SECRET=""   # jeton du Proxmox Backup Server hors cluster (« hibou hors-cluster »)
   [[ -v HIBOU_PBS_CLE ]] || HIBOU_PBS_CLE=""         # clé de chiffrement des sauvegardes hors cluster (base64)
   [[ -v HIBOU_NUIT_SECRETS ]] || HIBOU_NUIT_SECRETS=()   # Hibou · Infra : « équipement|secret » (communauté SNMP, jeton d’API)
@@ -934,7 +935,7 @@ chiffrer_secrets() {  # dossier phrase
   [[ -v HIBOU_NUIT_PVE_SAUVEGARDE ]] || HIBOU_NUIT_PVE_SAUVEGARDE=""   # jeton Proxmox « sauvegarde » (palier 2, relancer-sauvegarde)
   # declare -g : les variables restent globales quand « secrets » les relit dans une fonction.
   declare -p HIBOU_ADMIN_NOM HIBOU_ADMIN_MAIL HIBOU_ADMIN_MDP HIBOU_VM_MDP HIBOU_UTILISATEURS HIBOU_RETIRES \
-             HIBOU_SSH_VM_B64 HIBOU_SSH_VM_PUB HIBOU_SSH_AGENT_B64 HIBOU_CLE_WEBUI HIBOU_CLE_OPENCODE HIBOU_CLE_RELECTEUR HIBOU_AD_MDP \
+             HIBOU_SSH_VM_B64 HIBOU_SSH_VM_PUB HIBOU_SSH_AGENT_B64 HIBOU_CLE_WEBUI HIBOU_CLE_OPENCODE HIBOU_CLE_RELECTEUR HIBOU_AD_MDP HIBOU_SMTP_MDP \
              HIBOU_PBS_SECRET HIBOU_PBS_CLE HIBOU_NUIT_SECRETS HIBOU_NUIT_PVE_JETON HIBOU_NUIT_PVE_SAUVEGARDE \
     | sed -E 's/^declare -- /declare -g /; s/^declare -a /declare -ga /' \
     | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -out "$1/secrets.chiffre" -pass fd:3 3<<<"$2"
@@ -5063,6 +5064,59 @@ EOF
   fait "Serveur $role démarré : $NB_LLM carte(s) pour le LLM${UUID_RAG:+, 1 pour la recherche documentaire}, modèle principal $PRINCIPAL. API via https://llm-$role.$DOMAINE"
 }
 
+# ─── Courriel (1.0.0, #35) : relais SMTP de l’entreprise ─────────────────────
+courriel_actif() { [[ -n "${HIBOU_SMTP_SERVEUR:-}" && -n "${HIBOU_SMTP_DE:-}" ]]; }
+hote_courriel() {  # compose : nom du relais quand il n’est pas dans le DNS de forge (son certificat porte ce nom)
+  if courriel_actif && [[ -n "${HIBOU_SMTP_IP:-}" ]]; then printf '    extra_hosts: ["%s:%s"]\n' "$HIBOU_SMTP_SERVEUR" "$HIBOU_SMTP_IP"; fi
+}
+courriel_json() {  # → réglages pour amorces/courriel/courriel.py (contient le secret : jamais affiché)
+  # Le secret passe par l’environnement de jq, jamais par ses arguments (visibles avec ps).
+  MDP_SMTP="${HIBOU_SMTP_MDP:-}" CA_SMTP="$(base64 -d <<< "${HIBOU_SMTP_CA:-}")" jq -nc --arg s "$HIBOU_SMTP_SERVEUR" --arg i "${HIBOU_SMTP_IP:-}" --arg p "${HIBOU_SMTP_PORT:-25}" \
+    --arg t "${HIBOU_SMTP_TLS:-starttls}" --arg u "${HIBOU_SMTP_UTILISATEUR:-}" --arg d "$HIBOU_SMTP_DE" \
+    '{serveur: $s, ip: $i, port: ($p | tonumber), tls: $t, utilisateur: $u, mdp: env.MDP_SMTP, de: $d, ca: env.CA_SMTP}'
+}
+courriel_fichiers() {  # forge : secret et autorité lus par Alertmanager (compte 65534 de son image), réglages des services de l’hôte
+  local d=/srv/supervision/courriel
+  install -d -m 700 -o 65534 -g 65534 "$d"
+  if ! courriel_actif; then rm -f "$d/mdp" "$d/ca.pem" /srv/hibou/courriel.json; return 0; fi
+  ( umask 077; printf '%s' "${HIBOU_SMTP_MDP:-}" > "$d/mdp"; base64 -d <<< "${HIBOU_SMTP_CA:-}" > "$d/ca.pem"; courriel_json > /srv/hibou/courriel.json )
+  chown 65534:65534 "$d/mdp" "$d/ca.pem"
+}
+# Alertes vers ntfy et, si un relais est réglé, vers les mêmes administrateurs par courriel. Fonction pure (config.env), testée par l’autotest.
+config_alertmanager() {  # message (modèle ntfy) → alertmanager.yml
+  local tls="" auth=""
+  cat <<EOF
+route: { receiver: alertes, group_wait: 30s, group_interval: 5m, repeat_interval: 4h }
+receivers:
+  - name: alertes
+    webhook_configs:
+      - url: "http://ntfy/hibou?tpl=yes&t=Hibou%20%C2%B7%20%7B%7B.status%7D%7D&m=$(jq -rn --arg m "$1" '$m|@uri')"
+        send_resolved: true
+EOF
+  courriel_actif && [[ -n "${HIBOU_SMTP_A:-}" ]] || return 0
+  [[ -z "${HIBOU_SMTP_CA:-}" ]] || tls=", ca_file: /etc/alertmanager/courriel/ca.pem"
+  [[ -z "${HIBOU_SMTP_UTILISATEUR:-}" ]] || auth="
+        auth_username: $(jq -nc --arg v "$HIBOU_SMTP_UTILISATEUR" '$v')
+        auth_password_file: /etc/alertmanager/courriel/mdp"
+  # Texte seul : le modèle HTML d’Alertmanager est en anglais, à sa marque, et renvoie vers une adresse interne au conteneur.
+  cat <<EOF
+    email_configs:
+      - to: $(jq -nc --arg v "$HIBOU_SMTP_A" '$v')
+        from: $(jq -nc --arg v "$HIBOU_SMTP_DE" '$v')
+        smarthost: "$HIBOU_SMTP_SERVEUR:${HIBOU_SMTP_PORT:-25}"
+        hello: "forge.$DOMAINE"
+        require_tls: $([[ "${HIBOU_SMTP_TLS:-starttls}" == aucun ]] && echo false || echo true)
+        tls_config: { server_name: "$HIBOU_SMTP_SERVEUR"$tls }$auth
+        send_resolved: true
+        headers: { Subject: 'Hibou · {{ if eq .Status "firing" }}alerte{{ else }}retour à la normale{{ end }} : {{ with .CommonLabels.alertname }}{{ . }}{{ else }}{{ .Alerts | len }} alertes{{ end }}' }
+        html: ""
+        text: |
+          {{ range .Alerts }}{{ if eq .Status "resolved" }}Rétabli : {{ end }}{{ .Annotations.resume }}
+          $(composant documentation && printf '{{ if eq .Status "firing" }}Procédure : https://docs.%s/alertes/{{ .Labels.alertname }}/\n          {{ end }}' "$DOMAINE"){{ end }}
+          Envoyé par Hibou. Tableaux : https://supervision.$DOMAINE/
+EOF
+}
+
 supervision() {
   install -d /srv/supervision/prometheus /srv/supervision/grafana/datasources /srv/supervision/grafana/dashboards /srv/supervision/metriques
   # Paquet système + autorité Hibou : supervision() est rejouée à chaque mise à jour ; une simple copie du paquet
@@ -5087,6 +5141,7 @@ $(for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; echo "      - { targets: [\"${!
     scrape_interval: 15s
     static_configs:
 $(for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; echo "      - { targets: [\"${!ip}:8080\"], labels: { serveur: $r } }"; done)
+$(composant alertes && printf '  - job_name: alertes\n    static_configs: [{ targets: ["alertmanager:9093"] }]')
   - job_name: smart
     static_configs: [{ targets: [$(for ip in $(printf '%s\n' $HIBOU_IP_PVE_DOC $HIBOU_IP_PVE_DEV $HIBOU_IP_CLUSTER | sort -u); do printf '"%s:9633",' "$ip"; done | sed 's/,$//')] }]
 EOF
@@ -5094,6 +5149,10 @@ EOF
 groups:
   - name: hibou
     rules:
+      # 1.0.0 (#35) : ntfy ou le relais de courriel refuse les alertes ; l’autre voie, si elle marche, le dit.
+      - alert: AlertesNonTransmises
+        expr: sum by (integration) (increase(alertmanager_notifications_failed_total[30m])) > 0
+        annotations: { resume: "Des alertes ne partent plus par {{ if eq $labels.integration \"email\" }}courriel (relais SMTP){{ else }}ntfy{{ end }}. Sur forge : sudo docker logs --since 1h hibou-forge-alertmanager-1." }
       - alert: MachineInjoignable
         expr: up == 0
         for: 2m
@@ -5157,14 +5216,8 @@ EOF
   composant documentation && m_alerte='{{range .alerts}}{{.annotations.resume}}
 {{if eq .status "firing"}}Procédure : https://docs.'"$DOMAINE"'/alertes/{{.labels.alertname}}/
 {{end}}{{end}}'
-  cat > /srv/supervision/alertmanager.yml <<EOF
-route: { receiver: ntfy, group_wait: 30s, group_interval: 5m, repeat_interval: 4h }
-receivers:
-  - name: ntfy
-    webhook_configs:
-      - url: "http://ntfy/hibou?tpl=yes&t=Hibou%20%C2%B7%20%7B%7B.status%7D%7D&m=$(jq -rn --arg m "$m_alerte" '$m|@uri')"
-        send_resolved: true
-EOF
+  courriel_fichiers
+  config_alertmanager "$m_alerte" > /srv/supervision/alertmanager.yml
   cat > /srv/supervision/grafana/datasources/prometheus.yaml <<'EOF'
 apiVersion: 1
 datasources:
@@ -6031,7 +6084,8 @@ $(services_opencode)
   alertmanager:
     image: ${IMAGES[alertmanager]}
     restart: unless-stopped
-    volumes: ["/srv/supervision/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro"]
+    volumes: ["/srv/supervision/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro", "/srv/supervision/courriel:/etc/alertmanager/courriel:ro"]
+$(hote_courriel)
   grafana:
     image: hibou/grafana:actuel   # image d’origine aux couleurs de Hibou (image_charte)
     restart: unless-stopped
@@ -7465,7 +7519,7 @@ R
 # Commandes d’administration lancées sur un hôte : versées au journal d’audit de forge (au mieux, sans attendre).
 audit_commande() {
   case "${1:-}" in
-    installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
+    installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|courriel|revenir|revenir-modeles|restaurer|haute-disponibilite|\
     hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|nuit|admin-web|composants|\
     partage|miroir|maintenance|certificats) ;;
     *) return 0 ;;
@@ -12919,8 +12973,27 @@ PY
     [[ "$c" == $'user = "svc@ad.x.lan:a\\"b\\\\c"\ncacert = "/ca.pem"\nresolve = "dc1.ad.x.lan:636:10.0.0.4"' \
        && "$u" == "ldaps://dc1.ad.x.lan:636/DC%3Dad%2CDC%3Dx?cn?sub?%28cn%3DHibou%20Doc%29" && "$(hote_annuaire)" == *'extra_hosts: ["dc1.ad.x.lan:10.0.0.4"]' ]] \
     && HIBOU_AD_SERVEUR="" && [[ -z "$(hote_annuaire)" ]] ) || erreur "Annuaire : configuration curl, URL ou nom du serveur incorrects."
+  # Courriel (1.0.0, #35) : bloc d’Alertmanager selon le relais, secret jamais dans le fichier, noms passés tels quels.
+  ( HIBOU_SMTP_SERVEUR="" DOMAINE=x.lan; [[ "$(config_alertmanager m)" != *email_configs* && -z "$(hote_courriel)" ]] || exit 1
+    HIBOU_SMTP_SERVEUR=smtp.x.lan HIBOU_SMTP_IP=10.0.0.5 HIBOU_SMTP_PORT=587 HIBOU_SMTP_TLS=starttls HIBOU_SMTP_UTILISATEUR='dom\svc"x' HIBOU_SMTP_MDP='s"e\c' \
+      HIBOU_SMTP_DE=hibou@x.lan HIBOU_SMTP_A="a@x.lan, b@x.lan" HIBOU_SMTP_CA=$(printf 'PEM' | base64)
+    c=$(config_alertmanager m)
+    [[ "$c" == *'smarthost: "smtp.x.lan:587"'*'require_tls: true'*'ca_file:'*'auth_username: "dom\\svc\"x"'*'auth_password_file:'* && "$c" != *'s"e'* && "$c" == *'http://ntfy/hibou'* \
+       && "$(courriel_json | jq -r '.mdp + " " + .ca + " " + (.port | tostring)')" == 's"e\c PEM 587' && "$(hote_courriel)" == *'"smtp.x.lan:10.0.0.5"'* ]] || exit 1
+    HIBOU_SMTP_TLS=aucun HIBOU_SMTP_UTILISATEUR="" HIBOU_SMTP_CA=""; c=$(config_alertmanager m)
+    [[ "$c" == *'require_tls: false'* && "$c" != *auth_* && "$c" != *ca_file* ]] ) || erreur "Courriel : configuration d’Alertmanager ou réglages incorrects."
+  python3 -I - "$ICI_HIBOU/amorces/courriel" <<'PY' || erreur "Courriel : message mal construit, ou mot de passe envoyé sans TLS."
+import sys
+sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
+import courriel
+m = courriel.message("hibou@x.lan", ["a@x.lan"], "Titre\nBcc: pirate@x.lan", "Été")
+assert m["Bcc"] is None and m["Subject"] == "Titre Bcc: pirate@x.lan" and "Été" in m.get_content()
+try: courriel.envoyer({"serveur": "x", "utilisateur": "u", "mdp": "p", "tls": "aucun", "de": "h@x.lan"}, ["a@x.lan"], "s", "t")
+except ValueError: pass
+else: raise SystemExit(1)
+PY
   # Menu : actions selon la machine ; mettre-a-jour tout : récapitulatif ; résumé de la semaine : mise en forme.
-  [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,$([[ -f /etc/pve/corosync.conf ]] && echo haute-disponibilite,)diagnostic,essai,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
+  [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,$(composant alertes && echo courriel,)$([[ -f /etc/pve/corosync.conf ]] && echo haute-disponibilite,)diagnostic,essai,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
     || erreur "Menu : actions proposées sur l’hôte de forge et doc incorrectes."
   [[ "$(actions_menu proxmox "dev" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour dev,comptes,diagnostic,renouveler-secrets,revenir-modeles dev,revenir dev,aide,," ]] \
     || erreur "Menu : actions proposées sur un hôte dev seul incorrectes."
@@ -13219,6 +13292,14 @@ diagnostic() {  # bundle
         fin=$(base64 -d <<< "${HIBOU_AD_CA:-}" | openssl x509 -enddate -noout 2>/dev/null | cut -d= -f2)
         [[ -z "$fin" ]] || (( $(date -d "$fin" +%s) - $(date +%s) > 60 * 86400 )) \
           || diag attention "Autorité de l’annuaire : expire le $(date -d "$fin" +%F)" "nouvelle autorité : hibou annuaire"
+      fi
+      if courriel_actif; then   # 1.0.0 : relais joint par le même chemin qu’Alertmanager, et aucun refus depuis une heure
+        case $(ssh_vm "$ip" "timeout 10 bash -c '</dev/tcp/${HIBOU_SMTP_IP:-$HIBOU_SMTP_SERVEUR}/${HIBOU_SMTP_PORT:-25}' 2>/dev/null || echo injoignable
+            sudo docker logs --since 1h hibou-forge-alertmanager-1 2>&1 | grep -q 'integration=email.*err=' && echo refus" 2>/dev/null) in
+          "") diag ok "Relais de courriel $HIBOU_SMTP_SERVEUR joint" "alertes à $HIBOU_SMTP_A" ;;
+          injoignable*) diag echec "Relais de courriel $HIBOU_SMTP_SERVEUR injoignable depuis forge" "les alertes restent dans ntfy ; hibou courriel pour vérifier" ;;
+          *) diag echec "Le relais $HIBOU_SMTP_SERVEUR refuse des alertes" "sudo docker logs --since 1h hibou-forge-alertmanager-1 ; hibou courriel pour vérifier" ;;
+        esac
       fi
       case $(ssh_vm "$ip" "systemctl is-active hibou-securite 2>/dev/null; systemctl is-failed --quiet hibou-securite 2>/dev/null && echo echec") in
         *echec*) diag attention "Chargement de la base sécurité en échec" "journalctl -u hibou-securite" ;;
@@ -13615,6 +13696,80 @@ haute_disponibilite() {  # [bundle] [retirer]
   return 0
 }
 
+autorite_b64() {  # fichier PEM ou DER → certificat PEM en base64 (vide si ce n’en est pas un)
+  { openssl x509 -in "$1" -outform PEM 2>/dev/null || openssl x509 -inform DER -in "$1" -outform PEM 2>/dev/null; } | base64 -w0
+}
+# Sur l’hôte : alertes par courriel (1.0.0, #35), en plus de ntfy, par le relais SMTP de l’entreprise. Un courriel d’essai part
+# de forge avant tout enregistrement ; mot de passe dans secrets.chiffre, le reste dans config.env.
+courriel() {  # [bundle] [retirer] ; mot de passe comme « hibou annuaire », ou HIBOU_SMTP_MDP_FICHIER
+  { set +x; } 2>/dev/null
+  exiger_root
+  local b="$BUNDLE"
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou." "Sur cet hôte : hibou courriel /chemin/du/bundle"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  verrou_bundle "$b"
+  secrets "$b"
+  [[ -v HIBOU_SMTP_MDP ]] || HIBOU_SMTP_MDP=""
+  install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
+  if [[ "${1:-}" == retirer ]]; then
+    HIBOU_SMTP_SERVEUR="" HIBOU_SMTP_IP="" HIBOU_SMTP_PORT="" HIBOU_SMTP_TLS="" HIBOU_SMTP_UTILISATEUR="" HIBOU_SMTP_DE="" HIBOU_SMTP_A="" HIBOU_SMTP_CA="" HIBOU_SMTP_MDP=""
+    fait "Relais de courriel retiré de la configuration ; les alertes restent dans ntfy."
+  else
+    [[ -z "${1:-}" ]] || erreur "Action inconnue : $1." "hibou courriel [dossier] [retirer]"
+    composant alertes || erreur "Le composant « alertes » n’est pas installé." "hibou composants pour l’ajouter."
+    etape "Alertes par courriel (relais SMTP de l’entreprise)"
+    note "Les alertes partent toujours dans ntfy ; elles arrivent en plus par courriel aux administrateurs. Le relais doit
+        accepter les messages de forge ($HIBOU_IP_FORGE)."
+    local ip r m ca un='[^][@ ,;:<>()"\]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+'
+    demander HIBOU_SMTP_SERVEUR "Nom du relais SMTP, tel que dans son certificat" "${HIBOU_SMTP_SERVEUR:-}" '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'
+    demander ip "Son adresse IP, si forge ne trouve pas ce nom dans son DNS (« - » : aucune)" "${HIBOU_SMTP_IP:--}" "^-$|$RE_IP"
+    [[ "$ip" == - ]] && HIBOU_SMTP_IP="" || HIBOU_SMTP_IP=$ip
+    demander HIBOU_SMTP_PORT "Port (25 ou 587 : STARTTLS ; 465 : TLS dès la connexion)" "${HIBOU_SMTP_PORT:-25}" '^[0-9]{1,5}$'
+    choisir r "Chiffrement" "$([[ "${HIBOU_SMTP_TLS:-}" == aucun ]] && echo 2 || echo 1)" "TLS, certificat du relais vérifié (recommandé)" \
+      "Aucun : alertes lisibles sur le réseau, pas de compte possible"
+    HIBOU_SMTP_TLS=$([[ $r == 2 ]] && echo aucun || echo starttls)
+    HIBOU_SMTP_UTILISATEUR=${HIBOU_SMTP_UTILISATEUR:-}
+    if [[ $HIBOU_SMTP_TLS == aucun ]]; then HIBOU_SMTP_UTILISATEUR="" HIBOU_SMTP_MDP="" HIBOU_SMTP_CA=""
+    else
+      demander m "Compte sur le relais (« - » : aucun, forge est reconnu par son adresse)" "${HIBOU_SMTP_UTILISATEUR:--}" '.'
+      [[ "$m" == - ]] && HIBOU_SMTP_UTILISATEUR="" HIBOU_SMTP_MDP="" || HIBOU_SMTP_UTILISATEUR=$m
+      if [[ -n "$HIBOU_SMTP_UTILISATEUR" ]]; then
+        if [[ -n "${HIBOU_SMTP_MDP_FICHIER:-}" ]]; then
+          IFS= read -r HIBOU_SMTP_MDP < "$HIBOU_SMTP_MDP_FICHIER" || [[ -n "$HIBOU_SMTP_MDP" ]] || erreur "Mot de passe absent de $HIBOU_SMTP_MDP_FICHIER."
+        elif [[ -t 0 ]]; then
+          read -rsp "  Mot de passe de $HIBOU_SMTP_UTILISATEUR${HIBOU_SMTP_MDP:+ (Entrée : garder l’actuel)} : " m; echo
+          [[ -z "$m" ]] || HIBOU_SMTP_MDP=$m
+        else IFS= read -r m || true; [[ -z "$m" ]] || HIBOU_SMTP_MDP=$m; fi
+        [[ -n "$HIBOU_SMTP_MDP" ]] || erreur "Mot de passe du compte $HIBOU_SMTP_UTILISATEUR absent." "Au clavier, ou dans un fichier lisible par root seul : HIBOU_SMTP_MDP_FICHIER=/chemin hibou courriel"
+      fi
+      demander ca "Autorité du relais, si elle n’est pas publique (fichier PEM ou DER ; Entrée : garder l’actuelle ; « - » : publique)" "${HIBOU_SMTP_CA_FICHIER:-}" ''
+      if [[ "$ca" == - ]]; then HIBOU_SMTP_CA=""
+      elif [[ -n "$ca" ]]; then
+        [[ -r "$ca" ]] || erreur "Je ne peux pas lire $ca."
+        HIBOU_SMTP_CA=$(autorite_b64 "$ca")
+        [[ -n "$HIBOU_SMTP_CA" ]] || erreur "$ca n’est pas un certificat." "Export de l’autorité racine du relais, en PEM (Base64) ou DER."
+      fi
+    fi
+    demander HIBOU_SMTP_DE "Adresse d’expéditeur" "${HIBOU_SMTP_DE:-hibou@${HIBOU_SMTP_SERVEUR#*.}}" "^$un\$"
+    demander HIBOU_SMTP_A "Administrateurs à prévenir (adresses séparées par des virgules)" "${HIBOU_SMTP_A:-$HIBOU_ADMIN_MAIL}" "^$un( *, *$un)*\$"
+    etape "Courriel d’essai depuis forge ($HIBOU_IP_FORGE)"
+    essai_courriel "$b" || erreur "Le courriel d’essai n’est pas parti : ${ESSAI_COURRIEL//$'\n'/ }." "Vérifie le nom, l’adresse, le port, le compte et l’autorité, et que le relais accepte forge. Rien n’est enregistré."
+    fait "Courriel d’essai accepté par le relais pour $HIBOU_SMTP_A. S’il n’arrive pas, regarde les indésirables puis le journal du relais."
+  fi
+  ecrire_config "$b"
+  chiffrer_secrets "$b" "$PHRASE"
+  maj_empreintes "$b" config.env secrets.chiffre
+  fait "config.env et secrets.chiffre mis à jour. Recopie-les avec SHA256SUMS sur les autres copies de ce bundle."
+  appliquer_role forge "$b"
+}
+essai_courriel() {  # bundle : envoi depuis forge avec les réglages saisis ; le secret passe par l’entrée standard
+  ESSAI_COURRIEL=$(courriel_json | jq -c --arg a "$HIBOU_SMTP_A" '. + {a: ($a | split(",") | map(gsub(" "; ""))), sujet: "Hibou · essai des alertes par courriel",
+      texte: "Si tu lis ce message, les alertes de Hibou peuvent t’arriver par courriel.\n"}' \
+    | ssh_vm "$HIBOU_IP_FORGE" "python3 -I -c \"\$(base64 -d <<< $(base64 -w0 "$1/amorces/courriel/courriel.py"))\"" 2>&1)
+}
 # Sur l’hôte : relier Hibou à l’Active Directory de l’entreprise (0.12.0). Réglages dans config.env (autorité de l’annuaire
 # comprise, publique), mot de passe du compte de liaison dans secrets.chiffre ; liaison essayée depuis forge, puis appliquée.
 annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la phrase sur l’entrée standard, ou HIBOU_AD_MDP_FICHIER
@@ -13668,7 +13823,7 @@ annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la
     demander ca "Certificat de l’autorité de l’annuaire (fichier PEM ou DER ; Entrée : garder l’actuel)" "${HIBOU_AD_CA_FICHIER:-}" ''
     if [[ -n "$ca" ]]; then
       [[ -r "$ca" ]] || erreur "Je ne peux pas lire $ca."
-      HIBOU_AD_CA=$( { openssl x509 -in "$ca" -outform PEM 2>/dev/null || openssl x509 -inform DER -in "$ca" -outform PEM 2>/dev/null; } | base64 -w0)
+      HIBOU_AD_CA=$(autorite_b64 "$ca")
       [[ -n "$HIBOU_AD_CA" ]] || erreur "$ca n’est pas un certificat." "Export de l’autorité racine de l’annuaire, en PEM (Base64) ou DER."
       note "Autorité : $(base64 -d <<< "$HIBOU_AD_CA" | openssl x509 -noout -subject -enddate | tr '\n' ' ')"
     fi
@@ -14230,6 +14385,7 @@ actions_menu() {  # contexte(proxmox|forge|connectee) rôles_locaux
         for r in $locaux; do echo "Mettre à jour $r|mettre-a-jour $r"; done
         echo "Personnes : ajouter, équipes, priorité, nouvelle clé, retirer|comptes"
         [[ " $locaux " == *" forge "* ]] && echo "Annuaire de l’entreprise (Active Directory)|annuaire"
+        [[ " $locaux " == *" forge "* ]] && composant alertes && echo "Alertes par courriel (relais SMTP)|courriel"
         [[ " $locaux " == *" forge "* && -f /etc/pve/corosync.conf ]] && echo "Haute disponibilité de forge (cluster)|haute-disponibilite"
       fi
       echo "Diagnostic de cet hôte|diagnostic"
@@ -14681,6 +14837,7 @@ aide() {
     hibou en-ligne [dossier]             Hôte Proxmox connecté : prépare le bundle dans une VM temporaire et installe, sans disque.
     hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, retirer ; appliqué à forge, doc, dev.
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
+    hibou courriel [dossier] [retirer]   Alertes par courriel aux administrateurs, en plus de ntfy (relais SMTP de l’entreprise).
     hibou restaurer [forge] [dossier]    Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
     hibou haute-disponibilite [dossier] [retirer]  Forge redémarre sur un autre nœud du cluster si le sien tombe.
     hibou partage exporter|publier <bundle>        Cet hôte partage le bundle en NFS (lecture seule) ; publier : nouvelle version, bascule.
@@ -14746,6 +14903,7 @@ case "${1:-menu}" in
   en-ligne)    shift; en_ligne "$@" ;;
   comptes)     shift; comptes "$@" ;;
   annuaire)    shift; annuaire "$@" ;;
+  courriel)    shift; courriel "$@" ;;
   essai)       shift; essai "$@" ;;
   essai-forge) shift; essai_forge "$@" ;;
   bench)       shift; bench "$@" ;;

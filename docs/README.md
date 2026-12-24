@@ -16,6 +16,7 @@ Les pages ci-dessous le détaillent.
 | Page | Pour |
 | --- | --- |
 | [Installation pas à pas](installation.md) | Préparer le bundle, installer forge, doc et dev, réponses du menu, dépannage |
+| [Essai sur Windows](essai-windows.md) | Voir Hibou sur un PC Windows, sans serveur : installer et désinstaller en une commande |
 | [Une seule machine](machine-seule.md) | Ubuntu ou Debian sans Proxmox : installer, sauvegarder, mettre à jour, désinstaller |
 | [Mise en production](mise-en-production.md) | Liste de contrôle avant la production, cluster, sauvegarde et restauration |
 | [Vérifier une version](signature.md) | Contrôler l’empreinte et la signature d’une archive ou d’un tag |

@@ -151,7 +151,7 @@ function Installer {
   $icone = Join-Path $Dossier 'hibou.ico'
   try { Invoke-WebRequest -UseBasicParsing "$Site/hibou.ico" -OutFile $icone } catch { $icone = '' }
   $w = New-Object -ComObject WScript.Shell
-  foreach ($r in @(@('Hibou', 'demarrer', 'Normal'), @('Arreter Hibou', 'arreter', 'Hidden'), @('Desinstaller Hibou', 'desinstaller', 'Normal'))) {
+  foreach ($r in @(@('Hibou', 'demarrer', 'Normal'), @("Arr$([char]0xEA)ter Hibou", 'arreter', 'Hidden'), @("D$([char]0xE9)sinstaller Hibou", 'desinstaller', 'Normal'))) {
     $l = $w.CreateShortcut((Join-Path $Menu "$($r[0]).lnk")); $l.TargetPath = 'powershell.exe'
     $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle $($r[2]) -Command `"`$env:HIBOU_ACTION='$($r[1])'; iex (Get-Content -Raw '$($Script -replace "'", "''")')`""
     if ($icone) { $l.IconLocation = $icone }; $l.Save()

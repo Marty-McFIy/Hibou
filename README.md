@@ -102,6 +102,8 @@ curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash
 **Sans Proxmox**, sur une machine Ubuntu 26.04 ou Debian 13 avec une carte NVIDIA : la même commande, avec `sudo bash`.
 Détail, sauvegarde et désinstallation : [Hibou sur une seule machine](docs/machine-seule.md).
 
+Pour un simple essai sur un PC Windows : [Essayer Hibou sur Windows](docs/essai-windows.md).
+
 **Ou à la main :**
 
 **1. Télécharger.** La [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) : l’archive `hibou-<version>.tar.gz`

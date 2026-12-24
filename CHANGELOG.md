@@ -13,6 +13,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   installe tout, choisit le modèle d’après la mémoire libre de la carte et n’ouvre rien au réseau. `hibou seul` contrôle, arrête,
   sauvegarde, restaure, met à jour, revient en arrière et désinstalle en ne retirant que ce que Hibou a ajouté.
   Détail : [Hibou sur une seule machine](docs/machine-seule.md).
+- **Installation sans le composant « État des services »** : elle s’arrêtait sans message avant la fin, Proxmox compris (N261).
 
 ## 0.25.0 — à paraître
 - **Versions des images figées** : Open WebUI (v0.13.5) et llama-swap (v282, llama.cpp b13235) suivaient une étiquette mouvante (`main`, `cuda`) : étiquette de version et empreinte du registre, contrôlées par la CI, même quand on actualise ; un bundle préparé plus tard, ou l’installation en ligne, reçoit les mêmes (N158).

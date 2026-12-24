@@ -11449,7 +11449,7 @@ EOF
   fichiers_comptes
   minuterie resume hibou-semaine resume_hebdo
   demarrer /srv/forgejo
-  local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma)
+  local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma; true)
   # shellcheck disable=SC2086
   [[ -z "$recreer" ]] || (cd /srv/forgejo && docker compose up -d --force-recreate $recreer >/dev/null 2>&1) || true
   fait "Connexion unique par Forgejo$(composant chat && echo " : Open WebUI")$(deploie dev && echo ", OpenCode")$(composant supervision && echo ", Grafana")."
@@ -12292,6 +12292,8 @@ PY
     ( exiger_root() { :; }; verrou_bundle() { :; }; secrets() { :; }; ecrire_config() { :; }; maj_empreintes() { :; }; installer() { :; }; fait() { :; }
       BUNDLE=$(mktemp -d); echo 'HIBOU_DOMAINE=x.lan' > "$BUNDLE/config.env"; trap 'rm -rf "$BUNDLE"' EXIT
       composants_cmd "$COMPOSANTS" && ! ( composants_cmd chat,inconnu ) >/dev/null 2>&1 ) || erreur "hibou composants : liste valide refusée, ou composant inconnu accepté."
+    # N261 : « x=$(…; composant y && echo z) » arrête l’installation (set -e) quand y n’est pas choisi.
+    ! grep -nE '[a-z_]+=\$\((.*; )?composant [a-z]+ && echo [^;|)]*\)[[:space:]]*$' "$0" || erreur "Composants : affectation qui échoue sans le composant."
     [[ " $(absents services) " == *" open-webui "* && " $(absents services) " != *" alertmanager "* ]] || erreur "Composants : services absents mal calculés."
     local t; t=$(mktemp -d)
     printf 'services:\n  forgejo:\n    image: f\n  open-webui:\n    image: o\n    volumes:\n      - a:/b\n  ntfy:\n    image: n\nvolumes: { a: {} }\n' > "$t/c"

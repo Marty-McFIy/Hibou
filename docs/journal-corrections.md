@@ -2787,6 +2787,14 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : garder le composant `etat`.
 - Preuve : installation avec les seuls composants chat, documentation et accueil.
 
+### N262 — « curl: (22) … 403 » affiché à chaque passage, jeton de la recherche refait pour rien
+
+- Constat : une mise à jour ou une reprise affiche « curl: (22) The requested URL returned error: 403 » avant « Recherche dans le code et les tickets ».
+- Cause : le jeton était contrôlé sur `/user`, que ses droits (tickets, dépôts, organisation) ne permettent pas de lire : refus systématique, jeton refait à chaque fois.
+- Correction : contrôle sur `/orgs/hibou`, message de curl tu.
+- Contournement : aucun à faire, la recherche fonctionne.
+- Preuve : avec le même jeton, `/user` répond 403 et `/orgs/hibou` 200.
+
 ### N304 — Grafana restait dans ses couleurs, sans Brume
 
 - Constat : seuls les tableaux suivaient la charte ; l’interface, la connexion et les menus restaient ceux de Grafana, en anglais, toujours sombres.

@@ -1,14 +1,23 @@
 """
 title: Rechercher dans le code et les tickets (outil de Hibou)
 author: Hibou
-version: 0.1.0
+version: 0.2.0
 description: Cherche des mots dans le code des dépôts de l'organisation (branche principale) et dans les tickets de Forgejo, avec des liens directs.
 """
 # Le travail est fait par le service hibou-recherche sur forge (git grep sur les dépôts en lecture seule, tickets par l'API) :
 # l'outil ne fait que l'appeler et mettre le résultat en forme.
-import json, urllib.parse, urllib.request
+import asyncio, functools, json, urllib.parse, urllib.request
 
 from pydantic import BaseModel, Field
+
+
+def en_fil(f):
+    """Open WebUI 0.14 n’accepte que des méthodes asynchrones. Le travail (appels réseau bloquants) part dans un fil : sinon tout le
+    chat attendrait la réponse."""
+    @functools.wraps(f)
+    async def g(*a, **k):
+        return await asyncio.to_thread(f, *a, **k)
+    return g
 
 
 def mettre_en_forme(r: dict) -> str:
@@ -46,6 +55,7 @@ class Tools:
     def __init__(self):
         self.valves = self.Valves()
 
+    @en_fil
     def rechercher_code_et_tickets(self, termes: str) -> str:
         """
         Cherche dans le code de tous les dépôts de l'organisation (branche principale) et dans les tickets de Forgejo. À utiliser quand la personne demande où se trouve quelque chose dans le code, quel projet fait quoi, si un problème a déjà un ticket, ou pour relier une question à du code ou à un ticket existant.

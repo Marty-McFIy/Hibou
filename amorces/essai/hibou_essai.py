@@ -8,6 +8,10 @@ Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés
 import base64, datetime, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 import socketio
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 DOMAINE, COMPTE, CA, ATTENDUS = sys.argv[1:5]
 SANS_DEV = "--sans-dev" in sys.argv
@@ -29,7 +33,7 @@ FORGE, CHAT, U = f"https://forge.{DOMAINE}", f"https://chat.{DOMAINE}", "http://
 ctx = ssl.create_default_context(cafile=CA)
 jar = http.cookiejar.CookieJar()
 op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), urllib.request.HTTPCookieProcessor(jar))
-TOK = None
+TOK, TOK_T, sio = None, 0, None
 
 
 def resultat(etat, libelle, detail=""):
@@ -47,7 +51,41 @@ def page(u, data=None):
         return e.geturl(), e.read().decode(errors="replace")
 
 
+def cookie(nom):
+    return next((c.value for c in jar if c.name == nom), None)
+
+
+CLE = ec.generate_private_key(ec.SECP256R1())   # clé du « navigateur » : Open WebUI 0.14 y attache la session en HTTPS
+
+
+def renouveler():
+    """Jeton du chat, comme la page (Open WebUI 0.14) : 15 minutes de validité, renouvelé par le cookie et la signature d'un défi.
+    Première fois : c'est ce qui ouvre la session après le retour de Forgejo (sinon elle expire en 2 minutes)."""
+    global TOK, TOK_T
+    corps = {"request_id": str(uuid.uuid4()), **({"socket_id": sio.get_sid()} if sio else {})}
+    def demander():
+        return op.open(urllib.request.Request(f"{CHAT}/api/v1/auths/sessions/refresh/browser", data=json.dumps(corps).encode(), method="POST",
+                       headers={"Content-Type": "application/json", "Origin": CHAT, "Sec-Fetch-Site": "same-origin"}), timeout=60).read()
+    try:
+        demander()
+    except urllib.error.HTTPError as e:
+        if e.code != 428:
+            raise
+        defi = json.loads(e.read())["detail"]
+        a, b = decode_dss_signature(CLE.sign(defi["challenge"].encode(), ec.ECDSA(hashes.SHA256())))
+        b64 = lambda x: base64.b64encode(x).decode()
+        corps["proof"] = {"issued_at": defi["issued_at"], "signature": b64(a.to_bytes(32, "big") + b.to_bytes(32, "big"))}
+        if defi["register"]:
+            corps["proof"]["public_key"] = b64(CLE.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))
+        demander()
+    TOK, TOK_T = cookie("token"), time.time()
+    if sio:   # la connexion en direct suit le nouveau jeton
+        sio.call("session:refresh", corps["request_id"], timeout=30)
+
+
 def api(m, p, corps=None, base=U, auth=None, delai=900):
+    if not auth and time.time() - TOK_T > 600:
+        renouveler()
     h = {"Content-Type": "application/json", "Authorization": auth or f"Bearer {TOK}"}
     r = urllib.request.Request(base + p, method=m, data=json.dumps(corps).encode() if corps is not None else None, headers=h)
     with (op if base.startswith("https") else urllib.request.build_opener()).open(r, timeout=delai) as f:
@@ -69,7 +107,8 @@ if "/login/oauth/grant" in html:
     champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
     champs["granted"] = "true"
     url, html = page(f"{FORGE}/login/oauth/grant", champs)
-TOK = next((c.value for c in jar if c.name == "token"), None)
+if cookie("refresh_token"):
+    renouveler()
 if not TOK:
     resultat("echec", "Connexion au chat par Forgejo", f"arrivé sur {urllib.parse.urlsplit(url).path}")
     sys.exit(1)
@@ -82,11 +121,11 @@ resultat("echec" if manquants else "ok", "Modèles Hibou visibles", ("manquent :
 
 
 # ─── Chat, comme la page web (WebSocket) ───────────────────────────────────
-sio = socketio.Client(ssl_verify=False)
+direct = socketio.Client(ssl_verify=False)
 fins, fichiers, derniere, statuts, debuts = set(), {}, {}, {}, set()
 
 
-@sio.on("events")
+@direct.on("events")
 def evenement(d):
     t = (d.get("data") or {}).get("type"); donnees = d["data"].get("data") or {}
     if t == "chat:completion" and donnees.get("done"):
@@ -99,8 +138,10 @@ def evenement(d):
         statuts.setdefault(d.get("message_id"), []).append(donnees["description"])
 
 
-sio.connect(U, socketio_path="/ws/socket.io", transports=["websocket"], auth={"token": TOK})
-sio.emit("user-join", {"auth": {"token": TOK}})
+# Par le cookie, comme la page : la connexion peut ainsi suivre le jeton quand il est renouvelé.
+direct.connect(U, socketio_path="/ws/socket.io", transports=["websocket"], headers={"Cookie": f"token={TOK}", "Sec-Fetch-Site": "same-origin"})
+direct.emit("user-join", {})
+sio = direct
 time.sleep(1)
 
 

@@ -70,7 +70,7 @@ TRIVY="0.77.0"                     # 0.17.0 : failles et mauvaises configuration
 # Images : le tag sert au téléchargement, l’empreinte (digest) est figée dans MANIFEST.md.
 declare -A IMAGES=(
   [llama-swap]="ghcr.io/mostlygeek/llama-swap:v282-cuda-b13235"   # llama-swap v282, llama.cpp b13235
-  [open-webui]="ghcr.io/open-webui/open-webui:v0.13.5"
+  [open-webui]="ghcr.io/open-webui/open-webui:v0.14.3"
   [forgejo]="codeberg.org/forgejo/forgejo:17"
   [caddy]="docker.io/library/caddy:2"
   [oauth2-proxy]="quay.io/oauth2-proxy/oauth2-proxy:v7.15.6"
@@ -87,7 +87,7 @@ declare -A IMAGES=(
 # quand on actualise. Pour changer : essayer la nouvelle étiquette de version, puis relever son empreinte au registre
 # (skopeo inspect --format '{{.Digest}}' docker://<image:étiquette>). La CI vérifie que chacune existe encore.
 declare -A EMPREINTES=(
-  [open-webui]="ghcr.io/open-webui/open-webui@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22"   # v0.13.5
+  [open-webui]="ghcr.io/open-webui/open-webui@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076"   # v0.14.3
   [llama-swap]="ghcr.io/mostlygeek/llama-swap@sha256:7ef735eed0d7d1a6a19676bdf3ca304a90532d1bcfeb3ddc3520ee622f978a67"   # v282-cuda-b13235
 )
 LOCALES="opencode docs-builder priorite comfyui miroir relecteur"   # images construites sur la machine connectée
@@ -583,10 +583,8 @@ def main():
         os.environ["WEBUI_SECRET_KEY"] = open(cle).read().strip() if cle else ""
     os.chdir("/app/backend")
     sys.path.insert(0, "/app/backend")
-    from open_webui import config as cfg
     from open_webui.models.functions import Functions
-    val = lambda x: getattr(x, "value", x)
-    e_url, e_cle, e_mod = val(cfg.RAG_OPENAI_API_BASE_URL), val(cfg.RAG_OPENAI_API_KEY), val(cfg.RAG_EMBEDDING_MODEL)
+    e_url, e_cle, e_mod = (os.environ[f"RAG_{n}"] for n in ("OPENAI_API_BASE_URL", "OPENAI_API_KEY", "EMBEDDING_MODEL"))   # open-webui.env
 
     def vecteurs(textes):
         sortie = []
@@ -2143,21 +2141,13 @@ telecharger() {
     docker tag "$fige" "$ref"
     enregistrer "$nom" "$ref" "$fige"
   done
-  # Export PDF (outil exporter_document) : fpdf2 et ses dépendances, prises par le pip de l’image Open WebUI (même Python).
-  if actualiser owui-py || ! ls "$SORTIE/owui-py"/fpdf2-*.whl "$SORTIE/owui-py"/[Bb]rotli-*.whl "$SORTIE/owui-py"/en_core_web_sm-*.whl "$SORTIE/owui-py"/vtracer-*.whl >/dev/null 2>&1; then
+  # Exports et import de documents (exporter_document, creer_icone, hibou-import) : pris par le pip de l’image Open WebUI (même
+  # Python). Depuis la 0.14, l’image ne contient plus python-docx, python-pptx, openpyxl ni xlsxwriter.
+  if actualiser owui-py || ! ls "$SORTIE/owui-py"/fpdf2-*.whl "$SORTIE/owui-py"/[Bb]rotli-*.whl "$SORTIE/owui-py"/python_docx-*.whl "$SORTIE/owui-py"/python_pptx-*.whl "$SORTIE/owui-py"/openpyxl-*.whl "$SORTIE/owui-py"/vtracer-*.whl >/dev/null 2>&1; then
     rm -rf "$SORTIE/owui-py"; install -d "$SORTIE/owui-py"
     docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$SORTIE/owui-py:/o" --entrypoint pip "${IMAGES[open-webui]}" \
-      download -q --no-cache-dir --no-deps -d /o fpdf2 fonttools defusedxml brotli 'vtracer>=1,<2' >/dev/null   # brotli : polices woff2 de la charte vers TTF ; vtracer : icônes SVG (N12)
-    # Modèle spaCy qu’unstructured télécharge au premier PowerPoint (lecture des .pptx joints) : impossible hors ligne.
-    # Adresse et empreinte lues dans l’image livrée.
-    local spacy url
-    spacy=$(docker run --rm --entrypoint python3 "${IMAGES[open-webui]}" -c \
-      'from unstructured.nlp import tokenize as t; print(t._SPACY_MODEL_URL, t._SPACY_MODEL_SHA256)' 2>/dev/null) \
-      || erreur "Je ne trouve pas le modèle spaCy attendu par Open WebUI." "Vérifie l’image open-webui (module unstructured)."
-    url="${spacy% *}"
-    curl -fsSL --retry 3 -o "$SORTIE/owui-py/$(basename "$url")" "$url" \
-      && (cd "$SORTIE/owui-py" && echo "${spacy#* }  $(basename "$url")" | sha256sum -c --quiet) \
-      || erreur "Modèle spaCy non téléchargé ou empreinte invalide." "Relance : HIBOU_PARTIES=images ./hibou telecharger …"
+      download -q --no-cache-dir --no-deps -d /o fpdf2 fonttools defusedxml brotli 'vtracer>=1,<2' \
+      python-docx python-pptx openpyxl et_xmlfile xlsxwriter >/dev/null   # brotli : polices woff2 de la charte vers TTF ; vtracer : icônes SVG (N12)
     verrou_ecrire owui-py "$(cd "$SORTIE/owui-py" && ls *.whl | sed 's/-py.*//;s/-cp.*//' | tr '\n' ',' | sed 's/,$//')"
   fi
   note "opencode (construite localement)"
@@ -5565,22 +5555,17 @@ installer_forge() {
   if ! saute config; then
   etape "Forgejo, registre, applications"
   install -d /srv/forgejo/data/gitea /srv/forgejo/runner /srv/forgejo/runner-ci /srv/docs-site /srv/hibou /srv/workspace /srv/opencode
-  # Modules Python livrés pour Open WebUI (export PDF), décompressés et montés en lecture seule. Le dossier monté est
+  # Modules Python livrés pour Open WebUI (exports, import), décompressés et montés en lecture seule. Le dossier monté est
   # synchronisé, jamais recréé : un conteneur qui n’est pas redémarré garderait sinon l’ancien dossier, supprimé, donc vide.
   # Montée dans le relecteur : présente même sans base sécurité (sinon Docker créerait un dossier à sa place).
   [[ -f /srv/hibou/securite.env ]] || install -m 600 /dev/null /srv/hibou/securite.env
-  # Le modèle spaCy (lecture des PowerPoint) va à part : importable par un .pth placé après site-packages, il ne peut
-  # masquer aucun module d’Open WebUI.
-  local roue owui_py owui_spacy; owui_py=$(mktemp -d); owui_spacy=$(mktemp -d)
-  for roue in "$b"/owui-py/*.whl; do
-    [[ -f "$roue" ]] || continue
-    case "$(basename "$roue")" in en_core_web_*) python3 -m zipfile -e "$roue" "$owui_spacy" ;; *) python3 -m zipfile -e "$roue" "$owui_py" ;; esac
-  done
-  install -d /srv/hibou/owui-py /srv/hibou/owui-spacy
-  rsync -a --delete "$owui_py/" /srv/hibou/owui-py/; rsync -a --delete "$owui_spacy/" /srv/hibou/owui-spacy/; rm -rf "$owui_py" "$owui_spacy"
-  printf '/app/hibou-spacy\n' > /srv/hibou/hibou-spacy.pth
-  chmod -R a+rX /srv/hibou/owui-spacy; chmod 644 /srv/hibou/hibou-spacy.pth
-  [[ -d /srv/hibou/owui-py/fpdf ]] || note "fpdf2 absent du bundle : l’export PDF sera indisponible (Word, PowerPoint et Excel restent possibles)."
+  # Importables partout dans le conteneur par un .pth lu après site-packages : ils ne masquent aucun module d’Open WebUI.
+  local roue owui_py; owui_py=$(mktemp -d)
+  for roue in "$b"/owui-py/*.whl; do [[ ! -f "$roue" ]] || python3 -m zipfile -e "$roue" "$owui_py"; done
+  install -d /srv/hibou/owui-py
+  rsync -a --delete "$owui_py/" /srv/hibou/owui-py/; rm -rf "$owui_py"
+  printf '/app/hibou-py\n' > /srv/hibou/hibou-py.pth; chmod 644 /srv/hibou/hibou-py.pth
+  [[ -d /srv/hibou/owui-py/fpdf && -d /srv/hibou/owui-py/docx ]] || note "Modules d’export absents du bundle : les exports du chat (PDF, Word, PowerPoint, Excel) seront indisponibles."
   if [[ ! -s /srv/forgejo/secrets.env ]]; then
     local s; umask 077
     for s in SECRET_KEY INTERNAL_TOKEN; do
@@ -5993,12 +5978,11 @@ $(hote_annuaire)
     volumes:
       - open-webui:/app/backend/data
       - /srv/hibou/owui-py:/app/hibou-py:ro
-      - /srv/hibou/owui-spacy:/app/hibou-spacy:ro
       - /srv/hibou/modeles:/app/hibou-modeles:ro   # modèles Word et PowerPoint des exports (0.11.0)
-      # shortcut: site-packages de l’image Open WebUI 0.13 (Python 3.12). À revérifier à chaque version d’Open WebUI.
-      - /srv/hibou/hibou-spacy.pth:/usr/local/lib/python3.12/site-packages/hibou-spacy.pth:ro
+      # shortcut: site-packages de l’image Open WebUI 0.14 (Python 3.12). À revérifier à chaque version d’Open WebUI.
+      - /srv/hibou/hibou-py.pth:/usr/local/lib/python3.12/site-packages/hibou-py.pth:ro
       - /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro
-      - /srv/hibou/charte/open-webui/custom.css:/app/build/static/custom.css:ro   # Open WebUI 0.13 sert /static/custom.css depuis build/static
+      - /srv/hibou/charte/open-webui/custom.css:/app/build/static/custom.css:ro   # Open WebUI sert /static/custom.css depuis build/static
       - /srv/hibou/charte/open-webui/hibou:/app/backend/open_webui/static/hibou:ro
       # shortcut: Open WebUI recopie ses icônes depuis /app/build/static au démarrage ; on remplace la source. À revérifier à chaque version.
       - /srv/hibou/charte/open-webui/static/favicon.png:/app/build/static/favicon.png:ro
@@ -6139,6 +6123,7 @@ EOF
     done
     demarrer /srv/forgejo
     redemarrer_montages_changes /srv/forgejo "$montages_avant"
+    rm -rf /srv/hibou/owui-spacy /srv/hibou/hibou-spacy.pth   # plus montés depuis Open WebUI 0.14
     certificats_caddy; service_certificats
     # Open WebUI démarré avant la correction ci-dessus : il peut encore voir l’ancien dossier des modules, vide.
     if composant chat && [[ -d /srv/hibou/owui-py/fpdf ]] && ! docker exec hibou-forge-open-webui-1 test -d /app/hibou-py/fpdf 2>/dev/null; then
@@ -6306,12 +6291,11 @@ EOF
 }
 
 tutoiement_owui() {  # $1 bundle. N20 : textes français d’Open WebUI au tutoiement (morceau fr-FR réécrit, monté à sa place)
-  local t="$1/amorces/open-webui/tutoiement-fr.json" tr="$1/amorces/open-webui/traduction-fr.json" d=/srv/hibou/owui-fr r
+  local t="$1/amorces/open-webui/tutoiement-fr.json" d=/srv/hibou/owui-fr r
   install -d "$d"; rm -f "$d/chemin"
   [[ -f "$t" ]] || return 0
-  [[ -f "$tr" ]] || tr=/dev/null
-  # shortcut: dépend de l’organisation du build d’Open WebUI 0.13 (chargeur des langues, littéraux JS). Texte inconnu : laissé tel quel.
-  r=$(docker run --rm -i --network none --entrypoint python3 -v "$t:/t.json:ro" -v "$tr:/tr.json:ro" -v "$d:/o" "${IMAGES[open-webui]}" - <<'PY'
+  # shortcut: dépend de l’organisation du build d’Open WebUI 0.14 (chargeur des langues, littéraux JS). Texte inconnu : laissé tel quel.
+  r=$(docker run --rm -i --network none --entrypoint python3 -v "$t:/t.json:ro" -v "$d:/o" "${IMAGES[open-webui]}" - <<'PY'
 import glob, json, re
 racine = "/app/build/_app/immutable/chunks/"
 nom = None
@@ -6324,14 +6308,9 @@ s = open(racine + nom, encoding="utf-8").read()
 n = 0
 for a, b in json.load(open("/t.json", encoding="utf-8")).items():
     for f, g in ((json.dumps(a, ensure_ascii=False), json.dumps(b, ensure_ascii=False)),
-                 ("'" + a.replace("\\", "\\\\").replace("'", "\\'") + "'", "'" + b.replace("\\", "\\\\").replace("'", "\\'") + "'")):
+                 ("'" + a.replace("\\", "\\\\").replace("'", "\\'") + "'", "'" + b.replace("\\", "\\\\").replace("'", "\\'") + "'"),
+                 ("`" + a + "`", "`" + b + "`")):   # texte sur plusieurs lignes
         if f in s: s = s.replace(f, g); n += 1; break
-# N124 : textes laissés vides dans la langue fr-FR (l'interface affichait l'anglais, « Searched knowledge ») : traduits.
-try: manquants = json.load(open("/tr.json", encoding="utf-8"))
-except ValueError: manquants = {}
-for a, b in manquants.items():
-    f = json.dumps(a, ensure_ascii=False) + ':""'
-    if f in s: s = s.replace(f, json.dumps(a, ensure_ascii=False) + ":" + json.dumps(b, ensure_ascii=False)); n += 1
 open("/o/" + nom, "w", encoding="utf-8").write(s)
 open("/o/chemin", "w").write(nom)
 print(n)
@@ -6345,7 +6324,7 @@ PY
 saisie_brute_owui() {  # B123 : champ de saisie du chat sans typographie automatique (« -- » devenait « — », « -> » « → », guillemets courbes)
   local d=/srv/hibou/owui-saisie r
   install -d "$d"; rm -f "$d/chemin"
-  # shortcut: dépend du build d’Open WebUI 0.13 (extension TipTap « typography » dans un morceau JS). Introuvable : note, saisie d’origine.
+  # shortcut: dépend du build d’Open WebUI 0.14 (extension TipTap « typography » dans un morceau JS). Introuvable : note, saisie d’origine.
   r=$(docker run --rm -i --network none --entrypoint python3 -v "$d:/o" "${IMAGES[open-webui]}" - <<'PY'
 import glob
 racine = "/app/build/_app/immutable/chunks/"
@@ -7989,6 +7968,8 @@ IMAGE_SIZE=$t"
   umask 077
   install -d -m 700 /srv/hibou/secrets
   printf '%s' "$HIBOU_CLE_WEBUI" > /srv/hibou/secrets/cle-eval
+  # Nouveautés de la 0.14 actives d’office, coupées ici : Artifacts et Canvas ajoutent quatre outils au modèle (≈ 10 000 caractères
+  # de définitions à chaque question), Tether relie un poste au chat (Hibou a déjà /remote).
   # Clé de session dans le volume (sauvegardée, reprise) : par défaut dans la couche du conteneur, refaite à chaque
   # recréation (tout le monde déconnecté). Passage : la clé en cours est recopiée dans le volume, personne n'est déconnecté.
   local v=/var/lib/docker/volumes/hibou-forge_open-webui/_data
@@ -8015,6 +7996,9 @@ ENABLE_SIGNUP=false
 ENABLE_INITIAL_ADMIN_SIGNUP=true
 ENABLE_API_KEY=true
 ENABLE_API_KEYS=true
+ENABLE_ARTIFACTS=false
+ENABLE_CANVAS=false
+ENABLE_TETHER=false
 DEFAULT_MODELS=hibou
 DEFAULT_PROMPT_SUGGESTIONS=$(jq -c . <<'JSON'
 [{"title":["Résumer","un texte"],"content":"Résume le texte suivant en cinq phrases courtes :\n\n"},
@@ -11842,11 +11826,11 @@ amorcer_open_webui() {  # bundle jeton_redac
   # n’a pas donné. La consigne d’origine a produit « Oui, publiez la procédure dans la documentation. » sous une proposition de publication.
   local suites_fr
   suites_fr=$'### Tâche :\nPropose 3 à 5 messages utiles que la personne pourrait envoyer ensuite à l’assistant pour avancer.\n### Règles :\n- Écris en français, du point de vue de la personne, en tutoyant l’assistant (« Exporte-la en Word », « Ajoute une étape de vérification »), jamais en le vouvoyant.\n- Chaque message est une question ou une demande adressée à l’assistant (« Comment… ? », « Ajoute… », « Exporte… »), jamais le récit de ce que la personne fait, voit ou a constaté.\n- Propose des précisions, des compléments ou des questions liées à la conversation ; pas de suggestion générique.\n- Ne propose jamais d’accepter ou de valider à la place de la personne (« Oui, publie-la », « D’accord ») : c’est à elle de décider.\n- Ne répète pas ce qui est déjà fait, n’invente aucun fait.\n- Chaque message fait moins de 200 caractères. Le plus utile en premier : il s’affiche dans le champ de saisie.\n- Réponds uniquement par l’objet JSON, sans texte avant ni après, sans bloc de code.\n### Sortie :\nFormat JSON : { "follow_ups": ["Message 1", "Message 2", "Message 3"] }\n### Conversation :\n<chat_history>\n{{MESSAGES:END:5}}\n</chat_history>'
-  curl -fsS "${h[@]}" "$u/tasks/config" | jq -c --arg m "$principal_doc" --arg t "$titre_fr" --arg s "$suites_fr" \
+  curl -fsS "${h[@]}" "$u/system_model/config" | jq -c --arg m "$principal_doc" --arg t "$titre_fr" --arg s "$suites_fr" \
     '.TITLE_GENERATION_PROMPT_TEMPLATE = $t | .FOLLOW_UP_GENERATION_PROMPT_TEMPLATE = $s
-     | if $m != "" then .TASK_MODEL = $m | .TASK_MODEL_EXTERNAL = $m
-       else .TASK_MODEL = "" | .TASK_MODEL_EXTERNAL = "" | .ENABLE_TAGS_GENERATION = false | .ENABLE_FOLLOW_UP_GENERATION = false end' \
-    | curl -fsS "${h[@]}" "$u/tasks/config/update" -d @- >/dev/null || return 1
+     | if $m != "" then .SYSTEM_MODEL = $m | .SYSTEM_MODEL_EXTERNAL = $m
+       else .SYSTEM_MODEL = "" | .SYSTEM_MODEL_EXTERNAL = "" | .ENABLE_TAGS_GENERATION = false | .ENABLE_FOLLOW_UP_GENERATION = false end' \
+    | curl -fsS "${h[@]}" "$u/system_model/config/update" -d @- >/dev/null || return 1
   # B108 : génération d’images. Open WebUI 0.13 garde ses réglages en base et décrit les moteurs par « connexions » : les variables
   # ENABLE_IMAGE_GENERATION / COMFYUI_BASE_URL ne servaient qu’à une base neuve, une carte ajoutée ensuite restait sans effet.
   # Imposé à chaque passage : connexion « Hibou · Images » (ComfyUI de doc) avec son workflow, ou génération coupée sans carte.
@@ -11909,10 +11893,15 @@ amorcer_open_webui() {  # bundle jeton_redac
   # Renouveler la clé révoque l’ancienne : un chargement de la base sécurité en cours l’utilise encore et échouerait
   # sur tout le reste. On l’arrête d’abord (--init : le chargeur reçoit le signal) ; il est relancé plus bas et reprend où il s’est arrêté.
   systemctl stop hibou-securite 2>/dev/null || true
-  cle_owui=$(curl -fsS "${h[@]}" -X POST "$u/auths/api_key" | jq -r '.api_key // empty')
+  # Open WebUI 0.14 : clé délivrée seulement dans les 5 minutes qui suivent la connexion, et jeton de session limité à 15 minutes :
+  # reconnexion juste avant, puis la clé sert pour la suite.
+  jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' -d "$ident" | jq -r .token) || return 1
+  h=(-H "Authorization: Bearer $jeton" -H 'Content-Type: application/json')
+  cle_owui=$(curl -fsS "${h[@]}" -X POST "$u/auths/api_key" | jq -r '.api_key // empty') || cle_owui=""
   if [[ -n "$cle_owui" ]]; then
     ( umask 077; echo "OWUI_CLE=$cle_owui" > /srv/hibou/owui-cle.env )   # 0.24.0 : rangement du matériel vers sa base du chat
-    avatar_admin "$1/amorces/admin/avatar.png" "$u" "${h[@]}"
+    avatar_admin "$1/amorces/admin/avatar.png" "$u" "${h[@]}"   # avec le jeton : une clé d’API n’ouvre pas les routes /auths
+    h=(-H "Authorization: Bearer $cle_owui" -H 'Content-Type: application/json')
     avatars_hibou
     # Base remplie avec la documentation fusionnée (main de hibou-docs), par l’outil du bundle (toujours le plus récent) :
     # pas avec les documents de départ, qui effaceraient les pages validées depuis l’installation.

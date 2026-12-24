@@ -78,7 +78,6 @@ declare -A IMAGES=(
   [prometheus]="quay.io/prometheus/prometheus:v3.16.0"
   [alertmanager]="quay.io/prometheus/alertmanager:v0.35.1"
   [grafana]="docker.io/grafana/grafana:13.3.2"   # édition libre ; grafana-oss, ancien nom, est en retard (13.0)
-  [uptime-kuma]="docker.io/louislam/uptime-kuma:2"
   [ntfy]="docker.io/binwiederhier/ntfy:v2.38.3"
   [node-exporter]="quay.io/prometheus/node-exporter:v1.13.1"
   [gpu-exporter]="docker.io/utkuozdemir/nvidia_gpu_exporter:1.19.0"   # 2.x : binaire cgo qui exige AVX2 (x86-64-v3), refusé par les processeurs plus anciens
@@ -96,7 +95,7 @@ COMFY_BASE="pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime"   # à vérifier : CU
 declare -A ROLE_IMAGES=(
   [dev]="llama-swap priorite node-exporter gpu-exporter"
   [doc]="llama-swap priorite node-exporter gpu-exporter"
-  [forge]="forgejo caddy forgejo-runner docs-builder open-webui opencode oauth2-proxy relecteur prometheus alertmanager grafana uptime-kuma ntfy node-exporter"
+  [forge]="forgejo caddy forgejo-runner docs-builder open-webui opencode oauth2-proxy relecteur prometheus alertmanager grafana ntfy node-exporter"
 )
 CAPACITE_SUPPORT_GO="${HIBOU_SUPPORT_GO:-512}"
 
@@ -393,15 +392,14 @@ choisir_roles() {  # → HIBOU_ROLES
 
 # Composants de forge (0.11.0) : tous par défaut ; un bundle d’avant n’a pas HIBOU_COMPOSANTS, donc tout.
 # Socle toujours installé : Forgejo, Caddy, oauth2-proxy (connexion unique), DNS et heure ; OpenCode suit le serveur dev.
-COMPOSANTS=chat,documentation,supervision,notifications,etat,ci,relecteur,evaluation,resume,accueil,sauvegarde,partage
+COMPOSANTS=chat,documentation,supervision,notifications,ci,relecteur,evaluation,resume,accueil,sauvegarde,partage
 # Cochés par défaut (et pour un bundle d’avant HIBOU_COMPOSANTS) : tous sauf le partage réseau (0.14.0), à demander.
-COMPOSANTS_DEFAUT=chat,documentation,supervision,notifications,etat,ci,relecteur,evaluation,resume,accueil,sauvegarde
+COMPOSANTS_DEFAUT=chat,documentation,supervision,notifications,ci,relecteur,evaluation,resume,accueil,sauvegarde
 declare -A LIBELLES_COMPOSANTS=(
   [chat]="Chat (Open WebUI)"
   [documentation]="Documentation : dépôt hibou-docs, site docs, base du chat, bouton « Publier »"
   [supervision]="Supervision : Prometheus, Grafana, tableaux des serveurs et des modèles"
   [notifications]="Notifications (ntfy) : alertes des serveurs, PR à relire"
-  [etat]="État des services (Uptime Kuma)"
   [ci]="Tests des dépôts de code à chaque PR (runner CI, dépôt modele-projet)"
   [relecteur]="Relecture des pull requests par le modèle de code"
   [evaluation]="Évaluation hebdomadaire des modèles et garde-fou"
@@ -436,10 +434,10 @@ composant() { [[ ",$(composants_actifs)," == *",$1,"* ]]; }
 # Conteneurs de forge et sites de Caddy propres à chaque composant ; ceux des composants absents sont retirés.
 declare -A SERVICES_COMPOSANTS=(
   [chat]=open-webui [documentation]=runner [supervision]="prometheus grafana node-exporter" [alertes]=alertmanager
-  [notifications]=ntfy [etat]=uptime-kuma [ci]=runner-ci [relecteur]=relecteur)
+  [notifications]=ntfy [ci]=runner-ci [relecteur]=relecteur)
 # shellcheck disable=SC2034
 declare -A SITES_COMPOSANTS=(
-  [chat]=chat [documentation]=docs [supervision]=supervision [notifications]=alertes [etat]=etat [accueil]=accueil)
+  [chat]=chat [documentation]=docs [supervision]=supervision [notifications]=alertes [accueil]=accueil)
 absents() {  # services|sites → noms des composants absents
   local c n="" actifs var="SERVICES_COMPOSANTS"; actifs=",$(composants_actifs),"
   [[ "$1" == sites ]] && var=SITES_COMPOSANTS
@@ -753,7 +751,7 @@ SMB
 }
 noms_dns() {  # noms des sites de forge présents
   local n absents_l; absents_l=" $(absents sites) "
-  for n in accueil forge docs supervision etat alertes chat code; do [[ "$absents_l" == *" $n "* ]] || printf '%s ' "$n"; done
+  for n in accueil forge docs supervision alertes chat code; do [[ "$absents_l" == *" $n "* ]] || printf '%s ' "$n"; done
   # shellcheck disable=SC2046
   printf 'llm-%s ' $(roles_ia)
 }
@@ -5444,7 +5442,7 @@ EOF
        fieldConfig: {defaults: {noValue: "Rien à regarder : tous les contrôles sont passés."}},
        transformations: [{id: "organize", options: {excludeByName: {Time: true, Value: true, __name__: true, instance: true, job: true},
          renameByName: {etat: "État", controle: "Contrôle", type: "Commande", machine: "Machine"}}}]},
-      # Relevé de hibou-services (remplace la page d’état d’Uptime Kuma).
+      # Relevé de hibou-services.
       {id: 92, type: "state-timeline", title: "Services de forge", gridPos: {x: 0, y: 46, w: 24, h: 8},
        datasource: {type: "prometheus", uid: "prometheus"},
        description: "Le chat, la forge, l’agent et la documentation, appelés chaque minute. Arrêté pendant 5 min : l’alerte « ServiceArrete » prévient les administrateurs (si les notifications sont installées).",
@@ -5455,7 +5453,7 @@ EOF
     ]' \
     /srv/supervision/grafana/dashboards/hibou.json | couleurs_charte > /srv/supervision/grafana/dashboards/hibou.json.n &&
     mv /srv/supervision/grafana/dashboards/hibou.json.n /srv/supervision/grafana/dashboards/hibou.json
-  fait "Prometheus, alertes, Grafana, Uptime Kuma et ntfy configurés."
+  fait "Prometheus, alertes, Grafana et ntfy configurés."
 }
 
 # Alerte de service arrêté : sans attendre-forge (minuterie) : une forge arrêtée doit se voir, pas retarder le relevé.
@@ -5489,6 +5487,37 @@ WantedBy=timers.target
 U
   systemctl daemon-reload && systemctl enable --now hibou-services.timer >/dev/null 2>&1
   fait "Alerte si un service s’arrête : $s."
+}
+
+# Uptime Kuma n’est plus installé (N591). Son volume n’est jamais effacé ; un site qui y a saisi des surveillances en reçoit la liste
+# et la commande pour le relancer, une seule fois : à l’écran, dans /root et dans ntfy (une mise à jour programmée n’a pas d’écran).
+uptime_kuma_retire() {
+  local v=${1:-/var/lib/docker/volumes/hibou-forge_uptime-kuma/_data} f=${2:-/root/hibou-uptime-kuma.txt} liste
+  [[ -s "$v/db-config.json" && ! -e "$f" ]] || return 0   # jamais configuré, ou déjà dit
+  liste=$(python3 -I - "$v/kuma.db" <<'PY'
+import os, sqlite3, sys
+if not os.path.exists(sys.argv[1]):
+    print("(base MariaDB : liste à lire dans Uptime Kuma)"); sys.exit()
+c = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+for nom, genre, url, hote, port in c.execute("SELECT name, type, url, hostname, port FROM monitor ORDER BY name"):
+    adresse = f"{hote}{f':{port}' if port else ''}" if hote else url if url not in (None, "", "https://", "http://") else ""
+    print(f"- {nom} ({genre}) {adresse}".rstrip())
+PY
+  ) || liste="(liste illisible : à lire dans Uptime Kuma)"
+  [[ -n "$liste" ]] || return 0
+  ( umask 077; cat > "$f" <<EOF
+Uptime Kuma n’est plus installé avec Hibou. L’alerte « ServiceArrete » surveille le chat, la forge, l’agent et la documentation.
+Les surveillances saisies ici ne tournent plus :
+$liste
+
+Rien n’est effacé : tout reste dans le volume Docker hibou-forge_uptime-kuma. Pour le relancer à part, sur forge :
+  sudo docker run -d --name uptime-kuma --restart unless-stopped -p 127.0.0.1:3001:3001 -v hibou-forge_uptime-kuma:/app/data hibou/uptime-kuma:actuel
+puis, depuis ton poste : ssh -L 3001:127.0.0.1:3001 hibou@<forge>, et http://127.0.0.1:3001
+EOF
+  )
+  note "Uptime Kuma retiré : les surveillances que tu y avais saisies ne tournent plus. Rien n’est effacé ; liste et commande pour le relancer : $f"
+  docker exec hibou-forge-ntfy-1 ntfy publish --quiet --title "Hibou · Uptime Kuma retiré" --priority high http://localhost/hibou \
+    "Les surveillances saisies dans Uptime Kuma ne tournent plus. Rien n’est effacé : liste et commande pour le relancer dans $f, sur forge." >/dev/null 2>&1 || true
 }
 
 sauvegarde_forgejo() {
@@ -5851,25 +5880,6 @@ supervision.$DOMAINE {
 	import hibou
 	reverse_proxy grafana:3000
 }
-etat.$DOMAINE {
-	import hibou
-	route {
-		import sso hibou:owners
-		import outils
-		# Charte : la feuille de l’outil, puis la nôtre. Le nom de la sienne change à chaque version, « index- » reste.
-		@feuille {
-			path_regexp ^/assets/index-[A-Za-z0-9_-]+\.css\$
-			not query origine=1
-		}
-		handle @feuille {
-			header Content-Type text/css
-			respond * "@import url('{path}?origine=1'); @import url('/hibou-charte/uptime-kuma.css');"
-		}
-		reverse_proxy uptime-kuma:3001 {
-			header_up Accept-Encoding gzip   # jamais la copie .br : elle garde les couleurs d’origine
-		}
-	}
-}
 alertes.$DOMAINE {
 	import hibou
 	route {
@@ -6130,11 +6140,6 @@ $(services_opencode)
       - grafana:/var/lib/grafana
       - /srv/supervision/grafana:/etc/grafana/provisioning:ro
       - /srv/supervision/ca.crt:/etc/hibou/ca.crt:ro
-  uptime-kuma:
-    image: hibou/uptime-kuma:actuel   # image d’origine aux couleurs de Hibou (image_charte)
-    restart: unless-stopped
-    environment: { NODE_EXTRA_CA_CERTS: /etc/hibou/ca.crt }
-    volumes: ["uptime-kuma:/app/data", "/srv/supervision/ca.crt:/etc/hibou/ca.crt:ro"]
   ntfy:
     image: ${IMAGES[ntfy]}
     restart: unless-stopped
@@ -6154,7 +6159,7 @@ $(services_opencode)
     extra_hosts: ["host.docker.internal:host-gateway"]   # 0.18.0 (#56) : service hibou-remote de l’hôte
     ports: ["80:80", "443:443"]   # 80 : page d’accueil en HTTP (certificat à télécharger avant de l’installer), le reste redirigé vers HTTPS
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data", "/srv/docs-site:/srv/docs:ro", "/srv/hibou/charte/caddy:/srv/charte:ro", "/srv/hibou/caddy-comptes:/etc/caddy/comptes:ro"]
-volumes: { caddy: {}, prometheus: {}, grafana: {}, uptime-kuma: {}, ntfy: {}, open-webui: {} }
+volumes: { caddy: {}, prometheus: {}, grafana: {}, ntfy: {}, open-webui: {} }
 EOF
   # Composants décochés (0.11.0) : leurs conteneurs et sites retirés ; « up --remove-orphans » arrête ceux qui tournaient,
   # leurs données (volumes, /srv) restent pour un retour en arrière.
@@ -6169,7 +6174,6 @@ EOF
   qualite_reponses
   usage_equipes_installer
   ! composant supervision || image_charte grafana /usr/share/grafana/public
-  ! composant etat || image_charte uptime-kuma /app/dist
   tableau_consommation | couleurs_charte > /srv/supervision/grafana/dashboards/consommation.json
   audit_installer
   conformite_installer "$b"
@@ -6177,6 +6181,7 @@ EOF
   minuterie sauvegarde hibou-sauvegarde-forgejo sauvegarde_forgejo
   paquets_places
   demarrer /srv/forgejo
+  uptime_kuma_retire
   chown -R 1000:1000 /srv/forgejo/data/gitea/public
   service_certificats
   fait "Forgejo démarré : https://forge.$DOMAINE"
@@ -6489,7 +6494,6 @@ HTML
     printf '</ul></section>\n<section><h2 class="t-intertitre">Administration</h2><ul class="hb-liste">\n'
     lien_service "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou · Infra."
     ! composant supervision || lien_service "https://supervision.$DOMAINE/" oeil "Supervision" "Machines, cartes, modèles, évaluations."
-    ! composant etat || lien_service "https://etat.$DOMAINE/" valider "Page d’état" "Disponibilité de chaque service."
     ! composant notifications || lien_service "https://alertes.$DOMAINE/hibou" alerte "Alertes" "Alertes des serveurs."
     printf '</ul></section>\n</div>\n<div class="colonnes">\n'
     deploie dev && cat <<HTML
@@ -6646,7 +6650,7 @@ page_erreur() {  # charte.css (polices, jetons, composants) pour les pages maiso
     cat "$c/components/bundle.css"
   } > /srv/hibou/charte/caddy/charte.css
   cp "$c/opencode/page-web.js" /srv/hibou/charte/caddy/opencode-web.js   # thème de l’agent de code dans le navigateur
-  install -d /srv/hibou/charte/caddy/outils   # feuilles de ntfy et d’Uptime Kuma, avec polices et logos
+  install -d /srv/hibou/charte/caddy/outils   # feuilles de ntfy, avec polices et logos
   cp -r "$c"/outils/* "$c/commun/fonts" "$c"/commun/logos/*.svg "$c/open-webui/static/favicon.png" "$c/open-webui/static/apple-touch-icon.png" /srv/hibou/charte/caddy/outils/
   symbole_charte endormi > /srv/hibou/charte/caddy/symbole-endormi.svg; symbole_charte erreur > /srv/hibou/charte/caddy/symbole-erreur.svg
   rm -f /srv/hibou/charte/caddy/polices.css /srv/hibou/charte/caddy/symbole-sur-nuit.svg   # avant la charte 3
@@ -6703,7 +6707,7 @@ HTML
   chmod -R a+rX /srv/hibou/charte/connexion
 }
 
-# Grafana et Uptime Kuma n’acceptent pas de thème : charte/retouches.py pose le nôtre dans une copie de leur image. Repère
+# Grafana n’accepte pas de thème : charte/retouches.py pose le nôtre dans une copie de son image. Repère
 # introuvable (nouvelle version) : l’image d’origine sert telle quelle, l’outil marche toujours.
 image_charte() {  # image, dossier des pages dans cette image
   local src="${IMAGES[$1]}" cle d c
@@ -11608,9 +11612,7 @@ EOF
   fichiers_comptes
   minuterie resume hibou-semaine resume_hebdo
   demarrer /srv/forgejo
-  local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma; true)
-  # shellcheck disable=SC2086
-  [[ -z "$recreer" ]] || (cd /srv/forgejo && docker compose up -d --force-recreate $recreer >/dev/null 2>&1) || true
+  ! composant supervision || (cd /srv/forgejo && docker compose up -d --force-recreate grafana >/dev/null 2>&1) || true
   fait "Connexion unique par Forgejo$(composant chat && echo " : Open WebUI")$(deploie dev && echo ", OpenCode")$(composant supervision && echo ", Grafana")."
   annuaire_forgejo
   comptes_forgejo_sync
@@ -11623,7 +11625,6 @@ EOF
   etape "Accès"
   fichier_acces
   postes_opencode
-  ! composant etat || note "Uptime Kuma : crée son administrateur sur https://etat.$DOMAINE au premier accès."
   printf '\n'; dire "Forge configurée. Installe maintenant doc et dev depuis leurs hôtes."
 }
 
@@ -13161,6 +13162,18 @@ YML
   ! grep -nE '[^=]comm -[0-9]+ .*(etat_verification|empreintes_norm)' "$0" | grep -v 'LC_ALL=C comm' | grep -v "grep -nE" \
     || erreur "comm sans LC_ALL=C sur des listes triées en ordre C : échec sous une langue en_US ou fr_FR (B153)."
   # N64 : bannière de maintenance posée et retirée sans toucher aux autres bannières (appels à l’API simulés).
+  # Uptime Kuma retiré (N591) : liste donnée une fois, base jamais modifiée ; rien sans configuration ni surveillance.
+  (
+    d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; note() { :; }; docker() { :; }
+    uptime_kuma_retire "$d" "$d/f"; [[ ! -e "$d/f" ]] || exit 1
+    echo '{"type":"sqlite"}' > "$d/db-config.json"
+    python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("CREATE TABLE monitor (name, type, url, hostname, port)"); c.commit()' "$d/kuma.db"
+    uptime_kuma_retire "$d" "$d/f"; [[ ! -e "$d/f" ]] || exit 1
+    python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("INSERT INTO monitor VALUES (?,?,?,?,?)", ("Intranet", "http", "https://intranet.x.lan", None, None)); c.execute("INSERT INTO monitor VALUES (?,?,?,?,?)", ("Impression", "port", "https://", "srv.x.lan", 9100)); c.commit()' "$d/kuma.db"
+    avant=$(sha256sum "$d/kuma.db"); uptime_kuma_retire "$d" "$d/f"
+    grep -qx -- '- Intranet (http) https://intranet.x.lan' "$d/f" && grep -qx -- '- Impression (port) srv.x.lan:9100' "$d/f" \
+      && [[ "$(sha256sum "$d/kuma.db")" == "$avant" && "$(stat -c %a "$d/f")" == 600 ]]
+  ) || erreur "Uptime Kuma retiré : surveillances du site mal annoncées."
   # Alerte de service arrêté (N590) : curl, docker et systemctl simulés ; le chat répond 502, l’instance de bob est arrêtée.
   (
     d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; mkdir "$d/bin"

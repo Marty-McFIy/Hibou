@@ -3098,3 +3098,12 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Test (vrais Prometheus 3.16, Alertmanager 0.35, ntfy 2.38 et Caddy 2, services simulés, délai ramené à 20 s) : chat puis instance arrêtés, alerte
   reçue dans ntfy avec le nom du service, puis levée au retour. Autotest : un chat en 502 et une instance arrêtée. Au banc : arrêter chaque conteneur.
 - Limite : si Caddy, ntfy ou toute la supervision s’arrête, la notification attend leur retour.
+
+### N591 — Uptime Kuma retiré
+
+- Constat : le composant « État des services » était installé vide ; Hibou n’y créait aucune surveillance.
+- Diff : composant, image, site `etat.<domaine>`, feuille et retouches de la charte retirés ; `etat` dans un `config.env` existant est ignoré. Le volume
+  `hibou-forge_uptime-kuma` n’est jamais effacé. À la première mise à jour, si des surveillances y ont été saisies : leur liste et la commande pour
+  relancer Uptime Kuma à part dans `/root/hibou-uptime-kuma.txt` (lisible par root), un avis à l’écran et dans ntfy.
+- Test : vrai Uptime Kuma 2 avec une surveillance, arrêté puis retiré : liste juste, base inchangée, rien au second passage. Autotest : jamais configuré,
+  configuré sans surveillance, deux surveillances. Au banc : mise à jour d’une forge qui a le composant.

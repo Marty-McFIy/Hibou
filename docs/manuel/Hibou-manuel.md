@@ -38,7 +38,7 @@ Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hib
 | **Agent de code** | OpenCode, une instance par personne de l’équipe dev | `code.<domaine>` |
 | **Site de documentation** | Pages validées de `hibou-docs` | `docs.<domaine>` |
 | **Supervision** | Grafana : tableaux Hibou | `supervision.<domaine>` |
-| **État, alertes** | Uptime Kuma et ntfy | `etat.<domaine>`, `alertes.<domaine>` |
+| **Alertes** | ntfy | `alertes.<domaine>` |
 | **Relecteur** | Avis consultatif sur chaque pull request, par le LLM de dev | compte `hibou-relecteur` |
 | **File de priorité** | Ordre de passage des requêtes sur chaque serveur d’IA | port 8080 de doc et dev |
 
@@ -242,7 +242,7 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
 ## Postes clients
 
 - Noms : utilise forge comme DNS, ou ajoute dans `/etc/hosts` l’adresse de forge pour le domaine lui-même (`<domaine>`), `accueil`, `forge`, `chat`, `code`,
-  `docs`, `supervision`, `etat`, `alertes`, `llm-doc`, `llm-dev` (seulement les composants installés).
+  `docs`, `supervision`, `alertes`, `llm-doc`, `llm-dev` (seulement les composants installés).
 - Ouvre `http://<domaine>` (en HTTP, avant d’avoir le certificat ; `accueil.<domaine>` y mène aussi) : la page d’accueil,
   en tableau de bord, donne ton espace de travail, « Pour toi », les services et l’administration, l’installation du poste
   et le certificat de l’autorité de Hibou à télécharger. Installe-le dans le système ou les navigateurs, puis passe en HTTPS.
@@ -899,8 +899,7 @@ Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrate
 sauvegardes et les alertes (ntfy) ; `hibou semaine --afficher` sur forge le montre à l’écran.
 
 Les alertes (service arrêté, machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, réponses mal notées, contrôle en échec, base de failles ancienne…) arrivent aux
-administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
-services est sur `etat.<domaine>`.
+administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ».
 
 **Service arrêté.** Chaque minute, forge appelle le chat, la forge, l’agent de chaque personne et la documentation, par la même
 adresse que toi. Sans réponse pendant 5 minutes, l’alerte `ServiceArrete` dit lequel ; « Services de forge », dans la vue

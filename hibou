@@ -13858,6 +13858,13 @@ nuit() {
       demander cmds "Commandes de lecture, séparées par des virgules (« - » : celles par défaut)" "-" '.'
       [[ "$cmds" == - ]] && cmds=""
       [[ "$cmds" != *"|"* && "$cmds" != *";"* ]] || erreur "Pas de « | » ni de « ; » dans les commandes."
+      if [[ -n "$cmds" ]]; then
+        local refus; refus=$(PYTHONDONTWRITEBYTECODE=1 python3 -I -c 'import importlib.util, sys
+s = importlib.util.spec_from_file_location("nuit", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule(c.strip())))' "$ICI_HIBOU/amorces/nuit/nuit.py" "$cmds") \
+          || erreur "Je n’arrive pas à vérifier les commandes (amorces/nuit/nuit.py)."
+        [[ -z "$refus" ]] || erreur "Commandes refusées (pas dans la liste fermée de lecture) : $refus" "Lectures permises : show, display ou get sur un équipement ; sous Linux, celles listées dans le manuel (Hibou · Infra)."
+      fi
       if [[ "$type" != ssh ]]; then
         if [[ -n "${HIBOU_NUIT_SECRET_FICHIER:-}" ]]; then IFS= read -r sec < "$HIBOU_NUIT_SECRET_FICHIER" || true
         elif [[ -t 0 ]]; then read -rsp "  $([[ $type == snmp ]] && echo "Communauté SNMP (lecture seule)" || echo "En-tête d’autorisation (ex. Bearer …, vide : aucun)") : " sec; echo

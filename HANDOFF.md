@@ -2,6 +2,27 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## 1.0.0 : état au 24/12/2026, branche `developpement-1.0.0`
+
+Partie de `developpement-charte-3`. Écrit et essayé hors serveur : #35, #36, #37, #38, #39, #40 (N430 à N436). Hors de cette branche : #16, #17, #33.
+
+À faire au banc, dans l’ordre :
+
+1. Bundle avec `HIBOU_ACTUALISER=prometheus,grafana,ntfy` : `versions.lock` garde sinon les empreintes des versions d’avant. Relever la durée de
+   l’analyse des images et relire `ANALYSE-IMAGES.md` (seulement six images essayées ici).
+2. `mettre-a-jour forge`, `diagnostic`, `essai`. Vérifier d’abord `systemctl status hibou-moi` : `DynamicUser`, `StateDirectory` et `LoadCredential` n’ont
+   jamais tourné sous un vrai systemd (`systemd-analyze verify` seulement). Compte rendu de Grafana 13.4.0 : « aux couleurs de Hibou ».
+3. `hibou courriel` depuis l’hôte Proxmox, avec un relais d’essai à compte et autorité interne : essai, alerte, rétablissement, mauvais mot de passe, `retirer`.
+4. Notifications : pull request d’une autre personne, ticket confié à l’agent, ticket « Pages à revoir », courriel ; visite d’une personne `doc` et d’une `dev`.
+5. `hibou-eval` d’une forge déjà installée : pull request des outils, contrôle `questions`, une question fusionnée, `hibou evaluer doc`.
+
+Fusions à prévoir :
+
+- **0.26.0** : `IMAGES` du script (Open WebUI, llama-swap), workflows et scripts de `.github/`.
+- **0.27.0** : page d’accueil et `charte/`.
+- **0.28.0** : même bloc Caddy de l’accueil et même page (`/integrations/`, port 8095 ; ici `/moi/etat`, port 8096).
+- **0.29.0 et 0.30.0** : installation sans Proxmox ; `hibou courriel` y refuse de se lancer (il demande un hôte Proxmox), à adapter.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions
@@ -82,7 +103,7 @@ L’état des versions précédentes est au [CHANGELOG](CHANGELOG.md), dans les 
 - **Rien de propre à un site** dans le dépôt, qui est public : ni adresse, ni nom de machine, de domaine ou de compte réel, ni
   numéro de VM, de VLAN ou de stockage. Secrets : `***`.
 - **Numéros du journal** par branche : 0.25.0 et 0.26.0 N158 à N199, 0.27.0 N200 à N229, 0.28.0 N230 à N259, 0.29.0 et 0.30.0
-  N260 à N299, charte 3 N300 et suivants, relecture générale N400 à N449.
+  N260 à N299, charte 3 N300 à N349, relecture générale N400 à N429, 1.0.0 N430 à N499, 0.31.0 N500 à N529.
 
 ## Tester depuis le dépôt seul
 

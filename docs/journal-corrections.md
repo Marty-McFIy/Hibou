@@ -2988,3 +2988,72 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Symptôme : sur une page de statut, l’icône (carré nuit) se confond avec le fond nuit.
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
 - Test : page de statut créée puis relue en Nuit et en Brume.
+
+## 1.0.0 (24/12/2026)
+
+Essayé hors serveur, avec les vraies images en conteneurs ; ce qui reste à confirmer au banc est dans `HANDOFF.md`.
+
+### N430 — Alertes : une seule voie, muette quand elle tombe (#35)
+
+- Constat : les alertes ne partaient que dans ntfy ; un administrateur sans l’application ouverte ne voyait rien, et rien ne disait qu’un envoi échouait.
+- Cause : un seul destinataire dans Alertmanager, dont les échecs n’étaient pas mesurés.
+- Correction : `hibou courriel` ajoute le relais SMTP au même destinataire ; Prometheus relève Alertmanager et la règle
+  `AlertesNonTransmises` signale par l’autre voie celle qui refuse. Le mot de passe est dans `secrets.chiffre`, lu par Alertmanager dans un fichier.
+- Contournement : garder ntfy ouvert sur le téléphone ou le poste d’un administrateur.
+- Preuve : Alertmanager 0.35.1 : `amtool check-config`, alerte puis rétablissement reçus par un relais d’essai en STARTTLS avec compte ; règle essayée
+  par `promtool test rules` ; autotest (mot de passe jamais dans la configuration).
+
+### N431 — Courriel d’essai refusé avec une autorité interne valable
+
+- Constat : l’essai refusait un relais dont Alertmanager acceptait le certificat ; en se connectant par l’adresse, le nom vérifié était l’adresse.
+- Cause : Python 3.13 refuse une autorité sans « key usage », courante en entreprise ; `smtplib` remplace le nom vérifié par l’hôte joint.
+- Correction : même exigence que chez Alertmanager (chaîne, dates et nom toujours vérifiés) ; connexion ouverte à part, nom du relais gardé.
+- Contournement : aucun.
+- Preuve : `courriel.py` essayé en STARTTLS et sur le port 465 ; autorité inconnue, mauvais nom, mot de passe faux et port fermé refusés avec la raison.
+
+### N432 — Notifications : les mêmes pour toute l’équipe (#38)
+
+- Constat : le sujet `hibou-pr` de ntfy prévient tout le monde de toutes les pull requests ; rien ne disait à quelqu’un que l’agent avait répondu à son ticket.
+- Cause : aucun réglage par personne.
+- Correction : service `hibou-moi` sur forge (compte système sans droits, jeton Forgejo en lecture seule). Il reconnaît la personne par sa
+  session, vérifiée auprès de Forgejo ; ses réglages et ses trente derniers avis s’effacent quand elle quitte les équipes. Un avis disparaît
+  quand la pull request est fusionnée ou la page revue.
+- Contournement : s’abonner au sujet `hibou-pr`.
+- Preuve : Forgejo 17, Caddy et oauth2-proxy lancés avec les fichiers du script, parcours dans Chromium en Nuit, en Brume et au format téléphone ;
+  sans session ou avec un jeton d’accès : 401 ; hors équipe : 403 ; autotest.
+
+### N433 — Première connexion sans repère (#37)
+
+- Constat : une nouvelle personne arrivait devant quatre outils sans savoir par lequel commencer.
+- Cause : l’explication n’était que dans le manuel.
+- Correction : visite de cinq ou six étapes selon son équipe et les services installés, ouverte une seule fois, à revoir depuis « Notifications ».
+- Contournement : la partie B du manuel.
+- Preuve : visites des équipes `doc` et `dev` suivies dans Chromium ; elle ne se rouvre pas après rechargement.
+
+### N434 — Images livrées sans relevé de leurs failles connues (#36)
+
+- Constat : les dépôts étaient analysés chaque jour, pas les images de Hibou lui-même.
+- Cause : Trivy ne servait qu’au code de l’équipe.
+- Correction : `telecharger` analyse chaque image avec la base du bundle et écrit `ANALYSE-IMAGES.md`, couvert par `SHA256SUMS` et par la
+  signature. Une image non analysée est nommée ; la préparation continue.
+- Contournement : `trivy image <image>` sur la machine de préparation.
+- Preuve : six images réelles, dont une avec une ancienne bibliothèque `log4j` (trouvée, critique) ; image absente signalée ; autotest.
+
+### N435 — Évaluation muette sur les vraies questions (#39)
+
+- Constat : un modèle pouvait tenir ses notes sur les tâches livrées et répondre moins bien aux questions de l’équipe.
+- Cause : tâches générales seulement, et aucune façon d’en ajouter sans toucher au bundle.
+- Correction : questions en Markdown dans `equipe/` de `hibou-eval`, contrôlées à chaque pull request, lues dans `main` seulement. Le garde-fou ne
+  compare que des jeux identiques : une question ajoutée n’est pas un recul du modèle. Les forges déjà installées reçoivent les outils par pull request.
+- Contournement : aucun.
+- Preuve : évaluation avec une API simulée ; données personnelles et liens symboliques refusés ; autotest.
+
+### N436 — Veille aveugle sur les outils du script (#40)
+
+- Constat : la veille du lundi ne suivait que les images ; Trivy, Semgrep, Gitleaks ou VSCodium pouvaient vieillir sans ticket.
+- Cause : seul le tableau `IMAGES` était lu, sans Open WebUI ni llama-swap.
+- Correction : ces deux images et neuf outils sont suivis ; la veille s’arrête avec un message si un outil suivi disparaît du script.
+  Prometheus passe en 3.17.0, Grafana en 13.4.0, ntfy en 2.38.4.
+- Contournement : regarder les pages de versions en amont.
+- Preuve : Prometheus : 21 règles acceptées par `promtool` ; ntfy : message d’alerte reçu ; Grafana : retouches de la charte posées, tableau
+  « Évaluation des modèles » identique à la 13.3.2 en Nuit et en Brume, à deux détails de menu près.

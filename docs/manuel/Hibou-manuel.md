@@ -196,6 +196,11 @@ Les modèles sont téléchargés directement depuis Hugging Face avec reprise ap
 second passage (« La garder » au menu) ne retélécharge rien qui n’a pas changé. Lance toujours `telecharger` avec le
 même utilisateur.
 
+**Failles connues des images.** `telecharger` analyse chaque image avec Trivy et la base du bundle, puis écrit `ANALYSE-IMAGES.md` à la racine
+du bundle : nombre de failles par image, et celles que l’éditeur a déjà corrigées. Ce rapport informe, il ne bloque rien : le correctif arrive
+avec la version suivante de l’image. Une faille listée n’est pas forcément exploitable. La première analyse télécharge aussi la base Java de
+Trivy, gardée sur la machine connectée, hors du bundle.
+
 Sur un bundle existant, le menu propose aussi « Changer les composants de forge » et « Changer le modèle des documents
 exportés ». Un composant décoché est arrêté à la mise à jour suivante (ses données restent) ; recoché, il revient.
 
@@ -291,6 +296,12 @@ notification, attente annoncée dans la file, tests et relecture d’une pull re
 `hibou evaluer tout` (sur forge) note les modèles sur des tâches de code, de rédaction et de vision ; l’évaluation
 repasse chaque dimanche à 4 h. Les résultats arrivent dans Grafana (chapitre 10).
 
+**Tes propres questions.** Les tâches livrées sont générales. Ajoute celles que ton équipe pose vraiment dans le dépôt `hibou-eval`, dossier
+`equipe/doc/` ou `equipe/dev/`, par pull request : une question, un extrait de document si besoin, et les éléments qu’une bonne réponse doit
+contenir (modèle à copier dans `equipe/README.md`). Le contrôle refuse les adresses électroniques, les téléphones et les adresses IP ; les noms,
+c’est à la relecture de les voir. Leur score s’affiche dans Grafana (famille « equipe ») et compte dans le garde-fou des modèles.
+Cinq questions donnent un premier signal, vingt un score stable, cinquante au plus sont posées.
+
 ## Banc d’essai des performances
 
 Trois commandes, trois questions différentes : `hibou essai` dit si tout marche (connexion, chat, export, documentation) ;
@@ -378,6 +389,23 @@ ajoute-la aussi avec `hibou comptes`.
 | Grafana | par Forgejo | administration pour `Owners`, lecture pour les autres |
 | Proxmox | domaine OpenID `forgejo` | l’administrateur Hibou est administrateur Proxmox |
 | API des modèles | clé personnelle | rang de priorité de la personne |
+
+## Première visite et notifications personnelles
+
+À sa première connexion sur `https://accueil.<domaine>` ou dans l’espace de travail (`/espace/`), chaque personne suit une visite d’une minute :
+les outils de son équipe, par où commencer, et ses notifications. Elle peut la passer, et la revoir plus tard depuis « Notifications ».
+
+Le bouton **« Notifications »** de ces deux pages règle ce qui la prévient. Tout est éteint au départ.
+
+| Me prévenir quand | D’où vient l’avis |
+| --- | --- |
+| Une pull request attend ma relecture | relecture demandée à la personne ou à son équipe ; sans demande, l’équipe `doc` pour `hibou-docs`, `dev` pour le reste |
+| L’agent a répondu à mon ticket | question, pull request ouverte ou échec |
+| Une page dont je suis responsable est à revoir | ticket « Pages à revoir » de `hibou-docs` |
+
+Les avis s’affichent sur la page, en deux minutes au plus. En option : sur l’écran, tant que l’espace de travail est ouvert ; par courriel, à l’adresse du
+compte, si un relais est réglé (`hibou courriel`, chapitre 10). Un avis disparaît quand la pull request est fusionnée ou la page revue.
+Ce qui attendait déjà au moment d’allumer un sujet ne prévient pas.
 
 ## Page d’administration
 
@@ -902,6 +930,21 @@ Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente l
 administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
 services est sur `etat.<domaine>`.
 
+**Alertes par courriel.** En plus de ntfy, les alertes peuvent partir par le relais SMTP de l’entreprise. Sur l’hôte de forge :
+
+```bash
+./hibou courriel            # relier Hibou au relais (ou changer ses réglages)
+./hibou courriel retirer    # revenir à ntfy seul
+```
+
+À préparer : le nom du relais tel que dans son certificat, son port (25 ou 587 en STARTTLS, 465 en TLS direct), un compte s’il en demande un, l’autorité
+qui a signé son certificat si elle n’est pas publique, et l’accord du relais pour recevoir les messages de forge. La commande envoie un courriel d’essai
+depuis forge et ne garde rien s’il est refusé. Les réglages vont dans `config.env`, le mot de passe dans `secrets.chiffre` : recopie ces deux
+fichiers et `SHA256SUMS` sur les autres copies du bundle. Sans installation interactive, le mot de passe se lit dans un fichier :
+`HIBOU_SMTP_MDP_FICHIER=/chemin`. Un relais sans TLS est possible, sans compte : les alertes sont alors lisibles sur le réseau.
+
+Si ntfy ou le relais refuse les alertes, **`AlertesNonTransmises`** arrive par l’autre voie ; `hibou diagnostic` contrôle aussi le relais.
+
 **De l’alerte à la procédure.** Chaque notification d’alerte se termine par « Procédure : https://docs.<domaine>/alertes/<Nom>/ ».
 Si une page de la documentation déclare cette alerte dans son en-tête (`alertes: [SauvegardeEnRetard]`), le lien y mène.
 Sinon, la page propose **« Rédiger la procédure avec Hibou »** : le chat s’ouvre avec la demande prête (nom et message de
@@ -1365,6 +1408,10 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
   dans `/var/log/hibou/secrets-<date>.txt`. Restent à changer à la main : mots de passe des personnes et de l’administrateur, phrase du bundle.
 - **Comptes** : double authentification de l’administrateur Forgejo ; branche `main` protégée partout, y compris pour
   les administrateurs.
+- **Notifications personnelles** : le service `hibou-moi` de forge n’a aucun droit système et lit Forgejo en lecture seule ; il reconnaît
+  chaque personne par sa session, vérifiée auprès de Forgejo. Il garde son identifiant, son adresse, ses réglages et ses trente derniers avis
+  (30 jours au plus), effacés quand elle quitte les équipes.
+- **Images** : `ANALYSE-IMAGES.md`, dans le bundle, liste leurs failles connues au jour de la préparation.
 - **Versions figées** : `versions.lock` fixe chaque image, modèle et paquet ; `verifier` contrôle toutes les empreintes.
 
 # 14. Dépannage
@@ -1399,6 +1446,7 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou revenir <forge\|doc\|dev>` | hôte Proxmox | remet la VM comme avant sa dernière mise à jour |
 | `hibou restaurer [forge]` | hôte de forge | remet forge dans l’état d’une sauvegarde nocturne, puis la réaligne sur le bundle |
 | `hibou annuaire [retirer]` | hôte de forge | relie Hibou à l’Active Directory (ou coupe la liaison) |
+| `hibou courriel [retirer]` | hôte de forge | alertes par courriel, en plus de ntfy (relais SMTP de l’entreprise) |
 | `hibou haute-disponibilite [retirer]` | hôte de forge | forge redémarre sur un autre nœud du cluster si le sien tombe |
 | `hibou essai-restauration` | hôte de forge | restaure la dernière sauvegarde dans une VM isolée, la contrôle, la détruit |
 | `hibou essai-reprise` | hôte de forge | rouvre et contrôle la dernière sauvegarde hors cluster |

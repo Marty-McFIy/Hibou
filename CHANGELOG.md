@@ -3,6 +3,21 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 1.0.0 — à paraître
+- **Alertes par courriel** : `hibou courriel` relie Hibou au relais SMTP de l’entreprise (STARTTLS ou TLS direct, compte, autorité
+  interne) ; les alertes arrivent aux administrateurs en plus de ntfy. Un courriel d’essai part de forge avant tout enregistrement.
+  Une voie en panne est signalée par l’autre (`AlertesNonTransmises`) (#35, N430, N431).
+- **Notifications personnelles** : chacun choisit, sur la page d’accueil ou dans l’espace de travail, ce qui le prévient (pull request à relire,
+  réponse de l’agent à son ticket, page à revoir) et où (la page, l’écran, un courriel si un relais est réglé). Tout est éteint au départ (#38, N432).
+- **Première visite guidée** : cinq ou six étapes selon l’équipe et les services installés, à passer ou à revoir quand on veut (#37, N433).
+- **Images analysées à la préparation** : `telecharger` relève avec Trivy les failles connues de chaque image et écrit `ANALYSE-IMAGES.md`
+  dans le bundle ; il informe, il ne bloque pas (#36, N434).
+- **Évaluation sur les questions de l’équipe** : elles s’ajoutent par pull request dans `hibou-eval` (`equipe/`), refusées si elles contiennent une
+  adresse électronique, un téléphone ou une adresse IP ; leur score compte dans le garde-fou des modèles (#39, N435).
+- **Veille des versions** : elle suit aussi Open WebUI, llama-swap et neuf outils du script (#40, N436).
+- **Images** : Prometheus 3.17.0, Grafana 13.4.0, ntfy 2.38.4. Sur une machine de préparation existante :
+  `HIBOU_ACTUALISER=prometheus,grafana,ntfy ./hibou telecharger` (N436).
+
 ## 0.25.0 — à paraître
 - **Hibou de nuit devient Hibou · Infra** : nouveau nom dans la page d’administration (onglet « Infra »), les rapports, les notifications, la documentation ; commande `hibou nuit`, dépôt `hibou-nuit` et réglages inchangés (#91).
 - **Installation en une commande** : `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash` sur l’hôte Proxmox télécharge la dernière version, vérifie empreinte et signatures (ed25519, ML-DSA-87) puis lance l’installation en ligne ; bouton Copier sur le site, archive et hors ligne inchangés (#87, N144).

@@ -1,9 +1,10 @@
-"""Veille des versions : compare les images figées dans `hibou` aux dernières versions publiées en amont.
+"""Veille des versions : compare les images et les outils figés dans `hibou` aux dernières versions publiées en amont.
 
+Signale aussi ce qui sort du support éditeur dans les 60 jours (dates de endoflife.date).
 Sortie : un rapport Markdown sur la sortie standard, vide si tout est à jour. Bibliothèque standard uniquement.
 Les étiquettes flottantes (cuda, main, 2) sont rafraîchies par `hibou telecharger` : elles ne sont pas suivies ici.
 """
-import json, os, re, sys, urllib.request
+import datetime, json, os, re, sys, urllib.request
 
 # image -> (forge, dépôt amont, préfixe des tags à suivre, remarque)
 AMONT = {
@@ -16,38 +17,87 @@ AMONT = {
     "ntfy": ("github", "binwiederhier/ntfy", "v", ""),
     "oauth2-proxy": ("github", "oauth2-proxy/oauth2-proxy", "v", ""),
     "gpu-exporter": ("github", "utkuozdemir/nvidia_gpu_exporter", "v", "2.x exige AVX2 : rester en 1.x tant que des processeurs sans AVX2 sont visés"),
+    "open-webui": ("github", "open-webui/open-webui", "v", "relire « À revérifier » de `charte/OUTILS.md`"),
+    "llama-swap": ("github", "mostlygeek/llama-swap", "v", "étiquette `-cuda-…` du même numéro"),
 }
+# Outils téléchargés par `hibou telecharger` : variable du script -> (forge, dépôt ou paquet, remarque).
+OUTILS = {
+    "SMARTCTL_EXPORTER": ("github", "prometheus-community/smartctl_exporter", ""),
+    "RUST_VERSION": ("github", "rust-lang/rust", ""),
+    "GRADLE_VERSION": ("github", "gradle/gradle", ""),
+    "GITLEAKS": ("github", "gitleaks/gitleaks", ""),
+    "OSV_SCANNER": ("github", "google/osv-scanner", ""),
+    "TRIVY": ("github", "aquasecurity/trivy", ""),
+    "SEMGREP": ("pypi", "semgrep", ""),
+    "CONTINUE_VSCODE": ("openvsx", "Continue/continue", ""),
+    "VSCODIUM": ("github", "VSCodium/vscodium", "empreintes à refaire (`VSCODIUM_*_SHA256`)"),
+}
+# OpenCode n’est pas figé (dernière version à la préparation) : on compare à celle que `hibou` dit avoir relue.
+OPENCODE = ("npm", "@opencode%2fcli", "remplace `opencode-ai`, dont `hibou` prend la dernière version : passage à préparer (serveur et permissions changés)")
+# Support éditeur : produit de endoflife.date -> où lire la version suivie dans `hibou`.
+SUPPORT = {
+    "forgejo": r'forgejo/forgejo:(\d+)',
+    "grafana": r'grafana/grafana:(\d+\.\d+)',
+    "ubuntu": r'UBUNTU_VERSION="([\d.]+)"',
+    "debian": r'DEBIAN_SUITE="\w+" +# Debian (\d+)',
+    "nodejs": r'FROM node:(\d+)',
+    "python": r'FROM python:(\d+\.\d+)',
+    "dotnet": r'dotnet-sdk-(\d+)',
+}
+PREAVIS = 60   # jours ; une version de Forgejo n’est suivie qu’environ 105 jours : plus long, la ligne serait presque toujours là
 # Version majeure à ne pas dépasser (choix assumé, noté dans le script et le journal).
 PLAFOND = {"gpu-exporter": 1}
 API = {"github": "https://api.github.com/repos/{}/releases/latest",
        "codeberg": "https://codeberg.org/api/v1/repos/{}/releases/latest",
-       "forgejo": "https://code.forgejo.org/api/v1/repos/{}/releases/latest"}
+       "forgejo": "https://code.forgejo.org/api/v1/repos/{}/releases/latest",
+       "pypi": "https://pypi.org/pypi/{}/json", "openvsx": "https://open-vsx.org/api/{}",
+       "npm": "https://registry.npmjs.org/{}/latest", "support": "https://endoflife.date/api/v1/products/{}"}
 
 
 def version(t):
-    m = re.match(r"v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$", t)
+    m = re.match(r"v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-cuda.*)?$", t)
     return tuple(int(x or 0) for x in m.groups()) if m else None
 
 
-def derniere(forge, depot):
+def lire(forge, depot):
     entetes = {"Accept": "application/json", "User-Agent": "hibou-veille"}
     if forge == "github" and os.environ.get("GITHUB_TOKEN"):
         entetes["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
     with urllib.request.urlopen(urllib.request.Request(API[forge].format(depot), headers=entetes), timeout=30) as r:
-        return json.load(r)["tag_name"]
+        return json.load(r)
+
+
+def derniere(forge, depot):
+    d = lire(forge, depot)
+    return d["info"]["version"] if forge == "pypi" else d["version"] if forge in ("openvsx", "npm") else d["tag_name"]
+
+
+def fin_proche(releases, v, jour):
+    """Date de fin de support de la version v si elle est passée ou à moins de PREAVIS jours, sinon None."""
+    fin = next((x["eolFrom"] for x in releases if x["name"] in (v, f"{v}.0")), None)
+    return fin if fin and datetime.date.fromisoformat(fin) <= jour + datetime.timedelta(PREAVIS) else None
+
+
+def chercher(motif, src):
+    m = re.search(motif, src)
+    return m.group(1) if m else sys.exit(f"Motif de veille absent du script : {motif}. Mets veille.py à jour.")
 
 
 def figees(script):
-    bloc = re.search(r"declare -A IMAGES=\((.*?)\n\)", open(script, encoding="utf-8").read(), re.S).group(1)
-    return dict(re.findall(r'\[([a-z0-9-]+)\]="[^"]*:([^":]+)"', bloc))
+    """[(nom, version figée, forge, dépôt, remarque)] : images puis outils."""
+    src = open(script, encoding="utf-8").read()
+    images = dict(re.findall(r'\[([a-z0-9-]+)\]="[^"]*:([^":]+)"', re.search(r"declare -A IMAGES=\((.*?)\n\)", src, re.S).group(1)))
+    outils = dict(re.findall(r'^([A-Z_]+)="([^"]+)"', src, re.M))
+    if perdus := set(OUTILS) - set(outils):
+        sys.exit(f"Outils suivis absents du script : {', '.join(sorted(perdus))}. Mets OUTILS à jour.")
+    return [(n, images[n], f, d, r) for n, (f, d, _, r) in sorted(AMONT.items()) if n in images] \
+        + [("opencode", chercher(r"relevé dans la (\d+\.\d+\.\d+)", src), *OPENCODE)] \
+        + [(n.removesuffix("_VERSION").lower().replace("_", "-"), outils[n], f, d, r) for n, (f, d, r) in sorted(OUTILS.items())]
 
 
 def main(script="hibou"):
     lignes, erreurs = [], []
-    for nom, tag in sorted(figees(script).items()):
-        if nom not in AMONT:
-            continue
-        forge, depot, _, remarque = AMONT[nom]
+    for nom, tag, forge, depot, remarque in figees(script):
         try:
             amont = derniere(forge, depot)
         except Exception as x:
@@ -62,11 +112,33 @@ def main(script="hibou"):
             lignes.append(f"| {nom} | `{tag}` | `{amont}` | {remarque} |")
     if lignes:
         print("Versions plus récentes publiées en amont. À essayer avec `HIBOU_ACTUALISER` en essai avant de les figer.\n")
-        print("| Image | Figée | Amont | Remarque |\n| --- | --- | --- | --- |")
+        print("| Image ou outil | Figée | Amont | Remarque |\n| --- | --- | --- | --- |")
         print("\n".join(lignes))
+    src, fins = open(script, encoding="utf-8").read(), []
+    for produit, motif in SUPPORT.items():
+        v = chercher(motif, src)
+        try:
+            fin = fin_proche(lire("support", produit)["result"]["releases"], v, datetime.date.today())
+        except Exception as x:
+            erreurs.append(f"- support de {produit} : amont injoignable ({x.__class__.__name__})")
+            continue
+        if fin:
+            fins.append(f"| {produit} {v} | {fin} |")
+    if fins:
+        print(f"\nFin de support éditeur dans moins de {PREAVIS} jours, ou dépassée :\n\n| Version | Fin |\n| --- | --- |\n" + "\n".join(fins))
     if erreurs:
         print("\nNon vérifiées :\n" + "\n".join(erreurs))
 
 
-if __name__ == "__main__":
+def autotest(script="hibou"):
+    """Sans réseau : chaque version suivie se lit encore dans `hibou`, et le préavis tombe au bon jour."""
+    src, r = open(script, encoding="utf-8").read(), [{"name": "17.0", "eolFrom": "2027-01-28"}, {"name": "18.0", "eolFrom": None}]
+    assert figees(script) and all(chercher(m, src) for m in SUPPORT.values())
+    assert fin_proche(r, "17", datetime.date(2026, 11, 29)) == "2027-01-28" and not fin_proche(r, "17", datetime.date(2026, 11, 28))
+    assert fin_proche(r, "17", datetime.date(2027, 3, 1)) and not fin_proche(r, "18", datetime.date(2027, 3, 1))
+
+
+if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST"):
+    autotest()
+elif __name__ == "__main__":
     main(*sys.argv[1:])

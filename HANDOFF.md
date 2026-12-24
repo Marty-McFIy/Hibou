@@ -2,6 +2,30 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Socle à jour : état au 24/12/2026 (N560 à N564)
+
+Part de `developpement-0.25.0`, sans rien y ajouter. Open WebUI 0.14.3, .NET 10, Forgejo 18 préparé, veille, paliers non mesurés. Essayé avec les
+vraies images hors d’un serveur (détail au journal). Numéro de version donné à la publication ; notes de version, PDF et captures à faire alors.
+
+À essayer au banc, dans l’ordre :
+
+1. `telecharger` (« La garder »), puis `mettre-a-jour forge` depuis la 0.25.0 ; compte rendu : « 682 textes sur 682 ».
+2. Se reconnecter ; anciennes conversations, fichiers, bases et modèles présents ; `diagnostic` et `essai` complets.
+3. Avec les vrais modèles : exports, Publier, Relire, Traduire, gabarits, recherche dans la documentation, « Hibou · Code ».
+4. Laisser le chat ouvert plus de 15 minutes, puis envoyer un message : la session se renouvelle seule.
+5. Bandeau de maintenance, questions fréquentes, usage par équipe, inventaire, import en masse.
+6. `hibou revenir forge` : retour en 0.13.5, puis nouvelle mise à jour.
+7. CI : `modele-dotnet` (.NET 10) et un projet resté en .NET 8.
+
+Passer à Forgejo 18, une fois publiée (prévue le 14/01/2027, avant l’arrêt de la 17 le 28/01/2027) :
+
+- lire ses notes de version ; `IMAGES[forgejo]` en `:18` ; migration sur une copie remplie en 17, puis au banc ; pas de retour sans instantané ;
+- revérifier les lectures directes de `gitea.db` (usage, audit, conformité), `ACCESS_LOG_TEMPLATE`, les thèmes de la charte (`charte/OUTILS.md`), la
+  connexion unique, l’annuaire et les tâches du runner ; clés SSH DSA refusées : prévenir les personnes concernées ;
+- la 18 est suivie jusqu’au 29/04/2027 ; la 19, prévue le 15/04/2027, est la prochaine version longue (jusqu’en juillet 2028).
+
+À prévoir : Node 22 (image de l’agent) n’est plus suivi après avril 2027.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions

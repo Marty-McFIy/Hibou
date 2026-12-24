@@ -3,6 +3,13 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## Socle à jour — à paraître (numéro donné à la publication)
+- **Open WebUI 0.14.3** : outils, boutons, exports, textes en français et charte adaptés. Après la mise à jour, chacun se reconnecte une fois. Les anciens formats `.doc` et `.ppt` ne sont plus lus : les enregistrer en `.docx` ou `.pptx` (N560).
+- **.NET 10** : l’agent de code, la CI, le modèle de projet C# et le miroir NuGet quittent .NET 8, qui n’est plus maintenu ; un projet resté en .NET 8 se construit encore (#95, N561).
+- **Forgejo 18 préparé** : réglages valables en 17 et en 18, longues listes de l’API rendues d’un coup (N562).
+- **Veille des versions** : outils téléchargés, Open WebUI, llama-swap et OpenCode suivis ; les fins de support éditeur sont annoncées 60 jours avant (#40, N563).
+- **Paliers de 16 Go et plus** : signalés « pas encore mesurés » dans le README et le menu (#17, N564).
+
 ## 0.25.0 — à paraître
 - **Poste Windows** : fermer le terminal de hibou-code d’un coup arrête aussi le pilotage depuis la page web (N173).
 - **Poste Windows** : installation plus rapide sous PowerShell 5.1, poste affiché une seule fois après une coupure du réseau, message de /remote recopié tel quel (N172).

@@ -793,6 +793,7 @@ choisir_profil() {  # rôle Go_disponibles → HIBOU_PROFIL_<RÔLE>
   local i defaut=${#seuils[@]} p
   for i in "${!seuils[@]}"; do (( $2 >= seuils[i] )) && { defaut=$((i + 1)); break; }; done
   (( $2 >= seuils[-1] )) || note "Attention : $2 Go est sous le plus petit profil (${seuils[-1]} Go)."
+  (( $2 < 16 )) || note "Paliers de 16 Go et plus : tailles calculées d’après le poids des modèles, pas encore mesurées sur des cartes de cette taille."
   choisir p "Modèles du serveur $1 ($2 Go de mémoire GPU pour le LLM)" "$defaut" "${libs[@]}"
   printf -v "HIBOU_PROFIL_${1^^}" '%s' "${seuils[p-1]}"; HIBOU_PALIERS=1
 }
@@ -4324,6 +4325,7 @@ c = configparser.ConfigParser(interpolation=None, strict=False); c.optionxform =
 c.read_string("[DEFAULT]\n" + open(sys.argv[1], encoding="utf-8").read())
 for sec, cle in (("security", "SECRET_KEY"), ("security", "INTERNAL_TOKEN"), ("oauth2", "JWT_SECRET")):
     v = c.get(sec, cle, fallback="").strip()
+    if not v and cle == "INTERNAL_TOKEN": continue   # retiré de Forgejo 18
     if not v: sys.exit(f"{cle} absent de app.ini de la sauvegarde")
     print(f"FORGEJO__{sec}__{cle}={v}")
 P
@@ -5568,11 +5570,9 @@ installer_forge() {
   printf '/app/hibou-py\n' > /srv/hibou/hibou-py.pth; chmod 644 /srv/hibou/hibou-py.pth
   [[ -d /srv/hibou/owui-py/fpdf && -d /srv/hibou/owui-py/docx ]] || note "Modules d’export absents du bundle : les exports du chat (PDF, Word, PowerPoint, Excel) seront indisponibles."
   if [[ ! -s /srv/forgejo/secrets.env ]]; then
-    local s; umask 077
-    for s in SECRET_KEY INTERNAL_TOKEN; do
-      printf 'FORGEJO__security__%s=%s\n' "$s" "$(docker run --rm --entrypoint sh "${IMAGES[forgejo]}" -c "forgejo generate secret $s")"
-    done > /srv/forgejo/secrets.env
-    printf 'FORGEJO__oauth2__JWT_SECRET=%s\n' "$(docker run --rm --entrypoint sh "${IMAGES[forgejo]}" -c 'forgejo generate secret JWT_SECRET')" >> /srv/forgejo/secrets.env
+    umask 077   # INTERNAL_TOKEN : la 17 le crée elle-même dans app.ini, la 18 n’en a plus
+    printf 'FORGEJO__security__SECRET_KEY=%s\nFORGEJO__oauth2__JWT_SECRET=%s\n' \
+      $(docker run --rm --entrypoint sh "${IMAGES[forgejo]}" -c 'forgejo generate secret SECRET_KEY; echo; forgejo generate secret JWT_SECRET') > /srv/forgejo/secrets.env
     umask 022
   fi
   rsync -a "$b/charte/forgejo/public/" /srv/forgejo/data/gitea/public/
@@ -5933,6 +5933,9 @@ services:
       FORGEJO__oauth2__ENABLED: "true"
       # Une page envoie plusieurs requêtes à la fois : elles renouvellent la même session (N530). Clients avec secret seulement.
       FORGEJO__oauth2__INVALIDATE_REFRESH_TOKENS: "false"
+      # Forgejo 18 coupe toutes les listes de l’API (30 lignes, 50 au plus) : les scripts de Hibou en demandent jusqu’à 500.
+      FORGEJO__api__DEFAULT_PAGING_NUM: "500"
+      FORGEJO__api__MAX_RESPONSE_ITEMS: "500"
       FORGEJO__actions__ENABLED: "true"
       FORGEJO__actions__DEFAULT_ACTIONS_URL: self
       # Pas de création par push : un dépôt né ainsi n’a ni main ni protection. L’agent passe par forgejo-nouveau-depot.

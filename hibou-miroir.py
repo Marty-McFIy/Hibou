@@ -229,9 +229,10 @@ def prepare_autres(src, out, only, dry):
         if (modeles / "dotnet").is_dir():
             shutil.copytree(modeles / "dotnet", work / "modele")
         # .NET 10 (#95) ; net8.0 en plus : son pack de références reste au miroir, un projet resté en net8.0 se construit encore.
+        # Pruning coupé : sinon net10.0 retire aussi à net8.0 les paquets que .NET 10 contient (System.Reflection.Metadata…).
         refs = "".join(f'<PackageReference Include="{i}"' + (f' Version="{v}"' if v else ' Version="*"') + " />" for i, v in nug)
         (work / "liste").mkdir()
-        (work / "liste" / "liste.csproj").write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net10.0;net8.0</TargetFrameworks></PropertyGroup><ItemGroup>{refs}</ItemGroup></Project>')
+        (work / "liste" / "liste.csproj").write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net10.0;net8.0</TargetFrameworks><RestoreEnablePackagePruning>false</RestoreEnablePackagePruning></PropertyGroup><ItemGroup>{refs}</ItemGroup></Project>')
         script = ("set -e; export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1; dotnet restore liste --packages /cache; "
                   "[ ! -d modele ] || dotnet restore modele/Projet.sln --packages /cache")
         cache = work / "cache"; cache.mkdir()

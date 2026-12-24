@@ -3085,3 +3085,52 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   `INVALIDATE_REFRESH_TOKENS: "false"` dans Forgejo (une page envoie plusieurs requêtes à la fois avec le même témoin).
 - Test (vraies images Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, durées ramenées à 30 s) : 401 avant ; après, 200 au-delà de la durée du jeton, 20 requêtes
   simultanées en 200, un seul renouvellement ensuite ; en-tête de groupe imité sans session : refusé. Au banc : laisser l’accueil ouvert plus d’une heure.
+
+### N560 — Open WebUI 0.13.5 vers 0.14.3
+
+- Constat : la 0.14 change ce dont Hibou se sert : outils obligatoirement asynchrones, `tasks/config` devenu `system_model/config`, clé d’API
+  créée seulement dans les 5 minutes après la connexion, compte actif lu ailleurs dans la base, modules Word, PowerPoint et Excel absents de
+  l’image, `open_webui.config` vidé, sessions renouvelées toutes les 15 minutes.
+- Diff : méthodes publiques des outils `async` (`@en_fil`), `await` dans les boutons et les filtres ; `amorcer_open_webui` se reconnecte avant de
+  créer la clé ; `maintenance.py` choisit un compte non archivé ; modules des exports livrés par le bundle (`owui-py`), spaCy retiré ;
+  `questions.py` lit les adresses dans l’environnement ; 682 textes au tutoiement, `traduction-fr.json` retiré (Open WebUI fournit ces textes) ;
+  trois icônes disparues retirées de la charte ; l’essai de bout en bout renouvelle sa session.
+- Choix : `ENABLE_ARTIFACTS`, `ENABLE_CANVAS` et `ENABLE_TETHER` à `false`. Le chat reste le même, et les outils envoyés au modèle passent de
+  29 036 caractères à 16 621 (18 395 en 0.13.5). À revoir avec « Créations » (#77), qui fait en partie la même chose.
+- Test (vraies images, faux modèle) : copie d’une base 0.13.5 remplie, migrée sans erreur : 26 contrôles sur 26 (comptes, conversations, fichiers,
+  bases, modèles, outils, ancienne clé d’API). Exports Word, PDF, PowerPoint et Excel, traduire, relire, publier (vraie pull request sur Forgejo 17),
+  fichiers joints, maintenance, import en masse : réussis. 13 renouvellements de session sur 13. Réponse de 25 s environ : 2 blocages du
+  navigateur, 0,15 s en tout, avec la charte ; 1 et 0,07 s sans.
+- Retour en arrière : la migration remplace les clés d’API par leur empreinte ; revenir en 0.13.5 demande l’instantané pris par
+  `mettre-a-jour` (`hibou revenir forge`).
+- À prouver au banc : `mettre-a-jour forge` depuis la 0.25.0, `essai` complet, vrais modèles.
+
+### N561 — .NET 8 n’est plus maintenu (#95)
+
+- Constat : l’image de l’agent et de la CI, le modèle `modele-dotnet` et le miroir NuGet étaient en .NET 8, que Microsoft ne maintient plus depuis
+  le 10/11/2026 ; .NET 10 l’est jusqu’en novembre 2028.
+- Diff : SDK `dotnet-sdk-10.0`, modèle en `net10.0`, miroir préparé pour `net10.0` et `net8.0` ; `DOTNET_ROLL_FORWARD=Major` : un projet resté en
+  `net8.0` se teste avec le runtime 10. L’autotest refuse toute référence restante à .NET 8.
+- Défaut trouvé à l’essai : `System.Reflection.Metadata` manquait au miroir et un projet `net8.0` ne se construisait plus. Quand une cible est en
+  .NET 10, NuGet retire de toutes les cibles les paquets que .NET 10 contient déjà : `RestoreEnablePackagePruning` à `false` dans la liste du miroir.
+- Test (SDK 10, conteneur sans réseau, paquets du miroir seulement) : modèle en `net10.0` et copie en `net8.0` construits, tests réussis.
+
+### N562 — Préparer Forgejo 18
+
+- Constat : la 18 (prévue le 14/01/2027, la 17 s’arrête le 28/01/2027) coupe toutes les listes de l’API et retire `forgejo generate secret INTERNAL_TOKEN`.
+- Diff : `DEFAULT_PAGING_NUM` et `MAX_RESPONSE_ITEMS` à 500 ; `INTERNAL_TOKEN` n’est plus créé par Hibou (la 17 l’écrit elle-même dans `app.ini`) ni
+  exigé à la restauration.
+- Test (Forgejo 17) : démarrage sans ce secret, 60 étiquettes rendues sur 60. La 18 n’est pas essayée : aucune image publiée à ce jour. Étapes du
+  passage dans HANDOFF.md.
+
+### N563 — Veille sans les outils, OpenCode ni les fins de support (#40)
+
+- Constat : la veille du lundi ne lisait que les images. `opencode-ai` est arrêté à la 1.19.6, la suite sort sous `@opencode/cli` : rien ne le disait.
+- Diff (`.github/scripts/veille.py`) : outils du script (repris de N436), OpenCode, et dates de endoflife.date pour Forgejo, Grafana, Ubuntu, Debian,
+  Node, Python et .NET, annoncées 60 jours avant ; autotest sans réseau dans les contrôles.
+- Test : OpenCode 2.6.7 et la fin de Forgejo 17 (28/01/2027) signalés.
+
+### N564 — Paliers jamais mesurés présentés comme les autres (#17)
+
+- Constat : seuls les paliers de 4 et 8 Go sont mesurés ; le README et le menu ne le disaient pas.
+- Diff : marque et note dans le README, note au menu dès 16 Go.

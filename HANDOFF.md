@@ -2,6 +2,14 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## 0.30.0 : état au 24/12/2026, branche `developpement-0.30.0` (#89)
+
+Essai de Hibou sur un PC Windows, en ligne, une seule carte. `site/installer.ps1` (ASCII, PowerShell 5.1) importe une distribution WSL
+« Hibou » à part et y lance le mode « seul » avec `HIBOU_SEUL_DEMO=1` (composants chat, documentation, accueil). `pages.yml` en produit
+`desinstaller.ps1`. Partie Linux essayée sur Debian 13 en conteneur, WSL imité, carte simulée : installation reprise après un arrêt,
+diagnostic, réponse du chat, désinstallation. PowerShell contrôlé en CI sans WSL. Reste sur un vrai PC : carte vue par WSL avec les
+disques Windows non montés, redémarrage pendant l’installation, noms et certificat, désinstallation.
+
 ## 0.29.0 : état au 24/12/2026, branche `developpement-0.29.0` (#88)
 
 Hibou sur une machine Ubuntu 26.04 ou Debian 13, sans Proxmox. Tout est dans `amorces/seul/seul.sh`, chargé par `hibou` quand

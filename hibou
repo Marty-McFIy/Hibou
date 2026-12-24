@@ -936,6 +936,7 @@ verrou_bundle() {  # dossier : une seule commande d’écriture à la fois sur l
 qm() { command qm "$@" 9>&-; }
 chiffrer_secrets() {  # dossier phrase
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()   # comptes retirés par « hibou comptes » : bloqués dans Forgejo
+  [[ -v HIBOU_ADMINISTRATEURS ]] || HIBOU_ADMINISTRATEURS=()   # rôle administrateur donné par « hibou comptes administrateur » (N651)
   [[ -v HIBOU_AD_MDP ]] || HIBOU_AD_MDP=""      # mot de passe du compte de liaison à l’annuaire (« hibou annuaire »)
   [[ -v HIBOU_PBS_SECRET ]] || HIBOU_PBS_SECRET=""   # jeton du Proxmox Backup Server hors cluster (« hibou hors-cluster »)
   [[ -v HIBOU_PBS_CLE ]] || HIBOU_PBS_CLE=""         # clé de chiffrement des sauvegardes hors cluster (base64)
@@ -943,7 +944,7 @@ chiffrer_secrets() {  # dossier phrase
   [[ -v HIBOU_NUIT_PVE_JETON ]] || HIBOU_NUIT_PVE_JETON=""   # jeton Proxmox en lecture seule (PVEAuditor) de Hibou · Infra
   [[ -v HIBOU_NUIT_PVE_SAUVEGARDE ]] || HIBOU_NUIT_PVE_SAUVEGARDE=""   # jeton Proxmox « sauvegarde » (palier 2, relancer-sauvegarde)
   # declare -g : les variables restent globales quand « secrets » les relit dans une fonction.
-  declare -p HIBOU_ADMIN_NOM HIBOU_ADMIN_MAIL HIBOU_ADMIN_MDP HIBOU_VM_MDP HIBOU_UTILISATEURS HIBOU_RETIRES \
+  declare -p HIBOU_ADMIN_NOM HIBOU_ADMIN_MAIL HIBOU_ADMIN_MDP HIBOU_VM_MDP HIBOU_UTILISATEURS HIBOU_RETIRES HIBOU_ADMINISTRATEURS \
              HIBOU_SSH_VM_B64 HIBOU_SSH_VM_PUB HIBOU_SSH_AGENT_B64 HIBOU_CLE_WEBUI HIBOU_CLE_OPENCODE HIBOU_CLE_RELECTEUR HIBOU_AD_MDP \
              HIBOU_PBS_SECRET HIBOU_PBS_CLE HIBOU_NUIT_SECRETS HIBOU_NUIT_PVE_JETON HIBOU_NUIT_PVE_SAUVEGARDE \
     | sed -E 's/^declare -- /declare -g /; s/^declare -a /declare -ga /' \
@@ -4746,6 +4747,8 @@ renfort_dev() {
     local l a c; for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c _ <<< "$l"
       [[ "$a" == "$pd" ]] && { echo "$a $c"; exit 0; }; done; exit 1 )
 }
+# N650 : clé personnelle du compte administrateur de Hibou, tirée de celle du chat : rien de plus à garder, renouvelée avec elle.
+cle_admin() { printf 'admin:%s' "$HIBOU_CLE_WEBUI" | sha256sum | cut -c1-48; }
 cle_renfort() { printf 'renfort:%s' "$HIBOU_CLE_WEBUI" | sha256sum | cut -c1-48; }
 
 config_priorite() {  # rôle : clés et rangs des utilisateurs, services d’Open WebUI et OpenCode
@@ -4758,6 +4761,10 @@ config_priorite() {  # rôle : clés et rangs des utilisateurs, services d’Ope
     [[ -z "$rang_dev" && ",$eq," == *,dev,* ]] && rang_dev=$rang
     rang=$((rang + 1))
   done
+  if [[ -n "${HIBOU_ADMIN_NOM:-}" && " ${HIBOU_UTILISATEURS[*]%%|*} " != *" $HIBOU_ADMIN_NOM "* ]]; then   # N650 : passe devant, comme la première personne
+    cles=$(jq -c --arg k "$(cle_admin)" --arg n "$HIBOU_ADMIN_NOM" '. + {($k): {nom: $n, rang: 0}}' <<< "$cles")
+    courriels=$(jq -c --arg m "${HIBOU_ADMIN_MAIL,,}" --arg n "$HIBOU_ADMIN_NOM" '. + {($m): {nom: $n, rang: 0}}' <<< "$courriels")
+  fi
   jq -n --argjson cles "$cles" --argjson courriels "$courriels" \
     --arg w "$HIBOU_CLE_WEBUI" --arg o "$HIBOU_CLE_OPENCODE" --argjson rd "${rang_dev:-$rang}" --argjson dernier "$rang" \
     --argjson ctx "$(for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c x <<< "$l"; servi "$x" || continue; printf '%s\n%s\n' "$a" "$c"; done | jq -Rn '[inputs] | [range(0; length; 2) as $i | {(.[$i]): (.[$i+1] | tonumber)}] | add')" \
@@ -5717,14 +5724,14 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 	}
 	# 0.18.0 (#56) : « /remote » depuis le terminal d’un poste : la conversation OpenCode part dans l’instance de la personne.
 	# Clé personnelle vérifiée par le service hibou-remote de l’hôte ; HTTPS seulement.
-	# 0.20.0 (#62) : page d’administration, administrateurs seulement (groupe hibou:owners) ; service hibou-admin de forge.
+	# 0.20.0 (#62) : page d’administration, administrateurs seulement (équipes Owners et administration) ; service hibou-admin de forge.
 	# route : dans l’ordre écrit (sinon Caddy retire les en-têtes après forward_auth, qui passe avant request_header).
 	handle_path /admin/* {
 		route {
 			request_header -X-Auth-Request-User
 			request_header -X-Auth-Request-Preferred-Username
 			forward_auth oauth2-proxy:4180 {
-				uri /oauth2/auth?allowed_groups=hibou:owners
+				uri /oauth2/auth?allowed_groups=hibou:owners,hibou:administration
 				header_up X-Real-IP {remote_host}
 				copy_headers X-Auth-Request-User X-Auth-Request-Preferred-Username
 				@anonyme status 401
@@ -5766,7 +5773,7 @@ forge.$DOMAINE {
 docs.$DOMAINE {
 	import hibou
 	route {
-		import sso hibou:doc,hibou:dev,hibou:owners
+		import sso hibou:doc,hibou:dev,hibou:owners,hibou:administration
 		# Pages réservées à une équipe (0.19.0, #58) : droit vérifié par hibou-docs-acces, recherche sans les pages interdites.
 		handle /search/search_index.json {
 			rewrite * /index
@@ -5821,12 +5828,12 @@ etat.$DOMAINE {
 alertes.$DOMAINE {
 	import hibou
 	route {
-		import sso hibou:doc,hibou:dev,hibou:owners
+		import sso hibou:doc,hibou:dev,hibou:owners,hibou:administration
 		# Sujet « hibou » (alertes des serveurs) : administrateurs seulement. « hibou-pr » (pull requests) : toutes les équipes.
 		@alertes path /hibou /hibou/*
-		forward_auth @alertes oauth2-proxy:4180 {
-			uri /oauth2/auth?allowed_groups=hibou:owners
-			header_up X-Real-IP {remote_host}
+		# Rôle relu dans Forgejo à chaque demande (hibou-admin) : retiré, il ne sert plus, même session ouverte (N651).
+		forward_auth @alertes host.docker.internal:8094 {
+			uri /verifier
 			@refuse status 401 403
 			handle_response @refuse {
 				error 403
@@ -6025,7 +6032,7 @@ $(services_opencode)
       OAUTH2_PROXY_REDIRECT_URL: https://code.$DOMAINE/oauth2/callback
       OAUTH2_PROXY_SCOPE: openid email profile groups
       # Mode vérification seule (forward_auth de Caddy) ; chaque site précise ses groupes.
-      OAUTH2_PROXY_ALLOWED_GROUPS: hibou:doc,hibou:dev,hibou:owners
+      OAUTH2_PROXY_ALLOWED_GROUPS: hibou:doc,hibou:dev,hibou:owners,hibou:administration
       OAUTH2_PROXY_EMAIL_DOMAINS: "*"
       OAUTH2_PROXY_UPSTREAMS: static://202
       OAUTH2_PROXY_REVERSE_PROXY: "true"
@@ -6137,6 +6144,7 @@ EOF
         GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/provisioning/dashboards/hibou.json; do
       [[ ! -f /srv/supervision/grafana.env ]] || grep -q "^${reglage%%=*}=" /srv/supervision/grafana.env || echo "$reglage" >> /srv/supervision/grafana.env
     done
+    roles_connexion
     demarrer /srv/forgejo
     redemarrer_montages_changes /srv/forgejo "$montages_avant"
     certificats_caddy; service_certificats
@@ -7104,7 +7112,7 @@ FORGEJO = os.environ.get("HIBOU_FORGEJO_DB", "/srv/forgejo/data/gitea/gitea.db")
 SORTIE = os.environ.get("HIBOU_USAGE_PROM", "/srv/supervision/metriques/usage.prom")
 SEUIL = max(3, int(os.environ.get("HIBOU_USAGE_SEUIL", "3")))      # jamais moins de 3 (choix RGPD du propriétaire)
 DOCS = os.environ.get("HIBOU_USAGE_DOCS", "hibou-docs")
-TECHNIQUES = {"owners", "relecture", "paquets", "lecture"}           # équipes de service : ni personnes ni usage
+TECHNIQUES = {"owners", "administration", "relecture", "paquets", "lecture"}           # équipes de service : ni personnes ni usage
 AUTRES = "autres équipes"
 
 
@@ -7731,12 +7739,14 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
 }
 
 utilisateurs_dev() {  # « nom courriel clé » pour chaque utilisateur de l’équipe dev (aucun sans serveur dev)
-  local u nom mail mdp eq k
+  local u nom mail mdp eq k admin=${HIBOU_ADMIN_NOM:-}
   deploie dev || return 0
   for u in "${HIBOU_UTILISATEURS[@]}"; do
     IFS='|' read -r nom mail mdp eq k <<< "$u"
+    if [[ "$nom" == "${HIBOU_ADMIN_NOM:-}" ]]; then eq=dev admin=""; fi
     [[ ",$eq," == *,dev,* ]] && echo "$nom $mail $k"
   done
+  [[ -z "$admin" ]] || echo "$admin $HIBOU_ADMIN_MAIL $(cle_admin)"   # N650 : le compte administrateur a aussi son espace
   return 0
 }
 
@@ -7744,6 +7754,14 @@ utilisateurs_dev() {  # « nom courriel clé » pour chaque utilisateur de l’�
 # Forgejo interroge l’annuaire (LDAPS) : connexion avec le compte de l’entreprise, comptes créés et désactivés toutes les
 # 5 minutes selon les groupes Hibou (imbriqués compris, comptes désactivés exclus), administrateurs par leur groupe. La minuterie
 # hibou-comptes-forgejo aligne les équipes doc et dev sur les groupes. Requêtes faites par curl (LDAPS) : aucun paquet de plus.
+# Supervision : l’équipe « administration » modifie les tableaux, elle ne gère pas les comptes de Grafana (N651).
+ROLE_GRAFANA="contains(groups[*], 'hibou:owners') && 'Admin' || contains(groups[*], 'hibou:administration') && 'Editor' || 'Viewer'"
+roles_connexion() {  # réglages de connexion écrits par une version précédente : l’équipe « administration » y est ajoutée
+  local f=${1:-/srv/hibou/open-webui-oidc.env} g=${2:-/srv/supervision/grafana.env}
+  [[ ! -f "$f" ]] || grep -q '^OAUTH_ALLOWED_ROLES=.*hibou:administration' "$f" || sed -i '/^OAUTH_ALLOWED_ROLES=/s/$/,hibou:administration/' "$f"
+  [[ ! -f "$g" ]] || sed -i -e "s#^GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=.*#GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=${ROLE_GRAFANA//&/\\&}#" \
+    -e '/^GF_AUTH_GENERIC_OAUTH_ALLOWED_GROUPS=/{/hibou:administration/!s/$/,hibou:administration/}' "$g"
+}
 annuaire_actif() { [[ -n "${HIBOU_AD_SERVEUR:-}" ]]; }
 ldap_echapper() {  # valeur → valeur sûre dans un filtre LDAP (RFC 4515)
   local v=$1; v=${v//\\/\\5c}; v=${v//\*/\\2a}; v=${v//\(/\\28}; v=${v//\)/\\29}; printf '%s' "$v"
@@ -7805,7 +7823,7 @@ annuaire_forgejo() {  # Forgejo démarré, ADMIN et MDP connus : source d’auth
   local -a opts=(--name Annuaire --security-protocol LDAPS --host "$HIBOU_AD_SERVEUR" --port "${HIBOU_AD_PORT:-636}"
     --bind-dn "$HIBOU_AD_COMPTE" --bind-password "$HIBOU_AD_MDP" --user-search-base "$HIBOU_AD_BASE"
     --user-filter "$(filtre_connexion "$filtre")"
-    --admin-filter "${dns[ADMIN]:+(memberOf:1.2.840.113556.1.4.1941:=$(ldap_echapper "${dns[ADMIN]}"))}"
+    --admin-filter ""   # N652 : le groupe des administrateurs donne l’équipe « administration », pas l’administration de Forgejo
     --username-attribute sAMAccountName --firstname-attribute givenName --surname-attribute sn --email-attribute mail
     --synchronize-users --page-size 500)
   # Le mot de passe de liaison passe en argument (la commande de Forgejo n’a pas d’autre entrée), le temps de l’appel.
@@ -7814,7 +7832,15 @@ annuaire_forgejo() {  # Forgejo démarré, ADMIN et MDP connus : source d’auth
   { printf '# Annuaire : requêtes de la minuterie hibou-comptes-forgejo (sans secret)\n'
     [[ -z "${dns[DOC]:-}" ]] || printf 'URL_DOC=%q\n' "$(url_annuaire "$HIBOU_AD_BASE" "$(filtre_groupes "${dns[DOC]}")" sAMAccountName)"
     [[ -z "${dns[DEV]:-}" ]] || printf 'URL_DEV=%q\n' "$(url_annuaire "$HIBOU_AD_BASE" "$(filtre_groupes "${dns[DEV]}")" sAMAccountName)"
+    [[ -z "${dns[ADMIN]:-}" ]] || printf 'URL_ADMINISTRATION=%q\n' "$(url_annuaire "$HIBOU_AD_BASE" "$(filtre_groupes "${dns[ADMIN]}")" sAMAccountName)"
   } > /srv/hibou/annuaire.env
+  # N652 : administrateurs de Forgejo d’avant, venus de l’annuaire : ils passent dans l’équipe « administration ».
+  local u l p=1; [[ -z "$id" ]] || while l=$(api GET "/admin/users?source_id=$id&limit=50&page=$p") && [[ "$l" == "[{"* ]]; do
+    for u in $(jq -r --arg a "$ADMIN" '.[] | select(.is_admin and .login != $a) | .login' <<< "$l"); do
+      api PATCH "/admin/users/$u" '{"admin":false}' >/dev/null && note "$u : n’est plus administrateur de Forgejo ; son rôle suit l’équipe « administration »."
+    done
+    p=$((p + 1))
+  done
   api POST /admin/cron/sync_external_users >/dev/null 2>&1 || true   # premiers comptes tout de suite
   n=$(curl -fsS -m 30 -K /srv/hibou/annuaire.curl "$(url_annuaire "$HIBOU_AD_BASE" "$filtre" sAMAccountName)" 2>/dev/null | grep -c 'sAMAccountName:' || true)
   fait "Annuaire relié : ${n:-0} personne(s) dans les groupes Hibou. Comptes et équipes suivent l’annuaire toutes les 5 minutes."
@@ -7850,7 +7876,9 @@ connus=$(cat /srv/hibou/utilisateurs-bundle.txt 2>/dev/null || true)
 if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
   . /srv/hibou/annuaire.env
   modifier() { curl -fsS -m 20 -o /dev/null -X "$1" -H "Authorization: token $JETON" "http://127.0.0.1:3000/api/v1$2" 2>/dev/null; }
-  for eq in doc dev; do
+  for eq in doc dev administration; do
+    # administration (N652) : seul le rôle donné par « hibou comptes administrateur » protège du retrait.
+    garde=$connus; [[ $eq != administration ]] || garde=$(cat /srv/hibou/administrateurs-bundle.txt 2>/dev/null || true)
     v="URL_${eq^^}"; [[ -n "${!v:-}" ]] || continue
     ad=$(curl -fsS -m 30 -K /srv/hibou/annuaire.curl "${!v}" | sed -n 's/^[[:space:]]*sAMAccountName: //p' | tr '[:upper:]' '[:lower:]' | sort -u) \
       || { echo "Annuaire injoignable : équipe $eq inchangée."; continue; }
@@ -7861,10 +7889,12 @@ if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
       # Compte pas encore créé par Forgejo (synchronisation toutes les 5 minutes, ou première connexion) : au passage suivant.
       modifier PUT "/teams/$id/members/$u" && echo "Annuaire : $u ajouté à l’équipe $eq." || true
     done
-    [[ -n "$ad" ]] || { echo "Annuaire : groupe de l’équipe $eq vide, aucun retrait par sécurité."; continue; }
+    # Groupe des administrateurs vide : le rôle est retiré à tous (le compte administrateur de Hibou garde ses droits, il n’est pas dans cette équipe).
+    [[ -n "$ad" || $eq == administration ]] || { echo "Annuaire : groupe de l’équipe $eq vide, aucun retrait par sécurité."; continue; }
     for u in $(comm -13 <(printf '%s\n' "$ad") <(printf '%s\n' "$dans" | sed '/^$/d')); do
-      [[ "$u" =~ ^(essai-|hibou-) ]] && continue; grep -qixF "$u" <<< "$connus" && continue
-      modifier DELETE "/teams/$id/members/$u" && echo "Annuaire : $u retiré de l’équipe $eq." || true
+      [[ "$u" =~ ^(essai-|hibou-) ]] && continue; grep -qixF "$u" <<< "$garde" && continue
+      modifier DELETE "/teams/$id/members/$u" && echo "Annuaire : $u retiré de l’équipe $eq." || continue
+      [[ $eq != administration ]] || timeout 60 python3 -I /usr/local/lib/hibou/admin/page.py couper "$u" || true
     done
   done
 fi
@@ -8129,6 +8159,7 @@ comptes_forgejo() {
   local u nom mail mdp eq k equipe id
   for u in "${HIBOU_UTILISATEURS[@]}"; do
     IFS='|' read -r nom mail mdp eq k <<< "$u"
+    [[ "$nom" != "$ADMIN" ]] || eq=doc,dev   # N650 : jamais sorti d’une équipe
     if api GET "/users/$nom" >/dev/null 2>&1; then
       api PATCH "/admin/users/$nom" '{"prohibit_login":false}' >/dev/null
     else
@@ -8142,12 +8173,54 @@ comptes_forgejo() {
     note "$nom ($eq)"
   done
   for nom in "${HIBOU_RETIRES[@]}"; do
+    [[ "$nom" != "$ADMIN" ]] || continue
     api GET "/users/$nom" >/dev/null 2>&1 || continue
     api PATCH "/admin/users/$nom" '{"prohibit_login":true}' >/dev/null
     for equipe in doc dev; do api DELETE "/teams/$(equipe_id "$equipe")/members/$nom" >/dev/null 2>&1 || true; done
     note "$nom : retiré (connexion bloquée)"
   done
+  administrateurs_forgejo
   fait "${#HIBOU_UTILISATEURS[@]} personne(s) ; mot de passe à changer à la première connexion."
+}
+
+# Rôle administrateur donné à d’autres comptes (N651) : équipe « administration » de l’organisation. Elle ouvre la page
+# d’administration, la modification des tableaux de la supervision, les alertes des serveurs et la lecture des dépôts. Le compte
+# administrateur de Hibou reste seul propriétaire (Owners), seul administrateur de Forgejo, du chat et de Proxmox : lui seul voit
+# tout, et personne d’autre ne peut changer son mot de passe, son courriel ou ses équipes.
+administrateurs_forgejo() {
+  [[ -v HIBOU_ADMINISTRATEURS ]] || HIBOU_ADMINISTRATEURS=()
+  local id u source voulus
+  api PUT "/teams/$(equipe_id Owners)/members/$ADMIN" >/dev/null
+  [[ -n "$(equipe_id administration)" ]] \
+    || api POST /orgs/hibou/teams '{"name":"administration","description":"Administrateurs de Hibou","permission":"read","units":["repo.code","repo.issues","repo.pulls","repo.releases","repo.wiki","repo.actions"],"includes_all_repositories":true}' >/dev/null
+  id=$(equipe_id administration)
+  voulus=$(printf '%s\n' "${HIBOU_ADMINISTRATEURS[@]}"); printf '%s\n' "$voulus" > /srv/hibou/administrateurs-bundle.txt
+  while read -r u source; do
+    [[ -n "$u" ]] && ! grep -qixF "$u" <<< "$voulus" || continue
+    # Compte de l’annuaire : son groupe décide (hibou-comptes-forgejo, toutes les 5 minutes).
+    if [[ "$source" != 0 ]] && annuaire_actif && [[ -n "${HIBOU_AD_GROUPE_ADMIN:-}" ]]; then continue; fi
+    api DELETE "/teams/$id/members/$u" >/dev/null
+    couper_acces "$u"
+    note "$u : n’est plus administrateur"
+  done < <(api GET "/teams/$id/members?limit=50" | jq -r '.[] | "\(.login) \(.source_id // 0)"')
+  for u in "${HIBOU_ADMINISTRATEURS[@]}"; do
+    api PUT "/teams/$id/members/$u" >/dev/null 2>&1 && note "$u : administrateur" || note "$u : rôle administrateur non donné (compte absent de Forgejo)"
+  done
+}
+# Rôle retiré : accès déjà ouverts fermés par couper() de page.py, comme pour l’annuaire (hibou-comptes-forgejo).
+couper_acces() { timeout 60 python3 -I /usr/local/lib/hibou/admin/page.py couper "$1" || note "$1 : session de la supervision non fermée, elle garde ses droits jusqu’à la prochaine connexion."; }
+
+# Dans la VM forge, lancé par « hibou comptes administrateur » : le rôle seul, sans mise à jour.
+administrateurs_forge() {  # bundle
+  { set +x; } 2>/dev/null
+  exiger_root
+  local b; b="$(cd "$1" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  secrets "$b"
+  ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+  administrateurs_forgejo
+  ! annuaire_actif || systemctl start hibou-comptes-forgejo.service || true
 }
 
 # hibou-redac lit le code de tous les dépôts (équipe « lecture », lecture seule) : « Documenter un dépôt » (0.11.0).
@@ -11507,7 +11580,9 @@ OAUTH_CLIENT_SECRET=${owui#* }
 OAUTH_SCOPES=openid email profile groups
 ENABLE_OAUTH_ROLE_MANAGEMENT=true
 OAUTH_ROLES_CLAIM=groups
-OAUTH_ALLOWED_ROLES=hibou:doc,hibou:dev,hibou:owners
+OAUTH_ALLOWED_ROLES=hibou:doc,hibou:dev,hibou:owners,hibou:administration
+# Administrateur du chat : le compte administrateur de Hibou seulement. Ce rôle ouvre les conversations de tous, l’export de la base
+# et les fonctions Python ; l’équipe « administration » ne l’a donc pas (N650).
 OAUTH_ADMIN_ROLES=hibou:owners
 # 0.19.0 (#58) : équipes Forgejo recopiées en groupes à chaque connexion ; les bases réservées à une équipe en dépendent.
 ENABLE_OAUTH_GROUP_MANAGEMENT=true
@@ -11538,8 +11613,8 @@ GF_AUTH_OAUTH_AUTO_LOGIN=true
 # Accueil sur le tableau Hibou, sans le fil d’actualités de grafana.com (hors ligne : rien à afficher).
 GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/provisioning/dashboards/hibou.json
 GF_NEWS_NEWS_FEED_ENABLED=false
-GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=contains(groups[*], 'hibou:owners') && 'Admin' || 'Viewer'
-GF_AUTH_GENERIC_OAUTH_ALLOWED_GROUPS=hibou:owners,hibou:dev,hibou:doc
+GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=$ROLE_GRAFANA
+GF_AUTH_GENERIC_OAUTH_ALLOWED_GROUPS=hibou:owners,hibou:dev,hibou:doc,hibou:administration
 GF_AUTH_GENERIC_OAUTH_GROUPS_ATTRIBUTE_PATH=groups
 GF_AUTH_GENERIC_OAUTH_USE_PKCE=true
 GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP=true
@@ -13068,6 +13143,17 @@ PY
     rm -rf "$d"; exit $r ) || erreur "Configuration : une variable absente est réécrite vide (composants perdus)."
   # Annuaire (0.12.0) : filtres LDAP échappés, groupes imbriqués, comptes désactivés exclus ; configuration curl sans fuite.
   [[ "$(ldap_echapper 'CN=Dupont\, J (*)')" == 'CN=Dupont\5c, J \28\2a\29' ]] || erreur "Annuaire : échappement LDAP incorrect."
+  # N650, N651 : le compte administrateur de Hibou passe devant et a son espace ; réglages de connexion d’avant complétés une seule fois.
+  ( HIBOU_ADMIN_NOM=chef HIBOU_ADMIN_MAIL=Chef@x HIBOU_CLE_WEBUI=w HIBOU_UTILISATEURS=("ana|ana@x|m|doc|k1" "bob|bob@x|m|dev|k2")
+    deploie() { true; }
+    [[ "$(utilisateurs_dev)" == "bob bob@x k2"$'\n'"chef Chef@x $(cle_admin)" && "$(cle_admin)" =~ ^[0-9a-f]{48}$ && "$(cle_admin)" != "$(cle_renfort)" ]] || exit 1
+    HIBOU_UTILISATEURS+=("chef|Chef@x|m|doc|k3"); [[ "$(utilisateurs_dev)" == "bob bob@x k2"$'\n'"chef Chef@x k3" ]] || exit 1
+    d=$(mktemp -d); printf 'OAUTH_ALLOWED_ROLES=hibou:doc,hibou:dev,hibou:owners\nOAUTH_ADMIN_ROLES=hibou:owners\n' > "$d/f"
+    printf "GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=contains(groups[*], 'hibou:owners') && 'Admin' || 'Viewer'\nGF_AUTH_GENERIC_OAUTH_ALLOWED_GROUPS=hibou:owners,hibou:dev\n" > "$d/g"
+    roles_connexion "$d/f" "$d/g"; roles_connexion "$d/f" "$d/g"
+    [[ "$(cat "$d/f")" == $'OAUTH_ALLOWED_ROLES=hibou:doc,hibou:dev,hibou:owners,hibou:administration\nOAUTH_ADMIN_ROLES=hibou:owners' ]] || exit 1
+    [[ "$(cat "$d/g")" == "GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=$ROLE_GRAFANA"$'\n'"GF_AUTH_GENERIC_OAUTH_ALLOWED_GROUPS=hibou:owners,hibou:dev,hibou:administration" ]] || exit 1
+    rm -rf "$d" ) || erreur "Rôle administrateur : compte sans restriction, ou réglages de connexion."
   [[ "$(filtre_groupes "CN=A,DC=x" "" "CN=B,DC=x")" == "(&(objectCategory=person)(objectClass=user)(|(memberOf:1.2.840.113556.1.4.1941:=CN=A,DC=x)(memberOf:1.2.840.113556.1.4.1941:=CN=B,DC=x))(!(userAccountControl:1.2.840.113556.1.4.803:=2)))" ]] \
     || erreur "Annuaire : filtre des groupes incorrect."
   [[ "$(filtre_connexion "$(filtre_groupes "CN=100%,DC=x")")" == "(&(sAMAccountName=%[1]s)(objectCategory=person)(objectClass=user)(|(memberOf:1.2.840.113556.1.4.1941:=CN=100%%,DC=x))"* ]] \
@@ -13354,6 +13440,11 @@ diagnostic() {  # bundle
       if [[ -z "$fin" ]]; then diag attention "Autorité Hibou introuvable" "/srv/hibou/hibou-ca.crt"
       elif (( $(date -d "$fin" +%s) - $(date +%s) < 60 * 86400 )); then diag attention "Autorité Hibou : expire le $(date -d "$fin" +%F)" "moins de 60 jours"
       else diag ok "Autorité Hibou valable jusqu’au $(date -d "$fin" +%F)"; fi
+      # N650 : un autre propriétaire ou administrateur de Forgejo pourrait changer le mot de passe du compte administrateur de Hibou.
+      local autres; if autres=$(ssh_vm "$ip" "sudo timeout 60 python3 -I /usr/local/lib/hibou/admin/page.py tout-puissants" 2>/dev/null); then
+        if [[ -z "$autres" ]]; then diag ok "Un seul compte sans restriction" "$HIBOU_ADMIN_NOM"
+        else diag attention "Autres comptes sans restriction : ${autres//$'\n'/, }" "dans Forgejo, retire-les de l’équipe Owners et de l’administration du site ; rôle limité : hibou comptes administrateur"; fi
+      fi
       # Copie nocturne de Forgejo dans la VM (récupérer un dépôt seul) : la plus récente, moins de 26 h.
       local copie lisible; copie=$(ssh_vm "$ip" "sudo find /srv/forgejo/data/sauvegardes -name 'forgejo-*.zip' -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1")
       # B144 : la plus récente doit s’ouvrir (sommaire du zip lu, sans tout décompresser).
@@ -13597,7 +13688,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
 
 # Comptes des personnes : liste, ajout, équipes, priorité, retrait. La liste vit dans secrets.chiffre ; elle est
 # appliquée à forge (comptes, équipes, instance OpenCode), doc et dev (clé personnelle et rang dans la file).
-comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | retirer <id>]
+comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | administrateur <id> <oui|non> | retirer <id>]
   { set +x; } 2>/dev/null
   exiger_root
   local b="$BUNDLE"
@@ -13609,23 +13700,29 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   verrou_bundle "$b"
   secrets "$b"
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()
+  [[ -v HIBOU_ADMINISTRATEURS ]] || HIBOU_ADMINISTRATEURS=()
   local action="${1:-}" nom mail mdp eq k i trouve=-1 rang
   lister() {
     local n=1 u
     dire "Personnes, dans l’ordre de priorité (1 passe devant) :"
     for u in "${HIBOU_UTILISATEURS[@]}"; do IFS='|' read -r nom mail mdp eq k <<< "$u"; printf '    %s%2d%s  %-20s %-28s %s\n' "$AMBRE" "$n" "$FIN" "$nom" "$mail" "$eq"; n=$((n + 1)); done
+    note "Compte administrateur de Hibou, sans restriction : $HIBOU_ADMIN_NOM"
+    (( ${#HIBOU_ADMINISTRATEURS[@]} == 0 )) || note "Rôle administrateur, avec des limites : ${HIBOU_ADMINISTRATEURS[*]}"
     (( ${#HIBOU_RETIRES[@]} == 0 )) || note "Retirés (connexion bloquée) : ${HIBOU_RETIRES[*]}"
     note "Un compte « essai-… » créé dans Forgejo ou l’annuaire n’a pas d’espace OpenCode ni de dépôt poste-opencode : ce préfixe est réservé aux essais."   # N166
   }
+  # N650 : ni identifiant ni courriel du compte administrateur de Hibou pour une autre personne.
+  reserve() { [[ "$1" != "$HIBOU_ADMIN_NOM" && "${2,,}" != "${HIBOU_ADMIN_MAIL,,}" ]] || erreur "$1 ($2) : identifiant ou courriel du compte administrateur de Hibou." "Choisis-en un autre."; }
   index_de() { local j u; for j in "${!HIBOU_UTILISATEURS[@]}"; do [[ "${HIBOU_UTILISATEURS[j]%%|*}" == "$1" ]] && { echo "$j"; return 0; }; done; echo -1; }
   if [[ -z "$action" ]]; then   # menu
     lister
-    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Ajouter plusieurs personnes (fichier)" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Retirer une personne" "Rien"
+    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Ajouter plusieurs personnes (fichier)" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Donner ou retirer le rôle administrateur" "Retirer une personne" "Rien"
     case $c in
-      1) action=ajouter ;; 2) action=importer ;; 3) action=equipes ;; 4) action=priorite ;; 5) action=nouvelle-cle ;; 6) action=retirer ;; *) return 0 ;;
+      1) action=ajouter ;; 2) action=importer ;; 3) action=equipes ;; 4) action=priorite ;; 5) action=nouvelle-cle ;; 6) action=administrateur ;; 7) action=retirer ;; *) return 0 ;;
     esac
     set -- "$action"
   fi
+  local nom_fourni=${2:-}; [[ "$action" != administrateur ]] || nom=$nom_fourni
   case "$action" in
     lister) lister; return 0 ;;
     ajouter)
@@ -13634,6 +13731,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
       [[ "$nom" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || erreur "Identifiant refusé : $nom." "Minuscules, chiffres et tirets, 2 à 31 caractères, une lettre au début."
       [[ "$(index_de "$nom")" == -1 ]] || erreur "$nom existe déjà." "hibou comptes equipes $nom … ou priorite $nom …"
       [[ -n "$mail" ]] || demander mail "Adresse électronique de $nom" "$nom@$DOMAINE" '^[^@ ]+@[^@ ]+$'
+      reserve "$nom" "$mail"
       if [[ -z "$eq" ]]; then local e; choisir e "Équipes de $nom" 3 "doc" "dev" "doc et dev"; eq=$(case $e in 1) echo doc;; 2) echo dev;; *) echo doc,dev;; esac); fi
       [[ "$eq" =~ ^(doc|dev|doc,dev|dev,doc)$ ]] || erreur "Équipes refusées : $eq." "doc, dev ou doc,dev"
       [[ -n "$rang" ]] || demander rang "Rang de priorité (1 = passe devant tout le monde, $(( ${#HIBOU_UTILISATEURS[@]} + 1 )) = dernier)" "$(( ${#HIBOU_UTILISATEURS[@]} + 1 ))" '^[0-9]+$'
@@ -13655,6 +13753,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
         [[ "$nom" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || erreur "Ligne $n : identifiant refusé : $nom." "Minuscules, chiffres et tirets, 2 à 31 caractères, une lettre au début."
         [[ "$(index_de "$nom")" == -1 && -z "${vus[$nom]:-}" ]] || erreur "Ligne $n : $nom existe déjà." "Retire la ligne du fichier."
         [[ "$mail" =~ ^[^@\ ]+@[^@\ ]+$ ]] || erreur "Ligne $n : adresse refusée : $mail."
+        reserve "$nom" "$mail"
         [[ "$eq" =~ ^(doc|dev|doc,dev|dev,doc)$ ]] || erreur "Ligne $n : équipes refusées : $eq." "doc, dev ou doc,dev (entre guillemets dans un tableur)"
         [[ -z "$mdp" || ( ${#mdp} -ge 8 && "$mdp" != *'|'* ) ]] || erreur "Ligne $n : mot de passe de $nom trop court (8 caractères au moins) ou avec « | »."
         vus[$nom]=1; nouveaux+=("$nom|${mail,,}|$mdp|$eq")
@@ -13687,15 +13786,55 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
           HIBOU_UTILISATEURS[trouve]="$nom|$mail|$mdp|$eq|$(cle)"
           fait "$nom : nouvelle clé personnelle (dans /root/hibou-acces.txt sur forge) ; l’ancienne ne marche plus une fois appliquée." ;;
         retirer)
+          [[ "$nom" != "$HIBOU_ADMIN_NOM" ]] || erreur "$nom est le compte administrateur de Hibou : il ne se retire pas."
+          [[ " ${HIBOU_ADMINISTRATEURS[*]} " != *" $nom "* ]] || erreur "$nom a le rôle administrateur." "Retire-le d’abord : hibou comptes administrateur $nom non"
           unset 'HIBOU_UTILISATEURS[trouve]'; HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]}"); HIBOU_RETIRES+=("$nom")
           fait "$nom retiré : connexion bloquée, équipes quittées, instance OpenCode arrêtée. Ses dépôts et son espace de travail restent." ;;
       esac ;;
-    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | importer <fichier.csv> | equipes | priorite | nouvelle-cle | retirer]" ;;
+    administrateur)   # N651 : rôle donné ou retiré à un compte de Forgejo, de la liste ou de l’annuaire
+      local oui="${3:-}" qui="${4:-}" etat mot
+      [[ -n "$nom_fourni" ]] || demander nom "Identifiant" "" '^[a-z0-9][a-z0-9._-]{1,39}$'
+      if [[ -z "$oui" ]]; then local o; choisir o "Rôle administrateur de $nom" 1 "Le donner" "Le retirer"; oui=$([[ $o == 1 ]] && echo oui || echo non); fi
+      [[ "$nom" =~ ^[a-z0-9][a-z0-9._-]{1,39}$ && "$oui" =~ ^(oui|non)$ ]] || erreur "Demande refusée." "hibou comptes administrateur <identifiant> <oui|non>"
+      [[ -z "${HIBOU_ADMIN_WEB:-}" || "$qui" == "$HIBOU_ADMIN_NOM" ]] || erreur "Seul $HIBOU_ADMIN_NOM donne ou retire ce rôle depuis la page d’administration."
+      [[ "$nom" != "$HIBOU_ADMIN_NOM" ]] || erreur "$nom est le compte administrateur de Hibou : il garde tous ses droits."
+      [[ ! "$nom" =~ ^(hibou|essai)- ]] || erreur "$nom est un compte de service ou d’essai."
+      install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
+      etat=$(ssh_vm "$HIBOU_IP_FORGE" "sudo timeout 60 python3 -I /usr/local/lib/hibou/admin/page.py compte $nom" 2>/dev/null) \
+        || erreur "Forge ne répond pas, ou n’a pas encore cette version : rien n’est changé." "hibou mettre-a-jour forge, puis relance."
+      local r=(); for i in "${HIBOU_ADMINISTRATEURS[@]}"; do [[ "$i" == "$nom" ]] || r+=("$i"); done
+      if [[ "$oui" == oui ]]; then
+        [[ "$etat" != absent* && "$etat" != bloque* ]] || erreur "$nom n’a pas de compte actif dans Forgejo." "Ajoute d’abord la personne : hibou comptes ajouter"
+        r+=("$nom")
+        dire "Ce rôle ouvre à $nom : la page d’administration (comptes, mises à jour, secrets, composants, Hibou · Infra), la modification"
+        dire "des tableaux de la supervision, les alertes des serveurs et la lecture de tous les dépôts de l’organisation."
+        dire "Il n’ouvre pas : les conversations du chat, la clé des autres personnes, le rôle administrateur à donner, l’administration"
+        dire "de Forgejo et de Grafana, ni Proxmox. $HIBOU_ADMIN_NOM garde seul ces droits."
+      elif (( ${#r[@]} == ${#HIBOU_ADMINISTRATEURS[@]} )); then
+        [[ "$etat" != *admin* ]] || erreur "Le rôle de $nom vient de l’annuaire." "Sors $nom du groupe « ${HIBOU_AD_GROUPE_ADMIN:-des administrateurs} » : le rôle est retiré en 5 minutes."
+        erreur "$nom n’a pas le rôle administrateur."
+      fi
+      if [[ -t 0 ]]; then
+        demander mot "Tape $nom pour confirmer" ""
+        [[ "$mot" == "$nom" ]] || { note "Rien n’est changé."; return 0; }
+      fi
+      HIBOU_ADMINISTRATEURS=("${r[@]}") ;;
+    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | importer <fichier.csv> | equipes | priorite | nouvelle-cle | administrateur | retirer]" ;;
   esac
   chiffrer_secrets "$b" "$PHRASE"
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)
   fait "secrets.chiffre mis à jour. Les autres copies de ce bundle ne le sont pas : recopie secrets.chiffre et SHA256SUMS."
   lister
+  if [[ "$action" == administrateur ]]; then   # le rôle seul : quelques secondes, sans mise à jour de forge
+    rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts" \
+      "$b/hibou" "$b/config.env" "$b/secrets.chiffre" "hibou@$HIBOU_IP_FORGE:hibou-bundle/" \
+      && printf '%s\n' "$PHRASE" | ssh_vm "$HIBOU_IP_FORGE" "sudo HIBOU_IMBRIQUE=1 NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou administrateurs-forge hibou-bundle" \
+      || erreur "Rôle enregistré, mais pas appliqué à forge." "Relance la même commande, ou hibou mettre-a-jour forge."
+    if [[ "$oui" == oui ]]; then fait "$nom est administrateur : se déconnecter puis se reconnecter à la forge ouvre la page d’administration."
+    elif [[ "$etat" == annuaire* && -n "${HIBOU_AD_GROUPE_ADMIN:-}" ]]; then fait "Rôle retiré à $nom, sauf si le groupe « $HIBOU_AD_GROUPE_ADMIN » de l’annuaire le lui donne aussi."
+    else fait "$nom n’est plus administrateur : la page d’administration et les alertes lui sont fermées dès maintenant, session de la supervision fermée."; fi
+    return 0
+  fi
   install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
   local role; for role in forge $(roles_ia); do appliquer_role "$role" "$b"; done
   # 0.25.0 : compte retiré ou nouvelle clé : ses clés de poste (« piloter le poste ») retirées et ses tunnels coupés ;
@@ -14022,6 +14161,7 @@ admin_page_installer() {  # bundle
   local b=$1 d=/srv/hibou/admin
   install -d -m 700 "$d" "$d/file" "$d/vues" /usr/local/lib/hibou/admin
   [[ -s "$d/cle" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-admin@forge.$DOMAINE" -f "$d/cle"
+  printf '%s\n' "$HIBOU_ADMIN_NOM" > "$d/principal"   # seul compte sans restriction (N650)
   install -m 644 "$b/amorces/admin/actions.py" "$b/amorces/admin/page.py" "$b/amorces/admin/page.html" /usr/local/lib/hibou/admin/
   cat > /etc/systemd/system/hibou-admin.service <<'U'
 [Unit]
@@ -14838,7 +14978,7 @@ aide() {
     hibou renouveler-secrets [dossier]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
     hibou diagnostic [dossier]           Sur l’hôte Proxmox : contrôle tout, rapport sans secret dans /root.
     hibou en-ligne [dossier]             Hôte Proxmox connecté : prépare le bundle dans une VM temporaire et installe, sans disque.
-    hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, retirer ; appliqué à forge, doc, dev.
+    hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, administrateur, retirer ; appliqué à forge, doc, dev.
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
     hibou restaurer [forge] [dossier]    Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
     hibou haute-disponibilite [dossier] [retirer]  Forge redémarre sur un autre nœud du cluster si le sien tombe.
@@ -14906,6 +15046,7 @@ case "${1:-menu}" in
   comptes)     shift; comptes "$@" ;;
   annuaire)    shift; annuaire "$@" ;;
   essai)       shift; essai "$@" ;;
+  administrateurs-forge) shift; administrateurs_forge "$@" ;;
   essai-forge) shift; essai_forge "$@" ;;
   postes-depots) shift; postes_depots ;;
   bench)       shift; bench "$@" ;;

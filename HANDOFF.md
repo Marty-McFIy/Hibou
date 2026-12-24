@@ -2,6 +2,21 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Rôle administrateur : branche `claude/project-thread-qiljr6`, lot 3, après la 0.25.0 (24/12/2026)
+
+Fait (N650 à N652) : compte administrateur de Hibou sans restriction, rôle limité pour d’autres comptes (équipe `administration`), page, commande, annuaire.
+Essayé hors banc avec les vrais Forgejo, Caddy, oauth2-proxy, Grafana et ntfy ; annuaire imité.
+
+À essayer au banc : `mettre-a-jour forge` depuis la version publiée (réglages d’Open WebUI et de Grafana complétés par `roles_connexion`), puis doc et dev ;
+`hibou comptes administrateur` en vrai, puis par la page (demande signée) ; compte administrateur : espace OpenCode, conversations d’une autre personne ; administrateur
+limité : simple utilisateur du chat ; retrait session ouverte ; `renouveler-secrets` (la clé du compte administrateur change) ; annuaire réel.
+
+À la fusion :
+
+- avec la 0.34.0 : réserver l’action « restaurer » au compte administrateur de Hibou (`RESERVEES` dans `amorces/admin/actions.py`), car une sauvegarde
+  peut ramener un rôle retiré ; `confirmer(…, motcle)` est écrit à l’identique dans les deux branches ;
+- tout ce qui doit se fermer au retrait passe par `couper()` de `amorces/admin/page.py`.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions

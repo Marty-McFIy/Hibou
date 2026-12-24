@@ -3,6 +3,11 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## Après la 0.25.0 (exploitation) — à paraître, numéro donné à la publication
+- **Rôle administrateur** : `hibou comptes administrateur <identifiant> <oui|non>`, ou la fiche de la personne dans la page d’administration ; rôle limité, sans les conversations du chat ; au retrait, les accès se ferment tout de suite (N651).
+- **Compte administrateur de Hibou sans restriction** : il a aussi son espace OpenCode, passe devant dans la file, et reste seul propriétaire, seul administrateur du chat et seul à donner le rôle (N650).
+- **Annuaire** : le groupe des administrateurs donne ce rôle limité, et plus l’administration de Forgejo ; un groupe vide le retire (N652).
+
 ## 0.25.0 — à paraître
 - **Poste Windows** : fermer le terminal de hibou-code d’un coup arrête aussi le pilotage depuis la page web (N173).
 - **Poste Windows** : installation plus rapide sous PowerShell 5.1, poste affiché une seule fois après une coupure du réseau, message de /remote recopié tel quel (N172).

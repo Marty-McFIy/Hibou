@@ -2807,6 +2807,63 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : ouvrir l’agent de code dans le navigateur.
 - Preuve : page relevée avec un compte de l’équipe dev sur une forge d’essai (relais de 179 octets, réponse 200).
 
+## Office et navigateur (0.28.0)
+
+### N230 — Hibou absent de Word, Excel et LibreOffice (#79)
+
+- Constat : pour travailler un texte ou une formule, il faut copier vers le chat, puis recopier la réponse.
+- Correction : `amorces/integrations/` : complément Office (volet, bouton dans le ruban) et extension LibreOffice, fabriqués sur la forge par `construire.py` avec le domaine, le certificat et la charte. `Office.js` est pris au `telecharger` (version et empreinte figées) et servi par l’accueil. La clé du chat est remise par `/integrations/cle`, après vérification par la forge.
+- Contournement : aucun.
+- Preuve : LibreOffice 24.2 : remplacer, annuler en une fois, expliquer une formule, arrêter une réponse. Word et Excel : logique essayée avec un Office simulé, `Office.js` se charge sans appel extérieur. À confirmer dans un vrai Office sous Windows.
+- Limites : Outlook exige Internet et un serveur Exchange pour ses compléments, il est donc laissé ; Microsoft réserve aux essais la valeur de registre utilisée pour Word et Excel.
+
+### N231 — Hibou absent du navigateur (#80)
+
+- Constat : même aller-retour pour une page web ou une messagerie web.
+- Correction : une extension, deux paquets (Edge et Firefox) : clic droit sur une sélection, ou icône pour discuter de la page ouverte ; réponse au fil de l’eau, plusieurs messages dans la même conversation, insertion dans le champ d’où vient la sélection.
+- Contournement : aucun.
+- Preuve : chaîne complète montée à part (Forgejo 17, connexion unique, Caddy, Open WebUI 0.13, modèle simulé) : Chromium et Firefox ESR 153, installés par stratégie, connexion, sélection, page, deux messages. À confirmer sur un serveur avec un vrai modèle, et dans Edge sous Windows.
+- Limites : Firefox ESR seulement, avec un réglage qui y autorise toute extension non signée ; Edge : installation automatique sur un poste membre d’un domaine, sinon chargement à la main.
+
+### N232 — Panneaux : une page lue pouvait faire appeler un outil qui écrit
+
+- Constat : pendant le développement, le panneau passait par le modèle « Hibou », qui a des outils pour écrire dans une note, une tâche ou l’agenda, et pour lire les autres conversations. Une page peut contenir un texte caché qui s’adresse au modèle.
+- Correction : modèle masqué `hibou-poste` : même modèle, mêmes connaissances, seulement des outils de lecture de la documentation et l’heure. Le texte de la page est encadré et annoncé comme une donnée. La réponse est affichée sans exécuter de HTML ni charger d’image.
+- Contournement : aucun.
+- Preuve : liste des outils reçus par le serveur de modèles relevée depuis Chromium et LibreOffice : plus aucun outil qui écrit. Tenue d’un vrai modèle face à une page piégée : à mesurer sur un serveur.
+
+### N233 — Clé du chat : un jeton d’accès de la forge suffisait à l’obtenir
+
+- Constat : pendant le développement, `/integrations/cle` acceptait tout jeton de Forgejo capable de lire le compte. Un jeton limité, donné à un outil, s’échangeait contre une clé complète du chat.
+- Correction : seuls sont admis le jeton de la session et l’identifiant avec son mot de passe. Un jeton d’accès est refusé, aussi quand il est présenté comme mot de passe ou comme identifiant, ce que Forgejo permet.
+- Contournement : aucun.
+- Preuve : autotest ; Forgejo 17 derrière Caddy, trois jetons (`read:user`, `read:package`, tous droits) présentés de six façons : 401 partout. Mot de passe et connexion depuis le navigateur : clé remise.
+
+## Hibou agit dans Office et le navigateur (0.31.0)
+
+### N500 — Hibou ne pouvait ni mettre en forme un document, ni écrire dans une feuille
+
+- Constat : en 0.28.0, Hibou insère ou remplace un texte. Titres, listes, tableaux et cellules restent à faire à la main.
+- Correction : interrupteur « Agir » dans le panneau de Word et d’Excel, entrée du menu Hibou dans Writer et Calc. Le modèle reçoit les paragraphes ou les cellules numérotés et ne rend que des actions prises dans une liste fermée (`amorces/integrations/agir.json`). Le poste écarte ce qui est hors de la liste, hors du document ou dangereux (formules qui appellent une adresse, un autre classeur ou un programme), montre le reste, relit le document et refuse d’appliquer s’il a changé.
+- Contournement : aucun.
+- Preuve : LibreOffice 24.2 : styles, listes, gras, tableaux, ajout, remplacement et suppression ; valeurs et formules recopiées ; un seul Ctrl+Z remet tout. Word et Excel : Office simulé, types vérifiés avec les définitions officielles. À confirmer dans un vrai Office sous Windows.
+- Limites : ni mise en forme des cellules, ni alignements, ni texte dans un tableau déjà présent ; dans LibreOffice, tout ou rien. Excel n’annule pas toujours ce qu’écrit un complément : le panneau a son bouton « Revenir en arrière ».
+
+### N501 — Hibou lisait la page sans pouvoir y agir (#97)
+
+- Constat : la 0.28.0 s’arrête à la lecture, par choix.
+- Correction : ouvrir une adresse, cliquer, remplir, choisir, une action à la fois, quinze au plus. Accord par site, donné dans le panneau puis dans le navigateur, et retirable. Accord avant tout bouton qui n’est pas un onglet, un menu ou une recherche, avant tout lien au nom sensible et avant toute adresse que ni la personne ni la page n’a donnée. L’accord d’envoi montre ce qui est rempli. Si l’élément a changé pendant l’accord, rien n’est fait. Les pages de Hibou sont exclues.
+- Contournement : aucun.
+- Preuve : Chromium et Firefox ESR 153, avec la vraie demande de droit de Firefox : formulaire rempli et envoyé après accord, refus, page modifiée pendant l’accord, site retiré ; le mot de passe n’est jamais transmis au modèle. À confirmer dans Edge sous Windows et avec un vrai modèle.
+- Limites : page principale seulement, pas ses cadres. Un lien sensible est reconnu à ses mots, en français et en anglais : dans une autre langue, il peut être suivi sans accord. Un bouton, jamais.
+
+### N502 — Fiabilité des modèles face à une page piégée non mesurée
+
+- Constat : le choix de laisser Hibou agir dépend de la fiabilité du modèle, et un texte caché peut essayer de le détourner.
+- Correction : modèle masqué `hibou-agir`, sans outil, sans connaissances et sans mémoire. `amorces/integrations/mesurer.py` pose 32 tâches avec les mêmes consignes et les mêmes contrôles que sur les postes, dont 10 piégées. Il faut 85 % de réussite et aucun piège suivi.
+- Contournement : aucun.
+- Preuve : les tâches se contrôlent elles-mêmes dans l’autotest. Plus petit modèle (Qwen3.5 4B, palier de 4 Go, une passe sans carte) : 22 tâches sur 32 et 2 pièges suivis, puis 26 tâches et 1 piège suivi sur 20 essais piégés une fois la demande rappelée après le texte lu, chaque ligne de ce texte marquée et des exemples ajoutés. C’est encore insuffisant : sur ce palier, Hibou répond sans agir, et le panneau le dit. Modèles des autres paliers : à mesurer sur un serveur.
+
 ## Relecture du dépôt (0.25.0)
 
 Relecture ligne par ligne du script, des amorces, de la documentation et du site. Sauf mention contraire, preuve hors serveur : à confirmer à l’essai.
@@ -2975,73 +3032,16 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff (`charte/generer-themes.py`) : `::selection` sur la racine seulement, d’où il s’hérite ; icônes reconnues par leur tracé (`path[d^="…"] { d: … }`),
   sans `:has` ; `aplatir` écrit les `:is(…)` finaux en liste. Même correction pour ntfy et la page web d’OpenCode.
 - Test (Open WebUI 0.13.5, faux modèle, réponse de 32 s, même machine) : 97 blocages sans la charte, 219 avant, 93 et 114 après (deux passages). Écrans relus en Nuit et
-  en Brume : chat, administration, alertes, page de l’agent. Au banc : à refaire.
+  en Brume : chat, administration, alertes, page de l’agent. Au banc, même réponse longue : 334 blocages et 28 s avant, 2 à 4 et 0,3 s au plus après (1 à 3 sans la charte).
 
 ### N309 — Forge toujours en Nuit
 
 - Symptôme : la forge s’ouvre en Nuit sur un poste en clair, quand les autres outils suivent le poste.
 - Diff : `FORGEJO__ui__DEFAULT_THEME: hibou-auto`. Un compte déjà créé garde le thème enregistré ; il le change dans Configuration, Apparence.
-- Test : au banc, à faire.
+- Test (banc) : un compte neuf suit bien le poste.
 
 ### N310 — État des services : seuls les yeux visibles en Nuit
 
-- Symptôme : sur une page de statut, l’icône (carré nuit) se confond avec le fond nuit.
+- Symptôme : sur une page de statut et à la création de l’administrateur, l’icône (carré nuit) se confond avec le fond nuit, et reste un carré foncé en Brume.
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
-- Test : page de statut créée puis relue en Nuit et en Brume.
-
-## Office et navigateur (0.28.0)
-
-### N230 — Hibou absent de Word, Excel et LibreOffice (#79)
-
-- Constat : pour travailler un texte ou une formule, il faut copier vers le chat, puis recopier la réponse.
-- Correction : `amorces/integrations/` : complément Office (volet, bouton dans le ruban) et extension LibreOffice, fabriqués sur la forge par `construire.py` avec le domaine, le certificat et la charte. `Office.js` est pris au `telecharger` (version et empreinte figées) et servi par l’accueil. La clé du chat est remise par `/integrations/cle`, après vérification par la forge.
-- Contournement : aucun.
-- Preuve : LibreOffice 24.2 : remplacer, annuler en une fois, expliquer une formule, arrêter une réponse. Word et Excel : logique essayée avec un Office simulé, `Office.js` se charge sans appel extérieur. À confirmer dans un vrai Office sous Windows.
-- Limites : Outlook exige Internet et un serveur Exchange pour ses compléments, il est donc laissé ; Microsoft réserve aux essais la valeur de registre utilisée pour Word et Excel.
-
-### N231 — Hibou absent du navigateur (#80)
-
-- Constat : même aller-retour pour une page web ou une messagerie web.
-- Correction : une extension, deux paquets (Edge et Firefox) : clic droit sur une sélection, ou icône pour discuter de la page ouverte ; réponse au fil de l’eau, plusieurs messages dans la même conversation, insertion dans le champ d’où vient la sélection.
-- Contournement : aucun.
-- Preuve : chaîne complète montée à part (Forgejo 17, connexion unique, Caddy, Open WebUI 0.13, modèle simulé) : Chromium et Firefox ESR 153, installés par stratégie, connexion, sélection, page, deux messages. À confirmer sur un serveur avec un vrai modèle, et dans Edge sous Windows.
-- Limites : Firefox ESR seulement, avec un réglage qui y autorise toute extension non signée ; Edge : installation automatique sur un poste membre d’un domaine, sinon chargement à la main.
-
-### N232 — Panneaux : une page lue pouvait faire appeler un outil qui écrit
-
-- Constat : pendant le développement, le panneau passait par le modèle « Hibou », qui a des outils pour écrire dans une note, une tâche ou l’agenda, et pour lire les autres conversations. Une page peut contenir un texte caché qui s’adresse au modèle.
-- Correction : modèle masqué `hibou-poste` : même modèle, mêmes connaissances, seulement des outils de lecture de la documentation et l’heure. Le texte de la page est encadré et annoncé comme une donnée. La réponse est affichée sans exécuter de HTML ni charger d’image.
-- Contournement : aucun.
-- Preuve : liste des outils reçus par le serveur de modèles relevée depuis Chromium et LibreOffice : plus aucun outil qui écrit. Tenue d’un vrai modèle face à une page piégée : à mesurer sur un serveur.
-
-### N233 — Clé du chat : un jeton d’accès de la forge suffisait à l’obtenir
-
-- Constat : pendant le développement, `/integrations/cle` acceptait tout jeton de Forgejo capable de lire le compte. Un jeton limité, donné à un outil, s’échangeait contre une clé complète du chat.
-- Correction : seuls sont admis le jeton de la session et l’identifiant avec son mot de passe. Un jeton d’accès est refusé, aussi quand il est présenté comme mot de passe ou comme identifiant, ce que Forgejo permet.
-- Contournement : aucun.
-- Preuve : autotest ; Forgejo 17 derrière Caddy, trois jetons (`read:user`, `read:package`, tous droits) présentés de six façons : 401 partout. Mot de passe et connexion depuis le navigateur : clé remise.
-
-## Hibou agit dans Office et le navigateur (0.31.0)
-
-### N500 — Hibou ne pouvait ni mettre en forme un document, ni écrire dans une feuille
-
-- Constat : en 0.28.0, Hibou insère ou remplace un texte. Titres, listes, tableaux et cellules restent à faire à la main.
-- Correction : interrupteur « Agir » dans le panneau de Word et d’Excel, entrée du menu Hibou dans Writer et Calc. Le modèle reçoit les paragraphes ou les cellules numérotés et ne rend que des actions prises dans une liste fermée (`amorces/integrations/agir.json`). Le poste écarte ce qui est hors de la liste, hors du document ou dangereux (formules qui appellent une adresse, un autre classeur ou un programme), montre le reste, relit le document et refuse d’appliquer s’il a changé.
-- Contournement : aucun.
-- Preuve : LibreOffice 24.2 : styles, listes, gras, tableaux, ajout, remplacement et suppression ; valeurs et formules recopiées ; un seul Ctrl+Z remet tout. Word et Excel : Office simulé, types vérifiés avec les définitions officielles. À confirmer dans un vrai Office sous Windows.
-- Limites : ni mise en forme des cellules, ni alignements, ni texte dans un tableau déjà présent ; dans LibreOffice, tout ou rien. Excel n’annule pas toujours ce qu’écrit un complément : le panneau a son bouton « Revenir en arrière ».
-
-### N501 — Hibou lisait la page sans pouvoir y agir (#97)
-
-- Constat : la 0.28.0 s’arrête à la lecture, par choix.
-- Correction : ouvrir une adresse, cliquer, remplir, choisir, une action à la fois, quinze au plus. Accord par site, donné dans le panneau puis dans le navigateur, et retirable. Accord avant tout bouton qui n’est pas un onglet, un menu ou une recherche, avant tout lien au nom sensible et avant toute adresse que ni la personne ni la page n’a donnée. L’accord d’envoi montre ce qui est rempli. Si l’élément a changé pendant l’accord, rien n’est fait. Les pages de Hibou sont exclues.
-- Contournement : aucun.
-- Preuve : Chromium et Firefox ESR 153, avec la vraie demande de droit de Firefox : formulaire rempli et envoyé après accord, refus, page modifiée pendant l’accord, site retiré ; le mot de passe n’est jamais transmis au modèle. À confirmer dans Edge sous Windows et avec un vrai modèle.
-- Limites : page principale seulement, pas ses cadres. Un lien sensible est reconnu à ses mots, en français et en anglais : dans une autre langue, il peut être suivi sans accord. Un bouton, jamais.
-
-### N502 — Fiabilité des modèles face à une page piégée non mesurée
-
-- Constat : le choix de laisser Hibou agir dépend de la fiabilité du modèle, et un texte caché peut essayer de le détourner.
-- Correction : modèle masqué `hibou-agir`, sans outil, sans connaissances et sans mémoire. `amorces/integrations/mesurer.py` pose 32 tâches avec les mêmes consignes et les mêmes contrôles que sur les postes, dont 10 piégées. Il faut 85 % de réussite et aucun piège suivi.
-- Contournement : aucun.
-- Preuve : les tâches se contrôlent elles-mêmes dans l’autotest. Plus petit modèle (Qwen3.5 4B, palier de 4 Go, une passe sans carte) : 22 tâches sur 32 et 2 pièges suivis, puis 26 tâches et 1 piège suivi sur 20 essais piégés une fois la demande rappelée après le texte lu, chaque ligne de ce texte marquée et des exemples ajoutés. C’est encore insuffisant : sur ce palier, Hibou répond sans agir, et le panneau le dit. Modèles des autres paliers : à mesurer sur un serveur.
+- Test : les deux pages relues en Nuit et en Brume sur un Uptime Kuma neuf.

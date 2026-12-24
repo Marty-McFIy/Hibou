@@ -2988,3 +2988,16 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Symptôme : sur une page de statut, l’icône (carré nuit) se confond avec le fond nuit.
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
 - Test : page de statut créée puis relue en Nuit et en Brume.
+
+### N430 — Hibou · Code : skills d’un dépôt cloné proposés à l’agent sans relecture
+
+- Constat (OpenCode 1.19.6) : un dossier `.claude/skills`, `.agents/skills` ou `.opencode/skills` d’un dépôt cloné est lu d’office et proposé à l’agent.
+- Diff : `permission.skill` à `{"*": "deny", "procedure-*": "allow"}` dans `opencode.json`, serveur et postes.
+- Limite : le nom fait foi, un dépôt peut nommer son skill `procedure-…`. La personne peut toujours lancer un skill du dépôt par `/`.
+- Test : requête reçue par un faux modèle, agents par défaut et « auto » : la procédure de l’équipe y est, le skill du dépôt n’y est plus.
+
+### N431 — Gabarit de rédaction joint à une procédure lancée
+
+- Constat : « `/procedure-x` fais-le sur srv-1 » contient un verbe de rédaction et le mot « procedure » : le filtre `gabarit_auto` joignait le gabarit à remplir.
+- Diff : `premiere_phrase` retire d’abord les procédures choisies par `/`.
+- Test : assertion dans le filtre, lue par `hibou autotest`.

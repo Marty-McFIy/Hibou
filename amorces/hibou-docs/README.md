@@ -4,4 +4,6 @@ Documentation produite avec Hibou. Chaque document part d’un template de `temp
 
 À chaque pull request, le runner vérifie le style Markdown, la présence des sections du template et la validité des schémas Mermaid. À la fusion dans `main`, le site est publié sur `docs.hibou.lan`.
 
+Une procédure relue peut se lancer d’un mot : ajoute `reutilisable: oui` à son en-tête (et, si tu veux, `description:`). Après la fusion, `/procedure-<nom de la page>` la joint à la question dans le chat et dans Hibou · Code.
+
 Un template modifié ici sert dans le chat dès la fusion. Un nouveau type de document s’ajoute dans le paquet Hibou (`amorces/generer-amorces.py`), pas seulement dans `templates/`.

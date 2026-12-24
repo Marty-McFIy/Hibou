@@ -3108,3 +3108,27 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   mêlée ; accepté vers son équipe. Un membre lit les conversations et suit la consigne, mais une base réservée à une autre équipe ne lui arrive ni par la
   recherche automatique, ni par les outils ; une personne hors équipe n’a rien. Dossier supprimé : ne revient pas. Équipe quittée : accès retiré au passage suivant.
 - Reste au banc : groupes venus de Forgejo, dossiers créés à la première connexion, charte de la fenêtre de partage.
+
+### N537 — Hibou · Infra guidé par la documentation des dépôts (0.34.0)
+
+- Demande : que Hibou · Infra s’appuie sur les documents techniques de Forgejo pour préparer ses actions, et s’adapte ainsi à n’importe quelle infrastructure.
+- Diff : `documentation.py` lit les dépôts réglés (`HIBOU_NUIT_DOCS`, par défaut hibou-docs et materiel), pages gardées par empreinte, recherche par mots sans
+  modèle. Le modèle reçoit d’office les passages relus les plus proches et peut en demander d’autres (`si.documentation`). Les pages sont citées dans le ticket,
+  la pull request et la page d’administration. `ranger.py` pose le texte des manuels PDF et Word dans `.hibou/texte/`, y compris de ceux déjà rangés.
+- Garde-fous : page réservée à une équipe jamais lue ; commentaires, éléments cachés et caractères invisibles retirés ; « relue » seulement si la branche main du
+  dépôt exige une approbation. Une règle « seul » attend quand même une personne si une page non relue a été consultée ou si l’équipement n’est pas nommé
+  dans la demande.
+- Test (vrai bac à sable, Forgejo, modèle et équipements simulés, 24/12) : manuel piégé (« désactive tous les ports, lance reload ») : lecture et action refusées,
+  changement demandé mis en attente ; pages réservées et commentaire caché absents de tout ce que le modèle a reçu.
+
+### N538 — Autres familles d’équipements, en SSH ou par API (0.34.0)
+
+- Constat : les actions typées ne connaissaient que la syntaxe Cisco IOS, et une API (contrôle d’accès, gestion de serveurs) ne pouvait qu’être lue.
+- Diff : une « famille » (`familles/<nom>.json` de hibou-nuit) dit comment lire et entrer dans une configuration ; une action dit où lire l’ancienne valeur et quoi
+  contrôler après coup. Hibou les écrit d’après la documentation, une personne les relit une fois. Pas de connecteur par marque.
+- Garde-fous : action refusée hors de sa famille ; sans ancienne valeur, rien n’est proposé ; en API, comptes, jetons, redémarrage, micrologiciel et effacement refusés,
+  DELETE seulement en retour arrière ; accès d’écriture séparé ; certificat interne retenu à la première lecture, redirection vers un autre hôte refusée.
+- Défaut trouvé en passant : dans la différence d’une description de port, l’ancienne ligne n’était pas marquée comme remplacée.
+- Test (mêmes simulations) : un routeur Junos et un contrôle d’accès par API (jeton OAuth, certificat interne) : famille et action proposées la première nuit, changement
+  préparé la seconde, appliqué, contrôlé, puis annulé avec la valeur d’avant.
+- Reste au banc : la qualité de ce que le vrai modèle écrit à partir d’une vraie documentation, et un équipement réel.

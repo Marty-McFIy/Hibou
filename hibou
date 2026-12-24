@@ -964,7 +964,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER SECRETS_JOURS; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER NUIT_DOCS SECRETS_JOURS; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -3542,6 +3542,9 @@ sauvegarde_forge() {  # hôte de forge : tâche vzdump nocturne et métrique de 
 # (600), clé SSH propre à Hibou · Infra (sa clé publique est à poser sur un compte en lecture seule de chaque équipement),
 # dépôt hibou/hibou-nuit (lectures et rapports), minuterie au début de la plage horaire. Écriture sur le SI : actions typées
 # seulement, permises ou validées une par une (paliers 2 à 4).
+nuit_docs() {  # N537 : dépôts dont la documentation guide la préparation des changements
+  local d="${HIBOU_NUIT_DOCS:-hibou/hibou-docs,hibou/materiel}"; [[ "$d" == aucun ]] || printf '%s' "$d"
+}
 nuit_installer() {  # bundle
   local b=$1 d=/srv/hibou/nuit j
   HIBOU_NUIT_PLAGE=${HIBOU_NUIT_PLAGE:-01:00-05:00}
@@ -3563,7 +3566,8 @@ nuit_installer() {  # bundle
     j=$(jeton_neuf hibou-redac nuit '["write:repository","write:issue","read:user"]') || { note "Hibou · Infra : jeton Forgejo refusé, non installé."; return 0; }
     ( umask 077; printf 'JETON=%s\n' "$j" > "$d/forge.env" )
   fi
-  install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" "$b/amorces/nuit/preparer.py" "$b/amorces/nuit/typees.py" /usr/local/lib/hibou/
+  install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" "$b/amorces/nuit/preparer.py" "$b/amorces/nuit/typees.py" \
+    "$b/amorces/nuit/documentation.py" /usr/local/lib/hibou/
   # Palier 3 (0.24.0, #70) : clé à part pour les comptes d’écriture des équipements, servie seulement après validation.
   [[ "${HIBOU_NUIT_PREPARER:-non}" != oui || -s "$d/cle_ssh_ecriture" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit-ecriture@forge.$DOMAINE" -f "$d/cle_ssh_ecriture"
   # N130 : étiquette créée une seule fois (Forgejo accepte les doublons : une de plus à chaque mise à jour).
@@ -3580,16 +3584,17 @@ nuit_installer() {  # bundle
 }
 J
 )" '{content:$c,message:"Règles d’autonomie (palier 4) : tout attend la validation"}')" >/dev/null 2>&1 || true
-  local eq=() e s nom type adr cpt port cmds sec ecr
+  local eq=() e s nom type adr cpt port cmds sec ecr sece
   IFS=';' read -ra eq <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
   local json='[]'
   for e in "${eq[@]}"; do
     [[ -n "$e" ]] || continue
     IFS='|' read -r nom type adr cpt port cmds ecr <<< "$e"
-    sec=""; for s in "${HIBOU_NUIT_SECRETS[@]}"; do if [[ "${s%%|*}" == "$nom" ]]; then sec=${s#*|}; fi; done
-    json=$(jq -c --arg n "$nom" --arg t "$type" --arg a "$adr" --arg c "$cpt" --arg p "$port" --arg k "$cmds" --arg s "$sec" --arg w "${ecr:-}" \
+    sec=""; sece=""
+    for s in "${HIBOU_NUIT_SECRETS[@]}"; do case "${s%%|*}" in "$nom") sec=${s#*|} ;; "$nom!ecriture") sece=${s#*|} ;; esac; done
+    json=$(jq -c --arg n "$nom" --arg t "$type" --arg a "$adr" --arg c "$cpt" --arg p "$port" --arg k "$cmds" --arg s "$sec" --arg w "${ecr:-}" --arg se "$sece" \
       '. + [{nom: $n, type: $t, adresse: $a, compte: $c, port: ($p | if . == "" then null else tonumber end), secret: $s,
-             compte_ecriture: (if $w == "" then null else $w end),
+             compte_ecriture: (if $w == "" then null else $w end), secret_ecriture: (if $se == "" then null else $se end),
              commandes: ($k | if . == "" then null else split(",") end)}]' <<< "$json")
   done
   ( umask 077; jq -n --argjson eq "$json" --arg plage "${HIBOU_NUIT_PLAGE:-01:00-05:00}" --arg j "$j" \
@@ -3597,7 +3602,8 @@ J
       --arg ad "${HIBOU_AD_SERVEUR:-}" --arg adip "${HIBOU_AD_IP:-}" --arg adport "${HIBOU_AD_PORT:-636}" \
       --argjson actions "$(jq -cn --arg a "${HIBOU_NUIT_ACTIONS:-}" '$a | split(",") | map(select(. != ""))')" \
       --argjson prep "$([[ "${HIBOU_NUIT_PREPARER:-non}" == oui ]] && echo true || echo false)" --arg admin "https://accueil.$DOMAINE/admin/" --arg coul "$(jeton accent)" \
-      '{plage: $plage, equipements: $eq, actions: $actions, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit", couleur: $coul},
+      --argjson docs "$(jq -cn --arg d "$(nuit_docs)" '$d | split(",") | map(select(. != ""))')" \
+      '{plage: $plage, equipements: $eq, actions: $actions, docs: $docs, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit", couleur: $coul},
         proxmox: (if $pve == "" then null else {url: "https://\($pve)", jeton: $pj, jeton_sauvegarde: $ps} end),
         llm: (if '"$(deploie dev && echo true || echo false)"' then {url: $llm, cle: $cle} else null end),
         annuaire: (if $ad == "" then null else {serveur: $ad, ip: $adip, port: $adport, ca: "/srv/hibou/annuaire/ca.pem"} end),
@@ -12440,6 +12446,7 @@ PY
   # Hibou · Infra (0.21.0) : commandes de lecture seule et plage horaire (assertions au chargement).
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/nuit.py" || erreur "Hibou · Infra : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/agir.py" || erreur "Hibou · Infra (actions) : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/documentation.py" || erreur "Hibou · Infra (documentation) : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/typees.py" || erreur "Hibou · Infra (actions typées) : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/preparer.py" || erreur "Hibou · Infra (préparation) : autotest en échec."
   # Page d’administration (0.20.0) : liste fermée, refus de tout ce qui en sort, rien de secret dans la ligne de commande.
@@ -14009,7 +14016,7 @@ annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la
 
 # Hibou · Infra (0.21.0, #68) : réglage sur l’hôte Proxmox. hibou nuit [bundle] [liste | activer | desactiver |
 # plage HH:MM-HH:MM | ajouter | retirer <nom> | actions <liste> | preparer oui|non | ecriture <nom> <compte> | essai | arreter |
-# reprendre | revoquer | appliquer|refuser|annuler <id> | autonomie <règles>]. Un équipement : nom, type (ssh, snmp ou api), adresse, compte, port, commandes de lecture
+# reprendre | revoquer | appliquer|refuser|annuler <id> | autonomie <règles> | docs <dépôts>|aucun]. Un équipement : nom, type (ssh, snmp ou api), adresse, compte, port, commandes de lecture
 # (facultatives, séparées par des virgules). Secret (communauté SNMP, en-tête d’autorisation d’API) au clavier ou HIBOU_NUIT_SECRET_FICHIER.
 # Découverte : jeton Proxmox en lecture seule (rôle PVEAuditor) créé ici ; Prometheus et l’annuaire sont déjà connus de forge.
 jeton_pve() {  # nom rôle → « hibou-nuit@pve!nom=secret », l’ancien du même nom supprimé
@@ -14053,6 +14060,7 @@ nuit() {
       [[ "${HIBOU_NUIT_ACTIF:-non}" == oui ]] && echo "  Hibou · Infra actif, plage ${HIBOU_NUIT_PLAGE:-01:00-05:00}, actions permises : ${HIBOU_NUIT_ACTIONS:-aucune (lecture seule)}." || echo "  Hibou · Infra non activé (hibou nuit activer)."
       local e; IFS=';' read -ra e <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
       for e in "${e[@]}"; do [[ -n "$e" ]] && echo "  - ${e//|/ · }"; done
+      echo "  Documentation suivie : $(nuit_docs | sed 's/^$/aucune/; s/,/, /g')."
       return ;;
   esac
   verrou_bundle "$b"
@@ -14084,7 +14092,7 @@ nuit() {
       [[ "$cmds" != *"|"* && "$cmds" != *";"* ]] || erreur "Pas de « | » ni de « ; » dans les commandes."
       if [[ "$type" != ssh ]]; then
         if [[ -n "${HIBOU_NUIT_SECRET_FICHIER:-}" ]]; then IFS= read -r sec < "$HIBOU_NUIT_SECRET_FICHIER" || true
-        elif [[ -t 0 ]]; then read -rsp "  $([[ $type == snmp ]] && echo "Communauté SNMP (lecture seule)" || echo "En-tête d’autorisation (ex. Bearer …, vide : aucun)") : " sec; echo
+        elif [[ -t 0 ]]; then read -rsp "  $([[ $type == snmp ]] && echo "Communauté SNMP (lecture seule)" || echo "En-tête d’autorisation (ex. Bearer …, oauth2:/api/oauth:identifiant:secret ; vide : aucun)") : " sec; echo
         else IFS= read -r sec || true; fi
         [[ "$type" != snmp || -n "$sec" ]] || erreur "Communauté SNMP absente."
       fi
@@ -14122,22 +14130,31 @@ nuit() {
       [[ "$1" == non || "${HIBOU_NUIT_ACTIF:-non}" == oui ]] || erreur "Active d’abord Hibou · Infra." "hibou nuit activer"
       HIBOU_NUIT_PREPARER=$1
       fait "Préparation des changements : $1. Ticket étiqueté « à préparer » dans hibou/hibou-nuit ; validation dans la page d’administration, onglet Infra." ;;
+    docs)
+      # N537 : dépôts Forgejo (organisation/dépôt) dont les pages guident la préparation ; lus par hibou-redac.
+      [[ "${1:-}" == aucun || "${1:-}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+/[A-Za-z0-9._-]+){0,19}$ ]] \
+        || erreur "Précise les dépôts, séparés par des virgules (ou aucun)." "hibou nuit docs hibou/hibou-docs,hibou/materiel"
+      HIBOU_NUIT_DOCS=$1
+      fait "Documentation suivie par Hibou · Infra : $1. hibou-redac doit pouvoir lire ces dépôts (c’est déjà le cas dans l’organisation hibou)." ;;
     ecriture)
       # Compte d’écriture d’un équipement SSH, utilisé seulement pour appliquer une proposition validée (clé à part).
+      # API (N538) : en-tête d’autorisation d’écriture, au clavier ou par HIBOU_NUIT_SECRET_FICHIER ; vide : retiré.
       local e l=() s n=0 nom="${1:-}" cpt="${2:-}"
       [[ "$nom" =~ ^[A-Za-z0-9._-]+$ && "$cpt" =~ ^[A-Za-z0-9._@-]*$ ]] || erreur "Précise l’équipement et le compte (vide : retirer)." "hibou nuit ecriture sw1 hibou-ecriture"
       IFS=';' read -ra e <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
       for s in "${e[@]}"; do
         [[ -n "$s" ]] || continue
         if [[ "${s%%|*}" == "$nom" ]]; then
-          local f; IFS='|' read -ra f <<< "$s"; [[ "${f[1]}" == ssh ]] || erreur "$nom n’est pas lu par SSH : pas d’écriture possible."
+          local f; IFS='|' read -ra f <<< "$s"
+          if [[ "${f[1]}" == api ]]; then nuit_secret_ecriture "$nom"; n=2; l+=("$s"); continue; fi
+          [[ "${f[1]}" == ssh ]] || erreur "$nom n’est lu ni par SSH ni par API : pas d’écriture possible."
           while (( ${#f[@]} < 7 )); do f+=(""); done; f[6]=$cpt; s=$(IFS='|'; echo "${f[*]:0:7}"); n=1
         fi
         l+=("$s")
       done
       (( n )) || erreur "Équipement inconnu : $nom." "hibou nuit liste"
       HIBOU_NUIT_EQUIPEMENTS=$(IFS=';'; echo "${l[*]}")
-      fait "Compte d’écriture de $nom : ${cpt:-aucun}. Clé publique à déposer sur l’équipement : /srv/hibou/nuit/cle_ssh_ecriture.pub sur forge." ;;
+      (( n == 2 )) || fait "Compte d’écriture de $nom : ${cpt:-aucun}. Clé publique à déposer sur l’équipement : /srv/hibou/nuit/cle_ssh_ecriture.pub sur forge." ;;
     desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
@@ -14154,7 +14171,7 @@ nuit() {
       pveum acl delete / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null 2>&1 || true
       fait "Accès de Hibou · Infra révoqués : arrêt d’urgence, jetons Proxmox supprimés, clés SSH détruites sur forge."
       echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture)." ;;
-    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver | revoquer]" ;;
+    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | docs <dépôts>|aucun | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver | revoquer]" ;;
   esac
   ecrire_config "$b"
   chiffrer_secrets "$b" "$PHRASE"
@@ -14175,8 +14192,18 @@ nuit_retirer() {  # nom : retiré de la liste et des secrets (sans erreur s’il
   IFS=';' read -ra e <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
   for s in "${e[@]}"; do [[ -z "$s" || "${s%%|*}" == "$1" ]] || l+=("$s"); done
   HIBOU_NUIT_EQUIPEMENTS=$(IFS=';'; echo "${l[*]}")
-  for s in "${HIBOU_NUIT_SECRETS[@]}"; do [[ "${s%%|*}" == "$1" ]] || n+=("$s"); done
+  for s in "${HIBOU_NUIT_SECRETS[@]}"; do [[ "${s%%|*}" == "$1" || "${s%%|*}" == "$1!ecriture" ]] || n+=("$s"); done
   HIBOU_NUIT_SECRETS=("${n[@]}")
+}
+nuit_secret_ecriture() {  # nom : accès d’écriture d’une API, à part de l’accès de lecture ; ne sert qu’à une proposition validée
+  local s sec="" n=()
+  if [[ -n "${HIBOU_NUIT_SECRET_FICHIER:-}" ]]; then IFS= read -r sec < "$HIBOU_NUIT_SECRET_FICHIER" || true
+  elif [[ -t 0 ]]; then read -rsp "  En-tête d’autorisation d’écriture (ex. Bearer …, oauth2:/api/oauth:identifiant:secret ; vide : retirer) : " sec; echo
+  else IFS= read -r sec || true; fi
+  for s in "${HIBOU_NUIT_SECRETS[@]}"; do [[ "${s%%|*}" == "$1!ecriture" ]] || n+=("$s"); done
+  [[ -z "$sec" ]] || n+=("$1!ecriture|$sec")
+  HIBOU_NUIT_SECRETS=("${n[@]}")
+  fait "Accès d’écriture de $1 : $([[ -n "$sec" ]] && echo enregistré || echo retiré). Il ne sert qu’à appliquer une proposition validée."
 }
 
 # ─── Page d’administration (0.20.0, #62) ───────────────────────────────────

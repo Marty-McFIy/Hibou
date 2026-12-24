@@ -6,7 +6,7 @@
 # configuration d'une nuit à l'autre) et dans le journal d'audit. Le modèle de dev rédige le rapport du matin (anomalies,
 # écarts, actions proposées), publié en ticket dans hibou-nuit et annoncé par ntfy. Aucune commande d'écriture : rien n'est
 # changé sur le SI. Arrêt d'urgence : fichier ARRET (hibou-nuit arreter), relu avant chaque lecture.
-import base64, datetime, json, os, re, ssl, subprocess, sys, time, urllib.request
+import base64, datetime, json, os, re, ssl, subprocess, sys, time, urllib.parse, urllib.request
 
 D = os.environ.get("HIBOU_NUIT_DOSSIER", "/srv/hibou/nuit")
 ARRET = os.path.join(D, "ARRET")
@@ -55,11 +55,19 @@ def arret():
     return os.path.exists(ARRET)
 
 
-def http(url, methode="GET", corps=None, entetes=None, verifier=True, delai=60):
-    ctx = None if verifier else ssl._create_unverified_context()
+class MemeHote(urllib.request.HTTPRedirectHandler):
+    """Une redirection vers un autre hôte n'emporte pas l'en-tête d'autorisation : elle est refusée."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl)[:2] != urllib.parse.urlsplit(req.full_url)[:2]:
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def http(url, methode="GET", corps=None, entetes=None, verifier=True, delai=60, ctx=None):
+    ctx = ctx if verifier else ssl._create_unverified_context()
     r = urllib.request.Request(url, data=json.dumps(corps).encode() if corps is not None else None, method=methode,
                                headers={"Content-Type": "application/json", **(entetes or {})})
-    with urllib.request.urlopen(r, timeout=delai, context=ctx) as rep:
+    with urllib.request.build_opener(MemeHote, urllib.request.HTTPSHandler(context=ctx)).open(r, timeout=delai) as rep:
         t = rep.read()
         return json.loads(t) if t[:1] in (b"{", b"[") else t.decode("utf-8", "replace")
 
@@ -103,13 +111,54 @@ def lire_snmp(e):
     return "\n\n".join(sortie)
 
 
+def certificat_retenu(e):
+    """Certificat d'une API interne : celui d'une autorité connue, sinon celui vu la première fois, gardé (comme une clé SSH)."""
+    import socket
+    u = urllib.parse.urlsplit(e["adresse"])
+    f = os.path.join(D, "certificats", re.sub(r"[^A-Za-z0-9.-]", "_", f"{u.hostname}_{u.port or 443}") + ".pem")
+    if u.scheme != "https":
+        return None
+    if not os.path.exists(f):
+        try:
+            with socket.create_connection((u.hostname, u.port or 443), timeout=10) as s:
+                ssl.create_default_context().wrap_socket(s, server_hostname=u.hostname).close()
+            return None
+        except ssl.SSLCertVerificationError:
+            os.makedirs(os.path.dirname(f), mode=0o700, exist_ok=True)
+            pem = ssl.get_server_certificate((u.hostname, u.port or 443), timeout=10)
+            with open(f, "w") as g:
+                g.write(pem)
+            journal("nuit certificat retenu", f"{e['nom']} : {u.hostname}")
+    ctx = ssl.create_default_context(cafile=f)
+    ctx.check_hostname = False
+    ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN    # ce certificat-là, même signé par une autorité interne
+    ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
+    return ctx
+
+
+def jeton_api(e, ctx):
+    """En-tête d'autorisation : tel quel, ou « oauth2:/chemin:identifiant:secret » échangé contre un jeton (client_credentials)."""
+    s = e.get("secret") or ""
+    if not s.startswith("oauth2:"):
+        return s
+    _, chemin, ident, secret = s.split(":", 3)
+    r = http(e["adresse"].rstrip("/") + chemin, "POST", {"grant_type": "client_credentials", "client_id": ident, "client_secret": secret}, ctx=ctx)
+    return f"Bearer {r['access_token']}"
+
+
+def appel_api(e, chemin, methode="GET", corps=None):
+    ctx = certificat_retenu(e)
+    autorisation = jeton_api(e, ctx)
+    return http(e["adresse"].rstrip("/") + ("/" + chemin.lstrip("/") if chemin else ""), methode, corps,
+                {"Authorization": autorisation} if autorisation else {}, ctx=ctx)
+
+
 def lire_api(e):
-    entetes = {"Authorization": e["secret"]} if e.get("secret") else {}
     sortie = []
     for chemin in e.get("commandes") or [""]:
         url = e["adresse"].rstrip("/") + ("/" + chemin.lstrip("/") if chemin else "")
         journal("nuit lecture api", f"{e['nom']} : GET {url}")
-        r = http(url, entetes=entetes, verifier=e.get("verifier_tls", True))
+        r = appel_api(e, chemin)
         sortie.append(f"## GET {url}\n" + (json.dumps(r, indent=1, ensure_ascii=False, sort_keys=True) if not isinstance(r, str) else r))
     return "\n\n".join(sortie)
 

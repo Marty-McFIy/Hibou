@@ -968,7 +968,7 @@ le port Gi1/0/5 de sw1 sur le VLAN 30 (téléphones) ». La nuit, Hibou le prép
 
 1. **Lire et préparer.** Le modèle de dev écrit un court script Python contre une API de lecture (configuration en
    cours, commandes `show`). Le script tourne dans un **bac à sable** : conteneur sans réseau, sans identifiant, en
-   lecture seule, 3 minutes et 30 appels au plus. Ses appels passent par un courtier qui détient le compte de lecture,
+   lecture seule, 3 minutes et 40 appels au plus. Ses appels passent par un courtier qui détient le compte de lecture,
    refuse toute commande d’écriture et journalise tout. Seul le résultat revient au modèle.
 2. **Proposer.** Le script ne change rien : il choisit une **action typée** du catalogue et ses paramètres. Hibou
    calcule lui-même la différence avec la configuration lue, les lignes à envoyer et le **retour arrière**, puis
@@ -995,6 +995,33 @@ appliqué seul avec **Revenir en arrière**, et le bouton **Arrêter** coupe tou
 | `port-description` | change la description d’un port | faible |
 | `port-acces-vlan` | met un port en accès sur un VLAN (retour : l’ancien VLAN) | moyen |
 | `port-activer` / `port-desactiver` | `no shutdown` / `shutdown` | moyen / élevé |
+
+**Il suit ta documentation.** Avant de préparer, Hibou cherche dans `hibou-docs` et `materiel` comment ce matériel se règle et
+quelles sont les règles de la maison, puis cite les pages dans le ticket. Pour suivre d’autres dépôts :
+`hibou nuit docs hibou/hibou-docs,hibou/materiel,equipe/reseau` (`aucun` pour ne rien lire). Une page dit comment faire, jamais
+quoi faire : elle n’ajoute aucun droit. Si une page consultée n’a pas été relue (dépôt sans approbation obligatoire, comme
+`materiel`), le changement attend ton accord, même avec une règle « seul ». Les pages réservées à une équipe ne sont pas lues.
+
+**D’autres équipements que Cisco et proches.** Quand Hibou rencontre une sorte d’équipement qu’il ne connaît pas (autre syntaxe
+en SSH, ou API comme ClearPass ou OpenManage Enterprise), il la décrit d’après sa documentation et ouvre une pull request dans
+`hibou-nuit` : une **famille** (`familles/<nom>.json`) et l’action demandée. Relis, fusionne : la nuit suivante, le changement
+est préparé comme les autres. Exemple pour un contrôle d’accès lu par API :
+
+```json
+{"libelle": "ClearPass", "type": "api", "lecture": "/api/endpoint?limit=25", "equipements": ["nac1"]}
+```
+
+```json
+{"libelle": "Changer le statut d’un poste", "famille": "clearpass", "risque": "moyen",
+ "parametres": {"mac": "[0-9a-f]{12}", "statut": "Known|Unknown|Disabled"},
+ "etat": "/api/endpoint/mac-address/{mac}", "avant": {"ancien": "status"}, "attendu": {"status": "{statut}"},
+ "lignes": ["PATCH /api/endpoint/mac-address/{mac} {\"status\": \"{statut}\"}"],
+ "retour": ["PATCH /api/endpoint/mac-address/{mac} {\"status\": \"{ancien}\"}"]}
+```
+
+Essaie toujours une nouvelle famille sur un équipement ou un poste de test. L’accès de lecture se donne à `hibou nuit ajouter`,
+l’accès d’écriture à part avec `hibou nuit ecriture nac1` : un en-tête (`Bearer …`, `Basic …`) ou
+`oauth2:/api/oauth:identifiant:secret` si l’équipement délivre des jetons. Sans accès d’écriture, Hibou prépare et n’applique pas.
 
 **Action manquante.** Si aucune ne convient, Hibou la décrit (paramètres et leurs expressions, lignes, retour arrière,
 lignes attendues, risque) et ouvre une **pull request** dans `hibou-nuit` (`actions/<nom>.json`). Une personne la relit

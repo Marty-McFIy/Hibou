@@ -12,6 +12,7 @@ OWUI = "http://127.0.0.1:8080/api/v1"
 BASE = "Hibou · Matériel"
 MAX = int(os.environ.get("MATERIEL_PAR_PASSAGE", "5"))
 INDEX = ".hibou/index.json"
+TEXTES = ".hibou/texte/"   # texte complet des PDF et Word rangés, lu par Hibou · Infra (0.34.0, N537)
 IMAGES = (".png", ".jpg", ".jpeg", ".webp")
 EXT = (".pdf", ".docx", ".txt", ".md") + IMAGES
 TYPES = {"manuel": "Manuel", "fiche-technique": "Fiche technique", "guide-installation": "Guide d'installation",
@@ -70,6 +71,19 @@ def chemin_libre(chemin, existants):
     while c in existants:
         c, n = f"{base}-{n}{point}{ext}", n + 1
     return c
+
+
+def textes_manquants(index, arbre):
+    """PDF et Word rangés dont le texte n'est pas encore à côté. Fonction pure, testée."""
+    return sorted(e["chemin"] for e in index.values() if e["chemin"].lower().endswith((".pdf", ".docx"))
+                  and e["chemin"] in arbre and f"{TEXTES}{e['chemin']}.txt" not in arbre)
+
+
+def op_texte(cible, texte):
+    """Opération qui pose (ou remplace) le texte d'un document rangé."""
+    p = f"{TEXTES}{cible}.txt"; c = contenu(p)
+    return {"operation": "update" if c else "create", "path": p, **({"sha": c["sha"]} if c else {}),
+            "content": base64.b64encode((texte.strip()[:1000000] or "(aucun texte lisible)").encode()).decode()}
 
 
 def readmes(index):
@@ -200,7 +214,16 @@ def main():
     arbre = [e["path"] for e in api("GET", f"/repos/{DEPOT}/git/trees/main?recursive=true&per_page=10000").get("tree", [])
              if e.get("type") == "blob"]
     fichiers = a_ranger(arbre)
-    if not fichiers:
+    if not fichiers:      # rien à ranger : le texte des documents rangés avant la 0.34.0, quelques-uns par passage
+        c = contenu(INDEX) if INDEX in arbre else None
+        for p in textes_manquants(json.loads(base64.b64decode(c["content"])), set(arbre))[:MAX] if c else []:
+            brut = requests.get(f"{FORGE}/api/v1/repos/{DEPOT}/raw/{requests.utils.quote(p)}?ref=main", headers=H, timeout=300)
+            try:
+                texte = extraire(p, brut.content) if brut.ok else ""
+            except Exception:  # noqa: BLE001 — document abîmé : noté sans texte, il n'est pas relu à chaque passage
+                texte = ""
+            api("POST", f"/repos/{DEPOT}/contents", json={"branch": "main", "message": f"Texte de {p}", "files": [op_texte(p, texte)]})
+            print(f"Texte ajouté : {p}")
         print("BILAN ranges=0 a_verifier=0 doublons=0 attente=0"); return 0
     doc = fonction("documenter_depot")
     if not doc or not doc.VALVES.get("llm_url"):
@@ -251,6 +274,8 @@ def main():
                 e = {k: r[k] for k in ("constructeur", "modele", "type", "version")}; e.update(chemin=cible, origine=nom)
                 index[emp] = e
                 ops.append({"operation": "create", "path": cible, "content": base64.b64encode(brut.content).decode()})
+                if ext in (".pdf", ".docx"):
+                    ops.append(op_texte(cible, texte))
                 msg = f"Rangé : {nom} → {cible}"
                 if ho and texte.strip():
                     try:
@@ -285,6 +310,7 @@ if __name__ == "__main__":
         assert douteux(lire_reponse('{"constructeur":"A","modele":"B","confiance":0.3}'))
         e = dict(r, chemin="exemplia-reseaux/xs-24-pro/fiche-technique-2.1.pdf")
         rd = readmes({"x": e})
+        assert textes_manquants({"x": e}, {e["chemin"]}) == [e["chemin"]] and not textes_manquants({"x": e}, {e["chemin"], f".hibou/texte/{e['chemin']}.txt"})
         assert "[Exemplia Réseaux](exemplia-reseaux/README.md)" in rd["README.md"] and "(xs-24-pro/fiche-technique-2.1.pdf)" in rd["exemplia-reseaux/README.md"]
         print("ok"); sys.exit(0)
     sys.exit(main())

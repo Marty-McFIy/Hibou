@@ -11512,6 +11512,9 @@ OPENID_PROVIDER_URL=https://forge.$DOMAINE/.well-known/openid-configuration
 OAUTH_CLIENT_ID=${owui% *}
 OAUTH_CLIENT_SECRET=${owui#* }
 OAUTH_SCOPES=openid email profile groups
+# N177 : PKCE comme les autres applications. Sans lui, l’écran « Autoriser » de Forgejo reprend le code_challenge laissé dans
+# la session par la connexion unique des sites, et la première connexion au chat échoue.
+OAUTH_CODE_CHALLENGE_METHOD=S256
 ENABLE_OAUTH_ROLE_MANAGEMENT=true
 OAUTH_ROLES_CLAIM=groups
 OAUTH_ALLOWED_ROLES=hibou:doc,hibou:dev,hibou:owners

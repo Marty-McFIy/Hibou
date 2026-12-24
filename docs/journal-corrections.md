@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N177 — Première connexion au chat refusée après l’écran « Autoriser »
+
+- Constat (essai réel) : la première connexion d’une personne au chat, après l’écran « Autoriser l’application » de Forgejo, finit sur « Sign-in with your identity provider failed » ; le deuxième essai passe.
+- Cause : sur l’écran d’accord, Forgejo garde dans la session le code_challenge de la demande précédente (la connexion unique des sites, en PKCE) et l’applique au chat, qui n’en envoyait pas : l’échange du code est refusé. Reproduit sur un Forgejo nu, en 17.0.2 comme en 17.0.5.
+- Correction : le chat utilise aussi PKCE (S256) ; hibou essai fait la première connexion au chat après celle des sites, dans la même session.
+- Preuve : compte neuf, accords donnés à la suite pour la documentation, Grafana puis le chat : trois échanges acceptés, chat ouvert du premier coup.
+
 ### N176 — Personne ajoutée ou revenue sortie de ses équipes par l’annuaire
 
 - Constat (essai réel) : « hibou comptes ajouter » d’une personne hors annuaire ; quelques minutes plus tard, la synchronisation de l’annuaire la sort des équipes doc et dev, et la connexion unique lui répond « Accès réservé ».

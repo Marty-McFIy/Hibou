@@ -3,6 +3,8 @@
 Trois temps : préparer le bundle sur une machine connectée, l’apporter sur un disque, installer chaque rôle depuis
 son hôte Proxmox. Les commandes d’installation se lancent en root sur l’hôte ; le script crée lui-même les VM.
 
+Sans Proxmox, sur une machine Ubuntu ou Debian : [Hibou sur une seule machine](machine-seule.md).
+
 ## 0. Avant de commencer
 
 - **Hôtes GPU** (doc, dev) : Proxmox VE 9 (version essayée), cartes NVIDIA, BIOS avec la virtualisation (VT-x/VT-d ou AMD-V/IOMMU)
@@ -26,7 +28,7 @@ curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash
 
 Elle récupère la dernière version publiée (`HIBOU_VERSION=0.25.0` devant `bash` pour une autre), vérifie son empreinte et
 ses signatures (ed25519, et ML-DSA-87 si OpenSSL la connaît) avec les clés publiques écrites dans le script, et s’arrête
-sans rien exécuter au moindre écart. Elle refuse une machine qui n’est pas un hôte Proxmox, sans Internet ou sans 5 Go
+sans rien exécuter au moindre écart. Elle refuse une machine qui n’est ni un hôte Proxmox, ni Ubuntu 26.04 ou Debian 13 ([une seule machine](machine-seule.md)), sans Internet ou sans 5 Go
 libres dans `/var/lib/hibou`. Puis elle lance, depuis l’archive vérifiée :
 
 ```bash

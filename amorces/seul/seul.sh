@@ -58,7 +58,10 @@ fichiers_comptes() {
 }
 # Images prises et construites sur place : pas d’aller-retour par des archives, seulement la liste pour la désinstallation.
 seul_noter() { install -d "$SEUL_ETAT"; printf '%s\n' "$2" >> "$SEUL_ETAT/$1"; sort -u -o "$SEUL_ETAT/$1" "$SEUL_ETAT/$1"; }
-enregistrer() { echo "$1 $2 $3" >> "$SORTIE/images/digests.txt"; seul_noter images "$2"; }
+enregistrer() {
+  docker image inspect "$2" >/dev/null 2>&1 || erreur "Image $1 non téléchargée." "Vérifie la connexion, puis relance la même commande : ce qui est déjà là est gardé."
+  echo "$1 $2 $3" >> "$SORTIE/images/digests.txt"; seul_noter images "$2"
+}
 construire() { local i; for i in $(awk 'toupper($1)=="FROM" {print $2}' "$CTX/Dockerfile"); do seul_noter images "$i"; done; construire_base "$@"; }
 charger_images() {
   local n i; for n in $(images_du_role "$2"); do
@@ -642,6 +645,7 @@ EOF
 }
 seul() {
   local a="${1:-aide}"; (( $# == 0 )) || shift
+  umask 022   # celui de la personne peut être plus ouvert (sudo le garde) : /srv et /opt/hibou n’en dépendent pas
   case "$a" in
     installer) seul_installer ;; poser) seul_poser ;; diagnostic) seul_diagnostic ;; arreter) seul_arreter ;; demarrer) seul_demarrer ;;
     sauvegarder) seul_sauvegarder "$@" ;; restaurer) seul_restaurer "$@" ;; mettre-a-jour) seul_mettre_a_jour "$@" ;; revenir) seul_revenir ;;

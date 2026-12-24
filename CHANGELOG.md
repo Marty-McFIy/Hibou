@@ -3,6 +3,12 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.29.0 — à paraître
+- **Hibou sans Proxmox** (#88) : une machine Ubuntu 26.04 ou Debian 13 avec une carte NVIDIA suffit. La même commande en une ligne
+  installe tout, choisit le modèle d’après la mémoire libre de la carte et n’ouvre rien au réseau. `hibou seul` contrôle, arrête,
+  sauvegarde, restaure, met à jour, revient en arrière et désinstalle en ne retirant que ce que Hibou a ajouté.
+  Détail : [Hibou sur une seule machine](docs/machine-seule.md).
+
 ## 0.25.0 — à paraître
 - **Versions des images figées** : Open WebUI (0.13.5) et llama-swap, dont l’étiquette bouge (`main`, `cuda`), sont prises par une empreinte essayée, même quand on actualise ; un bundle préparé plus tard, ou l’installation en ligne, reçoit les mêmes (N158).
 - **Hibou de nuit devient Hibou · Infra** : nouveau nom dans la page d’administration (onglet « Infra »), les rapports, les notifications, la documentation ; commande `hibou nuit`, dépôt `hibou-nuit` et réglages inchangés (#91).

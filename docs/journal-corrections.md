@@ -2661,7 +2661,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : la liste des conteneurs à recréer finit par un test ; sans ce composant, l’affectation échoue et `set -e` coupe l’installation. Présent depuis la 0.11.0.
 - Correction : la liste rend toujours un succès ; un contrôle de l’autotest refuse cette écriture.
 - Contournement : garder le composant `etat`.
-- Preuve : à l’essai, installation de forge sans les composants facultatifs.
+- Preuve : forge neuve sur Proxmox sans « Supervision » ni « État des services » : installation menée jusqu’au bout.
 
 ### N260 — Installation neuve de forge arrêtée sur `hibou-ca.crt`
 
@@ -2669,7 +2669,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : le magasin de certificats Java de l’agent (0.19.0) monte ce fichier dans un conteneur avant que l’étape suivante l’ait copié depuis Caddy ; Docker crée alors un dossier du même nom. Une forge déjà installée a le fichier et ne voit rien.
 - Correction : certificat copié depuis Caddy s’il manque, dossier laissé par une installation arrêtée retiré, conteneur lancé seulement si le fichier est là.
 - Contournement : `sudo rm -r /srv/hibou/hibou-ca.crt`, copier `root.crt` depuis le conteneur Caddy, relancer.
-- Preuve : forge neuve sur Proxmox avec le script d’avant : arrêt à ce message ; avec la correction : installation menée au-delà de cette étape (suite ci-dessous).
+- Preuve : forge neuve sur Proxmox avec le script d’avant : arrêt à ce message ; avec la correction : installation menée jusqu’au bout, accueil et chat joignables.
 
 ### N158 — Open WebUI suivait l’étiquette « main » : un bundle préparé plus tard prenait une version jamais essayée
 
@@ -2678,7 +2678,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : tableau `EMPREINTES` dans le script : ces deux images sont toujours prises par l’empreinte essayée (Open WebUI 0.13.5), même quand on actualise ; autotest de la forme et de la correspondance avec `IMAGES`. Les autres images suivent une étiquette de version (ou majeure : caddy 2, forgejo 17, runner 13, uptime-kuma 2), figée par versions.lock.
 - Premier essai faux : les empreintes relevées dans le bundle du banc étaient les identifiants locaux des images chargées, pas des empreintes du registre ; celle de llama-swap répondait 404, donc un bundle neuf aurait échoué.
 - Correction finale : étiquettes de version dans `IMAGES` (Open WebUI `v0.13.5`, llama-swap `v282-cuda-b13235`, mêmes versions que celles du banc : llama-swap v282, llama.cpp b13235) et leurs empreintes de manifeste dans `EMPREINTES` ; `telecharger` s’arrête avec un message clair si une image manque au registre ; contrôle de CI `images.py` (requête HEAD au registre, sans téléchargement) pour chaque image de `IMAGES` et `EMPREINTES`.
-- Preuve : `images.py` : 15 images présentes. `hibou en-ligne` lance le même `telecharger` dans sa VM de préparation, donc les mêmes empreintes. Essai court des deux images téléchargées depuis le registre : ci-dessous.
+- Preuve : `images.py` : 15 images présentes. `hibou en-ligne` lance le même `telecharger` dans sa VM de préparation, donc les mêmes empreintes. Essai de bout en bout avec ces deux images, prises au registre par leur empreinte : 26 contrôles OK, aucun échec.
 
 ### N157 — Mise à jour programmée : le bandeau annonçait l’heure en UTC
 

@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N176 — Personne ajoutée ou revenue sortie de ses équipes par l’annuaire
+
+- Constat (essai réel) : « hibou comptes ajouter » d’une personne hors annuaire ; quelques minutes plus tard, la synchronisation de l’annuaire la sort des équipes doc et dev, et la connexion unique lui répond « Accès réservé ».
+- Cause : la liste des comptes du bundle (jamais sortis par l’annuaire) n’était écrite sur forge qu’après l’ajout aux équipes ; une synchronisation passée entre les deux ne la connaissait pas.
+- Correction : liste écrite avant l’ajout aux équipes ; contrôle de l’ordre dans l’autotest.
+- Preuve : à venir (retour réel au banc).
+
 ### N175 — Forgejo 17.0.5 : corrige CVE-2026-159194
 
 - Constat : l’étiquette « 17 » installait Forgejo 17.0.2. Faille publique CVE-2026-159194 (une demande de fusion peut lancer un workflow avec les secrets du dépôt), corrigée en 17.0.5. Les 17.0.3 et 17.0.4 corrigent aussi d’autres défauts publiés.

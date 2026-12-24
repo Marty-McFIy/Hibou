@@ -8130,6 +8130,10 @@ jeton_neuf() {  # compte usage scopes_json → jeton
 # comptes retirés bloqués et sortis des équipes. Leurs dépôts et espaces de travail restent.
 comptes_forgejo() {
   local u nom mail mdp eq k equipe id
+  # Liste écrite avant d’ajouter les personnes aux équipes : sinon la synchronisation de l’annuaire (toutes les 5 minutes),
+  # si elle passe entre-temps, sort des équipes une personne tout juste ajoutée ou revenue (N176).
+  install -d -m 755 /srv/hibou
+  { for u in "${HIBOU_UTILISATEURS[@]}"; do echo "${u%%|*}"; done; echo "$ADMIN"; } > /srv/hibou/utilisateurs-bundle.txt
   for u in "${HIBOU_UTILISATEURS[@]}"; do
     IFS='|' read -r nom mail mdp eq k <<< "$u"
     if api GET "/users/$nom" >/dev/null 2>&1; then
@@ -12403,6 +12407,9 @@ PY
     # N169 : la synchronisation ne retire que les instances qu’elle a créées (route précédente), jamais celle d’un compte du bundle.
     grep -q 'for nom in $(sed -n .*caddy-comptes/comptes.caddy' "$0" && ! grep -q '^for f in /srv/hibou/opencode/[*][.]json' "$0" \
       || erreur "Comptes : la synchronisation peut retirer l’instance d’un compte du bundle."
+    # N176 : liste du bundle écrite avant les équipes, sinon l’annuaire sort une personne tout juste ajoutée.
+    declare -f comptes_forgejo | awk '/utilisateurs-bundle.txt/ && !l {l=NR} /members\/\$nom/ && !m {m=NR} END {exit !(l && m && l < m)}' \
+      || erreur "Comptes : liste du bundle écrite après les équipes, l’annuaire peut sortir une personne ajoutée (N176)."
     (( $(grep -c "^\$ProgressPreference = 'SilentlyContinue'" "$0") >= 3 )) || erreur "Installateurs Windows : barre de progression lente de PowerShell 5.1 (N172)."
     grep -q 'une seule inscription par poste et par dossier' "$0" || erreur "Poste inscrit deux fois après une coupure du réseau (N172)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."

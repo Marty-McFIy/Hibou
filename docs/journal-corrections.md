@@ -2791,6 +2791,22 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : choisir le jeu d’icônes à la main (Fichier, Préférences, Thème) si l’éditeur a déjà ses réglages.
 - Preuve : VSCodium 1.143.17232 pour Linux et l’extension Continue lancés avec ces fichiers. Windows : à confirmer sur un poste.
 
+### N163 — Alertes (ntfy) : carré plein à la place du symbole
+
+- Constat : sur la page des alertes sans abonnement, un carré gris plein au-dessus de « Il semble que vous n’ayez pas encore d’abonnements », en Nuit et en Brume ; le symbole du bandeau était aussi dessiné en carré.
+- Cause : la règle qui redessine les icônes de priorité de ntfy (images SVG intégrées) prenait aussi les deux logos de ntfy, qui sont du même genre.
+- Correction : les logos sont exclus de cette règle ; celui de la page vide prend le symbole de la charte, comme le bandeau.
+- Contournement : aucun.
+- Preuve : page des alertes rechargée sans cache sur une forge d’essai, en Nuit et en Brume.
+
+### N164 — Essai : « Connexion à OpenCode par Forgejo » en échec avec la charte
+
+- Constat : `hibou essai` signale un échec « arrivé sur code.<domaine>/ » alors que la connexion marche.
+- Cause : avec la charte, l’accueil d’OpenCode est un court relais (choix du thème, puis la session), sans balise `<html>` ; l’essai cherchait cette balise.
+- Correction : le relais est accepté.
+- Contournement : ouvrir l’agent de code dans le navigateur.
+- Preuve : page relevée avec un compte de l’équipe dev sur une forge d’essai (relais de 179 octets, réponse 200).
+
 ## Relecture du dépôt (0.25.0)
 
 Relecture ligne par ligne du script, des amorces, de la documentation et du site. Sauf mention contraire, preuve hors serveur : à confirmer à l’essai.
@@ -2951,6 +2967,28 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Contournement : aucun.
 - Preuve : site construit, cinq pages en Nuit et en Brume à 1440 et 390 pixels, aucun débordement.
 
+### N308 — Chat figé pendant une longue réponse
+
+- Symptôme (banc) : avec la charte, une réponse de 46 s bloque le navigateur 334 fois, 28 s en tout, jusqu’à 350 ms d’affilée ; sans elle, 2 fois.
+- Causes : `::selection` posé par thème sur tous les éléments oblige le navigateur à recalculer le style de toute la page à chaque mot ;
+  96 règles d’icônes en `svg:has(> path…)` sont relues à chaque mot ; des règles finissant par `:is(…)` sont lues pour chaque élément.
+- Diff (`charte/generer-themes.py`) : `::selection` sur la racine seulement, d’où il s’hérite ; icônes reconnues par leur tracé (`path[d^="…"] { d: … }`),
+  sans `:has` ; `aplatir` écrit les `:is(…)` finaux en liste. Même correction pour ntfy et la page web d’OpenCode.
+- Test (Open WebUI 0.13.5, faux modèle, réponse de 32 s, même machine) : 97 blocages sans la charte, 219 avant, 93 et 114 après (deux passages). Écrans relus en Nuit et
+  en Brume : chat, administration, alertes, page de l’agent. Au banc : à refaire.
+
+### N309 — Forge toujours en Nuit
+
+- Symptôme : la forge s’ouvre en Nuit sur un poste en clair, quand les autres outils suivent le poste.
+- Diff : `FORGEJO__ui__DEFAULT_THEME: hibou-auto`. Un compte déjà créé garde le thème enregistré ; il le change dans Configuration, Apparence.
+- Test : au banc, à faire.
+
+### N310 — État des services : seuls les yeux visibles en Nuit
+
+- Symptôme : sur une page de statut, l’icône (carré nuit) se confond avec le fond nuit.
+- Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
+- Test : page de statut créée puis relue en Nuit et en Brume.
+
 ## Créations (0.27.0)
 
 ### N200 — Schémas et tableaux du chat sans aperçu commun ni export PNG
@@ -2959,7 +2997,7 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Cause : fonction absente d’Open WebUI 0.13 et 0.14.
 - Correction : `amorces/open-webui/creations.js`, monté à la place de `/static/loader.js` (point d’accroche prévu par Open WebUI). Il relit la conversation par l’API avec la session de la personne et montre chaque création dans un panneau. Style généré par `charte/generer-themes.py` (`open-webui/hibou/creations.css`), dans un shadow DOM. Mermaid vient de l’image docs-builder : même version que les exports, rien de plus à télécharger.
 - Limites : une conversation temporaire n’est pas enregistrée, donc pas de Créations (le bouton « Aperçu » d’un bloc de code y reste). Tableur : CSV (point-virgule, UTF-8 avec BOM) ; le bouton « Excel » sous la réponse donne le classeur mis en page.
-- Preuve : `.github/scripts/essai-creations.js` (lecture des réponses, exports, formules neutralisées) dans la CI ; vrai Open WebUI 0.13.5 et 0.14.3 avec un modèle simulé : schéma, tableau, page, image SVG et schéma illisible, téléchargements relus, clavier, rechargement, Nuit et Brume, 1440 et 390 pixels. À confirmer sur un serveur avec les vrais modèles.
+- Preuve : `.github/scripts/essai-creations.js` (lecture des réponses, exports, formules neutralisées) dans la CI ; vrai Open WebUI 0.13.5 et 0.14.3 avec un modèle simulé : schéma, tableau, page, image SVG et schéma illisible, téléchargements relus, clavier, rechargement, Nuit et Brume, 1440 et 390 pixels. Réponse de 22 s, deux passages : 61 et 65 blocages du navigateur avec le panneau, 66 et 71 sans, donc aucun ralentissement. À confirmer sur un serveur avec les vrais modèles.
 
 ### N201 — Une page générée pouvait charger des ressources extérieures dans l’aperçu
 

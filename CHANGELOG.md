@@ -62,6 +62,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Icônes de la charte dans chaque outil** : alertes, état des services, forge, agent de code, chat, documentation. Courbes et nom « Hibou · État »,
   éditeur de fichiers de la forge, code et états du chat aux couleurs de Hibou (N305, N306).
 - **VSCodium** : icônes de fichiers et couleurs du terminal de Hibou (N307).
+- La charte ne ralentit plus le chat pendant une longue réponse (N308) ; la forge suit le thème du poste pour les nouveaux comptes (N309).
 - **Hibou · Infra** : renommer un VLAN déjà présent ne prépare plus sa suppression comme retour arrière (N417).
 - **Commandes** : `hibou composants` accepte tous les composants (N411) ; `renouveler-secrets` traite tous les nœuds du cluster (N410) ;
   `partage`, `miroir`, `maintenance` et `certificats` entrent dans le journal d’audit (N402).

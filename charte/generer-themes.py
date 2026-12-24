@@ -78,6 +78,44 @@ def icones(table, repere):   # {icône de la charte: les siennes} : le dessin d'
     r = [f":is({', '.join(repere(x) for x in siennes)}) {{ background: currentColor; mask: {tracer(dessin(nom))}; }}" for nom, siennes in table.items()]
     tous = ", ".join(repere(x) for siennes in table.values() for x in siennes)
     return "\n".join(r + [f":is({tous}) > * {{ display: none; }}"]) + "\n"
+def traces(table, repere):   # même table, mais repere désigne le tracé, pas le svg : on lui donne le nôtre
+    # Jamais « svg:has(> path…) » : pendant qu'une réponse s'écrit, le navigateur la relit à chaque mot et le chat se fige (N308).
+    def d(nom):
+        ds = re.findall(r'<path d="([^"]+)"/>', dessin(nom))
+        assert ds and all(x[0] == "M" for x in ds) and dessin(nom).count("<") == len(ds), nom   # mis bout à bout : chacun part d'un point absolu
+        return " ".join(ds)
+    tous = [repere(x) for siennes in table.values() for x in siennes]
+    return "\n".join(["@supports (d: path('M0 0')) {   /* sinon : ses icônes d'origine */",
+        ", ".join(tous) + " { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }",
+        ", ".join(f"{x} ~ {y}" for x in tous for y in ("path", "circle", "rect", "line")) + " { display: none; }"]
+        + [", ".join(f"[viewBox='0 0 {n} {n}'] > {x}".replace("] > [id", "][id") for x in tous) + f" {{ transform: scale({n / 24:.4f}); }}" for n in (16, 20)]
+        + [", ".join(repere(x) for x in siennes) + f" {{ d: path('{d(nom)}'); }}" for nom, siennes in table.items()] + ["}"]) + "\n"
+
+# Une règle dont la fin commence par « :is( » est relue pour chaque élément de la page ; écrite en liste, le navigateur la range par
+# classe ou par balise et ne la lit que là. Même effet, et un chat qui reste fluide pendant qu'une réponse s'écrit (N308).
+def couper(s, sep):   # aux séparateurs hors parenthèses, crochets et guillemets
+    morceaux, debut, prof, guil = [], 0, 0, None
+    for i, x in enumerate(s):
+        if i and s[i - 1] == "\\": continue
+        if guil: guil = None if x == guil else guil
+        elif x in sep and not prof: morceaux.append(s[debut:i]); debut = i + 1
+        elif x in "\"'": guil = x
+        elif x in "([": prof += 1
+        elif x in ")]": prof -= 1
+    return morceaux + [s[debut:]]
+def aplatir(css):
+    def liste(sel):
+        fin = couper(sel, " >~+")[-1]
+        if not fin.startswith(":is("): return [sel]
+        dedans = couper(fin[4:], ")")[0]
+        n = len(sel) - len(fin)
+        return [x for a in couper(dedans, ",") for x in liste(sel[:n] + a.strip() + fin[4 + len(dedans) + 1:])]
+    def regle(m):
+        coms, sel = re.match(r"((?:\s|/\*(?:[^*]|\*(?!/))*\*/)*)(.*)", m[1], re.S).groups()
+        return m[0] if sel.startswith("@") or ":is(" not in sel else coms + ", ".join(y for x in couper(sel, ",") for y in liste(x.strip())) + " {"
+    return re.sub(r"((?:/\*(?:[^*]|\*(?!/))*\*/|[^{};/])+)\{", regle, css, flags=re.S)
+assert aplatir("a:hover :is(.b, p:not(.c, .d)):focus {}") == "a:hover .b:focus, a:hover p:not(.c, .d):focus {}"
+assert aplatir("/* a */ b { c: d } /* e, f */ :is(g, h) {}") == "/* a */ b { c: d } /* e, f */ g, h {}"
 
 # ─── tokens.css ─────────────────────────────────────────────────────────────
 def css(v):   # « {nom} » → var(--nom)
@@ -254,7 +292,7 @@ crans = ("0", "50", "100", "200", "300", "400", "500", "600", "700", "800", "850
 echelle = lambda th: " ".join(f"--app-base-{k}: {C[th][j]};" for k, j in zip(crans, echelles[th], strict=True))
 gris = "\n".join(f"  --color-gray-{k}: {v};" for k, v in gamme.items())
 INVITE = ":is(#message-input-container, #chat-input-container:not(#message-input-container *))"   # 0.13.5, puis avant
-BLOC = 'div:has(> div[class*="language-"])'
+BLOC = ".rounded-2xl.my-0\\.5.overflow-clip"   # bloc de code ; sans « :has », relu à chaque mot (N308)
 
 # Teintes de Tailwind (états, étiquettes, bandeaux) : chaque famille prend un état de la charte. Pâles et foncées s'échangent d'un thème à l'autre.
 FAMILLES = {"danger": ("red rose", "danger-doux"), "accent-texte": ("orange amber yellow", "accent-doux"), "succes": ("green emerald teal lime", "succes-doux"),
@@ -272,7 +310,7 @@ CM_CHAT = {"nuit": {"accent-texte": "p", "texte": "q r t u 11", "danger": "s 12 
 HLJS = {"accent-texte": "keyword doctag template-tag template-variable selector-tag literal", "texte": "title attr attribute variable built_in symbol name subst section emphasis strong type operator property params",
         "danger": "number deletion", "succes": "string regexp addition", "texte-doux": "comment code formula quote meta bullet"}
 # Ses icônes n'ont pas de nom : on les reconnaît au début de leur tracé.
-ICONES_CHAT = icones({
+ICONES_CHAT = traces({
     "ecrire": ["M14.3632 5.65156", "M16.862 4.487"], "recherche": ["M17 17L21 21", "m21 21-5.197"], "document": ["M4 19V5C4 3.89543 4.89543", "M19.5 14.25v-2.625"],
     "chevron-droit": ["M9 6L15 12L9 18", "m8.25 4.5 7.5 7.5"], "chevron-bas": ["m19.5 8.25-7.5", "M6 9L12 15L18 9"], "plus": ["M6 12H12M18 12", "M12 4.5v15m7.5", "M10.75 4.75a"],
     "message": ["M8 10L12 10L16"], "copier": ["M19.4 20H9.6C9", "M15.666 3.888A2.25"], "telecharger": ["M6 20L18 20", "M3 16.5v2.25A2.25"], "rafraichir": ["M21.1679 8C19", "M16.023 9.348"],
@@ -280,7 +318,7 @@ ICONES_CHAT = icones({
     "verrou": ["M16 12H17.4C17"], "disque": ["M5 12V18C5 18", "M4 6V12C4 12"], "modele": ["M4 7.5C4 5.57"], "infra": ["M14 11.9976C14"], "corbeille": ["m14.74 9-.346", "M20 9L18.005"],
     "envoyer": ["M8 14a.75.75 0 0 1-.75-.75V4.56"], "arreter": ["M2.25 12c0-5.385"], "valider": ["m4.5 12.75 6 6", "M5 13L9 17L19 7", "m5 12 4.7 4.5"], "oeil": ["M8 9.5a1.5", "M2.036 12.322"],
     "dossier": ["M2.25 12.75V12"], "resumer": ["M10 6.5h10M10 12h10"], "code": ["M17.25 6.75 22.5"], "historique": ["M12 6v6h4.5", "M12 6L12 12L18 12"], "alerte": ["M12 9v3.75"]},
-    lambda d: f'svg:has(> path[d^="{d}"])')
+    lambda d: f'path[d^="{d}"]')
 
 def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
     c, o, h = C[th], O[th], "html.dark" if th == "nuit" else "html:not(.dark)"
@@ -288,20 +326,20 @@ def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
 /* ── {th.capitalize()} ── */
 {h} {{ {echelle(th)} }}
 {h} {{ {teintes(th)} }}
-{h} :is([class~="bg-red-500"], [class~="bg-sky-500"], [class~="bg-blue-500"], [class~="bg-blue-600"]).text-white {{ color: {c["fond"]}; }}
-{h} :is([class*="text-[#4f6f93]"], [class*="text-[#4f7a5a]"], [class*="text-[#6e7781]"], [class*="text-[#8b949e]"]) {{ color: {c["texte-doux"]}; }}   /* couleurs écrites en dur : rôles, états */
+{h} :is(.bg-red-500, .bg-sky-500, .bg-blue-500, .bg-blue-600).text-white {{ color: {c["fond"]}; }}
+{h} :is(.text-\\[\\#4f6f93\\], .text-\\[\\#4f7a5a\\], .text-\\[\\#6e7781\\], .text-\\[\\#8b949e\\]) {{ color: {c["texte-doux"]}; }}   /* couleurs écrites en dur : rôles, états */
 {h} :is(#auth-page, #auth-container) {{ background: {c["fond"]}; }}
-{h} :is(.prose, [class*="-prose"]) {{ {prose(th)} }}
+{h} :is(.prose, .markdown-prose, .markdown-prose-sm, .markdown-prose-xs, .input-prose, .input-prose-sm) {{ {prose(th)} }}
 {h}, {h} body {{ background: {c["fond"]}; color: {c["texte"]}; }}
 /* Barre latérale à plat ; la conversation ouverte porte une tranche d’ambre de 2 px, le reste est en couleur de texte. */
 {h} #sidebar {{ --app-base-50: {c["fond"]}; --app-base-950: {c["fond"]}; background: {c["fond"]} !important; color: {c["texte"]}; }}
 {h} #sidebar > div {{ border-color: {c["filet"]} !important; }}
-{h} #sidebar :has(> a[aria-current="page"]) {{ background: {c["surface-haute"]}; }}
-{h} #sidebar :has(> a[aria-current="page"])::before {{ background: {c["accent-texte"]}; }}
+{h} #sidebar .selected {{ background: {c["surface-haute"]}; }}
+{h} #sidebar .selected::before {{ background: {c["accent-texte"]}; }}
 {h} #sidebar .bg-sky-500 {{ background: {c["texte"]}; }}
 /* Un lien dans un texte, une source : ambre et souligné. Ailleurs, la couleur du texte. */
 {h} :is(.markdown-prose, .markdown, .marked) a {{ color: {c["accent-texte"]}; }}
-{h} ::selection {{ background: {c["accent-doux"]}; color: {c["texte"]}; }}
+{h}::selection {{ background: {c["accent-doux"]}; color: {c["texte"]}; }}   /* sur la racine, d’où il s’hérite : posé partout, il fige le chat (N308) */
 /* Invite posée ; son bord passe à l’ambre quand elle a le focus (Hibou écoute). */
 {h} {INVITE} {{ background: {c["surface-haute"]} !important; border: 1px solid {c["filet-fort"]} !important; box-shadow: {o["relief-1"]} !important; }}
 {h} {INVITE}:focus-within {{ border-color: {c["accent-fonce"]} !important; box-shadow: {o["relief-1"]}, {o["lueur"]} !important; }}
@@ -334,7 +372,7 @@ def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
 {h} :focus-visible {{ box-shadow: {o["anneau-focus"]} !important; }}
 """
 
-ecrire("open-webui/custom.css", f"""/* Hibou — Open WebUI, généré depuis tokens.json. Monté sur /app/build/static/custom.css (Open WebUI 0.13). */
+ecrire("open-webui/custom.css", aplatir(f"""/* Hibou — Open WebUI, généré depuis tokens.json. Monté sur /app/build/static/custom.css (Open WebUI 0.13). */
 {POLICES.replace("{p}", "/static/hibou")}
 :root {{
 {gris}
@@ -356,8 +394,8 @@ h1, h2, .text-2xl, .text-3xl {{ font-family: {TITRE}; font-weight: 500; }}
 {INVITE} :is(#chat-input, textarea, .ProseMirror) {{ box-shadow: none !important; outline: none !important; background: transparent !important; }}
 /* Page de connexion : une seule action principale. */
 #auth-page form button[type="submit"], #auth-container form button[type="submit"] {{ background: {n["accent"]} !important; color: {n["sur-accent"]} !important; font-weight: 600; }}
-{ICONES_CHAT}#sidebar :has(> a[aria-current="page"]) {{ position: relative; }}
-#sidebar :has(> a[aria-current="page"])::before {{ content: ""; position: absolute; inset: 6px auto 6px 0; width: 2px; }}
+{ICONES_CHAT}#sidebar .selected {{ position: relative; }}
+#sidebar .selected::before {{ content: ""; position: absolute; inset: 6px auto 6px 0; width: 2px; }}
 #sidebar-new-chat-button {{ white-space: nowrap; }}
 #sidebar-new-chat-button:not(:hover) > :last-child {{ display: none; }}   /* l’aide au raccourci prend la place du libellé français */
 #sidebar a[href^="/c/"] > div[aria-hidden="true"] {{ display: none; }}   /* l’heure : les groupes « Aujourd’hui », « Hier » suffisent, un lecteur d’écran la lit encore */
@@ -369,7 +407,7 @@ h1, h2, .text-2xl, .text-3xl {{ font-family: {TITRE}; font-weight: 500; }}
 :focus-visible {{ outline: 2px solid transparent !important; }}
 {owui("brume")}{owui("nuit")}
 @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; animation: none !important; }} }}
-""")
+"""))
 polices("open-webui/hibou")
 logos("open-webui/hibou")
 for nom, svg, taille in [("favicon.png", "favicon.svg", 32), ("favicon-96x96.png", "favicon.svg", 96),
@@ -582,10 +620,10 @@ def outil(titre, nuit, brume, regles):
 """
 
 # ntfy ne nomme pas ses icônes : on les reconnaît au début de leur tracé.
-ICONES_NTFY = icones({
+ICONES_NTFY = traces({
     "menu": ["M3 18h18v-2H3z"], "alerte": ["M12 5.99L19.53"], "fermer": ["M19 6.41"], "message": ["M20 2H4c-1.1"], "reglages": ["M19.14 12.94"], "document": ["M19 3H5c-1.1"],
     "envoyer": ["M2.01 21"], "plus": ["M19 13h-6v6"], "ecrire": ["M3 17.25V21"], "chevron-bas": ["M7.41 15.41", "M7 10l5 5 5-5z"], "valider": ["M9 16.17"], "corbeille": ["M6 19c0 1.1"],
-    "oeil": ["M12 4.5C7 4.5"], "copier": ["M16 1H4c-1.1"]}, lambda d: f'svg:has(> path[d^="{d}"])')
+    "oeil": ["M12 4.5C7 4.5"], "copier": ["M16 1H4c-1.1"]}, lambda d: f'path[d^="{d}"]')
 chevrons = lambda *y: tracer("".join(f'<path d="M6 {a}l6 {b} 6 {-b}"/>' for a, b in y))
 ecrire("outils/ntfy.css", outil("ntfy 2.38", (":root ", ""), ("@media (prefers-color-scheme: light) { :root ", " }"), """
 :is(body, main, #splash) { background: var(--fond); color: var(--texte); }
@@ -598,7 +636,8 @@ a { color: var(--accent-texte); text-decoration: underline; }
 .MuiPaper-root { background: var(--surface); color: var(--texte); box-shadow: none; }
 .MuiAppBar-root { background: var(--surface); color: var(--texte); box-shadow: none; border-bottom: 1px solid var(--filet); }
 .MuiToolbar-root { background: none; }
-:is(.MuiAppBar-root, #splash) img { content: var(--logo); border-radius: 0; }
+:is(.MuiAppBar-root, #splash, .MuiTypography-h5) img { content: var(--logo); border-radius: 0; }
+.MuiTypography-h5 img { width: 48px; height: 48px; }   /* page sans abonnement : le symbole, pas un carré */
 .MuiDrawer-paper { background: var(--fond); color: var(--texte); border-color: var(--filet); }
 .MuiListSubheader-root { background: none; color: var(--texte-doux); }
 .MuiDivider-root { border-color: var(--filet); }
@@ -630,8 +669,8 @@ a { color: var(--accent-texte); text-decoration: underline; }
 ::selection { background: var(--accent-doux); color: var(--texte); }
 .Mui-focusVisible, :root:root:root :is(a, button, [role="button"]):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
 /* Icônes de la charte. Priorité : chevrons vers le haut en danger, vers le bas en neutre. */
-svg:has(> path[d^="M7.41 15.41"]) { rotate: 180deg; }
-img[src^="data:image/svg"] { content: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'/>"); width: 20px; height: 20px; background: var(--texte-doux); }
+path[d^="M7.41 15.41"] { rotate: 180deg; transform-origin: 12px 12px; }
+img[src^="data:image/svg"]:not([alt*="ogo"]) { content: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'/>"); width: 20px; height: 20px; background: var(--texte-doux); }
 img[src*="c60000"] { background: var(--danger); }
 """ + "\n".join(f'img[src^="data:image/svg"][alt$="{p}"] {{ mask: {chevrons(*y)}; }}' for p, y in {5: ((10, -5), (15, -5), (20, -5)), 4: ((12, -5), (18, -5)), 2: ((6, 5), (12, 5)), 1: ((4, 5), (9, 5), (14, 5))}.items())
 + "\n" + ICONES_NTFY))
@@ -651,6 +690,7 @@ code { color: var(--texte); }
 header { background: var(--surface); border-bottom: 1px solid var(--filet) !important; }
 header object { display: none; }
 header .title::before { content: ""; display: inline-block; width: 32px; height: 32px; margin: 0 12px; background: var(--logo) center / contain no-repeat; vertical-align: middle; }
+img[src$="/icon.svg"] { content: var(--logo); }
 .nav-link:is(:hover, .dropdown-profile-pic *) { background: var(--surface-haute); color: var(--texte); }
 .nav-link.active { background: var(--surface-haute); color: var(--texte); box-shadow: inset 0 -2px var(--accent-texte); }
 .bottom-nav { background: var(--surface); border-top: 1px solid var(--filet); }
@@ -723,7 +763,7 @@ object { color-scheme: light; }
     lambda n: f'svg[data-icon="{n}"]')))
 
 # Page web d'OpenCode : ses couleurs viennent de opencode/page-web.js ; ici, ce que son thème ne règle pas.
-ecrire("outils/opencode-web.css", outil("OpenCode web 1.19", (':root[data-color-scheme="dark"] ', ""), (':root:not([data-color-scheme="dark"]) ', ""), """
+ecrire("outils/opencode-web.css", ":root::selection { background: var(--accent-doux); color: var(--texte); }\n" + aplatir(outil("OpenCode web 1.19", (':root[data-color-scheme="dark"] ', ""), (':root:not([data-color-scheme="dark"]) ', ""), """
 { --font-family-sans: var(--font-texte); --font-family-text: var(--font-texte); --v2-font-family-sans: var(--font-texte); --font-family-mono: var(--font-code); --font-mono: var(--font-code); }
 { background-color: var(--fond) !important; }
 :is(h1, h2) { font-family: var(--font-titre); font-weight: 500; }
@@ -731,13 +771,12 @@ ecrire("outils/opencode-web.css", outil("OpenCode web 1.19", (':root[data-color-
 svg[viewBox="0 0 720 129"] { background: var(--logo) center / contain no-repeat; }
 svg[viewBox="0 0 720 129"] > * { display: none; }
 :is(button, a, [role="button"], [role="option"], [role="tab"]):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
-::selection { background: var(--accent-doux); color: var(--texte); }
-""" + icones({
+""" + traces({nom: [p + n for n in siennes for p in ("opencode-icon-", "opencode-v2-icon-")] for nom, siennes in {
     "ecrire": ["edit", "pencil-line"], "dossier": ["folder"], "info": ["help", "info"], "recherche": ["magnifying-glass", "magnifying-glass-menu"], "menu": ["menu"], "plus": ["plus", "plus-small"],
     "reglages": ["settings-gear", "outline-sliders", "sliders"], "chevron-bas": ["chevron-down", "outline-chevron-down"], "chevron-droit": ["chevron-right"], "valider": ["check", "check-small"],
     "fermer": ["close", "close-small", "xmark-small", "outline-xmark"], "copier": ["outline-copy", "copy"], "envoyer": ["arrow-up"], "terminal": ["console", "terminal"], "corbeille": ["trash"],
-    "code": ["code"], "oeil": ["eye", "glasses"], "serveur": ["server"], "historique": ["reset", "outline-reset"], "message": ["bubble-5", "comment"], "arreter": ["stop"]},
-    lambda n: f'svg:has(> use:is([href="#opencode-icon-{n}"], [href="#opencode-v2-icon-{n}"]))')))
+    "code": ["code"], "oeil": ["eye", "glasses"], "historique": ["reset", "outline-reset"], "message": ["bubble-5", "comment"]}.items()},
+    lambda n: f'[id="{n}"] > path:first-child'))))   # dans sa planche d'icônes : une règle, toutes les copies
 
 # ─── Documentation (MkDocs Material) ────────────────────────────────────────
 # Repris à la fin de hibou-mkdocs.css par amorces/generer-amorces.py. Presque toutes ses icônes sont des variables ; les autres, des svg.

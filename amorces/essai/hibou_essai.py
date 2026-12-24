@@ -378,7 +378,8 @@ if urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "n’est pas dépl
 elif urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "Pas d’espace OpenCode" in html:
     # Le compte d’essai passe la connexion et le contrôle d’équipe, mais n’a pas d’instance : réponse attendue.
     resultat("ok", "Connexion à OpenCode par Forgejo", f"{time.time() - t:.1f} s, droits vérifiés")
-elif urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "oauth2" not in urllib.parse.urlsplit(url).path and "<html" in html.lower():
+elif urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "oauth2" not in urllib.parse.urlsplit(url).path and ("<html" in html.lower() or html.lower().startswith("<!doctype html")):
+    # Charte : la page d'accueil d'OpenCode est un court relais (thème, puis la session) sans balise <html>.
     resultat("ok", "Connexion à OpenCode par Forgejo", f"{time.time() - t:.1f} s")
 else:
     resultat("echec", "Connexion à OpenCode par Forgejo", f"arrivé sur {urllib.parse.urlsplit(url).netloc}{urllib.parse.urlsplit(url).path}")

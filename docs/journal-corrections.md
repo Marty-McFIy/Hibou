@@ -2799,6 +2799,14 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : aucun.
 - Preuve : page des alertes rechargée sans cache sur une forge d’essai, en Nuit et en Brume.
 
+### N164 — Essai : « Connexion à OpenCode par Forgejo » en échec avec la charte
+
+- Constat : `hibou essai` signale un échec « arrivé sur code.<domaine>/ » alors que la connexion marche.
+- Cause : avec la charte, l’accueil d’OpenCode est un court relais (choix du thème, puis la session), sans balise `<html>` ; l’essai cherchait cette balise.
+- Correction : le relais est accepté.
+- Contournement : ouvrir l’agent de code dans le navigateur.
+- Preuve : page relevée avec un compte de l’équipe dev sur une forge d’essai (relais de 179 octets, réponse 200).
+
 ## Relecture du dépôt (0.25.0)
 
 Relecture ligne par ligne du script, des amorces, de la documentation et du site. Sauf mention contraire, preuve hors serveur : à confirmer à l’essai.

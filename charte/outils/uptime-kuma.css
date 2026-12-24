@@ -123,6 +123,7 @@
 :root:root:root header object { display: none; }
 :root:root:root header .title::before { content: ""; display: inline-block; width: 32px; height: 32px; margin: 0 12px; background: var(--logo) center / contain no-repeat; vertical-align: middle; }
 :root:root:root img[src$="/icon.svg"] { content: var(--logo); }
+:root:root:root object[data$="/icon.svg"] { box-sizing: border-box; padding-left: 64px; background: var(--logo) center / contain no-repeat; }
 :root:root:root .nav-link:is(:hover, .dropdown-profile-pic *) { background: var(--surface-haute); color: var(--texte); }
 :root:root:root .nav-link.active { background: var(--surface-haute); color: var(--texte); box-shadow: inset 0 -2px var(--accent-texte); }
 :root:root:root .bottom-nav { background: var(--surface); border-top: 1px solid var(--filet); }

@@ -44,7 +44,7 @@ Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hib
 
 ## Architecture
 
-![Machine connectée, bundle, puis forge, doc et dev dans le réseau isolé](../images/architecture.png)
+![Machine connectée, bundle, puis forge, doc et dev dans le réseau isolé](../images/architecture.svg)
 
 - **forge** tourne sur n’importe quel nœud Proxmox ; c’est le seul point d’entrée (Caddy, TLS par une autorité interne).
   Elle sert aussi le DNS du domaine et l’heure au réseau isolé.

@@ -13,6 +13,9 @@ Les outils que Hibou assemble gardent leur interface. La charte leur donne les m
 | **OpenCode**, terminal | Couleurs, coloration du code | `opencode/themes/hibou.json` | Brume : un terminal reste nuit |
 | **VSCodium** 1.143 | Deux thèmes, « Hibou Nuit » et « Hibou Brume », choisis selon le poste | `vscodium/theme-hibou.vsix`, `vscodium/reglages.json` | Les icônes de fichiers, les 16 couleurs du terminal intégré, les réglages d'une personne qui a déjà les siens, les éditeurs JetBrains |
 | **Mermaid** 11 | Schémas en image (exports, documentation), toujours en Brume puisque posés sur du papier | `mermaid/hibou.json` ; dans le chat, `open-webui/custom.css` | Une couleur écrite dans un schéma par son auteur |
+| **ntfy** 2.38 (alertes) | Couleurs, polices, logo, Nuit ou Brume selon le poste ; aucun émoji dans les notifications de Hibou | `outils/ntfy.css` | Ses icônes, les flèches rouges de priorité |
+| **Uptime Kuma** 2 (état des services) | Couleurs, polices, logo, relevés, Nuit ou Brume selon le poste ou le réglage de la personne ; l'ambre à une seule action par écran | `outils/uptime-kuma.css` | Son nom, ses icônes, la forme de ses boutons, les couleurs du graphique de temps de réponse |
+| **oauth2-proxy** 7 (connexion unique) | Page de connexion refusée ou interrompue | `page_erreur` dans le script `hibou` | Le détail technique, en anglais, sous le message |
 | **MkDocs** (Material 9) | Couleurs, polices, code, encadrés, logo, Nuit ou Brume selon le poste | `commun/hibou-jetons.css`, `amorces/hibou-docs/docs/assets/hibou-mkdocs.css` (à la racine du dépôt) | Ses icônes |
 
 ## Règles communes
@@ -20,6 +23,7 @@ Les outils que Hibou assemble gardent leur interface. La charte leur donne les m
 - **Les mêmes usages de l'ambre** : l'action principale, le focus, l'état actif. Une liste de conversations ou de dépôts reste en `texte`.
 - **Le code a la même coloration partout où on la choisit** (Forgejo, OpenCode, VSCodium, MkDocs) : mots-clés en `accent-texte`, chaînes en `succes`, nombres en `danger`, commentaires et ponctuation en `texte-doux`, le reste en `texte`.
 - **Aucune valeur en dur dans le script `hibou`** : un tableau Grafana écrit `@serie-2`, remplacé par la valeur du jeton au déploiement. Un nom inconnu arrête le script.
+- **Un outil sans thème, servi par Caddy** (ntfy, Uptime Kuma) charge notre feuille après la sienne : l'application n'est pas modifiée, et sans notre feuille elle reprend son apparence d'origine.
 - **Un outil absent de cette liste** reçoit d'abord `commun/hibou-jetons.css` : les jetons, les polices et les deux thèmes suffisent à une page simple.
 
 ## À revérifier quand un outil change de version
@@ -30,4 +34,7 @@ Les outils que Hibou assemble gardent leur interface. La charte leur donne les m
 | Grafana | Le nom du fichier du logo, qui porte une empreinte (`grafana_icon.8da070fb.svg`) | Le logo de Grafana revient |
 | OpenCode | Le nom du fichier du thème remplacé (`/assets/ayu-….js`) et la clé `opencode-theme-id` | Le thème « ayu » d'origine s'affiche, fond nuit à un point près |
 | Forgejo | Les variables de ses thèmes et leurs deux gammes de gris (`--steel-…`, `--zinc-…`) | Une couleur ajoutée par Forgejo garde sa valeur d'origine |
+| Uptime Kuma | Le nom de sa feuille principale (`/assets/index-….css`) et ses classes | Ses couleurs d'origine reviennent, en entier ou par endroits |
+| ntfy | Le chemin `/config.js` et les classes `Mui…` | Ses couleurs d'origine reviennent, en entier ou par endroits |
+| oauth2-proxy | Les champs du modèle `error.html` | La connexion unique ne démarre plus : relancer le conteneur et lire son journal avant de livrer la version |
 | VSCodium, Mermaid, MkDocs | Rien de prévu : ce sont leurs réglages publics | |

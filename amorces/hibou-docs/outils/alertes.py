@@ -39,7 +39,8 @@ def adresse(chemin_md):
 
 
 REDIRECTION = """<!doctype html><html lang="fr"><head><meta charset="utf-8">
-<meta http-equiv="refresh" content="0; url=/{cible}"><title>Procédure : {nom}</title></head>
+<meta http-equiv="refresh" content="0; url=/{cible}"><title>Procédure : {nom}</title>
+<link rel="stylesheet" href="/assets/hibou-jetons.css"><link rel="stylesheet" href="/assets/hibou-composants.css"></head>
 <body><p>Procédure de l'alerte {nom} : <a href="/{cible}">/{cible}</a></p></body></html>
 """
 

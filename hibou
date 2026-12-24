@@ -12475,6 +12475,7 @@ PY
     grep -q 'N181 : OpenCode lit la sortie en UTF-8' "$0" || erreur "Poste Windows : réponses de /remote illisibles (accents, guillemets) (N181)."
     (( $(grep -c 'New session - ' "$0") >= 2 )) || erreur "Poste : /remote copier hors de hibou-code copie la session vide qu’il vient d’ouvrir (N182)."
     grep -q 'conversation non copiee, elle reste sur ce poste' "$0" && grep -q 'conversation non copiée, elle reste sur ce poste' "$0" || erreur "Poste : /remote copier muet quand Hibou est injoignable (N183)."
+    declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' || erreur "Comptes : après un retrait ou une nouvelle clé, la suite vise la dernière personne listée (N184)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     [[ "$(type -t qm)" == function ]] && type qm | grep -q '9>&-' || erreur "Verrou du bundle : une VM démarrée par qm le garderait (N170)."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."
@@ -13684,7 +13685,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()
   local action="${1:-}" nom mail mdp eq k i trouve=-1 rang
   lister() {
-    local n=1 u
+    local n=1 u nom mail mdp eq k   # N184 : variables locales, sinon « nom » désigne ensuite la dernière personne listée
     dire "Personnes, dans l’ordre de priorité (1 passe devant) :"
     for u in "${HIBOU_UTILISATEURS[@]}"; do IFS='|' read -r nom mail mdp eq k <<< "$u"; printf '    %s%2d%s  %-20s %-28s %s\n' "$AMBRE" "$n" "$FIN" "$nom" "$mail" "$eq"; n=$((n + 1)); done
     (( ${#HIBOU_RETIRES[@]} == 0 )) || note "Retirés (connexion bloquée) : ${HIBOU_RETIRES[*]}"

@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N184 — Comptes : retrait ou nouvelle clé appliqué en partie à une autre personne
+
+- Constat (essai réel) : « hibou comptes retirer » d'une personne ; la fin de la commande vise la dernière personne de la liste affichée, pas celle qui est retirée.
+- Cause : l'affichage de la liste réutilisait la variable qui portait le nom de la personne visée.
+- Correction : variables locales à l'affichage ; contrôle dans l'autotest.
+- Preuve : à venir (retrait refait au banc).
+
 ### N183 — Poste : /remote copier muet quand Hibou est injoignable
 
 - Constat (essai réel, Windows 11, forge bloquée depuis le poste) : « /remote copier » dans OpenCode n'affiche rien ; seul « getaddrinfo ENOTFOUND » apparaît en bas.

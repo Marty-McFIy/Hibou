@@ -2791,6 +2791,14 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : choisir le jeu d’icônes à la main (Fichier, Préférences, Thème) si l’éditeur a déjà ses réglages.
 - Preuve : VSCodium 1.143.17232 pour Linux et l’extension Continue lancés avec ces fichiers. Windows : à confirmer sur un poste.
 
+### N163 — Alertes (ntfy) : carré plein à la place du symbole
+
+- Constat : sur la page des alertes sans abonnement, un carré gris plein au-dessus de « Il semble que vous n’ayez pas encore d’abonnements », en Nuit et en Brume ; le symbole du bandeau était aussi dessiné en carré.
+- Cause : la règle qui redessine les icônes de priorité de ntfy (images SVG intégrées) prenait aussi les deux logos de ntfy, qui sont du même genre.
+- Correction : les logos sont exclus de cette règle ; celui de la page vide prend le symbole de la charte, comme le bandeau.
+- Contournement : aucun.
+- Preuve : page des alertes rechargée sans cache sur une forge d’essai, en Nuit et en Brume.
+
 ## Relecture du dépôt (0.25.0)
 
 Relecture ligne par ligne du script, des amorces, de la documentation et du site. Sauf mention contraire, preuve hors serveur : à confirmer à l’essai.

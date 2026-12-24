@@ -1,7 +1,7 @@
 """
 title: Documenter un dépôt
 author: Hibou
-version: 0.2.1
+version: 0.2.2
 description: Lit un dépôt de l'organisation hibou et rédige sa fiche technique et son document d'architecture avec les gabarits de hibou-docs, puis ouvre une pull request à relire.
 """
 # Modèle « Hibou · Documenter un dépôt » (0.11.0) : un enchaînement fixe, sans appel d'outil laissé au choix du modèle.
@@ -122,7 +122,10 @@ class Pipe:
             r.raise_for_status()
             return r.json() if r.content else {}
 
-        depots = [d["name"] for d in api("GET", "/repos/search?limit=50&sort=updated").get("data", []) if d.get("owner", {}).get("login") == "hibou"]
+        depots, page = [], 1
+        while lot := api("GET", f"/repos/search?limit=50&sort=updated&page={page}").get("data", []):   # 50 dépôts au plus par page
+            depots += [d["name"] for d in lot if d.get("owner", {}).get("login") == "hibou"]
+            page += 1
         possibles = noms_possibles(demande)
         nom = next((n for n in possibles if n in depots), next((n for n in possibles if n.lower() in map(str.lower, depots)), ""))
         nom = next((d for d in depots if d.lower() == nom.lower()), nom)
@@ -140,13 +143,14 @@ class Pipe:
         except requests.HTTPError:
             commit = ""
         inventaire = demande.strip().lower().startswith("inventaire vivant")
-        arbre = api("GET", f"/repos/hibou/{nom}/git/trees/{branche}?recursive=true&per_page=10000").get("tree", [])
+        ref = requests.utils.quote(commit or branche, safe="")   # une branche peut contenir « / »
+        arbre = api("GET", f"/repos/hibou/{nom}/git/trees/{ref}?recursive=true&per_page=10000").get("tree", [])
         fichiers = [e["path"] for e in arbre if e.get("type") == "blob"]
         tailles = {e["path"]: e.get("size", 0) for e in arbre if e.get("type") == "blob"}
         lus = []
         for chemin in choisir_fichiers(fichiers, tailles):
             try:
-                brut = base64.b64decode(api("GET", f"/repos/hibou/{nom}/contents/{requests.utils.quote(chemin)}?ref={branche}").get("content") or "")
+                brut = base64.b64decode(api("GET", f"/repos/hibou/{nom}/contents/{requests.utils.quote(chemin)}?ref={ref}").get("content") or "")
                 lus.append(f"### {chemin}\n```\n{brut.decode('utf-8', 'replace')[:6000]}\n```")
             except requests.HTTPError:
                 continue
@@ -213,6 +217,10 @@ class Pipe:
                         + (f"mise à jour par l'inventaire vivant : {demande.strip()}. " if inventaire else f"demandée par {auteur}. ") +
                         "Les « À compléter » sont à remplir ; rien n'est inventé. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
+            try:   # pas de branche vide laissée dans hibou-docs
+                api("DELETE", f"/repos/{depot_docs}/branches/{requests.utils.quote(nouvelle, safe='')}")
+            except requests.RequestException:
+                pass
             return f"Forgejo a refusé la publication ({e.response.status_code if e.response is not None else e}). Documents rédigés :\n\n" + \
                 "\n\n".join(c for _, _, c in resultats)
         await statut(f"Pull request ouverte : {pr.get('html_url')}", fini=True)

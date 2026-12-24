@@ -75,7 +75,7 @@ The interface and the documentation are in French; the [features list](docs/FONC
 | | |
 | --- | --- |
 | **IA de documentation** | Rédaction guidée ou sur ton gabarit, schémas Mermaid, export Word, PDF, PowerPoint et Excel à ta charte, réponses sourcées sur la documentation validée, boutons Relire et Traduire, publication par pull request, base de sécurité en option (ANSSI, CERT-FR, CNIL, NIST, OWASP) |
-| **IA de développement** | « Hibou · Code » dans le chat, un agent OpenCode par développeur (Windows et Linux), autocomplétion, « Documente le dépôt X » |
+| **IA de développement** | « Hibou · Code » dans le chat, un agent OpenCode par développeur dans le navigateur, le terminal ou l’éditeur (Windows et Linux), autocomplétion, « Documente le dépôt X » |
 | **Forge** | Forgejo (dépôts, paquets, Actions), relecture automatique, site de documentation, connexion unique (Active Directory possible), file de priorité par personne |
 | **Exploitation** | Grafana et alertes, évaluation hebdomadaire, sauvegarde nocturne, Hibou · Infra, diagnostic et essai en une commande, rotation des secrets, retour arrière (`hibou revenir`) |
 
@@ -148,7 +148,7 @@ Pas besoin d’un centre de calcul : une carte de 4 Go suffit pour commencer, et
 | Rôle | Où | Minimum (validé) | Proposé par le menu |
 | --- | --- | --- | --- |
 | `forge` | Un nœud Proxmox (ou un cluster) | 2 cœurs, 12 Go de RAM, 80 Go de disque | 8 cœurs, 32 Go, 200 Go |
-| `doc` (facultatif) | Hôte avec une ou plusieurs cartes NVIDIA en passthrough | 4 Go de mémoire vidéo | disque de 400 Go ; mémoire et cœurs de l’hôte, moins 16 Go et 4 fils |
+| `doc` (facultatif) | Hôte avec une ou plusieurs cartes NVIDIA en passthrough | 4 Go de mémoire vidéo | disque de 400 Go ; mémoire de l’hôte moins un quart (16 Go au minimum), cœurs moins 4 fils |
 | `dev` (facultatif) | Idem, cartes distinctes de celles de doc | 4 Go de mémoire vidéo | disque de 600 Go ; idem |
 
 Au moins l’un des deux : `doc` seul, `dev` seul, ou les deux (sur un même hôte, les cartes sont réparties par rôle).
@@ -164,10 +164,10 @@ Une petite carte à part (4 Go) peut servir de **carte de recherche** : la reche
 | 8 Go | Qwen3.5 9B (64k) + complétion 0.5B (1.5B dès 12 Go) | Qwen3.5 9B (64k) | — |
 | 16 Go | Qwen3.8 27B IQ3 (48k) + complétion 0.5B | Qwen3.8 27B IQ3 (32k), vision | — |
 | 24 Go | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision | 12 Go |
-| 32 Go | Qwen4 35B-A3B IQ4 (256k) + complétion 3B | Qwen4 35B-A3B IQ4 (256k), vision | 12 à 16 Go |
-| 48 Go | Qwen4 35B-A3B Q6 (256k) + complétion 3B | Qwen4 35B-A3B Q6 (256k), vision | 22 Go |
-| 64 Go | Qwen4 35B-A3B Q8 (256k) + complétion 3B | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
-| 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 3B | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
+| 32 Go | Qwen4 35B-A3B IQ4 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B IQ4 (256k), vision | 12 à 16 Go |
+| 48 Go | Qwen4 35B-A3B Q6 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q6 (256k), vision | 22 Go |
+| 64 Go | Qwen4 35B-A3B Q8 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
+| 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 7B (3B en repli) | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
 | 128 Go | Qwen3.8-Flash-Next Q4 (512k) + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
 
 Le palier conseillé est le plus grand qui tient dans la mémoire vidéo totale. Qwen4 et Qwen3.8-Flash-Next gardent leur table
@@ -183,12 +183,13 @@ de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l�
 | Commande | Où | Rôle |
 | --- | --- | --- |
 | `hibou mettre-a-jour <rôle>` | hôte Proxmox | N’apporte que ce qui a changé depuis le bundle |
+| `hibou revenir <rôle>` | hôte Proxmox | Remet la VM comme avant sa dernière mise à jour |
 | `hibou diagnostic` | hôte Proxmox | Contrôle tout ce qui tourne sur l’hôte, rapport sans secret |
 | `hibou essai` | hôte de forge | Essai de bout en bout avec un compte temporaire |
 | `hibou comptes` | hôte de forge | Personnes : ajouter, équipes, priorité, retirer |
 | `hibou renouveler-secrets` | hôte de forge | Nouvelles clés et jetons, appliqués partout, anciens révoqués |
 | `hibou evaluer tout` | forge | Note les modèles ; scores dans Grafana |
-| `hibou miroir` | forge | Republie le miroir pip, npm, git et images |
+| `hibou miroir` | forge | Republie le miroir (paquets, dépôts git, images) |
 | `hibou configurer` | forge | Rejoue comptes, dépôts et connexion unique |
 
 </details>
@@ -210,14 +211,14 @@ Index complet : [docs/README.md](docs/README.md).
 
 ## Versions
 
-Une version publiée est une version essayée. Une version mineure par lot de fonctions, essayée de bout en bout en essai avant d’être publiée ; un correctif
-seulement pour un défaut bloquant. La [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) a sa page ;
+Une version mineure par lot de fonctions, essayée de bout en bout avant d’être publiée ; un correctif seulement pour un
+défaut bloquant. La [dernière version](https://github.com/Marty-McFIy/Hibou/releases/latest) a sa page ;
 les précédentes restent disponibles par leur tag signé, et leur détail est au [CHANGELOG](CHANGELOG.md).
 
 ## Sécurité
 
-Le plus sûr pour tes données reste de ne jamais les envoyer ailleurs. Aucune connexion sortante, secrets chiffrés dans le bundle, TLS par une autorité interne, connexion unique par Forgejo, agents
-sans droits root, fusion humaine. Détail et signalement d’une faille (avis privé, pas d’issue publique) : [SECURITY.md](SECURITY.md).
+Aucune connexion sortante, secrets chiffrés dans le bundle, TLS par une autorité interne, connexion unique par Forgejo,
+agents sans droits root, fusion humaine. Détail et signalement d’une faille (avis privé, pas d’issue publique) : [SECURITY.md](SECURITY.md).
 
 ## Contribuer
 
@@ -236,10 +237,12 @@ Règles, rythme des versions et tests : [CONTRIBUTING.md](CONTRIBUTING.md). Chaq
 | Chemin | Contenu |
 | --- | --- |
 | `hibou` | Le script : préparation, installation, mise à jour, évaluation |
-| `hibou-miroir.py` | Miroir pip, npm, git et images Docker publié dans Forgejo |
-| `amorces/` | Dépôts amorcés (`hibou-docs`, `hibou-eval`), outils, filtre et modèles d’Open WebUI, essai de bout en bout |
+| `hibou-miroir.py` | Miroir de paquets (pip, npm, Maven, NuGet, Cargo, Go…), dépôts git et images Docker publié dans Forgejo |
+| `amorces/` | Dépôts amorcés, modèles de projet, outils et filtres d’Open WebUI, page d’administration, Hibou · Infra, essai de bout en bout |
 | `charte/` | Charte graphique : jetons, logos, icônes, polices, thèmes |
 | `docs/` | Manuel et sa source, installation, architecture, fonctionnalités, notes de version, captures |
+| `site/` | Page d’accueil et styles du site public, script d’installation en une commande |
+| `.github/` | Contrôles, publication du site, veille des versions, modèles de tickets |
 
 </details>
 

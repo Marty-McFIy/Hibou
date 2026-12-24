@@ -47,7 +47,7 @@ flowchart LR
 | Rôle | VM | Contenu |
 | --- | --- | --- |
 | `forge` | Sur un nœud Proxmox ; 2 cœurs, 12 Go, 80 Go au minimum (menu : 8 cœurs, 32 Go, 200 Go) | Forgejo, Open WebUI, OpenCode, Caddy, oauth2-proxy, runner de docs, runner de tests (CI), relecteur, page d’accueil, Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy |
-| `doc` | Sur l’hôte de ses cartes ; toute la mémoire moins 16 Go (ou `HIBOU_RAM_GPU`), partagée en deux si dev est sur le même hôte | Pilote NVIDIA figé, llama-swap (llama.cpp CUDA), file de priorité, exporteurs ; ComfyUI si une carte d’images est prévue |
+| `doc` | Sur l’hôte de ses cartes ; la mémoire de l’hôte moins un quart, 16 Go au minimum (ou `HIBOU_RAM_GPU`), partagée en deux si dev est sur le même hôte | Pilote NVIDIA figé, llama-swap (llama.cpp CUDA), file de priorité, exporteurs ; ComfyUI si une carte d’images est prévue |
 | `dev` | Idem | Pilote, llama-swap, file de priorité, exporteurs |
 | `noeud` | Aucune VM | Exporteurs de supervision sur les autres hôtes |
 
@@ -66,10 +66,12 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
   place se libère, l’utilisateur le mieux classé passe, à rang égal le premier arrivé ; rien n’est interrompu.
   Métriques : requêtes, attente, tokens, contexte utilisé et maximal, par modèle et par utilisateur.
 - **Carte de recherche** (doc, option) : une petite carte à part porte les embeddings (Qwen3-Embedding) et le reranker
-  (Qwen3-Reranker 0.6B) ; Open WebUI passe alors en recherche hybride (mots-clés et sens, 20 candidats, 5 gardés).
+  (Qwen3-Reranker 0.6B) ; Open WebUI passe alors en recherche hybride (mots-clés et sens, 30 candidats, 10 gardés).
   Sans elle, les embeddings tournent sur le processeur et il n’y a pas de reranker.
 - **Complétion FIM** (dev) sur la carte dès 8 Go, sur le processeur au profil 4 Go ; **vision** par projecteur
-  multimodal (F16) ; **ébauche** pour le décodage spéculatif (option, à valider).
+  multimodal (F16). De 32 à 96 Go, le modèle 7B est contrôlé sur la vraie carte à l’installation, retour au 3B s’il ne passe pas.
+- **Renfort** : les demandes « Hibou » passent sur les cartes de dev quand personne ne code (même modèle des deux côtés) ;
+  Hibou · Code reste prioritaire, une réponse en cours se termine (`HIBOU_RENFORT=0` le coupe).
 - **Raisonnement coupé** pour les modèles qui en ont un (Qwen3.5, Qwen3.8) dans le chat de doc, le relecteur et la
   compression : sinon ils peuvent épuiser leur budget de réponse avant d’écrire quoi que ce soit.
 - **Pare-feu** : les ports 8080, 8188, 9100 et 9835 ne répondent qu’à forge.
@@ -79,12 +81,14 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
 | Service | Rôle | Accès |
 | --- | --- | --- |
 | Caddy | Seul point d’entrée, TLS par l’autorité interne, pages d’erreur à la charte | 443 |
-| Forgejo | Dépôts, équipes, paquets (pip, npm, conteneurs), Actions, fournisseur OIDC | `forge.`, SSH 2222 |
+| Forgejo | Dépôts, équipes, paquets (pip, npm, Maven, NuGet, Cargo, Go, Debian, RPM, conteneurs), Actions, fournisseur OIDC | `forge.`, SSH 2222 |
 | Open WebUI | Chat, rédacteurs Hibou, outils, bases de connaissances, filtre de compression ; titres, étiquettes et suivis générés par le modèle de doc | `chat.` |
 | OpenCode | Un conteneur par personne de l’équipe dev (`opencode-<utilisateur>`) | `code.`, routé par compte |
 | oauth2-proxy | Connexion par Forgejo devant OpenCode, le site docs, l’état et les alertes | — |
 | Runner | Contrôle et publication de la documentation (image `docs-builder`) | — |
 | Relecteur | Avis consultatif sur chaque pull request, par le LLM de dev | webhook d’organisation |
+| Page d’accueil | Services, « Pour toi », espace Chat et Code (`/espace/`), page d’administration (`/admin/`, administrateurs) | `accueil.` |
+| Hibou · Infra | Lectures de la nuit, rapport du matin, changements typés (option, voir plus bas) | dépôt `hibou-nuit` |
 | Supervision | Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy | `supervision.`, `etat.`, `alertes.` |
 
 forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau isolé.
@@ -112,8 +116,8 @@ forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau is
    resynchronisée : Hibou répond alors avec cette page comme source.
 5. À tout moment, l’outil `exporter_document` produit un `.docx`, `.pdf`, `.pptx` ou `.xlsx` téléchargeable.
 
-Longues conversations : le filtre `compression_contexte` résume les anciens échanges au-delà de la moitié du contexte
-du modèle (l’autre moitié reste pour les extraits de la base) et garde les derniers messages tels quels.
+Longues conversations : le filtre `compression_contexte` résume les anciens échanges au-delà de 70 % du contexte
+du modèle (le reste sert aux extraits de la base et à la réponse) et garde les derniers messages tels quels.
 
 ## Chaîne de code
 
@@ -135,7 +139,7 @@ l’accord de la personne dans l’interface.
 | `apt/` | Paquets Ubuntu (VM) et Proxmox (hôtes), pilote NVIDIA figé, NVIDIA Container Toolkit |
 | `images/` | Images Docker en `.tar.zst`, tirées par empreinte, plus les images construites localement |
 | `models/<rôle>/` | GGUF du profil choisi, révision Hugging Face figée |
-| `mirror/` | pip, npm, git, images à publier dans Forgejo |
+| `mirror/` | Paquets (pip, npm, Maven, NuGet, Cargo, Go…), dépôts git et images à publier dans Forgejo |
 | `owui-py/` | Modules Python d’export PDF pour Open WebUI |
 | `extra/` | Image cloud Ubuntu, exportateur SMART |
 | `amorces/`, `charte/` | Dépôts amorcés, outils Open WebUI, modèles Hibou, thèmes |
@@ -144,7 +148,8 @@ l’accord de la personne dans l’interface.
 ne recopie que les fichiers changés, ne recharge que les images changées, rejoue configuration,
 consignes et outils, puis vérifie qu’aucun service ne redémarre en boucle. La VM ne redémarre que si le noyau ou le
 pilote changent ; quand le pilote NVIDIA change, elle redémarre d’elle-même. Un contrôle final (conteneurs, service
-principal) propose `hibou revenir <rôle>` si quelque chose ne va pas : retour de la VM à l’instantané.
+principal, petite image si la création d’images est installée) ramène seul la VM à l’instantané en cas d’échec
+(`HIBOU_RETOUR_AUTO=non` pour l’éviter) ; `hibou revenir <rôle>` le fait à la main.
 
 Composants : sur forge, seul le socle (Forgejo, Caddy, oauth2-proxy, DNS et heure) est imposé ; chat, documentation,
 supervision, notifications, état, tests (CI), relecteur, évaluation, résumé, accueil et sauvegarde se cochent à la
@@ -153,9 +158,20 @@ préparation et se changent ensuite (`hibou mettre-a-jour forge` retire ou ajout
 Certificats : l’autorité racine (dix ans) est installée sur les postes ; l’intermédiaire est contrôlé au démarrage de
 forge et à chaque mise à jour, et renouvelé s’il lui reste moins de 30 jours (`hibou certificats`).
 
+## Administration et Hibou · Infra
+
+- **Page d’administration** (`accueil.<domaine>/admin/`) : elle ne commande rien directement. Elle dépose des demandes signées,
+  prises dans une liste fermée d’actions ; chaque hôte vient les chercher, les vérifie, les exécute et publie le compte rendu.
+  Une demande déjà faite n’est jamais rejouée.
+- **Hibou · Infra** (`hibou nuit`, option) : la nuit, lecture du cluster, des alertes et des équipements déclarés, rapport au
+  matin. Les changements réseau passent uniquement par des actions typées déjà relues : Hibou calcule la différence et le
+  retour arrière, applique après validation (ou seul, si la règle de l’équipement le permet), puis contrôle. Le script écrit
+  par le modèle tourne dans un bac à sable sans réseau ni identifiant.
+
 ## Supervision, évaluation, sauvegardes
 
-- Grafana : « Vue d’ensemble », « LLM en direct » (file d’attente, contexte, tokens/s), « Évaluation ».
+- Grafana : « Vue d’ensemble », « LLM en direct » (file d’attente, contexte, tokens/s), « Évaluation des modèles », « Qualité »,
+  « Dev », « Agent de code », « Usage par équipe », « Consommation électrique ».
 - `hibou-eval` chaque dimanche à 4 h, ou `hibou evaluer` : tâches de code, de rédaction et de vision ; doc et dev
   évalués en parallèle ; une erreur d’API compte 0.
 - Alertes : Alertmanager vers ntfy ; état des services dans Uptime Kuma.

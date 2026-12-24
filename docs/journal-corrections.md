@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N174 — Forge : listes de plus de 50 lignes coupées
+
+- Constat (essai réel, Forgejo 17) : une lecture par l’API avec limit=500 rend 50 lignes au plus (55 tickets d’essai, 50 rendus).
+- Cause : Forgejo plafonne chaque réponse à 50 éléments par défaut ([api] MAX_RESPONSE_ITEMS), quelle que soit la valeur de limit.
+- Correction : service forgejo avec DEFAULT_PAGING_NUM et MAX_RESPONSE_ITEMS à 500 ; les scripts de Hibou lisent des listes jusqu’à 500.
+- Preuve : même lecture après la correction : 55 lignes, avec ou sans limit.
+
 ### N173 — Poste Windows : terminal fermé d’un coup, poste toujours pilotable
 
 - Constat (essai réel, Windows 11) : après /remote, fermer la fenêtre du terminal par la croix laisse le poste dans « mes postes » ; le serveur OpenCode et le tunnel continuent de tourner, cachés.

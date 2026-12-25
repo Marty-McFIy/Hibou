@@ -79,4 +79,3 @@ Les captures ci-dessous datent d’avant la charte 3.
 | Page d’administration | [0.23.0/admin.png](0.23.0/admin.png) |
 | Terminal du poste, hibou-code | [0.20.0/terminal-hibou-code.png](0.20.0/terminal-hibou-code.png) |
 | Hibou de nuit, rapport du matin | [0.21.0/nuit-rapport.png](0.21.0/nuit-rapport.png) |
-| Nuit : palier 4, appliqué seul | [0.25.0/nuit-autonomie.png](0.25.0/nuit-autonomie.png) |

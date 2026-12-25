@@ -2711,7 +2711,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : l’étiquette « 17 » installait Forgejo 17.0.2. Faille publique CVE-2026-159194 (une demande de fusion peut lancer un workflow avec les secrets du dépôt), corrigée en 17.0.5. Les 17.0.3 et 17.0.4 corrigent aussi d’autres défauts publiés.
 - Cause : image désignée par sa seule version majeure.
 - Correction : image figée sur codeberg.org/forgejo/forgejo:17.0.5 ; la veille compare désormais la version complète. Hibou n’utilise ni clés SSH DSA (ed25519 seulement), ni renommage de branche protégée, ni jetons limités à un dépôt.
-- Preuve : contrôle des images vert ; forge d’essai en 17.0.5, essai complet à venir.
+- Preuve : contrôle des images vert ; forge du banc en 17.0.5 : essai complet réussi (27 contrôles OK, 1 point d’attention sans lien), avec le bundle téléchargé de zéro.
 
 ### N174 — Forge : listes de plus de 50 lignes coupées
 
@@ -2732,7 +2732,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat (essai réel, Windows 11, PowerShell 5.1) : l’installation passe 7 min à télécharger ; après une coupure du réseau, le poste apparaît deux fois dans « mes postes » ; la première fois, le modèle répète la consigne de /remote au lieu du message.
 - Cause : la barre de progression de PowerShell 5.1 ralentit Invoke-WebRequest ; le poste se réinscrit sur un autre port avant que l’ancien tunnel ne tombe ; consigne placée après le message.
 - Correction : barre de progression coupée, message d’avancement simple ; une seule inscription par poste et par dossier, la plus récente ; consigne avant le message, entre deux lignes « ---- ». Le serveur retire déjà un tunnel muet en 60 s (ClientAliveInterval 20, 3 essais).
-- Preuve (inscription) : réseau du poste coupé 70 s puis rétabli : une seule inscription 15 s après ; veille simulée de 100 s : inscription gardée, pilotage repris. Temps d’installation : à venir.
+- Preuve (inscription) : réseau du poste coupé 70 s puis rétabli : une seule inscription 15 s après ; veille simulée de 100 s : inscription gardée, pilotage repris. Temps d’installation : réinstallation complète en 109 s, saisie comprise (7 min avant) ; première installation, téléchargement de VSCodium compris, environ 2 min 30.
 
 ### N171 — Piloter le poste depuis un téléphone : boutons d’autorisation cachés, nouvelle session, heure UTC
 

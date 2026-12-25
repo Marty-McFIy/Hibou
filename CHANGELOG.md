@@ -14,7 +14,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 ## Avis et idées — à paraître (numéro donné à la publication)
 - **Donner un avis, proposer une idée** : deux boutons sur la page d’accueil et « Avis » dans l’espace de travail ouvrent un court formulaire de la forge (dépôt `hibou-avis`) ; chacun voit ceux de l’équipe, ajoute « moi aussi » (👍) et suit la réponse dans « Pour toi » (N730).
-- **Pouces du chat sans copie de la conversation** : Open WebUI joignait à chaque note une copie de tout l’échange ; elle n’est plus gardée, et les anciennes copies sont effacées à la mise à jour (N731).
+- **Pouces du chat sans copie de la conversation** : Open WebUI joignait à chaque note une copie de tout l’échange ; elle n’est plus gardée. **À savoir avant la mise à jour** : les anciennes copies sont effacées, sans retour possible ; les conversations, les notes, les raisons et les commentaires restent (N731).
 - **Page d’administration, onglet « Avis »** : ce qui bloque d’abord, puis ce que le plus de personnes demandent ; pouces du chat et commentaires, sans nom (N732).
 
 ## 0.25.0 — 25/12/2026

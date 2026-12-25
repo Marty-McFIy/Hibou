@@ -3266,6 +3266,8 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   car une migration d’Open WebUI peut recréer la table. Le champ de commentaire dit maintenant à qui va la note.
 - Test (Open WebUI 0.14.3, navigateur, faux modèle) : pouce baissé avec commentaire avant (copie de 2 015 caractères, question comprise) et après (aucune
   copie, note et commentaire gardés) ; ancienne copie effacée. Autotest : ajout, modification, second passage.
+- **Sans retour** : ce qui part est la seule colonne `feedback.snapshot`. Preuve sur une base 0.14.3 remplie (3 comptes, 62 conversations, 32 notes dont 30
+  avec copie), comparée avant et après : 30 copies effacées, 668 lignes identiques dans les 65 tables, notes, raisons et commentaires compris.
 - Limite : la note garde le numéro de la conversation ; un compte qui a accès aux conversations du chat peut donc toujours l’ouvrir. Les sauvegardes
   faites avant la mise à jour gardent les anciennes copies.
 

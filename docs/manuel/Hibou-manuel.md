@@ -887,7 +887,8 @@ Grafana (`supervision.<domaine>`) propose huit tableaux Hibou.
 **Qualité des réponses.** Sous chaque réponse du chat, pouce levé ou baissé (avec une raison au choix) : Hibou relève ces avis toutes
 les 15 minutes, par modèle, sans le texte, le commentaire ni le nom de la personne. Le détail reste dans Open WebUI
 (Administration → Évaluations), pour les administrateurs ; les commentaires sont aussi dans l’onglet « Avis » de la page d’administration,
-sans nom. Hibou ne garde pas la copie de la conversation qu’Open WebUI joint à chaque pouce. Plus de 30 % d’avis négatifs sur une semaine (10 avis au moins) déclenche
+sans nom. Hibou ne garde pas la copie de la conversation qu’Open WebUI joint à chaque pouce ; les copies d’avant sont effacées à la mise
+à jour, sans retour possible. Les conversations, les notes, les raisons et les commentaires restent. Plus de 30 % d’avis négatifs sur une semaine (10 avis au moins) déclenche
 une alerte, et une page de `hibou-docs` citée dans deux réponses mal notées en 30 jours rejoint le ticket « Pages à revoir ». Le tableau montre aussi la part d’avis positifs par base de connaissances citée et les pages citées
 dans des réponses mal notées sur 30 jours : ce qu’il faut compléter en premier.
 

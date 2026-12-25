@@ -16,8 +16,16 @@ Forgejo 17.0.5 et Open WebUI 0.14.3, hors d’un serveur.
 4. Un pouce avec commentaire, puis `SELECT count(*) FROM feedback WHERE snapshot IS NOT NULL` : 0. Refaire après `hibou revenir forge` et remise à jour.
 5. Écrans en Nuit et en Brume, formulaire compris ; téléphone. Captures à refaire : accueil, espace de travail, administration.
 
-À la fusion : la PR 107 (N593) vide aussi `feedback.snapshot` au-delà de la durée de conservation, sans gêne ; la PR 105 (N651) ouvre la page
-d’administration à d’autres administrateurs, qui liront donc les commentaires des pouces ; le lien « avis public » d’Open WebUI est retiré par la PR 115.
+Notes de version : reprendre l’avertissement du CHANGELOG (copies de conversations effacées sans retour, ce qui part et ce qui reste).
+
+À la fusion, essayé le 25/12 avec chacune des PR 115 et 107 : seuls CHANGELOG, HANDOFF et journal sont en conflit, autotest réussi. `hibou` est en conflit
+entre la 115 et la 107 elles-mêmes.
+
+- PR 115 : retire le lien « avis public » d’Open WebUI, à publier avant l’essai par de vraies personnes.
+- PR 107 (N593) : `hibou comptes effacer` retire les pouces et commentaires de la personne. Ses avis et idées restent, au nom de « Ghost », et ses 👍 partent,
+  comme pour ses autres tickets (essayé sur Forgejo 17.0.5) ; un texte à effacer aussi se supprime à la main dans `hibou-avis`. Le dire dans son résumé :
+  « Ses commentaires, avis et idées restent, sans son nom ».
+- PR 105 (N651) : les autres administrateurs liront les commentaires des pouces dans l’onglet « Avis ».
 
 ## Socle à jour : état au 24/12/2026 (N560 à N566)
 

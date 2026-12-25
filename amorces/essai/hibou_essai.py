@@ -98,7 +98,17 @@ def forgejo(m, p, corps=None):
 
 
 # ─── Connexion par Forgejo ────────────────────────────────────────────────
+# Première connexion dans l’ordre d’une vraie personne (N177) : d’abord la connexion unique des sites (PKCE), accord donné,
+# puis le chat, dont l’écran « Autoriser » s’affiche à son tour dans la même session Forgejo.
 t = time.time()
+url, html = page(f"https://code.{DOMAINE}/oauth2/start?rd=%2F")
+if "/user/login" in url:
+    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
+    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
+if "/login/oauth/grant" in html:
+    champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
+    champs["granted"] = "true"
+    url, html = page(f"{FORGE}/login/oauth/grant", champs)
 url, html = page(f"{CHAT}/oauth/oidc/login")
 if "/user/login" in url:
     csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
@@ -110,7 +120,7 @@ if "/login/oauth/grant" in html:
 if cookie("refresh_token"):
     renouveler()
 if not TOK:
-    resultat("echec", "Connexion au chat par Forgejo", f"arrivé sur {urllib.parse.urlsplit(url).path}")
+    resultat("echec", "Connexion au chat par Forgejo", f"première connexion refusée, arrivé sur {urllib.parse.urlsplit(url).path}{'?' + urllib.parse.urlsplit(url).query[:80] if 'error' in url else ''}")
     sys.exit(1)
 resultat("ok", "Connexion au chat par Forgejo", f"{time.time() - t:.1f} s")
 

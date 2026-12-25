@@ -57,10 +57,19 @@ def cles():
             out[n] = ("dev (clé commune)" if k == commune else "dev", k)
     if commune:
         out["(clé commune)"] = ("OpenCode, comptes sans clé à eux", commune)
+    # Personnes retirées par « hibou comptes retirer » : montrées retirées, sans équipe ni clé utilisable.
+    try:
+        retires = {l.strip() for l in open(RETIRES, encoding="utf-8") if l.strip()}
+    except OSError:
+        retires = set()
+    for n in retires:
+        if n in out:
+            out[n] = ("retiré (connexion bloquée)", out[n][1])
     return out
 
 
 OPENCODE = os.environ.get("HIBOU_OPENCODE", "/srv/hibou/opencode")
+RETIRES = os.environ.get("HIBOU_RETIRES_FICHIER", "/srv/hibou/retires.txt")
 
 
 def cle_opencode(f):

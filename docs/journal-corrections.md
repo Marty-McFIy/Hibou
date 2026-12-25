@@ -3328,3 +3328,16 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   par mot de passe du chat et celui de la supervision. Même seuil, même alerte, aucun blocage.
 - Test, vraies images derrière Caddy : six échecs provoqués, six comptés ; connexions réussies et demandes sans identifiants ignorées ; deuxième relevé à zéro.
   L’autotest rejoue ces lignes. Code à usage unique : non essayé. Un jeton retiré qu’un outil continue d’envoyer compte aussi : le texte de l’alerte le dit.
+
+### N682 — Pare-feu des VM : une règle modifiée est appliquée dès la mise à jour
+
+- Diff : `pare_feu` relance `hibou-pare-feu` après avoir écrit les règles. Le fichier est chargé en une seule transaction nft et le service n’a pas d’arrêt : les anciennes
+  règles restent jusqu’à l’arrivée des nouvelles.
+- Test, VM Ubuntu 26.04 émulée, 60 relances de suite : une même connexion garde ses 4 174 échanges ; 14 799 tentatives d’une adresse refusée, aucune passée ; règles présentes à
+  chaque lecture. Témoin, règles retirées puis remises : 38 tentatives passent, l’essai voit donc bien un trou. Fichier faux : l’erreur s’affiche, les règles en place restent.
+
+### N683 — `HIBOU_RENFORT=0` gardé dans `config.env`
+
+- Constat : ce réglage, écrit à la main comme le dit le manuel, disparaissait quand Hibou réécrivait le fichier : le renfort revenait à la mise à jour suivante.
+- Diff : ajouté à la liste de `ecrire_config`.
+- Test (autotest) : le réglage est encore là après réécriture ; sans la correction, l’autotest échoue.

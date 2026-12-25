@@ -924,7 +924,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER RENFORT; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -3514,7 +3514,8 @@ ExecStart=/usr/sbin/nft -f /etc/hibou/pare-feu.nft
 [Install]
 WantedBy=multi-user.target
 EOF
-  systemctl daemon-reload && systemctl enable --now hibou-pare-feu.service >/dev/null 2>&1
+  systemctl daemon-reload && systemctl enable hibou-pare-feu.service >/dev/null 2>&1
+  systemctl restart hibou-pare-feu.service   # N682 : pas d’ExecStop et une seule transaction nft, les règles sont remplacées sans trou
   fait "Ports 8080, 8188, 9100 et 9835 ouverts à forge ($HIBOU_IP_FORGE) seulement."
 }
 
@@ -13007,6 +13008,8 @@ PY
       && (( $(grep -c '^    devices: \$(noeuds_gpu' "$0") == 3 )) || erreur "Cartes graphiques : fichiers mal déclarés aux conteneurs (N566)."
     sed -n '/^  \[\[ "\$role" != dev \]\] || garde_completion$/,/^  cartes_conteneurs "\$role"$/p' "$0" | grep -q cartes_conteneurs \
       || erreur "Serveur : un rechargement de systemd après le contrôle des cartes laisse le modèle sans carte (N186)."
+    # N683 : un réglage écrit à la main reste quand Hibou réécrit config.env.
+    ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; HIBOU_RENFORT=0; ecrire_config "$d"; grep -qx HIBOU_RENFORT=0 "$d/config.env" ) || erreur "config.env : HIBOU_RENFORT perdu (N683)."
     # N670 : chaque service des compose a ses droits réduits (un service ajouté sans $DURCI est vu ici).
     local sans; sans=$(awk '/^    image: / {if (i) print i; i = $2} /^    (\$DURCI$|security_opt:)/ {i = ""} END {if (i) print i}' "$0")
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"

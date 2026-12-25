@@ -2,7 +2,7 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## Bonnes pratiques des éditeurs et des agences : état au 25/12/2026 (N670 à N679)
+## Bonnes pratiques des éditeurs et des agences : état au 25/12/2026 (N670 à N679, N682, N683)
 
 Part du socle à jour. Référence : `docs/bonnes-pratiques.md`. Essayé avec les vraies images de forge hors d’un serveur ; rien au banc. Notes de version, PDF du
 manuel et numéro de version à la publication.
@@ -28,6 +28,11 @@ manuel et numéro de version à la publication.
     (jeton retiré sur un poste, `npm install`). Retour : vider `REFUS` et retirer `refus` du journal d’accès.
 11. Mesure, sans rien changer d’office : `hibou evaluer tout` avec le réglage actuel (`min_p` à 0,05, valeur de llama.cpp), puis avec `--min-p 0` (valeur de Qwen)
     ajouté à la commande du modèle dans la configuration de llama-swap, trois passages chacun. Garder 0 seulement si la note monte.
+12. Pare-feu (N682) : pendant une longue réponse du chat, `mettre-a-jour doc` jusqu’à la ligne « Ports 8080… » ; la réponse continue tant que les services ne
+    sont pas relancés. Retour : `systemctl enable --now` à la place de `restart` dans `pare_feu`.
+13. `HIBOU_RENFORT=0` dans `config.env`, puis `telecharger` : la ligne y est encore (N683).
+
+N680 et N681 sont réservés à la 1.0.0.
 
 Avec la 1.0.0 : clé de chiffrement propre à Grafana (relire d’abord les réglages déjà chiffrés) et échanges entre les VM en TLS.
 

@@ -3214,3 +3214,12 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   `{http.request.cookie.hibou-poste} != ''` est vraie et envoie tout le monde vers la liste des postes ; la 2.11.9, celle de forge, n’a pas ce défaut.
 - Diff : bandeau en haut à droite ; page demandée sans étiquette de cache ; condition écrite avec `header_regexp`, juste dans les trois versions.
 - Test : trois versions de Caddy, sans témoin, témoin vide, autre témoin, témoin du poste ; captures au bureau et en 390 pixels.
+
+### N624 — Réglages d’OpenCode 2 posés par Hibou seulement
+
+- Constat : la 0.25.0 le fait pour OpenCode 1.19.6, avec un programme adapté sous Linux et une question posée sous Windows ; OpenCode 2 a
+  d’autres variables et un service en fond.
+- Diff : trois variables dans l’image, `hibou-code`, les installateurs et le service en fond des postes ; mêmes règles dans les réglages
+  écrits par Hibou ; programme d’OpenCode livré tel quel, plus de question sous Windows. Version figée à 2.6.7, comme les images.
+- Test (OpenCode 2.6.7 réel, faux modèle, sans réseau) : réglages identiques dans un dossier neuf et dans un dépôt qui apporte les siens ;
+  installateur Linux lancé deux fois, puis `opencode` seul. Contrôles dans l’autotest et dans « hibou essai ». Windows : syntaxe seulement.

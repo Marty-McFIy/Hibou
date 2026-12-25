@@ -9,6 +9,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   OpenCode, en français, aux couleurs de Hibou. Postes : relancer l’installateur du dépôt `poste-opencode` (N620).
 - **Instances OpenCode** : un mot de passe par personne, ajouté par Caddy et jamais montré (N621).
 - **/remote copier** : la réponse donne l’adresse directe de la conversation ; une deuxième copie ne remplace plus la première (N622).
+- **Réglages** : ceux de Hibou s’appliquent dans tous les projets, sous Windows aussi, sans question à l’ouverture (N624).
 
 ## 0.25.0 — à paraître
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).

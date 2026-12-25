@@ -15,7 +15,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Moteur** : llama-swap v286 (llama.cpp b13642). L’ancien décodage spéculatif par second modèle, retiré de llama.cpp, disparaît (N373).
 - Rien n’est encore mesuré sur de vraies cartes.
 
-## 0.25.0 — à paraître
+## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
 - **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).
 - **Postes** : /remote copier explique pourquoi quand Hibou est injoignable, au lieu de ne rien afficher (N183).

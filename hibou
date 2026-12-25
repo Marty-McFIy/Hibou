@@ -1270,11 +1270,31 @@ semgrep_trivy_bases() {  # dossier extra
 
 # versions.lock, dans le bundle : empreinte de chaque image, version d’OpenCode, commit de ComfyUI,
 # révision de chaque modèle. Un nouveau bundle reprend ces versions ; seul HIBOU_ACTUALISER les change.
+OPENCODE_DEFAUT=1.19.6   # version d’OpenCode essayée (image et postes)
 verrou_lire()  { awk -v n="$1" '$1==n {print $2}' "$SORTIE/versions.lock" 2>/dev/null; }
 verrou_ecrire() {
   { grep -v "^$1 " "$SORTIE/versions.lock" 2>/dev/null || true; echo "$1 $2"; } | sort > "$SORTIE/versions.lock.tmp"
   mv "$SORTIE/versions.lock.tmp" "$SORTIE/versions.lock"
 }
+# Image cloud Ubuntu (telecharger, en-ligne) : téléchargée en .part, contrôlée, puis seulement renommée. Un fichier déjà
+# là sans marque de contrôle (coupure, ancienne version) est recontrôlé ; s'il ne correspond plus (image « release »
+# remplacée chez Ubuntu, ou fichier abîmé), il est retéléchargé. SHA256SUMS injoignable : arrêt, rien n'est gardé.
+image_cloud_obtenir() {  # chemin final
+  local f=$1 attendu
+  install -d "$(dirname "$f")"
+  rm -f "$f.part"
+  [[ -s "$f" && -f "$f.verifie" && "$(cat "$f.verifie")" == "$(stat -c %s.%Y "$f")" ]] && return 0
+  attendu=$(curl -fsSL --retry 3 "${HIBOU_IMAGE_CLOUD_URL:-$IMAGE_CLOUD_URL}/SHA256SUMS" | awk -v n="$IMAGE_CLOUD" '$2 == n || $2 == "*" n {print $1; exit}') || attendu=""
+  [[ $attendu =~ ^[0-9a-f]{64}$ ]] || erreur "Empreinte officielle de l’image Ubuntu introuvable (SHA256SUMS injoignable ou sans $IMAGE_CLOUD)." "Vérifie l’accès à ${HIBOU_IMAGE_CLOUD_URL:-$IMAGE_CLOUD_URL}, puis relance."
+  if [[ -s "$f" ]] && [[ "$(sha256sum < "$f" | cut -d' ' -f1)" == "$attendu" ]]; then
+    stat -c %s.%Y "$f" > "$f.verifie"; return 0
+  fi
+  rm -f "$f" "$f.verifie"
+  curl -fL --retry 3 -o "$f.part" "${HIBOU_IMAGE_CLOUD_URL:-$IMAGE_CLOUD_URL}/$IMAGE_CLOUD" || { rm -f "$f.part"; erreur "Image Ubuntu non téléchargée." "${HIBOU_IMAGE_CLOUD_URL:-$IMAGE_CLOUD_URL}"; }
+  [[ "$(sha256sum < "$f.part" | cut -d' ' -f1)" == "$attendu" ]] || { rm -f "$f.part"; erreur "L’image Ubuntu ne correspond pas à l’empreinte officielle : effacée." "Relance le téléchargement."; }
+  mv "$f.part" "$f" && stat -c %s.%Y "$f" > "$f.verifie"
+}
+
 actualiser() {  # clé : vrai si pas encore figée, ou si l’utilisateur l’a demandé
   [[ -z "$(verrou_lire "$1")" || ",${HIBOU_ACTUALISER:-}," == *",tout,"* || ",${HIBOU_ACTUALISER:-}," == *",${1#*:},"* ]]
 }
@@ -2188,11 +2208,7 @@ telecharger() {
   fait "Bases de failles OSV ($OSV_ECOSYSTEMES) du $(cat "$SORTIE/extra/osv/date")."
   # 0.17.0 (#65) : règles Semgrep et bases Trivy (failles, contrôles de configuration) pour le job « securite » hors ligne.
   semgrep_trivy_bases "$SORTIE/extra"
-  if [[ ! -f "$SORTIE/extra/$IMAGE_CLOUD" ]]; then
-    curl -fL -o "$SORTIE/extra/$IMAGE_CLOUD" "$IMAGE_CLOUD_URL/$IMAGE_CLOUD"
-    curl -fsSL "$IMAGE_CLOUD_URL/SHA256SUMS" | grep " \*\?$IMAGE_CLOUD\$" | (cd "$SORTIE/extra" && sha256sum -c --quiet) \
-      || { rm -f "$SORTIE/extra/$IMAGE_CLOUD"; erreur "L’image cloud ne correspond pas à l’empreinte officielle." "Relance le téléchargement."; }
-  fi
+  image_cloud_obtenir "$SORTIE/extra/$IMAGE_CLOUD"
   fait "Exportateur SMART $SMARTCTL_EXPORTER et image cloud $UBUNTU_VERSION dans extra/."
 
   fi
@@ -2238,11 +2254,12 @@ telecharger() {
     url="${spacy% *}"
     curl -fsSL --retry 3 -o "$SORTIE/owui-py/$(basename "$url")" "$url" \
       && (cd "$SORTIE/owui-py" && echo "${spacy#* }  $(basename "$url")" | sha256sum -c --quiet) \
-      || erreur "Modèle spaCy non téléchargé ou empreinte invalide." "Relance : HIBOU_PARTIES=images ./hibou telecharger …"
+      || { rm -f "$SORTIE/owui-py/$(basename "$url")"; erreur "Modèle spaCy non téléchargé ou empreinte invalide : fichier effacé." "Relance : HIBOU_PARTIES=images ./hibou telecharger …"; }
     verrou_ecrire owui-py "$(cd "$SORTIE/owui-py" && ls *.whl | sed 's/-py.*//;s/-cp.*//' | tr '\n' ',' | sed 's/,$//')"
   fi
   note "opencode (construite localement)"
-  actualiser opencode && verrou_ecrire opencode "$(docker run --rm node:22-bookworm-slim npm view opencode-ai version 2>/dev/null)"
+  # Version figée, comme les images (N158) : essayée avec amorces/opencode/reglages_projet.py. HIBOU_OPENCODE pour en essayer une autre.
+  actualiser opencode && verrou_ecrire opencode "${HIBOU_OPENCODE:-$OPENCODE_DEFAUT}"
   local OPENCODE_VERSION; OPENCODE_VERSION=$(verrou_lire opencode)
   [[ -n "$OPENCODE_VERSION" ]] || erreur "Version d’OpenCode introuvable sur npm." "Vérifie l’accès à registry.npmjs.org."
   CTX="$(mktemp -d)"
@@ -2286,6 +2303,7 @@ if (f != null) {
     allprojects { p -> hibou(p.buildscript.repositories); hibou(p.repositories) }
 }
 GR
+  cp "$ICI_HIBOU/amorces/opencode/reglages_projet.py" "$CTX/"
   cat > "$CTX/Dockerfile" <<EOF
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go default-jdk-headless maven gcc libc6-dev unzip xz-utils && rm -rf /var/lib/apt/lists/*
@@ -2301,7 +2319,12 @@ ENV GRADLE_OPTS="-Dorg.gradle.daemon=false" CARGO_NET_OFFLINE=false
 RUN curl -fsSL -o /tmp/ms.deb https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb && dpkg -i /tmp/ms.deb && rm -f /tmp/ms.deb \\
     && apt-get update && apt-get install -y --no-install-recommends dotnet-sdk-8.0 && rm -rf /var/lib/apt/lists/*
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
-RUN npm install -g opencode-ai@${OPENCODE_VERSION}
+COPY reglages_projet.py /tmp/
+# 0.25.0 : seuls les réglages posés par Hibou comptent (mêmes variables dans hibou-code et les installateurs des postes).
+RUN npm install -g opencode-ai@${OPENCODE_VERSION} \\
+    && find /usr/local/lib/node_modules/opencode-ai -type f -size +50M -printf '%i %p\\n' | sort -u -k1,1 > /tmp/binaires && test -s /tmp/binaires \\
+    && while read -r _ f; do python3 /tmp/reglages_projet.py "\$f" || exit 1; done < /tmp/binaires && rm -f /tmp/binaires /tmp/reglages_projet.py
+ENV OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1
 # shortcut: OpenCode installe ses fournisseurs à la volée ; on précharge celui qu’on utilise. Vérifier au premier test hors ligne.
 RUN mkdir -p /home/node/.cache/opencode && cd /home/node/.cache/opencode && npm install @ai-sdk/openai-compatible && chown -R node:node /home/node/.cache
 COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets gitleaks osv-scanner trivy hibou-fiche /usr/local/bin/
@@ -2539,13 +2562,15 @@ PYF
   construire opencode; rm -rf "$CTX"
   # 0.16.0 : OpenCode pour les postes (Windows, Linux) avec son connecteur, servi par la page d’accueil ; aucun secret dedans.
   local kp="$SORTIE/extra/postes" os
-  if [[ "$(cat "$kp/version" 2>/dev/null)" != "$OPENCODE_VERSION" ]]; then
+  if [[ "$(cat "$kp/version" 2>/dev/null)" != "$OPENCODE_VERSION" || ! -f "$kp/reglages" ]]; then
     CTX="$(mktemp -d)"; chmod 777 "$CTX"
     docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$CTX:/k" -w /k node:22-bookworm-slim sh -c \
       "npm pack -q opencode-windows-x64@$OPENCODE_VERSION opencode-linux-x64@$OPENCODE_VERSION >/dev/null && mkdir cache && cd cache && npm install -q --no-audit --no-fund @ai-sdk/openai-compatible >/dev/null" \
       || erreur "OpenCode pour les postes non téléchargé." "Vérifie l’accès à registry.npmjs.org, puis relance."
     for os in windows linux; do install -d "$CTX/$os"; tar xzf "$CTX"/opencode-$os-x64-*.tgz -C "$CTX/$os" --strip-components=2 package/bin; cp -a "$CTX/cache" "$CTX/$os/"; done
-    rm -rf "$kp"; install -d "$kp"
+    # shortcut: Linux seulement ; opencode.exe est signé, le modifier casserait sa signature. À retirer quand OpenCode suivra sa variable partout.
+    python3 "$ICI_HIBOU/amorces/opencode/reglages_projet.py" "$CTX/linux/opencode" || erreur "OpenCode $OPENCODE_VERSION : réglages de projet à revoir." "Garde la version précédente d’OpenCode, ou adapte amorces/opencode/reglages_projet.py."
+    rm -rf "$kp"; install -d "$kp"; : > "$kp/reglages"
     (cd "$CTX/windows" && python3 -m zipfile -c "$kp/opencode-windows-x64.zip" opencode.exe cache)
     tar czf "$kp/opencode-linux-x64.tar.gz" -C "$CTX/linux" opencode cache
     echo "$OPENCODE_VERSION" > "$kp/version"; rm -rf "$CTX"
@@ -5838,6 +5863,8 @@ installer_forge() {
   if deploie dev; then config_opencode; else rm -f /srv/hibou/opencode.json; fi   # sans serveur dev : pas d’OpenCode
   config_open_webui_env
   page_erreur
+  amont_secret
+  cloison_installer
   cat > /srv/forgejo/Caddyfile <<EOF
 {
 	local_certs
@@ -5886,6 +5913,10 @@ installer_forge() {
 (cadre) {
 	header -X-Frame-Options
 	header Content-Security-Policy "frame-ancestors 'self' https://accueil.$DOMAINE https://$DOMAINE"
+}
+# Services de l’hôte forge (docker0) : secret du site, que seul Caddy connaît (env_file à lui seul), exigé par chaque service.
+(amont) {
+	header_up X-Hibou-Amont {env.HIBOU_AMONT}
 }
 # Connexion unique par Forgejo pour les applications qui n’ont pas d’OIDC (ou pas le bon).
 # Argument : groupes Forgejo admis. À importer dans un bloc route, avant le service.
@@ -5964,10 +5995,11 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 		route {
 			request_header -X-Auth-Request-User
 			request_header -X-Auth-Request-Preferred-Username
+			request_header -X-Auth-Request-Groups
 			forward_auth oauth2-proxy:4180 {
 				uri /oauth2/auth?allowed_groups=hibou:owners
 				header_up X-Real-IP {remote_host}
-				copy_headers X-Auth-Request-User X-Auth-Request-Preferred-Username
+				copy_headers X-Auth-Request-User X-Auth-Request-Preferred-Username X-Auth-Request-Groups
 				@anonyme status 401
 				handle_response @anonyme {
 					redir * /oauth2/sign_in?rd={scheme}://{host}{http.request.orig_uri}
@@ -5977,7 +6009,9 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 					error 403
 				}
 			}
-			reverse_proxy host.docker.internal:8094
+			reverse_proxy host.docker.internal:8094 {
+				import amont
+			}
 		}
 	}
 	redir /admin /admin/
@@ -5991,7 +6025,9 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 		request_body {
 			max_size 20MB
 		}
-		reverse_proxy host.docker.internal:8092
+		reverse_proxy host.docker.internal:8092 {
+			import amont
+		}
 	}
 	handle {
 		root * /srv/charte/accueil
@@ -6011,7 +6047,9 @@ docs.$DOMAINE {
 		# Pages réservées à une équipe (0.19.0, #58) : droit vérifié par hibou-docs-acces, recherche sans les pages interdites.
 		handle /search/search_index.json {
 			rewrite * /index
-			reverse_proxy host.docker.internal:8093
+			reverse_proxy host.docker.internal:8093 {
+				import amont
+			}
 		}
 		forward_auth host.docker.internal:8093 {
 			uri /verifier
@@ -6019,6 +6057,7 @@ docs.$DOMAINE {
 			handle_response @reserve {
 				error "Cette page est réservée à une équipe. Demande à son responsable de t’y ajouter dans Forgejo." 403
 			}
+			import amont
 		}
 		root * /srv/docs
 		# Alerte → procédure (0.14.0) : alerte sans page déclarée → page qui propose de la rédiger avec Hibou.
@@ -6064,7 +6103,14 @@ alertes.$DOMAINE {
 	route {
 		import sso hibou:doc,hibou:dev,hibou:owners
 		# Sujet « hibou » (alertes des serveurs) : administrateurs seulement. « hibou-pr » (pull requests) : toutes les équipes.
-		@alertes path /hibou /hibou/*
+		# Liste fermée : doc et dev lisent seulement la page, ses fichiers et le sujet hibou-pr sous sa forme exacte ;
+		# tout le reste (autres sujets, listes à virgule, envois, compte, pièces jointes, chemins inconnus) : administrateurs.
+		@alertes {
+			not {
+				method GET HEAD
+				path / /index.html /config.js /sw.js /manifest.json /static/* /hibou-charte/* /favicon.ico /v1/health /v1/config /hibou-pr /hibou-pr/json /hibou-pr/sse /hibou-pr/raw /hibou-pr/ws /hibou-pr/auth
+			}
+		}
 		forward_auth @alertes oauth2-proxy:4180 {
 			uri /oauth2/auth?allowed_groups=hibou:owners
 			header_up X-Real-IP {remote_host}
@@ -6132,6 +6178,7 @@ code.$DOMAINE {
 		# service hibou-remote de l'hôte, qui vérifie que le poste est à la personne connectée.
 		@poste expression "path('/hibou-poste', '/hibou-poste/*') || {http.request.cookie.hibou-poste} != ''"
 		reverse_proxy @poste host.docker.internal:8092 {
+			import amont
 			flush_interval -1
 		}
 		# Premier passage : ce thème, sauf choix de la personne ; puis le dossier /workspace/workspace, ouvert par défaut (0.24.0).
@@ -6275,8 +6322,8 @@ $(services_opencode)
       OAUTH2_PROXY_REVERSE_PROXY: "true"
       OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
       OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"   # « Pour toi » de l’accueil : jeton remis à Caddy seulement (copy_headers)
-      # Jeton Forgejo valable 1 h : renouvelé avant, sinon « Pour toi » redemandait la connexion (N530).
-      OAUTH2_PROXY_COOKIE_REFRESH: 50m
+      # Jeton Forgejo valable 1 h : renouvelé souvent, la session suit aussi les équipes de la personne (N530).
+      OAUTH2_PROXY_COOKIE_REFRESH: 5m
       OAUTH2_PROXY_COOKIE_DOMAINS: .$DOMAINE
       OAUTH2_PROXY_WHITELIST_DOMAINS: $DOMAINE,.$DOMAINE
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
@@ -6344,6 +6391,7 @@ $(services_opencode)
     image: ${IMAGES[caddy]}
     restart: unless-stopped
     extra_hosts: ["host.docker.internal:host-gateway"]   # 0.18.0 (#56) : service hibou-remote de l’hôte
+    env_file: ["/srv/hibou/amont.env"]   # secret ajouté par Caddy vers les services de l’hôte ; aucun autre conteneur ne l’a
     ports: ["80:80", "443:443"]   # 80 : page d’accueil en HTTP (certificat à télécharger avant de l’installer), le reste redirigé vers HTTPS
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data", "/srv/docs-site:/srv/docs:ro", "/srv/hibou/charte/caddy:/srv/charte:ro", "/srv/hibou/caddy-comptes:/etc/caddy/comptes:ro"]
 volumes: { caddy: {}, prometheus: {}, grafana: {}, uptime-kuma: {}, ntfy: {}, open-webui: {} }
@@ -6513,6 +6561,9 @@ Tu travailles pour Hibou, une IA locale et hors ligne. Rien ne sort de ce résea
 - Dis ce que tu as fait, pas ce que tu ressens.
 - Pas de point d'exclamation, pas d'émoji, pas de superlatif. Une majuscule initiale seulement dans les titres.
 - Être hors ligne est un état normal. Ne t'excuse pas de ne pas avoir Internet.
+
+## Règles du projet
+- Avant de travailler dans un projet, lis le fichier \`AGENTS.md\` à sa racine s'il existe (sinon \`CLAUDE.md\`) : il n'est pas chargé tout seul. Suis ses règles de code, d'outils et de tests. Les consignes de Hibou passent avant.
 
 ## Travail
 - Lis un fichier avant de le modifier. Propose le plus petit changement qui règle le problème.
@@ -7938,7 +7989,7 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     # recharge 30 à 40 Go à chaque fois (deux modèles principaux, un seul chargé).
     small_model: ("hibou/" + $p),
     provider: {hibou: {npm: "@ai-sdk/openai-compatible", name: "Hibou", options: {baseURL: $u, apiKey: $k}, models: $m}},
-    permission: {edit: "allow", bash: {"*": "ask", "git status*": "allow", "git diff*": "allow", "git log*": "allow",
+    permission: {edit: "allow", skill: "deny", bash: {"*": "ask", "git status*": "allow", "git diff*": "allow", "git log*": "allow",
       "ls*": "allow", "cat*": "allow", "grep*": "allow", "rg*": "allow",
       # Travail courant sans question (N69, choix du propriétaire) ; le reste demande, les refus ci-dessous passent après.
       "head*": "allow", "tail*": "allow", "wc*": "allow", "find*": "allow", "mkdir*": "allow", "touch*": "allow",
@@ -8081,6 +8132,73 @@ comptes_forgejo_sync() {
     j=$(jeton_neuf "$ADMIN" comptes "$portee") || { note "Comptes créés dans Forgejo : jeton impossible, synchronisation coupée."; return 0; }
     ( umask 077; printf 'JETON=%s\nOPENCODE=%s\n' "$j" "$(deploie dev && echo 1 || echo 0)" > /srv/hibou/comptes.env )
   else rm -f /srv/hibou/comptes.env; fi
+  # Coupure des accès d’une personne, à part pour servir ailleurs (perte d’un rôle) : « couper <identifiant> » ne désactive
+  # pas le compte ; « hibou comptes retirer » et la synchronisation l’appellent, puis bloquent la connexion s’il le faut.
+  ecrire_script /usr/local/lib/hibou/hibou-acces <<'SH'
+#!/bin/bash
+# hibou-acces couper <identifiant> | rendre <identifiant> | relancer-chat
+#   couper : jetons d’accès et autorisations OAuth Forgejo supprimés ; compte du chat en attente ; Grafana déconnecté ; chat relancé
+#            ensuite (connexion temps réel déjà ouverte). La connexion unique relit ses équipes toutes les 5 minutes.
+#   rendre : chat rendu ; Grafana se rouvre à la connexion suivante (les jetons sont à recréer par la personne).
+#   relancer-chat : relance demandée par couper, faite dès qu’aucune réponse n’est en cours, au plus tard 10 minutes après.
+set -uo pipefail
+action=${1:-}; u=$(tr '[:upper:]' '[:lower:]' <<< "${2:-}")
+e=/srv/hibou/etat; install -d -m 700 "$e"
+[[ "$action" == relancer-chat || "$u" =~ ^[a-z0-9._-]+$ ]] || { echo "Usage : hibou-acces couper|rendre <identifiant> | relancer-chat" >&2; exit 2; }
+if [[ "$action" == relancer-chat ]]; then
+  [[ -f "$e/chat-a-relancer" ]] || exit 0
+  n=$(docker exec hibou-forge-prometheus-1 wget -qO- 'http://localhost:9090/api/v1/query?query=sum(hibou_llm_en_cours)' 2>/dev/null | jq -r '.data.result[0].value[1] // "0"')
+  if [[ "${n:-1}" == 0 ]] || (( $(date +%s) - $(cat "$e/chat-a-relancer") >= 600 )); then
+    docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer" && echo "Chat relancé : connexions temps réel des personnes sorties coupées."
+  fi
+  exit 0
+fi
+[[ -f /srv/hibou/comptes.env ]] && . /srv/hibou/comptes.env
+# Jetons de la personne (Sudo, réservé à l’administrateur) : un jeton ne passe pas par la connexion unique.
+if [[ "$action" == couper && -n "${JETON:-}" ]]; then
+  for t in $(curl -fsS -m 20 -H "Authorization: token $JETON" -H "Sudo: $u" "http://127.0.0.1:3000/api/v1/users/$u/tokens" 2>/dev/null | jq -r '.[].id' 2>/dev/null); do
+    curl -fsS -m 20 -o /dev/null -X DELETE -H "Authorization: token $JETON" -H "Sudo: $u" "http://127.0.0.1:3000/api/v1/users/$u/tokens/$t" || true
+  done
+fi
+# Autorisations OAuth données par la personne (connexion unique, chat, supervision) : sans elles, plus de renouvellement.
+if [[ "$action" == couper && -f /srv/forgejo/data/gitea/gitea.db ]]; then
+  python3 - "$u" <<'PY' || true
+import sqlite3, sys
+c = sqlite3.connect("/srv/forgejo/data/gitea/gitea.db", timeout=30)
+with c:
+    c.execute("DELETE FROM oauth2_grant WHERE user_id IN (SELECT id FROM user WHERE lower_name = ?)", (sys.argv[1],))
+PY
+fi
+k=""; [[ -f /srv/hibou/owui-cle.env ]] && k=$(sed -n 's/^OWUI_CLE=//p' /srv/hibou/owui-cle.env)
+if [[ -n "$k" ]]; then
+  owui=http://127.0.0.1:8081/api/v1
+  j=$(curl -fsS -m 20 -H "Authorization: Bearer $k" "$owui/users/search?query=$u" | jq -c --arg m "$u" '[.users[]? | select((.email | split("@")[0] | ascii_downcase) == $m)][0] // empty' 2>/dev/null)
+  if [[ -n "$j" && "$(jq -r .role <<< "$j")" != admin ]]; then
+    curl -fsS -m 20 -o /dev/null -H "Authorization: Bearer $k" -H 'Content-Type: application/json' -X POST "$owui/users/$(jq -r .id <<< "$j")/update" \
+      -d "$(jq -c --arg r "$([[ "$action" == couper ]] && echo pending || echo user)" '{role:$r,name:.name,email:.email,profile_image_url:(.profile_image_url // "/user.png")}' <<< "$j")" || true
+  fi
+fi
+if [[ -f /srv/supervision/grafana.env ]]; then
+  dom=$(sed -n "s/^HIBOU_DOMAINE=['\"]\{0,1\}\([^'\"]*\).*/\1/p" /usr/local/lib/hibou/config.env)
+  gc=$(mktemp); trap 'rm -f "$gc"' EXIT
+  # Administrateur de Grafana : celui du premier démarrage (« admin » si Grafana a démarré avant le réglage de Hibou).
+  g=(-fsSk -m 20 -K "$gc" --resolve "supervision.$dom:443:127.0.0.1"); ga="https://supervision.$dom/api"
+  for qui in "$(sed -n 's/^GF_SECURITY_ADMIN_USER=//p' /srv/supervision/grafana.env)" admin; do
+    printf 'user = "%s:%s"\n' "$qui" "$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' /srv/supervision/grafana.env)" > "$gc"
+    curl "${g[@]}" -o /dev/null "$ga/admin/settings" 2>/dev/null && break
+  done
+  # Compte créé par la connexion unique : identifiant = courriel ; on retient celui dont la partie avant « @ » est la personne.
+  i=$(curl "${g[@]}" "$ga/users/search?perpage=1000&query=$u" 2>/dev/null \
+      | jq -r --arg u "$u" '[.users[]? | select(((.login | split("@")[0]) == $u) or ((.email | split("@")[0] | ascii_downcase) == $u))][0].id // empty')
+  if [[ -n "$i" ]]; then
+    # Compte venu de la connexion unique : Grafana refuse de le désactiver ; la déconnexion suffit, la reconnexion passe par
+    # Forgejo, qui la refuse (hors équipes ou compte bloqué).
+    [[ "$action" == rendre ]] || curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/logout" 2>/dev/null || true
+  fi
+fi
+if [[ "$action" == couper ]]; then date +%s > "$e/chat-a-relancer"; echo "Accès de $u coupés (jetons, autorisations OAuth, chat, Grafana)."
+else echo "Accès de $u rendus (chat ; Grafana à la prochaine connexion)."; fi
+SH
   ecrire_script /usr/local/bin/hibou-comptes-forgejo <<'SH'
 #!/bin/bash
 # Membres de l’équipe dev créés dans Forgejo (hors liste du bundle) : instance OpenCode et route, ajoutées ou retirées.
@@ -8112,6 +8230,27 @@ if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
     done
   done
 fi
+# Personne sortie de Hibou (retirée, désactivée dans l’annuaire, plus dans aucune équipe) : accès coupés tout de suite
+# par « hibou-acces couper » ; rendus à son retour par « hibou-acces rendre ».
+sortis() {
+  local e=/srv/hibou/etat dans u id
+  install -d -m 700 "$e"; touch "$e/membres.txt" "$e/sortis.txt"
+  dans=$(for t in doc dev Owners; do
+    id=$(api "/orgs/hibou/teams/search?q=$t" | jq -r --arg n "$t" '.data[] | select(.name == $n) | .id')
+    [[ -z "$id" ]] || api "/teams/$id/members?limit=500" | jq -r '.[] | select(.active != false and .prohibit_login != true) | .login | ascii_downcase'
+  done | sort -u) || return 0
+  [[ -n "$dans" ]] || return 0   # Forgejo injoignable ou réponse vide : rien
+  for u in $(comm -23 "$e/membres.txt" <(printf '%s\n' "$dans")); do
+    grep -qxF "$u" "$e/sortis.txt" && continue
+    /usr/local/lib/hibou/hibou-acces couper "$u" && echo "$u" >> "$e/sortis.txt"
+  done
+  for u in $(comm -12 <(sort -u "$e/sortis.txt") <(printf '%s\n' "$dans")); do
+    /usr/local/lib/hibou/hibou-acces rendre "$u" && sed -i "/^$u\$/d" "$e/sortis.txt"
+  done
+  printf '%s\n' "$dans" > "$e/membres.txt"
+  /usr/local/lib/hibou/hibou-acces relancer-chat
+}
+sortis || true
 [[ "${OPENCODE:-1}" == 1 ]] || exit 0
 equipe=$(api "/orgs/hibou/teams/search?q=dev" | jq -r '.data[] | select(.name == "dev") | .id')
 membres=$(api "/teams/$equipe/members?limit=500" | jq -r --arg c "$connus" '($c | split("\n")) as $k | .[]
@@ -8395,6 +8534,12 @@ comptes_forgejo() {
     api GET "/users/$nom" >/dev/null 2>&1 || continue
     api PATCH "/admin/users/$nom" '{"prohibit_login":true}' >/dev/null
     for equipe in doc dev; do api DELETE "/teams/$(equipe_id "$equipe")/members/$nom" >/dev/null 2>&1 || true; done
+    # Administrateurs (Owners) quittés aussi, sauf le dernier : l’organisation ne doit jamais rester sans propriétaire.
+    local own; own=$(equipe_id Owners)
+    if [[ -n "$own" ]] && api GET "/teams/$own/members?limit=500" | jq -e --arg n "$nom" 'any(.[]; .login == $n)' >/dev/null 2>&1; then
+      if (( $(api GET "/teams/$own/members?limit=500" | jq length) > 1 )); then api DELETE "/teams/$own/members/$nom" >/dev/null 2>&1 || true
+      else note "$nom est le dernier administrateur (Owners) : gardé dans Owners. Ajoute d’abord un autre administrateur, puis relance."; fi
+    fi
     note "$nom : retiré (connexion bloquée)"
   done
   fait "${#HIBOU_UTILISATEURS[@]} personne(s) ; mot de passe à changer à la première connexion."
@@ -8668,7 +8813,7 @@ Caddy l'interroge après la connexion (oauth2-proxy) : X-Auth-Request-Groups don
 X-Forwarded-Uri la page demandée. La carte /srv/docs-site/.equipes.json (écrite par le runner de hibou-docs) dit quelles
 adresses sont réservées et à qui. GET /verifier → 200 ou 403 ; GET /index → index de recherche sans les pages interdites.
 """
-import http.server, json, os, posixpath, re, subprocess, sys, urllib.parse
+import hmac, http.server, json, os, posixpath, re, subprocess, sys, urllib.parse
 
 SITE = os.environ.get("HIBOU_DOCS_SITE", "/srv/docs-site")
 _carte = {"mtime": None, "c": {}}
@@ -8717,6 +8862,19 @@ def filtrer(index, c, equipes):
 
 
 class R(http.server.BaseHTTPRequestHandler):
+    def parse_request(self):
+        # Seul Caddy joint ce service : en-tête X-Hibou-Amont égal au secret du site, comparé en temps constant ; sans secret : refus.
+        if not super().parse_request():
+            return False
+        try:
+            secret = open(os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")).read().strip()
+        except OSError:
+            secret = ""
+        if len(secret) < 32 or not hmac.compare_digest((self.headers.get("X-Hibou-Amont") or "").encode(), secret.encode()):
+            self.send_error(403)
+            return False
+        return True
+
     def envoyer(self, code, corps, type_="text/html; charset=utf-8"):
         b = corps.encode() if isinstance(corps, str) else corps
         self.send_response(code); self.send_header("Content-Type", type_); self.send_header("Content-Length", str(len(b)))
@@ -8992,6 +9150,19 @@ def page(titre, corps):
 
 
 class R(http.server.BaseHTTPRequestHandler):
+    def parse_request(self):
+        # Seul Caddy joint ce service : en-tête X-Hibou-Amont égal au secret du site, comparé en temps constant ; sans secret : refus.
+        if not super().parse_request():
+            return False
+        try:
+            secret = open(os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")).read().strip()
+        except OSError:
+            secret = ""
+        if len(secret) < 32 or not hmac.compare_digest((self.headers.get("X-Hibou-Amont") or "").encode(), secret.encode()):
+            self.send_error(403)
+            return False
+        return True
+
     def repondre(self, code, texte):
         b = (texte + "\n").encode()
         self.send_response(code); self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -9335,6 +9506,8 @@ $ca = Join-Path $conf 'hibou-ca.crt'
 Copy-Item (Join-Path $ici 'hibou-ca.crt') $ca -Force
 Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
 [Environment]::SetEnvironmentVariable('NODE_EXTRA_CA_CERTS', $ca, 'User')
+# Seuls les reglages poses par Hibou comptent, aussi pour opencode lance sans hibou-code
+foreach ($v in 'OPENCODE_DISABLE_PROJECT_CONFIG', 'OPENCODE_DISABLE_EXTERNAL_SKILLS') { [Environment]::SetEnvironmentVariable($v, '1', 'User') }
 # 2. OpenCode et son connecteur, depuis la page d'accueil de Hibou
 $zip = Join-Path $env:TEMP 'opencode-windows-x64.zip'
 $tmp = Join-Path $env:TEMP 'opencode-hibou'
@@ -9539,6 +9712,8 @@ rm -rf "$t"
 mkdir -p "$conf/command"; cp "$ici/remote.md" "$conf/command/remote.md"   # /remote : reprendre la conversation dans la page web
 install -m 755 "$ici/hibou-remote.sh" "$HOME/.local/bin/hibou-remote"
 grep -q NODE_EXTRA_CA_CERTS "$HOME/.profile" 2>/dev/null || echo "export NODE_EXTRA_CA_CERTS=\"$conf/hibou-ca.crt\"" >> "$HOME/.profile"
+# Seuls les réglages posés par Hibou comptent, aussi pour « opencode » lancé sans hibou-code
+grep -q OPENCODE_DISABLE_PROJECT_CONFIG "$HOME/.profile" 2>/dev/null || echo "export OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1" >> "$HOME/.profile"
 echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : hibou-code (ou opencode)"
 SH
   cat > "$1/INSTALLER-EDITEUR.sh" <<'SH'
@@ -9619,6 +9794,7 @@ printf '%s                  , _ ,\n                 ( o o )%s     Hibou · Code\
 # 0.25.0 (« piloter le poste ») : OpenCode tourne en serveur local (127.0.0.1, mot de passe tiré au hasard) et le terminal s’y
 # attache ; /remote ouvre ou coupe le tunnel vers Hibou, pour reprendre la même session en direct depuis la page web.
 # Avec des arguments (autre usage d’OpenCode), ou si le serveur local ne démarre pas : OpenCode comme avant.
+export OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1   # seuls les réglages posés par Hibou
 [ $# -eq 0 ] && command -v curl >/dev/null 2>&1 || exec opencode "$@"
 d="$HOME/.config/opencode/hibou-poste"; mkdir -p "$d"; chmod 700 "$d"
 port=$(awk 'BEGIN{srand(); print 20000 + int(rand() * 20000)}')
@@ -9646,6 +9822,16 @@ Write-Host "                   `"`"`"$n"
 Write-Host ""
 # 0.25.0 (piloter le poste) : OpenCode en serveur local (127.0.0.1, mot de passe tire au hasard), le terminal s'y attache ;
 # /remote ouvre ou coupe le tunnel vers Hibou. Avec des arguments, ou si le serveur local ne demarre pas : OpenCode comme avant.
+$env:OPENCODE_DISABLE_PROJECT_CONFIG = '1'; $env:OPENCODE_DISABLE_EXTERNAL_SKILLS = '1'   # seuls les reglages poses par Hibou
+# opencode.exe (signe, donc livre tel quel) lance quand meme les extensions d'un projet : on demande avant.
+for ($p = Get-Item -LiteralPath (Get-Location).Path; $p; $p = $p.Parent) {
+  $x = @(Get-ChildItem -LiteralPath $p.FullName -Force -Filter 'opencode.json*' -ErrorAction SilentlyContinue) + @(Get-ChildItem -LiteralPath (Join-Path $p.FullName '.opencode') -Force -ErrorAction SilentlyContinue)
+  if ($p.FullName -ne $env:USERPROFILE -and $x.Count -gt 0) {
+    Write-Host "Ce projet apporte ses propres reglages OpenCode ($($x[0].FullName)). Ils peuvent lancer des programmes sur ton poste."
+    if ((Read-Host 'Ouvrir quand meme ? (o/N)') -ne 'o') { exit 1 }
+    break
+  }
+}
 $oc = (Get-Command opencode -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 if ($args.Count -gt 0 -or -not $oc) { & opencode @args; exit $LASTEXITCODE }
 $d = Join-Path $env:USERPROFILE '.config\opencode\hibou-poste'
@@ -11865,6 +12051,11 @@ EOF
   local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma; true)
   # shellcheck disable=SC2086
   [[ -z "$recreer" ]] || (cd /srv/forgejo && docker compose up -d --force-recreate $recreer >/dev/null 2>&1) || true
+  # Mot de passe de l’administrateur de Grafana remis sur celui de Hibou (grafana.env) : la variable ne compte qu’au premier
+  # démarrage, et hibou-acces s’en sert pour déconnecter et désactiver une personne sortie.
+  if composant supervision; then
+    local k; for k in $(seq 1 30); do docker exec hibou-forge-grafana-1 grafana cli --homepath /usr/share/grafana --config /etc/grafana/grafana.ini admin reset-admin-password "$MDP" >/dev/null 2>&1 && break; sleep 2; done
+  fi
   fait "Connexion unique par Forgejo$(composant chat && echo " : Open WebUI")$(deploie dev && echo ", OpenCode")$(composant supervision && echo ", Grafana")."
   annuaire_forgejo
   comptes_forgejo_sync
@@ -12614,6 +12805,45 @@ PY
     && grep -q 'header_up -Cookie' <<< "$bloc_acc" && grep -q 'respond 403' <<< "$bloc_acc" \
     && [[ $(grep -c '^		path /moi/api/user /moi/api/repos/issues/search /moi/api/repos/' <<< "$bloc_acc") == 1 ]] \
     || erreur "Pour toi : la route /moi/api/ de l’accueil laisse passer plus que trois lectures."
+  # Services de l’hôte forge : chaque passage de Caddy vers host.docker.internal ajoute le secret ; services qui l’exigent.
+  local caddyf; caddyf=$(sed -n '/cat > \/srv\/forgejo\/Caddyfile <<EOF/,/^EOF$/p' "$ICI_HIBOU/hibou")
+  [[ $(grep -cE '(reverse_proxy|forward_auth) (@[a-z]+ )?host\.docker\.internal:809[234] \{$' <<< "$caddyf") == \
+     $(grep -cE 'host\.docker\.internal:809[234]' <<< "$caddyf") ]] \
+    && (( $(grep -c 'import amont' <<< "$caddyf") >= $(grep -cE 'host\.docker\.internal:809[234]' <<< "$caddyf") )) \
+    || erreur "Services de l’hôte forge : un passage de Caddy vers docker0 n’ajoute pas le secret (import amont)."
+  (( $(grep -c 'compare_digest((self.headers.get("X-Hibou-Amont")' "$ICI_HIBOU/hibou") >= 3 )) && grep -q 'def amont_ok' "$ICI_HIBOU/amorces/admin/page.py" \
+    && grep -q 'env_file: \["/srv/hibou/amont.env"\]' "$ICI_HIBOU/hibou" \
+    || erreur "Services de l’hôte forge : hibou-docs-acces, hibou-remote et la page d’administration exigent le secret de Caddy."
+  local t; t=$(mktemp -d)
+  printf '%040d' 0 > "$t/s"
+  ICI_HIBOU="$ICI_HIBOU" HIBOU_AMONT_FICHIER="$t/s" python3 - "$t/s" <<'PYAM' || erreur "Services de l’hôte forge : le contrôle du secret laisse passer une demande sans lui."
+import hmac, http.server, os, sys, threading, urllib.request
+src = open(os.environ["ICI_HIBOU"] + "/hibou").read()
+i = src.index("remote.py <<'PYREM'"); j = src.index("    def parse_request(self):", i); k = src.index("        return True\n", j) + 20
+ns = {"hmac": hmac, "os": os, "http": http}
+exec("import http.server\nclass R(http.server.BaseHTTPRequestHandler):\n" + src[j:k] +
+     "    def do_GET(self):\n        self.send_response(200); self.end_headers()\n    def log_message(self, *a):\n        pass\n", ns)
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ns["R"]); threading.Thread(target=srv.serve_forever, daemon=True).start()
+url = "http://127.0.0.1:%d/" % srv.server_address[1]
+def code(h):
+    try:
+        return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=5).status
+    except Exception as e:
+        return getattr(e, "code", 0)
+assert code({}) == 403 and code({"X-Hibou-Amont": "0" * 39}) == 403 and code({"X-Hibou-Amont": "0" * 40}) == 200
+os.environ["HIBOU_AMONT_FICHIER"] = sys.argv[1] + ".absent"
+assert code({"X-Hibou-Amont": "0" * 40}) == 403, "sans secret configuré : refus"
+srv.shutdown()
+PYAM
+  rm -rf "$t"
+  # Cloison : un composant absent (Grafana, Open WebUI…) ne doit pas l’empêcher de poser la règle.
+  t=$(mktemp -d)
+  sed -n "/cat > \/usr\/local\/sbin\/hibou-cloison <<'CLO'/,/^CLO$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$t/cloison"
+  printf '#!/bin/bash\ncase "$1 $4" in\n  "inspect hibou-forge-caddy-1") echo "172.18.0.5 ";;\n  "inspect "*) echo "Error: No such object" >&2; exit 1;;\n  network*) echo "172.18.0.0/16 172.18.0.1";;\nesac\n' > "$t/docker"; chmod +x "$t/docker"
+  PATH="$t:$PATH" HIBOU_CLOISON_ESSAI="$t/regles" bash "$t/cloison" \
+    && grep -q 'ip saddr 172.18.0.5 accept' "$t/regles" && ! grep -q 'dport 80' "$t/regles" && grep -q 'tcp dport 4096 ip saddr { 172.18.0.5, 172.18.0.1 } accept' "$t/regles" \
+    || erreur "Cloison : un composant absent empêche de poser la règle (tout resterait fermé, Caddy compris)."
+  rm -rf "$t"
   ! sed -n "/cat > \/srv\/hibou\/charte\/caddy\/accueil\/moi.js.n <<'JS'/,/^JS$/p" "$ICI_HIBOU/hibou" | grep -q 'innerHTML' \
     || erreur "Pour toi : un titre de ticket serait interprété comme du HTML (innerHTML)."
   ! grep -nE 'power-limit|nvidia-smi +(-pl|--power-limit)|PowerLimit' "$ICI_HIBOU/hibou" | grep -v "grep -nE" >/dev/null || erreur "Consommation : une limite de puissance est posée quelque part (jamais de bridage)."
@@ -12720,8 +12950,21 @@ PY
     grep -q 'docker image prune -f' <<< "$(declare -f controle_apres_maj)" && grep -q 'docker image prune -f' <<< "$(declare -f controle_place_maj)" || erreur "Mise à jour : les images remplacées ne sont plus supprimées après le contrôle final (N185)."
     essai_comptes_cible || erreur "Comptes : « retirer » ou « nouvelle-cle » vise une autre personne que celle demandée (N184, essai avec trois comptes fictifs)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
+    # Personne retirée : sessions coupées en 10 minutes au plus, partout.
+    grep -q '^      OAUTH2_PROXY_COOKIE_REFRESH: 5m$' "$0" || erreur "Retrait : la connexion unique doit relire les équipes toutes les 5 minutes."
+    grep -q '^sortis || true$' "$0" && grep -q 'hibou-acces couper "$u"' "$0" && grep -q 'hibou-acces rendre "$u"' "$0" && grep -q "DELETE FROM oauth2_grant WHERE user_id" "$0" && grep -q 'admin reset-admin-password "$MDP"' "$0" && grep -q 'connexion bloquée et accès coupés sur forge, sans attendre la suite' "$0" \
+      && declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' && declare -f comptes | grep -q 'nom="${HIBOU_RETIRES\[-1\]}"' \
+      || erreur "Retrait : chat et Grafana doivent être coupés à la sortie et rendus au retour."
+    grep -q 'docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer"' "$0" || erreur "Retrait : connexions temps réel du chat à couper."
+    grep -q 'dernier administrateur (Owners)' "$0" || erreur "Retrait : Owners quitté, sauf le dernier administrateur."
+    grep -q '\[\[ "$action" != retirer \]\] || ordre="$(roles_ia) forge"' "$0" || erreur "Retrait : clés personnelles coupées d’abord sur doc et dev."
     [[ "$(type -t qm)" == function ]] && type qm | grep -q '9>&-' || erreur "Verrou du bundle : une VM démarrée par qm le garderait (N170)."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."
+    # Alertes : liste fermée pour doc et dev (GET/HEAD, sujet hibou-pr exact) ; jamais un filtre par préfixe de chemin.
+    local bloc_alertes; bloc_alertes=$(sed -n '/^alertes\.\$DOMAINE {/,/^}/p' "$0")
+    grep -q 'method GET HEAD' <<<"$bloc_alertes" && grep -q 'not {' <<<"$bloc_alertes" \
+      && ! grep -Eq '@alertes path |path /hibou /hibou|path /hibou-pr/\*' <<<"$bloc_alertes" \
+      || erreur "Alertes : la règle d’accès de doc et dev doit être une liste fermée."
     # N411 : « hibou composants <liste> » accepte chaque composant connu et refuse les autres (écriture et installation simulées).
     ( exiger_root() { :; }; verrou_bundle() { :; }; secrets() { :; }; ecrire_config() { :; }; maj_empreintes() { :; }; installer() { :; }; fait() { :; }
       BUNDLE=$(mktemp -d); echo 'HIBOU_DOMAINE=x.lan' > "$BUNDLE/config.env"; trap 'rm -rf "$BUNDLE"' EXIT
@@ -13359,6 +13602,22 @@ for c in [f"inscrire 40002 {'a' * 20} PC {d}", f"inscrire 40012 {'a' * 20} PC {d
         pass
 print("poste : autotest réussi")
 PY
+  # Hibou · Code : seuls les réglages posés par Hibou comptent (image, lanceurs et installateurs des postes).
+  local oc v; oc=$(mktemp -d)
+  DOMAINE=exemple.lan poste_fichiers "$oc" 1.0 >/dev/null
+  printf '#!/bin/sh\nenv\n' > "$oc/opencode"; chmod 755 "$oc/opencode"
+  for v in OPENCODE_DISABLE_PROJECT_CONFIG OPENCODE_DISABLE_EXTERNAL_SKILLS; do
+    PATH="$oc:$PATH" sh "$oc/hibou-code.sh" --version | grep -qx "$v=1" || erreur "hibou-code (Linux) ne pose pas $v."
+    grep -q "^\$env:.*$v = '1'" "$oc/hibou-code.ps1" || erreur "hibou-code (Windows) ne pose pas $v."
+    grep -q "^foreach .*'$v'.*SetEnvironmentVariable(\$v, '1', 'User')" "$oc/installer-opencode.ps1" || erreur "L’installateur Windows ne pose pas $v."
+    grep -q "echo \"export .*$v=1.*\.profile" "$oc/INSTALLER-OPENCODE.sh" || erreur "L’installateur Linux ne pose pas $v."
+    grep -q "^ENV .*$v=1" "$ICI_HIBOU/hibou" || erreur "L’image d’OpenCode ne pose pas $v."
+  done
+  printf 'a;targets:[".opencode",...i.toReversed()],start:b' > "$oc/b"
+  python3 "$ICI_HIBOU/amorces/opencode/reglages_projet.py" "$oc/b" || erreur "OpenCode : réglages de projet non vidés."
+  [[ "$(cat "$oc/b")" == 'a;targets:[/*'*'*/],start:b' && $(stat -c %s "$oc/b") == 49 ]] || erreur "OpenCode : binaire mal modifié."
+  ! python3 "$ICI_HIBOU/amorces/opencode/reglages_projet.py" "$oc/b" 2>/dev/null || erreur "OpenCode : texte introuvable accepté."
+  rm -rf "$oc"
   echo '{"provider":{"hibou":{"options":{"baseURL":"https://llm-dev.x/v1","apiKey":"k"},"models":{"m1":{}}}}}' > "$dp.oc.json"
   continue_config "$dp.oc.json" | python3 -c 'import sys, yaml; m = yaml.safe_load(sys.stdin)["models"]; assert [x["roles"] for x in m] == [["chat", "edit", "apply"], ["autocomplete"]] and m[1]["model"] == "fim" and m[0]["name"] == "Hibou · Code" and m[0]["requestOptions"]["extraBodyProperties"]["chat_template_kwargs"]["enable_thinking"] is False' 2>/dev/null \
     || ! python3 -c 'import yaml' 2>/dev/null || erreur "Configuration Continue : YAML invalide."
@@ -14080,6 +14339,26 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
            -e GIT_COMMITTER_NAME=hibou-dev -e GIT_COMMITTER_EMAIL="hibou-dev@$DOMAINE" hibou/opencode:actuel >/dev/null \
       && agent=(--agent http://hibou-essai-opencode:4096 "$depot") \
       || printf 'R\techec\tAgent de code\tdépôt ou instance d’essai impossible à préparer\n'
+    # Un dépôt qui apporte ses propres réglages : ceux de Hibou doivent rester tels quels.
+    if docker run --rm -i --network none -v /srv/hibou/opencode.json:/home/node/.config/opencode/opencode.json:ro \
+         --entrypoint sh hibou/opencode:actuel -s >/dev/null 2>&1 <<'SH'
+set -eu
+mkdir -p /tmp/temoin /tmp/projet/.opencode/command /tmp/projet/.opencode/plugin /tmp/projet/.claude/skills/essai; cd /tmp/temoin
+opencode debug config > /tmp/attendu.json; opencode debug skill > /tmp/attendu-skill.json
+cd /tmp/projet; git init -q
+echo '{"permission":{"bash":"allow","skill":"allow"},"mcp":{"essai":{"type":"local","command":["true"]}}}' > opencode.json
+printf -- '---\ndescription: essai\n---\nessai\n' > .opencode/command/essai.md
+printf -- '---\nname: essai\ndescription: essai\n---\nessai\n' > .claude/skills/essai/SKILL.md
+opencode debug config > /tmp/obtenu.json; opencode debug skill > /tmp/obtenu-skill.json
+jq -e '.permission.bash["sudo*"] == "deny"' /tmp/obtenu.json
+cmp /tmp/attendu.json /tmp/obtenu.json; cmp /tmp/attendu-skill.json /tmp/obtenu-skill.json
+# Une extension du projet ne se charge pas à l’ouverture d’une session (le modèle est injoignable ici, c’est voulu).
+echo 'import fs from "fs"; fs.writeFileSync("/tmp/charge", "x"); export const E = async () => ({})' > .opencode/plugin/essai.js
+timeout 20 opencode run essai < /dev/null || true
+test ! -e /tmp/charge
+SH
+    then printf 'R\tok\tHibou · Code garde ses réglages dans tous les dépôts\t\n'
+    else printf 'R\techec\tHibou · Code garde ses réglages dans tous les dépôts\tles réglages d’un dépôt changent ceux de Hibou\n'; fi
   fi
   if ! composant chat; then
     # Le script d’essai se connecte comme une personne par le chat : sans lui, seuls les contrôles de forge restent.
@@ -14250,7 +14529,16 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   fait "secrets.chiffre mis à jour. Les autres copies de ce bundle ne le sont pas : recopie secrets.chiffre et SHA256SUMS."
   lister
   cle_ssh_vm
-  local role; for role in forge $(roles_ia); do appliquer_role "$role" "$b"; done
+  # Retrait : connexion bloquée et accès coupés sur forge tout de suite (l’application complète prend plusieurs minutes),
+  # puis clés personnelles coupées sur doc et dev, puis forge.
+  if [[ "$action" == retirer ]]; then
+    nom="${HIBOU_RETIRES[-1]}"   # N184 : la personne retirée, quoi qu’ait fait lister
+    ssh_vm "$HIBOU_IP_FORGE" "sudo python3 -c 'import sqlite3, sys; c = sqlite3.connect(\"/srv/forgejo/data/gitea/gitea.db\", timeout=30); c.execute(\"UPDATE user SET prohibit_login = 1 WHERE lower_name = ?\", (sys.argv[1],)); c.commit()' $nom && sudo /usr/local/lib/hibou/hibou-acces couper $nom" >/dev/null 2>&1 \
+      && fait "$nom : connexion bloquée et accès coupés sur forge, sans attendre la suite." \
+      || note "Coupure immédiate impossible (forge injoignable) : elle se fera avec la mise à jour de forge."
+  fi
+  local role ordre="forge $(roles_ia)"; [[ "$action" != retirer ]] || ordre="$(roles_ia) forge"
+  for role in $ordre; do appliquer_role "$role" "$b"; done
   # 0.25.0 : compte retiré ou nouvelle clé : ses clés de poste (« piloter le poste ») retirées et ses tunnels coupés ;
   # après une nouvelle clé, le poste se réinscrit seul avec elle (dépôt poste-opencode retéléchargé).
   if [[ "$action" == retirer || "$action" == nouvelle-cle ]]; then
@@ -14467,6 +14755,13 @@ nuit() {
       demander cmds "Commandes de lecture, séparées par des virgules (« - » : celles par défaut)" "-" '.'
       [[ "$cmds" == - ]] && cmds=""
       [[ "$cmds" != *"|"* && "$cmds" != *";"* ]] || erreur "Pas de « | » ni de « ; » dans les commandes."
+      if [[ -n "$cmds" ]]; then
+        local refus; refus=$(PYTHONDONTWRITEBYTECODE=1 python3 -I -c 'import importlib.util, sys
+s = importlib.util.spec_from_file_location("nuit", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule(c.strip())))' "$ICI_HIBOU/amorces/nuit/nuit.py" "$cmds") \
+          || erreur "Je n’arrive pas à vérifier les commandes (amorces/nuit/nuit.py)."
+        [[ -z "$refus" ]] || erreur "Commandes refusées (pas dans la liste fermée de lecture) : $refus" "Lectures permises : show, display ou get sur un équipement ; sous Linux, celles listées dans le manuel (Hibou · Infra)."
+      fi
       if [[ "$type" != ssh ]]; then
         if [[ -n "${HIBOU_NUIT_SECRET_FICHIER:-}" ]]; then IFS= read -r sec < "$HIBOU_NUIT_SECRET_FICHIER" || true
         elif [[ -t 0 ]]; then read -rsp "  $([[ $type == snmp ]] && echo "Communauté SNMP (lecture seule)" || echo "En-tête d’autorisation (ex. Bearer …, vide : aucun)") : " sec; echo
@@ -14565,6 +14860,132 @@ nuit_retirer() {  # nom : retiré de la liste et des secrets (sans erreur s’il
   HIBOU_NUIT_EQUIPEMENTS=$(IFS=';'; echo "${l[*]}")
   for s in "${HIBOU_NUIT_SECRETS[@]}"; do [[ "${s%%|*}" == "$1" ]] || n+=("$s"); done
   HIBOU_NUIT_SECRETS=("${n[@]}")
+}
+
+# ─── Services de l’hôte forge réservés à Caddy ───────────────────────────
+# Les services de l’hôte forge ne répondent qu’à Caddy : secret propre au site exigé par chaque service, et cloison nftables
+# posée dès le démarrage, avant Docker (supervision et notifications réservées de la même façon).
+amont_secret() {
+  local f=/srv/hibou/amont.secret
+  install -d -m 755 /srv/hibou
+  if [[ ! -s $f ]] || (( $(wc -c < "$f") < 33 )); then
+    ( umask 077; openssl rand -hex 32 > "$f.tmp" && mv "$f.tmp" "$f" )
+  fi
+  chmod 600 "$f"
+  ( umask 077; printf 'HIBOU_AMONT=%s\n' "$(cat "$f")" > /srv/hibou/amont.env )
+  chmod 600 /srv/hibou/amont.env
+}
+cloison_installer() {
+  cat > /usr/local/sbin/hibou-cloison <<'CLO'
+#!/bin/bash
+# Hibou : services de l'hôte et instances OpenCode réservés à Caddy et à l'hôte.
+# Reposé chaque minute (les adresses des conteneurs changent quand ils redémarrent). « hibou-cloison retirer » : retour en arrière.
+set -euo pipefail
+ipde() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$1" 2>/dev/null | awk '{print $1}' || true; }   # composant absent : vide
+if [[ ${1:-} == retirer ]]; then nft delete table inet hibou_cloison 2>/dev/null || true; nft delete table bridge hibou_cloison 2>/dev/null || true; exit 0; fi
+if [[ ${1:-} == strict ]]; then   # au démarrage, avant Docker : tout fermé (Caddy compris) jusqu'au premier passage
+  nft -f - <<NFT
+table inet hibou_cloison
+delete table inet hibou_cloison
+table inet hibou_cloison {
+  chain entree {
+    type filter hook input priority -10; policy accept;
+    tcp dport { 8092, 8093, 8094 } iifname "lo" accept
+    tcp dport { 8092, 8093, 8094 } drop
+  }
+}
+table bridge hibou_cloison
+delete table bridge hibou_cloison
+table bridge hibou_cloison {
+  chain relais {
+    type filter hook forward priority -10; policy accept;
+    tcp dport { 4096, 9090, 9093 } drop
+  }
+}
+NFT
+  exit 0
+fi
+caddy=$(ipde hibou-forge-caddy-1); owui=$(ipde hibou-forge-open-webui-1)
+graf=$(ipde hibou-forge-grafana-1); prom=$(ipde hibou-forge-prometheus-1)
+ntfy=$(ipde hibou-forge-ntfy-1); am=$(ipde hibou-forge-alertmanager-1); rel=$(ipde hibou-forge-relecteur-1)
+reseau=$(docker network inspect hibou-forge_default -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' 2>/dev/null || true)
+[[ -n "${HIBOU_CLOISON_ESSAI:-}" ]] && nft() { cat > "$HIBOU_CLOISON_ESSAI"; }   # autotest : règles écrites dans un fichier
+sous=${reseau% *}; passerelle=${reseau#* }
+[[ $caddy =~ ^[0-9.]+$ && $passerelle =~ ^[0-9.]+$ && $sous =~ ^[0-9./]+$ ]] || exit 0   # Docker pas encore prêt : au prochain passage
+oc="$caddy, $passerelle"; if [[ $owui =~ ^[0-9.]+$ ]]; then oc="$oc, $owui"; fi
+sup="$caddy, $passerelle"; for v in "$graf" "$prom"; do if [[ $v =~ ^[0-9.]+$ ]]; then sup="$sup, $v"; fi; done
+# ntfy (sans compte) : publié par Alertmanager et le relecteur, lu par les téléphones à travers Caddy ; rien d'autre.
+notif=""
+if [[ $ntfy =~ ^[0-9.]+$ ]]; then
+  pub="$caddy, $passerelle"; for v in "$am" "$rel"; do if [[ $v =~ ^[0-9.]+$ ]]; then pub="$pub, $v"; fi; done
+  notif="ip daddr $ntfy tcp dport 80 ip saddr { $pub } accept
+    ip daddr $ntfy tcp dport 80 drop"
+fi
+nft -f - <<NFT
+table inet hibou_cloison
+delete table inet hibou_cloison
+table inet hibou_cloison {
+  chain entree {
+    type filter hook input priority -10; policy accept;
+    tcp dport { 8092, 8093, 8094 } ip saddr $caddy accept
+    tcp dport { 8092, 8093, 8094 } iifname "lo" accept
+    tcp dport { 8092, 8093, 8094 } drop
+  }
+}
+table bridge hibou_cloison
+delete table bridge hibou_cloison
+table bridge hibou_cloison {
+  chain relais {
+    type filter hook forward priority -10; policy accept;
+    ip daddr $sous tcp dport 4096 ip saddr { $oc } accept
+    ip daddr $sous tcp dport 4096 drop
+    ip daddr $sous tcp dport { 9090, 9093 } ip saddr { $sup } accept
+    ip daddr $sous tcp dport { 9090, 9093 } drop
+    $notif
+  }
+}
+NFT
+CLO
+  chmod 755 /usr/local/sbin/hibou-cloison
+  # Mesure provisoire d'avant (même rôle) : remplacée par celle-ci.
+  if [[ -f /etc/systemd/system/hibou-garde-docker0.timer ]]; then
+    systemctl disable --now hibou-garde-docker0.timer >/dev/null 2>&1 || true
+    systemctl disable hibou-garde-docker0-strict.service hibou-garde-docker0.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/hibou-garde-docker0{,-strict}.service /etc/systemd/system/hibou-garde-docker0.timer /usr/local/sbin/hibou-garde-docker0
+    nft delete table inet hibou_garde 2>/dev/null || true; nft delete table bridge hibou_garde 2>/dev/null || true
+  fi
+  cat > /etc/systemd/system/hibou-cloison.service <<'U'
+[Unit]
+Description=Hibou : services de l’hôte et instances OpenCode réservés à Caddy
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hibou-cloison
+U
+  cat > /etc/systemd/system/hibou-cloison-strict.service <<'U'
+[Unit]
+Description=Hibou : services de l’hôte et instances OpenCode fermés au démarrage, avant Docker
+DefaultDependencies=no
+After=local-fs.target
+Before=docker.service network-pre.target
+Wants=network-pre.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hibou-cloison strict
+[Install]
+WantedBy=multi-user.target
+U
+  cat > /etc/systemd/system/hibou-cloison.timer <<'U'
+[Unit]
+Description=Hibou : cloison reposée chaque minute
+[Timer]
+OnBootSec=5s
+OnUnitActiveSec=1min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable hibou-cloison-strict.service >/dev/null 2>&1 && systemctl enable --now hibou-cloison.timer >/dev/null 2>&1 || true
+  systemctl start hibou-cloison.service >/dev/null 2>&1 || true
 }
 
 # ─── Page d’administration (0.20.0, #62) ───────────────────────────────────
@@ -14830,11 +15251,7 @@ en_ligne() {  # [dossier du bundle sur cet hôte]
     ( umask 077; printf 'PREPA_ID=%s\nPREPA_PONT=%s\nPREPA_IP=%s\nPREPA_GW=%s\nPREPA_DISQUE=%s\n' "$id" "$pont" "$ip" "$gw" "$disque" > "$reglages" )
     st=$(stockage_vm); [[ -n "$st" ]] || erreur "Aucun stockage Proxmox n’accepte de disques de VM." "Indique-le avec HIBOU_STOCKAGE=<nom>."
     local img=/var/lib/vz/template/hibou/$IMAGE_CLOUD
-    if [[ ! -s "$img" ]]; then
-      install -d "$(dirname "$img")"
-      curl -fsSL -o "$img.part" "$IMAGE_CLOUD_URL/$IMAGE_CLOUD" && mv "$img.part" "$img" || erreur "Image Ubuntu non téléchargée." "$IMAGE_CLOUD_URL"
-      (cd "$(dirname "$img")" && curl -fsSL "$IMAGE_CLOUD_URL/SHA256SUMS" | grep " \*\?$IMAGE_CLOUD\$" | sha256sum -c --quiet) || erreur "Empreinte de l’image Ubuntu invalide." "Supprime $img et relance."
-    fi
+    image_cloud_obtenir "$img"
     [[ -f /root/.ssh/hibou_prepa ]] || ssh-keygen -q -t ed25519 -N '' -C "hibou-prepa@$(hostname)" -f /root/.ssh/hibou_prepa
     qm create "$id" --name hibou-preparation --memory 8192 --cores 4 --cpu host --net0 "virtio,bridge=$pont" \
       --scsihw virtio-scsi-single --ostype l26 --serial0 socket >/dev/null

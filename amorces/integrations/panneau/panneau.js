@@ -1,6 +1,7 @@
 /* Panneau « Demander à Hibou ». hote.js fournit window.HOTE :
    { type et vide (connus après pret()), pret(): Promise, suivre(f), ouvrir(url): Promise<fermer(), avec fermer.ferme>, inserer?(texte), remplacer?(texte),
-     agir? et ce que demande agir.js }
+     agir? et ce que demande agir.js,
+     tout?() : { texte, note } du document entier, reperes : comment Hibou y cite un passage, aller?(repère) }
    f reçoit { texte, origine, page?, note? } à chaque nouvelle sélection, ou pour la page entière (page).
    Une action ouvre une nouvelle conversation ; une question écrite continue celle qui est à l'écran. */
 (() => {
@@ -44,9 +45,10 @@
     const bas = () => { const z = document.querySelector("main"); if (z.scrollHeight - z.scrollTop - z.clientHeight < 160) z.scrollTop = z.scrollHeight; };
     arret = new AbortController(); erreur(""); occuper(true); montrer("vide", false); montrer("neuve", true);
     q(".question").textContent = libelle; $("fil").append(tour); tour.scrollIntoView({ block: "nearest" }); logo.dataset.etat = "reflexion";
+    const voulu = consignes(demande);
     try {
       if (agir) {
-        const r = await Agir.mener(demande, { contenu, etat: (t) => { q(".etat").textContent = t; }, signal: arret.signal, bas, avant: dernier, prudent: () => $("prudent").checked });
+        const r = await Agir.mener(voulu, { contenu, etat: (t) => { q(".etat").textContent = t; }, signal: arret.signal, bas, avant: dernier, prudent: () => $("prudent").checked });
         if (r.suite) suite = r.suite;
         retenir(demande, r.resume || r.texte);
         if (r.lien) { q(".chat").href = r.lien; q(".suites").hidden = false; q(".copier").hidden = true; }
@@ -54,13 +56,20 @@
         $("annonce").textContent = r.arrete ? "Arrêté." : "Hibou a fini."; logo.dataset.etat = "veille";
         return;
       }
-      const r = await Client.demander(Client.composer(demande, joint), suite, (t) => {
+      let entier = null;
+      if (HOTE.tout && !joint && !depuis.texte) {   // rien de sélectionné : la question porte sur le document entier, relu à chaque fois et envoyé seulement s'il a changé
+        q(".etat").textContent = "Hibou lit le document…"; const lu = await HOTE.tout();
+        if (!lu.vide && lu.texte !== envoye) entier = lu;
+        q(".etat").textContent = "Hibou réfléchit…";
+      }
+      const reperes = HOTE.tout && !depuis.texte ? `\n\nQuand tu t'appuies sur un passage du document, indique où entre crochets : ${HOTE.reperes}.` : "";
+      const r = await Client.demander(Client.composer(voulu + reperes, entier ? entier.texte : joint), suite, (t) => {
         if (!t) return;
         contenu.innerHTML = Client.rendu(t); q(".etat").textContent = "Hibou écrit…"; logo.dataset.etat = "ecriture"; bas();
       }, arret.signal);
-      suite = r.suite; if (joint) envoye = joint;
+      suite = r.suite; if (joint) envoye = joint; if (entier) envoye = entier.texte;
       retenir(demande, r.texte);
-      contenu.innerHTML = Client.rendu(r.texte); q(".chat").href = r.lien;
+      contenu.innerHTML = Client.rendu(r.texte); if (HOTE.aller) citer(contenu); if (entier && entier.note) contenu.append(Object.assign(document.createElement("p"), { className: "hb-note", textContent: entier.note })); q(".chat").href = r.lien;
       q(".suites").hidden = false; q(".copier").hidden = !r.texte;
       q(".inserer").hidden = !r.texte || !HOTE.inserer; q(".remplacer").hidden = !r.texte || !(action && action.remplace) || !HOTE.remplacer;
       const texte = Client.enTexte(r.texte), faire = (quoi, mot) => async (ev) => {
@@ -74,13 +83,27 @@
     } catch (e) {
       if (!contenu.textContent) tour.remove();
       if (!action && !$("saisie").value) $("saisie").value = demande;   // la question n'est pas perdue
-      if (e.name === "AbortError") logo.dataset.etat = "veille"; else if (e.genre === "connexion") porte(e); else erreur(e.genre ? e.message : "Le panneau a rencontré une erreur. Ferme-le, puis rouvre-le.");
-      if (!e.genre && e.name !== "AbortError") console.error(e);
+      if (e.name === "AbortError") logo.dataset.etat = "veille"; else if (e.genre === "connexion") porte(e); else erreur(e.genre || e.clair ? e.message : "Le panneau a rencontré une erreur. Ferme-le, puis rouvre-le.");
+      if (!e.genre && !e.clair && e.name !== "AbortError") console.error(e);
     } finally {
       q(".attente").remove(); arret = null; occuper(false); bas(); if (agir) sites();
       if (suivante !== undefined) { choisir(suivante); suivante = undefined; }
     }
   }
+
+  // Repères cités ([§12], [B12], [D3]) : un clic mène au passage.
+  function citer(contenu) {
+    const M = { word: /\[(§\d+)\]/g, excel: /\[((?:[^[\]!]+!)?\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)\]/g, powerpoint: /\[(D\d+)\]/g }[HOTE.type], w = document.createTreeWalker(contenu, NodeFilter.SHOW_TEXT), l = [];
+    while (w.nextNode()) if (!w.currentNode.parentElement.closest("pre, code")) l.push(w.currentNode);
+    for (const t of l) t.replaceWith(...t.data.split(M).map((x, i) => {
+      if (!(i % 2)) return x;
+      const b = document.createElement("button"); b.type = "button"; b.className = "hb-lien repere"; b.textContent = x; b.setAttribute("aria-label", `Aller à ${x}`);
+      b.onclick = () => HOTE.aller(x).catch(() => erreur("Ce passage n'est plus là. Redemande à Hibou.")); return b;
+    }));
+  }
+  // Consignes de la personne pour ce logiciel : écrites une fois, jointes à chaque demande.
+  const PERSO = "consignes";
+  const consignes = (demande) => { const t = (localStorage[PERSO + HOTE.type] || "").trim(); return t ? `${demande}\n\nConsignes habituelles de la personne, à suivre quand elles s'appliquent : ${t}` : demande; };
 
   /* Porte d'entrée : pas connecté, chat jamais ouvert, ou Hibou muet. */
   function porte(e) {
@@ -129,6 +152,7 @@
       li.append(h, b); return li;
     }));
   }
+  $("consignes").oninput = () => { localStorage[PERSO + HOTE.type] = $("consignes").value; };
   $("prudent").checked = localStorage.prudent === "1"; $("prudent").onchange = () => { localStorage.prudent = $("prudent").checked ? "1" : ""; };
   $("agir").onchange = () => { $("saisie").placeholder = agit() ? HOTE.exemple : "Demande à Hibou…"; $("saisie").focus(); sites(); };
   $("saisie").oninput = () => { if (!arret) $("envoyer").disabled = !$("saisie").value.trim(); };
@@ -143,6 +167,7 @@
       b.append(i, a.libelle); b.onclick = () => poser(a.libelle, a.demande, a); if (a.remplace) b.dataset.remplace = 1; $("actions").append(b);
     }
     $("vide").textContent = [HOTE.vide, HOTE.agir && HIBOU.sans_agir].filter(Boolean).join(" "); montrer("mode", !!(HOTE.agir && HIBOU.agir));
+    $("consignes").value = localStorage[PERSO + HOTE.type] || "";
     HOTE.suivre(choisir);
     return entrer();
   });

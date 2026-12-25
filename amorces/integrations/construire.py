@@ -188,15 +188,22 @@ def autotest():
     import hibou_gestes as g
     e = json.loads(lu("essais-agir.json"))
     for nom, plan, types, ecartes in e["document"]["cas"]:
-        r = g.document(plan, e["document"]["lignes"])
+        r = g.document(plan, e["document"]["lignes"], e["document"]["commentaires"], e["document"]["tableaux"])
         assert ([a["type"] for a in r[0]], r[1]) == (types, ecartes), (nom, r)
     for cellule, fin, contenu, bon in e["cellules"]:
         assert (len(g.cellules({"actions": [{"type": "ecrire", "cellule": cellule, "fin": fin, "contenu": contenu}]})[0]) == 1) is bon, (cellule, contenu)
+    vu = lambda r: [r[0][0]["titre"], r[0][0].get("apres")] if r[0] else [None, None]
+    for a, *attendu in e["classeur"]:
+        assert vu(g.cellules({"actions": [a]}, ["Ventes", "Stock"], "Stock")) == attendu, (a, vu(g.cellules({"actions": [a]}, ["Ventes", "Stock"], "Stock")))
+    for a, *attendu in e["diapos"]["cas"]:
+        assert vu(g.diapos({"actions": [a]}, e["diapos"]["pages"])) == attendu, a
     for formule, attendue in e["formules"]:
         assert g.cellules({"actions": [{"type": "ecrire", "cellule": "A1", "contenu": formule}]})[0][0]["contenu"] == attendue, formule
     agir = json.loads(lu("agir.json"))
-    permis = {a["properties"]["type"]["const"] for a in agir["document"]["schema"]["properties"]["actions"]["items"]["anyOf"]}
-    assert permis == {t for _, _, types, _ in e["document"]["cas"] for t in types}, "une action sur un document n'a pas d'essai"
+    permis = lambda k: {a["properties"]["type"]["const"] for a in agir[k]["schema"]["properties"]["actions"]["items"]["anyOf"]}
+    assert permis("document") == {t for _, _, types, _ in e["document"]["cas"] for t in types}, "une action sur un document n'a pas d'essai"
+    assert permis("cellules") == {a["type"] for a, titre, _ in e["classeur"] if titre}, "une action sur une feuille n'a pas d'essai"
+    assert permis("diapos") == {a["type"] for a, titre, _ in e["diapos"]["cas"] if titre}, "une action sur une présentation n'a pas d'essai"
     if shutil.which("node"):
         subprocess.run(["node", os.path.join(ICI, "essais-agir.js")], check=True)
     subprocess.run([sys.executable, "-I", os.path.join(ICI, "mesurer.py"), "--autotest"], check=True, stdout=subprocess.DEVNULL)

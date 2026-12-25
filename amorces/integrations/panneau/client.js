@@ -125,7 +125,7 @@
   }
 
   // Texte à poser dans un document ou un courriel : ni marques, ni ligne de sources, ni numéros de citation.
-  const enTexte = (md) => md.replace(/\n+Sources : \[[^\n]*$/, "").replace(/ ?\[\d+(?:\s*,\s*\d+)*\]/g, "").replace(/^\s*```.*\n?/gm, "")
+  const enTexte = (md) => md.replace(/\n+Sources : \[[^\n]*$/, "").replace(/ ?\[\d+(?:\s*,\s*\d+)*\]/g, "").replace(/ ?\[§\d+\]/g, "").replace(/^\s*```.*\n?/gm, "")
     .replace(/^#{1,6}\s+/gm, "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/`([^`\n]+)`/g, "$1").replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1 ($2)")
     .replace(/^\|[ \t:|-]+\|\n?/gm, "").replace(/^\|(.*)\|[ \t]*$/gm, (_, l) => l.split("|").map((c) => c.trim()).join("\t")).trim();   // tableau : colonnes séparées par des tabulations
 

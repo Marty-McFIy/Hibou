@@ -1,7 +1,7 @@
 /* Hibou agit (0.31.0), sur demande écrite de la personne et bascule « Agir » active.
    Document et feuille : le plan entier est montré, la personne décoche ce qu'elle ne veut pas, puis applique.
    Navigateur : une action à la fois, puis une nouvelle capture ; accord par site, puis avant chaque geste qui peut envoyer, changer ou supprimer.
-   HOTE.lire(), HOTE.completer?(gestes), HOTE.appliquer(etat, gestes), HOTE.defaire?(etat, gestes) pour Office ; HOTE.page pour le navigateur. */
+   HOTE.lire(), HOTE.completer?(gestes), HOTE.appliquer(etat, gestes, { suivi }), HOTE.defaire?(etat), HOTE.suivi (modifications suivies) pour Office ; HOTE.page pour le navigateur. */
 (() => {
   const { agir } = HIBOU, creer = (nom, classe, texte) => { const e = document.createElement(nom); if (classe) e.className = classe; if (texte !== undefined) e.textContent = texte; return e; };
   const bouton = (texte, icone, classe = "") => {
@@ -24,11 +24,11 @@
   async function document_(genre, demande, { contenu, etat, signal, avant }) {
     etat("Hibou lit le document…");
     const lu = await HOTE.lire();
-    if (!lu.texte.trim() && genre === "document") throw new Client.Erreur("autre", "Le document est vide. Écris d'abord un texte, puis demande à Hibou de le mettre en forme.");
+    if (lu.vide) throw new Client.Erreur("autre", "Le document est vide. Écris d'abord un texte, puis demande à Hibou de le mettre en forme.");
     etat("Hibou prépare ses propositions…");
-    const r = await demander(genre, demande, avant + lu.texte, null, signal, { separateur: lu.separateur || "," });
+    const r = await demander(genre, demande, avant + lu.texte, null, signal, { separateur: lu.separateur, ailleurs: lu.ailleurs });
     if (r.arrete) return r;
-    const plan = Gestes.lire(r.texte), { gestes, ecartes } = genre === "document" ? Gestes.document(plan, lu.lignes) : Gestes.cellules(plan);
+    const plan = Gestes.lire(r.texte), { gestes, ecartes } = genre === "document" ? Gestes.document(plan, lu.lignes, lu) : genre === "diapos" ? Gestes.diapos(plan, lu.diapos) : Gestes.cellules(plan, lu);
     if (!plan) throw new Client.Erreur("autre", RATE);
     if (HOTE.completer && gestes.length) await HOTE.completer(gestes);
     contenu.replaceChildren(creer("p", "", gestes.length ? plan.resume || "Voici ce que je propose." : plan.resume || "Je n'ai rien à changer."));
@@ -37,7 +37,13 @@
     r.resume = [plan.resume, ...gestes.map((g) => `${g.titre} : ${g.apres || ""}`)].join("\n");
     if (!gestes.length) return r;
     const liste = creer("div", "gestes"), bas = creer("div", "actions"), oui = bouton("Appliquer", "valider", "hb-bouton--principal"), non = bouton("Ne rien changer", "fermer"), mot = creer("p", "hb-note");
-    liste.append(...gestes.map(carte)); mot.setAttribute("role", "status"); bas.append(oui, non); contenu.append(liste, bas, mot);
+    liste.append(...gestes.map(carte)); mot.setAttribute("role", "status"); bas.append(oui, non); contenu.append(liste);
+    const suivi = creer("input");
+    if (HOTE.suivi) {   // comme si la personne écrivait avec le suivi des modifications : chaque changement s'accepte ou se refuse dans Word
+      const c = creer("label", "hb-case"); suivi.type = "checkbox"; suivi.checked = localStorage.suivi === "1"; suivi.onchange = () => { localStorage.suivi = suivi.checked ? "1" : ""; };
+      c.append(suivi, creer("span", "", "Garder les changements visibles (suivi des modifications)")); contenu.append(c);
+    }
+    contenu.append(bas, mot);
     const choix = () => [...liste.querySelectorAll("input:checked")].map((k) => gestes[k.value]);
     liste.onchange = () => { oui.disabled = !choix().length; };
     const finir = (t) => { bas.remove(); liste.querySelectorAll("input").forEach((k) => { k.disabled = true; }); mot.textContent = t; };
@@ -46,11 +52,11 @@
       oui.setAttribute("aria-busy", "true"); oui.disabled = non.disabled = true; mot.textContent = "";
       const faits = choix();
       try {
-        await HOTE.appliquer(lu, faits);
+        await HOTE.appliquer(lu, faits, { suivi: suivi.checked });
         finir(HOTE.defaire ? "Appliqué." : "Appliqué. Ctrl+Z dans le document pour revenir en arrière.");
         if (HOTE.defaire) {
           const retour = bouton("Revenir en arrière", "historique"); mot.after(retour);
-          retour.onclick = () => HOTE.defaire(lu, faits).then(() => { mot.textContent = "Remis comme avant."; retour.remove(); }, (e) => { mot.textContent = e.clair ? e.message : "Excel n'a pas pu remettre l'ancien contenu."; });
+          retour.onclick = () => HOTE.defaire(lu).then(() => { mot.textContent = "Remis comme avant."; retour.remove(); }, (e) => { mot.textContent = e.clair ? e.message : "Excel n'a pas pu remettre l'ancien contenu."; });
         }
       } catch (e) {
         mot.textContent = e.clair ? e.message : "Le logiciel a refusé une partie des changements. Regarde le document ; Ctrl+Z annule ce qui a été fait.";

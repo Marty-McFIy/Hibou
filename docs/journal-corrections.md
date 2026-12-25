@@ -3177,7 +3177,7 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Test (vraies images Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, durées ramenées à 30 s) : 401 avant ; après, 200 au-delà de la durée du jeton, 20 requêtes
   simultanées en 200, un seul renouvellement ensuite ; en-tête de groupe imité sans session : refusé. Au banc : laisser l’accueil ouvert plus d’une heure.
 
-### N750 — Site : cadres blancs autour du logo, du badge des contrôles et du schéma
+### N760 — Site : cadres blancs autour du logo, du badge des contrôles et du schéma
 
 - Symptôme : en thème Nuit, la page Présentation du site public montre un cadre clair autour du logo, du badge « passing » et du schéma d’architecture ; le manuel aussi.
 - Cause : `hibou-mkdocs.css`, partagé avec la documentation interne, met un fond clair derrière chaque image `.svg`, pour les schémas exportés dessinés en foncé.

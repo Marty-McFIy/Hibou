@@ -107,6 +107,34 @@ Passer à Forgejo 18, une fois publiée (prévue le 14/01/2027, avant l’arrêt
 
 À prévoir : Node 22 (image de l’agent) n’est plus suivi après avril 2027.
 
+## Après la 0.25.0 : alerte, effacement des données et retraits (N590 à N596), état au 24/12/2026
+
+Un commit par sujet, pour en reprendre un sans l’autre. Rien n’est encore passé au banc : tout a été essayé hors banc, sur les vraies images
+(Open WebUI 0.13.5 et 0.14.3, Forgejo 17, ntfy, Prometheus) avec un modèle simulé.
+
+| Sujet | Passage | À essayer au banc |
+| --- | --- | --- |
+| Alerte de service arrêté (N590) | exploitation | arrêter tour à tour le chat, Forgejo, un agent et la documentation : alerte après 5 minutes, puis fin d’alerte |
+| Uptime Kuma retiré (N591) | exploitation | `mettre-a-jour forge` sur une forge qui l’a : données gardées, liste des sondes écrite, plus de page `etat.` |
+| Cinq modèles de rédaction retirés (N592) | exploitation | plus que « Hibou » et « Hibou · Code » dans l’espace de travail de l’administrateur |
+| `comptes effacer`, `conservation` (N593) | exploitation | depuis l’hôte, de bout en bout : personne avec Grafana, personne de l’annuaire, passage de la minuterie de 3 h 30 |
+| Tâches planifiées (N594) | chat | une automatisation `[notification]` et une `[ticket …]` avec le vrai modèle, à l’heure prévue |
+| Artéfacts d’Open WebUI 0.14 coupés (N595) | chat | rien en 0.13.5 ; en 0.14, « Créations » reste le seul panneau |
+
+À la fusion avec les branches déjà écrites :
+
+- **0.26.0** : retirer `amorces/taches/taches.py`, `taches()` et `taches_installer` dans `hibou` (avec ses deux appels, la ligne `taches)` du
+  choix des commandes, l’aide et l’autotest), `tache-ajouter` et `tache-retirer` dans `amorces/admin/actions.py` et `page.py`, la partie #76 de sa
+  documentation. Version jamais publiée : aucune tâche à reprendre. Sur une forge d’essai, arrêter aussi la minuterie `hibou-taches`.
+- **0.27.0** : garder tout. Elle coupe déjà l’ouverture automatique de l’aperçu d’origine, `ENABLE_ARTIFACTS=false` la complète.
+- **0.34.0** : garder `dossiers_partage.py`. Les droits de la 0.14 sont moins stricts que « au sein des équipes seulement » (N596) ; les trois
+  retouches s’appliquent telles quelles à la 0.14.3.
+- **Notifications des tâches planifiées** : au banc, vérifier que la cloison laisse `hibou-recherche` publier dans ntfy, et que le chat n’y accède toujours pas.
+- **Rôle administrateur** (N650 et suivants) : `comptes effacer` refuse déjà une personne de `HIBOU_ADMINISTRATEURS`. L’accès aux conversations du
+  chat se règle dans cette branche-là, pas ici.
+- **Open WebUI 0.14** : `effacer.py` passe par le code d’Open WebUI et marche dans les deux versions ; refaire ses essais à chaque montée de version,
+  une table nouvelle n’y est pas connue.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions

@@ -3322,7 +3322,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   jobs de CI (la moitié de la mémoire de forge au plus), partage SMB chiffré et signé.
 - Test, vraies images : connexion unique vers supervision, alertes, état, chat et code ; chat affiché dans le portail ; autre origine refusée ; Grafana sans
   erreur de politique, avec la charte ; job réussi avec ses limites relues de l’intérieur ; SMB3 chiffré accepté, SMB2 refusé ; partage vers la communauté
-  coupé sans toucher aux autres réglages. L’autotest contrôle les sept sites en HTTPS retenu et l’accueil sans.
+  coupé sans toucher aux autres réglages. L’autotest contrôle les six sites en HTTPS retenu (`etat.` retiré par N591) et l’accueil sans.
 
 ### N672 — Noyau et SSH des VM
 
@@ -3422,3 +3422,86 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   personnes (auteur et 👍 des autres). À revérifier avec Forgejo 18, comme les autres lectures directes de `gitea.db`.
 - Test : page servie sur les vraies bases de N730 et N731 (un avis bloquant soutenu par deux autres personnes, une idée classée, deux commentaires), en
   Nuit et en Brume, à 375, 1010 et 1200 px. Autotest : tri, ticket fermé, autre dépôt, base absente, aucun nom.
+
+## Lot 3 — exploitation (après la 0.25.0)
+
+### N590 — Aucune alerte quand un service de forge s’arrête
+
+- Symptôme : le chat, la forge, l’agent ou la documentation tombe pendant que la machine tourne : aucune alerte. Prometheus ne surveillait que les
+  machines, les cartes, les modèles et les disques.
+- Diff : `amorces/supervision/services.sh`, lancé chaque minute (`hibou-services.timer`) : un appel à chaque service par Caddy, un à chaque instance
+  OpenCode, résultat dans `services.prom` ; règles `ServiceArrete` (5 min, pour laisser passer une mise à jour) et `ServicesPasSurveilles` ; frise
+  « Services de forge » dans la vue d’ensemble. La minuterie n’attend pas la forge au démarrage : une forge arrêtée doit se voir.
+- Test (vrais Prometheus 3.16, Alertmanager 0.35, ntfy 2.38 et Caddy 2, services simulés, délai ramené à 20 s) : chat puis instance arrêtés, alerte
+  reçue dans ntfy avec le nom du service, puis levée au retour. Autotest : un chat en 502 et une instance arrêtée. Au banc : arrêter chaque conteneur.
+- Limite : si Caddy, ntfy ou toute la supervision s’arrête, la notification attend leur retour.
+
+### N591 — Uptime Kuma retiré
+
+- Constat : le composant « État des services » était installé vide ; Hibou n’y créait aucune surveillance.
+- Diff : composant, image, site `etat.<domaine>`, feuille et retouches de la charte retirés ; `etat` dans un `config.env` existant est ignoré. Le volume
+  `hibou-forge_uptime-kuma` n’est jamais effacé. À la première mise à jour, si des surveillances y ont été saisies : leur liste et la commande pour
+  relancer Uptime Kuma à part dans `/root/hibou-uptime-kuma.txt` (lisible par root), un avis à l’écran et dans ntfy.
+- Test : vrai Uptime Kuma 2 avec une surveillance, arrêté puis retiré : liste juste, base inchangée, rien au second passage. Autotest : jamais configuré,
+  configuré sans surveillance, deux surveillances. Au banc : mise à jour d’une forge qui a le composant.
+
+### N592 — Cinq modèles de rédaction masqués retirés
+
+- Constat : un modèle par type de document (`hibou-procedure`, `hibou-fiche-technique`, `hibou-guide-utilisateur`, `hibou-architecture`, `hibou-decision`),
+  masqués depuis la 0.11.0 ; le gabarit est joint d’office par « Hibou » (`gabarit_auto`).
+- Diff : `modeles-hibou.json` n’est plus généré ; la mise à jour supprime les cinq fiches. La base « Hibou · Templates », lue par eux seuls, n’est plus
+  créée ; celle d’une installation existante reste (une personne a pu s’en servir) et peut être supprimée dans Open WebUI.
+- Test : sur Open WebUI 0.13.5 et 0.14.3, une fiche présente est supprimée, une fiche absente est passée sans erreur. Texte de `gabarits.py` inchangé.
+
+### N593 — Données d’une personne et durée de conservation
+
+- Constat : « retirer » garde tout, et rien ne permettait d’effacer. Supprimer le compte dans Open WebUI laisse dans la base et sur le disque ses
+  fichiers, leurs vecteurs, ses mémoires, notes, dossiers, évaluations (avec une copie de la conversation) et automatisations.
+- Diff : `hibou comptes effacer <identifiant> [courriel]` (hôte), qui lance `effacer-forge` sur forge et `amorces/open-webui/effacer.py` dans le
+  conteneur du chat. Résumé, puis identifiant à taper ; refus pour l’administrateur, une personne de la liste, un compte qui peut encore se
+  connecter, une instance OpenCode en marche, une adresse qui appartient à un autre compte. Le partagé passe à l’administrateur. Le compte Forgejo
+  part en dernier, sans purge, et reste bloqué s’il porte des dépôts personnels. `hibou conservation <mois>` pose une minuterie nocturne ; absente
+  par défaut, et sur une valeur illisible. Changer la durée arrête d’abord l’ancienne.
+- La coupure des accès passe par `hibou-acces couper`, comme le retrait. Si Grafana ne répond pas, rien n’est effacé : son compte serait oublié sans le dire.
+- Le script n’utilise pas l’API du chat : elle refuse la conversation d’un autre si `ENABLE_ADMIN_CHAT_ACCESS` est coupé, et la 0.14 refuse un jeton
+  signé hors d’une session. Chroma laisse l’index et le texte d’une collection supprimée sur le disque : dossier retiré, base tassée.
+- Test : sur Open WebUI 0.13.5 et 0.14.3, deux personnes ; après l’effacement, plus aucune trace de la première dans aucune table ni dans les
+  fichiers des deux bases, base et prompt partagés gardés, données de la seconde intactes. Sur un vrai Forgejo 17 : refus, dépôt personnel gardé,
+  reprise, ticket gardé au nom de « Ghost ». Conservation : la conversation ancienne et son fichier partent, le fichier cité ailleurs reste.
+  Autotest : tri partagé ou personnel, table inconnue signalée, durée en mois, garde-fous. Au banc : commande complète depuis l’hôte, compte Grafana,
+  personne de l’annuaire, minuterie de nuit.
+- Limite : le journal d’audit, les commits et les sauvegardes gardent l’identifiant ; une table ajoutée par une prochaine version du chat est
+  signalée à l’écran, pas effacée.
+
+## Lot 2 — chat (après la 0.25.0)
+
+### N594 — Tâches planifiées : les automatisations d’Open WebUI
+
+- Constat : la 0.26.0 écrivait son propre planificateur (`amorces/taches/taches.py`, minuterie chaque minute, commande `hibou taches`, deux actions
+  de la page d’administration). Open WebUI a le même depuis la 0.13 : horaires, historique, arrêt, exécution avec les droits de la personne.
+- Diff : seule la livraison reste à Hibou. `amorces/open-webui/livrer_tache.py`, fonction d’événement, lit la fin du nom de l’automatisation et envoie la
+  réponse à ntfy ou en ticket. Jeton de `hibou-redac` limité aux tickets, gardé dans `taches.env` ; l’ancien était celui de l’administrateur.
+- Corrigé au passage : un échec n’était noté que dans un journal, il est maintenant notifié ; une réponse de plus de 4 096 octets devenait une pièce
+  jointe dans ntfy, elle est coupée avant avec un lien vers la conversation.
+- Notification : le chat ne joint pas ntfy, réservé à quelques services. Elle passe par `hibou-recherche`, que le chat appelle déjà avec une clé :
+  il publie sur le seul sujet des administrateurs et ne lit rien. Relais essayé avec un vrai ntfy, texte accentué de 3 500 octets et clé fausse compris.
+- Test : vraies automatisations lancées sur Open WebUI 0.13.5 et 0.14.3 (l’appel d’une demande à un faux modèle), vrais ntfy et Forgejo 17 : sans
+  crochets rien ne part ; notification ; ticket ; dépôt absent et modèle absent signalés. Autotest : lecture du nom, coupe, refus, échec.
+
+### N595 — Artéfacts d’Open WebUI 0.14 en double avec les Créations
+
+- Constat : Open WebUI 0.14 enregistre et partage ses propres « artéfacts », actifs d’office. Hibou a déjà les Créations (0.27.0), avec schémas,
+  tableaux et exports que les artéfacts n’ont pas : deux endroits pour la même chose.
+- Diff : `ENABLE_ARTIFACTS=false` dans `open-webui.env`. Sans effet en 0.13.5, qui ne connaît pas ce réglage.
+- Test : Open WebUI 0.14.3 neuf, avec et sans le réglage : l’API des artéfacts répond 403 (200 sans), et reste coupée quand l’administrateur
+  réenregistre les réglages généraux, ce que fait aussi Hibou.
+
+### N596 — Partage des dossiers : les équipes d’Open WebUI 0.14 essayées, version de Hibou gardée
+
+- Question : les droits de la 0.14 remplacent-ils la limite « au sein des équipes seulement » écrite pour la 0.34.0 (N536) ?
+- Constat : non, ils sont moins stricts. Groupes en « membres seulement », partage avec des personnes coupé : la fenêtre ne propose que les groupes de
+  la personne, mais le serveur accepte aussi un groupe dont elle n’est pas membre, et le groupe de toute l’organisation. Les documents d’un
+  dossier partagé sont lus avec les droits de son propriétaire. Les nouvelles « équipes » de la 0.14 sont indépendantes de celles de Forgejo.
+- Suite : aucun code ici. `dossiers_partage.py` (0.34.0) s’applique tel quel à la 0.14.3, et « Équipes » (`features.teams`, `allow_teams`) reste coupé.
+- Test : Open WebUI 0.14.3, trois comptes et trois groupes. D’origine, partage accepté vers une autre équipe et l’organisation, dossier lu par une
+  personne hors équipe. Retouché : accepté vers son équipe seulement, 403 ailleurs.

@@ -13,7 +13,7 @@ La charte est la source des interfaces Hibou. Lis d'abord le [livre de marque](L
 | Le schéma d'architecture du README et du manuel | `assets/architecture.svg`, avec des `{jeton}` | relancer `python3 charte/generer-themes.py` |
 | Un texte de marque | `LISEZMOI.md` | |
 
-`tokens.json` fait foi : `generer-themes.py` en tire `tokens.css`, `commun/` et les thèmes des outils (Open WebUI, Forgejo, OpenCode, VSCodium, Mermaid, ntfy, Uptime Kuma, Grafana, MkDocs). Le tout change dans le même commit. Le script lit et écrit dans `charte/` (et le schéma d'architecture dans `docs/images/`), sans rien effacer d'autre qu'une police retirée ; il demande `cairosvg` pour les images PNG.
+`tokens.json` fait foi : `generer-themes.py` en tire `tokens.css`, `commun/` et les thèmes des outils (Open WebUI, Forgejo, OpenCode, VSCodium, Mermaid, ntfy, Grafana, MkDocs). Le tout change dans le même commit. Le script lit et écrit dans `charte/` (et le schéma d'architecture dans `docs/images/`), sans rien effacer d'autre qu'une police retirée ; il demande `cairosvg` pour les images PNG.
 
 ## Règles
 

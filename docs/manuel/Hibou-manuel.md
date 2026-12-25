@@ -38,7 +38,7 @@ Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hib
 | **Agent de code** | OpenCode, une instance par personne de l’équipe dev | `code.<domaine>` |
 | **Site de documentation** | Pages validées de `hibou-docs` | `docs.<domaine>` |
 | **Supervision** | Grafana : tableaux Hibou | `supervision.<domaine>` |
-| **État, alertes** | Uptime Kuma et ntfy | `etat.<domaine>`, `alertes.<domaine>` |
+| **Alertes** | ntfy | `alertes.<domaine>` |
 | **Relecteur** | Avis consultatif sur chaque pull request, par le LLM de dev | compte `hibou-relecteur` |
 | **File de priorité** | Ordre de passage des requêtes sur chaque serveur d’IA | port 8080 de doc et dev |
 
@@ -249,7 +249,7 @@ En cas d’échec : lis le message, corrige, relance la même commande. Les éta
 ## Postes clients
 
 - Noms : utilise forge comme DNS, ou ajoute dans `/etc/hosts` l’adresse de forge pour le domaine lui-même (`<domaine>`), `accueil`, `forge`, `chat`, `code`,
-  `docs`, `supervision`, `etat`, `alertes`, `llm-doc`, `llm-dev` (seulement les composants installés).
+  `docs`, `supervision`, `alertes`, `llm-doc`, `llm-dev` (seulement les composants installés).
 - Ouvre `http://<domaine>` (en HTTP, avant d’avoir le certificat ; `accueil.<domaine>` y mène aussi) : la page d’accueil,
   en tableau de bord, donne ton espace de travail, « Pour toi », les services et l’administration, l’installation du poste
   et le certificat de l’autorité de Hibou à télécharger. Installe-le dans le système ou les navigateurs, puis passe en HTTPS.
@@ -348,6 +348,7 @@ vendredi, de 8 h à 19 h), il faut confirmer (`hibou bench --oui`, ou la case «
 ./hibou comptes priorite carole 1
 ./hibou comptes nouvelle-cle carole                # clé personnelle perdue ou exposée : remplacée partout
 ./hibou comptes retirer carole                     # connexion bloquée ; dépôts et travail gardés
+./hibou comptes effacer carole                     # après « retirer » : ses données, définitivement
 ```
 
 Chaque changement s’applique à forge (compte Forgejo, équipes, instance OpenCode), à doc et à dev (clé personnelle et
@@ -357,6 +358,37 @@ Sans accès à l’hôte, un administrateur peut aussi créer la personne **dire
 (ou `doc`). En 5 minutes au plus, forge lui crée son instance OpenCode et son dépôt `poste-opencode`, et prévient les administrateurs par ntfy. Elle passe dans
 la file au rang des services ; pour lui donner un rang précis ou une clé personnelle, ajoute-la ensuite avec `hibou comptes`.
 La retirer de l’équipe dans Forgejo lui coupe l’accès à OpenCode et retire son dépôt de poste.
+
+### Effacer les données d’une personne
+
+« Retirer » bloque la connexion et garde tout. Quand la personne demande l’effacement, ou au terme du délai que l’entreprise
+s’est fixé, `hibou comptes effacer <identifiant>` efface définitivement ce qui lui est propre. La commande montre d’abord ce
+qu’elle va faire, puis demande de taper l’identifiant ; elle refuse une personne qui peut encore se connecter.
+
+| Où | Effacé | Gardé |
+| --- | --- | --- |
+| Chat | compte, conversations, fichiers, mémoires, notes, évaluations, automatisations | bases, prompts et dossiers partagés, avec les fichiers dont ils se servent : ils passent au nom de l’administrateur |
+| Hibou · Code | espace de travail et conversations, **travail non poussé compris** | rien |
+| Forgejo | compte et dépôt `poste-opencode` | tickets et commentaires (auteur « Ghost »), commits ; le compte reste, bloqué, tant qu’il porte des dépôts personnels : transfère-les ou supprime-les, puis relance |
+| Supervision | compte Grafana | mesures par équipe, sans nom |
+
+Restent aussi le journal d’audit (sans contenu, 12 mois) et les sauvegardes, jusqu’à leur rotation : après une restauration,
+relance la commande. Si le compte Forgejo n’existe déjà plus, ajoute l’adresse : `hibou comptes effacer carole carole@hibou.lan`.
+
+### Durée de conservation des conversations
+
+Par défaut, Hibou n’efface aucune conversation : chaque personne supprime les siennes. L’administrateur peut fixer une durée :
+
+```bash
+./hibou conservation               # la durée en place
+./hibou conservation 12            # effacer après 12 mois sans activité : montre combien, puis se confirme
+./hibou conservation jamais        # tout garder, dès maintenant
+```
+
+La durée s’applique après `hibou mettre-a-jour forge`, puis chaque nuit à 3 h 30. Elle compte depuis la dernière activité de la
+conversation et vaut pour toutes, épinglées et archivées comprises ; les fichiers joints partent avec, sauf s’ils servent
+ailleurs. Une réponse notée garde sa note, sans la copie de la conversation. C’est définitif : préviens l’équipe avant.
+Les conversations de Hibou · Code ne sont pas concernées.
 
 ### Annuaire de l’entreprise (Active Directory)
 
@@ -495,8 +527,7 @@ te faut presque toujours.
 
 ![Le sélecteur du chat : Hibou et Hibou · Code](../captures/0.23.0/chat-modeles.png)
 
-Les modèles spécialisés des versions 0.9 (un par type de document, « Documentation interne », « Sécurité », « Import d’un
-document ») restent installés mais masqués : un administrateur peut les rendre visibles dans l’espace de travail d’Open WebUI.
+Trois modèles spécialisés (« Documentation interne », « Sécurité », « Import d’un document ») restent installés mais masqués : un administrateur peut les rendre visibles dans l’espace de travail d’Open WebUI.
 
 Titres, étiquettes et suggestions de suite sont produits par le modèle de doc, rapide, même dans une conversation
 avec un modèle de dev. L’interface tutoie, comme le reste de Hibou.
@@ -635,6 +666,23 @@ le message disparaît dès que la réponse commence. Si le serveur du modèle es
 Une longue conversation n’est jamais coupée : quand elle dépasse 70 % du contexte du modèle, les anciens échanges sont résumés
 et les quatre derniers messages restent tels quels. Le bouton « Compression du contexte » de la barre de saisie arrête ce
 résumé pour la conversation en cours ; le réglage personnel « Ne jamais compresser mes conversations » l’arrête toujours.
+
+## Tâches planifiées
+
+Le chat sait poser une demande à Hibou à heure fixe : clique ton nom en bas à gauche, **Automatisations**, puis donne une
+demande, un modèle (« Hibou ») et un horaire. La réponse arrive dans une conversation. Pour la recevoir ailleurs, termine le **nom** de
+l’automatisation par l’un de ces mots entre crochets :
+
+| Nom | La réponse arrive |
+| --- | --- |
+| `Bilan du lundi` | dans le chat |
+| `Bilan du lundi [notification]` | aussi en notification, sujet des administrateurs |
+| `Bilan du lundi [ticket hibou/suivi]` | aussi en ticket dans ce dépôt, au nom de `hibou-redac` |
+
+Une tâche ainsi nommée qui échoue, ou dont le ticket est refusé, le dit par notification. Une tâche travaille avec les droits de
+la personne qui l’a créée. Seul l’administrateur du chat peut en créer ; pour ouvrir la fonction à d’autres, coche « Automatisations » dans les
+permissions d’un groupe (Administration, Utilisateurs, Groupes). Ces personnes pourront alors envoyer une notification aux
+administrateurs et écrire un ticket dans tous les dépôts de l’équipe Hibou.
 
 ## Sur téléphone
 
@@ -931,9 +979,13 @@ Le seuil d’alerte de température des cartes (85 °C) est tracé en pointillé
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume pour les administrateurs l’usage par personne, les évaluations, les
 sauvegardes et les alertes (ntfy) ; `hibou semaine --afficher` sur forge le montre à l’écran.
 
-Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, réponses mal notées, contrôle en échec, base de failles ancienne…) arrivent aux
-administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
-services est sur `etat.<domaine>`.
+Les alertes (service arrêté, machine injoignable, sauvegarde en retard, file bloquée, attente longue, contexte saturé, carte trop chaude, disque presque plein, erreur SMART, évaluation en recul, modèles en recul, réponses mal notées, contrôle en échec, base de failles ancienne…) arrivent aux
+administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ».
+
+**Service arrêté.** Chaque minute, forge appelle le chat, la forge, l’agent de chaque personne et la documentation, par la même
+adresse que toi. Sans réponse pendant 5 minutes, l’alerte `ServiceArrete` dit lequel ; « Services de forge », dans la vue
+d’ensemble de Grafana, montre les arrêts passés. Les notifications passent elles aussi par forge : si Caddy ou ntfy s’arrête,
+elles n’arrivent qu’à son retour.
 
 **De l’alerte à la procédure.** Chaque notification d’alerte se termine par « Procédure : https://docs.<domaine>/alertes/<Nom>/ ».
 Si une page de la documentation déclare cette alerte dans son en-tête (`alertes: [SauvegardeEnRetard]`), le lien y mène.
@@ -1446,7 +1498,8 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou reconstruire` | hôte Proxmox | cluster perdu : refait forge depuis le PBS hors cluster |
 | `hibou audit [jours] [personne]` | hôte Proxmox ou forge | journal d’audit sans contenu (7 jours par défaut) |
 | `hibou conformite [--pdf]` | hôte Proxmox | dossier NIS2, ANSSI, RGPD avec les preuves relevées ; PDF daté |
-| `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer |
+| `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer, effacer |
+| `hibou conservation [<mois>\|jamais]` | hôte Proxmox | conversations du chat effacées après tant de mois sans activité (jamais par défaut) |
 | `hibou diagnostic [--panne]` | hôte Proxmox | contrôle tout, rapport sans secret ; `--panne` : rapport complet à envoyer, sans secret ni nom |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |
 | `hibou evaluer <doc\|dev\|tout>` | forge | note les modèles, met à jour Grafana |

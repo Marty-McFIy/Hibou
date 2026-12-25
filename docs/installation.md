@@ -126,7 +126,7 @@ Si doc est installé après forge (cas normal), relance une fois `./hibou mettre
 ## 5. Postes clients
 
 - Résolution des noms : utilise forge comme DNS (il sert tout le domaine), ou ajoute dans `/etc/hosts` l’adresse de
-  forge pour `forge`, `chat`, `code`, `docs`, `supervision`, `etat`, `alertes`, `accueil`, `llm-doc`, `llm-dev` (seulement les composants installés).
+  forge pour `forge`, `chat`, `code`, `docs`, `supervision`, `alertes`, `accueil`, `llm-doc`, `llm-dev` (seulement les composants installés).
 - Certificat : installe l’autorité de Hibou, `/srv/hibou/hibou-ca.crt` sur forge.
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.

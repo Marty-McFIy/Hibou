@@ -11,6 +11,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Hôte Proxmox** : services aux droits réduits, mesures servies à forge (N674) ; forge démarre avant doc et dev, mémoire des VM bien mesurée (N675).
 - **Modèles relus chaque mois** et comparés au bundle signé, alerte si un fichier a changé (N676).
 - **Éditeur du poste** : télémétrie coupée sur un poste neuf (N677).
+- **Mots de passe** : 14 caractères au moins pour les nouveaux ; ceux d’aujourd’hui et ceux de l’annuaire continuent de marcher (N678).
+- **Échecs de connexion** : le journal d’audit et l’alerte couvrent la forge, le chat et la supervision (N679).
 
 ## Socle à jour — à paraître (numéro donné à la publication)
 - **Open WebUI 0.14.3** : outils, boutons, exports, textes en français et charte adaptés. Après la mise à jour, chacun se reconnecte une fois. Les anciens formats `.doc` et `.ppt` ne sont plus lus : les enregistrer en `.docx` ou `.pptx` (N560).

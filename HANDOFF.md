@@ -2,7 +2,7 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## Bonnes pratiques des éditeurs et des agences : état au 25/12/2026 (N670 à N677)
+## Bonnes pratiques des éditeurs et des agences : état au 25/12/2026 (N670 à N679)
 
 Part du socle à jour. Référence : `docs/bonnes-pratiques.md`. Essayé avec les vraies images de forge hors d’un serveur ; rien au banc. Notes de version, PDF du
 manuel et numéro de version à la publication.
@@ -22,6 +22,14 @@ manuel et numéro de version à la publication.
    `--delete startup` (N675).
 7. `systemctl start hibou-integrite-modeles` sur doc et dev : durée, vitesse du chat pendant ce temps, zéro différence. Retour : `systemctl disable --now hibou-integrite-modeles.timer` (N676).
 8. Partage de la documentation ouvert depuis Windows 11 (N671) ; poste neuf : télémétrie coupée dans l’éditeur (N677).
+9. Mots de passe (N678) : installation neuve de forge avec un bundle préparé avant (12 caractères) ; personne ajoutée depuis la page d’administration avec 13 (refusée)
+   puis 14 caractères ; connexion d’un compte de l’annuaire. Retour : `MDP_MIN=12`.
+10. Échecs de connexion (N679) : 21 mauvais mots de passe sur le chat en 5 minutes, alerte reçue dans ntfy ; une semaine d’usage normal sans fausse alerte
+    (jeton retiré sur un poste, `npm install`). Retour : vider `REFUS` et retirer `refus` du journal d’accès.
+11. Mesure, sans rien changer d’office : `hibou evaluer tout` avec le réglage actuel (`min_p` à 0,05, valeur de llama.cpp), puis avec `--min-p 0` (valeur de Qwen)
+    ajouté à la commande du modèle dans la configuration de llama-swap, trois passages chacun. Garder 0 seulement si la note monte.
+
+Avec la 1.0.0 : clé de chiffrement propre à Grafana (relire d’abord les réglages déjà chiffrés) et échanges entre les VM en TLS.
 
 À la fusion avec les autres branches : un service ajouté à un compose doit porter `$DURCI` (l’autotest le refuse sinon) ; le complément Office et l’extension du
 navigateur ont besoin de leur origine dans `CORS_ALLOW_ORIGIN` et, s’ils affichent Hibou dans un cadre, dans `frame-ancestors`.

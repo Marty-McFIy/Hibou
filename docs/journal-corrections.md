@@ -3248,7 +3248,7 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   llama-swap, ComfyUI et l’exportateur ; `hibou-services` crée ces fichiers au démarrage de la VM. Le contrôle de N186 reste en secours.
 - Test : autotest, compose produit relu par Docker avec trois fausses cartes numérotées dans le désordre. Sans carte ici : effet à prouver au banc.
 
-## Bonnes pratiques des éditeurs et des agences (N670 à N677)
+## Bonnes pratiques des éditeurs et des agences (N670 à N679)
 
 Relevé du 25/12/2026 : `docs/bonnes-pratiques.md`. « Vraies images » : mêmes versions que le bundle, lancées dans un conteneur d’essai avec le compose et le
 Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou un poste Windows reste à prouver au banc (`HANDOFF.md`).
@@ -3311,3 +3311,20 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat : VSCodium et Continue gardaient leur réglage d’origine ; hors Internet rien ne part, mais un portable peut changer de réseau.
 - Diff : `telemetry.telemetryLevel` et `continue.telemetryEnabled` coupés dans les réglages posés sur un poste neuf. Un poste déjà réglé n’est pas modifié.
 - Test : Continue 2.1.0 lit encore ce réglage (code de l’extension) ; fichier généré identique à celui du dépôt.
+
+### N678 — Nouveaux mots de passe à 14 caractères
+
+- Constat : 12 caractères demandés par l’installateur, mais 8 par l’import en masse, la page d’administration et `hibou comptes ajouter` sans terminal. Avec
+  la longueur posée dans Forgejo par N671, un mot de passe de 8 à 11 caractères y aurait été accepté, puis refusé par Forgejo à la mise à jour suivante.
+- Diff : une seule valeur, `MDP_MIN=14`, partout. Un bundle préparé avant garde ses mots de passe provisoires : une personne est alors créée par la commande
+  de Forgejo, qui ne contrôle pas la longueur, et change son mot de passe à la première connexion comme les autres.
+- Test, Forgejo 17.0.5 : personne avec 12 caractères (ancien bundle) et avec 14 créées ; les quatre comptes de service créés ; 13 caractères refusés par l’API ;
+  personne d’un annuaire LDAP connectée avec 8 caractères (l’annuaire garde sa règle) ; mot de passe d’un compte existant toujours accepté.
+
+### N679 — Échecs de connexion : tous comptés
+
+- But : une seule alerte, `EchecsDeConnexion`, pour toutes les applications qui acceptent un mot de passe.
+- Diff : `hibou-audit` compte le formulaire et le code à usage unique, l’API et git de la forge (une marque dans le journal d’accès, jamais l’identifiant présenté), le compte
+  par mot de passe du chat et celui de la supervision. Même seuil, même alerte, aucun blocage.
+- Test, vraies images derrière Caddy : six échecs provoqués, six comptés ; connexions réussies et demandes sans identifiants ignorées ; deuxième relevé à zéro.
+  L’autotest rejoue ces lignes. Code à usage unique : non essayé. Un jeton retiré qu’un outil continue d’envoyer compte aussi : le texte de l’alerte le dit.

@@ -1031,7 +1031,7 @@ Forge tient un journal d’audit **sans contenu** : on y lit qui a fait quoi et 
 5 minutes, il note :
 
 - les connexions à Forgejo et les accès aux applications par la connexion unique (chat, OpenCode, Grafana), avec l’adresse ;
-- les échecs de connexion, comptés par adresse (au-delà de 20 en 5 minutes, alerte) ;
+- les échecs de connexion à la forge (site, API, git), au chat et à la supervision, comptés par adresse (au-delà de 20 en 5 minutes, alerte) ;
 - l’activité de Forgejo : push, pull requests ouvertes, approuvées, fusionnées (numéro seul, jamais le titre), dépôts créés ;
 - les droits : compte créé, supprimé ou désactivé, administrateur donné ou retiré, ajout ou retrait d’une équipe ;
 - l’usage du chat : nombre de réponses par personne et par modèle ;

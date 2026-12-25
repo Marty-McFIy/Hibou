@@ -357,12 +357,13 @@ demander() {  # variable question défaut [regex]
   done
   printf -v "$1" '%s' "$_r"
 }
+MDP_MIN=14   # nouveaux mots de passe (N678) : longueur de l’exemple de la CNIL sans caractère spécial
 demander_mdp() {  # variable libellé
   local a b
   while :; do
     read -rsp "  $2 : " a; echo; read -rsp "  Confirme : " b; echo
     [[ "$a" == "$b" ]] || { note "Les deux saisies diffèrent."; continue; }
-    (( ${#a} >= 12 )) || { note "12 caractères minimum."; continue; }
+    (( ${#a} >= MDP_MIN )) || { note "$MDP_MIN caractères minimum."; continue; }
     # Les mots de passe passent dans du JSON et des fichiers d’environnement.
     [[ "$a" != *[\'\"\\\$\`\ ]* ]] || { note "Évite les espaces et ' \" \\ \$ \`."; continue; }
     printf -v "$1" '%s' "$a"; return
@@ -6205,9 +6206,9 @@ services:
       FORGEJO__server__OFFLINE_MODE: "true"
       FORGEJO__service__DISABLE_REGISTRATION: "true"
       FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
-      # N671 : même longueur que l’installateur (12) pour un mot de passe changé dans Forgejo ; pas de jeton dans une adresse
+      # N671, N678 : même longueur que l’installateur pour un nouveau mot de passe ; pas de jeton dans une adresse
       # (elle finit dans les journaux) ; cache conseillé par Forgejo pour une petite instance.
-      FORGEJO__security__MIN_PASSWORD_LENGTH: "12"
+      FORGEJO__security__MIN_PASSWORD_LENGTH: "$MDP_MIN"
       FORGEJO__security__DISABLE_QUERY_AUTH_TOKEN: "true"
       FORGEJO__cache__ADAPTER: twoqueue
       FORGEJO__oauth2__ENABLED: "true"
@@ -6234,7 +6235,7 @@ services:
       FORGEJO__security__REVERSE_PROXY_LIMIT: "1"
       FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: "172.16.0.0/12"
       FORGEJO__log__LOGGER_ACCESS_MODE: console
-      FORGEJO__log__ACCESS_LOG_TEMPLATE: 'HIBOU-ACCES {{.Start.Unix}} {{.Ctx.RemoteHost}} {{.Identity}} {{.Ctx.Req.Method}} {{.Ctx.Req.URL.Path}} {{.ResponseWriter.Status}} {{.Ctx.Req.URL.Query.Get "client_id"}}'
+      FORGEJO__log__ACCESS_LOG_TEMPLATE: 'HIBOU-ACCES {{.Start.Unix}} {{.Ctx.RemoteHost}} {{.Identity}} {{.Ctx.Req.Method}} {{.Ctx.Req.URL.Path}} {{.ResponseWriter.Status}} {{.Ctx.Req.URL.Query.Get "client_id"}}{{if and (eq .ResponseWriter.Status 401) (.Ctx.Req.Header.Get "Authorization")}} refus{{end}}'
       SSL_CERT_DIR: /etc/ssl/certs:/etc/hibou-annuaire
     volumes: ["./data:/data", "/srv/hibou/annuaire:/etc/hibou-annuaire:ro"]
 $(hote_annuaire)
@@ -7559,7 +7560,10 @@ OPERATIONS = {1: "dépôt créé", 2: "dépôt renommé", 5: "push", 6: "ticket 
               14: "pull request fermée", 15: "pull request rouverte", 16: "étiquette supprimée", 17: "branche supprimée",
               21: "pull request approuvée", 22: "modifications demandées", 23: "commentaire de pull request", 24: "version publiée",
               27: "fusion automatique programmée"}
-ACCES = re.compile(r"HIBOU-ACCES (\d+) (\S+) (\S+) (\S+) (\S+) (\d{3}) ?(\S*)")
+ACCES = re.compile(r"HIBOU-ACCES (\d+) (\S+) (\S+) (\S+) (\S+) (\d{3}) ?(\S*)( refus)?")   # refus : identifiants présentés et refusés (API, git), jamais leur valeur
+# Mots de passe refusés par les applications qui en acceptent un sans passer par Forgejo : (conteneur, nom, ligne de son journal).
+REFUS = (("open-webui", "chat", re.compile(r'(\S+):\d+ - "POST /api/v1/auths/signin HTTP/[\d.]+" 4\d\d')),
+         ("grafana", "supervision", re.compile(r"remote_addr=(\S+) .*errorMessageID=password-auth\.failed")))
 
 
 def ouvrir(chemin):
@@ -7657,7 +7661,7 @@ def collecter():
             m = ACCES.search(ligne)
             if not m:
                 continue
-            t, adresse, qui, methode, chemin, statut, client = m.groups()
+            t, adresse, qui, methode, chemin, statut, client, refus = m.groups()
             t = int(t)
             if t < depuis or (t == depuis and m.group(0) in deja):
                 continue
@@ -7669,12 +7673,18 @@ def collecter():
             if chemin == "/login/oauth/authorize" and qui and statut in ("200", "302", "303") and (qui, client) not in acces_vus:
                 acces_vus.add((qui, client))
                 ev(t, "connexion", qui, "accès à " + apps.get(client, "une application"), "", adresse)
-            elif chemin in ("/user/login", "/user/sign_in") and methode == "POST" and statut == "200":
-                echecs[adresse] = echecs.get(adresse, 0) + 1
+            elif refus or (chemin in ("/user/login", "/user/sign_in", "/user/two_factor") and methode == "POST" and statut == "200"):
+                echecs["", adresse] = echecs.get(("", adresse), 0) + 1
             elif methode in ("POST", "PUT", "DELETE", "PATCH") and (chemin.startswith("/-/admin") or chemin.startswith("/api/v1/admin")) and qui:
                 ev(t, "administration", qui, f"{methode} {chemin}", "", adresse)
-        for adresse, n in sorted(echecs.items()):
-            ev(maintenant, "connexion", "-", f"{n} échec(s) de connexion", "", adresse)
+        debut = etat.get("refus", maintenant - 300)
+        for conteneur, nom, motif in REFUS:
+            r = subprocess.run(["docker", "logs", "--since", str(debut), "--until", str(maintenant), f"hibou-forge-{conteneur}-1"], capture_output=True, text=True)
+            for adresse in motif.findall(r.stdout + r.stderr):
+                echecs[nom, adresse] = echecs.get((nom, adresse), 0) + 1
+        etat["refus"] = maintenant
+        for (nom, adresse), n in sorted(echecs.items()):
+            ev(maintenant, "connexion", "-", f"{n} échec(s) de connexion", nom, adresse)
         etat["acces"], etat["acces_vus"] = depuis, derniers
         etat["echecs"] = sum(echecs.values())
     w = ouvrir(WEBUI)
@@ -7781,7 +7791,7 @@ U
   cat >> /srv/supervision/prometheus/regles.yml <<'R'
       - alert: EchecsDeConnexion
         expr: hibou_audit_echecs_connexion > 20
-        annotations: { resume: "{{ $value }} échecs de connexion à Forgejo en 5 minutes : mot de passe essayé en série ? Adresses : sudo hibou-audit --lire 1 sur forge (ou hibou audit 1 sur l’hôte)." }
+        annotations: { resume: "{{ $value }} échecs de connexion en 5 minutes (forge, chat, supervision) : mot de passe essayé en série, ou jeton retiré encore utilisé ? Adresses : sudo hibou-audit --lire 1 sur forge (ou hibou audit 1 sur l’hôte)." }
       - alert: AuditArrete
         expr: time() - hibou_audit_timestamp > 3600
         annotations: { resume: "Le journal d’audit n’est plus tenu depuis plus d’une heure (journalctl -u hibou-audit sur forge)." }
@@ -8526,6 +8536,10 @@ comptes_forgejo() {
     IFS='|' read -r nom mail mdp eq k <<< "$u"
     if api GET "/users/$nom" >/dev/null 2>&1; then
       api PATCH "/admin/users/$nom" '{"prohibit_login":false}' >/dev/null
+    elif (( ${#mdp} < MDP_MIN )); then   # bundle préparé avant N678 : l’API refuserait ce mot de passe provisoire, la commande non
+      docker exec -u git hibou-forge-forgejo-1 forgejo --config /data/gitea/conf/app.ini admin user create \
+        --username "$nom" --email "$mail" --password "$mdp" --must-change-password=true >/dev/null
+      api PATCH "/admin/users/$nom" '{"visibility":"private"}' >/dev/null
     else
       api POST /admin/users "$(jq -nc --arg n "$nom" --arg m "$mail" --arg p "$mdp" '{username:$n,email:$m,password:$p,must_change_password:true,visibility:"private"}')" >/dev/null
     fi
@@ -12906,14 +12920,20 @@ a.subprocess.run = lambda *x, **k: subprocess.CompletedProcess(x, 0, "", "")   #
 a.collecter()
 f.execute("UPDATE user SET is_admin = 1, last_login_unix = ? WHERE id = 1", (t,)); f.execute("INSERT INTO team_user VALUES (2,1,3)")
 f.execute("INSERT INTO action VALUES (1,1,7,1,1,'','12|Titre secret de la PR',?),(2,3,7,1,1,'','12|Titre secret de la PR',?)", (t, t)); f.commit()
-a.subprocess.run = lambda *x, **k: subprocess.CompletedProcess(x, 0, f"x HIBOU-ACCES {t} 192.0.2.7 - POST /user/login 200 \nx HIBOU-ACCES {t} 192.0.2.8 emma GET /login/oauth/authorize 303 abc\n", "")
+JOURNAUX = {"forgejo": f"x HIBOU-ACCES {t} 192.0.2.7 - POST /user/login 200 \nx HIBOU-ACCES {t} 192.0.2.8 emma GET /login/oauth/authorize 303 abc\n"
+                       f"x HIBOU-ACCES {t} 192.0.2.9 - GET /api/v1/user 401  refus\nx HIBOU-ACCES {t} 192.0.2.6 - GET /hibou/outil.git/info/refs 401 \n",
+            "open-webui": 'x - 192.0.2.5:0 - "POST /api/v1/auths/signin HTTP/1.1" 400\nx - 192.0.2.8:0 - "POST /api/v1/auths/signin HTTP/1.1" 200\n',
+            "grafana": "logger=context status=401 remote_addr=192.0.2.4 time_ms=3 errorMessageID=password-auth.failed error=x\n"}   # N678
+a.subprocess.run = lambda c, *x, **k: subprocess.CompletedProcess(c, 0, JOURNAUX.get(c[-1].removeprefix("hibou-forge-").removesuffix("-1"), ""), "")
 f.execute("INSERT INTO oauth2_application VALUES ('abc','Chat')"); f.commit()
 a.collecter()
 lignes = [json.loads(l) for fi in os.listdir(f"{d}/j") for l in open(f"{d}/j/{fi}")]
 actions = {(e["qui"], e["action"], e["objet"], e["adresse"]) for e in lignes}
 attendu = {("emma", "devient administrateur", "forgejo", ""), ("david", "ajouté à l'équipe", "hibou/doc", ""), ("emma", "connexion à Forgejo", "", ""),
-           ("emma", "pull request ouverte", "hibou/outil#12", ""), ("emma", "accès à Chat", "", "192.0.2.8"), ("-", "1 échec(s) de connexion", "", "192.0.2.7")}
+           ("emma", "pull request ouverte", "hibou/outil#12", ""), ("emma", "accès à Chat", "", "192.0.2.8"), ("-", "1 échec(s) de connexion", "", "192.0.2.7"),
+           ("-", "1 échec(s) de connexion", "", "192.0.2.9"), ("-", "1 échec(s) de connexion", "chat", "192.0.2.5"), ("-", "1 échec(s) de connexion", "supervision", "192.0.2.4")}
 assert attendu <= actions, actions - attendu
+assert "hibou_audit_echecs_connexion 4\n" in open(f"{d}/a.prom").read()   # ni la demande sans identifiants, ni la connexion réussie
 assert sum(e["action"] == "pull request ouverte" for e in lignes) == 1 and not any("secret" in json.dumps(e) for e in lignes), lignes
 PY
   rm -rf "$ta"
@@ -14324,7 +14344,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
       [[ "$eq" =~ ^(doc|dev|doc,dev|dev,doc)$ ]] || erreur "Équipes refusées : $eq." "doc, dev ou doc,dev"
       [[ -n "$rang" ]] || demander rang "Rang de priorité (1 = passe devant tout le monde, $(( ${#HIBOU_UTILISATEURS[@]} + 1 )) = dernier)" "$(( ${#HIBOU_UTILISATEURS[@]} + 1 ))" '^[0-9]+$'
       if [[ -t 0 ]]; then demander_mdp mdp "Mot de passe initial de $nom (à changer à la première connexion)"
-      else IFS= read -r mdp || true; [[ ${#mdp} -ge 8 ]] || erreur "Mot de passe initial absent ou trop court (8 caractères au moins), attendu sur l’entrée standard après la phrase."; fi
+      else IFS= read -r mdp || true; (( ${#mdp} >= MDP_MIN )) || erreur "Mot de passe initial absent ou trop court ($MDP_MIN caractères au moins), attendu sur l’entrée standard après la phrase."; fi
       (( rang >= 1 )) || rang=1; (( rang <= ${#HIBOU_UTILISATEURS[@]} + 1 )) || rang=$(( ${#HIBOU_UTILISATEURS[@]} + 1 ))
       HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]:0:rang-1}" "$nom|${mail,,}|$mdp|$eq|$(cle)" "${HIBOU_UTILISATEURS[@]:rang-1}")
       local r=(); for i in "${HIBOU_RETIRES[@]}"; do [[ "$i" == "$nom" ]] || r+=("$i"); done; HIBOU_RETIRES=("${r[@]}")
@@ -14342,7 +14362,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
         [[ "$(index_de "$nom")" == -1 && -z "${vus[$nom]:-}" ]] || erreur "Ligne $n : $nom existe déjà." "Retire la ligne du fichier."
         [[ "$mail" =~ ^[^@\ ]+@[^@\ ]+$ ]] || erreur "Ligne $n : adresse refusée : $mail."
         [[ "$eq" =~ ^(doc|dev|doc,dev|dev,doc)$ ]] || erreur "Ligne $n : équipes refusées : $eq." "doc, dev ou doc,dev (entre guillemets dans un tableur)"
-        [[ -z "$mdp" || ( ${#mdp} -ge 8 && "$mdp" != *'|'* ) ]] || erreur "Ligne $n : mot de passe de $nom trop court (8 caractères au moins) ou avec « | »."
+        [[ -z "$mdp" || ( ${#mdp} -ge MDP_MIN && "$mdp" != *'|'* ) ]] || erreur "Ligne $n : mot de passe de $nom trop court ($MDP_MIN caractères au moins) ou avec « | »."
         vus[$nom]=1; nouveaux+=("$nom|${mail,,}|$mdp|$eq")
       done < "$f"
       (( ${#nouveaux[@]} )) || erreur "Aucune personne dans $f."

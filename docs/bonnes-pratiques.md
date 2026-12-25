@@ -6,7 +6,7 @@ pas avec la raison. Relevé du 25/12/2026, pour les versions figées dans `versi
 **Hibou s’appuie sur ces guides ; il n’est ni certifié, ni qualifié, ni déclaré conforme par ces organismes.** Une vraie conformité dépend aussi de
 ton réseau, de tes serveurs et de ton organisation. `hibou conformite` relève les preuves utiles pour ton propre dossier.
 
-Les lignes marquées N670 à N677 sont nouvelles : le détail et les essais sont dans le [journal des corrections](journal-corrections.md).
+Les lignes marquées N670 à N679 sont nouvelles : le détail et les essais sont dans le [journal des corrections](journal-corrections.md).
 
 ## Agences
 
@@ -17,7 +17,7 @@ Les lignes marquées N670 à N677 sont nouvelles : le détail et les essais sont
 | [ANSSI, GNU/Linux (BP-028)](https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf) | Réglages du noyau de la mémoire, du réseau et des fichiers (R9, R12, R14), dans chaque VM (N672) |
 | [ANSSI, OpenSSH](https://messervices.cyber.gouv.fr/documents-guides/NT_OpenSSH.pdf) | Clé seule, pas de root, pas de redirection sauf le tunnel du poste, limité à son compte (N672) |
 | [ANSSI, TLS](https://messervices.cyber.gouv.fr/documents-guides/anssi-guide-recommandations_de_securite_relatives_a_tls-v1.2.pdf) | TLS 1.2 et 1.3 seulement (réglage d’origine de Caddy), HTTPS retenu par le navigateur (N671) |
-| [ANSSI, mots de passe et plusieurs facteurs (PG-078)](https://messervices.cyber.gouv.fr/documents-guides/anssi-guide-authentification_multifacteur_et_mots_de_passe.pdf), [CNIL](https://www.cnil.fr/fr/mots-de-passe-une-nouvelle-recommandation-pour-maitriser-sa-securite) | Douze caractères au moins (N671), pas de changement imposé à date fixe aux personnes |
+| [ANSSI, mots de passe et plusieurs facteurs (PG-078)](https://messervices.cyber.gouv.fr/documents-guides/anssi-guide-authentification_multifacteur_et_mots_de_passe.pdf), [CNIL](https://www.cnil.fr/fr/mots-de-passe-une-nouvelle-recommandation-pour-maitriser-sa-securite) | Quatorze caractères au moins pour un nouveau mot de passe (N678), échecs de connexion comptés avec une alerte (N679), pas de changement imposé à date fixe aux personnes |
 | [CNIL, journalisation](https://www.cnil.fr/fr/la-cnil-publie-une-recommandation-relative-aux-mesures-de-journalisation) | Journaux d’accès gardés douze mois, dans la fourchette de six mois à un an ; jamais le contenu des conversations |
 | [NIST SP 800-190](https://csrc.nist.gov/pubs/sp/800/190/final), [BSI SYS.1.6](https://www.bsi.bund.de/SharedDocs/Downloads/DE/BSI/Grundschutz/IT-GS-Kompendium_Einzel_PDFs_2023/07_SYS_IT_Systeme/SYS_1_6_Containerisierung_Edition_2023.pdf?__blob=publicationFile&v=4) | Images figées par empreinte, versions et correctifs suivis chaque semaine ; droits des conteneurs réduits (N670) |
 | [CISA, NSA et partenaires, déployer une IA](https://www.ic3.gov/CSA/2024/240415.pdf) | Empreintes des modèles contrôlées (N676), interfaces des modèles ouvertes à forge seule, droits réduits, surveillance |
@@ -47,6 +47,7 @@ Les lignes marquées N670 à N677 sont nouvelles : le détail et les essais sont
 | Recommandation | Choix de Hibou |
 | --- | --- |
 | Double authentification pour tous (ANSSI, CNIL) | Demandée à l’administrateur, et contrôlée par `hibou conformite` ; les autres l’activent s’ils veulent. Choix du propriétaire |
+| Majuscules, minuscules et chiffres imposés dans un mot de passe (CNIL) | Conseillés, pas imposés : la longueur l’est |
 | Mises à jour automatiques (ANSSI, Ubuntu) | Impossible hors Internet : elles arrivent par un bundle signé, et la veille du lundi signale les correctifs prioritaires |
 | Limite de mémoire et de processeur sur chaque conteneur (Docker, NIST) | Pas sur les modèles : Hibou ne bride ni les cartes ni le contexte. Les jobs de CI, eux, ont une limite |
 | Décharger un modèle inactif pour économiser l’énergie | Les modèles restent chargés, pour répondre tout de suite |

@@ -871,9 +871,9 @@ De la 0.9.0 à aujourd’hui, dans l’ordre des versions : les plus récentes s
 - Test : même commande relancée (n° 25) : « Redémarrage de la VM sur le pilote NVIDIA », trois cartes en 620.70.10, rôle terminé ; essai 18 OK, diagnostic 25 OK. **Prouvé.**
 
 ## Restauration de forge essayée (2026-12-04)
-- Sauvegarde du 2026-12-03 21:52 (21,8 Go) restaurée en VM 211 (`qmrestore … --unique 1`, réseau débranché `link_down=1`, 8 Go) : **10 min 49 s**.
+- Sauvegarde du 2026-12-03 21:52 (21,8 Go) restaurée en une VM à part (`qmrestore … --unique 1`, réseau débranché `link_down=1`, 8 Go) : **10 min 49 s**.
 - Premier démarrage : un redémarrage automatique (cloud-init, nouvelle adresse MAC), puis stable ~4 min après. 14/14 conteneurs, Forgejo « pass », Open WebUI sain,
-  6 dépôts, `git fsck` de hibou-docs propre, historique arrêté à la veille de la sauvegarde (attendu). VM 211 supprimée. **Restauration prouvée.**
+  6 dépôts, `git fsck` de hibou-docs propre, historique arrêté à la veille de la sauvegarde (attendu). une VM à part supprimée. **Restauration prouvée.**
 - Procédure : l'agent invité sature pendant le démarrage des conteneurs (2 cœurs) ; contrôles lancés en asynchrone (`qm guest exec --synchronous 0`, puis `exec-status`).
 
 ## B87 — doc et dev sur le même hôte : chacune demandait toute la mémoire
@@ -2642,6 +2642,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : la synchronisation des comptes lance `hibou postes-depots` (jeton dédié posé à la mise à jour) : dépôt créé avec l’espace, refait s’il manque, retiré quand la personne quitte l’équipe dev. L’installateur explique un dépôt pas encore prêt. `hibou comptes` et la page d’administration signalent les comptes « essai-… ».
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : compte de l'annuaire ajouté au groupe dev au banc : dépôt poste-opencode créé moins de 2 minutes plus tard, sans mise à jour de forge.
+
+### N185 — Mise à jour : disque de la VM presque plein
+
+- Constat (essai réel) : pendant une mise à jour, le disque de la VM forge est monté à 98 % ; les images remplacées des versions précédentes restaient sur place.
+- Cause : rien ne contrôlait la place avant de charger les nouvelles images, et les images remplacées n'étaient supprimées que sur la machine qui prépare le bundle.
+- Correction : avant de toucher à la VM, la mise à jour compare la place libre au besoin (images du rôle décompressées, plus 2 Go) et refuse clairement s'il manque ; une fois le contrôle final réussi, les images sans étiquette ni conteneur sont supprimées (le retour arrière passe par l'instantané). Deux contrôles dans l'autotest.
+- Preuve : PREUVE_N185
 
 ### N184 — Comptes : retrait ou nouvelle clé appliqué en partie à une autre personne
 

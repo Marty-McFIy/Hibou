@@ -1,8 +1,8 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.24.0"
-date: "15/12/2026"
+version: "0.25.0"
+date: "25/12/2026"
 ---
 
 # 1. Vue d’ensemble
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.24.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.25.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -138,12 +138,19 @@ Ubuntu avec Docker, `python3-venv`, `git`, `zstd`, `openssl`, `rsync`, et un **d
 
 ## Récupérer Hibou
 
-Télécharge la dernière version sur la page des versions publiées de Hibou :
+**Hôte Proxmox connecté à Internet.** Une commande, en root, suffit : elle télécharge la dernière version, vérifie son empreinte
+et ses signatures, puis lance l’installation en ligne décrite plus bas. Elle s’arrête sans rien exécuter au moindre écart.
+
+```bash
+curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash
+```
+
+**Réseau isolé, ou pour garder la main.** Télécharge la dernière version sur la page des versions publiées de Hibou :
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.24.0.tar.gz.sha256
-tar xzf hibou-0.24.0.tar.gz && cd hibou-0.24.0
+sha256sum -c hibou-0.25.0.tar.gz.sha256
+tar xzf hibou-0.25.0.tar.gz && cd hibou-0.25.0
 ./hibou autotest
 ```
 
@@ -151,7 +158,7 @@ tar xzf hibou-0.24.0.tar.gz && cd hibou-0.24.0
 
 | | Hôte Proxmox connecté à Internet | Réseau isolé |
 | --- | --- | --- |
-| Commande | `sudo ./hibou en-ligne /var/lib/hibou/bundle` | `./hibou telecharger /mnt/hibou/bundle` |
+| Commande | la commande ci-dessus, ou `sudo ./hibou en-ligne /var/lib/hibou/bundle` depuis l’archive | `./hibou telecharger /mnt/hibou/bundle` |
 | Où | sur l’hôte qui portera forge | sur la machine connectée, disque à part |
 | Transport | aucun : une VM de préparation temporaire | disque de transport |
 | Installation | enchaînée automatiquement | chapitre 4 |
@@ -258,9 +265,14 @@ commande (bouton « Copier ») :
 - Linux : `(curl -fsSL http://accueil.<domaine>/postes/installer.sh || wget -qO- http://accueil.<domaine>/postes/installer.sh) | bash`
 
 Le script vérifie l’empreinte du certificat de Hibou, demande ton identifiant et ton mot de passe de la forge sans les afficher
-ni les garder, puis propose OpenCode, l’éditeur (VSCodium + Continue) ou les deux. Il marche hors ligne et sur un poste minimal.
+ni les garder, puis propose OpenCode, l’éditeur (VSCodium + Continue) ou les deux. Sous Windows, une fenêtre demande de confirmer
+le certificat : compare l’empreinte SHA-1 affichée avec celle que montrent le script et la page d’accueil, et réponds « Non » si elle
+diffère. Le script garde sur le poste un accès en lecture seule à la forge (chiffré pour ton compte Windows, lisible par toi seul
+sous Linux) : relancer la même commande met le poste à jour sans redemander tes identifiants, même avec OpenCode ouvert. Il marche hors ligne et sur un poste minimal.
 Si un poste Linux n’a ni curl ni wget, installe l’un des deux depuis le miroir de paquets de Hibou, ou prends le ZIP de ton
-dépôt `poste-opencode` (`INSTALLER-OPENCODE`, `INSTALLER-EDITEUR`).
+dépôt `poste-opencode` (`INSTALLER-OPENCODE`, `INSTALLER-EDITEUR`). Git n’est pas fourni sous Windows : installe-le à part si tu en as besoin.
+
+![Réinstallation sous Windows : le compte de la forge est déjà enregistré](../captures/0.25.0/poste-reinstallation.png)
 
 **Pour toi.** En HTTPS, une fois connecté (bouton « Se connecter »), le haut de la page d’accueil montre tes tickets ouverts
 (assignés ou créés), les pull requests qui attendent ta relecture et tes derniers documents publiés depuis le chat (en relecture,
@@ -326,9 +338,9 @@ Chaque changement s’applique à forge (compte Forgejo, équipes, instance Open
 rang). Une VM sur un autre hôte est mise à jour par SSH ; si elle est injoignable, la commande dit quoi lancer.
 
 Sans accès à l’hôte, un administrateur peut aussi créer la personne **directement dans Forgejo** et l’ajouter à l’équipe `dev`
-(ou `doc`). En 5 minutes au plus, forge lui crée son instance OpenCode et prévient les administrateurs par ntfy. Elle passe dans
+(ou `doc`). En 5 minutes au plus, forge lui crée son instance OpenCode et son dépôt `poste-opencode`, et prévient les administrateurs par ntfy. Elle passe dans
 la file au rang des services ; pour lui donner un rang précis ou une clé personnelle, ajoute-la ensuite avec `hibou comptes`.
-La retirer de l’équipe dans Forgejo lui coupe l’accès à OpenCode.
+La retirer de l’équipe dans Forgejo lui coupe l’accès à OpenCode et retire son dépôt de poste.
 
 ### Annuaire de l’entreprise (Active Directory)
 
@@ -389,7 +401,7 @@ Six onglets, utilisables aussi sur un téléphone :
 | Onglet | Ce qu’on y voit et fait |
 | --- | --- |
 | Vue d’ensemble | ce qui est à traiter (changements à valider, demande en échec, sauvegarde en retard, disque plein), état des serveurs, mémoire des cartes, sauvegardes, utilisation sur 7 jours (des nombres seulement), dernières demandes, raccourcis |
-| Personnes | recherche, équipes, dernière activité (date et outil seulement, jamais le contenu), fin de clé ; fiche : équipes, priorité, clé (chaque affichage est noté au journal), nouvelle clé, retirer ; ajout seul ou en CSV |
+| Personnes | recherche, équipes, dernière activité (date et outil seulement, jamais le contenu), fin de clé ; fiche : équipes, priorité, clé (chaque affichage est noté au journal), nouvelle clé, retirer ; ajout seul ou en CSV. Une personne retirée reste affichée, marquée « retiré (connexion bloquée) » |
 | Serveurs | version de chaque serveur, Mettre à jour (un serveur ou tout), diagnostic, essai, mesure des performances, composants, secrets, espace disque, **mise à jour programmée** |
 | Infra | Hibou · Infra : arrêt d’urgence et reprise, changements à valider, appliqués seuls sur 7 jours (Revenir en arrière), **ce qu’il peut faire seul** |
 | Maintenance | bandeau du chat avec aperçu, notification à l’équipe |
@@ -408,7 +420,7 @@ règles » envoie une demande signée qui réécrit les règles générales de `
 de la personne, journal d’audit) ; les règles par équipement restent. Un risque élevé n’est jamais appliqué seul par une règle
 générale, même réglé sur « Seul ». Même chose en ligne de commande : `hibou nuit autonomie port-activer=seul,vlan-ajouter=attendre`.
 
-![Page d’administration, vue d’ensemble](../captures/0.25.0/admin-accueil.png)
+![Page d’administration, vue d’ensemble : ce qui demande ton attention, puis l’état des serveurs](../captures/0.25.0/admin-accueil.png)
 
 ![Onglet Serveurs : mise à jour, contrôles, composants, mise à jour programmée](../captures/0.25.0/admin-serveurs.png)
 
@@ -437,8 +449,6 @@ sur **chaque** hôte qui porte une VM de Hibou :
 2. y lancer `./hibou admin-web activer`.
 
 Une mise à jour dont l’hôte n’a pas la page activée reste « en attente » dans l’historique.
-
-![Page d’administration, vue d’ensemble : ce qui demande ton attention, puis l’état des serveurs](../captures/charte-3/admin-nuit.png)
 
 ![Page d’administration sur un téléphone](../captures/0.25.0/admin-tel-accueil.png)
 
@@ -754,14 +764,15 @@ préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` 
 
 **Dans ton éditeur.** L’installateur d’éditeur de ton dépôt `poste-opencode` (`INSTALLER-EDITEUR.cmd` ou
 `INSTALLER-EDITEUR.sh`, à part de celui d’OpenCode) te laisse un éditeur prêt à l’emploi, sans Internet : si VS Code est
-absent, il installe **VSCodium** (VS Code libre, en français, sans télémétrie ni mise à jour par Internet), les thèmes **Hibou Nuit** et **Hibou Brume** (choisis selon le réglage clair ou sombre du poste), puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
-en ligne. Continue est aussi ajouté aux IDE JetBrains installés.
+absent, il installe **VSCodium** (VS Code libre, sans télémétrie ni mise à jour par Internet ; ses menus sont en anglais, faute de paquet français pour sa version), les thèmes **Hibou Nuit** et **Hibou Brume** (choisis selon le réglage clair ou sombre du poste), puis l’extension **Continue** branchée sur Hibou · Code : chat, modifications proposées à accepter ou refuser, et complétion
+en ligne. Continue est aussi ajouté aux IDE JetBrains installés. Au premier lancement, il peut proposer des clés de services externes :
+ferme cette carte, Hibou n’en a pas besoin.
 
 **Piloter ton poste depuis la page web (`/remote`).** Dans OpenCode lancé par `hibou-code`, tape `/remote` : la session
 devient pilotable depuis `https://code.<domaine>/hibou-poste/`, au bureau comme au téléphone. **Ouvrir** reprend la même
 conversation en direct, synchronisée dans les deux sens ; les commandes tournent sur le poste, avec ses fichiers et ses outils,
 et les demandes d’autorisation s’affichent des deux côtés. Un bandeau rappelle le poste piloté et ramène à ton espace du
-serveur. `/remote` de nouveau coupe ; `hibou-remote par-defaut oui` l’ouvre à chaque `hibou-code`.
+serveur. `/remote` de nouveau coupe, fermer le terminal aussi ; `hibou-remote par-defaut oui` l’ouvre à chaque `hibou-code`.
 
 - Le poste ouvre une seule connexion sortante, SSH vers forge, avec sa propre clé, inscrite par ta clé personnelle ; elle se
   rétablit seule après une coupure ou une veille. Le compte côté forge ne permet que ce tunnel, vers tes ports seulement.
@@ -772,7 +783,9 @@ serveur. `/remote` de nouveau coupe ; `hibou-remote par-defaut oui` l’ouvre à
 - **Poste éteint ensuite :** `/remote copier` copie la conversation dans ton espace du serveur, sur le même dépôt s’il y est
   cloné ; c’est aussi ce que fait `/remote` hors de `hibou-code`.
 
-![VSCodium installé par poste-opencode : Continue propose le corps d’une fonction avec Hibou · Code](../captures/0.24.0/poste-vscodium.png)
+![VSCodium et Continue sous Windows : question à Hibou · Code et complétion en gris, en Brume](../captures/0.25.0/poste-completion.png)
+
+![Le même éditeur en Nuit](../captures/0.25.0/poste-vscodium-sombre.png)
 
 **Hibou · Code dans le terminal.** Même thème que la page web, consignes en français : lance `hibou-code` dans ton projet,
 le hibou et le slogan s’affichent, puis OpenCode (`opencode` marche aussi). Ses menus restent ceux d’OpenCode, en anglais.
@@ -823,7 +836,7 @@ jour au lieu d’en ouvrir une autre. Les versions viennent du miroir : pour en 
 
 ## Autocomplétion
 
-Un petit modèle de complétion (« FIM ») tourne en permanence sur dev, à côté du LLM ; il répond en 100 à 400 ms.
+Un petit modèle de complétion (« FIM ») tourne en permanence sur dev, à côté du LLM ; il répond en moins d’une seconde le plus souvent.
 Les éditeurs s’y branchent avec ta clé personnelle, à l’adresse `https://llm-dev.<domaine>`.
 
 ## Miroir
@@ -1224,6 +1237,9 @@ ne redémarre que si le noyau ou le pilote NVIDIA changent (redémarrage automat
 chaque hôte et `essai` sur l’hôte de forge. Sur un hôte qui porte plusieurs VM, `./hibou mettre-a-jour tout` enchaîne
 forge, doc et dev avec une seule phrase de passe.
 
+**Les postes aussi.** Après la mise à jour de forge, chacun relance l’installateur sur son poste (chapitre 4). Dans `hibou-docs`, relis
+et fusionne la pull request « mise à jour des outils » s’il y en a une.
+
 La vérification des empreintes ne relit que les fichiers changés depuis la dernière fois ; elle relit tout une fois par
 semaine, ou à la demande avec `hibou verifier`.
 
@@ -1392,7 +1408,7 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou en-ligne [dossier]` | hôte connecté | bundle dans une VM temporaire, puis installation |
 | `hibou installer <rôle>` | hôte Proxmox | crée la VM et installe tout, sans question |
 | `hibou` | partout (terminal) | menu des actions possibles sur cette machine |
-| `hibou mettre-a-jour <rôle>` | hôte Proxmox | instantané, puis n’apporte que ce qui a changé, puis contrôle |
+| `hibou mettre-a-jour <rôle> [bundle]` | hôte Proxmox | instantané, puis n’apporte que ce qui a changé, puis contrôle ; avec le bundle d’un disque, sur l’hôte qui partage : copié d’abord sur le partage |
 | `hibou mettre-a-jour tout` | hôte Proxmox | forge, doc et dev de cet hôte, phrase demandée une fois |
 | `hibou revenir <forge\|doc\|dev>` | hôte Proxmox | remet la VM comme avant sa dernière mise à jour |
 | `hibou restaurer [forge]` | hôte de forge | remet forge dans l’état d’une sauvegarde nocturne, puis la réaligne sur le bundle |
@@ -1417,7 +1433,7 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou miroir` | forge | republie le miroir dans Forgejo |
 | `hibou maintenance [annoncer [message] \| retirer]` | hôte Proxmox ou forge | bannière dans le chat et notification ntfy (annonce d’office pendant `mettre-a-jour`) |
 | `hibou semaine [--afficher]` | forge | résumé de la semaine aux administrateurs (seul le lundi à 8 h) |
-| `hibou nuit [action]` | hôte de forge | Hibou · Infra : activer, ajouter, plage, essai, arreter… |
+| `hibou nuit [action]` | hôte de forge | Hibou · Infra : activer, ajouter, plage, essai, autonomie, arreter, revoquer… |
 | `hibou partage exporter\|publier\|etat` | hôte qui partage | bundle partagé aux autres hôtes en NFS |
 | `hibou partager-bundle <dossier>` | hôte Proxmox | bundle copié sur un stockage partagé existant |
 | `hibou disque-paquets <stockage> [Go]` | hôte de forge | paquets et copies de forge sur un second disque |

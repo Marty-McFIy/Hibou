@@ -3,6 +3,15 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## Après la 0.25.0 — numéro donné à la publication
+- **Alerte quand un service s’arrête** : le chat, la forge, l’agent de chaque personne et la documentation sont appelés chaque minute depuis forge ; sans réponse pendant 5 minutes, les administrateurs sont prévenus dans ntfy. Frise « Services de forge » dans Grafana (N590).
+- **Uptime Kuma retiré** : installé sans aucune surveillance, il est remplacé par cette alerte. Un site qui y avait saisi les siennes garde ses données et reçoit leur liste, avec la commande pour le relancer à part (N591).
+- **Cinq modèles de rédaction masqués retirés** : « Hibou » joint déjà le gabarit lui-même. Une conversation ouverte avec l’un d’eux se poursuit en choisissant « Hibou » (N592).
+- **Effacer les données d’une personne** : `hibou comptes effacer <identifiant>`, après « retirer », montre ce qui part puis efface définitivement ses conversations, fichiers, mémoires, notes, espace de travail et comptes. Ce qu’elle a partagé reste à l’équipe (N593).
+- **Durée de conservation des conversations** : `hibou conservation <mois>` efface chaque nuit celles qui n’ont plus d’activité depuis cette durée. Désactivé tant que l’administrateur ne l’a pas choisi (N593).
+- **Tâches planifiées** : les automatisations du chat posent une demande à Hibou à heure fixe ; un nom qui finit par `[notification]` ou `[ticket équipe/dépôt]` envoie aussi la réponse là, et signale un échec (N594).
+- **Créations** : le panneau de Hibou reste le seul ; les artéfacts d’Open WebUI 0.14, qui font moins, sont coupés (N595).
+
 ## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
 - **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).

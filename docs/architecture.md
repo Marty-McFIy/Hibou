@@ -24,7 +24,7 @@ flowchart LR
       caddy --> owui["Open WebUI<br>Hibou, Hibou · Code"]
       caddy --> oc["OpenCode<br>1 par développeur"]
       caddy --> docs["Site docs"]
-      caddy --> sup["Grafana, Uptime Kuma, ntfy"]
+      caddy --> sup["Grafana, ntfy"]
       fj --> run["Runner Actions<br>(docs)"]
       fj --> ci["Runner de tests<br>(CI des PR de code)"]
       fj --> rel["Relecteur"]
@@ -46,7 +46,7 @@ flowchart LR
 
 | Rôle | VM | Contenu |
 | --- | --- | --- |
-| `forge` | Sur un nœud Proxmox ; 2 cœurs, 12 Go, 80 Go au minimum (menu : 8 cœurs, 32 Go, 200 Go) | Forgejo, Open WebUI, OpenCode, Caddy, oauth2-proxy, runner de docs, runner de tests (CI), relecteur, page d’accueil, Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy |
+| `forge` | Sur un nœud Proxmox ; 2 cœurs, 12 Go, 80 Go au minimum (menu : 8 cœurs, 32 Go, 200 Go) | Forgejo, Open WebUI, OpenCode, Caddy, oauth2-proxy, runner de docs, runner de tests (CI), relecteur, page d’accueil, Prometheus, Alertmanager, Grafana, ntfy |
 | `doc` | Sur l’hôte de ses cartes ; la mémoire de l’hôte moins un quart, 16 Go au minimum (ou `HIBOU_RAM_GPU`), partagée en deux si dev est sur le même hôte | Pilote NVIDIA figé, llama-swap (llama.cpp CUDA), file de priorité, exporteurs ; ComfyUI si une carte d’images est prévue |
 | `dev` | Idem | Pilote, llama-swap, file de priorité, exporteurs |
 | `noeud` | Aucune VM | Exporteurs de supervision sur les autres hôtes |
@@ -89,7 +89,7 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
 | Relecteur | Avis consultatif sur chaque pull request, par le LLM de dev | webhook d’organisation |
 | Page d’accueil | Services, « Pour toi », espace Chat et Code (`/espace/`), page d’administration (`/admin/`, administrateurs) | `accueil.` |
 | Hibou · Infra | Lectures de la nuit, rapport du matin, changements typés (option, voir plus bas) | dépôt `hibou-nuit` |
-| Supervision | Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy | `supervision.`, `etat.`, `alertes.` |
+| Supervision | Prometheus, Alertmanager, Grafana, ntfy | `supervision.`, `alertes.` |
 
 forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau isolé.
 
@@ -174,7 +174,7 @@ forge et à chaque mise à jour, et renouvelé s’il lui reste moins de 30 jour
   « Dev », « Agent de code », « Usage par équipe », « Consommation électrique ».
 - `hibou-eval` chaque dimanche à 4 h, ou `hibou evaluer` : tâches de code, de rédaction et de vision ; doc et dev
   évalués en parallèle ; une erreur d’API compte 0.
-- Alertes : Alertmanager vers ntfy ; état des services dans Uptime Kuma.
+- Alertes : Alertmanager vers ntfy ; état des services de forge dans Grafana.
 - Sauvegarde de forge chaque nuit à 3 h (vzdump, 7 jours et 4 semaines) et export Forgejo à 2 h. doc et dev se
   reconstruisent depuis le bundle.
 

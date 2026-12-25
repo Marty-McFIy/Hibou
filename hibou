@@ -78,7 +78,6 @@ declare -A IMAGES=(
   [prometheus]="quay.io/prometheus/prometheus:v3.16.0"
   [alertmanager]="quay.io/prometheus/alertmanager:v0.35.1"
   [grafana]="docker.io/grafana/grafana:13.3.2"   # édition libre ; grafana-oss, ancien nom, est en retard (13.0)
-  [uptime-kuma]="docker.io/louislam/uptime-kuma:2"
   [ntfy]="docker.io/binwiederhier/ntfy:v2.38.3"
   [node-exporter]="quay.io/prometheus/node-exporter:v1.13.1"
   [gpu-exporter]="docker.io/utkuozdemir/nvidia_gpu_exporter:1.19.0"   # 2.x : binaire cgo qui exige AVX2 (x86-64-v3), refusé par les processeurs plus anciens
@@ -96,7 +95,7 @@ COMFY_BASE="pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime"   # à vérifier : CU
 declare -A ROLE_IMAGES=(
   [dev]="llama-swap priorite node-exporter gpu-exporter"
   [doc]="llama-swap priorite node-exporter gpu-exporter"
-  [forge]="forgejo caddy forgejo-runner docs-builder open-webui opencode oauth2-proxy relecteur prometheus alertmanager grafana uptime-kuma ntfy node-exporter"
+  [forge]="forgejo caddy forgejo-runner docs-builder open-webui opencode oauth2-proxy relecteur prometheus alertmanager grafana ntfy node-exporter"
 )
 CAPACITE_SUPPORT_GO="${HIBOU_SUPPORT_GO:-512}"
 
@@ -393,15 +392,14 @@ choisir_roles() {  # → HIBOU_ROLES
 
 # Composants de forge (0.11.0) : tous par défaut ; un bundle d’avant n’a pas HIBOU_COMPOSANTS, donc tout.
 # Socle toujours installé : Forgejo, Caddy, oauth2-proxy (connexion unique), DNS et heure ; OpenCode suit le serveur dev.
-COMPOSANTS=chat,documentation,supervision,notifications,etat,ci,relecteur,evaluation,resume,accueil,sauvegarde,partage
+COMPOSANTS=chat,documentation,supervision,notifications,ci,relecteur,evaluation,resume,accueil,sauvegarde,partage
 # Cochés par défaut (et pour un bundle d’avant HIBOU_COMPOSANTS) : tous sauf le partage réseau (0.14.0), à demander.
-COMPOSANTS_DEFAUT=chat,documentation,supervision,notifications,etat,ci,relecteur,evaluation,resume,accueil,sauvegarde
+COMPOSANTS_DEFAUT=chat,documentation,supervision,notifications,ci,relecteur,evaluation,resume,accueil,sauvegarde
 declare -A LIBELLES_COMPOSANTS=(
   [chat]="Chat (Open WebUI)"
   [documentation]="Documentation : dépôt hibou-docs, site docs, base du chat, bouton « Publier »"
   [supervision]="Supervision : Prometheus, Grafana, tableaux des serveurs et des modèles"
   [notifications]="Notifications (ntfy) : alertes des serveurs, PR à relire"
-  [etat]="État des services (Uptime Kuma)"
   [ci]="Tests des dépôts de code à chaque PR (runner CI, dépôt modele-projet)"
   [relecteur]="Relecture des pull requests par le modèle de code"
   [evaluation]="Évaluation hebdomadaire des modèles et garde-fou"
@@ -436,10 +434,10 @@ composant() { [[ ",$(composants_actifs)," == *",$1,"* ]]; }
 # Conteneurs de forge et sites de Caddy propres à chaque composant ; ceux des composants absents sont retirés.
 declare -A SERVICES_COMPOSANTS=(
   [chat]=open-webui [documentation]=runner [supervision]="prometheus grafana node-exporter" [alertes]=alertmanager
-  [notifications]=ntfy [etat]=uptime-kuma [ci]=runner-ci [relecteur]=relecteur)
+  [notifications]=ntfy [ci]=runner-ci [relecteur]=relecteur)
 # shellcheck disable=SC2034
 declare -A SITES_COMPOSANTS=(
-  [chat]=chat [documentation]=docs [supervision]=supervision [notifications]=alertes [etat]=etat [accueil]=accueil)
+  [chat]=chat [documentation]=docs [supervision]=supervision [notifications]=alertes [accueil]=accueil)
 absents() {  # services|sites → noms des composants absents
   local c n="" actifs var="SERVICES_COMPOSANTS"; actifs=",$(composants_actifs),"
   [[ "$1" == sites ]] && var=SITES_COMPOSANTS
@@ -753,7 +751,7 @@ SMB
 }
 noms_dns() {  # noms des sites de forge présents
   local n absents_l; absents_l=" $(absents sites) "
-  for n in accueil forge docs supervision etat alertes chat code; do [[ "$absents_l" == *" $n "* ]] || printf '%s ' "$n"; done
+  for n in accueil forge docs supervision alertes chat code; do [[ "$absents_l" == *" $n "* ]] || printf '%s ' "$n"; done
   # shellcheck disable=SC2046
   printf 'llm-%s ' $(roles_ia)
 }
@@ -919,7 +917,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CONSERVATION_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -5209,6 +5207,17 @@ groups:
         for: 1h
         annotations: { resume: "Des pages de documentation ont dépassé leur âge maximal : voir le ticket « Pages à revoir » de hibou-docs." }
 EOF
+  # Services (amorces/supervision/services.sh) : 5 min, pour laisser passer un redémarrage ou une mise à jour.
+  cat >> /srv/supervision/prometheus/regles.yml <<'EOF'
+      - alert: ServiceArrete
+        expr: min by (service, detail) (hibou_service_actif) == 0
+        for: 5m
+        annotations: { resume: "{{ $labels.service }}{{ $labels.detail }} ne répond plus depuis 5 minutes, alors que forge est allumée. Sur l’hôte de forge : hibou diagnostic." }
+      - alert: ServicesPasSurveilles
+        expr: time() - max(hibou_services_timestamp) > 900
+        for: 5m
+        annotations: { resume: "Le chat, la forge, l’agent et la documentation ne sont plus surveillés depuis 15 minutes. Sur forge : journalctl -u hibou-services." }
+EOF
   # Sauvegarde décochée : pas de copie de Forgejo, donc pas d’alerte sur son absence.
   composant sauvegarde || sed -i '/alert: SauvegardeJamaisReussie/,/annotations:.*copie nocturne/d; /B140 : une sauvegarde qui/d; /alert: EssaiRestauration/,/annotations:.*essai de restauration/d' /srv/supervision/prometheus/regles.yml
   { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d; /alert: EssaiRepriseEnEchec/,/annotations:.*essai de reprise/d' /srv/supervision/prometheus/regles.yml
@@ -5481,11 +5490,83 @@ EOF
        targets: [{expr: "hibou_controle_signale", format: "table", instant: true, refId: "A"}],
        fieldConfig: {defaults: {noValue: "Rien à regarder : tous les contrôles sont passés."}},
        transformations: [{id: "organize", options: {excludeByName: {Time: true, Value: true, __name__: true, instance: true, job: true},
-         renameByName: {etat: "État", controle: "Contrôle", type: "Commande", machine: "Machine"}}}]}
+         renameByName: {etat: "État", controle: "Contrôle", type: "Commande", machine: "Machine"}}}]},
+      # Relevé de hibou-services.
+      {id: 92, type: "state-timeline", title: "Services de forge", gridPos: {x: 0, y: 46, w: 24, h: 8},
+       datasource: {type: "prometheus", uid: "prometheus"},
+       description: "Le chat, la forge, l’agent et la documentation, appelés chaque minute. Arrêté pendant 5 min : l’alerte « ServiceArrete » prévient les administrateurs (si les notifications sont installées).",
+       targets: [{expr: "min by (service, detail) (hibou_service_actif)", legendFormat: "{{service}}{{detail}}", refId: "A"}],
+       options: {showValue: "never", mergeValues: true},
+       fieldConfig: {defaults: {mappings: [{type: "value", options: {"0": {text: "arrêté", color: "@danger"}, "1": {text: "répond", color: "@succes"}}}],
+         color: {mode: "thresholds"}, thresholds: {mode: "absolute", steps: [{color: "@danger", value: null}, {color: "@succes", value: 1}]}}}}
     ]' \
     /srv/supervision/grafana/dashboards/hibou.json | couleurs_charte > /srv/supervision/grafana/dashboards/hibou.json.n &&
     mv /srv/supervision/grafana/dashboards/hibou.json.n /srv/supervision/grafana/dashboards/hibou.json
-  fait "Prometheus, alertes, Grafana, Uptime Kuma et ntfy configurés."
+  fait "Prometheus, alertes, Grafana et ntfy configurés."
+}
+
+# Alerte de service arrêté : sans attendre-forge (minuterie) : une forge arrêtée doit se voir, pas retarder le relevé.
+services_installer() {  # bundle
+  if ! composant supervision; then
+    systemctl disable --now hibou-services.timer >/dev/null 2>&1 || true
+    rm -f /srv/supervision/metriques/services.prom; return 0
+  fi
+  local s=forge
+  ! composant chat || s+=" chat"
+  ! composant documentation || s+=" documentation"
+  ! deploie dev || s+=" agent"
+  install -m 755 "$1/amorces/supervision/services.sh" /usr/local/bin/hibou-services
+  cat > /etc/systemd/system/hibou-services.service <<EOF
+[Unit]
+Description=Hibou : le chat, la forge, l’agent et la documentation répondent-ils ?
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-services $DOMAINE /srv/supervision/metriques/services.prom $s
+EOF
+  cat > /etc/systemd/system/hibou-services.timer <<'U'
+[Unit]
+Description=Hibou : services de forge contrôlés chaque minute
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-services.timer >/dev/null 2>&1
+  fait "Alerte si un service s’arrête : $s."
+}
+
+# Uptime Kuma n’est plus installé (N591). Son volume n’est jamais effacé ; un site qui y a saisi des surveillances en reçoit la liste
+# et la commande pour le relancer, une seule fois : à l’écran, dans /root et dans ntfy (une mise à jour programmée n’a pas d’écran).
+uptime_kuma_retire() {
+  local v=${1:-/var/lib/docker/volumes/hibou-forge_uptime-kuma/_data} f=${2:-/root/hibou-uptime-kuma.txt} liste
+  [[ -s "$v/db-config.json" && ! -e "$f" ]] || return 0   # jamais configuré, ou déjà dit
+  liste=$(python3 -I - "$v/kuma.db" <<'PY'
+import os, sqlite3, sys
+if not os.path.exists(sys.argv[1]):
+    print("(base MariaDB : liste à lire dans Uptime Kuma)"); sys.exit()
+c = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+for nom, genre, url, hote, port in c.execute("SELECT name, type, url, hostname, port FROM monitor ORDER BY name"):
+    adresse = f"{hote}{f':{port}' if port else ''}" if hote else url if url not in (None, "", "https://", "http://") else ""
+    print(f"- {nom} ({genre}) {adresse}".rstrip())
+PY
+  ) || liste="(liste illisible : à lire dans Uptime Kuma)"
+  [[ -n "$liste" ]] || return 0
+  ( umask 077; cat > "$f" <<EOF
+Uptime Kuma n’est plus installé avec Hibou. L’alerte « ServiceArrete » surveille le chat, la forge, l’agent et la documentation.
+Les surveillances saisies ici ne tournent plus :
+$liste
+
+Rien n’est effacé : tout reste dans le volume Docker hibou-forge_uptime-kuma. Pour le relancer à part, sur forge :
+  sudo docker run -d --name uptime-kuma --restart unless-stopped -p 127.0.0.1:3001:3001 -v hibou-forge_uptime-kuma:/app/data hibou/uptime-kuma:actuel
+puis, depuis ton poste : ssh -L 3001:127.0.0.1:3001 hibou@<forge>, et http://127.0.0.1:3001
+EOF
+  )
+  note "Uptime Kuma retiré : les surveillances que tu y avais saisies ne tournent plus. Rien n’est effacé ; liste et commande pour le relancer : $f"
+  docker exec hibou-forge-ntfy-1 ntfy publish --quiet --title "Hibou · Uptime Kuma retiré" --priority high http://localhost/hibou \
+    "Les surveillances saisies dans Uptime Kuma ne tournent plus. Rien n’est effacé : liste et commande pour le relancer dans $f, sur forge." >/dev/null 2>&1 || true
 }
 
 sauvegarde_forgejo() {
@@ -5862,25 +5943,6 @@ supervision.$DOMAINE {
 	import hibou
 	reverse_proxy grafana:3000
 }
-etat.$DOMAINE {
-	import hibou
-	route {
-		import sso hibou:owners
-		import outils
-		# Charte : la feuille de l’outil, puis la nôtre. Le nom de la sienne change à chaque version, « index- » reste.
-		@feuille {
-			path_regexp ^/assets/index-[A-Za-z0-9_-]+\.css\$
-			not query origine=1
-		}
-		handle @feuille {
-			header Content-Type text/css
-			respond * "@import url('{path}?origine=1'); @import url('/hibou-charte/uptime-kuma.css');"
-		}
-		reverse_proxy uptime-kuma:3001 {
-			header_up Accept-Encoding gzip   # jamais la copie .br : elle garde les couleurs d’origine
-		}
-	}
-}
 alertes.$DOMAINE {
 	import hibou
 	route {
@@ -6152,11 +6214,6 @@ $(services_opencode)
       - grafana:/var/lib/grafana
       - /srv/supervision/grafana:/etc/grafana/provisioning:ro
       - /srv/supervision/ca.crt:/etc/hibou/ca.crt:ro
-  uptime-kuma:
-    image: hibou/uptime-kuma:actuel   # image d’origine aux couleurs de Hibou (image_charte)
-    restart: unless-stopped
-    environment: { NODE_EXTRA_CA_CERTS: /etc/hibou/ca.crt }
-    volumes: ["uptime-kuma:/app/data", "/srv/supervision/ca.crt:/etc/hibou/ca.crt:ro"]
   ntfy:
     image: ${IMAGES[ntfy]}
     restart: unless-stopped
@@ -6177,7 +6234,7 @@ $(services_opencode)
     env_file: ["/srv/hibou/amont.env"]   # secret ajouté par Caddy vers les services de l’hôte ; aucun autre conteneur ne l’a
     ports: ["80:80", "443:443"]   # 80 : page d’accueil en HTTP (certificat à télécharger avant de l’installer), le reste redirigé vers HTTPS
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data", "/srv/docs-site:/srv/docs:ro", "/srv/hibou/charte/caddy:/srv/charte:ro", "/srv/hibou/caddy-comptes:/etc/caddy/comptes:ro"]
-volumes: { caddy: {}, prometheus: {}, grafana: {}, uptime-kuma: {}, ntfy: {}, open-webui: {} }
+volumes: { caddy: {}, prometheus: {}, grafana: {}, ntfy: {}, open-webui: {} }
 EOF
   # Composants décochés (0.11.0) : leurs conteneurs et sites retirés ; « up --remove-orphans » arrête ceux qui tournaient,
   # leurs données (volumes, /srv) restent pour un retour en arrière.
@@ -6192,7 +6249,6 @@ EOF
   qualite_reponses
   usage_equipes_installer
   ! composant supervision || image_charte grafana /usr/share/grafana/public
-  ! composant etat || image_charte uptime-kuma /app/dist
   tableau_consommation | couleurs_charte > /srv/supervision/grafana/dashboards/consommation.json
   audit_installer
   conformite_installer "$b"
@@ -6200,6 +6256,7 @@ EOF
   minuterie sauvegarde hibou-sauvegarde-forgejo sauvegarde_forgejo
   paquets_places
   demarrer /srv/forgejo
+  uptime_kuma_retire
   chown -R 1000:1000 /srv/forgejo/data/gitea/public
   service_certificats
   fait "Forgejo démarré : https://forge.$DOMAINE"
@@ -6265,6 +6322,8 @@ EOF
   minuterie documentation hibou-materiel materiel_installer
   minuterie chat hibou-chartes chartes_installer
   minuterie documentation hibou-questions questions_frequentes_installer
+  services_installer "$b"
+  conservation_installer "$b"
   nuit_installer "$b"
   admin_page_installer "$b"
   # Alerte → procédure : message de chaque règle d'alerte, lu par la page docs/alertes/ (servi par Caddy, /alertes.json).
@@ -6514,7 +6573,6 @@ HTML
     printf '</ul></section>\n<section><h2 class="t-intertitre">Administration</h2><ul class="hb-liste">\n'
     lien_service "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou · Infra."
     ! composant supervision || lien_service "https://supervision.$DOMAINE/" oeil "Supervision" "Machines, cartes, modèles, évaluations."
-    ! composant etat || lien_service "https://etat.$DOMAINE/" valider "Page d’état" "Disponibilité de chaque service."
     ! composant notifications || lien_service "https://alertes.$DOMAINE/hibou" alerte "Alertes" "Alertes des serveurs."
     printf '</ul></section>\n</div>\n<div class="colonnes">\n'
     deploie dev && cat <<HTML
@@ -6671,7 +6729,7 @@ page_erreur() {  # charte.css (polices, jetons, composants) pour les pages maiso
     cat "$c/components/bundle.css"
   } > /srv/hibou/charte/caddy/charte.css
   cp "$c/opencode/page-web.js" /srv/hibou/charte/caddy/opencode-web.js   # thème de l’agent de code dans le navigateur
-  install -d /srv/hibou/charte/caddy/outils   # feuilles de ntfy et d’Uptime Kuma, avec polices et logos
+  install -d /srv/hibou/charte/caddy/outils   # feuilles de ntfy, avec polices et logos
   cp -r "$c"/outils/* "$c/commun/fonts" "$c"/commun/logos/*.svg "$c/open-webui/static/favicon.png" "$c/open-webui/static/apple-touch-icon.png" /srv/hibou/charte/caddy/outils/
   symbole_charte endormi > /srv/hibou/charte/caddy/symbole-endormi.svg; symbole_charte erreur > /srv/hibou/charte/caddy/symbole-erreur.svg
   rm -f /srv/hibou/charte/caddy/polices.css /srv/hibou/charte/caddy/symbole-sur-nuit.svg   # avant la charte 3
@@ -6728,7 +6786,7 @@ HTML
   chmod -R a+rX /srv/hibou/charte/connexion
 }
 
-# Grafana et Uptime Kuma n’acceptent pas de thème : charte/retouches.py pose le nôtre dans une copie de leur image. Repère
+# Grafana n’accepte pas de thème : charte/retouches.py pose le nôtre dans une copie de son image. Repère
 # introuvable (nouvelle version) : l’image d’origine sert telle quelle, l’outil marche toujours.
 image_charte() {  # image, dossier des pages dans cette image
   local src="${IMAGES[$1]}" cle d c
@@ -7580,7 +7638,7 @@ R
 audit_commande() {
   case "${1:-}" in
     installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|restaurer|haute-disponibilite|\
-    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|nuit|admin-web|composants|\
+    hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|conservation|nuit|admin-web|composants|\
     partage|miroir|maintenance|certificats) ;;
     *) return 0 ;;
   esac
@@ -8177,6 +8235,7 @@ RAG_OPENAI_API_KEY=$HIBOU_CLE_WEBUI
 RAG_EMBEDDING_MODEL=qwen3-embedding
 RAG_EMBEDDING_BATCH_SIZE=16
 RAG_EMBEDDING_CONCURRENT_REQUESTS=4
+ENABLE_ARTIFACTS=false
 ENABLE_SIGNUP=false
 ENABLE_INITIAL_ADMIN_SIGNUP=true
 ENABLE_API_KEY=true
@@ -11019,7 +11078,8 @@ recherche_installer() {  # 0.13.0 : recherche dans le code et les tickets pour l
 """hibou-recherche (0.13.0) : cherche des mots dans le code (branche principale de chaque dépôt, git grep) et dans les tickets.
 
 Appelé par l'outil « Rechercher dans le code et les tickets » du chat (clé partagée). Lecture seule : dépôts montés en
-lecture seule, jeton de hibou-redac en lecture. Le chat n'est ouvert qu'aux équipes doc, dev et administrateurs, qui voient
+lecture seule, jeton de hibou-redac en lecture. « /notifier » publie le résultat d'une tâche planifiée du chat (N594) : ntfy n'est pas
+joignable depuis le chat, ce service ne sait que publier, sur le seul sujet des administrateurs. Le chat n'est ouvert qu'aux équipes doc, dev et administrateurs, qui voient
 déjà tous les dépôts de l'organisation. Bibliothèque standard et git.
 """
 import hmac, json, os, re, subprocess, urllib.parse, urllib.request
@@ -11116,6 +11176,23 @@ class Recherche(BaseHTTPRequestHandler):
                 res["erreur_tickets"] = x.__class__.__name__
         corps = json.dumps(res, ensure_ascii=False).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(corps)
+
+    def do_POST(self):
+        if not hmac.compare_digest(self.headers.get("X-Hibou-Cle", ""), os.environ["CLE"]):
+            self.send_response(401); self.end_headers(); return
+        n, etat = int(self.headers.get("Content-Length") or 0), 400
+        if self.path == "/notifier" and 0 < n <= 16384:
+            try:
+                d = json.loads(self.rfile.read(n))
+                corps = {"topic": "hibou", "tags": ["owl"], **{k: str(d[k]) for k in ("title", "message", "click") if d.get(k)}}
+                r = urllib.request.Request(os.environ.get("NTFY", "http://ntfy"), data=json.dumps(corps, ensure_ascii=False).encode(),   # « \u00e9 » compterait six octets dans la limite de ntfy
+                                           headers={"Content-Type": "application/json"})
+                urllib.request.urlopen(r, timeout=20).close(); etat = 204
+            except OSError:
+                etat = 502
+            except (ValueError, TypeError, AttributeError):
+                pass
+        self.send_response(etat); self.end_headers()
 
     def log_message(self, *a):
         pass
@@ -11831,9 +11908,7 @@ EOF
   fichiers_comptes
   minuterie resume hibou-semaine resume_hebdo
   demarrer /srv/forgejo
-  local recreer; recreer=$(composant supervision && echo grafana; composant etat && echo uptime-kuma; true)
-  # shellcheck disable=SC2086
-  [[ -z "$recreer" ]] || (cd /srv/forgejo && docker compose up -d --force-recreate $recreer >/dev/null 2>&1) || true
+  ! composant supervision || (cd /srv/forgejo && docker compose up -d --force-recreate grafana >/dev/null 2>&1) || true
   # Mot de passe de l’administrateur de Grafana remis sur celui de Hibou (grafana.env) : la variable ne compte qu’au premier
   # démarrage, et hibou-acces s’en sert pour déconnecter et désactiver une personne sortie.
   if composant supervision; then
@@ -11851,7 +11926,6 @@ EOF
   etape "Accès"
   fichier_acces
   postes_opencode
-  ! composant etat || note "Uptime Kuma : crée son administrateur sur https://etat.$DOMAINE au premier accès."
   printf '\n'; dire "Forge configurée. Installe maintenant doc et dev depuis leurs hôtes."
 }
 
@@ -12076,6 +12150,21 @@ amorcer_open_webui() {  # bundle jeton_redac
   etat=$(curl -fsS "${h[@]}" "$u/functions/id/disponibilite_serveurs")
   [[ "$(jq -r .is_active <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/disponibilite_serveurs/toggle" >/dev/null || return 1
   [[ "$(jq -r .is_global <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/disponibilite_serveurs/toggle/global" >/dev/null || return 1
+  # Tâches planifiées (N594) : automatisations d’Open WebUI, livrées en notification ou en ticket selon la fin de leur nom.
+  local jt=""; [[ ! -f /srv/hibou/taches.env ]] || jt=$(sed -n 's/^JETON=//p' /srv/hibou/taches.env)
+  if [[ -z "$jt" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $jt" http://127.0.0.1:3000/api/v1/user; then
+    jt=$(jeton_neuf hibou-redac taches '["read:user","write:issue"]') || { jt=""; note "Tâches planifiées : Forgejo refuse le jeton, l’envoi en ticket échouera (relance « hibou mettre-a-jour forge »)."; }
+    ( umask 077; printf 'JETON=%s\n' "$jt" > /srv/hibou/taches.env )
+  fi
+  fn=$(jq -n --rawfile c "$1/amorces/open-webui/livrer_tache.py" \
+    '{id:"livrer_tache",name:"Livraison des tâches planifiées",content:$c,meta:{description:"Résultat d’une automatisation envoyé en notification ou en ticket, selon la fin de son nom."}}')
+  curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+    || curl -fsS "${h[@]}" "$u/functions/id/livrer_tache/update" -d "$fn" >/dev/null || return 1
+  jq -nc --arg n "$(! composant notifications || echo http://hibou-recherche:8091/notifier)" --arg k "$(sed -n 's/^CLE=//p' /srv/hibou/recherche.env)" \
+    --arg j "$jt" --arg c "https://chat.$DOMAINE" '{notifier_url:$n,cle:$k,forgejo_url:"http://forgejo:3000",jeton:$j,chat_url:$c}' \
+    | curl -fsS "${h[@]}" "$u/functions/id/livrer_tache/valves/update" -d @- >/dev/null || return 1
+  etat=$(curl -fsS "${h[@]}" "$u/functions/id/livrer_tache")
+  [[ "$(jq -r .is_active <<< "$etat")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/livrer_tache/toggle" >/dev/null || return 1
   if [[ -n "$2" ]]; then   # installation : jeton de hibou-redac (en mise à jour, les valves déjà en place sont gardées)
   jq -nc --arg f "https://forge.$DOMAINE" --arg j "$2" '{forgejo_url:$f,depot:"hibou/hibou-docs",jeton:$j}' \
     | curl -fsS "${h[@]}" "$u/tools/id/publier_forgejo/valves/update" -d @- >/dev/null || return 1
@@ -12164,20 +12253,6 @@ amorcer_open_webui() {  # bundle jeton_redac
   # Sans serveur doc, pas d’embeddings : ni bases de connaissances, ni modèles de rédaction ; le chat sert le modèle de dev.
   local base="${principal_doc:-aucun}"
   if deploie doc; then
-  # Base de connaissances avec les templates de hibou-docs.
-  local kb f fid
-  kb=$(curl -fsS "${h[@]}" "$u/knowledge/" | jq -c '(.items? // .)[] | select(.name=="Hibou · Templates")' | head -1)
-  [[ -n "$kb" ]] || kb=$(curl -fsS "${h[@]}" "$u/knowledge/create" -d '{"name":"Hibou · Templates","description":"Templates de hibou-docs"}')
-  curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kb")/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
-  # Remplie tant qu’elle est vide : à la première installation de forge, les embeddings (VM doc) n’existent pas encore.
-  # GET /knowledge/{id} ne liste plus ses fichiers : on compte par /files (champ total).
-  if [[ "$(curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kb")/files" | jq '.total // 0')" == 0 ]]; then
-    for f in "$1"/amorces/hibou-docs/templates/*.md; do
-      fid=$(curl -fsS -H "Authorization: Bearer $jeton" -F "file=@$f" "$u/files/?process_in_background=false" | jq -r .id)   # texte extrait avant l’ajout à la base
-      curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kb")/file/add" -d "{\"file_id\":\"$fid\"}" >/dev/null 2>&1 \
-        || { note "Base « Hibou · Templates » vide : les embeddings de doc ne répondent pas. Après « installer doc », relance « hibou mettre-a-jour forge »."; break; }
-    done
-  fi
   profil doc "$HIBOU_PROFIL_DOC"
   # Base « Hibou · Documentation » : alimentée par le runner à chaque fusion dans hibou-docs.
   local kbdoc cle_owui
@@ -12244,10 +12319,7 @@ amorcer_open_webui() {  # bundle jeton_redac
     params:{temperature:0.3,top_p:0.8,system:"Tu es Hibou. Tu réponds en français, au tutoiement, calme et précis, sans point d’exclamation ni émoji. Tu réponds uniquement à partir des documents fournis et tu cites la page utilisée. Si la documentation ne contient pas la réponse, dis-le en une phrase, sans aucune marche à suivre, menu ni commande de ton cru (même présentés comme un exemple ou un brouillon), puis propose de rédiger la page manquante. Si la personne demande un fichier, appelle l’outil exporter_document. Ne nomme jamais tes outils dans tes réponses."},
     is_active:true}' | modele_owui || return 1
 
-  # Modèles Hibou rattachés au modèle principal réellement installé sur doc.
   profil doc "$HIBOU_PROFIL_DOC"; base="$PRINCIPAL"
-  jq -c --arg b "$base" --argjson kb "$kb" '.[] | .base_model_id = $b | .meta.knowledge = [$kb + {type: "collection"}]' \
-    "$1/amorces/open-webui/modeles-hibou.json" | while read -r m; do modele_owui <<< "$m" || exit 1; done || return 1
   # Import d’un document existant (Word, PDF…) : le texte extrait par Open WebUI est repris dans le gabarit Hibou le plus proche.
   local gabarits="" g
   for g in "$1"/amorces/hibou-docs/templates/*.md; do
@@ -12384,11 +12456,16 @@ $(hors_ligne_consigne)"
   else
     # Serveur doc retiré au menu : ses modèles (rédaction, documentation, sécurité, import) quittent le sélecteur.
     local m
-    for m in hibou hibou-documentation hibou-securite hibou-import hibou-icones $(jq -r '.[].id' "$1/amorces/open-webui/modeles-hibou.json"); do
+    for m in hibou hibou-documentation hibou-securite hibou-import hibou-icones; do
       curl -fsS "${h[@]}" "$u/models/model?id=$m" >/dev/null 2>&1 || continue
       jq -nc --arg i "$m" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:false}' | modele_owui || return 1
     done
   fi
+  # Un modèle par type de document, masqués depuis la 0.11.0 : retirés (N592), « Hibou » joint le gabarit lui-même (gabarit_auto).
+  for m in hibou-procedure hibou-fiche-technique hibou-guide-utilisateur hibou-architecture hibou-decision; do
+    curl -fsS "${h[@]}" "$u/models/model?id=$m" >/dev/null 2>&1 || continue
+    curl -fsS "${h[@]}" "$u/models/model/delete" -d "{\"id\":\"$m\"}" >/dev/null || return 1
+  done
   # Modèles techniques masqués du sélecteur : embeddings et autocomplétion ne servent pas au chat.
   for m in qwen3-embedding qwen3-reranker fim; do
     jq -nc --arg i "$m" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:false}' | modele_owui || return 1
@@ -12632,6 +12709,9 @@ PYAM
   PATH="$t:$PATH" HIBOU_CLOISON_ESSAI="$t/regles" bash "$t/cloison" \
     && grep -q 'ip saddr 172.18.0.5 accept' "$t/regles" && ! grep -q 'dport 80' "$t/regles" && grep -q 'tcp dport 4096 ip saddr { 172.18.0.5, 172.18.0.1 } accept' "$t/regles" \
     || erreur "Cloison : un composant absent empêche de poser la règle (tout resterait fermé, Caddy compris)."
+  sed -i 's/^  "inspect "/  "inspect hibou-forge-ntfy-1") echo "172.18.0.7 ";;\n  "inspect hibou-recherche") echo "172.18.0.8 ";;\n  "inspect hibou-forge-open-webui-1") echo "172.18.0.9 ";;\n&/' "$t/docker"
+  PATH="$t:$PATH" HIBOU_CLOISON_ESSAI="$t/regles" bash "$t/cloison" && grep -q 'ip daddr 172.18.0.7 tcp dport 80 ip saddr { 172.18.0.5, 172.18.0.1, 172.18.0.8 } accept' "$t/regles" \
+    || erreur "Cloison : notifications des tâches planifiées bloquées, ou ntfy ouvert au chat."
   rm -rf "$t"
   ! sed -n "/cat > \/srv\/hibou\/charte\/caddy\/accueil\/moi.js.n <<'JS'/,/^JS$/p" "$ICI_HIBOU/hibou" | grep -q 'innerHTML' \
     || erreur "Pour toi : un titre de ticket serait interprété comme du HTML (innerHTML)."
@@ -13473,6 +13553,38 @@ YML
   ! grep -nE '[^=]comm -[0-9]+ .*(etat_verification|empreintes_norm)' "$0" | grep -v 'LC_ALL=C comm' | grep -v "grep -nE" \
     || erreur "comm sans LC_ALL=C sur des listes triées en ordre C : échec sous une langue en_US ou fr_FR (B153)."
   # N64 : bannière de maintenance posée et retirée sans toucher aux autres bannières (appels à l’API simulés).
+  # Uptime Kuma retiré (N591) : liste donnée une fois, base jamais modifiée ; rien sans configuration ni surveillance.
+  (
+    d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; note() { :; }; docker() { :; }
+    uptime_kuma_retire "$d" "$d/f"; [[ ! -e "$d/f" ]] || exit 1
+    echo '{"type":"sqlite"}' > "$d/db-config.json"
+    python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("CREATE TABLE monitor (name, type, url, hostname, port)"); c.commit()' "$d/kuma.db"
+    uptime_kuma_retire "$d" "$d/f"; [[ ! -e "$d/f" ]] || exit 1
+    python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("INSERT INTO monitor VALUES (?,?,?,?,?)", ("Intranet", "http", "https://intranet.x.lan", None, None)); c.execute("INSERT INTO monitor VALUES (?,?,?,?,?)", ("Impression", "port", "https://", "srv.x.lan", 9100)); c.commit()' "$d/kuma.db"
+    avant=$(sha256sum "$d/kuma.db"); uptime_kuma_retire "$d" "$d/f"
+    grep -qx -- '- Intranet (http) https://intranet.x.lan' "$d/f" && grep -qx -- '- Impression (port) srv.x.lan:9100' "$d/f" \
+      && [[ "$(sha256sum "$d/kuma.db")" == "$avant" && "$(stat -c %a "$d/f")" == 600 ]]
+  ) || erreur "Uptime Kuma retiré : surveillances du site mal annoncées."
+  # Alerte de service arrêté (N590) : curl, docker et systemctl simulés ; le chat répond 502, l’instance de bob est arrêtée.
+  (
+    d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; mkdir "$d/bin"
+    cat > "$d/bin/curl" <<'SH'
+#!/bin/bash
+case "$*" in *https://chat.*) printf 502 ;; *https://code.*|*https://docs.*) printf 302 ;; *https://*) printf 200 ;; *http://10.0.0.2:*) exit 0 ;; *) exit 7 ;; esac
+SH
+    cat > "$d/bin/docker" <<'SH'
+#!/bin/bash
+case "$*" in "ps -a"*) printf 'hibou-forge-opencode-alice-1\nhibou-forge-opencode-bob-1\n' ;; *alice*) echo 10.0.0.2 ;; *) echo ;; esac
+SH
+    printf '#!/bin/bash\nexit 0\n' | tee "$d/bin/systemctl" > "$d/bin/sleep"; chmod +x "$d"/bin/*
+    PATH="$d/bin:$PATH" bash "$ICI_HIBOU/amorces/supervision/services.sh" x.lan "$d/s.prom" forge chat agent documentation
+    [[ "$(grep -v 'pages du site\|timestamp' "$d/s.prom")" == 'hibou_service_actif{service="La forge",detail=""} 1
+hibou_service_actif{service="Le chat",detail=""} 0
+hibou_service_actif{service="L’agent de code",detail=""} 1
+hibou_service_actif{service="L’agent de code",detail=" de alice"} 1
+hibou_service_actif{service="L’agent de code",detail=" de bob"} 0
+hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hibou_services_timestamp [0-9]' "$d/s.prom" || { cat "$d/s.prom"; exit 1; }
+  ) || erreur "Alerte de service arrêté : relevé faux."
   python3 -I - "$ICI_HIBOU/amorces/open-webui/maintenance.py" <<'PY' || erreur "Maintenance annoncée : bannière mal posée ou mal retirée."
 import importlib.util, io, sys, contextlib
 s = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
@@ -13492,6 +13604,72 @@ assert lancer("annoncer", "Demain") == "POSEE" and len(etat) == 2 and etat[1]["c
 assert lancer("retirer") == "RETIREE" and [b["id"] for b in etat] == ["admin"] and lancer("retirer") == "AUCUNE"
 print("maintenance : autotest réussi")
 PY
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/livrer_tache.py" <<'PY' || erreur "Tâches planifiées : livraison mal lue ou mal envoyée."
+import asyncio, importlib.util, sys, types
+p = types.ModuleType("pydantic"); p.BaseModel = type("BaseModel", (), {}); p.Field = lambda d=None, **k: d
+sys.modules.update(aiohttp=types.ModuleType("aiohttp"), pydantic=p)
+s = importlib.util.spec_from_file_location("l", sys.argv[1]); l = importlib.util.module_from_spec(s); s.loader.exec_module(l)
+assert l.destination("Veille [notification]") == ("notification", None) and l.destination("Bilan [ Ticket  hibou/suivi ] ") == ("ticket", "hibou/suivi")
+assert not any(l.destination(n) for n in ("Veille", "[notification] veille", "x [ticket ../y]", "x [ticket a/b/c]", None))
+assert l.couper("é" * 10, 7) == "ééé…" and l.couper("abc", 3) == "abc"
+chat = types.SimpleNamespace(chat={"history": {"currentId": "2", "messages": {"2": {"content": "<details>réflexion</details>\nRéponse"}}}})
+class Chats:
+    async def get_chat_by_id(i): return chat
+sys.modules["open_webui.models.chats"] = types.SimpleNamespace(Chats=Chats)
+sys.modules.update({"open_webui": types.ModuleType("o"), "open_webui.models": types.ModuleType("m")})
+f, envois = l.Event(), []
+f.valves.notifier_url, f.valves.forgejo_url, refus = "http://n", "http://f", []
+async def envoyer(url, corps, entetes=None):
+    if url in refus: raise RuntimeError("code 404")
+    envois.append((url, corps.get("message") or corps["body"]))
+f.envoyer = envoyer
+def tourne(nom, e="automation.run_completed", **d): envois.clear(); asyncio.run(f.event({"event": e, "data": {"name": nom, "chat_id": "c", **d}})); return list(envois)
+T = "http://f/api/v1/repos/a/b/issues"
+assert tourne("x") == [] and tourne("x [notification]", "chat.created") == []
+assert tourne("x [notification]") == [("http://n", "Réponse")] and tourne("x [ticket a/b]") == [(T, "Réponse")]
+refus.append(T); assert tourne("x [ticket a/b]")[0][1].startswith("Ticket non créé dans a/b (code 404)")
+assert tourne("x [ticket a/b]", "automation.run_failed", error="panne") == [("http://n", "La tâche a échoué : panne")]
+print("tâches planifiées : autotest réussi")
+PY
+  python3 -I - "$ICI_HIBOU/amorces/open-webui/effacer.py" <<'PY' || erreur "Données d’une personne : tri faux entre ce qui s’efface et ce qui reste."
+import datetime, importlib.util, sqlite3, sys
+s = importlib.util.spec_from_file_location("e", sys.argv[1]); e = importlib.util.module_from_spec(s); s.loader.exec_module(e)
+b = sqlite3.connect(":memory:")
+for t, c in {"user": "id", "folder": "id, user_id, parent_id, data", "access_grant": "resource_type, resource_id, principal_type, principal_id",
+             "knowledge": "id, user_id", "knowledge_file": "file_id, knowledge_id, user_id", "file": "id, user_id", "note": "id, user_id, folder_id, data",
+             "prompt": "id, user_id", "prompt_history": "id, prompt_id, user_id", "memory": "id, user_id", "chat": "id, user_id, updated_at, meta, chat",
+             "chat_message": "id, chat_id, user_id, files", "chat_file": "chat_id, file_id, user_id", "nouvelle_table": "id, user_id"}.items():
+    b.execute(f'CREATE TABLE "{t}" ({c})')
+def met(t, *l): b.executemany(f'INSERT INTO "{t}" VALUES ({",".join("?" * len(l[0]))})', l)
+F = [f"{i}0000000-0000-0000-0000-000000000000" for i in range(4)]
+met("folder", ("d", "a", None, ""), ("sous", "a", "d", ""), ("perso", "a", None, ""))
+met("access_grant", ("folder", "d", "group", "dev"), ("knowledge", "kp", "user", "*"), ("prompt", "p2", "user", "a"))
+met("knowledge", ("k", "a"), ("kp", "a")); met("knowledge_file", (F[0], "k", "a"), (F[1], "kp", "a"))
+met("file", (F[0], "a"), (F[1], "a"), (F[2], "a"), (F[3], "a"))
+met("note", ("n1", "a", None, ""), ("n2", "a", "sous", "")); met("prompt", ("p1", "a"), ("p2", "a")); met("prompt_history", ("h", "p1", "a"))
+met("memory", ("m", "a"), ("mb", "b")); met("chat_message", ("x", "vieux", "b", f'[{{"id": "{F[2]}"}}]'))
+met("chat", ("vieux", "b", 10, "{}", ""), ("interne", "b", 10, '{"parent_chat_id": "neuf"}', ""), ("neuf", "b", 99, None, F[3]))
+met("chat_file", ("vieux", F[3], "b"), ("neuf", F[2], "b"))
+assert e.fichiers_transmis(b, "a") == {F[1], F[2], F[3]}, "fichiers dont d'autres se servent"
+assert e.anciennes(b, 50) == [("vieux", "b")] and e.fichiers_inutiles(b, ["vieux"]) == set()
+b.execute("DELETE FROM chat_file WHERE chat_id = 'neuf'")
+assert e.fichiers_inutiles(b, ["vieux"]) == {F[2]}, "fichier cité par une autre conversation"
+met("nouvelle_table", ("z", "a"))
+assert e.nettoyer(b, "a", "adm") == ["nouvelle_table (1)"], "table inconnue signalée"
+l = lambda t: sorted(b.execute(f"SELECT id, user_id FROM {t}").fetchall())
+assert l("folder") == [("d", "adm"), ("sous", "adm")] and l("knowledge") == [("kp", "adm")] and l("note") == [("n2", "adm")]
+assert not l("prompt") and not l("prompt_history") and l("memory") == [("mb", "b")] and e.nettoyer(b, "a", "adm") == ["nouvelle_table (1)"]
+j = datetime.datetime(2026, 3, 31, 12)
+assert datetime.datetime.fromtimestamp(e.limite_mois(1, j)) == datetime.datetime(2026, 2, 28, 12) and datetime.datetime.fromtimestamp(e.limite_mois(15, j)).year == 2024
+print("effacement : autotest réussi")
+PY
+  ( [[ carole =~ $IDENTIFIANT_EFFACABLE && prenom.nom =~ $IDENTIFIANT_EFFACABLE ]] || exit 1
+    for i in .. . "" a/b "-x" "a b" 'a;b' '../x'; do [[ ! "$i" =~ $IDENTIFIANT_EFFACABLE ]] || exit 1; done
+    # Désactivé par défaut, et sur une valeur illisible : aucune minuterie posée.
+    composant() { return 0; }; systemctl() { echo "systemctl $*" >> "$t2"; }; note() { :; }; install() { exit 1; }
+    t2=$(mktemp); trap 'rm -f "$t2"' EXIT
+    for HIBOU_CONSERVATION_MOIS in "" 0 "6 mois" -1; do conservation_installer /nulle-part || exit 1; done
+    ! grep -q enable "$t2" && [[ $(wc -l < "$t2") == 4 ]] ) || erreur "Effacement ou conservation : garde-fou absent."
   # Base sécurité : chaque famille de sources téléchargée a un libellé au menu, et inversement.
   local fam s; fam=$(grep -oE '^ +\("[a-z]+", "https?://|^ +\("[a-z]+", "[A-Za-z]+/[A-Za-z0-9._-]+", "' "$0" | grep -oE '"[a-z]+"' | tr -d '"' | sort -u | tr '\n' ' ')
   for s in $fam anssi certfr; do [[ -n "${LIBELLES_SECURITE[$s]:-}" && ",$SOURCES_SECURITE," == *",$s,"* ]] || erreur "Source de sécurité sans libellé au menu : $s."; done
@@ -13888,7 +14066,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
   if deploie doc && ! curl -fsS -m 5 "http://$HIBOU_IP_DOC:8080/health" >/dev/null 2>&1; then
     echo "Serveur doc injoignable : chat, réponses sourcées et export non essayés."; sans_doc=--sans-doc
   elif deploie doc; then
-    attendus="hibou,hibou-documentation,hibou-procedure,hibou-fiche-technique,hibou-guide-utilisateur,hibou-architecture,hibou-decision,hibou-import"
+    attendus="hibou,hibou-documentation,hibou-import"
     [[ -f "$b/securite/INDEX.tsv" ]] && attendus+=",hibou-securite"
   else sans_doc=--sans-doc; fi
   deploie dev || sans_doc+=" --sans-relecture"
@@ -14009,7 +14187,7 @@ essai_comptes_cible() {
     && grep -q 'retirer bb' "$t/cmd-cle" 2>/dev/null && ! grep -qwE 'aa|cc' "$t/cmd-cle" || ok=1
   rm -rf "$t"; return "$ok"
 }
-comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | retirer <id>]
+comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | retirer <id> | effacer <id> [courriel]]
   { set +x; } 2>/dev/null
   exiger_root
   local b="$BUNDLE"
@@ -14032,14 +14210,15 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   index_de() { local j u; for j in "${!HIBOU_UTILISATEURS[@]}"; do [[ "${HIBOU_UTILISATEURS[j]%%|*}" == "$1" ]] && { echo "$j"; return 0; }; done; echo -1; }
   if [[ -z "$action" ]]; then   # menu
     lister
-    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Ajouter plusieurs personnes (fichier)" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Retirer une personne" "Rien"
+    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Ajouter plusieurs personnes (fichier)" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Retirer une personne" "Effacer les données d’une personne retirée" "Rien"
     case $c in
-      1) action=ajouter ;; 2) action=importer ;; 3) action=equipes ;; 4) action=priorite ;; 5) action=nouvelle-cle ;; 6) action=retirer ;; *) return 0 ;;
+      1) action=ajouter ;; 2) action=importer ;; 3) action=equipes ;; 4) action=priorite ;; 5) action=nouvelle-cle ;; 6) action=retirer ;; 7) action=effacer ;; *) return 0 ;;
     esac
     set -- "$action"
   fi
   case "$action" in
     lister) lister; return 0 ;;
+    effacer) comptes_effacer "$b" "${2:-}" "${3:-}"; return ;;
     ajouter)
       nom="${2:-}"; mail="${3:-}"; eq="${4:-}"; rang="${5:-}"
       [[ -n "$nom" ]] || demander nom "Identifiant" "" '^[a-z][a-z0-9-]{1,30}$'
@@ -14102,7 +14281,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
           unset 'HIBOU_UTILISATEURS[trouve]'; HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]}"); HIBOU_RETIRES+=("$nom")
           fait "$nom retiré : connexion bloquée, équipes quittées, instance OpenCode arrêtée. Ses dépôts et son espace de travail restent." ;;
       esac ;;
-    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | importer <fichier.csv> | equipes | priorite | nouvelle-cle | retirer]" ;;
+    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | importer <fichier.csv> | equipes | priorite | nouvelle-cle | retirer | effacer]" ;;
   esac
   chiffrer_secrets "$b" "$PHRASE"
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)
@@ -14126,6 +14305,194 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
       || note "Clés de poste de $nom non retirées (forge injoignable) : relance la commande."
   fi
   fait "Comptes appliqués. Clés personnelles : /root/hibou-acces.txt sur forge."
+}
+
+# ─── Données d’une personne et durée de conservation (N593) ─────────────────
+# Rien n’est jamais effacé d’office : la commande vise une personne déjà retirée et se confirme en tapant son identifiant ;
+# la durée de conservation des conversations est désactivée tant que l’administrateur ne l’a pas choisie.
+IDENTIFIANT_EFFACABLE='^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$'   # un compte de l’annuaire peut porter un point ; jamais un chemin
+comptes_effacer() {  # bundle identifiant [courriel] — appelé par « hibou comptes », réglages et secrets chargés
+  local b="$1" nom="$2" mail="${3:-}" f="$HIBOU_IP_FORGE" r sortie i reste=()
+  [[ -t 0 ]] || erreur "L’effacement est définitif : il se confirme au clavier." "Lance la commande dans un terminal, sur l’hôte."
+  [[ -n "$nom" ]] || demander nom "Identifiant de la personne à effacer" "" "$IDENTIFIANT_EFFACABLE"
+  [[ "$nom" =~ $IDENTIFIANT_EFFACABLE ]] || erreur "Identifiant refusé : $nom."
+  [[ -z "$mail" || "$mail" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || erreur "Adresse refusée : $mail."
+  [[ "${nom,,}" != "${HIBOU_ADMIN_NOM,,}" ]] || erreur "$nom est l’administrateur de Hibou : son compte ne s’efface pas."
+  [[ " ${HIBOU_ADMINISTRATEURS[*]-} " != *" $nom "* ]] || erreur "$nom a le rôle administrateur." "Retire-le d’abord : hibou comptes administrateur $nom non"
+  [[ "$(index_de "$nom")" == -1 ]] || erreur "$nom est encore dans la liste des personnes." "D’abord : hibou comptes retirer $nom"
+  local rs=(rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts")
+  "${rs[@]}" "$b/hibou" "$b/config.env" "hibou@$f:hibou-bundle/" && "${rs[@]}" --mkpath "$b/amorces/open-webui/effacer.py" "hibou@$f:hibou-bundle/amorces/open-webui/" \
+    || erreur "Forge injoignable : rien n’est effacé." "Vérifie la connexion : ssh hibou@$f"
+  local distant="sudo HIBOU_IMBRIQUE=1 NO_COLOR=1 bash hibou-bundle/hibou effacer-forge hibou-bundle $nom ${mail:--}"
+  etape "Données de $nom"
+  printf '%s\n' "$PHRASE" | ssh_vm "$f" "$distant" || erreur "Rien n’est effacé."
+  printf '\n'; note "Restent : le journal d’audit (sans contenu, ${HIBOU_AUDIT_MOIS:-12} mois), les commits, tickets et pages écrits pour l’équipe, et les sauvegardes jusqu’à leur rotation."
+  note "C’est définitif. Une copie se demande avant : elle ne se refait pas après."
+  read -rp "  Tape « $nom » pour effacer : " r || r=""
+  [[ "$r" == "$nom" ]] || { note "Rien n’est effacé."; return 0; }
+  sortie=$(printf '%s\n' "$PHRASE" | ssh_vm "$f" "$distant --effacer") || { printf '%s\n' "$sortie"; erreur "L’effacement s’est arrêté en route." "Corrige d’après les messages ci-dessus, puis relance la même commande : elle reprend."; }
+  grep -v '^FORGEJO=' <<< "$sortie" || true
+  [[ ! -f /root/hibou-comptes-nouveaux.txt ]] || sed -i "/^  ${nom//./\\.} /d" /root/hibou-comptes-nouveaux.txt
+  if grep -qx 'FORGEJO=efface' <<< "$sortie"; then   # plus de compte à garder bloqué
+    for i in "${HIBOU_RETIRES[@]}"; do [[ "$i" == "$nom" ]] || reste+=("$i"); done; HIBOU_RETIRES=("${reste[@]}")
+    chiffrer_secrets "$b" "$PHRASE"; maj_empreintes "$b" secrets.chiffre
+    fait "Données de $nom effacées."
+  else note "Données de $nom effacées, compte Forgejo gardé bloqué (voir ci-dessus). Relance la commande une fois ses dépôts traités."; fi
+}
+
+chat_donnees() {  # arguments d’effacer.py : dans le conteneur du chat ; seules les lignes de réponse sortent
+  local py="$ICI_HIBOU/amorces/open-webui/effacer.py" s code=0
+  s=$(docker exec -i hibou-forge-open-webui-1 python3 -W ignore - "$@" < "$py" 2>&1) || code=$?
+  (( code == 0 )) || { tail -5 <<< "$s" >&2; return "$code"; }
+  grep -E '^(CHAT|PARTAGE|AUCUN|EFFACE|NOTE) ?' <<< "$s"
+}
+
+effacer_forge() {  # bundle identifiant courriel|- [--effacer] — dans la VM forge, appelé par « hibou comptes effacer »
+  { set +x; } 2>/dev/null
+  exiger_root
+  local b nom="$2" mail="${3#-}" agir="${4:-}"; b="$(cd "$1" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  secrets "$b"
+  ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+  [[ "$nom" =~ $IDENTIFIANT_EFFACABLE && "${nom,,}" != "${ADMIN,,}" ]] || erreur "Identifiant refusé : $nom."
+  local compte="" depots="" d s dossiers=() id="" qui="" g=(-sk --resolve "supervision.$DOMAINE:443:127.0.0.1")
+  api GET /version >/dev/null || erreur "Forgejo ne répond pas : rien n’est effacé."
+  if compte=$(api GET "/users/$nom" 2>/dev/null); then
+    jq -e '.is_admin | not' <<< "$compte" >/dev/null || erreur "$nom est administrateur de Forgejo." "Retire-lui d’abord ce rôle."
+    jq -e '.prohibit_login or (.active | not)' <<< "$compte" >/dev/null \
+      || erreur "$nom peut encore se connecter : rien n’est effacé." "D’abord : hibou comptes retirer $nom, ou désactive son compte dans l’annuaire."
+    mail=$(jq -r .email <<< "$compte")
+    depots=$(api GET "/users/$nom/repos?limit=50" | jq -r '.[] | select(.name != "poste-opencode") | .full_name')
+  else
+    compte=""
+    [[ -n "$mail" ]] || ! composant chat || erreur "Forgejo n’a plus de compte $nom : je ne connais pas son adresse dans le chat." "Donne-la : hibou comptes effacer $nom <courriel>"
+    # Une adresse mal tapée ne doit pas viser quelqu’un d’autre.
+    s=$(api GET "/admin/emails/search?limit=50&q=$(jq -rn --arg m "$mail" '$m|@uri')" | jq -r --arg m "${mail,,}" '[.[] | select((.email | ascii_downcase) == $m) | .username] | first // empty')
+    [[ -z "$s" ]] || erreur "L’adresse $mail est celle du compte $s : rien n’est effacé."
+  fi
+  ! docker ps --format '{{.Names}}' | grep -qxF "hibou-forge-opencode-$nom-1" \
+    || erreur "L’instance OpenCode de $nom tourne encore : rien n’est effacé." "Sors son compte de l’équipe dev, attends 5 minutes, puis relance."
+  for d in "/srv/workspace/$nom" "/srv/opencode/$nom" "/srv/hibou/opencode/$nom.json"; do [[ ! -e "$d" ]] || dossiers+=("$d"); done
+  if [[ -n "$mail" ]] && composant supervision; then
+    # Administrateur de Grafana : « admin » si Grafana a démarré avant le réglage de Hibou (comme dans hibou-acces).
+    for qui in "$ADMIN" admin; do
+      s=$(curl "${g[@]}" -m 20 -w '\n%{http_code}' -K <(config_curl "$qui" "$MDP") "https://supervision.$DOMAINE/api/users/lookup?loginOrEmail=$(jq -rn --arg m "$mail" '$m|@uri')") || s=$'\n000'
+      [[ "${s##*$'\n'}" =~ ^(200|404)$ ]] && break
+    done
+    case "${s##*$'\n'}" in
+      200) id=$(jq -r '.id // empty' <<< "${s%$'\n'*}") ;;
+      404) ;;
+      *) erreur "Grafana ne répond pas : je ne sais pas si $nom y a un compte. Rien n’est effacé." "Vérifie la supervision : hibou diagnostic" ;;
+    esac
+  fi
+  if [[ "$agir" != --effacer ]]; then
+    dire "Seront effacés :"
+    if composant chat; then
+      s=$(chat_donnees compter "$mail") || erreur "Le chat ne répond pas."
+      case "$s" in
+        AUCUN*) note "Chat : aucun compte à l’adresse $mail." ;;
+        *) note "Chat ($mail) : $(sed -n 's/^CHAT //p' <<< "$s")."; note "Gardé pour l’équipe, au nom de l’administrateur : $(sed -n 's/^PARTAGE //p' <<< "$s")." ;;
+      esac
+    fi
+    if (( ${#dossiers[@]} )); then note "Hibou · Code : espace de travail et conversations ($(du -shc "${dossiers[@]}" | tail -1 | cut -f1)), travail non poussé compris."
+    else note "Hibou · Code : rien."; fi
+    [[ -z "$id" ]] || note "Supervision : son compte Grafana."
+    if [[ -z "$compte" ]]; then note "Forgejo : plus de compte."
+    elif [[ -n "$depots" ]]; then note "Forgejo : compte gardé, bloqué, tant qu’il porte des dépôts personnels : ${depots//$'\n'/, }. Transfère-les ou supprime-les dans Forgejo, puis relance."
+    else note "Forgejo : son compte et son dépôt poste-opencode. Ses commentaires restent, sans son nom."; fi
+    return 0
+  fi
+  # Accès coupés par la commande commune (jetons, autorisations, chat, supervision), pour une session restée ouverte.
+  [[ ! -x /usr/local/lib/hibou/hibou-acces ]] || /usr/local/lib/hibou/hibou-acces couper "$nom" >/dev/null || erreur "Accès de $nom non coupés : rien n’est effacé."
+  # Le compte Forgejo en dernier : il donne l’adresse, donc une commande interrompue se relance.
+  if (( ${#dossiers[@]} )); then rm -rf -- "${dossiers[@]}"; fait "Hibou · Code : espace de travail et conversations effacés."; fi
+  if [[ -n "$mail" ]] && composant chat; then
+    s=$(chat_donnees effacer "$mail") || erreur "Chat : effacement incomplet." "Relance la même commande : elle reprend où elle s’est arrêtée."
+    sed -n 's/^NOTE //p' <<< "$s" | while read -r d; do note "$d"; done
+    fait "Chat : $(grep -q '^AUCUN' <<< "$s" && echo "aucun compte" || echo "compte et données effacés")."
+  fi
+  if [[ -n "$id" ]]; then
+    curl "${g[@]}" -f -K <(config_curl "$qui" "$MDP") -X DELETE "https://supervision.$DOMAINE/api/admin/users/$id" >/dev/null || erreur "Compte Grafana non effacé."
+    fait "Supervision : compte Grafana effacé."
+  fi
+  for d in /srv/hibou/etat/membres.txt /srv/hibou/etat/sortis.txt; do [[ ! -f "$d" ]] || sed -i "/^${nom//./\\.}\$/Id" "$d"; done
+  if [[ -z "$compte" ]]; then echo "FORGEJO=efface"
+  elif [[ -n "$depots" ]]; then note "Forgejo : compte gardé, bloqué : il porte ${depots//$'\n'/, }."
+  else
+    ! api GET "/repos/$nom/poste-opencode" >/dev/null 2>&1 || api DELETE "/repos/$nom/poste-opencode" >/dev/null || erreur "Dépôt $nom/poste-opencode non effacé."
+    # Sans purge : ce que la personne a écrit chez les autres (tickets, relectures) reste lisible.
+    if api DELETE "/admin/users/$nom" >/dev/null; then fait "Forgejo : compte effacé."; echo "FORGEJO=efface"
+    else note "Forgejo garde le compte, bloqué : il porte encore des paquets ou une organisation. Traite-les dans Forgejo, puis relance."; fi
+  fi
+}
+
+conservation() {  # [bundle] [<mois> | jamais] : conversations du chat sans activité ; appliqué par « hibou mettre-a-jour forge »
+  exiger_root
+  local b="$BUNDLE" n r
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  case "${1:-}" in
+    "") if [[ -n "${HIBOU_CONSERVATION_MOIS:-}" ]]; then dire "Conversations du chat effacées après $HIBOU_CONSERVATION_MOIS mois sans activité."
+        else dire "Conversations du chat gardées sans limite : chaque personne supprime les siennes."; fi
+        note "Changer : hibou conservation <mois> | jamais"; return 0 ;;
+    jamais) HIBOU_CONSERVATION_MOIS="" ;;
+    *) [[ "$1" =~ ^[1-9][0-9]{0,2}$ ]] || erreur "Durée refusée : $1." "Un nombre de mois (hibou conservation 12) ou « jamais »."
+       [[ -t 0 ]] || erreur "Cette durée efface des conversations : elle se confirme au clavier."
+       n=$(maintenance_distante "sudo docker exec -i hibou-forge-open-webui-1 python3 -W ignore - conserver $1 --compter" < "$b/amorces/open-webui/effacer.py" | sed -n 's/^CONCERNE //p') || n=""
+       [[ "$n" =~ ^[0-9]+\ [0-9]+$ ]] || erreur "Le chat ne répond pas : durée inchangée." "Regarde « hibou diagnostic »."
+       dire "Conversations sans activité depuis $1 mois : ${n% *}, de ${n#* } personne(s), épinglées et archivées comprises."
+       note "Elles seraient effacées la nuit qui suit la mise à jour de forge, avec leurs fichiers joints, puis chaque nuit. C’est définitif : préviens l’équipe avant."
+       read -rp "  Tape « effacer » pour confirmer : " r || r=""
+       [[ "$r" == effacer ]] || { note "Durée inchangée."; return 0; }
+       HIBOU_CONSERVATION_MOIS="$1" ;;
+  esac
+  verrou_bundle "$b"
+  # L’ancienne durée ne doit plus rien effacer, même avant la prochaine mise à jour.
+  maintenance_distante "sudo systemctl disable --now hibou-conservation.timer 2>/dev/null || ! systemctl is-active --quiet hibou-conservation.timer" < /dev/null \
+    || erreur "Forge injoignable : durée inchangée."
+  ecrire_config "$b"; maj_empreintes "$b" config.env
+  if [[ -n "$HIBOU_CONSERVATION_MOIS" ]]; then fait "Durée de conservation : $HIBOU_CONSERVATION_MOIS mois. Applique-la : hibou mettre-a-jour forge"
+  else fait "Plus aucune conversation n’est effacée d’office."; fi
+}
+
+conservation_installer() {  # bundle
+  local m="${HIBOU_CONSERVATION_MOIS:-}"
+  [[ -z "$m" || "$m" =~ ^[1-9][0-9]{0,2}$ ]] || { note "HIBOU_CONSERVATION_MOIS refusé ($m) : un nombre de mois. Aucune conversation n’est effacée."; m=""; }
+  if [[ -z "$m" ]] || ! composant chat; then
+    systemctl disable --now hibou-conservation.timer >/dev/null 2>&1 || true
+    return 0
+  fi
+  install -D -m 644 "$1/amorces/open-webui/effacer.py" /usr/local/lib/hibou/effacer.py
+  ecrire_script /usr/local/bin/hibou-conservation <<SH
+#!/bin/bash
+# Hibou : conversations du chat sans activité depuis $m mois (hibou conservation).
+set -euo pipefail
+docker exec -i hibou-forge-open-webui-1 python3 -W ignore - conserver $m < /usr/local/lib/hibou/effacer.py && exit 0
+docker exec hibou-forge-ntfy-1 ntfy publish --quiet --title "Hibou · conservation" http://localhost/hibou \\
+  "Les conversations de plus de $m mois n’ont pas été effacées cette nuit. Sur forge : journalctl -u hibou-conservation" || true
+exit 1
+SH
+  cat > /etc/systemd/system/hibou-conservation.service <<'U'
+[Unit]
+Description=Hibou : durée de conservation des conversations du chat
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-conservation
+U
+  cat > /etc/systemd/system/hibou-conservation.timer <<'U'
+[Unit]
+Description=Hibou : durée de conservation, chaque nuit
+[Timer]
+OnCalendar=*-*-* 03:30
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-conservation.timer >/dev/null 2>&1
+  fait "Conservation : conversations du chat effacées après $m mois sans activité, chaque nuit à 3 h 30."
 }
 
 # 0.16.0 (#43) : copie de référence du bundle sur un stockage partagé du cluster, prise d’office par tous les nœuds.
@@ -14487,17 +14854,17 @@ NFT
 fi
 caddy=$(ipde hibou-forge-caddy-1); owui=$(ipde hibou-forge-open-webui-1)
 graf=$(ipde hibou-forge-grafana-1); prom=$(ipde hibou-forge-prometheus-1)
-ntfy=$(ipde hibou-forge-ntfy-1); am=$(ipde hibou-forge-alertmanager-1); rel=$(ipde hibou-forge-relecteur-1)
+ntfy=$(ipde hibou-forge-ntfy-1); am=$(ipde hibou-forge-alertmanager-1); rel=$(ipde hibou-forge-relecteur-1); rech=$(ipde hibou-recherche)
 reseau=$(docker network inspect hibou-forge_default -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' 2>/dev/null || true)
 [[ -n "${HIBOU_CLOISON_ESSAI:-}" ]] && nft() { cat > "$HIBOU_CLOISON_ESSAI"; }   # autotest : règles écrites dans un fichier
 sous=${reseau% *}; passerelle=${reseau#* }
 [[ $caddy =~ ^[0-9.]+$ && $passerelle =~ ^[0-9.]+$ && $sous =~ ^[0-9./]+$ ]] || exit 0   # Docker pas encore prêt : au prochain passage
 oc="$caddy, $passerelle"; if [[ $owui =~ ^[0-9.]+$ ]]; then oc="$oc, $owui"; fi
 sup="$caddy, $passerelle"; for v in "$graf" "$prom"; do if [[ $v =~ ^[0-9.]+$ ]]; then sup="$sup, $v"; fi; done
-# ntfy (sans compte) : publié par Alertmanager et le relecteur, lu par les téléphones à travers Caddy ; rien d'autre.
+# ntfy (sans compte) : publié par Alertmanager, le relecteur et hibou-recherche (tâches planifiées, avec une clé), lu par les téléphones à travers Caddy ; rien d'autre.
 notif=""
 if [[ $ntfy =~ ^[0-9.]+$ ]]; then
-  pub="$caddy, $passerelle"; for v in "$am" "$rel"; do if [[ $v =~ ^[0-9.]+$ ]]; then pub="$pub, $v"; fi; done
+  pub="$caddy, $passerelle"; for v in "$am" "$rel" "$rech"; do if [[ $v =~ ^[0-9.]+$ ]]; then pub="$pub, $v"; fi; done
   notif="ip daddr $ntfy tcp dport 80 ip saddr { $pub } accept
     ip daddr $ntfy tcp dport 80 drop"
 fi
@@ -15388,12 +15755,13 @@ aide() {
     hibou renouveler-secrets [dossier]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
     hibou diagnostic [dossier]           Sur l’hôte Proxmox : contrôle tout, rapport sans secret dans /root.
     hibou en-ligne [dossier]             Hôte Proxmox connecté : prépare le bundle dans une VM temporaire et installe, sans disque.
-    hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, retirer ; appliqué à forge, doc, dev.
+    hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, retirer, effacer ; appliqué à forge, doc, dev.
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
     hibou restaurer [forge] [dossier]    Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
     hibou haute-disponibilite [dossier] [retirer]  Forge redémarre sur un autre nœud du cluster si le sien tombe.
     hibou partage exporter|publier <bundle>        Cet hôte partage le bundle en NFS (lecture seule) ; publier : nouvelle version, bascule.
     hibou partager-bundle <dossier> | retirer      Copie de référence du bundle sur un stockage partagé, prise par tous les nœuds.
+    hibou conservation [dossier] [<mois> | jamais]  Conversations du chat effacées après tant de mois sans activité (sans limite par défaut).
     hibou disque-paquets [dossier] <stockage> [Go] Paquets et copies de forge sur un second disque (HDD), appliqué par mettre-a-jour forge.
     hibou essai-restauration [dossier]   Restaure la dernière sauvegarde de forge dans une VM isolée, la contrôle, la détruit.
     hibou hors-cluster [dossier] [retirer]  Sauvegarde chiffrée de forge (Forgejo, chat, configuration) vers un PBS hors cluster.
@@ -15457,6 +15825,7 @@ case "${1:-menu}" in
   annuaire)    shift; annuaire "$@" ;;
   essai)       shift; essai "$@" ;;
   essai-forge) shift; essai_forge "$@" ;;
+  effacer-forge) shift; effacer_forge "$@" ;;
   postes-depots) shift; postes_depots ;;
   bench)       shift; bench "$@" ;;
   bench-forge) shift; bench_forge "$@" ;;
@@ -15468,6 +15837,7 @@ case "${1:-menu}" in
   haute-disponibilite) shift; haute_disponibilite "$@" ;;
   partager-bundle) shift; partager_bundle "$@" ;;
   disque-paquets) shift; disque_paquets "$@" ;;
+  conservation) shift; conservation "$@" ;;
   essai-restauration) shift; essai_restauration "$@" ;;
   nuit) shift; nuit "$@" ;;
   admin-web) shift; admin_web "$@" ;;

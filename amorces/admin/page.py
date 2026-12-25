@@ -6,12 +6,27 @@ et déposée dans la file. L'hôte Proxmox vient la chercher (connexion sortante
 signature avec la clé publique qu'il a retenue, revérifie la demande, l'exécute et rend son compte rendu, affiché ici.
 Ligne de commande (root, appelée par l'hôte en SSH) : page.py prendre | page.py rendre <id> <statut> (compte rendu sur stdin).
 """
-import html, http.server, json, os, re, subprocess, sys, time, urllib.parse, uuid
+import hmac, html, http.server, json, os, re, subprocess, sys, time, urllib.parse, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import actions  # noqa: E402
 
 D = os.environ.get("HIBOU_ADMIN_DOSSIER", "/srv/hibou/admin")
+AMONT = os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")
+
+
+def amont_ok(valeur, fichier=None):
+    """Vrai si la demande vient de Caddy : en-tête X-Hibou-Amont égal au secret du site (temps constant). Sans secret : refus."""
+    try:
+        secret = open(fichier or AMONT).read().strip()
+    except OSError:
+        return False
+    return len(secret) >= 32 and hmac.compare_digest((valeur or "").encode(), secret.encode())
+
+
+def administrateur(groupes):
+    """Groupes transmis par oauth2-proxy (via Caddy) : hibou:owners exigé, en plus du filtrage de Caddy."""
+    return "hibou:owners" in {g.strip() for g in (groupes or "").split(",")}
 AUDIT = "/srv/hibou/audit/entree.jsonl"
 
 
@@ -521,10 +536,20 @@ assert usage_7j([({"serveur": "dev", "modele": "fim"}, 3.4), ({"serveur": "dev",
 assert "&lt;b&gt;" in page("<b>") and "@QUI@" not in page("x"), "nom affiché tel quel"
 assert not re.search(r"https?://|#[0-9A-Fa-f]{6}\b", PAGE), "ni ressource extérieure, ni couleur en dur"
 assert all(f'"{a}"' in PAGE[PAGE.index("const V="):] for a in ACTIONS_PAGE), "chaque action a son bouton dans page.html"
+import tempfile as _t
+with _t.NamedTemporaryFile("w", delete=False) as _f:
+    _f.write("s" * 40)
+assert amont_ok("s" * 40, _f.name) and not amont_ok("s" * 39, _f.name) and not amont_ok("", _f.name) and not amont_ok(None, _f.name)
+assert not amont_ok("s" * 40, _f.name + ".absent"), "sans secret configuré : refus"
+os.unlink(_f.name)
+assert administrateur("hibou:dev, hibou:owners") and not administrateur("hibou:dev") and not administrateur(None) and not administrateur("hibou:owners2")
 
 
 class R(http.server.BaseHTTPRequestHandler):
     def qui(self):
+        # Demande acceptée seulement si elle vient de Caddy et d'un administrateur.
+        if not amont_ok(self.headers.get("X-Hibou-Amont")) or not administrateur(self.headers.get("X-Auth-Request-Groups")):
+            return ""
         return self.headers.get("X-Auth-Request-Preferred-Username") or self.headers.get("X-Auth-Request-User") or ""
 
     def envoyer(self, code, corps, type_="application/json"):

@@ -871,9 +871,9 @@ De la 0.9.0 à aujourd’hui, dans l’ordre des versions : les plus récentes s
 - Test : même commande relancée (n° 25) : « Redémarrage de la VM sur le pilote NVIDIA », trois cartes en 620.70.10, rôle terminé ; essai 18 OK, diagnostic 25 OK. **Prouvé.**
 
 ## Restauration de forge essayée (2026-12-04)
-- Sauvegarde du 2026-12-03 21:52 (21,8 Go) restaurée en VM 211 (`qmrestore … --unique 1`, réseau débranché `link_down=1`, 8 Go) : **10 min 49 s**.
+- Sauvegarde du 2026-12-03 21:52 (21,8 Go) restaurée en une VM à part (`qmrestore … --unique 1`, réseau débranché `link_down=1`, 8 Go) : **10 min 49 s**.
 - Premier démarrage : un redémarrage automatique (cloud-init, nouvelle adresse MAC), puis stable ~4 min après. 14/14 conteneurs, Forgejo « pass », Open WebUI sain,
-  6 dépôts, `git fsck` de hibou-docs propre, historique arrêté à la veille de la sauvegarde (attendu). VM 211 supprimée. **Restauration prouvée.**
+  6 dépôts, `git fsck` de hibou-docs propre, historique arrêté à la veille de la sauvegarde (attendu). une VM à part supprimée. **Restauration prouvée.**
 - Procédure : l'agent invité sature pendant le démarrage des conteneurs (2 cœurs) ; contrôles lancés en asynchrone (`qm guest exec --synchronous 0`, puis `exec-status`).
 
 ## B87 — doc et dev sur le même hôte : chacune demandait toute la mémoire
@@ -2643,6 +2643,83 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : à venir (essai réel au banc).
 
+### N184 — Comptes : retrait ou nouvelle clé appliqué en partie à une autre personne
+
+- Constat (essai réel) : « hibou comptes retirer » d'une personne ; la fin de la commande vise la dernière personne de la liste affichée, pas celle qui est retirée.
+- Cause : l'affichage de la liste réutilisait la variable qui portait le nom de la personne visée.
+- Correction : variables locales à l'affichage ; l'autotest rejoue « retirer » et « nouvelle-cle » sur trois comptes fictifs, commandes simulées, et vérifie que seule la personne visée est touchée (il échoue bien sur l'ancien code).
+- Preuve : retrait refait au banc : la personne retirée perd tous ses accès, une personne témoin garde son équipe, son jeton, son rôle dans le chat et sa connexion, relevés avant et après.
+
+### N183 — Poste : /remote copier muet quand Hibou est injoignable
+
+- Constat (essai réel, Windows 11, forge bloquée depuis le poste) : « /remote copier » dans OpenCode n'affiche rien ; seul « getaddrinfo ENOTFOUND » apparaît en bas.
+- Cause : OpenCode n'insère pas la sortie d'une commande qui finit en échec, et sans forge le modèle ne peut pas répondre non plus.
+- Correction : en cas d'échec, l'explication sort sur la sortie standard avec le code 0 (Windows et Linux) ; contrôle dans l'autotest.
+- Preuve : même poste, forge toujours bloquée : « Hibou injoignable ou envoi refusé (… accueil.<domaine>) : conversation non copiée, elle reste sur ce poste. »
+
+### N182 — Poste : /remote copier hors de hibou-code copie une session vide
+
+- Constat (essai réel, Windows 11) : dans un OpenCode lancé seul, « /remote copier » copie « New session - <date> », vide, au lieu de la dernière conversation.
+- Cause : la commande ouvre elle-même une session neuve, qui arrive en tête de la liste des sessions.
+- Correction : les sessions neuves sans titre (« New session - <date> ») sont sautées ; contrôle dans l'autotest.
+- Preuve : même poste : la dernière conversation, titrée, est copiée et reprise sur code.<domaine>.
+
+### N181 — Poste Windows : guillemets et accents illisibles dans les réponses de /remote
+
+- Constat (essai réel, Windows 11) : la réponse de /remote copier montre « ◆ » à la place des guillemets « ».
+- Cause : PowerShell 5.1 écrit dans la page de code de la console, OpenCode lit de l'UTF-8.
+- Correction : sortie de hibou-remote en UTF-8 ; contrôle dans l'autotest.
+- Preuve : même poste : « titre « (poste) … » » lisible.
+
+### N180 — Poste Windows : réinstallation refusée quand OpenCode est ouvert
+
+- Constat (essai réel, Windows 11) : relancer l’installateur pendant qu’OpenCode tourne dans un autre terminal s’arrête sur « Le processus ne peut pas accéder au fichier opencode.exe ».
+- Cause : Windows refuse d’écraser un programme en cours d’exécution.
+- Correction : l’ancien opencode.exe est renommé (Windows l’accepte même ouvert) puis effacé à l’installation suivante ; contrôle dans l’autotest.
+- Preuve : même poste, OpenCode ouvert dans l’autre onglet : « OpenCode installé », sans erreur.
+
+### N179 — Poste : la réinstallation redemande les identifiants de la forge
+
+- Constat (essai réel, Windows 11) : relancer l’installateur sur un poste déjà installé redemande l’identifiant et le mot de passe de la forge.
+- Cause : l’installateur ne gardait rien de la première installation.
+- Correction : après la première installation, un jeton de la forge en lecture seule est enregistré sur le poste (chiffré pour le compte Windows, fichier 600 sous Linux) ; à la réinstallation, il sert d’abord, et les identifiants ne sont demandés que s’il est refusé ; contrôle dans l’autotest.
+- Preuve : Windows 11, compte « Élodie Essai » : première installation avec identifiants, puis réinstallation : « Compte de la forge déjà enregistré », aucune question. Un premier essai a montré que la fin de ligne du fichier enregistré faisait refuser le jeton : corrigé avant la preuve.
+
+### N178 — Poste Windows : /remote refusé quand le dossier de la personne contient un espace
+
+- Constat (essai réel, Windows 11, compte « Élodie Essai ») : installation et hibou-code passent ; /remote répond « Hibou injoignable en SSH (No ED25519 host key is known…) » alors que la clé d’hôte est bien enregistrée.
+- Cause : ssh coupe la valeur de l’option UserKnownHostsFile à l’espace ; le chemin « C:\Users\Élodie Essai\… » devenait « Essai\… », fichier introuvable.
+- Correction : le tunnel lance ssh depuis le dossier du poste, avec des chemins relatifs pour la clé et les clés d’hôte ; contrôle dans l’autotest.
+- Preuve : même poste, même compte : « Pilotage ouvert », poste inscrit sur la forge.
+
+### N177 — Première connexion au chat refusée après l’écran « Autoriser »
+
+- Constat (essai réel) : la première connexion d’une personne au chat, après l’écran « Autoriser l’application » de Forgejo, finit sur « Sign-in with your identity provider failed » ; le deuxième essai passe.
+- Cause : sur l’écran d’accord, Forgejo garde dans la session le code_challenge de la demande précédente (la connexion unique des sites, en PKCE) et l’applique au chat, qui n’en envoyait pas : l’échange du code est refusé. Reproduit sur un Forgejo nu, en 17.0.2 comme en 17.0.5.
+- Correction : le chat utilise aussi PKCE (S256) ; hibou essai fait la première connexion au chat après celle des sites, dans la même session.
+- Preuve : compte neuf, accords donnés à la suite pour la documentation, Grafana puis le chat : trois échanges acceptés, chat ouvert du premier coup.
+
+### N176 — Personne ajoutée ou revenue sortie de ses équipes par l’annuaire
+
+- Constat (essai réel) : « hibou comptes ajouter » d’une personne hors annuaire ; quelques minutes plus tard, la synchronisation de l’annuaire la sort des équipes doc et dev, et la connexion unique lui répond « Accès réservé ».
+- Cause : la liste des comptes du bundle (jamais sortis par l’annuaire) n’était écrite sur forge qu’après l’ajout aux équipes ; une synchronisation passée entre les deux ne la connaissait pas.
+- Correction : liste écrite avant l’ajout aux équipes ; contrôle de l’ordre dans l’autotest.
+- Preuve : une personne hors annuaire rendue au banc par « hibou comptes ajouter » est toujours dans ses équipes doc et dev 30 minutes plus tard, plusieurs synchronisations passées.
+
+### N175 — Forgejo 17.0.5 : corrige CVE-2026-159194
+
+- Constat : l’étiquette « 17 » installait Forgejo 17.0.2. Faille publique CVE-2026-159194 (une demande de fusion peut lancer un workflow avec les secrets du dépôt), corrigée en 17.0.5. Les 17.0.3 et 17.0.4 corrigent aussi d’autres défauts publiés.
+- Cause : image désignée par sa seule version majeure.
+- Correction : image figée sur codeberg.org/forgejo/forgejo:17.0.5 ; la veille compare désormais la version complète. Hibou n’utilise ni clés SSH DSA (ed25519 seulement), ni renommage de branche protégée, ni jetons limités à un dépôt.
+- Preuve : contrôle des images vert ; forge d’essai en 17.0.5, essai complet à venir.
+
+### N174 — Forge : listes de plus de 50 lignes coupées
+
+- Constat (essai réel, Forgejo 17) : une lecture par l’API avec limit=500 rend 50 lignes au plus (55 tickets d’essai, 50 rendus).
+- Cause : Forgejo plafonne chaque réponse à 50 éléments par défaut ([api] MAX_RESPONSE_ITEMS), quelle que soit la valeur de limit.
+- Correction : service forgejo avec DEFAULT_PAGING_NUM et MAX_RESPONSE_ITEMS à 500 ; les scripts de Hibou lisent des listes jusqu’à 500.
+- Preuve : même lecture après la correction : 55 lignes, avec ou sans limit.
+
 ### N173 — Poste Windows : terminal fermé d’un coup, poste toujours pilotable
 
 - Constat (essai réel, Windows 11) : après /remote, fermer la fenêtre du terminal par la croix laisse le poste dans « mes postes » ; le serveur OpenCode et le tunnel continuent de tourner, cachés.
@@ -2687,7 +2764,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 
 - Constat : à l’installation du poste, Windows demande de confirmer un certificat « Caddy Local Authority » avec son empreinte SHA-1, alors que l’installateur et la page d’accueil n’affichent que la SHA-256 : rien à comparer.
 - Correction : l’installateur et la page d’accueil affichent aussi le nom et l’empreinte SHA-1 montrés par Windows, avec la consigne ; la vérification SHA-256 automatique reste.
-- Preuve : à venir (essai réel sous Windows 11).
+- Preuve : essai réel sous Windows 11 (compte avec espace et accent) : l'empreinte SHA-1 affichée par l'installateur est celle que montre la fenêtre de Windows ; capture prise.
 
 ### N165 — Essai « Attente annoncée » en échec alors que la file fonctionne
 

@@ -71,7 +71,7 @@ TRIVY="0.77.0"                     # 0.17.0 : failles et mauvaises configuration
 declare -A IMAGES=(
   [llama-swap]="ghcr.io/mostlygeek/llama-swap:v282-cuda-b13235"   # llama-swap v282, llama.cpp b13235
   [open-webui]="ghcr.io/open-webui/open-webui:v0.13.5"
-  [forgejo]="codeberg.org/forgejo/forgejo:17"
+  [forgejo]="codeberg.org/forgejo/forgejo:17.0.5"
   [caddy]="docker.io/library/caddy:2"
   [oauth2-proxy]="quay.io/oauth2-proxy/oauth2-proxy:v7.15.6"
   [forgejo-runner]="code.forgejo.org/forgejo/runner:13"
@@ -6014,6 +6014,9 @@ services:
       # Pas de création par push : un dépôt né ainsi n’a ni main ni protection. L’agent passe par forgejo-nouveau-depot.
       FORGEJO__repository__ENABLE_PUSH_CREATE_ORG: "false"
       FORGEJO__repository__DEFAULT_BRANCH: main
+      # Les scripts de Hibou lisent des listes jusqu’à 500 (Forgejo en rend 50 au plus par défaut, même avec limit=500).
+      FORGEJO__api__DEFAULT_PAGING_NUM: "500"
+      FORGEJO__api__MAX_RESPONSE_ITEMS: "500"
       FORGEJO__webhook__ALLOWED_HOST_LIST: relecteur   # seul hôte interne joignable par les webhooks
       FORGEJO__DEFAULT__APP_NAME: "Hibou · Forge"
       FORGEJO__ui__THEMES: hibou-nuit,hibou-brume,hibou-auto,forgejo-dark,forgejo-light
@@ -8186,6 +8189,10 @@ jeton_neuf() {  # compte usage scopes_json → jeton
 # comptes retirés bloqués et sortis des équipes. Leurs dépôts et espaces de travail restent.
 comptes_forgejo() {
   local u nom mail mdp eq k equipe id
+  # Liste écrite avant d’ajouter les personnes aux équipes : sinon la synchronisation de l’annuaire (toutes les 5 minutes),
+  # si elle passe entre-temps, sort des équipes une personne tout juste ajoutée ou revenue (N176).
+  install -d -m 755 /srv/hibou
+  { for u in "${HIBOU_UTILISATEURS[@]}"; do echo "${u%%|*}"; done; echo "$ADMIN"; } > /srv/hibou/utilisateurs-bundle.txt
   for u in "${HIBOU_UTILISATEURS[@]}"; do
     IFS='|' read -r nom mail mdp eq k <<< "$u"
     if api GET "/users/$nom" >/dev/null 2>&1; then
@@ -8299,17 +8306,38 @@ Write-Host "Windows va demander de l'installer. Il l'appelle << $($x509.GetNameI
 Write-Host "Si c'est bien celle-ci, reponds Oui. Sinon, Non : rien ne sera installe."
 Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
 # 2. Ton depot prive poste-opencode, avec ton compte de la forge (saisie masquee, jamais dans l'historique)
+$zip = Join-Path $t 'poste.zip'
+$etat = Join-Path $HOME '.config\opencode\hibou-poste'; $fj = Join-Path $etat 'forge.jeton'; $fn = Join-Path $etat 'forge.nom'
+$archive = { param($n, $a) Invoke-WebRequest -UseBasicParsing -Uri "https://forge.@DOMAINE@/api/v1/repos/$n/poste-opencode/archive/main.zip" -Headers @{ Authorization = $a } -OutFile $zip }
+$deja = $false
+# N179 : a la reinstallation, le jeton de lecture enregistre (chiffre pour ce compte Windows) evite de redemander les identifiants.
+if ((Test-Path $fj) -and (Test-Path $fn)) {
+  try {
+    $nom = (Get-Content $fn -Raw).Trim()
+    $js = (Get-Content $fj -Raw).Trim() | ConvertTo-SecureString
+    & $archive $nom ('token ' + [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($js)))
+    $deja = $true; Write-Host "Compte de la forge deja enregistre : $nom"
+  } catch { Write-Host "Acces enregistre refuse : identifiants demandes." }
+}
+if (-not $deja) {
 $nom = Read-Host 'Identifiant de la forge'
 $mdp = Read-Host 'Mot de passe (ou jeton) de la forge' -AsSecureString
 $clair = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($mdp))
 $auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${nom}:$clair")); $clair = $null
-$zip = Join-Path $t 'poste.zip'
-try { Invoke-WebRequest -UseBasicParsing -Uri "https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.zip" -Headers @{ Authorization = $auth } -OutFile $zip }
+try { & $archive $nom $auth }
 catch {
   # N166 : le depot est cree dans les 5 minutes qui suivent l'ajout a l'equipe dev.
   if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) { throw "Ton depot poste-opencode n'est pas encore pret : il est cree au plus 5 minutes apres ton ajout a l'equipe dev. Reessaie dans quelques minutes ; si rien ne change, demande a l'administrateur de verifier que ton compte est dans l'equipe dev." }
   throw "Depot poste-opencode inaccessible avec ce compte (identifiant ou mot de passe ?) : $($_.Exception.Message)" }
+# Jeton en lecture seule pour les prochaines installations ; s'il n'est pas cree, rien ne change.
+try {
+  $corps = @{ name = "hibou-poste-$env:COMPUTERNAME-" + [guid]::NewGuid().ToString('N').Substring(0, 8); scopes = @('read:repository') } | ConvertTo-Json
+  $r = Invoke-RestMethod -Method Post -Uri "https://forge.@DOMAINE@/api/v1/users/$nom/tokens" -Headers @{ Authorization = $auth } -ContentType 'application/json' -Body $corps
+  New-Item -ItemType Directory -Force $etat | Out-Null
+  ConvertTo-SecureString $r.sha1 -AsPlainText -Force | ConvertFrom-SecureString | Set-Content $fj; Set-Content $fn $nom
+} catch { }
 $auth = $null
+}
 Expand-Archive $zip $t -Force
 $ici = Join-Path $t 'poste-opencode'
 # 3. Quoi installer
@@ -8343,6 +8371,16 @@ echo "Certificat de Hibou, empreinte SHA-256 : $emp (la même que sur la page d�
 command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || {
   echo "Ni curl ni wget : la suite passe par HTTPS avec ton mot de passe, impossible en bash pur."
   echo "Installe curl ou wget depuis ton miroir de paquets, ou prends le ZIP de ton dépôt poste-opencode (clé USB)."; exit 1; }
+etat="$HOME/.config/opencode/hibou-poste"; ok=1
+# N179 : à la réinstallation, le jeton de lecture enregistré (fichier 600) évite de redemander les identifiants.
+if [ -s "$etat/forge.jeton" ] && command -v curl >/dev/null 2>&1; then
+  IFS=: read -r nom jt < "$etat/forge.jeton"; umask 077
+  printf 'header = "Authorization: token %s"\n' "$jt" > "$t/auth"; jt=
+  curl -fsS -K "$t/auth" --cacert "$t/hibou-ca.crt" -o "$t/poste.tar.gz" "https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.tar.gz" && ok=0
+  rm -f "$t/auth"; umask 022
+  if [ "$ok" = 0 ]; then echo "Compte de la forge déjà enregistré : $nom"; else echo "Accès enregistré refusé : identifiants demandés."; fi
+fi
+if [ "$ok" != 0 ]; then
 read -rp 'Identifiant de la forge : ' nom < /dev/tty
 read -rsp 'Mot de passe (ou jeton) de la forge : ' mdp < /dev/tty; echo > /dev/tty
 u="https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.tar.gz"
@@ -8354,7 +8392,14 @@ else
   printf 'user=%s\npassword=%s\nauth_no_challenge=on\n' "$nom" "$mdp" > "$t/auth"; ok=0
   WGETRC="$t/auth" wget -q --ca-certificate="$t/hibou-ca.crt" -O "$t/poste.tar.gz" "$u" || ok=1
 fi
+if [ "$ok" = 0 ] && command -v curl >/dev/null 2>&1; then   # jeton en lecture seule pour les prochaines installations
+  j=$(curl -fsS -K "$t/auth" --cacert "$t/hibou-ca.crt" -H 'Content-Type: application/json' \
+    -d "{\"name\":\"hibou-poste-$(hostname)-$RANDOM$RANDOM\",\"scopes\":[\"read:repository\"]}" \
+    "https://forge.@DOMAINE@/api/v1/users/$nom/tokens" 2>/dev/null | sed -n 's/.*"sha1":"\([0-9a-f]*\)".*/\1/p') || j=
+  [ -n "$j" ] && mkdir -p "$etat" && printf '%s:%s\n' "$nom" "$j" > "$etat/forge.jeton"; j=
+fi
 mdp=; rm -f "$t/auth"; umask 022
+fi
 [ "$ok" = 0 ] || { echo "Dépôt poste-opencode inaccessible avec ce compte. Identifiant ou mot de passe faux, ou dépôt pas encore prêt : il est créé au plus 5 minutes après ton ajout à l’équipe dev."; exit 1; }
 if command -v tar >/dev/null 2>&1; then tar xzf "$t/poste.tar.gz" -C "$t"
 elif command -v python3 >/dev/null 2>&1; then python3 -W ignore -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$t/poste.tar.gz" "$t"
@@ -9115,6 +9160,11 @@ Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Expand-Archive $zip $tmp
 $bin = Join-Path $env:LOCALAPPDATA 'Programs\opencode'
 New-Item -ItemType Directory -Force $bin | Out-Null
+# N180 : OpenCode peut tourner pendant la réinstallation ; Windows refuse d'écraser un programme ouvert mais accepte de le
+# renommer : l'ancien est mis de côté (effacé à la prochaine installation), le nouveau prend sa place.
+Get-ChildItem $bin -Filter 'opencode.exe.ancien-*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+$exe = Join-Path $bin 'opencode.exe'
+if (Test-Path $exe) { try { Remove-Item $exe -Force -ErrorAction Stop } catch { Rename-Item $exe ('opencode.exe.ancien-' + [guid]::NewGuid().ToString('N').Substring(0, 8)) } }
 Copy-Item (Join-Path $tmp 'opencode.exe') $bin -Force
 $cache = Join-Path $env:USERPROFILE '.cache\opencode'
 New-Item -ItemType Directory -Force $cache | Out-Null
@@ -9457,12 +9507,16 @@ pidf="$d/tunnel-$lport.pid"
 actif() { [ -n "$lport" ] && [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; }
 
 copier() {
-  id=$(opencode session list 2>/dev/null | sed -n 's/^\(ses_[A-Za-z0-9]*\).*/\1/p' | head -n 1)
+  # N182 : hors de hibou-code, /remote copier ouvre lui-même une session neuve (« New session - <date> ») : elle est sautée.
+  id=$(opencode session list 2>/dev/null | grep -vE '^ses_[A-Za-z0-9]+ +New session - [0-9]{4}-' | sed -n 's/^\(ses_[A-Za-z0-9]*\).*/\1/p' | head -n 1)
   [ -n "$id" ] || { echo "Aucune conversation OpenCode dans ce dossier."; exit 1; }
   depot=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
   t=$(mktemp); opencode export "$id" > "$t" 2>/dev/null
+  # N183 : OpenCode n'affiche pas la sortie d'une commande en échec, et sans forge le modèle ne répond pas non plus :
+  # l'erreur sort sur la sortie standard, avec le code 0, pour rester lisible dans /remote.
   curl -sS --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" -H "X-Hibou-Depot: $depot" \
-    -H "Content-Type: application/json" --data-binary "@$t" "$accueil/remote"
+    -H "Content-Type: application/json" --data-binary "@$t" "$accueil/remote" 2>&1 \
+    || echo "Hibou injoignable : conversation non copiée, elle reste sur ce poste. Réessaie /remote copier quand le réseau de Hibou répond."
   rm -f "$t"
 }
 
@@ -9525,6 +9579,8 @@ SH
 # 0.24.0 (N137) : commandes externes en mode Continue (PowerShell 5 + Stop : la moindre ligne sur stderr, comme git hors
 # depot, arretait le script sans rien envoyer) ; certificat de Hibou accepte meme hors du magasin ; erreur du serveur affichee.
 $ErrorActionPreference = 'Continue'
+# N181 : OpenCode lit la sortie en UTF-8 ; sans cela, les « » et accents des reponses du serveur arrivent illisibles.
+try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
 $conf = Join-Path $env:USERPROFILE '.config\opencode'
 $d = Join-Path $conf 'hibou-poste'; New-Item -ItemType Directory -Force $d | Out-Null
 $o = (Get-Content (Join-Path $conf 'opencode.json') -Raw | ConvertFrom-Json).provider.hibou.options
@@ -9552,7 +9608,8 @@ function Sante {
 function Inscrire { Envoyer '/remote/cle' (Join-Path $d 'cle.pub') @{ Authorization = "Bearer $($o.apiKey)" } }
 
 function Copier {
-  $id = (cmd /c "opencode session list 2>nul" | Select-String -Pattern '^(ses_[A-Za-z0-9]+)' | Select-Object -First 1).Matches.Groups[1].Value
+  # N182 : hors de hibou-code, /remote copier ouvre lui-meme une session neuve (New session - <date>) : elle est sautee.
+  $id = (cmd /c "opencode session list 2>nul" | Select-String -Pattern '^(ses_[A-Za-z0-9]+)' | Where-Object { $_.Line -notmatch '^ses_\S+ +New session - \d{4}-' } | Select-Object -First 1).Matches.Groups[1].Value
   if (-not $id) { Write-Host 'Aucune conversation OpenCode dans ce dossier.'; exit 1 }
   $racine = (cmd /c "git rev-parse --show-toplevel 2>nul"); if (-not $racine) { $racine = (Get-Location).Path }
   $t = [IO.Path]::GetTempFileName()
@@ -9560,7 +9617,9 @@ function Copier {
   if ((Get-Item $t).Length -eq 0) { Write-Host "Export de la conversation $id impossible."; exit 1 }
   $r = Envoyer '/remote' $t @{ Authorization = "Bearer $($o.apiKey)"; 'X-Hibou-Depot' = (Split-Path $racine -Leaf) }
   Remove-Item $t -Force -ErrorAction SilentlyContinue
-  if ($r.ok) { Write-Host $r.texte } else { Write-Host "Envoi refuse : $($r.texte)"; exit 1 }
+  # N183 : code 0 meme en echec : OpenCode n'affiche pas la sortie d'une commande en echec, et sans forge le modele ne
+  # repond pas non plus ; le message reste ainsi lisible dans /remote.
+  if ($r.ok) { Write-Host $r.texte } else { Write-Host "Hibou injoignable ou envoi refuse ($($r.texte)) : conversation non copiee, elle reste sur ce poste. Reessaie /remote copier quand le reseau de Hibou repond."; exit 0 }
 }
 
 function Tunnel {  # boucle de connexion (fenetre cachee) : reconnexion seule apres coupure ou veille
@@ -9576,10 +9635,12 @@ function Tunnel {  # boucle de connexion (fenetre cachee) : reconnexion seule ap
     for ($p = $a; $p -le $z; $p++) {
       # N173 : terminal de hibou-code ferme d'un coup (croix, fin de session) : son bloc finally ne tourne pas. Le tunnel
       # surveille hibou-code et arrete alors le tunnel et le serveur OpenCode du poste, au lieu de rester inscrit.
-      $sa = @('-n', '-T', '-i', "`"$(Join-Path $d 'cle')`"", '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', "`"UserKnownHostsFile=$(Join-Path $d 'known_hosts')`"",
+      # N178 : chemins relatifs (ssh lancé depuis $d) : ssh coupe la valeur de UserKnownHostsFile à l'espace, et le dossier
+      # de la personne peut en contenir un (« C:\Users\Prénom Nom »).
+      $sa = @('-n', '-T', '-i', 'cle', '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'UserKnownHostsFile=known_hosts',
         '-o', 'StrictHostKeyChecking=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-o', 'ConnectTimeout=15',
         '-R', "127.0.0.1:${p}:127.0.0.1:$lport", "hibou-poste@$hote", "`"inscrire $p $($env:OPENCODE_SERVER_PASSWORD) $nomp $b64`"")
-      $s = Start-Process ssh.exe -ArgumentList $sa -WindowStyle Hidden -PassThru -RedirectStandardError $err -RedirectStandardOutput "$err.out"
+      $s = Start-Process ssh.exe -ArgumentList $sa -WorkingDirectory $d -WindowStyle Hidden -PassThru -RedirectStandardError $err -RedirectStandardOutput "$err.out"
       while (-not $s.HasExited) {
         if ($env:HIBOU_CODE_PID -and -not (Get-Process -Id ([int]$env:HIBOU_CODE_PID) -ErrorAction SilentlyContinue)) {
           Stop-Process $s -Force -ErrorAction SilentlyContinue
@@ -11564,6 +11625,9 @@ OPENID_PROVIDER_URL=https://forge.$DOMAINE/.well-known/openid-configuration
 OAUTH_CLIENT_ID=${owui% *}
 OAUTH_CLIENT_SECRET=${owui#* }
 OAUTH_SCOPES=openid email profile groups
+# N177 : PKCE comme les autres applications. Sans lui, l’écran « Autoriser » de Forgejo reprend le code_challenge laissé dans
+# la session par la connexion unique des sites, et la première connexion au chat échoue.
+OAUTH_CODE_CHALLENGE_METHOD=S256
 ENABLE_OAUTH_ROLE_MANAGEMENT=true
 OAUTH_ROLES_CLAIM=groups
 OAUTH_ALLOWED_ROLES=hibou:doc,hibou:dev,hibou:owners
@@ -12459,8 +12523,19 @@ PY
     # N169 : la synchronisation ne retire que les instances qu’elle a créées (route précédente), jamais celle d’un compte du bundle.
     grep -q 'for nom in $(sed -n .*caddy-comptes/comptes.caddy' "$0" && ! grep -q '^for f in /srv/hibou/opencode/[*][.]json' "$0" \
       || erreur "Comptes : la synchronisation peut retirer l’instance d’un compte du bundle."
+    # N176 : liste du bundle écrite avant les équipes, sinon l’annuaire sort une personne tout juste ajoutée.
+    declare -f comptes_forgejo | awk '/utilisateurs-bundle.txt/ && !l {l=NR} /members\/\$nom/ && !m {m=NR} END {exit !(l && m && l < m)}' \
+      || erreur "Comptes : liste du bundle écrite après les équipes, l’annuaire peut sortir une personne ajoutée (N176)."
     (( $(grep -c "^\$ProgressPreference = 'SilentlyContinue'" "$0") >= 3 )) || erreur "Installateurs Windows : barre de progression lente de PowerShell 5.1 (N172)."
     grep -q 'une seule inscription par poste et par dossier' "$0" || erreur "Poste inscrit deux fois après une coupure du réseau (N172)."
+    grep -q "UserKnownHostsFile=known_hosts'," "$0" && grep -q 'ArgumentList $sa -WorkingDirectory $d' "$0" || erreur "Poste Windows : dossier avec espace, clé d’hôte introuvable pour /remote (N178)."
+    grep -q "fj = Join-Path \$etat 'forge.jeton'" "$0" && grep -q 'scopes\\":\[\\"read:repository' "$0" || erreur "Poste : la réinstallation redemande les identifiants de la forge (N179)."
+    grep -q "Rename-Item \$exe ('opencode.exe.ancien-'" "$0" || erreur "Poste Windows : réinstallation refusée quand OpenCode est ouvert (N180)."
+    grep -q 'N181 : OpenCode lit la sortie en UTF-8' "$0" || erreur "Poste Windows : réponses de /remote illisibles (accents, guillemets) (N181)."
+    (( $(grep -c 'New session - ' "$0") >= 2 )) || erreur "Poste : /remote copier hors de hibou-code copie la session vide qu’il vient d’ouvrir (N182)."
+    grep -q 'conversation non copiee, elle reste sur ce poste' "$0" && grep -q 'conversation non copiée, elle reste sur ce poste' "$0" || erreur "Poste : /remote copier muet quand Hibou est injoignable (N183)."
+    declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' || erreur "Comptes : après un retrait ou une nouvelle clé, la suite vise la dernière personne listée (N184)."
+    essai_comptes_cible || erreur "Comptes : « retirer » ou « nouvelle-cle » vise une autre personne que celle demandée (N184, essai avec trois comptes fictifs)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     [[ "$(type -t qm)" == function ]] && type qm | grep -q '9>&-' || erreur "Verrou du bundle : une VM démarrée par qm le garderait (N170)."
     grep -q 'x509.Thumbprint' "$0" && grep -q 'son empreinte SHA-1' "$0" || erreur "Certificat : empreinte SHA-1 de Windows absente."
@@ -13754,13 +13829,32 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
 
 # Comptes des personnes : liste, ajout, équipes, priorité, retrait. La liste vit dans secrets.chiffre ; elle est
 # appliquée à forge (comptes, équipes, instance OpenCode), doc et dev (clé personnelle et rang dans la file).
+est_hote_pve() { [[ -f /etc/pve/.version ]]; }
+cle_ssh_vm() { install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519; }
+# N184 : contrôle de comportement de « comptes retirer » et « nouvelle-cle » : trois comptes fictifs, commandes vers les VM
+# simulées et notées ; seule la personne visée doit apparaître. Aucun fichier de l’hôte n’est touché.
+essai_comptes_cible() {
+  local t; t=$(mktemp -d); install -d "$t/b"; printf 'HIBOU_DOMAINE=essai.lan\n' > "$t/b/config.env"; : > "$t/b/SHA256SUMS"; : > "$t/b/secrets.chiffre"
+  (
+    est_hote_pve() { :; }; exiger_root() { :; }; verrou_bundle() { :; }; chiffrer_secrets() { :; }; cle_ssh_vm() { :; }
+    appliquer_role() { :; }; roles_ia() { echo doc; }; cle() { echo neuve; }
+    secrets() { HIBOU_UTILISATEURS=("aa|aa@essai.lan|m|doc|k1" "bb|bb@essai.lan|m|dev|k2" "cc|cc@essai.lan|m|doc|k3"); HIBOU_RETIRES=(); PHRASE=x; HIBOU_IP_FORGE=192.0.2.1; }
+    ssh_vm() { echo "$2" >> "$t/cmd-$ESSAI_CAS"; }
+    ESSAI_CAS=retirer comptes "$t/b" retirer aa
+    ESSAI_CAS=cle comptes "$t/b" nouvelle-cle bb
+  ) > /dev/null 2>&1
+  local ok=0
+  grep -q 'retirer aa' "$t/cmd-retirer" 2>/dev/null && ! grep -qwE 'bb|cc' "$t/cmd-retirer" \
+    && grep -q 'retirer bb' "$t/cmd-cle" 2>/dev/null && ! grep -qwE 'aa|cc' "$t/cmd-cle" || ok=1
+  rm -rf "$t"; return "$ok"
+}
 comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | retirer <id> | effacer <id> [courriel]]
   { set +x; } 2>/dev/null
   exiger_root
   local b="$BUNDLE"
   if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi   # dossier du bundle facultatif
   b="$(cd "$b" && pwd)"
-  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur un hôte : hibou comptes /chemin/du/bundle"
+  est_hote_pve || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur un hôte : hibou comptes /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   verrou_bundle "$b"
@@ -13768,7 +13862,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   [[ -v HIBOU_RETIRES ]] || HIBOU_RETIRES=()
   local action="${1:-}" nom mail mdp eq k i trouve=-1 rang
   lister() {
-    local n=1 u
+    local n=1 u nom mail mdp eq k   # N184 : variables locales, sinon « nom » désigne ensuite la dernière personne listée
     dire "Personnes, dans l’ordre de priorité (1 passe devant) :"
     for u in "${HIBOU_UTILISATEURS[@]}"; do IFS='|' read -r nom mail mdp eq k <<< "$u"; printf '    %s%2d%s  %-20s %-28s %s\n' "$AMBRE" "$n" "$FIN" "$nom" "$mail" "$eq"; n=$((n + 1)); done
     (( ${#HIBOU_RETIRES[@]} == 0 )) || note "Retirés (connexion bloquée) : ${HIBOU_RETIRES[*]}"
@@ -13854,7 +13948,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)
   fait "secrets.chiffre mis à jour. Les autres copies de ce bundle ne le sont pas : recopie secrets.chiffre et SHA256SUMS."
   lister
-  install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
+  cle_ssh_vm
   local role; for role in forge $(roles_ia); do appliquer_role "$role" "$b"; done
   # 0.25.0 : compte retiré ou nouvelle clé : ses clés de poste (« piloter le poste ») retirées et ses tunnels coupés ;
   # après une nouvelle clé, le poste se réinscrit seul avec elle (dépôt poste-opencode retéléchargé).

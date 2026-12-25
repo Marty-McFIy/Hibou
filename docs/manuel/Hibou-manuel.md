@@ -101,6 +101,33 @@ la carte ; on passe de l’un à l’autre dans OpenCode ou le chat (le changeme
 secondes). Le choix se change ensuite par « Changer seulement les cartes et les modèles » au menu de `telecharger`, puis
 `hibou mettre-a-jour dev`.
 
+**Modèles candidats.** La préparation du bundle propose d’ajouter, à côté du modèle en place, celui qui pourrait le remplacer :
+
+| Palier | En place | Candidat | Place dans le bundle | Mémoire de la VM |
+| --- | --- | --- | --- | --- |
+| dev 8 Go | Qwen3.5 9B (64k) | Ornith 1.5 9B Q4 (64k), code | 6 Go | — |
+| 16 Go | Qwen3.8 27B IQ3 (48k, 32k) | Qwen4 35B-A3B IQ2 (64k) | 34 Go | 30 Go |
+| 24 Go | Qwen4 35B-A3B IQ4 (64k) | Qwen4 35B-A3B IQ3 (256k) | 36 Go | 30 Go |
+| 96 et 128 Go | Qwen3.8-Flash-Next Q4 | NemoChonk Nano 95B Q8 | 58 Go | — |
+| Images, dès 8 Go | SDXL | Z-Image-Turbo | 12 Go | — |
+
+Rien ne change à l’installation. Sur l’hôte Proxmox du serveur, le soir (une à trois heures) :
+
+```bash
+./hibou comparer-modeles dev              # ou doc, ou images
+./hibou comparer-modeles-annuler dev      # remet le modèle d’avant
+```
+
+Les deux modèles font le même travail sur tes cartes. Le candidat est adopté s’il ne perd rien : contexte au moins aussi grand, 1 Go de
+marge, qualité au moins égale dans chaque famille de tâches, débit d’au moins 80 % et temps total d’au plus 125 %. Sinon, ou si la
+comparaison est coupée, le modèle en place revient. Pour les images, Hibou te donne huit fichiers et tu choisis. Ces
+candidats n’ont pas encore été mesurés par le projet. Licences : Apache 2.0 (Qwen4, Z-Image-Turbo), MIT (Ornith) ; NemoChonk est
+gratuit sous un milliard de dollars de revenus annuels, hors vente du modèle comme service.
+
+**Vitesse.** À l’installation et à chaque changement de modèle, Hibou essaie deux options du moteur : MTP (Qwen4 écrit plusieurs tokens à
+la fois, vérifiés) et `tensor` (les cartes calculent ensemble). Il ne garde que ce qui écrit au moins 5 % plus vite sans rien
+faire perdre ; le contexte ne bouge pas. Le résultat est dans le compte rendu et le diagnostic.
+
 **Complétion 7B contrôlée (32 à 96 Go).** Le bundle porte deux modèles de complétion : Qwen2.5-Coder 7B (Q8 à 48 et
 64 Go, Q6_K à 32 et 96 Go) et le 3B. À chaque installation ou mise à jour de dev, Hibou contrôle le 7B sur ta vraie carte :
 modèle principal chargé avec tout son contexte, puis le 7B à côté ; 1 Go de mémoire libre au moins ; une longue réponse et des
@@ -598,7 +625,7 @@ rien inventer (« À compléter : » pour le reste). Attends que le fichier soit
 ![Schéma d’architecture dessiné dans le chat à partir d’une description](../captures/0.23.0/chat-schema.png)
 
 La **génération d’images** (illustrations, photos) n’est pas installée par défaut. C’est une option du menu de
-préparation (ComfyUI), qui demande une carte graphique à elle seule : une carte de 8 Go ou plus pour SDXL en
+préparation (ComfyUI), qui demande une carte graphique à elle seule : une carte de 8 Go ou plus pour SDXL (ou Z-Image-Turbo) en
 1024 × 1024, Stable Diffusion 1.5 en 512 × 512 en dessous. Une fois installée, le bouton **Image** apparaît sous le
 champ de saisie : décris l’image en français, le modèle de doc traduit la demande avant de la confier à ComfyUI.
 Sur une carte de 4 Go, compte une douzaine de secondes par image : de quoi faire des icônes et des pictogrammes
@@ -1425,6 +1452,8 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |
 | `hibou evaluer <doc\|dev\|tout>` | forge | note les modèles, met à jour Grafana |
 | `hibou bench [--oui]` | hôte de forge | banc d’essai des performances (vitesse, contexte, mémoire, renfort, recherche) |
+| `hibou comparer-modeles <doc\|dev\|images> [--oui]` | hôte Proxmox | mesure le modèle candidat face à celui en place, l’adopte s’il ne perd rien |
+| `hibou comparer-modeles-annuler <doc\|dev\|images>` | hôte Proxmox | remet le modèle d’avant l’adoption |
 | `hibou revenir-modeles <doc\|dev>` | hôte Proxmox | remet les modèles d’avant le dernier changement |
 | `hibou renouveler-secrets` | hôte de forge | nouvelles clés, jetons et secrets de connexion |
 | `hibou admin-web activer` | hôte de forge | relie la page d’administration à l’hôte |

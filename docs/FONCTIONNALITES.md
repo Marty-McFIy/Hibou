@@ -59,6 +59,8 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Rotation des secrets | `hibou renouveler-secrets` : nouvelles clés d’API, jetons des comptes de service (anciens révoqués), applications de connexion, secret du webhook | Validé (diagnostic et essai complets après coup) |
 | Retour automatique | Mise à jour qui échoue au contrôle final : la VM revient seule à l’instantané, compte rendu et notification (0.20.0) | Validé (échec provoqué) |
 | Second disque de forge | `hibou disque-paquets <stockage> <Go>` : paquets et copies de forge sur un stockage plus vaste (0.16.0) | Validé |
+| Modèles candidats | Livrés à côté des modèles en place (8, 16, 24, 96, 128 Go, images) ; `hibou comparer-modeles` les mesure et ne les adopte que sans perte (0.33.0) | Simulé, à valider sur le matériel |
+| Options de vitesse | MTP et mode `tensor` essayés à l’installation, gardés s’ils font gagner 5 % sans rien perdre (0.33.0) | Simulé, à valider sur le matériel |
 | Mesure des performances | `hibou bench` : lecture, génération, contexte, mémoire, renfort, recherche ; ticket et courbes Grafana (0.22.0) | Validé |
 | Redémarrage complet | Hôte redémarré : VM, certificats, serveurs de modèles et cartes reviennent seuls dans le bon ordre | Validé |
 

@@ -8,7 +8,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Compte administrateur de Hibou sans restriction** : il a aussi son espace OpenCode, passe devant dans la file, et reste seul propriétaire, seul administrateur du chat et seul à donner le rôle (N650).
 - **Annuaire** : le groupe des administrateurs donne ce rôle limité, et plus l’administration de Forgejo ; un groupe vide le retire (N652).
 
-## 0.25.0 — à paraître
+## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
 - **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).
 - **Postes** : /remote copier explique pourquoi quand Hibou est injoignable, au lieu de ne rien afficher (N183).

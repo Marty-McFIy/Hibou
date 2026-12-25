@@ -9,6 +9,17 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Annuaire** : le groupe des administrateurs donne ce rôle limité, et plus l’administration de Forgejo ; un groupe vide le retire (N652).
 
 ## 0.25.0 — à paraître
+- **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).
+- **Postes** : /remote copier explique pourquoi quand Hibou est injoignable, au lieu de ne rien afficher (N183).
+- **Postes** : /remote copier dans un OpenCode lancé seul copie la dernière conversation, plus la session vide qu'il vient d'ouvrir (N182).
+- **Poste Windows** : guillemets et accents lisibles dans les réponses de /remote (N181).
+- **Poste Windows** : la réinstallation passe même quand OpenCode est ouvert (N180).
+- **Postes** : relancer l’installateur ne redemande plus les identifiants de la forge tant que l’accès enregistré marche (N179).
+- **Poste Windows** : /remote marche aussi quand le dossier de la personne contient un espace (N178).
+- **Chat** : la première connexion par Forgejo passe du premier coup, même après la documentation ou Grafana (N177).
+- **Comptes** : une personne ajoutée ou revenue n’est plus sortie de ses équipes par la synchronisation de l’annuaire (N176).
+- **Forgejo 17.0.5** : corrige CVE-2026-159194 (N175).
+- **Forge** : les listes lues par l’API ne s’arrêtent plus à 50 lignes (N174).
 - **Poste Windows** : fermer le terminal de hibou-code d’un coup arrête aussi le pilotage depuis la page web (N173).
 - **Poste Windows** : installation plus rapide sous PowerShell 5.1, poste affiché une seule fois après une coupure du réseau, message de /remote recopié tel quel (N172).
 - **Piloter le poste depuis un téléphone** : boutons d’autorisation toujours visibles, reprise de la session lancée sur le poste, durée de connexion au lieu d’une heure UTC (N171).

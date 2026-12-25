@@ -122,6 +122,8 @@ python3 .github/scripts/liens.py                         # liens et images de la
 
 ## Limites connues
 
+- Poste Windows : Git n'est pas fourni par Hibou ; sans lui, l'éditeur ne peut ni valider ni pousser. À installer depuis le miroir de logiciels du site, en attendant qu'il soit livré avec le poste.
+- Éditeur : à la première ouverture, Continue montre une carte qui propose des clés OpenAI, Anthropic ou Gemini. Il suffit de la fermer : Hibou · Code est déjà configuré et répond sans clé.
 - Une VM doc ou dev déjà créée garde sa mémoire : à réduire à la main si elle dépasse les trois quarts de l’hôte
   (`qm set <vmid> --memory <Mo>`).
 - Questions fréquentes : regroupement jamais observé avec plusieurs vraies personnes.

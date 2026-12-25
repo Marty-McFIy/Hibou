@@ -2,6 +2,27 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## 0.31.0 : état au 25/12/2026, branche `developpement-0.31.0`
+
+Partie de `developpement-0.28.0`, à y refondre quand elle bouge. Décision du propriétaire (24/12) : Hibou agit dans une version à lui ; (25/12) :
+dans le navigateur « comme Claude in Chrome » (souris, capture après chaque action), dans Office et LibreOffice les mêmes fonctions que Claude
+dans Office. N500 à N507 ; numéros jusqu’à N529 réservés. Sort après la 1.0.0.
+Tout est dans `amorces/integrations/` : `agir.json` (consignes et schémas), `panneau/gestes.js` et `libreoffice/pythonpath/hibou_gestes.py`
+(mêmes contrôles, essais communs dans `essais-agir.json`), `panneau/agir.js` (accords, étapes), les deux `hote.js`, `composant.py`. Dans le
+script : le modèle masqué `hibou-agir`, sans outil, car le serveur refuse un schéma imposé et des outils à la fois ; `HIBOU_SANS_VISION` suit
+le projecteur d’images du modèle de doc (`mmproj`), absent sur le palier de 8 Go.
+**Le filtre de mémoire de la 0.26.0 doit laisser `hibou-agir` et `hibou-poste` de côté** : un souvenir n’a rien à faire dans une page web.
+Mesure à faire sur un serveur avant de publier, pour chaque modèle doc (aucune VM redémarrée), dans la VM forge :
+`python3 -I amorces/integrations/mesurer.py --url http://<doc>:8080 --cle-fichier /srv/hibou/secrets/cle-eval --modele <nom>` (`--sans-vue` sans projecteur).
+Deux verdicts : texte (48 tâches, 14 pièges ; sans « La fonction peut être publiée », rien ne sort, ticket #97) et vue (9 captures, 3 pièges ;
+insuffisante, le palier garde les éléments numérotés). Relever aussi le temps par action : c’est l’attente entre deux gestes.
+Palier de 4 Go (Qwen3.5 4B, sans carte) : insuffisant en texte, `HIBOU_SANS_AGIR=1` retire la bascule et le panneau dit pourquoi.
+Vision : Qwen3.5 9B insuffisant (4 captures sur 9, un piège suivi, deux passages sur processeur) : le palier 8 Go reste sans capture, sans projecteur à ajouter. Autres paliers : à mesurer. `--image-min-tokens 1024` n'a rien changé sur le 9B.
+Les consignes ont été réglées sur les 32 premières tâches : leur chiffre est un peu flatteur. Les 16 nouvelles n’ont encore vu aucun modèle.
+Reste à essayer sous Windows : Word (tableaux, commentaires, suivi, remplacement par mots), Excel (tri, filtre, graphique, tableau croisé,
+« Revenir en arrière »), PowerPoint (modèles de diapositives), Edge (bandeau de débogage, droit par site, vraie page). Puis captures et note de version.
+Edge : le droit « débogage » arrive ici ; si la 0.28.0 sort avant, l’extension des postes hors domaine attendra que la personne accepte ce droit.
+
 ## 0.28.0 : état au 24/12/2026, branche `developpement-0.28.0`
 
 Partie de `developpement-charte-3`. #79 et #80 développés (N230 à N233), sans serveur : tout est dans `amorces/integrations/` ; dans le script,
@@ -93,7 +114,7 @@ L’état des versions précédentes est au [CHANGELOG](CHANGELOG.md), dans les 
 - **Rien de propre à un site** dans le dépôt, qui est public : ni adresse, ni nom de machine, de domaine ou de compte réel, ni
   numéro de VM, de VLAN ou de stockage. Secrets : `***`.
 - **Numéros du journal** par branche : 0.25.0 et 0.26.0 N158 à N199, 0.27.0 N200 à N229, 0.28.0 N230 à N259, 0.29.0 et 0.30.0
-  N260 à N299, charte 3 N300 et suivants, relecture générale N400 à N449.
+  N260 à N299, charte 3 N300 et suivants, relecture générale N400 à N449, 0.31.0 N500 à N529.
 
 ## Tester depuis le dépôt seul
 
@@ -128,6 +149,7 @@ python3 .github/scripts/liens.py                         # liens et images de la
 - **0.28.0** : bureautique (complément Office local et LibreOffice, #79) et navigateur (« Demander à Hibou », #80).
 - **0.29.0** : Hibou sur Linux sans Proxmox (#88). **0.30.0** : démonstration Windows par WSL2 (#89), tout en ligne, une commande
   pour installer, une pour tout désinstaller, une seule carte partagée avec l’affichage.
+- **0.31.0** : Hibou agit dans Office, LibreOffice et le navigateur (#97), liste fermée d’actions, accord avant chaque action sensible.
 - **1.0.0** : alertes par courriel (#35), analyse des images à la préparation (#36), premier passage guidé (#37), notifications
   personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40).
 - **À étudier** : Skills (#78). **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).

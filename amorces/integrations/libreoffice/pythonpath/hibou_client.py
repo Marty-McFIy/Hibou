@@ -15,6 +15,19 @@ def reglages():
         return json.load(f)
 
 
+def consignes(genre, neuves=None):
+    """Consignes habituelles de la personne pour ce logiciel ; neuves : les enregistre."""
+    f = os.path.join(DOSSIER, f"consignes-{genre}.txt")
+    if neuves is not None:
+        with open(f, "w", encoding="utf-8") as s:
+            s.write(neuves.strip())
+    try:
+        with open(f, encoding="utf-8") as s:
+            return s.read().strip()
+    except (OSError, ValueError):
+        return ""
+
+
 class Client:
     def __init__(self, dossier=DOSSIER, chat=None):
         self.r = reglages()
@@ -42,18 +55,22 @@ class Client:
         except (OSError, ValueError):
             raise Erreur("Hibou ne répond pas. Vérifie le réseau, puis réessaie.") from None
 
-    def composer(self, demande, texte):
+    def composer(self, demande, texte, consigne=None):
         if not texte:
             return demande
         net = re.sub(r"<(/?)\s*texte\s*>", r"‹\1texte›", texte[:self.r["limite"]], flags=re.I)
-        return re.sub(r"\{demande\}|\{texte\}", lambda m: demande if m.group() == "{demande}" else net, self.r["consigne"])
+        if consigne:   # chaque ligne lue porte une marque : une fausse demande cachée dans le document reste reconnaissable
+            net = re.sub(r"^|\r\n|[\r\n\v\u2028\u2029]", "\n│ ", net)[1:]
+        return re.sub(r"\{demande\}|\{texte\}", lambda m: demande if m.group() == "{demande}" else net, consigne or self.r["consigne"])
 
-    def demander(self, question, partiel, arrete):
-        """Texte de la réponse et lien de la conversation ; partiel(texte) au fil de l'eau, arrete() → True pour couper."""
+    def demander(self, question, partiel, arrete, forme=None):
+        """Texte de la réponse et lien de la conversation ; partiel(texte) au fil de l'eau, arrete() → True pour couper.
+        forme : {model, response_format} pour agir dans le document."""
+        forme = forme or {"model": "hibou-poste"}
         i, moi = str(uuid.uuid4()), str(uuid.uuid4())
         n = self.api("/api/chat/completions", {
-            "model": "hibou-poste", "stream": True, "parent_id": None, "session_id": "hibou-poste", "id": i, "messages": [{"role": "user", "content": question}],
-            "user_message": {"id": moi, "role": "user", "content": question, "models": ["hibou-poste"], "timestamp": int(time.time()), "parentId": None, "childrenIds": [i]},
+            **forme, "stream": True, "parent_id": None, "session_id": "hibou-poste", "id": i, "messages": [{"role": "user", "content": question}],
+            "user_message": {"id": moi, "role": "user", "content": question, "models": [forme["model"]], "timestamp": int(time.time()), "parentId": None, "childrenIds": [i]},
             "background_tasks": {"title_generation": True}})["chat_id"]
         lire = lambda: self.api(f"/api/v1/chats/{n}")["chat"]["history"]["messages"].get(i) or {}
         m, rates = {}, 0

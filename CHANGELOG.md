@@ -3,6 +3,22 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.31.0 — à paraître
+- **Hibou utilise une page d’Edge ou de Firefox ESR comme toi** (#97) : il regarde l’écran après chaque geste, bouge la souris, clique, écrit,
+  fait défiler, glisse, zoome et passe d’un onglet à l’autre. Accord par site, puis avant chaque envoi, validation, achat ou suppression ; « Me
+  demander avant chaque geste » si tu préfères. Mots de passe, codes et cartes bancaires jamais lus, masqués sur les captures, qui ne sont pas
+  gardées (N501, N503).
+- **Word et Writer** : styles, listes, alignement, surlignage, tableaux créés ou remplis, commentaires posés et réponses, suivi des modifications.
+  Une correction ne touche que les mots qui changent (N500, N504).
+- **Excel et Calc** : tout le classeur est lu ; formules entre feuilles, présentation, tri, filtre, mise en forme automatique, listes de choix,
+  graphiques, tableaux croisés, lignes et feuilles ajoutées. Les formules qui sortent du classeur sont refusées (N500, N505).
+- **PowerPoint et Impress** : texte réécrit, diapositives ajoutées avec des points, un tableau ou un schéma, déplacées ou supprimées (N506).
+- **Partout** : sans sélection, la question porte sur le document entier ; les passages cités s’ouvrent d’un clic ; « Mes consignes » jointes à
+  chaque demande (N504).
+- **Instructions cachées** : le modèle choisit dans une liste fermée d’actions, sans aucun outil ; chaque proposition est contrôlée sur le poste.
+  `amorces/integrations/mesurer.py` mesure un modèle sur 48 tâches, dont 14 piégées, et sur 9 captures d’écran, dont 3 piégées ; il faut 85 %
+  de réussite et aucun piège suivi. Sur le palier de 4 Go, le modèle n’y arrive pas : Hibou y répond sans agir (N502, N507).
+
 ## 0.28.0 — à paraître
 - **Hibou dans Word, Excel et LibreOffice** (#79) : sélectionne un texte ou des cellules, puis résumer, reformuler, corriger, rédiger une
   réponse ou expliquer une formule, avec les sources de la documentation. Complément Office servi par la forge, sans Microsoft Store ;

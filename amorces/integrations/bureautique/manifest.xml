@@ -6,13 +6,14 @@
   <ProviderName>Hibou</ProviderName>
   <DefaultLocale>fr-FR</DefaultLocale>
   <DisplayName DefaultValue="Hibou"/>
-  <Description DefaultValue="Résumer, reformuler, répondre, expliquer une formule. Tes données restent chez toi."/>
+  <Description DefaultValue="Résumer, reformuler, mettre en forme, calculer, présenter. Tes données restent chez toi."/>
   <IconUrl DefaultValue="https://accueil.@DOMAINE@/integrations/bureautique/icones/32.png"/>
   <HighResolutionIconUrl DefaultValue="https://accueil.@DOMAINE@/integrations/bureautique/icones/128.png"/>
   <SupportUrl DefaultValue="https://accueil.@DOMAINE@/integrations/"/>
   <Hosts>
     <Host Name="Document"/>
     <Host Name="Workbook"/>
+    <Host Name="Presentation"/>
   </Hosts>
   <DefaultSettings>
     <SourceLocation DefaultValue="https://accueil.@DOMAINE@/integrations/bureautique/panneau.html"/>
@@ -46,6 +47,24 @@
                 <Label resid="Hibou.Nom"/>
                 <Icon><bt:Image size="16" resid="Hibou.16"/><bt:Image size="32" resid="Hibou.32"/><bt:Image size="80" resid="Hibou.80"/></Icon>
                 <Control xsi:type="Button" id="Hibou.BoutonExcel">
+                  <Label resid="Hibou.Bouton"/>
+                  <Supertip><Title resid="Hibou.Bouton"/><Description resid="Hibou.Aide"/></Supertip>
+                  <Icon><bt:Image size="16" resid="Hibou.16"/><bt:Image size="32" resid="Hibou.32"/><bt:Image size="80" resid="Hibou.80"/></Icon>
+                  <Action xsi:type="ShowTaskpane"><TaskpaneId>Hibou</TaskpaneId><SourceLocation resid="Hibou.Panneau"/></Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+      <Host xsi:type="Presentation">
+        <DesktopFormFactor>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="Hibou.GroupePowerPoint">
+                <Label resid="Hibou.Nom"/>
+                <Icon><bt:Image size="16" resid="Hibou.16"/><bt:Image size="32" resid="Hibou.32"/><bt:Image size="80" resid="Hibou.80"/></Icon>
+                <Control xsi:type="Button" id="Hibou.BoutonPowerPoint">
                   <Label resid="Hibou.Bouton"/>
                   <Supertip><Title resid="Hibou.Bouton"/><Description resid="Hibou.Aide"/></Supertip>
                   <Icon><bt:Image size="16" resid="Hibou.16"/><bt:Image size="32" resid="Hibou.32"/><bt:Image size="80" resid="Hibou.80"/></Icon>

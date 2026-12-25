@@ -6450,7 +6450,7 @@ HTML
     deploie dev && lien_service "https://code.$DOMAINE/" code "Agent de code" "OpenCode : code, tests, pull requests."
     ! composant documentation || lien_service "https://docs.$DOMAINE/" document "Documentation" "La documentation validée de l’équipe."
     lien_service "https://forge.$DOMAINE/" dossier "Forge" "Dépôts, tickets, pull requests, ton compte."
-    ! composant chat || ! deploie doc || lien_service "/integrations/" plus "Dans tes logiciels" "Word, Excel, LibreOffice, Edge et Firefox."
+    ! composant chat || ! deploie doc || lien_service "/integrations/" plus "Dans tes logiciels" "Word, Excel, PowerPoint, LibreOffice, Edge et Firefox."
     printf '</ul></section>\n<section><h2 class="t-intertitre">Administration</h2><ul class="hb-liste">\n'
     lien_service "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou · Infra."
     ! composant supervision || lien_service "https://supervision.$DOMAINE/" oeil "Supervision" "Machines, cartes, modèles, évaluations."
@@ -12015,6 +12015,11 @@ $(hors_ligne_consigne)"
       builtinTools:(["user_input","files","chats","users","subagents","memory","web_search","image_generation","video_generation","code_interpreter",
         "notes","channels","skills","tools","tasks","automations","calendar","notifications","visualizations"] | map({(.): false}) | add)},
     params:{system:$s,temperature:0.3,top_p:0.8,function_calling:"native"},is_active:true}' | modele_owui || return 1
+  # 0.31.0 : Hibou agit dans un document, une feuille ou une page. Aucun outil, aucune base : il ne sort que des actions en JSON, contrôlées sur le poste.
+  jq -c --arg b "$base" '{id:"hibou-agir",name:"Hibou",base_model_id:$b,
+    meta:{description:"Hibou agit dans Word, Excel, LibreOffice et le navigateur.",profile_image_url:"/static/hibou/symbole-sur-nuit.svg",
+      knowledge:[],toolIds:[],filterIds:[],capabilities:{citations:false,builtin_tools:false},suggestion_prompts:null},
+    params:{system:.systeme,temperature:0.1,top_p:0.8,function_calling:"native"},is_active:true}' "$1/amorces/integrations/agir.json" | modele_owui || return 1
   # Modèle par défaut et premier de la liste (réglage gardé en base : la variable DEFAULT_MODELS ne vaut que pour une base neuve).
   local reglages; reglages=$(curl -fsS "${h[@]}" "$u/configs/models") || return 1
   jq -c --arg c "$code_id" '.DEFAULT_MODELS = "hibou" | ([["hibou", $c][] | select(. != "")]) as $t
@@ -12032,7 +12037,7 @@ $(hors_ligne_consigne)"
   else
     # Serveur doc retiré au menu : ses modèles (rédaction, documentation, sécurité, import) quittent le sélecteur.
     local m
-    for m in hibou hibou-poste hibou-documentation hibou-securite hibou-import hibou-icones $(jq -r '.[].id' "$1/amorces/open-webui/modeles-hibou.json"); do
+    for m in hibou hibou-poste hibou-agir hibou-documentation hibou-securite hibou-import hibou-icones $(jq -r '.[].id' "$1/amorces/open-webui/modeles-hibou.json"); do
       curl -fsS "${h[@]}" "$u/models/model?id=$m" >/dev/null 2>&1 || continue
       jq -nc --arg i "$m" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:false}' | modele_owui || return 1
     done
@@ -13434,7 +13439,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
   if deploie doc && ! curl -fsS -m 5 "http://$HIBOU_IP_DOC:8080/health" >/dev/null 2>&1; then
     echo "Serveur doc injoignable : chat, réponses sourcées et export non essayés."; sans_doc=--sans-doc
   elif deploie doc; then
-    attendus="hibou,hibou-poste,hibou-documentation,hibou-procedure,hibou-fiche-technique,hibou-guide-utilisateur,hibou-architecture,hibou-decision,hibou-import"
+    attendus="hibou,hibou-poste,hibou-agir,hibou-documentation,hibou-procedure,hibou-fiche-technique,hibou-guide-utilisateur,hibou-architecture,hibou-decision,hibou-import"
     [[ -f "$b/securite/INDEX.tsv" ]] && attendus+=",hibou-securite"
   else sans_doc=--sans-doc; fi
   deploie dev || sans_doc+=" --sans-relecture"
@@ -13976,11 +13981,15 @@ WantedBy=multi-user.target
 U
   systemctl daemon-reload && systemctl enable hibou-integrations >/dev/null 2>&1 && systemctl restart hibou-integrations
   local office=(); [[ ! -f "$b/extra/integrations/office/office.js" ]] || office=("$b/extra/integrations/office")
-  [[ -n "${office[*]}" ]] || note "Office.js absent du bundle : pas de panneau dans Word et Excel."
-  python3 -B "$b/amorces/integrations/construire.py" "$d" "$DOMAINE" "$VERSION_HIBOU" /srv/hibou/charte/caddy/charte.css \
+  [[ -n "${office[*]}" ]] || note "Office.js absent du bundle : pas de panneau dans Word, Excel et PowerPoint."
+  # 0.31.0 : le modèle du palier de 4 Go suit parfois un ordre caché dans une page (N502) : il répond, il n’agit pas.
+  local sans=0; ( profil doc "$HIBOU_PROFIL_DOC"; [[ "$PRINCIPAL" == qwen3.5-4b ]] ) && sans=1
+  # Sans projecteur d’images (palier de 8 Go), pas de capture d’écran : Hibou agit dans les pages par leurs éléments numérotés.
+  local aveugle=0; ( profil doc "$HIBOU_PROFIL_DOC"; [[ "${MODELES_ROLE[0]}" == *mmproj* ]] ) || aveugle=1
+  HIBOU_SANS_AGIR=$sans HIBOU_SANS_VISION=$aveugle python3 -B "$b/amorces/integrations/construire.py" "$d" "$DOMAINE" "$VERSION_HIBOU" /srv/hibou/charte/caddy/charte.css \
     /srv/hibou/hibou-ca.crt /srv/hibou/integrations-edge.pem "${office[@]}" \
     || { note "Compléments de poste non fabriqués."; return 0; }
-  fait "Hibou dans Word, Excel, LibreOffice, Edge et Firefox : https://accueil.$DOMAINE/integrations/"
+  fait "Hibou dans Word, Excel, PowerPoint, LibreOffice, Edge et Firefox : https://accueil.$DOMAINE/integrations/"
 }
 
 # Bundle partagé (0.22.0) : un hôte exporte le bundle en NFS, en lecture seule, au seul réseau d’administration ; il est

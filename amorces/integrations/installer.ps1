@@ -1,4 +1,4 @@
-# Hibou : "Demander a Hibou" dans Word, Excel, LibreOffice, Edge et Firefox ESR. Lancer dans PowerShell :
+# Hibou : "Demander a Hibou" dans Word, Excel, PowerPoint, LibreOffice, Edge et Firefox ESR. Lancer dans PowerShell :
 #   irm http://accueil.@DOMAINE@/integrations/installer.ps1 | iex
 # Tout vient de la page d'accueil de Hibou, rien d'Internet. Relancer met a jour. Retirer : $env:HIBOU_RETIRER=1 avant la commande.
 & {
@@ -9,7 +9,7 @@ $base = 'https://accueil.@DOMAINE@/integrations'
 $conf = Join-Path $env:APPDATA 'Hibou'
 $dev = 'HKCU:\Software\Microsoft\Office\16.0\WEF\Developer'
 $appli = { param($n) (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$n" -ErrorAction SilentlyContinue).'(default)' }
-$office = (& $appli 'winword.exe') -or (& $appli 'excel.exe')
+$office = (& $appli 'winword.exe') -or (& $appli 'excel.exe') -or (& $appli 'powerpnt.exe')
 $unopkg = "$env:ProgramFiles\LibreOffice\program\unopkg.com", "${env:ProgramFiles(x86)}\LibreOffice\program\unopkg.com" | Where-Object { Test-Path $_ } | Select-Object -First 1
 $edge = & $appli 'msedge.exe'
 $firefox = & $appli 'firefox.exe'
@@ -77,8 +77,8 @@ if ($office) {
     Invoke-WebRequest -UseBasicParsing -Uri "$base/bureautique/manifest.xml" -OutFile "$conf\manifest.xml"
     if (-not (Test-Path $dev)) { New-Item $dev -Force | Out-Null }
     Set-ItemProperty $dev '@ID@' "$conf\manifest.xml"
-    Write-Host 'Word et Excel : pret. Redemarre-les : bouton "Demander a Hibou", onglet Accueil.'
-  } catch { Write-Host "Word et Excel : non installe ($($_.Exception.Message))." }
+    Write-Host 'Word, Excel et PowerPoint : pret. Redemarre-les : bouton "Demander a Hibou", onglet Accueil.'
+  } catch { Write-Host "Word, Excel et PowerPoint : non installe ($($_.Exception.Message))." }
 }
 
 if ($unopkg) {

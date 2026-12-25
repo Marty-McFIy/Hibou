@@ -749,7 +749,7 @@ L’agent lit ses consignes (hors ligne, miroir, règles de Forgejo), puis :
 **Mode auto (sans questions).** Par défaut, l’agent te demande ton accord avant les commandes qui ne sont pas courantes.
 Pour qu’il ne demande plus, passe en mode **auto** avec la touche `Tab` (dans le terminal comme dans la page web ; `Tab`
 encore pour revenir à « build » ou « plan ») : il modifie et lance ses commandes seul. Les refus restent : pas de push direct
-sur `main`, pas de `sudo` ni d’`apt`, pas de lecture des secrets, pas de suppression de `.git`, et gitleaks bloque toujours un secret au push.
+sur `main`, pas de `sudo` ni d’`apt`, pas de lecture des secrets, pas de suppression de `.git`, pas de recherche sur le web, et gitleaks bloque toujours un secret au push.
 
 ![Une session de l’agent de code : dépôt créé, tests écrits, pull request ouverte](../captures/0.23.0/opencode.png)
 
@@ -781,7 +781,8 @@ serveur. `/remote` de nouveau coupe, fermer le terminal aussi ; `hibou-remote pa
 - Client SSH nécessaire (présent sous Linux et Windows 10 ou 11, « Client OpenSSH »), et le port TCP 22 de forge ouvert
   depuis le poste. Sinon, `/remote` le dit et réessaie seul. Compte retiré ou nouvelle clé : clés de poste retirées, tunnels coupés.
 - **Poste éteint ensuite :** `/remote copier` copie la conversation dans ton espace du serveur, sur le même dépôt s’il y est
-  cloné ; c’est aussi ce que fait `/remote` hors de `hibou-code`.
+  cloné ; c’est aussi ce que fait `/remote` hors de `hibou-code`. Chaque copie est une conversation à part, et la réponse donne
+  son adresse. Poste installé avant OpenCode 2 : relance d’abord son installateur.
 
 ![VSCodium et Continue sous Windows : question à Hibou · Code et complétion en gris, en Brume](../captures/0.25.0/poste-completion.png)
 

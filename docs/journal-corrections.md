@@ -2745,7 +2745,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : après une mise à jour annulée (retour automatique à l’instantané), « hibou comptes » attend 15 minutes puis répond « Le bundle est occupé par une autre commande ».
 - Cause : la VM redémarrée par qm héritait du verrou du bundle ouvert par la commande, et le gardait tant qu’elle tournait.
 - Correction : qm est toujours lancé sans ce descripteur.
-- Preuve : à venir.
+- Preuve : retour automatique provoqué au banc sur dev (HIBOU_ESSAI_RETOUR=1) : VM remise dans son état d'avant et redémarrée, ses services repartis ; « hibou comptes » répond aussitôt (moins d'une seconde), sans « bundle occupé ».
 
 ### N169 — Ajout d’une personne : mise à jour de forge annulée (instance OpenCode)
 

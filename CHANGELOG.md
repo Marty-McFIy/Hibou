@@ -12,7 +12,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Éditeur du poste en français dès la première ouverture**, sans réglage (#112, N565).
 - **Cartes graphiques** : un rechargement de systemd dans la VM ne les retire plus aux modèles en marche (N566).
 
-## 0.25.0 — à paraître
+## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
 - **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).
 - **Postes** : /remote copier explique pourquoi quand Hibou est injoignable, au lieu de ne rien afficher (N183).

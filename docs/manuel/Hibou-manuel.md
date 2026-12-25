@@ -986,8 +986,6 @@ Change ce fichier par pull request : il est relu comme le catalogue. Avant chaqu
 de l’équipement ; si le contrôle échoue, il revient en arrière seul. Le matin, l’onglet Infra montre chaque changement
 appliqué seul avec **Revenir en arrière**, et le bouton **Arrêter** coupe tout de suite Hibou · Infra.
 
-![Onglet Infra : changement appliqué seul, retour arrière en un clic, arrêt d’urgence](../captures/0.25.0/nuit-autonomie.png)
-
 | Action typée | Effet (syntaxe IOS : Cisco, Aruba-CX, ProCurve, Dell…) | Risque |
 | --- | --- | --- |
 | `vlan-ajouter` | crée un VLAN nommé (2 à 4094) | faible |

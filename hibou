@@ -5,7 +5,7 @@
 # Tes données restent chez toi. Tes IA aussi.
 set -euo pipefail
 
-VERSION_HIBOU="0.24.0"
+VERSION_HIBOU="0.25.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -8287,6 +8287,8 @@ comptes_forgejo() {
     done
     note "$nom ($eq)"
   done
+  # Page d’administration : les personnes retirées y sont montrées comme telles, sans équipe.
+  { (( ${#HIBOU_RETIRES[@]} == 0 )) || printf '%s\n' "${HIBOU_RETIRES[@]}"; } > /srv/hibou/retires.txt; chmod 644 /srv/hibou/retires.txt
   for nom in "${HIBOU_RETIRES[@]}"; do
     api GET "/users/$nom" >/dev/null 2>&1 || continue
     api PATCH "/admin/users/$nom" '{"prohibit_login":true}' >/dev/null
@@ -12705,6 +12707,7 @@ PY
     grep -q 'N181 : OpenCode lit la sortie en UTF-8' "$0" || erreur "Poste Windows : réponses de /remote illisibles (accents, guillemets) (N181)."
     (( $(grep -c 'New session - ' "$0") >= 2 )) || erreur "Poste : /remote copier hors de hibou-code copie la session vide qu’il vient d’ouvrir (N182)."
     grep -q 'conversation non copiee, elle reste sur ce poste' "$0" && grep -q 'conversation non copiée, elle reste sur ce poste' "$0" || erreur "Poste : /remote copier muet quand Hibou est injoignable (N183)."
+    grep -q '/srv/hibou/retires.txt' "$0" && grep -q 'RETIRES = ' "$ICI_HIBOU/amorces/admin/page.py" || erreur "Administration : une personne retirée reste affichée avec son équipe."
     declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' || erreur "Comptes : après un retrait ou une nouvelle clé, la suite vise la dernière personne listée (N184)."
     essai_comptes_cible || erreur "Comptes : « retirer » ou « nouvelle-cle » vise une autre personne que celle demandée (N184, essai avec trois comptes fictifs)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."

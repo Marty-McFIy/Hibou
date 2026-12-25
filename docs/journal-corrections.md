@@ -2648,7 +2648,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat (essai réel) : pendant une mise à jour, le disque de la VM forge est monté à 98 % ; les images remplacées des versions précédentes restaient sur place.
 - Cause : rien ne contrôlait la place avant de charger les nouvelles images, et les images remplacées n'étaient supprimées que sur la machine qui prépare le bundle.
 - Correction : avant de toucher à la VM, la mise à jour supprime les images sans étiquette ni conteneur, puis compare la place libre au besoin (images du rôle décompressées, plus 2 Go) ; s'il manque, elle refuse en donnant la place libre, la place voulue et comment agrandir le disque de la VM ; une fois le contrôle final réussi, les images sans étiquette ni conteneur sont supprimées (le retour arrière passe par l'instantané). Deux contrôles dans l'autotest.
-- Preuve : PREUVE_N185
+- Preuve : mise à jour de dev au banc : « Place libre dans la VM dev : 108 Go (il en faut environ 10) » avant de commencer ; après le contrôle final, les 3 images remplacées sont supprimées (« 103 Go libres dans la VM », plus aucune image sans étiquette). Le refus est essayé par l'autotest (1 Go libre : arrêt, rien de changé ; 50 Go : passage). Forge : environ 19 Go à prévoir pour passer de la 0.24.0 à la 0.25.0.
 
 ### N184 — Comptes : retrait ou nouvelle clé appliqué en partie à une autre personne
 

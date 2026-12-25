@@ -2,6 +2,31 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Avis et idées des personnes : état au 25/12/2026 (N730 à N732)
+
+Part du socle à jour (PR 108). Dépôt `hibou-avis` et ses formulaires, liens sur l’accueil et l’espace de travail, onglet « Avis » de la page
+d’administration, pouces du chat sans copie de la conversation. À publier avant l’essai par de vraies personnes. Essayé avec les vrais
+Forgejo 17.0.5 et Open WebUI 0.14.3, hors d’un serveur.
+
+À essayer au banc :
+
+1. `mettre-a-jour forge` depuis la version précédente : dépôt `hibou-avis` créé, compte rendu « Avis du chat : sans copie de la conversation (n effacée(s)) ».
+2. Avec un compte de l’équipe doc et un de l’équipe dev : un avis, une idée, un 👍 sur celui de l’autre ; suivi dans « Pour toi ».
+3. Page d’administration, onglet « Avis » : nombres justes, puis une étiquette `tri/` posée et le ticket passé dans « Classés ».
+4. Un pouce avec commentaire, puis `SELECT count(*) FROM feedback WHERE snapshot IS NOT NULL` : 0. Refaire après `hibou revenir forge` et remise à jour.
+5. Écrans en Nuit et en Brume, formulaire compris ; téléphone. Captures à refaire : accueil, espace de travail, administration.
+
+Notes de version : reprendre l’avertissement du CHANGELOG (copies de conversations effacées sans retour, ce qui part et ce qui reste).
+
+À la fusion, essayé le 25/12 avec chacune des PR 115 et 107 : seuls CHANGELOG, HANDOFF et journal sont en conflit, autotest réussi. `hibou` est en conflit
+entre la 115 et la 107 elles-mêmes.
+
+- PR 115 : retire le lien « avis public » d’Open WebUI, à publier avant l’essai par de vraies personnes.
+- PR 107 (N593) : `hibou comptes effacer` retire les pouces et commentaires de la personne. Ses avis et idées restent, au nom de « Ghost », et ses 👍 partent,
+  comme pour ses autres tickets (essayé sur Forgejo 17.0.5) ; un texte à effacer aussi se supprime à la main dans `hibou-avis`. Le dire dans son résumé :
+  « Ses commentaires, avis et idées restent, sans son nom ».
+- PR 105 (N651) : les autres administrateurs liront les commentaires des pouces dans l’onglet « Avis ».
+
 ## Socle à jour : état au 24/12/2026 (N560 à N566)
 
 Part de `developpement-0.25.0`, sans rien y ajouter. Open WebUI 0.14.3, .NET 10, Forgejo 18 préparé, veille, paliers non mesurés. Essayé avec les

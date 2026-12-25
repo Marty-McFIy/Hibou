@@ -6254,6 +6254,7 @@ EOF
       demarrer /srv/forgejo
       annuaire_forgejo
       comptes_forgejo_sync
+      avis_depot "$b"
       ! composant ci || modele_projet "$b"
       if composant chat; then
         etape "Open WebUI : modèles rebranchés sur les modèles installés"
@@ -6467,7 +6468,7 @@ page_accueil() {  # accueil.<domaine> (et le domaine nu) : tableau de bord (0.24
   lien_service() {  # url icône titre texte
     printf '<li><a class="hb-liste__ligne hb-liste__ligne--lien" href="%s"><span class="hb-icone hb-icone--%s" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">%s</span><span class="hb-liste__detail">%s</span></span></a></li>\n' "$1" "$2" "$3" "$4"
   }
-  local portail; portail=$(portail_url)
+  local portail avis="https://forge.$DOMAINE/hibou/hibou-avis/issues"; portail=$(portail_url)
   {
     cat <<HTML
 <!doctype html>
@@ -6501,6 +6502,7 @@ HTML
 <section id="moi-section"><h2 class="t-intertitre">Pour toi</h2><div id="moi" aria-busy="true"><span class="hb-squelette" style="width: 40%"></span></div></section>
 <script src="/moi.js" defer></script>
 <script>if (location.protocol !== "https:") document.getElementById("moi-section").hidden = true;</script>
+<section><h2 class="t-intertitre">Améliorer Hibou</h2><p class="note">Dis ce qui marche, ce qui bloque ou ce qui te manque. Toute l’équipe voit les avis et peut ajouter un « moi aussi » ; ta conversation n’est jamais jointe.</p><div class="actions" style="margin-top: 0"><a class="hb-bouton" href="$avis/new?template=.forgejo/issue_template/avis.yaml">Donner un avis</a><a class="hb-bouton" href="$avis/new?template=.forgejo/issue_template/idee.yaml">Proposer une idée</a><a class="hb-bouton hb-bouton--discret" href="$avis">Voir la liste</a></div></section>
 <div class="colonnes">
 <section><h2 class="t-intertitre">Services</h2><ul class="hb-liste">
 HTML
@@ -6567,6 +6569,7 @@ HTML
 html, body { height: 100%; }
 body { display: flex; flex-direction: column; }
 .hb-barre, .hb-barre .hb-onglets__onglet { min-height: 44px; }
+.hb-barre { column-gap: var(--espace-4); }
 iframe { flex: 1; width: 100%; border: 0; }
 iframe[hidden] { display: none; }
 </style>
@@ -6578,6 +6581,7 @@ iframe[hidden] { display: none; }
 <button class="hb-onglets__onglet" role="tab" id="t-chat" aria-controls="chat" aria-selected="true">Chat</button>
 <button class="hb-onglets__onglet" role="tab" id="t-code" aria-controls="code" aria-selected="false">Code</button>
 </div>
+<a class="hb-bouton hb-bouton--discret hb-bouton--petit" style="margin-left: auto" href="$avis/new/choose" target="_blank" rel="noopener" aria-label="Avis : dire ce qui bloque ou proposer une idée">Avis</a>
 </header>
 <iframe id="chat" role="tabpanel" aria-labelledby="t-chat" title="Chat" src="https://chat.$DOMAINE/" allow="clipboard-read; clipboard-write; microphone"></iframe>
 <iframe id="code" role="tabpanel" aria-labelledby="t-code" title="Code" data-src="https://code.$DOMAINE/" allow="clipboard-read; clipboard-write" hidden></iframe>
@@ -9896,6 +9900,26 @@ MD
 equipe_id() { api GET "/orgs/hibou/teams/search?q=$1" | jq -r --arg n "$1" '.data[] | select(.name==$n) | .id'; }
 
 # ─── Ajouts de forge rejoués aussi par « mettre-a-jour » (configurer ne l’est pas) : idempotents ─────────
+avis_depot() {  # $1 bundle. N730 : dépôt hibou-avis, deux formulaires (avis, idée) et les étiquettes pour les classer
+  local n c x d existantes
+  if ! api GET /repos/hibou/hibou-avis >/dev/null 2>&1; then
+    api POST /orgs/hibou/repos '{"name":"hibou-avis","auto_init":true,"default_branch":"main","private":true,"description":"Avis et idées des personnes qui utilisent Hibou"}' >/dev/null
+    amorcer hibou-avis "$1/amorces/hibou-avis"
+  else
+    outils_par_pr hibou-avis "$1/amorces/hibou-avis" "" || note "hibou-avis : dépôt illisible, formulaires non comparés."
+  fi
+  existantes=$(api GET "/repos/hibou/hibou-avis/labels?limit=100" | jq -r '.[].name')
+  while IFS='|' read -r n c x d; do   # x : une seule étiquette « tri/ » à la fois
+    grep -qxF "$n" <<< "$existantes" \
+      || api POST /repos/hibou/hibou-avis/labels "$(jq -nc --arg n "$n" --arg c "$(jeton "$c")" --argjson x "$x" --arg d "$d" '{name:$n, color:$c, exclusive:$x, description:$d}')" >/dev/null
+  done <<'L'
+avis|brume|false|Ce qui marche, gêne ou bloque
+idée|ambre|false|Fonction proposée
+tri/d’abord|danger|true|Empêche de travailler
+tri/ensuite|ambre|true|Gêne plusieurs personnes
+tri/plus tard|pierre|true|Une seule personne, ou confort
+L
+}
 modele_projet() {  # $1 bundle. N9 : dépôt modèle, tests à chaque pull request
   local b="$1"
   if ! api GET /repos/hibou/modele-projet >/dev/null 2>&1; then
@@ -11666,6 +11690,7 @@ configurer() {
       || api POST "/repos/hibou/$depot/branch_protections" '{"rule_name":"main","enable_push":false,"required_approvals":1,"block_on_rejected_reviews":true,"dismiss_stale_approvals":true}' >/dev/null
   done
   fait "main protégée : fusion par pull request approuvée uniquement."
+  avis_depot "$b"
   ! composant ci || modele_projet "$b"
 
   local jeton_redac=""
@@ -11886,9 +11911,25 @@ avatar_admin() {  # avatar.png url_owui en-têtes_owui...
     || note "Photo de profil de l’administrateur non posée dans Open WebUI."
 }
 # Premier administrateur d’Open WebUI créé par l’API, puis outils, boutons, modèles et bases de connaissances.
+# N731 : à chaque pouce, Open WebUI enregistre une copie de toute la conversation (colonne « snapshot »), lisible par export.
+# Rien ne s’en sert : les copies présentes sont effacées, un déclencheur vide les suivantes. La note, la raison et le commentaire restent.
+avis_sans_conversation() {
+  docker exec -i hibou-forge-open-webui-1 python3 - <<'PYAV'
+import os, sqlite3
+b = sqlite3.connect(os.environ.get("HIBOU_WEBUI_DB", "/app/backend/data/webui.db"), timeout=60)
+for quand in ("INSERT", "UPDATE"):
+    b.execute(f"""CREATE TRIGGER IF NOT EXISTS hibou_avis_{quand.lower()} AFTER {quand} ON feedback WHEN NEW.snapshot IS NOT NULL
+                  BEGIN UPDATE feedback SET snapshot = NULL WHERE id = NEW.id; END""")
+n = b.execute("UPDATE feedback SET snapshot = NULL WHERE snapshot IS NOT NULL").rowcount
+b.commit()
+print(f"Avis du chat : sans copie de la conversation ({n} effacée(s)).")
+PYAV
+}
+
 amorcer_open_webui() {  # bundle jeton_redac
   local u=http://127.0.0.1:8081/api/v1 jeton i
   for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8081/health >/dev/null 2>&1 && break; sleep 2; done
+  avis_sans_conversation || note "Avis du chat : la copie de la conversation reste enregistrée avec chaque pouce (base non modifiée)."
   local ident; ident=$(jq -nc --arg n "$ADMIN" --arg e "$HIBOU_ADMIN_MAIL" --arg p "$MDP" '{name:$n,email:$e,password:$p}')
   jeton=$(curl -fsS "$u/auths/signup" -H 'Content-Type: application/json' -d "$ident" 2>/dev/null | jq -r .token) \
     || jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' -d "$ident" | jq -r .token) || return 1
@@ -12535,6 +12576,30 @@ PY
     || erreur "Qualité des réponses : relevé inattendu ($(tr '\n' ' ' < "$tq/q.prom"))."
   rm -rf "$tq"
   tableau_qualite | jq -e '.uid == "hibou-qualite" and (.panels | length) == 7' >/dev/null || erreur "Qualité des réponses : tableau Grafana invalide."
+  # Avis et idées (N730 à N732) : formulaires lisibles, réponse « bloque » connue de la page, copie de conversation effacée.
+  local ta; ta=$(mktemp -d)
+  python3 - "$ICI_HIBOU/amorces" <<'PY' || erreur "Avis et idées : formulaire illisible, ou réponse que la page d’administration ne reconnaît pas."
+import re, sys, yaml
+d = sys.argv[1]
+f = {n: yaml.safe_load(open(f"{d}/hibou-avis/.forgejo/issue_template/{n}.yaml", encoding="utf-8")) for n in ("avis", "idee", "config")}
+assert f["avis"]["labels"] == ["avis"] and f["idee"]["labels"] == ["idée"] and f["config"]["blank_issues_enabled"] is False
+bloque = re.search(r'^BLOQUE = "([^"]+)"', open(f"{d}/admin/page.py", encoding="utf-8").read(), re.M).group(1)
+assert bloque in next(b for b in f["avis"]["body"] if b.get("id") == "gene")["attributes"]["options"]
+PY
+  python3 - "$ta/webui.db" "$ICI_HIBOU/hibou" <<'PY' || erreur "Avis du chat : la copie de la conversation reste, ou la note est perdue."
+import os, re, sqlite3, subprocess, sys
+base, source = sys.argv[1:]
+c = sqlite3.connect(base)
+c.execute("CREATE TABLE feedback (id TEXT PRIMARY KEY, data JSON, snapshot JSON)")
+c.execute("INSERT INTO feedback VALUES ('a', 'note a', 'conversation')"); c.commit()
+code = re.search(r"<<'PYAV'\n(.*?)\nPYAV\n", open(source, encoding="utf-8").read(), re.S).group(1)
+for _ in range(2):   # rejoué à chaque mise à jour
+    subprocess.run([sys.executable, "-I", "-c", code], env={**os.environ, "HIBOU_WEBUI_DB": base}, check=True, stdout=subprocess.DEVNULL)
+c.execute("INSERT INTO feedback VALUES ('b', 'note b', 'conversation')")
+c.execute("UPDATE feedback SET data = 'note a2', snapshot = 'conversation' WHERE id = 'a'"); c.commit()
+assert c.execute("SELECT * FROM feedback ORDER BY id").fetchall() == [("a", "note a2", None), ("b", "note b", None)]
+PY
+  rm -rf "$ta"
   # Usage par équipe (0.15.0) : équipe de 3 publiée, équipe de 2 regroupée puis masquée, compte de service ignoré, aucun nom.
   local tu; tu=$(mktemp -d)
   python3 - "$tu" <<'PY'

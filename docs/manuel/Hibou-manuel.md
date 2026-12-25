@@ -279,6 +279,11 @@ dépôt `poste-opencode` (`INSTALLER-OPENCODE`, `INSTALLER-EDITEUR`). Git n’es
 publié ou refermé). C’est lu dans Forgejo au moment où tu ouvres la page, avec tes propres droits : rien n’est stocké, et la
 page ne reçoit jamais ton jeton (le serveur ne laisse passer que ces trois lectures).
 
+**Améliorer Hibou.** « Donner un avis » et « Proposer une idée », sur la page d’accueil (ou « Avis » en haut de l’espace de travail),
+ouvrent un court formulaire de la forge, dans le dépôt `hibou-avis`. Ton nom et ce que tu écris sont visibles de toute l’équipe ;
+rien d’autre n’est joint, ni conversation ni fichier. Si le sujet existe déjà, ouvre-le et ajoute la réaction 👍 : plus il y en a, plus il
+remonte. La réponse s’écrit sous ton ticket, que « Pour toi » te montre tant qu’il est ouvert.
+
 # 5. Contrôler
 
 Rien n’est validé « à l’œil » : trois commandes le prouvent.
@@ -396,7 +401,7 @@ ajoute-la aussi avec `hibou comptes`.
 `https://accueil.<domaine>/admin/` : tout ce qui se fait d’habitude sur l’hôte Proxmox, depuis le navigateur. Réservée aux
 administrateurs (groupe `Owners` de Forgejo) ; un autre compte voit « Accès réservé ».
 
-Six onglets, utilisables aussi sur un téléphone :
+Sept onglets, utilisables aussi sur un téléphone :
 
 | Onglet | Ce qu’on y voit et fait |
 | --- | --- |
@@ -406,6 +411,7 @@ Six onglets, utilisables aussi sur un téléphone :
 | Infra | Hibou · Infra : arrêt d’urgence et reprise, changements à valider, appliqués seuls sur 7 jours (Revenir en arrière), **ce qu’il peut faire seul** |
 | Maintenance | bandeau du chat avec aperçu, notification à l’équipe |
 | Demandes | chaque demande et son compte rendu ; journal des accès, sans aucun contenu d’échange |
+| Avis | avis et idées de l’équipe : ce qui bloque d’abord, puis ce que le plus de personnes demandent ; pouces du chat sur 30 jours et leurs commentaires, sans nom. Pour classer : ouvrir le ticket et poser une étiquette `tri/d’abord`, `tri/ensuite` ou `tri/plus tard` |
 
 Une valeur que Hibou ne mesure pas s’affiche « inconnu », jamais une valeur inventée. Toute action sensible demande une
 confirmation dans la page.
@@ -880,7 +886,9 @@ Grafana (`supervision.<domaine>`) propose huit tableaux Hibou.
 
 **Qualité des réponses.** Sous chaque réponse du chat, pouce levé ou baissé (avec une raison au choix) : Hibou relève ces avis toutes
 les 15 minutes, par modèle, sans le texte, le commentaire ni le nom de la personne. Le détail reste dans Open WebUI
-(Administration → Évaluations), pour les administrateurs. Plus de 30 % d’avis négatifs sur une semaine (10 avis au moins) déclenche
+(Administration → Évaluations), pour les administrateurs ; les commentaires sont aussi dans l’onglet « Avis » de la page d’administration,
+sans nom. Hibou ne garde pas la copie de la conversation qu’Open WebUI joint à chaque pouce ; les copies d’avant sont effacées à la mise
+à jour, sans retour possible. Les conversations, les notes, les raisons et les commentaires restent. Plus de 30 % d’avis négatifs sur une semaine (10 avis au moins) déclenche
 une alerte, et une page de `hibou-docs` citée dans deux réponses mal notées en 30 jours rejoint le ticket « Pages à revoir ». Le tableau montre aussi la part d’avis positifs par base de connaissances citée et les pages citées
 dans des réponses mal notées sur 30 jours : ce qu’il faut compléter en premier.
 

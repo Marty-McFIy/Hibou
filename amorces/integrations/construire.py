@@ -93,7 +93,7 @@ def construire(sortie, domaine, version, charte, certificat, cle, office=None):
     del agir["systeme"]   # consigne du modèle hibou-agir, posée par le script hibou
     # Modèle mesuré insuffisant (mesurer.py) : Hibou répond, il n'agit pas, et le dit.
     sans = os.environ.get("HIBOU_SANS_AGIR") == "1"
-    reglages = {"domaine": domaine, **json.loads(lu("actions.json")), "agir": None if sans else agir, "sans_agir": SANS_AGIR if sans else ""}
+    reglages = {"domaine": domaine, **json.loads(lu("actions.json")), "agir": None if sans else agir, "sans_agir": SANS_AGIR if sans else "", "vision": os.environ.get("HIBOU_SANS_VISION") != "1"}
     icones = {f"icones/{n}": octets("icones", n) for n in sorted(os.listdir(os.path.join(ICI, "icones")))}
     with open(charte, encoding="utf-8") as f:
         css = f.read()
@@ -104,7 +104,7 @@ def construire(sortie, domaine, version, charte, certificat, cle, office=None):
     commun = json.loads(poser(lu("navigateur", "manifest.json")))
     ext = {**panneau, "charte.css": css, "hote.js": lu("navigateur", "hote.js"), "fond.js": lu("navigateur", "fond.js")}
     edge = {**commun, "key": base64.b64encode(pub).decode(), "minimum_chrome_version": "116", "background": {"service_worker": "fond.js"},
-            "side_panel": {"default_path": "panneau.html"}, "permissions": [*commun["permissions"], "sidePanel"], "update_url": f"{base}/navigateur/edge.xml"}
+            "side_panel": {"default_path": "panneau.html"}, "permissions": [*commun["permissions"], "sidePanel", "debugger"], "update_url": f"{base}/navigateur/edge.xml"}
     firefox = {**commun, "background": {"scripts": ["fond.js"]}, "sidebar_action": {"default_title": "Hibou", "default_panel": "panneau.html", "default_icon": "icones/32.png", "open_at_install": False},
                "browser_specific_settings": {"gecko": {"id": mots["FIREFOX"], "strict_min_version": "128.0", "update_url": f"{base}/navigateur/firefox.json"}}}
     zip_edge = archive({**ext, "manifest.json": json.dumps(edge, ensure_ascii=False, indent=1)})

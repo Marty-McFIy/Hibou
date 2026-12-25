@@ -6,7 +6,7 @@
 (() => {
   const $ = (id) => document.getElementById(id), logo = document.querySelector(".hb-logo");
   const montrer = (id, oui) => { $(id).hidden = !oui; };
-  let selection = { texte: "" }, suite = null, envoye = "", arret = null, suivante;
+  let selection = { texte: "" }, suite = null, dernier = "", envoye = "", arret = null, suivante;
 
   function erreur(t) { montrer("erreur", !!t); $("erreur-texte").textContent = t || ""; if (t) logo.dataset.etat = "erreur"; }
 
@@ -30,8 +30,10 @@
     b.firstElementChild.className = `hb-icone hb-icone--${oui ? "arreter" : "envoyer"}`;
   }
 
-  function neuve() { suite = null; envoye = ""; erreur(""); $("fil").replaceChildren(); montrer("neuve", false); choisir(selection); }
+  function neuve() { suite = null; dernier = ""; envoye = ""; erreur(""); $("fil").replaceChildren(); montrer("neuve", false); choisir(selection); }
 
+  // L'échange précédent, donné à Hibou quand il agit : « applique ce que tu viens de proposer ».
+  const retenir = (demande, texte) => { dernier = texte ? `Dernier échange avec la personne. Demande : ${demande}\nRéponse de Hibou : ${texte.slice(0, 6000)}\n\n` : ""; };
   const agit = () => $("agir").checked && !$("mode").hidden;
   async function poser(libelle, demande, action) {
     if (arret) return;
@@ -44,7 +46,9 @@
     q(".question").textContent = libelle; $("fil").append(tour); tour.scrollIntoView({ block: "nearest" }); logo.dataset.etat = "reflexion";
     try {
       if (agir) {
-        const r = await Agir.mener(demande, { contenu, etat: (t) => { q(".etat").textContent = t; }, signal: arret.signal, bas });
+        const r = await Agir.mener(demande, { contenu, etat: (t) => { q(".etat").textContent = t; }, signal: arret.signal, bas, avant: dernier, prudent: () => $("prudent").checked });
+        if (r.suite) suite = r.suite;
+        retenir(demande, r.resume || r.texte);
         if (r.lien) { q(".chat").href = r.lien; q(".suites").hidden = false; q(".copier").hidden = true; }
         if (!contenu.textContent) contenu.textContent = "Arrêté.";
         $("annonce").textContent = r.arrete ? "Arrêté." : "Hibou a fini."; logo.dataset.etat = "veille";
@@ -55,6 +59,7 @@
         contenu.innerHTML = Client.rendu(t); q(".etat").textContent = "Hibou écrit…"; logo.dataset.etat = "ecriture"; bas();
       }, arret.signal);
       suite = r.suite; if (joint) envoye = joint;
+      retenir(demande, r.texte);
       contenu.innerHTML = Client.rendu(r.texte); q(".chat").href = r.lien;
       q(".suites").hidden = false; q(".copier").hidden = !r.texte;
       q(".inserer").hidden = !r.texte || !HOTE.inserer; q(".remplacer").hidden = !r.texte || !(action && action.remplace) || !HOTE.remplacer;
@@ -116,7 +121,7 @@
   // Bascule « Agir » : coupée à chaque ouverture du panneau.
   async function sites() {
     const l = HOTE.page && agit() ? await HOTE.page.autorises() : [];
-    montrer("sites", l.length > 0);
+    montrer("sites", !!HOTE.page && agit()); $("sites-titre").hidden = !l.length;
     $("sites-liste").replaceChildren(...l.map((o) => {
       const li = document.createElement("li"), b = document.createElement("button"), h = new URL(o).host;
       b.type = "button"; b.className = "hb-bouton hb-bouton--discret hb-bouton--petit"; b.textContent = "Retirer"; b.setAttribute("aria-label", `Retirer ${h}`);
@@ -124,6 +129,7 @@
       li.append(h, b); return li;
     }));
   }
+  $("prudent").checked = localStorage.prudent === "1"; $("prudent").onchange = () => { localStorage.prudent = $("prudent").checked ? "1" : ""; };
   $("agir").onchange = () => { $("saisie").placeholder = agit() ? HOTE.exemple : "Demande à Hibou…"; $("saisie").focus(); sites(); };
   $("saisie").oninput = () => { if (!arret) $("envoyer").disabled = !$("saisie").value.trim(); };
   $("saisie").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!arret) $("invite").requestSubmit(); } };

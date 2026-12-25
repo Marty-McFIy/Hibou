@@ -6,6 +6,6 @@
   "icons": {"16": "icones/16.png", "32": "icones/32.png", "48": "icones/48.png", "128": "icones/128.png"},
   "action": {"default_title": "Demander à Hibou", "default_icon": {"16": "icones/16.png", "32": "icones/32.png"}},
   "permissions": ["activeTab", "contextMenus", "scripting", "storage"],
-  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "optional_host_permissions": ["<all_urls>"],
   "host_permissions": ["https://accueil.@DOMAINE@/*", "https://chat.@DOMAINE@/*"]
 }

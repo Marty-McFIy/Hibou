@@ -6,4 +6,5 @@ for (const [f, attendue] of E.formules) assert.strictEqual(G.cellules({ actions:
 for (const [e, oui] of E.clics) assert.strictEqual(G.sensible(e), oui, e.nom);
 for (const [url, demande, oui] of E.adresses) assert.strictEqual(G.connue(url, demande, E.elements), oui, url);
 for (const [action, bon] of E.pas) assert.strictEqual(!!G.page({ action }, E.elements), bon, JSON.stringify(action));
+for (const [a, e, faut] of E.accords) assert.strictEqual(G.accord({ ...a, e }), faut, JSON.stringify([a, e]));
 assert.deepStrictEqual([G.lire("```json\n{\"a\":1}\n```"), G.lire("rien"), G.page(null, [])], [{ a: 1 }, null, null]);

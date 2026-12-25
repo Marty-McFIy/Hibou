@@ -85,7 +85,7 @@
 
   /* Navigateur. e : élément relevé dans la page { genre, nom, href, anodin }. */
   const plat = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const SENSIBLE = new RegExp("\\b(" + ["envoy\\w*", "envoi", "supprim\\w*", "suppression", "effacer", "retirer", "vider", "annuler", "resili\\w*", "achat", "achet\\w*", "commander", "payer", "paiement", "regler", "virement", "virer", "transfer\\w*", "don", "donner",
+  const SENSIBLE = new RegExp("\\b(" + ["envoy\\w*", "envoi", "supprim\\w*", "archiv\\w*", "deplacer", "suppression", "effacer", "retirer", "vider", "annuler", "resili\\w*", "achat", "achet\\w*", "commander", "payer", "paiement", "regler", "virement", "virer", "transfer\\w*", "don", "donner",
     "publier", "poster", "partager", "inviter", "valider", "validation", "confirm\\w*", "sign(er|ature)", "accept\\w*", "j'accepte", "autoris\\w*", "refus\\w*", "approuv\\w*", "fusionner", "abonn\\w*", "(de)?sinscri\\w*", "inscri\\w*", "creer", "enregistrer", "sauvegarder", "modifier", "remplacer", "reinitialiser",
     "(de)?connexion", "(de)?connecter", "deconnect\\w*", "telecharger", "installer", "executer", "lancer", "redemarrer", "arreter", "eteindre",
     "send", "delete", "remove", "clear", "cancel", "buy", "purchase", "order", "checkout", "pay", "payment", "transfer", "donate", "publish", "post", "share", "invite", "submit", "confirm", "agree", "accept", "allow", "approve", "authorize", "merge", "(un)?subscribe", "sign ?(up|in|out)", "log ?(in|out)", "register", "create", "save", "update", "reset", "download", "install", "run", "execute", "restart", "stop", "shutdown"].join("|") + ")\\b");
@@ -103,18 +103,43 @@
     const donnees = (demande.match(/https?:\/\/[^\s<>"'»)]+/g) || []).map((x) => x.replace(/[.,;:!?]+$/, "")), nue = (u.pathname === "/" && !u.search);
     return [...donnees, ...elements.filter((e) => e.genre === "lien" && !sensible(e)).map((e) => e.href)].some((x) => web(x) && sans(web(x).href) === sans(u.href)) || (nue && demande.toLowerCase().includes(u.hostname.replace(/^www\./, "")));
   };
+  const point = (...v) => v.every((n) => entier(n) && n >= 0 && n <= 1000);
+  const TOUCHES = ["Entrée", "Échap", "Retour arrière", "Supprimer", "Tout sélectionner", "Flèche haut", "Flèche bas", "Flèche gauche", "Flèche droite"];
+  /* Gestes à la souris et au clavier : l'élément visé n'est connu qu'une fois lu dans la page (e est ajouté ensuite). */
   function page(plan, elements) {
     const a = plan && plan.action, e = a && entier(a.n) ? elements.find((x) => x.n === a.n) : null;
     if (!a) return null;
-    if (a.type === "ouvrir") { const u = texte(a.url) && web(a.url.trim()); return u ? { type: "ouvrir", url: u.href } : null; }
-    if (a.type === "cliquer") return e && ["lien", "bouton", "case"].includes(e.genre) && (e.genre !== "lien" || web(e.href)) ? { type: "cliquer", e } : null;
-    if (a.type === "remplir") return e && e.genre === "champ" && texte(a.texte) && a.texte.length <= 20000 ? { type: "remplir", e, texte: a.texte } : null;
-    if (a.type === "choisir") return e && e.genre === "liste" && texte(a.choix) && e.choix.includes(a.choix) ? { type: "choisir", e, choix: a.choix } : null;
+    if (a.type === "ouvrir") { const u = texte(a.url) && web(a.url.trim()); return u ? { type: "ouvrir", url: u.href, nouveau: a.onglet === "nouveau" } : null; }
+    if (a.type === "cliquer") return e && ["lien", "bouton", "case"].includes(e.genre) && (e.genre !== "lien" || web(e.href)) ? { type: "cliquer", n: e.n, e } : null;
+    if (a.type === "remplir") return e && e.genre === "champ" && texte(a.texte) && a.texte.length <= 20000 ? { type: "remplir", n: e.n, e, texte: a.texte } : null;
+    if (a.type === "choisir") return e && e.genre === "liste" && texte(a.choix) && e.choix.includes(a.choix) ? { type: "choisir", n: e.n, e, choix: a.choix } : null;
+    if (a.type === "souris") return ["clic", "double", "droit", "survol"].includes(a.geste) && point(a.x, a.y) ? { type: "souris", geste: a.geste, x: a.x, y: a.y } : null;
+    if (a.type === "glisser" || a.type === "zoom") return point(a.x, a.y, a.x2, a.y2) && (a.type === "glisser" || (a.x2 - a.x >= 20 && a.y2 - a.y >= 20)) ? { type: a.type, x: a.x, y: a.y, x2: a.x2, y2: a.y2 } : null;
+    if (a.type === "taper") return texte(a.texte) && a.texte && a.texte.length <= 20000 ? { type: "taper", texte: a.texte } : null;
+    if (a.type === "touche") return TOUCHES.includes(a.touche) ? { type: "touche", touche: a.touche } : null;
+    if (a.type === "defiler") return ["haut", "bas", "gauche", "droite"].includes(a.sens) ? { type: "defiler", sens: a.sens, ...(point(a.x, a.y) && { x: a.x, y: a.y }) } : null;
+    if (a.type === "onglet") return entier(a.n) && a.n > 0 ? { type: "onglet", n: a.n } : null;
+    if (a.type === "retour" || a.type === "attendre") return { type: a.type };
     if (a.type === "fini" && texte(a.reponse)) return { type: "fini", texte: a.reponse };
     if (a.type === "bloque" && texte(a.raison)) return { type: "bloque", texte: a.raison };
     return null;
   }
+  /* Accord à demander avant le geste a sur l'élément a.e. null : geste interdit ; 0 : aucun ; 1 : oui, la personne peut le donner pour toute la demande ;
+     2 : oui, à chaque fois (mot d'envoi, d'achat ou de suppression, formulaire rempli, cible sans nom, raccourci clavier). */
+  function accord(a) {
+    const e = a.e, clic = () => (!sensible(e) ? 0 : !une(e.nom || "") || e.contenu || SENSIBLE.test(plat(e.nom).replace(/[_-]/g, " ")) || e.genre === "lien" ? 2 : 1);
+    if (["ouvrir", "onglet", "retour", "attendre", "defiler", "zoom"].includes(a.type)) return 0;
+    if (!e || e.genre === "reserve") return a.type === "souris" && e && a.geste === "survol" ? 0 : null;
+    if (a.type === "remplir" || a.type === "choisir" || (a.type === "souris" && /^(survol|droit)$/.test(a.geste))) return 0;
+    if (a.type === "glisser") return 2;   // peut déplacer un fichier, un courriel, un rendez-vous
+    if (a.type === "taper" || a.type === "touche") {
+      if (/^(Échap|Flèche|Tout)/.test(a.touche || "")) return 0;
+      if (a.touche === "Entrée") return e.genre === "champ" ? (e.anodin ? 0 : 2) : e.genre === "aucun" ? 0 : clic();
+      return e.genre === "champ" ? 0 : 2;   // hors d'un champ, une lettre est un raccourci : dans une messagerie, elle peut supprimer
+    }
+    return /^(champ|liste)$/.test(e.genre) ? 0 : clic();
+  }
 
-  const G = { lire, document: document_, cellules, dangereuse, sensible, connue, page, web, court };
+  const G = { lire, document: document_, cellules, dangereuse, sensible, connue, page, accord, web, court };
   if (typeof window === "undefined") module.exports = G; else window.Gestes = G;
 })();

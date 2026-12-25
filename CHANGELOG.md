@@ -3,6 +3,19 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## Bonnes pratiques des éditeurs et des agences — à paraître (numéro donné à la publication)
+- **Une page dit ce que Hibou suit** : recommandations de chaque éditeur, de l’ANSSI, de la CNIL, du NIST, de la CISA et du BSI, écarts gardés et raison : `docs/bonnes-pratiques.md`.
+- **Conteneurs aux droits réduits**, sans rien changer à l’usage (N670).
+- **Applications** : réglages conseillés par Forgejo, Open WebUI, Grafana, Caddy, ntfy, Prometheus et oauth2-proxy. Après la mise à jour, chacun se reconnecte une fois. Le partage réseau de la documentation demande un poste qui chiffre (Windows 10, 11, Linux) (N671).
+- **VM** : noyau et SSH réglés selon l’ANSSI, SSH par clé seulement (N672) ; cartes gardées prêtes entre deux demandes (N673).
+- **Hôte Proxmox** : services aux droits réduits, mesures servies à forge (N674) ; forge démarre avant doc et dev, mémoire des VM bien mesurée (N675).
+- **Modèles relus chaque mois** et comparés au bundle signé, alerte si un fichier a changé (N676).
+- **Éditeur du poste** : télémétrie coupée sur un poste neuf (N677).
+- **Mots de passe** : 14 caractères au moins pour les nouveaux ; ceux d’aujourd’hui et ceux de l’annuaire continuent de marcher (N678).
+- **Échecs de connexion** : le journal d’audit et l’alerte couvrent la forge, le chat et la supervision (N679).
+- **Pare-feu des VM** : une règle modifiée est appliquée dès la mise à jour, sans couper les connexions en cours (N682).
+- **Renfort coupé à la main** : `HIBOU_RENFORT=0` reste dans `config.env` quand Hibou réécrit ce fichier (N683).
+
 ## Socle à jour — à paraître (numéro donné à la publication)
 - **Open WebUI 0.14.3** : outils, boutons, exports, textes en français et charte adaptés. Après la mise à jour, chacun se reconnecte une fois. Les anciens formats `.doc` et `.ppt` ne sont plus lus : les enregistrer en `.docx` ou `.pptx` (N560).
 - **.NET 10** : l’agent de code, la CI, le modèle de projet C# et le miroir NuGet quittent .NET 8, qui n’est plus maintenu ; un projet resté en .NET 8 se construit encore (#95, N561).

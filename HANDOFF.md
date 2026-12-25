@@ -2,6 +2,43 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Bonnes pratiques des éditeurs et des agences : état au 25/12/2026 (N670 à N679, N682, N683)
+
+Part du socle à jour. Référence : `docs/bonnes-pratiques.md`. Essayé avec les vraies images de forge hors d’un serveur ; rien au banc. Notes de version, PDF du
+manuel et numéro de version à la publication.
+
+À essayer au banc, avec le retour arrière de chaque point (`hibou revenir <rôle>` annule tout ce qui est dans la VM) :
+
+1. `mettre-a-jour forge`, puis `diagnostic` et `essai` complets. Se reconnecter ; chat dans le portail, « Hibou · Code », schémas, recherche, exports, relecture.
+   Aucun conteneur en boucle. Retour pour un seul service : retirer `$DURCI` de son bloc, puis `mettre-a-jour forge` (N670, N671).
+2. `mettre-a-jour doc` puis `dev` : modèles sur la carte (`nvidia-smi` dans le conteneur), création d’image, mesures des cartes, vitesse égale à avant (`hibou bench`).
+   En cas d’échec : retirer `cap_drop` du service en cause (N670).
+3. Dans chaque VM : `sudo sshd -T | grep passwordauthentication`, nouvelle connexion par clé avant de fermer l’ancienne, `/remote` depuis un poste. Retour : effacer
+   `/etc/sysctl.d/60-hibou.conf` et `/etc/ssh/sshd_config.d/10-hibou.conf`, puis `sysctl --system` et `systemctl reload ssh` (N672).
+4. `systemctl is-active nvidia-persistenced` ; arrêt puis démarrage de la VM. Retour : `systemctl disable --now nvidia-persistenced` (N673).
+5. Page d’administration, documentation, mesures des disques et des hôtes dans Grafana, sur chaque nœud. Retour : effacer `durci.conf` et `hibou.conf` dans
+   `/etc/systemd/system/<service>.service.d/`, puis `daemon-reload` et redémarrage du service (N674).
+6. `qm config` : `startup` posé, plus de `balloon: 0` ; après arrêt puis démarrage, `free -g` dans la VM donne la même mémoire. Retour : `qm set <id> --balloon 0`,
+   `--delete startup` (N675).
+7. `systemctl start hibou-integrite-modeles` sur doc et dev : durée, vitesse du chat pendant ce temps, zéro différence. Retour : `systemctl disable --now hibou-integrite-modeles.timer` (N676).
+8. Partage de la documentation ouvert depuis Windows 11 (N671) ; poste neuf : télémétrie coupée dans l’éditeur (N677).
+9. Mots de passe (N678) : installation neuve de forge avec un bundle préparé avant (12 caractères) ; personne ajoutée depuis la page d’administration avec 13 (refusée)
+   puis 14 caractères ; connexion d’un compte de l’annuaire. Retour : `MDP_MIN=12`.
+10. Échecs de connexion (N679) : 21 mauvais mots de passe sur le chat en 5 minutes, alerte reçue dans ntfy ; une semaine d’usage normal sans fausse alerte
+    (jeton retiré sur un poste, `npm install`). Retour : vider `REFUS` et retirer `refus` du journal d’accès.
+11. Mesure, sans rien changer d’office : `hibou evaluer tout` avec le réglage actuel (`min_p` à 0,05, valeur de llama.cpp), puis avec `--min-p 0` (valeur de Qwen)
+    ajouté à la commande du modèle dans la configuration de llama-swap, trois passages chacun. Garder 0 seulement si la note monte.
+12. Pare-feu (N682) : pendant une longue réponse du chat, `mettre-a-jour doc` jusqu’à la ligne « Ports 8080… » ; la réponse continue tant que les services ne
+    sont pas relancés. Retour : `systemctl enable --now` à la place de `restart` dans `pare_feu`.
+13. `HIBOU_RENFORT=0` dans `config.env`, puis `telecharger` : la ligne y est encore (N683).
+
+N680 et N681 sont réservés à la 1.0.0.
+
+Avec la 1.0.0 : clé de chiffrement propre à Grafana (relire d’abord les réglages déjà chiffrés) et échanges entre les VM en TLS.
+
+À la fusion avec les autres branches : un service ajouté à un compose doit porter `$DURCI` (l’autotest le refuse sinon) ; le complément Office et l’extension du
+navigateur ont besoin de leur origine dans `CORS_ALLOW_ORIGIN` et, s’ils affichent Hibou dans un cadre, dans `frame-ancestors`.
+
 ## Socle à jour : état au 24/12/2026 (N560 à N566)
 
 Part de `developpement-0.25.0`, sans rien y ajouter. Open WebUI 0.14.3, .NET 10, Forgejo 18 préparé, veille, paliers non mesurés. Essayé avec les

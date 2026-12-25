@@ -1,6 +1,6 @@
-# Journal des corrections — Hibou 0.9.0
+# Journal des corrections
 
-Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
+De la 0.9.0 à aujourd’hui, dans l’ordre des versions : les plus récentes sont en bas. Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 
 ## A1 — Profil « ≥ 4 Go » absent (amélioration)
 
@@ -339,7 +339,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   Contextes réglés par le script d'après les profils (le plus petit si doc et dev servent le même nom : `qwen3.5-4b` 8192 et non 32768).
 - Test : page de chat en alice, 40 messages (34 356 caractères, ~10 400 tokens, qui donnaient 400 sans filtre) + « quel est le code donné au début ? » :
   « je résume 31 anciens messages », résumé en 51 s, réponse **« 4721 »** juste en 66 s. **Prouvé.**
-- Pour 4 × cartes de 8 Go (32 Go, profil doc ≥ 24 Go : Gemma 4 26B 64k ou Qwen3.8 27B 32k), le seuil tombe à 32k ou 16k tokens d'historique.
+- Pour 4 cartes de 8 Go (32 Go, profil doc ≥ 24 Go : Gemma 4 26B 64k ou Qwen3.8 27B 32k), le seuil tombe à 32k ou 16k tokens d'historique.
 
 ## B34 — doc : un espace par personne
 - Conversations et fichiers : déjà propres à chaque compte dans Open WebUI (fichier d'alice : 404 pour bob, B32).
@@ -383,21 +383,6 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   Effet de bord utile : la base de templates se remplit dès l'installation de doc (plus besoin de relancer `mettre-a-jour forge`, cf. B8).
 - Test : `mettre-a-jour doc` : « J'ai terminé le rôle forge (phase owui) », modèles Hibou sur `qwen3.5-9b`, contextes du filtre à jour, `PROFIL_DOC=3` dans la configuration de l'évaluation. **Prouvé.**
   Retour à `doc:4` : « retiré : doc · qwen3.5-9b » (6 min 12 s), `mettre-a-jour doc` : 4B servi, Open WebUI rebranché sur `qwen3.5-4b` automatiquement. **Prouvé dans les deux sens.**
-
-## Phase 6.3 — Sauvegarde ; B38 — une sauvegarde manuelle ne met pas la métrique à jour
-- `vzdump 210 --storage hibou-sauvegardes --mode snapshot` : `fs-freeze` puis `fs-thaw` par l'agent invité, 80 Gio lus en 135 s, archive 24 Go (sans compression : défaut de vzdump), 2 min 17 s.
-  Avec `--compress zstd` : 14,5 Go, 2 min 40 s. La tâche planifiée de 3 h a bien tourné la nuit précédente (métrique à 03:02).
-- B38 : la métrique `hibou_sauvegarde_derniere_reussite_timestamp` ne bouge pas après une sauvegarde manuelle : le crochet n'est attaché qu'à la tâche planifiée ;
-  et la configuration de sauvegarde n'était pas rejouée en mise à jour.
-  Diff : fonction `sauvegarde_forge` (tâche, crochet) rejouée en mise à jour de forge ; crochet limité à la VM forge (sinon une autre VM sauvegardée une fois déclencherait l'alerte « plus de 26 h ») ;
-  `script:` global dans `/etc/vzdump.conf` de l'hôte s'il n'y en a pas déjà un (sinon note, rien n'est écrasé).
-  Test : `mettre-a-jour forge` n° 42, puis `vzdump 210 … --compress zstd` : fichier de métrique à l'heure exacte de la fin, relevé par Prometheus (`job noeuds`). **Prouvé.**
-
-## Phase 6.4 — Restauration
-- `qmrestore` de l'archive zstd vers la VM 299 (`--unique 1`, stockage des VM) : 7 min 41 s ; renommée `hibou-restauration`, `onboot 0`, carte réseau coupée (`link_down=1`, même adresse que forge).
-- Démarrée : agent invité prêt en 20 s, 14 conteneurs relancés ; Forgejo `/api/healthz` 200, Open WebUI `{"status":true}` ;
-  6 comptes, 4 dépôts, `main` de hibou-docs avec la fusion de la PR n° 8 ; Open WebUI : 3 utilisateurs, 10 modèles, 11 conversations, 40 fichiers, 2 bases, 2 outils, 1 filtre ;
-  espace OpenCode d'alice présent. Puis arrêtée et supprimée (`qm destroy 299 --purge`). **Prouvé.**
 
 ## Phase 6.3 — Sauvegarde ; B38 — une sauvegarde manuelle ne met pas la métrique à jour
 - `vzdump 210 --storage hibou-sauvegardes --mode snapshot` : `fs-freeze` puis `fs-thaw` par l'agent invité, 80 Gio lus en 135 s, archive 24 Go (sans compression : défaut de vzdump), 2 min 17 s.
@@ -773,8 +758,8 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   régénérée », intermédiaire valable jusqu'au 3 décembre 2027, service activé ; essai 18 OK, diagnostic sans échec. **Prouvé** (le scénario « plus d'un an d'arrêt » reste théorique).
 - Matériel d'essai : une carte de 4 Go et deux cartes de 8 Go (pilote 620.70.06 : Turing reconnu).
 
-## Validation sur matériel : 2 × cartes de 8 Go + carte de 4 Go (carte de recherche) — F1 et F6
-- Menu « Changer seulement les cartes » : doc = 2 × cartes de 8 Go (profil « ≥ 12 Go », Qwen3.5 9B), carte de recherche carte de 4 Go, reranker ; `mettre-a-jour doc` n° 18 :
+## Validation sur matériel : 2 cartes de 8 Go + carte de 4 Go (carte de recherche) — F1 et F6
+- Menu « Changer seulement les cartes » : doc = 2 cartes de 8 Go (profil « ≥ 12 Go », Qwen3.5 9B), carte de recherche carte de 4 Go, reranker ; `mettre-a-jour doc` n° 18 :
   « 10 fonctions PCI NVIDIA confiées à vfio-pci », « Cartes de la VM : 03:00 → 02:00 03:00 04:00 », « 2 carte(s) pour le LLM, 1 pour la recherche documentaire ».
 - Mesures : 9B réparti `--tensor-split 1,1` (3,1 et 3,7 Go par carte de 8 Go), **56 tokens/s** générés ; carte de 4 Go : embeddings et reranker seuls (3,2 Go sur 4) ;
   reranker **0,83 s** pour 5 extraits (44 s sur le processeur), embedding **0,17 s** (8 s). Open WebUI : « Starting hybrid search », « ExternalReranker:predict ».
@@ -798,7 +783,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 ## B74 — Modèle réparti à parts égales sur des cartes de tailles différentes
 - Constat : `--tensor-split 1,1,1` quelle que soit la mémoire ; avec une carte de 4 Go et deux cartes de 8 Go au service du LLM, la petite carte reçoit un tiers des couches.
 - Diff : `PARTS_LLM` = mémoire de chaque carte du LLM en Go (`nvidia-smi --query-gpu=memory.total`), passée à `--tensor-split` ; parts égales seulement si la mesure échoue.
-- Test : essai à blanc carte de 4 Go + 2 × cartes de 8 Go → `4,8,8` ; doc en service (carte de 4 Go en carte de recherche) → `--tensor-split 8,8`, 9B à 51 tokens/s. **Prouvé.**
+- Test : essai à blanc carte de 4 Go + 2 cartes de 8 Go → `4,8,8` ; doc en service (carte de 4 Go en carte de recherche) → `--tensor-split 8,8`, 9B à 51 tokens/s. **Prouvé.**
 
 ## B75 — `hibou evaluer doc` s'arrête (code 1) avec une carte de recherche
 - Constat : la boucle des modèles prenait le reranker (`--reranking`) pour un modèle de chat à noter, puis `familles="doc$( (( vision )) && echo ,vision)"` rendait 1 sans vision
@@ -813,7 +798,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Test : `mettre-a-jour dev` n° 9 (espaces alice, carole, dave dans /srv/workspace et /srv/opencode) : plus aucun message. **Prouvé.**
 
 ## B77 — Parts du modèle appliquées aux mauvaises cartes (ordre CUDA ≠ ordre nvidia-smi)
-- Constat : dev avec carte de 4 Go + 2 × cartes de 8 Go : modèle principal arrêté au démarrage (HTTP 500), « cudaMalloc failed: out of memory » sur CUDA2.
+- Constat : dev avec carte de 4 Go + 2 cartes de 8 Go : modèle principal arrêté au démarrage (HTTP 500), « cudaMalloc failed: out of memory » sur CUDA2.
   `llama-server --list-devices` : CUDA0/1 = carte de 8 Go, CUDA2 = carte de 4 Go ; nvidia-smi : 0 = carte de 4 Go. Les parts `4,8,8` (ordre nvidia-smi) donnaient 8 Go à la carte de 4 Go.
 - Diff : `CUDA_VISIBLE_DEVICES` = UUID des cartes du LLM, dans l'ordre de nvidia-smi, dès qu'il y a plus d'une carte (avant : seulement avec une carte de recherche).
 - Test : config forcée `4,8,8` + UUID ordonnés : le modèle démarre (29 tokens/s, voir B78). **Prouvé.**
@@ -856,7 +841,6 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Diff : doc et dev déployés : la connexion dev a `prefix_id: "dev"` (modèles `dev.<nom>`) ; contextes de la compression et modèles de base suivent ces noms.
 - Test : `mettre-a-jour dev` n° 10 : `openai.api_configs` = `{"1":{"enable":true,"prefix_id":"dev"}}`, modèles de base `qwen3.5-9b` (doc) et `dev.qwen3.5-9b`. **Prouvé** (essai dev : 14 contrôles OK).
 
-
 ## B83 — Compression du contexte des modèles de dev envoyée au serveur doc
 - Constat (relecture du filtre après B82) : `_resumer` appelle toujours la première adresse (doc) ; un modèle `dev.<nom>` y est inconnu (404) : résumé impossible.
 - Diff (`compression_contexte.py` 0.2.1) : modèle `dev.` → dernière adresse (dev), nom sans préfixe.
@@ -887,9 +871,9 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Test : même commande relancée (n° 25) : « Redémarrage de la VM sur le pilote NVIDIA », trois cartes en 620.70.10, rôle terminé ; essai 18 OK, diagnostic 25 OK. **Prouvé.**
 
 ## Restauration de forge essayée (2026-12-04)
-- Sauvegarde du 2026-12-03 21:52 (21,8 Go) restaurée en VM 211 (`qmrestore … --unique 1`, réseau débranché `link_down=1`, 8 Go) : **10 min 49 s**.
+- Sauvegarde du 2026-12-03 21:52 (21,8 Go) restaurée en une VM à part (`qmrestore … --unique 1`, réseau débranché `link_down=1`, 8 Go) : **10 min 49 s**.
 - Premier démarrage : un redémarrage automatique (cloud-init, nouvelle adresse MAC), puis stable ~4 min après. 14/14 conteneurs, Forgejo « pass », Open WebUI sain,
-  6 dépôts, `git fsck` de hibou-docs propre, historique arrêté à la veille de la sauvegarde (attendu). VM 211 supprimée. **Restauration prouvée.**
+  6 dépôts, `git fsck` de hibou-docs propre, historique arrêté à la veille de la sauvegarde (attendu). une VM à part supprimée. **Restauration prouvée.**
 - Procédure : l'agent invité sature pendant le démarrage des conteneurs (2 cœurs) ; contrôles lancés en asynchrone (`qm guest exec --synchronous 0`, puis `exec-status`).
 
 ## B87 — doc et dev sur le même hôte : chacune demandait toute la mémoire
@@ -903,7 +887,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Constat : `cartes_vm` passait toutes les cartes NVIDIA de l'hôte à la VM du rôle ; deux VM ne peuvent pas avoir la même carte.
 - Diff : `cartes_du_role` : hôte partagé → doc prend sa carte de recherche, sa carte d'images puis ses cartes de LLM (modèle et nombre du menu),
   dev ensuite parmi les restantes ; résultat identique quel que soit l'ordre d'installation ; refus clair s'il en manque. Hôte seul : toutes, comme avant.
-- Test à blanc (carte de 4 Go + 2 × cartes de 8 Go) : doc → 02:00 et 03:00, dev → 04:00 ; dev avec 2 cartes → « Pas assez de cartes « carte de 8 Go » libres (1 sur 2) » ;
+- Test à blanc (carte de 4 Go + 2 cartes de 8 Go) : doc → 02:00 et 03:00, dev → 04:00 ; dev avec 2 cartes → « Pas assez de cartes « carte de 8 Go » libres (1 sur 2) » ;
   hôtes séparés → toutes. Réel (installation neuve, après la suite plus bas) : doc 02:00 + 03:00, dev 04:00, les deux VM démarrées. **Prouvé.**
 
 ## B89 — `telecharger` : le cache Docker remplissait le disque de la VM de préparation
@@ -1039,7 +1023,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
   compilés dans des fichiers JavaScript au nom changeant à chaque version : non modifiés (bricolage fragile).
 - Open WebUI, thème clair : blocs de code dessinés par l'éditeur intégré, restés clairs (la charte veut le terminal nuit dans les deux thèmes).
 - OpenCode web : thèmes intégrés seulement, choisis et gardés par navigateur (`opencode-theme-id`) ; le thème `hibou` ne vaut que pour le terminal (TUI).
-- Grafana (page de connexion contournée, voir B39), Uptime Kuma et ntfy : pas de personnalisation dans leurs versions libres ;
+- Grafana (page de connexion contournée, voir B39), Uptime Kuma et ntfy : pas de personnalisation dans leurs versions libres (depuis, charte posée par Caddy, N300) ;
   Uptime Kuma permet un CSS et un logo sur ses pages de statut publiques seulement (à configurer dans son interface si on en publie une).
 
 ## Constats sur les agents (doc et dev), profil ≥ 4 Go
@@ -1100,7 +1084,7 @@ Format : symptôme, cause, diff, test de preuve. Secrets masqués (`***`).
 - Diff : épinglage limité à `nvidia-* libnvidia-* xserver-xorg-video-nvidia*` (préparation et VM) ; version passée à 620.70.10 (la plus récente).
 - Test : conteneur Ubuntu 26.04 + dépôt CUDA : candidat 620.70.06 avec la nouvelle règle (620.70.10 avec l'ancienne) ; seconde passe sans avertissement. **Prouvé.**
 
-### B103 — gpu-exporter 2.0 refuse de démarrer sur un processeurs sans AVX2
+### B103 — gpu-exporter 2.0 refuse de démarrer sur un processeur sans AVX2
 - Symptôme : `mettre-a-jour doc` : « Service(s) qui redémarrent en boucle : gpu-exporter » ; journal « CPU ISA level is lower than required ».
 - Cause : la 2.0 est un binaire cgo (NVML) lié à une glibc qui exige x86-64-v3.
 - Diff : figé en 1.19.0 (dernière 1.x, statique).
@@ -1164,12 +1148,12 @@ l'hôte d'essai (carte de 4 Go de la recherche prêtée aux images), puis retour
 
 ### Invite négative élargie : mesure (2026-12-05)
 - Test : 3 sujets (hibou, serveur, fusée) écrits comme le modèle de doc les réécrit, 3 graines, ancienne invite négative contre la nouvelle
-  (+ photo, realistic, 3d render, frame) ; même carte carte de 4 Go, 11 s par image.
+  (+ photo, realistic, 3d render, frame) ; même carte de 4 Go, 11 s par image.
 - Constat : écart faible, aucun rendu « céramique » ni d'un côté ni de l'autre. Ce rendu venait du prompt réécrit lors de l'essai en conversation,
   pas de l'invite négative. Le « fond blanc » demandé est souvent ignoré par Stable Diffusion 1.5 (fond bleu). Nouvelle invite gardée (neutre à légèrement plus plat).
 - Captures du manuel refaites pour Forgejo 17 et Grafana 13 ; captures inutilisées retirées du dépôt.
 
-## 0.10.0 — essais à l’essai (2026-12-05 et 06)
+## 0.10.0 — essais (2026-12-05 et 06)
 
 ### B109 — Mise à jour de forge : `runner-ci` redémarre en boucle
 - Constat : `mettre-a-jour forge` s'arrête sur « Service(s) qui redémarrent en boucle : runner-ci » (« cannot open config file /data/config.yml »).
@@ -1316,7 +1300,7 @@ l'hôte d'essai (carte de 4 Go de la recherche prêtée aux images), puis retour
 
 ### B119 — Clé d'évaluation lisible dans la liste des processus de forge
 - Constat (essai) : `hibou evaluer` passait la clé d'API en argument (`--cle "$(cat …)"`), visible par `ps` pendant toute l'évaluation.
-- Correction : `evaluer.py --cle-fichier` (le script le lit lui-même) ; `--cle` reste possible mais déconseillé. Sur le essai, la clé
+- Correction : `evaluer.py --cle-fichier` (le script le lit lui-même) ; `--cle` reste possible mais déconseillé. Pendant les essais, la clé
   a pu apparaître dans une sortie de commande de l'agent : `hibou renouveler-secrets` en fin d'essais.
 - Étendu aux identifiants de l'administrateur : `api()`, les `curl -u` directs (jetons, miroir, Grafana) et les `git` d'amorçage
   ne les passent plus en argument. curl lit une configuration par un tube (`-K <(config_curl …)`, printf interne à bash), git reçoit
@@ -1555,8 +1539,7 @@ l'hôte d'essai (carte de 4 Go de la recherche prêtée aux images), puis retour
   stockages en fichiers (dir, nfs, cifs, glusterfs, cephfs). Essayé à l’essai : instantané à chaud de dev (carte passée) en 2 s.
 
 ### B130 — Grafana : ligne orange sans légende dans « Température GPU »
-- Remarque sur la capture du tableau : c'était le seuil d'alerte (85 °C), tracé de la même couleur que « doc · carte de 8 Go
-  carte de 8 Go (1) ». Seuil en pointillés rouges, info-bulle du panneau qui l'explique (alerte GpuTropChaud).
+- Remarque sur la capture du tableau : c'était le seuil d'alerte (85 °C), tracé de la même couleur que « doc · carte de 8 Go (1) ». Seuil en pointillés rouges, info-bulle du panneau qui l'explique (alerte GpuTropChaud).
 
 ### N30 — Choix du modèle de code de dev : modèle 1, modèle 2 ou les deux (06/12)
 - Les paliers de dev à « modèle 1 ou modèle 2 » (48 Go et plus) téléchargeaient les deux sans le dire. Nouvelle question à la
@@ -1613,9 +1596,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Publication avec `publier_document` et le chemin du gabarit ; modification d'un document publié (`lire_document`, puis
   `mettre_a_jour_document` après accord), jusque-là seulement dans les règles du gabarit.
 
-# 0.12.0 — production solide et sécurité (09/12/2026)
-
-## Production
+## Production (0.12.0)
 
 ### N32 — Annuaire de l'entreprise (Active Directory)
 - `hibou annuaire [dossier] [retirer]` : contrôleur de domaine (nom de son certificat, IP facultative), LDAPS, base, compte de
@@ -1689,7 +1670,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   clés SSH, secrets de Forgejo, applications OAuth.
 - Preuve : forge détruite puis reconstruite d'une traite en **41 min**, données identiques au relevé de référence.
 
-## Documentation et qualité
+## Documentation et qualité (0.12.0)
 
 ### N39 — Inventaire vivant et pages à revoir
 - « Documenter un dépôt » note le dépôt et le commit documentés ; chaque nuit, les fiches dont le code a changé sont refaites
@@ -1706,7 +1687,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Avis du chat comptés par modèle et par raison, sans contenu ni personne ; tableau Grafana, alerte au-delà de 30 % de 👎 ;
   une page citée dans plusieurs réponses mal notées part dans « Pages à revoir ».
 
-## Sécurité
+## Sécurité (0.12.0)
 
 ### N41 — Journal d'audit sans contenu
 - Accès aux applications, échecs de connexion par adresse, actions d'administration, écarts de droits, usage du chat, commandes
@@ -1723,7 +1704,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Archives de version signées en ed25519 et en ML-DSA-87 ; clé publique dans `docs/signature/`, procédure dans `signature.md`.
   Preuve : archive modifiée d'un octet refusée.
 
-## Agent de code
+## Agent de code (0.12.0)
 
 ### B136 — Manifeste et choix du modèle de dev
 - La ligne dev du manifeste citait les deux modèles même quand un seul était gardé.
@@ -1741,7 +1722,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   un petit modèle en concluait que le clone avait échoué. Protection seulement à la création ; dépôt existant → tickets ouverts
   affichés. Preuve : essai 26/26, agent : PR liée au ticket.
 
-# 0.13.0 — Hibou dev (09/12/2026)
+## Hibou dev (0.13.0)
 
 ### N44 — Confier un ticket à l’agent par l’étiquette « hibou »
 - Étiquettes `hibou`, `hibou-en-cours`, `hibou-fait`, `hibou-echec` ; toutes les 2 minutes, forge traite les tickets étiquetés
@@ -2074,7 +2055,6 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   sauvegardes et instantanés de la VM.
 - Reste : essai sur un stockage en HDD.
 
-
 ### B159 — commandes lancées hors du bundle : config.env lu au mauvais endroit
 - Essai N78 : le script seul copié dans un autre dossier s'arrêtait sans message après la bannière (`hibou comptes lister`, rc 2).
   `config.env` était lu à côté du script (`$ICI_HIBOU`) et non dans le bundle partagé ; le `sed` de l'audit échouait et
@@ -2250,7 +2230,6 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
   `secrets.chiffre` et `SHA256SUMS` dans le bundle des autres nœuds du cluster quand il n'est pas partagé, et mise à jour de
   la copie gardée pour la sauvegarde hors cluster.
 - Vérifié à l’essai : forge, doc et dev OK, copie hors cluster OK, puis essai complet.
-
 
 ### N98 — essai mensuel de reprise depuis la sauvegarde hors cluster (#60, #66)
 - Le troisième dimanche du mois à 5 h, l'hôte de forge rapatrie la dernière sauvegarde hors cluster comme le ferait
@@ -2582,6 +2561,14 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : le modèle de projet (et ses PR) passe après les redémarrages.
 - Contournement : relancer les travaux échoués de la PR (« Relancer tous les travaux ») ou pousser un commit sur sa branche.
 - Preuve : annulations reproduites à l’essai aux heures des redémarrages de runner-ci ; après correction, mise à jour de forge complète : les jobs des PR d’outils (tests et sécurité, Trivy et Semgrep compris) réussissent, aucune annulation.
+
+### N135 — Préparation de nuit vide quand le script passe l’équipement entier
+- Constat : ticket simple (description d’un port) « rien de proposé » ; le script du modèle appelait
+  `si.configuration(equipement)` avec l’objet rendu par `si.equipements()`.
+- Cause : l’API du bac à sable n’acceptait que le nom.
+- Correction : `configuration`, `lire` et `proposer` acceptent l’équipement entier ou son nom.
+- Preuve : à l’essai, même ticket relancé : proposition faite et appliquée seule par la règle d’autonomie.
+
 ### N136 — Continue : complétion en erreur 500, chat bloqué sur « Generating… »
 
 - Constat : à l’essai sur Windows, la complétion de Continue répond 500 (« upstream command exited prematurely ») et le chat reste sur « Generating… » ; le modèle s’affiche « Hibou · Code (qwen3.5-9b) ».
@@ -2604,3 +2591,588 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : le renfort (0.22.0) envoie la demande longue au serveur dev quand il est libre ; la demande courte est servie tout de suite par doc. Personne n’attend, il n’y a donc rien à annoncer : l’essai, écrit avant le renfort, supposait une file.
 - Correction : quand la demande courte finit avant la longue, l’essai conclut « aucune attente (renfort par dev) » au lieu d’un échec. L’annonce reste vérifiée quand une file existe.
 - Preuve : file du serveur doc à 0 pendant une demande longue, journal « demande servie par le serveur dev (libre) » ; essai suivant : contrôle OK.
+
+### N139 — Création d’images en panne après une mise à jour, alors que le contrôle passait (#86)
+
+- Constat : après une mise à jour, la création d’images ne marchait plus sur le serveur doc ; un arrêt puis un démarrage de la VM l’a rétablie. Un redémarrage à chaud de la VM, lui, a fait planter l’hôte.
+- Cause : non prouvée. Le code de mise à jour redémarre déjà les VM à cartes par arrêt complet puis démarrage (jamais à chaud), et seulement si le noyau ou le pilote changent ; rien n’a changé côté images entre 0.22.0 et 0.24.0. Le contrôle final ne vérifiait que la présence d’une carte CUDA dans le service d’images, ce qui peut être vrai alors que la création échoue. Une carte mal réinitialisée reste une hypothèse.
+- Correction : le contrôle après mise à jour crée une vraie image (64 × 64, une étape) quand le service d’images est déployé ; s’il échoue, le retour automatique s’applique comme pour un conteneur arrêté. Rappel au manuel : une VM avec carte se redémarre par arrêt puis démarrage, jamais par redémarrage à chaud.
+- Preuve : image de contrôle produite en 77 s (chargement du modèle compris) avec le service d’images sur une carte de 4 Go à l’essai.
+
+### N140 — « hibou-code » bloqué par la stratégie d’exécution de PowerShell (#81)
+
+- Constat : après l’installation en une commande, dans un nouveau terminal PowerShell, `hibou-code` échoue ; il marche après `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- Cause : l’installateur pose `hibou-code.ps1` et son lanceur `hibou-code.cmd` dans le même dossier. PowerShell choisit le `.ps1` avant le `.cmd`, et la stratégie d’exécution par défaut de Windows refuse les scripts. Même chose pour `hibou-remote`.
+- Correction : les scripts s’appellent désormais `hibou-code-lanceur.ps1` et `hibou-remote-lanceur.ps1` ; seuls les lanceurs `.cmd` (qui contournent la stratégie pour ce seul script) répondent à `hibou-code` et `hibou-remote`. L’installateur retire les anciens `.ps1`. La stratégie d’exécution de la personne n’est pas modifiée.
+- Contournement : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou lancer `hibou-code.cmd`.
+- Preuve : à confirmer sur un poste Windows (pas de Windows sur le banc).
+
+### N141 — Page d’administration : demandes « en attente » sans explication, « Annonces » mal compris (#82)
+
+- Constat : une action (par exemple l’essai) reste « en attente » sans dire pourquoi ; l’onglet « Annonces » ne laissait pas deviner qu’il pose le bandeau de maintenance du chat.
+- Cause : la page dépose la demande, l’hôte Proxmox vient la chercher ; sans `hibou admin-web activer` sur l’hôte, ou hôte éteint, rien ne la prend et la page ne le savait pas.
+- Correction : l’hôte note chacun de ses passages ; si une demande attend depuis plus d’une minute et que l’hôte n’est pas passé depuis 3 minutes (ou jamais), l’onglet Demandes affiche la raison et la commande à lancer. « Annonces » devient « Maintenance » : « Afficher le bandeau de maintenance », « Retirer le bandeau ».
+- Preuve : service de l’hôte arrêté, demande de diagnostic déposée : l’avertissement s’affiche (« l’hôte Proxmox n’est pas passé depuis 5 min ») ; service relancé : la demande est prise.
+
+### N142 — Hibou · Code : acceptation automatique qui redemande ou reste grisée (#84)
+
+- Constat : dans le terminal, Hibou · Code demande l’autorisation à chaque commande même « en auto » ; dans la page web, le réglage d’acceptation automatique reste parfois grisé.
+- Cause : l’acceptation automatique d’OpenCode est une option de la page web, liée au dossier ouvert (grisée tant qu’aucun dossier n’est ouvert) ; le terminal ne l’a pas. Seules les règles de la configuration s’appliquent partout, et elles demandent pour toute commande hors de la liste courante.
+- Correction : nouveau mode **auto** (touche Tab, terminal et page web, à côté de « build » et « plan ») : modifications et commandes sans question ; les refus de sécurité (push sur main, sudo, apt, lecture des secrets, suppression de .git…) restent appliqués.
+- Preuve : sur un poste d’essai, `opencode run --agent auto` lance `date > heure.txt` sans question ; le fichier est créé.
+
+### N143 — Mise à jour depuis un disque : le partage n’était pas mis à jour d’abord (#85)
+
+- Constat : sur un site avec bundle partagé en NFS, mettre à jour depuis le disque apporté demandait deux étapes (`partage publier`, puis `mettre-a-jour` en donnant le bon chemin) ; en donnant le disque à `mettre-a-jour`, la prod dépendait du disque et le partage restait sur l’ancienne version.
+- Cause : `mettre-a-jour` utilisait tel quel le bundle donné.
+- Correction : sur l’hôte qui exporte, `mettre-a-jour <rôle|tout> <bundle du disque>` copie d’abord le bundle sur le partage (vérifié, réglages et secrets du site repris, version précédente gardée), puis met à jour depuis le partage. Bundle identique déjà sur le partage : rien n’est recopié.
+- Preuve : choix du bundle essayé (bundle identique : partage lu sans copie ; bundle différent : copie puis partage ; partage donné ou aucun bundle : inchangé). La copie elle-même est `partage publier`, éprouvée depuis la 0.22.0.
+
+### N144 — Installer en ligne demandait de télécharger l’archive à la main (#87)
+
+- Constat : pour installer en ligne, il fallait télécharger l’archive, son empreinte et ses signatures, les vérifier, extraire, puis lancer `hibou en-ligne`.
+- Cause : aucune amorce publiée.
+- Correction : `installer.sh` publié sur le site ; il vérifie l’hôte (root, Proxmox, Internet, place), télécharge la dernière version, refuse tout écart d’empreinte ou de signature (clés publiques écrites dans le script), extrait et lance `hibou en-ligne`.
+- Preuve : essai automatique en CI sur la dernière version (archive bonne acceptée ; modifiée, réempreintée ou signée par une autre clé refusée) ; essai réel contre la v0.24.0 jusqu’au premier écran de questions.
+
+### N166 — Nouvelle personne de l’équipe dev sans dépôt poste-opencode jusqu’à la mise à jour suivante
+
+- Constat : une personne ajoutée à l’équipe dev (annuaire ou Forgejo) a son espace OpenCode en 5 minutes, mais l’installation du poste échoue : « Depot poste-opencode inaccessible (404) ».
+- Cause : le dépôt n’était créé que par `mettre-a-jour forge` ; la synchronisation des comptes ne s’en occupait pas. Un compte « essai-… » n’a jamais d’espace, sans que rien ne le dise.
+- Correction : la synchronisation des comptes lance `hibou postes-depots` (jeton dédié posé à la mise à jour) : dépôt créé avec l’espace, refait s’il manque, retiré quand la personne quitte l’équipe dev. L’installateur explique un dépôt pas encore prêt. `hibou comptes` et la page d’administration signalent les comptes « essai-… ».
+- Contournement : relancer `mettre-a-jour forge`.
+- Preuve : compte de l'annuaire ajouté au groupe dev au banc : dépôt poste-opencode créé moins de 2 minutes plus tard, sans mise à jour de forge.
+
+### N186 — Mise à jour de dev : modèle laissé sans carte graphique
+
+- Constat (essai réel) : après une mise à jour de dev réussie, le diagnostic trouve le serveur de modèles sans accès aux cartes (« Failed to initialize NVML: Unknown Error ») : le modèle tourne sur le processeur.
+- Cause : la garde de la complétion recharge systemd (daemon-reload) après le contrôle qui relance les conteneurs privés de leurs cartes ; un rechargement retire les cartes aux conteneurs déjà démarrés. Reproduit au banc : conteneur relancé, cartes vues ; daemon-reload, cartes perdues ; relancé, cartes revues.
+- Correction : la garde est posée avant le contrôle des cartes, et le contrôle est refait après celui de la complétion ; contrôle dans l'autotest.
+- Preuve : reproduction ci-dessus au banc ; l'autotest échoue sur l'ancien ordre.
+
+### N185 — Mise à jour : disque de la VM presque plein
+
+- Constat (essai réel) : pendant une mise à jour, le disque de la VM forge est monté à 98 % ; les images remplacées des versions précédentes restaient sur place.
+- Cause : rien ne contrôlait la place avant de charger les nouvelles images, et les images remplacées n'étaient supprimées que sur la machine qui prépare le bundle.
+- Correction : avant de toucher à la VM, la mise à jour supprime les images sans étiquette ni conteneur, puis compare la place libre au besoin (images du rôle décompressées, plus 2 Go) ; s'il manque, elle refuse en donnant la place libre, la place voulue et comment agrandir le disque de la VM ; une fois le contrôle final réussi, les images sans étiquette ni conteneur sont supprimées (le retour arrière passe par l'instantané). Deux contrôles dans l'autotest.
+- Preuve : mise à jour de dev au banc : « Place libre dans la VM dev : 108 Go (il en faut environ 10) » avant de commencer ; après le contrôle final, les 3 images remplacées sont supprimées (« 103 Go libres dans la VM », plus aucune image sans étiquette). Le refus est essayé par l'autotest (1 Go libre : arrêt, rien de changé ; 50 Go : passage). Forge : environ 19 Go à prévoir pour passer de la 0.24.0 à la 0.25.0.
+
+### N184 — Comptes : retrait ou nouvelle clé appliqué en partie à une autre personne
+
+- Constat (essai réel) : « hibou comptes retirer » d'une personne ; la fin de la commande vise la dernière personne de la liste affichée, pas celle qui est retirée.
+- Cause : l'affichage de la liste réutilisait la variable qui portait le nom de la personne visée.
+- Correction : variables locales à l'affichage ; l'autotest rejoue « retirer » et « nouvelle-cle » sur trois comptes fictifs, commandes simulées, et vérifie que seule la personne visée est touchée (il échoue bien sur l'ancien code).
+- Preuve : retrait refait au banc : la personne retirée perd tous ses accès, une personne témoin garde son équipe, son jeton, son rôle dans le chat et sa connexion, relevés avant et après.
+
+### N183 — Poste : /remote copier muet quand Hibou est injoignable
+
+- Constat (essai réel, Windows 11, forge bloquée depuis le poste) : « /remote copier » dans OpenCode n'affiche rien ; seul « getaddrinfo ENOTFOUND » apparaît en bas.
+- Cause : OpenCode n'insère pas la sortie d'une commande qui finit en échec, et sans forge le modèle ne peut pas répondre non plus.
+- Correction : en cas d'échec, l'explication sort sur la sortie standard avec le code 0 (Windows et Linux) ; contrôle dans l'autotest.
+- Preuve : même poste, forge toujours bloquée : « Hibou injoignable ou envoi refusé (… accueil.<domaine>) : conversation non copiée, elle reste sur ce poste. »
+
+### N182 — Poste : /remote copier hors de hibou-code copie une session vide
+
+- Constat (essai réel, Windows 11) : dans un OpenCode lancé seul, « /remote copier » copie « New session - <date> », vide, au lieu de la dernière conversation.
+- Cause : la commande ouvre elle-même une session neuve, qui arrive en tête de la liste des sessions.
+- Correction : les sessions neuves sans titre (« New session - <date> ») sont sautées ; contrôle dans l'autotest.
+- Preuve : même poste : la dernière conversation, titrée, est copiée et reprise sur code.<domaine>.
+
+### N181 — Poste Windows : guillemets et accents illisibles dans les réponses de /remote
+
+- Constat (essai réel, Windows 11) : la réponse de /remote copier montre « ◆ » à la place des guillemets « ».
+- Cause : PowerShell 5.1 écrit dans la page de code de la console, OpenCode lit de l'UTF-8.
+- Correction : sortie de hibou-remote en UTF-8 ; contrôle dans l'autotest.
+- Preuve : même poste : « titre « (poste) … » » lisible.
+
+### N180 — Poste Windows : réinstallation refusée quand OpenCode est ouvert
+
+- Constat (essai réel, Windows 11) : relancer l’installateur pendant qu’OpenCode tourne dans un autre terminal s’arrête sur « Le processus ne peut pas accéder au fichier opencode.exe ».
+- Cause : Windows refuse d’écraser un programme en cours d’exécution.
+- Correction : l’ancien opencode.exe est renommé (Windows l’accepte même ouvert) puis effacé à l’installation suivante ; contrôle dans l’autotest.
+- Preuve : même poste, OpenCode ouvert dans l’autre onglet : « OpenCode installé », sans erreur.
+
+### N179 — Poste : la réinstallation redemande les identifiants de la forge
+
+- Constat (essai réel, Windows 11) : relancer l’installateur sur un poste déjà installé redemande l’identifiant et le mot de passe de la forge.
+- Cause : l’installateur ne gardait rien de la première installation.
+- Correction : après la première installation, un jeton de la forge en lecture seule est enregistré sur le poste (chiffré pour le compte Windows, fichier 600 sous Linux) ; à la réinstallation, il sert d’abord, et les identifiants ne sont demandés que s’il est refusé ; contrôle dans l’autotest.
+- Preuve : Windows 11, compte « Élodie Essai » : première installation avec identifiants, puis réinstallation : « Compte de la forge déjà enregistré », aucune question. Un premier essai a montré que la fin de ligne du fichier enregistré faisait refuser le jeton : corrigé avant la preuve.
+
+### N178 — Poste Windows : /remote refusé quand le dossier de la personne contient un espace
+
+- Constat (essai réel, Windows 11, compte « Élodie Essai ») : installation et hibou-code passent ; /remote répond « Hibou injoignable en SSH (No ED25519 host key is known…) » alors que la clé d’hôte est bien enregistrée.
+- Cause : ssh coupe la valeur de l’option UserKnownHostsFile à l’espace ; le chemin « C:\Users\Élodie Essai\… » devenait « Essai\… », fichier introuvable.
+- Correction : le tunnel lance ssh depuis le dossier du poste, avec des chemins relatifs pour la clé et les clés d’hôte ; contrôle dans l’autotest.
+- Preuve : même poste, même compte : « Pilotage ouvert », poste inscrit sur la forge.
+
+### N177 — Première connexion au chat refusée après l’écran « Autoriser »
+
+- Constat (essai réel) : la première connexion d’une personne au chat, après l’écran « Autoriser l’application » de Forgejo, finit sur « Sign-in with your identity provider failed » ; le deuxième essai passe.
+- Cause : sur l’écran d’accord, Forgejo garde dans la session le code_challenge de la demande précédente (la connexion unique des sites, en PKCE) et l’applique au chat, qui n’en envoyait pas : l’échange du code est refusé. Reproduit sur un Forgejo nu, en 17.0.2 comme en 17.0.5.
+- Correction : le chat utilise aussi PKCE (S256) ; hibou essai fait la première connexion au chat après celle des sites, dans la même session.
+- Preuve : compte neuf, accords donnés à la suite pour la documentation, Grafana puis le chat : trois échanges acceptés, chat ouvert du premier coup.
+
+### N176 — Personne ajoutée ou revenue sortie de ses équipes par l’annuaire
+
+- Constat (essai réel) : « hibou comptes ajouter » d’une personne hors annuaire ; quelques minutes plus tard, la synchronisation de l’annuaire la sort des équipes doc et dev, et la connexion unique lui répond « Accès réservé ».
+- Cause : la liste des comptes du bundle (jamais sortis par l’annuaire) n’était écrite sur forge qu’après l’ajout aux équipes ; une synchronisation passée entre les deux ne la connaissait pas.
+- Correction : liste écrite avant l’ajout aux équipes ; contrôle de l’ordre dans l’autotest.
+- Preuve : une personne hors annuaire rendue au banc par « hibou comptes ajouter » est toujours dans ses équipes doc et dev 30 minutes plus tard, plusieurs synchronisations passées.
+
+### N175 — Forgejo 17.0.5 : corrige CVE-2026-159194
+
+- Constat : l’étiquette « 17 » installait Forgejo 17.0.2. Faille publique CVE-2026-159194 (une demande de fusion peut lancer un workflow avec les secrets du dépôt), corrigée en 17.0.5. Les 17.0.3 et 17.0.4 corrigent aussi d’autres défauts publiés.
+- Cause : image désignée par sa seule version majeure.
+- Correction : image figée sur codeberg.org/forgejo/forgejo:17.0.5 ; la veille compare désormais la version complète. Hibou n’utilise ni clés SSH DSA (ed25519 seulement), ni renommage de branche protégée, ni jetons limités à un dépôt.
+- Preuve : contrôle des images vert ; forge du banc en 17.0.5 : essai complet réussi (27 contrôles OK, 1 point d’attention sans lien), avec le bundle téléchargé de zéro.
+
+### N174 — Forge : listes de plus de 50 lignes coupées
+
+- Constat (essai réel, Forgejo 17) : une lecture par l’API avec limit=500 rend 50 lignes au plus (55 tickets d’essai, 50 rendus).
+- Cause : Forgejo plafonne chaque réponse à 50 éléments par défaut ([api] MAX_RESPONSE_ITEMS), quelle que soit la valeur de limit.
+- Correction : service forgejo avec DEFAULT_PAGING_NUM et MAX_RESPONSE_ITEMS à 500 ; les scripts de Hibou lisent des listes jusqu’à 500.
+- Preuve : même lecture après la correction : 55 lignes, avec ou sans limit.
+
+### N173 — Poste Windows : terminal fermé d’un coup, poste toujours pilotable
+
+- Constat (essai réel, Windows 11) : après /remote, fermer la fenêtre du terminal par la croix laisse le poste dans « mes postes » ; le serveur OpenCode et le tunnel continuent de tourner, cachés.
+- Cause : le nettoyage de hibou-code (bloc finally) ne tourne pas quand la console est fermée d’un coup.
+- Correction : le tunnel surveille le terminal de hibou-code ; s’il disparaît, il arrête le tunnel et le serveur OpenCode du poste.
+- Preuve : essai réel, Windows 11 : fenêtre fermée par la croix, poste retiré de « mes postes » en 20 s, plus aucun processus ssh ni opencode.
+
+### N172 — Poste Windows : téléchargement lent, poste en double après une coupure, /remote mal recopié
+
+- Constat (essai réel, Windows 11, PowerShell 5.1) : l’installation passe 7 min à télécharger ; après une coupure du réseau, le poste apparaît deux fois dans « mes postes » ; la première fois, le modèle répète la consigne de /remote au lieu du message.
+- Cause : la barre de progression de PowerShell 5.1 ralentit Invoke-WebRequest ; le poste se réinscrit sur un autre port avant que l’ancien tunnel ne tombe ; consigne placée après le message.
+- Correction : barre de progression coupée, message d’avancement simple ; une seule inscription par poste et par dossier, la plus récente ; consigne avant le message, entre deux lignes « ---- ». Le serveur retire déjà un tunnel muet en 60 s (ClientAliveInterval 20, 3 essais).
+- Preuve (inscription) : réseau du poste coupé 70 s puis rétabli : une seule inscription 15 s après ; veille simulée de 100 s : inscription gardée, pilotage repris. Temps d’installation : réinstallation complète en 109 s, saisie comprise (7 min avant) ; première installation, téléchargement de VSCodium compris, environ 2 min 30.
+
+### N171 — Piloter le poste depuis un téléphone : boutons d’autorisation cachés, nouvelle session, heure UTC
+
+- Constat (essai réel, Windows 11 et page à taille de téléphone) : le bandeau « Poste : … » couvrait les boutons « Autoriser » d’OpenCode ; « Ouvrir » arrivait sur une nouvelle session au lieu de celle où /remote venait d’être lancé ; « connecté depuis » donnait l’heure UTC.
+- Correction : bandeau replié (un toucher l’ouvre), en haut de l’écran sur un téléphone ; « Ouvrir » va sur la session la plus récente du dossier sur le poste ; « connecté il y a … » au lieu d’une heure.
+- Preuve : essai réel, page à taille de téléphone : bandeau en haut, « Autoriser une fois » touché, commande lancée sur Windows (fichier commande.txt présent) ; « Ouvrir » arrive sur la session du dossier.
+
+### N170 — Bundle « occupé » après un retour automatique à l’instantané
+
+- Constat : après une mise à jour annulée (retour automatique à l’instantané), « hibou comptes » attend 15 minutes puis répond « Le bundle est occupé par une autre commande ».
+- Cause : la VM redémarrée par qm héritait du verrou du bundle ouvert par la commande, et le gardait tant qu’elle tournait.
+- Correction : qm est toujours lancé sans ce descripteur.
+- Preuve : retour automatique provoqué au banc sur dev (HIBOU_ESSAI_RETOUR=1) : VM remise dans son état d'avant et redémarrée, ses services repartis ; « hibou comptes » répond aussitôt (moins d'une seconde), sans « bundle occupé ».
+
+### N169 — Ajout d’une personne : mise à jour de forge annulée (instance OpenCode)
+
+- Constat : « hibou comptes ajouter » d’une personne de l’équipe dev : la mise à jour de forge échoue (« not a directory » au montage de son fichier OpenCode) et revient à l’instantané.
+- Cause : la synchronisation des comptes (toutes les 5 minutes) retirait le fichier d’instance de tout compte absent de la liste du bundle. Pendant la mise à jour, la personne tout juste ajoutée n’y est pas encore : son fichier disparaissait, Docker créait un dossier à la place.
+- Correction : la synchronisation ne retire que les instances qu’elle a créées elle-même (route du passage précédent).
+- Preuve : ajout réel d’une personne de l’équipe dev au banc : mise à jour de forge, doc et dev sans annulation, instance OpenCode démarrée.
+
+### N168 — CI : image « absente » alors que le registre était seulement saturé
+
+- Constat : le contrôle des images signalait « ABSENTE » une image dont le registre répondait 429 (trop de requêtes) ; la CI échouait à tort.
+- Correction : trois états. Présente ; absente (404, ou 401/403 après jeton) ; non vérifiée (429, 5xx, délai ou panne réseau, jeton compris) après deux nouveaux essais qui respectent Retry-After (30 s au plus). « Non vérifiée » est un avertissement, seule une absence fait échouer. Classement des codes vérifié par assert.
+- Preuve : contrôle complet relancé, toutes les images présentes.
+
+### N167 — Certificat : Windows montre une autre empreinte que celle affichée
+
+- Constat : à l’installation du poste, Windows demande de confirmer un certificat « Caddy Local Authority » avec son empreinte SHA-1, alors que l’installateur et la page d’accueil n’affichent que la SHA-256 : rien à comparer.
+- Correction : l’installateur et la page d’accueil affichent aussi le nom et l’empreinte SHA-1 montrés par Windows, avec la consigne ; la vérification SHA-256 automatique reste.
+- Preuve : essai réel sous Windows 11 (compte avec espace et accent) : l'empreinte SHA-1 affichée par l'installateur est celle que montre la fenêtre de Windows ; capture prise.
+
+### N165 — Essai « Attente annoncée » en échec alors que la file fonctionne
+
+- Constat : l’essai complet signale par intermittence « aucune annonce alors que le modèle était occupé » (troisième fois depuis le 15/12).
+- Cause : le test, pas la fonction. Depuis le renfort (0.22.0), la demande longue part sur le serveur dev quand il est libre : doc reste libre et la courte n’a rien à attendre (journal du service de priorité : « demande servie par le serveur dev (libre) »). S’y ajoutait un délai fixe de 3 s, parfois plus court que la recherche dans les bases et la préparation des outils.
+- Correction : deux demandes longues (l’une sur dev ou en file, l’autre tient doc), chacune attendue jusqu’à son premier morceau de réponse, puis la courte ; un essai où rien n’a attendu reste un succès.
+- Preuve : essai complet au banc le 24/12 : « Attente annoncée dans le chat » OK (« 1 demande passe avant la tienne »), 26 contrôles OK.
+
+### N261 — Installation arrêtée sans message quand « État des services » n’est pas choisi
+
+- Constat : l’installation de forge s’arrête à « Applications de connexion », sans erreur affichée, si le composant `etat` est absent.
+- Cause : la liste des conteneurs à recréer finit par un test ; sans ce composant, l’affectation échoue et `set -e` coupe l’installation. Présent depuis la 0.11.0.
+- Correction : la liste rend toujours un succès ; un contrôle de l’autotest refuse cette écriture.
+- Contournement : garder le composant `etat`.
+- Preuve : forge neuve sur Proxmox sans « Supervision » ni « État des services » : installation menée jusqu’au bout.
+
+### N260 — Installation neuve de forge arrêtée sur `hibou-ca.crt`
+
+- Constat : sur une machine neuve, l’installation s’arrête à « Applications de connexion » : « cp: -r not specified; omitting directory /srv/hibou/hibou-ca.crt ».
+- Cause : le magasin de certificats Java de l’agent (0.19.0) monte ce fichier dans un conteneur avant que l’étape suivante l’ait copié depuis Caddy ; Docker crée alors un dossier du même nom. Une forge déjà installée a le fichier et ne voit rien.
+- Correction : certificat copié depuis Caddy s’il manque, dossier laissé par une installation arrêtée retiré, conteneur lancé seulement si le fichier est là.
+- Contournement : `sudo rm -r /srv/hibou/hibou-ca.crt`, copier `root.crt` depuis le conteneur Caddy, relancer.
+- Preuve : forge neuve sur Proxmox avec le script d’avant : arrêt à ce message ; avec la correction : installation menée jusqu’au bout, accueil et chat joignables.
+
+### N158 — Open WebUI suivait l’étiquette « main » : un bundle préparé plus tard prenait une version jamais essayée
+
+- Constat : `IMAGES[open-webui]` vaut `…/open-webui:main` et `IMAGES[llama-swap]` `…:cuda` ; un bundle neuf (ou « Tout actualiser », ou l’installation en ligne) figeait l’empreinte du moment, donc une version que personne n’avait essayée.
+- Cause : l’empreinte n’était figée qu’au premier bundle de chaque machine (versions.lock), pas dans le script.
+- Correction : tableau `EMPREINTES` dans le script : ces deux images sont toujours prises par l’empreinte essayée (Open WebUI 0.13.5), même quand on actualise ; autotest de la forme et de la correspondance avec `IMAGES`. Les autres images suivent une étiquette de version (ou majeure : caddy 2, forgejo 17, runner 13, uptime-kuma 2), figée par versions.lock.
+- Premier essai faux : les empreintes relevées dans le bundle du banc étaient les identifiants locaux des images chargées, pas des empreintes du registre ; celle de llama-swap répondait 404, donc un bundle neuf aurait échoué.
+- Correction finale : étiquettes de version dans `IMAGES` (Open WebUI `v0.13.5`, llama-swap `v282-cuda-b13235`, mêmes versions que celles du banc : llama-swap v282, llama.cpp b13235) et leurs empreintes de manifeste dans `EMPREINTES` ; `telecharger` s’arrête avec un message clair si une image manque au registre ; contrôle de CI `images.py` (requête HEAD au registre, sans téléchargement) pour chaque image de `IMAGES` et `EMPREINTES`.
+- Preuve : `images.py` : 15 images présentes. `hibou en-ligne` lance le même `telecharger` dans sa VM de préparation, donc les mêmes empreintes. Essai de bout en bout avec ces deux images, prises au registre par leur empreinte : 26 contrôles OK, aucun échec.
+
+### N157 — Mise à jour programmée : le bandeau annonçait l’heure en UTC
+
+- Constat : programmée pour 22 h 00 depuis la page, la mise à jour était annoncée « le 24/12 à 21 h 00 » dans le chat.
+- Cause : le message était daté sur forge, dont l’horloge est en UTC ; la personne voit l’heure de son navigateur.
+- Correction : la page envoie l’heure telle que la personne l’a choisie (jj/mm/aaaa hh:mm, format vérifié) ; sans elle, l’heure est écrite en UTC, marquée comme telle.
+- Preuve : au banc, mise à jour programmée à 22:43 : bandeau « le 23/12/2026 22:43 », demande gardée dans la file jusqu’à l’heure, puis partie et exécutée par l’hôte.
+
+### N156 — Complétion : le 3B partout de 32 à 96 Go, alors que le 7B est meilleur
+
+- Constat : sur 100 exemples réels (5 langages, une ligne masquée), le 7B trouve 34 lignes justes contre 26 pour le 3B ; les paliers dev 32 à 96 Go servaient le 3B.
+- Cause : la place du 7B à côté du modèle principal n’était pas sûre sur toutes les cartes, et rien ne la vérifiait.
+- Correction : 7B (Q8 à 48 et 64 Go, Q6_K à 32 et 96 Go) avec le 3B en repli dans le bundle ; `controle_completion` à chaque installation et mise à jour de dev : 3B posé d’abord, puis 7B chargé avec le modèle principal, contexte principal réel comparé au profil, marge mesurée (1 Go au moins), longue réponse et complétions en même temps, p90 du 7B et du 3B sur les mêmes 20 exemples ; décision écrite dans `/srv/hibou/completion`, une mesure Prometheus, le diagnostic et la page d’administration. Une coupure pendant le contrôle remet le 3B au démarrage (service lancé avant Docker).
+- Preuve : autotests de la décision (chaque cas de refus, les deux cas d’acceptation), des profils (7B, repli non servi, contexte principal inchangé) et du choix gardé. Au banc (carte de 8 Go, palier d’essai où la 0.5B sur la carte tient la place du 7B et la 0.5B sur le processeur celle du 3B) : contexte principal 64k, le « 7B » ne se charge pas à côté, 3B remis ; contexte 16k, marge 891 Mio, 3B remis (p90 0,12 s contre 0,78 s) ; contexte 8k, marge 1 059 Mio, « 7B » gardé (p90 0,12 s contre 0,88 s). Coupure simulée (marqueur d’essai laissé) : au démarrage, le 3B revient et le choix dit « contrôle interrompu ». Les vraies cartes de 32 à 96 Go seront contrôlées pour la première fois chez l’utilisateur.
+
+### N155 — Essai de reprise hors cluster : « aucune sauvegarde » alors que le PBS était injoignable
+
+- Constat : l’essai de reprise du 22/12 a échoué avec « aucune sauvegarde host/hibou-forge sur le PBS ».
+- Cause : la liste des sauvegardes était lue avec ses erreurs jetées ; un PBS éteint donnait une liste vide. Au banc, le PBS d’essai (conteneur) n’avait pas redémarré : effet du banc, mais message faux.
+- Correction : une erreur de connexion ou d’accès est rapportée comme telle, avec la première ligne d’erreur du client.
+- Preuve : PBS d’essai rallumé, sauvegarde hors cluster puis essai de reprise relancés.
+
+### N146 — Page d’administration : une demande signée pouvait être rejouée, et rien ne se programmait
+
+- Constat : l’hôte acceptait deux fois la même demande signée tant qu’elle avait moins de 15 minutes (6 h pour une mise à jour) ; aucune mise à jour ne pouvait attendre une heure choisie ; la page ne montrait ni l’état des serveurs, ni les sauvegardes, ni les règles d’autonomie.
+- Cause : pas de liste des demandes faites ; l’âge était le seul contrôle d’heure.
+- Correction : l’hôte garde les identifiants exécutés et refuse un rejeu ; `actions.horaire` décide si une demande part (programmée : pas avant son heure, refusée au-delà de 15 min de retard ou de 7 jours) ; nouvelle page à six onglets lue dans Prometheus, le journal d’audit et `autonomie.json`, « inconnu » quand une mesure manque ; nouvelles actions `nuit-autonomie` et `mettre-a-jour-programmee`.
+- Relecture des captures : utilisation sur 7 jours comptée par les requêtes aux modèles (chat, OpenCode, éditeur), compteur remis à zéro au redémarrage compris ; carte vide affichée « modèle en veille » ; « Dernière sauvegarde » ; ambre au-delà des seuils des alertes (26 h, 40 jours), rouge sur échec connu ; « Seul » grisé pour un risque élevé ; différence colorée ; avertissement « interface absente » ; accords des nombres.
+- Preuve : autotests (horaire : avant l’heure, à l’heure, en retard, trop loin ; fusion des règles, risque élevé jamais seul par règle générale ; activité sans contenu ; chaque action de la liste fermée a son bouton) ; au banc : page déployée sur forge, données réelles, captures bureau et téléphone (390 px sans défilement horizontal), aucune erreur JavaScript.
+
+### N145 — /remote ne faisait qu’une copie : la session du poste n’était pas pilotable à distance
+
+- Constat : `/remote` copiait la conversation sur le serveur ; la suite se faisait sans les fichiers ni les outils du poste, et deux conversations divergeaient.
+- Cause : aucun moyen pour la page web d’atteindre l’OpenCode du poste.
+- Correction : `hibou-code` lance OpenCode en serveur local (mot de passe tiré au hasard) et s’y attache ; `/remote` ouvre un tunnel SSH sortant vers un compte de forge bridé (redirection distante seule, vers les ports de la personne, commande imposée) ; le service hibou-remote vérifie la personne connectée et relaie la page, les flux et les WebSocket. La copie reste en secours (`/remote copier`).
+- Preuve : au banc, poste Linux : poste listé, session ouverte depuis la page web, message envoyé du web, autorisation demandée et donnée dans la page, commande exécutée sur le poste ; personne d’autre refusée ; `/remote` coupe et l’inscription disparaît. Autotest : plages, clé bridée, inscription refusée hors plage ou mal formée. Poste Windows : pas encore essayé.
+
+## Charte 3 (0.25.0)
+
+### N147 — `charte/generer-themes.py` ne tournait que sur la machine d’origine
+
+- Constat : le script lit et écrit dans `/mnt/user-data/…` et vide des dossiers avant d’écrire.
+- Cause : chemins écrits en dur.
+- Correction : tout est lu et écrit dans `charte/`, à côté du script ; il n’efface qu’une police retirée de la charte. Il dérive aussi `tokens.css` et arrête tout si un texte passe sous 4,5:1, un bord ou une série sous 3:1.
+- Contournement : aucun.
+- Preuve : lancé sur les jetons de la version 2, il rend chaque fichier texte à l’octet près et des images identiques au pixel.
+
+### N148 — Pages d’administration, d’alerte et « mes postes » hors charte, état ambre illisible en thème clair
+
+- Constat : palette à part (`#0E1424`, `#151C30`…), titres en Georgia, « en attente » en `#C98A12` sur `#E4E0D6`, soit 2,2:1 ; page « alerte sans procédure » blanche, en system-ui ; liste des postes pilotables en couleurs écrites à la main.
+- Cause : pages écrites hors de la charte, couleurs en dur.
+- Correction : `amorces/admin/page.html` garde toutes les fonctions de la page de la 0.25.0 (N146) et ne prend plus que les jetons et les composants `hb-` ; même chose pour `outils/alertes.py` et la page `hibou-poste`. L’autotest refuse une couleur en dur ou une action sans bouton dans la page d’administration.
+- Contournement : aucun.
+- Preuve : page réelle avec des données d’exemple, six onglets et la fiche d’une personne, en Nuit et en Brume, à 1440 et 390 pixels : texte à 4,5:1 au moins, aucun débordement. Les 21 sortes de demandes, sauf la reprise après arrêt, et l’annulation envoyées depuis les boutons, paramètres relus. À confirmer sur un serveur.
+
+### N149 — Logo de Grafana non remplacé
+
+- Constat : le logo orange de Grafana reste affiché.
+- Cause : Grafana 13.3 sert ses images depuis `public/build/`, et le nom de son logo porte une empreinte ; le montage visait `public/img/`.
+- Correction : quatre montages sur les chemins de la 13.3.2, à revérifier à chaque version.
+- Contournement : aucun.
+- Preuve : Grafana 13.3.2 lancé avec ces fichiers et les huit tableaux de Hibou : le hibou s’affiche.
+
+### N150 — Agent de code, éditeur et schémas en gris neutre
+
+- Constat : la page web d’OpenCode, VSCodium et les schémas Mermaid gardent leurs couleurs d’origine.
+- Cause : aucun thème fourni ; la page web d’OpenCode n’accepte que les siens.
+- Correction : Caddy sert `charte/opencode/page-web.js` à la place du thème « ayu » d’OpenCode ; une extension de thème (`charte/vscodium/theme-hibou.vsix`) est posée avec VSCodium ; `charte/mermaid/hibou.json` sert aux exports et à la documentation.
+- Contournement : choisir un autre thème dans les réglages de chaque outil.
+- Preuve : OpenCode 1.19.6 derrière Caddy 2.11.4, VSCodium 1.143.17232 avec l’extension, Mermaid 11.17.2 : écrans relus et contrastes mesurés dans les deux thèmes. Installateur Linux du poste lancé pour de vrai : poste vierge, relance, réglages déjà personnels (gardés), extension abîmée (dite, sans arrêter la suite). Celui de Windows : syntaxe lue et message d’échec essayé avec PowerShell 7.5.4 ; à confirmer sur un poste.
+
+### N151 — Accueil « clair » et « sombre » : le même fichier
+
+- Constat : `docs/captures/0.24.0/accueil-clair.png` est la copie d’`accueil-sombre.png`.
+- Correction : doublon retiré ; `docs/captures/charte-3/` montre chaque écran dans les deux thèmes.
+- Preuve : 16 captures, 8 par thème.
+
+### N152 — Avatars tirés au hasard dans la forge
+
+- Constat : l’organisation et les comptes de Hibou ont des motifs aléatoires.
+- Correction : `avatars_hibou` pose la tuile de la charte pour l’organisation, `hibou-redac`, `hibou-relecteur`, `hibou-dev` et `hibou-ci`. L’avatar des personnes ne change pas.
+- Preuve : fonction lancée sur Forgejo 17.0.4 : l’organisation et les quatre comptes changent, une personne garde le sien.
+
+### N153 — Points d’état et yeux d’attente invisibles quand le poste réduit les mouvements
+
+- Constat : avec « Réduire les animations » activé, le point devant « en marche » et les deux yeux de l’attente disparaissent ; seul le mot reste.
+- Cause : la règle `prefers-reduced-motion` de `bundle.css` remettait `width: auto` à tous les éléments animés, pour la frappe du terminal ; un point sans contenu tombe alors à zéro.
+- Correction : la largeur n’est remise que pour la frappe du terminal.
+- Preuve : largeur mesurée de chaque élément animé, avec et sans réduction : identique.
+
+### N154 — Forge : textes illisibles sur couleur, code pâle et logo perdu sur Brume
+
+- Constat, sur Forgejo 17.0.4 : « Ouvert » en blanc sur vert clair (2,0:1) et « Quitter » sur rouge clair (2,5:1) en Nuit ; code à 2,4:1, boutons d’un gris froid et logo réduit à ses yeux sur Brume ; bouton principal brun une fois cliqué ; fil d’activité presque tout en ambre.
+- Cause : le thème ne fixait que 43 des 229 couleurs de Forgejo ; les autres, et sa coloration du code, venaient de ses thèmes d’origine.
+- Correction : `generer-themes.py` donne un jeton à chaque couleur, gammes de gris comprises, reprend la coloration du code des autres outils et un logo par thème. Un lien de navigation garde la couleur du texte.
+- Contournement : aucun.
+- Preuve : 22 pages de Forgejo 17.0.4 à 1440 et 390 pixels, en Nuit et en Brume, avec message d’erreur, sélection, surlignage, focus et survol : 4,5:1 au moins pour le texte.
+
+### N300 — ntfy et Uptime Kuma gardaient leurs couleurs
+
+- Constat : `alertes.` et `etat.` restent en vert, avec leur logo et leurs polices. Le journal les disait non personnalisables.
+- Cause : aucun réglage de thème dans leurs versions libres, donc rien n’avait été fait.
+- Correction : `generer-themes.py` écrit `charte/outils/ntfy.css` et `uptime-kuma.css` ; Caddy les ajoute à la page après la feuille de l’outil. Pour ntfy, par `config.js` : l’application garde ses propres feuilles en cache et n’aurait pas vu la nôtre.
+- Contournement : aucun.
+- Preuve : ntfy 2.38.3 et Uptime Kuma 2 lancés derrière Caddy avec les blocs du script, 2 et 11 écrans en Nuit et en Brume : texte à 4,5:1 au moins, couleurs relues une par une. À confirmer sur un serveur, avec la connexion unique devant.
+
+### N301 — « Page réservée » et connexion refusée hors charte
+
+- Constat : une page de documentation réservée à une équipe répond par une ligne sans style ; une connexion refusée affiche la page d’origine d’oauth2-proxy, en anglais.
+- Correction : le refus du service de documentation passe par la page « Accès réservé » de Caddy, avec son propre message ; `page_erreur` écrit aussi le modèle `error.html` d’oauth2-proxy.
+- Contournement : aucun.
+- Preuve : Caddy 2 et oauth2-proxy 7.15.6 lancés avec ces fichiers : codes 403 et 500 gardés, message juste, deux thèmes. À confirmer sur un serveur.
+
+### N302 — Couleurs du terminal et émojis hors charte
+
+- Constat : `installer.sh` et les installateurs PowerShell prennent le jaune, le vert et le rouge du terminal ; les notifications portent un émoji.
+- Correction : valeurs des jetons partout, rien quand la sortie n’est pas un terminal ; étiquettes d’émoji retirées. L’autotest refuse une couleur de terminal qui n’est pas un jeton.
+- Contournement : aucun.
+- Preuve : autotest. Installateurs Windows : à confirmer sur un poste.
+
+### N303 — Manuel PDF réduit d’un tiers
+
+- Constat : couverture arrêtée aux deux tiers de la page et texte minuscule dans tout le manuel.
+- Cause : une image de 3 200 pixels et des lignes de code plus larges que la page ; Chromium réduit alors tout le document pour les faire entrer.
+- Correction : images limitées à la largeur, lignes de code repliées. Couleurs lues dans `charte/tokens.json` ; schéma d’architecture mis dans la page, avec les polices de la charte.
+- Contournement : aucun.
+- Preuve : manuel rendu en 74 pages, couverture pleine page, plus aucun élément plus large que la feuille. Le PDF livré sera refait avec les captures de la version.
+
+### N304 — Grafana restait dans ses couleurs, sans Brume
+
+- Constat : seuls les tableaux suivaient la charte ; l’interface, la connexion et les menus restaient ceux de Grafana, en anglais, toujours sombres.
+- Cause : Grafana n’accepte que ses propres thèmes, sans réglage pour en ajouter un.
+- Correction : `image_charte` prépare au déploiement une copie locale de l’image, retouchée par `charte/retouches.py` (thèmes Nuit et Brume, polices, icônes, logo, titres). Aucun accès Internet. Si un repère manque, l’image d’origine sert telle quelle et le compte rendu le dit. Les tableaux nomment des teintes de notre thème : ils suivent Nuit et Brume.
+- Contournement : aucun.
+- Preuve : Grafana 13.3.2 lancé avec les tableaux de Hibou : tableaux, alertes, exploration, sources, modification, connexion, page introuvable, en Nuit et en Brume ; repli essayé avec une mauvaise image. À confirmer sur un serveur, avec la connexion unique.
+
+### N305 — Icônes, courbes et noms d’origine dans les outils
+
+- Constat : icônes d’origine dans ntfy, Uptime Kuma, Forgejo, la page de l’agent de code, le chat et la documentation ; courbe verte et « Uptime Kuma » dans le bandeau ; grand logo OpenCode ; éditeur de fichiers de la forge hors charte.
+- Correction : une icône qui a son équivalent dans la charte est remplacée par un masque, à la couleur du texte ; courbe et nom d’Uptime Kuma par `retouches.py` ; feuille `opencode-web.css` servie après celle de l’outil ; couleurs de l’éditeur de Forgejo reprises des jetons.
+- Contournement : aucun.
+- Preuve : ntfy 2.38.3, Uptime Kuma 2.5, Forgejo 17.0.5, OpenCode 1.19.6 et Material 9.8.3 lancés avec ces fichiers, écrans relus en Nuit et en Brume.
+
+### N306 — Chat : code, états et bouton de connexion hors charte
+
+- Constat : code coloré en violet, bleu et vert, étiquettes et états dans les couleurs de Tailwind, texte des réponses en gris-bleu, bouton « Connexion » gris. L’icône de « Compression du contexte » portait une couleur absente des jetons.
+- Correction : chaque famille de couleurs d’Open WebUI prend un état de la charte ; le code a la même répartition que dans la forge et l’éditeur ; « Connexion » est l’action principale ; l’icône prend la couleur des autres.
+- Contournement : aucun.
+- Preuve : Open WebUI 0.13.5 avec un faux serveur de modèles : 9 écrans par thème relevés couleur par couleur, plus aucune hors jetons sauf celles de « rôle » en administration, corrigées ensuite.
+
+### N307 — VSCodium : icônes de fichiers et terminal d’origine
+
+- Constat : icônes de fichiers colorées de l’éditeur, terminal intégré clair en Brume, 16 couleurs d’origine.
+- Correction : jeu d’icônes de fichiers « Hibou » dans la même extension ; terminal nuit dans les deux thèmes, avec les états et les séries de la charte.
+- Contournement : choisir le jeu d’icônes à la main (Fichier, Préférences, Thème) si l’éditeur a déjà ses réglages.
+- Preuve : VSCodium 1.143.17232 pour Linux et l’extension Continue lancés avec ces fichiers. Windows : à confirmer sur un poste.
+
+### N163 — Alertes (ntfy) : carré plein à la place du symbole
+
+- Constat : sur la page des alertes sans abonnement, un carré gris plein au-dessus de « Il semble que vous n’ayez pas encore d’abonnements », en Nuit et en Brume ; le symbole du bandeau était aussi dessiné en carré.
+- Cause : la règle qui redessine les icônes de priorité de ntfy (images SVG intégrées) prenait aussi les deux logos de ntfy, qui sont du même genre.
+- Correction : les logos sont exclus de cette règle ; celui de la page vide prend le symbole de la charte, comme le bandeau.
+- Contournement : aucun.
+- Preuve : page des alertes rechargée sans cache sur une forge d’essai, en Nuit et en Brume.
+
+### N164 — Essai : « Connexion à OpenCode par Forgejo » en échec avec la charte
+
+- Constat : `hibou essai` signale un échec « arrivé sur code.<domaine>/ » alors que la connexion marche.
+- Cause : avec la charte, l’accueil d’OpenCode est un court relais (choix du thème, puis la session), sans balise `<html>` ; l’essai cherchait cette balise.
+- Correction : le relais est accepté.
+- Contournement : ouvrir l’agent de code dans le navigateur.
+- Preuve : page relevée avec un compte de l’équipe dev sur une forge d’essai (relais de 179 octets, réponse 200).
+
+## Relecture du dépôt (0.25.0)
+
+Relecture ligne par ligne du script, des amorces, de la documentation et du site. Sauf mention contraire, preuve hors serveur : à confirmer à l’essai.
+
+### N400 — Fiche technique : commandes Java, Gradle et .NET absentes
+
+- Constat : la fiche d’un projet Java ou .NET disait les commandes de test et de construction « à compléter ».
+- Cause : seuls Python, Node, Go, Rust et `make` étaient reconnus, alors que des modèles Java et .NET sont livrés.
+- Correction : `pom.xml`, `build.gradle`, `build.gradle.kts`, `.sln` et `.csproj` reconnus, dépendances comprises.
+- Contournement : écrire les commandes à la main dans la fiche.
+- Preuve : autotest (projets java, java-gradle, dotnet et rust).
+
+### N401 — Essai de reprise réussi sans aucun dépôt
+
+- Constat : une copie de Forgejo vide passait pour une reprise réussie.
+- Cause : le contrôle comptait les dépôts abîmés, pas les dépôts trouvés.
+- Correction : aucun dépôt trouvé est un échec.
+- Contournement : lire le nombre de dépôts dans le compte rendu.
+- Preuve : relecture et `bash -n` ; pas d’essai de reprise lancé.
+
+### N402 — Journal d’audit : quatre commandes oubliées
+
+- Constat : `partage`, `miroir`, `maintenance` et `certificats` ne laissaient pas de trace dans le journal d’audit.
+- Cause : liste des commandes tracées non complétée quand elles sont arrivées.
+- Correction : ajoutées à la liste.
+- Contournement : aucun.
+- Preuve : relecture de la liste contre l’aide du script.
+
+### N403 — Poste : le LISEZ-MOI décrivait l’ancien `/remote`
+
+- Constat : le dépôt `poste-opencode` parlait d’une copie de la session sur le serveur, avec une adresse `<domaine>` non remplacée.
+- Cause : texte non repris avec N145.
+- Correction : section réécrite (pilotage en direct, `/remote copier` pour un poste éteint), vraie adresse posée au déploiement.
+- Contournement : le manuel était juste.
+- Preuve : relecture du texte produit.
+
+### N404 — Inventaire vivant : une réponse sans source faisait perdre tous les avis
+
+- Constat : la lecture des avis s’arrêtait à la première réponse sans source.
+- Cause : ces sources sont enregistrées « null » ; même défaut que N125, resté dans `inventaire.py`.
+- Correction : « null » lu comme une liste vide.
+- Contournement : aucun.
+- Preuve : relecture et compilation.
+
+### N405 — Recherche dans le code : lien faux
+
+- Constat : le lien vers un fichier ne menait nulle part si la branche principale contient « / ».
+- Cause : seul le dernier morceau du nom de la branche était gardé.
+- Correction : le nom entier est repris.
+- Contournement : ouvrir le dépôt et chercher le fichier.
+- Preuve : relecture et compilation.
+
+### N406 — Import en masse bloqué par deux fichiers du même nom
+
+- Constat : deux fichiers du même nom déposés le même jour bloquaient le rangement ; la même pull request revenait toutes les 5 minutes.
+- Cause : la destination d’un fichier traité ne portait que la date et le nom.
+- Correction : elle porte aussi l’heure et le dossier.
+- Contournement : renommer l’un des deux fichiers.
+- Preuve : relecture et compilation.
+
+### N407 — Réponses sourcées : température 0,2 au lieu de 0,3
+
+- Constat : « Documentation interne » et « Sécurité » répondaient à 0,2, alors que N116 a retenu 0,3.
+- Cause : réglage écrit deux fois, la seconde valeur l’emportait.
+- Correction : une seule valeur, 0,3.
+- Contournement : aucun.
+- Preuve : autotest ; qualité des réponses à mesurer avec `hibou evaluer doc`.
+
+### N408 — Installation en une commande : mauvais noms de paquets
+
+- Constat : quand il manque un outil, le message proposait d’installer des paquets qui n’existent pas (`ssh-keygen`, `sha256sum`) ; sans terminal, la question restait sans réponse possible.
+- Cause : nom de la commande pris pour celui du paquet ; `/dev/tty` lisible ne veut pas dire qu’un terminal est là.
+- Correction : `curl tar coreutils openssh-client` ; le terminal est réellement ouvert avant d’être utilisé.
+- Contournement : installer ces paquets à la main.
+- Preuve : `essai-installer.sh`.
+
+### N409 — Page introuvable annoncée comme une panne
+
+- Constat : une page absente de la documentation affichait « Ce service ne répond pas » ; le lien vers la supervision était coupé.
+- Cause : aucun cas pour le code 404 dans `erreur.html`.
+- Correction : « Page introuvable », avec quoi faire ; le lien coupé est remplacé par une phrase.
+- Contournement : aucun.
+- Preuve : relecture du modèle ; à voir dans Caddy.
+
+### N410 — Renouvellement des secrets : un seul autre nœud traité
+
+- Constat : sur un cluster, `hibou renouveler-secrets` ne recopiait les nouveaux secrets du bundle que sur le premier des autres nœuds.
+- Cause : `ssh` lisait la liste des nœuds à la place de la boucle.
+- Correction : `ssh -n`.
+- Contournement : relancer la copie sur les nœuds restants.
+- Preuve : relecture ; à confirmer sur un cluster.
+
+### N411 — `hibou composants` : « Composant inconnu »
+
+- Constat : seul `chat` était accepté, tous les autres composants étaient refusés.
+- Cause : les noms étaient comparés aux composants choisis, vidés pour l’occasion, et non aux composants connus ; seul `chat`, gardé d’office avec doc, restait.
+- Correction : comparaison avec la liste des composants connus.
+- Contournement : `telecharger`, menu « Changer les composants de forge ».
+- Preuve : assertion ajoutée à l’autotest.
+
+### N412 — Conformité : « Vérifié » sans preuve lue
+
+- Constat : Prometheus arrêté, les alertes et la qualité étaient quand même « Vérifié » ; un administrateur sans second facteur passait inaperçu si d’autres comptes en avaient un.
+- Cause : pas de réponse lue comme zéro ; comptes avec second facteur comparés au nombre d’administrateurs, un compte à deux moyens compté deux fois.
+- Correction : « Non relevé » sans réponse ; le contrôle porte sur les administrateurs sans second facteur.
+- Contournement : regarder la supervision et la liste des comptes.
+- Preuve : requête essayée sur une base réduite.
+
+### N413 — Évaluation du code : une panne notée comme une faute du modèle
+
+- Constat : serveur en erreur, la tâche de code était notée « aucun bloc python ».
+- Correction : notée « erreur API », comme les autres familles (suite de N4).
+- Contournement : relancer l’évaluation.
+- Preuve : notation d’une réponse en erreur.
+
+### N414 — Publication refusée : branche vide laissée dans `hibou-docs`
+
+- Constat : une mise à jour de page refusée par la forge laissait sa branche.
+- Correction : la branche est supprimée en cas de refus, comme pour une nouvelle page (B127).
+- Contournement : supprimer la branche à la main.
+- Preuve : relecture et compilation.
+
+### N415 — « Documenter un dépôt » : dépôts absents
+
+- Constat : au-delà de 50 dépôts, les suivants étaient introuvables ; un dépôt dont la branche principale contient « / » ne pouvait pas être lu.
+- Cause : première page seulement ; nom de branche mis tel quel dans l’adresse.
+- Correction : toutes les pages sont lues ; la lecture se fait par le commit.
+- Contournement : aucun.
+- Preuve : relecture et compilation.
+
+### N416 — Matériel : rangement bloqué, document effacé
+
+- Constat : deux fichiers douteux du même nom bloquaient la file toutes les 5 minutes ; un document retiré à la main puis déposé de nouveau était effacé comme « doublon ».
+- Cause : nom déjà pris dans `a-verifier/` ; empreinte cherchée dans l’index sans vérifier que le fichier existe encore.
+- Correction : le second devient `nom-2` ; un document n’est un doublon que si l’original est là.
+- Contournement : renommer le fichier avant de le déposer.
+- Preuve : autotest de `ranger.py`.
+
+### N417 — Hibou · Infra : renommer un VLAN, retour arrière dangereux
+
+- Constat : pour un VLAN déjà présent, le retour arrière d’un changement de nom était `no vlan` : il aurait coupé les ports qui l’utilisent.
+- Cause : retour arrière écrit pour une création seulement.
+- Correction : l’ancien nom est remis (`no name` s’il n’y en avait pas). Une proposition dont le retour arrière n’est plus le bon devient « périmée ».
+- Contournement : refuser les propositions de renommage et le faire à la main.
+- Preuve : cas ajoutés dans `typees.py`.
+
+### N418 — Essai de bout en bout : bouton Word attendu sous un seul nom
+
+- Constat : le contrôle pouvait échouer alors que le bouton était là.
+- Correction : les deux formes de son nom sont acceptées.
+- Contournement : vérifier le bouton dans le chat.
+- Preuve : compilation ; à confirmer avec `hibou essai`.
+
+### N419 — Site : deux boutons de copie l’un sur l’autre, commandes coupées
+
+- Constat : sur l’accueil, l’icône de copie du thème recouvrait le bouton « Copier » ; les commandes des trois étapes étaient tronquées ; pied de page en anglais.
+- Correction : un seul bouton, commandes repliées, pied de page en français.
+- Contournement : aucun.
+- Preuve : site construit, cinq pages en Nuit et en Brume à 1440 et 390 pixels, aucun débordement.
+
+### N308 — Chat figé pendant une longue réponse
+
+- Symptôme (banc) : avec la charte, une réponse de 46 s bloque le navigateur 334 fois, 28 s en tout, jusqu’à 350 ms d’affilée ; sans elle, 2 fois.
+- Causes : `::selection` posé par thème sur tous les éléments oblige le navigateur à recalculer le style de toute la page à chaque mot ;
+  96 règles d’icônes en `svg:has(> path…)` sont relues à chaque mot ; des règles finissant par `:is(…)` sont lues pour chaque élément.
+- Diff (`charte/generer-themes.py`) : `::selection` sur la racine seulement, d’où il s’hérite ; icônes reconnues par leur tracé (`path[d^="…"] { d: … }`),
+  sans `:has` ; `aplatir` écrit les `:is(…)` finaux en liste. Même correction pour ntfy et la page web d’OpenCode.
+- Test (Open WebUI 0.13.5, faux modèle, réponse de 32 s, même machine) : 97 blocages sans la charte, 219 avant, 93 et 114 après (deux passages). Écrans relus en Nuit et
+  en Brume : chat, administration, alertes, page de l’agent. Au banc, même réponse longue : 334 blocages et 28 s avant, 2 à 4 et 0,3 s au plus après (1 à 3 sans la charte).
+
+### N309 — Forge toujours en Nuit
+
+- Symptôme : la forge s’ouvre en Nuit sur un poste en clair, quand les autres outils suivent le poste.
+- Diff : `FORGEJO__ui__DEFAULT_THEME: hibou-auto`. Un compte déjà créé garde le thème enregistré ; il le change dans Configuration, Apparence.
+- Test (banc) : un compte neuf suit bien le poste.
+
+### N310 — État des services : seuls les yeux visibles en Nuit
+
+- Symptôme : sur une page de statut et à la création de l’administrateur, l’icône (carré nuit) se confond avec le fond nuit, et reste un carré foncé en Brume.
+- Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
+- Test : les deux pages relues en Nuit et en Brume sur un Uptime Kuma neuf.
+
+### N530 — « Pour toi » redemandait la connexion au bout d’une heure (0.34.0)
+
+- Symptôme : sur l’accueil, « Pour toi » affiche « Connecte-toi » une heure après l’ouverture de la session, alors que la documentation et l’agent restent ouverts.
+- Cause : le jeton Forgejo gardé par oauth2-proxy dure une heure et n’était jamais renouvelé. `OAUTH2_PROXY_COOKIE_REFRESH` seul aggrave la panne : la
+  session renouvelée n’arrive pas au navigateur (`forward_auth` de Caddy garde l’en-tête `Set-Cookie`), et Forgejo refuse un second
+  renouvellement (« token was already used ») : tous les sites derrière la connexion unique répondaient 401.
+- Diff : renouvellement à 50 min ; `(sso)` écrit en entier, qui rend le témoin au navigateur ; `moi.js` appelle `/oauth2/auth` d’abord ;
+  `INVALIDATE_REFRESH_TOKENS: "false"` dans Forgejo (une page envoie plusieurs requêtes à la fois avec le même témoin).
+- Test (vraies images Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, durées ramenées à 30 s) : 401 avant ; après, 200 au-delà de la durée du jeton, 20 requêtes
+  simultanées en 200, un seul renouvellement ensuite ; en-tête de groupe imité sans session : refusé. Au banc : laisser l’accueil ouvert plus d’une heure.

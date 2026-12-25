@@ -63,6 +63,15 @@ def chemin_cible(r, ext, existants):
     return c
 
 
+def chemin_libre(chemin, existants):
+    """a-verifier/scan.pdf déjà pris → a-verifier/scan-2.pdf. Fonction pure, testée."""
+    base, point, ext = chemin.rpartition(".")
+    c, n = chemin, 2
+    while c in existants:
+        c, n = f"{base}-{n}{point}{ext}", n + 1
+    return c
+
+
 def readmes(index):
     """Index → {chemin: contenu} : README de la racine et un par constructeur. Fonction pure, testée."""
     par = {}
@@ -212,7 +221,7 @@ def main():
         emp = hashlib.sha256(brut.content).hexdigest()
         sha = contenu(chemin)["sha"]
         ops = [{"operation": "delete", "path": chemin, "sha": sha}]
-        if emp in index:
+        if emp in index and contenu(index[emp]["chemin"]):   # retiré à la main depuis : il se range de nouveau
             db += 1; msg = f"Doublon écarté : {nom} (déjà rangé : {index[emp]['chemin']})"
         else:
             texte, r = "", None
@@ -230,7 +239,7 @@ def main():
                         pass
                 r = r or {"constructeur": "", "modele": "", "type": "autre", "version": "", "confiance": 0, "erreur": erreur}
             if douteux(r):
-                av += 1; cible = f"a-verifier/{nom}"
+                av += 1; cible = chemin_libre(f"a-verifier/{nom}", existants); existants.add(cible)
                 q = (f"Hibou n'a pas su ranger « {nom} » avec assez de certitude.\n\nCompris : constructeur « {r['constructeur'] or '?'} », "
                      f"modèle « {r['modele'] or '?'} », type « {TYPES.get(r['type'])} », confiance {r['confiance']:.1f}"
                      f"{' (photo non lue : ' + r['erreur'] + ')' if r.get('erreur') and ext in IMAGES else ' (erreur de lecture : ' + r['erreur'] + ')' if r.get('erreur') else ''}.\n\nQuel est le constructeur et le modèle ? "
@@ -272,6 +281,7 @@ if __name__ == "__main__":
         assert r["type"] == "fiche-technique" and not douteux(r), r
         assert chemin_cible(r, ".pdf", set()) == "exemplia-reseaux/xs-24-pro/fiche-technique-2.1.pdf"
         assert chemin_cible(r, ".pdf", {"exemplia-reseaux/xs-24-pro/fiche-technique-2.1.pdf"}).endswith("-2.1-2.pdf")
+        assert chemin_libre("a-verifier/scan.pdf", {"a-verifier/scan.pdf", "a-verifier/scan-2.pdf"}) == "a-verifier/scan-3.pdf"
         assert douteux(lire_reponse("je ne sais pas")) and douteux(lire_reponse('{"constructeur":"A","modele":"","confiance":1}'))
         assert douteux(lire_reponse('{"constructeur":"A","modele":"B","confiance":0.3}'))
         e = dict(r, chemin="exemplia-reseaux/xs-24-pro/fiche-technique-2.1.pdf")

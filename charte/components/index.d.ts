@@ -9,4 +9,4 @@ export interface IconeProps { taille?: 'sm'|'lg'|'xl' }
 export declare function Icone(nom: string, props?: IconeProps): HTMLSpanElement;
 export interface ReponseProps { texte: string }
 export declare function Reponse(texte: string): HTMLParagraphElement;
-declare global { interface Window { Hibou: { Logo: typeof Logo; Logotype: typeof Logotype; IconeApp: typeof IconeApp; Icone: typeof Icone; Reponse: typeof Reponse; logoHTML(p?: LogoProps): string; etat(svg: SVGSVGElement, e: EtatHibou): void; icones: string[] } } }
+declare global { interface Window { Hibou: { Logo: typeof Logo; Logotype: typeof Logotype; IconeApp: typeof IconeApp; Icone: typeof Icone; Reponse: typeof Reponse; logoHTML(p?: LogoProps): string; etat(svg: SVGSVGElement, e: EtatHibou): void; montrerEtats(): void; icones: string[] } } }

@@ -3,16 +3,16 @@ chaîne de documentation (pull request, runner, relecture). Lancé par « hibou 
 avec un compte d’essai temporaire. Mot de passe sur l’entrée standard, jamais affiché.
 
 Sortie : une ligne par contrôle, « R<TAB>ok|attention|echec<TAB>libellé<TAB>détail », lue par le script hibou.
-Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--agent <url> <dépôt>]
-        [--composants <liste>]"""
+Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--sans-doc]
+        [--sans-relecture] [--agent <url> <dépôt>] [--composants <liste>]"""
 import base64, datetime, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 import socketio
 
 DOMAINE, COMPTE, CA, ATTENDUS = sys.argv[1:5]
 SANS_DEV = "--sans-dev" in sys.argv
-SANS_DOC = "--sans-doc" in sys.argv
-SANS_RELECTURE = "--sans-relecture" in sys.argv   # pas de serveur dev installé : les PR sont notifiées, pas relues   # installation sans serveur doc : ni bases de connaissances, ni fichiers joints (embeddings)
+SANS_DOC = "--sans-doc" in sys.argv   # installation sans serveur doc : ni bases de connaissances, ni fichiers joints (embeddings)
+SANS_RELECTURE = "--sans-relecture" in sys.argv   # pas de serveur dev installé : les PR sont notifiées, pas relues
 AGENT = sys.argv[sys.argv.index("--agent") + 1:sys.argv.index("--agent") + 3] if "--agent" in sys.argv else None
 # Composants installés (0.11.0, écran « Composants ») ; absent : tous. Les contrôles des composants absents sont « sautés ».
 COMPOSANTS = set(sys.argv[sys.argv.index("--composants") + 1].split(",")) if "--composants" in sys.argv else None
@@ -60,7 +60,17 @@ def forgejo(m, p, corps=None):
 
 
 # ─── Connexion par Forgejo ────────────────────────────────────────────────
+# Première connexion dans l’ordre d’une vraie personne (N177) : d’abord la connexion unique des sites (PKCE), accord donné,
+# puis le chat, dont l’écran « Autoriser » s’affiche à son tour dans la même session Forgejo.
 t = time.time()
+url, html = page(f"https://code.{DOMAINE}/oauth2/start?rd=%2F")
+if "/user/login" in url:
+    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
+    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
+if "/login/oauth/grant" in html:
+    champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
+    champs["granted"] = "true"
+    url, html = page(f"{FORGE}/login/oauth/grant", champs)
 url, html = page(f"{CHAT}/oauth/oidc/login")
 if "/user/login" in url:
     csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
@@ -71,7 +81,7 @@ if "/login/oauth/grant" in html:
     url, html = page(f"{FORGE}/login/oauth/grant", champs)
 TOK = next((c.value for c in jar if c.name == "token"), None)
 if not TOK:
-    resultat("echec", "Connexion au chat par Forgejo", f"arrivé sur {urllib.parse.urlsplit(url).path}")
+    resultat("echec", "Connexion au chat par Forgejo", f"première connexion refusée, arrivé sur {urllib.parse.urlsplit(url).path}{'?' + urllib.parse.urlsplit(url).query[:80] if 'error' in url else ''}")
     sys.exit(1)
 resultat("ok", "Connexion au chat par Forgejo", f"{time.time() - t:.1f} s")
 
@@ -83,7 +93,7 @@ resultat("echec" if manquants else "ok", "Modèles Hibou visibles", ("manquent :
 
 # ─── Chat, comme la page web (WebSocket) ───────────────────────────────────
 sio = socketio.Client(ssl_verify=False)
-fins, fichiers, derniere, statuts = set(), {}, {}, {}
+fins, fichiers, derniere, statuts, debuts = set(), {}, {}, {}, set()
 
 
 @sio.on("events")
@@ -91,6 +101,8 @@ def evenement(d):
     t = (d.get("data") or {}).get("type"); donnees = d["data"].get("data") or {}
     if t == "chat:completion" and donnees.get("done"):
         fins.add(d.get("message_id"))
+    if t == "chat:completion" and not donnees.get("done") and any(v for k, v in donnees.items() if k != "sources"):
+        debuts.add(d.get("message_id"))   # le modèle écrit déjà : la demande tient le serveur
     if t in ("files", "chat:message:files"):
         fichiers.setdefault(d.get("message_id"), []).extend(donnees.get("files", []))
     if t == "status" and donnees.get("description"):
@@ -199,21 +211,31 @@ else:
         essai_chat("Réponse sourcée sur la base sécurité", "hibou", "Que recommande l’ANSSI pour les mots de passe ? Réponds en deux phrases.", sources=True)
     # File d’attente (N18) : une demande longue occupe le modèle ; la suivante doit annoncer « … passe avant la tienne ».
     try:
-        longue = lancer("hibou", "Écris un texte d’environ 800 mots sur la vie des chouettes. N’utilise aucun outil.")
-        time.sleep(3)
-        occupe = longue[2] not in fins
+        # N165 : le renfort sert la première longue sur dev quand dev est libre ; doc reste alors libre et rien n’est à annoncer.
+        # Deux longues : l’une sur dev (ou en file), l’autre tient doc. La courte part quand la dernière écrit vraiment
+        # (avant, elle demandait sa place trop tôt, ou doc était libre : « aucune annonce » sans défaut de la fonction).
+        def attendre_debut(m):
+            t = time.time()
+            while time.time() - t < 240 and m[2] not in debuts and m[2] not in fins:
+                time.sleep(0.5)
+        longues = []
+        for _ in range(2):
+            longues.append(lancer("hibou", "Écris un texte d’environ 800 mots sur la vie des chouettes. N’utilise aucun outil."))
+            attendre_debut(longues[-1])
+        longue = longues[-1]
+        occupe = all(m[2] not in fins for m in longues)
         courte = lancer("hibou", "Réponds seulement par le mot : bonjour.")
         t0 = time.time()
-        sans_attente = False   # la courte finit avant la longue : rien n’a attendu (renfort : l’une est servie par dev)
-        while time.time() - t0 < 600 and not (longue[2] in fins and courte[2] in fins):
-            if courte[2] in fins and longue[2] not in fins:
+        sans_attente = False   # la courte finit avant les longues : rien n’a attendu
+        while time.time() - t0 < 600 and not (all(m[2] in fins for m in longues) and courte[2] in fins):
+            if courte[2] in fins and any(m[2] not in fins for m in longues):
                 sans_attente = True
             time.sleep(2)
         vus = [x for x in statuts.get(courte[2], []) if "avant la tienne" in x]
         if vus:
             resultat("ok", "Attente annoncée dans le chat", vus[0])
         elif sans_attente:
-            resultat("ok", "Attente annoncée dans le chat", "aucune attente : les deux demandes servies en même temps (renfort par dev)")
+            resultat("ok", "Attente annoncée dans le chat", "aucune attente : demandes servies en même temps (renfort par dev)")
         else:
             resultat("echec" if occupe else "attention", "Attente annoncée dans le chat",
                      "aucune annonce alors que le modèle était occupé" if occupe else "première demande finie trop tôt, rien à annoncer")
@@ -287,9 +309,9 @@ else:
         try:
             api("POST", "/api/chat/actions/bouton_exporter.docx", {"model": "hibou", "chat_id": cid_p, "id": aid_p, "session_id": sio.get_sid(),
                                                                    "messages": [{"id": aid_p, "role": "assistant", "content": r[0]}]})
-            while time.time() - t0 < 120 and not any((f.get("name") or "").endswith(".docx") for f in (fichiers.get(aid_p) or [])[avant_w:]):
-                time.sleep(1)
             nom_f = lambda f: f.get("name") or (f.get("file") or {}).get("filename") or ""
+            while time.time() - t0 < 120 and not any(nom_f(f).endswith(".docx") for f in (fichiers.get(aid_p) or [])[avant_w:]):
+                time.sleep(1)
             fich = [f for f in (fichiers.get(aid_p) or [])[avant_w:] if nom_f(f).endswith(".docx")][-1:]
             if not fich:
                 resultat("echec", "Bouton « Word » sous une réponse", "aucun fichier attaché")
@@ -378,7 +400,8 @@ if urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "n’est pas dépl
 elif urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "Pas d’espace OpenCode" in html:
     # Le compte d’essai passe la connexion et le contrôle d’équipe, mais n’a pas d’instance : réponse attendue.
     resultat("ok", "Connexion à OpenCode par Forgejo", f"{time.time() - t:.1f} s, droits vérifiés")
-elif urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "oauth2" not in urllib.parse.urlsplit(url).path and "<html" in html.lower():
+elif urllib.parse.urlsplit(url).netloc == f"code.{DOMAINE}" and "oauth2" not in urllib.parse.urlsplit(url).path and ("<html" in html.lower() or html.lower().startswith("<!doctype html")):
+    # Charte : la page d'accueil d'OpenCode est un court relais (thème, puis la session) sans balise <html>.
     resultat("ok", "Connexion à OpenCode par Forgejo", f"{time.time() - t:.1f} s")
 else:
     resultat("echec", "Connexion à OpenCode par Forgejo", f"arrivé sur {urllib.parse.urlsplit(url).netloc}{urllib.parse.urlsplit(url).path}")

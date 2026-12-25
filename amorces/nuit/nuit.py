@@ -1,4 +1,4 @@
-# Hibou de nuit, palier 1 (0.21.0, #68) : lecture seule et rapport du matin. Lancé sur forge par hibou-nuit.
+# Hibou · Infra, palier 1 (0.21.0, #68) : lecture seule et rapport du matin. Lancé sur forge par hibou-nuit.
 # Lit, pendant la plage horaire réglée, ce qui est déclaré dans config.json :
 #   - équipements génériques : SSH (commandes de lecture), SNMP (système, interfaces), API HTTP (GET) ;
 #   - découverte : cluster Proxmox (jeton en lecture seule, rôle PVEAuditor), alertes de Prometheus, annuaire (s'il est réglé).
@@ -6,7 +6,7 @@
 # configuration d'une nuit à l'autre) et dans le journal d'audit. Le modèle de dev rédige le rapport du matin (anomalies,
 # écarts, actions proposées), publié en ticket dans hibou-nuit et annoncé par ntfy. Aucune commande d'écriture : rien n'est
 # changé sur le SI. Arrêt d'urgence : fichier ARRET (hibou-nuit arreter), relu avant chaque lecture.
-import base64, datetime, json, os, re, shlex, ssl, subprocess, sys, time, urllib.parse, urllib.request
+import base64, datetime, json, os, re, ssl, subprocess, sys, time, urllib.request
 
 D = os.environ.get("HIBOU_NUIT_DOSSIER", "/srv/hibou/nuit")
 ARRET = os.path.join(D, "ARRET")
@@ -17,18 +17,46 @@ FORCE = "--maintenant" in sys.argv     # hors plage horaire (essai à la main)
 # Commandes de lecture par défaut. Un équipement peut donner les siennes ; toute commande est vérifiée par lecture_seule().
 SSH_DEFAUT = ["show running-config", "show version", "show interfaces status"]
 SSH_LINUX = ["uname -a", "cat /etc/os-release", "ip -br address", "ip route", "ss -tlnH", "df -hP", "systemctl --failed --no-legend"]
-INTERDITS = re.compile(r"(^|[;&|`$(]\s*)(conf(igure)?\s+t|write|copy|delete|erase|reload|reboot|shutdown|halt|poweroff|rm|mv|dd|"
-                       r"mkfs|set\s|no\s|clear|kill|systemctl\s+(start|stop|restart|enable|disable)|apt|yum|dnf|tee|chmod|chown|"
-                       r"passwd|useradd|userdel|iptables|nft\s+(add|delete|flush))\b|>", re.I)
+# Liste fermée (0.25.0) : une commande est acceptée seulement si elle est entièrement décrite ci-dessous.
+# Rien qui enchaîne, redirige ou substitue : caractères de contrôle, ; & ` $ ( ) < > \ et guillemets refusés d'abord.
+DANGEREUX = re.compile(r"[\x00-\x1f\x7f;&`$()<>\\\"']")
+MOT = r"[A-Za-z0-9_.:/=,*+-]+"
+EQUIPEMENT = re.compile(rf"(show|display|get)(\s+{MOT})*")
+FILTRE = re.compile(rf"(include|exclude|begin|section|count)(\s+{MOT})*", re.I)
+JAMAIS = re.compile(r"\b(redirect|append|tee|save|write|copy|delete|reload|reboot)\b", re.I)
+FICHIERS_LISIBLES = ("/etc/os-release", "/etc/hostname", "/etc/resolv.conf", "/proc/loadavg", "/proc/meminfo", "/proc/cpuinfo")
+LINUX = [re.compile(x) for x in (
+    r"uname -a", r"uptime", r"hostname", r"free -h", r"lsblk",
+    r"cat (" + "|".join(re.escape(f) for f in FICHIERS_LISIBLES) + r")",
+    r"ip( -br| -4| -6)* (addr|address|route|link|neigh)( show)?( dev [A-Za-z0-9_.:@-]+)?",
+    r"ss -[tulnpH]+", r"df( -[hPTi]+)?",
+    r"systemctl --failed( --no-legend)?", r"systemctl status [A-Za-z0-9_.@-]+( --no-pager)?",
+    r"systemctl list-units( --type=[a-z]+| --state=[a-z]+| --no-legend| --no-pager)*")]
 
 
 def lecture_seule(cmd):
-    """Vrai si la commande ne peut rien écrire (liste de mots interdits, redirections refusées). Fonction pure."""
-    return bool(cmd.strip()) and not INTERDITS.search(cmd)
+    """Vrai si la commande est une lecture de la liste fermée (équipement : show/display/get, au plus un filtre
+    d'affichage ; Linux : lectures nommées). Tout le reste est refusé. Fonction pure."""
+    if not isinstance(cmd, str) or not cmd.strip() or DANGEREUX.search(cmd) or len(cmd) > 200:
+        return False
+    c = " ".join(cmd.split())
+    if any(x.fullmatch(c) for x in LINUX):
+        return True
+    base, _, filtre = c.partition(" | ")
+    if "|" in base or "|" in filtre or JAMAIS.search(c):
+        return False
+    return bool(EQUIPEMENT.fullmatch(base)) and (not filtre or bool(FILTRE.fullmatch(filtre)))
 
 
-assert lecture_seule("show running-config") and lecture_seule("ip -br address") and not lecture_seule("reload")
-assert not lecture_seule("echo x > /etc/passwd") and not lecture_seule("show run; write mem") and not lecture_seule("rm -rf /")
+for _c in SSH_DEFAUT + SSH_LINUX + ["show run | include hostname", "display current-configuration", "get system status",
+                                   "show interfaces status | count connected", "ip addr show dev eth0", "systemctl status ssh"]:
+    assert lecture_seule(_c), _c
+for _c in ["show run\nreload", "/sbin/reboot", "sudo rm -rf /x", "config t", "configure terminal", "systemctl mask x",
+           "systemctl --now disable x", "cat x | sh", "echo x|sudo tee y", "python3 -c 'print(1)'", "curl -X POST http://x",
+           "show run | redirect flash:x", "show run | append x", "crontab -r", "ip link set eth0 down", "request system reboot",
+           "find / -delete", "sed -i s/a/b/ x", "cat /etc/shadow", "reload", "echo x > /etc/passwd", "show run; write mem",
+           "rm -rf /", "show run | include a | tee x", "show $(reboot)", "show run | save x", "show run\r", ""]:
+    assert not lecture_seule(_c), _c
 
 
 def dans_plage(plage, maintenant):
@@ -74,7 +102,8 @@ def lire_ssh(e):
         sortie = []
         for c in lot:
             if not lecture_seule(c):
-                sortie.append(f"## {c}\n(refusée : pas une commande de lecture)")
+                journal("nuit lecture refusée", f"{e['nom']} : {c}")
+                sortie.append(f"## {c}\n(REFUSÉE : hors de la liste fermée de lecture ; à remplacer avec « hibou nuit ajouter »)")
                 continue
             if arret():
                 break
@@ -85,7 +114,7 @@ def lire_ssh(e):
         if sortie:
             break
     if not sortie:
-        raise RuntimeError("aucune commande de lecture n'a répondu (compte, clé publique de Hibou de nuit ou adresse)")
+        raise RuntimeError("aucune commande de lecture n'a répondu (compte, clé publique de Hibou · Infra ou adresse)")
     return "\n\n".join(sortie)
 
 
@@ -216,7 +245,7 @@ def analyse_valable(t):
 def rediger(c, faits):
     """Analyse du modèle de dev, gardée seulement si elle passe analyse_valable ; sinon None (le relevé suffit)."""
     l = c.get("llm") or {}
-    consigne = ("Tu es Hibou de nuit. Rédige en français, en Markdown, l'analyse du matin pour l'équipe d'exploitation, "
+    consigne = ("Tu es Hibou · Infra. Rédige en français, en Markdown, l'analyse du matin pour l'équipe d'exploitation, "
                 "à partir du relevé ci-dessous (lecture seule : rien n'a été changé). Exactement trois sections de niveau 3 : "
                 "« ### Anomalies » (classées par gravité), « ### Écarts de configuration » (ce qui a changé depuis la nuit "
                 "précédente, en clair), « ### Actions proposées » (concrètes, à valider par une personne ; aucune n'est faite). "
@@ -245,7 +274,7 @@ def rediger(c, faits):
 def main():
     c = json.load(open(os.path.join(D, "config.json")))
     if arret():
-        print("Hibou de nuit à l'arrêt (arrêt d'urgence) : rien n'est lu. hibou-nuit reprendre pour relancer.")
+        print("Hibou · Infra à l'arrêt (arrêt d'urgence) : rien n'est lu. hibou-nuit reprendre pour relancer.")
         return 0
     if not FORCE and not dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()):
         print(f"Hors de la plage horaire ({c.get('plage')}) : rien n'est lu.")
@@ -301,14 +330,14 @@ def main():
             + "".join(f"- Lecture en échec : {x}\n" for x in echecs)
             + ("\n## Fait seul cette nuit\n" + "\n".join(faites) + "\n" if faites else "")
             + ("\n## À valider ce matin\n" + "\n".join(preparees) + f"\n\nApplique ou refuse depuis la [page d'administration]"
-               f"({c.get('admin_url', '')}#nuit), onglet Nuit : rien n'est appliqué sans une personne.\n" if preparees else ""))
+               f"({c.get('admin_url', '')}#nuit), onglet Infra : rien n'est appliqué sans une personne.\n" if preparees else ""))
     analyse = rediger(c, "\n".join(l for l in releve.split("\n## Lectures\n")[0].splitlines()) + "\n\n## Lectures (extraits)\n"
                       + "\n\n".join(f[:1500] for f in faits))
     rapport = bref + ("\n## Analyse de Hibou\n" + analyse if analyse else
                       "\n_Analyse du modèle de dev indisponible ou écartée par les garde-fous : le relevé ci-dessous fait foi._")
     jour = datetime.date.today().strftime("%d/%m/%Y")
     corps = (f"{rapport}\n\n---\n<details><summary>Relevé brut de la nuit</summary>\n\n{releve[:50000]}\n\n</details>\n\n"
-             f"_Hibou de nuit : rien n'a été changé sur le réseau sans validation. Durée : {int(time.time() - debut)} s. "
+             f"_Hibou · Infra : rien n'a été changé sur le réseau sans validation. Durée : {int(time.time() - debut)} s. "
              f"Arrêt d'urgence : `hibou-nuit arreter` sur forge._")
     if ESSAI:
         print(corps)
@@ -318,7 +347,7 @@ def main():
     n = c.get("ntfy")
     if n:
         try:
-            subprocess.run(["docker", "exec", "hibou-forge-ntfy-1", "ntfy", "publish", "--quiet", "--title", f"Hibou de nuit · {jour}",
+            subprocess.run(["docker", "exec", "hibou-forge-ntfy-1", "ntfy", "publish", "--quiet", "--title", f"Hibou · Infra · {jour}",
                             "--priority", "high" if anomalies or echecs else "default", "--click", t.get("html_url", ""),
                             n, f"{len(anomalies)} anomalie(s), {len(ecarts)} écart(s), {len(echecs)} lecture(s) en échec. Rapport : {t.get('html_url', '')}"],
                            capture_output=True, timeout=30)
@@ -338,16 +367,20 @@ assert not analyse_valable("### Anomalies\n### Écarts\n### Actions\n## cat /etc
 assert not analyse_valable("du texte sans sections")
 
 def valider(action, i, qui):
-    """hibou-nuit appliquer|refuser <id> <qui> : lancé par l'hôte après une demande signée de la page d'administration."""
+    """hibou-nuit appliquer|refuser|annuler <id> <qui> : lancé par l'hôte après une demande signée de la page d'administration."""
     c = json.load(open(os.path.join(D, "config.json")))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import preparer
     preparer.charger_declarees(c, forge)
     if action == "appliquer" and arret():
-        print("Hibou de nuit à l'arrêt (arrêt d'urgence) : rien n'est appliqué.")
+        print("Hibou · Infra à l'arrêt (arrêt d'urgence) : rien n'est appliqué.")
         return 1
-    ok, texte = (preparer.appliquer(i, qui, c, sys.modules[__name__], journal) if action == "appliquer"
-                 else preparer.refuser(i, qui, journal))
+    if action == "appliquer":
+        ok, texte = preparer.appliquer(i, qui, c, sys.modules[__name__], journal)
+    elif action == "annuler":   # palier 4 : retour arrière d'un changement appliqué (permis même à l'arrêt d'urgence)
+        ok, texte = preparer.annuler(i, qui, c, sys.modules[__name__], journal)
+    else:
+        ok, texte = preparer.refuser(i, qui, journal)
     print(f"Proposition {i} : {texte}.")
     try:   # trace dans le ticket d'origine
         p = json.load(open(os.path.join(preparer.PROPOSITIONS, os.path.basename(i) + ".json")))
@@ -358,7 +391,27 @@ def valider(action, i, qui):
     return 0 if ok else 1
 
 
+def autonomie(spec, qui):
+    """hibou-nuit autonomie <action=seul|attendre,…> <qui> : règles écrites dans autonomie.json (demande signée de la page)."""
+    c = json.load(open(os.path.join(D, "config.json")))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import preparer
+    choix = dict(x.split("=", 1) for x in spec.split(",") if "=" in x)
+    depot, chemin = c["forge"]["depot"], "autonomie.json"
+    r = forge(c, "GET", f"/repos/{depot}/contents/{chemin}?ref=main")
+    contenu = json.loads(base64.b64decode(r["content"]))
+    contenu["regles"] = preparer.regles_fusionnees(contenu.get("regles", []), choix)
+    forge(c, "PUT", f"/repos/{depot}/contents/{chemin}", corps={
+        "content": base64.b64encode(json.dumps(contenu, ensure_ascii=False, indent=1).encode()).decode(), "sha": r["sha"],
+        "branch": "main", "message": f"Règles d'autonomie changées par {qui} (page d'administration)"})
+    journal("nuit autonomie", f"{spec} par {qui}")
+    print("Règles d'autonomie enregistrées : " + ", ".join(f"{a} : {'seul' if m == 'seul' else 'attendre ton accord'}" for a, m in sorted(choix.items())) + ".")
+    return 0
+
+
 if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
-    if sys.argv[1:2] in (["appliquer"], ["refuser"]) and len(sys.argv) == 4:
+    if sys.argv[1:2] == ["autonomie"] and len(sys.argv) == 4:
+        sys.exit(autonomie(sys.argv[2], sys.argv[3]))
+    if sys.argv[1:2] in (["appliquer"], ["refuser"], ["annuler"]) and len(sys.argv) == 4:
         sys.exit(valider(sys.argv[1], sys.argv[2], sys.argv[3]))
     sys.exit(main())

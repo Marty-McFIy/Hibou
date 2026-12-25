@@ -11,13 +11,15 @@ jobs:
   controles:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Syntaxe et erreurs du script
         run: |
           bash -n hibou
           shellcheck -S error hibou
       - name: Liens et images de la documentation
         run: python3 .github/scripts/liens.py
+      - name: Images encore présentes au registre (sans téléchargement)
+        run: python3 .github/scripts/images.py hibou
       - name: Python des amorces et du miroir
         run: python3 -m py_compile hibou-miroir.py $(find amorces -name '*.py')
       - name: JSON des amorces
@@ -29,6 +31,14 @@ jobs:
         run: |
           bash -c 'source <(sed -n "/^source_relecteur() {/,/^}/p" hibou); source_relecteur' | HIBOU_AUTOTEST=1 python3 -
           bash -c 'source <(sed -n "/^source_priorite() {/,/^}/p" hibou); source_priorite' | HIBOU_AUTOTEST=1 python3 -
+      - name: Amorce d’installation (vérification de l’archive)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash -n site/installer.sh
+          d=$(mktemp -d); v=$(gh release view --json tagName -q .tagName)
+          gh release download "$v" -p 'hibou-*.tar.gz*' -D "$d"
+          bash .github/scripts/essai-installer.sh "$d"
       - name: Cohérence des réglages (hibou autotest)
         run: |
           # Modules de l’outil d’icônes (livrés par le bundle en production), pour que l’autotest essaie aussi la vectorisation. requests : import en masse. pyyaml : chartes des exports.

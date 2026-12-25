@@ -6,7 +6,7 @@ Prérequis (machine connectée) :
     /tmp/manuel/bin/playwright install chromium
     /tmp/manuel/bin/python docs/manuel/construire-pdf.py
 """
-import asyncio, html, pathlib, re
+import asyncio, html, json, pathlib, re
 import markdown
 from playwright.async_api import async_playwright
 
@@ -31,7 +31,9 @@ def corps_html(md):
     # Image seule dans un paragraphe → figure avec légende (texte alternatif).
     def figure(m):
         a = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))   # attributs dans n'importe quel ordre
-        return f'<figure class="{a.get("class", "")}"><img src="{a["src"]}" alt=""><figcaption>{a.get("alt", "")}</figcaption></figure>'
+        # Un schéma SVG est mis dans la page : il y trouve les polices de la charte.
+        image = (ICI / a["src"]).read_text(encoding="utf-8") if a["src"].endswith(".svg") else f'<img src="{a["src"]}" alt="">'
+        return f'<figure class="{a.get("class", "")}">{image}<figcaption>{a.get("alt", "")}</figcaption></figure>'
     h = re.sub(r'<p><img ([^>]*?) ?/?></p>', figure, h)
     # Titres de partie : page à part.
     h = re.sub(r'<h1 class="partie" id="([^"]+)">(.*?)</h1>', r'<h1 class="partie" id="\1"><span class="filet"></span>\2</h1>', h)
@@ -48,76 +50,86 @@ def sommaire(h):
 
 
 CSS = """
-@font-face { font-family: Fraunces; src: url("%(p)s/Fraunces-600.woff2"); font-weight: 600; }
+@font-face { font-family: Fraunces; src: url("%(p)s/Fraunces-variable.woff2"); font-weight: 500 600; }
 @font-face { font-family: Inter; src: url("%(p)s/Inter-variable.woff2"); font-weight: 100 900; }
-@font-face { font-family: Mono; src: url("%(p)s/JetBrainsMono-500.woff2"); }
+@font-face { font-family: "JetBrains Mono"; src: url("%(p)s/JetBrainsMono-500.woff2"); }
 @page { size: A4; margin: 20mm 18mm 22mm 18mm;
-  @bottom-left { content: "Manuel Hibou %(v)s"; font: 8.5pt Inter; color: #4A5468; }
-  @bottom-right { content: counter(page) " / " counter(pages); font: 600 8.5pt Inter; color: #0F1420; }
-  @top-left { content: "HIBOU"; font: 600 8pt Inter; letter-spacing: 2pt; color: #B9821F; } }
+  @bottom-left { content: "Manuel Hibou %(v)s"; font: 8.5pt Inter; color: {texte-doux}; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 600 8.5pt Inter; color: {texte}; }
+  @top-left { content: "Hibou"; font: 600 8pt Inter; color: {texte-doux}; } }
 @page couverture { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; }
   @top-left { content: none; } }
 @page partie { @top-left { content: none; } }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-body { font: 10pt/1.55 Inter; color: #0F1420; margin: 0; }
-.couverture { page: couverture; height: 297mm; background: #E9E4D8; position: relative; break-after: page; }
-.couverture .bandeau { background: #0F1420; height: 22mm; display: flex; align-items: center; padding: 0 18mm;
-  color: #E9E4D8; font: 600 9pt Inter; letter-spacing: 3pt; }
-.couverture .bandeau b { color: #F2B544; margin-right: 8pt; font-size: 12pt; }
+body { font: 10pt/1.55 Inter; color: {texte}; margin: 0; }
+.couverture { page: couverture; height: 297mm; background: {fond}; position: relative; break-after: page; }
+.couverture .bandeau { background: {nuit}; height: 22mm; display: flex; align-items: center; padding: 0 18mm;
+  color: {brume}; font: 600 11pt Fraunces; }
 .couverture .contenu { position: absolute; top: 62mm; left: 22mm; right: 22mm; }
 .couverture img { width: 46mm; }
-.couverture .nom { font: 600 40pt Fraunces; letter-spacing: 10pt; margin: 10mm 0 2mm; }
-.couverture .devise { color: #B9821F; font: 600 11pt Inter; }
-.couverture .filet { width: 30mm; height: 2.2pt; background: #B9821F; margin: 18mm 0 8mm; }
+.couverture .nom { font: 600 40pt Fraunces; margin: 10mm 0 2mm; }
+.couverture .devise { color: {texte-doux}; font: 600 11pt Inter; }
+.couverture .filet { width: 30mm; height: 1pt; background: {filet-fort}; margin: 18mm 0 8mm; }
 .couverture .titre { font: 600 24pt Fraunces; margin: 0 0 4mm; }
-.couverture .sous { font-size: 11.5pt; color: #2F3B52; }
-.couverture .pied { position: absolute; bottom: 18mm; left: 22mm; right: 22mm; border-top: 0.6pt solid #C9C3B4;
-  padding-top: 4mm; font-size: 8.5pt; color: #4A5468; }
+.couverture .sous { font-size: 11.5pt; color: {texte-doux}; }
+.couverture .pied { position: absolute; bottom: 18mm; left: 22mm; right: 22mm; border-top: 0.6pt solid {filet};
+  padding-top: 4mm; font-size: 8.5pt; color: {texte-doux}; }
 .page-sommaire { break-after: page; }
 .page-sommaire h2 { font: 600 20pt Fraunces; margin: 0 0 8mm; }
 .sommaire { list-style: none; padding: 0; margin: 0; }
-.sommaire li { padding: 1.6mm 0; border-bottom: 0.5pt solid #E1DBCD; }
-.sommaire li.partie { margin-top: 5mm; border-bottom: none; font: 600 11pt Fraunces; color: #B9821F; }
+.sommaire li { padding: 1.6mm 0; border-bottom: 0.5pt solid {filet}; }
+.sommaire li.partie { margin-top: 5mm; border-bottom: none; font: 600 11pt Fraunces; color: {texte}; }
 .sommaire a { color: inherit; text-decoration: none; }
-h1 { string-set: chapitre content(); font: 600 21pt/1.2 Fraunces; margin: 0 0 6mm; break-before: page; color: #0F1420; }
-h1::after { content: ""; display: block; width: 18mm; height: 2pt; background: #F2B544; margin-top: 3mm; }
+h1 { string-set: chapitre content(); font: 600 21pt/1.2 Fraunces; margin: 0 0 6mm; break-before: page; color: {texte}; }
+h1::after { content: ""; display: block; width: 18mm; height: 1pt; background: {filet-fort}; margin-top: 3mm; }
 h1.partie { page: partie; break-after: page; padding-top: 85mm; font-size: 30pt; }
 h1.partie::after { display: none; }
-h1.partie .filet { display: block; width: 30mm; height: 2.4pt; background: #B9821F; margin-bottom: 8mm; }
+h1.partie .filet { display: block; width: 30mm; height: 1pt; background: {filet-fort}; margin-bottom: 8mm; }
 h1.partie + p { display: none; }
-h2 { font: 600 13.5pt Fraunces; margin: 7mm 0 2.5mm; break-after: avoid; color: #0F1420; }
+h2 { font: 600 13.5pt Fraunces; margin: 7mm 0 2.5mm; break-after: avoid; color: {texte}; }
 h3 { font: 600 11pt Inter; margin: 5mm 0 2mm; break-after: avoid; }
 p, li { orphans: 3; widows: 3; }
-a { color: #8A5D10; }
-code { font: 8.6pt Mono; background: #EFEADF; padding: 0.3pt 2.5pt; border-radius: 2.5pt; color: #2F3B52; }
-pre { background: #0F1420; color: #E9E4D8; border-radius: 4pt; padding: 3.5mm 4.5mm; break-inside: avoid;
-  box-shadow: inset 3pt 0 0 #F2B544; }
+a { color: {accent-texte}; }
+code { font: 500 8.6pt "JetBrains Mono"; background: {surface}; padding: 0.3pt 2.5pt; border-radius: 2.5pt; color: {texte}; }
+pre { background: {fond-creux}; color: {texte}; border-radius: 4pt; padding: 3.5mm 4.5mm; break-inside: avoid; }
+/* Rien ne dépasse de la page : Chromium réduirait sinon tout le manuel pour faire entrer la ligne ou l’image la plus large. */
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+img { max-width: 100%%; }
 pre code { background: none; color: inherit; padding: 0; font-size: 8.4pt; line-height: 1.55; }
+td code { overflow-wrap: anywhere; }
 table { width: 100%%; border-collapse: collapse; margin: 3mm 0 5mm; font-size: 8.8pt; break-inside: auto; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
-th { background: #2F3B52; color: #E9E4D8; text-align: left; font-weight: 600; padding: 2mm 2.5mm; }
-td { padding: 1.8mm 2.5mm; border-bottom: 0.5pt solid #DCD6C7; vertical-align: top; }
-tbody tr:nth-child(even) td { background: #F6F3EC; }
-blockquote { margin: 4mm 0; padding: 3mm 4.5mm; background: #F6EBD3; border-left: 3pt solid #F2B544; border-radius: 0 3pt 3pt 0; }
+th { background: {surface}; color: {texte}; border-bottom: 0.8pt solid {filet-fort}; text-align: left; font-weight: 600; padding: 2mm 2.5mm; }
+td { padding: 1.8mm 2.5mm; border-bottom: 0.5pt solid {filet}; vertical-align: top; }
+tbody tr:nth-child(even) td { background: {surface-haute}; }
+blockquote { margin: 4mm 0; padding: 3mm 4.5mm; background: {surface}; border: 0.5pt solid {filet}; border-radius: 4pt; }
 blockquote p { margin: 0; }
 figure { margin: 5mm 0 6mm; break-inside: avoid; text-align: center; }
-figure img { max-width: 100%%; max-height: 150mm; border-radius: 4pt; box-shadow: 0 1pt 5pt rgba(15,20,32,.28); }
+figure svg { width: 100%%; height: auto; }
+figure img { max-width: 100%%; max-height: 150mm; border-radius: 4pt; border: 0.5pt solid {filet}; }
 figure.etroite img { max-height: 165mm; max-width: 80mm; }
-figcaption { font-size: 8.5pt; color: #4A5468; margin-top: 2.5mm; }
-figcaption::before { content: "▸ "; color: #B9821F; }
+figcaption { font-size: 8.5pt; color: {texte-doux}; margin-top: 2.5mm; }
 """
+
+
+def jeton(nom):
+    """Valeur d'un jeton en Brume : le manuel est imprimé (charte/tokens.json fait foi)."""
+    v = {x["name"]: x["value"] for x in json.loads((RACINE / "charte/tokens.json").read_text(encoding="utf-8"))["color"]["tokens"]}[nom]
+    v = v["brume"] if isinstance(v, dict) else v
+    return jeton(v[1:-1]) if v.startswith("{") else v
 
 
 def document(meta, h):
     v = meta.get("version", "")
+    css = re.sub(r"\{([a-z-]+)\}", lambda m: jeton(m[1]), CSS) % {"p": POLICES.as_uri(), "v": v}
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>{html.escape(meta['title'])}</title>
-<style>{CSS % {"p": POLICES.as_uri(), "v": v}}</style></head><body>
+<style>{css}</style></head><body>
 <section class="couverture">
-  <div class="bandeau"><b>●●</b>HIBOU</div>
+  <div class="bandeau">Hibou</div>
   <div class="contenu">
     <img src="{LOGO.as_uri()}" alt="">
-    <div class="nom">HIBOU</div>
+    <div class="nom">Hibou</div>
     <div class="devise">Tes données restent chez toi. Tes IA aussi.</div>
     <div class="filet"></div>
     <div class="titre">{html.escape(meta['title'])}</div>

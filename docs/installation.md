@@ -10,18 +10,30 @@ son hôte Proxmox. Les commandes d’installation se lancent en root sur l’hô
 - **forge** : un nœud Proxmox quelconque (ou un cluster). 2 cœurs, 12 Go de RAM et 80 Go de disque au minimum (validé) ;
   le menu propose 8 cœurs, 32 Go et 200 Go.
 - **Stockages Proxmox** : un pour les disques des VM, un pour les sauvegardes de forge (type « VZDump backup file »).
-- **Réseau** : un pont Proxmox (par exemple `vmbr1`) relié au réseau isolé, et quatre adresses libres (forge, doc, dev,
-  plus celles des hôtes). Aucune passerelle vers Internet n’est nécessaire.
+- **Réseau** : un pont Proxmox (par exemple `vmbr1`) relié au réseau isolé, et une adresse libre par VM
+  (forge, doc, dev), en plus de celles des hôtes. Aucune passerelle vers Internet n’est nécessaire.
 - **Machine connectée** : Ubuntu avec Docker, python3-venv, git, zstd, openssl, rsync, et un **disque séparé** pour le
   bundle (20 à 300 Go selon les profils). Le script refuse d’écrire le bundle sur le disque système.
 
 ## Installation en ligne (sans disque de transport)
 
-Si l’hôte Proxmox qui portera forge a accès à Internet, une seule commande fait tout, sur place :
+Si l’hôte Proxmox qui portera forge a accès à Internet, une seule commande fait tout, sur place, sans télécharger
+l’archive à la main (en root) :
+
+```bash
+curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash
+```
+
+Elle récupère la dernière version publiée (`HIBOU_VERSION=0.25.0` devant `bash` pour une autre), vérifie son empreinte et
+ses signatures (ed25519, et ML-DSA-87 si OpenSSL la connaît) avec les clés publiques écrites dans le script, et s’arrête
+sans rien exécuter au moindre écart. Elle refuse une machine qui n’est pas un hôte Proxmox, sans Internet ou sans 5 Go
+libres dans `/var/lib/hibou`. Puis elle lance, depuis l’archive vérifiée :
 
 ```bash
 sudo ./hibou en-ligne /var/lib/hibou/bundle
 ```
+
+ce que tu peux aussi faire toi-même après avoir téléchargé et vérifié l’archive.
 
 1. Elle crée une **VM de préparation** (Ubuntu et Docker) sur un pont qui mène à Internet : numéro, pont, adresse et
    passerelle sont demandés une fois (compter 60 Go de disque pour 4 Go de cartes, 300 Go pour 48 Go et plus : le cache de Docker double la place du bundle).
@@ -119,6 +131,10 @@ Si doc est installé après forge (cas normal), relance une fois `./hibou mettre
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
 
+**Ports à ouvrir des postes vers forge** : TCP 443 (pages, chat, code, API des modèles) ; TCP 2222 (git en SSH) ; TCP 22
+pour « piloter le poste » (`/remote` dans `hibou-code` : tunnel sortant vers un compte qui ne permet que lui). Port 22 fermé :
+`/remote` le dit et réessaie seul ; `/remote copier` reste possible par le 443.
+
 ## 6. Mettre à jour
 
 ```bash
@@ -167,6 +183,11 @@ OpenCode), doc et dev (clé personnelle et rang dans la file). Une VM sur un aut
 (configuration seulement) ; si elle est injoignable, la commande dit quoi lancer sur son hôte. Les clés personnelles
 sont dans `/root/hibou-acces.txt` sur forge.
 
+Retirer quelqu’un : `hibou comptes retirer`, ou le sortir de ses groupes (ou le désactiver) dans l’annuaire. Tous les
+sites se ferment pour lui en quelques minutes, chat et supervision compris ; ses dépôts restent. Le dernier
+administrateur ne peut pas être retiré. Bloquer un compte à la main dans Forgejo ferme la forge et les sites de la
+connexion unique, pas sa session du chat ni de la supervision : passe par `hibou comptes retirer` ou par l’annuaire.
+
 Plusieurs personnes d’un coup : un fichier (texte ou CSV d’un tableur, séparateur `;`), une ligne par personne. Le mot de
 passe initial est facultatif : absent, il est tiré au sort et noté dans `/root/hibou-comptes-nouveaux.txt` (lisible par root).
 Tout le fichier est vérifié avant d’ajouter qui que ce soit ; les personnes arrivent en fin de file.
@@ -180,7 +201,7 @@ bruno;bruno@hibou.lan;doc,dev;MotDePasse-initial-1
 OpenCode sur les postes : chaque personne de l’équipe dev trouve dans Forgejo son dépôt privé `poste-opencode` (sa
 configuration et sa clé, le certificat, les installateurs). En une commande : `irm http://accueil.<domaine>/postes/installer.ps1 | iex`
 (Windows) ou `(curl -fsSL http://accueil.<domaine>/postes/installer.sh || wget -qO- http://accueil.<domaine>/postes/installer.sh) | bash` (Linux, avec curl ou wget ; si le poste n’a ni l’un ni l’autre, installe-en un depuis le miroir de paquets de Hibou ou prends le ZIP du dépôt `poste-opencode`), avec l’identifiant et le mot de passe de
-la forge ; ou « Code », « Télécharger ZIP », puis `INSTALLER-OPENCODE.cmd` et `INSTALLER-EDITEUR.cmd` (`.sh` sous Linux). Le logiciel vient de la
+la forge, demandés la première fois seulement ; ou « Code », « Télécharger ZIP », puis `INSTALLER-OPENCODE.cmd` et `INSTALLER-EDITEUR.cmd` (`.sh` sous Linux). Le logiciel vient de la
 page d’accueil de Hibou (`/postes/`), sans Internet. Le dépôt suit les changements (nouvelle clé, modèles).
 Pour changer de cartes ou de profil : « Changer seulement les cartes et les modèles » au menu de `telecharger`.
 

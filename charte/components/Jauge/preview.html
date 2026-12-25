@@ -1,0 +1,17 @@
+<!-- @dsCard group="Données" height=220 -->
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Jauge</title></head>
+<body>
+<div class="hb-demo hb-demo--grille">
+<div><span class="hb-note">normal</span><div class="hb-jauge"><div class="hb-jauge__tete"><span>doc, disque</span><span class="hb-jauge__valeur">41 %</span></div><div class="hb-jauge__rail" role="meter" aria-label="doc, disque" aria-valuemin="0" aria-valuemax="100" aria-valuenow="41" aria-valuetext="41 %"><span class="hb-jauge__part" style="width:41%"></span></div></div></div>
+<div><span class="hb-note">à surveiller</span><div class="hb-jauge" data-etat="surveiller"><div class="hb-jauge__tete"><span>dev, mémoire</span><span class="hb-jauge__valeur"><span class="hb-icone hb-icone--alerte hb-icone--sm" aria-hidden="true"></span>88 %, à surveiller</span></div><div class="hb-jauge__rail" role="meter" aria-label="dev, mémoire" aria-valuemin="0" aria-valuemax="100" aria-valuenow="88" aria-valuetext="88 %, à surveiller"><span class="hb-jauge__part" style="width:88%"></span></div></div></div>
+<div><span class="hb-note">critique</span><div class="hb-jauge" data-etat="critique"><div class="hb-jauge__tete"><span>forge, disque</span><span class="hb-jauge__valeur"><span class="hb-icone hb-icone--alerte hb-icone--sm" aria-hidden="true"></span>96 %, critique</span></div><div class="hb-jauge__rail" role="meter" aria-label="forge, disque" aria-valuemin="0" aria-valuemax="100" aria-valuenow="96" aria-valuetext="96 %, critique"><span class="hb-jauge__part" style="width:96%"></span></div></div></div>
+<div><span class="hb-note">chargement</span><div class="hb-jauge" aria-busy="true"><div class="hb-jauge__tete"><span>doc, mémoire</span></div><span class="hb-squelette" style="height:8px"></span></div></div>
+<div><span class="hb-note">vide</span><div class="hb-jauge"><div class="hb-jauge__tete"><span>dev, disque</span><span class="hb-jauge__valeur">pas de mesure</span></div><div class="hb-jauge__rail" role="meter" aria-label="dev, disque" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="pas de mesure"><span class="hb-jauge__part" style="width:0%"></span></div></div></div>
+</div>
+<script>
+
+</script>
+</body>
+</html>

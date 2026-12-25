@@ -1,7 +1,9 @@
-# Fonctionnalités de Hibou 0.14.0
+# Fonctionnalités de Hibou
 
 Hibou installe, dans un réseau sans Internet, deux IA locales (rédaction et code) et tout ce qu’il faut autour :
 dépôts, connexion unique, documentation, supervision, sauvegardes. Un seul script, `hibou`, fait tout.
+
+Cette page suit la version en cours ; la version d’arrivée des points récents est donnée entre parenthèses.
 
 État à l’essai : **Validé** (testé de bout en bout sur la machine d’essai : processeur sans AVX2, une carte de 4 Go
 et deux cartes de 8 Go), **À valider** (pas testable sur cette machine : plus de 8 Go sur une carte, génération
@@ -13,9 +15,9 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | --- | --- | --- |
 | Menu unique | Réseau, VM, cartes de chaque serveur, profil de modèles, miroir, administrateur, utilisateurs par ordre de priorité, phrase de passe | Validé |
 | Paliers selon la mémoire vidéo | dev et doc : 4, 8, 16, 24, 32, 48, 64, 96 et 128 Go (Qwen3.5, Qwen3.8 27B, Qwen4 35B-A3B, Qwen3.8-Flash-Next). Le palier conseillé suit la mémoire totale (plusieurs cartes s’additionnent) ; anciens bundles convertis d’office | Validé à 4 et 8 Go (une ou deux cartes) ; paliers 16 Go et plus dimensionnés d’après la taille des poids, à valider sur le matériel |
-| Choix du modèle de code de dev | Paliers à deux modèles (48 Go et plus) : modèle 1, modèle 2 ou les deux (un seul chargé à la fois) ; l’autre n’est ni téléchargé ni servi | Validé par l’autotest (1, 2, les deux) ; les deux en production |
+| Choix du modèle de code de dev | Palier à deux modèles (96 Go) : modèle 1, modèle 2 ou les deux (un seul chargé à la fois) ; l’autre n’est ni téléchargé ni servi | Validé par l’autotest (1, 2, les deux) |
 | Tout ce qui sert à l’installation | Paquets Ubuntu et Proxmox, image cloud Ubuntu, 13 images Docker figées par empreinte, images construites localement, modèles Hugging Face, pilote NVIDIA figé | Validé |
-| Miroir de dépendances | Paquets pip (plusieurs versions de Python, dont toujours celle de l’agent), npm, dépôts git, images Docker, publiés dans Forgejo | Validé |
+| Miroir de dépendances | Paquets pip (plusieurs versions de Python, dont toujours celle de l’agent), npm, Maven, NuGet, Cargo, Go, Debian et RPM (0.19.0), dépôts git, images Docker, publiés dans Forgejo ; un paquet manquant lève l’alerte `DependanceManquante` qui le nomme | Validé |
 | Versions figées | `versions.lock` : empreinte de chaque image, version d’OpenCode, révision de chaque modèle, modules d’export | Validé |
 | Reprise sans tout retélécharger | Second passage : seules les parties changées sont refaites (`HIBOU_PARTIES`, `HIBOU_ACTUALISER`) | Validé (5 min au lieu de plusieurs heures) |
 | Modèles téléchargés avec reprise | Téléchargement direct, repris après coupure, empreinte vérifiée ; passage plafonné à 1 h, arrêt seulement après 10 passages sans progrès ; un modèle commun à doc et dev n’est téléchargé qu’une fois | Validé |
@@ -25,14 +27,15 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Composants à cocher | Chat, documentation, supervision, notifications, page d’état, tests (CI), relecture, évaluation, résumé de la semaine, page d’accueil, sauvegarde, partage réseau (décoché par défaut) ; socle toujours installé (Forgejo, Caddy, connexion unique, DNS, heure) ; dépendances résolues avec leur raison ; décoché : conteneur, site, nom DNS et minuterie retirés, données gardées ; recoché : remis en place par `mettre-a-jour` | Validé (tout coché, cinq décochés, tout recoché) |
 | Modèle des documents exportés | Hibou, Classique, Moderne, Sobre, ou modèle Word et PowerPoint de l’entreprise déposé dans `modeles/entreprise/` ; modifiable sur un bundle existant | Validé (avec un modèle d’entreprise fictif) |
 | Secrets chiffrés | `secrets.chiffre` (AES-256, PBKDF2), phrase de passe demandée une fois par installation | Validé |
+| Bundle partagé | Une copie de référence sur le stockage du cluster ou un partage NFS (`hibou partage`), prise d’office par tous les hôtes, avec verrou, bascule atomique et version précédente gardée ; `mettre-a-jour <rôle\|tout> <disque>` le met d’abord à jour (0.16.0, 0.22.0, 0.25.0) | Validé |
 
 ## 2. Installer (hôtes Proxmox)
 
 | Fonctionnalité | Détail | État |
 | --- | --- | --- |
-| Installation sans question | `hibou installer forge|doc|dev|noeud` : VM créée par cloud-init, bundle copié, tout installé et vérifié | Validé |
+| Installation sans question | `hibou installer forge\|doc\|dev\|noeud` : VM créée par cloud-init, bundle copié, tout installé et vérifié | Validé |
 | Passthrough des cartes | Cartes confiées à `vfio-pci` sans redémarrer l’hôte, ajoutées à la VM, vérifiées par `nvidia-smi` | Validé (3 cartes) |
-| Plusieurs cartes | Le modèle se répartit au prorata de la mémoire sur les cartes du modèle choisi au menu ; une carte différente reste au repos ou sert de carte de recherche ; chaque serveur épinglé à ses cartes par UUID | Validé (2 × cartes de 8 Go : 56 tokens/s pour le 9B) |
+| Plusieurs cartes | Le modèle se répartit au prorata de la mémoire sur les cartes du modèle choisi au menu ; une carte différente reste au repos ou sert de carte de recherche ; chaque serveur épinglé à ses cartes par UUID | Validé (2 cartes de 8 Go : 56 tokens/s pour le 9B) |
 | Hôte partagé | `HIBOU_RAM_GPU`, `HIBOU_CPU_GPU` : mémoire et fils de la VM GPU | Validé |
 | doc et dev sur un même hôte | Mémoire partagée en deux, cartes réparties par rôle (recherche, images, LLM) ; les deux VM tournent ensemble | Validé (carte de 4 Go + 1 carte de 8 Go pour doc, 1 carte de 8 Go pour dev) |
 | Mise à jour | `hibou mettre-a-jour <rôle>` : n’apporte que ce qui a changé, garde comptes, secrets, conversations et dépôts ; ne redémarre que les services dont la configuration change ; s’arrête si un service redémarre en boucle ; redémarre seule la VM quand le pilote NVIDIA change ; `mettre-a-jour tout` enchaîne forge, doc et dev d’un même hôte | Validé |
@@ -41,18 +44,22 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Pare-feu | Les ports des serveurs GPU ne s’ouvrent qu’à forge (nftables) | Validé |
 | Réseau isolé | DNS et heure servis par forge, autorité de certification interne, TLS partout | Validé |
 | Supervision des autres nœuds | `hibou installer noeud` | À valider |
+| Installation en une commande | `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh \| bash` sur l’hôte Proxmox : dernière version téléchargée, empreinte et signatures vérifiées, puis installation en ligne (0.25.0) | Validé |
 | Installation en ligne | `hibou en-ligne` sur un hôte Proxmox connecté : VM de préparation créée d’office, même menu, bundle rapatrié et vérifié, installation ou mise à jour de forge, doc et dev sans disque de transport | Validé |
 | doc et dev au choix | Menu « Serveurs d’IA » : les deux, doc seul ou dev seul ; forge s’adapte (chat, OpenCode, relecture, supervision) | Validé (les trois cas) |
 | Menu | `hibou` sans argument : actions possibles sur cette machine (mettre à jour, comptes, diagnostic, essai, revenir…) | Validé |
 | Diagnostic | `hibou diagnostic` : stockages, quorum, cartes (modèle, mémoire, température), sauvegarde, VM, conteneurs, sites, certificats ; rapport sans secret | Validé (32 contrôles) |
 | Certificats après un long arrêt | Autorité intermédiaire renouvelée au démarrage de forge et à chaque mise à jour (`hibou certificats`) ; la racine installée sur les postes ne change pas | Validé |
 | Essai de bout en bout | `hibou essai` : compte temporaire, connexion par Forgejo au chat, à OpenCode et à Grafana, réponses sourcées, fichier joint, export, PR, runner, relecture, notifications, documents bureautiques joints, tests et relecture d’une PR de code, attente annoncée, boutons Publier et Word, « Documenter un dépôt » (depuis Hibou et en direct), agent de code (ticket → PR) ; 26 contrôles en 6 à 8 min ; contrôles des composants absents « SAUTÉ » | Validé |
-| Comptes des personnes | `hibou comptes` : ajouter, changer d’équipes ou de priorité, nouvelle clé personnelle, retirer (connexion bloquée), appliqué à forge, doc et dev, même sur d’autres hôtes | Validé |
+| Comptes des personnes | `hibou comptes` : ajouter une personne ou plusieurs d’un coup (fichier ou CSV), changer d’équipes ou de priorité, nouvelle clé personnelle, retirer (connexion bloquée), appliqué à forge, doc et dev, même sur d’autres hôtes | Validé |
 | Comptes créés dans Forgejo | Personne créée dans Forgejo et ajoutée à l’équipe dev : instance OpenCode en 5 min au plus, administrateurs prévenus ; retirée de l’équipe, elle perd son instance ; `hibou comptes` reste la référence (rang, clé, retrait) | Validé (instance en 4 min, retrait en 31 s) |
-| Garde-fou des modèles | Ancien modèle gardé à chaque changement (`/srv/models.precedent`) ; recul à l’évaluation (plus de 10 % et plus d’une tâche et demie) : alerte `ModelesEnRecul` ; `hibou revenir-modeles doc|dev` | Validé (recul provoqué, alerte, retour) |
+| Garde-fou des modèles | Ancien modèle gardé à chaque changement (`/srv/models.precedent`) ; recul à l’évaluation (plus de 10 % et plus d’une tâche et demie) : alerte `ModelesEnRecul` ; `hibou revenir-modeles doc\|dev` | Validé (recul provoqué, alerte, retour) |
 | Page d’accueil | `accueil.<domaine>` en HTTP et HTTPS : services, certificat de l’autorité interne à installer, notifications | Validé |
 | « Pour toi » | Sur la page d’accueil : tes tickets, tes PR à relire, tes derniers documents ; lu avec tes droits Forgejo, rien de stocké | Validé (essai) |
 | Rotation des secrets | `hibou renouveler-secrets` : nouvelles clés d’API, jetons des comptes de service (anciens révoqués), applications de connexion, secret du webhook | Validé (diagnostic et essai complets après coup) |
+| Retour automatique | Mise à jour qui échoue au contrôle final : la VM revient seule à l’instantané, compte rendu et notification (0.20.0) | Validé (échec provoqué) |
+| Second disque de forge | `hibou disque-paquets <stockage> <Go>` : paquets et copies de forge sur un stockage plus vaste (0.16.0) | Validé |
+| Mesure des performances | `hibou bench` : lecture, génération, contexte, mémoire, renfort, recherche ; ticket et courbes Grafana (0.22.0) | Validé |
 | Redémarrage complet | Hôte redémarré : VM, certificats, serveurs de modèles et cartes reviennent seuls dans le bon ordre | Validé |
 
 ## 3. Serveurs de modèles (doc et dev)
@@ -63,9 +70,10 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | File de priorité | Chaque utilisateur a sa clé ; quand une place se libère, le mieux classé passe. Rien n’est interrompu. Le chat annonce l’attente quand d’autres demandes passent avant | Validé (un compte prioritaire passe avant l’autre ; annonce vue par l’essai) |
 | API compatible OpenAI | `https://llm-doc.<domaine>/v1`, `https://llm-dev.<domaine>/v1`, clé par utilisateur | Validé |
 | Vision | Lecture de captures et de schémas (projecteur multimodal) | Validé (4/4 à l’évaluation) |
+| Renfort de doc par dev | Les demandes « Hibou » vont sur les cartes de dev quand personne ne code ; Hibou · Code reste prioritaire, une réponse en cours se termine, une image reste sur doc ; `HIBOU_RENFORT=0` le coupe (0.22.0) | Validé (dev libre puis occupé) |
+| Repli du contexte | Contexte prévu trop grand pour la carte : ramené seul au palier inférieur au lieu de ne pas démarrer (0.22.0) | Validé (1 024k forcé sur 8 Go, ramené à 64k) |
 | Embeddings | Qwen3-Embedding, pour la recherche dans la documentation : sur la carte de recherche s’il y en a une, sinon sur le processeur | Validé |
-| Autocomplétion de code | Modèle FIM dédié (0.5B à 7B selon le profil), pour les éditeurs ; sur la carte dès 8 Go, sur le processeur au profil 4 Go | Validé |
-| Décodage spéculatif | Retiré du palier dev 48 Go en 0.22.0 avec le 27B (un seul modèle, 35B Q6 à 256k) | Retiré |
+| Autocomplétion de code | Modèle FIM dédié (0.5B à 7B selon le profil), pour les éditeurs ; sur la carte dès 8 Go, sur le processeur au profil 4 Go. De 32 à 96 Go : 7B, contrôlé en mémoire et en vitesse sur la vraie carte à chaque installation, retour seul au 3B sinon (0.25.0) | Validé à 4 et 8 Go ; paliers de 32 à 96 Go à valider sur le matériel |
 | Génération d’images | ComfyUI sur une carte dédiée (option du menu), bouton « Image » dans la conversation ; deux cartes du même modèle possibles pour la recherche et les images | Validé (carte de 4 Go, Stable Diffusion 1.5 en 512 × 512 : 12 s par image, 18 s depuis la conversation ; bon pour des icônes, pas pour des schémas) |
 | Fonctionnement sans AVX2 | Serveur, embeddings et complétion sur processeur ancien | Validé |
 | Carte de recherche | Une petite carte à part porte les embeddings et le reranker, hors du partage des couches du LLM ; chaque modèle épinglé à ses cartes | Validé (carte de 4 Go : reranker 0,8 s, embeddings 0,17 s) |
@@ -82,6 +90,8 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Gabarit fourni dans la demande | Un gabarit collé dans la demande (titres Markdown) est appliqué tel quel : document rédigé tout de suite, mêmes titres, « À compléter : » pour ce qui manque (filtre `gabarit_auto`, 0.11.1) | Validé (3 sur 3) |
 | Publication dans Forgejo | Bouton « Publier » sous chaque réponse, ou outil `publier_forgejo` : le document validé part dans `hibou-docs`, sur une branche au nom de la personne, par une pull request ; document déjà publié : nouvelle version | Validé |
 | Boutons d’export | Sous chaque réponse : PDF, Word, PowerPoint (une diapositive par titre), Excel (un onglet par tableau), attachés à la réponse ; Word et PowerPoint au modèle choisi (styles et champs titre, référence, version, auteur, date), PDF à la charte ; l’outil `exporter_document` reste proposé au modèle | Validé (PDF et Word à chaque essai ; 4 styles et un modèle d’entreprise rendus) |
+| Charte de l’entreprise | Couleurs, polices et logo appliqués aux exports : charte par défaut d’office, charte jointe au chat lue, bouton « Garder la charte » (dépôt `hibou-chartes`) (0.16.0, 0.22.0) | Validé (charte d’essai en PDF et en Word) |
+| Schémas dans les exports | Schémas Mermaid rendus en images dans Word, PDF et PowerPoint (0.16.0) | Validé |
 | Commandes rapides | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu`, `/schema`, `/resume`, `/corriger`, `/traduire` | Validé |
 | Recherche relancée | Réponse qui annonce une recherche sans la lancer : demande renvoyée d’office avec l’outil exigé | À valider (essayé avec un modèle simulé) |
 | Documentation interne | Hibou répond à partir de la documentation fusionnée (base « Hibou · Documentation »), avec ses sources | Validé |
@@ -91,11 +101,12 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | doc et dev séparés | Modèles de dev préfixés `dev.` dans le chat ; un même nom sur les deux serveurs n’est plus mélangé | Validé |
 | Base « Hibou · Sécurité » (option) | Sources au choix récupérées à la préparation : ANSSI, CERT-FR, CNIL, textes européens (RGPD, NIS 2, IA, CRA), ENISA, NIST, OWASP, Cybermalveillance (environ 450 documents), plus tes textes de référence (PDF ou Markdown) ; réponses qui citent le guide utilisé | Validé (indexation en tâche de fond, PDF chargés par leur texte) |
 | Import d’un document | Un Word ou un PDF joint à Hibou, repris fidèlement dans le gabarit le plus proche, puis proposé par PR | Validé |
-| Documents joints | Texte, Markdown, CSV, JSON, code, HTML, Word, Excel, PowerPoint, PDF, PDF scannés (OCR) : texte extrait et donné au modèle ; images par la vision | Validé |
+| Documents joints | Texte, Markdown, CSV, JSON, code, HTML, Word, Excel, PowerPoint, PDF, PDF scannés (OCR), archives .zip : texte extrait et donné au modèle ; toute extension acceptée, binaire inconnu écarté et signalé ; images par la vision | Validé |
 | Icônes vectorielles | Outil « Créer une icône » : image de la carte d’images détourée, ramenée aux couleurs de la charte, rendue en SVG ; la meilleure de plusieurs propositions | Validé (carte de 4 Go, ~45 s par icône ; un sujet composé peut sortir en plusieurs exemplaires) |
 | Documenter un dépôt | « Documente le dépôt X » à l’assistant Hibou (pas de modèle à part) : nom d’un dépôt → code lu dans Forgejo, fiche technique et architecture rédigées avec les gabarits de `hibou-docs`, une pull request | Validé (2 documents en 52 s) |
 | Mise à jour d’un document publié | Lire un document de la documentation et en proposer une nouvelle version par pull request | Validé (outil installé) |
-| Espace personnel | Conversations et fichiers propres à chaque compte : personne ne voit ceux des autres | Validé |
+| Espace personnel | Conversations et fichiers propres à chaque compte : personne ne voit ceux des autres ; une base de connaissances à soi, interrogée avec « # » (0.19.0) | Validé |
+| Chat et code dans une page | `accueil.<domaine>/espace/` : deux onglets, une seule connexion (0.18.0) | Validé |
 | Code et tickets | « Où est… », « y a-t-il un ticket… » : recherche en lecture seule dans la branche principale de tous les dépôts et dans les tickets, liens directs vers le fichier (ligne) et le ticket | Validé (6 réponses justes sur 6) |
 | Charte Hibou | Thème nuit et brume, polices, logo, écran de démarrage, suggestions, modèle par défaut ; contrastes AA dans les deux thèmes ; interface au tutoiement (366 textes) | Validé |
 | Sources précises | Réponse tirée de la documentation : ligne « Sources : » avec un lien vers chaque section utilisée (page et ancre du site) | Validé |
@@ -118,6 +129,11 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Jamais de PR vide | `forgejo-pr` refuse s’il reste des modifications non commitées ou si la branche n’a aucun commit | Validé |
 | Garde-fous | `main` protégée partout, pas de création de dépôt par push, refus d’office : `sudo`, `apt`, `rm -rf .git`, affichage des secrets… | Validé |
 | Ticket confié par étiquette | Étiquette `hibou` sur un ticket : l’agent ouvre la PR liée, ticket `hibou-fait` (lien, durée) ou `hibou-echec` (raison) ; équipe `dev` seulement | Validé (PR en 53 s) |
+| Agent qui demande et se corrige | Ticket flou : questions posées dans le ticket (`hibou-questions`), reprise avec les réponses ; CI rouge : correction sur la même branche avant la relecture ; PR approuvée : fusionnée seule (0.16.0, 0.18.0) | Validé |
+| Modèles de projet | `modele-python`, `modele-node`, `modele-go`, `modele-java`, `modele-java-gradle`, `modele-dotnet`, `modele-rust` : squelette, test qui passe et CI hors ligne (0.18.0 à 0.22.0) | Validé |
+| Mode « auto » | Touche Tab : plus de questions, refus de sécurité gardés (0.25.0) | Validé |
+| Poste de travail | Dépôt `poste-opencode` ou une commande (Windows, Linux) : OpenCode, et à part VSCodium avec Continue (chat et complétion) ; clé et certificat vérifiés, sans Internet (0.16.0 à 0.24.0) | Validé (Linux, et OpenCode sous Windows) |
+| `/remote` | Piloter depuis le navigateur la session ouverte sur le poste, en direct, connexion sortante seule ; `/remote copier` reprend la conversation sur le serveur quand le poste est éteint (0.18.0, 0.25.0) | Validé |
 | Compaction automatique | OpenCode résume la session quand elle approche de la limite du modèle | Validé |
 
 ## 6. Forgejo, relecture et documentation
@@ -130,35 +146,51 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Contrôle des documents | Runner Forgejo Actions : style Markdown, sections du modèle, schémas Mermaid | Validé |
 | Tests des projets de code | Dépôt `modele-projet` : pytest, npm ou `make test` à chaque pull request sur le runner `hibou-ci` ; le relecteur commence son avis par le résultat et la cause probable d’un échec | Validé (test en échec signalé par le relecteur, 19 s) |
 | Relecture en ligne | Résumé, puis commentaires sur les lignes concernées avec leur gravité ; un push pendant une relecture est relu ensuite | Validé |
-| Sécurité dans la CI | Job `securite` hors ligne : `gitleaks` (secrets, masqués) et `osv-scanner` (failles connues PyPI et npm, base apportée par le bundle, alerte au-delà de 60 jours) | Validé (faux jeton, Jinja2 2.10 : 6 failles) |
+| Sécurité dans la CI | Job `securite` hors ligne : `gitleaks` (secrets, masqués), `osv-scanner` (dépendances), Trivy (failles, Dockerfile, compose, IaC) et Semgrep (code à risque) ; bases apportées par le bundle, alerte au-delà de 60 jours | Validé (dépôt piégé) |
+| Fiche technique du dépôt | Dans le wiki, réécrite à chaque fusion : langages, dépendances, commandes, arborescence, analyses (0.17.0) | Validé |
+| Règles de relecture | `REGLES-RELECTURE.md` du dépôt appliqué par le relecteur ; une remarque refusée n’est pas reproposée (0.17.0) | Validé |
 | Mises à jour de dépendances | Chaque lundi, PR « Mise à jour des dépendances » quand le miroir a une version stable plus récente (`requirements*.txt`, `==`) ; npm pas encore | Validé (requests 2.31.0 → 2.34.2, CI réussie) |
 | Fusion humaine | Une approbation requise, push direct sur `main` refusé | Validé |
 | Site de documentation | `docs.<domaine>` (MkDocs, charte Hibou), reconstruit à chaque fusion ; tout ce qui est fusionné y apparaît | Validé |
 | Base de connaissances à jour | Chaque fusion, et chaque mise à jour de forge, remet « Hibou · Documentation » à l’image de `main` ; les nouveaux outils arrivent par pull request | Validé |
 | Paquets | Registres pip, npm et conteneurs de Forgejo, remplis par le miroir : sélection de départ de 55 paquets Python, 31 paquets npm (avec leurs dépendances), 11 images Docker, à adapter dans `miroir.d/` ; republié seulement s’il change | Validé |
 | Gabarits lus en direct | `templates/<type>.md` de `hibou-docs` lu à chaque demande (chat, Relire, import), gabarit embarqué en repli | Validé |
-| Import en masse | Dépôt `hibou-import` : Word, PowerPoint, PDF texte, draw.io, Markdown → une pull request par document sur le bon gabarit ; original rangé dans `traites/` ou `en-echec/` avec la raison | Validé |
+| Import en masse | Dépôt `hibou-import` : archive .zip dépliée, Word, PowerPoint, PDF texte, draw.io, Markdown → une pull request par document sur le bon gabarit ; original rangé dans `traites/` ou `en-echec/` avec la raison | Validé |
 | Questions fréquentes | Chaque lundi, sujets posés au chat par au moins 3 personnes → ticket « Questions fréquentes », sans question brute, nom ni date | Validé (seuil respecté à l’essai ; regroupement à voir avec de vrais utilisateurs) |
+| Pages réservées à une équipe | `equipe:` dans l’en-tête ou `.equipe` dans le dossier : site, recherche, partage et chat réservés à l’équipe (0.19.0) | Validé |
+| Âge des pages | Douze mois par défaut, `.revue-mois` par dossier ou `revue-mois:` par page, alerte `PagesARevoir` (0.19.0) | Validé |
+| Documentation du matériel | Dépôt `materiel` : documents rangés par constructeur et modèle, doublons écartés, doutes dans `a-verifier/`, base « Hibou · Matériel » dans le chat (0.24.0) | Validé (photos de plaque non essayées) |
 | Partage réseau hors ligne | `\\forge.<domaine>\documentation` en lecture seule (compte `lecture`, SMB3) : site consultable sans serveur, recherche comprise, et sources Markdown | Validé (écriture, invité, SMB1 refusés ; site ouvert réseau coupé) |
 
-## 7. Supervision, évaluation, sauvegardes
+## 7. Administration et Hibou · Infra
 
 | Fonctionnalité | Détail | État |
 | --- | --- | --- |
-| Grafana | « Vue d’ensemble » (avec les derniers diagnostics et essais, contrôles à regarder), « LLM en direct » (file, contexte utilisé, tokens/s ; doc en ambre, dev en bleu), « Évaluation » ; connexion par Forgejo | Validé |
+| Page d’administration | `accueil.<domaine>/admin/` (administrateurs) : personnes et clés, serveurs, Infra, maintenance, mises à jour programmées, diagnostic, essai, secrets. L’hôte vient chercher des demandes signées, dans une liste fermée ; `hibou admin-web activer` (0.20.0, 0.25.0) | Validé |
+| Rapport du matin | Hibou · Infra lit la nuit le cluster, les alertes, l’annuaire et les équipements déclarés (SSH, SNMP, API), garde leurs configurations et signale les écarts ; `hibou nuit activer` (0.21.0) | Validé |
+| Actions sûres | Faites seul, une par une sur autorisation, au journal d’audit (0.22.0) | Validé |
+| Changements réseau préparés | Un ticket « à préparer » devient des actions typées (VLAN, description, port, activation), avec différence et retour arrière, validées le matin en un clic (0.24.0) | Validé (syntaxe IOS, en SSH) |
+| Autonomie par action | Par action et par équipement : « seul » ou « attendre » ; au départ tout attend ; contrôle après coup, retour arrière automatique, arrêt d’urgence, `hibou nuit revoquer` (0.25.0) | Validé |
+
+## 8. Supervision, évaluation, sauvegardes
+
+| Fonctionnalité | Détail | État |
+| --- | --- | --- |
+| Grafana | « Vue d’ensemble » (avec les derniers diagnostics et essais, contrôles à regarder), « LLM en direct » (file, contexte utilisé, tokens/s ; doc en ambre, dev en bleu), « Évaluation des modèles », « Dev » (durée des CI, PR en attente, failles par dépôt), et ceux décrits plus bas ; connexion par Forgejo | Validé |
 | Résumé de la semaine | « Hibou cette semaine » chaque lundi à 8 h dans ntfy (usage, évaluations, sauvegardes, alertes) ; `hibou semaine --afficher` | Validé |
 | Alertes | Prometheus, Alertmanager, notifications ntfy (`alertes.<domaine>`, sujet `hibou`, administrateurs), page d’état Uptime Kuma (`etat.<domaine>`) ; machine injoignable, disque, température, SMART, sauvegarde en retard, attente longue, file bloquée, contexte saturé, évaluation | Validé |
 | Notifications d’équipe | Sujet ntfy `hibou-pr` : PR à relire, relecture prête ou impossible ; ouvert aux équipes doc et dev | Validé |
 | Usage par personne | Tokens lus et générés par personne sur 7 jours, dans « LLM en direct » : pour dimensionner les cartes | Validé |
-| Évaluation des modèles | `hibou-eval` chaque dimanche, ou `hibou evaluer doc|dev|tout` : code, rédaction, vision ; doc et dev évalués en parallèle ; scores dans Grafana ; une erreur d’API compte 0 | Validé |
+| Évaluation des modèles | `hibou-eval` chaque dimanche, ou `hibou evaluer doc\|dev\|tout` : code, rédaction, vision ; doc et dev évalués en parallèle ; scores dans Grafana ; une erreur d’API compte 0 | Validé |
 | Sauvegardes | vzdump de forge chaque nuit (7 jours, 4 semaines) et export Forgejo ; une sauvegarde manuelle compte aussi | Validé (restauration essayée : 11 min pour 22 Go, données intactes) |
 | Connexion à Proxmox par Forgejo | Domaine OpenID `forgejo`, administrateur Hibou administrateur de Proxmox | Validé (connexion complète) |
 | Restaurer forge | `hibou restaurer [forge]` : choix de la sauvegarde, état actuel gardé d’abord, réalignement sur le bundle | Validé (21 min) |
 | Essai mensuel de restauration | Premier dimanche du mois : dernière sauvegarde restaurée en VM temporaire réseau coupé, Forgejo, chat et `git fsck` contrôlés, VM détruite ; alertes | Validé (14 min) |
 | Sauvegarde hors cluster | `hibou hors-cluster` : Proxmox Backup Server, chiffrée côté client, relue après envoi ; jeton qui n’efface rien | Validé |
+| Essai de reprise hors cluster | Chaque mois, ou `hibou essai-reprise` : la sauvegarde hors cluster est rouverte et contrôlée, résultat au dossier de conformité (0.20.0) | Validé (38 s) |
 | Reconstruire après la perte du cluster | `hibou reconstruire` : nouvelle forge depuis l’instantané hors cluster, données identiques | Validé (41 min) |
 | Haute disponibilité de forge | Activée seule si le cluster le permet (quorum, 3 votes, stockage partagé) ; jamais sur les hôtes de doc et dev | À valider (bascule réelle) |
-| Qualité des réponses | Pouces 👍/👎 du chat comptés par modèle et raison, sans contenu ; tableau Grafana, alerte | Validé |
+| Qualité des réponses | Avis du chat (pouce levé ou baissé) comptés par modèle et raison, sans contenu ; tableau Grafana, alerte | Validé |
 | Consommation électrique | « Hibou · Consommation électrique » : cartes d’office, serveurs entiers par Redfish (compte en lecture seule), énergie 24 h et 30 jours ; jamais de bridage | Validé (cartes) ; serveurs : autotest, à valider sur une vraie carte |
 | Usage par équipe | « Hibou · Usage par équipe » : questions, temps de calcul des cartes, documents publiés, pull requests par équipe ; aucun nom, seuil de 3 personnes | Validé (essai) |
 | Tableau de l’agent | « Hibou · Agent de code » : tickets confiés (faits, échecs, refus), durée, réussite, dépendances en attente, âge de la base de failles | Validé |
@@ -169,9 +201,9 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Inventaire vivant | Fiches de dépôts refaites quand le code change ; ticket « Pages à revoir » avec responsables | Validé |
 | Alerte → procédure | Chaque notification porte un lien « Procédure » : page qui déclare l’alerte (`alertes:` dans l’en-tête), sinon rédaction proposée avec Hibou | Validé |
 
-## 8. Ce qui reste à faire
+## 9. Ce qui reste à faire
 
-- Valider les paliers de 16 Go et plus sur des cartes de cette taille (prévu sur les serveurs de production : dev 48 Go, doc 24 Go), et le décodage spéculatif. Génération d’images sur une carte de 8 Go ou plus (SDXL) non essayée.
+- Valider les paliers de 16 Go et plus sur des cartes de cette taille. Génération d’images sur une carte de 8 Go ou plus (SDXL) non essayée.
 - Valider la supervision d’un nœud supplémentaire (`hibou installer noeud`) sur un vrai cluster.
 - Authentification à deux facteurs imposée et rotation automatique des jetons.
 - Relecteur : avec les petits modèles (9B), l’avis reste à vérifier ; un conseil peut être faux. Il est consultatif.

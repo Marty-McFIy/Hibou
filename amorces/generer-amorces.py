@@ -3,7 +3,7 @@
     python3 -B amorces/generer-amorces.py            # génère dans un dossier temporaire et liste les écarts avec amorces/
     python3 -B amorces/generer-amorces.py --ecrire   # recopie les fichiers générés dans amorces/ (les autres restent)
 
-Les amorces écrites à la main (outils, essai, autres fonctions Open WebUI…) ne sont jamais effacées : seuls les 25 fichiers
+Les amorces écrites à la main (outils, essai, autres fonctions Open WebUI…) ne sont jamais effacées : seuls les 26 fichiers
 générés sont comparés ou remplacés. Avant la 0.11.0, ce script visait un ancien dossier et effaçait sa cible entière.
 """
 import filecmp, json, pathlib, shutil, sys, tempfile, textwrap
@@ -84,7 +84,7 @@ Documentation produite avec Hibou. Chaque document part d’un template de `temp
 
 À chaque pull request, le runner vérifie le style Markdown, la présence des sections du template et la validité des schémas Mermaid. À la fusion dans `main`, le site est publié sur `docs.hibou.lan`.
 
-Pour ajouter un type de document, crée un fichier dans `templates/` avec la liste `sections`. Le modèle correspondant dans Open WebUI se régénère avec `outils/modeles_open_webui.py`.
+Un template modifié ici sert dans le chat dès la fusion. Un nouveau type de document s’ajoute dans le paquet Hibou (`amorces/generer-amorces.py`), pas seulement dans `templates/`.
 """)
 ecrire("hibou-docs/docs/index.md", """
 # Documentation
@@ -102,9 +102,11 @@ theme:
   logo: assets/logos/symbole-sur-nuit.svg
   favicon: assets/logos/favicon.svg
   palette:
-    - scheme: slate
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
       toggle: { icon: material/weather-sunny, name: Thème Brume }
-    - scheme: default
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
       toggle: { icon: material/weather-night, name: Thème Nuit }
   features: [navigation.sections, navigation.top, search.highlight, content.code.copy]
 extra_css:
@@ -119,45 +121,93 @@ markdown_extensions:
 plugins:
   - search: { lang: fr }
 """)
-ecrire("hibou-docs/docs/assets/hibou-jetons.css", (CHARTE / "hibou-jetons.css").read_text().replace("./fonts", "./fonts"))
+ecrire("hibou-docs/docs/assets/hibou-jetons.css", (CHARTE / "hibou-jetons.css").read_bytes())
+ecrire("hibou-docs/docs/assets/hibou-composants.css", (RACINE / "charte/components/bundle.css").read_bytes())   # page « Alerte sans procédure »
+ecrire("hibou-docs/outils/mermaid.json", (RACINE / "charte/mermaid/hibou.json").read_bytes())
 for f in (CHARTE / "fonts").iterdir():
     ecrire(f"hibou-docs/docs/assets/fonts/{f.name}", f.read_bytes())
 for f in (CHARTE / "logos").iterdir():
     ecrire(f"hibou-docs/docs/assets/logos/{f.name}", f.read_bytes())
 ecrire("hibou-docs/docs/assets/hibou-mkdocs.css", """
-/* Material for MkDocs aux couleurs de Hibou : slate = Nuit, default = Brume. */
-[data-md-color-scheme="slate"] { color-scheme: dark; }
-[data-md-color-scheme="slate"], [data-md-color-scheme="default"] {
+/* Material for MkDocs aux couleurs de Hibou : slate = Nuit, default = Brume (hibou-jetons.css suit le même attribut).
+   Deux attributs : passe devant l’indigo de Material sans toucher au mkdocs.yml des dépôts déjà amorcés. */
+body[data-md-color-scheme][data-md-color-primary] {
   --md-default-bg-color: var(--fond);
   --md-default-fg-color: var(--texte);
   --md-default-fg-color--light: var(--texte-doux);
   --md-default-fg-color--lighter: var(--filet-fort);
   --md-default-fg-color--lightest: var(--filet);
-  --md-primary-fg-color: var(--fond-creux);
+  --md-primary-fg-color: var(--fond);
+  --md-primary-fg-color--dark: var(--fond);
   --md-primary-bg-color: var(--texte);
+  --md-primary-bg-color--light: var(--texte-doux);
   --md-accent-fg-color: var(--accent-texte);
+  --md-accent-fg-color--transparent: var(--accent-doux);
+  --md-typeset-color: var(--texte);
   --md-typeset-a-color: var(--accent-texte);
   --md-code-bg-color: var(--fond-creux);
   --md-code-fg-color: var(--texte);
-  --md-footer-bg-color: var(--fond-creux);
-  --md-text-font-family: Inter, system-ui, sans-serif;
-  --md-code-font-family: "JetBrains Mono", ui-monospace, monospace;
+  /* Coloration du code : la même répartition que dans l’éditeur et l’agent de code (charte/OUTILS.md). */
+  --md-code-hl-color: var(--accent-doux);
+  --md-code-hl-comment-color: var(--texte-doux);
+  --md-code-hl-operator-color: var(--texte-doux);
+  --md-code-hl-punctuation-color: var(--texte-doux);
+  --md-code-hl-keyword-color: var(--accent-texte);
+  --md-code-hl-string-color: var(--succes);
+  --md-code-hl-number-color: var(--danger);
+  --md-code-hl-special-color: var(--danger);
+  --md-code-hl-function-color: var(--texte);
+  --md-code-hl-constant-color: var(--texte);
+  --md-code-hl-name-color: var(--texte);
+  --md-code-hl-variable-color: var(--texte);
+  --md-code-hl-generic-color: var(--texte);
+  --md-mermaid-node-bg-color: var(--surface-haute);
+  --md-mermaid-node-fg-color: var(--filet-fort);
+  --md-mermaid-edge-color: var(--texte-doux);
+  --md-mermaid-label-fg-color: var(--texte);
+  --md-mermaid-sequence-label-fg-color: var(--texte);
+  --md-mermaid-sequence-note-fg-color: var(--texte);
+  --md-footer-bg-color: var(--fond);
+  --md-footer-bg-color--dark: var(--fond);
+  --md-footer-fg-color: var(--texte);
+  --md-footer-fg-color--light: var(--texte-doux);
+  --md-footer-fg-color--lighter: var(--texte-doux);
+  --md-shadow-z1: none;
+  --md-shadow-z2: none;
+  --md-text-font-family: var(--font-texte);
+  --md-code-font-family: var(--font-code);
 }
-/* Les jetons suivent le schéma choisi par le lecteur. */
-[data-md-color-scheme="default"] {
-  --fond: #E9E4D8; --fond-creux: #DCD6C7; --surface: #F2EEE4; --texte: #0F1420; --texte-doux: #4A5468;
-  --filet: #C9C3B4; --filet-fort: #787262; --accent-texte: #7A4F00;
-}
-.md-header, .md-tabs { background: #0A0E17; color: #E9E4D8; }
-.md-typeset h1, .md-typeset h2 { font-family: Fraunces, Georgia, serif; font-weight: 600; }
-.md-typeset pre > code { background: #0A0E17; color: #E9E4D8; }
-.md-typeset img[src$=".svg"] { background: #FBF8F1; border-radius: 8px; padding: 12px; }
-/* Champ de recherche : texte indicatif sur la barre (filet), 3,6:1 avec texte-doux ; texte plein pour passer 4,5:1. */
-.md-search__input::placeholder { color: var(--texte); opacity: 0.85; }
+/* À plat : un filet sous l’en-tête, un autre au-dessus du pied. */
+.md-header { border-bottom: 1px solid var(--filet); box-shadow: none !important; }
+.md-footer { border-top: 1px solid var(--filet); }
+.md-tabs { border-bottom: 1px solid var(--filet); }
+[data-md-color-scheme="default"] .md-logo img { content: url("logos/symbole-sur-brume.svg"); }
+.md-typeset h1, .md-typeset h2, .md-header__topic { font-family: var(--font-titre); font-weight: 500; color: var(--texte); }
+.md-typeset h3 { font-size: 1.1em; font-weight: 600; }
+.mermaid { --md-default-fg-color--lightest: var(--surface); --md-default-fg-color--lighter: var(--filet); }   /* groupes d’un schéma */
+.md-typeset a { text-decoration: underline; text-underline-offset: .2em; }
+.md-typeset :is(.headerlink, .md-button) { text-decoration: none; }
+/* Navigation en couleur de texte ; la page ouverte porte une tranche d’ambre de 2 px. */
+.md-nav__link:is(:hover, :focus, .md-nav__link--active) { color: var(--texte); }
+.md-nav__item > .md-nav__link--active { font-weight: 600; }
+@media screen and (min-width: 76.25em) { .md-nav__item > .md-nav__link--active { margin-left: -10px; padding-left: 8px; border-left: 2px solid var(--accent-texte); } }
+.md-typeset :is(pre > code, .highlight) { border-radius: var(--rayon-md); }
+.md-typeset img[src$=".svg"] { padding: var(--espace-3); border-radius: var(--rayon-md); background: var(--surface-haute); }
+.md-code__button { color: var(--texte-doux); }
+.md-search__form { border-radius: var(--rayon-md) !important; background: var(--fond-creux); }
+.md-typeset summary::after { color: var(--texte-doux) !important; }
+.md-search-result h2 { font-family: var(--font-texte) !important; font-weight: 600 !important; }
+.md-search-result__meta { background: var(--surface); }
+@media screen and (max-width: 76.2344em) { .md-nav--primary .md-nav__title { background: var(--surface); } }
+.md-typeset :is(.admonition, details) { border: 1px solid var(--filet) !important; border-radius: var(--rayon-md); background: var(--surface); box-shadow: none; }
+.md-typeset :is(.admonition-title, summary) { background: none !important; }
+.md-typeset :is(.admonition-title, summary)::before { background-color: var(--texte-doux) !important; }
+.md-typeset :is(.warning, .danger, .failure, .bug) > :is(.admonition-title, summary)::before { background-color: var(--danger) !important; }
+.md-search__input::placeholder { color: var(--texte-doux); opacity: 1; }
 /* Focus clavier : anneau plein, 2 px décollés de 2 px. Mouvement arrêté sur demande du système. */
-:focus-visible { outline: none !important; box-shadow: var(--anneau-focus) !important; border-radius: 2px; }
+:focus-visible { outline: 2px solid transparent !important; border-radius: 2px; box-shadow: var(--anneau-focus) !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-""")
+""" + (CHARTE / "mkdocs-icones.css").read_text(encoding="utf-8"))
 ecrire("hibou-docs/.markdownlint-cli2.yaml", """
 config:
   default: true
@@ -209,7 +259,7 @@ shopt -s globstar nullglob
 n=0
 for f in docs/**/*.md; do
   grep -q '^```mermaid' "$f" || continue
-  mmdc -q -p /etc/puppeteer.json -i "$f" -o "$f" -e svg -b transparent
+  mmdc -q -p /etc/puppeteer.json -c outils/mermaid.json -i "$f" -o "$f" -e svg -b transparent
   n=$((n + 1))
 done
 echo "Schémas rendus dans $n document(s)."
@@ -378,13 +428,12 @@ class Tools:
                 + f"\\nGabarit « {g['titre']} » :\\n\\n{template}").replace("{{CURRENT_DATE}}", jour)
 ''' % (json.dumps(GABARITS, ensure_ascii=False), REGLES)
 (OUT / "open-webui/gabarits.py").write_text(OUTIL_GABARITS)
-ecrire("hibou-docs/outils/modeles_open_webui.py", "# Régénère amorces/open-webui/modeles-hibou.json depuis templates/ : voir gen_amorces.py dans le paquet hibou.\n")
 
 ecrire("open-webui/publier_forgejo.py", '''
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.4.3
+version: 0.4.4
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
 import base64, datetime, re
@@ -663,6 +712,10 @@ class Tools:
                 "body": (resume + "\\n\\n" if resume else "") + f"Demandé par {auteur}" + (f" ({courriel})" if courriel else "")
                         + ", rédigé avec Hibou. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
+            try:   # pas de branche vide laissée dans hibou-docs
+                self._api("DELETE", f"/branches/{requests.utils.quote(branche, safe='')}")
+            except requests.RequestException:
+                pass
             return f"Forgejo a refusé la mise à jour ({e}). Vérifie le jeton et le dépôt dans les réglages de l’outil."
         return f"J’ai ouvert la pull request de mise à jour : {pr.get('html_url')}"
 ''')

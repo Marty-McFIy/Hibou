@@ -1,10 +1,10 @@
-# Hibou de nuit, palier 3 (0.24.0, #70) : actions typées, la seule voie pour changer un équipement.
+# Hibou · Infra, palier 3 (0.24.0, #70) : actions typées, la seule voie pour changer un équipement.
 # Une action typée est une déclaration, pas du code : paramètres (expressions régulières), lignes à envoyer, lignes de retour
 # arrière, lignes attendues après coup, risque. Le modèle ne fait que choisir une action et ses paramètres ; Hibou calcule la
 # différence (lecture de la configuration en cours), et rien n'est appliqué avant qu'une personne valide le matin.
 # Catalogue : les actions de base ci-dessous, plus celles relues et fusionnées dans hibou/hibou-nuit (dossier actions/,
 # un fichier JSON par action, proposé par Hibou en pull request quand une action manque).
-import json, re
+import re
 
 # Famille « ios » : syntaxe de configuration à la Cisco IOS (aussi Aruba-OS-CX, HPE ProCurve, Dell OS, la plupart des
 # commutateurs d'entrée de gamme). Les lignes passent entre « configure terminal » et « end ».
@@ -63,10 +63,12 @@ def valider_declaration(nom, d):
             re.compile(rx)
         except re.error:
             return f"expression invalide pour {k}"
-        if re.fullmatch(rx, "a\nb") or re.fullmatch(rx, "a;b") or re.fullmatch(rx, "a|b"):
+        if any(re.fullmatch(rx, x) for x in ("a\nb", "a;b", "a|b", "1\n2", "1;2", "1|2", "\n", ";", "|", "a\rb", "1\r2")):
             return f"le paramètre {k} accepte des caractères dangereux"
     autorises = set(d["parametres"]) | {"ancienne_description", "ancien_vlan"}
     for l in d["lignes"] + d["retour"] + d["attendu"]:
+        if not isinstance(l, str) or re.search(r"[\x00-\x1f\x7f]", l):
+            return "ligne refusée : caractère de contrôle ou saut de ligne"
         if INTERDITS.search(l):
             return f"ligne refusée : {l.strip()}"
         for c in CHAMP.findall(l):
@@ -92,7 +94,7 @@ def verifier(cat, action, params):
     if not isinstance(params, dict) or set(params) != set(attendus):
         return f"paramètres attendus : {', '.join(sorted(attendus)) or 'aucun'}"
     for k, rx in attendus.items():
-        if not isinstance(params[k], str) or not re.fullmatch(rx, params[k]):
+        if not isinstance(params[k], str) or re.search(r"[\x00-\x1f\x7f;|]", params[k]) or not re.fullmatch(rx, params[k]):
             return f"paramètre refusé : {k}"
     return None
 
@@ -135,6 +137,11 @@ def preparer(cat, action, params, config):
     # N131 : pas de description avant → retour « no description » (et non « description - », qui en poserait une).
     retour = [" no description" if l == " description -" and valeurs.get("ancienne_description") == "-" else l for l in retour]
     present = {l.rstrip() for l in config.splitlines()}
+    attendu = remplir(d["attendu"], valeurs)
+    if action == "vlan-ajouter" and lignes[0] in present:
+        # VLAN déjà là : seul son nom change, le retour arrière remet l'ancien (« no vlan » couperait les ports qui l'utilisent).
+        ancien = re.search(rf"(?m)^{lignes[0]}\s*\n(?: .*\n)*? name (\S+)", config + "\n")
+        retour, attendu = [lignes[0], f" name {ancien.group(1)}" if ancien else " no name"], lignes
     diff = []
     if "interface" in params:
         bloc = bloc_interface(config, params["interface"])
@@ -152,7 +159,7 @@ def preparer(cat, action, params, config):
         diff += [("  " if l.rstrip() in present else "+ ") + l.rstrip() for l in lignes]
     rien = all(l.startswith("  ") for l in diff if not l.startswith("  (")) and not any(l.startswith(("+", "-")) for l in diff)
     return {"action": action, "libelle": d["libelle"], "params": params, "risque": d["risque"], "lignes": lignes, "retour": retour,
-            "attendu": remplir(d["attendu"], valeurs), "difference": "\n".join(diff), "sans_effet": rien}
+            "attendu": attendu, "difference": "\n".join(diff), "sans_effet": rien}
 
 
 def controle(proposition, config_apres):
@@ -174,6 +181,11 @@ vlan 20
  name bureaux
 """
 assert verifier(BASE, "vlan-ajouter", {"vlan": "30", "nom": "voip"}) is None
+_D = {"libelle": "x", "famille": "ios", "risque": "faible", "parametres": {"n": r"[0-9\n]+"}, "lignes": ["x {n}"], "retour": ["y"], "attendu": []}
+assert valider_declaration("essai-x", _D), "expression qui accepte un saut de ligne"
+assert valider_declaration("essai-x", dict(_D, parametres={"n": "[0-9]+"}, lignes=["x {n}\nreload"])), "saut de ligne dans une ligne"
+assert valider_declaration("essai-x", dict(_D, parametres={"n": "[0-9]+"})) is None
+assert verifier({"a": dict(_D, parametres={"n": "(?s).+"})}, "a", {"n": "1;2"}) and verifier({"a": dict(_D, parametres={"n": "(?s).+"})}, "a", {"n": "1\n2"})
 assert verifier(BASE, "vlan-ajouter", {"vlan": "1", "nom": "x"}) and verifier(BASE, "vlan-ajouter", {"vlan": "30", "nom": "a;b"})
 assert verifier(BASE, "port-description", {"interface": "Gi1/0/5", "texte": "x\nreload"}) and verifier(BASE, "rm", {})
 _V = "interface Gi1/0/7\n!\nvlan 30\n name x\n"
@@ -187,6 +199,10 @@ assert "-  switchport access vlan 20" in _p["difference"] and not _p["sans_effet
 assert preparer(BASE, "port-activer", {"interface": "Gi1/0/5"}, _C)["sans_effet"]
 assert not preparer(BASE, "port-activer", {"interface": "Gi1/0/6"}, _C)["sans_effet"]
 assert preparer(BASE, "vlan-ajouter", {"vlan": "20", "nom": "bureaux"}, _C)["sans_effet"]
+_r = preparer(BASE, "vlan-ajouter", {"vlan": "20", "nom": "voix"}, _C)
+assert _r["retour"] == ["vlan 20", " name bureaux"] and not controle(_r, _C)
+assert preparer(BASE, "vlan-ajouter", {"vlan": "20", "nom": "voix"}, "vlan 20\n!\nvlan 30\n name x\n")["retour"] == ["vlan 20", " no name"]
+assert preparer(BASE, "vlan-ajouter", {"vlan": "40", "nom": "voix"}, _C)["retour"] == ["no vlan 40"]
 assert controle(_p, _C.replace("vlan 20\n!\ninterface Gi1/0/6", "vlan 30\n!\ninterface Gi1/0/6")) and not controle(_p, _C)
 assert all(valider_declaration(n, d) is None for n, d in BASE.items())
 assert valider_declaration("acl-x", {**BASE["vlan-ajouter"], "lignes": ["reload"]})

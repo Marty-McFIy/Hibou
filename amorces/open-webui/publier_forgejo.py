@@ -1,7 +1,7 @@
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.4.3
+version: 0.4.4
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
 import base64, datetime, re
@@ -280,5 +280,9 @@ class Tools:
                 "body": (resume + "\n\n" if resume else "") + f"Demandé par {auteur}" + (f" ({courriel})" if courriel else "")
                         + ", rédigé avec Hibou. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
+            try:   # pas de branche vide laissée dans hibou-docs
+                self._api("DELETE", f"/branches/{requests.utils.quote(branche, safe='')}")
+            except requests.RequestException:
+                pass
             return f"Forgejo a refusé la mise à jour ({e}). Vérifie le jeton et le dépôt dans les réglages de l’outil."
         return f"J’ai ouvert la pull request de mise à jour : {pr.get('html_url')}"

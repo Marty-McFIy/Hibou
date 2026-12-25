@@ -1,9 +1,9 @@
 {% extends "main.html" %}
 {# Page d'accueil du site (vitrine). Contenu générique uniquement : le dépôt est public. #}
+{% macro vue(nom, alt="") %}{% for t in ("nuit", "brume") %}<img class="hb-{{ t }}" src="{{ ("captures/charte-3/" ~ nom ~ "-" ~ t ~ ".png") | url }}" alt="{{ alt }}" loading="lazy">{% endfor %}{% endmacro %}
 {% block tabs %}{{ super() }}
 <section class="hb-hero md-typeset">
   <h1><img src="{{ 'assets/hibou-logotype-sur-nuit.svg' | url }}" alt="Hibou" height="96"></h1>
-  <p class="hb-surtitre">Documentation · Code · Hors ligne</p>
   <p class="hb-slogan">Tes données restent chez toi. Tes IA aussi.</p>
   <p class="hb-sous">Deux IA locales, l’une pour la documentation, l’autre pour le code, installées d’un seul script sur
     Proxmox VE, dans un réseau sans Internet.</p>
@@ -12,7 +12,7 @@
     <a class="md-button" href="{{ 'presentation/' | url }}">Lire la documentation</a>
     <a class="md-button" href="https://github.com/Marty-McFIy/Hibou/releases/latest">Version {{ page.meta.version }}</a>
   </p>
-  <img class="hb-hero-capture" src="{{ 'captures/0.23.0/demo-chat.gif' | url }}" alt="Le chat de Hibou : une question, la réponse cite la procédure exacte de la documentation">
+  <div class="hb-hero-capture">{{ vue("chat", "Le chat de Hibou : une question, la réponse cite la procédure de la documentation") }}</div>
 </section>
 {% endblock %}
 {% block content %}
@@ -32,7 +32,7 @@
     <li>Boutons « Relire » et « Traduire », publication dans la forge par pull request.</li>
     <li>Base de sécurité en option : ANSSI, CERT-FR, CNIL, NIST, OWASP.</li>
   </ul>
-  <img src="{{ 'captures/0.23.0/chat-procedure.png' | url }}" alt="Procédure rédigée sur son gabarit, avec les boutons d’export" loading="lazy">
+  <div>{{ vue("alerte", "Alerte sans procédure : Hibou propose de la rédiger") }}</div>
 </div>
 
 <h2 id="dev">IA de développement</h2>
@@ -44,22 +44,28 @@
     <li>OpenCode s’installe sur Windows et Linux depuis un paquet personnel de la forge.</li>
     <li>« Documente le dépôt X » rédige la fiche technique d’un projet d’après son code.</li>
   </ul>
-  <img src="{{ 'captures/0.23.0/opencode.png' | url }}" alt="L’agent de code crée le dépôt, écrit le module et ses tests, puis ouvre la pull request" loading="lazy">
+  <div>{{ vue("code", "L’agent de code écrit une fonction et son essai") }}</div>
 </div>
 
 <h2>En images</h2>
 <div class="hb-galerie">
-  <figure><img src="{{ 'captures/0.24.0/accueil-sombre.png' | url }}" alt="" loading="lazy"><figcaption>Accueil en tableau de bord : ton espace, « Pour toi », les services et l’installation du poste</figcaption></figure>
-  <figure><img src="{{ 'captures/0.23.0/forge-pull-request.png' | url }}" alt="" loading="lazy"><figcaption>Pull request relue ligne par ligne par Hibou</figcaption></figure>
-  <figure><img src="{{ 'captures/0.23.0/chat-traduire.png' | url }}" alt="" loading="lazy"><figcaption>Bouton « Traduire »</figcaption></figure>
-  <figure><img src="{{ 'captures/0.23.0/supervision-usage.png' | url }}" alt="" loading="lazy"><figcaption>Supervision : usage par équipe, sans nom</figcaption></figure>
+  <figure>{{ vue("accueil") }}<figcaption>Accueil : ton espace, « Pour toi », les services et l’installation du poste</figcaption></figure>
+  <figure>{{ vue("admin") }}<figcaption>Administration : ce qui demande ton attention d’abord</figcaption></figure>
+  <figure>{{ vue("admin-infra") }}<figcaption>Un changement réseau préparé la nuit, à valider le matin</figcaption></figure>
+  <figure>{{ vue("editeur") }}<figcaption>L’éditeur du poste, aux couleurs de Hibou</figcaption></figure>
 </div>
 <p><a href="{{ 'captures/' | url }}">Toutes les captures →</a></p>
 
-<h2 id="installer">Installer en trois étapes</h2>
+<h2 id="installer">Installer en une commande</h2>
+<p>Sur l’hôte Proxmox qui portera forge, connecté à Internet, en root : la commande télécharge la dernière version, vérifie son empreinte et ses signatures, puis lance l’installation en ligne.</p>
+<div class="hb-commande"><pre><code id="hb-cmd">curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash</code></pre><button type="button" class="hb-copier" onclick="navigator.clipboard.writeText(document.getElementById('hb-cmd').textContent).then(()=>{this.textContent='Copié';setTimeout(()=>this.textContent='Copier',1500)})">Copier</button></div>
+
+<h3>Ou à la main, en trois étapes</h3>
 <ol class="hb-etapes">
   <li><h3>Télécharger</h3><p>La <a href="https://github.com/Marty-McFIy/Hibou/releases/latest">dernière version</a> : une archive, son empreinte et sa signature.</p></li>
-  <li><h3>Vérifier</h3><pre><code>sha256sum -c hibou-{{ page.meta.version }}.tar.gz.sha256</code></pre><p><a href="{{ 'signature/' | url }}">Vérifier la signature</a></p></li>
+  <li><h3>Vérifier</h3><pre><code>sha256sum -c hibou-{{ page.meta.version }}.tar.gz.sha256
+tar xzf hibou-{{ page.meta.version }}.tar.gz
+cd hibou-{{ page.meta.version }}</code></pre><p><a href="{{ 'signature/' | url }}">Vérifier la signature</a></p></li>
   <li><h3>Installer</h3><pre><code>sudo ./hibou en-ligne /var/lib/hibou/bundle</code></pre><p>Réseau isolé : <a href="{{ 'installation/' | url }}">guide d’installation</a>.</p></li>
 </ol>
 

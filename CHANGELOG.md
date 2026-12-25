@@ -47,6 +47,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Tâches planifiées** : les automatisations du chat posent une demande à Hibou à heure fixe ; un nom qui finit par `[notification]` ou `[ticket équipe/dépôt]` envoie aussi la réponse là, et signale un échec (N594).
 - **Créations** : le panneau de Hibou reste le seul ; les artéfacts d’Open WebUI 0.14, qui font moins, sont coupés (N595).
 
+## Après la 0.25.0 (exploitation) — à paraître, numéro donné à la publication
+- **Rôle administrateur** : `hibou comptes administrateur <identifiant> <oui|non>`, ou la fiche de la personne dans la page d’administration ; rôle limité, sans les conversations du chat ; au retrait, les accès se ferment tout de suite (N651).
+- **Compte administrateur de Hibou sans restriction** : il a aussi son espace OpenCode, passe devant dans la file, et reste seul propriétaire, seul administrateur du chat et seul à donner le rôle (N650).
+- **Annuaire** : le groupe des administrateurs donne ce rôle limité, et plus l’administration de Forgejo ; un groupe vide le retire (N652).
+
 ## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
 - **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).

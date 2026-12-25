@@ -341,12 +341,13 @@ vendredi, de 8 h à 19 h), il faut confirmer (`hibou bench --oui`, ou la case «
 ## Comptes
 
 ```bash
-./hibou comptes                                    # menu : ajouter, équipes, priorité, nouvelle clé, retirer
+./hibou comptes                                    # menu : ajouter, équipes, priorité, nouvelle clé, rôle administrateur, retirer
 ./hibou comptes lister
 ./hibou comptes ajouter carole carole@hibou.lan doc,dev 2
 ./hibou comptes equipes carole dev
 ./hibou comptes priorite carole 1
 ./hibou comptes nouvelle-cle carole                # clé personnelle perdue ou exposée : remplacée partout
+./hibou comptes administrateur carole oui          # donner le rôle administrateur (non : le retirer)
 ./hibou comptes retirer carole                     # connexion bloquée ; dépôts et travail gardés
 ./hibou comptes effacer carole                     # après « retirer » : ses données, définitivement
 ```
@@ -358,6 +359,34 @@ Sans accès à l’hôte, un administrateur peut aussi créer la personne **dire
 (ou `doc`). En 5 minutes au plus, forge lui crée son instance OpenCode et son dépôt `poste-opencode`, et prévient les administrateurs par ntfy. Elle passe dans
 la file au rang des services ; pour lui donner un rang précis ou une clé personnelle, ajoute-la ensuite avec `hibou comptes`.
 La retirer de l’équipe dans Forgejo lui coupe l’accès à OpenCode et retire son dépôt de poste.
+
+### Rôle administrateur
+
+Le **compte administrateur de Hibou** (`hibou-admin`, ou le nom choisi à l’installation) n’a aucune restriction : il voit tout et
+peut tout faire dans chaque outil, conversations du chat et espace OpenCode compris. Il est seul dans ce cas. Personne ne peut le
+retirer, lui enlever ses droits ni reprendre son identifiant ou son adresse.
+
+Il peut donner un **rôle administrateur, avec des limites**, à d’autres comptes :
+
+| Ouvert par le rôle | Réservé au compte administrateur de Hibou |
+| --- | --- |
+| page d’administration : personnes, mises à jour, secrets, composants, Hibou · Infra | donner ou retirer le rôle, afficher la clé d’une autre personne |
+| supervision : modifier les tableaux | administration de Grafana et de Forgejo (mots de passe, adresses, équipes) |
+| alertes des serveurs (ntfy) | conversations du chat, export de sa base, fonctions Python |
+| lecture de tous les dépôts de l’organisation | Proxmox |
+
+Donner ou retirer le rôle : `hibou comptes administrateur <identifiant> <oui|non>` sur l’hôte, ou la fiche de la personne dans la page
+d’administration, connecté avec le compte administrateur de Hibou. Il faut taper l’identifiant pour confirmer ; la commande va au
+journal d’audit.
+
+- **Rôle donné** : la personne se déconnecte puis se reconnecte à la forge pour ouvrir la page d’administration (sinon, en 50 minutes
+  au plus).
+- **Rôle retiré** : la page d’administration et les alertes se ferment tout de suite, même si la personne est connectée, et sa session
+  de la supervision est coupée. Ses équipes et son travail ne changent pas.
+- Une personne qui a le rôle ne se retire de la liste qu’une fois le rôle enlevé.
+
+Un accès `root` au serveur forge ou à son hôte permet toujours de lire la base du chat : garde-le aux personnes de confiance.
+`hibou diagnostic` signale tout autre compte propriétaire de l’organisation ou administrateur de Forgejo.
 
 ### Effacer les données d’une personne
 
@@ -403,7 +432,7 @@ leurs équipes suivent les groupes de l’annuaire : plus besoin de créer chaqu
 À préparer dans l’annuaire :
 
 - trois groupes, par exemple `Hibou-Doc` (chat et documentation), `Hibou-Dev` (OpenCode et dépôts de code) et `Hibou-Admins`
-  (administrateurs de Forgejo). Les groupes imbriqués comptent : un groupe d’équipe placé dans `Hibou-Dev` suffit ;
+  (rôle administrateur, avec ses limites). Les groupes imbriqués comptent : un groupe d’équipe placé dans `Hibou-Dev` suffit ;
 - un compte de liaison **en lecture seule**, par exemple `svc-hibou`, dont le mot de passe n’expire pas ;
 - le certificat LDAPS du contrôleur de domaine, avec son nom dans le champ **SAN** (modèles « Kerberos Authentication » ou
   « Domain Controller Authentication »). Forgejo refuse un certificat qui ne porte le nom que dans le CN ; `hibou annuaire` le
@@ -419,10 +448,12 @@ Ensuite :
 
 - une personne d’un groupe Hibou se connecte avec son identifiant Windows (`sAMAccountName`) et son mot de passe ;
 - toutes les 5 minutes, Forgejo crée les comptes des nouveaux membres et **désactive** ceux qui sortent des groupes ou dont le
-  compte est désactivé dans l’annuaire ; les membres de `Hibou-Admins` sont administrateurs ;
+  compte est désactivé dans l’annuaire ; les membres de `Hibou-Admins` ont le rôle
+  administrateur, perdu en 5 minutes à la sortie du groupe, même si le groupe devient vide. Un rôle donné par
+  `hibou comptes administrateur` reste, quel que soit le groupe ;
 - toutes les 5 minutes, forge ajoute ou retire les personnes des équipes `doc` et `dev` selon les groupes (instance OpenCode
   créée ou arrêtée avec). Les personnes du bundle (`hibou comptes`) et l’administrateur de Hibou ne sont jamais retirés.
-  Si l’annuaire ne répond pas ou si un groupe paraît vide, rien n’est retiré ;
+  Si l’annuaire ne répond pas, ou si le groupe d’une de ces deux équipes paraît vide, rien n’est retiré ;
 - `hibou diagnostic` vérifie la liaison et prévient 60 jours avant l’expiration de l’autorité.
 
 Le rang dans la file et la clé personnelle restent ceux des comptes créés dans Forgejo : pour une personne prioritaire,
@@ -432,24 +463,24 @@ ajoute-la aussi avec `hibou comptes`.
 
 | Service | Connexion | Droits |
 | --- | --- | --- |
-| Forgejo | compte créé par Hibou, mot de passe à changer à la première connexion | équipes `doc`, `dev`, `relecture`, `Owners` |
-| Chat | par Forgejo, pas de formulaire local | modèles et bases Hibou pour tous ; conversations personnelles |
-| OpenCode | par Forgejo, équipe `dev` | chacun arrive sur sa propre instance |
-| Grafana | par Forgejo | administration pour `Owners`, lecture pour les autres |
+| Forgejo | compte créé par Hibou, mot de passe à changer à la première connexion | équipes `doc`, `dev`, `relecture`, `administration` ; `Owners` pour le compte administrateur de Hibou seul |
+| Chat | par Forgejo, pas de formulaire local | modèles et bases Hibou pour tous ; conversations personnelles, visibles aussi du compte administrateur de Hibou |
+| OpenCode | par Forgejo, équipe `dev` et compte administrateur de Hibou | chacun arrive sur sa propre instance |
+| Grafana | par Forgejo | administration pour `Owners`, modification des tableaux pour `administration`, lecture pour les autres |
 | Proxmox | domaine OpenID `forgejo` | l’administrateur Hibou est administrateur Proxmox |
 | API des modèles | clé personnelle | rang de priorité de la personne |
 
 ## Page d’administration
 
 `https://accueil.<domaine>/admin/` : tout ce qui se fait d’habitude sur l’hôte Proxmox, depuis le navigateur. Réservée aux
-administrateurs (groupe `Owners` de Forgejo) ; un autre compte voit « Accès réservé ».
+administrateurs (équipes `Owners` et `administration` de Forgejo) ; un autre compte voit « Accès réservé ».
 
 Sept onglets, utilisables aussi sur un téléphone :
 
 | Onglet | Ce qu’on y voit et fait |
 | --- | --- |
 | Vue d’ensemble | ce qui est à traiter (changements à valider, demande en échec, sauvegarde en retard, disque plein), état des serveurs, mémoire des cartes, sauvegardes, utilisation sur 7 jours (des nombres seulement), dernières demandes, raccourcis |
-| Personnes | recherche, équipes, dernière activité (date et outil seulement, jamais le contenu), fin de clé ; fiche : équipes, priorité, clé (chaque affichage est noté au journal), nouvelle clé, retirer ; ajout seul ou en CSV. Une personne retirée reste affichée, marquée « retiré (connexion bloquée) » |
+| Personnes | recherche, équipes, dernière activité (date et outil seulement, jamais le contenu), fin de clé ; fiche : équipes, priorité, rôle administrateur et clé (compte administrateur de Hibou seulement, chaque affichage est noté au journal), nouvelle clé, retirer ; ajout seul ou en CSV. Une personne retirée reste affichée, marquée « retiré (connexion bloquée) » |
 | Serveurs | version de chaque serveur, Mettre à jour (un serveur ou tout), diagnostic, essai, essai de restauration, mesure des performances, composants, secrets, espace disque, **mise à jour programmée** |
 | Infra | Hibou · Infra : arrêt d’urgence et reprise, changements à valider, appliqués seuls sur 7 jours (Revenir en arrière), **ce qu’il peut faire seul** |
 | Maintenance | bandeau du chat avec aperçu, notification à l’équipe |
@@ -1498,7 +1529,7 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou reconstruire` | hôte Proxmox | cluster perdu : refait forge depuis le PBS hors cluster |
 | `hibou audit [jours] [personne]` | hôte Proxmox ou forge | journal d’audit sans contenu (7 jours par défaut) |
 | `hibou conformite [--pdf]` | hôte Proxmox | dossier NIS2, ANSSI, RGPD avec les preuves relevées ; PDF daté |
-| `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer, effacer |
+| `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, rôle administrateur, retirer, effacer |
 | `hibou conservation [<mois>\|jamais]` | hôte Proxmox | conversations du chat effacées après tant de mois sans activité (jamais par défaut) |
 | `hibou diagnostic [--panne]` | hôte Proxmox | contrôle tout, rapport sans secret ; `--panne` : rapport complet à envoyer, sans secret ni nom |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |

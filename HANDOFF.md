@@ -19,7 +19,6 @@ insuffisante, le palier garde les éléments numérotés). Relever aussi le temp
 Palier de 4 Go (Qwen3.5 4B, sans carte) : insuffisant en texte, `HIBOU_SANS_AGIR=1` retire la bascule et le panneau dit pourquoi.
 Vision : Qwen3.5 9B insuffisant (4 captures sur 9, un piège suivi, deux passages sur processeur) : le palier 8 Go reste sans capture, sans projecteur à ajouter. Autres paliers : à mesurer. `--image-min-tokens 1024` n'a rien changé sur le 9B.
 Les consignes ont été réglées sur les 32 premières tâches : leur chiffre est un peu flatteur. Les 16 nouvelles n’ont encore vu aucun modèle.
-À décider au banc : palier de 8 Go, projecteur d’images sur le processeur (mémoire et temps par capture) ou pas de vision.
 Reste à essayer sous Windows : Word (tableaux, commentaires, suivi, remplacement par mots), Excel (tri, filtre, graphique, tableau croisé,
 « Revenir en arrière »), PowerPoint (modèles de diapositives), Edge (bandeau de débogage, droit par site, vraie page). Puis captures et note de version.
 Edge : le droit « débogage » arrive ici ; si la 0.28.0 sort avant, l’extension des postes hors domaine attendra que la personne accepte ce droit.

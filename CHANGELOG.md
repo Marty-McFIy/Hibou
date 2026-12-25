@@ -33,6 +33,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Rapport de panne** : `hibou diagnostic --panne` réunit états et journaux dans un seul fichier à envoyer, sans secret, ni personne, ni adresse (N704).
 - **Création d’images** : contrôlée par le diagnostic ; une image de contrôle ratée dit pourquoi (#86, N705).
 
+## Avis et idées — à paraître (numéro donné à la publication)
+- **Donner un avis, proposer une idée** : deux boutons sur la page d’accueil et « Avis » dans l’espace de travail ouvrent un court formulaire de la forge (dépôt `hibou-avis`) ; chacun voit ceux de l’équipe, ajoute « moi aussi » (👍) et suit la réponse dans « Pour toi » (N730).
+- **Pouces du chat sans copie de la conversation** : Open WebUI joignait à chaque note une copie de tout l’échange ; elle n’est plus gardée. **À savoir avant la mise à jour** : les anciennes copies sont effacées, sans retour possible ; les conversations, les notes, les raisons et les commentaires restent (N731).
+- **Page d’administration, onglet « Avis »** : ce qui bloque d’abord, puis ce que le plus de personnes demandent ; pouces du chat et commentaires, sans nom (N732).
+
 ## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
 - **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).

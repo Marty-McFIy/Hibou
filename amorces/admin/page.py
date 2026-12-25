@@ -410,6 +410,59 @@ def regles_autonomie():
     return out, err
 
 
+FORGEJO_DB = os.environ.get("HIBOU_FORGEJO_DB", "/srv/forgejo/data/gitea/gitea.db")
+WEBUI_DB = os.environ.get("HIBOU_WEBUI_DB", "/var/lib/docker/volumes/hibou-forge_open-webui/_data/webui.db")
+BLOQUE = "Oui, je ne peux pas avancer"   # réponse du formulaire avis.yaml
+
+
+def lire_base(fichier, requete, *valeurs):
+    """Lignes d'une base SQLite ouverte en lecture seule ; None si elle est absente ou illisible."""
+    import sqlite3
+    try:
+        b = sqlite3.connect(f"file:{fichier}?mode=ro", uri=True, timeout=5)
+        try:
+            return b.execute(requete, valeurs).fetchall()
+        finally:
+            b.close()
+    except sqlite3.Error:
+        return None
+
+
+def avis():
+    """N732 : avis et idées ouverts (dépôt hibou-avis) et notes du chat sur 30 jours, commentaires sans nom ni conversation."""
+    # Personnes : l'auteur, plus chaque réaction 👍 d'une autre personne sur le ticket lui-même.
+    t = lire_base(FORGEJO_DB, """
+        SELECT i."index", i.name, i.created_unix, instr(i.content, ?) > 0,
+               1 + (SELECT count(DISTINCT r.user_id) FROM reaction r WHERE r.issue_id = i.id AND r.comment_id = 0 AND r.type = '+1' AND r.user_id <> i.poster_id),
+               (SELECT group_concat(l.name, '|') FROM issue_label il JOIN label l ON l.id = il.label_id WHERE il.issue_id = i.id)
+        FROM issue i JOIN repository d ON d.id = i.repo_id
+        WHERE d.owner_name = 'hibou' AND d.lower_name = 'hibou-avis' AND i.is_pull = 0 AND i.is_closed = 0""", BLOQUE)
+    tickets = None
+    if t is not None:
+        tickets = []
+        for n, titre, cree, bloque, personnes, etiquettes in t:
+            e = (etiquettes or "").split("|")
+            tickets.append({"n": n, "titre": titre, "t": cree, "bloque": bool(bloque), "personnes": personnes, "idee": "idée" in e,
+                            "tri": next((x[4:] for x in e if x.startswith("tri/")), None)})
+        tickets.sort(key=lambda x: (not x["bloque"], -x["personnes"], x["t"]))
+    notes = lire_base(WEBUI_DB, "SELECT data, updated_at FROM feedback WHERE type = 'rating' AND created_at >= ? ORDER BY updated_at DESC",
+                      int(time.time()) - 30 * 86400)
+    chat = None
+    if notes is not None:
+        chat = {"bon": 0, "mauvais": 0, "commentaires": []}
+        for data, quand in notes:
+            try:
+                d = json.loads(data)
+                sens = "bon" if int(d["rating"]) > 0 else "mauvais"
+            except (ValueError, KeyError, TypeError):
+                continue
+            chat[sens] += 1
+            texte = str(d.get("comment") or "").strip()
+            if texte and len(chat["commentaires"]) < 20:
+                chat["commentaires"].append({"t": quand, "bon": sens == "bon", "texte": texte[:500]})
+    return {"tickets": tickets, "chat": chat, "forge": f"https://forge.{reglage('HIBOU_DOMAINE') or 'hibou.lan'}/hibou/hibou-avis/issues"}
+
+
 def composants_connus():
     try:
         t = open(os.path.join(BUNDLE_FORGE, "hibou"), encoding="utf-8").read()
@@ -497,7 +550,7 @@ def donnees():
                               [(m, compte(p, time.time() - 7 * 86400)) for m, p in rs], prometheus("hibou_llm_contexte_max")),
             "controles": controles, "personnes": personnes, "regles": regles, "erreur_regles": err_regles,
             "propositions": propositions(), "appliques": appliques_seuls(), "arret": os.path.exists(os.path.join(os.path.dirname(PROPOSITIONS), "ARRET")),
-            "completion": completion(),
+            "completion": completion(), "avis": avis(),
             "composants": composants_connus(), "composants_actifs": reglage("HIBOU_COMPOSANTS").split(","),
             "acces": journal_acces(lignes), "demandes": h, "hote_vu": vu}
 
@@ -536,7 +589,33 @@ assert usage_7j([({"serveur": "dev", "modele": "fim"}, 3.4), ({"serveur": "dev",
 assert "&lt;b&gt;" in page("<b>") and "@QUI@" not in page("x"), "nom affiché tel quel"
 assert not re.search(r"https?://|#[0-9A-Fa-f]{6}\b", PAGE), "ni ressource extérieure, ni couleur en dur"
 assert all(f'"{a}"' in PAGE[PAGE.index("const V="):] for a in ACTIONS_PAGE), "chaque action a son bouton dans page.html"
+import sqlite3 as _s
 import tempfile as _t
+with _t.TemporaryDirectory() as _d:
+    _b = _s.connect(_d + "/f.db")
+    _b.executescript("""CREATE TABLE repository (id, owner_name, lower_name); INSERT INTO repository VALUES (1, 'hibou', 'hibou-avis'), (2, 'hibou', 'autre');
+        CREATE TABLE issue (id, repo_id, "index", name, content, poster_id, is_pull, is_closed, created_unix);
+        INSERT INTO issue VALUES (1, 1, 1, 'Export', '', 7, 0, 0, 10), (2, 1, 2, 'Connexion', 'x Oui, je ne peux pas avancer', 7, 0, 0, 20),
+            (3, 1, 3, 'fini', '', 7, 0, 1, 30), (4, 2, 1, 'ailleurs', '', 7, 0, 0, 40), (5, 1, 4, 'Seul', '', 7, 0, 0, 5);
+        CREATE TABLE reaction (issue_id, comment_id, type, user_id);
+        INSERT INTO reaction VALUES (1, 0, '+1', 7), (1, 0, '+1', 8), (1, 0, 'heart', 9), (1, 5, '+1', 10);
+        CREATE TABLE label (id, name); INSERT INTO label VALUES (1, 'idée'), (2, 'tri/ensuite');
+        CREATE TABLE issue_label (issue_id, label_id); INSERT INTO issue_label VALUES (1, 1), (1, 2);""")
+    _b.commit(); _b.close()
+    _b = _s.connect(_d + "/w.db")
+    _b.execute("CREATE TABLE feedback (type, data, user_id, created_at, updated_at)")
+    _b.executemany("INSERT INTO feedback VALUES ('rating', ?, 'alice', ?, ?)", [(json.dumps(x), q, q) for x, q in (
+        ({"rating": 1}, time.time()), ({"rating": -1, "comment": " trop long "}, time.time()), ({"rating": 1, "comment": "vieux"}, 0), ({}, time.time()))])
+    _b.commit(); _b.close()
+    _g = FORGEJO_DB, WEBUI_DB
+    FORGEJO_DB, WEBUI_DB = _d + "/f.db", _d + "/w.db"
+    _v = avis()
+    assert [(x["n"], x["personnes"], x["bloque"], x["idee"], x["tri"]) for x in _v["tickets"]] == \
+        [(2, 1, True, False, None), (1, 2, False, True, "ensuite"), (4, 1, False, False, None)], _v
+    assert (_v["chat"]["bon"], _v["chat"]["mauvais"], [c["texte"] for c in _v["chat"]["commentaires"]]) == (1, 1, ["trop long"]) and "alice" not in str(_v)
+    FORGEJO_DB, WEBUI_DB = _d + "/absent.db", _d + "/absent.db"
+    assert avis()["tickets"] is None and avis()["chat"] is None
+    FORGEJO_DB, WEBUI_DB = _g
 with _t.NamedTemporaryFile("w", delete=False) as _f:
     _f.write("s" * 40)
 assert amont_ok("s" * 40, _f.name) and not amont_ok("s" * 39, _f.name) and not amont_ok("", _f.name) and not amont_ok(None, _f.name)

@@ -70,6 +70,20 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Piloter le poste depuis un téléphone** : boutons d’autorisation toujours visibles, reprise de la session lancée sur le poste, durée de connexion au lieu d’une heure UTC (N171).
 - **Bundle plus jamais bloqué après un retour à l’instantané** : la VM redémarrée ne garde plus le verrou des commandes (N170).
 - **Ajout d’une personne fiabilisé** : la mise à jour de forge qui suit ne s’annule plus à cause de son espace OpenCode (N169).
+
+## 0.34.0 — à paraître
+- **Secrets renouvelés seuls** : `hibou renouveler-secrets auto 90`, ou un choix dans la page d’administration. La nuit, sans toucher aux clés personnelles ; reporté si un serveur manque ; résultat en notification (N532).
+- **Sauvegarder et remettre forge en un bouton** dans la page d’administration : liste des sauvegardes, état actuel gardé d’abord, mot à taper pour confirmer ; `hibou sauvegarder` en ligne de commande (N533).
+- **PDF scannés** lus dans l’import en masse et dans le dépôt du matériel, par la reconnaissance de caractères déjà présente ; la pull request le signale. Un manuel du matériel est lu en entier, plus seulement ses 8 premières pages (N534).
+- **Qualité des réponses** : sujets demandés sans page, questions restées sans réponse et part de ces questions, dans Grafana et dans le ticket « Questions fréquentes ». Jamais en dessous de 3 personnes, sans question ni auteur. L’avis par base citée, vide depuis Open WebUI 0.13.5, est de nouveau rempli (N535).
+- **Hibou · Infra suit ta documentation** : avant de préparer un changement, il cherche dans `hibou-docs`, `materiel` et les dépôts de ton choix (`hibou nuit docs`) comment ce matériel se règle, et cite les pages dans le ticket. Une page est une donnée : elle n’ajoute aucun droit, ses passages cachés sont retirés, et une page non relue empêche toute application sans ton accord (N537).
+- **D’autres équipements que Cisco et proches** : Hibou décrit une sorte d’équipement inconnue (en SSH ou par API) d’après sa documentation, l’ouvre en pull request, puis s’en sert une fois relue. Valeurs d’avant, contrôle et retour arrière obligatoires ; accès d’écriture d’une API à part, chiffré (N538).
+- **Dossiers du chat** : Procédures, Dépannage et Comptes rendus préparés pour chacun, avec leur consigne (liste à toi dans `dossiers.json` de hibou-docs). Un dossier se partage avec une de ses équipes, jamais plus large ; la fenêtre prévient que tout s’y lit, et chacun ne lit par ce dossier que les documents auxquels il a droit (N536).
+- **Parc matériel** : modèle, numéro de série et version de chaque équipement relevés la nuit (`PARC.md` de hibou-nuit). Dans le chat, un numéro de série, un nom ou une version suffit pour retrouver l’équipement, pour les équipes qui lisent ce dépôt (N539).
+- **Vulnérabilités connues du matériel** : base du NIST prise à la préparation du bundle, comparée chaque nuit aux versions relevées, hors Internet. Une nouvelle vulnérabilité grave est annoncée une fois ; version ou modèle inconnu : « non vérifié », jamais « rien » (N540).
+- **Contrôle anti-fuite** du dépôt public, avant l’envoi et dans la CI : adresses, noms internes, numéros, clés, et les vraies valeurs du site sans jamais les écrire (N531).
+
+## 0.25.0 — à paraître
 - **« Pour toi » reste connecté** : la session de l’accueil se renouvelle seule au lieu d’expirer au bout d’une heure (N530).
 - **Nouvelle personne de l’équipe dev** : son dépôt poste-opencode est créé avec son espace OpenCode, en 5 minutes, et retiré quand elle quitte l’équipe ; l’installation du poste ne bute plus sur « dépôt inaccessible » (N166).
 - **Certificat sous Windows** : l’installation et la page d’accueil montrent le nom et l’empreinte SHA-1 que Windows affiche, pour comparer avant de répondre Oui (N167).

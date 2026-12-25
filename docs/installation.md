@@ -87,6 +87,9 @@ Un second passage (« La garder », versions gardées) ne retélécharge rien qu
 certaines parties ; `HIBOU_ACTUALISER=tout` (ou des noms séparés par des virgules) reprend les versions les plus récentes.
 Lance toujours `telecharger` avec le même utilisateur.
 
+La partie `extra` prend aussi la base des vulnérabilités du matériel (`nvd.nist.gov`, environ 200 Mo lus, 2 Mo gardés). Si ce
+site est injoignable, la préparation continue avec la base du bundle précédent.
+
 ## 2. Apporter le bundle
 
 Démonte le disque et branche-le sur l’hôte Proxmox de forge (ou copie le dossier). Puis, sur cet hôte :

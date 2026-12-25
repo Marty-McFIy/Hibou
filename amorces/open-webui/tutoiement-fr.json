@@ -311,7 +311,7 @@
  "Ajoutez au moins deux options pour un curseur.": "Ajoute au moins deux options pour un curseur.",
  "Ajoutez des boutons d'action personnalisés aux réponses du modèle.": "Ajoute des boutons d'action personnalisés aux réponses du modèle.",
  "Ajoutez des filtres dans l'espace de travail Fonctions.": "Ajoute des filtres dans l'espace de travail Fonctions.",
- "Ajoutez des bases de connaissances, des notes ou des fichiers. Les nouvelles conversations de ce dossier pourront les utiliser.": "Ajoute des bases de connaissances, des notes ou des fichiers. Les nouvelles conversations de ce dossier pourront les utiliser.",
+ "Ajoutez des bases de connaissances, des notes ou des fichiers. Les nouvelles conversations de ce dossier pourront les utiliser.": "Ajoute des bases, des notes ou des fichiers : les nouvelles conversations du dossier s’en servent. Chacun n’y lit que ce à quoi il a droit.",
  "Ajoutez des compétences dans l'espace de travail Compétences.": "Ajoute des compétences dans l'espace de travail Compétences.",
  "Ajoutez des étiquettes pour organiser les modèles et les retrouver plus facilement.": "Ajoute des étiquettes pour organiser les modèles et les retrouver plus facilement.",
  "Ajoutez des outils dans l'espace de travail « Outils » ou ajoutez un connecteur.": "Ajoute des outils dans l'espace de travail « Outils » ou ajoute un connecteur.",
@@ -680,5 +680,11 @@
  "{{modelName}} vous a mentionné": "{{modelName}} t'a mentionné",
  "{{name}} vous a assigné une tâche": "{{name}} t'a assigné une tâche",
  "{{name}} vous a mentionné": "{{name}} t'a mentionné",
- "Êtes-vous sûr de vouloir supprimer \"{{NAME}}\" ?": "Veux-tu vraiment supprimer \"{{NAME}}\" ?"
+ "Êtes-vous sûr de vouloir supprimer \"{{NAME}}\" ?": "Veux-tu vraiment supprimer \"{{NAME}}\" ?",
+ "Aucune autorisation d'accès direct.": "Ce dossier n’est partagé avec personne.",
+ "Autoriser les réponses": "Lire et répondre dedans",
+ "Cloner uniquement": "Lire et en faire une copie",
+ "Groupe d'utilisateurs": "Équipe",
+ "L'accès accordé aux dossiers parents s'applique également ici.": "Un partage du dossier parent vaut aussi ici.",
+ "Mode de partage": "Ce que les autres pourront faire. Tout ce qui est partagé se lit en entier : questions, réponses, extraits cités et fichiers joints"
 }

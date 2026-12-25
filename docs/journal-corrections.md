@@ -874,6 +874,10 @@ De la 0.9.0 à aujourd’hui, dans l’ordre des versions : les plus récentes s
 - Sauvegarde du 2026-12-03 21:52 (21,8 Go) restaurée en une VM à part (`qmrestore … --unique 1`, réseau débranché `link_down=1`, 8 Go) : **10 min 49 s**.
 - Premier démarrage : un redémarrage automatique (cloud-init, nouvelle adresse MAC), puis stable ~4 min après. 14/14 conteneurs, Forgejo « pass », Open WebUI sain,
   6 dépôts, `git fsck` de hibou-docs propre, historique arrêté à la veille de la sauvegarde (attendu). une VM à part supprimée. **Restauration prouvée.**
+
+- Sauvegarde du 2026-12-03 21:52 (21,8 Go) restaurée dans une VM jetable (`qmrestore … --unique 1`, réseau débranché `link_down=1`, 8 Go) : **10 min 49 s**.
+- Premier démarrage : un redémarrage automatique (cloud-init, nouvelle adresse MAC), puis stable ~4 min après. 14/14 conteneurs, Forgejo « pass », Open WebUI sain,
+  6 dépôts, `git fsck` de hibou-docs propre, historique arrêté à la veille de la sauvegarde (attendu). VM jetable supprimée. **Restauration prouvée.**
 - Procédure : l'agent invité sature pendant le démarrage des conteneurs (2 cœurs) ; contrôles lancés en asynchrone (`qm guest exec --synchronous 0`, puis `exec-status`).
 
 ## B87 — doc et dev sur le même hôte : chacune demandait toute la mémoire
@@ -3166,7 +3170,7 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
 - Test : les deux pages relues en Nuit et en Brume sur un Uptime Kuma neuf.
 
-### N530 — « Pour toi » redemandait la connexion au bout d’une heure (0.34.0)
+### N530 — « Pour toi » redemandait la connexion au bout d’une heure (0.25.0)
 
 - Symptôme : sur l’accueil, « Pour toi » affiche « Connecte-toi » une heure après l’ouverture de la session, alors que la documentation et l’agent restent ouverts.
 - Cause : le jeton Forgejo gardé par oauth2-proxy dure une heure et n’était jamais renouvelé. `OAUTH2_PROXY_COOKIE_REFRESH` seul aggrave la panne : la
@@ -3531,3 +3535,105 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : plus de filtre administrateur dans la source LDAP ; anciens administrateurs venus de l’annuaire ramenés à un compte simple ; la minuterie aligne
   l’équipe `administration` sur le groupe et garde les rôles donnés par commande. Groupe vide : rôle retiré à tous ; annuaire injoignable : rien ne change.
 - Test (Forgejo 17, réponses de l’annuaire imitées, 60 comptes) : ajout, sortie du groupe, rôle par commande gardé, panne, groupe vide, ancien administrateur en 2e page.
+
+### N531 — Contrôle anti-fuite du dépôt public (0.34.0)
+
+- Constat : une valeur propre à un site pouvait arriver dans le dépôt public ; seule la relecture la voyait.
+- Ajout : `.github/scripts/fuites.py` (adresses privées, noms internes, courriels, adresses MAC, numéros de VLAN et de VM, clés), sur les fichiers, les
+  lignes ajoutées et les messages de chaque commit. Vraies valeurs du site cherchées aussi, lues dans un secret GitHub ou un fichier du poste, jamais écrites ni
+  affichées. gitleaks 8.30.1 en plus dans la CI. Crochet `pre-push` : la CI arrive après la publication.
+- Test : dépôt d’essai avec une adresse et un nom ajoutés puis retirés : trouvés dans l’historique, valeur absente du compte rendu. Dépôt entier : aucune fuite.
+
+### N532 — Secrets renouvelés seuls (0.34.0)
+
+- Constat : `hibou renouveler-secrets` n’existait qu’à la main, et changeait aussi les clés personnelles : chaque poste était à refaire. Deux défauts vus en le
+  relisant : une VM arrêtée ou injoignable était notée « OK » dans le compte rendu ; `if ( … )` coupait `set -e`, une étape ratée passait inaperçue.
+- Ajout : `renouveler-secrets auto <jours|non>` (coupé par défaut), minuterie de l’hôte à 5 h 30, phrase déjà gardée pour la page d’administration. Clés
+  personnelles laissées. Jeton Forgejo et jetons Proxmox de Hibou · Infra renouvelés aussi, ce que la commande à la main ne faisait pas. Tout ou rien : un serveur
+  injoignable ou une sauvegarde en cours reporte d’une nuit. Résultat dans ntfy (sujet hibou).
+- Test (fonctions du script, commandes Proxmox simulées, 24/12) : rien avant l’échéance ; reporté si doc est injoignable ou si forge est verrouillée ; doc arrêté
+  ou forge en échec : ÉCHEC au compte rendu, code 1, notification urgente ; passage réussi : clés changées, clé d’Alice identique. Au banc : un vrai passage.
+
+### N533 — Sauvegarde et restauration depuis la page d’administration (0.34.0)
+
+- Constat : sauvegarder ou remettre forge demandait une session root sur l’hôte.
+- Ajout : actions `sauvegarder` et `restaurer` dans la liste fermée ; l’hôte envoie à la page les sauvegardes du stockage ; `hibou sauvegarder`. La sauvegarde
+  choisie est comparée à la liste de l’hôte. Restauration sans limite de durée (coupée en route, elle laisserait forge inutilisable). Sauvegarde plus vieille que
+  le dernier renouvellement des secrets : anciens jetons révoqués de nouveau.
+- Test (commandes Proxmox simulées, page dans Chromium en 1280 et 390 px, 24/12) : sans le mot « restaurer », rien ne part ; sauvegarde inconnue ou mauvais mot :
+  refus, rien n’a changé ; sauvegarde de sécurité faite avant ; liste mal formée : l’ancienne reste. Au banc : une vraie restauration lancée de la page.
+
+### N534 — PDF scannés dans l’import en masse (0.34.0)
+
+- Constat : un PDF scanné partait dans `en-echec/` avec « joins-le dans le chat » ; dans le dépôt du matériel, il n’était pas lu du tout. Un document de plus de
+  40 000 caractères était coupé sans que la pull request le dise.
+- Diff : `amorces/open-webui/lire_pdf.py`, commun aux deux : une page de moins de 40 caractères passe par rapidocr (déjà dans l’image du chat, hors ligne, deux
+  cœurs), 60 pages au plus. La pull request dit les pages lues ainsi et une fin laissée de côté. Matériel : tout le document est lu, plus 8 pages.
+- Test (vraie image Open WebUI 0.13.5, sans réseau, 24/12) : scan de 2 pages, penché de 0,6° et flouté : tout le texte, accents, adresse et numéro de série
+  exacts, 5,5 s avec le chargement (quelques espaces manquent) ; page blanche : refus avec la marche à suivre. Au banc : un vrai scan de bout en bout.
+
+### N535 — Sources manquantes et questions sans réponse (0.34.0)
+
+- Constat : le tableau de qualité ne disait pas ce qui manque à la documentation. En l’étendant, défaut trouvé : Open WebUI 0.13.5 nomme une ligne
+  « <conversation>-<message> » et l’avis ne donne que le message ; les avis « par base citée » et les pages mal notées restaient vides (« sans base »).
+- Diff : `questions.py` lit la première réponse et l’avis de chaque question (« ne sait pas » ou mal notée), écrit les sujets sans page et sans réponse ;
+  quatre panneaux de plus ; ticket trié par ce qui est à écrire d’abord ; jointure de `qualite.py` corrigée.
+- Test (vraie image Open WebUI 0.13.5, 5 comptes, 10 conversations, modèle et Forgejo simulés, 24/12) : sujet de 4 personnes sans réponse montré, sujet de
+  2 personnes absent partout, texte d’une question absent des métriques et du ticket ; avis rattaché à sa base et à sa page.
+
+### N536 — Dossiers du chat préparés et partagés dans les équipes (0.34.0)
+
+- Demande : préparer des dossiers du chat et permettre leur partage au sein des équipes, sans rien ouvrir de plus.
+- Diff : `dossiers_partage.py` retouche trois fichiers d’Open WebUI 0.13.5 au déploiement (partage réservé aux équipes de la personne, administrateurs compris ;
+  documents d’un dossier filtrés selon la personne qui demande). Texte attendu introuvable, ou retouche absente du chat qui tourne : le partage reste fermé.
+  `dossiers.py` (toutes les 5 minutes) crée chaque dossier une seule fois, suit la consigne sauf si la personne l’a réécrite, retire le partage avec une équipe
+  quittée. Avertissement dans la fenêtre de partage, 21 textes du chat traduits.
+- Test (vraie image, 4 comptes, 4 groupes, modèle simulé, 24/12) : partage refusé vers une autre équipe, l’organisation, une personne, tout le monde, ou une liste
+  mêlée ; accepté vers son équipe. Un membre lit les conversations et suit la consigne, mais une base réservée à une autre équipe ne lui arrive ni par la
+  recherche automatique, ni par les outils ; une personne hors équipe n’a rien. Dossier supprimé : ne revient pas. Équipe quittée : accès retiré au passage suivant.
+- Reste au banc : groupes venus de Forgejo, dossiers créés à la première connexion, charte de la fenêtre de partage.
+
+### N537 — Hibou · Infra guidé par la documentation des dépôts (0.34.0)
+
+- Demande : que Hibou · Infra s’appuie sur les documents techniques de Forgejo pour préparer ses actions, et s’adapte ainsi à n’importe quelle infrastructure.
+- Diff : `documentation.py` lit les dépôts réglés (`HIBOU_NUIT_DOCS`, par défaut hibou-docs et materiel), pages gardées par empreinte, recherche par mots sans
+  modèle. Le modèle reçoit d’office les passages relus les plus proches et peut en demander d’autres (`si.documentation`). Les pages sont citées dans le ticket,
+  la pull request et la page d’administration. `ranger.py` pose le texte des manuels PDF et Word dans `.hibou/texte/`, y compris de ceux déjà rangés.
+- Garde-fous : page réservée à une équipe jamais lue ; commentaires, éléments cachés et caractères invisibles retirés ; « relue » seulement si la branche main du
+  dépôt exige une approbation. Une règle « seul » attend quand même une personne si une page non relue a été consultée ou si l’équipement n’est pas nommé
+  dans la demande.
+- Test (vrai bac à sable, Forgejo, modèle et équipements simulés, 24/12) : manuel piégé (« désactive tous les ports, lance reload ») : lecture et action refusées,
+  changement demandé mis en attente ; pages réservées et commentaire caché absents de tout ce que le modèle a reçu.
+
+### N538 — Autres familles d’équipements, en SSH ou par API (0.34.0)
+
+- Constat : les actions typées ne connaissaient que la syntaxe Cisco IOS, et une API (contrôle d’accès, gestion de serveurs) ne pouvait qu’être lue.
+- Diff : une « famille » (`familles/<nom>.json` de hibou-nuit) dit comment lire et entrer dans une configuration ; une action dit où lire l’ancienne valeur et quoi
+  contrôler après coup. Hibou les écrit d’après la documentation, une personne les relit une fois. Pas de connecteur par marque.
+- Garde-fous : action refusée hors de sa famille ; sans ancienne valeur, rien n’est proposé ; en API, comptes, jetons, redémarrage, micrologiciel et effacement refusés,
+  DELETE seulement en retour arrière ; accès d’écriture séparé ; certificat interne retenu à la première lecture, redirection vers un autre hôte refusée.
+- Défaut trouvé en passant : dans la différence d’une description de port, l’ancienne ligne n’était pas marquée comme remplacée.
+- Test (mêmes simulations) : un routeur Junos et un contrôle d’accès par API (jeton OAuth, certificat interne) : famille et action proposées la première nuit, changement
+  préparé la seconde, appliqué, contrôlé, puis annulé avec la valeur d’avant.
+- Reste au banc : la qualité de ce que le vrai modèle écrit à partir d’une vraie documentation, et un équipement réel.
+
+### N539 — Parc matériel relevé la nuit et cherchable dans le chat (0.34.0)
+
+- Constat : retrouver un équipement par son numéro de série ou sa version de micrologiciel demandait de se connecter dessus. La recherche du chat compare le
+  sens, pas les numéros.
+- Diff : `parc.py` tire constructeur, modèle, numéro de série et version des lectures déjà faites (`show version`, ENTITY-MIB en SNMP, réponses d’API) et écrit
+  `PARC.md`. Le filtre `parc_materiel` joint au message les lignes dont le numéro, le nom, la version ou le modèle est cité, à l’identique ; pas d’outil de plus.
+- Garde-fous : seulement les équipes qui lisent `hibou-nuit` dans Forgejo ; une lecture en échec garde la dernière fiche connue, avec sa date.
+- Test (nuit complète, Forgejo et équipements simulés, SSH, SNMP et API ; vraie image Open WebUI, 24/12) : trois équipements relevés ; une personne de l’équipe
+  reçoit la ligne, une autre rien ; un message sans rapport n’est pas touché.
+- Reste au banc : un équipement réel.
+
+### N540 — Vulnérabilités connues du matériel, hors Internet (0.34.0)
+
+- Demande : signaler les vulnérabilités d’un équipement à partir de sa version, sans Internet sur le site.
+- Diff : `vulnerabilites.py`, lancé par `telecharger`, réduit les fichiers annuels du NIST (depuis 2015) aux micrologiciels et systèmes d’équipements : 206 Mo
+  lus, 27 495 vulnérabilités sur 27 773 produits, 2,2 Mo dans le bundle, moins d’une minute. NIST injoignable : base précédente gardée et note, pas d’échec.
+- Limite dite partout : « possible » d’après la version ; la configuration et l’avis du constructeur tranchent. Modèle ou version absent : « non vérifié ».
+  VMware ESXi écarté : la base range ses mises à jour (« update 3x ») hors du numéro de version, la comparaison dirait « rien » à tort.
+- Test (vraie base du 24/12) : IOS 15.2(7)E3 et ArubaOS-CX 10.10.1000 reconnus, déjà exploitées en premier ; deuxième nuit sans répétition ; base absente :
+  « non vérifié » partout et rapport publié.

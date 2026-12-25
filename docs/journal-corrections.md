@@ -3228,3 +3228,22 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 
 - Constat : seuls les paliers de 4 et 8 Go sont mesurés ; le README et le menu ne le disaient pas.
 - Diff : marque et note dans le README, note au menu dès 16 Go.
+
+### N565 — Éditeur du poste en anglais à la première ouverture (#112)
+
+- Constat : VSCodium 1.143 s’ouvre en anglais malgré le paquet de langue française installé.
+- Cause : l’éditeur lit `languagepacks.json`, qu’il n’écrit lui-même que pendant son premier lancement ; le français n’arrivait qu’au deuxième.
+  La version du paquet n’est pas en cause : le 1.131 s’applique à la 1.143.
+- Diff : les deux installateurs écrivent ce fichier, limité à l’interface ; l’éditeur le complète au premier lancement (94 traductions).
+- VSCodium 1.148 : pas encore publiée le 25/12/2026 (dernière : 1.143.17232 ; la 1.148 n’existe que chez Microsoft). La veille la signalera.
+- Test (VSCodium 1.143.17232 sous Linux, dossier personnel vide, bloc de l’installateur) : anglais puis français avant ; français aux deux
+  lancements après. Windows : même fichier, à essayer sur un vrai poste.
+
+### N566 — Cartes graphiques perdues après un rechargement de systemd (suite de N186)
+
+- Constat : `systemctl daemon-reload` dans la VM retire les cartes aux conteneurs démarrés (« Failed to initialize NVML: Unknown Error ») ; le modèle
+  passe sur le processeur. N186 ne couvre que la mise à jour de Hibou, pas une mise à jour du système.
+- Cause : le runtime NVIDIA autorise les cartes à l’insu de Docker et de systemd, qui les oublie en réécrivant les droits du conteneur.
+- Diff : `devices:` déclare `/dev/nvidiactl`, `/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools` et le fichier de chaque carte (solution donnée par NVIDIA) pour
+  llama-swap, ComfyUI et l’exportateur ; `hibou-services` crée ces fichiers au démarrage de la VM. Le contrôle de N186 reste en secours.
+- Test : autotest, compose produit relu par Docker avec trois fausses cartes numérotées dans le désordre. Sans carte ici : effet à prouver au banc.

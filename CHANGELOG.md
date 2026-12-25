@@ -9,6 +9,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Forgejo 18 préparé** : réglages valables en 17 et en 18, secret retiré de la 18 rendu facultatif (N562).
 - **Veille des versions** : outils téléchargés, Open WebUI, llama-swap, Caddy et OpenCode suivis ; les versions correctives de sécurité sont marquées « prioritaire » ; les fins de support éditeur sont annoncées 60 jours avant (#40, N563).
 - **Paliers de 16 Go et plus** : signalés « pas encore mesurés » dans le README et le menu (#17, N564).
+- **Éditeur du poste en français dès la première ouverture**, sans réglage (#112, N565).
+- **Cartes graphiques** : un rechargement de systemd dans la VM ne les retire plus aux modèles en marche (N566).
 
 ## 0.25.0 — à paraître
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).

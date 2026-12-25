@@ -2,7 +2,7 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## Socle à jour : état au 24/12/2026 (N560 à N564)
+## Socle à jour : état au 24/12/2026 (N560 à N566)
 
 Part de `developpement-0.25.0`, sans rien y ajouter. Open WebUI 0.14.3, .NET 10, Forgejo 18 préparé, veille, paliers non mesurés. Essayé avec les
 vraies images hors d’un serveur (détail au journal). Numéro de version donné à la publication ; notes de version, PDF et captures à faire alors.
@@ -16,6 +16,10 @@ vraies images hors d’un serveur (détail au journal). Numéro de version donn�
 5. Bandeau de maintenance, questions fréquentes, usage par équipe, inventaire, import en masse.
 6. `hibou revenir forge` : retour en 0.13.5, puis nouvelle mise à jour.
 7. CI : `modele-dotnet` (.NET 10) et un projet resté en .NET 8.
+8. Cartes (N566), sur doc puis dev : `mettre-a-jour`, `docker exec hibou-<rôle>-llama-swap-1 nvidia-smi -L`, `systemctl daemon-reload`, même commande : mêmes
+   cartes, sans redémarrage. Pareil pour l’exportateur, et ComfyUI sur doc. Puis arrêt et démarrage de la VM : tous les conteneurs repartent.
+   En cas d’échec : `ls -l /dev/nvidia* /dev/char/195:*` et la version de runc.
+9. Poste Windows et Linux neufs (N565) : l’éditeur s’ouvre en français la première fois ; un poste déjà installé garde ses réglages.
 
 Passer à Forgejo 18, une fois publiée (prévue le 14/01/2027, avant l’arrêt de la 17 le 28/01/2027) :
 
@@ -138,7 +142,6 @@ python3 .github/scripts/liens.py                         # liens et images de la
 
 ## Limites connues
 
-- Éditeur : VSCodium 1.143 reste en anglais. Le pack de langue française n'existe qu'en 1.131 et 1.148 (Open VSX comme Microsoft), et VS Code n'applique qu'un pack de sa propre version. Il passera en français avec VSCodium 1.148.
 - Poste Windows : Git n'est pas fourni par Hibou ; sans lui, l'éditeur ne peut ni valider ni pousser. À installer depuis le miroir de logiciels du site, en attendant qu'il soit livré avec le poste.
 - Éditeur : à la première ouverture, Continue montre une carte qui propose des clés OpenAI, Anthropic ou Gemini. Il suffit de la fermer : Hibou · Code est déjà configuré et répond sans clé.
 - Une VM doc ou dev déjà créée garde sa mémoire : à réduire à la main si elle dépasse les trois quarts de l’hôte

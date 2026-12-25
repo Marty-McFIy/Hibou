@@ -3169,6 +3169,9 @@ Wants=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=$1
+# VM à cartes : /dev/nvidia* créés avant les conteneurs qui les déclarent (N566). « - » : sans effet sur forge.
+ExecStartPre=-/usr/bin/nvidia-smi -L
+ExecStartPre=-/usr/bin/nvidia-modprobe -u -c=0
 ExecStart=/usr/bin/docker compose up -d
 [Install]
 WantedBy=multi-user.target
@@ -3251,6 +3254,17 @@ client_reseau() {  # DNS et heure depuis la VM forge
   fait "DNS et heure pointés sur forge ($HIBOU_IP_FORGE)."
 }
 
+# Cartes déclarées une par une au conteneur (N566) : posées par le seul runtime NVIDIA, Docker ne les connaît pas, et un rechargement
+# de systemd les retire (« Failed to initialize NVML »). « deploy » reste : il apporte les bibliothèques du pilote.
+noeuds_gpu() {  # [index nvidia-smi…], toutes sans argument → liste JSON pour « devices: »
+  nvidia-modprobe -u -c=0 >/dev/null 2>&1 || true   # crée /dev/nvidia-uvm s’il manque encore
+  local mineurs=() i l='"/dev/nvidiactl","/dev/nvidia-uvm","/dev/nvidia-uvm-tools"'
+  # Le numéro de /dev/nvidiaN n’est pas forcément l’index de nvidia-smi.
+  mapfile -t mineurs < <(nvidia-smi -q | awk -F': *' '/Minor Number/ {print $2}')
+  for i in $( (( $# )) && echo "$@" || echo "${!mineurs[@]}"); do l+=",\"/dev/nvidia${mineurs[i]}\""; done
+  echo "[$l]"
+}
+
 exportateurs() {  # bloc compose
   printf '%s' "
   node-exporter:
@@ -3264,6 +3278,7 @@ exportateurs() {  # bloc compose
     image: ${IMAGES[gpu-exporter]}
     restart: unless-stopped
     ports: [\"9835:9835\"]
+    devices: $(noeuds_gpu)
     deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu, utility] }] } } }"
 }
 
@@ -5058,6 +5073,7 @@ installer_gpu() {  # rôle bundle
     command: [${args:+\"$args\"}]
     ports: [\"8188:8188\"]
     volumes: [\"/srv/models/comfy:/opt/comfyui/models/checkpoints:ro\", \"comfy-sortie:/opt/comfyui/output\"]
+    devices: $(noeuds_gpu $(jq -r '.[]' <<< "$IDX_IMG"))
     deploy: { resources: { reservations: { devices: [{ driver: nvidia, device_ids: $IDX_IMG, capabilities: [gpu] }] } } }
     networks: [externe]"
   fi
@@ -5068,6 +5084,7 @@ services:
     image: ${IMAGES[llama-swap]}
     restart: unless-stopped
     volumes: ["/srv/models:/models:ro", "./llama-swap.yaml:/app/config.yaml:ro"]
+    devices: $(noeuds_gpu $(jq -r -n --argjson a "$IDX_LLM" --argjson b "$IDX_RAG" '($a + $b)[]'))
     deploy: { resources: { reservations: { devices: [{ driver: nvidia, device_ids: $(jq -c -n --argjson a "$IDX_LLM" --argjson b "$IDX_RAG" '$a + $b'), capabilities: [gpu] }] } } }
     networks: [interne]
   priorite:
@@ -9225,6 +9242,10 @@ if ($code.Source -like '*codium*' -or $code.FullName -like '*codium*') {
     Remove-Item $lf -Force
     $av = Join-Path $env:USERPROFILE '.vscode-oss\argv.json'
     if (-not (Test-Path $av)) { New-Item -ItemType Directory -Force (Split-Path $av) | Out-Null; [IO.File]::WriteAllText($av, "{`n  `"locale`": `"fr`"`n}`n", (New-Object Text.UTF8Encoding $false)) }
+    # Sans ce fichier, que l'editeur n'ecrit qu'a son premier lancement, celui-ci reste en anglais (N565).
+    $lp = Join-Path $env:APPDATA 'VSCodium\languagepacks.json'
+    $lx = Get-ChildItem (Join-Path $env:USERPROFILE '.vscode-oss\extensions') -Directory -Filter 'ms-ceintl.vscode-language-pack-fr-*' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($lx -and -not (Test-Path $lp)) { [IO.File]::WriteAllText($lp, ('{"fr":{"hash":"hibou","extensions":[],"label":"fr","translations":{"vscode":"' + $lx.FullName.Replace('\', '/') + '/translations/main.i18n.json"}}}'), (New-Object Text.UTF8Encoding $false)) }
     Copy-Item (Join-Path $ici 'reglages-vscodium.json') (Join-Path $us 'settings.json')
   }
 }
@@ -9354,6 +9375,10 @@ case "$ed" in *codium*)
     tele "$accueil/postes/vscode-langue-fr.vsix" "$t.fr.vsix"
     "$ed" --install-extension "$t.fr.vsix" --force >/dev/null 2>&1; rm -f "$t.fr.vsix"
     [ -f "$HOME/.vscode-oss/argv.json" ] || { mkdir -p "$HOME/.vscode-oss"; printf '{\n  "locale": "fr"\n}\n' > "$HOME/.vscode-oss/argv.json"; }
+    # Sans ce fichier, que l’éditeur n’écrit qu’à son premier lancement, celui-ci reste en anglais (N565).
+    for d in "$HOME"/.vscode-oss/extensions/ms-ceintl.vscode-language-pack-fr-*; do
+      [ ! -d "$d" ] || [ -f "$us/../languagepacks.json" ] || printf '{"fr":{"hash":"hibou","extensions":[],"label":"fr","translations":{"vscode":"%s/translations/main.i18n.json"}}}' "$d" > "$us/../languagepacks.json"
+    done
   fi
   [ -f "$us/settings.json" ] || cp "$ici/reglages-vscodium.json" "$us/settings.json" ;;
 esac
@@ -12493,6 +12518,10 @@ PY
     grep -q 'conversation non copiee, elle reste sur ce poste' "$0" && grep -q 'conversation non copiée, elle reste sur ce poste' "$0" || erreur "Poste : /remote copier muet quand Hibou est injoignable (N183)."
     grep -q '/srv/hibou/retires.txt' "$0" && grep -q 'RETIRES = ' "$ICI_HIBOU/amorces/admin/page.py" || erreur "Administration : une personne retirée reste affichée avec son équipe."
     declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' || erreur "Comptes : après un retrait ou une nouvelle clé, la suite vise la dernière personne listée (N184)."
+    # N566 : cartes déclarées par leur fichier (numéro mineur, pas l’index de nvidia-smi) dans les trois services qui s’en servent.
+    ( nvidia-modprobe() { :; }; nvidia-smi() { printf '    Minor Number                          : %s\n' 1 0; }
+      [[ "$(noeuds_gpu 0)" == *'uvm-tools","/dev/nvidia1"]' && "$(noeuds_gpu)" == *'"/dev/nvidia1","/dev/nvidia0"]' ]] ) \
+      && (( $(grep -c '^    devices: \$(noeuds_gpu' "$0") == 3 )) || erreur "Cartes graphiques : fichiers mal déclarés aux conteneurs (N566)."
     sed -n '/^  \[\[ "\$role" != dev \]\] || garde_completion$/,/^  cartes_conteneurs "\$role"$/p' "$0" | grep -q cartes_conteneurs \
       || erreur "Serveur : un rechargement de systemd après le contrôle des cartes laisse le modèle sans carte (N186)."
     essai_place_maj || erreur "Mise à jour : le contrôle de place libre dans la VM ne refuse pas un disque plein (N185)."

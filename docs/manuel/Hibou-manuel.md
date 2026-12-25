@@ -660,6 +660,24 @@ s’applique d’office à tous les exports.
 
 ![Procédure rédigée sur son gabarit : boutons PDF, Word, PowerPoint et Excel sous la réponse](../captures/0.23.0/chat-procedure.png)
 
+### Les Créations
+
+Demande une page web, une maquette, un schéma ou un tableau : Hibou l’écrit dans sa réponse, et le bouton **Créations**, en haut à
+droite, ouvre un panneau qui rassemble tout ce que la conversation a produit, un onglet par création. Une page ou une image s’y
+ouvre toute seule dès qu’elle est écrite.
+
+| Création | Ce que tu peux en faire |
+| --- | --- |
+| **Page** | l’essayer sur place, l’ouvrir en plein écran, la télécharger en HTML |
+| **Schéma**, **Image** | la télécharger en PNG ou en SVG, l’ouvrir en plein écran |
+| **Tableau** | le télécharger pour un tableur (CSV), ou le copier puis le coller dans Excel |
+
+![Une page écrite par Hibou, ouverte dans le panneau Créations](../captures/0.27.0/creations-page-nuit.png)
+
+Pour changer une création, demande-le dans la conversation : la nouvelle version arrive dans un nouvel onglet, l’ancienne reste. Une
+page tourne isolée : elle ne voit ni tes conversations, ni ton compte, et ne charge rien d’extérieur. Une conversation temporaire
+n’est pas enregistrée : elle n’a pas de Créations, seulement le bouton « Aperçu » d’un bloc de code.
+
 Tu as ton propre gabarit (compte rendu, fiche maison) ? Colle-le dans la demande avec les faits : Hibou suit tes titres,
 dans l’ordre, et remplit tes tableaux. Ce qui manque est marqué « À compléter : ».
 

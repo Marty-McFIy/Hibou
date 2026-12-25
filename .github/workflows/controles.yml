@@ -40,6 +40,8 @@ jobs:
         run: HIBOU_AUTOTEST=1 python3 .github/scripts/veille.py
       - name: Python des amorces et du miroir
         run: python3 -m py_compile hibou-miroir.py $(find amorces -name '*.py')
+      - name: Créations du chat (lecture des réponses, exports)
+        run: node .github/scripts/essai-creations.js
       - name: JSON des amorces
         run: |
           for f in $(find amorces charte -name '*.json'); do

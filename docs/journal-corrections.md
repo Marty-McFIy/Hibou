@@ -3176,3 +3176,11 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   `INVALIDATE_REFRESH_TOKENS: "false"` dans Forgejo (une page envoie plusieurs requêtes à la fois avec le même témoin).
 - Test (vraies images Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, durées ramenées à 30 s) : 401 avant ; après, 200 au-delà de la durée du jeton, 20 requêtes
   simultanées en 200, un seul renouvellement ensuite ; en-tête de groupe imité sans session : refusé. Au banc : laisser l’accueil ouvert plus d’une heure.
+
+### N760 — Site : cadres blancs autour du logo, du badge des contrôles et du schéma
+
+- Symptôme : en thème Nuit, la page Présentation du site public montre un cadre clair autour du logo, du badge « passing » et du schéma d’architecture ; le manuel aussi.
+- Cause : `hibou-mkdocs.css`, partagé avec la documentation interne, met un fond clair derrière chaque image `.svg`, pour les schémas exportés dessinés en foncé.
+  Sur le site, ces images ont déjà leur fond ou leur variante Nuit. De plus, `<picture>` suit le thème de l’appareil, pas le bouton du site.
+- Diff (`site/hibou.css`) : pas de cadre sur le site public ; logo et schéma choisis selon le thème de la page. La documentation interne ne change pas.
+- Test : site construit, 14 pages à la taille d’un téléphone, appareil en sombre puis en clair, avec et sans le bouton de thème : aucun cadre, bonne variante à chaque fois.

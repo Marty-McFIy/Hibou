@@ -25,8 +25,6 @@ Un commit par sujet, pour en reprendre un sans l’autre. Rien n’est encore pa
 - **0.34.0** : garder `dossiers_partage.py`. Les droits de la 0.14 sont moins stricts que « au sein des équipes seulement » (N596) ; les trois
   retouches s’appliquent telles quelles à la 0.14.3.
 - **Notifications des tâches planifiées** : au banc, vérifier que la cloison laisse `hibou-recherche` publier dans ntfy, et que le chat n’y accède toujours pas.
-- **Charte 3** : retirer ce qui habille Uptime Kuma (`charte/outils/uptime-kuma.css`, sa part de `charte/retouches.py`, `generer-themes.py` et
-  `OUTILS.md`, `image_charte` pour `hibou/uptime-kuma:actuel`).
 - **Rôle administrateur** (N650 et suivants) : `comptes effacer` refuse déjà une personne de `HIBOU_ADMINISTRATEURS`. L’accès aux conversations du
   chat se règle dans cette branche-là, pas ici.
 - **Open WebUI 0.14** : `effacer.py` passe par le code d’Open WebUI et marche dans les deux versions ; refaire ses essais à chaque montée de version,

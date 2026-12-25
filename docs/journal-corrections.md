@@ -3289,7 +3289,8 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff : `hibou diagnostic --panne` ajoute l’essai d’une image, l’état et les journaux (`amorces/diagnostic/releve.sh`, lecture seule, ni
   configuration ni variables des conteneurs), nettoyés par `anonymiser.py` : valeurs connues de Hibou, puis formes reconnues. Un secret connu encore
   présent : rien n’est écrit. Relevé brut en mémoire vive, effacé dans tous les cas.
-- Test : autotest (17 motifs qui ne doivent plus paraître, lignes utiles inchangées) ; rapport complet produit avec Docker, un vrai Forgejo et des VM
+- Conversations : jamais lues, et le texte qu’une erreur en citerait est retiré (champs `messages`, `content`, `prompt`…, longues phrases entre guillemets).
+- Test : autotest (17 motifs qui ne doivent plus paraître, six erreurs citant une conversation, lignes utiles inchangées) ; rapport complet produit avec Docker, un vrai Forgejo et des VM
   simulées. Limite : une VM injoignable ne donne pas ses noms, le rapport le dit ; une erreur peut citer un mot du site : à relire avant l’envoi.
 
 ### N705 — Création d’images absente du diagnostic (#86)

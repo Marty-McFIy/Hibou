@@ -160,6 +160,12 @@ def nettoyer(texte, connus, config=""):
     t = re.sub(r"-----BEGIN [A-Z ]*-----.*?(-----END [A-Z ]*-----|\Z)", "<clé ou certificat>", texte, flags=re.S)
     if secrets:
         t = re.sub("|".join(map(re.escape, secrets)), "<secret>", t)
+    # Texte d'une conversation cité par une erreur : fin de ligne coupée après un champ qui en porte, longue phrase entre
+    # guillemets retirée (fermés ou non : les lignes sont tronquées à 300 caractères).
+    t = re.sub(r"""(?i)(\b(?:content|contenu|messages|prompt|query|question|questions|input|text|texte|title|titre|body|documents?|arguments|reasoning_content|response|réponse)["']?\s*[:=]\s*)(?=["'\[{]).*""",
+               r"\1<texte>", t)
+    t = re.sub(r"(?i)((?:parse|parsing) input at pos \d+:|last read:).*", r"\1 <texte>", t)
+    t = re.sub(r"""["«“](?=(?:[^"»”\n]*?\s){7})[^"»”\n]{40,}(?:["»”]|$)|(?<!\w)'(?=(?:[^'\n]*?\s){7})[^'\n]{40,}(?:'|$)""", "<texte>", t, flags=re.M)
     t = re.sub(r"://[^/\s:@]+:[^/\s@]+@", "://<secret>@", t)
     t = re.sub(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9+/_=.~-]{8,}", r"\1 <secret>", t)
     t = re.sub(r"\beyJ[\w-]+\.[\w-]+\.[\w-]*|\b(?:sk|ghp|gho|ghs|hf|glpat|github_pat)[-_](?=[\w-]*\d)[A-Za-z0-9_-]{12,}", "<secret>", t)

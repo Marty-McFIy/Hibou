@@ -12809,6 +12809,11 @@ utile = ('RuntimeError: CUDA error: out of memory\nFile "/opt/comfyui/execution.
          "2026-12-25T20:26:44Z 127.0.0.1:8188 std::vector::at Failed to initialize NVML: Unknown Error\n")
 assert a.nettoyer(utile, connus, conf) == utile, a.nettoyer(utile, connus, conf)
 assert a.oublis("x court-1234", connus) == 1
+# Conversation citée par une erreur : retirée, avec la cause gardée.
+for ligne in ('ERROR payload {"model": "hibou", "messages": [{"role": "user", "content": "licencier Zoé en mars"}]}', "KeyError 'x' body={'prompt': 'licencier Zoé en mars'",
+              "ERROR Failed to parse input at pos 12: licencier Zoé en mars", "ValueError: [json] parse error, last read: 'licencier Zoé",
+              'ERROR réponse refusée "il faut licencier Zoé en mars, avant la paie du mois', "ERROR 'il faut licencier Zoé en mars, avant la paie du mois' invalide"):
+    n = a.nettoyer(ligne, [], ""); assert "Zoé" not in n and "<texte>" in n and "rror" in n.lower(), n
 PY
   # Essai de restauration (N701), avec un Proxmox simulé : numéro pris entre-temps, rien n’est détruit ; stockage qui se remplit,
   # la restauration est arrêtée ; réseau coupé avant tout démarrage.

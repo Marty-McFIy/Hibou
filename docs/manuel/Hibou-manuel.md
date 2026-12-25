@@ -295,7 +295,8 @@ Proxmox, les comptes rendus de mise à jour et les erreurs des journaux, sur l�
 
 - Les secrets sont retirés. Les personnes, dépôts, adresses, machines et le domaine deviennent des repères (`personne-1`, `ip-forge`,
   `depot-2`), toujours les mêmes dans un rapport. S’il reste un secret connu, le fichier n’est pas écrit.
-- Les conversations ne sont jamais lues, mais un message d’erreur peut citer un mot du site : relis le fichier avant de l’envoyer.
+- Les conversations ne sont jamais lues, et le texte qu’une erreur en citerait est retiré. Une forme inattendue peut toujours passer :
+  relis le fichier avant de l’envoyer.
 - Le diagnostic simple, lui, montre les adresses et les noms des machines : ne le publie pas.
 - Une panne sur doc ou dev, portée par un autre hôte : lance la commande sur cet hôte-là.
 

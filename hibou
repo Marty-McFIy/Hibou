@@ -5117,10 +5117,12 @@ EOF
   service_demarrage /srv/hibou
   demarrer /srv/hibou
   [[ -z "${HIBOU_MAJ:-}" ]] || redemarrer_montages_changes /srv/hibou "$montages_avant"
+  # N186 : garde_completion recharge systemd (daemon-reload) : avant le contrôle des cartes, jamais après.
+  [[ "$role" != dev ]] || garde_completion
   cartes_conteneurs "$role"
   verifier_speculatif
   verifier_contexte
-  [[ "$role" != dev ]] || { garde_completion; controle_completion; }
+  [[ "$role" != dev ]] || { controle_completion; cartes_conteneurs "$role"; }
   fait "Serveur $role démarré : $NB_LLM carte(s) pour le LLM${UUID_RAG:+, 1 pour la recherche documentaire}, modèle principal $PRINCIPAL. API via https://llm-$role.$DOMAINE"
 }
 
@@ -12731,6 +12733,8 @@ PY
     grep -q 'conversation non copiee, elle reste sur ce poste' "$0" && grep -q 'conversation non copiée, elle reste sur ce poste' "$0" || erreur "Poste : /remote copier muet quand Hibou est injoignable (N183)."
     grep -q '/srv/hibou/retires.txt' "$0" && grep -q 'RETIRES = ' "$ICI_HIBOU/amorces/admin/page.py" || erreur "Administration : une personne retirée reste affichée avec son équipe."
     declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' || erreur "Comptes : après un retrait ou une nouvelle clé, la suite vise la dernière personne listée (N184)."
+    sed -n '/^  \[\[ "\$role" != dev \]\] || garde_completion$/,/^  cartes_conteneurs "\$role"$/p' "$0" | grep -q cartes_conteneurs \
+      || erreur "Serveur : un rechargement de systemd après le contrôle des cartes laisse le modèle sans carte (N186)."
     essai_place_maj || erreur "Mise à jour : le contrôle de place libre dans la VM ne refuse pas un disque plein (N185)."
     grep -q 'docker image prune -f' <<< "$(declare -f controle_apres_maj)" && grep -q 'docker image prune -f' <<< "$(declare -f controle_place_maj)" || erreur "Mise à jour : les images remplacées ne sont plus supprimées après le contrôle final (N185)."
     essai_comptes_cible || erreur "Comptes : « retirer » ou « nouvelle-cle » vise une autre personne que celle demandée (N184, essai avec trois comptes fictifs)."

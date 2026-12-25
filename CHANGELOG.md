@@ -3,7 +3,62 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## Bonnes pratiques des éditeurs et des agences — à paraître (numéro donné à la publication)
+## Fiabilité et exploitation — à paraître (numéro donné à la publication)
+
+**Exploitation et dépannage**
+
+- **Sauvegardes prouvées** : les essais mensuels de restauration et de reprise vérifient les bases et comparent comptes, dépôts, tickets, conversations et fichiers à la forge en service ; une sauvegarde vide ne passe plus (N700).
+- **Essai de restauration sans risque pour la forge** : il s’arrête avant de remplir le stockage des VM et ne détruit que la VM qu’il a créée (N701).
+- **Sans le chat** : la sauvegarde hors cluster, son essai et la reconstruction marchent aussi quand le chat est décoché (N702).
+- **Alertes** : essai de restauration ou de reprise jamais fait, ou trop ancien (N703). Bouton « Essai de restauration » dans la page d’administration.
+- **Rapport de panne** : `hibou diagnostic --panne` réunit états et journaux dans un seul fichier à envoyer, sans secret, ni personne, ni adresse (N704).
+- **Création d’images** : contrôlée par le diagnostic ; une image de contrôle ratée dit pourquoi (#86, N705).
+- **Sauvegarder et remettre forge en un bouton** dans la page d’administration : liste des sauvegardes, état actuel gardé d’abord, mot à taper pour confirmer ; `hibou sauvegarder` en ligne de commande (N533).
+- **Secrets renouvelés seuls** : `hibou renouveler-secrets auto 90`, ou un choix dans la page d’administration. La nuit, sans toucher aux clés personnelles ; reporté si un serveur manque ; résultat en notification (N532).
+- **Alerte quand un service s’arrête** : le chat, la forge, l’agent de chaque personne et la documentation sont appelés chaque minute depuis forge ; sans réponse pendant 5 minutes, les administrateurs sont prévenus dans ntfy. Frise « Services de forge » dans Grafana (N590).
+- **Uptime Kuma retiré** : installé sans aucune surveillance, il est remplacé par cette alerte. Un site qui y avait saisi les siennes garde ses données et reçoit leur liste, avec la commande pour le relancer à part (N591).
+
+**Personnes, avis et données**
+
+- **Rôle administrateur** : `hibou comptes administrateur <identifiant> <oui|non>`, ou la fiche de la personne dans la page d’administration ; rôle limité, sans les conversations du chat ; au retrait, les accès se ferment tout de suite (N651).
+- **Compte administrateur de Hibou sans restriction** : il a aussi son espace OpenCode, passe devant dans la file, et reste seul propriétaire, seul administrateur du chat et seul à donner le rôle (N650).
+- **Annuaire** : le groupe des administrateurs donne ce rôle limité, et plus l’administration de Forgejo ; un groupe vide le retire (N652).
+- **Donner un avis, proposer une idée** : deux boutons sur la page d’accueil et « Avis » dans l’espace de travail ouvrent un court formulaire de la forge (dépôt `hibou-avis`) ; chacun voit ceux de l’équipe, ajoute « moi aussi » (👍) et suit la réponse dans « Pour toi » (N730).
+- **Pouces du chat sans copie de la conversation** : Open WebUI joignait à chaque note une copie de tout l’échange ; elle n’est plus gardée. **À savoir avant la mise à jour** : les anciennes copies sont effacées, sans retour possible ; les conversations, les notes, les raisons et les commentaires restent (N731).
+- **Page d’administration, onglet « Avis »** : ce qui bloque d’abord, puis ce que le plus de personnes demandent ; pouces du chat et commentaires, sans nom (N732).
+- **Effacer les données d’une personne** : `hibou comptes effacer <identifiant>`, après « retirer », montre ce qui part puis efface définitivement ses conversations, fichiers, mémoires, notes, espace de travail et comptes. Ce qu’elle a partagé reste à l’équipe (N593).
+- **Durée de conservation des conversations** : `hibou conservation <mois>` efface chaque nuit celles qui n’ont plus d’activité depuis cette durée. Désactivé tant que l’administrateur ne l’a pas choisi (N593).
+- **Qualité des réponses** : sujets demandés sans page, questions restées sans réponse et part de ces questions, dans Grafana et dans le ticket « Questions fréquentes ». Jamais en dessous de 3 personnes, sans question ni auteur. L’avis par base citée, vide depuis Open WebUI 0.13.5, est de nouveau rempli (N535).
+
+**Chat et documentation**
+
+- **Tâches planifiées** : les automatisations du chat posent une demande à Hibou à heure fixe ; un nom qui finit par `[notification]` ou `[ticket équipe/dépôt]` envoie aussi la réponse là, et signale un échec (N594).
+- **Dossiers du chat** : Procédures, Dépannage et Comptes rendus préparés pour chacun, avec leur consigne (liste à toi dans `dossiers.json` de hibou-docs). Un dossier se partage avec une de ses équipes, jamais plus large ; la fenêtre prévient que tout s’y lit, et chacun ne lit par ce dossier que les documents auxquels il a droit (N536).
+- **Dossier partagé, souvenirs gardés pour soi** : chacun ne voit que les siens ; dans un dossier partagé, le chat ne se sert ni des souvenirs ni des conversations privées (N752).
+- **PDF scannés** lus dans l’import en masse et dans le dépôt du matériel, par la reconnaissance de caractères déjà présente ; la pull request le signale. Un manuel du matériel est lu en entier, plus seulement ses 8 premières pages (N534).
+- **Cinq modèles de rédaction masqués retirés** : « Hibou » joint déjà le gabarit lui-même. Une conversation ouverte avec l’un d’eux se poursuit en choisissant « Hibou » (N592).
+
+**Hibou · Infra et matériel**
+
+- **Hibou · Infra suit ta documentation** : avant de préparer un changement, il cherche dans `hibou-docs`, `materiel` et les dépôts de ton choix (`hibou nuit docs`) comment ce matériel se règle, et cite les pages dans le ticket. Une page est une donnée : elle n’ajoute aucun droit, ses passages cachés sont retirés, et une page non relue empêche toute application sans ton accord (N537).
+- **D’autres équipements que Cisco et proches** : Hibou décrit une sorte d’équipement inconnue (en SSH ou par API) d’après sa documentation, l’ouvre en pull request, puis s’en sert une fois relue. Valeurs d’avant, contrôle et retour arrière obligatoires ; accès d’écriture d’une API à part, chiffré (N538).
+- **Parc matériel** : modèle, numéro de série et version de chaque équipement relevés la nuit (`PARC.md` de hibou-nuit). Dans le chat, un numéro de série, un nom ou une version suffit pour retrouver l’équipement, pour les équipes qui lisent ce dépôt (N539).
+- **Vulnérabilités connues du matériel** : base du NIST prise à la préparation du bundle, comparée chaque nuit aux versions relevées, hors Internet. Une nouvelle vulnérabilité grave est annoncée une fois ; version ou modèle inconnu : « non vérifié », jamais « rien » (N540).
+
+**Modèles et vitesse**
+
+- **Modèles candidats par palier** : le bundle peut porter, à côté du modèle en place, celui que la veille propose : 8 Go dev
+  (Ornith 1.5 9B), 16 Go (Qwen4 35B-A3B IQ2, 64k), 24 Go (Qwen4 35B-A3B IQ3, 256k), 96 et 128 Go (NemoChonk Nano 95B), images dès
+  8 Go (Z-Image-Turbo). Une question à la préparation ; rien ne change à l’installation (N370).
+- **`hibou comparer-modeles <doc|dev|images>`** : mesure les deux sur les vraies cartes (contexte, marge, qualité, vitesse), adopte le
+  candidat s’il ne fait rien perdre, remet l’ancien sinon ou en cas de coupure. Images : mêmes demandes aux deux, tu choisis.
+  `hibou comparer-modeles-annuler` revient en arrière (N371).
+- **Vitesse** : à l’installation, Hibou essaie le décodage MTP (Qwen4) et le mode `tensor` (plusieurs cartes) et les garde seulement
+  s’ils écrivent au moins 5 % plus vite, sans perte de réponse juste, de lecture ni de marge ; contexte inchangé (N372).
+- **Moteur** : llama-swap v286 (llama.cpp b13642). L’ancien décodage spéculatif par second modèle, retiré de llama.cpp, disparaît (N373).
+
+**Sécurité et réglages**
+
 - **Une page dit ce que Hibou suit** : recommandations de chaque éditeur, de l’ANSSI, de la CNIL, du NIST, de la CISA et du BSI, écarts gardés et raison : `docs/bonnes-pratiques.md`.
 - **Conteneurs aux droits réduits**, sans rien changer à l’usage (N670).
 - **Applications** : réglages conseillés par Forgejo, Open WebUI, Grafana, Caddy, ntfy, Prometheus et oauth2-proxy. Après la mise à jour, chacun se reconnecte une fois. Le partage réseau de la documentation demande un poste qui chiffre (Windows 10, 11, Linux) (N671).
@@ -15,6 +70,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Échecs de connexion** : le journal d’audit et l’alerte couvrent la forge, le chat et la supervision (N679).
 - **Pare-feu des VM** : une règle modifiée est appliquée dès la mise à jour, sans couper les connexions en cours (N682).
 - **Renfort coupé à la main** : `HIBOU_RENFORT=0` reste dans `config.env` quand Hibou réécrit ce fichier (N683).
+- **Contrôle anti-fuite** du dépôt public, avant l’envoi et dans la CI : adresses, noms internes, numéros, clés, et les vraies valeurs du site sans jamais les écrire (N531).
 
 ## Socle à jour — à paraître (numéro donné à la publication)
 - **Open WebUI 0.14.3** : outils, boutons, exports, textes en français et charte adaptés. Après la mise à jour, chacun se reconnecte une fois. Les anciens formats `.doc` et `.ppt` ne sont plus lus : les enregistrer en `.docx` ou `.pptx` (N560).
@@ -24,45 +80,6 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Paliers de 16 Go et plus** : signalés « pas encore mesurés » dans le README et le menu (#17, N564).
 - **Éditeur du poste en français dès la première ouverture**, sans réglage (#112, N565).
 - **Cartes graphiques** : un rechargement de systemd dans la VM ne les retire plus aux modèles en marche (N566).
-
-## Sauvegardes et dépannage — à paraître (numéro donné à la publication)
-- **Sauvegardes prouvées** : les essais mensuels de restauration et de reprise vérifient les bases et comparent comptes, dépôts, tickets, conversations et fichiers à la forge en service ; une sauvegarde vide ne passe plus (N700).
-- **Essai de restauration sans risque pour la forge** : il s’arrête avant de remplir le stockage des VM et ne détruit que la VM qu’il a créée (N701).
-- **Sans le chat** : la sauvegarde hors cluster, son essai et la reconstruction marchent aussi quand le chat est décoché (N702).
-- **Alertes** : essai de restauration ou de reprise jamais fait, ou trop ancien (N703). Bouton « Essai de restauration » dans la page d’administration.
-- **Rapport de panne** : `hibou diagnostic --panne` réunit états et journaux dans un seul fichier à envoyer, sans secret, ni personne, ni adresse (N704).
-- **Création d’images** : contrôlée par le diagnostic ; une image de contrôle ratée dit pourquoi (#86, N705).
-
-## Avis et idées — à paraître (numéro donné à la publication)
-- **Donner un avis, proposer une idée** : deux boutons sur la page d’accueil et « Avis » dans l’espace de travail ouvrent un court formulaire de la forge (dépôt `hibou-avis`) ; chacun voit ceux de l’équipe, ajoute « moi aussi » (👍) et suit la réponse dans « Pour toi » (N730).
-- **Pouces du chat sans copie de la conversation** : Open WebUI joignait à chaque note une copie de tout l’échange ; elle n’est plus gardée. **À savoir avant la mise à jour** : les anciennes copies sont effacées, sans retour possible ; les conversations, les notes, les raisons et les commentaires restent (N731).
-- **Page d’administration, onglet « Avis »** : ce qui bloque d’abord, puis ce que le plus de personnes demandent ; pouces du chat et commentaires, sans nom (N732).
-
-## Après la 0.25.0 — numéro donné à la publication
-- **Alerte quand un service s’arrête** : le chat, la forge, l’agent de chaque personne et la documentation sont appelés chaque minute depuis forge ; sans réponse pendant 5 minutes, les administrateurs sont prévenus dans ntfy. Frise « Services de forge » dans Grafana (N590).
-- **Uptime Kuma retiré** : installé sans aucune surveillance, il est remplacé par cette alerte. Un site qui y avait saisi les siennes garde ses données et reçoit leur liste, avec la commande pour le relancer à part (N591).
-- **Cinq modèles de rédaction masqués retirés** : « Hibou » joint déjà le gabarit lui-même. Une conversation ouverte avec l’un d’eux se poursuit en choisissant « Hibou » (N592).
-- **Effacer les données d’une personne** : `hibou comptes effacer <identifiant>`, après « retirer », montre ce qui part puis efface définitivement ses conversations, fichiers, mémoires, notes, espace de travail et comptes. Ce qu’elle a partagé reste à l’équipe (N593).
-- **Durée de conservation des conversations** : `hibou conservation <mois>` efface chaque nuit celles qui n’ont plus d’activité depuis cette durée. Désactivé tant que l’administrateur ne l’a pas choisi (N593).
-- **Tâches planifiées** : les automatisations du chat posent une demande à Hibou à heure fixe ; un nom qui finit par `[notification]` ou `[ticket équipe/dépôt]` envoie aussi la réponse là, et signale un échec (N594).
-- **Créations** : le panneau de Hibou reste le seul ; les artéfacts d’Open WebUI 0.14, qui font moins, sont coupés (N595).
-
-## Après la 0.25.0 (exploitation) — à paraître, numéro donné à la publication
-- **Rôle administrateur** : `hibou comptes administrateur <identifiant> <oui|non>`, ou la fiche de la personne dans la page d’administration ; rôle limité, sans les conversations du chat ; au retrait, les accès se ferment tout de suite (N651).
-- **Compte administrateur de Hibou sans restriction** : il a aussi son espace OpenCode, passe devant dans la file, et reste seul propriétaire, seul administrateur du chat et seul à donner le rôle (N650).
-- **Annuaire** : le groupe des administrateurs donne ce rôle limité, et plus l’administration de Forgejo ; un groupe vide le retire (N652).
-
-## 0.33.0 — à paraître
-- **Modèles candidats par palier** : le bundle peut porter, à côté du modèle en place, celui que la veille propose : 8 Go dev
-  (Ornith 1.5 9B), 16 Go (Qwen4 35B-A3B IQ2, 64k), 24 Go (Qwen4 35B-A3B IQ3, 256k), 96 et 128 Go (NemoChonk Nano 95B), images dès
-  8 Go (Z-Image-Turbo). Une question à la préparation ; rien ne change à l’installation (N370).
-- **`hibou comparer-modeles <doc|dev|images>`** : mesure les deux sur les vraies cartes (contexte, marge, qualité, vitesse), adopte le
-  candidat s’il ne fait rien perdre, remet l’ancien sinon ou en cas de coupure. Images : mêmes demandes aux deux, tu choisis.
-  `hibou comparer-modeles-annuler` revient en arrière (N371).
-- **Vitesse** : à l’installation, Hibou essaie le décodage MTP (Qwen4) et le mode `tensor` (plusieurs cartes) et les garde seulement
-  s’ils écrivent au moins 5 % plus vite, sans perte de réponse juste, de lecture ni de marge ; contexte inchangé (N372).
-- **Moteur** : llama-swap v286 (llama.cpp b13642). L’ancien décodage spéculatif par second modèle, retiré de llama.cpp, disparaît (N373).
-- Rien n’est encore mesuré sur de vraies cartes.
 
 ## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
@@ -82,20 +99,6 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Piloter le poste depuis un téléphone** : boutons d’autorisation toujours visibles, reprise de la session lancée sur le poste, durée de connexion au lieu d’une heure UTC (N171).
 - **Bundle plus jamais bloqué après un retour à l’instantané** : la VM redémarrée ne garde plus le verrou des commandes (N170).
 - **Ajout d’une personne fiabilisé** : la mise à jour de forge qui suit ne s’annule plus à cause de son espace OpenCode (N169).
-
-## 0.34.0 — à paraître
-- **Secrets renouvelés seuls** : `hibou renouveler-secrets auto 90`, ou un choix dans la page d’administration. La nuit, sans toucher aux clés personnelles ; reporté si un serveur manque ; résultat en notification (N532).
-- **Sauvegarder et remettre forge en un bouton** dans la page d’administration : liste des sauvegardes, état actuel gardé d’abord, mot à taper pour confirmer ; `hibou sauvegarder` en ligne de commande (N533).
-- **PDF scannés** lus dans l’import en masse et dans le dépôt du matériel, par la reconnaissance de caractères déjà présente ; la pull request le signale. Un manuel du matériel est lu en entier, plus seulement ses 8 premières pages (N534).
-- **Qualité des réponses** : sujets demandés sans page, questions restées sans réponse et part de ces questions, dans Grafana et dans le ticket « Questions fréquentes ». Jamais en dessous de 3 personnes, sans question ni auteur. L’avis par base citée, vide depuis Open WebUI 0.13.5, est de nouveau rempli (N535).
-- **Hibou · Infra suit ta documentation** : avant de préparer un changement, il cherche dans `hibou-docs`, `materiel` et les dépôts de ton choix (`hibou nuit docs`) comment ce matériel se règle, et cite les pages dans le ticket. Une page est une donnée : elle n’ajoute aucun droit, ses passages cachés sont retirés, et une page non relue empêche toute application sans ton accord (N537).
-- **D’autres équipements que Cisco et proches** : Hibou décrit une sorte d’équipement inconnue (en SSH ou par API) d’après sa documentation, l’ouvre en pull request, puis s’en sert une fois relue. Valeurs d’avant, contrôle et retour arrière obligatoires ; accès d’écriture d’une API à part, chiffré (N538).
-- **Dossiers du chat** : Procédures, Dépannage et Comptes rendus préparés pour chacun, avec leur consigne (liste à toi dans `dossiers.json` de hibou-docs). Un dossier se partage avec une de ses équipes, jamais plus large ; la fenêtre prévient que tout s’y lit, et chacun ne lit par ce dossier que les documents auxquels il a droit (N536).
-- **Parc matériel** : modèle, numéro de série et version de chaque équipement relevés la nuit (`PARC.md` de hibou-nuit). Dans le chat, un numéro de série, un nom ou une version suffit pour retrouver l’équipement, pour les équipes qui lisent ce dépôt (N539).
-- **Vulnérabilités connues du matériel** : base du NIST prise à la préparation du bundle, comparée chaque nuit aux versions relevées, hors Internet. Une nouvelle vulnérabilité grave est annoncée une fois ; version ou modèle inconnu : « non vérifié », jamais « rien » (N540).
-- **Contrôle anti-fuite** du dépôt public, avant l’envoi et dans la CI : adresses, noms internes, numéros, clés, et les vraies valeurs du site sans jamais les écrire (N531).
-
-## 0.25.0 — à paraître
 - **« Pour toi » reste connecté** : la session de l’accueil se renouvelle seule au lieu d’expirer au bout d’une heure (N530).
 - **Nouvelle personne de l’équipe dev** : son dépôt poste-opencode est créé avec son espace OpenCode, en 5 minutes, et retiré quand elle quitte l’équipe ; l’installation du poste ne bute plus sur « dépôt inaccessible » (N166).
 - **Certificat sous Windows** : l’installation et la page d’accueil montrent le nom et l’empreinte SHA-1 que Windows affiche, pour comparer avant de répondre Oui (N167).

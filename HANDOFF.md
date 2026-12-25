@@ -2,82 +2,137 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## Sauvegardes et dépannage : état au 25/12/2026 (N700 à N705)
+## Fiabilité et exploitation : état au 25/12/2026, branche `developpement-fiabilite`
 
-Part de la branche « Socle à jour ». Rien n’est essayé sur un vrai Proxmox. À faire au banc, `mettre-a-jour forge` d’abord :
+Prochaine version après la 0.26.0, sans numéro pour l’instant. Réunit, chacune par une fusion : sauvegardes et dépannage (PR 117, N700 à N705), bonnes
+pratiques (PR 115, N670 à N683), avis et idées (PR 116, N730 à N732), alerte, effacement et retraits (PR 107, N590 à N596), rôle administrateur
+(PR 105, N650 à N652), reste de la 0.34.0 (PR 104, N530 à N540), modèles candidats (PR 103, N370 à N373), puis l’assemblage (N750 à N752).
+Numéros libres à partir de N753. **Rien n’est essayé sur un vrai Proxmox ni sur une carte.** L’autotest passe après chaque fusion.
 
-1. `hibou essai-restauration` : phrase avec les comptes, dépôts et conversations ; VM temporaire détruite, aucun disque resté (`pvesm list <stockage>`).
-   À surveiller : script de contrôle plus long passé à `qm guest exec`, et `qmrestore --force` sur la VM vide.
-2. Même essai interrompu (Ctrl+C pendant la restauration), puis relancé : rien ne reste. Pour l’arrêt « stockage plein », remplacer `total / 10` par
-   une valeur juste sous la place libre dans `/usr/local/bin/hibou-essai-restauration`, puis remettre le script (`mettre-a-jour forge`).
-3. Bouton « Essai de restauration » de la page d’administration : compte rendu reçu.
-4. `hibou essai-reprise` si le PBS d’essai est allumé.
-5. `hibou diagnostic --panne` sur chaque hôte : durée, taille, lecture complète du fichier (aucun nom, aucune adresse), journaux utiles présents.
-6. `docker stop` de llama-swap ou de ComfyUI, puis `--panne` : la cause se lit dans le rapport.
+Ébauche des notes de version : `docs/notes-de-version/fiabilite-exploitation.md`.
 
-Fusion avec la 0.34.0 (N533) : listes `ACTIONS`, `ACTIONS_PAGE` et `LIB` de `amorces/admin/`, et `restaurer`. Avec la 1.0.0 : rien de connu.
+### À faire quand la 0.26.0 est publiée
 
-## Bonnes pratiques des éditeurs et des agences : état au 25/12/2026 (N670 à N679, N682, N683)
+- Fusionner `main` ici. `hibou-acces` et la synchronisation des équipes : prendre la version publiée, puis y remettre seulement ce qui suit.
+  Rôle administrateur (N651, N652) : au retrait, `hibou-acces deconnecter`, jamais `couper` ; le groupe de l’annuaire donne l’équipe `administration`, plus
+  l’administration de Forgejo. Effacement (N593) : `comptes effacer` après `retirer`, refusé pour une personne de `HIBOU_ADMINISTRATEURS`.
+- Les images de `IMAGES` et `EMPREINTES` : la plus récente des deux ; llama-swap ne redescend pas sous v286, les candidats en ont besoin (N373).
+- Tout service de compose porte `$DURCI` ; tout service à cartes porte `devices: $(noeuds_gpu …)`. L’autotest refuse un oubli.
+- `tutoiement-fr.json` : 688 textes ici (682 du socle, moins 1 remplacé, plus 7 pour le partage des dossiers). Relire le compte après la fusion.
+- Remplacer « (0.33.0) » et « (0.34.0) » dans `docs/FONCTIONNALITES.md` par le vrai numéro ; notes de version, PDF du manuel, captures, `VERSION_HIBOU`.
 
-Part du socle à jour. Référence : `docs/bonnes-pratiques.md`. Essayé avec les vraies images de forge hors d’un serveur ; rien au banc. Notes de version, PDF du
-manuel et numéro de version à la publication.
+### Essais au banc, une seule liste
 
-À essayer au banc, avec le retour arrière de chaque point (`hibou revenir <rôle>` annule tout ce qui est dans la VM) :
+Chaque étape prouve tous les points entre parenthèses ; ne pas les refaire séparément. Garder un instantané des trois VM avant l’étape 2.
+Prévoir trois comptes d’essai : A (équipe doc), B (équipe dev), C (à retirer puis effacer), et une personne de l’annuaire si l’AD d’essai est allumé.
 
-1. `mettre-a-jour forge`, puis `diagnostic` et `essai` complets. Se reconnecter ; chat dans le portail, « Hibou · Code », schémas, recherche, exports, relecture.
-   Aucun conteneur en boucle. Retour pour un seul service : retirer `$DURCI` de son bloc, puis `mettre-a-jour forge` (N670, N671).
-2. `mettre-a-jour doc` puis `dev` : modèles sur la carte (`nvidia-smi` dans le conteneur), création d’image, mesures des cartes, vitesse égale à avant (`hibou bench`).
-   En cas d’échec : retirer `cap_drop` du service en cause (N670).
-3. Dans chaque VM : `sudo sshd -T | grep passwordauthentication`, nouvelle connexion par clé avant de fermer l’ancienne, `/remote` depuis un poste. Retour : effacer
-   `/etc/sysctl.d/60-hibou.conf` et `/etc/ssh/sshd_config.d/10-hibou.conf`, puis `sysctl --system` et `systemctl reload ssh` (N672).
-4. `systemctl is-active nvidia-persistenced` ; arrêt puis démarrage de la VM. Retour : `systemctl disable --now nvidia-persistenced` (N673).
-5. Page d’administration, documentation, mesures des disques et des hôtes dans Grafana, sur chaque nœud. Retour : effacer `durci.conf` et `hibou.conf` dans
-   `/etc/systemd/system/<service>.service.d/`, puis `daemon-reload` et redémarrage du service (N674).
-6. `qm config` : `startup` posé, plus de `balloon: 0` ; après arrêt puis démarrage, `free -g` dans la VM donne la même mémoire. Retour : `qm set <id> --balloon 0`,
-   `--delete startup` (N675).
-7. `systemctl start hibou-integrite-modeles` sur doc et dev : durée, vitesse du chat pendant ce temps, zéro différence. Retour : `systemctl disable --now hibou-integrite-modeles.timer` (N676).
-8. Partage de la documentation ouvert depuis Windows 11 (N671) ; poste neuf : télémétrie coupée dans l’éditeur (N677).
-9. Mots de passe (N678) : installation neuve de forge avec un bundle préparé avant (12 caractères) ; personne ajoutée depuis la page d’administration avec 13 (refusée)
-   puis 14 caractères ; connexion d’un compte de l’annuaire. Retour : `MDP_MIN=12`.
-10. Échecs de connexion (N679) : 21 mauvais mots de passe sur le chat en 5 minutes, alerte reçue dans ntfy ; une semaine d’usage normal sans fausse alerte
-    (jeton retiré sur un poste, `npm install`). Retour : vider `REFUS` et retirer `refus` du journal d’accès.
-11. Mesure, sans rien changer d’office : `hibou evaluer tout` avec le réglage actuel (`min_p` à 0,05, valeur de llama.cpp), puis avec `--min-p 0` (valeur de Qwen)
-    ajouté à la commande du modèle dans la configuration de llama-swap, trois passages chacun. Garder 0 seulement si la note monte.
-12. Pare-feu (N682) : pendant une longue réponse du chat, `mettre-a-jour doc` jusqu’à la ligne « Ports 8080… » ; la réponse continue tant que les services ne
-    sont pas relancés. Retour : `systemctl enable --now` à la place de `restart` dans `pare_feu`.
-13. `HIBOU_RENFORT=0` dans `config.env`, puis `telecharger` : la ligne y est encore (N683).
+**Mise à jour**
 
-N680 et N681 sont réservés à la 1.0.0.
+1. `HIBOU_RENFORT=0` dans `config.env`, puis `telecharger` avec les candidats et « La garder ». Attendu : la ligne est toujours là (N683), « Matériel : …
+   vulnérabilités » (N540), candidats présents (N370). Remettre ensuite le renfort.
+2. `mettre-a-jour forge` depuis la 0.26.0, sur une forge qui a Uptime Kuma, des pouces dans le chat et un compte de chaque sorte. Compte rendu : « 688 textes
+   sur 688 », dépôt `hibou-avis` créé, copies de conversations effacées (N731), liste des sondes d’Uptime Kuma écrite et données gardées (N591), partage
+   des dossiers posé (N536), base du NIST copiée. Aucun conteneur en boucle (N670).
+3. `mettre-a-jour doc` pendant une longue réponse du chat : elle continue à la ligne « Ports 8080… » (N682) ; « Vitesse de … » (N372) ; image de contrôle (N705) ; puis
+   `mettre-a-jour dev`. `hibou bench` avant et après : vitesse au moins égale (N670, N372, N373).
+4. Arrêt puis démarrage des trois VM : tout repart seul ; `nvidia-smi -L` dans llama-swap et ComfyUI (N670) ; `systemctl is-active nvidia-persistenced`
+   (N673) ; `free -g` inchangé, `qm config` avec `startup` et sans `balloon: 0` (N675) ; nouvelle connexion SSH par clé, `passwordauthentication no` (N672).
+5. `hibou diagnostic` et `hibou essai` complets, puis supervision de chaque nœud : disques, hôtes, frise « Services de forge » (N590, N674).
 
-Avec la 1.0.0 : clé de chiffrement propre à Grafana (relire d’abord les réglages déjà chiffrés) et échanges entre les VM en TLS.
+**Usage, avec A et B**
 
-À la fusion avec les autres branches : un service ajouté à un compose doit porter `$DURCI` (l’autotest le refuse sinon) ; le complément Office et l’extension du
-navigateur ont besoin de leur origine dans `CORS_ALLOW_ORIGIN` et, s’ils affichent Hibou dans un cadre, dans `frame-ancestors`.
+6. Se reconnecter ; chat dans le portail, « Hibou · Code », schémas, recherche, exports, Relire, bouton Image ; seulement « Hibou » et « Hibou · Code » dans l’espace
+   de travail de l’administrateur (N592, N671). Accueil laissé ouvert plus d’une heure : « Pour toi » toujours rempli (N530).
+7. Dossiers : les trois sont là ; A partage avec son équipe (accepté) et avec celle de B (refusé) ; un document réservé reste caché (N536).
+   Avant le partage, A demande à Hibou de retenir un mot précis dans ce dossier : après, l’autre personne ne le trouve ni dans la conversation, ni dans une réponse (N752).
+8. A donne un avis, B une idée et un 👍 sur l’avis de A ; un pouce commenté dans le chat. Onglet « Avis » : nombres justes, tri par étiquette (N730, N732) ;
+   `SELECT count(*) FROM feedback WHERE snapshot IS NOT NULL` : 0 (N731).
+9. Tâches planifiées : une `[notification]`, une `[ticket …]`, une vers un dépôt absent (échec signalé) (N594). Les laisser actives : elles servent encore aux étapes 13 et 20.
+10. PDF scanné dans `hibou-import`, puis dans `materiel/a-ranger/` (N534) ; tableau de qualité et ticket du lundi (N535, à lancer à la main).
+11. Écrans en Nuit et en Brume, et au téléphone : accueil, formulaires, fenêtre de partage, page d’administration. Y prendre les captures.
 
-## Avis et idées des personnes : état au 25/12/2026 (N730 à N732)
+**Comptes et droits**
 
-Part du socle à jour (PR 108). Dépôt `hibou-avis` et ses formulaires, liens sur l’accueil et l’espace de travail, onglet « Avis » de la page
-d’administration, pouces du chat sans copie de la conversation. À publier avant l’essai par de vraies personnes. Essayé avec les vrais
-Forgejo 17.0.5 et Open WebUI 0.14.3, hors d’un serveur.
+12. B reçoit le rôle administrateur par la commande, puis le perd par la page, session ouverte : page et alertes fermées aussitôt, simple utilisateur du chat,
+    commentaires des pouces lisibles mais pas les conversations, « Restaurer » refusé (N651, N732, N533). `hibou-admin` : espace OpenCode, conversations d’une autre
+    personne (N650). Annuaire : groupe des administrateurs vers le rôle limité, administration de Forgejo retirée (N652).
+13. Personne ajoutée depuis la page avec 13 caractères (refusée) puis 14 (acceptée) (N678). C retiré puis effacé, avec un compte Grafana et une tâche planifiée :
+    plus rien dans le chat, avis au nom de « Ghost », la tâche ne part plus (N593).
+14. `hibou conservation 1` avec une conversation vieillie dans la base, mise à jour, puis `systemctl start hibou-conservation` ; remettre `jamais` (N593).
+15. 21 mauvais mots de passe sur le chat en 5 minutes : alerte reçue, tentatives au journal d’audit (N679).
 
-À essayer au banc :
+**Pannes et sauvegardes**
 
-1. `mettre-a-jour forge` depuis la version précédente : dépôt `hibou-avis` créé, compte rendu « Avis du chat : sans copie de la conversation (n effacée(s)) ».
-2. Avec un compte de l’équipe doc et un de l’équipe dev : un avis, une idée, un 👍 sur celui de l’autre ; suivi dans « Pour toi ».
-3. Page d’administration, onglet « Avis » : nombres justes, puis une étiquette `tri/` posée et le ticket passé dans « Classés ».
-4. Un pouce avec commentaire, puis `SELECT count(*) FROM feedback WHERE snapshot IS NOT NULL` : 0. Refaire après `hibou revenir forge` et remise à jour.
-5. Écrans en Nuit et en Brume, formulaire compris ; téléphone. Captures à refaire : accueil, espace de travail, administration.
+16. Arrêter tour à tour le chat, Forgejo, un agent et la documentation : alerte après 5 minutes, puis fin d’alerte (N590). Arrêter ComfyUI et llama-swap, puis
+    `hibou diagnostic --panne` sur chaque hôte : la cause s’y lit ; lire le fichier en entier, aucun nom, aucune adresse (N704, N705).
+17. Création d’images (#86) : dix images de suite, `mettre-a-jour doc`, arrêt et démarrage de la VM, dix images de nouveau.
+18. `hibou essai-restauration`, puis le même par le bouton de la page : comptes, dépôts et conversations annoncés, aucun disque resté (`pvesm list`) (N700, N701).
+    Une fois interrompu par Ctrl+C, puis relancé. Arrêt « stockage plein » : voir N701 au journal. `essai-reprise` si le PBS d’essai est allumé (N702).
+19. Depuis la page : `sauvegarder`, un document et un pouce ajoutés, puis restaurer cette sauvegarde. Document disparu, sauvegarde de sécurité faite, `hibou-avis` et
+    dossiers présents, `diagnostic` propre (N533, N731).
+20. `renouveler-secrets auto 30` avec une date avancée, lancé **pendant** un essai de restauration : le premier dimanche du mois, les deux se suivent à une demi-heure.
+    Les deux réussissent ; doc, dev, connexion unique, agent, postes et tâche `[ticket …]` marchent (N532, N750).
 
-Notes de version : reprendre l’avertissement du CHANGELOG (copies de conversations effacées sans retour, ce qui part et ce qui reste).
+**Hibou · Infra**
 
-À la fusion, essayé le 25/12 avec chacune des PR 115 et 107 : seuls CHANGELOG, HANDOFF et journal sont en conflit, autotest réussi. `hibou` est en conflit
-entre la 115 et la 107 elles-mêmes.
+21. Équipement réel ou simulé, hors IOS, avec sa vraie documentation dans `materiel` : famille et action proposées, puis relues ; page citée (N537, N538).
+    Nuit suivante : `PARC.md`, vulnérabilités, question dans le chat par A et par une personne sans accès (N539, N540).
 
-- PR 115 : retire le lien « avis public » d’Open WebUI, à publier avant l’essai par de vraies personnes.
-- PR 107 (N593) : `hibou comptes effacer` retire les pouces et commentaires de la personne. Ses avis et idées restent, au nom de « Ghost », et ses 👍 partent,
-  comme pour ses autres tickets (essayé sur Forgejo 17.0.5) ; un texte à effacer aussi se supprime à la main dans `hibou-avis`. Le dire dans son résumé :
-  « Ses commentaires, avis et idées restent, sans son nom ».
-- PR 105 (N651) : les autres administrateurs liront les commentaires des pouces dans l’onglet « Avis ».
+**Modèles, le soir**
+
+22. dev 8 Go : `hibou comparer-modeles dev`, puis `comparer-modeles-annuler dev`. Pendant l’essai, couper la VM une fois : le modèle en place revient (N371).
+23. `hibou comparer-modeles images` : le ComfyUI figé connaît-il Z-Image ? Sinon `HIBOU_ACTUALISER=comfyui`. Bouton Image et `creer_icone` avec le modèle choisi.
+24. Deux cartes identiques de 8 Go dans une VM (configuration notée avant, remise après, 30 Go de mémoire) : palier 16 Go, MTP, `tensor`, candidat Qwen4, vision.
+25. `systemctl start hibou-integrite-modeles` sur doc et dev, après l’adoption ou le refus d’un candidat : zéro différence, chat utilisable (N676).
+26. `hibou evaluer tout`, trois passages avec le réglage actuel, trois avec `--min-p 0` : garder 0 seulement si la note monte.
+
+**Retour et installation neuve, en dernier**
+
+27. `hibou revenir forge`, puis de nouveau `mettre-a-jour forge` : comptes et conversations présents, `feedback` toujours sans copie (N731).
+28. Installation neuve de forge avec un bundle qui a un mot de passe de 12 caractères : elle passe (N678). Poste Windows 11 neuf : partage de la documentation, télémétrie
+    coupée, `/remote` (N671, N677, N672).
+
+### Si une étape échoue : retour d’un seul point
+
+`hibou revenir <rôle>` annule tout ce qui est dans la VM. Sinon :
+
+| Point | Retour |
+| --- | --- |
+| Conteneur en échec (N670, N671) | retirer `$DURCI` de son bloc, puis `mettre-a-jour` ; pour un service à cartes, `cap_drop` seulement |
+| Noyau et SSH (N672) | effacer `/etc/sysctl.d/60-hibou.conf` et `/etc/ssh/sshd_config.d/10-hibou.conf`, `sysctl --system`, `systemctl reload ssh` |
+| Cartes gardées prêtes (N673) | `systemctl disable --now nvidia-persistenced` |
+| Services de l’hôte et de forge (N674) | effacer `durci.conf` et `hibou.conf` dans `/etc/systemd/system/<service>.service.d/`, `daemon-reload`, redémarrer |
+| Mémoire et ordre des VM (N675) | `qm set <id> --balloon 0`, `qm set <id> --delete startup` |
+| Relecture des modèles (N676) | `systemctl disable --now hibou-integrite-modeles.timer` |
+| Mots de passe (N678), échecs comptés (N679) | `MDP_MIN=12` ; vider `REFUS` et retirer `refus` du journal d’accès |
+| Pare-feu (N682) | `systemctl enable --now` à la place de `restart` dans `pare_feu` |
+| Secrets automatiques, conservation | `hibou renouveler-secrets auto non`, `hibou conservation jamais` |
+| Modèle candidat | `hibou comparer-modeles-annuler doc`, `dev` ou `images` |
+
+Sans retour possible : copies de conversations des pouces (N731), données effacées par `comptes effacer` et `conservation` (N593). Seule une sauvegarde les ramène.
+
+### Ce que le banc ne peut pas prouver
+
+- **Cartes de 24, 96 et 128 Go**, et la complétion 7B de 32 à 96 Go : `comparer-modeles` et le contrôle à l’installation décident sur les cartes de chacun ; sans
+  mesure, le modèle en place reste.
+- **La panne d’origine de la création d’images (#86)** : vingt images réussies ne disent pas pourquoi elle s’est arrêtée ailleurs. Il faut le rapport `--panne` du serveur concerné.
+- **L’usage à plusieurs** : questions fréquentes et qualité demandent au moins 3 vraies personnes ; fausses alertes de connexion, une semaine normale.
+- **La durée** : essais du premier dimanche du mois, renouvellement tous les 90 jours, conservation sur des mois. Lancés à la main ou date avancée seulement.
+- **Un vrai Active Directory**, une vraie bascule de haute disponibilité et un vrai parc d’équipements, sauf si le banc en a.
+- **La justesse des modèles** : une famille d’équipement écrite d’après une documentation vaut ce que vaut la documentation ; la relecture reste nécessaire.
+- **Les vulnérabilités** : comparées à la version seule, donc « possibles » ; VMware ESXi n’est pas comparé.
+- **Le contrôle anti-fuite sans les vraies valeurs du site** : le secret GitHub `HIBOU_VALEURS_SITE` est à créer par le propriétaire.
+- **Le saut direct depuis la 0.24.0** : à prouver une fois, sur la dernière version, avec une copie remplie.
+
+### Pour les versions suivantes
+
+- **Chat** : retirer de l’ancienne 0.26.0 `amorces/taches/taches.py`, `taches()`, `taches_installer`, `tache-ajouter`, `tache-retirer` et la partie #76 de sa
+  documentation, remplacés par les automatisations d’Open WebUI (N594). Garder `ENABLE_ARTIFACTS=false` avec les Créations, et `dossiers_partage.py` (N596).
+  Souvenirs utiles : son filtre doit se taire dans un dossier partagé, comme le reste (N752).
+  `effacer.py` ne connaît pas une table nouvelle : refaire ses essais avec la mémoire et les Créations.
+- **1.0.0** : tunnel entre les VM et clé propre à Grafana (N680, N681, réservés).
+- **Office et navigateur** : leur origine dans `CORS_ALLOW_ORIGIN` et, dans un cadre, dans `frame-ancestors`.
+- **À chaque version d’Open WebUI** : `dossiers_partage.py` retouche sept fichiers ; texte introuvable, le partage reste fermé et l’installation le dit.
 
 ## Socle à jour : état au 24/12/2026 (N560 à N566)
 
@@ -106,94 +161,6 @@ Passer à Forgejo 18, une fois publiée (prévue le 14/01/2027, avant l’arrêt
 - la 18 est suivie jusqu’au 29/04/2027 ; la 19, prévue le 15/04/2027, est la prochaine version longue (jusqu’en juillet 2028).
 
 À prévoir : Node 22 (image de l’agent) n’est plus suivi après avril 2027.
-
-## Après la 0.25.0 : alerte, effacement des données et retraits (N590 à N596), état au 24/12/2026
-
-Un commit par sujet, pour en reprendre un sans l’autre. Rien n’est encore passé au banc : tout a été essayé hors banc, sur les vraies images
-(Open WebUI 0.13.5 et 0.14.3, Forgejo 17, ntfy, Prometheus) avec un modèle simulé.
-
-| Sujet | Passage | À essayer au banc |
-| --- | --- | --- |
-| Alerte de service arrêté (N590) | exploitation | arrêter tour à tour le chat, Forgejo, un agent et la documentation : alerte après 5 minutes, puis fin d’alerte |
-| Uptime Kuma retiré (N591) | exploitation | `mettre-a-jour forge` sur une forge qui l’a : données gardées, liste des sondes écrite, plus de page `etat.` |
-| Cinq modèles de rédaction retirés (N592) | exploitation | plus que « Hibou » et « Hibou · Code » dans l’espace de travail de l’administrateur |
-| `comptes effacer`, `conservation` (N593) | exploitation | depuis l’hôte, de bout en bout : personne avec Grafana, personne de l’annuaire, passage de la minuterie de 3 h 30 |
-| Tâches planifiées (N594) | chat | une automatisation `[notification]` et une `[ticket …]` avec le vrai modèle, à l’heure prévue |
-| Artéfacts d’Open WebUI 0.14 coupés (N595) | chat | rien en 0.13.5 ; en 0.14, « Créations » reste le seul panneau |
-
-À la fusion avec les branches déjà écrites :
-
-- **0.26.0** : retirer `amorces/taches/taches.py`, `taches()` et `taches_installer` dans `hibou` (avec ses deux appels, la ligne `taches)` du
-  choix des commandes, l’aide et l’autotest), `tache-ajouter` et `tache-retirer` dans `amorces/admin/actions.py` et `page.py`, la partie #76 de sa
-  documentation. Version jamais publiée : aucune tâche à reprendre. Sur une forge d’essai, arrêter aussi la minuterie `hibou-taches`.
-- **0.27.0** : garder tout. Elle coupe déjà l’ouverture automatique de l’aperçu d’origine, `ENABLE_ARTIFACTS=false` la complète.
-- **0.34.0** : garder `dossiers_partage.py`. Les droits de la 0.14 sont moins stricts que « au sein des équipes seulement » (N596) ; les trois
-  retouches s’appliquent telles quelles à la 0.14.3.
-- **Notifications des tâches planifiées** : au banc, vérifier que la cloison laisse `hibou-recherche` publier dans ntfy, et que le chat n’y accède toujours pas.
-- **Rôle administrateur** (N650 et suivants) : `comptes effacer` refuse déjà une personne de `HIBOU_ADMINISTRATEURS`. L’accès aux conversations du
-  chat se règle dans cette branche-là, pas ici.
-- **Open WebUI 0.14** : `effacer.py` passe par le code d’Open WebUI et marche dans les deux versions ; refaire ses essais à chaque montée de version,
-  une table nouvelle n’y est pas connue.
-
-## Rôle administrateur : branche `claude/project-thread-qiljr6`, lot 3, 0.25.0 publiée fusionnée (25/12/2026)
-
-Fait (N650 à N652) : compte administrateur de Hibou sans restriction, rôle limité pour d’autres comptes (équipe `administration`), page, commande, annuaire.
-Essayé hors banc avec les vrais Forgejo, Caddy, oauth2-proxy, Grafana et ntfy ; annuaire imité.
-
-À essayer au banc : `mettre-a-jour forge` depuis la version publiée (réglages d’Open WebUI et de Grafana complétés par `roles_connexion`), puis doc et dev ;
-`hibou comptes administrateur` en vrai, puis par la page (demande signée) ; compte administrateur : espace OpenCode, conversations d’une autre personne ; administrateur
-limité : simple utilisateur du chat ; retrait session ouverte ; `renouveler-secrets` (la clé du compte administrateur change) ; annuaire réel.
-
-À la fusion :
-
-- avec la 0.34.0 : réserver l’action « restaurer » au compte administrateur de Hibou (`RESERVEES` dans `amorces/admin/actions.py`), car une sauvegarde
-  peut ramener un rôle retiré ; `confirmer(…, motcle)` est écrit à l’identique dans les deux branches ;
-- au retrait du rôle, seule la session de Grafana reste à fermer : `hibou-acces deconnecter` (commande et annuaire). `hibou-acces couper` n’est pas
-  appelé : la personne reste dans Hibou, et il supprimerait ses jetons et relancerait le chat pour tous.
-
-## 0.34.0 : état au 24/12/2026, branche `developpement-0.34.0`
-
-Partie de `developpement-charte-3`, avec `developpement-0.25.0` fusionnée jusqu’à c00c24b. Les idées restées sans suite, N530 à N540
-(N541 à N559 libres). Code et documentation finis ; **rien n’est encore essayé sur un serveur**. `VERSION_HIBOU` à changer à la publication.
-
-Essayé hors serveur : vraie image Open WebUI 0.13.5 (dossiers, qualité, parc), vrai bac à sable de Hibou · Infra avec Forgejo, modèle et
-équipements simulés, vraie base du NIST, commandes Proxmox simulées, page d’administration dans Chromium.
-
-À faire au banc, dans cet ordre (bundle de cette branche, puis `mettre-a-jour forge`, `diagnostic`, `essai`) :
-
-1. Accueil laissé ouvert plus d’une heure : « Pour toi » toujours rempli (N530).
-2. `telecharger` : ligne « Matériel : … vulnérabilités », base copiée dans `/srv/hibou/vulnerabilites` sur forge (N540).
-3. `mettre-a-jour forge` : retouche du chat posée, trois dossiers créés à la connexion, fenêtre de partage en Nuit et en Brume, équipes
-   venues de Forgejo, partage avec une autre équipe refusé (N536).
-4. PDF réellement scanné dans `hibou-import`, puis dans `materiel/a-ranger/` (N534).
-5. Tableau de qualité dans Grafana et ticket du lundi (N535).
-6. `sauvegarder` depuis la page, un document ajouté, puis restauration depuis la page : document disparu, sauvegarde de sécurité faite (N533).
-7. `renouveler-secrets auto 30` avec une date avancée : doc, dev, forge, connexion unique, agent et postes marchent ; notification reçue (N532).
-8. Hibou · Infra avec le vrai modèle : une vraie documentation dans `materiel`, un équipement hors IOS ; juger la famille et l’action proposées (N537, N538).
-9. Parc sur un équipement réel (SSH et SNMP), puis question dans le chat avec un compte de l’équipe et un autre (N539).
-
-Fusion avec les autres versions, points de contact à relire : `compose` d’Open WebUI (montages, image retouchée), `filterIds` du modèle
-« Hibou », liste des variables de `ecrire_config`, `amorces/admin/` (page et actions), `nuit.py` et `preparer.py`. Les retouches de
-`dossiers_partage.py` visent Open WebUI 0.13.5 : à une autre version, texte introuvable, le partage reste fermé et l’installation le dit.
-Le contrôle anti-fuite lit les valeurs du site dans le secret GitHub `HIBOU_VALEURS_SITE`, à créer par le propriétaire ; sans lui, les règles
-générales s’appliquent seules.
-
-## 0.33.0 : état au 24/12/2026, branche `developpement-0.33.0`
-
-Base : `developpement-0.25.0` (charte 3 comprise). Règle du propriétaire : un modèle ne change que s’il ne fait rien perdre une fois mesuré.
-Écrit et simulé (N370 à N373) ; **rien n’est mesuré sur de vraies cartes**. Passage au banc après la 0.32.0 :
-
-1. `telecharger` avec les candidats ; `mettre-a-jour dev` puis `doc` : lignes « Vitesse de … » du compte rendu, `diagnostic`.
-2. dev 8 Go : `hibou comparer-modeles dev` (Ornith contre Qwen3.5 9B), puis `comparer-modeles-annuler dev`.
-3. Images : `hibou comparer-modeles images` sur une carte de 8 Go ; le ComfyUI figé connaît-il Z-Image (sinon `HIBOU_ACTUALISER=comfyui`) ?
-   Bouton **Image** du chat et `creer_icone` avec le modèle choisi.
-4. Deux cartes identiques de 8 Go dans une seule VM (dev arrêté, configuration notée avant, remise après) : palier 16 Go, MTP,
-   `tensor`, candidat Qwen4 IQ2. Il lui faut 30 Go de mémoire pour la VM ; vision sur ces cartes à vérifier (projecteur en BF16).
-5. Coupure de la VM pendant un essai : le modèle en place revient au démarrage.
-
-Non mesurable au banc : 24, 96 et 128 Go. `comparer-modeles` le fait sur les cartes de chacun ; sans lui, le modèle en place reste.
-Licences : Qwen4 GSQ-RCO et Z-Image-Turbo Apache 2.0, Ornith MIT ; NemoChonk gratuit sous 1 milliard de dollars de revenus et hors
-vente du modèle comme service.
 
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
@@ -243,7 +210,7 @@ Encore ouvert après la 0.25.0 :
 
 - #86 : cause de la panne de création d’images non prouvée (journaux attendus en janvier, ne pas attendre). Règle : VM à carte
   redémarrée par `qm shutdown` puis `qm start`, jamais `reboot`.
-- Vitesse (MTP, mode `tensor`) : traitée par la 0.33.0.
+- Vitesse (MTP, mode `tensor`) : traitée par la version « fiabilité et exploitation » (N372).
 
 L’état des versions précédentes est au [CHANGELOG](CHANGELOG.md), dans les [notes de version](docs/notes-de-version) et au
 [journal des corrections](docs/journal-corrections.md) ; il n’est plus répété ici.
@@ -279,7 +246,8 @@ L’état des versions précédentes est au [CHANGELOG](CHANGELOG.md), dans les 
 - **Rien de propre à un site** dans le dépôt, qui est public : ni adresse, ni nom de machine, de domaine ou de compte réel, ni
   numéro de VM, de VLAN ou de stockage. Secrets : `***`.
 - **Numéros du journal** par branche : 0.25.0 et 0.26.0 N158 à N199, 0.27.0 N200 à N229, 0.28.0 N230 à N259, 0.29.0 et 0.30.0
-  N260 à N299, charte 3 N300 à N349, 0.33.0 N370 à N399, relecture générale N400 à N449.
+  N260 à N299, charte 3 N300 à N349, relecture générale N400 à N449, fiabilité et exploitation N370 à N373, N530 à N540, N590 à N596, N650 à N652,
+  N670 à N683, N700 à N705, N730 à N732, N750 à N752 ; libres à partir de N753.
 
 ## Tester depuis le dépôt seul
 
@@ -323,9 +291,7 @@ python3 .github/scripts/liens.py                         # liens et images de la
 - **0.28.0** : bureautique (complément Office local et LibreOffice, #79) et navigateur (« Demander à Hibou », #80).
 - **0.29.0** : Hibou sur Linux sans Proxmox (#88). **0.30.0** : démonstration Windows par WSL2 (#89), tout en ligne, une commande
   pour installer, une pour tout désinstaller, une seule carte partagée avec l’affichage.
-- **0.34.0** : idées restées sans suite (N530 à N540), voir plus haut.
-
-- **0.33.0** : modèles candidats par palier, comparés sur les vraies cartes ; MTP et mode `tensor`.
+- **Fiabilité et exploitation**, après la 0.26.0 publiée : voir plus haut. Elle reprend les idées de la 0.33.0 et de la 0.34.0.
 - **1.0.0** : alertes par courriel (#35), analyse des images à la préparation (#36), premier passage guidé (#37), notifications
   personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40).
 - **À étudier** : Skills (#78). **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).

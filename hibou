@@ -12836,6 +12836,12 @@ reste = [v for v in t.values() if re.search(r"\b(vous|votre|vos|veuillez)\b", v,
 assert not reste, reste[:3]
 PY
   # Import en masse (0.14.0) : fichiers retenus, type deviné, Word → Markdown (titres, listes, tableaux).
+  # Page d’une alerte sans procédure (N311) : chaque règle d’alerte a un nom lisible.
+  python3 -I - "$0" "$ICI_HIBOU/amorces/hibou-docs/outils/alertes.py" <<'PYN' || erreur "Documentation : une alerte n’a pas de nom lisible dans outils/alertes.py (N311)."
+import re, runpy, sys
+regles = set(re.findall(r"^\s+- alert: (\w+)", open(sys.argv[1], encoding="utf-8").read(), re.M))
+sys.exit(not regles or regles != set(runpy.run_path(sys.argv[2])["TITRES"]))
+PYN
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/ranger.py" >/dev/null || erreur "Matériel : rangement mal calculé (chemins, doutes ou index)."
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/import.py <<'PYIMP'$/,/^PYIMP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "${TMPDIR:-/tmp}/hibou-import-autotest.py"
   python3 -I - "${TMPDIR:-/tmp}/hibou-import-autotest.py" <<'PY' || erreur "Import en masse : fichiers ou types mal reconnus."

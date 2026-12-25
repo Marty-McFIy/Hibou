@@ -3166,6 +3166,12 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
 - Test : les deux pages relues en Nuit et en Brume sur un Uptime Kuma neuf.
 
+### N311 — Page d’une alerte : titre en un seul mot
+
+- Symptôme : la page d’une alerte sans procédure a pour titre « BaseFaillesAncienne », le nom technique de la règle ; la liste des alertes aussi.
+- Diff (`amorces/hibou-docs/outils/alertes.py`) : nom lisible pour chaque alerte de Hibou, coupure aux majuscules pour les autres. L’adresse et la ligne `alertes: [...]` gardent le nom technique.
+- Test : page construite et relue en Nuit, en Brume et à 390 pixels ; l’autotest vérifie que chaque règle a son nom. Captures de la charte refaites ; pastille de version du README de nouveau en jaune.
+
 ### N530 — « Pour toi » redemandait la connexion au bout d’une heure (0.34.0)
 
 - Symptôme : sur l’accueil, « Pour toi » affiche « Connecte-toi » une heure après l’ouverture de la session, alors que la documentation et l’agent restent ouverts.

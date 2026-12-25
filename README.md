@@ -7,7 +7,7 @@
   <p><strong>Tes données restent chez toi. Tes IA aussi.</strong></p>
   <p>Deux IA locales, l’une pour la documentation, l’autre pour le code, installées d’un seul script dans un réseau sans Internet.</p>
   <p>
-    <a href="https://github.com/Marty-McFIy/Hibou/releases/latest"><img src="https://img.shields.io/github/v/release/Marty-McFIy/Hibou?label=version&labelColor=0F1420&color=2F3B52" alt="Dernière version"></a>
+    <a href="https://github.com/Marty-McFIy/Hibou/releases/latest"><img src="https://img.shields.io/github/v/release/Marty-McFIy/Hibou?label=version&labelColor=0F1420&color=F2B544" alt="Dernière version"></a>
     <a href="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml"><img src="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml/badge.svg" alt="Contrôles"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52?labelColor=0F1420" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/r%C3%A9seau-hors%20ligne-2F3B52?labelColor=0F1420" alt="Hors ligne">

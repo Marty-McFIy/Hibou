@@ -4398,6 +4398,7 @@ sur_proxmox() {  # rôle bundle
     [[ "$role" != forge ]] || disque_donnees_vm
   fi
   etape "Attente de la VM ($ip)"; attendre_ssh "$ip"; fait "La VM répond."
+  [[ -z "${HIBOU_MAJ:-}" ]] || controle_place_maj "$role" "$b" "$ip"
   saute copie || copier_vers_vm "$role" "$b" "$ip"
   # Connexion Proxmox par Forgejo rejouée aussi en mise à jour (idempotente) : une correction doit atteindre les hôtes existants.
   if [[ "$role" == forge ]]; then dans_la_vm "$ip" forge ""; sauvegarde_forge; ha_forge; realm_proxmox; controle_apres_maj forge "$ip"; return; fi
@@ -4532,6 +4533,21 @@ raise SystemExit(1)
 PY
 }
 
+# N185 : place libre dans la VM avant une mise à jour. Les images chargées décompressées pèsent environ trois fois
+# leur archive ; on demande ce total plus 2 Go de marge, et on refuse clairement avant de rien toucher s’il manque.
+controle_place_maj() {  # rôle bundle adresse
+  local role="$1" b="$2" ip="$3" nom octets=0 besoin libre
+  for nom in $(images_du_role "$role"); do
+    [[ -f "$b/images/$nom.tar.zst" ]] && octets=$((octets + $(stat -c %s "$b/images/$nom.tar.zst")))
+  done
+  besoin=$(( (octets * 3 + 1073741823) / 1073741824 + 2 ))
+  libre=$(ssh_vm "$ip" "df --output=avail -BG / | tail -1 | tr -dc 0-9") || libre=""
+  [[ -n "$libre" ]] || { note "Place libre de la VM $role illisible : contrôle sauté."; return 0; }
+  (( libre >= besoin )) || erreur "La VM $role n’a que $libre Go libres ; la mise à jour en demande environ $besoin." \
+    "Libère de la place dans la VM (sudo docker image prune -f, puis df -h /), puis relance. Rien n’a été changé."
+  fait "Place libre dans la VM $role : $libre Go (il en faut environ $besoin)."
+}
+
 # Contrôle rapide après mise à jour : conteneurs en marche et service principal joignable ; sinon, rappel du retour.
 controle_apres_maj() {  # rôle adresse
   local role="$1" ip="$2" arretes test dossier=/srv/hibou
@@ -4554,6 +4570,10 @@ controle_apres_maj() {  # rôle adresse
   if [[ -z "$arretes" ]] && ssh_vm "$ip" "for i in \$(seq 1 24); do $test && exit 0; sleep 5; done; exit 1" 2>/dev/null; then
     fait "Contrôle après mise à jour : $role répond, tous ses conteneurs tournent$([[ "$role" == forge ]] || printf ', cartes NVIDIA vues')."
     MAJ_RETOUR=""   # réussite : l’instantané reste, pour « hibou revenir » à la main
+    # N185 : images remplacées (sans étiquette ni conteneur) supprimées une fois le contrôle réussi ; le retour arrière
+    # passe par l’instantané, pas par elles.
+    ssh_vm "$ip" "sudo docker image prune -f >/dev/null 2>&1" || true
+    fait "Images Docker remplacées supprimées ; $(ssh_vm "$ip" "df --output=avail -BG / | tail -1 | tr -dc 0-9" 2>/dev/null) Go libres dans la VM."
   else
     note "Contrôle après mise à jour : $role ne va pas bien${arretes:+ (arrêtés : ${arretes% })}."
     retour_auto "contrôle final raté${arretes:+ (arrêtés : ${arretes% })}"
@@ -12479,6 +12499,8 @@ PY
     grep -q 'conversation non copiee, elle reste sur ce poste' "$0" && grep -q 'conversation non copiée, elle reste sur ce poste' "$0" || erreur "Poste : /remote copier muet quand Hibou est injoignable (N183)."
     grep -q '/srv/hibou/retires.txt' "$0" && grep -q 'RETIRES = ' "$ICI_HIBOU/amorces/admin/page.py" || erreur "Administration : une personne retirée reste affichée avec son équipe."
     declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' || erreur "Comptes : après un retrait ou une nouvelle clé, la suite vise la dernière personne listée (N184)."
+    essai_place_maj || erreur "Mise à jour : le contrôle de place libre dans la VM ne refuse pas un disque plein (N185)."
+    grep -q 'docker image prune -f' <<< "$(declare -f controle_apres_maj)" || erreur "Mise à jour : les images remplacées ne sont plus supprimées après le contrôle final (N185)."
     essai_comptes_cible || erreur "Comptes : « retirer » ou « nouvelle-cle » vise une autre personne que celle demandée (N184, essai avec trois comptes fictifs)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     [[ "$(type -t qm)" == function ]] && type qm | grep -q '9>&-' || erreur "Verrou du bundle : une VM démarrée par qm le garderait (N170)."
@@ -13679,6 +13701,14 @@ est_hote_pve() { [[ -f /etc/pve/.version ]]; }
 cle_ssh_vm() { install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519; }
 # N184 : contrôle de comportement de « comptes retirer » et « nouvelle-cle » : trois comptes fictifs, commandes vers les VM
 # simulées et notées ; seule la personne visée doit apparaître. Aucun fichier de l’hôte n’est touché.
+# N185 : la mise à jour refuse avant de rien changer si la VM manque de place, et passe si elle en a assez.
+essai_place_maj() {
+  local t r1 r2; t=$(mktemp -d); install -d "$t/images"; head -c 1048576 /dev/zero > "$t/images/forgejo.tar.zst"
+  r1=$( ( ROLE_IMAGES[forge]=forgejo; ssh_vm() { echo 1; }; controle_place_maj forge "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
+  r2=$( ( ROLE_IMAGES[forge]=forgejo; ssh_vm() { echo 50; }; controle_place_maj forge "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
+  rm -rf "$t"; [[ "$r1" != 0 && "$r2" == 0 ]]
+}
+
 essai_comptes_cible() {
   local t; t=$(mktemp -d); install -d "$t/b"; printf 'HIBOU_DOMAINE=essai.lan\n' > "$t/b/config.env"; : > "$t/b/SHA256SUMS"; : > "$t/b/secrets.chiffre"
   (

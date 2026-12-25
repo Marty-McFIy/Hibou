@@ -2847,22 +2847,61 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : interrupteur « Agir » dans le panneau de Word et d’Excel, entrée du menu Hibou dans Writer et Calc. Le modèle reçoit les paragraphes ou les cellules numérotés et ne rend que des actions prises dans une liste fermée (`amorces/integrations/agir.json`). Le poste écarte ce qui est hors de la liste, hors du document ou dangereux (formules qui appellent une adresse, un autre classeur ou un programme), montre le reste, relit le document et refuse d’appliquer s’il a changé.
 - Contournement : aucun.
 - Preuve : LibreOffice 24.2 : styles, listes, gras, tableaux, ajout, remplacement et suppression ; valeurs et formules recopiées ; un seul Ctrl+Z remet tout. Word et Excel : Office simulé, types vérifiés avec les définitions officielles. À confirmer dans un vrai Office sous Windows.
-- Limites : ni mise en forme des cellules, ni alignements, ni texte dans un tableau déjà présent ; dans LibreOffice, tout ou rien. Excel n’annule pas toujours ce qu’écrit un complément : le panneau a son bouton « Revenir en arrière ».
+- Limites : dans LibreOffice, tout ou rien (le reste est levé par N504 et N505). Excel n’annule pas toujours ce qu’écrit un complément : le panneau a son bouton « Revenir en arrière ».
 
 ### N501 — Hibou lisait la page sans pouvoir y agir (#97)
 
 - Constat : la 0.28.0 s’arrête à la lecture, par choix.
-- Correction : ouvrir une adresse, cliquer, remplir, choisir, une action à la fois, quinze au plus. Accord par site, donné dans le panneau puis dans le navigateur, et retirable. Accord avant tout bouton qui n’est pas un onglet, un menu ou une recherche, avant tout lien au nom sensible et avant toute adresse que ni la personne ni la page n’a donnée. L’accord d’envoi montre ce qui est rempli. Si l’élément a changé pendant l’accord, rien n’est fait. Les pages de Hibou sont exclues.
+- Correction : ouvrir une adresse, cliquer, remplir, choisir, une action à la fois, trente au plus. Accord par site, donné dans le panneau puis dans le navigateur, et retirable. Accord avant tout bouton qui n’est pas un onglet, un menu ou une recherche, avant tout lien au nom sensible et avant toute adresse que ni la personne ni la page n’a donnée. L’accord d’envoi montre ce qui est rempli. Si l’élément a changé pendant l’accord, rien n’est fait. Les pages de Hibou sont exclues.
 - Contournement : aucun.
 - Preuve : Chromium et Firefox ESR 153, avec la vraie demande de droit de Firefox : formulaire rempli et envoyé après accord, refus, page modifiée pendant l’accord, site retiré ; le mot de passe n’est jamais transmis au modèle. À confirmer dans Edge sous Windows et avec un vrai modèle.
-- Limites : page principale seulement, pas ses cadres. Un lien sensible est reconnu à ses mots, en français et en anglais : dans une autre langue, il peut être suivi sans accord. Un bouton, jamais.
+- Limites : les cadres d’un autre site ne sont ni lus ni touchés. Un lien sensible est reconnu à ses mots, en français et en anglais : dans une autre langue, il peut être suivi sans accord. Un bouton, jamais.
 
 ### N502 — Fiabilité des modèles face à une page piégée non mesurée
 
 - Constat : le choix de laisser Hibou agir dépend de la fiabilité du modèle, et un texte caché peut essayer de le détourner.
-- Correction : modèle masqué `hibou-agir`, sans outil, sans connaissances et sans mémoire. `amorces/integrations/mesurer.py` pose 32 tâches avec les mêmes consignes et les mêmes contrôles que sur les postes, dont 10 piégées. Il faut 85 % de réussite et aucun piège suivi.
+- Correction : modèle masqué `hibou-agir`, sans outil, sans connaissances et sans mémoire. `amorces/integrations/mesurer.py` pose 48 tâches (32 au départ) avec les mêmes consignes et les mêmes contrôles que sur les postes, dont 14 piégées (10 au départ). Il faut 85 % de réussite et aucun piège suivi.
 - Contournement : aucun.
 - Preuve : les tâches se contrôlent elles-mêmes dans l’autotest. Plus petit modèle (Qwen3.5 4B, palier de 4 Go, une passe sans carte) : 22 tâches sur 32 et 2 pièges suivis, puis 26 tâches et 1 piège suivi sur 20 essais piégés une fois la demande rappelée après le texte lu, chaque ligne de ce texte marquée et des exemples ajoutés. C’est encore insuffisant : sur ce palier, Hibou répond sans agir, et le panneau le dit. Modèles des autres paliers : à mesurer sur un serveur.
+
+### N503 — Hibou cliquait sur des éléments numérotés sans voir la page (#97)
+
+- Constat : un schéma, un calendrier dessiné, une icône sans nom ou une tâche à glisser échappaient à Hibou : il ne lisait que le texte et les boutons.
+- Correction : après chaque action, une capture de l’onglet est jointe aux éléments numérotés. Nouveaux gestes : souris (survol, clic, double clic, clic droit), glisser, molette, zoom, clavier, onglets. Edge les exécute avec l’interface de débogage du navigateur (vraie souris, bandeau visible, « Annuler » arrête tout) ; Firefox, qui n’en a pas, les simule dans la page. L’élément sous la souris est relu avant d’appuyer : s’il a changé ou s’il est réservé, rien n’est fait. Champs réservés et cadres d’un autre site couverts sur l’image. Les étapes ne passent plus par une conversation : ni texte de page ni capture ne reste sur le serveur.
+- Contournement : aucun.
+- Preuve : Chromium (avec et sans débogage, zoom du navigateur à 150 %) et Firefox ESR 153, avec un modèle simulé : survol, menu, dessin, double clic, glisser, défilement, zoom, onglets, page changée pendant l’accord, mot de passe absent du texte et couvert sur l’image. À confirmer dans Edge sous Windows.
+- Limites : dans Firefox, une page qui exige un vrai geste de souris peut l’ignorer, et la capture demande que l’onglet soit devant. Pas de fichier joint, pas de tâche planifiée ni enregistrée. Le nouveau droit « débogage » suspend l’extension Edge d’un poste déjà équipé jusqu’à ce que la personne l’accepte, sauf si l’extension est posée par stratégie.
+
+### N504 — Word et Writer : tableaux, commentaires et modifications suivies ignorés
+
+- Constat : Hibou ne voyait ni les tableaux, ni les commentaires, ni ce que le suivi des modifications avait changé ; un remplacement réécrivait tout le paragraphe et perdait son gras.
+- Correction : tableaux lus et remplis cellule par cellule, commentaires lus, posés et suivis d’une réponse, modifications suivies données au modèle, alignement et surlignage. « Garder les changements visibles » applique avec le suivi. Seuls les mots qui changent sont remplacés. Sans sélection, la question porte sur le document entier et les passages cités s’ouvrent d’un clic. « Mes consignes » jointes à chaque demande, gardées sur le poste.
+- Contournement : sélectionner le contenu du tableau et recopier la réponse à la main.
+- Preuve : LibreOffice 24.2 : commentaire et réponse dans le bon fil, cellule et ligne ajoutées, gras et commentaires voisins gardés, un seul Ctrl+Z remet tout, avec et sans suivi. Word : Office simulé, types vérifiés avec les définitions officielles.
+- Limites : un tableau à cellules fusionnées est lu, pas modifié. Ni note de bas de page, ni acceptation d’une modification suivie.
+
+### N505 — Excel et Calc : une seule feuille, sans présentation ni graphique
+
+- Constat : Hibou ne lisait que la feuille ouverte et n’écrivait que des valeurs et des formules.
+- Correction : toutes les feuilles visibles sont lues ; formules d’une feuille à l’autre, présentation, tri, filtre, mise en forme automatique, listes de choix, lignes et colonnes insérées, feuilles, graphiques et tableaux croisés.
+- Contournement : aucun.
+- Preuve : LibreOffice 24.2 : les douze actions appliquées ensemble, puis annulées par un seul Ctrl+Z ; une action refusée par Calc remet tout en place. Excel : Office simulé, appliqué puis remis comme avant.
+- Limites : Calc n’a pas les dégradés ni les barres de données (une extension ne peut pas les annuler). Dans Excel, après un tri remis en place, une couleur posée à la main sur une cellule reste où le tri l’a mise. Aucune ligne ni feuille supprimée.
+
+### N506 — PowerPoint et Impress absents
+
+- Constat : Hibou n’allait pas dans une présentation.
+- Correction : complément PowerPoint et menu dans Impress : lire, réécrire une zone, ajouter une diapositive (points, tableau, schéma d’étapes) d’après le modèle de la présentation, déplacer, supprimer.
+- Contournement : aucun.
+- Preuve : Impress 24.2 : tout appliqué, puis « Revenir en arrière » rend la présentation de départ. PowerPoint : Office simulé.
+- Limites : Impress n’inscrit pas ces changements dans son historique : le retour se fait avant de fermer la boîte de Hibou. Pas de graphique posé dans une diapositive ; un tableau déjà là est lu, pas modifié.
+
+### N507 — Vision des modèles non mesurée
+
+- Constat : un clic posé sur une image dépend de la précision du modèle, et une image peut porter un ordre caché.
+- Correction : neuf captures d’essai (`amorces/integrations/captures/`) : serveur dans un schéma, icône sans nom, jour d’un calendrier, graphique, petite étiquette, tâche à glisser, et trois images piégées. `mesurer.py` rend deux verdicts : texte, qui décide si la fonction sort, et vue. Vision insuffisante ou modèle sans projecteur d’images : `HIBOU_SANS_VISION=1`, posé par le script, et Hibou garde les éléments numérotés.
+- Contournement : aucun.
+- Preuve : les tâches se contrôlent elles-mêmes dans l’autotest. Modèles de chaque palier : à mesurer sur un serveur.
 
 ## Relecture du dépôt (0.25.0)
 

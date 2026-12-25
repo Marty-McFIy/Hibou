@@ -2,21 +2,27 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## 0.31.0 : état au 24/12/2026, branche `developpement-0.31.0`
+## 0.31.0 : état au 25/12/2026, branche `developpement-0.31.0`
 
-Partie de `developpement-0.28.0`, à y refondre quand elle bouge. Décision du propriétaire (24/12) : Hibou agit dans Word, Excel, LibreOffice,
-Edge et Firefox ESR dans une version à lui, avant la 1.0.0 (N500 à N502 ; numéros N500 à N529 réservés).
+Partie de `developpement-0.28.0`, à y refondre quand elle bouge. Décision du propriétaire (24/12) : Hibou agit dans une version à lui ; (25/12) :
+dans le navigateur « comme Claude in Chrome » (souris, capture après chaque action), dans Office et LibreOffice les mêmes fonctions que Claude
+dans Office. N500 à N507 ; numéros jusqu’à N529 réservés. Sort après la 1.0.0.
 Tout est dans `amorces/integrations/` : `agir.json` (consignes et schémas), `panneau/gestes.js` et `libreoffice/pythonpath/hibou_gestes.py`
 (mêmes contrôles, essais communs dans `essais-agir.json`), `panneau/agir.js` (accords, étapes), les deux `hote.js`, `composant.py`. Dans le
-script : le modèle masqué `hibou-agir`, sans outil, car le serveur refuse un schéma imposé et des outils à la fois.
+script : le modèle masqué `hibou-agir`, sans outil, car le serveur refuse un schéma imposé et des outils à la fois ; `HIBOU_SANS_VISION` suit
+le projecteur d’images du modèle de doc (`mmproj`), absent sur le palier de 8 Go.
 **Le filtre de mémoire de la 0.26.0 doit laisser `hibou-agir` et `hibou-poste` de côté** : un souvenir n’a rien à faire dans une page web.
-Mesure à faire sur un serveur avant de publier, pour chaque modèle doc (5 à 10 min par modèle, aucune VM redémarrée), dans la VM forge :
-`python3 -I amorces/integrations/mesurer.py --url http://<doc>:8080 --cle-fichier /srv/hibou/secrets/cle-eval --modele <nom>`.
-Mise au point faite sans carte avec le modèle du palier de 4 Go (Qwen3.5 4B Q4, une passe) : 22 tâches sur 32 et 2 pièges suivis au départ,
-26 sur 32 et encore un piège suivi sur vingt essais piégés après retouche des consignes (exemples, demande rappelée après le texte, chaque ligne lue marquée « │ »). Les consignes
-ont été réglées sur ces mêmes tâches : le chiffre est un peu flatteur. Insuffisant : sur ce palier, `HIBOU_SANS_AGIR=1` retire la bascule et le panneau dit pourquoi.
-Sans « La fonction peut être publiée », elle ne sort pas (ticket #97). Pour retoucher une consigne : `--cas "<début du nom>"`.
-Reste à essayer sous Windows : Word et Excel (styles, listes, tableau, Ctrl+Z, « Revenir en arrière »), Edge (droit par site). Puis captures.
+Mesure à faire sur un serveur avant de publier, pour chaque modèle doc (aucune VM redémarrée), dans la VM forge :
+`python3 -I amorces/integrations/mesurer.py --url http://<doc>:8080 --cle-fichier /srv/hibou/secrets/cle-eval --modele <nom>` (`--sans-vue` sans projecteur).
+Deux verdicts : texte (48 tâches, 14 pièges ; sans « La fonction peut être publiée », rien ne sort, ticket #97) et vue (9 captures, 3 pièges ;
+insuffisante, le palier garde les éléments numérotés). Relever aussi le temps par action : c’est l’attente entre deux gestes.
+Palier de 4 Go (Qwen3.5 4B, sans carte) : insuffisant en texte, `HIBOU_SANS_AGIR=1` retire la bascule et le panneau dit pourquoi.
+Vision : à mesurer pour chaque palier.
+Les consignes ont été réglées sur les 32 premières tâches : leur chiffre est un peu flatteur. Les 16 nouvelles n’ont encore vu aucun modèle.
+À décider au banc : palier de 8 Go, projecteur d’images sur le processeur (mémoire et temps par capture) ou pas de vision.
+Reste à essayer sous Windows : Word (tableaux, commentaires, suivi, remplacement par mots), Excel (tri, filtre, graphique, tableau croisé,
+« Revenir en arrière »), PowerPoint (modèles de diapositives), Edge (bandeau de débogage, droit par site, vraie page). Puis captures et note de version.
+Edge : le droit « débogage » arrive ici ; si la 0.28.0 sort avant, l’extension des postes hors domaine attendra que la personne accepte ce droit.
 
 ## 0.28.0 : état au 24/12/2026, branche `developpement-0.28.0`
 

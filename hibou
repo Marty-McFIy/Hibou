@@ -6450,7 +6450,7 @@ HTML
     deploie dev && lien_service "https://code.$DOMAINE/" code "Agent de code" "OpenCode : code, tests, pull requests."
     ! composant documentation || lien_service "https://docs.$DOMAINE/" document "Documentation" "La documentation validée de l’équipe."
     lien_service "https://forge.$DOMAINE/" dossier "Forge" "Dépôts, tickets, pull requests, ton compte."
-    ! composant chat || ! deploie doc || lien_service "/integrations/" plus "Dans tes logiciels" "Word, Excel, LibreOffice, Edge et Firefox."
+    ! composant chat || ! deploie doc || lien_service "/integrations/" plus "Dans tes logiciels" "Word, Excel, PowerPoint, LibreOffice, Edge et Firefox."
     printf '</ul></section>\n<section><h2 class="t-intertitre">Administration</h2><ul class="hb-liste">\n'
     lien_service "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou · Infra."
     ! composant supervision || lien_service "https://supervision.$DOMAINE/" oeil "Supervision" "Machines, cartes, modèles, évaluations."
@@ -13981,13 +13981,15 @@ WantedBy=multi-user.target
 U
   systemctl daemon-reload && systemctl enable hibou-integrations >/dev/null 2>&1 && systemctl restart hibou-integrations
   local office=(); [[ ! -f "$b/extra/integrations/office/office.js" ]] || office=("$b/extra/integrations/office")
-  [[ -n "${office[*]}" ]] || note "Office.js absent du bundle : pas de panneau dans Word et Excel."
+  [[ -n "${office[*]}" ]] || note "Office.js absent du bundle : pas de panneau dans Word, Excel et PowerPoint."
   # 0.31.0 : le modèle du palier de 4 Go suit parfois un ordre caché dans une page (N502) : il répond, il n’agit pas.
   local sans=0; ( profil doc "$HIBOU_PROFIL_DOC"; [[ "$PRINCIPAL" == qwen3.5-4b ]] ) && sans=1
-  HIBOU_SANS_AGIR=$sans python3 -B "$b/amorces/integrations/construire.py" "$d" "$DOMAINE" "$VERSION_HIBOU" /srv/hibou/charte/caddy/charte.css \
+  # Sans projecteur d’images (palier de 8 Go), pas de capture d’écran : Hibou agit dans les pages par leurs éléments numérotés.
+  local aveugle=0; ( profil doc "$HIBOU_PROFIL_DOC"; [[ "${MODELES_ROLE[0]}" == *mmproj* ]] ) || aveugle=1
+  HIBOU_SANS_AGIR=$sans HIBOU_SANS_VISION=$aveugle python3 -B "$b/amorces/integrations/construire.py" "$d" "$DOMAINE" "$VERSION_HIBOU" /srv/hibou/charte/caddy/charte.css \
     /srv/hibou/hibou-ca.crt /srv/hibou/integrations-edge.pem "${office[@]}" \
     || { note "Compléments de poste non fabriqués."; return 0; }
-  fait "Hibou dans Word, Excel, LibreOffice, Edge et Firefox : https://accueil.$DOMAINE/integrations/"
+  fait "Hibou dans Word, Excel, PowerPoint, LibreOffice, Edge et Firefox : https://accueil.$DOMAINE/integrations/"
 }
 
 # Bundle partagé (0.22.0) : un hôte exporte le bundle en NFS, en lecture seule, au seul réseau d’administration ; il est

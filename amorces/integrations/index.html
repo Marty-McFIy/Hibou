@@ -19,22 +19,24 @@ summary { padding: var(--espace-2) 0; cursor: pointer; }
 <header class="hb-barre"><a class="hb-barre__nom" href="/">@LOGO@Hibou</a><span class="hb-barre__fin">Tes données restent chez toi. Tes IA aussi.</span></header>
 <main>
 <h1 class="t-titre">Hibou dans tes logiciels</h1>
-<p class="t-corps" style="color: var(--texte-doux)">Sélectionne un texte ou des cellules, demande à Hibou. Il répond avec les sources de la documentation, ou agit pour toi, avec ton accord. La conversation reste dans ton chat.</p>
+<p class="t-corps" style="color: var(--texte-doux)">Sélectionne un texte ou des cellules, ou rien pour tout le document, et demande à Hibou. Il répond avec les sources de la documentation, ou agit pour toi, avec ton accord. La conversation reste dans ton chat.</p>
 <section><h2 class="t-intertitre">Installer sur ton poste</h2>
-<p class="note">Une commande : elle trouve Word, Excel, LibreOffice, Edge et Firefox, et n’installe que ce qui sert. Relance-la pour mettre à jour.</p>
+<p class="note">Une commande : elle trouve Word, Excel, PowerPoint, LibreOffice, Edge et Firefox, et n’installe que ce qui sert. Relance-la pour mettre à jour.</p>
 <div class="hb-onglets" role="tablist" aria-label="Système du poste"><button type="button" class="hb-onglets__onglet" role="tab" aria-selected="true" data-p="p-win">Windows</button><button type="button" class="hb-onglets__onglet" role="tab" aria-selected="false" data-p="p-lin">Linux</button></div>
 <div id="p-win"><p class="note">Dans PowerShell :</p><div class="hb-code"><pre>irm http://accueil.@DOMAINE@/integrations/installer.ps1 | iex</pre></div></div>
 <div id="p-lin" hidden><p class="note">Dans un terminal :</p><div class="hb-code"><pre>(curl -fsSL http://accueil.@DOMAINE@/integrations/installer.sh || wget -qO- http://accueil.@DOMAINE@/integrations/installer.sh) | bash</pre></div></div>
 </section>
 <div class="colonnes">
 <section><h2 class="t-intertitre">Ce que tu peux demander</h2><ul class="hb-liste">
-<li class="hb-liste__ligne"><span class="hb-icone hb-icone--document" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">Word et Writer</span><span class="hb-liste__detail">Résumer, reformuler, corriger, rédiger une réponse. Mettre en forme le document : titres, listes, gras, tableaux.</span></span></li>
-<li class="hb-liste__ligne"><span class="hb-icone hb-icone--resumer" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">Excel et Calc</span><span class="hb-liste__detail">Expliquer une formule ou une erreur, résumer un tableau. Écrire des valeurs et des formules dans les cellules.</span></span></li>
-<li class="hb-liste__ligne"><span class="hb-icone hb-icone--message" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">Edge et Firefox</span><span class="hb-liste__detail">Clic droit sur un texte, « Demander à Hibou », ou l’icône de Hibou pour discuter de la page ouverte, courriels compris. Ouvrir une page, cliquer, remplir un formulaire.</span></span></li>
+<li class="hb-liste__ligne"><span class="hb-icone hb-icone--document" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">Word et Writer</span><span class="hb-liste__detail">Résumer, reformuler, corriger, rédiger une réponse. Mettre en forme, remplir un modèle, commenter, répondre aux commentaires, avec le suivi des modifications si tu veux.</span></span></li>
+<li class="hb-liste__ligne"><span class="hb-icone hb-icone--resumer" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">Excel et Calc</span><span class="hb-liste__detail">Expliquer une formule ou une erreur, résumer un tableau. Formules, présentation, tri, filtre, graphiques, tableaux croisés, sur tout le classeur.</span></span></li>
+<li class="hb-liste__ligne"><span class="hb-icone hb-icone--copier" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">PowerPoint et Impress</span><span class="hb-liste__detail">Résumer ou réécrire des diapositives, en ajouter avec des points, un tableau ou un schéma, les déplacer.</span></span></li>
+<li class="hb-liste__ligne"><span class="hb-icone hb-icone--message" aria-hidden="true"></span><span class="hb-liste__corps"><span class="hb-liste__titre">Edge et Firefox</span><span class="hb-liste__detail">Clic droit sur un texte, « Demander à Hibou », ou l’icône de Hibou pour discuter de la page ouverte, courriels compris. Hibou utilise la page comme toi : il regarde l’écran après chaque geste, clique, écrit, fait défiler.</span></span></li>
 </ul></section>
 <section><h2 class="t-intertitre">Bon à savoir</h2>
-<p class="note">Rien n’est envoyé tant que tu n’as pas choisi une action ou posé une question. Seule ta sélection part (ou le texte de la page, si tu cliques sur l’icône sans rien sélectionner), vers le serveur de Hibou.</p>
-<p class="note" data-agir>Pour que Hibou agisse, coche « Agir » dans le panneau (dans LibreOffice : menu Hibou, « Modifier le document » ou « Écrire dans la feuille »). Il te montre ce qu’il va changer ; rien ne bouge avant ton accord. Dans le navigateur, tu autorises chaque site une fois, puis chaque envoi, suppression ou validation. Hibou ne lit et ne remplit jamais un mot de passe, un code ou une carte bancaire.</p>
+<p class="note">Rien n’est envoyé tant que tu n’as pas choisi une action ou posé une question. Ta sélection part vers le serveur de Hibou ; sans sélection, c’est tout le document, ou le texte de la page.</p>
+<p class="note" data-agir>Pour que Hibou agisse, coche « Agir » dans le panneau (dans LibreOffice : menu Hibou, « Modifier le document », « Agir dans le classeur » ou « Modifier la présentation »). Il te montre ce qu’il va changer ; rien ne bouge avant ton accord. Dans le navigateur, tu autorises chaque site une fois, puis les clics ordinaires, un par un ou tous pour ta demande, et toujours chaque envoi, suppression ou validation. Les captures d’écran servent à l’étape en cours et ne sont pas gardées. Hibou ne lit et ne remplit jamais un mot de passe, un code ou une carte bancaire.</p>
+<p class="note">Edge affiche « Demander à Hibou a commencé à déboguer ce navigateur » pendant que Hibou tient la souris : c’est normal, et « Annuler » l’arrête. Firefox demande une fois l’accès à tous les sites, sa condition pour montrer la page à Hibou ; Hibou reste limité aux sites que tu autorises.</p>
 <p class="note">Outlook n’est pas proposé : ses compléments exigent Internet et un serveur Exchange.</p>
 <p class="note">Firefox : version ESR seulement. La version ordinaire refuse une extension qui n’est pas signée par Mozilla.</p>
 </section>
@@ -49,7 +51,7 @@ summary { padding: var(--espace-2) 0; cursor: pointer; }
 <div class="hb-code"><pre>{"@FIREFOX@": {"installation_mode": "force_installed", "install_url": "https://accueil.@DOMAINE@/integrations/navigateur/hibou-firefox.xpi"}}</pre></div>
 <p class="note">Stratégie « Préférences » (Preferences). Elle autorise toute extension non signée sur ces postes : garde l’installation d’extensions fermée aux personnes si c’est ta règle.</p>
 <div class="hb-code"><pre>{"xpinstall.signatures.required": {"Value": false, "Status": "default"}}</pre></div></details>
-<details><summary>Word et Excel</summary>
+<details><summary>Word, Excel et PowerPoint</summary>
 <p class="note">Valeur de registre de chaque compte, avec le <a class="hb-lien" href="bureautique/manifest.xml" download>manifeste</a> copié sur le poste. Microsoft réserve cette méthode aux essais : une mise à jour d’Office peut la changer.</p>
 <div class="hb-code"><pre>HKCU\Software\Microsoft\Office\16.0\WEF\Developer
 @ID@ = chemin du manifeste</pre></div></details>

@@ -29,4 +29,6 @@ Les résultats vont dans `resultats/AAAA-MM-JJ/` : un CSV par lancement, et les 
 
 Un modèle candidat remplace le modèle en place s’il fait au moins aussi bien sur le code et la documentation, sans perte de vitesse de plus de 20 %. `--reference <modèle>` affiche ce verdict pour chaque candidat.
 
+`hibou comparer-modeles` (sur l’hôte Proxmox) est plus strict : trois passages (`--tours 3`), et le candidat ne remplace le modèle en place que s’il ne perd ni contexte, ni marge de mémoire, ni qualité dans aucune famille, avec un débit d’au moins 80 % et un temps total d’au plus 125 % (`adoption` dans `evaluer.py`).
+
 Commite le CSV de chaque évaluation : l’historique sert de référence aux mises à jour suivantes.

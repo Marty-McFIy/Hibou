@@ -178,6 +178,23 @@ Fusion avec les autres versions, points de contact à relire : `compose` d’Ope
 Le contrôle anti-fuite lit les valeurs du site dans le secret GitHub `HIBOU_VALEURS_SITE`, à créer par le propriétaire ; sans lui, les règles
 générales s’appliquent seules.
 
+## 0.33.0 : état au 24/12/2026, branche `developpement-0.33.0`
+
+Base : `developpement-0.25.0` (charte 3 comprise). Règle du propriétaire : un modèle ne change que s’il ne fait rien perdre une fois mesuré.
+Écrit et simulé (N370 à N373) ; **rien n’est mesuré sur de vraies cartes**. Passage au banc après la 0.32.0 :
+
+1. `telecharger` avec les candidats ; `mettre-a-jour dev` puis `doc` : lignes « Vitesse de … » du compte rendu, `diagnostic`.
+2. dev 8 Go : `hibou comparer-modeles dev` (Ornith contre Qwen3.5 9B), puis `comparer-modeles-annuler dev`.
+3. Images : `hibou comparer-modeles images` sur une carte de 8 Go ; le ComfyUI figé connaît-il Z-Image (sinon `HIBOU_ACTUALISER=comfyui`) ?
+   Bouton **Image** du chat et `creer_icone` avec le modèle choisi.
+4. Deux cartes identiques de 8 Go dans une seule VM (dev arrêté, configuration notée avant, remise après) : palier 16 Go, MTP,
+   `tensor`, candidat Qwen4 IQ2. Il lui faut 30 Go de mémoire pour la VM ; vision sur ces cartes à vérifier (projecteur en BF16).
+5. Coupure de la VM pendant un essai : le modèle en place revient au démarrage.
+
+Non mesurable au banc : 24, 96 et 128 Go. `comparer-modeles` le fait sur les cartes de chacun ; sans lui, le modèle en place reste.
+Licences : Qwen4 GSQ-RCO et Z-Image-Turbo Apache 2.0, Ornith MIT ; NemoChonk gratuit sous 1 milliard de dollars de revenus et hors
+vente du modèle comme service.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions
@@ -226,8 +243,7 @@ Encore ouvert après la 0.25.0 :
 
 - #86 : cause de la panne de création d’images non prouvée (journaux attendus en janvier, ne pas attendre). Règle : VM à carte
   redémarrée par `qm shutdown` puis `qm start`, jamais `reboot`.
-- Vitesse, à essayer au banc (rien de mesuré ici) : MTP sur Qwen4 (gains publiés 0,9 à 1,9×) ; mode `tensor` de llama.cpp pour un
-  rôle à plusieurs cartes (18 à 20 % publiés avec deux cartes identiques, mémoire en plus possible).
+- Vitesse (MTP, mode `tensor`) : traitée par la 0.33.0.
 
 L’état des versions précédentes est au [CHANGELOG](CHANGELOG.md), dans les [notes de version](docs/notes-de-version) et au
 [journal des corrections](docs/journal-corrections.md) ; il n’est plus répété ici.
@@ -263,7 +279,7 @@ L’état des versions précédentes est au [CHANGELOG](CHANGELOG.md), dans les 
 - **Rien de propre à un site** dans le dépôt, qui est public : ni adresse, ni nom de machine, de domaine ou de compte réel, ni
   numéro de VM, de VLAN ou de stockage. Secrets : `***`.
 - **Numéros du journal** par branche : 0.25.0 et 0.26.0 N158 à N199, 0.27.0 N200 à N229, 0.28.0 N230 à N259, 0.29.0 et 0.30.0
-  N260 à N299, charte 3 N300 et suivants, relecture générale N400 à N449.
+  N260 à N299, charte 3 N300 à N349, 0.33.0 N370 à N399, relecture générale N400 à N449.
 
 ## Tester depuis le dépôt seul
 
@@ -308,6 +324,8 @@ python3 .github/scripts/liens.py                         # liens et images de la
 - **0.29.0** : Hibou sur Linux sans Proxmox (#88). **0.30.0** : démonstration Windows par WSL2 (#89), tout en ligne, une commande
   pour installer, une pour tout désinstaller, une seule carte partagée avec l’affichage.
 - **0.34.0** : idées restées sans suite (N530 à N540), voir plus haut.
+
+- **0.33.0** : modèles candidats par palier, comparés sur les vraies cartes ; MTP et mode `tensor`.
 - **1.0.0** : alertes par courriel (#35), analyse des images à la préparation (#36), premier passage guidé (#37), notifications
   personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40).
 - **À étudier** : Skills (#78). **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).

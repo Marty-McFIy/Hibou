@@ -58,7 +58,7 @@ case "${1:-}" in
       voir "Cartes vues par $c" 10 "docker exec $c nvidia-smi -L"
     done
     if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q comfyui; then
-      voir "Création d’images : état" 40 'curl -sS -m 10 localhost:8188/system_stats | jq "{system: (.system | del(.argv)), devices}"; curl -sS -m 10 localhost:8188/queue | jq -c "{en_cours: (.queue_running | length), en_attente: (.queue_pending | length)}"; ls -l /srv/models/comfy'
+      voir "Création d’images : état" 40 'curl -sS -m 10 localhost:8188/system_stats | jq "{system: (.system | del(.argv)), devices}"; curl -sS -m 10 localhost:8188/queue | jq -c "{en_cours: (.queue_running | length), en_attente: (.queue_pending | length)}"; ls -lR /srv/models/comfy*'
       voir "Création d’images : journal" 150 "docker logs --tail 150 \$(docker ps -a --format '{{.Names}}' | grep -m1 comfyui)"
     fi
     for c in $(docker ps -a --format '{{.Names}}' 2>/dev/null | grep '^hibou-' | grep -v comfyui); do

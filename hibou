@@ -69,7 +69,7 @@ TRIVY="0.77.0"                     # 0.17.0 : failles et mauvaises configuration
 
 # Images : le tag sert au téléchargement, l’empreinte (digest) est figée dans MANIFEST.md.
 declare -A IMAGES=(
-  [llama-swap]="ghcr.io/mostlygeek/llama-swap:v282-cuda-b13235"   # llama-swap v282, llama.cpp b13235
+  [llama-swap]="ghcr.io/mostlygeek/llama-swap:v286-cuda-b13642"   # llama-swap v286, llama.cpp b13642 (0.33.0 : NemoChonk demande b13499 au moins)
   [open-webui]="ghcr.io/open-webui/open-webui:v0.14.3"
   [forgejo]="codeberg.org/forgejo/forgejo:17.0.5"
   [caddy]="docker.io/library/caddy:2.11.9"
@@ -87,7 +87,7 @@ declare -A IMAGES=(
 # (skopeo inspect --format '{{.Digest}}' docker://<image:étiquette>). La CI vérifie que chacune existe encore.
 declare -A EMPREINTES=(
   [open-webui]="ghcr.io/open-webui/open-webui@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076"   # v0.14.3
-  [llama-swap]="ghcr.io/mostlygeek/llama-swap@sha256:7ef735eed0d7d1a6a19676bdf3ca304a90532d1bcfeb3ddc3520ee622f978a67"   # v282-cuda-b13235
+  [llama-swap]="ghcr.io/mostlygeek/llama-swap@sha256:1925d9ab56f4f53bf7db83bea02e4b2a6eea84ce1dc4a202d0d8fc7ad91cab49"   # v286-cuda-b13642
 )
 LOCALES="opencode docs-builder priorite comfyui miroir relecteur"   # images construites sur la machine connectée
 # OpenCode : version figée dans versions.lock au premier bundle (dernière publiée sur npm à ce moment-là).
@@ -153,7 +153,40 @@ libelle_dev_choisi() {  # ligne du palier dev, réduite au modèle gardé (HIBOU
   if [[ "$HIBOU_DEV_CHOIX" == 1 ]]; then echo "${BASH_REMATCH[1]}$m1$suite (modèle 1 seul)"; else echo "${BASH_REMATCH[1]}$m2$suite (modèle 2 seul)"; fi
 }
 
-profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
+# 0.33.0 : modèle candidat d’un palier. Il est livré à côté du modèle en place et ne le remplace qu’après « hibou comparer-modeles »,
+# mesuré sur les vraies cartes : rien de perdu en contexte, qualité, vitesse et marge de mémoire. Décision dans
+# HIBOU_CANDIDAT_DOC et _DEV : « oui:<id> » adopté, « non:<id> » écarté, vide : à mesurer. Un nouvel id remet la question.
+# Fiches et licences relues le 24/12/2026 : Qwen4 GSQ-RCO Apache 2.0 ; Ornith 1.5 MIT ; NemoChonk (préversion) : licence Mistral 5,
+# accord à part au-delà d’un milliard de dollars de chiffre d’affaires ou pour revendre l’accès au modèle.
+candidat() {  # rôle palier → remplacé|id|alias|dépôt|motifs|contexte|arguments (rien : pas de candidat à ce palier)
+  local g="qwen4-35b-a3b|ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF" n="nemochonk-nano-95b|unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF"
+  local ng="ngram/*-Q8_0.gguf" ple="-ot per_layer_token_embd=CPU --ple /models/candidat/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf"
+  case "$1:$2" in
+    # Poids sur la carte : IQ3_XXS 14,0 Go (IQ4_XS : 20,5), d’où 256k dans 24 Go ; IQ2_S 11,9 Go, 64k dans 16 Go.
+    # Table de n-grammes : 21,8 Go lus en mémoire système.
+    dev:24) echo "qwen4-35b-a3b|24-gsq-iq3xxs|$g|*-IQ3_XXS-00001*,$ng|262144|--cache-reuse 256 $ple" ;;
+    # Dès 28 Go de cartes, doc a déjà 256k avec IQ4_XS : rien à gagner.
+    doc:24) (( ${HIBOU_DOC_GO:-0} * ${HIBOU_DOC_NB:-1} >= 28 )) || echo "qwen4-35b-a3b|24-gsq-iq3xxs|$g|*-IQ3_XXS-00001*,$ng,mmproj-*|262144|--reasoning-budget 0 $ple" ;;
+    dev:16) echo "qwen3.8-27b|16-gsq-iq2s|$g|*-IQ2_S-00001*,$ng|65536|--cache-reuse 256 $ple" ;;
+    doc:16) echo "qwen3.8-27b|16-gsq-iq2s|$g|*-IQ2_S-00001*,$ng,mmproj-*|65536|--reasoning-budget 0 $ple" ;;
+    dev:8) echo "qwen3.5-9b|8-ornith-1.5|ornith-1.5-9b|ornith-ai/Ornith-1.5-9B-GGUF|Ornith-1.5-9B-Q4_K_M.gguf|65536|--cache-reuse 256" ;;
+    dev:96|dev:128) echo "qwen3.8-flash-next|95-nemochonk-q8|$n|UD-Q8_K_XL/*|$(( $2 == 128 ? 524288 : 262144 ))|--cache-reuse 256" ;;
+    doc:96|doc:128) echo "qwen3.8-flash-next|95-nemochonk-q8|$n|UD-Q8_K_XL/*,mmproj-F16.gguf|$(( $2 == 128 ? 524288 : 262144 ))|--reasoning-effort low --reasoning-budget 0" ;;
+  esac
+}
+# Dossier d’un modèle dans le bundle et dans /srv/models : le candidat garde le sien, son nom peut être celui du modèle en place.
+dossier_modele() { if [[ "$1" == *@candidat* ]]; then echo candidat; else echo "${1%%|*}"; fi; }
+# Décisions relevées sur doc et dev, transmises à chaque VM : elles l’emportent sur config.env, qui les garde.
+appliquer_candidats() {  # dossier de config.env ; HIBOU_CANDIDATS_ETAT : « DEV=oui:id IMG=non »
+  local l v f="$1/config.env"
+  for l in ${HIBOU_CANDIDATS_ETAT:-}; do
+    [[ "$l" =~ ^(DOC|DEV|IMG)=(oui|non)(:[a-z0-9.-]+)?$ ]] || continue
+    v="HIBOU_CANDIDAT_${l%%=*}"; printf -v "$v" '%s' "${l#*=}"
+    grep -qxF "$v=${l#*=}" "$f" 2>/dev/null || [[ ! -w "$f" ]] || { sed -i "/^$v=/d" "$f"; echo "$v=${l#*=}" >> "$f"; }
+  done
+}
+
+profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL, CANDIDAT (ligne du candidat à mesurer, ou vide), CANDIDAT_ID
   local p; p=$(palier_de "$1" "${2-}")
   local emb="qwen3-embedding|Qwen/Qwen3-Embedding-0.6B-GGUF|*Q8_0*|8192|-ngl 0 --embedding --pooling last"
   local rag="  rag: { persistent: true, swap: false, exclusive: false, members: [qwen3-embedding] }"
@@ -271,29 +304,62 @@ profil() {  # rôle [palier] → MODELES_ROLE, GROUPES, PRINCIPAL
     MODELES_ROLE=("${MODELES_ROLE[@]}")
     GROUPES="${GROUPES/\[${BASH_REMATCH[1]}, ${BASH_REMATCH[2]}\]/[$garde]}"
   fi
+  # 0.33.0 : candidat adopté (ou à l’essai) à la place du modèle en place ; sinon livré à côté s’il reste à mesurer.
+  CANDIDAT="" CANDIDAT_ID=""
+  local remplace reste etat="HIBOU_CANDIDAT_${1^^}" k; etat="${!etat:-}"
+  IFS='|' read -r remplace CANDIDAT_ID reste <<< "$(candidat "$1" "$p")"
+  for k in "${!MODELES_ROLE[@]}"; do
+    [[ -n "$CANDIDAT_ID" && "${MODELES_ROLE[k]%%|*}" == "$remplace" ]] || continue
+    if [[ "$etat" == "oui:$CANDIDAT_ID" || "$etat" == essai ]]; then
+      MODELES_ROLE[k]="$reste @candidat"; GROUPES="${GROUPES//$remplace/${reste%%|*}}"
+    elif [[ "$etat" != "non:$CANDIDAT_ID" && "${HIBOU_CANDIDATS:-0}" == 1 ]]; then CANDIDAT="$reste @candidat"; fi
+  done
   PRINCIPAL="${MODELES_ROLE[0]%%|*}"
-  # Décodage spéculatif sur dev : un petit modèle de la même famille propose les tokens, le 27B dense les valide.
-  # Le projecteur de vision est retiré du 27B de dev (llama-server ne combine pas vision et ébauche) ; la vision reste sur doc.
-  if [[ "$1" == dev && "${HIBOU_SPECULATIF:-0}" == 1 ]] && printf '%s\n' "${MODELES_ROLE[@]}" | grep -q '^qwen3.8-27b|'; then
-    local i a d m c x
-    for i in "${!MODELES_ROLE[@]}"; do
-      IFS='|' read -r a d m c x <<< "${MODELES_ROLE[i]}"
-      [[ "$a" == qwen3.8-27b ]] && MODELES_ROLE[i]="$a|$d|${m%,\*mmproj*}|$c|$x @ebauche"
-    done
-    MODELES_ROLE+=("ebauche|$EBAUCHE_DEPOT|$EBAUCHE_MOTIF|0|@fichier")
-  fi
 }
-# Modèle d’ébauche : même tokenizer que la famille Qwen3.x. À vérifier au premier bundle ; si llama-server
-# refuse la paire, l’installation retire l’ébauche d’elle-même (verifier_speculatif).
-EBAUCHE_DEPOT="unsloth/Qwen3.5-0.8B-GGUF"
-EBAUCHE_MOTIF="*Q8_0*"
-ARGS_EBAUCHE="-md /models/%s -ngld 99 --draft-max 16 --draft-min 1"
-servi() { [[ "$1" != *@fichier* && "$1" != *@repli* ]]; }   # ébauche, complétion de repli : pas exposées sous leur nom
+servi() { [[ "$1" != *@repli* ]]; }   # complétion de repli : pas exposée sous son nom
 
 # Génération d’images : checkpoint selon la mémoire de la carte dédiée.
 modele_image() {  # Go → "dépôt|fichier|taille|arguments ComfyUI"
-  if (( $1 >= 8 )); then echo "stabilityai/stable-diffusion-xl-base-1.0|sd_xl_base_1.0.safetensors|1024x1024|"
+  if (( $1 >= 8 )) && [[ "${HIBOU_CANDIDAT_IMG:-}" == oui ]]; then echo "$Z_IMAGE|1024x1024|"
+  elif (( $1 >= 8 )); then echo "stabilityai/stable-diffusion-xl-base-1.0|sd_xl_base_1.0.safetensors|1024x1024|"
   else echo "stable-diffusion-v1-5/stable-diffusion-v1-5|v1-5-pruned-emaonly.safetensors|512x512|--lowvram"; fi
+}
+
+# 0.33.0 : Z-Image-Turbo (Apache 2.0), candidat face à SDXL. Trois fichiers séparés au lieu d’un checkpoint. Une image se juge à
+# l’œil : « hibou comparer-modeles images » en fait avec les deux et laisse choisir.
+Z_IMAGE="Comfy-Org/z_image_turbo|z_image_turbo_int8_convrot.safetensors"
+modeles_images() {  # → dossier|dépôt|motifs, un par ligne
+  [[ "${HIBOU_IMG_NB:-0}" != 0 ]] || return 0
+  local adopte=0; (( ${HIBOU_IMG_GO:-0} >= 8 )) && [[ "${HIBOU_CANDIDAT_IMG:-}" == oui ]] && adopte=1
+  (( adopte )) || echo "comfy|$(modele_image "$HIBOU_IMG_GO" | cut -d'|' -f1,2)"
+  if (( adopte )) || { (( HIBOU_IMG_GO >= 8 )) && [[ "${HIBOU_CANDIDATS:-0}" == 1 && "${HIBOU_CANDIDAT_IMG:-}" != non ]]; }; then
+    echo "comfy-candidat|${Z_IMAGE%|*}|*/${Z_IMAGE#*|},*/qwen_3_4b_fp8_mixed.safetensors,*/ae.safetensors"
+  fi
+}
+# Graphe ComfyUI d’une image, selon le modèle. Mêmes numéros de nœuds pour les deux : 3 calcul, 4 modèle, 5 taille, 6 demande.
+workflow_image() {  # fichier largeur hauteur demande [à éviter]
+  jq -nc --arg f "$1" --argjson l "$2" --argjson h "$3" --arg p "$4" --arg n "${5:-}" '
+    {"6": {class_type: "CLIPTextEncode", inputs: {text: $p, clip: ["4", 1]}},
+     "8": {class_type: "VAEDecode", inputs: {samples: ["3", 0], vae: ["4", 2]}},
+     "9": {class_type: "SaveImage", inputs: {filename_prefix: "hibou", images: ["8", 0]}}}
+    + if ($f | startswith("z_image")) then   # réglages du graphe officiel de ComfyUI : 8 pas, sans « à éviter »
+      {"3": {class_type: "KSampler", inputs: {seed: 0, steps: 8, cfg: 1, sampler_name: "res_multistep", scheduler: "simple", denoise: 1,
+             model: ["12", 0], positive: ["6", 0], negative: ["7", 0], latent_image: ["5", 0]}},
+       "4": {class_type: "UNETLoader", inputs: {unet_name: $f, weight_dtype: "default"}},
+       "5": {class_type: "EmptySD3LatentImage", inputs: {width: $l, height: $h, batch_size: 1}},
+       "6": {class_type: "CLIPTextEncode", inputs: {text: $p, clip: ["10", 0]}},
+       "7": {class_type: "ConditioningZeroOut", inputs: {conditioning: ["6", 0]}},
+       "8": {class_type: "VAEDecode", inputs: {samples: ["3", 0], vae: ["11", 0]}},
+       "10": {class_type: "CLIPLoader", inputs: {clip_name: "qwen_3_4b_fp8_mixed.safetensors", type: "lumina2", device: "default"}},
+       "11": {class_type: "VAELoader", inputs: {vae_name: "ae.safetensors"}},
+       "12": {class_type: "ModelSamplingAuraFlow", inputs: {shift: 3, model: ["4", 0]}}}
+    else
+      {"3": {class_type: "KSampler", inputs: {seed: 0, steps: 25, cfg: 7.5, sampler_name: "dpmpp_2m", scheduler: "karras", denoise: 1,
+             model: ["4", 0], positive: ["6", 0], negative: ["7", 0], latent_image: ["5", 0]}},
+       "4": {class_type: "CheckpointLoaderSimple", inputs: {ckpt_name: $f}},
+       "5": {class_type: "EmptyLatentImage", inputs: {width: $l, height: $h, batch_size: 1}},
+       "7": {class_type: "CLIPTextEncode", inputs: {text: $n, clip: ["4", 1]}}}
+    end'
 }
 
 images_du_role() {
@@ -306,9 +372,8 @@ modeles_du_role() {
   local n="HIBOU_PROFIL_${1^^}" ligne
   [[ "$1" == forge ]] && return 0
   profil "$1" "${!n:-}"
-  for ligne in "${MODELES_ROLE[@]}"; do echo "${ligne%%|*}"; done
-  [[ "$1" == doc && "${HIBOU_IMG_NB:-0}" != 0 ]] && echo comfy
-  return 0
+  for ligne in "${MODELES_ROLE[@]}" ${CANDIDAT:+"$CANDIDAT"}; do dossier_modele "$ligne"; done
+  [[ "$1" != doc ]] || modeles_images | cut -d'|' -f1
 }
 
 # ─── Charte Hibou dans le terminal ──────────────────────────────────────────
@@ -881,7 +946,7 @@ TXT
 }
 
 choisir_materiel() {
-  HIBOU_DEV_GPU="" HIBOU_DEV_GO=0 HIBOU_DEV_NB=0 HIBOU_PROFIL_DEV=0 HIBOU_SPECULATIF=0
+  HIBOU_DEV_GPU="" HIBOU_DEV_GO=0 HIBOU_DEV_NB=0 HIBOU_PROFIL_DEV=0
   HIBOU_DOC_GPU="" HIBOU_DOC_GO=0 HIBOU_DOC_NB=0 HIBOU_PROFIL_DOC=0 HIBOU_IMG_NB=0 HIBOU_IMG_GPU="" HIBOU_IMG_GO=0
   HIBOU_RAG_NB=0 HIBOU_RAG_GPU="" HIBOU_RAG_GO=0 HIBOU_RERANKER=0
   if deploie dev; then choisir_materiel_dev; fi
@@ -894,8 +959,6 @@ choisir_materiel_dev() {
   HIBOU_DEV_GPU="$DEV_GPU" HIBOU_DEV_GO="$DEV_GO" HIBOU_DEV_NB="$DEV_NB"
   choisir_profil dev $((DEV_GO * DEV_NB))
   choisir_modele_dev
-  # 0.22.0 : le décodage spéculatif ne servait qu’au 27B du palier 48 Go, retiré de ce palier.
-  HIBOU_SPECULATIF=0
 }
 
 # Paliers de dev à deux modèles principaux (« modèle 1 ou modèle 2 ») : l’un, l’autre, ou les deux (un seul chargé à la fois).
@@ -907,6 +970,24 @@ choisir_modele_dev() {  # → HIBOU_DEV_CHOIX
   choisir c "Serveur dev : modèle(s) de code à télécharger" 3 "Modèle 1 seul : $m1" "Modèle 2 seul : $m2" \
     "Les deux (un seul chargé à la fois, au choix dans OpenCode et le chat ; plus de place sur le support)"
   case "$c" in 1|2) HIBOU_DEV_CHOIX=$c ;; esac
+}
+
+# Candidats du matériel choisi (0.33.0) : dans le bundle ou non. Vide tant que rien n’est à proposer : la question revient avec un
+# autre palier ou une autre version.
+choisir_candidats() {  # → HIBOU_CANDIDATS
+  local r n l="" c
+  for r in $(roles_ia); do
+    n="HIBOU_PROFIL_${r^^}"; HIBOU_CANDIDATS=1 profil "$r" "${!n}"
+    [[ -z "$CANDIDAT" ]] || l+="$r : $(cut -d'|' -f1,2 <<< "$CANDIDAT" | tr '|' ' ')"$'\n'
+  done
+  if deploie doc && HIBOU_CANDIDATS=1 modeles_images | grep -q '^comfy-candidat|'; then l+="images : ${Z_IMAGE%|*}"$'\n'; fi
+  [[ -n "$l" ]] || return 0
+  etape "Modèles candidats"
+  while IFS= read -r r; do [[ -z "$r" ]] || note "$r"; done <<< "$l"
+  note "Livrés à côté des modèles en place (6 à 60 Go de plus par serveur). Rien ne change sans « hibou comparer-modeles »,
+        qui les mesure sur tes cartes et ne garde un candidat que s’il ne fait rien perdre."
+  choisir c "Les ajouter au bundle ?" 1 "Oui" "Non"
+  HIBOU_CANDIDATS=$(( 2 - c ))
 }
 
 choisir_materiel_doc() {
@@ -965,7 +1046,7 @@ ecrire_config() {  # dossier
   { echo "# Réponses du menu Hibou $VERSION_HIBOU ($(date +%F)). Rien de secret ici."
     for v in DOMAINE RESEAU PASSERELLE PONT VLAN IP_FORGE IP_DOC IP_DEV IP_PVE_DOC IP_PVE_DEV IP_CLUSTER \
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
-             DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
+             DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC DEV_CHOIX CANDIDATS CANDIDAT_DOC CANDIDAT_DEV CANDIDAT_IMG MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
              PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CONSERVATION_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER NUIT_DOCS SECRETS_JOURS RENFORT; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
@@ -1074,15 +1155,14 @@ questions_nouvelles() {  # dossier
   [[ "${HIBOU_SECURITE:-0}" != 1 || -v HIBOU_SECURITE_SOURCES ]] || { etape "Documentation de sécurité : nouvelles sources"; choisir_sources_securite; n=1; }
   [[ -v HIBOU_COMPOSANTS ]] || { choisir_composants; n=1; }
   [[ -n "${HIBOU_MODELE_EXPORT:-}" ]] || { choisir_modele_export "$1"; n=1; }
-  [[ -n "${HIBOU_DEV_CHOIX:-}" ]] || ! deploie dev || { etape "Serveur dev : modèles de code"; choisir_modele_dev; n=1
-    [[ "$HIBOU_DEV_CHOIX" != 1 ]] || HIBOU_SPECULATIF=0; }
+  [[ -n "${HIBOU_DEV_CHOIX:-}" ]] || ! deploie dev || { etape "Serveur dev : modèles de code"; choisir_modele_dev; n=1; }
   [[ -n "${HIBOU_RAG_NB:-}" ]] || ! deploie doc || { etape "Serveur doc : carte de recherche"; choisir_recherche; n=1; }
   if [[ -z "${HIBOU_PALIERS:-}" ]]; then   # avant 0.9.13 : numéro de ligne du menu → palier en Go
     HIBOU_PROFIL_DEV=$(palier_de dev) HIBOU_PROFIL_DOC=$(palier_de doc); HIBOU_PALIERS=1; n=1
     deploie dev && note "Serveur dev : palier $HIBOU_PROFIL_DEV Go, $(libelle_profil dev)."
     deploie doc && note "Serveur doc : palier $HIBOU_PROFIL_DOC Go, $(libelle_profil doc)."
-    (( HIBOU_PROFIL_DEV == 48 )) || HIBOU_SPECULATIF=0
   fi
+  [[ -n "${HIBOU_CANDIDATS:-}" ]] || { choisir_candidats; [[ -z "${HIBOU_CANDIDATS:-}" ]] || n=1; }
   (( n == 0 )) || { ecrire_config "$1"; fait "Nouvelles options enregistrées dans config.env."; }
 }
 
@@ -1104,7 +1184,7 @@ configurer_bundle() {  # dossier
     [[ "$garde" == 1 ]] && { source "$s/config.env"; questions_nouvelles "$s"; return 0; }   # sinon HIBOU_DOMAINE etc. restent vides
     if [[ "$garde" == 2 ]]; then
       # shellcheck disable=SC1091
-      source "$s/config.env"; choisir_materiel; [[ -n "${HIBOU_SECURITE:-}" ]] || choisir_securite "$s"; ecrire_config "$s"
+      source "$s/config.env"; choisir_materiel; HIBOU_CANDIDATS=""; choisir_candidats; [[ -n "${HIBOU_SECURITE:-}" ]] || choisir_securite "$s"; ecrire_config "$s"
       fait "Cartes et modèles mis à jour ; comptes, mots de passe et clés inchangés."; return 0
     fi
   fi
@@ -1148,6 +1228,7 @@ configurer_bundle() {  # dossier
   choisir_clavier
 
   choisir_materiel
+  HIBOU_CANDIDATS=""; choisir_candidats
 
   etape "Miroir de dépendances (pip, npm, git, images Docker)"
   note "Ces paquets sont copiés dans Forgejo pour développer sans Internet."
@@ -2687,8 +2768,8 @@ PY
   python3 -m venv "$venv" && "$venv/bin/pip" install -q -U huggingface_hub
   for role in $(roles_ia); do
     n="HIBOU_PROFIL_${role^^}"; profil "$role" "${!n}"
-    for ligne in "${MODELES_ROLE[@]}"; do
-      IFS='|' read -r alias depot motifs _ <<< "$ligne"
+    for ligne in "${MODELES_ROLE[@]}" ${CANDIDAT:+"$CANDIDAT"}; do
+      IFS='|' read -r alias depot motifs _ <<< "$ligne"; alias=$(dossier_modele "$ligne")
       note "$role · $alias ($depot)"
       actualiser "modele:$depot" && verrou_ecrire "modele:$depot" \
         "$("$venv/bin/python" -c 'import sys; from huggingface_hub import HfApi; print(HfApi().model_info(sys.argv[1]).sha)' "$depot")"
@@ -2699,8 +2780,8 @@ PY
       for autre in "$SORTIE"/models/*/"$alias"; do
         [[ -d "$autre" && "$autre" != "$SORTIE/models/$role/$alias" ]] || continue
         for x in "${m[@]}"; do for f in "$autre"/$x; do
-          [[ -f "$f" && ! -e "$SORTIE/models/$role/$alias/${f##*/}" ]] || continue
-          mkdir -p "$SORTIE/models/$role/$alias" && cp --reflink=auto "$f" "$SORTIE/models/$role/$alias/"
+          [[ -f "$f" && ! -e "$SORTIE/models/$role/$alias/${f#"$autre/"}" ]] || continue
+          mkdir -p "$(dirname "$SORTIE/models/$role/$alias/${f#"$autre/"}")" && cp --reflink=auto "$f" "$SORTIE/models/$role/$alias/${f#"$autre/"}"
         done; done
       done
       modele_direct "$venv" "$SORTIE/models/$role/$alias" "$depot" "$(verrou_lire "modele:$depot")" "${m[@]}"
@@ -2713,14 +2794,15 @@ PY
       [[ -n "$(find "$SORTIE/models/$role/$alias" -name '*.gguf' -print -quit)" ]] || erreur "Aucun GGUF pour $alias." "Vérifie le dépôt $depot et le motif $motifs."
     done
   done
-  if [[ "${HIBOU_IMG_NB:-0}" != 0 ]]; then
-    IFS='|' read -r depot x _ <<< "$(modele_image "$HIBOU_IMG_GO")"
+  while IFS='|' read -r alias depot motifs; do
+    [[ -n "$alias" ]] || continue
     note "doc · images ($depot)"
     actualiser "modele:$depot" && verrou_ecrire "modele:$depot" \
-      "$("$venv/bin/python" -c 'import sys; from huggingface_hub import HfApi; print(HfApi().model_info(sys.argv[1]).sha)' "$depot")"
-    modele_direct "$venv" "$SORTIE/models/doc/comfy" "$depot" "$(verrou_lire "modele:$depot")" "$x"
-    rm -rf "$SORTIE/models/doc/comfy/.cache"
-  fi
+      "$("$venv/bin/python" -c 'import sys; from huggingface_hub import HfApi; print(HfApi().model_info(sys.argv[1]).sha)' "$depot" < /dev/null)"
+    IFS=',' read -ra m <<< "$motifs"
+    modele_direct "$venv" "$SORTIE/models/doc/$alias" "$depot" "$(verrou_lire "modele:$depot")" "${m[@]}" < /dev/null
+    rm -rf "$SORTIE/models/doc/$alias/.cache"
+  done < <(deploie doc && modeles_images)
   rm -rf "$venv"
   # Modèles qui ne sont plus dans les profils : retirés, le bundle ne grossit pas à chaque changement.
   local d garder
@@ -2943,7 +3025,7 @@ PY
     [[ "${HIBOU_RAG_NB:-0}" != 0 ]] && echo "recherche documentaire : $HIBOU_RAG_GPU"
     echo; echo "## Images"; echo; [[ -f "$SORTIE/images/digests.txt" ]] && sed 's/^/- /' "$SORTIE/images/digests.txt"; echo
     echo "## Modèles"; echo
-    for role in $(roles_ia); do n="HIBOU_PROFIL_${role^^}"; profil "$role" "${!n}"; for ligne in "${MODELES_ROLE[@]}"; do echo "- $role · ${ligne//|/ · }"; done; done; echo
+    for role in $(roles_ia); do n="HIBOU_PROFIL_${role^^}"; profil "$role" "${!n}"; for ligne in "${MODELES_ROLE[@]}" ${CANDIDAT:+"$CANDIDAT"}; do echo "- $role · ${ligne//|/ · }"; done; done; echo
     echo "## Versions figées"; echo; sed 's/^/- /' "$SORTIE/versions.lock" 2>/dev/null; echo
     echo "## Paquets"; echo
     (cd "$SORTIE/apt" && find . -name '*.deb' | sort | sed 's/^/- /')
@@ -3355,7 +3437,7 @@ revenir_modeles_vm() {
 }
 
 # Premier fichier GGUF d’un modèle (hors projecteur), relatif à /srv/models.
-gguf()   { (cd /srv/models && find "$1" -name '*.gguf' ! -name '*mmproj*' | sort | head -1); }
+gguf()   { (cd /srv/models && find "$1" -name '*.gguf' ! -name '*mmproj*' ! -path '*/ngram/*' | sort | head -1); }
 # Projecteur de vision en F16 de préférence : le BF16 n’est pas pris en charge nativement par les cartes Turing (carte de 8 Go).
 # sed -n 1p et non head -1 : head fermerait le tube avant la fin des find (SIGPIPE, arrêt du script sous pipefail).
 mmproj() { (cd /srv/models && { find "$1" -name 'mmproj-F16.gguf'; find "$1" -name '*mmproj*.gguf' | sort; } | sed -n 1p); }
@@ -4076,6 +4158,18 @@ copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a ch
   fait "Copié dans ~hibou/hibou-bundle."
 }
 
+# 0.33.0 : décisions sur les modèles candidats, gardées dans doc et dev (/srv/hibou/candidats). Relues avant chaque installation :
+# un bundle neuf, qui ne les connaît pas, ne remet pas l’ancien modèle.
+reprendre_candidats() {  # bundle
+  local r ip avant
+  HIBOU_CANDIDATS_ETAT=""
+  for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; [[ -n "${!ip:-}" ]] || continue
+    HIBOU_CANDIDATS_ETAT+=" $(ssh_vm "${!ip}" "cat /srv/hibou/candidats 2>/dev/null" 2>/dev/null | tr '\n' ' ' || true)"; done
+  HIBOU_CANDIDATS_ETAT=$(tr -cd 'A-Za-z0-9=:. -' <<< "$HIBOU_CANDIDATS_ETAT")
+  avant=$(sha256sum < "$1/config.env"); appliquer_candidats "$1"
+  [[ "$avant" == "$(sha256sum < "$1/config.env")" ]] || maj_empreintes "$1" config.env
+}
+
 dans_la_vm() {  # adresse rôle phase
   # Contextes réduits au démarrage sur doc et dev (verifier_contexte) : la forge en règle la compression. Hôte lointain ou VM
   # éteinte : rien, la forge garde le contexte du profil.
@@ -4086,7 +4180,7 @@ dans_la_vm() {  # adresse rôle phase
     done
   fi
   printf '%s\n' "$PHRASE" | ssh_vm "$1" \
-    "sudo HIBOU_CTX_REPLIS='$replis' HIBOU_IMBRIQUE=1 HIBOU_SAUTER='${HIBOU_SAUTER:-}' HIBOU_MAJ='${HIBOU_MAJ:-}' HIBOU_RENOUVELER='${HIBOU_RENOUVELER:-}' HIBOU_PHASE='$3' HIBOU_SANS_VERIF=1 NO_COLOR='${NO_COLOR:-}' HIBOU_COULEUR='${AMBRE:+1}' bash hibou-bundle/hibou installer $2 hibou-bundle" \
+    "sudo HIBOU_CANDIDATS_ETAT='${HIBOU_CANDIDATS_ETAT:-}' HIBOU_CTX_REPLIS='$replis' HIBOU_IMBRIQUE=1 HIBOU_SAUTER='${HIBOU_SAUTER:-}' HIBOU_MAJ='${HIBOU_MAJ:-}' HIBOU_RENOUVELER='${HIBOU_RENOUVELER:-}' HIBOU_PHASE='$3' HIBOU_SANS_VERIF=1 NO_COLOR='${NO_COLOR:-}' HIBOU_COULEUR='${AMBRE:+1}' bash hibou-bundle/hibou installer $2 hibou-bundle" \
     || erreur "L’installation dans la VM s’est arrêtée." "Les messages ci-dessus disent pourquoi. Relance la même commande : les étapes déjà faites sont rapides."
 }
 
@@ -4688,6 +4782,7 @@ sur_proxmox() {  # rôle bundle
   secrets "$b"
   install -d -m 700 /root/.ssh
   base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
+  reprendre_candidats "$b"
   if [[ -n "${HIBOU_MAJ:-}" ]]; then
     qm status "$(v=HIBOU_VMID_${role^^}; echo "${!v}")" >/dev/null 2>&1 || erreur "La VM $role n’existe pas." "Lance d’abord « hibou installer $role »."
     instantane_avant_maj "$role" "$(v=HIBOU_VMID_${role^^}; echo "${!v}")"
@@ -4816,18 +4911,11 @@ retour_auto() {  # cause
 
 # Image de contrôle (#86) : petit graphe ComfyUI envoyé dans la VM doc ; vrai si une image est produite en 3 min.
 image_controle() {  # adresse
-  local f; f=$(modele_image "${HIBOU_IMG_GO:-0}" | cut -d'|' -f2)
-  ssh_vm "$1" "F='$f' python3 -" <<'PY'
+  local g; g=$(workflow_image "$(modele_image "${HIBOU_IMG_GO:-0}" | cut -d'|' -f2)" 64 64 owl | jq -c '.["3"].inputs.steps = 1')
+  ssh_vm "$1" "G='$g' python3 -" <<'PY'
 import json, os, time, urllib.request as u
 b = "http://localhost:8188"
-g = {"1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": os.environ["F"]}},
-     "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "owl", "clip": ["1", 1]}},
-     "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
-     "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 64, "height": 64, "batch_size": 1}},
-     "5": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0],
-           "seed": 1, "steps": 1, "cfg": 1.0, "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0}},
-     "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
-     "7": {"class_type": "SaveImage", "inputs": {"images": ["6", 0], "filename_prefix": "hibou-controle"}}}
+g = json.loads(os.environ["G"])
 r = json.load(u.urlopen(u.Request(b + "/prompt", json.dumps({"prompt": g}).encode(), {"Content-Type": "application/json"}), timeout=30))
 pid = r["prompt_id"]
 for _ in range(90):
@@ -4850,6 +4938,12 @@ controle_place_maj() {  # rôle bundle adresse
     [[ -f "$b/images/$nom.tar.zst" ]] && octets=$((octets + $(stat -c %s "$b/images/$nom.tar.zst")))
   done
   besoin=$(( (octets * 3 + 1073741823) / 1073741824 + 2 ))
+  # 0.33.0 : modèles du bundle absents de la VM (un candidat pèse 6 à 60 Go).
+  if [[ "$role" != forge ]]; then
+    for nom in $(modeles_du_role "$role"); do
+      [[ ! -d "$b/models/$role/$nom" ]] || ssh_vm "$ip" "test -d /srv/models/$nom" || besoin=$((besoin + $(du -sb "$b/models/$role/$nom" | cut -f1) / 1073741824 + 1))
+    done
+  fi
   # Images sans étiquette ni conteneur supprimées d’abord : elles ne servent plus et ne doivent pas faire refuser.
   ssh_vm "$ip" "sudo docker image prune -f >/dev/null 2>&1" || true
   libre=$(ssh_vm "$ip" "df --output=avail -BG / | tail -1 | tr -dc 0-9") || libre=""
@@ -5062,10 +5156,9 @@ config_llama_swap() {  # rôle
       if [[ "$alias" == fim && "$(completion_choisie)" != 7b ]] && printf '%s\n' "${MODELES_ROLE[@]}" | grep -q '^fim-repli|'; then
         IFS='|' read -r _ _ _ ctx args <<< "$(printf '%s\n' "${MODELES_ROLE[@]}" | grep '^fim-repli|')"; args="${args/@repli/}"; src=fim-repli
       fi
-      # shellcheck disable=SC2059
-      [[ "$args" == *@ebauche* ]] && args="${args/@ebauche/$(printf -- "$ARGS_EBAUCHE" "$(gguf ebauche)")}"
+      [[ "$args" != *@candidat* ]] || { src=candidat; args="${args/ @candidat/}"; }
       base="/app/llama-server --port \${PORT} -m /models/$(gguf "$src")"
-      [[ -n "$(mmproj "$alias")" ]] && base+=" --mmproj /models/$(mmproj "$alias")"
+      [[ -n "$(mmproj "$src")" ]] && base+=" --mmproj /models/$(mmproj "$src")"
       local cartes=""
       if [[ "$args" == *--embedding* || "$args" == *--reranking* ]]; then
         # Carte de recherche : embeddings et reranker sur elle plutôt que sur le processeur.
@@ -5132,23 +5225,6 @@ config_priorite() {  # rôle : clés et rangs des utilisateurs, services d’Ope
   chmod 600 /srv/hibou/priorite.json
   # Le code de la file vient du script, pas de l’image : une mise à jour l’applique sans reconstruire l’image (N120).
   source_priorite > /srv/hibou/priorite.py && chmod 644 /srv/hibou/priorite.py
-}
-
-# Charge le modèle avec son ébauche ; si llama-server refuse la paire, on retire l’ébauche plutôt que de casser le modèle.
-verifier_speculatif() {
-  grep -q -- ' -md ' /srv/hibou/llama-swap.yaml || return 0
-  local modele; modele=$(grep -B1 -- ' -md ' /srv/hibou/llama-swap.yaml | grep -oE '^  [^ :]+' | tr -d ' ' | head -1)
-  etape "Décodage spéculatif : essai de $modele avec son ébauche"
-  local corps; corps=$(jq -nc --arg m "$modele" '{model:$m,max_tokens:16,messages:[{role:"user",content:"Écris une fonction Python qui additionne deux nombres."}]}')
-  local i
-  for i in $(seq 1 30); do curl -fsS localhost:8080/health >/dev/null 2>&1 && break; sleep 2; done
-  if curl -fsS -m 900 localhost:8080/v1/chat/completions -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' -d "$corps" | jq -e '.choices[0]' >/dev/null 2>&1; then
-    fait "$modele répond avec son ébauche. Le gain se lit dans Grafana (Génération, tokens/s) et dans l’évaluation."
-  else
-    sed -i -E 's# -md /models/[^ ]+ -ngld 99 --draft-max [0-9]+ --draft-min [0-9]+##' /srv/hibou/llama-swap.yaml
-    (cd /srv/hibou && docker compose restart llama-swap >/dev/null)
-    note "llama-server refuse l’ébauche pour $modele : retirée, le modèle tourne sans. Journal : docker compose -f /srv/hibou/compose.yaml logs llama-swap"
-  fi
 }
 
 # 0.22.0 : charge chaque modèle de chat avec son contexte ; s’il ne démarre pas (mémoire des cartes trop juste), le contexte est
@@ -5291,16 +5367,152 @@ controle_completion() {
   else note "Complétion : 3B gardé (${d#3b }). 7B p90 ${p7:-?} s, 3B ${p3:-?} s, marge ${marge:-?} Mio."; fi
 }
 
-# Démarrage de la VM : un contrôle de complétion interrompu (coupure) laisse le 3B. Avant Docker, qui relance llama-swap seul.
+# ─── 0.33.0 : vitesse, options essayées sur les vraies cartes ────────────────────────────────────────────────────────────
+# mtp : le modèle propose plusieurs tokens à la fois et les vérifie (têtes MTP livrées dans les fichiers de Qwen4) ;
+# tensor : les cartes calculent ensemble chaque couche au lieu de se la passer (expérimental dans llama.cpp, cache non compressé).
+# Une option reste si elle fait gagner 5 % en écriture sans rien faire perdre ; contexte jamais touché. Résultat gardé par
+# configuration dans /srv/hibou/vitesse : une mise à jour qui ne change rien ne mesure pas à nouveau.
+VITESSE=/srv/hibou/vitesse
+relancer_llama() {
+  (cd /srv/hibou && docker compose restart llama-swap >/dev/null)
+  local i; for i in $(seq 1 60); do curl -fsS localhost:8080/health >/dev/null 2>&1 && return 0; sleep 2; done; return 1
+}
+demander_llm() {  # modèle : vrai s’il se charge et répond
+  curl -fsS -m 900 localhost:8080/v1/chat/completions -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' \
+    -d "$(jq -nc --arg m "$1" '{model:$m,max_tokens:4,messages:[{role:"user",content:"ok"}]}')" 2>/dev/null | jq -e '.choices[0]' >/dev/null 2>&1
+}
+marge_cartes() {  # Mio libres sur la carte du LLM la plus chargée, complétion chargée aussi
+  ! grep -q '^  fim:' /srv/hibou/llama-swap.yaml || curl -fsS -m 300 -o /dev/null localhost:8080/v1/completions -H "Authorization: Bearer $HIBOU_CLE_WEBUI" \
+    -H 'Content-Type: application/json' -d '{"model":"fim","max_tokens":1,"prompt":"a"}' 2>/dev/null || true
+  nvidia-smi -i "$UUID_LLM" --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | sort -n | head -1 | tr -d ' ' || true
+}
+option_vitesse() {  # mtp|tensor : ajoutée à la commande du modèle principal
+  local e='s# --jinja# --jinja --spec-type draft-mtp --spec-draft-n-max 2#'
+  [[ "$1" == mtp ]] || e='s# --split-mode layer# --split-mode tensor#; s# -ctk q8_0 -ctv q8_0# -ctk f16 -ctv f16#'
+  sed -i -E "/^  $PRINCIPAL:\$/,/^  [^ ]/ { $e }" "${2:-/srv/hibou/llama-swap.yaml}"
+}
+# « écriture lecture justes » : tokens/s en écriture et en lecture (chiffres de llama-server), réponses justes sur 3 : un calcul,
+# un mot à retrouver dans un long texte, la couleur d’une image si le modèle voit. Rien si le modèle ne répond pas.
+mesure_vitesse() {
+  python3 -I - "$HIBOU_CLE_WEBUI" "$PRINCIPAL" "$(grep -A1 -E "^  $PRINCIPAL:\$" /srv/hibou/llama-swap.yaml | grep -c -- ' --mmproj ')" <<'PY'
+import base64, json, struct, sys, urllib.request, zlib
+cle, modele, voit = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+def demander(contenu, n):
+    corps = json.dumps({"model": modele, "max_tokens": n, "temperature": 0, "messages": [{"role": "user", "content": contenu}]}).encode()
+    q = urllib.request.Request("http://localhost:8080/v1/chat/completions", corps, {"Content-Type": "application/json", "Authorization": f"Bearer {cle}"})
+    d = json.load(urllib.request.urlopen(q, timeout=900))
+    return d["choices"][0]["message"].get("content") or "", d["timings"]
+def png(rvb, c=64):
+    bloc = lambda t, x: struct.pack(">I", len(x)) + t + x + struct.pack(">I", zlib.crc32(t + x))
+    return b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">2I5B", c, c, 8, 2, 0, 0, 0)) + bloc(b"IDAT", zlib.compress((b"\0" + bytes(rvb) * c) * c)) + bloc(b"IEND", b"")
+try:
+    demander("Réponds juste : prêt.", 8)   # chargement et chauffe, hors mesure
+    ecrits = [demander(q, 600)[1] for q in ("Écris une classe Python de file d'attente à priorité, avec ses tests.",
+                                            "Explique en détail comment préparer une procédure de sauvegarde et de restauration.")]
+    texte = "Le serveur garde une copie de chaque document, relue par une personne avant sa publication. " * 300
+    long, t = demander(texte[:13000] + "Le mot de passe du coffre est tournesol. " + texte[13000:] + "\n\nQuel est le mot de passe du coffre ?", 2048)
+    justes = ("tournesol" in long.lower()) + ("391" in demander("Combien font 17 × 23 ? Donne le nombre.", 2048)[0])
+    if voit:
+        image = "data:image/png;base64," + base64.b64encode(png((220, 20, 20))).decode()
+        justes += "rouge" in demander([{"type": "text", "text": "Quelle est la couleur de cette image ? Un mot, en français."},
+                                       {"type": "image_url", "image_url": {"url": image}}], 2048)[0].lower()
+    print(f"{1000 * sum(x['predicted_n'] for x in ecrits) / sum(x['predicted_ms'] for x in ecrits):.1f} {t['prompt_per_second']:.0f} {justes}")
+except Exception as e:  # noqa: BLE001
+    print(f"mesure impossible : {type(e).__name__}", file=sys.stderr)
+PY
+}
+# Fonction pure : « écriture lecture justes » et marge (Mio), avant puis avec l’option → « oui » ou « non <raison> ».
+decision_vitesse() {
+  local e0 l0 j0 e1 l1 j1 m0="$2" m1="$4"
+  read -r e0 l0 j0 <<< "$1"; read -r e1 l1 j1 <<< "$3"
+  [[ -n "$j1" ]] || { echo "non le modèle ne répond pas"; return; }
+  [[ -n "$j0" ]] || { echo "non mesure de départ absente"; return; }
+  (( j1 >= j0 )) || { echo "non réponses fausses"; return; }
+  [[ "$m0" =~ ^[0-9]+$ && "$m1" =~ ^[0-9]+$ ]] && (( m1 >= 1024 || m1 >= m0 )) || { echo "non marge de mémoire ${m1:-inconnue} Mio (1024 au moins)"; return; }
+  awk -v a="$l0" -v b="$l1" 'BEGIN{exit !(b >= 0.8 * a)}' || { echo "non lecture ralentie ($l1 tokens/s contre $l0)"; return; }
+  awk -v a="$e0" -v b="$e1" 'BEGIN{exit !(b >= 1.05 * a)}' || { echo "non pas de gain ($e1 tokens/s contre $e0)"; return; }
+  echo oui
+}
+controle_vitesse() {
+  local f=/srv/hibou/llama-swap.yaml cle o d avant marge r m options="" essais=()
+  ! grep -A1 -E "^  $PRINCIPAL:\$" "$f" | grep -q 'Qwen4-' || essais+=(mtp)
+  (( NB_LLM < 2 )) || essais+=(tensor)
+  (( ${#essais[@]} )) || return 0
+  etape "Vitesse de $PRINCIPAL : ${essais[*]} (gardé seulement si plus rapide, sans rien perdre)"
+  cle=$( { cat "$f"; docker image inspect -f '{{.Id}}' "${IMAGES[llama-swap]}"; } | sha256sum | cut -c1-16)
+  cp "$f" "$f.vitesse"; touch /srv/hibou/essai-vitesse   # lu au démarrage de la VM (garde_completion)
+  if grep -q "^$cle " "$VITESSE" 2>/dev/null; then
+    options=$(sed -n "s/^$cle //p" "$VITESSE" | tail -1)
+    if [[ "$options" != aucune ]]; then
+      for o in $options; do option_vitesse "$o"; done
+      relancer_llama && demander_llm "$PRINCIPAL" || { cp "$f.vitesse" "$f"; relancer_llama || true; sed -i "/^$cle /d" "$VITESSE"; options="aucune (nouvel essai à la prochaine mise à jour)"; }
+    fi
+    rm -f /srv/hibou/essai-vitesse; note "Déjà mesuré avec cette configuration : $options."; return 0
+  fi
+  avant=$(mesure_vitesse); marge=$(marge_cartes)
+  note "Départ : ${avant:-pas de mesure} (écriture, lecture en tokens/s, réponses justes), marge ${marge:-?} Mio."
+  for o in "${essais[@]}"; do
+    cp "$f" "$f.option"; option_vitesse "$o"; r=""; m=""
+    if relancer_llama; then r=$(mesure_vitesse); m=$(marge_cartes); fi
+    d=$(decision_vitesse "$avant" "$marge" "$r" "$m")
+    if [[ "$d" == oui ]]; then options+="$o "; fait "$o gardé : ${r%% *} tokens/s contre ${avant%% *}."; avant="$r"; marge="$m"
+    else cp "$f.option" "$f"; note "$o écarté : ${d#non }."; relancer_llama || true; fi
+  done
+  rm -f "$f.option" /srv/hibou/essai-vitesse
+  # Sans mesure de départ, rien n’est prouvé : à refaire la fois suivante.
+  [[ -z "$avant" ]] || echo "$cle ${options:-aucune}" >> "$VITESSE"
+  demander_llm "$PRINCIPAL" || true   # chargé à la fin
+}
+
+# ─── 0.33.0 : modèle candidat, côté VM (appelé par « hibou comparer-modeles ») ───────────────────────────────────────────
+candidat_vm() {  # mesure|essai|retour rôle bundle ; finit par « HIBOU_ETAT contexte marge »
+  { set +x; } 2>/dev/null
+  exiger_root
+  local quoi="$1" role="$2" b f=/srv/hibou/llama-swap.yaml rep=/srv/hibou/contextes-replis n="HIBOU_PROFIL_${2^^}"
+  b="$(cd "$3" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; secrets "$b"; appliquer_candidats "$b"
+  indices_gpu "$role"
+  if [[ "$quoi" == retour ]]; then
+    [[ -f /srv/hibou/essai-modele ]] || return 0
+    cp "$f.actuel" "$f"; rm -f "$rep" /srv/hibou/essai-modele /srv/hibou/essai-vitesse; [[ ! -f "$rep.actuel" ]] || cp "$rep.actuel" "$rep"
+    profil "$role" "${!n}"; relancer_llama && demander_llm "$PRINCIPAL" || erreur "Le modèle en place ne répond pas." "Dans la VM : docker compose -f /srv/hibou/compose.yaml logs llama-swap"
+    fait "Modèle en place remis : $PRINCIPAL."; return 0
+  fi
+  profil "$role" "${!n}"
+  if [[ "$quoi" == essai ]]; then
+    [[ -d /srv/models/candidat ]] || erreur "Le candidat n’est pas sur ce serveur." "hibou mettre-a-jour $role avec un bundle qui le contient."
+    # Table de n-grammes en mémoire système : relue du disque à chaque token si la VM n’a pas la place.
+    local table; table=$(du -sBG /srv/models/candidat/ngram 2>/dev/null | tr -dc '0-9\n' | head -1)
+    (( $(awk '/MemTotal/ {print int($2/1048576)}' /proc/meminfo) >= ${table:-0} + 8 )) \
+      || erreur "Mémoire de la VM trop petite pour le candidat : $(( table + 8 )) Go demandés." "Donne-lui plus de mémoire (qm set <vmid> --memory <Mo>, puis arrêt et démarrage)."
+    [[ -f /etc/systemd/system/hibou-completion-garde.service ]] || erreur "La garde au démarrage manque sur ce serveur." "hibou mettre-a-jour $role, puis relance."
+    cp "$f" "$f.actuel"; rm -f "$rep.actuel"; [[ ! -f "$rep" ]] || cp "$rep" "$rep.actuel"
+    touch /srv/hibou/essai-modele
+    printf -v "HIBOU_CANDIDAT_${role^^}" essai; config_llama_swap "$role"
+    relancer_llama || erreur "Le serveur de modèles ne redémarre pas."
+    verifier_contexte; controle_vitesse
+  fi
+  demander_llm "$PRINCIPAL" || erreur "$PRINCIPAL ne répond pas."
+  echo "HIBOU_ETAT $(grep -A1 -E "^  $PRINCIPAL:\$" "$f" | grep -oE ' -c [0-9]+' | grep -oE '[0-9]+') $(marge_cartes)"
+}
+
+# Démarrage de la VM : un essai interrompu (coupure) laisse la configuration d’avant. Avant Docker, qui relance llama-swap seul.
+# L’essai d’un modèle candidat contient celui de la vitesse : sa copie, la plus ancienne, est remise en dernier.
 garde_completion() {
   cat > /etc/systemd/system/hibou-completion-garde.service <<'EOF'
 [Unit]
-Description=Hibou : complétion 3B remise si un contrôle a été interrompu
+Description=Hibou : modèles d’avant remis si un contrôle a été interrompu
 Before=docker.service
-ConditionPathExists=/srv/hibou/completion-essai
+ConditionPathExists=|/srv/hibou/completion-essai
+ConditionPathExists=|/srv/hibou/essai-vitesse
+ConditionPathExists=|/srv/hibou/essai-modele
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'cp /srv/hibou/llama-swap.yaml.3b /srv/hibou/llama-swap.yaml && printf "choix=3b\nraison=contrôle interrompu\n" > /srv/hibou/completion; rm -f /srv/hibou/completion-essai'
+WorkingDirectory=/srv/hibou
+ExecStart=/bin/sh -c 'if [ -f completion-essai ]; then cp llama-swap.yaml.3b llama-swap.yaml && printf "choix=3b\nraison=contrôle interrompu\n" > completion; rm -f completion-essai; fi; \
+  if [ -f essai-vitesse ]; then cp llama-swap.yaml.vitesse llama-swap.yaml; rm -f essai-vitesse; fi; \
+  if [ -f essai-modele ]; then cp llama-swap.yaml.actuel llama-swap.yaml; rm -f essai-modele contextes-replis; if [ -f contextes-replis.actuel ]; then cp contextes-replis.actuel contextes-replis; fi; fi'
 [Install]
 WantedBy=multi-user.target
 EOF
@@ -5392,11 +5604,16 @@ installer_gpu() {  # rôle bundle
   etape "Configuration"
   install -d /srv/hibou /srv/hibou/metriques
   indices_gpu "$role"
+  rm -f /srv/hibou/essai-vitesse /srv/hibou/essai-modele   # essai interrompu : la configuration est refaite ici
   config_llama_swap "$role"
   config_priorite "$role"
   local comfy=""
   if [[ "$role" == doc && "${HIBOU_IMG_NB:-0}" != 0 ]]; then
-    local args; args=$(modele_image "$HIBOU_IMG_GO" | cut -d'|' -f4)
+    local args vol="" d; args=$(modele_image "$HIBOU_IMG_GO" | cut -d'|' -f4)
+    [[ ! -d /srv/models/comfy ]] || vol='"/srv/models/comfy:/opt/comfyui/models/checkpoints:ro", '
+    for d in diffusion_models text_encoders vae; do
+      [[ ! -d /srv/models/comfy-candidat ]] || vol+="\"/srv/models/comfy-candidat/split_files/$d:/opt/comfyui/models/$d:ro\", "
+    done
     comfy="
   comfyui:
     image: hibou/comfyui:actuel
@@ -5404,7 +5621,7 @@ installer_gpu() {  # rôle bundle
     $DURCI
     command: [${args:+\"$args\"}]
     ports: [\"8188:8188\"]
-    volumes: [\"/srv/models/comfy:/opt/comfyui/models/checkpoints:ro\", \"comfy-sortie:/opt/comfyui/output\"]
+    volumes: [$vol\"comfy-sortie:/opt/comfyui/output\"]
     devices: $(noeuds_gpu $(jq -r '.[]' <<< "$IDX_IMG"))
     deploy: { resources: { reservations: { devices: [{ driver: nvidia, device_ids: $IDX_IMG, capabilities: [gpu] }] } } }
     networks: [externe]"
@@ -5438,11 +5655,11 @@ EOF
   demarrer /srv/hibou
   [[ -z "${HIBOU_MAJ:-}" ]] || redemarrer_montages_changes /srv/hibou "$montages_avant"
   # N186 : garde_completion recharge systemd (daemon-reload) : avant le contrôle des cartes, jamais après.
-  [[ "$role" != dev ]] || garde_completion
+  garde_completion   # doc aussi (0.33.0) : essais de vitesse et de modèle
   cartes_conteneurs "$role"
-  verifier_speculatif
   verifier_contexte
   [[ "$role" != dev ]] || { controle_completion; cartes_conteneurs "$role"; }
+  controle_vitesse
   fait "Serveur $role démarré : $NB_LLM carte(s) pour le LLM${UUID_RAG:+, 1 pour la recherche documentaire}, modèle principal $PRINCIPAL. API via https://llm-$role.$DOMAINE"
 }
 
@@ -8099,7 +8316,7 @@ R
 # Commandes d’administration lancées sur un hôte : versées au journal d’audit de forge (au mieux, sans attendre).
 audit_commande() {
   case "${1:-}" in
-    installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|sauvegarder|restaurer|haute-disponibilite|\
+    installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|revenir|revenir-modeles|comparer-modeles|comparer-modeles-annuler|sauvegarder|restaurer|haute-disponibilite|\
     hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|conservation|nuit|admin-web|composants|\
     partage|miroir|maintenance|certificats) ;;
     *) return 0 ;;
@@ -12844,23 +13061,17 @@ amorcer_open_webui() {  # bundle jeton_redac
   cfg_img=$(curl -fsS "${h[@]}" "$u/images/config") || return 1
   if [[ "${HIBOU_IMG_NB:-0}" != 0 ]] && deploie doc; then
     local f_img t_img; IFS='|' read -r _ f_img t_img _ <<< "$(modele_image "$HIBOU_IMG_GO")"
-    wf_img=$(jq -nc --arg f "$f_img" --arg l "${t_img%x*}" --arg hh "${t_img#*x}" '{
-      "3": {class_type: "KSampler", inputs: {seed: 0, steps: 25, cfg: 7.5, sampler_name: "dpmpp_2m", scheduler: "karras", denoise: 1,
-            model: ["4", 0], positive: ["6", 0], negative: ["7", 0], latent_image: ["5", 0]}},
-      "4": {class_type: "CheckpointLoaderSimple", inputs: {ckpt_name: $f}},
-      "5": {class_type: "EmptyLatentImage", inputs: {width: ($l|tonumber), height: ($hh|tonumber), batch_size: 1}},
-      "6": {class_type: "CLIPTextEncode", inputs: {text: "", clip: ["4", 1]}},
-      "7": {class_type: "CLIPTextEncode", inputs: {text: "text, letters, watermark, signature, blurry, noisy, deformed, photo, realistic, 3d render, frame", clip: ["4", 1]}},
-      "8": {class_type: "VAEDecode", inputs: {samples: ["3", 0], vae: ["4", 2]}},
-      "9": {class_type: "SaveImage", inputs: {filename_prefix: "hibou", images: ["8", 0]}}}')
+    wf_img=$(workflow_image "$f_img" "${t_img%x*}" "${t_img#*x}" "" "text, letters, watermark, signature, blurry, noisy, deformed, photo, realistic, 3d render, frame")
     conn_img=$(jq -nc --arg url "http://$HIBOU_IP_DOC:8188" --arg f "$f_img" --arg t "$t_img" --arg wf "$wf_img" --argjson g "$public" '{
       id: "hibou-comfyui", name: "Hibou · Images", type: "comfyui", url: $url, key: "",
-      config: {enable: true, model_ids: [$f], auth_type: "none", size: $t, steps: 25, access_grants: $g,
+      config: {enable: true, model_ids: [$f], auth_type: "none", size: $t, steps: ($wf | fromjson | .["3"].inputs.steps), access_grants: $g,
                capabilities: {image_generation: true, image_edit: false}, workflow: $wf,
-               nodes: [{type: "prompt", key: "text", node_ids: ["6"]}, {type: "negative_prompt", key: "text", node_ids: ["7"]},
-                       {type: "model", key: "ckpt_name", node_ids: ["4"]}, {type: "width", key: "width", node_ids: ["5"]},
+               nodes: ([{type: "prompt", key: "text", node_ids: ["6"]}]
+                       + (if ($f | startswith("z_image")) then [{type: "model", key: "unet_name", node_ids: ["4"]}]
+                          else [{type: "negative_prompt", key: "text", node_ids: ["7"]}, {type: "model", key: "ckpt_name", node_ids: ["4"]}] end) + [
+                       {type: "width", key: "width", node_ids: ["5"]},
                        {type: "height", key: "height", node_ids: ["5"]}, {type: "n", key: "batch_size", node_ids: ["5"]},
-                       {type: "steps", key: "steps", node_ids: ["3"]}, {type: "seed", key: "seed", node_ids: ["3"]}]}}')
+                       {type: "steps", key: "steps", node_ids: ["3"]}, {type: "seed", key: "seed", node_ids: ["3"]}])}}')
   fi
   # Prompt réécrit par le modèle de doc avant l’envoi (Stable Diffusion comprend mal le français).
   jq -c --argjson c "$conn_img" '.IMAGE_CONNECTIONS = ([.IMAGE_CONNECTIONS[]? | select(.id != "hibou-comfyui")] + (if $c then [$c] else [] end))
@@ -13116,7 +13327,7 @@ installer() {
   b="$(cd "$b" && pwd)"
   [[ -f "$b/MANIFEST.md" && -f "$b/config.env" ]] || erreur "Je ne trouve pas le bundle dans $b." "Indique son dossier : hibou installer $role /chemin/du/bundle"
   # shellcheck disable=SC1091
-  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; appliquer_candidats "$b"
   [[ "$role" =~ ^(forge|noeud)$ ]] || deploie "$role" \
     || erreur "Le serveur $role n’est pas prévu dans ce bundle (serveurs : ${HIBOU_ROLES})." "Sur la machine connectée : ./hibou telecharger, « Tout refaire », pour l’ajouter."
   if [[ -f /etc/pve/.version ]]; then
@@ -13568,7 +13779,7 @@ PY
     ( nvidia-modprobe() { :; }; nvidia-smi() { printf '    Minor Number                          : %s\n' 1 0; }
       [[ "$(noeuds_gpu 0)" == *'uvm-tools","/dev/nvidia1"]' && "$(noeuds_gpu)" == *'"/dev/nvidia1","/dev/nvidia0"]' ]] ) \
       && (( $(grep -c '^    devices: \$(noeuds_gpu' "$0") == 3 )) || erreur "Cartes graphiques : fichiers mal déclarés aux conteneurs (N566)."
-    sed -n '/^  \[\[ "\$role" != dev \]\] || garde_completion$/,/^  cartes_conteneurs "\$role"$/p' "$0" | grep -q cartes_conteneurs \
+    sed -n '/^  garde_completion /,/^  cartes_conteneurs "\$role"$/p' "$0" | grep -q cartes_conteneurs \
       || erreur "Serveur : un rechargement de systemd après le contrôle des cartes laisse le modèle sans carte (N186)."
     # N683 : un réglage écrit à la main reste quand Hibou réécrit config.env.
     ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; HIBOU_RENFORT=0; ecrire_config "$d"; grep -qx HIBOU_RENFORT=0 "$d/config.env" ) || erreur "config.env : HIBOU_RENFORT perdu (N683)."
@@ -13647,6 +13858,52 @@ PY
       [[ " $LOCALES " == *" $alias "* || -n "${IMAGES[$alias]:-}" ]] || erreur "Image $alias du rôle $role absente de IMAGES."
     done
   done
+  # 0.33.0 : candidats. Sans décision, le modèle en place reste et le candidat est livré à côté ; adopté, il prend sa place avec
+  # au moins autant de contexte ; écarté ou d’un ancien id, il ne compte plus. Un bundle sans candidats ne change pas.
+  local p id avant ctx0
+  for role in dev doc; do
+    for p in 128 96 64 48 32 24 16 8 4; do
+      ( unset HIBOU_CANDIDAT_DEV HIBOU_CANDIDAT_DOC HIBOU_CANDIDATS; HIBOU_PALIERS=1 HIBOU_DEV_CHOIX=deux HIBOU_DOC_GO=24 HIBOU_DOC_NB=1 HIBOU_IMG_NB=0; export "HIBOU_PROFIL_${role^^}=$p"
+        profil "$role" "$p"; avant="${MODELES_ROLE[*]}"; id=$CANDIDAT_ID; IFS='|' read -r _ _ _ ctx0 _ <<< "${MODELES_ROLE[0]}"
+        [[ -z "$CANDIDAT" && "$avant" != *@candidat* && "$(modeles_du_role "$role")" != *candidat* ]] || exit 1
+        [[ -n "$id" ]] || { [[ "$p" =~ ^(64|48|32|4)$ || "$role$p" == doc8 ]]; exit; }
+        HIBOU_CANDIDATS=1; profil "$role" "$p"
+        [[ "${MODELES_ROLE[*]}" == "$avant" && "$CANDIDAT" == *@candidat && "$(modeles_du_role "$role")" == *$'\n'candidat* ]] || exit 1
+        printf -v "HIBOU_CANDIDAT_${role^^}" '%s' "non:$id"; profil "$role" "$p"; [[ "${MODELES_ROLE[*]}" == "$avant" && -z "$CANDIDAT" ]] || exit 1
+        printf -v "HIBOU_CANDIDAT_${role^^}" '%s' "oui:ancien"; profil "$role" "$p"; [[ "${MODELES_ROLE[*]}" == "$avant" && -n "$CANDIDAT" ]] || exit 1
+        printf -v "HIBOU_CANDIDAT_${role^^}" '%s' "oui:$id"; profil "$role" "$p"
+        IFS='|' read -r alias _ motifs ctx args <<< "${MODELES_ROLE[0]}"
+        [[ -z "$CANDIDAT" && "$args" == *@candidat && "$PRINCIPAL" == "$alias" && ( "$role" == doc || "$GROUPES" == *"$alias"* ) ]] && (( ctx >= ctx0 )) || exit 1
+        [[ "$(modeles_du_role "$role" | head -1)" == candidat && ( "$role" == dev || "$avant" != *mmproj* || "$motifs" == *mmproj* ) ]] ) \
+        || erreur "Modèle candidat mal appliqué ($role $p Go)."
+    done
+  done
+  ( HIBOU_DEV_CHOIX=2 HIBOU_CANDIDATS=1; profil dev 96; [[ -z "$CANDIDAT" ]] ) || erreur "Candidat proposé pour un modèle que ce serveur n’a pas."
+  ( HIBOU_CANDIDATS=1 HIBOU_DOC_GO=8 HIBOU_DOC_NB=4; profil doc 24; [[ -z "$CANDIDAT" && "${MODELES_ROLE[0]}" == *"|262144|"* ]] ) || erreur "Palier 24 Go à 28 Go de cartes : aucun candidat attendu."
+  ( t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; printf 'HIBOU_A=1\nHIBOU_CANDIDAT_DEV=non:x\n' > "$t/config.env"
+    HIBOU_CANDIDATS_ETAT=' DEV=oui:24-gsq-iq3xxs  IMG=non DOC=$(id) AUTRE=oui' appliquer_candidats "$t"
+    [[ "$(sort "$t/config.env" | tr '\n' ' ')" == "HIBOU_A=1 HIBOU_CANDIDAT_DEV=oui:24-gsq-iq3xxs HIBOU_CANDIDAT_IMG=non " ]] ) || erreur "Décisions sur les candidats mal reprises."
+  # Options de vitesse : gardées seulement si elles font gagner sans rien perdre ; ajoutées au seul modèle principal.
+  [[ "$(decision_vitesse "50.0 900 3" 2000 "60.0 880 3" 1500)" == oui && "$(decision_vitesse "50.0 900 3" 700 "60.0 880 3" 700)" == oui \
+     && "$(decision_vitesse "50.0 900 3" 2000 "" "")" == "non le modèle"* && "$(decision_vitesse "" 2000 "60.0 880 3" 1500)" == "non mesure de départ"* \
+     && "$(decision_vitesse "50.0 900 3" 2000 "60.0 880 2" 1500)" == "non réponses"* && "$(decision_vitesse "50.0 900 3" 2000 "60.0 880 3" 900)" == "non marge"* \
+     && "$(decision_vitesse "50.0 900 3" 2000 "60.0 500 3" 1500)" == "non lecture"* && "$(decision_vitesse "50.0 900 3" 2000 "51.0 900 3" 1500)" == "non pas de gain"* ]] \
+    || erreur "Décision sur les options de vitesse fausse."
+  ( t=$(mktemp); trap 'rm -f "$t"' EXIT; PRINCIPAL=qwen4-35b-a3b
+    l=' --split-mode layer --tensor-split 8,8 -c 65536 -n 16384 -fa on -ctk q8_0 -ctv q8_0 --jinja --cache-reuse 256'
+    printf '  fim:\n    cmd: x%s\n    ttl: 0\n  qwen4-35b-a3b:\n    cmd: x%s\n    ttl: 0\n  autre:\n    cmd: x%s\n' "$l" "$l" "$l" > "$t"
+    option_vitesse mtp "$t"; option_vitesse tensor "$t"
+    [[ "$(grep -c 'split-mode tensor .* -c 65536 -n 16384 -fa on -ctk f16 -ctv f16 --jinja --spec-type draft-mtp --spec-draft-n-max 2 --cache-reuse 256' "$t")" == 1 \
+       && "$(grep -c 'split-mode layer.*q8_0 --jinja --cache-reuse' "$t")" == 2 && "$(sed -n 5p "$t")" == *tensor* ]] ) || erreur "Options de vitesse mal écrites."
+  # Images : graphe complet pour les deux modèles, SDXL gardé sans décision, trois fichiers pour le candidat.
+  ( HIBOU_IMG_NB=1 HIBOU_IMG_GO=12; unset HIBOU_CANDIDATS HIBOU_CANDIDAT_IMG; [[ "$(modeles_images)" == "comfy|stabilityai/"* ]] || exit 1
+    HIBOU_CANDIDATS=1; [[ "$(modeles_images | cut -d'|' -f1 | paste -sd,)" == comfy,comfy-candidat ]] || exit 1
+    HIBOU_CANDIDAT_IMG=non; [[ "$(modeles_images | wc -l)" == 1 ]] || exit 1
+    HIBOU_CANDIDAT_IMG=oui; [[ "$(modeles_images)" == "comfy-candidat|"* && "$(modele_image 12)" == *z_image* && "$(modele_image 4)" == *lowvram* ]] || exit 1
+    for f in sd_xl_base_1.0.safetensors z_image_turbo_int8_convrot.safetensors; do
+      workflow_image "$f" 1024 512 chat "à éviter" | jq -e '. as $w | ([.[].inputs[] | select(type == "array") | .[0]] | all(. as $k | $w | has($k)))
+        and .["5"].inputs.width == 1024 and .["5"].inputs.height == 512 and .["6"].inputs.text == "chat"' >/dev/null || exit 1; done ) || erreur "Modèles d’images ou graphe ComfyUI incohérents."
+  source_essai_images | python3 -I -c 'import ast, sys; ast.parse(sys.stdin.read())' || erreur "Essai d’images : script invalide."
   [[ "$(modele_image 4 | cut -d'|' -f4)" == --lowvram && -z "$(modele_image 12 | cut -d'|' -f4)" ]] || erreur "modele_image incohérent."
   # Paliers : anciens numéros de ligne convertis en Go (N7).
   [[ "$(HIBOU_PALIERS=; palier_de dev 1) $(HIBOU_PALIERS=; palier_de dev 2) $(HIBOU_PALIERS=; palier_de doc 2) $(HIBOU_PALIERS=; palier_de doc 4)" == "96 48 24 4" ]] || erreur "palier_de : conversion des anciens profils incohérente."
@@ -13676,7 +13933,13 @@ PY
   # Garde-fou des modèles (B118) : une tâche ratée de plus n’est pas un recul, deux le sont.
   python3 - "$ICI_HIBOU/amorces/hibou-eval" <<'PY' || erreur "Garde-fou des modèles : recul mal jugé."
 import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])   # pas de __pycache__ dans le bundle
-from evaluer import comparer
+from evaluer import adoption, comparer
+# 0.33.0 : un candidat ne passe que s’il ne fait rien perdre (contexte, marge, qualité par famille, débit, temps total).
+m = lambda pts=20, sec=300, tok=9000, ctx=65536, marge=1500, err=0, fam="code": {"familles": {fam: [pts, 24, sec, tok]}, "erreurs": err, "contexte": ctx, "marge": marge}
+assert adoption(m(), m()) == [] and adoption(m(marge=700), m(marge=700, pts=22, ctx=131072)) == [] and adoption(m(), m(tok=7500)) == []
+assert "inutilisable" in adoption(m(pts=0), m())[0]
+for perd, mot in ((m(pts=19), "qualité"), (m(ctx=32768), "contexte"), (m(marge=900), "marge"), (m(tok=6000), "vitesse"), (m(sec=400, tok=14000), "temps"), (m(err=1), "incomplète"), (m(fam="doc"), "qualité")):
+    assert len(adoption(m(), perd)) == 1 and mot in adoption(m(), perd)[0], (mot, adoption(m(), perd))
 assert comparer({"code": 0.875}, {"code": 0.75}, 0.10, {"code": 8}) == []
 assert comparer({"code": 0.875}, {"code": 0.625}, 0.10, {"code": 8}) == [("code", 0.875, 0.625)]
 assert comparer({"doc": 0.80}, {"doc": 0.68}, 0.10, {"doc": 40}) == [("doc", 0.80, 0.68)]
@@ -14252,8 +14515,8 @@ PY
   ( HIBOU_DEV_CHOIX=2; profil dev 96; [[ "${#MODELES_ROLE[@]}" == 3 && "$PRINCIPAL" == qwen4-35b-a3b && "$GROUPES" == *"members: [qwen4-35b-a3b] }"* ]] ) \
     || erreur "Choix du modèle de dev : modèle 2 seul mal appliqué."
   # 0.22.0 : palier 48 Go à un seul modèle (35B Q6, 256k), sans 27B ni ébauche, même avec l’ancien choix « deux ».
-  ( HIBOU_DEV_CHOIX=deux HIBOU_SPECULATIF=1; profil dev 48; [[ "${#MODELES_ROLE[@]}" == 3 && "$PRINCIPAL" == qwen4-35b-a3b \
-      && "${MODELES_ROLE[0]}" == *"UD-Q6_K_XL"*"|262144|"* && "${MODELES_ROLE[*]}" != *27b* && "${MODELES_ROLE[*]}" != *ebauche* ]] ) \
+  ( HIBOU_DEV_CHOIX=deux; profil dev 48; [[ "${#MODELES_ROLE[@]}" == 3 && "$PRINCIPAL" == qwen4-35b-a3b \
+      && "${MODELES_ROLE[0]}" == *"UD-Q6_K_XL"*"|262144|"* && "${MODELES_ROLE[*]}" != *27b* ]] ) \
     || erreur "Palier dev 48 Go : 35B Q6 à 256k seul attendu."
   # #90 : décision de la complétion, tous les cas ; profils 32 à 96 Go avec le 7B et le 3B de repli (non servi).
   [[ "$(decision_completion 1 1 262144 262144 2048 1 0.80 0.60)" == 7b && "$(decision_completion 1 1 262144 262144 2048 1 1.40 1.50)" == 7b \
@@ -14519,6 +14782,154 @@ revenir_modeles() {  # rôle [bundle]
   ssh_vm "$HIBOU_IP_FORGE" "sudo systemd-run --unit hibou-eval-$role --collect -E NO_COLOR=1 /usr/local/lib/hibou/hibou evaluer $role /usr/local/lib/hibou" >/dev/null 2>&1 \
     && note "Nouvelle évaluation lancée sur forge : tableau « Évaluation » de Grafana dans 20 à 60 min." \
     || note "Évaluation non lancée (forge injoignable). Sur forge : sudo /usr/local/lib/hibou/hibou evaluer $role /usr/local/lib/hibou"
+}
+
+# 0.33.0 : le modèle candidat du palier face à celui en place, sur les vraies cartes, puis adoption ou retour. Sur l’hôte Proxmox.
+# Même travail noté trois fois pour chacun (hibou-eval, depuis forge). Le contexte réel, la marge des cartes et la vitesse comptent.
+comparer_modeles() {  # doc|dev|images [bundle] [--oui]
+  { set +x; } 2>/dev/null
+  exiger_root
+  local quoi="${1:-}" role b="$BUNDLE" oui=0 a ip n etat pertes familles=code c0 m0 c1="" m1="" modele t
+  [[ "$quoi" =~ ^(doc|dev|images)$ ]] || erreur "Précise quoi comparer : doc, dev ou images." "Exemple : hibou comparer-modeles dev"
+  shift; for a in "$@"; do if [[ "$a" == --oui ]]; then oui=1; else b="$a"; fi; done
+  b="$(cd "$b" && pwd)"; role=${quoi/images/doc}
+  if (( ! oui )) && (( $(date +%u) <= 5 && 10#$(date +%H) >= 8 && 10#$(date +%H) < 19 )); then
+    erreur "La comparaison occupe le serveur $role une à trois heures : pas en heures ouvrées sans confirmation." "Relance le soir, ou confirme : hibou comparer-modeles $quoi $b --oui"
+  fi
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; deploie "$role" || erreur "Le serveur $role n’est pas installé."
+  [[ -r /root/.ssh/hibou_ed25519 ]] || erreur "Je ne trouve pas la clé SSH des VM." "Lance la commande sur l’hôte Proxmox qui a installé $role."
+  secrets "$b"; reprendre_candidats "$b"
+  ip="HIBOU_IP_${role^^}"; ip="${!ip}"; n="HIBOU_PROFIL_${role^^}"
+  rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts" \
+    "$b/hibou" "$b/config.env" "hibou@$ip:hibou-bundle/" || erreur "Copie vers $role impossible."
+  if [[ "$quoi" == images ]]; then comparer_images "$b" "$ip"; return; fi
+  profil "$role" "${!n}"; modele="$PRINCIPAL"
+  [[ -n "$CANDIDAT" ]] || { note "Aucun candidat à mesurer pour $role : palier sans candidat, déjà mesuré, ou bundle préparé sans candidats."; return 0; }
+  local id="$CANDIDAT_ID" nouveau="${CANDIDAT%%|*}" ecrit
+  ssh_vm "$ip" 'test -d /srv/models/candidat' || erreur "Le candidat n’est pas encore sur $role." "hibou mettre-a-jour $role, puis relance."
+  [[ "$role" != doc ]] || familles="doc$([[ "$CANDIDAT" != *mmproj* ]] || echo ,vision)"
+  rsync -a --mkpath -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts" \
+    "$b/amorces/hibou-eval/" "hibou@$HIBOU_IP_FORGE:hibou-bundle/amorces/hibou-eval/" \
+    && ssh_vm "$HIBOU_IP_FORGE" "sudo rsync -a --exclude resultats hibou-bundle/amorces/hibou-eval/ /srv/hibou/eval/" || erreur "Copie de l’évaluation vers forge impossible."
+  dans_candidat() { printf '%s\n' "$PHRASE" | ssh_vm "$ip" "sudo HIBOU_IMBRIQUE=1 NO_COLOR='${NO_COLOR:-}' HIBOU_COULEUR='${AMBRE:+1}' bash hibou-bundle/hibou candidat-vm $1 $role hibou-bundle"; }
+  noter() {  # modèle fichier
+    ssh_vm "$HIBOU_IP_FORGE" "sudo systemd-run --quiet --wait --pipe --collect -E NO_COLOR=1 python3 /srv/hibou/eval/evaluer.py --api http://$ip:8080/v1 \
+      --cle-fichier /srv/hibou/secrets/cle-eval --modeles '$1' --familles '$familles' --tours 3 --sortie /srv/hibou/eval/$2.json" || erreur "L’évaluation de $1 s’est arrêtée."
+  }
+  t=$(mktemp); trap 'rm -f "$t"; dans_candidat retour || true' EXIT   # coupure, erreur, Ctrl-C : le modèle en place revient
+  etape "$role : modèle en place, $modele"
+  dans_candidat mesure | tee "$t" | grep -v '^HIBOU_ETAT ' || true   # rien d’autre à afficher : grep rend 1
+  read -r _ c0 m0 < <(grep '^HIBOU_ETAT ' "$t") || erreur "Le modèle en place n’a pas pu être mesuré."
+  noter "$modele" "comparaison-$role-en-place"
+  etape "$role : candidat, $nouveau ($id)"
+  dans_candidat essai | tee "$t" | grep -v '^HIBOU_ETAT ' || true
+  if read -r _ c1 m1 < <(grep '^HIBOU_ETAT ' "$t"); then
+    noter "$nouveau" "comparaison-$role-candidat"
+    pertes=$(ssh_vm "$HIBOU_IP_FORGE" "sudo python3 -I - $role ${c0:-0} ${m0:-0} ${c1:-0} ${m1:-0}" <<'PY'
+import json, sys
+sys.path.insert(0, "/srv/hibou/eval")
+from evaluer import adoption
+role, c0, m0, c1, m1 = sys.argv[1], *map(int, sys.argv[2:])
+lire = lambda n, c, m: {**json.load(open(f"/srv/hibou/eval/comparaison-{role}-{n}.json")), "contexte": c, "marge": m}
+print("\n".join(adoption(lire("en-place", c0, m0), lire("candidat", c1, m1))))
+PY
+    ) || erreur "La comparaison n’a pas pu se faire."
+  else pertes="le candidat ne démarre pas sur ces cartes"; fi
+  if [[ -z "$pertes" ]]; then etat="oui:$id"; else etat="non:$id"; fi
+  rm -f "$t"; trap - EXIT
+  if [[ -n "$pertes" ]]; then
+    dans_candidat retour
+    [[ "$pertes" != *"mesure in"* ]] || erreur "Comparaison à refaire, $modele reste : $(paste -sd';' <<< "$pertes")" "Regarde les réponses dans /srv/hibou/eval/resultats sur forge, puis relance."
+    enregistrer_candidat "$ip" "${role^^}" "$etat"; reprendre_candidats "$b"
+    note "$nouveau écarté, $modele reste (pour le mesurer à nouveau : efface la ligne ${role^^} de /srv/hibou/candidats sur $role) :"; while IFS= read -r a; do note "  $a"; done <<< "$pertes"
+    return 0
+  fi
+  enregistrer_candidat "$ip" "${role^^}" "$etat"; reprendre_candidats "$b"
+  fait "$nouveau adopté sur $role : contexte $(( c1 / 1024 ))k (avant : $(( c0 / 1024 ))k), marge $m1 Mio, aucune perte mesurée."
+  appliquer_adoption "$b" "$role" "$ip"
+  note "Pour revenir à $modele : hibou comparer-modeles-annuler $role. Il reste sur $role jusqu’à la prochaine mise à jour, puis dans le bundle précédent."
+}
+enregistrer_candidat() {  # adresse DOC|DEV|IMG oui[:id]|non[:id]
+  ssh_vm "$1" "sudo sh -c 'touch /srv/hibou/candidats && sed -i /^$2=/d /srv/hibou/candidats && echo $2=$3 >> /srv/hibou/candidats'"
+}
+appliquer_adoption() {  # bundle rôle adresse : configuration du serveur, puis chat et OpenCode sur forge
+  HIBOU_SAUTER="verif,images,modeles" dans_la_vm "$3" "$2" suite
+  rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts" \
+    "$1/hibou" "$1/config.env" "$1/amorces" "hibou@$HIBOU_IP_FORGE:hibou-bundle/" && dans_la_vm "$HIBOU_IP_FORGE" forge owui
+}
+
+# Images : même demande, même graine, un modèle après l’autre ; les fichiers reviennent sur l’hôte, la personne choisit.
+comparer_images() {  # bundle adresse
+  local b="$1" ip="$2" d c
+  modeles_images | grep -q '^comfy-candidat|' && [[ "${HIBOU_CANDIDAT_IMG:-}" != oui ]] \
+    || { note "Aucun modèle d’images à comparer : carte de moins de 8 Go, déjà choisi, ou bundle préparé sans candidats."; return 0; }
+  ssh_vm "$ip" 'test -d /srv/models/comfy-candidat' || erreur "Le candidat n’est pas encore sur doc." "hibou mettre-a-jour doc, puis relance."
+  d="/root/hibou-images-$(date +%Y%m%d-%H%M)"; install -d -m 700 "$d"
+  etape "Images : SDXL, puis Z-Image-Turbo (5 à 15 min)"
+  local fichier i=0 demande
+  { for fichier in "$(modele_image "$HIBOU_IMG_GO" | cut -d'|' -f2)" "${Z_IMAGE#*|}"; do i=0
+      while IFS= read -r demande; do i=$((i + 1)); jq -nc --arg n "$i-${fichier%%_*}" --argjson w "$(workflow_image "$fichier" 1024 1024 "$demande" "text, watermark, blurry")" '{nom:$n,workflow:$w}'
+      done <<'TXT'
+a server room at night, warm amber light, a small owl sitting on a rack, detailed illustration
+a flat vector icon of a padlock with a shield, simple bold shapes, plain white background
+a clean diagram poster with the words "SAUVEGARDE RÉUSSIE" in large letters
+photo of a technician labelling network cables in an office, natural light
+TXT
+    done; } > "$d/demandes.jsonl"
+  # shellcheck disable=SC2029
+  ssh_vm "$ip" "python3 -I -c \"\$(echo $(source_essai_images | base64 -w0) | base64 -d)\"" < "$d/demandes.jsonl" | tar -C "$d" -xf - || erreur "Les images n’ont pas pu être faites." "Dans doc : docker compose -f /srv/hibou/compose.yaml logs comfyui"
+  sed 's/^/  /' "$d/temps.txt"
+  if ! grep -q '^1-z .* s$' "$d/temps.txt" || grep -q '^[0-9]-z .*échec' "$d/temps.txt"; then
+    enregistrer_candidat "$ip" IMG non; reprendre_candidats "$b"
+    note "Z-Image-Turbo n’a pas fait toutes les images sur cette carte : SDXL reste. Un bundle ancien garde un ComfyUI ancien : HIBOU_ACTUALISER=comfyui, puis efface la ligne IMG de /srv/hibou/candidats sur doc."; return 0
+  fi
+  fait "Images dans $d (1-sd à 4-sd : SDXL ; 1-z à 4-z : Z-Image-Turbo)."
+  [[ -t 0 ]] || { note "Regarde-les, puis relance dans un terminal pour choisir : hibou comparer-modeles images"; return 0; }
+  choisir c "Quel modèle d’images garder ?" 1 "SDXL (en place)" "Z-Image-Turbo" "Décider plus tard"
+  case "$c" in
+    1) enregistrer_candidat "$ip" IMG non; reprendre_candidats "$b"; fait "SDXL reste." ;;
+    2) enregistrer_candidat "$ip" IMG oui; reprendre_candidats "$b"; appliquer_adoption "$b" doc "$ip"; fait "Z-Image-Turbo adopté." ;;
+  esac
+}
+source_essai_images() {
+  cat <<'PY'
+import io, json, sys, tarfile, time, urllib.parse, urllib.request as u
+b, temps, sortie = "http://localhost:8188", [], tarfile.open(fileobj=sys.stdout.buffer, mode="w|")
+def ajouter(nom, x):
+    i = tarfile.TarInfo(nom); i.size = len(x); sortie.addfile(i, io.BytesIO(x))
+for ligne in sys.stdin:
+    d = json.loads(ligne); debut = time.time()
+    try:
+        q = u.Request(b + "/prompt", json.dumps({"prompt": d["workflow"]}).encode(), {"Content-Type": "application/json"})
+        p = json.load(u.urlopen(q, timeout=30))["prompt_id"]; h = None
+        while not h:
+            if time.time() - debut > 600: raise TimeoutError
+            time.sleep(0.5); h = json.load(u.urlopen(f"{b}/history/{p}", timeout=30)).get(p)
+        im = next(x for o in h["outputs"].values() for x in o.get("images", []))
+        ajouter(d["nom"] + ".png", u.urlopen(b + "/view?" + urllib.parse.urlencode({"filename": im["filename"], "subfolder": im["subfolder"], "type": im["type"]}), timeout=60).read())
+        temps.append(f"{d['nom']} : {time.time() - debut:.0f} s")
+    except Exception as e:
+        temps.append(f"{d['nom']} : échec ({type(e).__name__})")
+ajouter("temps.txt", ("\n".join(temps) + "\n").encode()); sortie.close()
+PY
+}
+
+# Retour au modèle d’avant l’adoption (le candidat est noté écarté).
+annuler_candidat() {  # doc|dev|images [bundle]
+  { set +x; } 2>/dev/null
+  exiger_root
+  local quoi="${1:-}" role b ip etat v
+  [[ "$quoi" =~ ^(doc|dev|images)$ ]] || erreur "Précise quoi annuler : doc, dev ou images."
+  b="$(cd "${2:-$BUNDLE}" && pwd)"; role=${quoi/images/doc}; v=${quoi^^}; v=${v/IMAGES/IMG}
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; secrets "$b"; reprendre_candidats "$b"
+  ip="HIBOU_IP_${role^^}"; ip="${!ip}"; etat="HIBOU_CANDIDAT_$v"; etat="${!etat:-}"
+  [[ "$etat" == oui* ]] || { note "Aucun candidat adopté pour $quoi."; return 0; }
+  enregistrer_candidat "$ip" "$v" "${etat/oui/non}"; reprendre_candidats "$b"
+  local d m; if [[ "$quoi" == images ]]; then d=comfy; else m="HIBOU_PROFIL_$v"; profil "$role" "${!m}"; d=$(dossier_modele "${MODELES_ROLE[0]}"); fi
+  ssh_vm "$ip" "test -d /srv/models/$d" || erreur "Le modèle d’avant ($d) n’est plus sur $role : décision notée." "Refais le bundle, puis hibou mettre-a-jour $role."
+  appliquer_adoption "$b" "$role" "$ip"; fait "Modèle d’avant remis."
 }
 
 # Nouvelles clés d’API, nouveaux jetons des comptes de service, nouvelles applications de connexion et secret du webhook,
@@ -14859,6 +15270,12 @@ diagnostic() {  # [--panne] bundle
       if (( nb >= attendu )); then diag ok "VM $role : $nb carte(s) NVIDIA" "$(ssh_vm "$ip" "nvidia-smi --query-gpu=name,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits | awk -F', ' '{printf \"%s%s : %d/%d Mio, %d °C\", (NR>1 ? \" ; \" : \"\"), \$1, \$2, \$3, \$4}'")"
       else diag echec "VM $role : $nb carte(s) vue(s) sur $attendu" "nvidia-smi"; fi
       ssh_vm "$ip" "curl -fsS -m 5 localhost:8080/health >/dev/null" && diag ok "API des modèles $role en ligne" || diag echec "API des modèles $role hors ligne"
+      local cand vit
+      cand=$(ssh_vm "$ip" "cat /srv/hibou/candidats 2>/dev/null" | paste -sd' ' || true); vit=$(ssh_vm "$ip" "tail -1 /srv/hibou/vitesse 2>/dev/null" | cut -d' ' -f2- || true)
+      [[ -z "$vit" ]] || diag ok "Options de vitesse $role : $vit"
+      [[ -z "$cand" ]] || diag ok "Modèles candidats $role : $cand"
+      if ssh_vm "$ip" 'test -d /srv/models/candidat -o -d /srv/models/comfy-candidat' && [[ "$cand" != *oui* && "$cand" != *non* ]]; then
+        diag ok "Modèle candidat sur $role, pas encore mesuré : hibou comparer-modeles"; fi
       if [[ "$role" == dev ]]; then   # #90 : complétion gardée au dernier contrôle, et pourquoi
         local cpl; cpl=$(ssh_vm "$ip" "cat /srv/hibou/completion 2>/dev/null" || true)
         if [[ "$cpl" == *choix=7b* ]]; then diag ok "Complétion 7B ($(sed -n 's/^p90_7b=/p90 /p' <<< "$cpl") s, marge $(sed -n 's/^marge_mio=//p' <<< "$cpl") Mio)"
@@ -14931,7 +15348,7 @@ bench_forge() {  # bundle — dans la VM forge, appelé par « hibou bench »
     curl -fsS -m 5 "http://${!ip}:8080/health" >/dev/null 2>&1 || { note "Serveur $r injoignable : pas mesuré."; continue; }
     n="HIBOU_PROFIL_${r^^}"; profil "$r" "${!n}"; modeles="{}"
     for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c x <<< "$l"
-      [[ "$a" == fim || "$a" == ebauche || "$x" == *--embedding* || "$x" == *--reranking* ]] || ! servi "$x" && continue
+      [[ "$a" == fim || "$x" == *--embedding* || "$x" == *--reranking* ]] || ! servi "$x" && continue
       modeles=$(jq -c --arg a "$a" --argjson c "$c" '. + {($a): $c}' <<< "$modeles"); done
     serveurs=$(jq -c --arg s "$r" --arg u "http://${!ip}:8080" --arg i "${!ip}" --argjson m "$modeles" '. + [{serveur:$s,url:$u,ip:$i,modeles:$m}]' <<< "$serveurs")
   done
@@ -15102,10 +15519,13 @@ cle_ssh_vm() { install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" >
 # simulées et notées ; seule la personne visée doit apparaître. Aucun fichier de l’hôte n’est touché.
 # N185 : la mise à jour refuse avant de rien changer si la VM manque de place, et passe si elle en a assez.
 essai_place_maj() {
-  local t r1 r2; t=$(mktemp -d); install -d "$t/images"; head -c 1048576 /dev/zero > "$t/images/forgejo.tar.zst"
+  local t r1 r2 r3 r4; t=$(mktemp -d); install -d "$t/images" "$t/models/doc/candidat"; truncate -s 60G "$t/models/doc/candidat/m.gguf"; head -c 1048576 /dev/zero > "$t/images/forgejo.tar.zst"
   r1=$( ( ROLE_IMAGES[forge]=forgejo; ssh_vm() { echo 1; }; controle_place_maj forge "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
   r2=$( ( ROLE_IMAGES[forge]=forgejo; ssh_vm() { echo 50; }; controle_place_maj forge "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
-  rm -rf "$t"; [[ "$r1" != 0 && "$r2" == 0 ]]
+  # 0.33.0 : 50 Go libres ne suffisent pas pour un modèle neuf de 60 Go ; s’il est déjà dans la VM, si.
+  r3=$( ( modeles_du_role() { echo candidat; }; ssh_vm() { [[ "$2" != test* ]] && echo 50; }; controle_place_maj doc "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
+  r4=$( ( modeles_du_role() { echo candidat; }; ssh_vm() { echo 50; }; controle_place_maj doc "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
+  rm -rf "$t"; [[ "$r1" != 0 && "$r2" == 0 && "$r3" != 0 && "$r4" == 0 ]]
 }
 
 essai_comptes_cible() {
@@ -16792,6 +17212,9 @@ aide() {
                                          renfort, recherche) ; ticket dans hibou-bench. Hors heures ouvrées, ou --oui.
     hibou revenir <forge|doc|dev> [dossier]   Sur l’hôte Proxmox : remet la VM comme avant sa dernière mise à jour (instantané pris au début).
     hibou revenir-modeles <doc|dev> [dossier]  Sur l’hôte Proxmox : remet les modèles d’avant le dernier changement (recul à l’évaluation).
+    hibou comparer-modeles <doc|dev|images> [dossier] [--oui]  Sur l’hôte Proxmox : mesure le modèle candidat du palier face à celui
+                                         en place, l’adopte s’il ne fait rien perdre, remet l’ancien sinon (1 à 3 h, le soir).
+    hibou comparer-modeles-annuler <doc|dev|images> [dossier]  Sur l’hôte Proxmox : remet le modèle d’avant l’adoption.
     hibou miroir [dossier]               Sur forge : republie le miroir pip, npm, git, images dans Forgejo.
     hibou maintenance [annoncer [message] | retirer]  Bannière dans le chat et notification ntfy (mettre-a-jour l’annonce d’office).
     hibou semaine [--afficher]           Sur forge : résumé de la semaine aux administrateurs (ntfy ; lancé seul le lundi à 8 h).
@@ -16850,6 +17273,9 @@ case "${1:-menu}" in
   evaluer)     shift; b="$(cd "${2:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; evaluer "${1:-tout}" "$b" ;;
   miroir)      shift; b="$(cd "${1:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; importer_miroir "$b" forcer ;;
   revenir-modeles) shift; revenir_modeles "$@" ;;
+  comparer-modeles) shift; comparer_modeles "$@" ;;
+  comparer-modeles-annuler) shift; annuler_candidat "$@" ;;
+  candidat-vm) shift; candidat_vm "$@" ;;
   revenir) shift; revenir "$@" ;;
   sauvegarder) shift; sauvegarder "$@" ;;
   restaurer) shift; restaurer "$@" ;;

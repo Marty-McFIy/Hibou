@@ -53,7 +53,6 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Certificats après un long arrêt | Autorité intermédiaire renouvelée au démarrage de forge et à chaque mise à jour (`hibou certificats`) ; la racine installée sur les postes ne change pas | Validé |
 | Essai de bout en bout | `hibou essai` : compte temporaire, connexion par Forgejo au chat, à OpenCode et à Grafana, réponses sourcées, fichier joint, export, PR, runner, relecture, notifications, documents bureautiques joints, tests et relecture d’une PR de code, attente annoncée, boutons Publier et Word, « Documenter un dépôt » (depuis Hibou et en direct), agent de code (ticket → PR) ; 26 contrôles en 6 à 8 min ; contrôles des composants absents « SAUTÉ » | Validé |
 | Comptes des personnes | `hibou comptes` : ajouter une personne ou plusieurs d’un coup (fichier ou CSV), changer d’équipes ou de priorité, nouvelle clé personnelle, retirer (connexion bloquée), appliqué à forge, doc et dev, même sur d’autres hôtes | Validé |
-| Double authentification | `hibou double-authentification` : imposée par Forgejo aux administrateurs ou à tous, donc partout ; non au départ, jamais avant celle de l’administrateur | À valider |
 | Comptes créés dans Forgejo | Personne créée dans Forgejo et ajoutée à l’équipe dev : instance OpenCode en 5 min au plus, administrateurs prévenus ; retirée de l’équipe, elle perd son instance ; `hibou comptes` reste la référence (rang, clé, retrait) | Validé (instance en 4 min, retrait en 31 s) |
 | Garde-fou des modèles | Ancien modèle gardé à chaque changement (`/srv/models.precedent`) ; recul à l’évaluation (plus de 10 % et plus d’une tâche et demie) : alerte `ModelesEnRecul` ; `hibou revenir-modeles doc\|dev` | Validé (recul provoqué, alerte, retour) |
 | Page d’accueil | `accueil.<domaine>` en HTTP et HTTPS : services, certificat de l’autorité interne à installer, notifications | Validé |
@@ -211,5 +210,5 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 
 - Valider les paliers de 16 Go et plus sur des cartes de cette taille. Génération d’images sur une carte de 8 Go ou plus (SDXL) non essayée.
 - Valider la supervision d’un nœud supplémentaire (`hibou installer noeud`) sur un vrai cluster.
-- Valider `hibou mettre-a-jour cluster` sur trois hôtes et `hibou double-authentification` sur une vraie forge.
+- Valider `hibou mettre-a-jour cluster` sur trois hôtes.
 - Relecteur : avec les petits modèles (9B), l’avis reste à vérifier ; un conseil peut être faux. Il est consultatif.

@@ -3248,24 +3248,13 @@ Essayé hors serveur, avec les vraies images en conteneurs ; ce qui reste à con
 
 ### N437 — Double authentification de l’administrateur : Hibou n’entre plus dans Forgejo
 
-- Constat : une fois activée la double authentification que Hibou conseille à l’administrateur, `mettre-a-jour forge`, `configurer`, `hibou miroir` et
-  `essai` s’arrêtaient sur un refus de Forgejo (401) ; l’installateur de poste aussi, pour une personne qui avait activé la sienne.
+- Constat : quand l’administrateur a activé lui-même sa double authentification, `mettre-a-jour forge`, `configurer`, `hibou miroir` et `essai`
+  s’arrêtaient sur un refus de Forgejo (401).
 - Cause : ces commandes appelaient Forgejo avec le mot de passe seul, que Forgejo refuse alors.
-- Correction : Hibou crée un jeton temporaire avec l’outil de Forgejo, dans son conteneur, et l’efface à la fin. L’installateur de poste demande
-  le code quand le mot de passe est refusé.
+- Correction : Hibou crée un jeton temporaire avec l’outil de Forgejo, dans son conteneur, et l’efface à la fin.
 - Contournement : désactiver la double authentification de l’administrateur le temps de la commande.
 - Preuve : vrai Forgejo 17, administrateur inscrit : API, action au nom d’un autre compte, clonage et envoi git, jetons de service recréés ;
-  aucun jeton temporaire restant. Installateurs exécutés avec le bon code, un mauvais et aucun (curl, wget, PowerShell 7).
-
-### N438 — Double authentification jamais imposée (#16)
-
-- Constat : chacun l’activait s’il voulait ; rien ne permettait de l’exiger, même des administrateurs.
-- Cause : l’exigence de Forgejo bloque aussi les jetons : imposée à tous, elle coupait l’agent, le relecteur, la rédaction et le runner.
-- Correction : `hibou double-authentification administrateurs|tous|non`, non au départ. Forge ne l’applique que si l’administrateur a la sienne. Les
-  comptes de service reçoivent un second facteur que personne ne détient : leurs jetons marchent, leur mot de passe non. `hibou essai` s’inscrit seul.
-- Contournement : aucun.
-- Preuve : vrai Forgejo 17 : personne sans second facteur refusée (403), comptes de service servis, tâche du runner réussie avec son jeton,
-  connexion d’essai avec inscription puis accord OAuth ; autotest.
+  aucun jeton temporaire restant.
 
 ### N439 — Copie partielle du bundle refusée une fois sur deux
 

@@ -269,8 +269,8 @@ commande (bouton « Copier ») :
 - Windows, dans PowerShell : `irm http://accueil.<domaine>/postes/installer.ps1 | iex`
 - Linux : `(curl -fsSL http://accueil.<domaine>/postes/installer.sh || wget -qO- http://accueil.<domaine>/postes/installer.sh) | bash`
 
-Le script vérifie l’empreinte du certificat de Hibou, demande ton identifiant et ton mot de passe de la forge (et ton code, si tu as activé
-la double authentification) sans les afficher ni les garder, puis propose OpenCode, l’éditeur (VSCodium + Continue) ou les deux. Sous Windows, une fenêtre demande de confirmer
+Le script vérifie l’empreinte du certificat de Hibou, demande ton identifiant et ton mot de passe de la forge sans les afficher
+ni les garder, puis propose OpenCode, l’éditeur (VSCodium + Continue) ou les deux. Sous Windows, une fenêtre demande de confirmer
 le certificat : compare l’empreinte SHA-1 affichée avec celle que montrent le script et la page d’accueil, et réponds « Non » si elle
 diffère. Le script garde sur le poste un accès en lecture seule à la forge (chiffré pour ton compte Windows, lisible par toi seul
 sous Linux) : relancer la même commande met le poste à jour sans redemander tes identifiants, même avec OpenCode ouvert. Il marche hors ligne et sur un poste minimal.
@@ -401,21 +401,6 @@ ajoute-la aussi avec `hibou comptes`.
 | Grafana | par Forgejo | administration pour `Owners`, lecture pour les autres |
 | Proxmox | domaine OpenID `forgejo` | l’administrateur Hibou est administrateur Proxmox |
 | API des modèles | clé personnelle | rang de priorité de la personne |
-
-**Double authentification.** Chacun peut activer la sienne dans Forgejo (Configuration, puis Sécurité) : code d’une application ou clé de
-sécurité. Comme tout passe par Forgejo, elle protège aussi le chat, l’agent, la documentation et Grafana. Pour l’imposer, sur l’hôte de forge :
-
-```bash
-./hibou double-authentification administrateurs   # ou « tous », ou « non » (au départ)
-```
-
-- Active d’abord celle du compte administrateur de Hibou : tant qu’elle manque, la commande garde ton choix sans l’appliquer et te le dit.
-- Une personne concernée qui n’a pas la sienne est conduite à la page d’inscription à sa connexion ; ses accès (chat, git, jetons) sont
-  fermés jusque-là. Une fois inscrite, elle rouvre le chat ou le site voulu.
-- Avec git en HTTPS, un jeton d’accès remplace alors le mot de passe (Forgejo : Configuration, puis Applications).
-- Téléphone perdu : un administrateur retire la double authentification de la personne dans Forgejo (Administration du site, Comptes). Pour
-  l’administrateur lui-même, garde son code de secours hors ligne ; sinon, repasse sur « non », puis, sur forge :
-  `sudo docker exec -u git hibou-forge-forgejo-1 forgejo admin user reset-mfa --username <compte>`.
 
 ## Première visite et notifications personnelles
 
@@ -1447,7 +1432,7 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
   clés d’API, nouveaux jetons des comptes de service (anciens révoqués), nouvelles applications de connexion, nouveau
   secret de webhook, partout (forge, doc, dev, copies du bundle des autres nœuds, sauvegarde hors cluster) ; compte rendu
   dans `/var/log/hibou/secrets-<date>.txt`. Restent à changer à la main : mots de passe des personnes et de l’administrateur, phrase du bundle.
-- **Comptes** : double authentification de l’administrateur Forgejo, imposée au choix aux administrateurs ou à tous (chapitre 6) ; branche `main` protégée partout, y compris pour
+- **Comptes** : double authentification de l’administrateur Forgejo ; branche `main` protégée partout, y compris pour
   les administrateurs.
 - **Notifications personnelles** : le service `hibou-moi` de forge n’a aucun droit système et lit Forgejo en lecture seule ; il reconnaît
   chaque personne par sa session, vérifiée auprès de Forgejo. Il garde son identifiant, son adresse, ses réglages et ses trente derniers avis
@@ -1490,7 +1475,6 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou restaurer [forge]` | hôte de forge | remet forge dans l’état d’une sauvegarde nocturne, puis la réaligne sur le bundle |
 | `hibou annuaire [retirer]` | hôte de forge | relie Hibou à l’Active Directory (ou coupe la liaison) |
 | `hibou courriel [retirer]` | hôte de forge | alertes par courriel, en plus de ntfy (relais SMTP de l’entreprise) |
-| `hibou double-authentification [non\|administrateurs\|tous]` | hôte de forge | l’impose dans Forgejo, donc partout (non au départ) |
 | `hibou haute-disponibilite [retirer]` | hôte de forge | forge redémarre sur un autre nœud du cluster si le sien tombe |
 | `hibou essai-restauration` | hôte de forge | restaure la dernière sauvegarde dans une VM isolée, la contrôle, la détruit |
 | `hibou essai-reprise` | hôte de forge | rouvre et contrôle la dernière sauvegarde hors cluster |

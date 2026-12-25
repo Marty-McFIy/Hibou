@@ -4,8 +4,9 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 
 ## 1.0.0 : état au 25/12/2026, branche `developpement-1.0.0`
 
-Contient `developpement-0.25.0` publiée. Écrit et essayé hors serveur : #16, #33, #35, #36, #37, #38, #39, #40 (N430 à N441). #17 (paliers de 16 Go et plus)
+Contient `developpement-0.25.0` publiée. Écrit et essayé hors serveur : #33, #35, #36, #37, #38, #39, #40 (N430 à N441, sauf N438). #17 (paliers de 16 Go et plus)
 ne se prépare pas : `hibou essai` et `hibou bench` sur des cartes de cette taille.
+#16 (double authentification imposée) est reporté : code et essais gardés sur la branche `claude/project-thread-fq4arx` (commit 5ea3df2), à ne pas fusionner.
 
 À faire au banc, dans l’ordre :
 
@@ -16,9 +17,7 @@ ne se prépare pas : `hibou essai` et `hibou bench` sur des cartes de cette tail
 3. `hibou courriel` depuis l’hôte Proxmox, avec un relais d’essai à compte et autorité interne : essai, alerte, rétablissement, mauvais mot de passe, `retirer`.
 4. Notifications : pull request d’une autre personne, ticket confié à l’agent, ticket « Pages à revoir », courriel ; visite d’une personne `doc` et d’une `dev`.
 5. `hibou-eval` d’une forge déjà installée : pull request des outils, contrôle `questions`, une question fusionnée, `hibou evaluer doc`.
-6. Double authentification : activer celle de l’administrateur, puis `mettre-a-jour forge`, `hibou miroir`, `essai` (N437). `hibou double-authentification
-   administrateurs`, puis `tous`, puis `essai` : chat, agent, relecteur, runner, synchronisation des équipes. Installateur de poste sous Windows avec
-   un code (PowerShell 5.1 pas essayé, seulement le 7). Personne de l’annuaire en mode « tous ». Revenir à `non`.
+6. Accès de Hibou à la forge (N437) : `mettre-a-jour forge`, `configurer`, `hibou miroir`, `essai` ; ensuite, aucun jeton `hibou-acces-…` sur le compte administrateur.
 7. Cluster : `mettre-a-jour cluster` sur trois hôtes, avec et sans `hibou partage` ; `mettre-a-jour noeuds` sur un nœud préparé ; mise à jour programmée
    « tout » depuis la page. Au banc à un seul hôte : la même commande doit donner `mettre-a-jour tout`. Les vraies étapes `installer noeud` et
    `mettre-a-jour tout` à distance n’ont tourné qu’en simulation.
@@ -28,7 +27,7 @@ Fusions à prévoir :
 - **Rôle administrateur** : une nouvelle fonction y prend `ADMIN=…; MDP=…` : la remplacer par `acces_admin`, et `config_curl "$ADMIN" "$MDP"` vers Forgejo par
   `forge_curl` ; sinon la double authentification de l’administrateur la bloque. Même contrôle pour l’effacement des données (`grep -n 'MDP="\$HIBOU_ADMIN_MDP"' hibou`).
 - **0.34.0** : renouvellement des jetons : `jeton_neuf` passe maintenant par l’outil de Forgejo, même appel et même résultat.
-- **Forgejo 18** : revoir les tables `two_factor` et `access_token`, écrites par `second_facteur_service` et `jetons_effacer`.
+- **Forgejo 18** : revoir la table `access_token`, écrite par `jetons_effacer`.
 - **0.26.0** : `IMAGES` du script (Open WebUI, llama-swap), workflows et scripts de `.github/`.
 - **0.27.0** : page d’accueil et `charte/`.
 - **0.28.0** : même bloc Caddy de l’accueil et même page (`/integrations/`, port 8095 ; ici `/moi/etat`, port 8096).
@@ -165,9 +164,8 @@ python3 .github/scripts/liens.py                         # liens et images de la
 - **0.29.0** : Hibou sur Linux sans Proxmox (#88). **0.30.0** : démonstration Windows par WSL2 (#89), tout en ligne, une commande
   pour installer, une pour tout désinstaller, une seule carte partagée avec l’affichage.
 - **1.0.0** : alertes par courriel (#35), analyse des images à la préparation (#36), premier passage guidé (#37), notifications
-  personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40), double authentification
-  imposée au choix (#16), mise à jour de tout le cluster (#33).
-- **À étudier** : Skills (#78). **De côté** : mises à jour npm (verrou à régénérer).
+  personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40), mise à jour de tout le cluster (#33).
+- **À étudier** : Skills (#78). **De côté** : double authentification imposée (#16), mises à jour npm (verrou à régénérer).
   **Écarté** : Projets (doublon des dossiers d’Open WebUI), compte rendu de réunion.
 
 ## Principes produit

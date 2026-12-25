@@ -105,9 +105,7 @@ def releves():
     else:
         p["comptes"] = ("na", "Comptes Forgejo non lus")
     # Un compte qui a le TOTP et une clé ne compte qu'une fois ; ce sont les administrateurs sans second facteur qui décident.
-    # Comptes de service exclus : quand elle est imposée à tous, Hibou leur pose un second facteur que personne ne détient.
-    second = ("(SELECT id FROM user WHERE lower_name NOT IN ('hibou-redac', 'hibou-relecteur', 'hibou-dev', 'hibou-ci')"
-              " AND id IN (SELECT uid FROM two_factor UNION SELECT user_id FROM webauthn_credential))")
+    second = "(SELECT uid FROM two_factor UNION SELECT user_id FROM webauthn_credential)"
     deux = forgejo(f"SELECT count(*), (SELECT count(*) FROM user WHERE type = 0 AND is_active = 1 AND is_admin = 1 AND id NOT IN {second}) FROM {second}")
     p["mfa"] = ("na", "Double authentification non relevée") if deux is None else \
         ("attention" if deux[1] else "ok", f"Double authentification (TOTP ou clé) : {deux[0]} compte(s) l'ont activée, {deux[1]} administrateur(s) sans")
@@ -179,8 +177,8 @@ NIS2 = [
      "Comptes nominatifs, droits par équipe, annuaire relié (départ = accès coupé), écarts de droits journalisés",
      ["comptes", "annuaire", "audit"], "Procédures d'arrivée et de départ, inventaire des actifs hors Hibou"),
     ("j", "Authentification multifacteur, communications sécurisées",
-     "Connexion unique par Forgejo pour toutes les applications ; double authentification proposée par Forgejo, imposée au choix",
-     ["mfa", "tls"], "Rendre la double authentification obligatoire (hibou double-authentification) ; moyens de communication d'urgence"),
+     "Connexion unique par Forgejo pour toutes les applications ; double authentification proposée par Forgejo",
+     ["mfa", "tls"], "Rendre la double authentification obligatoire pour les administrateurs ; moyens de communication d'urgence"),
 ]
 
 ANSSI = [
@@ -207,8 +205,8 @@ ANSSI = [
         (11, "Protéger les mots de passe stockés sur les systèmes", "Empreintes salées dans Forgejo, secrets de Hibou chiffrés", [], ""),
         (12, "Changer les éléments d'authentification par défaut sur les équipements et services",
          "Aucun mot de passe par défaut : tout est généré à l'installation", [], "Équipements hors Hibou"),
-        (13, "Privilégier lorsque c'est possible une authentification forte", "Double authentification proposée, imposée au choix", ["mfa"],
-         "Rendre la double authentification obligatoire (hibou double-authentification)")]),
+        (13, "Privilégier lorsque c'est possible une authentification forte", "Double authentification proposée", ["mfa"],
+         "Rendre la double authentification obligatoire")]),
     ("IV", "Sécuriser les postes", [
         (14, "Mettre en place un niveau de sécurité minimal sur l'ensemble du parc informatique", "", [], "Postes de travail"),
         (15, "Se protéger des menaces relatives à l'utilisation de supports amovibles",

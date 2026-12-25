@@ -18,7 +18,30 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Images** : Prometheus 3.17.0, Grafana 13.4.0, ntfy 2.38.4. Sur une machine de préparation existante :
   `HIBOU_ACTUALISER=prometheus,grafana,ntfy ./hibou telecharger` (N436).
 
-## 0.25.0 — à paraître
+## 0.25.0 — 25/12/2026
+- **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
+- **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).
+- **Postes** : /remote copier explique pourquoi quand Hibou est injoignable, au lieu de ne rien afficher (N183).
+- **Postes** : /remote copier dans un OpenCode lancé seul copie la dernière conversation, plus la session vide qu'il vient d'ouvrir (N182).
+- **Poste Windows** : guillemets et accents lisibles dans les réponses de /remote (N181).
+- **Poste Windows** : la réinstallation passe même quand OpenCode est ouvert (N180).
+- **Postes** : relancer l’installateur ne redemande plus les identifiants de la forge tant que l’accès enregistré marche (N179).
+- **Poste Windows** : /remote marche aussi quand le dossier de la personne contient un espace (N178).
+- **Chat** : la première connexion par Forgejo passe du premier coup, même après la documentation ou Grafana (N177).
+- **Comptes** : une personne ajoutée ou revenue n’est plus sortie de ses équipes par la synchronisation de l’annuaire (N176).
+- **Forgejo 17.0.5** : corrige CVE-2026-159194 (N175).
+- **Forge** : les listes lues par l’API ne s’arrêtent plus à 50 lignes (N174).
+- **Poste Windows** : fermer le terminal de hibou-code d’un coup arrête aussi le pilotage depuis la page web (N173).
+- **Poste Windows** : installation plus rapide sous PowerShell 5.1, poste affiché une seule fois après une coupure du réseau, message de /remote recopié tel quel (N172).
+- **Piloter le poste depuis un téléphone** : boutons d’autorisation toujours visibles, reprise de la session lancée sur le poste, durée de connexion au lieu d’une heure UTC (N171).
+- **Bundle plus jamais bloqué après un retour à l’instantané** : la VM redémarrée ne garde plus le verrou des commandes (N170).
+- **Ajout d’une personne fiabilisé** : la mise à jour de forge qui suit ne s’annule plus à cause de son espace OpenCode (N169).
+- **« Pour toi » reste connecté** : la session de l’accueil se renouvelle seule au lieu d’expirer au bout d’une heure (N530).
+- **Nouvelle personne de l’équipe dev** : son dépôt poste-opencode est créé avec son espace OpenCode, en 5 minutes, et retiré quand elle quitte l’équipe ; l’installation du poste ne bute plus sur « dépôt inaccessible » (N166).
+- **Certificat sous Windows** : l’installation et la page d’accueil montrent le nom et l’empreinte SHA-1 que Windows affiche, pour comparer avant de répondre Oui (N167).
+- **Essai « Attente annoncée »** : il ne signale plus d’échec quand le renfort par dev a servi la première demande (N165).
+- **Installation neuve de forge** : elle s’arrêtait sur `hibou-ca.crt` (« cp: -r not specified ») et, sans le composant « État des services », sans message avant la fin (N260, N261).
+- **Versions des images figées** : Open WebUI (v0.13.5) et llama-swap (v282, llama.cpp b13235) suivaient une étiquette mouvante (`main`, `cuda`) : étiquette de version et empreinte du registre, contrôlées par la CI, même quand on actualise ; un bundle préparé plus tard, ou l’installation en ligne, reçoit les mêmes (N158).
 - **Hibou de nuit devient Hibou · Infra** : nouveau nom dans la page d’administration (onglet « Infra »), les rapports, les notifications, la documentation ; commande `hibou nuit`, dépôt `hibou-nuit` et réglages inchangés (#91).
 - **Installation en une commande** : `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash` sur l’hôte Proxmox télécharge la dernière version, vérifie empreinte et signatures (ed25519, ML-DSA-87) puis lance l’installation en ligne ; bouton Copier sur le site, archive et hors ligne inchangés (#87, N144).
 - **Bundle partagé** : `mettre-a-jour <rôle|tout> <disque>` copie d’abord le bundle sur le partage NFS (vérifié, réglages gardés, version précédente gardée), puis met à jour depuis le partage (#85, N143).

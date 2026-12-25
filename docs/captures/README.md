@@ -45,9 +45,10 @@ Les captures ci-dessous datent d’avant la charte 3.
 | Écran | Capture |
 | --- | --- |
 | Page d’accueil : « Pour toi » et les services | [0.23.0/accueil.png](0.23.0/accueil.png) |
-| Administration, onglet Nuit (changements à valider) | [0.24.0/admin-nuit.png](0.24.0/admin-nuit.png) |
+| Administration, onglet Infra (changements à valider, ce qu’il fait seul) | [0.25.0/admin-nuit.png](0.25.0/admin-nuit.png) |
 | Administration, clés d’API | [0.24.0/admin-cles.png](0.24.0/admin-cles.png) |
-| Poste : VSCodium et Continue | [0.24.0/poste-vscodium.png](0.24.0/poste-vscodium.png) |
+| Poste Windows : VSCodium et Continue, complétion | [0.25.0/poste-completion.png](0.25.0/poste-completion.png), [en Nuit](0.25.0/poste-vscodium-sombre.png) |
+| Poste Windows : réinstallation sans identifiants | [0.25.0/poste-reinstallation.png](0.25.0/poste-reinstallation.png) |
 | Matériel : dépôt rangé | [0.24.0/materiel-depot.png](0.24.0/materiel-depot.png) |
 | Matériel : un constructeur | [0.24.0/materiel-constructeur.png](0.24.0/materiel-constructeur.png) |
 | Dépôts de l’organisation | [0.23.0/forge-organisation.png](0.23.0/forge-organisation.png) |
@@ -79,4 +80,3 @@ Les captures ci-dessous datent d’avant la charte 3.
 | Page d’administration | [0.23.0/admin.png](0.23.0/admin.png) |
 | Terminal du poste, hibou-code | [0.20.0/terminal-hibou-code.png](0.20.0/terminal-hibou-code.png) |
 | Hibou de nuit, rapport du matin | [0.21.0/nuit-rapport.png](0.21.0/nuit-rapport.png) |
-| Nuit : palier 4, appliqué seul | [0.25.0/nuit-autonomie.png](0.25.0/nuit-autonomie.png) |

@@ -183,6 +183,11 @@ OpenCode), doc et dev (clé personnelle et rang dans la file). Une VM sur un aut
 (configuration seulement) ; si elle est injoignable, la commande dit quoi lancer sur son hôte. Les clés personnelles
 sont dans `/root/hibou-acces.txt` sur forge.
 
+Retirer quelqu’un : `hibou comptes retirer`, ou le sortir de ses groupes (ou le désactiver) dans l’annuaire. Tous les
+sites se ferment pour lui en quelques minutes, chat et supervision compris ; ses dépôts restent. Le dernier
+administrateur ne peut pas être retiré. Bloquer un compte à la main dans Forgejo ferme la forge et les sites de la
+connexion unique, pas sa session du chat ni de la supervision : passe par `hibou comptes retirer` ou par l’annuaire.
+
 Plusieurs personnes d’un coup : un fichier (texte ou CSV d’un tableur, séparateur `;`), une ligne par personne. Le mot de
 passe initial est facultatif : absent, il est tiré au sort et noté dans `/root/hibou-comptes-nouveaux.txt` (lisible par root).
 Tout le fichier est vérifié avant d’ajouter qui que ce soit ; les personnes arrivent en fin de file.
@@ -196,7 +201,7 @@ bruno;bruno@hibou.lan;doc,dev;MotDePasse-initial-1
 OpenCode sur les postes : chaque personne de l’équipe dev trouve dans Forgejo son dépôt privé `poste-opencode` (sa
 configuration et sa clé, le certificat, les installateurs). En une commande : `irm http://accueil.<domaine>/postes/installer.ps1 | iex`
 (Windows) ou `(curl -fsSL http://accueil.<domaine>/postes/installer.sh || wget -qO- http://accueil.<domaine>/postes/installer.sh) | bash` (Linux, avec curl ou wget ; si le poste n’a ni l’un ni l’autre, installe-en un depuis le miroir de paquets de Hibou ou prends le ZIP du dépôt `poste-opencode`), avec l’identifiant et le mot de passe de
-la forge ; ou « Code », « Télécharger ZIP », puis `INSTALLER-OPENCODE.cmd` et `INSTALLER-EDITEUR.cmd` (`.sh` sous Linux). Le logiciel vient de la
+la forge, demandés la première fois seulement ; ou « Code », « Télécharger ZIP », puis `INSTALLER-OPENCODE.cmd` et `INSTALLER-EDITEUR.cmd` (`.sh` sous Linux). Le logiciel vient de la
 page d’accueil de Hibou (`/postes/`), sans Internet. Le dépôt suit les changements (nouvelle clé, modèles).
 Pour changer de cartes ou de profil : « Changer seulement les cartes et les modèles » au menu de `telecharger`.
 

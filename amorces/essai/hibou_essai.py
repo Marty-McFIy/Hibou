@@ -60,7 +60,17 @@ def forgejo(m, p, corps=None):
 
 
 # ─── Connexion par Forgejo ────────────────────────────────────────────────
+# Première connexion dans l’ordre d’une vraie personne (N177) : d’abord la connexion unique des sites (PKCE), accord donné,
+# puis le chat, dont l’écran « Autoriser » s’affiche à son tour dans la même session Forgejo.
 t = time.time()
+url, html = page(f"https://code.{DOMAINE}/oauth2/start?rd=%2F")
+if "/user/login" in url:
+    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
+    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
+if "/login/oauth/grant" in html:
+    champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
+    champs["granted"] = "true"
+    url, html = page(f"{FORGE}/login/oauth/grant", champs)
 url, html = page(f"{CHAT}/oauth/oidc/login")
 if "/user/login" in url:
     csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
@@ -71,7 +81,7 @@ if "/login/oauth/grant" in html:
     url, html = page(f"{FORGE}/login/oauth/grant", champs)
 TOK = next((c.value for c in jar if c.name == "token"), None)
 if not TOK:
-    resultat("echec", "Connexion au chat par Forgejo", f"arrivé sur {urllib.parse.urlsplit(url).path}")
+    resultat("echec", "Connexion au chat par Forgejo", f"première connexion refusée, arrivé sur {urllib.parse.urlsplit(url).path}{'?' + urllib.parse.urlsplit(url).query[:80] if 'error' in url else ''}")
     sys.exit(1)
 resultat("ok", "Connexion au chat par Forgejo", f"{time.time() - t:.1f} s")
 
@@ -83,7 +93,7 @@ resultat("echec" if manquants else "ok", "Modèles Hibou visibles", ("manquent :
 
 # ─── Chat, comme la page web (WebSocket) ───────────────────────────────────
 sio = socketio.Client(ssl_verify=False)
-fins, fichiers, derniere, statuts = set(), {}, {}, {}
+fins, fichiers, derniere, statuts, debuts = set(), {}, {}, {}, set()
 
 
 @sio.on("events")
@@ -91,6 +101,8 @@ def evenement(d):
     t = (d.get("data") or {}).get("type"); donnees = d["data"].get("data") or {}
     if t == "chat:completion" and donnees.get("done"):
         fins.add(d.get("message_id"))
+    if t == "chat:completion" and not donnees.get("done") and any(v for k, v in donnees.items() if k != "sources"):
+        debuts.add(d.get("message_id"))   # le modèle écrit déjà : la demande tient le serveur
     if t in ("files", "chat:message:files"):
         fichiers.setdefault(d.get("message_id"), []).extend(donnees.get("files", []))
     if t == "status" and donnees.get("description"):
@@ -199,21 +211,31 @@ else:
         essai_chat("Réponse sourcée sur la base sécurité", "hibou", "Que recommande l’ANSSI pour les mots de passe ? Réponds en deux phrases.", sources=True)
     # File d’attente (N18) : une demande longue occupe le modèle ; la suivante doit annoncer « … passe avant la tienne ».
     try:
-        longue = lancer("hibou", "Écris un texte d’environ 800 mots sur la vie des chouettes. N’utilise aucun outil.")
-        time.sleep(3)
-        occupe = longue[2] not in fins
+        # N165 : le renfort sert la première longue sur dev quand dev est libre ; doc reste alors libre et rien n’est à annoncer.
+        # Deux longues : l’une sur dev (ou en file), l’autre tient doc. La courte part quand la dernière écrit vraiment
+        # (avant, elle demandait sa place trop tôt, ou doc était libre : « aucune annonce » sans défaut de la fonction).
+        def attendre_debut(m):
+            t = time.time()
+            while time.time() - t < 240 and m[2] not in debuts and m[2] not in fins:
+                time.sleep(0.5)
+        longues = []
+        for _ in range(2):
+            longues.append(lancer("hibou", "Écris un texte d’environ 800 mots sur la vie des chouettes. N’utilise aucun outil."))
+            attendre_debut(longues[-1])
+        longue = longues[-1]
+        occupe = all(m[2] not in fins for m in longues)
         courte = lancer("hibou", "Réponds seulement par le mot : bonjour.")
         t0 = time.time()
-        sans_attente = False   # la courte finit avant la longue : rien n’a attendu (renfort : l’une est servie par dev)
-        while time.time() - t0 < 600 and not (longue[2] in fins and courte[2] in fins):
-            if courte[2] in fins and longue[2] not in fins:
+        sans_attente = False   # la courte finit avant les longues : rien n’a attendu
+        while time.time() - t0 < 600 and not (all(m[2] in fins for m in longues) and courte[2] in fins):
+            if courte[2] in fins and any(m[2] not in fins for m in longues):
                 sans_attente = True
             time.sleep(2)
         vus = [x for x in statuts.get(courte[2], []) if "avant la tienne" in x]
         if vus:
             resultat("ok", "Attente annoncée dans le chat", vus[0])
         elif sans_attente:
-            resultat("ok", "Attente annoncée dans le chat", "aucune attente : les deux demandes servies en même temps (renfort par dev)")
+            resultat("ok", "Attente annoncée dans le chat", "aucune attente : demandes servies en même temps (renfort par dev)")
         else:
             resultat("echec" if occupe else "attention", "Attente annoncée dans le chat",
                      "aucune annonce alors que le modèle était occupé" if occupe else "première demande finie trop tôt, rien à annoncer")

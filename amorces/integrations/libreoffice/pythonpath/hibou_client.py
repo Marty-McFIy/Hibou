@@ -15,6 +15,19 @@ def reglages():
         return json.load(f)
 
 
+def consignes(genre, neuves=None):
+    """Consignes habituelles de la personne pour ce logiciel ; neuves : les enregistre."""
+    f = os.path.join(DOSSIER, f"consignes-{genre}.txt")
+    if neuves is not None:
+        with open(f, "w", encoding="utf-8") as s:
+            s.write(neuves.strip())
+    try:
+        with open(f, encoding="utf-8") as s:
+            return s.read().strip()
+    except (OSError, ValueError):
+        return ""
+
+
 class Client:
     def __init__(self, dossier=DOSSIER, chat=None):
         self.r = reglages()

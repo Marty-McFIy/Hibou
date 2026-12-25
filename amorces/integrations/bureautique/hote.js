@@ -62,6 +62,17 @@
     };
     const nouveau = (n) => (t) => (n === 0 ? (apres[0] ? apres[0].insertParagraph(t, "After") : items[0].insertParagraph(t, "Before")) : (apres[n] || p(n)).insertParagraph(t, "After"));
     const tableau = (ou, lignes, place = "After") => { const t = ou.insertTable(lignes.length, lignes[0].length, place, lignes); t.styleBuiltIn = "GridTable1Light"; t.headerRowCount = 1; return t; };
+    // Seulement les mots qui changent : la mise en forme et les commentaires du reste sont gardés, et le suivi ne montre que ces mots. Fin de paragraphe touchée : remplacé en entier.
+    async function changer(g) {
+      const x = p(g.n), m = x.getTextRanges([" "], false); m.load("items/text"); await c.sync();
+      const a = m.items.map((r) => r.text), b = g.texte.match(/[^ ]* |[^ ]+$/g) || [];
+      let i = 0, j = 0;
+      while (i < a.length && a[i] === b[i]) i++;
+      while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+      if (!j || a.join("") !== x.text) return x.getRange("Content").insertText(g.texte, "Replace");
+      const neuf = b.slice(i, b.length - j).join("");
+      if (a.length - j === i) m.items[i].insertText(neuf, "Start"); else { const r = m.items[i].expandTo(m.items[a.length - j - 1]); if (neuf) r.insertText(neuf, "Replace"); else r.delete(); }
+    }
     const extrait = async (g) => { const t = p(g.n).search(g.extrait.replace(/\^/g, "^^").slice(0, 255), { matchCase: true }); t.load("items"); await c.sync(); return t.items[0]; };
     try {
       for (const g of gestes) {   // avant tout remplacement : le commentaire se pose sur le texte lu
@@ -71,7 +82,7 @@
       for (const g of gestes) {
         if (g.type === "style") { for (const n of g.n) styler(p(n), g.style, p(n).isListItem); if (g.style === "numeros") numerotes.push(g.n.map(p)); }
         else if (g.type === "aligner") for (const n of g.n) p(n).alignment = { gauche: "Left", centre: "Centered", droite: "Right", justifie: "Justified" }[g.sens];
-        else if (g.type === "remplacer") p(g.n).getRange("Content").insertText(g.texte, "Replace");
+        else if (g.type === "remplacer") await changer(g);
         else if (g.type === "inserer") { const x = nouveau(g.apres_n)(g.texte); styler(x, g.style, g.apres_n && p(g.apres_n).isListItem); apres[g.apres_n] = x; if (g.style === "numeros") numerotes.push([x]); }
         else if (g.type === "inserer_tableau") { const x = nouveau(g.apres_n)(""); styler(x, "normal", g.apres_n && p(g.apres_n).isListItem); tableau(x, g.lignes); apres[g.apres_n] = x; }
         else if (g.type === "tableau") tableau(p(g.a), g.lignes);
@@ -225,13 +236,15 @@
     const charger = (l) => { l.forEach((f) => { f.textFrame.load("hasText"); f.textFrame.textRange.load("text"); }); return c.sync(); }, refus = new Set();
     // Une zone sans texte possible (image dans un espace réservé) fait refuser tout le lot : elles sont alors lues une à une.
     await charger(avec.flat()).catch(async () => { for (const f of avec.flat()) await charger([f]).catch(() => refus.add(f)); });
-    return s.items.map((d, i) => ({ objet: d, zones: avec[i].filter((f) => !refus.has(f) && (f.textFrame.hasText || f.type === "Placeholder")) }));
+    const tables = s.items.map((d) => (sait("PowerPointApi", "1.8") ? d.shapes.items.filter((f) => f.type === "Table").map((f) => { const t = f.getTable(); t.load("values"); return t; }) : []));
+    if (tables.flat().length) await c.sync();
+    return s.items.map((d, i) => ({ objet: d, tables: tables[i].map((t) => t.values), zones: avec[i].filter((f) => !refus.has(f) && (f.textFrame.hasText || f.type === "Placeholder")) }));
   }
   const lirePresentation = () => PowerPoint.run(async (c) => {
     const l = await pages(c), o = [], diapos = [];
     for (const [i, d] of l.entries()) {
       diapos.push({ textes: d.zones.map((f) => lignes(f.textFrame.textRange.text)) });
-      o.push(`Diapositive ${i + 1}`, ...diapos[i].textes.map((t, z) => `[${i + 1}.${z + 1}|${/titre|title/i.test(d.zones[z].name) ? "titre" : "texte"}] ${t}`));
+      o.push(`Diapositive ${i + 1}`, ...diapos[i].textes.map((t, z) => `[${i + 1}.${z + 1}|${/titre|title/i.test(d.zones[z].name) ? "titre" : "texte"}] ${t}`), ...d.tables.flatMap((t) => ["Tableau, à ne pas modifier :", ...t.map((x) => `| ${x.join(" | ")}`)]));
       if (o.join("\n").length > HIBOU.limite) break;
     }
     return (dernier = { diapos, vide: !diapos.length, texte: o.join("\n"), note: diapos.length < l.length ? `Longue présentation : Hibou n'a lu que les ${diapos.length} premières diapositives.` : "" });

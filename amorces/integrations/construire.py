@@ -62,17 +62,18 @@ SANS_AGIR = "Sur ce serveur, Hibou répond à tes questions, mais son modèle es
 
 
 def menus(actions, version):
-    """Menu « Hibou » de Writer et de Calc."""
+    """Menu « Hibou » de Writer, de Calc et d'Impress."""
     o, n = [], 0
-    for contexte, ou in (("com.sun.star.text.TextDocument", "writer"), ("com.sun.star.sheet.SpreadsheetDocument", "calc")):
-        for a in [x for x in actions if ou in x["ou"]] + [{"id": "question", "libelle": "Poser une question…"}, {"id": "agir", "libelle": "Modifier le document…" if ou == "writer" else "Écrire dans la feuille…"}]:
+    logiciels = {"writer": ("com.sun.star.text.TextDocument", "Modifier le document…"), "calc": ("com.sun.star.sheet.SpreadsheetDocument", "Agir dans le classeur…"), "impress": ("com.sun.star.presentation.PresentationDocument", "Modifier la présentation…")}
+    for ou, (contexte, agir) in logiciels.items():
+        for a in [x for x in actions if ou in x["ou"]] + [{"id": "question", "libelle": "Poser une question…"}, {"id": "agir", "libelle": agir}, {"id": "consignes", "libelle": "Mes consignes…"}]:
             n += 1
             o.append(f'<node oor:name="M{n:02}" oor:op="replace"><prop oor:name="URL"><value>service:fr.hibou.Demander?{a["id"]}</value></prop>'
                      f'<prop oor:name="Title"><value>{html.escape(a["libelle"])}</value></prop><prop oor:name="Target"><value>_self</value></prop>'
                      f'<prop oor:name="Context"><value>{contexte}</value></prop></node>')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<oor:component-data xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" oor:name="Addons" oor:package="org.openoffice.Office">'
             '<node oor:name="AddonUI"><node oor:name="OfficeMenuBar"><node oor:name="fr.hibou.menu" oor:op="replace"><prop oor:name="Title"><value>Hibou</value></prop>'
-            '<prop oor:name="Context"><value>com.sun.star.text.TextDocument,com.sun.star.sheet.SpreadsheetDocument</value></prop>'
+            f'<prop oor:name="Context"><value>{",".join(c for c, _ in logiciels.values())}</value></prop>'
             f'<node oor:name="Submenu">{"".join(o)}</node></node></node></node></oor:component-data>\n')
 
 

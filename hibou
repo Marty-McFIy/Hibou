@@ -357,12 +357,13 @@ demander() {  # variable question défaut [regex]
   done
   printf -v "$1" '%s' "$_r"
 }
+MDP_MIN=14   # nouveaux mots de passe (N678) : longueur de l’exemple de la CNIL sans caractère spécial
 demander_mdp() {  # variable libellé
   local a b
   while :; do
     read -rsp "  $2 : " a; echo; read -rsp "  Confirme : " b; echo
     [[ "$a" == "$b" ]] || { note "Les deux saisies diffèrent."; continue; }
-    (( ${#a} >= 12 )) || { note "12 caractères minimum."; continue; }
+    (( ${#a} >= MDP_MIN )) || { note "$MDP_MIN caractères minimum."; continue; }
     # Les mots de passe passent dans du JSON et des fichiers d’environnement.
     [[ "$a" != *[\'\"\\\$\`\ ]* ]] || { note "Évite les espaces et ' \" \\ \$ \`."; continue; }
     printf -v "$1" '%s' "$a"; return
@@ -690,6 +691,9 @@ U
   fait "Questions fréquentes chaque lundi à 7 h 15 : ticket « Questions fréquentes » dans hibou-docs (sujets d’au moins ${HIBOU_QUESTIONS_PERSONNES:-3} personnes, sans question ni auteur)."
 }
 # Volumes du runner de documentation : /partage en plus quand le partage réseau est coché (copie hors ligne du site).
+# Limites d’un job (N671, conseil de Forgejo) : pas de privilège repris, et la moitié de la mémoire de forge au plus : un test
+# qui s’emballe s’arrête seul, au lieu de faire tomber la forge et le chat.
+options_jobs() { echo "--security-opt=no-new-privileges:true --pids-limit=4096 --memory=$(awk '/^MemTotal/ {g = int($2 / 2097152); print (g < 1 ? 1 : g)}' /proc/meminfo)g"; }
 runner_volumes() {
   local f=/srv/forgejo/runner/config.yml o v avant
   [[ -f "$f" ]] || return 0
@@ -698,6 +702,7 @@ runner_volumes() {
     install -d -m 755 /srv/docs-partage
     o='-v /srv/docs-site:/publication -v /srv/docs-partage:/partage'; v='["/srv/docs-site", "/srv/docs-partage"]'
   else o='-v /srv/docs-site:/publication'; v='["/srv/docs-site"]'; fi
+  o="$(options_jobs) $o"
   sed -i -E "s|^  options: .*|  options: $o|; s|^  valid_volumes: .*|  valid_volumes: $v|" "$f"
   [[ "$(sha256sum < "$f")" == "$avant" ]] || (cd /srv/forgejo && docker compose restart runner >/dev/null 2>&1) || true
 }
@@ -723,7 +728,8 @@ partage_installer() {  # bundle
   server role = standalone server
   workgroup = HIBOU
   server min protocol = SMB3
-  server smb encrypt = desired
+  server smb encrypt = required
+  server signing = mandatory
   disable netbios = yes
   smb ports = 445
   map to guest = never
@@ -918,7 +924,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER RENFORT; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -3244,16 +3250,59 @@ copier_modeles() {  # $1 bundle, $2 rôle
   for d in /srv/models/*/; do
     [[ -d "$d" && "$garder" != *" $(basename "$d") "* ]] && { note "retiré : $(basename "$d")"; rm -rf "$d"; }
   done
+  chmod -R a+rX /srv/models   # le conteneur n’a plus le droit de passer outre les permissions (N670)
   fait "Modèles à jour dans /srv/models ($(du -sh /srv/models | cut -f1))."
 }
 
 # Dans la VM doc ou dev : remet les modèles et la configuration de llama-swap d’avant le dernier changement de modèle.
+# Fichiers des modèles relus une fois par mois et comparés au bundle signé (N676, ANSSI-PA-102 R20, guide CISA/NSA de 2024) : une
+# altération sur le disque ne se voit pas dans les réponses. Lecture directe (iflag=direct) : le cache mémoire des modèles reste.
+integrite_modeles() {  # bundle rôle
+  install -d /srv/hibou/etat /srv/hibou/metriques
+  sed -nE "s|^([0-9a-f]{64})  (\./)?models/$2/|\1  |p" "$1/SHA256SUMS" > /srv/hibou/etat/modeles.sha256
+  ecrire_script /usr/local/bin/hibou-integrite-modeles <<'EOF'
+#!/bin/bash
+# Usage : hibou-integrite-modeles [référence] [dossier des modèles] [fichier de mesures]
+set -uo pipefail
+ref=${1:-/srv/hibou/etat/modeles.sha256} dossier=${2:-/srv/models} sortie=${3:-/srv/hibou/metriques/modeles.prom}
+[[ -s "$ref" ]] || exit 0
+bons=0 abimes=0
+while read -r attendu fichier; do
+  [[ -d "$dossier/${fichier%%/*}" ]] || continue   # modèle d’un autre palier, pas installé ici
+  if [[ "$(dd if="$dossier/$fichier" iflag=direct bs=16M status=none 2>/dev/null | sha256sum | cut -c1-64)" == "$attendu" ]]; then bons=$((bons + 1))
+  else abimes=$((abimes + 1)); echo "Différent du bundle : $dossier/$fichier"; fi
+done < "$ref"
+echo "Modèles : $bons fichier(s) intact(s), $abimes différent(s)."
+printf 'hibou_modeles_differents %s\nhibou_modeles_controle_timestamp %s\n' "$abimes" "$(date +%s)" > "$sortie.tmp" && chmod 644 "$sortie.tmp" && mv "$sortie.tmp" "$sortie"
+EOF
+  chmod 755 /usr/local/bin/hibou-integrite-modeles
+  cat > /etc/systemd/system/hibou-integrite-modeles.service <<'U'
+[Unit]
+Description=Hibou : fichiers des modèles comparés au bundle signé
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/hibou-integrite-modeles
+U
+  cat > /etc/systemd/system/hibou-integrite-modeles.timer <<'U'
+[Unit]
+Description=Hibou : fichiers des modèles relus le premier dimanche du mois
+[Timer]
+OnCalendar=Sun *-*-01..07 05:00
+RandomizedDelaySec=30min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-integrite-modeles.timer >/dev/null 2>&1
+}
+
 revenir_modeles_vm() {
   local prec=/srv/models.precedent nom
   [[ -s "$prec/modeles" && -f "$prec/llama-swap.yaml" ]] || erreur "Aucun modèle précédent n’est gardé sur ce serveur." "Le retour n’est possible qu’après une mise à jour qui a changé un modèle."
   for nom in $(cat "$prec/modeles"); do rm -rf "/srv/models/$nom"; mv "$prec/$nom" "/srv/models/$nom"; done
   cp "$prec/llama-swap.yaml" /srv/hibou/llama-swap.yaml
-  rm -rf "$prec"
+  rm -rf "$prec" /srv/hibou/etat/modeles.sha256 /srv/hibou/metriques/modeles.prom   # plus ceux du bundle : contrôle repris à la prochaine mise à jour
   (cd /srv/hibou && docker compose restart llama-swap >/dev/null)
   fait "Modèles précédents remis : $(ls /srv/models | tr '\n' ' ')"
 }
@@ -3281,6 +3330,84 @@ client_reseau() {  # DNS et heure depuis la VM forge
 
 # Cartes déclarées une par une au conteneur (N566) : posées par le seul runtime NVIDIA, Docker ne les connaît pas, et un rechargement
 # de systemd les retire (« Failed to initialize NVML »). « deploy » reste : il apporte les bibliothèques du pilote.
+# Droits réduits de chaque conteneur (N670 ; Docker, ANSSI-FT-082 R8, NIST SP 800-190) : aucun privilège repris par un
+# programme setuid, aucune capacité Linux sauf celles rendues par « cap_add ». Texte à placer dans un service compose.
+DURCI='security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 4096'
+
+# Service systemd sans droits inutiles (N674, systemd.exec) : fichier à part, « rm » puis daemon-reload pour revenir en arrière.
+unite_durcir() {  # service [ligne en plus…]
+  local u=$1; shift
+  install -d "/etc/systemd/system/$u.service.d"
+  { cat <<'U'
+[Service]
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+U
+    (( ! $# )) || printf '%s\n' "$@"; } > "/etc/systemd/system/$u.service.d/durci.conf"
+}
+
+# VM de Hibou (N672, ANSSI-BP-028 R9, R12, R14 et guide OpenSSH) : noyau et SSH. Rien n’abaisse un réglage d’Ubuntu ; le routage
+# et rp_filter restent à Docker. Retour : effacer les deux fichiers, puis « sysctl --system » et « systemctl reload ssh ».
+durcir_vm() {
+  cat > /etc/sysctl.d/60-hibou.conf <<'EOF'
+# Écrit par Hibou : réécrit à chaque mise à jour.
+kernel.dmesg_restrict = 1
+kernel.kptr_restrict = 2
+kernel.sysrq = 0
+kernel.unprivileged_bpf_disabled = 1
+kernel.yama.ptrace_scope = 1
+net.core.bpf_jit_harden = 2
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv4.conf.all.secure_redirects = 0
+net.ipv4.conf.default.secure_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv4.icmp_ignore_bogus_error_responses = 1
+net.ipv4.tcp_rfc1337 = 1
+net.ipv4.tcp_syncookies = 1
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+fs.suid_dumpable = 0
+fs.protected_fifos = 2
+fs.protected_regular = 2
+fs.protected_hardlinks = 1
+fs.protected_symlinks = 1
+EOF
+  sysctl -q -e -p /etc/sysctl.d/60-hibou.conf >/dev/null 2>&1 || note "Réglages du noyau : l’un d’eux est refusé (sysctl -p /etc/sysctl.d/60-hibou.conf)."
+  # Sans clé posée sur un compte, ne pas couper le mot de passe : personne ne pourrait plus entrer. 10- : lu avant celui de l’image cloud.
+  if ! compgen -G '/home/*/.ssh/authorized_keys' >/dev/null; then note "SSH : aucune clé posée, mot de passe laissé."; return 0; fi
+  local f=/etc/ssh/sshd_config.d/10-hibou.conf
+  cat > "$f" <<'EOF'
+# Écrit par Hibou : réécrit à chaque mise à jour. Le tunnel des postes a son propre bloc (70-hibou-poste.conf).
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+MaxAuthTries 3
+LoginGraceTime 30
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding no
+EOF
+  install -d /run/sshd
+  if sshd -t 2>/dev/null; then systemctl reload ssh 2>/dev/null || true; fait "Noyau et SSH de la VM durcis (clé seule, pas de root)."
+  else rm -f "$f"; note "SSH : réglages durcis refusés par sshd, retirés."; fi
+}
+
 noeuds_gpu() {  # [index nvidia-smi…], toutes sans argument → liste JSON pour « devices: »
   nvidia-modprobe -u -c=0 >/dev/null 2>&1 || true   # crée /dev/nvidia-uvm s’il manque encore
   local mineurs=() i l='"/dev/nvidiactl","/dev/nvidia-uvm","/dev/nvidia-uvm-tools"'
@@ -3295,6 +3422,8 @@ exportateurs() {  # bloc compose
   node-exporter:
     image: ${IMAGES[node-exporter]}
     restart: unless-stopped
+    $DURCI
+    read_only: true
     network_mode: host
     pid: host
     command: [--path.rootfs=/host, --collector.textfile.directory=/textfile]
@@ -3302,6 +3431,7 @@ exportateurs() {  # bloc compose
   gpu-exporter:
     image: ${IMAGES[gpu-exporter]}
     restart: unless-stopped
+    $DURCI
     ports: [\"9835:9835\"]
     devices: $(noeuds_gpu)
     deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu, utility] }] } } }"
@@ -3336,6 +3466,7 @@ agrandir_systeme() {
 docker_nvidia() {
   # Messages de nvidia-ctk (« Loading config… », « Wrote updated config ») au journal, pas à l’écran.
   install -d /var/log/hibou
+  systemctl enable --now nvidia-persistenced >/dev/null 2>&1 || true   # N673 : cartes gardées prêtes, conseil de NVIDIA (le paquet vient avec le pilote)
   nvidia-ctk runtime configure --runtime=docker >> /var/log/hibou/nvidia-ctk.log 2>&1 \
     || erreur "Réglage du runtime NVIDIA de Docker impossible." "Journal : /var/log/hibou/nvidia-ctk.log"
   systemctl restart docker
@@ -3383,11 +3514,22 @@ ExecStart=/usr/sbin/nft -f /etc/hibou/pare-feu.nft
 [Install]
 WantedBy=multi-user.target
 EOF
-  systemctl daemon-reload && systemctl enable --now hibou-pare-feu.service >/dev/null 2>&1
+  systemctl daemon-reload && systemctl enable hibou-pare-feu.service >/dev/null 2>&1
+  systemctl restart hibou-pare-feu.service   # N682 : pas d’ExecStop et une seule transaction nft, les règles sont remplacées sans trou
   fait "Ports 8080, 8188, 9100 et 9835 ouverts à forge ($HIBOU_IP_FORGE) seulement."
 }
 
 # ─── Hôtes Proxmox ──────────────────────────────────────────────────────────
+# Mesures d’un hôte Proxmox lisibles par forge seule (N674, conseil de Prometheus) : filtre de systemd, le pare-feu de Proxmox n’est pas touché.
+exportateurs_hote() {
+  local filtre=("IPAddressDeny=any" "IPAddressAllow=localhost $HIBOU_IP_FORGE")
+  unite_durcir smartctl-exporter "${filtre[@]}"   # sans PrivateDevices ni ProtectClock : ils ferment /dev, donc les disques à lire
+  install -d /etc/systemd/system/prometheus-node-exporter.service.d
+  printf '%s\n' '[Service]' "${filtre[@]}" > /etc/systemd/system/prometheus-node-exporter.service.d/hibou.conf
+  systemctl daemon-reload
+  systemctl try-restart smartctl-exporter prometheus-node-exporter >/dev/null 2>&1 || true
+}
+
 preparer_hote() {  # bundle rôle
   local b="$1"
   etape "Supervision de l’hôte"
@@ -3424,7 +3566,7 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 EOF
-  systemctl daemon-reload
+  exportateurs_hote
   systemctl enable --now prometheus-node-exporter smartctl-exporter >/dev/null 2>&1 || true
   fait "Exportateurs node (9100) et SMART (9633) actifs."
   consommation_installer
@@ -3786,7 +3928,7 @@ creer_vm() {  # rôle bundle
   [[ "$(pvesm status 2>/dev/null | awk -v s="$st" '$1 == s {print $2}')" =~ ^(dir|nfs|cifs|glusterfs|cephfs)$ ]] && fmt=",format=qcow2"
   # Démarrage sécurisé désactivé (pre-enrolled-keys=0) : le module NVIDIA compilé par DKMS n’est pas signé.
   qm create "$id" --name "$nom" --machine q35 --bios ovmf --efidisk0 "$st:1,efitype=4m,pre-enrolled-keys=0$fmt" \
-    --cpu "$cpu" --sockets "$sockets" --cores "$coeurs" --numa $(( sockets > 1 )) --memory "$mem" --balloon 0 \
+    --cpu "$cpu" --sockets "$sockets" --cores "$coeurs" --numa $(( sockets > 1 )) --memory "$mem" --startup "order=$([[ "$role" == forge ]] && echo 1 || echo 2)" \
     --net0 "$net" --scsihw virtio-scsi-single --ostype l26 --serial0 socket --onboot 1 --agent enabled=1,fstrim_cloned_disks=1 >/dev/null
   qm set "$id" --scsi0 "$st:0,import-from=$b/extra/$IMAGE_CLOUD,discard=on,iothread=1,ssd=1$fmt" >/dev/null
   qm resize "$id" scsi0 "${disque}G" >/dev/null
@@ -4493,9 +4635,14 @@ sur_proxmox() {  # rôle bundle
   if [[ -n "${HIBOU_MAJ:-}" ]]; then
     qm status "$(v=HIBOU_VMID_${role^^}; echo "${!v}")" >/dev/null 2>&1 || erreur "La VM $role n’existe pas." "Lance d’abord « hibou installer $role »."
     instantane_avant_maj "$role" "$(v=HIBOU_VMID_${role^^}; echo "${!v}")"
-    qm set "$(v=HIBOU_VMID_${role^^}; echo "${!v}")" --agent enabled=1,fstrim_cloned_disks=1 >/dev/null   # pris en compte au prochain démarrage
+    # Pris en compte au prochain démarrage. N675 : forge démarre avant doc et dev sur un même hôte ; périphérique de mémoire
+    # laissé (conseil de Proxmox) : l’hôte voit la mémoire vraiment utilisée, la quantité donnée à la VM ne change pas.
+    local v="HIBOU_VMID_${role^^}"
+    qm set "${!v}" --agent enabled=1,fstrim_cloned_disks=1 --startup "order=$([[ "$role" == forge ]] && echo 1 || echo 2)" >/dev/null
+    [[ "$(qm config "${!v}" | sed -n 's/^balloon: //p')" != 0 ]] || qm set "${!v}" --delete balloon >/dev/null
     [[ "$role" == forge ]] || { gpu_vfio; cartes_vm "$role"; }
     [[ "$role" != forge ]] || disque_donnees_vm
+    [[ ! -f /etc/systemd/system/smartctl-exporter.service ]] || exportateurs_hote
   else
     if ! saute hote; then preparer_hote "$b" "$role"; [[ "$role" == forge ]] || { etape "Cartes NVIDIA pour la VM"; gpu_vfio; }; fi
     if ! saute vm; then ssh-keygen -R "$ip" -f /root/.ssh/hibou_known_hosts >/dev/null 2>&1 || true; creer_vm "$role" "$b"; fi
@@ -5151,10 +5298,11 @@ installer_gpu() {  # rôle bundle
   [[ "${HIBOU_PHASE:-}" == socle ]] && return 0
   { systemctl disable --now dnsmasq; systemctl reset-failed dnsmasq; } >/dev/null 2>&1 || true   # installations déjà faites (voir client_reseau)
   journaux_docker
+  durcir_vm
   nvidia-smi >/dev/null 2>&1 || erreur "Le pilote NVIDIA ne répond pas (pas chargé, ou version chargée différente de celle installée)." \
     "Redémarre la VM, puis relance avec HIBOU_SAUTER=socle. Détail : nvidia-smi ; sudo dmesg | grep NVRM"
   saute images  || { etape "Images";  charger_images "$b" "$role"; }
-  saute modeles || { etape "Modèles"; copier_modeles "$b" "$role"; }
+  saute modeles || { etape "Modèles"; copier_modeles "$b" "$role"; integrite_modeles "$b" "$role"; }
   saute config && return 0
   etape "Configuration"
   install -d /srv/hibou /srv/hibou/metriques
@@ -5168,6 +5316,7 @@ installer_gpu() {  # rôle bundle
   comfyui:
     image: hibou/comfyui:actuel
     restart: unless-stopped
+    $DURCI
     command: [${args:+\"$args\"}]
     ports: [\"8188:8188\"]
     volumes: [\"/srv/models/comfy:/opt/comfyui/models/checkpoints:ro\", \"comfy-sortie:/opt/comfyui/output\"]
@@ -5181,6 +5330,7 @@ services:
   llama-swap:
     image: ${IMAGES[llama-swap]}
     restart: unless-stopped
+    $DURCI
     volumes: ["/srv/models:/models:ro", "./llama-swap.yaml:/app/config.yaml:ro"]
     devices: $(noeuds_gpu $(jq -r -n --argjson a "$IDX_LLM" --argjson b "$IDX_RAG" '($a + $b)[]'))
     deploy: { resources: { reservations: { devices: [{ driver: nvidia, device_ids: $(jq -c -n --argjson a "$IDX_LLM" --argjson b "$IDX_RAG" '$a + $b'), capabilities: [gpu] }] } } }
@@ -5188,6 +5338,8 @@ services:
   priorite:
     image: hibou/priorite:actuel
     restart: unless-stopped
+    $DURCI
+    read_only: true
     environment: { AMONT: "http://llama-swap:8080" }
     volumes: ["./priorite.json:/etc/hibou/priorite.json:ro", "./priorite.py:/app/priorite.py:ro"]
     ports: ["8080:8080"]
@@ -5233,6 +5385,9 @@ $(for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; echo "      - { targets: [\"${!
     scrape_interval: 15s
     static_configs:
 $(for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; echo "      - { targets: [\"${!ip}:8080\"], labels: { serveur: $r } }"; done)
+  # La supervision se surveille aussi (N671, conseil de Prometheus).
+  - job_name: supervision
+    static_configs: [{ targets: [localhost:9090$(composant alertes && echo ', "alertmanager:9093"')] }]
   - job_name: smart
     static_configs: [{ targets: [$(for ip in $(printf '%s\n' $HIBOU_IP_PVE_DOC $HIBOU_IP_PVE_DEV $HIBOU_IP_CLUSTER | sort -u); do printf '"%s:9633",' "$ip"; done | sed 's/,$//')] }]
 EOF
@@ -5244,6 +5399,13 @@ groups:
         expr: up == 0
         for: 2m
         annotations: { resume: "{{ $labels.instance }} ne répond plus depuis 2 minutes. Vérifie qu’elle est allumée et sur le réseau." }
+      - alert: ModeleModifie   # N676
+        expr: hibou_modeles_differents > 0
+        annotations: { resume: "{{ $value }} fichier(s) de modèle de {{ $labels.instance }} ne correspondent plus au bundle signé. Dans la VM : journalctl -u hibou-integrite-modeles ; remets-les avec « hibou mettre-a-jour »." }
+      - alert: SupervisionEnErreur
+        expr: increase(prometheus_rule_evaluation_failures_total[15m]) > 0 or increase(prometheus_notifications_dropped_total[15m]) > 0 or increase(alertmanager_notifications_failed_total[15m]) > 0
+        for: 5m
+        annotations: { resume: "La supervision ({{ $labels.instance }}) n’arrive pas à calculer ou à envoyer ses alertes. Sur forge : docker logs hibou-forge-alertmanager-1." }
       - alert: DisquePresquePlein
         expr: 100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}) > 85
         for: 10m
@@ -5705,6 +5867,7 @@ installer_forge() {
   fait "Docker installé, DNS et serveur d’heure actifs sur $HIBOU_IP_FORGE."
   fi
   journaux_docker
+  durcir_vm
   donnees_forge
   saute images || { etape "Images"; charger_images "$b" forge; }
   if ! saute config; then
@@ -5747,14 +5910,31 @@ installer_forge() {
 		}
 	}
 }
+# En-têtes de sécurité de tous les sites (N671), pages d’erreur comprises. « ? » : posé seulement si l’application n’a pas
+# déjà le sien. Cadre : le portail, et lui seul, peut afficher un site de Hibou.
+(entetes) {
+	header {
+		?X-Content-Type-Options nosniff
+		?Referrer-Policy same-origin
+		?Content-Security-Policy "frame-ancestors 'self' https://accueil.$DOMAINE https://$DOMAINE"
+		-Server
+	}
+}
 # Pages d’erreur aux couleurs de Hibou pour tous les sites.
 (hibou) {
+	import entetes
 	handle_errors {
+		import entetes
 		root * /srv/charte
 		rewrite * /erreur.html
 		templates
 		file_server
 	}
+}
+# HTTPS retenu 30 jours par le navigateur (N671). Jamais sur l’accueil : c’est là, en HTTP, qu’on prend le nouveau certificat
+# après une réinstallation, et le navigateur ne laisserait plus passer.
+(https_seul) {
+	header Strict-Transport-Security max-age=2592000
 }
 # Charte des outils tiers : feuilles, polices et icônes d’onglet (charte/OUTILS.md).
 (outils) {
@@ -5909,11 +6089,13 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 }
 forge.$DOMAINE {
 	import hibou
+	import https_seul
 	import cadre   # la connexion Forgejo s’ouvre dans le portail
 	reverse_proxy forgejo:3000
 }
 docs.$DOMAINE {
 	import hibou
+	import https_seul
 	route {
 		import sso hibou:doc,hibou:dev,hibou:owners
 		# Pages réservées à une équipe (0.19.0, #58) : droit vérifié par hibou-docs-acces, recherche sans les pages interdites.
@@ -5949,10 +6131,12 @@ docs.$DOMAINE {
 }
 supervision.$DOMAINE {
 	import hibou
+	import https_seul
 	reverse_proxy grafana:3000
 }
 etat.$DOMAINE {
 	import hibou
+	import https_seul
 	route {
 		import sso hibou:owners
 		import outils
@@ -5972,6 +6156,7 @@ etat.$DOMAINE {
 }
 alertes.$DOMAINE {
 	import hibou
+	import https_seul
 	route {
 		import sso hibou:doc,hibou:dev,hibou:owners
 		# Sujet « hibou » (alertes des serveurs) : administrateurs seulement. « hibou-pr » (pull requests) : toutes les équipes.
@@ -6006,6 +6191,7 @@ alertes.$DOMAINE {
 }
 chat.$DOMAINE {
 	import hibou
+	import https_seul
 	import cadre
 	# 0.24.0 : ouvert directement dans l’onglet (pas dans le portail) : vers le portail, avec le bandeau Hibou | Chat | Code
 	@haut {
@@ -6017,6 +6203,7 @@ chat.$DOMAINE {
 }
 code.$DOMAINE {
 	import hibou
+	import https_seul
 	import cadre
 	route {
 		request_header -X-Auth-Request-Email   # seul oauth2-proxy le fournit, jamais le navigateur
@@ -6094,6 +6281,8 @@ services:
   forgejo:
     image: ${IMAGES[forgejo]}
     restart: unless-stopped
+    $DURCI
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID, SYS_CHROOT]   # s6, su-exec et le serveur SSH de l’image
     env_file: [/srv/forgejo/secrets.env]
     environment:
       FORGEJO__security__INSTALL_LOCK: "true"
@@ -6104,6 +6293,11 @@ services:
       FORGEJO__server__OFFLINE_MODE: "true"
       FORGEJO__service__DISABLE_REGISTRATION: "true"
       FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
+      # N671, N678 : même longueur que l’installateur pour un nouveau mot de passe ; pas de jeton dans une adresse
+      # (elle finit dans les journaux) ; cache conseillé par Forgejo pour une petite instance.
+      FORGEJO__security__MIN_PASSWORD_LENGTH: "$MDP_MIN"
+      FORGEJO__security__DISABLE_QUERY_AUTH_TOKEN: "true"
+      FORGEJO__cache__ADAPTER: twoqueue
       FORGEJO__oauth2__ENABLED: "true"
       # Une page envoie plusieurs requêtes à la fois : elles renouvellent la même session (N530). Clients avec secret seulement.
       FORGEJO__oauth2__INVALIDATE_REFRESH_TOKENS: "false"
@@ -6128,7 +6322,7 @@ services:
       FORGEJO__security__REVERSE_PROXY_LIMIT: "1"
       FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: "172.16.0.0/12"
       FORGEJO__log__LOGGER_ACCESS_MODE: console
-      FORGEJO__log__ACCESS_LOG_TEMPLATE: 'HIBOU-ACCES {{.Start.Unix}} {{.Ctx.RemoteHost}} {{.Identity}} {{.Ctx.Req.Method}} {{.Ctx.Req.URL.Path}} {{.ResponseWriter.Status}} {{.Ctx.Req.URL.Query.Get "client_id"}}'
+      FORGEJO__log__ACCESS_LOG_TEMPLATE: 'HIBOU-ACCES {{.Start.Unix}} {{.Ctx.RemoteHost}} {{.Identity}} {{.Ctx.Req.Method}} {{.Ctx.Req.URL.Path}} {{.ResponseWriter.Status}} {{.Ctx.Req.URL.Query.Get "client_id"}}{{if and (eq .ResponseWriter.Status 401) (.Ctx.Req.Header.Get "Authorization")}} refus{{end}}'
       SSL_CERT_DIR: /etc/ssl/certs:/etc/hibou-annuaire
     volumes: ["./data:/data", "/srv/hibou/annuaire:/etc/hibou-annuaire:ro"]
 $(hote_annuaire)
@@ -6137,6 +6331,7 @@ $(hote_annuaire)
     image: ${IMAGES[forgejo-runner]}
     profiles: [runner]          # démarré une fois enregistré
     restart: unless-stopped
+    $DURCI
     user: "0:0"
     command: forgejo-runner daemon --config /data/config.yml
     volumes: ["./runner:/data", "/var/run/docker.sock:/var/run/docker.sock"]
@@ -6144,6 +6339,7 @@ $(hote_annuaire)
     image: ${IMAGES[forgejo-runner]}
     profiles: [ci]              # profil à part : activé une fois le runner enregistré (une forge mise à jour l’a déjà, « runner », sans config)
     restart: unless-stopped
+    $DURCI
     user: "0:0"
     command: forgejo-runner daemon --config /data/config.yml
     volumes: ["./runner-ci:/data", "/var/run/docker.sock:/var/run/docker.sock"]
@@ -6151,6 +6347,7 @@ $(hote_annuaire)
     image: ${IMAGES[open-webui]}
     profiles: [apps]            # démarré une fois les applications de connexion créées
     restart: unless-stopped
+    $DURCI
     env_file: [/srv/hibou/open-webui.env, { path: /srv/hibou/open-webui-oidc.env, required: false }]
     ports: ["127.0.0.1:8081:8080"]
     volumes:
@@ -6178,6 +6375,8 @@ $(services_opencode)
     image: ${IMAGES[oauth2-proxy]}
     profiles: [apps]
     restart: unless-stopped
+    $DURCI
+    read_only: true
     env_file: [{ path: /srv/hibou/code-oidc.env, required: false }]
     environment:
       OAUTH2_PROXY_PROVIDER: oidc
@@ -6196,6 +6395,8 @@ $(services_opencode)
       # Jeton Forgejo valable 1 h : renouvelé souvent, la session suit aussi les équipes de la personne (N530).
       OAUTH2_PROXY_COOKIE_REFRESH: 5m
       OAUTH2_PROXY_COOKIE_DOMAINS: .$DOMAINE
+      OAUTH2_PROXY_COOKIE_NAME: __Secure-hibou   # préfixe : le navigateur refuse ce témoin hors HTTPS
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
       OAUTH2_PROXY_WHITELIST_DOMAINS: $DOMAINE,.$DOMAINE
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
       OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
@@ -6206,6 +6407,7 @@ $(services_opencode)
     image: hibou/docs-builder:actuel
     profiles: [apps]
     restart: unless-stopped
+    $DURCI
     user: "1000:1000"
     command: [python3, /rendu.py]
     volumes: ["/srv/hibou/rendu-schemas.py:/rendu.py:ro", "/srv/hibou/charte/mermaid/hibou.json:/mermaid.json:ro"]
@@ -6213,24 +6415,33 @@ $(services_opencode)
     image: hibou/relecteur:actuel
     profiles: [apps]
     restart: unless-stopped
+    $DURCI
     env_file: [{ path: /srv/hibou/relecteur.env, required: false }]
     volumes: ["/srv/hibou/securite.env:/etc/hibou/securite.env:ro"]   # base sécurité pour citer les guides (ANSSI, OWASP…)
   prometheus:
     image: ${IMAGES[prometheus]}
     restart: unless-stopped
+    $DURCI
+    read_only: true
     command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=30d]
     volumes: ["/srv/supervision/prometheus:/etc/prometheus:ro", "prometheus:/prometheus"]
   alertmanager:
     image: ${IMAGES[alertmanager]}
     restart: unless-stopped
-    volumes: ["/srv/supervision/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro"]
+    $DURCI
+    read_only: true
+    volumes: ["/srv/supervision/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro", "alertmanager:/alertmanager"]   # silences gardés d’un conteneur à l’autre
   grafana:
     image: hibou/grafana:actuel   # image d’origine aux couleurs de Hibou (image_charte)
     restart: unless-stopped
+    $DURCI
     env_file: [{ path: /srv/supervision/grafana.env, required: false }]
     environment:
       GF_SERVER_ROOT_URL: https://supervision.$DOMAINE/
       GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_CONTENT_SECURITY_POLICY: "true"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"   # pas d’appel à gravatar.com depuis le navigateur
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_USERS_DEFAULT_THEME: system   # Hibou Nuit ou Brume selon le poste (image_charte) ; chacun peut fixer l’un des deux
@@ -6243,17 +6454,22 @@ $(services_opencode)
   uptime-kuma:
     image: hibou/uptime-kuma:actuel   # image d’origine aux couleurs de Hibou (image_charte)
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]   # capacités laissées : son démarrage change de compte
     environment: { NODE_EXTRA_CA_CERTS: /etc/hibou/ca.crt }
     volumes: ["uptime-kuma:/app/data", "/srv/supervision/ca.crt:/etc/hibou/ca.crt:ro"]
   ntfy:
     image: ${IMAGES[ntfy]}
     restart: unless-stopped
+    $DURCI
+    read_only: true
     command: serve
-    environment: { NTFY_BASE_URL: "https://alertes.$DOMAINE", NTFY_CACHE_FILE: /var/cache/ntfy/cache.db }
+    environment: { NTFY_BASE_URL: "https://alertes.$DOMAINE", NTFY_CACHE_FILE: /var/cache/ntfy/cache.db, NTFY_BEHIND_PROXY: "true" }   # derrière Caddy : limites comptées par personne
     volumes: ["ntfy:/var/cache/ntfy"]
   node-exporter:
     image: ${IMAGES[node-exporter]}
     restart: unless-stopped
+    $DURCI
+    read_only: true
     network_mode: host
     pid: host
     command: [--path.rootfs=/host, --collector.textfile.directory=/textfile]
@@ -6261,11 +6477,13 @@ $(services_opencode)
   caddy:
     image: ${IMAGES[caddy]}
     restart: unless-stopped
+    $DURCI
+    cap_add: [NET_BIND_SERVICE]   # son programme porte cette capacité : sans elle, il ne se lance pas
     extra_hosts: ["host.docker.internal:host-gateway"]   # 0.18.0 (#56) : service hibou-remote de l’hôte
     env_file: ["/srv/hibou/amont.env"]   # secret ajouté par Caddy vers les services de l’hôte ; aucun autre conteneur ne l’a
     ports: ["80:80", "443:443"]   # 80 : page d’accueil en HTTP (certificat à télécharger avant de l’installer), le reste redirigé vers HTTPS
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data", "/srv/docs-site:/srv/docs:ro", "/srv/hibou/charte/caddy:/srv/charte:ro", "/srv/hibou/caddy-comptes:/etc/caddy/comptes:ro"]
-volumes: { caddy: {}, prometheus: {}, grafana: {}, uptime-kuma: {}, ntfy: {}, open-webui: {} }
+volumes: { caddy: {}, prometheus: {}, alertmanager: {}, grafana: {}, uptime-kuma: {}, ntfy: {}, open-webui: {} }
 EOF
   # Composants décochés (0.11.0) : leurs conteneurs et sites retirés ; « up --remove-orphans » arrête ceux qui tournaient,
   # leurs données (volumes, /srv) restent pour un retour en arrière.
@@ -6335,7 +6553,7 @@ EOF
       [[ -z "$(equipe_id relecture)" ]] \
         || api PATCH "/teams/$(equipe_id relecture)" '{"name":"relecture","permission":"read","units":["repo.code","repo.pulls","repo.actions"],"includes_all_repositories":true}' >/dev/null
       ! composant accueil || { page_accueil; page_moi; }
-      ! composant documentation || { lecture_redac; docs_acces_installer; }
+      ! composant documentation || { lecture_redac; docs_acces_installer; runner_volumes; }
       fichiers_comptes
       demarrer /srv/forgejo
       annuaire_forgejo
@@ -7429,7 +7647,10 @@ OPERATIONS = {1: "dépôt créé", 2: "dépôt renommé", 5: "push", 6: "ticket 
               14: "pull request fermée", 15: "pull request rouverte", 16: "étiquette supprimée", 17: "branche supprimée",
               21: "pull request approuvée", 22: "modifications demandées", 23: "commentaire de pull request", 24: "version publiée",
               27: "fusion automatique programmée"}
-ACCES = re.compile(r"HIBOU-ACCES (\d+) (\S+) (\S+) (\S+) (\S+) (\d{3}) ?(\S*)")
+ACCES = re.compile(r"HIBOU-ACCES (\d+) (\S+) (\S+) (\S+) (\S+) (\d{3}) ?(\S*)( refus)?")   # refus : identifiants présentés et refusés (API, git), jamais leur valeur
+# Mots de passe refusés par les applications qui en acceptent un sans passer par Forgejo : (conteneur, nom, ligne de son journal).
+REFUS = (("open-webui", "chat", re.compile(r'(\S+):\d+ - "POST /api/v1/auths/signin HTTP/[\d.]+" 4\d\d')),
+         ("grafana", "supervision", re.compile(r"remote_addr=(\S+) .*errorMessageID=password-auth\.failed")))
 
 
 def ouvrir(chemin):
@@ -7527,7 +7748,7 @@ def collecter():
             m = ACCES.search(ligne)
             if not m:
                 continue
-            t, adresse, qui, methode, chemin, statut, client = m.groups()
+            t, adresse, qui, methode, chemin, statut, client, refus = m.groups()
             t = int(t)
             if t < depuis or (t == depuis and m.group(0) in deja):
                 continue
@@ -7539,12 +7760,18 @@ def collecter():
             if chemin == "/login/oauth/authorize" and qui and statut in ("200", "302", "303") and (qui, client) not in acces_vus:
                 acces_vus.add((qui, client))
                 ev(t, "connexion", qui, "accès à " + apps.get(client, "une application"), "", adresse)
-            elif chemin in ("/user/login", "/user/sign_in") and methode == "POST" and statut == "200":
-                echecs[adresse] = echecs.get(adresse, 0) + 1
+            elif refus or (chemin in ("/user/login", "/user/sign_in", "/user/two_factor") and methode == "POST" and statut == "200"):
+                echecs["", adresse] = echecs.get(("", adresse), 0) + 1
             elif methode in ("POST", "PUT", "DELETE", "PATCH") and (chemin.startswith("/-/admin") or chemin.startswith("/api/v1/admin")) and qui:
                 ev(t, "administration", qui, f"{methode} {chemin}", "", adresse)
-        for adresse, n in sorted(echecs.items()):
-            ev(maintenant, "connexion", "-", f"{n} échec(s) de connexion", "", adresse)
+        debut = etat.get("refus", maintenant - 300)
+        for conteneur, nom, motif in REFUS:
+            r = subprocess.run(["docker", "logs", "--since", str(debut), "--until", str(maintenant), f"hibou-forge-{conteneur}-1"], capture_output=True, text=True)
+            for adresse in motif.findall(r.stdout + r.stderr):
+                echecs[nom, adresse] = echecs.get((nom, adresse), 0) + 1
+        etat["refus"] = maintenant
+        for (nom, adresse), n in sorted(echecs.items()):
+            ev(maintenant, "connexion", "-", f"{n} échec(s) de connexion", nom, adresse)
         etat["acces"], etat["acces_vus"] = depuis, derniers
         etat["echecs"] = sum(echecs.values())
     w = ouvrir(WEBUI)
@@ -7651,7 +7878,7 @@ U
   cat >> /srv/supervision/prometheus/regles.yml <<'R'
       - alert: EchecsDeConnexion
         expr: hibou_audit_echecs_connexion > 20
-        annotations: { resume: "{{ $value }} échecs de connexion à Forgejo en 5 minutes : mot de passe essayé en série ? Adresses : sudo hibou-audit --lire 1 sur forge (ou hibou audit 1 sur l’hôte)." }
+        annotations: { resume: "{{ $value }} échecs de connexion en 5 minutes (forge, chat, supervision) : mot de passe essayé en série, ou jeton retiré encore utilisé ? Adresses : sudo hibou-audit --lire 1 sur forge (ou hibou audit 1 sur l’hôte)." }
       - alert: AuditArrete
         expr: time() - hibou_audit_timestamp > 3600
         annotations: { resume: "Le journal d’audit n’est plus tenu depuis plus d’une heure (journalctl -u hibou-audit sur forge)." }
@@ -8194,6 +8421,7 @@ service_opencode_un() {  # nom courriel → service compose de son instance Open
     image: hibou/opencode:actuel
     profiles: [apps]
     restart: unless-stopped
+    $DURCI
     volumes:
       - /srv/workspace/$nom:/workspace
       - /srv/opencode/$nom:/home/node/.local   # sessions et état. Tout .local : monté plus bas, Docker crée .local au nom de root.
@@ -8269,6 +8497,12 @@ ENABLE_API_KEYS=true
 ENABLE_ARTIFACTS=false
 ENABLE_CANVAS=false
 ENABLE_TETHER=false
+# N671 : témoin de session en HTTPS seulement, une autre page web ne lit pas le chat, aucun paquet installé par un outil ajouté,
+# pas de bouton « Partager avec la communauté » (il enverrait la conversation à openwebui.com ; base existante : amorcer_open_webui).
+WEBUI_SESSION_COOKIE_SECURE=true
+CORS_ALLOW_ORIGIN=https://chat.$DOMAINE
+ENABLE_PIP_INSTALL_FRONTMATTER_REQUIREMENTS=false
+ENABLE_COMMUNITY_SHARING=false
 DEFAULT_MODELS=hibou
 DEFAULT_PROMPT_SUGGESTIONS=$(jq -c . <<'JSON'
 [{"title":["Résumer","un texte"],"content":"Résume le texte suivant en cinq phrases courtes :\n\n"},
@@ -8389,6 +8623,10 @@ comptes_forgejo() {
     IFS='|' read -r nom mail mdp eq k <<< "$u"
     if api GET "/users/$nom" >/dev/null 2>&1; then
       api PATCH "/admin/users/$nom" '{"prohibit_login":false}' >/dev/null
+    elif (( ${#mdp} < MDP_MIN )); then   # bundle préparé avant N678 : l’API refuserait ce mot de passe provisoire, la commande non
+      docker exec -u git hibou-forge-forgejo-1 forgejo --config /data/gitea/conf/app.ini admin user create \
+        --username "$nom" --email "$mail" --password "$mdp" --must-change-password=true >/dev/null
+      api PATCH "/admin/users/$nom" '{"visibility":"private"}' >/dev/null
     else
       api POST /admin/users "$(jq -nc --arg n "$nom" --arg m "$mail" --arg p "$mdp" '{username:$n,email:$m,password:$p,must_change_password:true,visibility:"private"}')" >/dev/null
     fi
@@ -8786,6 +9024,7 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 U
+  unite_durcir hibou-docs-acces PrivateDevices=yes ProtectClock=yes
   systemctl daemon-reload && systemctl enable hibou-docs-acces >/dev/null 2>&1 && systemctl restart hibou-docs-acces
 }
 
@@ -10144,7 +10383,9 @@ container:
   network: hibou-forge_default
   force_pull: false
   # 0.13.0 : bases de failles OSV du bundle, en lecture seule, pour osv-scanner hors ligne (job « Sécurité » de modele-projet).
-  options: -v /srv/hibou/osv:/osv:ro -v /srv/hibou/semgrep:/semgrep:ro -v /srv/hibou/trivy:/trivy:ro -v /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro -v /srv/hibou/paquets-ci:/etc/hibou/paquets:ro -v /srv/hibou/paquets-ci/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-ci/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-ci/cargo.toml:/.cargo/config.toml:ro
+  docker_host: "-"      # la socket de Docker n’est jamais donnée aux jobs
+  privileged: false
+  options: $(options_jobs) -v /srv/hibou/osv:/osv:ro -v /srv/hibou/semgrep:/semgrep:ro -v /srv/hibou/trivy:/trivy:ro -v /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro -v /srv/hibou/paquets-ci:/etc/hibou/paquets:ro -v /srv/hibou/paquets-ci/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-ci/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-ci/cargo.toml:/.cargo/config.toml:ro
   valid_volumes: ["/srv/hibou/osv", "/srv/hibou/semgrep", "/srv/hibou/trivy", "/srv/hibou/ca-bundle.crt", "/srv/hibou/paquets-ci", "/srv/hibou/paquets-ci/settings.xml", "/srv/hibou/paquets-ci/NuGet.Config", "/srv/hibou/paquets-ci/cargo.toml"]
 EOF
   )
@@ -11239,10 +11480,11 @@ if __name__ == "__main__":
         ThreadingHTTPServer(("0.0.0.0", 8091), Recherche).serve_forever()
 PYRECH
   # Conteneur à part (image de l'agent : git et Python), recréé si son programme ou ses réglages changent.
-  local empreinte; empreinte=$(cat /usr/local/lib/hibou/recherche.py "$env" | sha256sum | cut -c1-16)
+  local empreinte; empreinte=$({ cat /usr/local/lib/hibou/recherche.py "$env"; echo durci; } | sha256sum | cut -c1-16)
   if [[ "$(docker inspect -f '{{index .Config.Labels "hibou.empreinte"}}' hibou-recherche 2>/dev/null)" != "$empreinte" ]]; then
     docker rm -f hibou-recherche >/dev/null 2>&1 || true
     docker run -d --name hibou-recherche --restart unless-stopped --network hibou-forge_default --label "hibou.empreinte=$empreinte" \
+      --security-opt no-new-privileges:true --cap-drop ALL --pids-limit 4096 --read-only --tmpfs /tmp \
       --entrypoint python3 -u 1000:1000 --env-file "$env" \
       -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
       -v /srv/forgejo/data/git/repositories:/depots:ro -v /usr/local/lib/hibou/recherche.py:/app/recherche.py:ro \
@@ -11776,7 +12018,9 @@ runner: { file: /data/.runner, capacity: 1 }
 container:
   network: hibou-forge_default
   force_pull: false
-  options: -v /srv/docs-site:/publication
+  docker_host: "-"
+  privileged: false
+  options: $(options_jobs) -v /srv/docs-site:/publication
   valid_volumes: ["/srv/docs-site"]
 EOF
     runner_volumes
@@ -11979,6 +12223,10 @@ amorcer_open_webui() {  # bundle jeton_redac
   jeton=$(curl -fsS "$u/auths/signup" -H 'Content-Type: application/json' -d "$ident" 2>/dev/null | jq -r .token) \
     || jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' -d "$ident" | jq -r .token) || return 1
   local h=(-H "Authorization: Bearer $jeton" -H 'Content-Type: application/json')
+  # Réglage gardé en base par Open WebUI : la variable d’environnement ne compte que pour une base neuve (N671).
+  local conf; conf=$(curl -fsS "${h[@]}" "$u/auths/admin/config" 2>/dev/null | jq -ce '.ENABLE_COMMUNITY_SHARING = false') \
+    && curl -fsS -o /dev/null "${h[@]}" "$u/auths/admin/config" --data-binary @<(printf '%s' "$conf") 2>/dev/null \
+    || note "Open WebUI : le partage vers la communauté n’a pas pu être coupé (Réglages d’administration, Général)."
   recherche_installer   # 0.13.0 : service de recherche (sa clé va dans l'outil ci-dessous)
   # Open WebUI 0.13 : sans autorisation, une ressource n’est visible que de l’administrateur (« Model not found » pour les autres).
   # Modèles de chat, outils et bases Hibou : lecture pour tous les comptes.
@@ -12759,14 +13007,20 @@ a.subprocess.run = lambda *x, **k: subprocess.CompletedProcess(x, 0, "", "")   #
 a.collecter()
 f.execute("UPDATE user SET is_admin = 1, last_login_unix = ? WHERE id = 1", (t,)); f.execute("INSERT INTO team_user VALUES (2,1,3)")
 f.execute("INSERT INTO action VALUES (1,1,7,1,1,'','12|Titre secret de la PR',?),(2,3,7,1,1,'','12|Titre secret de la PR',?)", (t, t)); f.commit()
-a.subprocess.run = lambda *x, **k: subprocess.CompletedProcess(x, 0, f"x HIBOU-ACCES {t} 192.0.2.7 - POST /user/login 200 \nx HIBOU-ACCES {t} 192.0.2.8 emma GET /login/oauth/authorize 303 abc\n", "")
+JOURNAUX = {"forgejo": f"x HIBOU-ACCES {t} 192.0.2.7 - POST /user/login 200 \nx HIBOU-ACCES {t} 192.0.2.8 emma GET /login/oauth/authorize 303 abc\n"
+                       f"x HIBOU-ACCES {t} 192.0.2.9 - GET /api/v1/user 401  refus\nx HIBOU-ACCES {t} 192.0.2.6 - GET /hibou/outil.git/info/refs 401 \n",
+            "open-webui": 'x - 192.0.2.5:0 - "POST /api/v1/auths/signin HTTP/1.1" 400\nx - 192.0.2.8:0 - "POST /api/v1/auths/signin HTTP/1.1" 200\n',
+            "grafana": "logger=context status=401 remote_addr=192.0.2.4 time_ms=3 errorMessageID=password-auth.failed error=x\n"}   # N678
+a.subprocess.run = lambda c, *x, **k: subprocess.CompletedProcess(c, 0, JOURNAUX.get(c[-1].removeprefix("hibou-forge-").removesuffix("-1"), ""), "")
 f.execute("INSERT INTO oauth2_application VALUES ('abc','Chat')"); f.commit()
 a.collecter()
 lignes = [json.loads(l) for fi in os.listdir(f"{d}/j") for l in open(f"{d}/j/{fi}")]
 actions = {(e["qui"], e["action"], e["objet"], e["adresse"]) for e in lignes}
 attendu = {("emma", "devient administrateur", "forgejo", ""), ("david", "ajouté à l'équipe", "hibou/doc", ""), ("emma", "connexion à Forgejo", "", ""),
-           ("emma", "pull request ouverte", "hibou/outil#12", ""), ("emma", "accès à Chat", "", "192.0.2.8"), ("-", "1 échec(s) de connexion", "", "192.0.2.7")}
+           ("emma", "pull request ouverte", "hibou/outil#12", ""), ("emma", "accès à Chat", "", "192.0.2.8"), ("-", "1 échec(s) de connexion", "", "192.0.2.7"),
+           ("-", "1 échec(s) de connexion", "", "192.0.2.9"), ("-", "1 échec(s) de connexion", "chat", "192.0.2.5"), ("-", "1 échec(s) de connexion", "supervision", "192.0.2.4")}
 assert attendu <= actions, actions - attendu
+assert "hibou_audit_echecs_connexion 4\n" in open(f"{d}/a.prom").read()   # ni la demande sans identifiants, ni la connexion réussie
 assert sum(e["action"] == "pull request ouverte" for e in lignes) == 1 and not any("secret" in json.dumps(e) for e in lignes), lignes
 PY
   rm -rf "$ta"
@@ -12922,6 +13176,22 @@ PY
       && (( $(grep -c '^    devices: \$(noeuds_gpu' "$0") == 3 )) || erreur "Cartes graphiques : fichiers mal déclarés aux conteneurs (N566)."
     sed -n '/^  \[\[ "\$role" != dev \]\] || garde_completion$/,/^  cartes_conteneurs "\$role"$/p' "$0" | grep -q cartes_conteneurs \
       || erreur "Serveur : un rechargement de systemd après le contrôle des cartes laisse le modèle sans carte (N186)."
+    # N683 : un réglage écrit à la main reste quand Hibou réécrit config.env.
+    ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; HIBOU_RENFORT=0; ecrire_config "$d"; grep -qx HIBOU_RENFORT=0 "$d/config.env" ) || erreur "config.env : HIBOU_RENFORT perdu (N683)."
+    # N670 : chaque service des compose a ses droits réduits (un service ajouté sans $DURCI est vu ici).
+    local sans; sans=$(awk '/^    image: / {if (i) print i; i = $2} /^    (\$DURCI$|security_opt:)/ {i = ""} END {if (i) print i}' "$0")
+    [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
+    # N671 : HTTPS retenu partout sauf sur l’accueil (le certificat s’y prend en HTTP).
+    ! sed -n '/^http:\/\/accueil/,/^}/p' "$0" | grep -q 'import https_seul' && (( $(grep -c '^	import https_seul$' "$0") == 7 )) \
+      || erreur "En-têtes : HTTPS retenu sur l’accueil, ou absent d’un autre site (N671)."
+    # N676 : un fichier de modèle altéré est vu, un fichier intact ou d’un autre palier non.
+    ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+      sed -n '/^  ecrire_script \/usr\/local\/bin\/hibou-integrite-modeles/,/^EOF$/p' "$0" | sed '1d;$d' > "$d/s"
+      mkdir -p "$d/m/a b" "$d/m/c"; echo un > "$d/m/a b/x.gguf"; echo deux > "$d/m/c/y.gguf"
+      (cd "$d/m" && sha256sum "a b/x.gguf" c/y.gguf) > "$d/r"; echo "$(printf '%064d' 0)  absent/z.gguf" >> "$d/r"
+      bash "$d/s" "$d/r" "$d/m" "$d/p" >/dev/null; grep -qx 'hibou_modeles_differents 0' "$d/p" || exit 1
+      echo trois > "$d/m/c/y.gguf"; bash "$d/s" "$d/r" "$d/m" "$d/p" >/dev/null; grep -qx 'hibou_modeles_differents 1' "$d/p" ) \
+      || erreur "Modèles : fichier altéré non vu, ou fichier intact signalé (N676)."
     essai_place_maj || erreur "Mise à jour : le contrôle de place libre dans la VM ne refuse pas un disque plein (N185)."
     grep -q 'docker image prune -f' <<< "$(declare -f controle_apres_maj)" && grep -q 'docker image prune -f' <<< "$(declare -f controle_place_maj)" || erreur "Mise à jour : les images remplacées ne sont plus supprimées après le contrôle final (N185)."
     essai_comptes_cible || erreur "Comptes : « retirer » ou « nouvelle-cle » vise une autre personne que celle demandée (N184, essai avec trois comptes fictifs)."
@@ -13931,6 +14201,11 @@ diagnostic() {  # [--panne] bundle
     if [[ "$etat" != running ]]; then diag attention "VM $role : $etat"; continue; fi
     if ! ssh_vm "$ip" true 2>/dev/null; then diag echec "VM $role : en marche mais injoignable en SSH"; continue; fi
     diag ok "VM $role en marche, joignable"
+    # N672, N673 : réglages durcis en place, cartes gardées prêtes.
+    if ssh_vm "$ip" "sudo sshd -T 2>/dev/null | grep -qx 'passwordauthentication no' && [ -f /etc/sysctl.d/60-hibou.conf ]"; then diag ok "VM $role : noyau et SSH durcis"
+    else diag attention "VM $role : noyau ou SSH sans les réglages durcis" "hibou mettre-a-jour $role"; fi
+    [[ "$role" == forge ]] || { ssh_vm "$ip" "systemctl is-active --quiet nvidia-persistenced" && diag ok "VM $role : cartes gardées prêtes (nvidia-persistenced)"; } \
+      || diag attention "VM $role : nvidia-persistenced arrêté" "sudo systemctl enable --now nvidia-persistenced"
     seuil_disque "VM $role" "$(ssh_vm "$ip" "df --output=pcent / | tail -1 | tr -dc 0-9")"
     local hs
     hs=$(ssh_vm "$ip" "sudo docker ps -a --filter name=^hibou- --format '{{.Names}} {{.State}}' | awk '\$2 != \"running\" {print \$1 \":\" \$2}' | tr '\n' ' '")
@@ -14295,7 +14570,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
       [[ "$eq" =~ ^(doc|dev|doc,dev|dev,doc)$ ]] || erreur "Équipes refusées : $eq." "doc, dev ou doc,dev"
       [[ -n "$rang" ]] || demander rang "Rang de priorité (1 = passe devant tout le monde, $(( ${#HIBOU_UTILISATEURS[@]} + 1 )) = dernier)" "$(( ${#HIBOU_UTILISATEURS[@]} + 1 ))" '^[0-9]+$'
       if [[ -t 0 ]]; then demander_mdp mdp "Mot de passe initial de $nom (à changer à la première connexion)"
-      else IFS= read -r mdp || true; [[ ${#mdp} -ge 8 ]] || erreur "Mot de passe initial absent ou trop court (8 caractères au moins), attendu sur l’entrée standard après la phrase."; fi
+      else IFS= read -r mdp || true; (( ${#mdp} >= MDP_MIN )) || erreur "Mot de passe initial absent ou trop court ($MDP_MIN caractères au moins), attendu sur l’entrée standard après la phrase."; fi
       (( rang >= 1 )) || rang=1; (( rang <= ${#HIBOU_UTILISATEURS[@]} + 1 )) || rang=$(( ${#HIBOU_UTILISATEURS[@]} + 1 ))
       HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]:0:rang-1}" "$nom|${mail,,}|$mdp|$eq|$(cle)" "${HIBOU_UTILISATEURS[@]:rang-1}")
       local r=(); for i in "${HIBOU_RETIRES[@]}"; do [[ "$i" == "$nom" ]] || r+=("$i"); done; HIBOU_RETIRES=("${r[@]}")
@@ -14313,7 +14588,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
         [[ "$(index_de "$nom")" == -1 && -z "${vus[$nom]:-}" ]] || erreur "Ligne $n : $nom existe déjà." "Retire la ligne du fichier."
         [[ "$mail" =~ ^[^@\ ]+@[^@\ ]+$ ]] || erreur "Ligne $n : adresse refusée : $mail."
         [[ "$eq" =~ ^(doc|dev|doc,dev|dev,doc)$ ]] || erreur "Ligne $n : équipes refusées : $eq." "doc, dev ou doc,dev (entre guillemets dans un tableur)"
-        [[ -z "$mdp" || ( ${#mdp} -ge 8 && "$mdp" != *'|'* ) ]] || erreur "Ligne $n : mot de passe de $nom trop court (8 caractères au moins) ou avec « | »."
+        [[ -z "$mdp" || ( ${#mdp} -ge MDP_MIN && "$mdp" != *'|'* ) ]] || erreur "Ligne $n : mot de passe de $nom trop court ($MDP_MIN caractères au moins) ou avec « | »."
         vus[$nom]=1; nouveaux+=("$nom|${mail,,}|$mdp|$eq")
       done < "$f"
       (( ${#nouveaux[@]} )) || erreur "Aucune personne dans $f."
@@ -14833,6 +15108,7 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 U
+  unite_durcir hibou-admin PrivateDevices=yes ProtectClock=yes
   systemctl daemon-reload && systemctl enable hibou-admin >/dev/null 2>&1 && systemctl restart hibou-admin
   fait "Page d’administration : https://accueil.$DOMAINE/admin/ (administrateurs ; actions exécutées par l’hôte après « hibou admin-web activer »)."
 }

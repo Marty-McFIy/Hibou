@@ -3298,3 +3298,97 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Constat : le diagnostic ne regardait pas ComfyUI ; une image de contrôle ratée ne donnait aucune cause.
 - Diff : service et carte du conteneur contrôlés ; `image_controle` affiche l’erreur de ComfyUI.
 - Test : syntaxe seulement ; pas de carte ici, à prouver au banc si le service y est installé.
+
+## Bonnes pratiques des éditeurs et des agences (N670 à N679)
+
+Relevé du 25/12/2026 : `docs/bonnes-pratiques.md`. « Vraies images » : mêmes versions que le bundle, lancées dans un conteneur d’essai avec le compose et le
+Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou un poste Windows reste à prouver au banc (`HANDOFF.md`).
+
+### N670 — Droits des conteneurs
+
+- Constat : les conteneurs gardaient les droits d’origine de Docker, plus larges que ce qu’ils utilisent.
+- Diff : `$DURCI` dans chaque service (pas de privilège repris, capacités retirées, 4096 processus au plus) ; `cap_add` pour Forgejo et Caddy ; racine en
+  lecture seule quand l’outil le permet. Uptime Kuma garde ses capacités : son démarrage change de compte. Modèles rendus lisibles à tous dans la VM.
+- Test : vraies images de forge démarrées ainsi ; dépôt poussé par SSH, `forgejo dump`, connexion unique au navigateur, alerte reçue dans ntfy, job de CI
+  complet. llama-swap répond sur le processeur avec un petit modèle. L’autotest refuse un service sans droits réduits (vérifié en en retirant un).
+  Non essayé : cartes, ComfyUI, exportateur NVIDIA, rendu des schémas, agent OpenCode, recherche.
+
+### N671 — Réglages conseillés par les éditeurs
+
+- Constat : plusieurs réglages conseillés pour la production n’étaient pas posés.
+- Diff : Forgejo (12 caractères, jeton refusé dans une adresse, cache `twoqueue`), Open WebUI (témoin en HTTPS, une seule origine, pas d’installation de
+  paquets, pas de partage vers l’éditeur, y compris sur une base existante), Grafana (témoins, politique de contenu, Gravatar), oauth2-proxy (`__Secure-`),
+  ntfy (derrière un relais), Caddy (en-têtes, HTTPS retenu 30 jours sauf sur l’accueil, où le certificat se prend en HTTP), Prometheus (se surveille),
+  jobs de CI (la moitié de la mémoire de forge au plus), partage SMB chiffré et signé.
+- Test, vraies images : connexion unique vers supervision, alertes, état, chat et code ; chat affiché dans le portail ; autre origine refusée ; Grafana sans
+  erreur de politique, avec la charte ; job réussi avec ses limites relues de l’intérieur ; SMB3 chiffré accepté, SMB2 refusé ; partage vers la communauté
+  coupé sans toucher aux autres réglages. L’autotest contrôle les sept sites en HTTPS retenu et l’accueil sans.
+
+### N672 — Noyau et SSH des VM
+
+- Constat : réglages d’origine d’Ubuntu, au-dessous des conseils de l’ANSSI pour un serveur.
+- Diff : `/etc/sysctl.d/60-hibou.conf` et `/etc/ssh/sshd_config.d/10-hibou.conf`. Ni le routage ni `rp_filter` ne changent (Docker). Sans clé posée, le mot
+  de passe reste ; un fichier refusé par `sshd -t` est retiré. `diagnostic` contrôle les deux.
+- Test : valeurs relues par `sshd -T` pour l’administrateur, root et le compte du tunnel des postes, qui garde sa redirection ; valeurs du noyau relues.
+
+### N673 — Cartes gardées prêtes
+
+- Constat : sans `nvidia-persistenced`, le pilote peut se décharger quand plus aucun programme n’utilise la carte.
+- Diff : service activé, contrôlé par `diagnostic`. Aucune limite de puissance ni de fréquence.
+- Test : à faire au banc.
+
+### N674 — Services de l’hôte et de forge
+
+- Constat : services lancés avec tous les droits de root.
+- Diff : `unite_durcir` écrit un complément systemd pour la page d’administration, l’accès à la documentation et les mesures des disques ; les mesures des
+  hôtes ne sont servies qu’à forge et à l’hôte lui-même.
+- Test : `systemd-analyze security` passe de 9,4 à 6,3 pour les deux premiers, de 9,4 à 7,2 pour le troisième (plus bas est mieux). En marche : au banc.
+
+### N675 — Options des VM Proxmox
+
+- Constat : sans périphérique de mémoire, Proxmox affiche une mémoire toujours pleine ; aucun ordre de démarrage entre forge et les modèles.
+- Diff : périphérique laissé (même quantité donnée à la VM, puisque minimum et maximum sont égaux) ; forge en 1, doc et dev en 2. Pris en compte au prochain arrêt
+  puis démarrage.
+- Test : à faire au banc.
+
+### N676 — Fichiers des modèles comparés au bundle
+
+- Constat : l’empreinte d’un modèle n’était contrôlée qu’à la copie ; une altération sur le disque ne se voit pas dans les réponses.
+- Diff : `hibou-integrite-modeles`, premier dimanche du mois à 5 h, priorité basse, lecture directe (le cache des modèles reste) ; alerte `ModeleModifie`.
+- Test (autotest) : fichier intact, fichier altéré, modèle d’un autre palier. Durée sur de vrais modèles : au banc.
+
+### N677 — Télémétrie de l’éditeur
+
+- Constat : VSCodium et Continue gardaient leur réglage d’origine ; hors Internet rien ne part, mais un portable peut changer de réseau.
+- Diff : `telemetry.telemetryLevel` et `continue.telemetryEnabled` coupés dans les réglages posés sur un poste neuf. Un poste déjà réglé n’est pas modifié.
+- Test : Continue 2.1.0 lit encore ce réglage (code de l’extension) ; fichier généré identique à celui du dépôt.
+
+### N678 — Nouveaux mots de passe à 14 caractères
+
+- Constat : 12 caractères demandés par l’installateur, mais 8 par l’import en masse, la page d’administration et `hibou comptes ajouter` sans terminal. Avec
+  la longueur posée dans Forgejo par N671, un mot de passe de 8 à 11 caractères y aurait été accepté, puis refusé par Forgejo à la mise à jour suivante.
+- Diff : une seule valeur, `MDP_MIN=14`, partout. Un bundle préparé avant garde ses mots de passe provisoires : une personne est alors créée par la commande
+  de Forgejo, qui ne contrôle pas la longueur, et change son mot de passe à la première connexion comme les autres.
+- Test, Forgejo 17.0.5 : personne avec 12 caractères (ancien bundle) et avec 14 créées ; les quatre comptes de service créés ; 13 caractères refusés par l’API ;
+  personne d’un annuaire LDAP connectée avec 8 caractères (l’annuaire garde sa règle) ; mot de passe d’un compte existant toujours accepté.
+
+### N679 — Échecs de connexion : tous comptés
+
+- But : une seule alerte, `EchecsDeConnexion`, pour toutes les applications qui acceptent un mot de passe.
+- Diff : `hibou-audit` compte le formulaire et le code à usage unique, l’API et git de la forge (une marque dans le journal d’accès, jamais l’identifiant présenté), le compte
+  par mot de passe du chat et celui de la supervision. Même seuil, même alerte, aucun blocage.
+- Test, vraies images derrière Caddy : six échecs provoqués, six comptés ; connexions réussies et demandes sans identifiants ignorées ; deuxième relevé à zéro.
+  L’autotest rejoue ces lignes. Code à usage unique : non essayé. Un jeton retiré qu’un outil continue d’envoyer compte aussi : le texte de l’alerte le dit.
+
+### N682 — Pare-feu des VM : une règle modifiée est appliquée dès la mise à jour
+
+- Diff : `pare_feu` relance `hibou-pare-feu` après avoir écrit les règles. Le fichier est chargé en une seule transaction nft et le service n’a pas d’arrêt : les anciennes
+  règles restent jusqu’à l’arrivée des nouvelles.
+- Test, VM Ubuntu 26.04 émulée, 60 relances de suite : une même connexion garde ses 4 174 échanges ; 14 799 tentatives d’une adresse refusée, aucune passée ; règles présentes à
+  chaque lecture. Témoin, règles retirées puis remises : 38 tentatives passent, l’essai voit donc bien un trou. Fichier faux : l’erreur s’affiche, les règles en place restent.
+
+### N683 — `HIBOU_RENFORT=0` gardé dans `config.env`
+
+- Constat : ce réglage, écrit à la main comme le dit le manuel, disparaissait quand Hibou réécrivait le fichier : le renfort revenait à la mise à jour suivante.
+- Diff : ajouté à la liste de `ecrire_config`.
+- Test (autotest) : le réglage est encore là après réécriture ; sans la correction, l’autotest échoue.

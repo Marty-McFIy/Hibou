@@ -1,4 +1,6 @@
 {
+  "telemetry.telemetryLevel": "off",
+  "continue.telemetryEnabled": false,
   "update.mode": "none",
   "extensions.autoCheckUpdates": false,
   "extensions.autoUpdate": false,

@@ -15,7 +15,7 @@ RETARD_MAX = 900                # partie plus de 15 min après l'heure dite (hô
 
 ACTIONS = {
     # nom: (libellé, {paramètre: expression}, paramètres facultatifs)
-    "comptes-ajouter": ("Ajouter une personne", {"id": ID, "courriel": r"[^@\s|;]+@[^@\s|;]+", "equipes": EQUIPES, "mdp": r"[^|\n]{8,128}"}, {"rang": r"[0-9]{1,4}"}),
+    "comptes-ajouter": ("Ajouter une personne", {"id": ID, "courriel": r"[^@\s|;]+@[^@\s|;]+", "equipes": EQUIPES, "mdp": r"[^|\n]{14,128}"}, {"rang": r"[0-9]{1,4}"}),
     "comptes-importer": ("Ajouter plusieurs personnes (CSV)", {"csv": r"[^\x00]{1,200000}"}, {}),
     "comptes-equipes": ("Changer les équipes", {"id": ID, "equipes": EQUIPES}, {}),
     "comptes-priorite": ("Changer la priorité", {"id": ID, "rang": r"[0-9]{1,4}"}, {}),
@@ -123,8 +123,8 @@ def commande(action, params, qui=""):
 assert verifier("diagnostic", {}) is None and verifier("rm", {}) and verifier("diagnostic", {"x": "1"})
 assert verifier("comptes-retirer", {"id": "bob; rm -rf /"}) and verifier("comptes-retirer", {"id": "bob"}) is None
 assert verifier("mettre-a-jour", {"role": "forge"}) is None and verifier("mettre-a-jour", {"role": "forge doc"})
-assert commande("comptes-ajouter", {"id": "eve", "courriel": "eve@x.fr", "equipes": "doc", "mdp": "motdepasse"}) == \
-    (["comptes", "ajouter", "eve", "eve@x.fr", "doc"], ["motdepasse"])
+assert commande("comptes-ajouter", {"id": "eve", "courriel": "eve@x.fr", "equipes": "doc", "mdp": "motdepasse-long"}) == \
+    (["comptes", "ajouter", "eve", "eve@x.fr", "doc"], ["motdepasse-long"])
 assert commande("bench", {"confirmer": "oui"}) == (["bench", "--oui"], []) and commande("bench", {}) == (["bench"], [])
 assert verifier("bench", {"confirmer": "non"}) and verifier("bench", {}) is None
 assert commande("nuit-appliquer", {"id": "20261215-1"}, "alice") == (["nuit", "appliquer", "20261215-1", "alice"], [])

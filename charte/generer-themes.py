@@ -550,6 +550,7 @@ with zipfile.ZipFile(tampon, "w") as z:   # sans compression et à date fixe : l
             z.writestr(zipfile.ZipInfo(f"extension/icones/{n}{s}.svg"), icone_fichier(n, th))
 ecrire("vscodium/theme-hibou.vsix", tampon.getvalue())
 ecrire("vscodium/reglages.json", json.dumps({
+    "telemetry.telemetryLevel": "off", "continue.telemetryEnabled": False,
     "update.mode": "none", "extensions.autoCheckUpdates": False, "extensions.autoUpdate": False,
     "window.autoDetectColorScheme": True, "workbench.preferredDarkColorTheme": "Hibou Nuit", "workbench.preferredLightColorTheme": "Hibou Brume", "workbench.iconTheme": "hibou",
     "editor.fontFamily": "'JetBrains Mono', monospace"}, indent=2, ensure_ascii=False) + "\n")

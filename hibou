@@ -4566,10 +4566,12 @@ controle_place_maj() {  # rôle bundle adresse
     [[ -f "$b/images/$nom.tar.zst" ]] && octets=$((octets + $(stat -c %s "$b/images/$nom.tar.zst")))
   done
   besoin=$(( (octets * 3 + 1073741823) / 1073741824 + 2 ))
+  # Images sans étiquette ni conteneur supprimées d’abord : elles ne servent plus et ne doivent pas faire refuser.
+  ssh_vm "$ip" "sudo docker image prune -f >/dev/null 2>&1" || true
   libre=$(ssh_vm "$ip" "df --output=avail -BG / | tail -1 | tr -dc 0-9") || libre=""
   [[ -n "$libre" ]] || { note "Place libre de la VM $role illisible : contrôle sauté."; return 0; }
-  (( libre >= besoin )) || erreur "La VM $role n’a que $libre Go libres ; la mise à jour en demande environ $besoin." \
-    "Libère de la place dans la VM (sudo docker image prune -f, puis df -h /), puis relance. Rien n’a été changé."
+  (( libre >= besoin )) || erreur "La VM $role a $libre Go libres ; la mise à jour en demande environ $besoin. Rien n’a été changé." \
+    "Agrandis son disque : qm resize <numéro de la VM> scsi0 +$((besoin - libre + 5))G sur l’hôte, puis dans la VM agrandis la partition et le système de fichiers (sudo growpart /dev/sda 1 && sudo resize2fs /dev/sda1), et relance."
   fait "Place libre dans la VM $role : $libre Go (il en faut environ $besoin)."
 }
 
@@ -12730,7 +12732,7 @@ PY
     grep -q '/srv/hibou/retires.txt' "$0" && grep -q 'RETIRES = ' "$ICI_HIBOU/amorces/admin/page.py" || erreur "Administration : une personne retirée reste affichée avec son équipe."
     declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' || erreur "Comptes : après un retrait ou une nouvelle clé, la suite vise la dernière personne listée (N184)."
     essai_place_maj || erreur "Mise à jour : le contrôle de place libre dans la VM ne refuse pas un disque plein (N185)."
-    grep -q 'docker image prune -f' <<< "$(declare -f controle_apres_maj)" || erreur "Mise à jour : les images remplacées ne sont plus supprimées après le contrôle final (N185)."
+    grep -q 'docker image prune -f' <<< "$(declare -f controle_apres_maj)" && grep -q 'docker image prune -f' <<< "$(declare -f controle_place_maj)" || erreur "Mise à jour : les images remplacées ne sont plus supprimées après le contrôle final (N185)."
     essai_comptes_cible || erreur "Comptes : « retirer » ou « nouvelle-cle » vise une autre personne que celle demandée (N184, essai avec trois comptes fictifs)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     # Personne retirée : sessions coupées en 10 minutes au plus, partout.

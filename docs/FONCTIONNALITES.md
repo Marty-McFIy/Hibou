@@ -132,7 +132,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Agent qui demande et se corrige | Ticket flou : questions posées dans le ticket (`hibou-questions`), reprise avec les réponses ; CI rouge : correction sur la même branche avant la relecture ; PR approuvée : fusionnée seule (0.16.0, 0.18.0) | Validé |
 | Modèles de projet | `modele-python`, `modele-node`, `modele-go`, `modele-java`, `modele-java-gradle`, `modele-dotnet`, `modele-rust` : squelette, test qui passe et CI hors ligne (0.18.0 à 0.22.0) | Validé |
 | Mode « auto » | Touche Tab : plus de questions, refus de sécurité gardés (0.25.0) | Validé |
-| Poste de travail | Dépôt `poste-opencode` ou une commande (Windows, Linux) : OpenCode, et à part VSCodium en français avec Continue (chat et complétion) ; clé et certificat vérifiés, sans Internet (0.16.0 à 0.24.0) | Validé (Linux, et OpenCode sous Windows) |
+| Poste de travail | Dépôt `poste-opencode` ou une commande (Windows, Linux) : OpenCode, et à part VSCodium avec Continue (chat et complétion) ; clé et certificat vérifiés, sans Internet (0.16.0 à 0.24.0) | Validé (Linux, et OpenCode sous Windows) |
 | `/remote` | Piloter depuis le navigateur la session ouverte sur le poste, en direct, connexion sortante seule ; `/remote copier` reprend la conversation sur le serveur quand le poste est éteint (0.18.0, 0.25.0) | Validé |
 | Compaction automatique | OpenCode résume la session quand elle approche de la limite du modèle | Validé |
 

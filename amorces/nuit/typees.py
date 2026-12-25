@@ -63,10 +63,12 @@ def valider_declaration(nom, d):
             re.compile(rx)
         except re.error:
             return f"expression invalide pour {k}"
-        if re.fullmatch(rx, "a\nb") or re.fullmatch(rx, "a;b") or re.fullmatch(rx, "a|b"):
+        if any(re.fullmatch(rx, x) for x in ("a\nb", "a;b", "a|b", "1\n2", "1;2", "1|2", "\n", ";", "|", "a\rb", "1\r2")):
             return f"le paramètre {k} accepte des caractères dangereux"
     autorises = set(d["parametres"]) | {"ancienne_description", "ancien_vlan"}
     for l in d["lignes"] + d["retour"] + d["attendu"]:
+        if not isinstance(l, str) or re.search(r"[\x00-\x1f\x7f]", l):
+            return "ligne refusée : caractère de contrôle ou saut de ligne"
         if INTERDITS.search(l):
             return f"ligne refusée : {l.strip()}"
         for c in CHAMP.findall(l):
@@ -92,7 +94,7 @@ def verifier(cat, action, params):
     if not isinstance(params, dict) or set(params) != set(attendus):
         return f"paramètres attendus : {', '.join(sorted(attendus)) or 'aucun'}"
     for k, rx in attendus.items():
-        if not isinstance(params[k], str) or not re.fullmatch(rx, params[k]):
+        if not isinstance(params[k], str) or re.search(r"[\x00-\x1f\x7f;|]", params[k]) or not re.fullmatch(rx, params[k]):
             return f"paramètre refusé : {k}"
     return None
 
@@ -179,6 +181,11 @@ vlan 20
  name bureaux
 """
 assert verifier(BASE, "vlan-ajouter", {"vlan": "30", "nom": "voip"}) is None
+_D = {"libelle": "x", "famille": "ios", "risque": "faible", "parametres": {"n": r"[0-9\n]+"}, "lignes": ["x {n}"], "retour": ["y"], "attendu": []}
+assert valider_declaration("essai-x", _D), "expression qui accepte un saut de ligne"
+assert valider_declaration("essai-x", dict(_D, parametres={"n": "[0-9]+"}, lignes=["x {n}\nreload"])), "saut de ligne dans une ligne"
+assert valider_declaration("essai-x", dict(_D, parametres={"n": "[0-9]+"})) is None
+assert verifier({"a": dict(_D, parametres={"n": "(?s).+"})}, "a", {"n": "1;2"}) and verifier({"a": dict(_D, parametres={"n": "(?s).+"})}, "a", {"n": "1\n2"})
 assert verifier(BASE, "vlan-ajouter", {"vlan": "1", "nom": "x"}) and verifier(BASE, "vlan-ajouter", {"vlan": "30", "nom": "a;b"})
 assert verifier(BASE, "port-description", {"interface": "Gi1/0/5", "texte": "x\nreload"}) and verifier(BASE, "rm", {})
 _V = "interface Gi1/0/7\n!\nvlan 30\n name x\n"

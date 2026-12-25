@@ -638,6 +638,9 @@ Tape `/` dans le champ de saisie pour les commandes rapides : `/procedure`, `/fi
 `/decision`, `/compte-rendu`, `/schema`, `/resume`, `/corriger`, `/traduire`. Chacune ouvre un petit formulaire (sujet, public,
 faits connus).
 
+Les procédures de l’équipe s’y trouvent aussi : tape `/` puis quelques lettres de leur titre et choisis dans la liste. Hibou
+reçoit la page entière et en suit les étapes ([Procédures réutilisables](#procédures-réutilisables)).
+
 Sous chaque réponse, des boutons font du texte un fichier attaché à la réponse :
 
 | Bouton | Ce que tu obtiens |
@@ -845,6 +848,22 @@ autres, la recherche du site ne leur propose pas la page, elle n’est pas copi�
 s’en sert que pour les membres (une base de connaissances par équipe, « Hibou · Documentation · rh »).
 
 ![Page réservée à l’équipe rh, vue par un de ses membres](../captures/0.23.0/docs-page-reservee.png)
+
+### Procédures réutilisables
+
+Une procédure relue peut se lancer d’un mot. Ajoute `reutilisable: oui` à l’en-tête d’une page au gabarit « procédure » de
+`hibou-docs`, et si tu veux `description:` (une phrase, affichée dans la liste), puis fais-la relire comme d’habitude. Après la fusion :
+
+- **dans le chat**, `/` puis quelques lettres du titre : choisis-la dans la liste, ajoute ta demande (« fais-le pour srv-1 ») et envoie.
+  Le nom écrit en entier sans le choisir ne joint rien ;
+- **dans Hibou · Code**, `/procedure-<nom de la page>`. L’agent peut aussi la choisir seul quand elle correspond à ta demande. La
+  page web la connaît en 5 minutes environ, après la réponse en cours ; un poste, au lancement suivant de `hibou-code`.
+
+Hibou suit les étapes dans l’ordre et demande ton accord avant de supprimer, d’arrêter ou de remplacer quelque chose. Dans le chat, il
+te guide et n’exécute rien. Une page réservée à une équipe n’est proposée qu’à ses membres, dans le chat seulement. Retirer la ligne
+de l’en-tête, ou la page, retire la procédure.
+
+L’agent ne se voit proposer que ces procédures. Relis un dépôt inconnu avant d’y lancer l’agent.
 
 ### Gabarits
 

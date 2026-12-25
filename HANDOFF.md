@@ -360,7 +360,7 @@ python3 .github/scripts/liens.py                         # liens et images de la
 - **Fiabilité et exploitation**, après la 0.26.0 publiée : voir plus haut. Elle reprend les idées de la 0.33.0 et de la 0.34.0.
 - **1.0.0** : alertes par courriel (#35), analyse des images à la préparation (#36), premier passage guidé (#37), notifications
   personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40).
-- **À étudier** : Skills (#78). **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).
+- **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).
   **Écarté** : Projets (doublon des dossiers d’Open WebUI), compte rendu de réunion.
 
 ## Principes produit

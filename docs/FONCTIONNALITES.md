@@ -100,6 +100,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Charte de l’entreprise | Couleurs, polices et logo appliqués aux exports : charte par défaut d’office, charte jointe au chat lue, bouton « Garder la charte » (dépôt `hibou-chartes`) (0.16.0, 0.22.0) | Validé (charte d’essai en PDF et en Word) |
 | Schémas dans les exports | Schémas Mermaid rendus en images dans Word, PDF et PowerPoint (0.16.0) | Validé |
 | Commandes rapides | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu`, `/schema`, `/resume`, `/corriger`, `/traduire` | Validé |
+| Procédures réutilisables | `/` puis le titre : la procédure relue de `hibou-docs` (`reutilisable: oui`) est jointe entière à la question ; pages réservées pour leur équipe seulement (0.32.0) | À valider (essayé avec un modèle simulé) |
 | Recherche relancée | Réponse qui annonce une recherche sans la lancer : demande renvoyée d’office avec l’outil exigé | À valider (essayé avec un modèle simulé) |
 | Documentation interne | Hibou répond à partir de la documentation fusionnée (base « Hibou · Documentation »), avec ses sources | Validé |
 | Compression du contexte | Une conversation trop longue est résumée automatiquement au lieu d’échouer ; les derniers messages restent intacts. Bouton « Compression du contexte » dans le menu « + » (actif par défaut) et réglage personnel « Ne jamais compresser » | Validé |
@@ -128,6 +129,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | --- | --- | --- |
 | Une instance par développeur | Son espace `/workspace`, ses conversations (conservées aux mises à jour), sa clé de priorité ; commits à son nom | Validé |
 | Hors ligne | pip et npm passent par le miroir de Forgejo, pytest fourni, consignes adaptées | Validé |
+| Procédures de l’équipe | `/procedure-…` dans la page web et sur les postes, reprises de `hibou-docs` (0.32.0) | À valider (essayé avec un modèle simulé) |
 | Nouveau projet en une commande | `forgejo-nouveau-depot` crée le dépôt, protège `main`, le clone, pose un `.gitignore` | Validé |
 | Pull request en une commande | `forgejo-pr` pousse la branche `agent/<sujet>` et ouvre la PR, « Demandé par @<personne> » | Validé |
 | Tickets | `forgejo-tickets` liste les tickets ouverts du projet ; « Closes #n » dans la PR les ferme à la fusion | Validé |

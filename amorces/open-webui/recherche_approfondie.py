@@ -1,7 +1,7 @@
 """
 title: Recherche approfondie
 author: Hibou
-version: 0.27.0
+version: 0.2.0
 description: Bouton sous la question : recherche en plusieurs étapes dans la documentation, le dépôt materiel et la forge (code et tickets), puis rapport sourcé, exportable avec les boutons d'export.
 """
 # #75. Étapes : 1) le modèle découpe la question en 2 à 4 sous-questions ; 2) chacune est cherchée dans les bases de

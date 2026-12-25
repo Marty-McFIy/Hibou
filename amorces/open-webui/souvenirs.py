@@ -1,7 +1,7 @@
 """
 title: Souvenirs utiles
 author: Hibou
-version: 0.27.0
+version: 0.2.0
 description: Joint à la question les seuls souvenirs de la personne qui la concernent (recherche par sens, 500 jetons au plus, rien si rien n'est pertinent). « Souviens-toi que … » ajoute un souvenir ; « oublie que … » le retire. Interrupteur et liste : Réglages, Personnalisation, Mémoire.
 """
 # #74. Open WebUI garde les souvenirs par personne (page Personnalisation → Mémoire pour les voir et les effacer) ; son injection

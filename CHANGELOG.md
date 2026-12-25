@@ -15,6 +15,9 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   souvenirs qui la concernent. Rien n’est retenu sans que tu le demandes ; liste et interrupteur dans Réglages, Personnalisation, Mémoire (N202).
 - **Recherche approfondie** (#75) : un bouton sous la réponse cherche en plusieurs étapes dans la documentation, le matériel et la forge, puis
   rédige un rapport avec ses sources ; il dit ce qui n’a pas répondu (N203).
+- **Procédures réutilisables** (#78) : une page de `hibou-docs` au gabarit « procédure », avec `reutilisable: oui` dans l’en-tête, se lance par
+  `/procedure-…`, dans le chat et dans Hibou · Code (page web et postes). La page entière est jointe à la question, sans outil de
+  plus pour le modèle du chat. Pages réservées : dans le chat, pour leur équipe seulement ; jamais dans Hibou · Code (N350, N351).
 
 ## Fiabilité et exploitation — à paraître (numéro donné à la publication)
 

@@ -2870,6 +2870,19 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Limite : un lien cliqué dans la page peut encore ouvrir son adresse dans le cadre ; aucune règle de contenu ne l’empêche.
 - Preuve : les deux demandes sont bloquées par la règle (« csp ») dans les deux versions ; la page d’essai ne lit pas le document parent ; le script d’un SVG ne s’exécute pas.
 
+## Procédures réutilisables (#78)
+
+### N350 — Hibou · Code : seules les procédures de l’équipe sont proposées à l’agent
+
+- Diff : `permission.skill` dans `opencode.json`, serveur et postes.
+- Test : requête reçue par un faux modèle, agents par défaut et « auto » : la procédure de l’équipe y est, un autre skill n’y est pas.
+
+### N351 — Gabarit de rédaction joint à une procédure lancée
+
+- Constat : « `/procedure-x` fais-le sur srv-1 » contient un verbe de rédaction et le mot « procedure » : le filtre `gabarit_auto` joignait le gabarit à remplir.
+- Diff : `premiere_phrase` retire d’abord les procédures choisies par `/`.
+- Test : assertion dans le filtre, lue par `hibou autotest`.
+
 ## Charte 3 (0.25.0)
 
 ### N147 — `charte/generer-themes.py` ne tournait que sur la machine d’origine

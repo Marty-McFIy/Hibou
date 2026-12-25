@@ -3176,3 +3176,29 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   `INVALIDATE_REFRESH_TOKENS: "false"` dans Forgejo (une page envoie plusieurs requêtes à la fois avec le même témoin).
 - Test (vraies images Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, durées ramenées à 30 s) : 401 avant ; après, 200 au-delà de la durée du jeton, 20 requêtes
   simultanées en 200, un seul renouvellement ensuite ; en-tête de groupe imité sans session : refusé. Au banc : laisser l’accueil ouvert plus d’une heure.
+
+### N650 — Compte administrateur de Hibou sans espace OpenCode, et pas seul à tout pouvoir (lot 3)
+
+- Symptôme : le compte administrateur reçoit « Pas d’espace OpenCode » ; un membre du groupe administrateurs de l’annuaire devenait administrateur de Forgejo.
+- Cause : les espaces OpenCode ne venaient que de la liste de `hibou comptes`, où ce compte n’est pas.
+- Diff (`hibou`) : `cle_admin` (clé tirée de celle du chat, renouvelée avec elle), ce compte ajouté à `utilisateurs_dev` et au rang 0 de `config_priorite` ;
+  jamais bloqué ni sorti d’une équipe ; identifiant et adresse refusés à une autre personne ; `diagnostic` signale un autre propriétaire ou administrateur du site.
+- Test : autotest (liste avec et sans ce compte). Au banc : son espace OpenCode et l’ouverture des conversations du chat.
+
+### N651 — Donner et retirer le rôle administrateur (lot 3)
+
+- Symptôme : rien pour donner le rôle à un compte créé dans Hibou ; l’ajouter à la main à `Owners` ouvrait tout, conversations comprises.
+- Diff : équipe Forgejo `administration` (lecture des dépôts), liste `HIBOU_ADMINISTRATEURS` dans `secrets.chiffre`, `hibou comptes administrateur`, action
+  signée `comptes-administrateur` réservée au compte administrateur de Hibou (page et hôte). La page et les alertes relisent le rôle dans Forgejo à chaque
+  demande (`role`, `/verifier`) : un retrait joue même session ouverte. Au retrait, `hibou-acces deconnecter` ferme
+  les sessions de Grafana, compte retrouvé par l’adresse de Forgejo.
+- Test (Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, Grafana 13.3.2, ntfy, navigateur, trois comptes) : page 200, 200 et 403 ; clé d’une autre personne 200, 403 et 403 ;
+  Grafana Admin, Editor et Viewer ; rôle demandé par un administrateur limité : refusé ; après retrait, session gardée : page 403, alertes 403, Grafana 401.
+  Refait sur la 0.25.0 publiée, avec une personne dont l’adresse diffère de l’identifiant.
+
+### N652 — Annuaire : le groupe des administrateurs donnait l’administration de Forgejo (lot 3)
+
+- Symptôme : un membre de `Hibou-Admins` administrait Forgejo, mais n’ouvrait pas la page d’administration (réservée à `Owners`).
+- Diff : plus de filtre administrateur dans la source LDAP ; anciens administrateurs venus de l’annuaire ramenés à un compte simple ; la minuterie aligne
+  l’équipe `administration` sur le groupe et garde les rôles donnés par commande. Groupe vide : rôle retiré à tous ; annuaire injoignable : rien ne change.
+- Test (Forgejo 17, réponses de l’annuaire imitées, 60 comptes) : ajout, sortie du groupe, rôle par commande gardé, panne, groupe vide, ancien administrateur en 2e page.

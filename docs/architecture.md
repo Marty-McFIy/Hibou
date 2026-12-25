@@ -97,10 +97,10 @@ forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau is
 
 | Service | Connexion | Droits |
 | --- | --- | --- |
-| Forgejo | Comptes créés par le script, mot de passe à changer à la première connexion | Équipes `dev`, `doc`, `relecture`, `Owners` |
-| Open WebUI | OIDC Forgejo, pas de formulaire local | Modèles, outils et bases Hibou ouverts à tous les comptes ; conversations et fichiers personnels |
+| Forgejo | Comptes créés par le script, mot de passe à changer à la première connexion | Équipes `dev`, `doc`, `relecture`, `administration` (rôle administrateur limité) ; `Owners` : compte administrateur de Hibou seul |
+| Open WebUI | OIDC Forgejo, pas de formulaire local | Modèles, outils et bases Hibou ouverts à tous les comptes ; conversations et fichiers personnels ; administrateur : `owners` seulement |
 | OpenCode | oauth2-proxy, groupes `dev` et `owners` | Chaque personne arrive sur sa propre instance ; sans instance : refus clair |
-| Grafana | OAuth Forgejo | Administrateur pour `owners`, lecture pour les autres |
+| Grafana | OAuth Forgejo | Administrateur pour `owners`, éditeur pour `administration`, lecture pour les autres |
 | Proxmox | Domaine OpenID `forgejo` | L’administrateur Hibou est Administrator |
 | API des modèles | Clé par utilisateur | Rang de priorité de l’utilisateur |
 

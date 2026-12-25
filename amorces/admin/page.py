@@ -1,12 +1,15 @@
 """Hibou : page d'administration (0.20.0, #62), service hibou-admin sur forge (docker0:8094, derrière Caddy).
 
-Caddy ne laisse passer que les administrateurs (groupe hibou:owners, connexion unique) et ajoute X-Auth-Request-User.
+Caddy ne laisse passer que les administrateurs (équipes Owners et administration, connexion unique) et ajoute X-Auth-Request-User.
+Le rôle est relu dans Forgejo à chaque demande : retiré, il ne sert plus, même session ouverte (N651). Le compte administrateur de
+Hibou (fichier « principal ») est le seul sans restriction : lui seul donne ou retire le rôle et voit les clés.
 Une demande valable (liste fermée d'actions.py) est signée avec la clé de la page (ssh-keygen -Y sign, espace « hibou-admin »)
 et déposée dans la file. L'hôte Proxmox vient la chercher (connexion sortante de l'hôte, jamais l'inverse), vérifie la
 signature avec la clé publique qu'il a retenue, revérifie la demande, l'exécute et rend son compte rendu, affiché ici.
-Ligne de commande (root, appelée par l'hôte en SSH) : page.py prendre | page.py rendre <id> <statut> (compte rendu sur stdin).
+Ligne de commande (root, appelée par l'hôte en SSH) : page.py prendre | page.py rendre <id> <statut> (compte rendu sur stdin)
+| page.py compte <nom> | page.py tout-puissants.
 """
-import hmac, html, http.server, json, os, re, subprocess, sys, time, urllib.parse, uuid
+import hmac, html, http.server, json, os, re, sqlite3, subprocess, sys, time, urllib.parse, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import actions  # noqa: E402
@@ -25,8 +28,8 @@ def amont_ok(valeur, fichier=None):
 
 
 def administrateur(groupes):
-    """Groupes transmis par oauth2-proxy (via Caddy) : hibou:owners exigé, en plus du filtrage de Caddy."""
-    return "hibou:owners" in {g.strip() for g in (groupes or "").split(",")}
+    """Groupes transmis par oauth2-proxy (via Caddy) : Owners ou administration exigé, en plus du filtrage de Caddy et de role()."""
+    return bool({"hibou:owners", "hibou:administration"} & {g.strip() for g in (groupes or "").split(",")})
 AUDIT = "/srv/hibou/audit/entree.jsonl"
 
 
@@ -37,6 +40,61 @@ def journal(qui, action, objet):
                                 "objet": objet[:120], "adresse": ""}, ensure_ascii=False) + "\n")
     except OSError:
         pass
+
+
+FORGEJO = os.environ.get("HIBOU_FORGEJO_DB", "/srv/forgejo/data/gitea/gitea.db")
+SERVICE = re.compile(r"(hibou|essai)-")
+
+
+def principal():
+    """Compte administrateur de Hibou (HIBOU_ADMIN_NOM), le seul sans restriction."""
+    try:
+        return open(os.path.join(D, "principal")).read().strip().lower()
+    except OSError:
+        return ""
+
+
+def comptes_forgejo():
+    """{nom: {courriel, actif, annuaire, site, equipes}} : personnes de Forgejo, état du moment. Base illisible : {} (personne)."""
+    try:
+        f = sqlite3.connect(f"file:{FORGEJO}?mode=ro", uri=True, timeout=10)
+        try:
+            out = {n: {"courriel": (e or "").lower(), "actif": bool(a) and not b, "annuaire": s != 0, "site": bool(ad), "equipes": set()}
+                   for n, e, a, b, s, ad in f.execute(
+                       "SELECT lower_name, email, is_active, prohibit_login, login_source, is_admin FROM user WHERE type = 0")}
+            for n, t in f.execute("SELECT u.lower_name, team.lower_name FROM team_user tu JOIN team ON team.id = tu.team_id "
+                                  "JOIN user org ON org.id = tu.org_id JOIN user u ON u.id = tu.uid WHERE org.lower_name = 'hibou'"):
+                if n in out:
+                    out[n]["equipes"].add(t)
+            return out
+        finally:
+            f.close()
+    except sqlite3.Error:
+        return {}
+
+
+def role(nom, comptes=None):
+    """→ "principal", "admin" ou None, d'après les équipes de Forgejo au moment de la demande."""
+    nom = (nom or "").lower()
+    if nom and nom == principal():
+        return "principal"
+    c = (comptes_forgejo() if comptes is None else comptes).get(nom)
+    return "admin" if c and c["actif"] and c["equipes"] & {"owners", "administration"} else None
+
+
+def etat_compte(nom):
+    """Pour l'hôte : « absent », « bloque », « annuaire » ou « local », suivi de « admin » si le compte a le rôle."""
+    cs = comptes_forgejo()
+    c = cs.get(nom.lower())
+    if not c:
+        return "absent"
+    return ("bloque" if not c["actif"] else "annuaire" if c["annuaire"] else "local") + (" admin" if role(nom, cs) else "")
+
+
+def tout_puissants():
+    """Autres comptes que le principal, propriétaires de l'organisation ou administrateurs de Forgejo."""
+    p = principal()
+    return sorted(n for n, c in comptes_forgejo().items() if n != p and c["actif"] and (c["site"] or "owners" in c["equipes"]))
 
 
 ACCES = os.environ.get("HIBOU_ACCES", "/root/hibou-acces.txt")
@@ -445,7 +503,15 @@ def par_machine(series, cle="machine"):
     return {m.get(cle): v for m, v in series or []}
 
 
-def donnees():
+def liste_personnes(cs, ks, act, p):
+    """Personnes de la page : celles qui ont une clé, puis les autres comptes actifs de Forgejo (N651). Fonction pure."""
+    out = [{"nom": n, "equipes": e, "fin": k[-4:], "activite": act.get(n), "role": "principal" if n == p else role(n, cs)}
+           for n, (e, k) in ks.items()]
+    return out + [{"nom": n, "equipes": ", ".join(sorted(c["equipes"] & {"doc", "dev"})) or "aucune", "fin": "", "activite": act.get(n),
+                   "role": role(n, cs)} for n, c in sorted(cs.items()) if n not in ks and c["actif"] and n != p and not SERVICE.match(n)]
+
+
+def donnees(moi="admin"):
     roles = ["forge"] + [r for r in roles_deployes() if r != "forge"]
     ips = {r: reglage(f"HIBOU_IP_{r.upper()}") for r in roles}
     up = prometheus('up{job="noeuds"}')
@@ -483,14 +549,14 @@ def donnees():
         controles = {e: int(max([v for m, v in ctl if m.get("etat") == e], default=0)) for e in ("ok", "attention", "echec")}
     lignes = list(lignes_audit())
     act = activites(lignes)
-    personnes = [{"nom": n, "equipes": e, "fin": k[-4:], "activite": act.get(n)} for n, (e, k) in cles().items()]
+    personnes = liste_personnes(comptes_forgejo(), cles(), act, principal())
     regles, err_regles = regles_autonomie()
     h = historique(60)
     try:
         vu = int(open(os.path.join(D, "hote-vu")).read())
     except (OSError, ValueError):
         vu = 0
-    return {"maintenant": int(time.time()), "version": version_bundle(), "serveurs": serveurs, "cartes": cartes,
+    return {"moi": moi, "maintenant": int(time.time()), "version": version_bundle(), "serveurs": serveurs, "cartes": cartes,
             "llm_en_cours": en_file("hibou_llm_en_cours"), "llm_en_attente": en_file("hibou_llm_en_attente"),
             "sauvegardes": sauvegardes, "disques": disques,
             "usage": usage_7j(None if (rs := prometheus_serie("hibou_llm_requetes_total[7d:5m]")) is None else
@@ -506,6 +572,7 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html"),
     PAGE = _f.read()   # habillage : jetons et composants de la charte (/charte.css)
 # Toutes les actions de la liste fermée ont leur bouton dans la page (vérifié plus bas).
 ACTIONS_PAGE = {"comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer",
+                "comptes-administrateur",
                 "composants", "mettre-a-jour", "mettre-a-jour-programmee", "diagnostic", "essai", "bench", "renouveler-secrets",
                 "maintenance-annoncer", "maintenance-retirer", "nuit-appliquer", "nuit-refuser", "nuit-annuler", "nuit-arreter",
                 "nuit-reprendre", "nuit-autonomie"}
@@ -533,6 +600,14 @@ assert all("secret" not in json.dumps(x) for x in journal_acces(_l))
 assert compte([], 0) == 0 and compte([(5000, 1), (5300, 3), (5600, 1)], 0) == 4 and compte([(100, 7), (400, 9)], 0) == 2
 assert usage_7j([], []) is None and usage_7j(None, [1]) is None and usage_7j([], [1]) == {"Chat": 0, "Hibou · Code": 0, "Complétion dans l’éditeur": 0}
 assert usage_7j([({"serveur": "dev", "modele": "fim"}, 3.4), ({"serveur": "dev", "modele": "q"}, 4), ({"serveur": "doc", "modele": "q"}, 2)], [1]) == {"Chat": 2, "Hibou · Code": 4, "Complétion dans l’éditeur": 3}
+_c = {"alice": {"courriel": "a@x", "actif": True, "annuaire": False, "site": False, "equipes": {"doc", "administration"}},
+      "bob": {"courriel": "b@x", "actif": True, "annuaire": True, "site": False, "equipes": {"dev"}},
+      "carl": {"courriel": "c@x", "actif": False, "annuaire": False, "site": False, "equipes": {"administration"}},
+      "hibou-dev": {"courriel": "d@x", "actif": True, "annuaire": False, "site": False, "equipes": {"dev"}}}
+assert (role("Alice", _c), role("bob", _c), role("carl", _c), role("inconnu", _c), role("", _c), role("alice", {})) == ("admin", None, None, None, None, None)
+assert [(p["nom"], p["role"], p["fin"]) for p in liste_personnes(_c, {"alice": ("doc", "K" * 20), "chef": ("dev", "J" * 20)}, {}, "chef")] == \
+    [("alice", "admin", "KKKK"), ("chef", "principal", "JJJJ"), ("bob", None, "")]
+assert actions.RESERVEES <= set(actions.ACTIONS)
 assert "&lt;b&gt;" in page("<b>") and "@QUI@" not in page("x"), "nom affiché tel quel"
 assert not re.search(r"https?://|#[0-9A-Fa-f]{6}\b", PAGE), "ni ressource extérieure, ni couleur en dur"
 assert all(f'"{a}"' in PAGE[PAGE.index("const V="):] for a in ACTIONS_PAGE), "chaque action a son bouton dans page.html"
@@ -542,7 +617,7 @@ with _t.NamedTemporaryFile("w", delete=False) as _f:
 assert amont_ok("s" * 40, _f.name) and not amont_ok("s" * 39, _f.name) and not amont_ok("", _f.name) and not amont_ok(None, _f.name)
 assert not amont_ok("s" * 40, _f.name + ".absent"), "sans secret configuré : refus"
 os.unlink(_f.name)
-assert administrateur("hibou:dev, hibou:owners") and not administrateur("hibou:dev") and not administrateur(None) and not administrateur("hibou:owners2")
+assert administrateur("hibou:dev, hibou:owners") and administrateur("hibou:administration") and not administrateur("hibou:dev") and not administrateur(None) and not administrateur("hibou:owners2")
 
 
 class R(http.server.BaseHTTPRequestHandler):
@@ -562,15 +637,21 @@ class R(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_GET(self):
-        if not self.qui():
-            return self.envoyer(403, {"erreur": "connexion requise"})
         p = self.path.split("?")[0].rstrip("/")
+        if p == "/verifier":   # alertes des serveurs : Caddy demande si le courriel connecté est celui d'un administrateur
+            cs, m = comptes_forgejo(), (self.headers.get("X-Auth-Request-Email") or "").lower()
+            return self.envoyer(200 if amont_ok(self.headers.get("X-Hibou-Amont")) and m and any(c["courriel"] == m and role(n, cs) for n, c in cs.items()) else 403, {})
+        moi = role(self.qui())
+        if not moi:
+            return self.envoyer(403, "Accès réservé aux administrateurs de Hibou.", "text/plain")
         if p.endswith("/cles") or p.endswith("/cle"):
             if self.headers.get("X-Hibou-Admin") != "1":
                 return self.envoyer(403, {"erreur": "en-tête manquant"})
             c = cles()
             if p.endswith("/cles"):   # masquées : les 4 derniers caractères seulement
                 return self.envoyer(200, [{"nom": n, "equipes": e, "fin": k[-4:]} for n, (e, k) in c.items()])
+            if moi != "principal":   # une clé sert à agir au nom de la personne
+                return self.envoyer(403, {"erreur": f"réservé à {principal()}"})
             nom = urllib.parse.unquote(self.path.partition("nom=")[2].split("&")[0])
             if nom not in c:
                 return self.envoyer(404, {"erreur": "personne inconnue"})
@@ -585,7 +666,7 @@ class R(http.server.BaseHTTPRequestHandler):
         if p.endswith("/donnees"):
             if self.headers.get("X-Hibou-Admin") != "1":
                 return self.envoyer(403, {"erreur": "en-tête manquant"})
-            return self.envoyer(200, donnees())
+            return self.envoyer(200, donnees(moi))
         if p.endswith("/etat"):
             if self.headers.get("X-Hibou-Admin") != "1":
                 return self.envoyer(403, {"erreur": "en-tête manquant"})
@@ -595,7 +676,8 @@ class R(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         # X-Hibou-Admin : un formulaire d'un autre site ne peut pas l'ajouter (protection contre les requêtes forgées).
         fin = self.path.rstrip("/").rsplit("/", 1)[-1]
-        if not self.qui() or self.headers.get("X-Hibou-Admin") != "1" or fin not in ("demande", "annuler"):
+        moi = role(self.qui())
+        if not moi or self.headers.get("X-Hibou-Admin") != "1" or fin not in ("demande", "annuler"):
             return self.envoyer(403, {"erreur": "refusé"})
         try:
             d = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 300000)))
@@ -606,6 +688,8 @@ class R(http.server.BaseHTTPRequestHandler):
             e = annuler(self.qui(), d.get("id"))
             return self.envoyer(400 if e else 200, {"erreur": e} if e else {"ok": True})
         raison = actions.verifier(a, p)
+        if not raison and moi != "principal" and (a in actions.RESERVEES or a == "comptes-retirer" and role(p["id"]) or a.startswith("comptes-") and p.get("id") == principal()):
+            raison = f"réservé à {principal()}"
         if raison:
             journal(self.qui(), "admin refusé", f"{a} : {raison}")
             return self.envoyer(400, {"erreur": raison})
@@ -624,6 +708,10 @@ if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
         sys.exit(prendre(sys.argv[2].split(",") if len(sys.argv) > 2 else None))
     if sys.argv[1:2] == ["rendre"]:
         sys.exit(rendre(sys.argv[2], sys.argv[3]))
+    if sys.argv[1:2] == ["compte"]:
+        print(etat_compte(sys.argv[2])); sys.exit(0)
+    if sys.argv[1:2] == ["tout-puissants"]:
+        print("\n".join(tout_puissants())); sys.exit(0)
     ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True).stdout
     m = re.search(r"inet ([0-9.]+)/", ip)
     http.server.ThreadingHTTPServer((m.group(1) if m else "127.0.0.1", 8094), R).serve_forever()

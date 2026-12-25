@@ -547,7 +547,7 @@ assert administrateur("hibou:dev, hibou:owners") and not administrateur("hibou:d
 
 class R(http.server.BaseHTTPRequestHandler):
     def qui(self):
-        # Nom pris des en-têtes seulement si la demande vient de Caddy (secret) et d'un administrateur (groupes d'oauth2-proxy).
+        # Demande acceptée seulement si elle vient de Caddy et d'un administrateur.
         if not amont_ok(self.headers.get("X-Hibou-Amont")) or not administrateur(self.headers.get("X-Auth-Request-Groups")):
             return ""
         return self.headers.get("X-Auth-Request-Preferred-Username") or self.headers.get("X-Auth-Request-User") or ""

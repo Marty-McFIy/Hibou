@@ -14437,12 +14437,8 @@ nuit_retirer() {  # nom : retiré de la liste et des secrets (sans erreur s’il
 }
 
 # ─── Services de l’hôte forge réservés à Caddy ───────────────────────────
-# Les services de l’hôte forge (page d’administration 8094, droits de la documentation 8093, /remote 8092) écoutent sur
-# docker0 et lisent l’identité dans des en-têtes posés par Caddy après la connexion. Deux protections : un secret propre au
-# site, ajouté par Caddy (X-Hibou-Amont, env_file de Caddy seul) et exigé par chaque service ; et une cloison nftables qui
-# réserve ces ports, et ceux des instances OpenCode (4096), à Caddy et à l’hôte (plus Open WebUI pour « hibou essai ») ;
-# Prometheus (9090) et Alertmanager (9093) à Grafana, Prometheus, Caddy et l’hôte ; ntfy à Caddy, Alertmanager et au
-# relecteur. Fermé dès le démarrage, avant Docker.
+# Les services de l’hôte forge ne répondent qu’à Caddy : secret propre au site exigé par chaque service, et cloison nftables
+# posée dès le démarrage, avant Docker (supervision et notifications réservées de la même façon).
 amont_secret() {
   local f=/srv/hibou/amont.secret
   install -d -m 755 /srv/hibou
@@ -14456,7 +14452,7 @@ amont_secret() {
 cloison_installer() {
   cat > /usr/local/sbin/hibou-cloison <<'CLO'
 #!/bin/bash
-# Hibou : ports des services de l'hôte (8092-8094) et des instances OpenCode (4096) réservés à Caddy et à l'hôte.
+# Hibou : services de l'hôte et instances OpenCode réservés à Caddy et à l'hôte.
 # Reposé chaque minute (les adresses des conteneurs changent quand ils redémarrent). « hibou-cloison retirer » : retour en arrière.
 set -euo pipefail
 ipde() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$1" 2>/dev/null | awk '{print $1}' || true; }   # composant absent : vide

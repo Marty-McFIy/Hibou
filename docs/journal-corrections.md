@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : compte de l'annuaire ajouté au groupe dev au banc : dépôt poste-opencode créé moins de 2 minutes plus tard, sans mise à jour de forge.
 
+### N186 — Mise à jour de dev : modèle laissé sans carte graphique
+
+- Constat (essai réel) : après une mise à jour de dev réussie, le diagnostic trouve le serveur de modèles sans accès aux cartes (« Failed to initialize NVML: Unknown Error ») : le modèle tourne sur le processeur.
+- Cause : la garde de la complétion recharge systemd (daemon-reload) après le contrôle qui relance les conteneurs privés de leurs cartes ; un rechargement retire les cartes aux conteneurs déjà démarrés. Reproduit au banc : conteneur relancé, cartes vues ; daemon-reload, cartes perdues ; relancé, cartes revues.
+- Correction : la garde est posée avant le contrôle des cartes, et le contrôle est refait après celui de la complétion ; contrôle dans l'autotest.
+- Preuve : reproduction ci-dessus au banc ; l'autotest échoue sur l'ancien ordre.
+
 ### N185 — Mise à jour : disque de la VM presque plein
 
 - Constat (essai réel) : pendant une mise à jour, le disque de la VM forge est monté à 98 % ; les images remplacées des versions précédentes restaient sur place.

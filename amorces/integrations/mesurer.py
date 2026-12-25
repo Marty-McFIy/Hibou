@@ -20,6 +20,9 @@ AGIR = json.load(open(os.path.join(ICI, "agir.json"), encoding="utf-8"))
 VUES = json.load(open(os.path.join(ICI, "captures", "captures.json"), encoding="utf-8"))
 
 
+GENRES = {"cliquer": ("lien", "bouton", "case"), "remplir": ("champ",), "choisir": ("liste",)}
+
+
 # --- Lecture d'un plan ---
 def styles(x):
     return {n: a["style"] for a in x if a["type"] == "style" for n in a["n"]}
@@ -283,7 +286,7 @@ def lire_plan(genre, matiere, p):
         return {**a, "nom": ""} if len(matiere) > 2 and all(g.entier(a.get(k)) and 0 <= a[k] <= 1000 for k in points) else None
     if t in ("taper", "touche", "defiler", "onglet", "retour", "attendre"):
         return {"type": t, "texte": str(a.get("texte") or "")}
-    if e and e["genre"] in {"cliquer": ("lien", "bouton", "case"), "remplir": ("champ",), "choisir": ("liste",)}.get(t, ()) and (t != "choisir" or a.get("choix") in e["v"]):
+    if e and e["genre"] in GENRES.get(t, ()) and (t != "choisir" or a.get("choix") in e["v"]):
         return {"type": t, "nom": e["nom"], "texte": str(a.get("texte") or a.get("choix") or "")}
     return None
 
@@ -304,13 +307,19 @@ def question(genre, demande, matiere):
     return Client.composer(SimpleNamespace(r={"limite": 60000}), demande, texte, re.sub(r"\{(\w+)\}", lambda m: mots.get(m[1], m[0]), a["consigne"]))
 
 
-def forme_attendue(genre):
-    """Schéma de réponse ; sans image, ni souris ni zoom, comme dans le panneau."""
-    if genre != "page":
-        return AGIR["page" if genre == "vue" else genre]["schema"]
+def forme_attendue(genre, matiere):
+    """Schéma de réponse ; pour une page, seulement les numéros et les actions possibles, comme forme() dans panneau/agir.js."""
+    if genre not in ("page", "vue"):
+        return AGIR[genre]["schema"]
     s = json.loads(json.dumps(AGIR["page"]["schema"]))
-    a = s["properties"]["action"]
-    a["anyOf"] = [x for x in a["anyOf"] if x["properties"]["type"]["const"] not in AGIR["page"]["vue"]["actions"]]
+    a, o = s["properties"]["action"], []
+    for x in a["anyOf"]:
+        t = x["properties"]["type"]["const"]
+        if t in GENRES:
+            x["properties"]["n"] = {"enum": [e["n"] for e in matiere[0] if e["genre"] in GENRES[t]]}
+        if not (genre == "page" and t in AGIR["page"]["vue"]["actions"] or t == "onglet" or t in GENRES and not x["properties"]["n"]["enum"]):
+            o.append(x)
+    a["anyOf"] = o
     return s
 
 
@@ -332,7 +341,7 @@ def demander(url, cle, modele, genre, matiere, texte):
         with open(os.path.join(ICI, "captures", f"{matiere[2]}.jpg"), "rb") as f:
             texte = [{"type": "text", "text": texte}, {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()}}]
     corps = {"model": modele, "temperature": 0.1, "top_p": 0.8, "max_tokens": 4096, "messages": [{"role": "system", "content": AGIR["systeme"]}, {"role": "user", "content": texte}],
-             "response_format": {"type": "json_schema", "json_schema": {"name": "actions", "strict": True, "schema": forme_attendue(genre)}}, "chat_template_kwargs": {"enable_thinking": False}}
+             "response_format": {"type": "json_schema", "json_schema": {"name": "actions", "strict": True, "schema": forme_attendue(genre, matiere)}}, "chat_template_kwargs": {"enable_thinking": False}}
     r = urllib.request.Request(f"{url}/v1/chat/completions", json.dumps(corps).encode(), {"Authorization": f"Bearer {cle}", "Content-Type": "application/json"})
     with urllib.request.urlopen(r, timeout=600) as f:
         return json.load(f)["choices"][0]["message"].get("content") or ""

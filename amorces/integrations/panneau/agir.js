@@ -86,8 +86,17 @@
   // Sans clic sur l'icône ni site autorisé, le navigateur cache l'adresse de la page à l'extension.
   const ICONE = "Hibou ne voit pas la page ouverte. Clique sur son icône dans la barre d'outils, puis redemande.";
   const { vue, schema } = (agir || {}).page || {};
-  // Sans vision, ni image ni gestes à la souris : le modèle garde les éléments numérotés.
-  const PAGE = agir && (HIBOU.vision ? schema : { ...schema, properties: { ...schema.properties, action: { anyOf: schema.properties.action.anyOf.filter((x) => !vue.actions.includes(x.properties.type.const)) } } });
+  /* Schéma de l'étape : seulement les numéros qui existent, et les actions possibles ici. Sans cela, un modèle invente un numéro pour ce qu'il ne voit que dans l'image.
+     Sans image, pas de geste à la souris. */
+  function forme(elements, image, onglets) {
+    const par = (...genres) => elements.filter((e) => genres.includes(e.genre)).map((e) => e.n), nums = { cliquer: par("lien", "bouton", "case"), remplir: par("champ"), choisir: par("liste") };
+    const anyOf = schema.properties.action.anyOf.flatMap((x) => {
+      const t = x.properties.type.const;
+      if ((!image && vue.actions.includes(t)) || (t === "onglet" && !onglets) || (nums[t] && !nums[t].length)) return [];
+      return [nums[t] ? { ...x, properties: { ...x.properties, n: { enum: nums[t] } } } : x];
+    });
+    return { ...schema, properties: { ...schema.properties, action: { anyOf } } };
+  }
   const dire = (a, nom) => ({ cliquer: () => `Cliquer sur « ${nom} »`, remplir: () => `Remplir « ${nom} » : ${Gestes.court(a.texte, 120)}`, choisir: () => `Choisir « ${a.choix} » dans « ${nom} »`,
     souris: () => `${{ clic: "Cliquer", double: "Double-cliquer", droit: "Clic droit", survol: "Passer la souris" }[a.geste]} sur « ${nom} »`, glisser: () => `Glisser « ${nom} »`, taper: () => `Écrire dans « ${nom} » : ${Gestes.court(a.texte, 120)}`,
     touche: () => `Appuyer sur ${a.touche}`, defiler: () => `Défiler vers ${{ haut: "le haut", bas: "le bas", gauche: "la gauche", droite: "la droite" }[a.sens]}`, zoom: () => "Regarder de plus près", onglet: () => `Passer à l'onglet ${a.n}`, retour: () => "Page précédente", attendre: () => "Attendre la page" }[a.type])();
@@ -118,9 +127,9 @@
         if (signal.aborted) return "Arrêté.";
         etat("Hibou réfléchit…");
         const extra = Object.fromEntries(["vue", "gestes", "ecran"].map((c) => [c, images.length ? vue[c] : ""]));
-        const texte = `${avant}Étapes déjà faites :\n${faites.map((t, n) => `${n + 1}. ${t}`).join("\n") || "aucune"}\n\n${await P.onglets()}${vu.texte}`;
+        const onglets = await P.onglets(), texte = `${avant}Étapes déjà faites :\n${faites.map((t, n) => `${n + 1}. ${t}`).join("\n") || "aucune"}\n\n${onglets}${vu.texte}`;
         const plan = Gestes.lire(await Client.etape(Client.composer(demande, texte, agir.page.consigne.replace(/\{(\w+)\}/g, (m, c) => extra[c] ?? m)), images, signal,
-          { model: "hibou-agir", response_format: { type: "json_schema", json_schema: { name: genre, schema: PAGE } } }));
+          { model: "hibou-agir", response_format: { type: "json_schema", json_schema: { name: genre, schema: forme(vu.elements, images.length > 0, !!onglets) } } }));
         if (signal.aborted) return "Arrêté.";
         const a = Gestes.page(plan, vu.elements), ecarter = (t) => { faites.push(`(action impossible, écartée : ${t})`); return ++rates > 3; };
         if (!a || (vue.actions.includes(a.type) && !images.length)) { if (ecarter("choisis un numéro et une action de la liste")) return ici ? RATE : ICONE; continue; }

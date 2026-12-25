@@ -7125,10 +7125,10 @@ montage_tutoiement() {  # ligne de montage du morceau fr-FR tutoyé, si tutoieme
   local n; n=$(< /srv/hibou/owui-fr/chemin)
   printf '      - /srv/hibou/owui-fr/%s:/app/build/_app/immutable/chunks/%s:ro\n' "$n" "$n"
 }
-dossiers_owui() {  # $1 bundle. N536 : partage des dossiers du chat limité aux équipes (trois fichiers d’Open WebUI retouchés, montés à leur place)
+dossiers_owui() {  # $1 bundle. N536 : partage des dossiers du chat limité aux équipes (fichiers d’Open WebUI retouchés, montés à leur place ; N752 : souvenirs gardés pour soi)
   local d=/srv/hibou/owui-dossiers r=1
   install -d "$d"; rm -f "$d/montages"
-  # shortcut: dépend du code d’Open WebUI 0.13. Texte attendu introuvable : aucun montage, et le partage des dossiers reste fermé.
+  # shortcut: dépend du code d’Open WebUI 0.14. Texte attendu introuvable : aucun montage, et le partage des dossiers reste fermé.
   docker run --rm -i --network none --entrypoint python3 -v "$d:/o" "${IMAGES[open-webui]}" - < "$1/amorces/open-webui/dossiers_partage.py" >/dev/null 2>&1 && r=0
   ((r == 0)) || { rm -f "$d/montages"; note "Partage des dossiers du chat laissé fermé : cette version d’Open WebUI n’est pas reconnue."; }
 }
@@ -8945,7 +8945,6 @@ RAG_OPENAI_API_KEY=$HIBOU_CLE_WEBUI
 RAG_EMBEDDING_MODEL=qwen3-embedding
 RAG_EMBEDDING_BATCH_SIZE=16
 RAG_EMBEDDING_CONCURRENT_REQUESTS=4
-ENABLE_ARTIFACTS=false
 ENABLE_SIGNUP=false
 ENABLE_INITIAL_ADMIN_SIGNUP=true
 ENABLE_API_KEY=true
@@ -13955,6 +13954,7 @@ PY
   # Import en masse (0.14.0) : fichiers retenus, type deviné, Word → Markdown (titres, listes, tableaux).
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/ranger.py" >/dev/null || erreur "Matériel : rangement mal calculé (chemins, doutes ou index)."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/dossiers.py" || erreur "Dossiers du chat : liste invalide, dossier recréé ou partage hors équipe gardé."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/dossiers_partage.py" || erreur "Dossiers partagés : retouches d’Open WebUI incorrectes (amorces/open-webui/dossiers_partage.py)."
   python3 -I "$ICI_HIBOU/amorces/open-webui/lire_pdf.py" || erreur "PDF scannés : lignes mal remises dans l’ordre."
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/import.py <<'PYIMP'$/,/^PYIMP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "${TMPDIR:-/tmp}/hibou-import-autotest.py"
   python3 -I - "${TMPDIR:-/tmp}/hibou-import-autotest.py" <<'PY' || erreur "Import en masse : fichiers ou types mal reconnus."

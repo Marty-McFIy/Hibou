@@ -3170,8 +3170,6 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff (`outils/uptime-kuma.css`) : cette image devient le symbole du thème, comme dans le bandeau.
 - Test : les deux pages relues en Nuit et en Brume sur un Uptime Kuma neuf.
 
-### N530 — « Pour toi » redemandait la connexion au bout d’une heure (0.25.0)
-
 ### N370 — Un meilleur modèle connu, aucun moyen de le prendre sans risque (0.33.0)
 
 - Symptôme : la veille du 23/12 propose des modèles pour cinq paliers et les images ; les remplacer d’office pourrait faire perdre
@@ -3671,3 +3669,30 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   VMware ESXi écarté : la base range ses mises à jour (« update 3x ») hors du numéro de version, la comparaison dirait « rien » à tort.
 - Test (vraie base du 24/12) : IOS 15.2(7)E3 et ArubaOS-CX 10.10.1000 reconnus, déjà exploitées en premier ; deuxième nuit sans répétition ; base absente :
   « non vérifié » partout et rapport publié.
+
+## Assemblage « fiabilité et exploitation » (N750 à N752)
+
+### N750 — Jeton des tâches planifiées oublié par le renouvellement des secrets
+
+- Constat (à la réunion des branches) : `renouveler-secrets` (N532) refait les jetons des services, mais celui des tâches planifiées (N594), écrit dans une
+  autre branche, n’était refait que s’il ne marchait plus.
+- Diff : `amorcer_open_webui` le refait aussi quand `HIBOU_RENOUVELER` est posé, comme les autres.
+- Preuve : lecture du chemin d’appel et autotest ; au banc, étape 9 du HANDOFF (un ticket planifié part après un renouvellement).
+
+### N751 — Le contrôle anti-fuite refusait des exemples et un décorateur
+
+- Constat : sur les branches réunies, `fuites.py --depuis` (N531) signalait quinze lignes : exemples inventés des essais automatiques (réseau de Docker,
+  domaine, numéro de VM et adresse MAC de démonstration) et un décorateur Python précédé du « + » d’un diff, pris pour un courriel. La CI aurait refusé la version.
+- Diff : ces exemples rejoignent la liste permise, le plus étroitement possible (seize adresses, un domaine, un numéro, une adresse MAC) ; un courriel ne peut plus
+  commencer par des signes seuls. Aucune règle retirée.
+- Test : 0 signalement sur tout l’historique ajouté ; une adresse voisine, un courriel précédé de « + » et une autre adresse MAC restent refusés (essais du script).
+
+### N752 — Dossier partagé : souvenirs gardés pour soi
+
+- Constat (Open WebUI 0.14.3, deux comptes, faux modèle) : la 0.14 range des souvenirs dans les dossiers. Avec le partage préparé en N536, jamais publié,
+  l’équipe aurait lu ceux de chacun.
+- Diff : `dossiers_partage.py` retouche quatre fichiers de plus. Un souvenir de dossier n’est lu que par son auteur. Dans un dossier partagé, directement ou par un
+  dossier parent, le chat n’utilise ni souvenirs ni recherche dans les autres conversations. Hors dossier partagé, rien ne change.
+- Test (vraie image, avant et après) : liste, recherche, lecture, reprise d’une conversation du dossier par l’autre personne, nouvelle conversation de chacune ;
+  l’auteur garde ses souvenirs, et son chat hors du dossier s’en sert encore. Une conversation hors du dossier reste refusée.
+- Limite : une réponse déjà écrite dans le dossier devient lisible quand il est partagé ; la fenêtre de partage le dit.

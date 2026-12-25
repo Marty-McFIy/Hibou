@@ -731,6 +731,9 @@ Un dossier se partage avec une de tes équipes, jamais plus large. **Tout ce qu�
 compris ce que tu y ajoutes ensuite : la fenêtre de partage le rappelle. Les documents joints au dossier restent soumis aux
 droits de chacun. Quand tu quittes une équipe, le partage avec elle est retiré.
 
+Tes souvenirs restent à toi : personne d’autre ne lit ceux que tu as rangés dans le dossier, et une fois le dossier partagé, le chat n’y
+utilise plus ni tes souvenirs, ni tes autres conversations. Ce qu’une réponse disait déjà en clair reste lisible : relis avant de partager.
+
 Pour changer les dossiers proposés à tous, un administrateur ajoute `dossiers.json` à la racine de `hibou-docs`.
 
 ## Quand il faut attendre

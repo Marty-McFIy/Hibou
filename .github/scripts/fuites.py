@@ -13,15 +13,15 @@ Le compte rendu donne le fichier, la ligne et la règle, jamais la valeur : le j
 import ipaddress, os, re, subprocess, sys
 
 # Exemples permis dans la documentation et les tests.
-RESEAUX = [ipaddress.ip_network(r) for r in ("10.0.0.0/24", "10.99.0.0/24", "10.1.2.3/32", "172.16.0.0/32", "172.16.5.4/32",
+RESEAUX = [ipaddress.ip_network(r) for r in ("10.0.0.0/24", "10.99.0.0/24", "10.1.2.3/32", "172.16.0.0/32", "172.16.5.4/32", "172.18.0.0/28",
                                              "192.168.0.0/32", "192.168.1.50/32", "192.168.10.0/24", "192.168.11.1/32")]
-DOMAINES = re.compile(r"(^|\.)(hibou\.lan|x\.lan|exemple\.lan|essai\.lan|docker\.internal|(exemple|example)\.[a-z]+|x\.fr|squidfunk\.com|"
+DOMAINES = re.compile(r"(^|\.)(hibou\.lan|x\.lan|exemple\.lan|essai\.lan|atelier\.lan|docker\.internal|(exemple|example)\.[a-z]+|x\.fr|squidfunk\.com|"
                       r"anthropic\.com|users\.noreply\.github\.com|repo\.local|user\.home)$", re.I)
-VLANS, VMS = {"1", "10", "20", "30", "40", "4094"}, {"100", "101", "102", "220", "230", "299"}
+VLANS, VMS = {"1", "10", "20", "30", "40", "4094"}, {"100", "101", "102", "220", "230", "299", "900"}
 PRIVEE = re.compile(r"(?<![\w.])(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}(?![\w]|\.\d)")
 INTERNE = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:lan|local|intra|corp|internal|home|priv)\b(?![(\w-])", re.I)
-COURRIEL = re.compile(r"[\w.+-]+@(?!v?\d)([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\b", re.I)   # pas paquet@1.2.3
-MAC = re.compile(r"(?<![0-9a-f:])(?!(?:00:00:5e|02:00:00|00:00:00|aa:bb:cc))[0-9a-f]{2}(?::[0-9a-f]{2}){5}(?![0-9a-f:])", re.I)
+COURRIEL = re.compile(r"[\w.+-]*\w@(?!v?\d)([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\b", re.I)   # ni paquet@1.2.3, ni « +@decorateur » d’un diff
+MAC = re.compile(r"(?<![0-9a-f:])(?!(?:00:00:5e|02:00:00|00:00:00|aa:bb:cc|bc:24:11:aa:bb:cc))[0-9a-f]{2}(?::[0-9a-f]{2}){5}(?![0-9a-f:])", re.I)
 VLAN = re.compile(r"(?<![a-z])vlan(?:[ _]?id)?[\"'`]?[ =:]{1,3}[\"'`]?(\d{1,4})\b", re.I)
 VM = re.compile(r"(?<![a-z])(?:vm|vmid(?:_[a-z]+)?|ct)[\"'`]?[ =:]{1,3}[\"'`]?(\d{3,9})\b", re.I)
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----\s*[A-Za-z0-9+/]|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{40,}|\bsk-[A-Za-z0-9_-]{32,}|\bAKIA[0-9A-Z]{16}\b")
@@ -105,6 +105,7 @@ assert regles("ssh 10." + "20.3.4") == ["adresse privée"] and not regles("ip 10
 assert regles("HIBOU_VLAN" + "=123") == ["numéro de VLAN"] and not regles("VLAN 30 (voix)")
 assert regles("sur srv1.societe" + ".local") == ["nom de domaine interne"] and not regles("https://forge.hibou.lan")
 assert regles("a@societe" + ".fr") == ["courriel"] and not regles("alice@exemple.fr")
+assert not regles("+@page" + ".on(1)") and regles("+a.b@societe" + ".fr") == ["courriel"] and regles("172.18" + ".1.5") == ["adresse privée"]
 assert regles("qm start, VM" + " 4321") == ["numéro de VM"] and regles("0c:42:a1:00:00" + ":01") == ["adresse MAC"]
 assert regles("Le pont Zeta7", exactes("# commentaire\nzeta7\nre:pont\\s+z")) == ["valeur du site n° 2", "valeur du site n° 3"]
 assert not regles("Zeta70", exactes("zeta7"))

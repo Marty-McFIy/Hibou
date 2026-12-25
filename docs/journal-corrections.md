@@ -2641,7 +2641,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Cause : le dépôt n’était créé que par `mettre-a-jour forge` ; la synchronisation des comptes ne s’en occupait pas. Un compte « essai-… » n’a jamais d’espace, sans que rien ne le dise.
 - Correction : la synchronisation des comptes lance `hibou postes-depots` (jeton dédié posé à la mise à jour) : dépôt créé avec l’espace, refait s’il manque, retiré quand la personne quitte l’équipe dev. L’installateur explique un dépôt pas encore prêt. `hibou comptes` et la page d’administration signalent les comptes « essai-… ».
 - Contournement : relancer `mettre-a-jour forge`.
-- Preuve : à venir (essai réel au banc).
+- Preuve : compte de l'annuaire ajouté au groupe dev au banc : dépôt poste-opencode créé moins de 2 minutes plus tard, sans mise à jour de forge.
 
 ### N184 — Comptes : retrait ou nouvelle clé appliqué en partie à une autre personne
 

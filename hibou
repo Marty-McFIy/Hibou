@@ -8958,6 +8958,11 @@ WEBUI_SESSION_COOKIE_SECURE=true
 CORS_ALLOW_ORIGIN=https://chat.$DOMAINE
 ENABLE_PIP_INSTALL_FRONTMATTER_REQUIREMENTS=false
 ENABLE_COMMUNITY_SHARING=false
+# Souvenirs : seul souvenirs.py les joint à une question (#74). Automatisations : pas d’adresse d’appel. Base existante : amorcer_open_webui.
+ENABLE_MEMORIES=true
+ENABLE_MEMORY_SYSTEM_CONTEXT=false
+ENABLE_MEMORY_BACKGROUND_REVIEW=false
+ENABLE_AUTOMATION_WEBHOOKS=false
 DEFAULT_MODELS=hibou
 DEFAULT_PROMPT_SUGGESTIONS=$(jq -c . <<'JSON'
 [{"title":["Résumer","un texte"],"content":"Résume le texte suivant en cinq phrases courtes :\n\n"},
@@ -12790,9 +12795,10 @@ amorcer_open_webui() {  # bundle jeton_redac
     || jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' -d "$ident" | jq -r .token) || return 1
   local h=(-H "Authorization: Bearer $jeton" -H 'Content-Type: application/json')
   # Réglage gardé en base par Open WebUI : la variable d’environnement ne compte que pour une base neuve (N671).
-  local conf; conf=$(curl -fsS "${h[@]}" "$u/auths/admin/config" 2>/dev/null | jq -ce '.ENABLE_COMMUNITY_SHARING = false') \
+  local conf; conf=$(curl -fsS "${h[@]}" "$u/auths/admin/config" 2>/dev/null | jq -ce '.ENABLE_COMMUNITY_SHARING = false
+      | .ENABLE_MEMORIES = true | .ENABLE_MEMORY_SYSTEM_CONTEXT = false | .ENABLE_AUTOMATION_WEBHOOKS = false') \
     && curl -fsS -o /dev/null "${h[@]}" "$u/auths/admin/config" --data-binary @<(printf '%s' "$conf") 2>/dev/null \
-    || note "Open WebUI : le partage vers la communauté n’a pas pu être coupé (Réglages d’administration, Général)."
+    || note "Open WebUI : partage vers la communauté, souvenirs joints d’office et adresses d’appel des automatisations n’ont pas pu être coupés (Réglages d’administration, Général)."
   recherche_installer   # 0.13.0 : service de recherche (sa clé va dans l'outil ci-dessous)
   # Open WebUI 0.13 : sans autorisation, une ressource n’est visible que de l’administrateur (« Model not found » pour les autres).
   # Modèles de chat, outils et bases Hibou : lecture pour tous les comptes.
@@ -12810,6 +12816,8 @@ amorcer_open_webui() {  # bundle jeton_redac
       # Sans le composant documentation, pas de dépôt hibou-docs : l’outil de publication n’est pas proposé.
       | if $doc then . else .meta.toolIds = ((.meta.toolIds // []) - ["publier_forgejo","documenter_outil"]) end
       | .meta.capabilities = ((.meta.capabilities // {}) + {file_context: true})
+      # Outils d’Open WebUI en moins à chaque question : souvenirs.py s’occupe des souvenirs, les automatisations se règlent dans leur page.
+      | .meta.builtinTools = ((.meta.builtinTools // {}) + {memory: false, automations: false})
       # Modèles de questions-réponses sur une base (Documentation interne, Sécurité) : recherche à chaque question (mode « legacy »).
       # En mode natif (défaut d’Open WebUI 0.13), la base n’est qu’un outil que le modèle choisit d’appeler : sans raisonnement, il
       # répondait de mémoire, sans source. Les rédacteurs restent en natif : « legacy » choisit les outils avant que le modèle écrive,
@@ -12862,6 +12870,18 @@ amorcer_open_webui() {  # bundle jeton_redac
   local etat_b; etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_exporter")
   [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle" >/dev/null || return 1
   [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle/global" >/dev/null || return 1
+  # #74, #75 : souvenirs utiles (filtre global, muet quand la personne a coupé sa mémoire) et bouton
+  # « Recherche approfondie » sous la réponse ; même chemin que l'export : créés ou mis à jour, actifs, pour tout le monde.
+  local nouv fid fnom fdesc; for nouv in "souvenirs|Souvenirs utiles|Souvenirs pertinents seulement, 500 jetons au plus." \
+                          "recherche_approfondie|Recherche approfondie|Bouton : recherche en plusieurs étapes, rapport sourcé."; do
+    IFS='|' read -r fid fnom fdesc <<< "$nouv"
+    fn=$(jq -n --rawfile c "$1/amorces/open-webui/$fid.py" --arg i "$fid" --arg n "$fnom" --arg d "$fdesc" '{id:$i,name:$n,content:$c,meta:{description:$d}}')
+    curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+      || curl -fsS "${h[@]}" "$u/functions/id/$fid/update" -d "$fn" >/dev/null || return 1
+    etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/$fid")
+    [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/$fid/toggle" >/dev/null || return 1
+    [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/$fid/toggle/global" >/dev/null || return 1
+  done
   # Bouton « Traduire » (0.14.0) : français ↔ anglais, code et adresses gardés, sous la réponse ; pour tout le monde.
   fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_traduire.py" \
     '{id:"bouton_traduire",name:"Traduire la réponse",content:$c,meta:{description:"Bouton sous chaque réponse : traduction français ↔ anglais."}}')
@@ -14668,6 +14688,10 @@ assert lancer("annoncer", "Demain") == "POSEE" and len(etat) == 2 and etat[1]["c
 assert lancer("retirer") == "RETIREE" and [b["id"] for b in etat] == ["admin"] and lancer("retirer") == "AUCUNE"
 print("maintenance : autotest réussi")
 PY
+  local fc; for fc in souvenirs recherche_approfondie; do
+    python3 -I -c 'import runpy, sys, types; p = types.ModuleType("pydantic"); p.BaseModel = object; p.Field = lambda *a, **k: None
+sys.modules["pydantic"] = p; runpy.run_path(sys.argv[1], run_name="__main__")' "$ICI_HIBOU/amorces/open-webui/$fc.py" >/dev/null || erreur "Chat : autotest de $fc.py en échec."
+  done
   python3 -I - "$ICI_HIBOU/amorces/open-webui/livrer_tache.py" <<'PY' || erreur "Tâches planifiées : livraison mal lue ou mal envoyée."
 import asyncio, importlib.util, sys, types
 p = types.ModuleType("pydantic"); p.BaseModel = type("BaseModel", (), {}); p.Field = lambda d=None, **k: d

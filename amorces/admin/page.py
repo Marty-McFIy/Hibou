@@ -7,14 +7,29 @@ Une demande valable (liste fermée d'actions.py) est signée avec la clé de la 
 et déposée dans la file. L'hôte Proxmox vient la chercher (connexion sortante de l'hôte, jamais l'inverse), vérifie la
 signature avec la clé publique qu'il a retenue, revérifie la demande, l'exécute et rend son compte rendu, affiché ici.
 Ligne de commande (root, appelée par l'hôte en SSH) : page.py prendre | page.py rendre <id> <statut> (compte rendu sur stdin)
-| page.py compte <nom> | page.py couper <nom> | page.py tout-puissants.
+| page.py compte <nom> | page.py tout-puissants.
 """
-import base64, html, http.server, json, os, re, sqlite3, subprocess, sys, time, urllib.parse, urllib.request, uuid
+import hmac, html, http.server, json, os, re, sqlite3, subprocess, sys, time, urllib.parse, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import actions  # noqa: E402
 
 D = os.environ.get("HIBOU_ADMIN_DOSSIER", "/srv/hibou/admin")
+AMONT = os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")
+
+
+def amont_ok(valeur, fichier=None):
+    """Vrai si la demande vient de Caddy : en-tête X-Hibou-Amont égal au secret du site (temps constant). Sans secret : refus."""
+    try:
+        secret = open(fichier or AMONT).read().strip()
+    except OSError:
+        return False
+    return len(secret) >= 32 and hmac.compare_digest((valeur or "").encode(), secret.encode())
+
+
+def administrateur(groupes):
+    """Groupes transmis par oauth2-proxy (via Caddy) : Owners ou administration exigé, en plus du filtrage de Caddy et de role()."""
+    return bool({"hibou:owners", "hibou:administration"} & {g.strip() for g in (groupes or "").split(",")})
 AUDIT = "/srv/hibou/audit/entree.jsonl"
 
 
@@ -28,7 +43,6 @@ def journal(qui, action, objet):
 
 
 FORGEJO = os.environ.get("HIBOU_FORGEJO_DB", "/srv/forgejo/data/gitea/gitea.db")
-GRAFANA = "/srv/supervision/grafana.env"
 SERVICE = re.compile(r"(hibou|essai)-")
 
 
@@ -81,40 +95,6 @@ def tout_puissants():
     """Autres comptes que le principal, propriétaires de l'organisation ou administrateurs de Forgejo."""
     p = principal()
     return sorted(n for n, c in comptes_forgejo().items() if n != p and c["actif"] and (c["site"] or "owners" in c["equipes"]))
-
-
-def couper(nom):
-    """Rôle retiré : seul endroit où les accès déjà ouverts se ferment (commande, page et annuaire passent ici).
-    Ferme les sessions de la supervision (le droit y est relu à la connexion suivante). La page d'administration et
-    les alertes relisent le rôle à chaque demande. → 0 si fait ou rien à faire."""
-    if not os.path.exists(GRAFANA):
-        return 0
-    c = comptes_forgejo().get(nom.lower())
-    if not c:
-        return 1
-    try:
-        env = dict(l.split("=", 1) for l in open(GRAFANA).read().splitlines() if "=" in l and not l.startswith("#"))
-        ip = adresse_conteneur("hibou-forge-grafana-1")
-        jeton = base64.b64encode(f"{env['GF_SECURITY_ADMIN_USER']}:{env['GF_SECURITY_ADMIN_PASSWORD']}".encode()).decode()
-
-        def appel(chemin_, donnees_=None):
-            r = urllib.request.Request(f"http://{ip}:3000/api/{chemin_}", data=donnees_, headers={"Authorization": f"Basic {jeton}", "Content-Type": "application/json"})
-            return json.load(urllib.request.urlopen(r, timeout=10))
-        try:
-            i = appel("users/lookup?" + urllib.parse.urlencode({"loginOrEmail": c["courriel"]}))["id"]
-        except urllib.error.HTTPError as e:
-            return 0 if e.code == 404 else 1   # jamais venu dans la supervision
-        appel(f"admin/users/{int(i)}/logout", b"{}")
-        return 0
-    except (OSError, ValueError, KeyError, IndexError):
-        return 1
-
-
-def adresse_conteneur(nom):
-    """Adresse d'un conteneur sur le réseau Docker de forge ; vide s'il ne tourne pas."""
-    ip = subprocess.run(["docker", "inspect", nom, "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"],
-                        capture_output=True, text=True, timeout=10).stdout.split()
-    return ip[0] if ip else ""
 
 
 ACCES = os.environ.get("HIBOU_ACCES", "/root/hibou-acces.txt")
@@ -348,9 +328,12 @@ _cache = {}
 
 def prometheus(expr):
     """→ [(étiquettes, valeur)] ou None si la supervision ne répond pas (Prometheus du réseau Docker de forge)."""
+    import urllib.request
     try:
         if "ip" not in _cache or time.time() - _cache.get("ip_t", 0) > 300:
-            _cache["ip"], _cache["ip_t"] = adresse_conteneur("hibou-forge-prometheus-1"), time.time()
+            ip = subprocess.run(["docker", "inspect", "hibou-forge-prometheus-1", "--format",
+                                 "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"], capture_output=True, text=True, timeout=10).stdout.split()
+            _cache["ip"], _cache["ip_t"] = (ip[0] if ip else ""), time.time()
         if not _cache["ip"]:
             return None
         u = f"http://{_cache['ip']}:9090/api/v1/query?" + urllib.parse.urlencode({"query": expr})
@@ -362,6 +345,7 @@ def prometheus(expr):
 
 def prometheus_serie(expr):
     """Vecteur de séries (expr[7d:5m]) → [(étiquettes, [(t, v)…])] ou None."""
+    import urllib.request
     if prometheus("vector(1)") is None:
         return None
     try:
@@ -469,6 +453,7 @@ def regles_autonomie():
         return [], "Hibou · Infra n’est pas installé sur forge."
     regles, err = [], None
     try:
+        import base64, urllib.request
         jeton = re.search(r"^JETON=(.*)$", open("/srv/hibou/nuit/forge.env").read(), re.M).group(1)
         r = urllib.request.Request("http://127.0.0.1:3000/api/v1/repos/hibou/hibou-nuit/contents/autonomie.json?ref=main",
                                    headers={"Authorization": f"token {jeton}"})
@@ -626,10 +611,20 @@ assert actions.RESERVEES <= set(actions.ACTIONS)
 assert "&lt;b&gt;" in page("<b>") and "@QUI@" not in page("x"), "nom affiché tel quel"
 assert not re.search(r"https?://|#[0-9A-Fa-f]{6}\b", PAGE), "ni ressource extérieure, ni couleur en dur"
 assert all(f'"{a}"' in PAGE[PAGE.index("const V="):] for a in ACTIONS_PAGE), "chaque action a son bouton dans page.html"
+import tempfile as _t
+with _t.NamedTemporaryFile("w", delete=False) as _f:
+    _f.write("s" * 40)
+assert amont_ok("s" * 40, _f.name) and not amont_ok("s" * 39, _f.name) and not amont_ok("", _f.name) and not amont_ok(None, _f.name)
+assert not amont_ok("s" * 40, _f.name + ".absent"), "sans secret configuré : refus"
+os.unlink(_f.name)
+assert administrateur("hibou:dev, hibou:owners") and administrateur("hibou:administration") and not administrateur("hibou:dev") and not administrateur(None) and not administrateur("hibou:owners2")
 
 
 class R(http.server.BaseHTTPRequestHandler):
     def qui(self):
+        # Demande acceptée seulement si elle vient de Caddy et d'un administrateur.
+        if not amont_ok(self.headers.get("X-Hibou-Amont")) or not administrateur(self.headers.get("X-Auth-Request-Groups")):
+            return ""
         return self.headers.get("X-Auth-Request-Preferred-Username") or self.headers.get("X-Auth-Request-User") or ""
 
     def envoyer(self, code, corps, type_="application/json"):
@@ -645,7 +640,7 @@ class R(http.server.BaseHTTPRequestHandler):
         p = self.path.split("?")[0].rstrip("/")
         if p == "/verifier":   # alertes des serveurs : Caddy demande si le courriel connecté est celui d'un administrateur
             cs, m = comptes_forgejo(), (self.headers.get("X-Auth-Request-Email") or "").lower()
-            return self.envoyer(200 if m and any(c["courriel"] == m and role(n, cs) for n, c in cs.items()) else 403, {})
+            return self.envoyer(200 if amont_ok(self.headers.get("X-Hibou-Amont")) and m and any(c["courriel"] == m and role(n, cs) for n, c in cs.items()) else 403, {})
         moi = role(self.qui())
         if not moi:
             return self.envoyer(403, "Accès réservé aux administrateurs de Hibou.", "text/plain")
@@ -715,8 +710,6 @@ if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
         sys.exit(rendre(sys.argv[2], sys.argv[3]))
     if sys.argv[1:2] == ["compte"]:
         print(etat_compte(sys.argv[2])); sys.exit(0)
-    if sys.argv[1:2] == ["couper"]:
-        sys.exit(couper(sys.argv[2]))
     if sys.argv[1:2] == ["tout-puissants"]:
         print("\n".join(tout_puissants())); sys.exit(0)
     ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True).stdout

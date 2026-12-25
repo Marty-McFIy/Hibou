@@ -2643,12 +2643,19 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : compte de l'annuaire ajouté au groupe dev au banc : dépôt poste-opencode créé moins de 2 minutes plus tard, sans mise à jour de forge.
 
+### N186 — Mise à jour de dev : modèle laissé sans carte graphique
+
+- Constat (essai réel) : après une mise à jour de dev réussie, le diagnostic trouve le serveur de modèles sans accès aux cartes (« Failed to initialize NVML: Unknown Error ») : le modèle tourne sur le processeur.
+- Cause : la garde de la complétion recharge systemd (daemon-reload) après le contrôle qui relance les conteneurs privés de leurs cartes ; un rechargement retire les cartes aux conteneurs déjà démarrés. Reproduit au banc : conteneur relancé, cartes vues ; daemon-reload, cartes perdues ; relancé, cartes revues.
+- Correction : la garde est posée avant le contrôle des cartes, et le contrôle est refait après celui de la complétion ; contrôle dans l'autotest.
+- Preuve : reproduction ci-dessus au banc ; l'autotest échoue sur l'ancien ordre.
+
 ### N185 — Mise à jour : disque de la VM presque plein
 
 - Constat (essai réel) : pendant une mise à jour, le disque de la VM forge est monté à 98 % ; les images remplacées des versions précédentes restaient sur place.
 - Cause : rien ne contrôlait la place avant de charger les nouvelles images, et les images remplacées n'étaient supprimées que sur la machine qui prépare le bundle.
-- Correction : avant de toucher à la VM, la mise à jour compare la place libre au besoin (images du rôle décompressées, plus 2 Go) et refuse clairement s'il manque ; une fois le contrôle final réussi, les images sans étiquette ni conteneur sont supprimées (le retour arrière passe par l'instantané). Deux contrôles dans l'autotest.
-- Preuve : PREUVE_N185
+- Correction : avant de toucher à la VM, la mise à jour supprime les images sans étiquette ni conteneur, puis compare la place libre au besoin (images du rôle décompressées, plus 2 Go) ; s'il manque, elle refuse en donnant la place libre, la place voulue et comment agrandir le disque de la VM ; une fois le contrôle final réussi, les images sans étiquette ni conteneur sont supprimées (le retour arrière passe par l'instantané). Deux contrôles dans l'autotest.
+- Preuve : mise à jour de dev au banc : « Place libre dans la VM dev : 108 Go (il en faut environ 10) » avant de commencer ; après le contrôle final, les 3 images remplacées sont supprimées (« 103 Go libres dans la VM », plus aucune image sans étiquette). Le refus est essayé par l'autotest (1 Go libre : arrêt, rien de changé ; 50 Go : passage). Forge : environ 19 Go à prévoir pour passer de la 0.24.0 à la 0.25.0.
 
 ### N184 — Comptes : retrait ou nouvelle clé appliqué en partie à une autre personne
 
@@ -3183,9 +3190,11 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Symptôme : rien pour donner le rôle à un compte créé dans Hibou ; l’ajouter à la main à `Owners` ouvrait tout, conversations comprises.
 - Diff : équipe Forgejo `administration` (lecture des dépôts), liste `HIBOU_ADMINISTRATEURS` dans `secrets.chiffre`, `hibou comptes administrateur`, action
   signée `comptes-administrateur` réservée au compte administrateur de Hibou (page et hôte). La page et les alertes relisent le rôle dans Forgejo à chaque
-  demande (`role`, `/verifier`) : un retrait joue même session ouverte. Au retrait, `couper` ferme les sessions de Grafana.
+  demande (`role`, `/verifier`) : un retrait joue même session ouverte. Au retrait, `hibou-acces deconnecter` ferme
+  les sessions de Grafana, compte retrouvé par l’adresse de Forgejo.
 - Test (Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, Grafana 13.3.2, ntfy, navigateur, trois comptes) : page 200, 200 et 403 ; clé d’une autre personne 200, 403 et 403 ;
   Grafana Admin, Editor et Viewer ; rôle demandé par un administrateur limité : refusé ; après retrait, session gardée : page 403, alertes 403, Grafana 401.
+  Refait sur la 0.25.0 publiée, avec une personne dont l’adresse diffère de l’identifiant.
 
 ### N652 — Annuaire : le groupe des administrateurs donnait l’administration de Forgejo (lot 3)
 

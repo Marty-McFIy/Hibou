@@ -2,7 +2,7 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## Rôle administrateur : branche `claude/project-thread-qiljr6`, lot 3, après la 0.25.0 (24/12/2026)
+## Rôle administrateur : branche `claude/project-thread-qiljr6`, lot 3, 0.25.0 publiée fusionnée (25/12/2026)
 
 Fait (N650 à N652) : compte administrateur de Hibou sans restriction, rôle limité pour d’autres comptes (équipe `administration`), page, commande, annuaire.
 Essayé hors banc avec les vrais Forgejo, Caddy, oauth2-proxy, Grafana et ntfy ; annuaire imité.
@@ -15,7 +15,8 @@ limité : simple utilisateur du chat ; retrait session ouverte ; `renouveler-sec
 
 - avec la 0.34.0 : réserver l’action « restaurer » au compte administrateur de Hibou (`RESERVEES` dans `amorces/admin/actions.py`), car une sauvegarde
   peut ramener un rôle retiré ; `confirmer(…, motcle)` est écrit à l’identique dans les deux branches ;
-- tout ce qui doit se fermer au retrait passe par `couper()` de `amorces/admin/page.py`.
+- au retrait du rôle, seule la session de Grafana reste à fermer : `hibou-acces deconnecter` (commande et annuaire). `hibou-acces couper` n’est pas
+  appelé : la personne reste dans Hibou, et il supprimerait ses jetons et relancerait le chat pour tous.
 
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 

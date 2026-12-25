@@ -17,18 +17,46 @@ FORCE = "--maintenant" in sys.argv     # hors plage horaire (essai à la main)
 # Commandes de lecture par défaut. Un équipement peut donner les siennes ; toute commande est vérifiée par lecture_seule().
 SSH_DEFAUT = ["show running-config", "show version", "show interfaces status"]
 SSH_LINUX = ["uname -a", "cat /etc/os-release", "ip -br address", "ip route", "ss -tlnH", "df -hP", "systemctl --failed --no-legend"]
-INTERDITS = re.compile(r"(^|[;&|`$(]\s*)(conf(igure)?\s+t|write|copy|delete|erase|reload|reboot|shutdown|halt|poweroff|rm|mv|dd|"
-                       r"mkfs|set\s|no\s|clear|kill|systemctl\s+(start|stop|restart|enable|disable)|apt|yum|dnf|tee|chmod|chown|"
-                       r"passwd|useradd|userdel|iptables|nft\s+(add|delete|flush))\b|>", re.I)
+# Liste fermée (0.25.0) : une commande est acceptée seulement si elle est entièrement décrite ci-dessous.
+# Rien qui enchaîne, redirige ou substitue : caractères de contrôle, ; & ` $ ( ) < > \ et guillemets refusés d'abord.
+DANGEREUX = re.compile(r"[\x00-\x1f\x7f;&`$()<>\\\"']")
+MOT = r"[A-Za-z0-9_.:/=,*+-]+"
+EQUIPEMENT = re.compile(rf"(show|display|get)(\s+{MOT})*")
+FILTRE = re.compile(rf"(include|exclude|begin|section|count)(\s+{MOT})*", re.I)
+JAMAIS = re.compile(r"\b(redirect|append|tee|save|write|copy|delete|reload|reboot)\b", re.I)
+FICHIERS_LISIBLES = ("/etc/os-release", "/etc/hostname", "/etc/resolv.conf", "/proc/loadavg", "/proc/meminfo", "/proc/cpuinfo")
+LINUX = [re.compile(x) for x in (
+    r"uname -a", r"uptime", r"hostname", r"free -h", r"lsblk",
+    r"cat (" + "|".join(re.escape(f) for f in FICHIERS_LISIBLES) + r")",
+    r"ip( -br| -4| -6)* (addr|address|route|link|neigh)( show)?( dev [A-Za-z0-9_.:@-]+)?",
+    r"ss -[tulnpH]+", r"df( -[hPTi]+)?",
+    r"systemctl --failed( --no-legend)?", r"systemctl status [A-Za-z0-9_.@-]+( --no-pager)?",
+    r"systemctl list-units( --type=[a-z]+| --state=[a-z]+| --no-legend| --no-pager)*")]
 
 
 def lecture_seule(cmd):
-    """Vrai si la commande ne peut rien écrire (liste de mots interdits, redirections refusées). Fonction pure."""
-    return bool(cmd.strip()) and not INTERDITS.search(cmd)
+    """Vrai si la commande est une lecture de la liste fermée (équipement : show/display/get, au plus un filtre
+    d'affichage ; Linux : lectures nommées). Tout le reste est refusé. Fonction pure."""
+    if not isinstance(cmd, str) or not cmd.strip() or DANGEREUX.search(cmd) or len(cmd) > 200:
+        return False
+    c = " ".join(cmd.split())
+    if any(x.fullmatch(c) for x in LINUX):
+        return True
+    base, _, filtre = c.partition(" | ")
+    if "|" in base or "|" in filtre or JAMAIS.search(c):
+        return False
+    return bool(EQUIPEMENT.fullmatch(base)) and (not filtre or bool(FILTRE.fullmatch(filtre)))
 
 
-assert lecture_seule("show running-config") and lecture_seule("ip -br address") and not lecture_seule("reload")
-assert not lecture_seule("echo x > /etc/passwd") and not lecture_seule("show run; write mem") and not lecture_seule("rm -rf /")
+for _c in SSH_DEFAUT + SSH_LINUX + ["show run | include hostname", "display current-configuration", "get system status",
+                                   "show interfaces status | count connected", "ip addr show dev eth0", "systemctl status ssh"]:
+    assert lecture_seule(_c), _c
+for _c in ["show run\nreload", "/sbin/reboot", "sudo rm -rf /x", "config t", "configure terminal", "systemctl mask x",
+           "systemctl --now disable x", "cat x | sh", "echo x|sudo tee y", "python3 -c 'print(1)'", "curl -X POST http://x",
+           "show run | redirect flash:x", "show run | append x", "crontab -r", "ip link set eth0 down", "request system reboot",
+           "find / -delete", "sed -i s/a/b/ x", "cat /etc/shadow", "reload", "echo x > /etc/passwd", "show run; write mem",
+           "rm -rf /", "show run | include a | tee x", "show $(reboot)", "show run | save x", "show run\r", ""]:
+    assert not lecture_seule(_c), _c
 
 
 def dans_plage(plage, maintenant):
@@ -74,7 +102,8 @@ def lire_ssh(e):
         sortie = []
         for c in lot:
             if not lecture_seule(c):
-                sortie.append(f"## {c}\n(refusée : pas une commande de lecture)")
+                journal("nuit lecture refusée", f"{e['nom']} : {c}")
+                sortie.append(f"## {c}\n(REFUSÉE : hors de la liste fermée de lecture ; à remplacer avec « hibou nuit ajouter »)")
                 continue
             if arret():
                 break

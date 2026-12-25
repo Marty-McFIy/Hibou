@@ -33,11 +33,11 @@ Relu dans le code des deux versions, puis essayé sur une vraie 0.14.3 (paquet p
 - **Recherche approfondie** : à corriger. L’outil `rechercher_code` est devenu asynchrone (PR 108) : `asyncio.to_thread(...)` rend une coroutine,
   l’erreur est avalée et le rapport perd la forge sans le dire. Remplacer par `await inst.rechercher_code_et_tickets(q)` et ne plus avaler
   l’erreur en silence. Rien d’équivalent dans Open WebUI (les sous-agents sont des outils de plus, coupés d’office).
-- **Tâches planifiées** : les automatisations d’Open WebUI font l’essentiel (horaires, journal, résultat dans une conversation, avec les droits de
-  leur auteur). Essayé : refusées à un compte ordinaire sans le droit `features.automations`, lancées et réussies avec. Elles n’envoient ni
-  ticket ni notification ntfy. Choix demandé au propriétaire. Si oui : retirer `amorces/taches/`, `hibou taches`, `taches_installer`,
-  `tache-ajouter` et `tache-retirer`, le jeton Forgejo des tâches ; poser `ENABLE_AUTOMATION_WEBHOOKS=false`, un nombre de tâches et un
-  intervalle minimal (`AUTOMATION_MAX_COUNT`, `AUTOMATION_MIN_INTERVAL`).
+- **Tâches planifiées** : décidé, les automatisations d’Open WebUI remplacent notre planificateur ; l’envoi en ticket ou en notification et les
+  droits viennent de la PR 107 (N594) : administrateurs seulement au départ, à ouvrir par groupe, car un ticket part avec le compte `hibou-redac`.
+  Essayé en 0.14.3 : refusées sans le droit `features.automations`, lancées et réussies avec. Retirer à la fusion ce que liste le HANDOFF de
+  la PR 107 (`amorces/taches/`, `hibou taches`, `taches_installer`, `tache-ajouter`, `tache-retirer`). À ajouter : `ENABLE_AUTOMATION_WEBHOOKS=false`
+  (adresse d’appel non utilisée, active d’office).
 - **Procédures** : `builtinTools.skills` existe toujours et la page choisie par « / » est encore jointe entière (relu, pas essayé en 0.14.3).
 - **Réglages retirés** : aucune variable posée par nos trois branches n’a disparu. Un réglage déjà en base l’emporte sur la variable : sur une
   forge mise à jour, passer par `/auths/admin/config` (souvenirs, automatisations), comme pour `detectArtifacts`.
@@ -65,7 +65,8 @@ endroit que `skills` : `builtinTools` = `{skills: false, memory: false, automati
    - recherche approfondie sur une question couverte par la documentation, le matériel et la forge : les trois dans les sources, puis export PDF ;
    - procédure publique par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;
    - page, schéma, tableau, puis correction de la page (Hibou, puis Hibou · Code) : bloc html complet, sans CDN ; exports, plein écran, portail ;
-   - tâche planifiée à cinq minutes : résultat, journal, retrait.
+   - tâches planifiées, avec un compte administrateur : une simple, une `[notification]`, une `[ticket équipe/dépôt]`, journal, retrait ; le compte
+     ordinaire n’en voit pas la page.
 3. Hibou · Code : une procédure sur la page web, sur un poste Linux et sur un poste Windows (PowerShell 5.1) ; relecture en 5 minutes au plus.
 4. Longue réponse, souvenirs allumés et panneau ouvert : pas de gel. Temps du premier mot avant et après la coupure des outils.
 5. `hibou revenir forge`, puis nouvelle mise à jour. Captures, note de version, PDF du manuel.

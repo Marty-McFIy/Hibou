@@ -3696,6 +3696,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Test (vraie image, avant et après) : liste, recherche, lecture, reprise d’une conversation du dossier par l’autre personne, nouvelle conversation de chacune ;
   l’auteur garde ses souvenirs, et son chat hors du dossier s’en sert encore. Une conversation hors du dossier reste refusée.
 - Limite : une réponse déjà écrite dans le dossier devient lisible quand il est partagé ; la fenêtre de partage le dit.
+
 ### N740 — Manuel PDF pixelisé au zoom
 
 - Constat : textes et schémas du PDF étaient déjà vectoriels. Les captures de l’administration, du poste Windows et du terminal n’avaient que 163 à 378
@@ -3707,3 +3708,14 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   l’administration en densité 4 sans serveur (vraie page, données d’exemple). La réinstallation sous Windows est un bloc de texte.
 - Test : plus aucune police « Type 3 » (`pdffonts`) ; administration à 820 points par pouce et plus (`pdfimages -list`) ; pages relues à l’image ; PDF
   de 10,3 Mo (8,9 avant). Restent sous 400 : les deux captures de VSCodium, le terminal et le rapport du matin, à refaire au banc.
+
+### N741 — Manuel difficile à suivre
+
+- Constat : quinze chapitres mêlaient les gestes de l’équipe et ceux de l’administrateur ; pages denses, procédures écrites en paragraphes, mêmes consignes
+  redites, captures sombres et nombreuses.
+- Diff : `Hibou-manuel.md` réécrit en quatre parties et sept annexes, 12 % de mots en moins ; règles de rangement et d’écriture en tête du fichier.
+  `construire-pdf.py` : page de partie, ouverture de chapitre avec la liste de ses titres, étapes, encadrés, endroit de la commande, renvois cliquables ; il
+  refuse un chapitre sans ouverture et un renvoi sans cible. `captures-admin.py` : thème Brume, fiche d’une personne et Hibou · Infra en plus, confirmation et téléphone retirés.
+- Retiré : le conseil d’activer la double authentification du compte administrateur, qui n’est pas proposée.
+- Test : commandes, réglages `HIBOU_*`, chemins, durées et tailles de l’ancien texte recherchés un à un dans le nouveau (restent dehors quelques détails internes, comme le nom des branches de rédaction) ; 94 pages relues à l’image ; aucune police
+  « Type 3 » ; liens vérifiés. Reste sous 400 points par pouce : rien.

@@ -72,6 +72,12 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Renfort coupé à la main** : `HIBOU_RENFORT=0` reste dans `config.env` quand Hibou réécrit ce fichier (N683).
 - **Contrôle anti-fuite** du dépôt public, avant l’envoi et dans la CI : adresses, noms internes, numéros, clés, et les vraies valeurs du site sans jamais les écrire (N531).
 
+**Manuel**
+
+- **Manuel réécrit et réorganisé** : quatre parcours (démarrer, utiliser au quotidien, administrer, dépanner) et sept annexes pour la technique.
+  Chapitres plus courts, étapes numérotées, endroit où lancer chaque commande, trois encadrés, captures en thème clair ; toutes les commandes,
+  tous les réglages et tous les noms d’alerte à la fin (N741).
+
 ## Socle à jour — à paraître (numéro donné à la publication)
 - **Open WebUI 0.14.3** : outils, boutons, exports, textes en français et charte adaptés. Après la mise à jour, chacun se reconnecte une fois. Les anciens formats `.doc` et `.ppt` ne sont plus lus : les enregistrer en `.docx` ou `.pptx` (N560).
 - **.NET 10** : l’agent de code, la CI, le modèle de projet C# et le miroir NuGet quittent .NET 8, qui n’est plus maintenu ; un projet resté en .NET 8 se construit encore (#95, N561).

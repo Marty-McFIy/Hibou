@@ -3696,3 +3696,14 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Test (vraie image, avant et après) : liste, recherche, lecture, reprise d’une conversation du dossier par l’autre personne, nouvelle conversation de chacune ;
   l’auteur garde ses souvenirs, et son chat hors du dossier s’en sert encore. Une conversation hors du dossier reste refusée.
 - Limite : une réponse déjà écrite dans le dossier devient lisible quand il est partagé ; la fenêtre de partage le dit.
+### N740 — Manuel PDF pixelisé au zoom
+
+- Constat : textes et schémas du PDF étaient déjà vectoriels. Les captures de l’administration, du poste Windows et du terminal n’avaient que 163 à 378
+  points par pouce une fois imprimées (prises en densité 1, ou trop petites), contre 420 et plus pour les autres.
+- Autre cause : une police variable devient dans le PDF une suite de dessins (« Type 3 »), aux lettres mal espacées à l’écran ; les flèches
+  tombaient sur une police de secours à empattements.
+- Diff (`docs/manuel/construire-pdf.py`) : polices fixes tirées des variables, numéros de page au sommaire, bas d’écran vide coupé (72 pages au lieu de
+  75), liste des captures sous 400 points par pouce en fin de fabrication. `docs/manuel/captures-admin.py` refait les captures de
+  l’administration en densité 4 sans serveur (vraie page, données d’exemple). La réinstallation sous Windows est un bloc de texte.
+- Test : plus aucune police « Type 3 » (`pdffonts`) ; administration à 820 points par pouce et plus (`pdfimages -list`) ; pages relues à l’image ; PDF
+  de 10,3 Mo (8,9 avant). Restent sous 400 : les deux captures de VSCodium, le terminal et le rapport du matin, à refaire au banc.

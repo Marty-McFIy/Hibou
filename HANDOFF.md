@@ -162,6 +162,18 @@ Passer à Forgejo 18, une fois publiée (prévue le 14/01/2027, avant l’arrêt
 
 À prévoir : Node 22 (image de l’agent) n’est plus suivi après avril 2027.
 
+## Manuel PDF plus net (N740)
+
+À la publication : `docs/manuel/captures-admin.py`, puis `docs/manuel/construire-pdf.py` (dépendances en tête de chaque fichier). Le second
+liste les captures sous 400 points par pouce. Captures à refaire au banc, fenêtre de 1280 × 800, densité 4 (`deviceScaleFactor: 4`), PNG à
+256 couleurs ; mettre à jour `GARDER` (bas d’écran coupé) dans `construire-pdf.py` si le nom ou le cadrage change :
+
+1. D’abord, les seules encore floues au zoom : VSCodium et Continue sous Windows, en Brume puis en Nuit (écran de la VM en 3840 × 2400, échelle
+   300 %) ; `hibou-code` dans le terminal ; rapport du matin de Hibou · Infra.
+2. Ensuite, nettes jusqu’à 400 % environ mais encore à l’ancienne charte : chat (accueil, sélecteur, sources, sécurité, recherche de code, connaissances,
+   procédure, gabarit, traduire, schéma), forge (pull request et ses fichiers, organisation, fiche technique, paquets, PR Java), documentation
+   (page, page réservée, recherche), dépôt `materiel`, espace de travail (Chat et Code), OpenCode, Grafana (LLM, évaluation, agent, dev, usage).
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions

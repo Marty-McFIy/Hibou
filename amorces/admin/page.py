@@ -119,7 +119,7 @@ def role_de(action, params):
 
 def deposer(qui, action, params, prevenir=False, libelle=""):
     if action == "mettre-a-jour-programmee":
-        # Une seule demande : l'hôte de forge la lance à l'heure (« mettre-a-jour tout » fait les serveurs l'un après l'autre).
+        # Une seule demande : l'hôte de forge la lance à l'heure (« mettre-a-jour cluster » : tous les hôtes, l'un après l'autre).
         i = deposer1(qui, action, params)
         if prevenir:
             # Heure dite telle que la personne l'a vue (son fuseau) : les VM tournent en UTC (N157).
@@ -130,9 +130,9 @@ def deposer(qui, action, params, prevenir=False, libelle=""):
             v = chemin("vues", i); d = json.load(open(v)); d["annonce"] = j; json.dump(d, open(v, "w"))
         return i
     # « Mettre à jour tout » : une demande signée par serveur, tirée chacune par l'hôte de sa VM (trois hôtes en
-    # production, un seul sur un petit site : il les fait l'une après l'autre, forge en dernier).
+    # production, un seul sur un petit site : il les fait l'une après l'autre, forge puis les nœuds supervisés en dernier).
     if action == "mettre-a-jour" and params.get("role") == "tout":
-        return [deposer1(qui, action, {"role": r}, k) for k, r in enumerate(roles_deployes())][0]
+        return [deposer1(qui, action, {"role": r}, k) for k, r in enumerate(roles_deployes() + ["noeuds"])][0]
     return deposer1(qui, action, params)
 
 

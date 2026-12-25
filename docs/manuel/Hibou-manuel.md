@@ -238,7 +238,7 @@ Sur l’hôte des cartes doc, puis sur celui des cartes dev :
 ./hibou installer dev
 ```
 
-Sur les autres nœuds d’un cluster : `./hibou installer noeud` (supervision de l’hôte seulement).
+Sur les autres nœuds d’un cluster : `./hibou installer noeud` (supervision de l’hôte seulement), une fois ; `mettre-a-jour cluster` s’en occupe ensuite.
 
 | Étape | Durée mesurée (une carte de 8 Go par serveur) |
 | --- | --- |
@@ -269,8 +269,8 @@ commande (bouton « Copier ») :
 - Windows, dans PowerShell : `irm http://accueil.<domaine>/postes/installer.ps1 | iex`
 - Linux : `(curl -fsSL http://accueil.<domaine>/postes/installer.sh || wget -qO- http://accueil.<domaine>/postes/installer.sh) | bash`
 
-Le script vérifie l’empreinte du certificat de Hibou, demande ton identifiant et ton mot de passe de la forge sans les afficher
-ni les garder, puis propose OpenCode, l’éditeur (VSCodium + Continue) ou les deux. Sous Windows, une fenêtre demande de confirmer
+Le script vérifie l’empreinte du certificat de Hibou, demande ton identifiant et ton mot de passe de la forge (et ton code, si tu as activé
+la double authentification) sans les afficher ni les garder, puis propose OpenCode, l’éditeur (VSCodium + Continue) ou les deux. Sous Windows, une fenêtre demande de confirmer
 le certificat : compare l’empreinte SHA-1 affichée avec celle que montrent le script et la page d’accueil, et réponds « Non » si elle
 diffère. Le script garde sur le poste un accès en lecture seule à la forge (chiffré pour ton compte Windows, lisible par toi seul
 sous Linux) : relancer la même commande met le poste à jour sans redemander tes identifiants, même avec OpenCode ouvert. Il marche hors ligne et sur un poste minimal.
@@ -402,6 +402,21 @@ ajoute-la aussi avec `hibou comptes`.
 | Proxmox | domaine OpenID `forgejo` | l’administrateur Hibou est administrateur Proxmox |
 | API des modèles | clé personnelle | rang de priorité de la personne |
 
+**Double authentification.** Chacun peut activer la sienne dans Forgejo (Configuration, puis Sécurité) : code d’une application ou clé de
+sécurité. Comme tout passe par Forgejo, elle protège aussi le chat, l’agent, la documentation et Grafana. Pour l’imposer, sur l’hôte de forge :
+
+```bash
+./hibou double-authentification administrateurs   # ou « tous », ou « non » (au départ)
+```
+
+- Active d’abord celle du compte administrateur de Hibou : tant qu’elle manque, la commande garde ton choix sans l’appliquer et te le dit.
+- Une personne concernée qui n’a pas la sienne est conduite à la page d’inscription à sa connexion ; ses accès (chat, git, jetons) sont
+  fermés jusque-là. Une fois inscrite, elle rouvre le chat ou le site voulu.
+- Avec git en HTTPS, un jeton d’accès remplace alors le mot de passe (Forgejo : Configuration, puis Applications).
+- Téléphone perdu : un administrateur retire la double authentification de la personne dans Forgejo (Administration du site, Comptes). Pour
+  l’administrateur lui-même, garde son code de secours hors ligne ; sinon, repasse sur « non », puis, sur forge :
+  `sudo docker exec -u git hibou-forge-forgejo-1 forgejo admin user reset-mfa --username <compte>`.
+
 ## Première visite et notifications personnelles
 
 À sa première connexion sur `https://accueil.<domaine>` ou dans l’espace de travail (`/espace/`), chaque personne suit une visite d’une minute :
@@ -440,7 +455,7 @@ confirmation dans la page.
 
 **Mise à jour programmée.** Choisis l’heure (7 jours au plus), avec ou sans prévenir l’équipe dans le chat (bandeau posé tout
 de suite). La demande signée attend dans la file de forge ; « Annuler » la retire tant qu’elle n’est pas partie, et retire le
-bandeau. L’hôte ne la lance qu’à son heure, et la refuse si elle a plus de 15 minutes de retard (hôte éteint à l’heure dite) :
+bandeau. « Tout » met à jour tous les hôtes du cluster, l’un après l’autre. L’hôte ne la lance qu’à son heure, et la refuse si elle a plus de 15 minutes de retard (hôte éteint à l’heure dite) :
 elle ne part jamais en retard sans toi. Une demande déjà exécutée n’est jamais rejouée (l’hôte garde la liste des demandes faites).
 
 **Ce qu’il peut faire seul.** Pour chaque action de Hibou · Infra, « Seul » ou « Attendre mon accord ». « Enregistrer les
@@ -470,7 +485,7 @@ lancer. Elle le dit aussi quand l’hôte n’est pas passé depuis plus de 3 mi
 
 **Plusieurs hôtes.** Quand forge, doc et dev sont sur des hôtes Proxmox différents, chaque hôte ne prend que ce qui le
 concerne : la mise à jour de la VM qu’il porte, et, pour l’hôte de forge, toutes les autres actions. « Mettre à jour tout »
-devient une demande par serveur (forge en dernier) : chaque hôte met à jour sa VM en même temps que les autres. À faire
+devient une demande par serveur (forge, puis les nœuds supervisés, en dernier) : chaque hôte met à jour sa VM en même temps que les autres. À faire
 sur **chaque** hôte qui porte une VM de Hibou :
 
 1. y copier le même bundle (même version, mêmes `config.env` et `secrets.chiffre`) ;
@@ -1280,6 +1295,18 @@ ne redémarre que si le noyau ou le pilote NVIDIA changent (redémarrage automat
 chaque hôte et `essai` sur l’hôte de forge. Sur un hôte qui porte plusieurs VM, `./hibou mettre-a-jour tout` enchaîne
 forge, doc et dev avec une seule phrase de passe.
 
+**Tout un cluster d’une commande.** Sur l’hôte qui porte forge :
+
+```bash
+./hibou mettre-a-jour cluster             # une phrase de passe, une seule annonce de maintenance
+```
+
+Cet hôte passe d’abord, puis ceux qui portent doc ou dev, puis les nœuds seulement supervisés (ceux qui ont déjà reçu
+`installer noeud`). Chaque hôte lit le bundle partagé (`hibou partage`), sinon une copie est envoyée dans `/var/lib/hibou/bundle-cluster` ; un nœud
+supervisé ne reçoit que ses fichiers. Un nœud éteint, injoignable ou jamais préparé est nommé et laissé de côté. Si un hôte de doc ou de
+dev échoue, la suite s’arrête ; un nœud supervisé en échec n’arrête pas les autres. Relance la même commande : ce qui est à jour passe vite.
+`./hibou mettre-a-jour noeuds` ne fait que les nœuds supervisés. Il faut l’accès SSH root entre les nœuds, ouvert par le cluster Proxmox.
+
 **Les postes aussi.** Après la mise à jour de forge, chacun relance l’installateur sur son poste (chapitre 4). Dans `hibou-docs`, relis
 et fusionne la pull request « mise à jour des outils » s’il y en a une.
 
@@ -1420,7 +1447,7 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
   clés d’API, nouveaux jetons des comptes de service (anciens révoqués), nouvelles applications de connexion, nouveau
   secret de webhook, partout (forge, doc, dev, copies du bundle des autres nœuds, sauvegarde hors cluster) ; compte rendu
   dans `/var/log/hibou/secrets-<date>.txt`. Restent à changer à la main : mots de passe des personnes et de l’administrateur, phrase du bundle.
-- **Comptes** : double authentification de l’administrateur Forgejo ; branche `main` protégée partout, y compris pour
+- **Comptes** : double authentification de l’administrateur Forgejo, imposée au choix aux administrateurs ou à tous (chapitre 6) ; branche `main` protégée partout, y compris pour
   les administrateurs.
 - **Notifications personnelles** : le service `hibou-moi` de forge n’a aucun droit système et lit Forgejo en lecture seule ; il reconnaît
   chaque personne par sa session, vérifiée auprès de Forgejo. Il garde son identifiant, son adresse, ses réglages et ses trente derniers avis
@@ -1457,10 +1484,13 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou` | partout (terminal) | menu des actions possibles sur cette machine |
 | `hibou mettre-a-jour <rôle> [bundle]` | hôte Proxmox | instantané, puis n’apporte que ce qui a changé, puis contrôle ; avec le bundle d’un disque, sur l’hôte qui partage : copié d’abord sur le partage |
 | `hibou mettre-a-jour tout` | hôte Proxmox | forge, doc et dev de cet hôte, phrase demandée une fois |
+| `hibou mettre-a-jour cluster` | hôte de forge | tous les hôtes de Hibou et les nœuds supervisés du cluster, l’un après l’autre |
+| `hibou mettre-a-jour noeuds` | hôte de forge | les nœuds seulement supervisés |
 | `hibou revenir <forge\|doc\|dev>` | hôte Proxmox | remet la VM comme avant sa dernière mise à jour |
 | `hibou restaurer [forge]` | hôte de forge | remet forge dans l’état d’une sauvegarde nocturne, puis la réaligne sur le bundle |
 | `hibou annuaire [retirer]` | hôte de forge | relie Hibou à l’Active Directory (ou coupe la liaison) |
 | `hibou courriel [retirer]` | hôte de forge | alertes par courriel, en plus de ntfy (relais SMTP de l’entreprise) |
+| `hibou double-authentification [non\|administrateurs\|tous]` | hôte de forge | l’impose dans Forgejo, donc partout (non au départ) |
 | `hibou haute-disponibilite [retirer]` | hôte de forge | forge redémarre sur un autre nœud du cluster si le sien tombe |
 | `hibou essai-restauration` | hôte de forge | restaure la dernière sauvegarde dans une VM isolée, la contrôle, la détruit |
 | `hibou essai-reprise` | hôte de forge | rouvre et contrôle la dernière sauvegarde hors cluster |

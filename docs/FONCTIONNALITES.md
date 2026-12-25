@@ -39,12 +39,12 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Plusieurs cartes | Le modèle se répartit au prorata de la mémoire sur les cartes du modèle choisi au menu ; une carte différente reste au repos ou sert de carte de recherche ; chaque serveur épinglé à ses cartes par UUID | Validé (2 cartes de 8 Go : 56 tokens/s pour le 9B) |
 | Hôte partagé | `HIBOU_RAM_GPU`, `HIBOU_CPU_GPU` : mémoire et fils de la VM GPU | Validé |
 | doc et dev sur un même hôte | Mémoire partagée en deux, cartes réparties par rôle (recherche, images, LLM) ; les deux VM tournent ensemble | Validé (carte de 4 Go + 1 carte de 8 Go pour doc, 1 carte de 8 Go pour dev) |
-| Mise à jour | `hibou mettre-a-jour <rôle>` : n’apporte que ce qui a changé, garde comptes, secrets, conversations et dépôts ; ne redémarre que les services dont la configuration change ; s’arrête si un service redémarre en boucle ; redémarre seule la VM quand le pilote NVIDIA change ; `mettre-a-jour tout` enchaîne forge, doc et dev d’un même hôte | Validé |
+| Mise à jour | `hibou mettre-a-jour <rôle>` : n’apporte que ce qui a changé, garde comptes, secrets, conversations et dépôts ; ne redémarre que les services dont la configuration change ; s’arrête si un service redémarre en boucle ; redémarre seule la VM quand le pilote NVIDIA change ; `mettre-a-jour tout` enchaîne forge, doc et dev d’un même hôte ; `mettre-a-jour cluster` enchaîne tous les hôtes et les nœuds supervisés (à valider sur trois hôtes) | Validé |
 | Filet des mises à jour | Instantané Proxmox `hibou-avant-maj` de la VM au début de chaque mise à jour (disque seul, VM en marche, quelques secondes ; un seul par VM) ; contrôle après coup (conteneurs, service principal) ; `hibou revenir <forge\|doc\|dev>` remet la VM comme avant, après confirmation ; disques en qcow2 sur les stockages en fichiers (NFS, dossier) | Validé (instantané à chaud d’une VM à carte passée en 2 s) |
 | Changement de profil | « Changer seulement les cartes et les modèles » : ancien modèle retiré du bundle et de la VM ; chat, OpenCode, relecteur et évaluation rebranchés automatiquement | Validé (4B → 9B → 4B) |
 | Pare-feu | Les ports des serveurs GPU ne s’ouvrent qu’à forge (nftables) | Validé |
 | Réseau isolé | DNS et heure servis par forge, autorité de certification interne, TLS partout | Validé |
-| Supervision des autres nœuds | `hibou installer noeud` | À valider |
+| Supervision des autres nœuds | `hibou installer noeud`, puis `hibou mettre-a-jour cluster` | À valider |
 | Installation en une commande | `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh \| bash` sur l’hôte Proxmox : dernière version téléchargée, empreinte et signatures vérifiées, puis installation en ligne (0.25.0) | Validé |
 | Installation en ligne | `hibou en-ligne` sur un hôte Proxmox connecté : VM de préparation créée d’office, même menu, bundle rapatrié et vérifié, installation ou mise à jour de forge, doc et dev sans disque de transport | Validé |
 | doc et dev au choix | Menu « Serveurs d’IA » : les deux, doc seul ou dev seul ; forge s’adapte (chat, OpenCode, relecture, supervision) | Validé (les trois cas) |
@@ -53,6 +53,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Certificats après un long arrêt | Autorité intermédiaire renouvelée au démarrage de forge et à chaque mise à jour (`hibou certificats`) ; la racine installée sur les postes ne change pas | Validé |
 | Essai de bout en bout | `hibou essai` : compte temporaire, connexion par Forgejo au chat, à OpenCode et à Grafana, réponses sourcées, fichier joint, export, PR, runner, relecture, notifications, documents bureautiques joints, tests et relecture d’une PR de code, attente annoncée, boutons Publier et Word, « Documenter un dépôt » (depuis Hibou et en direct), agent de code (ticket → PR) ; 26 contrôles en 6 à 8 min ; contrôles des composants absents « SAUTÉ » | Validé |
 | Comptes des personnes | `hibou comptes` : ajouter une personne ou plusieurs d’un coup (fichier ou CSV), changer d’équipes ou de priorité, nouvelle clé personnelle, retirer (connexion bloquée), appliqué à forge, doc et dev, même sur d’autres hôtes | Validé |
+| Double authentification | `hibou double-authentification` : imposée par Forgejo aux administrateurs ou à tous, donc partout ; non au départ, jamais avant celle de l’administrateur | À valider |
 | Comptes créés dans Forgejo | Personne créée dans Forgejo et ajoutée à l’équipe dev : instance OpenCode en 5 min au plus, administrateurs prévenus ; retirée de l’équipe, elle perd son instance ; `hibou comptes` reste la référence (rang, clé, retrait) | Validé (instance en 4 min, retrait en 31 s) |
 | Garde-fou des modèles | Ancien modèle gardé à chaque changement (`/srv/models.precedent`) ; recul à l’évaluation (plus de 10 % et plus d’une tâche et demie) : alerte `ModelesEnRecul` ; `hibou revenir-modeles doc\|dev` | Validé (recul provoqué, alerte, retour) |
 | Page d’accueil | `accueil.<domaine>` en HTTP et HTTPS : services, certificat de l’autorité interne à installer, notifications | Validé |
@@ -210,5 +211,5 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 
 - Valider les paliers de 16 Go et plus sur des cartes de cette taille. Génération d’images sur une carte de 8 Go ou plus (SDXL) non essayée.
 - Valider la supervision d’un nœud supplémentaire (`hibou installer noeud`) sur un vrai cluster.
-- Authentification à deux facteurs imposée et rotation automatique des jetons.
+- Valider `hibou mettre-a-jour cluster` sur trois hôtes et `hibou double-authentification` sur une vraie forge.
 - Relecteur : avec les petits modèles (9B), l’avis reste à vérifier ; un conseil peut être faux. Il est consultatif.

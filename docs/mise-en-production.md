@@ -44,7 +44,7 @@ Chaque étape se vérifie par une commande : rien n’est validé « à l’œil
 
 ## 4. Sécurité
 
-- [ ] Double authentification du compte administrateur de Forgejo.
+- [ ] Double authentification du compte administrateur de Forgejo, code de secours gardé hors ligne ; puis, au choix, `hibou double-authentification`.
 - [ ] Certificat racine `/srv/hibou/hibou-ca.crt` installé sur les postes (navigateurs).
 - [ ] `/root/hibou-acces.txt` sur forge : clés personnelles remises à chacun, fichier conservé hors ligne puis effacé.
 - [ ] Si un secret a pu être vu (essais, captures, journaux) : `hibou renouveler-secrets` sur l’hôte de forge.

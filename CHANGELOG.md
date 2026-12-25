@@ -14,6 +14,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   dans le bundle ; il informe, il ne bloque pas (#36, N434).
 - **Évaluation sur les questions de l’équipe** : elles s’ajoutent par pull request dans `hibou-eval` (`equipe/`), refusées si elles contiennent une
   adresse électronique, un téléphone ou une adresse IP ; leur score compte dans le garde-fou des modèles (#39, N435).
+- **Double authentification imposée, au choix** : `hibou double-authentification` l’impose aux administrateurs ou à tous, dans Forgejo donc partout.
+  Éteinte au départ, jamais appliquée avant celle de l’administrateur (#16, N438).
+- **Double authentification de l’administrateur** : une fois activée, elle ne bloque plus les mises à jour, l’essai ni l’installateur de poste (N437).
+- **Tout le cluster d’une commande** : `hibou mettre-a-jour cluster` enchaîne les hôtes de Hibou puis les nœuds supervisés, avec une phrase et une
+  annonce ; la mise à jour programmée depuis la page d’administration passe par là (#33, N439, N440).
 - **Veille des versions** : elle suit aussi Open WebUI, llama-swap et neuf outils du script (#40, N436).
 - **Images** : Prometheus 3.17.0, Grafana 13.4.0, ntfy 2.38.4. Sur une machine de préparation existante :
   `HIBOU_ACTUALISER=prometheus,grafana,ntfy ./hibou telecharger` (N436).

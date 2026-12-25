@@ -3061,6 +3061,7 @@ verifier() {
     a_relire=$(LC_ALL=C comm -13 <(tail -n +2 "$memo") <(etat_verification "$b") | cut -f1)   # B153 : ordre C des deux côtés (locale en_US de Proxmox)
     # Fichier absent du disque : stat ne le liste pas, comm ne le voit donc pas ; sa ligne est passée à sha256sum, qui le signale.
     absents=$(cd "$b" && sed 's/^[0-9a-f]\{64\}  //' SHA256SUMS | while IFS= read -r f; do [[ -e "$f" ]] || printf '%s\n' "$f"; done)
+    [[ ! -f "$b/.partiel" ]] || absents=""   # copie partielle : absents attendus (N439 ; seuls à relire, sha256sum sortait en erreur)
     n=$(printf '%s\n%s\n' "$a_relire" "$absents" | grep -c . || true)   # grep -c sort en erreur à 0
     if (( n == 0 )) || (cd "$b" && { printf '%s\n%s\n' "$a_relire" "$absents" | grep . | LC_ALL=C sort -u \
         | awk 'NR==FNR{v[$0]=1; next} {l=$0; sub(/^[0-9a-f]{64}  /, "", l); if (l in v) print}' - SHA256SUMS; } | sha256sum --quiet -c "${opt[@]}" -); then
@@ -13830,7 +13831,7 @@ except ValueError: pass
 else: raise SystemExit(1)
 PY
   # Menu : actions selon la machine ; mettre-a-jour tout : récapitulatif ; résumé de la semaine : mise en forme.
-  [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,$(composant alertes && echo courriel,)double-authentification,$([[ -f /etc/pve/corosync.conf ]] && echo haute-disponibilite,)diagnostic,essai,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
+  [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "$([[ -f /etc/pve/corosync.conf ]] && echo mettre-a-jour cluster,)mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,$(composant alertes && echo courriel,)double-authentification,$([[ -f /etc/pve/corosync.conf ]] && echo haute-disponibilite,)diagnostic,essai,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
     || erreur "Menu : actions proposées sur l’hôte de forge et doc incorrectes."
   [[ "$(actions_menu proxmox "dev" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour dev,comptes,diagnostic,renouveler-secrets,revenir-modeles dev,revenir dev,aide,," ]] \
     || erreur "Menu : actions proposées sur un hôte dev seul incorrectes."
@@ -13839,6 +13840,16 @@ PY
   [[ "$(printf 'forge 75 ok\ndoc 3600 echec\ndev - non\n' | recap_maj | sed 's/\x1b\[[0-9;]*m//g' | tr -s ' ')" == " forge 1 min 15 s à jour
  doc 60 min 00 s en échec
  dev — pas lancé" ]] || erreur "mettre-a-jour tout : récapitulatif incorrect."
+  ( HIBOU_VMID_FORGE=1 HIBOU_VMID_DOC=2 HIBOU_VMID_DEV=3 HIBOU_ROLES=doc,dev
+    hostname() { echo a; }; ssh() { case "$*" in *@4*) echo noeud ;; *@5*) return 255 ;; *@6*) echo neuf ;; *) echo neuf ;; esac; }
+    pvesh() { if [[ "$2" == */status ]]; then jq -nc '[["a",1],["b",1],["c",0],["d",1],["e",1],["f",1]] | to_entries | map({type: "node", name: .value[0], ip: "\(.key + 1)", online: .value[1]})'
+      else echo '[{"node":"a","vmid":1},{"node":"b","vmid":2},{"node":"c","vmid":3},{"node":"d","vmid":12}]'; fi; }
+    [[ "$(inventaire_cluster)" == "a 1 ici forge
+b 2 vm doc
+c 3 eteint dev
+d 4 noeud 
+e 5 injoignable 
+f 6 neuf " ]] ) || erreur "mettre-a-jour cluster : nœuds mal classés."
   source_semaine | HIBOU_AUTOTEST=1 python3 - >/dev/null || erreur "Résumé de la semaine : mise en forme incorrecte."
   # Amorces générées (gabarits, modèles, outil « gabarits ») : identiques à ce que produit le générateur (une retouche à la main
   # dans amorces/ sans la reporter dans generer-amorces.py serait perdue à la génération suivante).
@@ -15255,7 +15266,7 @@ PY
             local csv=""; if [[ " ${args[*]} " == *" @CSV@ "* ]]; then csv=$(mktemp); jq -r .csv <<< "$j" > "$csv"; args=("${args[@]/@CSV@/$csv}"); fi
             entree=$( { head -1 /etc/hibou/admin-phrase; jq -r '.entree[]' <<< "$j"; } )
             audit_commande "${args[@]}" 2>/dev/null || true
-            if sortie=$(printf '%s\n' "$entree" | NO_COLOR=1 HIBOU_ADMIN_WEB=1 timeout 7200 "$b/hibou" "${args[@]}" 2>&1); then statut=réussi; else statut=échec; fi
+            if sortie=$(printf '%s\n' "$entree" | NO_COLOR=1 HIBOU_ADMIN_WEB=1 timeout "$([[ "${args[*]}" == "mettre-a-jour cluster" ]] && echo 21600 || echo 7200)" "$b/hibou" "${args[@]}" 2>&1); then statut=réussi; else statut=échec; fi
             [[ -z "$csv" ]] || rm -f "$csv"
           fi
         fi
@@ -15437,6 +15448,7 @@ actions_menu() {  # contexte(proxmox|forge|connectee) rôles_locaux
   case $ctx in
     proxmox)
       if [[ -n "$locaux" ]]; then
+        [[ " $locaux " == *" forge "* && -f /etc/pve/corosync.conf ]] && echo "Mettre à jour tout le cluster|mettre-a-jour cluster"
         [[ "$locaux" == *" "* ]] && echo "Tout mettre à jour ici ($locaux)|mettre-a-jour tout"
         for r in $locaux; do echo "Mettre à jour $r|mettre-a-jour $r"; done
         echo "Personnes : ajouter, équipes, priorité, nouvelle clé, retirer|comptes"
@@ -15493,7 +15505,7 @@ recap_maj() {
     [[ -n "$r" ]] || continue
     case $e in ok) e="${SUCCES}à jour${FIN}" ;; echec) e="${DANGER}en échec${FIN}" ;; *) e="${PIERRE}pas lancé${FIN}" ;; esac
     if [[ "$s" == - ]]; then s="—"; else s="$((s / 60)) min $(printf '%02d' $((s % 60))) s"; fi
-    printf '    %-6s %-13s %s\n' "$r" "$s" "$e"
+    printf '    %-16s %-13s %s\n' "$r" "$s" "$e"
   done
   return 0
 }
@@ -15528,6 +15540,7 @@ mettre_a_jour_tout() {  # [bundle] : forge, puis doc, puis dev, pour les VM de c
   local locaux ailleurs="" r debut rc=0 etats="" reste="" echoue=""
   locaux=$(roles_locaux)
   for r in forge $(roles_ia); do [[ " $locaux " == *" $r "* ]] || ailleurs+="$r "; done
+  [[ -z "${HIBOU_CLUSTER:-}" ]] || ailleurs=""   # « mettre-a-jour cluster » s’en occupe
   [[ -n "$locaux" ]] || erreur "Aucune VM de Hibou sur cet hôte." "Lance la commande sur l’hôte qui porte forge, doc ou dev (${HIBOU_ROLES:-doc,dev} prévus)."
   etape "Mise à jour de tout ce qui tourne ici : $locaux"
   [[ -z "$ailleurs" ]] || note "VM sur un autre hôte, à mettre à jour depuis celui-ci ensuite : ${ailleurs% }."
@@ -15557,6 +15570,108 @@ mettre_a_jour_tout() {  # [bundle] : forge, puis doc, puis dev, pour les VM de c
   fi
   maintenance_auto fin
   dire "Tout est à jour sur cet hôte. Ensuite : hibou diagnostic, et hibou essai sur l’hôte de forge."
+}
+
+# Tout le cluster d’une commande (#33), depuis l’hôte de forge : cet hôte d’abord, puis ceux qui portent doc ou dev, puis les
+# nœuds seulement supervisés (exportateurs, consommation, connexion Proxmox), déjà préparés par « installer noeud ». Un nœud
+# éteint ou jamais préparé est nommé, jamais touché. Phrase de passe et annonce de maintenance : une seule fois.
+NOEUD_DOSSIER=/var/lib/hibou/noeud
+inventaire_cluster() {  # → « nom ip genre rôles », genre : ici, vm, noeud, neuf, injoignable ou eteint
+  local vms n ip ok r v l genre
+  vms=$(pvesh get /cluster/resources --type vm --output-format json 2>/dev/null | jq -r '.[] | "\(.node) \(.vmid)"')
+  while read -r n ip ok <&3; do
+    l=""; for r in forge $(roles_ia); do v="HIBOU_VMID_${r^^}"; ! grep -qx "$n ${!v:-}" <<< "$vms" || l+="$r,"; done
+    if [[ "$n" == "$(hostname)" ]]; then genre=ici
+    elif [[ "$ok" != 1 ]]; then genre=eteint
+    elif ! v=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "root@$ip" '[ -f /etc/systemd/system/smartctl-exporter.service ] && echo noeud || echo neuf' 2>/dev/null); then genre=injoignable
+    elif [[ -n "$l" ]]; then genre=vm
+    else genre=$v; fi
+    printf '%s %s %s %s\n' "$n" "$ip" "$genre" "${l%,}"
+  done 3< <(noeuds_cluster)
+}
+bundle_distant() {  # ip bundle → dossier du même bundle sur ce nœud : même chemin, partage NFS, sinon copie complète
+  local ip=$1 b=$2 d copie=/var/lib/hibou/bundle-cluster libre
+  d=$(ssh -n -o BatchMode=yes "root@$ip" "for d in $(printf '%q' "$b") /mnt/pve/hibou-bundle/actuel; do
+      [ \"\$( { sha256sum < \"\$d/SHA256SUMS\"; } 2>/dev/null)\" = '$(sha256sum < "$b/SHA256SUMS")' ] && { echo \"\$d\"; break; }; done; true") || return 1
+  [[ -z "$d" ]] || { printf '%s' "$d"; return 0; }
+  libre=$(ssh -n -o BatchMode=yes "root@$ip" "mkdir -p $copie && chmod 750 $copie && echo \$(( \$(df --output=avail -k $copie | tail -1) + \$(du -sk $copie | cut -f1) ))") || return 1
+  (( libre > $(du -skL "$b" | cut -f1) + 5242880 )) || { note "Pas assez de place sur ce nœud pour une copie du bundle ($copie) : partage-le avec « hibou partage »." >&2; return 1; }
+  note "Copie du bundle vers $copie (« hibou partage » l’évite)." >&2
+  rsync -a --delete --exclude=/.verrou -e "ssh -o BatchMode=yes" "$b/" "root@$ip:$copie/" >&2 && printf '%s' "$copie"
+}
+maj_hote_distant() {  # ip bundle : « mettre-a-jour tout » sur un autre hôte ; il vérifie lui-même son bundle
+  local d; d=$(bundle_distant "$1" "$2") || return 1
+  d=$(printf '%q' "$d")
+  printf '%s\n' "$PHRASE" | ssh -o BatchMode=yes "root@$1" "HIBOU_CLUSTER=1 HIBOU_MAINTENANCE=non $d/hibou mettre-a-jour tout $d"
+}
+maj_noeud() {  # ip bundle : fichiers du rôle noeud seulement (copie partielle, déjà vérifiée ici), puis « installer noeud »
+  ssh -n -o BatchMode=yes "root@$1" "install -d -m 750 $NOEUD_DOSSIER && touch $NOEUD_DOSSIER/.partiel" || return 1
+  (cd "$2" && rsync -aR --delete -e "ssh -o BatchMode=yes" hibou MANIFEST.md SHA256SUMS config.env secrets.chiffre amorces apt/pve extra/pve \
+    "root@$1:$NOEUD_DOSSIER/") || return 1
+  printf '%s\n' "$PHRASE" | ssh -o BatchMode=yes "root@$1" "$NOEUD_DOSSIER/hibou installer noeud $NOEUD_DOSSIER"
+}
+mettre_a_jour_cluster() {  # cluster|noeuds [bundle] ; noeuds : les nœuds seulement supervisés
+  local portee=$1 b n ip genre roles rc debut etats="" echoue="" rates="" autres="" hors r tous
+  exiger_root
+  [[ -f /etc/pve/.version ]] || erreur "« mettre-a-jour $portee » se lance sur l’hôte Proxmox qui porte forge."
+  b="$(cd "${2:-$BUNDLE}" && pwd)"
+  [[ -f "$b/MANIFEST.md" && -f "$b/config.env" ]] || erreur "Je ne trouve pas le bundle dans $b." "Indique son dossier : hibou mettre-a-jour $portee /chemin/du/bundle"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  if [[ ! -f /etc/pve/corosync.conf ]]; then
+    [[ "$portee" == cluster ]] || { note "Pas de cluster Proxmox : aucun autre nœud à mettre à jour."; return 0; }
+    mettre_a_jour_tout "$b"; return
+  fi
+  [[ " $(roles_locaux) " == *" forge "* ]] || erreur "La VM forge n’est pas sur ce nœud." "Lance la commande sur le nœud qui la porte (pvesh get /cluster/resources --type vm)."
+  tous=$(inventaire_cluster)
+  [[ -n "$tous" ]] || erreur "Je ne peux pas lire les nœuds du cluster." "pvecm status"
+  etape "Mise à jour du cluster"
+  while read -r n ip genre roles; do
+    case $genre in
+      ici|vm) [[ "$portee" == noeuds ]] || note "$n : ${roles//,/, }" ;;
+      noeud) note "$n : supervision" ;;
+      neuf) autres+="$n (jamais préparé : hibou installer noeud), " ;;
+      injoignable) autres+="$n (SSH root du cluster refusé), " ;;
+      eteint) autres+="$n (éteint), " ;;
+    esac
+    # Hôte de forge, doc ou dev hors d’atteinte : le reste se fait, mais la commande ne finit pas en réussite.
+    [[ "$portee" == noeuds || ! "$genre" =~ ^(injoignable|eteint)$ || -z "$roles" ]] || { etats+="$n - non"$'\n'; rates+="$n (${roles//,/, }) "; }
+  done <<< "$tous"
+  [[ -z "$autres" ]] || note "Laissés de côté : ${autres%, }."
+  if [[ "$portee" == noeuds ]] && ! grep -q '^[^ ]* [^ ]* noeud ' <<< "$tous"; then fait "Aucun nœud seulement supervisé à mettre à jour."; return 0; fi
+  verifier "$b"
+  secrets "$b"
+  [[ "$portee" == noeuds ]] || maintenance_auto debut "tout le cluster"
+  for genre in ici vm noeud; do
+    [[ "$portee" == cluster || $genre == noeud ]] || continue
+    while read -r n ip _ roles <&4; do
+      if [[ -n "$echoue" ]]; then etats+="$n - non"$'\n'; continue; fi
+      etape "$n"
+      debut=$SECONDS
+      # Même sous-shell que mettre_a_jour_tout : set -e reste actif dedans, un échec n’arrête que lui.
+      set +e
+      ( set -e
+        case $genre in
+          ici) HIBOU_MAINT_AUTO=garder HIBOU_CLUSTER=1; mettre_a_jour_tout "$b" ;;   # l’annonce est posée et retirée ici, une fois
+          vm) maj_hote_distant "$ip" "$b" ;;
+          noeud) maj_noeud "$ip" "$b" ;;
+        esac )
+      rc=$?
+      set -e
+      if (( rc == 0 )); then etats+="$n $((SECONDS - debut)) ok"$'\n'
+      else
+        etats+="$n $((SECONDS - debut)) echec"$'\n'; rates+="$n "
+        [[ $genre == noeud ]] || echoue=$n   # serveur en échec : rien de plus ; nœud supervisé : les autres continuent
+      fi
+    done 4< <(awk -v g="$genre" '$3 == g' <<< "$tous")
+  done
+  printf '\n'; dire "Récapitulatif du cluster"
+  printf '%s' "$etats" | recap_maj
+  hors=""; for r in forge $(roles_ia); do grep -q "\b$r\b" <<< "$(cut -d' ' -f4 <<< "$tous")" || hors+="$r "; done
+  [[ -z "$hors" || "$portee" == noeuds ]] || note "Hors de ce cluster : ${hors% }. Sur leur hôte : hibou mettre-a-jour <rôle>."
+  [[ -z "$rates" ]] || erreur "Pas à jour : ${rates% }." "Corrige d’après les messages ci-dessus, puis relance « hibou mettre-a-jour $portee » : ce qui est déjà à jour passe vite."
+  [[ "$portee" == noeuds ]] || maintenance_auto fin
+  dire "Cluster à jour.$([[ "$portee" == noeuds ]] || echo " Ensuite : hibou diagnostic, puis hibou essai.")"
 }
 
 # ─── Maintenance annoncée (0.15.0, N64) : bannière dans le chat et notification ntfy (sujet hibou-pr) ─────────────
@@ -15884,6 +15999,7 @@ aide() {
     hibou appliquer <différentiel> <bundle>   Côté isolé : applique un différentiel, puis vérifie tout le bundle.
     hibou installer <rôle> [dossier]     Sur l’hôte Proxmox : crée la VM et installe tout, sans question.
     hibou mettre-a-jour <rôle> [dossier] Sur l’hôte Proxmox : n’apporte que ce qui a changé (images, modèles, cartes, réglages).
+    hibou mettre-a-jour cluster [dossier]   Sur l’hôte de forge : tous les hôtes de Hibou et les nœuds supervisés du cluster, l’un après l’autre.
     hibou mettre-a-jour tout [dossier]   Sur l’hôte Proxmox : forge, puis doc, puis dev (VM de cet hôte), phrase demandée une fois.
     hibou configurer [dossier]           Sur forge : rejoue comptes, dépôts et connexion unique.
     hibou nuit [dossier] [action]        Sur l’hôte Proxmox : Hibou · Infra (lectures de la nuit, rapport du matin) : activer, ajouter, plage, essai, arreter…
@@ -15950,7 +16066,8 @@ case "${1:-menu}" in
   signer)      shift; signer_bundle "$(cd "${1:-$BUNDLE}" && pwd)" ;;
   installer)   shift; HIBOU_EPINGLER=1 installer "$@" ;;
   mettre-a-jour) shift; export HIBOU_EPINGLER=1
-    if [[ "${1:-}" == tout ]]; then shift; par_le_partage "${1:-}"; mettre_a_jour_tout ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}
+    if [[ "${1:-}" =~ ^(cluster|noeuds)$ ]]; then par_le_partage "${2:-}"; mettre_a_jour_cluster "$1" ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}
+    elif [[ "${1:-}" == tout ]]; then shift; par_le_partage "${1:-}"; mettre_a_jour_tout ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}
     else par_le_partage "${2:-}"; HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "${1:-}" ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}; maintenance_auto fin; fi ;;
   semaine)     shift; semaine "$@" ;;
   maintenance) shift; maintenance "$@" ;;

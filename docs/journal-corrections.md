@@ -3245,3 +3245,50 @@ Essayé hors serveur, avec les vraies images en conteneurs ; ce qui reste à con
 - Contournement : regarder les pages de versions en amont.
 - Preuve : Prometheus : 21 règles acceptées par `promtool` ; ntfy : message d’alerte reçu ; Grafana : retouches de la charte posées, tableau
   « Évaluation des modèles » identique à la 13.3.2 en Nuit et en Brume, à deux détails de menu près.
+
+### N437 — Double authentification de l’administrateur : Hibou n’entre plus dans Forgejo
+
+- Constat : une fois activée la double authentification que Hibou conseille à l’administrateur, `mettre-a-jour forge`, `configurer`, `hibou miroir` et
+  `essai` s’arrêtaient sur un refus de Forgejo (401) ; l’installateur de poste aussi, pour une personne qui avait activé la sienne.
+- Cause : ces commandes appelaient Forgejo avec le mot de passe seul, que Forgejo refuse alors.
+- Correction : Hibou crée un jeton temporaire avec l’outil de Forgejo, dans son conteneur, et l’efface à la fin. L’installateur de poste demande
+  le code quand le mot de passe est refusé.
+- Contournement : désactiver la double authentification de l’administrateur le temps de la commande.
+- Preuve : vrai Forgejo 17, administrateur inscrit : API, action au nom d’un autre compte, clonage et envoi git, jetons de service recréés ;
+  aucun jeton temporaire restant. Installateurs exécutés avec le bon code, un mauvais et aucun (curl, wget, PowerShell 7).
+
+### N438 — Double authentification jamais imposée (#16)
+
+- Constat : chacun l’activait s’il voulait ; rien ne permettait de l’exiger, même des administrateurs.
+- Cause : l’exigence de Forgejo bloque aussi les jetons : imposée à tous, elle coupait l’agent, le relecteur, la rédaction et le runner.
+- Correction : `hibou double-authentification administrateurs|tous|non`, non au départ. Forge ne l’applique que si l’administrateur a la sienne. Les
+  comptes de service reçoivent un second facteur que personne ne détient : leurs jetons marchent, leur mot de passe non. `hibou essai` s’inscrit seul.
+- Contournement : aucun.
+- Preuve : vrai Forgejo 17 : personne sans second facteur refusée (403), comptes de service servis, tâche du runner réussie avec son jeton,
+  connexion d’essai avec inscription puis accord OAuth ; autotest.
+
+### N439 — Copie partielle du bundle refusée une fois sur deux
+
+- Constat : relancé avec les mêmes fichiers, `installer noeud` sur une copie partielle s’arrêtait sur « Des fichiers sont abîmés ou manquants », puis passait au coup suivant.
+- Cause : au deuxième passage, seuls les fichiers absents exprès restaient à contrôler ; `sha256sum` sort en erreur quand il n’a rien vérifié.
+- Correction : dans une copie partielle, les fichiers absents ne sont plus relus. Un fichier présent et modifié est toujours refusé.
+- Contournement : relancer.
+- Preuve : six passages de suite réussis ; un fichier modifié sur le nœud refusé.
+
+### N440 — Mise à jour d’un cluster, nœud par nœud (#33)
+
+- Constat : chaque hôte se mettait à jour à la main, les nœuds seulement supervisés aussi ; la mise à jour programmée ne touchait que l’hôte de forge.
+- Cause : `mettre-a-jour tout` ne connaît que les VM de l’hôte où il tourne.
+- Correction : `hibou mettre-a-jour cluster` depuis l’hôte de forge ; `mettre-a-jour noeuds` pour la seule supervision, ajoutée à « Mettre à jour tout »
+  de la page. Un hôte de doc ou de dev hors d’atteinte fait finir la commande en échec, après le reste.
+- Contournement : `mettre-a-jour <rôle>` ou `installer noeud` sur chaque hôte.
+- Preuve : cinq machines en conteneurs, reliées en SSH, installation des rôles simulée : copie complète, bundle déjà présent, panne d’un hôte puis d’un nœud,
+  hôte éteint, place insuffisante, fichier abîmé, mauvaise phrase, sans cluster ; autotest de l’inventaire.
+
+### N441 — Notifications personnelles : mêmes protections que les autres services
+
+- Constat : le service `hibou-moi`, écrit avant la publication de la 0.25.0, ne reprenait pas les règles communes de ses services.
+- Cause : branches préparées en parallèle.
+- Correction : règles communes appliquées ; la page renouvelle la session avant de lire les avis, comme « Pour toi » (N530).
+- Contournement : aucun ; version pas encore publiée. Le service vérifiait déjà chaque personne auprès de Forgejo.
+- Preuve : autotest ; à confirmer au banc, avec le service lancé par systemd.

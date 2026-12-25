@@ -144,7 +144,8 @@ pour « piloter le poste » (`/remote` dans `hibou-code` : tunnel sortant vers u
 
 Seul ce qui a changé est copié et rechargé ; comptes, dépôts, conversations et sessions de l’agent sont conservés.
 Ensuite : `./hibou diagnostic` sur chaque hôte et `./hibou essai` sur l’hôte de forge.
-Sur un hôte qui porte plusieurs VM : `./hibou mettre-a-jour tout` (forge, puis doc, puis dev).
+Sur un hôte qui porte plusieurs VM : `./hibou mettre-a-jour tout` (forge, puis doc, puis dev). Dans un cluster, depuis l’hôte de forge :
+`./hibou mettre-a-jour cluster` (tous les hôtes de Hibou, puis les nœuds supervisés).
 
 **Filet de sécurité.** Chaque mise à jour commence par un instantané Proxmox de la VM (`hibou-avant-maj`, disque seul, VM en
 marche, quelques secondes) et finit par un contrôle (conteneurs en marche, service principal joignable). Si quelque chose ne va

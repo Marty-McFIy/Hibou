@@ -3894,7 +3894,9 @@ dans_la_vm() {  # adresse rôle phase
 
 # Essai de restauration de forge (0.12.0) : chaque premier dimanche du mois à 5 h, la dernière sauvegarde nocturne est restaurée
 # dans une VM temporaire au réseau coupé (même adresse que forge : jamais branchée), contrôlée de l’intérieur par l’agent QEMU
-# (Forgejo, Open WebUI, intégrité des dépôts), puis détruite. Résultat dans Prometheus (alertes) et le diagnostic.
+# (Forgejo, Open WebUI, intégrité des dépôts et des bases, contenu comparé à la forge en service), puis détruite. Résultat dans
+# Prometheus (alertes), le diagnostic et un historique (/var/lib/hibou/essais-restauration.tsv).
+# N701 : la forge en service partage ce stockage. L’essai s’arrête avant de le remplir, et ne détruit que la VM qu’il a créée.
 essai_restauration_installer() {  # hôte de forge
   local f=/usr/local/bin/hibou-essai-restauration
   if ! composant sauvegarde; then
@@ -3905,9 +3907,14 @@ essai_restauration_installer() {  # hôte de forge
 #!/bin/bash
 # Hibou : essai de restauration de forge dans une VM isolée (réseau coupé), détruite à la fin.
 set -u
-FORGE=@FORGE@ STOCK=@STOCK@ SAUV=@SAUV@ RAM=${HIBOU_RAM_ESSAI:-@RAM@}
-M=/var/lib/prometheus/node-exporter/hibou_essai_restauration.prom
-id="" debut=$(date +%s)
+FORGE=@FORGE@ FORGE_IP=@IP@ STOCK=@STOCK@ SAUV=@SAUV@ RAM=${HIBOU_RAM_ESSAI:-@RAM@}
+M=/var/lib/prometheus/node-exporter/hibou_essai_restauration.prom H=/var/lib/hibou/essais-restauration.tsv
+CONTENU=/usr/local/lib/hibou/contenu.py NOM=hibou-essai-restauration
+id="" p="" debut=$(date +%s) vol="" detail="" ici=$(hostname)
+# Un seul essai à la fois. qm ne reçoit pas le descripteur 8 : la VM démarrée garderait le verrou.
+exec 8>/run/hibou-essai-restauration.verrou
+flock -n 8 || { echo "Un essai de restauration est déjà en cours sur cet hôte."; exit 1; }
+qm() { command qm "$@" 8>&-; }
 mesure() {  # réussi(0|1)
   local der=0
   [ -f "$M" ] && der=$(awk '/^hibou_essai_restauration_derniere_reussite_timestamp/ {print $2}' "$M")
@@ -3915,29 +3922,65 @@ mesure() {  # réussi(0|1)
   mkdir -p "${M%/*}"
   printf 'hibou_essai_restauration_timestamp %s\nhibou_essai_restauration_reussi %s\nhibou_essai_restauration_duree_secondes %s\nhibou_essai_restauration_derniere_reussite_timestamp %s\n' \
     "$(date +%s)" "$1" "$(( $(date +%s) - debut ))" "${der:-0}" > "$M.tmp" && mv "$M.tmp" "$M"
+  install -d -m 700 "${H%/*}"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%F)" "$([ "$1" = 1 ] && echo réussi || echo échec)" "$(( $(date +%s) - debut ))" "${vol:-?}" "$detail" >> "$H"
 }
-echec() { echo "ÉCHEC : $*"; mesure 0; exit 1; }
+echec() { detail="$*"; echo "ÉCHEC : $*"; mesure 0; exit 1; }
+# Place du stockage, en Kio : « total libre ». Un dixième reste toujours libre pour les VM en service.
+place() { pvesm status --storage "$STOCK" 2>/dev/null | awk 'NR == 2 && $3 == "active" {printf "%.0f %.0f", $4, $6}'; }
+assez() {  # Kio à écrire en plus → 0 oui, 1 non, 2 inconnu
+  local total libre
+  read -r total libre <<< "$(place)"
+  [ -n "${libre:-}" ] || return 2
+  [ $(( libre - $1 )) -gt $(( total / 10 )) ]
+}
+arreter_restauration() {   # tâche Proxmox arrêtée proprement : elle efface les disques commencés
+  local t
+  t=$(pvesh get "/nodes/$ici/tasks" --source active --vmid "$id" --output-format json 2>/dev/null | jq -r '.[0].upid // empty')
+  if [ -n "$t" ]; then pvesh delete "/nodes/$ici/tasks/$t" >/dev/null 2>&1; else kill "$p" 2>/dev/null; fi
+}
 menage() {
   [ -n "$id" ] || return 0
+  if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then arreter_restauration; wait "$p"; fi
   qm status "$id" >/dev/null 2>&1 || return 0
   qm stop "$id" --skiplock 1 >/dev/null 2>&1; qm destroy "$id" --purge 1 --skiplock 1 >/dev/null 2>&1 \
     && echo "VM temporaire $id détruite." || echo "Attention : VM temporaire $id à détruire à la main (qm destroy $id --purge 1)."
+  t=$(pvesm list "$STOCK" --vmid "$id" 2>/dev/null | awk 'NR > 1 {print $1}' | tr '\n' ' ')
+  [ -z "$t" ] || echo "Attention : disque(s) de la VM temporaire encore sur $STOCK : $t(pvesm free <disque>)."
 }
 trap menage EXIT
-vol=$(pvesh get "/nodes/$(hostname)/storage/$SAUV/content" --content backup --vmid "$FORGE" --output-format json 2>/dev/null \
-  | jq -r 'if length > 0 then max_by(.ctime) | .volid else empty end')
+# VM laissée par un essai coupé net (hôte éteint) : reconnue à son nom et à son étiquette, posés par Hibou seul.
+for v in $(pvesh get /cluster/resources --type vm --output-format json 2>/dev/null | jq -r --arg n "$ici" --arg m "$NOM" \
+    '.[] | select(.node == $n and .name == $m and ((.tags // "") | split(";") | index("hibou-essai"))) | .vmid'); do
+  id=$v; menage; id=""
+done
+read -r vol taille quand <<< "$(pvesh get "/nodes/$ici/storage/$SAUV/content" --content backup --vmid "$FORGE" --output-format json 2>/dev/null \
+  | jq -r 'if length > 0 then max_by(.ctime) | "\(.volid) \(.size) \(.ctime)" else empty end')"
 [ -n "$vol" ] || echec "aucune sauvegarde de forge ($FORGE) sur $SAUV."
+assez $(( taille / 1024 )) || echec "pas assez de place sur $STOCK : l’essai doit laisser un dixième du stockage libre pour les VM en service."
 dispo=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
 [ "$dispo" -ge $(( RAM + 2048 )) ] || echec "mémoire libre insuffisante sur $(hostname) : $dispo Mo, il en faut $(( RAM + 2048 )) (HIBOU_RAM_ESSAI pour moins)."
-id=$(pvesh get /cluster/nextid)
-echo "Sauvegarde $vol → VM temporaire $id (réseau coupé, $RAM Mo)."
-qmrestore "$vol" "$id" --storage "$STOCK" --unique 1 >/dev/null 2>&1 || echec "qmrestore $vol $id a échoué."
+# Numéro réservé par une VM vide : s’il est pris entre-temps, « qm create » échoue et rien n’est détruit.
+n=$(pvesh get /cluster/nextid)
+qm create "$n" --name "$NOM" --tags hibou-essai --onboot 0 --memory 512 >/dev/null 2>&1 || echec "la VM temporaire $n n’a pas pu être créée."
+id=$n
+echo "Sauvegarde $vol du $(date -d "@$quand" '+%d/%m/%Y à %H:%M') → VM temporaire $id (réseau coupé, $RAM Mo)."
+qmrestore "$vol" "$id" --force 1 --storage "$STOCK" --unique 1 >/dev/null 2>&1 8>&- &
+p=$!; plein=0
+while kill -0 "$p" 2>/dev/null; do
+  sleep 5
+  [ "$plein" = 0 ] || continue
+  assez 0; [ $? != 1 ] || { plein=1; arreter_restauration; }
+done
+wait "$p"; r=$?; p=""
+[ "$plein" = 0 ] || echec "restauration arrêtée : $STOCK allait se remplir. L’essai laisse un dixième du stockage libre pour les VM en service."
+[ "$r" = 0 ] || echec "qmrestore $vol $id a échoué."
+qm set "$id" --name "$NOM" --onboot 0 --memory "$RAM" --tags hibou-essai \
+  --description "Essai de restauration Hibou du $(date '+%d/%m/%Y %H:%M') : VM temporaire, détruite à la fin." >/dev/null
 # Isolée avant tout démarrage : chaque carte réseau débranchée (même adresse que forge), pas de démarrage auto, pas de carte passée.
 for n in $(qm config "$id" | sed -n 's/^\(net[0-9]*\): .*/\1/p'); do
   qm set "$id" "--$n" "$(qm config "$id" | sed -n "s/^$n: //p" | sed 's/,link_down=[01]//'),link_down=1" >/dev/null || echec "impossible de couper $n."
 done
-qm set "$id" --name hibou-essai-restauration --onboot 0 --memory "$RAM" --tags hibou-essai \
-  --description "Essai de restauration Hibou du $(date '+%d/%m/%Y %H:%M') : VM temporaire, détruite à la fin." >/dev/null
 ! qm config "$id" | grep '^net[0-9]*:' | grep -qv 'link_down=1' || echec "réseau de la VM temporaire non coupé : arrêt par prudence."
 qm start "$id" >/dev/null 2>&1 || echec "la VM temporaire ne démarre pas."
 for i in $(seq 1 60); do qm agent "$id" ping >/dev/null 2>&1 && break; sleep 5; done
@@ -3948,8 +3991,11 @@ controle=$(base64 -w0 <<'DANS_VM'
 ok=1
 for i in $(seq 1 120); do curl -fsS -o /dev/null http://localhost:3000/api/healthz && break; sleep 5; done
 curl -fsS -o /dev/null http://localhost:3000/api/healthz && echo FORGEJO_OK || { echo FORGEJO_KO; ok=0; }
-for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:8081/health && break; sleep 5; done
-curl -fsS -o /dev/null http://localhost:8081/health && echo WEBUI_OK || { echo WEBUI_KO; ok=0; }
+if docker inspect hibou-forge-open-webui-1 >/dev/null 2>&1; then
+  for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:8081/health && break; sleep 5; done
+  curl -fsS -o /dev/null http://localhost:8081/health && echo WEBUI_OK || { echo WEBUI_KO; ok=0; }
+fi
+echo "CONTENU $(echo "$C" | base64 -d | python3 -I - lire --integrite)"
 n=0; bad=0
 for d in /srv/forgejo/data/git/repositories/*/*.git; do
   [ -d "$d" ] || continue; n=$((n + 1))
@@ -3959,16 +4005,25 @@ echo "DEPOTS $n $bad"; [ "$n" -gt 0 ] && [ "$bad" = 0 ] || ok=0
 [ "$ok" = 1 ]
 DANS_VM
 )
-r=$(qm guest exec "$id" --timeout 900 -- bash -c "echo $controle | base64 -d | bash" 2>&1)
-echo "$r" | jq -r '."out-data" // empty' 2>/dev/null | sed -e 's/^FORGEJO_OK$/Forgejo répond/; s/^FORGEJO_KO$/Forgejo ne répond pas/' \
+r=$(qm guest exec "$id" --timeout 3600 -- bash -c "echo $controle | base64 -d | C=$(base64 -w0 "$CONTENU") bash" 2>&1)
+sortie=$(echo "$r" | jq -r '."out-data" // empty' 2>/dev/null)
+echo "$sortie" | sed -e '/^CONTENU /d' -e 's/^FORGEJO_OK$/Forgejo répond/; s/^FORGEJO_KO$/Forgejo ne répond pas/' \
   -e 's/^WEBUI_OK$/Open WebUI répond/; s/^WEBUI_KO$/Open WebUI ne répond pas/' -e 's/^ABIME /dépôt abîmé : /' \
   -e 's/^DEPOTS \([0-9]*\) \([0-9]*\)$/\1 dépôt(s) contrôlé(s) par git fsck, \2 abîmé(s)/' -e '/^$/d' -e 's/^/  /'
 [ "$(echo "$r" | jq -r '.exitcode // 1' 2>/dev/null)" = 0 ] || echec "la forge restaurée ne passe pas les contrôles (ci-dessus) : ${r:0:300}"
+# Contenu (N700) : une forge vide répond et passe tous les contrôles ci-dessus. Nombres comparés à ceux de la forge en service,
+# lus sans rien y écrire.
+vivant=$(ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts \
+  "hibou@$FORGE_IP" "sudo python3 -I - lire" < "$CONTENU" 2>/dev/null) || vivant=""
+c=$(python3 -I "$CONTENU" comparer "$vivant" "$(echo "$sortie" | sed -n 's/^CONTENU //p')") || echec "$c"
+echo "  $c"
+detail="sauvegarde du $(date -d "@$quand" '+%d/%m/%Y') : $c"
 mesure 1
 echo "Réussi : sauvegarde $vol restaurée et contrôlée en $(( $(date +%s) - debut )) s."
 SCRIPT
   local ram=$(( HIBOU_RAM_FORGE * 1024 < 8192 ? HIBOU_RAM_FORGE * 1024 : 8192 ))
-  sed -i "s/@FORGE@/$HIBOU_VMID_FORGE/; s/@STOCK@/${HIBOU_STOCKAGE:-$(stockage_vm)}/; s/@SAUV@/$HIBOU_STOCKAGE_SAUVEGARDE/; s/@RAM@/$ram/" "$f"
+  install -D -m 644 "$ICI_HIBOU/amorces/sauvegarde/contenu.py" /usr/local/lib/hibou/contenu.py
+  sed -i "s/@FORGE@/$HIBOU_VMID_FORGE/; s/@IP@/$HIBOU_IP_FORGE/; s/@STOCK@/${HIBOU_STOCKAGE:-$(stockage_vm)}/; s/@SAUV@/$HIBOU_STOCKAGE_SAUVEGARDE/; s/@RAM@/$ram/" "$f"
   chmod 755 "$f"
   cat > /etc/systemd/system/hibou-essai-restauration.service <<'U'
 [Unit]
@@ -4044,6 +4099,8 @@ python3 -c 'import sys, zipfile; sys.exit(zipfile.ZipFile(sys.argv[1]).testzip()
 # Chat : base copiée à chaud par SQLite (cohérente même en service), fichiers déposés et index ; pas le cache.
 ssh_forge 'sudo bash -s' <<'DANS_FORGE' | tar -C "$T/envoi/chat" -xf -
 set -e
+# Chat décoché au menu (N702) : archive vide. Sans cela, toute la sauvegarde hors cluster échouait chaque nuit.
+docker inspect hibou-forge-open-webui-1 >/dev/null 2>&1 || { [ @CHAT@ = 0 ] && exec tar -cf - -T /dev/null; }
 d=$(docker inspect hibou-forge-open-webui-1 --format '{{range .Mounts}}{{if eq .Destination "/app/backend/data"}}{{.Source}}{{end}}{{end}}')
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 python3 -c 'import sqlite3, sys; s = sqlite3.connect(sys.argv[1]); c = sqlite3.connect(sys.argv[2]); s.backup(c); c.close()' "$d/webui.db" "$t/webui.db"
@@ -4066,7 +4123,7 @@ mkdir -p "${M%/*}"
 echo "hibou_sauvegarde_derniere_reussite_timestamp{type=\"hors-cluster\",vmid=\"\"} $(date +%s)" > "$M.tmp" && mv "$M.tmp" "$M"
 echo "Envoyé et relu : $snap ($taille Mo, dont ${envoye:-?} nouveaux après déduplication)."
 SCRIPT
-  sed -i "s/@IP@/$HIBOU_IP_FORGE/" "$f"; chmod 755 "$f"
+  sed -i "s/@IP@/$HIBOU_IP_FORGE/; s/@CHAT@/$(composant chat && echo 1 || echo 0)/" "$f"; chmod 755 "$f"
   cat > /etc/systemd/system/hibou-hors-cluster.service <<'U'
 [Unit]
 Description=Hibou : sauvegarde de forge vers le Proxmox Backup Server hors cluster
@@ -4091,7 +4148,8 @@ U
 
 # Essai mensuel de reprise depuis le PBS (0.20.0, #60) : troisième dimanche du mois à 5 h, la dernière sauvegarde hors
 # cluster est rapatriée comme le ferait « hibou reconstruire » (déchiffrement, empreintes), puis chaque pièce est ouverte :
-# copie de Forgejo (zip lisible, base SQL, dépôts git fsck), base du chat (intégrité SQLite), configuration du bundle, audit.
+# copie de Forgejo (zip lisible, base SQL rejouée, dépôts git fsck), base du chat (intégrité SQLite), configuration du bundle,
+# audit ; les nombres (comptes, dépôts, conversations) sont comparés à ceux de la forge en service (N700).
 # Durée et résultat dans Prometheus et dans un historique repris par le dossier de conformité. Rien n'est installé ni démarré.
 essai_reprise_installer() {
   local f=/usr/local/bin/hibou-essai-reprise
@@ -4099,6 +4157,7 @@ essai_reprise_installer() {
 #!/bin/bash
 # Hibou : essai de reprise depuis la sauvegarde hors cluster (rapatriement et contrôle de chaque pièce, sans rien installer).
 set -u
+CONTENU=/usr/local/lib/hibou/contenu.py FORGE_IP=@IP@ CHAT=@CHAT@
 T=/var/lib/hibou/essai-reprise M=/var/lib/prometheus/node-exporter/hibou_essai_reprise.prom H=/var/lib/hibou/essais-reprise.tsv
 debut=$(date +%s) snap="" detail=""
 mesure() {  # réussi(0|1)
@@ -4124,6 +4183,10 @@ l=$(proxmox-backup-client snapshot list host/hibou-forge --output-format json 2>
 t=$(printf '%s' "$l" | jq -r 'if length > 0 then max_by(."backup-time") | ."backup-time" else empty end')
 [ -n "$t" ] || echec "aucune sauvegarde host/hibou-forge sur le PBS"
 snap="host/hibou-forge/$(date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ)"
+# Disque système de l’hôte (N701) : rapatriement, puis dépôts décompressés et base rejouée, soit trois fois la taille au plus.
+taille=$(printf '%s' "$l" | jq -r 'max_by(."backup-time") | .size // 0 | floor')
+libre=$(df --output=avail -B1 "$T" | tail -1 | tr -dc 0-9)
+[ "$libre" -ge $(( taille * 3 + 2147483648 )) ] || echec "pas assez de place dans /var/lib sur $(hostname) : $(( libre / 1073741824 )) Go libres, il en faut $(( taille * 3 / 1073741824 + 3 ))"
 proxmox-backup-client restore "$snap" hibou.pxar "$T/d" --keyfile /etc/hibou/hors-cluster.cle >/dev/null 2>&1 || echec "rapatriement de $snap impossible"
 ( cd "$T/d" && sha256sum --quiet -c EMPREINTES ) || echec "empreintes fausses"
 z=$(ls "$T"/d/forgejo/forgejo-*.zip 2>/dev/null | head -1); [ -n "$z" ] || echec "pas de copie de Forgejo"
@@ -4131,7 +4194,7 @@ python3 - "$z" "$T/f" <<'PY' || echec "copie de Forgejo illisible ou incomplète
 import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None
 n = z.namelist(); assert any(x.endswith(".sql") for x in n), "base SQL absente"
-z.extractall(sys.argv[2], [x for x in n if x.startswith("repos/")])
+z.extractall(sys.argv[2], [x for x in n if x.startswith("repos/") or x == "forgejo-db.sql"])
 PY
 n=0; bad=0
 for r in $(find "$T/f" -maxdepth 4 -type d -name '*.git' 2>/dev/null); do
@@ -4139,13 +4202,19 @@ for r in $(find "$T/f" -maxdepth 4 -type d -name '*.git' 2>/dev/null); do
 done
 [ "$n" -gt 0 ] || echec "aucun dépôt dans la copie de Forgejo"
 [ "$bad" = 0 ] || echec "$bad dépôt(s) abîmé(s) sur $n"
-python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); assert c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"' "$T/d/chat/webui.db" 2>/dev/null \
-  || echec "base du chat abîmée ou absente"
+[ "$CHAT" = 0 ] || [ -s "$T/d/chat/webui.db" ] || echec "base du chat absente"
+# Base rejouée depuis son SQL, comme le ferait « hibou reconstruire », puis nombres comparés à la forge en service.
+w="$T/d/chat/webui.db"; [ -s "$w" ] || w=-
+vivant=$(ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts \
+  "hibou@$FORGE_IP" "sudo python3 -I - lire" < "$CONTENU" 2>/dev/null) || vivant=""
+c=$(python3 -I "$CONTENU" comparer "$vivant" "$(SQLITE_TMPDIR="$T" python3 -I "$CONTENU" dump "$T/f/forgejo-db.sql" "$w")") || echec "$c"
 [ -s "$T/d/bundle/config.env" ] && [ -s "$T/d/bundle/secrets.chiffre" ] || echec "configuration du bundle absente"
-detail="$n dépôt(s) contrôlé(s), base du chat intègre, $(du -sm "$T/d" | cut -f1) Mo"
+detail="$c, $(du -sm "$T/d" | cut -f1) Mo"
 mesure 1
 echo "Réussi : $snap rapatriée et contrôlée en $(( $(date +%s) - debut )) s ($detail)."
 SCRIPT
+  install -D -m 644 "$ICI_HIBOU/amorces/sauvegarde/contenu.py" /usr/local/lib/hibou/contenu.py
+  sed -i "s/@IP@/$HIBOU_IP_FORGE/; s/@CHAT@/$(composant chat && echo 1 || echo 0)/" "$f"
   chmod 755 "$f"
   cat > /etc/systemd/system/hibou-essai-reprise.service <<'U'
 [Unit]
@@ -4377,13 +4446,15 @@ curl -fsS -o /dev/null http://localhost:3000/api/healthz
 # et au démarrage suivant Forgejo s’arrêtait (« unexpected ssh public key »). authorized_keys, effacé, est refait au démarrage.
 docker exec -u git hibou-forge-forgejo-1 gitea admin regenerate hooks >/dev/null
 echo "Forgejo repris : $(ls -d "$D"/git/repositories/*/*.git | wc -l) dépôts."
-v=$(docker inspect hibou-forge-open-webui-1 --format '{{range .Mounts}}{{if eq .Destination "/app/backend/data"}}{{.Source}}{{end}}{{end}}')
-docker stop hibou-forge-open-webui-1 >/dev/null
-rm -f "$v/webui.db" "$v/webui.db-wal" "$v/webui.db-shm"; cp "$R/chat/webui.db" "$v/webui.db"
-for s in uploads vector_db; do if [ -d "$R/chat/$s" ]; then rm -rf "${v:?}/$s"; cp -a "$R/chat/$s" "$v/$s"; fi; done
-[ -f "$R/chat/.webui_secret_key" ] && cp -p "$R/chat/.webui_secret_key" "$v/.webui_secret_key"
-docker start hibou-forge-open-webui-1 >/dev/null
-echo "Chat repris."
+if [ -f "$R/chat/webui.db" ]; then   # absent quand le chat est décoché au menu (N702)
+  v=$(docker inspect hibou-forge-open-webui-1 --format '{{range .Mounts}}{{if eq .Destination "/app/backend/data"}}{{.Source}}{{end}}{{end}}')
+  docker stop hibou-forge-open-webui-1 >/dev/null
+  rm -f "$v/webui.db" "$v/webui.db-wal" "$v/webui.db-shm"; cp "$R/chat/webui.db" "$v/webui.db"
+  for s in uploads vector_db; do if [ -d "$R/chat/$s" ]; then rm -rf "${v:?}/$s"; cp -a "$R/chat/$s" "$v/$s"; fi; done
+  [ -f "$R/chat/.webui_secret_key" ] && cp -p "$R/chat/.webui_secret_key" "$v/.webui_secret_key"
+  docker start hibou-forge-open-webui-1 >/dev/null
+  echo "Chat repris."
+fi
 # Journal d’audit d’avant la perte : remis tel quel (fichiers mensuels en ajout seul).
 if [ -d "$R/audit" ]; then
   install -d -m 700 /srv/hibou/audit
@@ -4560,6 +4631,8 @@ for _ in range(90):
     h = json.load(u.urlopen(f"{b}/history/{pid}", timeout=10)).get(pid)
     if h:
         ok = h.get("status", {}).get("status_str") == "success" and any(o.get("images") for o in h.get("outputs", {}).values())
+        for nom, d in h.get("status", {}).get("messages", []):   # N705 : la cause, au lieu d’un échec muet
+            if nom == "execution_error": print(f'ComfyUI : {d.get("node_type")} : {d.get("exception_type")} : {str(d.get("exception_message"))[:300]}')
         raise SystemExit(0 if ok else 1)
     time.sleep(2)
 raise SystemExit(1)
@@ -5203,9 +5276,22 @@ groups:
         expr: time() - max(hibou_essai_restauration_derniere_reussite_timestamp) > 40 * 86400
         for: 1h
         annotations: { resume: "Aucun essai de restauration de forge réussi depuis plus de 40 jours (hibou essai-restauration sur son hôte)." }
+      # N703 : sans mesure du tout, les deux règles ci-dessus se taisent (même piège que B140).
+      - alert: EssaiRestaurationJamaisFait
+        expr: absent(hibou_essai_restauration_timestamp)
+        for: 40d
+        annotations: { resume: "Jamais d’essai de restauration de forge depuis 40 jours : rien ne prouve que les sauvegardes marchent (hibou essai-restauration sur son hôte)." }
       - alert: EssaiRepriseEnEchec   # 0.20.0 (#60)
         expr: max(hibou_essai_reprise_reussi) == 0
         annotations: { resume: "Le dernier essai de reprise depuis la sauvegarde hors cluster a échoué (sur l’hôte de forge : journalctl -u hibou-essai-reprise)." }
+      - alert: EssaiRepriseAncien   # N703
+        expr: time() - max(hibou_essai_reprise_derniere_reussite_timestamp) > 40 * 86400
+        for: 1h
+        annotations: { resume: "Aucun essai de reprise hors cluster réussi depuis plus de 40 jours (hibou essai-reprise sur l’hôte de forge)." }
+      - alert: EssaiRepriseJamaisFait
+        expr: absent(hibou_essai_reprise_timestamp)
+        for: 40d
+        annotations: { resume: "Jamais d’essai de reprise hors cluster depuis 40 jours (hibou essai-reprise sur l’hôte de forge)." }
       - alert: BaseFaillesAncienne
         expr: time() - min(hibou_securite_base_timestamp or hibou_osv_base_timestamp) > 60 * 86400
         for: 1h
@@ -5221,7 +5307,7 @@ groups:
 EOF
   # Sauvegarde décochée : pas de copie de Forgejo, donc pas d’alerte sur son absence.
   composant sauvegarde || sed -i '/alert: SauvegardeJamaisReussie/,/annotations:.*copie nocturne/d; /B140 : une sauvegarde qui/d; /alert: EssaiRestauration/,/annotations:.*essai de restauration/d' /srv/supervision/prometheus/regles.yml
-  { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d; /alert: EssaiRepriseEnEchec/,/annotations:.*essai de reprise/d' /srv/supervision/prometheus/regles.yml
+  { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d; /alert: EssaiReprise/,/annotations:.*essai de reprise/d' /srv/supervision/prometheus/regles.yml
   # shortcut: mise en forme par les modèles de ntfy (paramètres tpl, t, m) ; à vérifier sur la version de ntfy du bundle.
   # ntfy refuse urlquery dans ses modèles (400, toutes les alertes perdues) : le lien ne porte que le nom de l’alerte.
   # Message : résumé de chaque alerte ; avec la documentation (0.14.0), lien vers sa procédure (docs.<domaine>/alertes/<nom>/).
@@ -12684,6 +12770,83 @@ assert attendu <= actions, actions - attendu
 assert sum(e["action"] == "pull request ouverte" for e in lignes) == 1 and not any("secret" in json.dumps(e) for e in lignes), lignes
 PY
   rm -rf "$ta"
+  # Contenu d’une sauvegarde (N700) : une base vide ou coupée est vue ; le SQL se rejoue avec la même règle que « reconstruire ».
+  # Rapport de panne (N704) : aucun secret, aucun nom, et ce qui aide au dépannage reste lisible.
+  [[ "$(grep -c "^_esc = " "$ICI_HIBOU/hibou")" == 1 && "$(grep -h "^_esc = " "$ICI_HIBOU/hibou" "$ICI_HIBOU/amorces/sauvegarde/contenu.py" | sort -u | wc -l)" == 1 ]] \
+    || erreur "Sauvegarde : la règle unistr de contenu.py n’est plus celle de « hibou reconstruire »."
+  bash -n "$ICI_HIBOU/amorces/diagnostic/releve.sh" || erreur "Rapport de panne : releve.sh illisible."
+  python3 -I - "$ICI_HIBOU/amorces" <<'PY' || erreur "Contenu des sauvegardes ou rapport de panne : résultat inattendu."
+import copy, os, sys, tempfile
+sys.path[:0] = [sys.argv[1] + "/sauvegarde", sys.argv[1] + "/diagnostic"]
+import anonymiser as a, contenu as c
+v = {"forgejo": {"comptes": 4, "depots": 8, "tickets": 9}, "chat": {"comptes": 4, "conversations": 150, "fichiers": 3}}
+r = copy.deepcopy(v); assert c.comparer(v, r)[1] == [] and c.comparer(None, r)[1] == []
+r["chat"]["conversations"] = 140; assert c.comparer(v, r)[1] == []
+r["chat"]["conversations"] = 0; assert c.comparer(v, r)[1] == ["0 conversation(s) sur 150"]
+r["chat"] = None; assert c.comparer(v, r)[1] == ["base chat absente"] and c.comparer({"forgejo": v["forgejo"], "chat": None}, r)[1] == []
+r["forgejo"]["integre"] = False; assert c.comparer(None, r)[1] == ["base Forgejo abîmée"]
+sql = "CREATE TABLE user (type INT, n TEXT); CREATE TABLE repository (id INT); CREATE TABLE issue (t TEXT); INSERT INTO user VALUES (0, unistr('\\u00e9\\\\'));"
+f = tempfile.NamedTemporaryFile("w", suffix=".sql", delete=False); f.write(sql); f.close()
+assert c.dump(f.name, "-") == {"forgejo": {"comptes": 1, "depots": 0, "tickets": 0, "integre": True}, "chat": None}, c.dump(f.name, "-")
+open(f.name, "w").write(sql[:-9]); assert "erreur" in c.dump(f.name, "-")["forgejo"]; os.unlink(f.name)
+
+env = "FORGEJO__security__SECRET_KEY=court-1234\nHIBOU_AMONT=Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3\nMDP='a b!cdef'\nBASE_ID=/srv/x\nPORT=8080\nuser = \"svc:motdepasse9\"\n"
+assert a.secrets_de_texte(env) >= {"court-1234", "Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3", "a b!cdef", "motdepasse9"} and not a.secrets_de_texte("PORT=8080\nBASE_ID=/srv/x")
+j = {"cles": {"K" * 40: {"nom": "emma", "rang": 0}}, "services": {"S" * 40: {"nom": "open-webui"}}, "renfort": {"cle": "renfort-9", "url": "http://x"}}
+assert a.secrets_de_json(j) == {"K" * 40, "S" * 40, "renfort-9"} and "emma" in a.noms_de_json(j)
+connus = [("secret", s) for s in a.secrets_de_texte(env)] + [("personne", "emma.martin"), ("equipe", "compta"), ("depot", "paie"), ("hote", "pve-atelier")]
+conf = "HIBOU_DOMAINE=ia.atelier.lan\nHIBOU_IP_FORGE=192.0.2.12\nHIBOU_VMID_FORGE=900\nHIBOU_STOCKAGE=baie\nHIBOU_NUIT_EQUIPEMENTS=sw-coeur\\|ssh\\|192.0.2.2\n"
+t = a.nettoyer("""pve-atelier emma.martin emma@atelier.lan 192.0.2.12 192.0.2.99 192.0.2.99 fe80::1:2 BC:24:11:AA:BB:CC sw-coeur baie:vm-900-disk-0 900 s
+https://forge.ia.atelier.lan/compta/paie.git {"api_key": "zzz12345zzz"} Bearer abcdef123456 http://u:pw99@h/ x court-1234 y a b!cdef net0: tag=275
+-----BEGIN PRIVATE KEY-----
+MIIabc
+-----END PRIVATE KEY-----
+""", connus, conf)
+for mot in ("atelier", "emma", "192.0.2", "fe80", "BC:24", "sw-coeur", "baie", "compta", "paie", "zzz", "abcdef", "pw99", "court-1234", "a b!", "275", "MII", "-900-"):
+    assert mot not in t, (mot, t)
+assert "ip-forge ip-" in t and t.count("ip-2") == 2 and "900 s" in t and "depot-1.git" in t and not a.oublis(t, connus), t
+utile = ('RuntimeError: CUDA error: out of memory\nFile "/opt/comfyui/execution.py", line 12\nNVRM: Xid (PCI:0000:01:00): 79\nDriver 580.95.05 n_tokens = 512 '
+         "2026-12-25T20:26:44Z 127.0.0.1:8188 std::vector::at Failed to initialize NVML: Unknown Error\n")
+assert a.nettoyer(utile, connus, conf) == utile, a.nettoyer(utile, connus, conf)
+assert a.oublis("x court-1234", connus) == 1
+PY
+  # Essai de restauration (N701), avec un Proxmox simulé : numéro pris entre-temps, rien n’est détruit ; stockage qui se remplit,
+  # la restauration est arrêtée ; réseau coupé avant tout démarrage.
+  local te; te=$(mktemp -d); mkdir "$te/bin"
+  sed -n "/^essai_restauration_installer() {/,/^SCRIPT\$/p" "$ICI_HIBOU/hibou" | sed "1,/<<'SCRIPT'\$/d; \$d" \
+    | sed "s/@FORGE@/900/; s/@IP@/192.0.2.9/; s/@STOCK@/s/; s/@SAUV@/n/; s/@RAM@/1/; s/sleep 5/sleep 0.1/; s#/var/lib/#$te/#g; s#/run/#$te/#; s#^CONTENU=[^ ]*#CONTENU=$ICI_HIBOU/amorces/sauvegarde/contenu.py#" > "$te/essai"
+  cat > "$te/bin/faux" <<'SH'
+#!/bin/bash
+# Proxmox simulé pour l’autotest : $E, un dossier d’état.
+j='{"forgejo": {"comptes": 2, "depots": 3, "tickets": 0, "integre": true}, "chat": null}'
+case "${0##*/} $1 ${2:-}" in
+  "pvesm status "*) echo x; echo "s dir active 1000 0 $(cat "$E/libre")" ;;
+  "pvesh get /cluster/nextid") echo 105 ;;
+  "pvesh get "*/content) echo '[{"volid":"n:v","size":1024,"ctime":1}]' ;;
+  "pvesh get "*) echo '[]' ;;
+  "qmrestore "*) [[ ! -f "$E/remplit" ]] || echo 50 > "$E/libre"; sleep 0.5; echo "net0: virtio=x,bridge=b" > "$E/105" ;;
+  "qm create "*) [[ ! -f "$E/105" ]] && : > "$E/105" ;;
+  "qm status "*) [[ -f "$E/105" ]] ;;
+  "qm config "*) cat "$E/105" ;;
+  "qm set "*) [[ "$3" != --net0 ]] || echo "net0: $4" > "$E/105" ;;
+  "qm start "*) grep -q link_down=1 "$E/105" && echo coupé > "$E/reseau" ;;
+  "qm destroy "*) rm -f "$E/105"; echo oui > "$E/detruite" ;;
+  "qm guest "*) jq -nc --arg o "CONTENU $j" '{exitcode: 0, "out-data": $o}' ;;
+  "ssh "*) echo "$j" ;;
+esac
+SH
+  chmod 755 "$te/bin/faux"; for i in pvesm pvesh qm qmrestore ssh; do ln -s faux "$te/bin/$i"; done
+  local cas e r
+  for cas in normal pris remplit; do
+    e="$te/$cas"; mkdir "$e"; echo 900 > "$e/libre"; [[ "$cas" != pris ]] || echo autre > "$e/105"; [[ "$cas" != remplit ]] || : > "$e/remplit"
+    r=0; E="$e" PATH="$te/bin:$PATH" HIBOU_RAM_ESSAI=-2048 bash "$te/essai" > "$e/sortie" 2>&1 || r=$?
+    case $cas in
+      normal) [[ $r == 0 && -f "$e/reseau" && -f "$e/detruite" ]] ;;
+      pris) [[ $r != 0 && "$(cat "$e/105")" == autre && ! -f "$e/detruite" ]] ;;
+      remplit) [[ $r != 0 && -f "$e/detruite" && ! -f "$e/reseau" ]] && grep -q "allait se remplir" "$e/sortie" ;;
+    esac || erreur "Essai de restauration simulé ($cas) : résultat inattendu." "$(tail -n 3 "$e/sortie")"
+  done
+  rm -rf "$te"
   # Hibou · Infra (0.21.0) : commandes de lecture seule et plage horaire (assertions au chargement).
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/nuit.py" || erreur "Hibou · Infra : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/agir.py" || erreur "Hibou · Infra (actions) : autotest en échec."
@@ -13638,10 +13801,49 @@ publier_controles() {  # type(diagnostic|essai) rapport ok attention echec
   } > "$f.tmp" && chmod 644 "$f.tmp" && mv "$f.tmp" "$f"
 }
 
+# Rapport de panne (N704) : le diagnostic, une image d’essai, l’état et les journaux de l’hôte et des VM, dans un seul fichier.
+# Secrets, personnes, adresses et noms du site remplacés par des repères (amorces/diagnostic/anonymiser.py) ; au moindre secret
+# restant, rien n’est écrit. Le relevé brut reste en mémoire vive (/run), effacé dans tous les cas.
+rapport_panne() (  # rapport du diagnostic, bundle ; config.env déjà lu → chemin du rapport de panne
+  sortie="${1/hibou-diagnostic-/hibou-panne-}" a="$2/amorces/diagnostic"
+  umask 077; t=$(mktemp -d /run/hibou-panne.XXXXXX) || exit 1
+  trap 'rm -rf "$t"' EXIT
+  hostname -s | sed 's/^/hote\t/' > "$t/connus"
+  noeuds_cluster 2>/dev/null | awk '{print "hote\t" $1}' >> "$t/connus"
+  pvesm status 2>/dev/null | awk 'NR > 1 {print "stockage\t" $1}' >> "$t/connus"
+  python3 -I "$a/anonymiser.py" relever >> "$t/connus" || exit 1
+  { printf 'Hibou %s : rapport de panne\nSecrets, personnes, adresses et noms du site remplacés par des repères. Relis-le avant de l’envoyer.\n\n== Diagnostic\n' "$VERSION_HIBOU"
+    sed '/^Aucun secret/d' "$1"; } > "$t/brut"
+  incomplets=""
+  for role in forge $(roles_ia); do
+    ip="HIBOU_IP_${role^^}"; ip=${!ip}
+    # Personnes et secrets : lus sur chaque VM joignable, même portée par un autre hôte (ses noms sont dans les journaux d’ici).
+    ssh_vm "$ip" "sudo python3 -I - relever" < "$a/anonymiser.py" >> "$t/connus" 2>/dev/null || incomplets+="$role "
+  done
+  [[ -z "$incomplets" ]] || printf '\nATTENTION : %sinjoignable(s). Des noms de personnes ou de dépôts peuvent rester dans ce rapport.\n' "$incomplets" >> "$t/brut"
+  bash "$a/releve.sh" hote "$HIBOU_VMID_FORGE" "${HIBOU_VMID_DOC:-}" "${HIBOU_VMID_DEV:-}" 2>&1 | sed 's/^== /== Hôte · /' >> "$t/brut"
+  for role in forge $(roles_ia); do
+    vmid="HIBOU_VMID_${role^^}"; ip="HIBOU_IP_${role^^}"; ip=${!ip}
+    qm status "${!vmid}" >/dev/null 2>&1 || continue
+    if ! ssh_vm "$ip" true 2>/dev/null; then printf '\n== VM %s · injoignable en SSH\n' "$role" >> "$t/brut"; continue; fi
+    if [[ "$role" == doc && "${HIBOU_IMG_NB:-0}" != 0 ]]; then   # avant le relevé : le journal de ComfyUI montre cet essai
+      debut=$(date +%s); r=$(image_controle "$ip" 2>&1) && e=réussi || e="en échec"
+      printf '\n== VM doc · Essai de création d’une image : %s en %s s\n%s\n' "$e" "$(( $(date +%s) - debut ))" "$(tail -n 5 <<< "$r" | cut -c1-400)" >> "$t/brut"
+    fi
+    ssh_vm "$ip" "sudo bash -s vm" < "$a/releve.sh" 2>&1 | sed "s/^== /== VM $role · /" >> "$t/brut"
+  done
+  python3 -I "$a/anonymiser.py" nettoyer "$t/connus" "$2/config.env" < "$t/brut" > "$t/net" || exit 1
+  install -m 600 "$t/net" "$sortie"
+  printf '%s\n' "$sortie"
+)
+
 # Contrôle de tout ce qui tourne sur cet hôte, avec un rapport sans secret à joindre à un ticket. Ne modifie rien.
-diagnostic() {  # bundle
+# --panne : en plus, un rapport complet à envoyer (journaux, cartes, conteneurs), sans secret ni nom.
+diagnostic() {  # [--panne] bundle
   exiger_root
-  local b; b="$(cd "${1:-$BUNDLE}" && pwd)"
+  local b="$BUNDLE" panne=0 a
+  for a in "$@"; do case "$a" in --panne) panne=1 ;; *) b="$a" ;; esac; done
+  b="$(cd "$b" && pwd)"
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox de Hibou." "Sur l’hôte : hibou diagnostic /chemin/du/bundle"
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
@@ -13697,15 +13899,17 @@ diagnostic() {  # bundle
     elif (( $(date +%s) - der > 26 * 3600 )); then diag attention "Dernière sauvegarde de forge : $(date -d "@$der" '+%F %H:%M')" "plus de 26 h"
     else diag ok "Dernière sauvegarde de forge : $(date -d "@$der" '+%F %H:%M')"; fi
   fi
-  if composant sauvegarde && [[ -x /usr/local/bin/hibou-essai-restauration ]]; then
-    local er=/var/lib/prometheus/node-exporter/hibou_essai_restauration.prom er_t er_ok er_der
-    er_t=$(awk '/^hibou_essai_restauration_timestamp/ {print $2}' "$er" 2>/dev/null); er_ok=$(awk '/^hibou_essai_restauration_reussi/ {print $2}' "$er" 2>/dev/null)
-    er_der=$(awk '/^hibou_essai_restauration_derniere_reussite_timestamp/ {print $2}' "$er" 2>/dev/null)
-    if [[ -z "$er_t" ]]; then diag attention "Essai de restauration de forge jamais fait" "hibou essai-restauration (ou premier dimanche du mois)"
-    elif [[ "$er_ok" != 1 ]]; then diag echec "Dernier essai de restauration de forge en échec ($(date -d "@$er_t" '+%F'))" "journalctl -u hibou-essai-restauration"
-    elif (( $(date +%s) - er_der > 40 * 86400 )); then diag attention "Dernier essai de restauration réussi : $(date -d "@$er_der" '+%F')" "plus de 40 jours"
-    else diag ok "Essai de restauration de forge réussi le $(date -d "@$er_der" '+%F')"; fi
-  fi
+  essai_sauvegarde() {  # nom de la mesure, libellé, commande : dernier essai, son âge et ce qu’il a retrouvé
+    local m=/var/lib/prometheus/node-exporter/hibou_$1.prom h=/var/lib/hibou/${1/essai_/essais-}.tsv e_t e_ok e_der
+    e_t=$(awk "/^hibou_$1_timestamp/ {print \$2}" "$m" 2>/dev/null); e_ok=$(awk "/^hibou_$1_reussi/ {print \$2}" "$m" 2>/dev/null)
+    e_der=$(awk "/^hibou_$1_derniere_reussite_timestamp/ {print \$2}" "$m" 2>/dev/null)
+    if [[ -z "$e_t" ]]; then diag attention "$2 jamais fait" "hibou $3 (ou la minuterie du mois)"
+    elif [[ "$e_ok" != 1 ]]; then diag echec "$2 : dernier essai en échec" "le $(date -d "@$e_t" '+%F'), $(tail -n 1 "$h" 2>/dev/null | cut -f5 | tr -d '()' | cut -c1-200)"
+    elif (( $(date +%s) - e_der > 40 * 86400 )); then diag attention "$2 : dernière réussite le $(date -d "@$e_der" '+%F')" "plus de 40 jours"
+    else diag ok "$2 réussi le $(date -d "@$e_der" '+%F')" "$(tail -n 1 "$h" 2>/dev/null | cut -f5 | tr -d '()')"; fi
+  }
+  if composant sauvegarde && [[ -x /usr/local/bin/hibou-essai-restauration ]]; then essai_sauvegarde essai_restauration "Essai de restauration de forge" essai-restauration; fi
+  if composant sauvegarde && pbs_actif && [[ -x /usr/local/bin/hibou-essai-reprise ]]; then essai_sauvegarde essai_reprise "Essai de reprise hors cluster" essai-reprise; fi
   if composant sauvegarde && pbs_actif && [[ -x /usr/local/bin/hibou-hors-cluster ]]; then
     local hc; hc=$(grep -o '} [0-9]*' /var/lib/prometheus/node-exporter/hibou_hors_cluster.prom 2>/dev/null | tr -dc 0-9)
     if [[ -z "$hc" ]]; then diag echec "Sauvegarde hors cluster jamais réussie" "journalctl -u hibou-hors-cluster"
@@ -13788,12 +13992,26 @@ diagnostic() {  # bundle
       fi
       if ssh_vm "$ip" "sudo docker exec hibou-$role-llama-swap-1 nvidia-smi -L >/dev/null 2>&1"; then diag ok "Serveur de modèles $role : accès aux cartes"
       else diag echec "Serveur de modèles $role : pas d’accès aux cartes (modèles sur le processeur)" "sudo docker restart hibou-$role-llama-swap-1"; fi
+      if [[ "$role" == doc && "${HIBOU_IMG_NB:-0}" != 0 ]]; then   # N705 : la création d’images n’était regardée nulle part ici
+        if ! ssh_vm "$ip" "curl -fsS -m 10 localhost:8188/system_stats 2>/dev/null | grep -q '\"type\": *\"cuda\"'"; then
+          diag echec "Création d’images : hors ligne ou sans carte" "sudo docker restart hibou-doc-comfyui-1 ; sinon : hibou diagnostic --panne"
+        elif ! ssh_vm "$ip" "sudo docker exec hibou-doc-comfyui-1 nvidia-smi -L >/dev/null 2>&1"; then
+          diag echec "Création d’images : carte retirée au conteneur" "sudo docker restart hibou-doc-comfyui-1"
+        else diag ok "Création d’images : carte vue" "image d’essai : hibou diagnostic --panne"; fi
+      fi
     fi
   done
 
   { echo; echo "Bilan : $n_ok OK, $n_att attention, $n_ech échec."; } >> "$rapport"
   printf '\n'
   publier_controles diagnostic "$rapport" "$n_ok" "$n_att" "$n_ech"
+  if (( panne )); then
+    etape "Rapport de panne (1 à 5 min)"
+    local rp
+    rp=$(rapport_panne "$rapport" "$b") || erreur "Rapport de panne non écrit." "Le diagnostic, lui, est dans $rapport."
+    fait "Rapport de panne : $rp ($(du -h "$rp" | cut -f1)). Secrets, personnes, adresses et noms du site retirés."
+    note "Relis-le, puis envoie ce seul fichier. Depuis ton poste : scp root@<cet hôte>:$rp ."
+  elif (( n_ech )); then note "Pour demander de l’aide : hibou diagnostic --panne écrit un rapport complet, sans secret ni nom."; fi
   if (( n_ech )); then dire "$n_ech échec(s), $n_att point(s) d’attention. Rapport : $rapport"; return 1; fi
   if (( n_att )); then dire "Aucun échec : $n_ok contrôles OK, $n_att point(s) d’attention. Rapport : $rapport"
   else dire "Tout va bien : $n_ok contrôles OK. Rapport : $rapport"; fi
@@ -15408,7 +15626,7 @@ aide() {
     hibou admin-web [dossier] activer    Sur l’hôte Proxmox : relie la page d’administration (accueil/admin) à cet hôte.
     hibou composants [dossier] [liste]   Sur l’hôte Proxmox : composants installés (liste séparée par des virgules), forge mise à jour.
     hibou renouveler-secrets [dossier]   Sur l’hôte Proxmox : nouvelles clés, jetons et secrets de connexion, appliqués partout.
-    hibou diagnostic [dossier]           Sur l’hôte Proxmox : contrôle tout, rapport sans secret dans /root.
+    hibou diagnostic [--panne] [dossier]  Sur l’hôte Proxmox : contrôle tout, rapport sans secret dans /root. --panne : rapport complet à envoyer, sans secret ni nom.
     hibou en-ligne [dossier]             Hôte Proxmox connecté : prépare le bundle dans une VM temporaire et installe, sans disque.
     hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, retirer ; appliqué à forge, doc, dev.
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
@@ -15417,7 +15635,7 @@ aide() {
     hibou partage exporter|publier <bundle>        Cet hôte partage le bundle en NFS (lecture seule) ; publier : nouvelle version, bascule.
     hibou partager-bundle <dossier> | retirer      Copie de référence du bundle sur un stockage partagé, prise par tous les nœuds.
     hibou disque-paquets [dossier] <stockage> [Go] Paquets et copies de forge sur un second disque (HDD), appliqué par mettre-a-jour forge.
-    hibou essai-restauration [dossier]   Restaure la dernière sauvegarde de forge dans une VM isolée, la contrôle, la détruit.
+    hibou essai-restauration [dossier]   Restaure la dernière sauvegarde de forge dans une VM isolée, compare son contenu, la détruit.
     hibou hors-cluster [dossier] [retirer]  Sauvegarde chiffrée de forge (Forgejo, chat, configuration) vers un PBS hors cluster.
     hibou essai-reprise                  Rouvre et contrôle la sauvegarde hors cluster (lancé seul chaque mois).
     hibou reconstruire [dossier]         Cluster perdu : refait forge depuis le PBS hors cluster (Forgejo, chat, configuration).

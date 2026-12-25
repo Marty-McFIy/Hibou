@@ -289,6 +289,16 @@ Sur chaque hôte, `./hibou diagnostic` contrôle tout ce qui tourne : VM, cartes
 sauvegarde, quorum du cluster. Le rapport, sans secret, est écrit dans `/root`, et son bilan part dans Grafana
 (« Vue d’ensemble ») ; un contrôle en échec déclenche une alerte.
 
+**Demander de l’aide.** `./hibou diagnostic --panne` ajoute un second fichier, `/root/hibou-panne-<date>.txt`, fait pour être envoyé :
+le diagnostic, une image d’essai si la création d’images est installée, l’état des cartes et des conteneurs, les dernières tâches
+Proxmox, les comptes rendus de mise à jour et les erreurs des journaux, sur l’hôte et dans chaque VM qu’il porte. Il faut 1 à 5 minutes.
+
+- Les secrets sont retirés. Les personnes, dépôts, adresses, machines et le domaine deviennent des repères (`personne-1`, `ip-forge`,
+  `depot-2`), toujours les mêmes dans un rapport. S’il reste un secret connu, le fichier n’est pas écrit.
+- Les conversations ne sont jamais lues, mais un message d’erreur peut citer un mot du site : relis le fichier avant de l’envoyer.
+- Le diagnostic simple, lui, montre les adresses et les noms des machines : ne le publie pas.
+- Une panne sur doc ou dev, portée par un autre hôte : lance la commande sur cet hôte-là.
+
 ## Essai de bout en bout
 
 Sur l’hôte de forge, `./hibou essai` crée un compte temporaire et refait le parcours complet d’une personne : connexion
@@ -402,7 +412,7 @@ Six onglets, utilisables aussi sur un téléphone :
 | --- | --- |
 | Vue d’ensemble | ce qui est à traiter (changements à valider, demande en échec, sauvegarde en retard, disque plein), état des serveurs, mémoire des cartes, sauvegardes, utilisation sur 7 jours (des nombres seulement), dernières demandes, raccourcis |
 | Personnes | recherche, équipes, dernière activité (date et outil seulement, jamais le contenu), fin de clé ; fiche : équipes, priorité, clé (chaque affichage est noté au journal), nouvelle clé, retirer ; ajout seul ou en CSV. Une personne retirée reste affichée, marquée « retiré (connexion bloquée) » |
-| Serveurs | version de chaque serveur, Mettre à jour (un serveur ou tout), diagnostic, essai, mesure des performances, composants, secrets, espace disque, **mise à jour programmée** |
+| Serveurs | version de chaque serveur, Mettre à jour (un serveur ou tout), diagnostic, essai, essai de restauration, mesure des performances, composants, secrets, espace disque, **mise à jour programmée** |
 | Infra | Hibou · Infra : arrêt d’urgence et reprise, changements à valider, appliqués seuls sur 7 jours (Revenir en arrière), **ce qu’il peut faire seul** |
 | Maintenance | bandeau du chat avec aperçu, notification à l’équipe |
 | Demandes | chaque demande et son compte rendu ; journal des accès, sans aucun contenu d’échange |
@@ -1076,16 +1086,8 @@ Le dossier aide à préparer un audit ; il ne vaut pas certification.
 - Au-delà de 26 h sans sauvegarde réussie : alerte `SauvegardeEnRetard` et point d’attention dans `hibou diagnostic`.
 - Range le stockage de sauvegarde **hors** du disque des VM.
 
-Essaie une restauration une fois, sur une VM jetable, sans gêner la forge en service :
-
-```bash
-qmrestore <sauvegarde> <nouvel id> --storage <stockage> --unique 1
-qm set <nouvel id> --net0 <même carte>,link_down=1      # même adresse que forge : réseau coupé
-qm start <nouvel id>                                    # contrôler par « qm guest exec », puis :
-qm destroy <nouvel id> --purge 1
-```
-
-Mesuré : 11 min pour 22 Go, puis 4 min de démarrage.
+Essaie une restauration une fois, sans gêner la forge en service : `./hibou essai-restauration` (plus bas). Mesuré : 11 min pour
+22 Go, puis 4 min de démarrage.
 
 ## Restaurer forge
 
@@ -1112,9 +1114,18 @@ refasse depuis le bundle. Forge en haute disponibilité : Hibou met le gestionna
 
 **Essai de restauration chaque mois** : le premier dimanche du mois à 5 h, l’hôte de forge restaure la dernière sauvegarde
 dans une VM temporaire, **réseau débranché** (elle a la même adresse que forge : jamais branchée), vérifie de l’intérieur par
-l’agent QEMU que Forgejo et Open WebUI répondent et que chaque dépôt est intègre (`git fsck`), puis la détruit. La forge en
-service n’est pas touchée. Il faut la mémoire d’une petite forge libre sur l’hôte (8 Go au plus, `HIBOU_RAM_ESSAI` en Mo
-pour moins). Résultat : `hibou diagnostic`, alertes « essai en échec » et « aucun essai réussi depuis 40 jours ». À la demande :
+l’agent QEMU que Forgejo et Open WebUI répondent et que chaque dépôt est intègre (`git fsck`), puis la détruit.
+
+Une forge vide répondrait aussi : l’essai vérifie donc les deux bases et compte les comptes, dépôts, tickets, conversations et
+fichiers retrouvés. Il compare ces nombres à ceux de la forge en service ; s’il en manque plus de la moitié, l’essai échoue.
+
+La forge en service n’est que lue. Il faut sur l’hôte :
+
+- la mémoire d’une petite forge (8 Go au plus, `HIBOU_RAM_ESSAI` en Mo pour moins) ;
+- de la place sur le stockage des VM : l’essai s’arrête de lui-même s’il ne doit plus rester un dixième du stockage libre.
+
+Résultat : `hibou diagnostic`, historique dans `/var/lib/hibou/essais-restauration.tsv`, alertes « essai en échec », « aucun essai
+réussi depuis 40 jours » et « jamais fait ». À la demande, ou depuis la page d’administration (Serveurs, Contrôles) :
 
 ```bash
 ./hibou essai-restauration    # 10 à 30 min ; journal de la minuterie : journalctl -u hibou-essai-restauration
@@ -1180,9 +1191,10 @@ avec la même phrase ; l’ancienne est gardée en `*.avant-reconstruction`), in
 forge sur le bundle. Ensuite, si elles sont perdues aussi : `hibou installer doc` et `hibou installer dev` sur leurs hôtes.
 
 **Essai mensuel de reprise.** Le troisième dimanche du mois à 5 h, l’hôte de forge rapatrie la dernière sauvegarde hors
-cluster comme le ferait `reconstruire`, sans rien installer : empreintes, copie de Forgejo (base, dépôts), base du chat,
-configuration. Résultat dans la supervision (alerte si échec) et au dossier de conformité ; `./hibou essai-reprise` le lance
-tout de suite.
+cluster comme le ferait `reconstruire`, sans rien installer : empreintes, copie de Forgejo (base rejouée, dépôts), base du chat,
+configuration, puis les mêmes nombres comparés à la forge en service. Il demande dans `/var/lib` trois fois la taille de la
+sauvegarde, plus 2 Go ; sinon il s’arrête avant de commencer. Résultat dans `hibou diagnostic`, la supervision (alerte si échec,
+trop ancien ou jamais fait) et au dossier de conformité ; `./hibou essai-reprise` le lance tout de suite.
 
 Bundle sans réglage PBS (disque jamais mis à jour) : `HIBOU_PBS_CLE_FICHIER=<clé sauvegardée> ./hibou hors-cluster` d’abord.
 
@@ -1386,7 +1398,8 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 
 | Symptôme | Que faire |
 | --- | --- |
-| Quelque chose ne va pas, sans savoir quoi | `./hibou diagnostic` sur l’hôte : rapport sans secret dans `/root`, à joindre à un ticket |
+| Quelque chose ne va pas, sans savoir quoi | `./hibou diagnostic` sur l’hôte ; pour demander de l’aide, `./hibou diagnostic --panne` et le fichier qu’il écrit dans `/root` |
+| La création d’images ne marche plus | `./hibou diagnostic` sur l’hôte de doc ; carte retirée au conteneur : `sudo docker restart hibou-doc-comfyui-1` dans doc ; sinon `./hibou diagnostic --panne`, qui essaie une image et en donne l’erreur |
 | Une étape d’installation échoue | lis le message, corrige, relance la même commande ; `HIBOU_SAUTER=vm,copie` pour sauter des étapes |
 | « Service(s) qui redémarrent en boucle » | `docker compose -f /srv/forgejo/compose.yaml logs --tail 50 <service>` sur forge |
 | « Le serveur doc ne répond pas » dans le chat | la VM doc est arrêtée ou redémarre : `qm status`, puis `diagnostic` sur son hôte |
@@ -1422,7 +1435,7 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou audit [jours] [personne]` | hôte Proxmox ou forge | journal d’audit sans contenu (7 jours par défaut) |
 | `hibou conformite [--pdf]` | hôte Proxmox | dossier NIS2, ANSSI, RGPD avec les preuves relevées ; PDF daté |
 | `hibou comptes [action]` | hôte Proxmox | personnes : lister, ajouter, équipes, priorité, nouvelle clé, retirer |
-| `hibou diagnostic` | hôte Proxmox | contrôle tout, rapport sans secret |
+| `hibou diagnostic [--panne]` | hôte Proxmox | contrôle tout, rapport sans secret ; `--panne` : rapport complet à envoyer, sans secret ni nom |
 | `hibou essai` | hôte de forge | essai de bout en bout avec un compte temporaire |
 | `hibou evaluer <doc\|dev\|tout>` | forge | note les modèles, met à jour Grafana |
 | `hibou bench [--oui]` | hôte de forge | banc d’essai des performances (vitesse, contexte, mémoire, renfort, recherche) |

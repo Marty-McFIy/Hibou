@@ -25,6 +25,7 @@ ACTIONS = {
     "mettre-a-jour": ("Mettre à jour", {"role": r"forge|doc|dev|tout"}, {}),
     "diagnostic": ("Diagnostic", {}, {}),
     "essai": ("Essai de bout en bout", {}, {}),
+    "essai-restauration": ("Essai de restauration", {}, {}),
     "bench": ("Banc d'essai des performances", {}, {"confirmer": r"oui"}),
     "renouveler-secrets": ("Renouveler les secrets", {}, {}),
     "maintenance-annoncer": ("Afficher le bandeau de maintenance", {"message": r"[^\n\x00]{1,300}"}, {}),

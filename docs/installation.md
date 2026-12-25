@@ -220,7 +220,7 @@ Pour changer de cartes ou de profil : « Changer seulement les cartes et les mod
 
 | Symptôme | Que faire |
 | --- | --- |
-| Quelque chose ne va pas, sans savoir quoi | `./hibou diagnostic` sur l’hôte : un rapport sans secret dans `/root`, à joindre à un ticket |
+| Quelque chose ne va pas, sans savoir quoi | `./hibou diagnostic` sur l’hôte : un rapport sans secret dans `/root`. Pour demander de l’aide : `./hibou diagnostic --panne` |
 | Un secret a pu être vu | `./hibou renouveler-secrets` sur l’hôte de forge : nouvelles clés, anciens jetons révoqués |
 | Une étape échoue | Lis le message, corrige, relance la même commande : les étapes faites sont rapides. `HIBOU_SAUTER=vm,copie` pour en sauter. |
 | « Service(s) qui redémarrent en boucle » | `docker compose -f /srv/forgejo/compose.yaml logs --tail 50 <service>` sur forge |

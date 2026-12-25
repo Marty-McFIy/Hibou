@@ -12,6 +12,14 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Éditeur du poste en français dès la première ouverture**, sans réglage (#112, N565).
 - **Cartes graphiques** : un rechargement de systemd dans la VM ne les retire plus aux modèles en marche (N566).
 
+## Sauvegardes et dépannage — à paraître (numéro donné à la publication)
+- **Sauvegardes prouvées** : les essais mensuels de restauration et de reprise vérifient les bases et comparent comptes, dépôts, tickets, conversations et fichiers à la forge en service ; une sauvegarde vide ne passe plus (N700).
+- **Essai de restauration sans risque pour la forge** : il s’arrête avant de remplir le stockage des VM et ne détruit que la VM qu’il a créée (N701).
+- **Sans le chat** : la sauvegarde hors cluster, son essai et la reconstruction marchent aussi quand le chat est décoché (N702).
+- **Alertes** : essai de restauration ou de reprise jamais fait, ou trop ancien (N703). Bouton « Essai de restauration » dans la page d’administration.
+- **Rapport de panne** : `hibou diagnostic --panne` réunit états et journaux dans un seul fichier à envoyer, sans secret, ni personne, ni adresse (N704).
+- **Création d’images** : contrôlée par le diagnostic ; une image de contrôle ratée dit pourquoi (#86, N705).
+
 ## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
 - **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).

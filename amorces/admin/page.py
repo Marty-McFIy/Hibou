@@ -506,7 +506,7 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html"),
     PAGE = _f.read()   # habillage : jetons et composants de la charte (/charte.css)
 # Toutes les actions de la liste fermée ont leur bouton dans la page (vérifié plus bas).
 ACTIONS_PAGE = {"comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer",
-                "composants", "mettre-a-jour", "mettre-a-jour-programmee", "diagnostic", "essai", "bench", "renouveler-secrets",
+                "composants", "mettre-a-jour", "mettre-a-jour-programmee", "diagnostic", "essai", "essai-restauration", "bench", "renouveler-secrets",
                 "maintenance-annoncer", "maintenance-retirer", "nuit-appliquer", "nuit-refuser", "nuit-annuler", "nuit-arreter",
                 "nuit-reprendre", "nuit-autonomie"}
 

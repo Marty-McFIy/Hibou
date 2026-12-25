@@ -3247,3 +3247,53 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff : `devices:` déclare `/dev/nvidiactl`, `/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools` et le fichier de chaque carte (solution donnée par NVIDIA) pour
   llama-swap, ComfyUI et l’exportateur ; `hibou-services` crée ces fichiers au démarrage de la VM. Le contrôle de N186 reste en secours.
 - Test : autotest, compose produit relu par Docker avec trois fausses cartes numérotées dans le désordre. Sans carte ici : effet à prouver au banc.
+
+## Sauvegardes et dépannage
+
+### N700 — Une sauvegarde vide passait l’essai de restauration
+
+- Constat : l’essai mensuel contrôlait que Forgejo et le chat répondent et que les dépôts sont sains. Un chat sans aucune conversation répond aussi ;
+  l’essai de reprise hors cluster ne regardait pas plus le contenu, et ne rejouait pas la base SQL que `reconstruire` utilise.
+- Diff : `amorces/sauvegarde/contenu.py` vérifie les deux bases et compte comptes, dépôts, tickets, conversations et fichiers (des nombres, jamais un
+  nom) dans la VM restaurée ou dans la copie hors cluster, puis compare à la forge en service, ouverte en lecture seule. Échec sous la moitié ; écart
+  de 5 au plus toléré pour une forge neuve. Historique dans `/var/lib/hibou/essais-restauration.tsv`, résultat dans le diagnostic.
+- Test : vrai Forgejo 17.0.5 (comptes, dépôts, ticket avec accents) : mêmes nombres dans la base et dans `forgejo dump` rejoué ; SQL coupé : refusé.
+  Proxmox simulé : chat vidé, base absente, forge injoignable. Au banc : à prouver.
+
+### N701 — L’essai de restauration pouvait gêner la forge en service
+
+- Constat (relecture) : aucune vérification de place, alors que la VM temporaire va sur le stockage de forge ; un stockage plein arrête toutes ses VM.
+  Si un autre prenait le numéro libre au même moment, le ménage de fin aurait détruit sa VM. Deux essais pouvaient se croiser ; un essai coupé
+  par l’arrêt de l’hôte laissait sa VM. L’essai de reprise pouvait remplir le disque système de l’hôte.
+- Diff : un dixième du stockage reste libre, contrôlé avant puis toutes les 5 s, et la restauration est arrêtée sinon ; numéro réservé par une VM
+  vide (`qm create`) avant `qmrestore --force` ; verrou ; reste d’un essai coupé détruit s’il porte le nom et l’étiquette posés par Hibou ; disques
+  restants signalés ; place contrôlée avant l’essai de reprise. Délai du contrôle dans la VM : 1 h au lieu de 15 min.
+- Test : ces cas sont dans l’autotest, avec un Proxmox simulé ; chaque garde retirée fait échouer l’autotest.
+
+### N702 — Chat décoché : sauvegarde hors cluster impossible
+
+- Constat (relecture) : sans le chat, l’envoi nocturne s’arrêtait sur `docker inspect`, l’essai de restauration attendait un chat absent et
+  `reconstruire` copiait une base inexistante.
+- Diff : le chat n’est demandé que s’il est installé ; s’il l’est, son absence reste un échec.
+- Test : envoi et essai de reprise simulés avec et sans le chat.
+
+### N703 — Aucune alerte si l’essai n’a jamais eu lieu
+
+- Cause : même piège que B140, sans mesure les règles se taisent. L’essai de reprise n’avait pas non plus d’alerte d’ancienneté.
+- Diff : `EssaiRestaurationJamaisFait`, `EssaiRepriseAncien`, `EssaiRepriseJamaisFait` ; retirées avec le composant. Test : `promtool check rules`.
+
+### N704 — Rapport de panne en une commande
+
+- Constat : pour la panne de #86, il fallait demander une à une les sorties de l’hôte ; le diagnostic dit ce qui échoue, pas pourquoi, et montre
+  des adresses et des noms de machines.
+- Diff : `hibou diagnostic --panne` ajoute l’essai d’une image, l’état et les journaux (`amorces/diagnostic/releve.sh`, lecture seule, ni
+  configuration ni variables des conteneurs), nettoyés par `anonymiser.py` : valeurs connues de Hibou, puis formes reconnues. Un secret connu encore
+  présent : rien n’est écrit. Relevé brut en mémoire vive, effacé dans tous les cas.
+- Test : autotest (17 motifs qui ne doivent plus paraître, lignes utiles inchangées) ; rapport complet produit avec Docker, un vrai Forgejo et des VM
+  simulées. Limite : une VM injoignable ne donne pas ses noms, le rapport le dit ; une erreur peut citer un mot du site : à relire avant l’envoi.
+
+### N705 — Création d’images absente du diagnostic (#86)
+
+- Constat : le diagnostic ne regardait pas ComfyUI ; une image de contrôle ratée ne donnait aucune cause.
+- Diff : service et carte du conteneur contrôlés ; `image_controle` affiche l’erreur de ComfyUI.
+- Test : syntaxe seulement ; pas de carte ici, à prouver au banc si le service y est installé.

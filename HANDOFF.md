@@ -2,6 +2,21 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Sauvegardes et dépannage : état au 25/12/2026 (N700 à N705)
+
+Part de la branche « Socle à jour ». Rien n’est essayé sur un vrai Proxmox. À faire au banc, `mettre-a-jour forge` d’abord :
+
+1. `hibou essai-restauration` : phrase avec les comptes, dépôts et conversations ; VM temporaire détruite, aucun disque resté (`pvesm list <stockage>`).
+   À surveiller : script de contrôle plus long passé à `qm guest exec`, et `qmrestore --force` sur la VM vide.
+2. Même essai interrompu (Ctrl+C pendant la restauration), puis relancé : rien ne reste. Pour l’arrêt « stockage plein », remplacer `total / 10` par
+   une valeur juste sous la place libre dans `/usr/local/bin/hibou-essai-restauration`, puis remettre le script (`mettre-a-jour forge`).
+3. Bouton « Essai de restauration » de la page d’administration : compte rendu reçu.
+4. `hibou essai-reprise` si le PBS d’essai est allumé.
+5. `hibou diagnostic --panne` sur chaque hôte : durée, taille, lecture complète du fichier (aucun nom, aucune adresse), journaux utiles présents.
+6. `docker stop` de llama-swap ou de ComfyUI, puis `--panne` : la cause se lit dans le rapport.
+
+Fusion avec la 0.34.0 (N533) : listes `ACTIONS`, `ACTIONS_PAGE` et `LIB` de `amorces/admin/`, et `restaurer`. Avec la 1.0.0 : rien de connu.
+
 ## Socle à jour : état au 24/12/2026 (N560 à N566)
 
 Part de `developpement-0.25.0`, sans rien y ajouter. Open WebUI 0.14.3, .NET 10, Forgejo 18 préparé, veille, paliers non mesurés. Essayé avec les

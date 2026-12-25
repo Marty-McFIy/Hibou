@@ -918,7 +918,7 @@ ecrire_config() {  # dossier
     for v in DOMAINE RESEAU PASSERELLE PONT VLAN IP_FORGE IP_DOC IP_DEV IP_PVE_DOC IP_PVE_DEV IP_CLUSTER \
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC SPECULATIF DEV_CHOIX MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
-             AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
+             AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE 2FA CPU_TYPE_FORGE \
              PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS SMTP_SERVEUR SMTP_IP SMTP_PORT SMTP_TLS SMTP_UTILISATEUR SMTP_DE SMTP_A SMTP_CA CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
@@ -5667,7 +5667,7 @@ installer_forge() {
   # Phase « owui », lancée par l’installation ou la mise à jour de doc ou dev : Open WebUI suit les modèles réellement
   # servis (profil changé, base de templates à remplir une fois doc en ligne), l’évaluation aussi.
   if [[ "${HIBOU_PHASE:-}" == owui ]]; then
-    ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+    acces_admin
     [[ -d /usr/local/lib/hibou ]] && cp "$b/config.env" /usr/local/lib/hibou/config.env
     # Profil dev changé : OpenCode et le relecteur appelaient encore l’ancien modèle (404, agent et relecture en échec).
     if deploie dev && [[ -f /srv/hibou/opencode.json ]]; then
@@ -5885,6 +5885,7 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 			copy_headers X-Auth-Request-Access-Token
 		}
 		reverse_proxy host.docker.internal:8096 {
+			import amont
 			header_up Authorization "Bearer {http.request.header.X-Auth-Request-Access-Token}"
 			header_up -X-Auth-Request-Access-Token
 			header_up -Cookie
@@ -6122,6 +6123,8 @@ class R(http.server.BaseHTTPRequestHandler):
 http.server.ThreadingHTTPServer(("0.0.0.0", 8090), R).serve_forever()
 PYR
   chmod 644 /srv/hibou/rendu-schemas.py
+  local impose compte; impose=$(mode_2fa)
+  for compte in "${COMPTES_SERVICE[@]}"; do second_facteur_service "$compte"; done
   cat > /srv/forgejo/compose.yaml <<EOF
 name: hibou-forge
 services:
@@ -6131,6 +6134,7 @@ services:
     env_file: [/srv/forgejo/secrets.env]
     environment:
       FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__security__GLOBAL_TWO_FACTOR_REQUIREMENT: "$impose"   # HIBOU_2FA (#16)
       FORGEJO__database__DB_TYPE: sqlite3
       FORGEJO__server__DOMAIN: forge.$DOMAINE
       FORGEJO__server__ROOT_URL: https://forge.$DOMAINE/
@@ -6343,7 +6347,7 @@ EOF
     if composant chat && [[ -d /srv/hibou/owui-py/fpdf ]] && ! docker exec hibou-forge-open-webui-1 test -d /app/hibou-py/fpdf 2>/dev/null; then
       docker restart hibou-forge-open-webui-1 >/dev/null && note "Open WebUI redémarré : il ne voyait plus les modules d’export."
     fi
-    ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+    acces_admin
     # Composant coché depuis l’installation (chat, documentation, supervision, relecture) : comptes, jetons et applications de
     # connexion à créer, ce que seul « configurer » fait (idempotent).
     local ajoutes
@@ -6435,17 +6439,13 @@ importer_miroir() {  # bundle [forcer]
   install -d "/etc/docker/certs.d/forge.$DOMAINE"
   cp /srv/hibou/hibou-ca.crt "/etc/docker/certs.d/forge.$DOMAINE/ca.crt"
   local jeton
-  jeton=$(curl -fsS -K <(config_curl "$HIBOU_ADMIN_NOM" "$HIBOU_ADMIN_MDP") -H 'Content-Type: application/json' -X POST \
-    "http://127.0.0.1:3000/api/v1/users/$HIBOU_ADMIN_NOM/tokens" \
-    -d "{\"name\":\"miroir-$(date +%Y%m%d%H%M%S)\",\"scopes\":[\"write:package\",\"write:repository\",\"write:organization\"]}" | jq -r .sha1) \
+  jeton=$(jeton_neuf "$HIBOU_ADMIN_NOM" miroir '["write:package","write:repository","write:organization"]') \
     || erreur "Forgejo refuse de créer le jeton d’import." "Vérifie que forge est configurée (hibou configurer)."
   docker run --rm --network hibou-forge_default -v "$b/mirror:/m:ro" -v /var/run/docker.sock:/var/run/docker.sock \
     hibou/miroir:actuel push --dir /m --url http://forgejo:3000 --owner hibou \
-    --user "$HIBOU_ADMIN_NOM" --password "$HIBOU_ADMIN_MDP" --token "$jeton" --registry "forge.$DOMAINE" \
+    --user "$HIBOU_ADMIN_NOM" --password "$jeton" --token "$jeton" --registry "forge.$DOMAINE" \
     || { ok=0; note "Une partie du miroir n’est pas passée : relis les lignes « ÉCHEC » ci-dessus, puis relance « hibou miroir »."; }
-  curl -fsS -K <(config_curl "$HIBOU_ADMIN_NOM" "$HIBOU_ADMIN_MDP") -X DELETE \
-    "http://127.0.0.1:3000/api/v1/users/$HIBOU_ADMIN_NOM/tokens/$(curl -fsS -K <(config_curl "$HIBOU_ADMIN_NOM" "$HIBOU_ADMIN_MDP") \
-    "http://127.0.0.1:3000/api/v1/users/$HIBOU_ADMIN_NOM/tokens" | jq -r '[.[] | select(.name | startswith("miroir-"))] | last | .id')" >/dev/null 2>&1 || true
+  jetons_effacer "$HIBOU_ADMIN_NOM" miroir- || true
   if (( ok )); then
     install -d /srv/hibou/etat; printf '%s' "$empreinte" > /srv/hibou/etat/miroir.empreinte
     fait "Paquets publiés dans Forgejo : https://forge.$DOMAINE/hibou/-/packages"
@@ -6819,6 +6819,7 @@ StateDirectory=hibou-moi
 StateDirectoryMode=0700
 UMask=0077
 ProtectHome=true
+LoadCredential=amont:/srv/hibou/amont.secret
 $(courriel_actif && echo "LoadCredential=courriel:/srv/hibou/courriel.json")
 [Install]
 WantedBy=multi-user.target
@@ -7748,7 +7749,7 @@ R
 # Commandes d’administration lancées sur un hôte : versées au journal d’audit de forge (au mieux, sans attendre).
 audit_commande() {
   case "${1:-}" in
-    installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|courriel|revenir|revenir-modeles|restaurer|haute-disponibilite|\
+    installer|mettre-a-jour|configurer|renouveler-secrets|comptes|annuaire|courriel|double-authentification|revenir|revenir-modeles|restaurer|haute-disponibilite|\
     hors-cluster|reconstruire|appliquer|essai-restauration|partager-bundle|disque-paquets|nuit|admin-web|composants|\
     partage|miroir|maintenance|certificats) ;;
     *) return 0 ;;
@@ -8382,15 +8383,47 @@ config_curl() {  # identifiant mot_de_passe → ligne « user » d’une configu
 }
 git_auth() {  # commande git… avec l’en-tête d’authentification de l’administrateur, passé par l’environnement
   GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader \
-    GIT_CONFIG_VALUE_0="Authorization: Basic $(printf '%s:%s' "$ADMIN" "$MDP" | base64 -w0)" git "$@"
+    GIT_CONFIG_VALUE_0="Authorization: Basic $(printf '%s:%s' "$ADMIN" "${CLE_FORGE:-$MDP}" | base64 -w0)" git "$@"
+}
+forge_curl() {  # arguments de curl : appel à Forgejo au nom de l’administrateur
+  curl -fsS -K <(config_curl "$ADMIN" "${CLE_FORGE:-$MDP}") "$@"
 }
 api() {  # méthode chemin [json]
   if [[ -n "${3:-}" ]]; then
-    curl -fsS -K <(config_curl "$ADMIN" "$MDP") -X "$1" -H 'Content-Type: application/json' \
-      "http://127.0.0.1:3000/api/v1$2" --data-binary @<(printf '%s' "$3")
+    forge_curl -X "$1" -H 'Content-Type: application/json' "http://127.0.0.1:3000/api/v1$2" --data-binary @<(printf '%s' "$3")
   else
-    curl -fsS -K <(config_curl "$ADMIN" "$MDP") -X "$1" -H 'Content-Type: application/json' "http://127.0.0.1:3000/api/v1$2"
+    forge_curl -X "$1" -H 'Content-Type: application/json' "http://127.0.0.1:3000/api/v1$2"
   fi
+}
+# N437 : dès que l’administrateur active sa double authentification, Forgejo refuse son mot de passe à l’API et à git. Un jeton
+# le remplace le temps de la commande : créé par l’outil de Forgejo dans son conteneur, effacé à la sortie. MDP reste le mot de
+# passe de Grafana et d’Open WebUI. Sans jeton (Forgejo arrêté, compte pas encore créé), le mot de passe sert comme avant.
+acces_admin() {
+  ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+  [[ -z "${CLE_FORGE:-}" ]] || return 0
+  if CLE_FORGE=$(jeton_forgejo "$ADMIN" "hibou-acces-$$-$(date +%s)" all); then trap acces_admin_fin EXIT; else CLE_FORGE=""; fi
+}
+acces_admin_fin() {
+  jetons_effacer "$ADMIN" "hibou-acces-$$-" || true
+  jetons_effacer "$ADMIN" hibou-acces- "" 86400 || true   # commande tuée avant sa sortie : jeton effacé au plus un jour après
+  CLE_FORGE=""
+}
+jeton_forgejo() {  # compte nom portées,séparées,par,des,virgules → jeton
+  local j
+  j=$(docker exec -u git hibou-forge-forgejo-1 forgejo --config /data/gitea/conf/app.ini admin user generate-access-token \
+      --username "$1" --token-name "$2" --scopes "$3" --raw 2>/dev/null | tail -1) || return 1
+  [[ "$j" =~ ^[0-9a-f]{40}$ ]] && printf '%s' "$j"
+}
+BASE_FORGEJO=/srv/forgejo/data/gitea/gitea.db
+jetons_effacer() {  # compte début_du_nom [nom à garder] [âge minimal en secondes]
+  python3 -I - "$BASE_FORGEJO" "$1" "$2" "${3:-}" "${4:-0}" <<'PY'
+import sqlite3, sys, time
+base, compte, debut, garder, age = sys.argv[1:]
+c = sqlite3.connect(f"file:{base}?mode=rw", uri=True, timeout=30)
+with c:
+    c.execute("DELETE FROM access_token WHERE uid = (SELECT id FROM user WHERE lower_name = ?) AND substr(name, 1, ?) = ?"
+              " AND name <> ? AND created_unix <= ?", (compte.lower(), len(debut), debut, garder, int(time.time()) - int(age)))
+PY
 }
 app_oauth() {  # nom redirection... → "id secret" ; remplace une application du même nom
   local id uris; uris=$(printf '%s\n' "${@:2}" | jq -R . | jq -sc .)
@@ -8434,7 +8467,7 @@ outils_par_pr() {  # dépôt dossier_amorce [auteur de la PR, hibou-redac par d�
     git_auth -C "$tmp/d" push -q -f origin "$b" \
       && jq -nc --arg b "$b" --arg v "$VERSION_HIBOU" '{head:$b, base:"main", title:("Hibou " + $v + " : mise à jour des outils"),
            body:"Outils, workflow et gabarits de la nouvelle version du bundle. À relire et fusionner pour que le runner les utilise."}' \
-      | curl -fsS -K <(config_curl "$ADMIN" "$MDP") "${sudo[@]}" -H 'Content-Type: application/json' -X POST "http://127.0.0.1:3000/api/v1/repos/hibou/$1/pulls" -d @- >/dev/null \
+      | forge_curl "${sudo[@]}" -H 'Content-Type: application/json' -X POST "http://127.0.0.1:3000/api/v1/repos/hibou/$1/pulls" -d @- >/dev/null \
       && note "$1 : outils de la version $VERSION_HIBOU proposés par pull request, à relire et fusionner." \
       || note "$1 : la pull request de mise à jour des outils n’a pas pu être ouverte."
     fi
@@ -8453,16 +8486,45 @@ outils_par_pr() {  # dépôt dossier_amorce [auteur de la PR, hibou-redac par d�
 # Jeton d’API d’un compte de service. Les jetons précédents du même usage sont révoqués : sans cela, chaque
 # « configurer » en ajoutait un et un jeton divulgué restait valide.
 jeton_neuf() {  # compte usage scopes_json → jeton
-  local nom j id f=http://127.0.0.1:3000/api/v1/users/$1/tokens
+  local nom j
   nom="$2-$(date +%Y%m%d%H%M%S)"
-  j=$(curl -fsS -K <(config_curl "$ADMIN" "$MDP") -H "Sudo: $1" -H 'Content-Type: application/json' -X POST "$f" \
-      -d "$(jq -nc --arg n "$nom" --argjson s "$3" '{name:$n,scopes:$s}')" | jq -r '.sha1 // empty')
-  [[ -n "$j" ]] || return 1
-  for id in $(curl -fsS -K <(config_curl "$ADMIN" "$MDP") -H "Sudo: $1" "$f?limit=100" \
-      | jq -r --arg p "$2-" --arg n "$nom" '.[] | select((.name | startswith($p)) and .name != $n) | .id'); do
-    curl -fsS -K <(config_curl "$ADMIN" "$MDP") -H "Sudo: $1" -X DELETE "$f/$id" >/dev/null || return 1
-  done
+  second_facteur_service "$1" || return 1
+  j=$(jeton_forgejo "$1" "$nom" "$(jq -r 'join(",")' <<< "$3")") && [[ -n "$j" ]] || return 1
+  jetons_effacer "$1" "$2-" "$nom" || return 1
   printf '%s' "$j"
+}
+
+# Double authentification imposée (1.0.0, #16), éteinte au départ : HIBOU_2FA vaut non, administrateurs ou tous. Forgejo bloque
+# alors le compte entier (pages, API, git, jetons) tant que la personne n’a pas activé la sienne.
+COMPTES_SERVICE=(hibou-redac hibou-relecteur hibou-dev hibou-ci)
+second_facteur() {  # compte : a-t-il activé un second facteur (code ou clé) ?
+  [[ -f "$BASE_FORGEJO" ]] && python3 -I - "$BASE_FORGEJO" "$1" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True, timeout=30)
+sys.exit(not c.execute("SELECT 1 FROM user WHERE lower_name = ? AND id IN (SELECT uid FROM two_factor UNION SELECT user_id FROM webauthn_credential)",
+                       (sys.argv[2].lower(),)).fetchone())
+PY
+}
+# Un compte de service ne se connecte jamais par mot de passe, seulement par jeton : une ligne au secret tiré au hasard lui vaut
+# second facteur et ferme pour de bon sa connexion par mot de passe.
+second_facteur_service() {  # compte ; sans effet hors du mode « tous » ou pour une personne
+  [[ "${HIBOU_2FA:-non}" == tous && " ${COMPTES_SERVICE[*]} " == *" $1 "* && -f "$BASE_FORGEJO" ]] || return 0
+  python3 -I - "$BASE_FORGEJO" "$1" <<'PY'
+import os, sqlite3, sys, time
+c = sqlite3.connect(f"file:{sys.argv[1]}?mode=rw", uri=True, timeout=30); t = int(time.time()); h = os.urandom(50).hex()
+with c:
+    c.execute("INSERT INTO two_factor (uid, secret, scratch_salt, scratch_hash, last_used_passcode, created_unix, updated_unix)"
+              " SELECT id, ?, ?, ?, '', ?, ? FROM user WHERE lower_name = ? AND id NOT IN (SELECT uid FROM two_factor)",
+              (os.urandom(104), h[:10], h, t, t, sys.argv[2]))
+PY
+}
+mode_2fa() {  # valeur pour Forgejo : none, admin ou all ; « none » tant que l’administrateur de Hibou n’a pas activé la sienne
+  case "${HIBOU_2FA:-non}" in non) echo none; return ;; administrateurs|tous) ;; *) erreur "HIBOU_2FA=$HIBOU_2FA inconnu." "non, administrateurs ou tous" ;; esac
+  if second_facteur "$HIBOU_ADMIN_NOM"; then [[ "$HIBOU_2FA" == tous ]] && echo all || echo admin
+  else
+    note "Double authentification pas encore imposée : active d’abord celle de $HIBOU_ADMIN_NOM (https://forge.$DOMAINE/user/settings/security), puis relance « hibou double-authentification »." >&2
+    echo none
+  fi
 }
 
 # Comptes des personnes alignés sur la liste du bundle (« hibou comptes ») : créés, équipes doc/dev à jour,
@@ -8596,14 +8658,14 @@ Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root | Out
 # 2. Ton depot prive poste-opencode, avec ton compte de la forge (saisie masquee, jamais dans l'historique)
 $zip = Join-Path $t 'poste.zip'
 $etat = Join-Path $HOME '.config\opencode\hibou-poste'; $fj = Join-Path $etat 'forge.jeton'; $fn = Join-Path $etat 'forge.nom'
-$archive = { param($n, $a) Invoke-WebRequest -UseBasicParsing -Uri "https://forge.@DOMAINE@/api/v1/repos/$n/poste-opencode/archive/main.zip" -Headers @{ Authorization = $a } -OutFile $zip }
+$archive = { param($n, $a, $otp) Invoke-WebRequest -UseBasicParsing -Uri "https://forge.@DOMAINE@/api/v1/repos/$n/poste-opencode/archive/main.zip" -Headers (@{ Authorization = $a } + $otp) -OutFile $zip }
 $deja = $false
 # N179 : a la reinstallation, le jeton de lecture enregistre (chiffre pour ce compte Windows) evite de redemander les identifiants.
 if ((Test-Path $fj) -and (Test-Path $fn)) {
   try {
     $nom = (Get-Content $fn -Raw).Trim()
     $js = (Get-Content $fj -Raw).Trim() | ConvertTo-SecureString
-    & $archive $nom ('token ' + [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($js)))
+    & $archive $nom ('token ' + [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($js))) @{}
     $deja = $true; Write-Host "Compte de la forge deja enregistre : $nom"
   } catch { Write-Host "Acces enregistre refuse : identifiants demandes." }
 }
@@ -8612,15 +8674,24 @@ $nom = Read-Host 'Identifiant de la forge'
 $mdp = Read-Host 'Mot de passe (ou jeton) de la forge' -AsSecureString
 $clair = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($mdp))
 $auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${nom}:$clair")); $clair = $null
-try { & $archive $nom $auth }
+$otp = @{}
+try {
+  try { & $archive $nom $auth $otp }
+  catch {   # double authentification active : Forgejo refuse le mot de passe seul
+    if (-not $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 401) { throw }
+    $code = Read-Host 'Code de double authentification (Entree si tu ne l''as pas activee)'
+    if (-not $code) { throw }
+    $otp = @{ 'X-Forgejo-OTP' = $code.Trim() }; & $archive $nom $auth $otp
+  }
+}
 catch {
   # N166 : le depot est cree dans les 5 minutes qui suivent l'ajout a l'equipe dev.
   if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) { throw "Ton depot poste-opencode n'est pas encore pret : il est cree au plus 5 minutes apres ton ajout a l'equipe dev. Reessaie dans quelques minutes ; si rien ne change, demande a l'administrateur de verifier que ton compte est dans l'equipe dev." }
-  throw "Depot poste-opencode inaccessible avec ce compte (identifiant ou mot de passe ?) : $($_.Exception.Message)" }
+  throw "Depot poste-opencode inaccessible avec ce compte (identifiant, mot de passe ou code ?) : $($_.Exception.Message)" }
 # Jeton en lecture seule pour les prochaines installations ; s'il n'est pas cree, rien ne change.
 try {
   $corps = @{ name = "hibou-poste-$env:COMPUTERNAME-" + [guid]::NewGuid().ToString('N').Substring(0, 8); scopes = @('read:repository') } | ConvertTo-Json
-  $r = Invoke-RestMethod -Method Post -Uri "https://forge.@DOMAINE@/api/v1/users/$nom/tokens" -Headers @{ Authorization = $auth } -ContentType 'application/json' -Body $corps
+  $r = Invoke-RestMethod -Method Post -Uri "https://forge.@DOMAINE@/api/v1/users/$nom/tokens" -Headers (@{ Authorization = $auth } + $otp) -ContentType 'application/json' -Body $corps
   New-Item -ItemType Directory -Force $etat | Out-Null
   ConvertTo-SecureString $r.sha1 -AsPlainText -Force | ConvertFrom-SecureString | Set-Content $fj; Set-Content $fn $nom
 } catch { }
@@ -8674,11 +8745,20 @@ read -rsp 'Mot de passe (ou jeton) de la forge : ' mdp < /dev/tty; echo > /dev/t
 u="https://forge.@DOMAINE@/api/v1/repos/$nom/poste-opencode/archive/main.tar.gz"
 # Identifiants jamais en argument (ni historique, ni liste des processus) : fichier temporaire 600 lu par curl ou wget
 umask 077
-if command -v curl >/dev/null 2>&1; then
-  printf 'user = "%s:%s"\n' "$nom" "$mdp" > "$t/auth"; ok=0; curl -fsS -K "$t/auth" --cacert "$t/hibou-ca.crt" -o "$t/poste.tar.gz" "$u" || ok=1
-else
-  printf 'user=%s\npassword=%s\nauth_no_challenge=on\n' "$nom" "$mdp" > "$t/auth"; ok=0
-  WGETRC="$t/auth" wget -q --ca-certificate="$t/hibou-ca.crt" -O "$t/poste.tar.gz" "$u" || ok=1
+telecharge() {
+  if command -v curl >/dev/null 2>&1; then curl -fsS -K "$t/auth" --cacert "$t/hibou-ca.crt" -o "$t/poste.tar.gz" "$u"
+  else WGETRC="$t/auth" wget -q --ca-certificate="$t/hibou-ca.crt" -O "$t/poste.tar.gz" "$u"; fi
+}
+if command -v curl >/dev/null 2>&1; then printf 'user = "%s:%s"\n' "$nom" "$mdp" > "$t/auth"
+else printf 'user=%s\npassword=%s\nauth_no_challenge=on\n' "$nom" "$mdp" > "$t/auth"; fi
+ok=0; telecharge || ok=1
+if [ "$ok" != 0 ]; then   # double authentification active : Forgejo refuse le mot de passe seul
+  read -rp 'Accès refusé. Code de double authentification (Entrée si tu ne l’as pas activée) : ' code < /dev/tty
+  if [ -n "$code" ]; then
+    if command -v curl >/dev/null 2>&1; then printf 'header = "X-Forgejo-OTP: %s"\n' "$code" >> "$t/auth"
+    else printf 'header=X-Forgejo-OTP: %s\n' "$code" >> "$t/auth"; fi
+    ok=0; telecharge || ok=1
+  fi
 fi
 if [ "$ok" = 0 ] && command -v curl >/dev/null 2>&1; then   # jeton en lecture seule pour les prochaines installations
   j=$(curl -fsS -K "$t/auth" --cacert "$t/hibou-ca.crt" -H 'Content-Type: application/json' \
@@ -8688,7 +8768,7 @@ if [ "$ok" = 0 ] && command -v curl >/dev/null 2>&1; then   # jeton en lecture s
 fi
 mdp=; rm -f "$t/auth"; umask 022
 fi
-[ "$ok" = 0 ] || { echo "Dépôt poste-opencode inaccessible avec ce compte. Identifiant ou mot de passe faux, ou dépôt pas encore prêt : il est créé au plus 5 minutes après ton ajout à l’équipe dev."; exit 1; }
+[ "$ok" = 0 ] || { echo "Dépôt poste-opencode inaccessible avec ce compte. Identifiant, mot de passe ou code faux, ou dépôt pas encore prêt : il est créé au plus 5 minutes après ton ajout à l’équipe dev."; exit 1; }
 if command -v tar >/dev/null 2>&1; then tar xzf "$t/poste.tar.gz" -C "$t"
 elif command -v python3 >/dev/null 2>&1; then python3 -W ignore -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$t/poste.tar.gz" "$t"
 else echo "Ni tar ni python3 sur ce poste : installe tar depuis ton miroir de paquets, puis relance."; exit 1; fi
@@ -10480,7 +10560,7 @@ U
 
 agent_etiquette() {  # 0.13.0 : étiquette « hibou » sur un ticket → l'agent de code le traite et ouvre une pull request
   [[ -f /srv/hibou/opencode.env ]] || return 0
-  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" e existantes
+  local e existantes; acces_admin
   # Étiquettes de l'organisation (tous les dépôts) : « hibou » se pose, les trois autres disent où en est l'agent.
   existantes=$(api GET "/orgs/hibou/labels?limit=100" 2>/dev/null | jq -r '.[].name' || true)
   while IFS='|' read -r e c d; do
@@ -11204,7 +11284,7 @@ recherche_installer() {  # 0.13.0 : recherche dans le code et les tickets pour l
   fi
   [[ -n "$cle" ]] || cle=$(cle)
   # hibou-redac lit le code de tous les dépôts (équipe lecture) ; il lui faut aussi les tickets.
-  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP"
+  acces_admin
   [[ -z "$(equipe_id lecture)" ]] \
     || api PATCH "/teams/$(equipe_id lecture)" '{"name":"lecture","permission":"read","units":["repo.code","repo.issues"],"includes_all_repositories":true}' >/dev/null
   ( umask 077; printf 'FORGE=http://forgejo:3000\nFORGE_PUBLIC=https://forge.%s\nORG=hibou\nJETON=%s\nCLE=%s\n' "$DOMAINE" "$j" "$cle" > "$env" )
@@ -11351,7 +11431,7 @@ PYRECH
 
 chartes_installer() {  # 0.16.0 (#44) : dépôt hibou-chartes → /srv/hibou/modeles/chartes, lu par les exports
   composant chat || return 0
-  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
+  acces_admin; local env=/srv/hibou/inventaire.env
   [[ -f "$env" ]] || { note "Chartes : jeton de rédaction absent (inventaire vivant non installé)."; return 0; }
   if ! api GET /repos/hibou/hibou-chartes >/dev/null 2>&1; then
     api POST /orgs/hibou/repos '{"name":"hibou-chartes","private":true,"auto_init":true,"default_branch":"main","description":"Chartes graphiques de l’entreprise, appliquées à la demande aux exports Word, PDF et PowerPoint."}' >/dev/null \
@@ -11417,7 +11497,7 @@ U
 
 materiel_installer() {  # 0.24.0 : dépôt materiel, documentation du matériel rangée par constructeur et modèle
   composant documentation || return 0
-  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
+  acces_admin; local env=/srv/hibou/inventaire.env
   [[ -f "$env" ]] || { note "Matériel : jeton de rédaction absent (inventaire vivant non installé)."; return 0; }
   api GET /repos/hibou/materiel >/dev/null 2>&1 \
     || api POST /orgs/hibou/repos '{"name":"materiel","private":true,"auto_init":true,"default_branch":"main","description":"Documentation du matériel : dépose dans a-ranger/, Hibou range par constructeur et modèle."}' >/dev/null \
@@ -11467,7 +11547,7 @@ U
 }
 import_documents_installer() {  # 0.14.0 : import en masse (dépôt hibou-import → une pull request par document dans hibou-docs)
   composant documentation || return 0
-  local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
+  acces_admin; local env=/srv/hibou/inventaire.env
   [[ -f "$env" ]] || { note "Import en masse : jeton de rédaction absent (inventaire vivant non installé)."; return 0; }
   # Dépôt de dépôt : privé, non protégé (on y glisse des fichiers par « Téléverser un fichier »), équipes doc et dev en écriture.
   if ! api GET /repos/hibou/hibou-import >/dev/null 2>&1; then
@@ -11816,15 +11896,17 @@ configurer() {
   [[ -f /srv/forgejo/compose.yaml ]] || erreur "Forgejo n’est pas installé ici." "Lance « hibou installer forge » d’abord."
   local i; for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/api/healthz >/dev/null 2>&1 && break; sleep 2; done
   curl -fsS http://127.0.0.1:3000/api/healthz >/dev/null || erreur "Forgejo ne répond pas." "Vérifie avec : docker compose -f /srv/forgejo/compose.yaml ps"
-  ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+  acces_admin
 
   etape "Compte administrateur Forgejo"
   if ! api GET /user >/dev/null 2>&1; then
     docker exec -u git hibou-forge-forgejo-1 forgejo --config /data/gitea/conf/app.ini admin user create --admin \
       --username "$ADMIN" --email "$HIBOU_ADMIN_MAIL" --password "$MDP" --must-change-password=false >/dev/null
-    api GET /user >/dev/null || erreur "Le compte $ADMIN ne répond pas." "Si la double authentification est déjà active, désactive-la le temps de relancer « hibou configurer »."
+    acces_admin
+    api GET /user >/dev/null || erreur "Le compte $ADMIN ne répond pas." "docker logs --since 5m hibou-forge-forgejo-1"
   fi
-  fait "$ADMIN prêt. Active sa double authentification après l’installation."
+  if second_facteur "$ADMIN"; then fait "$ADMIN prêt, double authentification active."
+  else fait "$ADMIN prêt. Active sa double authentification après l’installation."; fi
 
   etape "Organisation et équipes"
   api GET /orgs/hibou >/dev/null 2>&1 || api POST /orgs '{"username":"hibou","full_name":"Hibou","visibility":"private"}' >/dev/null
@@ -12056,9 +12138,9 @@ EOF
 avatars_hibou() {  # la tuile de la charte pour l’organisation et les comptes de service, à la place des motifs tirés au hasard
   local j c; j=$(jq -nc --arg i "$(base64 -w0 /srv/hibou/charte/forgejo/public/assets/img/avatar_default.png)" '{image: $i}') || return 0
   api POST /orgs/hibou/avatar "$j" >/dev/null 2>&1 || note "Avatar de l’organisation non posé dans Forgejo."
-  for c in hibou-redac hibou-relecteur hibou-dev hibou-ci; do
+  for c in "${COMPTES_SERVICE[@]}"; do
     api GET "/users/$c" >/dev/null 2>&1 || continue
-    curl -fsS -o /dev/null -K <(config_curl "$ADMIN" "$MDP") -H "Sudo: $c" -H 'Content-Type: application/json' -X POST \
+    forge_curl -o /dev/null -H "Sudo: $c" -H 'Content-Type: application/json' -X POST \
       http://127.0.0.1:3000/api/v1/user/avatar --data-binary @<(printf '%s' "$j") 2>/dev/null || note "Avatar de $c non posé dans Forgejo."
   done
 }
@@ -12792,9 +12874,9 @@ PY
     || erreur "Pour toi : la route /moi/api/ de l’accueil laisse passer plus que trois lectures."
   # Services de l’hôte forge : chaque passage de Caddy vers host.docker.internal ajoute le secret ; services qui l’exigent.
   local caddyf; caddyf=$(sed -n '/cat > \/srv\/forgejo\/Caddyfile <<EOF/,/^EOF$/p' "$ICI_HIBOU/hibou")
-  [[ $(grep -cE '(reverse_proxy|forward_auth) (@[a-z]+ )?host\.docker\.internal:809[234] \{$' <<< "$caddyf") == \
-     $(grep -cE 'host\.docker\.internal:809[234]' <<< "$caddyf") ]] \
-    && (( $(grep -c 'import amont' <<< "$caddyf") >= $(grep -cE 'host\.docker\.internal:809[234]' <<< "$caddyf") )) \
+  [[ $(grep -cE '(reverse_proxy|forward_auth) (@[a-z]+ )?host\.docker\.internal:809[2346] \{$' <<< "$caddyf") == \
+     $(grep -cE 'host\.docker\.internal:809[2346]' <<< "$caddyf") ]] \
+    && (( $(grep -c 'import amont' <<< "$caddyf") >= $(grep -cE 'host\.docker\.internal:809[2346]' <<< "$caddyf") )) \
     || erreur "Services de l’hôte forge : un passage de Caddy vers docker0 n’ajoute pas le secret (import amont)."
   (( $(grep -c 'compare_digest((self.headers.get("X-Hibou-Amont")' "$ICI_HIBOU/hibou") >= 3 )) && grep -q 'def amont_ok' "$ICI_HIBOU/amorces/admin/page.py" \
     && grep -q 'env_file: \["/srv/hibou/amont.env"\]' "$ICI_HIBOU/hibou" \
@@ -12861,7 +12943,32 @@ for mauvais in ([], {}, {"x": 1}, {"reglages": {"x": True}}, {"reglages": {"pr":
 moi.changer(p, {"reglages": {"pr": False}, "visite": True, "lus": 3}); assert p["avis"] == [] and p["visite"] and p["lus"] == 3 and p["vus"] == {}
 moi.lire = lambda *a: {"id": 1, "login": "alice", "email": ""}
 assert [moi.compte(a) for a in (None, "", "Bearer " + "a" * 40, "token a.b.c", "Basic a.b.c")] == [None] * 5 and moi.compte("Bearer a.b.c")   # session seulement
+import pathlib, tempfile
+assert not moi.amont_ok("") and not moi.amont_ok("a" * 40)                       # sans secret : refus
+moi.AMONT = pathlib.Path(tempfile.mkdtemp()) / "amont"; moi.AMONT.write_text("a" * 40 + "\n")
+assert moi.amont_ok("a" * 40) and not moi.amont_ok("b" * 40) and not moi.amont_ok(None)
 PY
+  # Double authentification (#16) : imposée seulement quand l’administrateur a la sienne ; compte de service, jamais une personne ;
+  # jetons remplacés sans toucher aux autres.
+  ( BASE_FORGEJO=$(mktemp); trap 'rm -f "$BASE_FORGEJO"' EXIT; HIBOU_ADMIN_NOM=Chef; DOMAINE=x.lan; HIBOU_2FA=tous
+    python3 -I - "$BASE_FORGEJO" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.executescript("""CREATE TABLE user (id INTEGER, lower_name TEXT); INSERT INTO user VALUES (1, 'chef'), (2, 'hibou-dev'), (3, 'bob');
+CREATE TABLE webauthn_credential (user_id INTEGER);
+CREATE TABLE two_factor (id INTEGER PRIMARY KEY, uid INTEGER, secret BLOB, scratch_salt TEXT, scratch_hash TEXT, last_used_passcode TEXT, created_unix INTEGER, updated_unix INTEGER);
+CREATE TABLE access_token (uid INTEGER, name TEXT, created_unix INTEGER);
+INSERT INTO access_token VALUES (2, 'opencode-1', 5), (2, 'opencode-2', 6), (2, 'autre-1', 5), (3, 'opencode-1', 5);""")
+PY
+    sql() { python3 -I -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); print(*(x[0] for x in c.execute(sys.argv[2])), end=""); c.commit()' "$BASE_FORGEJO" "$1"; }
+    [[ "$(mode_2fa 2>/dev/null)" == none ]] || exit 1
+    second_facteur_service hibou-dev; second_facteur_service hibou-dev; second_facteur_service bob
+    [[ "$(sql 'SELECT uid FROM two_factor')" == 2 ]] || exit 1
+    sql "INSERT INTO webauthn_credential VALUES (1)"
+    [[ "$(mode_2fa)" == all && "$(HIBOU_2FA=administrateurs mode_2fa)" == admin && "$(HIBOU_2FA=non mode_2fa)" == none ]] || exit 1
+    jetons_effacer hibou-dev opencode- opencode-2
+    [[ "$(sql "SELECT uid || name FROM access_token")" == "2opencode-2 2autre-1 3opencode-1" ]] || exit 1
+  ) || erreur "Double authentification : imposée trop tôt, ou jeton d’un autre usage effacé."
   ! grep -nE 'power-limit|nvidia-smi +(-pl|--power-limit)|PowerLimit' "$ICI_HIBOU/hibou" | grep -v "grep -nE" >/dev/null || erreur "Consommation : une limite de puissance est posée quelque part (jamais de bridage)."
   # Journal d’audit (0.12.0) : écarts de droits, journal d’accès, aucun contenu (titre d’une PR) recopié.
   local ta; ta=$(mktemp -d)
@@ -13723,7 +13830,7 @@ except ValueError: pass
 else: raise SystemExit(1)
 PY
   # Menu : actions selon la machine ; mettre-a-jour tout : récapitulatif ; résumé de la semaine : mise en forme.
-  [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,$(composant alertes && echo courriel,)$([[ -f /etc/pve/corosync.conf ]] && echo haute-disponibilite,)diagnostic,essai,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
+  [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,$(composant alertes && echo courriel,)double-authentification,$([[ -f /etc/pve/corosync.conf ]] && echo haute-disponibilite,)diagnostic,essai,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
     || erreur "Menu : actions proposées sur l’hôte de forge et doc incorrectes."
   [[ "$(actions_menu proxmox "dev" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour dev,comptes,diagnostic,renouveler-secrets,revenir-modeles dev,revenir dev,aide,," ]] \
     || erreur "Menu : actions proposées sur un hôte dev seul incorrectes."
@@ -14104,7 +14211,7 @@ bench_forge() {  # bundle — dans la VM forge, appelé par « hibou bench »
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   secrets "$b"
-  ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+  acces_admin
   [[ -r /srv/hibou/secrets/cle-eval ]] || erreur "Clé d’évaluation absente sur forge." "Relance « hibou mettre-a-jour forge »."
   local serveurs="[]" r n l a c x ip modeles renfort="" rer=""
   for r in $(roles_ia); do
@@ -14176,7 +14283,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
   # shellcheck disable=SC1091
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   secrets "$b"
-  ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+  acces_admin
   local nom mdp eq attendus="" sans_doc=""
   nom="essai-$(date +%m%d%H%M%S)"; mdp=$(cle)
   # doc déployé mais arrêté (un seul hôte pour doc et dev, maintenance) : contrôles du chat sautés, au lieu de 5 à 10 min d’attente chacun.
@@ -14564,6 +14671,32 @@ essai_courriel() {  # bundle : envoi depuis forge avec les réglages saisis ; le
       texte: "Si tu lis ce message, les alertes de Hibou peuvent t’arriver par courriel.\n"}' \
     | ssh_vm "$HIBOU_IP_FORGE" "python3 -I -c \"\$(base64 -d <<< $(base64 -w0 "$1/amorces/courriel/courriel.py"))\"" 2>&1)
 }
+# Sur l’hôte : double authentification imposée par Forgejo (1.0.0, #16), éteinte au départ. Forge vérifie que l’administrateur a
+# activé la sienne avant de l’imposer (mode_2fa) : sinon plus rien, ni lui ni Hibou, n’entrerait.
+double_authentification() {  # [bundle] [non|administrateurs|tous]
+  exiger_root
+  local b="$BUNDLE" r
+  if [[ -n "${1:-}" && -d "$1" ]]; then b="$1"; shift; fi
+  b="$(cd "$b" && pwd)"
+  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox qui a installé Hibou." "Sur cet hôte : hibou double-authentification /chemin/du/bundle"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  if [[ -z "${1:-}" ]]; then
+    note "Une personne concernée qui n’a pas activé la sienne n’entre plus nulle part (forge, chat, site) avant de l’avoir fait : Forgejo
+        l’y conduit à la connexion. Choix actuel : ${HIBOU_2FA:-non}."
+    choisir r "Double authentification imposée" "$(case "${HIBOU_2FA:-non}" in administrateurs) echo 2 ;; tous) echo 3 ;; *) echo 1 ;; esac)" \
+      "Non : chacun l’active s’il veut" "Aux administrateurs de Forgejo" "À toutes les personnes"
+    set -- "$(sed -n "${r}p" <<< $'non\nadministrateurs\ntous')"
+  fi
+  [[ "$1" =~ ^(non|administrateurs|tous)$ ]] || erreur "Choix inconnu : $1." "hibou double-authentification [dossier] [non|administrateurs|tous]"
+  verrou_bundle "$b"
+  secrets "$b"
+  install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519
+  HIBOU_2FA=$1
+  ecrire_config "$b"; maj_empreintes "$b" config.env
+  appliquer_role forge "$b"
+  fait "Double authentification imposée : $HIBOU_2FA. Choix gardé dans config.env ; recopie-le avec SHA256SUMS sur les autres copies de ce bundle."
+}
 # Sur l’hôte : relier Hibou à l’Active Directory de l’entreprise (0.12.0). Réglages dans config.env (autorité de l’annuaire
 # comprise, publique), mot de passe du compte de liaison dans secrets.chiffre ; liaison essayée depuis forge, puis appliquée.
 annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la phrase sur l’entrée standard, ou HIBOU_AD_MDP_FICHIER
@@ -14839,8 +14972,8 @@ delete table inet hibou_cloison
 table inet hibou_cloison {
   chain entree {
     type filter hook input priority -10; policy accept;
-    tcp dport { 8092, 8093, 8094 } iifname "lo" accept
-    tcp dport { 8092, 8093, 8094 } drop
+    tcp dport { 8092, 8093, 8094, 8096 } iifname "lo" accept
+    tcp dport { 8092, 8093, 8094, 8096 } drop
   }
 }
 table bridge hibou_cloison
@@ -14876,9 +15009,9 @@ delete table inet hibou_cloison
 table inet hibou_cloison {
   chain entree {
     type filter hook input priority -10; policy accept;
-    tcp dport { 8092, 8093, 8094 } ip saddr $caddy accept
-    tcp dport { 8092, 8093, 8094 } iifname "lo" accept
-    tcp dport { 8092, 8093, 8094 } drop
+    tcp dport { 8092, 8093, 8094, 8096 } ip saddr $caddy accept
+    tcp dport { 8092, 8093, 8094, 8096 } iifname "lo" accept
+    tcp dport { 8092, 8093, 8094, 8096 } drop
   }
 }
 table bridge hibou_cloison
@@ -15309,6 +15442,7 @@ actions_menu() {  # contexte(proxmox|forge|connectee) rôles_locaux
         echo "Personnes : ajouter, équipes, priorité, nouvelle clé, retirer|comptes"
         [[ " $locaux " == *" forge "* ]] && echo "Annuaire de l’entreprise (Active Directory)|annuaire"
         [[ " $locaux " == *" forge "* ]] && composant alertes && echo "Alertes par courriel (relais SMTP)|courriel"
+        [[ " $locaux " == *" forge "* ]] && echo "Double authentification imposée|double-authentification"
         [[ " $locaux " == *" forge "* && -f /etc/pve/corosync.conf ]] && echo "Haute disponibilité de forge (cluster)|haute-disponibilite"
       fi
       echo "Diagnostic de cet hôte|diagnostic"
@@ -15761,6 +15895,7 @@ aide() {
     hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, retirer ; appliqué à forge, doc, dev.
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
     hibou courriel [dossier] [retirer]   Alertes par courriel aux administrateurs, en plus de ntfy (relais SMTP de l’entreprise).
+    hibou double-authentification [dossier] [non|administrateurs|tous]   L’imposer dans Forgejo, donc partout (non au départ).
     hibou restaurer [forge] [dossier]    Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).
     hibou haute-disponibilite [dossier] [retirer]  Forge redémarre sur un autre nœud du cluster si le sien tombe.
     hibou partage exporter|publier <bundle>        Cet hôte partage le bundle en NFS (lecture seule) ; publier : nouvelle version, bascule.
@@ -15827,6 +15962,7 @@ case "${1:-menu}" in
   comptes)     shift; comptes "$@" ;;
   annuaire)    shift; annuaire "$@" ;;
   courriel)    shift; courriel "$@" ;;
+  double-authentification) shift; double_authentification "$@" ;;
   essai)       shift; essai "$@" ;;
   essai-forge) shift; essai_forge "$@" ;;
   postes-depots) shift; postes_depots ;;

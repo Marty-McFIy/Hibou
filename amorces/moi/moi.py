@@ -6,7 +6,7 @@ Chaque personne choisit ce qui la prévient ; tout est éteint au départ. Les a
 travail, et partent par courriel si la personne le demande et si un relais est réglé (« hibou courriel »).
 Chaque minute : pull requests à relire, réponses de l'agent (déposées par agent_etiquette.py), pages à revoir (ticket de l'inventaire).
 """
-import email.utils, http.server, json, os, pathlib, re, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import email.utils, hmac, http.server, json, os, pathlib, re, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 FORGE = os.environ.get("HIBOU_FORGE", "http://127.0.0.1:3000/api/v1")
 PUBLIC = os.environ.get("HIBOU_FORGE_PUBLIC", "https://forge.hibou.lan")
@@ -16,7 +16,8 @@ LIENS = json.loads(os.environ.get("HIBOU_LIENS", "{}"))   # services installés 
 JETON = os.environ.get("JETON", "")                         # administrateur, lecture seule
 ETAT = pathlib.Path(os.environ.get("STATE_DIRECTORY", ".")) / "etat.json"
 EVENEMENTS = pathlib.Path(os.environ.get("HIBOU_EVENEMENTS", "/srv/hibou/moi/evenements"))
-RELAIS = pathlib.Path(os.environ.get("CREDENTIALS_DIRECTORY", "/nulle-part")) / "courriel"
+SECRETS = pathlib.Path(os.environ.get("CREDENTIALS_DIRECTORY", "/nulle-part"))
+RELAIS, AMONT = SECRETS / "courriel", SECRETS / "amont"
 GENRES = ("pr", "agent", "page")
 AVIS_MAX, JOUR = 30, 86400
 
@@ -256,11 +257,25 @@ def reponse(methode, autorisation, corps=b""):
         return 200, vue(p, i)
 
 
+def amont_ok(valeur):
+    """La demande vient de Caddy : en-tête X-Hibou-Amont égal au secret du site. Sans secret : refus."""
+    try:
+        secret = AMONT.read_text().strip()
+    except OSError:
+        return False
+    return len(secret) >= 32 and hmac.compare_digest((valeur or "").encode(), secret.encode())
+
+
 class R(http.server.BaseHTTPRequestHandler):
     timeout = 30
 
     def repondre(self, corps=b""):
-        code, r = reponse(self.command, self.headers.get("Authorization"), corps) if self.path == "/moi/etat" else (404, {"erreur": "Adresse inconnue."})
+        if not amont_ok(self.headers.get("X-Hibou-Amont")):
+            code, r = 403, {"erreur": "Accès refusé."}
+        elif self.path != "/moi/etat":
+            code, r = 404, {"erreur": "Adresse inconnue."}
+        else:
+            code, r = reponse(self.command, self.headers.get("Authorization"), corps)
         b = json.dumps(r, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")

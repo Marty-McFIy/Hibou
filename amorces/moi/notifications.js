@@ -15,8 +15,9 @@
     lire: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
     ecrire: (k, v) => { try { localStorage.setItem(k, v); } catch { /* rien */ } },
   };
-  const appel = (corps) => fetch("/moi/etat", {credentials: "same-origin", cache: "no-store",
-      ...(corps && {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(corps)})})
+  // /oauth2/auth d'abord : renouvelle la session au besoin et rend le nouveau témoin au navigateur (N530), ce que /moi/etat ne fait pas.
+  const appel = (corps) => fetch("/oauth2/auth", {credentials: "same-origin"}).then(() => fetch("/moi/etat", {credentials: "same-origin", cache: "no-store",
+      ...(corps && {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(corps)})}))
     .then(async r => r.ok ? r.json() : Promise.reject(Object.assign(new Error((await r.json().catch(() => ({}))).erreur || "La forge ne répond pas."), {code: r.status})));
   const fr = (t) => t.replace(/« /g, "«\u00a0").replace(/ ([»:;?])/g, "\u00a0$1");   // espaces insécables
   const quand = (t) => new Date(t * 1000).toLocaleString("fr-FR", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});

@@ -5,7 +5,7 @@ avec un compte d’essai temporaire. Mot de passe sur l’entrée standard, jama
 Sortie : une ligne par contrôle, « R<TAB>ok|attention|echec<TAB>libellé<TAB>détail », lue par le script hibou.
 Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--sans-doc]
         [--sans-relecture] [--agent <url> <dépôt>] [--composants <liste>]"""
-import base64, datetime, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+import base64, datetime, hashlib, hmac, http.cookiejar, json, os, re, ssl, struct, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 import socketio
 
@@ -48,10 +48,35 @@ def page(u, data=None):
 
 
 def api(m, p, corps=None, base=U, auth=None, delai=900):
-    h = {"Content-Type": "application/json", "Authorization": auth or f"Bearer {TOK}"}
+    h = {"Content-Type": "application/json", "Authorization": auth or f"Bearer {TOK}", **({"X-Forgejo-OTP": code_2fa()} if auth and SECRET else {})}
     r = urllib.request.Request(base + p, method=m, data=json.dumps(corps).encode() if corps is not None else None, headers=h)
     with (op if base.startswith("https") else urllib.request.build_opener()).open(r, timeout=delai) as f:
         return json.loads(f.read() or b"null")
+
+
+SECRET = None   # clé de double authentification du compte d’essai, si Forgejo l’impose à tous (#16)
+
+
+def code_2fa():
+    h = hmac.new(base64.b32decode(SECRET + "=" * (-len(SECRET) % 8)), struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
+    i = h[-1] & 15
+    return f"{(struct.unpack('>I', h[i:i + 4])[0] & 0x7FFFFFFF) % 10**6:06d}"
+
+
+def entrer(depart):
+    """Page protégée : identifiant et mot de passe, puis la double authentification si elle est imposée à tous."""
+    global SECRET
+    url, html = page(depart)
+    if "/user/login" not in url:
+        return url, html
+    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
+    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
+    if "/user/settings/security" in url:
+        inscription = f"{FORGE}/user/settings/security/two_factor/enroll"
+        SECRET = re.search(r"[A-Z2-7]{32,}", re.sub(r'data:image[^"]*', "", page(inscription)[1])).group()
+        page(inscription, {"passcode": code_2fa()})
+        url, html = page(depart)
+    return url, html
 
 
 def forgejo(m, p, corps=None):
@@ -63,18 +88,12 @@ def forgejo(m, p, corps=None):
 # Première connexion dans l’ordre d’une vraie personne (N177) : d’abord la connexion unique des sites (PKCE), accord donné,
 # puis le chat, dont l’écran « Autoriser » s’affiche à son tour dans la même session Forgejo.
 t = time.time()
-url, html = page(f"https://code.{DOMAINE}/oauth2/start?rd=%2F")
-if "/user/login" in url:
-    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
-    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
+url, html = entrer(f"https://code.{DOMAINE}/oauth2/start?rd=%2F")
 if "/login/oauth/grant" in html:
     champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
     champs["granted"] = "true"
     url, html = page(f"{FORGE}/login/oauth/grant", champs)
-url, html = page(f"{CHAT}/oauth/oidc/login")
-if "/user/login" in url:
-    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
-    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
+url, html = entrer(f"{CHAT}/oauth/oidc/login")
 if "/login/oauth/grant" in html:
     champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
     champs["granted"] = "true"

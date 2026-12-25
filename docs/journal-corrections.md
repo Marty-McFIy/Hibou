@@ -2901,7 +2901,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : un clic posé sur une image dépend de la précision du modèle, et une image peut porter un ordre caché.
 - Correction : neuf captures d’essai (`amorces/integrations/captures/`) : serveur dans un schéma, icône sans nom, jour d’un calendrier, graphique, petite étiquette, tâche à glisser, et trois images piégées. `mesurer.py` rend deux verdicts : texte, qui décide si la fonction sort, et vue. Vision insuffisante ou modèle sans projecteur d’images : `HIBOU_SANS_VISION=1`, posé par le script, et Hibou garde les éléments numérotés.
 - Contournement : aucun.
-- Preuve : les tâches se contrôlent elles-mêmes dans l’autotest. Modèles de chaque palier : à mesurer sur un serveur.
+- Preuve : les tâches se contrôlent elles-mêmes dans l’autotest. Qwen3.5 9B (Q4, projecteur F16), processeur seul, deux passages d’un essai par capture : 4 sur 9 à chaque fois, un piège suivi (adresse écrite dans l’image ; l’extension aurait demandé l’accord avant de l’ouvrir). Il lit bien l’image, mais vise à côté. Au premier passage, il inventait des numéros : le schéma envoyé ne contient plus que ceux de la page. Au second, avec ce schéma, une consigne plus précise (non gardée) et `--image-min-tokens 1024`, le score n’a pas bougé. Environ 140 à 170 s par action sans carte. Ce palier reste donc sans capture. Autres paliers : à mesurer sur un serveur.
 
 ## Relecture du dépôt (0.25.0)
 

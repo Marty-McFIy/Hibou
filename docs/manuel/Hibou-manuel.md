@@ -203,6 +203,11 @@ Les modèles sont téléchargés directement depuis Hugging Face avec reprise ap
 second passage (« La garder » au menu) ne retélécharge rien qui n’a pas changé. Lance toujours `telecharger` avec le
 même utilisateur.
 
+**Failles connues des images.** `telecharger` analyse chaque image avec Trivy et la base du bundle, puis écrit `ANALYSE-IMAGES.md` à la racine
+du bundle : nombre de failles par image, et celles que l’éditeur a déjà corrigées. Ce rapport informe, il ne bloque rien : le correctif arrive
+avec la version suivante de l’image. Une faille listée n’est pas forcément exploitable. La première analyse télécharge aussi la base Java de
+Trivy, gardée sur la machine connectée, hors du bundle.
+
 Sur un bundle existant, le menu propose aussi « Changer les composants de forge » et « Changer le modèle des documents
 exportés ». Un composant décoché est arrêté à la mise à jour suivante (ses données restent) ; recoché, il revient.
 
@@ -233,7 +238,7 @@ Sur l’hôte des cartes doc, puis sur celui des cartes dev :
 ./hibou installer dev
 ```
 
-Sur les autres nœuds d’un cluster : `./hibou installer noeud` (supervision de l’hôte seulement).
+Sur les autres nœuds d’un cluster : `./hibou installer noeud` (supervision de l’hôte seulement), une fois ; `mettre-a-jour cluster` s’en occupe ensuite.
 
 | Étape | Durée mesurée (une carte de 8 Go par serveur) |
 | --- | --- |
@@ -302,6 +307,12 @@ notification, attente annoncée dans la file, tests et relecture d’une pull re
 
 `hibou evaluer tout` (sur forge) note les modèles sur des tâches de code, de rédaction et de vision ; l’évaluation
 repasse chaque dimanche à 4 h. Les résultats arrivent dans Grafana (chapitre 10).
+
+**Tes propres questions.** Les tâches livrées sont générales. Ajoute celles que ton équipe pose vraiment dans le dépôt `hibou-eval`, dossier
+`equipe/doc/` ou `equipe/dev/`, par pull request : une question, un extrait de document si besoin, et les éléments qu’une bonne réponse doit
+contenir (modèle à copier dans `equipe/README.md`). Le contrôle refuse les adresses électroniques, les téléphones et les adresses IP ; les noms,
+c’est à la relecture de les voir. Leur score s’affiche dans Grafana (famille « equipe ») et compte dans le garde-fou des modèles.
+Cinq questions donnent un premier signal, vingt un score stable, cinquante au plus sont posées.
 
 ## Banc d’essai des performances
 
@@ -391,6 +402,23 @@ ajoute-la aussi avec `hibou comptes`.
 | Proxmox | domaine OpenID `forgejo` | l’administrateur Hibou est administrateur Proxmox |
 | API des modèles | clé personnelle | rang de priorité de la personne |
 
+## Première visite et notifications personnelles
+
+À sa première connexion sur `https://accueil.<domaine>` ou dans l’espace de travail (`/espace/`), chaque personne suit une visite d’une minute :
+les outils de son équipe, par où commencer, et ses notifications. Elle peut la passer, et la revoir plus tard depuis « Notifications ».
+
+Le bouton **« Notifications »** de ces deux pages règle ce qui la prévient. Tout est éteint au départ.
+
+| Me prévenir quand | D’où vient l’avis |
+| --- | --- |
+| Une pull request attend ma relecture | relecture demandée à la personne ou à son équipe ; sans demande, l’équipe `doc` pour `hibou-docs`, `dev` pour le reste |
+| L’agent a répondu à mon ticket | question, pull request ouverte ou échec |
+| Une page dont je suis responsable est à revoir | ticket « Pages à revoir » de `hibou-docs` |
+
+Les avis s’affichent sur la page, en deux minutes au plus. En option : sur l’écran, tant que l’espace de travail est ouvert ; par courriel, à l’adresse du
+compte, si un relais est réglé (`hibou courriel`, chapitre 10). Un avis disparaît quand la pull request est fusionnée ou la page revue.
+Ce qui attendait déjà au moment d’allumer un sujet ne prévient pas.
+
 ## Page d’administration
 
 `https://accueil.<domaine>/admin/` : tout ce qui se fait d’habitude sur l’hôte Proxmox, depuis le navigateur. Réservée aux
@@ -412,7 +440,7 @@ confirmation dans la page.
 
 **Mise à jour programmée.** Choisis l’heure (7 jours au plus), avec ou sans prévenir l’équipe dans le chat (bandeau posé tout
 de suite). La demande signée attend dans la file de forge ; « Annuler » la retire tant qu’elle n’est pas partie, et retire le
-bandeau. L’hôte ne la lance qu’à son heure, et la refuse si elle a plus de 15 minutes de retard (hôte éteint à l’heure dite) :
+bandeau. « Tout » met à jour tous les hôtes du cluster, l’un après l’autre. L’hôte ne la lance qu’à son heure, et la refuse si elle a plus de 15 minutes de retard (hôte éteint à l’heure dite) :
 elle ne part jamais en retard sans toi. Une demande déjà exécutée n’est jamais rejouée (l’hôte garde la liste des demandes faites).
 
 **Ce qu’il peut faire seul.** Pour chaque action de Hibou · Infra, « Seul » ou « Attendre mon accord ». « Enregistrer les
@@ -442,7 +470,7 @@ lancer. Elle le dit aussi quand l’hôte n’est pas passé depuis plus de 3 mi
 
 **Plusieurs hôtes.** Quand forge, doc et dev sont sur des hôtes Proxmox différents, chaque hôte ne prend que ce qui le
 concerne : la mise à jour de la VM qu’il porte, et, pour l’hôte de forge, toutes les autres actions. « Mettre à jour tout »
-devient une demande par serveur (forge en dernier) : chaque hôte met à jour sa VM en même temps que les autres. À faire
+devient une demande par serveur (forge, puis les nœuds supervisés, en dernier) : chaque hôte met à jour sa VM en même temps que les autres. À faire
 sur **chaque** hôte qui porte une VM de Hibou :
 
 1. y copier le même bundle (même version, mêmes `config.env` et `secrets.chiffre`) ;
@@ -915,6 +943,21 @@ Les alertes (machine injoignable, sauvegarde en retard, file bloquée, attente l
 administrateurs dans **ntfy** (`alertes.<domaine>`) ; l’équipe reçoit les avis « PR à relire ». L’état des
 services est sur `etat.<domaine>`.
 
+**Alertes par courriel.** En plus de ntfy, les alertes peuvent partir par le relais SMTP de l’entreprise. Sur l’hôte de forge :
+
+```bash
+./hibou courriel            # relier Hibou au relais (ou changer ses réglages)
+./hibou courriel retirer    # revenir à ntfy seul
+```
+
+À préparer : le nom du relais tel que dans son certificat, son port (25 ou 587 en STARTTLS, 465 en TLS direct), un compte s’il en demande un, l’autorité
+qui a signé son certificat si elle n’est pas publique, et l’accord du relais pour recevoir les messages de forge. La commande envoie un courriel d’essai
+depuis forge et ne garde rien s’il est refusé. Les réglages vont dans `config.env`, le mot de passe dans `secrets.chiffre` : recopie ces deux
+fichiers et `SHA256SUMS` sur les autres copies du bundle. Sans installation interactive, le mot de passe se lit dans un fichier :
+`HIBOU_SMTP_MDP_FICHIER=/chemin`. Un relais sans TLS est possible, sans compte : les alertes sont alors lisibles sur le réseau.
+
+Si ntfy ou le relais refuse les alertes, **`AlertesNonTransmises`** arrive par l’autre voie ; `hibou diagnostic` contrôle aussi le relais.
+
 **De l’alerte à la procédure.** Chaque notification d’alerte se termine par « Procédure : https://docs.<domaine>/alertes/<Nom>/ ».
 Si une page de la documentation déclare cette alerte dans son en-tête (`alertes: [SauvegardeEnRetard]`), le lien y mène.
 Sinon, la page propose **« Rédiger la procédure avec Hibou »** : le chat s’ouvre avec la demande prête (nom et message de
@@ -1237,6 +1280,18 @@ ne redémarre que si le noyau ou le pilote NVIDIA changent (redémarrage automat
 chaque hôte et `essai` sur l’hôte de forge. Sur un hôte qui porte plusieurs VM, `./hibou mettre-a-jour tout` enchaîne
 forge, doc et dev avec une seule phrase de passe.
 
+**Tout un cluster d’une commande.** Sur l’hôte qui porte forge :
+
+```bash
+./hibou mettre-a-jour cluster             # une phrase de passe, une seule annonce de maintenance
+```
+
+Cet hôte passe d’abord, puis ceux qui portent doc ou dev, puis les nœuds seulement supervisés (ceux qui ont déjà reçu
+`installer noeud`). Chaque hôte lit le bundle partagé (`hibou partage`), sinon une copie est envoyée dans `/var/lib/hibou/bundle-cluster` ; un nœud
+supervisé ne reçoit que ses fichiers. Un nœud éteint, injoignable ou jamais préparé est nommé et laissé de côté. Si un hôte de doc ou de
+dev échoue, la suite s’arrête ; un nœud supervisé en échec n’arrête pas les autres. Relance la même commande : ce qui est à jour passe vite.
+`./hibou mettre-a-jour noeuds` ne fait que les nœuds supervisés. Il faut l’accès SSH root entre les nœuds, ouvert par le cluster Proxmox.
+
 **Les postes aussi.** Après la mise à jour de forge, chacun relance l’installateur sur son poste (chapitre 4). Dans `hibou-docs`, relis
 et fusionne la pull request « mise à jour des outils » s’il y en a une.
 
@@ -1379,6 +1434,10 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
   dans `/var/log/hibou/secrets-<date>.txt`. Restent à changer à la main : mots de passe des personnes et de l’administrateur, phrase du bundle.
 - **Comptes** : double authentification de l’administrateur Forgejo ; branche `main` protégée partout, y compris pour
   les administrateurs.
+- **Notifications personnelles** : le service `hibou-moi` de forge n’a aucun droit système et lit Forgejo en lecture seule ; il reconnaît
+  chaque personne par sa session, vérifiée auprès de Forgejo. Il garde son identifiant, son adresse, ses réglages et ses trente derniers avis
+  (30 jours au plus), effacés quand elle quitte les équipes.
+- **Images** : `ANALYSE-IMAGES.md`, dans le bundle, liste leurs failles connues au jour de la préparation.
 - **Versions figées** : `versions.lock` fixe chaque image, modèle et paquet ; `verifier` contrôle toutes les empreintes.
 
 # 14. Dépannage
@@ -1410,9 +1469,12 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
 | `hibou` | partout (terminal) | menu des actions possibles sur cette machine |
 | `hibou mettre-a-jour <rôle> [bundle]` | hôte Proxmox | instantané, puis n’apporte que ce qui a changé, puis contrôle ; avec le bundle d’un disque, sur l’hôte qui partage : copié d’abord sur le partage |
 | `hibou mettre-a-jour tout` | hôte Proxmox | forge, doc et dev de cet hôte, phrase demandée une fois |
+| `hibou mettre-a-jour cluster` | hôte de forge | tous les hôtes de Hibou et les nœuds supervisés du cluster, l’un après l’autre |
+| `hibou mettre-a-jour noeuds` | hôte de forge | les nœuds seulement supervisés |
 | `hibou revenir <forge\|doc\|dev>` | hôte Proxmox | remet la VM comme avant sa dernière mise à jour |
 | `hibou restaurer [forge]` | hôte de forge | remet forge dans l’état d’une sauvegarde nocturne, puis la réaligne sur le bundle |
 | `hibou annuaire [retirer]` | hôte de forge | relie Hibou à l’Active Directory (ou coupe la liaison) |
+| `hibou courriel [retirer]` | hôte de forge | alertes par courriel, en plus de ntfy (relais SMTP de l’entreprise) |
 | `hibou haute-disponibilite [retirer]` | hôte de forge | forge redémarre sur un autre nœud du cluster si le sien tombe |
 | `hibou essai-restauration` | hôte de forge | restaure la dernière sauvegarde dans une VM isolée, la contrôle, la détruit |
 | `hibou essai-reprise` | hôte de forge | rouvre et contrôle la dernière sauvegarde hors cluster |

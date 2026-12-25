@@ -2,6 +2,37 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## 1.0.0 : état au 25/12/2026, branche `developpement-1.0.0`
+
+Contient `developpement-0.25.0` publiée. Écrit et essayé hors serveur : #33, #35, #36, #37, #38, #39, #40 (N430 à N441, sauf N438). #17 (paliers de 16 Go et plus)
+ne se prépare pas : `hibou essai` et `hibou bench` sur des cartes de cette taille.
+#16 (double authentification imposée) est reporté : code et essais gardés sur la branche `claude/project-thread-fq4arx` (commit 5ea3df2), à ne pas fusionner.
+
+À faire au banc, dans l’ordre :
+
+1. Bundle avec `HIBOU_ACTUALISER=prometheus,grafana,ntfy` : `versions.lock` garde sinon les empreintes des versions d’avant. Relever la durée de
+   l’analyse des images et relire `ANALYSE-IMAGES.md` (seulement six images essayées ici).
+2. `mettre-a-jour forge`, `diagnostic`, `essai`. Vérifier d’abord `systemctl status hibou-moi` : `DynamicUser`, `StateDirectory` et `LoadCredential` n’ont
+   jamais tourné sous un vrai systemd (`systemd-analyze verify` seulement)  (N441 compris). Compte rendu de Grafana 13.4.0 : « aux couleurs de Hibou ».
+3. `hibou courriel` depuis l’hôte Proxmox, avec un relais d’essai à compte et autorité interne : essai, alerte, rétablissement, mauvais mot de passe, `retirer`.
+4. Notifications : pull request d’une autre personne, ticket confié à l’agent, ticket « Pages à revoir », courriel ; visite d’une personne `doc` et d’une `dev`.
+5. `hibou-eval` d’une forge déjà installée : pull request des outils, contrôle `questions`, une question fusionnée, `hibou evaluer doc`.
+6. Accès de Hibou à la forge (N437) : `mettre-a-jour forge`, `configurer`, `hibou miroir`, `essai` ; ensuite, aucun jeton `hibou-acces-…` sur le compte administrateur.
+7. Cluster : `mettre-a-jour cluster` sur trois hôtes, avec et sans `hibou partage` ; `mettre-a-jour noeuds` sur un nœud préparé ; mise à jour programmée
+   « tout » depuis la page. Au banc à un seul hôte : la même commande doit donner `mettre-a-jour tout`. Les vraies étapes `installer noeud` et
+   `mettre-a-jour tout` à distance n’ont tourné qu’en simulation.
+
+Fusions à prévoir :
+
+- **Rôle administrateur** : une nouvelle fonction y prend `ADMIN=…; MDP=…` : la remplacer par `acces_admin`, et `config_curl "$ADMIN" "$MDP"` vers Forgejo par
+  `forge_curl` ; sinon la double authentification de l’administrateur la bloque. Même contrôle pour l’effacement des données (`grep -n 'MDP="\$HIBOU_ADMIN_MDP"' hibou`).
+- **0.34.0** : renouvellement des jetons : `jeton_neuf` passe maintenant par l’outil de Forgejo, même appel et même résultat.
+- **Forgejo 18** : revoir la table `access_token`, écrite par `jetons_effacer`.
+- **0.26.0** : `IMAGES` du script (Open WebUI, llama-swap), workflows et scripts de `.github/`.
+- **0.27.0** : page d’accueil et `charte/`.
+- **0.28.0** : même bloc Caddy de l’accueil et même page (`/integrations/`, port 8095 ; ici `/moi/etat`, port 8096).
+- **0.29.0 et 0.30.0** : installation sans Proxmox ; `hibou courriel` y refuse de se lancer (il demande un hôte Proxmox), à adapter.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions
@@ -87,7 +118,7 @@ L’état des versions précédentes est au [CHANGELOG](CHANGELOG.md), dans les 
 - **Rien de propre à un site** dans le dépôt, qui est public : ni adresse, ni nom de machine, de domaine ou de compte réel, ni
   numéro de VM, de VLAN ou de stockage. Secrets : `***`.
 - **Numéros du journal** par branche : 0.25.0 et 0.26.0 N158 à N199, 0.27.0 N200 à N229, 0.28.0 N230 à N259, 0.29.0 et 0.30.0
-  N260 à N299, charte 3 N300 et suivants, relecture générale N400 à N449.
+  N260 à N299, charte 3 N300 à N349, relecture générale N400 à N429, 1.0.0 N430 à N499, 0.31.0 N500 à N529.
 
 ## Tester depuis le dépôt seul
 
@@ -133,8 +164,8 @@ python3 .github/scripts/liens.py                         # liens et images de la
 - **0.29.0** : Hibou sur Linux sans Proxmox (#88). **0.30.0** : démonstration Windows par WSL2 (#89), tout en ligne, une commande
   pour installer, une pour tout désinstaller, une seule carte partagée avec l’affichage.
 - **1.0.0** : alertes par courriel (#35), analyse des images à la préparation (#36), premier passage guidé (#37), notifications
-  personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40).
-- **À étudier** : Skills (#78). **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).
+  personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40), mise à jour de tout le cluster (#33).
+- **À étudier** : Skills (#78). **De côté** : double authentification imposée (#16), mises à jour npm (verrou à régénérer).
   **Écarté** : Projets (doublon des dossiers d’Open WebUI), compte rendu de réunion.
 
 ## Principes produit

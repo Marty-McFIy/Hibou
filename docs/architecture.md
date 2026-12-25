@@ -172,9 +172,11 @@ forge et à chaque mise à jour, et renouvelé s’il lui reste moins de 30 jour
 
 - Grafana : « Vue d’ensemble », « LLM en direct » (file d’attente, contexte, tokens/s), « Évaluation des modèles », « Qualité »,
   « Dev », « Agent de code », « Usage par équipe », « Consommation électrique ».
-- `hibou-eval` chaque dimanche à 4 h, ou `hibou evaluer` : tâches de code, de rédaction et de vision ; doc et dev
+- `hibou-eval` chaque dimanche à 4 h, ou `hibou evaluer` : tâches de code, de rédaction et de vision, questions de l’équipe ; doc et dev
   évalués en parallèle ; une erreur d’API compte 0.
-- Alertes : Alertmanager vers ntfy ; état des services dans Uptime Kuma.
+- Alertes : Alertmanager vers ntfy et, si un relais SMTP est réglé, vers les administrateurs par courriel ; état des services dans Uptime Kuma.
+- Notifications personnelles et première visite : service `hibou-moi` de forge, derrière Caddy (`accueil.<domaine>/moi/etat`),
+  session vérifiée auprès de Forgejo, jeton en lecture seule.
 - Sauvegarde de forge chaque nuit à 3 h (vzdump, 7 jours et 4 semaines) et export Forgejo à 2 h. doc et dev se
   reconstruisent depuis le bundle.
 

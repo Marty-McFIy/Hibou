@@ -3176,3 +3176,108 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   `INVALIDATE_REFRESH_TOKENS: "false"` dans Forgejo (une page envoie plusieurs requêtes à la fois avec le même témoin).
 - Test (vraies images Forgejo 17, Caddy 2, oauth2-proxy 7.15.6, durées ramenées à 30 s) : 401 avant ; après, 200 au-delà de la durée du jeton, 20 requêtes
   simultanées en 200, un seul renouvellement ensuite ; en-tête de groupe imité sans session : refusé. Au banc : laisser l’accueil ouvert plus d’une heure.
+
+## 1.0.0 (24/12/2026)
+
+Essayé hors serveur, avec les vraies images en conteneurs ; ce qui reste à confirmer au banc est dans `HANDOFF.md`.
+
+### N430 — Alertes : une seule voie, muette quand elle tombe (#35)
+
+- Constat : les alertes ne partaient que dans ntfy ; un administrateur sans l’application ouverte ne voyait rien, et rien ne disait qu’un envoi échouait.
+- Cause : un seul destinataire dans Alertmanager, dont les échecs n’étaient pas mesurés.
+- Correction : `hibou courriel` ajoute le relais SMTP au même destinataire ; Prometheus relève Alertmanager et la règle
+  `AlertesNonTransmises` signale par l’autre voie celle qui refuse. Le mot de passe est dans `secrets.chiffre`, lu par Alertmanager dans un fichier.
+- Contournement : garder ntfy ouvert sur le téléphone ou le poste d’un administrateur.
+- Preuve : Alertmanager 0.35.1 : `amtool check-config`, alerte puis rétablissement reçus par un relais d’essai en STARTTLS avec compte ; règle essayée
+  par `promtool test rules` ; autotest (mot de passe jamais dans la configuration).
+
+### N431 — Courriel d’essai refusé avec une autorité interne valable
+
+- Constat : l’essai refusait un relais dont Alertmanager acceptait le certificat ; en se connectant par l’adresse, le nom vérifié était l’adresse.
+- Cause : Python 3.13 refuse une autorité sans « key usage », courante en entreprise ; `smtplib` remplace le nom vérifié par l’hôte joint.
+- Correction : même exigence que chez Alertmanager (chaîne, dates et nom toujours vérifiés) ; connexion ouverte à part, nom du relais gardé.
+- Contournement : aucun.
+- Preuve : `courriel.py` essayé en STARTTLS et sur le port 465 ; autorité inconnue, mauvais nom, mot de passe faux et port fermé refusés avec la raison.
+
+### N432 — Notifications : les mêmes pour toute l’équipe (#38)
+
+- Constat : le sujet `hibou-pr` de ntfy prévient tout le monde de toutes les pull requests ; rien ne disait à quelqu’un que l’agent avait répondu à son ticket.
+- Cause : aucun réglage par personne.
+- Correction : service `hibou-moi` sur forge (compte système sans droits, jeton Forgejo en lecture seule). Il reconnaît la personne par sa
+  session, vérifiée auprès de Forgejo ; ses réglages et ses trente derniers avis s’effacent quand elle quitte les équipes. Un avis disparaît
+  quand la pull request est fusionnée ou la page revue.
+- Contournement : s’abonner au sujet `hibou-pr`.
+- Preuve : Forgejo 17, Caddy et oauth2-proxy lancés avec les fichiers du script, parcours dans Chromium en Nuit, en Brume et au format téléphone ;
+  sans session ou avec un jeton d’accès : 401 ; hors équipe : 403 ; autotest.
+
+### N433 — Première connexion sans repère (#37)
+
+- Constat : une nouvelle personne arrivait devant quatre outils sans savoir par lequel commencer.
+- Cause : l’explication n’était que dans le manuel.
+- Correction : visite de cinq ou six étapes selon son équipe et les services installés, ouverte une seule fois, à revoir depuis « Notifications ».
+- Contournement : la partie B du manuel.
+- Preuve : visites des équipes `doc` et `dev` suivies dans Chromium ; elle ne se rouvre pas après rechargement.
+
+### N434 — Images livrées sans relevé de leurs failles connues (#36)
+
+- Constat : les dépôts étaient analysés chaque jour, pas les images de Hibou lui-même.
+- Cause : Trivy ne servait qu’au code de l’équipe.
+- Correction : `telecharger` analyse chaque image avec la base du bundle et écrit `ANALYSE-IMAGES.md`, couvert par `SHA256SUMS` et par la
+  signature. Une image non analysée est nommée ; la préparation continue.
+- Contournement : `trivy image <image>` sur la machine de préparation.
+- Preuve : six images réelles, dont une avec une ancienne bibliothèque `log4j` (trouvée, critique) ; image absente signalée ; autotest.
+
+### N435 — Évaluation muette sur les vraies questions (#39)
+
+- Constat : un modèle pouvait tenir ses notes sur les tâches livrées et répondre moins bien aux questions de l’équipe.
+- Cause : tâches générales seulement, et aucune façon d’en ajouter sans toucher au bundle.
+- Correction : questions en Markdown dans `equipe/` de `hibou-eval`, contrôlées à chaque pull request, lues dans `main` seulement. Le garde-fou ne
+  compare que des jeux identiques : une question ajoutée n’est pas un recul du modèle. Les forges déjà installées reçoivent les outils par pull request.
+- Contournement : aucun.
+- Preuve : évaluation avec une API simulée ; données personnelles et liens symboliques refusés ; autotest.
+
+### N436 — Veille aveugle sur les outils du script (#40)
+
+- Constat : la veille du lundi ne suivait que les images ; Trivy, Semgrep, Gitleaks ou VSCodium pouvaient vieillir sans ticket.
+- Cause : seul le tableau `IMAGES` était lu, sans Open WebUI ni llama-swap.
+- Correction : ces deux images et neuf outils sont suivis ; la veille s’arrête avec un message si un outil suivi disparaît du script.
+  Prometheus passe en 3.17.0, Grafana en 13.4.0, ntfy en 2.38.4.
+- Contournement : regarder les pages de versions en amont.
+- Preuve : Prometheus : 21 règles acceptées par `promtool` ; ntfy : message d’alerte reçu ; Grafana : retouches de la charte posées, tableau
+  « Évaluation des modèles » identique à la 13.3.2 en Nuit et en Brume, à deux détails de menu près.
+
+### N437 — Double authentification de l’administrateur : Hibou n’entre plus dans Forgejo
+
+- Constat : quand l’administrateur a activé lui-même sa double authentification, `mettre-a-jour forge`, `configurer`, `hibou miroir` et `essai`
+  s’arrêtaient sur un refus de Forgejo (401).
+- Cause : ces commandes appelaient Forgejo avec le mot de passe seul, que Forgejo refuse alors.
+- Correction : Hibou crée un jeton temporaire avec l’outil de Forgejo, dans son conteneur, et l’efface à la fin.
+- Contournement : désactiver la double authentification de l’administrateur le temps de la commande.
+- Preuve : vrai Forgejo 17, administrateur inscrit : API, action au nom d’un autre compte, clonage et envoi git, jetons de service recréés ;
+  aucun jeton temporaire restant.
+
+### N439 — Copie partielle du bundle refusée une fois sur deux
+
+- Constat : relancé avec les mêmes fichiers, `installer noeud` sur une copie partielle s’arrêtait sur « Des fichiers sont abîmés ou manquants », puis passait au coup suivant.
+- Cause : au deuxième passage, seuls les fichiers absents exprès restaient à contrôler ; `sha256sum` sort en erreur quand il n’a rien vérifié.
+- Correction : dans une copie partielle, les fichiers absents ne sont plus relus. Un fichier présent et modifié est toujours refusé.
+- Contournement : relancer.
+- Preuve : six passages de suite réussis ; un fichier modifié sur le nœud refusé.
+
+### N440 — Mise à jour d’un cluster, nœud par nœud (#33)
+
+- Constat : chaque hôte se mettait à jour à la main, les nœuds seulement supervisés aussi ; la mise à jour programmée ne touchait que l’hôte de forge.
+- Cause : `mettre-a-jour tout` ne connaît que les VM de l’hôte où il tourne.
+- Correction : `hibou mettre-a-jour cluster` depuis l’hôte de forge ; `mettre-a-jour noeuds` pour la seule supervision, ajoutée à « Mettre à jour tout »
+  de la page. Un hôte de doc ou de dev hors d’atteinte fait finir la commande en échec, après le reste.
+- Contournement : `mettre-a-jour <rôle>` ou `installer noeud` sur chaque hôte.
+- Preuve : cinq machines en conteneurs, reliées en SSH, installation des rôles simulée : copie complète, bundle déjà présent, panne d’un hôte puis d’un nœud,
+  hôte éteint, place insuffisante, fichier abîmé, mauvaise phrase, sans cluster ; autotest de l’inventaire.
+
+### N441 — Notifications personnelles : mêmes protections que les autres services
+
+- Constat : le service `hibou-moi`, écrit avant la publication de la 0.25.0, ne reprenait pas les règles communes de ses services.
+- Cause : branches préparées en parallèle.
+- Correction : règles communes appliquées ; la page renouvelle la session avant de lire les avis, comme « Pour toi » (N530).
+- Contournement : aucun ; version pas encore publiée. Le service vérifiait déjà chaque personne auprès de Forgejo.
+- Preuve : autotest ; à confirmer au banc, avec le service lancé par systemd.

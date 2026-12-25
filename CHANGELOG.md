@@ -3,6 +3,24 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 1.0.0 — à paraître
+- **Alertes par courriel** : `hibou courriel` relie Hibou au relais SMTP de l’entreprise (STARTTLS ou TLS direct, compte, autorité
+  interne) ; les alertes arrivent aux administrateurs en plus de ntfy. Un courriel d’essai part de forge avant tout enregistrement.
+  Une voie en panne est signalée par l’autre (`AlertesNonTransmises`) (#35, N430, N431).
+- **Notifications personnelles** : chacun choisit, sur la page d’accueil ou dans l’espace de travail, ce qui le prévient (pull request à relire,
+  réponse de l’agent à son ticket, page à revoir) et où (la page, l’écran, un courriel si un relais est réglé). Tout est éteint au départ (#38, N432).
+- **Première visite guidée** : cinq ou six étapes selon l’équipe et les services installés, à passer ou à revoir quand on veut (#37, N433).
+- **Images analysées à la préparation** : `telecharger` relève avec Trivy les failles connues de chaque image et écrit `ANALYSE-IMAGES.md`
+  dans le bundle ; il informe, il ne bloque pas (#36, N434).
+- **Évaluation sur les questions de l’équipe** : elles s’ajoutent par pull request dans `hibou-eval` (`equipe/`), refusées si elles contiennent une
+  adresse électronique, un téléphone ou une adresse IP ; leur score compte dans le garde-fou des modèles (#39, N435).
+- **Accès de Hibou à la forge** : par un jeton temporaire, effacé à la fin de la commande, au lieu du mot de passe de l’administrateur (N437).
+- **Tout le cluster d’une commande** : `hibou mettre-a-jour cluster` enchaîne les hôtes de Hibou puis les nœuds supervisés, avec une phrase et une
+  annonce ; la mise à jour programmée depuis la page d’administration passe par là (#33, N439, N440).
+- **Veille des versions** : elle suit aussi Open WebUI, llama-swap et neuf outils du script (#40, N436).
+- **Images** : Prometheus 3.17.0, Grafana 13.4.0, ntfy 2.38.4. Sur une machine de préparation existante :
+  `HIBOU_ACTUALISER=prometheus,grafana,ntfy ./hibou telecharger` (N436).
+
 ## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
 - **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).

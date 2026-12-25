@@ -1,0 +1,20 @@
+# Contrôle des questions de l’équipe à chaque pull request : format, éléments attendus, données personnelles.
+name: questions
+on:
+  pull_request:
+    paths: [equipe/**, outils/**]
+  push:
+    branches: [main]
+    paths: [equipe/**, outils/**]
+jobs:
+  controler:
+    runs-on: hibou-ci
+    steps:
+      # Pas d’action externe : on récupère le dépôt directement depuis Forgejo.
+      - name: Récupérer le dépôt
+        run: |
+          branche="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          git clone --depth 1 --branch "$branche" "http://jeton:${{ github.token }}@forgejo:3000/${{ github.repository }}.git" depot
+      - name: Contrôler les questions
+        working-directory: depot
+        run: python3 -I outils/questions.py

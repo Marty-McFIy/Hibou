@@ -23,6 +23,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Modèles téléchargés avec reprise | Téléchargement direct, repris après coupure, empreinte vérifiée ; passage plafonné à 1 h, arrêt seulement après 10 passages sans progrès ; un modèle commun à doc et dev n’est téléchargé qu’une fois | Validé |
 | Contrôle d’intégrité | `SHA256SUMS`, `MANIFEST.md`, `hibou verifier` ; vérification rapide : seuls les fichiers dont l’empreinte attendue, la taille ou la date changent sont relus, relecture complète tous les 7 jours | Validé (1 fichier relu sur 1 601 après un déploiement) |
 | Bundle différentiel | `hibou differentiel` : seulement ce qui a changé depuis un bundle de référence (son `SHA256SUMS`) ; `hibou appliquer` côté isolé, puis vérification complète | Validé (0.9.14 → 0.10.0 sur un disque de transport réel : 571 Mo au lieu de 143 Go ; 0.10.0 → 0.11.0 répété à l’essai : 4 fichiers, 90 Mo, bundle identique après application) |
+| Failles connues des images | `telecharger` analyse chaque image avec Trivy : `ANALYSE-IMAGES.md` dans le bundle, sans jamais bloquer (1.0.0) | À valider (essayé sur 6 images) |
 | Versions signées | Archive, empreinte et tag signés par la clé de publication ([vérifier une version](signature.md)) | Validé |
 | Composants à cocher | Chat, documentation, supervision, notifications, page d’état, tests (CI), relecture, évaluation, résumé de la semaine, page d’accueil, sauvegarde, partage réseau (décoché par défaut) ; socle toujours installé (Forgejo, Caddy, connexion unique, DNS, heure) ; dépendances résolues avec leur raison ; décoché : conteneur, site, nom DNS et minuterie retirés, données gardées ; recoché : remis en place par `mettre-a-jour` | Validé (tout coché, cinq décochés, tout recoché) |
 | Modèle des documents exportés | Hibou, Classique, Moderne, Sobre, ou modèle Word et PowerPoint de l’entreprise déposé dans `modeles/entreprise/` ; modifiable sur un bundle existant | Validé (avec un modèle d’entreprise fictif) |
@@ -38,12 +39,12 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Plusieurs cartes | Le modèle se répartit au prorata de la mémoire sur les cartes du modèle choisi au menu ; une carte différente reste au repos ou sert de carte de recherche ; chaque serveur épinglé à ses cartes par UUID | Validé (2 cartes de 8 Go : 56 tokens/s pour le 9B) |
 | Hôte partagé | `HIBOU_RAM_GPU`, `HIBOU_CPU_GPU` : mémoire et fils de la VM GPU | Validé |
 | doc et dev sur un même hôte | Mémoire partagée en deux, cartes réparties par rôle (recherche, images, LLM) ; les deux VM tournent ensemble | Validé (carte de 4 Go + 1 carte de 8 Go pour doc, 1 carte de 8 Go pour dev) |
-| Mise à jour | `hibou mettre-a-jour <rôle>` : n’apporte que ce qui a changé, garde comptes, secrets, conversations et dépôts ; ne redémarre que les services dont la configuration change ; s’arrête si un service redémarre en boucle ; redémarre seule la VM quand le pilote NVIDIA change ; `mettre-a-jour tout` enchaîne forge, doc et dev d’un même hôte | Validé |
+| Mise à jour | `hibou mettre-a-jour <rôle>` : n’apporte que ce qui a changé, garde comptes, secrets, conversations et dépôts ; ne redémarre que les services dont la configuration change ; s’arrête si un service redémarre en boucle ; redémarre seule la VM quand le pilote NVIDIA change ; `mettre-a-jour tout` enchaîne forge, doc et dev d’un même hôte ; `mettre-a-jour cluster` enchaîne tous les hôtes et les nœuds supervisés (à valider sur trois hôtes) | Validé |
 | Filet des mises à jour | Instantané Proxmox `hibou-avant-maj` de la VM au début de chaque mise à jour (disque seul, VM en marche, quelques secondes ; un seul par VM) ; contrôle après coup (conteneurs, service principal) ; `hibou revenir <forge\|doc\|dev>` remet la VM comme avant, après confirmation ; disques en qcow2 sur les stockages en fichiers (NFS, dossier) | Validé (instantané à chaud d’une VM à carte passée en 2 s) |
 | Changement de profil | « Changer seulement les cartes et les modèles » : ancien modèle retiré du bundle et de la VM ; chat, OpenCode, relecteur et évaluation rebranchés automatiquement | Validé (4B → 9B → 4B) |
 | Pare-feu | Les ports des serveurs GPU ne s’ouvrent qu’à forge (nftables) | Validé |
 | Réseau isolé | DNS et heure servis par forge, autorité de certification interne, TLS partout | Validé |
-| Supervision des autres nœuds | `hibou installer noeud` | À valider |
+| Supervision des autres nœuds | `hibou installer noeud`, puis `hibou mettre-a-jour cluster` | À valider |
 | Installation en une commande | `curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh \| bash` sur l’hôte Proxmox : dernière version téléchargée, empreinte et signatures vérifiées, puis installation en ligne (0.25.0) | Validé |
 | Installation en ligne | `hibou en-ligne` sur un hôte Proxmox connecté : VM de préparation créée d’office, même menu, bundle rapatrié et vérifié, installation ou mise à jour de forge, doc et dev sans disque de transport | Validé |
 | doc et dev au choix | Menu « Serveurs d’IA » : les deux, doc seul ou dev seul ; forge s’adapte (chat, OpenCode, relecture, supervision) | Validé (les trois cas) |
@@ -56,6 +57,8 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Garde-fou des modèles | Ancien modèle gardé à chaque changement (`/srv/models.precedent`) ; recul à l’évaluation (plus de 10 % et plus d’une tâche et demie) : alerte `ModelesEnRecul` ; `hibou revenir-modeles doc\|dev` | Validé (recul provoqué, alerte, retour) |
 | Page d’accueil | `accueil.<domaine>` en HTTP et HTTPS : services, certificat de l’autorité interne à installer, notifications | Validé |
 | « Pour toi » | Sur la page d’accueil : tes tickets, tes PR à relire, tes derniers documents ; lu avec tes droits Forgejo, rien de stocké | Validé (essai) |
+| Première visite | Visite d’une minute à la première connexion, selon l’équipe et les services installés ; à revoir quand on veut (1.0.0) | À valider (essayé hors serveur) |
+| Notifications personnelles | Chacun choisit ce qui le prévient (PR à relire, réponse de l’agent, page à revoir) et où (page, écran, courriel) ; tout est éteint au départ (1.0.0) | À valider (essayé hors serveur) |
 | Rotation des secrets | `hibou renouveler-secrets` : nouvelles clés d’API, jetons des comptes de service (anciens révoqués), applications de connexion, secret du webhook | Validé (diagnostic et essai complets après coup) |
 | Retour automatique | Mise à jour qui échoue au contrôle final : la VM revient seule à l’instantané, compte rendu et notification (0.20.0) | Validé (échec provoqué) |
 | Second disque de forge | `hibou disque-paquets <stockage> <Go>` : paquets et copies de forge sur un stockage plus vaste (0.16.0) | Validé |
@@ -179,9 +182,11 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Grafana | « Vue d’ensemble » (avec les derniers diagnostics et essais, contrôles à regarder), « LLM en direct » (file, contexte utilisé, tokens/s ; doc en ambre, dev en bleu), « Évaluation des modèles », « Dev » (durée des CI, PR en attente, failles par dépôt), et ceux décrits plus bas ; connexion par Forgejo | Validé |
 | Résumé de la semaine | « Hibou cette semaine » chaque lundi à 8 h dans ntfy (usage, évaluations, sauvegardes, alertes) ; `hibou semaine --afficher` | Validé |
 | Alertes | Prometheus, Alertmanager, notifications ntfy (`alertes.<domaine>`, sujet `hibou`, administrateurs), page d’état Uptime Kuma (`etat.<domaine>`) ; machine injoignable, disque, température, SMART, sauvegarde en retard, attente longue, file bloquée, contexte saturé, évaluation | Validé |
+| Alertes par courriel | `hibou courriel` : relais SMTP de l’entreprise, en plus de ntfy ; courriel d’essai avant d’enregistrer ; une voie en panne est signalée par l’autre (1.0.0) | À valider (essayé avec un relais d’essai) |
 | Notifications d’équipe | Sujet ntfy `hibou-pr` : PR à relire, relecture prête ou impossible ; ouvert aux équipes doc et dev | Validé |
 | Usage par personne | Tokens lus et générés par personne sur 7 jours, dans « LLM en direct » : pour dimensionner les cartes | Validé |
 | Évaluation des modèles | `hibou-eval` chaque dimanche, ou `hibou evaluer doc\|dev\|tout` : code, rédaction, vision ; doc et dev évalués en parallèle ; scores dans Grafana ; une erreur d’API compte 0 | Validé |
+| Questions de l’équipe | Ajoutées par pull request dans `hibou-eval` (`equipe/`), sans donnée personnelle ; leur score compte dans le garde-fou des modèles (1.0.0) | À valider (essayé avec une API simulée) |
 | Sauvegardes | vzdump de forge chaque nuit (7 jours, 4 semaines) et export Forgejo ; une sauvegarde manuelle compte aussi | Validé (restauration essayée : 11 min pour 22 Go, données intactes) |
 | Connexion à Proxmox par Forgejo | Domaine OpenID `forgejo`, administrateur Hibou administrateur de Proxmox | Validé (connexion complète) |
 | Restaurer forge | `hibou restaurer [forge]` : choix de la sauvegarde, état actuel gardé d’abord, réalignement sur le bundle | Validé (21 min) |
@@ -205,5 +210,5 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 
 - Valider les paliers de 16 Go et plus sur des cartes de cette taille. Génération d’images sur une carte de 8 Go ou plus (SDXL) non essayée.
 - Valider la supervision d’un nœud supplémentaire (`hibou installer noeud`) sur un vrai cluster.
-- Authentification à deux facteurs imposée et rotation automatique des jetons.
+- Valider `hibou mettre-a-jour cluster` sur trois hôtes.
 - Relecteur : avec les petits modèles (9B), l’avis reste à vérifier ; un conseil peut être faux. Il est consultatif.

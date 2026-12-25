@@ -22,7 +22,7 @@ ACTIONS = {
     "comptes-nouvelle-cle": ("Nouvelle clé d'API", {"id": ID}, {}),
     "comptes-retirer": ("Retirer une personne", {"id": ID}, {}),
     "composants": ("Composants installés", {"liste": COMPOSANTS}, {}),
-    "mettre-a-jour": ("Mettre à jour", {"role": r"forge|doc|dev|tout"}, {}),
+    "mettre-a-jour": ("Mettre à jour", {"role": r"forge|doc|dev|noeuds|tout"}, {}),
     "diagnostic": ("Diagnostic", {}, {}),
     "essai": ("Essai de bout en bout", {}, {}),
     "bench": ("Banc d'essai des performances", {}, {"confirmer": r"oui"}),
@@ -89,7 +89,7 @@ def commande(action, params, qui=""):
     if action == "nuit-autonomie":
         return ["nuit", "autonomie", p["regles"], qui if re.fullmatch(QUI, qui or "") else "inconnu"], []
     if action == "mettre-a-jour-programmee":
-        return ["mettre-a-jour", p["role"]], []
+        return ["mettre-a-jour", "cluster" if p["role"] == "tout" else p["role"]], []   # une seule demande pour tous les hôtes (#33)
     if action in ("nuit-arreter", "nuit-reprendre"):
         return ["nuit", action.split("-")[1]], []
     if action in ("nuit-appliquer", "nuit-refuser", "nuit-annuler"):   # qui a validé : gardé dans la proposition et le journal
@@ -134,7 +134,7 @@ assert verifier("nuit-appliquer", {"id": "../x"}) and verifier("nuit-appliquer",
 assert verifier("nuit-autonomie", {"regles": "vlan-ajouter=seul,port-desactiver=attendre"}) is None
 assert verifier("nuit-autonomie", {"regles": "*=seul"}) and verifier("nuit-autonomie", {"regles": "a=seul;id"})
 assert commande("nuit-autonomie", {"regles": "vlan-ajouter=seul"}, "bob") == (["nuit", "autonomie", "vlan-ajouter=seul", "bob"], [])
-assert commande("mettre-a-jour-programmee", {"role": "tout", "quand": "1800000000"}) == (["mettre-a-jour", "tout"], [])
+assert commande("mettre-a-jour-programmee", {"role": "tout", "quand": "1800000000"}) == (["mettre-a-jour", "cluster"], [])
 _p = {"quand": "1800000000"}
 assert horaire("mettre-a-jour-programmee", _p, 1799999000, 1799990000) == (False, None)            # pas encore l'heure
 assert horaire("mettre-a-jour-programmee", _p, 1800000100, 1799990000) == (True, None)             # à l'heure

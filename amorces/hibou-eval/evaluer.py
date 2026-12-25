@@ -2,6 +2,8 @@
 """Évalue les modèles d'un serveur llama-swap sur les tâches de taches/. Bibliothèque standard uniquement."""
 import argparse, base64, csv, datetime, json, pathlib, re, shutil, ssl, subprocess, sys, tempfile, time, urllib.request
 
+from outils import questions
+
 ICI = pathlib.Path(__file__).resolve().parent
 AMBRE, PIERRE, SUCCES, DANGER, FIN = ("\033[38;2;242;181;68m", "\033[38;2;138;147;166m", "\033[38;2;92;200;184m", "\033[38;2;240;135;107m", "\033[0m") if sys.stdout.isatty() else ("",) * 5
 
@@ -10,6 +12,8 @@ CONSIGNE_DOC = ("Tu es Hibou, assistant de rédaction technique. Tu écris en fr
                 "Produis UN document Markdown complet qui suit exactement le template : en-tête YAML recopié (modele, titre), toutes les sections ## dans l’ordre, "
                 "aucune consigne <!-- --> restante, schémas en blocs ```mermaid. N’invente aucune information absente des notes : écris « À compléter : » à la place. "
                 "Ne pose pas de question : rédige directement.")
+CONSIGNE_EQUIPE = ("Tu es Hibou, l’assistant de l’équipe. Tu réponds en français, court et précis. Quand des documents sont joints, "
+                   "tu réponds d’après eux ; si l’information n’y est pas, tu le dis.")
 
 
 def appeler(api, cle, modele, messages, contexte):
@@ -107,11 +111,12 @@ def comparer(avant, apres, seuil, taches=None):
             if f in avant and apres[f] < avant[f] - max(seuil, 1.5 / taches[f] if taches.get(f) else 0)]
 
 
-def garde_fou(o, synthese, lignes):
+def garde_fou(o, synthese, lignes, jeu=""):
     """Compare le modèle principal à la dernière évaluation retenue de ce serveur.
 
     Un recul n’écrase pas la référence : la suivante comparera encore à l’ancien modèle, jusqu’au retour
-    (hibou revenir-modeles) ou à une évaluation qui remonte. Rend 1 (recul), 0 (tenu) ou None (pas de comparaison).
+    (hibou revenir-modeles) ou à une évaluation qui remonte. Les questions de l’équipe ne se comparent qu’à jeu égal
+    (jeu : son empreinte) : une question plus dure ajoutée n’est pas un recul du modèle. Rend 1 (recul), 0 (tenu) ou None (pas de comparaison).
     """
     if o.reference not in synthese:
         return None
@@ -127,7 +132,11 @@ def garde_fou(o, synthese, lignes):
         print(f"  {PIERRE}Première évaluation de ce serveur : elle devient la référence.{FIN}")
         reculs = []
     else:
-        reculs = comparer(precedent["scores"], apres, o.recul, {f: n for f, (_, n, _, _) in synthese[o.reference].items()})
+        avant = dict(precedent["scores"])
+        if avant.get("equipe") is not None and precedent.get("jeu", "") != jeu:
+            del avant["equipe"]
+            print(f"  {PIERRE}Questions de l’équipe modifiées depuis : leur score devient la référence, sans comparaison.{FIN}")
+        reculs = comparer(avant, apres, o.recul, {f: n for f, (_, n, _, _) in synthese[o.reference].items()})
         for f, a, b in reculs:
             print(f"  {DANGER}{f:<7} {a:4.0%} → {b:4.0%}{FIN}  {PIERRE}(avant : {precedent['modele']}, {precedent['date']}){FIN}")
         if not reculs:
@@ -135,7 +144,7 @@ def garde_fou(o, synthese, lignes):
     if reculs:
         print(f"  {DANGER}Recul de plus de {o.recul:.0%} : sur l’hôte Proxmox, « hibou revenir-modeles {o.serveur} » remet les modèles précédents.{FIN}")
         return 1
-    hist[o.serveur] = {"modele": o.reference, "date": datetime.date.today().isoformat(), "scores": apres}
+    hist[o.serveur] = {"modele": o.reference, "date": datetime.date.today().isoformat(), "scores": apres, "jeu": jeu}
     tmp = chemin.with_suffix(".tmp"); tmp.write_text(json.dumps(hist, indent=1, ensure_ascii=False)); tmp.replace(chemin)
     return 0
 
@@ -167,6 +176,7 @@ def main():
     c.add_argument("--cle", help="clé d’API du nœud (visible par ps : préfère --cle-fichier)")
     a.add_argument("--modeles", required=True, help="liste séparée par des virgules")
     a.add_argument("--familles", default="code,doc,vision")
+    a.add_argument("--equipe", help="questions de l’équipe : dossier du dépôt hibou-eval, ou archive « git archive » de son dossier equipe")
     a.add_argument("--reference", help="modèle en place, pour appliquer la règle d’adoption")
     a.add_argument("--ca", help="certificat racine Hibou, si le système ne le connaît pas")
     a.add_argument("--sans-isolation", action="store_true", help="exécute le code produit sans conteneur (déconseillé)")
@@ -189,6 +199,9 @@ def main():
     # B94 : serveur et secondes dans le nom ; doc et dev évalués en même temps écrivaient le même fichier.
     fichier = dossier / f"evaluation-{o.serveur + '-' if o.serveur else ''}{datetime.datetime.now():%H%M%S}.csv"
     lignes = []
+    equipe, avis, jeu = questions.charger(o.equipe, o.serveur) if o.equipe else ([], [], "")
+    for x in avis:
+        print(f"  {DANGER}Question de l’équipe laissée de côté, {x}{FIN}")
 
     for modele in o.modeles.split(","):
         print(f"\n{AMBRE}▸{FIN} {modele}")
@@ -229,6 +242,14 @@ def main():
                 lignes.append([jour, modele, "vision", t.stem, round(score, 2), round(duree, 1), sortie, remarque, ""])
                 print(f"  vision {t.stem:<24} {score:4.0%}  {PIERRE}{duree:5.1f} s {('manque : ' + remarque) if remarque else ''}{FIN}")
 
+        for nom, q in equipe:
+            contenu = (f"Documents joints :\n\n{q['documents']}\n\n" if q["documents"] else "") + q["question"]
+            rep, duree, sortie = appeler(o.api, o.cle, modele, [{"role": "system", "content": CONSIGNE_EQUIPE}, {"role": "user", "content": contenu}], contexte)
+            score, remarque = (0, rep[1:-1]) if rep.startswith("[erreur API") else questions.noter(q, rep)
+            (rep_dir / f"equipe-{nom}.md").write_text(rep)
+            lignes.append([jour, modele, "equipe", nom, round(score, 2), round(duree, 1), sortie, remarque, ""])
+            print(f"  équipe {nom:<24} {score:4.0%}  {PIERRE}{duree:5.1f} s {('manque : ' + remarque) if remarque else ''}{FIN}")
+
     with fichier.open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["date", "modele", "famille", "tache", "score", "duree_s", "tokens_sortie", "remarque", "note_humaine"])
@@ -238,7 +259,7 @@ def main():
     for _, m, fam, _, score, duree, sortie, _, _ in lignes:
         s = synthese.setdefault(m, {}).setdefault(fam, [0, 0, 0, 0])
         s[0] += score; s[1] += 1; s[2] += duree; s[3] += sortie
-    recul = garde_fou(o, synthese, lignes) if o.historique and o.reference else None
+    recul = garde_fou(o, synthese, lignes, jeu) if o.historique and o.reference else None
     if o.metriques:
         ecrire_metriques(pathlib.Path(o.metriques), o.serveur, synthese, recul)
 
@@ -256,7 +277,7 @@ def main():
         for m, fams in synthese.items():
             if m == o.reference:
                 continue
-            qualite = all(fams[f][0] / fams[f][1] >= ref[f][0] / ref[f][1] for f in ("code", "doc") if f in fams and f in ref)
+            qualite = all(fams[f][0] / fams[f][1] >= ref[f][0] / ref[f][1] for f in ("code", "doc", "equipe") if f in fams and f in ref)
             v_ref = sum(x[3] for x in ref.values()) / max(sum(x[2] for x in ref.values()), 1e-9)
             v_m = sum(x[3] for x in fams.values()) / max(sum(x[2] for x in fams.values()), 1e-9)
             vitesse = v_m >= 0.8 * v_ref

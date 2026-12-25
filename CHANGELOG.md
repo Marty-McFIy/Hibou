@@ -11,6 +11,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Paliers de 16 Go et plus** : signalés « pas encore mesurés » dans le README et le menu (#17, N564).
 - **Éditeur du poste en français dès la première ouverture**, sans réglage (#112, N565).
 - **Cartes graphiques** : un rechargement de systemd dans la VM ne les retire plus aux modèles en marche (N566).
+- **Manuel PDF plus net** : vraies polices, captures de l’administration quatre fois plus fines, numéros de page au sommaire, moins de pages à moitié vides (N740).
 
 ## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).

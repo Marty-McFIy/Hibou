@@ -272,7 +272,16 @@ sous Linux) : relancer la même commande met le poste à jour sans redemander te
 Si un poste Linux n’a ni curl ni wget, installe l’un des deux depuis le miroir de paquets de Hibou, ou prends le ZIP de ton
 dépôt `poste-opencode` (`INSTALLER-OPENCODE`, `INSTALLER-EDITEUR`). Git n’est pas fourni sous Windows : installe-le à part si tu en as besoin.
 
-![Réinstallation sous Windows : le compte de la forge est déjà enregistré](../captures/0.25.0/poste-reinstallation.png)
+Réinstallation sous Windows, le compte de la forge est déjà enregistré :
+
+```text
+PS C:\Users\alice> irm http://accueil.hibou.lan/postes/installer.ps1 | iex
+Hibou - Tes donnees restent chez toi. Tes IA aussi.
+
+Compte de la forge deja enregistre : alice
+1. OpenCode (terminal)   2. Editeur (VSCodium + Continue)   3. Les deux
+Ton choix [3]:
+```
 
 **Pour toi.** En HTTPS, une fois connecté (bouton « Se connecter »), le haut de la page d’accueil montre tes tickets ouverts
 (assignés ou créés), les pull requests qui attendent ta relecture et tes derniers documents publiés depuis le chat (en relecture,
@@ -420,11 +429,11 @@ règles » envoie une demande signée qui réécrit les règles générales de `
 de la personne, journal d’audit) ; les règles par équipement restent. Un risque élevé n’est jamais appliqué seul par une règle
 générale, même réglé sur « Seul ». Même chose en ligne de commande : `hibou nuit autonomie port-activer=seul,vlan-ajouter=attendre`.
 
-![Page d’administration, vue d’ensemble : ce qui demande ton attention, puis l’état des serveurs](../captures/0.25.0/admin-accueil.png)
+![Page d’administration, vue d’ensemble : ce qui demande ton attention, puis l’état des serveurs](../captures/administration/accueil.png)
 
-![Onglet Serveurs : mise à jour, contrôles, composants, mise à jour programmée](../captures/0.25.0/admin-serveurs.png)
+![Onglet Serveurs : mise à jour, contrôles, composants, mise à jour programmée](../captures/administration/serveurs.png)
 
-![Confirmation avant une action sensible](../captures/0.25.0/admin-confirmation.png)
+![Confirmation avant une action sensible](../captures/administration/confirmation.png)
 
 La page ne touche jamais l’hôte. Elle signe chaque demande avec une clé gardée sur forge et la pose dans une file ; l’hôte
 vient la chercher toutes les 5 secondes, vérifie la signature, l’âge (15 minutes au plus, 6 h pour une mise à jour) et la liste fermée des actions, lance
@@ -450,7 +459,7 @@ sur **chaque** hôte qui porte une VM de Hibou :
 
 Une mise à jour dont l’hôte n’a pas la page activée reste « en attente » dans l’historique.
 
-![Page d’administration sur un téléphone](../captures/0.25.0/admin-tel-accueil.png)
+![Page d’administration sur un téléphone](../captures/administration/telephone.png)
 
 ## File de priorité
 

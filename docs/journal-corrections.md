@@ -2643,6 +2643,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : compte de l'annuaire ajouté au groupe dev au banc : dépôt poste-opencode créé moins de 2 minutes plus tard, sans mise à jour de forge.
 
+### N185 — Mise à jour : disque de la VM presque plein
+
+- Constat (essai réel) : pendant une mise à jour, le disque de la VM forge est monté à 98 % ; les images remplacées des versions précédentes restaient sur place.
+- Cause : rien ne contrôlait la place avant de charger les nouvelles images, et les images remplacées n'étaient supprimées que sur la machine qui prépare le bundle.
+- Correction : avant de toucher à la VM, la mise à jour compare la place libre au besoin (images du rôle décompressées, plus 2 Go) et refuse clairement s'il manque ; une fois le contrôle final réussi, les images sans étiquette ni conteneur sont supprimées (le retour arrière passe par l'instantané). Deux contrôles dans l'autotest.
+- Preuve : PREUVE_N185
+
 ### N184 — Comptes : retrait ou nouvelle clé appliqué en partie à une autre personne
 
 - Constat (essai réel) : « hibou comptes retirer » d'une personne ; la fin de la commande vise la dernière personne de la liste affichée, pas celle qui est retirée.
@@ -2711,7 +2718,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : l’étiquette « 17 » installait Forgejo 17.0.2. Faille publique CVE-2026-159194 (une demande de fusion peut lancer un workflow avec les secrets du dépôt), corrigée en 17.0.5. Les 17.0.3 et 17.0.4 corrigent aussi d’autres défauts publiés.
 - Cause : image désignée par sa seule version majeure.
 - Correction : image figée sur codeberg.org/forgejo/forgejo:17.0.5 ; la veille compare désormais la version complète. Hibou n’utilise ni clés SSH DSA (ed25519 seulement), ni renommage de branche protégée, ni jetons limités à un dépôt.
-- Preuve : contrôle des images vert ; forge d’essai en 17.0.5, essai complet à venir.
+- Preuve : contrôle des images vert ; forge du banc en 17.0.5 : essai complet réussi (27 contrôles OK, 1 point d’attention sans lien), avec le bundle téléchargé de zéro.
 
 ### N174 — Forge : listes de plus de 50 lignes coupées
 
@@ -2732,7 +2739,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat (essai réel, Windows 11, PowerShell 5.1) : l’installation passe 7 min à télécharger ; après une coupure du réseau, le poste apparaît deux fois dans « mes postes » ; la première fois, le modèle répète la consigne de /remote au lieu du message.
 - Cause : la barre de progression de PowerShell 5.1 ralentit Invoke-WebRequest ; le poste se réinscrit sur un autre port avant que l’ancien tunnel ne tombe ; consigne placée après le message.
 - Correction : barre de progression coupée, message d’avancement simple ; une seule inscription par poste et par dossier, la plus récente ; consigne avant le message, entre deux lignes « ---- ». Le serveur retire déjà un tunnel muet en 60 s (ClientAliveInterval 20, 3 essais).
-- Preuve (inscription) : réseau du poste coupé 70 s puis rétabli : une seule inscription 15 s après ; veille simulée de 100 s : inscription gardée, pilotage repris. Temps d’installation : à venir.
+- Preuve (inscription) : réseau du poste coupé 70 s puis rétabli : une seule inscription 15 s après ; veille simulée de 100 s : inscription gardée, pilotage repris. Temps d’installation : réinstallation complète en 109 s, saisie comprise (7 min avant) ; première installation, téléchargement de VSCodium compris, environ 2 min 30.
 
 ### N171 — Piloter le poste depuis un téléphone : boutons d’autorisation cachés, nouvelle session, heure UTC
 
@@ -2745,7 +2752,7 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Constat : après une mise à jour annulée (retour automatique à l’instantané), « hibou comptes » attend 15 minutes puis répond « Le bundle est occupé par une autre commande ».
 - Cause : la VM redémarrée par qm héritait du verrou du bundle ouvert par la commande, et le gardait tant qu’elle tournait.
 - Correction : qm est toujours lancé sans ce descripteur.
-- Preuve : à venir.
+- Preuve : retour automatique provoqué au banc sur dev (HIBOU_ESSAI_RETOUR=1) : VM remise dans son état d'avant et redémarrée, ses services repartis ; « hibou comptes » répond aussitôt (moins d'une seconde), sans « bundle occupé ».
 
 ### N169 — Ajout d’une personne : mise à jour de forge annulée (instance OpenCode)
 

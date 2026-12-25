@@ -125,10 +125,11 @@ python3 .github/scripts/liens.py                         # liens et images de la
 - Essais Windows e à h faits (N179 à N183 prouvés) ; tickets 109 (désinstaller le poste) et 110 (Git sur le poste Windows).
 - N184 prouvé (témoin intact, contrôle de comportement dans l'autotest).
 - Bundle téléchargé de zéro : 29 Go, signé, N179-N184 reportés. Reste : mettre-a-jour forge avec lui, hibou essai complet, captures finales dans docs/captures/0.25.0.
-- Preuve encore à venir dans le journal : N170 (retour automatique à l'instantané).
+- Toutes les preuves du journal sont remplies.
 
 ## Limites connues
 
+- Éditeur : VSCodium 1.143 reste en anglais. Le pack de langue française n'existe qu'en 1.131 et 1.148 (Open VSX comme Microsoft), et VS Code n'applique qu'un pack de sa propre version. Il passera en français avec VSCodium 1.148.
 - Poste Windows : Git n'est pas fourni par Hibou ; sans lui, l'éditeur ne peut ni valider ni pousser. À installer depuis le miroir de logiciels du site, en attendant qu'il soit livré avec le poste.
 - Éditeur : à la première ouverture, Continue montre une carte qui propose des clés OpenAI, Anthropic ou Gemini. Il suffit de la fermer : Hibou · Code est déjà configuré et répond sans clé.
 - Une VM doc ou dev déjà créée garde sa mémoire : à réduire à la main si elle dépasse les trois quarts de l’hôte

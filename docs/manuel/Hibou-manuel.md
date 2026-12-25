@@ -721,7 +721,7 @@ Avec le composant **partage** (décoché par défaut), la documentation est auss
 seule : `\\forge.<domaine>\documentation`, compte `lecture` (mot de passe dans `/root/hibou-acces.txt` sur forge).
 Le dossier `site` s’ouvre sans serveur (`site/index.html`, recherche comprise) : à copier sur un poste ou une clé pour
 consulter les procédures même quand forge est arrêté. Le dossier `markdown` contient les sources. La copie est refaite à
-chaque publication. SMB3 seulement, réseaux privés seulement (`HIBOU_PARTAGE_RESEAUX` pour restreindre).
+chaque publication. SMB3 chiffré seulement, réseaux privés seulement (`HIBOU_PARTAGE_RESEAUX` pour restreindre).
 
 ![La recherche dans le site de documentation](../captures/0.23.0/docs-recherche.png)
 
@@ -1380,6 +1380,9 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
   dans `/var/log/hibou/secrets-<date>.txt`. Restent à changer à la main : mots de passe des personnes et de l’administrateur, phrase du bundle.
 - **Comptes** : double authentification de l’administrateur Forgejo ; branche `main` protégée partout, y compris pour
   les administrateurs.
+- **Droits réduits** : conteneurs et services de Hibou sans privilège inutile ; dans les VM, SSH par clé seulement. Les fichiers des
+  modèles sont relus chaque mois et comparés au bundle signé (alerte si un fichier a changé).
+- **Bonnes pratiques** : ce que demandent les éditeurs et les agences, et ce que Hibou en fait, dans `docs/bonnes-pratiques.md`.
 - **Versions figées** : `versions.lock` fixe chaque image, modèle et paquet ; `verifier` contrôle toutes les empreintes.
 
 # 14. Dépannage

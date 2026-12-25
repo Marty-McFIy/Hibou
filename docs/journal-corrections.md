@@ -3247,3 +3247,67 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff : `devices:` déclare `/dev/nvidiactl`, `/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools` et le fichier de chaque carte (solution donnée par NVIDIA) pour
   llama-swap, ComfyUI et l’exportateur ; `hibou-services` crée ces fichiers au démarrage de la VM. Le contrôle de N186 reste en secours.
 - Test : autotest, compose produit relu par Docker avec trois fausses cartes numérotées dans le désordre. Sans carte ici : effet à prouver au banc.
+
+## Bonnes pratiques des éditeurs et des agences (N670 à N677)
+
+Relevé du 25/12/2026 : `docs/bonnes-pratiques.md`. « Vraies images » : mêmes versions que le bundle, lancées dans un conteneur d’essai avec le compose et le
+Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou un poste Windows reste à prouver au banc (`HANDOFF.md`).
+
+### N670 — Droits des conteneurs
+
+- Constat : les conteneurs gardaient les droits d’origine de Docker, plus larges que ce qu’ils utilisent.
+- Diff : `$DURCI` dans chaque service (pas de privilège repris, capacités retirées, 4096 processus au plus) ; `cap_add` pour Forgejo et Caddy ; racine en
+  lecture seule quand l’outil le permet. Uptime Kuma garde ses capacités : son démarrage change de compte. Modèles rendus lisibles à tous dans la VM.
+- Test : vraies images de forge démarrées ainsi ; dépôt poussé par SSH, `forgejo dump`, connexion unique au navigateur, alerte reçue dans ntfy, job de CI
+  complet. llama-swap répond sur le processeur avec un petit modèle. L’autotest refuse un service sans droits réduits (vérifié en en retirant un).
+  Non essayé : cartes, ComfyUI, exportateur NVIDIA, rendu des schémas, agent OpenCode, recherche.
+
+### N671 — Réglages conseillés par les éditeurs
+
+- Constat : plusieurs réglages conseillés pour la production n’étaient pas posés.
+- Diff : Forgejo (12 caractères, jeton refusé dans une adresse, cache `twoqueue`), Open WebUI (témoin en HTTPS, une seule origine, pas d’installation de
+  paquets, pas de partage vers l’éditeur, y compris sur une base existante), Grafana (témoins, politique de contenu, Gravatar), oauth2-proxy (`__Secure-`),
+  ntfy (derrière un relais), Caddy (en-têtes, HTTPS retenu 30 jours sauf sur l’accueil, où le certificat se prend en HTTP), Prometheus (se surveille),
+  jobs de CI (la moitié de la mémoire de forge au plus), partage SMB chiffré et signé.
+- Test, vraies images : connexion unique vers supervision, alertes, état, chat et code ; chat affiché dans le portail ; autre origine refusée ; Grafana sans
+  erreur de politique, avec la charte ; job réussi avec ses limites relues de l’intérieur ; SMB3 chiffré accepté, SMB2 refusé ; partage vers la communauté
+  coupé sans toucher aux autres réglages. L’autotest contrôle les sept sites en HTTPS retenu et l’accueil sans.
+
+### N672 — Noyau et SSH des VM
+
+- Constat : réglages d’origine d’Ubuntu, au-dessous des conseils de l’ANSSI pour un serveur.
+- Diff : `/etc/sysctl.d/60-hibou.conf` et `/etc/ssh/sshd_config.d/10-hibou.conf`. Ni le routage ni `rp_filter` ne changent (Docker). Sans clé posée, le mot
+  de passe reste ; un fichier refusé par `sshd -t` est retiré. `diagnostic` contrôle les deux.
+- Test : valeurs relues par `sshd -T` pour l’administrateur, root et le compte du tunnel des postes, qui garde sa redirection ; valeurs du noyau relues.
+
+### N673 — Cartes gardées prêtes
+
+- Constat : sans `nvidia-persistenced`, le pilote peut se décharger quand plus aucun programme n’utilise la carte.
+- Diff : service activé, contrôlé par `diagnostic`. Aucune limite de puissance ni de fréquence.
+- Test : à faire au banc.
+
+### N674 — Services de l’hôte et de forge
+
+- Constat : services lancés avec tous les droits de root.
+- Diff : `unite_durcir` écrit un complément systemd pour la page d’administration, l’accès à la documentation et les mesures des disques ; les mesures des
+  hôtes ne sont servies qu’à forge et à l’hôte lui-même.
+- Test : `systemd-analyze security` passe de 9,4 à 6,3 pour les deux premiers, de 9,4 à 7,2 pour le troisième (plus bas est mieux). En marche : au banc.
+
+### N675 — Options des VM Proxmox
+
+- Constat : sans périphérique de mémoire, Proxmox affiche une mémoire toujours pleine ; aucun ordre de démarrage entre forge et les modèles.
+- Diff : périphérique laissé (même quantité donnée à la VM, puisque minimum et maximum sont égaux) ; forge en 1, doc et dev en 2. Pris en compte au prochain arrêt
+  puis démarrage.
+- Test : à faire au banc.
+
+### N676 — Fichiers des modèles comparés au bundle
+
+- Constat : l’empreinte d’un modèle n’était contrôlée qu’à la copie ; une altération sur le disque ne se voit pas dans les réponses.
+- Diff : `hibou-integrite-modeles`, premier dimanche du mois à 5 h, priorité basse, lecture directe (le cache des modèles reste) ; alerte `ModeleModifie`.
+- Test (autotest) : fichier intact, fichier altéré, modèle d’un autre palier. Durée sur de vrais modèles : au banc.
+
+### N677 — Télémétrie de l’éditeur
+
+- Constat : VSCodium et Continue gardaient leur réglage d’origine ; hors Internet rien ne part, mais un portable peut changer de réseau.
+- Diff : `telemetry.telemetryLevel` et `continue.telemetryEnabled` coupés dans les réglages posés sur un poste neuf. Un poste déjà réglé n’est pas modifié.
+- Test : Continue 2.1.0 lit encore ce réglage (code de l’extension) ; fichier généré identique à celui du dépôt.

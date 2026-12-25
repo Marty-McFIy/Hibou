@@ -12,7 +12,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Tâches planifiées** : les automatisations du chat posent une demande à Hibou à heure fixe ; un nom qui finit par `[notification]` ou `[ticket équipe/dépôt]` envoie aussi la réponse là, et signale un échec (N594).
 - **Créations** : le panneau de Hibou reste le seul ; les artéfacts d’Open WebUI 0.14, qui font moins, sont coupés (N595).
 
-## 0.25.0 — à paraître
+## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
 - **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).
 - **Postes** : /remote copier explique pourquoi quand Hibou est injoignable, au lieu de ne rien afficher (N183).

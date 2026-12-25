@@ -24,6 +24,7 @@ Un commit par sujet, pour en reprendre un sans l’autre. Rien n’est encore pa
 - **0.27.0** : garder tout. Elle coupe déjà l’ouverture automatique de l’aperçu d’origine, `ENABLE_ARTIFACTS=false` la complète.
 - **0.34.0** : garder `dossiers_partage.py`. Les droits de la 0.14 sont moins stricts que « au sein des équipes seulement » (N596) ; les trois
   retouches s’appliquent telles quelles à la 0.14.3.
+- **Notifications des tâches planifiées** : au banc, vérifier que la cloison laisse `hibou-recherche` publier dans ntfy, et que le chat n’y accède toujours pas.
 - **Charte 3** : retirer ce qui habille Uptime Kuma (`charte/outils/uptime-kuma.css`, sa part de `charte/retouches.py`, `generer-themes.py` et
   `OUTILS.md`, `image_charte` pour `hibou/uptime-kuma:actuel`).
 - **Rôle administrateur** (N650 et suivants) : `comptes effacer` refuse déjà une personne de `HIBOU_ADMINISTRATEURS`. L’accès aux conversations du
@@ -139,10 +140,11 @@ python3 .github/scripts/liens.py                         # liens et images de la
 - Essais Windows e à h faits (N179 à N183 prouvés) ; tickets 109 (désinstaller le poste) et 110 (Git sur le poste Windows).
 - N184 prouvé (témoin intact, contrôle de comportement dans l'autotest).
 - Bundle téléchargé de zéro : 29 Go, signé, N179-N184 reportés. Reste : mettre-a-jour forge avec lui, hibou essai complet, captures finales dans docs/captures/0.25.0.
-- Preuve encore à venir dans le journal : N170 (retour automatique à l'instantané).
+- Toutes les preuves du journal sont remplies.
 
 ## Limites connues
 
+- Éditeur : VSCodium 1.143 reste en anglais. Le pack de langue française n'existe qu'en 1.131 et 1.148 (Open VSX comme Microsoft), et VS Code n'applique qu'un pack de sa propre version. Il passera en français avec VSCodium 1.148.
 - Poste Windows : Git n'est pas fourni par Hibou ; sans lui, l'éditeur ne peut ni valider ni pousser. À installer depuis le miroir de logiciels du site, en attendant qu'il soit livré avec le poste.
 - Éditeur : à la première ouverture, Continue montre une carte qui propose des clés OpenAI, Anthropic ou Gemini. Il suffit de la fermer : Hibou · Code est déjà configuré et répond sans clé.
 - Une VM doc ou dev déjà créée garde sa mémoire : à réduire à la main si elle dépasse les trois quarts de l’hôte

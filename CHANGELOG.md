@@ -13,6 +13,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Créations** : le panneau de Hibou reste le seul ; les artéfacts d’Open WebUI 0.14, qui font moins, sont coupés (N595).
 
 ## 0.25.0 — à paraître
+- **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).
 - **Comptes** : un retrait ou une nouvelle clé ne touche plus que la personne visée (N184).
 - **Postes** : /remote copier explique pourquoi quand Hibou est injoignable, au lieu de ne rien afficher (N183).
 - **Postes** : /remote copier dans un OpenCode lancé seul copie la dernière conversation, plus la session vide qu'il vient d'ouvrir (N182).

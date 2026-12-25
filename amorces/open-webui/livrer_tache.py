@@ -6,7 +6,7 @@ description: Envoie le résultat d’une automatisation du chat en notification 
 """
 # Les automatisations d’Open WebUI (demande à heure fixe) rangent leur réponse dans une conversation. Cette fonction d’événement la
 # livre ailleurs quand le nom de l’automatisation le demande :
-#   « Tickets en retard [notification] »        → ntfy, sujet des administrateurs
+#   « Tickets en retard [notification] »        → sujet des administrateurs, par hibou-recherche (ntfy n’est pas joignable du chat)
 #   « Bilan du lundi [ticket hibou/suivi] »     → ticket dans ce dépôt
 # Sans crochets, rien ne part. Une automatisation à livrer qui échoue le dit toujours par notification.
 import re
@@ -31,8 +31,8 @@ def couper(texte: str, octets: int) -> str:
 
 class Event:
     class Valves(BaseModel):
-        ntfy_url: str = Field("", description="Serveur ntfy vu du chat (vide : pas de notifications).")
-        sujet: str = Field("hibou", description="Sujet ntfy des administrateurs.")
+        notifier_url: str = Field("", description="Relais des notifications (vide : pas de notifications).")
+        cle: str = Field("", description="Clé du service hibou-recherche.")
         forgejo_url: str = Field("", description="Forgejo vu du chat.")
         jeton: str = Field("", description="Jeton de hibou-redac limité aux tickets.")
         chat_url: str = Field("", description="Adresse du chat pour les personnes.")
@@ -47,10 +47,9 @@ class Event:
                     raise RuntimeError(f"code {r.status}")
 
     async def notifier(self, titre: str, texte: str, lien: str):
-        if not self.valves.ntfy_url:
+        if not self.valves.notifier_url:
             raise RuntimeError("aucun serveur de notifications")
-        await self.envoyer(self.valves.ntfy_url, {"topic": self.valves.sujet, "title": titre, "message": couper(texte, 3500),
-                                                  "tags": ["owl"], **({"click": lien} if lien else {})})
+        await self.envoyer(self.valves.notifier_url, {"title": titre, "message": couper(texte, 3500), "click": lien}, {"X-Hibou-Cle": self.valves.cle})
 
     async def event(self, event: dict):
         if event.get("event") not in ("automation.run_completed", "automation.run_failed"):

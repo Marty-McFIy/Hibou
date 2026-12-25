@@ -768,6 +768,20 @@ Une longue conversation n’est jamais coupée : quand elle dépasse 70 % du con
 et les quatre derniers messages restent tels quels. Le bouton « Compression du contexte » de la barre de saisie arrête ce
 résumé pour la conversation en cours ; le réglage personnel « Ne jamais compresser mes conversations » l’arrête toujours.
 
+## Souvenirs
+
+Hibou ne retient rien de lui-même. Pour qu’il garde une information d’une conversation à l’autre, commence ton message par
+**« Souviens-toi que … »** ; pour l’effacer, **« Oublie que … »** suivi de quelques mots du souvenir. Il ne se sert ensuite que des souvenirs
+qui concernent ta question. Tu les vois, les effaces ou coupes la fonction dans **Réglages, Personnalisation, Mémoire**.
+
+Tes souvenirs sont à toi seul. Dans une conversation partagée et dans une tâche planifiée, Hibou ne s’en sert pas.
+
+## Recherche approfondie
+
+Sous une réponse, le bouton **Recherche approfondie** (la loupe) reprend ta question en plusieurs recherches : documentation, matériel, code et
+tickets de la forge. Le rapport s’ajoute sous la réponse, avec ses sources numérotées ; il ne cite que ce que tu as le droit de lire et
+dit ce qui n’a pas répondu. Clique de nouveau pour le refaire. Les boutons d’export le prennent avec la réponse.
+
 ## Tâches planifiées
 
 Le chat sait poser une demande à Hibou à heure fixe : clique ton nom en bas à gauche, **Automatisations**, puis donne une

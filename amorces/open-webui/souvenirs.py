@@ -9,7 +9,7 @@ description: Joint à la question les seuls souvenirs de la personne qui la conc
 # les outils de mémoire du modèle. Ici : recherche par sens dans l'index de la mémoire, seuil, plafond en jetons.
 # Les souvenirs sont cherchés à l'arrivée de la question (inlet) et joints au dernier moment, à ce que reçoit le modèle seulement
 # (request) : après la recherche dans les documents, et sans toucher au début de la conversation, que le serveur garde en cache.
-# Rien dans un dossier partagé (N752) ni pour une tâche planifiée, dont la réponse peut partir en ticket.
+# Rien dans une conversation partagée (N752) ni pour une tâche planifiée, dont la réponse peut partir en ticket.
 import logging
 import math
 import re
@@ -125,7 +125,7 @@ class Filter:
         question = texte(msgs[-1])
         d = demande(question)
         if await dossier_partage(metadata):
-            return "(Dans un dossier partagé, tu ne retiens et n'oublies rien : dis-le en une phrase.)" if d else ""
+            return "(Dans une conversation partagée, tu ne retiens et n'oublies rien : dis-le en une phrase.)" if d else ""
         u = await Users.get_user_by_id(user["id"])
         if d and d[0] == "retenir":
             await add_memory(requete, AddMemoryForm(content=d[1], type="context"), u)
@@ -133,7 +133,7 @@ class Filter:
         miens = await Memories.get_chat_memories(u.id, None)   # ceux du compte, pas ceux d'un dossier
         if d:
             cible = normaliser(d[1])
-            vises = [m for m in miens if cible and cible in normaliser(m.content)]
+            vises = [m for m in miens if len(cible) > 3 and cible in normaliser(m.content)]
             for m in vises:
                 await delete_memory_by_id(m.id, requete, u)
             return ("(Souvenirs correspondants effacés : confirme-le en une phrase.)" if vises

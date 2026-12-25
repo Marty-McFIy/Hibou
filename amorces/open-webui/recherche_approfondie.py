@@ -67,9 +67,14 @@ def rapport(question: str, corps: str, numerotes, manques=()) -> str:
     connus = {n for n, _, _ in numerotes}
     corps = re.sub(r"\[(\d+)\]", lambda m: m.group(0) if int(m.group(1)) in connus else "", corps or "").strip()
     s = sources(numerotes)
-    return f"# Recherche approfondie : {question.strip()[:120]}\n\n{corps or 'Rien de pertinent trouvé dans la documentation ni la forge.'}" \
-           + (f"\n\n## Sources\n\n{s}" if s else "") \
+    return f"## Recherche approfondie : {question.strip()[:120]}\n\n{corps or 'Rien de pertinent trouvé dans la documentation ni la forge.'}" \
+           + (f"\n\n### Sources\n\n{s}" if s else "") \
            + (f"\n\n> Pas de réponse, à vérifier toi-même : {', '.join(sorted(manques))}." if manques else "")
+
+
+def ajouter(reponse: str, rapport_: str) -> str:
+    """Rapport sous la réponse, à la place du précédent. Fonction pure."""
+    return re.sub(r"\n*---\n\n## Recherche approfondie : .*", "", reponse or "", flags=re.S).rstrip() + "\n\n---\n\n" + rapport_
 
 
 class Action:
@@ -79,10 +84,12 @@ class Action:
         from open_webui.models.users import Users
         from open_webui.utils.chat import generate_chat_completion
         user = await Users.get_user_by_id(__user__["id"])   # API d'Open WebUI 0.13 : asynchrone
-        msgs = [m for m in body.get("messages") or [] if m.get("role") == "user"]
-        if not msgs:
-            return
-        question, modele = msgs[-1].get("content") or "", body.get("model")
+        msgs = body.get("messages") or []
+        i = next((i for i, m in enumerate(msgs) if m.get("id") == body.get("id")), len(msgs) - 1)   # la réponse sous laquelle on clique
+        question = next((m.get("content") for m in reversed(msgs[:i + 1]) if m.get("role") == "user"), None)
+        if not question or msgs[i].get("role") != "assistant":
+            return body
+        modele = body.get("model")
 
         async def dire(t, fini=False):
             if __event_emitter__:
@@ -106,10 +113,9 @@ class Action:
                          if await Knowledges.check_access_by_user_id(b.id, user.id, "read")]   # droits de la personne
                 r = await query_collection(__request__, collection_names=[b.id for b in bases], queries=[q],
                                            embedding_function=__request__.app.state.EMBEDDING_FUNCTION, k=4, user=user) if bases else {}
-                noms = {b.id: b.name for b in bases}
                 for docs, metas in zip(r.get("documents", [[]]), r.get("metadatas", [[]])):
                     for d, m in zip(docs, metas):
-                        extraits.append((f"{noms.get((m or {}).get('collection'), 'Documentation')} : {(m or {}).get('name') or (m or {}).get('source', '')}", d))
+                        extraits.append((f"Documentation : {(m or {}).get('name') or (m or {}).get('source', '')}", d))
             except Exception:   # noqa: BLE001 : le rapport se fait avec le reste, et le dit
                 log.exception("Recherche approfondie : documentation")
                 manques.add("la documentation")
@@ -133,8 +139,11 @@ class Action:
         corps = await demander("Rédige un rapport clair en français qui répond à la question, en t'appuyant UNIQUEMENT sur les extraits "
                                "ci-dessous ; cite chaque affirmation avec son numéro [n] ; dis ce qui manque.\n\n"
                                f"Question : {question}\n\nExtraits :\n{contexte(num)}", 2500) if num else ""
-        await dire("Rapport prêt.", True)
-        return {"content": rapport(question, corps, num, manques)}
+        msgs[i]["content"] = ajouter(msgs[i].get("content"), rapport(question, corps, num, manques))
+        if __event_emitter__:
+            await __event_emitter__({"type": "replace", "data": {"content": msgs[i]["content"]}})
+        await dire("Rapport ajouté sous la réponse.", True)
+        return body
 
 
 if __name__ == "__main__":
@@ -144,7 +153,8 @@ if __name__ == "__main__":
     n = numeroter([("A", "x" * 10), ("B", "y"), ("A", "z"), ("C", "x" * 10), ("D", "")])
     assert n == [(1, "A", "x" * 10), (2, "B", "y"), (1, "A", "z")]
     r = rapport("Q ?", "Selon [1] et [7].", n)
-    assert "[1]" in r and "[7]" not in r and "## Sources\n\n1. A\n2. B" in r
+    assert "[1]" in r and "[7]" not in r and "### Sources\n\n1. A\n2. B" in r
     assert "Rien de pertinent" in rapport("Q", "", []) and "Pas de réponse" not in r
     assert rapport("Q", "", [], {"la forge"}).endswith("toi-même : la forge.")
+    assert ajouter(ajouter("Réponse.", rapport("Q", "ancien", [])), rapport("Q", "neuf", [])) == ajouter("Réponse.", rapport("Q", "neuf", []))
     print("recherche approfondie : autotest réussi")

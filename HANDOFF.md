@@ -2,6 +2,38 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Version « chat » : état au 25/12/2026, branche `developpement-chat`
+
+Suit « fiabilité et exploitation », dont elle part. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
+(#77, PR 94), procédures réutilisables (#78, PR 101). Numéros du journal : N200 à N203, N350, N351 ; libres : N204 à N229.
+**Rien n’est essayé sur un serveur Hibou ni avec un vrai modèle** : vrai Open WebUI 0.14.3 (paquet pip), retouché par `dossiers_partage.py`, modèle simulé.
+
+- **Retiré à la fusion** : le planificateur maison de la 0.26.0 (`amorces/taches/`, `hibou taches`), remplacé par les automatisations d’Open WebUI (N594), avec les
+  droits de la PR 107 : administrateurs, ouvrables par groupe. Jamais publié ; sur une forge d’essai, arrêter aussi `hibou-taches.timer`.
+  N162 (.NET 10) : repris par N561.
+- **Souvenirs** : `souvenirs.py` dépend de `dossier_partage`, ajouté par `dossiers_partage.py`. Si une version d’Open WebUI empêche cette retouche, le
+  filtre se tait (trace dans le journal du conteneur). L’interrupteur de la personne est allumé d’office en 0.14 : rien n’est retenu sans « Souviens-toi que ».
+- **Créations** : panneau `amorces/open-webui/creations.js`, posé par `creations_owui`, consigne `creations_consigne` aux deux modèles, `IFRAME_CSP`, essai en CI.
+- **Réglages déjà en base** : ils l’emportent sur les variables ; `amorcer_open_webui` les repose par `/auths/admin/config`.
+- **Outils du modèle** : `builtinTools` coupe `skills`, `memory`, `automations`. À étudier ensuite : `calendar`, `notes`, `todos` (18 outils, 17 000 caractères à chaque question).
+- **À la fusion de `main`** (0.26.0 publiée) : elle passe d’abord dans `developpement-fiabilite`, puis ici. À la publication : numéro dans `CHANGELOG.md`,
+  « (0.27.0) » et « (0.32.0) » dans `docs/FONCTIONNALITES.md`, note de version (ébauche : `docs/notes-de-version/chat.md`), captures, PDF du manuel.
+
+**Un seul passage au banc** (forge ; doc et dev allumés)
+
+1. Bundle, `mettre-a-jour forge` depuis la version fiabilité, `diagnostic`, `essai` ; `/static/hibou/mermaid.min.js` servi ; pull request des outils de
+   `hibou-docs` fusionnée. Sur la forge mise à jour : injection d’origine des souvenirs coupée, webhooks des automatisations coupés.
+2. Avec un compte ordinaire et les vrais modèles, dans une même suite de conversations :
+   - souvenirs : « souviens-toi que », question liée, question sans rapport (rien de joint), « oublie que », interrupteur coupé ;
+   - recherche approfondie (bouton) sur une question couverte par la documentation, le matériel et la forge : les trois dans les sources, puis export PDF ;
+   - procédure publique par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;
+   - page, schéma, tableau, puis correction de la page (Hibou, puis Hibou · Code) : bloc html complet, sans CDN ; exports, plein écran, portail ;
+   - tâches planifiées, avec un compte administrateur : une simple, une `[notification]`, une `[ticket équipe/dépôt]`, journal, retrait ; le compte
+     ordinaire n’en voit pas la page.
+3. Hibou · Code : une procédure sur la page web, sur un poste Linux et sur un poste Windows (PowerShell 5.1) ; relecture en 5 minutes au plus.
+4. Longue réponse, souvenirs allumés et panneau ouvert : pas de gel. Temps du premier mot avant et après la coupure des outils.
+5. `hibou revenir forge`, puis nouvelle mise à jour. Captures, note de version, PDF du manuel.
+
 ## Fiabilité et exploitation : état au 25/12/2026, branche `developpement-fiabilite`
 
 Prochaine version après la 0.26.0, sans numéro pour l’instant. Réunit, chacune par une fusion : sauvegardes et dépannage (PR 117, N700 à N705), bonnes
@@ -126,10 +158,7 @@ Sans retour possible : copies de conversations des pouces (N731), données effac
 
 ### Pour les versions suivantes
 
-- **Chat** : retirer de l’ancienne 0.26.0 `amorces/taches/taches.py`, `taches()`, `taches_installer`, `tache-ajouter`, `tache-retirer` et la partie #76 de sa
-  documentation, remplacés par les automatisations d’Open WebUI (N594). Garder `ENABLE_ARTIFACTS=false` avec les Créations, et `dossiers_partage.py` (N596).
-  Souvenirs utiles : son filtre doit se taire dans un dossier partagé, comme le reste (N752).
-  `effacer.py` ne connaît pas une table nouvelle : refaire ses essais avec la mémoire et les Créations.
+- **Chat** : assemblée, voir plus haut. Garder `ENABLE_ARTIFACTS=false` avec les Créations, et `dossiers_partage.py` (N596).
 - **1.0.0** : tunnel entre les VM et clé propre à Grafana (N680, N681, réservés).
 - **Office et navigateur** : leur origine dans `CORS_ALLOW_ORIGIN` et, dans un cadre, dans `frame-ancestors`.
 - **À chaque version d’Open WebUI** : `dossiers_partage.py` retouche sept fichiers ; texte introuvable, le partage reste fermé et l’installation le dit.
@@ -176,72 +205,6 @@ Rien n’est encore essayé sur un serveur. Reste, une fois le banc libre : fusi
 « La garder ») ; `mettre-a-jour forge`, `diagnostic`, `essai` ; pull request « mise à jour des outils » de `hibou-docs`, puis bloc
 palette de `amorces/hibou-docs/mkdocs.yml` ; écrans en Nuit et en Brume ; éditeur sous Windows ; captures (celles de
 l’administration dans `docs/captures/charte-3/` montrent la page d’avant la fusion), note de version, PDF du manuel.
-
-## Version « chat » : préparation au 25/12/2026 (assemblage à faire sur `developpement-chat`)
-
-Regroupe la 0.26.0 d’origine (#74 souvenirs, #75 recherche approfondie, #76 tâches planifiées), les Créations (#77, PR 94) et les procédures
-(#78, PR 101), sur Open WebUI 0.14.3 (PR 108). À commencer quand `developpement-fiabilite` est assemblée, en partant d’elle.
-Relu dans le code des deux versions, puis essayé sur une vraie 0.14.3 (paquet pip) avec un modèle simulé, réglée comme dans la PR 108.
-
-**Ce que la 0.14.3 change pour chaque morceau**
-
-- **Créations** : rien à changer. Scénario complet repassé avec la charte de la PR 108, Artifacts et Canvas coupés. Les garder coupés : leurs
-  pages enregistrées et partagées feraient doublon, avec quatre outils de plus. Le bouton « Aperçu » d’origine reste, sans « Enregistrer ».
-- **Souvenirs** : `souvenirs.py` marche tel quel (ajout, rappel, interrupteur coupé). À garder : l’injection d’origine joint toujours les
-  souvenirs de type « user », même hors sujet, et n’a pas de seuil réglable. Nouveau en 0.14 : un souvenir rangé dans un dossier partagé est lu
-  par tous ceux qui ont ce dossier. Les nôtres restent personnels ; ceux d’un dossier ne sont pas rappelés par le filtre.
-- **Recherche approfondie** : à corriger. L’outil `rechercher_code` est devenu asynchrone (PR 108) : `asyncio.to_thread(...)` rend une coroutine,
-  l’erreur est avalée et le rapport perd la forge sans le dire. Remplacer par `await inst.rechercher_code_et_tickets(q)` et ne plus avaler
-  l’erreur en silence. Rien d’équivalent dans Open WebUI (les sous-agents sont des outils de plus, coupés d’office).
-- **Tâches planifiées** : décidé, les automatisations d’Open WebUI remplacent notre planificateur ; l’envoi en ticket ou en notification et les
-  droits viennent de la PR 107 (N594) : administrateurs seulement au départ, à ouvrir par groupe, car un ticket part avec le compte `hibou-redac`.
-  Essayé en 0.14.3 : refusées sans le droit `features.automations`, lancées et réussies avec. Retirer à la fusion ce que liste le HANDOFF de
-  la PR 107 (`amorces/taches/`, `hibou taches`, `taches_installer`, `tache-ajouter`, `tache-retirer`). À ajouter : `ENABLE_AUTOMATION_WEBHOOKS=false`
-  (adresse d’appel non utilisée, active d’office).
-- **Procédures** : `builtinTools.skills` existe toujours et la page choisie par « / » est encore jointe entière (relu, pas essayé en 0.14.3).
-- **Réglages retirés** : aucune variable posée par nos trois branches n’a disparu. Un réglage déjà en base l’emporte sur la variable : sur une
-  forge mise à jour, passer par `/auths/admin/config` (souvenirs, automatisations), comme pour `detectArtifacts`.
-
-**Outils donnés au modèle à chaque question** (compte ordinaire, modèle sans base ni outil de Hibou) : 18 outils, 17 000 caractères de
-définitions en 0.14.3 (24 et 18 000 en 0.13.5). Souvenirs allumés : 5 de plus ; automatisations : 2 de plus. À couper pour tous les modèles, au même
-endroit que `skills` : `builtinTools` = `{skills: false, memory: false, automations: false}`. À étudier ensuite : `calendar`, `notes`, `todos`.
-
-**Conflits attendus** (fusions d’essai sur la PR 108, dans l’ordre 0.26.0, Créations, procédures)
-
-- Partout : `CHANGELOG.md`, `HANDOFF.md`, `docs/journal-corrections.md` : garder les deux côtés. Numéro N162 (.NET 10) repris par N561.
-- 0.26.0 : `hibou` (4 blocs) et `hibou-miroir.py` (1) : garder le socle pour .NET 10, l’image d’OpenCode et les contrôles ; dans
-  `open-webui.env`, garder les deux listes de variables.
-- Créations : `hibou` (1 bloc, montages de `custom.css` et `loader.js`), `charte/OUTILS.md` (ligne Open WebUI du socle, plus celle du panneau).
-- Procédures : `hibou` (4 blocs). Dossiers et montages : les deux côtés. Droits de l’agent : la ligne `skill` de la PR 101, le reste du socle.
-  Lanceurs `hibou-code` : les deux côtés, réglages du socle avant `hibou-remote procedures`. Vérifier que l’agent voit encore les procédures.
-- Les PR de fiabilité et d’exploitation touchent les mêmes fichiers, sans fichier de plus. Refaire ces fusions d’essai une fois la branche assemblée.
-
-**Un seul passage au banc** (forge ; doc et dev allumés)
-
-1. Bundle, `mettre-a-jour forge` depuis la version fiabilité, `diagnostic`, `essai` ; `/static/hibou/mermaid.min.js` servi ; pull request des outils de
-   `hibou-docs` fusionnée. Sur la forge mise à jour : injection d’origine des souvenirs coupée, webhooks des automatisations coupés.
-2. Avec un compte ordinaire et les vrais modèles, dans une même suite de conversations :
-   - souvenirs : « souviens-toi que », question liée, question sans rapport (rien de joint), « oublie que », interrupteur coupé ;
-   - recherche approfondie sur une question couverte par la documentation, le matériel et la forge : les trois dans les sources, puis export PDF ;
-   - procédure publique par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;
-   - page, schéma, tableau, puis correction de la page (Hibou, puis Hibou · Code) : bloc html complet, sans CDN ; exports, plein écran, portail ;
-   - tâches planifiées, avec un compte administrateur : une simple, une `[notification]`, une `[ticket équipe/dépôt]`, journal, retrait ; le compte
-     ordinaire n’en voit pas la page.
-3. Hibou · Code : une procédure sur la page web, sur un poste Linux et sur un poste Windows (PowerShell 5.1) ; relecture en 5 minutes au plus.
-4. Longue réponse, souvenirs allumés et panneau ouvert : pas de gel. Temps du premier mot avant et après la coupure des outils.
-5. `hibou revenir forge`, puis nouvelle mise à jour. Captures, note de version, PDF du manuel.
-
-## 0.27.0 : Créations (#77), état au 23/12/2026
-
-Branche `developpement-0.27.0`, partie de `developpement-charte-3` (0.25.0 comprise). Numéros N200 à N229 réservés.
-Fait : panneau (`amorces/open-webui/creations.js`), style généré, pose par `creations_owui`, consigne `creations_consigne` aux deux
-modèles, aperçu d’origine en repli, `IFRAME_CSP`, essai en CI. Essayé hors banc avec Open WebUI 0.13.5 et 0.14.3 installés par pip et
-un faux modèle : rien n’a encore tourné sur un serveur Hibou.
-Reste au banc (forge ; doc et dev allumés, non modifiés) : bundle, `mettre-a-jour forge`, `hibou diagnostic` ; `/static/hibou/mermaid.min.js`
-servi ; avec les vrais modèles, demander une page, un schéma, un tableau et une correction de la page (Hibou, puis Hibou · Code) :
-bloc html complet, sans CDN ; exports et plein écran depuis le portail ; compte non administrateur ; captures finales.
-Open WebUI : la 0.25.0 fige l’image en 0.13.5 par empreinte (N158, arrive ici avec la fusion de la 0.25.0 dans la charte). C’est le même
-commit source que la version essayée. Le passage en 0.14.3 est relu dans la section au-dessus.
 
 ## 0.25.0 : point de reprise au 23/12/2026
 

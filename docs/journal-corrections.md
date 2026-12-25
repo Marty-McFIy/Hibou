@@ -2870,6 +2870,26 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Limite : un lien cliqué dans la page peut encore ouvrir son adresse dans le cadre ; aucune règle de contenu ne l’empêche.
 - Preuve : les deux demandes sont bloquées par la règle (« csp ») dans les deux versions ; la page d’essai ne lit pas le document parent ; le script d’un SVG ne s’exécute pas.
 
+### N202 — Souvenirs utiles : adaptation à Open WebUI 0.14 (#74)
+
+- Constat : le filtre ajoutait un second message système (refusé par certains modèles, dont Qwen) en tête de conversation, ce qui faisait relire toute la
+  conversation au serveur à chaque question. La 0.14 joint aussi d’office les souvenirs, sans seuil, et donne cinq outils de mémoire au modèle.
+- Correction (`souvenirs.py`) : souvenirs cherchés à l’arrivée de la question, joints à la fin de celle-ci juste avant l’envoi au modèle ; rien n’en est
+  enregistré avec la question. « Oublie que » dit quand aucun souvenir ne correspond. Rien dans une conversation partagée (N752) ni dans une tâche
+  planifiée. Injection d’origine et adresses d’appel des automatisations coupées, y compris sur une forge mise à jour ; outils de mémoire, de
+  tâches et de procédures retirés du modèle : 18 outils au lieu de 25.
+- Preuve : Open WebUI 0.14.3 retouché comme sur un serveur, comptes distincts, modèle simulé : 29 contrôles (souvenir utile joint une fois, hors sujet
+  jamais, appel d’outil, tâches de fond, interrupteur, dossier partagé, commandes, tâche planifiée, droits). `comptes effacer` : aucun reste.
+
+### N203 — Recherche approfondie : rapport jamais affiché, forge oubliée (#75)
+
+- Constat (vrai Open WebUI 0.14.3) : le bouton annonçait « Rapport prêt » et rien ne s’affichait ; la recherche dans la forge échouait sans le dire, l’outil
+  étant devenu asynchrone (N560).
+- Correction (`recherche_approfondie.py`) : rapport ajouté et enregistré sous la réponse, comme la traduction ; un second clic le remplace ; la question reprise est celle
+  de la réponse cliquée ; une source qui ne répond pas est nommée dans le rapport.
+- Preuve : bouton cliqué dans le navigateur, rapport encore là après rechargement ; documentation et ticket cités ; base réservée absente ; forge arrêtée
+  signalée.
+
 ## Procédures réutilisables (#78)
 
 ### N350 — Hibou · Code : seules les procédures de l’équipe sont proposées à l’agent

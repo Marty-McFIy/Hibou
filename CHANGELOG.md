@@ -5,6 +5,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 ## À paraître
 - **Alertes** : la page d’une alerte sans procédure affiche un nom lisible (« Base de failles ancienne ») au lieu du nom technique collé (N311).
+- **Site en ligne** : plus de cadre blanc autour du logo, du badge des contrôles et du schéma d’architecture en thème Nuit ; logo et schéma suivent le thème choisi (N760).
 
 ## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).

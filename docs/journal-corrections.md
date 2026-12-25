@@ -3247,3 +3247,31 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff : `devices:` déclare `/dev/nvidiactl`, `/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools` et le fichier de chaque carte (solution donnée par NVIDIA) pour
   llama-swap, ComfyUI et l’exportateur ; `hibou-services` crée ces fichiers au démarrage de la VM. Le contrôle de N186 reste en secours.
 - Test : autotest, compose produit relu par Docker avec trois fausses cartes numérotées dans le désordre. Sans carte ici : effet à prouver au banc.
+
+## Avis et idées des personnes
+
+### N730 — Aucun endroit pour dire ce qui bloque ou proposer une idée
+
+- Constat : les pouces du chat ne jugent qu’une réponse ; rien pour signaler une gêne ailleurs, proposer une fonction ou soutenir l’idée d’un autre.
+- Diff : dépôt `hibou-avis` (`avis_depot`), créé à l’installation comme à la mise à jour, avec deux formulaires de Forgejo et cinq étiquettes. Liens sur la
+  page d’accueil et dans la barre de l’espace de travail. « Pour toi » montrait déjà les tickets créés par la personne : le suivi vient avec.
+- Test (Forgejo 17.0.5, trois comptes de l’équipe doc, navigateur) : lien ouvert sans être connecté, connexion, retour sur le formulaire, étiquette posée
+  d’office ; second passage de `avis_depot` sans doublon ni pull request. Au banc : mise à jour d’une forge en place, charte, téléphone.
+
+### N731 — Chaque pouce du chat enregistrait toute la conversation
+
+- Constat : Open WebUI joint à chaque note une copie de l’échange entier (`feedback.snapshot`), lisible par l’export des évaluations, et qui survit à la
+  suppression de la conversation. La personne n’en est pas prévenue. Hibou ne s’en sert nulle part.
+- Diff : `avis_sans_conversation` efface les copies présentes et pose deux déclencheurs SQLite qui vident les suivantes ; rejoué à chaque mise à jour,
+  car une migration d’Open WebUI peut recréer la table. Le champ de commentaire dit maintenant à qui va la note.
+- Test (Open WebUI 0.14.3, navigateur, faux modèle) : pouce baissé avec commentaire avant (copie de 2 015 caractères, question comprise) et après (aucune
+  copie, note et commentaire gardés) ; ancienne copie effacée. Autotest : ajout, modification, second passage.
+- Limite : la note garde le numéro de la conversation ; un compte qui a accès aux conversations du chat peut donc toujours l’ouvrir. Les sauvegardes
+  faites avant la mise à jour gardent les anciennes copies.
+
+### N732 — Avis, idées et pouces au même endroit
+
+- Diff (`amorces/admin/page.py`, `page.html`) : onglet « Avis », lecture seule de `gitea.db` et de `webui.db`. Tri : ce qui bloque, puis le nombre de
+  personnes (auteur et 👍 des autres). À revérifier avec Forgejo 18, comme les autres lectures directes de `gitea.db`.
+- Test : page servie sur les vraies bases de N730 et N731 (un avis bloquant soutenu par deux autres personnes, une idée classée, deux commentaires), en
+  Nuit et en Brume, à 375, 1010 et 1200 px. Autotest : tri, ticket fermé, autre dépôt, base absente, aucun nom.

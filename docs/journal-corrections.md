@@ -4055,5 +4055,5 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc) : après `hibou nuit revoquer` puis `hibou nuit activer`, plus aucune passe de nuit, sans message.
 - Cause : la révocation pose l’arrêt d’urgence ; `activer` ne le lève pas (c’est voulu : les clés neuves ne sont pas encore posées), mais ne le disait pas.
-- Diff : `activer` signale l’arrêt d’urgence encore posé ; le message de `revoquer` donne toutes les étapes de la réactivation, `hibou nuit reprendre` en dernier.
+- Diff : `activer` signale l’arrêt d’urgence encore posé ; le message de `revoquer` donne toutes les étapes de la réactivation (préparation des changements comprise, sans elle pas de clé d’écriture), `hibou nuit reprendre` en dernier ; `ecriture` prévient quand la clé ne sera pas créée.
 - Test : autotest. Au banc : révocation, réactivation, clés neuves posées, reprise, passe d’essai.

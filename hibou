@@ -16945,7 +16945,9 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
       done
       (( n )) || erreur "Équipement inconnu : $nom." "hibou nuit liste"
       HIBOU_NUIT_EQUIPEMENTS=$(IFS=';'; echo "${l[*]}")
-      (( n == 2 )) || fait "Compte d’écriture de $nom : ${cpt:-aucun}. Clé publique à déposer sur l’équipement : /srv/hibou/nuit/cle_ssh_ecriture.pub sur forge." ;;
+      (( n == 2 )) || fait "Compte d’écriture de $nom : ${cpt:-aucun}. Clé publique à déposer sur l’équipement : /srv/hibou/nuit/cle_ssh_ecriture.pub sur forge."
+      # N891 : la clé d’écriture n’existe qu’avec la préparation des changements (coupée par « revoquer »).
+      [[ "${HIBOU_NUIT_PREPARER:-non}" == oui || -z "$cpt" ]] || note "La clé d’écriture ne sera créée qu’avec la préparation des changements : hibou nuit preparer oui" ;;
     desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
@@ -16961,7 +16963,7 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       pveum acl delete / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null 2>&1 || true
       fait "Accès de Hibou · Infra révoqués : arrêt d’urgence, jetons Proxmox supprimés, clés SSH, communautés SNMP et accès d’API effacés de Hibou."
-      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture), et révoque ses jetons d’API. Pour réactiver : hibou nuit activer, nouvelles clés publiques sur les équipements, hibou nuit ecriture <nom> <compte> pour chaque compte d’écriture, équipements SNMP et API ajoutés de nouveau, puis hibou nuit reprendre." ;;
+      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture), et révoque ses jetons d’API. Pour réactiver : hibou nuit activer, nouvelles clés publiques sur les équipements, hibou nuit preparer oui et hibou nuit ecriture <nom> <compte> pour chaque compte d’écriture, équipements SNMP et API ajoutés de nouveau, puis hibou nuit reprendre." ;;
     *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | docs <dépôts>|aucun | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver | revoquer]" ;;
   esac
   ecrire_config "$b"

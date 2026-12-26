@@ -284,11 +284,10 @@ def oublies(donnees: bytes, valeurs: list) -> list:
 
 
 def classement(reponse: str, noms: list) -> list:
-    """Lignes « 3 personne » du modèle → [(genre, nom)]. Fonction pure."""
-    r = []
-    for n, g in re.findall(r"^\W*(\d+)\W+(personne|organisation|entreprise|lieu|ville|projet|client|produit)", reponse.lower(), flags=re.M):
-        if 0 < int(n) <= len(noms):
-            r.append((GENRES.get({"entreprise": "organisation", "client": "organisation", "ville": "lieu", "produit": "projet"}.get(g, g)), noms[int(n) - 1]))
+    """Lignes « 3 personne » du modèle → [(genre, nom)] à masquer. Un nom que le modèle n'a pas classé est masqué aussi. Fonction pure."""
+    dit = {int(n): g for n, g in re.findall(r"^\W*(\d+)[^a-z\n]+(?:.*\W)?(personne|organisation|entreprise|lieu|ville|projet|client|courant|produit|technique)\b", reponse.lower(), flags=re.M)}
+    genres = {**GENRES, "entreprise": "Organisation", "client": "Organisation", "ville": "Lieu"}
+    r = [(genres.get(dit.get(i), "Nom"), n) for i, n in enumerate(noms, 1) if dit.get(i) not in ("courant", "produit", "technique")]
     return sorted(r, key=lambda x: -len(x[1].split()))   # « Jean Dupont » avant « Dupont »
 
 
@@ -644,8 +643,8 @@ class Filter:
                 etat["noms"] = [n for n, _ in liste]
                 extraits = dict(liste)
                 ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : ne réécris pas le document, il est anonymisé tout seul. Voici les noms qu'il contient, avec un extrait. "
-                         "Donne une ligne « numéro genre » pour chaque nom qui permettrait de reconnaître quelqu'un ou notre organisation : personne, organisation, lieu ou projet. "
-                         "Saute les mots courants, les produits du commerce et les termes techniques (Windows, Cisco, DNS). Rien d'autre, aucun outil ; « rien » si aucun ne convient.\n\n"
+                         "Classe-les tous, une ligne par numéro, sous la forme « numéro genre ». Genres : personne, organisation, lieu, projet, ou courant pour un mot de tous les jours, un "
+                         "produit du commerce ou un terme technique (Windows, Cisco, DNS). Exemple :\n1 personne\n2 courant\n\nRien d'autre, aucun outil.\n\n"
                          + "\n".join(f"{i}. {n} — « {extraits[n]} »" for i, n in enumerate(etat["noms"], 1)))
                 dernier["content"] = "Anonymise ce document."   # le texte n'est pas renvoyé en entier au modèle
         except Exception as e:   # noqa: BLE001 — fichier illisible : dit à la personne

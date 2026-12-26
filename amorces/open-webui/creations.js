@@ -22,11 +22,12 @@ function lireQuiz(texte) {   // « + » bonne réponse, « - » mauvaise, « > �
   return suite.filter(q => q.choix.some(c => c.juste) && q.choix.some(c => !c.juste));   // une question sans piège ou sans réponse ne se corrige pas
 }
 function extraire(contenu) {   // réponse en Markdown → [{type, titre, source | lignes}], dans l’ordre
-  const lignes = String(contenu || '').replace(/<details\b[\s\S]*?<\/details>/g, '').replace(/<think>[\s\S]*?<\/think>/g, '').split(/\r?\n/);
+  // Réflexion et appels d’outils (<details type="…">) retirés ; un <details> écrit par Hibou dans une page en fait partie.
+  const lignes = String(contenu || '').replace(/<details\s[^>]*\btype="[\s\S]*?<\/details>/g, '').replace(/<think>[\s\S]*?<\/think>/g, '').split(/\r?\n/);
   const trouve = [];
   let titre = '', page = null;
   for (let i = 0; i < lignes.length; i++) {
-    const ouvre = lignes[i].match(/^\s*(`{3,}|~{3,})\s*([\w+-]*)/);
+    const ouvre = lignes[i].match(/^\s*(`{3,}(?!.*`)|~{3,})\s*([\w+-]*)/);   // ```x``` sur une ligne : du code dans la phrase
     if (ouvre) {
       const fin = new RegExp('^\\s*' + ouvre[1][0] + '{' + ouvre[1].length + ',}\\s*$');
       let j = i + 1;

@@ -17,6 +17,9 @@ assert.deepEqual(t[1].lignes, [['Lien', 'Débit'], ['a | b', '1 000'], ['c', 'x'
 // Rien dans le raisonnement, dans un bloc de code, ni dans un bloc encore ouvert ; une clôture plus longue garde les clôtures courtes.
 assert.deepEqual(extraire(`<details type="reasoning">\n${F}html\n<p>\n${F}\n</details>\n${F}md\n| a | b |\n|---|---|\n| 1 | 2 |\n${F}\n${F}html\n<p>en cours`), []);
 assert.equal(extraire(`~~~~html\n<pre>\n~~~\n</pre>\n~~~~`)[0].source, '<pre>\n~~~\n</pre>');
+// Le volet repliable d’une page reste dans la page ; du code entre trois accents sur une seule ligne n’ouvre pas de bloc.
+assert.match(extraire(`${F}html\n<details><summary>Q</summary>R</details>\n${F}`)[0].source, /<details><summary>Q/);
+assert.equal(extraire(`${F}npm i${F}\n${F}html\n<p>a</p>\n${F}`).length, 1);
 assert.deepEqual(extraire('a | b\n---\nc'), []); assert.deepEqual(extraire(undefined), []);
 
 // Quiz : questions lues avec leurs réponses ; une question sans bonne réponse ou sans piège est laissée de côté.

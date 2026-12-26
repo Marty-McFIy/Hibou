@@ -23,6 +23,7 @@ TITRES = {
     "ControleEnEchec": "Contrôle en échec",
     "DependanceManquante": "Dépendance manquante",
     "DisquePresquePlein": "Disque presque plein",
+    "DocumentationNonPubliee": "Documentation non publiée",
     "EchecsDeConnexion": "Échecs de connexion",
     "ErreurSmart": "Erreur SMART",
     "EssaiRepriseAncien": "Essai de reprise ancien",

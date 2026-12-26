@@ -197,6 +197,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Pages réservées à une équipe | `equipe:` dans l’en-tête ou `.equipe` dans le dossier : site, recherche, partage et chat réservés à l’équipe (0.19.0) | Validé |
 | Âge des pages | Douze mois par défaut, `.revue-mois` par dossier ou `revue-mois:` par page, alerte `PagesARevoir` (0.19.0) | Validé |
 | Documentation du matériel | Dépôt `materiel` : documents rangés par constructeur et modèle, doublons écartés, doutes dans `a-verifier/`, base « Hibou · Matériel » dans le chat (0.24.0) | Validé (photos de plaque non essayées) |
+| Fiches des grands équipementiers | 4 716 modèles de 35 marques livrés d’avance (bibliothèque publique de NetBox, CC0) : fiche jointe quand la question cite un modèle, pages dans `fiches-livrees/` du dépôt `materiel` (0.35.0) | Essayé avec le vrai chat et la vraie Forgejo, hors serveur |
 | Partage réseau hors ligne | `\\forge.<domaine>\documentation` en lecture seule (compte `lecture`, SMB3 chiffré) : site consultable sans serveur, recherche comprise, et sources Markdown | Validé (écriture, invité, SMB1 refusés ; site ouvert réseau coupé) |
 
 ## 7. Administration et Hibou · Infra

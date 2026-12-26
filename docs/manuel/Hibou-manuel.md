@@ -738,6 +738,11 @@ version, puis range chaque document sous `<constructeur>/<modèle>/`. Le chat r�
 - Un doublon est écarté.
 - Un doute ? Le document va dans `a-verifier/`, avec une question à côté.
 
+Hibou arrive déjà avec les fiches de 4 716 équipements de 35 grandes marques. Cite le modèle dans ta question : « Combien de ports PoE sur le C9300-48P ? ». Elles donnent les
+ports, l’alimentation, les dimensions et le lien du constructeur. Tu les parcours dans le dossier `fiches-livrees/` du même dépôt.
+
+> **À savoir.** Ces fiches ne donnent ni débit, ni performances, ni prix. Pour ton propre matériel, dépose aussi le PDF du constructeur dans `a-ranger/`.
+
 ## Répondre aux questions qui reviennent
 
 Chaque lundi, le ticket **« Questions fréquentes »** de `hibou-docs` montre les sujets demandés par au moins trois personnes en 30 jours : ceux qui n’ont aucune page, ceux
@@ -1791,6 +1796,8 @@ La création d’images (ComfyUI) demande une carte à elle seule : 8 Go ou plus
 | Ornith 1.5 | MIT |
 | Qwen2.5-Coder 3B | Qwen Research, usage non commercial |
 | NemoChonk Nano | gratuite sous un milliard de dollars de revenus annuels, hors vente du modèle comme service |
+
+Les fiches d’équipements livrées viennent de la bibliothèque publique de NetBox, versée au domaine public (CC0). Aucun PDF de constructeur n’est livré.
 
 Le 7B vient du dépôt `mradermacher/Qwen2.5-Coder-7B-GGUF`, à une révision figée dans `versions.lock`.
 

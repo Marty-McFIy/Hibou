@@ -6,7 +6,8 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N779, N884 à N886),
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888.
-Numéros libres : N780 à N799, N810 à N829, N842 à N859, N889. À refusionner avec la 0.28.0 quand elle change.
+Fiches des grands équipementiers livrées d’avance : N790, N791.
+Numéros libres : N780 à N789, N792 à N799, N810 à N829, N842 à N859, N889. À refusionner avec la 0.28.0 quand elle change.
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles
@@ -17,6 +18,7 @@ d’OpenCode reprise par la 2.6.7, scripts des postes Windows avec PowerShell 7 
 - **Base d’OpenCode** : la 2 recopie les conversations dans `session_v2`, `session_message` et `session_part`, et laisse `session`, `message` et `part` en
   place, figées. Un programme qui lit les anciennes ne voit aucune erreur, seulement rien de neuf (N887).
 - **Où** : `gabarit_auto` (N771, N776, N777), `calculs.py` (N772), `documents.py` (N773, N774, N779), dossier `voix/` du bundle (N775, N779).
+- **Fiches d’équipements** : `amorces/materiel/fiches/` est produit par `amorces/materiel/fiches.py`, commandes en tête du fichier ; à refaire de temps en temps, puis relire le diff.
 - **À la publication** : date du `CHANGELOG.md` et du manuel, notes (ébauche : `docs/notes-de-version/v0.35.0.md`), captures, PDF du manuel, « À valider » de `docs/FONCTIONNALITES.md`.
 - **À la fusion avec la 1.0.0** : première visite (N433) et nouveautés (N835) ne doivent pas se répéter ; l’alerte de secours (N830) peut aussi partir par le
   relais de courriel (N430).
@@ -39,6 +41,8 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 
 - Accueil : « Essayer » écrit la demande sans l’envoyer, déconnecté puis connecté (N835).
 - Question de documentation : sources citées (N770). « Fais-en un ticket dans <dépôt> » : formulaire rempli, y compris sans être connecté à la forge ; `/en-procedure`, puis « Publier » (N771).
+- « Combien de ports PoE sur le C9300-48P ? », puis « Et son poids ? », puis « Quel est son débit ? ». Attendu : 48 ports PoE+, 7,59 kg, lien « Source » ouvert dans `fiches-livrees/`
+  du dépôt `materiel` ; pour le débit, Hibou dit que la fiche ne le donne pas et renvoie au constructeur, sans inventer (N790, N791).
 - Dictée par le portail et par `chat.<domaine>`, sous Chrome, Edge et Firefox : texte juste, mémoire de forge relevée pendant ce temps (N775).
 - Tableur de plusieurs milliers de lignes, puis CSV au format français : total égal à celui d’Excel, graphique affiché (N772, N885).
 - Sur le poste Windows, avec Office : Word anonymisé puis « Remets les vrais noms : », formulaire Word, `.dotx` et Excel remplis. Attendu : ouverts sans réparation, aucun nom oublié sans

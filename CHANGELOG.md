@@ -19,6 +19,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Quiz** : tiré d’un document, avec questions à cocher et corrigé, à côté de la conversation (N776).
 - **Présentation et fiche de révision** à partir de documents : PowerPoint à ton modèle, avec ce qu’il faut dire dans les notes (N777).
 - **Résumé audio** : deux minutes à écouter, tirées de tes documents et lues par le serveur (N779).
+- **Fiches des grands équipementiers livrées d’avance** : 4 716 modèles de 35 marques (Cisco, HPE, Dell, Fortinet, Juniper, Arista, Lenovo, Synology, APC…).
+  Cite un modèle, Hibou répond d’après sa fiche : ports, PoE, alimentation, poids, lien du constructeur. À parcourir dans `fiches-livrees/` du dépôt `materiel` (N790, N791).
 - **Corrigé à la relecture** : noms et mots de passe oubliés par l’anonymisation (N884), totaux faux sur certains tableaux (N885), modèle `.dotx` (N886).
 
 ### Hibou · Code et ses agents

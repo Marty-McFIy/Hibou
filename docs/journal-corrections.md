@@ -4139,3 +4139,28 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; le filtre la lisait comme première phrase.
 - Diff : `gabarit_auto` retire cette liste avant de lire la demande. Même retrait dans `souvenirs` (0.28.0) : « Souviens-toi que … » n’était pas retenu ; autotest, pas encore au banc.
 - Test : autotest, en échec avant le correctif. Au banc, dans le vrai chat avec un fichier joint : défaut vu avant, gabarit joint après.
+
+### N920 — Banc automatique : un tour complet d’une version en une commande
+
+- Constat : chaque version se rejouait à la main, avec une liste d’essais réécrite dans le relais ; une reprise après un défaut coûtait une à deux heures.
+- Diff : `hibou banc` et `amorces/essai/banc.py` enchaînent état de départ, mise à jour, diagnostic, essai, essais de chaque version
+  (`amorces/essai/versions/`), captures et retour arrière. Un échec n’arrête pas la suite ; seules les VM dont l’instantané vient d’être pris reviennent en arrière.
+  Le compte rendu met les défauts d’abord, compare les mesures d’avant et d’après, et finit par ce qui reste à essayer à la main.
+- Garde : refus si l’hôte n’est pas déclaré (`hibou banc declarer <domaine>`), si les VM ne sont plus celles de la déclaration, si un compte est apparu depuis, ou si la forge ne répond pas.
+- Test : autotest (refus, lecture des sorties, compte rendu) ; enchaînement avec un Proxmox simulé ; essais de la 0.28.0 et captures avec un vrai
+  Open WebUI 0.14.3, une vraie Forgejo 17 et un modèle simulé. Jamais lancé sur un vrai banc, ni avec un vrai modèle.
+
+### N921 — `hibou essai` ne se connectait plus au chat (403)
+
+- Constat (hors banc, vrai Open WebUI 0.14.3) : « Connection error » à l’ouverture du chat, réponse 403 sur `/ws/socket.io`.
+- Cause : depuis N671, le chat n’accepte que les pages de sa propre adresse (`CORS_ALLOW_ORIGIN`) ; la bibliothèque de l’essai annonçait d’elle-même `http://127.0.0.1:8080`.
+- Diff : l’essai annonce l’adresse du chat, comme la page. Il envoie aussi le message de la personne comme la page : sans lui, la question manquait dans la conversation enregistrée.
+  Le ménage du compte d’essai continue même si le chat ou Grafana ne répond pas.
+- Test : hors banc, refus avant, connexion après ; question visible dans la capture.
+
+### N922 — Un souvenir utile pouvait ne pas être rappelé
+
+- Constat (hors banc, essai automatique de la 0.28.0) : « Quel est le code de la salle … ? » reste sans réponse alors que le souvenir existe, dès que la recherche dans la forge trouve un ticket.
+- Cause : les filtres passés avant ajoutent leur consigne à la question ; `souvenirs` comparait le tout, et la pertinence tombait sous le seuil. « Souviens-toi que … » pouvait aussi garder cette consigne dans le souvenir.
+- Diff : `souvenirs` retire ces ajouts avant de lire la question.
+- Test : autotest, en échec sans le correctif ; hors banc, essai rejoué avec le même ticket dans la forge. Pas encore avec un vrai modèle d’embeddings.

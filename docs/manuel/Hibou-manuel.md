@@ -307,6 +307,24 @@ L’essai crée un compte temporaire et refait le parcours complet d’une perso
 
 Il efface ensuite le compte. Ce qui touche un composant non installé est marqué « SAUTÉ ».
 
+## Essayer une version sur un banc
+
+Un banc est une installation qui ne sert qu’aux essais. Sur son hôte, `hibou banc` enchaîne seul la mise à jour, le diagnostic, l’essai
+complet, les essais propres à chaque version, les captures d’écran, puis le retour arrière. Un échec n’arrête pas la suite : tous les
+défauts arrivent dans un seul compte rendu, avec ce qui reste à essayer à la main.
+
+```bash
+./hibou banc declarer <domaine>     # une seule fois
+./hibou banc                        # tout, depuis le dossier du nouveau bundle
+./hibou banc versions,captures      # seulement ces étapes
+```
+
+Étapes possibles : `avant`, `maj`, `diagnostic`, `essai`, `versions`, `captures`, `retour`. Compte rendu, journaux et captures vont dans
+`/var/lib/hibou/banc/<date>` ; `rapport.md` est nettoyé des noms et des adresses, relis-le quand même avant de l’envoyer.
+
+**Jamais sur une installation utilisée** : le retour arrière efface tout ce qui a été fait depuis la mise à jour. La commande refuse de
+tourner sur un hôte non déclaré, sur d’autres VM que celles déclarées, ou dès qu’un compte est apparu dans la forge depuis la déclaration.
+
 ## Mesurer la qualité et la vitesse
 
 Deux mesures complètent l’essai. Elles servent surtout après un changement de cartes ou de modèle.
@@ -1950,6 +1968,7 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | --- | --- | --- |
 | `diagnostic [--panne]` | hôte | contrôle tout ; `--panne` écrit un rapport à envoyer |
 | `essai` | hôte de forge | parcours complet avec un compte temporaire |
+| `banc [étapes]`, `banc declarer <domaine>` | hôte d’un banc d’essai | mise à jour, essais, captures, retour arrière, compte rendu |
 | `evaluer <doc\|dev\|tout>` | forge | note les modèles |
 | `bench [--oui]` | hôte de forge | mesure la vitesse ; `--oui` en heures ouvrées |
 | `semaine [--afficher]` | forge | résumé de la semaine |

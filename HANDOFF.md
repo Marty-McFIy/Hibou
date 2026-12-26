@@ -129,6 +129,19 @@ Prévoir trois comptes d’essai : A (équipe doc), B (équipe dev), C (à retir
 28. Installation neuve de forge avec un bundle qui a un mot de passe de 12 caractères : elle passe (N678). Poste Windows 11 neuf : partage de la documentation, télémétrie
     coupée, `/remote` (N671, N677, N672).
 
+**Corrections de la relecture, essayées au banc le 26/12**
+
+- N872 : après la mise à jour de forge, une clé SSH d’essai ouvre la forge.
+- N874 : personne effacée avec un dossier partagé à son équipe et un fichier joint : dossier, partage et fichier gardés plus d’une heure après.
+- N875 : tunnel vers Uptime Kuma ouvert avec le conseil affiché, refusé une fois l’ouverture retirée.
+- N879 : dépôt `materiel` de plus de 1 100 fichiers, `a-ranger/` vidé et rangé.
+- N881 : « comptes effacer » depuis un hôte sans la clé des VM : clé reposée, effacement réussi.
+- N890 : effacement d’une personne fini d’un seul passage.
+- N778 : gabarit joint avec un fichier joint (filtre installé, ancienne version en échec sur la même demande).
+- N878 : faux commutateur coupé juste après l’écriture : proposition « à vérifier », sans erreur ; passe de nuit suivante publiée, l’échec compté.
+- N882, N891 : révocation, puis réactivation complète (préparation, compte d’écriture, clés neuves, reprise) ; passe d’essai publiée.
+- Partage réseau mis en service : copie hors ligne refaite au passage suivant de la minuterie.
+
 ### Si une étape échoue : retour d’un seul point
 
 `hibou revenir <rôle>` annule tout ce qui est dans la VM. Sinon :

@@ -3281,6 +3281,8 @@ verifier_dkms() {
   fait "Module NVIDIA $NVIDIA_VERSION compilé pour le noyau $k."
 }
 
+forgejo_cles_refusees() { docker logs --tail 40 hibou-forge-forgejo-1 2>&1 | grep -q "unexpected ssh public key"; }   # N892
+
 forgejo_garde() {  # vrai si Forgejo tourne et que « up » le gardera tel quel (même configuration) (N872)
   local h
   h=$(cd /srv/forgejo && docker compose config --hash forgejo 2>/dev/null | awk '{print $2}')
@@ -3289,7 +3291,8 @@ forgejo_garde() {  # vrai si Forgejo tourne et que « up » le gardera tel quel 
 
 demarrer() {  # dossier [services...]
   local cles=/srv/forgejo/data/git/.ssh/authorized_keys
-  if [[ "$1" == /srv/forgejo ]] && ! forgejo_garde; then
+  # N892 : Forgejo qui s’arrête sur une clé inattendue (sauvegarde restaurée, fichier d’une autre version) : fichier effacé aussi.
+  if [[ "$1" == /srv/forgejo ]] && { ! forgejo_garde || forgejo_cles_refusees; }; then
     # N756 : fichier dérivé de la base ; une ligne écrite par un autre binaire (ou une clé retirée) fait s’arrêter Forgejo
     # (« unexpected ssh public key »). Effacé avant le démarrage, Forgejo le refait depuis la base.
     # N872 : seulement si Forgejo va vraiment (re)démarrer : il ne refait le fichier qu’à son démarrage, et la mise à jour
@@ -3367,6 +3370,10 @@ service_demarrage() {  # dossier
   mkdir -p /usr/local/lib/hibou
   cat > /usr/local/lib/hibou/demarrer-services <<EOF
 #!/bin/bash
+# N892 : sauvegarde restaurée dont authorized_keys ne correspond plus à la base : Forgejo s’arrête en boucle. Le fichier se refait au démarrage.
+if [ -d /srv/forgejo/data/git/.ssh ] && docker logs --tail 40 hibou-forge-forgejo-1 2>&1 | grep -q "unexpected ssh public key"; then
+  rm -f /srv/forgejo/data/git/.ssh/authorized_keys; docker restart hibou-forge-forgejo-1 >/dev/null 2>&1
+fi
 command -v nvidia-smi >/dev/null || exec docker compose up -d
 $LIENS_GPU
 for f in /dev/hibou-gpu/*; do echo "\$f \$(readlink "\$f")"; done > /run/hibou-gpu.liens
@@ -4372,6 +4379,14 @@ qm agent "$id" ping >/dev/null 2>&1 || echec "l’agent QEMU ne répond pas apr�
 # (« ô ») bloque l’agent (constaté avec Proxmox 9.2) ; les messages sont traduits ici.
 controle=$(base64 -w0 <<'DANS_VM'
 ok=1
+# N892 : une sauvegarde faite par une version plus ancienne n’a pas la réparation au démarrage ; même geste ici.
+for i in $(seq 1 24); do
+  curl -fsS -o /dev/null http://localhost:3000/api/healthz && break
+  if docker logs --tail 40 hibou-forge-forgejo-1 2>&1 | grep -q "unexpected ssh public key"; then
+    rm -f /srv/forgejo/data/git/.ssh/authorized_keys; docker restart hibou-forge-forgejo-1 >/dev/null 2>&1; echo FORGEJO_CLES; break
+  fi
+  sleep 5
+done
 for i in $(seq 1 120); do curl -fsS -o /dev/null http://localhost:3000/api/healthz && break; sleep 5; done
 curl -fsS -o /dev/null http://localhost:3000/api/healthz && echo FORGEJO_OK || { echo FORGEJO_KO; ok=0; }
 if docker inspect hibou-forge-open-webui-1 >/dev/null 2>&1; then
@@ -4392,6 +4407,7 @@ r=$(qm guest exec "$id" --timeout 3600 -- bash -c "echo $controle | base64 -d | 
 sortie=$(echo "$r" | jq -r '."out-data" // empty' 2>/dev/null)
 echo "$sortie" | sed -e '/^CONTENU /d' -e 's/^FORGEJO_OK$/Forgejo répond/; s/^FORGEJO_KO$/Forgejo ne répond pas/' \
   -e 's/^WEBUI_OK$/Open WebUI répond/; s/^WEBUI_KO$/Open WebUI ne répond pas/' -e 's/^ABIME /dépôt abîmé : /' \
+  -e 's/^FORGEJO_CLES$/clés SSH de Forgejo refaites (fichier de la sauvegarde refusé par Forgejo)/' \
   -e 's/^DEPOTS \([0-9]*\) \([0-9]*\)$/\1 dépôt(s) contrôlé(s) par git fsck, \2 abîmé(s)/' -e '/^$/d' -e 's/^/  /'
 [ "$(echo "$r" | jq -r '.exitcode // 1' 2>/dev/null)" = 0 ] || echec "la forge restaurée ne passe pas les contrôles (ci-dessus) : ${r:0:300}"
 # Contenu (N700) : une forge vide répond et passe tous les contrôles ci-dessus. Nombres comparés à ceux de la forge en service,
@@ -5193,6 +5209,18 @@ restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente
   note "La VM forge va revenir à son état du $quand, puis être réalignée sur ce bundle ($VERSION_HIBOU).
         Tout ce qui a été fait dans forge depuis sera perdu : dépôts, tickets, comptes, conversations du chat, tableaux.
         L’état actuel est sauvegardé d’abord sur $st (restaurable de la même façon)."
+  # N894 : la VM revient sur le stockage où vivait son disque (forge déplacée sur un SSD, par exemple), si la place suffit ;
+  # sinon sur le stockage par défaut, annoncé avant la confirmation.
+  local cible="$HIBOU_STOCKAGE" ici disque_go libre_go
+  ici=$(qm config "$id" 2>/dev/null | sed -n 's/^scsi0: *\([^:,]*\):.*/\1/p' | head -1)
+  if [[ -n "$ici" && "$ici" != "$HIBOU_STOCKAGE" ]]; then
+    disque_go=$(du -s --block-size=1G "$(pvesm path "$(qm config "$id" | sed -n 's/^scsi0: *\([^,]*\).*/\1/p')" 2>/dev/null)" 2>/dev/null | cut -f1)
+    libre_go=$(pvesm status --storage "$ici" 2>/dev/null | awk 'NR > 1 {print int($6 / 1048576)}')
+    if [[ -n "$disque_go" && -n "$libre_go" ]] && (( libre_go >= disque_go + 5 )); then cible=$ici
+    else note "Le stockage $ici, où vit aujourd’hui le disque de forge, n’a pas la place d’une seconde copie le temps de la restauration ($libre_go Go libres) :
+        forge reviendra sur $HIBOU_STOCKAGE. Tu pourras la remettre ensuite sur $ici (qm disk move $id scsi0 $ici --delete 1)."; fi
+  fi
+  note "Forge sera restaurée sur le stockage $cible."
   [[ -z "${HIBOU_ADMIN_WEB:-}" ]] || secrets "$b"   # page d’administration : la phrase arrive avant la confirmation
   read -rp "  Tape « restaurer » pour confirmer : " r || r=""
   [[ "$r" == restaurer ]] || erreur "Restauration annulée : rien n’a changé."
@@ -5211,11 +5239,14 @@ restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente
   ! qm status "$id" >/dev/null 2>&1 || qm stop "$id" >/dev/null 2>&1 || true
   # N753 : forge réinstallée depuis cette sauvegarde : Proxmox VE 9.3 y voit une autre VM et refuse, malgré --force. La personne vient de confirmer.
   local force=(--force 1); [[ "$(qmrestore help 2>&1)" != *allow-identity-mismatch* ]] || force+=(--allow-identity-mismatch 1)
-  r=$(qmrestore "$vol" "$id" "${force[@]}" --storage "$HIBOU_STOCKAGE" 2>&1) \
-    || erreur "La restauration a échoué : $(grep -v '^progress' <<< "$r" | tail -n 3 | tr '\n' ' ')" "Sur cet hôte : qmrestore $vol $id ${force[*]} --storage $HIBOU_STOCKAGE"
+  r=$(qmrestore "$vol" "$id" "${force[@]}" --storage "$cible" 2>&1) \
+    || erreur "La restauration a échoué : $(grep -v '^progress' <<< "$r" | tail -n 3 | tr '\n' ' ')" "Sur cet hôte : qmrestore $vol $id ${force[*]} --storage $cible"
   qm start "$id" >/dev/null
   attendre_ssh "$HIBOU_IP_FORGE"
-  fait "Forge restaurée dans son état du $quand."
+  # N892 : la sauvegarde porte le code de sa version ; une clé SSH refusée par Forgejo est réparée tout de suite.
+  sleep 30; ssh_vm "$HIBOU_IP_FORGE" 'if sudo docker logs --tail 40 hibou-forge-forgejo-1 2>&1 | grep -q "unexpected ssh public key"; then sudo rm -f /srv/forgejo/data/git/.ssh/authorized_keys; sudo docker restart hibou-forge-forgejo-1 >/dev/null; echo refaites; fi' 2>/dev/null \
+    | grep -q refaites && note "Clés SSH de Forgejo refaites : le fichier de la sauvegarde ne correspondait plus à sa base."
+  fait "Forge restaurée dans son état du $quand, sur le stockage $cible."
   etape "Réalignement de forge sur ce bundle"
   # Sauvegarde d’avant le dernier renouvellement des secrets : elle ramène les anciens jetons, qui sont révoqués de nouveau.
   local neufs; neufs=$(cat /var/lib/hibou/secrets-renouveles 2>/dev/null || echo 0)
@@ -14347,10 +14378,21 @@ PY
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
     # N757 : une liste de cartes vide donne [] et non [""] (le runtime NVIDIA refuse une carte vide).
     [[ "$(liste_json)" == "[]" && "$(liste_json 0 2)" == '["0","2"]' ]] || erreur "Cartes : liste vide mal écrite dans le compose (N757)."
+    # N895 : le chat n’accepte que sa propre origine (N671) ; le client WebSocket de l’essai doit l’annoncer.
+    grep -q 'websocket_extra_options={"origin": CHAT}' "$(dirname "$0")/amorces/essai/hibou_essai.py" || erreur "Essai : connexion temps réel au chat sans son origine (N895)."
+    # N894 : « hibou restaurer » remet forge sur le stockage où vivait son disque, pas d’office sur le stockage par défaut.
+    declare -f restaurer | grep -q 'qmrestore "$vol" "$id" "${force\[@\]}" --storage "$cible"' || erreur "Restauration de forge sur le stockage par défaut au lieu du sien (N894)."
+    # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.
+    declare -f diagnostic | grep -q 'HIBOU_ADMIN_NOM:-' || erreur "Diagnostic arrêté sur le nom du compte administrateur (N893)."
+    # N892 : clé SSH refusée par Forgejo réparée à la mise à jour, au démarrage, à l’essai de restauration et à la restauration.
+    (( $(grep -c 'unexpected ssh public key' "$0") >= 5 )) && declare -f demarrer | grep -q 'forgejo_cles_refusees' \
+      || erreur "Forge restaurée : Forgejo arrêté sur une clé SSH inattendue (N892)."
+    # N891 : après une révocation, « activer » signale l’arrêt d’urgence encore posé.
+    declare -f nuit | grep -q 'test -e /srv/hibou/nuit/ARRET' || erreur "Hibou · Infra : arrêt d’urgence non signalé après une réactivation (N891)."
     # N890 : la relance du chat demandée par « couper » est faite avant l’effacement, pas pendant.
     declare -f effacer_forge | grep -q 'rm -f /srv/hibou/etat/chat-a-relancer' || erreur "Effacer une personne : relance du chat pendant l’effacement (N890)."
     # N872 : authorized_keys effacé seulement si Forgejo va redémarrer, refait sinon avec le binaire gitea ; l’essai l’ouvre par SSH.
-    declare -f demarrer | grep -q '! forgejo_garde; then' && declare -f demarrer | grep -q 'docker exec -u git hibou-forge-forgejo-1 gitea --config' \
+    declare -f demarrer | grep -q '! forgejo_garde || forgejo_cles_refusees' && declare -f demarrer | grep -q 'docker exec -u git hibou-forge-forgejo-1 gitea --config' \
       && declare -f essai_forge | grep -q 'successfully authenticated' || erreur "Forge : git par SSH coupé après une mise à jour (N872)."
     # N754 : chaque volume nommé d’un compose est déclaré dans son « volumes: { … } » (sinon le compose est refusé au démarrage).
     local vol; vol=$(awk '/^    (image|build): / {dans = 1} dans && /^ +volumes: \[/ {l = $0; while (match(l, /"[a-z][a-z0-9-]*:\/[a-z]/)) {n = substr(l, RSTART + 1); sub(/:.*/, "", n); u[n] = 1; l = substr(l, RSTART + RLENGTH)}}
@@ -15881,7 +15923,7 @@ diagnostic() {  # [--panne] bundle
       else diag ok "Autorité Hibou valable jusqu’au $(date -d "$fin" +%F)"; fi
       # N650 : un autre propriétaire ou administrateur de Forgejo pourrait changer le mot de passe du compte administrateur de Hibou.
       local autres; if autres=$(ssh_vm "$ip" "sudo timeout 60 python3 -I /usr/local/lib/hibou/admin/page.py tout-puissants" 2>/dev/null); then
-        if [[ -z "$autres" ]]; then diag ok "Un seul compte sans restriction" "$HIBOU_ADMIN_NOM"
+        if [[ -z "$autres" ]]; then diag ok "Un seul compte sans restriction" "${HIBOU_ADMIN_NOM:-compte administrateur de Hibou}"
         else diag attention "Autres comptes sans restriction : ${autres//$'\n'/, }" "dans Forgejo, retire-les de l’équipe Owners et de l’administration du site ; rôle limité : hibou comptes administrateur"; fi
       fi
       # Copie nocturne de Forgejo dans la VM (récupérer un dépôt seul) : la plus récente, moins de 26 h.
@@ -17012,7 +17054,10 @@ nuit() {
       pveum acl modify / --users hibou-nuit@pve --roles PVEAuditor >/dev/null
       HIBOU_NUIT_PVE_JETON=$(jeton_pve lecture PVEAuditor)
       HIBOU_NUIT_PVE="$(ip -4 route get "$HIBOU_IP_FORGE" | sed -n 's/.* src \([0-9.]*\).*/\1/p'):8006"
-      fait "Jeton Proxmox en lecture seule créé (hibou-nuit@pve, rôle PVEAuditor) ; forge lira le cluster par $HIBOU_NUIT_PVE." ;;
+      fait "Jeton Proxmox en lecture seule créé (hibou-nuit@pve, rôle PVEAuditor) ; forge lira le cluster par $HIBOU_NUIT_PVE."
+      # N891 : après « revoquer » (ou « arreter »), l’arrêt d’urgence reste posé : activer ne le lève pas, il faut le dire.
+      ! ssh_vm "$HIBOU_IP_FORGE" 'test -e /srv/hibou/nuit/ARRET' 2>/dev/null \
+        || note "Hibou · Infra reste à l’arrêt d’urgence. Pose d’abord les nouvelles clés publiques sur les équipements, puis : hibou nuit reprendre" ;;
     plage)
       [[ "${1:-}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || erreur "Plage attendue : HH:MM-HH:MM." "Exemple : hibou nuit plage 01:00-05:00"
       HIBOU_NUIT_PLAGE=$1 ;;
@@ -17097,7 +17142,9 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
       done
       (( n )) || erreur "Équipement inconnu : $nom." "hibou nuit liste"
       HIBOU_NUIT_EQUIPEMENTS=$(IFS=';'; echo "${l[*]}")
-      (( n == 2 )) || fait "Compte d’écriture de $nom : ${cpt:-aucun}. Clé publique à déposer sur l’équipement : /srv/hibou/nuit/cle_ssh_ecriture.pub sur forge." ;;
+      (( n == 2 )) || fait "Compte d’écriture de $nom : ${cpt:-aucun}. Clé publique à déposer sur l’équipement : /srv/hibou/nuit/cle_ssh_ecriture.pub sur forge."
+      # N891 : la clé d’écriture n’existe qu’avec la préparation des changements (coupée par « revoquer »).
+      [[ "${HIBOU_NUIT_PREPARER:-non}" == oui || -z "$cpt" ]] || note "La clé d’écriture ne sera créée qu’avec la préparation des changements : hibou nuit preparer oui" ;;
     desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
@@ -17113,7 +17160,7 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       pveum acl delete / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null 2>&1 || true
       fait "Accès de Hibou · Infra révoqués : arrêt d’urgence, jetons Proxmox supprimés, clés SSH, communautés SNMP et accès d’API effacés de Hibou."
-      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture), et révoque ses jetons d’API. Après une réactivation, ajoute de nouveau les équipements SNMP et API." ;;
+      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture), et révoque ses jetons d’API. Pour réactiver : hibou nuit activer, nouvelles clés publiques sur les équipements, hibou nuit preparer oui et hibou nuit ecriture <nom> <compte> pour chaque compte d’écriture, équipements SNMP et API ajoutés de nouveau, puis hibou nuit reprendre." ;;
     *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | docs <dépôts>|aucun | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver | revoquer]" ;;
   esac
   ecrire_config "$b"

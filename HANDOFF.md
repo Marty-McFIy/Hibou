@@ -2,12 +2,14 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## Fiabilité et exploitation : état au 26/12/2026 (PR 117, base `main`)
+## Hibou 0.27.0 « fiabilité » : état au 27/12/2026 (PR 117, base `main`)
 
-Prochaine version après la 0.26.0, sans numéro pour l’instant. Réunit, chacune par une fusion : sauvegardes et dépannage (N700 à N705), bonnes pratiques
-(PR 115, N670 à N683), avis et idées (PR 116, N730 à N732), alerte, effacement et retraits (PR 107, N590 à N596), rôle administrateur (PR 105, N650 à
-N652), reste de la 0.34.0 (PR 104, N530 à N540), modèles candidats (PR 103, N370 à N373), l’assemblage (N750 à N752), la 0.26.0 publiée, le manuel
-réécrit (N741), puis N197 et N753. Numéros libres à partir de N754. **Presque rien n’est encore essayé sur un vrai Proxmox ni sur une carte.**
+Version 0.27.0. Réunit, chacune par une fusion : sauvegardes et dépannage (N700 à N705), bonnes pratiques (PR 115, N670 à N683), avis et idées
+(PR 116, N730 à N732), alerte, effacement et retraits (PR 107, N590 à N596), rôle administrateur (PR 105, N650 à N652), reste de la 0.34.0 (PR 104,
+N530 à N540), modèles candidats (PR 103, N370 à N373), l’assemblage (N750 à N752), la 0.26.0 publiée, le manuel réécrit (N741), N197 et N753, puis les
+corrections de la relecture et du banc (N754 à N761, N778, N860 à N895). Numéros libres à partir de N896 (N860 à N889 : relecture).
+Essayé au banc sur Proxmox avec cartes : mises à jour des trois rôles, restauration et essais de restauration, retraits, partage réseau, Hibou · Infra,
+puis `hibou essai` complet sur le bundle final (voir « Corrections de la relecture, essayées au banc le 26/12 »).
 
 Ébauche des notes de version : `docs/notes-de-version/v0.27.0.md`.
 
@@ -108,6 +110,12 @@ Prévoir trois comptes d’essai : A (équipe doc), B (équipe dev), C (à retir
 - N878 : faux commutateur coupé juste après l’écriture : proposition « à vérifier », sans erreur ; passe de nuit suivante publiée, l’échec compté.
 - N882, N891 : révocation, puis réactivation complète (préparation, compte d’écriture, clés neuves, reprise) ; passe d’essai publiée.
 - Partage réseau mis en service : copie hors ligne refaite au passage suivant de la minuterie.
+- N892 : essai de restauration réussi (contenu comparé), Ctrl+C sans rien laisser, relance par le service, stockage plein simulé : autre stockage.
+- `hibou sauvegarder` puis `hibou restaurer forge` de cette sauvegarde : dépôt créé après la sauvegarde disparu, clé SSH acceptée, diagnostic propre.
+- N893 : `hibou diagnostic` jusqu’au bout (aucun échec). N894 : stockage d’origine retrouvé par la restauration (calcul relu sur la forge remise sur SSD).
+- N895 : connexion WebSocket de l’essai refusée sans l’origine du chat, acceptée avec.
+- Retrait d’une personne de l’équipe administration par l’annuaire : sortie de l’équipe, accès coupés, chat refusé.
+- Base « Hibou · Sécurité » : aucun doublon ; chargement au repos, environ 2,5 minutes par document, plusieurs nuits pour les 479.
 
 ### Si une étape échoue : retour d’un seul point
 
@@ -277,7 +285,7 @@ L’état des versions précédentes est au [CHANGELOG](CHANGELOG.md), dans les 
   numéro de VM, de VLAN ou de stockage. Secrets : `***`.
 - **Numéros du journal** par branche : 0.25.0 et 0.26.0 N158 à N199, 0.27.0 N200 à N229, 0.28.0 N230 à N259, 0.29.0 et 0.30.0
   N260 à N299, charte 3 N300 à N349, relecture générale N400 à N449, fiabilité et exploitation N370 à N373, N530 à N540, N590 à N596, N650 à N652,
-  N670 à N683, N700 à N705, N730 à N732, N750 à N753 ; libres à partir de N754.
+  N670 à N683, N700 à N705, N730 à N732, N750 à N753, N754 à N761, N778, N860 à N895 ; libres à partir de N896.
 
 ## Tester depuis le dépôt seul
 

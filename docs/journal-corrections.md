@@ -4172,7 +4172,7 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
   page et propriétés compris, sans toucher à la mise en page. La table reste dans la conversation, sans les mots de passe, et sert au retour :
   « Remets les vrais noms : … ». Les noms des comptes du chat sont cherchés aussi.
 - Limite : images non traitées, PDF rendu en texte. La réponse demande toujours de relire et liste les mots laissés.
-- Test : autotest (règles, noms, mise en page, retour) ; vraie page.
+- Test : autotest (règles, noms, mise en page, retour) ; vraie page ; avec le vrai Qwen3.5 4B, douze noms bien classés sur douze. Un mot que le modèle ne classe pas est masqué.
 
 ### N774 — Remplir un modèle Word ou Excel
 
@@ -4196,13 +4196,16 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Diff : `/quiz` ou « fais un quiz » ; le modèle écrit un bloc court (`+` bonne réponse, `-` mauvaise, `>` explication), que le panneau Créations transforme en
   questions à cocher, mélangées, corrigées et expliquées. Dans la réponse, le bloc est flouté, sauf au survol ou au clavier. Aucun score n’est gardé.
 - Charte : la case à cocher sert aussi de bouton de choix unique (rond), sans le trait « partiel » que les navigateurs donnent à un groupe vide.
+- Petit modèle : avec le vrai Qwen3.5 4B, toutes les réponses étaient marquées justes et l’exemple de la consigne était recopié. L’exemple parle maintenant d’un
+  autre sujet, la bonne réponse est demandée en premier, et le panneau ne garde que la première quand tout est marqué juste.
 - Test : `essai-creations.js` ; vraie page, en Brume et en Nuit, réponses justes et fausses.
 
 ### N777 — Présentation et fiche de révision tirées de documents
 
 - Diff : « fais une présentation », `/presentation` : diapositives écrites dans la réponse, puis PowerPoint au modèle de l’installation joint tout seul. Une ligne
   « > » devient une note du présentateur, dans tous les exports PowerPoint. « Fais une fiche de révision », `/fiche-revision` : une page, plan fixe.
-- Test : autotest (formulations) ; vraie page, fichier relu : titres, puces, tableau et notes à leur place.
+- Test : autotest (formulations) ; vraie page, fichier relu : titres, puces, tableau et notes à leur place. Vrai Qwen3.5 4B : plan et consignes justes, notes trop
+  pauvres (« Information issue de… ») ; la consigne demande maintenant ce que l’orateur dit.
 
 ### N778 — Avec un fichier joint, Hibou ne reconnaissait plus la demande
 
@@ -4215,5 +4218,6 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 
 - Diff : « fais un résumé audio », `/resume-audio` : le modèle écrit deux minutes de texte à dire, la voix SIWIS le lit sur le processeur de forge, le lecteur
   s’ouvre dans la réponse et le fichier y est joint. Bundle : voix de 63 Mo (SIWIS, Université d’Édimbourg, CC-BY 4.0) et moteur Piper (GPL-3, module à part).
-- Test : autotest (texte nettoyé avant lecture) ; 50 s de son faites en 7 s sur quatre cœurs, moteur chargé compris.
+- Test : vrai Qwen3.5 4B, texte juste et complet, nombres écrits en lettres ; l’exemple de la consigne, recopié, en a été retiré.
+  Autotest (texte nettoyé avant lecture) ; 50 s de son faites en 7 s sur quatre cœurs, moteur chargé compris.
 - Limite : WAV, 2,6 Mo par minute. Une voix de synthèse prononce mal certains sigles.

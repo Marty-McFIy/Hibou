@@ -164,11 +164,12 @@ def demande_quiz(texte: str) -> bool:
 
 
 CONSIGNE_QUIZ = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le quiz dans cette réponse, à partir du document joint ou cité, sinon de la "
-    "conversation ; n'invente aucun fait. Huit questions si la personne n'en dit pas le nombre, sur ce qu'il faut savoir faire ou éviter, pas sur "
-    "des détails de forme. Donne un titre avec ##, puis un seul bloc de code « quiz », exactement sous cette forme, avec une ligne vide entre deux "
-    "questions :\n\n```quiz\nQue vérifies-tu avant de redémarrer le serveur ?\n+ La dernière sauvegarde\n- La couleur du câble\n- Rien\n> Étape 2 : sans "
-    "sauvegarde récente, pas de redémarrage.\n```\n\n« + » est la bonne réponse, « - » une mauvaise mais crédible, « > » l'explication courte avec l'étape ou "
-    "la partie du document. Trois ou quatre choix par question. Après le bloc, une seule phrase : le quiz s'ouvre à côté de la conversation.")
+    "conversation ; n'invente aucun fait. Huit questions si la personne n'en dit pas le nombre, sur ce qu'il faut savoir faire ou éviter. Donne un titre avec ##, "
+    "puis un seul bloc de code « quiz » avec une ligne vide entre deux questions. Forme exacte (exemple à ne pas reprendre) :\n\n```quiz\nOù rend-on un badge "
+    "visiteur ?\n+ À l'accueil\n- Au vestiaire\n- Dans la boîte aux lettres\n> Article 3 : le badge revient à l'accueil avant 19 h.\n\nQui prévenir si un badge est "
+    "perdu ?\n+ Le gardien\n- Le service achats\n- Personne\n> Article 5.\n```\n\nPour chaque question : d'abord « + » et la seule bonne réponse, telle que le "
+    "document la donne ; ensuite « - » et deux ou trois réponses fausses mais crédibles ; enfin « > » et l'explication courte, avec l'étape ou la partie du document. "
+    "Une seule ligne « + » par question. Après le bloc, une seule phrase : le quiz s'ouvre à côté de la conversation.")
 
 
 # Supports tirés de documents (N777) : présentation, jointe en PowerPoint une fois écrite, et fiche de révision.
@@ -181,11 +182,12 @@ def demande_support(texte: str) -> str:
 CONSIGNE_SUPPORT = {
     "presentation": "\n\n---\nConsigne de Hibou (jointe automatiquement) : écris la présentation dans cette réponse, sans appeler d'outil d'export ; le fichier "
         "PowerPoint est joint tout seul. Première ligne : « # » et le titre. Puis « ## » et un titre qui dit l'idée pour chaque diapositive, huit au plus sauf demande "
-        "contraire. Sous chaque titre : trois à cinq puces de douze mots au plus, ou un petit tableau ; puis une ligne « > » avec deux ou trois phrases à dire à "
-        "l'oral et le document d'où vient l'information. Dernière diapositive : ce qu'on attend de la salle. N'invente ni chiffre ni fait. Rien après.",
+        "contraire. Sous chaque titre : trois à cinq puces de douze mots au plus, ou un petit tableau ; puis une ligne « > » : deux ou trois phrases complètes que "
+        "l'orateur dit à la salle pour expliquer les puces (le pourquoi, le risque, un exemple du document), puis le nom du document entre parenthèses. Dernière "
+        "diapositive : ce qu'on attend de la salle. N'invente ni chiffre ni fait. Rien après.",
     "fiche": "\n\n---\nConsigne de Hibou (jointe automatiquement) : écris une fiche de révision qui tient sur une page, dans cette réponse. « # » et le titre, puis "
         "« ## L'essentiel » (trois phrases), « ## À savoir » (puces : le terme en gras, puis sa définition ou sa valeur exacte), « ## À faire, dans l'ordre » (étapes "
-        "numérotées, s'il y en a), « ## Pièges » (erreurs à éviter dites dans les documents), « ## Pour vérifier » (trois questions, réponse à la suite). Retire une "
+        "numérotées, s'il y en a), « ## Pièges » (erreurs à éviter dites dans les documents), « ## Pour vérifier » (trois questions, chacune suivie de « → » et de sa réponse). Retire une "
         "section vide. N'invente ni chiffre ni fait : ce qui n'est pas dans les documents n'y est pas."}
 
 

@@ -636,7 +636,7 @@ class Filter:
             if action == "audio":
                 ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le texte d'un résumé qui sera lu à voix haute, deux minutes au plus (300 mots). Phrases "
                          "courtes, ton de quelqu'un qui explique à un collègue, du plus important au détail. Écris les sigles et les nombres comme on les dit. Ni titre, ni liste, "
-                         "ni tableau, ni commande, ni renvoi de source : dis « d'après la procédure de sauvegarde ». N'invente rien. Aucun outil d'export : le son est fait tout seul.")
+                         "ni tableau, ni commande à taper : dis ce qu'elle fait. Première phrase : le sujet, avec le vrai titre du document, sans annoncer un résumé. N'invente rien. Aucun outil d'export : le son est fait tout seul.")
             elif action == "remplir":
                 etat["nom"], etat["donnees"], _ = await self.fichier(body, user, (".docx", ".docm", ".dotx", ".xlsx", ".xlsm"))
                 if not etat["donnees"]:

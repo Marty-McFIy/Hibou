@@ -19,6 +19,8 @@ function lireQuiz(texte) {   // « + » bonne réponse, « - » mauvaise, « > �
     else if (q && signe === '>') q.explication += (q.explication && ' ') + propre;
     else if (q) q.choix.push({texte: propre, juste: signe === '+'});
   }
+  // Un petit modèle met parfois « + » partout : la bonne réponse est demandée en premier, c’est donc la première.
+  for (const q of suite) if (q.choix.length > 1 && q.choix.every(c => c.juste)) q.choix.forEach((c, i) => { c.juste = !i; });
   return suite.filter(q => q.choix.some(c => c.juste) && q.choix.some(c => !c.juste));   // une question sans piège ou sans réponse ne se corrige pas
 }
 function extraire(contenu) {   // réponse en Markdown → [{type, titre, source | lignes}], dans l’ordre

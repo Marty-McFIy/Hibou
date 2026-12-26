@@ -4143,10 +4143,42 @@ sauvegarde_forge() {  # hôte de forge : tâche vzdump nocturne et métrique de 
 # ─── Hibou · Infra, palier 1 (0.21.0, #68) : lecture seule et rapport du matin ─────────────
 # Réglé sur l’hôte par « hibou nuit » (équipements dans config.env, secrets dans secrets.chiffre). Sur forge : config.json
 # (600), clé SSH propre à Hibou · Infra (sa clé publique est à poser sur un compte en lecture seule de chaque équipement),
-# dépôt hibou/hibou-nuit (lectures et rapports), minuterie au début de la plage horaire. Écriture sur le SI : actions typées
+# dépôt hibou-administration/hibou-nuit (lectures et rapports), minuterie au début de la plage horaire. Écriture sur le SI : actions typées
 # seulement, permises ou validées une par une (paliers 2 à 4).
 nuit_docs() {  # N537 : dépôts dont la documentation guide la préparation des changements
   local d="${HIBOU_NUIT_DOCS:-hibou/hibou-docs,hibou/materiel}"; [[ "$d" == aucun ]] || printf '%s' "$d"
+}
+# Dépôt de Hibou · Infra : dans une organisation à part, réservée aux administrateurs (N843). Les équipes de « hibou » lisent tous
+# les dépôts de « hibou » : un dépôt ne peut pas s’en retirer.
+ORG_INFRA=hibou-administration
+DEPOT_INFRA=$ORG_INFRA/hibou-nuit
+equipe_infra() { api GET "/orgs/$ORG_INFRA/teams/search?q=administration" 2>/dev/null | jq -r '.data[] | select(.name == "administration") | .id'; }
+infra_depot() {  # organisation, équipe et dépôt ; un dépôt d’une version précédente est déplacé avec son historique et ses tickets
+  api GET "/orgs/$ORG_INFRA" >/dev/null 2>&1 \
+    || api POST /orgs "$(jq -nc --arg n "$ORG_INFRA" '{username:$n,full_name:"Hibou · Administration",description:"Réservée aux administrateurs : dépôt de Hibou · Infra",visibility:"private"}')" >/dev/null || return 1
+  [[ -n "$(equipe_infra)" ]] \
+    || api POST "/orgs/$ORG_INFRA/teams" '{"name":"administration","description":"Administrateurs de Hibou, tenue à jour d’après l’équipe du même nom de l’organisation hibou","permission":"write","units":["repo.code","repo.issues","repo.pulls"],"includes_all_repositories":true}' >/dev/null || return 1
+  administrateurs_infra
+  # Le nouveau nom d’abord : après le déplacement, l’ancien y renvoie.
+  api GET "/repos/$DEPOT_INFRA" >/dev/null 2>&1 && return 0
+  if api GET /repos/hibou/hibou-nuit >/dev/null 2>&1; then
+    api POST /repos/hibou/hibou-nuit/transfer "$(jq -nc --arg o "$ORG_INFRA" '{new_owner:$o}')" >/dev/null && api GET "/repos/$DEPOT_INFRA" >/dev/null || return 1
+    # Ce que le chat sait déjà du réseau et du parc change de lecteurs tout de suite, sans attendre la nuit.
+    local f; for f in /srv/hibou/parc/parc.json /srv/hibou/parc/reseau.json; do
+      [[ ! -s "$f" ]] || { jq '.equipes = ["administration", "owners"]' "$f" > "$f.tmp" && chmod --reference="$f" "$f.tmp" && mv "$f.tmp" "$f"; } || rm -f "$f" "$f.tmp"
+    done
+    fait "Dépôt hibou-nuit déplacé dans $ORG_INFRA, réservée aux administrateurs."
+  else
+    api POST "/orgs/$ORG_INFRA/repos" '{"name":"hibou-nuit","private":true,"auto_init":true,"default_branch":"main","description":"Hibou · Infra : lectures de la nuit (historique des configurations), changements préparés et rapports du matin."}' >/dev/null
+  fi
+}
+administrateurs_infra() {  # mêmes personnes que l’équipe « administration » de hibou
+  local n u voulus dans; n=$(equipe_infra); [[ -n "$n" ]] || return 0
+  # Liste illisible : rien ne change.
+  voulus=$(set -o pipefail; api GET "/teams/$(equipe_id administration)/members?limit=500" 2>/dev/null | jq -r '.[].login' | sort) || return 0
+  dans=$(set -o pipefail; api GET "/teams/$n/members?limit=500" | jq -r '.[].login' | sort) || return 0
+  for u in $(comm -23 <(echo "$voulus") <(echo "$dans")); do api PUT "/teams/$n/members/$u" >/dev/null || note "$u : accès à hibou-nuit non donné."; done
+  for u in $(comm -13 <(echo "$voulus") <(echo "$dans")); do api DELETE "/teams/$n/members/$u" >/dev/null || note "$u : accès à hibou-nuit non retiré."; done
 }
 nuit_installer() {  # bundle
   local b=$1 d=/srv/hibou/nuit j
@@ -4154,6 +4186,8 @@ nuit_installer() {  # bundle
   [[ -v HIBOU_NUIT_SECRETS ]] || HIBOU_NUIT_SECRETS=()
   if [[ "${HIBOU_NUIT_ACTIF:-non}" != oui ]]; then
     systemctl disable --now hibou-nuit.timer hibou-nuit-appareils.timer >/dev/null 2>&1 || true
+    # Coupé, mais déjà servi : ce qu’il a relevé change de lecteurs aussi (N843).
+    ! api GET /repos/hibou/hibou-nuit >/dev/null 2>&1 || infra_depot || note "Hibou · Infra : hibou-nuit non déplacé dans $ORG_INFRA, les équipes doc et dev le lisent encore. Relance la mise à jour."
     return 0
   fi
   install -d -m 700 "$d"
@@ -4161,9 +4195,8 @@ nuit_installer() {  # bundle
   # Sous-shell : apt_hibou s’arrête net en cas de refus ; ici, seules les lectures SNMP en pâtiraient.
   command -v snmpwalk >/dev/null || ( source_locale "$b/apt/ubuntu"; apt_hibou $PAQUETS_NUIT ) >/dev/null 2>&1 \
     || note "Hibou · Infra : outil SNMP absent du bundle (lectures SNMP impossibles ; « telecharger », partie apt, l’ajoute)."
-  api GET /repos/hibou/hibou-nuit >/dev/null 2>&1 || api POST /orgs/hibou/repos '{"name":"hibou-nuit","private":true,"auto_init":true,"default_branch":"main","description":"Hibou · Infra : lectures de la nuit (historique des configurations), changements préparés et rapports du matin."}' >/dev/null \
-    || { note "Hibou · Infra : dépôt hibou/hibou-nuit non créé, non installé."; return 0; }
-  api PUT /repos/hibou/hibou-nuit/collaborators/hibou-redac '{"permission":"write"}' >/dev/null 2>&1 || true
+  infra_depot || { note "Hibou · Infra : dépôt $DEPOT_INFRA non créé, non installé."; return 0; }
+  api PUT "/repos/$DEPOT_INFRA/collaborators/hibou-redac" '{"permission":"write"}' >/dev/null 2>&1 || true
   j=$(sed -n 's/^JETON=//p' "$d/forge.env" 2>/dev/null || true)   # premier passage : pas encore de fichier
   if [[ -z "$j" || -n "${HIBOU_RENOUVELER:-}" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/user; then
     j=$(jeton_neuf hibou-redac nuit '["write:repository","write:issue","read:user"]') || { note "Hibou · Infra : jeton Forgejo refusé, non installé."; return 0; }
@@ -4176,10 +4209,10 @@ nuit_installer() {  # bundle
   # Palier 3 (0.24.0, #70) : clé à part pour les comptes d’écriture des équipements, servie seulement après validation.
   [[ "${HIBOU_NUIT_PREPARER:-non}" != oui || -s "$d/cle_ssh_ecriture" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-nuit-ecriture@forge.$DOMAINE" -f "$d/cle_ssh_ecriture"
   # N130 : étiquette créée une seule fois (Forgejo accepte les doublons : une de plus à chaque mise à jour).
-  api GET "/repos/hibou/hibou-nuit/labels?limit=50" 2>/dev/null | jq -e 'any(.[]; .name == "à préparer")' >/dev/null || \
-  api POST /repos/hibou/hibou-nuit/labels '{"name":"à préparer","color":"'"$(jeton succes)"'","description":"Hibou · Infra prépare ce changement ; une personne le valide le matin"}' >/dev/null 2>&1 || true
+  api GET "/repos/$DEPOT_INFRA/labels?limit=50" 2>/dev/null | jq -e 'any(.[]; .name == "à préparer")' >/dev/null || \
+  api POST "/repos/$DEPOT_INFRA/labels" '{"name":"à préparer","color":"'"$(jeton succes)"'","description":"Hibou · Infra prépare ce changement ; une personne le valide le matin"}' >/dev/null 2>&1 || true
   # 0.25.0 (#71) : règles d'autonomie (palier 4), relues comme le catalogue. Fichier de départ : tout attend la validation.
-  api GET /repos/hibou/hibou-nuit/contents/autonomie.json >/dev/null 2>&1 || api POST /repos/hibou/hibou-nuit/contents/autonomie.json \
+  api GET "/repos/$DEPOT_INFRA/contents/autonomie.json" >/dev/null 2>&1 || api POST "/repos/$DEPOT_INFRA/contents/autonomie.json" \
     "$(jq -nc --arg c "$(base64 -w0 <<'J'
 {
  "_lisezmoi": "Palier 4 : ce que Hibou · Infra applique seul, sans attendre la validation du matin. Une règle par action typée et/ou par équipement ('*' pour tous) ; mode 'seul' ou 'attendre'. La règle la plus précise gagne ; à égalité, 'attendre'. Une action à risque élevé n'est appliquée seule que par une règle qui la nomme. Change ce fichier par pull request : il est relu comme le catalogue.",
@@ -4190,8 +4223,8 @@ nuit_installer() {  # bundle
 J
 )" '{content:$c,message:"Règles d’autonomie (palier 4) : tout attend la validation"}')" >/dev/null 2>&1 || true
   # N866 : main relue, comme hibou-infra. hibou-redac y écrit les lectures de la nuit et les règles réglées dans la page d’administration.
-  api GET /repos/hibou/hibou-nuit/branch_protections/main >/dev/null 2>&1 \
-    || api POST /repos/hibou/hibou-nuit/branch_protections '{"rule_name":"main","enable_push":true,"enable_push_whitelist":true,"push_whitelist_usernames":["hibou-redac"],"required_approvals":1,"block_on_rejected_reviews":true,"dismiss_stale_approvals":true}' >/dev/null \
+  api GET "/repos/$DEPOT_INFRA/branch_protections/main" >/dev/null 2>&1 \
+    || api POST "/repos/$DEPOT_INFRA/branch_protections" '{"rule_name":"main","enable_push":true,"enable_push_whitelist":true,"push_whitelist_usernames":["hibou-redac"],"required_approvals":1,"block_on_rejected_reviews":true,"dismiss_stale_approvals":true}' >/dev/null \
     || note "Hibou · Infra : main de hibou-nuit non protégée. Relance la mise à jour, ou protège-la dans ses réglages (Branches)."
   local eq=() e s nom type adr cpt port cmds sec ecr sece
   IFS=';' read -ra eq <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
@@ -4206,7 +4239,7 @@ J
              compte_ecriture: (if $w == "" then null else $w end), secret_ecriture: (if $se == "" then null else $se end),
              commandes: ($k | if . == "" then null else split(",") end)}]' <<< "$json")
   done
-  ( umask 077; jq -n --argjson eq "$json" --arg plage "${HIBOU_NUIT_PLAGE:-01:00-05:00}" --arg j "$j" \
+  ( umask 077; jq -n --argjson eq "$json" --arg plage "${HIBOU_NUIT_PLAGE:-01:00-05:00}" --arg j "$j" --arg depot "$DEPOT_INFRA" \
       --arg pve "${HIBOU_NUIT_PVE:-}" --arg pj "${HIBOU_NUIT_PVE_JETON:-}" --arg ps "${HIBOU_NUIT_PVE_SAUVEGARDE:-}" --arg llm "http://$HIBOU_IP_DEV:8080/v1" --arg cle "$HIBOU_CLE_WEBUI" \
       --arg ad "${HIBOU_AD_SERVEUR:-}" --arg adip "${HIBOU_AD_IP:-}" --arg adport "${HIBOU_AD_PORT:-636}" \
       --argjson actions "$(jq -cn --arg a "${HIBOU_NUIT_ACTIONS:-}" '$a | split(",") | map(select(. != ""))')" \
@@ -4214,7 +4247,7 @@ J
       --argjson docs "$(jq -cn --arg d "$(nuit_docs)" '$d | split(",") | map(select(. != ""))')" \
       --argjson bal "$(jq -cn --arg a "${HIBOU_NUIT_BALAYAGE:-}" '$a | split(",") | map(select(. != ""))')" \
       --argjson surv "$([[ "${HIBOU_NUIT_SURVEILLER:-non}" == oui ]] && echo true || echo false)" \
-      '{plage: $plage, equipements: $eq, actions: $actions, docs: $docs, balayage: $bal, surveiller: $surv, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit", couleur: $coul},
+      '{plage: $plage, equipements: $eq, actions: $actions, docs: $docs, balayage: $bal, surveiller: $surv, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: $depot, couleur: $coul},
         proxmox: (if $pve == "" then null else {url: "https://\($pve)", jeton: $pj, jeton_sauvegarde: $ps} end),
         llm: (if '"$(deploie dev && echo true || echo false)"' then {url: $llm, cle: $cle} else null end),
         annuaire: (if $ad == "" then null else {serveur: $ad, ip: $adip, port: $adport, ca: "/srv/hibou/annuaire/ca.pem"} end),
@@ -9642,10 +9675,13 @@ if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
       || { echo "Annuaire injoignable : équipe $eq inchangée."; continue; }
     id=$(api "/orgs/hibou/teams/search?q=$eq" | jq -r --arg n "$eq" '.data[] | select(.name == $n) | .id')
     [[ -n "$id" ]] || continue
+    # N843 : le dépôt de Hibou · Infra est dans une organisation à part, dont l’équipe suit celle-ci.
+    infra=""; [[ $eq != administration ]] || infra=$(api "/orgs/hibou-administration/teams/search?q=administration" 2>/dev/null | jq -r '.data[] | select(.name == "administration") | .id' || true)
     dans=$(api "/teams/$id/members?limit=500" | jq -r '.[].login | ascii_downcase' | sort -u)
     for u in $(comm -23 <(printf '%s\n' "$ad" | sed '/^$/d') <(printf '%s\n' "$dans" | sed '/^$/d')); do
       # Compte pas encore créé par Forgejo (synchronisation toutes les 5 minutes, ou première connexion) : au passage suivant.
-      modifier PUT "/teams/$id/members/$u" && echo "Annuaire : $u ajouté à l’équipe $eq." || true
+      modifier PUT "/teams/$id/members/$u" && echo "Annuaire : $u ajouté à l’équipe $eq." || continue
+      [[ -z "$infra" ]] || modifier PUT "/teams/$infra/members/$u" || echo "Annuaire : $u, accès à hibou-nuit non donné." >&2
     done
     # Groupe des administrateurs vide : le rôle est retiré à tous (le compte administrateur de Hibou garde ses droits, il n’est pas dans cette équipe).
     [[ -n "$ad" || $eq == administration ]] || { echo "Annuaire : groupe de l’équipe $eq vide, aucun retrait par sécurité."; continue; }
@@ -9662,6 +9698,7 @@ if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
     for u in $(comm -13 <(printf '%s\n' "$ad") <(printf '%s\n' "$dans" | sed '/^$/d')); do
       [[ "$u" =~ ^(essai-|hibou-) ]] && continue; grep -qixF "$u" <<< "$garde" && continue
       modifier DELETE "/teams/$id/members/$u" && echo "Annuaire : $u retiré de l’équipe $eq." || continue
+      [[ -z "$infra" ]] || modifier DELETE "/teams/$infra/members/$u" || echo "Annuaire : $u, accès à hibou-nuit non retiré." >&2
       [[ $eq != administration ]] || timeout 90 /usr/local/lib/hibou/hibou-acces deconnecter "$u" || true
     done
   done
@@ -10096,6 +10133,7 @@ administrateurs_forgejo() {
   for u in "${HIBOU_ADMINISTRATEURS[@]}"; do
     api PUT "/teams/$id/members/$u" >/dev/null 2>&1 && note "$u : administrateur" || note "$u : rôle administrateur non donné (compte absent de Forgejo)"
   done
+  administrateurs_infra
 }
 # Rôle retiré : sessions ouvertes fermées par hibou-acces, comme pour l’annuaire (hibou-comptes-forgejo).
 couper_acces() { timeout 90 /usr/local/lib/hibou/hibou-acces deconnecter "$1" || note "$1 : session de la supervision non fermée, elle garde ses droits jusqu’à la prochaine connexion."; }
@@ -14846,6 +14884,9 @@ SH
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/documentation.py" || erreur "Hibou · Infra (documentation) : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/vulnerabilites.py" || erreur "Vulnérabilités du matériel : versions mal comparées."
   HIBOU_AUTOTEST=1 PYTHONPATH="$ICI_HIBOU/amorces/materiel" python3 "$ICI_HIBOU/amorces/nuit/parc.py" || erreur "Parc matériel : série, modèle ou version mal lus."
+  # N843 : l’ancien nom du dépôt ne sert plus qu’à le déplacer.
+  ! grep -rqF 'hibou/hibou-nuit' --include='*.py' --include='*.html' "$ICI_HIBOU/amorces" && [[ "$(declare -f nuit_installer | grep -cF 'hibou/hibou-nuit')" == 1 ]] \
+    && grep -qF "/repos/$DEPOT_INFRA/contents/autonomie.json" "$ICI_HIBOU/amorces/admin/page.py" || erreur "Hibou · Infra : hibou-nuit cherché hors de l’organisation des administrateurs (N843)."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/carte.py" || erreur "Carte du réseau : voisins mal lus ou appareils mal placés."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/suivi.py" || erreur "Suivi du réseau : contrôle des configurations, switch de remplacement ou prévision faux."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/fiches.py" || erreur "Fiches des équipements : mal écrites."
@@ -18112,7 +18153,7 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
       [[ "${1:-}" =~ ^(oui|non)$ ]] || erreur "Précise oui ou non." "hibou nuit preparer oui"
       [[ "$1" == non || "${HIBOU_NUIT_ACTIF:-non}" == oui ]] || erreur "Active d’abord Hibou · Infra." "hibou nuit activer"
       HIBOU_NUIT_PREPARER=$1
-      fait "Préparation des changements : $1. Ticket étiqueté « à préparer » dans hibou/hibou-nuit ; validation dans la page d’administration, onglet Infra." ;;
+      fait "Préparation des changements : $1. Ticket étiqueté « à préparer » dans $DEPOT_INFRA ; validation dans la page d’administration, onglet Infra." ;;
     docs)
       # N537 : dépôts Forgejo (organisation/dépôt) dont les pages guident la préparation ; lus par hibou-redac.
       [[ "${1:-}" == aucun || "${1:-}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+/[A-Za-z0-9._-]+){0,19}$ ]] \

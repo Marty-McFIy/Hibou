@@ -2,7 +2,7 @@
 # Lit, pendant la plage horaire réglée, ce qui est déclaré dans config.json :
 #   - équipements génériques : SSH (commandes de lecture), SNMP (système, interfaces), API HTTP (GET) ;
 #   - découverte : cluster Proxmox (jeton en lecture seule, rôle PVEAuditor), alertes de Prometheus, annuaire (s'il est réglé).
-# Chaque lecture va dans le dépôt Forgejo hibou/hibou-nuit (un fichier par source : l'historique git donne les écarts de
+# Chaque lecture va dans le dépôt Forgejo hibou-administration/hibou-nuit (un fichier par source : l'historique git donne les écarts de
 # configuration d'une nuit à l'autre) et dans le journal d'audit. Le modèle de dev rédige le rapport du matin (anomalies,
 # écarts, actions proposées), publié en ticket dans hibou-nuit et annoncé par ntfy. Aucune commande d'écriture : rien n'est
 # changé sur le SI. Arrêt d'urgence : fichier ARRET (hibou-nuit arreter), relu avant chaque lecture.
@@ -272,7 +272,7 @@ def forge(c, m, chemin, **kw):
 
 
 def deposer(c, nom, texte):
-    """Écrit lectures/<nom>.txt dans hibou/hibou-nuit ; → diff avec la nuit précédente (texte), vide si rien n'a changé."""
+    """Écrit lectures/<nom>.txt dans hibou-administration/hibou-nuit ; → diff avec la nuit précédente (texte), vide si rien n'a changé."""
     chemin = f"lectures/{re.sub(r'[^A-Za-z0-9._-]', '_', nom)}.txt"
     depot = c["forge"]["depot"]
     ancien, sha = "", None

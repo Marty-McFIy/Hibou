@@ -80,9 +80,10 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 ### Hibou · Infra et ton réseau
 
-- **Carte du réseau** : chaque nuit, équipements, câbles et appareils branchés, avec un schéma. Dans `hibou-nuit`, et en pull request dans la documentation. Lecture seule, en SNMP ou en SSH (N850).
+- **Carte du réseau** : chaque nuit, équipements, câbles et appareils branchés, avec un schéma. Dans `hibou-nuit`. Lecture seule, en SNMP ou en SSH (N850).
 - **Appareils muets** : `hibou nuit balayage <plages>` cherche ce que personne n’a déclaré, sur les seules plages que tu autorises ; aucune au départ (N851).
-- **Dans le chat** : « Où est branché ce PC ? », « Qu’est-ce qui tombe si je coupe sw2 ? », « Quelles adresses sont libres ? », pour les seules équipes qui lisent `hibou-nuit` (N852, N854, N855).
+- **Dans le chat** : « Où est branché ce PC ? », « Qu’est-ce qui tombe si je coupe sw2 ? », « Quelles adresses sont libres ? », pour les seuls administrateurs (N852, N854, N855).
+- **`hibou-nuit` réservé aux administrateurs** : configurations, carte, rapports et réponses du chat. Le dépôt passe dans l’organisation `hibou-administration`, historique compris (N843).
 - **Appareil inconnu** : signalé le matin avec son port, ou dans l’heure avec `hibou nuit surveiller oui` (N853).
 - **Configurations contrôlées** : Telnet ouvert, SNMP « public », ports allumés et vides depuis 30 jours, chacun avec sa correction (N856).
 - **Switch de remplacement** : dernière configuration prête à poser, marche à suivre et câbles à rebrancher (N857).

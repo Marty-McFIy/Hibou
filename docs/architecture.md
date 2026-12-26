@@ -89,7 +89,7 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
 | Runner | Contrôle et publication de la documentation (image `docs-builder`) | — |
 | Relecteur | Avis consultatif sur chaque pull request, par le LLM de dev | webhook d’organisation |
 | Page d’accueil | Services, « Pour toi », espace Chat et Code (`/espace/`), page d’administration (`/admin/`, administrateurs) | `accueil.` |
-| Hibou · Infra | Lectures de la nuit, rapport du matin, changements typés (option, voir plus bas) | dépôt `hibou-nuit` |
+| Hibou · Infra | Lectures de la nuit, rapport du matin, changements typés (option, voir plus bas) | dépôt `hibou-nuit`, organisation `hibou-administration`, administrateurs seulement |
 | Supervision | Prometheus, Alertmanager, Grafana, ntfy | `supervision.`, `alertes.` |
 
 forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau isolé.
@@ -170,7 +170,7 @@ forge et à chaque mise à jour, et renouvelé s’il lui reste moins de 30 jour
   par le modèle tourne dans un bac à sable sans réseau ni identifiant.
 - **Carte du réseau** (`amorces/nuit/carte.py`) : elle réunit ce que les équipements déclarés savent de leurs voisins et, sur les
   plages permises, ce qui répond. Une seule source, `/srv/hibou/nuit/reseau.json` ; en découlent `RESEAU.md` et `ADRESSES.md`
-  (dépôt `hibou-nuit`), la page de `hibou-docs` en pull request, et le fichier que le chat lit. `suivi.py` en tire les contrôles,
+  (dépôt `hibou-nuit`) et le fichier que le chat lit. `suivi.py` en tire les contrôles,
   les dossiers de remplacement et les prévisions. Rien de tout cela n’écrit sur un équipement.
 
 ## Supervision, évaluation, sauvegardes

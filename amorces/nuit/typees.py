@@ -2,7 +2,7 @@
 # Une action typée est une déclaration, pas du code : paramètres (expressions régulières), lignes à envoyer, lignes de retour
 # arrière, lignes attendues après coup, risque. Le modèle ne fait que choisir une action et ses paramètres ; Hibou calcule la
 # différence (lecture de la configuration en cours), et rien n'est appliqué avant qu'une personne valide le matin.
-# Catalogue : les actions de base ci-dessous, plus celles relues et fusionnées dans hibou/hibou-nuit (dossier actions/,
+# Catalogue : les actions de base ci-dessous, plus celles relues et fusionnées dans hibou-administration/hibou-nuit (dossier actions/,
 # un fichier JSON par action, proposé par Hibou en pull request quand une action manque).
 # Famille (0.34.0, N538) : comment parler à une sorte d'équipement (SSH ou API). « ios » est intégrée ; les autres sont
 # déclarées dans familles/<nom>.json de hibou-nuit, écrites par Hibou d'après la documentation et relues une fois.

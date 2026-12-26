@@ -4636,8 +4636,7 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Diff : `amorces/nuit/carte.py`, appelé par `nuit.py` après les lectures. En SNMP : LLDP, CDP, ARP, table MAC (avec et sans VLAN, et par « communauté@vlan » chez Cisco). En SSH :
   syntaxes IOS, NX-OS, EOS, AOS-CX, Comware, VRP, et `ip neigh` sous Linux ; seulement des commandes de la liste fermée. Un câble vu des deux côtés n’est compté qu’une fois. Un
   appareil est placé sur le port qui voit le moins d’adresses, câbles entre switchs exclus. Les VM prennent leur nom dans Proxmox. Résultat : `RESEAU.md` dans `hibou-nuit` chaque
-  nuit, et une page de `hibou-docs` en pull request, réservée aux équipes qui lisent `hibou-nuit`. Une seule pull request ouverte ; équipement ou câble changé : proposée
-  tout de suite, le reste au plus une fois par semaine.
+  nuit, et une page de `hibou-docs` en pull request, réservée aux équipes qui lisent `hibou-nuit` (page retirée avant la sortie, N843).
 - Prudence : un nom annoncé par un appareil peut contenir n’importe quoi (balise, mention, consigne au modèle) ; il est réduit à lettres, chiffres et ponctuation simple dès la lecture.
   Un équipement muet une nuit garde ses câbles ; un câble entre deux équipements déclarés qui disparaît est une anomalie du rapport.
 - Test : deux commutateurs simulés sous Linux avec de vrais `lldpd` et `snmpd`, deux câbles entre eux, trois appareils : câbles et ports justes, deux nuits de suite sans faux
@@ -4728,3 +4727,14 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   annoncé par un seul des deux, il donnait une fausse anomalie quand celui-là se taisait. Au passage, l’annulation d’un « VLAN sur un lien » isolé relit la configuration, comme dans une suite : elle se
   disait faite dès que l’équipement répondait.
 - Test : 1 500 réseaux tirés au hasard, de 2 à 6 nuits chacun, avec switchs muets et réponses partielles : 764 en erreur avant, aucun après. Cas ajouté à l’autotest.
+
+### N843 — `hibou-nuit` réservé aux administrateurs
+
+- Choix du propriétaire (26/12) : avec la carte du réseau et la liste des réglages à corriger, ce dépôt ne concerne plus que les administrateurs.
+- Diff : organisation privée `hibou-administration`, dont l’équipe `administration` a les mêmes membres que celle de `hibou` (`hibou comptes administrateur`, annuaire). Il faut une
+  organisation à part : les équipes de `hibou` lisent tous ses dépôts. À la mise à jour, `infra_depot` déplace le dépôt avec son historique, ses tickets et ses protections, même si
+  Hibou · Infra est coupé ; l’ancienne adresse y renvoie. Le chat suit les mêmes personnes. La page proposée à `hibou-docs` est retirée : ce dépôt a d’autres lecteurs.
+- Conséquence : seuls les administrateurs ouvrent un ticket « à préparer ». Les pull requests de ce dépôt n’ont plus l’avis automatique du relecteur, propre à l’organisation `hibou`.
+- Test, vraie Forgejo 17.0.5 : dépôt posé par le code précédent, puis déplacé (commits, tickets, étiquette et protection gardés, second passage sans effet) ; compte doc ou dev : 404 à
+  l’ancienne comme à la nouvelle adresse, rien dans les recherches ; administrateur : lit, écrit un ticket, approuve et fusionne, ne pousse pas sur `main` ; rôle donné puis retiré par la
+  commande et par un annuaire simulé ; installation neuve.

@@ -1019,7 +1019,7 @@ Il peut donner à d’autres un rôle administrateur **avec des limites** :
 | page d’administration : personnes, mises à jour, secrets, composants, Hibou · Infra | donner ou retirer le rôle, afficher la clé d’une autre personne |
 | supervision : modifier les tableaux | administration de Grafana et de Forgejo |
 | alertes des serveurs | conversations du chat, export de sa base, fonctions Python |
-| lecture de tous les dépôts de l’organisation | Proxmox |
+| lecture de tous les dépôts de l’organisation ; `hibou-nuit`, sa carte et ses rapports, réservés à ce rôle | Proxmox |
 
 **Sur l’hôte de forge :**
 
@@ -1104,7 +1104,7 @@ joints sauf s’ils servent ailleurs. Une note donnée à une réponse reste, sa
 
 | Service | Droits |
 | --- | --- |
-| Forgejo | équipes `doc`, `dev`, `relecture`, `administration` ; `Owners` pour le seul compte administrateur de Hibou |
+| Forgejo | équipes `doc`, `dev`, `relecture`, `administration` ; `Owners` pour le seul compte administrateur de Hibou. Organisation `hibou-administration` (dépôt `hibou-nuit`) : administrateurs seulement |
 | Chat | modèles et bases communes pour tous ; conversations personnelles, visibles aussi du compte administrateur de Hibou |
 | Agent de code | équipe `dev` et compte administrateur de Hibou, chacun sur son instance |
 | Grafana | lecture pour tous, modification des tableaux pour `administration`, administration pour `Owners` |
@@ -1313,7 +1313,7 @@ Le relevé démarre à la mise à jour suivante. Si la carte a un certificat de 
 ```
 
 Hibou lit le cluster Proxmox, les alertes, l’annuaire et les équipements déclarés, en SSH, en SNMP v2c ou par API. Le rapport est un ticket du dépôt `hibou-nuit`, annoncé par une notification : anomalies, changements depuis
-la veille, puis actions proposées. Le dépôt garde l’historique des configurations.
+la veille, puis actions proposées. Le dépôt garde l’historique des configurations. Il est dans l’organisation `hibou-administration` : seuls les administrateurs le lisent (chapitre 11).
 
 Pour un équipement en SSH, crée un compte sans droit d’écriture et pose dessus la clé affichée par l’installation. Toute commande d’écriture est refusée avant l’envoi, et chaque lecture va au journal d’audit.
 
@@ -1323,7 +1323,7 @@ Pour un équipement en SSH, crée un compte sans droit d’écriture et pose des
 
 Le fichier `PARC.md` du dépôt `hibou-nuit` liste chaque équipement déclaré : constructeur, modèle, numéro de série, version. En SSH, ajoute `show version` à ses commandes.
 
-Dans le chat, cite un nom, un modèle ou un numéro de série : Hibou répond avec la ligne du parc, aux seules personnes qui lisent ce dépôt.
+Dans le chat, cite un nom, un modèle ou un numéro de série : Hibou répond avec la ligne du parc, aux seuls administrateurs.
 
 Chaque version est comparée à la base des vulnérabilités du NIST, apportée par le bundle. Le rapport annonce une seule fois une vulnérabilité grave, celles déjà exploitées d’abord.
 
@@ -1336,8 +1336,7 @@ La base a l’âge du bundle, indiqué en tête du fichier. Une mise à jour la 
 
 ## Voir ton réseau
 
-Dès qu’un équipement est déclaré, Hibou dessine chaque nuit la carte : équipements, câbles, appareils branchés sur chaque port. Elle est dans `RESEAU.md`, dépôt `hibou-nuit`. Une pull request la propose aussi à ta documentation, réservée
-aux équipes qui lisent ce dépôt.
+Dès qu’un équipement est déclaré, Hibou dessine chaque nuit la carte : équipements, câbles, appareils branchés sur chaque port. Elle est dans `RESEAU.md`, dépôt `hibou-nuit`.
 
 Déclare de préférence tes switchs en SNMP, avec une communauté en lecture seule : une seule lecture donne tout. En SSH, le compte doit pouvoir lancer `show lldp neighbors detail`, `show ip arp` et `show mac address-table`.
 
@@ -1363,7 +1362,7 @@ Ensuite, demande dans le chat :
 | « Qu’est-ce qui tombe si je coupe sw2 ? », ou un de ses ports | les appareils qui n’atteindraient plus le reste du réseau |
 | « Quelles adresses sont libres ? » | les adresses libres et en conflit de chaque plage. Vérifie aussi la plage de ton serveur DHCP |
 
-Seules les personnes qui lisent `hibou-nuit` ont ces réponses : au départ, les équipes doc et dev. Un appareil inconnu est signalé avec son port. Un téléphone qui change d’adresse à chaque connexion peut revenir comme inconnu.
+Seuls les administrateurs ont ces réponses. Un appareil inconnu est signalé avec son port. Un téléphone qui change d’adresse à chaque connexion peut revenir comme inconnu.
 
 ## Corriger et prévoir
 

@@ -1,5 +1,5 @@
 # Hibou · Infra, palier 3 (0.24.0, #70) : changements réseau préparés la nuit, validés le matin.
-# « Code Mode » : pour chaque ticket « à préparer » de hibou/hibou-nuit, le modèle de dev écrit un court script Python
+# « Code Mode » : pour chaque ticket « à préparer » de hibou-administration/hibou-nuit, le modèle de dev écrit un court script Python
 # contre une API typée (module si). Le script tourne dans un bac à sable : conteneur sans réseau, sans identifiants, en
 # lecture seule, mémoire et durée bornées. Ses appels passent par un courtier (ici, une socket Unix) qui détient les comptes
 # en lecture seule, refuse toute commande d'écriture et journalise tout. Seul le résultat revient au modèle.

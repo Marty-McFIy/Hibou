@@ -6,8 +6,8 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N779, N884 à N886),
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N823), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
-fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842.
-Numéros libres : N780 à N789, N792 à N799, N824 à N829, N843 à N849. À refusionner avec la 0.28.0 quand elle change.
+fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843.
+Numéros libres : N780 à N789, N792 à N799, N824 à N829, N844 à N849. À refusionner avec la 0.28.0 quand elle change.
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles
@@ -100,10 +100,10 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 - Même nuit, sur le projet web : une page à plus d’une seconde et un bloc copié deux fois. Attendu : un ticket et une pull request pour chacun, tests toujours verts, note du projet et page la plus
   lente dans le tableau « Agent de code » (N821, N822).
 - Hibou · Infra, avec ce que le banc a d’équipements (sinon une VM Linux avec `lldpd` et `snmpd`), et le vrai Proxmox. `hibou nuit ajouter` en SNMP puis en SSH, `hibou nuit balayage` sur la plage du banc,
-  `hibou nuit essai`. Attendu : `RESEAU.md` et `ADRESSES.md` justes, VM nommées sur leur nœud, constructeur des appareils physiques (`udev` d’Ubuntu 26.04), schéma lisible en Nuit et en Brume, pull request
-  dans `hibou-docs` ; une fois fusionnée, le site se construit et la page reste réservée. Seconde passe : aucun faux changement (N850, N851, N855).
-- Compte B : « Où est branché <nom d’une VM> ? », « Si je coupe <équipement> ? ». Attendu : la bonne réponse avec la date ; un compte dont l’équipe ne lit pas `hibou-nuit` : aucune donnée
-  du réseau. Avec les équipes d’origine, doc et dev le lisent toutes les deux (N852, N854).
+  `hibou nuit essai`. Attendu : `RESEAU.md` et `ADRESSES.md` justes, VM nommées sur leur nœud, constructeur des appareils physiques (`udev` d’Ubuntu 26.04), schéma lisible en Nuit et en Brume. Seconde passe : aucun faux changement (N850, N851, N855).
+- `hibou-nuit` après la mise à jour. Attendu : à l’adresse `hibou-administration/hibou-nuit`, historique et tickets compris ; comptes A et B : 404 à l’ancienne et à la nouvelle adresse ; un compte
+  passé par `hibou comptes administrateur <identifiant> oui` : le lit, et ne le lit plus après `non` (N843).
+- Compte administrateur : « Où est branché <nom d’une VM> ? », « Si je coupe <équipement> ? ». Attendu : la bonne réponse avec la date. Comptes A et B : aucune donnée du réseau (N852, N854, N843).
 - `hibou nuit surveiller oui`, branche une machine neuve, `systemctl start hibou-nuit-appareils` hors de la plage. Attendu : une notification avec son port, une seule. Puis `surveiller non` : minuterie arrêtée (N853).
 - `SUIVI.md` et `remplacement/` relus : défauts vrais, aucun secret recopié dans `SUIVI.md` (N856, N857). La prévision (N858) demande 14 nuits : à regarder plus tard.
 - Ticket « VLAN 30 sur sw1 et sw2, et sur leur lien », étiquette « à préparer », sur deux faux switchs en SSH. Attendu : le vrai modèle propose une suite, pas trois propositions ; « Appliquer » dans la page

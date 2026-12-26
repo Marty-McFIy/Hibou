@@ -497,7 +497,7 @@ def regles_autonomie():
     try:
         import base64, urllib.request
         jeton = re.search(r"^JETON=(.*)$", open("/srv/hibou/nuit/forge.env").read(), re.M).group(1)
-        r = urllib.request.Request("http://127.0.0.1:3000/api/v1/repos/hibou/hibou-nuit/contents/autonomie.json?ref=main",
+        r = urllib.request.Request("http://127.0.0.1:3000/api/v1/repos/hibou-administration/hibou-nuit/contents/autonomie.json?ref=main",
                                    headers={"Authorization": f"token {jeton}"})
         regles = json.loads(base64.b64decode(json.load(urllib.request.urlopen(r, timeout=5))["content"])).get("regles", [])
     except Exception:   # noqa: BLE001

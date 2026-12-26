@@ -6,14 +6,13 @@
 #    rien envoyer, le nom dans le DNS. Aucun mot de passe ni communauté n'est essayé sur un appareil non déclaré.
 # Une adresse vue dans une table mais hors des plages autorisées est comptée, jamais listée.
 # De la carte viennent aussi ce qu'une coupure toucherait, le plan d'adresses et l'annonce des nouveaux appareils.
-# Résultat : RESEAU.md et ADRESSES.md dans hibou-nuit chaque nuit, reseau.json pour le chat (filtre « Parc matériel »), et la page docs/infrastructure/reseau.md de hibou-docs en pull request.
+# Résultat : RESEAU.md et ADRESSES.md dans hibou-nuit chaque nuit, reseau.json pour le chat (filtre « Parc matériel »). Rien dans hibou-docs : ses lecteurs ne sont pas ceux de hibou-nuit (N843).
 # Ce qu'un appareil dit de lui-même (nom, port, modèle) est une donnée non fiable : propre() la réduit avant tout usage.
-import base64, concurrent.futures, datetime, errno, hashlib, ipaddress, json, os, re, select, socket, subprocess, time, urllib.error
+import concurrent.futures, datetime, errno, ipaddress, json, os, re, select, socket, subprocess, time, urllib.error
 
 ETAT = os.environ.get("HIBOU_RESEAU", "/srv/hibou/nuit/reseau.json")
 CHAT = os.environ.get("HIBOU_RESEAU_CHAT", "/srv/hibou/parc/reseau.json")
 OUI = "/usr/lib/udev/hwdb.d/20-OUI.hwdb"          # constructeurs par adresse MAC : base de l'IEEE livrée avec Ubuntu (udev)
-DOCS, PAGE, BRANCHE = "hibou/hibou-docs", "docs/infrastructure/reseau.md", "hibou-infra/reseau"
 ADRESSES, FILS, GARDE, SCHEMA = 4096, 32, 30, 120  # adresses balayées, à la fois, jours gardés sans être vu, cases du schéma
 VIVANT = (22, 80, 443, 445)                        # essayés quand le ping reste sans réponse
 INDICES = {22: "SSH", 23: "Telnet", 80: "web", 443: "web", 445: "partage Windows", 554: "caméra", 631: "impression", 3389: "bureau Windows", 8006: "Proxmox"}
@@ -754,89 +753,33 @@ def schema(carte):
     return "\n".join(lignes), len(tous) - len(cases), noms
 
 
-def page(carte, tete="", dates=True):
-    """RESEAU.md (dates=True) ou la page de hibou-docs. Aucun texte brut du réseau : tout est passé par propre()."""
+def page(carte):
+    """RESEAU.md. Aucun texte brut du réseau : tout est passé par propre()."""
     dessin, absents, _ = schema(carte)
     noms = {x["cle"]: titre(x) for x in carte["appareils"]}
     c = lambda v: str(v or "—")
-    date = lambda x: f" {x['vu']} |" if dates else ""
     indices = lambda x: x["nature"] or ", ".join(dict.fromkeys(INDICES[p] for p in x["ports"] if p in INDICES))
     ligne = lambda x: (f"| {titre(x)} | {c(indices(x))} | {c(', '.join(x['ips'][:4]))} | {c(', '.join(x['macs'][:2]))} | "
-                       f"{c(x['modele'] or x['constructeur'])} | {c(endroit(x, noms))} |{date(x)}\n")
-    col = ("| Appareil | Nature | Adresse IP | Adresse MAC | Modèle ou constructeur | Branché sur |" + (" Vu le |" if dates else "") + "\n"
-           + "| --- " * (7 if dates else 6) + "|\n")
+                       f"{c(x['modele'] or x['constructeur'])} | {c(endroit(x, noms))} | {x['vu']} |\n")
+    col = ("| Appareil | Nature | Adresse IP | Adresse MAC | Modèle ou constructeur | Branché sur | Vu le |\n" + "| --- " * 7 + "|\n")
     infra, autres = [x for x in carte["appareils"] if x["schema"]], [x for x in carte["appareils"] if not x["schema"]]
-    t = tete + "# Carte du réseau\n\nTenue à jour par Hibou · Infra, qui lit sans rien modifier. Une retouche à la main serait remplacée : garde tes notes dans une autre page.\n\n"
+    t = "# Carte du réseau\n\nTenue à jour par Hibou · Infra, qui lit sans rien modifier. Une retouche à la main serait remplacée : garde tes notes dans une autre page.\n\n"
     t += "## Schéma\n\n" + (f"```mermaid\n{dessin}\n```\n\nTrait plein : câble annoncé par les équipements eux-mêmes. Pointillé : déduit des adresses MAC vues sur le port.\n\n" if infra else "Aucun équipement déclaré.\n\n")
     if absents:
         t += f"{absents} équipement(s) de plus dans le tableau, trop nombreux pour le schéma.\n\n"
     if carte["liens"]:
-        t += "## Câbles entre équipements\n\n| De | Port | Vers | Port |" + (" Vu le |" if dates else "") + "\n" + "| --- " * (5 if dates else 4) + "|\n"
-        t += "".join(f"| {noms[l['a']]} | {c(l['pa'])} | {noms[l['b']]} | {c(l['pb'])} |{date(l)}\n" for l in carte["liens"]) + "\n"
+        t += "## Câbles entre équipements\n\n| De | Port | Vers | Port | Vu le |\n" + "| --- " * 5 + "|\n"
+        t += "".join(f"| {noms[l['a']]} | {c(l['pa'])} | {noms[l['b']]} | {c(l['pb'])} | {l['vu']} |\n" for l in carte["liens"]) + "\n"
     if infra:
         t += "## Équipements\n\n" + col + "".join(map(ligne, infra)) + "\n"
     t += "## Autres appareils\n\n"
     if autres:
         t += col + "".join(map(ligne, autres)) + "\n"
     t += (f"Plages balayées : {', '.join(carte['plages'])}." if carte["plages"] else "Aucune plage balayée : `hibou nuit balayage <plages>` en autorise.")
-    return t + (f" {carte['hors']} adresse(s) vue(s) hors de ces plages, non listée(s).\n" if carte.get("hors") and dates else "\n")
-
-
-def empreintes(carte):
-    """→ (équipements et câbles, autres appareils) : ce qui change vraiment, sans date ni adresse IP attribuée au hasard."""
-    h = lambda v: hashlib.sha256(json.dumps(v, sort_keys=True).encode()).hexdigest()[:12]
-    return (h([[(x["nom"], x["nature"], x["modele"], x["ips"]) for x in carte["appareils"] if x["schema"]], sorted([l["a"], l["pa"], l["b"], l["pb"]] for l in carte["liens"])]),
-            h([carte["plages"], sorted([x["cle"], x["nom"], (x["ou"] or [])[:2]] for x in carte["appareils"] if not x["schema"])]))
+    return t + (f" {carte['hors']} adresse(s) vue(s) hors de ces plages, non listée(s).\n" if carte.get("hors") else "\n")
 
 
 # ─── Publier ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-def proposer_page(c, forge, carte, equipes, lien):
-    """Page de hibou-docs en pull request, une seule ouverte à la fois. Équipements changés : tout de suite ; le reste : au plus
-    une fois par semaine. → adresse si elle est à relire, sinon vide."""
-    def lire(ref):
-        try:
-            r = forge(c, "GET", f"/repos/{DOCS}/contents/{PAGE}?ref={ref}")
-        except urllib.error.HTTPError as x:
-            if x.code != 404:
-                raise
-            return None, "", "", ""
-        t = base64.b64decode(r["content"]).decode("utf-8", "replace")
-        e = re.search(r"^empreinte: (\w+)-(\w+)$", t, re.M)
-        d = re.search(r"^releve: (\S+)$", t, re.M)
-        return r["sha"], *(e.groups() if e else ("", "")), d[1] if d else ""
-    try:
-        forge(c, "GET", f"/repos/{DOCS}")
-    except urllib.error.HTTPError as x:
-        if x.code == 404:                                             # installation sans documentation
-            return ""
-        raise
-    infra, reste = empreintes(carte)
-    semaine = (datetime.date.fromisoformat(carte["date"]) - datetime.timedelta(days=7)).isoformat()
-    ouverte = next((p for p in forge(c, "GET", f"/repos/{DOCS}/pulls?state=open&limit=50") if p.get("head", {}).get("ref") == BRANCHE), None)
-    sha, i, r, d = lire("main")
-    if (i, r) == (infra, reste) or (not ouverte and i == infra and d > semaine):
-        return ""
-    qui = [e for e in equipes if e != "owners"] or ["owners"]         # les propriétaires lisent déjà tout
-    tete = (f"---\ntitre: Carte du réseau\nequipes: {', '.join(qui)}\nrevue-mois: 120\nreleve: {carte['date']}\nempreinte: {infra}-{reste}\n---\n")
-    corps = {"content": base64.b64encode(page(carte, tete, dates=False).encode()).decode(), "message": f"Carte du réseau relevée le {carte['date']}"}
-    if ouverte:
-        sha, i, r, _ = lire(BRANCHE)
-        if (i, r) != (infra, reste):
-            forge(c, "PUT" if sha else "POST", f"/repos/{DOCS}/contents/{PAGE}", corps={**corps, "branch": BRANCHE, **({"sha": sha} if sha else {})})
-        return ouverte.get("html_url", "")
-    try:                                                              # reste d'une pull request fermée ou fusionnée
-        forge(c, "GET", f"/repos/{DOCS}/branches/{BRANCHE}")          # Forgejo 17 répond 500, et non 404, à l'effacement d'une branche absente
-        forge(c, "DELETE", f"/repos/{DOCS}/branches/{BRANCHE}")
-    except urllib.error.HTTPError as x:
-        if x.code != 404:
-            raise
-    forge(c, "PUT" if sha else "POST", f"/repos/{DOCS}/contents/{PAGE}", corps={**corps, "branch": "main", "new_branch": BRANCHE, **({"sha": sha} if sha else {})})
-    return forge(c, "POST", f"/repos/{DOCS}/pulls", corps={
-        "head": BRANCHE, "base": "main", "title": "Carte du réseau",
-        "body": f"Schéma et inventaire relevés par Hibou · Infra, en lecture seule. Page réservée sur le site et dans le chat à : {', '.join(qui)}. "
-                f"Tant que cette pull request est ouverte, elle est mise à jour chaque nuit. Relevé complet, avec les dates : {lien or 'RESEAU.md de hibou-nuit'}."}).get("html_url", "")
-
-
 def constructeurs(chemin=OUI):
     """→ fonction adresse MAC → constructeur (préfixe le plus long de la base IEEE)."""
     base = {}
@@ -925,12 +868,6 @@ def passe(c, textes, nuit, continuer, equipes, lien, essai=False, vus=None):
         nuit.ecrire_fichier(c, "ADRESSES.md", page_adresses(carte), "Plan d’adresses relevé cette nuit")
     ecrire_json(ETAT, carte)
     ecrire_json(CHAT, pour_le_chat(carte, equipes, lien))
-    try:
-        pr = proposer_page(c, nuit.forge, carte, equipes, lien)
-        if pr:
-            lignes.append(f"- Page de la documentation à relire : {pr}")
-    except Exception as x:   # noqa: BLE001 — RESEAU.md est déjà à jour
-        echecs.append(f"carte du réseau non proposée à la documentation ({x.__class__.__name__})")
     return lignes, anomalies, echecs, nouveaux
 
 
@@ -978,7 +915,7 @@ if os.environ.get("HIBOU_AUTOTEST"):
     _n2 = assembler({"sw1": {**_r["sw1"], "table": []}, "sw2": _r2["sw2"]}, _e, [], {}, {}, ["10.0.0.0/24"])
     assert suivre(_copie(_c), _n2, "2026-12-02", ["10.0.0.0/24"], {"sw1", "sw2"}, {"sw1", "sw2"})[1:] == (["Déplacé : 10.0.0.5, de sw2, port Gi1/0/9 à sw2, port Gi1/0/12"], [], [])
     _c3, _x3, _a3, _ = suivre(_copie(_c), assembler({}, _e, [], {}, {}, ["10.0.0.0/24"]), "2026-12-02", ["10.0.0.0/24"], set(), {"sw1", "sw2"})
-    assert len(_c3["liens"]) == 1 and not _a3 and empreintes(_c3) == empreintes(_c), (_x3, _a3)
+    assert len(_c3["liens"]) == 1 and not _a3, (_x3, _a3)
     _c4, _, _a4, _ = suivre(_copie(_c), assembler({n: {**r, "voisins": []} for n, r in _r.items()}, _e, [], {}, {}, []), "2026-12-02", [], {"sw1", "sw2"}, {"sw1", "sw2"})
     assert _a4 == ["Lien réseau disparu : sw1 Gi1/0/48 vers sw2 Gi1/0/1"] and "10.0.0.5" not in [titre(x) for x in _c4["appareils"]], _a4
     _a1 = {"sw1": {**_r["sw1"], "voisins": []}}     # N842 : sw2 seul annonce le câble, puis se tait

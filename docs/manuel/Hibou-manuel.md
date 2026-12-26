@@ -775,11 +775,20 @@ après une coupure. Il faut un client SSH, présent dans Windows 10, Windows 11 
 2. Pose l’étiquette **`hibou`**. L’agent le prend dans les 2 minutes.
 3. S’il pose une question dans le ticket, réponds, puis remets l’étiquette `hibou`.
 4. Relis la pull request. L’agent l’a corrigée jusqu’à ce que les tests passent.
+5. Envoie tes remarques avec **Terminer la révision**. L’agent corrige sur la même branche et répond dans chaque fil.
+
+Pour voir son plan avant le code, pose d’abord **`hibou-plan`** : l’agent l’écrit dans le ticket sans rien modifier. Corrige-le en commentaire, puis pose `hibou`.
+
+Pour une pull request ouverte depuis OpenCode, pose `hibou` sur la pull request : l’agent reprend toutes les remarques ouvertes, celles du relecteur comprises.
+
+> **À savoir.** Quand une remarque vaut pour tout le dépôt, l’agent propose de la retenir dans `AGENTS.md`. C’est une pull request comme les autres : relis-la, corrige la règle si
+> besoin, puis fusionne.
 
 | Étiquette | Où en est le ticket |
 | --- | --- |
 | `hibou-en-cours` | l’agent travaille |
 | `hibou-questions` | il attend ta réponse |
+| `hibou-plan-pret` | son plan attend ton avis |
 | `hibou-fait` | la pull request est ouverte, le lien est en commentaire |
 | `hibou-echec` | il n’a pas réussi, la raison est en commentaire |
 

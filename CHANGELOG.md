@@ -7,6 +7,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 - **Relecture plus juste** : chaque remarque du relecteur est contrôlée sur le fichier entier avant d’être publiée ; celles que le code dément
   sont écartées, le doute les garde (N800).
+- **Un plan avant le code** : l’étiquette `hibou-plan` sur un ticket demande un plan écrit dans le ticket, sans toucher au code. Il se corrige en
+  commentaire, puis l’étiquette `hibou` lance le travail d’après ce plan (N801).
+- **L’agent répond aux relectures** : tes remarques sur sa pull request sont corrigées sur la même branche, avec une réponse dans chaque fil. D’office
+  pour les pull requests nées d’un ticket ; pour les autres, pose l’étiquette `hibou` sur la pull request (N803).
+- **Règles retenues** : quand une remarque vaut pour tout le dépôt, l’agent propose de l’ajouter à `AGENTS.md`, dans une pull request à relire (N804).
 
 ## 1.0.0 — à paraître
 

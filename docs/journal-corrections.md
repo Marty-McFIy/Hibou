@@ -4003,3 +4003,31 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   conteneur. Erreur, réponse illisible ou doute : la remarque reste. Au-delà de 40 000 caractères, seuls les alentours des lignes citées sont montrés.
 - Test : autotest du relecteur. Avec un vrai petit modèle (4B), six remarques sur un fichier piégé : les deux vraies gardées, les quatre fausses
   écartées (132 s sur processeur). Pas mesuré avec les modèles de dev ni au banc.
+
+### N801 — Agent des tickets : un plan avant le code
+
+- Constat : l’équipe découvre l’approche de l’agent dans la pull request, une fois tout écrit.
+- Diff : programme de l’agent sorti de `hibou` vers `amorces/agent/agent.py`. Étiquettes `hibou-plan` et `hibou-plan-pret`. Session OpenCode avec l’agent
+  « plan » et une liste fermée de commandes de lecture ; toute autre demande d’accord est refusée. Le plan va dans le ticket ; l’étiquette `hibou`
+  transmet ensuite ce plan et les commentaires qui le suivent. Seul un plan écrit par le compte de l’agent est reconnu.
+- Test : vraie Forgejo 17.0.5 et vrai OpenCode 2.6.7, modèle simulé qui tente trois écritures : les trois refusées, lecture permise, plan publié en
+  9 s, puis pull request d’après le plan corrigé.
+
+### N803 — Agent des tickets : les relectures restaient sans suite
+
+- Constat : une remarque sur la pull request de l’agent demandait à une personne d’ouvrir OpenCode. `forgejo-pr` échouait si la pull request existait déjà.
+- Diff : à chaque passage, l’agent cherche les relectures envoyées depuis la dernière fois sur ses pull requests nées d’un ticket, corrige sur la même
+  branche, attend la CI, puis répond dans chaque fil. Équipe dev seulement ; fils résolus, brouillons et comptes de service ignorés, donc pas de boucle avec
+  le relecteur. Étiquette `hibou` sur une autre pull request de l’agent : toutes les remarques ouvertes, relecteur compris. Travail non poussé : poussé à sa
+  place par `forgejo-pr`, contrôle des secrets compris. Les demandes d’accord sont lues session par session : par dossier, celles d’un projet déjà cloné
+  n’étaient pas vues et l’agent attendait sans fin. Arrêt du service : le conteneur est retiré.
+- Test : même forge ; relecture de trois remarques reprise en 16 s, deux réponses dans leur fil, remarque d’une personne hors équipe dev ignorée,
+  interruption signalée, second passage sans effet ; autotest de l’agent.
+
+### N804 — Règles du projet retenues d’une relecture à l’autre
+
+- Constat : la même remarque revient à chaque pull request ; `AGENTS.md`, que l’agent lit déjà, n’est rempli par personne.
+- Diff : après une relecture, une question au modèle : une remarque vaut-elle pour tout le dépôt ? Si oui, une ligne sous « Règles retenues » d’`AGENTS.md`
+  (ou de `CLAUDE.md` s’il est seul), avec le numéro de la pull request. Une seule pull request de règles ouverte par dépôt ; une règle proche d’une ligne
+  déjà là n’est pas proposée.
+- Test : même forge, règle proposée dans sa pull request ; ajout, doublon et section suivante dans l’autotest.

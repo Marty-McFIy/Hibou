@@ -141,6 +141,9 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Jamais de PR vide | `forgejo-pr` refuse s’il reste des modifications non commitées ou si la branche n’a aucun commit | Validé |
 | Garde-fous | `main` protégée partout, pas de création de dépôt par push, refus d’office : `sudo`, `apt`, `rm -rf .git`, affichage des secrets… | Validé |
 | Ticket confié par étiquette | Étiquette `hibou` sur un ticket : l’agent ouvre la PR liée, ticket `hibou-fait` (lien, durée) ou `hibou-echec` (raison) ; équipe `dev` seulement | Validé (PR en 53 s) |
+| Plan avant le code | Étiquette `hibou-plan` : plan écrit dans le ticket, sans toucher au code ; corrigé en commentaire, puis suivi avec l’étiquette `hibou` (N801) | À valider (essayé sur une vraie forge, hors banc) |
+| Réponse aux relectures | Remarques de l’équipe dev corrigées sur la même branche, réponse dans chaque fil ; d’office pour les PR nées d’un ticket, sinon avec l’étiquette `hibou` sur la PR (N803) | À valider (essayé sur une vraie forge, hors banc) |
+| Règles retenues | Une remarque valable pour tout le dépôt est proposée dans `AGENTS.md`, par une PR unique à relire (N804) | À valider (essayé sur une vraie forge, hors banc) |
 | Agent qui demande et se corrige | Ticket flou : questions posées dans le ticket (`hibou-questions`), reprise avec les réponses ; CI rouge : correction sur la même branche avant la relecture ; PR approuvée : fusionnée seule (0.16.0, 0.18.0) | Validé |
 | Modèles de projet | `modele-python`, `modele-node`, `modele-go`, `modele-java`, `modele-java-gradle`, `modele-dotnet`, `modele-rust` : squelette, test qui passe et CI hors ligne (0.18.0 à 0.22.0) | Validé |
 | Mode « auto » | Touche Tab : plus de questions, refus de sécurité gardés (0.25.0) | Validé |

@@ -11,6 +11,10 @@ Essais faits hors banc : vraie Forgejo 17.0.5, vrai OpenCode 2.6.7 dans une imag
 
 1. N800 : une pull request à cas piégés (cas déjà traité ailleurs dans le fichier) ; `docker logs` du relecteur : remarques écartées et leur preuve ;
    durée de la relecture avant et après, toujours sous 5 minutes.
+2. N801 : `hibou-plan` sur un vrai ticket ; corriger le plan en commentaire, puis `hibou`. Le code suit-il le plan corrigé ?
+3. N803 : relecture en trois remarques (une juste, une question, une fausse) sur cette pull request : réponse dans chaque fil, CI verte ensuite, pas de
+   boucle avec le relecteur. Puis `hibou` sur une pull request ouverte depuis OpenCode, avec des remarques du relecteur.
+4. N804 : une remarque durable (« toujours … ») et une remarque ponctuelle : une seule règle proposée. Tableau « Agent de code » : relectures comptées.
 
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 

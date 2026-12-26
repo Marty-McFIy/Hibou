@@ -2528,6 +2528,10 @@ for k in $( { echo "$b" | sed -nE -e 's#^agent/([0-9]+)-.*#\1#p' -e 's#^agent/(t
 Closes #$k"; echo "Ticket #$k lié : il se fermera à la fusion."
 done
 git push -u origin "$b"
+# N803 : pull request déjà ouverte pour cette branche (reprise après relecture) : le push l'a mise à jour, rien d'autre à créer.
+u=$(curl -fsS -H "Authorization: token $FORGEJO_TOKEN" "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls?state=open&limit=50" \
+  | jq -r --arg b "$b" '[.[] | select(.head.ref == $b)][0].html_url // empty')
+[ -z "$u" ] || { echo "Pull request mise à jour : $u"; exit 0; }
 [ -z "${HIBOU_UTILISATEUR:-}" ] || d="$d
 
 Demandé par @$HIBOU_UTILISATEUR, via l'agent Hibou."
@@ -7160,7 +7164,7 @@ PYA
       systemctl disable --now smbd >/dev/null 2>&1 || true; note "Partage réseau arrêté (composant « partage » décoché)."
     fi
   fi
-  agent_etiquette
+  agent_etiquette "$b"
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent | couleurs_charte > /srv/supervision/grafana/dashboards/agent.json
   ! composant ci || dependances_installer
   ! composant ci || dev_installer
@@ -7241,7 +7245,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 - Une commande échoue deux fois de suite : arrête, lis le message, change d'approche ou pose la question.
 - Projet existant : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet>\`
 - Jamais de push sur main. Travaille sur une branche : \`git checkout -b agent/<sujet>\`, puis commite.
-- Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request ; sans arguments, titre et description sont tirés des commits).
+- Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request, ou met à jour celle qui est déjà ouverte ; sans arguments, titre et description sont tirés des commits).
 - Un lien en /compare/ n'est pas une pull request : seule \`forgejo-pr\` en ouvre une (elle affiche « Pull request ouverte : … »).
 - Pour savoir quoi faire dans un projet existant : \`forgejo-tickets\`. Pour régler un ticket, nomme ta branche \`agent/<numéro>-<sujet>\` : \`forgejo-pr\` ajoutera « Closes #<numéro> » et le ticket se fermera à la fusion.
 - Donne l'adresse de la pull request à la fin. Une personne la relit et la fusionne.
@@ -7911,11 +7915,13 @@ tableau_agent() {  # 0.13.0 : agent par étiquette, mises à jour de dépendance
       {type: "timeseries", title: "Tickets traités (par heure)", datasource: $ds, gridPos: {x: 0, y: 5, w: 16, h: 9}, interval: "1h",
        targets: [{expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"fait\"}[1h])))", legendFormat: "fait", refId: "A"},
                  {expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"echec\"}[1h])))", legendFormat: "échec", refId: "B"},
-                 {expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"refuse\"}[1h])))", legendFormat: "refusé", refId: "C"}],
+                 {expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"refuse\"}[1h])))", legendFormat: "refusé", refId: "C"},
+                 {expr: "round(sum(increase(hibou_agent_tickets_total{resultat=\"relecture\"}[1h])))", legendFormat: "relecture reprise", refId: "D"}],
        fieldConfig: {defaults: {unit: "none", decimals: 0, custom: {drawStyle: "bars", fillOpacity: 70, stacking: {mode: "normal"}}},
          overrides: [{matcher: {id: "byName", options: "fait"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "@succes"}}]},
                      {matcher: {id: "byName", options: "échec"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "@danger"}}]},
-                     {matcher: {id: "byName", options: "refusé"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "@texte-doux"}}]}]}},
+                     {matcher: {id: "byName", options: "refusé"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "@texte-doux"}}]},
+                     {matcher: {id: "byName", options: "relecture reprise"}, properties: [{id: "color", value: {mode: "fixed", fixedColor: "@texte"}}]}]}},
       {type: "gauge", title: "Tickets réussis", datasource: $ds, gridPos: {x: 16, y: 5, w: 8, h: 9},
        targets: [{expr: "sum(hibou_agent_tickets_total{resultat=\"fait\"}) / sum(hibou_agent_tickets_total{resultat=~\"fait|echec\"})", refId: "A", instant: true}],
        fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 1, thresholds: {mode: "absolute",
@@ -11581,278 +11587,23 @@ U
 agent_etiquette() {  # 0.13.0 : étiquette « hibou » sur un ticket → l'agent de code le traite et ouvre une pull request
   [[ -f /srv/hibou/opencode.env ]] || return 0
   local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" e existantes
-  # Étiquettes de l'organisation (tous les dépôts) : « hibou » se pose, les trois autres disent où en est l'agent.
+  # Étiquettes de l'organisation (tous les dépôts) : « hibou » et « hibou-plan » se posent, les autres disent où en est l'agent.
   existantes=$(api GET "/orgs/hibou/labels?limit=100" 2>/dev/null | jq -r '.[].name' || true)
   while IFS='|' read -r e c d; do
     grep -qx "$e" <<< "$existantes" \
       || api POST "/orgs/hibou/labels" "$(jq -nc --arg n "$e" --arg c "$(jeton "$c")" --arg d "$d" '{name:$n, color:$c, description:$d}')" >/dev/null \
       || note "Étiquette « $e » non créée : l'agent par étiquette ne pourra pas suivre ses tickets."
   done <<'L'
-hibou|ambre|À poser par l'équipe dev : l'agent Hibou traite le ticket et ouvre une pull request
+hibou|ambre|À poser par l'équipe dev : l'agent traite le ticket, ou reprend sa pull request d'après les remarques
+hibou-plan|ambre|À poser par l'équipe dev : l'agent écrit son plan dans le ticket, sans toucher au code
+hibou-plan-pret|pierre|Le plan de l'agent attend ton avis : corrige-le en commentaire, puis pose « hibou »
 hibou-en-cours|brume|L'agent Hibou travaille sur ce ticket
 hibou-fait|succes|L'agent Hibou a ouvert une pull request à relire
 hibou-echec|danger|L'agent Hibou n'a pas abouti : voir son commentaire
-hibou-questions|pierre|L'agent Hibou attend des précisions : réponds dans le ticket puis repose « hibou »
+hibou-questions|pierre|L'agent Hibou attend des précisions : réponds dans le ticket puis repose l'étiquette
 L
   install -d /usr/local/lib/hibou /var/lib/hibou/agent
-  cat > /usr/local/lib/hibou/agent_etiquette.py <<'PYAG'
-"""Hibou : agent par étiquette (0.13.0), lancé toutes les 2 minutes sur forge par hibou-agent.
-
-Un ticket ouvert portant l'étiquette « hibou », posée par un membre de l'équipe dev (ou un administrateur) :
-- étiquette remplacée par « hibou-en-cours », commentaire « je m'en occupe » ;
-- instance OpenCode temporaire au nom de la personne (même image et mêmes réglages que son instance), espace de travail jetable ;
-- demande : traiter le ticket sur une branche agent/<n>-<sujet> et ouvrir la pull request (forgejo-pr ajoute « Closes #n ») ;
-- au bout : « hibou-fait » et lien de la PR, ou « hibou-echec » et le dernier message de l'agent ; instance retirée.
-Un ticket à la fois (le modèle de dev sert aussi les personnes : la file de priorité les fait passer avant).
-Bibliothèque standard seulement. Rien n'est écrit hors du ticket, de la branche de l'agent et de /var/lib/hibou/agent.
-"""
-import base64, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
-
-ENV = dict(l.rstrip("\n").split("=", 1) for l in open(os.environ.get("HIBOU_AGENT_ENV", "/srv/hibou/opencode.env"))
-           if "=" in l and not l.startswith("#"))
-API = "http://127.0.0.1:3000/api/v1"
-ORG = ENV.get("FORGEJO_ORG", "hibou")
-H = {"Authorization": f"token {ENV['FORGEJO_TOKEN']}", "Content-Type": "application/json"}
-DUREE = int(os.environ.get("HIBOU_AGENT_DUREE", "1800"))
-ETAT = "/var/lib/hibou/agent"
-PROM = "/srv/supervision/metriques/agent.prom"
-DOMAINE = ENV.get("FORGEJO_URL", "https://forge.hibou.lan").split("//", 1)[-1].split("/", 1)[0].split(".", 1)[-1]
-
-
-def api(m, p, corps=None):
-    r = urllib.request.Request(API + p, method=m, headers=H, data=json.dumps(corps).encode() if corps is not None else None)
-    with urllib.request.urlopen(r, timeout=60) as f:
-        d = f.read()
-        return json.loads(d) if d else None
-
-
-def etiquettes():
-    return {l["name"]: l["id"] for l in api("GET", f"/orgs/{ORG}/labels?limit=100") or []}
-
-
-def poser(depot, n, ids, ajouter, retirer):
-    # Ensemble remplacé d'un coup (PUT) : Forgejo refuse de retirer une étiquette d'organisation par son identifiant
-    # (DELETE …/labels/<id> → 422 « label does not exist », vu le 09/12), alors qu'il accepte de la poser.
-    actuelles = {l["name"]: l["id"] for l in api("GET", f"/repos/{ORG}/{depot}/issues/{n}/labels") or []}
-    for e in retirer:
-        actuelles.pop(e, None)
-    for e in ajouter:
-        if e in ids:
-            actuelles[e] = ids[e]
-    api("PUT", f"/repos/{ORG}/{depot}/issues/{n}/labels", {"labels": sorted(actuelles.values())})
-
-
-def duree_lisible(s):
-    return f"{s} s" if s < 90 else f"{round(s / 60)} min"
-
-
-def commenter(depot, n, texte):
-    api("POST", f"/repos/{ORG}/{depot}/issues/{n}/comments", {"body": texte})
-
-
-def demandeur(depot, n):
-    """Dernière personne à avoir posé l'étiquette « hibou » (fil du ticket)."""
-    qui = None
-    for ev in api("GET", f"/repos/{ORG}/{depot}/issues/{n}/timeline?limit=200") or []:
-        if ev.get("type") == "label" and (ev.get("label") or {}).get("name") == "hibou" and ev.get("body") == "1":
-            qui = (ev.get("user") or {}).get("login")
-    return qui
-
-
-def autorise(login):
-    if not login:
-        return False
-    for eq in api("GET", f"/orgs/{ORG}/teams?limit=50") or []:
-        if eq["name"] in ("dev", "Owners"):
-            try:
-                api("GET", f"/teams/{eq['id']}/members/{urllib.parse.quote(login)}")
-                return True
-            except urllib.error.HTTPError:
-                pass
-    return False
-
-
-def mesurer(resultat, duree):
-    f = os.path.join(ETAT, "compteurs.json")
-    c = json.load(open(f)) if os.path.exists(f) else {}
-    c[resultat] = c.get(resultat, 0) + 1
-    c["duree_" + resultat] = c.get("duree_" + resultat, 0) + duree
-    json.dump(c, open(f, "w"))
-    lignes = ["# HELP hibou_agent_tickets_total Tickets traités par l'agent Hibou (étiquette « hibou »), par résultat"]
-    for r in ("fait", "echec", "refuse", "questions"):
-        lignes.append(f'hibou_agent_tickets_total{{resultat="{r}"}} {c.get(r, 0)}')
-        lignes.append(f'hibou_agent_duree_secondes_total{{resultat="{r}"}} {c.get("duree_" + r, 0)}')
-    lignes.append(f"hibou_agent_timestamp {int(time.time())}")
-    if os.path.isdir(os.path.dirname(PROM)):
-        open(PROM + ".tmp", "w").write("\n".join(lignes) + "\n")
-        os.replace(PROM + ".tmp", PROM)
-
-
-MDP = os.urandom(24).hex()   # OpenCode 2 demande toujours un mot de passe ; celui-ci ne sert qu'à ce passage
-
-
-def oc(url, m, p, corps=None):
-    r = urllib.request.Request(f"{url}/api{p}", method=m, data=json.dumps(corps).encode() if corps is not None else None,
-                               headers={"Content-Type": "application/json", "Authorization": "Basic " + base64.b64encode(f"opencode:{MDP}".encode()).decode()})
-    with urllib.request.urlopen(r, timeout=60) as f:
-        d = f.read()
-        return json.loads(d).get("data") if d else None
-
-
-def attendre(url, sid, t0):
-    """Attend que la session OpenCode soit au repos, en acceptant ses demandes de permission une fois."""
-    time.sleep(5)
-    while time.time() - t0 < DUREE:
-        for dm in oc(url, "GET", "/permission/request") or []:   # personne devant l'écran : ce qu'une personne accepterait, une fois
-            oc(url, "POST", f"/session/{dm['sessionID']}/permission/{dm['id']}/reply", {"decision": "once"})
-        if sid not in (oc(url, "GET", "/session/active") or {}):
-            return
-        time.sleep(5)
-
-
-def pr_du_ticket(depot, n):
-    for p in api("GET", f"/repos/{ORG}/{depot}/pulls?state=open&limit=50") or []:
-        if p["head"]["ref"].startswith(f"agent/{n}-") or re.search(rf"(?i)(close[sd]?|fix(e[sd])?|resolve[sd]?) #{n}\b", p.get("body") or ""):
-            return p
-    return None
-
-
-def ci(depot, sha, t0):
-    """(réussie, extrait du journal de la tâche en échec) ; (True, "") sans CI ou au bout du temps (#53)."""
-    base = f"/repos/{ORG}/{depot}/actions"
-    debut = time.time()
-    while time.time() - t0 < DUREE:
-        runs = (api("GET", f"{base}/runs?head_sha={sha}") or {}).get("workflow_runs") or []
-        if not runs and time.time() - debut > 90:
-            return True, ""
-        if runs and all(r.get("status") not in ("waiting", "running", "blocked", "queued", "pending", "unknown") for r in runs):
-            for r in runs:
-                for j in api("GET", f"{base}/runs/{r['id']}/jobs") or []:
-                    if j.get("status") in ("failure", "cancelled"):
-                        q = urllib.request.Request(f"{API}{base}/jobs/{j['id']}/logs", headers=H)
-                        with urllib.request.urlopen(q, timeout=60) as f:
-                            return False, f"{j.get('name', '?')} :\n" + f.read().decode(errors="replace")[-3000:]
-            return True, ""
-        time.sleep(15)
-    return True, ""
-
-
-def questions(texte):
-    """Questions de l'agent si le ticket est trop flou (ligne « QUESTIONS : »), sinon "". Fonction pure."""
-    m = re.search(r"(?ims)^\W*QUESTIONS\s*:\s*(.+)", texte or "")
-    return m.group(1).strip()[:1500] if m else ""
-
-
-assert questions("Je regarde.\nQUESTIONS : quel format ?\n- et la date ?") == "quel format ?\n- et la date ?" and questions("fini") == ""
-
-
-def traiter(t, ids):
-    depot, n = t["repository"]["name"], t["number"]
-    qui = demandeur(depot, n)
-    if not autorise(qui):
-        poser(depot, n, ids, [], ["hibou"])
-        commenter(depot, n, f"L'étiquette « hibou » est réservée à l'équipe dev{f' (posée par @{qui})' if qui else ''} : je ne traite pas ce ticket.")
-        mesurer("refuse", 0)
-        return
-    poser(depot, n, ids, ["hibou-en-cours"], ["hibou", "hibou-fait", "hibou-echec", "hibou-questions"])
-    commenter(depot, n, f"Je m'en occupe, à la demande de @{qui}. Je reviens ici avec une pull request à relire.")
-    t0, nom, travail = time.time(), f"hibou-agent-{depot}-{n}-{int(time.time())}", tempfile.mkdtemp(prefix="hibou-agent.")
-    for d in ("espace", "etat"):
-        os.makedirs(f"{travail}/{d}"); os.chown(f"{travail}/{d}", 1000, 1000)
-    ca = "/etc/hibou/ca-bundle.crt"
-    cmd = ["docker", "run", "-d", "--name", nom, "--network", "hibou-forge_default",
-           "-v", f"{travail}/espace:/workspace", "-v", f"{travail}/etat:/home/node/.local",
-           "-v", "/srv/hibou/opencode.json:/home/node/.config/opencode/opencode.json:ro", "-v", "/srv/hibou/ssh:/home/node/.ssh:ro",
-           "-v", "/srv/hibou/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro", "-v", "/srv/hibou/npmrc:/home/node/.npmrc:ro", *"-v /srv/hibou/paquets-dev:/etc/hibou/paquets:ro -v /srv/hibou/paquets-dev/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-dev/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-dev/cargo.toml:/.cargo/config.toml:ro".split(),
-           "-v", f"/srv/hibou/ca-bundle.crt:{ca}:ro", "--env-file", "/srv/hibou/opencode.env",
-           "-e", f"CURL_CA_BUNDLE={ca}", "-e", f"GIT_SSL_CAINFO={ca}", "-e", f"NODE_EXTRA_CA_CERTS={ca}",
-           "-e", f"HIBOU_UTILISATEUR={qui}", "-e", f"GIT_AUTHOR_NAME={qui}", "-e", f"GIT_AUTHOR_EMAIL={qui}@{DOMAINE}",
-           "-e", "GIT_COMMITTER_NAME=hibou-dev", "-e", f"GIT_COMMITTER_EMAIL=hibou-dev@{DOMAINE}", "-e", "OPENCODE_PASSWORD", "hibou/opencode:actuel"]
-    dernier, pr = "", None
-    try:
-        subprocess.run(cmd, check=True, capture_output=True, env={**os.environ, "OPENCODE_PASSWORD": MDP})
-        ip = subprocess.run(["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", nom],
-                            check=True, capture_output=True, text=True).stdout.strip()
-        url = f"http://{ip}:4096"
-        for _ in range(60):
-            try:
-                oc(url, "GET", "/info"); break
-            except Exception:
-                time.sleep(2)
-        sid = oc(url, "POST", "/session", {"title": f"Ticket {depot}#{n}", "location": {"directory": "/workspace"}})["id"]
-        corps = (t.get("body") or "").strip()[:4000]
-        # Échanges du ticket (réponses aux questions d'un passage précédent), sans les messages d'état de l'agent.
-        fil = "\n\n".join(f"@{(c.get('user') or {}).get('login', '?')} : {(c.get('body') or '').strip()[:1500]}"
-                           for c in (api("GET", f"/repos/{ORG}/{depot}/issues/{n}/comments") or [])[-10:]
-                           if not (c.get("body") or "").startswith(("Je m'en occupe", "Pull request ouverte", "Je n'ai pas abouti")))
-        demande = (f"Dans le dépôt {ORG}/{depot}, traite le ticket n° {n} : « {t['title']} ».\n\n{corps}\n\n"
-                   + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "")
-                   + "Si la demande est trop floue pour être faite sans deviner, n'écris aucun code : réponds seulement par une ligne "
-                   "« QUESTIONS : » suivie de tes questions, courtes et numérotées.\n\n"
-                   f"Sinon fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis une branche agent/{n}-<sujet>, le travail "
-                   f"avec ses tests, git add et git commit, puis forgejo-pr \"<titre>\" \"<description>\" (il ajoute « Closes #{n} »).")
-        oc(url, "POST", f"/session/{sid}/prompt", {"text": demande})
-        attendre(url, sid, t0)
-        # CI verte avant relecture (#53) : l'agent corrige sur la même branche, trois essais au plus.
-        for _ in range(3):
-            pr = pr_du_ticket(depot, n)
-            if not pr:
-                break
-            ok, journal = ci(depot, pr["head"]["sha"], t0)
-            if ok:
-                break
-            oc(url, "POST", f"/session/{sid}/prompt", {"text":
-                "La CI de ta pull request échoue. Corrige sur la même branche, commite et fais git push "
-                "(pas de nouvelle pull request). Fin du journal :\n\n" + journal})
-            attendre(url, sid, t0)
-        textes = [p["text"] for m in oc(url, "GET", f"/session/{sid}/message?order=desc&type=assistant") or []
-                  for p in reversed(m.get("content") or []) if p.get("type") == "text" and p.get("text")]
-        dernier = textes[0] if textes else ""   # du plus récent au plus ancien
-    except Exception as e:  # noqa: BLE001
-        dernier = dernier or f"{e.__class__.__name__}: {str(e)[:200]}"
-    finally:
-        subprocess.run(["docker", "rm", "-f", nom], capture_output=True)
-        shutil.rmtree(travail, ignore_errors=True)
-    duree = int(time.time() - t0)
-    pr = pr_du_ticket(depot, n)
-    q = "" if pr else questions(dernier)
-    if q:
-        poser(depot, n, ids, ["hibou-questions"], ["hibou-en-cours"])
-        commenter(depot, n, f"Avant de commencer, j'ai besoin de précisions :\n\n{q}\n\nRéponds ici, puis repose l'étiquette « hibou ».")
-        mesurer("questions", duree)
-    elif pr:
-        poser(depot, n, ids, ["hibou-fait"], ["hibou-en-cours"])
-        commenter(depot, n, f"Pull request ouverte : {pr['html_url']} (en {duree_lisible(duree)}). À relire avant de fusionner ; "
-                            f"le ticket se fermera à la fusion.")
-        mesurer("fait", duree)
-    else:
-        poser(depot, n, ids, ["hibou-echec"], ["hibou-en-cours"])
-        extrait = "\n".join("> " + l for l in (dernier.strip() or "(aucun message)")[-800:].splitlines())
-        commenter(depot, n, f"Je n'ai pas abouti (au bout de {duree_lisible(duree)}), aucune pull request ouverte. Dernier message de l'agent :\n\n"
-                            f"{extrait}\n\nPrécise le ticket puis repose l'étiquette « hibou », ou traite-le avec ton instance OpenCode.")
-        mesurer("echec", duree)
-    print(f"{depot}#{n} : {'PR ' + pr['html_url'] if pr else 'échec'} ({duree} s)")
-
-
-def main():
-    ids = etiquettes()
-    if "hibou" not in ids:
-        print("Étiquette « hibou » absente de l'organisation."); return 1
-    # Reprise : un ticket resté « en cours » (forge redémarrée pendant le travail) est remis en file.
-    for t in api("GET", f"/repos/issues/search?owner={ORG}&labels=hibou-en-cours&state=open&type=issues&limit=50") or []:
-        if not subprocess.run(["docker", "ps", "-q", "-f", f"name=hibou-agent-{t['repository']['name']}-{t['number']}-"], capture_output=True, text=True).stdout.strip():
-            poser(t["repository"]["name"], t["number"], ids, ["hibou"], ["hibou-en-cours"])
-    file = api("GET", f"/repos/issues/search?owner={ORG}&labels=hibou&state=open&type=issues&limit=50") or []
-    file = [t for t in file if "hibou" in {l["name"] for l in t.get("labels", [])}]
-    if not file:
-        return 0
-    traiter(sorted(file, key=lambda t: t["updated_at"])[0], ids)   # le plus ancien d'abord, un seul par passage
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
-PYAG
+  install -m 644 "${1:-$BUNDLE}/amorces/agent/agent.py" /usr/local/lib/hibou/agent_etiquette.py
   cat > /etc/systemd/system/hibou-agent.service <<'U'
 [Unit]
 Description=Hibou : tickets confiés à l'agent (étiquette « hibou »)
@@ -14803,9 +14554,8 @@ PY
   if python3 -c 'import asyncio' 2>/dev/null; then source_priorite | HIBOU_AUTOTEST=1 python3 - || erreur "Autotest de la file de priorité en échec."; fi
   # Agent par étiquette (0.13.0) : étiquettes remplacées d'un coup, demandeur = dernier à poser « hibou », durées lisibles.
   local ag; ag=$(mktemp -d)
-  sed -n "/^  cat > \/usr\/local\/lib\/hibou\/agent_etiquette.py <<'PYAG'$/,/^PYAG$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$ag/agent_etiquette.py"
   printf 'FORGEJO_TOKEN=x\nFORGEJO_ORG=hibou\nFORGEJO_URL=https://forge.exemple.lan\n' > "$ag/env"
-  HIBOU_AGENT_ENV="$ag/env" python3 -I - "$ag/agent_etiquette.py" <<'PY' || erreur "Agent par étiquette : étiquettes, demandeur ou durée incorrects."
+  HIBOU_AGENT_ENV="$ag/env" python3 -I - "$ICI_HIBOU/amorces/agent/agent.py" <<'PY' || erreur "Agent par étiquette : étiquettes, demandeur ou durée incorrects."
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("a", sys.argv[1]); a = importlib.util.module_from_spec(spec); spec.loader.exec_module(a)
 assert a.DOMAINE == "exemple.lan", a.DOMAINE
@@ -14819,11 +14569,31 @@ def api(m, p, corps=None):
                 {"type": "label", "body": "", "label": {"name": "hibou"}, "user": {"login": "bob"}},
                 {"type": "comment", "user": {"login": "zoe"}},
                 {"type": "label", "body": "1", "label": {"name": "hibou"}, "user": {"login": "alice"}},
-                {"type": "label", "body": "", "label": {"name": "hibou"}, "user": {"login": "zoe"}}]
-a.api = api
+                {"type": "label", "body": "", "label": {"name": "hibou"}, "user": {"login": "zoe"}},
+                {"type": "label", "body": "1", "label": {"name": "hibou"}, "user": {"login": "hibou-dev"}}]
+    if p.endswith("/reviews?limit=100"):
+        return [{"id": 5, "state": "COMMENT", "user": {"login": "alice"}, "body": "vu", "comments_count": 0},
+                {"id": 7, "state": "REQUEST_CHANGES", "user": {"login": "alice"}, "body": "Deux points.", "comments_count": 4},
+                {"id": 8, "state": "PENDING", "user": {"login": "alice"}, "body": "brouillon", "comments_count": 0},
+                {"id": 9, "state": "COMMENT", "user": {"login": "hibou-relecteur"}, "body": "Résumé", "comments_count": 1}]
+    if p.endswith("/reviews/7/comments"):
+        c = lambda i, qui, **k: {"id": i, "user": {"login": qui}, "path": "a.py", "position": i, "original_position": 0, "body": f"c{i}", "diff_hunk": "@@", **k}
+        return [c(20, "alice"), c(21, "alice", resolver={"login": "alice"}), c(22, "intrus"), c(23, "hibou-dev")]
+    if p.endswith("/reviews/9/comments"):
+        return [{"id": 30, "user": {"login": "hibou-relecteur"}, "path": "b.py", "position": 1, "body": "bot"}]
+a.api, a.autorise = api, lambda q: q == "alice"
 a.poser("d", 3, {"hibou": 1, "hibou-en-cours": 2}, ["hibou-en-cours"], ["hibou", "hibou-fait"])
 assert appels[-1] == ("PUT", "/repos/hibou/d/issues/3/labels", {"labels": [2, 9]}), appels[-1]
-assert a.demandeur("d", 3) == "alice"
+assert a.demandeur("d", 3) == "alice"   # « hibou-dev », posée ensuite par l'agent, ne compte pas
+l, neuf = a.remarques("d", 4, {"revue": 5, "commentaire": 0})   # N803 : ni ancien, ni brouillon, ni résolu, ni hors équipe, ni l'agent
+assert [(x["chemin"], x["texte"]) for x in l] == [("", "Deux points."), ("a.py", "c20")] and (neuf["revue"], neuf["commentaire"]) == (9, 30), (l, neuf)
+assert a.remarques("d", 4, neuf)[0] == [] and [x["texte"] for x in a.remarques("d", 4, neuf, tout=True)[0]] == ["vu", "Deux points.", "c20", "bot"]
+assert a.lire_reponses("Voilà.\n[1] Fait : x\nsuite\n\n- [2] Pas changé : y\n\nFin.") == {1: "Fait : x\nsuite", 2: "Pas changé : y"} and a.lire_reponses("") == {}
+assert a.lire_regle({"text": "REGLE : Utilise pathlib, jamais os.path."}) == "Utilise pathlib, jamais os.path." and a.lire_regle("AUCUNE") == a.lire_regle("RÈGLE : aucune") == ""
+v = a.ajouter_regle("", "Utilise pathlib.", 4)   # N804
+assert v == "# Règles du projet\n\n## Règles retenues\n\n- Utilise pathlib. (#4)\n" and a.ajouter_regle(v, "utilise pathlib", 9) is None
+v = a.ajouter_regle("# P\n\n## Règles retenues\n\n- A longue règle. (#1)\n\n## Tests\n\nx\n", "Nomme en français.", 5)
+assert v == "# P\n\n## Règles retenues\n\n- A longue règle. (#1)\n- Nomme en français. (#5)\n\n## Tests\n\nx\n", v
 assert a.duree_lisible(53) == "53 s" and a.duree_lisible(600) == "10 min"
 print("agent : autotest réussi")
 PY
@@ -15045,7 +14815,7 @@ PY
   DOMAINE=exemple.lan poste_fichiers "$oc" 2.0 >/dev/null
   printf '#!/bin/sh\nenv\n' > "$oc/opencode"; chmod 755 "$oc/opencode"; printf '#!/bin/sh\n' > "$oc/hibou-remote"; chmod 755 "$oc/hibou-remote"
   for v in OPENCODE_DISABLE_PROJECT_CONFIG OPENCODE_DISABLE_EXTERNAL_SKILLS OPENCODE_DISABLE_CLAUDE_CODE; do
-    PATH="$oc:$PATH" sh "$oc/hibou-code.sh" --version | grep -qx "$v=1" || erreur "hibou-code (Linux) ne pose pas $v."
+    PATH="$oc:$PATH" sh "$oc/hibou-code.sh" --version | grep -x "$v=1" >/dev/null || erreur "hibou-code (Linux) ne pose pas $v."
     grep -q "^foreach .*'$v'.*env:" "$oc/hibou-code.ps1" || erreur "hibou-code (Windows) ne pose pas $v."
     grep -q "^\$seuls = .*'$v'" "$oc/installer-opencode.ps1" || erreur "L’installateur Windows ne pose pas $v."
     grep -q "echo \"export .*$v=1.*\.profile" "$oc/INSTALLER-OPENCODE.sh" && grep -q "^for v in .*$v.*service set env" "$oc/INSTALLER-OPENCODE.sh" \

@@ -60,6 +60,7 @@ Chaque étape se vérifie par une commande : rien n’est validé « à l’œil
       `qm set <id> --net0 <même carte>,link_down=1` avant de la démarrer (même adresse IP que forge). Compter ~11 min pour 22 Go et
       ~4 min de démarrage (un redémarrage automatique au premier lancement) ; contrôler conteneurs, Forgejo et dépôts par
       `qm guest exec`, puis `qm destroy <id> --purge 1`.
+- [ ] `hibou fiche-secours` : deux pages imprimées, tableau rempli à la main, un exemplaire près des serveurs et un au coffre.
 
 ## 6. Mise en service
 

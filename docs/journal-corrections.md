@@ -4038,6 +4038,50 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Test : commandes, réglages `HIBOU_*`, chemins, durées et tailles de l’ancien texte recherchés un à un dans le nouveau (restent dehors quelques détails internes, comme le nom des branches de rédaction) ; 94 pages relues à l’image ; aucune police
   « Type 3 » ; liens vérifiés. Reste sous 400 points par pouce : rien.
 
+## Après la 0.28.0 — équipe et administration
+
+### N830 — Personne n’est prévenu quand forge tombe
+- Constat : Prometheus, Alertmanager et ntfy tournent sur forge. Forge arrêtée, aucune alerte ne part ; chaîne d’alerte arrêtée sur une forge en
+  marche, non plus. Le manuel le disait sans rien proposer.
+- Diff : `amorces/supervision/secours.sh`, chaque minute sur doc et dev (`hibou-secours.timer`). Il appelle Caddy de forge et lit `alertes.txt`, l’heure du
+  dernier passage où toute la chaîne a répondu (écrite par `services.sh`). Après 5 minutes, message dans un second ntfy de la VM (port 8880), répété toutes
+  les 4 heures ; un autre au retour. Lecture sans compte du seul sujet `forge` ; écriture par un jeton propre à la VM. L’image ntfy entre dans les bundles de doc et dev.
+- Test : autotest (rien avant 5 minutes, une seule annonce, envoi raté repris, retour annoncé, un service arrêté ne compte pas) ; vrai ntfy 2.38.3 en conteneur :
+  écriture anonyme et autres sujets refusés (403), trois messages reçus dans l’ordre. Pas essayé sur un serveur ni sur un téléphone.
+
+### N831 — Le mode d’emploi d’une panne est sur le serveur en panne
+- Constat : le manuel et `hibou-docs` sont servis par forge. Forge arrêtée, l’administrateur n’a plus ni les adresses, ni l’ordre de redémarrage, ni la commande à lancer.
+- Diff : `hibou fiche-secours`, sur un hôte Proxmox. `fiche_secours_md` écrit la fiche d’après `config.env` et l’hôte réel de chaque VM (`pvesh`) ; forge en fait un PDF à la
+  charte par `hibou-conformite --rendre`. Forge éteinte : la fiche sort en texte. Les emplacements des secrets sont des cases à remplir à la main. Date de la dernière fiche : mesure `hibou_fiche_secours_timestamp`.
+- Test : autotest (serveurs, hôtes et ordre justes, hôte inconnu à noter, aucun secret, sites sans PBS ni ntfy) ; PDF fait avec le vrai module d’export : 2 pages, relues. Pas essayé sur un serveur.
+
+### N832 — Une protection coupée ne se voit nulle part
+- Constat : copie hors du cluster, renouvellement automatique des secrets ou fiche de secours existent, mais rien ne dit à l’administrateur qu’il ne s’en sert pas.
+- Diff : `a_activer` dans `amorces/admin/page.py` (sept protections, d’après `config.env`, les mesures et les comptes) et une liste en bas de la vue d’ensemble. Une valeur inconnue n’affiche rien. Les
+  choix sans risque (annuaire, durée de conservation) n’y sont pas. `copier()` remplace le bloc de commande déjà écrit une fois.
+- Test : contrôles de `page.py` (tout activé ou inconnu : liste vide ; tout coupé : sept lignes dans l’ordre) ; page affichée avec des données simulées, Brume en 1280 px et Nuit en 390 px. Pas essayé sur un serveur.
+
+### N833 — Une personne part, ses tickets et ses pages restent à son nom
+- Constat : `comptes retirer` bloque la connexion sans rien dire de ce qui était à sa charge. Tickets jamais repris, pages sans responsable actif, travail jamais poussé découvert à l’effacement.
+- Diff : `amorces/admin/depart.py` (liste, puis tickets réassignés et pages par une pull request), `comptes depart` et `comptes confier`, question posée par `comptes retirer`, section dans la fiche de la page
+  d’administration. L’espace de code se lit par le conteneur de la personne : un dépôt préparé par elle ne s’ouvre jamais avec les droits de forge. Des tâches du chat, seulement le nombre.
+- Trouvé en essayant : Forgejo 17 retire l’ancienne personne d’un ticket puis refuse la nouvelle si elle n’a pas accès au dépôt ; le ticket restait sans personne. L’accès est vérifié avant.
+- Test : contrôles du module et de `comptes` (mot de passe absent de la commande) ; vrai Forgejo 17.0.5 en conteneur : tickets, dépôt inaccessible, pages dans un dossier avec espace et accent, pull request d’un
+  seul commit, autre responsable intact. Travail non poussé et tâches du chat : pas essayés sur de vrais services.
+
+### N834 — Le dossier de conformité ignore le règlement européen sur l’IA
+- Constat : NIS2, ANSSI et RGPD y sont, pas le règlement (UE) 2024/1689. Son article 50 s’applique depuis le 2 août 2026, et l’article 4 a été réécrit en juillet par le règlement (UE) 2026/1744 : favoriser la
+  maîtrise de l’IA, sans niveau à garantir pour chacun.
+- Diff : liste `IA` et preuve `charte_ia` dans `amorces/conformite/conformite.py` ; `amorces/conformite/charte-ia.md`, proposée dans la même pull request que le dossier tant qu’elle n’existe pas, puis jamais retouchée.
+  Le dossier dit aussi ce que Hibou ne fait pas : aucune marque normalisée sur les images et les documents exportés (article 50, paragraphe 2).
+- Source : textes lus au Journal officiel (L 2026/1744 du 24.7.2026) et sur le service de la Commission pour l’article 50. Aucun juriste ne les a relus.
+- Test : autotest (chaque ligne a ses colonnes, états de la charte) ; vrai Forgejo 17.0.5 : charte et dossier dans une seule pull request, rien de proposé une fois fusionnée.
+
+### N835 — Personne ne sait ce qu’une mise à jour apporte
+- Constat : les nouveautés sont dans les notes de version, sur GitHub, que l’équipe ne lit pas. Une fonction comme la recherche approfondie reste inconnue.
+- Diff : `amorces/accueil/nouveautes.txt` et `nouveautes_accueil`, section « Nouveau dans Hibou » de la page d’accueil. « Essayer » passe par `?q=` d’Open WebUI. L’autotest refuse un fichier écrit pour une autre version.
+- Test : autotest ; page affichée en 1280 et 390 px, Brume et Nuit ; vrai Open WebUI 0.14.3 : la demande s’écrit dans le champ sans partir, y compris après une connexion par mot de passe. Pas essayé avec la connexion par la forge.
+
 ### N758 — Après un redémarrage de la VM, la création d’images voit aussi la carte de la recherche
 
 - Constat (banc, doc avec création d’images sur une carte prêtée) : après arrêt et démarrage de la VM, ComfyUI voit deux cartes au lieu d’une
@@ -4048,6 +4092,37 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   `hibou-services` passe par un petit script qui refait les liens et recrée les conteneurs quand les numéros ont changé.
 - Test : autotest (UUID dans les deux listes, lien sur la bonne ligne de `nvidia-smi -q`, recréation présente ; mutation sans recréation vue).
   Preuve au banc (26/12) : deux arrêts et démarrages de doc, numéros relevés 1,0,2 puis 1,2,0 ; ComfyUI ne voit que sa carte, llama-swap les deux siennes ; dix images sur dix.
+
+### N836 — Une personne qui arrive ne sait pas par où commencer
+- Constat : un compte créé donne accès à tout, sans dire quoi lire. Le site classe les pages par type, pas par urgence.
+- Diff : `amorces/hibou-docs/outils/nouveau.py` écrit « Pour commencer » avant la construction du site ; `moi.js` la propose aux comptes de moins de 30 jours ; Caddy ne redirige `/nouveau` que si la page est publiée ; `comptes ajouter` donne l’adresse à envoyer.
+- Test : autotest ; vrai mkdocs en mode strict ; vrai Caddy et navigateur : compte récent, compte ancien, page pas encore publiée. L’API de la forge était simulée.
+
+### N837 — Une alerte dit ce qui ne va pas, jamais pourquoi
+- Constat : après une alerte, la personne ouvre plusieurs journaux, cherche ce qui a changé et retrouve la procédure, à la main.
+- Diff : `amorces/supervision/piste.py` et `hibou-piste.timer` (2 min) ; un seul relevé pour les alertes parties ensemble ; `anonymiser.py` avant le modèle ; réponse JSON gardée seulement si l’indice cité existe mot pour mot dans le relevé ; vérifications qui changent quelque chose retirées ; section « Alertes » de la page d’administration.
+- Test : autotest ; vrais Prometheus, node-exporter, ntfy et Open WebUI, ce dernier tué par manque de mémoire : cause juste donnée par Qwen3.5 4B (le plus petit modèle de Hibou) sur processeur, en 77 s. Second essai avec un chat en marche : sans l’état des conteneurs, le modèle disait « arrêté » à tort ; cet état est maintenant dans le relevé. Page affichée en 1280 et 390 px. Pas essayé : journaux systemd (conteneur d’essai sans systemd), doc et dev réels.
+
+### N838 — Une personne ne peut pas obtenir une copie de ses données
+- Constat : `comptes effacer` existe, pas son pendant. Répondre à une demande d’accès voulait dire lire la base du chat à la main.
+- Diff : `amorces/admin/donnees.py` (chat, Hibou · Code, forge, journal ; tables et colonnes de secrets écartées), `comptes_donnees` ; Caddy sert `/moi/donnees` d’après la session vérifiée ; `systemd-tmpfiles` efface après 7 jours ; `comptes effacer` retire aussi l’archive.
+- Test : autotest ; vrais Open WebUI 0.14.3, Forgejo 17.0.5, base OpenCode 1.19.6 et Caddy : archive complète, rien d’une autre personne ; refus pour une autre personne, sans connexion, avec un en-tête forgé et avec un nom piégé. oauth2-proxy était simulé.
+
+### N839 — Rien à montrer à la direction sur l’usage de Hibou
+- Constat : les nombres existent, dans cinq tableaux Grafana et un résumé hebdomadaire pour administrateurs. Personne ne voit venir un disque plein.
+- Diff : `amorces/supervision/bilan.py` (bases du chat, de Hibou · Code et de la forge ; Prometheus sur 30 jours ; PDF par `hibou-conformite --rendre`), minuterie `hibou-bilan` du composant `resume`, `hibou bilan`, liste et téléchargement dans la page d’administration. Les heures où forge est arrêtée comptent comme une coupure. Le dossier de conformité cite aussi la copie des données d’une personne (N838).
+- Test : autotest ; vrai Prometheus 3.5 avec 30 jours de mesures fabriquées : coupures de 2 h et 12 h, 300 W et disque qui se remplit retrouvés à leur valeur ; PDF d’une page par l’export du chat ; téléchargement refusé sans rôle et avec un nom piégé.
+
+### N840 — Relecture des N830 à N839
+- Constat : la 0.28.0 publie le site depuis forge (N860), plus depuis le runner : la page « Pour commencer » (N836) n’y serait jamais arrivée. Départ d’une personne : documentation illisible, liste de pages vide sans le dire. « À activer » : fiche de secours toujours demandée sur un hôte sans node-exporter, même faite.
+- Diff : `nouveau.py` lancé par `hibou-publication` ; pages « inconnues » dites comme telles ; date de la fiche écrite sur forge plutôt que sur l’hôte.
+- Test : autotests complétés. Pas essayé sur un serveur.
+
+### N841 — Seconde relecture des N837 à N839
+- Constat : le bilan lisait `/srv/hibou/opencode` (réglages) au lieu de `/srv/opencode` (conversations) : Hibou · Code n’y aurait jamais figuré. L’archive d’une personne oubliait ses lignes « chat » du journal, écrites sous son nom affiché, et ses conversations de Hibou · Code si la base est d’une autre version, sans le dire. Aide aux pannes : `docker compose down` passait pour une vérification.
+- Cause : l’autotest du bilan fixait le dossier ; `journal()` ne comparait qu’à l’identifiant.
+- Diff : bon dossier ; nom affiché accepté pour la source « chat » seulement, et seulement s’il est unique ; base illisible dite dans LISEZ-MOI, « non mesuré » dans le bilan ; filtre `ECRIT` complété.
+- Test : autotests complétés (nom affiché d’une autre personne égal à l’identifiant, homonymes, base inconnue). Pas essayé sur un serveur. À la fusion avec OpenCode 2 (tables `session_v2`, `session_message`, `session_part`) : lire aussi ces tables dans `donnees.py` et `bilan.py`.
 
 ### N761 — Base « Hibou · Sécurité » : chargement refusé (401) après un passage de Hibou
 

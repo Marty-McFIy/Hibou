@@ -54,10 +54,16 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Essai de bout en bout | `hibou essai` : compte temporaire, connexion par Forgejo au chat, à OpenCode et à Grafana, réponses sourcées, fichier joint, export, PR, runner, relecture, notifications, documents bureautiques joints, tests et relecture d’une PR de code, attente annoncée, boutons Publier et Word, « Documenter un dépôt » (depuis Hibou et en direct), agent de code (ticket → PR) ; 26 contrôles en 6 à 8 min ; contrôles des composants absents « SAUTÉ » | Validé |
 | Comptes des personnes | `hibou comptes` : ajouter une personne ou plusieurs d’un coup (fichier ou CSV), changer d’équipes ou de priorité, nouvelle clé personnelle, retirer (connexion bloquée), appliqué à forge, doc et dev, même sur d’autres hôtes | Validé |
 | Tâches planifiées | Automatisations du chat (demande à Hibou à heure fixe) ; un nom qui finit par `[notification]` ou `[ticket équipe/dépôt]` envoie aussi la réponse là ; un échec est signalé | À essayer au banc |
+| Départ d’une personne | `hibou comptes depart` et sa fiche : tickets, pages, pull requests, relectures, travail non poussé, dépôts, tâches ; « Confier » à une autre personne | À valider (vrai Forgejo hors serveur, N833) |
 | Données d’une personne | `hibou comptes effacer` : après « retirer », efface définitivement ses conversations, fichiers, espace de travail et comptes ; ce qu’elle a partagé reste à l’équipe. `hibou conservation <mois>` : conversations effacées après une durée sans activité, désactivé par défaut | À essayer au banc |
 | Comptes créés dans Forgejo | Personne créée dans Forgejo et ajoutée à l’équipe dev : instance OpenCode en 5 min au plus, administrateurs prévenus ; retirée de l’équipe, elle perd son instance ; `hibou comptes` reste la référence (rang, clé, retrait) | Validé (instance en 4 min, retrait en 31 s) |
 | Garde-fou des modèles | Ancien modèle gardé à chaque changement (`/srv/models.precedent`) ; recul à l’évaluation (plus de 10 % et plus d’une tâche et demie) : alerte `ModelesEnRecul` ; `hibou revenir-modeles doc\|dev` | Validé (recul provoqué, alerte, retour) |
 | Page d’accueil | `accueil.<domaine>` en HTTP et HTTPS : services, certificat de l’autorité interne à installer, notifications | Validé |
+| Nouveautés sur l’accueil | Deux ou trois par version, avec une demande prête à essayer dans le chat | À valider (vrai Open WebUI hors serveur, N835) |
+| Accueil d’un nouvel arrivant | Page « Pour commencer » tirée de la documentation, proposée les 30 premiers jours | À valider (vrais mkdocs et Caddy hors serveur, N836) |
+| Aide aux pannes | Cause probable de chaque alerte, avec la ligne de journal qui l’indique, pour les administrateurs | À valider (vraie panne du chat hors serveur, N837) |
+| Copie des données d’une personne | `hibou comptes donnees` : archive lisible, téléchargée par elle seule depuis l’accueil pendant 7 jours | À valider (vrais Open WebUI, Forgejo et Caddy hors serveur, N838) |
+| Bilan du mois | Une page en PDF le 1er, dans la page d’administration : usage, disponibilité, électricité, à prévoir ; `hibou bilan --afficher` | À valider (vrai Prometheus et export du chat hors serveur, N839) |
 | Avis et idées | Formulaires « Donner un avis » et « Proposer une idée » (dépôt `hibou-avis`), réaction 👍 pour « moi aussi », onglet « Avis » de la page d’administration ; pouces du chat sans copie de la conversation | À valider (essayé hors serveur) |
 | « Pour toi » | Sur la page d’accueil : tes tickets, tes PR à relire, tes derniers documents ; lu avec tes droits Forgejo, rien de stocké | Validé (essai) |
 | Rotation des secrets | `hibou renouveler-secrets` : nouvelles clés d’API, jetons des comptes de service (anciens révoqués), applications de connexion, secret du webhook | Validé (diagnostic et essai complets après coup) |
@@ -198,6 +204,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Résumé de la semaine | « Hibou cette semaine » chaque lundi à 8 h dans ntfy (usage, évaluations, sauvegardes, alertes) ; `hibou semaine --afficher` | Validé |
 | Alertes | Prometheus, Alertmanager, notifications ntfy (`alertes.<domaine>`, sujet `hibou`, administrateurs) ; machine injoignable, disque, température, SMART, sauvegarde en retard, attente longue, file bloquée, contexte saturé, évaluation | Validé |
 | Alerte de service arrêté | Le chat, la forge, l’agent de chaque personne et la documentation appelés chaque minute depuis forge ; alerte après 5 minutes sans réponse, frise « Services de forge » dans Grafana | À valider (essayé hors banc, N590) |
+| Alerte de secours | doc et dev surveillent forge et préviennent eux-mêmes (ntfy, port 8880) si elle tombe ou si ses alertes ne partent plus | À valider (essayé avec le vrai ntfy, hors serveur, N830) |
 | Notifications d’équipe | Sujet ntfy `hibou-pr` : PR à relire, relecture prête ou impossible ; ouvert aux équipes doc et dev | Validé |
 | Usage par personne | Tokens lus et générés par personne sur 7 jours, dans « LLM en direct » : pour dimensionner les cartes | Validé |
 | Évaluation des modèles | `hibou-eval` chaque dimanche, ou `hibou evaluer doc\|dev\|tout` : code, rédaction, vision ; doc et dev évalués en parallèle ; scores dans Grafana ; une erreur d’API compte 0 | Validé |
@@ -208,6 +215,8 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Contenu des sauvegardes prouvé | Essais mensuels (VM et hors cluster) : bases vérifiées, comptes, dépôts, tickets, conversations et fichiers comptés et comparés à la forge en service ; arrêt avant de remplir le stockage ; alerte si aucun essai n’a eu lieu ; bouton dans la page d’administration | À essayer sur un serveur (essayé avec un Proxmox simulé et une vraie base Forgejo) |
 | Sauvegarde hors cluster | `hibou hors-cluster` : Proxmox Backup Server, chiffrée côté client, relue après envoi ; jeton qui n’efface rien | Validé |
 | Essai de reprise hors cluster | Chaque mois, ou `hibou essai-reprise` : la sauvegarde hors cluster est rouverte et contrôlée, résultat au dossier de conformité (0.20.0) | Validé (38 s) |
+| « À activer » | Vue d’ensemble de la page d’administration : protections encore coupées, risque, commande ou onglet | À valider (données simulées, N832) |
+| Fiche de secours | `hibou fiche-secours` : deux pages à imprimer (serveurs, ordre de redémarrage, commande selon la panne, cases à remplir à la main), sans secret | À valider (PDF réel fait hors serveur, N831) |
 | Reconstruire après la perte du cluster | `hibou reconstruire` : nouvelle forge depuis l’instantané hors cluster, données identiques | Validé (41 min) |
 | Haute disponibilité de forge | Activée seule si le cluster le permet (quorum, 3 votes, stockage partagé) ; jamais sur les hôtes de doc et dev | À valider (bascule réelle) |
 | Qualité des réponses | Avis du chat (pouce levé ou baissé) comptés par modèle et raison, sans contenu ; tableau Grafana, alerte | Validé |
@@ -215,7 +224,8 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Usage par équipe | « Hibou · Usage par équipe » : questions, temps de calcul des cartes, documents publiés, pull requests par équipe ; aucun nom, seuil de 3 personnes | Validé (essai) |
 | Tableau de l’agent | « Hibou · Agent de code » : tickets confiés (faits, échecs, refus), durée, réussite, dépendances en attente, âge de la base de failles | Validé |
 | Journal d’audit | Accès, échecs de connexion, actions d’administration, droits, usage du chat, commandes `hibou` : métadonnées seules, ajout seul, 12 mois ; `hibou audit` | Validé |
-| Dossier de conformité | NIS2, 42 mesures ANSSI, RGPD : page vivante mensuelle et PDF daté (`hibou conformite --pdf`) | Validé |
+| Dossier de conformité | NIS2, 42 mesures ANSSI, RGPD, règlement européen sur l’IA (N834) : page vivante mensuelle et PDF daté (`hibou conformite --pdf`) | Validé |
+| Charte d’usage de l’IA | Une page à compléter, proposée avec le dossier de conformité ; articles 4 et 50 du règlement européen | À valider (vrai Forgejo hors serveur, N834) |
 | Annuaire de l’entreprise | `hibou annuaire` : comptes et équipes depuis Active Directory (LDAPS, groupes imbriqués), comptes sortis désactivés | Validé (Samba AD d’essai) |
 | Signatures | Bundle et versions signés en ed25519 + ML-DSA-87 (post-quantique) ; `verifier` retient les clés | Validé |
 | Inventaire vivant | Fiches de dépôts refaites quand le code change ; ticket « Pages à revoir » avec responsables | Validé |

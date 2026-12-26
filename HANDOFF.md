@@ -2,6 +2,30 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Après la 0.28.0, équipe et administration : état au 26/12/2026 (branche `claude/project-thread-ikr2pm`, base : la 0.28.0)
+
+Dix idées acceptées, une par une (N830 à N839), pour après la 0.28.0. Numéros libres : N840 à N859. **Rien n’est essayé sur un serveur Hibou.**
+
+Essais au banc, à faire en un passage après `mettre-a-jour forge`, puis `doc`, puis `dev` :
+
+1. Alerte de secours (N830) : `sudo hibou-secours essai` sur doc et dev, reçu sur un téléphone Android et dans un onglet. Arrêter forge 7 minutes
+   (`qm shutdown`) : un message après 5 minutes, un autre au retour. Arrêter `hibou-forge-prometheus-1` 16 minutes : « alertes de forge coupées ». `free -h` de la VM avant et après.
+2. Fiche de secours (N831) : `./hibou fiche-secours` sur l’hôte de forge puis sur un autre ; PDF de deux pages, hôtes justes. Forge éteinte : la fiche sort en `.md`.
+3. « À activer » (N832) : sur la vue d’ensemble, chaque ligne correspond à l’état réel ; lancer `./hibou fiche-secours`, la ligne disparaît dans les deux minutes ; « Ouvrir » mène au bon onglet.
+4. Départ (N833) : un compte d’essai avec un ticket, une page `responsable:`, une pull request, un dépôt cloné et modifié dans Hibou · Code, une tâche programmée : tout est dans `hibou comptes depart` et dans sa fiche ; « Confier » à un autre, puis `comptes retirer`.
+5. Règlement sur l’IA (N834) : `hibou conformite --pdf` : section et charte dans la pull request ; fusionner, relancer : charte non reproposée, nombre de passages à compléter juste.
+6. Nouveautés (N835) : « Essayer », déconnecté puis connecté par la forge : la demande est dans le champ du chat, pas envoyée.
+7. Nouvel arrivant (N836) : mettre `nouveaux: 1` à une page et la fusionner (forge publie en une minute, N860), créer un compte : sur l’accueil, « Pour commencer » s’ouvre et contient la page.
+8. Aide aux pannes (N837) : arrêter le conteneur du chat, attendre l’alerte puis la piste ; remplir un disque ; débrancher dev (doc doit répondre à sa place) ; vérifier que Hibou · Code n’est pas ralenti pendant la lecture.
+9. Données d’une personne (N838) : `hibou comptes donnees` pour un compte réel ; télécharger depuis l’accueil avec ce compte, puis essayer avec un autre ; vérifier les conversations de Hibou · Code.
+10. Bilan du mois (N839) : `hibou bilan` sur forge ; comparer questions, disponibilité et kWh à Grafana ; ouvrir le PDF depuis la page d’administration (une seule page, polices de la charte) ; message reçu par les administrateurs.
+
+À la fusion avec OpenCode 2 : `amorces/admin/donnees.py` et `amorces/supervision/bilan.py` doivent lire ses nouvelles tables (N841) ; d’ici là, ils disent « illisibles » et « non mesuré ».
+<!-- essais équipe -->
+
+À chaque nouvelle version : réécrire `amorces/accueil/nouveautes.txt` (l’autotest échoue sinon). À la fusion avec la 1.0.0, vérifier que la première visite (N433) et ces nouveautés ne se répètent pas.
+À la fusion avec la 1.0.0 : la même alerte peut aussi partir par le relais de courriel (N430), depuis doc ou dev.
+
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 
 Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’il faut refusionner ici de temps en temps. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations

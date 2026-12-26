@@ -74,7 +74,8 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
   Hibou · Code reste prioritaire, une réponse en cours se termine (`HIBOU_RENFORT=0` le coupe).
 - **Raisonnement coupé** pour les modèles qui en ont un (Qwen3.5, Qwen3.8) dans le chat de doc, le relecteur et la
   compression : sinon ils peuvent épuiser leur budget de réponse avant d’écrire quoi que ce soit.
-- **Pare-feu** : les ports 8080, 8188, 9100 et 9835 ne répondent qu’à forge.
+- **Pare-feu** : les ports 8080, 8188, 9100 et 9835 ne répondent qu’à forge. Le port 8880 de doc et dev (alerte de secours) se lit depuis tout le réseau, sans compte ;
+  il ne dit que l’état de forge, et n’accepte aucun envoi venu d’ailleurs que de sa VM.
 
 ## forge
 

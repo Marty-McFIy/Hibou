@@ -2,7 +2,7 @@
 # Liste : « dossiers.json » de hibou-docs (relu par pull request), sinon celle livrée avec Hibou.
 #  - chaque dossier est créé une seule fois par personne : supprimé ou renommé, il ne revient pas ;
 #  - une consigne changée dans la liste suit dans le dossier, sauf si la personne l'a réécrite ;
-#  - un partage de dossier avec une équipe que la personne a quittée est retiré.
+#  - un partage de dossier avec une équipe que la personne a quittée est retiré ; pas celui d'un dossier transmis à l'administrateur (N593).
 # Écrit dans la base d'Open WebUI (0.13) : son API ne crée un dossier que pour la personne connectée.
 import base64, hashlib, json, os, sqlite3, sys, time, urllib.request, uuid
 
@@ -26,17 +26,20 @@ def valider(liste):
 
 
 def liste_voulue():
-    """dossiers.json de hibou-docs s'il existe et se lit ; sinon la liste livrée."""
+    """dossiers.json de hibou-docs, ou la liste livrée s'il n'y en a pas. Illisible pour l'instant : liste vide, rien n'est créé ni changé
+    (un dossier donné ne se reprend pas)."""
     defaut = valider(json.load(open(DEFAUT, encoding="utf-8")))
     try:
         jeton = next(l.split("=", 1)[1].strip() for l in open("/srv/hibou/inventaire.env") if l.startswith("JETON="))
         r = urllib.request.Request(f"{FORGE}/api/v1/repos/hibou/hibou-docs/contents/dossiers.json?ref=main", headers={"Authorization": f"token {jeton}"})
         return valider(json.loads(base64.b64decode(json.load(urllib.request.urlopen(r, timeout=10))["content"])))
-    except (OSError, StopIteration):   # pas de fichier (404) ou pas de documentation : la liste livrée
+    except (FileNotFoundError, StopIteration):   # pas de documentation installée
         return defaut
+    except OSError as x:   # Forgejo arrêté ou en mise à jour : au prochain passage
+        return defaut if getattr(x, "code", None) == 404 else []
     except (ValueError, AttributeError, KeyError) as x:
         print(f"dossiers.json de hibou-docs ignoré : {x}")
-        return defaut
+        return []
 
 
 def sceau(t):
@@ -73,8 +76,9 @@ def appliquer(c, voulus, donnes, t):
                     maj += 1
     retires = c.execute(
         "DELETE FROM access_grant WHERE resource_type = 'folder' AND NOT (principal_type = 'group' AND EXISTS ("
-        "SELECT 1 FROM folder f JOIN group_member m ON m.user_id = f.user_id JOIN \"group\" g ON g.id = m.group_id "
-        "WHERE f.id = access_grant.resource_id AND g.id = access_grant.principal_id AND instr(g.name, ':') > 0))").rowcount
+        "SELECT 1 FROM folder f JOIN user u ON u.id = f.user_id JOIN \"group\" g ON g.id = access_grant.principal_id "
+        "WHERE f.id = access_grant.resource_id AND instr(g.name, ':') > 0 AND (u.role = 'admin' "
+        "OR EXISTS (SELECT 1 FROM group_member m WHERE m.user_id = u.id AND m.group_id = g.id))))").rowcount
     return crees, maj, retires
 
 
@@ -119,6 +123,9 @@ def autotest():
     c.execute("INSERT INTO access_grant VALUES ('knowledge', 'k', 'user', '*', 'read')")
     assert appliquer(c, v, donnes, 5) == (0, 0, 4)
     assert c.execute("SELECT principal_id FROM access_grant WHERE resource_type = 'folder'").fetchall() == [("g1",)]
+    f = c.execute("SELECT id FROM folder WHERE user_id = 'b'").fetchone()[0]    # administrateur, hors équipe : dossier transmis (N593)
+    c.executemany("INSERT INTO access_grant VALUES ('folder', ?, ?, ?, 'read')", [(f, "group", "g2"), (f, "group", "g0"), (f, "user", "a")])
+    assert appliquer(c, [], donnes, 6) == (0, 0, 2)
     for mauvais in ({}, [{"id": "x"}], [{"id": "x", "nom": "X"}, {"id": "x", "nom": "Y"}]):
         try:
             valider(mauvais)

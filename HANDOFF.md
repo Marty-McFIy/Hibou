@@ -29,7 +29,7 @@ Essais faits hors banc : vraie Forgejo 17.0.5, vrai OpenCode 2.6.7 dans une imag
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 
 Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’il faut refusionner ici de temps en temps. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
-(#77, PR 94), procédures réutilisables (#78, PR 101). Numéros du journal : N200 à N203, N350, N351 ; libres : N204 à N229.
+(#77, PR 94), procédures réutilisables (#78, PR 101). Numéros du journal : N200 à N203, N350, N351, N861 à N865 (relecture) ; libres : N204 à N229.
 **Rien n’est essayé sur un serveur Hibou ni avec un vrai modèle** : vrai Open WebUI 0.14.3 (paquet pip), retouché comme sur un serveur, modèle simulé.
 
 - **Retiré à la fusion** : le planificateur maison de la 0.26.0 (`amorces/taches/`, `hibou taches`), remplacé par les automatisations d’Open WebUI (N594), avec les
@@ -50,7 +50,7 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’i
 2. Avec un compte ordinaire et les vrais modèles, dans une même suite de conversations :
    - souvenirs : « souviens-toi que », question liée, question sans rapport (rien de joint), « oublie que », interrupteur coupé ;
    - recherche approfondie (bouton) sur une question couverte par la documentation, le matériel et la forge : les trois dans les sources, puis export PDF ;
-   - procédure publique par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;
+   - procédure publiée moins de deux minutes après la fusion (`journalctl -u hibou-publication`) ; publique, par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;
    - page, schéma, tableau, puis correction de la page (Hibou, puis Hibou · Code) : bloc html complet, sans CDN ; exports, plein écran, portail ;
    - tâches planifiées, avec un compte administrateur : une simple, une `[notification]`, une `[ticket équipe/dépôt]`, journal, retrait ; le compte
      ordinaire n’en voit pas la page.
@@ -124,7 +124,7 @@ Prévoir trois comptes d’essai : A (équipe doc), B (équipe dev), C (à retir
 
 16. Arrêter tour à tour le chat, Forgejo, un agent et la documentation : alerte après 5 minutes, puis fin d’alerte (N590). Arrêter ComfyUI et llama-swap, puis
     `hibou diagnostic --panne` sur chaque hôte : la cause s’y lit ; lire le fichier en entier, aucun nom, aucune adresse (N704, N705).
-17. Création d’images (#86) : dix images de suite, `mettre-a-jour doc`, arrêt et démarrage de la VM, dix images de nouveau.
+17. Création d’images (#86) : dix images de suite, `mettre-a-jour doc`, arrêt et démarrage de la VM, dix images de nouveau. **Fait au banc (26/12) : 3 × 10 images sur 10, 4 s chacune ; défaut trouvé et corrigé (N758, cartes mélangées après redémarrage), preuve sur deux redémarrages. Hypothèse forte : N758 est la cause du ticket 86 (création d’images perdue après un redémarrage) ; ticket laissé ouvert jusqu’à la preuve chez les personnes touchées.**
 18. `hibou essai-restauration`, puis le même par le bouton de la page : comptes, dépôts et conversations annoncés, aucun disque resté (`pvesm list`) (N700, N701, N753).
     Une fois avec le stockage de forge presque plein : l’essai passe sur un autre, ou dit combien il manque (N753).
     Une fois interrompu par Ctrl+C, puis relancé. Arrêt « stockage plein » : voir N701 au journal. `essai-reprise` si le PBS d’essai est allumé (N702).

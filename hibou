@@ -5209,6 +5209,18 @@ restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente
   note "La VM forge va revenir à son état du $quand, puis être réalignée sur ce bundle ($VERSION_HIBOU).
         Tout ce qui a été fait dans forge depuis sera perdu : dépôts, tickets, comptes, conversations du chat, tableaux.
         L’état actuel est sauvegardé d’abord sur $st (restaurable de la même façon)."
+  # N894 : la VM revient sur le stockage où vivait son disque (forge déplacée sur un SSD, par exemple), si la place suffit ;
+  # sinon sur le stockage par défaut, annoncé avant la confirmation.
+  local cible="$HIBOU_STOCKAGE" ici disque_go libre_go
+  ici=$(qm config "$id" 2>/dev/null | sed -n 's/^scsi0: *\([^:,]*\):.*/\1/p' | head -1)
+  if [[ -n "$ici" && "$ici" != "$HIBOU_STOCKAGE" ]]; then
+    disque_go=$(du -s --block-size=1G "$(pvesm path "$(qm config "$id" | sed -n 's/^scsi0: *\([^,]*\).*/\1/p')" 2>/dev/null)" 2>/dev/null | cut -f1)
+    libre_go=$(pvesm status --storage "$ici" 2>/dev/null | awk 'NR > 1 {print int($6 / 1048576)}')
+    if [[ -n "$disque_go" && -n "$libre_go" ]] && (( libre_go >= disque_go + 5 )); then cible=$ici
+    else note "Le stockage $ici, où vit aujourd’hui le disque de forge, n’a pas la place d’une seconde copie le temps de la restauration ($libre_go Go libres) :
+        forge reviendra sur $HIBOU_STOCKAGE. Tu pourras la remettre ensuite sur $ici (qm disk move $id scsi0 $ici --delete 1)."; fi
+  fi
+  note "Forge sera restaurée sur le stockage $cible."
   [[ -z "${HIBOU_ADMIN_WEB:-}" ]] || secrets "$b"   # page d’administration : la phrase arrive avant la confirmation
   read -rp "  Tape « restaurer » pour confirmer : " r || r=""
   [[ "$r" == restaurer ]] || erreur "Restauration annulée : rien n’a changé."
@@ -5227,14 +5239,14 @@ restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente
   ! qm status "$id" >/dev/null 2>&1 || qm stop "$id" >/dev/null 2>&1 || true
   # N753 : forge réinstallée depuis cette sauvegarde : Proxmox VE 9.3 y voit une autre VM et refuse, malgré --force. La personne vient de confirmer.
   local force=(--force 1); [[ "$(qmrestore help 2>&1)" != *allow-identity-mismatch* ]] || force+=(--allow-identity-mismatch 1)
-  r=$(qmrestore "$vol" "$id" "${force[@]}" --storage "$HIBOU_STOCKAGE" 2>&1) \
-    || erreur "La restauration a échoué : $(grep -v '^progress' <<< "$r" | tail -n 3 | tr '\n' ' ')" "Sur cet hôte : qmrestore $vol $id ${force[*]} --storage $HIBOU_STOCKAGE"
+  r=$(qmrestore "$vol" "$id" "${force[@]}" --storage "$cible" 2>&1) \
+    || erreur "La restauration a échoué : $(grep -v '^progress' <<< "$r" | tail -n 3 | tr '\n' ' ')" "Sur cet hôte : qmrestore $vol $id ${force[*]} --storage $cible"
   qm start "$id" >/dev/null
   attendre_ssh "$HIBOU_IP_FORGE"
   # N892 : la sauvegarde porte le code de sa version ; une clé SSH refusée par Forgejo est réparée tout de suite.
   sleep 30; ssh_vm "$HIBOU_IP_FORGE" 'if sudo docker logs --tail 40 hibou-forge-forgejo-1 2>&1 | grep -q "unexpected ssh public key"; then sudo rm -f /srv/forgejo/data/git/.ssh/authorized_keys; sudo docker restart hibou-forge-forgejo-1 >/dev/null; echo refaites; fi' 2>/dev/null \
     | grep -q refaites && note "Clés SSH de Forgejo refaites : le fichier de la sauvegarde ne correspondait plus à sa base."
-  fait "Forge restaurée dans son état du $quand."
+  fait "Forge restaurée dans son état du $quand, sur le stockage $cible."
   etape "Réalignement de forge sur ce bundle"
   # Sauvegarde d’avant le dernier renouvellement des secrets : elle ramène les anciens jetons, qui sont révoqués de nouveau.
   local neufs; neufs=$(cat /var/lib/hibou/secrets-renouveles 2>/dev/null || echo 0)
@@ -14251,6 +14263,8 @@ PY
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
     # N757 : une liste de cartes vide donne [] et non [""] (le runtime NVIDIA refuse une carte vide).
     [[ "$(liste_json)" == "[]" && "$(liste_json 0 2)" == '["0","2"]' ]] || erreur "Cartes : liste vide mal écrite dans le compose (N757)."
+    # N894 : « hibou restaurer » remet forge sur le stockage où vivait son disque, pas d’office sur le stockage par défaut.
+    declare -f restaurer | grep -q 'qmrestore "$vol" "$id" "${force\[@\]}" --storage "$cible"' || erreur "Restauration de forge sur le stockage par défaut au lieu du sien (N894)."
     # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.
     declare -f diagnostic | grep -q 'HIBOU_ADMIN_NOM:-' || erreur "Diagnostic arrêté sur le nom du compte administrateur (N893)."
     # N892 : clé SSH refusée par Forgejo réparée à la mise à jour, au démarrage, à l’essai de restauration et à la restauration.

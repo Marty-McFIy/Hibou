@@ -4074,3 +4074,11 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : le diagnostic ne lit pas les secrets ; le nom du compte administrateur, affiché quand il est le seul sans restriction, n’y est pas défini.
 - Diff : le nom affiché a une valeur par défaut ; le diagnostic va jusqu’au bout.
 - Test : autotest. Au banc : `hibou diagnostic` complet.
+
+### N894 — `hibou restaurer forge` remet la VM sur le stockage par défaut
+
+- Constat (banc) : forge vivait sur un SSD ; après `hibou restaurer forge`, son disque est sur le stockage par défaut, sans message.
+- Cause : la restauration passait toujours le stockage par défaut à `qmrestore`.
+- Diff : la VM revient sur le stockage où vivait son disque si la place d’une seconde copie y est ; sinon sur le stockage par défaut,
+  annoncé avant la confirmation avec la commande pour l’y remettre ensuite. Le stockage choisi est dit avant et après.
+- Test : autotest. Au banc : calcul du stockage relu sur la forge remise sur le SSD.

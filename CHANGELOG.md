@@ -11,6 +11,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   commentaire, puis l’étiquette `hibou` lance le travail d’après ce plan (N801).
 - **L’agent répond aux relectures** : tes remarques sur sa pull request sont corrigées sur la même branche, avec une réponse dans chaque fil. D’office
   pour les pull requests nées d’un ticket ; pour les autres, pose l’étiquette `hibou` sur la pull request (N803).
+- **Recherche dans tous les dépôts** : l’agent cherche dans le code, la documentation et les tickets de tous les projets avant d’écrire ce qui existe
+  peut-être déjà, et lit le fichier trouvé sans cloner le dépôt (N802).
 - **Règles retenues** : quand une remarque vaut pour tout le dépôt, l’agent propose de l’ajouter à `AGENTS.md`, dans une pull request à relire (N804).
 
 ## 1.0.0 — à paraître

@@ -4013,6 +4013,14 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Test : vraie Forgejo 17.0.5 et vrai OpenCode 2.6.7, modèle simulé qui tente trois écritures : les trois refusées, lecture permise, plan publié en
   9 s, puis pull request d’après le plan corrigé.
 
+### N802 — Hibou · Code ne voyait que le projet ouvert
+
+- Constat : l’agent réécrit ce qu’un autre dépôt contient déjà ; il faudrait les cloner tous pour le savoir.
+- Diff : commande `forgejo-chercher` dans l’image de l’agent, permise sans question, « plan » compris. Elle appelle `hibou-recherche`, le service du
+  chat, qui reconnaît l’agent à son jeton Forgejo : pas de clé de plus, lecture seule, `/notifier` refusé. Pour lui : `hibou-docs` compris, wikis exclus,
+  quatre lignes par fichier et douze fichiers. Le service démarre aussi sur une forge sans le chat.
+- Test : vraie Forgejo, commande lancée dans l’image de l’agent : code et tickets trouvés, fichier lu, faux jeton refusé, `/notifier` en 401 ; autotest.
+
 ### N803 — Agent des tickets : les relectures restaient sans suite
 
 - Constat : une remarque sur la pull request de l’agent demandait à une personne d’ouvrir OpenCode. `forgejo-pr` échouait si la pull request existait déjà.

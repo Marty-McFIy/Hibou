@@ -2440,7 +2440,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIE
 RUN npm install -g @opencode/cli@${OPENCODE_VERSION}
 # Seuls les réglages posés par Hibou comptent (mêmes variables dans hibou-code et les installateurs des postes).
 ENV OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_DISABLE_CLAUDE_CODE=1
-COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets gitleaks osv-scanner trivy hibou-fiche /usr/local/bin/
+COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets forgejo-chercher gitleaks osv-scanner trivy hibou-fiche /usr/local/bin/
 COPY ${sgw} /tmp/
 RUN python3 -m venv /opt/semgrep && /opt/semgrep/bin/pip install -q --no-cache-dir /tmp/${sgw} && rm -f /tmp/${sgw} && ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep
 USER node
@@ -2554,6 +2554,25 @@ set -eu
 p="${1:-$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")}"
 curl -fsS -H "Authorization: token $FORGEJO_TOKEN" "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/issues?state=open&type=issues&limit=50" \
   | jq -r 'if length == 0 then "Aucun ticket ouvert." else .[] | "#\(.number) \(.title)\n\((.body // "") | .[0:600])\n" end'
+SH
+  cat > "$CTX/forgejo-chercher" <<'SH'
+#!/bin/sh
+# forgejo-chercher <mots> : code et tickets de tous les projets (N802) ; forgejo-chercher --lire <projet>/<chemin> : un de ces fichiers.
+set -eu
+[ $# -gt 0 ] || { echo "Usage : forgejo-chercher <mots>   ou   forgejo-chercher --lire <projet>/<chemin>" >&2; exit 2; }
+if [ "$1" = --lire ]; then
+  p="${2%%/*}"
+  exec curl -fsS -m 60 -H "Authorization: token $FORGEJO_TOKEN" \
+    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/raw/$(printf '%s' "${2#*/}" | jq -sRr '@uri | gsub("%2F"; "/")')"
+fi
+r=$(curl -fsS -m 60 --noproxy '*' -G -H "X-Hibou-Agent: $FORGEJO_TOKEN" --data-urlencode "termes=$*" "${HIBOU_RECHERCHE:-http://hibou-recherche:8091}/") \
+  || { echo "Recherche indisponible : continue avec git clone et rg dans les projets que tu connais." >&2; exit 1; }
+printf '%s' "$r" | jq -r '
+  (if .erreur_code then "Code : recherche en échec (\(.erreur_code))." elif (.code | length) == 0 then "Code : rien." else
+    "Code :", (.code[] | "\(.depot)/\(.chemin)", (.lignes[] | "  \(.[0]): \(.[1])")) end),
+  (if .erreur_tickets then "Tickets : recherche en échec (\(.erreur_tickets))." elif (.tickets | length) == 0 then "Tickets : rien." else
+    "Tickets :", (.tickets[] | "  \(.depot)#\(.numero) (\(if .etat == "open" then "ouvert" else "fermé" end)) \(.titre)") end),
+  "Fichier entier : forgejo-chercher --lire <projet>/<chemin>"'
 SH
   # 0.17.0 (#51) : fiche technique du dépôt, sans modèle : langages, dépendances, commandes de test et de build, arborescence.
   cat > "$CTX/hibou-fiche" <<'PYF'
@@ -2675,7 +2694,7 @@ def fiche(racine, depot="", commit="", env=os.environ):
 if __name__ == "__main__":
     print(fiche(sys.argv[1] if len(sys.argv) > 1 else ".", os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_SHA", "")))
 PYF
-  chmod 755 "$CTX/forgejo-nouveau-depot" "$CTX/forgejo-pr" "$CTX/forgejo-tickets" "$CTX/hibou-fiche"
+  chmod 755 "$CTX/forgejo-nouveau-depot" "$CTX/forgejo-pr" "$CTX/forgejo-tickets" "$CTX/forgejo-chercher" "$CTX/hibou-fiche"
   construire opencode; rm -rf "$CTX"
   # 0.16.0 : OpenCode pour les postes (Windows, Linux), servi par la page d’accueil ; aucun secret dedans.
   local kp="$SORTIE/extra/postes" os
@@ -7164,6 +7183,7 @@ PYA
       systemctl disable --now smbd >/dev/null 2>&1 || true; note "Partage réseau arrêté (composant « partage » décoché)."
     fi
   fi
+  composant chat || recherche_installer   # avec le chat : amorcer_open_webui
   agent_etiquette "$b"
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent | couleurs_charte > /srv/supervision/grafana/dashboards/agent.json
   ! composant ci || dependances_installer
@@ -7247,6 +7267,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 - Jamais de push sur main. Travaille sur une branche : \`git checkout -b agent/<sujet>\`, puis commite.
 - Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request, ou met à jour celle qui est déjà ouverte ; sans arguments, titre et description sont tirés des commits).
 - Un lien en /compare/ n'est pas une pull request : seule \`forgejo-pr\` en ouvre une (elle affiche « Pull request ouverte : … »).
+- Avant d'écrire une fonction, un script ou un réglage qui existe peut-être ailleurs : \`forgejo-chercher <deux ou trois mots précis>\` (code et tickets de tous les projets), puis \`forgejo-chercher --lire <projet>/<chemin>\`. Reprends ce qui existe et cite sa source dans la pull request.
 - Pour savoir quoi faire dans un projet existant : \`forgejo-tickets\`. Pour régler un ticket, nomme ta branche \`agent/<numéro>-<sujet>\` : \`forgejo-pr\` ajoutera « Closes #<numéro> » et le ticket se fermera à la fusion.
 - Donne l'adresse de la pull request à la fin. Une personne la relit et la fusionne.
 
@@ -8757,7 +8778,7 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
       "head*", "tail*", "wc*", "find*", "mkdir*", "touch*",
       "git add*", "git commit*", "git checkout*", "git switch*", "git branch*", "git stash*", "git fetch*", "git pull*", "git show*",
       "python*", "pytest*", "node*", "npm test*", "npm run*", "make*",
-      "forgejo-pr*", "forgejo-tickets*", "forgejo-nouveau-depot*"]) + $refus),
+      "forgejo-pr*", "forgejo-tickets*", "forgejo-chercher*", "forgejo-nouveau-depot*"]) + $refus),
     agents: {
       # 0.22.0 : titres de session sur le même modèle : sinon OpenCode peut en prendre un autre et le serveur dev
       # recharge 30 à 40 Go à chaque fois (deux modèles principaux, un seul chargé).
@@ -12029,8 +12050,8 @@ tableau_dev() {
   }'
 }
 
-recherche_installer() {  # 0.13.0 : recherche dans le code et les tickets pour l'assistant du chat (service hibou-recherche)
-  composant chat || { docker rm -f hibou-recherche >/dev/null 2>&1 || true; return 0; }
+recherche_installer() {  # 0.13.0 : recherche dans le code et les tickets, pour le chat et pour Hibou · Code (service hibou-recherche)
+  composant chat || deploie dev || { docker rm -f hibou-recherche >/dev/null 2>&1 || true; return 0; }
   local env=/srv/hibou/recherche.env j="" cle=""
   [[ -f "$env" ]] && { j=$(sed -n 's/^JETON=//p' "$env"); cle=$(sed -n 's/^CLE=//p' "$env"); }
   # N189 : jeton contrôlé sur une adresse de ses droits (dépôts) : /user demande read:user, refusait toujours (« curl: (22) 403 »
@@ -12044,12 +12065,14 @@ recherche_installer() {  # 0.13.0 : recherche dans le code et les tickets pour l
   local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP"
   [[ -z "$(equipe_id lecture)" ]] \
     || api PATCH "/teams/$(equipe_id lecture)" '{"name":"lecture","permission":"read","units":["repo.code","repo.issues"],"includes_all_repositories":true}' >/dev/null
-  ( umask 077; printf 'FORGE=http://forgejo:3000\nFORGE_PUBLIC=https://forge.%s\nORG=hibou\nJETON=%s\nCLE=%s\n' "$DOMAINE" "$j" "$cle" > "$env" )
+  ( umask 077; printf 'FORGE=http://forgejo:3000\nFORGE_PUBLIC=https://forge.%s\nORG=hibou\nJETON=%s\nCLE=%s\nJETON_AGENT=%s\n' "$DOMAINE" "$j" "$cle" \
+    "$(sed -n 's/^FORGEJO_TOKEN=//p' /srv/hibou/opencode.env 2>/dev/null)" > "$env" )
   install -d /usr/local/lib/hibou
   cat > /usr/local/lib/hibou/recherche.py <<'PYRECH'
 """hibou-recherche (0.13.0) : cherche des mots dans le code (branche principale de chaque dépôt, git grep) et dans les tickets.
 
-Appelé par l'outil « Rechercher dans le code et les tickets » du chat (clé partagée). Lecture seule : dépôts montés en
+Appelé par l'outil « Rechercher dans le code et les tickets » du chat (clé partagée) et par « forgejo-chercher » de l'agent de code,
+reconnu à son jeton Forgejo (N802) : lui n'a pas de base documentaire, il cherche donc aussi dans hibou-docs. Lecture seule : dépôts montés en
 lecture seule, jeton de hibou-redac en lecture. « /notifier » publie le résultat d'une tâche planifiée du chat (N594) : ntfy n'est pas
 joignable depuis le chat, ce service ne sait que publier, sur le seul sujet des administrateurs. Le chat n'est ouvert qu'aux équipes doc, dev et administrateurs, qui voient
 déjà tous les dépôts de l'organisation. Bibliothèque standard et git.
@@ -12059,7 +12082,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEPOTS = os.environ.get("DEPOTS", "/depots")
 ORG = os.environ.get("ORG", "hibou")
-SAUTER = {"hibou-docs"}   # la documentation a sa propre base dans le chat
+DOCS = "hibou-docs"   # la documentation a sa propre base dans le chat
 
 
 def mots(texte):
@@ -12096,10 +12119,19 @@ def branche(git):
     return tete.split("refs/heads/", 1)[-1] if tete.startswith("ref:") else "main"
 
 
-def code(termes):
+def appelant(entetes):
+    """« chat » (clé partagée), « agent » (jeton Forgejo de l'agent de code) ou "". Fonction pure, testée par autotest."""
+    for nom, entete, attendu in (("chat", "X-Hibou-Cle", "CLE"), ("agent", "X-Hibou-Agent", "JETON_AGENT")):
+        attendu = os.environ.get(attendu, "")
+        if attendu and hmac.compare_digest((entetes.get(entete) or "").encode(), attendu.encode()):
+            return nom
+    return ""
+
+
+def code(termes, agent=False):
     racine, lignes = os.path.join(DEPOTS, ORG), []
     for nom in sorted(os.listdir(racine)):
-        if not nom.endswith(".git") or nom[:-4] in SAUTER:
+        if not nom.endswith(".git") or (nom.endswith(".wiki.git") if agent else nom[:-4] == DOCS):
             continue
         git = os.path.join(racine, nom)
         # Un mot à la fois (avec sa limite) : un mot banal ne prend pas toute la place d'un mot rare.
@@ -12111,7 +12143,7 @@ def code(termes):
                 if n.isdigit():
                     lignes.append((nom[:-4], chemin, int(n), texte))
     return [{"depot": d, "chemin": c, "branche": branche(os.path.join(racine, d + ".git")), "lignes": ls}
-            for d, c, ls in classer(lignes, termes)]
+            for d, c, ls in classer(lignes, termes, *((4, 12) if agent else ()))]
 
 
 def tickets(termes):
@@ -12132,14 +12164,15 @@ def tickets(termes):
 
 class Recherche(BaseHTTPRequestHandler):
     def do_GET(self):
-        if not hmac.compare_digest(self.headers.get("X-Hibou-Cle", ""), os.environ["CLE"]):
+        qui = appelant(self.headers)
+        if not qui:
             self.send_response(401); self.end_headers(); return
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         termes = mots(" ".join(q.get("termes", [""])))
         res = {"termes": termes, "code": [], "tickets": [], "forge": os.environ.get("FORGE_PUBLIC", "")}
         if termes:
             try:
-                res["code"] = code(termes)
+                res["code"] = code(termes, qui == "agent")
             except Exception as x:  # noqa: BLE001
                 res["erreur_code"] = x.__class__.__name__
             try:
@@ -12150,7 +12183,7 @@ class Recherche(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(corps)
 
     def do_POST(self):
-        if not hmac.compare_digest(self.headers.get("X-Hibou-Cle", ""), os.environ["CLE"]):
+        if appelant(self.headers) != "chat":
             self.send_response(401); self.end_headers(); return
         n, etat = int(self.headers.get("Content-Length") or 0), 400
         if self.path == "/notifier" and 0 < n <= 16384:
@@ -12174,6 +12207,10 @@ def autotest():
     assert mots("Où est le code de la sauvegarde PBS dans les tickets ?") == ["sauvegarde", "pbs"], mots("x")
     assert mots("Est-ce qu’il existe déjà un ticket sur les accents mal retirés par slug ?") == ["accents", "mal", "retirés", "slug"], \
         mots("Est-ce qu’il existe déjà un ticket sur les accents mal retirés par slug ?")
+    os.environ.update(CLE="k", JETON_AGENT="")
+    assert [appelant(x) for x in ({"X-Hibou-Cle": "k"}, {"X-Hibou-Agent": ""}, {}, {"X-Hibou-Cle": "é"})] == ["chat", "", "", ""]
+    os.environ["JETON_AGENT"] = "j"
+    assert appelant({"X-Hibou-Agent": "j"}) == "agent" and appelant({"X-Hibou-Cle": "j"}) == ""
     l = [("a", "x.py", 1, "def sauvegarde():"), ("a", "x.py", 9, "pbs = 1"), ("b", "y.py", 3, "sauvegarde"),
          ("b", "y.py", 4, "sauvegarde 2"), ("b", "y.py", 5, "sauvegarde 3")]
     r = classer(l, ["sauvegarde", "pbs"])
@@ -12202,7 +12239,7 @@ PYRECH
       -v /srv/forgejo/data/git/repositories:/depots:ro -v /usr/local/lib/hibou/recherche.py:/app/recherche.py:ro \
       hibou/opencode:actuel /app/recherche.py >/dev/null || { note "Service de recherche non démarré."; return 0; }
   fi
-  fait "Recherche dans le code et les tickets pour l'assistant du chat."
+  fait "Recherche dans le code et les tickets, pour le chat et pour Hibou · Code."
 }
 
 chartes_installer() {  # 0.16.0 (#44) : dépôt hibou-chartes → /srv/hibou/modeles/chartes, lu par les exports

@@ -716,6 +716,11 @@ Dans tous les modes, il ne peut pas :
 - lire les secrets, ni en pousser un : `gitleaks` bloque l’envoi ;
 - supprimer `.git`.
 
+## Reprendre ce qui existe déjà
+
+Avant d’écrire, l’agent cherche dans le code, la documentation et les tickets de tous les projets. Demande-le-lui avec tes mots : « Est-ce qu’un autre projet sait déjà lire
+ces fichiers ? ». Il cite dans la pull request ce qu’il a repris.
+
 ## Créer un projet
 
 ```bash

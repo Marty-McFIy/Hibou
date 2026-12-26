@@ -1983,6 +1983,7 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | `diagnostic [--panne]` | hôte | contrôle tout ; `--panne` écrit un rapport à envoyer |
 | `essai` | hôte de forge | parcours complet avec un compte temporaire |
 | `evaluer <doc\|dev\|tout>` | forge | note les modèles |
+| `evaluer agents` | forge | compare Hibou · Code avec et sans sous-agents, sur cinq petits projets |
 | `bench [--oui]` | hôte de forge | mesure la vitesse ; `--oui` en heures ouvrées |
 | `semaine [--afficher]` | forge | résumé de la semaine |
 | `audit [jours] [personne]` | hôte ou forge | journal d’audit |

@@ -19,6 +19,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   dépendance n’y entre que si le miroir a la version corrigée (N806).
 - **Tests manquants, la nuit** : l’agent écrit les tests du fichier le plus souvent modifié qu’aucun test ne cite (N807). Pour ces deux travaux : un par
   semaine et par projet, jamais proposé deux fois ; `HIBOU_AGENT_NUIT=0` les arrête.
+- **Agents spécialisés, à mesurer** : un sous-agent « vérificateur » relit le travail avec un œil neuf avant la fin. Il est prêt mais éteint :
+  `hibou evaluer agents` compare trois organisations sur cinq petits projets, `HIBOU_AGENTS` applique la meilleure (N808).
 - **Règles retenues** : quand une remarque vaut pour tout le dépôt, l’agent propose de l’ajouter à `AGENTS.md`, dans une pull request à relire (N804).
 
 ## 1.0.0 — à paraître

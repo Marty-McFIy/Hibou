@@ -1051,7 +1051,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC DEV_CHOIX CANDIDATS CANDIDAT_DOC CANDIDAT_DEV CANDIDAT_IMG MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CONSERVATION_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER NUIT_DOCS SECRETS_JOURS RENFORT; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CONSERVATION_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER NUIT_DOCS AGENT_NUIT AGENTS SECRETS_JOURS RENFORT; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -7328,6 +7328,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 - Installe sans numéro de version (\`pip install requests\`, \`npm install is-number\`) : le miroir n'a que les versions copiées. Mets \`.venv/\`, \`__pycache__/\` et les fichiers générés dans \`.gitignore\` avant le premier \`git add\`.
 - Relis \`git status\` avant chaque commit : rien de généré ni de secret dans le dépôt.
 - N'affiche jamais \$FORGEJO_TOKEN ni l'environnement : la conversation est visible par l'équipe.
+$(python3 -I "$ICI_HIBOU/amorces/hibou-eval/agents.py" consignes "${HIBOU_AGENTS:-natif}")
 EOF
   chmod 644 /srv/hibou/AGENTS.md
 }
@@ -8754,10 +8755,16 @@ EOF
 }
 
 # Évalue les modèles d’un serveur avec hibou-eval, depuis forge (code exécuté dans un conteneur sans réseau).
-evaluer() {  # doc|dev|tout [dossier] — serveurs déployés seulement
+evaluer() {  # doc|dev|tout|agents [dossier] — serveurs déployés seulement
   local quoi="${1:-tout}" b="${2:-$BUNDLE}" role n ligne alias motifs args ip vision familles modeles
+  if [[ "$quoi" == agents ]]; then   # N808 : Hibou · Code seul, avec les sous-agents d'OpenCode, ou avec le vérificateur
+    [[ -f /usr/local/lib/hibou/agent_etiquette.py && -f /srv/hibou/opencode.json ]] || erreur "Hibou · Code n’est pas installé ici." "Lance cette commande sur forge, en root."
+    install -d /srv/hibou/eval; rsync -a --exclude resultats "$b/amorces/hibou-eval/" /srv/hibou/eval/
+    etape "Hibou · Code : trois organisations, cinq petits projets, trois tours (une à trois heures)"
+    python3 -I /srv/hibou/eval/agents.py comparer; return
+  fi
   [[ -r /srv/hibou/secrets/cle-eval ]] || erreur "Je ne trouve pas la clé d’évaluation." "Lance cette commande sur forge, en root, une fois forge installée."
-  [[ "$quoi" =~ ^(doc|dev|tout)$ ]] || erreur "Serveur inconnu : $quoi." "Choisis doc, dev ou tout."
+  [[ "$quoi" =~ ^(doc|dev|tout)$ ]] || erreur "Serveur inconnu : $quoi." "Choisis doc, dev, tout ou agents."
   local travail=/srv/hibou/eval
   install -d "$travail"; rsync -a --exclude resultats "$b/amorces/hibou-eval/" "$travail/"
   for role in $(roles_ia); do
@@ -8835,6 +8842,12 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
       auto: {mode: "primary", description: "Hibou · Code sans questions : modifie et lance les commandes seul (les refus de sécurité restent).",
         permissions: (regles("shell"; "allow"; ["*"]) + $refus)}}
   }' > /srv/hibou/opencode.json
+  # N808 : HIBOU_AGENTS=seul|natif|specialises, selon « hibou evaluer agents » ; natif, l’organisation d’OpenCode, par défaut.
+  if [[ "${HIBOU_AGENTS:-natif}" != natif ]]; then
+    local reglages; reglages=$(python3 -I "$ICI_HIBOU/amorces/hibou-eval/agents.py" reglages "$HIBOU_AGENTS" < /srv/hibou/opencode.json) \
+      || erreur "HIBOU_AGENTS=$HIBOU_AGENTS inconnu." "Choisis seul, natif ou specialises."
+    printf '%s\n' "$reglages" > /srv/hibou/opencode.json
+  fi
   chmod 644 /srv/hibou/opencode.json
   # Une instance par personne de l’équipe dev : son espace, ses sessions, sa clé (donc son rang dans la file du serveur dev).
   local nom mail k
@@ -14722,6 +14735,24 @@ assert [n.corrigeable(x, lambda g, p: ["2.30.0", "2.10"]) for x in r] == [False,
 assert "2 failles relevées" in n.ticket_failles(r[:2])[0] and "1 faille relevée " in n.ticket_failles(r[:1])[0]
 print("agent, la nuit : autotest réussi")
 PY
+  # N808 : organisations de Hibou · Code et leur comparaison ; chaque contrôle caché échoue bien sur le projet de départ.
+  python3 -I - "$ICI_HIBOU/amorces/hibou-eval" <<'PY' || erreur "Comparaison des agents : réglages, verdict ou petits projets incorrects."
+import importlib.util, pathlib, shutil, subprocess, sys, tempfile
+d = pathlib.Path(sys.argv[1]); spec = importlib.util.spec_from_file_location("g", d / "agents.py"); g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
+r = {"permissions": [{"action": "shell"}], "agents": {"auto": {}}}
+assert g.organiser(r, "natif") == r and g.organiser(g.organiser(r, "specialises"), "natif") == r and "verificateur" in g.organiser(r, "specialises")["agents"]
+assert g.organiser(r, "seul")["permissions"][-1] == {"action": "subagent", "resource": "*", "effect": "deny"} and not g.consignes("natif") and g.consignes("specialises")
+m = lambda bons, s: [(i < bons, s, 1) for i in range(15)]
+assert g.verdict({"natif": m(9, 10), "seul": m(9, 9), "specialises": m(10, 30)})[0] == "natif"
+assert g.verdict({"natif": m(9, 10), "seul": m(8, 5), "specialises": m(11, 30)})[0] == "specialises"
+assert g.verdict({"natif": m(9, 10), "seul": m(9, 7), "specialises": m(9, 30)})[0] == "seul" and g.verdict({"natif": m(9, 10), "seul": []})[0] is None
+taches = sorted((d / "taches/agent").iterdir()); assert len(taches) == 5
+for t in taches:
+    with tempfile.TemporaryDirectory() as x:
+        shutil.copytree(t / "projet", x, dirs_exist_ok=True); shutil.copy(t / "verifier.py", x)
+        assert (t / "demande.md").read_text() and subprocess.run([sys.executable, "-B", "verifier.py"], cwd=x, capture_output=True).returncode, t.name
+print("agents : autotest réussi")
+PY
   rm -rf "$ag"
   # Mises à jour de dépendances (0.13.0) : versions stables seulement, tri numérique, lignes et commentaires gardés.
   local dp; dp=$(mktemp -d)
@@ -17924,6 +17955,7 @@ aide() {
     hibou conformite [dossier] [--pdf]   Dossier NIS2, ANSSI, RGPD avec les preuves relevées : pull request dans hibou-docs, PDF daté.
     hibou essai [dossier]                Sur l’hôte de forge : essai de bout en bout avec un compte temporaire.
     hibou evaluer <doc|dev|tout> [dossier]  Sur forge : note les modèles (code, rédaction, vision) et met à jour Grafana.
+    hibou evaluer agents                 Sur forge : Hibou · Code seul, avec sous-agents ou avec vérificateur, sur cinq petits projets.
     hibou bench [dossier] [--oui]        Sur l’hôte de forge : banc d’essai des performances (vitesse, contexte, mémoire des cartes,
                                          renfort, recherche) ; ticket dans hibou-bench. Hors heures ouvrées, ou --oui.
     hibou revenir <forge|doc|dev> [dossier]   Sur l’hôte Proxmox : remet la VM comme avant sa dernière mise à jour (instantané pris au début).

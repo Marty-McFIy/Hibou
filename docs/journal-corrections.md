@@ -4067,3 +4067,15 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   qui décrivent le code d’aujourd’hui ; un défaut trouvé se décrit, il ne se corrige pas. Contrôle sans modèle : un fichier changé hors des tests est
   signalé dans la pull request. Un projet sans aucun test est ignoré : l’équipe choisit d’abord l’outil.
 - Test : même forge ; fichier sans test trouvé, pull request ouverte, changement du code signalé ; autotest.
+
+### N808 — Agents spécialisés : prêts, éteints tant qu’ils ne sont pas mesurés
+
+- Constat : OpenCode 2 livre deux sous-agents. Avec un seul modèle local, ils ne vont pas plus vite ; ils peuvent garder un contexte propre, ou seulement
+  coûter des jetons. Rien ne le mesure.
+- Diff : `amorces/hibou-eval/agents.py` et cinq petits projets à contrôle caché (cause ailleurs que le symptôme, champ à travers les couches, conventions à
+  trouver, règles nombreuses, appels dispersés). Trois organisations sur les mêmes tâches : seul, natif, spécialisés (« vérificateur » en lecture seule).
+  `HIBOU_AGENTS` l’applique aux réglages et aux consignes ; valeur par défaut inchangée. Instance d’essai sans clé ni jeton de forge.
+- Défaut trouvé : un sous-agent travaille en fond et l’agent rend la main en l’attendant ; l’agent des tickets le croyait fini et retirait son conteneur.
+  Il attend maintenant qu’aucune session ne travaille, deux fois de suite.
+- Test : vrai OpenCode 2.6.7, modèle simulé : sous-agent lancé, écriture refusée, résultat reçu, projet corrigé et contrôlé ; solutions de référence des cinq
+  projets réussies, projets de départ refusés. Aucune mesure avec un modèle de dev.

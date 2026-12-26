@@ -107,14 +107,20 @@ def oc(url, m, p, corps=None):
 
 
 def attendre(url, sid, t0, reponse="once"):
-    """Attend que la session OpenCode soit au repos, en répondant à ses demandes de permission (« once » : acceptées une fois)."""
+    """Attend le repos, en répondant aux demandes de permission (« once » : acceptées une fois).
+
+    Un sous-agent travaille en fond : l'agent rend la main, puis repart avec le résultat. Le repos, c'est donc plus aucune session active,
+    deux fois de suite.
+    """
     time.sleep(5)
+    calme = 0
     while time.time() - t0 < DUREE:
         actives = oc(url, "GET", "/session/active") or {}
         for s in {sid, *actives}:   # par session, sous-agents compris : /permission/request ne voit que le dossier par défaut
             for dm in oc(url, "GET", f"/session/{s}/permission") or []:   # personne devant l'écran : ce qu'une personne accepterait, une fois
                 oc(url, "POST", f"/session/{s}/permission/{dm['id']}/reply", {"decision": reponse})
-        if sid not in actives:
+        calme = 0 if actives else calme + 1
+        if calme == 2:
             return
         time.sleep(5)
 
@@ -164,17 +170,17 @@ LECTURE = [{"action": "shell", "resource": m, "effect": e} for m, e in
 
 
 @contextlib.contextmanager
-def instance(depot, n, qui):
-    """Instance OpenCode jetable au nom de la personne : (nom du conteneur, adresse)."""
+def instance(depot, n, qui, reglages="/srv/hibou"):
+    """Instance OpenCode jetable au nom de la personne : (nom du conteneur, adresse). reglages : autre dossier, pour les essais de hibou-eval."""
     nom, travail = f"hibou-agent-{depot}-{n}-{int(time.time())}", tempfile.mkdtemp(prefix="hibou-agent.")
     for d in ("espace", "etat"):
         os.makedirs(f"{travail}/{d}"); os.chown(f"{travail}/{d}", 1000, 1000)
     ca = "/etc/hibou/ca-bundle.crt"
     cmd = ["docker", "run", "-d", "--name", nom, "--network", "hibou-forge_default",
            "-v", f"{travail}/espace:/workspace", "-v", f"{travail}/etat:/home/node/.local",
-           "-v", "/srv/hibou/opencode.json:/home/node/.config/opencode/opencode.json:ro", "-v", "/srv/hibou/ssh:/home/node/.ssh:ro",
-           "-v", "/srv/hibou/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro", "-v", "/srv/hibou/npmrc:/home/node/.npmrc:ro", *"-v /srv/hibou/paquets-dev:/etc/hibou/paquets:ro -v /srv/hibou/paquets-dev/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-dev/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-dev/cargo.toml:/.cargo/config.toml:ro".split(),
-           "-v", f"/srv/hibou/ca-bundle.crt:{ca}:ro", "--env-file", "/srv/hibou/opencode.env",
+           "-v", f"{reglages}/opencode.json:/home/node/.config/opencode/opencode.json:ro", "-v", f"{reglages}/ssh:/home/node/.ssh:ro",
+           "-v", f"{reglages}/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro", "-v", "/srv/hibou/npmrc:/home/node/.npmrc:ro", *"-v /srv/hibou/paquets-dev:/etc/hibou/paquets:ro -v /srv/hibou/paquets-dev/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-dev/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-dev/cargo.toml:/.cargo/config.toml:ro".split(),
+           "-v", f"/srv/hibou/ca-bundle.crt:{ca}:ro", "--env-file", f"{reglages}/opencode.env",
            "-e", f"CURL_CA_BUNDLE={ca}", "-e", f"GIT_SSL_CAINFO={ca}", "-e", f"NODE_EXTRA_CA_CERTS={ca}",
            "-e", f"HIBOU_UTILISATEUR={'' if qui in COMPTES else qui}", "-e", f"GIT_AUTHOR_NAME={qui}", "-e", f"GIT_AUTHOR_EMAIL={qui}@{DOMAINE}",
            "-e", "GIT_COMMITTER_NAME=hibou-dev", "-e", f"GIT_COMMITTER_EMAIL=hibou-dev@{DOMAINE}", "-e", "OPENCODE_PASSWORD", "hibou/opencode:actuel"]

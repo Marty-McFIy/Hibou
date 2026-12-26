@@ -21,7 +21,10 @@ Essais faits hors banc : vraie Forgejo 17.0.5, vrai OpenCode 2.6.7 dans une imag
 6. N806, N807 : `systemctl start hibou-agent-nuit` le soir (rien de neuf ne commence entre 5 h et 20 h), deux projets dont un avec une dépendance vulnérable
    présente au miroir et une absente, et un fichier sans test. Corrections justes ? Tests utiles, code intact ? Durée d’une nuit ; gêne pour une personne qui
    travaille tard et pour Hibou · Infra (01:00-05:00).
-7. N804 : une remarque durable (« toujours … ») et une remarque ponctuelle : une seule règle proposée. Tableau « Agent de code » : relectures comptées.
+7. N808 : `hibou evaluer agents`, carte dev libre (45 essais, une à trois heures). Reporter le tableau dans le journal ; si une autre organisation que « natif »
+   est à retenir, en faire la valeur par défaut de `HIBOU_AGENTS` et la dire dans les notes. Les cinq projets départagent-ils les modèles de dev, ou sont-ils tous
+   réussis ? Dans ce cas, en ajouter de plus durs avant de conclure.
+8. N804 : une remarque durable (« toujours … ») et une remarque ponctuelle : une seule règle proposée. Tableau « Agent de code » : relectures comptées.
 
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 

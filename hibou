@@ -14251,6 +14251,8 @@ PY
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
     # N757 : une liste de cartes vide donne [] et non [""] (le runtime NVIDIA refuse une carte vide).
     [[ "$(liste_json)" == "[]" && "$(liste_json 0 2)" == '["0","2"]' ]] || erreur "Cartes : liste vide mal écrite dans le compose (N757)."
+    # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.
+    declare -f diagnostic | grep -q 'HIBOU_ADMIN_NOM:-' || erreur "Diagnostic arrêté sur le nom du compte administrateur (N893)."
     # N892 : clé SSH refusée par Forgejo réparée à la mise à jour, au démarrage, à l’essai de restauration et à la restauration.
     (( $(grep -c 'unexpected ssh public key' "$0") >= 5 )) && declare -f demarrer | grep -q 'forgejo_cles_refusees' \
       || erreur "Forge restaurée : Forgejo arrêté sur une clé SSH inattendue (N892)."
@@ -15748,7 +15750,7 @@ diagnostic() {  # [--panne] bundle
       else diag ok "Autorité Hibou valable jusqu’au $(date -d "$fin" +%F)"; fi
       # N650 : un autre propriétaire ou administrateur de Forgejo pourrait changer le mot de passe du compte administrateur de Hibou.
       local autres; if autres=$(ssh_vm "$ip" "sudo timeout 60 python3 -I /usr/local/lib/hibou/admin/page.py tout-puissants" 2>/dev/null); then
-        if [[ -z "$autres" ]]; then diag ok "Un seul compte sans restriction" "$HIBOU_ADMIN_NOM"
+        if [[ -z "$autres" ]]; then diag ok "Un seul compte sans restriction" "${HIBOU_ADMIN_NOM:-compte administrateur de Hibou}"
         else diag attention "Autres comptes sans restriction : ${autres//$'\n'/, }" "dans Forgejo, retire-les de l’équipe Owners et de l’administration du site ; rôle limité : hibou comptes administrateur"; fi
       fi
       # Copie nocturne de Forgejo dans la VM (récupérer un dépôt seul) : la plus récente, moins de 26 h.

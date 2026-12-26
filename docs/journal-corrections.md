@@ -4067,3 +4067,10 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : le fichier refusé est effacé et Forgejo relancé : au démarrage de la VM, à la mise à jour, dans l’essai de restauration et après
   `hibou restaurer` (une sauvegarde porte le code de sa version, sans cette réparation).
 - Test : autotest. Au banc : sauvegarde de la nuit restaurée à part, réseau coupé : Forgejo arrêté en boucle, puis répond après la réparation.
+
+### N893 — `hibou diagnostic` s’arrête après le contrôle des comptes sans restriction
+
+- Constat (banc, après `hibou restaurer forge`) : le diagnostic s’arrête sur « HIBOU_ADMIN_NOM: unbound variable » juste après l’autorité Hibou.
+- Cause : le diagnostic ne lit pas les secrets ; le nom du compte administrateur, affiché quand il est le seul sans restriction, n’y est pas défini.
+- Diff : le nom affiché a une valeur par défaut ; le diagnostic va jusqu’au bout.
+- Test : autotest. Au banc : `hibou diagnostic` complet.

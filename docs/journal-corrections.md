@@ -3866,6 +3866,14 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   l’auteur garde ses souvenirs, et son chat hors du dossier s’en sert encore. Une conversation hors du dossier reste refusée.
 - Limite : une réponse déjà écrite dans le dossier devient lisible quand il est partagé ; la fenêtre de partage le dit.
 
+### N757 — Mise à jour de dev : llama-swap ne démarre plus (« last insn is not an exit or jmp »)
+- Constat : au banc, `mettre-a-jour dev` depuis la 0.26.0 s’arrête : le runtime NVIDIA ne peut pas poser les règles d’accès aux cartes ;
+  retour automatique à l’instantané (réussi). Doc, avec deux cartes, passe.
+- Cause : sans carte de recherche, la liste des cartes du compose valait `["0",""]` (printf sur un tableau vide) ; avec les cartes
+  désormais déclarées une à une et les droits réduits, la carte « vide » fait échouer la préparation du conteneur.
+- Diff : une liste vide s’écrit `[]` ; autotest.
+- Test : autotest ; mise à jour de dev refaite au banc.
+
 ### N756 — Mise à jour de forge depuis la 0.26.0 : Forgejo et le chat en boucle
 - Constat : au banc, après N754, Forgejo s’arrête (« unexpected ssh public key », ligne 2 de `authorized_keys`) et le chat aussi
   (« attempt to write a readonly database » dans sa base de documents) ; retour automatique à l’instantané (réussi).

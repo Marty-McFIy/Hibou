@@ -3485,6 +3485,7 @@ client_reseau() {  # DNS et heure depuis la VM forge
 # de systemd les retire (« Failed to initialize NVML »). « deploy » reste : il apporte les bibliothèques du pilote.
 # Droits réduits de chaque conteneur (N670 ; Docker, ANSSI-FT-082 R8, NIST SP 800-190) : aucun privilège repris par un
 # programme setuid, aucune capacité Linux sauf celles rendues par « cap_add ». Texte à placer dans un service compose.
+liste_json() { (( $# )) || { echo "[]"; return; }; local x; x=$(printf '"%s",' "$@"); echo "[${x%,}]"; }   # N757
 DURCI='security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     pids_limit: 4096'
@@ -5215,9 +5216,8 @@ indices_gpu() {  # rôle → IDX_LLM, IDX_IMG, IDX_RAG (listes JSON de chaînes)
       note "Carte(s) laissée(s) au repos, différente(s) de la ${!n} choisie : ${autres[*]}. Mélanger des modèles de cartes ralentit le LLM (la plus lente fixe le pas)."
     fi
   fi
-  IDX_LLM=$(printf '"%s",' "${llm[@]}"); IDX_LLM="[${IDX_LLM%,}]"
-  IDX_IMG=$(printf '"%s",' "${img[@]}"); IDX_IMG="[${IDX_IMG%,}]"
-  IDX_RAG=$(printf '"%s",' "${rag[@]}"); IDX_RAG="[${IDX_RAG%,}]"
+  # N757 : liste vide → [] (printf sur un tableau vide donnait [""] : carte « vide » refusée par le runtime NVIDIA).
+  IDX_LLM=$(liste_json "${llm[@]}"); IDX_IMG=$(liste_json "${img[@]}"); IDX_RAG=$(liste_json "${rag[@]}")
   # Dans le conteneur, CUDA renumérote les cartes (la plus rapide d’abord) : on désigne chacune par son UUID.
   UUID_LLM=""; for idx in "${llm[@]}"; do UUID_LLM+="${uuids[idx]},"; done; UUID_LLM="${UUID_LLM%,}"
   UUID_RAG=""; for idx in "${rag[@]}"; do UUID_RAG+="${uuids[idx]},"; done; UUID_RAG="${UUID_RAG%,}"
@@ -14086,6 +14086,8 @@ PY
     # N670 : chaque service des compose a ses droits réduits (un service ajouté sans $DURCI est vu ici).
     local sans; sans=$(awk '/^    image: / {if (i) print i; i = $2} /^    (\$DURCI$|security_opt:)/ {i = ""} END {if (i) print i}' "$0")
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
+    # N757 : une liste de cartes vide donne [] et non [""] (le runtime NVIDIA refuse une carte vide).
+    [[ "$(liste_json)" == "[]" && "$(liste_json 0 2)" == '["0","2"]' ]] || erreur "Cartes : liste vide mal écrite dans le compose (N757)."
     # N754 : chaque volume nommé d’un compose est déclaré dans son « volumes: { … } » (sinon le compose est refusé au démarrage).
     local vol; vol=$(awk '/^    (image|build): / {dans = 1} dans && /^ +volumes: \[/ {l = $0; while (match(l, /"[a-z][a-z0-9-]*:\/[a-z]/)) {n = substr(l, RSTART + 1); sub(/:.*/, "", n); u[n] = 1; l = substr(l, RSTART + RLENGTH)}}
       dans && match($0, /^      - "?[a-z][a-z0-9-]*:\/[a-z]/) {n = $2; gsub(/"/, "", n); sub(/:.*/, "", n); u[n] = 1}

@@ -2,6 +2,26 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Idées pour le chat, après la 0.28.0 (branche `claude/project-thread-9a3c3u`, base : `claude/project-thread-06cjfl`)
+
+Une idée à la fois, chacune dans son commit. Journal : N770 à N799. À refusionner avec la 0.28.0 quand elle change.
+**Rien n’est essayé sur un serveur Hibou ni sur une carte** : vrai Open WebUI 0.14.3 (pip) réglé par la vraie `amorcer_open_webui`, vrai Qwen3.5 4B sur processeur.
+
+- N770 : outils du modèle ramenés de 17 à 10. N771 : ticket prérempli et `/en-procedure`, dans `gabarit_auto`.
+- N772 : `calculs.py` (tableau joint, Python du navigateur). N773, N774 : `documents.py` (anonymiser, remplir). N775 : dictée, dossier `voix/` du bundle.
+  N779 : résumé audio, dans `documents.py`, voix `voix/lecture/` et module `piper` de `owui-py/`. N776 : quiz, dans `gabarit_auto` et `creations.js`. N777 : présentation et fiche de révision. N778 (fichiers joints) vient de la 0.28.0.
+
+**À essayer au banc**
+
+1. Temps du premier mot, compte ordinaire, premier message d’une conversation : avant et après N770. Une question de documentation cite toujours ses sources.
+2. « Fais-en un ticket dans <dépôt> », puis le lien : formulaire rempli, y compris quand la personne n’est pas encore connectée à la forge. `/en-procedure`, puis « Publier ».
+3. `telecharger` : `voix/dictee/` (4 fichiers), `voix/lecture/` (2 fichiers) et `owui-py/piper_tts-*.whl` présents, taille du bundle ; mise à jour de forge depuis un bundle sans `voix/`, puis avec : micro absent, puis présent.
+   Dicter depuis le portail et depuis `chat.<domaine>`, sous Chrome, Edge et Firefox ; mémoire de forge pendant une dictée.
+4. Tableur de plusieurs milliers de lignes, puis CSV au format français : total comparé à celui d’Excel, graphique affiché. Premier calcul derrière le portail (CSP).
+5. Anonymiser un vrai Word avec en-tête, tableau et commentaires ; ouvrir le résultat dans Word ; « Remets les vrais noms : ». Remplir un vrai formulaire Word et un Excel.
+6. « Fais un quiz » et « Fais une présentation » à partir d’une procédure de `hibou-docs`, avec chaque palier de modèle ; PowerPoint au modèle de l’entreprise.
+7. « Fais un résumé audio » : `onnxruntime` présent dans l’image, lecteur visible derrière le portail, temps de calcul sur la VM forge.
+
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 
 Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’il faut refusionner ici de temps en temps. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
@@ -15,7 +35,7 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’i
   Si une version d’Open WebUI empêche la seconde retouche, il se tait partout (trace dans le journal du conteneur). L’interrupteur de la personne est allumé d’office en 0.14 : rien n’est retenu sans « Souviens-toi que ».
 - **Créations** : panneau `amorces/open-webui/creations.js`, posé par `creations_owui`, consigne `creations_consigne` aux deux modèles, `IFRAME_CSP`, essai en CI.
 - **Réglages déjà en base** : ils l’emportent sur les variables ; `amorcer_open_webui` les repose par `/auths/admin/config`.
-- **Outils du modèle** : `builtinTools` coupe `skills`, `memory`, `automations`. À étudier ensuite : `calendar`, `notes`, `todos` (18 outils, 17 000 caractères à chaque question).
+- **Outils du modèle** : `builtinTools` coupe `skills`, `memory`, `automations`. Suite : N770, sur la branche des idées pour le chat.
 - **À la publication** : date dans `CHANGELOG.md`, note de version (ébauche : `docs/notes-de-version/v0.28.0.md`), captures en
   Brume, densité 4 (celles de `docs/captures/0.28.0/` viennent de la 0.13.5), PDF du manuel.
 

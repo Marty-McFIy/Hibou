@@ -406,6 +406,10 @@ h1, h2, .text-2xl, .text-3xl {{ font-family: {TITRE}; font-weight: 500; }}
 .no-drag-region.backdrop-blur-xl [class*="uppercase"] {{ background: none; color: inherit; text-transform: none; font-weight: 600; }}
 :focus-visible {{ outline: 2px solid transparent !important; }}
 {owui("brume")}{owui("nuit")}
+/* Quiz (N776) : le bloc écrit par Hibou contient les réponses ; flou, sauf au survol ou au clavier, puisqu’il s’ouvre dans les Créations. */
+div:has(> .language-quiz) {{ filter: blur(5px); }}
+div:has(> .language-quiz):is(:hover, :focus-within) {{ filter: none; }}
+
 @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; animation: none !important; }} }}
 """))
 polices("open-webui/hibou")

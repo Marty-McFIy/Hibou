@@ -561,6 +561,15 @@ def image_diapo(prs, d, png):
     d.shapes.add_picture(io.BytesIO(png), Emu(int((prs.slide_width - l * k) / 2)), haut, Emu(int(l * k)), Emu(int(h * k)))
 
 
+def notes_diapo(diapo, genre, v) -> bool:
+    """« > à dire » sous une diapositive : dans les notes du présentateur, pas à l’écran (N777)."""
+    if genre != "texte" or not v.startswith(">"):
+        return False
+    t = diapo.notes_slide.notes_text_frame
+    t.text = (t.text + "\n" + brut(re.sub(r"(^|\s)>\s*", " ", v)).strip()).strip()
+    return True
+
+
 def remplir_pptx(chemin, titre, md, valeurs):
     """Contrat des modèles PowerPoint : diapositives d’exemple retirées, « Titre » puis « Titre et contenu » par titre de niveau 1 ou 2."""
     from pptx import Presentation
@@ -605,7 +614,7 @@ def remplir_pptx(chemin, titre, md, valeurs):
         tf, premier = corps.text_frame, True
         tableaux = [v for g, v in contenu if g == "tableau" and v]
         for genre, v in contenu:
-            if genre == "tableau":
+            if genre == "tableau" or notes_diapo(d, genre, v):
                 continue
             lignes = v.split("\n")[:12] if genre == "code" else [v[1] if genre == "titre" else v]
             for l in lignes:
@@ -815,6 +824,8 @@ def en_pptx(titre, md):
             continue
         if corps is None:
             corps = diapo(1, titre)
+        if notes_diapo(pres.slides[-1], genre, v):
+            continue
         lignes = {"tableau": lambda: [" · ".join(brut(c) for c in r) for r in v],
                   "code": lambda: v.split("\n")[:12],
                   "titre": lambda: [brut(v[1])]}.get(genre, lambda: [brut(v)])()

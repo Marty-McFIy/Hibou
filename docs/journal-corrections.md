@@ -4139,3 +4139,124 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; le filtre la lisait comme première phrase.
 - Diff : `gabarit_auto` retire cette liste avant de lire la demande. Même retrait dans `souvenirs` (0.28.0) : « Souviens-toi que … » n’était pas retenu ; autotest, pas encore au banc.
 - Test : autotest, en échec avant le correctif. Au banc, dans le vrai chat avec un fichier joint : défaut vu avant, gabarit joint après.
+
+## Idées pour le chat (N770 à N799, après la 0.28.0)
+
+Essais de cette partie : vrai Open WebUI 0.14.3 (paquet pip) réglé par la vraie fonction `amorcer_open_webui`, Forgejo et Docker simulés, vrai modèle du
+palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte ni sur un serveur Hibou.
+
+### N770 — Dix-sept outils envoyés au modèle à chaque question
+
+- Constat : avec un compte ordinaire, Open WebUI joint à chaque demande la description de 17 de ses outils, en plus de ceux de Hibou : 16 616 caractères.
+  Notes et calendrier en prennent près de la moitié, alors que personne ne les demande au chat.
+- Diff : `modele_owui` coupe aussi `notes`, `calendar`, `todos`, `users`, `models` et `tools` pour le modèle. Les pages Notes et Calendrier restent.
+- Test : même question, demande reçue par le serveur de modèles relevée avant et après : 17 outils puis 10, 5 702 jetons puis 3 610 (compte ordinaire ;
+  un administrateur reçoit les 10 mêmes). Le début de la demande est gardé en mémoire d’un message à l’autre : le gain de temps porte sur le premier
+  message d’une conversation et sur chaque retour après une autre personne ; le gain de contexte, sur tous.
+- Reste : temps du premier mot, avant et après, sur une carte.
+
+### N771 — De la conversation au ticket ou à la procédure
+
+- Constat : un problème éclairci dans le chat devait être recopié à la main dans un ticket ou une page.
+- Diff : `gabarit_auto` 0.10.0 reconnaît « fais-en un ticket dans <dépôt> » et `/ticket`, donne au modèle la forme du ticket, puis ajoute lui-même le lien
+  `…/issues/new?title=…&body=…` de la forge. La personne relit et crée le ticket avec son compte : le chat n’écrit rien sur la forge. Sans dépôt indiqué,
+  Hibou le demande. `/en-procedure` passe par le gabarit « procédure » ; si le modèle oublie `reutilisable: oui`, la ligne est ajoutée.
+- Limite : le nom du dépôt n’est pas vérifié, une faute mène à une page introuvable. Texte du lien borné à 6 000 caractères.
+- Relu ensuite par un autre fil : le lien est refait quand la personne fait corriger le ticket, il ne repasse plus dans la conversation relue par le modèle,
+  « Merci ! Crée un ticket pour le dépôt « outils » » est reconnu, « écris un script qui crée un ticket » ne l’est plus. Le lien rappelle de se connecter
+  d’abord à la forge : au-delà de 2 000 caractères environ, le formulaire s’ouvre vide après une connexion.
+- Test : autotest (quatorze formulations, lien, coupure, en-tête, correction).
+
+### N772 — Un tableau joint n’était lu que par extraits
+
+- Constat : un tableur joint passait par la recherche d’extraits. Le modèle additionnait de tête quelques lignes sur 420, sans le dire.
+- Cause : Open WebUI livre un Python qui tourne dans le navigateur, avec pandas et matplotlib, mais il fallait l’activer à chaque question et connaître le
+  chemin du fichier.
+- Diff : filtre `calculs`. Un `.xlsx`, `.xlsm`, `.csv` ou `.tsv` joint active cet outil pour la question et donne au modèle la ligne de lecture exacte (feuille,
+  ligne d’en-tête, séparateur, décimales, dates) et les premières lignes. Le fichier ne passe plus par les extraits : 13 069 jetons avant, environ 5 600 après.
+  Un graphique que le modèle oublie de citer est ajouté sous la réponse. Couleurs de la charte, contrôlées par l’autotest.
+- Limite : la page doit rester ouverte pendant le calcul ; rien dans une demande programmée. Six feuilles décrites au plus.
+- Test : vraie page, 420 lignes, trois sites, avec le vrai Qwen3.5 4B : site le plus cher et total exacts, 23 interventions comptées, graphique par mois
+  affiché. Le modèle a corrigé seul une erreur sur les dates, d’où la conversion désormais fournie.
+
+### N773 — Anonymiser un document avant de l’envoyer dehors
+
+- Constat : pour demander de l’aide à un éditeur, chacun retirait les noms à la main.
+- Diff : filtre `documents`. Courriels, téléphones, adresses, adresses IP et MAC, serveurs, numéros et mots de passe sont reconnus par des règles ; pour les
+  noms, le modèle ne fait que classer une liste relevée dans le texte. Le remplacement se fait dans le fichier lui-même (Word, Excel, PowerPoint, texte), pieds de
+  page et propriétés compris, sans toucher à la mise en page. La table reste dans la conversation, sans les mots de passe, et sert au retour :
+  « Remets les vrais noms : … ». Les noms des comptes du chat sont cherchés aussi.
+- Limite : images non traitées, PDF rendu en texte. La réponse demande toujours de relire et liste les mots laissés.
+- Test : autotest (règles, noms, mise en page, retour) ; vraie page ; avec le vrai Qwen3.5 4B, douze noms bien classés sur douze, puis 28 sur 31 dans
+  une liste plus longue : une ville laissée, signalée dans la réponse, deux termes techniques masqués à tort. « Karim Haddad et Lucie Garnier » faisait une seule personne, corrigé. Un mot que le modèle ne classe pas est masqué.
+
+### N774 — Remplir un modèle Word ou Excel
+
+- Constat : Hibou savait écrire un document neuf, pas remplir le formulaire de l’entreprise.
+- Diff : filtre `documents`. Pointillés, `{{champs}}`, `[à compléter]`, cases à cocher et cellules vides à côté d’un intitulé sont numérotés ; le modèle donne
+  une valeur par numéro, le programme l’écrit à sa place. Formules, polices et cadres gardés. Ce qui manque est listé, jamais inventé.
+- Limite : 200 zones au plus ; ni PDF, ni ancien `.doc`.
+- Test : autotest ; vraie page ; fichiers rendus par LibreOffice et regardés.
+
+### N775 — Dictée
+
+- Constat : le micro du chat était masqué, faute de modèle de voix livré.
+- Diff : `telecharger` ajoute Whisper « small » (MIT, 464 Mo) au bundle ; `forge` le monte dans le conteneur ; langue fixée au français, silences retirés. Sans lui
+  (bundle plus ancien), le micro reste masqué. Le mode vocal reste retiré : il parle par une voix du navigateur, souvent en ligne.
+- Choix du modèle : douze phrases techniques dites par deux voix de synthèse, 162 mots. « base » (142 Mo) : 23 mots faux, dont « fais-en un ticket » devenu
+  « fais en attaquer ». « small » : 15, surtout des accords. Mémoire : 360 et 750 Mo pendant la transcription ; 2 à 3 s pour une phrase de 4 s sur quatre cœurs.
+- Reste : une vraie voix, un vrai micro, derrière le portail.
+
+### N776 — Quiz tiré d’une procédure
+
+- Diff : `/quiz` ou « fais un quiz » ; le modèle écrit un bloc court (`+` bonne réponse, `-` mauvaise, `>` explication), que le panneau Créations transforme en
+  questions à cocher, mélangées, corrigées et expliquées. Dans la réponse, le bloc est flouté, sauf au survol ou au clavier. Aucun score n’est gardé.
+- Charte : la case à cocher sert aussi de bouton de choix unique (rond), sans le trait « partiel » que les navigateurs donnent à un groupe vide.
+- Petit modèle : avec le vrai Qwen3.5 4B, toutes les réponses étaient marquées justes et l’exemple de la consigne était recopié. L’exemple parle maintenant d’un
+  autre sujet, la bonne réponse est demandée en premier, et le panneau ne garde que la première marquée juste (une seule réponse par question).
+- Test : `essai-creations.js` ; vraie page, en Brume et en Nuit, réponses justes et fausses.
+
+### N777 — Présentation et fiche de révision tirées de documents
+
+- Diff : « fais une présentation », `/presentation` : diapositives écrites dans la réponse, puis PowerPoint au modèle de l’installation joint tout seul. Une ligne
+  « > » devient une note du présentateur, dans tous les exports PowerPoint. « Fais une fiche de révision », `/fiche-revision` : une page, plan fixe.
+- Test : autotest (formulations) ; vraie page, fichier relu : titres, puces, tableau et notes à leur place. Vrai Qwen3.5 4B : plan et consignes justes, notes trop
+  pauvres (« Information issue de… ») ; la consigne demande maintenant ce que l’orateur dit.
+
+### N779 — Résumé audio
+
+- Diff : « fais un résumé audio », `/resume-audio` : le modèle écrit deux minutes de texte à dire, la voix SIWIS le lit sur le processeur de forge, le lecteur
+  s’ouvre dans la réponse et le fichier y est joint. Bundle : voix de 63 Mo (SIWIS, Université d’Édimbourg, CC-BY 4.0) et moteur Piper (GPL-3, module à part).
+- Test : vrai Qwen3.5 4B, texte complet. Écrits en lettres par le modèle, les nombres devenaient faux (« 20 minutes » lu « deux ») :
+  ils restent en chiffres, la voix les lit (trois essais sur trois justes ensuite). L’exemple recopié et la durée
+  demandée, prise pour celle de la procédure, ont été retirés de la consigne ; la phrase d’annonce est retirée avant lecture.
+  Autotest (texte nettoyé avant lecture) ; 50 s de son faites en 7 s sur quatre cœurs, moteur chargé compris.
+- Limite : WAV, 2,6 Mo par minute. Une voix de synthèse prononce mal certains sigles.
+
+### N884 — Anonymiser : des noms et des mots de passe restaient en clair sans être signalés
+
+- Constat, reproduit : au-delà de 200 noms, la suite d’une liste restait en clair et n’était pas annoncée ; même chose pour les noms d’un graphique et de son
+  classeur, d’un en-tête d’Excel, pour un téléphone ou un SIRET saisi en nombre, pour « Contact : Dupont (compte dupont) », pour « Mot de passe du compte admin : … », un
+  mot de passe dans un tableau et les secrets d’une configuration réseau. Un fichier UTF-16 (sortie de PowerShell) donnait « rien à masquer ».
+- Deux documents dans une conversation : « [Personne 1] » du premier revenait avec le nom du second. « Anonymise aussi … » ne marchait pas après un texte collé,
+  et une longue consigne passait pour le document à la place du fichier joint.
+- Masqué à tort : les heures (14:30:25, prises pour des adresses IPv6), « voir » dans « mot de passe : voir le coffre », « claire » à cause de Claire Martin.
+- Diff : `documents.py`. Le nom non soumis au modèle est masqué ; numéros continués d’un document à l’autre ; règles et parties de fichier ajoutées ; si le document
+  parle de mots de passe, la réponse demande de vérifier.
+- Limite : un mot de passe dans une colonne d’Excel n’est pas reconnu, seulement annoncé ; un nom de serveur en minuscules sans domaine non plus.
+- Test : autotest ; Word, Excel et PowerPoint fabriqués, conversation complète avec un modèle simulé. Pas avec un vrai modèle, ni ouvert dans Office.
+
+### N885 — Calculs : première ligne perdue, nombres collés, colonnes mal coupées
+
+- Constat, reproduit avec pandas : tableau croisé dont le coin est vide, la première ligne de données servait de titres et manquait au total, sans erreur. CSV d’Excel
+  en français : « 1 234,50 » avec une espace insécable restait du texte, `sum()` collait les valeurs. Des virgules dans un commentaire passaient pour le séparateur.
+  « Combien de fiches complètes par site ? » n’activait pas le calcul.
+- Diff : `calculs.py`. Coin vide compté comme rempli, séparateur choisi par la régularité des colonnes, milliers lus tels qu’ils sont écrits ; les demandes laissées à
+  `documents.py` sont les mêmes que les siennes, comparées par l’autotest. Test : autotest, pandas 3.
+
+### N886 — Modèle rempli : `.dotx` refusé par Word, « 8 12 » devenu 812
+
+- Constat : un `.dotx` était rendu en `.docx` en restant déclaré comme modèle ; une valeur avec une espace devenait un seul nombre ; « la liste complète des
+  sites du tableau » était prise pour un modèle à remplir.
+- Diff : type du document corrigé, espace admise seulement entre milliers, « complète » reconnu en début de demande. Test : autotest pour les nombres et les demandes ;
+  type relu dans le fichier. À ouvrir dans Word.

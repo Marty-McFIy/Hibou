@@ -3,6 +3,22 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## Après la 0.28.0 — à paraître (idées pour le chat)
+
+- **Réponses plus rapides** : le modèle reçoit 10 outils d’Open WebUI au lieu de 17, environ 2 100 jetons de moins à lire et à garder en
+  mémoire dans chaque conversation. Notes, calendrier et tâches du chat restent dans leurs pages (N770).
+- **Suite à donner** : « Fais-en un ticket dans outils », ou `/ticket` : Hibou écrit le ticket à partir de la conversation et donne un lien vers
+  le formulaire de la forge déjà rempli ; tu relis et tu le crées. `/en-procedure` tire de la conversation une procédure réutilisable (N771).
+- **Calculs sur un tableau** : joins un tableur ou un CSV et pose ta question. Hibou calcule sur toutes les lignes, avec un programme, au lieu de
+  lire quelques extraits ; il trace aussi les graphiques, aux couleurs de la charte (N772).
+- **Anonymiser** un Word, un Excel, un PowerPoint ou un texte avant de l’envoyer dehors, mise en page gardée ; « Remets les vrais noms » au retour (N773).
+- **Remplir un modèle** Word ou Excel joint, sans toucher à sa mise en page ni à ses formules ; ce qui manque est listé (N774).
+- **Dictée** : le micro du chat écrit ta question. Le modèle de voix est livré et tourne sur le processeur de forge : 480 Mo de plus dans le bundle (N775).
+- **Quiz** : tiré d’un document, avec questions à cocher et corrigé, à côté de la conversation (N776).
+- **Présentation et fiche de révision** à partir de documents : PowerPoint à ton modèle, avec ce qu’il faut dire dans les notes (N777).
+- **Résumé audio** : deux minutes à écouter, tirées de tes documents et lues par le serveur (N779).
+- **Corrigé à la relecture** : noms et mots de passe oubliés par l’anonymisation (N884), totaux faux sur certains tableaux (N885), modèle `.dotx` (N886).
+
 ## 0.28.0 — à paraître
 
 - **Créations** (#77) : un panneau s’ouvre à côté de la conversation et montre ce que Hibou a produit : pages web, images SVG, schémas

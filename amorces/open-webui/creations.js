@@ -1,4 +1,4 @@
-/* Hibou — Créations (0.28.0, #77) : panneau du chat qui montre les pages, images, schémas et tableaux écrits par Hibou, avec leurs exports.
+/* Hibou — Créations (0.28.0, #77) : panneau du chat qui montre les pages, images, schémas, tableaux et quiz écrits par Hibou, avec leurs exports.
    Monté à la place de /static/loader.js, le point d’accroche prévu par Open WebUI. Rien ne sort du chat : la conversation est relue par
    son API avec la session de la personne ; aucune ressource extérieure. Style : /static/hibou/creations.css, tiré de la charte. */
 (() => {
@@ -11,6 +11,17 @@ const texteCellule = c => c.replace(/\\\|/g, '|').replace(/<br\s*\/?>/gi, '\n').
   .replace(/(\*\*|__|~~|`)(.+?)\1/g, '$2').replace(/(^|\s)[*_](\S(?:.*?\S)?)[*_](?=\s|$)/g, '$1$2').trim();
 const estNombre = c => /^[+\-−]?\d[\d\s.,]*\s?%?$/.test(c);
 
+function lireQuiz(texte) {   // « + » bonne réponse, « - » mauvaise, « > » explication, toute autre ligne : question
+  const suite = [];
+  for (const l of texte.split('\n').map(x => x.trim()).filter(Boolean)) {
+    const [, signe, reste] = l.match(/^([+\->])\s*(.+)$/) || [, '', l], q = suite.at(-1), propre = texteCellule(reste);
+    if (!signe) suite.push({question: propre.replace(/^(?:#+\s*)?(?:question\s*)?(?:\d+\s*[.):]\s*)?/i, ''), choix: [], explication: ''});
+    else if (q && signe === '>') q.explication += (q.explication && ' ') + propre;
+    // Une seule bonne réponse est demandée, en premier : un petit modèle met parfois « + » aussi aux suivantes.
+    else if (q) q.choix.push({texte: propre, juste: signe === '+' && !q.choix.some(c => c.juste)});
+  }
+  return suite.filter(q => q.choix.some(c => c.juste) && q.choix.some(c => !c.juste));   // une question sans piège ou sans réponse ne se corrige pas
+}
 function extraire(contenu) {   // réponse en Markdown → [{type, titre, source | lignes}], dans l’ordre
   // Réflexion et appels d’outils (<details type="…">) retirés ; un <details> écrit par Hibou dans une page en fait partie.
   const lignes = String(contenu || '').replace(/<details\s[^>]*\btype="[\s\S]*?<\/details>/g, '').replace(/<think>[\s\S]*?<\/think>/g, '').split(/\r?\n/);
@@ -32,6 +43,7 @@ function extraire(contenu) {   // réponse en Markdown → [{type, titre, source
       } else if (page && langue === 'css') page.source = inserer(page.source, `<style>\n${code}\n</style>`, 'head');
       else if (page && (langue === 'js' || langue === 'javascript')) page.source = inserer(page.source, `<script>\n${code}\n</script>`, 'body');
       else if (langue === 'svg' || (langue === 'xml' && /^\s*(<\?xml[^>]*>\s*)?<svg\b/.test(code))) trouve.push({type: 'image', titre, source: code});
+      else if (langue === 'quiz') { const questions = lireQuiz(code); if (questions.length) trouve.push({type: 'quiz', titre, source: code, questions}); }
       else if (langue === 'mermaid') trouve.push({type: 'schema', titre, source: code});
       continue;
     }
@@ -76,8 +88,8 @@ const isoler = html => `<!doctype html><meta charset="utf-8"><meta http-equiv="C
 if (typeof document === 'undefined') { module.exports = {extraire, branche, csv, nomFichier, isoler}; return; }
 
 // ─── Panneau ───
-const NOMS = {page: 'Page', image: 'Image', schema: 'Schéma', tableau: 'Tableau'};
-const DEPART = Date.now(), dejaVues = new Set();
+const NOMS = {page: 'Page', image: 'Image', schema: 'Schéma', tableau: 'Tableau', quiz: 'Quiz'};
+const DEPART = Date.now(), dejaVues = new Set(), quizEnCours = new Map();
 let conversation = '', signature = '', creations = [], choisie = null, attente = 0, essais = 0, rendu = 0, avant = null;
 
 const hote = document.createElement('div');
@@ -101,6 +113,12 @@ dialog.hb-panneau[open]{display:flex;animation:none}
 #vue img{max-width:100%;max-height:100%;min-width:0;min-height:0}
 #vue .nombre{text-align:right;font-variant-numeric:tabular-nums}
 #vue td{white-space:pre-line}
+#vue fieldset{border:0;margin:0 0 var(--espace-6);padding:0;min-width:0}
+#vue legend{padding:0;margin-bottom:var(--espace-2);font-weight:600}
+#vue fieldset .hb-case{display:flex;opacity:1}
+#vue fieldset .hb-note{margin:var(--espace-1) 0 0}
+#vue form .hb-etat{display:flex;margin:var(--espace-2) 0 0;white-space:normal}
+#vue form>.hb-etat{margin:0 0 var(--espace-5);font-size:18px;font-weight:600}
 @media (max-width:1023px){dialog.hb-panneau{width:100%}#ouvrir{top:44px;right:var(--espace-3)}}
 </style>
 <div id="cadre">
@@ -176,6 +194,10 @@ async function dessiner(c, titre) {
       contenu.setAttribute('sandbox', 'allow-scripts'); contenu.referrerPolicy = 'no-referrer';
       contenu.srcdoc = isoler(c.source);
       actions.push(action('HTML', 'telecharger', () => enregistrer(c.source, 'text/html;charset=utf-8', nomFichier(titre, 'html'))), grand, copier(c.source));
+    } else if (c.type === 'quiz') {
+      if (!quizEnCours.has(c.cle)) quizEnCours.set(c.cle, quiz(c.questions));   // les réponses cochées restent quand la conversation continue
+      contenu = quizEnCours.get(c.cle);
+      actions.push(action('Recommencer', 'rafraichir', () => { quizEnCours.delete(c.cle); dessiner(c, titre); }));
     } else if (c.type === 'tableau') {
       contenu = tableau(c.lignes);
       actions.push(action('Tableur (CSV)', 'telecharger', () => enregistrer(csv(c.lignes), 'text/csv;charset=utf-8', nomFichier(titre, 'csv'))),
@@ -213,6 +235,37 @@ function tableau(lignes) {
   t.createTBody().append(...corps.map(l => rangee(l, 'td')));
   cadre.append(t);
   return cadre;
+}
+
+function quiz(questions) {
+  const f = el('form'), bilan = el('p', 'hb-etat'), corriger = el('button', 'hb-bouton hb-bouton--principal', 'Corriger');
+  bilan.setAttribute('role', 'status'); bilan.hidden = true;
+  const blocs = questions.map((q, n) => {
+    const b = el('fieldset');
+    b.append(el('legend', '', `${n + 1}. ${q.question}`));
+    const choix = q.choix.map(c => ({c, place: Math.random()})).sort((x, y) => x.place - y.place).map(({c}) => {   // le modèle met souvent la bonne en premier
+      const l = el('label', 'hb-case'), i = el('input');
+      i.type = 'radio'; i.name = `q${n}`; l.append(i, c.texte); b.append(l);
+      return {i, c};
+    });
+    return {b, q, choix};
+  });
+  f.onsubmit = e => {
+    e.preventDefault();
+    let justes = 0;
+    for (const {b, q, choix} of blocs) {
+      const juste = choix.every(({i, c}) => i.checked === c.juste), bonnes = choix.filter(({c}) => c.juste).map(({c}) => c.texte).join(' ; ');
+      justes += juste; b.disabled = true;
+      const verdict = el('p', `hb-etat hb-etat--${juste ? 'reussi' : 'erreur'}`);
+      verdict.append(el('span', `hb-icone hb-icone--sm hb-icone--${juste ? 'valider' : 'fermer'}`), juste ? 'Juste' : `Réponse : ${bonnes}`);
+      b.append(verdict);
+      if (q.explication) b.append(el('p', 'hb-note', q.explication));
+    }
+    corriger.hidden = true; bilan.hidden = false; bilan.textContent = `${justes} sur ${questions.length}`;
+    f.prepend(bilan); vue.scrollTop = 0;
+  };
+  f.append(...blocs.map(x => x.b), corriger, bilan);
+  return f;
 }
 
 // ─── Schémas et images ───
@@ -281,7 +334,7 @@ async function relire() {
   if (!suite.length) { if (panneau.open) fermer(); return; }
   // Une page ou une image qui vient d’être écrite s’ouvre seule (comme l’aperçu d’origine) ; schémas et tableaux se lisent déjà dans la réponse.
   const neuve = nouvelles.filter(c => c.le > DEPART).at(-1);
-  if (neuve && (panneau.open || neuve.type === 'page' || neuve.type === 'image')) ouvrir(neuve, true);
+  if (neuve && (panneau.open || ['page', 'image', 'quiz'].includes(neuve.type))) ouvrir(neuve, true);
   else if (panneau.open) montrer(suite.find(c => c.cle === choisie) || suite.at(-1));
 }
 const planifier = (delai = 600) => { clearTimeout(attente); attente = setTimeout(() => relire().catch(e => console.warn('Créations', e)), delai); };

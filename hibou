@@ -15945,6 +15945,18 @@ c.PLAGE = "0-1"; c.dans_plage = lambda h=None: len(pauses) > 3; pauses.clear(); 
 c.dans_plage = lambda h=None: True; n = [0]; c.disque_calme = lambda: (n.__setitem__(0, n[0] + 1), n[0] > 2)[1]; pauses.clear(); c.attendre_repos(0); assert pauses[:2] == [30, 30], pauses
 etats = iter([False, True, True]); c.au_repos = lambda: next(etats); d = iter([True, False, True, True]); c.disque_calme = lambda: next(d)
 pauses.clear(); c.attendre_repos(0); assert pauses == [60, 30], pauses   # disque rechargé pendant l’attente du repos : revérifié
+# N755 : nettoyage de la base : doublons et titres absents de l’index retirés, le reste gardé ; index trop court : rien.
+c.attendre_repos = lambda d: None; c.gel_pendant = lambda f: (f(), 0)
+base = [("Guide A.md", "1"), ("Guide A.md", "2"), ("Guide B · partie 1 sur 2.md", "3"), ("Guide B · partie 2 sur 2.md", "4"),
+        ("Guide A (2).md", "5"), ("Vieux titre.pdf", "6"), ("Guide C.pdf", "7")]
+retires = []
+def appel(m, chemin, corps=None, *a, **k):
+    if m == "GET": return {"items": [{"id": i, "meta": {"name": n}} for n, i in base], "total": len(base)} if "page=1" in chemin else {"items": [], "total": len(base)}
+    retires.append(corps["file_id"]); return {}
+c.appel = appel
+lignes = [["anssi/a.pdf", "Guide A"], ["anssi/b.pdf", "Guide B"], ["anssi/c.pdf", "Guide C"]] + [[f"x/{k}.pdf", f"Autre {k}"] for k in range(100)]
+assert c.nettoyer("b", lignes, lambda t: t) == 3 and sorted(retires) == ["2", "5", "6"], retires
+retires.clear(); assert c.nettoyer("b", lignes[:3], lambda t: t) == 0 and not retires
 PY
 }
 

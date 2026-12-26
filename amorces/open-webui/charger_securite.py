@@ -30,15 +30,50 @@ def appel(methode, chemin, corps=None, type_corps="application/json", delai=900)
     return json.loads(texte) if texte.strip() else {}
 
 
-def presents(base):
-    noms, page = set(), 1
+def presents(base, ids=None):
+    """Noms des fichiers de la base ; ids, si donné, reçoit nom → identifiants (un nom peut être là plusieurs fois)."""
+    noms, page, vus = set(), 1, 0
     while True:
         r = appel("GET", f"/knowledge/{base}/files?page={page}")
         items = r.get("items", []) if isinstance(r, dict) else r
-        noms |= {(f.get("meta") or {}).get("name") or f.get("filename") for f in items}
-        if not items or len(noms) >= (r.get("total", 0) if isinstance(r, dict) else 0):
+        for f in items:
+            n = (f.get("meta") or {}).get("name") or f.get("filename")
+            noms.add(n)
+            if ids is not None:
+                ids.setdefault(n, []).append(f.get("id"))
+        vus += len(items)
+        if not items or vus >= (r.get("total", 0) if isinstance(r, dict) else 0):
             return noms
         page += 1
+
+
+SUFFIXE = re.compile(r"(\.pdf|\.md| · partie \d+ sur \d+\.md)$")
+
+
+def nettoyer(base, lignes, nom):
+    """N755 : retire de la base ce que l’index ne contient plus (doublons et titres faux des versions précédentes) et
+    les copies en double d’un même fichier, un à la fois, au repos du chat comme les ajouts. Rien n’est retiré si l’index
+    paraît incomplet."""
+    if len(lignes) < 100:
+        print(f"Index de {len(lignes)} documents seulement : nettoyage de la base sauté.", flush=True)
+        return 0
+    ids, titres = {}, {nom(t) for _, t, *_ in lignes}
+    presents(base, ids)
+    a_retirer = []
+    for n, liste in ids.items():
+        garde = bool(SUFFIXE.search(n or "")) and SUFFIXE.sub("", n or "") in titres
+        a_retirer += [(n, i) for i in (liste[1:] if garde else liste)]
+    print(f"Nettoyage : {len(a_retirer)} fichier(s) de la base absents de l’index ou en double.", flush=True)
+    retires, dernier = 0, 0
+    for n, i in a_retirer:
+        attendre_repos(dernier)
+        try:
+            _, dernier = gel_pendant(lambda: appel("POST", f"/knowledge/{base}/file/remove", {"file_id": i}))
+            retires += 1
+        except Exception as e:
+            print(f"  non retiré : {n} ({e})", flush=True)
+    print(f"Nettoyage terminé : {retires} retiré(s).", flush=True)
+    return retires
 
 
 def texte_pdf(titre, contenu):
@@ -161,10 +196,11 @@ def main(dossier):
         print("Supervision injoignable : repos du chat non lu, chargement la nuit seulement, pause après tout gel.", flush=True)
     if not MOI:
         print("Compte du chargeur inconnu : ses propres ajouts retarderont le suivant de 10 minutes.", flush=True)
-    deja = presents(base)
     lignes = [l.split("\t") for l in (dossier / "INDEX.tsv").read_text().splitlines() if l.strip()]
     # Nom affiché comme source dans le chat : le titre, avec .md (texte) ou .pdf (scanné, lu par OCR). Avant la 0.11.0, tout en .pdf.
     nom = lambda titre: titre.replace("/", "-").strip()
+    nettoyer(base, lignes, nom)
+    deja = presents(base)
     def fini(titre):  # entier, ou dernier morceau présent (les morceaux s’ajoutent dans l’ordre)
         if {nom(titre) + ".pdf", nom(titre) + ".md"} & deja:
             return True

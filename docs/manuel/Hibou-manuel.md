@@ -804,6 +804,18 @@ Pour une pull request ouverte depuis OpenCode, pose `hibou` sur la pull request 
 
 Seule l’équipe `dev`, ou un administrateur, peut confier un ticket. Posée par quelqu’un d’autre, l’étiquette est retirée.
 
+## Ce que l’agent propose la nuit
+
+À partir de 22 h 30, l’agent travaille seul sur les projets de l’organisation, sans jamais rien fusionner :
+
+- il corrige les failles graves trouvées par l’analyse, quand la correction est à sa portée ;
+- il écrit les tests d’un fichier souvent modifié qu’aucun test ne cite.
+
+Chaque proposition est un ticket avec sa pull request, à relire comme les autres. Il y en a au plus une de chaque sorte par projet et par semaine. Une proposition ne te
+convient pas ? Ferme le ticket : elle ne reviendra pas. Un mot de passe oublié dans le code n’est pas traité ici : une personne doit le changer.
+
+Pour s’en passer, un administrateur ajoute `HIBOU_AGENT_NUIT=0` au fichier `config.env`, puis relance la mise à jour de forge.
+
 ## Lire les contrôles d’une pull request
 
 | Contrôle | Ce qu’il vérifie |

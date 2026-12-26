@@ -15,6 +15,10 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   peut-être déjà, et lit le fichier trouvé sans cloner le dépôt (N802).
 - **L’agent regarde ses pages web** : il les ouvre au format bureau et téléphone, lit les erreurs de la console, corrige, puis joint les images à la
   pull request. Un navigateur entre dans l’image de l’agent : le bundle grossit (N805).
+- **Failles corrigées la nuit** : ce que l’analyse trouve de grave sur la branche principale devient un ticket, puis une pull request de l’agent. Une
+  dépendance n’y entre que si le miroir a la version corrigée (N806).
+- **Tests manquants, la nuit** : l’agent écrit les tests du fichier le plus souvent modifié qu’aucun test ne cite (N807). Pour ces deux travaux : un par
+  semaine et par projet, jamais proposé deux fois ; `HIBOU_AGENT_NUIT=0` les arrête.
 - **Règles retenues** : quand une remarque vaut pour tout le dépôt, l’agent propose de l’ajouter à `AGENTS.md`, dans une pull request à relire (N804).
 
 ## 1.0.0 — à paraître

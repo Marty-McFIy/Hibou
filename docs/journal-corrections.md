@@ -4048,3 +4048,22 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   les joint à la pull request puis les efface. Consigne dans les règles de l’agent, commande permise sans question.
 - Test : vrai OpenCode, image de 390 pixels transmise au modèle ; vraie Forgejo : deux images jointes, seule la page dans la branche. Débordement, erreur
   de script et feuille de style d’Internet vus ; serveur arrêté et adresse extérieure refusés ; conteneur sans droits.
+
+### N806 — Failles connues qui restent dans la branche principale
+
+- Constat : la CI analyse les pull requests ; une faille publiée après la fusion, ou trouvée dans un ancien projet, n’est corrigée que si quelqu’un la lit.
+- Diff : `amorces/agent/nuit.py`, minuterie `hibou-agent-nuit` (22 h 30). Trivy et Semgrep, avec les bases du bundle, sur la branche principale de chaque
+  projet, dans un conteneur jetable sans jeton. Retenu : gravité haute ou critique, cinq points par ticket, un point par paquet ou par ligne. Une dépendance
+  n’est proposée que si le miroir a une version corrigée. Secrets exclus : c’est à une personne de les changer. Le ticket est traité aussitôt par l’agent
+  des tickets, sous le même verrou. Un travail de chaque sorte par projet et par semaine, aucun nouveau après 5 h, jamais deux fois le même point.
+  Dépôts `hibou-*`, `modele-*`, archivés ou modèles exclus. `HIBOU_AGENT_NUIT=0` : minuterie arrêtée.
+- Test : vraie Forgejo, vrais Trivy 0.77.0 et Semgrep 1.189.0, projet piégé : injection SQL, commande construite, image en root et paquet corrigé au miroir
+  retenus ; paquet sans version corrigée au miroir laissé de côté. Analyse en 25 s. Modèle simulé pour la correction ; autotest des choix.
+
+### N807 — Fichiers sans aucun test
+
+- Constat : un fichier souvent modifié peut n’être cité par aucun test ; personne ne prend le temps de les écrire.
+- Diff : même minuterie. Le fichier source (15 lignes ou plus) le plus souvent modifié en six mois qu’aucun test ne cite. Consigne : des tests seulement,
+  qui décrivent le code d’aujourd’hui ; un défaut trouvé se décrit, il ne se corrige pas. Contrôle sans modèle : un fichier changé hors des tests est
+  signalé dans la pull request. Un projet sans aucun test est ignoré : l’équipe choisit d’abord l’outil.
+- Test : même forge ; fichier sans test trouvé, pull request ouverte, changement du code signalé ; autotest.

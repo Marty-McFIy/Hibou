@@ -18,7 +18,10 @@ Essais faits hors banc : vraie Forgejo 17.0.5, vrai OpenCode 2.6.7 dans une imag
    Forge sans le chat (dev seul) : service `hibou-recherche` présent.
 5. N805 : taille de l’image de l’agent avant et après (environ 350 Mo de plus, non compressés). Une page à corriger (tableau trop large) : l’agent lance-t-il
    `hibou-capture` seul, voit-il le débordement, les images sont-elles dans la pull request ? Essai aussi avec un modèle de dev sans vision.
-6. N804 : une remarque durable (« toujours … ») et une remarque ponctuelle : une seule règle proposée. Tableau « Agent de code » : relectures comptées.
+6. N806, N807 : `systemctl start hibou-agent-nuit` le soir (rien de neuf ne commence entre 5 h et 20 h), deux projets dont un avec une dépendance vulnérable
+   présente au miroir et une absente, et un fichier sans test. Corrections justes ? Tests utiles, code intact ? Durée d’une nuit ; gêne pour une personne qui
+   travaille tard et pour Hibou · Infra (01:00-05:00).
+7. N804 : une remarque durable (« toujours … ») et une remarque ponctuelle : une seule règle proposée. Tableau « Agent de code » : relectures comptées.
 
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 

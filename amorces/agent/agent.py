@@ -176,7 +176,7 @@ def instance(depot, n, qui):
            "-v", "/srv/hibou/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro", "-v", "/srv/hibou/npmrc:/home/node/.npmrc:ro", *"-v /srv/hibou/paquets-dev:/etc/hibou/paquets:ro -v /srv/hibou/paquets-dev/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-dev/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-dev/cargo.toml:/.cargo/config.toml:ro".split(),
            "-v", f"/srv/hibou/ca-bundle.crt:{ca}:ro", "--env-file", "/srv/hibou/opencode.env",
            "-e", f"CURL_CA_BUNDLE={ca}", "-e", f"GIT_SSL_CAINFO={ca}", "-e", f"NODE_EXTRA_CA_CERTS={ca}",
-           "-e", f"HIBOU_UTILISATEUR={qui}", "-e", f"GIT_AUTHOR_NAME={qui}", "-e", f"GIT_AUTHOR_EMAIL={qui}@{DOMAINE}",
+           "-e", f"HIBOU_UTILISATEUR={'' if qui in COMPTES else qui}", "-e", f"GIT_AUTHOR_NAME={qui}", "-e", f"GIT_AUTHOR_EMAIL={qui}@{DOMAINE}",
            "-e", "GIT_COMMITTER_NAME=hibou-dev", "-e", f"GIT_COMMITTER_EMAIL=hibou-dev@{DOMAINE}", "-e", "OPENCODE_PASSWORD", "hibou/opencode:actuel"]
     try:
         subprocess.run(cmd, check=True, capture_output=True, env={**os.environ, "OPENCODE_PASSWORD": MDP})
@@ -240,17 +240,18 @@ def noter_suivi(cle, valeur):
     os.replace(SUIVI + ".tmp", SUIVI)
 
 
-def traiter(t, ids, plan=False):
+def traiter(t, ids, plan=False, confie=False):
+    """confie : travail de nuit que l'agent s'est donné (nuit.py), sans personne derrière l'étiquette."""
     depot, n = t["repository"]["name"], t["number"]
     etiquette = "hibou-plan" if plan else "hibou"
-    qui = demandeur(depot, n, etiquette)
-    if not autorise(qui):
+    qui = "hibou-dev" if confie else demandeur(depot, n, etiquette)
+    if not confie and not autorise(qui):
         poser(depot, n, ids, [], [etiquette])
         commenter(depot, n, f"L'étiquette « {etiquette} » est réservée à l'équipe dev{f' (posée par @{qui})' if qui else ''} : je ne traite pas ce ticket.")
         mesurer("refuse", 0)
         return
     poser(depot, n, ids, ["hibou-en-cours"], [e for e in ETATS if not (plan and e == etiquette)])   # gardée : un plan interrompu reste un plan
-    commenter(depot, n, f"Je m'en occupe, à la demande de @{qui}. Je reviens ici avec "
+    commenter(depot, n, f"Je m'en occupe{'' if confie else f', à la demande de @{qui}'}. Je reviens ici avec "
                         + ("un plan, sans toucher au code." if plan else "une pull request à relire."))
     t0, dernier, pr = time.time(), "", None
     try:
@@ -548,6 +549,9 @@ def main():
         if t.get("pull_request"):
             poser(depot, n, ids, [], ["hibou-en-cours"])
             commenter(depot, n, "J'ai été interrompu pendant la reprise de cette relecture. Pose l'étiquette « hibou » ici pour que je recommence.")
+        elif (t.get("user") or {}).get("login") == "hibou-dev":   # travail de nuit coupé : à une personne de dire s'il reprend
+            poser(depot, n, ids, [], ["hibou-en-cours"])
+            commenter(depot, n, "J'ai été interrompu. Pose l'étiquette « hibou » pour que je reprenne.")
         else:
             poser(depot, n, ids, [] if "hibou-plan" in {l["name"] for l in t["labels"]} else ["hibou"], ["hibou-en-cours"])
     if relectures(ids):   # d'abord finir ce qui est commencé ; un seul travail par passage

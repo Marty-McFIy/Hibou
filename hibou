@@ -11672,6 +11672,25 @@ hibou-questions|pierre|L'agent Hibou attend des précisions : réponds dans le t
 L
   install -d /usr/local/lib/hibou /var/lib/hibou/agent
   install -m 644 "${1:-$BUNDLE}/amorces/agent/agent.py" /usr/local/lib/hibou/agent_etiquette.py
+  # N806, N807 : la nuit, failles à corriger et tests manquants. HIBOU_AGENT_NUIT=0 pour s'en passer.
+  install -m 644 "${1:-$BUNDLE}/amorces/agent/nuit.py" /usr/local/lib/hibou/agent_nuit.py
+  cat > /etc/systemd/system/hibou-agent-nuit.service <<'U'
+[Unit]
+Description=Hibou : travaux de nuit de l'agent (failles à corriger, tests manquants)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/hibou/agent_nuit.py
+TimeoutStartSec=9h
+U
+  cat > /etc/systemd/system/hibou-agent-nuit.timer <<'U'
+[Unit]
+Description=Hibou : travaux de nuit de l'agent, à 22 h 30
+[Timer]
+OnCalendar=*-*-* 22:30
+[Install]
+WantedBy=timers.target
+U
   cat > /etc/systemd/system/hibou-agent.service <<'U'
 [Unit]
 Description=Hibou : tickets confiés à l'agent (étiquette « hibou »)
@@ -11691,6 +11710,8 @@ OnUnitInactiveSec=2min
 WantedBy=timers.target
 U
   systemctl daemon-reload && systemctl enable --now hibou-agent.timer >/dev/null 2>&1
+  if [[ "${HIBOU_AGENT_NUIT:-1}" == 0 ]]; then systemctl disable --now hibou-agent-nuit.timer >/dev/null 2>&1 || true
+  else systemctl enable --now hibou-agent-nuit.timer >/dev/null 2>&1; fi
   fait "Agent par étiquette : un ticket marqué « hibou » par l'équipe dev est traité et reçoit sa pull request."
 }
 
@@ -14680,6 +14701,26 @@ v = a.ajouter_regle("# P\n\n## Règles retenues\n\n- A longue règle. (#1)\n\n##
 assert v == "# P\n\n## Règles retenues\n\n- A longue règle. (#1)\n- Nomme en français. (#5)\n\n## Tests\n\nx\n", v
 assert a.duree_lisible(53) == "53 s" and a.duree_lisible(600) == "10 min"
 print("agent : autotest réussi")
+PY
+  python3 -I - "$ICI_HIBOU/amorces/agent/nuit.py" <<'PY' || erreur "Travaux de nuit de l'agent : failles ou tests manquants mal choisis."
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("n", sys.argv[1]); n = importlib.util.module_from_spec(spec); spec.loader.exec_module(n)
+assert [n.est_test(c) for c in ("tests/a.py", "test_a.py", "a_test.go", "src/a.spec.ts", "AppTest.java", "P.Tests/X.cs", "src/a.py", "contest.py", "latest.js")] == [True] * 6 + [False] * 3
+corps = "def f(x):\n" + "    x += 1\n" * 20
+f = {"src/prix.py": corps, "src/stock.py": corps, "src/lib.py": corps, "src/petit.py": "def g(): pass\n", "tests/test_prix.py": "from src.prix import f\n", "conf.py": "A = 1\n" * 30}
+assert n.sans_test(f, {"src/stock.py": 9, "src/lib.py": 2}) == ["src/stock.py", "src/lib.py"], n.sans_test(f, {})
+assert n.sans_test({"src/a.py": corps}, {}) == []   # projet sans aucun test
+v = lambda i, s, fixe: {"VulnerabilityID": i, "PkgName": "requests", "InstalledVersion": "2.0", "FixedVersion": fixe, "Severity": s}
+t = {"Results": [{"Target": "requirements.txt", "Type": "pip", "Vulnerabilities": [v("CVE-1", "HIGH", "2.31.0, 3.0"), v("CVE-2", "CRITICAL", "2.4"), v("CVE-3", "HIGH", ""), v("CVE-4", "LOW", "2.4")]},
+                 {"Target": "Dockerfile", "Misconfigurations": [{"ID": "DS002", "Severity": "HIGH", "Status": "FAIL", "Title": "root"}, {"ID": "DS1", "Severity": "HIGH", "Status": "PASS"}]}]}
+s = {"results": [{"path": "a.py", "check_id": "sql", "start": {"line": 3}, "extra": {"severity": "ERROR", "message": "injection\n  sql"}},
+                 {"path": "tests/a.py", "check_id": "sql", "start": {"line": 3}, "extra": {"severity": "ERROR", "message": "x"}},
+                 {"path": "a.py", "check_id": "md5", "start": {"line": 4}, "extra": {"severity": "WARNING", "message": "x"}}]}
+r = n.failles(t, s)
+assert [x["sig"] for x in r] == ["requests|2.31.0", "a.py|sql", "Dockerfile|DS002"] and "CVE-1, CVE-2, corrigé" in r[0]["texte"] and n.failles(None, None) == [], r
+assert [n.corrigeable(x, lambda g, p: ["2.30.0", "2.10"]) for x in r] == [False, True, True] and n.corrigeable(r[0], lambda g, p: ["2.31.0"])
+assert "2 failles relevées" in n.ticket_failles(r[:2])[0] and "1 faille relevée " in n.ticket_failles(r[:1])[0]
+print("agent, la nuit : autotest réussi")
 PY
   rm -rf "$ag"
   # Mises à jour de dépendances (0.13.0) : versions stables seulement, tri numérique, lignes et commentaires gardés.

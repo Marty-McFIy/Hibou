@@ -4033,3 +4033,5 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat : sur un hôte jamais passé par une autre commande vers les VM, `hibou comptes effacer` dit « Forge injoignable ».
 - Cause : la clé des VM n’était pas posée avant la copie. Diff : `cle_ssh_vm` d’abord, comme pour le rôle administrateur.
 - Test : lecture seulement ; à essayer depuis un second hôte.
+
+### N882 — Révocation plus complète de Hibou · Infra

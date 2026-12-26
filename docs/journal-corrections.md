@@ -4035,3 +4035,11 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Test : lecture seulement ; à essayer depuis un second hôte.
 
 ### N882 — Révocation plus complète de Hibou · Infra
+
+### N890 — Effacer une personne : « effacement incomplet » sans cause, la commande relancée réussit
+
+- Constat (banc) : `hibou comptes effacer` s’arrête sur « Chat : effacement incomplet » ; relancée, la même commande finit.
+- Cause : la coupure des accès demande une relance du chat, faite par la minuterie dès qu’aucune réponse n’est en cours ; tombée pendant
+  l’effacement, elle l’interrompait (relevé : chat redémarré à la minute de l’arrêt).
+- Diff : la relance demandée est faite juste avant l’effacement, puis Hibou attend que le chat réponde.
+- Test : autotest. Au banc : personne d’essai avec un dossier partagé à son équipe et un fichier joint, effacée d’un seul passage.

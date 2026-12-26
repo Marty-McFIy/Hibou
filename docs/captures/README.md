@@ -5,7 +5,7 @@ Chaque dossier porte la version de Hibou avec laquelle les captures ont été pr
 
 `administration/` est refait à chaque version, sans serveur, par `docs/manuel/captures-admin.py` : la vraie page, des données
 d’exemple ([vue d’ensemble](administration/accueil.png), [serveurs](administration/serveurs.png),
-[confirmation](administration/confirmation.png), [téléphone](administration/telephone.png)).
+[fiche d’une personne](administration/personnes.png), [Hibou · Infra](administration/infra.png)). En Brume, le thème du manuel imprimé.
 
 ## Charte 3
 

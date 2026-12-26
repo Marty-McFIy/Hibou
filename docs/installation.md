@@ -87,6 +87,9 @@ Un second passage (« La garder », versions gardées) ne retélécharge rien qu
 certaines parties ; `HIBOU_ACTUALISER=tout` (ou des noms séparés par des virgules) reprend les versions les plus récentes.
 Lance toujours `telecharger` avec le même utilisateur.
 
+La partie `extra` prend aussi la base des vulnérabilités du matériel (`nvd.nist.gov`, environ 200 Mo lus, 2 Mo gardés). Si ce
+site est injoignable, la préparation continue avec la base du bundle précédent.
+
 ## 2. Apporter le bundle
 
 Démonte le disque et branche-le sur l’hôte Proxmox de forge (ou copie le dossier). Puis, sur cet hôte :
@@ -126,7 +129,7 @@ Si doc est installé après forge (cas normal), relance une fois `./hibou mettre
 ## 5. Postes clients
 
 - Résolution des noms : utilise forge comme DNS (il sert tout le domaine), ou ajoute dans `/etc/hosts` l’adresse de
-  forge pour `forge`, `chat`, `code`, `docs`, `supervision`, `etat`, `alertes`, `accueil`, `llm-doc`, `llm-dev` (seulement les composants installés).
+  forge pour `forge`, `chat`, `code`, `docs`, `supervision`, `alertes`, `accueil`, `llm-doc`, `llm-dev` (seulement les composants installés).
 - Certificat : installe l’autorité de Hibou, `/srv/hibou/hibou-ca.crt` sur forge.
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
@@ -220,7 +223,7 @@ Pour changer de cartes ou de profil : « Changer seulement les cartes et les mod
 
 | Symptôme | Que faire |
 | --- | --- |
-| Quelque chose ne va pas, sans savoir quoi | `./hibou diagnostic` sur l’hôte : un rapport sans secret dans `/root`, à joindre à un ticket |
+| Quelque chose ne va pas, sans savoir quoi | `./hibou diagnostic` sur l’hôte : un rapport sans secret dans `/root`. Pour demander de l’aide : `./hibou diagnostic --panne` |
 | Un secret a pu être vu | `./hibou renouveler-secrets` sur l’hôte de forge : nouvelles clés, anciens jetons révoqués |
 | Une étape échoue | Lis le message, corrige, relance la même commande : les étapes faites sont rapides. `HIBOU_SAUTER=vm,copie` pour en sauter. |
 | « Service(s) qui redémarrent en boucle » | `docker compose -f /srv/forgejo/compose.yaml logs --tail 50 <service>` sur forge |

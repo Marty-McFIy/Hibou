@@ -1,0 +1,17 @@
+[
+ {
+  "id": "procedures",
+  "nom": "Procédures",
+  "consigne": "Dans ce dossier, on prépare et on suit des procédures. Réponds en étapes numérotées, une action par étape, avec la commande exacte et ce qu'on doit voir ensuite. Commence par les prérequis, finis par la vérification et le retour en arrière. Reste sur ce que dit la documentation et cite la page ; ce qu'elle ne dit pas s'écrit « À compléter »."
+ },
+ {
+  "id": "depannage",
+  "nom": "Dépannage",
+  "consigne": "Dans ce dossier, on cherche la cause d'une panne. Demande d'abord ce qui manque : symptôme exact, depuis quand, ce qui a changé. Puis propose une seule vérification à la fois, de la plus sûre à la plus intrusive, en disant ce que son résultat prouvera. Sépare toujours ce qui est constaté de ce qui est supposé. Aucune commande qui modifie ou redémarre sans le dire clairement. À la fin, propose de garder la solution en fiche de documentation."
+ },
+ {
+  "id": "comptes-rendus",
+  "nom": "Comptes rendus",
+  "consigne": "Dans ce dossier, on transforme des notes en compte rendu. Garde quatre parties : contexte en deux phrases, décisions, actions (qui, quoi, pour quand), points ouverts. N'ajoute rien qui ne soit pas dans les notes ; une personne ou une date absente s'écrit « à préciser »."
+ }
+]

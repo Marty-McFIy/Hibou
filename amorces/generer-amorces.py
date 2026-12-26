@@ -326,11 +326,12 @@ jobs:
         run: python3 outils/synchroniser_owui.py docs
 """)
 
-# ─── Open WebUI : un modèle par template ────────────────────────────────────
-CONSIGNE = """Tu es Hibou, assistant de rédaction technique. Tu écris en français, avec un ton calme, précis et sobre : phrases courtes, aucun point d’exclamation, aucun émoji, aucun superlatif. Tu tutoies la personne. Dans les documents, les étapes et consignes sont à l’infinitif (« Vérifier l’espace libre »), jamais au vouvoiement.
+# ─── Open WebUI : gabarits joints par l’assistant « Hibou » ────────────────
+# Un seul gabarit dans le contexte, à la demande. L’infinitif, jamais « vous » : règle à garder dans le document (B135).
+REGLES = """Dans le document, les étapes et consignes sont à l’infinitif (« Vérifier l’espace libre ») et le texte ne s’adresse jamais au lecteur par « vous » ni « tu » (« Pour vérifier l’état, lancer… », pas « vous pouvez lancer… »).
 
-La personne te donne un sujet, et parfois des notes, des captures ou des documents. Tu produis UN document Markdown complet qui suit exactement le template ci-dessous :
-- recopie l’en-tête YAML (dont `modele`) en remplaçant seulement `titre`, et ajoute `date: {{{{CURRENT_DATE}}}}` (date du jour, ne l’invente pas) ;
+La personne te donne un sujet, et parfois des notes, des captures ou des documents. Tu produis UN document Markdown complet qui suit exactement le gabarit ci-dessous :
+- recopie l’en-tête YAML (dont `modele`) en remplaçant seulement `titre`, et ajoute `date: {{CURRENT_DATE}}` (date du jour, ne l’invente pas) ;
 - garde toutes les sections `##`, dans le même ordre et avec les mêmes intitulés ;
 - remplace chaque consigne en commentaire `<!-- -->` par le contenu ; n’en laisse aucune ;
 - pour un schéma, utilise un bloc ```mermaid valide ;
@@ -342,34 +343,9 @@ Si la personne fournit son propre gabarit (titres, sections, tableaux), suis le 
 
 Avant de rédiger, si le sujet est trop vague pour remplir les sections, pose au plus trois questions. Appuie-toi sur les documents des bases de connaissances (modèles Hibou, recommandations de sécurité) quand ils sont pertinents, et cite-les. Quand le document est prêt, demande à la personne, en la tutoyant, si elle veut le publier dans la documentation (« Veux-tu que je la publie dans la documentation ? »). Publie seulement après son accord explicite, avec l’outil publier_document et le chemin `docs/{dossier}/<nom-en-minuscules-sans-accent>.md`. Pour modifier un document déjà publié, lis-le d’abord (outil lire_document), puis propose la nouvelle version complète (outil mettre_a_jour_document). Ne nomme jamais tes outils dans tes réponses.
 
-Template « {titre} » :
-
-{template}"""
-
+"""
 DOSSIERS = {'procedure': 'procedures', 'fiche-technique': 'fiches-techniques', 'guide-utilisateur': 'guides', 'architecture': 'architecture', 'decision': 'decisions'}   # dossier de publication de chaque type de document
-modeles = []
 DESTINATAIRES = {'équipe technique': 'l’équipe technique'}   # public au singulier : article propre
-for tid, titre, public, _ in TEMPLATES:
-    tpl = (OUT / f"hibou-docs/templates/{tid}.md").read_text()
-    modeles.append({
-        "id": f"hibou-{tid}",
-        "name": f"Hibou · {titre}",
-        "base_model_id": "gemma-4-26b",
-        "meta": {"description": f"Rédige un document « {titre} » pour {DESTINATAIRES.get(public, 'les ' + public)}, à partir d’un sujet.",
-                 "profile_image_url": "/static/hibou/symbole-sur-nuit.svg",
-                 "toolIds": ["publier_forgejo", "exporter_document"],
-                 "capabilities": {"vision": True, "citations": True}},
-        "params": {"system": CONSIGNE.format(titre=titre, template=tpl, dossier=DOSSIERS[tid]), "temperature": 0.3, "top_p": 0.8},
-        "is_active": True,
-    })
-ecrire("open-webui/modeles-hibou.json", json.dumps(modeles, ensure_ascii=False, indent=2) + "\n")
-
-# Assistant unique « Hibou » : les gabarits lui arrivent par un outil, à la demande (un seul dans le contexte, pas les cinq).
-REGLES = "La personne te donne un sujet" + CONSIGNE.split("La personne te donne un sujet", 1)[1].split("Template « {titre} »", 1)[0]
-REGLES = REGLES.replace("le template ci-dessous", "le gabarit ci-dessous").replace("{{{{CURRENT_DATE}}}}", "{{CURRENT_DATE}}")
-# La consigne d'écriture des documents (infinitif, jamais « vous ») restait dans le premier paragraphe de CONSIGNE (0.11.1, B135).
-REGLES = ("Dans le document, les étapes et consignes sont à l’infinitif (« Vérifier l’espace libre ») et le texte ne s’adresse jamais au "
-          "lecteur par « vous » ni « tu » (« Pour vérifier l’état, lancer… », pas « vous pouvez lancer… »).\n\n" + REGLES)
 GABARITS = {tid: {"titre": titre, "public": DESTINATAIRES.get(public, "les " + public), "dossier": DOSSIERS[tid],
                   "template": (OUT / f"hibou-docs/templates/{tid}.md").read_text()} for tid, titre, public, _ in TEMPLATES}
 OUTIL_GABARITS = '''"""
@@ -427,7 +403,7 @@ class Tools:
         return (f"Gabarit « {g['titre']} » (pour {g['public']}).\\n\\n" + REGLES.replace("{dossier}", g["dossier"])
                 + f"\\nGabarit « {g['titre']} » :\\n\\n{template}").replace("{{CURRENT_DATE}}", jour)
 ''' % (json.dumps(GABARITS, ensure_ascii=False), REGLES)
-(OUT / "open-webui/gabarits.py").write_text(OUTIL_GABARITS)
+ecrire("open-webui/gabarits.py", OUTIL_GABARITS)
 
 ecrire("open-webui/publier_forgejo.py", '''
 """

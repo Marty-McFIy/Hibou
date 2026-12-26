@@ -55,7 +55,7 @@ Chaque étape se vérifie par une commande : rien n’est validé « à l’œil
 
 - [ ] Stockage de sauvegarde hors du disque des VM (autre disque, autre machine).
 - [ ] Le lendemain : `hibou diagnostic` montre une sauvegarde de forge de moins de 26 h.
-- [ ] Restauration essayée une fois sur une VM jetable (Proxmox : « Restaurer » vers un autre identifiant), puis supprimée.
+- [ ] `hibou essai-restauration` réussi une fois : la phrase affichée compte les comptes, dépôts et conversations retrouvés.
       Pour ne pas gêner la forge en service : `qmrestore <sauvegarde> <nouvel id> --storage <stockage des VM> --unique 1`, puis
       `qm set <id> --net0 <même carte>,link_down=1` avant de la démarrer (même adresse IP que forge). Compter ~11 min pour 22 Go et
       ~4 min de démarrage (un redémarrage automatique au premier lancement) ; contrôler conteneurs, Forgejo et dépôts par

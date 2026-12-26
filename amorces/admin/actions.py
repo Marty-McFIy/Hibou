@@ -15,18 +15,26 @@ RETARD_MAX = 900                # partie plus de 15 min après l'heure dite (hô
 
 ACTIONS = {
     # nom: (libellé, {paramètre: expression}, paramètres facultatifs)
-    "comptes-ajouter": ("Ajouter une personne", {"id": ID, "courriel": r"[^@\s|;]+@[^@\s|;]+", "equipes": EQUIPES, "mdp": r"[^|\n]{8,128}"}, {"rang": r"[0-9]{1,4}"}),
+    "comptes-ajouter": ("Ajouter une personne", {"id": ID, "courriel": r"[^@\s|;]+@[^@\s|;]+", "equipes": EQUIPES, "mdp": r"[^|\n]{14,128}"}, {"rang": r"[0-9]{1,4}"}),
     "comptes-importer": ("Ajouter plusieurs personnes (CSV)", {"csv": r"[^\x00]{1,200000}"}, {}),
     "comptes-equipes": ("Changer les équipes", {"id": ID, "equipes": EQUIPES}, {}),
     "comptes-priorite": ("Changer la priorité", {"id": ID, "rang": r"[0-9]{1,4}"}, {}),
     "comptes-nouvelle-cle": ("Nouvelle clé d'API", {"id": ID}, {}),
     "comptes-retirer": ("Retirer une personne", {"id": ID}, {}),
+    # N651 : compte de la liste, de Forgejo ou de l'annuaire (point et soulignement permis dans son identifiant).
+    "comptes-administrateur": ("Rôle administrateur", {"id": r"[a-z0-9][a-z0-9._-]{1,39}", "donner": r"oui|non"}, {}),
     "composants": ("Composants installés", {"liste": COMPOSANTS}, {}),
     "mettre-a-jour": ("Mettre à jour", {"role": r"forge|doc|dev|tout"}, {}),
     "diagnostic": ("Diagnostic", {}, {}),
     "essai": ("Essai de bout en bout", {}, {}),
+    "essai-restauration": ("Essai de restauration", {}, {}),
     "bench": ("Banc d'essai des performances", {}, {"confirmer": r"oui"}),
     "renouveler-secrets": ("Renouveler les secrets", {}, {}),
+    # 0.34.0 : renouvellement seul (N532), sauvegarde complète et retour à une sauvegarde (N533). « volume » : nom que Proxmox
+    # donne à la sauvegarde ; hibou restaurer le compare à la liste du stockage, il ne sert jamais de chemin.
+    "secrets-auto": ("Renouvellement automatique des secrets", {"jours": r"non|30|90|180"}, {}),
+    "sauvegarder": ("Sauvegarder forge", {}, {}),
+    "restaurer": ("Remettre forge à une sauvegarde", {"volume": r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}:backup/[A-Za-z0-9._:/-]{1,120}", "confirmer": r"restaurer"}, {}),
     "maintenance-annoncer": ("Afficher le bandeau de maintenance", {"message": r"[^\n\x00]{1,300}"}, {}),
     "maintenance-retirer": ("Retirer le bandeau", {}, {}),
     # 0.24.0 (#70) : changements préparés par Hibou · Infra, appliqués ou refusés en un clic, le matin.
@@ -42,6 +50,9 @@ ACTIONS = {
     "mettre-a-jour-programmee": ("Mise à jour programmée", {"role": r"forge|doc|dev|tout", "quand": r"[0-9]{10}"}, {}),
 }
 QUI = r"[A-Za-z0-9._@-]{1,64}"
+# Réservées au compte administrateur de Hibou : un autre administrateur ne donne ni ne retire ce rôle, et ne remet pas forge à une
+# sauvegarde, qui peut ramener un rôle retiré.
+RESERVEES = {"comptes-administrateur", "restaurer"}
 
 
 def verifier(action, params):
@@ -106,6 +117,8 @@ def commande(action, params, qui=""):
         return ["comptes", "nouvelle-cle", p["id"]], []
     if action == "comptes-retirer":
         return ["comptes", "retirer", p["id"]], []
+    if action == "comptes-administrateur":
+        return ["comptes", "administrateur", p["id"], p["donner"], qui if re.fullmatch(QUI, qui or "") else "inconnu"], []
     if action == "composants":
         return ["composants", p["liste"]], []
     if action == "mettre-a-jour":
@@ -114,6 +127,10 @@ def commande(action, params, qui=""):
         return ["maintenance", "annoncer", p["message"]], []
     if action == "maintenance-retirer":
         return ["maintenance", "retirer"], []
+    if action == "secrets-auto":
+        return ["renouveler-secrets", "auto", p["jours"]], []
+    if action == "restaurer":
+        return ["restaurer", "forge", p["volume"]], [p["confirmer"]]
     if action == "bench":
         return ["bench"] + (["--oui"] if p.get("confirmer") == "oui" else []), []
     return [action], []
@@ -122,15 +139,24 @@ def commande(action, params, qui=""):
 assert verifier("diagnostic", {}) is None and verifier("rm", {}) and verifier("diagnostic", {"x": "1"})
 assert verifier("comptes-retirer", {"id": "bob; rm -rf /"}) and verifier("comptes-retirer", {"id": "bob"}) is None
 assert verifier("mettre-a-jour", {"role": "forge"}) is None and verifier("mettre-a-jour", {"role": "forge doc"})
-assert commande("comptes-ajouter", {"id": "eve", "courriel": "eve@x.fr", "equipes": "doc", "mdp": "motdepasse"}) == \
-    (["comptes", "ajouter", "eve", "eve@x.fr", "doc"], ["motdepasse"])
+assert commande("comptes-ajouter", {"id": "eve", "courriel": "eve@x.fr", "equipes": "doc", "mdp": "motdepasse-long"}) == \
+    (["comptes", "ajouter", "eve", "eve@x.fr", "doc"], ["motdepasse-long"])
 assert commande("bench", {"confirmer": "oui"}) == (["bench", "--oui"], []) and commande("bench", {}) == (["bench"], [])
+assert commande("secrets-auto", {"jours": "90"}) == (["renouveler-secrets", "auto", "90"], []) and verifier("secrets-auto", {"jours": "1"})
+_v = "nas:backup/vzdump-qemu-900-2026_12_24-03_00_00.vma.zst"
+assert verifier("restaurer", {"volume": _v}) and verifier("restaurer", {"volume": "/etc/passwd", "confirmer": "restaurer"})
+assert verifier("restaurer", {"volume": "pbs:backup/vm/900/2026-12-24T02:00:00Z", "confirmer": "restaurer"}) is None
+assert commande("restaurer", {"volume": _v, "confirmer": "restaurer"}) == (["restaurer", "forge", _v], ["restaurer"])
 assert verifier("bench", {"confirmer": "non"}) and verifier("bench", {}) is None
 assert commande("nuit-appliquer", {"id": "20261215-1"}, "alice") == (["nuit", "appliquer", "20261215-1", "alice"], [])
 assert commande("nuit-annuler", {"id": "20261215-1"}, "bob") == (["nuit", "annuler", "20261215-1", "bob"], [])
 assert commande("nuit-arreter", {}, "bob") == (["nuit", "arreter"], [])
 assert commande("nuit-refuser", {"id": "20261215-1"}, "a b") == (["nuit", "refuser", "20261215-1", "inconnu"], [])
 assert verifier("nuit-appliquer", {"id": "../x"}) and verifier("nuit-appliquer", {"id": "20261215-12"}) is None
+assert commande("comptes-administrateur", {"id": "bob", "donner": "oui"}, "alice") == (["comptes", "administrateur", "bob", "oui", "alice"], [])
+assert commande("comptes-administrateur", {"id": "bob", "donner": "non"}, "a b")[0][-1] == "inconnu"
+assert verifier("comptes-administrateur", {"id": "j.dupont", "donner": "oui"}) is None and verifier("comptes-administrateur", {"id": "-x", "donner": "oui"})
+assert verifier("comptes-administrateur", {"id": "bob"}) and verifier("comptes-administrateur", {"id": "bob;id", "donner": "non"})
 assert verifier("nuit-autonomie", {"regles": "vlan-ajouter=seul,port-desactiver=attendre"}) is None
 assert verifier("nuit-autonomie", {"regles": "*=seul"}) and verifier("nuit-autonomie", {"regles": "a=seul;id"})
 assert commande("nuit-autonomie", {"regles": "vlan-ajouter=seul"}, "bob") == (["nuit", "autonomie", "vlan-ajouter=seul", "bob"], [])

@@ -188,6 +188,8 @@ de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l�
 | `hibou mettre-a-jour <rôle>` | hôte Proxmox | N’apporte que ce qui a changé depuis le bundle |
 | `hibou revenir <rôle>` | hôte Proxmox | Remet la VM comme avant sa dernière mise à jour |
 | `hibou diagnostic` | hôte Proxmox | Contrôle tout ce qui tourne sur l’hôte, rapport sans secret |
+| `hibou diagnostic --panne` | hôte Proxmox | Rapport complet à envoyer pour demander de l’aide, sans secret ni nom |
+| `hibou essai-restauration` | hôte de forge | Remonte la dernière sauvegarde à part et compare son contenu (seul chaque mois) |
 | `hibou essai` | hôte de forge | Essai de bout en bout avec un compte temporaire |
 | `hibou comptes` | hôte de forge | Personnes : ajouter, équipes, priorité, retirer |
 | `hibou renouveler-secrets` | hôte de forge | Nouvelles clés et jetons, appliqués partout, anciens révoqués |

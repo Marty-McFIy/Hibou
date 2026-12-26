@@ -716,7 +716,7 @@ class Filter:
                 ident = await joindre("resume-audio.wav", await asyncio.to_thread(parler, texte[:6000]), user, emetteur)
             except (ImportError, IndexError):
                 return reponse.rstrip() + "\n\nLa voix n’est pas installée sur ce serveur : voici seulement le texte."
-            return f'<audio src="/api/v1/files/{ident}/content"></audio>\n\n{reponse}'
+            return f"<audio>\n/api/v1/files/{ident}/content\n</audio>\n\n{reponse}"   # forme lue par Open WebUI 0.14 : l'adresse est entre les balises
         if etat["action"] == "remplir":
             valeurs = valeurs_de(reponse, etat["zones"])
             if not valeurs:

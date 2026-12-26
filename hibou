@@ -14232,6 +14232,8 @@ PY
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
     # N757 : une liste de cartes vide donne [] et non [""] (le runtime NVIDIA refuse une carte vide).
     [[ "$(liste_json)" == "[]" && "$(liste_json 0 2)" == '["0","2"]' ]] || erreur "Cartes : liste vide mal écrite dans le compose (N757)."
+    # N891 : après une révocation, « activer » signale l’arrêt d’urgence encore posé.
+    declare -f nuit | grep -q 'test -e /srv/hibou/nuit/ARRET' || erreur "Hibou · Infra : arrêt d’urgence non signalé après une réactivation (N891)."
     # N890 : la relance du chat demandée par « couper » est faite avant l’effacement, pas pendant.
     declare -f effacer_forge | grep -q 'rm -f /srv/hibou/etat/chat-a-relancer' || erreur "Effacer une personne : relance du chat pendant l’effacement (N890)."
     # N872 : authorized_keys effacé seulement si Forgejo va redémarrer, refait sinon avec le binaire gitea ; l’essai l’ouvre par SSH.
@@ -16855,7 +16857,10 @@ nuit() {
       pveum acl modify / --users hibou-nuit@pve --roles PVEAuditor >/dev/null
       HIBOU_NUIT_PVE_JETON=$(jeton_pve lecture PVEAuditor)
       HIBOU_NUIT_PVE="$(ip -4 route get "$HIBOU_IP_FORGE" | sed -n 's/.* src \([0-9.]*\).*/\1/p'):8006"
-      fait "Jeton Proxmox en lecture seule créé (hibou-nuit@pve, rôle PVEAuditor) ; forge lira le cluster par $HIBOU_NUIT_PVE." ;;
+      fait "Jeton Proxmox en lecture seule créé (hibou-nuit@pve, rôle PVEAuditor) ; forge lira le cluster par $HIBOU_NUIT_PVE."
+      # N891 : après « revoquer » (ou « arreter »), l’arrêt d’urgence reste posé : activer ne le lève pas, il faut le dire.
+      ! ssh_vm "$HIBOU_IP_FORGE" 'test -e /srv/hibou/nuit/ARRET' 2>/dev/null \
+        || note "Hibou · Infra reste à l’arrêt d’urgence. Pose d’abord les nouvelles clés publiques sur les équipements, puis : hibou nuit reprendre" ;;
     plage)
       [[ "${1:-}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || erreur "Plage attendue : HH:MM-HH:MM." "Exemple : hibou nuit plage 01:00-05:00"
       HIBOU_NUIT_PLAGE=$1 ;;
@@ -16956,7 +16961,7 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       pveum acl delete / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null 2>&1 || true
       fait "Accès de Hibou · Infra révoqués : arrêt d’urgence, jetons Proxmox supprimés, clés SSH, communautés SNMP et accès d’API effacés de Hibou."
-      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture), et révoque ses jetons d’API. Après une réactivation, ajoute de nouveau les équipements SNMP et API." ;;
+      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture), et révoque ses jetons d’API. Pour réactiver : hibou nuit activer, nouvelles clés publiques sur les équipements, hibou nuit ecriture <nom> <compte> pour chaque compte d’écriture, équipements SNMP et API ajoutés de nouveau, puis hibou nuit reprendre." ;;
     *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | docs <dépôts>|aucun | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver | revoquer]" ;;
   esac
   ecrire_config "$b"

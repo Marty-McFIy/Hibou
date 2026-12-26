@@ -41,7 +41,7 @@ def procedures(docs):
     for p in sorted(docs.rglob("*.md")):
         rel = p.relative_to(docs).as_posix()
         champs, corps = en_tete(p.read_text(encoding="utf-8"))
-        if champs.get("reutilisable", "").lower() not in ("oui", "true"):
+        if champs.get("reutilisable", "").split(" #")[0].strip().lower() not in ("oui", "true"):
             continue
         i = identifiant(rel)
         titre = champs.get("titre") or pathlib.PurePosixPath(rel).stem

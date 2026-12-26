@@ -2915,6 +2915,44 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Diff : `premiere_phrase` retire d’abord les procédures choisies par `/`.
 - Test : assertion dans le filtre, lue par `hibou autotest`.
 
+## Relecture de la 0.28.0 (N861 à N869)
+
+Trouvés en relisant la branche, reproduits puis corrigés hors banc : vrai Open WebUI 0.14.3 retouché comme sur un serveur, modèle simulé.
+
+### N861 — Recherche approfondie : la dernière sous-question n’arrivait jamais au rapport
+
+- Constat : quatre sous-questions, quatre extraits chacune. Le rapport n’en garde que douze, dans l’ordre : rien pour la quatrième, sans que rien le dise.
+  Une phrase d’introduction du modèle (« Voici les sous-questions : ») prenait en plus la place d’une vraie. Une recherche vide dans la forge comptait comme un extrait.
+- Diff : un extrait de chaque sous-question à tour de rôle, la forge d’abord ; seules les lignes en « ? » sont gardées quand il y en a ; « rien trouvé » n’est
+  plus un extrait ; raisonnement coupé, comme pour les autres boutons (le chat servi par le modèle de dev y usait ses jetons).
+- Test : 4, 4, 4 et 0 extraits avant, 3 pour chacune après, par le vrai bouton ; rapport affiché, gardé au rechargement et repris à la question suivante.
+
+### N862 — Souvenirs : « Oublie que » sans effet au téléphone, « Note que » retenu à tort
+
+- Constat : l’apostrophe courbe des téléphones disparaissait à la comparaison : « Souviens-toi que j’aime » ne s’effaçait plus par « Oublie que j'aime ».
+  « Note que le serveur est tombé, que faire ? » devenait un souvenir, et la question restait sans réponse. Mémoire coupée ou en panne : rien n’était enregistré, mais
+  le modèle ne le savait pas et pouvait confirmer.
+- Diff : apostrophes et « œ » ramenés à une seule forme ; « Note que » retiré des mots qui enregistrent ; le modèle reçoit « rien n’a été retenu, dis-le ».
+- Test : les quatre cas, avant et après, dans le vrai chat ; les 29 contrôles de partage repassent.
+
+### N863 — Créations : volet d’une page perdu, création suivante ignorée
+
+- Constat : la lecture retirait tout `<details>`, même écrit dans une page : une foire aux questions s’affichait et s’exportait sans ses volets. Du code entre trois
+  accents sur une seule ligne passait pour un bloc ouvert : tout ce qui suivait était ignoré.
+- Diff : seuls les blocs `<details type="…">` d’Open WebUI (réflexion, outils) sont retirés ; une ouverture de bloc ne contient plus d’accent après elle (règle de Markdown).
+- Test : `.github/scripts/essai-creations.js`, deux cas de plus.
+
+### N864 — Aperçu d’origine encore ouvert à côté des Créations
+
+- Constat : le réglage qui l’empêche de s’ouvrir seul était envoyé avec la clé d’API ; la 0.14.3 répond 403 (« A human administrator session is required »).
+- Diff : posé au début de `amorcer_open_webui`, avec les autres réglages de cette route et le jeton de connexion.
+- Test : clé refusée, jeton accepté, sur la vraie 0.14.3.
+
+### N865 — Procédure non publiée à cause d’un commentaire
+
+- Constat : `reutilisable: oui # relue` est du YAML valable, mais la page n’était pas publiée, sans message.
+- Diff et test : commentaire ignoré ; une procédure publiée avant, deux après, dans le vrai chat.
+
 ## Charte 3 (0.25.0)
 
 ### N147 — `charte/generer-themes.py` ne tournait que sur la machine d’origine

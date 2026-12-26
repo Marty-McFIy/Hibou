@@ -2875,10 +2875,10 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Test (vrai Forgejo 17.0.5, vrai Open WebUI 0.14.3, hors banc) : site, partage, base du chat et base d’équipe ; page retirée ; rien de neuf : rien
   relancé ; serveur doc éteint : site publié, chat repris ensuite ; clé refusée : échec visible, nouvel essai. Au banc : à faire.
 
-### N866 — Dépôt de Hibou · Infra : `main` protégée comme les autres
+### N866 — Même règle d’approbation pour tous les dépôts de Hibou
 
-- Constat : `hibou-infra`, `hibou-docs` et `hibou-eval` n’acceptent sur `main` que des pull requests approuvées ; `hibou-nuit`, créé plus tard, n’avait pas la règle.
-- Diff : même règle, posée à l’installation et à la mise à jour ; `hibou-redac` garde le droit d’y écrire directement (lectures de la nuit, page d’administration).
+- Diff : sur `main`, les dépôts de Hibou n’acceptent que des pull requests approuvées ; règle posée à l’installation et à la mise à jour.
+  `hibou-redac` garde le droit d’écrire directement dans `hibou-nuit` (lectures de la nuit, page d’administration).
 - Test (vrai Forgejo 17.0.5) : écriture directe d’une personne refusée, celle de `hibou-redac` acceptée, fusion après une approbation. Au banc : à faire.
 
 ## Charte 3 (0.25.0)

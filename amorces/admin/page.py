@@ -391,6 +391,15 @@ def compte(points, debut):
     return n
 
 
+def pistes():
+    """Alertes en cours ou d'hier, avec la cause proposée par hibou-piste (N837)."""
+    try:
+        l = json.load(open(os.path.join(D, "pistes.json"), encoding="utf-8"))
+        return [p for p in l if p["en_cours"] or time.time() - p["t"] < 86400][:10]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
 def reglage(nom, texte=None):
     try:
         texte = texte if texte is not None else open(CONFIG).read()
@@ -671,7 +680,7 @@ def donnees(moi="admin"):
                               [(m, compte(p, time.time() - 7 * 86400)) for m, p in rs], prometheus("hibou_llm_contexte_max")),
             "controles": controles, "personnes": personnes, "regles": regles, "erreur_regles": err_regles,
             "propositions": propositions(), "appliques": appliques_seuls(), "arret": os.path.exists(os.path.join(os.path.dirname(PROPOSITIONS), "ARRET")),
-            "completion": completion(), "avis": avis(),
+            "completion": completion(), "avis": avis(), "pistes": pistes(),
             "composants": composants_connus(), "composants_actifs": reglage("HIBOU_COMPOSANTS").split(","),
             "acces": journal_acces(lignes), "demandes": h, "hote_vu": vu}
 

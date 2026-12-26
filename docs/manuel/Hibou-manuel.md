@@ -1076,6 +1076,20 @@ Ce sujet se lit sans compte et ne dit que l’état de forge. Utilise bien l’a
 
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume l’usage, les évaluations, les sauvegardes et les alertes. Pour le lire à l’écran : `hibou semaine --afficher`, sur forge.
 
+## Comprendre une alerte
+
+Quelques minutes après une alerte, Hibou envoie une **piste** aux administrateurs. Elle s’affiche aussi en haut de la page d’administration :
+
+- la cause probable, en une ou deux phrases ;
+- la ligne de journal qui l’indique ;
+- deux ou trois points à vérifier.
+
+Pour la trouver, il lit sur forge les journaux que l’alerte cite, les erreurs des autres services, les changements des deux derniers jours et votre procédure. Les mots de passe, les noms des personnes et le texte des
+conversations sont retirés avant. Il ne répare rien et ne propose que de regarder.
+
+> **À savoir.** Une cause sans ligne de journal pour la soutenir n’est pas affichée. Pour doc et dev, Hibou ne lit que les mesures, pas les journaux ; ceux de l’hôte Proxmox non plus. Si doc et dev sont arrêtés, aucun
+> modèle ne peut répondre et l’alerte reste sans piste.
+
 ## Passer de l’alerte à la procédure
 
 Chaque alerte se termine par un lien « Procédure ». S’il n’existe pas encore de page, Hibou propose de la rédiger avec toi. Une fois publiée, les prochaines alertes y mènent directement.

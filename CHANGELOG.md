@@ -12,6 +12,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Règlement européen sur l’IA** : le dossier de conformité reprend les articles qui concernent une entreprise utilisatrice (4, 5, 6 et 50), à jour du règlement (UE) 2026/1744, et propose une charte d’usage d’une page à compléter (N834).
 - **Nouveautés sur la page d’accueil** : deux ou trois par version, avec un exemple de demande déjà écrit dans le chat, à relire puis envoyer (N835).
 - **Accueil d’un nouvel arrivant** : page « Pour commencer » tirée de la documentation, proposée 30 jours sur la page d’accueil ; `nouveaux: 1` dans l’en-tête choisit les pages à lire (N836).
+- **Aide aux pannes** : quand une alerte part, Hibou réunit journaux, changements récents et procédure, puis propose une cause probable aux administrateurs, avec la ligne qui l’indique (N837).
 
 ## 0.28.0 — à paraître
 

@@ -4073,3 +4073,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat : un compte créé donne accès à tout, sans dire quoi lire. Le site classe les pages par type, pas par urgence.
 - Diff : `amorces/hibou-docs/outils/nouveau.py` écrit « Pour commencer » avant la construction du site ; `moi.js` la propose aux comptes de moins de 30 jours ; Caddy ne redirige `/nouveau` que si la page est publiée ; `comptes ajouter` donne l’adresse à envoyer.
 - Test : autotest ; vrai mkdocs en mode strict ; vrai Caddy et navigateur : compte récent, compte ancien, page pas encore publiée. L’API de la forge était simulée.
+
+### N837 — Une alerte dit ce qui ne va pas, jamais pourquoi
+- Constat : après une alerte, la personne ouvre plusieurs journaux, cherche ce qui a changé et retrouve la procédure, à la main.
+- Diff : `amorces/supervision/piste.py` et `hibou-piste.timer` (2 min) ; un seul relevé pour les alertes parties ensemble ; `anonymiser.py` avant le modèle ; réponse JSON gardée seulement si l’indice cité existe mot pour mot dans le relevé ; vérifications qui changent quelque chose retirées ; section « Alertes » de la page d’administration.
+- Test : autotest ; vrais Prometheus, node-exporter, ntfy et Open WebUI, ce dernier tué par manque de mémoire : cause juste donnée par Qwen3.5 4B (le plus petit modèle de Hibou) sur processeur, en 77 s. Second essai avec un chat en marche : sans l’état des conteneurs, le modèle disait « arrêté » à tort ; cet état est maintenant dans le relevé. Page affichée en 1280 et 390 px. Pas essayé : journaux systemd (conteneur d’essai sans systemd), doc et dev réels.

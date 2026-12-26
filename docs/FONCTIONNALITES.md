@@ -61,6 +61,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Page d’accueil | `accueil.<domaine>` en HTTP et HTTPS : services, certificat de l’autorité interne à installer, notifications | Validé |
 | Nouveautés sur l’accueil | Deux ou trois par version, avec une demande prête à essayer dans le chat | À valider (vrai Open WebUI hors serveur, N835) |
 | Accueil d’un nouvel arrivant | Page « Pour commencer » tirée de la documentation, proposée les 30 premiers jours | À valider (vrais mkdocs et Caddy hors serveur, N836) |
+| Aide aux pannes | Cause probable de chaque alerte, avec la ligne de journal qui l’indique, pour les administrateurs | À valider (vraie panne du chat hors serveur, N837) |
 | Avis et idées | Formulaires « Donner un avis » et « Proposer une idée » (dépôt `hibou-avis`), réaction 👍 pour « moi aussi », onglet « Avis » de la page d’administration ; pouces du chat sans copie de la conversation | À valider (essayé hors serveur) |
 | « Pour toi » | Sur la page d’accueil : tes tickets, tes PR à relire, tes derniers documents ; lu avec tes droits Forgejo, rien de stocké | Validé (essai) |
 | Rotation des secrets | `hibou renouveler-secrets` : nouvelles clés d’API, jetons des comptes de service (anciens révoqués), applications de connexion, secret du webhook | Validé (diagnostic et essai complets après coup) |

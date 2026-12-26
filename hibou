@@ -6224,6 +6224,40 @@ U
   fait "Alerte si un service s’arrête : $s."
 }
 
+# Aide aux pannes (N837) : quand une alerte part, journaux, changements récents et procédure réunis, cause proposée par le modèle.
+piste_installer() {  # bundle
+  if ! composant alertes || [[ -z "$(roles_ia)" ]]; then
+    systemctl disable --now hibou-piste.timer >/dev/null 2>&1 || true
+    rm -f /srv/hibou/piste.json /srv/hibou/admin/pistes.json; return 0
+  fi
+  install -d /usr/local/lib/hibou
+  install -m 644 "$1/amorces/supervision/piste.py" "$1/amorces/diagnostic/anonymiser.py" /usr/local/lib/hibou/
+  # dev d’abord (le plus grand modèle), avec la clé du relecteur : elle passe après les personnes dans la file.
+  ( umask 077; jq -n --arg k "${HIBOU_CLE_RELECTEUR:-$HIBOU_CLE_WEBUI}" --arg f "$HIBOU_IP_FORGE" --arg d "${HIBOU_IP_DOC:-}" --arg v "${HIBOU_IP_DEV:-}" --arg r "$(roles_ia | xargs)" \
+      '{doc: $d, dev: $v} as $ip | {llm: [("dev", "doc") | select(. as $x | $r | split(" ") | index($x)) | {url: "http://\($ip[.]):8080/v1", cle: $k}],
+        machines: ({($f): "forge"} + ($r | split(" ") | map({($ip[.]): .}) | add))}' > /srv/hibou/piste.json )
+  cat > /etc/systemd/system/hibou-piste.service <<'U'
+[Unit]
+Description=Hibou : cause probable des alertes en cours
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/piste.py
+U
+  cat > /etc/systemd/system/hibou-piste.timer <<'U'
+[Unit]
+Description=Hibou : alertes en cours regardées toutes les 2 minutes
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=2min
+AccuracySec=15s
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-piste.timer >/dev/null 2>&1
+  fait "Aide aux pannes : une cause probable suit chaque alerte, dans la page d’administration et les notifications des administrateurs."
+}
+
 # Alerte de secours (N830) : les alertes partent de forge ; doc et dev la surveillent et ont chacun un petit ntfy, lisible sans compte
 # (il ne dit que « forge est en panne ») et sans écriture possible hors de la VM. Par adresse : le DNS de Hibou est sur forge.
 secours_compose() {  # rôle
@@ -7197,6 +7231,7 @@ EOF
   minuterie chat hibou-dossiers dossiers_installer
   minuterie documentation hibou-questions questions_frequentes_installer
   services_installer "$b"
+  piste_installer "$b"
   conservation_installer "$b"
   nuit_installer "$b"
   admin_page_installer "$b"
@@ -15017,6 +15052,17 @@ assert d.fiche(txt) == {"failles": 2, "code": 0}, d.fiche(txt)
 print("dev et fiche : autotest réussi")
 PY
   rm -rf "$dp.dev.py" "$dp.fiche.py" "$dp.depot" "$dp.env"
+  # Aide aux pannes (N837) : cause gardée seulement si son indice est dans le relevé, une étude par alerte, serveurs et machines justes.
+  python3 -I "$ICI_HIBOU/amorces/supervision/piste.py" --autotest >/dev/null || erreur "Aide aux pannes : une cause inventée passerait, ou une alerte serait étudiée plusieurs fois."
+  ( t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+    eval "$(sed -n '/^piste_installer() {/,/^}$/p' "$ICI_HIBOU/hibou" | sed "s#/usr/local/lib/hibou#$t/lib#g; s#/srv/hibou#$t#g; s#/etc/systemd/system#$t#g")"
+    systemctl() { :; }; fait() { :; }; composant() { [[ $actif == 1 ]]; }
+    HIBOU_CLE_RELECTEUR=r HIBOU_IP_FORGE=192.0.2.1 HIBOU_IP_DOC=192.0.2.2 HIBOU_IP_DEV=192.0.2.3 actif=1
+    roles_ia() { echo doc; echo dev; }; piste_installer "$ICI_HIBOU"
+    jq -e '[.llm[].url] == ["http://192.0.2.3:8080/v1", "http://192.0.2.2:8080/v1"] and .machines == {"192.0.2.1":"forge","192.0.2.2":"doc","192.0.2.3":"dev"} and .llm[0].cle == "r"' "$t/piste.json" >/dev/null || exit 1
+    [[ $(stat -c %a "$t/piste.json") == 600 && -s "$t/lib/anonymiser.py" ]] || exit 1
+    roles_ia() { echo doc; }; piste_installer "$ICI_HIBOU"; jq -e '(.llm | length) == 1 and (.machines | length) == 2' "$t/piste.json" >/dev/null || exit 1
+    actif=0; piste_installer "$ICI_HIBOU"; [[ ! -e "$t/piste.json" ]] ) || erreur "Aide aux pannes : réglages incorrects."
   # Pour commencer (N836) : pages choisies dans l’ordre, pages réservées absentes, page écrite par l’équipe gardée.
   python3 -I - "$ICI_HIBOU/amorces/hibou-docs/outils/nouveau.py" <<'PY' || erreur "Pour commencer : page des nouveaux arrivants incorrecte."
 import importlib.util, pathlib, subprocess, sys, tempfile

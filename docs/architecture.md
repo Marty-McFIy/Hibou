@@ -83,7 +83,7 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
 | Caddy | Seul point d’entrée, TLS par l’autorité interne, pages d’erreur à la charte | 443 |
 | Forgejo | Dépôts, équipes, paquets (pip, npm, Maven, NuGet, Cargo, Go, Debian, RPM, conteneurs), Actions, fournisseur OIDC | `forge.`, SSH 2222 |
 | Open WebUI | Chat, rédacteurs Hibou, outils, bases de connaissances, filtre de compression ; titres, étiquettes et suivis générés par le modèle de doc | `chat.` |
-| OpenCode | Un conteneur par personne de l’équipe dev (`opencode-<utilisateur>`) | `code.`, routé par compte |
+| OpenCode | Un conteneur par personne de l’équipe dev (`opencode-<utilisateur>`), avec son mot de passe, ajouté par Caddy | `code.`, routé par compte |
 | oauth2-proxy | Connexion par Forgejo devant OpenCode, le site docs, l’état et les alertes | — |
 | Runner | Contrôle et publication de la documentation (image `docs-builder`) | — |
 | Relecteur | Avis consultatif sur chaque pull request, par le LLM de dev | webhook d’organisation |

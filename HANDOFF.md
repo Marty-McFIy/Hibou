@@ -208,6 +208,22 @@ Captures à refaire au banc, fenêtre de 1280 × 800, densité 4 (`deviceScaleFa
    depuis ton éditeur » ; `hibou-code` dans le terminal, même chapitre ; rapport du matin, chapitre 14.
 3. Pour la galerie seulement, encore à l’ancienne charte : les écrans du dossier `0.23.0` et le dépôt `materiel`.
 
+## OpenCode 2 : état au 25/12/2026 (N620 à N624, pour la 1.0.0)
+
+Branche partie de `developpement-0.25.0`, 0.25.0 publiée fusionnée. Essayé ici avec le vrai OpenCode 2.6.7, un vrai Caddy, un vrai sshd et un faux modèle ; rien au banc.
+À essayer au banc, dans cet ordre :
+
+1. Bundle : l’image `opencode` se construit, `versions.lock` passe de 1.19.6 à 2.6.7 sans rien demander, archives des postes sans `cache`.
+2. `mettre-a-jour forge` sur une forge qui a des conversations 1.19.6 : elles s’ouvrent encore dans `code.` ; compte créé dans Forgejo compris.
+3. Vrai modèle : une session complète, une image jointe, la compaction, puis `hibou essai` (dont « Hibou · Code garde ses réglages »)
+   et un ticket étiqueté `hibou`. Dans un projet qui a un `AGENTS.md`, l’agent le lit avant de travailler.
+4. `code.` ouvert dans le portail : onglet Code, retour depuis `/hibou-poste/`, thème Nuit et Brume.
+5. Poste Windows (PowerShell 5.1) : installateur par-dessus une 1.19.6 puis par-dessus une 2.x, service d’OpenCode en marche ;
+   `hibou-code`, `/remote`, `/remote copier`, et `opencode` seul dans un projet qui a ses réglages. Les scripts n’ont eu ici qu’un contrôle de syntaxe.
+
+Fusionné avec la 0.28.0 (branche des idées pour Hibou · Code) : seules les procédures `procedure-*` sont permises, et OpenCode 2 voit seul une procédure
+ajoutée, changée ou retirée (essayé avec la 2.6.7) ; la relecture forcée par `hibou-comptes-forgejo` est retirée.
+
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
 Charte posée sur la 0.24.0, puis `developpement-0.25.0` (54181a0) fusionnée dedans. Décision du propriétaire (23/12) : fonctions

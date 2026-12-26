@@ -137,7 +137,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Tickets | `forgejo-tickets` liste les tickets ouverts du projet ; « Closes #n » dans la PR les ferme à la fusion | Validé |
 | Tickets liés d’office | Branche `agent/<numéro>-<sujet>` ou « #numéro » dans un commit : `forgejo-pr` ajoute « Closes #numéro » si le ticket est ouvert | Validé |
 | Pièces jointes dans OpenCode | Texte et code joints au message ; images si le modèle a la vision ; PDF non lus (passer par le chat) | Validé |
-| Fournisseur unique | OpenCode ne propose que les modèles de Hibou (« OpenCode Zen », hébergé sur Internet, retiré) | Validé |
+| Fournisseur unique | OpenCode ne propose que les modèles de Hibou (« OpenCode Zen », hébergé sur Internet, retiré) ; recherche sur le web refusée | Validé |
 | Jamais de PR vide | `forgejo-pr` refuse s’il reste des modifications non commitées ou si la branche n’a aucun commit | Validé |
 | Garde-fous | `main` protégée partout, pas de création de dépôt par push, refus d’office : `sudo`, `apt`, `rm -rf .git`, affichage des secrets… | Validé |
 | Ticket confié par étiquette | Étiquette `hibou` sur un ticket : l’agent ouvre la PR liée, ticket `hibou-fait` (lien, durée) ou `hibou-echec` (raison) ; équipe `dev` seulement | Validé (PR en 53 s) |

@@ -57,3 +57,10 @@ jobs:
           OWUI_URL: http://open-webui:8080
           OWUI_CLE: ${{ secrets.OWUI_CLE }}
         run: python3 outils/synchroniser_owui.py docs
+      # Procédures réutilisables (0.28.0) : les mêmes que dans le chat, pour Hibou · Code. Sans le volume /procedures, rien à faire.
+      - name: Procédures réutilisables pour Hibou · Code
+        if: github.event_name == 'push'
+        working-directory: depot
+        run: |
+          [ -d /procedures ] || { echo "Pas de dossier de procédures sur cette forge."; exit 0; }
+          python3 outils/procedures.py docs /procedures

@@ -3,6 +3,22 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.28.0 — à paraître
+
+- **Créations** (#77) : un panneau s’ouvre à côté de la conversation et montre ce que Hibou a produit : pages web, images SVG, schémas
+  Mermaid et tableaux, un onglet par création. Exports PNG et SVG (schémas, images), HTML (pages), tableur CSV (tableaux), copie et
+  plein écran. Une page ou une image s’ouvre seule ; schémas et tableaux par le bouton « Créations ». Une page tourne isolée : ni
+  accès au chat, ni ressource extérieure. Aux couleurs de la charte 3, en Nuit et en Brume, bureau et téléphone (N200, N201).
+- **Aperçu d’origine d’Open WebUI** : il ne s’ouvre plus seul (« Créations » le remplace) et reste au bouton « Aperçu » d’un bloc de
+  code ; il ne charge plus de ressource extérieure (N201).
+- **Souvenirs utiles** (#74) : « Souviens-toi que … » garde une information, « Oublie que … » l’efface. Hibou ne joint à une question que les
+  souvenirs qui la concernent. Rien n’est retenu sans que tu le demandes ; liste et interrupteur dans Réglages, Personnalisation, Mémoire (N202).
+- **Recherche approfondie** (#75) : un bouton sous la réponse cherche en plusieurs étapes dans la documentation, le matériel et la forge, puis
+  rédige un rapport avec ses sources ; il dit ce qui n’a pas répondu (N203).
+- **Procédures réutilisables** (#78) : une page de `hibou-docs` au gabarit « procédure », avec `reutilisable: oui` dans l’en-tête, se lance par
+  `/procedure-…`, dans le chat et dans Hibou · Code (page web et postes). La page entière est jointe à la question, sans outil de
+  plus pour le modèle du chat. Pages réservées : dans le chat, pour leur équipe seulement ; jamais dans Hibou · Code (N350, N351).
+
 ## 0.27.0 — à paraître
 
 **Exploitation et dépannage**

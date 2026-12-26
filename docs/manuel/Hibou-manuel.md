@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Démarrer, utiliser, administrer, dépanner"
-version: "0.27.0"
+version: "0.28.0"
 date: "25/12/2026"
 ---
 
@@ -188,8 +188,8 @@ l’installation », au chapitre 4.
 2. Vérifie et ouvre l’archive.
 
     ```bash
-    sha256sum -c hibou-0.27.0.tar.gz.sha256
-    tar xzf hibou-0.27.0.tar.gz && cd hibou-0.27.0
+    sha256sum -c hibou-0.28.0.tar.gz.sha256
+    tar xzf hibou-0.28.0.tar.gz && cd hibou-0.28.0
     ./hibou autotest
     ```
 
@@ -457,6 +457,24 @@ Un dossier se partage avec une de tes équipes, jamais plus largement.
 - Tes souvenirs restent à toi. Dans un dossier partagé, le chat n’utilise ni tes souvenirs ni tes autres conversations.
 - Si tu quittes l’équipe, le partage avec elle s’arrête.
 
+## Faire retenir une information
+
+Hibou ne retient rien de lui-même. C’est toi qui décides :
+
+- commence ton message par **« Souviens-toi que … »** pour qu’il garde l’information d’une conversation à l’autre ;
+- écris **« Oublie que … »** avec quelques mots du souvenir pour l’effacer.
+
+Il se sert ensuite des seuls souvenirs qui concernent ta question. Pour les voir, les effacer ou couper la fonction : **Réglages**,
+**Personnalisation**, **Mémoire**. Les souvenirs ne servent ni dans une conversation partagée, ni dans une demande programmée.
+
+## Faire une recherche approfondie
+
+Une question large demande plusieurs recherches. Clique sur la loupe **Recherche approfondie** sous une réponse : Hibou reprend ta question,
+cherche dans la documentation, le matériel, le code et les tickets, puis ajoute un rapport sous la réponse, avec ses sources.
+
+Il ne cite que ce que tu as le droit de lire, et dit ce qui n’a pas répondu. Clique de nouveau pour refaire le rapport ; les boutons d’export le
+prennent avec la réponse.
+
 ## Attendre ton tour, garder une longue conversation
 
 Une carte traite une demande à la fois. Si d’autres passent avant toi, le chat te l’annonce, et le message disparaît quand ta réponse commence.
@@ -493,6 +511,7 @@ Tape `/` dans le champ de saisie. Chaque commande ouvre un petit formulaire.
 | rédiger | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu` |
 | illustrer | `/schema` |
 | reprendre un texte | `/resume`, `/corriger`, `/traduire` |
+| suivre une procédure de l’équipe | `/` puis quelques lettres de son titre (chapitre 8) |
 
 ## Relire, traduire, exporter
 
@@ -529,6 +548,20 @@ Décris les éléments et leurs liens, avec les noms exacts que tu veux lire. Le
 ![Un schéma dessiné dans le chat à partir d’une description](../captures/0.23.0/chat-schema.png)
 
 Tu as déjà un schéma draw.io ? Joins-le : Hibou le relit page par page, le redessine et rédige le document d’architecture qui va avec.
+
+## Retrouver ce que Hibou a créé
+
+Demande une page web, une maquette, un schéma ou un tableau. Le bouton **Créations**, en haut à droite, ouvre un panneau qui rassemble tout ce que
+la conversation a produit, un onglet par création. Une page ou une image s’y ouvre seule dès qu’elle est écrite.
+
+| Création | Ce que tu peux en faire |
+| --- | --- |
+| **Page** | l’essayer sur place, l’ouvrir en plein écran, la télécharger en HTML |
+| **Schéma**, **Image** | la télécharger en PNG ou en SVG, l’ouvrir en plein écran |
+| **Tableau** | le télécharger pour un tableur (CSV), ou le copier puis le coller dans Excel |
+
+Pour changer une création, demande-le dans la conversation : la nouvelle version arrive dans un nouvel onglet, l’ancienne reste. Une page
+tourne isolée : elle ne voit ni tes conversations ni ton compte, et ne charge rien d’extérieur. Une conversation temporaire n’a pas de Créations.
 
 ## Créer une image ou une icône
 
@@ -606,6 +639,22 @@ Ajoute `equipe: rh` à l’en-tête de la page. Pour un dossier entier, pose un 
 
 Seuls les membres de l’équipe et les administrateurs lisent alors la page. Les autres ne la trouvent ni par la recherche, ni dans les réponses du chat,
 ni sur le partage réseau.
+
+## Lancer une procédure d’un mot
+
+Une procédure relue peut se lancer depuis le chat et depuis l’agent :
+
+1. ajoute `reutilisable: oui` à l’en-tête d’une page au gabarit « procédure » et, si tu veux, `description:` avec la phrase à afficher dans la liste ;
+2. fais-la relire et fusionner, comme d’habitude.
+
+- **Dans le chat**, tape `/` puis quelques lettres du titre, choisis-la dans la liste, ajoute ta demande (« fais-le pour srv-1 ») et envoie. Le nom
+  écrit en entier sans le choisir ne joint rien.
+- **Dans l’agent**, tape `/procedure-<nom de la page>`. Il peut aussi la choisir seul. La page web la connaît en 5 minutes environ ; un poste, au
+  lancement suivant de `hibou-code`.
+
+Hibou suit les étapes dans l’ordre et demande ton accord avant de supprimer, d’arrêter ou de remplacer quelque chose. Dans le chat, il te guide et
+n’exécute rien. Une page réservée à une équipe n’est proposée qu’à ses membres, dans le chat seulement. Pour retirer la procédure, retire la ligne de
+l’en-tête.
 
 ## Modifier un gabarit
 

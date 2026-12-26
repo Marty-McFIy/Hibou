@@ -2,9 +2,41 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
+
+Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’il faut refusionner ici de temps en temps. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
+(#77, PR 94), procédures réutilisables (#78, PR 101). Numéros du journal : N200 à N203, N350, N351 ; libres : N204 à N229.
+**Rien n’est essayé sur un serveur Hibou ni avec un vrai modèle** : vrai Open WebUI 0.14.3 (paquet pip), retouché comme sur un serveur, modèle simulé.
+
+- **Retiré à la fusion** : le planificateur maison de la 0.26.0 (`amorces/taches/`, `hibou taches`), remplacé par les automatisations d’Open WebUI (N594), avec les
+  droits de la PR 107 : administrateurs, ouvrables par groupe. Jamais publié ; sur une forge d’essai, arrêter aussi `hibou-taches.timer`.
+  N162 (.NET 10) : repris par N561.
+- **Souvenirs** : `souvenirs.py` se tait dans une conversation partagée, par `conversation_partagee` (N195) et `dossier_partage` (N752), ajoutés aux fichiers d’Open WebUI.
+  Si une version d’Open WebUI empêche la seconde retouche, il se tait partout (trace dans le journal du conteneur). L’interrupteur de la personne est allumé d’office en 0.14 : rien n’est retenu sans « Souviens-toi que ».
+- **Créations** : panneau `amorces/open-webui/creations.js`, posé par `creations_owui`, consigne `creations_consigne` aux deux modèles, `IFRAME_CSP`, essai en CI.
+- **Réglages déjà en base** : ils l’emportent sur les variables ; `amorcer_open_webui` les repose par `/auths/admin/config`.
+- **Outils du modèle** : `builtinTools` coupe `skills`, `memory`, `automations`. À étudier ensuite : `calendar`, `notes`, `todos` (18 outils, 17 000 caractères à chaque question).
+- **À la publication** : date dans `CHANGELOG.md`, note de version (ébauche : `docs/notes-de-version/v0.28.0.md`), captures en
+  Brume, densité 4 (celles de `docs/captures/0.28.0/` viennent de la 0.13.5), PDF du manuel.
+
+**Un seul passage au banc** (forge ; doc et dev allumés)
+
+1. Bundle, `mettre-a-jour forge` depuis la version fiabilité, `diagnostic`, `essai` ; `/static/hibou/mermaid.min.js` servi ; pull request des outils de
+   `hibou-docs` fusionnée. Sur la forge mise à jour : injection d’origine des souvenirs coupée, webhooks des automatisations coupés.
+2. Avec un compte ordinaire et les vrais modèles, dans une même suite de conversations :
+   - souvenirs : « souviens-toi que », question liée, question sans rapport (rien de joint), « oublie que », interrupteur coupé ;
+   - recherche approfondie (bouton) sur une question couverte par la documentation, le matériel et la forge : les trois dans les sources, puis export PDF ;
+   - procédure publique par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;
+   - page, schéma, tableau, puis correction de la page (Hibou, puis Hibou · Code) : bloc html complet, sans CDN ; exports, plein écran, portail ;
+   - tâches planifiées, avec un compte administrateur : une simple, une `[notification]`, une `[ticket équipe/dépôt]`, journal, retrait ; le compte
+     ordinaire n’en voit pas la page.
+3. Hibou · Code : une procédure sur la page web, sur un poste Linux et sur un poste Windows (PowerShell 5.1) ; relecture en 5 minutes au plus.
+4. Longue réponse, souvenirs allumés et panneau ouvert : pas de gel. Temps du premier mot avant et après la coupure des outils.
+5. `hibou revenir forge`, puis nouvelle mise à jour. Captures, note de version, PDF du manuel.
+
 ## Fiabilité et exploitation : état au 26/12/2026 (PR 117, base `main`)
 
-Prochaine version après la 0.26.0, sans numéro pour l’instant. Réunit, chacune par une fusion : sauvegardes et dépannage (N700 à N705), bonnes pratiques
+Prochaine version après la 0.26.0 (0.27.0). Réunit, chacune par une fusion : sauvegardes et dépannage (N700 à N705), bonnes pratiques
 (PR 115, N670 à N683), avis et idées (PR 116, N730 à N732), alerte, effacement et retraits (PR 107, N590 à N596), rôle administrateur (PR 105, N650 à
 N652), reste de la 0.34.0 (PR 104, N530 à N540), modèles candidats (PR 103, N370 à N373), l’assemblage (N750 à N752), la 0.26.0 publiée, le manuel
 réécrit (N741), puis N197 et N753. Numéros libres à partir de N754. **Presque rien n’est encore essayé sur un vrai Proxmox ni sur une carte.**
@@ -130,10 +162,7 @@ Sans retour possible : copies de conversations des pouces (N731), données effac
 
 ### Pour les versions suivantes
 
-- **Chat** : retirer de l’ancienne 0.26.0 `amorces/taches/taches.py`, `taches()`, `taches_installer`, `tache-ajouter`, `tache-retirer` et la partie #76 de sa
-  documentation, remplacés par les automatisations d’Open WebUI (N594). Garder `ENABLE_ARTIFACTS=false` avec les Créations, et `dossiers_partage.py` (N596).
-  Souvenirs utiles : son filtre doit se taire dans un dossier partagé, comme le reste (N752).
-  `effacer.py` ne connaît pas une table nouvelle : refaire ses essais avec la mémoire et les Créations.
+- **Chat** : assemblée, voir plus haut. Garder `ENABLE_ARTIFACTS=false` avec les Créations, et `dossiers_partage.py` (N596).
 - **1.0.0** : tunnel entre les VM et clé propre à Grafana (N680, N681, réservés).
 - **Office et navigateur** : leur origine dans `CORS_ALLOW_ORIGIN` et, dans un cadre, dans `frame-ancestors`.
 - **À chaque version d’Open WebUI** : `dossiers_partage.py` retouche six fichiers ; texte introuvable, le partage reste fermé et l’installation le dit.
@@ -302,16 +331,14 @@ python3 .github/scripts/liens.py                         # liens et images de la
 
 ## Feuille de route (validée par le propriétaire)
 
-- **0.26.0** : mémoire (souvenirs pertinents seulement, plafond d’environ 500 jetons, interrupteur par personne, page pour les
-  voir et les effacer, #74) ; recherche approfondie (#75) ; tâches planifiées (#76).
-- **0.27.0** : Créations (#77), panneau d’aperçu des schémas, tableaux et pages générés, avec export.
-- **0.28.0** : bureautique (complément Office local et LibreOffice, #79) et navigateur (« Demander à Hibou », #80).
+- **0.28.0** : version « chat » (#74 à #78) : voir plus haut.
+- **Après la 1.0.0** : bureautique (complément Office local et LibreOffice, #79) et navigateur (« Demander à Hibou », #80).
 - **0.29.0** : Hibou sur Linux sans Proxmox (#88). **0.30.0** : démonstration Windows par WSL2 (#89), tout en ligne, une commande
   pour installer, une pour tout désinstaller, une seule carte partagée avec l’affichage.
 - **Fiabilité et exploitation**, après la 0.26.0 publiée : voir plus haut. Elle reprend les idées de la 0.33.0 et de la 0.34.0.
 - **1.0.0** : alertes par courriel (#35), analyse des images à la préparation (#36), premier passage guidé (#37), notifications
   personnelles (#38), évaluation sur les questions de l’équipe (#39), veille des versions en amont (#40).
-- **À étudier** : Skills (#78). **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).
+- **De côté** : double authentification pour tous (#16), mises à jour npm (verrou à régénérer).
   **Écarté** : Projets (doublon des dossiers d’Open WebUI), compte rendu de réunion.
 
 ## Principes produit

@@ -84,6 +84,8 @@ Documentation produite avec Hibou. Chaque document part d’un template de `temp
 
 À chaque pull request, le runner vérifie le style Markdown, la présence des sections du template et la validité des schémas Mermaid. À la fusion dans `main`, le site est publié sur `docs.hibou.lan`.
 
+Une procédure relue peut se lancer d’un mot : ajoute `reutilisable: oui` à son en-tête (et, si tu veux, `description:`). Après la fusion, `/procedure-<nom de la page>` la joint à la question dans le chat et dans Hibou · Code.
+
 Un template modifié ici sert dans le chat dès la fusion. Un nouveau type de document s’ajoute dans le paquet Hibou (`amorces/generer-amorces.py`), pas seulement dans `templates/`.
 """)
 ecrire("hibou-docs/docs/index.md", """
@@ -220,6 +222,8 @@ ecrire("hibou-docs/outils/verifier_sections.py", '''
 """Vérifie que chaque document contient les sections de son template, dans l'ordre."""
 import pathlib, re, sys, yaml
 
+import procedures   # même dossier (outils)
+
 def entete(texte):
     m = re.match(r"^---\\n(.*?)\\n---\\n", texte, re.S)
     return (yaml.safe_load(m.group(1)) or {}) if m else {}
@@ -247,6 +251,10 @@ for doc in sorted(pathlib.Path("docs").rglob("*.md")):
     if "<!--" in texte:
         print(f"{doc} : il reste des consignes du template à remplacer.")
         erreurs += 1
+
+for e in procedures.procedures("docs")[1]:
+    print(e)
+    erreurs += 1
 
 print(f"{erreurs} problème(s)." if erreurs else "Sections conformes.")
 sys.exit(1 if erreurs else 0)
@@ -324,6 +332,13 @@ jobs:
           OWUI_URL: http://open-webui:8080
           OWUI_CLE: ${{ secrets.OWUI_CLE }}
         run: python3 outils/synchroniser_owui.py docs
+      # Procédures réutilisables (0.28.0) : les mêmes que dans le chat, pour Hibou · Code. Sans le volume /procedures, rien à faire.
+      - name: Procédures réutilisables pour Hibou · Code
+        if: github.event_name == 'push'
+        working-directory: depot
+        run: |
+          [ -d /procedures ] || { echo "Pas de dossier de procédures sur cette forge."; exit 0; }
+          python3 outils/procedures.py docs /procedures
 """)
 
 # ─── Open WebUI : gabarits joints par l’assistant « Hibou » ────────────────

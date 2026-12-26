@@ -5,7 +5,7 @@
 # Tes données restent chez toi. Tes IA aussi.
 set -euo pipefail
 
-VERSION_HIBOU="0.27.0"
+VERSION_HIBOU="0.28.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -808,8 +808,11 @@ runner_volumes() {
   avant=$(sha256sum < "$f")
   if composant partage; then
     install -d -m 755 /srv/docs-partage
-    o='-v /srv/docs-site:/publication -v /srv/docs-partage:/partage'; v='["/srv/docs-site", "/srv/docs-partage"]'
-  else o='-v /srv/docs-site:/publication'; v='["/srv/docs-site"]'; fi
+    o='-v /srv/docs-site:/publication -v /srv/docs-partage:/partage'; v='"/srv/docs-site", "/srv/docs-partage"'
+  else o='-v /srv/docs-site:/publication'; v='"/srv/docs-site"'; fi
+  # #78 : procédures réutilisables, écrites par le runner, lues par Hibou · Code (serveur et postes).
+  install -d -m 755 /srv/docs-procedures
+  o+=' -v /srv/docs-procedures:/procedures'; v="[$v, \"/srv/docs-procedures\"]"
   o="$(options_jobs) $o"
   sed -i -E "s|^  options: .*|  options: $o|; s|^  valid_volumes: .*|  valid_volumes: $v|" "$f"
   [[ "$(sha256sum < "$f")" == "$avant" ]] || (cd /srv/forgejo && docker compose restart runner >/dev/null 2>&1) || true
@@ -6391,7 +6394,7 @@ installer_forge() {
   saute images || { etape "Images"; charger_images "$b" forge; }
   if ! saute config; then
   etape "Forgejo, registre, applications"
-  install -d /srv/forgejo/data/gitea /srv/forgejo/runner /srv/forgejo/runner-ci /srv/docs-site /srv/hibou /srv/workspace /srv/opencode
+  install -d /srv/forgejo/data/gitea /srv/forgejo/runner /srv/forgejo/runner-ci /srv/docs-site /srv/docs-procedures /srv/hibou /srv/workspace /srv/opencode
   # Modules Python livrés pour Open WebUI (exports, import), décompressés et montés en lecture seule. Le dossier monté est
   # synchronisé, jamais recréé : un conteneur qui n’est pas redémarré garderait sinon l’ancien dossier, supprimé, donc vide.
   # Montée dans le relecteur : présente même sans base sécurité (sinon Docker créerait un dossier à sa place).
@@ -6412,6 +6415,7 @@ installer_forge() {
   rsync -a "$b/charte/forgejo/public/" /srv/forgejo/data/gitea/public/
   rsync -a "$b/charte/" /srv/hibou/charte/
   tutoiement_owui "$b"
+  creations_owui "$b"
   installer_modeles "$b"
   saisie_brute_owui
   ! composant chat || retouche_partage_owui
@@ -6591,7 +6595,7 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 	@remote {
 		protocol https
 		method POST
-		path /remote /remote/cle
+		path /remote /remote/cle /remote/procedures
 	}
 	handle @remote {
 		request_header -X-Auth-Request-Email
@@ -6863,6 +6867,7 @@ $(hote_annuaire)
       - /srv/hibou/owui-retouches/middleware.py:/app/backend/open_webui/utils/middleware.py:ro   # N195
       - /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro
       - /srv/hibou/charte/open-webui/custom.css:/app/build/static/custom.css:ro   # Open WebUI sert /static/custom.css depuis build/static
+      - /srv/hibou/charte/open-webui/loader.js:/app/build/static/loader.js:ro   # panneau « Créations » ; recopié au démarrage, comme les icônes
       - /srv/hibou/charte/open-webui/hibou:/app/backend/open_webui/static/hibou:ro
       # shortcut: Open WebUI recopie ses icônes depuis /app/build/static au démarrage ; on remplace la source. À revérifier à chaque version.
       - /srv/hibou/charte/open-webui/static/favicon.png:/app/build/static/favicon.png:ro
@@ -7094,8 +7099,11 @@ print(json.dumps(r, ensure_ascii=False))
 PYA
   fi
   if composant partage; then partage_installer "$b"
-  elif systemctl is-enabled --quiet smbd 2>/dev/null; then
-    systemctl disable --now smbd >/dev/null 2>&1 || true; runner_volumes; note "Partage réseau arrêté (composant « partage » décoché)."
+  else
+    runner_volumes
+    if systemctl is-enabled --quiet smbd 2>/dev/null; then
+      systemctl disable --now smbd >/dev/null 2>&1 || true; note "Partage réseau arrêté (composant « partage » décoché)."
+    fi
   fi
   agent_etiquette
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent | couleurs_charte > /srv/supervision/grafana/dashboards/agent.json
@@ -7227,6 +7235,20 @@ PY
     ''|introuvable) rm -f "$d/chemin"; note "Tutoiement d’Open WebUI non appliqué (langue fr-FR introuvable dans cette version) : textes d’origine." ;;
     *) note "Open WebUI au tutoiement : $r textes sur $(jq length "$t")." ;;
   esac
+}
+creations_owui() {  # $1 bundle. Panneau « Créations » (0.28.0, #77) : script de la page, style et réglages Mermaid de la charte
+  local d=/srv/hibou/charte/open-webui
+  install -m 644 "$1/amorces/open-webui/creations.js" "$d/loader.js"
+  install -m 644 "$1/charte/mermaid/hibou.json" "$d/hibou/mermaid.json"
+  # Mermaid vient de mermaid-cli (image docs-builder) : la même version que les schémas des exports, aucun téléchargement de plus.
+  # shellcheck disable=SC2016
+  docker run --rm --network none --entrypoint sh hibou/docs-builder:actuel \
+      -c 'cat "$(find "$(npm root -g)/@mermaid-js" -path "*/mermaid/dist/mermaid.min.js" | head -1)"' > "$d/hibou/mermaid.min.js.n" 2>/dev/null \
+    && [[ -s "$d/hibou/mermaid.min.js.n" ]] && mv "$d/hibou/mermaid.min.js.n" "$d/hibou/mermaid.min.js" && chmod 644 "$d/hibou/mermaid.min.js" \
+    || { rm -f "$d/hibou/mermaid.min.js.n"; note "Créations : Mermaid introuvable dans docs-builder, les schémas ne s’afficheront pas dans le panneau."; }
+}
+creations_consigne() {  # comment écrire une page que le panneau peut montrer
+  echo "Page web, maquette ou petite application demandée : donne un seul bloc html complet, avec un titre (<title>), CSS et JavaScript dedans, sans aucune ressource extérieure (ni CDN, ni police, ni image en ligne) : elle s’ouvre à côté de la conversation, dans le panneau Créations. Pour la corriger, redonne la page entière."
 }
 saisie_brute_owui() {  # B123 : champ de saisie du chat sans typographie automatique (« -- » devenait « — », « -> » « → », guillemets courbes)
   local d=/srv/hibou/owui-saisie r
@@ -7429,7 +7451,7 @@ iframe[hidden] { display: none; }
 </div>
 <a class="hb-bouton hb-bouton--discret hb-bouton--petit" style="margin-left: auto" href="$avis/new/choose" target="_blank" rel="noopener" aria-label="Avis : dire ce qui bloque ou proposer une idée">Avis</a>
 </header>
-<iframe id="chat" role="tabpanel" aria-labelledby="t-chat" title="Chat" src="https://chat.$DOMAINE/" allow="clipboard-read; clipboard-write; microphone"></iframe>
+<iframe id="chat" role="tabpanel" aria-labelledby="t-chat" title="Chat" src="https://chat.$DOMAINE/" allow="clipboard-read; clipboard-write; microphone; fullscreen"></iframe>
 <iframe id="code" role="tabpanel" aria-labelledby="t-code" title="Code" data-src="https://code.$DOMAINE/" allow="clipboard-read; clipboard-write" hidden></iframe>
 <script>
 function choisir(n) {
@@ -8657,7 +8679,8 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     # recharge 30 à 40 Go à chaque fois (deux modèles principaux, un seul chargé).
     small_model: ("hibou/" + $p),
     provider: {hibou: {npm: "@ai-sdk/openai-compatible", name: "Hibou", options: {baseURL: $u, apiKey: $k}, models: $m}},
-    permission: {edit: "allow", skill: "deny", bash: {"*": "ask", "git status*": "allow", "git diff*": "allow", "git log*": "allow",
+    # #78 : l’agent ne se voit proposer que les procédures relues de hibou-docs.
+    permission: {skill: {"*": "deny", "procedure-*": "allow"}, edit: "allow", bash: {"*": "ask", "git status*": "allow", "git diff*": "allow", "git log*": "allow",
       "ls*": "allow", "cat*": "allow", "grep*": "allow", "rg*": "allow",
       # Travail courant sans question (N69, choix du propriétaire) ; le reste demande, les refus ci-dessous passent après.
       "head*": "allow", "tail*": "allow", "wc*": "allow", "find*": "allow", "mkdir*": "allow", "touch*": "allow",
@@ -9044,6 +9067,23 @@ print(r[0] if r else "")' "$m" 2>/dev/null)
 }
 sortis || true
 [[ "${OPENCODE:-1}" == 1 ]] || exit 0
+# 0.28.0 (#78) : OpenCode ne lit les procédures qu’une fois. Quand elles changent, chaque instance les relit, sauf si une réponse
+# y est en cours (relire la couperait) : ce sera au passage suivant.
+vues=/run/hibou-procedures; mkdir -p "$vues"
+mkdir -p /srv/docs-procedures; empreinte=$(cd /srv/docs-procedures && find . -name SKILL.md -exec sha256sum {} + | sort | sha256sum | cut -c1-64)
+for c in $(docker ps --format '{{.Names}}' | grep '^hibou-forge-opencode-' || true); do
+  [[ "$(cat "$vues/$c" 2>/dev/null)" != "$empreinte" ]] || continue
+  docker exec -i "$c" bash -s <<'RELIRE' && echo "$empreinte" > "$vues/$c" || echo "$c : procédures à relire au passage suivant."
+set -eo pipefail
+u=http://127.0.0.1:4096
+dossiers=$(curl -fsS -m 10 "$u/experimental/session?limit=50" | jq -r '[.[].directory] | unique[]')
+while IFS= read -r d; do
+  [ -n "$d" ] || continue
+  curl -fsS -m 10 -H "x-opencode-directory: $d" "$u/session/status" | jq -e 'all(.[]; .type == "idle")' >/dev/null
+done <<< "$dossiers"
+curl -fsS -m 10 -X POST "$u/global/dispose" >/dev/null
+RELIRE
+done
 # N194 : équipe dev illisible (Forgejo lent ou figé) : rien ne change à ce passage. Une liste vide par erreur retirait toutes les
 # instances OpenCode (--remove-orphans) puis les dépôts poste-opencode.
 equipe=$(set -o pipefail; api "/orgs/hibou/teams/search?q=dev" | jq -r '.data[] | select(.name == "dev") | .id') && [[ -n "$equipe" ]] \
@@ -9132,6 +9172,7 @@ service_opencode_un() {  # nom courriel → service compose de son instance Open
       - /srv/hibou/charte/opencode/themes:/home/node/.config/opencode/themes:ro
       - /srv/hibou/ssh:/home/node/.ssh:ro
       - /srv/hibou/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro
+      - /srv/docs-procedures:/home/node/.config/opencode/skills:ro   # 0.28.0 (#78) : procédures réutilisables
       - /srv/hibou/npmrc:/home/node/.npmrc:ro
       - /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro
       # 0.19.0 (#55) : Maven, NuGet et Cargo par le miroir de forge (réglages globaux : leurs caches restent dans le dossier de la personne).
@@ -9194,6 +9235,7 @@ RAG_EMBEDDING_MODEL=qwen3-embedding
 RAG_EMBEDDING_BATCH_SIZE=16
 RAG_EMBEDDING_CONCURRENT_REQUESTS=4
 ENABLE_SIGNUP=false
+IFRAME_CSP=default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'
 ENABLE_INITIAL_ADMIN_SIGNUP=true
 ENABLE_API_KEY=true
 ENABLE_API_KEYS=true
@@ -9206,6 +9248,11 @@ WEBUI_SESSION_COOKIE_SECURE=true
 CORS_ALLOW_ORIGIN=https://chat.$DOMAINE
 ENABLE_PIP_INSTALL_FRONTMATTER_REQUIREMENTS=false
 ENABLE_COMMUNITY_SHARING=false
+# Souvenirs : seul souvenirs.py les joint à une question (#74). Automatisations : pas d’adresse d’appel. Base existante : amorcer_open_webui.
+ENABLE_MEMORIES=true
+ENABLE_MEMORY_SYSTEM_CONTEXT=false
+ENABLE_MEMORY_BACKGROUND_REVIEW=false
+ENABLE_AUTOMATION_WEBHOOKS=false
 DEFAULT_MODELS=hibou
 DEFAULT_PROMPT_SUGGESTIONS=$(jq -c . <<'JSON'
 [{"title":["Résumer","un texte"],"content":"Résume le texte suivant en cinq phrases courtes :\n\n"},
@@ -9783,16 +9830,19 @@ remote_installer() {
 POST /remote, « Authorization: Bearer <clé personnelle> », en-tête X-Hibou-Depot (nom du dépôt sur le poste), corps : sortie
 de « opencode export ». La clé désigne la personne (/srv/hibou/opencode/<nom>.json) ; rien d’autre n’est accepté.
 
+0.28.0 : POST /remote/procedures (même clé) rend les procédures réutilisables de hibou-docs, reprises à chaque hibou-code.
+
 0.25.0 : « piloter le poste ». POST /remote/cle (même clé) inscrit la clé SSH du poste pour un tunnel sortant vers le compte
 hibou-poste de forge (redirection distante seule, ports réservés à la personne). Le poste y annonce son OpenCode local
 (poste-ssh, /run/hibou-poste/<nom>/<port>.json). Depuis code.<domaine> (personne connectée par oauth2-proxy, courriel donné par
 Caddy), /hibou-poste/ liste ses postes ; « Ouvrir » pose un témoin et tout code.<domaine> passe alors, pour elle seule, à
 l’OpenCode de son poste (mot de passe du serveur local ajouté ici, jamais vu du navigateur), WebSocket compris.
 """
-import base64, fcntl, glob, hmac, html, http.client, http.server, json, os, re, select, socket, subprocess, sys, tempfile, time, urllib.parse, uuid
+import base64, fcntl, glob, hmac, html, http.client, http.server, io, json, os, re, select, socket, subprocess, sys, tarfile, tempfile, time, urllib.parse, uuid
 
 CLES = os.environ.get("HIBOU_REMOTE_CLES", "/srv/hibou/opencode")
 WS = os.environ.get("HIBOU_REMOTE_WS", "/srv/workspace")
+PROCEDURES = os.environ.get("HIBOU_PROCEDURES", "/srv/docs-procedures")
 DOMAINE = os.environ.get("HIBOU_DOMAINE", "hibou.lan")
 POSTES = os.environ.get("HIBOU_POSTES", "/run/hibou-poste")
 PLAGES = os.environ.get("HIBOU_POSTE_PLAGES", "/var/lib/hibou-poste/plages.json")
@@ -9816,6 +9866,15 @@ def personne(cle):
         if cle and hmac.compare_digest(str(k), cle):
             trouve = f[:-5]
     return trouve
+
+
+def archiver(dossier):
+    """Procédures réutilisables (0.28.0, #78) en tar.gz, pour les postes : seulement <procedure-x>/SKILL.md."""
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w:gz") as t:
+        for f in sorted(glob.glob(os.path.join(dossier, "procedure-*", "SKILL.md"))):
+            t.add(f, os.path.relpath(f, dossier))
+    return b.getvalue()
 
 
 def preparer(session, nom, depot, ws=None):
@@ -10027,14 +10086,20 @@ class R(http.server.BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 
+    def archive(self, b):
+        self.send_response(200); self.send_header("Content-Type", "application/gzip")
+        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+
     def do_POST(self):
-        if self.path not in ("/remote", "/remote/cle"):
+        if self.path not in ("/remote", "/remote/cle", "/remote/procedures"):
             return self.navigateur()
         n = int(self.headers.get("Content-Length") or 0)
         cle = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
         nom = personne(cle)
         if not nom:
             return self.repondre(401, "Clé inconnue : relance l’installateur de ton dépôt poste-opencode.")
+        if self.path == "/remote/procedures":
+            return self.archive(archiver(PROCEDURES))
         if not 0 < n <= 20_000_000:
             return self.repondre(400, "Requête refusée.")
         if self.path == "/remote/cle":
@@ -10662,6 +10727,7 @@ printf '%s                  , _ ,\n                 ( o o )%s     Hibou · Code\
 # attache ; /remote ouvre ou coupe le tunnel vers Hibou, pour reprendre la même session en direct depuis la page web.
 # Avec des arguments (autre usage d’OpenCode), ou si le serveur local ne démarre pas : OpenCode comme avant.
 export OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1   # seuls les réglages posés par Hibou
+hibou-remote procedures   # 0.28.0 : procédures relues, à jour ; Hibou injoignable : celles du dernier lancement
 [ $# -eq 0 ] && command -v curl >/dev/null 2>&1 || exec opencode "$@"
 d="$HOME/.config/opencode/hibou-poste"; mkdir -p "$d"; chmod 700 "$d"
 port=$(awk 'BEGIN{srand(); print 20000 + int(rand() * 20000)}')
@@ -10699,6 +10765,8 @@ for ($p = Get-Item -LiteralPath (Get-Location).Path; $p; $p = $p.Parent) {
     break
   }
 }
+$remote = Join-Path $PSScriptRoot 'hibou-remote-lanceur.ps1'
+& $remote procedures   # 0.28.0 : procedures relues, a jour ; Hibou injoignable : celles du dernier lancement
 $oc = (Get-Command opencode -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 if ($args.Count -gt 0 -or -not $oc) { & opencode @args; exit $LASTEXITCODE }
 $d = Join-Path $env:USERPROFILE '.config\opencode\hibou-poste'
@@ -10718,7 +10786,6 @@ for ($i = 0; $i -lt 100 -and -not $sp.HasExited; $i++) {
   catch { Start-Sleep -Milliseconds 200 }
 }
 if (-not $pret) { Stop-Process $sp -Force -ErrorAction SilentlyContinue; & $oc; exit $LASTEXITCODE }
-$remote = Join-Path $PSScriptRoot 'hibou-remote-lanceur.ps1'
 if (Test-Path (Join-Path $d 'par-defaut')) { & $remote activer }
 try { & $oc attach $env:HIBOU_POSTE_URL --dir $env:HIBOU_POSTE_DOSSIER }
 finally {
@@ -10777,11 +10844,22 @@ tunnel() {  # boucle de connexion (en fond) : reconnexion seule après coupure o
   done
 }
 
+procedures() {  # 0.28.0 (#78) : /procedure-… dans OpenCode ; remplacées seulement si l’archive est arrivée entière
+  t=$(mktemp -d); s="$conf/skills"
+  if curl -fsS -m 8 --cacert "$conf/hibou-ca.crt" -H "Authorization: Bearer $cle" -X POST -o "$t/p.tgz" "$accueil/remote/procedures" 2>/dev/null \
+    && mkdir "$t/p" && tar xzf "$t/p.tgz" -C "$t/p" 2>/dev/null; then
+    mkdir -p "$s"; rm -rf "$s"/procedure-*
+    for p in "$t/p"/procedure-*; do [ ! -d "$p" ] || cp -R "$p" "$s/"; done
+  else echo "Procédures de l’équipe non mises à jour (Hibou injoignable) : celles du dernier lancement restent." >&2; fi
+  rm -rf "$t"
+}
+
 case "${1:-}" in
   "") if [ -z "$lport" ]; then copier
       elif actif; then exec "$0" couper
       else exec "$0" activer; fi ;;
   copier) copier ;;
+  procedures) procedures ;;
   activer)
     [ -n "$lport" ] || { echo "Lance OpenCode avec hibou-code pour piloter ce poste depuis la page web. Ici : /remote copier reprend la conversation sur le serveur."; exit 1; }
     actif && { echo "Ce poste est déjà pilotable : $code/hibou-poste/"; exit 0; }
@@ -10805,7 +10883,7 @@ case "${1:-}" in
   par-defaut)
     case "${2:-}" in oui) touch "$d/par-defaut"; echo "Pilotage ouvert à chaque hibou-code.";;
       non) rm -f "$d/par-defaut"; echo "Pilotage à ouvrir avec /remote.";; *) echo "hibou-remote par-defaut oui|non"; exit 1;; esac ;;
-  *) echo "hibou-remote [activer | couper | copier | par-defaut oui|non]"; exit 1 ;;
+  *) echo "hibou-remote [activer | couper | copier | procedures | par-defaut oui|non]"; exit 1 ;;
 esac
 SH
   cat > "$1/hibou-remote.ps1" <<'PS'
@@ -10893,9 +10971,26 @@ function Tunnel {  # boucle de connexion (fenetre cachee) : reconnexion seule ap
   }
 }
 
+function Procedures {  # 0.28.0 (#78) : /procedure-... dans OpenCode ; remplacees seulement si l'archive est arrivee entiere
+  $s = Join-Path $conf 'skills'; $t = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+  $p = Join-Path $t 'p'; New-Item -ItemType Directory -Force $p | Out-Null
+  $ok = $false
+  try {
+    Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$accueil/remote/procedures" -Headers @{ Authorization = "Bearer $($o.apiKey)" } -OutFile (Join-Path $t 'p.tgz') -TimeoutSec 8
+    & "$env:SystemRoot\System32\tar.exe" -xzf (Join-Path $t 'p.tgz') -C $p; $ok = $LASTEXITCODE -eq 0
+  } catch {}
+  if ($ok) {
+    New-Item -ItemType Directory -Force $s | Out-Null
+    Remove-Item (Join-Path $s 'procedure-*') -Recurse -Force -ErrorAction SilentlyContinue
+    Get-ChildItem $p -Directory -Filter 'procedure-*' | Copy-Item -Destination $s -Recurse -Force
+  } else { Write-Host "Procedures de l'equipe non mises a jour (Hibou injoignable) : celles du dernier lancement restent." }
+  Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 switch ($cmd) {
   '' { if (-not $lport) { Copier } elseif (Actif) { & $PSCommandPath couper } else { & $PSCommandPath activer } }
   'copier' { Copier }
+  'procedures' { Procedures }
   'activer' {
     if (-not $lport) { Write-Host 'Lance OpenCode avec hibou-code pour piloter ce poste depuis la page web. Ici : /remote copier reprend la conversation sur le serveur.'; exit 1 }
     if (Actif) { Write-Host "Ce poste est deja pilotable : $code/hibou-poste/"; exit 0 }
@@ -10925,7 +11020,7 @@ switch ($cmd) {
     elseif ($args[1] -eq 'non') { Remove-Item (Join-Path $d 'par-defaut') -Force -ErrorAction SilentlyContinue; Write-Host 'Pilotage a ouvrir avec /remote.' }
     else { Write-Host 'hibou-remote par-defaut oui|non'; exit 1 }
   }
-  default { Write-Host 'hibou-remote [activer | couper | copier | par-defaut oui|non]'; exit 1 }
+  default { Write-Host 'hibou-remote [activer | couper | copier | procedures | par-defaut oui|non]'; exit 1 }
 }
 PS
   cat > "$1/README.md" <<MD
@@ -10959,6 +11054,9 @@ Tout vient de la page d’accueil de Hibou : rien d’Internet.
 
 **Piloter ce poste depuis la page web** : lance OpenCode avec \`hibou-code\`, puis tape \`/remote\`. La même session s’ouvre en
 direct sur https://code.$DOMAINE/hibou-poste/, avec les fichiers et les outils du poste ; \`/remote\` de nouveau la coupe.
+
+**Procédures de l’équipe** : tape \`/procedure-\` et choisis. Ce sont les procédures relues de la documentation, reprises à chaque
+lancement de \`hibou-code\`.
 
 **Poste éteint ensuite** : \`/remote copier\` copie la dernière conversation du dossier dans ton espace https://code.$DOMAINE,
 titrée « (poste) … », dans le même dépôt s’il y est cloné.
@@ -13043,9 +13141,10 @@ amorcer_open_webui() {  # bundle jeton_redac
     || jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' -d "$ident" | jq -r .token) || return 1
   local h=(-H "Authorization: Bearer $jeton" -H 'Content-Type: application/json')
   # Réglage gardé en base par Open WebUI : la variable d’environnement ne compte que pour une base neuve (N671).
-  local conf; conf=$(curl -fsS "${h[@]}" "$u/auths/admin/config" 2>/dev/null | jq -ce '.ENABLE_COMMUNITY_SHARING = false') \
+  local conf; conf=$(curl -fsS "${h[@]}" "$u/auths/admin/config" 2>/dev/null | jq -ce '.ENABLE_COMMUNITY_SHARING = false
+      | .ENABLE_MEMORIES = true | .ENABLE_MEMORY_SYSTEM_CONTEXT = false | .ENABLE_AUTOMATION_WEBHOOKS = false') \
     && curl -fsS -o /dev/null "${h[@]}" "$u/auths/admin/config" --data-binary @<(printf '%s' "$conf") 2>/dev/null \
-    || note "Open WebUI : le partage vers la communauté n’a pas pu être coupé (Réglages d’administration, Général)."
+    || note "Open WebUI : partage vers la communauté, souvenirs joints d’office et adresses d’appel des automatisations n’ont pas pu être coupés (Réglages d’administration, Général)."
   recherche_installer   # 0.13.0 : service de recherche (sa clé va dans l'outil ci-dessous)
   # Open WebUI 0.13 : sans autorisation, une ressource n’est visible que de l’administrateur (« Model not found » pour les autres).
   # Modèles de chat, outils et bases Hibou : lecture pour tous les comptes.
@@ -13063,6 +13162,10 @@ amorcer_open_webui() {  # bundle jeton_redac
       # Sans le composant documentation, pas de dépôt hibou-docs : l’outil de publication n’est pas proposé.
       | if $doc then . else .meta.toolIds = ((.meta.toolIds // []) - ["publier_forgejo","documenter_outil"]) end
       | .meta.capabilities = ((.meta.capabilities // {}) + {file_context: true})
+      # Outils d’Open WebUI en moins à chaque question. Une procédure se lance par « / », choisie par la personne : sa page entière est
+      # jointe (sinon, la liste des procédures et cinq outils de plus à chaque message). souvenirs.py s’occupe des souvenirs, les
+      # automatisations se règlent dans leur page.
+      | .meta.builtinTools = ((.meta.builtinTools // {}) + {skills: false, memory: false, automations: false})
       # Modèles de questions-réponses sur une base (Documentation interne, Sécurité) : recherche à chaque question (mode « legacy »).
       # En mode natif (défaut d’Open WebUI 0.13), la base n’est qu’un outil que le modèle choisit d’appeler : sans raisonnement, il
       # répondait de mémoire, sans source. Les rédacteurs restent en natif : « legacy » choisit les outils avant que le modèle écrive,
@@ -13115,6 +13218,18 @@ amorcer_open_webui() {  # bundle jeton_redac
   local etat_b; etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/bouton_exporter")
   [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle" >/dev/null || return 1
   [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/bouton_exporter/toggle/global" >/dev/null || return 1
+  # #74, #75 : souvenirs utiles (filtre global, muet quand la personne a coupé sa mémoire) et bouton
+  # « Recherche approfondie » sous la réponse ; même chemin que l'export : créés ou mis à jour, actifs, pour tout le monde.
+  local nouv fid fnom fdesc; for nouv in "souvenirs|Souvenirs utiles|Souvenirs pertinents seulement, 500 jetons au plus." \
+                          "recherche_approfondie|Recherche approfondie|Bouton : recherche en plusieurs étapes, rapport sourcé."; do
+    IFS='|' read -r fid fnom fdesc <<< "$nouv"
+    fn=$(jq -n --rawfile c "$1/amorces/open-webui/$fid.py" --arg i "$fid" --arg n "$fnom" --arg d "$fdesc" '{id:$i,name:$n,content:$c,meta:{description:$d}}')
+    curl -fsS "${h[@]}" "$u/functions/create" -d "$fn" >/dev/null 2>&1 \
+      || curl -fsS "${h[@]}" "$u/functions/id/$fid/update" -d "$fn" >/dev/null || return 1
+    etat_b=$(curl -fsS "${h[@]}" "$u/functions/id/$fid")
+    [[ "$(jq -r .is_active <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/$fid/toggle" >/dev/null || return 1
+    [[ "$(jq -r .is_global <<< "$etat_b")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/$fid/toggle/global" >/dev/null || return 1
+  done
   # Bouton « Traduire » (0.14.0) : français ↔ anglais, code et adresses gardés, sous la réponse ; pour tout le monde.
   fn=$(jq -n --rawfile c "$1/amorces/open-webui/bouton_traduire.py" \
     '{id:"bouton_traduire",name:"Traduire la réponse",content:$c,meta:{description:"Bouton sous chaque réponse : traduction français ↔ anglais."}}')
@@ -13200,7 +13315,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   local code_id=""
   if deploie dev; then profil dev "$HIBOU_PROFIL_DEV"; code_id="$PRINCIPAL"; deploie doc && code_id="dev.$PRINCIPAL"; fi
   for a in $(jq -r 'keys[]' <<< "$ctx_json"); do
-    jq -nc --arg i "$a" --arg c "$code_id" --arg h "$(hors_ligne_consigne)" '{id:$i,name:(if $i == $c then "Hibou · Code" else $i end),base_model_id:null,
+    jq -nc --arg i "$a" --arg c "$code_id" --arg h "$(creations_consigne) $(hors_ligne_consigne)" '{id:$i,name:(if $i == $c then "Hibou · Code" else $i end),base_model_id:null,
       meta:(if $i == $c then {description:"Questions de programmation : expliquer, écrire ou corriger du code (modèle du serveur dev).",
         profile_image_url:"/static/hibou/symbole-sur-nuit.svg"} else {} end),
       params:(if $i == $c then {system:("Tu es Hibou · Code, l’assistant de programmation de l’équipe. Tu réponds en français, au tutoiement, "
@@ -13369,7 +13484,8 @@ amorcer_open_webui() {  # bundle jeton_redac
     else
       git_auth clone -q --depth 1 http://127.0.0.1:3000/hibou/hibou-docs.git "$docs_main/d" \
       && docker run --rm --network hibou-forge_default -v "$docs_main/d:/d:ro" -v "$1/amorces/hibou-docs/outils:/outils:ro" -w /d \
-        -e OWUI_URL=http://open-webui:8080 -e OWUI_CLE="$cle_owui" hibou/docs-builder:actuel python3 /outils/synchroniser_owui.py docs >/dev/null \
+        -v /srv/docs-procedures:/procedures -e OWUI_URL=http://open-webui:8080 -e OWUI_CLE="$cle_owui" hibou/docs-builder:actuel \
+        sh -c 'python3 /outils/procedures.py docs /procedures && python3 /outils/synchroniser_owui.py docs' >/dev/null \
       && fait "Documentation fusionnée envoyée au chat ($(find "$docs_main/d/docs" -name '*.md' | wc -l) pages) ; le runner la tient à jour après chaque fusion." \
       || note "Synchronisation refusée : la base se remplira à la prochaine fusion dans hibou-docs."
     fi
@@ -13529,6 +13645,7 @@ Selon la demande :
   [[ -f /srv/hibou/recherche.env ]] && consigne+="
 - Où se trouve quelque chose dans le code, quel projet fait quoi, s’il existe un ticket sur un problème : appelle d’abord l’outil rechercher_code_et_tickets, avec deux à quatre mots pris dans la question elle-même (ne demande jamais de mots-clés à la personne), puis réponds avec les liens donnés ; la base « Hibou · Documentation » ne contient ni le code ni les tickets."
   consigne+="
+- $(creations_consigne)
 - Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
   consigne+="
 
@@ -13553,6 +13670,11 @@ $(hors_ligne_consigne)"
     | jq -c --argjson p "$partage" '.sharing.folders = $p | .workspace.knowledge = true | .sharing.public_knowledge = false | .chat.call = false | .chat.stt = false' \
     | curl -fsS "${h[@]}" "$u/users/default/permissions" -d @- >/dev/null \
     || note "Espace personnel de fichiers non ouvert : réglage des permissions d’Open WebUI refusé."
+  # 0.28.0 : l’aperçu d’origine ne s’ouvre plus tout seul, « Créations » prend sa place (il reste au bouton « Aperçu » d’un bloc de
+  # code, seul chemin dans une conversation temporaire). Réglage gardé en base ; le choix d’une personne passe avant.
+  curl -fsS "${h[@]}" "$u/auths/admin/config" | jq -c '.DEFAULT_INTERFACE_SETTINGS = ((.DEFAULT_INTERFACE_SETTINGS // {}) + {detectArtifacts: false})' \
+    | curl -fsS "${h[@]}" "$u/auths/admin/config" -d @- >/dev/null \
+    || note "Aperçu d’origine encore ouvert automatiquement : réglage d’interface d’Open WebUI refusé."
 
   else
     # Serveur doc retiré au menu : ses modèles (rédaction, documentation, sécurité, import) quittent le sélecteur.
@@ -14726,6 +14848,38 @@ i = a.filtrer({"config": {}, "docs": [{"location": "rh/conges/#x"}, {"location":
 assert [x["location"] for x in i["docs"]] == ["proc/y/", ""], i
 print("pages réservées : autotest réussi")
 PY
+  # Procédures réutilisables (0.28.0, #78) : pages retenues, droits, dossier de Hibou · Code, skills du chat.
+  python3 -I - "$ICI_HIBOU/amorces/hibou-docs/outils" <<'PY' || erreur "Procédures réutilisables : pages, droits ou synchronisation incorrects."
+import contextlib, io, pathlib, sys, tempfile
+sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
+import procedures as pr, synchroniser_owui as so
+assert pr.identifiant("a/Redémarrer l’ntfy_1.md") == "procedure-redemarrer-l-ntfy-1" and len(pr.identifiant("x" * 90 + ".md")) == 64
+P = "---\nmodele: procedure\ntitre: {}\nreutilisable: {}\n{}---\n# T\n\n## Étapes\n\n1. Lancer `x`\n"
+with tempfile.TemporaryDirectory() as t:
+    d, c = pathlib.Path(t, "docs"), pathlib.Path(t, "code"); (d / "p/bis").mkdir(parents=True); (c / "procedure-vieille").mkdir(parents=True); (c / "autre").mkdir()
+    (d / "p/a.md").write_text(P.format("Dire \"a\"", "oui", "")); (d / "p/b.md").write_text(P.format("B", "oui", "equipe: rh\n"))
+    (d / "p/c.md").write_text(P.format("C", "non", "")); (d / "p/bis/a.md").write_text(P.format("Autre", "oui", ""))
+    (d / "p/f.md").write_text("---\nmodele: decision\nreutilisable: oui\n---\n# F\n")
+    l, e = pr.procedures(d)
+    assert [(x["titre"], x["equipes"]) for x in l] == [("Dire \"a\"", []), ("B", ["rh"])] and len(e) == 2, (l, e)
+    (d / "p/bis/a.md").unlink()
+    with contextlib.redirect_stdout(io.StringIO()):
+        pr.ecrire(d, c)
+        assert sorted(x.name for x in c.iterdir()) == ["autre", "procedure-a"], list(c.iterdir())
+        s = (c / "procedure-a/SKILL.md").read_text()
+        assert s.startswith('---\nname: procedure-a\ndescription: "Dire \\"a\\""\n') and pr.CONSIGNE in s and "modele:" not in s and "1. Lancer" in s, s
+        appels = []
+        def appel(m, ch, corps=None):
+            appels.append((m, ch, corps))
+            return [{"id": "procedure-b", "name": "B", "meta": {"tags": ["hibou-docs"]}}, {"id": "procedure-z", "name": "Z", "meta": {"tags": ["hibou-docs"]}},
+                    {"id": "main", "name": "À la main", "meta": {}}] if m == "GET" else {}
+        so.appel = appel; so.synchroniser_procedures(d, "https://docs.d/", [{"id": "g1", "name": "hibou:rh"}])
+    v = [(m, ch) for m, ch, _ in appels[1:]]
+    assert v == [("POST", "/skills/create"), ("POST", "/skills/id/procedure-a/access/update"), ("POST", "/skills/id/procedure-b/access/update"),
+                 ("POST", "/skills/id/procedure-b/update"), ("DELETE", "/skills/id/procedure-z/delete")], v
+    assert appels[1][2]["access_grants"] == [] and "https://docs.d/p/a/" in appels[1][2]["content"] and appels[3][2]["access_grants"][0]["principal_id"] == "g1"
+print("procédures réutilisables : autotest réussi")
+PY
   rm -f "$dp.da.py"
   # /remote (0.18.0, #56) : conversation reconnue, dossier du dépôt si cloné, titre marqué ; Continue (#52) : YAML valide.
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/remote.py <<'PYREM'$/,/^PYREM$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.remote.py"
@@ -14769,6 +14923,12 @@ if os.path.exists(hote):
     r.POSTES = t; r.retirer_postes("p3")
     assert len(open(r.CLES_SSH).read().splitlines()) == 11 and json.load(open(r.PLAGES))["p3"] == pl["p3"]
     assert r.plage("nouveau", json.load(open(r.PLAGES)), creer=True)[0] == 40000 + 12 * 10   # plage de p3 jamais réattribuée
+import io, tarfile
+os.makedirs(os.path.join(t, "pr/procedure-a")); os.makedirs(os.path.join(t, "pr/autre"))
+for x in ("procedure-a/SKILL.md", "procedure-a/x", "autre/SKILL.md"):
+    open(os.path.join(t, "pr", x), "w").write("x")
+assert tarfile.open(fileobj=io.BytesIO(r.archiver(os.path.join(t, "pr")))).getnames() == ["procedure-a/SKILL.md"]
+assert tarfile.open(fileobj=io.BytesIO(r.archiver(os.path.join(t, "absent")))).getnames() == []
 print("remote : autotest réussi")
 PY
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/poste-ssh <<'PYPOSTE'$/,/^PYPOSTE$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.poste.py"
@@ -14984,6 +15144,10 @@ assert lancer("annoncer", "Demain") == "POSEE" and len(etat) == 2 and etat[1]["c
 assert lancer("retirer") == "RETIREE" and [b["id"] for b in etat] == ["admin"] and lancer("retirer") == "AUCUNE"
 print("maintenance : autotest réussi")
 PY
+  local fc; for fc in souvenirs recherche_approfondie; do
+    python3 -I -c 'import runpy, sys, types; p = types.ModuleType("pydantic"); p.BaseModel = object; p.Field = lambda *a, **k: None
+sys.modules["pydantic"] = p; runpy.run_path(sys.argv[1], run_name="__main__")' "$ICI_HIBOU/amorces/open-webui/$fc.py" >/dev/null || erreur "Chat : autotest de $fc.py en échec."
+  done
   python3 -I - "$ICI_HIBOU/amorces/open-webui/livrer_tache.py" <<'PY' || erreur "Tâches planifiées : livraison mal lue ou mal envoyée."
 import asyncio, importlib.util, sys, types
 p = types.ModuleType("pydantic"); p.BaseModel = type("BaseModel", (), {}); p.Field = lambda d=None, **k: d

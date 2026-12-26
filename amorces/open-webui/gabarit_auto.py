@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.8.1
+version: 0.9.0
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
@@ -29,8 +29,13 @@ def normaliser(texte: str) -> str:
 
 
 def premiere_phrase(texte: str) -> str:
-    """La demande elle-même : un texte collé à la suite (/resume, /corriger) peut contenir « rédige… procédure »."""
-    return re.split(r"[.?!\n]", (texte or "").strip(), maxsplit=1)[0][:300]
+    """La demande elle-même : un texte collé à la suite (/resume, /corriger) peut contenir « rédige… procédure ».
+    0.28.0 : sans les procédures choisies par « / » (<$procedure-x|Titre>), sinon « fais-le sur srv-1 » joignait un gabarit."""
+    texte = re.sub(r"<[$/][a-z0-9_-]+\|[^>]*>", " ", texte or "")
+    return re.split(r"[.?!\n]", texte.strip(), maxsplit=1)[0][:300]
+
+
+assert premiere_phrase("<$procedure-x|Redémarrer ntfy ?> fais-le sur srv-1. Merci") == "fais-le sur srv-1"
 
 
 def type_demande(texte: str):

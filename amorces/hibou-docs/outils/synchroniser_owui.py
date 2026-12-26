@@ -11,6 +11,7 @@ import json, os, pathlib, re, sys, unicodedata, urllib.error, urllib.request, uu
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import equipes as eq   # pages réservées à une équipe (0.19.0)
+import procedures as pr   # procédures réutilisables (0.28.0)
 
 BASE = "Hibou · Documentation"
 # Modèles qui interrogent la documentation : leurs bases d'équipe y sont rattachées, Open WebUI n'en sert que ce que la
@@ -118,6 +119,40 @@ def rattacher(bases_equipe):
         appel("POST", "/models/model/update", corps)
 
 
+def synchroniser_procedures(dossier, site, groupes):
+    """Procédures réutilisables → skills du chat (0.28.0, #78) : « /procedure-… » joint la page entière à la question.
+    Lisibles de tous, ou des seules équipes de la page. Un skill créé à la main n'est jamais touché."""
+    liste, erreurs = pr.procedures(dossier)
+    for e in erreurs:
+        print(e)
+    marque = "hibou-docs"   # étiquette des skills venus d'ici
+    presents, manuels = {}, set()
+    for s in appel("GET", "/skills/"):
+        if marque in ((s.get("meta") or {}).get("tags") or []):
+            presents[s["id"]] = s
+        else:
+            manuels |= {s["id"], s["name"]}
+    for p in liste:
+        if manuels & {p["id"], p["titre"]}:
+            print(f"{p['page']} : non publiée, un skill créé à la main dans le chat porte déjà ce nom.")
+            continue
+        url = adresse_page(p["page"], site)
+        corps = {"id": p["id"], "name": p["titre"], "description": p["description"], "is_active": True, "meta": {"tags": [marque]},
+                 "content": p["contenu"] + (f"\nSource : [{p['titre']}]({url})\n" if url else "")}
+        acces = [{"principal_type": "group", "principal_id": groupe("hibou:" + e, groupes), "permission": "read"} for e in p["equipes"]] \
+            or [{"principal_type": "user", "principal_id": "*", "permission": "read"}]
+        if p["id"] not in presents:   # créé sans droits : ouvert seulement une fois les bons posés
+            appel("POST", "/skills/create", {**corps, "access_grants": []})
+            appel("POST", f"/skills/id/{p['id']}/access/update", {"access_grants": acces})
+        else:   # droits d'abord : une page devenue réservée ne reste pas ouverte
+            appel("POST", f"/skills/id/{p['id']}/access/update", {"access_grants": acces})
+            appel("POST", f"/skills/id/{p['id']}/update", corps)
+    for i in set(presents) - {p["id"] for p in liste}:
+        appel("DELETE", f"/skills/id/{i}/delete")
+        print(f"Procédure « {i} » retirée du chat.")
+    print(f"{len(liste)} procédure(s) réutilisable(s) dans le chat.")
+
+
 def main(dossier):
     if not os.environ.get("OWUI_CLE"):  # installation sans serveur doc : le chat n’a pas de base de documentation
         print("Pas de clé du chat (secret OWUI_CLE) : base de documentation du chat non mise à jour.")
@@ -156,6 +191,7 @@ def main(dossier):
             appel("DELETE", f"/knowledge/{k['id']}/delete")
             print(f"Base « {k['name']} » supprimée (plus de page réservée).")
     rattacher(vues)
+    synchroniser_procedures(dossier, site, groupes)
 
 
 if __name__ == "__main__":

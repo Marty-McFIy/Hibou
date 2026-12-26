@@ -20,6 +20,7 @@ données sont des exemples : personne, clé ou serveur réel n’y figure. 2880 
 | Administration, changement à valider | [admin-infra-nuit.png](charte-3/admin-infra-nuit.png) | [admin-infra-brume.png](charte-3/admin-infra-brume.png) |
 | Alerte sans procédure | [alerte-nuit.png](charte-3/alerte-nuit.png) | [alerte-brume.png](charte-3/alerte-brume.png) |
 | Chat (Open WebUI 0.13.5) | [chat-nuit.png](charte-3/chat-nuit.png) | [chat-brume.png](charte-3/chat-brume.png) |
+| Créations, 0.28.0 (Open WebUI 0.13.5, modèle simulé) | [creations-page-nuit.png](0.28.0/creations-page-nuit.png) | [creations-schema-brume.png](0.28.0/creations-schema-brume.png) |
 | Pull request dans la forge (Forgejo 17.0.4) | [forge-nuit.png](charte-3/forge-nuit.png) | [forge-brume.png](charte-3/forge-brume.png) |
 | Agent de code dans le navigateur (OpenCode 1.19.6) | [code-nuit.png](charte-3/code-nuit.png) | [code-brume.png](charte-3/code-brume.png) |
 | Éditeur du poste (VSCodium 1.143) | [editeur-nuit.png](charte-3/editeur-nuit.png) | [editeur-brume.png](charte-3/editeur-brume.png) |

@@ -575,6 +575,7 @@ def a_dire(reponse: str) -> str:
     t = re.sub(r"(?ms)<details\b.*?</details>|^\s*```.*?^\s*```\s*$", "", reponse)
     t = re.sub(r"(?m)^\s*\|.*$|\[\d+(?:[#, ]+\d+)*\]", "", t)
     t = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"\A\s*[^\n]{0,120}résumé[^\n]{0,120}:[ *]*\n", "", t)   # « Voici le résumé audio : »
     t = re.sub(r"(?m)^\s*(?:#{1,6}|[-*+>]|\d+[.)])\s+", "", t)
     return re.sub(r"\s*\n\s*", "\n", re.sub(r"[*_`#~]+", "", t)).strip()
 
@@ -634,9 +635,9 @@ class Filter:
         etat = {"action": action, "nom": "", "donnees": b"", "texte": colle}
         try:
             if action == "audio":
-                ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le texte d'un résumé qui sera lu à voix haute, deux minutes au plus (300 mots). Phrases "
+                ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le texte d'un résumé qui sera lu à voix haute, 300 mots au plus. Phrases "
                          "courtes, ton de quelqu'un qui explique à un collègue, du plus important au détail. Écris les sigles et les nombres comme on les dit. Ni titre, ni liste, "
-                         "ni tableau, ni commande à taper : dis ce qu'elle fait. Première phrase : le sujet, avec le vrai titre du document, sans annoncer un résumé. N'invente rien. Aucun outil d'export : le son est fait tout seul.")
+                         "ni tableau, ni commande à taper (dis ce qu'elle fait), ni renvoi de source. Commence par à quoi sert ce que le document décrit. N'invente rien. Aucun outil d'export : le son est fait tout seul.")
             elif action == "remplir":
                 etat["nom"], etat["donnees"], _ = await self.fichier(body, user, (".docx", ".docm", ".dotx", ".xlsx", ".xlsm"))
                 if not etat["donnees"]:

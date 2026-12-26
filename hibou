@@ -14911,6 +14911,7 @@ assert r.count("[Personne 1]") == 3 and "Version 10.2.1, 12345 lignes, 127.0.0.1
 l = d.table_de([{"role": "assistant", "content": d.table_en_markdown(t)}])
 assert d.poser("[personne 1] et [Lieu 9]", d.retablir("[personne 1] et [Lieu 9]", l)) == "Jean Dupont et [Lieu 9]", l
 assert d.a_dire("## Titre\n\n- La **copie** part à [2 h](/x) [1].\n\n| a |\n|---|\n```sh\nls\n```\nFin.") == "Titre\nLa copie part à 2 h .\nFin."
+assert d.a_dire("Voici le résumé audio :\n\nLa copie part à 2 h.") == "La copie part à 2 h."
 assert d.valeurs_de("1 = Lille\n2: ?\n[[3]] = 12,5\n9 = x", 3) == {1: "Lille", 3: "12,5"}
 try:
     import lxml.etree

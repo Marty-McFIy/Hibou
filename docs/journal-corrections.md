@@ -4218,6 +4218,7 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 
 - Diff : « fais un résumé audio », `/resume-audio` : le modèle écrit deux minutes de texte à dire, la voix SIWIS le lit sur le processeur de forge, le lecteur
   s’ouvre dans la réponse et le fichier y est joint. Bundle : voix de 63 Mo (SIWIS, Université d’Édimbourg, CC-BY 4.0) et moteur Piper (GPL-3, module à part).
-- Test : vrai Qwen3.5 4B, texte juste et complet, nombres écrits en lettres ; l’exemple de la consigne, recopié, en a été retiré.
+- Test : vrai Qwen3.5 4B, texte juste et complet, nombres écrits en lettres ; l’exemple recopié et la durée
+  demandée, prise pour celle de la procédure, ont été retirés de la consigne ; la phrase d’annonce est retirée avant lecture.
   Autotest (texte nettoyé avant lecture) ; 50 s de son faites en 7 s sur quatre cœurs, moteur chargé compris.
 - Limite : WAV, 2,6 Mo par minute. Une voix de synthèse prononce mal certains sigles.

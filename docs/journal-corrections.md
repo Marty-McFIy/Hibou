@@ -4201,6 +4201,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   chat, qui reconnaît l’agent à son jeton Forgejo : pas de clé de plus, lecture seule, `/notifier` refusé. Pour lui : `hibou-docs` compris, sauf
   les pages réservées à une équipe, wikis exclus, quatre lignes par fichier et douze fichiers. Le service démarre aussi sur une forge sans le chat.
 - Test : vraie Forgejo, commande lancée dans l’image de l’agent : code et tickets trouvés, fichier lu, faux jeton refusé, `/notifier` en 401 ; autotest.
+- Relecture du code : `git grep` rendait les chemins accentués entre guillemets et codés, le lien vers ces fichiers était faux, dans le chat aussi. Lus tels
+  quels, avec un vrai petit dépôt dans l’autotest.
 
 ### N803 — Agent des tickets : les relectures restaient sans suite
 
@@ -4260,6 +4262,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : `amorces/hibou-eval/agents.py` et cinq petits projets à contrôle caché (cause ailleurs que le symptôme, champ à travers les couches, conventions à
   trouver, règles nombreuses, appels dispersés). Trois organisations sur les mêmes tâches : seul, natif, spécialisés (« vérificateur » en lecture seule).
   `HIBOU_AGENTS` l’applique aux réglages et aux consignes ; valeur par défaut inchangée. Instance d’essai sans clé ni jeton de forge.
+- `HIBOU_AGENTS=seul` déjà choisi : son refus des sous-agents est retiré avant de comparer, sinon les trois organisations seraient la même.
 - Défaut trouvé : un sous-agent travaille en fond et l’agent rend la main en l’attendant ; l’agent des tickets le croyait fini et retirait son conteneur.
   Il attend maintenant qu’aucune session ne travaille, deux fois de suite.
 - Test : vrai OpenCode 2.6.7, modèle simulé : sous-agent lancé, écriture refusée, résultat reçu, projet corrigé et contrôlé ; solutions de référence des cinq

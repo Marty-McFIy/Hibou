@@ -12242,7 +12242,7 @@ lecture seule, jeton de hibou-redac en lecture. « /notifier » publie le résul
 joignable depuis le chat, ce service ne sait que publier, sur le seul sujet des administrateurs. Le chat n'est ouvert qu'aux équipes doc, dev et administrateurs, qui voient
 déjà tous les dépôts de l'organisation. Bibliothèque standard et git.
 """
-import hmac, json, os, re, subprocess, urllib.parse, urllib.request
+import hmac, json, os, re, subprocess, tempfile, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEPOTS = os.environ.get("DEPOTS", "/depots")
@@ -12313,10 +12313,11 @@ def code(termes, agent=False):
             marquees = {x.split(":", 1)[-1] for x in m.stdout.split("\0")}
         # Un mot à la fois (avec sa limite) : un mot banal ne prend pas toute la place d'un mot rare.
         for t in termes:
-            r = subprocess.run(["git", "--git-dir", git, "grep", "-n", "-I", "-i", "-F", "--max-count", "5", "-e", t, "HEAD", "--"],
+            r = subprocess.run(["git", "--git-dir", git, "grep", "-z", "-n", "-I", "-i", "-F", "--max-count", "5", "-e", t, "HEAD", "--"],
                                capture_output=True, text=True, timeout=30)
             for l in r.stdout.splitlines()[:300]:
-                _, chemin, n, texte = (l.split(":", 3) + ["", "", ""])[:4]
+                # -z : « HEAD:chemin␀n␀texte » ; sans lui, un chemin accentué est rendu entre guillemets et codé.
+                chemin, n, texte = (l.removeprefix("HEAD:").split("\0", 2) + ["", ""])[:3]
                 if n.isdigit() and not reservee(chemin, arbre, marquees):
                     lignes.append((nom[:-4], chemin, int(n), texte))
     return [{"depot": d, "chemin": c, "branche": branche(os.path.join(racine, d + ".git")), "lignes": ls}
@@ -12390,6 +12391,15 @@ def autotest():
     assert appelant({"X-Hibou-Agent": "j"}) == "agent" and appelant({"X-Hibou-Cle": "j"}) == ""
     a = ["docs/rh/.equipe", "docs/rh/a.md", "docs/b.md"]
     assert [reservee(c, a, {"docs/c.md"}) for c in ("docs/rh/a.md", ".hibou/texte/docs/rh/x.pdf.txt", "docs/c.md", "docs/b.md", "docs/rhum.md")] == [True] * 3 + [False] * 2
+    with tempfile.TemporaryDirectory() as d:   # vrai dépôt : chemins accentués, « : » dans la ligne
+        global DEPOTS
+        avant, DEPOTS, g = DEPOTS, d, f"{d}/{ORG}/{DOCS}.git"
+        for c, t in (("docs/rh/.equipe", "rh"), ("docs/rh/congés.md", "prime"), ("docs/privé.md", "---\nequipe: rh\n---\nprime"), ("docs/été.md", "la prime : ici")):
+            os.makedirs(os.path.dirname(f"{d}/w/{c}"), exist_ok=True); open(f"{d}/w/{c}", "w", encoding="utf-8").write(t + "\n")
+        for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=e", "-c", "user.email=e@e", "commit", "-q", "-m", "x"], ["clone", "-q", "--bare", ".", g]):
+            subprocess.run(["git", *cmd], cwd=f"{d}/w", check=True)
+        assert code(["prime"], True) == [{"depot": DOCS, "chemin": "docs/été.md", "branche": "main", "lignes": [(1, "la prime : ici")]}] and code(["prime"]) == []
+        DEPOTS = avant
     l = [("a", "x.py", 1, "def sauvegarde():"), ("a", "x.py", 9, "pbs = 1"), ("b", "y.py", 3, "sauvegarde"),
          ("b", "y.py", 4, "sauvegarde 2"), ("b", "y.py", 5, "sauvegarde 3")]
     r = classer(l, ["sauvegarde", "pbs"])
@@ -14928,7 +14938,7 @@ PY
 import importlib.util, pathlib, shutil, subprocess, sys, tempfile
 d = pathlib.Path(sys.argv[1]); spec = importlib.util.spec_from_file_location("g", d / "agents.py"); g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
 r = {"permissions": [{"action": "shell"}], "agents": {"auto": {}}}
-assert g.organiser(r, "natif") == r and g.organiser(g.organiser(r, "specialises"), "natif") == r and "verificateur" in g.organiser(r, "specialises")["agents"]
+assert g.organiser(r, "natif") == r and g.organiser(g.organiser(r, "specialises"), "natif") == g.organiser(g.organiser(r, "seul"), "natif") == r and "verificateur" in g.organiser(r, "specialises")["agents"]
 assert g.organiser(r, "seul")["permissions"][-1] == {"action": "subagent", "resource": "*", "effect": "deny"} and not g.consignes("natif") and g.consignes("specialises")
 m = lambda bons, s: [(i < bons, s, 1) for i in range(15)]
 assert g.verdict({"natif": m(9, 10), "seul": m(9, 9), "specialises": m(10, 30)})[0] == "natif"

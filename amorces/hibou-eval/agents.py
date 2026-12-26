@@ -28,12 +28,17 @@ CONSIGNES = """
 """
 
 
+SANS_SOUS_AGENT = {"action": "subagent", "resource": "*", "effect": "deny"}
+
+
 def organiser(reglages, nom):
     """Réglages OpenCode pour l'organisation voulue. Fonction pure, testée par autotest."""
     r = json.loads(json.dumps(reglages))
-    r.get("agents", {}).pop("verificateur", None)
+    r.get("agents", {}).pop("verificateur", None)   # réglages en service : peut-être déjà ceux d'une autre organisation
+    if SANS_SOUS_AGENT in r.get("permissions", []):
+        r["permissions"].remove(SANS_SOUS_AGENT)
     if nom == "seul":
-        r["permissions"] = r.get("permissions", []) + [{"action": "subagent", "resource": "*", "effect": "deny"}]
+        r["permissions"] = r.get("permissions", []) + [SANS_SOUS_AGENT]
     elif nom == "specialises":
         r.setdefault("agents", {})["verificateur"] = VERIFICATEUR
     return r

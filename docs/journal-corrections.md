@@ -3945,3 +3945,27 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Retiré : le conseil d’activer la double authentification du compte administrateur, qui n’est pas proposée.
 - Test : commandes, réglages `HIBOU_*`, chemins, durées et tailles de l’ancien texte recherchés un à un dans le nouveau (restent dehors quelques détails internes, comme le nom des branches de rédaction) ; 94 pages relues à l’image ; aucune police
   « Type 3 » ; liens vérifiés. Reste sous 400 points par pouce : rien.
+
+## Idées pour le chat (N770 à N799, après la 0.28.0)
+
+Essais de cette partie : vrai Open WebUI 0.14.3 (paquet pip) réglé par la vraie fonction `amorcer_open_webui`, Forgejo et Docker simulés, vrai modèle du
+palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte ni sur un serveur Hibou.
+
+### N770 — Dix-sept outils envoyés au modèle à chaque question
+
+- Constat : avec un compte ordinaire, Open WebUI joint à chaque demande la description de 17 de ses outils, en plus de ceux de Hibou : 16 616 caractères.
+  Notes et calendrier en prennent près de la moitié, alors que personne ne les demande au chat.
+- Diff : `modele_owui` coupe aussi `notes`, `calendar`, `todos`, `users`, `models` et `tools` pour le modèle. Les pages Notes et Calendrier restent.
+- Test : même question, demande reçue par le serveur de modèles relevée avant et après : 17 outils puis 10, 5 702 jetons puis 3 610 (compte ordinaire ;
+  un administrateur reçoit les 10 mêmes). Le début de la demande est gardé en mémoire d’un message à l’autre : le gain de temps porte sur le premier
+  message d’une conversation et sur chaque retour après une autre personne ; le gain de contexte, sur tous.
+- Reste : temps du premier mot, avant et après, sur une carte.
+
+### N771 — De la conversation au ticket ou à la procédure
+
+- Constat : un problème éclairci dans le chat devait être recopié à la main dans un ticket ou une page.
+- Diff : `gabarit_auto` 0.10.0 reconnaît « fais-en un ticket dans <dépôt> » et `/ticket`, donne au modèle la forme du ticket, puis ajoute lui-même le lien
+  `…/issues/new?title=…&body=…` de la forge. La personne relit et crée le ticket avec son compte : le chat n’écrit rien sur la forge. Sans dépôt indiqué,
+  Hibou le demande. `/en-procedure` passe par le gabarit « procédure » ; si le modèle oublie `reutilisable: oui`, la ligne est ajoutée.
+- Limite : le nom du dépôt n’est pas vérifié, une faute mène à une page introuvable. Texte du lien borné à 6 000 caractères.
+- Test : autotest (onze formulations, lien, coupure, en-tête).

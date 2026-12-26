@@ -101,7 +101,9 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Recherche approfondie | Bouton sous la réponse : 2 à 4 sous-questions cherchées dans la documentation, le matériel et la forge, avec les droits de la personne ; rapport et sources ajoutés sous la réponse | À valider (essayé avec un modèle simulé) |
 | Charte de l’entreprise | Couleurs, polices et logo appliqués aux exports : charte par défaut d’office, charte jointe au chat lue, bouton « Garder la charte » (dépôt `hibou-chartes`) (0.16.0, 0.22.0) | Validé (charte d’essai en PDF et en Word) |
 | Schémas dans les exports | Schémas Mermaid rendus en images dans Word, PDF et PowerPoint (0.16.0) | Validé |
-| Commandes rapides | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu`, `/schema`, `/resume`, `/corriger`, `/traduire` | Validé |
+| Commandes rapides | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu`, `/schema`, `/resume`, `/corriger`, `/traduire` ; `/ticket` et `/en-procedure` (après la 0.28.0) | Validé, sauf les deux dernières |
+| Conversation en ticket | « Fais-en un ticket dans <dépôt> » ou `/ticket` : ticket écrit par Hibou, lien vers le formulaire de la forge déjà rempli ; la personne le crée avec son compte (après la 0.28.0) | À valider |
+| Conversation en procédure | `/en-procedure` : étapes qui ont marché, au gabarit, `reutilisable: oui`, puis bouton « Publier » (après la 0.28.0) | À valider |
 | Procédures réutilisables | `/` puis le titre : la procédure relue de `hibou-docs` (`reutilisable: oui`) est jointe entière à la question ; pages réservées pour leur équipe seulement (0.28.0) | À valider (essayé avec un modèle simulé) |
 | Recherche relancée | Réponse qui annonce une recherche sans la lancer : demande renvoyée d’office avec l’outil exigé | À valider (essayé avec un modèle simulé) |
 | Documentation interne | Hibou répond à partir de la documentation fusionnée (base « Hibou · Documentation »), avec ses sources | Validé |

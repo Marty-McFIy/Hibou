@@ -13163,9 +13163,9 @@ amorcer_open_webui() {  # bundle jeton_redac
       | if $doc then . else .meta.toolIds = ((.meta.toolIds // []) - ["publier_forgejo","documenter_outil"]) end
       | .meta.capabilities = ((.meta.capabilities // {}) + {file_context: true})
       # Outils d’Open WebUI en moins à chaque question. Une procédure se lance par « / », choisie par la personne : sa page entière est
-      # jointe (sinon, la liste des procédures et cinq outils de plus à chaque message). souvenirs.py s’occupe des souvenirs, les
-      # automatisations se règlent dans leur page.
-      | .meta.builtinTools = ((.meta.builtinTools // {}) + {skills: false, memory: false, automations: false})
+      # jointe (sinon, la liste des procédures et cinq outils de plus à chaque message). souvenirs.py s’occupe des souvenirs. Automatisations,
+      # notes, calendrier, tâches et gestion des modèles se règlent dans leur page : leurs outils coûtaient la moitié du total (N770).
+      | .meta.builtinTools = ((.meta.builtinTools // {}) + ([("skills","memory","automations","notes","calendar","todos","users","models","tools") | {(.): false}] | add))
       # Modèles de questions-réponses sur une base (Documentation interne, Sécurité) : recherche à chaque question (mode « legacy »).
       # En mode natif (défaut d’Open WebUI 0.13), la base n’est qu’un outil que le modèle choisit d’appeler : sans raisonnement, il
       # répondait de mémoire, sans source. Les rédacteurs restent en natif : « legacy » choisit les outils avant que le modèle écrive,
@@ -14629,6 +14629,18 @@ for texte, attendu in [("Dans quel dépôt et quel fichier se trouve le test de 
                       ("Comment vérifier que la sauvegarde nocturne de forge a bien réussi ?", False),
                       ("Résume en deux phrases : le code de la route a changé.", False)]:
     assert g.demande_recherche(texte) == attendu, texte
+# N771 : ticket tiré de la conversation. Une question sur les tickets ou une procédure qui en parle ne le déclenche pas.
+for texte, attendu in [("Fais-en un ticket dans outils", "hibou/outils"), ("Peux-tu créer un ticket dans le dépôt Infra-Web ?", "hibou/infra-web"),
+                      ("Transforme cette conversation en ticket sur reseau/pare-feu.", "reseau/pare-feu"), ("Mets ça dans un ticket du projet outils", "hibou/outils"),
+                      ("Ouvre un ticket", ""), ("Crée un ticket dans Forgejo", ""), ("Fais un ticket dans outils à partir de cette conversation.\n\n", "hibou/outils"),
+                      ("Comment créer un ticket dans Forgejo ?", None), ("Est-ce qu’il existe déjà un ticket sur slug ?", None),
+                      ("Rédige une procédure pour traiter un ticket dans outils", None), ("Écris un courriel au sujet du ticket 12", None)]:
+    assert g.demande_ticket(texte) == attendu, (texte, g.demande_ticket(texte))
+l = g.ajouter_lien_ticket("Fais-en un ticket dans outils", "# Slug (accents) perdus\n\n## Constat\n\né & è", "https://f")
+assert l.endswith("(https://f/hibou/outils/issues/new?title=Slug%20%28accents%29%20perdus&body=%23%23%20Constat%0A%0A%C3%A9%20%26%20%C3%A8) : relis-le sur la forge, puis crée-le."), l
+assert len(g.lien_ticket("# T\n" + "é" * 9000, "a/b", "https://f")) < 6200 and g.lien_ticket("Dans quel dépôt ?", "a/b", "https://f") == ""
+assert g.ajouter_lien_ticket("Bonjour", "# T\nx", "https://f") == "# T\nx"
+assert "reutilisable: oui\n---\n# X" in g.ajouter_reutilisable("ajoute « reutilisable: oui »", "---\nmodele: procedure\n---\n# X")
 r = "Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n\n## Objet\n"
 assert "alertes: [Disque]\n---" in g.ajouter_alertes("Mets « alertes: [Disque] » dans l’en-tête.", r) and g.ajouter_alertes("rien", r) == r
 g2 = g.ajouter_alertes("alertes: [Disque]", "---\nmodele: procedure\ntitre: Procédure\n---\n\n# Procédure\n")   # B150
@@ -14672,7 +14684,7 @@ VAR = re.compile(r"{{\s*([^|}\s]+)\s*(?:\|\s*([^}]+))?\s*}}")
 for x in c:
     assert x["content"].count("{{") == x["content"].count("}}") == len(VAR.findall(x["content"])), x["command"]
 attendu = {"procedure": "procedure", "fiche-technique": "fiche-technique", "guide": "guide-utilisateur",
-           "architecture": "architecture", "decision": "decision"}
+           "architecture": "architecture", "decision": "decision", "en-procedure": "procedure"}
 for x in c:
     t = type_demande(VAR.sub("valeur", x["content"]))
     assert t == attendu.get(x["command"]), (x["command"], t)

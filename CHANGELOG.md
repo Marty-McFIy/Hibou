@@ -3,6 +3,13 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## Après la 0.28.0 — à paraître (idées pour le chat)
+
+- **Réponses plus rapides** : le modèle reçoit 10 outils d’Open WebUI au lieu de 17, environ 2 100 jetons de moins à lire et à garder en
+  mémoire dans chaque conversation. Notes, calendrier et tâches du chat restent dans leurs pages (N770).
+- **Suite à donner** : « Fais-en un ticket dans outils », ou `/ticket` : Hibou écrit le ticket à partir de la conversation et donne un lien vers
+  le formulaire de la forge déjà rempli ; tu relis et tu le crées. `/en-procedure` tire de la conversation une procédure réutilisable (N771).
+
 ## 0.28.0 — à paraître
 
 - **Créations** (#77) : un panneau s’ouvre à côté de la conversation et montre ce que Hibou a produit : pages web, images SVG, schémas

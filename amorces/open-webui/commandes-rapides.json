@@ -66,6 +66,28 @@
   ]
  },
  {
+  "command": "ticket",
+  "name": "Faire un ticket de la conversation",
+  "content": "Fais un ticket dans {{depot | text:placeholder=\"nom exact du dépôt, ex. outils\":required}} à partir de cette conversation.\n\n{{precisions | textarea:placeholder=\"Facultatif : ce qu'il faut ajouter ou laisser de côté\"}}",
+  "meta": {
+   "description": "Ticket écrit à partir de la conversation, à relire et à créer sur la forge."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "en-procedure",
+  "name": "Garder la conversation en procédure",
+  "content": "Rédige une procédure à partir de cette conversation : {{sujet | text:placeholder=\"ex. Redémarrer le service d'impression\":required}}.\n\nGarde seulement les étapes qui ont marché, dans l'ordre, avec les commandes exactes. Ce qui change d'une fois à l'autre (machine, adresse, date) devient un nom en majuscules, par exemple NOM_DU_SERVEUR, expliqué dans les prérequis. Aucun mot de passe. Dans l'en-tête, ajoute la ligne « reutilisable: oui » et une ligne « description: » suivie d'une phrase qui dit quand s'en servir. Ce que la conversation ne dit pas reste « À compléter ».",
+  "meta": {
+   "description": "Procédure réutilisable tirée de la conversation, à relire puis à publier."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
   "command": "schema",
   "name": "Dessiner un schéma",
   "content": "Dessine un schéma Mermaid de {{sujet | text:placeholder=\"ex. le réseau de la salle serveur\":required}}.\n\nÉléments et liens, avec leurs noms exacts :\n{{elements | textarea:placeholder=\"Un élément ou un lien par ligne, ex. forge -> doc (HTTPS)\":required}}\n\nType de schéma : {{type | select:options=[\"organigramme\",\"séquence\",\"réseau\",\"chronologie\"]}}.",

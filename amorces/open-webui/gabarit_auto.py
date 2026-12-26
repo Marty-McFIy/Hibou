@@ -1,16 +1,18 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.9.0
-description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
+version: 0.10.0
+description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche ; « fais-en un ticket dans X » donne un lien vers le ticket prérempli.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
 # une recherche puis s'arrêtait. Ce filtre reconnaît la demande et joint lui-même le gabarit, pris dans l'outil « gabarits » installé
 # (une seule source). Demande sans type clair (« reprends ce document ») : rien n'est joint, le modèle choisit ou demande.
 import inspect
+import os
 import re
 import types
 import unicodedata
+import urllib.parse
 
 VERBES = r"(redige|rediger|redaction|ecris|ecrire|ecrit|fais|faire|prepare|preparer|cree|creer|produis|produire|reprends|reprendre|" \
          r"transforme|transformer|mets?-en-forme|mettre-en-forme|propose|proposer|elabore|elaborer)"
@@ -104,6 +106,55 @@ def demande_recherche(texte: str) -> bool:
     question = re.search(r"(^|-)(ou|quel|quelle|quels|quelles|existe|existe-t-il|y-a|est-ce|cherche|trouve|retrouve|montre)(-|$)", t) \
         or (texte or "").strip().endswith("?")
     return bool(objet and question)
+
+
+# Ticket à partir de la conversation (N771) : Hibou l'écrit, la personne le crée elle-même sur la forge, avec son compte.
+VERBES_TICKET = r"(fais|faire|cree|creer|ouvre|ouvrir|prepare|preparer|redige|rediger|ecris|ecrire|mets|mettre|transforme|transformer)"
+
+
+def demande_ticket(texte: str):
+    """None, ou le dépôt visé : « hibou/outils », « equipe/depot », "" s'il n'est pas dit. Fonction pure, testée par autotest."""
+    t = unicodedata.normalize("NFKD", premiere_phrase(texte).lower().replace("’", "'")).encode("ascii", "ignore").decode()
+    if re.match(r"\s*(ou|comment|pourquoi|quand|qui|que|quel|quelle|est-ce|existe|y a)\b", t) \
+            or not re.search(rf"\b{VERBES_TICKET}([- ](moi|en|m'en|nous))*( (un|une|le)( nouveau| nouvelle)?| .{{1,40}} (en|dans un|dans une)) (ticket|issue)\b", t):
+        return None
+    apres = re.split(r"\b(?:ticket|issue)\b", t, maxsplit=1)[1]
+    m = re.search(r"\b(?:dans|sur) (?:le |la )?(?:(?:depot|projet|repo) )?([a-z0-9][\w.-]*(?:/[a-z0-9][\w.-]*)?)", apres) \
+        or re.search(r"\bdu (?:depot|projet|repo) ([a-z0-9][\w.-]*(?:/[a-z0-9][\w.-]*)?)", apres)
+    depot = m[1].rstrip(".-") if m else ""
+    if depot in {"", "le", "la", "les", "l", "un", "une", "ce", "cet", "cette", "mon", "ma", "notre", "de", "du", "des", "depot", "projet", "repo", "forgejo", "forge"}:
+        return ""
+    return depot if "/" in depot else "hibou/" + depot
+
+
+CONSIGNE_TICKET = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le ticket dans cette réponse, sans appeler d'outil, à partir de "
+    "la conversation. Première ligne : « # » suivi d'un titre court qui dit le problème ou le besoin. Puis « ## Constat » (faits, messages "
+    "exacts), « ## Attendu », et « ## Déjà essayé » seulement si la conversation en parle. N'invente rien, ne recopie aucun mot de passe ni "
+    "jeton. Rien avant le titre, rien après la dernière section : le lien pour créer le ticket est ajouté tout seul.")
+CONSIGNE_DEPOT = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : le dépôt n'est pas indiqué. N'écris pas encore le ticket et n'appelle "
+    "aucun outil : demande en une phrase dans quel dépôt le créer, avec l'exemple « Fais-en un ticket dans nom-du-depot ».")
+
+
+def lien_ticket(reponse: str, depot: str, forge: str, taille: int = 6000) -> str:
+    """Lien vers le formulaire de ticket de la forge, titre et texte remplis ; "" sans titre. Fonction pure, testée par autotest."""
+    texte = re.sub(r"<details\b.*?</details>", "", reponse or "", flags=re.S)
+    texte = re.sub(r"\A\s*`{3,}\w*\n(.*?)\n`{3,}\s*\Z", r"\1", texte, flags=re.S)   # ticket donné dans un bloc de code
+    m = re.search(r"^#{1,3} +(.+?)\s*#*$", texte, flags=re.M)
+    if not m or not forge:
+        return ""
+    titre, corps = m[1].strip("* "), texte[m.end():].strip()
+    adresse = f"{forge}/{depot}/issues/new?title={urllib.parse.quote(titre[:200], safe='')}&body="
+    # Adresse bornée : une personne pas encore connectée passe par un cookie de 4 à 8 ko pour revenir au formulaire.
+    fin, reste = "", corps
+    while len(urllib.parse.quote(reste + fin, safe="")) > taille:
+        reste, fin = reste[:int(len(reste) * .9)], "\n\n(suite dans la conversation)"
+    return adresse + urllib.parse.quote(reste + fin, safe="")
+
+
+def ajouter_lien_ticket(demande: str, reponse: str, forge: str) -> str:
+    depot = demande_ticket(demande)
+    lien = lien_ticket(reponse, depot, forge) if depot and "/issues/new?" not in reponse else ""
+    return f"{reponse.rstrip()}\n\n[Ouvrir ce ticket dans {depot}]({lien}) : relis-le sur la forge, puis crée-le." if lien else reponse
 
 
 async def rechercher(demande: str) -> str:
@@ -210,6 +261,17 @@ def ajouter_alertes(demande: str, reponse: str) -> str:
     return reponse[:e.start()] + tete + corps
 
 
+def ajouter_reutilisable(demande: str, reponse: str) -> str:
+    """Commande « /en-procedure » : la ligne « reutilisable: oui » demandée est ajoutée à l'en-tête si le modèle l'a oubliée."""
+    e = re.search(r"^---\n(?:(?!^---$).)*?^modele:\s*procedure.*?^---$", reponse or "", flags=re.S | re.M)
+    if "reutilisable: oui" not in (demande or "") or not e or re.search(r"^reutilisable:", e[0], flags=re.M):
+        return reponse
+    return reponse[:e.end() - 3] + "reutilisable: oui\n---" + reponse[e.end():]
+
+
+FORGE = os.environ.get("WEBUI_URL", "").rstrip("/").replace("://chat.", "://forge.", 1)
+
+
 class Filter:
     async def outlet(self, body: dict, __user__: dict = None) -> dict:
         messages = body.get("messages") or []
@@ -224,6 +286,10 @@ class Filter:
             m["content"] = ajouter_alertes(demande, m.get("content") or "")
             for t in textes:
                 t["text"] = ajouter_alertes(demande, t.get("text") or "")
+        for corriger in (ajouter_reutilisable, lambda d, x: ajouter_lien_ticket(d, x, FORGE)):
+            m["content"] = corriger(demande, m.get("content") or "")
+            for t in textes[-1:]:
+                t["text"] = corriger(demande, t.get("text") or "")
         for t in textes:
             t["text"] = entete_en_bloc(t.get("text") or "")
         if m.get("sources"):
@@ -258,6 +324,14 @@ class Filter:
                 dernier["content"] = (c or "") + CONSIGNE_GABARIT_FOURNI
             if __event_emitter__:
                 await __event_emitter__({"type": "status", "data": {"description": "Ton gabarit est appliqué tel quel.", "done": True}})
+            return body
+        depot = demande_ticket(texte_de(dernier)) if dernier else None
+        if depot is not None:
+            ajout, c = CONSIGNE_TICKET if depot else CONSIGNE_DEPOT, dernier.get("content")
+            if isinstance(c, list):
+                c.append({"type": "text", "text": ajout})
+            else:
+                dernier["content"] = (c or "") + ajout
             return body
         type_doc = type_demande(texte_de(dernier)) if dernier else None
         if not type_doc and dernier and demande_recherche(texte_de(dernier)):

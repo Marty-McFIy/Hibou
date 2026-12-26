@@ -417,6 +417,14 @@ Demande dans quel dépôt se trouve une fonction, quel projet fait quoi, ou s’
 
 Hibou cherche dans la branche principale de tous les dépôts et dans les tickets, puis répond avec un lien vers le fichier, à la bonne ligne.
 
+## Faire un ticket de la conversation
+
+1. Écris **« Fais-en un ticket dans outils »**, avec le nom exact du dépôt, ou tape `/ticket`.
+2. Relis le ticket que Hibou a écrit et demande tes corrections.
+3. Clique sur le lien sous le ticket : le formulaire de la forge s’ouvre, déjà rempli. Crée le ticket.
+
+Tant que tu n’as pas validé ce formulaire, rien n’est envoyé.
+
 ## Joindre un fichier
 
 Joins jusqu’à 200 Mo : Word, Excel, PowerPoint, PDF, archive `.zip`, schéma draw.io ou n’importe quel fichier texte (journal, configuration,
@@ -510,6 +518,7 @@ Tape `/` dans le champ de saisie. Chaque commande ouvre un petit formulaire.
 | --- | --- |
 | rédiger | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu` |
 | illustrer | `/schema` |
+| garder ce qui vient d’être réglé | `/ticket` (chapitre 6), `/en-procedure` : une procédure à relire, puis à publier |
 | reprendre un texte | `/resume`, `/corriger`, `/traduire` |
 | suivre une procédure de l’équipe | `/` puis quelques lettres de son titre (chapitre 8) |
 

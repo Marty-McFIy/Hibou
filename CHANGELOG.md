@@ -3,7 +3,7 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## Après la 0.28.0 — à paraître
+## 0.35.0 — à paraître
 
 ### Chat
 
@@ -25,7 +25,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 - **OpenCode 2** : Hibou · Code passe au paquet `@opencode/cli`, l’ancien (`opencode-ai`) n’est plus mis à jour. Mêmes modèles, mêmes
   autorisations, mode « auto » et `/remote` compris ; les conversations du serveur et des postes sont reprises. Page web redessinée par
-  OpenCode, en français, aux couleurs de Hibou. Postes : relancer l’installateur du dépôt `poste-opencode` (N620).
+  OpenCode, en français, aux couleurs de Hibou. Postes : relancer l’installateur (N620). Dans le terminal, `Maj + Tab` remplace `Tab` (N888).
 - **Instances OpenCode** : un mot de passe par personne, ajouté par Caddy et jamais montré (N621).
 - **/remote copier** : la réponse donne l’adresse directe de la conversation ; une deuxième copie ne remplace plus la première (N622).
 - **Réglages** : ceux de Hibou s’appliquent dans tous les projets, sous Windows aussi, sans question à l’ouverture (N624).

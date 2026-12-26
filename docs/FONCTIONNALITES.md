@@ -107,15 +107,15 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Recherche approfondie | Bouton sous la réponse : 2 à 4 sous-questions cherchées dans la documentation, le matériel et la forge, avec les droits de la personne ; rapport et sources ajoutés sous la réponse | À valider (essayé avec un modèle simulé) |
 | Charte de l’entreprise | Couleurs, polices et logo appliqués aux exports : charte par défaut d’office, charte jointe au chat lue, bouton « Garder la charte » (dépôt `hibou-chartes`) (0.16.0, 0.22.0) | Validé (charte d’essai en PDF et en Word) |
 | Schémas dans les exports | Schémas Mermaid rendus en images dans Word, PDF et PowerPoint (0.16.0) | Validé |
-| Commandes rapides | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu`, `/schema`, `/resume`, `/corriger`, `/traduire` ; `/ticket`, `/en-procedure`, `/anonymiser`, `/remplir`, `/presentation`, `/fiche-revision`, `/quiz`, `/resume-audio` (après la 0.28.0) | Validé, sauf les huit dernières |
-| Conversation en ticket | « Fais-en un ticket dans <dépôt> » ou `/ticket` : ticket écrit par Hibou, lien vers le formulaire de la forge déjà rempli ; la personne le crée avec son compte (après la 0.28.0) | À valider |
-| Conversation en procédure | `/en-procedure` : étapes qui ont marché, au gabarit, `reutilisable: oui`, puis bouton « Publier » (après la 0.28.0) | À valider |
-| Calculs sur un tableau | Tableur ou CSV joint : totaux, comptages et graphiques faits en Python sur toutes les lignes, dans le navigateur ; colonnes et premières lignes données au modèle (filtre `calculs`, après la 0.28.0) | À valider |
-| Anonymiser un document | « Anonymise ce document » : noms, courriels, téléphones, adresses, numéros et secrets remplacés dans Word, Excel, PowerPoint ou un texte, mise en page gardée ; table de correspondance dans la conversation, « Remets les vrais noms : … » au retour (filtre `documents`, après la 0.28.0) | À valider |
-| Remplir un modèle | « Remplis ce modèle » : champs, pointillés, cases et cellules vides d’un Word ou d’un Excel joint, mise en page et formules gardées ; ce qui manque est listé (filtre `documents`, après la 0.28.0) | À valider |
-| Dictée | Micro de la barre de saisie : voix transcrite en français sur le processeur de forge, par Whisper « small » livré dans le bundle (après la 0.28.0) | À valider |
-| Présentation, fiche de révision, quiz | Tirés des documents joints ou de la documentation : PowerPoint au modèle avec notes du présentateur ; fiche d’une page ; questions à cocher, corrigées et expliquées dans le panneau Créations (après la 0.28.0) | À valider |
-| Résumé audio | « Fais un résumé audio » : texte de deux minutes, lu par une voix française livrée dans le bundle, sur le processeur de forge ; lecteur et fichier dans la réponse (après la 0.28.0) | À valider |
+| Commandes rapides | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu`, `/schema`, `/resume`, `/corriger`, `/traduire` ; `/ticket`, `/en-procedure`, `/anonymiser`, `/remplir`, `/presentation`, `/fiche-revision`, `/quiz`, `/resume-audio` (0.35.0) | Validé, sauf les huit dernières |
+| Conversation en ticket | « Fais-en un ticket dans <dépôt> » ou `/ticket` : ticket écrit par Hibou, lien vers le formulaire de la forge déjà rempli ; la personne le crée avec son compte (0.35.0) | À valider |
+| Conversation en procédure | `/en-procedure` : étapes qui ont marché, au gabarit, `reutilisable: oui`, puis bouton « Publier » (0.35.0) | À valider |
+| Calculs sur un tableau | Tableur ou CSV joint : totaux, comptages et graphiques faits en Python sur toutes les lignes, dans le navigateur ; colonnes et premières lignes données au modèle (filtre `calculs`, 0.35.0) | À valider |
+| Anonymiser un document | « Anonymise ce document » : noms, courriels, téléphones, adresses, numéros et secrets remplacés dans Word, Excel, PowerPoint ou un texte, mise en page gardée ; table de correspondance dans la conversation, « Remets les vrais noms : … » au retour (filtre `documents`, 0.35.0) | À valider |
+| Remplir un modèle | « Remplis ce modèle » : champs, pointillés, cases et cellules vides d’un Word ou d’un Excel joint, mise en page et formules gardées ; ce qui manque est listé (filtre `documents`, 0.35.0) | À valider |
+| Dictée | Micro de la barre de saisie : voix transcrite en français sur le processeur de forge, par Whisper « small » livré dans le bundle (0.35.0) | À valider |
+| Présentation, fiche de révision, quiz | Tirés des documents joints ou de la documentation : PowerPoint au modèle avec notes du présentateur ; fiche d’une page ; questions à cocher, corrigées et expliquées dans le panneau Créations (0.35.0) | À valider |
+| Résumé audio | « Fais un résumé audio » : texte de deux minutes, lu par une voix française livrée dans le bundle, sur le processeur de forge ; lecteur et fichier dans la réponse (0.35.0) | À valider |
 | Procédures réutilisables | `/` puis le titre : la procédure relue de `hibou-docs` (`reutilisable: oui`) est jointe entière à la question ; pages réservées pour leur équipe seulement (0.28.0) | À valider (essayé avec un modèle simulé) |
 | Recherche relancée | Réponse qui annonce une recherche sans la lancer : demande renvoyée d’office avec l’outil exigé | À valider (essayé avec un modèle simulé) |
 | Documentation interne | Hibou répond à partir de la documentation fusionnée (base « Hibou · Documentation »), avec ses sources | Validé |
@@ -144,6 +144,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Fonctionnalité | Détail | État |
 | --- | --- | --- |
 | Une instance par développeur | Son espace `/workspace`, ses conversations (conservées aux mises à jour), sa clé de priorité ; commits à son nom | Validé |
+| OpenCode 2 | `@opencode/cli` 2.6.7 sur le serveur et les postes, conversations de l’ancien reprises, un mot de passe par instance (N620 à N624, 0.35.0) | À valider (essayé hors banc, scripts Windows compris) |
 | Hors ligne | pip et npm passent par le miroir de Forgejo, pytest fourni, consignes adaptées | Validé |
 | Procédures de l’équipe | `/procedure-…` dans la page web et sur les postes, reprises de `hibou-docs` (0.28.0) | À valider (essayé avec un modèle simulé) |
 | Nouveau projet en une commande | `forgejo-nouveau-depot` crée le dépôt, protège `main`, le clone, pose un `.gitignore` | Validé |
@@ -165,7 +166,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Règles retenues | Une remarque valable pour tout le dépôt est proposée dans `AGENTS.md`, par une PR unique à relire (N804) | À valider (essayé sur une vraie forge, hors banc) |
 | Agent qui demande et se corrige | Ticket flou : questions posées dans le ticket (`hibou-questions`), reprise avec les réponses ; CI rouge : correction sur la même branche avant la relecture ; PR approuvée : fusionnée seule (0.16.0, 0.18.0) | Validé |
 | Modèles de projet | `modele-python`, `modele-node`, `modele-go`, `modele-java`, `modele-java-gradle`, `modele-dotnet`, `modele-rust` : squelette, test qui passe et CI hors ligne (0.18.0 à 0.22.0) | Validé |
-| Mode « auto » | Touche Tab : plus de questions, refus de sécurité gardés (0.25.0) | Validé |
+| Mode « auto » | `Maj + Tab` dans le terminal, menu sous le champ dans la page web : plus de questions, refus de sécurité gardés (0.25.0, touche changée en 0.35.0) | Validé |
 | Poste de travail | Dépôt `poste-opencode` ou une commande (Windows, Linux) : OpenCode, et à part VSCodium avec Continue (chat et complétion) ; clé et certificat vérifiés, sans Internet (0.16.0 à 0.24.0) | Validé (Linux, et OpenCode sous Windows) |
 | `/remote` | Piloter depuis le navigateur la session ouverte sur le poste, en direct, connexion sortante seule ; `/remote copier` reprend la conversation sur le serveur quand le poste est éteint (0.18.0, 0.25.0) | Validé |
 | Compaction automatique | OpenCode résume la session quand elle approche de la limite du modèle | Validé |

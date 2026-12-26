@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Démarrer, utiliser, administrer, dépanner"
-version: "0.28.0"
+version: "0.35.0"
 date: "25/12/2026"
 ---
 
@@ -188,8 +188,8 @@ l’installation », au chapitre 4.
 2. Vérifie et ouvre l’archive.
 
     ```bash
-    sha256sum -c hibou-0.28.0.tar.gz.sha256
-    tar xzf hibou-0.28.0.tar.gz && cd hibou-0.28.0
+    sha256sum -c hibou-0.35.0.tar.gz.sha256
+    tar xzf hibou-0.35.0.tar.gz && cd hibou-0.35.0
     ./hibou autotest
     ```
 
@@ -757,7 +757,7 @@ Si l’administrateur a installé le composant **partage**, la documentation est
 ## Commencer une session
 
 1. Ouvre `https://code.<domaine>`, ou l’onglet **Code** de l’espace de travail. C’est ton instance, personne d’autre ne s’en sert.
-2. Ouvre le dossier `/workspace` et crée une session.
+2. Une session neuve t’attend. Sous le champ, choisis ton projet : au départ, c’est le dossier `workspace`.
 3. Décris le résultat attendu, et comment on saura qu’il est bon.
 
 ![Une session de l’agent : la demande, le code proposé, la suite](../captures/charte-3/code-brume.png)
@@ -767,7 +767,7 @@ pull request « Demandé par @toi ». Le relecteur la commente, et une personne 
 
 ## Choisir ce que l’agent fait seul
 
-Au départ, l’agent te demande ton accord avant toute commande inhabituelle. La touche `Tab` change de mode : **build**, **plan**, ou **auto**, qui ne demande plus rien.
+Au départ, l’agent te demande ton accord avant toute commande inhabituelle. Trois modes : **Build**, le mode de départ ; **Plan**, qui lit sans rien modifier ; **Auto**, qui ne demande plus rien. Change-en par le menu sous le champ dans la page web, par `Maj + Tab` dans le terminal.
 
 Dans tous les modes, il ne peut pas :
 
@@ -1655,6 +1655,8 @@ Partir de ce que tu vois, trouver quoi faire, et savoir demander de l’aide.
 | Une image jointe n’est pas lue | le modèle installé ne voit pas les images (chapitre 6) |
 | Relecture « impossible » sur une pull request | le modèle n’a pas pu répondre : fais relire par une personne |
 | L’agent ne trouve pas un paquet | il manque au miroir : demande à l’administrateur de l’ajouter (chapitre 16) |
+| `Tab` ne change plus de mode dans Hibou · Code | c’est `Maj + Tab` depuis la 0.35.0 |
+| `/remote copier` est refusé, « relance l’installateur » | ton poste a l’ancien OpenCode : relance l’installateur (chapitre 5) |
 | `/remote` ne se connecte pas | il réessaie seul ; vérifie que le poste a un client SSH et atteint le port 22 de forge |
 
 ## Sur les serveurs

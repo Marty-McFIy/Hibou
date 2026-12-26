@@ -5,7 +5,7 @@
 # Tes données restent chez toi. Tes IA aussi.
 set -euo pipefail
 
-VERSION_HIBOU="0.28.0"
+VERSION_HIBOU="0.35.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -9190,7 +9190,7 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
       # 0.22.0 : titres de session sur le même modèle : sinon OpenCode peut en prendre un autre et le serveur dev
       # recharge 30 à 40 Go à chaque fois (deux modèles principaux, un seul chargé).
       title: {model: ("hibou/" + $p)},
-      # #84 : mode « auto » (touche Tab, dans le terminal comme dans la page web) : plus aucune question pour les commandes et
+      # #84 : mode « auto » (Maj + Tab dans le terminal, menu sous le champ dans la page web) : plus aucune question pour les commandes et
       # les fichiers du projet, sauf les refus ci-dessus, toujours appliqués.
       auto: {mode: "primary", description: "Hibou · Code sans questions : modifie et lance les commandes seul (les refus de sécurité restent).",
         permissions: (regles("shell"; "allow"; ["*"]) + $refus)}}

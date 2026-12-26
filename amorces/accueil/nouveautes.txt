@@ -1,6 +1,6 @@
 # « Nouveau dans Hibou » sur la page d’accueil : deux ou trois lignes par version, ce que l’équipe voit, pas ce que l’administrateur règle.
 # composant|titre|ce que ça change, en une phrase|demande à essayer (elle s’écrit dans le chat sans partir ; vide : pas de bouton)
-version|0.28
-chat|Créations|Un schéma, une page ou un tableau s’ouvre à côté de la conversation, prêt à exporter.|Fais le schéma de l’arrivée d’un nouveau collègue : comptes, poste, accès, première semaine.
-chat|Recherche approfondie|Le bouton sous une réponse cherche dans la documentation, le matériel et la forge, puis rédige un rapport avec ses sources.|Que dit notre documentation sur les sauvegardes ?
-chat|Souvenirs|« Souviens-toi que… » garde une information pour tes prochaines conversations ; « Oublie que… » l’efface.|Souviens-toi que je préfère les réponses courtes, avec un exemple.
+version|0.35
+chat|Calculs sur un tableau|Joins un Excel ou un CSV et pose ta question : Hibou compte sur toutes les lignes et trace le graphique.|Quel est le total par mois dans ce tableau ? Trace le graphique.
+chat|Anonymiser un document|Joins un Word, un Excel ou un PowerPoint : noms, adresses et mots de passe sont remplacés, la mise en page reste. Relis avant d’envoyer.|Anonymise ce document.
+chat|Quiz et résumé audio|Tirés d’un document ou de votre documentation : des questions à cocher avec leur corrigé, ou deux minutes à écouter.|Fais un quiz sur notre procédure de sauvegarde.

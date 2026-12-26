@@ -4486,7 +4486,7 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Diff : la veille lit `OPENCODE_DEFAUT` ; le mot de passe d’essai vient de sa variable, et `.gitleaksignore` exempte l’ancien commit, lui seul.
 - Test : étapes de la CI rejouées hors GitHub.
 
-## Idées réunies (N887)
+## Idées réunies, 0.35.0 (N887, N888)
 
 ### N887 — Hibou · Code : archive d’une personne et bilan du mois aveugles après le passage à OpenCode 2
 
@@ -4495,6 +4495,16 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Cause : OpenCode 2 recopie tout dans `session_v2`, `session_message` et `session_part`, et laisse les anciennes tables en place, figées.
 - Diff : `donnees.py` et `bilan.py` lisent les tables de la 2 dès qu’elles existent ; les demandes faites à un sous-agent ne comptent pas. Dossier de conformité :
   le résumé audio (N779) rejoint les contenus générés sans marque.
-- Limite, constatée : OpenCode 2 ne recopie qu’une fois. Une conversation faite en 1.19.6 après un retour arrière n’apparaît plus après la nouvelle mise à jour ;
-  elle reste dans les anciennes tables.
+- Limite, constatée : OpenCode 2 ne recopie qu’une fois. Sur un poste remis en 1.19.6 puis de nouveau en 2, les conversations faites entre les deux n’apparaissent plus ;
+  elles restent dans les anciennes tables. Forge n’est pas concernée : `hibou revenir` remet le disque entier, base comprise.
 - Test : vraie base de la 1.19.6 avec une conversation, ouverte par la 2.6.7, puis une question neuve : les deux dans l’archive et le bilan. Autotests complétés.
+
+### N888 — Hibou · Code : `Tab` ne change plus de mode avec OpenCode 2
+
+- Constat : le manuel et la liste des fonctions disent `Tab` pour passer en « plan » ou « auto » ; dans la 2.6.7, rien ne se passe. Le manuel demandait aussi d’ouvrir
+  `/workspace`, alors que la page web s’ouvre sur une session neuve dans `workspace`.
+- Cause : OpenCode 2 a mis ce choix sur `Maj + Tab` dans le terminal, et dans un menu sous le champ dans la page web.
+- Diff : manuel, dépannage, fonctions et notes de version. Test : vraie 2.6.7, touches envoyées au terminal (Build, Plan, Auto) et menu ouvert dans Chromium.
+- Essayé en même temps, sans défaut trouvé : les scripts Windows des postes, avec PowerShell 7 sous Linux et le vrai OpenCode 2.6.7 (installation neuve, par-dessus la 1.19.6,
+  par-dessus une 2 dont le service tourne, clé refusée puis bonne, `hibou-code` dans un dossier avec une espace, `/remote copier`). Règles de compatibilité PowerShell 5.1 : rien.
+  Restent propres à Windows : fichiers verrouillés, magasin de certificats, SSH.

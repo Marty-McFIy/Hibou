@@ -114,8 +114,7 @@ async def rechercher(demande: str) -> str:
     exec(compile(o.content, "rechercher_code", "exec"), module.__dict__)
     outil = module.Tools()
     outil.valves = module.Tools.Valves(**{k: x for k, x in v.items() if k in module.Tools.Valves.model_fields})
-    import asyncio
-    return await asyncio.to_thread(outil.rechercher_code_et_tickets, premiere_phrase(demande))
+    return await outil.rechercher_code_et_tickets(premiere_phrase(demande))
 
 
 def texte_de(message: dict) -> str:
@@ -207,7 +206,7 @@ def ajouter_alertes(demande: str, reponse: str) -> str:
 
 
 class Filter:
-    def outlet(self, body: dict, __user__: dict = None) -> dict:
+    async def outlet(self, body: dict, __user__: dict = None) -> dict:
         messages = body.get("messages") or []
         demande = next((texte_de(m) for m in reversed(messages) if m.get("role") == "user"), "")
         if not messages or messages[-1].get("role") != "assistant":

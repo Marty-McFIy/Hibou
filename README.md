@@ -162,13 +162,16 @@ Une petite carte à part (4 Go) peut servir de **carte de recherche** : la reche
 | --- | --- | --- | --- |
 | 4 Go | Qwen3.5 4B (32k) + complétion 1.5B sur le processeur | Qwen3.5 4B (8k), vision | — |
 | 8 Go | Qwen3.5 9B (64k) + complétion 0.5B (1.5B dès 12 Go) | Qwen3.5 9B (64k) | — |
-| 16 Go | Qwen3.8 27B IQ3 (48k) + complétion 0.5B | Qwen3.8 27B IQ3 (32k), vision | — |
-| 24 Go | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision | 12 Go |
-| 32 Go | Qwen4 35B-A3B IQ4 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B IQ4 (256k), vision | 12 à 16 Go |
-| 48 Go | Qwen4 35B-A3B Q6 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q6 (256k), vision | 22 Go |
-| 64 Go | Qwen4 35B-A3B Q8 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
-| 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 7B (3B en repli) | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
-| 128 Go | Qwen3.8-Flash-Next Q4 (512k) + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
+| 16 Go * | Qwen3.8 27B IQ3 (48k) + complétion 0.5B | Qwen3.8 27B IQ3 (32k), vision | — |
+| 24 Go * | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision | 12 Go |
+| 32 Go * | Qwen4 35B-A3B IQ4 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B IQ4 (256k), vision | 12 à 16 Go |
+| 48 Go * | Qwen4 35B-A3B Q6 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q6 (256k), vision | 22 Go |
+| 64 Go * | Qwen4 35B-A3B Q8 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
+| 96 Go * | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 7B (3B en repli) | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
+| 128 Go * | Qwen3.8-Flash-Next Q4 (512k) + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
+
+\* Pas encore mesuré sur des cartes de cette taille : la place nécessaire est calculée d’après le poids des modèles. Les paliers de
+4 et 8 Go sont mesurés.
 
 Le palier conseillé est le plus grand qui tient dans la mémoire vidéo totale. Qwen4 et Qwen3.8-Flash-Next gardent leur table
 de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l’installation prévient s’il en manque).

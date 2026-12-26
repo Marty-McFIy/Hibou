@@ -314,10 +314,10 @@ ICONES_CHAT = traces({
     "ecrire": ["M14.3632 5.65156", "M16.862 4.487"], "recherche": ["M17 17L21 21", "m21 21-5.197"], "document": ["M4 19V5C4 3.89543 4.89543", "M19.5 14.25v-2.625"],
     "chevron-droit": ["M9 6L15 12L9 18", "m8.25 4.5 7.5 7.5"], "chevron-bas": ["m19.5 8.25-7.5", "M6 9L12 15L18 9"], "plus": ["M6 12H12M18 12", "M12 4.5v15m7.5", "M10.75 4.75a"],
     "message": ["M8 10L12 10L16"], "copier": ["M19.4 20H9.6C9", "M15.666 3.888A2.25"], "telecharger": ["M6 20L18 20", "M3 16.5v2.25A2.25"], "rafraichir": ["M21.1679 8C19", "M16.023 9.348"],
-    "reglages": ["M10.5 6h9.75M10.5", "M12 15C13.6569 15 15"], "fermer": ["M6.75827 17.2426", "M6.28 5.22a.75.75 0 00", "M6 18 17.94 6", "M6 18 18 6M6"], "info": ["M12 11.5V16.5", "m11.25 11.25.041"],
-    "verrou": ["M16 12H17.4C17"], "disque": ["M5 12V18C5 18", "M4 6V12C4 12"], "modele": ["M4 7.5C4 5.57"], "infra": ["M14 11.9976C14"], "corbeille": ["m14.74 9-.346", "M20 9L18.005"],
+    "reglages": ["M10.5 6h9.75M10.5", "M12 15C13.6569 15 15"], "fermer": ["M6.75827 17.2426", "M6.28 5.22a.75.75 0 00", "M6 18 17.94 6"], "info": ["M12 11.5V16.5", "m11.25 11.25.041"],
+    "verrou": ["M16 12H17.4C17"], "disque": ["M5 12V18C5 18", "M4 6V12C4 12"], "infra": ["M14 11.9976C14"], "corbeille": ["m14.74 9-.346", "M20 9L18.005"],
     "envoyer": ["M8 14a.75.75 0 0 1-.75-.75V4.56"], "arreter": ["M2.25 12c0-5.385"], "valider": ["m4.5 12.75 6 6", "M5 13L9 17L19 7", "m5 12 4.7 4.5"], "oeil": ["M8 9.5a1.5", "M2.036 12.322"],
-    "dossier": ["M2.25 12.75V12"], "resumer": ["M10 6.5h10M10 12h10"], "code": ["M17.25 6.75 22.5"], "historique": ["M12 6v6h4.5", "M12 6L12 12L18 12"], "alerte": ["M12 9v3.75"]},
+    "dossier": ["M2.25 12.75V12"], "resumer": ["M10 6.5h10M10 12h10"], "code": ["M17.25 6.75 22.5"], "historique": ["M12 6L12 12L18 12"], "alerte": ["M12 9v3.75"]},
     lambda d: f'path[d^="{d}"]')
 
 def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
@@ -372,7 +372,7 @@ def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
 {h} :focus-visible {{ box-shadow: {o["anneau-focus"]} !important; }}
 """
 
-ecrire("open-webui/custom.css", aplatir(f"""/* Hibou — Open WebUI, généré depuis tokens.json. Monté sur /app/build/static/custom.css (Open WebUI 0.13). */
+ecrire("open-webui/custom.css", aplatir(f"""/* Hibou — Open WebUI, généré depuis tokens.json. Monté sur /app/build/static/custom.css (Open WebUI 0.14). */
 {POLICES.replace("{p}", "/static/hibou")}
 :root {{
 {gris}

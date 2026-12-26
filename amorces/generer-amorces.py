@@ -433,10 +433,10 @@ ecrire("open-webui/publier_forgejo.py", '''
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.4.4
+version: 0.5.0
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
-import base64, datetime, re
+import asyncio, base64, datetime, functools, re
 import requests
 from pydantic import BaseModel, Field
 
@@ -447,6 +447,15 @@ URL_NUE = re.compile(r"(?<![<(`\\[])\\bhttps?://[^\\s<>()`]+[^\\s<>()`.,;:!?]")
 # Dossier de publication de chaque gabarit (champ « modele » de l’en-tête) : le site et le runner les attendent là.
 DOSSIERS = {"procedure": "procedures", "fiche-technique": "fiches-techniques", "guide-utilisateur": "guides",
              "architecture": "architecture", "decision": "decisions"}
+
+
+def en_fil(f):
+    """Open WebUI 0.14 n’accepte que des méthodes asynchrones. Le travail (appels réseau bloquants) part dans un fil : sinon tout le
+    chat attendrait la réponse."""
+    @functools.wraps(f)
+    async def g(*a, **k):
+        return await asyncio.to_thread(f, *a, **k)
+    return g
 
 
 def ranger(chemin: str, contenu: str) -> str:
@@ -607,6 +616,7 @@ class Tools:
         r.raise_for_status()
         return r.json() if r.content else {}
 
+    @en_fil
     def publier_document(self, titre: str, chemin: str, contenu: str, __user__: dict = {}) -> str:
         """
         Publie un document Markdown dans Forgejo et ouvre une pull request à relire.
@@ -660,6 +670,7 @@ class Tools:
         personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-")[:30] or "inconnu"
         return f"redaction/{personne}/{prefixe}" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3])[:50].rstrip("-") + datetime.datetime.now().strftime("-%Y%m%d%H%M")
 
+    @en_fil
     def lire_document(self, chemin: str) -> str:
         """
         Lit un document déjà publié dans la documentation (branche main de hibou-docs), pour le relire ou le mettre à jour.
@@ -676,6 +687,7 @@ class Tools:
             return f"Forgejo a refusé la lecture ({e})."
         return base64.b64decode(r.get("content", "")).decode()
 
+    @en_fil
     def mettre_a_jour_document(self, titre: str, chemin: str, contenu: str, resume: str = "", __user__: dict = {}) -> str:
         """
         Propose une nouvelle version d’un document déjà publié, par une pull request à relire. Lis-le d’abord avec lire_document.

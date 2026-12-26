@@ -112,10 +112,10 @@ class Action:
         exec(compile(outil.content, "publier_forgejo", "exec"), module.__dict__)
         t = module.Tools()
         t.valves = t.Valves(**(valves or {}))   # jeton de hibou-redac et dépôt, tels que réglés par « hibou configurer »
-        resultat = t.publier_document(champ(doc, "titre"), chemin_de(doc), doc, __user__=__user__ or {})
+        resultat = await t.publier_document(champ(doc, "titre"), chemin_de(doc), doc, __user__=__user__ or {})
         if resultat.startswith("Ce fichier existe déjà"):   # document déjà publié : nouvelle version, par une PR à relire
-            resultat = t.mettre_a_jour_document(champ(doc, "titre"), chemin_de(doc), doc,
-                                                "Nouvelle version publiée depuis le chat (bouton « Publier »).", __user__=__user__ or {})
+            resultat = await t.mettre_a_jour_document(champ(doc, "titre"), chemin_de(doc), doc,
+                                                      "Nouvelle version publiée depuis le chat (bouton « Publier »).", __user__=__user__ or {})
         lien = re.search(r"https?://\S+", resultat)
         if resultat.startswith("J’ai ouvert la pull request") and lien:
             await statut(f"Pull request ouverte : {lien.group(0)}")

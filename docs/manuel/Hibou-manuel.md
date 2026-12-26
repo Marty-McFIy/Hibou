@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Installation, utilisation et exploitation"
-version: "0.25.0"
+version: "0.26.0"
 date: "25/12/2026"
 ---
 
@@ -21,7 +21,7 @@ Proxmox d’un réseau **sans Internet**, deux IA locales :
 Autour : une forge (Forgejo), la relecture automatique de chaque pull request, un site de documentation, une file de
 priorité par personne, la connexion unique, la supervision, l’évaluation des modèles et la sauvegarde nocturne.
 
-Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.25.0**.
+Aucune connaissance du projet n’est nécessaire. Ce manuel correspond à **Hibou 0.26.0**.
 
 > **Rien ne sort.** Les VM Hibou n’ont pas de passerelle vers Internet. Tout entre par un *bundle* préparé sur une
 > machine connectée, vérifié par empreintes, aux versions figées. Les IA proposent, une personne fusionne.
@@ -149,8 +149,8 @@ curl -fsSL https://marty-mcfiy.github.io/Hibou/installer.sh | bash
 `hibou-<version>.tar.gz` et son empreinte `hibou-<version>.tar.gz.sha256`.
 
 ```bash
-sha256sum -c hibou-0.25.0.tar.gz.sha256
-tar xzf hibou-0.25.0.tar.gz && cd hibou-0.25.0
+sha256sum -c hibou-0.26.0.tar.gz.sha256
+tar xzf hibou-0.26.0.tar.gz && cd hibou-0.26.0
 ./hibou autotest
 ```
 
@@ -272,7 +272,16 @@ sous Linux) : relancer la même commande met le poste à jour sans redemander te
 Si un poste Linux n’a ni curl ni wget, installe l’un des deux depuis le miroir de paquets de Hibou, ou prends le ZIP de ton
 dépôt `poste-opencode` (`INSTALLER-OPENCODE`, `INSTALLER-EDITEUR`). Git n’est pas fourni sous Windows : installe-le à part si tu en as besoin.
 
-![Réinstallation sous Windows : le compte de la forge est déjà enregistré](../captures/0.25.0/poste-reinstallation.png)
+Réinstallation sous Windows, le compte de la forge est déjà enregistré :
+
+```text
+PS C:\Users\alice> irm http://accueil.hibou.lan/postes/installer.ps1 | iex
+Hibou - Tes donnees restent chez toi. Tes IA aussi.
+
+Compte de la forge deja enregistre : alice
+1. OpenCode (terminal)   2. Editeur (VSCodium + Continue)   3. Les deux
+Ton choix [3]:
+```
 
 **Pour toi.** En HTTPS, une fois connecté (bouton « Se connecter »), le haut de la page d’accueil montre tes tickets ouverts
 (assignés ou créés), les pull requests qui attendent ta relecture et tes derniers documents publiés depuis le chat (en relecture,
@@ -377,6 +386,16 @@ Ensuite :
   Si l’annuaire ne répond pas ou si un groupe paraît vide, rien n’est retiré ;
 - `hibou diagnostic` vérifie la liaison et prévient 60 jours avant l’expiration de l’autorité.
 
+Ce que coupe la sortie d’un groupe, et quand (mesuré au banc, sortie de `Hibou-Doc`) :
+
+| Accès | Coupé |
+|---|---|
+| Nouvelle connexion (forge, donc chat et supervision) | aussitôt : l’annuaire refuse la personne |
+| Session du chat déjà ouverte, temps réel compris | au passage suivant : 5 minutes au plus (79 s au banc) |
+| Session de la supervision (Grafana) | au même passage |
+| Jetons et clés Forgejo de la personne | au même passage |
+| Instance OpenCode, dépôt de poste | au même passage (équipe `dev`) |
+
 Le rang dans la file et la clé personnelle restent ceux des comptes créés dans Forgejo : pour une personne prioritaire,
 ajoute-la aussi avec `hibou comptes`.
 
@@ -420,11 +439,11 @@ règles » envoie une demande signée qui réécrit les règles générales de `
 de la personne, journal d’audit) ; les règles par équipement restent. Un risque élevé n’est jamais appliqué seul par une règle
 générale, même réglé sur « Seul ». Même chose en ligne de commande : `hibou nuit autonomie port-activer=seul,vlan-ajouter=attendre`.
 
-![Page d’administration, vue d’ensemble : ce qui demande ton attention, puis l’état des serveurs](../captures/0.25.0/admin-accueil.png)
+![Page d’administration, vue d’ensemble : ce qui demande ton attention, puis l’état des serveurs](../captures/administration/accueil.png)
 
-![Onglet Serveurs : mise à jour, contrôles, composants, mise à jour programmée](../captures/0.25.0/admin-serveurs.png)
+![Onglet Serveurs : mise à jour, contrôles, composants, mise à jour programmée](../captures/administration/serveurs.png)
 
-![Confirmation avant une action sensible](../captures/0.25.0/admin-confirmation.png)
+![Confirmation avant une action sensible](../captures/administration/confirmation.png)
 
 La page ne touche jamais l’hôte. Elle signe chaque demande avec une clé gardée sur forge et la pose dans une file ; l’hôte
 vient la chercher toutes les 5 secondes, vérifie la signature, l’âge (15 minutes au plus, 6 h pour une mise à jour) et la liste fermée des actions, lance
@@ -450,7 +469,7 @@ sur **chaque** hôte qui porte une VM de Hibou :
 
 Une mise à jour dont l’hôte n’a pas la page activée reste « en attente » dans l’historique.
 
-![Page d’administration sur un téléphone](../captures/0.25.0/admin-tel-accueil.png)
+![Page d’administration sur un téléphone](../captures/administration/telephone.png)
 
 ## File de priorité
 
@@ -554,7 +573,8 @@ dans l’ordre, et remplit tes tableaux. Ce qui manque est marqué « À complé
 Tu peux aussi joindre des fichiers de toute extension (200 Mo au plus) : Word, Excel, PowerPoint, PDF, archives `.zip`, et tout
 fichier texte (journaux `.log`, configurations `.conf`, `.yaml`, `.ini`, scripts `.ps1`, `.sh`, `.sql`, fichiers sans
 extension…), lus comme du texte. Un fichier binaire que Hibou ne sait pas lire (exécutable, base de données…) n’est pas
-transmis : il te le dit et propose une autre forme. Un PDF scanné (pages en image) est passé à la reconnaissance de caractères. Dans un tableur, une référence qui ressemble à un nombre en notation scientifique (« 12E345 »)
+transmis : il te le dit et propose une autre forme. Un PDF scanné (pages en image) est passé à la reconnaissance de caractères. Les anciens formats
+`.doc` et `.ppt` ne sont pas lus : enregistre-les d’abord en `.docx` ou `.pptx`. Dans un tableur, une référence qui ressemble à un nombre en notation scientifique (« 12E345 »)
 est lue comme un nombre : écris-la entre guillemets ou précède-la d’une lettre. Les images ne sont lues que si le modèle de doc a la vision (paliers 4 Go, et 16 Go
 et plus ; pas le palier 8 Go).
 
@@ -758,7 +778,7 @@ l’affichage des secrets ; les autres commandes te sont soumises avant de s’e
 
 **Nouveau projet.** `forgejo-nouveau-depot <projet> <langage>` crée le dépôt depuis un modèle prêt à l’emploi, avec un
 test qui passe et la CI : `python`, `node`, `go`, `java` (Maven, JUnit 5), `java-gradle` (Gradle, JUnit 5),
-`rust` (Cargo) ou `dotnet` (solution .NET 8, xUnit). Toutes les dépendances viennent du miroir de forge : Maven et
+`rust` (Cargo) ou `dotnet` (solution .NET 10, xUnit). Toutes les dépendances viennent du miroir de forge : Maven et
 Gradle par le registre Maven, Cargo par le registre Cargo (crates listées dans `miroir.d/cargo-crates.txt` à la
 préparation du bundle). Gradle s’utilise sans wrapper : la commande `gradle` de l’image est déjà réglée sur le miroir.
 
@@ -1054,7 +1074,7 @@ Hibou tient un dossier de conformité qui reprend, mesure par mesure :
 - la **fiche de traitement RGPD** du chat et de la forge.
 
 Pour chaque mesure : ce que fait Hibou, la **preuve relevée à l’instant** sur ton installation (dernière sauvegarde,
-copie hors cluster, essai de restauration, journal d’audit, diagnostic, certificats, comptes, double authentification,
+copie hors cluster, essai de restauration, journal d’audit, diagnostic, certificats, comptes,
 branches protégées…) avec son état (Vérifié, À regarder, Non tenu, Non relevé), et ce qui reste à la charge de
 l’entreprise, marqué « À compléter » (analyse de risques, PSSI, procédure d’incident, référent, postes, réseau, locaux).
 
@@ -1377,8 +1397,7 @@ bundle est contrôlée avant chaque mise à jour et avant chaque demande de la p
   clés d’API, nouveaux jetons des comptes de service (anciens révoqués), nouvelles applications de connexion, nouveau
   secret de webhook, partout (forge, doc, dev, copies du bundle des autres nœuds, sauvegarde hors cluster) ; compte rendu
   dans `/var/log/hibou/secrets-<date>.txt`. Restent à changer à la main : mots de passe des personnes et de l’administrateur, phrase du bundle.
-- **Comptes** : double authentification de l’administrateur Forgejo ; branche `main` protégée partout, y compris pour
-  les administrateurs.
+- **Comptes** : branche `main` protégée partout, y compris pour les administrateurs.
 - **Versions figées** : `versions.lock` fixe chaque image, modèle et paquet ; `verifier` contrôle toutes les empreintes.
 
 # 14. Dépannage

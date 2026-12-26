@@ -30,7 +30,8 @@ Les fonctions encore à valider sont listées dans [docs/FONCTIONNALITES.md](doc
 - Captures : à chaque version, refaire seulement les écrans qui ont changé, dans `docs/captures/<version>/`, en essai
   (aucun nom, adresse ou document propre à une installation réelle). Mettre à jour la galerie
   [docs/captures/README.md](docs/captures/README.md) (la capture la plus récente de chaque écran) et les liens du README et du manuel,
-  puis reconstruire le PDF. Une capture qui ne montre plus l’écran actuel est remplacée, pas gardée « pour mémoire ».
+  puis reconstruire le PDF (`docs/manuel/captures-admin.py`, puis `docs/manuel/construire-pdf.py`, qui liste les captures trop peu
+  définies). Prendre les captures dans une fenêtre de 1280 × 800 en densité 4. Une capture qui ne montre plus l’écran actuel est remplacée, pas gardée « pour mémoire ».
 
 ## Tests
 

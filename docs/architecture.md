@@ -140,7 +140,7 @@ l’accord de la personne dans l’interface.
 | `images/` | Images Docker en `.tar.zst`, tirées par empreinte, plus les images construites localement |
 | `models/<rôle>/` | GGUF du profil choisi, révision Hugging Face figée |
 | `mirror/` | Paquets (pip, npm, Maven, NuGet, Cargo, Go…), dépôts git et images à publier dans Forgejo |
-| `owui-py/` | Modules Python d’export PDF pour Open WebUI |
+| `owui-py/` | Modules Python des exports PDF, Word, PowerPoint et Excel d’Open WebUI |
 | `extra/` | Image cloud Ubuntu, exportateur SMART |
 | `amorces/`, `charte/` | Dépôts amorcés, outils Open WebUI, modèles Hibou, thèmes |
 

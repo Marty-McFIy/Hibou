@@ -14819,6 +14819,7 @@ cas = {
 }
 for texte, attendu in cas.items():
     assert g.type_demande(texte) == attendu, (texte, g.type_demande(texte))
+assert g.type_demande(g.texte_de({"content": "<attached_files>\n<file type=\"file\" name=\"a.docx\"/>\n</attached_files>\n\nRédige une procédure de sauvegarde"})) == "procedure"   # N778 : fichier joint
 # « Documente le dépôt X » : enchaînement lancé par le filtre (0.11.0) ; une question sur la documentation ne le déclenche pas.
 for texte, attendu in [("Documente le dépôt modele-projet.", True), ("Peux-tu documenter le projet hibou-infra ?", True),
                        ("Fais la documentation du repo outils", True), ("Où est documenté le dépôt outils ?", False),
@@ -14844,7 +14845,6 @@ for texte, attendu in [("Fais-en un ticket dans outils", "hibou/outils"), ("Peux
                       ("Écris un script qui crée un ticket dans Jira", None), ("Prépare un ticket sur la sauvegarde qui échoue", ""), ("Est-ce qu’il existe déjà un ticket sur slug ?", None),
                       ("Rédige une procédure pour traiter un ticket dans outils", None), ("Écris un courriel au sujet du ticket 12", None)]:
     assert g.demande_ticket(texte) == attendu, (texte, g.demande_ticket(texte))
-assert g.type_demande(g.texte_de({"content": "<attached_files>\n<file type=\"file\" name=\"a.docx\"/>\n</attached_files>\n\nRédige une procédure de sauvegarde"})) == "procedure"   # N778 : fichier joint
 for texte, attendu in [("Fais un quiz de dix questions sur cette procédure", True), ("Transforme ce document en QCM", True), ("Je voudrais un quiz", True), ("Merci, c’est clair. Fais-en un quiz.", True),
                       ("Écris une page web avec un quiz", False),
                       ("Qu’est-ce qu’un QCM ?", False), ("Résume ce quiz", False), ("Rédige une procédure de sauvegarde", False)]:

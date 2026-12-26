@@ -17,7 +17,6 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Quiz** : tiré d’un document, avec questions à cocher et corrigé, à côté de la conversation (N776).
 - **Présentation et fiche de révision** à partir de documents : PowerPoint à ton modèle, avec ce qu’il faut dire dans les notes (N777).
 - **Résumé audio** : deux minutes à écouter, tirées de tes documents et lues par le serveur (N779).
-- **Corrigé** : avec un fichier joint, le gabarit d’une procédure et « Souviens-toi que … » n’étaient plus reconnus (N778).
 
 ## 0.28.0 — à paraître
 
@@ -36,7 +35,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   plus pour le modèle du chat. Pages réservées : dans le chat, pour leur équipe seulement ; jamais dans Hibou · Code (N350, N351).
 - **Corrigé à la relecture** : chaque sous-question de la recherche approfondie arrive au rapport (N861) ; « Oublie que » marche avec l’apostrophe des téléphones,
   « Note que » n’enregistre plus rien, et Hibou dit quand la mémoire est coupée (N862) ; volets d’une page gardés dans les Créations (N863) ; l’aperçu d’origine ne
-  s’ouvre plus en double (N864) ; un commentaire dans l’en-tête d’une procédure ne l’empêche plus d’être publiée (N865).
+  s’ouvre plus en double (N864) ; un commentaire dans l’en-tête d’une procédure ne l’empêche plus d’être publiée (N865) ; le gabarit
+  et « Souviens-toi que » marchent aussi avec un fichier joint (N778).
 
 ## 0.27.0 — à paraître
 

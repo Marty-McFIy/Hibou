@@ -9,8 +9,7 @@ Une idée à la fois, chacune dans son commit. Journal : N770 à N799. À refusi
 
 - N770 : outils du modèle ramenés de 17 à 10. N771 : ticket prérempli et `/en-procedure`, dans `gabarit_auto`.
 - N772 : `calculs.py` (tableau joint, Python du navigateur). N773, N774 : `documents.py` (anonymiser, remplir). N775 : dictée, dossier `voix/` du bundle.
-  N779 : résumé audio, dans `documents.py`, voix `voix/lecture/` et module `piper` de `owui-py/`. N776 : quiz, dans `gabarit_auto` et `creations.js`. N777 : présentation et fiche de révision. N778 : demande lue après la liste des fichiers joints ;
-  **ce correctif concerne aussi la 0.28.0** (`gabarit_auto`, `souvenirs`).
+  N779 : résumé audio, dans `documents.py`, voix `voix/lecture/` et module `piper` de `owui-py/`. N776 : quiz, dans `gabarit_auto` et `creations.js`. N777 : présentation et fiche de révision. N778 (fichiers joints) vient de la 0.28.0.
 
 **À essayer au banc**
 
@@ -45,6 +44,7 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’i
 1. Bundle, `mettre-a-jour forge` depuis la version fiabilité, `diagnostic`, `essai` ; `/static/hibou/mermaid.min.js` servi ; pull request des outils de
    `hibou-docs` fusionnée. Sur la forge mise à jour : injection d’origine des souvenirs coupée, webhooks des automatisations coupés.
 2. Avec un compte ordinaire et les vrais modèles, dans une même suite de conversations :
+   - avec un fichier joint : « Rédige une procédure à partir de ce fichier » (gabarit suivi) et « Souviens-toi que … » (N778) ;
    - souvenirs : « souviens-toi que », question liée, question sans rapport (rien de joint), « oublie que », interrupteur coupé ;
    - recherche approfondie (bouton) sur une question couverte par la documentation, le matériel et la forge : les trois dans les sources, puis export PDF ;
    - procédure publiée moins de deux minutes après la fusion (`journalctl -u hibou-publication`) ; publique, par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;

@@ -4508,3 +4508,28 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Essayé en même temps, sans défaut trouvé : les scripts Windows des postes, avec PowerShell 7 sous Linux et le vrai OpenCode 2.6.7 (installation neuve, par-dessus la 1.19.6,
   par-dessus une 2 dont le service tourne, clé refusée puis bonne, `hibou-code` dans un dossier avec une espace, `/remote copier`). Règles de compatibilité PowerShell 5.1 : rien.
   Restent propres à Windows : fichiers verrouillés, magasin de certificats, SSH.
+
+## Hibou · Infra : carte du réseau et suites (N850 à N859)
+
+### N850 — Personne ne sait quel équipement est branché sur quel port
+
+- Constat : Hibou · Infra lit chaque équipement à part. Ni voisins LLDP ou CDP, ni tables ARP et MAC, ni schéma : la carte du réseau se fait à la main et vieillit.
+- Diff : `amorces/nuit/carte.py`, appelé par `nuit.py` après les lectures. En SNMP : LLDP, CDP, ARP, table MAC (avec et sans VLAN, et par « communauté@vlan » chez Cisco). En SSH :
+  syntaxes IOS, NX-OS, EOS, AOS-CX, Comware, VRP, et `ip neigh` sous Linux ; seulement des commandes de la liste fermée. Un câble vu des deux côtés n’est compté qu’une fois. Un
+  appareil est placé sur le port qui voit le moins d’adresses, câbles entre switchs exclus. Les VM prennent leur nom dans Proxmox. Résultat : `RESEAU.md` dans `hibou-nuit` chaque
+  nuit, et une page de `hibou-docs` en pull request, réservée aux équipes qui lisent `hibou-nuit`. Une seule pull request ouverte ; équipement ou câble changé : proposée
+  tout de suite, le reste au plus une fois par semaine.
+- Prudence : un nom annoncé par un appareil peut contenir n’importe quoi (balise, mention, consigne au modèle) ; il est réduit à lettres, chiffres et ponctuation simple dès la lecture.
+  Un équipement muet une nuit garde ses câbles ; un câble entre deux équipements déclarés qui disparaît est une anomalie du rapport.
+- Test : deux commutateurs simulés sous Linux avec de vrais `lldpd` et `snmpd`, deux câbles entre eux, trois appareils : câbles et ports justes, deux nuits de suite sans faux
+  changement. Schéma rendu par Mermaid 11 avec les couleurs de la documentation. Sorties SSH : exemples écrits d’après les gabarits de `ntc-templates`, aucun vrai équipement.
+
+### N851 — Appareils muets : balayage des seules plages autorisées
+
+- Constat : un appareil qui n’annonce rien et que personne n’a déclaré reste invisible.
+- Diff : `hibou nuit balayage <plages>|aucun`, aucune plage au départ. Un ping, puis quelques ports TCP ouverts et refermés sans rien envoyer, et le nom dans le DNS. Plages privées
+  seulement, 4 096 adresses au plus, 32 à la fois. Jamais le port 9100, qui fait imprimer certaines imprimantes. Aucun mot de passe essayé. Une adresse vue dans une table mais hors
+  des plages est comptée, pas listée. Arrêt d’urgence et fin de plage horaire relus avant chaque adresse ; `desactiver` et `revoquer` effacent l’autorisation.
+- Le balayage passe avant la lecture des tables : les appareils répondent, et les switchs apprennent sur quel port ils sont. Dans l’autre ordre, deux appareils sur trois n’étaient pas placés.
+- Constructeur d’après l’adresse MAC : base de l’IEEE déjà livrée avec Ubuntu (`udev`), rien à ajouter au bundle.
+- Test : même banc simulé ; un appareil qui ignore le ping est trouvé par son adresse MAC. Un /24 en 8 secondes.

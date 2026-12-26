@@ -1052,7 +1052,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC DEV_CHOIX CANDIDATS CANDIDAT_DOC CANDIDAT_DEV CANDIDAT_IMG MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CONSERVATION_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER NUIT_DOCS AGENT_NUIT AGENTS SECRETS_JOURS RENFORT; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CONSERVATION_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER NUIT_DOCS NUIT_BALAYAGE AGENT_NUIT AGENTS SECRETS_JOURS RENFORT; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -4041,7 +4041,7 @@ nuit_installer() {  # bundle
     ( umask 077; printf 'JETON=%s\n' "$j" > "$d/forge.env" )
   fi
   install -m 644 "$b/amorces/nuit/nuit.py" "$b/amorces/nuit/agir.py" "$b/amorces/nuit/preparer.py" "$b/amorces/nuit/typees.py" \
-    "$b/amorces/nuit/documentation.py" "$b/amorces/nuit/parc.py" "$b/amorces/materiel/vulnerabilites.py" /usr/local/lib/hibou/
+    "$b/amorces/nuit/documentation.py" "$b/amorces/nuit/parc.py" "$b/amorces/nuit/carte.py" "$b/amorces/materiel/vulnerabilites.py" /usr/local/lib/hibou/
   install -d -m 755 /srv/hibou/vulnerabilites
   [[ ! -s "$b/extra/vulnerabilites/nvd.json.gz" ]] || install -m 644 "$b/extra/vulnerabilites/nvd.json.gz" /srv/hibou/vulnerabilites/
   # Palier 3 (0.24.0, #70) : clé à part pour les comptes d’écriture des équipements, servie seulement après validation.
@@ -4083,7 +4083,8 @@ J
       --argjson actions "$(jq -cn --arg a "${HIBOU_NUIT_ACTIONS:-}" '$a | split(",") | map(select(. != ""))')" \
       --argjson prep "$([[ "${HIBOU_NUIT_PREPARER:-non}" == oui ]] && echo true || echo false)" --arg admin "https://accueil.$DOMAINE/admin/" --arg coul "$(jeton accent)" \
       --argjson docs "$(jq -cn --arg d "$(nuit_docs)" '$d | split(",") | map(select(. != ""))')" \
-      '{plage: $plage, equipements: $eq, actions: $actions, docs: $docs, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit", couleur: $coul},
+      --argjson bal "$(jq -cn --arg a "${HIBOU_NUIT_BALAYAGE:-}" '$a | split(",") | map(select(. != ""))')" \
+      '{plage: $plage, equipements: $eq, actions: $actions, docs: $docs, balayage: $bal, forge: {url: "http://127.0.0.1:3000", jeton: $j, depot: "hibou/hibou-nuit", couleur: $coul},
         proxmox: (if $pve == "" then null else {url: "https://\($pve)", jeton: $pj, jeton_sauvegarde: $ps} end),
         llm: (if '"$(deploie dev && echo true || echo false)"' then {url: $llm, cle: $cle} else null end),
         annuaire: (if $ad == "" then null else {serveur: $ad, ip: $adip, port: $adport, ca: "/srv/hibou/annuaire/ca.pem"} end),
@@ -14541,6 +14542,7 @@ SH
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/documentation.py" || erreur "Hibou · Infra (documentation) : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/vulnerabilites.py" || erreur "Vulnérabilités du matériel : versions mal comparées."
   HIBOU_AUTOTEST=1 PYTHONPATH="$ICI_HIBOU/amorces/materiel" python3 "$ICI_HIBOU/amorces/nuit/parc.py" || erreur "Parc matériel : série, modèle ou version mal lus."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/carte.py" || erreur "Carte du réseau : voisins mal lus ou appareils mal placés."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/parc_materiel.py" || erreur "Parc matériel (chat) : question mal reconnue."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/typees.py" || erreur "Hibou · Infra (actions typées) : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/preparer.py" || erreur "Hibou · Infra (préparation) : autotest en échec."
@@ -17629,7 +17631,7 @@ annuaire() {  # [bundle] [retirer] ; mot de passe au clavier, ou ligne après la
 
 # Hibou · Infra (0.21.0, #68) : réglage sur l’hôte Proxmox. hibou nuit [bundle] [liste | activer | desactiver |
 # plage HH:MM-HH:MM | ajouter | retirer <nom> | actions <liste> | preparer oui|non | ecriture <nom> <compte> | essai | arreter |
-# reprendre | revoquer | appliquer|refuser|annuler <id> | autonomie <règles> | docs <dépôts>|aucun]. Un équipement : nom, type (ssh, snmp ou api), adresse, compte, port, commandes de lecture
+# reprendre | revoquer | appliquer|refuser|annuler <id> | autonomie <règles> | docs <dépôts>|aucun | balayage <plages>|aucun]. Un équipement : nom, type (ssh, snmp ou api), adresse, compte, port, commandes de lecture
 # (facultatives, séparées par des virgules). Secret (communauté SNMP, en-tête d’autorisation d’API) au clavier ou HIBOU_NUIT_SECRET_FICHIER.
 # Découverte : jeton Proxmox en lecture seule (rôle PVEAuditor) créé ici ; Prometheus et l’annuaire sont déjà connus de forge.
 jeton_pve() {  # nom rôle → « hibou-nuit@pve!nom=secret », l’ancien du même nom supprimé
@@ -17674,6 +17676,7 @@ nuit() {
       local e; IFS=';' read -ra e <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
       for e in "${e[@]}"; do [[ -n "$e" ]] && echo "  - ${e//|/ · }"; done
       echo "  Documentation suivie : $(nuit_docs | sed 's/^$/aucune/; s/,/, /g')."
+      echo "  Plages balayées pour la carte du réseau : ${HIBOU_NUIT_BALAYAGE:-aucune}."
       return ;;
   esac
   verrou_bundle "$b"
@@ -17756,6 +17759,16 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
         || erreur "Précise les dépôts, séparés par des virgules (ou aucun)." "hibou nuit docs hibou/hibou-docs,hibou/materiel"
       HIBOU_NUIT_DOCS=$1
       fait "Documentation suivie par Hibou · Infra : $1. hibou-redac doit pouvoir lire ces dépôts (c’est déjà le cas dans l’organisation hibou)." ;;
+    balayage)
+      # N851 : plages où Hibou · Infra cherche les appareils muets (ping et ports ouverts, sans rien envoyer) ; aucune au départ.
+      local p=""
+      [[ -n "${1:-}" ]] || erreur "Précise les plages, séparées par des virgules (ou aucun)." "hibou nuit balayage 10.0.0.0/24"
+      [[ "$1" == aucun ]] || p=$(PYTHONDONTWRITEBYTECODE=1 python3 -I -c 'import importlib.util, sys
+s = importlib.util.spec_from_file_location("carte", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+p, raison = m.plages_valides(sys.argv[2])
+print(raison or ",".join(p)); sys.exit(bool(raison) or not p)' "$ICI_HIBOU/amorces/nuit/carte.py" "$1") || erreur "Plages refusées : ${p:-aucune plage lue}." "hibou nuit balayage 10.0.0.0/24"
+      HIBOU_NUIT_BALAYAGE=$p
+      fait "Plages balayées la nuit : ${p:-aucune}. N’y mets pas un réseau d’automates ou d’appareils fragiles, et préviens la personne qui surveille les intrusions." ;;
     ecriture)
       # Compte d’écriture d’un équipement SSH, utilisé seulement pour appliquer une proposition validée (clé à part).
       # API (N538) : en-tête d’autorisation d’écriture, au clavier ou par HIBOU_NUIT_SECRET_FICHIER ; vide : retiré.
@@ -17775,7 +17788,7 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
       (( n )) || erreur "Équipement inconnu : $nom." "hibou nuit liste"
       HIBOU_NUIT_EQUIPEMENTS=$(IFS=';'; echo "${l[*]}")
       (( n == 2 )) || fait "Compte d’écriture de $nom : ${cpt:-aucun}. Clé publique à déposer sur l’équipement : /srv/hibou/nuit/cle_ssh_ecriture.pub sur forge." ;;
-    desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
+    desactiver) HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; HIBOU_NUIT_BALAYAGE=""; nuit_relance_hote ""
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       fait "Hibou · Infra désactivé (jeton Proxmox supprimé)." ;;
@@ -17785,13 +17798,13 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
       # servent plus à personne. Réactiver : hibou nuit activer, puis poser les nouvelles clés publiques.
       ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit arreter; sudo rm -f /srv/hibou/nuit/cle_ssh /srv/hibou/nuit/cle_ssh.pub /srv/hibou/nuit/cle_ssh_ecriture /srv/hibou/nuit/cle_ssh_ecriture.pub /srv/hibou/nuit/config.json' >/dev/null \
         || note "Forge injoignable : arrête Hibou · Infra et supprime ses clés SSH et /srv/hibou/nuit/config.json sur forge dès que possible."
-      HIBOU_NUIT_SECRETS=(); HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
+      HIBOU_NUIT_SECRETS=(); HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; HIBOU_NUIT_BALAYAGE=""; nuit_relance_hote ""
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       pveum acl delete / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null 2>&1 || true
       fait "Accès de Hibou · Infra révoqués : arrêt d’urgence, jetons Proxmox supprimés, clés SSH, communautés SNMP et accès d’API effacés de Hibou."
       echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture), et révoque ses jetons d’API. Après une réactivation, ajoute de nouveau les équipements SNMP et API." ;;
-    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | docs <dépôts>|aucun | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver | revoquer]" ;;
+    *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | docs <dépôts>|aucun | balayage <plages>|aucun | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver | revoquer]" ;;
   esac
   ecrire_config "$b"
   chiffrer_secrets "$b" "$PHRASE"

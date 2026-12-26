@@ -3,7 +3,7 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## Fiabilité et exploitation — à paraître (numéro donné à la publication)
+## 0.27.0 — à paraître
 
 **Exploitation et dépannage**
 

@@ -9,7 +9,7 @@ Prochaine version après la 0.26.0, sans numéro pour l’instant. Réunit, chac
 N652), reste de la 0.34.0 (PR 104, N530 à N540), modèles candidats (PR 103, N370 à N373), l’assemblage (N750 à N752), la 0.26.0 publiée, le manuel
 réécrit (N741), puis N197 et N753. Numéros libres à partir de N754. **Presque rien n’est encore essayé sur un vrai Proxmox ni sur une carte.**
 
-Ébauche des notes de version : `docs/notes-de-version/fiabilite-exploitation.md`.
+Ébauche des notes de version : `docs/notes-de-version/v0.27.0.md`.
 
 ### À la publication
 

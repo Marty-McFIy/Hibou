@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Démarrer, utiliser, administrer, dépanner"
-version: "0.26.0"
+version: "0.27.0"
 date: "25/12/2026"
 ---
 
@@ -188,8 +188,8 @@ l’installation », au chapitre 4.
 2. Vérifie et ouvre l’archive.
 
     ```bash
-    sha256sum -c hibou-0.26.0.tar.gz.sha256
-    tar xzf hibou-0.26.0.tar.gz && cd hibou-0.26.0
+    sha256sum -c hibou-0.27.0.tar.gz.sha256
+    tar xzf hibou-0.27.0.tar.gz && cd hibou-0.27.0
     ./hibou autotest
     ```
 

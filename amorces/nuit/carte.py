@@ -1,20 +1,22 @@
-# Hibou · Infra (0.35.0, N850 à N853) : carte du réseau, en lecture seule.
+# Hibou · Infra (0.35.0, N850 à N855) : carte du réseau, en lecture seule.
 # Trois lectures, faites après celles des équipements, le balayage en premier :
 #  - voisins : LLDP et CDP, tables ARP et d'adresses MAC des équipements déclarés (SNMP ou SSH) → qui est branché sur quel port ;
 #  - Proxmox : nœuds, et adresses MAC des VM pour leur donner un nom ;
 #  - balayage des seules plages autorisées par « hibou nuit balayage » : un ping, quelques ports TCP ouverts puis refermés sans
 #    rien envoyer, le nom dans le DNS. Aucun mot de passe ni communauté n'est essayé sur un appareil non déclaré.
 # Une adresse vue dans une table mais hors des plages autorisées est comptée, jamais listée.
-# Résultat : RESEAU.md dans hibou-nuit chaque nuit, et la page docs/infrastructure/reseau.md de hibou-docs en pull request.
+# De la carte viennent aussi ce qu'une coupure toucherait, le plan d'adresses et l'annonce des nouveaux appareils.
+# Résultat : RESEAU.md et ADRESSES.md dans hibou-nuit chaque nuit, reseau.json pour le chat (filtre « Parc matériel »), et la page docs/infrastructure/reseau.md de hibou-docs en pull request.
 # Ce qu'un appareil dit de lui-même (nom, port, modèle) est une donnée non fiable : propre() la réduit avant tout usage.
 import base64, concurrent.futures, datetime, errno, hashlib, ipaddress, json, os, re, select, socket, subprocess, time, urllib.error
 
 ETAT = os.environ.get("HIBOU_RESEAU", "/srv/hibou/nuit/reseau.json")
+CHAT = os.environ.get("HIBOU_RESEAU_CHAT", "/srv/hibou/parc/reseau.json")
 OUI = "/usr/lib/udev/hwdb.d/20-OUI.hwdb"          # constructeurs par adresse MAC : base de l'IEEE livrée avec Ubuntu (udev)
 DOCS, PAGE, BRANCHE = "hibou/hibou-docs", "docs/infrastructure/reseau.md", "hibou-infra/reseau"
 ADRESSES, FILS, GARDE, SCHEMA = 4096, 32, 30, 120  # adresses balayées, à la fois, jours gardés sans être vu, cases du schéma
 VIVANT = (22, 80, 443, 445)                        # essayés quand le ping reste sans réponse
-INDICES = {22: "SSH", 80: "web", 443: "web", 445: "partage Windows", 554: "caméra", 631: "impression", 3389: "bureau Windows", 8006: "Proxmox"}
+INDICES = {22: "SSH", 23: "Telnet", 80: "web", 443: "web", 445: "partage Windows", 554: "caméra", 631: "impression", 3389: "bureau Windows", 8006: "Proxmox"}
 # Pas de port 9100 : certaines imprimantes impriment une page à chaque connexion.
 SSH = {"show": (("show lldp neighbors detail", "show lldp neighbor-info detail"), ("show cdp neighbors detail",),
                 ("show ip arp", "show arp"), ("show mac address-table", "show mac-address-table", "show ethernet-switching table")),
@@ -170,6 +172,16 @@ def plages_valides(texte):
     return [str(r) for r in out], None
 
 
+def ports_texte(t):
+    """« show interfaces status » → {port: branché, vide, coupé}, ports physiques seulement."""
+    out = {}
+    for l in t.splitlines():
+        m = re.match(r"^\s*(\S+)\s.*?\b(connected|notconnect|notconnec|disabled|err-disabled|sfpAbsent|xcvrAbsen|inactive)\b", l)
+        if m and re.fullmatch(r"(?!Po|Vl|Lo|Tu|mgmt)[A-Za-z-]+\d+(/\d+)*", m[1], re.I):
+            out[court(m[1])] = {"connected": "branché", "disabled": "coupé", "err-disabled": "coupé"}.get(m[2], "vide")
+    return out
+
+
 # ─── Lire les équipements déclarés ───────────────────────────────────────────────────────────────────────────────────
 def oid_valeurs(sortie):
     """snmpbulkwalk -On -Ox → {oid: bytes, int ou texte}."""
@@ -194,6 +206,9 @@ def lire_snmp(e, colonne):
     ports = {**colonne("1.3.6.1.2.1.2.2.1.2"), **{i: n for i, n in colonne("1.3.6.1.2.1.31.1.1.1.1").items() if n}}     # ifDescr, puis ifName
     r = {"noms": {ns(x) for x in colonne("1.3.6.1.2.1.1.5").values()}, "ips": set(filter(None, map(ip, colonne("1.3.6.1.2.1.4.20.1.1").values()))),
          "macs": {mac(x) for x in colonne("1.3.6.1.2.1.2.2.1.6").values() if isinstance(x, bytes)}, "complet": True, "voisins": [], "arp": {}, "table": []}
+    admin, lien = colonne("1.3.6.1.2.1.2.2.1.7"), colonne("1.3.6.1.2.1.2.2.1.8")        # ports Ethernet : réglage, puis câble
+    r["ports"] = {court(ns(ports.get(i, i))): "coupé" if admin.get(i) == 2 else "branché" if lien.get(i) == 1 else "vide"
+                  for i, sorte in colonne("1.3.6.1.2.1.2.2.1.3").items() if sorte == 6}
     lldp, local = colonne("1.0.8802.1.1.2.1.4.1.1"), colonne("1.0.8802.1.1.2.1.3")
     r["macs"] |= {mac(x) for k, x in local.items() if k == "2.0" and isinstance(x, bytes) and len(x) == 6}
     r["macs"].discard("")
@@ -257,7 +272,7 @@ def lire_ssh(texte, commande):
     """texte : lecture déjà faite cette nuit ; commande(c) → sortie ou vide. → relevé d'un équipement."""
     sorte = "linux" if "## uname" in texte or "## ip " in texte else "display" if "## display" in texte else "show"
     noms = set(re.findall(r"^\s*(?:hostname|sysname|set system host-name)\s+\"?([\w.-]+)", texte, re.M))
-    r = {"noms": noms, "ips": propres_ips(texte), "macs": set(), "complet": False, "voisins": [], "arp": {}, "table": []}
+    r = {"noms": noms, "ips": propres_ips(texte), "macs": set(), "complet": False, "voisins": [], "arp": {}, "table": [], "ports": ports_texte(texte)}
     for lot in SSH[sorte]:
         for c in lot:
             t = commande(c)
@@ -302,15 +317,21 @@ def lire_equipement(e, texte, nuit):
 
 
 def lire_proxmox(c, nuit):
-    """→ (nœuds [(nom, ip)], {mac: « VM nom sur nœud »})."""
+    """→ (nœuds [(nom, ip)], {mac: (VM, nœud)}, {mesure: % utilisé})."""
     p = c.get("proxmox") or {}
     if not p.get("url") or not p.get("jeton"):
-        return [], {}
+        return [], {}, {}
     g = lambda x: nuit.http(p["url"].rstrip("/") + "/api2/json" + x, entetes={"Authorization": f"PVEAPIToken={p['jeton']}"}, verifier=False)["data"]
     nuit.journal("nuit lecture proxmox", "nœuds et adresses MAC des VM")
     noeuds = [(x["name"], ip(x.get("ip", ""))) for x in g("/cluster/status") if x.get("type") == "node"]
-    vm = {}
-    for r in g("/cluster/resources?type=vm"):
+    vm, mesures = {}, {}
+    for r in g("/cluster/resources"):
+        if r.get("type") == "storage" and r.get("maxdisk"):          # un stockage partagé n'est compté qu'une fois
+            mesures[f"Stockage {propre(r['storage'])}" + ("" if r.get("shared") else f" de {propre(r.get('node'))}")] = 100 * r.get("disk", 0) / r["maxdisk"]
+        if r.get("type") == "node" and r.get("maxmem"):
+            mesures[f"Mémoire de {propre(r['node'])}"] = 100 * r.get("mem", 0) / r["maxmem"]
+        if r.get("type") not in ("qemu", "lxc"):
+            continue
         try:
             conf = g(f"/nodes/{r['node']}/{r['type']}/{r['vmid']}/config")
         except (urllib.error.URLError, KeyError, ValueError):      # nœud éteint : ses VM restent sans nom
@@ -319,7 +340,7 @@ def lire_proxmox(c, nuit):
             m = MAC.search(str(v)) if re.fullmatch(r"net\d+", k) else None
             if m and mac(m[0]):
                 vm[mac(m[0])] = (propre(r.get("name") or r["vmid"]), propre(r["node"]))
-    return noeuds, vm
+    return noeuds, vm, mesures
 
 
 # ─── Balayer les plages autorisées ───────────────────────────────────────────────────────────────────────────────────
@@ -416,6 +437,16 @@ class Carte:
         return x
 
 
+def conflits(tables, plages):
+    """Une adresse IP portée par deux adresses MAC la même nuit → {ip: [mac]}. Les adresses partagées exprès (VRRP, HSRP) sont laissées."""
+    vus = {}
+    for t in tables:
+        for a, m in t.items():
+            if m and not re.match(r"00:00:5e:00:0[12]|00:00:0c:07:ac|00:00:0c:9f:f", m) and any(ipaddress.IPv4Address(a) in ipaddress.IPv4Network(p) for p in plages):
+                vus.setdefault(a, set()).add(m)
+    return {a: sorted(m) for a, m in vus.items() if len(m) > 1}
+
+
 def liens_uniques(vus):
     """Un même câble est vu des deux côtés : [(a, port a, b, port b annoncé)] → [{a, pa, b, pb}]."""
     out = []
@@ -503,7 +534,9 @@ def assembler(releves, equipements, noeuds, vm, balayage, plages, constructeur=l
     appareils = [{"cle": x["cle"], "nom": x["nom"], "nature": x["nature"], "modele": x["modele"], "constructeur": x["constructeur"], "schema": x["schema"],
                   "declare": x["declare"], "ips": sorted(x["ips"], key=lambda a: int(ipaddress.IPv4Address(a))), "macs": sorted(x["macs"]), "ports": x["ports"],
                   "ou": x["ou"] and [x["ou"][0] and cle(x["ou"][0]), x["ou"][1], x["ou"][2]]} for x in c.liste]
-    return {"appareils": appareils, "liens": [{"a": cle(l["a"]), "pa": l["pa"], "b": cle(l["b"]), "pb": l["pb"], "deduit": l["deduit"]} for l in liens], "hors": len(hors)}
+    return {"appareils": appareils, "liens": [{"a": cle(l["a"]), "pa": l["pa"], "b": cle(l["b"]), "pb": l["pb"], "deduit": l["deduit"]} for l in liens], "hors": len(hors),
+            "conflits": {a: m for a, m in conflits([r["arp"] for r in releves.values()] + [{a: s["mac"] for a, s in balayage.items()}], plages).items()
+                         if not any(x["complet"] and set(m) <= x["macs"] for x in c.liste)}}
 
 
 def titre(x):
@@ -520,14 +553,30 @@ def endroit(x, noms):
 
 
 def suivre(ancien, neuf, jour, plages, lus, declares):
-    """Compare à la nuit précédente et garde ce qui n'a pas répondu cette nuit. → (carte, changements, anomalies).
+    """Compare à la nuit précédente et garde ce qui n'a pas répondu cette nuit. → (carte, changements, anomalies, nouveaux appareils).
     lus : équipements dont les voisins ont été lus cette nuit ; sans lecture, leurs liens sont gardés."""
     premier = not ancien.get("appareils")
     index = {("mac", m): x for x in ancien.get("appareils", []) for m in x["macs"]} | {("ip", a): x for x in ancien.get("appareils", []) if not x["macs"] for a in x["ips"]} \
         | {("cle", x["cle"]): x for x in ancien.get("appareils", [])}
+    # Sans adresse MAC cette nuit (table ARP vidée, autre réseau) : l'appareil déjà connu à cette adresse IP garde la sienne, il n'est pas nouveau.
+    par_ip, prises, refaites = {a: x for x in ancien.get("appareils", []) if x["macs"] for a in x["ips"]}, {m for x in neuf["appareils"] for m in x["macs"]}, {}
+    for x in neuf["appareils"]:
+        v = next((par_ip[a] for a in x["ips"] if a in par_ip), None) if not x["macs"] else None
+        if v and not prises & set(v["macs"]):
+            x["macs"], x["constructeur"] = v["macs"], x["constructeur"] or v["constructeur"]
+            prises |= set(v["macs"])
+            if x["cle"].startswith("ip:") and v["cle"].startswith("mac:"):
+                refaites[x["cle"]], x["cle"] = v["cle"], v["cle"]
+    for l in neuf["liens"]:
+        l["a"], l["b"] = refaites.get(l["a"], l["a"]), refaites.get(l["b"], l["b"])
+    for x in neuf["appareils"]:
+        if x["ou"]:
+            x["ou"][0] = refaites.get(x["ou"][0], x["ou"][0])
     noms = {x["cle"]: titre(x) for x in ancien.get("appareils", []) + neuf["appareils"]}
-    changements, anomalies, repris, remplace = [], [], set(), {}
-    detail = lambda x: f"{titre(x)} (" + ", ".join(filter(None, [*x["ips"][:1], x["constructeur"], x["nature"]])) + ")" + (f" : {endroit(x, noms)}" if endroit(x, noms) else "")
+    changements, anomalies, nouveaux, repris, remplace = [], [], [], set(), {}
+    def detail(x):
+        plus = ", ".join(v for v in [*x["ips"][:1], x["constructeur"], x["nature"]] if v and v != titre(x))
+        return titre(x) + (f" ({plus})" if plus else "") + (f" : {endroit(x, noms)}" if endroit(x, noms) else "")
     for x in neuf["appareils"]:
         v = next((index[k] for k in [("cle", x["cle"])] + [("mac", m) for m in x["macs"]] + [("ip", a) for a in x["ips"]] if k in index), None)
         x["depuis"], x["vu"] = v["depuis"] if v else jour, jour
@@ -539,7 +588,7 @@ def suivre(ancien, neuf, jour, plages, lus, declares):
             for k in ("nature", "modele", "ou"):
                 x[k] = x[k] or v[k]
         elif not premier:
-            changements.append(f"Nouveau : {detail(x)}")
+            nouveaux.append(detail(x))
     limite = (datetime.date.fromisoformat(jour) - datetime.timedelta(days=GARDE)).isoformat()
     hier = (datetime.date.fromisoformat(jour) - datetime.timedelta(days=2)).isoformat()
     reseaux = [ipaddress.IPv4Network(p) for p in plages]
@@ -575,7 +624,102 @@ def suivre(ancien, neuf, jour, plages, lus, declares):
     if not premier:
         changements += [f"Nouveau lien : {nommer(l)}" for l in neuf["liens"] if l["vu"] == jour and clef(l) not in avant and not l["deduit"]]
     neuf["appareils"].sort(key=lambda x: (not x["declare"], not x["schema"], [int(ipaddress.IPv4Address(a)) for a in x["ips"][:1]] or [2 ** 32], titre(x).lower()))
-    return {"date": jour, "plages": plages, **neuf}, changements, anomalies
+    anomalies += [f"Adresse {a} utilisée par deux appareils : {', '.join(m)}" for a, m in neuf["conflits"].items() if a not in ancien.get("conflits", {})]
+    suivi = {p: ancien.get("suivi", {}).get(p, jour) for p in plages}      # une adresse n'est dite libre que depuis ce jour-là
+    return {"date": jour, "plages": plages, "suivi": suivi, **neuf}, changements, anomalies, nouveaux
+
+
+# ─── Et si ça tombe ? Plan d'adresses (fonctions pures) ──────────────────────────────────────────────────────────────
+def isoles(carte, noeud=None, port=None):
+    """Ce qui n'atteindrait plus le reste du réseau sans cet équipement, ou sans ce port de cet équipement. → [appareils]
+    « Le reste » est le morceau qui garde un routeur, sinon le plus gros. Un second câble ou un autre chemin suffit à ne rien isoler."""
+    ports = {(l[k], l[p].lower()): l for l in carte["liens"] for k, p in (("a", "pa"), ("b", "pb"))}
+    coupe = ports.get((noeud, port.lower())) if port else None
+    voisins = {x["cle"]: set() for x in carte["appareils"] if x["schema"]}
+    for l in carte["liens"]:
+        if l is not coupe:
+            voisins[l["a"]].add(l["b"])
+            voisins[l["b"]].add(l["a"])
+
+    def morceau(depart, sans=None):
+        vu, pile = set(), [depart]
+        while pile:
+            k = pile.pop()
+            if k not in vu and k != sans:
+                vu.add(k)
+                pile += voisins[k]
+        return vu
+    par = {x["cle"]: x for x in carte["appareils"]}
+    branches = {}
+    for x in carte["appareils"]:
+        if x["ou"]:                                                   # une VM est « branchée » sur son nœud Proxmox
+            branches.setdefault(x["ou"][0] or f"nom:{x['ou'][1]}", []).append(x)
+    departs = ([coupe["a"], coupe["b"]] if coupe else []) if port else sorted(voisins[noeud])
+    morceaux = []
+    for d in departs:
+        if not any(d in m for m in morceaux):
+            morceaux.append(morceau(d, None if port else noeud))
+    poids = lambda m: (any(par[k]["nature"] == "routeur" for k in m), sum(1 + len(branches.get(k, [])) for k in m))
+    perdus = set().union(*sorted(morceaux, key=poids)[:-1]) if morceaux else set()
+    touches = [x for k in perdus for x in [par[k], *branches.get(k, [])]]
+    touches += [x for x in branches.get(noeud, []) if not port or (x["ou"][0] and x["ou"][1].lower() == port.lower())]
+    vus = {x["cle"]: x for x in touches if x["cle"] != noeud}
+    return sorted(vus.values(), key=lambda x: (not x["schema"], titre(x).lower()))
+
+
+def adresses(carte):
+    """→ {plage: {total, prises: [(ip, appareil)], libres: [(début, fin)]}}. Sans réponse depuis GARDE jours : libre."""
+    par_ip, out = {a: x for x in carte["appareils"] for a in x["ips"]}, {}
+    for p in carte["plages"]:
+        hotes = [str(a) for a in ipaddress.IPv4Network(p).hosts()]
+        libres = []
+        for a in hotes:
+            if a in par_ip:
+                continue
+            n = int(ipaddress.IPv4Address(a))
+            if libres and libres[-1][1] == n - 1:
+                libres[-1][1] = n
+            else:
+                libres.append([n, n])
+        out[p] = {"total": len(hotes), "prises": [(a, par_ip[a]) for a in hotes if a in par_ip],
+                  "libres": [tuple(str(ipaddress.IPv4Address(n)) for n in x) for x in libres]}
+    return out
+
+
+def etendue(x):
+    return x[0] if x[0] == x[1] else f"{x[0]} à {x[1]}"
+
+
+def page_adresses(carte):
+    """ADRESSES.md."""
+    t = "# Plan d’adresses IP\n\nTenu à jour par Hibou · Infra sur les plages que tu lui as autorisées.\n\n"
+    for p, r in adresses(carte).items():
+        t += (f"## {p}\n\n{len(r['prises'])} adresse(s) utilisée(s) sur {r['total']}. Suivie depuis le {carte['suivi'][p]}.\n\n"
+              f"Libres : {', '.join(map(etendue, r['libres'])) or 'aucune'}.\n\n")
+        ici = [a for a in carte["conflits"] if any(a == b for b, _ in r["prises"])]
+        if ici:
+            t += "En conflit, une adresse pour deux appareils : " + " ; ".join(f"{a} ({', '.join(carte['conflits'][a])})" for a in ici) + ".\n\n"
+        t += "| Adresse | Appareil | Nature | Vu le |\n| --- | --- | --- | --- |\n" + "".join(
+            f"| {a} | {x['nom'] or x['constructeur'] or '—'} | {x['nature'] or '—'} | {x['vu']} |\n" for a, x in r["prises"]) + "\n"
+    return t + (f"« Libre » : personne n’y a répondu depuis {GARDE} jours, ou depuis le début du suivi s’il est plus récent. Un appareil éteint n’y répond pas : "
+                "vérifie aussi la plage de ton serveur DHCP.\n")
+
+
+def pour_le_chat(carte, equipes, lien):
+    """Ce que lit le filtre du chat : endroits, coupures et adresses libres déjà calculés, réponses exactes sans modèle."""
+    noms = {x["cle"]: titre(x) for x in carte["appareils"]}
+    bref = lambda xs: [titre(x) for x in xs]
+    coupures = {}
+    for x in carte["appareils"]:
+        if x["schema"]:
+            ports = {l[p] for l in carte["liens"] for k, p in (("a", "pa"), ("b", "pb")) if l[k] == x["cle"] and l[p]} | {y["ou"][1] for y in carte["appareils"] if y["ou"] and y["ou"][0] == x["cle"]}
+            coupures[titre(x)] = {"tout": bref(isoles(carte, x["cle"])), "ports": {p: bref(isoles(carte, x["cle"], p)) for p in sorted(ports)}}
+    return {"date": carte["date"], "equipes": equipes, "lien": lien, "plages": carte["plages"], "coupures": coupures,
+            "appareils": [{"nom": titre(x), "nature": x["nature"], "ips": x["ips"], "macs": x["macs"], "modele": x["modele"] or x["constructeur"],
+                           "endroit": endroit(x, noms), "vu": x["vu"], "cables": [f"port {l[p]} vers {noms[l[o]]}" + (f", port {l[q]}" if l[q] else "") for l in carte["liens"]
+                                                                                 for k, p, o, q in (("a", "pa", "b", "pb"), ("b", "pb", "a", "pa")) if l[k] == x["cle"]]} for x in carte["appareils"]],
+            "adresses": {p: {"total": r["total"], "utilisees": len(r["prises"]), "libres": [etendue(x) for x in r["libres"]], "depuis": carte["suivi"][p]} for p, r in adresses(carte).items()},
+            "conflits": carte["conflits"]}
 
 
 # ─── Dessiner ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -681,7 +825,8 @@ def proposer_page(c, forge, carte, equipes, lien):
             forge(c, "PUT" if sha else "POST", f"/repos/{DOCS}/contents/{PAGE}", corps={**corps, "branch": BRANCHE, **({"sha": sha} if sha else {})})
         return ouverte.get("html_url", "")
     try:                                                              # reste d'une pull request fermée ou fusionnée
-        forge(c, "DELETE", f"/repos/{DOCS}/branches/{BRANCHE.replace('/', '%2F')}")
+        forge(c, "GET", f"/repos/{DOCS}/branches/{BRANCHE}")          # Forgejo 17 répond 500, et non 404, à l'effacement d'une branche absente
+        forge(c, "DELETE", f"/repos/{DOCS}/branches/{BRANCHE}")
     except urllib.error.HTTPError as x:
         if x.code != 404:
             raise
@@ -704,19 +849,39 @@ def constructeurs(chemin=OUI):
     return lambda m: next((base[x] for x in (m.replace(":", "").upper()[:n] for n in (9, 7, 6)) if x in base), "")
 
 
-def passe(c, textes, nuit, continuer, equipes, lien, essai=False):
-    """textes : {équipement: lecture de la nuit}. → (lignes du rapport, anomalies, échecs)."""
-    jour, releves, echecs = datetime.date.today().isoformat(), {}, []
+def ecrire_json(chemin, doc):
+    os.makedirs(os.path.dirname(chemin), exist_ok=True)
+    with open(chemin + ".tmp", "w") as f:
+        json.dump(doc, f, ensure_ascii=False)
+    os.replace(chemin + ".tmp", chemin)
+
+
+def etat():
     try:
         with open(ETAT) as f:
-            ancien = json.load(f)
+            return json.load(f)
     except (OSError, ValueError):
-        ancien = {}
+        return {}
+
+
+def inconnus(ancien, vus):
+    """Adresses qui répondent et que la carte ne connaît pas, par adresse MAC, sinon par IP. Fonction pure."""
+    macs = {m for x in ancien.get("appareils", []) for m in x["macs"]}
+    ips = {a for x in ancien.get("appareils", []) for a in x["ips"]}
+    return sorted(a for a, s in vus.items() if (s["mac"] not in macs if s["mac"] else a not in ips))
+
+
+def passe(c, textes, nuit, continuer, equipes, lien, essai=False, vus=None):
+    """textes : {équipement: lecture de la nuit} ; vus : balayage déjà fait. → (lignes du rapport, anomalies, échecs, nouveaux appareils).
+    Pose dans c ce que le suivi réutilise : releves, carte, mesures."""
+    jour, releves, echecs, ancien = datetime.date.today().isoformat(), {}, [], etat()
     # Le balayage d'abord : les appareils muets répondent, et les switchs apprennent sur quel port ils sont.
-    plages, vus, fini = c.get("balayage") or [], {}, True
-    if plages and continuer():
-        nuit.journal("nuit balayage", ", ".join(plages))
-        vus, fini = balayer(plages, continuer)
+    plages, fini = c.get("balayage") or [], True
+    if vus is None:
+        vus = {}
+        if plages and continuer():
+            nuit.journal("nuit balayage", ", ".join(plages))
+            vus, fini = balayer(plages, continuer)
     if not fini:
         echecs.append("balayage du réseau interrompu avant la fin (arrêt d'urgence ou fin de la plage horaire)")
     equipements = []
@@ -736,32 +901,37 @@ def passe(c, textes, nuit, continuer, equipes, lien, essai=False):
                 releves[e["nom"]] = r
         except Exception as x:   # noqa: BLE001 — un équipement muet n'empêche pas la carte des autres
             echecs.append(f"{e['nom']} : voisins non lus ({str(x)[:120]})")
+    noeuds, vm, mesures = [], {}, {}
     try:
-        noeuds, vm = lire_proxmox(c, nuit) if continuer() else ([], {})
+        if continuer():
+            noeuds, vm, mesures = lire_proxmox(c, nuit)
     except Exception as x:   # noqa: BLE001
-        noeuds, vm = [], {}
         echecs.append(f"carte du réseau : Proxmox non lu ({x.__class__.__name__})")
+    c.update(releves=releves, mesures=mesures)
     if not equipements and not plages:
-        return [], [], echecs
+        return [], [], echecs, []
     neuf = assembler(releves, equipements, noeuds, vm, vus, plages, constructeurs())
-    carte, changements, anomalies = suivre(ancien, neuf, jour, plages, set(releves), {e["nom"] for e in equipements})
+    carte, changements, anomalies, nouveaux = suivre(ancien, neuf, jour, plages, set(releves), {e["nom"] for e in equipements})
+    c["carte"] = carte
     n = sum(x["schema"] for x in carte["appareils"])
     lignes = [f"- {n} équipement(s), {len(carte['liens'])} câble(s), {len(carte['appareils']) - n} autre(s) appareil(s) : {'[RESEAU.md](' + lien + ')' if lien else '`RESEAU.md`'}."]
+    lignes += [f"- **Nouvel appareil** : {x}" for x in nouveaux[:15]] + ([f"- et {len(nouveaux) - 15} nouveaux appareils de plus"] if len(nouveaux) > 15 else [])
     lignes += [f"- {x}" for x in changements[:15]] + ([f"- et {len(changements) - 15} changement(s) de plus"] if len(changements) > 15 else [])
     if essai:
         print(page(carte))
-        return lignes, anomalies, echecs
+        return lignes, anomalies, echecs, nouveaux
     nuit.ecrire_fichier(c, "RESEAU.md", page(carte), "Carte du réseau relevée cette nuit")
-    with open(ETAT + ".tmp", "w") as f:
-        json.dump(carte, f, ensure_ascii=False)
-    os.replace(ETAT + ".tmp", ETAT)
+    if plages:
+        nuit.ecrire_fichier(c, "ADRESSES.md", page_adresses(carte), "Plan d’adresses relevé cette nuit")
+    ecrire_json(ETAT, carte)
+    ecrire_json(CHAT, pour_le_chat(carte, equipes, lien))
     try:
         pr = proposer_page(c, nuit.forge, carte, equipes, lien)
         if pr:
             lignes.append(f"- Page de la documentation à relire : {pr}")
     except Exception as x:   # noqa: BLE001 — RESEAU.md est déjà à jour
         echecs.append(f"carte du réseau non proposée à la documentation ({x.__class__.__name__})")
-    return lignes, anomalies, echecs
+    return lignes, anomalies, echecs, nouveaux
 
 
 if os.environ.get("HIBOU_AUTOTEST"):
@@ -797,7 +967,7 @@ if os.environ.get("HIBOU_AUTOTEST"):
                   "voisins": [{"port": "Gi1/0/1", "nom": "sw1", "mac": "", "ip": "", "distant": "uplink", "nature": "commutateur", "modele": ""}]}}
     _e = [{"nom": "sw1", "ip": "192.0.2.2"}, {"nom": "sw2", "ip": "192.0.2.3"}]
     _n = assembler(_r, _e, [("pve1", "192.0.2.10")], {"00:00:5e:33:44:77": ("web", "pve1")}, {"10.0.0.7": {"mac": "00:00:5e:33:44:77", "nom": "", "ports": [80]}}, ["10.0.0.0/24"])
-    _c, _x, _a = suivre({}, _n, "2026-12-01", ["10.0.0.0/24"], {"sw1", "sw2"}, {"sw1", "sw2"})
+    _c, _x, _a, _ = suivre({}, _n, "2026-12-01", ["10.0.0.0/24"], {"sw1", "sw2"}, {"sw1", "sw2"})
     _noms = {x["cle"]: titre(x) for x in _c["appareils"]}
     assert [(l["a"], l["pa"], l["b"], l["pb"]) for l in _c["liens"]] == [("nom:sw1", "Gi1/0/48", "nom:sw2", "Gi1/0/1")] and not _x and not _a and _c["hors"] == 1, _c["liens"]
     assert {titre(x): endroit(x, _noms) for x in _c["appareils"] if not x["schema"]} == {"tel-12": "sw1, port Gi1/0/5", "10.0.0.5": "sw2, port Gi1/0/9", "web": "VM sur pve1"}
@@ -806,9 +976,31 @@ if os.environ.get("HIBOU_AUTOTEST"):
     _copie = lambda v: json.loads(json.dumps(v))
     _r2 = {"sw2": {**_r["sw2"], "voisins": [], "table": [("00:00:5e:33:44:55", "Gi1/0/12")]}}
     _n2 = assembler({"sw1": {**_r["sw1"], "table": []}, "sw2": _r2["sw2"]}, _e, [], {}, {}, ["10.0.0.0/24"])
-    assert suivre(_copie(_c), _n2, "2026-12-02", ["10.0.0.0/24"], {"sw1", "sw2"}, {"sw1", "sw2"})[1:] == (["Déplacé : 10.0.0.5, de sw2, port Gi1/0/9 à sw2, port Gi1/0/12"], [])
-    _c3, _x3, _a3 = suivre(_copie(_c), assembler({}, _e, [], {}, {}, ["10.0.0.0/24"]), "2026-12-02", ["10.0.0.0/24"], set(), {"sw1", "sw2"})
+    assert suivre(_copie(_c), _n2, "2026-12-02", ["10.0.0.0/24"], {"sw1", "sw2"}, {"sw1", "sw2"})[1:] == (["Déplacé : 10.0.0.5, de sw2, port Gi1/0/9 à sw2, port Gi1/0/12"], [], [])
+    _c3, _x3, _a3, _ = suivre(_copie(_c), assembler({}, _e, [], {}, {}, ["10.0.0.0/24"]), "2026-12-02", ["10.0.0.0/24"], set(), {"sw1", "sw2"})
     assert len(_c3["liens"]) == 1 and not _a3 and empreintes(_c3) == empreintes(_c), (_x3, _a3)
-    _c4, _, _a4 = suivre(_copie(_c), assembler({n: {**r, "voisins": []} for n, r in _r.items()}, _e, [], {}, {}, []), "2026-12-02", [], {"sw1", "sw2"}, {"sw1", "sw2"})
+    _c4, _, _a4, _ = suivre(_copie(_c), assembler({n: {**r, "voisins": []} for n, r in _r.items()}, _e, [], {}, {}, []), "2026-12-02", [], {"sw1", "sw2"}, {"sw1", "sw2"})
     assert _a4 == ["Lien réseau disparu : sw1 Gi1/0/48 vers sw2 Gi1/0/1"] and "10.0.0.5" not in [titre(x) for x in _c4["appareils"]], _a4
     assert not [x for x in suivre(_copie(_c), assembler({}, _e, [], {}, {}, ["10.0.0.0/24"]), "2027-02-01", ["10.0.0.0/24"], set(), {"sw1", "sw2"})[0]["appareils"] if not x["declare"]]
+    # Nouvel appareil ; conflit d'adresse ; coupures ; adresses libres.
+    _n5 = assembler(_r, _e, [], {}, {"10.0.0.8": {"mac": "00:00:5e:33:44:88", "nom": "", "ports": [23]}, "10.0.0.5": {"mac": "00:00:5e:33:44:89", "nom": "", "ports": []}}, ["10.0.0.0/24"])
+    _c5, _, _a5, _n5 = suivre(_copie(_c), _n5, "2026-12-02", ["10.0.0.0/24"], {"sw1", "sw2"}, {"sw1", "sw2"})
+    assert _n5 == ["10.0.0.5", "10.0.0.8"] and _a5 == ["Adresse 10.0.0.5 utilisée par deux appareils : 00:00:5e:33:44:55, 00:00:5e:33:44:89"], (_n5, _a5)
+    # Table ARP vidée, puis revenue : ni nouvel appareil, ni doublon (constaté sur le banc virtuel, N853).
+    _muet = assembler({}, _e, [], {}, {"10.0.0.5": {"mac": "", "nom": "", "ports": []}, "10.0.0.6": {"mac": "", "nom": "", "ports": []}}, ["10.0.0.0/24"])
+    _c6, _, _, _n6 = suivre(_copie(_c), _muet, "2026-12-02", ["10.0.0.0/24"], set(), {"sw1", "sw2"})
+    assert _n6 == ["10.0.0.6"] and [(x["cle"], endroit(x, _noms)) for x in _c6["appareils"] if "10.0.0.5" in x["ips"]] == [("mac:00:00:5e:33:44:55", "sw2, port Gi1/0/9")]
+    _revenu = assembler({}, _e, [], {}, {"10.0.0.6": {"mac": "00:00:5e:33:44:66", "nom": "", "ports": []}}, ["10.0.0.0/24"])
+    _c7, _, _, _n7 = suivre(_copie(_c6), _revenu, "2026-12-03", ["10.0.0.0/24"], set(), {"sw1", "sw2"})
+    assert not _n7 and [x["cle"] for x in _c7["appareils"] if "10.0.0.6" in x["ips"]] == ["mac:00:00:5e:33:44:66"]
+    assert inconnus(_c, {"10.0.0.5": {"mac": "00:00:5e:33:44:55"}, "10.0.0.9": {"mac": ""}, "10.0.0.7": {"mac": "00:00:5e:33:44:01"}}) == ["10.0.0.7", "10.0.0.9"]
+    _l = adresses(_c)["10.0.0.0/24"]
+    assert (_l["total"], len(_l["prises"]), [etendue(x) for x in _l["libres"]]) == (254, 2, ["10.0.0.1 à 10.0.0.4", "10.0.0.6", "10.0.0.8 à 10.0.0.254"]), _l
+    _app = lambda n, ou=None, nature="commutateur", schema=True: {"cle": "nom:" + n, "nom": n, "nature": nature, "schema": schema, "declare": schema, "ips": [], "macs": [], "ou": ou}
+    _lien = lambda a, pa, b, pb: {"a": "nom:" + a, "pa": pa, "b": "nom:" + b, "pb": pb, "deduit": False}
+    _k = {"appareils": [_app("r", nature="routeur"), _app("c"), _app("e1"), _app("e2"), _app("p", nature="hyperviseur Proxmox"), _app("pc", ["nom:e1", "Gi5", 1], "", False), _app("vm", [None, "p", 1], "VM", False)],
+          "liens": [_lien("r", "g0", "c", "g1"), _lien("c", "g2", "e1", "g1"), _lien("c", "g3", "e2", "g1"), _lien("c", "g4", "e2", "g2"), _lien("e2", "g9", "p", "")]}
+    _i = lambda *a: [x["nom"] for x in isoles(_k, *a)]
+    assert _i("nom:e1") == ["pc"] and _i("nom:c") == ["e1", "e2", "p", "pc", "vm"] and _i("nom:p") == ["vm"] and _i("nom:r") == []
+    assert _i("nom:c", "g2") == ["e1", "pc"] and _i("nom:c", "g3") == [] and _i("nom:e1", "Gi5") == ["pc"] and _i("nom:e2", "g9") == ["p", "vm"] and _i("nom:e1", "Gi7") == []
+    assert ports_texte("Port Name Status Vlan\nGi1/0/1  bureau 3  connected  10 a-full\nGi1/0/2            notconnect 1\nGi1/0/3  disabled 1\nPo1 connected trunk") == {"Gi1/0/1": "branché", "Gi1/0/2": "vide", "Gi1/0/3": "coupé"}

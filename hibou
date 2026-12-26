@@ -14263,6 +14263,8 @@ PY
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
     # N757 : une liste de cartes vide donne [] et non [""] (le runtime NVIDIA refuse une carte vide).
     [[ "$(liste_json)" == "[]" && "$(liste_json 0 2)" == '["0","2"]' ]] || erreur "Cartes : liste vide mal écrite dans le compose (N757)."
+    # N895 : le chat n’accepte que sa propre origine (N671) ; le client WebSocket de l’essai doit l’annoncer.
+    grep -q 'websocket_extra_options={"origin": CHAT}' "$(dirname "$0")/amorces/essai/hibou_essai.py" || erreur "Essai : connexion temps réel au chat sans son origine (N895)."
     # N894 : « hibou restaurer » remet forge sur le stockage où vivait son disque, pas d’office sur le stockage par défaut.
     declare -f restaurer | grep -q 'qmrestore "$vol" "$id" "${force\[@\]}" --storage "$cible"' || erreur "Restauration de forge sur le stockage par défaut au lieu du sien (N894)."
     # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.

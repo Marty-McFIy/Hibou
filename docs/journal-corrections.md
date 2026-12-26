@@ -4082,3 +4082,10 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : la VM revient sur le stockage où vivait son disque si la place d’une seconde copie y est ; sinon sur le stockage par défaut,
   annoncé avant la confirmation avec la commande pour l’y remettre ensuite. Le stockage choisi est dit avant et après.
 - Test : autotest. Au banc : calcul du stockage relu sur la forge remise sur le SSD.
+
+### N895 — `hibou essai` : connexion temps réel au chat refusée
+
+- Constat : l’étape « Chat, comme la page web » de l’essai échoue sur « Connection error » (refus 403 du chat).
+- Cause : depuis N671, le chat n’accepte que sa propre origine ; la bibliothèque de l’essai envoyait l’origine de l’adresse interne.
+- Diff : le client WebSocket de l’essai annonce l’origine du chat. Aucun autre script ne parle au chat en WebSocket.
+- Test : autotest. Au banc : connexion refusée sans l’origine, acceptée avec ; `hibou essai` complet.

@@ -131,7 +131,7 @@ resultat("echec" if manquants else "ok", "Modèles Hibou visibles", ("manquent :
 
 
 # ─── Chat, comme la page web (WebSocket) ───────────────────────────────────
-direct = socketio.Client(ssl_verify=False)
+direct = socketio.Client(ssl_verify=False, websocket_extra_options={"origin": CHAT})
 fins, fichiers, derniere, statuts, debuts = set(), {}, {}, {}, set()
 
 

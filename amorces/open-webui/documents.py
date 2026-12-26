@@ -139,7 +139,7 @@ REGLES = [   # (genre, forme, groupe à masquer) : ce qui se reconnaît sans mod
     ("Adresse", r"\b(?!\d+ (?:Go|Mo|Ko|To|Hz|V|W|A)\b)\d{5} [A-ZÉÈ][\w'’-]+(?:[ -][A-ZÉÈ][\w'’-]+)*", 0),
 ]
 NOM = r"[A-ZÀ-ÖØ-Þ][\wÀ-ÿ’'-]*"
-RE_NOMS = re.compile(rf"(?:\b(?:M\.|Mme|Mlle|Mlle|Dr|Me|Monsieur|Madame)\s+)?(?<![\w’'.-]){NOM}(?:(?: (?:de|du|des|la|le|d’|d'|et|&))?(?: {NOM}|(?<=[’']){NOM})){{0,4}}")
+RE_NOMS = re.compile(rf"(?:\b(?:M\.|Mme|Mlle|Mlle|Dr|Me|Monsieur|Madame)\s+)?(?<![\w’'.-]){NOM}(?:(?: (?:de|du|des|la|le|d’|d'|&))?(?: {NOM}|(?<=[’']){NOM})){{0,4}}")
 CIVILITE = re.compile(r"^(?:M\.|Mme|Mlle|Dr|Me|Monsieur|Madame)\s+")
 VIDES = set("le la les un une des ce cet cette ces il elle ils elles on je tu nous vous et ou où mais donc or ni car si de du en au aux par pour sur dans avec sans sous "
             "quand comme qui que quoi dont lors puis ensuite enfin après avant voir note notes attention objet titre page date nom total oui non bonjour cordialement merci "
@@ -646,6 +646,7 @@ def a_dire(reponse: str) -> str:
     t = re.sub(r"(?m)^\s*\|.*$|\[\d+(?:[#, ]+\d+)*\]", "", t)
     t = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", t)
     t = re.sub(r"\A\s*[^\n]{0,120}résumé[^\n]{0,120}:[ *]*\n", "", t)   # « Voici le résumé audio : »
+    t = re.sub(r"(\d) ?h(?= ?\d|(?!\w))", r"\1 heures", t)   # 18 h 30
     t = re.sub(r"(?m)^\s*(?:#{1,6}|[-*+>]|\d+[.)])\s+", "", t)
     return re.sub(r"\s*\n\s*", "\n", re.sub(r"[*_`#~]+", "", t)).strip()
 
@@ -705,7 +706,7 @@ class Filter:
         try:
             if action == "audio":
                 ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le texte d'un résumé qui sera lu à voix haute, 300 mots au plus. Phrases "
-                         "courtes, ton de quelqu'un qui explique à un collègue, du plus important au détail. Écris les sigles et les nombres comme on les dit. Ni titre, ni liste, "
+                         "courtes, ton de quelqu'un qui explique à un collègue, du plus important au détail. Garde les nombres en chiffres, exactement comme dans le document. Ni titre, ni liste, "
                          "ni tableau, ni commande à taper (dis ce qu'elle fait), ni renvoi de source. Commence par à quoi sert ce que le document décrit. N'invente rien. Aucun outil d'export : le son est fait tout seul.")
             elif action == "remplir":
                 etat["nom"], etat["donnees"], _ = await self.fichier(body, user, (".docx", ".docm", ".dotx", ".xlsx", ".xlsm"))

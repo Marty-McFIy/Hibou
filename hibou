@@ -14929,9 +14929,10 @@ assert "dupont" not in anonyme("Contact : Dupont (compte dupont).").lower()
 assert anonyme("Claire Petit suit une procédure claire, à 14:30:25. La clé est posée là. Mot de passe : voir le coffre.", "Mot", "La").endswith("] suit une procédure claire, à 14:30:25. La clé est posée là. Mot de passe : voir le coffre.")
 assert "[" not in anonyme("std::a 10:11:12") and "fe80" not in anonyme("vu en fe80::1:2")
 assert len(d.candidats("\n".join(f"Nom{chr(65 + i // 26)}{chr(97 + i % 26)}" for i in range(420)))) == 420
+assert [n for n, _ in d.candidats("Vu avec Karim Haddad et Lucie Garnier hier.")][:2] == ["Karim Haddad", "Lucie Garnier"]
 assert d.texte_du_fichier("a.log", "Évry".encode("utf-16")) == "Évry"
-assert d.a_dire("## Titre\n\n- La **copie** part à [2 h](/x) [1].\n\n| a |\n|---|\n```sh\nls\n```\nFin.") == "Titre\nLa copie part à 2 h .\nFin."
-assert d.a_dire("Voici le résumé audio :\n\nLa copie part à 2 h.") == "La copie part à 2 h."
+assert d.a_dire("## Titre\n\n- La **copie** part à [2 h](/x) [1].\n\n| a |\n|---|\n```sh\nls\n```\nFin.") == "Titre\nLa copie part à 2 heures .\nFin."
+assert d.a_dire("Voici le résumé audio :\n\nLa copie part à 18 h 30, 4 heures avant.") == "La copie part à 18 heures 30, 4 heures avant."
 assert d.valeurs_de("1 = Lille\n2: ?\n[[3]] = 12,5\n9 = x", 3) == {1: "Lille", 3: "12,5"}
 try:
     import lxml.etree

@@ -4179,7 +4179,8 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
   page et propriétés compris, sans toucher à la mise en page. La table reste dans la conversation, sans les mots de passe, et sert au retour :
   « Remets les vrais noms : … ». Les noms des comptes du chat sont cherchés aussi.
 - Limite : images non traitées, PDF rendu en texte. La réponse demande toujours de relire et liste les mots laissés.
-- Test : autotest (règles, noms, mise en page, retour) ; vraie page ; avec le vrai Qwen3.5 4B, douze noms bien classés sur douze. Un mot que le modèle ne classe pas est masqué.
+- Test : autotest (règles, noms, mise en page, retour) ; vraie page ; avec le vrai Qwen3.5 4B, douze noms bien classés sur douze, puis 28 sur 31 dans
+  une liste plus longue : une ville laissée, signalée dans la réponse, deux termes techniques masqués à tort. « Karim Haddad et Lucie Garnier » faisait une seule personne, corrigé. Un mot que le modèle ne classe pas est masqué.
 
 ### N774 — Remplir un modèle Word ou Excel
 
@@ -4218,7 +4219,8 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 
 - Diff : « fais un résumé audio », `/resume-audio` : le modèle écrit deux minutes de texte à dire, la voix SIWIS le lit sur le processeur de forge, le lecteur
   s’ouvre dans la réponse et le fichier y est joint. Bundle : voix de 63 Mo (SIWIS, Université d’Édimbourg, CC-BY 4.0) et moteur Piper (GPL-3, module à part).
-- Test : vrai Qwen3.5 4B, texte juste et complet, nombres écrits en lettres ; l’exemple recopié et la durée
+- Test : vrai Qwen3.5 4B, texte complet. Écrits en lettres par le modèle, les nombres devenaient faux (« 20 minutes » lu « deux ») :
+  ils restent en chiffres, la voix les lit. L’exemple recopié et la durée
   demandée, prise pour celle de la procédure, ont été retirés de la consigne ; la phrase d’annonce est retirée avant lecture.
   Autotest (texte nettoyé avant lecture) ; 50 s de son faites en 7 s sur quatre cœurs, moteur chargé compris.
 - Limite : WAV, 2,6 Mo par minute. Une voix de synthèse prononce mal certains sigles.

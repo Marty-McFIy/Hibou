@@ -4050,3 +4050,10 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; le filtre la lisait comme première phrase.
 - Diff : `gabarit_auto` retire cette liste avant de lire la demande.
 - Test : autotest, en échec avant le correctif. Au banc, dans le vrai chat avec un fichier joint : défaut vu avant, gabarit joint après.
+
+### N891 — Hibou · Infra réactivé après une révocation, mais toujours à l’arrêt
+
+- Constat (banc) : après `hibou nuit revoquer` puis `hibou nuit activer`, plus aucune passe de nuit, sans message.
+- Cause : la révocation pose l’arrêt d’urgence ; `activer` ne le lève pas (c’est voulu : les clés neuves ne sont pas encore posées), mais ne le disait pas.
+- Diff : `activer` signale l’arrêt d’urgence encore posé ; le message de `revoquer` donne toutes les étapes de la réactivation, `hibou nuit reprendre` en dernier.
+- Test : autotest. Au banc : révocation, réactivation, clés neuves posées, reprise, passe d’essai.

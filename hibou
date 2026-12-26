@@ -4204,7 +4204,7 @@ set -u
 FORGE=@FORGE@ FORGE_IP=@IP@ STOCK=@STOCK@ SAUV=@SAUV@ RAM=${HIBOU_RAM_ESSAI:-@RAM@}
 M=/var/lib/prometheus/node-exporter/hibou_essai_restauration.prom H=/var/lib/hibou/essais-restauration.tsv
 CONTENU=/usr/local/lib/hibou/contenu.py NOM=hibou-essai-restauration
-id="" p="" debut=$(date +%s) vol="" detail="" ici=$(hostname)
+id="" p="" debut=$(date +%s) vol="" detail="" ici=$(hostname) sortie_restauration=$(mktemp)
 # Un seul essai à la fois. qm ne reçoit pas le descripteur 8 : la VM démarrée garderait le verrou.
 exec 8>/run/hibou-essai-restauration.verrou
 flock -n 8 || { echo "Un essai de restauration est déjà en cours sur cet hôte."; exit 1; }
@@ -4239,10 +4239,14 @@ menage() {
   qm status "$id" >/dev/null 2>&1 || return 0
   qm stop "$id" --skiplock 1 >/dev/null 2>&1; qm destroy "$id" --purge 1 --skiplock 1 >/dev/null 2>&1 \
     && echo "VM temporaire $id détruite." || echo "Attention : VM temporaire $id à détruire à la main (qm destroy $id --purge 1)."
-  t=$(pvesm list "$STOCK" --vmid "$id" 2>/dev/null | awk 'NR > 1 {print $1}' | tr '\n' ' ')
-  [ -z "$t" ] || echo "Attention : disque(s) de la VM temporaire encore sur $STOCK : $t(pvesm free <disque>)."
+  t=$(for s in $stocks; do pvesm list "$s" --vmid "$id" 2>/dev/null | awk 'NR > 1 {print $1}'; done | tr '\n' ' ')
+  [ -z "$t" ] || echo "Attention : disque(s) de la VM temporaire encore là : $t(pvesm free <disque>)."
 }
-trap menage EXIT
+trap 'menage; rm -f "$sortie_restauration"' EXIT
+# N753 : stockages possibles, dans l’ordre : celui de la VM forge, celui réglé pour les VM, puis les autres, du plus libre au moins libre.
+libres=$(pvesm status --content images --enabled 1 2>/dev/null | awk 'NR > 1 && $3 == "active" {print $6, $1}' | sort -rn | cut -d' ' -f2)
+stocks=$( { qm config "$FORGE" 2>/dev/null | sed -n 's/^scsi0: *\([^:,]*\):.*/\1/p'; echo "$STOCK"; echo "$libres"; } | awk 'NF && !vu[$0]++' \
+  | while read -r s; do echo "$libres" | grep -qxF "$s" && echo "$s"; done)
 # VM laissée par un essai coupé net (hôte éteint) : reconnue à son nom et à son étiquette, posés par Hibou seul.
 for v in $(pvesh get /cluster/resources --type vm --output-format json 2>/dev/null | jq -r --arg n "$ici" --arg m "$NOM" \
     '.[] | select(.node == $n and .name == $m and ((.tags // "") | split(";") | index("hibou-essai"))) | .vmid'); do
@@ -4251,24 +4255,40 @@ done
 read -r vol taille quand <<< "$(pvesh get "/nodes/$ici/storage/$SAUV/content" --content backup --vmid "$FORGE" --output-format json 2>/dev/null \
   | jq -r 'if length > 0 then max_by(.ctime) | "\(.volid) \(.size) \(.ctime)" else empty end')"
 [ -n "$vol" ] || echec "aucune sauvegarde de forge ($FORGE) sur $SAUV."
-assez $(( taille / 1024 )) || echec "pas assez de place sur $STOCK : l’essai doit laisser un dixième du stockage libre pour les VM en service."
 dispo=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
 [ "$dispo" -ge $(( RAM + 2048 )) ] || echec "mémoire libre insuffisante sur $(hostname) : $dispo Mo, il en faut $(( RAM + 2048 )) (HIBOU_RAM_ESSAI pour moins)."
-# Numéro réservé par une VM vide : s’il est pris entre-temps, « qm create » échoue et rien n’est détruit.
-n=$(pvesh get /cluster/nextid)
-qm create "$n" --name "$NOM" --tags hibou-essai --onboot 0 --memory 512 >/dev/null 2>&1 || echec "la VM temporaire $n n’a pas pu être créée."
-id=$n
-echo "Sauvegarde $vol du $(date -d "@$quand" '+%d/%m/%Y à %H:%M') → VM temporaire $id (réseau coupé, $RAM Mo)."
-qmrestore "$vol" "$id" --force 1 --storage "$STOCK" --unique 1 >/dev/null 2>&1 8>&- &
-p=$!; plein=0
-while kill -0 "$p" 2>/dev/null; do
-  sleep 5
-  [ "$plein" = 0 ] || continue
-  assez 0; [ $? != 1 ] || { plein=1; arreter_restauration; }
+# N753 : Proxmox VE 9.3 refuse d’écrire une sauvegarde sur une VM d’une autre identité, même avec --force. L’option qui l’autorise n’existe pas
+# avant. Sans danger ici : la VM écrasée est celle, vide, que l’essai vient de créer.
+force="--force 1"; case "$(qmrestore help 2>&1)" in *allow-identity-mismatch*) force="$force --allow-identity-mismatch 1" ;; esac
+restaurer() {  # sur $STOCK → 0 restaurée, 1 stockage qui allait se remplir (VM temporaire détruite), sinon échec de l’essai
+  local n r plein=0
+  # Numéro réservé par une VM vide : s’il est pris entre-temps, « qm create » échoue et rien n’est détruit.
+  n=$(pvesh get /cluster/nextid)
+  qm create "$n" --name "$NOM" --tags hibou-essai --onboot 0 --memory 512 >/dev/null 2>&1 || echec "la VM temporaire $n n’a pas pu être créée."
+  id=$n
+  echo "Sauvegarde $vol du $(date -d "@$quand" '+%d/%m/%Y à %H:%M') → VM temporaire $id sur $STOCK (réseau coupé, $RAM Mo)."
+  # shellcheck disable=SC2086
+  qmrestore "$vol" "$id" $force --storage "$STOCK" --unique 1 >"$sortie_restauration" 2>&1 8>&- &
+  p=$!
+  while kill -0 "$p" 2>/dev/null; do
+    sleep 5
+    [ "$plein" = 0 ] || continue
+    assez 0; [ $? != 1 ] || { plein=1; arreter_restauration; }
+  done
+  wait "$p"; r=$?; p=""
+  [ "$plein" = 0 ] || { menage; id=""; return 1; }
+  [ "$r" = 0 ] || echec "qmrestore $vol $id a échoué : $(grep -v '^progress' "$sortie_restauration" | tail -n 3 | tr '\n\t' '  ')"
+}
+vus="" fait=0
+for STOCK in $stocks; do
+  read -r total libre <<< "$(place)"
+  [ -n "${libre:-}" ] || continue
+  manque=$(( taille / 1024 + total / 10 - libre ))
+  if [ "$manque" -ge 0 ]; then vus="$vus $STOCK ($(( libre / 1048576 )) Go libres, il en manque $(( manque / 1048576 + 1 ))) ;"; continue; fi
+  if restaurer; then fait=1; break; fi
+  vus="$vus $STOCK (allait se remplir pendant la restauration, $(( libre / 1048576 )) Go libres au départ) ;"
 done
-wait "$p"; r=$?; p=""
-[ "$plein" = 0 ] || echec "restauration arrêtée : $STOCK allait se remplir. L’essai laisse un dixième du stockage libre pour les VM en service."
-[ "$r" = 0 ] || echec "qmrestore $vol $id a échoué."
+[ "$fait" = 1 ] || echec "pas assez de place pour restaurer forge. L’essai laisse un dixième du stockage libre pour les VM en service. Stockages vus :${vus:- aucun}"
 qm set "$id" --name "$NOM" --onboot 0 --memory "$RAM" --tags hibou-essai \
   --description "Essai de restauration Hibou du $(date '+%d/%m/%Y %H:%M') : VM temporaire, détruite à la fin." >/dev/null
 # Isolée avant tout démarrage : chaque carte réseau débranchée (même adresse que forge), pas de démarrage auto, pas de carte passée.
@@ -5120,8 +5140,10 @@ restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente
   etape "Restauration de forge ($quand)"
   ha_pause "$id"
   ! qm status "$id" >/dev/null 2>&1 || qm stop "$id" >/dev/null 2>&1 || true
-  qmrestore "$vol" "$id" --force 1 --storage "$HIBOU_STOCKAGE" >/dev/null 2>&1 \
-    || erreur "La restauration a échoué." "Sur cet hôte : qmrestore $vol $id --force 1 --storage $HIBOU_STOCKAGE"
+  # N753 : forge réinstallée depuis cette sauvegarde : Proxmox VE 9.3 y voit une autre VM et refuse, malgré --force. La personne vient de confirmer.
+  local force=(--force 1); [[ "$(qmrestore help 2>&1)" != *allow-identity-mismatch* ]] || force+=(--allow-identity-mismatch 1)
+  r=$(qmrestore "$vol" "$id" "${force[@]}" --storage "$HIBOU_STOCKAGE" 2>&1) \
+    || erreur "La restauration a échoué : $(grep -v '^progress' <<< "$r" | tail -n 3 | tr '\n' ' ')" "Sur cet hôte : qmrestore $vol $id ${force[*]} --storage $HIBOU_STOCKAGE"
   qm start "$id" >/dev/null
   attendre_ssh "$HIBOU_IP_FORGE"
   fait "Forge restaurée dans son état du $quand."
@@ -13920,13 +13942,20 @@ PY
 # Proxmox simulé pour l’autotest : $E, un dossier d’état.
 j='{"forgejo": {"comptes": 2, "depots": 3, "tickets": 0, "integre": true}, "chat": null}'
 case "${0##*/} $1 ${2:-}" in
-  "pvesm status "*) echo x; echo "s dir active 1000 0 $(cat "$E/libre")" ;;
+  "pvesm status "*) echo x   # s : stockage réglé ; v : celui de la VM forge ; o : un autre
+    for i in s o v; do [[ -f "$E/$i" && ( "$*" != *--storage* || "$*" == *"--storage $i"* ) ]] && echo "$i dir active 1000 0 $(cat "$E/$i")"; done; : ;;
   "pvesh get /cluster/nextid") echo 105 ;;
   "pvesh get "*/content) echo '[{"volid":"n:v","size":1024,"ctime":1}]' ;;
   "pvesh get "*) echo '[]' ;;
-  "qmrestore "*) [[ ! -f "$E/remplit" ]] || echo 50 > "$E/libre"; sleep 0.5; echo "net0: virtio=x,bridge=b" > "$E/105" ;;
+  "qmrestore help "*) [[ -f "$E/ancien" ]] || echo "-allow-identity-mismatch <boolean>" >&2 ;;
+  "qmrestore "*) st="$*"; st=${st#*--storage }; st=${st%% *}; echo "$st" >> "$E/essayes"
+    [[ -f "$E/ancien" || "$*" == *"--allow-identity-mismatch 1"* ]] || { echo "backup belongs to another guest" >&2; exit 1; }
+    [[ ! -f "$E/ancien" || "$*" != *mismatch* ]] || { echo "Unknown option: allow-identity-mismatch" >&2; exit 255; }
+    [[ ! -f "$E/casse" ]] || { echo "archive illisible" >&2; exit 1; }
+    [[ ! -f "$E/remplit" || "$st" != s ]] || echo 50 > "$E/s"; sleep 0.5; echo "net0: virtio=x,bridge=b" > "$E/105" ;;
   "qm create "*) [[ ! -f "$E/105" ]] && : > "$E/105" ;;
   "qm status "*) [[ -f "$E/105" ]] ;;
+  "qm config 900"*) [[ ! -f "$E/v" ]] || echo "scsi0: v:900/vm-900-disk-0.qcow2,size=1G" ;;
   "qm config "*) cat "$E/105" ;;
   "qm set "*) [[ "$3" != --net0 ]] || echo "net0: $4" > "$E/105" ;;
   "qm start "*) grep -q link_down=1 "$E/105" && echo coupé > "$E/reseau" ;;
@@ -13937,13 +13966,19 @@ esac
 SH
   chmod 755 "$te/bin/faux"; for i in pvesm pvesh qm qmrestore ssh; do ln -s faux "$te/bin/$i"; done
   local cas e r
-  for cas in normal pris remplit; do
-    e="$te/$cas"; mkdir "$e"; echo 900 > "$e/libre"; [[ "$cas" != pris ]] || echo autre > "$e/105"; [[ "$cas" != remplit ]] || : > "$e/remplit"
+  for cas in normal pris remplit ancien casse vm plein ailleurs; do
+    e="$te/$cas"; mkdir "$e"; echo 900 > "$e/s"; [[ "$cas" != pris ]] || echo autre > "$e/105"
+    case $cas in remplit|ancien|casse) : > "$e/$cas" ;; vm) echo 900 > "$e/v" ;; plein) echo 90 > "$e/s"; echo 90 > "$e/v" ;; ailleurs) : > "$e/remplit"; echo 90 > "$e/v"; echo 500 > "$e/o" ;; esac
     r=0; E="$e" PATH="$te/bin:$PATH" HIBOU_RAM_ESSAI=-2048 bash "$te/essai" > "$e/sortie" 2>&1 || r=$?
     case $cas in
       normal) [[ $r == 0 && -f "$e/reseau" && -f "$e/detruite" ]] ;;
       pris) [[ $r != 0 && "$(cat "$e/105")" == autre && ! -f "$e/detruite" ]] ;;
       remplit) [[ $r != 0 && -f "$e/detruite" && ! -f "$e/reseau" ]] && grep -q "allait se remplir" "$e/sortie" ;;
+      ancien) [[ $r == 0 && -f "$e/reseau" ]] ;;                                       # Proxmox d’avant 9.3, sans l’option (N753)
+      casse) [[ $r != 0 && -f "$e/detruite" ]] && grep -q "archive illisible" "$e/sortie" ;;
+      vm) [[ $r == 0 && "$(cat "$e/essayes")" == v ]] ;;                               # stockage de la VM forge d’abord
+      plein) [[ $r != 0 && ! -f "$e/essayes" ]] && grep -q "v (0 Go libres, il en manque 1) ; s (" "$e/sortie" ;;
+      ailleurs) [[ $r == 0 && -f "$e/reseau" && "$(tr '\n' ' ' < "$e/essayes")" == "s o " ]] ;;   # s se remplit : essai repris sur o
     esac || erreur "Essai de restauration simulé ($cas) : résultat inattendu." "$(tail -n 3 "$e/sortie")"
   done
   rm -rf "$te"

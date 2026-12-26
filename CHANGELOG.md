@@ -8,7 +8,9 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 **Exploitation et dépannage**
 
 - **Sauvegardes prouvées** : les essais mensuels de restauration et de reprise vérifient les bases et comparent comptes, dépôts, tickets, conversations et fichiers à la forge en service ; une sauvegarde vide ne passe plus (N700).
-- **Essai de restauration sans risque pour la forge** : il s’arrête avant de remplir le stockage des VM et ne détruit que la VM qu’il a créée (N701).
+- **Essai de restauration sans risque pour la forge** : il s’arrête avant de remplir le stockage des VM et ne détruit que la VM qu’il a créée (N701). Il prend d’abord le stockage de forge, puis un autre s’il manque de place, et dit combien il manque (N753).
+- **Proxmox VE 9.3** : l’essai de restauration, et la restauration d’une forge réinstallée, passent malgré son nouveau contrôle d’identité des VM ; en cas d’échec, la raison donnée par Proxmox s’affiche (N753).
+- **Place demandée par une mise à jour** : les images déjà chargées ne comptent plus ; une marge étroite est annoncée avant de commencer (N197).
 - **Sans le chat** : la sauvegarde hors cluster, son essai et la reconstruction marchent aussi quand le chat est décoché (N702).
 - **Alertes** : essai de restauration ou de reprise jamais fait, ou trop ancien (N703). Bouton « Essai de restauration » dans la page d’administration.
 - **Rapport de panne** : `hibou diagnostic --panne` réunit états et journaux dans un seul fichier à envoyer, sans secret, ni personne, ni adresse (N704).

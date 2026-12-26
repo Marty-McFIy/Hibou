@@ -3860,11 +3860,22 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (Open WebUI 0.14.3, deux comptes, faux modèle) : la 0.14 range des souvenirs dans les dossiers. Avec le partage préparé en N536, jamais publié,
   l’équipe aurait lu ceux de chacun.
-- Diff : `dossiers_partage.py` retouche quatre fichiers de plus. Un souvenir de dossier n’est lu que par son auteur. Dans un dossier partagé, directement ou par un
+- Diff : `dossiers_partage.py` retouche trois fichiers de plus, et part du `middleware.py` déjà retouché par N195 : chaque fichier n’est monté qu’une fois. Un souvenir de dossier n’est lu que par son auteur. Dans un dossier partagé, directement ou par un
   dossier parent, le chat n’utilise ni souvenirs ni recherche dans les autres conversations. Hors dossier partagé, rien ne change.
 - Test (vraie image, avant et après) : liste, recherche, lecture, reprise d’une conversation du dossier par l’autre personne, nouvelle conversation de chacune ;
   l’auteur garde ses souvenirs, et son chat hors du dossier s’en sert encore. Une conversation hors du dossier reste refusée.
 - Limite : une réponse déjà écrite dans le dossier devient lisible quand il est partagé ; la fenêtre de partage le dit.
+
+### N753 — Essai de restauration arrêté sur un vrai Proxmox
+
+- Constat (banc, Proxmox VE 9.3) : l’essai restaurait toujours sur le stockage réglé pour les VM, trop plein, alors qu’un autre avait la place. Avec assez de
+  place, `qmrestore` refusait : « backup belongs to another guest ». Le message d’échec ne disait que « a échoué ».
+- Cause : Proxmox VE 9.3 donne une identité à chaque VM et refuse d’écraser une VM par la sauvegarde d’une autre, même avec `--force`. La VM vide qui réserve
+  le numéro a sa propre identité. Une forge réinstallée puis restaurée tombait sur le même refus.
+- Diff : stockage de la VM forge d’abord, puis celui réglé, puis tout stockage d’images actif, du plus libre au moins libre ; un stockage qui se remplit en route
+  fait passer au suivant. Sinon, l’échec liste les stockages vus et ce qui manque à chacun. `--allow-identity-mismatch 1` ajouté seulement si `qmrestore help`
+  le connaît, sur la VM vide de l’essai et dans `hibou restaurer` après confirmation. Dernières lignes de `qmrestore` dans le message.
+- Test : autotest, Proxmox simulé avec et sans cette option, archive illisible, stockage de la VM préféré, tous pleins, reprise sur un autre. Au banc : à refaire.
 
 ### N741 — Manuel difficile à suivre
 

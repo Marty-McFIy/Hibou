@@ -1229,7 +1229,7 @@ Pour le lancer toi-même, en 10 à 30 minutes et sans gêner personne :
 ./hibou essai-restauration
 ```
 
-Il lui faut 8 Go de mémoire libre au plus, et de la place sur le stockage des VM : il s’arrête seul s’il ne devait plus rester un dixième du stockage libre. Résultats : `./hibou diagnostic`, et l’historique dans
+Il lui faut 8 Go de mémoire libre au plus, et de la place sur le stockage de forge, ou sur un autre stockage de VM. Il laisse toujours un dixième du stockage libre ; s’il manque de la place partout, il dit combien. Résultats : `./hibou diagnostic`, et l’historique dans
 `/var/lib/hibou/essais-restauration.tsv`. Une alerte part après un échec, ou après 40 jours sans essai réussi. Journal : `journalctl -u hibou-essai-restauration`.
 
 ## Tout reconstruire après un sinistre

@@ -2902,6 +2902,13 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Preuve : bouton cliqué dans le navigateur, rapport encore là après rechargement ; documentation et ticket cités ; base réservée absente ; forge arrêtée
   signalée.
 
+### N778 — Avec un fichier joint, Hibou ne reconnaissait plus la demande
+
+- Constat : « Rédige une procédure à partir de ce fichier » ne recevait pas le gabarit, « Souviens-toi que … » n’était pas retenu.
+- Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; les filtres lisaient cette liste comme première phrase.
+- Diff : `gabarit_auto` et `souvenirs` retirent cette liste avant de lire la demande.
+- Test : autotest, en échec avant le correctif. Vu dans une vraie page avec un fichier joint (Open WebUI 0.14.3) ; pas au banc.
+
 ## Procédures réutilisables (#78)
 
 ### N350 — Hibou · Code : seules les procédures de l’équipe sont proposées à l’agent

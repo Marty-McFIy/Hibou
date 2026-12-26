@@ -1,7 +1,7 @@
 """
 title: Souvenirs utiles
 author: Hibou
-version: 0.2.1
+version: 0.2.2
 description: Joint à la question les seuls souvenirs de la personne qui la concernent (recherche par sens, 500 jetons au plus, rien si rien n'est pertinent). « Souviens-toi que … » ajoute un souvenir ; « oublie que … » le retire. Interrupteur et liste : Réglages, Personnalisation, Mémoire.
 """
 # #74. Open WebUI garde les souvenirs par personne (page Personnalisation → Mémoire pour les voir et les effacer) ; son injection
@@ -70,11 +70,14 @@ def memoire_active(body: dict | None) -> bool:
     return bool(((body or {}).get("features") or {}).get("memory"))
 
 
+RE_JOINTS = re.compile(r"\A\s*<attached_files>.*?</attached_files>\s*", flags=re.S)   # N778 : Open WebUI 0.14 met la liste des fichiers joints avant la question
+
+
 def texte(message: dict) -> str:
     c = message.get("content")
     if isinstance(c, list):   # question avec image
-        return " ".join(p.get("text") or "" for p in c if isinstance(p, dict) and p.get("type") == "text")
-    return c if isinstance(c, str) else ""
+        c = " ".join(p.get("text") or "" for p in c if isinstance(p, dict) and p.get("type") == "text")
+    return RE_JOINTS.sub("", c) if isinstance(c, str) else ""
 
 
 def joindre(messages: list, ajout: str) -> list:
@@ -153,6 +156,7 @@ class Filter:
 
 
 if __name__ == "__main__":
+    assert demande(texte({"content": "<attached_files>\n<file name=\"a.docx\"/>\n</attached_files>\n\nSouviens-toi que je suis en 2x8"}))   # N778
     assert choisir([(0.9, "a" * 400), (0.8, "b" * 1700), (0.7, "c" * 800), (0.3, "d")], 0.45, 500) == ["a" * 400, "c" * 800]
     assert choisir([(0.2, "x")]) == [] and bloc([]) == ""
     assert demande("Souviens-toi que je travaille sur le site de Lyon.") == ("retenir", "je travaille sur le site de Lyon")

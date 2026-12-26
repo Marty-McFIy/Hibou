@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.9.0
+version: 0.9.1
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
@@ -122,11 +122,14 @@ async def rechercher(demande: str) -> str:
     return await outil.rechercher_code_et_tickets(premiere_phrase(demande))
 
 
+RE_JOINTS = re.compile(r"\A\s*<attached_files>.*?</attached_files>\s*", flags=re.S)   # N778 : Open WebUI 0.14 met la liste des fichiers joints avant la question
+
+
 def texte_de(message: dict) -> str:
     c = message.get("content")
     if isinstance(c, list):
-        return " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
-    return c or ""
+        c = " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
+    return RE_JOINTS.sub("", c or "")
 
 
 # N133 : en-tête YAML d'un gabarit (« --- / modele: … / --- ») recopié par le modèle : Markdown en faisait de gros titres.

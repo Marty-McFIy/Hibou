@@ -308,7 +308,7 @@ jobs:
       - name: Pages des alertes
         working-directory: depot
         run: python3 outils/alertes.py ../site
-      # La suite se passe sur l’hôte (hibou-publication), une fois la page relue et fusionnée : site, partage, chat.
+      # La suite se passe sur l’hôte (hibou-publication), une fois la page relue et fusionnée : site, partage, chat, procédures.
 """)
 
 # ─── Open WebUI : gabarits joints par l’assistant « Hibou » ────────────────

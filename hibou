@@ -12491,16 +12491,16 @@ U
   fait "Chartes : dépôt hibou-chartes, copié pour les exports toutes les 5 minutes."
 }
 
-publication_installer() {  # N860 : main de hibou-docs → site, partage réseau et base du chat
+publication_installer() {  # N860 : main de hibou-docs → site, partage réseau, procédures et base du chat
   local o=/usr/local/lib/hibou/docs-outils doc=""
   ! deploie doc || doc="http://$HIBOU_IP_DOC:8080"
-  install -d -m 755 /srv/docs-site "$o"
+  install -d -m 755 /srv/docs-site /srv/docs-procedures "$o"
   rsync -a --delete --delete-excluded --exclude __pycache__ "$ICI_HIBOU/amorces/hibou-docs/outils/" "$o/"; chmod -R a+rX "$o"
   runner_volumes
   api DELETE /repos/hibou/hibou-docs/actions/secrets/OWUI_CLE >/dev/null 2>&1 || true   # ancien réglage du runner
   ecrire_script /usr/local/bin/hibou-publication <<'SH'
 #!/bin/bash
-# Hibou : publie la branche relue (main) de hibou-docs : site, copie du partage réseau, base du chat. Rien si rien n’a changé.
+# Hibou : publie la branche relue (main) de hibou-docs : site, copie du partage réseau, procédures, base du chat. Rien si rien n’a changé.
 # Outils de Hibou, pas ceux du dépôt ; la clé du chat n’entre que dans la dernière étape. Bilan pour Prometheus.
 set -euo pipefail
 r=${HIBOU_RACINE:-}; h=$r/srv/hibou; o=$r/usr/local/lib/hibou/docs-outils; m=$r/srv/supervision/metriques
@@ -12520,9 +12520,10 @@ curl -fsS -H "Authorization: token $j" "$u/archive/$c.tar.gz" | tar -xz -C "$t/d
 find "$t/d" -type l -delete   # un lien ferait lire un autre fichier que la page relue
 outil() { docker run --rm --security-opt no-new-privileges:true --cap-drop ALL --pids-limit 4096 --memory 2g -v "$o:/outils:ro" -w /d "$@"; }
 if [ -n "$site" ]; then
-  v=(-v "$r/srv/docs-site:/publication"); [ "$partage" = non ] || v+=(-v "$r/srv/docs-partage:/partage")
-  cp -a "$t/d" "$t/s"   # les schémas y deviennent des images : le chat garde leur source
-  outil --network none -v "$t/s:/d" "${v[@]}" hibou/docs-builder:actuel bash -euo pipefail -c '
+  v=(-v "$r/srv/docs-site:/publication" -v "$r/srv/docs-procedures:/procedures"); [ "$partage" = non ] || v+=(-v "$r/srv/docs-partage:/partage")
+  cp -a "$t/d" "$t/s"   # les schémas y deviennent des images : les procédures et le chat gardent leur source
+  outil --network none -v "$t/d:/source:ro" -v "$t/s:/d" "${v[@]}" hibou/docs-builder:actuel bash -euo pipefail -c '
+    (cd /source && python3 /outils/procedures.py docs /procedures)
     bash /outils/rendre_schemas.sh
     python3 /outils/equipes.py config
     mkdocs build -q --strict -f mkdocs-equipes.yml -d /tmp/site
@@ -12551,7 +12552,7 @@ SH
   chmod 755 /usr/local/bin/hibou-publication
   cat > /etc/systemd/system/hibou-publication.service <<U
 [Unit]
-Description=Hibou : publication de la documentation relue (hibou-docs → site, partage, chat)
+Description=Hibou : publication de la documentation relue (hibou-docs → site, partage, chat, Hibou · Code)
 After=docker.service
 [Service]
 Type=oneshot
@@ -12568,7 +12569,7 @@ OnUnitInactiveSec=1min
 WantedBy=timers.target
 U
   systemctl daemon-reload && systemctl enable --now hibou-publication.timer >/dev/null 2>&1
-  if systemctl start hibou-publication; then fait "Documentation relue publiée : site et chat, chaque minute si main a changé."
+  if systemctl start hibou-publication; then fait "Documentation relue publiée : site, chat et procédures, chaque minute si main a changé."
   else note "Documentation non publiée pour l’instant, nouvel essai chaque minute (journalctl -u hibou-publication)."; fi
 }
 
@@ -14962,7 +14963,7 @@ assert [x["location"] for x in i["docs"]] == ["proc/y/", ""], i
 print("pages réservées : autotest réussi")
 PY
   # N860 : le runner contrôle, l’hôte publie. Ni secret, ni dossier de l’hôte dans un job de hibou-docs.
-  ! grep -qE 'secrets\.|/(publication|partage)' "$ICI_HIBOU/amorces/hibou-docs/.forgejo/workflows/documentation.yml" \
+  ! grep -qE 'secrets\.|/(publication|partage|procedures)' "$ICI_HIBOU/amorces/hibou-docs/.forgejo/workflows/documentation.yml" \
     && [[ "$(sed -n '/^runner_volumes() {/,/^}/p' "$0")" != *-v\ /srv* ]] || erreur "hibou-docs : la publication appartient à l’hôte (hibou-publication), pas au runner (N860)."
   # Procédures réutilisables (0.28.0, #78) : pages retenues, droits, dossier de Hibou · Code, skills du chat.
   python3 -I - "$ICI_HIBOU/amorces/hibou-docs/outils" <<'PY' || erreur "Procédures réutilisables : pages, droits ou synchronisation incorrects."

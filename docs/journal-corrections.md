@@ -3976,3 +3976,11 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Trouvé en essayant : Forgejo 17 retire l’ancienne personne d’un ticket puis refuse la nouvelle si elle n’a pas accès au dépôt ; le ticket restait sans personne. L’accès est vérifié avant.
 - Test : contrôles du module et de `comptes` (mot de passe absent de la commande) ; vrai Forgejo 17.0.5 en conteneur : tickets, dépôt inaccessible, pages dans un dossier avec espace et accent, pull request d’un
   seul commit, autre responsable intact. Travail non poussé et tâches du chat : pas essayés sur de vrais services.
+
+### N834 — Le dossier de conformité ignore le règlement européen sur l’IA
+- Constat : NIS2, ANSSI et RGPD y sont, pas le règlement (UE) 2024/1689. Son article 50 s’applique depuis le 2 août 2026, et l’article 4 a été réécrit en juillet par le règlement (UE) 2026/1744 : favoriser la
+  maîtrise de l’IA, sans niveau à garantir pour chacun.
+- Diff : liste `IA` et preuve `charte_ia` dans `amorces/conformite/conformite.py` ; `amorces/conformite/charte-ia.md`, proposée dans la même pull request que le dossier tant qu’elle n’existe pas, puis jamais retouchée.
+  Le dossier dit aussi ce que Hibou ne fait pas : aucune marque normalisée sur les images et les documents exportés (article 50, paragraphe 2).
+- Source : textes lus au Journal officiel (L 2026/1744 du 24.7.2026) et sur le service de la Commission pour l’article 50. Aucun juriste ne les a relus.
+- Test : autotest (chaque ligne a ses colonnes, états de la charte) ; vrai Forgejo 17.0.5 : charte et dossier dans une seule pull request, rien de proposé une fois fusionnée.

@@ -1,7 +1,9 @@
-"""Hibou : dossier de conformité (0.12.0) — NIS2 (article 21), guide d'hygiène informatique de l'ANSSI (42 mesures), RGPD.
+"""Hibou : dossier de conformité (0.12.0) — NIS2 (article 21), guide d'hygiène informatique de l'ANSSI (42 mesures), RGPD,
+règlement européen sur l'IA (N834), avec une charte d'usage à compléter.
 
 Lancé sur forge (root) : relève les preuves sur l'installation (Prometheus, Forgejo, fichiers de Hibou), écrit la page
-Markdown du dossier ; --publier l'ouvre en pull request dans hibou-docs ; --pdf FICHIER l'exporte avec la charte.
+Markdown du dossier ; --publier l'ouvre en pull request dans hibou-docs ; --pdf FICHIER l'exporte avec la charte ;
+--rendre TITRE met à la charte une autre page (Markdown sur l'entrée, PDF sur la sortie).
 Ce que Hibou ne peut pas faire à la place de l'entreprise est marqué « À compléter ». Aucun secret, aucun contenu.
 Bibliothèque standard seulement : la page est faite même si un relevé échoue (preuve « non relevée »).
 """
@@ -11,12 +13,14 @@ PROM = "http://localhost:9090/api/v1/query?query="
 FORGEJO_DB = "/srv/forgejo/data/gitea/gitea.db"
 CHEMIN = "docs/conformite/dossier-de-conformite.md"
 TITRE = "Dossier de conformité"
+CHARTE_IA = "docs/conformite/charte-ia.md"
+MODELE_CHARTE_IA = "/usr/local/lib/hibou/charte-ia.md"
 NOMS = {"sauvegarde": "Sauvegarde nocturne", "hors_cluster": "Copie hors cluster", "essai_restauration": "Essai de restauration", "essai_reprise": "Essai de reprise hors cluster",
         "audit": "Journal d'audit", "audit_scelle": "Journal en ajout seul", "diagnostic": "Diagnostic", "essai": "Essai de bout en bout",
         "pages": "Documentation à jour", "qualite": "Qualité des réponses", "alertes": "Alertes", "tls": "Chiffrement TLS",
         "comptes": "Comptes et droits", "mfa": "Double authentification", "annuaire": "Annuaire", "maj": "Mises à jour",
         "branches": "Branches protégées", "hors_ligne": "Fonctionnement hors ligne", "journaux": "Journaux des services",
-        "signature": "Chaîne d'installation signée"}
+        "signature": "Chaîne d'installation signée", "charte_ia": "Charte d'usage de l'IA"}
 ETATS = {"ok": "Vérifié", "attention": "À regarder", "echec": "Non tenu", "na": "Non relevé"}
 
 
@@ -46,6 +50,14 @@ def forgejo(requete, defaut=None):
         return c.execute(requete).fetchone()
     except Exception:  # noqa: BLE001
         return defaut
+
+
+def etat_charte(texte):
+    """Charte d'usage publiée (None : absente) → (état, texte). Fonction pure."""
+    if texte is None:
+        return "attention", "Charte d'usage de l'IA pas encore publiée dans la documentation"
+    n = texte.count("À compléter")
+    return ("attention", f"Charte d'usage de l'IA publiée, {n} passage(s) à compléter") if n else ("ok", "Charte d'usage de l'IA publiée et complétée")
 
 
 def releves():
@@ -139,6 +151,14 @@ def releves():
         p["journaux"] = ("ok" if d.get("log-opts", {}).get("max-size") else "attention", "Journaux des services conservés et limités en taille")
     except (OSError, ValueError):
         p["journaux"] = ("attention", "Journaux des conteneurs sans limite de taille")
+    docs = ["git", "-c", "safe.directory=*", "--git-dir", "/srv/forgejo/data/git/repositories/hibou/hibou-docs.git"]
+    try:
+        if subprocess.run([*docs, "rev-parse", "-q", "--verify", "main"], capture_output=True).returncode:
+            raise OSError
+        r = subprocess.run([*docs, "show", f"main:{CHARTE_IA}"], capture_output=True)
+        p["charte_ia"] = etat_charte(None if r.returncode else r.stdout.decode(errors="replace"))
+    except OSError:
+        p["charte_ia"] = ("na", "Documentation non lue")
     p["signature"] = ("ok", "Bundle signé, empreintes SHA-256 vérifiées avant chaque installation et mise à jour")
     return p
 
@@ -179,6 +199,29 @@ NIS2 = [
     ("j", "Authentification multifacteur, communications sécurisées",
      "Connexion unique par Forgejo pour toutes les applications",
      ["mfa", "tls"], "Moyens de communication d'urgence"),
+]
+
+# Règlement (UE) 2024/1689, modifié par le règlement (UE) 2026/1744 (JO L du 24.7.2026). L'entreprise est « déployeur » : elle utilise
+# un système d'IA sous son autorité. Même forme que NIS2.
+IA = [
+    ("Article 4", "Maîtrise de l'IA : favoriser celle des personnes qui s'en servent (applicable, texte réécrit en juillet 2026)",
+     "Manuel, documentation et charte d'usage à disposition de chacun ; chaque réponse sur la documentation cite ses sources", ["charte_ia", "qualite"],
+     "Compléter et diffuser la charte ; former selon le métier, en garder la trace. Aucun niveau n'est à garantir personne par personne"),
+    ("Article 5", "Pratiques interdites (applicable ; images intimes sans accord ajoutées au 2 décembre 2026)",
+     "Aucune fonction de notation des personnes, d'émotions ni de biométrie", [],
+     "Rappeler les interdits dans la charte ; décider des sanctions"),
+    ("Article 50, 1 et 5", "Dire à une personne qu'elle parle à une IA (applicable depuis le 2 août 2026)",
+     "Hibou et ses comptes de service portent leur nom d'assistant partout où ils écrivent ; usage interne", [],
+     "Si Hibou répond un jour à des personnes extérieures, le leur dire dès le premier échange"),
+    ("Article 50, 2", "Marquer les contenus générés pour qu'une machine les reconnaisse (à la charge du fournisseur du système ; 2 décembre 2026 pour ceux d'avant août)",
+     "Non garanti : les images et documents exportés ne portent pas de marque normalisée", [],
+     "Vérifier qui est fournisseur au sens du règlement ; ne pas diffuser d'image générée à l'extérieur sans le dire"),
+    ("Article 50, 4", "Signaler un hypertrucage, ou un texte d'information du public écrit par une IA (applicable depuis le 2 août 2026)",
+     "Documentation relue et fusionnée par une personne : l'exception de la relecture humaine s'applique", ["branches"],
+     "Pour toute publication externe : relecture et responsable nommés, ou mention « généré avec une IA »"),
+    ("Article 6 et annexe III", "Systèmes à haut risque : recrutement, évaluation du personnel, crédit, formation… (2 décembre 2027 ; 2 août 2028 pour les produits de l'annexe I)",
+     "Hibou n'est pas prévu pour ces usages. Il compte les réponses par personne, sans leur contenu, pour dimensionner les cartes", [],
+     "Les interdire dans la charte, ne pas se servir des comptages pour évaluer quelqu'un, ou mener l'analyse complète avant de s'en servir ainsi"),
 ]
 
 ANSSI = [
@@ -295,7 +338,12 @@ def page(p, config):
             l.append(f"| {n}. {titre} | {hibou or 'Hors du périmètre de Hibou'} | {preuves_texte(cles, p)} | "
                      + (f"À compléter : {ent}" if ent else "—") + " |")
         l.append("")
-    l += ["## RGPD : fiche de traitement", "",
+    l += ["## Règlement européen sur l'IA", "",
+          "Règlement (UE) 2024/1689, modifié en juillet 2026 par le règlement (UE) 2026/1744. Repères pour une entreprise qui utilise Hibou en interne ; ils ne remplacent pas un avis juridique.", "",
+          "| Article | Ce que fait Hibou | Preuve | À la charge de l'entreprise |", "| --- | --- | --- | --- |"]
+    for rep, titre, hibou, cles, ent in IA:
+        l.append(f"| {rep}. {titre} | {hibou} | {preuves_texte(cles, p)} | À compléter : {ent} |")
+    l += ["", "## RGPD : fiche de traitement", "",
           "| Rubrique | Contenu |", "| --- | --- |",
           "| Traitement | Assistant d'IA (chat, rédaction, code) et forge logicielle internes |",
           "| Responsable du traitement | À compléter : entreprise, représentant, délégué à la protection des données |",
@@ -337,7 +385,8 @@ def publier(contenu):
         return "pull request « Dossier de conformité » déjà ouverte : à fusionner d'abord"
     ancien = api("GET", f"/repos/{depot}/contents/{CHEMIN}?ref=main")
     sans_date = lambda t: re.sub(r"(?m)^(date: .*|Relevé par Hibou le .*)$", "", t)  # noqa: E731
-    if ancien and sans_date(base64.b64decode(ancien["content"]).decode()) == sans_date(contenu):
+    charte = os.path.exists(MODELE_CHARTE_IA) and api("GET", f"/repos/{depot}/contents/{CHARTE_IA}?ref=main") is None
+    if ancien and not charte and sans_date(base64.b64decode(ancien["content"]).decode()) == sans_date(contenu):
         return "rien n'a changé depuis le dernier dossier"
     branche = "conformite/" + time.strftime("%Y%m%d%H%M")
     api("POST", f"/repos/{depot}/branches", {"new_branch_name": branche, "old_branch_name": "main"})
@@ -347,8 +396,12 @@ def publier(contenu):
         api("PUT", f"/repos/{depot}/contents/{CHEMIN}", {**corps, "sha": ancien["sha"]})
     else:
         api("POST", f"/repos/{depot}/contents/{CHEMIN}", corps)
+    if charte:   # proposée tant qu'elle n'existe pas ; ensuite elle est à l'entreprise, Hibou n'y touche plus
+        api("POST", f"/repos/{depot}/contents/{CHARTE_IA}", {**corps, "message": "Charte d'usage de l'IA à compléter",
+                                                            "content": base64.b64encode(open(MODELE_CHARTE_IA, "rb").read()).decode()})
     pr = api("POST", f"/repos/{depot}/pulls", {"head": branche, "base": "main", "title": TITRE,
-                                              "body": "Relevé mensuel par Hibou. Complète les « À compléter », relis puis fusionne."})
+                                              "body": "Relevé mensuel par Hibou. Complète les « À compléter », relis puis fusionne."
+                                              + (" La charte d'usage de l'IA est nouvelle : adapte-la à l'entreprise avant de la diffuser." if charte else "")})
     return f"pull request n° {pr.get('number')} ouverte dans {depot}"
 
 

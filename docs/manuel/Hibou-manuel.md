@@ -1487,7 +1487,7 @@ Il est tenu dans `/srv/hibou/audit`, un fichier par mois, en ajout seul : rien n
 
 ## Remettre un dossier de conformité
 
-Hibou tient un dossier qui reprend les dix mesures de **NIS2** (article 21), les 42 mesures du guide d’hygiène de l’**ANSSI** et la fiche de traitement **RGPD**. Pour chaque mesure : ce que fait Hibou, la preuve relevée à l’instant, et ce qui reste à la charge de l’entreprise.
+Hibou tient un dossier qui reprend les dix mesures de **NIS2** (article 21), les 42 mesures du guide d’hygiène de l’**ANSSI**, le **règlement européen sur l’IA** et la fiche de traitement **RGPD**. Pour chaque mesure : ce que fait Hibou, la preuve relevée à l’instant, et ce qui reste à la charge de l’entreprise.
 
 Le 1er du mois à 6 h, il propose la page à jour dans `hibou-docs`. Relis, complète les « À compléter », fusionne. Pour l’avoir tout de suite, avec un PDF daté :
 
@@ -1497,7 +1497,10 @@ Le 1er du mois à 6 h, il propose la page à jour dans `hibou-docs`. Relis, comp
 hibou conformite --pdf       # /root/hibou-conformite-AAAAMMJJ.pdf
 ```
 
-> **À savoir.** Le dossier aide à préparer un audit. Il ne vaut pas certification.
+Avec le premier dossier, Hibou propose aussi une **charte d’usage de l’IA** (`docs/conformite/charte-ia.md`) : ce que chacun peut confier à l’IA, ce qui reste à sa charge, quand le dire, ce qui est interdit, ce que l’entreprise voit. Une page à
+adapter, avec quelques « À compléter ». Une fois fusionnée, elle est à toi : Hibou n’y touche plus, et le dossier dit seulement s’il reste des passages à compléter.
+
+> **À savoir.** Le dossier aide à préparer un audit. Il ne vaut ni certification, ni avis juridique.
 
 # Partie D — Dépanner
 
@@ -2000,7 +2003,7 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | `bench [--oui]` | hôte de forge | mesure la vitesse ; `--oui` en heures ouvrées |
 | `semaine [--afficher]` | forge | résumé de la semaine |
 | `audit [jours] [personne]` | hôte ou forge | journal d’audit |
-| `conformite [--pdf]` | hôte | dossier NIS2, ANSSI, RGPD |
+| `conformite [--pdf]` | hôte | dossier NIS2, ANSSI, RGPD, règlement sur l’IA |
 
 ## Gérer les personnes
 

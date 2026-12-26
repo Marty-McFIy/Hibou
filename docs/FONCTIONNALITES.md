@@ -219,7 +219,8 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Usage par équipe | « Hibou · Usage par équipe » : questions, temps de calcul des cartes, documents publiés, pull requests par équipe ; aucun nom, seuil de 3 personnes | Validé (essai) |
 | Tableau de l’agent | « Hibou · Agent de code » : tickets confiés (faits, échecs, refus), durée, réussite, dépendances en attente, âge de la base de failles | Validé |
 | Journal d’audit | Accès, échecs de connexion, actions d’administration, droits, usage du chat, commandes `hibou` : métadonnées seules, ajout seul, 12 mois ; `hibou audit` | Validé |
-| Dossier de conformité | NIS2, 42 mesures ANSSI, RGPD : page vivante mensuelle et PDF daté (`hibou conformite --pdf`) | Validé |
+| Dossier de conformité | NIS2, 42 mesures ANSSI, RGPD, règlement européen sur l’IA (N834) : page vivante mensuelle et PDF daté (`hibou conformite --pdf`) | Validé |
+| Charte d’usage de l’IA | Une page à compléter, proposée avec le dossier de conformité ; articles 4 et 50 du règlement européen | À valider (vrai Forgejo hors serveur, N834) |
 | Annuaire de l’entreprise | `hibou annuaire` : comptes et équipes depuis Active Directory (LDAPS, groupes imbriqués), comptes sortis désactivés | Validé (Samba AD d’essai) |
 | Signatures | Bundle et versions signés en ed25519 + ML-DSA-87 (post-quantique) ; `verifier` retient les clés | Validé |
 | Inventaire vivant | Fiches de dépôts refaites quand le code change ; ticket « Pages à revoir » avec responsables | Validé |

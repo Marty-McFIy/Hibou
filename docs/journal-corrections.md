@@ -4057,6 +4057,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat : les nouveautés sont dans les notes de version, sur GitHub, que l’équipe ne lit pas. Une fonction comme la recherche approfondie reste inconnue.
 - Diff : `amorces/accueil/nouveautes.txt` et `nouveautes_accueil`, section « Nouveau dans Hibou » de la page d’accueil. « Essayer » passe par `?q=` d’Open WebUI. L’autotest refuse un fichier écrit pour une autre version.
 - Test : autotest ; page affichée en 1280 et 390 px, Brume et Nuit ; vrai Open WebUI 0.14.3 : la demande s’écrit dans le champ sans partir, y compris après une connexion par mot de passe. Pas essayé avec la connexion par la forge.
+
 ### N758 — Après un redémarrage de la VM, la création d’images voit aussi la carte de la recherche
 
 - Constat (banc, doc avec création d’images sur une carte prêtée) : après arrêt et démarrage de la VM, ComfyUI voit deux cartes au lieu d’une
@@ -4067,3 +4068,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   `hibou-services` passe par un petit script qui refait les liens et recrée les conteneurs quand les numéros ont changé.
 - Test : autotest (UUID dans les deux listes, lien sur la bonne ligne de `nvidia-smi -q`, recréation présente ; mutation sans recréation vue).
   Preuve au banc (26/12) : deux arrêts et démarrages de doc, numéros relevés 1,0,2 puis 1,2,0 ; ComfyUI ne voit que sa carte, llama-swap les deux siennes ; dix images sur dix.
+
+### N836 — Une personne qui arrive ne sait pas par où commencer
+- Constat : un compte créé donne accès à tout, sans dire quoi lire. Le site classe les pages par type, pas par urgence.
+- Diff : `amorces/hibou-docs/outils/nouveau.py` écrit « Pour commencer » avant la construction du site ; `moi.js` la propose aux comptes de moins de 30 jours ; Caddy ne redirige `/nouveau` que si la page est publiée ; `comptes ajouter` donne l’adresse à envoyer.
+- Test : autotest ; vrai mkdocs en mode strict ; vrai Caddy et navigateur : compte récent, compte ancien, page pas encore publiée. L’API de la forge était simulée.

@@ -15,6 +15,7 @@ Essais au banc, à faire en un passage après `mettre-a-jour forge`, puis `doc`,
 4. Départ (N833) : un compte d’essai avec un ticket, une page `responsable:`, une pull request, un dépôt cloné et modifié dans Hibou · Code, une tâche programmée : tout est dans `hibou comptes depart` et dans sa fiche ; « Confier » à un autre, puis `comptes retirer`.
 5. Règlement sur l’IA (N834) : `hibou conformite --pdf` : section et charte dans la pull request ; fusionner, relancer : charte non reproposée, nombre de passages à compléter juste.
 6. Nouveautés (N835) : « Essayer », déconnecté puis connecté par la forge : la demande est dans le champ du chat, pas envoyée.
+7. Nouvel arrivant (N836) : fusionner la pull request des outils de hibou-docs, mettre `nouveaux: 1` à une page, créer un compte : sur l’accueil, « Pour commencer » s’ouvre et contient la page.
 <!-- essais équipe -->
 
 À chaque nouvelle version : réécrire `amorces/accueil/nouveautes.txt` (l’autotest échoue sinon). À la fusion avec la 1.0.0, vérifier que la première visite (N433) et ces nouveautés ne se répètent pas.

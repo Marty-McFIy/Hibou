@@ -838,6 +838,12 @@ Dans la page d’administration, onglet **Personnes**, choisis **Ajouter**, seul
 Le dernier nombre est la priorité. Quand plusieurs demandes attendent, la plus petite passe d’abord ; à égalité, la première arrivée. Une réponse commencée n’est jamais
 interrompue, et la complétion de code n’attend pas derrière les longues réponses.
 
+Envoie à la personne l’adresse affichée à la fin, et son mot de passe initial par un autre moyen. Pendant ses 30 premiers jours, « Pour toi » lui propose la page **Pour
+commencer** : ses outils, les pages à lire d’abord, la charte d’usage et trois questions à poser à Hibou.
+
+Hibou refait cette page à chaque publication de la documentation. Pour choisir les pages à lire, ajoute `nouveaux: 1` à l’en-tête de la première, `nouveaux: 2` à la suivante. Sans
+choix, elle liste les procédures. Une page réservée à une équipe n’y figure jamais. Pour tout écrire toi-même, crée `docs/nouveau.md` : Hibou n’y touche plus.
+
 Le changement s’applique à forge, doc et dev. Si une VM est injoignable, la commande dit quoi lancer.
 
 > **Conseil.** Sans accès à l’hôte, crée la personne dans Forgejo et ajoute-la à l’équipe `doc` ou `dev` : tout est prêt en 5 minutes. Passe ensuite par `hibou comptes` pour lui

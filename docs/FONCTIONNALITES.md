@@ -60,6 +60,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Garde-fou des modèles | Ancien modèle gardé à chaque changement (`/srv/models.precedent`) ; recul à l’évaluation (plus de 10 % et plus d’une tâche et demie) : alerte `ModelesEnRecul` ; `hibou revenir-modeles doc\|dev` | Validé (recul provoqué, alerte, retour) |
 | Page d’accueil | `accueil.<domaine>` en HTTP et HTTPS : services, certificat de l’autorité interne à installer, notifications | Validé |
 | Nouveautés sur l’accueil | Deux ou trois par version, avec une demande prête à essayer dans le chat | À valider (vrai Open WebUI hors serveur, N835) |
+| Accueil d’un nouvel arrivant | Page « Pour commencer » tirée de la documentation, proposée les 30 premiers jours | À valider (vrais mkdocs et Caddy hors serveur, N836) |
 | Avis et idées | Formulaires « Donner un avis » et « Proposer une idée » (dépôt `hibou-avis`), réaction 👍 pour « moi aussi », onglet « Avis » de la page d’administration ; pouces du chat sans copie de la conversation | À valider (essayé hors serveur) |
 | « Pour toi » | Sur la page d’accueil : tes tickets, tes PR à relire, tes derniers documents ; lu avec tes droits Forgejo, rien de stocké | Validé (essai) |
 | Rotation des secrets | `hibou renouveler-secrets` : nouvelles clés d’API, jetons des comptes de service (anciens révoqués), applications de connexion, secret du webhook | Validé (diagnostic et essai complets après coup) |

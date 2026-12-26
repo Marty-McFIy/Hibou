@@ -6710,6 +6710,15 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 		}
 	}
 	handle {
+		# « Pour commencer » (N836) : l’accueil ne la propose que si le site l’a déjà publiée.
+		@nouveau {
+			path /nouveau
+			file {
+				root /srv/docs
+				try_files /nouveau/index.html
+			}
+		}
+		redir @nouveau https://docs.$DOMAINE/nouveau/
 		root * /srv/charte/accueil
 		header /hibou-ca.crt Content-Type application/x-x509-ca-cert
 		file_server
@@ -7639,6 +7648,11 @@ page_moi() {  # « Pour toi » sur la page d’accueil (0.15.0) : tes tickets, t
         .map(p => ({titre: p.title, lien: p.html_url, detail: (p.merged ? "publié" : p.state === "open" ? "en relecture" : "refermé") + " · " + date(p.updated_at)})),
         "Aucun document publié depuis le chat."));
     zone.removeAttribute("aria-busy"); zone.replaceChildren(grille);
+    // N836 : compte créé il y a moins de 30 jours. Caddy ne redirige /nouveau que si la page est publiée.
+    if (Date.now() - new Date(moi.created) < 30 * 864e5 && (await fetch("/nouveau", {redirect: "manual"})).type === "opaqueredirect") {
+      const p = el("p", "t-corps", "Tu viens d’arriver ? "), a = el("a", "hb-lien", "Pour commencer");
+      a.href = "/nouveau"; p.append(a, " réunit tes outils et les pages à lire d’abord."); zone.prepend(p);
+    }
   })();
 })();
 JS
@@ -13695,6 +13709,7 @@ amorcer_open_webui() {  # bundle jeton_redac
       note "Serveur doc injoignable (il calcule les embeddings) : documentation non envoyée au chat. Elle le sera à la mise à jour de doc ou à la prochaine fusion."
     else
       git_auth clone -q --depth 1 http://127.0.0.1:3000/hibou/hibou-docs.git "$docs_main/d" \
+      && ( cd "$docs_main/d" && python3 -I "$1/amorces/hibou-docs/outils/nouveau.py" docs >/dev/null ) \
       && docker run --rm --network hibou-forge_default -v "$docs_main/d:/d:ro" -v "$1/amorces/hibou-docs/outils:/outils:ro" -w /d \
         -v /srv/docs-procedures:/procedures -e OWUI_URL=http://open-webui:8080 -e OWUI_CLE="$cle_owui" hibou/docs-builder:actuel \
         sh -c 'python3 /outils/procedures.py docs /procedures && python3 /outils/synchroniser_owui.py docs' >/dev/null \
@@ -15002,6 +15017,25 @@ assert d.fiche(txt) == {"failles": 2, "code": 0}, d.fiche(txt)
 print("dev et fiche : autotest réussi")
 PY
   rm -rf "$dp.dev.py" "$dp.fiche.py" "$dp.depot" "$dp.env"
+  # Pour commencer (N836) : pages choisies dans l’ordre, pages réservées absentes, page écrite par l’équipe gardée.
+  python3 -I - "$ICI_HIBOU/amorces/hibou-docs/outils/nouveau.py" <<'PY' || erreur "Pour commencer : page des nouveaux arrivants incorrecte."
+import importlib.util, pathlib, subprocess, sys, tempfile
+s = importlib.util.spec_from_file_location("nouveau", sys.argv[1]); n = importlib.util.module_from_spec(s); s.loader.exec_module(n)
+with tempfile.TemporaryDirectory() as t:
+    d = pathlib.Path(t, "docs"); (d / "rh").mkdir(parents=True); (d / "conformite").mkdir()
+    pathlib.Path(t, "mkdocs.yml").write_text("site_url: https://docs.essai.lan/\n")
+    (d / "sauver un disque.md").write_text("---\nmodele: procedure\n---\n\n# Sauver [vite]\n")
+    (d / "rh" / ".equipe").write_text("rh\n"); (d / "rh" / "paie.md").write_text("---\nnouveaux: 1\n---\n# Paie\n")
+    seule = n.page(d, "essai.lan")
+    assert "## Les procédures de l’équipe" in seule and "[Sauver \\[vite\\]](sauver%20un%20disque.md)" in seule and "Paie" not in seule and "Charte" not in seule, seule
+    (d / "b.md").write_text("---\nnouveaux: 10\n---\n# Dix\n"); (d / "c.md").write_text("---\ntitre: Deux\nnouveaux: 2\ndescription: le plan\n---\n")
+    (d / "conformite" / "charte-ia.md").write_text("# Charte\n")
+    r = subprocess.run([sys.executable, "-I", sys.argv[1], "docs"], cwd=t, capture_output=True, text=True); assert r.returncode == 0, r.stderr
+    p = (d / "nouveau.md").read_text()
+    assert p.index("[Deux](c.md) : le plan") < p.index("[Dix](b.md)") and "Sauver" not in p and "conformite/charte-ia.md" in p and "https://chat.essai.lan/?q=Je%20viens" in p, p
+    (d / "nouveau.md").write_text("# La nôtre\n"); subprocess.run([sys.executable, "-I", sys.argv[1], "docs"], cwd=t, check=True, capture_output=True)
+    assert (d / "nouveau.md").read_text() == "# La nôtre\n"
+PY
   # Miroir étendu (0.19.0, #55) : paquets manquants reconnus dans le journal de Forgejo, formats Maven, Cargo et Go du miroir.
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/manquants.py <<'PYMQ'$/,/^PYMQ$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.mq.py"
   HIBOU_AUTOTEST=1 python3 -I - "$dp.mq.py" "$ICI_HIBOU/hibou-miroir.py" <<'PY' || erreur "Miroir étendu : calcul incorrect."
@@ -16574,7 +16608,8 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
       (( rang >= 1 )) || rang=1; (( rang <= ${#HIBOU_UTILISATEURS[@]} + 1 )) || rang=$(( ${#HIBOU_UTILISATEURS[@]} + 1 ))
       HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]:0:rang-1}" "$nom|${mail,,}|$mdp|$eq|$(cle)" "${HIBOU_UTILISATEURS[@]:rang-1}")
       local r=(); for i in "${HIBOU_RETIRES[@]}"; do [[ "$i" == "$nom" ]] || r+=("$i"); done; HIBOU_RETIRES=("${r[@]}")
-      fait "$nom ajouté ($eq), rang $rang." ;;
+      fait "$nom ajouté ($eq), rang $rang."
+      dire "À lui envoyer : http://accueil.$DOMAINE (certificat, connexion, puis pages à lire d’abord), et à part son mot de passe initial." ;;
     importer)   # une personne par ligne : identifiant;courriel;équipes[;mot de passe initial], à la suite de la liste
       local f="${2:-}" ligne n=0 sortie=/root/hibou-comptes-nouveaux.txt; local -A vus=()
       [[ -n "$f" ]] || demander f "Fichier (une ligne par personne : identifiant;courriel;doc|dev|doc,dev[;mot de passe])" "" '.+'

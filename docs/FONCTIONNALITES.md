@@ -63,8 +63,8 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Rotation des secrets | `hibou renouveler-secrets` : nouvelles clés d’API, jetons des comptes de service (anciens révoqués), applications de connexion, secret du webhook | Validé (diagnostic et essai complets après coup) |
 | Retour automatique | Mise à jour qui échoue au contrôle final : la VM revient seule à l’instantané, compte rendu et notification (0.20.0) | Validé (échec provoqué) |
 | Second disque de forge | `hibou disque-paquets <stockage> <Go>` : paquets et copies de forge sur un stockage plus vaste (0.16.0) | Validé |
-| Modèles candidats | Livrés à côté des modèles en place (8, 16, 24, 96, 128 Go, images) ; `hibou comparer-modeles` les mesure et ne les adopte que sans perte (0.33.0) | Simulé, à valider sur le matériel |
-| Options de vitesse | MTP et mode `tensor` essayés à l’installation, gardés s’ils font gagner 5 % sans rien perdre (0.33.0) | Simulé, à valider sur le matériel |
+| Modèles candidats | Livrés à côté des modèles en place (8, 16, 24, 96, 128 Go, images) ; `hibou comparer-modeles` les mesure et ne les adopte que sans perte (0.27.0) | Simulé, à valider sur le matériel |
+| Options de vitesse | MTP et mode `tensor` essayés à l’installation, gardés s’ils font gagner 5 % sans rien perdre (0.27.0) | Simulé, à valider sur le matériel |
 | Mesure des performances | `hibou bench` : lecture, génération, contexte, mémoire, renfort, recherche ; ticket et courbes Grafana (0.22.0) | Validé |
 | Redémarrage complet | Hôte redémarré : VM, certificats, serveurs de modèles et cartes reviennent seuls dans le bon ordre | Validé |
 
@@ -116,7 +116,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Documenter un dépôt | « Documente le dépôt X » à l’assistant Hibou (pas de modèle à part) : nom d’un dépôt → code lu dans Forgejo, fiche technique et architecture rédigées avec les gabarits de `hibou-docs`, une pull request | Validé (2 documents en 52 s) |
 | Mise à jour d’un document publié | Lire un document de la documentation et en proposer une nouvelle version par pull request | Validé (outil installé) |
 | Espace personnel | Conversations et fichiers propres à chaque compte : personne ne voit ceux des autres ; une base de connaissances à soi, interrogée avec « # » (0.19.0) | Validé |
-| Dossiers préparés et partagés | Procédures, Dépannage et Comptes rendus, avec leur consigne ; partage avec une de ses équipes seulement, documents soumis aux droits de chacun (0.34.0) | Essayé avec le vrai chat, hors serveur |
+| Dossiers préparés et partagés | Procédures, Dépannage et Comptes rendus, avec leur consigne ; partage avec une de ses équipes seulement, documents soumis aux droits de chacun (0.27.0) | Essayé avec le vrai chat, hors serveur |
 | Chat et code dans une page | `accueil.<domaine>/espace/` : deux onglets, une seule connexion (0.18.0) | Validé |
 | Code et tickets | « Où est… », « y a-t-il un ticket… » : recherche en lecture seule dans la branche principale de tous les dépôts et dans les tickets, liens directs vers le fichier (ligne) et le ticket | Validé (6 réponses justes sur 6) |
 | Charte Hibou | Thème nuit et brume, polices, logo, écran de démarrage, suggestions, modèle par défaut ; contrastes AA dans les deux thèmes ; interface au tutoiement (366 textes) | Validé |
@@ -169,7 +169,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Gabarits lus en direct | `templates/<type>.md` de `hibou-docs` lu à chaque demande (chat, Relire, import), gabarit embarqué en repli | Validé |
 | Import en masse | Dépôt `hibou-import` : archive .zip dépliée, Word, PowerPoint, PDF (scannés compris, 0.34.0), draw.io, Markdown → une pull request par document sur le bon gabarit ; original rangé dans `traites/` ou `en-echec/` avec la raison | Validé |
 | Questions fréquentes | Chaque lundi, sujets posés au chat par au moins 3 personnes → ticket « Questions fréquentes », sans question brute, nom ni date | Validé (seuil respecté à l’essai ; regroupement à voir avec de vrais utilisateurs) |
-| Qualité des réponses | Sujets sans page, questions sans réponse et leur évolution, dans Grafana et dans le même ticket ; seuil de 3 personnes (0.34.0) | Essayé avec le vrai chat, hors serveur |
+| Qualité des réponses | Sujets sans page, questions sans réponse et leur évolution, dans Grafana et dans le même ticket ; seuil de 3 personnes (0.27.0) | Essayé avec le vrai chat, hors serveur |
 | Pages réservées à une équipe | `equipe:` dans l’en-tête ou `.equipe` dans le dossier : site, recherche, partage et chat réservés à l’équipe (0.19.0) | Validé |
 | Âge des pages | Douze mois par défaut, `.revue-mois` par dossier ou `revue-mois:` par page, alerte `PagesARevoir` (0.19.0) | Validé |
 | Documentation du matériel | Dépôt `materiel` : documents rangés par constructeur et modèle, doublons écartés, doutes dans `a-verifier/`, base « Hibou · Matériel » dans le chat (0.24.0) | Validé (photos de plaque non essayées) |
@@ -183,11 +183,11 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Rapport du matin | Hibou · Infra lit la nuit le cluster, les alertes, l’annuaire et les équipements déclarés (SSH, SNMP, API), garde leurs configurations et signale les écarts ; `hibou nuit activer` (0.21.0) | Validé |
 | Actions sûres | Faites seul, une par une sur autorisation, au journal d’audit (0.22.0) | Validé |
 | Changements réseau préparés | Un ticket « à préparer » devient des actions typées (VLAN, description, port, activation), avec différence et retour arrière, validées le matin en un clic (0.24.0) | Validé (syntaxe IOS, en SSH) |
-| Guidé par ta documentation | Avant de préparer, Hibou · Infra lit `hibou-docs`, `materiel` et les dépôts choisis (`hibou nuit docs`), et cite les pages ; une page n’ajoute aucun droit (0.34.0) | Essayé en simulation |
-| Autres familles d’équipements | SSH autre que IOS, ou API : famille et action écrites d’après la documentation, relues une fois en pull request (0.34.0) | Essayé en simulation |
-| Parc matériel | Modèle, série et version relevés la nuit, cherchables dans le chat ; vulnérabilités connues d’après la base du NIST embarquée (0.34.0) | Essayé en simulation, avec la vraie base |
-| Sauvegarde et restauration | Un bouton dans la page d’administration, état actuel gardé d’abord (0.34.0) | Essayé en simulation |
-| Secrets renouvelés seuls | Tous les 30, 90 ou 180 jours, la nuit, clés personnelles gardées ; coupé au départ (0.34.0) | Essayé en simulation |
+| Guidé par ta documentation | Avant de préparer, Hibou · Infra lit `hibou-docs`, `materiel` et les dépôts choisis (`hibou nuit docs`), et cite les pages ; une page n’ajoute aucun droit (0.27.0) | Essayé en simulation |
+| Autres familles d’équipements | SSH autre que IOS, ou API : famille et action écrites d’après la documentation, relues une fois en pull request (0.27.0) | Essayé en simulation |
+| Parc matériel | Modèle, série et version relevés la nuit, cherchables dans le chat ; vulnérabilités connues d’après la base du NIST embarquée (0.27.0) | Essayé en simulation, avec la vraie base |
+| Sauvegarde et restauration | Un bouton dans la page d’administration, état actuel gardé d’abord (0.27.0) | Essayé en simulation |
+| Secrets renouvelés seuls | Tous les 30, 90 ou 180 jours, la nuit, clés personnelles gardées ; coupé au départ (0.27.0) | Essayé en simulation |
 | Autonomie par action | Par action et par équipement : « seul » ou « attendre » ; au départ tout attend ; contrôle après coup, retour arrière automatique, arrêt d’urgence, `hibou nuit revoquer` (0.25.0) | Validé |
 
 ## 8. Supervision, évaluation, sauvegardes

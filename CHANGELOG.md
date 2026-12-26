@@ -19,7 +19,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   `/procedure-…`, dans le chat et dans Hibou · Code (page web et postes). La page entière est jointe à la question, sans outil de
   plus pour le modèle du chat. Pages réservées : dans le chat, pour leur équipe seulement ; jamais dans Hibou · Code (N350, N351).
 
-## Fiabilité et exploitation — à paraître (numéro donné à la publication)
+## 0.27.0 — à paraître
 
 **Exploitation et dépannage**
 

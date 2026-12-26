@@ -16,7 +16,7 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’i
 - **Créations** : panneau `amorces/open-webui/creations.js`, posé par `creations_owui`, consigne `creations_consigne` aux deux modèles, `IFRAME_CSP`, essai en CI.
 - **Réglages déjà en base** : ils l’emportent sur les variables ; `amorcer_open_webui` les repose par `/auths/admin/config`.
 - **Outils du modèle** : `builtinTools` coupe `skills`, `memory`, `automations`. À étudier ensuite : `calendar`, `notes`, `todos` (18 outils, 17 000 caractères à chaque question).
-- **À la publication** : date dans `CHANGELOG.md`, note de version (ébauche : `docs/notes-de-version/chat.md`, à renommer `v0.28.0.md`), `VERSION_HIBOU`, captures en
+- **À la publication** : date dans `CHANGELOG.md`, note de version (ébauche : `docs/notes-de-version/v0.28.0.md`), captures en
   Brume, densité 4 (celles de `docs/captures/0.28.0/` viennent de la 0.13.5), PDF du manuel.
 
 **Un seul passage au banc** (forge ; doc et dev allumés)
@@ -41,7 +41,7 @@ Prochaine version après la 0.26.0 (0.27.0). Réunit, chacune par une fusion : s
 N652), reste de la 0.34.0 (PR 104, N530 à N540), modèles candidats (PR 103, N370 à N373), l’assemblage (N750 à N752), la 0.26.0 publiée, le manuel
 réécrit (N741), puis N197 et N753. Numéros libres à partir de N754. **Presque rien n’est encore essayé sur un vrai Proxmox ni sur une carte.**
 
-Ébauche des notes de version : `docs/notes-de-version/fiabilite-exploitation.md`.
+Ébauche des notes de version : `docs/notes-de-version/v0.27.0.md`.
 
 ### À la publication
 

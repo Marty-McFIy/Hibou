@@ -17,10 +17,9 @@ function lireQuiz(texte) {   // « + » bonne réponse, « - » mauvaise, « > �
     const [, signe, reste] = l.match(/^([+\->])\s*(.+)$/) || [, '', l], q = suite.at(-1), propre = texteCellule(reste);
     if (!signe) suite.push({question: propre.replace(/^(?:#+\s*)?(?:question\s*)?(?:\d+\s*[.):]\s*)?/i, ''), choix: [], explication: ''});
     else if (q && signe === '>') q.explication += (q.explication && ' ') + propre;
-    else if (q) q.choix.push({texte: propre, juste: signe === '+'});
+    // Une seule bonne réponse est demandée, en premier : un petit modèle met parfois « + » aussi aux suivantes.
+    else if (q) q.choix.push({texte: propre, juste: signe === '+' && !q.choix.some(c => c.juste)});
   }
-  // Un petit modèle met parfois « + » partout : la bonne réponse est demandée en premier, c’est donc la première.
-  for (const q of suite) if (q.choix.length > 1 && q.choix.every(c => c.juste)) q.choix.forEach((c, i) => { c.juste = !i; });
   return suite.filter(q => q.choix.some(c => c.juste) && q.choix.some(c => !c.juste));   // une question sans piège ou sans réponse ne se corrige pas
 }
 function extraire(contenu) {   // réponse en Markdown → [{type, titre, source | lignes}], dans l’ordre
@@ -242,11 +241,11 @@ function quiz(questions) {
   const f = el('form'), bilan = el('p', 'hb-etat'), corriger = el('button', 'hb-bouton hb-bouton--principal', 'Corriger');
   bilan.setAttribute('role', 'status'); bilan.hidden = true;
   const blocs = questions.map((q, n) => {
-    const b = el('fieldset'), plusieurs = q.choix.filter(c => c.juste).length > 1;
-    b.append(el('legend', '', `${n + 1}. ${q.question}${plusieurs ? ' (plusieurs réponses)' : ''}`));
+    const b = el('fieldset');
+    b.append(el('legend', '', `${n + 1}. ${q.question}`));
     const choix = q.choix.map(c => ({c, place: Math.random()})).sort((x, y) => x.place - y.place).map(({c}) => {   // le modèle met souvent la bonne en premier
       const l = el('label', 'hb-case'), i = el('input');
-      i.type = plusieurs ? 'checkbox' : 'radio'; i.name = `q${n}`; l.append(i, c.texte); b.append(l);
+      i.type = 'radio'; i.name = `q${n}`; l.append(i, c.texte); b.append(l);
       return {i, c};
     });
     return {b, q, choix};

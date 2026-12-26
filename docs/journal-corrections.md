@@ -4204,7 +4204,7 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
   questions à cocher, mélangées, corrigées et expliquées. Dans la réponse, le bloc est flouté, sauf au survol ou au clavier. Aucun score n’est gardé.
 - Charte : la case à cocher sert aussi de bouton de choix unique (rond), sans le trait « partiel » que les navigateurs donnent à un groupe vide.
 - Petit modèle : avec le vrai Qwen3.5 4B, toutes les réponses étaient marquées justes et l’exemple de la consigne était recopié. L’exemple parle maintenant d’un
-  autre sujet, la bonne réponse est demandée en premier, et le panneau ne garde que la première quand tout est marqué juste.
+  autre sujet, la bonne réponse est demandée en premier, et le panneau ne garde que la première marquée juste (une seule réponse par question).
 - Test : `essai-creations.js` ; vraie page, en Brume et en Nuit, réponses justes et fausses.
 
 ### N777 — Présentation et fiche de révision tirées de documents

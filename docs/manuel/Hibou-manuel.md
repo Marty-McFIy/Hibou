@@ -915,6 +915,26 @@ Ou, connecté avec le compte administrateur de Hibou, depuis la fiche de la pers
 
 Avec un Active Directory, chacun utilise son compte habituel, et ses équipes suivent les groupes de l’annuaire. L’annexe C explique comment le relier.
 
+## Remettre ses données à une personne
+
+Une personne peut demander une copie de ce que Hibou garde sur elle (règlement général sur la protection des données, articles 15 et 20).
+
+**Sur l’hôte de forge :**
+
+```bash
+./hibou comptes donnees carole
+```
+
+La personne ouvre la page d’accueil : « Pour toi » lui propose de télécharger l’archive pendant 7 jours. Elle seule peut le faire. L’archive contient :
+
+- ses conversations avec Hibou et Hibou · Code, une page par conversation ;
+- ses fichiers, souvenirs et notes ;
+- ses tickets, pull requests et commentaires ;
+- les lignes du journal d’accès à son nom ;
+- les mêmes données en JSON, pour les reprendre dans un autre outil.
+
+Ni mot de passe, ni clé, ni contenu partagé par d’autres. Si son compte est déjà bloqué, la commande indique le fichier à lui remettre. Pense à cette copie avant d’effacer.
+
 ## Effacer les données d’une personne
 
 « Retirer » garde tout. Pour effacer définitivement ce qui est propre à une personne, retire-la, puis :

@@ -4078,3 +4078,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat : après une alerte, la personne ouvre plusieurs journaux, cherche ce qui a changé et retrouve la procédure, à la main.
 - Diff : `amorces/supervision/piste.py` et `hibou-piste.timer` (2 min) ; un seul relevé pour les alertes parties ensemble ; `anonymiser.py` avant le modèle ; réponse JSON gardée seulement si l’indice cité existe mot pour mot dans le relevé ; vérifications qui changent quelque chose retirées ; section « Alertes » de la page d’administration.
 - Test : autotest ; vrais Prometheus, node-exporter, ntfy et Open WebUI, ce dernier tué par manque de mémoire : cause juste donnée par Qwen3.5 4B (le plus petit modèle de Hibou) sur processeur, en 77 s. Second essai avec un chat en marche : sans l’état des conteneurs, le modèle disait « arrêté » à tort ; cet état est maintenant dans le relevé. Page affichée en 1280 et 390 px. Pas essayé : journaux systemd (conteneur d’essai sans systemd), doc et dev réels.
+
+### N838 — Une personne ne peut pas obtenir une copie de ses données
+- Constat : `comptes effacer` existe, pas son pendant. Répondre à une demande d’accès voulait dire lire la base du chat à la main.
+- Diff : `amorces/admin/donnees.py` (chat, Hibou · Code, forge, journal ; tables et colonnes de secrets écartées), `comptes_donnees` ; Caddy sert `/moi/donnees` d’après la session vérifiée ; `systemd-tmpfiles` efface après 7 jours ; `comptes effacer` retire aussi l’archive.
+- Test : autotest ; vrais Open WebUI 0.14.3, Forgejo 17.0.5, base OpenCode 1.19.6 et Caddy : archive complète, rien d’une autre personne ; refus pour une autre personne, sans connexion, avec un en-tête forgé et avec un nom piégé. oauth2-proxy était simulé.

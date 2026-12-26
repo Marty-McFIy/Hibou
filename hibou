@@ -6701,6 +6701,26 @@ $(portail_nu && printf '\t@espace_ancien {\n\t\thost accueil.%s\n\t\tpath /espac
 	handle /moi/api/* {
 		respond 403
 	}
+	# Archive de ses données (N838) : le nom du fichier vient de la session vérifiée, jamais de la demande.
+	handle /moi/donnees {
+		route {
+			request_header -X-Auth-Request-Preferred-Username
+			forward_auth oauth2-proxy:4180 {
+				uri /oauth2/auth
+				header_up X-Real-IP {remote_host}
+				copy_headers X-Auth-Request-Preferred-Username
+			}
+			@personne header_regexp nom X-Auth-Request-Preferred-Username ^[A-Za-z0-9][A-Za-z0-9._-]*\$
+			handle @personne {
+				root * /srv/charte/donnees
+				rewrite * /{http.request.header.X-Auth-Request-Preferred-Username}.zip
+				header Content-Disposition "attachment; filename=mes-donnees-hibou.zip"
+				header Cache-Control no-store
+				file_server
+			}
+			respond 403
+		}
+	}
 	# 0.18.0 (#56) : « /remote » depuis le terminal d’un poste : la conversation OpenCode part dans l’instance de la personne.
 	# Clé personnelle vérifiée par le service hibou-remote de l’hôte ; HTTPS seulement.
 	# 0.20.0 (#62) : page d’administration, administrateurs seulement (équipes Owners et administration) ; service hibou-admin de forge.
@@ -7683,6 +7703,10 @@ page_moi() {  # « Pour toi » sur la page d’accueil (0.15.0) : tes tickets, t
         .map(p => ({titre: p.title, lien: p.html_url, detail: (p.merged ? "publié" : p.state === "open" ? "en relecture" : "refermé") + " · " + date(p.updated_at)})),
         "Aucun document publié depuis le chat."));
     zone.removeAttribute("aria-busy"); zone.replaceChildren(grille);
+    if ((await fetch("/moi/donnees", {method: "HEAD"})).ok) {   // N838 : archive demandée à l’administrateur
+      const p = el("p", "t-corps", "L’archive de tes données est prête, pour 7 jours : "), a = el("a", "hb-lien", "la télécharger");
+      a.href = "/moi/donnees"; p.append(a, "."); zone.prepend(p);
+    }
     // N836 : compte créé il y a moins de 30 jours. Caddy ne redirige /nouveau que si la page est publiée.
     if (Date.now() - new Date(moi.created) < 30 * 864e5 && (await fetch("/nouveau", {redirect: "manual"})).type === "opaqueredirect") {
       const p = el("p", "t-corps", "Tu viens d’arriver ? "), a = el("a", "hb-lien", "Pour commencer");
@@ -15063,6 +15087,31 @@ PY
     [[ $(stat -c %a "$t/piste.json") == 600 && -s "$t/lib/anonymiser.py" ]] || exit 1
     roles_ia() { echo doc; }; piste_installer "$ICI_HIBOU"; jq -e '(.llm | length) == 1 and (.machines | length) == 2' "$t/piste.json" >/dev/null || exit 1
     actif=0; piste_installer "$ICI_HIBOU"; [[ ! -e "$t/piste.json" ]] ) || erreur "Aide aux pannes : réglages incorrects."
+  # Données remises à une personne (N838) : les siennes seulement, sans secret, noms de fichiers sûrs, archive servie à elle seule.
+  python3 -I - "$ICI_HIBOU/amorces/admin/donnees.py" <<'PY' || erreur "Données d’une personne : archive incorrecte."
+import importlib.util, io, json, sqlite3, sys, zipfile
+s = importlib.util.spec_from_file_location("donnees", sys.argv[1]); d = importlib.util.module_from_spec(s); s.loader.exec_module(d)
+vus = set()
+assert [d.nom_fichier(x, vus) for x in ("../a/b:c.txt", "A B C.txt", "..", "a b c.txt", None)] == ["a b c.txt", "A B C (2).txt", "sans titre", "a b c (3).txt", "sans titre (2)"], vus
+assert d.texte('"Bonjour"') == "Bonjour" and d.texte('[{"type": "text", "text": "a"}, {"text": "b"}]') == "a\n\nb" and d.jour(1798290000000) == d.jour(1798290000)
+b = sqlite3.connect(":memory:")
+b.executescript("""CREATE TABLE user (id, name, email, settings); CREATE TABLE chat (id, user_id, title, created_at); CREATE TABLE chat_message (id, chat_id, user_id, role, content, created_at);
+CREATE TABLE memory (user_id, content, created_at); CREATE TABLE file (id, user_id, filename, path); CREATE TABLE api_key (user_id, key); CREATE TABLE tool (user_id, name, valves);
+INSERT INTO user VALUES ('1', 'Ana', 'Ana@x.lan', 'CACHE'), ('2', 'Bob', 'bob@x.lan', ''); INSERT INTO chat VALUES ('c1', '1', 'Titre', 1), ('c2', '2', 'AUTRUI', 1);
+INSERT INTO chat_message VALUES ('m1', 'c1', '1', 'user', '"Question"', 1), ('m2', 'c1', NULL, 'assistant', '"Réponse"', 2), ('m3', 'c2', '2', 'user', '"AUTRUI"', 1);
+INSERT INTO memory VALUES ('1', 'aime le bref', 1), ('2', 'AUTRUI', 1); INSERT INTO api_key VALUES ('1', 'CACHE'); INSERT INTO tool VALUES ('1', 'outil', 'CACHE');
+INSERT INTO file VALUES ('f1', '1', 'a.txt', '/x'), ('f2', '1', 'perdu.txt', '/y'), ('f3', '2', 'AUTRUI', '/x');""")
+t = io.BytesIO()
+with zipfile.ZipFile(t, "w") as z:
+    n = d.chat(b, "ana@X.lan", z, {"/x": b"contenu"}.__getitem__)
+    assert d.chat(b, "absente@x.lan", z) is None
+z = zipfile.ZipFile(t); tout = "\n".join(z.namelist()) + "".join(z.read(x).decode() for x in z.namelist())
+assert "Question" in tout and "Réponse" in tout and "contenu" in tout and "aime le bref" in tout and "CACHE" not in tout and "AUTRUI" not in tout, tout
+assert n["Conversations"] == 1 and n["Fichiers"] == 1 and n["Fichiers absents du disque"] == 1, n
+PY
+  local bloc_don; bloc_don=$(sed -n '/^	handle \/moi\/donnees {/,/^	}/p' "$ICI_HIBOU/hibou")
+  [[ "$bloc_don" == *'request_header -X-Auth-Request-Preferred-Username'*forward_auth*'@personne header_regexp'*'root * /srv/charte/donnees'*'respond 403'* ]] \
+    || erreur "Données d’une personne : l’archive pourrait être lue par quelqu’un d’autre."
   # Pour commencer (N836) : pages choisies dans l’ordre, pages réservées absentes, page écrite par l’équipe gardée.
   python3 -I - "$ICI_HIBOU/amorces/hibou-docs/outils/nouveau.py" <<'PY' || erreur "Pour commencer : page des nouveaux arrivants incorrecte."
 import importlib.util, pathlib, subprocess, sys, tempfile
@@ -16585,7 +16634,7 @@ essai_comptes_cible() {
     && grep -q 'retirer bb' "$t/cmd-cle" 2>/dev/null && ! grep -qwE 'aa|cc' "$t/cmd-cle" || ok=1
   rm -rf "$t"; return "$ok"
 }
-comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | administrateur <id> <oui|non> | retirer <id> | effacer <id> [courriel]]
+comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | administrateur <id> <oui|non> | retirer <id> | effacer <id> [courriel] | donnees <id> [courriel]]
   { set +x; } 2>/dev/null
   exiger_root
   local b="$BUNDLE"
@@ -16621,9 +16670,9 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   confier_a() { printf '%s:%s\n' "$HIBOU_ADMIN_NOM" "$HIBOU_ADMIN_MDP" | sur_forge_depart confier "$1" "$2" 2>&1 | sed 's/^/  /'; }
   if [[ -z "$action" ]]; then   # menu
     lister
-    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Ajouter plusieurs personnes (fichier)" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Donner ou retirer le rôle administrateur" "Retirer une personne" "Effacer les données d’une personne retirée" "Voir ce qui repose sur une personne" "Rien"
+    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Ajouter plusieurs personnes (fichier)" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Donner ou retirer le rôle administrateur" "Retirer une personne" "Effacer les données d’une personne retirée" "Voir ce qui repose sur une personne" "Remettre ses données à une personne" "Rien"
     case $c in
-      1) action=ajouter ;; 2) action=importer ;; 3) action=equipes ;; 4) action=priorite ;; 5) action=nouvelle-cle ;; 6) action=administrateur ;; 7) action=retirer ;; 8) action=effacer ;; 9) action=depart ;; *) return 0 ;;
+      1) action=ajouter ;; 2) action=importer ;; 3) action=equipes ;; 4) action=priorite ;; 5) action=nouvelle-cle ;; 6) action=administrateur ;; 7) action=retirer ;; 8) action=effacer ;; 9) action=depart ;; 10) action=donnees ;; *) return 0 ;;
     esac
     set -- "$action"
   fi
@@ -16631,6 +16680,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   case "$action" in
     lister) lister; return 0 ;;
     effacer) comptes_effacer "$b" "${2:-}" "${3:-}"; return ;;
+    donnees) comptes_donnees "$b" "${2:-}" "${3:-}"; return ;;
     depart|confier)   # rien ne change dans les comptes ; personnes de l’annuaire comprises
       local autre="${3:-}"; nom="${2:-}"; [[ -n "$nom" ]] || demander nom "Identifiant" "" '^[a-z0-9][a-z0-9._-]{1,39}$'
       [[ "$nom" =~ ^[a-z0-9][a-z0-9._-]{1,39}$ && ( "$action" == depart || "$autre" =~ ^[a-z0-9][a-z0-9._-]{1,39}$ ) ]] \
@@ -16794,7 +16844,7 @@ comptes_effacer() {  # bundle identifiant [courriel] — appelé par « hibou co
   etape "Données de $nom"
   printf '%s\n' "$PHRASE" | ssh_vm "$f" "$distant" || erreur "Rien n’est effacé."
   printf '\n'; note "Restent : le journal d’audit (sans contenu, ${HIBOU_AUDIT_MOIS:-12} mois), les commits, tickets et pages écrits pour l’équipe, et les sauvegardes jusqu’à leur rotation."
-  note "C’est définitif. Une copie se demande avant : elle ne se refait pas après."
+  note "C’est définitif. Une copie pour $nom se fait avant : hibou comptes donnees $nom"
   read -rp "  Tape « $nom » pour effacer : " r || r=""
   [[ "$r" == "$nom" ]] || { note "Rien n’est effacé."; return 0; }
   sortie=$(printf '%s\n' "$PHRASE" | ssh_vm "$f" "$distant --effacer") || { printf '%s\n' "$sortie"; erreur "L’effacement s’est arrêté en route." "Corrige d’après les messages ci-dessus, puis relance la même commande : elle reprend."; }
@@ -16805,6 +16855,29 @@ comptes_effacer() {  # bundle identifiant [courriel] — appelé par « hibou co
     chiffrer_secrets "$b" "$PHRASE"; maj_empreintes "$b" secrets.chiffre
     fait "Données de $nom effacées."
   else note "Données de $nom effacées, compte Forgejo gardé bloqué (voir ci-dessus). Relance la commande une fois ses dépôts traités."; fi
+}
+
+# Remettre ses données à une personne (N838) : archive faite sur forge, prise par elle seule sur la page d’accueil pendant 7 jours.
+comptes_donnees() {  # bundle identifiant [courriel] — appelé par « hibou comptes »
+  local b="$1" nom="$2" mail="${3:-}" d=/srv/hibou/charte/caddy/donnees py="$1/amorces/admin/donnees.py" a s vrai adresse
+  [[ -n "$nom" ]] || demander nom "Identifiant de la personne" "" "$IDENTIFIANT_EFFACABLE"
+  [[ "$nom" =~ $IDENTIFIANT_EFFACABLE ]] || erreur "Identifiant refusé : $nom."
+  cle_ssh_vm
+  s=$(ssh_vm "$HIBOU_IP_FORGE" "sudo python3 -I - compte $nom" < "$py") || erreur "Forge injoignable : rien n’est préparé."
+  read -r vrai adresse <<< "$s" || true   # identifiant tel que Forgejo l’écrit : c’est lui que porte la session de la personne
+  nom="${vrai:-$nom}"; mail="${mail:-$adresse}"
+  [[ "$mail" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || erreur "Forgejo n’a pas de compte $nom : je ne connais pas son adresse dans le chat." "Donne-la : hibou comptes donnees $nom <courriel>"
+  a="$d/$nom.zip"
+  etape "Données de $nom"
+  ssh_vm "$HIBOU_IP_FORGE" "sudo sh -c 'umask 077; install -d -m 700 $d && printf \"e $d - - - m:7d\\n\" > /etc/tmpfiles.d/hibou-donnees.conf && rm -f $a $a.tmp'" < /dev/null \
+    || erreur "Forge n’a pas pu préparer l’archive."
+  if composant chat; then
+    ssh_vm "$HIBOU_IP_FORGE" "sudo sh -c 'umask 077; docker exec -i hibou-forge-open-webui-1 python3 -W ignore - chat $mail > $a.tmp 2>/dev/null'" < "$py" || erreur "Le chat ne répond pas : rien n’est préparé." "hibou diagnostic"
+  fi
+  s=$(ssh_vm "$HIBOU_IP_FORGE" "sudo sh -c 'umask 077; python3 -I - ajouter $a.tmp $nom && mv $a.tmp $a'" < "$py") || erreur "Archive incomplète : rien n’est donné à $nom."
+  sed 's/^/    - /' <<< "$s"
+  fait "Archive prête : $nom la télécharge depuis « Pour toi », sur https://accueil.$DOMAINE/, pendant 7 jours."
+  note "Compte déjà bloqué : remets-lui le fichier toi-même, $a sur forge. Il contient ses conversations : ne l’ouvre pas."
 }
 
 chat_donnees() {  # arguments d’effacer.py : dans le conteneur du chat ; seules les lignes de réponse sortent
@@ -16873,6 +16946,7 @@ effacer_forge() {  # bundle identifiant courriel|- [--effacer] — dans la VM fo
   # Accès coupés par la commande commune (jetons, autorisations, chat, supervision), pour une session restée ouverte.
   [[ ! -x /usr/local/lib/hibou/hibou-acces ]] || /usr/local/lib/hibou/hibou-acces couper "$nom" >/dev/null || erreur "Accès de $nom non coupés : rien n’est effacé."
   # Le compte Forgejo en dernier : il donne l’adresse, donc une commande interrompue se relance.
+  [[ ! -d /srv/hibou/charte/caddy/donnees ]] || find /srv/hibou/charte/caddy/donnees -iname "$nom.zip" -delete
   if (( ${#dossiers[@]} )); then rm -rf -- "${dossiers[@]}"; fait "Hibou · Code : espace de travail et conversations effacés."; fi
   if [[ -n "$mail" ]] && composant chat; then
     s=$(chat_donnees effacer "$mail") || erreur "Chat : effacement incomplet." "Relance la même commande : elle reprend où elle s’est arrêtée."

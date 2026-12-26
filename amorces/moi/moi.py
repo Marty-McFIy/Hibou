@@ -52,8 +52,18 @@ def personne_neuve(compte):
             "visite": False, "vus": {}, "avis": [], "lus": 0}
 
 
+def ont_relu(revues):
+    """Revues d'une PR → identifiants de ceux dont l'avis vaut toujours : ni redemandé, ni écarté, ni dépassé par un commit."""
+    d = {}
+    for v in revues:
+        if v["state"] in ("APPROVED", "REQUEST_CHANGES", "REQUEST_REVIEW") and v.get("user"):
+            d[str(v["user"]["id"])] = v["state"] != "REQUEST_REVIEW" and not v["stale"] and not v["dismissed"]
+    return {i for i, fait in d.items() if fait}
+
+
 def a_relire(prs, eq):
-    """PR ouvertes → {identifiant: {clé: avis}}. Relecteurs demandés ; à défaut, l'équipe qui relit ce dépôt. Jamais l'auteur."""
+    """PR ouvertes → {identifiant: {clé: avis}}. Relecteurs demandés ; à défaut, l'équipe qui relit ce dépôt. Jamais l'auteur,
+    ni qui a déjà donné son avis (« relu », ajouté par la ronde : Forgejo garde le relecteur parmi les demandés)."""
     r = {}
     for p in prs:
         if p.get("draft"):
@@ -64,7 +74,7 @@ def a_relire(prs, eq):
             qui |= set(eq.get(t["name"].lower(), {}))
         if not qui:
             qui = set(eq.get("doc" if depot == DOCS else "dev", {}))
-        for i in qui - {str(p["user"]["id"])}:
+        for i in qui - {str(p["user"]["id"])} - p.get("relu", set()):
             r.setdefault(i, {})[f"{depot}#{p['number']}"] = {"titre": p["title"], "detail": f"{depot} · à relire", "lien": p["html_url"]}
     return r
 
@@ -163,7 +173,8 @@ def ronde():
     prs, pages = {}, {}
     if "pr" in voulus:
         depots = {p["repository"]["full_name"] for p in tout("/repos/issues/search?owner=hibou&type=pulls&state=open")}
-        prs = a_relire([p for d in sorted(depots) for p in tout(f"/repos/{d}/pulls?state=open")], n)
+        prs = a_relire([p | {"relu": ont_relu(tout(f"/repos/{d}/pulls/{p['number']}/reviews"))}
+                        for d in sorted(depots) for p in tout(f"/repos/{d}/pulls?state=open")], n)
     if "page" in voulus:
         t = next((t for t in lire(f"/repos/{DOCS}/issues?state=open&type=issues&limit=50&q={urllib.parse.quote('Pages à revoir')}")
                   if t["title"] == "Pages à revoir"), None)
@@ -260,10 +271,10 @@ def reponse(methode, autorisation, corps=b""):
 def amont_ok(valeur):
     """La demande vient de Caddy : en-tête X-Hibou-Amont égal au secret du site. Sans secret : refus."""
     try:
-        secret = AMONT.read_text().strip()
+        secrets = [x for x in AMONT.read_text().split() if len(x) >= 32]   # deux le temps d'un renouvellement (nouveau, ancien)
     except OSError:
         return False
-    return len(secret) >= 32 and hmac.compare_digest((valeur or "").encode(), secret.encode())
+    return any([hmac.compare_digest((valeur or "").encode(), x.encode()) for x in secrets])
 
 
 class R(http.server.BaseHTTPRequestHandler):

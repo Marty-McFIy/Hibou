@@ -3281,3 +3281,41 @@ Essayé hors serveur, avec les vraies images en conteneurs ; ce qui reste à con
 - Correction : règles communes appliquées ; la page renouvelle la session avant de lire les avis, comme « Pour toi » (N530).
 - Contournement : aucun ; version pas encore publiée. Le service vérifiait déjà chaque personne auprès de Forgejo.
 - Preuve : autotest ; à confirmer au banc, avec le service lancé par systemd.
+
+### N867 — Images illisibles par Trivy : la préparation du bundle s’arrêtait
+
+- Symptôme : `hibou telecharger` finit en erreur `jq: error: Could not open file …/*.json`, ou sur « Trivy non téléchargé », alors que l’analyse
+  des images informe sans bloquer.
+- Cause : aucune image lue, `"$d"/*.json` restait tel quel et `jq` échouait ; `trivy_binaire` arrête la commande si GitHub ne répond pas.
+- Correction : les deux cas donnent une note et la préparation continue ; le dossier de travail est effacé.
+- Preuve : autotest (Trivy injoignable, puis aucune image lisible) ; il échoue avec l’ancienne fonction.
+
+### N868 — Notifications personnelles : refusées après un renouvellement du secret de Caddy
+
+- Symptôme : la page des notifications répond « Accès refusé » à tout le monde après un renouvellement du secret entre Caddy et les services de l’hôte.
+- Cause : `moi.py` lisait le fichier entier comme un seul secret ; il porte deux lignes le temps d’un renouvellement.
+- Correction : chaque ligne est acceptée, comme dans la page d’administration. Le service lit une copie faite à son démarrage : le renouvellement
+  passe donc avant `moi_installer`, qui le relance.
+- Preuve : autotest à deux lignes ; ordre à contrôler à la fusion avec la 0.27.0, puis au banc.
+
+### N869 — Questions de l’équipe absentes d’une forge déjà installée
+
+- Symptôme : après `hibou mettre-a-jour forge`, `hibou-eval` ne reçoit ni le dossier `equipe/` ni son contrôle.
+- Cause : la pull request des outils n’était proposée que par `hibou configurer`, qu’une mise à jour ne rejoue pas.
+- Correction : proposée aussi à la mise à jour, comme pour `hibou-docs` et `modele-projet`.
+- Preuve : lecture des deux chemins ; à constater au banc (point 5 de la liste).
+
+### N870 — Notifications : une pull request déjà relue restait « à relire »
+
+- Symptôme : la personne a donné son avis, la notification reste jusqu’à la fusion ; un nouveau commit ne la prévient pas.
+- Cause : Forgejo garde le relecteur parmi les demandés après son avis ; les revues n’étaient pas lues.
+- Correction : un avis donné (accord ou demande de changement) retire la notification ; un commit, un avis écarté ou une nouvelle demande la ramène.
+- Preuve : vrai Forgejo 17.0.5 (accord, commit, nouvelle demande, nouvel accord) et autotest.
+
+### N871 — Cluster : l’annonce restait quand seul un nœud supervisé échouait
+
+- Symptôme : `hibou mettre-a-jour cluster` a mis à jour tous les serveurs, un nœud seulement supervisé échoue, et le chat affiche toujours « Mise à
+  jour en cours », toute la journée après une mise à jour de nuit.
+- Cause : l’annonce n’était retirée que si tout avait réussi.
+- Correction : retirée dès que les serveurs sont passés ; elle reste si l’un d’eux a échoué. Le bilan en erreur ne change pas.
+- Preuve : fonction exécutée avec des étapes simulées, dans les quatre cas (aucun échec, hôte de forge, autre hôte, nœud supervisé).

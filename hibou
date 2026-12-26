@@ -14879,6 +14879,14 @@ assert a.startswith("df = pd.read_csv(\"/mnt/uploads/ventes d'été.csv\", sep='
 assert a.endswith("Ville | CA | Date\nÉvry | 1 234,50 | 01/02/2026\nPau | 8,25 | 02/02/2026"), a
 a = c.apercu("x.csv", b"a,b\n1.5,2\n3,4\n")
 assert "sep=','" in a and "decimal" not in a and "skiprows" not in a, a
+# N885 : coin vide d’un tableau croisé, virgules d’un commentaire, milliers à la française d’Excel (espace insécable).
+a = c.apercu("x.csv", ";Janvier;Février\nA;1\u202f000;2,5\nB;5;6\n".encode())
+assert a.startswith("df = pd.read_csv('/mnt/uploads/x.csv', sep=';', encoding='utf-8-sig', decimal=\",\", thousands='\\u202f', engine=\"python\")\n2 lignes."), a
+assert "sep=';'" in c.apercu("x.csv", "Id;Note\n1;oui, ok, vu, fait\n2;non, a, b, c\n".encode())
+sys.path.insert(0, sys.argv[1].rsplit("/", 1)[0]); import documents as d
+for t in ("Anonymise ce tableau", "Remets les vrais noms", "Remplis ce tableau", "Complète ce formulaire", "Donne la liste complète des sites du tableau", "Combien de fiches complètes ?", "Comment remplir ce tableau ?"):
+    assert c.fait_ailleurs(t) == (d.demande(t) in ("anonymiser", "retablir", "remplir")), t
+assert c.fait_ailleurs("Remplis ce tableau") and not c.fait_ailleurs("Donne la liste complète des sites du tableau")
 assert c.images_oubliees(['{"stdout": "![Output Image](/api/v1/files/1/content)"}'] * 2, "Voici") == "\n\n![Graphique](/api/v1/files/1/content)"
 assert c.images_oubliees(["![Output Image](/a)"], "voir ![x](/a)") == ""
 try:
@@ -14910,6 +14918,18 @@ assert not any(x in r for x in ("Dupont", "dupont", "Leroy", "06 12", "192.0", "
 assert r.count("[Personne 1]") == 3 and "Version 10.2.1, 12345 lignes, 127.0.0.1" in r and "Azerty" not in d.table_en_markdown(t), r
 l = d.table_de([{"role": "assistant", "content": d.table_en_markdown(t)}])
 assert d.poser("[personne 1] et [Lieu 9]", d.retablir("[personne 1] et [Lieu 9]", l)) == "Jean Dupont et [Lieu 9]", l
+# N884 : ce qui restait en clair, et ce qui était masqué à tort.
+def anonyme(x, *courants):
+    t = d.Table(); d.reperer(x, t); l = [n for n, _ in d.candidats(x)]
+    for g, n in d.classement("\n".join(f"{i} {'courant' if n in courants else 'personne'}" for i, n in enumerate(l, 1)), l): t.ajouter(g, n)
+    return d.poser(x, d.masque(t)(x))
+for x in ("Mot de passe du compte admin : hibou26!", "Mot de passe\nhibou26!", "secret 5 $1$ab$hibou26!", "snmp-server community hibou26! RO", 'password = "a,hibou26!"'):
+    assert "hibou26" not in anonyme(x), anonyme(x)
+assert "dupont" not in anonyme("Contact : Dupont (compte dupont).").lower()
+assert anonyme("Claire Petit suit une procédure claire, à 14:30:25. La clé est posée là. Mot de passe : voir le coffre.", "Mot", "La").endswith("] suit une procédure claire, à 14:30:25. La clé est posée là. Mot de passe : voir le coffre.")
+assert "[" not in anonyme("std::a 10:11:12") and "fe80" not in anonyme("vu en fe80::1:2")
+assert len(d.candidats("\n".join(f"Nom{chr(65 + i // 26)}{chr(97 + i % 26)}" for i in range(420)))) == 420
+assert d.texte_du_fichier("a.log", "Évry".encode("utf-16")) == "Évry"
 assert d.a_dire("## Titre\n\n- La **copie** part à [2 h](/x) [1].\n\n| a |\n|---|\n```sh\nls\n```\nFin.") == "Titre\nLa copie part à 2 h .\nFin."
 assert d.a_dire("Voici le résumé audio :\n\nLa copie part à 2 h.") == "La copie part à 2 h."
 assert d.valeurs_de("1 = Lille\n2: ?\n[[3]] = 12,5\n9 = x", 3) == {1: "Lille", 3: "12,5"}
@@ -14920,6 +14940,10 @@ except ImportError:
 def zippe(**f):
     b = io.BytesIO(); z = zipfile.ZipFile(b, "w"); [z.writestr(n, c) for n, c in f["f"].items()]; z.close(); return b.getvalue()
 def lu(b, n): return zipfile.ZipFile(io.BytesIO(b)).read(n).decode()
+c = zippe(f={"ppt/charts/c.xml": '<c:v xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">Jean Dupont</c:v>', "ppt/embeddings/a.xlsx": zippe(f={"xl/worksheets/s.xml":
+    f'<worksheet xmlns="{d.S[1:-1]}"><c r="A1"><v>612345678</v></c><oddHeader>&amp;LVu par Jean Dupont</oddHeader></worksheet>'})})
+u = d.Table([("[Personne 1]", "Jean Dupont")]); d.reperer(d.texte_du_fichier("a.pptx", c), u); n, _ = d.changer_fichier("a.pptx", c, d.masque(u)); e = lu(zipfile.ZipFile(io.BytesIO(n)).read("ppt/embeddings/a.xlsx"), "xl/worksheets/s.xml")
+assert "Dupont" not in lu(n, "ppt/charts/c.xml") and "[Téléphone 1]" in e and "&amp;LVu par [Personne 1]" in e, e   # graphique, son classeur, numéro saisi en nombre
 w = lambda c: zippe(f={"word/document.xml": f'<w:document xmlns:w="{d.W[1:-1]}"><w:body>{c}</w:body></w:document>', "docProps/core.xml": '<a xmlns:dc="x"><dc:creator>Paul</dc:creator></a>'})
 p = lambda *t: "<w:p>" + "".join(f"<w:r><w:rPr><w:b/></w:rPr><w:t>{x}</w:t></w:r>" for x in t) + "</w:p>"
 n, _ = d.changer_fichier("a.docx", w(p("Vu par Jean Du", "pont hier") + "<w:p/>"), d.masque(t))
@@ -14934,6 +14958,7 @@ f = {"xl/workbook.xml": f'<workbook xmlns="{d.S[1:-1]}" xmlns:r="http://schemas.
      "xl/worksheets/s.xml": f'<worksheet xmlns="{d.S[1:-1]}"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row><row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2"><f>A3</f></c></row><row r="3"><c r="A3" s="4"/></row></sheetData></worksheet>'}
 _, _, vu, z = d.zones_de("m.xlsx", zippe(f=f))
 assert vu == "Feuille « A »\nNom : | [[1]]\nPrix\n[[2]]", vu
+assert ">8 12<" in lu(d.remplir("m.xlsx", zippe(f=f), {1: "8 12"}), "xl/worksheets/s.xml") and ">12345<" in lu(d.remplir("m.xlsx", zippe(f=f), {1: "12 345"}), "xl/worksheets/s.xml")   # N886
 x = lu(d.remplir("m.xlsx", zippe(f=f), {1: "Ana", 2: "12,5"}), "xl/worksheets/s.xml")
 assert '<c r="B1" t="inlineStr"><is><t xml:space="preserve">Ana</t></is></c>' in x and '<c r="A3" s="4"><v>12.5</v></c>' in x and "<f>A3</f>" in x, x
 PY

@@ -4222,3 +4222,31 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
   demandée, prise pour celle de la procédure, ont été retirés de la consigne ; la phrase d’annonce est retirée avant lecture.
   Autotest (texte nettoyé avant lecture) ; 50 s de son faites en 7 s sur quatre cœurs, moteur chargé compris.
 - Limite : WAV, 2,6 Mo par minute. Une voix de synthèse prononce mal certains sigles.
+
+### N884 — Anonymiser : des noms et des mots de passe restaient en clair sans être signalés
+
+- Constat, reproduit : au-delà de 200 noms, la suite d’une liste restait en clair et n’était pas annoncée ; même chose pour les noms d’un graphique et de son
+  classeur, d’un en-tête d’Excel, pour un téléphone ou un SIRET saisi en nombre, pour « Contact : Dupont (compte dupont) », pour « Mot de passe du compte admin : … », un
+  mot de passe dans un tableau et les secrets d’une configuration réseau. Un fichier UTF-16 (sortie de PowerShell) donnait « rien à masquer ».
+- Deux documents dans une conversation : « [Personne 1] » du premier revenait avec le nom du second. « Anonymise aussi … » ne marchait pas après un texte collé,
+  et une longue consigne passait pour le document à la place du fichier joint.
+- Masqué à tort : les heures (14:30:25, prises pour des adresses IPv6), « voir » dans « mot de passe : voir le coffre », « claire » à cause de Claire Martin.
+- Diff : `documents.py`. Le nom non soumis au modèle est masqué ; numéros continués d’un document à l’autre ; règles et parties de fichier ajoutées ; si le document
+  parle de mots de passe, la réponse demande de vérifier.
+- Limite : un mot de passe dans une colonne d’Excel n’est pas reconnu, seulement annoncé ; un nom de serveur en minuscules sans domaine non plus.
+- Test : autotest ; Word, Excel et PowerPoint fabriqués, conversation complète avec un modèle simulé. Pas avec un vrai modèle, ni ouvert dans Office.
+
+### N885 — Calculs : première ligne perdue, nombres collés, colonnes mal coupées
+
+- Constat, reproduit avec pandas : tableau croisé dont le coin est vide, la première ligne de données servait de titres et manquait au total, sans erreur. CSV d’Excel
+  en français : « 1 234,50 » avec une espace insécable restait du texte, `sum()` collait les valeurs. Des virgules dans un commentaire passaient pour le séparateur.
+  « Combien de fiches complètes par site ? » n’activait pas le calcul.
+- Diff : `calculs.py`. Coin vide compté comme rempli, séparateur choisi par la régularité des colonnes, milliers lus tels qu’ils sont écrits ; les demandes laissées à
+  `documents.py` sont les mêmes que les siennes, comparées par l’autotest. Test : autotest, pandas 3.
+
+### N886 — Modèle rempli : `.dotx` refusé par Word, « 8 12 » devenu 812
+
+- Constat : un `.dotx` était rendu en `.docx` en restant déclaré comme modèle ; une valeur avec une espace devenait un seul nombre ; « la liste complète des
+  sites du tableau » était prise pour un modèle à remplir.
+- Diff : type du document corrigé, espace admise seulement entre milliers, « complète » reconnu en début de demande. Test : autotest pour les nombres et les demandes ;
+  type relu dans le fichier. À ouvrir dans Word.

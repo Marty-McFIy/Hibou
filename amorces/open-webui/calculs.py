@@ -1,7 +1,7 @@
 """
 title: Calculs sur un tableau
 author: Hibou
-version: 0.1.0
+version: 0.1.1
 description: Tableau joint (Excel ou CSV) : Hibou calcule et trace avec du Python dans le navigateur de la personne, au lieu de compter de tête. Rien à activer.
 """
 # N772 : Open WebUI livre un interpréteur Python (Pyodide) qui tourne dans le navigateur, sans réseau. Il fallait l'activer à la main à chaque
@@ -11,6 +11,7 @@ import csv
 import inspect
 import io
 import re
+import unicodedata
 
 LUS = (".xlsx", ".xlsm", ".csv", ".tsv")   # shortcut: .xls et .ods ne se lisent pas dans Pyodide, à ajouter s'il reçoit xlrd et odfpy
 FEUILLES, LIGNES, COLONNES = 6, 4, 25
@@ -21,9 +22,31 @@ STYLE = 'plt.style.use({"figure.autolayout": True, "axes.prop_cycle": plt.cycler
 
 
 def ligne_entete(lignes: list) -> int:
-    """Rang de la ligne de titres : la première des dix premières qui a le plus de cases remplies (un titre au-dessus n'en a qu'une)."""
-    pleines = [sum(c != "" for c in l) for l in lignes[:10]] or [0]
-    return pleines.index(max(pleines))
+    """Rang de la ligne de titres : la première des dix premières assez remplie (un titre au-dessus n'a qu'une case). Le coin en haut à gauche
+    d'un tableau croisé est souvent vide : il compte comme rempli, sinon la première ligne de données passait pour les titres et manquait au total."""
+    pleines = [bool(l[1:]) and any(c != "" for c in l[1:]) + sum(c != "" for c in l[1:]) for l in lignes[:10]] or [0]
+    assez = max(pleines) - (max(pleines) > 3)   # une case de titre oubliée
+    return next(i for i, n in enumerate(pleines) if n >= assez)
+
+
+def separateur(texte: str) -> str:
+    """Celui qui donne le même nombre de colonnes au plus de lignes : une virgule de commentaire ou de décimale n'en est pas un."""
+    def note(s):
+        n = [len(l) for l in csv.reader(texte.splitlines()[:20], delimiter=s)] or [1]
+        m = max(sorted(set(n), reverse=True), key=n.count)
+        return (n.count(m), m) if m > 1 else (0, 1)
+    return max(";,\t|", key=note)
+
+
+# Demandes faites par documents.py dans le fichier lui-même : mêmes formes que sa fonction demande (comparées par autotest).
+RE_FAIT_AILLEURS = re.compile(r"\b(anonymise[rs]?|pseudonymiser?)\b|\b(remets|remettre|remet|retablis|retablir|restaurer?)\b.*\b(noms|valeurs|donnees|informations)\b|"
+                              r"(\b(remplis|remplir|completer|renseigner?)|(^|, ?|\b(et|puis|alors|maintenant) )complete)(-(le|la|les)\b|\b.{0,40}\b"
+                              r"(modele|formulaire|trame|fiche|tableau|gabarit|document|fichier|classeur|cerfa|questionnaire)\b)")
+
+
+def fait_ailleurs(texte: str) -> bool:
+    t = unicodedata.normalize("NFKD", re.split(r"[.?!:\n]", (texte or "").strip(), maxsplit=1)[0][:200].lower().replace("’", "'")).encode("ascii", "ignore").decode()
+    return not re.match(r"(ou|comment|pourquoi|quand|qui|que|quel|quelle|est-ce)\b", t) and bool(RE_FAIT_AILLEURS.search(t))
 
 
 def montrer(lignes: list, debut: int) -> str:
@@ -51,12 +74,14 @@ def apercu(nom: str, donnees: bytes) -> str:
         except UnicodeDecodeError:
             texte, code = donnees.decode("cp1252", "replace"), "cp1252"
         debut = texte[:20000]
-        sep = "\t" if nom.lower().endswith(".tsv") else max(";,\t|", key=lambda s: sum(l.count(s) for l in debut.splitlines()[:20]) if s != "," else
-                                                             sum(len(re.findall(r",(?!\d+(?:[;\t|]|$))", l)) for l in debut.splitlines()[:20]))
+        sep = "\t" if nom.lower().endswith(".tsv") else separateur(debut)
         lignes = list(csv.reader(io.StringIO(debut), delimiter=sep))
         n = ligne_entete(lignes)
         virgule = sep != "," and re.search(r"(^|[;\t|\"])-?\d[\d \u00a0\u202f]*,\d+($|[;\t|\"])", debut, flags=re.M)
-        options = f", sep={sep!r}, encoding={code!r}" + (f", skiprows={n}" if n else "") + (', decimal=",", thousands=" "' if virgule else "")
+        # Excel sépare les milliers par une espace insécable (U+00A0 ou U+202F) : pandas gardait du texte et sum() collait les nombres (son moteur rapide ne lit pas ce séparateur).
+        milliers = re.search(r"(?:^|[;\t|\"])-?\d{1,3}([ \u00a0\u202f])\d{3}(?!\d)", debut, flags=re.M)
+        options = (f", sep={sep!r}, encoding={code!r}" + (f", skiprows={n}" if n else "") + (', decimal=","' if virgule else "")
+                   + ("" if not milliers else ', thousands=" "' if milliers[1] == " " else f', thousands={milliers[1]!r}, engine="python"'))
         return f"df = pd.read_csv({chemin!r}{options}){dates(lignes, n)}\n{len(texte.splitlines()) - n - 1} lignes. Début :\n{montrer(lignes, n)}"
     from python_calamine import CalamineWorkbook   # celui d'Open WebUI
     classeur, morceaux = CalamineWorkbook.from_filelike(io.BytesIO(donnees)), []
@@ -102,7 +127,7 @@ class Filter:
         c = dernier.get("content")
         texte = " ".join(p.get("text") or "" for p in c if isinstance(p, dict)) if isinstance(c, list) else c or ""
         texte = re.sub(r"\A\s*<attached_files>.*?</attached_files>\s*", "", texte, flags=re.S)   # N778 : ajouté par Open WebUI 0.14
-        if re.match(r"(?i)[^.?!:\n]{0,40}\b(anonymis|pseudonymis|remet|rétabli|restaure|rempli|complète|complete|renseign)", texte):
+        if fait_ailleurs(texte):
             return body   # fait par documents.py dans le fichier lui-même
         from open_webui.models.files import Files
         from open_webui.storage.provider import Storage

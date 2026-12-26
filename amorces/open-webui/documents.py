@@ -1,7 +1,7 @@
 """
 title: Documents joints
 author: Hibou
-version: 0.1.0
+version: 0.1.1
 description: Trois demandes en français, sans bouton : « Anonymise ce document » (puis « Remets les vrais noms ») « Remplis ce modèle » (Word ou Excel, mise en page gardée) et « Fais un résumé audio ».
 """
 # N773, N774, N779 : le modèle ne recopie jamais le document. Il classe des noms ou donne la valeur de zones numérotées ; ce filtre fait le reste
@@ -18,6 +18,10 @@ import zipfile
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+# Textes hors des paragraphes : graphiques, en-têtes imprimés et commentaires d'Excel ; titres de colonnes des tableaux et valeurs des tableaux croisés.
+LIBRES = {"{http://schemas.openxmlformats.org/drawingml/2006/chart}v", "{http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments}text",
+          *(S + x for x in ("oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter"))}
+LIBRES_ATTRIBUTS = {S + "tableColumn": "name", S + "cacheField": "name", S + "s": "v"}
 ESPACE = "{http://www.w3.org/XML/1998/namespace}space"
 BUREAU = (".docx", ".docm", ".dotx", ".xlsx", ".xlsm", ".pptx")
 TEXTE = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".yml", ".yaml", ".ini", ".conf", ".cfg", ".html", ".sql", ".sh", ".ps1", ".py", ".eml")
@@ -89,11 +93,34 @@ def texte_de(bloc) -> str:
     return "".join(t for _, t in morceaux(bloc))
 
 
+def libres(racine):
+    """(élément, attribut ou None, texte, texte sans les codes de mise en page « &L » d'un en-tête d'Excel, à la même longueur)."""
+    for e in racine.iter():
+        k = LIBRES_ATTRIBUTS.get(e.tag)
+        if (e.tag in LIBRES and e.text) or (k and e.get(k)):
+            t = e.get(k) if k else e.text
+            yield e, k, t, re.sub(r'&("[^"]*"|\d+|[A-Za-z])', lambda m: "\n" * len(m[0]), t) if e.tag.endswith(("Header", "Footer")) else t
+
+
+def nombre_long(c) -> str:
+    """Numéro saisi comme un nombre dans Excel (SIRET, téléphone : le zéro de tête, perdu à la saisie, est remis), ou ""."""
+    v = (c.findtext(S + "v") or "") if c.get("t") in (None, "n") and c.find(S + "f") is None else ""
+    return "" if not re.fullmatch(r"[1-9]\d{8,14}", v) else "0" + v if len(v) == 9 else v
+
+
 # --- anonymiser ---------------------------------------------------------------
-MOTS = r"secret|token|jeton|password|passwd|mdp|pwd|mot de passe|api[_-]?key|private[_-]?key|clé|cle|community|credential"
+PASSE = r"password|passwd|mdp|pwd|mots? de passe|passphrase"
+MOTS = rf"secret|token|jeton|{PASSE}|api[_-]?key|private[_-]?key|clé|cle|community|credential"
+# Suite d'une phrase et non un secret : « mot de passe : voir le coffre », « la clé est posée ici ». Sinon, « voir » était masqué partout, sans retour.
+PHRASE = r"(?!(?:voir|demande\w*|dans|chez|sous|sur|avec|pour|obligatoire|nécessaire|requise?|inconnue?|identique|différente?|toujours|aucune?|bien|trop|plus)(?!\w))"
 REGLES = [   # (genre, forme, groupe à masquer) : ce qui se reconnaît sans modèle, dans cet ordre
     ("Secret", r"-----BEGIN [A-Z ]*-----.*?-----END [A-Z ]*-----", 0),
-    ("Secret", rf"(?i)(?<![a-zé])(?:{MOTS})(?:[_-]\w+)*[\"']?\s*(?:[:=]|est)\s*[\"']?([^\s\"',;<>]{{4,}})", 1),
+    ("Secret", rf"(?i)(?<![a-zé])(?:{MOTS})(?:[_-]\w+)*[\"']?\s*[:=]\s*([\"'])([^\n]{{4,}}?)\1", 2),
+    ("Secret", rf"(?i)(?<![a-zé])(?:{MOTS})(?:[_-]\w+)*[\"']?\s*(?:[:=]|est(?!\s+[a-zà-ÿ]+ée?s?(?!\w)))\s*[\"']?{PHRASE}([^\s\"',;<>]{{4,}})", 1),
+    ("Secret", rf"(?i)(?<![a-zé])(?:{PASSE}) [^:=\n]{{1,40}}[:=]\s*{PHRASE}([^\s\"',;<>]{{4,}})", 1),                            # mot de passe du compte admin : …
+    ("Secret", rf"(?im)^\s*(?:{PASSE})\b[^:=\n]{{0,30}}:?\n(?=\S*[\d\W_])(\S{{4,60}})$", 1),                                    # case d'un tableau, valeur dans la suivante
+    ("Secret", r"(?i)\b(?:password|secret|pre-shared-key|psk|key-string)\s+(?:(?:encrypted|cipher|sha\d*|\d{1,2})\s+)*(?=\S*\d)(\S{4,})", 1),   # configuration réseau
+    ("Secret", r"(?i)\bsnmp[^\n]{0,30}\bcommunity\s+(?:(?:name|read-only|read-write)\s+)?\"?([^\s\"]{4,})", 1),
     ("Secret", r"(?i)\b(?:bearer|basic)\s+([A-Za-z0-9+/_=.~-]{8,})", 1),
     ("Secret", r"\beyJ[\w-]+\.[\w-]+\.[\w-]*|\b(?:sk|ghp|gho|ghs|hf|glpat|github_pat)[-_][A-Za-z0-9_-]{12,}", 0),
     ("Courriel", r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", 0),
@@ -106,7 +133,7 @@ REGLES = [   # (genre, forme, groupe à masquer) : ce qui se reconnaît sans mod
     ("Date de naissance", r"(?i)\bnée?s? le (\d{1,2}[ /.-](?:\d{1,2}|[a-zéû]+)[ /.-]\d{2,4})", 1),
     ("Adresse MAC", r"(?i)(?<![\w:-])[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}(?![\w:-])", 0),
     ("Adresse IP", r"(?<![\w.])(?!127\.|0\.|255\.)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:/\d{1,2})?(?![\w.]\d|\w)", 0),
-    ("Adresse IP", r"(?i)(?<![\w:.])(?:[0-9a-f]{1,4}:){2,7}(?::?[0-9a-f]{1,4}){1,7}(?![\w:])", 0),
+    ("Adresse IP", r"(?i)(?<![\w:.])(?!::1(?![\w:]))(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?=[0-9a-f:]*::)[0-9a-f:]{3,39})(?![\w:])", 0),   # pas une heure (14:30:25)
     ("Serveur", r"(?i)(?<![\w.-])(?:[a-z0-9-]+\.)+(?:local|lan|intra|intranet|internal|corp|home)(?![\w-])", 0),
     ("Adresse", r"(?i)\b\d{1,4}(?: ?(?:bis|ter))?,? (?:rue|avenue|av\.|boulevard|bd|place|chemin|route|allée|impasse|quai|cours|square) [^,;\n|]{2,60}", 0),
     ("Adresse", r"\b(?!\d+ (?:Go|Mo|Ko|To|Hz|V|W|A)\b)\d{5} [A-ZÉÈ][\w'’-]+(?:[ -][A-ZÉÈ][\w'’-]+)*", 0),
@@ -117,11 +144,16 @@ CIVILITE = re.compile(r"^(?:M\.|Mme|Mlle|Dr|Me|Monsieur|Madame)\s+")
 VIDES = set("le la les un une des ce cet cette ces il elle ils elles on je tu nous vous et ou où mais donc or ni car si de du en au aux par pour sur dans avec sans sous "
             "quand comme qui que quoi dont lors puis ensuite enfin après avant voir note notes attention objet titre page date nom total oui non bonjour cordialement merci "
             "janvier février mars avril mai juin juillet août septembre octobre novembre décembre lundi mardi mercredi jeudi vendredi samedi dimanche".split())
+# Noms de famille et prénoms qui sont aussi des mots : masqués seuls avec leur majuscule, sinon « une procédure claire » y passait.
+AUSSI_MOTS = set("aurore avril beau berger blanc blanche bon boucher boulanger bourgeois brun carré chevalier claire court cousin croix dubois fleur fontaine fort france "
+                 "grand gros jardin jeune long marchand marin maison mercier meunier moulin noir olive page petit pierre place pont prudence riche rivière roche roi rose "
+                 "rouge roux sage serein simple tour vallée vert violette voisin".split())
 GENRES = {"personne": "Personne", "organisation": "Organisation", "lieu": "Lieu", "projet": "Projet"}
 
 
 def candidats(texte: str, limite: int = 200) -> list:
-    """[(nom, extrait)] : suites de mots à majuscule à faire classer par le modèle, les plus parlantes d'abord. Fonction pure."""
+    """[(nom, extrait)] : suites de mots à majuscule à faire classer par le modèle, les plus parlantes d'abord. Au-delà de la limite, extrait vide :
+    le nom n'est pas soumis au modèle, donc masqué ; seuls les mots de début de phrase sont alors laissés. Fonction pure."""
     minuscules, vus = set(re.findall(r"(?<![\w’'-])[a-zà-ÿ][\wà-ÿ-]+", texte)), {}
     for m in RE_NOMS.finditer(texte):
         brut = re.sub(r"\s+", " ", m[0]).strip(" .’'-")
@@ -132,15 +164,18 @@ def candidats(texte: str, limite: int = 200) -> list:
         while mots and mots[-1].lower() in VIDES:
             mots = mots[:-1]
         nom = " ".join(mots)
-        if len(nom) < 2 or nom.isdigit() or (len(mots) == 1 and (nom.lower() in VIDES or nom.lower() in minuscules and brut == nom)):
+        if len(nom) < 2 or nom.isdigit() or (len(mots) == 1 and nom.lower() in VIDES):
             continue
-        debut = not texte[:m.start()].rstrip(" ").endswith(tuple("abcdefghijklmnopqrstuvwxyzéèà,(:«")) and len(mots) == 1 and brut == nom
+        ligne = texte[texte.rfind("\n", 0, m.start()) + 1:(texte.find("\n", m.end()) + 1 or len(texte) + 1) - 1].strip() == m[0].strip()   # case d'un tableau
+        debut = not ligne and not texte[max(0, m.start() - 9):m.start()].rstrip(" ").endswith(tuple("abcdefghijklmnopqrstuvwxyzéèà,(:«")) and len(mots) == 1 and brut == nom
+        if debut and nom.lower() in minuscules:   # « Serveur en panne » ; pas « Contact : Dupont (compte dupont) »
+            continue
         rang = 0 if brut != nom else 1 if len(mots) > 1 else 3 if debut else 2   # civilité, plusieurs mots, milieu de phrase, début de phrase
         if nom not in vus or rang < vus[nom][0]:
             extrait = re.sub(r"\s+", " ", texte[max(0, m.start() - 35):m.end() + 35]).strip()
             vus[nom] = (rang, len(vus), extrait)
     ordre = sorted(vus.items(), key=lambda kv: kv[1][:2])
-    return [(n, e) for n, (_, _, e) in ordre[:limite]]
+    return [(n, e) for n, (_, _, e) in ordre[:limite]] + [(n, "") for n, (r, _, _) in ordre[limite:] if r < 3]
 
 
 class Table:
@@ -168,18 +203,20 @@ class Table:
 
     def formes(self) -> list:
         """[(expression, repère)] : la valeur, et pour une personne son nom seul, son prénom seul et ses identifiants usuels."""
-        r = {}
+        r, seul = {}, lambda x: f"(?-i:{re.escape(x.capitalize())}|{re.escape(x.upper())})" if x.lower() in AUSSI_MOTS else re.escape(x)
         for v, rep in self.reperes.items():
-            r[r"\s+".join(map(re.escape, v.split()))] = rep
+            r[seul(v) if rep.startswith("[Personne") and " " not in v else r"\s+".join(map(re.escape, v.split()))] = rep
         for v, rep in self.reperes.items():
             mots = [m for m in re.split(r"[\s]+", v) if len(m) > 2 and m.lower() not in VIDES]
             if rep.startswith("[Personne") and len(mots) > 1:
                 prenom, nom = mots[0], mots[-1]
                 sans = lambda x: re.escape(unicodedata.normalize("NFKD", x).encode("ascii", "ignore").decode().lower())
-                for f in (re.escape(nom), re.escape(prenom), rf"{sans(prenom)[0]}[._-]?{sans(nom)}", rf"{sans(prenom)}[._-]?{sans(nom)}",
+                if not sans(prenom) or not sans(nom):   # autre alphabet : pas d'identifiant à en tirer
+                    sans = re.escape
+                for f in (seul(nom), seul(prenom), rf"{sans(prenom)[0]}[._-]?{sans(nom)}", rf"{sans(prenom)}[._-]?{sans(nom)}",
                           rf"{sans(nom)}[._-]?{sans(prenom)}?", rf"{sans(nom)}[._-]?{sans(prenom)[0]}"):
                     r.setdefault(f, rep)
-        return sorted(r.items(), key=lambda x: -len(x[0]))
+        return sorted(r.items(), key=lambda x: (r"\s+" not in x[0], -len(x[0])))   # « Jean Dupont » avant « Dupont »
 
 
 def reperer(texte: str, table: Table):
@@ -212,9 +249,13 @@ def texte_du_fichier(nom: str, donnees: bytes) -> str:
             if p.endswith(".xml") and p.startswith(("word/", "xl/", "ppt/")):
                 racine = arbre(b)
                 r += [texte_de(x) for x in blocs(racine)] + [c.findtext(S + "v") or "" for c in racine.iter(S + "c") if c.get("t") == "str"]
-                r += [f.get("name") or "" for f in racine.iter(S + "sheet")]
+                r += [f.get("name") or "" for f in racine.iter(S + "sheet")] + [t for _, _, _, t in libres(racine)] + [n for c in racine.iter(S + "c") if (n := nombre_long(c))]
+            elif p.lower().endswith(BUREAU):   # classeur d'un graphique
+                r.append(texte_du_fichier(p, b))
         return "\n".join(r)
     if nom.lower().endswith(TEXTE):
+        if donnees[:2] in (b"\xff\xfe", b"\xfe\xff"):   # sorties de PowerShell : illisibles autrement, donc « rien à masquer »
+            return donnees.decode("utf-16")
         try:
             return donnees.decode("utf-8")
         except UnicodeDecodeError:
@@ -228,6 +269,10 @@ def changer_fichier(nom: str, donnees: bytes, changer) -> tuple:
         return poser(texte_du_fichier(nom, donnees), changer(texte_du_fichier(nom, donnees))).encode(), []
     pieces, images = ouvrir(donnees), 0
     for p, b in list(pieces.items()):
+        if p.lower().endswith(BUREAU):   # classeur d'un graphique
+            pieces[p], r = changer_fichier(p, b, changer)
+            images += bool(r)
+            continue
         if re.search(r"/(media|embeddings)/|thumbnail", p):
             images += 1
             if "thumbnail" in p:   # aperçu de la première page : illisible à vérifier, sans utilité
@@ -254,6 +299,14 @@ def changer_fichier(nom: str, donnees: bytes, changer) -> tuple:
                 v = c.find(S + "v")
                 if c.get("t") == "str" and v is not None and v.text:
                     v.text = poser(v.text, changer(v.text))
+                n = nombre_long(c)
+                if n and changer(n):
+                    en_texte(c, poser(n, changer(n)))
+            for e, k, t, vu in list(libres(racine)):
+                if k:
+                    e.set(k, poser(t, changer(vu)))
+                else:
+                    e.text = poser(t, changer(vu))
             for e in racine.iter():
                 for k, v in (e.attrib.items() if isinstance(e.tag, str) else ()):
                     if re.search(r"(^|\})(author|initials|displayName|userId|providerId|descr|title|alt)$", k) and v:
@@ -280,7 +333,7 @@ def oublies(donnees: bytes, valeurs: list) -> list:
     except zipfile.BadZipFile:
         tout = donnees.decode("utf-8", "ignore")
     from html import unescape
-    tout = unescape(tout).lower()
+    tout = re.sub(r"\[[^\[\]\n]{3,30} \d+\]", "", unescape(tout)).lower()   # « Téléphone » dans « [Téléphone 1] » n'est pas un oubli
     return [v for v in valeurs if len(v) > 3 and re.search(rf"(?<!\w){re.escape(v.lower())}(?!\w)", tout)]
 
 
@@ -452,6 +505,17 @@ def zones_xlsx(pieces: dict) -> tuple:
     return arbres, "\n".join(lignes), zones
 
 
+def en_texte(c, texte: str):
+    """Case d'Excel changée en texte, style gardé."""
+    from lxml import etree
+    for x in list(c):
+        c.remove(x)
+    c.set("t", "inlineStr")
+    t = etree.SubElement(etree.SubElement(c, S + "is"), S + "t")
+    t.text = texte
+    t.set(ESPACE, "preserve")
+
+
 def poser_case(racine, ligne: int, col: int, texte: str):
     """Case créée ou reprise avec son style ; un nombre reste un nombre."""
     from lxml import etree
@@ -465,17 +529,14 @@ def poser_case(racine, ligne: int, col: int, texte: str):
     if c is None:
         c = etree.Element(S + "c", r=ref)
         r.insert(sum(rang(re.match(r"[A-Z]+", x.get("r"))[0]) < col for x in r), c)
-    for x in list(c):
-        c.remove(x)
-    nombre = re.sub(r"[\s\u00a0\u202f]", "", texte).replace(",", ".")
-    if re.fullmatch(r"-?(0|[1-9]\d{0,14})(\.\d+)?", nombre):   # 0612… reste un texte
+    # 0612… reste un texte, « 8 12 » aussi : une espace ne sépare que des milliers.
+    if re.fullmatch(r"-?(0|[1-9]\d{0,14}|[1-9]\d{0,2}([ \u00a0\u202f]\d{3})+)([.,]\d+)?", texte):
+        for x in list(c):
+            c.remove(x)
         c.attrib.pop("t", None)
-        etree.SubElement(c, S + "v").text = nombre
+        etree.SubElement(c, S + "v").text = re.sub(r"[ \u00a0\u202f]", "", texte).replace(",", ".")
     else:
-        c.set("t", "inlineStr")
-        t = etree.SubElement(etree.SubElement(c, S + "is"), S + "t")
-        t.text = texte
-        t.set(ESPACE, "preserve")
+        en_texte(c, texte)
 
 
 def zones_de(nom: str, donnees: bytes) -> tuple:
@@ -542,6 +603,8 @@ def remplir(nom: str, donnees: bytes, valeurs: dict) -> bytes:
             ecrire(bloc, chg)
     for p, racine in arbres.items():
         pieces[p] = en_xml(racine)
+    if nom.lower().endswith(".dotx"):   # rendu en .docx : Word refuse un document déclaré comme modèle
+        pieces["[Content_Types].xml"] = pieces["[Content_Types].xml"].replace(b"template.main+xml", b"document.main+xml")
     return fermer(pieces)
 
 
@@ -554,6 +617,12 @@ def contenu_de(m: dict) -> str:
     return RE_JOINTS.sub("", " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text") if isinstance(c, list) else c or "")
 
 
+def suite_de(question: str) -> str:
+    """Ce qui suit la première phrase : le texte collé."""
+    r = re.split(r"[.?!:\n]", question.strip(), maxsplit=1)
+    return r[1].strip() if len(r) > 1 else ""
+
+
 def demande(texte: str):
     """"anonymiser", "retablir", "remplir" ou None, d'après la première phrase. Fonction pure, testée par autotest."""
     t = unicodedata.normalize("NFKD", re.split(r"[.?!:\n]", (texte or "").strip(), maxsplit=1)[0][:200].lower().replace("’", "'")).encode("ascii", "ignore").decode()
@@ -563,7 +632,8 @@ def demande(texte: str):
         return "anonymiser"
     if re.search(r"\b(remets|remettre|remet|retablis|retablir|restaure|restaurer)\b.*\b(noms|valeurs|donnees|informations)\b", t):
         return "retablir"
-    if re.search(r"\b(remplis|remplir|complete|completer|renseigne|renseigner)(-(le|la|les)\b|\b.{0,40}\b(modele|formulaire|trame|fiche|tableau|gabarit|document|fichier|classeur|cerfa|questionnaire)\b)", t):
+    # « Complète » ouvre la phrase : « la liste complète des sites du tableau » n'est pas un formulaire à remplir.
+    if re.search(r"(\b(remplis|remplir|completer|renseigne|renseigner)|(^|, ?|\b(et|puis|alors|maintenant) )complete)(-(le|la|les)\b|\b.{0,40}\b(modele|formulaire|trame|fiche|tableau|gabarit|document|fichier|classeur|cerfa|questionnaire)\b)", t):
         return "remplir"
     if re.search(r"\b(fais|faire|cree|creer|prepare|preparer|genere|generer|transforme|transformer|veux|voudrais|donne)\b.{0,60}\b(resume|version|podcast|synthese)( en)? (audio|a ecouter)\b|\b(fais|cree|prepare)\b.{0,20}\bpodcast\b", t):
         return "audio"
@@ -630,8 +700,7 @@ class Filter:
         if not action or __metadata__ is None:
             return body
         question = contenu_de(dernier)
-        colle = re.split(r"[.?!:\n]", question.strip(), maxsplit=1)
-        colle = colle[1].strip() if len(colle) > 1 else ""
+        colle = suite_de(question)
         etat = {"action": action, "nom": "", "donnees": b"", "texte": colle}
         try:
             if action == "audio":
@@ -658,13 +727,18 @@ class Filter:
                     etat["nom"], etat["donnees"], etat["texte"] = await self.fichier(body, user, None)
                 etat["lignes"], ajout = lignes, "\n\n---\nConsigne de Hibou : réponds seulement « Noms remis. »"
             else:
-                if len(colle) < 80:
+                # Fichier joint à ce message : c'est lui, même suivi d'une longue consigne.
+                if len(colle) < 80 or RE_JOINTS.match(str(dernier.get("content"))):
                     etat["nom"], etat["donnees"], etat["texte"] = await self.fichier(body, user, None)
                     etat["texte"] = (texte_du_fichier(etat["nom"], etat["donnees"]) if etat["donnees"] else "") or etat["texte"]
                     etat["plus"] = [x.strip(" «»\"'.") for x in re.split(r",|;| et ", re.split(r"(?i)\baussi\b", question, maxsplit=1)[1])] if re.search(r"(?i)\baussi\b", question) else []
+                if not etat["texte"]:   # texte court, ou « Anonymise aussi … » après un texte collé
+                    etat["texte"] = next((t for m in reversed(messages) if m.get("role") == "user" and demande(contenu_de(m)) == "anonymiser"
+                                          and len(t := suite_de(contenu_de(m))) >= (80 if etat.get("plus") else 15)), "")
                 if not etat["texte"]:
                     return body
-                etat["lignes"] = table_de(messages) if etat.get("plus") else []
+                # Numéros continués d'un document à l'autre : sinon, « [Personne 1] » du premier revenait avec le nom du second.
+                etat["lignes"] = table_de(messages)
                 deja = Table()
                 reperer(etat["texte"], deja)
                 liste = candidats(poser(etat["texte"], [(a, b, "…") for a, b, _ in masque(deja)(etat["texte"])]))
@@ -673,7 +747,7 @@ class Filter:
                 # Le document n'est pas nommé : un petit modèle le réclamait au lieu de classer.
                 ajout = ("Voici des noms numérotés, chacun suivi de l'extrait où il apparaît. Classe-les tous, une ligne par numéro, sous la forme « numéro genre ». Genres : personne, organisation, lieu, projet, ou courant pour un mot de tous les jours, un "
                          "produit du commerce ou un terme technique (Windows, Cisco, DNS). Exemple :\n1 personne\n2 courant\n\nRien d'autre, aucun outil.\n\n"
-                         + "\n".join(f"{i}. {n} — « {extraits[n]} »" for i, n in enumerate(etat["noms"], 1)))
+                         + "\n".join(f"{i}. {n} — « {extraits[n]} »" for i, n in enumerate(etat["noms"], 1) if extraits[n]))
                 dernier["content"] = ""   # le texte n'est pas renvoyé en entier au modèle
         except Exception as e:   # noqa: BLE001 — fichier illisible : dit à la personne
             etat, ajout = None, f"\n\n---\nConsigne de Hibou : le fichier joint n'a pas pu être lu ({type(e).__name__}). Dis-le à la personne en une phrase."
@@ -740,7 +814,7 @@ class Filter:
         for x in etat.get("plus") or []:
             table.ajouter("Terme", x)
         reperer(etat["texte"], table)
-        if not etat.get("lignes"):
+        if not (etat.get("plus") and etat.get("lignes")):
             for genre, n in classement(reponse, etat["noms"]):
                 table.ajouter(genre, n)
         from open_webui.models.users import Users   # les collègues, connus du chat, même si le modèle les a oubliés
@@ -761,7 +835,10 @@ class Filter:
             if nom:
                 remarques.append("la mise en page du PDF ou du fichier d’origine n’est pas gardée")
                 ext = "txt"
-        gardes = [n for n in etat.get("noms") or [] if n not in table.reperes and not changer(n)][:40]
+        gardes = [n for n in etat.get("noms") or [] if n not in table.reperes and not changer(n)]
+        gardes = gardes[:40] + ([f"et {len(gardes) - 40} autres"] if len(gardes) > 40 else [])
+        if re.search(rf"(?i)(?<![a-zé])(?:{PASSE})\b", etat["texte"]):   # colonne d'un tableau : la valeur n'est pas à côté du mot
+            remarques.append("le document parle de mots de passe : vérifie qu’il n’en reste aucun, surtout dans un tableau")
         if nom:
             # Le nom du fichier aussi peut parler : il est nettoyé.
             await joindre(re.sub(r"[\[\]/\\]", "", poser(racine, changer(racine))) + f" anonyme.{ext}", produit, user, emetteur)

@@ -17,6 +17,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Quiz** : tiré d’un document, avec questions à cocher et corrigé, à côté de la conversation (N776).
 - **Présentation et fiche de révision** à partir de documents : PowerPoint à ton modèle, avec ce qu’il faut dire dans les notes (N777).
 - **Résumé audio** : deux minutes à écouter, tirées de tes documents et lues par le serveur (N779).
+- **Corrigé à la relecture** : noms et mots de passe oubliés par l’anonymisation (N884), totaux faux sur certains tableaux (N885), modèle `.dotx` (N886).
 
 ## 0.28.0 — à paraître
 

@@ -357,7 +357,7 @@ def page(p, config):
           f"| Conservation | Conversations : {duree_chat} ; journal d'audit : {mois_audit} mois ; "
           "sauvegardes : selon la rétention de Proxmox et du PBS ; au départ d'une personne : effacement par « hibou comptes effacer » ; À compléter : délai après le départ |",
           "| Sécurité | Voir NIS2 h) et i) ci-dessus : chiffrement, contrôle d'accès, journal d'audit, sauvegardes |",
-          "| Droits des personnes | Accès et suppression de ses conversations dans le chat ; effacement de ses données par l'administrateur ; À compléter : contact pour exercer ses droits |",
+          "| Droits des personnes | Accès et suppression de ses conversations dans le chat ; copie de toutes ses données (« hibou comptes donnees ») et effacement par l'administrateur ; À compléter : contact pour exercer ses droits |",
           ""]
     return "\n".join(l)
 

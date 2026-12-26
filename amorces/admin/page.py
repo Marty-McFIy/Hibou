@@ -17,6 +17,7 @@ import depart
 
 D = os.environ.get("HIBOU_ADMIN_DOSSIER", "/srv/hibou/admin")
 AMONT = os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")
+BILANS, BILAN = os.environ.get("HIBOU_BILAN_DOSSIER", "/srv/hibou/bilans"), re.compile(r"20\d\d-\d\d\.pdf")
 
 
 def amont_ok(valeur, fichier=None):
@@ -400,6 +401,14 @@ def pistes():
         return []
 
 
+def bilans():
+    """Mois dont le bilan est prêt, le plus récent d'abord (N839)."""
+    try:
+        return sorted((f[:-4] for f in os.listdir(BILANS) if BILAN.fullmatch(f)), reverse=True)[:12]
+    except OSError:
+        return []
+
+
 def reglage(nom, texte=None):
     try:
         texte = texte if texte is not None else open(CONFIG).read()
@@ -680,7 +689,7 @@ def donnees(moi="admin"):
                               [(m, compte(p, time.time() - 7 * 86400)) for m, p in rs], prometheus("hibou_llm_contexte_max")),
             "controles": controles, "personnes": personnes, "regles": regles, "erreur_regles": err_regles,
             "propositions": propositions(), "appliques": appliques_seuls(), "arret": os.path.exists(os.path.join(os.path.dirname(PROPOSITIONS), "ARRET")),
-            "completion": completion(), "avis": avis(), "pistes": pistes(),
+            "completion": completion(), "avis": avis(), "pistes": pistes(), "bilans": bilans(),
             "composants": composants_connus(), "composants_actifs": reglage("HIBOU_COMPOSANTS").split(","),
             "acces": journal_acces(lignes), "demandes": h, "hote_vu": vu}
 
@@ -778,7 +787,7 @@ class R(http.server.BaseHTTPRequestHandler):
         return self.headers.get("X-Auth-Request-Preferred-Username") or self.headers.get("X-Auth-Request-User") or ""
 
     def envoyer(self, code, corps, type_="application/json"):
-        b = corps.encode() if isinstance(corps, str) else json.dumps(corps, ensure_ascii=False).encode()
+        b = corps if isinstance(corps, bytes) else corps.encode() if isinstance(corps, str) else json.dumps(corps, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", f"{type_}; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -813,6 +822,12 @@ class R(http.server.BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 vu = 0
             return self.envoyer(200, {"vu": vu, "maintenant": int(time.time())})
+        if "/bilans/" in p:   # lien de téléchargement : pas d'en-tête possible, rien de nominatif dedans
+            nom = p.rsplit("/", 1)[1]
+            try:
+                return self.envoyer(200, open(os.path.join(BILANS, nom), "rb").read(), "application/pdf") if BILAN.fullmatch(nom) else self.envoyer(404, {})
+            except OSError:
+                return self.envoyer(404, {"erreur": "bilan absent"})
         if p.endswith("/depart"):   # ce qui repose sur une personne, lu à l'ouverture de sa fiche (N833)
             nom = urllib.parse.unquote(self.path.partition("nom=")[2].split("&")[0]).lower()
             if self.headers.get("X-Hibou-Admin") != "1" or not depart.NOM.fullmatch(nom):

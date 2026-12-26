@@ -14,6 +14,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Accueil d’un nouvel arrivant** : page « Pour commencer » tirée de la documentation, proposée 30 jours sur la page d’accueil ; `nouveaux: 1` dans l’en-tête choisit les pages à lire (N836).
 - **Aide aux pannes** : quand une alerte part, Hibou réunit journaux, changements récents et procédure, puis propose une cause probable aux administrateurs, avec la ligne qui l’indique (N837).
 - **Remettre ses données à une personne** : `hibou comptes donnees <identifiant>` prépare une archive lisible (conversations, fichiers, souvenirs, tickets), qu’elle seule télécharge depuis la page d’accueil pendant 7 jours (N838).
+- **Bilan du mois en une page** : le 1er, un PDF dans la page d’administration (usage, documentation, disponibilité, alertes, électricité, à prévoir), comparé au mois précédent, sans aucun nom ; `hibou bilan --afficher` pour le mois en cours (N839).
 
 ## 0.28.0 — à paraître
 

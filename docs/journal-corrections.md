@@ -4083,3 +4083,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat : `comptes effacer` existe, pas son pendant. Répondre à une demande d’accès voulait dire lire la base du chat à la main.
 - Diff : `amorces/admin/donnees.py` (chat, Hibou · Code, forge, journal ; tables et colonnes de secrets écartées), `comptes_donnees` ; Caddy sert `/moi/donnees` d’après la session vérifiée ; `systemd-tmpfiles` efface après 7 jours ; `comptes effacer` retire aussi l’archive.
 - Test : autotest ; vrais Open WebUI 0.14.3, Forgejo 17.0.5, base OpenCode 1.19.6 et Caddy : archive complète, rien d’une autre personne ; refus pour une autre personne, sans connexion, avec un en-tête forgé et avec un nom piégé. oauth2-proxy était simulé.
+
+### N839 — Rien à montrer à la direction sur l’usage de Hibou
+- Constat : les nombres existent, dans cinq tableaux Grafana et un résumé hebdomadaire pour administrateurs. Personne ne voit venir un disque plein.
+- Diff : `amorces/supervision/bilan.py` (bases du chat, de Hibou · Code et de la forge ; Prometheus sur 30 jours ; PDF par `hibou-conformite --rendre`), minuterie `hibou-bilan` du composant `resume`, `hibou bilan`, liste et téléchargement dans la page d’administration. Les heures où forge est arrêtée comptent comme une coupure. Le dossier de conformité cite aussi la copie des données d’une personne (N838).
+- Test : autotest ; vrai Prometheus 3.5 avec 30 jours de mesures fabriquées : coupures de 2 h et 12 h, 300 W et disque qui se remplit retrouvés à leur valeur ; PDF d’une page par l’export du chat ; téléchargement refusé sans rôle et avec un nom piégé.

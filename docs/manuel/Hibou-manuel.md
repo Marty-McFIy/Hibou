@@ -1096,6 +1096,10 @@ Ce sujet se lit sans compte et ne dit que l’état de forge. Utilise bien l’a
 
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume l’usage, les évaluations, les sauvegardes et les alertes. Pour le lire à l’écran : `hibou semaine --afficher`, sur forge.
 
+Le 1er de chaque mois à 7 h, le **bilan du mois** tient sur une page, à montrer à ta direction : usage du chat et de Hibou · Code, documentation publiée, disponibilité des services, alertes, électricité, et ce qu’il faut prévoir (disque bientôt plein, essai de restauration trop ancien). Chaque nombre est comparé au mois précédent. Aucun nom, aucun contenu. Le PDF se télécharge depuis la page d’administration, sous « Utilisation sur 7 jours ». Pour voir le mois en cours : `hibou bilan --afficher`, sur forge.
+
+> **À savoir.** La disponibilité, les alertes et l’électricité portent sur les 30 derniers jours : la supervision ne garde pas plus. Un bilan demandé après coup n’a donc plus ces nombres, sauf s’il avait été fait en son temps.
+
 ## Comprendre une alerte
 
 Quelques minutes après une alerte, Hibou envoie une **piste** aux administrateurs. Elle s’affiche aussi en haut de la page d’administration :
@@ -2044,6 +2048,7 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | `evaluer <doc\|dev\|tout>` | forge | note les modèles |
 | `bench [--oui]` | hôte de forge | mesure la vitesse ; `--oui` en heures ouvrées |
 | `semaine [--afficher]` | forge | résumé de la semaine |
+| `bilan [AAAA-MM] [--afficher]` | forge | bilan du mois en une page |
 | `audit [jours] [personne]` | hôte ou forge | journal d’audit |
 | `conformite [--pdf]` | hôte | dossier NIS2, ANSSI, RGPD, règlement sur l’IA |
 

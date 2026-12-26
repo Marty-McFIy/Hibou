@@ -6258,6 +6258,37 @@ U
   fait "Aide aux pannes : une cause probable suit chaque alerte, dans la page d’administration et les notifications des administrateurs."
 }
 
+# Bilan du mois en une page (N839) : le 1er à 7 h, après le dossier de conformité (même rendu PDF).
+bilan_installer() {
+  install -d /usr/local/lib/hibou
+  install -m 644 "$ICI_HIBOU/amorces/supervision/bilan.py" /usr/local/lib/hibou/
+  cat > /etc/systemd/system/hibou-bilan.service <<'U'
+[Unit]
+Description=Hibou : bilan du mois écoulé, en une page
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hibou/bilan.py
+U
+  cat > /etc/systemd/system/hibou-bilan.timer <<'U'
+[Unit]
+Description=Hibou : bilan du mois, le 1er à 7 h
+[Timer]
+OnCalendar=*-*-01 07:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-bilan.timer >/dev/null 2>&1
+  fait "Bilan du mois en une page : le 1er à 7 h, dans la page d’administration (hibou bilan --afficher pour le mois en cours)."
+}
+
+bilan() {  # [AAAA-MM] [--afficher] : sur forge
+  exiger_root
+  [[ -f /usr/local/lib/hibou/bilan.py ]] || erreur "Cette commande se lance sur forge." "Sur forge : sudo /usr/local/lib/hibou/hibou bilan --afficher"
+  python3 -I /usr/local/lib/hibou/bilan.py "$@"
+}
+
 # Alerte de secours (N830) : les alertes partent de forge ; doc et dev la surveillent et ont chacun un petit ntfy, lisible sans compte
 # (il ne dit que « forge est en panne ») et sans écriture possible hors de la VM. Par adresse : le DNS de Hibou est sur forge.
 secours_compose() {  # rôle
@@ -7176,6 +7207,7 @@ EOF
   audit_installer
   conformite_installer "$b"
   minuterie resume hibou-semaine resume_hebdo
+  minuterie resume hibou-bilan bilan_installer
   minuterie sauvegarde hibou-sauvegarde-forgejo sauvegarde_forgejo
   paquets_places
   demarrer /srv/forgejo
@@ -13355,6 +13387,7 @@ EOF
   ! composant accueil || { page_accueil; page_moi; }
   fichiers_comptes
   minuterie resume hibou-semaine resume_hebdo
+  minuterie resume hibou-bilan bilan_installer
   demarrer /srv/forgejo
   ! composant supervision || (cd /srv/forgejo && docker compose up -d --force-recreate grafana >/dev/null 2>&1) || true
   # Mot de passe de l’administrateur de Grafana remis sur celui de Hibou (grafana.env) : la variable ne compte qu’au premier
@@ -15112,6 +15145,37 @@ PY
   local bloc_don; bloc_don=$(sed -n '/^	handle \/moi\/donnees {/,/^	}/p' "$ICI_HIBOU/hibou")
   [[ "$bloc_don" == *'request_header -X-Auth-Request-Preferred-Username'*forward_auth*'@personne header_regexp'*'root * /srv/charte/donnees'*'respond 403'* ]] \
     || erreur "Données d’une personne : l’archive pourrait être lue par quelqu’un d’autre."
+  # Bilan du mois (N839) : phrases, écarts et dates ; nombres pris dans les bases au bon mois ; page d’administration.
+  python3 -I "$ICI_HIBOU/amorces/supervision/bilan.py" --autotest >/dev/null || erreur "Bilan du mois : calcul ou mise en page incorrects."
+  ( t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+    python3 -I - "$t" <<'PY' || exit 1
+import datetime, os, sqlite3, sys
+t = sys.argv[1]
+a = lambda j, m=11: int(datetime.datetime(2026, m, j, 12).timestamp())
+b = sqlite3.connect(f"{t}/webui.db")
+b.executescript("CREATE TABLE user(id, email); CREATE TABLE chat_message(user_id, role, created_at);")
+b.executemany("INSERT INTO user VALUES(?,?)", [("1", "a@exemple.fr"), ("2", "b@exemple.fr"), ("3", "essai-ab@exemple.fr")])
+b.executemany("INSERT INTO chat_message VALUES(?,?,?)", [("1", "user", a(2)), ("1", "user", a(30)), ("1", "assistant", a(2)), ("2", "user", a(3)), ("2", "user", a(1, 12)), ("1", "user", a(31, 10)), ("3", "user", a(4))])
+b.commit()
+b = sqlite3.connect(f"{t}/gitea.db")
+b.executescript("CREATE TABLE repository(id, lower_name); CREATE TABLE pull_request(base_repo_id, has_merged, merged_unix, head_branch); CREATE TABLE issue(repo_id, is_pull, is_closed, closed_unix);")
+b.executemany("INSERT INTO repository VALUES(?,?)", [(1, "hibou-docs"), (2, "app"), (3, "hibou-nuit")])
+b.executemany("INSERT INTO pull_request VALUES(?,?,?,?)", [(1, 1, a(5), "redaction/a/x"), (1, 1, a(5), "conformite/2026"), (1, 0, a(5), "redaction/b/x"), (2, 1, a(6), "f"), (3, 1, a(6), "f")])
+b.executemany("INSERT INTO issue VALUES(?,?,?,?)", [(2, 0, 1, a(7)), (2, 1, 1, a(7)), (2, 0, 0, 0), (2, 0, 1, a(7, 10))])
+b.commit()
+os.makedirs(f"{t}/oc/a/share/opencode"); os.makedirs(f"{t}/bilans")
+b = sqlite3.connect(f"{t}/oc/a/share/opencode/opencode.db")
+b.execute("CREATE TABLE message(data, time_created)")
+b.executemany("INSERT INTO message VALUES(?,?)", [('{"role":"user"}', a(8) * 1000), ('{"role":"assistant"}', a(8) * 1000)])
+b.commit()
+PY
+    HIBOU_BILAN_DOSSIER="$t/bilans" HIBOU_CHAT_DB="$t/webui.db" HIBOU_FORGEJO_DB="$t/gitea.db" HIBOU_OPENCODE="$t/oc" HIBOU_BILAN_PROM=http://127.0.0.1:9 \
+      python3 -I "$ICI_HIBOU/amorces/supervision/bilan.py" --afficher 2026-11 > "$t/s" 2>/dev/null || exit 1
+    for x in '2 personnes ont utilisé le chat, pour 3 questions' '| Questions, chat | 3 | 1 | +200 % |' '| Demandes, Hibou · Code | 1 |' \
+             '| Documentation publiée | 1 |' '| Pull requests fusionnées | 1 |' '| Tickets fermés | 1 | 1 | pareil |'; do
+      grep -qF "$x" "$t/s" || { echo "absent : $x"; cat "$t/s"; exit 1; }
+    done
+    ! grep -q 'exemple.fr' "$t/s" ) || erreur "Bilan du mois : nombres incorrects."
   # Pour commencer (N836) : pages choisies dans l’ordre, pages réservées absentes, page écrite par l’équipe gardée.
   python3 -I - "$ICI_HIBOU/amorces/hibou-docs/outils/nouveau.py" <<'PY' || erreur "Pour commencer : page des nouveaux arrivants incorrecte."
 import importlib.util, pathlib, subprocess, sys, tempfile
@@ -17913,6 +17977,7 @@ actions_menu() {  # contexte(proxmox|forge|connectee) rôles_locaux
     forge)
       echo "Évaluer les modèles de doc et dev|evaluer tout"
       echo "Résumé de la semaine, à l’écran|semaine --afficher"
+      echo "Bilan du mois en cours, à l’écran|bilan --afficher"
       echo "Republier le miroir|miroir"
       ;;
     *)
@@ -18379,6 +18444,7 @@ aide() {
     hibou miroir [dossier]               Sur forge : republie le miroir pip, npm, git, images dans Forgejo.
     hibou maintenance [annoncer [message] | retirer]  Bannière dans le chat et notification ntfy (mettre-a-jour l’annonce d’office).
     hibou semaine [--afficher]           Sur forge : résumé de la semaine aux administrateurs (ntfy ; lancé seul le lundi à 8 h).
+    hibou bilan [AAAA-MM] [--afficher]   Sur forge : bilan du mois en une page (lancé seul le 1er, PDF dans la page d’administration).
     hibou certificats [dossier]          Sur forge : renouvelle l’autorité intermédiaire si elle expire (lancé seul au démarrage).
     hibou autotest                       Vérifie la cohérence des réglages.
     hibou                                Dans un terminal : menu des actions possibles sur cette machine.
@@ -18416,6 +18482,7 @@ case "${1:-menu}" in
     if [[ "${1:-}" == tout ]]; then shift; par_le_partage "${1:-}"; mettre_a_jour_tout ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}
     else par_le_partage "${2:-}"; HIBOU_MAJ=1; maintenance_auto debut "${1:-}"; installer "${1:-}" ${PARTAGE_BUNDLE:+"$PARTAGE_BUNDLE"}; maintenance_auto fin; fi ;;
   semaine)     shift; semaine "$@" ;;
+  bilan)       shift; bilan "$@" ;;
   maintenance) shift; maintenance "$@" ;;
   configurer)  shift; configurer "$@" ;;
   renouveler-secrets) shift; renouveler_secrets "$@" ;;

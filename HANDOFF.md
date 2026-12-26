@@ -7,7 +7,8 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N779, N884 à N886),
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N823), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843.
-Numéros libres : N780 à N789, N792 à N799, N824 à N829, N844 à N849. À refusionner avec la 0.28.0 quand elle change.
+Numéros libres : N780 à N789, N792 à N799, N824 à N829, N844 à N849. À refusionner avec la 0.28.0 quand elle change ; fait le 26/12
+à 23 h 40 UTC (1b161ed, banc automatique et fiabilité compris). Reste, dans l’ordre : le banc, puis si utile les essais de cette version pour `hibou banc` (`amorces/essai/versions/0.35.0.py`, à écrire).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles
@@ -135,6 +136,11 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’i
 - **À la publication** : date dans `CHANGELOG.md`, note de version (ébauche : `docs/notes-de-version/v0.28.0.md`), captures en
   Brume, densité 4 (celles de `docs/captures/0.28.0/` viennent de la 0.13.5), PDF du manuel.
 
+**Banc automatique** (N920 à N929 réservés, N920 à N922 pris) : `./hibou banc declarer <domaine>` une fois, puis `./hibou banc` depuis le dossier du nouveau bundle.
+Il fait seul les points 1, 2 et 5 ci-dessous (sauf ce qui suit) et prend les captures en Brume densité 4, en Nuit et au téléphone. Reste à la main, rappelé en fin de compte rendu :
+exports des Créations ouverts dans leurs logiciels, plein écran et portail ; correction d’une page déjà créée ; tâche `[notification]` ; menu du chat sans « Automatisations » ;
+point 3 (postes Windows et Linux) ; point 4 (gel). Premier passage : le comparer à l’essai manuel avant de s’y fier. Pas encore lancé sur un vrai banc.
+
 **Un seul passage au banc** (forge ; doc et dev allumés)
 
 1. Bundle, `mettre-a-jour forge` depuis la version fiabilité, `diagnostic`, `essai` ; `/static/hibou/mermaid.min.js` servi ; pull request des outils de
@@ -244,6 +250,19 @@ Prévoir trois comptes d’essai : A (équipe doc), B (équipe dev), C (à retir
 27. `hibou revenir forge`, puis de nouveau `mettre-a-jour forge` : comptes et conversations présents, `feedback` toujours sans copie (N731).
 28. Installation neuve de forge avec un bundle qui a un mot de passe de 12 caractères : elle passe (N678). Poste Windows 11 neuf : partage de la documentation, télémétrie
     coupée, `/remote` (N671, N677, N672).
+
+**Corrections de la relecture, essayées au banc le 26/12**
+
+- N872 : après la mise à jour de forge, une clé SSH d’essai ouvre la forge.
+- N874 : personne effacée avec un dossier partagé à son équipe et un fichier joint : dossier, partage et fichier gardés plus d’une heure après.
+- N875 : tunnel vers Uptime Kuma ouvert avec le conseil affiché, refusé une fois l’ouverture retirée.
+- N879 : dépôt `materiel` de plus de 1 100 fichiers, `a-ranger/` vidé et rangé.
+- N881 : « comptes effacer » depuis un hôte sans la clé des VM : clé reposée, effacement réussi.
+- N890 : effacement d’une personne fini d’un seul passage.
+- N778 : gabarit joint avec un fichier joint (filtre installé, ancienne version en échec sur la même demande).
+- N878 : faux commutateur coupé juste après l’écriture : proposition « à vérifier », sans erreur ; passe de nuit suivante publiée, l’échec compté.
+- N882, N891 : révocation, puis réactivation complète (préparation, compte d’écriture, clés neuves, reprise) ; passe d’essai publiée.
+- Partage réseau mis en service : copie hors ligne refaite au passage suivant de la minuterie.
 
 ### Si une étape échoue : retour d’un seul point
 

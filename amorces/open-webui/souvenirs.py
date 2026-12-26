@@ -1,7 +1,7 @@
 """
 title: Souvenirs utiles
 author: Hibou
-version: 0.2.2
+version: 0.2.3
 description: Joint à la question les seuls souvenirs de la personne qui la concernent (recherche par sens, 500 jetons au plus, rien si rien n'est pertinent). « Souviens-toi que … » ajoute un souvenir ; « oublie que … » le retire. Interrupteur et liste : Réglages, Personnalisation, Mémoire.
 """
 # #74. Open WebUI garde les souvenirs par personne (page Personnalisation → Mémoire pour les voir et les effacer) ; son injection
@@ -71,6 +71,8 @@ def memoire_active(body: dict | None) -> bool:
 
 
 RE_JOINTS = re.compile(r"\A\s*<attached_files>.*?</attached_files>\s*", flags=re.S)   # N778 : Open WebUI 0.14 met la liste des fichiers joints avant la question
+# N922 : les filtres passés avant ajoutent leur consigne à la question ; gardée, elle fausserait la comparaison et entrerait dans le souvenir.
+RE_AJOUTS = re.compile(r"\n\n---\n[^\n]*\(jointe? automatiquement.*\Z", flags=re.S)
 
 
 def texte(message: dict) -> str:
@@ -123,7 +125,7 @@ class Filter:
         msgs = body.get("messages") or []
         if metadata.get("automation_id") or not msgs or msgs[-1].get("role") != "user":
             return ""
-        question = texte(msgs[-1])
+        question = RE_AJOUTS.sub("", texte(msgs[-1]))
         d = demande(question)
         if not memoire_active(body):
             return ("(La mémoire de la personne est coupée : rien n'a été retenu ni oublié. Dis-le, et renvoie vers Réglages, "
@@ -157,6 +159,11 @@ class Filter:
 
 if __name__ == "__main__":
     assert demande(texte({"content": "<attached_files>\n<file name=\"a.docx\"/>\n</attached_files>\n\nSouviens-toi que je suis en 2x8"}))   # N778
+    # N922 : le résultat de la recherche dans la forge, joint avant ce filtre, reste hors de la question comparée et du souvenir.
+    c = "Quel est le code ?\n\n---\nConsigne de Hibou (jointe automatiquement) : voici le résultat\n\nTickets : rien."
+    assert RE_AJOUTS.sub("", c) == "Quel est le code ?" and RE_AJOUTS.sub("", "a\n\n---\nb") == "a\n\n---\nb"
+    k = joindre([{"role": "user", "content": c}], "N")
+    assert joindre(k, "N") == k   # une seule fois, même après une consigne
     assert choisir([(0.9, "a" * 400), (0.8, "b" * 1700), (0.7, "c" * 800), (0.3, "d")], 0.45, 500) == ["a" * 400, "c" * 800]
     assert choisir([(0.2, "x")]) == [] and bloc([]) == ""
     assert demande("Souviens-toi que je travaille sur le site de Lyon.") == ("retenir", "je travaille sur le site de Lyon")

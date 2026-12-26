@@ -105,10 +105,13 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Procédures réutilisables** (#78) : une page de `hibou-docs` au gabarit « procédure », avec `reutilisable: oui` dans l’en-tête, se lance par
   `/procedure-…`, dans le chat et dans Hibou · Code (page web et postes). La page entière est jointe à la question, sans outil de
   plus pour le modèle du chat. Pages réservées : dans le chat, pour leur équipe seulement ; jamais dans Hibou · Code (N350, N351).
+- **Banc automatique** : `hibou banc` fait un tour complet d’une version sur une installation d’essai (mise à jour, diagnostic, essai, essais
+  propres à la version, captures, retour arrière) et rend un seul compte rendu, avec ce qui reste à faire à la main. Il refuse de tourner
+  ailleurs que sur un banc déclaré (N920). `hibou essai` se connecte de nouveau au chat depuis que celui-ci n’accepte que ses propres pages (N921).
 - **Corrigé à la relecture** : chaque sous-question de la recherche approfondie arrive au rapport (N861) ; « Oublie que » marche avec l’apostrophe des téléphones,
   « Note que » n’enregistre plus rien, et Hibou dit quand la mémoire est coupée (N862) ; volets d’une page gardés dans les Créations (N863) ; l’aperçu d’origine ne
   s’ouvre plus en double (N864) ; un commentaire dans l’en-tête d’une procédure ne l’empêche plus d’être publiée (N865) ; le gabarit
-  et « Souviens-toi que » marchent aussi avec un fichier joint (N778).
+  et « Souviens-toi que » marchent aussi avec un fichier joint (N778) ; un souvenir utile est rappelé même quand la recherche dans la forge répond aussi (N922).
 
 ## 0.27.0 — à paraître
 

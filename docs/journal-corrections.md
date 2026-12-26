@@ -4215,6 +4215,71 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : `gabarit_auto` retire cette liste avant de lire la demande. Même retrait dans `souvenirs` (0.28.0) : « Souviens-toi que … » n’était pas retenu ; autotest, pas encore au banc.
 - Test : autotest, en échec avant le correctif. Au banc, dans le vrai chat avec un fichier joint : défaut vu avant, gabarit joint après.
 
+### N891 — Hibou · Infra réactivé après une révocation, mais toujours à l’arrêt
+
+- Constat (banc) : après `hibou nuit revoquer` puis `hibou nuit activer`, plus aucune passe de nuit, sans message.
+- Cause : la révocation pose l’arrêt d’urgence ; `activer` ne le lève pas (c’est voulu : les clés neuves ne sont pas encore posées), mais ne le disait pas.
+- Diff : `activer` signale l’arrêt d’urgence encore posé ; le message de `revoquer` donne toutes les étapes de la réactivation (préparation des changements comprise, sans elle pas de clé d’écriture), `hibou nuit reprendre` en dernier ; `ecriture` prévient quand la clé ne sera pas créée.
+- Test : autotest. Au banc : révocation, réactivation, clés neuves posées, reprise, passe d’essai.
+
+### N892 — Forge restaurée : Forgejo s’arrête en boucle sur une clé SSH inattendue
+
+- Constat (banc, essai de restauration) : dans la VM restaurée, Forgejo ne répond pas ; son journal dit « An unexpected ssh public key was discovered »
+  et il s’arrête à chaque démarrage. L’essai échoue, une vraie restauration laisserait la forge hors service.
+- Cause : la copie de nuit prend la VM en marche ; son `authorized_keys` peut ne plus correspondre à la base (clé retirée entre-temps), et
+  Forgejo refuse alors de démarrer (N756).
+- Diff : le fichier refusé est effacé et Forgejo relancé : au démarrage de la VM, à la mise à jour, dans l’essai de restauration et après
+  `hibou restaurer` (une sauvegarde porte le code de sa version, sans cette réparation).
+- Test : autotest. Au banc : sauvegarde de la nuit restaurée à part, réseau coupé : Forgejo arrêté en boucle, puis répond après la réparation.
+
+### N893 — `hibou diagnostic` s’arrête après le contrôle des comptes sans restriction
+
+- Constat (banc, après `hibou restaurer forge`) : le diagnostic s’arrête sur « HIBOU_ADMIN_NOM: unbound variable » juste après l’autorité Hibou.
+- Cause : le diagnostic ne lit pas les secrets ; le nom du compte administrateur, affiché quand il est le seul sans restriction, n’y est pas défini.
+- Diff : le nom affiché a une valeur par défaut ; le diagnostic va jusqu’au bout.
+- Test : autotest. Au banc : `hibou diagnostic` complet.
+
+### N894 — `hibou restaurer forge` remet la VM sur le stockage par défaut
+
+- Constat (banc) : forge vivait sur un SSD ; après `hibou restaurer forge`, son disque est sur le stockage par défaut, sans message.
+- Cause : la restauration passait toujours le stockage par défaut à `qmrestore`.
+- Diff : la VM revient sur le stockage où vivait son disque si la place d’une seconde copie y est ; sinon sur le stockage par défaut,
+  annoncé avant la confirmation avec la commande pour l’y remettre ensuite. Le stockage choisi est dit avant et après.
+- Test : autotest. Au banc : calcul du stockage relu sur la forge remise sur le SSD.
+
+### N895 — `hibou essai` : connexion temps réel au chat refusée
+
+- Constat : l’étape « Chat, comme la page web » de l’essai échoue sur « Connection error » (refus 403 du chat).
+- Cause : depuis N671, le chat n’accepte que sa propre origine ; la bibliothèque de l’essai envoyait l’origine de l’adresse interne.
+- Diff : le client WebSocket de l’essai annonce l’origine du chat. Aucun autre script ne parle au chat en WebSocket.
+- Test : autotest. Au banc : connexion refusée sans l’origine, acceptée avec ; `hibou essai` complet.
+
+### N920 — Banc automatique : un tour complet d’une version en une commande
+
+- Constat : chaque version se rejouait à la main, avec une liste d’essais réécrite dans le relais ; une reprise après un défaut coûtait une à deux heures.
+- Diff : `hibou banc` et `amorces/essai/banc.py` enchaînent état de départ, mise à jour, diagnostic, essai, essais de chaque version
+  (`amorces/essai/versions/`), captures et retour arrière. Un échec n’arrête pas la suite ; seules les VM dont l’instantané vient d’être pris reviennent en arrière.
+  Le compte rendu met les défauts d’abord, compare les mesures d’avant et d’après, et finit par ce qui reste à essayer à la main.
+- Garde : refus si l’hôte n’est pas déclaré (`hibou banc declarer <domaine>`), si les VM ne sont plus celles de la déclaration, si un compte est apparu depuis, ou si la forge ne répond pas.
+  Refaite juste avant la mise à jour et juste avant le retour arrière (un essai dure des heures). Un essai interrompu avant sa mise à jour ne revient pas à un instantané plus ancien.
+- Test : autotest (refus, lecture des sorties, compte rendu) ; enchaînement avec un Proxmox simulé ; essais de la 0.28.0 et captures avec un vrai
+  Open WebUI 0.14.3, une vraie Forgejo 17 et un modèle simulé. Jamais lancé sur un vrai banc, ni avec un vrai modèle.
+
+### N921 — `hibou essai` ne se connectait plus au chat (403)
+
+- Constat (hors banc, vrai Open WebUI 0.14.3) : « Connection error » à l’ouverture du chat, réponse 403 sur `/ws/socket.io`.
+- Cause : depuis N671, le chat n’accepte que les pages de sa propre adresse (`CORS_ALLOW_ORIGIN`) ; la bibliothèque de l’essai annonçait d’elle-même `http://127.0.0.1:8080`.
+- Diff : l’essai annonce l’adresse du chat, comme la page. Il envoie aussi le message de la personne comme la page : sans lui, la question manquait dans la conversation enregistrée.
+  Le ménage du compte d’essai continue même si le chat ou Grafana ne répond pas.
+- Test : hors banc, refus avant, connexion après ; question visible dans la capture.
+
+### N922 — Un souvenir utile pouvait ne pas être rappelé
+
+- Constat (hors banc, essai automatique de la 0.28.0) : « Quel est le code de la salle … ? » reste sans réponse alors que le souvenir existe, dès que la recherche dans la forge trouve un ticket.
+- Cause : les filtres passés avant ajoutent leur consigne à la question ; `souvenirs` comparait le tout, et la pertinence tombait sous le seuil. « Souviens-toi que … » pouvait aussi garder cette consigne dans le souvenir.
+- Diff : `souvenirs` retire ces ajouts avant de lire la question.
+- Test : autotest, en échec sans le correctif ; hors banc, essai rejoué avec le même ticket dans la forge. Pas encore avec un vrai modèle d’embeddings.
+
 ## Idées pour le chat (N770 à N799, après la 0.28.0)
 
 Essais de cette partie : vrai Open WebUI 0.14.3 (paquet pip) réglé par la vraie fonction `amorcer_open_webui`, Forgejo et Docker simulés, vrai modèle du

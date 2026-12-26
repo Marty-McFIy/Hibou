@@ -3924,3 +3924,14 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Retiré : le conseil d’activer la double authentification du compte administrateur, qui n’est pas proposée.
 - Test : commandes, réglages `HIBOU_*`, chemins, durées et tailles de l’ancien texte recherchés un à un dans le nouveau (restent dehors quelques détails internes, comme le nom des branches de rédaction) ; 94 pages relues à l’image ; aucune police
   « Type 3 » ; liens vérifiés. Reste sous 400 points par pouce : rien.
+
+### N758 — Après un redémarrage de la VM, la création d’images voit aussi la carte de la recherche
+
+- Constat (banc, doc avec création d’images sur une carte prêtée) : après arrêt et démarrage de la VM, ComfyUI voit deux cartes au lieu d’une
+  et charge son modèle sur celle de la recherche ; llama-swap reçoit aussi une carte de plus.
+- Cause : le numéro de `/dev/nvidiaN` change d’un démarrage à l’autre (relevé : 0, 1, 2 puis 2, 0, 1). Le compose de N566 l’écrivait tel quel ;
+  Docker garde en plus les numéros de la création du conteneur.
+- Diff : chaque carte est nommée par son UUID, dans `devices:` (lien `/dev/hibou-gpu/<UUID>` recréé à chaque démarrage) comme dans `device_ids`.
+  `hibou-services` passe par un petit script qui refait les liens et recrée les conteneurs quand les numéros ont changé.
+- Test : autotest (UUID dans les deux listes, lien sur la bonne ligne de `nvidia-smi -q`, recréation présente ; mutation sans recréation vue).
+  Preuve au banc : arrêt et démarrage de doc, ComfyUI ne voit plus que sa carte.

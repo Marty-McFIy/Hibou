@@ -3344,6 +3344,17 @@ EOF
 }
 
 service_demarrage() {  # dossier
+  # N758 : liens /dev/hibou-gpu/<UUID> vers les numéros du jour ; conteneurs recréés si les numéros ont changé
+  # (Docker garde ceux de leur création). Script à part : systemd remplacerait les « $ » d’une ligne ExecStart.
+  mkdir -p /usr/local/lib/hibou
+  cat > /usr/local/lib/hibou/demarrer-services <<EOF
+#!/bin/bash
+command -v nvidia-smi >/dev/null || exec docker compose up -d
+$LIENS_GPU
+for f in /dev/hibou-gpu/*; do echo "\$f \$(readlink "\$f")"; done > /run/hibou-gpu.liens
+if cmp -s /run/hibou-gpu.liens .gpu.liens; then docker compose up -d; else docker compose up -d --force-recreate; fi && cp /run/hibou-gpu.liens .gpu.liens
+EOF
+  chmod 755 /usr/local/lib/hibou/demarrer-services
   cat > /etc/systemd/system/hibou-services.service <<EOF
 [Unit]
 Description=Hibou : démarrage des services
@@ -3356,7 +3367,7 @@ WorkingDirectory=$1
 # VM à cartes : /dev/nvidia* créés avant les conteneurs qui les déclarent (N566). « - » : sans effet sur forge.
 ExecStartPre=-/usr/bin/nvidia-smi -L
 ExecStartPre=-/usr/bin/nvidia-modprobe -u -c=0
-ExecStart=/usr/bin/docker compose up -d
+ExecStart=/usr/local/lib/hibou/demarrer-services
 [Install]
 WantedBy=multi-user.target
 EOF
@@ -3562,13 +3573,26 @@ EOF
   else rm -f "$f"; note "SSH : réglages durcis refusés par sshd, retirés."; fi
 }
 
+# N758 : le numéro mineur de /dev/nvidiaN change d’un démarrage à l’autre (mesuré au banc : 0,1,2 puis 2,0,1). Écrit tel quel
+# dans le compose, il donnait à ComfyUI la carte de la recherche en plus de la sienne après un redémarrage de la VM.
+# Le compose nomme donc chaque carte par son UUID : /dev/hibou-gpu/<UUID>, lien recréé à chaque démarrage par liens_gpu.
+LIENS_GPU='mkdir -p /dev/hibou-gpu && rm -f /dev/hibou-gpu/* && nvidia-smi -q | awk -F": *" "/GPU UUID/ {u = \$2} /Minor Number/ {print u, \$2}" | while read -r u m; do ln -s /dev/nvidia$m /dev/hibou-gpu/$u; done'
+liens_gpu() { bash -c "$LIENS_GPU"; }
+
 noeuds_gpu() {  # [index nvidia-smi…], toutes sans argument → liste JSON pour « devices: »
   nvidia-modprobe -u -c=0 >/dev/null 2>&1 || true   # crée /dev/nvidia-uvm s’il manque encore
-  local mineurs=() i l='"/dev/nvidiactl","/dev/nvidia-uvm","/dev/nvidia-uvm-tools"'
-  # Le numéro de /dev/nvidiaN n’est pas forcément l’index de nvidia-smi.
-  mapfile -t mineurs < <(nvidia-smi -q | awk -F': *' '/Minor Number/ {print $2}')
-  for i in $( (( $# )) && echo "$@" || echo "${!mineurs[@]}"); do l+=",\"/dev/nvidia${mineurs[i]}\""; done
+  liens_gpu 2>/dev/null || true
+  local uuids=() i l='"/dev/nvidiactl","/dev/nvidia-uvm","/dev/nvidia-uvm-tools"'
+  mapfile -t uuids < <(nvidia-smi --query-gpu=uuid --format=csv,noheader)
+  for i in $( (( $# )) && echo "$@" || echo "${!uuids[@]}"); do l+=",\"/dev/hibou-gpu/${uuids[i]}\""; done
   echo "[$l]"
+}
+
+uuids_json() {  # liste JSON d’index nvidia-smi → liste JSON d’UUID (device_ids stables, N758)
+  local uuids=() i x=""
+  mapfile -t uuids < <(nvidia-smi --query-gpu=uuid --format=csv,noheader)
+  for i in $(jq -r '.[]' <<< "$1"); do x+="\"${uuids[i]}\","; done
+  echo "[${x%,}]"
 }
 
 exportateurs() {  # bloc compose
@@ -5709,7 +5733,7 @@ installer_gpu() {  # rôle bundle
     ports: [\"8188:8188\"]
     volumes: [$vol\"comfy-sortie:/opt/comfyui/output\"]
     devices: $(noeuds_gpu $(jq -r '.[]' <<< "$IDX_IMG"))
-    deploy: { resources: { reservations: { devices: [{ driver: nvidia, device_ids: $IDX_IMG, capabilities: [gpu] }] } } }
+    deploy: { resources: { reservations: { devices: [{ driver: nvidia, device_ids: $(uuids_json "$IDX_IMG"), capabilities: [gpu] }] } } }
     networks: [externe]"
   fi
   cat > /srv/hibou/compose.yaml <<EOF
@@ -5721,7 +5745,7 @@ services:
     $DURCI
     volumes: ["/srv/models:/models:ro", "./llama-swap.yaml:/app/config.yaml:ro"]
     devices: $(noeuds_gpu $(jq -r -n --argjson a "$IDX_LLM" --argjson b "$IDX_RAG" '($a + $b)[]'))
-    deploy: { resources: { reservations: { devices: [{ driver: nvidia, device_ids: $(jq -c -n --argjson a "$IDX_LLM" --argjson b "$IDX_RAG" '$a + $b'), capabilities: [gpu] }] } } }
+    deploy: { resources: { reservations: { devices: [{ driver: nvidia, device_ids: $(uuids_json "$(jq -c -n --argjson a "$IDX_LLM" --argjson b "$IDX_RAG" '$a + $b')"), capabilities: [gpu] }] } } }
     networks: [interne]
   priorite:
     image: hibou/priorite:actuel
@@ -14076,9 +14100,12 @@ PY
     grep -q '/srv/hibou/retires.txt' "$0" && grep -q 'RETIRES = ' "$ICI_HIBOU/amorces/admin/page.py" || erreur "Administration : une personne retirée reste affichée avec son équipe."
     declare -f comptes | grep -q 'local n=1 u nom mail mdp eq k' || erreur "Comptes : après un retrait ou une nouvelle clé, la suite vise la dernière personne listée (N184)."
     # N566 : cartes déclarées par leur fichier (numéro mineur, pas l’index de nvidia-smi) dans les trois services qui s’en servent.
-    ( nvidia-modprobe() { :; }; nvidia-smi() { printf '    Minor Number                          : %s\n' 1 0; }
-      [[ "$(noeuds_gpu 0)" == *'uvm-tools","/dev/nvidia1"]' && "$(noeuds_gpu)" == *'"/dev/nvidia1","/dev/nvidia0"]' ]] ) \
-      && (( $(grep -c '^    devices: \$(noeuds_gpu' "$0") == 3 )) || erreur "Cartes graphiques : fichiers mal déclarés aux conteneurs (N566)."
+    # N758 : chaque carte nommée par son UUID (lien /dev/hibou-gpu), le numéro mineur changeant d’un démarrage à l’autre.
+    ( nvidia-modprobe() { :; }; liens_gpu() { :; }; nvidia-smi() { printf '%s\n' GPU-a GPU-b; }
+      [[ "$(noeuds_gpu 1)" == *'uvm-tools","/dev/hibou-gpu/GPU-b"]' && "$(noeuds_gpu)" == *'"/dev/hibou-gpu/GPU-a","/dev/hibou-gpu/GPU-b"]' \
+         && "$(uuids_json '["1","0"]')" == '["GPU-b","GPU-a"]' && "$(uuids_json '[]')" == '[]' ]] ) \
+      && (( $(grep -c '^    devices: \$(noeuds_gpu' "$0") == 3 && $(grep -c 'device_ids: \$(uuids_json' "$0") == 2 )) \
+      && [[ "$LIENS_GPU" == *'"/GPU UUID/'* ]] && declare -f service_demarrage | grep -q 'force-recreate' || erreur "Cartes graphiques : fichiers mal déclarés aux conteneurs (N566, N758)."
     sed -n '/^  garde_completion /,/^  cartes_conteneurs "\$role"$/p' "$0" | grep -q cartes_conteneurs \
       || erreur "Serveur : un rechargement de systemd après le contrôle des cartes laisse le modèle sans carte (N186)."
     # N683 : un réglage écrit à la main reste quand Hibou réécrit config.env.

@@ -181,7 +181,7 @@ def comparer(t, ids):
             for i in range(len(PISTES)):
                 d = f"s{i + 1}/{depot}"
                 lignes = sum(int(x) for x in re.findall(r"(?m)^(\d+)\t", a.dans(nom, "git diff --numstat origin/main...HEAD", d)[1]))
-                x = {"lignes": lignes, "neufs": len(tests[i]), "croises": 0, "tests": lignes > 0 and a.lancer(nom, "hibou-tests", d, 900)[0] == 0}
+                x = {"lignes": lignes, "neufs": len(tests[i]), "croises": 0, "sur": sum(1 for j, l in enumerate(tests) if l and j != i), "tests": lignes > 0 and a.lancer(nom, "hibou-tests", d, 900)[0] == 0}
                 for j in range(len(PISTES)):   # les tests écrits par les autres, sur une copie de celle-ci
                     if x["tests"] and j != i and tests[j]:
                         autre = f"/workspace/s{j + 1}/{depot}"
@@ -191,7 +191,7 @@ def comparer(t, ids):
                 notes.append(x)
             k = meilleure(notes)
             tableau = "| Solution | Ses tests | Tests des autres réussis | Lignes ajoutées |\n| --- | --- | --- | --- |\n" + "\n".join(
-                f"| {i + 1}. {PISTES[i].split(',')[0].rstrip('.')}{' (retenue)' if i == k else ''} | {'réussis' if x['tests'] else 'échec' if x['lignes'] else 'rien de fait'} | {x['croises']} sur {len(PISTES) - 1} | {x['lignes']} |"
+                f"| {i + 1}. {PISTES[i].split(',')[0].rstrip('.')}{' (retenue)' if i == k else ''} | {'réussis' if x['tests'] else 'échec' if x['lignes'] else 'rien de fait'} | {x['croises']} sur {x['sur']} | {x['lignes']} |"
                 for i, x in enumerate(notes))
             if k is not None:
                 d = f"s{k + 1}/{depot}"

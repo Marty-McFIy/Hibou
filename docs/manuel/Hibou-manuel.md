@@ -849,6 +849,14 @@ après une coupure. Il faut un client SSH, présent dans Windows 10, Windows 11 
 
 Pour voir son plan avant le code, pose d’abord **`hibou-plan`** : l’agent l’écrit dans le ticket sans rien modifier. Corrige-le en commentaire, puis pose `hibou`.
 
+Le ticket est gros ? Pose **`hibou-decoupe`** : l’agent propose de petits tickets. Corrige-les ou ferme ceux dont tu ne veux pas, puis pose `hibou` sur le gros ticket. Chaque étape
+attend que tu aies fusionné la précédente.
+
+Tu hésites sur la façon de faire ? Pose **`hibou-solutions`** : l’agent écrit trois solutions, les tests les départagent, et seule la meilleure t’est proposée. C’est environ trois
+fois plus long.
+
+Le ticket décrit un bug ? L’agent écrit d’abord un test qui le montre. La pull request dit si le défaut a bien été reproduit.
+
 Pour une pull request ouverte depuis OpenCode, pose `hibou` sur la pull request : l’agent reprend toutes les remarques ouvertes, celles du relecteur comprises.
 
 > **À savoir.** Quand une remarque vaut pour tout le dépôt, l’agent propose de la retenir dans `AGENTS.md`. C’est une pull request comme les autres : relis-la, corrige la règle si
@@ -859,6 +867,7 @@ Pour une pull request ouverte depuis OpenCode, pose `hibou` sur la pull request 
 | `hibou-en-cours` | l’agent travaille |
 | `hibou-questions` | il attend ta réponse |
 | `hibou-plan-pret` | son plan attend ton avis |
+| `hibou-suite` | il fait les petits tickets dans l’ordre ; retire l’étiquette pour l’arrêter |
 | `hibou-fait` | la pull request est ouverte, le lien est en commentaire |
 | `hibou-echec` | il n’a pas réussi, la raison est en commentaire |
 
@@ -869,12 +878,34 @@ Seule l’équipe `dev`, ou un administrateur, peut confier un ticket. Posée pa
 À partir de 22 h 30, l’agent travaille seul sur les projets de l’organisation, sans jamais rien fusionner :
 
 - il corrige les failles graves trouvées par l’analyse, quand la correction est à sa portée ;
-- il écrit les tests d’un fichier souvent modifié qu’aucun test ne cite.
+- il écrit les tests d’un fichier souvent modifié qu’aucun test ne cite ;
+- il accélère la page la plus lente, si elle dépasse une seconde ;
+- il range un bloc répété, une fonction trop longue ou jamais appelée.
+
+La part du code à ranger donne à chaque projet une note, de A à E, dans le tableau « Agent de code » de la supervision.
 
 Chaque proposition est un ticket avec sa pull request, à relire comme les autres. Il y en a au plus une de chaque sorte par projet et par semaine. Une proposition ne te
 convient pas ? Ferme le ticket : elle ne reviendra pas. Un mot de passe oublié dans le code n’est pas traité ici : une personne doit le changer.
 
 Pour s’en passer, un administrateur ajoute `HIBOU_AGENT_NUIT=0` au fichier `config.env`, puis relance la mise à jour de forge.
+
+## Essayer une pull request avant de la fusionner
+
+Quand le projet est une application, Hibou la lance et donne son adresse dans la pull request : `https://<projet>-<numéro>.apercu.<domaine>`. Elle suit chaque envoi et disparaît
+à la fermeture. Seule l’équipe `dev` peut l’ouvrir.
+
+Hibou trouve seul comment la lancer. S’il se trompe, écris la commande dans le fichier `.hibou/demarrer` ; l’application doit écouter sur le port `$PORT`. Pour une vraie base de
+données, écris `postgres` ou `mariadb` dans `.hibou/base` : l’application et les tests la trouvent dans `DATABASE_URL`.
+
+Un aperçu n’a pas Internet et repart de zéro à chaque envoi : n’y mets rien à garder. Trois tournent à la fois ; un administrateur change ce nombre avec `HIBOU_APERCUS`.
+
+## Revenir en arrière
+
+Si une fusion casse les tests de `main`, Hibou ouvre la pull request qui l’annule et dit pourquoi. Fusionne-la, ou ferme-la si tu préfères corriger.
+
+## Publier une version
+
+Pose une étiquette de version sur le dépôt, comme `v1.2.0`. Hibou rédige la page de version d’après les pull requests fusionnées. Corrige-la si besoin : il ne la réécrit pas.
 
 ## Lire les contrôles d’une pull request
 
@@ -882,7 +913,7 @@ Pour s’en passer, un administrateur ajoute `HIBOU_AGENT_NUIT=0` au fichier `co
 | --- | --- |
 | Tests | `make test` s’il existe, sinon pytest (dossier `tests/`, fichiers `test_*.py` ou `*_test.py`), `npm test`, `go test`, `mvn test` ou `dotnet test` |
 | `securite` | secrets oubliés (`gitleaks`), dépendances vulnérables (`osv-scanner`, Trivy), mauvaises configurations (Trivy), code à risque (Semgrep) |
-| Relecteur | résultat des tests et cause probable d’un échec, résumé, puis remarques sur les lignes concernées : bloquant, important ou mineur |
+| Relecteur | niveau de risque, résultat des tests et cause probable d’un échec, résumé, puis remarques sur les lignes concernées : bloquant, important ou mineur |
 
 Tout tourne sans Internet, avec les bases de failles apportées par le bundle. Un nouveau push pendant la relecture est relu juste après.
 
@@ -892,7 +923,7 @@ Tout tourne sans Internet, avec les bases de failles apportées par le bundle. U
 
 ## Mettre à jour les dépendances
 
-Chaque lundi, Hibou compare les fichiers `requirements*.txt` au miroir. S’il existe une version stable plus récente d’un paquet figé, il ouvre la pull request « Mise à jour des
+Chaque lundi, Hibou compare les fichiers `requirements*.txt` et `package.json` au miroir. S’il existe une version stable plus récente d’un paquet figé, il ouvre la pull request « Mise à jour des
 dépendances », avec un tableau avant et après. Il n’y en a jamais qu’une : elle est tenue à jour.
 
 ## Demander un paquet absent

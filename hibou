@@ -2174,7 +2174,7 @@ def risque(diff):
         moyen.append("code changé sans test")
     if haut:
         return "élevé", haut + moyen
-    return ("moyen", moyen or ["code"]) if code or moyen else ("faible", ["ni code ni réglage"])
+    return ("moyen", moyen or ["code changé, avec ses tests"]) if code or moyen else ("faible", ["ni code ni réglage"])
 
 
 def relire(depot, numero, titre, lien="", sha=""):
@@ -2633,7 +2633,7 @@ captures() {  # N805, N819 : images et films de hibou-capture et hibou-parcours 
   for f in "$c"/*.png "$c"/*.webm; do
     [ -s "$f" ] || continue
     a=$(curl -fsS -m 60 -H "Authorization: token $FORGEJO_TOKEN" -F "attachment=@$f" "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/issues/$1/assets" \
-      | jq -r 'if (.name | endswith(".webm")) then "<video controls src=\"\(.browser_download_url)\"></video>" else "![\(.name)](\(.browser_download_url))" end') || continue
+      | jq -r 'if (.name | endswith(".webm")) then "<video controls src=\"\(.browser_download_url)#t=0.5\"></video>" else "![\(.name)](\(.browser_download_url))" end') || continue
     m="$m
 $a"
   done
@@ -15648,7 +15648,7 @@ assert [x["sig"].split("|")[0] for x in points] == ["morte", "bloc"] and "`deux`
 assert [x["sig"] for x in n.menage(f, "onclick=deux()")[1]] == [points[1]["sig"]] and n.menage({}) == (0.0, [])
 longue = "def g(\n    x,\n):\n" + "".join(f"    x = {i}\n" for i in range(99)) + "\n\ng(1)\n"
 assert n.fonctions(longue) == [("g", 1, 102, False)] and [x["sig"] for x in n.menage({"g.py": longue})[1]] == ["longue|g.py|g"], n.fonctions(longue)
-assert [n.note(x) for x in (0, 0.03, 0.1, 0.2, 0.9)] == list("ABCDE") and "**C**" in n.ticket_menage(points[1], 0.1)[1] and "1.8 s" in n.ticket_lenteur("/x", 1800)[1]
+assert [n.note(x) for x in (0, 0.03, 0.1, 0.2, 0.9)] == list("ABCDE") and "**C**" in n.ticket_menage(points[1], 0.1)[1] and "1,8 s" in n.ticket_lenteur("/x", 1800)[1]
 m = n.tableau({"p": {"part": 0.02, "lente": None}, "q": {"part": 0.3, "lente": 1.5}, "r": {"vus": []}})
 assert 'hibou_projet_a_ranger{depot="q"} 0.3' in m and m.count("page_lente_secondes{") == 1 and n.tableau({}) == ""
 print("agent, la nuit : autotest réussi")

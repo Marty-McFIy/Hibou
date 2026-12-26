@@ -5,8 +5,8 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 ## 0.35.0 : état au 26/12/2026 (PR 128, base : la 0.28.0, PR 121)
 
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N779, N884 à N886),
-Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888.
-Numéros libres : N780 à N799, N810 à N829, N842 à N859, N889. À refusionner avec la 0.28.0 quand elle change.
+Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N822), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888.
+Numéros libres : N780 à N799, N823 à N829, N842 à N859, N889. À refusionner avec la 0.28.0 quand elle change.
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles
@@ -17,6 +17,8 @@ d’OpenCode reprise par la 2.6.7, scripts des postes Windows avec PowerShell 7 
 - **Base d’OpenCode** : la 2 recopie les conversations dans `session_v2`, `session_message` et `session_part`, et laisse `session`, `message` et `part` en
   place, figées. Un programme qui lit les anciennes ne voit aucune erreur, seulement rien de neuf (N887).
 - **Où** : `gabarit_auto` (N771, N776, N777), `calculs.py` (N772), `documents.py` (N773, N774, N779), dossier `voix/` du bundle (N775, N779).
+- **Usine logicielle (N810 à N822)** : `amorces/agent/suites.py` (après un ticket ou une fusion), `apercus.py`, `nuit.py`, et `outils/`, copié dans l’image de l’agent. Essayée hors banc
+  avec les vrais Forgejo, runner, Caddy, oauth2-proxy et OpenCode, modèle simulé : ce que vaut le travail du vrai modèle de dev reste à voir au banc.
 - **À la publication** : date du `CHANGELOG.md` et du manuel, notes (ébauche : `docs/notes-de-version/v0.35.0.md`), captures, PDF du manuel, « À valider » de `docs/FONCTIONNALITES.md`.
 - **À la fusion avec la 1.0.0** : première visite (N433) et nouveautés (N835) ne doivent pas se répéter ; l’alerte de secours (N830) peut aussi partir par le
   relais de courriel (N430).
@@ -31,7 +33,7 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 - Avant : B fait deux conversations dans `code.` et une sur le poste Windows, en 1.19.6 ; C a un ticket, une page `responsable:`, une pull request, un dépôt modifié dans Hibou · Code et
   une tâche programmée. Relève le temps du premier mot (compte A) et `free -h` des trois VM. Instantané des trois VM.
 - `telecharger` sur le bundle existant. Attendu : `versions.lock` à OpenCode 2.6.7 sans question, archives des postes sans `cache` (N620) ; `voix/dictee/` 4 fichiers, `voix/lecture/`
-  2 fichiers, `owui-py/piper_tts-*.whl` (N775, N779). Note la taille du bundle et de l’image de l’agent (N805).
+  2 fichiers, `owui-py/piper_tts-*.whl` (N775, N779). Note la taille du bundle et de l’image de l’agent (N805, N815).
 - `mettre-a-jour forge` avec `voix/` mis de côté : micro absent du chat. Remets `voix/`, relance la même commande : micro présent. Puis `doc`, `dev`, `diagnostic`, `essai`.
   Attendu : aucun échec, « Hibou · Code garde ses réglages » compris ; premier mot plus rapide (N770) ; mémoire de doc et dev presque inchangée (N830).
 
@@ -60,7 +62,18 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 - Ticket « tableau trop large sur téléphone » : `hibou-plan`, plan corrigé, puis `hibou`. Attendu : le code suit le plan corrigé, deux images dans la pull request (N801, N805).
 - Sur cette pull request, trois remarques (une juste et durable, « toujours … », une question, une fausse). Attendu : trois réponses, CI verte, pas de boucle avec le relecteur, une seule règle proposée
   pour `AGENTS.md`. Puis `hibou` sur une pull request ouverte à la main. Tableau « Agent de code » : relectures comptées (N803, N804).
-- Pull request à cas piégés (déjà traités ailleurs dans le fichier) : écartés avec leur preuve dans `docker logs` du relecteur, avis en moins de 5 minutes (N800).
+- Pull request à cas piégés (déjà traités ailleurs dans le fichier) : écartés avec leur preuve dans `docker logs` du relecteur, avis en moins de 5 minutes, « Risque … » en tête et relecteurs
+  spécialisés nommés à la fin (N800, N818).
+- Un projet avec une page web et des tests, issu de `modele-python`. Ticket qui décrit un bug : attendu « Défaut reproduit » dans le ticket, et un film lisible dans la pull request
+  (N810, N819, N820).
+- Lien d’aperçu de cette pull request, depuis le poste de B puis avec le compte A. Attendu : ouvert pour B, « Accès réservé » pour A, plus rien après la fusion ; `free -h` de forge relevé
+  avec trois aperçus. Une branche qui ajoute une seconde d’attente à une page : signalée (N816, N821).
+- `hibou-decoupe` sur un gros ticket, puis `hibou`. Attendu : la deuxième étape ne part qu’après la fusion de la première (N813). `hibou-solutions` sur un autre, en dernier : tableau des trois
+  solutions, durée notée (N817).
+- Fusionne une pull request qui casse un test. Attendu : annulation proposée en moins de 15 minutes, cause juste ; rien d’écrit sur `main` (N811). Pose ensuite l’étiquette `v1.0.0` :
+  notes de version fidèles (N812).
+- Projet avec `.hibou/base` à `postgres` : tests verts chez l’agent et dans la CI (N815). `systemctl start hibou-dependances` sur un projet npm figé une version en arrière : pull
+  request avec son verrou, CI verte (N814).
 
 **5. Administration**
 
@@ -79,6 +92,8 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 
 - `systemctl start hibou-agent-nuit` après 20 h : un projet avec deux dépendances vulnérables (une au miroir, une absente), un autre avec un fichier sans test. Attendu : deux pull requests,
   celle des tests ne touche pas au code, l’absente du miroir est seulement signalée ; Hibou · Infra passe à son heure (N806, N807).
+- Même nuit, sur le projet web : une page à plus d’une seconde et un bloc copié deux fois. Attendu : un ticket et une pull request pour chacun, tests toujours verts, note du projet et page la plus
+  lente dans le tableau « Agent de code » (N821, N822).
 - Ensuite, carte dev libre, une à trois heures : `hibou evaluer agents`. Tableau au journal ; si une organisation bat « natif », en faire la valeur par défaut de `HIBOU_AGENTS`. Tous réussis
   partout : ajouter des projets plus durs avant de conclure (N808).
 

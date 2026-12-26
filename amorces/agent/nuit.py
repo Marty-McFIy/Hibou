@@ -223,7 +223,7 @@ def ticket_menage(point, part):
 
 def ticket_lenteur(page, ms):
     return (f"Accélérer la page {page}",
-            f"Cette nuit, `{page}` a mis {ms / 1000:.1f} s à répondre (durée médiane, sur la branche principale, application seule).\n\n"
+            f"Cette nuit, `{page}` a mis {f'{ms / 1000:.1f}'.replace('.', ',')} s à répondre (durée médiane, sur la branche principale, application seule).\n\n"
             "Cherche d'abord la cause : `hibou-app demarrer`, `hibou-mesurer`, puis le journal et les mesures de l'application. Une requête dans une boucle, une table lue en entier et un calcul refait "
             "à chaque demande sont les causes les plus courantes. Corrige la cause, sans retirer d'information de la page. Mets la durée avant et après dans la pull request.\n\n"
             "Ce ticket ne te convient pas ? Ferme-le : cette page ne sera plus proposée.")

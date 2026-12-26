@@ -46,6 +46,21 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Agents spécialisés, à mesurer** : un sous-agent « vérificateur » relit le travail avec un œil neuf avant la fin. Il est prêt mais éteint :
   `hibou evaluer agents` compare trois organisations sur cinq petits projets, `HIBOU_AGENTS` applique la meilleure (N808).
 - **Règles retenues** : quand une remarque vaut pour tout le dépôt, l’agent propose de l’ajouter à `AGENTS.md`, dans une pull request à relire (N804).
+- **Aperçu avant la fusion** : chaque pull request d’une application a son adresse, `https://<projet>-<numéro>.apercu.<domaine>`, réservée à l’équipe dev, refaite à chaque
+  envoi et retirée à la fermeture. Trois à la fois, `HIBOU_APERCUS` change ce nombre, 0 s’en passe (N816). Une page devenue nettement plus lente est signalée (N821).
+- **Le bug reproduit d’abord** : l’agent écrit un test qui échoue à cause du défaut, puis corrige. Hibou rejoue ce test sur `main` et sur la branche, sans croire l’agent (N810).
+- **Gros ticket découpé** : l’étiquette `hibou-decoupe` propose deux à huit petits tickets ; `hibou` les fait dans l’ordre, le suivant une fois le précédent fusionné (N813).
+- **Plusieurs solutions comparées** : l’étiquette `hibou-solutions` en écrit trois, l’une après l’autre ; les tests de chacune départagent les autres (N817).
+- **Retour arrière d’une fusion** : quand `main` casse, Hibou rejoue les tests avant et après la fusion, puis ouvre la pull request d’annulation avec la cause probable (N811).
+- **Notes de version** : une étiquette `v1.2.0` posée sur un projet remplit sa page de version d’après les pull requests fusionnées (N812).
+- **npm à jour** : la pull request du lundi met aussi à jour `package.json` et son fichier de verrouillage (N814).
+- **Vraie base pour les tests** : `.hibou/base` contenant `postgres` ou `mariadb` ouvre une base neuve à chaque passage, chez l’agent comme dans la CI (N815).
+- **Relecteurs spécialisés et niveau de risque** : l’avis commence par « Risque faible, moyen ou élevé » et sa raison ; sécurité, données, infrastructure, performances ou interface,
+  deux relecteurs de plus au maximum selon les fichiers touchés (N818).
+- **Application pilotée et filmée** : l’agent lance l’application, suit un parcours dans un navigateur et joint le film à la pull request (N819). Il lit son journal, ses
+  erreurs et ses durées pour trouver une panne (N820).
+- **Lenteurs et ménage, la nuit** : la page qui dépasse une seconde, puis un bloc répété, une fonction trop longue ou jamais appelée. Chaque projet a sa note de qualité, de A à
+  E, dans le tableau « Agent de code » (N821, N822).
 
 ### Équipe et administration
 

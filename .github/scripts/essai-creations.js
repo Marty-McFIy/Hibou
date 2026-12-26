@@ -22,6 +22,13 @@ assert.match(extraire(`${F}html\n<details><summary>Q</summary>R</details>\n${F}`
 assert.equal(extraire(`${F}npm i${F}\n${F}html\n<p>a</p>\n${F}`).length, 1);
 assert.deepEqual(extraire('a | b\n---\nc'), []); assert.deepEqual(extraire(undefined), []);
 
+// Quiz : questions lues avec leurs réponses ; une question sans bonne réponse ou sans piège est laissée de côté.
+const [z] = extraire(`## Sauvegarde\n${F}quiz\n1. Quand part-elle ?\n- à midi\n+ à **2 h**\n> La nuit.\n> Voir l’étape 3.\n\nQuestion 2 : Sans réponse ?\n- a\n- b\n\nSans piège ?\n+ a\n${F}`);
+assert.equal(z.titre, 'Sauvegarde');
+assert.deepEqual(z.questions, [{question: 'Quand part-elle ?', choix: [{texte: 'à midi', juste: false}, {texte: 'à 2 h', juste: true}], explication: 'La nuit. Voir l’étape 3.'}]);
+assert.deepEqual(extraire(`${F}quiz\nOù ?\n+ ici\n+ là\n- ailleurs\n${F}`)[0].questions[0].choix.map(c => c.juste), [true, false, false]);   // « + » en trop : la première
+assert.deepEqual(extraire(`${F}quiz\nbonjour\n${F}`), []);
+
 // Branche affichée seulement ; une boucle dans l’historique ne bloque pas.
 const m = {1: {id: '1', role: 'user', parentId: null}, 2: {id: '2', role: 'assistant', parentId: '1'}, 3: {id: '3', role: 'assistant', parentId: '1'}, 4: {id: '4', role: 'user', parentId: '3'}, 5: {id: '5', role: 'assistant', parentId: '4'}};
 assert.deepEqual(branche({currentId: '5', messages: m}).map(x => x.id), ['3', '5']);

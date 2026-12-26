@@ -94,10 +94,11 @@ body{margin:0;background:var(--fond);color:var(--texte);font-family:var(--font-t
 /* ---- Case à cocher ---- */
 .hb-case{display:inline-flex;align-items:center;gap:var(--espace-3);min-height:32px;cursor:pointer;font-size:15px;line-height:1.4}
 .hb-case input{display:grid;place-items:center;flex:none;width:20px;height:20px;margin:0;border:1px solid var(--filet-fort);border-radius:var(--rayon-sm);background:var(--fond-creux);cursor:inherit;appearance:none;transition:background-color var(--duree-rapide) var(--courbe-sortie),border-color var(--duree-rapide) var(--courbe-sortie)}
+.hb-case input[type=radio]{border-radius:50%}
 .hb-case input::after{content:"";width:6px;height:11px;margin-top:-3px;border:solid var(--sur-accent);border-width:0 2px 2px 0;transform:rotate(45deg);opacity:0}
 .hb-case:hover input{border-color:var(--texte)}
-.hb-case input:is(:checked,:indeterminate){border-color:var(--accent-fonce);background:var(--accent)}
-.hb-case input:is(:checked,:indeterminate)::after{opacity:1}
+.hb-case input:is(:checked,:indeterminate:not([type=radio])){border-color:var(--accent-fonce);background:var(--accent)}
+.hb-case input:is(:checked,:indeterminate:not([type=radio]))::after{opacity:1}
 .hb-case input:indeterminate::after{width:10px;height:0;margin:0;border-width:0 0 2px;transform:none}
 .hb-case input:focus-visible{outline:2px solid transparent;box-shadow:var(--anneau-focus)}
 .hb-case:has(input:disabled){opacity:.45;pointer-events:none}

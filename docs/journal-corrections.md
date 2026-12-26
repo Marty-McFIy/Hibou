@@ -4383,6 +4383,38 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Test (OpenCode 2.6.7 réel, faux modèle, sans réseau) : réglages identiques dans un dossier neuf et dans un dépôt qui apporte les siens ;
   installateur Linux lancé deux fois, puis `opencode` seul. Contrôles dans l’autotest et dans « hibou essai ». Windows : syntaxe seulement.
 
+### N790 — Fiches des grands équipementiers, livrées d’avance
+
+- Constat : sur une installation neuve, la base « Hibou · Matériel » est vide. Hibou répond sur un équipement courant de mémoire, donc parfois à côté.
+- Cause : aucune documentation n’est livrée, et les PDF ne peuvent pas l’être. Conditions relevées le 26/12/2026 : Cisco n’accorde qu’un droit de consultation, HPE et Dell interdisent
+  les robots, Palo Alto la copie par script. Leurs sites, ceux de NetApp, Supermicro et APC refusent d’ailleurs le téléchargement automatique (erreur 403 ou connexion coupée).
+- Diff : `amorces/materiel/fiches.py` tire de la bibliothèque publique de types d’équipements de NetBox (CC0) une page Markdown par marque : 4 716 modèles, 35 marques, 1,6 Mo (145 Ko
+  compressés). Référence, hauteur, poids, flux d’air, ports avec PoE, console, alimentation, emplacements. Seuls les liens vers le site du constructeur sont repris ; ses textes, non.
+  `fiches_livrees` les dépose dans `fiches-livrees/` du dépôt `materiel`, en un commit, seulement si elles ont changé, sous le verrou du rangement. Hibou · Infra ne les lit pas comme
+  des procédures.
+- Test : vraie Forgejo 17.0.5 : 35 pages en un commit et 2,3 s ; second passage sans commit ; une page changée, un seul fichier. Page de Cisco (1 146 modèles) affichée en 0,5 s.
+- Limite : ni débit, ni performances, ni fin de support ; données tenues par une communauté, une ligne peut manquer. Les liens n’ont pas été ouverts un par un.
+
+### N791 — La bonne fiche jointe à la question
+
+- Constat : « C9300-48P » et « C9300-48T » se ressemblent trop pour une recherche par le sens, et 4 716 fiches auraient noyé les documents du site dans la base du chat.
+- Diff : filtre `fiches_materiel`, sans outil ni indexation. Modèle, référence ou gamme reconnus par comparaison exacte ; trois fiches entières au plus, sinon une ligne par variante,
+  douze au plus. « Et son poids ? » reprend l’équipement de la question d’avant. Muet quand un fichier est joint. Lit seulement ce que la personne a écrit, pas les ajouts des autres filtres.
+- Test : autotest ; 7 370 lignes de la documentation du dépôt passées comme questions : 3 déclenchements, tous sur « N540 », qui est aussi un routeur Cisco. Vrai Open WebUI 0.14.3, modèle
+  simulé : fiche jointe, question sans équipement inchangée, les 1 754 liens de Cisco, HPE et Synology mènent à leur titre dans Forgejo. Temps ajouté : moins de 1 ms par question, 0,1 s à la
+  première ; 9 Mo de mémoire. Décisions de `gabarit_auto`, `souvenirs` et `calculs` identiques avec et sans la fiche.
+- Reste : la réponse d’un vrai modèle (passage 2 du banc).
+
+### N889 — Deux consignes à la fois quand un document est anonymisé ou résumé en audio
+
+- Symptôme : « Anonymise ce texte : … C9300-48P … » envoyait au modèle, après la liste des noms à classer, la fiche du commutateur et les lignes du parc matériel, avec l’ordre de
+  répondre d’après elles. Un classement manqué laisse un nom en clair. « Fais un résumé audio de la procédure de sauvegarde » joignait le gabarit de procédure, à rédiger en entier.
+- Cause : Open WebUI passe les filtres par ordre alphabétique. `documents` a déjà remplacé le message par sa consigne et retiré le fichier joint quand `fiches_materiel`,
+  `gabarit_auto` et `parc_materiel` le lisent.
+- Diff : ces trois filtres se taisent quand `documents` traite la demande (`hibou_document` dans les métadonnées du message).
+- Test : les filtres à la suite, vrai code, sans modèle : 2 954 caractères de fiche ajoutés avant, aucun après ; ni gabarit ni ligne du parc. Cas gardé dans l’autotest de
+  `fiches_materiel`. Modèle réel : passage 2 du banc.
+
 ## Idées pour Hibou · Code et ses agents (N800 à N829, après la 0.28.0)
 
 ### N800 — Relecteur : remarques fausses parce qu’il ne voit que le diff
@@ -4587,3 +4619,104 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Essayé en même temps, sans défaut trouvé : les scripts Windows des postes, avec PowerShell 7 sous Linux et le vrai OpenCode 2.6.7 (installation neuve, par-dessus la 1.19.6,
   par-dessus une 2 dont le service tourne, clé refusée puis bonne, `hibou-code` dans un dossier avec une espace, `/remote copier`). Règles de compatibilité PowerShell 5.1 : rien.
   Restent propres à Windows : fichiers verrouillés, magasin de certificats, SSH.
+
+## Hibou · Infra : carte du réseau et suites (N850 à N859)
+
+### N850 — Personne ne sait quel équipement est branché sur quel port
+
+- Constat : Hibou · Infra lit chaque équipement à part. Ni voisins LLDP ou CDP, ni tables ARP et MAC, ni schéma : la carte du réseau se fait à la main et vieillit.
+- Diff : `amorces/nuit/carte.py`, appelé par `nuit.py` après les lectures. En SNMP : LLDP, CDP, ARP, table MAC (avec et sans VLAN, et par « communauté@vlan » chez Cisco). En SSH :
+  syntaxes IOS, NX-OS, EOS, AOS-CX, Comware, VRP, et `ip neigh` sous Linux ; seulement des commandes de la liste fermée. Un câble vu des deux côtés n’est compté qu’une fois. Un
+  appareil est placé sur le port qui voit le moins d’adresses, câbles entre switchs exclus. Les VM prennent leur nom dans Proxmox. Résultat : `RESEAU.md` dans `hibou-nuit` chaque
+  nuit, et une page de `hibou-docs` en pull request, réservée aux équipes qui lisent `hibou-nuit`. Une seule pull request ouverte ; équipement ou câble changé : proposée
+  tout de suite, le reste au plus une fois par semaine.
+- Prudence : un nom annoncé par un appareil peut contenir n’importe quoi (balise, mention, consigne au modèle) ; il est réduit à lettres, chiffres et ponctuation simple dès la lecture.
+  Un équipement muet une nuit garde ses câbles ; un câble entre deux équipements déclarés qui disparaît est une anomalie du rapport.
+- Test : deux commutateurs simulés sous Linux avec de vrais `lldpd` et `snmpd`, deux câbles entre eux, trois appareils : câbles et ports justes, deux nuits de suite sans faux
+  changement. Schéma rendu par Mermaid 11 avec les couleurs de la documentation. Sorties SSH : exemples écrits d’après les gabarits de `ntc-templates`, aucun vrai équipement.
+
+### N851 — Appareils muets : balayage des seules plages autorisées
+
+- Constat : un appareil qui n’annonce rien et que personne n’a déclaré reste invisible.
+- Diff : `hibou nuit balayage <plages>|aucun`, aucune plage au départ. Un ping, puis quelques ports TCP ouverts et refermés sans rien envoyer, et le nom dans le DNS. Plages privées
+  seulement, 4 096 adresses au plus, 32 à la fois. Jamais le port 9100, qui fait imprimer certaines imprimantes. Aucun mot de passe essayé. Une adresse vue dans une table mais hors
+  des plages est comptée, pas listée. Arrêt d’urgence et fin de plage horaire relus avant chaque adresse ; `desactiver` et `revoquer` effacent l’autorisation.
+- Le balayage passe avant la lecture des tables : les appareils répondent, et les switchs apprennent sur quel port ils sont. Dans l’autre ordre, deux appareils sur trois n’étaient pas placés.
+- Constructeur d’après l’adresse MAC : base de l’IEEE déjà livrée avec Ubuntu (`udev`), rien à ajouter au bundle.
+- Test : même banc simulé ; un appareil qui ignore le ping est trouvé par son adresse MAC. Un /24 en 8 secondes.
+
+### N852 — « Où est branché ce PC ? »
+
+- Constat : la réponse demandait de lire la table MAC de chaque switch, l’une après l’autre.
+- Diff : le filtre « Parc matériel » du chat lit aussi la carte (`/srv/hibou/parc/reseau.json`). Un nom, une adresse IP ou une adresse MAC dans la question suffit : switch, port, date du relevé. Mêmes
+  droits que le parc : seules les équipes qui lisent `hibou-nuit`. Ni outil ni bouton de plus. « gi1/0/5 », « GigabitEthernet1/0/5 » et « 1/0/5 » désignent le même port.
+- Test : onze questions reconnues, six phrases proches qui ne parlent pas de réseau et ne joignent rien.
+
+### N853 — Un appareil inconnu passe inaperçu
+
+- Constat : rien ne signale un appareil branché sans prévenir.
+- Diff : comparé à la carte de la veille par adresse MAC ; annoncé dans le rapport et la notification du matin, avec son port. `hibou nuit surveiller oui` balaie aussi chaque heure en journée les plages
+  déjà autorisées, et prévient tout de suite ; les équipements ne sont lus que si un inconnu répond. Fermé au départ, refermé par `desactiver` et `revoquer`, muet pendant l’arrêt d’urgence. Un verrou évite
+  deux passes à la fois.
+- Trouvé en essayant : un switch qui a vidé sa table ARP faisait passer un appareil connu pour neuf, et le comptait deux fois. Un appareil vu sans adresse MAC garde celle de la veille.
+- Limite : un téléphone qui change d’adresse MAC à chaque connexion revient comme nouveau ; ces adresses sont oubliées après deux jours sans réponse.
+- Test : banc simulé de N850. Un appareil ajouté est annoncé une fois, avec un balayage et une lecture en 16 secondes ; il ne revient ni l’heure suivante ni la nuit d’après.
+
+### N854 — « Et si ça tombe ? »
+
+- Constat : avant une coupure, personne ne savait dire qui serait touché.
+- Diff : calculé d’avance pour chaque équipement et chacun de ses ports, en suivant les câbles : un second chemin suffit à n’isoler personne. Le chat répond à « si je coupe sw2 ». Un changement préparé sur
+  un port cite dans le ticket ce qui est branché derrière.
+- Limite : la carte voit les câbles, pas leur réglage. La réponse le dit : le second chemin sert si la redondance est bien réglée.
+- Test : réseau à boucle, à branche morte et à hyperviseur ; coupures d’un équipement et d’un port.
+
+### N855 — Plan d’adresses tenu à la main
+
+- Constat : un tableur d’adresses IP qui vieillit, des conflits découverts par les pannes.
+- Diff : `ADRESSES.md` chaque nuit, pour les plages balayées : utilisées, libres, en conflit. Le chat répond à « quelles adresses sont libres ? ». Une adresse muette reste prise 30 jours. La réponse
+  rappelle de vérifier la plage du serveur DHCP, que Hibou ne lit pas.
+- Un conflit se voit quand deux appareils répondent pour la même adresse, dans les tables ARP ou au balayage. Les adresses virtuelles partagées (VRRP, HSRP) ne comptent pas.
+
+### N856 — Réglages dangereux oubliés dans les configurations
+
+- Constat : les configurations sont lues chaque nuit, jamais contrôlées.
+- Diff : `amorces/nuit/suivi.py`. Telnet accepté, communauté SNMP d’usine ou qui permet d’écrire, page web sans chiffrement, mots de passe réversibles, SSH version 1, ports allumés et vides depuis 30 jours.
+  Chaque point porte sa correction dans `SUIVI.md`, sans recopier de secret. Annoncé une fois dans le rapport, gardé dans la page tant qu’il n’est pas corrigé. Rien n’est corrigé seul.
+- Test : exemples courts IOS, NX-OS, Junos et Comware ; une configuration propre ne donne rien.
+
+### N857 — Switch en panne : retrouver sa configuration
+
+- Constat : la dernière configuration est dans l’historique, mais pas prête à poser.
+- Diff : `remplacement/<nom>.cfg` et `.md` pour chaque équipement lu en SSH : lignes d’affichage retirées, interfaces VLAN rallumées (un IOS neuf les laisse éteintes), marche à suivre, câbles à rebrancher d’après la carte. Ce que la
+  configuration ne contient pas est dit : clés, mots de passe masqués, VLAN gardés à part sur certains Cisco.
+- Test : configuration IOS d’exemple. Jamais posée sur un vrai switch.
+
+### N858 — Disque, mémoire ou ports bientôt pleins
+
+- Constat : un disque plein se découvrait le jour même.
+- Diff : une mesure par nuit (stockages et mémoire de Proxmox, disques des serveurs Linux, disques de Hibou, ports occupés de chaque switch). La date de saturation est prévue dès 14 nuits de mesures, si
+  elle tombe dans les 90 jours et si la pente est nette. Annoncée dans le rapport, puis rappelée une fois par semaine.
+- Limite : une droite ne prévoit pas un gros dépôt soudain ; les alertes de seuil restent.
+
+### N859 — Un changement qui touche plusieurs switchs
+
+- Constat : faire passer un VLAN de bout en bout demandait une proposition par port, validées une à une ; une seule refusée laissait le réseau à moitié changé.
+- Diff : `si.proposer_suite` réunit de 2 à 12 actions de la liste fermée, dans l’ordre, en une seule proposition : une différence, un retour arrière, le risque le plus élevé des étapes. Avant la première
+  écriture, chaque équipement est relu : muet, sans accès d’écriture ou changé depuis la nuit, rien ne part. Une étape qui échoue, ou l’arrêt d’urgence, défait les précédentes dans l’ordre inverse.
+- Une suite attend toujours une personne, même avec une règle « seul ». L’état est écrit avant chaque étape : si forge s’arrête au milieu, le rapport le dit et `hibou nuit annuler` défait tout.
+- Action de plus dans la liste : `port-trunk-vlan`, laisser passer un VLAN sur un lien entre switchs. Elle ajoute (`add`) et ne remplace jamais la liste ; refusée sur un port qui n’est pas réglé en trunk.
+- Corrigé au passage : un changement déjà fait à la main entre la nuit et le matin est maintenant périmé. L’annuler aurait défait le travail de la personne.
+- Test : deux switchs simulés. Réussite, annulation, refus à la dernière étape, coupure pendant l’envoi, retour arrière refusé (étape nommée), équipement muet, configuration changée, forge arrêtée au milieu.
+
+Essayé avec une vraie Forgejo 17.0.5 pour toute la série : pages de `hibou-nuit`, pull request de `hibou-docs` proposée, mise à jour, fusionnée, refusée puis reproposée, ticket d’une suite et son compte rendu.
+Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; la branche est maintenant cherchée d’abord. **Aucun vrai switch, aucun vrai Proxmox, pas de modèle de dev.**
+
+### N842 — Carte du réseau perdue dans le chat dès qu’un switch se tait
+
+- Symptôme : une borne ou un switch non déclaré, connu par le seul switch qui l’annonce. La nuit où ce switch ne répond pas et où l’appareil répond au balayage, le rapport dit
+  « carte du réseau non relevée (KeyError) » : ni fichier pour le chat, ni page proposée, ni appareils nouveaux.
+- Cause : vu par le balayage seul, l’appareil n’était plus un équipement du schéma, alors que son câble de la veille était gardé.
+- Diff : `suivre` garde aussi cette information, et le nom, d’une nuit à l’autre. Un câble n’est dit disparu que si tous ses switchs déclarés ont été lus :
+  annoncé par un seul des deux, il donnait une fausse anomalie quand celui-là se taisait. Au passage, l’annulation d’un « VLAN sur un lien » isolé relit la configuration, comme dans une suite : elle se
+  disait faite dès que l’équipement répondait.
+- Test : 1 500 réseaux tirés au hasard, de 2 à 6 nuits chacun, avec switchs muets et réponses partielles : 764 en erreur avant, aucun après. Cas ajouté à l’autotest.

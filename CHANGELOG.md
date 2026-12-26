@@ -19,7 +19,10 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Quiz** : tiré d’un document, avec questions à cocher et corrigé, à côté de la conversation (N776).
 - **Présentation et fiche de révision** à partir de documents : PowerPoint à ton modèle, avec ce qu’il faut dire dans les notes (N777).
 - **Résumé audio** : deux minutes à écouter, tirées de tes documents et lues par le serveur (N779).
-- **Corrigé à la relecture** : noms et mots de passe oubliés par l’anonymisation (N884), totaux faux sur certains tableaux (N885), modèle `.dotx` (N886).
+- **Fiches des grands équipementiers livrées d’avance** : 4 716 modèles de 35 marques (Cisco, HPE, Dell, Fortinet, Juniper, Arista, Lenovo, Synology, APC…).
+  Cite un modèle, Hibou répond d’après sa fiche : ports, PoE, alimentation, poids, lien du constructeur. À parcourir dans `fiches-livrees/` du dépôt `materiel` (N790, N791).
+- **Corrigé à la relecture** : noms et mots de passe oubliés par l’anonymisation (N884), totaux faux sur certains tableaux (N885), modèle `.dotx` (N886),
+  consignes mêlées quand un document est anonymisé ou résumé en audio (N889).
 
 ### Hibou · Code et ses agents
 
@@ -74,6 +77,17 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Aide aux pannes** : quand une alerte part, Hibou réunit journaux, changements récents et procédure, puis propose une cause probable aux administrateurs, avec la ligne qui l’indique (N837).
 - **Remettre ses données à une personne** : `hibou comptes donnees <identifiant>` prépare une archive lisible (conversations, fichiers, souvenirs, tickets), qu’elle seule télécharge depuis la page d’accueil pendant 7 jours (N838).
 - **Bilan du mois en une page** : le 1er, un PDF dans la page d’administration (usage, documentation, disponibilité, alertes, électricité, à prévoir), comparé au mois précédent, sans aucun nom ; `hibou bilan --afficher` pour le mois en cours (N839).
+
+### Hibou · Infra et ton réseau
+
+- **Carte du réseau** : chaque nuit, équipements, câbles et appareils branchés, avec un schéma. Dans `hibou-nuit`, et en pull request dans la documentation. Lecture seule, en SNMP ou en SSH (N850).
+- **Appareils muets** : `hibou nuit balayage <plages>` cherche ce que personne n’a déclaré, sur les seules plages que tu autorises ; aucune au départ (N851).
+- **Dans le chat** : « Où est branché ce PC ? », « Qu’est-ce qui tombe si je coupe sw2 ? », « Quelles adresses sont libres ? », pour les seules équipes qui lisent `hibou-nuit` (N852, N854, N855).
+- **Appareil inconnu** : signalé le matin avec son port, ou dans l’heure avec `hibou nuit surveiller oui` (N853).
+- **Configurations contrôlées** : Telnet ouvert, SNMP « public », ports allumés et vides depuis 30 jours, chacun avec sa correction (N856).
+- **Switch de remplacement** : dernière configuration prête à poser, marche à suivre et câbles à rebrancher (N857).
+- **Bientôt plein** : disque, mémoire ou ports d’un switch, annoncés jusqu’à 90 jours avant (N858).
+- **Changement en plusieurs étapes** : un ticket, plusieurs switchs, une seule validation ; si une étape échoue, tout est annulé (N859).
 
 ## 0.28.0 — à paraître
 

@@ -4043,3 +4043,10 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   l’effacement, elle l’interrompait (relevé : chat redémarré à la minute de l’arrêt).
 - Diff : la relance demandée est faite juste avant l’effacement, puis Hibou attend que le chat réponde.
 - Test : autotest. Au banc : personne d’essai avec un dossier partagé à son équipe et un fichier joint, effacée d’un seul passage.
+
+### N778 — Avec un fichier joint, le gabarit n’était plus joint à la demande
+
+- Constat : « Rédige une procédure à partir de ce fichier » ne recevait pas le gabarit d’office (le modèle devait aller le chercher lui-même).
+- Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; le filtre la lisait comme première phrase.
+- Diff : `gabarit_auto` retire cette liste avant de lire la demande.
+- Test : autotest, en échec avant le correctif. Au banc, dans le vrai chat avec un fichier joint : défaut vu avant, gabarit joint après.

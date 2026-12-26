@@ -14666,6 +14666,7 @@ cas = {
 }
 for texte, attendu in cas.items():
     assert g.type_demande(texte) == attendu, (texte, g.type_demande(texte))
+assert g.type_demande(g.texte_de({"content": "<attached_files>\n<file type=\"file\" name=\"a.docx\"/>\n</attached_files>\n\nRédige une procédure de sauvegarde"})) == "procedure"   # N778 : fichier joint
 # « Documente le dépôt X » : enchaînement lancé par le filtre (0.11.0) ; une question sur la documentation ne le déclenche pas.
 for texte, attendu in [("Documente le dépôt modele-projet.", True), ("Peux-tu documenter le projet hibou-infra ?", True),
                        ("Fais la documentation du repo outils", True), ("Où est documenté le dépôt outils ?", False),

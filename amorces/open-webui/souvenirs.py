@@ -1,7 +1,7 @@
 """
 title: Souvenirs utiles
 author: Hibou
-version: 0.2.0
+version: 0.2.1
 description: Joint à la question les seuls souvenirs de la personne qui la concernent (recherche par sens, 500 jetons au plus, rien si rien n'est pertinent). « Souviens-toi que … » ajoute un souvenir ; « oublie que … » le retire. Interrupteur et liste : Réglages, Personnalisation, Mémoire.
 """
 # #74. Open WebUI garde les souvenirs par personne (page Personnalisation → Mémoire pour les voir et les effacer) ; son injection
@@ -18,7 +18,7 @@ import unicodedata
 from pydantic import BaseModel, Field
 
 log = logging.getLogger(__name__)
-MOTIF_RETENIR = re.compile(r"^\s*(souviens[- ]toi|rappelle[- ]toi|retiens|note)\s+(que|qu['’])\s*(.+)$", re.I | re.S)
+MOTIF_RETENIR = re.compile(r"^\s*(souviens[- ]toi|rappelle[- ]toi|retiens)\s+(que|qu['’])\s*(.+)$", re.I | re.S)
 MOTIF_OUBLIER = re.compile(r"^\s*oublie\s+(que|qu['’])\s*(.+)$", re.I | re.S)
 
 
@@ -61,7 +61,8 @@ def demande(texte: str):
 
 
 def normaliser(t: str) -> str:
-    return " ".join(unicodedata.normalize("NFKD", (t or "").lower()).encode("ascii", "ignore").decode().split())
+    t = (t or "").lower().replace("’", "'").replace("œ", "oe")   # apostrophe des téléphones, gardée comme la droite
+    return " ".join(unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().split())
 
 
 def memoire_active(body: dict | None) -> bool:
@@ -106,6 +107,8 @@ class Filter:
             __request__.state.hibou_souvenirs = await self.chercher(body, __user__, __request__, __metadata__ or {})
         except Exception:   # noqa: BLE001 : la mémoire ne doit jamais bloquer une réponse
             log.exception("Souvenirs : recherche impossible, réponse sans souvenir")
+            if demande(texte(((body or {}).get("messages") or [{}])[-1])):   # sans cela, le modèle confirme un souvenir perdu
+                __request__.state.hibou_souvenirs = "(La mémoire n'a pas répondu : rien n'a été retenu ni oublié. Dis-le en une phrase.)"
         return body
 
     async def request(self, body: dict, __request__=None) -> dict:
@@ -115,8 +118,13 @@ class Filter:
     async def chercher(self, body, user, requete, metadata) -> str:
         """Texte à joindre à la question, vide le plus souvent."""
         msgs = body.get("messages") or []
-        if not memoire_active(body) or metadata.get("automation_id") or not msgs or msgs[-1].get("role") != "user":
+        if metadata.get("automation_id") or not msgs or msgs[-1].get("role") != "user":
             return ""
+        question = texte(msgs[-1])
+        d = demande(question)
+        if not memoire_active(body):
+            return ("(La mémoire de la personne est coupée : rien n'a été retenu ni oublié. Dis-le, et renvoie vers Réglages, "
+                    "Personnalisation, Mémoire.)") if d else ""
         # Les routes de la mémoire vérifient la permission et tiennent l'index à jour.
         from open_webui.models.memories import Memories
         from open_webui.models.users import Users
@@ -124,8 +132,6 @@ class Filter:
         # Ajoutés par dossiers_partage.py (N752) et retouche_partage_owui (N195) ; absents : pas de souvenirs.
         from open_webui.utils.access_control import dossier_partage
         from open_webui.utils.middleware import conversation_partagee
-        question = texte(msgs[-1])
-        d = demande(question)
         if await conversation_partagee(metadata.get("chat_id")) or await dossier_partage(metadata):
             return "(Dans une conversation partagée, tu ne retiens et n'oublies rien : dis-le en une phrase.)" if d else ""
         u = await Users.get_user_by_id(user["id"])
@@ -151,6 +157,8 @@ if __name__ == "__main__":
     assert choisir([(0.2, "x")]) == [] and bloc([]) == ""
     assert demande("Souviens-toi que je travaille sur le site de Lyon.") == ("retenir", "je travaille sur le site de Lyon")
     assert demande("oublie que j'aime le Python") == ("oublier", "j'aime le Python") and demande("Quel temps ?") is None
+    assert demande("Note que le serveur est tombé, que faire ?") is None   # une question, pas un souvenir à garder
+    assert normaliser("j’aime le Cœur") == normaliser("J'aime le coeur") == "j'aime le coeur"
     assert memoire_active({"features": {"memory": True}}) and not memoire_active({"features": {}}) and not memoire_active({})
     q = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}, {"role": "user", "content": "c"}, {"role": "tool", "content": "d"}]
     j = joindre(q, "N")

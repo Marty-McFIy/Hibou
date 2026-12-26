@@ -2915,6 +2915,44 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Diff : `premiere_phrase` retire d’abord les procédures choisies par `/`.
 - Test : assertion dans le filtre, lue par `hibou autotest`.
 
+## Relecture de la 0.28.0 (N861 à N869)
+
+Trouvés en relisant la branche, reproduits puis corrigés hors banc : vrai Open WebUI 0.14.3 retouché comme sur un serveur, modèle simulé.
+
+### N861 — Recherche approfondie : la dernière sous-question n’arrivait jamais au rapport
+
+- Constat : quatre sous-questions, quatre extraits chacune. Le rapport n’en garde que douze, dans l’ordre : rien pour la quatrième, sans que rien le dise.
+  Une phrase d’introduction du modèle (« Voici les sous-questions : ») prenait en plus la place d’une vraie. Une recherche vide dans la forge comptait comme un extrait.
+- Diff : un extrait de chaque sous-question à tour de rôle, la forge d’abord ; seules les lignes en « ? » sont gardées quand il y en a ; « rien trouvé » n’est
+  plus un extrait ; raisonnement coupé, comme pour les autres boutons (le chat servi par le modèle de dev y usait ses jetons).
+- Test : 4, 4, 4 et 0 extraits avant, 3 pour chacune après, par le vrai bouton ; rapport affiché, gardé au rechargement et repris à la question suivante.
+
+### N862 — Souvenirs : « Oublie que » sans effet au téléphone, « Note que » retenu à tort
+
+- Constat : l’apostrophe courbe des téléphones disparaissait à la comparaison : « Souviens-toi que j’aime » ne s’effaçait plus par « Oublie que j'aime ».
+  « Note que le serveur est tombé, que faire ? » devenait un souvenir, et la question restait sans réponse. Mémoire coupée ou en panne : rien n’était enregistré, mais
+  le modèle ne le savait pas et pouvait confirmer.
+- Diff : apostrophes et « œ » ramenés à une seule forme ; « Note que » retiré des mots qui enregistrent ; le modèle reçoit « rien n’a été retenu, dis-le ».
+- Test : les quatre cas, avant et après, dans le vrai chat ; les 29 contrôles de partage repassent.
+
+### N863 — Créations : volet d’une page perdu, création suivante ignorée
+
+- Constat : la lecture retirait tout `<details>`, même écrit dans une page : une foire aux questions s’affichait et s’exportait sans ses volets. Du code entre trois
+  accents sur une seule ligne passait pour un bloc ouvert : tout ce qui suivait était ignoré.
+- Diff : seuls les blocs `<details type="…">` d’Open WebUI (réflexion, outils) sont retirés ; une ouverture de bloc ne contient plus d’accent après elle (règle de Markdown).
+- Test : `.github/scripts/essai-creations.js`, deux cas de plus.
+
+### N864 — Aperçu d’origine encore ouvert à côté des Créations
+
+- Constat : le réglage qui l’empêche de s’ouvrir seul était envoyé avec la clé d’API ; la 0.14.3 répond 403 (« A human administrator session is required »).
+- Diff : posé au début de `amorcer_open_webui`, avec les autres réglages de cette route et le jeton de connexion.
+- Test : clé refusée, jeton accepté, sur la vraie 0.14.3.
+
+### N865 — Procédure non publiée à cause d’un commentaire
+
+- Constat : `reutilisable: oui # relue` est du YAML valable, mais la page n’était pas publiée, sans message.
+- Diff et test : commentaire ignoré ; une procédure publiée avant, deux après, dans le vrai chat.
+
 ## Charte 3 (0.25.0)
 
 ### N147 — `charte/generer-themes.py` ne tournait que sur la machine d’origine
@@ -3917,6 +3955,36 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   l’auteur garde ses souvenirs, et son chat hors du dossier s’en sert encore. Une conversation hors du dossier reste refusée.
 - Limite : une réponse déjà écrite dans le dossier devient lisible quand il est partagé ; la fenêtre de partage le dit.
 
+### N757 — Mise à jour de dev : llama-swap ne démarre plus (« last insn is not an exit or jmp »)
+- Constat : au banc, `mettre-a-jour dev` depuis la 0.26.0 s’arrête : le runtime NVIDIA ne peut pas poser les règles d’accès aux cartes ;
+  retour automatique à l’instantané (réussi). Doc, avec deux cartes, passe.
+- Cause : sans carte de recherche, la liste des cartes du compose valait `["0",""]` (printf sur un tableau vide) ; avec les cartes
+  désormais déclarées une à une et les droits réduits, la carte « vide » fait échouer la préparation du conteneur.
+- Diff : une liste vide s’écrit `[]` ; autotest.
+- Test : autotest ; mise à jour de dev refaite au banc.
+
+### N756 — Mise à jour de forge depuis la 0.26.0 : Forgejo et le chat en boucle
+- Constat : au banc, après N754, Forgejo s’arrête (« unexpected ssh public key », ligne 2 de `authorized_keys`) et le chat aussi
+  (« attempt to write a readonly database » dans sa base de documents) ; retour automatique à l’instantané (réussi).
+- Cause : avec N670, les conteneurs démarrent sans capacités. Forgejo vérifie désormais `authorized_keys` au démarrage, et la ligne écrite
+  par une version précédente ne correspond plus exactement à ce qu’il attend ; le chat, en root sans `DAC_OVERRIDE`, ne peut plus écrire
+  dans les dossiers de sa base créés par un autre compte.
+- Diff : `authorized_keys`, refait par Forgejo depuis sa base, est effacé avant chaque démarrage de la forge ; le chat reçoit `CHOWN`,
+  `DAC_OVERRIDE` et `FOWNER`, comme Forgejo.
+- Test : autotest ; mise à jour de forge refaite au banc depuis la 0.26.0.
+
+### N755 — Documentation de sécurité : 12 « échecs » à chaque préparation, guides de l’ANSSI en double
+- Constat : chaque bundle annonçait 12 échecs. 11 venaient d’un seul PDF de l’ANSSI, retiré du portail (404) mais cité par 11 pages de guides ;
+  le 12e était une adresse mal découpée dans la page NIS 2 (texte de la page pris avec le lien). Le même défaut faisait entrer chaque guide
+  autant de fois que de pages le citaient : 6 542 lignes d’index pour 255 fichiers, avec des titres empruntés aux pages voisines.
+- Diff : un PDF n’est pris qu’une fois, avec le titre de la page qui en cite le moins (le nom du fichier quand seules des pages-sommaires
+  le citent) ; adresse de la page NIS 2 découpée sans le texte qui suit, titre tiré du fichier pour un document autre que NIS 2 ; un lien mort
+  chez l’éditeur (404, 410) est annoncé à part, comme tel, et ne compte plus comme échec ; un échec dit sa cause (code HTTP ou erreur).
+- Test : partie ANSSI relancée sur le bundle du banc : 256 documents, 0 échec, 1 lien mort annoncé ; autotest.
+- Base déjà chargée : au démarrage, le chargeur retire d’abord, un fichier à la fois et au repos du chat, ce que l’index ne contient plus
+  (doublons et titres faux des versions précédentes) et les copies en double ; rien n’est retiré si l’index compte moins de 100 documents.
+  Autotest : doublon, ancien titre et titre faux retirés, le reste gardé ; index court : rien ; mutation détectée.
+
 ### N754 — Mise à jour de forge refusée : volume d’Alertmanager non déclaré
 - Constat : au banc, `mettre-a-jour forge` depuis la 0.26.0 s’arrête : « service "alertmanager" refers to undefined volume alertmanager »,
   puis retour automatique à l’instantané (réussi).
@@ -3989,3 +4057,13 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat : les nouveautés sont dans les notes de version, sur GitHub, que l’équipe ne lit pas. Une fonction comme la recherche approfondie reste inconnue.
 - Diff : `amorces/accueil/nouveautes.txt` et `nouveautes_accueil`, section « Nouveau dans Hibou » de la page d’accueil. « Essayer » passe par `?q=` d’Open WebUI. L’autotest refuse un fichier écrit pour une autre version.
 - Test : autotest ; page affichée en 1280 et 390 px, Brume et Nuit ; vrai Open WebUI 0.14.3 : la demande s’écrit dans le champ sans partir, y compris après une connexion par mot de passe. Pas essayé avec la connexion par la forge.
+### N758 — Après un redémarrage de la VM, la création d’images voit aussi la carte de la recherche
+
+- Constat (banc, doc avec création d’images sur une carte prêtée) : après arrêt et démarrage de la VM, ComfyUI voit deux cartes au lieu d’une
+  et charge son modèle sur celle de la recherche ; llama-swap reçoit aussi une carte de plus.
+- Cause : le numéro de `/dev/nvidiaN` change d’un démarrage à l’autre (relevé : 0, 1, 2 puis 2, 0, 1). Le compose de N566 l’écrivait tel quel ;
+  Docker garde en plus les numéros de la création du conteneur.
+- Diff : chaque carte est nommée par son UUID, dans `devices:` (lien `/dev/hibou-gpu/<UUID>` recréé à chaque démarrage) comme dans `device_ids`.
+  `hibou-services` passe par un petit script qui refait les liens et recrée les conteneurs quand les numéros ont changé.
+- Test : autotest (UUID dans les deux listes, lien sur la bonne ligne de `nvidia-smi -q`, recréation présente ; mutation sans recréation vue).
+  Preuve au banc (26/12) : deux arrêts et démarrages de doc, numéros relevés 1,0,2 puis 1,2,0 ; ComfyUI ne voit que sa carte, llama-swap les deux siennes ; dix images sur dix.

@@ -3984,3 +3984,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   Le dossier dit aussi ce que Hibou ne fait pas : aucune marque normalisée sur les images et les documents exportés (article 50, paragraphe 2).
 - Source : textes lus au Journal officiel (L 2026/1744 du 24.7.2026) et sur le service de la Commission pour l’article 50. Aucun juriste ne les a relus.
 - Test : autotest (chaque ligne a ses colonnes, états de la charte) ; vrai Forgejo 17.0.5 : charte et dossier dans une seule pull request, rien de proposé une fois fusionnée.
+
+### N835 — Personne ne sait ce qu’une mise à jour apporte
+- Constat : les nouveautés sont dans les notes de version, sur GitHub, que l’équipe ne lit pas. Une fonction comme la recherche approfondie reste inconnue.
+- Diff : `amorces/accueil/nouveautes.txt` et `nouveautes_accueil`, section « Nouveau dans Hibou » de la page d’accueil. « Essayer » passe par `?q=` d’Open WebUI. L’autotest refuse un fichier écrit pour une autre version.
+- Test : autotest ; page affichée en 1280 et 390 px, Brume et Nuit ; vrai Open WebUI 0.14.3 : la demande s’écrit dans le champ sans partir, y compris après une connexion par mot de passe. Pas essayé avec la connexion par la forge.

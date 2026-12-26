@@ -14,8 +14,10 @@ Essais au banc, à faire en un passage après `mettre-a-jour forge`, puis `doc`,
 3. « À activer » (N832) : sur la vue d’ensemble, chaque ligne correspond à l’état réel ; lancer `./hibou fiche-secours`, la ligne disparaît dans les deux minutes ; « Ouvrir » mène au bon onglet.
 4. Départ (N833) : un compte d’essai avec un ticket, une page `responsable:`, une pull request, un dépôt cloné et modifié dans Hibou · Code, une tâche programmée : tout est dans `hibou comptes depart` et dans sa fiche ; « Confier » à un autre, puis `comptes retirer`.
 5. Règlement sur l’IA (N834) : `hibou conformite --pdf` : section et charte dans la pull request ; fusionner, relancer : charte non reproposée, nombre de passages à compléter juste.
+6. Nouveautés (N835) : « Essayer », déconnecté puis connecté par la forge : la demande est dans le champ du chat, pas envoyée.
 <!-- essais équipe -->
 
+À chaque nouvelle version : réécrire `amorces/accueil/nouveautes.txt` (l’autotest échoue sinon). À la fusion avec la 1.0.0, vérifier que la première visite (N433) et ces nouveautés ne se répètent pas.
 À la fusion avec la 1.0.0 : la même alerte peut aussi partir par le relais de courriel (N430), depuis doc ou dev.
 
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)

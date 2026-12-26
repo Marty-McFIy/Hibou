@@ -344,6 +344,8 @@ Si ton entreprise a relié Hibou à son annuaire, utilise directement ton compte
 Une fois connecté, **Pour toi** montre tes tickets ouverts, les pull requests qui attendent ta relecture et tes derniers documents publiés.
 Ces listes sont lues dans la forge avec tes propres droits, au moment où tu ouvres la page. Rien n’est stocké.
 
+**Nouveau dans Hibou** présente deux ou trois changements de la version installée. **Essayer** ouvre le chat avec un exemple de demande déjà écrit : relis-le, change-le, puis envoie.
+
 **Ouvrir mon espace** réunit le chat et l’agent de code dans une page, sur deux onglets ; **Aller au code** ouvre directement le second. Tout marche aussi sur un téléphone.
 
 ## Installer les outils sur ton poste

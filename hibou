@@ -7383,6 +7383,17 @@ U
 symbole_charte() {  # [état] : le symbole vivant de la charte (classes hb-logo), aux couleurs du thème
   printf '<svg class="hb-logo" viewBox="0 0 120 120" aria-hidden="true"%s><g class="hb-logo__corps"><path class="hb-logo__tete" d="M18 34 L36 12 L52 30 H68 L84 12 L102 34 V74 A42 42 0 0 1 18 74 Z"/><circle class="hb-logo__orbite" cx="44" cy="60" r="17"/><circle class="hb-logo__orbite" cx="76" cy="60" r="17"/><g class="hb-logo__regard"><circle class="hb-logo__iris" cx="44" cy="60" r="10"/><circle class="hb-logo__iris" cx="76" cy="60" r="10"/><circle class="hb-logo__pupille" cx="44" cy="60" r="4.5"/><circle class="hb-logo__pupille" cx="76" cy="60" r="4.5"/></g><path class="hb-logo__bec" d="M54 74 L66 74 L60 88 Z"/></g></svg>' "${1:+ data-etat=\"$1\"}"
 }
+nouveautes_accueil() {  # fichier → section « Nouveau dans Hibou » (N835) ; rien si aucune ligne ne concerne les composants installés
+  local c titre texte demande l=""
+  while IFS='|' read -r c titre texte demande; do
+    [[ -n "$c" && "$c" != \#* && "$c" != version ]] && composant "$c" || continue
+    l+="<li class=\"hb-liste__ligne\"><span class=\"hb-liste__corps\"><span class=\"hb-liste__titre\">$titre</span><span class=\"hb-liste__detail\">$texte</span></span>"
+    # « ?q= » écrit la demande dans le champ du chat (Open WebUI 0.14) : la personne relit, puis envoie.
+    [[ -z "$demande" ]] || l+="<a class=\"hb-bouton hb-bouton--discret\" href=\"https://chat.$DOMAINE/?q=$(jq -rn --arg q "$demande" '$q | @uri')\" aria-label=\"Essayer : $titre\">Essayer</a>"
+    l+=$'</li>\n'
+  done < "$1"
+  [[ -z "$l" ]] || printf '<section><h2 class="t-intertitre">Nouveau dans Hibou</h2><ul class="hb-liste">\n%s</ul></section>\n' "$l"
+}
 page_accueil() {  # accueil.<domaine> (et le domaine nu) : tableau de bord (0.24.0, maquette A), certificat de l’autorité interne
   local d=/srv/hibou/charte/caddy/accueil empreinte s
   install -d "$d"; rm -rf "$d/maquette"
@@ -7428,6 +7439,7 @@ HTML
 <section id="moi-section"><h2 class="t-intertitre">Pour toi</h2><div id="moi" aria-busy="true"><span class="hb-squelette" style="width: 40%"></span></div></section>
 <script src="/moi.js" defer></script>
 <script>if (location.protocol !== "https:") document.getElementById("moi-section").hidden = true;</script>
+$(nouveautes_accueil "$ICI_HIBOU/amorces/accueil/nouveautes.txt")
 <section><h2 class="t-intertitre">Améliorer Hibou</h2><p class="note">Dis ce qui marche, ce qui bloque ou ce qui te manque. Toute l’équipe voit les avis et peut ajouter un « moi aussi » ; ta conversation n’est jamais jointe.</p><div class="actions" style="margin-top: 0"><a class="hb-bouton" href="$avis/new?template=.forgejo/issue_template/avis.yaml">Donner un avis</a><a class="hb-bouton" href="$avis/new?template=.forgejo/issue_template/idee.yaml">Proposer une idée</a><a class="hb-bouton hb-bouton--discret" href="$avis">Voir la liste</a></div></section>
 <div class="colonnes">
 <section><h2 class="t-intertitre">Services</h2><ul class="hb-liste">
@@ -15291,6 +15303,14 @@ hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hib
     echo 0 > "$d/vie"; passe; vieillir; passe; [[ "$(tail -n 1 "$d/envois")" == "Hibou · alertes de forge coupées" && "$(wc -l < "$d/envois")" == 3 ]] || exit 1
     HIBOU_COMPOSANTS=notifications; HIBOU_IP_DOC=192.0.2.2; [[ "$(images_du_role doc)" == *" ntfy"* && "$(HIBOU_COMPOSANTS=chat images_du_role doc)" != *ntfy* ]]
   ) || erreur "Alerte de secours : panne de forge mal annoncée."
+  # Nouveautés de l’accueil (N835) : celles de cette version, deux ou trois, et rien d’un composant absent.
+  (
+    n="$ICI_HIBOU/amorces/accueil/nouveautes.txt" DOMAINE=x.lan
+    [[ "$VERSION_HIBOU" == "$(sed -n 's/^version|//p' "$n")".* ]] || { echo "  $n décrit une autre version que $VERSION_HIBOU : réécris-le."; exit 1; }
+    k=$(grep -cE '^[a-z]+\|[^|]+\|[^|]+\|[^|]*$' "$n"); (( k >= 2 && k <= 3 && k == $(grep -cvE '^(#|version)' "$n") )) || exit 1
+    HIBOU_COMPOSANTS=chat; [[ "$(nouveautes_accueil "$n" | grep -c 'href="https://chat.x.lan/?q=[A-Za-z0-9%._-]*" ')" == "$(grep -cE '^chat\|.*\|[^|]+$' "$n")" ]] || exit 1
+    HIBOU_COMPOSANTS=supervision HIBOU_ROLES=dev; [[ -z "$(nouveautes_accueil <(echo 'ci|A|b|'))" ]]
+  ) || erreur "Nouveautés de la page d’accueil : à revoir."
   # Fiche de secours (N831) : serveurs, hôtes et ordre de redémarrage justes ; aucun secret ; rien de laissé vide.
   (
     HIBOU_COMPOSANTS="notifications"; HIBOU_VMID_FORGE=900 HIBOU_VMID_DOC=101 HIBOU_VMID_DEV=102 HIBOU_IP_FORGE=192.0.2.1 HIBOU_IP_DOC=192.0.2.2 HIBOU_IP_DEV=192.0.2.3

@@ -4953,9 +4953,14 @@ print(n)' $(printf %q "$HIBOU_ADMIN_NOM")" 2>/dev/null) || return 0   # forge in
 # N185 : place libre dans la VM avant une mise à jour. Les images chargées décompressées pèsent environ trois fois
 # leur archive ; on demande ce total plus 2 Go de marge, et on refuse clairement avant de rien toucher s’il manque.
 controle_place_maj() {  # rôle bundle adresse
-  local role="$1" b="$2" ip="$3" nom octets=0 besoin libre
+  local role="$1" b="$2" ip="$3" nom octets=0 besoin libre deja e
+  # N197 : une image déjà chargée (même empreinte que celle notée dans la VM) n’est ni relue ni copiée : elle ne compte pas.
+  deja=$(ssh_vm "$ip" "sudo sh -c 'cd /srv/hibou/etat 2>/dev/null && for f in image-*; do [ -f \"\$f\" ] && echo \"\${f#image-} \$(cat \"\$f\")\"; done'" 2>/dev/null) || deja=""
   for nom in $(images_du_role "$role"); do
-    [[ -f "$b/images/$nom.tar.zst" ]] && octets=$((octets + $(stat -c %s "$b/images/$nom.tar.zst")))
+    [[ -f "$b/images/$nom.tar.zst" ]] || continue
+    e=$(awk -v f="./images/$nom.tar.zst" '$2 == f {print $1}' "$b/SHA256SUMS" 2>/dev/null)
+    [[ -n "$e" ]] && grep -qx "$nom $e" <<< "$deja" && continue
+    octets=$((octets + $(stat -c %s "$b/images/$nom.tar.zst")))
   done
   besoin=$(( (octets * 3 + 1073741823) / 1073741824 + 2 ))
   # 0.33.0 : modèles du bundle absents de la VM (un candidat pèse 6 à 60 Go).
@@ -4971,6 +4976,8 @@ controle_place_maj() {  # rôle bundle adresse
   (( libre >= besoin )) || erreur "La VM $role a $libre Go libres ; la mise à jour en demande environ $besoin. Rien n’a été changé." \
     "Agrandis son disque : qm resize <numéro de la VM> scsi0 +$((besoin - libre + 5))G sur l’hôte, puis dans la VM agrandis la partition et le système de fichiers (sudo growpart /dev/sda 1 && sudo resize2fs /dev/sda1), et relance."
   fait "Place libre dans la VM $role : $libre Go (il en faut environ $besoin)."
+  # N197 : marge étroite annoncée avant de commencer, pour agrandir le disque à l’avance la fois suivante.
+  (( libre >= besoin + 10 )) || note "Marge étroite dans la VM $role : $((libre - besoin)) Go de reste. Pense à agrandir son disque avant la prochaine mise à jour (qm resize <numéro de la VM> scsi0 +20G)."
   [[ -z "${4:-}" ]] || controle_place_hote "$role" "$4" "$besoin"
 }
 
@@ -15948,7 +15955,11 @@ essai_place_maj() {
   # 0.33.0 : 50 Go libres ne suffisent pas pour un modèle neuf de 60 Go ; s’il est déjà dans la VM, si.
   r3=$( ( modeles_du_role() { echo candidat; }; ssh_vm() { [[ "$2" != test* ]] && echo 50; }; controle_place_maj doc "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
   r4=$( ( modeles_du_role() { echo candidat; }; ssh_vm() { echo 50; }; controle_place_maj doc "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
-  rm -rf "$t"; [[ "$r1" != 0 && "$r2" == 0 && "$r3" != 0 && "$r4" == 0 ]]
+  # N197 : la même image déjà chargée dans la VM (même empreinte) ne compte plus : 2 Go libres suffisent alors.
+  local h r5 r6; h=$(sha256sum "$t/images/forgejo.tar.zst" | cut -c1-64); echo "$h  ./images/forgejo.tar.zst" > "$t/SHA256SUMS"
+  r5=$( ( ROLE_IMAGES[forge]=forgejo; H=$h; ssh_vm() { [[ "$2" == *etat* ]] && echo "forgejo $H" || echo 2; }; controle_place_maj forge "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
+  r6=$( ( ROLE_IMAGES[forge]=forgejo; ssh_vm() { [[ "$2" == *etat* ]] && echo "forgejo autre" || echo 2; }; controle_place_maj forge "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
+  rm -rf "$t"; [[ "$r1" != 0 && "$r2" == 0 && "$r3" != 0 && "$r4" == 0 && "$r5" == 0 && "$r6" != 0 ]]
 }
 # N193 : garde-fou des départs en masse et comptes de service, sur la fonction sortis() du script de synchronisation, avec
 # Forgejo et hibou-acces simulés : départ isolé coupé tout de suite ; trois départs sur cinq retenus puis coupés au passage

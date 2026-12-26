@@ -3308,6 +3308,14 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
   export et recherche, modèle qui réfléchit ; conversation partagée avant la retouche comprise. Autotest sur des fichiers factices,
   mutations détectées.
 
+### N197 — Mise à jour : place demandée dans la VM pour des images déjà chargées
+- Constat : le contrôle de place (N185) comptait toutes les images du rôle, même celles déjà chargées et que la mise à jour saute ;
+  la forge demandait 19 Go, avec 20 Go libres.
+- Diff : seules comptent les images dont l’empreinte (SHA256SUMS du bundle) diffère de celle notée dans la VM au dernier chargement ;
+  une marge de moins de 10 Go est annoncée avant de commencer, avec la commande pour agrandir le disque.
+- Test : autotest (image déjà chargée : 2 Go suffisent ; empreinte différente : refus), mutation détectée ; lecture réelle des
+  empreintes notées dans la VM forge.
+
 ### N196 — Base « Hibou · Sécurité » : le chargement ne fige plus le chat
 
 - Constat : chaque ajout à la base fige tout le chat le temps de son insertion (Chroma garde la main sur tout le processus), plus

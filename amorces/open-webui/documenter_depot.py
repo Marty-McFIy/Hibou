@@ -1,7 +1,7 @@
 """
 title: Documenter un dépôt
 author: Hibou
-version: 0.2.2
+version: 0.2.3
 description: Lit un dépôt de l'organisation hibou et rédige sa fiche technique et son document d'architecture avec les gabarits de hibou-docs, puis ouvre une pull request à relire.
 """
 # Modèle « Hibou · Documenter un dépôt » (0.11.0) : un enchaînement fixe, sans appel d'outil laissé au choix du modèle.
@@ -122,6 +122,16 @@ class Pipe:
             r.raise_for_status()
             return r.json() if r.content else {}
 
+        def arbre_complet(base):
+            """Toutes les entrées : Forgejo rend 1000 entrées au plus par page (N879)."""
+            r, page = [], 1
+            while True:
+                x = api("GET", f"{base}?recursive=true&per_page=1000&page={page}")
+                r += x.get("tree") or []
+                if not x.get("truncated") or not x.get("tree"):
+                    return r
+                page += 1
+
         depots, page = [], 1
         while lot := api("GET", f"/repos/search?limit=50&sort=updated&page={page}").get("data", []):   # 50 dépôts au plus par page
             depots += [d["name"] for d in lot if d.get("owner", {}).get("login") == "hibou"]
@@ -144,7 +154,7 @@ class Pipe:
             commit = ""
         inventaire = demande.strip().lower().startswith("inventaire vivant")
         ref = requests.utils.quote(commit or branche, safe="")   # une branche peut contenir « / »
-        arbre = api("GET", f"/repos/hibou/{nom}/git/trees/{ref}?recursive=true&per_page=10000").get("tree", [])
+        arbre = arbre_complet(f"/repos/hibou/{nom}/git/trees/{ref}")
         fichiers = [e["path"] for e in arbre if e.get("type") == "blob"]
         tailles = {e["path"]: e.get("size", 0) for e in arbre if e.get("type") == "blob"}
         lus = []

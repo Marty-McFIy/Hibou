@@ -52,7 +52,7 @@ def partages(b, table, uid):
 
 
 def fichiers_transmis(b, uid):
-    """Fichiers de la personne dont une base gardée ou une autre personne se sert."""
+    """Fichiers de la personne dont une base ou un dossier gardé, ou une autre personne, se sert."""
     gardees = partages(b, "knowledge", uid)
     siens = {i for (i,) in b.execute("SELECT id FROM file WHERE user_id = ?", (uid,))}
     r = {f for f, k, u in b.execute("SELECT kf.file_id, k.id, k.user_id FROM knowledge_file kf JOIN knowledge k ON k.id = kf.knowledge_id")
@@ -60,6 +60,11 @@ def fichiers_transmis(b, uid):
     r |= {f for (f,) in b.execute("SELECT cf.file_id FROM chat_file cf JOIN chat c ON c.id = cf.chat_id WHERE c.user_id != ?", (uid,))}
     r |= {f for (f,) in b.execute("SELECT resource_id FROM access_grant WHERE resource_type = 'file' "
                                   "AND NOT (principal_type = 'user' AND principal_id = ?)", (uid,))}
+    for t in ("folder", "model", "note", "canvas", "artifact"):   # joints directement (dossier du chat, connaissances d'un modèle…)
+        if colonnes(b, t):
+            gardes = partages(b, t, uid)
+            q = b.execute(f'SELECT id, user_id, * FROM "{t}"')
+            r |= {f for i, u, *l in q if u != uid or i in gardes for v in l if isinstance(v, str) for f in UUID.findall(v)}
     return siens & r
 
 

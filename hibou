@@ -668,6 +668,16 @@ def main():
         r.raise_for_status()
         return r.json() if r.content else {}
 
+    def arbre_complet(base):
+        """Toutes les entrées : Forgejo rend 1000 entrées au plus par page (N879)."""
+        r, page = [], 1
+        while True:
+            x = api("GET", f"{base}?recursive=true&per_page=1000&page={page}")
+            r += x.get("tree") or []
+            if not x.get("truncated") or not x.get("tree"):
+                return r
+            page += 1
+
     if not os.environ.get("WEBUI_SECRET_KEY"):
         cle = next((c for c in ("/app/backend/.webui_secret_key", "/app/backend/data/.webui_secret_key") if os.path.exists(c)), "")
         os.environ["WEBUI_SECRET_KEY"] = open(cle).read().strip() if cle else ""
@@ -713,7 +723,7 @@ def main():
             print("Modèle non réglé (« Documenter un dépôt ») : sujets non titrés, ticket non touché.")
             groupes, sec = [], True
         # Pages existantes : titre + début, pour signaler la plus proche de chaque sujet.
-        arbre = api("GET", f"/repos/{docs}/git/trees/main?recursive=true&per_page=10000").get("tree", []) if groupes else []
+        arbre = arbre_complet(f"/repos/{docs}/git/trees/main") if groupes else []
         pages = []
         for e in arbre:
             if e.get("type") == "blob" and e["path"].startswith("docs/") and e["path"].endswith(".md") and e["path"] != "docs/index.md":
@@ -3271,14 +3281,29 @@ verifier_dkms() {
   fait "Module NVIDIA $NVIDIA_VERSION compilé pour le noyau $k."
 }
 
+forgejo_garde() {  # vrai si Forgejo tourne et que « up » le gardera tel quel (même configuration) (N872)
+  local h
+  h=$(cd /srv/forgejo && docker compose config --hash forgejo 2>/dev/null | awk '{print $2}')
+  [[ -n "$h" && "$(docker inspect -f '{{.State.Running}} {{index .Config.Labels "com.docker.compose.config-hash"}}' hibou-forge-forgejo-1 2>/dev/null)" == "true $h" ]]
+}
+
 demarrer() {  # dossier [services...]
-  if [[ "$1" == /srv/forgejo ]]; then
+  local cles=/srv/forgejo/data/git/.ssh/authorized_keys
+  if [[ "$1" == /srv/forgejo ]] && ! forgejo_garde; then
     # N756 : fichier dérivé de la base ; une ligne écrite par un autre binaire (ou une clé retirée) fait s’arrêter Forgejo
     # (« unexpected ssh public key »). Effacé avant le démarrage, Forgejo le refait depuis la base.
-    rm -f /srv/forgejo/data/git/.ssh/authorized_keys
+    # N872 : seulement si Forgejo va vraiment (re)démarrer : il ne refait le fichier qu’à son démarrage, et la mise à jour
+    # appelle demarrer plusieurs fois ; effacé sous un Forgejo qui tourne, git par SSH restait coupé pour tout le monde.
+    rm -f "$cles"
   fi
   (cd "$1" && docker compose up -d --quiet-pull --remove-orphans "${@:2}") \
     || erreur "Les services de $1 ne démarrent pas." "Lis : docker compose -f $1/compose.yaml logs --tail 50"
+  if [[ "$1" == /srv/forgejo && ! -s "$cles" ]] && forgejo_garde; then
+    # Fichier absent sous un Forgejo qui tourne : refait depuis la base. Binaire gitea exprès : la ligne écrite par
+    # « forgejo » diffère, et Forgejo refuserait alors de démarrer la fois suivante (N756).
+    sleep 5; [[ -s "$cles" ]] || docker exec -u git hibou-forge-forgejo-1 gitea --config /data/gitea/conf/app.ini admin regenerate keys >/dev/null 2>&1 \
+      || note "Clés SSH de Forgejo non refaites : git par SSH coupé jusqu’au prochain redémarrage de Forgejo (docker restart hibou-forge-forgejo-1)."
+  fi
   # « up » réussit même si un conteneur plante juste après (ex. droits d’un volume). B107 : l’ancien contrôle (état « restarting »
   # vu dans les 30 s) ratait un service lent à planter (ComfyUI : ~40 s avant l’erreur). On compte les redémarrages de 40 à 90 s :
   # avant 40 s, runner et oauth2-proxy redémarrent normalement en attendant Forgejo.
@@ -6242,7 +6267,9 @@ $liste
 
 Rien n’est effacé : tout reste dans le volume Docker hibou-forge_uptime-kuma. Pour le relancer à part, sur forge :
   sudo docker run -d --name uptime-kuma --restart unless-stopped -p 127.0.0.1:3001:3001 -v hibou-forge_uptime-kuma:/app/data hibou/uptime-kuma:actuel
+  echo 'AllowTcpForwarding local' | sudo tee /etc/ssh/sshd_config.d/05-uptime-kuma.conf && sudo systemctl reload ssh
 puis, depuis ton poste : ssh -L 3001:127.0.0.1:3001 hibou@<forge>, et http://127.0.0.1:3001
+Une fois fini, retire l’ouverture : sudo rm /etc/ssh/sshd_config.d/05-uptime-kuma.conf && sudo systemctl reload ssh
 EOF
   )
   note "Uptime Kuma retiré : les surveillances que tu y avais saisies ne tournent plus. Rien n’est effacé ; liste et commande pour le relancer : $f"
@@ -11351,6 +11378,17 @@ def api(m, p, **kw):
     return r.json() if r.content else {}
 
 
+def arbre_complet(base):
+    """Toutes les entrées : Forgejo rend 1000 entrées au plus par page (N879)."""
+    r, page = [], 1
+    while True:
+        x = api("GET", f"{base}?recursive=true&per_page=1000&page={page}")
+        r += x.get("tree") or []
+        if not x.get("truncated") or not x.get("tree"):
+            return r
+        page += 1
+
+
 def entete(t):
     m = re.match(r"^---\n(.*?)\n---\n", t or "", re.S)
     d = {}
@@ -11383,7 +11421,8 @@ try:
                 continue
         except (TypeError, ValueError):
             continue
-        ligne = b.execute("SELECT sources FROM chat_message WHERE id = ?", (meta.get("message_id") or "",)).fetchone()
+        ligne = b.execute("SELECT sources FROM chat_message WHERE id IN (?, ?)",
+                          (meta.get("message_id") or "", f"{meta.get('chat_id')}-{meta.get('message_id')}")).fetchone()
         noms = {m.get("name") for s in json.loads((ligne or ["[]"])[0] or "[]") or [] for m in (s.get("metadata") or [])}
         for n in noms:
             if n and n.endswith(".md"):
@@ -11391,7 +11430,7 @@ try:
                 mal_citees[chemin] = mal_citees.get(chemin, 0) + 1
 except Exception as x:  # noqa: BLE001 — avis indisponibles : le reste de l'inventaire continue
     print(f"Avis du chat non lus ({x.__class__.__name__}).")
-arbre = api("GET", f"/repos/{DOCS}/git/trees/{BR}?recursive=true&per_page=10000").get("tree", [])
+arbre = arbre_complet(f"/repos/{DOCS}/git/trees/{BR}")
 pages = [e["path"] for e in arbre if e.get("type") == "blob" and e["path"].startswith("docs/") and e["path"].endswith(".md")
          and e["path"] != "docs/index.md"]
 # Âge maximal par dossier (#59) : fichier « .revue-mois » contenant un nombre de mois, valable pour le dossier et ses sous-dossiers.
@@ -12806,6 +12845,17 @@ def api(m, p, **kw):
     return r.json() if r.content else {}
 
 
+def arbre_complet(base):
+    """Toutes les entrées : Forgejo rend 1000 entrées au plus par page (N879)."""
+    r, page = [], 1
+    while True:
+        x = api("GET", f"{base}?recursive=true&per_page=1000&page={page}")
+        r += x.get("tree") or []
+        if not x.get("truncated") or not x.get("tree"):
+            return r
+        page += 1
+
+
 def fonction(ident):
     from open_webui.models.functions import Functions
     async def lire():
@@ -12899,7 +12949,7 @@ def importer(chemin, doc, publier):
 def main():
     if not FORGE or not os.environ.get("JETON"):
         print("BILAN importes=0 echecs=0 attente=0"); return 0
-    arbre = api("GET", f"/repos/{IMPORT}/git/trees/main?recursive=true&per_page=10000").get("tree", [])
+    arbre = arbre_complet(f"/repos/{IMPORT}/git/trees/main")
     fichiers = a_traiter([e["path"] for e in arbre if e.get("type") == "blob"])
     if not fichiers:
         print("BILAN importes=0 echecs=0 attente=0"); return 0
@@ -14297,6 +14347,9 @@ PY
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
     # N757 : une liste de cartes vide donne [] et non [""] (le runtime NVIDIA refuse une carte vide).
     [[ "$(liste_json)" == "[]" && "$(liste_json 0 2)" == '["0","2"]' ]] || erreur "Cartes : liste vide mal écrite dans le compose (N757)."
+    # N872 : authorized_keys effacé seulement si Forgejo va redémarrer, refait sinon avec le binaire gitea ; l’essai l’ouvre par SSH.
+    declare -f demarrer | grep -q '! forgejo_garde; then' && declare -f demarrer | grep -q 'docker exec -u git hibou-forge-forgejo-1 gitea --config' \
+      && declare -f essai_forge | grep -q 'successfully authenticated' || erreur "Forge : git par SSH coupé après une mise à jour (N872)."
     # N754 : chaque volume nommé d’un compose est déclaré dans son « volumes: { … } » (sinon le compose est refusé au démarrage).
     local vol; vol=$(awk '/^    (image|build): / {dans = 1} dans && /^ +volumes: \[/ {l = $0; while (match(l, /"[a-z][a-z0-9-]*:\/[a-z]/)) {n = substr(l, RSTART + 1); sub(/:.*/, "", n); u[n] = 1; l = substr(l, RSTART + RLENGTH)}}
       dans && match($0, /^      - "?[a-z][a-z0-9-]*:\/[a-z]/) {n = $2; gsub(/"/, "", n); sub(/:.*/, "", n); u[n] = 1}
@@ -15302,16 +15355,16 @@ for t, c in {"user": "id", "folder": "id, user_id, parent_id, data", "access_gra
              "chat_message": "id, chat_id, user_id, files", "chat_file": "chat_id, file_id, user_id", "nouvelle_table": "id, user_id"}.items():
     b.execute(f'CREATE TABLE "{t}" ({c})')
 def met(t, *l): b.executemany(f'INSERT INTO "{t}" VALUES ({",".join("?" * len(l[0]))})', l)
-F = [f"{i}0000000-0000-0000-0000-000000000000" for i in range(4)]
-met("folder", ("d", "a", None, ""), ("sous", "a", "d", ""), ("perso", "a", None, ""))
+F = [f"{i}0000000-0000-0000-0000-000000000000" for i in range(5)]
+met("folder", ("d", "a", None, F[4]), ("sous", "a", "d", ""), ("perso", "a", None, ""))
 met("access_grant", ("folder", "d", "group", "dev"), ("knowledge", "kp", "user", "*"), ("prompt", "p2", "user", "a"))
 met("knowledge", ("k", "a"), ("kp", "a")); met("knowledge_file", (F[0], "k", "a"), (F[1], "kp", "a"))
-met("file", (F[0], "a"), (F[1], "a"), (F[2], "a"), (F[3], "a"))
+met("file", (F[0], "a"), (F[1], "a"), (F[2], "a"), (F[3], "a"), (F[4], "a"))
 met("note", ("n1", "a", None, ""), ("n2", "a", "sous", "")); met("prompt", ("p1", "a"), ("p2", "a")); met("prompt_history", ("h", "p1", "a"))
 met("memory", ("m", "a"), ("mb", "b")); met("chat_message", ("x", "vieux", "b", f'[{{"id": "{F[2]}"}}]'))
 met("chat", ("vieux", "b", 10, "{}", ""), ("interne", "b", 10, '{"parent_chat_id": "neuf"}', ""), ("neuf", "b", 99, None, F[3]))
 met("chat_file", ("vieux", F[3], "b"), ("neuf", F[2], "b"))
-assert e.fichiers_transmis(b, "a") == {F[1], F[2], F[3]}, "fichiers dont d'autres se servent"
+assert e.fichiers_transmis(b, "a") == {F[1], F[2], F[3], F[4]}, "fichiers dont d'autres se servent"
 assert e.anciennes(b, 50) == [("vieux", "b")] and e.fichiers_inutiles(b, ["vieux"]) == set()
 b.execute("DELETE FROM chat_file WHERE chat_id = 'neuf'")
 assert e.fichiers_inutiles(b, ["vieux"]) == {F[2]}, "fichier cité par une autre conversation"
@@ -15544,7 +15597,7 @@ secrets_mesure() {  # jours : date du dernier renouvellement et réglage, pour l
 }
 secrets_auto() {  # bundle jours|non
   local b=$1 j=$2
-  [[ "$j" =~ ^(non|[1-9][0-9]{1,2})$ ]] && { [[ "$j" == non ]] || (( j >= 7 )); } || erreur "Précise un nombre de jours (7 au moins), ou non." "hibou renouveler-secrets auto 90"
+  [[ "$j" =~ ^(non|[1-9][0-9]{0,2})$ ]] && { [[ "$j" == non ]] || (( j >= 7 )); } || erreur "Précise un nombre de jours (7 au moins), ou non." "hibou renouveler-secrets auto 90"
   [[ -w "$b/secrets.chiffre" ]] || erreur "Ce bundle est en lecture seule ici." "Lance la commande sur l’hôte qui partage le bundle."
   [[ "$j" == non || -s /etc/hibou/admin-phrase ]] || erreur "La phrase du bundle n’est pas gardée sur cet hôte : rien ne peut se renouveler seul." "hibou admin-web activer, puis relance."
   verrou_bundle "$b"
@@ -16080,6 +16133,15 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
     || { printf 'R\techec\tCompte d’essai\tForgejo refuse de le créer\n'; return 1; }
   for eq in doc dev; do api PUT "/teams/$(equipe_id "$eq")/members/$nom" >/dev/null; done
   printf 'R\tok\tCompte d’essai temporaire\t%s\n' "$nom"
+  # N872 : une clé SSH d’essai ouvre bien la forge (une mise à jour avait coupé git par SSH pour tout le monde).
+  local cle_ssh; cle_ssh=$(mktemp -d /tmp/hibou-essai-ssh.XXXXXX)
+  ssh-keygen -q -t ed25519 -N "" -C "$nom" -f "$cle_ssh/k" \
+    && api POST "/admin/users/$nom/keys" "$(jq -nc --arg k "$(cat "$cle_ssh/k.pub")" '{title:"essai",key:$k}')" >/dev/null \
+    && sleep 2 && ssh -T -p 2222 -i "$cle_ssh/k" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+         -o ConnectTimeout=10 git@127.0.0.1 2>&1 | grep -q "successfully authenticated" \
+    && printf 'R\tok\tGit par SSH\tclé d’essai acceptée par la forge\n' \
+    || printf 'R\techec\tGit par SSH\tclé d’essai refusée : docker exec -u git hibou-forge-forgejo-1 gitea --config /data/gitea/conf/app.ini admin regenerate keys\n'
+  rm -rf "$cle_ssh"
   if composant chat; then
     docker cp "$b/amorces/essai/hibou_essai.py" hibou-forge-open-webui-1:/tmp/hibou_essai.py >/dev/null
     docker cp "$b/amorces/open-webui/publier_forgejo.py" hibou-forge-open-webui-1:/tmp/hibou_publier_forgejo.py >/dev/null
@@ -16567,6 +16629,7 @@ comptes_effacer() {  # bundle identifiant [courriel] — appelé par « hibou co
   [[ "${nom,,}" != "${HIBOU_ADMIN_NOM,,}" ]] || erreur "$nom est l’administrateur de Hibou : son compte ne s’efface pas."
   [[ " ${HIBOU_ADMINISTRATEURS[*]-} " != *" $nom "* ]] || erreur "$nom a le rôle administrateur." "Retire-le d’abord : hibou comptes administrateur $nom non"
   [[ "$(index_de "$nom")" == -1 ]] || erreur "$nom est encore dans la liste des personnes." "D’abord : hibou comptes retirer $nom"
+  cle_ssh_vm
   local rs=(rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts")
   "${rs[@]}" "$b/hibou" "$b/config.env" "hibou@$f:hibou-bundle/" && "${rs[@]}" --mkpath "$b/amorces/open-webui/effacer.py" "hibou@$f:hibou-bundle/amorces/open-webui/" \
     || erreur "Forge injoignable : rien n’est effacé." "Vérifie la connexion : ssh hibou@$f"
@@ -17034,14 +17097,14 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
       # 0.25.0 (#71) : tous les accès de Hibou · Infra révoqués d’un geste. Arrêt d’urgence d’abord, puis jetons Proxmox
       # supprimés et clés SSH (lecture et écriture) détruites sur forge : les clés publiques posées sur les équipements ne
       # servent plus à personne. Réactiver : hibou nuit activer, puis poser les nouvelles clés publiques.
-      ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit arreter; sudo rm -f /srv/hibou/nuit/cle_ssh /srv/hibou/nuit/cle_ssh.pub /srv/hibou/nuit/cle_ssh_ecriture /srv/hibou/nuit/cle_ssh_ecriture.pub' >/dev/null \
-        || note "Forge injoignable : arrête Hibou · Infra et supprime ses clés SSH sur forge dès que possible."
-      HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
+      ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit arreter; sudo rm -f /srv/hibou/nuit/cle_ssh /srv/hibou/nuit/cle_ssh.pub /srv/hibou/nuit/cle_ssh_ecriture /srv/hibou/nuit/cle_ssh_ecriture.pub /srv/hibou/nuit/config.json' >/dev/null \
+        || note "Forge injoignable : arrête Hibou · Infra et supprime ses clés SSH et /srv/hibou/nuit/config.json sur forge dès que possible."
+      HIBOU_NUIT_SECRETS=(); HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       pveum acl delete / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null 2>&1 || true
-      fait "Accès de Hibou · Infra révoqués : arrêt d’urgence, jetons Proxmox supprimés, clés SSH détruites sur forge."
-      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture)." ;;
+      fait "Accès de Hibou · Infra révoqués : arrêt d’urgence, jetons Proxmox supprimés, clés SSH, communautés SNMP et accès d’API effacés de Hibou."
+      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture), et révoque ses jetons d’API. Après une réactivation, ajoute de nouveau les équipements SNMP et API." ;;
     *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | docs <dépôts>|aucun | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver | revoquer]" ;;
   esac
   ecrire_config "$b"

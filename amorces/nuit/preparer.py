@@ -423,7 +423,10 @@ def passe(c, nuit, journal, forge, dans_plage):
             regle = mode_pour(c.get("autonomie"), p["action"], p["equipement"], p["risque"])
             oblige = attente_obligee(p, t, sources) if regle == "seul" else None
             if regle == "seul" and not oblige and not nuit.arret() and dans_plage():
-                ok, texte = appliquer(p["id"], "hibou-nuit", c, nuit, journal, seul=True)
+                try:
+                    ok, texte = appliquer(p["id"], "hibou-nuit", c, nuit, journal, seul=True)
+                except Exception as x:   # noqa: BLE001 — équipement injoignable avant l'écriture : les autres tickets continuent
+                    ok, texte = False, f"rien d'appliqué ({x.__class__.__name__}), proposition toujours à valider"
                 corps.append(texte_proposition(p, admin, seul=texte))
                 lignes.append(f"- Ticket #{t['number']} : {p['libelle'].lower()} sur {p['equipement']} **appliqué seul** (règle d'autonomie) : "
                               f"{texte} · `{p['id']}`, retour arrière en un clic dans la page d'administration")
@@ -528,6 +531,14 @@ def acces(e, p, c, nuit):
     return fams, cat, fam, lambda: lire_equipement(nuit, e, typees.etat_api(d, p["params"]) if d.get("etat") else fam["lecture"])
 
 
+def relu(relire, rc, out):
+    """Configuration après une écriture. Équipement devenu injoignable : contrôle échoué, donc retour arrière, jamais une exception (N878)."""
+    try:
+        return rc, out, relire() if rc == 0 else ""
+    except Exception as x:   # noqa: BLE001
+        return 1, f"relecture impossible : {x.__class__.__name__} {x}", ""
+
+
 def appliquer(i, qui, c, nuit, journal, seul=False):
     """Applique la proposition i validée par qui, contrôle, fait le retour arrière si le contrôle échoue. → (ok, texte)."""
     chemin = os.path.join(PROPOSITIONS, os.path.basename(i) + ".json")
@@ -558,7 +569,7 @@ def appliquer(i, qui, c, nuit, journal, seul=False):
     else:
         journal("nuit appliquer", f"{i} par {qui} : {p['action']} sur {p['equipement']}")
         rc, out = ecrire(e, p["lignes"], fam, nuit)
-        apres = relire() if rc == 0 else ""
+        rc, out, apres = relu(relire, rc, out)
         if rc == 0 and typees.controle(p, apres):
             p["etat"], texte = "appliquée", "appliquée, contrôle réussi"
         else:
@@ -589,7 +600,7 @@ def annuler(i, qui, c, nuit, journal):
         return False, "l'action ou la famille a été retirée du catalogue : retour arrière à faire à la main"
     journal("nuit annuler", f"{i} par {qui} : {p['action']} sur {p['equipement']}")
     rc, out = ecrire(e, p["retour"], fam, nuit)
-    apres = relire() if rc == 0 else ""
+    rc, out, apres = relu(relire, rc, out)
     ok = rc == 0 and not (p.get("attendu") and typees.controle(p, apres))
     p.update(etat="annulée" if ok else "à vérifier", annule_par=qui,
              annule=datetime.datetime.now().astimezone().isoformat(timespec="seconds"))
@@ -647,6 +658,7 @@ def en_attente():
 
 
 assert code_du_modele("<think>x</think>Voici :\n```python\nprint(si.equipements())\n```") == "print(si.equipements())"
+assert relu(lambda: {}["x"], 0, "")[0] == 1 and relu(lambda: "conf", 0, "ok") == (0, "ok", "conf") and relu(None, 1, "refus") == (1, "refus", "")
 assert code_du_modele("FINI : rien à faire.") is None
 assert script_acceptable("import re\nc = si.configuration('sw1')\nprint(re.findall('vlan', c))")
 assert not script_acceptable("import os\nos.system('x')") and not script_acceptable("open('/etc/passwd')")

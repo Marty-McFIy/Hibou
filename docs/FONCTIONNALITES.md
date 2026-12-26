@@ -198,6 +198,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Résumé de la semaine | « Hibou cette semaine » chaque lundi à 8 h dans ntfy (usage, évaluations, sauvegardes, alertes) ; `hibou semaine --afficher` | Validé |
 | Alertes | Prometheus, Alertmanager, notifications ntfy (`alertes.<domaine>`, sujet `hibou`, administrateurs) ; machine injoignable, disque, température, SMART, sauvegarde en retard, attente longue, file bloquée, contexte saturé, évaluation | Validé |
 | Alerte de service arrêté | Le chat, la forge, l’agent de chaque personne et la documentation appelés chaque minute depuis forge ; alerte après 5 minutes sans réponse, frise « Services de forge » dans Grafana | À valider (essayé hors banc, N590) |
+| Alerte de secours | doc et dev surveillent forge et préviennent eux-mêmes (ntfy, port 8880) si elle tombe ou si ses alertes ne partent plus | À valider (essayé avec le vrai ntfy, hors serveur, N830) |
 | Notifications d’équipe | Sujet ntfy `hibou-pr` : PR à relire, relecture prête ou impossible ; ouvert aux équipes doc et dev | Validé |
 | Usage par personne | Tokens lus et générés par personne sur 7 jours, dans « LLM en direct » : pour dimensionner les cartes | Validé |
 | Évaluation des modèles | `hibou-eval` chaque dimanche, ou `hibou evaluer doc\|dev\|tout` : code, rédaction, vision ; doc et dev évalués en parallèle ; scores dans Grafana ; une erreur d’API compte 0 | Validé |

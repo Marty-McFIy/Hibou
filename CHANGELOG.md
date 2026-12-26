@@ -3,6 +3,10 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## Après la 0.28.0 — à paraître
+
+- **Prévenu même si forge tombe** : les alertes partent de forge ; doc et dev la surveillent et préviennent eux-mêmes, après 5 minutes, quand elle s’arrête, quand ses alertes ne partent plus, et à son retour (N830).
+
 ## 0.28.0 — à paraître
 
 - **Créations** (#77) : un panneau s’ouvre à côté de la conversation et montre ce que Hibou a produit : pages web, images SVG, schémas

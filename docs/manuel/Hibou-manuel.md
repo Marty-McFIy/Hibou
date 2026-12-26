@@ -1035,7 +1035,17 @@ Les alertes arrivent dans **ntfy**, à l’adresse `alertes.<domaine>`. L’équ
 | Développement | paquet absent du miroir, base de failles de plus de 60 jours |
 | Sécurité | plus de 20 échecs de connexion en 5 minutes depuis une adresse, fichier de modèle modifié |
 
-> **À savoir.** Les notifications passent par forge. Si forge est arrêtée, elles n’arrivent qu’à son retour.
+### Être prévenu si forge tombe
+
+Ces alertes partent de forge : si elle s’arrête, elles se taisent. doc et dev la surveillent donc chaque minute et préviennent eux-mêmes, après 5 minutes sans réponse, puis à son retour.
+
+1. Choisis doc ou dev, de préférence celui qui n’est pas sur le même hôte que forge.
+2. Sur ton téléphone Android, installe l’application **ntfy** et abonne-toi au sujet `forge` avec le serveur `http://<adresse de doc ou dev>:8880`. Sur un ordinateur, ouvre cette adresse et garde l’onglet ouvert.
+3. Vérifie, dans cette VM : `sudo hibou-secours essai` envoie un message d’essai.
+
+Ce sujet se lit sans compte et ne dit que l’état de forge. Utilise bien l’adresse, pas un nom : le DNS de Hibou est sur forge.
+
+> **À savoir.** Si un seul hôte porte toutes les VM et qu’il s’arrête, personne ne peut prévenir. Un iPhone ne reçoit rien en arrière-plan sans Internet.
 
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume l’usage, les évaluations, les sauvegardes et les alertes. Pour le lire à l’écran : `hibou semaine --afficher`, sur forge.
 

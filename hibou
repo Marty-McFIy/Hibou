@@ -366,6 +366,7 @@ images_du_role() {
   local l="${ROLE_IMAGES[$1]}"
   [[ "$1" == doc && "${HIBOU_IMG_NB:-0}" != 0 ]] && l+=" comfyui"
   [[ "$1" == forge && "${HIBOU_MIROIR:-0}" == 1 ]] && l+=" miroir"
+  [[ "$1" != forge ]] && composant notifications && l+=" ntfy"   # alerte de secours (N830)
   echo "$l"
 }
 modeles_du_role() {
@@ -5712,7 +5713,7 @@ services:
     environment: { AMONT: "http://llama-swap:8080" }
     volumes: ["./priorite.json:/etc/hibou/priorite.json:ro", "./priorite.py:/app/priorite.py:ro"]
     ports: ["8080:8080"]
-    networks: [interne, externe]$comfy$(exportateurs)
+    networks: [interne, externe]$comfy$(exportateurs)$(secours_compose "$role")
 networks:
   interne: { internal: true }
   externe: {}
@@ -5720,6 +5721,7 @@ volumes: { comfy-sortie: {} }
 EOF
   service_demarrage /srv/hibou
   demarrer /srv/hibou
+  secours_installer "$role" "$b"
   [[ -z "${HIBOU_MAJ:-}" ]] || redemarrer_montages_changes /srv/hibou "$montages_avant"
   # N186 : garde_completion recharge systemd (daemon-reload) : avant le contrôle des cartes, jamais après.
   garde_completion   # doc aussi (0.33.0) : essais de vitesse et de modèle
@@ -6152,6 +6154,7 @@ services_installer() {  # bundle
   ! composant chat || s+=" chat"
   ! composant documentation || s+=" documentation"
   ! deploie dev || s+=" agent"
+  { composant alertes && composant accueil && s+=" alertes"; } || rm -f /srv/hibou/charte/caddy/accueil/alertes.txt
   install -m 755 "$1/amorces/supervision/services.sh" /usr/local/bin/hibou-services
   cat > /etc/systemd/system/hibou-services.service <<EOF
 [Unit]
@@ -6173,6 +6176,60 @@ WantedBy=timers.target
 U
   systemctl daemon-reload && systemctl enable --now hibou-services.timer >/dev/null 2>&1
   fait "Alerte si un service s’arrête : $s."
+}
+
+# Alerte de secours (N830) : les alertes partent de forge ; doc et dev la surveillent et ont chacun un petit ntfy, lisible sans compte
+# (il ne dit que « forge est en panne ») et sans écriture possible hors de la VM. Par adresse : le DNS de Hibou est sur forge.
+secours_compose() {  # rôle
+  local ip="HIBOU_IP_${1^^}" f=/srv/hibou/etat/secours.env
+  composant notifications || return 0
+  # Compte d’écriture sans mot de passe utilisable (empreinte tirée au hasard) : seul son jeton sert, gardé d’une mise à jour à l’autre.
+  if [[ ! -s "$f" ]]; then
+    install -d /srv/hibou/etat
+    ( umask 077; j=tk_$(openssl rand -hex 32 | cut -c1-29)
+      printf "HIBOU_JETON=%s\nNTFY_AUTH_TOKENS=hibou:%s\nNTFY_AUTH_USERS='hibou:\$2a\$10\$%s:user'\n" "$j" "$j" "$(openssl rand -hex 32 | cut -c1-53)" > "$f" )
+  fi
+  printf '%s' "
+  secours:
+    image: ${IMAGES[ntfy]}
+    restart: unless-stopped
+    $DURCI
+    read_only: true
+    command: serve
+    env_file: [\"$f\"]
+    environment: { NTFY_BASE_URL: \"http://${!ip}:8880\", NTFY_AUTH_FILE: /run/ntfy/comptes.db, NTFY_AUTH_DEFAULT_ACCESS: deny-all, NTFY_AUTH_ACCESS: \"hibou:forge:rw,everyone:forge:ro\" }
+    tmpfs: [/run/ntfy]
+    ports: [\"8880:80\"]
+    networks: [externe]"
+}
+secours_installer() {  # rôle bundle
+  local ip="HIBOU_IP_${1^^}"
+  if ! composant notifications; then
+    systemctl disable --now hibou-secours.timer >/dev/null 2>&1 || true
+    rm -f /srv/hibou/etat/secours; return 0
+  fi
+  install -m 755 "$2/amorces/supervision/secours.sh" /usr/local/bin/hibou-secours
+  install -d /etc/hibou; printf 'domaine=%q ip=%q conteneur=%q\n' "$DOMAINE" "$HIBOU_IP_FORGE" "hibou-$1-secours-1" > /etc/hibou/secours.conf
+  cat > /etc/systemd/system/hibou-secours.service <<'EOF'
+[Unit]
+Description=Hibou : forge est-elle debout, et ses alertes partent-elles ?
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hibou-secours
+EOF
+  cat > /etc/systemd/system/hibou-secours.timer <<'U'
+[Unit]
+Description=Hibou : forge contrôlée chaque minute
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1min
+AccuracySec=10s
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-secours.timer >/dev/null 2>&1
+  fait "Alerte si forge tombe : abonne-toi au sujet « forge » de http://${!ip}:8880 (essai, dans la VM : sudo hibou-secours essai)."
 }
 
 # Uptime Kuma n’est plus installé (N591). Son volume n’est jamais effacé ; un site qui y a saisi des surveillances en reçoit la liste
@@ -15125,6 +15182,22 @@ hibou_service_actif{service="L’agent de code",detail=" de alice"} 1
 hibou_service_actif{service="L’agent de code",detail=" de bob"} 0
 hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hibou_services_timestamp [0-9]' "$d/s.prom" || { cat "$d/s.prom"; exit 1; }
   ) || erreur "Alerte de service arrêté : relevé faux."
+  # Alerte de secours (N830) : forge injoignable, muette, puis revenue ; rien avant 5 minutes, une seule annonce, retour annoncé.
+  (
+    d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; mkdir "$d/bin"; export HIBOU_SECOURS_ETAT="$d/etat" HIBOU_SECOURS_CONF="$d/conf" D="$d"
+    echo 'domaine=x.lan ip=192.0.2.1 conteneur=c' > "$d/conf"
+    printf '#!/bin/bash\ncase "$*" in *alertes.txt) cat "$D/vie" ;; *) cat "$D/code" ;; esac\n' > "$d/bin/curl"
+    printf '#!/bin/bash\n[[ ! -e "$D/refus" ]] || exit 1\necho "${@: -2:1}" >> "$D/envois"\n' > "$d/bin/docker"; printf '#!/bin/bash\nexit 1\n' > "$d/bin/ping"; chmod +x "$d"/bin/*
+    passe() { PATH="$d/bin:$PATH" bash "$ICI_HIBOU/amorces/supervision/secours.sh"; }
+    vieillir() { local a b c; read -r a b c < "$d/etat"; echo "$a $((b - 301)) $c" > "$d/etat"; }
+    : > "$d/envois"; date +%s > "$d/vie"; echo 502 > "$d/code"; passe; [[ "$(cut -d' ' -f1 "$d/etat")" == ok ]] || exit 1   # un service arrêté n’est pas forge arrêtée
+    echo 000 > "$d/code"; passe; [[ ! -s "$d/envois" ]] || exit 1
+    vieillir; : > "$d/refus"; ! passe || true; rm "$d/refus"; [[ "$(cut -d' ' -f3 "$d/etat")" == 0 ]] || exit 1   # envoi raté : réessayé
+    passe; passe; [[ "$(cat "$d/envois")" == "Hibou · forge est en panne" ]] || exit 1
+    echo 502 > "$d/code"; passe; [[ "$(tail -n 1 "$d/envois")" == "Hibou · forge est revenue" ]] || exit 1
+    echo 0 > "$d/vie"; passe; vieillir; passe; [[ "$(tail -n 1 "$d/envois")" == "Hibou · alertes de forge coupées" && "$(wc -l < "$d/envois")" == 3 ]] || exit 1
+    HIBOU_COMPOSANTS=notifications; HIBOU_IP_DOC=192.0.2.2; [[ "$(images_du_role doc)" == *" ntfy"* && "$(HIBOU_COMPOSANTS=chat images_du_role doc)" != *ntfy* ]]
+  ) || erreur "Alerte de secours : panne de forge mal annoncée."
   python3 -I - "$ICI_HIBOU/amorces/open-webui/maintenance.py" <<'PY' || erreur "Maintenance annoncée : bannière mal posée ou mal retirée."
 import importlib.util, io, sys, contextlib
 s = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)

@@ -3945,3 +3945,14 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Retiré : le conseil d’activer la double authentification du compte administrateur, qui n’est pas proposée.
 - Test : commandes, réglages `HIBOU_*`, chemins, durées et tailles de l’ancien texte recherchés un à un dans le nouveau (restent dehors quelques détails internes, comme le nom des branches de rédaction) ; 94 pages relues à l’image ; aucune police
   « Type 3 » ; liens vérifiés. Reste sous 400 points par pouce : rien.
+
+## Après la 0.28.0 — équipe et administration
+
+### N830 — Personne n’est prévenu quand forge tombe
+- Constat : Prometheus, Alertmanager et ntfy tournent sur forge. Forge arrêtée, aucune alerte ne part ; chaîne d’alerte arrêtée sur une forge en
+  marche, non plus. Le manuel le disait sans rien proposer.
+- Diff : `amorces/supervision/secours.sh`, chaque minute sur doc et dev (`hibou-secours.timer`). Il appelle Caddy de forge et lit `alertes.txt`, l’heure du
+  dernier passage où toute la chaîne a répondu (écrite par `services.sh`). Après 5 minutes, message dans un second ntfy de la VM (port 8880), répété toutes
+  les 4 heures ; un autre au retour. Lecture sans compte du seul sujet `forge` ; écriture par un jeton propre à la VM. L’image ntfy entre dans les bundles de doc et dev.
+- Test : autotest (rien avant 5 minutes, une seule annonce, envoi raté repris, retour annoncé, un service arrêté ne compte pas) ; vrai ntfy 2.38.3 en conteneur :
+  écriture anonyme et autres sujets refusés (403), trois messages reçus dans l’ordre. Pas essayé sur un serveur ni sur un téléphone.

@@ -145,10 +145,18 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Tickets | `forgejo-tickets` liste les tickets ouverts du projet ; « Closes #n » dans la PR les ferme à la fusion | Validé |
 | Tickets liés d’office | Branche `agent/<numéro>-<sujet>` ou « #numéro » dans un commit : `forgejo-pr` ajoute « Closes #numéro » si le ticket est ouvert | Validé |
 | Pièces jointes dans OpenCode | Texte et code joints au message ; images si le modèle a la vision ; PDF non lus (passer par le chat) | Validé |
-| Fournisseur unique | OpenCode ne propose que les modèles de Hibou (« OpenCode Zen », hébergé sur Internet, retiré) | Validé |
+| Fournisseur unique | OpenCode ne propose que les modèles de Hibou (« OpenCode Zen », hébergé sur Internet, retiré) ; recherche sur le web refusée | Validé |
 | Jamais de PR vide | `forgejo-pr` refuse s’il reste des modifications non commitées ou si la branche n’a aucun commit | Validé |
 | Garde-fous | `main` protégée partout, pas de création de dépôt par push, refus d’office : `sudo`, `apt`, `rm -rf .git`, affichage des secrets… | Validé |
 | Ticket confié par étiquette | Étiquette `hibou` sur un ticket : l’agent ouvre la PR liée, ticket `hibou-fait` (lien, durée) ou `hibou-echec` (raison) ; équipe `dev` seulement | Validé (PR en 53 s) |
+| Plan avant le code | Étiquette `hibou-plan` : plan écrit dans le ticket, sans toucher au code ; corrigé en commentaire, puis suivi avec l’étiquette `hibou` (N801) | À valider (essayé sur une vraie forge, hors banc) |
+| Réponse aux relectures | Remarques de l’équipe dev corrigées sur la même branche, réponse dans chaque fil ; d’office pour les PR nées d’un ticket, sinon avec l’étiquette `hibou` sur la PR (N803) | À valider (essayé sur une vraie forge, hors banc) |
+| Recherche dans tous les dépôts | `forgejo-chercher <mots>` : code, documentation et tickets de tous les projets ; `--lire <projet>/<chemin>` montre un fichier sans cloner (N802) | À valider (essayé sur une vraie forge, hors banc) |
+| Pages web regardées | `hibou-capture` : page ouverte à 1280 et 390 pixels, messages de la console, ressources d’Internet signalées ; images jointes à la PR (N805) | À valider (essayé sur une vraie forge, hors banc) |
+| Failles corrigées la nuit | Trivy et Semgrep sur la branche principale ; un ticket et une PR par projet et par semaine au plus, dépendances selon le miroir, secrets exclus (à changer par une personne) (N806) | À valider (essayé avec les vrais outils d’analyse, hors banc) |
+| Tests manquants, la nuit | Tests du fichier le plus modifié qu’aucun test ne cite ; la PR signale tout fichier changé hors des tests (N807) | À valider (essayé sur une vraie forge, hors banc) |
+| Agents spécialisés | Agent seul, sous-agents d’OpenCode ou vérificateur en plus : `hibou evaluer agents` les compare (réussite, durée, jetons), `HIBOU_AGENTS` choisit ; celui d’OpenCode par défaut (N808) | À mesurer au banc |
+| Règles retenues | Une remarque valable pour tout le dépôt est proposée dans `AGENTS.md`, par une PR unique à relire (N804) | À valider (essayé sur une vraie forge, hors banc) |
 | Agent qui demande et se corrige | Ticket flou : questions posées dans le ticket (`hibou-questions`), reprise avec les réponses ; CI rouge : correction sur la même branche avant la relecture ; PR approuvée : fusionnée seule (0.16.0, 0.18.0) | Validé |
 | Modèles de projet | `modele-python`, `modele-node`, `modele-go`, `modele-java`, `modele-java-gradle`, `modele-dotnet`, `modele-rust` : squelette, test qui passe et CI hors ligne (0.18.0 à 0.22.0) | Validé |
 | Mode « auto » | Touche Tab : plus de questions, refus de sécurité gardés (0.25.0) | Validé |
@@ -168,6 +176,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Relecture en ligne | Résumé, puis commentaires sur les lignes concernées avec leur gravité ; un push pendant une relecture est relu ensuite | Validé |
 | Sécurité dans la CI | Job `securite` hors ligne : `gitleaks` (secrets, masqués), `osv-scanner` (dépendances), Trivy (failles, Dockerfile, compose, IaC) et Semgrep (code à risque) ; bases apportées par le bundle, alerte au-delà de 60 jours | Validé (dépôt piégé) |
 | Fiche technique du dépôt | Dans le wiki, réécrite à chaque fusion : langages, dépendances, commandes, arborescence, analyses (0.17.0) | Validé |
+| Remarques contrôlées | Chaque remarque est vérifiée sur le fichier entier avant publication ; démentie par le code, elle est écartée et notée au journal | À valider (essayé avec un petit modèle, N800) |
 | Règles de relecture | `REGLES-RELECTURE.md` du dépôt appliqué par le relecteur ; une remarque refusée n’est pas reproposée (0.17.0) | Validé |
 | Mises à jour de dépendances | Chaque lundi, PR « Mise à jour des dépendances » quand le miroir a une version stable plus récente (`requirements*.txt`, `==`) ; npm pas encore | Validé (requests 2.31.0 → 2.34.2, CI réussie) |
 | Fusion humaine | Une approbation requise, push direct sur `main` refusé | Validé |

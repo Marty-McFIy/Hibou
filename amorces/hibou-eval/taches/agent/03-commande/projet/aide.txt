@@ -1,0 +1,3 @@
+compter        nombre de personnes
+sans-adresse   personnes sans adresse
+villes         personnes par ville

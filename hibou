@@ -14297,6 +14297,8 @@ SH
   # Hibou · Infra (0.21.0) : commandes de lecture seule et plage horaire (assertions au chargement).
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/nuit.py" || erreur "Hibou · Infra : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/agir.py" || erreur "Hibou · Infra (actions) : autotest en échec."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/essai/banc.py" >/dev/null || erreur "Banc automatique : compte rendu mal rempli."
+  essai_banc_refus || erreur "Banc automatique : il pourrait tourner ailleurs que sur un banc."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/documentation.py" || erreur "Hibou · Infra (documentation) : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/vulnerabilites.py" || erreur "Vulnérabilités du matériel : versions mal comparées."
   HIBOU_AUTOTEST=1 PYTHONPATH="$ICI_HIBOU/amorces/materiel" python3 "$ICI_HIBOU/amorces/nuit/parc.py" || erreur "Parc matériel : série, modèle ou version mal lus."
@@ -16156,6 +16158,181 @@ PY
   rm -rf "$t"; return $r
 }
 
+# ─── Banc automatique (N920) ───────────────────────────────────────────────
+# « hibou banc » efface ce qui est fait sur les VM depuis la mise à jour (retour arrière) et crée des comptes d’essai : il ne tourne que
+# sur un hôte déclaré banc à la main. La déclaration vaut pour cette machine, ces VM et ces comptes ; un bundle copié ne l’emporte pas,
+# et un compte ajouté depuis (une vraie personne) l’arrête.
+BANC=/etc/hibou/banc
+banc_empreinte() { printf '%s %s %s %s' "$(cat /etc/machine-id)" "$HIBOU_DOMAINE" "$HIBOU_VMID_FORGE ${HIBOU_VMID_DOC:-} ${HIBOU_VMID_DEV:-}" "$(ssh_vm "$HIBOU_IP_FORGE" cat /etc/machine-id < /dev/null)" | sha256sum | cut -c1-64; }
+banc_comptes() {  # comptes de personnes de la forge, un par ligne ; ceux de Hibou et des essais exclus
+  ssh_vm "$HIBOU_IP_FORGE" "sudo timeout 60 python3 -c 'import sqlite3
+c = sqlite3.connect(\"file:/srv/forgejo/data/gitea/gitea.db?mode=ro\", uri=True, timeout=30)
+print(*sorted(r[0] for r in c.execute(\"SELECT lower_name FROM user WHERE type = 0\") if not r[0].startswith((\"essai-\", \"hibou-\"))), sep=chr(10))'" < /dev/null   # l’entrée standard porte la phrase de passe
+}
+banc_refus() {  # → raison du refus, vide si cet hôte est un banc déclaré
+  local comptes c neufs=""
+  [[ -f "$BANC" ]] || { echo "Cet hôte n’est pas déclaré comme banc d’essai."; return; }
+  comptes=$(banc_comptes) || { echo "La forge ne répond pas : je ne peux pas vérifier que c’est bien le banc."; return; }
+  [[ "$(sed -n 's/^empreinte=//p' "$BANC")" == "$(banc_empreinte)" ]] || { echo "Cet hôte a été déclaré banc pour d’autres VM que celles de ce bundle."; return; }
+  for c in $comptes; do grep -qxF "compte=$c" "$BANC" || neufs+=" $c"; done   # déclaration illisible : tout compte est neuf, donc refus
+  [[ -z "$neufs" ]] || echo "Des comptes sont apparus depuis la déclaration du banc :$neufs."
+}
+banc_declarer() {  # bundle domaine
+  local comptes; comptes=$(banc_comptes) || erreur "La forge ne répond pas." "Démarre sa VM, puis relance."
+  note "Sur un banc, « hibou banc » peut effacer tout ce qui est fait sur les VM depuis leur dernière mise à jour.
+        Domaine : $HIBOU_DOMAINE. Comptes de la forge : $(paste -sd ' ' <<< "${comptes:-aucun}")."
+  [[ "${2:-}" == "$HIBOU_DOMAINE" ]] || erreur "Je n’ai rien déclaré. Si cette installation ne sert qu’aux essais, confirme avec son domaine." \
+    "hibou banc declarer $HIBOU_DOMAINE"
+  install -d -m 755 "${BANC%/*}"
+  { echo "empreinte=$(banc_empreinte)"; sed '/^$/d; s/^/compte=/' <<< "$comptes"; } > "$BANC.tmp" && mv "$BANC.tmp" "$BANC"
+  fait "Cet hôte est déclaré banc d’essai ($BANC). Pour l’annuler : supprime ce fichier."
+}
+banc() {  # [bundle] [étapes] | declarer <domaine>
+  { set +x; } 2>/dev/null
+  exiger_root
+  [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur l’hôte Proxmox d’un banc d’essai."
+  local b="$BUNDLE" etapes=avant,maj,diagnostic,essai,versions,captures,retour declarer="" e raison dossier rc=0
+  if [[ "${1:-}" == declarer ]]; then declarer=1; shift
+  else
+    [[ -z "${1:-}" || ! -d "$1" ]] || { b="$1"; shift; }
+    [[ -z "${1:-}" ]] || etapes="$1"
+    for e in ${etapes//,/ }; do
+      [[ "$e" =~ ^(avant|maj|diagnostic|essai|versions|captures|retour)$ ]] || erreur "Étape inconnue : $e." "Étapes : avant,maj,diagnostic,essai,versions,captures,retour"
+    done
+  fi
+  b="$(cd "$b" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  if [[ -n "$declarer" ]]; then banc_declarer "$b" "${1:-}"; return 0; fi
+  raison=$(banc_refus)
+  [[ -z "$raison" ]] || erreur "$raison Je n’ai rien fait." "Sur un banc seulement, jamais là où des personnes travaillent : hibou banc declarer"
+  local roles; roles=$(roles_locaux)
+  [[ " $roles " == *" forge "* ]] || erreur "La VM forge n’est pas sur cet hôte." "Lance « hibou banc » sur l’hôte qui la porte."
+  verifier "$b"
+  secrets "$b"
+  dossier="/var/lib/hibou/banc/$(date +%Y%m%d-%H%M%S)"
+  install -d -m 700 "$dossier" "$dossier/journaux" "$dossier/captures"
+  etape "Banc automatique : $VERSION_HIBOU, étapes $etapes"
+  note "Compte rendu, journaux et captures : $dossier"
+  printf '%s\n' "$PHRASE" | python3 -I "$b/amorces/essai/banc.py" "$b/hibou" "$b" "$dossier" "$VERSION_HIBOU" "$roles" "$etapes" || rc=$?
+  # Même nettoyage que le rapport de panne : ce compte rendu peut quitter le banc.
+  { hostname -s | sed 's/^/hote\t/'; pvesm status | awk 'NR > 1 {print "stockage\t" $1}'; python3 -I "$b/amorces/diagnostic/anonymiser.py" relever
+    ssh_vm "$HIBOU_IP_FORGE" "sudo python3 -I - relever" < "$b/amorces/diagnostic/anonymiser.py"; } > "$dossier/connus" 2>/dev/null || true
+  python3 -I "$b/amorces/diagnostic/anonymiser.py" nettoyer "$dossier/connus" "$b/config.env" < "$dossier/brut.md" > "$dossier/rapport.md" \
+    || { rm -f "$dossier/rapport.md"; note "Compte rendu non nettoyé : lis $dossier/brut.md sur place, ne l’envoie pas."; }
+  rm -f "$dossier/connus"
+  if (( rc )); then dire "Banc terminé, avec des défauts. Compte rendu : $dossier/rapport.md"; else dire "Banc réussi. Compte rendu : $dossier/rapport.md"; fi
+  return "$rc"
+}
+
+banc_suite() {  # bundle avant|apres|captures|menage|etat|garde dossier — sur l’hôte, appelé par « hibou banc »
+  exiger_root
+  local b="$1" phase="$2" f raison
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; f="$HIBOU_IP_FORGE"
+  raison=$(banc_refus); [[ -z "$raison" ]] || erreur "$raison"
+  [[ "$phase" != garde ]] || return 0
+  if [[ "$phase" == etat ]]; then ssh_vm "$f" "sudo python3 -I - lire" < "$b/amorces/sauvegarde/contenu.py"; return; fi
+  secrets "$b"
+  local rs=(rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts") r ip sans_dev=""
+  "${rs[@]}" "$b/hibou" "hibou@$f:hibou-bundle/hibou" && "${rs[@]}" --delete --exclude __pycache__ --mkpath "$b/amorces/essai/" "hibou@$f:hibou-bundle/amorces/essai/" \
+    || erreur "Copie des essais vers forge impossible."
+  { deploie dev && ssh_vm "$f" "curl -fsS -m 5 http://$HIBOU_IP_DEV:8080/health >/dev/null 2>&1"; } || sans_dev=--sans-dev
+  printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo HIBOU_IMBRIQUE=1 NO_COLOR=1 bash hibou-bundle/hibou banc-forge hibou-bundle $phase $sans_dev"
+  [[ "$phase" != captures ]] || "${rs[@]}" --rsync-path "sudo rsync" "hibou@$f:/srv/hibou/banc/captures/" "$3/captures/"
+  [[ "$phase" == avant || "$phase" == apres ]] || return 0
+  for r in $(roles_locaux); do
+    ip="HIBOU_IP_${r^^}"
+    printf 'M\tMémoire utilisée, %s (Go)\t%s\n' "$r" "$(ssh_vm "${!ip}" free -m | awk '/^Mem/ {printf "%.1f", $3 / 1024}')"
+  done
+}
+
+# Comptes d’essai du banc : a (équipe doc) et b (équipes doc et dev). Ils restent de l’étape « avant » au ménage : leur mot de passe se
+# déduit de celui de l’administrateur, il n’est écrit nulle part.
+banc_forge() {  # bundle avant|apres|captures|menage [--sans-dev] — dans la VM forge, appelé par « hibou banc »
+  { set +x; } 2>/dev/null
+  exiger_root
+  local b phase="$2" d=/srv/hibou/banc c=hibou-forge-open-webui-1 mdp r eq s options=(); b="$(cd "$1" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  secrets "$b"
+  ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+  mdp="Banc-$(printf 'banc %s' "$MDP" | sha256sum | cut -c1-32)"
+  if [[ "$phase" == menage || "$phase" == avant ]]; then   # un passage interrompu a pu laisser les siens
+    for r in a b; do ! api GET "/users/essai-banc-$r" >/dev/null 2>&1 || essai_compte_effacer "essai-banc-$r"; done
+    rm -rf -- "$d"
+    if [[ "$phase" == menage ]]; then ! composant chat || docker exec "$c" rm -rf /tmp/hibou-banc; printf 'R\tok\tMénage du banc\t\n'; return 0; fi
+  fi
+  composant chat || { printf 'R\tsaute\tEssais du banc\tcomposant chat non installé\n'; return 0; }
+  install -d -m 700 "$d" "$d/captures"
+  if [[ "$phase" == captures ]]; then
+    [[ -s "$d/ecrans.tsv" ]] || { printf 'R\tattention\tCaptures\taucun écran relevé : fais l’étape « versions » avant\n'; return 0; }
+    install -m 644 "$b/amorces/essai/captures.js" "$d/captures.js"
+    jq -nc --arg n essai-banc-a --arg m "$mdp" --arg an "$ADMIN" --arg am "$MDP" '{essai: {nom: $n, mdp: $m}, admin: {nom: $an, mdp: $am}}' \
+      | docker run --rm -i --network host --security-opt no-new-privileges:true -v "$d:/banc" hibou/docs-builder:actuel \
+          node /banc/captures.js "$DOMAINE" /banc/ecrans.tsv /banc/captures
+    return 0
+  fi
+  for r in a b; do
+    api GET "/users/essai-banc-$r" >/dev/null 2>&1 \
+      || api POST /admin/users "$(jq -nc --arg n "essai-banc-$r" --arg m "essai-banc-$r@$DOMAINE" --arg p "$mdp" '{username:$n,email:$m,password:$p,must_change_password:false,visibility:"private"}')" >/dev/null \
+      || { printf 'R\techec\tCompte essai-banc-%s\tForgejo refuse de le créer\n' "$r"; return 1; }
+    api PUT "/teams/$(equipe_id doc)/members/essai-banc-$r" >/dev/null
+  done
+  api PUT "/teams/$(equipe_id dev)/members/essai-banc-b" >/dev/null
+  docker exec "$c" rm -rf /tmp/hibou-banc; docker cp -q "$b/amorces/essai" "$c:/tmp/hibou-banc"; docker cp -q /srv/hibou/hibou-ca.crt "$c:/tmp/hibou-banc/ca.crt"
+  deploie doc || options+=(--sans-doc)
+  [[ -z "${3:-}" ]] || options+=(--sans-dev)
+  [[ "$phase" != apres ]] || : > "$d/ecrans.tsv"
+  for s in commun $(find "$b/amorces/essai/versions" -name '[0-9]*.py' -printf '%f\n' | sort -V | sed 's/\.py$//'); do
+    for r in a b; do
+      # C : écran à photographier plus tard ; le reste remonte à l’hôte.
+      { printf '%s\n' "$mdp"; jq -nc --arg n "$ADMIN" --arg m "$MDP" --arg e "$HIBOU_ADMIN_MAIL" '{nom: $n, mdp: $m, mail: $e}'; } \
+        | docker exec -i "$c" python3 /tmp/hibou-banc/hibou_essai.py "$DOMAINE" "essai-banc-$r" /tmp/hibou-banc/ca.crt "" "${options[@]}" \
+            --composants "$(composants_actifs)" --banc "/tmp/hibou-banc/versions/$s.py" "$phase" "$r" \
+        | sed -u -e "/^C\t/{s/^C\t//;w $d/ecrans.un" -e 'd}' || printf 'R\techec\tEssais %s, compte %s\tarrêtés avant la fin\n' "$s" "$r"
+      cat "$d/ecrans.un" >> "$d/ecrans.tsv"
+    done
+  done
+}
+
+essai_banc_refus() {  # autotest : refus partout, sauf sur la machine, les VM et les comptes déclarés
+  local t r=0; t=$(mktemp -d)
+  (
+    BANC="$t/banc" HIBOU_DOMAINE=essai.lan HIBOU_VMID_FORGE=900 HIBOU_IP_FORGE=192.0.2.9; gens=$'alice\nbruno' vmid=aa
+    ssh_vm() { if [[ "$*" == *machine-id* ]]; then echo "$vmid"; else [[ -n "$gens" ]] && echo "$gens"; fi; }
+    [[ "$(banc_refus)" == *"pas déclaré"* ]] || exit 1
+    ! ( banc_declarer x autre.exemple ) && [[ ! -f "$BANC" ]] || exit 2
+    banc_declarer x essai.lan && [[ -z "$(banc_refus)" ]] || exit 3
+    gens+=$'\ncarole'; [[ "$(banc_refus)" == *"déclaration du banc : carole."* ]] || exit 4
+    gens=alice; [[ -z "$(banc_refus)" ]] || exit 5   # un compte retiré ne gêne pas
+    HIBOU_VMID_DOC=$HIBOU_VMID_FORGE; [[ "$(banc_refus)" == *"autres VM"* ]] || exit 8   # mêmes machines, mais le retour viserait une autre VM
+    unset HIBOU_VMID_DOC; vmid=bb; [[ "$(banc_refus)" == *"autres VM"* ]] || exit 6
+    gens=""; [[ "$(banc_refus)" == *"ne répond pas"* ]] || exit 7
+  ) >/dev/null 2>&1 || r=$?
+  rm -rf "$t"; return "$r"
+}
+
+essai_compte_effacer() {  # compte d’essai : chat (conversations et fichiers compris), Grafana, puis Forgejo
+  local nom="$1"
+  local u=http://127.0.0.1:8081/api/v1 jeton id
+  if composant chat; then
+  jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' \
+          -d "$(jq -nc --arg e "$HIBOU_ADMIN_MAIL" --arg p "$MDP" '{email:$e,password:$p}')" | jq -r .token) || jeton=""
+  id=$(curl -fsS -H "Authorization: Bearer $jeton" "$u/users/search?query=$nom" | jq -r --arg m "$nom@$DOMAINE" '.users[]? | select(.email==$m) | .id') \
+    || printf 'R\tattention\tMénage\tle chat ne répond pas : supprime le compte %s dans ses réglages\n' "$nom"
+  [[ -z "$id" ]] || curl -fsS -X DELETE -H "Authorization: Bearer $jeton" "$u/users/$id" >/dev/null
+  fi
+  # Compte Grafana créé à la connexion unique.
+  local g=(-sk --resolve "supervision.$DOMAINE:443:127.0.0.1")
+  if composant supervision; then
+  id=$(curl "${g[@]}" -K <(config_curl "$ADMIN" "$MDP") "https://supervision.$DOMAINE/api/users/lookup?loginOrEmail=$nom@$DOMAINE" | jq -r '.id // empty' 2>/dev/null) || id=""   # Grafana arrêté : le reste du ménage se fait
+  [[ -z "$id" ]] || curl "${g[@]}" -K <(config_curl "$ADMIN" "$MDP") -X DELETE "https://supervision.$DOMAINE/api/admin/users/$id" >/dev/null
+  fi
+  api DELETE "/admin/users/$nom?purge=true" >/dev/null && printf 'R\tok\tMénage\tcompte d’essai supprimé (Forgejo, chat, Grafana)\n' \
+    || printf 'R\tattention\tMénage\tsupprime le compte %s dans Forgejo\n' "$nom"
+}
+
 essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibou essai »
   { set +x; } 2>/dev/null
   exiger_root
@@ -16252,22 +16429,7 @@ SH
     if docker exec hibou-forge-caddy-1 wget -q -T 10 -O /dev/null "http://opencode-$m:4096/" 2>/dev/null; then printf 'R\tok\tInstance OpenCode de %s\t\n' "$m"
     else printf 'R\techec\tInstance OpenCode de %s\tne répond pas (docker logs hibou-forge-opencode-%s-1)\n' "$m" "$m"; fi
   done < <(utilisateurs_dev)
-  # Ménage : compte du chat (et ses conversations, fichiers), puis compte Forgejo.
-  local u=http://127.0.0.1:8081/api/v1 jeton id
-  if composant chat; then
-  jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' \
-          -d "$(jq -nc --arg e "$HIBOU_ADMIN_MAIL" --arg p "$MDP" '{email:$e,password:$p}')" | jq -r .token)
-  id=$(curl -fsS -H "Authorization: Bearer $jeton" "$u/users/search?query=$nom" | jq -r --arg m "$nom@$DOMAINE" '.users[]? | select(.email==$m) | .id')
-  [[ -z "$id" ]] || curl -fsS -X DELETE -H "Authorization: Bearer $jeton" "$u/users/$id" >/dev/null
-  fi
-  # Compte Grafana créé à la connexion unique.
-  local g=(-sk --resolve "supervision.$DOMAINE:443:127.0.0.1")
-  if composant supervision; then
-  id=$(curl "${g[@]}" -K <(config_curl "$ADMIN" "$MDP") "https://supervision.$DOMAINE/api/users/lookup?loginOrEmail=$nom@$DOMAINE" | jq -r '.id // empty' 2>/dev/null)
-  [[ -z "$id" ]] || curl "${g[@]}" -K <(config_curl "$ADMIN" "$MDP") -X DELETE "https://supervision.$DOMAINE/api/admin/users/$id" >/dev/null
-  fi
-  api DELETE "/admin/users/$nom?purge=true" >/dev/null && printf 'R\tok\tMénage\tcompte d’essai supprimé (Forgejo, chat, Grafana)\n' \
-    || printf 'R\tattention\tMénage\tsupprime le compte %s dans Forgejo\n' "$nom"
+  essai_compte_effacer "$nom"
   ! composant chat || docker exec hibou-forge-open-webui-1 rm -f /tmp/hibou_essai.py /tmp/hibou_publier_forgejo.py
 }
 # Base « Hibou · Sécurité » : morceaux d’au plus 80 Ko, recollés sans perte ; ajout seulement au repos, vérifié avant chaque
@@ -18191,6 +18353,7 @@ aide() {
     hibou audit [jours] [personne]       Journal d’audit sans contenu : connexions, accès, droits, activité (7 jours par défaut).
     hibou conformite [dossier] [--pdf]   Dossier NIS2, ANSSI, RGPD avec les preuves relevées : pull request dans hibou-docs, PDF daté.
     hibou essai [dossier]                Sur l’hôte de forge : essai de bout en bout avec un compte temporaire.
+    hibou banc [dossier] [étapes]        Sur un banc d’essai seulement : mise à jour, essais, captures, retour arrière, compte rendu.
     hibou evaluer <doc|dev|tout> [dossier]  Sur forge : note les modèles (code, rédaction, vision) et met à jour Grafana.
     hibou bench [dossier] [--oui]        Sur l’hôte de forge : banc d’essai des performances (vitesse, contexte, mémoire des cartes,
                                          renfort, recherche) ; ticket dans hibou-bench. Hors heures ouvrées, ou --oui.
@@ -18250,6 +18413,9 @@ case "${1:-menu}" in
   essai)       shift; essai "$@" ;;
   administrateurs-forge) shift; administrateurs_forge "$@" ;;
   essai-forge) shift; essai_forge "$@" ;;
+  banc)        shift; banc "$@" ;;
+  banc-suite)  shift; banc_suite "$@" ;;
+  banc-forge)  shift; banc_forge "$@" ;;
   effacer-forge) shift; effacer_forge "$@" ;;
   postes-depots) shift; postes_depots ;;
   bench)       shift; bench "$@" ;;

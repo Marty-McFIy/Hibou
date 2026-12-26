@@ -4,7 +4,8 @@ avec un compte d’essai temporaire. Mot de passe sur l’entrée standard, jama
 
 Sortie : une ligne par contrôle, « R<TAB>ok|attention|echec<TAB>libellé<TAB>détail », lue par le script hibou.
 Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--sans-doc]
-        [--sans-relecture] [--agent <url> <dépôt>] [--composants <liste>]"""
+        [--sans-relecture] [--agent <url> <dépôt>] [--composants <liste>]
+        [--banc <fichier d’essais> <avant|apres> <a|b>] : seulement les essais de ce fichier (« hibou banc »), avec ceux de versions/_outils.py"""
 import base64, datetime, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 import socketio
@@ -19,6 +20,7 @@ SANS_DOC = "--sans-doc" in sys.argv   # installation sans serveur doc : ni bases
 SANS_RELECTURE = "--sans-relecture" in sys.argv   # pas de serveur dev installé : les PR sont notifiées, pas relues
 AGENT = sys.argv[sys.argv.index("--agent") + 1:sys.argv.index("--agent") + 3] if "--agent" in sys.argv else None
 # Composants installés (0.11.0, écran « Composants ») ; absent : tous. Les contrôles des composants absents sont « sautés ».
+BANC = sys.argv[sys.argv.index("--banc") + 1:sys.argv.index("--banc") + 4] if "--banc" in sys.argv else None
 COMPOSANTS = set(sys.argv[sys.argv.index("--composants") + 1].split(",")) if "--composants" in sys.argv else None
 
 
@@ -122,15 +124,18 @@ if cookie("refresh_token"):
 if not TOK:
     resultat("echec", "Connexion au chat par Forgejo", f"première connexion refusée, arrivé sur {urllib.parse.urlsplit(url).path}{'?' + urllib.parse.urlsplit(url).query[:80] if 'error' in url else ''}")
     sys.exit(1)
-resultat("ok", "Connexion au chat par Forgejo", f"{time.time() - t:.1f} s")
+if not BANC:   # une connexion par fichier d’essais : dite une fois, par « hibou essai »
+    resultat("ok", "Connexion au chat par Forgejo", f"{time.time() - t:.1f} s")
 
 modeles = {m["id"]: m for m in api("GET", "/api/models")["data"]}
 visibles = set(modeles)
 manquants = [m for m in ATTENDUS.split(",") if m and m not in visibles]
-resultat("echec" if manquants else "ok", "Modèles Hibou visibles", ("manquent : " + ", ".join(manquants)) if manquants else f"{len(visibles)} modèles")
+if manquants or not BANC:
+    resultat("echec" if manquants else "ok", "Modèles Hibou visibles", ("manquent : " + ", ".join(manquants)) if manquants else f"{len(visibles)} modèles")
 
 
 # ─── Chat, comme la page web (WebSocket) ───────────────────────────────────
+# Le chat n’accepte que les pages de sa propre adresse (N671) : sans cette origine, il répond 403.
 direct = socketio.Client(ssl_verify=False, websocket_extra_options={"origin": CHAT})
 fins, fichiers, derniere, statuts, debuts = set(), {}, {}, {}, set()
 
@@ -172,7 +177,7 @@ def joindre(nom, contenu):
     return {"type": "file", "file": f, "id": f["id"], "name": nom, "status": "uploaded"}
 
 
-def lancer(modele, demande, outils=(), joints=()):
+def lancer(modele, demande, outils=(), joints=(), reglages=None):
     """Envoie une demande comme la page, sans attendre la réponse → (conversation, message de la personne, réponse, début)."""
     uid, aid = str(uuid.uuid4()), str(uuid.uuid4())
     joints = list(joints)
@@ -183,15 +188,15 @@ def lancer(modele, demande, outils=(), joints=()):
                                                      "history": {"currentId": aid, "messages": messages}}})["id"]
     t0 = time.time()
     api("POST", "/api/chat/completions", {"model": modele, "stream": True, "tool_ids": list(outils), "chat_id": cid, "id": aid,
-                                          "session_id": sio.get_sid(), "parent_id": uid,
+                                          "session_id": sio.get_sid(), "parent_id": uid, "user_message": messages[uid],
                                           "messages": [{"role": "user", "content": demande, **({"files": joints} if joints else {})}],
-                                          "features": {}, "background_tasks": {}, **({"files": joints} if joints else {})})
+                                          "features": reglages or {}, "background_tasks": {}, **({"files": joints} if joints else {})})
     return cid, uid, aid, t0
 
 
-def discuter(modele, demande, outils=(), delai=600, joints=()):
+def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None):
     """→ (réponse, sources, fichiers, durée)"""
-    cid, uid, aid, t0 = lancer(modele, demande, outils, joints)
+    cid, uid, aid, t0 = lancer(modele, demande, outils, joints, reglages)
     n = 0
     while time.time() - t0 < delai and aid not in fins:
         time.sleep(2); n += 1
@@ -238,6 +243,13 @@ def essai_chat(libelle, modele, demande, sources=False, outils=(), delai=600, jo
     return texte, src, fich
 
 
+if BANC:   # « hibou banc » : essais propres à une version, avec les fonctions ci-dessus
+    for chemin_banc in (os.path.join(os.path.dirname(BANC[0]), "_outils.py"), BANC[0]):
+        with open(chemin_banc, encoding="utf-8") as f:
+            exec(compile(f.read(), chemin_banc, "exec"), globals())
+    globals()[BANC[1]](BANC[2])
+    sio.disconnect()
+    sys.exit(0)
 if SANS_DOC:
     modele_base = sorted(m for m in visibles if not m.startswith("hibou-"))
     essai_chat("Chat (modèle de code, pas de serveur doc)", modele_base[0] if modele_base else "aucun", "Réponds seulement par le mot : bonjour.", delai=300)

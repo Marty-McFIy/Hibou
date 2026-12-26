@@ -15469,6 +15469,16 @@ with tempfile.TemporaryDirectory() as r, zipfile.ZipFile(io.BytesIO(), "w") as z
     assert d.journal("ana", zipfile.ZipFile(io.BytesIO(), "w")) == 1 and d.code("ana", z) == 0
     os.makedirs(r + "/ana/share/opencode"); sqlite3.connect(r + "/ana/share/opencode/opencode.db").execute("CREATE TABLE session_v2 (id)")
     assert "illisibles" in d.code("ana", z)
+    os.makedirs(r + "/bob/share/opencode"); b = sqlite3.connect(r + "/bob/share/opencode/opencode.db")   # base reprise par OpenCode 2 : anciennes tables figées
+    b.executescript("""CREATE TABLE session (id, title, time_created); CREATE TABLE message (id, session_id, time_created, data); CREATE TABLE part (message_id, time_created, data);
+CREATE TABLE session_v2 (id, title, time_created); CREATE TABLE session_message (id, session_id, type, seq, time_created, data); CREATE TABLE session_part (message_id, ordinal, data);
+INSERT INTO session VALUES ('s1', 'Vieille', 1); INSERT INTO session_v2 VALUES ('s1', 'Vieille', 1), ('s2', NULL, 2);
+INSERT INTO session_message VALUES ('m1', 's1', 'user', 0, 1, '{"text":"Q1"}'), ('m2', 's1', 'assistant', 1, 1, '{"content":[{"type":"text","text":"R1"}]}'),
+ ('m3', 's2', 'user', 4, 2, '{"text":"Q2"}'), ('m4', 's2', 'assistant', 7, 2, '{"content":[]}'), ('m5', 's2', 'idle', 9, 2, '{"outcome":"succeeded"}');
+INSERT INTO session_part VALUES ('m4', 0, '{"type":"tool"}'), ('m4', 1, '{"type":"text","text":"R2"}');""")
+    b.commit(); assert d.code("bob", z) == 2
+    p = [z.read(x).decode() for x in z.namelist() if x.startswith("hibou-code/")]
+    assert [[m in x for m in ("## Toi", "Q1", "R1", "Q2", "R2")] for x in p] == [[True, True, True, False, False], [True, False, False, True, True]], p
 PY
   local bloc_don; bloc_don=$(sed -n '/^	handle \/moi\/donnees {/,/^	}/p' "$ICI_HIBOU/hibou")
   [[ "$bloc_don" == *'request_header -X-Auth-Request-Preferred-Username'*forward_auth*'@personne header_regexp'*'root * /srv/charte/donnees'*'respond 403'* ]] \
@@ -15496,10 +15506,14 @@ b = sqlite3.connect(f"{t}/oc/a/share/opencode/opencode.db")
 b.execute("CREATE TABLE message(data, time_created)")
 b.executemany("INSERT INTO message VALUES(?,?)", [('{"role":"user"}', a(8) * 1000), ('{"role":"assistant"}', a(8) * 1000)])
 b.commit()
+os.makedirs(f"{t}/oc/b/share/opencode"); b = sqlite3.connect(f"{t}/oc/b/share/opencode/opencode.db")   # OpenCode 2, anciennes tables laissées
+b.executescript("CREATE TABLE message(data, time_created); CREATE TABLE session_v2(id, parent_id); CREATE TABLE session_message(session_id, type, time_created); INSERT INTO session_v2 VALUES('s', NULL), ('sous', 's');")
+b.executemany("INSERT INTO session_message VALUES(?,?,?)", [("s", "user", a(9) * 1000), ("s", "assistant", a(9) * 1000), ("sous", "user", a(9) * 1000), ("s", "user", a(9, 12) * 1000)])
+b.commit()
 PY
     HIBOU_BILAN_DOSSIER="$t/bilans" HIBOU_CHAT_DB="$t/webui.db" HIBOU_FORGEJO_DB="$t/gitea.db" HIBOU_OPENCODE="$t/oc" HIBOU_BILAN_PROM=http://127.0.0.1:9 \
       python3 -I "$ICI_HIBOU/amorces/supervision/bilan.py" --afficher 2026-11 > "$t/s" 2>/dev/null || exit 1
-    for x in '2 personnes ont utilisé le chat, pour 3 questions' '| Questions, chat | 3 | 1 | +200 % |' '| Demandes, Hibou · Code | 1 |' \
+    for x in '2 personnes ont utilisé le chat, pour 3 questions' '| Questions, chat | 3 | 1 | +200 % |' '| Demandes, Hibou · Code | 2 |' \
              '| Documentation publiée | 1 |' '| Pull requests fusionnées | 1 |' '| Tickets fermés | 1 | 1 | pareil |'; do
       grep -qF "$x" "$t/s" || { echo "absent : $x"; cat "$t/s"; exit 1; }
     done

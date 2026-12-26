@@ -3,7 +3,9 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
-## Après la 0.28.0 — à paraître (idées pour le chat)
+## Après la 0.28.0 — à paraître
+
+### Chat
 
 - **Réponses plus rapides** : le modèle reçoit 10 outils d’Open WebUI au lieu de 17, environ 2 100 jetons de moins à lire et à garder en
   mémoire dans chaque conversation. Notes, calendrier et tâches du chat restent dans leurs pages (N770).
@@ -19,8 +21,14 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Résumé audio** : deux minutes à écouter, tirées de tes documents et lues par le serveur (N779).
 - **Corrigé à la relecture** : noms et mots de passe oubliés par l’anonymisation (N884), totaux faux sur certains tableaux (N885), modèle `.dotx` (N886).
 
-## Hibou · Code et ses agents — à paraître, après la 0.28.0
+### Hibou · Code et ses agents
 
+- **OpenCode 2** : Hibou · Code passe au paquet `@opencode/cli`, l’ancien (`opencode-ai`) n’est plus mis à jour. Mêmes modèles, mêmes
+  autorisations, mode « auto » et `/remote` compris ; les conversations du serveur et des postes sont reprises. Page web redessinée par
+  OpenCode, en français, aux couleurs de Hibou. Postes : relancer l’installateur du dépôt `poste-opencode` (N620).
+- **Instances OpenCode** : un mot de passe par personne, ajouté par Caddy et jamais montré (N621).
+- **/remote copier** : la réponse donne l’adresse directe de la conversation ; une deuxième copie ne remplace plus la première (N622).
+- **Réglages** : ceux de Hibou s’appliquent dans tous les projets, sous Windows aussi, sans question à l’ouverture (N624).
 - **Relecture plus juste** : chaque remarque du relecteur est contrôlée sur le fichier entier avant d’être publiée ; celles que le code dément
   sont écartées, le doute les garde (N800).
 - **Un plan avant le code** : l’étiquette `hibou-plan` sur un ticket demande un plan écrit dans le ticket, sans toucher au code. Il se corrige en
@@ -39,16 +47,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   `hibou evaluer agents` compare trois organisations sur cinq petits projets, `HIBOU_AGENTS` applique la meilleure (N808).
 - **Règles retenues** : quand une remarque vaut pour tout le dépôt, l’agent propose de l’ajouter à `AGENTS.md`, dans une pull request à relire (N804).
 
-## 1.0.0 — à paraître
-
-- **OpenCode 2** : Hibou · Code passe au paquet `@opencode/cli`, l’ancien (`opencode-ai`) n’est plus mis à jour. Mêmes modèles, mêmes
-  autorisations, mode « auto » et `/remote` compris ; les conversations du serveur et des postes sont reprises. Page web redessinée par
-  OpenCode, en français, aux couleurs de Hibou. Postes : relancer l’installateur du dépôt `poste-opencode` (N620).
-- **Instances OpenCode** : un mot de passe par personne, ajouté par Caddy et jamais montré (N621).
-- **/remote copier** : la réponse donne l’adresse directe de la conversation ; une deuxième copie ne remplace plus la première (N622).
-- **Réglages** : ceux de Hibou s’appliquent dans tous les projets, sous Windows aussi, sans question à l’ouverture (N624).
-
-## Après la 0.28.0 — à paraître
+### Équipe et administration
 
 - **Prévenu même si forge tombe** : les alertes partent de forge ; doc et dev la surveillent et préviennent eux-mêmes, après 5 minutes, quand elle s’arrête, quand ses alertes ne partent plus, et à son retour (N830).
 - **Fiche de secours à imprimer** : `hibou fiche-secours` donne deux pages à garder près des serveurs : où est quoi, dans quel ordre rallumer, quelle commande selon la panne. Aucun secret dedans (N831).

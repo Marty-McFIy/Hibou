@@ -2,75 +2,85 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## Idées pour le chat, après la 0.28.0 (branche `claude/project-thread-9a3c3u`, base : `claude/project-thread-06cjfl`)
+## Idées réunies, après la 0.28.0 : état au 26/12/2026 (base : la 0.28.0, PR 121)
 
-Une idée à la fois, chacune dans son commit. Journal : N770 à N799. À refusionner avec la 0.28.0 quand elle change.
-**Rien n’est essayé sur un serveur Hibou ni sur une carte** : vrai Open WebUI 0.14.3 (pip) réglé par la vraie `amorcer_open_webui`, vrai Qwen3.5 4B sur processeur.
+Réunit, chacune par une fusion : chat (PR 124, N770 à N779, N884 à N886), Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624),
+équipe et administration (PR 123, N830 à N841). Accord entre les trois : N887. Numéros libres : N780 à N799, N810 à N829, N842 à N859, N888, N889.
+À refusionner avec la 0.28.0 quand elle change. **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
-- N770 : outils du modèle ramenés de 17 à 10. N771 : ticket prérempli et `/en-procedure`, dans `gabarit_auto`.
-- N772 : `calculs.py` (tableau joint, Python du navigateur). N773, N774 : `documents.py` (anonymiser, remplir). N775 : dictée, dossier `voix/` du bundle.
-  N779 : résumé audio, dans `documents.py`, voix `voix/lecture/` et module `piper` de `owui-py/`. N776 : quiz, dans `gabarit_auto` et `creations.js`. N777 : présentation et fiche de révision. N778 (fichiers joints) vient de la 0.28.0.
+Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : les
+contrôles de `CLAUDE.md`, le `compose.yaml` et le `Caddyfile` produits par `installer_forge` (acceptés par Docker et Caddy 2.11.9), l’archive d’une personne
+et le bilan sur une base d’OpenCode reprise par la 2.6.7.
 
-**À essayer au banc**
+- **OpenCode 2** : N801, N803, N804, N806, N807 et N808 passent par l’agent réécrit pour son interface ; il n’y a pas de version 1.19.6 de ce code. Rien n’y
+  dépend du reste de la 1.0.0. N809 (veille, gitleaks) va avec OpenCode 2 : sans lui, la CI est rouge.
+- **Base d’OpenCode** : la 2 recopie les conversations dans `session_v2`, `session_message` et `session_part`, et laisse `session`, `message` et `part` en
+  place, figées. Un programme qui lit les anciennes ne voit aucune erreur, seulement rien de neuf (N887).
+- **Où** : `gabarit_auto` (N771, N776, N777), `calculs.py` (N772), `documents.py` (N773, N774, N779), dossier `voix/` du bundle (N775, N779).
+- **À la publication** : réécrire `amorces/accueil/nouveautes.txt` (l’autotest échoue sinon), date du `CHANGELOG.md`, notes, captures, PDF du manuel.
+- **À la fusion avec la 1.0.0** : première visite (N433) et nouveautés (N835) ne doivent pas se répéter ; l’alerte de secours (N830) peut aussi partir par le
+  relais de courriel (N430). Mêmes fichiers en conflit qu’avec la 0.28.0 seule.
 
-1. Temps du premier mot, compte ordinaire, premier message d’une conversation : avant et après N770. Une question de documentation cite toujours ses sources.
-2. « Fais-en un ticket dans <dépôt> », puis le lien : formulaire rempli, y compris quand la personne n’est pas encore connectée à la forge. `/en-procedure`, puis « Publier ».
-3. `telecharger` : `voix/dictee/` (4 fichiers), `voix/lecture/` (2 fichiers) et `owui-py/piper_tts-*.whl` présents, taille du bundle ; mise à jour de forge depuis un bundle sans `voix/`, puis avec : micro absent, puis présent.
-   Dicter depuis le portail et depuis `chat.<domaine>`, sous Chrome, Edge et Firefox ; mémoire de forge pendant une dictée.
-4. Tableur de plusieurs milliers de lignes, puis CSV au format français : total comparé à celui d’Excel, graphique affiché. Premier calcul derrière le portail (CSP).
-5. Anonymiser un vrai Word avec en-tête, tableau et commentaires ; ouvrir le résultat dans Word ; « Remets les vrais noms : ». Remplir un vrai formulaire Word et un Excel.
-6. « Fais un quiz » et « Fais une présentation » à partir d’une procédure de `hibou-docs`, avec chaque palier de modèle ; PowerPoint au modèle de l’entreprise.
-7. « Fais un résumé audio » : `onnxruntime` présent dans l’image, lecteur visible derrière le portail, temps de calcul sur la VM forge.
+### Essais au banc, une seule liste
 
-## Idées pour Hibou · Code et ses agents : état au 26/12/2026 (branche `claude/project-thread-ve3uke`)
+À faire après ceux de la 0.28.0, dans cet ordre : chaque passage sert à plusieurs points, ne pas les refaire séparément. Instantané des trois VM avant le n° 2.
+Comptes d’essai : A (chat seul), B (équipe dev, avec des conversations de Hibou · Code en 1.19.6 faites avant le n° 2), C (à faire partir).
 
-Pour après la 0.28.0. Part de la branche chat (0.28.0) et contient aussi OpenCode 2 (PR 106), dont ces fonctions dépendent. Journal : N800 à N829.
-Essais faits hors banc : vraie Forgejo 17.0.5, vrai OpenCode 2.6.7 dans une image réduite, petit modèle 4B sur processeur.
+**Bundle et mise à jour**
 
-N809 (veille et gitleaks) sera aussi nécessaire à la 1.0.0 dès qu’OpenCode 2 la rejoint : sans lui, sa CI est rouge.
+1. `telecharger` sur un bundle existant : `versions.lock` passe seul d’OpenCode 1.19.6 à 2.6.7, archives des postes sans `cache` (N620) ; `voix/dictee/`
+   (4 fichiers), `voix/lecture/` (2 fichiers), `owui-py/piper_tts-*.whl` (N775, N779). Noter la taille du bundle et de l’image de l’agent, avant et après (N805).
+2. Relever le temps du premier mot (compte A, premier message) et `free -h` des trois VM. Puis `mettre-a-jour forge`, `doc`, `dev` ; `diagnostic`, `essai` (dont
+   « Hibou · Code garde ses réglages »). Mêmes relevés ensuite (N770, N830). Une fois avec un bundle sans `voix/` : micro absent.
 
-**À essayer au banc, avec les vrais modèles**
+**Chat, compte A, vrais modèles**
 
-1. N800 : une pull request à cas piégés (cas déjà traité ailleurs dans le fichier) ; `docker logs` du relecteur : remarques écartées et leur preuve ;
-   durée de la relecture avant et après, toujours sous 5 minutes.
-2. N801 : `hibou-plan` sur un vrai ticket ; corriger le plan en commentaire, puis `hibou`. Le code suit-il le plan corrigé ?
-3. N803 : relecture en trois remarques (une juste, une question, une fausse) sur cette pull request : réponse dans chaque fil, CI verte ensuite, pas de
-   boucle avec le relecteur. Puis `hibou` sur une pull request ouverte depuis OpenCode, avec des remarques du relecteur.
-4. N802 : demander une fonction qui existe dans un autre dépôt, sans le dire : l’agent lance-t-il `forgejo-chercher` de lui-même et reprend-il le code ?
-   Forge sans le chat (dev seul) : service `hibou-recherche` présent.
-5. N805 : taille de l’image de l’agent avant et après (environ 350 Mo de plus, non compressés). Une page à corriger (tableau trop large) : l’agent lance-t-il
-   `hibou-capture` seul, voit-il le débordement, les images sont-elles dans la pull request ? Essai aussi avec un modèle de dev sans vision.
-6. N806, N807 : `systemctl start hibou-agent-nuit` le soir (rien de neuf ne commence entre 5 h et 20 h), deux projets dont un avec une dépendance vulnérable
-   présente au miroir et une absente, et un fichier sans test. Corrections justes ? Tests utiles, code intact ? Durée d’une nuit ; gêne pour une personne qui
-   travaille tard et pour Hibou · Infra (01:00-05:00).
-7. N808 : `hibou evaluer agents`, carte dev libre (45 essais, une à trois heures). Reporter le tableau dans le journal ; si une autre organisation que « natif »
-   est à retenir, en faire la valeur par défaut de `HIBOU_AGENTS` et la dire dans les notes. Les cinq projets départagent-ils les modèles de dev, ou sont-ils tous
-   réussis ? Dans ce cas, en ajouter de plus durs avant de conclure.
-8. N804 : une remarque durable (« toujours … ») et une remarque ponctuelle : une seule règle proposée. Tableau « Agent de code » : relectures comptées.
+3. Une question de documentation cite ses sources avec 10 outils (N770). « Fais-en un ticket dans <dépôt> » : formulaire rempli, y compris sans être connecté à la
+   forge. `/en-procedure`, puis « Publier » (N771).
+4. Dictée depuis le portail et depuis `chat.<domaine>`, sous Chrome, Edge et Firefox ; mémoire de forge pendant ce temps (N775).
+5. Tableur de plusieurs milliers de lignes, puis CSV au format français : total égal à celui d’Excel, graphique affiché, derrière le portail (CSP, N772).
+6. Vrai Word avec en-tête, tableau et commentaires : anonymiser, ouvrir dans Word, « Remets les vrais noms : ». Remplir un formulaire Word, un `.dotx` et un
+   Excel, ouverts ensuite dans Office (N773, N774, N884, N886).
+7. Sur une même procédure de `hibou-docs`, à chaque palier de modèle : quiz, présentation (PowerPoint au modèle de l’entreprise), fiche de révision, résumé audio
+   (lecteur visible derrière le portail, temps de calcul sur forge) (N776, N777, N779).
 
-## Après la 0.28.0, équipe et administration : état au 26/12/2026 (branche `claude/project-thread-ikr2pm`, base : la 0.28.0)
+**Hibou · Code, compte B**
 
-Dix idées acceptées, une par une (N830 à N839), pour après la 0.28.0. Numéros libres : N840 à N859. **Rien n’est essayé sur un serveur Hibou.**
+8. Les conversations 1.19.6 s’ouvrent encore dans `code.`, onglet du portail, Nuit et Brume, retour depuis `/hibou-poste/`. Une session complète avec image
+   jointe et compaction ; dans un projet qui a un `AGENTS.md`, il est lu d’abord (N620, N623).
+9. Poste Windows (PowerShell 5.1) : installateur par-dessus une 1.19.6 puis une 2.x, service en marche ; `hibou-code`, `/remote`, `/remote copier`, et `opencode`
+   seul dans un projet qui a ses réglages (N622, N624). Jamais lancé jusqu’ici.
+10. Demander, sans le dire, une fonction qui existe dans un autre dépôt : `forgejo-chercher` lancé et code repris. Refaire sur une forge sans le chat (N802).
+11. Ticket « tableau trop large sur téléphone » : `hibou-plan`, plan corrigé en commentaire, puis `hibou`. Le code suit le plan, `hibou-capture` est lancé, les images
+    sont dans la pull request ; aussi avec un modèle de dev sans vision (N801, N805).
+12. Sur cette pull request, trois remarques (une juste, une question, une fausse) dont une durable (« toujours … ») : réponse dans chaque fil, CI verte, pas de
+    boucle avec le relecteur, une seule règle proposée pour `AGENTS.md`. Puis `hibou` sur une pull request ouverte depuis OpenCode. Tableau « Agent de code » : relectures comptées (N803, N804).
+13. Pull request à cas piégés (déjà traités ailleurs dans le fichier) : `docker logs` du relecteur, remarques écartées et preuve ; moins de 5 minutes (N800).
 
-Essais au banc, à faire en un passage après `mettre-a-jour forge`, puis `doc`, puis `dev` :
+**Équipe et administration**
 
-1. Alerte de secours (N830) : `sudo hibou-secours essai` sur doc et dev, reçu sur un téléphone Android et dans un onglet. Arrêter forge 7 minutes
-   (`qm shutdown`) : un message après 5 minutes, un autre au retour. Arrêter `hibou-forge-prometheus-1` 16 minutes : « alertes de forge coupées ». `free -h` de la VM avant et après.
-2. Fiche de secours (N831) : `./hibou fiche-secours` sur l’hôte de forge puis sur un autre ; PDF de deux pages, hôtes justes. Forge éteinte : la fiche sort en `.md`.
-3. « À activer » (N832) : sur la vue d’ensemble, chaque ligne correspond à l’état réel ; lancer `./hibou fiche-secours`, la ligne disparaît dans les deux minutes ; « Ouvrir » mène au bon onglet.
-4. Départ (N833) : un compte d’essai avec un ticket, une page `responsable:`, une pull request, un dépôt cloné et modifié dans Hibou · Code, une tâche programmée : tout est dans `hibou comptes depart` et dans sa fiche ; « Confier » à un autre, puis `comptes retirer`.
-5. Règlement sur l’IA (N834) : `hibou conformite --pdf` : section et charte dans la pull request ; fusionner, relancer : charte non reproposée, nombre de passages à compléter juste.
-6. Nouveautés (N835) : « Essayer », déconnecté puis connecté par la forge : la demande est dans le champ du chat, pas envoyée.
-7. Nouvel arrivant (N836) : mettre `nouveaux: 1` à une page et la fusionner (forge publie en une minute, N860), créer un compte : sur l’accueil, « Pour commencer » s’ouvre et contient la page.
-8. Aide aux pannes (N837) : arrêter le conteneur du chat, attendre l’alerte puis la piste ; remplir un disque ; débrancher dev (doc doit répondre à sa place) ; vérifier que Hibou · Code n’est pas ralenti pendant la lecture.
-9. Données d’une personne (N838) : `hibou comptes donnees` pour un compte réel ; télécharger depuis l’accueil avec ce compte, puis essayer avec un autre ; vérifier les conversations de Hibou · Code.
-10. Bilan du mois (N839) : `hibou bilan` sur forge ; comparer questions, disponibilité et kWh à Grafana ; ouvrir le PDF depuis la page d’administration (une seule page, polices de la charte) ; message reçu par les administrateurs.
+14. « À activer » : chaque ligne correspond à l’état réel, « Ouvrir » mène au bon onglet. `./hibou fiche-secours` sur l’hôte de forge puis un autre : deux
+    pages, hôtes justes, la ligne disparaît en deux minutes (N831, N832).
+15. Nouveautés : « Essayer », déconnecté puis connecté, écrit la demande sans l’envoyer. `nouveaux: 1` sur une page fusionnée, puis un compte neuf : « Pour
+    commencer » s’ouvre et contient la page (N835, N836).
+16. `hibou conformite --pdf` : section et charte dans la pull request ; fusionner, relancer : charte non reproposée, passages à compléter justes (N834).
+17. `hibou comptes donnees` pour B, après le n° 8 : conversations d’avant et d’après la mise à jour, lignes du chat dans `journal.json` ; téléchargement par B depuis
+    l’accueil, refusé à A (N838, N841, N887).
+18. C avec un ticket, une page `responsable:`, une pull request, un dépôt modifié dans Hibou · Code et une tâche programmée : tout est dans `hibou comptes depart` et sur
+    sa fiche ; « Confier », puis `comptes retirer` (N833).
+19. Pannes : arrêter le conteneur du chat (alerte, puis piste) ; remplir un disque ; débrancher dev (doc répond à sa place) ; Hibou · Code pas ralenti (N837).
+    `sudo hibou-secours essai` sur doc et dev, reçu sur Android et dans un onglet ; `qm shutdown` de forge 7 minutes : un message après 5 minutes, un au retour, la
+    fiche sort en `.md` ; Prometheus arrêté 16 minutes : « alertes de forge coupées » (N830, N831).
+20. `hibou bilan` : questions, demandes de code, disponibilité et kWh comparés à Grafana ; PDF d’une page depuis la page d’administration, message reçu (N839).
 
-À la fusion avec OpenCode 2 : `amorces/admin/donnees.py` et `amorces/supervision/bilan.py` doivent lire ses nouvelles tables (N841) ; d’ici là, ils disent « illisibles » et « non mesuré ».
-<!-- essais équipe -->
+**La nuit, puis pour finir**
 
-À chaque nouvelle version : réécrire `amorces/accueil/nouveautes.txt` (l’autotest échoue sinon). À la fusion avec la 1.0.0, vérifier que la première visite (N433) et ces nouveautés ne se répètent pas.
-À la fusion avec la 1.0.0 : la même alerte peut aussi partir par le relais de courriel (N430), depuis doc ou dev.
+21. `systemctl start hibou-agent-nuit` le soir (rien ne commence entre 5 h et 20 h) : un projet avec une dépendance vulnérable présente au miroir et une absente, un autre
+    avec un fichier sans test. Corrections justes, tests utiles, code intact, durée ; gêne pour une personne qui travaille tard et pour Hibou · Infra (N806, N807).
+22. `hibou evaluer agents`, carte dev libre, une à trois heures : tableau au journal ; si une organisation bat « natif », en faire la valeur par défaut de
+    `HIBOU_AGENTS`. Si tous les projets sont réussis partout, en ajouter de plus durs avant de conclure (N808).
+23. `hibou revenir forge` : les conversations de Hibou · Code d’avant la mise à jour s’ouvrent en 1.19.6 ; celles faites en 2.6.7 n’y sont pas, c’est attendu.
+    Puis nouvelle mise à jour : toutes reviennent, sauf celles faites pendant le retour (N887, à dire dans les notes de version).
 
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 
@@ -278,22 +288,6 @@ Captures à refaire au banc, fenêtre de 1280 × 800, densité 4 (`deviceScaleFa
 2. Retirées parce que floues, à remettre une fois refaites : VSCodium et Continue sous Windows (écran de la VM en 3840 × 2400, échelle 300 %), chapitre 9, « Travailler
    depuis ton éditeur » ; `hibou-code` dans le terminal, même chapitre ; rapport du matin, chapitre 14.
 3. Pour la galerie seulement, encore à l’ancienne charte : les écrans du dossier `0.23.0` et le dépôt `materiel`.
-
-## OpenCode 2 : état au 25/12/2026 (N620 à N624, pour la 1.0.0)
-
-Branche partie de `developpement-0.25.0`, 0.25.0 publiée fusionnée. Essayé ici avec le vrai OpenCode 2.6.7, un vrai Caddy, un vrai sshd et un faux modèle ; rien au banc.
-À essayer au banc, dans cet ordre :
-
-1. Bundle : l’image `opencode` se construit, `versions.lock` passe de 1.19.6 à 2.6.7 sans rien demander, archives des postes sans `cache`.
-2. `mettre-a-jour forge` sur une forge qui a des conversations 1.19.6 : elles s’ouvrent encore dans `code.` ; compte créé dans Forgejo compris.
-3. Vrai modèle : une session complète, une image jointe, la compaction, puis `hibou essai` (dont « Hibou · Code garde ses réglages »)
-   et un ticket étiqueté `hibou`. Dans un projet qui a un `AGENTS.md`, l’agent le lit avant de travailler.
-4. `code.` ouvert dans le portail : onglet Code, retour depuis `/hibou-poste/`, thème Nuit et Brume.
-5. Poste Windows (PowerShell 5.1) : installateur par-dessus une 1.19.6 puis par-dessus une 2.x, service d’OpenCode en marche ;
-   `hibou-code`, `/remote`, `/remote copier`, et `opencode` seul dans un projet qui a ses réglages. Les scripts n’ont eu ici qu’un contrôle de syntaxe.
-
-Fusionné avec la 0.28.0 (branche des idées pour Hibou · Code) : seules les procédures `procedure-*` sont permises, et OpenCode 2 voit seul une procédure
-ajoutée, changée ou retirée (essayé avec la 2.6.7) ; la relecture forcée par `hibou-comptes-forgejo` est retirée.
 
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 

@@ -4485,3 +4485,16 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
   passe fictif d’une instance d’essai sans réseau.
 - Diff : la veille lit `OPENCODE_DEFAUT` ; le mot de passe d’essai vient de sa variable, et `.gitleaksignore` exempte l’ancien commit, lui seul.
 - Test : étapes de la CI rejouées hors GitHub.
+
+## Idées réunies (N887)
+
+### N887 — Hibou · Code : archive d’une personne et bilan du mois aveugles après le passage à OpenCode 2
+
+- Constat, reproduit : sur une base reprise de la 1.19.6, l’archive ne contient que les conversations d’avant la mise à jour, et le bilan compte zéro demande ensuite.
+  Aucune erreur : le garde-fou de N841 (« illisibles ») ne se déclenche que sur une base créée par la 2.
+- Cause : OpenCode 2 recopie tout dans `session_v2`, `session_message` et `session_part`, et laisse les anciennes tables en place, figées.
+- Diff : `donnees.py` et `bilan.py` lisent les tables de la 2 dès qu’elles existent ; les demandes faites à un sous-agent ne comptent pas. Dossier de conformité :
+  le résumé audio (N779) rejoint les contenus générés sans marque.
+- Limite, constatée : OpenCode 2 ne recopie qu’une fois. Une conversation faite en 1.19.6 après un retour arrière n’apparaît plus après la nouvelle mise à jour ;
+  elle reste dans les anciennes tables.
+- Test : vraie base de la 1.19.6 avec une conversation, ouverte par la 2.6.7, puis une question neuve : les deux dans l’archive et le bilan. Autotests complétés.

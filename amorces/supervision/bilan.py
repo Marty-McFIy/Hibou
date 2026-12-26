@@ -121,7 +121,10 @@ def bases(debut, fin):
         for f in codes:
             try:
                 b = ouvrir(f)
-                n.append(un(b, "SELECT count(*) FROM message WHERE json_extract(data, '$.role') = 'user' AND time_created >= ? AND time_created < ?", debut * 1000, fin * 1000))
+                # OpenCode 2 a ses propres tables et laisse les anciennes, figées. Une demande faite à un sous-agent ne compte pas.
+                demandes = "session_message WHERE type = 'user' AND session_id IN (SELECT id FROM session_v2 WHERE parent_id IS NULL)" \
+                    if un(b, "SELECT count(*) FROM sqlite_master WHERE name = 'session_v2'") else "message WHERE json_extract(data, '$.role') = 'user'"
+                n.append(un(b, f"SELECT count(*) FROM {demandes} AND time_created >= ? AND time_created < ?", debut * 1000, fin * 1000))
                 b.close()
             except sqlite3.Error:   # base d'une autre version d'OpenCode : un total partiel tromperait
                 n = None

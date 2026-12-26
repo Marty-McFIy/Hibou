@@ -147,9 +147,15 @@ def code(nom, sortie):
         return 0
     b = ouvrir(f)
     try:
-        sessions = lignes(b, "SELECT * FROM session ORDER BY time_created")
-        messages = lignes(b, "SELECT * FROM message ORDER BY time_created")
-        parties = lignes(b, "SELECT * FROM part ORDER BY time_created")
+        # OpenCode 2 recopie tout dans ses propres tables et laisse les anciennes, figées : les siennes d'abord.
+        if b.execute("SELECT 1 FROM sqlite_master WHERE name = 'session_v2'").fetchone():
+            sessions = lignes(b, "SELECT * FROM session_v2 ORDER BY time_created")
+            messages = lignes(b, "SELECT * FROM session_message WHERE type IN ('user', 'assistant') ORDER BY session_id, seq")
+            parties = lignes(b, "SELECT * FROM session_part ORDER BY message_id, ordinal")
+        else:
+            sessions = lignes(b, "SELECT * FROM session ORDER BY time_created")
+            messages = lignes(b, "SELECT * FROM message ORDER BY time_created")
+            parties = lignes(b, "SELECT * FROM part ORDER BY time_created")
     except sqlite3.Error:   # base d'une autre version d'OpenCode : le dire, ne pas faire croire qu'il n'y a rien
         return "présentes mais illisibles, demande-les à l’administrateur"
     finally:
@@ -160,8 +166,11 @@ def code(nom, sortie):
             morceaux.setdefault(p["message_id"], []).append(p["data"].get("text") or "")
     for m in messages:
         par_session.setdefault(m["session_id"], []).append(m)
+        d = m["data"] or {}
+        # OpenCode 2 : question dans « text », réponse reprise de la version 1 dans « content », réponse neuve dans les parties.
+        morceaux.setdefault(m["id"], []).extend(x for x in [d.get("text"), *(p.get("text") for p in d.get("content") or [] if p.get("type") == "text")] if x)
     for s in sessions:
-        ms = [("Toi" if (m["data"] or {}).get("role") == "user" else "Hibou · Code", jour(m["time_created"]), "\n\n".join(morceaux.get(m["id"], [])).strip())
+        ms = [("Toi" if (m.get("type") or (m["data"] or {}).get("role")) == "user" else "Hibou · Code", jour(m["time_created"]), "\n\n".join(morceaux.get(m["id"], [])).strip())
               for m in par_session.get(s["id"], [])]
         d = jour(s["time_created"])
         sortie.writestr("hibou-code/" + nom_fichier(f"{d[:10]} {s.get('title') or ''}", vus) + ".md", conversation(s.get("title") or "Sans titre", d, ms))

@@ -3992,3 +3992,14 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   écrits par Hibou ; programme d’OpenCode livré tel quel, plus de question sous Windows. Version figée à 2.6.7, comme les images.
 - Test (OpenCode 2.6.7 réel, faux modèle, sans réseau) : réglages identiques dans un dossier neuf et dans un dépôt qui apporte les siens ;
   installateur Linux lancé deux fois, puis `opencode` seul. Contrôles dans l’autotest et dans « hibou essai ». Windows : syntaxe seulement.
+
+## Idées pour Hibou · Code et ses agents (N800 à N829, après la 0.28.0)
+
+### N800 — Relecteur : remarques fausses parce qu’il ne voit que le diff
+
+- Constat : le relecteur juge sur le diff seul. Il signale un cas déjà traité plus haut dans le fichier, ou une ligne qui ne fait pas ce qu’il dit.
+- Diff : `controler`, dans `source_relecteur`. Avant de publier, une deuxième demande par fichier commenté, avec le fichier entier numéroté : chaque
+  remarque reçoit une preuve, puis « tient » ou non. Seule une remarque démentie par le fichier est écartée, et notée avec sa preuve dans le journal du
+  conteneur. Erreur, réponse illisible ou doute : la remarque reste. Au-delà de 40 000 caractères, seuls les alentours des lignes citées sont montrés.
+- Test : autotest du relecteur. Avec un vrai petit modèle (4B), six remarques sur un fichier piégé : les deux vraies gardées, les quatre fausses
+  écartées (132 s sur processeur). Pas mesuré avec les modèles de dev ni au banc.

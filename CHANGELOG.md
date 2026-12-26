@@ -3,6 +3,11 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## Hibou · Code et ses agents — à paraître, après la 0.28.0
+
+- **Relecture plus juste** : chaque remarque du relecteur est contrôlée sur le fichier entier avant d’être publiée ; celles que le code dément
+  sont écartées, le doute les garde (N800).
+
 ## 1.0.0 — à paraître
 
 - **OpenCode 2** : Hibou · Code passe au paquet `@opencode/cli`, l’ancien (`opencode-ai`) n’est plus mis à jour. Mêmes modèles, mêmes

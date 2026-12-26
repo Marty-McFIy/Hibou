@@ -1843,6 +1843,15 @@ CONSIGNE = (
     "Le réseau est isolé : ne propose jamais une dépendance que le dépôt n’utilise pas déjà, ni un téléchargement. "
     "Commence par « **Résumé** : » suivi de deux phrases au plus sur ce que change la pull request. "
     "Ensuite tes remarques, sans compliment. Si rien ne pose problème, après le résumé écris seulement : « Rien à signaler. »")
+CONSIGNE_VERIF = (   # N800
+    "Tu contrôles les remarques d’un relecteur de code avant leur publication. Il n’a vu que le diff ; toi, tu as le fichier. "
+    "Pour chaque remarque, écris d’abord dans « preuve » ce que montre le fichier, en mots et sans recopier de code, avec le numéro de ligne, puis « tient ». "
+    "« tient » vaut false seulement si le fichier prouve que la remarque est fausse : le cas est déjà traité, la ligne ne fait pas "
+    "ce qui est dit, ou le problème n’existe pas. Dans le doute, « tient » vaut true.")
+VERDICTS = {"type": "object", "required": ["verdicts"], "properties": {"verdicts": {"type": "array", "items": {
+    "type": "object", "required": ["n", "preuve", "tient"],
+    "properties": {"n": {"type": "integer"}, "preuve": {"type": "string"}, "tient": {"type": "boolean"}}}}}}
+FICHIER_MAX = 40000  # caractères du fichier montrés au contrôle ; au-delà, seulement les alentours des lignes citées
 ATTENTE_TESTS = int(os.environ.get("ATTENTE_TESTS", "1200"))  # secondes ; au-delà, avis donné sans le résultat des tests
 EN_COURS = {"waiting", "running", "blocked", "queued", "pending", "unknown"}
 NTFY = os.environ.get("NTFY", "http://ntfy/hibou-pr")  # notifications d’équipe (https://alertes.<domaine>, sujet hibou-pr)
@@ -1976,6 +1985,45 @@ def repartir(avis, diff):
     return "\n\n".join(general), enligne
 
 
+def extrait(texte, lignes, marge=120):
+    """Fichier numéroté ([L12]) ; s’il est long, seulement les alentours des lignes citées. Fonction pure, testée par autotest."""
+    toutes = texte.splitlines()
+    if len(texte) > FICHIER_MAX:
+        garde = {i for n in lignes for i in range(n - marge, n + marge + 1)}
+    else:
+        garde = range(1, len(toutes) + 1)
+    return "\n".join(f"[L{i}] {l}" for i, l in enumerate(toutes, 1) if i in garde)[:2 * FICHIER_MAX]
+
+
+def controler(paragraphes, lire, demander):
+    """Paragraphes sans les remarques que le fichier entier dément (N800). Une erreur ou un verdict absent garde la remarque.
+
+    lire(fichier) → texte ; demander(texte) → [{n, tient}]. Testée par autotest.
+    """
+    par_fichier, faux = {}, set()
+    for i, p in enumerate(paragraphes):
+        m = REMARQUE.match(p)
+        if m:
+            par_fichier.setdefault(m.group(1).strip(), []).append((i, int(m.group(2))))
+    for f, rs in par_fichier.items():
+        try:
+            liste = "\n\n".join(f"Remarque {k} : {paragraphes[i]}" for k, (i, _) in enumerate(rs, 1))
+            for v in demander(f"Fichier {f} :\n\n```\n{extrait(lire(f), [n for _, n in rs])}\n```\n\n{liste}"):
+                if v.get("tient") is False and 1 <= v.get("n", 0) <= len(rs):
+                    faux.add(rs[v["n"] - 1][0])
+                    print(f"remarque écartée : {paragraphes[rs[v['n'] - 1][0]][:300]} | preuve : {str(v.get('preuve'))[:300]}", flush=True)
+        except Exception as x:
+            print(f"contrôle des remarques sur {f} impossible : {x.__class__.__name__}", flush=True)
+    garde, saute = [], False
+    for i, p in enumerate(paragraphes):   # la suite d’une remarque écartée part avec elle
+        saute = i in faux or (saute and not REMARQUE.match(p))
+        if not saute:
+            garde.append(p)
+    if faux and not any(REMARQUE.match(p) for p in garde):
+        garde.append("Rien à signaler.")
+    return garde
+
+
 def notifier(titre, message, lien=""):
     """Notification ntfy ; un échec n’empêche jamais la relecture."""
     try:
@@ -2073,6 +2121,15 @@ def relire(depot, numero, titre, lien="", sha=""):
                 vus.update((p.strip(), probleme(p))); paragraphes.append(p.strip())
         if not paragraphes and choix.get("finish_reason") == "length":  # rien d’écrit : ce n’est pas « Rien à signaler »
             raise ValueError("le modèle a atteint sa limite de longueur sans rendre d’avis")
+        ref = sha or relu
+        paragraphes = controler(
+            paragraphes,
+            lambda f: http("GET", f"{e['FORGEJO']}/api/v1/repos/{depot}/raw/{urllib.parse.quote(f)}?ref={ref}", e["JETON"]),
+            lambda texte: json.loads(json.loads(http("POST", f"{e['LLM_URL']}/chat/completions", cle=e["LLM_CLE"], corps={
+                "model": e["MODELE"], "temperature": 0, "max_tokens": 2048, "chat_template_kwargs": {"enable_thinking": False},
+                "response_format": {"type": "json_schema", "json_schema": {"name": "verdicts", "schema": VERDICTS}},
+                "messages": [{"role": "system", "content": CONSIGNE_VERIF}, {"role": "user", "content": texte}],
+            }))["choices"][0]["message"]["content"])["verdicts"])
         avis = "\n\n".join(paragraphes) or "Rien à signaler."
         if choix.get("finish_reason") == "length":
             avis += "\n\n_Avis coupé à la limite de longueur : la fin peut manquer._"
@@ -2179,6 +2236,16 @@ def autotest():
     assert blocs("**a.py:1** — mineur — x.\nCorrection : y.\n**a.py:2** — bloquant — z.\n\nFin") == \
         ["**a.py:1** — mineur — x.\nCorrection : y.", "**a.py:2** — bloquant — z.", "Fin"]
     assert probleme("**x.py:3** — important — C sans test.") == probleme("- **`x.py:9`** — mineur — C sans test") == "c sans test"
+    assert extrait("a\nb", [1]) == "[L1] a\n[L2] b" and extrait("x\n" * 30000, [500], 1) == "[L499] x\n[L500] x\n[L501] x"
+    ps, vu = ["**Résumé** : r.", "**x.py:3** — important — faux.", "Correction : z.", "**x.py:9** — mineur — vrai.", "**y.py:1** — mineur — y."], []
+    def demande(t):
+        vu.append(t); return [{"n": 1, "tient": False}, {"n": 2, "tient": True}, {"n": 7, "tient": False}]
+    def lu(f):
+        if f == "y.py":
+            raise OSError
+        return "a\nb\nc"
+    assert controler(ps, lu, demande) == [ps[0], ps[3], ps[4]] and len(vu) == 1 and "[L3] c" in vu[0] and "Remarque 2 : **x.py:9**" in vu[0], vu
+    assert controler(ps[:3], lu, demande) == [ps[0], "Rien à signaler."] and controler(ps, lu, lambda t: 1 / 0) == ps
     print("relecteur : autotest réussi")
 
 

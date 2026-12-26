@@ -603,7 +603,7 @@ Une tâche travaille avec les droits de la personne qui l’a créée. Avec l’
 
 ![Une pull request dans la forge : la discussion, l’avis du relecteur, la fusion](../captures/charte-3/forge-brume.png)
 
-> **À savoir.** L’avis du relecteur est consultatif. Avec un petit modèle, certains points se discutent : la décision reste humaine.
+> **À savoir.** L’avis du relecteur est consultatif. Il revérifie chaque remarque sur le fichier entier avant de la publier. Avec un petit modèle, certains points se discutent : la décision reste humaine.
 
 ## Documenter un dépôt de code
 

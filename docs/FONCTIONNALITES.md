@@ -160,6 +160,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Relecture en ligne | Résumé, puis commentaires sur les lignes concernées avec leur gravité ; un push pendant une relecture est relu ensuite | Validé |
 | Sécurité dans la CI | Job `securite` hors ligne : `gitleaks` (secrets, masqués), `osv-scanner` (dépendances), Trivy (failles, Dockerfile, compose, IaC) et Semgrep (code à risque) ; bases apportées par le bundle, alerte au-delà de 60 jours | Validé (dépôt piégé) |
 | Fiche technique du dépôt | Dans le wiki, réécrite à chaque fusion : langages, dépendances, commandes, arborescence, analyses (0.17.0) | Validé |
+| Remarques contrôlées | Chaque remarque est vérifiée sur le fichier entier avant publication ; démentie par le code, elle est écartée et notée au journal | À valider (essayé avec un petit modèle, N800) |
 | Règles de relecture | `REGLES-RELECTURE.md` du dépôt appliqué par le relecteur ; une remarque refusée n’est pas reproposée (0.17.0) | Validé |
 | Mises à jour de dépendances | Chaque lundi, PR « Mise à jour des dépendances » quand le miroir a une version stable plus récente (`requirements*.txt`, `==`) ; npm pas encore | Validé (requests 2.31.0 → 2.34.2, CI réussie) |
 | Fusion humaine | Une approbation requise, push direct sur `main` refusé | Validé |

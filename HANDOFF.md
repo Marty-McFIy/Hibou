@@ -2,6 +2,16 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Idées pour Hibou · Code et ses agents : état au 26/12/2026 (branche `claude/project-thread-ve3uke`)
+
+Pour après la 0.28.0. Part de la branche chat (0.28.0) et contient aussi OpenCode 2 (PR 106), dont ces fonctions dépendent. Journal : N800 à N829.
+Essais faits hors banc : vraie Forgejo 17.0.5, vrai OpenCode 2.6.7 dans une image réduite, petit modèle 4B sur processeur.
+
+**À essayer au banc, avec les vrais modèles**
+
+1. N800 : une pull request à cas piégés (cas déjà traité ailleurs dans le fichier) ; `docker logs` du relecteur : remarques écartées et leur preuve ;
+   durée de la relecture avant et après, toujours sous 5 minutes.
+
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 
 Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’il faut refusionner ici de temps en temps. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations

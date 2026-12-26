@@ -1197,11 +1197,13 @@ analyser_images() {
   # Export des images et base Java (téléchargée au besoin) : sur les disques de la machine connectée, jamais dans le bundle.
   rm -rf "$SORTIE"/.analyse.*   # préparation interrompue
   d=$(mktemp -d -p "$SORTIE" .analyse.XXXX); install -d "$c"; ln -sfn "$x/db" "$c/db"
-  trivy_binaire "$d"
+  ( trivy_binaire "$d" ) || { rm -rf "$d"; note "Images non analysées : le bundle reste bon, relance « telecharger » pour le relevé."; return 0; }
   while read -r n ref _; do
     TMPDIR=$d "$d/trivy" image -q --scanners vuln --skip-db-update --offline-scan --timeout 30m --cache-dir "$c" -f json -o "$d/$n.json" "$ref" 2>"$d/$n.err" \
       || { rm -f "$d/$n.json"; echo "$n" >> "$d/echecs"; note "$n non analysée : $(grep . "$d/$n.err" | tail -1 | cut -c1-300 || true)"; }
   done < <(sort "$SORTIE/images/digests.txt")
+  # Aucun relevé : « *.json » resterait tel quel, jq échouerait et arrêterait la préparation.
+  compgen -G "$d/*.json" >/dev/null || { rm -rf "$d"; note "Images non analysées : aucune n’a pu être lue."; return 0; }
   { echo "# Failles connues des images"; echo
     echo "Relevé du $(date +%F) par Trivy $TRIVY, base du $(cat "$x/date"). Une faille « corrigée » a une version corrigée publiée par"
     echo "l’éditeur du paquet ; elle arrive dans Hibou avec la version suivante de l’image. Une faille listée n’est pas forcément"
@@ -6378,6 +6380,8 @@ EOF
       annuaire_forgejo
       comptes_forgejo_sync
       ! composant ci || modele_projet "$b"
+      # 1.0.0 : questions de l’équipe sur une forge déjà installée (« configurer » n’est pas rejoué ici).
+      ! composant evaluation || outils_par_pr hibou-eval "$b/amorces/hibou-eval" "" || note "hibou-eval : dépôt illisible, outils non comparés."
       if composant chat; then
         etape "Open WebUI : modèles rebranchés sur les modèles installés"
         amorcer_open_webui "$b" "" || note "Open WebUI n’a pas tout accepté : vérifie les modèles Hibou dans son espace de travail."
@@ -12869,6 +12873,9 @@ pr = lambda n, auteur, depot="hibou/api", qui=(), eqs=(), draft=False: {"number"
     "base": {"repo": {"full_name": depot}}, "requested_reviewers": [{"id": i} for i in qui], "requested_reviewers_teams": [{"name": e} for e in eqs]}
 r = moi.a_relire([pr(1, 3), pr(2, 1, "hibou/hibou-docs"), pr(3, 3, qui=[1]), pr(4, 3, eqs=["doc"]), pr(5, 1, draft=True)], eq)
 assert {i: sorted(c) for i, c in r.items()} == {"2": ["hibou/api#1", "hibou/api#4", "hibou/hibou-docs#2"], "1": ["hibou/api#3", "hibou/api#4"]}, r
+rv = lambda i, etat, vieux=False, ecarte=False: {"user": {"id": i}, "state": etat, "stale": vieux, "dismissed": ecarte}
+assert moi.ont_relu([rv(1, "REQUEST_REVIEW", True), rv(1, "APPROVED"), rv(1, "COMMENT"), rv(2, "REQUEST_CHANGES", True), rv(3, "APPROVED"), rv(3, "REQUEST_REVIEW"), rv(4, "APPROVED", ecarte=True), rv(5, "COMMENT")]) == {"1"}
+assert sorted(moi.a_relire([pr(1, 3) | {"relu": {"2"}}, pr(4, 3, eqs=["doc"]) | {"relu": {"2"}}], eq)) == ["1"]   # avis donné : plus rien à relire
 moi.PUBLIC = "https://forge.x"
 corps = "intro\n\n| Page | Raison | Responsable |\n| --- | --- | --- |\n| [A [b]](https://forge.x/a) | échue | @Alice |\n| [B](https://forge.x/b) | vieille | — |\n| [C](https://ailleurs/c) | x | @alice |\n"
 assert {i: list(c) for i, c in moi.a_revoir(corps).items()} == {"alice": ["https://forge.x/a"]}
@@ -12892,6 +12899,8 @@ import pathlib, tempfile
 assert not moi.amont_ok("") and not moi.amont_ok("a" * 40)                       # sans secret : refus
 moi.AMONT = pathlib.Path(tempfile.mkdtemp()) / "amont"; moi.AMONT.write_text("a" * 40 + "\n")
 assert moi.amont_ok("a" * 40) and not moi.amont_ok("b" * 40) and not moi.amont_ok(None)
+moi.AMONT.write_text("b" * 40 + "\n" + "a" * 40 + "\n")   # renouvellement en cours : les deux
+assert moi.amont_ok("a" * 40) and moi.amont_ok("b" * 40) and not moi.amont_ok("c" * 40) and not moi.amont_ok("")
 PY
   # Jetons de service (N437) : ceux du même usage remplacés, sans toucher aux autres.
   ( BASE_FORGEJO=$(mktemp); trap 'rm -f "$BASE_FORGEJO"' EXIT
@@ -13743,6 +13752,14 @@ PY
     s=$(rapport_images "$d/un.json" "$d/vide.json")
     [[ "$s" == *"**Total : 2 images, 1 failles critiques et 1 hautes, dont 1 corrigées en amont.**"*"| un | 1 | 1 | 0 | 1 | 1 |"*"| vide | 0 | 0 | 0 | 0 | 0 |"*"| un | a b | 1 | 2 | CVE-1 (critique) |"* ]] ) \
     || erreur "Failles des images : rapport incorrect."
+  # Trivy injoignable, puis aucune image lisible : la préparation continue, sans reste.
+  set +e
+  ( set -e; SORTIE=$(mktemp -d); XDG_CACHE_HOME=$SORTIE/c; trap 'rm -rf "$SORTIE"' EXIT; install -d "$SORTIE"/{extra/trivy/db,images}
+    echo x > "$SORTIE/extra/trivy/db/trivy.db"; echo j > "$SORTIE/extra/trivy/date"; echo "un x:1 sha" > "$SORTIE/images/digests.txt"
+    trivy_binaire() { erreur "essai"; }; analyser_images >/dev/null 2>&1
+    trivy_binaire() { printf '#!/bin/sh\nexit 1\n' > "$1/trivy"; chmod +x "$1/trivy"; }; analyser_images >/dev/null 2>&1
+    ! compgen -G "$SORTIE/.analyse.*" >/dev/null; touch "$SORTIE/fini"; [[ -f "$SORTIE/fini" ]] )
+  rc=$?; set -e; (( rc == 0 )) || erreur "Failles des images : une analyse en échec arrête la préparation du bundle."
   # Courriel (1.0.0, #35) : bloc d’Alertmanager selon le relais, secret jamais dans le fichier, noms passés tels quels.
   ( HIBOU_SMTP_SERVEUR="" DOMAINE=x.lan; [[ "$(config_alertmanager m)" != *email_configs* && -z "$(hote_courriel)" ]] || exit 1
     HIBOU_SMTP_SERVEUR=smtp.x.lan HIBOU_SMTP_IP=10.0.0.5 HIBOU_SMTP_PORT=587 HIBOU_SMTP_TLS=starttls HIBOU_SMTP_UTILISATEUR='dom\svc"x' HIBOU_SMTP_MDP='s"e\c' \
@@ -15574,8 +15591,9 @@ mettre_a_jour_cluster() {  # cluster|noeuds [bundle] ; noeuds : les nœuds seule
   printf '%s' "$etats" | recap_maj
   hors=""; for r in forge $(roles_ia); do grep -q "\b$r\b" <<< "$(cut -d' ' -f4 <<< "$tous")" || hors+="$r "; done
   [[ -z "$hors" || "$portee" == noeuds ]] || note "Hors de ce cluster : ${hors% }. Sur leur hôte : hibou mettre-a-jour <rôle>."
+  # Serveurs tous passés, seul un nœud supervisé manque : le chat est rendu, l’annonce aussi.
+  [[ "$portee" == noeuds || -n "$echoue" ]] || maintenance_auto fin
   [[ -z "$rates" ]] || erreur "Pas à jour : ${rates% }." "Corrige d’après les messages ci-dessus, puis relance « hibou mettre-a-jour $portee » : ce qui est déjà à jour passe vite."
-  [[ "$portee" == noeuds ]] || maintenance_auto fin
   dire "Cluster à jour.$([[ "$portee" == noeuds ]] || echo " Ensuite : hibou diagnostic, puis hibou essai.")"
 }
 

@@ -20,6 +20,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Veille des versions** : elle suit aussi Open WebUI, llama-swap et neuf outils du script (#40, N436).
 - **Images** : Prometheus 3.17.0, Grafana 13.4.0, ntfy 2.38.4. Sur une machine de préparation existante :
   `HIBOU_ACTUALISER=prometheus,grafana,ntfy ./hibou telecharger` (N436).
+- **Relecture** : une analyse d’images en échec n’arrête plus la préparation (N867) ; notifications acceptées pendant un renouvellement de secret (N868) et
+  retirées une fois l’avis donné (N870) ; questions de l’équipe proposées aussi à la mise à jour (N869) ; annonce retirée quand seul un nœud supervisé échoue (N871).
 
 ## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).

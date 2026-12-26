@@ -22,8 +22,12 @@ ne se prépare pas : `hibou essai` et `hibou bench` sur des cartes de cette tail
    « tout » depuis la page. Au banc à un seul hôte : la même commande doit donner `mettre-a-jour tout`. Les vraies étapes `installer noeud` et
    `mettre-a-jour tout` à distance n’ont tourné qu’en simulation.
 
+8. Relecture (N867 à N871) : `telecharger` sans accès à github.com ; avis donné puis commit sur une pull request notifiée ; `mettre-a-jour cluster` avec un
+   nœud supervisé en échec (annonce retirée, bilan en erreur).
+
 Fusions à prévoir :
 
+- **0.27.0** : `amont_renouveler` avant `moi_installer` (N868) ; compter le port 8096 dans le cloisonnement et `import amont` devant `hibou-moi`.
 - **Rôle administrateur** : une nouvelle fonction y prend `ADMIN=…; MDP=…` : la remplacer par `acces_admin`, et `config_curl "$ADMIN" "$MDP"` vers Forgejo par
   `forge_curl` ; sinon la double authentification de l’administrateur la bloque. Même contrôle pour l’effacement des données (`grep -n 'MDP="\$HIBOU_ADMIN_MDP"' hibou`).
 - **0.34.0** : renouvellement des jetons : `jeton_neuf` passe maintenant par l’outil de Forgejo, même appel et même résultat.

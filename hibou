@@ -13442,7 +13442,7 @@ amorcer_open_webui() {  # bundle jeton_redac
     local reseau=(--network hibou-forge_default)
     docker inspect hibou-forge-prometheus-1 >/dev/null 2>&1 && reseau=(--network container:hibou-forge-prometheus-1 -e PROM_URL=http://localhost:9090)
     systemd-run --quiet --unit hibou-securite --collect docker run --rm --init "${reseau[@]}" --env-file /srv/hibou/securite.env \
-      -v "$1/securite:/securite:ro" -v "$1/amorces/open-webui/charger_securite.py:/charger.py:ro" --entrypoint python3 "${IMAGES[open-webui]}" /charger.py /securite >/dev/null \
+      -v /srv/hibou/securite.env:/etc/hibou/securite.env:ro -v "$1/securite:/securite:ro" -v "$1/amorces/open-webui/charger_securite.py:/charger.py:ro" --entrypoint python3 "${IMAGES[open-webui]}" /charger.py /securite >/dev/null \
       && fait "Base « Hibou · Sécurité » : $(grep -c . "$1/securite/INDEX.tsv") documents, chargement en tâche de fond, repris où il en était (journalctl -fu hibou-securite)." \
       || note "Chargement de la base « Hibou · Sécurité » non lancé."
     fi
@@ -15943,6 +15943,7 @@ essai_chargeur_repos() {
   [[ -f "$c" ]] || return 1
   grep -q '                attendre_repos(dernier)' "$c" || return 1
   grep -q 'reseau=(--network container:hibou-forge-prometheus-1 -e PROM_URL=http://localhost:9090)' "$0" || return 1   # cloison
+  grep -q -- '-v /srv/hibou/securite.env:/etc/hibou/securite.env:ro -v "$1/securite:/securite:ro"' "$0" || return 1   # N759 : clé relue
   PROM_URL=http://192.0.2.1:9 PLAGE=0-24 LENT=10 PRESSION_IO=101 timeout 60 python3 -I - "$c" <<'PY'
 import importlib.util, sys, time
 spec = importlib.util.spec_from_file_location("c", sys.argv[1]); c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)
@@ -15986,6 +15987,19 @@ c.appel = appel
 lignes = [["anssi/a.pdf", "Guide A"], ["anssi/b.pdf", "Guide B"], ["anssi/c.pdf", "Guide C"]] + [[f"x/{k}.pdf", f"Autre {k}"] for k in range(100)]
 assert c.nettoyer("b", lignes, lambda t: t) == 3 and sorted(retires) == ["2", "5", "6"], retires
 retires.clear(); assert c.nettoyer("b", lignes[:3], lambda t: t) == 0 and not retires
+# N759 : clé renouvelée pendant le chargement : sur un 401, la clé du jour est relue et la demande refaite une fois.
+c2 = importlib.util.module_from_spec(spec); spec.loader.exec_module(c2)
+class K(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = self.headers.get("Authorization") == "Bearer neuve"; self.send_response(200 if ok else 401); self.end_headers(); self.wfile.write(b'{"ok": 1}' if ok else b"")
+    def log_message(self, *a): pass
+srv2 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), K); _t.Thread(target=srv2.serve_forever, daemon=True).start()
+_os.environ["OWUI_URL"] = f"http://127.0.0.1:{srv2.server_port}"; _os.environ["OWUI_CLE"] = "vieille"
+f = tempfile.NamedTemporaryFile("w", delete=False); f.write("OWUI_URL=x\nOWUI_CLE=neuve\n"); f.close(); c2.CLES = f.name
+assert c2.appel("GET", "/x") == {"ok": 1} and _os.environ["OWUI_CLE"] == "neuve"
+_os.environ["OWUI_CLE"] = "fausse"; open(f.name, "w").write("OWUI_CLE=autre\n")
+try: c2.appel("GET", "/x"); assert False
+except c2.urllib.error.HTTPError as e: assert e.code == 401
 PY
 }
 

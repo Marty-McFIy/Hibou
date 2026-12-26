@@ -3935,3 +3935,10 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   `hibou-services` passe par un petit script qui refait les liens et recrée les conteneurs quand les numéros ont changé.
 - Test : autotest (UUID dans les deux listes, lien sur la bonne ligne de `nvidia-smi -q`, recréation présente ; mutation sans recréation vue).
   Preuve au banc (26/12) : deux arrêts et démarrages de doc, numéros relevés 1,0,2 puis 1,2,0 ; ComfyUI ne voit que sa carte, llama-swap les deux siennes ; dix images sur dix.
+
+### N759 — Base « Hibou · Sécurité » : chargement refusé (401) après un passage de Hibou
+
+- Constat (banc) : au milieu d’un chargement long, chaque retrait ou ajout échoue avec « HTTP Error 401: Unauthorized ».
+- Cause : la clé du chat est renouvelée à chaque passage de Hibou (`securite.env` réécrit) ; le chargeur gardait celle de son démarrage.
+- Diff : `securite.env` est monté en lecture seule dans le chargeur ; sur un 401, la clé du jour est relue et la demande refaite une fois.
+- Test : autotest (faux serveur qui refuse l’ancienne clé : la demande passe avec la nouvelle ; une clé toujours refusée remonte l’erreur).

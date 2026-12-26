@@ -12,7 +12,7 @@ chaque ajout : un gel de plus de LENT secondes met le chargement en pause 30 min
 
     OWUI_URL=http://open-webui:8080 OWUI_CLE=sk-… BASE_ID=… python3 charger_securite.py /securite
 """
-import io, json, os, pathlib, re, sys, threading, time, urllib.parse, urllib.request, uuid
+import io, json, os, pathlib, re, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
 try:  # présent dans l’image d’Open WebUI, où ce chargeur est lancé
     import logging, pypdf
@@ -21,12 +21,33 @@ except ImportError:
     pypdf = None
 
 
-def appel(methode, chemin, corps=None, type_corps="application/json", delai=900):
+CLES = os.environ.get("CLES_FICHIER", "/etc/hibou/securite.env")
+
+
+def cle_relue():
+    """N759 : la clé du chat est renouvelée à chaque passage de Hibou, parfois au milieu d’un chargement de plusieurs heures.
+    Sur un refus (401), on relit la clé du jour dans securite.env (monté en lecture seule)."""
+    try:
+        for ligne in open(CLES, encoding="utf-8"):
+            if ligne.startswith("OWUI_CLE=") and ligne.strip()[9:] != os.environ.get("OWUI_CLE"):
+                os.environ["OWUI_CLE"] = ligne.strip()[9:]
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def appel(methode, chemin, corps=None, type_corps="application/json", delai=900, relu=False):
     donnees = json.dumps(corps).encode() if isinstance(corps, (dict, list)) else corps
     req = urllib.request.Request(os.environ["OWUI_URL"].rstrip("/") + "/api/v1" + chemin, donnees, method=methode,
                                  headers={"Authorization": f"Bearer {os.environ['OWUI_CLE']}", "Content-Type": type_corps})
-    with urllib.request.urlopen(req, timeout=delai) as r:
-        texte = r.read()
+    try:
+        with urllib.request.urlopen(req, timeout=delai) as r:
+            texte = r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 401 and not relu and cle_relue():
+            return appel(methode, chemin, corps, type_corps, delai, relu=True)
+        raise
     return json.loads(texte) if texte.strip() else {}
 
 

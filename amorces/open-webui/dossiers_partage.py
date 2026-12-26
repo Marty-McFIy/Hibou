@@ -9,27 +9,14 @@
 import os, py_compile, sys
 
 RACINE = "/app/backend/open_webui/"
+MIDDLEWARE = "/r/middleware.py"
 GRANTS = "    access_grants = normalize_access_grants(access_grants)\n    # Unsupported audiences"
 IMPORT = "from open_webui.utils.access_control.files import get_owner_accessible_folder_files"
 APPEL = "await get_owner_accessible_folder_files(folder)"
 OUTIL = "MESSAGE_REPLAY_KEYS = ("
 HISTORIQUE = "        db_messages = await load_messages_from_db(chat_id, user_message_id, metadata['citation_source_ids'])\n"
 CAPACITES = "    features = form_data.pop('features', None) or {}\n"
-AUTEUR = "        if user is None or (message.get('user_id') or chat.user_id) != user.id:\n"
 AIDES = '''
-
-# Hibou (N752) : outils dont le résultat vient des souvenirs ou des autres conversations d'une personne.
-OUTILS_PRIVES = {'recall_memories', 'search_memories', 'list_memories', 'list_memory_paths', 'read_memory_path', 'update_memory',
-                 'search_chats', 'view_chat'}
-
-
-def sans_prive(output):
-    """Sortie d'un message sans les appels de ces outils ni leurs résultats."""
-    if not isinstance(output, list):
-        return output
-    ids = {o.get('call_id') for o in output if o.get('type') == 'function_call' and o.get('name') in OUTILS_PRIVES}
-    return [o for o in output if o.get('call_id') is None or o.get('call_id') not in ids]
-
 
 async def dossier_partage(metadata):
     """Vrai si la conversation est dans un dossier partagé, directement ou par un dossier parent."""
@@ -59,19 +46,16 @@ RETOUCHES = {
     # Unsupported audiences"""), (FIN, AIDES)],
     "utils/middleware.py": [(IMPORT, IMPORT.replace("import ", "import get_accessible_folder_files, ")),
                             (APPEL, f"await get_accessible_folder_files({APPEL}, user)"),
-                            (OUTIL, "from open_webui.utils.access_control import dossier_partage, sans_prive\n\n" + OUTIL),
+                            (OUTIL, "from open_webui.utils.access_control import dossier_partage\n\n" + OUTIL),
                             (HISTORIQUE, HISTORIQUE + """        if db_messages and ((chat and chat.user_id != user.id) or await dossier_partage(metadata)):
+            from open_webui.routers.chats import sans_prive  # N195
+
             db_messages = [{**m, 'output': sans_prive(m['output'])} if m.get('output') else m for m in db_messages]
 """),
                             (CAPACITES, CAPACITES + """    if await dossier_partage(metadata):
         features = {**features, 'memory': False, 'dossier_partage': True}
 """)],
     "utils/tools.py": [("    if is_builtin_tool_enabled('chats'):\n", "    if is_builtin_tool_enabled('chats') and not features.get('dossier_partage'):\n")],
-    "routers/chats.py": [(AUTEUR, AUTEUR + """            if message.get('output'):
-                from open_webui.utils.access_control import sans_prive
-
-                message['output'] = sans_prive(message['output'])
-""")],
     "routers/memories.py": [("        return await Memories.get_memories_by_folder_id(folder.id, db=db)\n",
                              "        return [m for m in await Memories.get_memories_by_folder_id(folder.id, db=db) if m.user_id == user.id]\n")],
     "models/memories.py": [("            return await self.get_memories_by_folder_id(folder_id, db=db)\n",
@@ -86,7 +70,8 @@ RETOUCHES = {
 def main():
     sortie = {}
     for f, rs in RETOUCHES.items():
-        s = open(RACINE + f, encoding="utf-8").read()
+        # middleware.py : à partir de la copie déjà retouchée pour le partage d'une conversation (N195), un fichier ne se monte qu'une fois.
+        s = open(MIDDLEWARE if f == "utils/middleware.py" else RACINE + f, encoding="utf-8").read()
         for a, b in rs:
             if a is FIN:
                 s += b; continue
@@ -99,16 +84,32 @@ def main():
         open(nom, "w", encoding="utf-8").write(s)
         py_compile.compile(nom, cfile="/tmp/essai.pyc", doraise=True)
     with open("/o/montages", "w") as m:
-        m.writelines(f"{f.replace('/', '-')} {RACINE}{f}\n" for f in sortie)
+        m.writelines(f"{f.replace('/', '-')} {RACINE}{f}\n" for f in sortie if f != "utils/middleware.py")
     return 0
 
 
 def autotest():
+    import asyncio, types
+    dossiers = {"seul": None, "enfant": "partage", "partage": None, "boucle": "boucle"}
+
+    class Acces:
+        async def get_grants_by_resource(genre, i): return ["équipe"] if i == "partage" else []
+
+    class Dossiers:
+        async def get_folder_by_id(i): return types.SimpleNamespace(parent_id=dossiers[i]) if i in dossiers else None
+
+    class Conversations:
+        async def get_chat_folder_id(i, u): return i.removeprefix("c-")
+
+    for nom, contenu in {"models.access_grants": {"AccessGrants": Acces}, "models.folders": {"Folders": Dossiers},
+                         "models.chats": {"Chats": Conversations}, "utils.chat_id": {"is_saved_chat_id": bool}}.items():
+        m = types.ModuleType(nom); m.__dict__.update(contenu); sys.modules["open_webui." + nom] = m
     g = {}
     exec(AIDES, g)
-    prive = [{"type": "function_call", "name": "recall_memories", "call_id": "1"}, {"type": "function_call_output", "call_id": "1", "output": "secret"}]
-    reste = [{"type": "function_call", "name": "publier", "call_id": "2"}, {"type": "function_call_output", "call_id": "2"}, {"type": "message"}]
-    assert g["sans_prive"](prive + reste) == reste and g["sans_prive"](None) is None
+    for metadata, attendu in (({"folder_id": "partage"}, True), ({"folder_id": "enfant"}, True), ({"chat_id": "c-enfant"}, True),
+                              ({"folder_id": "seul"}, False), ({"folder_id": "boucle"}, False), ({}, False)):
+        assert asyncio.run(g["dossier_partage"](metadata)) is attendu, metadata
+    assert "routers/chats.py" not in RETOUCHES   # déjà retouché et monté par N195
     print("dossiers partagés : autotest réussi")
 
 

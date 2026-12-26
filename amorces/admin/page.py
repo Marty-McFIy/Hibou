@@ -20,11 +20,12 @@ AMONT = os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")
 
 def amont_ok(valeur, fichier=None):
     """Vrai si la demande vient de Caddy : en-tête X-Hibou-Amont égal au secret du site (temps constant). Sans secret : refus."""
-    try:
-        secret = open(fichier or AMONT).read().strip()
+    try:   # une ligne ; deux le temps d’un renouvellement (nouveau, ancien)
+        secrets = [l.strip() for l in open(fichier or AMONT) if len(l.strip()) >= 32]
     except OSError:
         return False
-    return len(secret) >= 32 and hmac.compare_digest((valeur or "").encode(), secret.encode())
+    v = (valeur or "").encode()
+    return any([hmac.compare_digest(v, x.encode()) for x in secrets])
 
 
 def administrateur(groupes):

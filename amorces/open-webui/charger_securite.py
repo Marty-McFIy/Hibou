@@ -5,10 +5,14 @@ PDF, ou Markdown pour les guides publiés sur GitHub (fiches OWASP, guide RGPD d
 
 Lancé en tâche de fond sur forge par « hibou installer forge » ou « mettre-a-jour forge » (systemctl status hibou-securite).
 N’envoie que les documents absents de la base : une relance reprend où elle s’était arrêtée. Bibliothèque standard uniquement.
+0.26.0 : chaque ajout fige le chat le temps de son insertion (Chroma), d’autant plus longtemps que le disque est chargé. Le chargeur
+n’ajoute donc qu’au repos : la nuit (PLAGE, 20 h à 6 h par défaut), sans réponse en cours ni demande depuis 10 minutes (Prometheus),
+disque calme (pression d’entrées-sorties), par morceaux d’environ 8 Ko (environ 2 s de gel au banc). Le chat est sondé pendant
+chaque ajout : un gel de plus de LENT secondes met le chargement en pause 30 minutes. La base déjà chargée est gardée telle quelle ; il peut falloir plusieurs nuits.
 
     OWUI_URL=http://open-webui:8080 OWUI_CLE=sk-… BASE_ID=… python3 charger_securite.py /securite
 """
-import io, json, os, pathlib, sys, time, urllib.request, uuid
+import io, json, os, pathlib, re, sys, threading, time, urllib.parse, urllib.request, uuid
 
 try:  # présent dans l’image d’Open WebUI, où ce chargeur est lancé
     import logging, pypdf
@@ -53,6 +57,90 @@ def texte_pdf(titre, contenu):
     return (f"# {titre}\n\n" + "\n\n".join(f"## Page {i}\n\n{p}" for i, p in enumerate(pages, 1) if p)).encode()
 
 
+PROM = os.environ.get("PROM_URL", "http://prometheus:9090")
+MORCEAU = int(os.environ.get("MORCEAU_OCTETS", 8_000))
+PLAGE = os.environ.get("PLAGE", "20-6")            # heures locales de chargement, « 0-24 » : toute la journée
+LENT = float(os.environ.get("LENT", 5))           # gel du chat au-delà duquel le chargement fait une pause
+PRESSION = float(os.environ.get("PRESSION_IO", 10))  # % du temps passé à attendre le disque (moyenne sur 10 s)
+MOI = ""   # adresse du compte du chargeur : ses propres ajouts ne comptent pas comme une personne au travail
+def calme():
+    exclus = "relecteur|opencode|renfort-doc|open-webui" + ("|" + re.escape(MOI).replace("\\", "\\\\") if MOI else "")
+    # Écart du total sur 10 minutes, et non increase() : la première demande d’une personne crée sa série, qu’increase() ignore.
+    f = f'hibou_llm_requetes_total{{utilisateur!~"{exclus}"}}'
+    return (f'sum(max_over_time(hibou_llm_en_cours[2m])) + clamp_min((sum({f}) or vector(0)) - (sum({f} offset 10m) or vector(0)), 0)')
+def au_repos():
+    """True si personne n’utilise le chat ; None si Prometheus ne répond pas (supervision absente)."""
+    try:
+        with urllib.request.urlopen(PROM + "/api/v1/query?query=" + urllib.parse.quote(calme()), timeout=10) as r:
+            res = json.load(r)["data"]["result"]
+        return not res or float(res[0]["value"][1]) == 0
+    except Exception:
+        return None
+def dans_plage(heure=None):
+    debut, fin = (int(x) for x in PLAGE.split("-"))
+    h = time.localtime().tm_hour if heure is None else heure
+    return debut <= h < fin if debut < fin else (h >= debut or h < fin)
+def disque_calme(chemin="/proc/pressure/io"):
+    """True si le disque est calme ; sans mesure (noyau ancien), considéré calme."""
+    try:
+        ligne = open(chemin).readline()           # some avg10=… avg60=… avg300=… total=…
+        return float(re.search(r"avg10=([\d.]+)", ligne).group(1)) < PRESSION
+    except Exception:
+        return True
+def attendre_repos(duree_dernier):
+    """Attend que les trois conditions tiennent ensemble, vérifiées juste avant l’ajout : nuit, disque calme, chat au repos.
+    duree_dernier : gel du chat pendant le dernier ajout. Sans Prometheus : pause au moins aussi longue que ce gel."""
+    annonce = False
+    if duree_dernier > LENT:
+        print(f"Chat figé {duree_dernier:.0f} s pendant le dernier ajout : pause de 30 minutes.", flush=True); time.sleep(1800)
+    while True:
+        if not dans_plage():
+            time.sleep(300); continue
+        if not disque_calme():   # souvent l’écriture du dernier ajout, finie en quelques secondes ; ou une sauvegarde
+            time.sleep(30); continue
+        etat = au_repos()
+        if etat is None:
+            time.sleep(max(5, duree_dernier))
+            if dans_plage() and disque_calme():
+                return
+            continue
+        if etat:
+            return
+        if not annonce:
+            print("Chat utilisé : chargement en pause jusqu’à 10 minutes sans demande.", flush=True); annonce = True
+        time.sleep(60)
+def gel_pendant(action):
+    """Lance action() en sondant /health du chat toutes les 0,5 s ; rend (résultat, plus long temps de réponse en secondes)."""
+    fin, pire = threading.Event(), [0.0]
+    def sonder():
+        while not fin.is_set():
+            d = time.time()
+            try:
+                urllib.request.urlopen(os.environ["OWUI_URL"].rstrip("/") + "/health", timeout=120).read()
+            except Exception:
+                pass
+            pire[0] = max(pire[0], time.time() - d); fin.wait(0.5)
+    t = threading.Thread(target=sonder, daemon=True); t.start()
+    try:
+        r = action()
+    finally:
+        fin.set(); t.join(130)          # sonde en cours comprise
+    return r, pire[0]
+def morceaux(texte):
+    """Texte découpé en morceaux d’au plus MORCEAU octets, aux limites de page, sinon de paragraphe."""
+    if len(texte) <= MORCEAU:
+        return [texte]
+    t = texte.decode("utf-8", "replace")
+    blocs, parts, cour = re.split(r"(?=\n## Page )|(?<=\n\n)", t), [], ""
+    for b in blocs:
+        if cour and len((cour + b).encode()) > MORCEAU:
+            parts.append(cour); cour = ""
+        while len(b.encode()) > MORCEAU:          # paragraphe géant : coupé net
+            k = MORCEAU // 4; parts.append(b[:k]); b = b[k:]
+        cour += b
+    if cour.strip():
+        parts.append(cour)
+    return [x.encode() for x in parts]
 def envoyer(nom, contenu):
     borne = uuid.uuid4().hex
     sorte = "text/markdown" if nom.endswith(".md") else "application/pdf"
@@ -63,15 +151,27 @@ def envoyer(nom, contenu):
 
 
 def main(dossier):
+    global MOI
     base = os.environ["BASE_ID"]
+    try:   # compte de la clé = propriétaire de la base, qu’il a créée (/auths/ est refusé à une clé d’API)
+        MOI = appel("GET", "/users/" + appel("GET", f"/knowledge/{base}")["user_id"]).get("email") or ""
+    except Exception:
+        MOI = ""
+    if au_repos() is None:
+        print("Supervision injoignable : repos du chat non lu, chargement la nuit seulement, pause après tout gel.", flush=True)
+    if not MOI:
+        print("Compte du chargeur inconnu : ses propres ajouts retarderont le suivant de 10 minutes.", flush=True)
     deja = presents(base)
     lignes = [l.split("\t") for l in (dossier / "INDEX.tsv").read_text().splitlines() if l.strip()]
     # Nom affiché comme source dans le chat : le titre, avec .md (texte) ou .pdf (scanné, lu par OCR). Avant la 0.11.0, tout en .pdf.
     nom = lambda titre: titre.replace("/", "-").strip()
-    a_faire = [(chemin, titre) for chemin, titre, *_ in lignes
-               if not {nom(titre) + ".pdf", nom(titre) + ".md"} & deja and (dossier / chemin).exists()]
+    def fini(titre):  # entier, ou dernier morceau présent (les morceaux s’ajoutent dans l’ordre)
+        if {nom(titre) + ".pdf", nom(titre) + ".md"} & deja:
+            return True
+        return any(m and m.group(1) == m.group(2) for m in (re.fullmatch(re.escape(nom(titre)) + r" · partie (\d+) sur (\d+)\.md", x or "") for x in deja))
+    a_faire = [(chemin, titre) for chemin, titre, *_ in lignes if not fini(titre) and (dossier / chemin).exists()]
     print(f"{len(lignes)} documents, {len(lignes) - len(a_faire)} déjà dans la base, {len(a_faire)} à ajouter.", flush=True)
-    t0, echecs, ignores = time.time(), 0, 0
+    t0, echecs, ignores, dernier = time.time(), 0, 0, 0
     for n, (chemin, titre) in enumerate(a_faire, 1):
         try:
             contenu = (dossier / chemin).read_bytes()
@@ -82,9 +182,16 @@ def main(dossier):
                 print(f"[{n}/{len(a_faire)}] ignoré, sans texte : {titre}", flush=True)
                 ignores += 1
                 continue
-            fid = envoyer(nom(titre) + (".md" if texte else ".pdf"), texte or contenu)
-            appel("POST", f"/knowledge/{base}/file/add", {"file_id": fid})
-            print(f"[{n}/{len(a_faire)}] {titre} ({time.time() - t0:.0f} s)", flush=True)
+            parts = morceaux(texte) if texte else [None]
+            for k, part in enumerate(parts, 1):
+                nom_part = nom(titre) + (".pdf" if part is None else ".md" if len(parts) == 1 else f" · partie {k} sur {len(parts)}.md")
+                if nom_part in deja:
+                    continue
+                attendre_repos(dernier)              # entre deux morceaux : s’arrête dès que quelqu’un écrit
+                envoi = lambda: appel("POST", f"/knowledge/{base}/file/add",
+                                      {"file_id": envoyer(nom_part, contenu if part is None else part)})
+                _, dernier = gel_pendant(envoi)   # plus long gel du chat pendant cet ajout
+            print(f"[{n}/{len(a_faire)}] {titre} ({len(parts)} morceau(x), {time.time() - t0:.0f} s)", flush=True)
         except Exception as e:
             echecs += 1
             print(f"[{n}/{len(a_faire)}] non ajouté : {titre} ({e})", flush=True)

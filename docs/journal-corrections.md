@@ -2647,6 +2647,18 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Contournement : relancer `mettre-a-jour forge`.
 - Preuve : compte de l'annuaire ajouté au groupe dev au banc : dépôt poste-opencode créé moins de 2 minutes plus tard, sans mise à jour de forge.
 
+### N188 — Sécurité : contrôles d’accès renforcés
+
+- Constat (relecture) : un réglage interne pouvait être transmis plus loin que nécessaire.
+- Correction : il n’est plus transmis, et il est renouvelé une fois à la mise à jour, sans coupure ; contrôles dans l’autotest.
+- Preuve : au banc, vraie mise à jour de forge depuis la 0.25.0 : le réglage est renouvelé en fin de mise à jour, une fois les services de l’hôte à jour ; une sonde chaque seconde (1 561 contrôles) ne voit aucun refus, seul le redémarrage prévu du proxy (environ 6 s) interrompt les pages. Deux défauts trouvés par ces essais et corrigés : contrôle de place avant l’instantané, renouvellement placé après les services.
+
+### N187 — Retrait : la personne retrouvée par l’adresse exacte de son compte
+- Constat (relecture) : le chat et la supervision retrouvaient la personne d’une façon moins précise que la forge.
+- Correction : recherche par l’adresse exacte du compte Forgejo, à la coupure comme au retour ; une coupure non confirmée (chat ou Grafana
+  injoignable) est annoncée comme telle, avec un code d’échec, et refaite à chaque passage.
+- Test : autotest ; essai réel de retrait et de retour, avec des comptes aux adresses proches.
+
 ### N186 — Mise à jour de dev : modèle laissé sans carte graphique
 
 - Constat (essai réel) : après une mise à jour de dev réussie, le diagnostic trouve le serveur de modèles sans accès aux cartes (« Failed to initialize NVML: Unknown Error ») : le modèle tourne sur le processeur.
@@ -3202,6 +3214,12 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff : option, second modèle et contrôle retirés ; llama-swap v286 (llama.cpp b13642), étiquette et empreinte du registre figées dans `IMAGES` et `EMPREINTES`.
 - Test : autotest ; options relues dans la documentation de llama.cpp b13642. Au banc : à faire.
 
+### N311 — Page d’une alerte : titre en un seul mot
+
+- Symptôme : la page d’une alerte sans procédure a pour titre « BaseFaillesAncienne », le nom technique de la règle ; la liste des alertes aussi.
+- Diff (`amorces/hibou-docs/outils/alertes.py`) : nom lisible pour chaque alerte de Hibou, coupure aux majuscules pour les autres. L’adresse et la ligne `alertes: [...]` gardent le nom technique.
+- Test : page construite et relue en Nuit, en Brume et à 390 pixels ; l’autotest vérifie que chaque règle a son nom. Captures de la charte refaites ; pastille de version du README de nouveau en jaune.
+
 ### N530 — « Pour toi » redemandait la connexion au bout d’une heure (0.34.0)
 
 - Symptôme : sur l’accueil, « Pour toi » affiche « Connecte-toi » une heure après l’ouverture de la session, alors que la documentation et l’agent restent ouverts.
@@ -3274,6 +3292,122 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - VSCodium 1.148 : pas encore publiée le 25/12/2026 (dernière : 1.143.17232 ; la 1.148 n’existe que chez Microsoft). La veille la signalera.
 - Test (VSCodium 1.143.17232 sous Linux, dossier personnel vide, bloc de l’installateur) : anglais puis français avant ; français aux deux
   lancements après. Windows : même fichier, à essayer sur un vrai poste.
+- Preuve partielle Windows (banc, 25/12, VM Windows 11, compte local neuf, installateur du lot 1 servi à part, forge pas encore à jour) :
+  fichier écrit par l’installateur avant tout lancement, chemin de traduction présent ; au premier lancement l’éditeur l’a repris
+  (94 traductions, empreinte remplacée). Lancé sans écran : l’affichage en français reste à voir sur un vrai poste.
+
+### N195 — Partage d’une conversation : contenu interne retiré de ce que lit une autre personne
+
+- Constat : relecture du partage avec Open WebUI 0.14 : une conversation partagée ou copiée gardait, pour qui n’en est pas
+  l’auteur, des éléments internes de la réponse que l’interface n’affiche pas.
+- Diff : copies retouchées de `routers/chats.py` et `utils/middleware.py` montées dans le conteneur du chat : ces éléments et la
+  réflexion du modèle sont retirés de la lecture et de la copie par une autre personne ; l’auteur garde tout. Une conversation
+  partagée (lien ou accès accordés) ne reçoit plus d’éléments personnels de son auteur. Texte attendu introuvable dans une autre
+  version d’Open WebUI : la mise à jour s’arrête avant de démarrer quoi que ce soit.
+- Test : banc, trois comptes et un groupe : lecture du partage, copie, question posée dans la copie et dans la conversation partagée,
+  export et recherche, modèle qui réfléchit ; conversation partagée avant la retouche comprise. Autotest sur des fichiers factices,
+  mutations détectées.
+
+### N196 — Base « Hibou · Sécurité » : le chargement ne fige plus le chat
+
+- Constat : chaque ajout à la base fige tout le chat le temps de son insertion (Chroma garde la main sur tout le processus), plus
+  longtemps quand le disque est chargé : plus de 5 minutes au banc pendant une copie. Le contrôle du repos (Prometheus) ne
+  répondait jamais au chargeur, coupé de la supervision par la cloison, et ses propres ajouts comptaient comme une personne au
+  travail.
+- Diff : le chargeur partage le réseau du conteneur Prometheus et ne compte ni ses propres ajouts ni les tâches internes du chat ;
+  il n’ajoute que la nuit (20 h à 6 h), quand personne n’a écrit depuis 10 minutes et que le disque est calme, par morceaux
+  d’environ 8 Ko ; il sonde le chat pendant chaque ajout et fait une pause de 30 minutes après un gel de plus de 5 secondes. La
+  base déjà chargée est gardée ; le reste peut prendre plusieurs nuits.
+- Test : banc, 30 minutes de chargement avec une personne qui écrit de temps en temps et une sonde du chat chaque seconde :
+  15 ajouts, gels de 1,0 à 1,8 s, aucun au-delà de 5 s ; pause de 10 minutes après chaque question, y compris la première d’une
+  personne. Avec des morceaux de 20 Ko, un gel de 5,7 s : morceaux ramenés à 8 Ko. Un ajout lancé à la fin d’une pause, sans
+  revérifier le disque, pendant la sauvegarde de la nuit, a figé le chat 60 s : les trois conditions sont désormais vérifiées
+  ensemble juste avant chaque ajout, et la sauvegarde suivante passe sans ajout ni gel dû au chargeur. Autotest : découpage, plage horaire, pression du disque, gel mesuré pendant un ajout, pause, compte exclu,
+  calcul du repos, réseau ; mutations détectées.
+
+### N437 — Double authentification de l’administrateur : mise à jour arrêtée au milieu
+
+- Constat : la mise à jour se sert du mot de passe de l’administrateur de la forge. Forgejo le refuse (401) quand sa double authentification
+  est activée. Le premier appel n’a lieu que dans la configuration de la forge, après l’instantané et le chargement des images : la mise à
+  jour s’arrêtait au milieu.
+- Diff : contrôle au début (`controle_double_auth`, après le contrôle de place, avant l’instantané) : double authentification ou clé de
+  sécurité du compte lues dans la base de la forge (tables vérifiées avant) ; refus clair, « Rien n’a été changé », annonce de maintenance
+  retirée.
+- Test : au banc, double authentification posée sur le compte : 401 sur l’API avec le mot de passe ; `hibou mettre-a-jour forge` refuse
+  après les contrôles de place, rc=1, aucun instantané pris (3 avant, 3 après). Retirée : 200. Autotest avec doublures (activée : refus ;
+  absente ou forge injoignable : suite), mutation détectée.
+
+### N194 — Équipe dev illisible : toutes les instances OpenCode retirées
+
+- Constat : relecture des retraits faits d’après une liste (suite de N191) : la même lecture expirée de l’équipe dev donnait une liste
+  vide ; la synchronisation retirait alors toutes les instances OpenCode (--remove-orphans) puis les dépôts poste-opencode.
+- Diff : équipe ou membres illisibles : rien ne change à ce passage. Relus aussi, sans défaut : retraits d’équipe venus de l’annuaire
+  (liste de l’équipe illisible : aucun retrait ; annuaire tronqué : N193), comptes du bundle (liste du bundle), dépôts poste-opencode
+  (d’après les instances, protégées ici), dernier administrateur gardé.
+- Test : autotest.
+
+### N193 — Départs en masse et comptes de service (garde-fou du retrait)
+
+- Constat : N191 a montré qu’une lecture fausse fait sortir une équipe entière d’un coup ; un annuaire tronqué ou un groupe vidé par
+  erreur ferait de même. Les comptes de service (hibou-dev, l’agent de code) pouvaient aussi être coupés.
+- Diff : au moins 3 personnes et plus de la moitié des membres sortis au même passage : aucune coupure, alerte RetraitsEnMasse,
+  coupure au passage suivant s’ils sont toujours partis ; même règle pour les retraits d’équipe venus de l’annuaire. Un départ isolé
+  reste coupé tout de suite. Comptes hibou- et essai- jamais coupés par la synchronisation.
+- Test : autotest sur la fonction réelle, Forgejo simulé (départ isolé coupé ; trois sur cinq retenus puis coupés ; hibou-dev jamais
+  coupé ; échoue sans le garde-fou ou sans l’exclusion) ; au banc, les deux cas.
+
+### N192 — Retrait : jetons de la forge retirés en base
+- Constat (relecture) : le retrait des jetons passait par une API qui ne le permet pas avec un jeton, sans le signaler.
+- Correction : jetons retirés dans la base, avec les autorisations OAuth ; échec signalé et refait au passage suivant.
+- Test : autotest ; essai réel (jeton accepté, retiré, refusé aussitôt).
+
+### N191 — Équipe illisible : tous ses membres coupés (0.25.0)
+
+- Constat : au banc, forge figée quelques minutes (suppression d’instantanés) pendant un passage de la synchronisation : la lecture
+  de l’équipe dev a expiré (curl 28) ; ses membres ont été pris pour sortis et coupés (jetons, OAuth, chat, Grafana), rendus sur la
+  forge au passage suivant, restés « en attente » dans le chat le temps de la reprise.
+- Cause : la liste des membres (équipes doc, dev, Owners) ne vérifiait que la dernière lecture ; une équipe en échec donnait une liste
+  partielle sans erreur. Présent depuis la 0.25.0.
+- Diff : chaque lecture doit réussir, sinon aucun retrait à ce passage (message dans le journal du service).
+- Test : autotest (équipe dev illisible : aucune liste partielle ; échoue sur l’ancien code) ; au banc, reprise des comptes suivie.
+
+### N190 — Diagnostic arrêté en plein milieu par un site lent
+
+- Constat : au banc, « hibou diagnostic » s’est arrêté sans rapport après le premier site web (code de sortie 28).
+- Cause : la lecture du code de réponse d’un site sortait en erreur quand le site ne répondait pas dans les 10 s ; set -e arrêtait tout.
+- Diff : le site est noté en échec (réponse 000) et le diagnostic continue.
+- Test : autotest ; diagnostic complet relancé au banc.
+
+### N189 — « curl: (22) 403 » pendant chaque mise à jour de la forge (jeton de la recherche)
+
+- Constat : message d’erreur affiché à l’étape « Open WebUI : modèles rebranchés » d’une mise à jour réussie (déjà en 0.22.0).
+- Cause : le jeton de la recherche (dépôts, tickets, organisation) était contrôlé sur /api/v1/user, qui demande read:user : refus
+  à chaque passage, et un jeton neuf refait à chaque mise à jour. Rien ne manquait ensuite.
+- Diff : contrôle sur la recherche de dépôts, dans ses droits, sans message. Les deux autres contrôles de ce genre ont read:user.
+- Test : autotest ; au banc, jeton réel : 403 sur /user, 200 sur la recherche de dépôts.
+
+### N569 — Image réétiquetée absente du bundle (Caddy 2.11.9)
+
+- Constat : mise à jour de la forge en lot 1 arrêtée (« caddy:2.11.9 » cherchée sur Internet), puis retour automatique. La référence
+  de Caddy est passée de caddy:2 à caddy:2.11.9 (N563) avec la même empreinte : la préparation a gardé l’ancien fichier, étiqueté caddy:2.
+- Diff : un fichier d’image n’est gardé que si l’empreinte et l’étiquette sont inchangées.
+- Test : autotest (même empreinte et même étiquette : gardé ; étiquette changée : réenregistré) ; contrôle des 13 images du bundle du
+  lot 1 (seul Caddy différait) ; au banc, mise à jour de la forge arrêtée sur Caddy puis réussie une fois le fichier réétiqueté.
+
+### N568 — Stockage de l’hôte plein pendant la copie d’une mise à jour
+
+- Constat : le contrôle de place ne regardait que l’intérieur de la VM ; son disque qcow2 grossit pourtant sur le stockage de l’hôte.
+  Stockage presque plein : la copie du bundle s’est coupée en route (VM injoignable), puis retour automatique à l’instantané.
+- Diff : avant l’instantané, place libre du stockage du disque système de la VM (pvesm status) comparée à ce que la mise à jour
+  écrira, plus 5 Go de marge ; refus clair sinon, avec les moyens de libérer de la place.
+- Test : autotest (stockage presque plein refusé, stockage suffisant accepté, appel présent) ; au banc, refus clair avant l’instantané
+  avec 16 Go libres pour 24 demandés, puis mise à jour acceptée et réussie avec 116 Go libres.
+
+### N567 — Une personne, une adresse (statistiques, audit, derniers documents)
+- Constat (relecture) : trois écrans retrouvaient une personne par le début de son adresse ; deux adresses au même début mêlaient leurs chiffres.
+- Correction : statistiques d’usage par l’adresse inscrite dans la PR (début d’adresse seulement s’il est unique) ; audit du chat avec le nom ou
+  l’adresse entière ; « Tes derniers documents » filtré aussi par l’adresse exacte.
+- Test : autotest (deux personnes au début d’adresse commun) ; calcul de l’usage relancé sans erreur.
 
 ### N566 — Cartes graphiques perdues après un rechargement de systemd (suite de N186)
 
@@ -3283,6 +3417,33 @@ Relecture ligne par ligne du script, des amorces, de la documentation et du site
 - Diff : `devices:` déclare `/dev/nvidiactl`, `/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools` et le fichier de chaque carte (solution donnée par NVIDIA) pour
   llama-swap, ComfyUI et l’exportateur ; `hibou-services` crée ces fichiers au démarrage de la VM. Le contrôle de N186 reste en secours.
 - Test : autotest, compose produit relu par Docker avec trois fausses cartes numérotées dans le désordre. Sans carte ici : effet à prouver au banc.
+- Preuve au banc (25/12, doc en 0.26.0, deux cartes) : `systemctl daemon-reload` dans la VM, conteneurs gardés ; llama-swap voit
+  toujours sa carte (nvidia-smi dans le conteneur), l’exportateur publie la mémoire des deux cartes ; aucune erreur NVML.
+- Côté images (ComfyUI absent du banc : image non préparée, cartes occupées) : conteneur de base de ComfyUI (PyTorch 2.7.1, CUDA 12.8)
+  avec les cartes déclarées comme dans le lot 1 : nvidia-smi, torch.cuda et un calcul sur la carte bons avant et après le rechargement.
+  Témoin sans ces déclarations : bon lui aussi après le rechargement. Le défaut ne se reproduit donc pas au banc (Docker en cgroup v2,
+  pilote systemd, NVIDIA Container Toolkit 1.20.3, mode auto) : la correction n’y casse rien, mais son effet reste à voir là où le
+  défaut a été constaté ; la création d’images elle-même (#86) n’est pas essayée ici.
+
+### N740 — Manuel PDF pixelisé au zoom
+
+- Constat : textes et schémas du PDF étaient déjà vectoriels. Les captures de l’administration, du poste Windows et du terminal n’avaient que 163 à 378
+  points par pouce une fois imprimées (prises en densité 1, ou trop petites), contre 420 et plus pour les autres.
+- Autre cause : une police variable devient dans le PDF une suite de dessins (« Type 3 »), aux lettres mal espacées à l’écran ; les flèches
+  tombaient sur une police de secours à empattements.
+- Diff (`docs/manuel/construire-pdf.py`) : polices fixes tirées des variables, numéros de page au sommaire, bas d’écran vide coupé (72 pages au lieu de
+  75), liste des captures sous 400 points par pouce en fin de fabrication. `docs/manuel/captures-admin.py` refait les captures de
+  l’administration en densité 4 sans serveur (vraie page, données d’exemple). La réinstallation sous Windows est un bloc de texte.
+- Test : plus aucune police « Type 3 » (`pdffonts`) ; administration à 820 points par pouce et plus (`pdfimages -list`) ; pages relues à l’image ; PDF
+  de 10,3 Mo (8,9 avant). Restent sous 400 : les deux captures de VSCodium, le terminal et le rapport du matin, à refaire au banc.
+
+### N760 — Site : cadres blancs autour du logo, du badge des contrôles et du schéma
+
+- Symptôme : en thème Nuit, la page Présentation du site public montre un cadre clair autour du logo, du badge « passing » et du schéma d’architecture ; le manuel aussi.
+- Cause : `hibou-mkdocs.css`, partagé avec la documentation interne, met un fond clair derrière chaque image `.svg`, pour les schémas exportés dessinés en foncé.
+  Sur le site, ces images ont déjà leur fond ou leur variante Nuit. De plus, `<picture>` suit le thème de l’appareil, pas le bouton du site.
+- Diff (`site/hibou.css`) : pas de cadre sur le site public ; logo et schéma choisis selon le thème de la page. La documentation interne ne change pas.
+- Test : site construit, 14 pages à la taille d’un téléphone, appareil en sombre puis en clair, avec et sans le bouton de thème : aucun cadre, bonne variante à chaque fois.
 
 ## Sauvegardes et dépannage
 

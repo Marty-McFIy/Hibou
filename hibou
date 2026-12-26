@@ -5,7 +5,7 @@
 # Tes données restent chez toi. Tes IA aussi.
 set -euo pipefail
 
-VERSION_HIBOU="0.25.0"
+VERSION_HIBOU="0.26.0"
 
 ICI_HIBOU="$(dirname "$(readlink -f "$0")")"
 # 0.16.0 (#43) : bundle de référence partagé, son chemin écrit dans /etc/pve (vu par tous les nœuds du cluster) par
@@ -1366,8 +1366,10 @@ veut() { [[ ",${HIBOU_PARTIES:-apt,extra,images,modeles,miroir,securite}," == *"
 enregistrer() {  # nom référence identifiant
   local f="$SORTIE/images/$1.tar.zst" avant=""
   # Premier passage : pas de digests.precedent. awk échouerait et set -e arrêterait le script sans message.
-  [[ -f "$SORTIE/images/digests.precedent" ]] && avant=$(awk -v n="$1" '$1==n {print $3}' "$SORTIE/images/digests.precedent")
-  if [[ -f "$f" && "$avant" == "$3" ]]; then note "$1 inchangée"
+  # N569 : même empreinte mais autre étiquette (caddy:2 devenue caddy:2.11.9) : le fichier porte l’ancienne étiquette et
+  # compose ne trouve plus l’image hors ligne ; l’étiquette compte donc aussi.
+  [[ -f "$SORTIE/images/digests.precedent" ]] && avant=$(awk -v n="$1" '$1==n {print $2 " " $3}' "$SORTIE/images/digests.precedent")
+  if [[ -f "$f" && "$avant" == "$2 $3" ]]; then note "$1 inchangée"
   else docker save "$2" | zstd -q -f -T0 -10 -o "$f"; fi
   echo "$1 $2 $3" >> "$SORTIE/images/digests.txt"
 }
@@ -4785,6 +4787,9 @@ sur_proxmox() {  # rôle bundle
   reprendre_candidats "$b"
   if [[ -n "${HIBOU_MAJ:-}" ]]; then
     qm status "$(v=HIBOU_VMID_${role^^}; echo "${!v}")" >/dev/null 2>&1 || erreur "La VM $role n’existe pas." "Lance d’abord « hibou installer $role »."
+    # N185 : place contrôlée avant l’instantané : un refus ne laisse rien à défaire.
+    controle_place_maj "$role" "$b" "$ip" "$(v=HIBOU_VMID_${role^^}; echo "${!v}")"
+    controle_double_auth
     instantane_avant_maj "$role" "$(v=HIBOU_VMID_${role^^}; echo "${!v}")"
     # Pris en compte au prochain démarrage. N675 : forge démarre avant doc et dev sur un même hôte ; périphérique de mémoire
     # laissé (conseil de Proxmox) : l’hôte voit la mémoire vraiment utilisée, la quantité donnée à la VM ne change pas.
@@ -4800,7 +4805,6 @@ sur_proxmox() {  # rôle bundle
     [[ "$role" != forge ]] || disque_donnees_vm
   fi
   etape "Attente de la VM ($ip)"; attendre_ssh "$ip"; fait "La VM répond."
-  [[ -z "${HIBOU_MAJ:-}" ]] || controle_place_maj "$role" "$b" "$ip"
   saute copie || copier_vers_vm "$role" "$b" "$ip"
   # Connexion Proxmox par Forgejo rejouée aussi en mise à jour (idempotente) : une correction doit atteindre les hôtes existants.
   if [[ "$role" == forge ]]; then dans_la_vm "$ip" forge ""; sauvegarde_forge; ha_forge; realm_proxmox; controle_apres_maj forge "$ip"; return; fi
@@ -4929,6 +4933,22 @@ for _ in range(90):
 raise SystemExit(1)
 PY
 }
+# N437 (corrigé ensuite) : la mise à jour se sert du mot de passe de l’administrateur de la forge, que Forgejo refuse (401) quand
+# sa double authentification est activée ; elle s’arrêtait au milieu. Contrôlé avant l’instantané : un refus ne laisse rien à défaire.
+controle_double_auth() {
+  local r
+  r=$(ssh_vm "$HIBOU_IP_FORGE" "sudo timeout 60 python3 -c 'import sqlite3, sys
+c = sqlite3.connect(\"file:/srv/forgejo/data/gitea/gitea.db?mode=ro\", uri=True, timeout=30)
+t = {r[0] for r in c.execute(\"SELECT name FROM sqlite_master WHERE type = \x27table\x27\")}
+n = sum(c.execute(\"SELECT count(*) FROM \" + x + \" WHERE \" + k + \" IN (SELECT id FROM user WHERE lower_name = lower(?))\", (sys.argv[1],)).fetchone()[0]
+        for x, k in ((\"two_factor\", \"uid\"), (\"webauthn_credential\", \"user_id\")) if x in t)
+print(n)' $(printf %q "$HIBOU_ADMIN_NOM")" 2>/dev/null) || return 0   # forge injoignable ou pas encore installée : rien à contrôler
+  [[ "$r" == 0 || -z "$r" ]] && return 0
+  # Annonce de maintenance posée juste avant : retirée, la mise à jour n’a pas commencé.
+  if [[ "${HIBOU_MAINT_AUTO:-}" == poser ]]; then ( source "$BUNDLE/config.env"; maintenance_forge retirer ) >/dev/null 2>&1; HIBOU_MAINT_AUTO=""; fi
+  erreur "La double authentification de $HIBOU_ADMIN_NOM est activée dans la forge : la mise à jour ne peut pas se servir de son mot de passe. Rien n’a été changé." \
+    "Désactive-la le temps de la mise à jour (forge → Configuration → Sécurité), relance « hibou mettre-a-jour », puis remets-la."
+}
 
 # N185 : place libre dans la VM avant une mise à jour. Les images chargées décompressées pèsent environ trois fois
 # leur archive ; on demande ce total plus 2 Go de marge, et on refuse clairement avant de rien toucher s’il manque.
@@ -4951,21 +4971,36 @@ controle_place_maj() {  # rôle bundle adresse
   (( libre >= besoin )) || erreur "La VM $role a $libre Go libres ; la mise à jour en demande environ $besoin. Rien n’a été changé." \
     "Agrandis son disque : qm resize <numéro de la VM> scsi0 +$((besoin - libre + 5))G sur l’hôte, puis dans la VM agrandis la partition et le système de fichiers (sudo growpart /dev/sda 1 && sudo resize2fs /dev/sda1), et relance."
   fait "Place libre dans la VM $role : $libre Go (il en faut environ $besoin)."
+  [[ -z "${4:-}" ]] || controle_place_hote "$role" "$4" "$besoin"
+}
+
+# N568 : le disque d’une VM en qcow2 ou en volume fin grossit sur le stockage de l’hôte pendant la copie du bundle ;
+# si ce stockage est presque plein, la VM se fige en pleine copie (vu au banc : copie coupée, retour arrière).
+# On refuse avant l’instantané si le stockage du disque système n’a pas la place de ce qui sera écrit, plus 5 Go.
+controle_place_hote() {  # rôle vmid besoin_Go
+  local role="$1" id="$2" besoin="$3" sto libre
+  sto=$(qm config "$id" 2>/dev/null | sed -n 's/^scsi0: *\([^:,]*\):.*/\1/p' | head -1)
+  [[ -n "$sto" ]] || { note "Stockage du disque de la VM $role illisible : contrôle de l’hôte sauté."; return 0; }
+  libre=$(pvesm status --storage "$sto" 2>/dev/null | awk 'NR > 1 {print int($6 / 1048576)}')
+  [[ -n "$libre" ]] || { note "Place libre du stockage $sto illisible : contrôle de l’hôte sauté."; return 0; }
+  (( libre >= besoin + 5 )) || erreur "Le stockage $sto de l’hôte, où grossit le disque de la VM $role, a $libre Go libres ; la mise à jour peut y écrire environ $besoin Go (et il faut garder 5 Go de marge). Rien n’a été changé." \
+    "Libère de la place sur ce stockage (anciens bundles, anciens instantanés : qm listsnapshot $id, fstrim -av dans les VM), puis relance."
+  fait "Place libre sur le stockage $sto de l’hôte : $libre Go (il en faut environ $((besoin + 5)))."
 }
 
 # Contrôle rapide après mise à jour : conteneurs en marche et service principal joignable ; sinon, rappel du retour.
 controle_apres_maj() {  # rôle adresse
   local role="$1" ip="$2" arretes test dossier=/srv/hibou
   [[ -n "${HIBOU_MAJ:-}" ]] || return 0
-  test='curl -fsS -o /dev/null localhost:8080/health'
-  [[ "$role" == forge ]] && test="curl -fsS -o /dev/null http://localhost:3000/api/healthz" && dossier=/srv/forgejo
+  test='curl -fsS -m 10 -o /dev/null localhost:8080/health'
+  [[ "$role" == forge ]] && test="curl -fsS -m 10 -o /dev/null http://localhost:3000/api/healthz" && dossier=/srv/forgejo
   arretes=$(ssh_vm "$ip" "cd $dossier && sudo docker compose ps -a --format '{{.Service}} {{.State}}' | awk '\$2 != \"running\" {print \$1}' | tr '\n' ' '" 2>/dev/null) || arretes="(VM injoignable)"
   [[ "${HIBOU_ESSAI_RETOUR:-}" != 1 ]] || arretes="(essai du retour automatique)"   # essai du filet, sans rien casser
   # Cartes : nvidia-smi dans la VM, et la génération d’images (ComfyUI) doit voir une carte CUDA.
   if [[ "$role" != forge && -z "$arretes" ]]; then
     ssh_vm "$ip" 'nvidia-smi -L >/dev/null 2>&1' || arretes="(cartes NVIDIA invisibles : nvidia-smi en échec)"
     if [[ -z "$arretes" ]] && ssh_vm "$ip" "cd $dossier && sudo docker compose ps --services 2>/dev/null | grep -qx comfyui"; then
-      ssh_vm "$ip" 'for i in $(seq 1 36); do curl -fsS localhost:8188/system_stats 2>/dev/null | grep -q "\"type\": *\"cuda\"" && exit 0; sleep 5; done; exit 1' 2>/dev/null \
+      ssh_vm "$ip" 'for i in $(seq 1 36); do curl -fsS -m 10 localhost:8188/system_stats 2>/dev/null | grep -q "\"type\": *\"cuda\"" && exit 0; sleep 5; done; exit 1' 2>/dev/null \
         || arretes="(génération d’images sans carte CUDA)"
       # #86 : CUDA visible ne suffit pas (création d’images en panne après une mise à jour, alors que la carte répondait) :
       # on crée une vraie petite image (64 × 64, une étape) et on attend le fichier.
@@ -5764,6 +5799,14 @@ groups:
         expr: max by (type, paquet) (hibou_miroir_manquant) > 0
         for: 0m
         annotations: { resume: "{{ $labels.type }} : {{ $labels.paquet }} demandé au miroir de forge et absent ({{ $value }} fois en 7 jours). Ajoute-le à miroir.d sur la machine de préparation, puis apporte un bundle neuf." }
+      - alert: RetraitsEnMasse   # N193 : départs en masse retenus, confirmés au passage suivant de la synchronisation
+        expr: max(hibou_retraits_en_masse) > 0
+        for: 0m
+        annotations: { resume: "{{ $value }} personnes sorties des équipes d’un coup : aucune coupure faite. Si c’est voulu, elles le seront au passage suivant (5 min) ; sinon vérifie l’annuaire et les équipes de la forge (sur forge : journalctl -u hibou-comptes-forgejo)." }
+      - alert: ChatSansReponse   # chat relancé (retrait) qui ne répond pas 5 minutes après : relancé de nouveau par hibou-acces
+        expr: max(hibou_chat_sans_reponse) > 0
+        for: 0m
+        annotations: { resume: "Le chat ne répondait plus 5 minutes après sa relance : relancé de nouveau ({{ $value }} fois). S’il ne revient pas, sur forge : docker logs hibou-forge-open-webui-1, puis docker restart hibou-forge-open-webui-1." }
       - alert: PagesARevoir   # 0.19.0 (#59) : source trop ancienne, ticket « Pages à revoir » ouvert dans hibou-docs
         expr: max(hibou_pages_a_revoir) > 0
         for: 1h
@@ -6172,6 +6215,68 @@ EOF
   fait "Sauvegarde de Forgejo chaque nuit à 2 h dans /srv/forgejo/data/sauvegardes (14 jours)."
 }
 
+# N195 : dans une conversation partagée (lecture ou copie), une autre personne ne voit que la conversation : éléments internes de la
+# réponse et réflexion du modèle retirés ; une conversation partagée ne reçoit plus d’éléments personnels de son auteur.
+# Copies retouchées de routers/chats.py et utils/middleware.py montées à la place des originales ; texte attendu introuvable :
+# arrêt, rien n’est démarré.
+retouche_partage_owui() {
+  local d=/srv/hibou/owui-retouches f; install -d "$d"
+  for f in routers/chats.py utils/middleware.py; do
+    docker run --rm --entrypoint cat "${IMAGES[open-webui]}" "/app/backend/open_webui/$f" > "$d/$(basename "$f" .py).origine.py" \
+      || erreur "Open WebUI : $f illisible dans l’image." "Vérifie l’image ${IMAGES[open-webui]} (docker image ls)."
+  done
+  python3 - "$d" <<'PY' || erreur "Open WebUI : retouche du partage impossible, texte attendu introuvable. Rien n’est démarré." "Version d’Open WebUI différente de celle prévue : adapte retouche_partage_owui avant de mettre à jour."
+import sys
+d = sys.argv[1]
+s = open(f"{d}/chats.origine.py").read()
+imp = "from sqlalchemy.ext.asyncio import AsyncSession\n"
+lit = "        if user is None or (message.get('user_id') or chat.user_id) != user.id:\n"
+assert s.count(imp) == 1 and s.count(lit) == 1 and "def sans_prive(" not in s
+s = s.replace(imp, imp + """import re as _re_hibou
+
+# Hibou (N195) : ce qu’une autre personne lit d’une conversation partagée.
+OUTILS_PRIVES = {'recall_memories', 'search_memories', 'list_memories', 'list_memory_paths', 'read_memory_path',
+                 'update_memory', 'search_chats', 'view_chat'}
+_REFLEXION = _re_hibou.compile(r'<details\\s+type="reasoning"[^>]*>.*?</details>\\s*', _re_hibou.S)
+
+
+def sans_prive(output):
+    if not isinstance(output, list):
+        return output
+    prives = {o.get('call_id') for o in output if isinstance(o, dict) and o.get('type') == 'function_call'
+              and (o.get('name') in OUTILS_PRIVES or o.get('hidden')) and o.get('call_id')}
+    return [o for o in output if not (isinstance(o, dict) and (o.get('call_id') in prives or o.get('type') == 'reasoning'))]
+
+
+def sans_reflexion(content):
+    return _REFLEXION.sub('', content) if isinstance(content, str) else content
+""", 1)
+s = s.replace(lit, lit + "            message['output'] = sans_prive(message.get('output'))\n"
+                         "            message['content'] = sans_reflexion(message.get('content'))\n", 1)
+open(f"{d}/chats.py.tmp", "w").write(s)
+m = open(f"{d}/middleware.origine.py").read()
+imp = "from open_webui.models.access_grants import AccessGrants\n"
+appel = "await memory_context_enabled(user, features)"
+assert m.count(imp) == 1 and m.count(appel) == 2 and "conversation_partagee" not in m
+m = m.replace(imp, imp + """
+
+async def conversation_partagee(chat_id):
+    # Hibou (N195) : conversation partagée (lien de partage ou accès accordés) ; dans le doute, partagée.
+    if not chat_id:
+        return False
+    try:
+        from open_webui.models.chats import Chats as _Chats
+        chat = await _Chats.get_chat_by_id(chat_id)
+        return bool(getattr(chat, 'share_id', None)) or bool(await AccessGrants.get_grants_by_resource('shared_chat', chat_id))
+    except Exception:
+        return True
+""", 1)
+m = m.replace(appel, appel + " and not await conversation_partagee(metadata.get('chat_id'))")
+open(f"{d}/middleware.py.tmp", "w").write(m)
+PY
+  for f in chats middleware; do chmod 644 "$d/$f.py.tmp" && mv "$d/$f.py.tmp" "$d/$f.py"; done
+}
+
 # 0.16.0 : dans forge, le second disque (étiquette hibou-donnees) porte les paquets et les copies de Forgejo, montés à leur place.
 # Données déjà là : recopiées puis effacées seulement si la copie a réussi.
 donnees_forge() {
@@ -6280,6 +6385,7 @@ installer_forge() {
   tutoiement_owui "$b"
   installer_modeles "$b"
   saisie_brute_owui
+  ! composant chat || retouche_partage_owui
   dossiers_owui "$b"
   if deploie dev; then config_opencode; else rm -f /srv/hibou/opencode.json; fi   # sans serveur dev : pas d’OpenCode
   config_open_webui_env
@@ -6724,6 +6830,8 @@ $(hote_annuaire)
       - /srv/hibou/modeles:/app/hibou-modeles:ro   # modèles Word et PowerPoint des exports (0.11.0)
       # shortcut: site-packages de l’image Open WebUI 0.14 (Python 3.12). À revérifier à chaque version d’Open WebUI.
       - /srv/hibou/hibou-py.pth:/usr/local/lib/python3.12/site-packages/hibou-py.pth:ro
+      - /srv/hibou/owui-retouches/chats.py:/app/backend/open_webui/routers/chats.py:ro   # N195 : partage d’une conversation
+      - /srv/hibou/owui-retouches/middleware.py:/app/backend/open_webui/utils/middleware.py:ro   # N195
       - /srv/hibou/ca-bundle.crt:/etc/hibou/ca-bundle.crt:ro
       - /srv/hibou/charte/open-webui/custom.css:/app/build/static/custom.css:ro   # Open WebUI sert /static/custom.css depuis build/static
       - /srv/hibou/charte/open-webui/hibou:/app/backend/open_webui/static/hibou:ro
@@ -6869,6 +6977,7 @@ EOF
   paquets_places
   demarrer /srv/forgejo
   uptime_kuma_retire
+  amont_bascule   # reste d’un renouvellement interrompu : Caddy vient d’être recréé avec la première ligne
   chown -R 1000:1000 /srv/forgejo/data/gitea/public
   service_certificats
   fait "Forgejo démarré : https://forge.$DOMAINE"
@@ -6964,6 +7073,7 @@ PYA
   ! composant ci || dependances_installer
   ! composant ci || dev_installer
   ! composant ci || manquants_installer
+  amont_renouveler   # après les trois services de l’hôte (docs-acces, remote, page d’administration)
   composants_actifs > /srv/hibou/composants   # référence de la prochaine mise à jour (composants ajoutés)
   saute miroir || importer_miroir "$b"
 }
@@ -7128,8 +7238,10 @@ montage_tutoiement() {  # ligne de montage du morceau fr-FR tutoyé, si tutoieme
 dossiers_owui() {  # $1 bundle. N536 : partage des dossiers du chat limité aux équipes (fichiers d’Open WebUI retouchés, montés à leur place ; N752 : souvenirs gardés pour soi)
   local d=/srv/hibou/owui-dossiers r=1
   install -d "$d"; rm -f "$d/montages"
+  composant chat || return 0
   # shortcut: dépend du code d’Open WebUI 0.14. Texte attendu introuvable : aucun montage, et le partage des dossiers reste fermé.
-  docker run --rm -i --network none --entrypoint python3 -v "$d:/o" "${IMAGES[open-webui]}" - < "$1/amorces/open-webui/dossiers_partage.py" >/dev/null 2>&1 && r=0
+  docker run --rm -i --network none --entrypoint python3 -v "$d:/o" -v /srv/hibou/owui-retouches:/r:ro "${IMAGES[open-webui]}" - < "$1/amorces/open-webui/dossiers_partage.py" >/dev/null 2>&1 \
+    && install -m 644 "$d/utils-middleware.py" /srv/hibou/owui-retouches/middleware.py.tmp && mv /srv/hibou/owui-retouches/middleware.py{.tmp,} && r=0   # déjà monté par N195
   ((r == 0)) || { rm -f "$d/montages"; note "Partage des dossiers du chat laissé fermé : cette version d’Open WebUI n’est pas reconnue."; }
 }
 montage_dossiers() {  # lignes de montage des fichiers retouchés par dossiers_owui
@@ -7352,7 +7464,9 @@ page_moi() {  # « Pour toi » sur la page d’accueil (0.15.0) : tes tickets, t
     grille.append(
       bloc("Tes tickets", [...assignes, ...crees].filter(t => !vus.has(t.id) && vus.add(t.id)).slice(0, 8).map(ligne), "Aucun ticket ouvert pour toi."),
       bloc("Tes PR à relire", relire.map(ligne), "Aucune PR n’attend ta relecture."),
-      bloc("Tes derniers documents", prs.filter(p => p.head && p.head.ref.startsWith("redaction/" + personne + "/")).slice(0, 6)
+      // L’adresse exacte, inscrite dans la PR (« Demandé par … (adresse) »), départage deux personnes au même début d’adresse.
+      bloc("Tes derniers documents", prs.filter(p => p.head && p.head.ref.startsWith("redaction/" + personne + "/")
+                                                && (!moi.email || (p.body || "").toLowerCase().includes("(" + moi.email.toLowerCase() + ")"))).slice(0, 6)
         .map(p => ({titre: p.title, lien: p.html_url, detail: (p.merged ? "publié" : p.state === "open" ? "en relecture" : "refermé") + " · " + date(p.updated_at)})),
         "Aucun document publié depuis le chat."));
     zone.removeAttribute("aria-busy"); zone.replaceChildren(grille);
@@ -7955,6 +8069,7 @@ def equipes_de(uid):
 par_nom, par_courriel, par_local = {}, {}, {}
 for uid, (nom, courriel, local) in comptes.items():
     par_nom[nom], par_courriel[courriel], par_local[local] = uid, uid, uid
+locaux_doubles = {l for l in par_local if sum(1 for c in comptes.values() if c[2] == l) > 1}
 publiables = dict(groupes)
 if len(autres) >= SEUIL:
     publiables[AUTRES] = autres
@@ -7984,11 +8099,15 @@ for periode, jours in (("7j", 7), ("30j", 30)):
         for poster, in f.execute("SELECT i.poster_id FROM issue i JOIN repository r ON r.id = i.repo_id "
                                  "WHERE i.is_pull = 1 AND i.created_unix >= ? AND r.lower_name != ?", (debut, DOCS)):
             ajoute("pull_requests", poster)
-        for branche, in f.execute("SELECT p.head_branch FROM pull_request p JOIN repository r ON r.id = p.base_repo_id "
-                                  "WHERE r.lower_name = ? AND p.has_merged = 1 AND p.merged_unix >= ?", (DOCS, debut)):
+        for branche, corps in f.execute("SELECT p.head_branch, i.content FROM pull_request p JOIN repository r ON r.id = p.base_repo_id "
+                                        "JOIN issue i ON i.id = p.issue_id WHERE r.lower_name = ? AND p.has_merged = 1 AND p.merged_unix >= ?",
+                                        (DOCS, debut)):
             m = re.match(r"redaction/([a-z0-9-]+)/", branche or "")   # branche du bouton « Publier » : redaction/<personne>/…
             if m:
-                ajoute("documents_publies", par_local.get(m.group(1)) or par_nom.get(m.group(1)))
+                # Adresse exacte d’abord (« Demandé par … (adresse) ») ; le début d’adresse seulement s’il n’est à personne d’autre.
+                a = re.search(r"^Demandé par .*? \(([^()\s]+@[^()\s]+)\)", corps or "")
+                ajoute("documents_publies", (par_courriel.get(cle(a.group(1))) if a else None)
+                       or (par_local.get(m.group(1)) if m.group(1) not in locaux_doubles else None) or par_nom.get(m.group(1)))
     for e in sorted(publiables):
         for mesure in ("questions", "documents_publies", "pull_requests", "cartes_secondes"):
             v = mesures.get((mesure, e), 0)
@@ -8203,7 +8322,7 @@ def collecter():
         etat["echecs"] = sum(echecs.values())
     w = ouvrir(WEBUI)
     if w:
-        noms_chat = {i: (n or (e or "").split("@")[0]) for i, n, e in w.execute("SELECT id, name, email FROM user")}
+        noms_chat = {i: (n or e or "?") for i, n, e in w.execute("SELECT id, name, email FROM user")}   # adresse entière : son début peut être l’identifiant d’un autre
         debut = etat.get("chat", maintenant)
         usage = {}
         fin = debut
@@ -8685,42 +8804,69 @@ action=${1:-}; u=$(tr '[:upper:]' '[:lower:]' <<< "${2:-}")
 e=/srv/hibou/etat; install -d -m 700 "$e"
 [[ "$action" == relancer-chat || "$u" =~ ^[a-z0-9._-]+$ ]] || { echo "Usage : hibou-acces couper|rendre|deconnecter <identifiant> | relancer-chat" >&2; exit 2; }
 if [[ "$action" == relancer-chat ]]; then
+  # Chat relancé qui ne répond toujours pas 5 minutes après (gel au démarrage) : relancé de nouveau, alerte ChatSansReponse.
+  if [[ -f "$e/chat-relance-a-verifier" ]]; then
+    install -d /srv/hibou/metriques; m=/srv/hibou/metriques/chat-relance.prom
+    if curl -fsS -m 10 -o /dev/null http://127.0.0.1:8081/health; then
+      rm -f "$e/chat-relance-a-verifier" "$e/chat-relance-essais"; echo 'hibou_chat_sans_reponse 0' > "$m.tmp" && mv "$m.tmp" "$m"
+    elif (( $(date +%s) - $(cat "$e/chat-relance-a-verifier") >= 300 )); then
+      k=$(( $(cat "$e/chat-relance-essais" 2>/dev/null || echo 0) + 1 )); echo "$k" > "$e/chat-relance-essais"
+      echo "hibou_chat_sans_reponse $k" > "$m.tmp" && mv "$m.tmp" "$m"
+      docker restart hibou-forge-open-webui-1 >/dev/null && date +%s > "$e/chat-relance-a-verifier"
+      echo "Chat sans réponse 5 minutes après sa relance : relancé de nouveau ($k) ; alerte ChatSansReponse." >&2
+    fi
+  fi
   [[ -f "$e/chat-a-relancer" ]] || exit 0
   n=$(docker exec hibou-forge-prometheus-1 wget -qO- 'http://localhost:9090/api/v1/query?query=sum(hibou_llm_en_cours)' 2>/dev/null | jq -r '.data.result[0].value[1] // "0"')
   if [[ "${n:-1}" == 0 ]] || (( $(date +%s) - $(cat "$e/chat-a-relancer") >= 600 )); then
-    docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer" && echo "Chat relancé : connexions temps réel des personnes sorties coupées."
+    docker restart hibou-forge-open-webui-1 >/dev/null && rm -f "$e/chat-a-relancer" && date +%s > "$e/chat-relance-a-verifier" && echo "Chat relancé : connexions temps réel des personnes sorties coupées."
   fi
   exit 0
 fi
 [[ -f /srv/hibou/comptes.env ]] && . /srv/hibou/comptes.env
-# Jetons de la personne (Sudo, réservé à l’administrateur) : un jeton ne passe pas par la connexion unique.
-if [[ "$action" == couper && -n "${JETON:-}" ]]; then
-  for t in $(curl -fsS -m 20 -H "Authorization: token $JETON" -H "Sudo: $u" "http://127.0.0.1:3000/api/v1/users/$u/tokens" 2>/dev/null | jq -r '.[].id' 2>/dev/null); do
-    curl -fsS -m 20 -o /dev/null -X DELETE -H "Authorization: token $JETON" -H "Sudo: $u" "http://127.0.0.1:3000/api/v1/users/$u/tokens/$t" || true
-  done
-fi
-# Autorisations OAuth données par la personne (connexion unique, chat, supervision) : sans elles, plus de renouvellement.
+# Jetons d’accès (et leurs dépôts), autorisations OAuth, cookies « rester connecté » et intégrations de la personne, retirés dans la base de Forgejo.
+# N192 : l’API ne supprime un jeton qu’avec un mot de passe (jamais avec un jeton) : retrait en base.
+# Un jeton supprimé en base est refusé aussitôt (401).
+jetons_rate=0
 if [[ "$action" == couper && -f /srv/forgejo/data/gitea/gitea.db ]]; then
-  python3 - "$u" <<'PY' || true
+  python3 - "$u" <<'PY' || jetons_rate=1
 import sqlite3, sys
 c = sqlite3.connect("/srv/forgejo/data/gitea/gitea.db", timeout=30)
 with c:
-    c.execute("DELETE FROM oauth2_grant WHERE user_id IN (SELECT id FROM user WHERE lower_name = ?)", (sys.argv[1],))
+    q = "(SELECT id FROM user WHERE lower_name = ?)"
+    # Tables et colonnes vérifiées avant : certaines n’existent qu’à partir d’une version de Forgejo.
+    t = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    col = lambda n: {r[1] for r in c.execute("PRAGMA table_info(" + n + ")")}
+    if "access_token_resource_repo" in t:
+        c.execute("DELETE FROM access_token_resource_repo WHERE token_id IN (SELECT id FROM access_token WHERE uid IN " + q + ")", (sys.argv[1],))
+    c.execute("DELETE FROM access_token WHERE uid IN " + q, (sys.argv[1],))
+    c.execute("DELETE FROM oauth2_grant WHERE user_id IN " + q, (sys.argv[1],))
+    # Cookies « rester connecté » et accès à l’API au nom de la personne sans jeton.
+    for n, k in (("forgejo_auth_token", "uid"), ("authorized_integration", "user_id")):
+        if n in t and k in col(n):
+            c.execute("DELETE FROM " + n + " WHERE " + k + " IN " + q, (sys.argv[1],))
 PY
 fi
-# Le chat et Grafana connaissent la personne par l’adresse de son compte Forgejo, qui peut différer de son identifiant (N651).
+# Le chat et Grafana connaissent la personne par l’adresse de son compte Forgejo, exactement : elle peut différer de son
+# identifiant, et le début d’adresse d’un autre peut être cet identifiant. Sans adresse : aucun compte à chercher.
+rate=0 chat_rate=0
 m=$(python3 -c 'import sqlite3, sys
 r = sqlite3.connect("file:/srv/forgejo/data/gitea/gitea.db?mode=ro", uri=True, timeout=30).execute("SELECT lower(email) FROM user WHERE lower_name = ?", (sys.argv[1],)).fetchone()
-print(r[0] if r else "")' "$u" 2>/dev/null); m=${m:-$u}; q=$(jq -rn --arg m "$m" '$m | @uri')
+print(r[0] if r and r[0] else "")' "$u" 2>/dev/null) || rate=1
+q=$(jq -rn --arg m "$m" '$m | @uri')
 k=""; [[ "$action" != deconnecter && -f /srv/hibou/owui-cle.env ]] && k=$(sed -n 's/^OWUI_CLE=//p' /srv/hibou/owui-cle.env)
-if [[ -n "$k" ]]; then
+if [[ -n "$k" && -n "$m" ]]; then
   owui=http://127.0.0.1:8081/api/v1
-  j=$(curl -fsS -m 20 -H "Authorization: Bearer $k" "$owui/users/search?query=$q" | jq -c --arg m "$m" '[.users[]? | select((.email | ascii_downcase) == $m)][0] // empty' 2>/dev/null)
-  if [[ -n "$j" && "$(jq -r .role <<< "$j")" != admin ]]; then
-    curl -fsS -m 20 -o /dev/null -H "Authorization: Bearer $k" -H 'Content-Type: application/json' -X POST "$owui/users/$(jq -r .id <<< "$j")/update" \
-      -d "$(jq -c --arg r "$([[ "$action" == couper ]] && echo pending || echo user)" '{role:$r,name:.name,email:.email,profile_image_url:(.profile_image_url // "/user.png")}' <<< "$j")" || true
-  fi
+  if r=$(curl -fsS -m 20 -H "Authorization: Bearer $k" "$owui/users/search?query=$q"); then
+    j=$(jq -c --arg m "$m" '[.users[]? | select((.email | ascii_downcase) == $m)][0] // empty' <<< "$r" 2>/dev/null) || chat_rate=1
+    if [[ -n "$j" && "$(jq -r .role <<< "$j")" != admin ]]; then
+      curl -fsS -m 20 -o /dev/null -H "Authorization: Bearer $k" -H 'Content-Type: application/json' -X POST "$owui/users/$(jq -r .id <<< "$j")/update" \
+        -d "$(jq -c --arg r "$([[ "$action" == couper ]] && echo pending || echo user)" '{role:$r,name:.name,email:.email,profile_image_url:(.profile_image_url // "/user.png")}' <<< "$j")" || chat_rate=1
+    fi
+  else chat_rate=1; fi
 fi
+(( ! chat_rate )) || rate=1
+(( ! jetons_rate )) || rate=1
 if [[ -f /srv/supervision/grafana.env ]]; then
   dom=$(sed -n "s/^HIBOU_DOMAINE=['\"]\{0,1\}\([^'\"]*\).*/\1/p" /usr/local/lib/hibou/config.env)
   gc=$(mktemp); trap 'rm -f "$gc"' EXIT
@@ -8730,18 +8876,29 @@ if [[ -f /srv/supervision/grafana.env ]]; then
     printf 'user = "%s:%s"\n' "$qui" "$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' /srv/supervision/grafana.env)" > "$gc"
     curl "${g[@]}" -o /dev/null "$ga/admin/settings" 2>/dev/null && break
   done
-  # Compte créé par la connexion unique : identifiant ou adresse = courriel de la personne.
-  i=$(curl "${g[@]}" "$ga/users/search?perpage=1000&query=$q" 2>/dev/null \
-      | jq -r --arg m "$m" '[.users[]? | select(((.login | ascii_downcase) == $m) or ((.email | ascii_downcase) == $m))][0].id // empty') || rate=1
+  # Compte créé par la connexion unique : identifiant ou adresse = adresse de la personne, exactement.
+  i=""
+  if [[ -n "$m" ]]; then
+    if r=$(curl "${g[@]}" "$ga/users/search?perpage=1000&query=$q" 2>/dev/null); then
+      i=$(jq -r --arg m "$m" '[.users[]? | select(((.login | ascii_downcase) == $m) or ((.email | ascii_downcase) == $m))][0].id // empty' <<< "$r") || rate=1
+    else rate=1; fi
+  fi
   if [[ -n "$i" ]]; then
     # Compte venu de la connexion unique : Grafana refuse de le désactiver ; la déconnexion suffit, la reconnexion passe par
     # Forgejo, qui la refuse (hors équipes ou compte bloqué).
     [[ "$action" == rendre ]] || curl "${g[@]}" -o /dev/null -X POST "$ga/admin/users/$i/logout" 2>/dev/null || rate=1
   fi
 fi
-if [[ "$action" == couper ]]; then date +%s > "$e/chat-a-relancer"; echo "Accès de $u coupés (jetons, autorisations OAuth, chat, Grafana)."
-elif [[ "$action" == deconnecter ]]; then exit "${rate:-0}"
-else echo "Accès de $u rendus (chat ; Grafana à la prochaine connexion)."; fi
+if [[ "$action" == couper ]]; then
+  # Relance seulement si le chat a pris la coupure : injoignable ou surchargé, le relancer à chaque passage l’empêchait de repartir.
+  (( chat_rate )) || date +%s > "$e/chat-a-relancer"
+  if (( rate )); then echo "Accès de $u coupés sur la forge, mais pas confirmés dans le chat ou Grafana : nouvel essai au passage suivant." >&2; exit 3; fi
+  echo "Accès de $u coupés (jetons, autorisations OAuth, chat, Grafana)."
+elif [[ "$action" == deconnecter ]]; then exit "$rate"
+else
+  if (( rate )); then echo "Accès de $u rendus sur la forge, pas confirmés dans le chat : nouvel essai au passage suivant." >&2; exit 3; fi
+  echo "Accès de $u rendus (chat ; Grafana à la prochaine connexion)."
+fi
 SH
   ecrire_script /usr/local/bin/hibou-comptes-forgejo <<'SH'
 #!/bin/bash
@@ -8753,6 +8910,10 @@ api() { curl -fsS -m 20 -H "Authorization: token $JETON" "http://127.0.0.1:3000/
 connus=$(cat /srv/hibou/utilisateurs-bundle.txt 2>/dev/null || true)
 # Annuaire : équipes doc et dev alignées sur les groupes de l’Active Directory. Comptes du bundle, administrateur et comptes
 # de service jamais retirés ; annuaire injoignable ou groupe vide : aucun retrait.
+masse_metrique() {  # N193 : départs retenus en attente de confirmation (source : equipes, annuaire-doc, annuaire-dev), alerte RetraitsEnMasse
+  install -d /srv/hibou/metriques
+  printf 'hibou_retraits_en_masse{source="%s"} %s\n' "$1" "$2" > "/srv/hibou/metriques/retraits-$1.prom.tmp" && mv "/srv/hibou/metriques/retraits-$1.prom.tmp" "/srv/hibou/metriques/retraits-$1.prom"
+}
 if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
   . /srv/hibou/annuaire.env
   modifier() { curl -fsS -m 20 -o /dev/null -X "$1" -H "Authorization: token $JETON" "http://127.0.0.1:3000/api/v1$2" 2>/dev/null; }
@@ -8771,6 +8932,16 @@ if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
     done
     # Groupe des administrateurs vide : le rôle est retiré à tous (le compte administrateur de Hibou garde ses droits, il n’est pas dans cette équipe).
     [[ -n "$ad" || $eq == administration ]] || { echo "Annuaire : groupe de l’équipe $eq vide, aucun retrait par sécurité."; continue; }
+    # N193 : annuaire tronqué ou groupe vidé par erreur : au moins 3 retraits et plus de la moitié de l’équipe au même passage,
+    # faits seulement si le passage suivant les confirme.
+    ret=$(comm -13 <(printf '%s\n' "$ad") <(printf '%s\n' "$dans" | sed '/^$/d') | grep -Ev '^(essai-|hibou-)' | grep -vixF -f <(printf '%s\n' "$garde" hibou-admin | sed '/^$/d') || true)
+    nr=$(grep -c . <<< "$ret" || true); nd=$(grep -Ev '^(essai-|hibou-)' <<< "$dans" | grep -c . || true)
+    if (( nr >= 3 && nr * 2 > nd )); then
+      f=/srv/hibou/etat/annuaire-masse-$eq.txt
+      if [[ -s "$f" ]] && [[ -z "$(comm -23 <(sort -u "$f") <(printf '%s\n' "$ret" | sort -u))" ]]; then rm -f "$f"; masse_metrique "annuaire-$eq" 0
+      else printf '%s\n' "$ret" > "$f"; masse_metrique "annuaire-$eq" "$nr"
+        echo "Annuaire : $nr retraits de l’équipe $eq d’un coup, aucun à ce passage ; confirmation attendue au suivant (alerte RetraitsEnMasse)."; continue; fi
+    else rm -f "/srv/hibou/etat/annuaire-masse-$eq.txt"; masse_metrique "annuaire-$eq" 0; fi
     for u in $(comm -13 <(printf '%s\n' "$ad") <(printf '%s\n' "$dans" | sed '/^$/d')); do
       [[ "$u" =~ ^(essai-|hibou-) ]] && continue; grep -qixF "$u" <<< "$garde" && continue
       modifier DELETE "/teams/$id/members/$u" && echo "Annuaire : $u retiré de l’équipe $eq." || continue
@@ -8783,14 +8954,58 @@ fi
 sortis() {
   local e=/srv/hibou/etat dans u id
   install -d -m 700 "$e"; touch "$e/membres.txt" "$e/sortis.txt"
-  dans=$(for t in doc dev Owners administration; do
-    id=$(api "/orgs/hibou/teams/search?q=$t" | jq -r --arg n "$t" '.data[] | select(.name == $n) | .id')
-    [[ -z "$id" ]] || api "/teams/$id/members?limit=500" | jq -r '.[] | select(.active != false and .prohibit_login != true) | .login | ascii_downcase'
-  done | sort -u) || return 0
+  # N191 : une seule équipe illisible (Forgejo lent ou figé) donnait une liste partielle sans erreur : tous ses membres passaient
+  # pour sortis et perdaient leurs accès. Chaque lecture doit réussir, sinon aucun retrait à ce passage.
+  dans=$(set -o pipefail; for t in doc dev Owners administration; do
+    id=$(api "/orgs/hibou/teams/search?q=$t" | jq -r --arg n "$t" '.data[] | select(.name == $n) | .id') || exit 1
+    [[ -z "$id" ]] || api "/teams/$id/members?limit=500" | jq -r '.[] | select(.active != false and .prohibit_login != true) | .login | ascii_downcase' || exit 1
+  done | sort -u) || { echo "Forgejo n’a pas répondu pour toutes les équipes : aucun retrait à ce passage." >&2; return 0; }
   [[ -n "$dans" ]] || return 0   # Forgejo injoignable ou réponse vide : rien
-  for u in $(comm -23 "$e/membres.txt" <(printf '%s\n' "$dans")); do
+  touch "$e/a-recouper.txt"
+  # Une fois (0.25.1) : reprise des comptes avec la recherche par adresse exacte.
+  # Les sorties sont recoupées avec la recherche par adresse exacte. Seules victimes possibles rendues au chat : comptes « en
+  # attente » dont le début d’adresse est l’identifiant d’une personne sortie, et dont le titulaire est membre d’une équipe.
+  # Une mise en attente décidée par un administrateur du chat, pour toute autre personne, reste telle quelle.
+  if [[ ! -f "$e/recherche-adresse-0.25.1" ]]; then
+    local k s m qui
+    k=$(sed -n 's/^OWUI_CLE=//p' /srv/hibou/owui-cle.env 2>/dev/null)
+    for s in $(sort -u "$e/sortis.txt"); do
+      [[ -n "$k" ]] || break
+      for m in $(curl -fsS -m 20 -H "Authorization: Bearer $k" "http://127.0.0.1:8081/api/v1/users/search?query=$s" 2>/dev/null \
+                 | jq -r --arg s "$s" '.users[]? | select(.role == "pending" and ((.email | split("@")[0] | ascii_downcase) == $s)) | .email | ascii_downcase'); do
+        qui=$(python3 -c 'import sqlite3, sys
+r = sqlite3.connect("file:/srv/forgejo/data/gitea/gitea.db?mode=ro", uri=True, timeout=30).execute("SELECT lower_name FROM user WHERE lower(email) = ?", (sys.argv[1],)).fetchone()
+print(r[0] if r else "")' "$m" 2>/dev/null)
+        [[ -n "$qui" ]] && grep -qxF "$qui" <<< "$dans" && /usr/local/lib/hibou/hibou-acces rendre "$qui" >/dev/null 2>&1 \
+          && echo "Retrait : $qui remis dans le chat (mis en attente à la place de $s)."
+      done
+    done
+    sort -u "$e/sortis.txt" "$e/a-recouper.txt" > "$e/a-recouper.tmp" && mv "$e/a-recouper.tmp" "$e/a-recouper.txt" && : > "$e/sortis.txt"
+    touch "$e/recherche-adresse-0.25.1"
+  fi
+  # N193 : départs en masse (au moins 3 personnes et plus de la moitié des membres au même passage) : aucune coupure, alerte
+  # RetraitsEnMasse ; coupés seulement si le passage suivant les voit encore partis (lecture fausse ou annuaire vidé par erreur
+  # sinon). Un départ isolé reste coupé tout de suite. Comptes de service (hibou-, essai-) jamais coupés ici.
+  local partants n_av n_p
+  partants=$(comm -23 <(grep -Ev '^(essai-|hibou-)' "$e/membres.txt" | sed '/^$/d' | sort -u) <(printf '%s\n' "$dans") | sed '/^$/d')
+  n_av=$(grep -Ev '^(essai-|hibou-)' "$e/membres.txt" | grep -c . || true); n_p=$(grep -c . <<< "$partants" || true)
+  if (( n_p >= 3 && n_p * 2 > n_av )); then
+    if [[ -s "$e/masse.txt" ]] && [[ -z "$(comm -23 <(sort -u "$e/masse.txt") <(printf '%s\n' "$partants" | sort -u))" ]]; then
+      echo "Retraits en masse confirmés au second passage : $n_p personne(s) coupée(s)." >&2; rm -f "$e/masse.txt"
+    else
+      printf '%s\n' "$partants" > "$e/masse.txt"; masse_metrique equipes "$n_p"
+      echo "Retraits en masse ($n_p sur $n_av) : aucune coupure à ce passage, confirmation attendue au suivant (alerte RetraitsEnMasse)." >&2
+      return 0
+    fi
+  else rm -f "$e/masse.txt"; fi
+  masse_metrique equipes 0
+  # Coupure pas confirmée au passage précédent (chat ou Grafana injoignable) : refaite à chaque passage jusqu’à réussite.
+  for u in $( { comm -23 "$e/membres.txt" <(printf '%s\n' "$dans"); cat "$e/a-recouper.txt"; } | sort -u); do
+    [[ "$u" =~ ^(essai-|hibou-) ]] && { sed -i "/^$u\$/d" "$e/a-recouper.txt"; continue; }
     grep -qxF "$u" "$e/sortis.txt" && continue
-    /usr/local/lib/hibou/hibou-acces couper "$u" && echo "$u" >> "$e/sortis.txt"
+    grep -qxF "$u" <<< "$dans" && { sed -i "/^$u\$/d" "$e/a-recouper.txt"; continue; }
+    if /usr/local/lib/hibou/hibou-acces couper "$u"; then echo "$u" >> "$e/sortis.txt"; sed -i "/^$u\$/d" "$e/a-recouper.txt"
+    else grep -qxF "$u" "$e/a-recouper.txt" || echo "$u" >> "$e/a-recouper.txt"; fi
   done
   for u in $(comm -12 <(sort -u "$e/sortis.txt") <(printf '%s\n' "$dans")); do
     /usr/local/lib/hibou/hibou-acces rendre "$u" && sed -i "/^$u\$/d" "$e/sortis.txt"
@@ -8800,9 +9015,13 @@ sortis() {
 }
 sortis || true
 [[ "${OPENCODE:-1}" == 1 ]] || exit 0
-equipe=$(api "/orgs/hibou/teams/search?q=dev" | jq -r '.data[] | select(.name == "dev") | .id')
-membres=$(api "/teams/$equipe/members?limit=500" | jq -r --arg c "$connus" '($c | split("\n")) as $k | .[]
-  | select((.login | test("^(essai-|hibou-)") | not) and (.is_admin | not) and ([.login] | inside($k) | not)) | "\(.login) \(.email)"')
+# N194 : équipe dev illisible (Forgejo lent ou figé) : rien ne change à ce passage. Une liste vide par erreur retirait toutes les
+# instances OpenCode (--remove-orphans) puis les dépôts poste-opencode.
+equipe=$(set -o pipefail; api "/orgs/hibou/teams/search?q=dev" | jq -r '.data[] | select(.name == "dev") | .id') && [[ -n "$equipe" ]] \
+  || { echo "Équipe dev illisible : instances OpenCode inchangées à ce passage." >&2; exit 0; }
+membres=$(set -o pipefail; api "/teams/$equipe/members?limit=500" | jq -r --arg c "$connus" '($c | split("\n")) as $k | .[]
+  | select((.login | test("^(essai-|hibou-)") | not) and (.is_admin | not) and ([.login] | inside($k) | not)) | "\(.login) \(.email)"') \
+  || { echo "Membres de l’équipe dev illisibles : instances OpenCode inchangées à ce passage." >&2; exit 0; }
 compose=$(mktemp); routes=$(mktemp)
 echo "services:" > "$compose"; n=0
 while read -r nom mail; do
@@ -9473,11 +9692,12 @@ class R(http.server.BaseHTTPRequestHandler):
         # Seul Caddy joint ce service : en-tête X-Hibou-Amont égal au secret du site, comparé en temps constant ; sans secret : refus.
         if not super().parse_request():
             return False
-        try:
-            secret = open(os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")).read().strip()
+        try:   # une ligne ; deux le temps d’un renouvellement (nouveau, ancien)
+            secrets = [l.strip() for l in open(os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")) if len(l.strip()) >= 32]
         except OSError:
-            secret = ""
-        if len(secret) < 32 or not hmac.compare_digest((self.headers.get("X-Hibou-Amont") or "").encode(), secret.encode()):
+            secrets = []
+        v = (self.headers.get("X-Hibou-Amont") or "").encode()
+        if not any([hmac.compare_digest(v, x.encode()) for x in secrets]):
             self.send_error(403)
             return False
         return True
@@ -9762,13 +9982,15 @@ class R(http.server.BaseHTTPRequestHandler):
         # Seul Caddy joint ce service : en-tête X-Hibou-Amont égal au secret du site, comparé en temps constant ; sans secret : refus.
         if not super().parse_request():
             return False
-        try:
-            secret = open(os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")).read().strip()
+        try:   # une ligne ; deux le temps d’un renouvellement (nouveau, ancien)
+            secrets = [l.strip() for l in open(os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")) if len(l.strip()) >= 32]
         except OSError:
-            secret = ""
-        if len(secret) < 32 or not hmac.compare_digest((self.headers.get("X-Hibou-Amont") or "").encode(), secret.encode()):
+            secrets = []
+        v = (self.headers.get("X-Hibou-Amont") or "").encode()
+        if not any([hmac.compare_digest(v, x.encode()) for x in secrets]):
             self.send_error(403)
             return False
+        del self.headers["X-Hibou-Amont"]   # reste ici : les en-têtes suivants partent vers le poste
         return True
 
     def repondre(self, code, texte):
@@ -11859,7 +12081,9 @@ recherche_installer() {  # 0.13.0 : recherche dans le code et les tickets pour l
   composant chat || { docker rm -f hibou-recherche >/dev/null 2>&1 || true; return 0; }
   local env=/srv/hibou/recherche.env j="" cle=""
   [[ -f "$env" ]] && { j=$(sed -n 's/^JETON=//p' "$env"); cle=$(sed -n 's/^CLE=//p' "$env"); }
-  if [[ -z "$j" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/user; then
+  # N189 : jeton contrôlé sur une adresse de ses droits (dépôts) : /user demande read:user, refusait toujours (« curl: (22) 403 »
+  # affiché à chaque mise à jour) et faisait refaire le jeton à chaque passage.
+  if [[ -z "$j" ]] || ! curl -fs -o /dev/null -H "Authorization: token $j" "http://127.0.0.1:3000/api/v1/repos/search?limit=1"; then
     j=$(jeton_neuf hibou-redac recherche '["read:issue","read:repository","read:organization"]') \
       || { note "Forgejo refuse le jeton de la recherche : recherche dans le code et les tickets non installée."; return 0; }
   fi
@@ -12518,7 +12742,7 @@ configurer() {
       --username "$ADMIN" --email "$HIBOU_ADMIN_MAIL" --password "$MDP" --must-change-password=false >/dev/null
     api GET /user >/dev/null || erreur "Le compte $ADMIN ne répond pas." "Si la double authentification est déjà active, désactive-la le temps de relancer « hibou configurer »."
   fi
-  fait "$ADMIN prêt. Active sa double authentification après l’installation."
+  fait "$ADMIN prêt."
 
   etape "Organisation et équipes"
   api GET /orgs/hibou >/dev/null 2>&1 || api POST /orgs '{"username":"hibou","full_name":"Hibou","visibility":"private"}' >/dev/null
@@ -12783,7 +13007,7 @@ PYAV
 
 amorcer_open_webui() {  # bundle jeton_redac
   local u=http://127.0.0.1:8081/api/v1 jeton i
-  for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8081/health >/dev/null 2>&1 && break; sleep 2; done
+  for i in $(seq 1 90); do curl -fsS -m 10 http://127.0.0.1:8081/health >/dev/null 2>&1 && break; sleep 2; done
   avis_sans_conversation || note "Avis du chat : la copie de la conversation reste enregistrée avec chaque pouce (base non modifiée)."
   local ident; ident=$(jq -nc --arg n "$ADMIN" --arg e "$HIBOU_ADMIN_MAIL" --arg p "$MDP" '{name:$n,email:$e,password:$p}')
   jeton=$(curl -fsS "$u/auths/signup" -H 'Content-Type: application/json' -d "$ident" 2>/dev/null | jq -r .token) \
@@ -13136,7 +13360,10 @@ amorcer_open_webui() {  # bundle jeton_redac
     if ! curl -fsS -m 5 "http://$HIBOU_IP_DOC:8080/health" >/dev/null 2>&1; then
       note "Base « Hibou · Sécurité » : chargement reporté, le serveur doc (embeddings) est injoignable. Il démarrera à la mise à jour de doc."
     else
-    systemd-run --quiet --unit hibou-securite --collect docker run --rm --init --network hibou-forge_default --env-file /srv/hibou/securite.env \
+    # Prometheus n’est joignable que de la supervision (cloison) : le chargeur partage son réseau pour lire le repos du chat.
+    local reseau=(--network hibou-forge_default)
+    docker inspect hibou-forge-prometheus-1 >/dev/null 2>&1 && reseau=(--network container:hibou-forge-prometheus-1 -e PROM_URL=http://localhost:9090)
+    systemd-run --quiet --unit hibou-securite --collect docker run --rm --init "${reseau[@]}" --env-file /srv/hibou/securite.env \
       -v "$1/securite:/securite:ro" -v "$1/amorces/open-webui/charger_securite.py:/charger.py:ro" --entrypoint python3 "${IMAGES[open-webui]}" /charger.py /securite >/dev/null \
       && fait "Base « Hibou · Sécurité » : $(grep -c . "$1/securite/INDEX.tsv") documents, chargement en tâche de fond, repris où il en était (journalctl -fu hibou-securite)." \
       || note "Chargement de la base « Hibou · Sécurité » non lancé."
@@ -13473,15 +13700,18 @@ import json, sqlite3, sys, time
 d, t = sys.argv[1], int(time.time())
 f = sqlite3.connect(f"{d}/f.db")
 f.executescript("CREATE TABLE user (id, lower_name, email, type); CREATE TABLE team (id, lower_name); CREATE TABLE team_user (team_id, uid);"
-                "CREATE TABLE repository (id, lower_name); CREATE TABLE issue (poster_id, repo_id, is_pull, created_unix);"
-                "CREATE TABLE pull_request (base_repo_id, head_branch, has_merged, merged_unix);")
+                "CREATE TABLE repository (id, lower_name); CREATE TABLE issue (id, poster_id, repo_id, is_pull, created_unix, content);"
+                "CREATE TABLE pull_request (issue_id, base_repo_id, head_branch, has_merged, merged_unix);")
 for i, n in enumerate(["alice", "bob", "carole", "david", "emma", "relecteur"], 1):
     f.execute("INSERT INTO user VALUES (?,?,?,0)", (i, n, f"{n}@exemple.test"))
 f.executemany("INSERT INTO team VALUES (?,?)", [(1, "doc"), (2, "dev"), (3, "relecture")])
 f.executemany("INSERT INTO team_user VALUES (?,?)", [(1, 1), (1, 2), (1, 3), (2, 4), (2, 5), (3, 6)])
 f.executemany("INSERT INTO repository VALUES (?,?)", [(1, "hibou-docs"), (2, "projet")])
-f.executemany("INSERT INTO issue VALUES (?,?,1,?)", [(1, 2, t), (4, 2, t), (6, 2, t), (2, 2, t - 20 * 86400)])
-f.executemany("INSERT INTO pull_request VALUES (1,?,1,?)", [("redaction/alice/note-1", t), ("redaction/david/note-2", t), ("autre", t)])
+f.executemany("INSERT INTO issue VALUES (?,?,?,1,?,?)", [(1, 1, 2, t, ""), (2, 4, 2, t, ""), (3, 6, 2, t, ""), (4, 2, 2, t - 20 * 86400, ""),
+    (5, 6, 1, 0, "Demandé par Alice (alice@exemple.test), rédigé avec Hibou."), (6, 6, 1, 0, ""), (7, 6, 1, 0, ""),
+    (8, 6, 1, 0, "Demandé par Carole (carole@exemple.test), rédigé avec Hibou.")])   # N567 : branche « alice », adresse de Carole
+f.executemany("INSERT INTO pull_request VALUES (?,1,?,1,?)", [(5, "redaction/alice/note-1", t), (6, "redaction/david/note-2", t), (7, "autre", t),
+    (8, "redaction/alice/note-3", t)])
 f.commit()
 w = sqlite3.connect(f"{d}/w.db")
 w.executescript("CREATE TABLE user (id, name, email); CREATE TABLE chat_message (user_id, role, usage, created_at);")
@@ -13494,7 +13724,7 @@ PY
     || erreur "Usage par équipe : relevé en échec."
   grep -qx 'hibou_usage_questions{periode="7j",equipe="doc"} 2' "$tu/u.prom" && grep -qx 'hibou_usage_cartes_secondes{periode="30j",equipe="doc"} 2.5' "$tu/u.prom" \
     && grep -qx 'hibou_usage_pull_requests{periode="7j",equipe="doc"} 1' "$tu/u.prom" && grep -qx 'hibou_usage_pull_requests{periode="30j",equipe="doc"} 2' "$tu/u.prom" \
-    && grep -qx 'hibou_usage_documents_publies{periode="7j",equipe="doc"} 1' "$tu/u.prom" && grep -qx 'hibou_usage_personnes{equipe="doc"} 3' "$tu/u.prom" \
+    && grep -qx 'hibou_usage_documents_publies{periode="7j",equipe="doc"} 2' "$tu/u.prom" && grep -qx 'hibou_usage_personnes{equipe="doc"} 3' "$tu/u.prom" \
     && grep -qx 'hibou_usage_personnes_regroupees 2' "$tu/u.prom" && ! grep -qiE 'dev"|autres|alice|bob|carole|david|emma|relect|exemple' "$tu/u.prom" \
     || erreur "Usage par équipe : relevé inattendu ($(tr '\n' ' ' < "$tu/u.prom"))."
   rm -rf "$tu"
@@ -13546,7 +13776,7 @@ PY
      $(grep -cE 'host\.docker\.internal:809[234]' <<< "$caddyf") ]] \
     && (( $(grep -c 'import amont' <<< "$caddyf") >= $(grep -cE 'host\.docker\.internal:809[234]' <<< "$caddyf") )) \
     || erreur "Services de l’hôte forge : un passage de Caddy vers docker0 n’ajoute pas le secret (import amont)."
-  (( $(grep -c 'compare_digest((self.headers.get("X-Hibou-Amont")' "$ICI_HIBOU/hibou") >= 3 )) && grep -q 'def amont_ok' "$ICI_HIBOU/amorces/admin/page.py" \
+  (( $(grep -c 'hmac.compare_digest(v, x.encode())' "$ICI_HIBOU/hibou") >= 3 )) && grep -q 'def amont_ok' "$ICI_HIBOU/amorces/admin/page.py" \
     && grep -q 'env_file: \["/srv/hibou/amont.env"\]' "$ICI_HIBOU/hibou" \
     || erreur "Services de l’hôte forge : hibou-docs-acces, hibou-remote et la page d’administration exigent le secret de Caddy."
   local t; t=$(mktemp -d)
@@ -13557,7 +13787,7 @@ src = open(os.environ["ICI_HIBOU"] + "/hibou").read()
 i = src.index("remote.py <<'PYREM'"); j = src.index("    def parse_request(self):", i); k = src.index("        return True\n", j) + 20
 ns = {"hmac": hmac, "os": os, "http": http}
 exec("import http.server\nclass R(http.server.BaseHTTPRequestHandler):\n" + src[j:k] +
-     "    def do_GET(self):\n        self.send_response(200); self.end_headers()\n    def log_message(self, *a):\n        pass\n", ns)
+     "    def do_GET(self):\n        self.send_response(500 if self.headers.get('X-Hibou-Amont') else 200); self.end_headers()\n    def log_message(self, *a):\n        pass\n", ns)
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ns["R"]); threading.Thread(target=srv.serve_forever, daemon=True).start()
 url = "http://127.0.0.1:%d/" % srv.server_address[1]
 def code(h):
@@ -13566,6 +13796,10 @@ def code(h):
     except Exception as e:
         return getattr(e, "code", 0)
 assert code({}) == 403 and code({"X-Hibou-Amont": "0" * 39}) == 403 and code({"X-Hibou-Amont": "0" * 40}) == 200
+open(sys.argv[1], "w").write("1" * 40 + "\n" + "0" * 40 + "\n")   # renouvellement : nouveau et ancien acceptés
+assert code({"X-Hibou-Amont": "1" * 40}) == 200 and code({"X-Hibou-Amont": "0" * 40}) == 200 and code({"X-Hibou-Amont": "2" * 40}) == 403
+open(sys.argv[1], "w").write("1" * 40 + "\n")
+assert code({"X-Hibou-Amont": "0" * 40}) == 403, "ancien secret refusé après la bascule"
 os.environ["HIBOU_AMONT_FICHIER"] = sys.argv[1] + ".absent"
 assert code({"X-Hibou-Amont": "0" * 40}) == 403, "sans secret configuré : refus"
 srv.shutdown()
@@ -13797,7 +14031,36 @@ PY
       echo trois > "$d/m/c/y.gguf"; bash "$d/s" "$d/r" "$d/m" "$d/p" >/dev/null; grep -qx 'hibou_modeles_differents 1' "$d/p" ) \
       || erreur "Modèles : fichier altéré non vu, ou fichier intact signalé (N676)."
     essai_place_maj || erreur "Mise à jour : le contrôle de place libre dans la VM ne refuse pas un disque plein (N185)."
+    grep -q 'sudo timeout 60 docker exec -i \\$C python3' <<< "$(declare -f maintenance_forge)" && grep -q 'timeout 60 docker exec hibou-forge-ntfy-1' <<< "$(declare -f maintenance_ntfy)" \
+      && ! grep -E 'curl -fsS (-o /dev/null )?(http://)?(localhost|127.0.0.1):[0-9]+' <<< "$(declare -f controle_apres_maj amorcer_open_webui)" | grep -qv -- '-m ' \
+      || erreur "Mise à jour : un appel au chat ou un contrôle de santé sans limite de temps peut la bloquer sans message (N437)."
+    essai_double_auth || erreur "Mise à jour : la double authentification de l’administrateur n’est pas refusée avant de commencer (N437)."
+    grep -q 'token $j" "http://127.0.0.1:3000/api/v1/repos/search?limit=1"' <<< "$(declare -f recherche_installer)" || erreur "Recherche : le jeton est contrôlé hors de ses droits, refait à chaque mise à jour (N189)."
+    grep -q 'https://$site.$DOMAINE/") || code=' <<< "$(declare -f diagnostic)" || erreur "Diagnostic : un site lent l’arrête en plein milieu (N190)."
+    essai_jetons_base || erreur "Retrait : jetons, cookies ou intégrations de la personne laissés en place, ou ceux d’un autre effacés (N192)."
+    grep -q 'Membres de l’équipe dev illisibles : instances OpenCode inchangées' "$0" || erreur "Instances OpenCode : une équipe dev illisible les retire toutes (N194)."
+    essai_retouche_partage || erreur "Partage d’une conversation : les souvenirs de l’auteur restent lisibles par les autres, ou la retouche ne s’arrête pas sur un texte introuvable (N195)."
+    essai_chargeur_repos || erreur "Base « Hibou · Sécurité » : le chargeur ajoute sans attendre le repos du chat, ou par morceaux trop gros."
+    essai_chat_sans_reponse || erreur "Chat : relancé sans réponse, il n’est ni relancé de nouveau ni signalé par une alerte."
+    essai_retraits_masse || erreur "Retrait : départs en masse coupés sans confirmation, ou compte de service coupé (N193)."
+    essai_equipes_illisibles || erreur "Retrait : une équipe illisible fait couper ses membres (N191)."
+    essai_enregistrer_etiquette || erreur "Préparation : une image dont l’étiquette change n’est pas réenregistrée dans le bundle (N569)."
+    essai_place_hote || erreur "Mise à jour : le stockage de l’hôte presque plein n’est pas refusé avant la copie (N568)."
+    grep -q 'controle_place_maj "$role" "$b" "$ip" "$(v=HIBOU_VMID_' "$0" || erreur "Mise à jour : le contrôle de place de l’hôte n’est plus appelé (N568)."
     grep -q 'docker image prune -f' <<< "$(declare -f controle_apres_maj)" && grep -q 'docker image prune -f' <<< "$(declare -f controle_place_maj)" || erreur "Mise à jour : les images remplacées ne sont plus supprimées après le contrôle final (N185)."
+    # Retrait : la personne est cherchée dans le chat et Grafana par l’adresse exacte de son compte Forgejo, jamais par le
+    # début d’une adresse ; coupure non confirmée signalée (code 3) et refaite au passage suivant.
+    acces=$(sed -n '/^# hibou-acces couper/,/^SH$/p' "$0")
+    ! grep -q 'split("@")\[0\]' <<< "$acces" && grep -q 'select((.email | ascii_downcase) == $m)' <<< "$acces" \
+      && grep -q 'exit 3' <<< "$acces" && grep -q '(( chat_rate )) || date +%s > "$e/chat-a-relancer"' <<< "$acces" && grep -q 'a-recouper.txt' "$0" && grep -q 'recherche-adresse-0.25.1' "$0" \
+      && grep -q 'select(.role == "pending" and ((.email | split' "$0" \
+      || erreur "Retrait : chat et Grafana doivent viser l’adresse exacte de la personne, et signaler une coupure non faite."
+    grep -q '^  amont_renouveler ' <<< "$(sed -n '/^  admin_page_installer "\$b"$/,/^  composants_actifs > /p' "$0")" \
+      && ! grep -q 'openssl rand -hex 32); ( umask 077; { echo' <<< "$(declare -f amont_secret)" && grep -q 'amont-renouvele-0.25.1' "$0" \
+      || erreur "Secret de Caddy : à renouveler une fois, et remplacé côté services aussitôt Caddy relancé."
+    # Statistiques, audit et « Tes derniers documents » : l’adresse exacte départage deux personnes au même début d’adresse (N567).
+    grep -q 'locaux_doubles' "$0" && grep -q 'noms_chat = {i: (n or e or "?")' "$0" && grep -q 'includes("(" + moi.email.toLowerCase() + ")")' "$0" \
+      || erreur "Début d’adresse : statistiques, audit et derniers documents doivent viser l’adresse exacte (N567)."
     essai_comptes_cible || erreur "Comptes : « retirer » ou « nouvelle-cle » vise une autre personne que celle demandée (N184, essai avec trois comptes fictifs)."
     grep -q 'HIBOU_CODE_PID = "$PID"' "$0" && grep -q 'env:HIBOU_CODE_PID -and -not (Get-Process' "$0" || erreur "Poste Windows : tunnel de /remote orphelin après fermeture du terminal (N173)."
     # Personne retirée : sessions coupées en 10 minutes au plus, partout.
@@ -13952,6 +14215,12 @@ reste = [v for v in t.values() if re.search(r"\b(vous|votre|vos|veuillez)\b", v,
 assert not reste, reste[:3]
 PY
   # Import en masse (0.14.0) : fichiers retenus, type deviné, Word → Markdown (titres, listes, tableaux).
+  # Page d’une alerte sans procédure (N311) : chaque règle d’alerte a un nom lisible.
+  python3 -I - "$0" "$ICI_HIBOU/amorces/hibou-docs/outils/alertes.py" <<'PYN' || erreur "Documentation : une alerte n’a pas de nom lisible dans outils/alertes.py (N311)."
+import re, runpy, sys
+regles = set(re.findall(r"^\s+- alert: (\w+)", open(sys.argv[1], encoding="utf-8").read(), re.M))
+sys.exit(not regles or regles != set(runpy.run_path(sys.argv[2])["TITRES"]))
+PYN
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/ranger.py" >/dev/null || erreur "Matériel : rangement mal calculé (chemins, doutes ou index)."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/dossiers.py" || erreur "Dossiers du chat : liste invalide, dossier recréé ou partage hors équipe gardé."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/dossiers_partage.py" || erreur "Dossiers partagés : retouches d’Open WebUI incorrectes (amorces/open-webui/dossiers_partage.py)."
@@ -15217,7 +15486,8 @@ diagnostic() {  # [--panne] bundle
       local site code
       for site in $(noms_dns); do
         [[ "$site" != accueil && "$site" != alertes && "$site" != llm-* ]] || continue
-        code=$(ssh_vm "$ip" "curl -sk -o /dev/null -m 10 -w '%{http_code}' --resolve $site.$DOMAINE:443:127.0.0.1 https://$site.$DOMAINE/")
+        # N190 : un site qui ne répond pas dans les 10 s est noté en échec ; il n’arrête plus le diagnostic (set -e).
+        code=$(ssh_vm "$ip" "curl -sk -o /dev/null -m 10 -w '%{http_code}' --resolve $site.$DOMAINE:443:127.0.0.1 https://$site.$DOMAINE/") || code="${code:-000}"
         case $code in 2??|30?) diag ok "https://$site.$DOMAINE" "$code" ;; *) diag echec "https://$site.$DOMAINE" "réponse $code" ;; esac
       done
       local fin
@@ -15404,6 +15674,61 @@ essai() {  # bundle
   if (( n_ech )) || (( n_ok == 0 )); then dire "Essai en échec : $n_ech échec(s), $n_att point(s) d’attention. Rapport : $rapport"; return 1; fi
   dire "Essai réussi : $n_ok contrôles OK${sans_dev:+ (sans le serveur dev)}, $n_att point(s) d’attention, $(( ($(date +%s) - debut) / 60 )) min. Rapport : $rapport"
 }
+# N195 : retouche appliquée à un routers/chats.py factice : souvenirs et recherche retirés avec leurs sorties, le reste gardé ;
+# texte attendu absent : échec (la mise à jour s’arrête).
+essai_retouche_partage() {
+  local t py r=0; t=$(mktemp -d)
+  py=$(sed -n '/^retouche_partage_owui() {/,/^}/p' "$0" | sed -n "/python3 - \"\$d\" <<'PY'/,/^PY\$/p" | sed '1d;$d')
+  [[ -n "$py" ]] || { rm -rf "$t"; return 1; }
+  printf '%s\n' "from sqlalchemy.ext.asyncio import AsyncSession" "def f(messages, chat, user):" "    for message in messages:" \
+    "        if user is None or (message.get('user_id') or chat.user_id) != user.id:" "            pass" > "$t/chats.origine.py"
+  printf '%s\n' "from open_webui.models.access_grants import AccessGrants" "async def g(user, features, metadata):" \
+    "    a = await memory_context_enabled(user, features)" "    b = await memory_context_enabled(user, features)" "    return a, b" > "$t/middleware.origine.py"
+  python3 - "$t" <<< "$py" || r=1
+  python3 -I - "$t" <<'PY' || r=1
+import sys, types, asyncio
+d = sys.argv[1]
+src = open(f"{d}/chats.py.tmp").read().replace("from sqlalchemy.ext.asyncio import AsyncSession\n", "")
+m = types.ModuleType("m"); exec(src, m.__dict__)
+c = type("C", (), {"user_id": "a"})(); u = type("U", (), {"id": "b"})()
+out = [{"type": "function_call", "name": "recall_memories", "call_id": "1", "hidden": True},
+       {"type": "function_call_output", "call_id": "1", "output": "SECRET"},
+       {"type": "function_call", "name": "outil_visible", "call_id": "2"}, {"type": "function_call_output", "call_id": "2", "output": "ok"},
+       {"type": "function_call", "name": "search_chats", "call_id": "3"}, {"type": "function_call_output", "call_id": "3", "output": "AUTRE"},
+       {"type": "reasoning", "content": [{"text": "PENSEE"}]}, {"type": "message", "content": "réponse"}]
+txt = '<details type="reasoning" done="true">\n<summary>Réflexion</summary>\nPENSEE2\n</details>\nréponse'
+msgs = [{"role": "assistant", "user_id": "a", "output": list(out), "content": txt}]
+m.f(msgs, c, u); o = msgs[0]
+assert not any(x in str(o) for x in ("SECRET", "AUTRE", "PENSEE")) and len(o["output"]) == 3 and o["content"] == "réponse", o
+own = [{"role": "assistant", "user_id": "a", "output": list(out), "content": txt}]; m.f(own, c, type("U", (), {"id": "a"})())
+assert len(own[0]["output"]) == 8 and "PENSEE2" in own[0]["content"]
+src = open(f"{d}/middleware.py.tmp").read().replace("from open_webui.models.access_grants import AccessGrants\n", "")
+assert src.count("not await conversation_partagee(metadata.get('chat_id'))") == 2
+import sys as _s
+for lien, partage, attendu in ((None, [1], False), ("s", [], False), (None, [], True)):
+    class AG:
+        @staticmethod
+        async def get_grants_by_resource(t, i): return partage
+    class CH:
+        @staticmethod
+        async def get_chat_by_id(i): return type("C", (), {"share_id": lien})()
+    pk = types.ModuleType("open_webui.models.chats"); pk.Chats = CH; _s.modules["open_webui.models.chats"] = pk
+    async def memory_context_enabled(u, f): return True
+    n = types.ModuleType("n"); n.AccessGrants = AG; n.memory_context_enabled = memory_context_enabled; exec(src, n.__dict__)
+    assert asyncio.run(n.g(None, None, {"chat_id": "x"})) == (attendu, attendu), (lien, partage)
+PY
+  printf 'rien\n' > "$t/middleware.origine.py"; ! python3 - "$t" <<< "$py" 2>/dev/null || r=1
+  grep -q '/srv/hibou/owui-retouches/chats.py:/app/backend/open_webui/routers/chats.py:ro' "$0" || r=1
+  grep -q '/srv/hibou/owui-retouches/middleware.py:/app/backend/open_webui/utils/middleware.py:ro' "$0" || r=1
+  # N752 : aucun fichier d’Open WebUI monté deux fois (dossiers partagés et partage d’une conversation).
+  python3 -I - "$0" "$ICI_HIBOU/amorces/open-webui/dossiers_partage.py" <<'PY' || r=1
+import re, runpy, sys
+deja = re.findall(r"^      - [^:$]+:/app/backend/open_webui/([^:]+\.py):ro", open(sys.argv[1], encoding="utf-8").read(), re.M)
+dossiers = [f for f in runpy.run_path(sys.argv[2])["RETOUCHES"] if f != "utils/middleware.py"]   # ce que main() écrit dans « montages »
+assert len(deja) == 2 and not set(deja) & set(dossiers), (deja, dossiers)
+PY
+  rm -rf "$t"; return $r
+}
 
 essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibou essai »
   { set +x; } 2>/dev/null
@@ -15510,6 +15835,104 @@ SH
     || printf 'R\tattention\tMénage\tsupprime le compte %s dans Forgejo\n' "$nom"
   ! composant chat || docker exec hibou-forge-open-webui-1 rm -f /tmp/hibou_essai.py /tmp/hibou_publier_forgejo.py
 }
+# Base « Hibou · Sécurité » : morceaux d’au plus 80 Ko, recollés sans perte ; ajout seulement au repos, vérifié avant chaque
+# morceau ; sans Prometheus, pause aussi longue que le dernier ajout.
+essai_chargeur_repos() {
+  local c="$ICI_HIBOU/amorces/open-webui/charger_securite.py"
+  [[ -f "$c" ]] || return 1
+  grep -q '                attendre_repos(dernier)' "$c" || return 1
+  grep -q 'reseau=(--network container:hibou-forge-prometheus-1 -e PROM_URL=http://localhost:9090)' "$0" || return 1   # cloison
+  PROM_URL=http://192.0.2.1:9 PLAGE=0-24 LENT=10 PRESSION_IO=101 timeout 60 python3 -I - "$c" <<'PY'
+import importlib.util, sys, time
+spec = importlib.util.spec_from_file_location("c", sys.argv[1]); c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)
+t = ("# T\n\n" + "".join(f"## Page {i}\n\n" + "mot " * 9000 + "\n\n" for i in range(1, 30))).encode()
+p = c.morceaux(t)
+assert b"".join(p) == t and all(len(x) <= c.MORCEAU for x in p) and len(p) > 1 and c.morceaux(b"x") == [b"x"]
+assert c.au_repos() is None
+d = time.time(); c.time.sleep = lambda s: setattr(c, "_pause", s); c.attendre_repos(7); assert c._pause == 7
+pauses = []; c.time.sleep = pauses.append; c.attendre_repos(12); assert pauses[0] == 1800, pauses   # ajout lent : pause longue
+c.PLAGE = "20-6"; assert c.dans_plage(23) and c.dans_plage(3) and not c.dans_plage(12) and not c.dans_plage(6)
+import tempfile
+c.PRESSION = 10; f = tempfile.NamedTemporaryFile("w", delete=False); f.write("some avg10=42.00 avg60=1.00 avg300=0.50 total=1\n"); f.close()
+assert not c.disque_calme(f.name) and c.disque_calme("/inexistant")
+open(f.name, "w").write("some avg10=0.50 avg60=1.00 avg300=0.50 total=1\n"); assert c.disque_calme(f.name); c.PRESSION = 101   # suite indépendante du disque de la machine
+assert "increase(" not in c.calme() and "offset 10m" in c.calme()   # 1re demande d’une personne comptée
+assert "a\\\\.b" not in c.calme() and 'open-webui"' in c.calme(); c.MOI = "a.b@x"; assert 'open-webui|a\\\\.b@x"' in c.calme(), c.calme()   # ses propres ajouts exclus
+import http.server, os as _os, threading as _t
+attendre = lambda d: _t.Event().wait(d)
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self): attendre(1.2 if self.server.lent else 0); self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); srv.lent = False
+_t.Thread(target=srv.serve_forever, daemon=True).start(); _os.environ["OWUI_URL"] = f"http://127.0.0.1:{srv.server_port}"
+c.time.sleep = attendre
+r, g = c.gel_pendant(lambda: (attendre(1.5), 7)[1]); assert r == 7 and g < 0.5, g
+srv.lent = True; r, g = c.gel_pendant(lambda: attendre(2)); assert g >= 1.1, g    # gel du chat mesuré pendant l’ajout
+c.time.sleep = pauses.append
+c.PLAGE = "0-1"; c.dans_plage = lambda h=None: len(pauses) > 3; pauses.clear(); c.attendre_repos(0); assert pauses[:3] == [300] * 3, pauses
+c.dans_plage = lambda h=None: True; n = [0]; c.disque_calme = lambda: (n.__setitem__(0, n[0] + 1), n[0] > 2)[1]; pauses.clear(); c.attendre_repos(0); assert pauses[:2] == [30, 30], pauses
+etats = iter([False, True, True]); c.au_repos = lambda: next(etats); d = iter([True, False, True, True]); c.disque_calme = lambda: next(d)
+pauses.clear(); c.attendre_repos(0); assert pauses == [60, 30], pauses   # disque rechargé pendant l’attente du repos : revérifié
+PY
+}
+
+# N192 + point 8 : le retrait vide en base les jetons et leurs dépôts, autorisations OAuth, cookies « rester connecté » et
+# intégrations de la personne seulement, sur une base de Forgejo récente comme sur une base sans les tables optionnelles.
+essai_jetons_base() {
+  local py d ok=0
+  py=$(sed -n '/^# hibou-acces couper/,/^SH$/p' "$0" | sed -n "/python3 - \"\$u\" <<'PY' || jetons_rate=1/,/^PY\$/p" | sed '1d;$d')
+  [[ "$py" == *'DELETE FROM access_token WHERE'* && "$py" != *'/tokens/'* ]] || return 1
+  d=$(mktemp -d) || return 1
+  for complet in 1 0; do
+    python3 - "$d/gitea.db" "$complet" <<'PY' || { ok=1; break; }
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1]); x = c.execute
+for t in ("user(id, lower_name)", "access_token(id, uid)", "oauth2_grant(id, user_id)"): x("CREATE TABLE " + t)
+if sys.argv[2] == "1":
+    for t in ("access_token_resource_repo(id, token_id)", "forgejo_auth_token(id, uid)", "authorized_integration(id, user_id)"): x("CREATE TABLE " + t)
+x("INSERT INTO user VALUES (1,'partant'),(2,'reste')")
+for a in (1, 2):
+    x("INSERT INTO access_token VALUES (?,?)", (a, a)); x("INSERT INTO oauth2_grant VALUES (?,?)", (a, a))
+    if sys.argv[2] == "1":
+        x("INSERT INTO access_token_resource_repo VALUES (?,?)", (a, a)); x("INSERT INTO forgejo_auth_token VALUES (?,?)", (a, a)); x("INSERT INTO authorized_integration VALUES (?,?)", (a, a))
+c.commit()
+PY
+    python3 - partant <<< "${py//\/srv\/forgejo\/data\/gitea\/gitea.db/$d/gitea.db}" || { ok=1; break; }
+    python3 - "$d/gitea.db" "$complet" <<'PY' || { ok=1; break; }
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+t = ["access_token", "oauth2_grant"] + (["access_token_resource_repo", "forgejo_auth_token", "authorized_integration"] if sys.argv[2] == "1" else [])
+n = [c.execute("SELECT count(*) FROM " + x).fetchone()[0] for x in t]
+sys.exit(0 if n == [1] * len(t) and c.execute("SELECT count(*) FROM access_token WHERE uid = 2").fetchone()[0] == 1 else 1)
+PY
+    rm -f "$d/gitea.db"
+  done
+  rm -rf "$d"; return $ok
+}
+# N437 : double authentification de l’administrateur → refus avant tout changement ; sans elle, ou forge injoignable → on continue.
+essai_double_auth() {
+  local r1 r2 r3
+  r1=$( ( HIBOU_IP_FORGE=192.0.2.1 HIBOU_ADMIN_NOM=admin; ssh_vm() { echo 1; }; erreur() { echo REFUS; exit 1; }; controle_double_auth; echo SUITE ) 2>/dev/null )
+  r2=$( ( HIBOU_IP_FORGE=192.0.2.1 HIBOU_ADMIN_NOM=admin; ssh_vm() { echo 0; }; erreur() { echo REFUS; exit 1; }; controle_double_auth; echo SUITE ) 2>/dev/null )
+  r3=$( ( HIBOU_IP_FORGE=192.0.2.1 HIBOU_ADMIN_NOM=admin; ssh_vm() { return 255; }; erreur() { echo REFUS; exit 1; }; controle_double_auth; echo SUITE ) 2>/dev/null )
+  [[ "$r1" == REFUS && "$r2" == SUITE && "$r3" == SUITE ]] && grep -qw controle_double_auth <<< "$(declare -f sur_proxmox)"
+}
+# Chat relancé qui ne répond pas : rien avant 5 minutes ; après, nouvelle relance et alerte ; répond de nouveau : alerte levée.
+essai_chat_sans_reponse() {
+  local t r=0; t=$(mktemp -d); install -d "$t/etat" "$t/met" "$t/bin"
+  sed -n '/^# hibou-acces couper/,/^SH$/p' "$0" | sed '$d' | sed -e "s#/srv/hibou/etat#$t/etat#g" -e "s#/srv/hibou/metriques#$t/met#g" > "$t/acces"
+  printf '#!/bin/bash\necho "$*" >> %s/docker.log\n' "$t" > "$t/bin/docker"
+  printf '#!/bin/bash\n[[ -f %s/repond ]]\n' "$t" > "$t/bin/curl"; chmod +x "$t/bin/"*
+  date +%s > "$t/etat/chat-relance-a-verifier"
+  PATH="$t/bin:$PATH" bash "$t/acces" relancer-chat >/dev/null 2>&1; [[ ! -s "$t/docker.log" ]] || r=1                 # 0 min : on attend
+  echo $(( $(date +%s) - 301 )) > "$t/etat/chat-relance-a-verifier"
+  PATH="$t/bin:$PATH" bash "$t/acces" relancer-chat >/dev/null 2>&1
+  grep -q 'restart hibou-forge-open-webui-1' "$t/docker.log" && grep -qx 'hibou_chat_sans_reponse 1' "$t/met/chat-relance.prom" || r=1
+  touch "$t/repond"; PATH="$t/bin:$PATH" bash "$t/acces" relancer-chat >/dev/null 2>&1
+  grep -qx 'hibou_chat_sans_reponse 0' "$t/met/chat-relance.prom" && [[ ! -f "$t/etat/chat-relance-a-verifier" ]] || r=1
+  grep -q 'date +%s > "$e/chat-relance-a-verifier" && echo "Chat relancé' "$t/acces" || r=1
+  rm -rf "$t"; return $r
+}
 
 # Comptes des personnes : liste, ajout, équipes, priorité, retrait. La liste vit dans secrets.chiffre ; elle est
 # appliquée à forge (comptes, équipes, instance OpenCode), doc et dev (clé personnelle et rang dans la file).
@@ -15526,6 +15949,68 @@ essai_place_maj() {
   r3=$( ( modeles_du_role() { echo candidat; }; ssh_vm() { [[ "$2" != test* ]] && echo 50; }; controle_place_maj doc "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
   r4=$( ( modeles_du_role() { echo candidat; }; ssh_vm() { echo 50; }; controle_place_maj doc "$t" 192.0.2.1 ) >/dev/null 2>&1; echo $?)
   rm -rf "$t"; [[ "$r1" != 0 && "$r2" == 0 && "$r3" != 0 && "$r4" == 0 ]]
+}
+# N193 : garde-fou des départs en masse et comptes de service, sur la fonction sortis() du script de synchronisation, avec
+# Forgejo et hibou-acces simulés : départ isolé coupé tout de suite ; trois départs sur cinq retenus puis coupés au passage
+# suivant ; compte de service (hibou-dev) jamais coupé.
+essai_retraits_masse() {
+  local t corps r=0; t=$(mktemp -d); install -d "$t/etat" "$t/met"
+  corps=$(sed -n '/^masse_metrique() {/,/^}$/p;/^sortis() {$/,/^}$/p' "$0" | sed -e "s#/srv/hibou/etat#$t/etat#g" -e "s#/srv/hibou/metriques#$t/met#g" \
+    -e "s#/usr/local/lib/hibou/hibou-acces#acces_simule#g" -e "s#/srv/hibou/owui-cle.env#$t/aucune#g")
+  [[ -n "$corps" ]] || { rm -rf "$t"; return 1; }
+  touch "$t/etat/recherche-adresse-0.25.1"
+  passage() {  # membres actuels de l’équipe
+    ( MEMBRES="$*"; api() { case "$1" in *q=doc) echo '{"data":[{"name":"doc","id":1}]}' ;; *search*) echo '{"data":[]}' ;;
+        *) printf '%s\n' $MEMBRES | jq -R . | jq -s 'map({login: .})' ;; esac; }
+      acces_simule() { [[ "$1" == couper ]] && echo "$2" >> "$t/coupes"; return 0; }
+      eval "$corps"; sortis ) >/dev/null 2>&1
+  }
+  printf '%s\n' a b c d e hibou-dev > "$t/etat/membres.txt"
+  passage a b c d hibou-dev; [[ "$(cat "$t/coupes" 2>/dev/null)" == e ]] || r=1                       # départ isolé : coupé
+  : > "$t/coupes"; passage a hibou-dev; [[ ! -s "$t/coupes" && -s "$t/etat/masse.txt" ]] || r=1      # b, c, d d’un coup : retenus
+  grep -q 'retraits_en_masse{source="equipes"} 3' "$t/met/retraits-equipes.prom" || r=1
+  passage a hibou-dev; [[ "$(sort "$t/coupes" | tr '\n' ' ')" == "b c d " ]] || r=1                   # confirmés : coupés
+  : > "$t/coupes"; passage a; [[ ! -s "$t/coupes" ]] || r=1                                          # hibou-dev parti : jamais coupé
+  rm -rf "$t"; return $r
+}
+# N191 : lecture des équipes du script de synchronisation, avec l’équipe dev illisible : la liste ne doit pas sortir partielle.
+essai_equipes_illisibles() {
+  local corps r
+  corps=$(sed -n '/^  dans=$(set -o pipefail; for t in doc dev Owners administration; do$/,/^  done | sort -u) ||/p' "$0")
+  [[ -n "$corps" ]] || return 1
+  r=$( api() { case "$1" in
+         *q=doc) echo '{"data":[{"name":"doc","id":1}]}' ;; *q=dev) echo '{"data":[{"name":"dev","id":2}]}' ;;
+         *q=Owners) echo '{"data":[{"name":"Owners","id":3}]}' ;; /teams/2/*) return 28 ;; *) echo '[{"login":"alice"}]' ;; esac; }
+       eval "f() { $corps"$'\n'"echo PARTIELLE; }"; f 2>/dev/null; echo fin )
+  [[ "$r" == *fin* && "$r" != *PARTIELLE* ]]
+}
+# N569 : une image à la même empreinte mais à l’étiquette changée est réenregistrée ; inchangée, elle ne l’est pas.
+essai_enregistrer_etiquette() {
+  local t r1 r2; t=$(mktemp -d); install -d "$t/images"; : > "$t/images/caddy.tar.zst"
+  echo "caddy docker.io/library/caddy:2 sha256:aa" > "$t/images/digests.precedent"
+  ( SORTIE=$t; docker() { touch "$t/resave"; }; zstd() { cat > /dev/null; }; note() { :; }; enregistrer caddy docker.io/library/caddy:2 sha256:aa ) >/dev/null 2>&1
+  [[ -e "$t/resave" ]] && r1=oui || r1=non
+  ( SORTIE=$t; docker() { touch "$t/resave"; }; zstd() { cat > /dev/null; }; note() { :; }; enregistrer caddy docker.io/library/caddy:2.11.9 sha256:aa ) >/dev/null 2>&1
+  [[ -e "$t/resave" ]] && r2=oui || r2=non
+  [[ "$r1" == non && "$r2" == oui ]] || { rm -rf "$t"; return 1; }
+  # Passages réels : 0.24.0 → 0.25.0 (llama-swap, Open WebUI, Forgejo) et 0.25.0 → 0.26.0 (Caddy), même empreinte supposée.
+  local c n a b
+  for c in "llama-swap ghcr.io/mostlygeek/llama-swap:cuda ghcr.io/mostlygeek/llama-swap:v282-cuda-b13235" \
+           "open-webui ghcr.io/open-webui/open-webui:main ghcr.io/open-webui/open-webui:v0.13.5" \
+           "forgejo codeberg.org/forgejo/forgejo:17 codeberg.org/forgejo/forgejo:17.0.5" \
+           "caddy docker.io/library/caddy:2 docker.io/library/caddy:2.11.9"; do
+    read -r n a b <<< "$c"; rm -f "$t/resave"; : > "$t/images/$n.tar.zst"; echo "$n $a sha256:bb" > "$t/images/digests.precedent"
+    ( SORTIE=$t; docker() { touch "$t/resave"; }; zstd() { cat > /dev/null; }; note() { :; }; enregistrer "$n" "$b" sha256:bb ) >/dev/null 2>&1
+    [[ -e "$t/resave" ]] || { rm -rf "$t"; return 1; }
+  done
+  rm -rf "$t"
+}
+# N568 : même contrôle côté hôte : stockage du disque de la VM presque plein → refus ; assez de place → passe.
+essai_place_hote() {
+  local r1 r2
+  r1=$( ( qm() { echo "scsi0: hibou-disques:210/vm-210-disk-1.qcow2,size=90G"; }; pvesm() { printf 'Name Type Status Total Used Available %%\nhibou-disques dir active 1 1 4800000 99%%\n'; }; controle_place_hote forge 210 10 ) >/dev/null 2>&1; echo $?)
+  r2=$( ( qm() { echo "scsi0: hibou-disques:210/vm-210-disk-1.qcow2,size=90G"; }; pvesm() { printf 'Name Type Status Total Used Available %%\nhibou-disques dir active 1 1 52428800 50%%\n'; }; controle_place_hote forge 210 10 ) >/dev/null 2>&1; echo $?)
+  [[ "$r1" != 0 && "$r2" == 0 ]]
 }
 
 essai_comptes_cible() {
@@ -15698,7 +16183,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
     nom="${HIBOU_RETIRES[-1]}"   # N184 : la personne retirée, quoi qu’ait fait lister
     ssh_vm "$HIBOU_IP_FORGE" "sudo python3 -c 'import sqlite3, sys; c = sqlite3.connect(\"/srv/forgejo/data/gitea/gitea.db\", timeout=30); c.execute(\"UPDATE user SET prohibit_login = 1 WHERE lower_name = ?\", (sys.argv[1],)); c.commit()' $nom && sudo /usr/local/lib/hibou/hibou-acces couper $nom" >/dev/null 2>&1 \
       && fait "$nom : connexion bloquée et accès coupés sur forge, sans attendre la suite." \
-      || note "Coupure immédiate impossible (forge injoignable) : elle se fera avec la mise à jour de forge."
+      || note "Coupure immédiate pas confirmée (forge, chat ou Grafana injoignable) : elle sera refaite par la synchronisation et la mise à jour de forge."
   fi
   local role ordre="forge $(roles_ia)"; [[ "$action" != retirer ]] || ordre="$(roles_ia) forge"
   for role in $ordre; do appliquer_role "$role" "$b"; done
@@ -15820,7 +16305,7 @@ effacer_forge() {  # bundle identifiant courriel|- [--effacer] — dans la VM fo
     curl "${g[@]}" -f -K <(config_curl "$qui" "$MDP") -X DELETE "https://supervision.$DOMAINE/api/admin/users/$id" >/dev/null || erreur "Compte Grafana non effacé."
     fait "Supervision : compte Grafana effacé."
   fi
-  for d in /srv/hibou/etat/membres.txt /srv/hibou/etat/sortis.txt; do [[ ! -f "$d" ]] || sed -i "/^${nom//./\\.}\$/Id" "$d"; done
+  for d in /srv/hibou/etat/{membres,sortis,a-recouper}.txt; do [[ ! -f "$d" ]] || sed -i "/^${nom//./\\.}\$/Id" "$d"; done
   if [[ -z "$compte" ]]; then echo "FORGEJO=efface"
   elif [[ -n "$depots" ]]; then note "Forgejo : compte gardé, bloqué : il porte ${depots//$'\n'/, }."
   else
@@ -16237,15 +16722,37 @@ nuit_secret_ecriture() {  # nom : accès d’écriture d’une API, à part de l
 # ─── Services de l’hôte forge réservés à Caddy ───────────────────────────
 # Les services de l’hôte forge ne répondent qu’à Caddy : secret propre au site exigé par chaque service, et cloison nftables
 # posée dès le démarrage, avant Docker (supervision et notifications réservées de la même façon).
+# Renouvelé une fois (0.25.1). Caddy prend le nouveau à sa recréation (amont.env), les
+# services le lisent à chaque demande (amont.secret) : renouvellement en fin de mise à jour (amont_renouveler).
 amont_secret() {
-  local f=/srv/hibou/amont.secret
-  install -d -m 755 /srv/hibou
-  if [[ ! -s $f ]] || (( $(wc -c < "$f") < 33 )); then
-    ( umask 077; openssl rand -hex 32 > "$f.tmp" && mv "$f.tmp" "$f" )
+  local f=/srv/hibou/amont.secret v=/srv/hibou/etat/amont-renouvele-0.25.1 n
+  install -d -m 755 /srv/hibou; install -d -m 700 /srv/hibou/etat
+  if [[ ! -s $f ]] || (( $(head -1 "$f" | wc -c) < 33 )); then
+    ( umask 077; openssl rand -hex 32 > "$f.tmp" && mv "$f.tmp" "$f" ); touch "$v"
   fi
   chmod 600 "$f"
-  ( umask 077; printf 'HIBOU_AMONT=%s\n' "$(cat "$f")" > /srv/hibou/amont.env )
+  ( umask 077; printf 'HIBOU_AMONT=%s\n' "$(head -1 "$f")" > /srv/hibou/amont.env )
   chmod 600 /srv/hibou/amont.env
+}
+# En fin de mise à jour seulement, quand les trois services de l’hôte tournent avec le code qui accepte deux lignes (l’ancien
+# code n’en accepte qu’une : renouveler plus tôt les coupait tous jusqu’à la fin). Les services acceptent l’ancien et le nouveau
+# le temps que Caddy soit recréé, puis l’ancien est retiré.
+amont_renouveler() {
+  local f=/srv/hibou/amont.secret v=/srv/hibou/etat/amont-renouvele-0.25.1 n
+  [[ -f $v || ! -f /srv/forgejo/compose.yaml ]] && return 0
+  if (( $(wc -l < "$f") == 1 )); then
+    n=$(openssl rand -hex 32); ( umask 077; { echo "$n"; cat "$f"; } > "$f.tmp" && mv "$f.tmp" "$f" )
+  fi
+  ( umask 077; printf 'HIBOU_AMONT=%s\n' "$(head -1 "$f")" > /srv/hibou/amont.env )
+  (cd /srv/forgejo && docker compose up -d --quiet-pull --no-deps --force-recreate caddy) >/dev/null 2>&1 \
+    || { note "Caddy n’a pas redémarré avec le nouveau secret : l’ancien reste accepté, nouvel essai à la prochaine mise à jour."; return 0; }
+  amont_bascule
+}
+amont_bascule() {  # Caddy recréé avec le nouveau secret : l’ancien n’est plus accepté
+  local f=/srv/hibou/amont.secret
+  (( $(wc -l < "$f") > 1 )) || return 0
+  ( umask 077; head -1 "$f" > "$f.tmp" && mv "$f.tmp" "$f" ) && touch /srv/hibou/etat/amont-renouvele-0.25.1 \
+    && fait "Secret entre Caddy et les services de l’hôte renouvelé."
 }
 cloison_installer() {
   cat > /usr/local/sbin/hibou-cloison <<'CLO'
@@ -16870,11 +17377,11 @@ maintenance_forge() {  # annoncer|retirer|etat [texte] → POSEE, RETIREE, AUCUN
   for d in "$ICI_HIBOU" /home/hibou/hibou-bundle; do [[ -f "$d/amorces/open-webui/maintenance.py" ]] && { py="$d/amorces/open-webui/maintenance.py"; break; }; done
   [[ -n "$py" ]] || { echo "Script de bannière absent du bundle." >&2; return 1; }
   q=$(printf '%q ' "$@")
-  maintenance_distante "C=hibou-forge-open-webui-1; if sudo docker inspect \$C >/dev/null 2>&1; then sudo docker exec -i \$C python3 - $q; else echo SANSCHAT; fi" < "$py"
+  maintenance_distante "C=hibou-forge-open-webui-1; if sudo docker inspect \$C >/dev/null 2>&1; then sudo timeout 60 docker exec -i \$C python3 - $q; else echo SANSCHAT; fi" < "$py"
 }
 maintenance_ntfy() {  # titre texte [priorité] [sujet] : par défaut, celui de l’équipe (que la page d’accueil fait suivre)
   local q; q=$(printf '%q ' --title "$1" --priority "${3:-default}" "http://localhost/${4:-hibou-pr}" "$2")
-  maintenance_distante "sudo docker inspect hibou-forge-ntfy-1 >/dev/null 2>&1 && sudo docker exec hibou-forge-ntfy-1 ntfy publish --quiet $q" < /dev/null >/dev/null 2>&1
+  maintenance_distante "sudo docker inspect hibou-forge-ntfy-1 >/dev/null 2>&1 && sudo timeout 60 docker exec hibou-forge-ntfy-1 ntfy publish --quiet $q" < /dev/null >/dev/null 2>&1
 }
 maintenance() {  # [annoncer [message…] | retirer | etat]
   local act="${1:-etat}" r texte

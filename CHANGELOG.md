@@ -72,7 +72,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Renfort coupé à la main** : `HIBOU_RENFORT=0` reste dans `config.env` quand Hibou réécrit ce fichier (N683).
 - **Contrôle anti-fuite** du dépôt public, avant l’envoi et dans la CI : adresses, noms internes, numéros, clés, et les vraies valeurs du site sans jamais les écrire (N531).
 
-## Socle à jour — à paraître (numéro donné à la publication)
+## 0.26.0 — 26/12/2026
 - **Open WebUI 0.14.3** : outils, boutons, exports, textes en français et charte adaptés. Après la mise à jour, chacun se reconnecte une fois. Les anciens formats `.doc` et `.ppt` ne sont plus lus : les enregistrer en `.docx` ou `.pptx` (N560).
 - **.NET 10** : l’agent de code, la CI, le modèle de projet C# et le miroir NuGet quittent .NET 8, qui n’est plus maintenu ; un projet resté en .NET 8 se construit encore (#95, N561).
 - **Forgejo 18 préparé** : réglages valables en 17 et en 18, secret retiré de la 18 rendu facultatif (N562).
@@ -80,6 +80,18 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Paliers de 16 Go et plus** : signalés « pas encore mesurés » dans le README et le menu (#17, N564).
 - **Éditeur du poste en français dès la première ouverture**, sans réglage (#112, N565).
 - **Cartes graphiques** : un rechargement de systemd dans la VM ne les retire plus aux modèles en marche (N566).
+- **Retrait d’une personne plus fiable** : accès coupés complètement ; une forge lente un instant ne fait plus sortir personne ; départs en masse retenus, annoncés, puis confirmés ; comptes de service et agents de code jamais retirés par erreur (N191 à N194).
+- **Diagnostic jusqu’au bout** : un site lent est noté en échec sans arrêter le diagnostic (N190).
+- **Mise à jour sans faux message d’erreur** : plus de « curl: (22) 403 » pendant la mise à jour de la forge (N189).
+- **Images réétiquetées** : une image dont seule l’étiquette change est bien réenregistrée dans le bundle (N569).
+- **Place de l’hôte contrôlée** : une mise à jour refuse avant de commencer si le stockage où grossit le disque de la VM est presque plein (N568).
+- **Une personne, une adresse** : statistiques, audit et « Tes derniers documents » ne confondent plus deux personnes au même début d’adresse (N567).
+- **Sécurité** : contrôles d’accès renforcés ; conversations partagées : seul le contenu visible est partagé. Mise à jour recommandée.
+- **Retrait d’une personne** : le chat et la supervision la retrouvent par l’adresse exacte de son compte ; une coupure non confirmée est signalée et refaite au passage suivant (N187).
+- **Alertes** : la page d’une alerte sans procédure affiche un nom lisible (« Base de failles ancienne ») au lieu du nom technique collé (N311).
+- **Manuel PDF plus net** : vraies polices, captures de l’administration quatre fois plus fines, numéros de page au sommaire, moins de pages à moitié vides (N740).
+- **Site en ligne** : plus de cadre blanc autour du logo, du badge des contrôles et du schéma d’architecture en thème Nuit ; logo et schéma suivent le thème choisi (N760).
+- **Base « Hibou · Sécurité »** : chargée la nuit, quand personne n’utilise le chat et que le disque est calme, pour ne plus le figer ; les documents déjà chargés sont gardés (N196).
 
 ## 0.25.0 — 25/12/2026
 - **Mise à jour** : place libre contrôlée dans la VM avant de commencer, images remplacées supprimées après le contrôle final (N185) ; dev ne laisse plus son modèle sans carte graphique (N186).

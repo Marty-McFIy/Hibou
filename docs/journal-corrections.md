@@ -4631,3 +4631,12 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 
 Essayé avec une vraie Forgejo 17.0.5 pour toute la série : pages de `hibou-nuit`, pull request de `hibou-docs` proposée, mise à jour, fusionnée, refusée puis reproposée, ticket d’une suite et son compte rendu.
 Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; la branche est maintenant cherchée d’abord. **Aucun vrai switch, aucun vrai Proxmox, pas de modèle de dev.**
+
+### N842 — Carte du réseau perdue dans le chat dès qu’un switch se tait
+
+- Symptôme : une borne ou un switch non déclaré, connu par le seul switch qui l’annonce. La nuit où ce switch ne répond pas et où l’appareil répond au balayage, le rapport dit
+  « carte du réseau non relevée (KeyError) » : ni fichier pour le chat, ni page proposée, ni appareils nouveaux.
+- Cause : vu par le balayage seul, l’appareil n’était plus un équipement du schéma, alors que son câble de la veille était gardé.
+- Diff : `suivre` garde aussi cette information, et le nom, d’une nuit à l’autre. Au passage, l’annulation d’un « VLAN sur un lien » isolé relit la configuration, comme dans une suite : elle se
+  disait faite dès que l’équipement répondait.
+- Test : 1 500 réseaux tirés au hasard, de 2 à 6 nuits chacun, avec switchs muets et réponses partielles : 764 en erreur avant, aucun après. Cas ajouté à l’autotest.

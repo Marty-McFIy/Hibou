@@ -585,7 +585,7 @@ def suivre(ancien, neuf, jour, plages, lus, declares):
             remplace[v["cle"]] = x["cle"]
             if v.get("ou") and x["ou"] and v["ou"][0] and x["ou"][0] and v["ou"][:2] != x["ou"][:2]:
                 changements.append(f"Déplacé : {titre(x)}, de {endroit(v, noms)} à {endroit(x, noms)}")
-            for k in ("nature", "modele", "ou"):
+            for k in ("nom", "nature", "modele", "ou", "schema"):      # un voisin dont le switch est muet garde son nom et ses câbles (N842)
                 x[k] = x[k] or v[k]
         elif not premier:
             nouveaux.append(detail(x))
@@ -986,6 +986,12 @@ if os.environ.get("HIBOU_AUTOTEST"):
     _n5 = assembler(_r, _e, [], {}, {"10.0.0.8": {"mac": "00:00:5e:33:44:88", "nom": "", "ports": [23]}, "10.0.0.5": {"mac": "00:00:5e:33:44:89", "nom": "", "ports": []}}, ["10.0.0.0/24"])
     _c5, _, _a5, _n5 = suivre(_copie(_c), _n5, "2026-12-02", ["10.0.0.0/24"], {"sw1", "sw2"}, {"sw1", "sw2"})
     assert _n5 == ["10.0.0.5", "10.0.0.8"] and _a5 == ["Adresse 10.0.0.5 utilisée par deux appareils : 00:00:5e:33:44:55, 00:00:5e:33:44:89"], (_n5, _a5)
+    # N842 : la borne n'est connue que par sw1 ; il est muet, elle répond au balayage : son câble reste, et le chat garde sa carte.
+    _b = {"10.0.0.9": {"mac": "", "nom": "", "ports": [80]}}
+    _v = {"port": "Gi1/0/7", "nom": "borne", "mac": "00:00:5e:33:44:07", "ip": "10.0.0.9", "distant": "eth0", "nature": "borne Wi-Fi", "modele": ""}
+    _c8 = suivre({}, assembler({"sw1": {**_r["sw1"], "voisins": [_v]}}, _e, [], {}, _b, ["10.0.0.0/24"]), "2026-12-01", ["10.0.0.0/24"], {"sw1"}, {"sw1", "sw2"})[0]
+    _c8 = suivre(_copie(_c8), assembler({}, _e, [], {}, _b, ["10.0.0.0/24"]), "2026-12-02", ["10.0.0.0/24"], set(), {"sw1", "sw2"})[0]
+    assert pour_le_chat(_c8, [], "")["coupures"]["sw1"]["ports"]["Gi1/0/7"] == ["borne"]
     # Table ARP vidée, puis revenue : ni nouvel appareil, ni doublon (constaté sur le banc virtuel, N853).
     _muet = assembler({}, _e, [], {}, {"10.0.0.5": {"mac": "", "nom": "", "ports": []}, "10.0.0.6": {"mac": "", "nom": "", "ports": []}}, ["10.0.0.0/24"])
     _c6, _, _, _n6 = suivre(_copie(_c), _muet, "2026-12-02", ["10.0.0.0/24"], set(), {"sw1", "sw2"})

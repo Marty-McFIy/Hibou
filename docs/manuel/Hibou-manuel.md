@@ -1332,7 +1332,7 @@ Ensuite, demande dans le chat :
 | « Qu’est-ce qui tombe si je coupe sw2 ? », ou un de ses ports | les appareils qui n’atteindraient plus le reste du réseau |
 | « Quelles adresses sont libres ? » | les adresses libres et en conflit de chaque plage. Vérifie aussi la plage de ton serveur DHCP |
 
-Seules les personnes qui lisent `hibou-nuit` ont ces réponses. Un appareil inconnu est signalé avec son port. Un téléphone qui change d’adresse à chaque connexion peut revenir comme inconnu.
+Seules les personnes qui lisent `hibou-nuit` ont ces réponses : au départ, les équipes doc et dev. Un appareil inconnu est signalé avec son port. Un téléphone qui change d’adresse à chaque connexion peut revenir comme inconnu.
 
 ## Corriger et prévoir
 

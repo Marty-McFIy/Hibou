@@ -774,7 +774,7 @@ def annuler(i, qui, c, nuit, journal):
     journal("nuit annuler", f"{i} par {qui} : {p['action']} sur {p['equipement']}")
     rc, out = ecrire(e, p["retour"], fam, nuit)
     rc, out, apres = relu(relire, rc, out)
-    ok = rc == 0 and not (p.get("attendu") and typees.controle(p, apres))
+    ok = rc == 0 and not ((p.get("attendu") or p["action"] == "port-trunk-vlan") and typees.controle(p, apres))
     p.update(etat="annulée" if ok else "à vérifier", annule_par=qui,
              annule=datetime.datetime.now().astimezone().isoformat(timespec="seconds"))
     texte = "retour arrière fait" if ok else f"retour arrière incertain, à vérifier à la main ({out.strip()[-200:]})"

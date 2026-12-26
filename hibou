@@ -3271,14 +3271,29 @@ verifier_dkms() {
   fait "Module NVIDIA $NVIDIA_VERSION compilé pour le noyau $k."
 }
 
+forgejo_garde() {  # vrai si Forgejo tourne et que « up » le gardera tel quel (même configuration) (N872)
+  local h
+  h=$(cd /srv/forgejo && docker compose config --hash forgejo 2>/dev/null | awk '{print $2}')
+  [[ -n "$h" && "$(docker inspect -f '{{.State.Running}} {{index .Config.Labels "com.docker.compose.config-hash"}}' hibou-forge-forgejo-1 2>/dev/null)" == "true $h" ]]
+}
+
 demarrer() {  # dossier [services...]
-  if [[ "$1" == /srv/forgejo ]]; then
+  local cles=/srv/forgejo/data/git/.ssh/authorized_keys
+  if [[ "$1" == /srv/forgejo ]] && ! forgejo_garde; then
     # N756 : fichier dérivé de la base ; une ligne écrite par un autre binaire (ou une clé retirée) fait s’arrêter Forgejo
     # (« unexpected ssh public key »). Effacé avant le démarrage, Forgejo le refait depuis la base.
-    rm -f /srv/forgejo/data/git/.ssh/authorized_keys
+    # N872 : seulement si Forgejo va vraiment (re)démarrer : il ne refait le fichier qu’à son démarrage, et la mise à jour
+    # appelle demarrer plusieurs fois ; effacé sous un Forgejo qui tourne, git par SSH restait coupé pour tout le monde.
+    rm -f "$cles"
   fi
   (cd "$1" && docker compose up -d --quiet-pull --remove-orphans "${@:2}") \
     || erreur "Les services de $1 ne démarrent pas." "Lis : docker compose -f $1/compose.yaml logs --tail 50"
+  if [[ "$1" == /srv/forgejo && ! -s "$cles" ]] && forgejo_garde; then
+    # Fichier absent sous un Forgejo qui tourne : refait depuis la base. Binaire gitea exprès : la ligne écrite par
+    # « forgejo » diffère, et Forgejo refuserait alors de démarrer la fois suivante (N756).
+    sleep 5; [[ -s "$cles" ]] || docker exec -u git hibou-forge-forgejo-1 gitea --config /data/gitea/conf/app.ini admin regenerate keys >/dev/null 2>&1 \
+      || note "Clés SSH de Forgejo non refaites : git par SSH coupé jusqu’au prochain redémarrage de Forgejo (docker restart hibou-forge-forgejo-1)."
+  fi
   # « up » réussit même si un conteneur plante juste après (ex. droits d’un volume). B107 : l’ancien contrôle (état « restarting »
   # vu dans les 30 s) ratait un service lent à planter (ComfyUI : ~40 s avant l’erreur). On compte les redémarrages de 40 à 90 s :
   # avant 40 s, runner et oauth2-proxy redémarrent normalement en attendant Forgejo.
@@ -14182,6 +14197,9 @@ PY
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
     # N757 : une liste de cartes vide donne [] et non [""] (le runtime NVIDIA refuse une carte vide).
     [[ "$(liste_json)" == "[]" && "$(liste_json 0 2)" == '["0","2"]' ]] || erreur "Cartes : liste vide mal écrite dans le compose (N757)."
+    # N872 : authorized_keys effacé seulement si Forgejo va redémarrer, refait sinon avec le binaire gitea ; l’essai l’ouvre par SSH.
+    declare -f demarrer | grep -q '! forgejo_garde; then' && declare -f demarrer | grep -q 'docker exec -u git hibou-forge-forgejo-1 gitea --config' \
+      && declare -f essai_forge | grep -q 'successfully authenticated' || erreur "Forge : git par SSH coupé après une mise à jour (N872)."
     # N754 : chaque volume nommé d’un compose est déclaré dans son « volumes: { … } » (sinon le compose est refusé au démarrage).
     local vol; vol=$(awk '/^    (image|build): / {dans = 1} dans && /^ +volumes: \[/ {l = $0; while (match(l, /"[a-z][a-z0-9-]*:\/[a-z]/)) {n = substr(l, RSTART + 1); sub(/:.*/, "", n); u[n] = 1; l = substr(l, RSTART + RLENGTH)}}
       dans && match($0, /^      - "?[a-z][a-z0-9-]*:\/[a-z]/) {n = $2; gsub(/"/, "", n); sub(/:.*/, "", n); u[n] = 1}
@@ -15923,6 +15941,15 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
     || { printf 'R\techec\tCompte d’essai\tForgejo refuse de le créer\n'; return 1; }
   for eq in doc dev; do api PUT "/teams/$(equipe_id "$eq")/members/$nom" >/dev/null; done
   printf 'R\tok\tCompte d’essai temporaire\t%s\n' "$nom"
+  # N872 : une clé SSH d’essai ouvre bien la forge (une mise à jour avait coupé git par SSH pour tout le monde).
+  local cle_ssh; cle_ssh=$(mktemp -d /tmp/hibou-essai-ssh.XXXXXX)
+  ssh-keygen -q -t ed25519 -N "" -C "$nom" -f "$cle_ssh/k" \
+    && api POST "/admin/users/$nom/keys" "$(jq -nc --arg k "$(cat "$cle_ssh/k.pub")" '{title:"essai",key:$k}')" >/dev/null \
+    && sleep 2 && ssh -T -p 2222 -i "$cle_ssh/k" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+         -o ConnectTimeout=10 git@127.0.0.1 2>&1 | grep -q "successfully authenticated" \
+    && printf 'R\tok\tGit par SSH\tclé d’essai acceptée par la forge\n' \
+    || printf 'R\techec\tGit par SSH\tclé d’essai refusée : docker exec -u git hibou-forge-forgejo-1 gitea --config /data/gitea/conf/app.ini admin regenerate keys\n'
+  rm -rf "$cle_ssh"
   if composant chat; then
     docker cp "$b/amorces/essai/hibou_essai.py" hibou-forge-open-webui-1:/tmp/hibou_essai.py >/dev/null
     docker cp "$b/amorces/open-webui/publier_forgejo.py" hibou-forge-open-webui-1:/tmp/hibou_publier_forgejo.py >/dev/null

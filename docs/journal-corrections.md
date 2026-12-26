@@ -3959,3 +3959,13 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : la clé du chat est renouvelée à chaque passage de Hibou (`securite.env` réécrit) ; le chargeur gardait celle de son démarrage.
 - Diff : `securite.env` est monté en lecture seule dans le chargeur ; sur un 401, la clé du jour est relue et la demande refaite une fois.
 - Test : autotest (faux serveur qui refuse l’ancienne clé : la demande passe avec la nouvelle ; une clé toujours refusée remonte l’erreur).
+
+### N872 — Après une mise à jour de forge, git par SSH refusé pour tout le monde (suite de N756)
+
+- Constat : après `mettre-a-jour forge`, toute clé SSH est refusée sur le port git de la forge, jusqu’au prochain redémarrage de Forgejo.
+- Cause : N756 efface `authorized_keys` à chaque appel de `demarrer /srv/forgejo`, or Forgejo ne le refait qu’à son démarrage ; la mise à jour
+  appelle `demarrer` plusieurs fois, et seul le premier appel recrée Forgejo.
+- Diff : effacé seulement si Forgejo va (re)démarrer (configuration changée ou conteneur arrêté). Absent sous un Forgejo qui tourne : refait
+  depuis la base avec le binaire `gitea` (la ligne écrite par `forgejo` diffère et ferait refuser le démarrage suivant). `hibou essai` ouvre
+  la forge avec une clé SSH d’essai.
+- Test : autotest. Au banc : fichier absent après la mise à jour, clé refusée ; fichier refait, clé acceptée.

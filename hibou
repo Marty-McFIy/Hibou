@@ -8701,7 +8701,9 @@ fiche_secours() {  # [bundle]
     rm -f "$f.pdf"; printf '# Fiche de secours\n\n%s\n' "$md" > "$f.md"
     note "Forge n’a pas pu en faire un PDF (éteinte, sans le chat, ou d’une version plus ancienne) : fiche en texte, à imprimer telle quelle : $f.md"
   fi
-  install -d /var/lib/hibou; date +%s > /var/lib/hibou/fiche-secours
+  # Date de la dernière fiche, lue par la supervision : « À activer » de la page d’administration (N832).
+  local d=/var/lib/prometheus/node-exporter
+  [[ ! -d "$d" ]] || { echo "hibou_fiche_secours_timestamp $(date +%s)" > "$d/hibou_fiche.prom.tmp" && chmod 644 "$d/hibou_fiche.prom.tmp" && mv "$d/hibou_fiche.prom.tmp" "$d/hibou_fiche.prom"; }
 }
 
 supervision_evaluation() {

@@ -973,6 +973,9 @@ et, pour l’hôte de forge, tout le reste.
 | Demandes | suivre chaque demande et son compte rendu ; journal des accès |
 | Avis | lire les avis et les idées de l’équipe |
 
+En bas de la vue d’ensemble, **À activer** liste les protections que Hibou sait faire et qui sont encore coupées : sauvegarde, copie hors du cluster, alertes, fiche de secours, renouvellement des secrets, second administrateur. Chacune dit
+ce que tu risques sans elle, et donne la commande ou l’onglet. La liste disparaît quand tout est en place.
+
 La page montre des nombres, des dates et des noms d’outils, jamais le contenu d’un échange. Une valeur que Hibou ne mesure pas s’affiche « inconnu ».
 
 ## Gérer une personne

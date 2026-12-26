@@ -3960,5 +3960,11 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 ### N831 — Le mode d’emploi d’une panne est sur le serveur en panne
 - Constat : le manuel et `hibou-docs` sont servis par forge. Forge arrêtée, l’administrateur n’a plus ni les adresses, ni l’ordre de redémarrage, ni la commande à lancer.
 - Diff : `hibou fiche-secours`, sur un hôte Proxmox. `fiche_secours_md` écrit la fiche d’après `config.env` et l’hôte réel de chaque VM (`pvesh`) ; forge en fait un PDF à la
-  charte par `hibou-conformite --rendre`. Forge éteinte : la fiche sort en texte. Les emplacements des secrets sont des cases à remplir à la main. Date de la dernière fiche : `/var/lib/hibou/fiche-secours`.
+  charte par `hibou-conformite --rendre`. Forge éteinte : la fiche sort en texte. Les emplacements des secrets sont des cases à remplir à la main. Date de la dernière fiche : mesure `hibou_fiche_secours_timestamp`.
 - Test : autotest (serveurs, hôtes et ordre justes, hôte inconnu à noter, aucun secret, sites sans PBS ni ntfy) ; PDF fait avec le vrai module d’export : 2 pages, relues. Pas essayé sur un serveur.
+
+### N832 — Une protection coupée ne se voit nulle part
+- Constat : copie hors du cluster, renouvellement automatique des secrets ou fiche de secours existent, mais rien ne dit à l’administrateur qu’il ne s’en sert pas.
+- Diff : `a_activer` dans `amorces/admin/page.py` (sept protections, d’après `config.env`, les mesures et les comptes) et une liste en bas de la vue d’ensemble. Une valeur inconnue n’affiche rien. Les
+  choix sans risque (annuaire, durée de conservation) n’y sont pas. `copier()` remplace le bloc de commande déjà écrit une fois.
+- Test : contrôles de `page.py` (tout activé ou inconnu : liste vide ; tout coupé : sept lignes dans l’ordre) ; page affichée avec des données simulées, Brume en 1280 px et Nuit en 390 px. Pas essayé sur un serveur.

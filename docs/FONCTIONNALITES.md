@@ -209,6 +209,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Contenu des sauvegardes prouvé | Essais mensuels (VM et hors cluster) : bases vérifiées, comptes, dépôts, tickets, conversations et fichiers comptés et comparés à la forge en service ; arrêt avant de remplir le stockage ; alerte si aucun essai n’a eu lieu ; bouton dans la page d’administration | À essayer sur un serveur (essayé avec un Proxmox simulé et une vraie base Forgejo) |
 | Sauvegarde hors cluster | `hibou hors-cluster` : Proxmox Backup Server, chiffrée côté client, relue après envoi ; jeton qui n’efface rien | Validé |
 | Essai de reprise hors cluster | Chaque mois, ou `hibou essai-reprise` : la sauvegarde hors cluster est rouverte et contrôlée, résultat au dossier de conformité (0.20.0) | Validé (38 s) |
+| « À activer » | Vue d’ensemble de la page d’administration : protections encore coupées, risque, commande ou onglet | À valider (données simulées, N832) |
 | Fiche de secours | `hibou fiche-secours` : deux pages à imprimer (serveurs, ordre de redémarrage, commande selon la panne, cases à remplir à la main), sans secret | À valider (PDF réel fait hors serveur, N831) |
 | Reconstruire après la perte du cluster | `hibou reconstruire` : nouvelle forge depuis l’instantané hors cluster, données identiques | Validé (41 min) |
 | Haute disponibilité de forge | Activée seule si le cluster le permet (quorum, 3 votes, stockage partagé) ; jamais sur les hôtes de doc et dev | À valider (bascule réelle) |

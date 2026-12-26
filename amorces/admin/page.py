@@ -559,6 +559,31 @@ def version_bundle():
         return None
 
 
+def a_activer(lire, sauvegardes, secrets, personnes, fiche, hote_vu, maintenant):
+    """Protections encore coupées → [{titre, detail, commande ou page}], la plus utile d'abord. `lire` : réglage de config.env par son
+    nom ; `fiche` : dates des fiches de secours, None si la supervision se tait. Inconnu : on ne dit rien. Fonction pure."""
+    composants, r = lire("HIBOU_COMPOSANTS").split(","), []
+
+    def dire(titre, detail, commande="", page=""):
+        r.append({"titre": titre, "detail": detail, "commande": commande, "page": page})
+    if composants != [""] and "sauvegarde" not in composants:
+        dire("Sauvegarde de chaque nuit", "Sans elle, un disque perdu emporte les dépôts, le chat et les comptes.", page="serveurs")
+    if not lire("HIBOU_PBS_SERVEUR") and not sauvegardes.get("hors_cluster"):
+        dire("Copie hors du cluster", "Les sauvegardes sont au même endroit que forge : un incendie ou un rançongiciel les prend ensemble.", "hibou hors-cluster")
+    if not hote_vu:
+        dire("Actions depuis cette page", "Aucun hôte Proxmox ne vient chercher les demandes : les boutons restent sans effet.", "hibou admin-web activer")
+    if composants != [""] and "notifications" not in composants:
+        dire("Alertes", "Un disque plein ou un service arrêté ne prévient personne.", page="serveurs")
+    if fiche is not None and maintenant - max(fiche, default=0) > 365 * 86400:
+        dire("Fiche de secours", "La dernière a plus d’un an : refais-la et remplace celle qui est imprimée." if fiche else
+             "Deux pages à imprimer, pour le jour où forge ne répond plus et cette page non plus.", "hibou fiche-secours")
+    if secrets.get("jours") == 0:
+        dire("Renouvellement automatique des secrets", "Une clé interne copiée un jour reste valable tant que rien ne la change.", page="serveurs")
+    if len(personnes) > 1 and not any(p["role"] == "admin" for p in personnes):
+        dire("Second administrateur", "Le jour où tu es absent, personne d’autre ne peut ouvrir cette page.", page="personnes")
+    return r
+
+
 def completion():
     """#90 : modèle de complétion gardé au dernier contrôle de dev, et ses délais ; None si jamais contrôlé."""
     c = prometheus("hibou_completion_7b")
@@ -628,15 +653,18 @@ def donnees(moi="admin"):
     personnes = liste_personnes(comptes_forgejo(), cles(), act, principal())
     regles, err_regles = regles_autonomie()
     h = historique(60)
+    fiche = prometheus("hibou_fiche_secours_timestamp")
     try:
         vu = int(open(os.path.join(D, "hote-vu")).read())
     except (OSError, ValueError):
         vu = 0
+    secrets = {"jours": max([int(v) for _, v in prometheus("hibou_secrets_auto_jours") or []], default=None),
+               "t": max([v for _, v in prometheus("hibou_secrets_renouveles_timestamp") or []], default=0)}
     return {"moi": moi, "maintenant": int(time.time()), "version": version_bundle(), "serveurs": serveurs, "cartes": cartes,
             "llm_en_cours": en_file("hibou_llm_en_cours"), "llm_en_attente": en_file("hibou_llm_en_attente"),
             "sauvegardes": sauvegardes, "liste_sauvegardes": liste_sauvegardes(),
-            "secrets": {"jours": max([int(v) for _, v in prometheus("hibou_secrets_auto_jours") or []], default=None),
-                        "t": max([v for _, v in prometheus("hibou_secrets_renouveles_timestamp") or []], default=0)},
+            "secrets": secrets,
+            "a_activer": a_activer(reglage, sauvegardes, secrets, personnes, None if fiche is None else [v for _, v in fiche], vu, time.time()),
             "disques": disques,
             "usage": usage_7j(None if (rs := prometheus_serie("hibou_llm_requetes_total[7d:5m]")) is None else
                               [(m, compte(p, time.time() - 7 * 86400)) for m, p in rs], prometheus("hibou_llm_contexte_max")),
@@ -686,6 +714,13 @@ _c = {"alice": {"courriel": "a@x", "actif": True, "annuaire": False, "site": Fal
 assert (role("Alice", _c), role("bob", _c), role("carl", _c), role("inconnu", _c), role("", _c), role("alice", {})) == ("admin", None, None, None, None, None)
 assert [(p["nom"], p["role"], p["fin"]) for p in liste_personnes(_c, {"alice": ("doc", "K" * 20), "chef": ("dev", "J" * 20)}, {}, "chef")] == \
     [("alice", "admin", "KKKK"), ("chef", "principal", "JJJJ"), ("bob", None, "")]
+_s = {"HIBOU_COMPOSANTS": "chat,sauvegarde,notifications", "HIBOU_PBS_SERVEUR": "x"}
+_p = [{"role": "principal"}, {"role": "admin"}]
+_aa = lambda s, *r: [x["titre"] for x in a_activer(lambda n: s.get(n, ""), *r)]   # noqa: E731
+assert _aa(_s, {}, {"jours": 90}, _p, [9e8], 1, 9e8 + 5) == [] == _aa({}, {"hors_cluster": 5}, {"jours": None}, _p[:1], None, 1, 9e8), "tout activé, ou inconnu : rien"
+assert _aa({"HIBOU_COMPOSANTS": "chat"}, {}, {"jours": 0}, [_p[0], {"role": None}], [], 0, 9e8) == ["Sauvegarde de chaque nuit", "Copie hors du cluster",
+    "Actions depuis cette page", "Alertes", "Fiche de secours", "Renouvellement automatique des secrets", "Second administrateur"]
+assert "plus d’un an" in a_activer(_s.get, {}, {}, _p, [9e8 - 4e7], 1, 9e8)[0]["detail"]
 assert actions.RESERVEES <= set(actions.ACTIONS)
 assert "&lt;b&gt;" in page("<b>") and "@QUI@" not in page("x"), "nom affiché tel quel"
 assert not re.search(r"https?://|#[0-9A-Fa-f]{6}\b", PAGE), "ni ressource extérieure, ni couleur en dur"

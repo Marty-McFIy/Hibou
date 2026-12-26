@@ -50,6 +50,7 @@ DONNEES = {   # même forme que donnees() dans amorces/admin/page.py
     "disques": [{"role": "forge", "pourcent": 58}, {"role": "doc", "pourcent": 25}, {"role": "dev", "pourcent": 29}],
     "liste_sauvegardes": [{"vol": f"s:{n}", "t": T - 4 * H - n * 24 * H, "taille": 22_400_000_000 - n * 90_000_000, "note": ""} for n in range(3)],
     "secrets": {"jours": 90, "t": T - 33 * 24 * H},
+    "a_activer": [],
     "avis": {"tickets": [], "chat": None, "forge": ""},
     "usage": {"Chat": 412, "Hibou · Code": 761, "Complétion dans l’éditeur": 254},
     "controles": {"ok": 38, "attention": 0, "echec": 0}, "completion": None,

@@ -16405,13 +16405,15 @@ essai_comptes_cible() {
   (
     est_hote_pve() { :; }; exiger_root() { :; }; verrou_bundle() { :; }; chiffrer_secrets() { :; }; cle_ssh_vm() { :; }
     appliquer_role() { :; }; roles_ia() { echo doc; }; cle() { echo neuve; }
-    secrets() { HIBOU_UTILISATEURS=("aa|aa@essai.lan|m|doc|k1" "bb|bb@essai.lan|m|dev|k2" "cc|cc@essai.lan|m|doc|k3"); HIBOU_RETIRES=(); HIBOU_ADMINISTRATEURS=(); HIBOU_ADMIN_NOM=chef; PHRASE=x; HIBOU_IP_FORGE=192.0.2.1; }
+    secrets() { HIBOU_UTILISATEURS=("aa|aa@essai.lan|m|doc|k1" "bb|bb@essai.lan|m|dev|k2" "cc|cc@essai.lan|m|doc|k3"); HIBOU_RETIRES=(); HIBOU_ADMINISTRATEURS=(); HIBOU_ADMIN_NOM=chef; HIBOU_ADMIN_MDP=SECRET; PHRASE=x; HIBOU_IP_FORGE=192.0.2.1; }
     ssh_vm() { echo "$2" >> "$t/cmd-$ESSAI_CAS"; }
     ESSAI_CAS=retirer comptes "$t/b" retirer aa
     ESSAI_CAS=cle comptes "$t/b" nouvelle-cle bb
+    ESSAI_CAS=confier comptes "$t/b" confier aa bb   # N833 : le mot de passe passe par l’entrée, jamais dans la commande
   ) > /dev/null 2>&1
   local ok=0
   grep -q 'retirer aa' "$t/cmd-retirer" 2>/dev/null && ! grep -qwE 'bb|cc' "$t/cmd-retirer" \
+    && [[ "$(cat "$t/cmd-confier")" == *"depart.py confier aa bb" ]] && ! grep -q SECRET "$t/cmd-confier" \
     && grep -q 'retirer bb' "$t/cmd-cle" 2>/dev/null && ! grep -qwE 'aa|cc' "$t/cmd-cle" || ok=1
   rm -rf "$t"; return "$ok"
 }
@@ -16441,11 +16443,19 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   # N650 : ni identifiant ni courriel du compte administrateur de Hibou pour une autre personne.
   reserve() { [[ "$1" != "$HIBOU_ADMIN_NOM" && "${2,,}" != "${HIBOU_ADMIN_MAIL,,}" ]] || erreur "$1 ($2) : identifiant ou courriel du compte administrateur de Hibou." "Choisis-en un autre."; }
   index_de() { local j u; for j in "${!HIBOU_UTILISATEURS[@]}"; do [[ "${HIBOU_UTILISATEURS[j]%%|*}" == "$1" ]] && { echo "$j"; return 0; }; done; echo -1; }
+  # N833 : ce qui repose sur une personne, puis ses tickets et ses pages donnés à une autre (le compte administrateur passe par l’entrée).
+  sur_forge_depart() { cle_ssh_vm; ssh_vm "$HIBOU_IP_FORGE" "sudo timeout 300 python3 -I /usr/local/lib/hibou/admin/depart.py $*"; }
+  repose_sur() {  # → vrai si quelque chose repose sur cette personne
+    local l; l=$(sur_forge_depart lister "$1" < /dev/null 2>/dev/null) || { note "Forge ne dit pas ce qui repose sur $1 (éteinte, ou pas encore à jour) : regarde ses tickets et ses pages dans la forge."; return 1; }
+    [[ -n "$l" ]] || return 1
+    dire "Repose sur $1 :"; printf '%s\n' "$l" | sed 's/^/    - /'
+  }
+  confier_a() { printf '%s:%s\n' "$HIBOU_ADMIN_NOM" "$HIBOU_ADMIN_MDP" | sur_forge_depart confier "$1" "$2" 2>&1 | sed 's/^/  /'; }
   if [[ -z "$action" ]]; then   # menu
     lister
-    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Ajouter plusieurs personnes (fichier)" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Donner ou retirer le rôle administrateur" "Retirer une personne" "Effacer les données d’une personne retirée" "Rien"
+    local c; choisir c "Que faire ?" 1 "Ajouter une personne" "Ajouter plusieurs personnes (fichier)" "Changer ses équipes" "Changer sa priorité" "Lui donner une nouvelle clé" "Donner ou retirer le rôle administrateur" "Retirer une personne" "Effacer les données d’une personne retirée" "Voir ce qui repose sur une personne" "Rien"
     case $c in
-      1) action=ajouter ;; 2) action=importer ;; 3) action=equipes ;; 4) action=priorite ;; 5) action=nouvelle-cle ;; 6) action=administrateur ;; 7) action=retirer ;; 8) action=effacer ;; *) return 0 ;;
+      1) action=ajouter ;; 2) action=importer ;; 3) action=equipes ;; 4) action=priorite ;; 5) action=nouvelle-cle ;; 6) action=administrateur ;; 7) action=retirer ;; 8) action=effacer ;; 9) action=depart ;; *) return 0 ;;
     esac
     set -- "$action"
   fi
@@ -16453,6 +16463,14 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
   case "$action" in
     lister) lister; return 0 ;;
     effacer) comptes_effacer "$b" "${2:-}" "${3:-}"; return ;;
+    depart|confier)   # rien ne change dans les comptes ; personnes de l’annuaire comprises
+      local autre="${3:-}"; nom="${2:-}"; [[ -n "$nom" ]] || demander nom "Identifiant" "" '^[a-z0-9][a-z0-9._-]{1,39}$'
+      [[ "$nom" =~ ^[a-z0-9][a-z0-9._-]{1,39}$ && ( "$action" == depart || "$autre" =~ ^[a-z0-9][a-z0-9._-]{1,39}$ ) ]] \
+        || erreur "Demande refusée." "hibou comptes depart <identifiant>, ou hibou comptes confier <identifiant> <autre>"
+      if [[ "$action" == confier ]]; then confier_a "$nom" "$autre" || erreur "Rien n’est confié (voir ci-dessus)."
+      elif repose_sur "$nom"; then note "Pour donner ses tickets et ses pages à quelqu’un : hibou comptes confier $nom <autre>"
+      else note "Rien d’autre à signaler pour $nom."; fi
+      return 0 ;;
     ajouter)
       nom="${2:-}"; mail="${3:-}"; eq="${4:-}"; rang="${5:-}"
       [[ -n "$nom" ]] || demander nom "Identifiant" "" '^[a-z][a-z0-9-]{1,30}$'
@@ -16516,6 +16534,10 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
         retirer)
           [[ "$nom" != "$HIBOU_ADMIN_NOM" ]] || erreur "$nom est le compte administrateur de Hibou : il ne se retire pas."
           [[ " ${HIBOU_ADMINISTRATEURS[*]} " != *" $nom "* ]] || erreur "$nom a le rôle administrateur." "Retire-le d’abord : hibou comptes administrateur $nom non"
+          if repose_sur "$nom" && [[ -t 0 ]]; then
+            local autre=""; demander autre "À qui confier ses tickets et ses pages ? (vide : personne)" "" '^([a-z0-9][a-z0-9._-]{1,39})?$'
+            [[ -z "$autre" ]] || confier_a "$nom" "$autre" || erreur "$nom n’est pas retiré : ses tickets ou ses pages ne sont pas confiés (voir ci-dessus)." "Relance, avec quelqu’un d’autre ou une réponse vide."
+          fi
           unset 'HIBOU_UTILISATEURS[trouve]'; HIBOU_UTILISATEURS=("${HIBOU_UTILISATEURS[@]}"); HIBOU_RETIRES+=("$nom")
           fait "$nom retiré : connexion bloquée, équipes quittées, instance OpenCode arrêtée. Ses dépôts et son espace de travail restent." ;;
       esac ;;
@@ -16547,7 +16569,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
         [[ "$mot" == "$nom" ]] || { note "Rien n’est changé."; return 0; }
       fi
       HIBOU_ADMINISTRATEURS=("${r[@]}") ;;
-    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | importer <fichier.csv> | equipes | priorite | nouvelle-cle | administrateur | retirer | effacer]" ;;
+    *) erreur "Action inconnue : $action." "hibou comptes [dossier] [lister | ajouter | importer <fichier.csv> | equipes | priorite | nouvelle-cle | administrateur | depart | confier | retirer | effacer]" ;;
   esac
   chiffrer_secrets "$b" "$PHRASE"
   (cd "$b" && sed -i -E "s|^[0-9a-f]{64}  (\./)?secrets\.chiffre$|$(sha256sum secrets.chiffre | cut -c1-64)  \1secrets.chiffre|" SHA256SUMS)
@@ -17263,7 +17285,7 @@ admin_page_installer() {  # bundle
   install -d -m 700 "$d" "$d/file" "$d/vues" /usr/local/lib/hibou/admin
   [[ -s "$d/cle" ]] || ssh-keygen -q -t ed25519 -N "" -C "hibou-admin@forge.$DOMAINE" -f "$d/cle"
   printf '%s\n' "$HIBOU_ADMIN_NOM" > "$d/principal"   # seul compte sans restriction (N650)
-  install -m 644 "$b/amorces/admin/actions.py" "$b/amorces/admin/page.py" "$b/amorces/admin/page.html" /usr/local/lib/hibou/admin/
+  install -m 644 "$b/amorces/admin/actions.py" "$b/amorces/admin/page.py" "$b/amorces/admin/depart.py" "$b/amorces/admin/page.html" /usr/local/lib/hibou/admin/
   cat > /etc/systemd/system/hibou-admin.service <<'U'
 [Unit]
 Description=Hibou : page d’administration (demandes signées, exécutées par l’hôte Proxmox)
@@ -18086,7 +18108,7 @@ aide() {
                          auto 90 : refait seul tous les 90 jours, la nuit, sans toucher aux clés personnelles ; non : coupé.
     hibou diagnostic [--panne] [dossier]  Sur l’hôte Proxmox : contrôle tout, rapport sans secret dans /root. --panne : rapport complet à envoyer, sans secret ni nom.
     hibou en-ligne [dossier]             Hôte Proxmox connecté : prépare le bundle dans une VM temporaire et installe, sans disque.
-    hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, administrateur, retirer, effacer ; appliqué à forge, doc, dev.
+    hibou comptes [dossier] [action]     Personnes : lister, ajouter, equipes, priorite, nouvelle-cle, administrateur, depart, confier, retirer, effacer ; appliqué à forge, doc, dev.
     hibou annuaire [dossier] [retirer]   Active Directory : connexion avec le compte de l’entreprise, équipes selon les groupes.
     hibou sauvegarder [dossier]          Sur l’hôte de forge : sauvegarde complète de forge, tout de suite.
     hibou restaurer [forge] [dossier] [sauvegarde]   Remet forge dans l’état d’une sauvegarde nocturne (état actuel sauvegardé d’abord).

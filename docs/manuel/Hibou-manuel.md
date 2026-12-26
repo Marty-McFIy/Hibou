@@ -850,6 +850,8 @@ Le changement s’applique à forge, doc et dev. Si une VM est injoignable, la c
 ./hibou comptes equipes carole dev
 ./hibou comptes priorite carole 1
 ./hibou comptes nouvelle-cle carole
+./hibou comptes depart carole             # ce qui repose sur elle, rien ne change
+./hibou comptes confier carole bob        # ses tickets et ses pages passent à bob
 ./hibou comptes retirer carole
 ```
 
@@ -857,6 +859,20 @@ Le changement s’applique à forge, doc et dev. Si une VM est injoignable, la c
 - **Retirer** : la connexion est bloquée, les dépôts et le travail sont gardés.
 
 `./hibou comptes`, sans rien d’autre, ouvre un menu avec les mêmes choix.
+
+## Préparer le départ d’une personne
+
+Avant de retirer quelqu’un, regarde ce qui repose sur cette personne : `./hibou comptes depart carole`, ou sa fiche dans la page d’administration.
+
+| Ce que Hibou montre | Ce que tu peux faire |
+| --- | --- |
+| tickets à son nom, pages dont elle est responsable | **Confier** : les tickets changent de main, les pages passent par une seule pull request à relire |
+| pull requests de sa main, relectures attendues | les finir, les fermer ou changer de relecteur dans la forge |
+| travail jamais poussé dans son espace de code | lui demander de le pousser avant de partir |
+| dépôts personnels, tâches programmées dans le chat | transférer le dépôt dans Forgejo, refaire la tâche avec un autre compte |
+
+Si la personne choisie n’a pas accès à un dépôt, ses tickets n’y changent pas de main, et la réponse le dit. `./hibou comptes retirer` montre la même liste et demande à qui confier le tout. Cela marche aussi pour un compte de
+l’annuaire : confie d’abord, puis sors-le du groupe.
 
 ## Donner le rôle administrateur
 
@@ -1990,7 +2006,7 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 
 | Commande | Où | Effet |
 | --- | --- | --- |
-| `comptes [action]` | hôte | `lister`, `ajouter`, `equipes`, `priorite`, `nouvelle-cle`, `administrateur`, `retirer`, `effacer` |
+| `comptes [action]` | hôte | `lister`, `ajouter`, `equipes`, `priorite`, `nouvelle-cle`, `administrateur`, `depart`, `confier`, `retirer`, `effacer` |
 | `conservation [<mois>\|jamais]` | hôte | durée de vie des conversations |
 | `annuaire [retirer]` | hôte de forge | Active Directory |
 | `admin-web activer\|desactiver` | hôte de forge, et hôtes de doc et dev | page d’administration |

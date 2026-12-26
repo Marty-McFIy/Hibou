@@ -13,6 +13,7 @@ import hmac, html, http.server, json, os, re, sqlite3, subprocess, sys, time, ur
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import actions  # noqa: E402
+import depart
 
 D = os.environ.get("HIBOU_ADMIN_DOSSIER", "/srv/hibou/admin")
 AMONT = os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")
@@ -678,7 +679,7 @@ def donnees(moi="admin"):
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html"), encoding="utf-8") as _f:
     PAGE = _f.read()   # habillage : jetons et composants de la charte (/charte.css)
 # Toutes les actions de la liste fermée ont leur bouton dans la page (vérifié plus bas).
-ACTIONS_PAGE = {"comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer",
+ACTIONS_PAGE = {"comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer", "comptes-confier",
                 "comptes-administrateur", "composants", "mettre-a-jour", "mettre-a-jour-programmee", "diagnostic", "essai", "essai-restauration", "bench", "renouveler-secrets",
                 "secrets-auto", "sauvegarder", "restaurer",
                 "maintenance-annoncer", "maintenance-retirer", "nuit-appliquer", "nuit-refuser", "nuit-annuler", "nuit-arreter",
@@ -803,6 +804,11 @@ class R(http.server.BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 vu = 0
             return self.envoyer(200, {"vu": vu, "maintenant": int(time.time())})
+        if p.endswith("/depart"):   # ce qui repose sur une personne, lu à l'ouverture de sa fiche (N833)
+            nom = urllib.parse.unquote(self.path.partition("nom=")[2].split("&")[0]).lower()
+            if self.headers.get("X-Hibou-Admin") != "1" or not depart.NOM.fullmatch(nom):
+                return self.envoyer(403, {"erreur": "refusé"})
+            return self.envoyer(200, depart.phrases(depart.lister(nom)))
         if p.endswith("/donnees"):
             if self.headers.get("X-Hibou-Admin") != "1":
                 return self.envoyer(403, {"erreur": "en-tête manquant"})

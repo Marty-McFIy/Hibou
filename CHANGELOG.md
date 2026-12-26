@@ -8,6 +8,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Prévenu même si forge tombe** : les alertes partent de forge ; doc et dev la surveillent et préviennent eux-mêmes, après 5 minutes, quand elle s’arrête, quand ses alertes ne partent plus, et à son retour (N830).
 - **Fiche de secours à imprimer** : `hibou fiche-secours` donne deux pages à garder près des serveurs : où est quoi, dans quel ordre rallumer, quelle commande selon la panne. Aucun secret dedans (N831).
 - **« À activer »** : la page d’administration liste les protections encore coupées, ce que tu risques sans elles, et la commande ou l’onglet pour les mettre en place (N832).
+- **Départ d’une personne sans rien perdre** : `hibou comptes depart`, ou sa fiche dans la page d’administration, montre ce qui repose sur elle (tickets, pages, pull requests, relectures, travail jamais poussé, dépôts, tâches programmées) ; « Confier » donne ses tickets et ses pages à quelqu’un d’autre (N833).
 
 ## 0.28.0 — à paraître
 

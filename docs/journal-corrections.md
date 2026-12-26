@@ -3968,3 +3968,11 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : `a_activer` dans `amorces/admin/page.py` (sept protections, d’après `config.env`, les mesures et les comptes) et une liste en bas de la vue d’ensemble. Une valeur inconnue n’affiche rien. Les
   choix sans risque (annuaire, durée de conservation) n’y sont pas. `copier()` remplace le bloc de commande déjà écrit une fois.
 - Test : contrôles de `page.py` (tout activé ou inconnu : liste vide ; tout coupé : sept lignes dans l’ordre) ; page affichée avec des données simulées, Brume en 1280 px et Nuit en 390 px. Pas essayé sur un serveur.
+
+### N833 — Une personne part, ses tickets et ses pages restent à son nom
+- Constat : `comptes retirer` bloque la connexion sans rien dire de ce qui était à sa charge. Tickets jamais repris, pages sans responsable actif, travail jamais poussé découvert à l’effacement.
+- Diff : `amorces/admin/depart.py` (liste, puis tickets réassignés et pages par une pull request), `comptes depart` et `comptes confier`, question posée par `comptes retirer`, section dans la fiche de la page
+  d’administration. L’espace de code se lit par le conteneur de la personne : un dépôt préparé par elle ne s’ouvre jamais avec les droits de forge. Des tâches du chat, seulement le nombre.
+- Trouvé en essayant : Forgejo 17 retire l’ancienne personne d’un ticket puis refuse la nouvelle si elle n’a pas accès au dépôt ; le ticket restait sans personne. L’accès est vérifié avant.
+- Test : contrôles du module et de `comptes` (mot de passe absent de la commande) ; vrai Forgejo 17.0.5 en conteneur : tickets, dépôt inaccessible, pages dans un dossier avec espace et accent, pull request d’un
+  seul commit, autre responsable intact. Travail non poussé et tâches du chat : pas essayés sur de vrais services.

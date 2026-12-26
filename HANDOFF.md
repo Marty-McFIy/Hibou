@@ -12,6 +12,7 @@ Essais au banc, à faire en un passage après `mettre-a-jour forge`, puis `doc`,
    (`qm shutdown`) : un message après 5 minutes, un autre au retour. Arrêter `hibou-forge-prometheus-1` 16 minutes : « alertes de forge coupées ». `free -h` de la VM avant et après.
 2. Fiche de secours (N831) : `./hibou fiche-secours` sur l’hôte de forge puis sur un autre ; PDF de deux pages, hôtes justes. Forge éteinte : la fiche sort en `.md`.
 3. « À activer » (N832) : sur la vue d’ensemble, chaque ligne correspond à l’état réel ; lancer `./hibou fiche-secours`, la ligne disparaît dans les deux minutes ; « Ouvrir » mène au bon onglet.
+4. Départ (N833) : un compte d’essai avec un ticket, une page `responsable:`, une pull request, un dépôt cloné et modifié dans Hibou · Code, une tâche programmée : tout est dans `hibou comptes depart` et dans sa fiche ; « Confier » à un autre, puis `comptes retirer`.
 <!-- essais équipe -->
 
 À la fusion avec la 1.0.0 : la même alerte peut aussi partir par le relais de courriel (N430), depuis doc ou dev.

@@ -4597,6 +4597,14 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Limite : les fonctions sont repérées par leurs retraits ; un code sans retrait est mal lu. Les méthodes et fonctions exportées ne sont jamais dites inutiles.
 - Test : autotest ; code Python de Hibou lui-même (note B, points justes) ; nuit complète sur la même forge : trois tickets, trois pull requests, mesures écrites.
 
+### N823 — Fusion annulée sans avoir rejoué les tests d’avant (Rust), tests npm en échec lus « aucun test »
+
+- Symptôme (relecture, avant toute sortie) : `main` cassée par une fusion dans un projet Rust : l’annulation est proposée même si les tests échouaient déjà avant elle. Un script npm qui
+  sort en 3 rend la CI verte.
+- Cause : `annuler` ne rejouait les tests d’avant que pour les codes 1 et 2 ; `cargo test` sort en 101. `hibou-tests` rendait le code de `npm test` tel quel, et 3 y veut dire « aucun test ».
+- Diff : les tests d’avant sont rejoués pour tout échec, sauf un délai dépassé ; un échec de `npm test` sort toujours en 1.
+- Test : `hibou-tests` sur un projet dont le script `test` fait `exit 3` : sortie 1, contre 3 avant.
+
 ## Idées réunies, 0.35.0 (N887, N888)
 
 ### N887 — Hibou · Code : archive d’une personne et bilan du mois aveugles après le passage à OpenCode 2

@@ -297,7 +297,7 @@ def annuler(depot, princ, sha, echecs):
         if not ok:
             raise RuntimeError(f"dépôt non cloné : {sortie[-200:]}")
         apres, journal = a.lancer(nom, "hibou-tests", depot, 900)
-        avant = a.lancer(nom, f"git clean -qfdx && git checkout -qf {sha}^1 && hibou-tests", depot, 900)[0] if apres == 1 or apres == 2 else 0
+        avant = a.lancer(nom, f"git clean -qfdx && git checkout -qf {sha}^1 && hibou-tests", depot, 900)[0] if apres not in (0, 3, 124) else 0
         if apres in (0, 3) or avant not in (0, 3) or apres == 124:
             a.commenter(depot, n, f"Après cette fusion, la tâche « {echecs[0][0]} » échoue sur `{princ}`, mais " + (
                 "les mêmes tests passent quand je les rejoue : échec passager, ou propre à la CI. " if apres in (0, 3) else

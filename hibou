@@ -9675,13 +9675,13 @@ if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
       || { echo "Annuaire injoignable : équipe $eq inchangée."; continue; }
     id=$(api "/orgs/hibou/teams/search?q=$eq" | jq -r --arg n "$eq" '.data[] | select(.name == $n) | .id')
     [[ -n "$id" ]] || continue
-    # N843 : le dépôt de Hibou · Infra est dans une organisation à part, dont l’équipe suit celle-ci.
+    # N843 : le dépôt de Hibou · Infra est dans une organisation à part, dont l’équipe suit celle-ci. Elle passe en premier : un échec est repris au passage suivant.
     infra=""; [[ $eq != administration ]] || infra=$(api "/orgs/hibou-administration/teams/search?q=administration" 2>/dev/null | jq -r '.data[] | select(.name == "administration") | .id' || true)
     dans=$(api "/teams/$id/members?limit=500" | jq -r '.[].login | ascii_downcase' | sort -u)
     for u in $(comm -23 <(printf '%s\n' "$ad" | sed '/^$/d') <(printf '%s\n' "$dans" | sed '/^$/d')); do
       # Compte pas encore créé par Forgejo (synchronisation toutes les 5 minutes, ou première connexion) : au passage suivant.
-      modifier PUT "/teams/$id/members/$u" && echo "Annuaire : $u ajouté à l’équipe $eq." || continue
-      [[ -z "$infra" ]] || modifier PUT "/teams/$infra/members/$u" || echo "Annuaire : $u, accès à hibou-nuit non donné." >&2
+      [[ -z "$infra" ]] || modifier PUT "/teams/$infra/members/$u" || continue
+      modifier PUT "/teams/$id/members/$u" && echo "Annuaire : $u ajouté à l’équipe $eq." || true
     done
     # Groupe des administrateurs vide : le rôle est retiré à tous (le compte administrateur de Hibou garde ses droits, il n’est pas dans cette équipe).
     [[ -n "$ad" || $eq == administration ]] || { echo "Annuaire : groupe de l’équipe $eq vide, aucun retrait par sécurité."; continue; }
@@ -9697,8 +9697,8 @@ if [[ -f /srv/hibou/annuaire.env && -f /srv/hibou/annuaire.curl ]]; then
     else rm -f "/srv/hibou/etat/annuaire-masse-$eq.txt"; masse_metrique "annuaire-$eq" 0; fi
     for u in $(comm -13 <(printf '%s\n' "$ad") <(printf '%s\n' "$dans" | sed '/^$/d')); do
       [[ "$u" =~ ^(essai-|hibou-) ]] && continue; grep -qixF "$u" <<< "$garde" && continue
+      [[ -z "$infra" ]] || modifier DELETE "/teams/$infra/members/$u" || continue
       modifier DELETE "/teams/$id/members/$u" && echo "Annuaire : $u retiré de l’équipe $eq." || continue
-      [[ -z "$infra" ]] || modifier DELETE "/teams/$infra/members/$u" || echo "Annuaire : $u, accès à hibou-nuit non retiré." >&2
       [[ $eq != administration ]] || timeout 90 /usr/local/lib/hibou/hibou-acces deconnecter "$u" || true
     done
   done

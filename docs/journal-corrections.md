@@ -4057,3 +4057,13 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : la révocation pose l’arrêt d’urgence ; `activer` ne le lève pas (c’est voulu : les clés neuves ne sont pas encore posées), mais ne le disait pas.
 - Diff : `activer` signale l’arrêt d’urgence encore posé ; le message de `revoquer` donne toutes les étapes de la réactivation (préparation des changements comprise, sans elle pas de clé d’écriture), `hibou nuit reprendre` en dernier ; `ecriture` prévient quand la clé ne sera pas créée.
 - Test : autotest. Au banc : révocation, réactivation, clés neuves posées, reprise, passe d’essai.
+
+### N892 — Forge restaurée : Forgejo s’arrête en boucle sur une clé SSH inattendue
+
+- Constat (banc, essai de restauration) : dans la VM restaurée, Forgejo ne répond pas ; son journal dit « An unexpected ssh public key was discovered »
+  et il s’arrête à chaque démarrage. L’essai échoue, une vraie restauration laisserait la forge hors service.
+- Cause : la copie de nuit prend la VM en marche ; son `authorized_keys` peut ne plus correspondre à la base (clé retirée entre-temps), et
+  Forgejo refuse alors de démarrer (N756).
+- Diff : le fichier refusé est effacé et Forgejo relancé : au démarrage de la VM, à la mise à jour, dans l’essai de restauration et après
+  `hibou restaurer` (une sauvegarde porte le code de sa version, sans cette réparation).
+- Test : autotest. Au banc : sauvegarde de la nuit restaurée à part, réseau coupé : Forgejo arrêté en boucle, puis répond après la réparation.

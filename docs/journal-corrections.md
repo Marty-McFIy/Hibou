@@ -3866,6 +3866,15 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   l’auteur garde ses souvenirs, et son chat hors du dossier s’en sert encore. Une conversation hors du dossier reste refusée.
 - Limite : une réponse déjà écrite dans le dossier devient lisible quand il est partagé ; la fenêtre de partage le dit.
 
+### N755 — Documentation de sécurité : 12 « échecs » à chaque préparation, guides de l’ANSSI en double
+- Constat : chaque bundle annonçait 12 échecs. 11 venaient d’un seul PDF de l’ANSSI, retiré du portail (404) mais cité par 11 pages de guides ;
+  le 12e était une adresse mal découpée dans la page NIS 2 (texte de la page pris avec le lien). Le même défaut faisait entrer chaque guide
+  autant de fois que de pages le citaient : 6 542 lignes d’index pour 255 fichiers, avec des titres empruntés aux pages voisines.
+- Diff : un PDF n’est pris qu’une fois, avec le titre de la page qui en cite le moins (le nom du fichier quand seules des pages-sommaires
+  le citent) ; adresse de la page NIS 2 découpée sans le texte qui suit, titre tiré du fichier pour un document autre que NIS 2 ; un lien mort
+  chez l’éditeur (404, 410) est annoncé à part, comme tel, et ne compte plus comme échec ; un échec dit sa cause (code HTTP ou erreur).
+- Test : partie ANSSI relancée sur le bundle du banc : 256 documents, 0 échec, 1 lien mort annoncé ; autotest.
+
 ### N754 — Mise à jour de forge refusée : volume d’Alertmanager non déclaré
 - Constat : au banc, `mettre-a-jour forge` depuis la 0.26.0 s’arrête : « service "alertmanager" refers to undefined volume alertmanager »,
   puis retour automatique à l’instantané (réussi).

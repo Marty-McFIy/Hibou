@@ -2847,7 +2847,7 @@ EOF
   install -d "$SORTIE/securite/ajouts"
   cp -a "$SORTIE/securite.d/ajouts/." "$SORTIE/securite/ajouts/" 2>/dev/null || true   # dossier d’ajouts vide : rien à copier
   HIBOU_SECURITE_SOURCES="${HIBOU_SECURITE_SOURCES-$SOURCES_SECURITE}" python3 - "$SORTIE" <<'PY' || erreur "Le portail de l’ANSSI ne répond pas." "Relance plus tard : HIBOU_PARTIES=securite ./hibou telecharger …"
-import concurrent.futures as cf, html, json, os, pathlib, re, sys, unicodedata, urllib.parse, urllib.request
+import concurrent.futures as cf, html, json, os, pathlib, re, sys, unicodedata, urllib.error, urllib.parse, urllib.request
 S = pathlib.Path(sys.argv[1]); B = "https://messervices.cyber.gouv.fr"
 SOURCES = set(os.environ["HIBOU_SECURITE_SOURCES"].split(","))
 def lire(u):
@@ -2863,9 +2863,12 @@ def lire(u):
 def nom_fichier(n):  # nom ASCII sans espace : empreintes et différentiels sans surprise
     n = unicodedata.normalize("NFKD", n).encode("ascii", "ignore").decode()
     return re.sub(r"[^A-Za-z0-9._-]+", "_", n).strip("_")
-index, echecs = [], 0
+index, echecs, absents, deja = [], 0, 0, set()
 def garder(famille, u, titre, nom=None, brut=False):  # brut : nom d’origine (ANSSI, autres), comme avant la 0.11.0
-    global echecs
+    global echecs, absents
+    if u in deja:   # N755 : un même PDF cité par plusieurs pages n’est pris (ou compté en échec) qu’une fois
+        return
+    deja.add(u)
     (S / "securite" / famille).mkdir(parents=True, exist_ok=True)
     n = nom or u.rsplit("/", 1)[1].split("?")[0]
     if famille == "ue":
@@ -2879,8 +2882,13 @@ def garder(famille, u, titre, nom=None, brut=False):  # brut : nom d’origine (
                 raise ValueError("pas un PDF")
             f.write_bytes(d)
         index.append(f"{famille}/{f.name}\t{titre}\t{u}")
-    except Exception:
-        echecs += 1; print(f"  non téléchargé : {u}")
+    except urllib.error.HTTPError as e:
+        if e.code in (404, 410):   # N755 : lien mort chez l’éditeur, rien à retenter
+            absents += 1; print(f"  absent chez l’éditeur ({e.code}) : {u}")
+        else:
+            echecs += 1; print(f"  non téléchargé ({e.code}) : {u}")
+    except Exception as e:
+        echecs += 1; print(f"  non téléchargé ({type(e).__name__}) : {u}")
 
 # Guides de l’ANSSI : tout le portail, relu à chaque préparation.
 slugs = []
@@ -2892,17 +2900,26 @@ if "anssi" in SOURCES:
     slugs = sorted({x for x in re.findall(r"/guides/([A-Za-z0-9-]+)", lire(B + "/guides").decode(errors="replace")) if not x.lower().startswith("en-")})
     with cf.ThreadPoolExecutor(4) as ex:
         pages = list(ex.map(lambda x: (x, *page(x)), slugs))
+    # N755 : une page cite aussi des guides voisins ; chaque PDF prend le titre de la page qui en cite le moins (la sienne).
+    meilleure = {}
     for slug, titre, pdfs in pages:
         if "(EN)" in titre:  # version anglaise d’un guide déjà présent en français
             continue
         for i, u in enumerate(pdfs):
-            garder("anssi", u, f"ANSSI · {titre}" + (f" ({i + 1})" if len(pdfs) > 1 else ""), brut=True)
+            if u not in meilleure or len(pdfs) < meilleure[u][0]:
+                meilleure[u] = (len(pdfs), titre, i)
+    for u, (n, titre, i) in sorted(meilleure.items()):
+        if n > 3:   # page qui en cite beaucoup (sommaire, dossier) : le nom du fichier dit mieux de quoi il s’agit
+            titre = re.sub(r"[\s_-]+", " ", urllib.parse.unquote(u.rsplit("/", 1)[1])[:-4]).strip(); n = 1
+        garder("anssi", u, f"ANSSI · {titre}" + (f" ({i + 1})" if n > 1 else ""), brut=True)
     # NIS 2 : référentiel ReCyF et présentation, hors catalogue des guides (page dédiée, adresses datées qui changent à chaque version).
     try:
-        for chemin in sorted(set(re.findall(r'/documents-ressources/[^"]+?\.pdf', lire(B + "/nis2").decode(errors="replace")))):
+        for chemin in sorted(set(re.findall(r'/documents-ressources/[^"&<>\s]+?\.pdf', lire(B + "/nis2").decode(errors="replace")))):
             if "suivi" in chemin.lower():   # tableau des modifications entre deux versions : inutile pour répondre
                 continue
-            titre = "Référentiel Cyber France (ReCyF), mesures NIS 2" if "recyf" in chemin.lower() else "Présentation de la directive NIS 2"
+            nom = urllib.parse.unquote(chemin.rsplit("/", 1)[1])[:-4]
+            titre = ("Référentiel Cyber France (ReCyF), mesures NIS 2" if "recyf" in chemin.lower() else
+                     "Présentation de la directive NIS 2" if "nis" in nom.lower() else re.sub(r"[\s_-]+", " ", nom).strip())
             garder("anssi", B + chemin, f"ANSSI · {titre}", brut=True)
     except Exception:
         echecs += 1; print("  non téléchargé : page NIS 2 de l’ANSSI")
@@ -2998,7 +3015,7 @@ for k, ligne in enumerate(index):
 familles = {}
 for ligne in index:
     familles[ligne.split("/", 1)[0]] = familles.get(ligne.split("/", 1)[0], 0) + 1
-print(f"  {len(index)} documents (" + ", ".join(f"{k} {v}" for k, v in sorted(familles.items())) + f"), {echecs} échec(s).")
+print(f"  {len(index)} documents (" + ", ".join(f"{k} {v}" for k, v in sorted(familles.items())) + f"), {echecs} échec(s)" + (f", {absents} lien(s) mort(s) chez l’éditeur" if absents else "") + ".")
 PY
   fait "Documentation de sécurité : $(du -sh "$SORTIE/securite" | cut -f1) dans securite/."
   fi

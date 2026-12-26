@@ -4,7 +4,7 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 
-Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’il faut refusionner ici de temps en temps. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
+Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’il faut refusionner ici de temps en temps (dernière reprise : N891 à N895). Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
 (#77, PR 94), procédures réutilisables (#78, PR 101). Numéros du journal : N200 à N203, N350, N351, N861 à N865 (relecture) ; libres : N204 à N229.
 **Rien n’est essayé sur un serveur Hibou ni avec un vrai modèle** : vrai Open WebUI 0.14.3 (paquet pip), retouché comme sur un serveur, modèle simulé.
 
@@ -23,6 +23,8 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’i
 Il fait seul les points 1, 2 et 5 ci-dessous (sauf ce qui suit) et prend les captures en Brume densité 4, en Nuit et au téléphone. Reste à la main, rappelé en fin de compte rendu :
 exports des Créations ouverts dans leurs logiciels, plein écran et portail ; correction d’une page déjà créée ; tâche `[notification]` ; menu du chat sans « Automatisations » ;
 point 3 (postes Windows et Linux) ; point 4 (gel). Premier passage : le comparer à l’essai manuel avant de s’y fier. Pas encore lancé sur un vrai banc.
+Garde relue à la fusion : refus hors d’un banc déclaré, refaite juste avant la mise à jour et juste avant le retour arrière, et sur les numéros des trois VM. Une déclaration
+faite à la main sur une vraie installation l’autoriserait : ne jamais en déclarer une. Un banc déclaré avant cette fusion est à déclarer de nouveau (empreinte changée).
 
 **Un seul passage au banc** (forge ; doc et dev allumés)
 

@@ -14324,6 +14324,8 @@ PY
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
     # N757 : une liste de cartes vide donne [] et non [""] (le runtime NVIDIA refuse une carte vide).
     [[ "$(liste_json)" == "[]" && "$(liste_json 0 2)" == '["0","2"]' ]] || erreur "Cartes : liste vide mal écrite dans le compose (N757)."
+    # N890 : la relance du chat demandée par « couper » est faite avant l’effacement, pas pendant.
+    declare -f effacer_forge | grep -q 'rm -f /srv/hibou/etat/chat-a-relancer' || erreur "Effacer une personne : relance du chat pendant l’effacement (N890)."
     # N872 : authorized_keys effacé seulement si Forgejo va redémarrer, refait sinon avec le binaire gitea ; l’essai l’ouvre par SSH.
     declare -f demarrer | grep -q '! forgejo_garde; then' && declare -f demarrer | grep -q 'docker exec -u git hibou-forge-forgejo-1 gitea --config' \
       && declare -f essai_forge | grep -q 'successfully authenticated' || erreur "Forge : git par SSH coupé après une mise à jour (N872)."
@@ -14756,6 +14758,7 @@ cas = {
 }
 for texte, attendu in cas.items():
     assert g.type_demande(texte) == attendu, (texte, g.type_demande(texte))
+assert g.type_demande(g.texte_de({"content": "<attached_files>\n<file type=\"file\" name=\"a.docx\"/>\n</attached_files>\n\nRédige une procédure de sauvegarde"})) == "procedure"   # N778 : fichier joint
 # « Documente le dépôt X » : enchaînement lancé par le filtre (0.11.0) ; une question sur la documentation ne le déclenche pas.
 for texte, attendu in [("Documente le dépôt modele-projet.", True), ("Peux-tu documenter le projet hibou-infra ?", True),
                        ("Fais la documentation du repo outils", True), ("Où est documenté le dépôt outils ?", False),
@@ -16774,6 +16777,12 @@ effacer_forge() {  # bundle identifiant courriel|- [--effacer] — dans la VM fo
   # Le compte Forgejo en dernier : il donne l’adresse, donc une commande interrompue se relance.
   if (( ${#dossiers[@]} )); then rm -rf -- "${dossiers[@]}"; fait "Hibou · Code : espace de travail et conversations effacés."; fi
   if [[ -n "$mail" ]] && composant chat; then
+    # N890 : « couper » demande une relance du chat, faite par la minuterie dès qu’aucune réponse n’est en cours. Tombée pendant
+    # l’effacement, elle l’interrompait (« effacement incomplet » sans cause). Relance faite ici, avant, puis attente du chat.
+    if [[ -f /srv/hibou/etat/chat-a-relancer ]]; then
+      docker restart hibou-forge-open-webui-1 >/dev/null && rm -f /srv/hibou/etat/chat-a-relancer && date +%s > /srv/hibou/etat/chat-relance-a-verifier
+      local k; for k in $(seq 60); do curl -fsS -m 5 -o /dev/null http://127.0.0.1:8081/health && break; sleep 5; done
+    fi
     s=$(chat_donnees effacer "$mail") || erreur "Chat : effacement incomplet." "Relance la même commande : elle reprend où elle s’est arrêtée."
     sed -n 's/^NOTE //p' <<< "$s" | while read -r d; do note "$d"; done
     fait "Chat : $(grep -q '^AUCUN' <<< "$s" && echo "aucun compte" || echo "compte et données effacés")."

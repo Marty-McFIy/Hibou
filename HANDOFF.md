@@ -50,6 +50,7 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’i
 1. Bundle, `mettre-a-jour forge` depuis la version fiabilité, `diagnostic`, `essai` ; `/static/hibou/mermaid.min.js` servi ; pull request des outils de
    `hibou-docs` fusionnée. Sur la forge mise à jour : injection d’origine des souvenirs coupée, webhooks des automatisations coupés.
 2. Avec un compte ordinaire et les vrais modèles, dans une même suite de conversations :
+   - avec un fichier joint : « Rédige une procédure à partir de ce fichier » (gabarit suivi) et « Souviens-toi que … » (N778) ;
    - souvenirs : « souviens-toi que », question liée, question sans rapport (rien de joint), « oublie que », interrupteur coupé ;
    - recherche approfondie (bouton) sur une question couverte par la documentation, le matériel et la forge : les trois dans les sources, puis export PDF ;
    - procédure publiée moins de deux minutes après la fusion (`journalctl -u hibou-publication`) ; publique, par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;

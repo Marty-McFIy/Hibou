@@ -15943,7 +15943,7 @@ essai_chargeur_repos() {
   [[ -f "$c" ]] || return 1
   grep -q '                attendre_repos(dernier)' "$c" || return 1
   grep -q 'reseau=(--network container:hibou-forge-prometheus-1 -e PROM_URL=http://localhost:9090)' "$0" || return 1   # cloison
-  grep -q -- '-v /srv/hibou/securite.env:/etc/hibou/securite.env:ro -v "$1/securite:/securite:ro"' "$0" || return 1   # N759 : clé relue
+  grep -q -- '-v /srv/hibou/securite.env:/etc/hibou/securite.env:ro -v "$1/securite:/securite:ro"' "$0" || return 1   # N761 : clé relue
   PROM_URL=http://192.0.2.1:9 PLAGE=0-24 LENT=10 PRESSION_IO=101 timeout 60 python3 -I - "$c" <<'PY'
 import importlib.util, sys, time
 spec = importlib.util.spec_from_file_location("c", sys.argv[1]); c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)
@@ -15987,7 +15987,7 @@ c.appel = appel
 lignes = [["anssi/a.pdf", "Guide A"], ["anssi/b.pdf", "Guide B"], ["anssi/c.pdf", "Guide C"]] + [[f"x/{k}.pdf", f"Autre {k}"] for k in range(100)]
 assert c.nettoyer("b", lignes, lambda t: t) == 3 and sorted(retires) == ["2", "5", "6"], retires
 retires.clear(); assert c.nettoyer("b", lignes[:3], lambda t: t) == 0 and not retires
-# N759 : clé renouvelée pendant le chargement : sur un 401, la clé du jour est relue et la demande refaite une fois.
+# N761 : clé renouvelée pendant le chargement : sur un 401, la clé du jour est relue et la demande refaite une fois.
 c2 = importlib.util.module_from_spec(spec); spec.loader.exec_module(c2)
 class K(http.server.BaseHTTPRequestHandler):
     def do_GET(self):

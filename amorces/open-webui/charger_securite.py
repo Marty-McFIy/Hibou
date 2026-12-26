@@ -25,7 +25,7 @@ CLES = os.environ.get("CLES_FICHIER", "/etc/hibou/securite.env")
 
 
 def cle_relue():
-    """N759 : la clé du chat est renouvelée à chaque passage de Hibou, parfois au milieu d’un chargement de plusieurs heures.
+    """N761 : la clé du chat est renouvelée à chaque passage de Hibou, parfois au milieu d’un chargement de plusieurs heures.
     Sur un refus (401), on relit la clé du jour dans securite.env (monté en lecture seule)."""
     try:
         for ligne in open(CLES, encoding="utf-8"):

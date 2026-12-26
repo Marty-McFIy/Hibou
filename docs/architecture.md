@@ -113,8 +113,8 @@ forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau is
 2. Elle valide le brouillon ; l’outil `publier_forgejo` crée `redaction/<personne>/<chemin>-<date>`, commite au nom de
    la personne et ouvre la pull request dans `hibou-docs`.
 3. Le runner contrôle le style Markdown, les sections du gabarit et les schémas Mermaid ; le relecteur donne son avis.
-4. Une autre personne approuve et fusionne. Le site `docs.` est reconstruit et la base « Hibou · Documentation »
-   resynchronisée : Hibou répond alors avec cette page comme source.
+4. Une autre personne approuve et fusionne. Dans les minutes qui suivent, `hibou-publication` (sur forge) reconstruit le site `docs.`
+   et resynchronise la base « Hibou · Documentation » : Hibou répond alors avec cette page comme source.
 5. À tout moment, l’outil `exporter_document` produit un `.docx`, `.pdf`, `.pptx` ou `.xlsx` téléchargeable.
 
 Longues conversations : le filtre `compression_contexte` résume les anciens échanges au-delà de 70 % du contexte

@@ -669,6 +669,16 @@ def main():
         r.raise_for_status()
         return r.json() if r.content else {}
 
+    def arbre_complet(base):
+        """Toutes les entrées : Forgejo rend 1000 entrées au plus par page (N879)."""
+        r, page = [], 1
+        while True:
+            x = api("GET", f"{base}?recursive=true&per_page=1000&page={page}")
+            r += x.get("tree") or []
+            if not x.get("truncated") or not x.get("tree"):
+                return r
+            page += 1
+
     if not os.environ.get("WEBUI_SECRET_KEY"):
         cle = next((c for c in ("/app/backend/.webui_secret_key", "/app/backend/data/.webui_secret_key") if os.path.exists(c)), "")
         os.environ["WEBUI_SECRET_KEY"] = open(cle).read().strip() if cle else ""
@@ -714,7 +724,7 @@ def main():
             print("Modèle non réglé (« Documenter un dépôt ») : sujets non titrés, ticket non touché.")
             groupes, sec = [], True
         # Pages existantes : titre + début, pour signaler la plus proche de chaque sujet.
-        arbre = api("GET", f"/repos/{docs}/git/trees/main?recursive=true&per_page=10000").get("tree", []) if groupes else []
+        arbre = arbre_complet(f"/repos/{docs}/git/trees/main") if groupes else []
         pages = []
         for e in arbre:
             if e.get("type") == "blob" and e["path"].startswith("docs/") and e["path"].endswith(".md") and e["path"] != "docs/index.md":
@@ -799,23 +809,14 @@ U
   systemctl daemon-reload && systemctl enable --now hibou-questions.timer >/dev/null 2>&1
   fait "Questions fréquentes chaque lundi à 7 h 15 : ticket « Questions fréquentes » dans hibou-docs (sujets d’au moins ${HIBOU_QUESTIONS_PERSONNES:-3} personnes, sans question ni auteur)."
 }
-# Volumes du runner de documentation : /partage en plus quand le partage réseau est coché (copie hors ligne du site).
 # Limites d’un job (N671, conseil de Forgejo) : pas de privilège repris, et la moitié de la mémoire de forge au plus : un test
 # qui s’emballe s’arrête seul, au lieu de faire tomber la forge et le chat.
 options_jobs() { echo "--security-opt=no-new-privileges:true --pids-limit=4096 --memory=$(awk '/^MemTotal/ {g = int($2 / 2097152); print (g < 1 ? 1 : g)}' /proc/meminfo)g"; }
-runner_volumes() {
-  local f=/srv/forgejo/runner/config.yml o v avant
+runner_volumes() {  # le runner contrôle les pages, l’hôte les publie (publication_installer, N860) : aucun dossier de l’hôte dans un job
+  local f=/srv/forgejo/runner/config.yml avant
   [[ -f "$f" ]] || return 0
   avant=$(sha256sum < "$f")
-  if composant partage; then
-    install -d -m 755 /srv/docs-partage
-    o='-v /srv/docs-site:/publication -v /srv/docs-partage:/partage'; v='"/srv/docs-site", "/srv/docs-partage"'
-  else o='-v /srv/docs-site:/publication'; v='"/srv/docs-site"'; fi
-  # #78 : procédures réutilisables, écrites par le runner, lues par Hibou · Code (serveur et postes).
-  install -d -m 755 /srv/docs-procedures
-  o+=' -v /srv/docs-procedures:/procedures'; v="[$v, \"/srv/docs-procedures\"]"
-  o="$(options_jobs) $o"
-  sed -i -E "s|^  options: .*|  options: $o|; s|^  valid_volumes: .*|  valid_volumes: $v|" "$f"
+  sed -i -E "s|^  options: .*|  options: $(options_jobs)|; s|^  valid_volumes: .*|  valid_volumes: []|" "$f"
   [[ "$(sha256sum < "$f")" == "$avant" ]] || (cd /srv/forgejo && docker compose restart runner >/dev/null 2>&1) || true
 }
 # Partage SMB en lecture seule de la copie hors ligne du site (site/ et markdown/), compte unique « lecture » (0.14.0, #32).
@@ -862,7 +863,6 @@ partage_installer() {  # bundle
 SMB
   testparm -s /etc/samba/smb.conf >/dev/null 2>&1 || erreur "Samba refuse sa configuration." "Détail : testparm -s /etc/samba/smb.conf"
   systemctl enable smbd >/dev/null 2>&1; systemctl restart smbd
-  runner_volumes
   touch "$acces"; chmod 600 "$acces"; sed -i '/^Partage de la documentation/d' "$acces"
   printf 'Partage de la documentation : %s  compte lecture, mot de passe %s\n' "$unc" "$(cat "$mdp")" >> "$acces"
   fait "Partage $unc en lecture seule (compte « lecture », mot de passe dans $acces), réseaux : $reseaux."
@@ -3282,14 +3282,29 @@ verifier_dkms() {
   fait "Module NVIDIA $NVIDIA_VERSION compilé pour le noyau $k."
 }
 
+forgejo_garde() {  # vrai si Forgejo tourne et que « up » le gardera tel quel (même configuration) (N872)
+  local h
+  h=$(cd /srv/forgejo && docker compose config --hash forgejo 2>/dev/null | awk '{print $2}')
+  [[ -n "$h" && "$(docker inspect -f '{{.State.Running}} {{index .Config.Labels "com.docker.compose.config-hash"}}' hibou-forge-forgejo-1 2>/dev/null)" == "true $h" ]]
+}
+
 demarrer() {  # dossier [services...]
-  if [[ "$1" == /srv/forgejo ]]; then
+  local cles=/srv/forgejo/data/git/.ssh/authorized_keys
+  if [[ "$1" == /srv/forgejo ]] && ! forgejo_garde; then
     # N756 : fichier dérivé de la base ; une ligne écrite par un autre binaire (ou une clé retirée) fait s’arrêter Forgejo
     # (« unexpected ssh public key »). Effacé avant le démarrage, Forgejo le refait depuis la base.
-    rm -f /srv/forgejo/data/git/.ssh/authorized_keys
+    # N872 : seulement si Forgejo va vraiment (re)démarrer : il ne refait le fichier qu’à son démarrage, et la mise à jour
+    # appelle demarrer plusieurs fois ; effacé sous un Forgejo qui tourne, git par SSH restait coupé pour tout le monde.
+    rm -f "$cles"
   fi
   (cd "$1" && docker compose up -d --quiet-pull --remove-orphans "${@:2}") \
     || erreur "Les services de $1 ne démarrent pas." "Lis : docker compose -f $1/compose.yaml logs --tail 50"
+  if [[ "$1" == /srv/forgejo && ! -s "$cles" ]] && forgejo_garde; then
+    # Fichier absent sous un Forgejo qui tourne : refait depuis la base. Binaire gitea exprès : la ligne écrite par
+    # « forgejo » diffère, et Forgejo refuserait alors de démarrer la fois suivante (N756).
+    sleep 5; [[ -s "$cles" ]] || docker exec -u git hibou-forge-forgejo-1 gitea --config /data/gitea/conf/app.ini admin regenerate keys >/dev/null 2>&1 \
+      || note "Clés SSH de Forgejo non refaites : git par SSH coupé jusqu’au prochain redémarrage de Forgejo (docker restart hibou-forge-forgejo-1)."
+  fi
   # « up » réussit même si un conteneur plante juste après (ex. droits d’un volume). B107 : l’ancien contrôle (état « restarting »
   # vu dans les 30 s) ratait un service lent à planter (ComfyUI : ~40 s avant l’erreur). On compte les redémarrages de 40 à 90 s :
   # avant 40 s, runner et oauth2-proxy redémarrent normalement en attendant Forgejo.
@@ -3900,6 +3915,10 @@ nuit_installer() {  # bundle
 }
 J
 )" '{content:$c,message:"Règles d’autonomie (palier 4) : tout attend la validation"}')" >/dev/null 2>&1 || true
+  # N866 : main relue, comme hibou-infra. hibou-redac y écrit les lectures de la nuit et les règles réglées dans la page d’administration.
+  api GET /repos/hibou/hibou-nuit/branch_protections/main >/dev/null 2>&1 \
+    || api POST /repos/hibou/hibou-nuit/branch_protections '{"rule_name":"main","enable_push":true,"enable_push_whitelist":true,"push_whitelist_usernames":["hibou-redac"],"required_approvals":1,"block_on_rejected_reviews":true,"dismiss_stale_approvals":true}' >/dev/null \
+    || note "Hibou · Infra : main de hibou-nuit non protégée. Relance la mise à jour, ou protège-la dans ses réglages (Branches)."
   local eq=() e s nom type adr cpt port cmds sec ecr sece
   IFS=';' read -ra eq <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
   local json='[]'
@@ -5887,6 +5906,10 @@ groups:
         expr: max(hibou_chat_sans_reponse) > 0
         for: 0m
         annotations: { resume: "Le chat ne répondait plus 5 minutes après sa relance : relancé de nouveau ({{ $value }} fois). S’il ne revient pas, sur forge : docker logs hibou-forge-open-webui-1, puis docker restart hibou-forge-open-webui-1." }
+      - alert: DocumentationNonPubliee   # N860 : avant, l’échec se voyait dans les Actions de hibou-docs
+        expr: max(hibou_publication_attente) > 0
+        for: 45m
+        annotations: { resume: "La dernière version relue de la documentation n’est pas publiée depuis 45 minutes. Sur forge : journalctl -u hibou-publication." }
       - alert: PagesARevoir   # 0.19.0 (#59) : source trop ancienne, ticket « Pages à revoir » ouvert dans hibou-docs
         expr: max(hibou_pages_a_revoir) > 0
         for: 1h
@@ -6366,7 +6389,9 @@ $liste
 
 Rien n’est effacé : tout reste dans le volume Docker hibou-forge_uptime-kuma. Pour le relancer à part, sur forge :
   sudo docker run -d --name uptime-kuma --restart unless-stopped -p 127.0.0.1:3001:3001 -v hibou-forge_uptime-kuma:/app/data hibou/uptime-kuma:actuel
+  echo 'AllowTcpForwarding local' | sudo tee /etc/ssh/sshd_config.d/05-uptime-kuma.conf && sudo systemctl reload ssh
 puis, depuis ton poste : ssh -L 3001:127.0.0.1:3001 hibou@<forge>, et http://127.0.0.1:3001
+Une fois fini, retire l’ouverture : sudo rm /etc/ssh/sshd_config.d/05-uptime-kuma.conf && sudo systemctl reload ssh
 EOF
   )
   note "Uptime Kuma retiré : les surveillances que tu y avais saisies ne tournent plus. Rien n’est effacé ; liste et commande pour le relancer : $f"
@@ -7261,7 +7286,7 @@ EOF
       [[ -z "$(equipe_id relecture)" ]] \
         || api PATCH "/teams/$(equipe_id relecture)" '{"name":"relecture","permission":"read","units":["repo.code","repo.pulls","repo.actions"],"includes_all_repositories":true}' >/dev/null
       ! composant accueil || { page_accueil; page_moi; }
-      ! composant documentation || { lecture_redac; docs_acces_installer; runner_volumes; }
+      ! composant documentation || { lecture_redac; docs_acces_installer; }
       fichiers_comptes
       demarrer /srv/forgejo
       annuaire_forgejo
@@ -7277,6 +7302,7 @@ EOF
     saute comptes || configurer "$b"
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
+  minuterie documentation hibou-publication publication_installer
   minuterie documentation hibou-import import_documents_installer
   minuterie documentation hibou-materiel materiel_installer
   minuterie chat hibou-chartes chartes_installer
@@ -7301,11 +7327,8 @@ print(json.dumps(r, ensure_ascii=False))
 PYA
   fi
   if composant partage; then partage_installer "$b"
-  else
-    runner_volumes
-    if systemctl is-enabled --quiet smbd 2>/dev/null; then
-      systemctl disable --now smbd >/dev/null 2>&1 || true; note "Partage réseau arrêté (composant « partage » décoché)."
-    fi
+  elif systemctl is-enabled --quiet smbd 2>/dev/null; then
+    systemctl disable --now smbd >/dev/null 2>&1 || true; note "Partage réseau arrêté (composant « partage » décoché)."
   fi
   agent_etiquette
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent | couleurs_charte > /srv/supervision/grafana/dashboards/agent.json
@@ -8862,14 +8885,13 @@ fiche_secours() {  # [bundle]
   md=$(pvesh get /cluster/resources --type vm --output-format json 2>/dev/null | jq -r '.[] | "\(.vmid) \(.node)"' | fiche_secours_md "$b") || erreur "Fiche impossible à écrire."
   f=/root/hibou-fiche-secours-$(date +%Y%m%d)
   if cle_ssh_vm && ssh_vm "$HIBOU_IP_FORGE" "sudo /usr/local/bin/hibou-conformite --rendre 'Fiche de secours'" <<< "$md" > "$f.pdf" 2>/dev/null && [[ "$(head -c4 "$f.pdf")" == %PDF ]]; then
+    # Date de la dernière fiche, pour « À activer » de la page d’administration (N832).
+    ssh_vm "$HIBOU_IP_FORGE" 'm=/srv/supervision/metriques; [ ! -d "$m" ] || echo "hibou_fiche_secours_timestamp $(date +%s)" | sudo tee "$m/fiche.prom" >/dev/null' || true
     fait "Fiche de secours : $f.pdf. Imprime-la, remplis le tableau à la main, et garde-la près des serveurs."
   else
     rm -f "$f.pdf"; printf '# Fiche de secours\n\n%s\n' "$md" > "$f.md"
     note "Forge n’a pas pu en faire un PDF (éteinte, sans le chat, ou d’une version plus ancienne) : fiche en texte, à imprimer telle quelle : $f.md"
   fi
-  # Date de la dernière fiche, lue par la supervision : « À activer » de la page d’administration (N832).
-  local d=/var/lib/prometheus/node-exporter
-  [[ ! -d "$d" ]] || { echo "hibou_fiche_secours_timestamp $(date +%s)" > "$d/hibou_fiche.prom.tmp" && chmod 644 "$d/hibou_fiche.prom.tmp" && mv "$d/hibou_fiche.prom.tmp" "$d/hibou_fiche.prom"; }
 }
 
 supervision_evaluation() {
@@ -9642,7 +9664,7 @@ outils_par_pr() {  # dépôt dossier_amorce [auteur de la PR, hibou-redac par d�
     else
     git_auth -C "$tmp/d" push -q -f origin "$b" \
       && jq -nc --arg b "$b" --arg v "$VERSION_HIBOU" '{head:$b, base:"main", title:("Hibou " + $v + " : mise à jour des outils"),
-           body:"Outils, workflow et gabarits de la nouvelle version du bundle. À relire et fusionner pour que le runner les utilise."}' \
+           body:"Outils, workflow et gabarits de la nouvelle version du bundle. À relire et fusionner pour que les contrôles des pages les utilisent."}' \
       | curl -fsS -K <(config_curl "$ADMIN" "$MDP") "${sudo[@]}" -H 'Content-Type: application/json' -X POST "http://127.0.0.1:3000/api/v1/repos/hibou/$1/pulls" -d @- >/dev/null \
       && note "$1 : outils de la version $VERSION_HIBOU proposés par pull request, à relire et fusionner." \
       || note "$1 : la pull request de mise à jour des outils n’a pas pu être ouverte."
@@ -10025,7 +10047,7 @@ docs_acces_installer() {  # 0.19.0 (#58) : pages du site de documentation réser
 """Hibou : droits de lecture du site de documentation (0.19.0, #58), service hibou-docs-acces.
 
 Caddy l'interroge après la connexion (oauth2-proxy) : X-Auth-Request-Groups donne les groupes Forgejo de la personne,
-X-Forwarded-Uri la page demandée. La carte /srv/docs-site/.equipes.json (écrite par le runner de hibou-docs) dit quelles
+X-Forwarded-Uri la page demandée. La carte /srv/docs-site/.equipes.json (écrite par hibou-publication) dit quelles
 adresses sont réservées et à qui. GET /verifier → 200 ou 403 ; GET /index → index de recherche sans les pages interdites.
 """
 import hmac, http.server, json, os, posixpath, re, subprocess, sys, urllib.parse
@@ -11619,6 +11641,17 @@ def api(m, p, **kw):
     return r.json() if r.content else {}
 
 
+def arbre_complet(base):
+    """Toutes les entrées : Forgejo rend 1000 entrées au plus par page (N879)."""
+    r, page = [], 1
+    while True:
+        x = api("GET", f"{base}?recursive=true&per_page=1000&page={page}")
+        r += x.get("tree") or []
+        if not x.get("truncated") or not x.get("tree"):
+            return r
+        page += 1
+
+
 def entete(t):
     m = re.match(r"^---\n(.*?)\n---\n", t or "", re.S)
     d = {}
@@ -11651,7 +11684,8 @@ try:
                 continue
         except (TypeError, ValueError):
             continue
-        ligne = b.execute("SELECT sources FROM chat_message WHERE id = ?", (meta.get("message_id") or "",)).fetchone()
+        ligne = b.execute("SELECT sources FROM chat_message WHERE id IN (?, ?)",
+                          (meta.get("message_id") or "", f"{meta.get('chat_id')}-{meta.get('message_id')}")).fetchone()
         noms = {m.get("name") for s in json.loads((ligne or ["[]"])[0] or "[]") or [] for m in (s.get("metadata") or [])}
         for n in noms:
             if n and n.endswith(".md"):
@@ -11659,7 +11693,7 @@ try:
                 mal_citees[chemin] = mal_citees.get(chemin, 0) + 1
 except Exception as x:  # noqa: BLE001 — avis indisponibles : le reste de l'inventaire continue
     print(f"Avis du chat non lus ({x.__class__.__name__}).")
-arbre = api("GET", f"/repos/{DOCS}/git/trees/{BR}?recursive=true&per_page=10000").get("tree", [])
+arbre = arbre_complet(f"/repos/{DOCS}/git/trees/{BR}")
 pages = [e["path"] for e in arbre if e.get("type") == "blob" and e["path"].startswith("docs/") and e["path"].endswith(".md")
          and e["path"] != "docs/index.md"]
 # Âge maximal par dossier (#59) : fichier « .revue-mois » contenant un nombre de mois, valable pour le dossier et ses sous-dossiers.
@@ -12759,6 +12793,89 @@ U
   fait "Chartes : dépôt hibou-chartes, copié pour les exports toutes les 5 minutes."
 }
 
+publication_installer() {  # N860 : main de hibou-docs → site, partage réseau, procédures et base du chat
+  local o=/usr/local/lib/hibou/docs-outils doc=""
+  ! deploie doc || doc="http://$HIBOU_IP_DOC:8080"
+  install -d -m 755 /srv/docs-site /srv/docs-procedures "$o"
+  rsync -a --delete --delete-excluded --exclude __pycache__ "$ICI_HIBOU/amorces/hibou-docs/outils/" "$o/"; chmod -R a+rX "$o"
+  runner_volumes
+  api DELETE /repos/hibou/hibou-docs/actions/secrets/OWUI_CLE >/dev/null 2>&1 || true   # ancien réglage du runner
+  ecrire_script /usr/local/bin/hibou-publication <<'SH'
+#!/bin/bash
+# Hibou : publie la branche relue (main) de hibou-docs : site, copie du partage réseau, procédures, base du chat. Rien si rien n’a changé.
+# Outils de Hibou, pas ceux du dépôt ; la clé du chat n’entre que dans la dernière étape. Bilan pour Prometheus.
+set -euo pipefail
+r=${HIBOU_RACINE:-}; h=$r/srv/hibou; o=$r/usr/local/lib/hibou/docs-outils; m=$r/srv/supervision/metriques
+j=$(sed -n 's/^JETON=//p' "$h/inventaire.env")
+u=http://127.0.0.1:3000/api/v1/repos/hibou/hibou-docs
+partage=non; ! systemctl is-enabled --quiet smbd 2>/dev/null || partage=oui
+c=$(curl -fsS -m 20 -H "Authorization: token $j" "$u/branches/main" | jq -er .commit.id)
+etat="$c $(cat "$o"/* | sha256sum | cut -c1-16)"
+site=""; [ "$etat $partage" = "$(cat "$h/.docs-site" 2>/dev/null)" ] || site=1
+chat=""; [ ! -s "$h/owui-cle.env" ] || [ -z "${HIBOU_DOC:-}" ] || [ "$etat" = "$(cat "$h/.docs-chat" 2>/dev/null)" ] || chat=1
+bilan() { [ ! -d "$m" ] || { echo "hibou_publication_attente $1" > "$m/publication.prom.tmp" && mv "$m/publication.prom.tmp" "$m/publication.prom"; }; }
+[ -n "$site$chat" ] || { bilan 0; exit 0; }
+bilan 1
+t=$(mktemp -d "$h/.docs-XXXXXX"); trap 'rm -rf "$t"' EXIT
+mkdir "$t/d"
+curl -fsS -H "Authorization: token $j" "$u/archive/$c.tar.gz" | tar -xz -C "$t/d" --strip-components=1 --no-same-owner --no-same-permissions
+find "$t/d" -type l -delete   # un lien ferait lire un autre fichier que la page relue
+outil() { docker run --rm --security-opt no-new-privileges:true --cap-drop ALL --pids-limit 4096 --memory 2g -v "$o:/outils:ro" -w /d "$@"; }
+if [ -n "$site" ]; then
+  v=(-v "$r/srv/docs-site:/publication" -v "$r/srv/docs-procedures:/procedures"); [ "$partage" = non ] || v+=(-v "$r/srv/docs-partage:/partage")
+  cp -a "$t/d" "$t/s"   # les schémas y deviennent des images : les procédures et le chat gardent leur source
+  outil --network none -v "$t/d:/source:ro" -v "$t/s:/d" "${v[@]}" hibou/docs-builder:actuel bash -euo pipefail -c '
+    (cd /source && python3 /outils/procedures.py docs /procedures)
+    bash /outils/rendre_schemas.sh
+    python3 /outils/nouveau.py docs
+    python3 /outils/equipes.py config
+    mkdocs build -q --strict -f mkdocs-equipes.yml -d /tmp/site
+    python3 /outils/equipes.py carte /tmp/site
+    python3 /outils/alertes.py /tmp/site
+    rsync -a --delete /tmp/site/ /publication/
+    [ -d /partage ] || exit 0
+    # Le compte « lecture » du partage voit tout : les pages réservées à une équipe n’y vont pas.
+    python3 /outils/equipes.py retirer docs
+    { echo "INHERIT: mkdocs.yml"; echo "use_directory_urls: false"; echo "plugins:"; echo "  - search: { lang: fr }"; echo "  - offline"; } > mkdocs-partage.yml
+    mkdocs build -q -f mkdocs-partage.yml -d /tmp/hors-ligne
+    python3 /outils/hors_ligne.py /tmp/hors-ligne
+    rsync -a --delete /tmp/hors-ligne/ /partage/site/
+    rsync -a --delete --exclude "assets/" docs/ /partage/markdown/'
+  echo "$etat $partage" > "$h/.docs-site"
+fi
+if [ -n "$chat" ]; then
+  # Le serveur doc calcule les embeddings : absent, la base serait vidée sans être remplie. Repris au passage suivant.
+  curl -fsS -m 5 -o /dev/null "$HIBOU_DOC/health" || { echo "Serveur doc injoignable : documentation envoyée au chat plus tard."; exit 0; }
+  outil --network hibou-forge_default -v "$t/d:/d:ro" --env-file "$h/owui-cle.env" -e OWUI_URL=http://open-webui:8080 \
+    hibou/docs-builder:actuel python3 /outils/synchroniser_owui.py docs
+  echo "$etat" > "$h/.docs-chat"
+fi
+bilan 0
+SH
+  chmod 755 /usr/local/bin/hibou-publication
+  cat > /etc/systemd/system/hibou-publication.service <<U
+[Unit]
+Description=Hibou : publication de la documentation relue (hibou-docs → site, partage, chat, Hibou · Code)
+After=docker.service
+[Service]
+Type=oneshot
+Environment=HIBOU_DOC=$doc
+ExecStart=/usr/local/bin/hibou-publication
+U
+  cat > /etc/systemd/system/hibou-publication.timer <<'U'
+[Unit]
+Description=Hibou : publication de la documentation relue, chaque minute si main a changé
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-publication.timer >/dev/null 2>&1
+  if systemctl start hibou-publication; then fait "Documentation relue publiée : site, chat et procédures, chaque minute si main a changé."
+  else note "Documentation non publiée pour l’instant, nouvel essai chaque minute (journalctl -u hibou-publication)."; fi
+}
+
 materiel_installer() {  # 0.24.0 : dépôt materiel, documentation du matériel rangée par constructeur et modèle
   composant documentation || return 0
   local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
@@ -12992,6 +13109,17 @@ def api(m, p, **kw):
     return r.json() if r.content else {}
 
 
+def arbre_complet(base):
+    """Toutes les entrées : Forgejo rend 1000 entrées au plus par page (N879)."""
+    r, page = [], 1
+    while True:
+        x = api("GET", f"{base}?recursive=true&per_page=1000&page={page}")
+        r += x.get("tree") or []
+        if not x.get("truncated") or not x.get("tree"):
+            return r
+        page += 1
+
+
 def fonction(ident):
     from open_webui.models.functions import Functions
     async def lire():
@@ -13085,7 +13213,7 @@ def importer(chemin, doc, publier):
 def main():
     if not FORGE or not os.environ.get("JETON"):
         print("BILAN importes=0 echecs=0 attente=0"); return 0
-    arbre = api("GET", f"/repos/{IMPORT}/git/trees/main?recursive=true&per_page=10000").get("tree", [])
+    arbre = arbre_complet(f"/repos/{IMPORT}/git/trees/main")
     fichiers = a_traiter([e["path"] for e in arbre if e.get("type") == "blob"])
     if not fichiers:
         print("BILAN importes=0 echecs=0 attente=0"); return 0
@@ -13235,10 +13363,9 @@ container:
   force_pull: false
   docker_host: "-"
   privileged: false
-  options: $(options_jobs) -v /srv/docs-site:/publication
-  valid_volumes: ["/srv/docs-site"]
+  options: $(options_jobs)
+  valid_volumes: []
 EOF
-    runner_volumes
     (cd /srv/forgejo && docker compose --profile runner run --rm -T runner \
       forgejo-runner register --no-interactive --config /data/config.yml --instance http://forgejo:3000 \
       --token "$jeton_runner" --name forge --labels "hibou-docs:docker://hibou/docs-builder:actuel" >/dev/null)
@@ -13770,7 +13897,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   local base="${principal_doc:-aucun}"
   if deploie doc; then
   profil doc "$HIBOU_PROFIL_DOC"
-  # Base « Hibou · Documentation » : alimentée par le runner à chaque fusion dans hibou-docs.
+  # Base « Hibou · Documentation » : alimentée par hibou-publication à chaque fusion dans hibou-docs.
   local kbdoc cle_owui
   kbdoc=$(curl -fsS "${h[@]}" "$u/knowledge/" | jq -c '(.items? // .)[] | select(.name=="Hibou · Documentation")' | head -1)
   [[ -n "$kbdoc" ]] || kbdoc=$(curl -fsS "${h[@]}" "$u/knowledge/create" -d '{"name":"Hibou · Documentation","description":"Documentation validée de hibou-docs"}')
@@ -13780,7 +13907,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kbdoc")/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
   # Renouveler la clé révoque l’ancienne : un chargement de la base sécurité en cours l’utilise encore et échouerait
   # sur tout le reste. On l’arrête d’abord (--init : le chargeur reçoit le signal) ; il est relancé plus bas et reprend où il s’est arrêté.
-  systemctl stop hibou-securite 2>/dev/null || true
+  systemctl stop hibou-securite hibou-publication 2>/dev/null || true
   # Open WebUI 0.14 : clé délivrée seulement dans les 5 minutes qui suivent la connexion, et jeton de session limité à 15 minutes :
   # reconnexion juste avant, puis la clé sert pour la suite.
   jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' -d "$ident" | jq -r .token) || return 1
@@ -13791,27 +13918,10 @@ amorcer_open_webui() {  # bundle jeton_redac
     avatar_admin "$1/amorces/admin/avatar.png" "$u" "${h[@]}"   # avec le jeton : une clé d’API n’ouvre pas les routes /auths
     h=(-H "Authorization: Bearer $cle_owui" -H 'Content-Type: application/json')
     avatars_hibou
-    # Base remplie avec la documentation fusionnée (main de hibou-docs), par l’outil du bundle (toujours le plus récent) :
-    # pas avec les documents de départ, qui effaceraient les pages validées depuis l’installation.
-    local docs_main; docs_main=$(mktemp -d)
-    # La clé vient d’être renouvelée : le runner reçoit la nouvelle dans tous les cas.
-    if ! api PUT /repos/hibou/hibou-docs/actions/secrets/OWUI_CLE "$(jq -nc --arg d "$cle_owui" '{data:$d}')" >/dev/null; then
-      note "Clé du runner refusée par Forgejo : la synchronisation de la documentation vers le chat échouera (secret OWUI_CLE de hibou-docs)."
-    elif ! curl -fsS -m 5 "http://$HIBOU_IP_DOC:8080/health" >/dev/null 2>&1; then
-      note "Serveur doc injoignable (il calcule les embeddings) : documentation non envoyée au chat. Elle le sera à la mise à jour de doc ou à la prochaine fusion."
-    else
-      git_auth clone -q --depth 1 http://127.0.0.1:3000/hibou/hibou-docs.git "$docs_main/d" \
-      && ( cd "$docs_main/d" && python3 -I "$1/amorces/hibou-docs/outils/nouveau.py" docs >/dev/null ) \
-      && docker run --rm --network hibou-forge_default -v "$docs_main/d:/d:ro" -v "$1/amorces/hibou-docs/outils:/outils:ro" -w /d \
-        -v /srv/docs-procedures:/procedures -e OWUI_URL=http://open-webui:8080 -e OWUI_CLE="$cle_owui" hibou/docs-builder:actuel \
-        sh -c 'python3 /outils/procedures.py docs /procedures && python3 /outils/synchroniser_owui.py docs' >/dev/null \
-      && fait "Documentation fusionnée envoyée au chat ($(find "$docs_main/d/docs" -name '*.md' | wc -l) pages) ; le runner la tient à jour après chaque fusion." \
-      || note "Synchronisation refusée : la base se remplira à la prochaine fusion dans hibou-docs."
-    fi
-    rm -rf "$docs_main"
+    rm -f /srv/hibou/.docs-chat   # nouvelle clé, modèles refaits : hibou-publication renvoie toute la documentation au chat
     outils_par_pr hibou-docs "$1/amorces/hibou-docs" || note "hibou-docs : dépôt illisible, outils non comparés."
   else
-    note "Open WebUI n’a pas délivré de clé d’API : la synchronisation de la documentation est à brancher à la main (secret OWUI_CLE de hibou-docs)."
+    note "Open WebUI n’a pas délivré de clé d’API : la documentation n’arrivera pas dans le chat (relance « hibou configurer »)."
   fi
   # Base « Hibou · Sécurité » (option du menu) : guides (ANSSI, CNIL, NIST, OWASP…) et textes de référence. ~400 documents : indexation
   # en tâche de fond, reprise où elle s’est arrêtée à chaque passage.
@@ -13828,7 +13938,7 @@ amorcer_open_webui() {  # bundle jeton_redac
     local reseau=(--network hibou-forge_default)
     docker inspect hibou-forge-prometheus-1 >/dev/null 2>&1 && reseau=(--network container:hibou-forge-prometheus-1 -e PROM_URL=http://localhost:9090)
     systemd-run --quiet --unit hibou-securite --collect docker run --rm --init "${reseau[@]}" --env-file /srv/hibou/securite.env \
-      -v "$1/securite:/securite:ro" -v "$1/amorces/open-webui/charger_securite.py:/charger.py:ro" --entrypoint python3 "${IMAGES[open-webui]}" /charger.py /securite >/dev/null \
+      -v /srv/hibou/securite.env:/etc/hibou/securite.env:ro -v "$1/securite:/securite:ro" -v "$1/amorces/open-webui/charger_securite.py:/charger.py:ro" --entrypoint python3 "${IMAGES[open-webui]}" /charger.py /securite >/dev/null \
       && fait "Base « Hibou · Sécurité » : $(grep -c . "$1/securite/INDEX.tsv") documents, chargement en tâche de fond, repris où il en était (journalctl -fu hibou-securite)." \
       || note "Chargement de la base « Hibou · Sécurité » non lancé."
     fi
@@ -14505,6 +14615,9 @@ PY
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
     # N757 : une liste de cartes vide donne [] et non [""] (le runtime NVIDIA refuse une carte vide).
     [[ "$(liste_json)" == "[]" && "$(liste_json 0 2)" == '["0","2"]' ]] || erreur "Cartes : liste vide mal écrite dans le compose (N757)."
+    # N872 : authorized_keys effacé seulement si Forgejo va redémarrer, refait sinon avec le binaire gitea ; l’essai l’ouvre par SSH.
+    declare -f demarrer | grep -q '! forgejo_garde; then' && declare -f demarrer | grep -q 'docker exec -u git hibou-forge-forgejo-1 gitea --config' \
+      && declare -f essai_forge | grep -q 'successfully authenticated' || erreur "Forge : git par SSH coupé après une mise à jour (N872)."
     # N754 : chaque volume nommé d’un compose est déclaré dans son « volumes: { … } » (sinon le compose est refusé au démarrage).
     local vol; vol=$(awk '/^    (image|build): / {dans = 1} dans && /^ +volumes: \[/ {l = $0; while (match(l, /"[a-z][a-z0-9-]*:\/[a-z]/)) {n = substr(l, RSTART + 1); sub(/:.*/, "", n); u[n] = 1; l = substr(l, RSTART + RLENGTH)}}
       dans && match($0, /^      - "?[a-z][a-z0-9-]*:\/[a-z]/) {n = $2; gsub(/"/, "", n); sub(/:.*/, "", n); u[n] = 1}
@@ -15256,6 +15369,10 @@ i = a.filtrer({"config": {}, "docs": [{"location": "rh/conges/#x"}, {"location":
 assert [x["location"] for x in i["docs"]] == ["proc/y/", ""], i
 print("pages réservées : autotest réussi")
 PY
+  # N860 : le runner contrôle, l’hôte publie. Ni secret, ni dossier de l’hôte dans un job de hibou-docs.
+  ! grep -qE 'secrets\.|/(publication|partage|procedures)' "$ICI_HIBOU/amorces/hibou-docs/.forgejo/workflows/documentation.yml" \
+    && [[ "$(sed -n '/^runner_volumes() {/,/^}/p' "$0")" != *-v\ /srv* ]] || erreur "hibou-docs : la publication appartient à l’hôte (hibou-publication), pas au runner (N860)."
+  [[ "$(sed -n '/^publication_installer() {/,/^}/p' "$0")" == *"nouveau.py docs"*"mkdocs build"* ]] || erreur "« Pour commencer » (N836) : absente du site publié par forge."
   # Procédures réutilisables (0.28.0, #78) : pages retenues, droits, dossier de Hibou · Code, skills du chat.
   python3 -I - "$ICI_HIBOU/amorces/hibou-docs/outils" <<'PY' || erreur "Procédures réutilisables : pages, droits ou synchronisation incorrects."
 import contextlib, io, pathlib, sys, tempfile
@@ -15626,16 +15743,16 @@ for t, c in {"user": "id", "folder": "id, user_id, parent_id, data", "access_gra
              "chat_message": "id, chat_id, user_id, files", "chat_file": "chat_id, file_id, user_id", "nouvelle_table": "id, user_id"}.items():
     b.execute(f'CREATE TABLE "{t}" ({c})')
 def met(t, *l): b.executemany(f'INSERT INTO "{t}" VALUES ({",".join("?" * len(l[0]))})', l)
-F = [f"{i}0000000-0000-0000-0000-000000000000" for i in range(4)]
-met("folder", ("d", "a", None, ""), ("sous", "a", "d", ""), ("perso", "a", None, ""))
+F = [f"{i}0000000-0000-0000-0000-000000000000" for i in range(5)]
+met("folder", ("d", "a", None, F[4]), ("sous", "a", "d", ""), ("perso", "a", None, ""))
 met("access_grant", ("folder", "d", "group", "dev"), ("knowledge", "kp", "user", "*"), ("prompt", "p2", "user", "a"))
 met("knowledge", ("k", "a"), ("kp", "a")); met("knowledge_file", (F[0], "k", "a"), (F[1], "kp", "a"))
-met("file", (F[0], "a"), (F[1], "a"), (F[2], "a"), (F[3], "a"))
+met("file", (F[0], "a"), (F[1], "a"), (F[2], "a"), (F[3], "a"), (F[4], "a"))
 met("note", ("n1", "a", None, ""), ("n2", "a", "sous", "")); met("prompt", ("p1", "a"), ("p2", "a")); met("prompt_history", ("h", "p1", "a"))
 met("memory", ("m", "a"), ("mb", "b")); met("chat_message", ("x", "vieux", "b", f'[{{"id": "{F[2]}"}}]'))
 met("chat", ("vieux", "b", 10, "{}", ""), ("interne", "b", 10, '{"parent_chat_id": "neuf"}', ""), ("neuf", "b", 99, None, F[3]))
 met("chat_file", ("vieux", F[3], "b"), ("neuf", F[2], "b"))
-assert e.fichiers_transmis(b, "a") == {F[1], F[2], F[3]}, "fichiers dont d'autres se servent"
+assert e.fichiers_transmis(b, "a") == {F[1], F[2], F[3], F[4]}, "fichiers dont d'autres se servent"
 assert e.anciennes(b, 50) == [("vieux", "b")] and e.fichiers_inutiles(b, ["vieux"]) == set()
 b.execute("DELETE FROM chat_file WHERE chat_id = 'neuf'")
 assert e.fichiers_inutiles(b, ["vieux"]) == {F[2]}, "fichier cité par une autre conversation"
@@ -15868,7 +15985,7 @@ secrets_mesure() {  # jours : date du dernier renouvellement et réglage, pour l
 }
 secrets_auto() {  # bundle jours|non
   local b=$1 j=$2
-  [[ "$j" =~ ^(non|[1-9][0-9]{1,2})$ ]] && { [[ "$j" == non ]] || (( j >= 7 )); } || erreur "Précise un nombre de jours (7 au moins), ou non." "hibou renouveler-secrets auto 90"
+  [[ "$j" =~ ^(non|[1-9][0-9]{0,2})$ ]] && { [[ "$j" == non ]] || (( j >= 7 )); } || erreur "Précise un nombre de jours (7 au moins), ou non." "hibou renouveler-secrets auto 90"
   [[ -w "$b/secrets.chiffre" ]] || erreur "Ce bundle est en lecture seule ici." "Lance la commande sur l’hôte qui partage le bundle."
   [[ "$j" == non || -s /etc/hibou/admin-phrase ]] || erreur "La phrase du bundle n’est pas gardée sur cet hôte : rien ne peut se renouveler seul." "hibou admin-web activer, puis relance."
   verrou_bundle "$b"
@@ -16404,6 +16521,15 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
     || { printf 'R\techec\tCompte d’essai\tForgejo refuse de le créer\n'; return 1; }
   for eq in doc dev; do api PUT "/teams/$(equipe_id "$eq")/members/$nom" >/dev/null; done
   printf 'R\tok\tCompte d’essai temporaire\t%s\n' "$nom"
+  # N872 : une clé SSH d’essai ouvre bien la forge (une mise à jour avait coupé git par SSH pour tout le monde).
+  local cle_ssh; cle_ssh=$(mktemp -d /tmp/hibou-essai-ssh.XXXXXX)
+  ssh-keygen -q -t ed25519 -N "" -C "$nom" -f "$cle_ssh/k" \
+    && api POST "/admin/users/$nom/keys" "$(jq -nc --arg k "$(cat "$cle_ssh/k.pub")" '{title:"essai",key:$k}')" >/dev/null \
+    && sleep 2 && ssh -T -p 2222 -i "$cle_ssh/k" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+         -o ConnectTimeout=10 git@127.0.0.1 2>&1 | grep -q "successfully authenticated" \
+    && printf 'R\tok\tGit par SSH\tclé d’essai acceptée par la forge\n' \
+    || printf 'R\techec\tGit par SSH\tclé d’essai refusée : docker exec -u git hibou-forge-forgejo-1 gitea --config /data/gitea/conf/app.ini admin regenerate keys\n'
+  rm -rf "$cle_ssh"
   if composant chat; then
     docker cp "$b/amorces/essai/hibou_essai.py" hibou-forge-open-webui-1:/tmp/hibou_essai.py >/dev/null
     docker cp "$b/amorces/open-webui/publier_forgejo.py" hibou-forge-open-webui-1:/tmp/hibou_publier_forgejo.py >/dev/null
@@ -16494,6 +16620,7 @@ essai_chargeur_repos() {
   [[ -f "$c" ]] || return 1
   grep -q '                attendre_repos(dernier)' "$c" || return 1
   grep -q 'reseau=(--network container:hibou-forge-prometheus-1 -e PROM_URL=http://localhost:9090)' "$0" || return 1   # cloison
+  grep -q -- '-v /srv/hibou/securite.env:/etc/hibou/securite.env:ro -v "$1/securite:/securite:ro"' "$0" || return 1   # N761 : clé relue
   PROM_URL=http://192.0.2.1:9 PLAGE=0-24 LENT=10 PRESSION_IO=101 timeout 60 python3 -I - "$c" <<'PY'
 import importlib.util, sys, time
 spec = importlib.util.spec_from_file_location("c", sys.argv[1]); c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)
@@ -16537,6 +16664,19 @@ c.appel = appel
 lignes = [["anssi/a.pdf", "Guide A"], ["anssi/b.pdf", "Guide B"], ["anssi/c.pdf", "Guide C"]] + [[f"x/{k}.pdf", f"Autre {k}"] for k in range(100)]
 assert c.nettoyer("b", lignes, lambda t: t) == 3 and sorted(retires) == ["2", "5", "6"], retires
 retires.clear(); assert c.nettoyer("b", lignes[:3], lambda t: t) == 0 and not retires
+# N761 : clé renouvelée pendant le chargement : sur un 401, la clé du jour est relue et la demande refaite une fois.
+c2 = importlib.util.module_from_spec(spec); spec.loader.exec_module(c2)
+class K(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = self.headers.get("Authorization") == "Bearer neuve"; self.send_response(200 if ok else 401); self.end_headers(); self.wfile.write(b'{"ok": 1}' if ok else b"")
+    def log_message(self, *a): pass
+srv2 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), K); _t.Thread(target=srv2.serve_forever, daemon=True).start()
+_os.environ["OWUI_URL"] = f"http://127.0.0.1:{srv2.server_port}"; _os.environ["OWUI_CLE"] = "vieille"
+f = tempfile.NamedTemporaryFile("w", delete=False); f.write("OWUI_URL=x\nOWUI_CLE=neuve\n"); f.close(); c2.CLES = f.name
+assert c2.appel("GET", "/x") == {"ok": 1} and _os.environ["OWUI_CLE"] == "neuve"
+_os.environ["OWUI_CLE"] = "fausse"; open(f.name, "w").write("OWUI_CLE=autre\n")
+try: c2.appel("GET", "/x"); assert False
+except c2.urllib.error.HTTPError as e: assert e.code == 401
 PY
 }
 
@@ -16901,6 +17041,7 @@ comptes_effacer() {  # bundle identifiant [courriel] — appelé par « hibou co
   [[ "${nom,,}" != "${HIBOU_ADMIN_NOM,,}" ]] || erreur "$nom est l’administrateur de Hibou : son compte ne s’efface pas."
   [[ " ${HIBOU_ADMINISTRATEURS[*]-} " != *" $nom "* ]] || erreur "$nom a le rôle administrateur." "Retire-le d’abord : hibou comptes administrateur $nom non"
   [[ "$(index_de "$nom")" == -1 ]] || erreur "$nom est encore dans la liste des personnes." "D’abord : hibou comptes retirer $nom"
+  cle_ssh_vm
   local rs=(rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts")
   "${rs[@]}" "$b/hibou" "$b/config.env" "hibou@$f:hibou-bundle/" && "${rs[@]}" --mkpath "$b/amorces/open-webui/effacer.py" "hibou@$f:hibou-bundle/amorces/open-webui/" \
     || erreur "Forge injoignable : rien n’est effacé." "Vérifie la connexion : ssh hibou@$f"
@@ -17392,14 +17533,14 @@ print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule
       # 0.25.0 (#71) : tous les accès de Hibou · Infra révoqués d’un geste. Arrêt d’urgence d’abord, puis jetons Proxmox
       # supprimés et clés SSH (lecture et écriture) détruites sur forge : les clés publiques posées sur les équipements ne
       # servent plus à personne. Réactiver : hibou nuit activer, puis poser les nouvelles clés publiques.
-      ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit arreter; sudo rm -f /srv/hibou/nuit/cle_ssh /srv/hibou/nuit/cle_ssh.pub /srv/hibou/nuit/cle_ssh_ecriture /srv/hibou/nuit/cle_ssh_ecriture.pub' >/dev/null \
-        || note "Forge injoignable : arrête Hibou · Infra et supprime ses clés SSH sur forge dès que possible."
-      HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
+      ssh_vm "$HIBOU_IP_FORGE" 'sudo hibou-nuit arreter; sudo rm -f /srv/hibou/nuit/cle_ssh /srv/hibou/nuit/cle_ssh.pub /srv/hibou/nuit/cle_ssh_ecriture /srv/hibou/nuit/cle_ssh_ecriture.pub /srv/hibou/nuit/config.json' >/dev/null \
+        || note "Forge injoignable : arrête Hibou · Infra et supprime ses clés SSH et /srv/hibou/nuit/config.json sur forge dès que possible."
+      HIBOU_NUIT_SECRETS=(); HIBOU_NUIT_ACTIF=non; HIBOU_NUIT_ACTIONS=""; HIBOU_NUIT_PREPARER=non; nuit_relance_hote ""
       pveum user token delete hibou-nuit@pve lecture >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_JETON=""
       pveum user token delete hibou-nuit@pve sauvegarde >/dev/null 2>&1 || true; HIBOU_NUIT_PVE_SAUVEGARDE=""
       pveum acl delete / --users hibou-nuit@pve --roles PVEAuditor,HibouNuitSauvegarde >/dev/null 2>&1 || true
-      fait "Accès de Hibou · Infra révoqués : arrêt d’urgence, jetons Proxmox supprimés, clés SSH détruites sur forge."
-      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture)." ;;
+      fait "Accès de Hibou · Infra révoqués : arrêt d’urgence, jetons Proxmox supprimés, clés SSH, communautés SNMP et accès d’API effacés de Hibou."
+      echo "  Pour finir, retire de chaque équipement la clé publique de Hibou · Infra et ses comptes (lecture, écriture), et révoque ses jetons d’API. Après une réactivation, ajoute de nouveau les équipements SNMP et API." ;;
     *) erreur "Action inconnue : $act." "hibou nuit [activer | ajouter | retirer <nom> | plage HH:MM-HH:MM | actions <liste> | preparer oui|non | docs <dépôts>|aucun | ecriture <nom> <compte> | appliquer|refuser <id> | arreter | reprendre | essai | liste | desactiver | revoquer]" ;;
   esac
   ecrire_config "$b"

@@ -69,6 +69,8 @@ def lister(nom):
     r["depots"] = None if d is None else [x for (x,) in d]
     motif = "^responsable:[ \"']*" + re.escape(nom) + "[ \"']*(#.*)?$"
     r["pages"] = [x.split(":", 1)[1] for x in git("grep", "-l", "-i", "-E", motif, "main", "--", "*.md").splitlines()]
+    if os.path.isdir(f"{DEPOTS}/{DOCS}.git") and not git("rev-parse", "main"):   # dépôt présent mais illisible ; absent : pas de documentation
+        r["pages"] = None
     m = lire(FORGEJO, "SELECT lower(email) FROM user WHERE lower_name = ?", nom)
     t = lire(WEBUI, "SELECT count(*) FROM automation WHERE user_id IN (SELECT id FROM user WHERE lower(email) = ?)", m[0][0]) if m else None
     r["taches"] = t[0][0] if t else None
@@ -105,6 +107,8 @@ def phrases(r):
         o.append(f"{pl(r['taches'], 'tâche')} du chat qu’elle a programmée, à refaire par quelqu’un d’autre.")
     if r["assignes"] is None:
         o.append("La base de Forgejo n’a pas pu être lue : liste incomplète.")
+    if r["pages"] is None:
+        o.append("La documentation n’a pas pu être lue : pages de cette personne inconnues.")
     return o
 
 
@@ -137,7 +141,7 @@ def confier(nom, autre, compte, r=None):
         except (OSError, ValueError):
             refus.append(f"{x['depot']}#{x['n']}")
     fichiers = []
-    for p in r["pages"]:
+    for p in r["pages"] or []:
         avant = git("show", f"main:{p}")
         apres = confier_page(avant, nom, autre)
         if apres != avant:
@@ -179,7 +183,7 @@ assert confier_page("---\nresponsable: emmanuel\n---\n", "emma", "bob") == "---\
 assert confier_page("---\r\nresponsable: \"emma\"\r\n---\r\nx", "emma", "bob") == "---\r\nresponsable: \"bob\"\r\n---\r\nx"
 assert travail("api 2 3\n$(x) 1 1\nneuf 1 -1\n") == [{"depot": "api", "fichiers": 2, "commits": 3}, {"depot": "neuf", "fichiers": 1, "commits": 0}]
 _v = {"assignes": [], "pages": [], "pr": [], "relectures": [], "travail": None, "depots": [], "taches": None}
-assert phrases(_v) == [] and "incomplète" in phrases({**_v, "assignes": None})[0]
+assert phrases(_v) == [] and "incomplète" in phrases({**_v, "assignes": None})[0] and "documentation" in phrases({**_v, "pages": None})[0]
 assert phrases({**_v, "assignes": [{"depot": "hibou/a", "n": k} for k in range(14)]})[0].endswith("hibou/a#11 et 2 de plus.")
 
 if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":

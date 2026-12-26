@@ -118,6 +118,17 @@ def api(m, p, **kw):
     return r.json() if r.content else {}
 
 
+def arbre_complet(base):
+    """Toutes les entrées : Forgejo rend 1000 entrées au plus par page (N879)."""
+    r, page = [], 1
+    while True:
+        x = api("GET", f"{base}?recursive=true&per_page=1000&page={page}")
+        r += x.get("tree") or []
+        if not x.get("truncated") or not x.get("tree"):
+            return r
+        page += 1
+
+
 def extraire(nom, donnees):
     n = nom.lower()
     if n.endswith(".pdf"):
@@ -211,7 +222,7 @@ def contenu(chemin):
 def main():
     if not FORGE or not os.environ.get("JETON"):
         print("BILAN ranges=0 a_verifier=0 doublons=0 attente=0"); return 0
-    arbre = [e["path"] for e in api("GET", f"/repos/{DEPOT}/git/trees/main?recursive=true&per_page=10000").get("tree", [])
+    arbre = [e["path"] for e in arbre_complet(f"/repos/{DEPOT}/git/trees/main")
              if e.get("type") == "blob"]
     fichiers = a_ranger(arbre)
     if not fichiers:      # rien à ranger : le texte des documents rangés avant la 0.34.0, quelques-uns par passage

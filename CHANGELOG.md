@@ -66,6 +66,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 **Chat et documentation**
 
+- **Publication de la documentation** : faite par forge elle-même dans les minutes qui suivent la fusion, avec une alerte si elle n’aboutit pas ;
+  le runner ne fait plus que les contrôles. Les schémas Mermaid restent lisibles par le chat (N860).
 - **Tâches planifiées** : les automatisations du chat posent une demande à Hibou à heure fixe ; un nom qui finit par `[notification]` ou `[ticket équipe/dépôt]` envoie aussi la réponse là, et signale un échec (N594).
 - **Dossiers du chat** : Procédures, Dépannage et Comptes rendus préparés pour chacun, avec leur consigne (liste à toi dans `dossiers.json` de hibou-docs). Un dossier se partage avec une de ses équipes, jamais plus large ; la fenêtre prévient que tout s’y lit, et chacun ne lit par ce dossier que les documents auxquels il a droit (N536).
 - **Dossier partagé, souvenirs gardés pour soi** : chacun ne voit que les siens ; dans un dossier partagé, le chat ne se sert ni des souvenirs ni des conversations privées (N752).
@@ -74,6 +76,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 **Hibou · Infra et matériel**
 
+- **Dépôt de Hibou · Infra** : `main` n’accepte plus que des changements approuvés, comme les autres dépôts de Hibou (N866).
 - **Hibou · Infra suit ta documentation** : avant de préparer un changement, il cherche dans `hibou-docs`, `materiel` et les dépôts de ton choix (`hibou nuit docs`) comment ce matériel se règle, et cite les pages dans le ticket. Une page est une donnée : elle n’ajoute aucun droit, ses passages cachés sont retirés, et une page non relue empêche toute application sans ton accord (N537).
 - **D’autres équipements que Cisco et proches** : Hibou décrit une sorte d’équipement inconnue (en SSH ou par API) d’après sa documentation, l’ouvre en pull request, puis s’en sert une fois relue. Valeurs d’avant, contrôle et retour arrière obligatoires ; accès d’écriture d’une API à part, chiffré (N538).
 - **Parc matériel** : modèle, numéro de série et version de chaque équipement relevés la nuit (`PARC.md` de hibou-nuit). Dans le chat, un numéro de série, un nom ou une version suffit pour retrouver l’équipement, pour les équipes qui lisent ce dépôt (N539).
@@ -90,6 +93,13 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Vitesse** : à l’installation, Hibou essaie le décodage MTP (Qwen4) et le mode `tensor` (plusieurs cartes) et les garde seulement
   s’ils écrivent au moins 5 % plus vite, sans perte de réponse juste, de lecture ni de marge ; contexte inchangé (N372).
 - **Moteur** : llama-swap v286 (llama.cpp b13642). L’ancien décodage spéculatif par second modèle, retiré de llama.cpp, disparaît (N373).
+
+**Corrections de relecture**
+
+- **Dossiers du chat** : rien n’est créé quand la forge ne répond pas (N873) ; un dossier transmis après l’effacement d’une personne garde son partage et ses fichiers (N874).
+- **Hibou · Infra** : une déclaration mal formée n’arrête plus la nuit (N877) ; équipement perdu juste après une écriture : retour arrière tenté, rapport gardé (N878).
+- **Gros dépôts** : rangement du matériel, import, inventaire et questions fréquentes lisent plus de 1000 fichiers (N879) ; pages mal notées de nouveau signalées (N880).
+- **Commandes** : renouvellement des secrets dès 7 jours (N876), effacement d’une personne depuis tout hôte (N881), tunnel vers Uptime Kuma (N875).
 
 **Sécurité et réglages**
 

@@ -15,7 +15,7 @@ Essais au banc, à faire en un passage après `mettre-a-jour forge`, puis `doc`,
 4. Départ (N833) : un compte d’essai avec un ticket, une page `responsable:`, une pull request, un dépôt cloné et modifié dans Hibou · Code, une tâche programmée : tout est dans `hibou comptes depart` et dans sa fiche ; « Confier » à un autre, puis `comptes retirer`.
 5. Règlement sur l’IA (N834) : `hibou conformite --pdf` : section et charte dans la pull request ; fusionner, relancer : charte non reproposée, nombre de passages à compléter juste.
 6. Nouveautés (N835) : « Essayer », déconnecté puis connecté par la forge : la demande est dans le champ du chat, pas envoyée.
-7. Nouvel arrivant (N836) : fusionner la pull request des outils de hibou-docs, mettre `nouveaux: 1` à une page, créer un compte : sur l’accueil, « Pour commencer » s’ouvre et contient la page.
+7. Nouvel arrivant (N836) : mettre `nouveaux: 1` à une page et la fusionner (forge publie en une minute, N860), créer un compte : sur l’accueil, « Pour commencer » s’ouvre et contient la page.
 8. Aide aux pannes (N837) : arrêter le conteneur du chat, attendre l’alerte puis la piste ; remplir un disque ; débrancher dev (doc doit répondre à sa place) ; vérifier que Hibou · Code n’est pas ralenti pendant la lecture.
 9. Données d’une personne (N838) : `hibou comptes donnees` pour un compte réel ; télécharger depuis l’accueil avec ce compte, puis essayer avec un autre ; vérifier les conversations de Hibou · Code.
 10. Bilan du mois (N839) : `hibou bilan` sur forge ; comparer questions, disponibilité et kWh à Grafana ; ouvrir le PDF depuis la page d’administration (une seule page, polices de la charte) ; message reçu par les administrateurs.
@@ -48,7 +48,7 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’i
 2. Avec un compte ordinaire et les vrais modèles, dans une même suite de conversations :
    - souvenirs : « souviens-toi que », question liée, question sans rapport (rien de joint), « oublie que », interrupteur coupé ;
    - recherche approfondie (bouton) sur une question couverte par la documentation, le matériel et la forge : les trois dans les sources, puis export PDF ;
-   - procédure publique par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;
+   - procédure publiée moins de deux minutes après la fusion (`journalctl -u hibou-publication`) ; publique, par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;
    - page, schéma, tableau, puis correction de la page (Hibou, puis Hibou · Code) : bloc html complet, sans CDN ; exports, plein écran, portail ;
    - tâches planifiées, avec un compte administrateur : une simple, une `[notification]`, une `[ticket équipe/dépôt]`, journal, retrait ; le compte
      ordinaire n’en voit pas la page.
@@ -122,7 +122,7 @@ Prévoir trois comptes d’essai : A (équipe doc), B (équipe dev), C (à retir
 
 16. Arrêter tour à tour le chat, Forgejo, un agent et la documentation : alerte après 5 minutes, puis fin d’alerte (N590). Arrêter ComfyUI et llama-swap, puis
     `hibou diagnostic --panne` sur chaque hôte : la cause s’y lit ; lire le fichier en entier, aucun nom, aucune adresse (N704, N705).
-17. Création d’images (#86) : dix images de suite, `mettre-a-jour doc`, arrêt et démarrage de la VM, dix images de nouveau. **Fait au banc (26/12) : 3 × 10 images sur 10, 4 s chacune ; défaut trouvé et corrigé (N758, cartes mélangées après redémarrage), preuve sur deux redémarrages.**
+17. Création d’images (#86) : dix images de suite, `mettre-a-jour doc`, arrêt et démarrage de la VM, dix images de nouveau. **Fait au banc (26/12) : 3 × 10 images sur 10, 4 s chacune ; défaut trouvé et corrigé (N758, cartes mélangées après redémarrage), preuve sur deux redémarrages. Hypothèse forte : N758 est la cause du ticket 86 (création d’images perdue après un redémarrage) ; ticket laissé ouvert jusqu’à la preuve chez les personnes touchées.**
 18. `hibou essai-restauration`, puis le même par le bouton de la page : comptes, dépôts et conversations annoncés, aucun disque resté (`pvesm list`) (N700, N701, N753).
     Une fois avec le stockage de forge presque plein : l’essai passe sur un autre, ou dit combien il manque (N753).
     Une fois interrompu par Ctrl+C, puis relancé. Arrêt « stockage plein » : voir N701 au journal. `essai-reprise` si le PBS d’essai est allumé (N702).

@@ -11,7 +11,7 @@ import json, os, pathlib, re, sys, unicodedata, urllib.error, urllib.request, uu
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import equipes as eq   # pages réservées à une équipe (0.19.0)
-import procedures as pr   # procédures réutilisables (0.32.0)
+import procedures as pr   # procédures réutilisables (0.28.0)
 
 BASE = "Hibou · Documentation"
 # Modèles qui interrogent la documentation : leurs bases d'équipe y sont rattachées, Open WebUI n'en sert que ce que la
@@ -120,7 +120,7 @@ def rattacher(bases_equipe):
 
 
 def synchroniser_procedures(dossier, site, groupes):
-    """Procédures réutilisables → skills du chat (0.32.0, #78) : « /procedure-… » joint la page entière à la question.
+    """Procédures réutilisables → skills du chat (0.28.0, #78) : « /procedure-… » joint la page entière à la question.
     Lisibles de tous, ou des seules équipes de la page. Un skill créé à la main n'est jamais touché."""
     liste, erreurs = pr.procedures(dossier)
     for e in erreurs:

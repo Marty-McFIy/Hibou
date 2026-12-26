@@ -13,6 +13,43 @@ import sys
 
 NOM = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
+# Nom lisible des alertes de Hibou (le nom technique, en un seul mot, reste dans l'adresse et l'en-tête des pages).
+# Une alerte absente d'ici est coupée à ses majuscules : « MonAlerte » → « Mon alerte ».
+TITRES = {
+    "AttenteLongue": "Attente longue",
+    "AuditArrete": "Journal d’audit arrêté",
+    "BaseFaillesAncienne": "Base de failles ancienne",
+    "ContexteSature": "Contexte saturé",
+    "ControleEnEchec": "Contrôle en échec",
+    "DependanceManquante": "Dépendance manquante",
+    "DisquePresquePlein": "Disque presque plein",
+    "EchecsDeConnexion": "Échecs de connexion",
+    "ErreurSmart": "Erreur SMART",
+    "EssaiRepriseAncien": "Essai de reprise ancien",
+    "EssaiRepriseEnEchec": "Essai de reprise en échec",
+    "EssaiRepriseJamaisFait": "Essai de reprise jamais fait",
+    "EssaiRestaurationAncien": "Essai de restauration ancien",
+    "EssaiRestaurationEnEchec": "Essai de restauration en échec",
+    "EssaiRestaurationJamaisFait": "Essai de restauration jamais fait",
+    "EvaluationAncienne": "Évaluation ancienne",
+    "EvaluationEnRecul": "Évaluation en recul",
+    "FileBloquee": "File bloquée",
+    "GpuTropChaud": "Carte graphique trop chaude",
+    "HorsClusterJamaisReussie": "Sauvegarde hors cluster jamais réussie",
+    "MachineInjoignable": "Machine injoignable",
+    "ModeleModifie": "Fichier de modèle modifié",
+    "ModelesEnRecul": "Modèles en recul",
+    "PagesARevoir": "Pages à revoir",
+    "RetraitsEnMasse": "Départs en masse retenus",
+    "ChatSansReponse": "Chat sans réponse après sa relance",
+    "ReponsesMalNotees": "Réponses mal notées",
+    "SauvegardeEnRetard": "Sauvegarde en retard",
+    "SauvegardeJamaisReussie": "Sauvegarde jamais réussie",
+    "ServiceArrete": "Service arrêté",
+    "ServicesPasSurveilles": "Services pas surveillés",
+    "SupervisionEnErreur": "Supervision en erreur",
+}
+
 
 def alertes_de(texte):
     """Noms d'alertes déclarés dans l'en-tête YAML (« alertes: [A, B] » ou liste « - A »). Fonction pure."""
@@ -71,16 +108,17 @@ h1 { margin-top: var(--espace-2) !important; font-size: clamp(28px, 7vw, 52px) !
 <ul class="hb-liste" id="connues"></ul><p class="hb-vide" id="aucune">Aucune pour l’instant. Celle-ci sera la première.</p></section>
 </main>
 <script>
-const connues = {connues};
+const connues = {connues}, titres = {titres};
 const $ = i => document.getElementById(i), nom = (location.pathname.match(/\\/alertes\\/([A-Za-z][A-Za-z0-9_]*)/) || [])[1] || "";
 const resume = new URLSearchParams(location.search).get("r") || "";
-// Nom d'alerte en un seul mot : une césure possible avant chaque majuscule. textContent partout, rien n'est lu comme du HTML.
+const lisible = n => titres[n] || n.replace(/_/g, " ").replace(/[a-z0-9](?=[A-Z])|[A-Z](?=[A-Z][a-z])/g, "$& ").replace(/ [A-Z](?=[a-z ])/g, m => m.toLowerCase());
+// Ligne à copier, nom en un seul mot : une césure possible avant chaque majuscule. textContent partout, rien n'est lu comme du HTML.
 const couper = (e, t) => e.replaceChildren(...t.split(/(?=[A-Z])/).flatMap(m => [document.createElement("wbr"), m]));
-couper($("nom"), nom || "Alerte inconnue"); couper($("ligne"), "alertes: [" + (nom || "NomAlerte") + "]");
+$("nom").textContent = lisible(nom) || "Alerte inconnue"; couper($("ligne"), "alertes: [" + (nom || "NomAlerte") + "]");
 for (const n of Object.keys(connues).sort()) {
   const li = document.createElement("li"), a = document.createElement("a"), c = document.createElement("span"), f = document.createElement("span");
   li.append(a); a.append(c, f); a.className = "hb-liste__ligne hb-liste__ligne--lien"; a.href = "/" + connues[n][0]; c.className = "hb-liste__corps"; f.className = "hb-icone hb-icone--sm hb-icone--chevron-droit"; f.ariaHidden = "true";
-  for (const [k, t] of [["titre", connues[n][1]], ["detail", n]]) { const s = document.createElement("span"); s.className = "hb-liste__" + k; s.textContent = t; c.append(s); }
+  for (const [k, t] of [["titre", connues[n][1]], ["detail", lisible(n)]]) { const s = document.createElement("span"); s.className = "hb-liste__" + k; s.textContent = t; c.append(s); }
   $("connues").append(li); $("aucune").hidden = true;
 }
 $("copier").onclick = async () => { let t = "Copié"; try { await navigator.clipboard.writeText($("ligne").textContent); } catch { t = "Copie refusée"; } $("copier").textContent = t; setTimeout(() => $("copier").textContent = "Copier", 2000); };
@@ -88,7 +126,7 @@ function preparer(message) {
   $("resume").textContent = message; $("resume").hidden = !message;
   const demande = "Rédige une procédure courte : que faire quand l'alerte de supervision « " + nom + " » se déclenche" +
     (message ? " (message : « " + message + " »)" : "") +
-    ". Écris « À compléter : » pour ce que tu ne sais pas. Titre : « Réagir à l'alerte " + nom + " ». Mets « alertes: [" + nom + "] » dans l'en-tête du document.";
+    ". Écris « À compléter : » pour ce que tu ne sais pas. Titre : « Réagir à l'alerte " + lisible(nom) + " ». Mets « alertes: [" + nom + "] » dans l'en-tête du document.";
   $("chat").href = location.origin.replace("://docs.", "://chat.") + "/?models=hibou&q=" + encodeURIComponent(demande);
 }
 preparer(resume);
@@ -121,7 +159,8 @@ def main(site):
         with open(os.path.join(d, nom, "index.html"), "w", encoding="utf-8") as s:
             s.write(REDIRECTION.format(nom=html.escape(nom), cible=html.escape(cible)))
     with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as s:
-        s.write(INCONNUE.replace("{connues}", json.dumps(connues, ensure_ascii=False).replace("</", "<\\/")))
+        s.write(INCONNUE.replace("{connues}", json.dumps(connues, ensure_ascii=False).replace("</", "<\\/"))
+                .replace("{titres}", json.dumps(TITRES, ensure_ascii=False)))
     print(f"Alertes reliées à une procédure : {len(connues)}.")
 
 

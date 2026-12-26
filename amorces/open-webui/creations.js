@@ -1,4 +1,4 @@
-/* Hibou — Créations (0.27.0, #77) : panneau du chat qui montre les pages, images, schémas et tableaux écrits par Hibou, avec leurs exports.
+/* Hibou — Créations (0.28.0, #77) : panneau du chat qui montre les pages, images, schémas et tableaux écrits par Hibou, avec leurs exports.
    Monté à la place de /static/loader.js, le point d’accroche prévu par Open WebUI. Rien ne sort du chat : la conversation est relue par
    son API avec la session de la personne ; aucune ressource extérieure. Style : /static/hibou/creations.css, tiré de la charte. */
 (() => {

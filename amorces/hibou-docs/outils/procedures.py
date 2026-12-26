@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Procédures réutilisables (0.32.0, #78). Bibliothèque standard uniquement.
+"""Procédures réutilisables (0.28.0, #78). Bibliothèque standard uniquement.
 
 Une page au gabarit « procedure » dont l'en-tête porte « reutilisable: oui » devient un skill « procedure-<nom de la page> », à
 lancer par « / » dans le chat et dans Hibou · Code. Elle est relue comme toute page : rien n'est écrit ailleurs que dans hibou-docs.

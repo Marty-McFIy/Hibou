@@ -16,7 +16,7 @@ import ipaddress, os, re, subprocess, sys
 RESEAUX = [ipaddress.ip_network(r) for r in ("10.0.0.0/24", "10.99.0.0/24", "10.1.2.3/32", "172.16.0.0/32", "172.16.5.4/32", "172.18.0.0/28",
                                              "192.168.0.0/32", "192.168.1.50/32", "192.168.10.0/24", "192.168.11.1/32")]
 DOMAINES = re.compile(r"(^|\.)(hibou\.lan|x\.lan|exemple\.lan|essai\.lan|atelier\.lan|docker\.internal|(exemple|example)\.[a-z]+|x\.fr|squidfunk\.com|"
-                      r"anthropic\.com|users\.noreply\.github\.com|repo\.local|user\.home)$", re.I)
+                      r"anthropic\.com|users\.noreply\.github\.com|repo\.local|handoff\.local|user\.home)$", re.I)
 VLANS, VMS = {"1", "10", "20", "30", "40", "4094"}, {"100", "101", "102", "220", "230", "299", "900"}
 PRIVEE = re.compile(r"(?<![\w.])(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}(?![\w]|\.\d)")
 INTERNE = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:lan|local|intra|corp|internal|home|priv)\b(?![(\w-])", re.I)

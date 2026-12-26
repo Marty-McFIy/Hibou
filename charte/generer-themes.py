@@ -416,7 +416,7 @@ for nom, svg, taille in [("favicon.png", "favicon.svg", 32), ("favicon-96x96.png
                          ("splash-dark.png", "symbole-sur-nuit.svg", 512)]:
     ecrire(f"open-webui/static/{nom}", png(svg, taille))
 ecrire("open-webui/static/favicon.svg", logo("favicon.svg"))
-# Panneau « Créations » (0.27.0) : jetons et composants de la charte dans un shadow DOM, où « :root » s’écrit « :host ». Les polices viennent de custom.css.
+# Panneau « Créations » (0.28.0) : jetons et composants de la charte dans un shadow DOM, où « :root » s’écrit « :host ». Les polices viennent de custom.css.
 ecrire("open-webui/hibou/creations.css", "/* Hibou — panneau « Créations », généré : tokens.css et components/bundle.css. */\n"
        + re.sub(r"@font-face\{[^}]*\}\n", "", (ICI / "tokens.css").read_text(encoding="utf-8")).replace(":root", ":host")
        + (ICI / "components/bundle.css").read_text(encoding="utf-8"))

@@ -30,7 +30,7 @@ def normaliser(texte: str) -> str:
 
 def premiere_phrase(texte: str) -> str:
     """La demande elle-même : un texte collé à la suite (/resume, /corriger) peut contenir « rédige… procédure ».
-    0.32.0 : sans les procédures choisies par « / » (<$procedure-x|Titre>), sinon « fais-le sur srv-1 » joignait un gabarit."""
+    0.28.0 : sans les procédures choisies par « / » (<$procedure-x|Titre>), sinon « fais-le sur srv-1 » joignait un gabarit."""
     texte = re.sub(r"<[$/][a-z0-9_-]+\|[^>]*>", " ", texte or "")
     return re.split(r"[.?!\n]", texte.strip(), maxsplit=1)[0][:300]
 

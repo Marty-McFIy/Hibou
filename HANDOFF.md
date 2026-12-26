@@ -2,22 +2,22 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## Version « chat » : état au 25/12/2026, branche `developpement-chat`
+## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 
-Suit « fiabilité et exploitation », dont elle part. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
+Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’il faut refusionner ici de temps en temps. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
 (#77, PR 94), procédures réutilisables (#78, PR 101). Numéros du journal : N200 à N203, N350, N351 ; libres : N204 à N229.
-**Rien n’est essayé sur un serveur Hibou ni avec un vrai modèle** : vrai Open WebUI 0.14.3 (paquet pip), retouché par `dossiers_partage.py`, modèle simulé.
+**Rien n’est essayé sur un serveur Hibou ni avec un vrai modèle** : vrai Open WebUI 0.14.3 (paquet pip), retouché comme sur un serveur, modèle simulé.
 
 - **Retiré à la fusion** : le planificateur maison de la 0.26.0 (`amorces/taches/`, `hibou taches`), remplacé par les automatisations d’Open WebUI (N594), avec les
   droits de la PR 107 : administrateurs, ouvrables par groupe. Jamais publié ; sur une forge d’essai, arrêter aussi `hibou-taches.timer`.
   N162 (.NET 10) : repris par N561.
-- **Souvenirs** : `souvenirs.py` dépend de `dossier_partage`, ajouté par `dossiers_partage.py`. Si une version d’Open WebUI empêche cette retouche, le
-  filtre se tait (trace dans le journal du conteneur). L’interrupteur de la personne est allumé d’office en 0.14 : rien n’est retenu sans « Souviens-toi que ».
+- **Souvenirs** : `souvenirs.py` se tait dans une conversation partagée, par `conversation_partagee` (N195) et `dossier_partage` (N752), ajoutés aux fichiers d’Open WebUI.
+  Si une version d’Open WebUI empêche la seconde retouche, il se tait partout (trace dans le journal du conteneur). L’interrupteur de la personne est allumé d’office en 0.14 : rien n’est retenu sans « Souviens-toi que ».
 - **Créations** : panneau `amorces/open-webui/creations.js`, posé par `creations_owui`, consigne `creations_consigne` aux deux modèles, `IFRAME_CSP`, essai en CI.
 - **Réglages déjà en base** : ils l’emportent sur les variables ; `amorcer_open_webui` les repose par `/auths/admin/config`.
 - **Outils du modèle** : `builtinTools` coupe `skills`, `memory`, `automations`. À étudier ensuite : `calendar`, `notes`, `todos` (18 outils, 17 000 caractères à chaque question).
-- **À la fusion de `main`** (0.26.0 publiée) : elle passe d’abord dans `developpement-fiabilite`, puis ici. À la publication : numéro dans `CHANGELOG.md`,
-  « (0.27.0) » et « (0.32.0) » dans `docs/FONCTIONNALITES.md`, note de version (ébauche : `docs/notes-de-version/chat.md`), captures, PDF du manuel.
+- **À la publication** : date dans `CHANGELOG.md`, note de version (ébauche : `docs/notes-de-version/chat.md`, à renommer `v0.28.0.md`), `VERSION_HIBOU`, captures en
+  Brume, densité 4 (celles de `docs/captures/0.28.0/` viennent de la 0.13.5), PDF du manuel.
 
 **Un seul passage au banc** (forge ; doc et dev allumés)
 
@@ -34,24 +34,27 @@ Suit « fiabilité et exploitation », dont elle part. Réunit, chacune par une 
 4. Longue réponse, souvenirs allumés et panneau ouvert : pas de gel. Temps du premier mot avant et après la coupure des outils.
 5. `hibou revenir forge`, puis nouvelle mise à jour. Captures, note de version, PDF du manuel.
 
-## Fiabilité et exploitation : état au 25/12/2026, branche `developpement-fiabilite`
+## Fiabilité et exploitation : état au 26/12/2026 (PR 117, base `main`)
 
-Prochaine version après la 0.26.0, sans numéro pour l’instant. Réunit, chacune par une fusion : sauvegardes et dépannage (PR 117, N700 à N705), bonnes
-pratiques (PR 115, N670 à N683), avis et idées (PR 116, N730 à N732), alerte, effacement et retraits (PR 107, N590 à N596), rôle administrateur
-(PR 105, N650 à N652), reste de la 0.34.0 (PR 104, N530 à N540), modèles candidats (PR 103, N370 à N373), puis l’assemblage (N750 à N752).
-Numéros libres à partir de N753. **Rien n’est essayé sur un vrai Proxmox ni sur une carte.** L’autotest passe après chaque fusion.
+Prochaine version après la 0.26.0 (0.27.0). Réunit, chacune par une fusion : sauvegardes et dépannage (N700 à N705), bonnes pratiques
+(PR 115, N670 à N683), avis et idées (PR 116, N730 à N732), alerte, effacement et retraits (PR 107, N590 à N596), rôle administrateur (PR 105, N650 à
+N652), reste de la 0.34.0 (PR 104, N530 à N540), modèles candidats (PR 103, N370 à N373), l’assemblage (N750 à N752), la 0.26.0 publiée, le manuel
+réécrit (N741), puis N197 et N753. Numéros libres à partir de N754. **Presque rien n’est encore essayé sur un vrai Proxmox ni sur une carte.**
 
 Ébauche des notes de version : `docs/notes-de-version/fiabilite-exploitation.md`.
 
-### À faire quand la 0.26.0 est publiée
+### À la publication
 
-- Fusionner `main` ici. `hibou-acces` et la synchronisation des équipes : prendre la version publiée, puis y remettre seulement ce qui suit.
-  Rôle administrateur (N651, N652) : au retrait, `hibou-acces deconnecter`, jamais `couper` ; le groupe de l’annuaire donne l’équipe `administration`, plus
-  l’administration de Forgejo. Effacement (N593) : `comptes effacer` après `retirer`, refusé pour une personne de `HIBOU_ADMINISTRATEURS`.
+- Remplacer « (0.33.0) » et « (0.34.0) » dans `docs/FONCTIONNALITES.md` par le vrai numéro ; notes de version, PDF du manuel, captures, `VERSION_HIBOU`.
+
+### À garder dans les fusions suivantes
+
+- `hibou-acces` : au retrait du rôle administrateur, `deconnecter`, jamais `couper` (N651) ; l’équipe `administration` compte dans les membres et suit la
+  règle des départs en masse (N193, N652). Effacement (N593) : `comptes effacer` après `retirer`, refusé pour une personne de `HIBOU_ADMINISTRATEURS`.
+- Open WebUI : `retouche_partage_owui` (N195) puis `dossiers_owui` (N752), dans cet ordre ; un fichier n’est monté qu’une fois, l’autotest le contrôle.
 - Les images de `IMAGES` et `EMPREINTES` : la plus récente des deux ; llama-swap ne redescend pas sous v286, les candidats en ont besoin (N373).
 - Tout service de compose porte `$DURCI` ; tout service à cartes porte `devices: $(noeuds_gpu …)`. L’autotest refuse un oubli.
-- `tutoiement-fr.json` : 688 textes ici (682 du socle, moins 1 remplacé, plus 7 pour le partage des dossiers). Relire le compte après la fusion.
-- Remplacer « (0.33.0) » et « (0.34.0) » dans `docs/FONCTIONNALITES.md` par le vrai numéro ; notes de version, PDF du manuel, captures, `VERSION_HIBOU`.
+- `tutoiement-fr.json` : 688 textes.
 
 ### Essais au banc, une seule liste
 
@@ -98,10 +101,11 @@ Prévoir trois comptes d’essai : A (équipe doc), B (équipe dev), C (à retir
 16. Arrêter tour à tour le chat, Forgejo, un agent et la documentation : alerte après 5 minutes, puis fin d’alerte (N590). Arrêter ComfyUI et llama-swap, puis
     `hibou diagnostic --panne` sur chaque hôte : la cause s’y lit ; lire le fichier en entier, aucun nom, aucune adresse (N704, N705).
 17. Création d’images (#86) : dix images de suite, `mettre-a-jour doc`, arrêt et démarrage de la VM, dix images de nouveau.
-18. `hibou essai-restauration`, puis le même par le bouton de la page : comptes, dépôts et conversations annoncés, aucun disque resté (`pvesm list`) (N700, N701).
+18. `hibou essai-restauration`, puis le même par le bouton de la page : comptes, dépôts et conversations annoncés, aucun disque resté (`pvesm list`) (N700, N701, N753).
+    Une fois avec le stockage de forge presque plein : l’essai passe sur un autre, ou dit combien il manque (N753).
     Une fois interrompu par Ctrl+C, puis relancé. Arrêt « stockage plein » : voir N701 au journal. `essai-reprise` si le PBS d’essai est allumé (N702).
 19. Depuis la page : `sauvegarder`, un document et un pouce ajoutés, puis restaurer cette sauvegarde. Document disparu, sauvegarde de sécurité faite, `hibou-avis` et
-    dossiers présents, `diagnostic` propre (N533, N731).
+    dossiers présents, `diagnostic` propre (N533, N731). Puis `hibou restaurer` sur une forge réinstallée (autre identité, Proxmox VE 9.3) (N753).
 20. `renouveler-secrets auto 30` avec une date avancée, lancé **pendant** un essai de restauration : le premier dimanche du mois, les deux se suivent à une demi-heure.
     Les deux réussissent ; doc, dev, connexion unique, agent, postes et tâche `[ticket …]` marchent (N532, N750).
 
@@ -161,7 +165,7 @@ Sans retour possible : copies de conversations des pouces (N731), données effac
 - **Chat** : assemblée, voir plus haut. Garder `ENABLE_ARTIFACTS=false` avec les Créations, et `dossiers_partage.py` (N596).
 - **1.0.0** : tunnel entre les VM et clé propre à Grafana (N680, N681, réservés).
 - **Office et navigateur** : leur origine dans `CORS_ALLOW_ORIGIN` et, dans un cadre, dans `frame-ancestors`.
-- **À chaque version d’Open WebUI** : `dossiers_partage.py` retouche sept fichiers ; texte introuvable, le partage reste fermé et l’installation le dit.
+- **À chaque version d’Open WebUI** : `dossiers_partage.py` retouche six fichiers ; texte introuvable, le partage reste fermé et l’installation le dit.
 
 ## Socle à jour : état au 24/12/2026 (N560 à N566)
 
@@ -190,6 +194,19 @@ Passer à Forgejo 18, une fois publiée (prévue le 14/01/2027, avant l’arrêt
 - la 18 est suivie jusqu’au 29/04/2027 ; la 19, prévue le 15/04/2027, est la prochaine version longue (jusqu’en juillet 2028).
 
 À prévoir : Node 22 (image de l’agent) n’est plus suivi après avril 2027.
+
+## Manuel (N740, N741)
+
+Où ajouter une fonction, et comment l’écrire : règles en commentaire en tête de `docs/manuel/Hibou-manuel.md`. À la publication : `docs/manuel/captures-admin.py`,
+puis `docs/manuel/construire-pdf.py` (dépendances en tête de chaque fichier). Le second liste les captures sous 400 points par pouce.
+
+Captures à refaire au banc, fenêtre de 1280 × 800, densité 4 (`deviceScaleFactor: 4`), thème Brume, PNG à 256 couleurs ; ajuster `GARDER` (bas d’écran coupé) dans
+`construire-pdf.py` si le cadrage change :
+
+1. Encore sombres dans le manuel : schéma dessiné dans le chat, tableau « LLM en direct ».
+2. Retirées parce que floues, à remettre une fois refaites : VSCodium et Continue sous Windows (écran de la VM en 3840 × 2400, échelle 300 %), chapitre 9, « Travailler
+   depuis ton éditeur » ; `hibou-code` dans le terminal, même chapitre ; rapport du matin, chapitre 14.
+3. Pour la galerie seulement, encore à l’ancienne charte : les écrans du dossier `0.23.0` et le dépôt `materiel`.
 
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 
@@ -276,7 +293,7 @@ L’état des versions précédentes est au [CHANGELOG](CHANGELOG.md), dans les 
   numéro de VM, de VLAN ou de stockage. Secrets : `***`.
 - **Numéros du journal** par branche : 0.25.0 et 0.26.0 N158 à N199, 0.27.0 N200 à N229, 0.28.0 N230 à N259, 0.29.0 et 0.30.0
   N260 à N299, charte 3 N300 à N349, relecture générale N400 à N449, fiabilité et exploitation N370 à N373, N530 à N540, N590 à N596, N650 à N652,
-  N670 à N683, N700 à N705, N730 à N732, N750 à N752 ; libres à partir de N753.
+  N670 à N683, N700 à N705, N730 à N732, N750 à N753 ; libres à partir de N754.
 
 ## Tester depuis le dépôt seul
 
@@ -314,10 +331,8 @@ python3 .github/scripts/liens.py                         # liens et images de la
 
 ## Feuille de route (validée par le propriétaire)
 
-- **0.26.0** : mémoire (souvenirs pertinents seulement, plafond d’environ 500 jetons, interrupteur par personne, page pour les
-  voir et les effacer, #74) ; recherche approfondie (#75) ; tâches planifiées (#76).
-- **0.27.0** : Créations (#77), panneau d’aperçu des schémas, tableaux et pages générés, avec export.
-- **0.28.0** : bureautique (complément Office local et LibreOffice, #79) et navigateur (« Demander à Hibou », #80).
+- **0.28.0** : version « chat » (#74 à #78) : voir plus haut.
+- **Après la 1.0.0** : bureautique (complément Office local et LibreOffice, #79) et navigateur (« Demander à Hibou », #80).
 - **0.29.0** : Hibou sur Linux sans Proxmox (#88). **0.30.0** : démonstration Windows par WSL2 (#89), tout en ligne, une commande
   pour installer, une pour tout désinstaller, une seule carte partagée avec l’affichage.
 - **Fiabilité et exploitation**, après la 0.26.0 publiée : voir plus haut. Elle reprend les idées de la 0.33.0 et de la 0.34.0.

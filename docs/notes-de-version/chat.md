@@ -1,6 +1,6 @@
-# Hibou, version « chat »
+# Hibou 0.28.0 (chat)
 
-_Ébauche. Numéro, date et liens à mettre à la publication ; retirer ce que le banc n’aura pas confirmé._
+_Ébauche. Date et liens à mettre à la publication ; retirer ce que le banc n’aura pas confirmé._
 
 Le chat montre ce qu’il produit, se souvient de ce que tu lui demandes de retenir, cherche en plusieurs étapes et suit les procédures de ton équipe.
 Détail et preuves : [journal des corrections](../journal-corrections.md) (N200 à N203, N350, N351).

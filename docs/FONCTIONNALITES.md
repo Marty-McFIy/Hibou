@@ -96,13 +96,13 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Gabarit fourni dans la demande | Un gabarit collé dans la demande (titres Markdown) est appliqué tel quel : document rédigé tout de suite, mêmes titres, « À compléter : » pour ce qui manque (filtre `gabarit_auto`, 0.11.1) | Validé (3 sur 3) |
 | Publication dans Forgejo | Bouton « Publier » sous chaque réponse, ou outil `publier_forgejo` : le document validé part dans `hibou-docs`, sur une branche au nom de la personne, par une pull request ; document déjà publié : nouvelle version | Validé |
 | Boutons d’export | Sous chaque réponse : PDF, Word, PowerPoint (une diapositive par titre), Excel (un onglet par tableau), attachés à la réponse ; Word et PowerPoint au modèle choisi (styles et champs titre, référence, version, auteur, date), PDF à la charte ; l’outil `exporter_document` reste proposé au modèle | Validé (PDF et Word à chaque essai ; 4 styles et un modèle d’entreprise rendus) |
-| Créations | Panneau à côté de la conversation : pages web, images SVG, schémas et tableaux écrits par Hibou, un onglet chacun ; exports PNG, SVG, HTML et tableur (CSV), plein écran ; pages isolées, sans ressource extérieure (0.27.0) | À valider (essayé avec un modèle simulé) |
+| Créations | Panneau à côté de la conversation : pages web, images SVG, schémas et tableaux écrits par Hibou, un onglet chacun ; exports PNG, SVG, HTML et tableur (CSV), plein écran ; pages isolées, sans ressource extérieure (0.28.0) | À valider (essayé avec un modèle simulé) |
 | Souvenirs utiles | « Souviens-toi que … », « Oublie que … » ; seuls les souvenirs qui concernent la question sont joints (500 jetons au plus), rien dans une conversation partagée ; liste et interrupteur : Réglages, Personnalisation, Mémoire | À valider (essayé avec un modèle simulé) |
 | Recherche approfondie | Bouton sous la réponse : 2 à 4 sous-questions cherchées dans la documentation, le matériel et la forge, avec les droits de la personne ; rapport et sources ajoutés sous la réponse | À valider (essayé avec un modèle simulé) |
 | Charte de l’entreprise | Couleurs, polices et logo appliqués aux exports : charte par défaut d’office, charte jointe au chat lue, bouton « Garder la charte » (dépôt `hibou-chartes`) (0.16.0, 0.22.0) | Validé (charte d’essai en PDF et en Word) |
 | Schémas dans les exports | Schémas Mermaid rendus en images dans Word, PDF et PowerPoint (0.16.0) | Validé |
 | Commandes rapides | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu`, `/schema`, `/resume`, `/corriger`, `/traduire` | Validé |
-| Procédures réutilisables | `/` puis le titre : la procédure relue de `hibou-docs` (`reutilisable: oui`) est jointe entière à la question ; pages réservées pour leur équipe seulement (0.32.0) | À valider (essayé avec un modèle simulé) |
+| Procédures réutilisables | `/` puis le titre : la procédure relue de `hibou-docs` (`reutilisable: oui`) est jointe entière à la question ; pages réservées pour leur équipe seulement (0.28.0) | À valider (essayé avec un modèle simulé) |
 | Recherche relancée | Réponse qui annonce une recherche sans la lancer : demande renvoyée d’office avec l’outil exigé | À valider (essayé avec un modèle simulé) |
 | Documentation interne | Hibou répond à partir de la documentation fusionnée (base « Hibou · Documentation »), avec ses sources | Validé |
 | Compression du contexte | Une conversation trop longue est résumée automatiquement au lieu d’échouer ; les derniers messages restent intacts. Bouton « Compression du contexte » dans le menu « + » (actif par défaut) et réglage personnel « Ne jamais compresser » | Validé |
@@ -131,7 +131,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | --- | --- | --- |
 | Une instance par développeur | Son espace `/workspace`, ses conversations (conservées aux mises à jour), sa clé de priorité ; commits à son nom | Validé |
 | Hors ligne | pip et npm passent par le miroir de Forgejo, pytest fourni, consignes adaptées | Validé |
-| Procédures de l’équipe | `/procedure-…` dans la page web et sur les postes, reprises de `hibou-docs` (0.32.0) | À valider (essayé avec un modèle simulé) |
+| Procédures de l’équipe | `/procedure-…` dans la page web et sur les postes, reprises de `hibou-docs` (0.28.0) | À valider (essayé avec un modèle simulé) |
 | Nouveau projet en une commande | `forgejo-nouveau-depot` crée le dépôt, protège `main`, le clone, pose un `.gitignore` | Validé |
 | Pull request en une commande | `forgejo-pr` pousse la branche `agent/<sujet>` et ouvre la PR, « Demandé par @<personne> » | Validé |
 | Tickets | `forgejo-tickets` liste les tickets ouverts du projet ; « Closes #n » dans la PR les ferme à la fusion | Validé |
@@ -225,5 +225,5 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 
 - Valider les paliers de 16 Go et plus sur des cartes de cette taille. Génération d’images sur une carte de 8 Go ou plus (SDXL) non essayée.
 - Valider la supervision d’un nœud supplémentaire (`hibou installer noeud`) sur un vrai cluster.
-- Authentification à deux facteurs imposée et rotation automatique des jetons.
+- Rotation automatique des jetons.
 - Relecteur : avec les petits modèles (9B), l’avis reste à vérifier ; un conseil peut être faux. Il est consultatif.

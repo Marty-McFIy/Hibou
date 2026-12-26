@@ -121,10 +121,12 @@ class Filter:
         from open_webui.models.memories import Memories
         from open_webui.models.users import Users
         from open_webui.routers.memories import AddMemoryForm, QueryMemoryForm, add_memory, delete_memory_by_id, query_memory
-        from open_webui.utils.access_control import dossier_partage   # dossiers_partage.py ; absent : pas de souvenirs
+        # Ajoutés par dossiers_partage.py (N752) et retouche_partage_owui (N195) ; absents : pas de souvenirs.
+        from open_webui.utils.access_control import dossier_partage
+        from open_webui.utils.middleware import conversation_partagee
         question = texte(msgs[-1])
         d = demande(question)
-        if await dossier_partage(metadata):
+        if await conversation_partagee(metadata.get("chat_id")) or await dossier_partage(metadata):
             return "(Dans une conversation partagée, tu ne retiens et n'oublies rien : dis-le en une phrase.)" if d else ""
         u = await Users.get_user_by_id(user["id"])
         if d and d[0] == "retenir":

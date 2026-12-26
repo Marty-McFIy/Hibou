@@ -1,7 +1,11 @@
 # Captures
 
-Chaque dossier porte la version de Hibou avec laquelle les captures ont été prises. Les captures récentes font
-3200 × 2000 pixels (fenêtre de 1600 × 1000, densité 2), en PNG sans perte.
+Chaque dossier porte la version de Hibou avec laquelle les captures ont été prises. À partir de maintenant : fenêtre de
+1280 × 800, densité 4 (5120 × 3200 pixels), pour rester nettes au zoom dans le manuel PDF.
+
+`administration/` est refait à chaque version, sans serveur, par `docs/manuel/captures-admin.py` : la vraie page, des données
+d’exemple ([vue d’ensemble](administration/accueil.png), [serveurs](administration/serveurs.png),
+[fiche d’une personne](administration/personnes.png), [Hibou · Infra](administration/infra.png)). En Brume, le thème du manuel imprimé.
 
 ## Charte 3
 
@@ -16,7 +20,7 @@ données sont des exemples : personne, clé ou serveur réel n’y figure. 2880 
 | Administration, changement à valider | [admin-infra-nuit.png](charte-3/admin-infra-nuit.png) | [admin-infra-brume.png](charte-3/admin-infra-brume.png) |
 | Alerte sans procédure | [alerte-nuit.png](charte-3/alerte-nuit.png) | [alerte-brume.png](charte-3/alerte-brume.png) |
 | Chat (Open WebUI 0.13.5) | [chat-nuit.png](charte-3/chat-nuit.png) | [chat-brume.png](charte-3/chat-brume.png) |
-| Créations, 0.27.0 (Open WebUI 0.13.5, modèle simulé) | [creations-page-nuit.png](0.27.0/creations-page-nuit.png) | [creations-schema-brume.png](0.27.0/creations-schema-brume.png) |
+| Créations, 0.28.0 (Open WebUI 0.13.5, modèle simulé) | [creations-page-nuit.png](0.28.0/creations-page-nuit.png) | [creations-schema-brume.png](0.28.0/creations-schema-brume.png) |
 | Pull request dans la forge (Forgejo 17.0.4) | [forge-nuit.png](charte-3/forge-nuit.png) | [forge-brume.png](charte-3/forge-brume.png) |
 | Agent de code dans le navigateur (OpenCode 1.19.6) | [code-nuit.png](charte-3/code-nuit.png) | [code-brume.png](charte-3/code-brume.png) |
 | Éditeur du poste (VSCodium 1.143) | [editeur-nuit.png](charte-3/editeur-nuit.png) | [editeur-brume.png](charte-3/editeur-brume.png) |

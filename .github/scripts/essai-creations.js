@@ -1,4 +1,4 @@
-// Créations du chat (0.27.0) : lecture des réponses et exports, sans navigateur. Lancé par la CI : node .github/scripts/essai-creations.js
+// Créations du chat (0.28.0) : lecture des réponses et exports, sans navigateur. Lancé par la CI : node .github/scripts/essai-creations.js
 const assert = require('node:assert/strict');
 const {extraire, branche, csv, nomFichier, isoler} = require('../../amorces/open-webui/creations.js');
 const F = '```';

@@ -86,6 +86,8 @@ Documentation produite avec Hibou. Chaque document part d’un template de `temp
 
 Une procédure relue peut se lancer d’un mot : ajoute `reutilisable: oui` à son en-tête (et, si tu veux, `description:`). Après la fusion, `/procedure-<nom de la page>` la joint à la question dans le chat et dans Hibou · Code.
 
+Une personne qui arrive dans l’équipe lit la page « Pour commencer », faite à chaque publication. Choisis ce qu’elle y trouve avec `nouveaux: 1` dans l’en-tête d’une page, `nouveaux: 2` pour la suivante.
+
 Un template modifié ici sert dans le chat dès la fusion. Un nouveau type de document s’ajoute dans le paquet Hibou (`amorces/generer-amorces.py`), pas seulement dans `templates/`.
 """)
 ecrire("hibou-docs/docs/index.md", """
@@ -297,6 +299,9 @@ jobs:
       - name: Schémas Mermaid
         working-directory: depot
         run: bash outils/rendre_schemas.sh
+      - name: Page « Pour commencer » des nouveaux arrivants
+        working-directory: depot
+        run: python3 outils/nouveau.py docs
       # Pages réservées à une équipe (0.19.0) : hors du menu, et la carte .equipes.json dit à Caddy qui peut les lire.
       - name: Construire le site
         working-directory: depot

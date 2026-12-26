@@ -344,6 +344,8 @@ Si ton entreprise a relié Hibou à son annuaire, utilise directement ton compte
 Une fois connecté, **Pour toi** montre tes tickets ouverts, les pull requests qui attendent ta relecture et tes derniers documents publiés.
 Ces listes sont lues dans la forge avec tes propres droits, au moment où tu ouvres la page. Rien n’est stocké.
 
+**Nouveau dans Hibou** présente deux ou trois changements de la version installée. **Essayer** ouvre le chat avec un exemple de demande déjà écrit : relis-le, change-le, puis envoie.
+
 **Ouvrir mon espace** réunit le chat et l’agent de code dans une page, sur deux onglets ; **Aller au code** ouvre directement le second. Tout marche aussi sur un téléphone.
 
 ## Installer les outils sur ton poste
@@ -925,6 +927,12 @@ Dans la page d’administration, onglet **Personnes**, choisis **Ajouter**, seul
 Le dernier nombre est la priorité. Quand plusieurs demandes attendent, la plus petite passe d’abord ; à égalité, la première arrivée. Une réponse commencée n’est jamais
 interrompue, et la complétion de code n’attend pas derrière les longues réponses.
 
+Envoie à la personne l’adresse affichée à la fin, et son mot de passe initial par un autre moyen. Pendant ses 30 premiers jours, « Pour toi » lui propose la page **Pour
+commencer** : ses outils, les pages à lire d’abord, la charte d’usage et trois questions à poser à Hibou.
+
+Hibou refait cette page à chaque publication de la documentation. Pour choisir les pages à lire, ajoute `nouveaux: 1` à l’en-tête de la première, `nouveaux: 2` à la suivante. Sans
+choix, elle liste les procédures. Une page réservée à une équipe n’y figure jamais. Pour tout écrire toi-même, crée `docs/nouveau.md` : Hibou n’y touche plus.
+
 Le changement s’applique à forge, doc et dev. Si une VM est injoignable, la commande dit quoi lancer.
 
 > **Conseil.** Sans accès à l’hôte, crée la personne dans Forgejo et ajoute-la à l’équipe `doc` ou `dev` : tout est prêt en 5 minutes. Passe ensuite par `hibou comptes` pour lui
@@ -939,6 +947,8 @@ Le changement s’applique à forge, doc et dev. Si une VM est injoignable, la c
 ./hibou comptes equipes carole dev
 ./hibou comptes priorite carole 1
 ./hibou comptes nouvelle-cle carole
+./hibou comptes depart carole             # ce qui repose sur elle, rien ne change
+./hibou comptes confier carole bob        # ses tickets et ses pages passent à bob
 ./hibou comptes retirer carole
 ```
 
@@ -946,6 +956,20 @@ Le changement s’applique à forge, doc et dev. Si une VM est injoignable, la c
 - **Retirer** : la connexion est bloquée, les dépôts et le travail sont gardés.
 
 `./hibou comptes`, sans rien d’autre, ouvre un menu avec les mêmes choix.
+
+## Préparer le départ d’une personne
+
+Avant de retirer quelqu’un, regarde ce qui repose sur cette personne : `./hibou comptes depart carole`, ou sa fiche dans la page d’administration.
+
+| Ce que Hibou montre | Ce que tu peux faire |
+| --- | --- |
+| tickets à son nom, pages dont elle est responsable | **Confier** : les tickets changent de main, les pages passent par une seule pull request à relire |
+| pull requests de sa main, relectures attendues | les finir, les fermer ou changer de relecteur dans la forge |
+| travail jamais poussé dans son espace de code | lui demander de le pousser avant de partir |
+| dépôts personnels, tâches programmées dans le chat | transférer le dépôt dans Forgejo, refaire la tâche avec un autre compte |
+
+Si la personne choisie n’a pas accès à un dépôt, ses tickets n’y changent pas de main, et la réponse le dit. `./hibou comptes retirer` montre la même liste et demande à qui confier le tout. Cela marche aussi pour un compte de
+l’annuaire : confie d’abord, puis sors-le du groupe.
 
 ## Donner le rôle administrateur
 
@@ -979,6 +1003,26 @@ Ou, connecté avec le compte administrateur de Hibou, depuis la fiche de la pers
 ## Relier l’annuaire de l’entreprise
 
 Avec un Active Directory, chacun utilise son compte habituel, et ses équipes suivent les groupes de l’annuaire. L’annexe C explique comment le relier.
+
+## Remettre ses données à une personne
+
+Une personne peut demander une copie de ce que Hibou garde sur elle (règlement général sur la protection des données, articles 15 et 20).
+
+**Sur l’hôte de forge :**
+
+```bash
+./hibou comptes donnees carole
+```
+
+La personne ouvre la page d’accueil : « Pour toi » lui propose de télécharger l’archive pendant 7 jours. Elle seule peut le faire. L’archive contient :
+
+- ses conversations avec Hibou et Hibou · Code, une page par conversation ;
+- ses fichiers, souvenirs et notes ;
+- ses tickets, pull requests et commentaires ;
+- les lignes du journal d’accès à son nom ;
+- les mêmes données en JSON, pour les reprendre dans un autre outil.
+
+Ni mot de passe, ni clé, ni contenu partagé par d’autres. Si son compte est déjà bloqué, la commande indique le fichier à lui remettre. Pense à cette copie avant d’effacer.
 
 ## Effacer les données d’une personne
 
@@ -1062,6 +1106,9 @@ et, pour l’hôte de forge, tout le reste.
 | Demandes | suivre chaque demande et son compte rendu ; journal des accès |
 | Avis | lire les avis et les idées de l’équipe |
 
+En bas de la vue d’ensemble, **À activer** liste les protections que Hibou sait faire et qui sont encore coupées : sauvegarde, copie hors du cluster, alertes, fiche de secours, renouvellement des secrets, second administrateur. Chacune dit
+ce que tu risques sans elle, et donne la commande ou l’onglet. La liste disparaît quand tout est en place.
+
 La page montre des nombres, des dates et des noms d’outils, jamais le contenu d’un échange. Une valeur que Hibou ne mesure pas s’affiche « inconnu ».
 
 ## Gérer une personne
@@ -1124,9 +1171,37 @@ Les alertes arrivent dans **ntfy**, à l’adresse `alertes.<domaine>`. L’équ
 | Développement | paquet absent du miroir, base de failles de plus de 60 jours |
 | Sécurité | plus de 20 échecs de connexion en 5 minutes depuis une adresse, fichier de modèle modifié |
 
-> **À savoir.** Les notifications passent par forge. Si forge est arrêtée, elles n’arrivent qu’à son retour.
+### Être prévenu si forge tombe
+
+Ces alertes partent de forge : si elle s’arrête, elles se taisent. doc et dev la surveillent donc chaque minute et préviennent eux-mêmes, après 5 minutes sans réponse, puis à son retour.
+
+1. Choisis doc ou dev, de préférence celui qui n’est pas sur le même hôte que forge.
+2. Sur ton téléphone Android, installe l’application **ntfy** et abonne-toi au sujet `forge` avec le serveur `http://<adresse de doc ou dev>:8880`. Sur un ordinateur, ouvre cette adresse et garde l’onglet ouvert.
+3. Vérifie, dans cette VM : `sudo hibou-secours essai` envoie un message d’essai.
+
+Ce sujet se lit sans compte et ne dit que l’état de forge. Utilise bien l’adresse, pas un nom : le DNS de Hibou est sur forge.
+
+> **À savoir.** Si un seul hôte porte toutes les VM et qu’il s’arrête, personne ne peut prévenir. Un iPhone ne reçoit rien en arrière-plan sans Internet.
 
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume l’usage, les évaluations, les sauvegardes et les alertes. Pour le lire à l’écran : `hibou semaine --afficher`, sur forge.
+
+Le 1er de chaque mois à 7 h, le **bilan du mois** tient sur une page, à montrer à ta direction : usage du chat et de Hibou · Code, documentation publiée, disponibilité des services, alertes, électricité, et ce qu’il faut prévoir (disque bientôt plein, essai de restauration trop ancien). Chaque nombre est comparé au mois précédent. Aucun nom, aucun contenu. Le PDF se télécharge depuis la page d’administration, sous « Utilisation sur 7 jours ». Pour voir le mois en cours : `hibou bilan --afficher`, sur forge.
+
+> **À savoir.** La disponibilité, les alertes et l’électricité portent sur les 30 derniers jours : la supervision ne garde pas plus. Un bilan demandé après coup n’a donc plus ces nombres, sauf s’il avait été fait en son temps.
+
+## Comprendre une alerte
+
+Quelques minutes après une alerte, Hibou envoie une **piste** aux administrateurs. Elle s’affiche aussi en haut de la page d’administration :
+
+- la cause probable, en une ou deux phrases ;
+- la ligne de journal qui l’indique ;
+- deux ou trois points à vérifier.
+
+Pour la trouver, il lit sur forge les journaux que l’alerte cite, les erreurs des autres services, les changements des deux derniers jours et votre procédure. Les mots de passe, les noms des personnes et le texte des
+conversations sont retirés avant. Il ne répare rien et ne propose que de regarder.
+
+> **À savoir.** Une cause sans ligne de journal pour la soutenir n’est pas affichée. Pour doc et dev, Hibou ne lit que les mesures, pas les journaux ; ceux de l’hôte Proxmox non plus. Si doc et dev sont arrêtés, aucun
+> modèle ne peut répondre et l’alerte reste sans piste.
 
 ## Passer de l’alerte à la procédure
 
@@ -1370,6 +1445,22 @@ Pour le lancer toi-même, en 10 à 30 minutes et sans gêner personne :
 Il lui faut 8 Go de mémoire libre au plus, et de la place sur le stockage de forge, ou sur un autre stockage de VM. Il laisse toujours un dixième du stockage libre ; s’il manque de la place partout, il dit combien. Résultats : `./hibou diagnostic`, et l’historique dans
 `/var/lib/hibou/essais-restauration.tsv`. Une alerte part après un échec, ou après 40 jours sans essai réussi. Journal : `journalctl -u hibou-essai-restauration`.
 
+## Imprimer la fiche de secours
+
+Ce manuel et ta documentation sont sur forge : le jour où elle est en panne, tu ne peux plus les lire. La fiche de secours tient en deux pages : où est chaque serveur, dans quel ordre tout rallumer, et quelle commande lancer selon la panne.
+
+**Sur un hôte Proxmox :**
+
+```bash
+./hibou fiche-secours             # /root/hibou-fiche-secours-AAAAMMJJ.pdf
+```
+
+1. Imprime-la en deux exemplaires : un près des serveurs, un au coffre.
+2. Remplis le tableau à la main : où est la phrase de passe du bundle, où est le disque, qui appeler. Hibou ne connaît pas ces réponses et n’écrit aucun secret dans la fiche.
+3. Refais-la après un changement de serveur, d’adresse ou de stockage.
+
+Si forge est déjà éteinte, la fiche sort en texte (`.md`) au lieu du PDF.
+
 ## Tout reconstruire après un sinistre
 
 Le cluster ou son stockage est perdu, et tu avais activé la copie hors cluster : suis l’annexe D, « Reconstruire forge ».
@@ -1531,7 +1622,7 @@ Il est tenu dans `/srv/hibou/audit`, un fichier par mois, en ajout seul : rien n
 
 ## Remettre un dossier de conformité
 
-Hibou tient un dossier qui reprend les dix mesures de **NIS2** (article 21), les 42 mesures du guide d’hygiène de l’**ANSSI** et la fiche de traitement **RGPD**. Pour chaque mesure : ce que fait Hibou, la preuve relevée à l’instant, et ce qui reste à la charge de l’entreprise.
+Hibou tient un dossier qui reprend les dix mesures de **NIS2** (article 21), les 42 mesures du guide d’hygiène de l’**ANSSI**, le **règlement européen sur l’IA** et la fiche de traitement **RGPD**. Pour chaque mesure : ce que fait Hibou, la preuve relevée à l’instant, et ce qui reste à la charge de l’entreprise.
 
 Le 1er du mois à 6 h, il propose la page à jour dans `hibou-docs`. Relis, complète les « À compléter », fusionne. Pour l’avoir tout de suite, avec un PDF daté :
 
@@ -1541,7 +1632,10 @@ Le 1er du mois à 6 h, il propose la page à jour dans `hibou-docs`. Relis, comp
 hibou conformite --pdf       # /root/hibou-conformite-AAAAMMJJ.pdf
 ```
 
-> **À savoir.** Le dossier aide à préparer un audit. Il ne vaut pas certification.
+Avec le premier dossier, Hibou propose aussi une **charte d’usage de l’IA** (`docs/conformite/charte-ia.md`) : ce que chacun peut confier à l’IA, ce qui reste à sa charge, quand le dire, ce qui est interdit, ce que l’entreprise voit. Une page à
+adapter, avec quelques « À compléter ». Une fois fusionnée, elle est à toi : Hibou n’y touche plus, et le dossier dit seulement s’il reste des passages à compléter.
+
+> **À savoir.** Le dossier aide à préparer un audit. Il ne vaut ni certification, ni avis juridique.
 
 # Partie D — Dépanner
 
@@ -2044,14 +2138,15 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | `evaluer agents` | forge | compare Hibou · Code avec et sans sous-agents, sur cinq petits projets |
 | `bench [--oui]` | hôte de forge | mesure la vitesse ; `--oui` en heures ouvrées |
 | `semaine [--afficher]` | forge | résumé de la semaine |
+| `bilan [AAAA-MM] [--afficher]` | forge | bilan du mois en une page |
 | `audit [jours] [personne]` | hôte ou forge | journal d’audit |
-| `conformite [--pdf]` | hôte | dossier NIS2, ANSSI, RGPD |
+| `conformite [--pdf]` | hôte | dossier NIS2, ANSSI, RGPD, règlement sur l’IA |
 
 ## Gérer les personnes
 
 | Commande | Où | Effet |
 | --- | --- | --- |
-| `comptes [action]` | hôte | `lister`, `ajouter`, `equipes`, `priorite`, `nouvelle-cle`, `administrateur`, `retirer`, `effacer` |
+| `comptes [action]` | hôte | `lister`, `ajouter`, `equipes`, `priorite`, `nouvelle-cle`, `administrateur`, `depart`, `confier`, `retirer`, `effacer` |
 | `conservation [<mois>\|jamais]` | hôte | durée de vie des conversations |
 | `annuaire [retirer]` | hôte de forge | Active Directory |
 | `admin-web activer\|desactiver` | hôte de forge, et hôtes de doc et dev | page d’administration |
@@ -2074,6 +2169,7 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | `sauvegarder` | hôte de forge | sauvegarde forge tout de suite |
 | `restaurer [forge]` | hôte de forge | remet une sauvegarde de nuit |
 | `essai-restauration` | hôte de forge | essaie la dernière sauvegarde |
+| `fiche-secours` | hôte | deux pages à imprimer pour le jour où tout est arrêté |
 | `hors-cluster [retirer]` | hôte de forge | copie chiffrée hors du cluster |
 | `essai-reprise` | hôte de forge | essaie la dernière copie hors cluster |
 | `reconstruire` | hôte | refait forge depuis la copie hors cluster |

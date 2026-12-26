@@ -1,0 +1,3 @@
+# Fausses alertes de gitleaks, une par ligne avec sa raison : commit:fichier:règle:ligne
+# Mot de passe fictif « essai » d'une instance jetable, sans réseau, de « hibou essai » (OpenCode 2) ; retiré du script depuis.
+49b1834941bf9e66a1542fd947048ba8100b99bb:hibou:curl-auth-user:13979

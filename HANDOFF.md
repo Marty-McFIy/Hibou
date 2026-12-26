@@ -2,6 +2,32 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Idées pour Hibou · Code et ses agents : état au 26/12/2026 (branche `claude/project-thread-ve3uke`)
+
+Pour après la 0.28.0. Part de la branche chat (0.28.0) et contient aussi OpenCode 2 (PR 106), dont ces fonctions dépendent. Journal : N800 à N829.
+Essais faits hors banc : vraie Forgejo 17.0.5, vrai OpenCode 2.6.7 dans une image réduite, petit modèle 4B sur processeur.
+
+N809 (veille et gitleaks) sera aussi nécessaire à la 1.0.0 dès qu’OpenCode 2 la rejoint : sans lui, sa CI est rouge.
+
+**À essayer au banc, avec les vrais modèles**
+
+1. N800 : une pull request à cas piégés (cas déjà traité ailleurs dans le fichier) ; `docker logs` du relecteur : remarques écartées et leur preuve ;
+   durée de la relecture avant et après, toujours sous 5 minutes.
+2. N801 : `hibou-plan` sur un vrai ticket ; corriger le plan en commentaire, puis `hibou`. Le code suit-il le plan corrigé ?
+3. N803 : relecture en trois remarques (une juste, une question, une fausse) sur cette pull request : réponse dans chaque fil, CI verte ensuite, pas de
+   boucle avec le relecteur. Puis `hibou` sur une pull request ouverte depuis OpenCode, avec des remarques du relecteur.
+4. N802 : demander une fonction qui existe dans un autre dépôt, sans le dire : l’agent lance-t-il `forgejo-chercher` de lui-même et reprend-il le code ?
+   Forge sans le chat (dev seul) : service `hibou-recherche` présent.
+5. N805 : taille de l’image de l’agent avant et après (environ 350 Mo de plus, non compressés). Une page à corriger (tableau trop large) : l’agent lance-t-il
+   `hibou-capture` seul, voit-il le débordement, les images sont-elles dans la pull request ? Essai aussi avec un modèle de dev sans vision.
+6. N806, N807 : `systemctl start hibou-agent-nuit` le soir (rien de neuf ne commence entre 5 h et 20 h), deux projets dont un avec une dépendance vulnérable
+   présente au miroir et une absente, et un fichier sans test. Corrections justes ? Tests utiles, code intact ? Durée d’une nuit ; gêne pour une personne qui
+   travaille tard et pour Hibou · Infra (01:00-05:00).
+7. N808 : `hibou evaluer agents`, carte dev libre (45 essais, une à trois heures). Reporter le tableau dans le journal ; si une autre organisation que « natif »
+   est à retenir, en faire la valeur par défaut de `HIBOU_AGENTS` et la dire dans les notes. Les cinq projets départagent-ils les modèles de dev, ou sont-ils tous
+   réussis ? Dans ce cas, en ajouter de plus durs avant de conclure.
+8. N804 : une remarque durable (« toujours … ») et une remarque ponctuelle : une seule règle proposée. Tableau « Agent de code » : relectures comptées.
+
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 
 Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’il faut refusionner ici de temps en temps. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
@@ -208,6 +234,22 @@ Captures à refaire au banc, fenêtre de 1280 × 800, densité 4 (`deviceScaleFa
 2. Retirées parce que floues, à remettre une fois refaites : VSCodium et Continue sous Windows (écran de la VM en 3840 × 2400, échelle 300 %), chapitre 9, « Travailler
    depuis ton éditeur » ; `hibou-code` dans le terminal, même chapitre ; rapport du matin, chapitre 14.
 3. Pour la galerie seulement, encore à l’ancienne charte : les écrans du dossier `0.23.0` et le dépôt `materiel`.
+
+## OpenCode 2 : état au 25/12/2026 (N620 à N624, pour la 1.0.0)
+
+Branche partie de `developpement-0.25.0`, 0.25.0 publiée fusionnée. Essayé ici avec le vrai OpenCode 2.6.7, un vrai Caddy, un vrai sshd et un faux modèle ; rien au banc.
+À essayer au banc, dans cet ordre :
+
+1. Bundle : l’image `opencode` se construit, `versions.lock` passe de 1.19.6 à 2.6.7 sans rien demander, archives des postes sans `cache`.
+2. `mettre-a-jour forge` sur une forge qui a des conversations 1.19.6 : elles s’ouvrent encore dans `code.` ; compte créé dans Forgejo compris.
+3. Vrai modèle : une session complète, une image jointe, la compaction, puis `hibou essai` (dont « Hibou · Code garde ses réglages »)
+   et un ticket étiqueté `hibou`. Dans un projet qui a un `AGENTS.md`, l’agent le lit avant de travailler.
+4. `code.` ouvert dans le portail : onglet Code, retour depuis `/hibou-poste/`, thème Nuit et Brume.
+5. Poste Windows (PowerShell 5.1) : installateur par-dessus une 1.19.6 puis par-dessus une 2.x, service d’OpenCode en marche ;
+   `hibou-code`, `/remote`, `/remote copier`, et `opencode` seul dans un projet qui a ses réglages. Les scripts n’ont eu ici qu’un contrôle de syntaxe.
+
+Fusionné avec la 0.28.0 (branche des idées pour Hibou · Code) : seules les procédures `procedure-*` sont permises, et OpenCode 2 voit seul une procédure
+ajoutée, changée ou retirée (essayé avec la 2.6.7) ; la relecture forcée par `hibou-comptes-forgejo` est retirée.
 
 ## Charte 3 : état au 23/12/2026, branche `developpement-charte-3`
 

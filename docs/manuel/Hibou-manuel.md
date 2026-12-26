@@ -603,7 +603,7 @@ Une tâche travaille avec les droits de la personne qui l’a créée. Avec l’
 
 ![Une pull request dans la forge : la discussion, l’avis du relecteur, la fusion](../captures/charte-3/forge-brume.png)
 
-> **À savoir.** L’avis du relecteur est consultatif. Avec un petit modèle, certains points se discutent : la décision reste humaine.
+> **À savoir.** L’avis du relecteur est consultatif. Il revérifie chaque remarque sur le fichier entier avant de la publier. Avec un petit modèle, certains points se discutent : la décision reste humaine.
 
 ## Documenter un dépôt de code
 
@@ -715,6 +715,16 @@ Dans tous les modes, il ne peut pas :
 - lire les secrets, ni en pousser un : `gitleaks` bloque l’envoi ;
 - supprimer `.git`.
 
+## Reprendre ce qui existe déjà
+
+Avant d’écrire, l’agent cherche dans le code, la documentation et les tickets de tous les projets. Demande-le-lui avec tes mots : « Est-ce qu’un autre projet sait déjà lire
+ces fichiers ? ». Il cite dans la pull request ce qu’il a repris.
+
+## Voir la page web qu’il a faite
+
+Quand l’agent crée ou modifie une page web, il l’ouvre au format bureau et au format téléphone, corrige ce qui déborde ou s’affiche en erreur, puis joint les deux images à la
+pull request. Tu vois le résultat sans lancer le projet.
+
 ## Créer un projet
 
 ```bash
@@ -774,15 +784,36 @@ après une coupure. Il faut un client SSH, présent dans Windows 10, Windows 11 
 2. Pose l’étiquette **`hibou`**. L’agent le prend dans les 2 minutes.
 3. S’il pose une question dans le ticket, réponds, puis remets l’étiquette `hibou`.
 4. Relis la pull request. L’agent l’a corrigée jusqu’à ce que les tests passent.
+5. Envoie tes remarques avec **Terminer la révision**. L’agent corrige sur la même branche et répond dans chaque fil.
+
+Pour voir son plan avant le code, pose d’abord **`hibou-plan`** : l’agent l’écrit dans le ticket sans rien modifier. Corrige-le en commentaire, puis pose `hibou`.
+
+Pour une pull request ouverte depuis OpenCode, pose `hibou` sur la pull request : l’agent reprend toutes les remarques ouvertes, celles du relecteur comprises.
+
+> **À savoir.** Quand une remarque vaut pour tout le dépôt, l’agent propose de la retenir dans `AGENTS.md`. C’est une pull request comme les autres : relis-la, corrige la règle si
+> besoin, puis fusionne.
 
 | Étiquette | Où en est le ticket |
 | --- | --- |
 | `hibou-en-cours` | l’agent travaille |
 | `hibou-questions` | il attend ta réponse |
+| `hibou-plan-pret` | son plan attend ton avis |
 | `hibou-fait` | la pull request est ouverte, le lien est en commentaire |
 | `hibou-echec` | il n’a pas réussi, la raison est en commentaire |
 
 Seule l’équipe `dev`, ou un administrateur, peut confier un ticket. Posée par quelqu’un d’autre, l’étiquette est retirée.
+
+## Ce que l’agent propose la nuit
+
+À partir de 22 h 30, l’agent travaille seul sur les projets de l’organisation, sans jamais rien fusionner :
+
+- il corrige les failles graves trouvées par l’analyse, quand la correction est à sa portée ;
+- il écrit les tests d’un fichier souvent modifié qu’aucun test ne cite.
+
+Chaque proposition est un ticket avec sa pull request, à relire comme les autres. Il y en a au plus une de chaque sorte par projet et par semaine. Une proposition ne te
+convient pas ? Ferme le ticket : elle ne reviendra pas. Un mot de passe oublié dans le code n’est pas traité ici : une personne doit le changer.
+
+Pour s’en passer, un administrateur ajoute `HIBOU_AGENT_NUIT=0` au fichier `config.env`, puis relance la mise à jour de forge.
 
 ## Lire les contrôles d’une pull request
 
@@ -1951,6 +1982,7 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | `diagnostic [--panne]` | hôte | contrôle tout ; `--panne` écrit un rapport à envoyer |
 | `essai` | hôte de forge | parcours complet avec un compte temporaire |
 | `evaluer <doc\|dev\|tout>` | forge | note les modèles |
+| `evaluer agents` | forge | compare Hibou · Code avec et sans sous-agents, sur cinq petits projets |
 | `bench [--oui]` | hôte de forge | mesure la vitesse ; `--oui` en heures ouvrées |
 | `semaine [--afficher]` | forge | résumé de la semaine |
 | `audit [jours] [personne]` | hôte ou forge | journal d’audit |

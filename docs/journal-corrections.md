@@ -4139,3 +4139,153 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; le filtre la lisait comme première phrase.
 - Diff : `gabarit_auto` retire cette liste avant de lire la demande. Même retrait dans `souvenirs` (0.28.0) : « Souviens-toi que … » n’était pas retenu ; autotest, pas encore au banc.
 - Test : autotest, en échec avant le correctif. Au banc, dans le vrai chat avec un fichier joint : défaut vu avant, gabarit joint après.
+
+### N620 — OpenCode 2 (`@opencode/cli`)
+
+- Constat : `opencode-ai` est arrêté à la 1.19.6 ; la suite est `@opencode/cli` (2.6.7 essayée ; même mainteneur, même dépôt, signatures
+  et attestations npm vérifiées). Interface du serveur, réglages, commandes et page web changent.
+- Diff : image et archives des postes (connecteur OpenAI intégré, plus de cache npm à livrer) ; un verrou de bundle resté en 1.x passe seul
+  à la 2 ; `opencode.json` au format 2 ; page web : `/themes.json` et `/boot.js` remplacés par Caddy, instance lancée dans
+  `/workspace/workspace` ; `/remote`, `hibou-code`, agent des tickets et `hibou essai` sur la nouvelle interface.
+- Réglages : hors du projet, OpenCode 2 ne demande plus rien par défaut : la question est remise. Refusés : la recherche sur le web (chez un
+  tiers) et les outils qui lancent des sessions ou des tâches planifiées. Niveaux de réflexion retirés, le serveur dev n’en a pas.
+- Test (OpenCode 2.6.7 réel, faux modèle, sans réseau) : 32 commandes et fichiers, permis, demandés ou refusés comme prévu dans « build »,
+  « plan » et « auto » ; ticket traité avec une autorisation acceptée ; installateur Linux lancé deux fois ; `hibou-code` puis `/remote` par un
+  vrai sshd, session ouverte dans la page web, au bureau et en 390 pixels ; page web en Nuit et en Brume, aucune requête hors de
+  Hibou. Base de la 1.19.6 relue par la 2.6.7, et l’inverse. Scripts PowerShell : syntaxe seulement.
+- Reste : `eval "sudo …"` et `bash -c "sudo …"` échappent au refus de `sudo` en mode « auto » ; ce refus évite des
+  tours inutiles, le conteneur n’a pas `sudo`.
+
+### N621 — Instances OpenCode : mot de passe par personne
+
+- Constat : OpenCode 2 exige un mot de passe ; les instances n’en avaient pas, Caddy seul les protégeait.
+- Diff : `mdp_opencode`, tiré d’un secret de forge (`/srv/hibou/secrets/opencode`) et du nom ; donné au conteneur et ajouté par Caddy ; même calcul
+  dans `hibou-comptes-forgejo`. `Caddyfile` et routes des comptes en lecture pour root seulement. Agent des tickets : un mot de passe par passage.
+- Test : bloc `code.<domaine>` généré par `hibou` et lancé dans un vrai Caddy : 401 en direct sans mot de passe, 200 par Caddy.
+
+### N622 — /remote copier : deuxième copie ignorée
+
+- Constat : OpenCode 2 répond « Session already exists » et sort en 0 quand une conversation est déjà importée.
+- Diff : identifiants neufs à chaque copie, import par l’interface du serveur de la personne, adresse de la conversation dans la réponse.
+  Conversation d’un poste resté en 1.x : refus clair, qui demande de relancer l’installateur.
+- Test : autotest ; deux copies de suite, un export 1.19.6, une clé inconnue.
+
+### N623 — Page web : bandeau du poste et retour à son espace
+
+- Constat : le bandeau « Poste : … » cachait le choix de l’agent, en bas de la nouvelle page ; la page du serveur, gardée en cache, pouvait
+  s’afficher sans bandeau (même étiquette de cache des deux côtés). Avec Caddy 2.10.2 et 2.11.4, sans témoin `hibou-poste`, la condition
+  `{http.request.cookie.hibou-poste} != ''` est vraie et envoie tout le monde vers la liste des postes ; la 2.11.9, celle de forge, n’a pas ce défaut.
+- Diff : bandeau en haut à droite ; page demandée sans étiquette de cache ; condition écrite avec `header_regexp`, juste dans les trois versions.
+- Test : trois versions de Caddy, sans témoin, témoin vide, autre témoin, témoin du poste ; captures au bureau et en 390 pixels.
+
+### N624 — Réglages d’OpenCode 2 posés par Hibou seulement
+
+- Constat : la 0.25.0 le fait pour OpenCode 1.19.6, avec un programme adapté sous Linux et une question posée sous Windows ; OpenCode 2 a
+  d’autres variables et un service en fond.
+- Diff : trois variables dans l’image, `hibou-code`, les installateurs et le service en fond des postes ; mêmes règles dans les réglages
+  écrits par Hibou ; programme d’OpenCode livré tel quel, plus de question sous Windows. Version figée à 2.6.7, comme les images.
+- Test (OpenCode 2.6.7 réel, faux modèle, sans réseau) : réglages identiques dans un dossier neuf et dans un dépôt qui apporte les siens ;
+  installateur Linux lancé deux fois, puis `opencode` seul. Contrôles dans l’autotest et dans « hibou essai ». Windows : syntaxe seulement.
+
+## Idées pour Hibou · Code et ses agents (N800 à N829, après la 0.28.0)
+
+### N800 — Relecteur : remarques fausses parce qu’il ne voit que le diff
+
+- Constat : le relecteur juge sur le diff seul. Il signale un cas déjà traité plus haut dans le fichier, ou une ligne qui ne fait pas ce qu’il dit.
+- Diff : `controler`, dans `source_relecteur`. Avant de publier, une deuxième demande par fichier commenté, avec le fichier entier numéroté : chaque
+  remarque reçoit une preuve, puis « tient » ou non. Seule une remarque démentie par le fichier est écartée, et notée avec sa preuve dans le journal du
+  conteneur. Erreur, réponse illisible ou doute : la remarque reste. Au-delà de 40 000 caractères, seuls les alentours des lignes citées sont montrés.
+- Test : autotest du relecteur. Avec un vrai petit modèle (4B), six remarques sur un fichier piégé : les deux vraies gardées, les quatre fausses
+  écartées (132 s sur processeur). Pas mesuré avec les modèles de dev ni au banc.
+
+### N801 — Agent des tickets : un plan avant le code
+
+- Constat : l’équipe découvre l’approche de l’agent dans la pull request, une fois tout écrit.
+- Diff : programme de l’agent sorti de `hibou` vers `amorces/agent/agent.py`. Étiquettes `hibou-plan` et `hibou-plan-pret`. Session OpenCode avec l’agent
+  « plan » et une liste fermée de commandes de lecture ; toute autre demande d’accord est refusée. Le plan va dans le ticket ; l’étiquette `hibou`
+  transmet ensuite ce plan et les commentaires qui le suivent. Seul un plan écrit par le compte de l’agent est reconnu.
+- Test : vraie Forgejo 17.0.5 et vrai OpenCode 2.6.7, modèle simulé qui tente trois écritures : les trois refusées, lecture permise, plan publié en
+  9 s, puis pull request d’après le plan corrigé. Avec un vrai petit modèle (4 milliards de paramètres, sur processeur) : plan juste en 5 min, puis
+  fonction et tests conformes au plan, pull request ouverte en 17 min.
+- Relecture du code : le dernier plan reste joint même suivi de plus de dix commentaires.
+
+### N802 — Hibou · Code ne voyait que le projet ouvert
+
+- Constat : l’agent réécrit ce qu’un autre dépôt contient déjà ; il faudrait les cloner tous pour le savoir.
+- Diff : commande `forgejo-chercher` dans l’image de l’agent, permise sans question, « plan » compris. Elle appelle `hibou-recherche`, le service du
+  chat, qui reconnaît l’agent à son jeton Forgejo : pas de clé de plus, lecture seule, `/notifier` refusé. Pour lui : `hibou-docs` compris, sauf
+  les pages réservées à une équipe, wikis exclus, quatre lignes par fichier et douze fichiers. Le service démarre aussi sur une forge sans le chat.
+- Test : vraie Forgejo, commande lancée dans l’image de l’agent : code et tickets trouvés, fichier lu, faux jeton refusé, `/notifier` en 401 ; autotest.
+- Relecture du code : `git grep` rendait les chemins accentués entre guillemets et codés, le lien vers ces fichiers était faux, dans le chat aussi. Lus tels
+  quels, avec un vrai petit dépôt dans l’autotest.
+
+### N803 — Agent des tickets : les relectures restaient sans suite
+
+- Constat : une remarque sur la pull request de l’agent demandait à une personne d’ouvrir OpenCode. `forgejo-pr` échouait si la pull request existait déjà.
+- Diff : à chaque passage, l’agent cherche les relectures envoyées depuis la dernière fois sur ses pull requests nées d’un ticket, corrige sur la même
+  branche, attend la CI, puis répond dans chaque fil. Équipe dev seulement ; fils résolus, brouillons et comptes de service ignorés, donc pas de boucle avec
+  le relecteur. Étiquette `hibou` sur une autre pull request de l’agent : toutes les remarques ouvertes, relecteur compris. Travail non poussé : poussé à sa
+  place par `forgejo-pr`, contrôle des secrets compris. Les demandes d’accord sont lues session par session : par dossier, celles d’un projet déjà cloné
+  n’étaient pas vues et l’agent attendait sans fin. Arrêt du service : le conteneur est retiré.
+- Test : même forge ; relecture de trois remarques reprise en 16 s, deux réponses dans leur fil, remarque d’une personne hors équipe dev ignorée,
+  interruption signalée, second passage sans effet ; autotest de l’agent. Avec le petit modèle réel : trois réponses et une règle proposée en 8 min, mais
+  une remarque juste écartée à tort ; à juger au banc avec le vrai modèle.
+- Relecture du code : une réponse que Forgejo refuse dans son fil (ligne disparue) part dans le bilan au lieu d’être perdue.
+
+### N804 — Règles du projet retenues d’une relecture à l’autre
+
+- Constat : la même remarque revient à chaque pull request ; `AGENTS.md`, que l’agent lit déjà, n’est rempli par personne.
+- Diff : après une relecture, une question au modèle : une remarque vaut-elle pour tout le dépôt ? Si oui, une ligne sous « Règles retenues » d’`AGENTS.md`
+  (ou de `CLAUDE.md` s’il est seul), avec le numéro de la pull request. Une seule pull request de règles ouverte par dépôt ; une règle proche d’une ligne
+  déjà là n’est pas proposée.
+- Test : même forge, règle proposée dans sa pull request ; ajout, doublon et section suivante dans l’autotest.
+
+### N805 — Pages web livrées sans avoir été regardées
+
+- Constat : l’agent écrit une page sans la voir ; débordement, texte illisible ou erreur de script se découvrent après la fusion.
+- Diff : Chromium de Debian dans l’image de l’agent, et `hibou-capture` : une image à 1280 et une à 390 pixels, les messages de la console, les fichiers
+  pris sur Internet. Fichier du projet ou `localhost` seulement, aucun autre nom résolu. Images rangées dans `.git`, donc jamais commitées ; `forgejo-pr`
+  les joint à la pull request puis les efface. Consigne dans les règles de l’agent, commande permise sans question.
+- Test : vrai OpenCode, image de 390 pixels transmise au modèle ; vraie Forgejo : deux images jointes, seule la page dans la branche. Débordement, erreur
+  de script et feuille de style d’Internet vus ; serveur arrêté et adresse extérieure refusés ; conteneur sans droits.
+
+### N806 — Failles connues qui restent dans la branche principale
+
+- Constat : la CI analyse les pull requests ; une faille publiée après la fusion, ou trouvée dans un ancien projet, n’est corrigée que si quelqu’un la lit.
+- Diff : `amorces/agent/nuit.py`, minuterie `hibou-agent-nuit` (22 h 30). Trivy et Semgrep, avec les bases du bundle, sur la branche principale de chaque
+  projet, dans un conteneur jetable sans jeton. Retenu : gravité haute ou critique, cinq points par ticket, un point par paquet ou par ligne. Une dépendance
+  n’est proposée que si le miroir a une version corrigée. Secrets exclus : c’est à une personne de les changer. Le ticket est traité aussitôt par l’agent
+  des tickets, sous le même verrou. Un travail de chaque sorte par projet et par semaine, aucun nouveau après 5 h, jamais deux fois le même point.
+  Dépôts `hibou-*`, `modele-*`, archivés ou modèles exclus. `HIBOU_AGENT_NUIT=0` : minuterie arrêtée ; `ecrire_config` garde ce réglage et
+  `HIBOU_AGENTS`. Un ticket supprimé, une analyse trop longue ou un refus de Forgejo ne fait passer que ce projet ; un point n’est noté « vu » qu’une fois son
+  ticket ouvert.
+- Test : vraie Forgejo, vrais Trivy 0.77.0 et Semgrep 1.189.0, projet piégé : injection SQL, commande construite, image en root et paquet corrigé au miroir
+  retenus ; paquet sans version corrigée au miroir laissé de côté. Analyse en 25 s. Modèle simulé pour la correction ; autotest des choix.
+
+### N807 — Fichiers sans aucun test
+
+- Constat : un fichier souvent modifié peut n’être cité par aucun test ; personne ne prend le temps de les écrire.
+- Diff : même minuterie. Le fichier source (15 lignes ou plus) le plus souvent modifié en six mois qu’aucun test ne cite. Consigne : des tests seulement,
+  qui décrivent le code d’aujourd’hui ; un défaut trouvé se décrit, il ne se corrige pas. Contrôle sans modèle : un fichier changé hors des tests est
+  signalé dans la pull request. Un projet sans aucun test est ignoré : l’équipe choisit d’abord l’outil.
+- Test : même forge ; fichier sans test trouvé, pull request ouverte, changement du code signalé ; autotest.
+
+### N808 — Agents spécialisés : prêts, éteints tant qu’ils ne sont pas mesurés
+
+- Constat : OpenCode 2 livre deux sous-agents. Avec un seul modèle local, ils ne vont pas plus vite ; ils peuvent garder un contexte propre, ou seulement
+  coûter des jetons. Rien ne le mesure.
+- Diff : `amorces/hibou-eval/agents.py` et cinq petits projets à contrôle caché (cause ailleurs que le symptôme, champ à travers les couches, conventions à
+  trouver, règles nombreuses, appels dispersés). Trois organisations sur les mêmes tâches : seul, natif, spécialisés (« vérificateur » en lecture seule).
+  `HIBOU_AGENTS` l’applique aux réglages et aux consignes ; valeur par défaut inchangée. Instance d’essai sans clé ni jeton de forge.
+- `HIBOU_AGENTS=seul` déjà choisi : son refus des sous-agents est retiré avant de comparer, sinon les trois organisations seraient la même.
+- Défaut trouvé : un sous-agent travaille en fond et l’agent rend la main en l’attendant ; l’agent des tickets le croyait fini et retirait son conteneur.
+  Il attend maintenant qu’aucune session ne travaille, deux fois de suite.
+- Test : vrai OpenCode 2.6.7, modèle simulé : sous-agent lancé, écriture refusée, résultat reçu, projet corrigé et contrôlé ; solutions de référence des cinq
+  projets réussies, projets de départ refusés. Aucune mesure avec un modèle de dev.
+
+### N809 — CI rouge une fois OpenCode 2 réuni avec la version chat
+
+- Constat : la veille lisait la version d’OpenCode dans un commentaire que le passage à OpenCode 2 a retiré ; gitleaks prenait pour un secret le mot de
+  passe fictif d’une instance d’essai sans réseau.
+- Diff : la veille lit `OPENCODE_DEFAUT` ; le mot de passe d’essai vient de sa variable, et `.gitleaksignore` exempte l’ancien commit, lui seul.
+- Test : étapes de la CI rejouées hors GitHub.

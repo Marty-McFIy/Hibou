@@ -696,8 +696,7 @@ contient un nombre de mois, dans un dossier de `docs/`, ou la ligne `revue-mois:
 
 Ajoute `equipe: rh` à l’en-tête de la page. Pour un dossier entier, pose un fichier `.equipe` avec un nom d’équipe par ligne.
 
-Seuls les membres de l’équipe et les administrateurs lisent alors la page. Les autres ne la trouvent ni par la recherche, ni dans les réponses du chat,
-ni sur le partage réseau.
+La page est réservée sur le site et dans le chat. Pour un contenu confidentiel, range-le dans un dépôt réservé à l’équipe.
 
 ## Lancer une procédure d’un mot
 

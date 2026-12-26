@@ -2902,13 +2902,6 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Preuve : bouton cliqué dans le navigateur, rapport encore là après rechargement ; documentation et ticket cités ; base réservée absente ; forge arrêtée
   signalée.
 
-### N778 — Avec un fichier joint, Hibou ne reconnaissait plus la demande
-
-- Constat : « Rédige une procédure à partir de ce fichier » ne recevait pas le gabarit, « Souviens-toi que … » n’était pas retenu.
-- Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; les filtres lisaient cette liste comme première phrase.
-- Diff : `gabarit_auto` et `souvenirs` retirent cette liste avant de lire la demande (`calculs` et `documents` aussi, avec les idées pour le chat).
-- Test : autotest, en échec avant le correctif. Vu dans une vraie page avec un fichier joint (Open WebUI 0.14.3) ; pas au banc.
-
 ## Procédures réutilisables (#78)
 
 ### N350 — Hibou · Code : seules les procédures de l’équipe sont proposées à l’agent
@@ -4131,6 +4124,21 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Test : lecture seulement ; à essayer depuis un second hôte.
 
 ### N882 — Révocation plus complète de Hibou · Infra
+
+### N890 — Effacer une personne : « effacement incomplet » sans cause, la commande relancée réussit
+
+- Constat (banc) : `hibou comptes effacer` s’arrête sur « Chat : effacement incomplet » ; relancée, la même commande finit.
+- Cause : la coupure des accès demande une relance du chat, faite par la minuterie dès qu’aucune réponse n’est en cours ; tombée pendant
+  l’effacement, elle l’interrompait (relevé : chat redémarré à la minute de l’arrêt).
+- Diff : la relance demandée est faite juste avant l’effacement, puis Hibou attend que le chat réponde.
+- Test : autotest. Au banc : personne d’essai avec un dossier partagé à son équipe et un fichier joint, effacée d’un seul passage.
+
+### N778 — Avec un fichier joint, le gabarit n’était plus joint à la demande
+
+- Constat : « Rédige une procédure à partir de ce fichier » ne recevait pas le gabarit d’office (le modèle devait aller le chercher lui-même).
+- Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; le filtre la lisait comme première phrase.
+- Diff : `gabarit_auto` retire cette liste avant de lire la demande. Même retrait dans `souvenirs` (0.28.0) : « Souviens-toi que … » n’était pas retenu ; autotest, pas encore au banc.
+- Test : autotest, en échec avant le correctif. Au banc, dans le vrai chat avec un fichier joint : défaut vu avant, gabarit joint après.
 
 ## Idées pour le chat (N770 à N799, après la 0.28.0)
 

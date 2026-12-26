@@ -8616,6 +8616,94 @@ conformite() {  # [dossier] [--pdf]
   fi
 }
 
+# ─── Fiche de secours (N831) ─────────────────────────────────────────────────────────────────────────
+# La documentation du site est sur forge : illisible le jour où forge est en panne. Deux pages à imprimer, sans aucun secret :
+# où est chaque serveur, dans quel ordre repartir, quoi lancer. Les emplacements des secrets se remplissent à la main.
+fiche_secours_md() {  # bundle ; config.env chargé ; « vmid nœud » par ligne sur l’entrée
+  local b="$1" r id ip pve noeud=() n v
+  while read -r v n; do [[ -z "$v" ]] || noeud[v]=$n; done
+  local vide="…………………………………………"
+  cat <<EOF
+Établie le $(date +%d/%m/%Y), Hibou $VERSION_HIBOU. Refais-la après un changement de serveur, d’adresse ou de stockage : \`hibou fiche-secours\`. Garde-la imprimée, près des serveurs et au coffre. Elle ne contient aucun secret.
+
+## Où est quoi
+
+| Serveur | Adresse | VM | Hôte Proxmox |
+| --- | --- | --- | --- |
+EOF
+  for r in forge $(roles_ia); do
+    id="HIBOU_VMID_${r^^}" ip="HIBOU_IP_${r^^}" pve="HIBOU_IP_PVE_${r^^}"
+    n="${noeud[${!id}]:-}"; n+="${!pve:+${n:+, }${!pve}}"
+    echo "| $r | ${!ip} | ${!id} | ${n:-à noter : $vide} |"
+  done
+  cat <<EOF
+
+- Bundle : \`$b\`. Toutes les commandes \`./hibou\` se lancent dans ce dossier, sur l’hôte, en root.
+- Sauvegardes de forge : stockage \`${HIBOU_STOCKAGE_SAUVEGARDE:-aucun}\`, chaque nuit.
+- Copie hors du cluster : $(pbs_actif && echo "PBS \`$HIBOU_PBS_SERVEUR\`, datastore \`$HIBOU_PBS_DATASTORE\`" || echo "aucune, voir \`hibou hors-cluster\`").
+$(composant notifications && for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; echo "- État de forge vu par $r : \`http://${!ip}:8880/forge\`."; done)
+
+## À remplir à la main
+
+| Quoi | Où, ou qui |
+| --- | --- |
+| Phrase de passe du bundle, premier endroit | $vide |
+| Phrase de passe du bundle, second endroit | $vide |
+| Mot de passe root des hôtes Proxmox | $vide |
+| Disque du bundle | $vide |
+| Clé de la copie hors du cluster | $vide |
+| Personne à prévenir, téléphone | $vide |
+| Second administrateur, téléphone | $vide |
+
+## Plus rien ne répond
+
+1. Allume les hôtes Proxmox, celui de forge d’abord. Ouvre \`https://<hôte>:8006\` par son adresse : le DNS de Hibou est sur forge.
+2. En cluster : \`pvecm status\` doit afficher « Quorate: Yes ». Sinon, rallume un autre nœud avant de continuer.
+3. Sur l’hôte de forge : \`qm start $HIBOU_VMID_FORGE\`. Attends 5 minutes : forge donne le DNS, l’heure et la connexion à tout le reste.
+EOF
+  n=4
+  for r in $(roles_ia); do id="HIBOU_VMID_${r^^}"; echo "$n. Sur l’hôte de $r : \`qm start ${!id}\`."; n=$((n + 1)); done
+  cat <<EOF
+$n. Sur chaque hôte : \`./hibou diagnostic\`. Il dit ce qui manque encore.
+
+## Forge démarre mais ne va pas
+
+| Ce qui s’est passé | Commande, sur l’hôte de forge | Ce que tu perds |
+| --- | --- | --- |
+| La panne suit une mise à jour | \`./hibou revenir forge\` | tout depuis la mise à jour |
+| Des données sont abîmées ou effacées | \`./hibou restaurer\` | tout depuis la sauvegarde choisie |
+| L’hôte ou le stockage est perdu | \`./hibou reconstruire\`, sur un autre hôte | tout depuis la copie hors du cluster |
+| Tu ne sais pas | \`./hibou diagnostic --panne\` | rien : un fichier à envoyer |
+
+## doc ou dev ne va pas
+
+- Après une mise à jour : \`./hibou revenir doc\` (ou \`dev\`), sur son hôte.
+- VM perdue : \`./hibou installer doc\` (ou \`dev\`). Elles ne contiennent aucune donnée : tout vient du bundle.
+- Une VM à cartes se relance par \`qm shutdown\` puis \`qm start\`, jamais par \`qm reboot\`.
+- Pendant ce temps, la forge, la documentation et les dépôts restent utilisables.
+
+## Quand tout est revenu
+
+1. \`./hibou essai\` sur l’hôte de forge : le parcours complet, avec un compte temporaire.
+2. Préviens l’équipe, puis note la date, la cause et la durée dans \`hibou-docs\`.
+EOF
+}
+fiche_secours() {  # [bundle]
+  exiger_root; exiger_cmd pvesh jq
+  local b f md; b="$(cd "${1:-$BUNDLE}" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  md=$(pvesh get /cluster/resources --type vm --output-format json 2>/dev/null | jq -r '.[] | "\(.vmid) \(.node)"' | fiche_secours_md "$b") || erreur "Fiche impossible à écrire."
+  f=/root/hibou-fiche-secours-$(date +%Y%m%d)
+  if cle_ssh_vm && ssh_vm "$HIBOU_IP_FORGE" "sudo /usr/local/bin/hibou-conformite --rendre 'Fiche de secours'" <<< "$md" > "$f.pdf" 2>/dev/null && [[ "$(head -c4 "$f.pdf")" == %PDF ]]; then
+    fait "Fiche de secours : $f.pdf. Imprime-la, remplis le tableau à la main, et garde-la près des serveurs."
+  else
+    rm -f "$f.pdf"; printf '# Fiche de secours\n\n%s\n' "$md" > "$f.md"
+    note "Forge n’a pas pu en faire un PDF (éteinte, sans le chat, ou d’une version plus ancienne) : fiche en texte, à imprimer telle quelle : $f.md"
+  fi
+  install -d /var/lib/hibou; date +%s > /var/lib/hibou/fiche-secours
+}
+
 supervision_evaluation() {
   install -d /usr/local/lib/hibou
   rsync -a "$ICI_HIBOU/hibou" "$BUNDLE/config.env" /usr/local/lib/hibou/
@@ -15120,9 +15208,9 @@ PY
     && ! secrets_a_echeance 1000 non 9999999999 && ! secrets_a_echeance "" 90 9999999999 && ! secrets_a_echeance 1000 0 9999999999; } \
     || erreur "Renouvellement automatique des secrets : échéance mal calculée."
   # Menu : actions selon la machine ; mettre-a-jour tout : récapitulatif ; résumé de la semaine : mise en forme.
-  [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,$([[ -f /etc/pve/corosync.conf ]] && echo haute-disponibilite,)diagnostic,essai,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
+  [[ "$(actions_menu proxmox "forge doc" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour tout,mettre-a-jour forge,mettre-a-jour doc,comptes,annuaire,$([[ -f /etc/pve/corosync.conf ]] && echo haute-disponibilite,)diagnostic,essai,fiche-secours,renouveler-secrets,revenir-modeles doc,revenir forge,revenir doc,restaurer,aide,," ]] \
     || erreur "Menu : actions proposées sur l’hôte de forge et doc incorrectes."
-  [[ "$(actions_menu proxmox "dev" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour dev,comptes,diagnostic,renouveler-secrets,revenir-modeles dev,revenir dev,aide,," ]] \
+  [[ "$(actions_menu proxmox "dev" | cut -d'|' -f2 | tr '\n' ,)" == "mettre-a-jour dev,comptes,diagnostic,fiche-secours,renouveler-secrets,revenir-modeles dev,revenir dev,aide,," ]] \
     || erreur "Menu : actions proposées sur un hôte dev seul incorrectes."
   [[ "$(actions_menu proxmox "" | cut -d'|' -f2 | tr '\n' ,)" == "diagnostic,aide,," && "$(actions_menu connectee | cut -d'|' -f2 | head -1)" == telecharger ]] \
     || erreur "Menu : actions proposées sans VM ou sur la machine connectée incorrectes."
@@ -15198,6 +15286,15 @@ hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hib
     echo 0 > "$d/vie"; passe; vieillir; passe; [[ "$(tail -n 1 "$d/envois")" == "Hibou · alertes de forge coupées" && "$(wc -l < "$d/envois")" == 3 ]] || exit 1
     HIBOU_COMPOSANTS=notifications; HIBOU_IP_DOC=192.0.2.2; [[ "$(images_du_role doc)" == *" ntfy"* && "$(HIBOU_COMPOSANTS=chat images_du_role doc)" != *ntfy* ]]
   ) || erreur "Alerte de secours : panne de forge mal annoncée."
+  # Fiche de secours (N831) : serveurs, hôtes et ordre de redémarrage justes ; aucun secret ; rien de laissé vide.
+  (
+    HIBOU_COMPOSANTS="notifications"; HIBOU_VMID_FORGE=900 HIBOU_VMID_DOC=101 HIBOU_VMID_DEV=102 HIBOU_IP_FORGE=192.0.2.1 HIBOU_IP_DOC=192.0.2.2 HIBOU_IP_DEV=192.0.2.3
+    HIBOU_IP_PVE_DOC=192.0.2.12 HIBOU_IP_PVE_DEV="" HIBOU_PBS_SERVEUR=192.0.2.9 HIBOU_PBS_DATASTORE=coffre HIBOU_PBS_JETON='h@pbs!SECRET' HIBOU_PBS_SECRET=SECRET
+    f=$(printf '900 noeud1\n101 noeud2\n' | fiche_secours_md /hibou) && [[ "$f" != *SECRET* && "$f" == *"| forge | 192.0.2.1 | 900 | noeud1 |"* \
+      && "$f" == *"| doc | 192.0.2.2 | 101 | noeud2, 192.0.2.12 |"* && "$f" == *"| dev | 192.0.2.3 | 102 | à noter"* && "$f" == *"datastore \`coffre\`"* \
+      && "$f" == *"3. Sur l’hôte de forge : \`qm start 900\`"*"4. Sur l’hôte de doc"*"5. Sur l’hôte de dev"*"6. Sur chaque hôte"* && "$f" == *192.0.2.3:8880/forge* ]] || { echo "$f"; exit 1; }
+    HIBOU_PBS_SERVEUR="" HIBOU_COMPOSANTS=chat; f=$(fiche_secours_md /hibou < /dev/null) && [[ "$f" == *"hors du cluster : aucune"* && "$f" != *8880* ]]
+  ) || erreur "Fiche de secours fausse."
   python3 -I - "$ICI_HIBOU/amorces/open-webui/maintenance.py" <<'PY' || erreur "Maintenance annoncée : bannière mal posée ou mal retirée."
 import importlib.util, io, sys, contextlib
 s = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
@@ -17540,6 +17637,7 @@ actions_menu() {  # contexte(proxmox|forge|connectee) rôles_locaux
       fi
       echo "Diagnostic de cet hôte|diagnostic"
       [[ " $locaux " == *" forge "* ]] && echo "Essai de bout en bout|essai"
+      [[ -n "$locaux" ]] && echo "Fiche de secours à imprimer|fiche-secours"
       [[ -n "$locaux" ]] && echo "Renouveler les secrets partout|renouveler-secrets"
       for r in doc dev; do [[ " $locaux " == *" $r "* ]] && echo "Revenir aux modèles précédents de $r|revenir-modeles $r"; done
       for r in $locaux; do echo "Remettre $r comme avant sa dernière mise à jour (instantané)|revenir $r"; done
@@ -18001,6 +18099,7 @@ aide() {
     hibou reconstruire [dossier]         Cluster perdu : refait forge depuis le PBS hors cluster (Forgejo, chat, configuration).
     hibou audit [jours] [personne]       Journal d’audit sans contenu : connexions, accès, droits, activité (7 jours par défaut).
     hibou conformite [dossier] [--pdf]   Dossier NIS2, ANSSI, RGPD avec les preuves relevées : pull request dans hibou-docs, PDF daté.
+    hibou fiche-secours [dossier]        Sur un hôte Proxmox : deux pages à imprimer pour le jour où tout est arrêté, sans secret.
     hibou essai [dossier]                Sur l’hôte de forge : essai de bout en bout avec un compte temporaire.
     hibou evaluer <doc|dev|tout> [dossier]  Sur forge : note les modèles (code, rédaction, vision) et met à jour Grafana.
     hibou bench [dossier] [--oui]        Sur l’hôte de forge : banc d’essai des performances (vitesse, contexte, mémoire des cartes,
@@ -18088,6 +18187,7 @@ case "${1:-menu}" in
   reconstruire) shift; reconstruire "$@" ;;
   audit) shift; audit "$@" ;;
   conformite) shift; conformite "$@" ;;
+  fiche-secours) shift; fiche_secours "$@" ;;
   revenir-modeles-vm) exiger_root; revenir_modeles_vm ;;
   autotest)    autotest ;;
   aide|-h|--help) aide ;;

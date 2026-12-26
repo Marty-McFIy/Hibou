@@ -3956,3 +3956,9 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   les 4 heures ; un autre au retour. Lecture sans compte du seul sujet `forge` ; écriture par un jeton propre à la VM. L’image ntfy entre dans les bundles de doc et dev.
 - Test : autotest (rien avant 5 minutes, une seule annonce, envoi raté repris, retour annoncé, un service arrêté ne compte pas) ; vrai ntfy 2.38.3 en conteneur :
   écriture anonyme et autres sujets refusés (403), trois messages reçus dans l’ordre. Pas essayé sur un serveur ni sur un téléphone.
+
+### N831 — Le mode d’emploi d’une panne est sur le serveur en panne
+- Constat : le manuel et `hibou-docs` sont servis par forge. Forge arrêtée, l’administrateur n’a plus ni les adresses, ni l’ordre de redémarrage, ni la commande à lancer.
+- Diff : `hibou fiche-secours`, sur un hôte Proxmox. `fiche_secours_md` écrit la fiche d’après `config.env` et l’hôte réel de chaque VM (`pvesh`) ; forge en fait un PDF à la
+  charte par `hibou-conformite --rendre`. Forge éteinte : la fiche sort en texte. Les emplacements des secrets sont des cases à remplir à la main. Date de la dernière fiche : `/var/lib/hibou/fiche-secours`.
+- Test : autotest (serveurs, hôtes et ordre justes, hôte inconnu à noter, aucun secret, sites sans PBS ni ntfy) ; PDF fait avec le vrai module d’export : 2 pages, relues. Pas essayé sur un serveur.

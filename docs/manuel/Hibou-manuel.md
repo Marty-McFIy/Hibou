@@ -1291,6 +1291,22 @@ Pour le lancer toi-même, en 10 à 30 minutes et sans gêner personne :
 Il lui faut 8 Go de mémoire libre au plus, et de la place sur le stockage de forge, ou sur un autre stockage de VM. Il laisse toujours un dixième du stockage libre ; s’il manque de la place partout, il dit combien. Résultats : `./hibou diagnostic`, et l’historique dans
 `/var/lib/hibou/essais-restauration.tsv`. Une alerte part après un échec, ou après 40 jours sans essai réussi. Journal : `journalctl -u hibou-essai-restauration`.
 
+## Imprimer la fiche de secours
+
+Ce manuel et ta documentation sont sur forge : le jour où elle est en panne, tu ne peux plus les lire. La fiche de secours tient en deux pages : où est chaque serveur, dans quel ordre tout rallumer, et quelle commande lancer selon la panne.
+
+**Sur un hôte Proxmox :**
+
+```bash
+./hibou fiche-secours             # /root/hibou-fiche-secours-AAAAMMJJ.pdf
+```
+
+1. Imprime-la en deux exemplaires : un près des serveurs, un au coffre.
+2. Remplis le tableau à la main : où est la phrase de passe du bundle, où est le disque, qui appeler. Hibou ne connaît pas ces réponses et n’écrit aucun secret dans la fiche.
+3. Refais-la après un changement de serveur, d’adresse ou de stockage.
+
+Si forge est déjà éteinte, la fiche sort en texte (`.md`) au lieu du PDF.
+
 ## Tout reconstruire après un sinistre
 
 Le cluster ou son stockage est perdu, et tu avais activé la copie hors cluster : suis l’annexe D, « Reconstruire forge ».
@@ -1994,6 +2010,7 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | `sauvegarder` | hôte de forge | sauvegarde forge tout de suite |
 | `restaurer [forge]` | hôte de forge | remet une sauvegarde de nuit |
 | `essai-restauration` | hôte de forge | essaie la dernière sauvegarde |
+| `fiche-secours` | hôte | deux pages à imprimer pour le jour où tout est arrêté |
 | `hors-cluster [retirer]` | hôte de forge | copie chiffrée hors du cluster |
 | `essai-reprise` | hôte de forge | essaie la dernière copie hors cluster |
 | `reconstruire` | hôte | refait forge depuis la copie hors cluster |

@@ -352,8 +352,8 @@ def publier(contenu):
     return f"pull request n° {pr.get('number')} ouverte dans {depot}"
 
 
-def pdf(contenu, sortie):
-    """Export avec la charte : module d'export du chat, exécuté dans le conteneur Open WebUI (fpdf2 et polices sur place)."""
+def pdf(titre, contenu):
+    """→ octets du PDF. Export avec la charte : module d'export du chat, exécuté dans le conteneur Open WebUI (fpdf2 et polices sur place)."""
     source = open("/usr/local/lib/hibou/exporter_document.py").read()
     script = source + "\nimport sys\nsys.stdout.buffer.write(en_pdf(sys.argv[1], sys.stdin.read()))\n"
     md = re.sub(r"^---\n.*?\n---\n\n# [^\n]*\n", "", contenu, count=1, flags=re.S).replace("<br>", " ; ")
@@ -362,15 +362,17 @@ def pdf(contenu, sortie):
     subprocess.run(["docker", "cp", "/tmp/hibou-conformite-script.py", "hibou-forge-open-webui-1:/tmp/hibou-conformite.py"], check=True)
     os.remove("/tmp/hibou-conformite-script.py")
     r = subprocess.run(["docker", "exec", "-i", "hibou-forge-open-webui-1", "python3", "/tmp/hibou-conformite.py",
-                        f"{TITRE} · {time.strftime('%d/%m/%Y')}"], input=md.encode(), capture_output=True)
+                        titre], input=md.encode(), capture_output=True)
     subprocess.run(["docker", "exec", "hibou-forge-open-webui-1", "rm", "-f", "/tmp/hibou-conformite.py"], capture_output=True)
     if r.returncode or not r.stdout.startswith(b"%PDF"):
         raise SystemExit("Export PDF impossible : " + r.stderr.decode()[-300:])
-    with open(sortie, "wb") as f:
-        f.write(r.stdout)
+    return r.stdout
 
 
 if __name__ == "__main__":
+    if "--rendre" in sys.argv:   # une autre page à la charte (fiche de secours…) : Markdown sur l’entrée, PDF sur la sortie
+        sys.stdout.buffer.write(pdf(sys.argv[sys.argv.index("--rendre") + 1], sys.stdin.read()))
+        sys.exit()
     config = {}
     try:
         config = dict(l.strip().split("=", 1) for l in open("/usr/local/lib/hibou/config.env") if "=" in l and not l.startswith("#"))
@@ -379,7 +381,8 @@ if __name__ == "__main__":
         pass
     contenu = page(releves(), config)
     if "--pdf" in sys.argv:
-        pdf(contenu, sys.argv[sys.argv.index("--pdf") + 1])
+        with open(sys.argv[sys.argv.index("--pdf") + 1], "wb") as f:
+            f.write(pdf(f"{TITRE} · {time.strftime('%d/%m/%Y')}", contenu))
         print("PDF écrit.")
     if "--publier" in sys.argv:
         print(publier(contenu))

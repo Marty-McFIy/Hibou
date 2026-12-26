@@ -6,6 +6,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 ## Après la 0.28.0 — à paraître
 
 - **Prévenu même si forge tombe** : les alertes partent de forge ; doc et dev la surveillent et préviennent eux-mêmes, après 5 minutes, quand elle s’arrête, quand ses alertes ne partent plus, et à son retour (N830).
+- **Fiche de secours à imprimer** : `hibou fiche-secours` donne deux pages à garder près des serveurs : où est quoi, dans quel ordre rallumer, quelle commande selon la panne. Aucun secret dedans (N831).
 
 ## 0.28.0 — à paraître
 

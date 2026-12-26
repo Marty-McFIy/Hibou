@@ -26,7 +26,7 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), dont elle part et qu’i
 2. Avec un compte ordinaire et les vrais modèles, dans une même suite de conversations :
    - souvenirs : « souviens-toi que », question liée, question sans rapport (rien de joint), « oublie que », interrupteur coupé ;
    - recherche approfondie (bouton) sur une question couverte par la documentation, le matériel et la forge : les trois dans les sources, puis export PDF ;
-   - procédure publique par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;
+   - procédure publiée moins de deux minutes après la fusion (`journalctl -u hibou-publication`) ; publique, par « / » : étapes suivies dans l’ordre ; procédure réservée : invisible pour ce compte, visible pour son équipe ;
    - page, schéma, tableau, puis correction de la page (Hibou, puis Hibou · Code) : bloc html complet, sans CDN ; exports, plein écran, portail ;
    - tâches planifiées, avec un compte administrateur : une simple, une `[notification]`, une `[ticket équipe/dépôt]`, journal, retrait ; le compte
      ordinaire n’en voit pas la page.

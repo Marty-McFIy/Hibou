@@ -7,6 +7,8 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 Pour après la 0.28.0. Part de la branche chat (0.28.0) et contient aussi OpenCode 2 (PR 106), dont ces fonctions dépendent. Journal : N800 à N829.
 Essais faits hors banc : vraie Forgejo 17.0.5, vrai OpenCode 2.6.7 dans une image réduite, petit modèle 4B sur processeur.
 
+N809 (veille et gitleaks) sera aussi nécessaire à la 1.0.0 dès qu’OpenCode 2 la rejoint : sans lui, sa CI est rouge.
+
 **À essayer au banc, avec les vrais modèles**
 
 1. N800 : une pull request à cas piégés (cas déjà traité ailleurs dans le fichier) ; `docker logs` du relecteur : remarques écartées et leur preuve ;

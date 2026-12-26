@@ -4211,7 +4211,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   place par `forgejo-pr`, contrôle des secrets compris. Les demandes d’accord sont lues session par session : par dossier, celles d’un projet déjà cloné
   n’étaient pas vues et l’agent attendait sans fin. Arrêt du service : le conteneur est retiré.
 - Test : même forge ; relecture de trois remarques reprise en 16 s, deux réponses dans leur fil, remarque d’une personne hors équipe dev ignorée,
-  interruption signalée, second passage sans effet ; autotest de l’agent.
+  interruption signalée, second passage sans effet ; autotest de l’agent. Avec le petit modèle réel : trois réponses et une règle proposée en 8 min, mais
+  une remarque juste écartée à tort ; à juger au banc avec le vrai modèle.
 - Relecture du code : une réponse que Forgejo refuse dans son fil (ligne disparue) part dans le bilan au lieu d’être perdue.
 
 ### N804 — Règles du projet retenues d’une relecture à l’autre
@@ -4263,3 +4264,10 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   Il attend maintenant qu’aucune session ne travaille, deux fois de suite.
 - Test : vrai OpenCode 2.6.7, modèle simulé : sous-agent lancé, écriture refusée, résultat reçu, projet corrigé et contrôlé ; solutions de référence des cinq
   projets réussies, projets de départ refusés. Aucune mesure avec un modèle de dev.
+
+### N809 — CI rouge une fois OpenCode 2 réuni avec la version chat
+
+- Constat : la veille lisait la version d’OpenCode dans un commentaire que le passage à OpenCode 2 a retiré ; gitleaks prenait pour un secret le mot de
+  passe fictif d’une instance d’essai sans réseau.
+- Diff : la veille lit `OPENCODE_DEFAUT` ; le mot de passe d’essai vient de sa variable, et `.gitleaksignore` exempte l’ancien commit, lui seul.
+- Test : étapes de la CI rejouées hors GitHub.

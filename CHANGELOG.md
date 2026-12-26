@@ -62,6 +62,13 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   s’ils écrivent au moins 5 % plus vite, sans perte de réponse juste, de lecture ni de marge ; contexte inchangé (N372).
 - **Moteur** : llama-swap v286 (llama.cpp b13642). L’ancien décodage spéculatif par second modèle, retiré de llama.cpp, disparaît (N373).
 
+**Corrections de relecture**
+
+- **Dossiers du chat** : rien n’est créé quand la forge ne répond pas (N873) ; un dossier transmis après l’effacement d’une personne garde son partage et ses fichiers (N874).
+- **Hibou · Infra** : une déclaration mal formée n’arrête plus la nuit (N877) ; équipement perdu juste après une écriture : retour arrière tenté, rapport gardé (N878).
+- **Gros dépôts** : rangement du matériel, import, inventaire et questions fréquentes lisent plus de 1000 fichiers (N879) ; pages mal notées de nouveau signalées (N880).
+- **Commandes** : renouvellement des secrets dès 7 jours (N876), effacement d’une personne depuis tout hôte (N881), tunnel vers Uptime Kuma (N875).
+
 **Sécurité et réglages**
 
 - **Une page dit ce que Hibou suit** : recommandations de chaque éditeur, de l’ANSSI, de la CNIL, du NIST, de la CISA et du BSI, écarts gardés et raison : `docs/bonnes-pratiques.md`.

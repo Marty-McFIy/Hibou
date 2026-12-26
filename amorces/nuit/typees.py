@@ -160,9 +160,17 @@ def valider_declaration(nom, d, familles=FAMILLES):
     return None
 
 
+def valable(regle, *a):
+    """Un JSON relu mais de la mauvaise forme (texte au lieu d'une liste…) est écarté comme les autres : lui seul (N877)."""
+    try:
+        return regle(*a) is None
+    except (TypeError, AttributeError, ValueError, KeyError, IndexError, re.error):
+        return False
+
+
 def familles(declarees=None):
     """Famille intégrée + familles relues ; une famille invalide est écartée."""
-    return {**FAMILLES, **{n: f for n, f in (declarees or {}).items() if valider_famille(n, f) is None}}
+    return {**FAMILLES, **{n: f for n, f in (declarees or {}).items() if valable(valider_famille, n, f)}}
 
 
 def famille_de(e, fams):
@@ -177,7 +185,7 @@ def catalogue(declarees=None, fams=FAMILLES):
     """Actions de base + déclarations relues (dict nom → déclaration) ; une déclaration invalide est écartée."""
     c = dict(BASE)
     for nom, d in (declarees or {}).items():
-        if nom not in BASE and valider_declaration(nom, d, fams) is None:
+        if nom not in BASE and valable(valider_declaration, nom, d, fams):
             c[nom] = d
     return c
 
@@ -423,3 +431,4 @@ assert ligne_refusee("ssh", "delete vlans voix vlan-id", True) is None and ligne
 assert valider_declaration("sans-controle", {**_A, "attendu": {}}, _F) and valider_declaration("sans-famille", _A)
 assert valider_declaration("champ-faux", {**_A, "retour": ['PATCH /api/endpoint/1 {"status": "{autre}"}']}, _F)
 assert valeur({"value": [{"Id": 1}, {"Id": 7}]}, "value/*/Id") == [1, 7] and egal([1, 7], "7") and valeur({"a": [{"b": 2}]}, "a/0/b") == 2
+assert catalogue({"faux": {**_A, "attendu": "x"}, "nac-statut": _A}, _F).keys() == {*BASE, "nac-statut"} and "f" not in familles({"f": {**_F["nac"], "entree": "x"}})

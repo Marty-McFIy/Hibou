@@ -3969,3 +3969,67 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   depuis la base avec le binaire `gitea` (la ligne écrite par `forgejo` diffère et ferait refuser le démarrage suivant). `hibou essai` ouvre
   la forge avec une clé SSH d’essai.
 - Test : autotest. Au banc : fichier absent après la mise à jour, clé refusée ; fichier refait, clé acceptée.
+
+### N873 — Dossiers fournis donnés à tout le monde quand la forge ne répond pas
+
+- Constat : Forgejo arrêté, en mise à jour (502) ou `dossiers.json` invalide pendant un passage : la liste livrée remplace celle de l’équipe,
+  et chaque personne reçoit des dossiers retirés de la liste. Un dossier donné ne se reprend pas.
+- Cause : `liste_voulue` rendait la liste livrée sur toute erreur, pas seulement sur un fichier absent.
+- Diff : liste livrée si le fichier n’existe pas (404) ou sans documentation ; sinon rien n’est créé ni changé à ce passage.
+- Test : forge arrêtée, 502, contenu invalide → rien ; 404 → liste livrée. Pas au banc.
+
+### N874 — Effacer une personne : dossier transmis qui perd son partage et ses fichiers (suite de N593)
+
+- Constat : après `hibou comptes effacer`, un dossier partagé passe à l’administrateur, mais son partage avec l’équipe disparaît en
+  5 minutes, et les fichiers joints directement à ce dossier (ou à un modèle, une note partagés) sont effacés.
+- Cause : `dossiers.py` retire le partage quand le propriétaire n’est pas dans l’équipe, ce qui est le cas de l’administrateur ;
+  `fichiers_transmis` ne regardait que les bases, les conversations et les partages de fichier.
+- Diff : partage d’équipe gardé si le propriétaire est administrateur ; fichiers cités par un élément gardé, gardés.
+- Test : autotests complétés ; reproduit puis corrigé sur une base d’Open WebUI 0.14.3. Pas au banc.
+
+### N875 — Uptime Kuma relancé à part : tunnel refusé (suite du retrait)
+
+- Constat : la commande `ssh -L` donnée par Hibou échoue, « administratively prohibited ».
+- Cause : le réglage SSH de Hibou coupe le renvoi de ports sur les VM (N672).
+- Diff : le conseil ouvre le renvoi local le temps de s’en servir (fichier lu avant celui de Hibou), et dit comment le refermer.
+- Test : lecture seulement ; à essayer sur forge.
+
+### N876 — « Secrets renouvelés seuls » : 7, 8 ou 9 jours refusés
+
+- Constat : `hibou renouveler-secrets auto 7` est refusé alors que le message dit « 7 au moins ».
+- Cause : l’expression demandait deux chiffres au moins. Diff : un à trois chiffres. Test : autotest du script.
+
+### N877 — Hibou · Infra : une déclaration mal formée arrête toutes les préparations
+
+- Constat : un fichier JSON relu mais de la mauvaise forme (texte au lieu d’une liste, par exemple) fait échouer chaque ticket de la nuit
+  (`TypeError`), ainsi que « Appliquer » dans la page d’administration.
+- Cause : `valider_declaration` et `valider_famille` supposent la bonne forme ; l’exception remontait.
+- Diff : `valable()` : le fichier en cause est écarté, lui seul. Test : 53 formes fausses levaient une exception, plus aucune ; autotest.
+
+### N878 — Hibou · Infra : équipement injoignable juste après une écriture, ni contrôle ni retour arrière
+
+- Constat : si la relecture échoue après l’écriture, la proposition reste « à valider » alors que le changement est fait, aucun retour arrière
+  n’est tenté, et le rapport de la nuit est perdu.
+- Cause : exception de relecture non rattrapée dans `appliquer` et `annuler`, ni dans le passage de la nuit.
+- Diff : relecture impossible = contrôle échoué, donc retour arrière (ou « à vérifier ») ; une erreur sur un ticket laisse passer les autres.
+- Test : autotest de la fonction. À essayer sur un vrai équipement, en coupant son accès après l’écriture.
+
+### N879 — Rangement du matériel arrêté au-delà d’environ 480 documents
+
+- Constat : `a-ranger/` n’est plus vidé, sans erreur ; vers 240 documents, les noms déjà pris ne sont plus tous vus.
+- Cause : Forgejo rend 1000 entrées au plus par page, même avec `per_page=10000`. Depuis la 0.27.0, `.hibou/texte/` ajoute une copie par
+  document et passe avant `a-ranger/`.
+- Diff : `arbre_complet` lit toutes les pages. Même correctif pour l’import, l’inventaire, les questions fréquentes et la fiche d’un dépôt.
+- Test : Forgejo 17, 520 documents : 1000 entrées sur 2125 et `a-ranger/` absent avant ; 2125 et le fichier vu après.
+
+### N880 — « Citée dans des réponses mal notées » : jamais relevé dans « Pages à revoir » (suite de N535)
+
+- Constat : une page citée dans des réponses mal notées n’est jamais signalée.
+- Cause : Open WebUI nomme la ligne « conversation-message » ; N535 l’a corrigé pour la qualité, pas pour l’inventaire.
+- Diff : même recherche que N535. Test : forme de l’identifiant relevée sur Open WebUI 0.14.3. Pas au banc.
+
+### N881 — « Effacer une personne » : « Forge injoignable » sur un hôte qui n’a pas encore la clé
+
+- Constat : sur un hôte jamais passé par une autre commande vers les VM, `hibou comptes effacer` dit « Forge injoignable ».
+- Cause : la clé des VM n’était pas posée avant la copie. Diff : `cle_ssh_vm` d’abord, comme pour le rôle administrateur.
+- Test : lecture seulement ; à essayer depuis un second hôte.

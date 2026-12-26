@@ -100,10 +100,15 @@ def http(url, methode="GET", corps=None, entetes=None, verifier=True, delai=60, 
         return json.loads(t) if t[:1] in (b"{", b"[") else t.decode("utf-8", "replace")
 
 
-def lire_ssh(e):
+def commande_ssh(e):
+    """Connexion au compte en lecture seule de l'équipement ; la commande de lecture s'ajoute à la fin."""
     cle = os.path.join(D, "cle_ssh")
-    base = ["ssh", "-i", cle, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
+    return ["ssh", "-i", cle, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
             "-o", f"UserKnownHostsFile={os.path.join(D, 'known_hosts')}", "-p", str(e.get("port") or 22), f"{e['compte']}@{e['adresse']}"]
+
+
+def lire_ssh(e):
+    base = commande_ssh(e)
     cmds = e.get("commandes") or SSH_DEFAUT
     sortie, essais = [], [cmds] if e.get("commandes") else [SSH_DEFAUT, SSH_LINUX]
     for lot in essais:
@@ -288,11 +293,21 @@ def deposer(c, nom, texte):
     return diff if ancien else ""
 
 
+def lecteurs(c, page):
+    """→ (équipes que Forgejo laisse lire hibou-nuit, les seules à qui le chat répond ; adresse d'une page de ce dépôt)."""
+    depot = c["forge"]["depot"]
+    try:
+        equipes = sorted({t["name"].lower() for t in forge(c, "GET", f"/repos/{depot}/teams") if "repo.code" in (t.get("units") or ["repo.code"])} | {"owners"})
+        return equipes, forge(c, "GET", f"/repos/{depot}").get("html_url", "") + f"/src/branch/main/{page}"
+    except Exception:   # noqa: BLE001
+        return ["owners"], ""
+
+
 def relever_parc(c, lectures):
     """Parc matériel de la nuit (N539, N540) : hibou-nuit (parc.json, PARC.md) et forge, pour le chat. → (anomalies, lignes du rapport)."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import parc
-    depot, publie = c["forge"]["depot"], os.environ.get("HIBOU_PARC", "/srv/hibou/parc/parc.json")
+    publie = os.environ.get("HIBOU_PARC", "/srv/hibou/parc/parc.json")
     try:
         with open(publie) as f:
             anciennes = json.load(f)["fiches"]
@@ -300,12 +315,9 @@ def relever_parc(c, lectures):
         anciennes = []
     actuels = {e["nom"] for e in c.get("equipements", [])}
     anciennes = [f for f in anciennes if f["source"] in actuels]      # équipement retiré de Hibou · Infra : retiré du parc
-    try:      # équipes que Forgejo laisse lire hibou-nuit : les seules à qui le chat répond
-        equipes = sorted({t["name"].lower() for t in forge(c, "GET", f"/repos/{depot}/teams") if "repo.code" in (t.get("units") or ["repo.code"])} | {"owners"})
-        lien = forge(c, "GET", f"/repos/{depot}").get("html_url", "") + "/src/branch/main/PARC.md"
-    except Exception:   # noqa: BLE001
-        equipes, lien = ["owners"], ""
+    equipes, lien = lecteurs(c, "PARC.md")
     p, tableau, anomalies = parc.passe(lectures, datetime.date.today().isoformat(), anciennes, equipes, lien)
+    c["parc"] = p["fiches"]      # modèles des équipements, repris par la carte du réseau
     if not p["fiches"]:
         return [], []
     if not ESSAI:
@@ -380,6 +392,68 @@ def rediger(c, faits):
     return t if analyse_valable(t) else None
 
 
+def continuer(c):
+    """→ fonction vraie tant que rien ne demande de s'arrêter : arrêt d'urgence, fin de la plage horaire."""
+    return lambda: not arret() and (FORCE or dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()))
+
+
+def annoncer(c, titre, texte, lien, priorite):
+    if not c.get("ntfy"):
+        return
+    try:
+        subprocess.run(["docker", "exec", "hibou-forge-ntfy-1", "ntfy", "publish", "--quiet", "--title", titre, "--priority", priorite, "--click", lien,
+                        c["ntfy"], texte], capture_output=True, timeout=30)
+    except Exception:   # noqa: BLE001
+        pass
+
+
+JOURNEE = os.path.join(D, "nouveaux.txt")      # appareils annoncés en journée, repris une fois dans le rapport du matin
+
+
+def signales_en_journee():
+    try:
+        with open(JOURNEE) as f:
+            lignes = f.read().splitlines()
+    except OSError:
+        return []
+    if not ESSAI:
+        os.unlink(JOURNEE)
+    return lignes[:15]
+
+
+def surveiller():
+    """0.35.0 (N853) : chaque heure, hors de la plage de nuit, si « hibou nuit surveiller oui » l'a permis. Balaie les plages autorisées ; ne lit
+    les équipements que si un appareil inconnu répond, pour dire où il est branché, puis prévient."""
+    c = json.load(open(os.path.join(D, "config.json")))
+    if not c.get("surveiller") or not c.get("balayage") or arret() or dans_plage(c.get("plage", "01:00-05:00"), datetime.datetime.now().time()):
+        return 0
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import carte
+    ancien = carte.etat()
+    if not ancien.get("appareils"):            # pas encore de nuit de référence : tout serait nouveau
+        return 0
+    journal("nuit balayage", "en journée : " + ", ".join(c["balayage"]))
+    vus, _ = carte.balayer(c["balayage"], lambda: not arret())
+    if not carte.inconnus(ancien, vus) or arret():
+        return 0
+    textes, depot = {}, c["forge"]["depot"]
+    for e in c.get("equipements", []):         # la lecture de la nuit donne la syntaxe de l'équipement
+        try:
+            r = forge(c, "GET", f"/repos/{depot}/contents/lectures/{re.sub(r'[^A-Za-z0-9._-]', '_', e['nom'])}.txt")
+            textes[e["nom"]] = base64.b64decode(r["content"]).decode("utf-8", "replace")
+        except Exception:   # noqa: BLE001
+            continue
+    equipes, lien = lecteurs(c, "RESEAU.md")
+    _, _, _, nouveaux = carte.passe(c, textes, sys.modules[__name__], lambda: not arret(), equipes, lien, vus=vus)
+    if nouveaux:
+        with open(JOURNEE, "a") as f:
+            f.write("".join(f"- **Nouvel appareil**, vu le {datetime.datetime.now():%d/%m à %H:%M} : {x}\n" for x in nouveaux))
+        journal("nuit nouvel appareil", f"{len(nouveaux)} : {'; '.join(nouveaux)}")
+        annoncer(c, "Nouvel appareil sur le réseau" if len(nouveaux) == 1 else f"{len(nouveaux)} nouveaux appareils sur le réseau",
+                 "\n".join(nouveaux[:5]) + (f"\net {len(nouveaux) - 5} de plus" if len(nouveaux) > 5 else ""), lien, "high")
+    return 0
+
+
 def main():
     c = json.load(open(os.path.join(D, "config.json")))
     if arret():
@@ -424,6 +498,24 @@ def main():
         anomalies += nouvelles
     except Exception as x:   # noqa: BLE001 — le parc est un plus : il n'empêche ni les actions ni le rapport
         echecs.append(f"parc matériel non relevé ({x.__class__.__name__})")
+    # Carte du réseau (0.35.0, N850) : balayage des seules plages autorisées, puis voisins des équipements déclarés. Suivi (N856 à N858).
+    reseau, nouveaux, suivis = [], [], []
+    if c.get("equipements") or c.get("balayage"):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        try:
+            import carte
+            reseau, nouvelles, ratees, nouveaux = carte.passe(c, {n: t for n, _, t in lectures}, sys.modules[__name__], continuer(c), *lecteurs(c, "RESEAU.md"), ESSAI)
+            reseau += signales_en_journee()
+            anomalies += nouvelles
+            echecs += ratees
+            faits.append("# Réseau\n" + "\n".join(reseau))
+        except Exception as x:   # noqa: BLE001 — la carte est un plus : elle n'empêche ni les actions ni le rapport
+            echecs.append(f"carte du réseau non relevée ({x.__class__.__name__})")
+        try:
+            import suivi
+            suivis = suivi.passe(c, lectures, sys.modules[__name__], ESSAI)
+        except Exception as x:   # noqa: BLE001
+            echecs.append(f"suivi du réseau non fait ({x.__class__.__name__})")
     # Palier 2 (0.22.0) : actions sûres permises dans config.json, faites seules après les lectures.
     faites = []
     if c.get("actions") and not ESSAI:
@@ -448,6 +540,8 @@ def main():
             + "".join(f"- Lecture en échec : {x}\n" for x in echecs)
             + ("\n## Vulnérabilités connues du matériel\n" + "\n".join(failles[:20]) + "\n\nPossibles d'après la version : l'avis du constructeur "
                "tranche. Tableau complet : `PARC.md` de ce dépôt.\n" if failles else "")
+            + ("\n## Réseau\n" + "\n".join(reseau) + "\n" if reseau else "")
+            + ("\n## À corriger et à prévoir\n" + "\n".join(suivis) + "\n" if suivis else "")
             + ("\n## Fait seul cette nuit\n" + "\n".join(faites) + "\n" if faites else "")
             + ("\n## À valider ce matin\n" + "\n".join(preparees) + f"\n\nApplique ou refuse depuis la [page d'administration]"
                f"({c.get('admin_url', '')}#nuit), onglet Infra : rien n'est appliqué sans une personne.\n" if preparees else ""))
@@ -464,15 +558,9 @@ def main():
         return 0
     t = forge(c, "POST", f"/repos/{c['forge']['depot']}/issues", corps={"title": f"Rapport du matin du {jour}", "body": corps})
     journal("nuit rapport", f"ticket #{t.get('number')} : {len(anomalies)} anomalie(s), {len(ecarts)} écart(s), {len(echecs)} échec(s)")
-    n = c.get("ntfy")
-    if n:
-        try:
-            subprocess.run(["docker", "exec", "hibou-forge-ntfy-1", "ntfy", "publish", "--quiet", "--title", f"Hibou · Infra · {jour}",
-                            "--priority", "high" if anomalies or echecs else "default", "--click", t.get("html_url", ""),
-                            n, f"{len(anomalies)} anomalie(s), {len(ecarts)} écart(s), {len(echecs)} lecture(s) en échec. Rapport : {t.get('html_url', '')}"],
-                           capture_output=True, timeout=30)
-        except Exception:   # noqa: BLE001
-            pass
+    annoncer(c, f"Hibou · Infra · {jour}", (f"{len(nouveaux)} nouvel(s) appareil(s) sur le réseau. " if nouveaux else "")
+             + f"{len(anomalies)} anomalie(s), {len(ecarts)} écart(s), {len(echecs)} lecture(s) en échec. Rapport : {t.get('html_url', '')}",
+             t.get("html_url", ""), "high" if anomalies or echecs or nouveaux else "default")
     with open(os.path.join(D, "derniere.prom.tmp"), "w") as f:
         f.write(f"hibou_nuit_timestamp {int(time.time())}\nhibou_nuit_anomalies {len(anomalies)}\nhibou_nuit_ecarts {len(ecarts)}\n"
                 f"hibou_nuit_echecs {len(echecs)}\nhibou_nuit_duree_secondes {int(time.time() - debut)}\n")
@@ -534,4 +622,4 @@ if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
         sys.exit(autonomie(sys.argv[2], sys.argv[3]))
     if sys.argv[1:2] in (["appliquer"], ["refuser"], ["annuler"]) and len(sys.argv) == 4:
         sys.exit(valider(sys.argv[1], sys.argv[2], sys.argv[3]))
-    sys.exit(main())
+    sys.exit(surveiller() if sys.argv[1:2] == ["appareils"] else main())

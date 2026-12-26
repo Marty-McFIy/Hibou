@@ -29,6 +29,11 @@ BASE = {
         "parametres": {"interface": INTERFACE, "vlan": VLAN},
         "lignes": ["interface {interface}", " switchport mode access", " switchport access vlan {vlan}"],
         "retour": ["interface {interface}", " switchport access vlan {ancien_vlan}"], "attendu": [" switchport access vlan {vlan}"]},
+    "port-trunk-vlan": {      # 0.35.0 (N859) : le contrôle relit la liste entière, l'équipement la réécrit à sa façon (10,20-22)
+        "libelle": "Laisser passer un VLAN sur un lien entre switchs", "famille": "ios", "risque": "moyen",
+        "parametres": {"interface": INTERFACE, "vlan": VLAN},
+        "lignes": ["interface {interface}", " switchport trunk allowed vlan add {vlan}"],
+        "retour": ["interface {interface}", " switchport trunk allowed vlan remove {vlan}"], "attendu": []},
     "port-activer": {
         "libelle": "Activer un port", "famille": "ios", "risque": "moyen",
         "parametres": {"interface": INTERFACE},
@@ -226,6 +231,23 @@ def bloc_interface(config, interface):
     return out
 
 
+def vlans_permis(config, interface):
+    """VLAN qu'un lien entre switchs laisse passer : ensemble, ou None s'il les laisse tous. ValueError si ce n'est pas un tel lien. Fonction pure."""
+    bloc = [l.strip().lower() for l in bloc_interface(config, interface)]
+    listes = [m[1] for m in (re.fullmatch(r"switchport trunk allowed vlan (?:add )?(.+)", l) for l in bloc) if m]
+    if "switchport mode trunk" not in bloc:
+        raise ValueError(f"{interface} n'est pas réglé comme lien entre switchs (switchport mode trunk)")
+    if not listes or listes == ["all"]:
+        return None
+    out = set()
+    for x in ",".join(listes).replace(" ", "").split(","):
+        m = re.fullmatch(r"(\d+)(?:-(\d+))?", x)
+        if not m and x != "none":
+            raise ValueError(f"liste de VLAN non comprise sur {interface}")
+        out |= set(range(int(m[1]), int(m[2] or m[1]) + 1)) if m else set()
+    return out
+
+
 def etat_avant(action, params, config):
     """Ce que le retour arrière doit remettre : ancienne description, ancien VLAN d'accès. Fonction pure."""
     v = {}
@@ -311,6 +333,13 @@ def preparer(cat, action, params, config):
     d = cat[action]
     if d["famille"] != "ios":
         return preparer_autre(d, action, params, config)
+    if action == "port-trunk-vlan":
+        permis = vlans_permis(config, params["interface"])
+        lignes, retour = remplir(d["lignes"], params), remplir(d["retour"], params)
+        deja = permis is None or int(params["vlan"]) in permis
+        avant = "tous" if permis is None else ", ".join(map(str, sorted(permis))) or "aucun"
+        return {"action": action, "libelle": d["libelle"], "params": params, "risque": d["risque"], "lignes": lignes, "retour": retour, "attendu": [], "sans_effet": deja,
+                "difference": f"  interface {params['interface']}\n  VLAN permis avant : {avant}" + ("" if deja else f"\n+ {lignes[1]}")}
     valeurs = {**etat_avant(action, params, config), **params}
     lignes, retour = remplir(d["lignes"], valeurs), remplir(d["retour"], valeurs)
     # N131 : pas de description avant → retour « no description » (et non « description - », qui en poserait une).
@@ -349,6 +378,12 @@ def controle(proposition, config_apres):
         except ValueError:
             return False
         return all(egal(valeur(doc, k), v) for k, v in proposition["attendu"].items())
+    if proposition.get("action") == "port-trunk-vlan":
+        try:
+            permis = vlans_permis(config_apres, proposition["params"]["interface"])
+        except ValueError:
+            return False
+        return permis is None or int(proposition["params"]["vlan"]) in permis
     present = {l.rstrip() for l in config_apres.splitlines()}
     return all(l.rstrip() in present for l in proposition["attendu"])
 
@@ -391,6 +426,15 @@ assert preparer(BASE, "vlan-ajouter", {"vlan": "20", "nom": "voix"}, "vlan 20\n!
 assert preparer(BASE, "vlan-ajouter", {"vlan": "40", "nom": "voix"}, _C)["retour"] == ["no vlan 40"]
 assert controle(_p, _C.replace("vlan 20\n!\ninterface Gi1/0/6", "vlan 30\n!\ninterface Gi1/0/6")) and not controle(_p, _C)
 assert all(valider_declaration(n, d) is None for n, d in BASE.items())
+_T = "interface Te1/0/1\n switchport trunk allowed vlan 10,20-22\n switchport trunk allowed vlan add 40\n switchport mode trunk\n!\ninterface Te1/0/2\n switchport mode trunk\n!\ninterface Gi1/0/5\n switchport access vlan 20\n"
+assert vlans_permis(_T, "Te1/0/1") == {10, 20, 21, 22, 40} and vlans_permis(_T, "Te1/0/2") is None
+_p = preparer(BASE, "port-trunk-vlan", {"interface": "Te1/0/1", "vlan": "30"}, _T)
+assert _p["lignes"][1] == " switchport trunk allowed vlan add 30" and _p["retour"][1].endswith("remove 30") and not _p["sans_effet"] and not controle(_p, _T)
+assert controle(_p, _T.replace("20-22", "20-22,30")) and preparer(BASE, "port-trunk-vlan", {"interface": "Te1/0/2", "vlan": "30"}, _T)["sans_effet"]
+try:
+    raise AssertionError(preparer(BASE, "port-trunk-vlan", {"interface": "Gi1/0/5", "vlan": "30"}, _T))
+except ValueError:
+    pass
 assert valider_declaration("acl-x", {**BASE["vlan-ajouter"], "lignes": ["reload"]})
 assert valider_declaration("libre", {**BASE["vlan-ajouter"], "parametres": {"vlan": ".*"}})
 assert "x" not in catalogue({"x": {}}) and "vlan-voix" in catalogue({"vlan-voix": BASE["vlan-ajouter"]})

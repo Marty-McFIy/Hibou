@@ -1303,6 +1303,49 @@ Chaque version est comparée à la base des vulnérabilités du NIST, apportée 
 
 La base a l’âge du bundle, indiqué en tête du fichier. Une mise à jour la rafraîchit.
 
+## Voir ton réseau
+
+Dès qu’un équipement est déclaré, Hibou dessine chaque nuit la carte : équipements, câbles, appareils branchés sur chaque port. Elle est dans `RESEAU.md`, dépôt `hibou-nuit`. Une pull request la propose aussi à ta documentation, réservée
+aux équipes qui lisent ce dépôt.
+
+Déclare de préférence tes switchs en SNMP, avec une communauté en lecture seule : une seule lecture donne tout. En SSH, le compte doit pouvoir lancer `show lldp neighbors detail`, `show ip arp` et `show mac address-table`.
+
+Pour trouver aussi les appareils qui n’annoncent rien, autorise des plages :
+
+**Sur l’hôte de forge :**
+
+```bash
+./hibou nuit balayage 10.0.0.0/24       # plusieurs plages : séparées par des virgules
+./hibou nuit surveiller oui          # aussi chaque heure en journée
+./hibou nuit balayage aucun          # tout refermer
+```
+
+Hibou envoie un ping et regarde quelques ports, sans rien y écrire et sans essayer de mot de passe.
+
+> **Attention.** N’autorise pas un réseau d’automates ou d’appareils médicaux : certains supportent mal un balayage. Préviens la personne qui surveille les intrusions.
+
+Ensuite, demande dans le chat :
+
+| Tu demandes | Hibou répond |
+| --- | --- |
+| « Où est branché 10.0.0.7 ? », un nom ou une adresse MAC | le switch, le port et la date du relevé |
+| « Qu’est-ce qui tombe si je coupe sw2 ? », ou un de ses ports | les appareils qui n’atteindraient plus le reste du réseau |
+| « Quelles adresses sont libres ? » | les adresses libres et en conflit de chaque plage. Vérifie aussi la plage de ton serveur DHCP |
+
+Seules les personnes qui lisent `hibou-nuit` ont ces réponses. Un appareil inconnu est signalé avec son port. Un téléphone qui change d’adresse à chaque connexion peut revenir comme inconnu.
+
+## Corriger et prévoir
+
+Le rapport du matin a une partie « À corriger et à prévoir ». Le détail est dans `SUIVI.md`.
+
+| Ce que Hibou signale | Ce que tu en fais |
+| --- | --- |
+| Telnet ouvert, communauté SNMP d’usine, page web sans chiffrement, mot de passe réversible | la correction est écrite à côté ; Hibou ne l’applique pas |
+| un port allumé et vide depuis 30 jours | coupe-le, ou demande-le par un ticket « à préparer » |
+| un disque, une mémoire ou un switch bientôt plein, avec la date prévue | agrandis avant. Il faut 14 nuits de mesures |
+
+**Un switch est en panne ?** Ouvre `remplacement/<nom>.md` : la dernière configuration, prête à poser, la marche à suivre et les câbles à rebrancher. Il faut que Hibou lise ce switch en SSH, avec `show running-config`.
+
 ## Le laisser réparer
 
 | Action | Ce que fait Hibou |
@@ -1342,6 +1385,9 @@ Ensuite, pour chaque changement :
 4. Choisis **Appliquer** ou **Refuser**. Hibou relit l’équipement avant et après. S’il a changé depuis la nuit, la proposition est périmée ; si le contrôle échoue, le retour arrière part seul.
 
 ![L’onglet Infra : la différence, le retour arrière, Appliquer ou Refuser](../captures/administration/infra.png)
+
+**Plusieurs switchs à la fois.** « Crée le VLAN 30 et fais-le passer jusqu’à sw3 » devient une seule proposition en plusieurs étapes, douze au plus. Hibou relit tout avant de commencer. Si une étape échoue, il annule
+les précédentes. Une telle suite attend toujours ton accord. Si forge s’arrête au milieu, le rapport le dit : `./hibou nuit annuler <numéro>` défait tout.
 
 Le résultat et ton nom vont au ticket et au journal d’audit. `./hibou nuit appliquer <numéro>` fait la même chose depuis l’hôte ; `refuser` aussi.
 
@@ -2062,6 +2108,7 @@ Syntaxe IOS : Cisco, Aruba-CX, ProCurve, Dell…
 | `vlan-ajouter` | crée un VLAN nommé (2 à 4094) | faible |
 | `port-description` | change la description d’un port | faible |
 | `port-acces-vlan` | met un port en accès sur un VLAN | moyen |
+| `port-trunk-vlan` | laisse passer un VLAN de plus sur un lien entre switchs déjà en trunk | moyen |
 | `port-activer` | `no shutdown` | moyen |
 | `port-desactiver` | `shutdown` | élevé |
 
@@ -2196,9 +2243,11 @@ Toutes commencent par `hibou nuit` et se lancent sur l’hôte de forge.
 | `plage <début-fin>` | horaire de nuit |
 | `actions <liste\|aucune>` | réparations permises |
 | `preparer oui`, `ecriture <équipement> [compte]` | préparation des changements, accès d’écriture |
-| `appliquer <numéro>`, `refuser <numéro>` | décider d’un changement |
+| `appliquer <numéro>`, `refuser <numéro>`, `annuler <numéro>` | décider d’un changement, ou revenir en arrière |
 | `autonomie <action>=seul\|attendre` | ce qu’il peut faire seul |
 | `docs <dépôts\|aucun>` | documentation qu’il consulte |
+| `balayage <plages\|aucun>` | plages où il cherche les appareils muets |
+| `surveiller oui\|non` | appareils inconnus cherchés aussi en journée |
 | `arreter`, `reprendre` | arrêt d’urgence ; aussi `hibou-nuit arreter` sur forge |
 | `revoquer` | retirer tous ses accès |
 

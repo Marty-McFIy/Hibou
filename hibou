@@ -2422,7 +2422,7 @@ if (f != null) {
 GR
   cat > "$CTX/Dockerfile" <<EOF
 FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go default-jdk-headless maven gcc libc6-dev unzip xz-utils && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go default-jdk-headless maven gcc libc6-dev unzip xz-utils chromium fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 # 0.22.0 : Rust (rustc, cargo ; crates par le registre Cargo de forge) et Gradle (miroir Maven de forge, script d’init).
 COPY $ru $gr hibou.gradle /tmp/
 RUN cd /tmp && tar xJf $ru && ./rust-$RUST_VERSION-x86_64-unknown-linux-gnu/install.sh --prefix=/usr/local \\
@@ -2440,7 +2440,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIE
 RUN npm install -g @opencode/cli@${OPENCODE_VERSION}
 # Seuls les réglages posés par Hibou comptent (mêmes variables dans hibou-code et les installateurs des postes).
 ENV OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_DISABLE_CLAUDE_CODE=1
-COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets forgejo-chercher gitleaks osv-scanner trivy hibou-fiche /usr/local/bin/
+COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets forgejo-chercher hibou-capture gitleaks osv-scanner trivy hibou-fiche /usr/local/bin/
 COPY ${sgw} /tmp/
 RUN python3 -m venv /opt/semgrep && /opt/semgrep/bin/pip install -q --no-cache-dir /tmp/${sgw} && rm -f /tmp/${sgw} && ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep
 USER node
@@ -2495,6 +2495,20 @@ SH
 # Sans titre ni description (#48), ils sont tirés des commits et du diff.
 set -eu
 t="${1:-}"; d="${2:-}"
+captures() {  # N805 : images de hibou-capture jointes à la pull request $1, en un commentaire ; un échec n'arrête rien
+  c="$(git rev-parse --absolute-git-dir)/captures"; m=""
+  for f in "$c"/*.png; do
+    [ -s "$f" ] || continue
+    a=$(curl -fsS -m 60 -H "Authorization: token $FORGEJO_TOKEN" -F "attachment=@$f;type=image/png" \
+      "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/issues/$1/assets" | jq -r '"![\(.name)](\(.browser_download_url))"') || continue
+    m="$m
+$a"
+  done
+  [ -n "$m" ] || return 0
+  jq -n --arg m "Captures de la page, prises par l'agent :
+$m" '{body:$m}' | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
+    "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/issues/$1/comments" && rm -rf "$c" && echo "Captures jointes à la pull request."
+}
 b=$(git rev-parse --abbrev-ref HEAD)
 [ "$b" != main ] || { echo "Tu es sur main : crée d’abord une branche agent/<sujet>." >&2; exit 1; }
 p=$(git remote get-url origin | sed -E 's#\.git$##; s#.*/##')   # nom du dépôt dans Forgejo, pas celui du dossier
@@ -2531,7 +2545,7 @@ git push -u origin "$b"
 # N803 : pull request déjà ouverte pour cette branche (reprise après relecture) : le push l'a mise à jour, rien d'autre à créer.
 u=$(curl -fsS -H "Authorization: token $FORGEJO_TOKEN" "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls?state=open&limit=50" \
   | jq -r --arg b "$b" '[.[] | select(.head.ref == $b)][0].html_url // empty')
-[ -z "$u" ] || { echo "Pull request mise à jour : $u"; exit 0; }
+[ -z "$u" ] || { echo "Pull request mise à jour : $u"; captures "${u##*/}" || true; exit 0; }
 [ -z "${HIBOU_UTILISATEUR:-}" ] || d="$d
 
 Demandé par @$HIBOU_UTILISATEUR, via l'agent Hibou."
@@ -2540,6 +2554,7 @@ jq -n --arg h "$b" --arg t "$t" --arg d "$d" '{head:$h, base:"main", title:$t, b
     "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/pulls" > /tmp/forgejo-pr.json \
   || { rm -f /tmp/forgejo-pr.json; echo "Forgejo a refusé la pull request (dépôt $FORGEJO_ORG/$p)." >&2; exit 1; }
 jq -r '"Pull request ouverte : " + .html_url' /tmp/forgejo-pr.json
+captures "$(jq -r .number /tmp/forgejo-pr.json)" || true
 # Fusion programmée (#47) : elle se fait seule dès que la CI passe et qu’une personne approuve ; approuver suffit, en un clic.
 jq -n '{Do:"merge", merge_when_checks_succeed:true, delete_branch_after_merge:true}' \
   | curl -fsS -o /dev/null -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' -d @- \
@@ -2573,6 +2588,37 @@ printf '%s' "$r" | jq -r '
   (if .erreur_tickets then "Tickets : recherche en échec (\(.erreur_tickets))." elif (.tickets | length) == 0 then "Tickets : rien." else
     "Tickets :", (.tickets[] | "  \(.depot)#\(.numero) (\(if .etat == "open" then "ouvert" else "fermé" end)) \(.titre)") end),
   "Fichier entier : forgejo-chercher --lire <projet>/<chemin>"'
+SH
+  # N805 : l'agent regarde la page web qu'il a faite. Images rangées dans .git : jamais commitées, forgejo-pr les joint puis les efface.
+  cat > "$CTX/hibou-capture" <<'SH'
+#!/bin/sh
+# hibou-capture <page.html | http://localhost:<port>/…> : la page au bureau (1280 px) et sur téléphone (390 px), et les messages de sa console.
+set -eu
+u="${1:?Usage : hibou-capture <page.html | http://localhost:<port>/…>}"
+case "$u" in
+  *://*@*) echo "Adresse avec « @ » refusée." >&2; exit 2 ;;   # http://localhost:80@ailleurs/
+  http://localhost[:/]*|http://127.0.0.1[:/]*) nom=$(printf '%s' "${u#http://*/}" | tr -c 'A-Za-z0-9._-' '-'); lire="curl -fsS --noproxy *" ;;
+  *://*) echo "Seulement un fichier du projet ou http://localhost:<port>/." >&2; exit 2 ;;
+  *) [ -f "$u" ] || { echo "Fichier introuvable : $u" >&2; exit 2; }
+     nom=$(basename "$u"); u="file://$(realpath "$u" | jq -sRr 'rtrimstr("\n") | @uri | gsub("%2F"; "/")')"; lire="curl -fsS" ;;
+esac
+d="$(git rev-parse --absolute-git-dir 2>/dev/null || echo /tmp)/captures"; mkdir -p "$d"
+p=$(mktemp -d); trap 'rm -rf "$p"' EXIT
+for t in 1280,1000 390,844; do
+  f="$d/${nom:-accueil}-${t%,*}.png"; rm -f "$f"
+  # Aucun nom résolu hors de localhost : la page se montre comme sur un poste sans Internet. --no-sandbox : le conteneur, sans aucun droit, en tient lieu.
+  timeout 60 chromium --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --hide-scrollbars --no-first-run --user-data-dir="$p/profil" \
+    --host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1" --virtual-time-budget=5000 --timeout=20000 \
+    --enable-logging=stderr --window-size="$t" --screenshot="$f" "$u" >/dev/null 2>"$p/log" || true
+  [ -s "$f" ] || { echo "Page non affichée." >&2; exit 1; }
+  echo "$f"
+done
+c=$(sed -nE 's/^\[[^]]*CONSOLE:[0-9]+\] /  /p' "$p/log" | head -20)
+if [ -n "$c" ]; then printf 'Console :\n%s\n' "$c"; else echo "Console : aucun message."; fi
+set -f
+x=$($lire "$u" 2>/dev/null | grep -oiE '<(script|link|img|iframe|source)[^>]+(src|href)=["'\'']?(https?:)?//[^"'\'' >]+' | grep -oE '//[^/]+.*' | grep -vE '^//(localhost|127\.0\.0\.1)' | sort -u | head -5 || true)
+[ -z "$x" ] || printf 'Pris sur Internet, absent ici (à remplacer par un fichier du projet) :\n%s\n' "$x"
+echo "Ouvre les deux images avec l'outil de lecture, puis corrige ce qui déborde, se chevauche ou ne se lit pas."
 SH
   # 0.17.0 (#51) : fiche technique du dépôt, sans modèle : langages, dépendances, commandes de test et de build, arborescence.
   cat > "$CTX/hibou-fiche" <<'PYF'
@@ -2694,7 +2740,7 @@ def fiche(racine, depot="", commit="", env=os.environ):
 if __name__ == "__main__":
     print(fiche(sys.argv[1] if len(sys.argv) > 1 else ".", os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_SHA", "")))
 PYF
-  chmod 755 "$CTX/forgejo-nouveau-depot" "$CTX/forgejo-pr" "$CTX/forgejo-tickets" "$CTX/forgejo-chercher" "$CTX/hibou-fiche"
+  chmod 755 "$CTX/forgejo-nouveau-depot" "$CTX/forgejo-pr" "$CTX/forgejo-tickets" "$CTX/forgejo-chercher" "$CTX/hibou-capture" "$CTX/hibou-fiche"
   construire opencode; rm -rf "$CTX"
   # 0.16.0 : OpenCode pour les postes (Windows, Linux), servi par la page d’accueil ; aucun secret dedans.
   local kp="$SORTIE/extra/postes" os
@@ -7268,6 +7314,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 - Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request, ou met à jour celle qui est déjà ouverte ; sans arguments, titre et description sont tirés des commits).
 - Un lien en /compare/ n'est pas une pull request : seule \`forgejo-pr\` en ouvre une (elle affiche « Pull request ouverte : … »).
 - Avant d'écrire une fonction, un script ou un réglage qui existe peut-être ailleurs : \`forgejo-chercher <deux ou trois mots précis>\` (code et tickets de tous les projets), puis \`forgejo-chercher --lire <projet>/<chemin>\`. Reprends ce qui existe et cite sa source dans la pull request.
+- Page web créée ou modifiée : avant \`forgejo-pr\`, lance \`hibou-capture <page.html>\` (ou \`hibou-capture http://localhost:<port>/\` avec le serveur lancé en fond), regarde les deux images, corrige ce qui déborde, ne se lit pas ou s'affiche en erreur dans la console, puis recommence une fois. \`forgejo-pr\` joint les images à la pull request.
 - Pour savoir quoi faire dans un projet existant : \`forgejo-tickets\`. Pour régler un ticket, nomme ta branche \`agent/<numéro>-<sujet>\` : \`forgejo-pr\` ajoutera « Closes #<numéro> » et le ticket se fermera à la fusion.
 - Donne l'adresse de la pull request à la fin. Une personne la relit et la fusionne.
 
@@ -8778,7 +8825,7 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
       "head*", "tail*", "wc*", "find*", "mkdir*", "touch*",
       "git add*", "git commit*", "git checkout*", "git switch*", "git branch*", "git stash*", "git fetch*", "git pull*", "git show*",
       "python*", "pytest*", "node*", "npm test*", "npm run*", "make*",
-      "forgejo-pr*", "forgejo-tickets*", "forgejo-chercher*", "forgejo-nouveau-depot*"]) + $refus),
+      "forgejo-pr*", "forgejo-tickets*", "forgejo-chercher*", "hibou-capture*", "forgejo-nouveau-depot*"]) + $refus),
     agents: {
       # 0.22.0 : titres de session sur le même modèle : sinon OpenCode peut en prendre un autre et le serveur dev
       # recharge 30 à 40 Go à chaque fois (deux modèles principaux, un seul chargé).
@@ -14864,6 +14911,11 @@ PY
   continue_config "$dp.oc.json" | python3 -c 'import sys, yaml; m = yaml.safe_load(sys.stdin)["models"]; assert [x["roles"] for x in m] == [["chat", "edit", "apply"], ["autocomplete"]] and m[1]["model"] == "fim" and m[0]["name"] == "Hibou · Code" and m[0]["requestOptions"]["extraBodyProperties"]["chat_template_kwargs"]["enable_thinking"] is False' 2>/dev/null \
     || ! python3 -c 'import yaml' 2>/dev/null || erreur "Configuration Continue : YAML invalide."
   rm -rf "$dp.remote.py" "$dp.ws" "$dp.oc.json"
+  # N805 : hibou-capture n'ouvre que le projet et localhost.
+  local cap; cap=$(sed -n "/^  cat > \"\$CTX\/hibou-capture\" <<'SH'$/,/^SH$/p" "$ICI_HIBOU/hibou" | sed '1d;$d')
+  for v in https://exemple.org http://localhost.exemple.org/ http://localhost:80@exemple.org/ absent.html; do
+    ( cd / && sh -c "$cap" hibou-capture "$v" >/dev/null 2>&1 ) && erreur "hibou-capture accepte $v."; [[ $? -eq 2 ]] || erreur "hibou-capture n'a pas refusé $v."
+  done
   # Recherche dans le code et les tickets (0.13.0) : mots utiles, classement, liens de l'outil du chat.
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/recherche.py <<'PYRECH'$/,/^PYRECH$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' \
     | HIBOU_AUTOTEST=1 python3 -I - || erreur "Recherche dans le code : mots ou classement incorrects."

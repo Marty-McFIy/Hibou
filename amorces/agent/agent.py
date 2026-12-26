@@ -296,7 +296,7 @@ def traiter(t, ids, plan=False):
         mesurer("questions", duree)
     elif plan and "**Étapes**" in dernier:
         poser(depot, n, ids, ["hibou-plan-pret"], ["hibou-en-cours", "hibou-plan"])
-        commenter(depot, n, f"{PLAN}\n\n{dernier.strip()[:6000]}\n\n---\nCorrige-le en commentaire si besoin, puis pose l'étiquette « hibou » : "
+        commenter(depot, n, f"{PLAN}\n\n{dernier[max(0, dernier.find('**Ce que je vais faire**')):].strip()[:6000]}\n\n---\nCorrige-le en commentaire si besoin, puis pose l'étiquette « hibou » : "
                             "je code d'après ce plan et tes commentaires. « hibou-plan » de nouveau : je le refais.")
         mesurer("plan", duree)
     elif pr:

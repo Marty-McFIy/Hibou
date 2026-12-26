@@ -13,6 +13,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   pour les pull requests nées d’un ticket ; pour les autres, pose l’étiquette `hibou` sur la pull request (N803).
 - **Recherche dans tous les dépôts** : l’agent cherche dans le code, la documentation et les tickets de tous les projets avant d’écrire ce qui existe
   peut-être déjà, et lit le fichier trouvé sans cloner le dépôt (N802).
+- **L’agent regarde ses pages web** : il les ouvre au format bureau et téléphone, lit les erreurs de la console, corrige, puis joint les images à la
+  pull request. Un navigateur entre dans l’image de l’agent : le bundle grossit (N805).
 - **Règles retenues** : quand une remarque vaut pour tout le dépôt, l’agent propose de l’ajouter à `AGENTS.md`, dans une pull request à relire (N804).
 
 ## 1.0.0 — à paraître

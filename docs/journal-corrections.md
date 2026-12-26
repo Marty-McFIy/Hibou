@@ -4039,3 +4039,12 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   (ou de `CLAUDE.md` s’il est seul), avec le numéro de la pull request. Une seule pull request de règles ouverte par dépôt ; une règle proche d’une ligne
   déjà là n’est pas proposée.
 - Test : même forge, règle proposée dans sa pull request ; ajout, doublon et section suivante dans l’autotest.
+
+### N805 — Pages web livrées sans avoir été regardées
+
+- Constat : l’agent écrit une page sans la voir ; débordement, texte illisible ou erreur de script se découvrent après la fusion.
+- Diff : Chromium de Debian dans l’image de l’agent, et `hibou-capture` : une image à 1280 et une à 390 pixels, les messages de la console, les fichiers
+  pris sur Internet. Fichier du projet ou `localhost` seulement, aucun autre nom résolu. Images rangées dans `.git`, donc jamais commitées ; `forgejo-pr`
+  les joint à la pull request puis les efface. Consigne dans les règles de l’agent, commande permise sans question.
+- Test : vrai OpenCode, image de 390 pixels transmise au modèle ; vraie Forgejo : deux images jointes, seule la page dans la branche. Débordement, erreur
+  de script et feuille de style d’Internet vus ; serveur arrêté et adresse extérieure refusés ; conteneur sans droits.

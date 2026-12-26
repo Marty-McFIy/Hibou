@@ -721,6 +721,11 @@ Dans tous les modes, il ne peut pas :
 Avant d’écrire, l’agent cherche dans le code, la documentation et les tickets de tous les projets. Demande-le-lui avec tes mots : « Est-ce qu’un autre projet sait déjà lire
 ces fichiers ? ». Il cite dans la pull request ce qu’il a repris.
 
+## Voir la page web qu’il a faite
+
+Quand l’agent crée ou modifie une page web, il l’ouvre au format bureau et au format téléphone, corrige ce qui déborde ou s’affiche en erreur, puis joint les deux images à la
+pull request. Tu vois le résultat sans lancer le projet.
+
 ## Créer un projet
 
 ```bash

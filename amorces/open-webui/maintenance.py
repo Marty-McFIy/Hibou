@@ -22,13 +22,16 @@ def cle():
 def jeton():
     import jwt
     b = sqlite3.connect("file:/app/backend/data/webui.db?mode=ro", uri=True, timeout=30)
-    r = b.execute("SELECT u.id, a.session_stamp FROM user u JOIN auth a ON a.id = u.id "
-                  "WHERE u.role = 'admin' AND a.active ORDER BY u.created_at LIMIT 1").fetchone()
+    # Compte utilisable : « archived_at » vide (Open WebUI 0.14), « active » avant (annonce posée juste avant la mise à jour).
+    archives = any(c[1] == "archived_at" for c in b.execute("PRAGMA table_info(user)"))
+    r = b.execute("SELECT u.id, a.session_stamp FROM user u JOIN auth a ON a.id = u.id WHERE u.role = 'admin' AND "
+                  + ("u.archived_at IS NULL" if archives else "a.active") + " ORDER BY u.created_at LIMIT 1").fetchone()
     if not r:
         sys.exit("Aucun administrateur dans le chat : bannière non posée.")
     maintenant = datetime.datetime.now(datetime.timezone.utc)
+    # automation : un jeton de session doit désormais correspondre à une connexion ouverte.
     # session_stamp : Open WebUI refuse un jeton qui ne porte pas celui du compte (révocation à chaque changement de mot de passe).
-    return jwt.encode({"id": r[0], "typ": "session", "session_stamp": r[1], "jti": str(uuid.uuid4()), "iat": maintenant,
+    return jwt.encode({"id": r[0], "typ": "automation", "session_stamp": r[1], "jti": str(uuid.uuid4()), "iat": maintenant,
                        "exp": maintenant + datetime.timedelta(minutes=5)}, cle(), algorithm="HS256")
 
 

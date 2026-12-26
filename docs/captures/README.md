@@ -1,7 +1,11 @@
 # Captures
 
-Chaque dossier porte la version de Hibou avec laquelle les captures ont été prises. Les captures récentes font
-3200 × 2000 pixels (fenêtre de 1600 × 1000, densité 2), en PNG sans perte.
+Chaque dossier porte la version de Hibou avec laquelle les captures ont été prises. À partir de maintenant : fenêtre de
+1280 × 800, densité 4 (5120 × 3200 pixels), pour rester nettes au zoom dans le manuel PDF.
+
+`administration/` est refait à chaque version, sans serveur, par `docs/manuel/captures-admin.py` : la vraie page, des données
+d’exemple ([vue d’ensemble](administration/accueil.png), [serveurs](administration/serveurs.png),
+[confirmation](administration/confirmation.png), [téléphone](administration/telephone.png)).
 
 ## Charte 3
 

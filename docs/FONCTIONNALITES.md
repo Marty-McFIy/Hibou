@@ -205,5 +205,5 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 
 - Valider les paliers de 16 Go et plus sur des cartes de cette taille. Génération d’images sur une carte de 8 Go ou plus (SDXL) non essayée.
 - Valider la supervision d’un nœud supplémentaire (`hibou installer noeud`) sur un vrai cluster.
-- Authentification à deux facteurs imposée et rotation automatique des jetons.
+- Rotation automatique des jetons.
 - Relecteur : avec les petits modèles (9B), l’avis reste à vérifier ; un conseil peut être faux. Il est consultatif.

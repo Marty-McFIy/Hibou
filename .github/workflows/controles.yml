@@ -20,6 +20,8 @@ jobs:
         run: python3 .github/scripts/liens.py
       - name: Images encore présentes au registre (sans téléchargement)
         run: python3 .github/scripts/images.py hibou
+      - name: Veille (autotest, sans réseau)
+        run: HIBOU_AUTOTEST=1 python3 .github/scripts/veille.py
       - name: Python des amorces et du miroir
         run: python3 -m py_compile hibou-miroir.py $(find amorces -name '*.py')
       - name: JSON des amorces

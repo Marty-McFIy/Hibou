@@ -2,10 +2,11 @@
 title: Documents joints
 author: Hibou
 version: 0.1.0
-description: Deux demandes en français, sans bouton : « Anonymise ce document » (puis « Remets les vrais noms ») et « Remplis ce modèle » (Word ou Excel, mise en page gardée).
+description: Trois demandes en français, sans bouton : « Anonymise ce document » (puis « Remets les vrais noms ») « Remplis ce modèle » (Word ou Excel, mise en page gardée) et « Fais un résumé audio ».
 """
-# N773, N774 : le modèle ne recopie jamais le document. Il classe des noms ou donne la valeur de zones numérotées ; ce filtre fait le reste
+# N773, N774, N779 : le modèle ne recopie jamais le document. Il classe des noms ou donne la valeur de zones numérotées ; ce filtre fait le reste
 # dans le fichier d'origine (XML d'Office ouvert), donc la mise en page, les logos et les formules restent.
+import asyncio
 import inspect
 import io
 import re
@@ -564,7 +565,28 @@ def demande(texte: str):
         return "retablir"
     if re.search(r"\b(remplis|remplir|complete|completer|renseigne|renseigner)(-(le|la|les)\b|\b.{0,40}\b(modele|formulaire|trame|fiche|tableau|gabarit|document|fichier|classeur|cerfa|questionnaire)\b)", t):
         return "remplir"
+    if re.search(r"\b(fais|faire|cree|creer|prepare|preparer|genere|generer|transforme|transformer|veux|voudrais|donne)\b.{0,60}\b(resume|version|podcast|synthese)( en)? (audio|a ecouter)\b|\b(fais|cree|prepare)\b.{0,20}\bpodcast\b", t):
+        return "audio"
     return None
+
+
+def a_dire(reponse: str) -> str:
+    """Texte lu par la voix : sans mise en forme, code, tableau ni renvoi de source. Fonction pure, testée par autotest."""
+    t = re.sub(r"(?ms)<details\b.*?</details>|^\s*```.*?^\s*```\s*$", "", reponse)
+    t = re.sub(r"(?m)^\s*\|.*$|\[\d+(?:[#, ]+\d+)*\]", "", t)
+    t = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"(?m)^\s*(?:#{1,6}|[-*+>]|\d+[.)])\s+", "", t)
+    return re.sub(r"\s*\n\s*", "\n", re.sub(r"[*_`#~]+", "", t)).strip()
+
+
+def parler(texte: str) -> bytes:
+    """WAV mono lu par la voix livrée dans le bundle, sur le processeur."""
+    import glob, wave
+    from piper import PiperVoice
+    voix, b = PiperVoice.load(glob.glob("/app/hibou-voix/lecture/**/*.onnx", recursive=True)[0]), io.BytesIO()
+    with wave.open(b, "wb") as w:   # shortcut: WAV, 2,6 Mo par minute ; MP3 si les fichiers pèsent trop
+        voix.synthesize_wav(texte, w)
+    return b.getvalue()
 
 
 async def _att(x):
@@ -580,6 +602,7 @@ async def joindre(nom: str, donnees: bytes, user: dict, emetteur):
     f = await _att(Files.insert_new_file(user["id"], FileForm(id=ident, filename=nom, path=chemin, data={}, meta={"name": nom, "content_type": typ, "size": len(donnees)})))
     await emetteur({"type": "files", "data": {"files": [{"type": "file", "id": f.id, "url": f"/api/v1/files/{f.id}", "name": nom, "size": len(donnees),
                                                           "status": "uploaded", "file": f.model_dump()}]}})
+    return f.id
 
 
 class Filter:
@@ -610,7 +633,11 @@ class Filter:
         colle = colle[1].strip() if len(colle) > 1 else ""
         etat = {"action": action, "nom": "", "donnees": b"", "texte": colle}
         try:
-            if action == "remplir":
+            if action == "audio":
+                ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le texte d'un résumé qui sera lu à voix haute, deux minutes au plus (300 mots). Phrases "
+                         "courtes, ton de quelqu'un qui explique à un collègue, du plus important au détail. Écris les sigles et les nombres comme on les dit. Ni titre, ni liste, "
+                         "ni tableau, ni commande, ni renvoi de source : dis « d'après la procédure de sauvegarde ». N'invente rien. Aucun outil d'export : le son est fait tout seul.")
+            elif action == "remplir":
                 etat["nom"], etat["donnees"], _ = await self.fichier(body, user, (".docx", ".docm", ".dotx", ".xlsx", ".xlsm"))
                 if not etat["donnees"]:
                     return body
@@ -642,17 +669,17 @@ class Filter:
                 liste = candidats(poser(etat["texte"], [(a, b, "…") for a, b, _ in masque(deja)(etat["texte"])]))
                 etat["noms"] = [n for n, _ in liste]
                 extraits = dict(liste)
-                ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : ne réécris pas le document, il est anonymisé tout seul. Voici les noms qu'il contient, avec un extrait. "
-                         "Classe-les tous, une ligne par numéro, sous la forme « numéro genre ». Genres : personne, organisation, lieu, projet, ou courant pour un mot de tous les jours, un "
+                # Le document n'est pas nommé : un petit modèle le réclamait au lieu de classer.
+                ajout = ("Voici des noms numérotés, chacun suivi de l'extrait où il apparaît. Classe-les tous, une ligne par numéro, sous la forme « numéro genre ». Genres : personne, organisation, lieu, projet, ou courant pour un mot de tous les jours, un "
                          "produit du commerce ou un terme technique (Windows, Cisco, DNS). Exemple :\n1 personne\n2 courant\n\nRien d'autre, aucun outil.\n\n"
                          + "\n".join(f"{i}. {n} — « {extraits[n]} »" for i, n in enumerate(etat["noms"], 1)))
-                dernier["content"] = "Anonymise ce document."   # le texte n'est pas renvoyé en entier au modèle
+                dernier["content"] = ""   # le texte n'est pas renvoyé en entier au modèle
         except Exception as e:   # noqa: BLE001 — fichier illisible : dit à la personne
             etat, ajout = None, f"\n\n---\nConsigne de Hibou : le fichier joint n'a pas pu être lu ({type(e).__name__}). Dis-le à la personne en une phrase."
         if etat:
             __metadata__["hibou_document"] = etat
             for ou in (body, body.get("metadata") or {}):
-                if ou.get("files"):   # pas de recherche dans un document déjà lu en entier ; pour un modèle, les autres fichiers restent
+                if action != "audio" and ou.get("files"):   # pas de recherche dans un document déjà lu en entier ; pour un modèle, les autres fichiers restent
                     ou["files"] = [f for f in ou["files"] if action == "remplir" and (f.get("file") or {}).get("filename") != etat["nom"]]
         c = dernier.get("content")
         if isinstance(c, list):
@@ -661,7 +688,7 @@ class Filter:
             dernier["content"] = (c or "") + ajout
         if __event_emitter__:
             await __event_emitter__({"type": "status", "data": {"description": {"anonymiser": "Noms et adresses repérés…", "retablir": "Noms remis à leur place…",
-                                                                                "remplir": "Zones du modèle repérées…"}[action], "done": True}})
+                                                                                "audio": "Texte à lire…", "remplir": "Zones du modèle repérées…"}[action], "done": True}})
         return body
 
     async def outlet(self, body: dict, __user__: dict = None, __metadata__: dict = None, __event_emitter__=None) -> dict:
@@ -681,6 +708,15 @@ class Filter:
     async def resultat(self, etat: dict, reponse: str, user: dict, emetteur) -> str:
         nom = etat["nom"]
         racine, _, ext = nom.rpartition(".")
+        if etat["action"] == "audio":
+            texte = a_dire(reponse)
+            if len(texte) < 80:
+                return reponse   # une question en retour
+            try:
+                ident = await joindre("resume-audio.wav", await asyncio.to_thread(parler, texte[:6000]), user, emetteur)
+            except (ImportError, IndexError):
+                return reponse.rstrip() + "\n\nLa voix n’est pas installée sur ce serveur : voici seulement le texte."
+            return f'<audio src="/api/v1/files/{ident}/content"></audio>\n\n{reponse}'
         if etat["action"] == "remplir":
             valeurs = valeurs_de(reponse, etat["zones"])
             if not valeurs:

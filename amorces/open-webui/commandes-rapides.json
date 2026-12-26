@@ -185,5 +185,16 @@
   "tags": [
    "hibou"
   ]
+ },
+ {
+  "command": "resume-audio",
+  "name": "Faire un résumé audio",
+  "content": "Fais un résumé audio de {{sujet | text:placeholder=\"ex. la procédure jointe, la sauvegarde de forge\":required}}, à partir des documents joints ou de la documentation.",
+  "meta": {
+   "description": "Deux minutes à écouter, lues par le serveur."
+  },
+  "tags": [
+   "hibou"
+  ]
  }
 ]

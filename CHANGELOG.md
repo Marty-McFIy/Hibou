@@ -16,6 +16,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Dictée** : le micro du chat écrit ta question. Le modèle de voix est livré et tourne sur le processeur de forge : 480 Mo de plus dans le bundle (N775).
 - **Quiz** : tiré d’un document, avec questions à cocher et corrigé, à côté de la conversation (N776).
 - **Présentation et fiche de révision** à partir de documents : PowerPoint à ton modèle, avec ce qu’il faut dire dans les notes (N777).
+- **Résumé audio** : deux minutes à écouter, tirées de tes documents et lues par le serveur (N779).
 - **Corrigé** : avec un fichier joint, le gabarit d’une procédure et « Souviens-toi que … » n’étaient plus reconnus (N778).
 
 ## 0.28.0 — à paraître

@@ -4210,3 +4210,10 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; les filtres lisaient cette liste comme première phrase.
 - Diff : `gabarit_auto`, `souvenirs`, `calculs` et `documents` retirent cette liste avant de lire la demande.
 - Test : autotest ; vraie page avec un fichier joint. Même jour : un contrôle de l’autotest (`hibou-code`) échouait au hasard sur une machine chargée, corrigé.
+
+### N779 — Résumé audio
+
+- Diff : « fais un résumé audio », `/resume-audio` : le modèle écrit deux minutes de texte à dire, la voix SIWIS le lit sur le processeur de forge, le lecteur
+  s’ouvre dans la réponse et le fichier y est joint. Bundle : voix de 63 Mo (SIWIS, Université d’Édimbourg, CC-BY 4.0) et moteur Piper (GPL-3, module à part).
+- Test : autotest (texte nettoyé avant lecture) ; 50 s de son faites en 7 s sur quatre cœurs, moteur chargé compris.
+- Limite : WAV, 2,6 Mo par minute. Une voix de synthèse prononce mal certains sigles.

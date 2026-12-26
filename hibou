@@ -1323,7 +1323,9 @@ semgrep_trivy_bases() {  # dossier extra
 # versions.lock, dans le bundle : empreinte de chaque image, version d’OpenCode, commit de ComfyUI,
 # révision de chaque modèle. Un nouveau bundle reprend ces versions ; seul HIBOU_ACTUALISER les change.
 OPENCODE_DEFAUT=1.19.6   # version d’OpenCode essayée (image et postes)
-VOIX=Systran/faster-whisper-small   # modèle de dictée du chat (MIT, 480 Mo), essayé contre « base » (N775)
+# Voix du chat : usage|dépôt|fichiers. Dictée (MIT, 480 Mo), essayée contre « base » (N775) ; lecture des résumés audio, voix SIWIS (CC-BY 4.0, 63 Mo, N779).
+VOIX=("dictee|Systran/faster-whisper-small|config.json model.bin tokenizer.json vocabulary.txt"
+      "lecture|rhasspy/piper-voices|fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx*")
 verrou_lire()  { awk -v n="$1" '$1==n {print $2}' "$SORTIE/versions.lock" 2>/dev/null; }
 verrou_ecrire() {
   { grep -v "^$1 " "$SORTIE/versions.lock" 2>/dev/null || true; echo "$1 $2"; } | sort > "$SORTIE/versions.lock.tmp"
@@ -2300,11 +2302,11 @@ telecharger() {
   done
   # Exports et import de documents (exporter_document, creer_icone, hibou-import) : pris par le pip de l’image Open WebUI (même
   # Python). Depuis la 0.14, l’image ne contient plus python-docx, python-pptx, openpyxl ni xlsxwriter.
-  if actualiser owui-py || ! ls "$SORTIE/owui-py"/fpdf2-*.whl "$SORTIE/owui-py"/[Bb]rotli-*.whl "$SORTIE/owui-py"/python_docx-*.whl "$SORTIE/owui-py"/python_pptx-*.whl "$SORTIE/owui-py"/openpyxl-*.whl "$SORTIE/owui-py"/vtracer-*.whl >/dev/null 2>&1; then
+  if actualiser owui-py || ! ls "$SORTIE/owui-py"/fpdf2-*.whl "$SORTIE/owui-py"/[Bb]rotli-*.whl "$SORTIE/owui-py"/python_docx-*.whl "$SORTIE/owui-py"/python_pptx-*.whl "$SORTIE/owui-py"/openpyxl-*.whl "$SORTIE/owui-py"/vtracer-*.whl "$SORTIE/owui-py"/piper_tts-*.whl >/dev/null 2>&1; then
     rm -rf "$SORTIE/owui-py"; install -d "$SORTIE/owui-py"
     docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$SORTIE/owui-py:/o" --entrypoint pip "${IMAGES[open-webui]}" \
       download -q --no-cache-dir --no-deps -d /o fpdf2 fonttools defusedxml brotli 'vtracer>=1,<2' \
-      python-docx python-pptx openpyxl et_xmlfile xlsxwriter >/dev/null   # brotli : polices woff2 de la charte vers TTF ; vtracer : icônes SVG (N12)
+      python-docx python-pptx openpyxl et_xmlfile xlsxwriter 'piper-tts>=1.5,<2' pathvalidate >/dev/null   # brotli : polices woff2 de la charte vers TTF ; vtracer : icônes SVG (N12) ; piper : lecture (N779, GPL-3)
     verrou_ecrire owui-py "$(cd "$SORTIE/owui-py" && ls *.whl | sed 's/-py.*//;s/-cp.*//' | tr '\n' ',' | sed 's/,$//')"
   fi
   note "opencode (construite localement)"
@@ -2811,10 +2813,13 @@ PY
   done < <(deploie doc && modeles_images)
   # Dictée du chat (N775) : Whisper « small », le plus léger qui écrive un français juste ; tourne sur le processeur de forge.
   if composant chat; then
-    note "forge · dictée ($VOIX)"
-    actualiser "modele:$VOIX" && verrou_ecrire "modele:$VOIX" \
-      "$("$venv/bin/python" -c 'import sys; from huggingface_hub import HfApi; print(HfApi().model_info(sys.argv[1]).sha)' "$VOIX")"
-    modele_direct "$venv" "$SORTIE/voix/dictee" "$VOIX" "$(verrou_lire "modele:$VOIX")" config.json model.bin tokenizer.json vocabulary.txt
+    local v usage; for v in "${VOIX[@]}"; do
+      IFS='|' read -r usage depot motifs <<< "$v"; read -ra m <<< "$motifs"
+      note "forge · $usage ($depot)"
+      actualiser "modele:$depot" && verrou_ecrire "modele:$depot" \
+        "$("$venv/bin/python" -c 'import sys; from huggingface_hub import HfApi; print(HfApi().model_info(sys.argv[1]).sha)' "$depot")"
+      modele_direct "$venv" "$SORTIE/voix/$usage" "$depot" "$(verrou_lire "modele:$depot")" "${m[@]}"
+    done
   else
     rm -rf "${SORTIE:?}/voix"
   fi
@@ -6945,7 +6950,7 @@ $(hote_annuaire)
     volumes:
       - open-webui:/app/backend/data
       - /srv/hibou/owui-py:/app/hibou-py:ro
-      - /srv/hibou/voix:/app/hibou-voix:ro   # modèle de dictée (N775)
+      - /srv/hibou/voix:/app/hibou-voix:ro   # dictée et lecture (N775, N779)
       - /srv/hibou/parc:/app/hibou-parc:ro   # parc matériel relevé la nuit (0.34.0)
       - /srv/hibou/modeles:/app/hibou-modeles:ro   # modèles Word et PowerPoint des exports (0.11.0)
       # shortcut: site-packages de l’image Open WebUI 0.14 (Python 3.12). À revérifier à chaque version d’Open WebUI.
@@ -14890,7 +14895,8 @@ import importlib.util, io, sys, zipfile; sys.dont_write_bytecode = True
 s = importlib.util.spec_from_file_location("d", sys.argv[1]); d = importlib.util.module_from_spec(s); s.loader.exec_module(d)
 for texte, attendu in [("Anonymise ce document", "anonymiser"), ("Peux-tu anonymiser le journal joint ?", "anonymiser"), ("Remets les vrais noms : bonjour [Personne 1]", "retablir"),
                        ("Remplis le modèle joint avec ces informations :\nx", "remplir"), ("Complète ce formulaire", "remplir"), ("Remplis-le avec les infos de Lille", "remplir"),
-                       ("Comment anonymiser un document ?", None), ("Complète ma phrase", None), ("Résume le document joint.\nRemplis le formulaire", None)]:
+                       ("Comment anonymiser un document ?", None), ("Fais un résumé audio de ce document", "audio"), ("Prépare-moi une version à écouter de la procédure", "audio"), ("Résume cet audio", None),
+                       ("Complète ma phrase", None), ("Résume le document joint.\nRemplis le formulaire", None)]:
     assert d.demande(texte) == attendu, (texte, d.demande(texte))
 assert d.demande(d.contenu_de({"content": "<attached_files>\n<file type=\"file\" name=\"a.docx\"/>\n</attached_files>\n\nRemplis ce modèle : x"})) == "remplir"   # N778
 texte = ("Jean Dupont (jean.dupont@exemple.fr, 06 12 34 56 78) relance srv-1.hibou.lan en 192.0.2.7, mot de passe : Azerty-26! "
@@ -14904,6 +14910,7 @@ assert not any(x in r for x in ("Dupont", "dupont", "Leroy", "06 12", "192.0", "
 assert r.count("[Personne 1]") == 3 and "Version 10.2.1, 12345 lignes, 127.0.0.1" in r and "Azerty" not in d.table_en_markdown(t), r
 l = d.table_de([{"role": "assistant", "content": d.table_en_markdown(t)}])
 assert d.poser("[personne 1] et [Lieu 9]", d.retablir("[personne 1] et [Lieu 9]", l)) == "Jean Dupont et [Lieu 9]", l
+assert d.a_dire("## Titre\n\n- La **copie** part à [2 h](/x) [1].\n\n| a |\n|---|\n```sh\nls\n```\nFin.") == "Titre\nLa copie part à 2 h .\nFin."
 assert d.valeurs_de("1 = Lille\n2: ?\n[[3]] = 12,5\n9 = x", 3) == {1: "Lille", 3: "12,5"}
 try:
     import lxml.etree

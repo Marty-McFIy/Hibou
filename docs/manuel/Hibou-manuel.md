@@ -535,7 +535,7 @@ Tape `/` dans le champ de saisie. Chaque commande ouvre un petit formulaire.
 | --- | --- |
 | rédiger | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu` |
 | illustrer | `/schema` |
-| transmettre | `/presentation`, `/fiche-revision`, `/quiz` |
+| transmettre | `/presentation`, `/fiche-revision`, `/quiz`, `/resume-audio` |
 | traiter un fichier joint | `/remplir`, `/anonymiser` |
 | garder ce qui vient d’être réglé | `/ticket` (chapitre 6), `/en-procedure` : une procédure à relire, puis à publier |
 | reprendre un texte | `/resume`, `/corriger`, `/traduire` |
@@ -575,7 +575,7 @@ d’Excel non plus. Une information absente reste à compléter : elle n’est p
 
 > **Attention.** La table de correspondance reste dans ta conversation. Ne l’envoie pas avec le document. Les images ne sont pas traitées.
 
-## Préparer une présentation, une fiche de révision ou un quiz
+## Préparer une présentation, une fiche, un quiz ou un résumé audio
 
 Joins tes documents, ou cite une page de la documentation, puis demande :
 
@@ -584,6 +584,7 @@ Joins tes documents, ou cite une page de la documentation, puis demande :
 | « Fais une présentation » ou `/presentation` | un PowerPoint à ton modèle, joint à la réponse ; ce qu’il faut dire est dans les notes |
 | « Fais une fiche de révision » ou `/fiche-revision` | une page : l’essentiel, les valeurs, les étapes, les pièges |
 | « Fais un quiz » ou `/quiz` | des questions à cocher, à côté de la conversation ; **Corriger** donne ton score et les explications |
+| « Fais un résumé audio » ou `/resume-audio` | deux minutes à écouter dans la réponse, et le fichier à garder ; le texte lu est dessous |
 
 Le quiz est pour toi : ton score n’est gardé nulle part.
 

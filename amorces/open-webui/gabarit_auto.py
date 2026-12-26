@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.11.0
+version: 0.35.0
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche ; « fais-en un ticket dans X » donne un lien vers le ticket prérempli.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
@@ -400,11 +400,13 @@ class Filter:
         if textes:
             textes[-1]["text"] = (textes[-1].get("text") or "").rstrip() + "\n\n" + retour
 
-    async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
+    async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None, __metadata__: dict = None) -> dict:
         messages = body.get("messages") or []
         for m in messages:
             if m.get("role") == "assistant" and isinstance(m.get("content"), str):
                 m["content"] = RE_LIEN_TICKET.sub("", m["content"])
+        if (__metadata__ or {}).get("hibou_document"):      # N889 : documents.py passe avant et a déjà donné sa consigne au modèle
+            return body
         dernier = next((m for m in reversed(messages) if m.get("role") == "user"), None)
         # Documenter un dépôt : fait ici, sans attendre que le modèle pense à son outil (le 9B répondait « pas d'accès aux dépôts ») ;
         # le modèle n'a plus qu'à transmettre le résultat.

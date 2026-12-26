@@ -9,7 +9,7 @@
 import base64, math, os, re, unicodedata, urllib.parse
 
 EXT = (".md", ".txt", ".rst", ".adoc")
-EXCLUS = re.compile(r"^(templates|a-ranger|a-verifier|\.forgejo|\.github|node_modules)/|(^|/)(CHANGELOG|LICENSE)[^/]*$")
+EXCLUS = re.compile(r"^(templates|a-ranger|a-verifier|fiches-livrees|\.forgejo|\.github|node_modules)/|(^|/)(CHANGELOG|LICENSE)[^/]*$")
 TEXTE = ".hibou/texte/"      # texte des PDF et Word du dépôt materiel : <chemin du document>.txt
 TAILLE, FICHIERS, PASSAGE = 1_500_000, 5000, 1500
 VIDES = set("le la les un une des de du et ou en au aux pour par sur dans avec sans est sont ce cette ces qui que quoi se sa son ses "

@@ -4383,6 +4383,38 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Test (OpenCode 2.6.7 réel, faux modèle, sans réseau) : réglages identiques dans un dossier neuf et dans un dépôt qui apporte les siens ;
   installateur Linux lancé deux fois, puis `opencode` seul. Contrôles dans l’autotest et dans « hibou essai ». Windows : syntaxe seulement.
 
+### N790 — Fiches des grands équipementiers, livrées d’avance
+
+- Constat : sur une installation neuve, la base « Hibou · Matériel » est vide. Hibou répond sur un équipement courant de mémoire, donc parfois à côté.
+- Cause : aucune documentation n’est livrée, et les PDF ne peuvent pas l’être. Conditions relevées le 26/12/2026 : Cisco n’accorde qu’un droit de consultation, HPE et Dell interdisent
+  les robots, Palo Alto la copie par script. Leurs sites, ceux de NetApp, Supermicro et APC refusent d’ailleurs le téléchargement automatique (erreur 403 ou connexion coupée).
+- Diff : `amorces/materiel/fiches.py` tire de la bibliothèque publique de types d’équipements de NetBox (CC0) une page Markdown par marque : 4 716 modèles, 35 marques, 1,6 Mo (145 Ko
+  compressés). Référence, hauteur, poids, flux d’air, ports avec PoE, console, alimentation, emplacements. Seuls les liens vers le site du constructeur sont repris ; ses textes, non.
+  `fiches_livrees` les dépose dans `fiches-livrees/` du dépôt `materiel`, en un commit, seulement si elles ont changé, sous le verrou du rangement. Hibou · Infra ne les lit pas comme
+  des procédures.
+- Test : vraie Forgejo 17.0.5 : 35 pages en un commit et 2,3 s ; second passage sans commit ; une page changée, un seul fichier. Page de Cisco (1 146 modèles) affichée en 0,5 s.
+- Limite : ni débit, ni performances, ni fin de support ; données tenues par une communauté, une ligne peut manquer. Les liens n’ont pas été ouverts un par un.
+
+### N791 — La bonne fiche jointe à la question
+
+- Constat : « C9300-48P » et « C9300-48T » se ressemblent trop pour une recherche par le sens, et 4 716 fiches auraient noyé les documents du site dans la base du chat.
+- Diff : filtre `fiches_materiel`, sans outil ni indexation. Modèle, référence ou gamme reconnus par comparaison exacte ; trois fiches entières au plus, sinon une ligne par variante,
+  douze au plus. « Et son poids ? » reprend l’équipement de la question d’avant. Muet quand un fichier est joint. Lit seulement ce que la personne a écrit, pas les ajouts des autres filtres.
+- Test : autotest ; 7 370 lignes de la documentation du dépôt passées comme questions : 3 déclenchements, tous sur « N540 », qui est aussi un routeur Cisco. Vrai Open WebUI 0.14.3, modèle
+  simulé : fiche jointe, question sans équipement inchangée, les 1 754 liens de Cisco, HPE et Synology mènent à leur titre dans Forgejo. Temps ajouté : moins de 1 ms par question, 0,1 s à la
+  première ; 9 Mo de mémoire. Décisions de `gabarit_auto`, `souvenirs` et `calculs` identiques avec et sans la fiche.
+- Reste : la réponse d’un vrai modèle (passage 2 du banc).
+
+### N889 — Deux consignes à la fois quand un document est anonymisé ou résumé en audio
+
+- Symptôme : « Anonymise ce texte : … C9300-48P … » envoyait au modèle, après la liste des noms à classer, la fiche du commutateur et les lignes du parc matériel, avec l’ordre de
+  répondre d’après elles. Un classement manqué laisse un nom en clair. « Fais un résumé audio de la procédure de sauvegarde » joignait le gabarit de procédure, à rédiger en entier.
+- Cause : Open WebUI passe les filtres par ordre alphabétique. `documents` a déjà remplacé le message par sa consigne et retiré le fichier joint quand `fiches_materiel`,
+  `gabarit_auto` et `parc_materiel` le lisent.
+- Diff : ces trois filtres se taisent quand `documents` traite la demande (`hibou_document` dans les métadonnées du message).
+- Test : les filtres à la suite, vrai code, sans modèle : 2 954 caractères de fiche ajoutés avant, aucun après ; ni gabarit ni ligne du parc. Cas gardé dans l’autotest de
+  `fiches_materiel`. Modèle réel : passage 2 du banc.
+
 ## Idées pour Hibou · Code et ses agents (N800 à N829, après la 0.28.0)
 
 ### N800 — Relecteur : remarques fausses parce qu’il ne voit que le diff

@@ -94,7 +94,9 @@ def readmes(index):
     racine = ["# Documentation du matériel", "",
               "Dépose tes documents (PDF, Word, texte, photo de plaque signalétique) dans `a-ranger/` : toutes les 5 minutes,",
               "Hibou les lit et les range par constructeur et modèle. Doublons écartés ; en cas de doute, le document va dans",
-              "`a-verifier/` avec une question. Tout ce qui est rangé est aussi consultable dans le chat (base « Hibou · Matériel »).", "",
+              "`a-verifier/` avec une question. Tout ce qui est rangé est aussi consultable dans le chat (base « Hibou · Matériel »).",
+              "Les caractéristiques de base des grandes marques sont déjà là, dans [`fiches-livrees/`](fiches-livrees) (N790) ; le document",
+              "du constructeur, plus complet, se dépose comme les autres.", "",
               "| Constructeur | Modèles | Documents |", "| --- | --- | --- |"]
     sortie = {}
     for c in sorted(par):

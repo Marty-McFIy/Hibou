@@ -6749,8 +6749,9 @@ installer_forge() {
   # Importables partout dans le conteneur par un .pth lu après site-packages : ils ne masquent aucun module d’Open WebUI.
   local roue owui_py; owui_py=$(mktemp -d)
   for roue in "$b"/owui-py/*.whl; do [[ ! -f "$roue" ]] || python3 -m zipfile -e "$roue" "$owui_py"; done
-  install -d /srv/hibou/owui-py /srv/hibou/parc /srv/hibou/voix
+  install -d /srv/hibou/owui-py /srv/hibou/parc /srv/hibou/voix /srv/hibou/fiches
   [[ ! -d "$b/voix" ]] || rsync -a --delete "$b/voix/" /srv/hibou/voix/
+  rsync -a --delete "$ICI_HIBOU/amorces/materiel/fiches/" /srv/hibou/fiches/   # N791
   rsync -a --delete "$owui_py/" /srv/hibou/owui-py/; rm -rf "$owui_py"
   printf '/app/hibou-py\n' > /srv/hibou/hibou-py.pth; chmod 644 /srv/hibou/hibou-py.pth
   [[ -d /srv/hibou/owui-py/fpdf && -d /srv/hibou/owui-py/docx ]] || note "Modules d’export absents du bundle : les exports du chat (PDF, Word, PowerPoint, Excel) seront indisponibles."
@@ -7235,6 +7236,7 @@ $(hote_annuaire)
       - /srv/hibou/owui-py:/app/hibou-py:ro
       - /srv/hibou/voix:/app/hibou-voix:ro   # dictée et lecture (N775, N779)
       - /srv/hibou/parc:/app/hibou-parc:ro   # parc matériel relevé la nuit (0.34.0)
+      - /srv/hibou/fiches:/app/hibou-fiches:ro   # fiches des grands équipementiers (N791)
       - /srv/hibou/modeles:/app/hibou-modeles:ro   # modèles Word et PowerPoint des exports (0.11.0)
       # shortcut: site-packages de l’image Open WebUI 0.14 (Python 3.12). À revérifier à chaque version d’Open WebUI.
       - /srv/hibou/hibou-py.pth:/usr/local/lib/python3.12/site-packages/hibou-py.pth:ro
@@ -12874,6 +12876,21 @@ U
   else note "Documentation non publiée pour l’instant, nouvel essai chaque minute (journalctl -u hibou-publication)."; fi
 }
 
+fiches_livrees() {  # N790 : dossier des fiches → fiches-livrees/ du dépôt materiel, en un commit et seulement ce qui a changé
+  local deja f nom sha corps; corps=$(mktemp)
+  # Même verrou que le rangement : deux commits en même temps sur main, et l’un des deux est refusé.
+  ( flock -w 300 9 || exit 1
+    deja=$(api GET /repos/hibou/materiel/contents/fiches-livrees 2>/dev/null) || deja='[]'
+    for f in "$1"/*.md; do
+      nom=${f##*/}; sha=$(jq -r --arg n "$nom" '.[] | select(.name == $n) | .sha' <<< "$deja")
+      [[ "$sha" == "$(git hash-object --no-filters "$f")" ]] || jq -nc --rawfile c "$f" --arg p "fiches-livrees/$nom" --arg s "$sha" \
+        '{path:$p,content:($c|@base64)} + (if $s == "" then {operation:"create"} else {operation:"update",sha:$s} end)'
+    done | jq -sc '{branch:"main",message:"Fiches des grandes marques livrées avec Hibou",files:.}' > "$corps"
+    [[ "$(jq '.files | length' "$corps")" == 0 ]] || api POST /repos/hibou/materiel/contents "$(<"$corps")" >/dev/null
+  ) 9> /run/hibou-materiel.lock; local r=$?
+  rm -f "$corps"; return $r
+}
+
 materiel_installer() {  # 0.24.0 : dépôt materiel, documentation du matériel rangée par constructeur et modèle
   composant documentation || return 0
   local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
@@ -12885,6 +12902,7 @@ materiel_installer() {  # 0.24.0 : dépôt materiel, documentation du matériel 
   # Dossier de dépôt visible dès le départ (Forgejo ne montre pas de dossier vide).
   api GET /repos/hibou/materiel/contents/a-ranger/LISEZMOI.md >/dev/null 2>&1 \
     || api POST /repos/hibou/materiel/contents/a-ranger/LISEZMOI.md "$(jq -nc --arg c "$(printf '%s\n' 'Glisse ici tes documents (PDF, Word, texte, photo de plaque signalétique) : Hibou les range toutes les 5 minutes.' | base64 -w0)" '{content:$c,message:"Dossier de dépôt"}')" >/dev/null 2>&1 || true
+  fiches_livrees "$ICI_HIBOU/amorces/materiel/fiches" || note "Matériel : fiches des grandes marques non déposées dans le dépôt materiel (le chat les a quand même) ; nouvel essai à la prochaine mise à jour."
   grep -q '^DEPOT_MATERIEL=' "$env" || echo 'DEPOT_MATERIEL=hibou/materiel' >> "$env"
   install -d /usr/local/lib/hibou
   install -m 644 "$ICI_HIBOU/amorces/materiel/ranger.py" /usr/local/lib/hibou/materiel.py
@@ -14038,9 +14056,10 @@ amorcer_open_webui() {  # bundle jeton_redac
   etat_g=$(curl -fsS "${h[@]}" "$u/functions/id/gabarit_auto")
   [[ "$(jq -r .is_active <<< "$etat_g")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/gabarit_auto/toggle" >/dev/null || return 1
   # N772 : tableau joint → calculs et graphiques en Python dans le navigateur, sans rien activer.
-  # N773, N774 : « Anonymise ce document », « Remplis ce modèle ».
+  # N773, N774 : « Anonymise ce document », « Remplis ce modèle ». N791 : modèle d’équipement cité → sa fiche.
   local fn_c etat_c; for nouv in "calculs|Calculs sur un tableau|Tableau joint : calcule et trace avec du Python, dans le navigateur." \
-                               "documents|Documents joints|Anonymise un document joint, ou remplit un modèle Word ou Excel en gardant sa mise en page."; do
+                               "documents|Documents joints|Anonymise un document joint, ou remplit un modèle Word ou Excel en gardant sa mise en page." \
+                               "fiches_materiel|Fiches des équipements|Joint la fiche livrée d’un équipement quand la question cite son modèle."; do
     IFS='|' read -r fid fnom fdesc <<< "$nouv"
     fn_c=$(jq -n --rawfile c "$1/amorces/open-webui/$fid.py" --arg i "$fid" --arg n "$fnom" --arg d "$fdesc" '{id:$i,name:$n,content:$c,meta:{description:$d}}')
     curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_c" >/dev/null 2>&1 \
@@ -14090,7 +14109,7 @@ Selon la demande :
 $(hors_ligne_consigne)"
   jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
     meta:{description:"L’assistant de l’équipe : rédige et publie la documentation, répond avec ses sources, exporte des fichiers.",
-      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["lire_zip","importer_drawio","gabarit_auto","parc_materiel","calculs","documents"],capabilities:{citations:true},
+      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["lire_zip","importer_drawio","gabarit_auto","parc_materiel","calculs","documents","fiches_materiel"],capabilities:{citations:true},
       suggestion_prompts:null},
     params:{system:$s,temperature:0.3,top_p:0.8,function_calling:"native"},is_active:true}' | modele_owui || return 1
   # Modèle par défaut et premier de la liste (réglage gardé en base : la variable DEFAULT_MODELS ne vaut que pour une base neuve).
@@ -14551,6 +14570,8 @@ SH
   HIBOU_AUTOTEST=1 PYTHONPATH="$ICI_HIBOU/amorces/materiel" python3 "$ICI_HIBOU/amorces/nuit/parc.py" || erreur "Parc matériel : série, modèle ou version mal lus."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/carte.py" || erreur "Carte du réseau : voisins mal lus ou appareils mal placés."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/suivi.py" || erreur "Suivi du réseau : contrôle des configurations, switch de remplacement ou prévision faux."
+  HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/materiel/fiches.py" || erreur "Fiches des équipements : mal écrites."
+  HIBOU_AUTOTEST=1 HIBOU_FICHES="$ICI_HIBOU/amorces/materiel/fiches" python3 -I "$ICI_HIBOU/amorces/open-webui/fiches_materiel.py" || erreur "Fiches des équipements (chat) : question mal reconnue."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/parc_materiel.py" || erreur "Parc matériel (chat) : question mal reconnue."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/typees.py" || erreur "Hibou · Infra (actions typées) : autotest en échec."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/nuit/preparer.py" || erreur "Hibou · Infra (préparation) : autotest en échec."

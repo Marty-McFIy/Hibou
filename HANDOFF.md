@@ -105,6 +105,9 @@ Prévoir trois comptes d’essai : A (équipe doc), B (équipe dev), C (à retir
 - N881 : « comptes effacer » depuis un hôte sans la clé des VM : clé reposée, effacement réussi.
 - N890 : effacement d’une personne fini d’un seul passage.
 - N778 : gabarit joint avec un fichier joint (filtre installé, ancienne version en échec sur la même demande).
+- N878 : faux commutateur coupé juste après l’écriture : proposition « à vérifier », sans erreur ; passe de nuit suivante publiée, l’échec compté.
+- N882, N891 : révocation, puis réactivation complète (préparation, compte d’écriture, clés neuves, reprise) ; passe d’essai publiée.
+- Partage réseau mis en service : copie hors ligne refaite au passage suivant de la minuterie.
 
 ### Si une étape échoue : retour d’un seul point
 

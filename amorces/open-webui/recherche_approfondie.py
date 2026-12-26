@@ -1,13 +1,14 @@
 """
 title: Recherche approfondie
 author: Hibou
-version: 0.2.0
+version: 0.2.1
 description: Bouton sous la question : recherche en plusieurs étapes dans la documentation, le dépôt materiel et la forge (code et tickets), puis rapport sourcé, exportable avec les boutons d'export.
 """
 # #75. Étapes : 1) le modèle découpe la question en 2 à 4 sous-questions ; 2) chacune est cherchée dans les bases de
 # connaissances de la personne (documentation, Hibou · Matériel) et dans la forge (outil « rechercher_code », droits de la
 # personne) ; 3) le modèle rédige un rapport qui ne cite que les extraits trouvés, numérotés [n] ; 4) liste des sources.
 # Rien ne sort du site : mêmes modèles, mêmes bases, mêmes droits que le chat.
+import itertools
 import logging
 import re
 
@@ -23,8 +24,11 @@ def sous_questions(texte: str, question: str):
     """Sortie du modèle (une sous-question par ligne, numérotée ou à puces) → 1 à 4 sous-questions, sans doublon ; la question
     elle-même si rien n'est lisible. Fonction pure."""
     vus, out = set(), []
-    for l in (texte or "").splitlines():
-        l = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", l).strip()
+    lignes = [re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", l).strip().strip("*").strip()
+              for l in re.sub(r"<think>.*?</think>", "", texte or "", flags=re.S).splitlines()]
+    if any(l.endswith("?") for l in lignes):   # « Voici les sous-questions : » n'en est pas une
+        lignes = [l for l in lignes if l.endswith("?")]
+    for l in lignes:
         if len(l) < 8 or not l.endswith("?") and len(l) > 200:
             continue
         k = l.lower()
@@ -33,6 +37,12 @@ def sous_questions(texte: str, question: str):
         if len(out) == MAX_SOUS:
             break
     return out or [question[:200]]
+
+
+def alterner(par_question):
+    """[[extraits de la question 1], [de la 2]…] → un extrait de chacune à tour de rôle : le plafond de numeroter ne prive aucune
+    sous-question. Fonction pure."""
+    return [e for tour in itertools.zip_longest(*par_question) for e in tour if e]
 
 
 def numeroter(extraits):
@@ -97,15 +107,17 @@ class Action:
 
         async def demander(consigne, n=900):
             r = await generate_chat_completion(__request__, {"model": modele, "stream": False, "max_tokens": n,
+                                                             "chat_template_kwargs": {"enable_thinking": False},
                                                              "messages": [{"role": "user", "content": consigne}]}, user)
             return r["choices"][0]["message"]["content"] if isinstance(r, dict) else ""
 
         await dire("Découpage de la question…")
         sq = sous_questions(await demander("Découpe cette question en 2 à 4 sous-questions de recherche, une par ligne, sans rien "
                                            f"d'autre :\n{question}", 300), question)
-        extraits, manques = [], set()
+        par_question, manques = [], set()
         for k, q in enumerate(sq, 1):
             await dire(f"Recherche {k}/{len(sq)} : {q}")
+            docs_q, forge_q = [], []
             try:
                 from open_webui.retrieval.utils import query_collection
                 from open_webui.models.knowledge import Knowledges
@@ -115,7 +127,7 @@ class Action:
                                            embedding_function=__request__.app.state.EMBEDDING_FUNCTION, k=4, user=user) if bases else {}
                 for docs, metas in zip(r.get("documents", [[]]), r.get("metadatas", [[]])):
                     for d, m in zip(docs, metas):
-                        extraits.append((f"Documentation : {(m or {}).get('name') or (m or {}).get('source', '')}", d))
+                        docs_q.append((f"Documentation : {(m or {}).get('name') or (m or {}).get('source', '')}", d))
             except Exception:   # noqa: BLE001 : le rapport se fait avec le reste, et le dit
                 log.exception("Recherche approfondie : documentation")
                 manques.add("la documentation")
@@ -129,12 +141,13 @@ class Action:
                     res = await inst.rechercher_code_et_tickets(q)
                     if "ne répond pas (" in res:
                         manques.add("la forge")
-                    elif res and "aucun" not in res.lower()[:40]:
-                        extraits.append(("Forge : code et tickets", res))
+                    elif res and "aucun" not in res.lower()[:40] and not ("Code : rien trouvé." in res and "Tickets : rien trouvé." in res):
+                        forge_q.append(("Forge : code et tickets", res))
             except Exception:   # noqa: BLE001
                 log.exception("Recherche approfondie : forge")
                 manques.add("la forge")
-        num = numeroter(extraits)
+            par_question.append(forge_q + docs_q)
+        num = numeroter(alterner(par_question))
         await dire("Rédaction du rapport…")
         corps = await demander("Rédige un rapport clair en français qui répond à la question, en t'appuyant UNIQUEMENT sur les extraits "
                                "ci-dessous ; cite chaque affirmation avec son numéro [n] ; dis ce qui manque.\n\n"
@@ -150,6 +163,11 @@ if __name__ == "__main__":
     assert sous_questions("1. Quel VLAN pour l'impression ?\n- Quel switch porte le port Gi1/0/3 ?\n1. Quel VLAN pour l'impression ?\nok", "Q") \
         == ["Quel VLAN pour l'impression ?", "Quel switch porte le port Gi1/0/3 ?"]
     assert sous_questions("", "Ma question ?") == ["Ma question ?"]
+    assert sous_questions("Voici les sous-questions :\n1. **Quel VLAN utiliser ?**\n2. Quel switch choisir ?", "Q") == ["Quel VLAN utiliser ?", "Quel switch choisir ?"]
+    assert sous_questions("<think>Que veut-il savoir ?</think>\nLe VLAN des imprimantes", "Q") == ["Le VLAN des imprimantes"]
+    # 4 sous-questions de 5 extraits : chacune arrive au rapport malgré le plafond de 12.
+    quatre = numeroter(alterner([[(f"S{q}", f"{q}-{i}") for i in range(5)] for q in range(4)]))
+    assert len(quatre) == 12 and [t.split("-")[0] for _, _, t in quatre].count("3") == 3 and alterner([]) == []
     n = numeroter([("A", "x" * 10), ("B", "y"), ("A", "z"), ("C", "x" * 10), ("D", "")])
     assert n == [(1, "A", "x" * 10), (2, "B", "y"), (1, "A", "z")]
     r = rapport("Q ?", "Selon [1] et [7].", n)

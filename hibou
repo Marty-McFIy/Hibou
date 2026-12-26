@@ -13140,11 +13140,15 @@ amorcer_open_webui() {  # bundle jeton_redac
   jeton=$(curl -fsS "$u/auths/signup" -H 'Content-Type: application/json' -d "$ident" 2>/dev/null | jq -r .token) \
     || jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' -d "$ident" | jq -r .token) || return 1
   local h=(-H "Authorization: Bearer $jeton" -H 'Content-Type: application/json')
-  # Réglage gardé en base par Open WebUI : la variable d’environnement ne compte que pour une base neuve (N671).
+  # Réglage gardé en base par Open WebUI : la variable d’environnement ne compte que pour une base neuve (N671). Ici, avec le jeton
+  # de connexion : la 0.14 refuse cette route à la clé d’API utilisée plus bas (N864).
+  # 0.28.0 : l’aperçu d’origine ne s’ouvre plus tout seul, « Créations » prend sa place (il reste au bouton « Aperçu » d’un bloc de
+  # code, seul chemin dans une conversation temporaire) ; le choix d’une personne passe avant.
   local conf; conf=$(curl -fsS "${h[@]}" "$u/auths/admin/config" 2>/dev/null | jq -ce '.ENABLE_COMMUNITY_SHARING = false
-      | .ENABLE_MEMORIES = true | .ENABLE_MEMORY_SYSTEM_CONTEXT = false | .ENABLE_AUTOMATION_WEBHOOKS = false') \
+      | .ENABLE_MEMORIES = true | .ENABLE_MEMORY_SYSTEM_CONTEXT = false | .ENABLE_AUTOMATION_WEBHOOKS = false
+      | .DEFAULT_INTERFACE_SETTINGS = ((.DEFAULT_INTERFACE_SETTINGS // {}) + {detectArtifacts: false})') \
     && curl -fsS -o /dev/null "${h[@]}" "$u/auths/admin/config" --data-binary @<(printf '%s' "$conf") 2>/dev/null \
-    || note "Open WebUI : partage vers la communauté, souvenirs joints d’office et adresses d’appel des automatisations n’ont pas pu être coupés (Réglages d’administration, Général)."
+    || note "Open WebUI : partage vers la communauté, souvenirs joints d’office, adresses d’appel des automatisations et aperçu d’origine n’ont pas pu être coupés (Réglages d’administration, Général)."
   recherche_installer   # 0.13.0 : service de recherche (sa clé va dans l'outil ci-dessous)
   # Open WebUI 0.13 : sans autorisation, une ressource n’est visible que de l’administrateur (« Model not found » pour les autres).
   # Modèles de chat, outils et bases Hibou : lecture pour tous les comptes.
@@ -13670,11 +13674,6 @@ $(hors_ligne_consigne)"
     | jq -c --argjson p "$partage" '.sharing.folders = $p | .workspace.knowledge = true | .sharing.public_knowledge = false | .chat.call = false | .chat.stt = false' \
     | curl -fsS "${h[@]}" "$u/users/default/permissions" -d @- >/dev/null \
     || note "Espace personnel de fichiers non ouvert : réglage des permissions d’Open WebUI refusé."
-  # 0.28.0 : l’aperçu d’origine ne s’ouvre plus tout seul, « Créations » prend sa place (il reste au bouton « Aperçu » d’un bloc de
-  # code, seul chemin dans une conversation temporaire). Réglage gardé en base ; le choix d’une personne passe avant.
-  curl -fsS "${h[@]}" "$u/auths/admin/config" | jq -c '.DEFAULT_INTERFACE_SETTINGS = ((.DEFAULT_INTERFACE_SETTINGS // {}) + {detectArtifacts: false})' \
-    | curl -fsS "${h[@]}" "$u/auths/admin/config" -d @- >/dev/null \
-    || note "Aperçu d’origine encore ouvert automatiquement : réglage d’interface d’Open WebUI refusé."
 
   else
     # Serveur doc retiré au menu : ses modèles (rédaction, documentation, sécurité, import) quittent le sélecteur.

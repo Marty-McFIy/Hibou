@@ -9,6 +9,14 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   mémoire dans chaque conversation. Notes, calendrier et tâches du chat restent dans leurs pages (N770).
 - **Suite à donner** : « Fais-en un ticket dans outils », ou `/ticket` : Hibou écrit le ticket à partir de la conversation et donne un lien vers
   le formulaire de la forge déjà rempli ; tu relis et tu le crées. `/en-procedure` tire de la conversation une procédure réutilisable (N771).
+- **Calculs sur un tableau** : joins un tableur ou un CSV et pose ta question. Hibou calcule sur toutes les lignes, avec un programme, au lieu de
+  lire quelques extraits ; il trace aussi les graphiques, aux couleurs de la charte (N772).
+- **Anonymiser** un Word, un Excel, un PowerPoint ou un texte avant de l’envoyer dehors, mise en page gardée ; « Remets les vrais noms » au retour (N773).
+- **Remplir un modèle** Word ou Excel joint, sans toucher à sa mise en page ni à ses formules ; ce qui manque est listé (N774).
+- **Dictée** : le micro du chat écrit ta question. Le modèle de voix est livré et tourne sur le processeur de forge : 480 Mo de plus dans le bundle (N775).
+- **Quiz** : tiré d’un document, avec questions à cocher et corrigé, à côté de la conversation (N776).
+- **Présentation et fiche de révision** à partir de documents : PowerPoint à ton modèle, avec ce qu’il faut dire dans les notes (N777).
+- **Corrigé** : avec un fichier joint, le gabarit d’une procédure et « Souviens-toi que … » n’étaient plus reconnus (N778).
 
 ## 0.28.0 — à paraître
 

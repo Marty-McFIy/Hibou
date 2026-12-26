@@ -1323,6 +1323,7 @@ semgrep_trivy_bases() {  # dossier extra
 # versions.lock, dans le bundle : empreinte de chaque image, version d’OpenCode, commit de ComfyUI,
 # révision de chaque modèle. Un nouveau bundle reprend ces versions ; seul HIBOU_ACTUALISER les change.
 OPENCODE_DEFAUT=1.19.6   # version d’OpenCode essayée (image et postes)
+VOIX=Systran/faster-whisper-small   # modèle de dictée du chat (MIT, 480 Mo), essayé contre « base » (N775)
 verrou_lire()  { awk -v n="$1" '$1==n {print $2}' "$SORTIE/versions.lock" 2>/dev/null; }
 verrou_ecrire() {
   { grep -v "^$1 " "$SORTIE/versions.lock" 2>/dev/null || true; echo "$1 $2"; } | sort > "$SORTIE/versions.lock.tmp"
@@ -2808,6 +2809,15 @@ PY
     modele_direct "$venv" "$SORTIE/models/doc/$alias" "$depot" "$(verrou_lire "modele:$depot")" "${m[@]}" < /dev/null
     rm -rf "$SORTIE/models/doc/$alias/.cache"
   done < <(deploie doc && modeles_images)
+  # Dictée du chat (N775) : Whisper « small », le plus léger qui écrive un français juste ; tourne sur le processeur de forge.
+  if composant chat; then
+    note "forge · dictée ($VOIX)"
+    actualiser "modele:$VOIX" && verrou_ecrire "modele:$VOIX" \
+      "$("$venv/bin/python" -c 'import sys; from huggingface_hub import HfApi; print(HfApi().model_info(sys.argv[1]).sha)' "$VOIX")"
+    modele_direct "$venv" "$SORTIE/voix/dictee" "$VOIX" "$(verrou_lire "modele:$VOIX")" config.json model.bin tokenizer.json vocabulary.txt
+  else
+    rm -rf "${SORTIE:?}/voix"
+  fi
   rm -rf "$venv"
   # Modèles qui ne sont plus dans les profils : retirés, le bundle ne grossit pas à chaque changement.
   local d garder
@@ -4147,6 +4157,7 @@ copier_vers_vm() {  # rôle bundle adresse ; rsync ne transfère que ce qui a ch
     # Dossiers vides compris : un dépôt git nu sans refs/ (références dans packed-refs) n’est plus reconnu par git.
     [[ "$role" == forge && -d "$b/mirror" ]] && (cd "$b" && find mirror -type f -o -type d -empty)
     [[ "$role" == forge && -d "$b/owui-py" ]] && (cd "$b" && find owui-py -type f)
+    [[ "$role" == forge && -d "$b/voix" ]] && (cd "$b" && find voix -type f)
     [[ "$role" == forge && -d "$b/modeles" ]] && (cd "$b" && find modeles -type f)
     [[ "$role" == forge && -f "$b/securite/INDEX.tsv" ]] && (cd "$b" && find securite -type f)
     [[ "$role" == forge && -d "$b/extra/osv" ]] && (cd "$b" && find extra/osv -type f)   # 0.13.0 : CI de sécurité hors ligne
@@ -6402,7 +6413,8 @@ installer_forge() {
   # Importables partout dans le conteneur par un .pth lu après site-packages : ils ne masquent aucun module d’Open WebUI.
   local roue owui_py; owui_py=$(mktemp -d)
   for roue in "$b"/owui-py/*.whl; do [[ ! -f "$roue" ]] || python3 -m zipfile -e "$roue" "$owui_py"; done
-  install -d /srv/hibou/owui-py /srv/hibou/parc
+  install -d /srv/hibou/owui-py /srv/hibou/parc /srv/hibou/voix
+  [[ ! -d "$b/voix" ]] || rsync -a --delete "$b/voix/" /srv/hibou/voix/
   rsync -a --delete "$owui_py/" /srv/hibou/owui-py/; rm -rf "$owui_py"
   printf '/app/hibou-py\n' > /srv/hibou/hibou-py.pth; chmod 644 /srv/hibou/hibou-py.pth
   [[ -d /srv/hibou/owui-py/fpdf && -d /srv/hibou/owui-py/docx ]] || note "Modules d’export absents du bundle : les exports du chat (PDF, Word, PowerPoint, Excel) seront indisponibles."
@@ -6859,6 +6871,7 @@ $(hote_annuaire)
     volumes:
       - open-webui:/app/backend/data
       - /srv/hibou/owui-py:/app/hibou-py:ro
+      - /srv/hibou/voix:/app/hibou-voix:ro   # modèle de dictée (N775)
       - /srv/hibou/parc:/app/hibou-parc:ro   # parc matériel relevé la nuit (0.34.0)
       - /srv/hibou/modeles:/app/hibou-modeles:ro   # modèles Word et PowerPoint des exports (0.11.0)
       # shortcut: site-packages de l’image Open WebUI 0.14 (Python 3.12). À revérifier à chaque version d’Open WebUI.
@@ -9253,6 +9266,11 @@ ENABLE_MEMORIES=true
 ENABLE_MEMORY_SYSTEM_CONTEXT=false
 ENABLE_MEMORY_BACKGROUND_REVIEW=false
 ENABLE_AUTOMATION_WEBHOOKS=false
+# Dictée (N775) : modèle livré par le bundle ; sans « fr », une phrase courte pouvait être prise pour une autre langue. Le silence est ôté avant
+# transcription, sinon Whisper y invente des mots.
+WHISPER_MODEL=/app/hibou-voix/dictee
+WHISPER_LANGUAGE=fr
+WHISPER_VAD_FILTER=true
 DEFAULT_MODELS=hibou
 DEFAULT_PROMPT_SUGGESTIONS=$(jq -c . <<'JSON'
 [{"title":["Résumer","un texte"],"content":"Résume le texte suivant en cinq phrases courtes :\n\n"},
@@ -13610,6 +13628,17 @@ amorcer_open_webui() {  # bundle jeton_redac
     || curl -fsS "${h[@]}" "$u/functions/id/gabarit_auto/update" -d "$fn_g" >/dev/null || return 1
   etat_g=$(curl -fsS "${h[@]}" "$u/functions/id/gabarit_auto")
   [[ "$(jq -r .is_active <<< "$etat_g")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/gabarit_auto/toggle" >/dev/null || return 1
+  # N772 : tableau joint → calculs et graphiques en Python dans le navigateur, sans rien activer.
+  # N773, N774 : « Anonymise ce document », « Remplis ce modèle ».
+  local fn_c etat_c; for nouv in "calculs|Calculs sur un tableau|Tableau joint : calcule et trace avec du Python, dans le navigateur." \
+                               "documents|Documents joints|Anonymise un document joint, ou remplit un modèle Word ou Excel en gardant sa mise en page."; do
+    IFS='|' read -r fid fnom fdesc <<< "$nouv"
+    fn_c=$(jq -n --rawfile c "$1/amorces/open-webui/$fid.py" --arg i "$fid" --arg n "$fnom" --arg d "$fdesc" '{id:$i,name:$n,content:$c,meta:{description:$d}}')
+    curl -fsS "${h[@]}" "$u/functions/create" -d "$fn_c" >/dev/null 2>&1 \
+      || curl -fsS "${h[@]}" "$u/functions/id/$fid/update" -d "$fn_c" >/dev/null || return 1
+    etat_c=$(curl -fsS "${h[@]}" "$u/functions/id/$fid")
+    [[ "$(jq -r .is_active <<< "$etat_c")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/$fid/toggle" >/dev/null || return 1
+  done
   local bases outils_hibou consigne kbmat=""
   # 0.24.0 : base « Hibou · Matériel », remplie par le rangement du dépôt materiel.
   if composant documentation; then
@@ -13652,7 +13681,7 @@ Selon la demande :
 $(hors_ligne_consigne)"
   jq -nc --arg b "$base" --argjson k "$bases" --argjson o "$outils_hibou" --arg s "$consigne" '{id:"hibou",name:"Hibou",base_model_id:$b,
     meta:{description:"L’assistant de l’équipe : rédige et publie la documentation, répond avec ses sources, exporte des fichiers.",
-      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["lire_zip","importer_drawio","gabarit_auto","parc_materiel"],capabilities:{citations:true},
+      profile_image_url:"/static/hibou/symbole-sur-nuit.svg",knowledge:$k,toolIds:$o,filterIds:["lire_zip","importer_drawio","gabarit_auto","parc_materiel","calculs","documents"],capabilities:{citations:true},
       suggestion_prompts:null},
     params:{system:$s,temperature:0.3,top_p:0.8,function_calling:"native"},is_active:true}' | modele_owui || return 1
   # Modèle par défaut et premier de la liste (réglage gardé en base : la variable DEFAULT_MODELS ne vaut que pour une base neuve).
@@ -13662,12 +13691,18 @@ $(hors_ligne_consigne)"
     | curl -fsS "${h[@]}" "$u/configs/models" -d @- >/dev/null || return 1
   # 0.19.0 (#57) : espace personnel de fichiers = connaissances Open WebUI privées. Chacun peut en créer, jamais les partager
   # publiquement ; le chat les interroge avec « # ». Réglage gardé en base : relu et complété à chaque passage.
-  # Dictée et mode vocal retirés : aucun moteur de voix n’est installé (les administrateurs voient encore les boutons).
+  # Dictée ouverte si le modèle de voix est livré (N775). Mode vocal retiré : il parle avec une voix du navigateur, souvent en ligne.
+  local dictee=false
+  if [[ -s /srv/hibou/voix/dictee/model.bin ]]; then
+    # Réglage gardé en base : celui d’une base existante (« base », jamais livré) est remplacé.
+    curl -fsS "${h[@]}" "$u/audio/config" | jq -c '.stt.ENGINE = "" | .stt.WHISPER_MODEL = "/app/hibou-voix/dictee"' \
+      | curl -fsS "${h[@]}" "$u/audio/config/update" -d @- >/dev/null && dictee=true || note "Dictée non réglée : configuration audio d’Open WebUI refusée."
+  fi
   # 0.34.0 (N536) : partage d’un dossier avec une équipe, seulement si le chat qui tourne porte la limite aux équipes.
   local partage=false
   docker exec hibou-forge-open-webui-1 grep -q 'Hibou : équipes de la personne' /app/backend/open_webui/utils/access_control/__init__.py 2>/dev/null && partage=true
   curl -fsS "${h[@]}" "$u/users/default/permissions" \
-    | jq -c --argjson p "$partage" '.sharing.folders = $p | .workspace.knowledge = true | .sharing.public_knowledge = false | .chat.call = false | .chat.stt = false' \
+    | jq -c --argjson p "$partage" --argjson d "$dictee" '.sharing.folders = $p | .workspace.knowledge = true | .sharing.public_knowledge = false | .chat.call = false | .chat.stt = $d' \
     | curl -fsS "${h[@]}" "$u/users/default/permissions" -d @- >/dev/null \
     || note "Espace personnel de fichiers non ouvert : réglage des permissions d’Open WebUI refusé."
   # 0.28.0 : l’aperçu d’origine ne s’ouvre plus tout seul, « Créations » prend sa place (il reste au bouton « Aperçu » d’un bloc de
@@ -14633,13 +14668,27 @@ for texte, attendu in [("Dans quel dépôt et quel fichier se trouve le test de 
 for texte, attendu in [("Fais-en un ticket dans outils", "hibou/outils"), ("Peux-tu créer un ticket dans le dépôt Infra-Web ?", "hibou/infra-web"),
                       ("Transforme cette conversation en ticket sur reseau/pare-feu.", "reseau/pare-feu"), ("Mets ça dans un ticket du projet outils", "hibou/outils"),
                       ("Ouvre un ticket", ""), ("Crée un ticket dans Forgejo", ""), ("Fais un ticket dans outils à partir de cette conversation.\n\n", "hibou/outils"),
-                      ("Comment créer un ticket dans Forgejo ?", None), ("Est-ce qu’il existe déjà un ticket sur slug ?", None),
+                      ("Comment créer un ticket dans Forgejo ?", None), ("Merci, ça marche ! Crée un ticket pour le dépôt « outils »", "hibou/outils"),
+                      ("Écris un script qui crée un ticket dans Jira", None), ("Prépare un ticket sur la sauvegarde qui échoue", ""), ("Est-ce qu’il existe déjà un ticket sur slug ?", None),
                       ("Rédige une procédure pour traiter un ticket dans outils", None), ("Écris un courriel au sujet du ticket 12", None)]:
     assert g.demande_ticket(texte) == attendu, (texte, g.demande_ticket(texte))
-l = g.ajouter_lien_ticket("Fais-en un ticket dans outils", "# Slug (accents) perdus\n\n## Constat\n\né & è", "https://f")
-assert l.endswith("(https://f/hibou/outils/issues/new?title=Slug%20%28accents%29%20perdus&body=%23%23%20Constat%0A%0A%C3%A9%20%26%20%C3%A8) : relis-le sur la forge, puis crée-le."), l
+assert g.type_demande(g.texte_de({"content": "<attached_files>\n<file type=\"file\" name=\"a.docx\"/>\n</attached_files>\n\nRédige une procédure de sauvegarde"})) == "procedure"   # N778 : fichier joint
+for texte, attendu in [("Fais un quiz de dix questions sur cette procédure", True), ("Transforme ce document en QCM", True), ("Je voudrais un quiz", True), ("Merci, c’est clair. Fais-en un quiz.", True),
+                      ("Écris une page web avec un quiz", False),
+                      ("Qu’est-ce qu’un QCM ?", False), ("Résume ce quiz", False), ("Rédige une procédure de sauvegarde", False)]:
+    assert g.demande_quiz(texte) == attendu, texte
+for texte, attendu in [("Fais une présentation à partir de ces documents", "presentation"), ("Prépare-moi un diaporama sur la sauvegarde", "presentation"),
+                      ("Transforme ce dossier sur la paie en fiche de révision", "fiche"), ("Que dit la présentation jointe ?", ""), ("Résume la présentation", ""), ("Écris un texte sur la présentation de mars", ""),
+                      ("Rédige une fiche technique", "")]:
+    assert g.demande_support(texte) == attendu, texte
+l = g.ajouter_lien_ticket("hibou/outils", "# Slug (accents) perdus\n\n## Constat\n\né & è", "https://f")
+assert l.endswith("(https://f/hibou/outils/issues/new?title=Slug%20%28accents%29%20perdus&body=%23%23%20Constat%0A%0A%C3%A9%20%26%20%C3%A8) : connecte-toi d’abord à la forge, relis-le, puis crée-le."), l
+assert g.ajouter_lien_ticket("hibou/outils", l + "\n\n[Créer](https://f/issues/new)", "https://f") == l   # lien inventé retiré, pas de doublon
 assert len(g.lien_ticket("# T\n" + "é" * 9000, "a/b", "https://f")) < 6200 and g.lien_ticket("Dans quel dépôt ?", "a/b", "https://f") == ""
-assert g.ajouter_lien_ticket("Bonjour", "# T\nx", "https://f") == "# T\nx"
+assert g.ajouter_lien_ticket("", "# T\nx", "https://f") == "# T\nx"
+q = lambda *x: [{"role": "assistant" if i % 2 else "user", "content": c} for i, c in enumerate(x)]
+assert g.depot_ticket(q("Fais-en un ticket dans outils", l, "Raccourcis le titre", "# Slug\n\nx")) == "hibou/outils"   # correction : lien refait
+assert g.depot_ticket(q("Fais-en un ticket dans outils", l, "Merci", "De rien.")) == "" == g.depot_ticket(q("Bonjour", "# T\nx")) and "issues/new" not in g.RE_LIEN_TICKET.sub("", l)
 assert "reutilisable: oui\n---\n# X" in g.ajouter_reutilisable("ajoute « reutilisable: oui »", "---\nmodele: procedure\n---\n# X")
 r = "Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n\n## Objet\n"
 assert "alertes: [Disque]\n---" in g.ajouter_alertes("Mets « alertes: [Disque] » dans l’en-tête.", r) and g.ajouter_alertes("rien", r) == r
@@ -14647,6 +14696,70 @@ g2 = g.ajouter_alertes("alertes: [Disque]", "---\nmodele: procedure\ntitre: Proc
 assert "titre: Réagir à l'alerte Disque" in g2 and "# Réagir à l'alerte Disque" in g2, g2
 assert "titre: X" in g.ajouter_alertes("alertes: [Disque]", r)
 assert "titre: Réagir à l'alerte Disque" in g.ajouter_alertes("alertes: [Disque]", "---\nmodele: procedure\ntitre: Disque\n---\n\n# Gestion\n")
+PY
+  python3 - "$ICI_HIBOU/amorces/open-webui/calculs.py" <<'PY' || erreur "Calculs sur un tableau : fichier mal lu."
+import importlib.util, sys; sys.dont_write_bytecode = True
+s = importlib.util.spec_from_file_location("c", sys.argv[1]); c = importlib.util.module_from_spec(s); s.loader.exec_module(c)
+charte = open(sys.argv[1].replace("amorces/open-webui/calculs.py", "charte/tokens.json")).read()
+import re; assert all(x in charte for x in re.findall(r"#[0-9A-F]{6}", c.STYLE)), "couleur hors charte"
+a = c.apercu("ventes d'été.csv", "Export du 3 mars;;\nVille;CA;Date\nÉvry;1 234,50;01/02/2026\nPau;8,25;02/02/2026\n".encode("cp1252"))
+assert a.startswith("df = pd.read_csv(\"/mnt/uploads/ventes d'été.csv\", sep=';', encoding='cp1252', skiprows=1, decimal=\",\", thousands=\" \")\ndf['Date'] = pd.to_datetime(df['Date'], dayfirst=True)\n2 lignes."), a
+assert a.endswith("Ville | CA | Date\nÉvry | 1 234,50 | 01/02/2026\nPau | 8,25 | 02/02/2026"), a
+a = c.apercu("x.csv", b"a,b\n1.5,2\n3,4\n")
+assert "sep=','" in a and "decimal" not in a and "skiprows" not in a, a
+assert c.images_oubliees(['{"stdout": "![Output Image](/api/v1/files/1/content)"}'] * 2, "Voici") == "\n\n![Graphique](/api/v1/files/1/content)"
+assert c.images_oubliees(["![Output Image](/a)"], "voir ![x](/a)") == ""
+try:
+    import io, openpyxl, python_calamine
+except ImportError:
+    pass
+else:
+    w = openpyxl.Workbook(); f = w.active; f.title = "Parc 2026"; [f.append(l) for l in (["Parc"], [], ["Nom", "Prix"], ["srv", 12.5])]; b = io.BytesIO(); w.save(b)
+    a = c.apercu("p.xlsx", b.getvalue())
+    assert a.startswith("df = pd.read_excel('/mnt/uploads/p.xlsx', sheet_name='Parc 2026', header=2)\n1 lignes. Début :\nNom | Prix\nsrv | 12.5"), a
+PY
+  python3 - "$ICI_HIBOU/amorces/open-webui/documents.py" <<'PY' || erreur "Documents joints : anonymisation ou modèle mal rempli."
+import importlib.util, io, sys, zipfile; sys.dont_write_bytecode = True
+s = importlib.util.spec_from_file_location("d", sys.argv[1]); d = importlib.util.module_from_spec(s); s.loader.exec_module(d)
+for texte, attendu in [("Anonymise ce document", "anonymiser"), ("Peux-tu anonymiser le journal joint ?", "anonymiser"), ("Remets les vrais noms : bonjour [Personne 1]", "retablir"),
+                       ("Remplis le modèle joint avec ces informations :\nx", "remplir"), ("Complète ce formulaire", "remplir"), ("Remplis-le avec les infos de Lille", "remplir"),
+                       ("Comment anonymiser un document ?", None), ("Complète ma phrase", None), ("Résume le document joint.\nRemplis le formulaire", None)]:
+    assert d.demande(texte) == attendu, (texte, d.demande(texte))
+assert d.demande(d.contenu_de({"content": "<attached_files>\n<file type=\"file\" name=\"a.docx\"/>\n</attached_files>\n\nRemplis ce modèle : x"})) == "remplir"   # N778
+texte = ("Jean Dupont (jean.dupont@exemple.fr, 06 12 34 56 78) relance srv-1.hibou.lan en 192.0.2.7, mot de passe : Azerty-26! "
+         "Le compte jdupont de M. Leroy, n° 1 85 05 78 006 084 36, FR76 3000 6000 0112 3456 7890 189. Version 10.2.1, 12345 lignes, 127.0.0.1. Dupont valide.")
+t = d.Table(); d.reperer(texte, t); noms = [n for n, _ in d.candidats(texte)]
+assert "Jean Dupont" in noms and "Leroy" in noms, noms
+for g, n in d.classement(f"{noms.index('Jean Dupont') + 1} personne\n{noms.index('Leroy') + 1}. Personne\n99 lieu", noms): t.ajouter(g, n)
+r = d.poser(texte, d.masque(t)(texte))
+assert not any(x in r for x in ("Dupont", "dupont", "Leroy", "06 12", "192.0", "srv-1", "Azerty", "006 084", "3000 6000")), r
+assert r.count("[Personne 1]") == 3 and "Version 10.2.1, 12345 lignes, 127.0.0.1" in r and "Azerty" not in d.table_en_markdown(t), r
+l = d.table_de([{"role": "assistant", "content": d.table_en_markdown(t)}])
+assert d.poser("[personne 1] et [Lieu 9]", d.retablir("[personne 1] et [Lieu 9]", l)) == "Jean Dupont et [Lieu 9]", l
+assert d.valeurs_de("1 = Lille\n2: ?\n[[3]] = 12,5\n9 = x", 3) == {1: "Lille", 3: "12,5"}
+try:
+    import lxml.etree
+except ImportError:
+    sys.exit()   # présent dans Open WebUI ; ici, le reste a été contrôlé
+def zippe(**f):
+    b = io.BytesIO(); z = zipfile.ZipFile(b, "w"); [z.writestr(n, c) for n, c in f["f"].items()]; z.close(); return b.getvalue()
+def lu(b, n): return zipfile.ZipFile(io.BytesIO(b)).read(n).decode()
+w = lambda c: zippe(f={"word/document.xml": f'<w:document xmlns:w="{d.W[1:-1]}"><w:body>{c}</w:body></w:document>', "docProps/core.xml": '<a xmlns:dc="x"><dc:creator>Paul</dc:creator></a>'})
+p = lambda *t: "<w:p>" + "".join(f"<w:r><w:rPr><w:b/></w:rPr><w:t>{x}</w:t></w:r>" for x in t) + "</w:p>"
+n, _ = d.changer_fichier("a.docx", w(p("Vu par Jean Du", "pont hier") + "<w:p/>"), d.masque(t))
+assert "Vu par [Personne 1]</w:t>" in lu(n, "word/document.xml") and "> hier</w:t>" in lu(n, "word/document.xml") and "Paul" not in lu(n, "docProps/core.xml"), lu(n, "word/document.xml")
+m = w(p("Nom : ", "______") + p("Site :") + "<w:tbl><w:tr><w:tc>" + p("Durée") + "</w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>" + p("☐ Garantie"))
+_, _, vu, z = d.zones_de("m.docx", m)
+assert vu == "Nom : [[1]]\nSite :[[2]]\n| Durée | [[3]] |\n☐[[4]] Garantie" and [x[3] for x in z] == ["Nom", "Site", "Durée", "Garantie"], (vu, z)
+x = lu(d.remplir("m.docx", m, {1: "Ana", 2: "Pau", 3: "5 min", 4: "oui"}), "word/document.xml")
+assert all(y in x for y in (">Ana<", "Site : Pau", ">5 min<", "☒ Garantie")) and x.count("<w:b/>") == 5, x
+f = {"xl/workbook.xml": f'<workbook xmlns="{d.S[1:-1]}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="A" sheetId="1" r:id="r1"/></sheets><calcPr/></workbook>',
+     "xl/_rels/workbook.xml.rels": '<R><r Id="r1" Target="worksheets/s.xml"/></R>', "xl/sharedStrings.xml": f'<sst xmlns="{d.S[1:-1]}"><si><t>Nom :</t></si><si><t>Prix</t></si></sst>',
+     "xl/worksheets/s.xml": f'<worksheet xmlns="{d.S[1:-1]}"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row><row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2"><f>A3</f></c></row><row r="3"><c r="A3" s="4"/></row></sheetData></worksheet>'}
+_, _, vu, z = d.zones_de("m.xlsx", zippe(f=f))
+assert vu == "Feuille « A »\nNom : | [[1]]\nPrix\n[[2]]", vu
+x = lu(d.remplir("m.xlsx", zippe(f=f), {1: "Ana", 2: "12,5"}), "xl/worksheets/s.xml")
+assert '<c r="B1" t="inlineStr"><is><t xml:space="preserve">Ana</t></is></c>' in x and '<c r="A3" s="4"><v>12.5</v></c>' in x and "<f>A3</f>" in x, x
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_exporter.py" <<'PY' || erreur "Bouton d’export : titre ou nettoyage de la réponse incorrects."
 import importlib.util, sys
@@ -14961,7 +15074,7 @@ PY
   DOMAINE=exemple.lan poste_fichiers "$oc" 1.0 >/dev/null
   printf '#!/bin/sh\nenv\n' > "$oc/opencode"; chmod 755 "$oc/opencode"
   for v in OPENCODE_DISABLE_PROJECT_CONFIG OPENCODE_DISABLE_EXTERNAL_SKILLS; do
-    PATH="$oc:$PATH" sh "$oc/hibou-code.sh" --version | grep -qx "$v=1" || erreur "hibou-code (Linux) ne pose pas $v."
+    PATH="$oc:$PATH" sh "$oc/hibou-code.sh" --version | grep -x "$v=1" >/dev/null || erreur "hibou-code (Linux) ne pose pas $v."
     grep -q "^\$env:.*$v = '1'" "$oc/hibou-code.ps1" || erreur "hibou-code (Windows) ne pose pas $v."
     grep -q "^foreach .*'$v'.*SetEnvironmentVariable(\$v, '1', 'User')" "$oc/installer-opencode.ps1" || erreur "L’installateur Windows ne pose pas $v."
     grep -q "echo \"export .*$v=1.*\.profile" "$oc/INSTALLER-OPENCODE.sh" || erreur "L’installateur Linux ne pose pas $v."

@@ -79,7 +79,7 @@
  {
   "command": "en-procedure",
   "name": "Garder la conversation en procédure",
-  "content": "Rédige une procédure à partir de cette conversation : {{sujet | text:placeholder=\"ex. Redémarrer le service d'impression\":required}}.\n\nGarde seulement les étapes qui ont marché, dans l'ordre, avec les commandes exactes. Ce qui change d'une fois à l'autre (machine, adresse, date) devient un nom en majuscules, par exemple NOM_DU_SERVEUR, expliqué dans les prérequis. Aucun mot de passe. Dans l'en-tête, ajoute la ligne « reutilisable: oui » et une ligne « description: » suivie d'une phrase qui dit quand s'en servir. Ce que la conversation ne dit pas reste « À compléter ».",
+  "content": "Rédige une procédure à partir de cette conversation : {{sujet | text:placeholder=\"ex. Redémarrer le service d'impression\":required}}.\n\nGarde seulement les étapes qui ont marché, dans l'ordre, avec les commandes exactes. Ce qui change d'une fois à l'autre (machine, adresse, date) devient un nom en majuscules, par exemple NOM_DU_SERVEUR, expliqué dans les prérequis. Aucun mot de passe. Ne me pose pas de question. Dans l'en-tête, ajoute la ligne « reutilisable: oui » et une ligne « description: » suivie d'une phrase qui dit quand s'en servir. Ce que la conversation ne dit pas reste « À compléter ».",
   "meta": {
    "description": "Procédure réutilisable tirée de la conversation, à relire puis à publier."
   },
@@ -126,6 +126,61 @@
   "content": "Traduis en {{langue | select:options=[\"anglais\",\"allemand\",\"espagnol\",\"italien\",\"français\"]:required}} le texte ci-dessous. Garde la mise en forme Markdown, les commandes et les noms propres tels quels.\n\n{{texte | textarea:placeholder=\"Colle ici le texte à traduire\":required}}",
   "meta": {
    "description": "Traduction fidèle, mise en forme et commandes conservées."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "anonymiser",
+  "name": "Anonymiser avant un envoi à l'extérieur",
+  "content": "Anonymise le document joint, ou le texte ci-dessous :\n\n{{texte | textarea:placeholder=\"Colle ici le texte, ou joins le document et laisse vide\"}}",
+  "meta": {
+   "description": "Noms, adresses, numéros et mots de passe remplacés par des repères, avec la table pour revenir en arrière."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "remplir",
+  "name": "Remplir un modèle Word ou Excel",
+  "content": "Remplis le modèle joint avec ces informations :\n\n{{informations | textarea:placeholder=\"Colle ici les informations, ou joins aussi le document qui les contient\"}}",
+  "meta": {
+   "description": "Formulaire ou modèle Word ou Excel rempli, mise en page gardée."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "presentation",
+  "name": "Faire une présentation",
+  "content": "Fais une présentation sur {{sujet | text:placeholder=\"ex. la procédure jointe, la sauvegarde de forge\":required}}, à partir des documents joints ou de la documentation.\n\nPublic : {{public | text:placeholder=\"ex. direction, nouveaux arrivants\"}}.",
+  "meta": {
+   "description": "PowerPoint à ton modèle, avec ce qu'il faut dire dans les notes."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "fiche-revision",
+  "name": "Faire une fiche de révision",
+  "content": "Fais une fiche de révision sur {{sujet | text:placeholder=\"ex. la procédure jointe, la sauvegarde de forge\":required}}, à partir des documents joints ou de la documentation.",
+  "meta": {
+   "description": "Une page : l'essentiel, les valeurs exactes, les étapes, les pièges."
+  },
+  "tags": [
+   "hibou"
+  ]
+ },
+ {
+  "command": "quiz",
+  "name": "Faire un quiz",
+  "content": "Fais un quiz de {{nombre | number:default=8:min=3:max=20}} questions sur {{sujet | text:placeholder=\"ex. la procédure jointe, la sauvegarde de forge\":required}}, à partir du document joint ou de la documentation.",
+  "meta": {
+   "description": "Questions à cocher à côté de la conversation, corrigées et expliquées."
   },
   "tags": [
    "hibou"

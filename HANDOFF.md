@@ -8,11 +8,19 @@ Une idée à la fois, chacune dans son commit. Journal : N770 à N799. À refusi
 **Rien n’est essayé sur un serveur Hibou ni sur une carte** : vrai Open WebUI 0.14.3 (pip) réglé par la vraie `amorcer_open_webui`, vrai Qwen3.5 4B sur processeur.
 
 - N770 : outils du modèle ramenés de 17 à 10. N771 : ticket prérempli et `/en-procedure`, dans `gabarit_auto`.
+- N772 : `calculs.py` (tableau joint, Python du navigateur). N773, N774 : `documents.py` (anonymiser, remplir). N775 : dictée, dossier `voix/` du bundle.
+  N776 : quiz, dans `gabarit_auto` et `creations.js`. N777 : présentation et fiche de révision. N778 : demande lue après la liste des fichiers joints ;
+  **ce correctif concerne aussi la 0.28.0** (`gabarit_auto`, `souvenirs`).
 
 **À essayer au banc**
 
 1. Temps du premier mot, compte ordinaire, premier message d’une conversation : avant et après N770. Une question de documentation cite toujours ses sources.
 2. « Fais-en un ticket dans <dépôt> », puis le lien : formulaire rempli, y compris quand la personne n’est pas encore connectée à la forge. `/en-procedure`, puis « Publier ».
+3. `telecharger` : `voix/dictee/` présent (4 fichiers), taille du bundle ; mise à jour de forge depuis un bundle sans `voix/`, puis avec : micro absent, puis présent.
+   Dicter depuis le portail et depuis `chat.<domaine>`, sous Chrome, Edge et Firefox ; mémoire de forge pendant une dictée.
+4. Tableur de plusieurs milliers de lignes, puis CSV au format français : total comparé à celui d’Excel, graphique affiché. Premier calcul derrière le portail (CSP).
+5. Anonymiser un vrai Word avec en-tête, tableau et commentaires ; ouvrir le résultat dans Word ; « Remets les vrais noms : ». Remplir un vrai formulaire Word et un Excel.
+6. « Fais un quiz » et « Fais une présentation » à partir d’une procédure de `hibou-docs`, avec chaque palier de modèle ; PowerPoint au modèle de l’entreprise.
 
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : la PR 117)
 

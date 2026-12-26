@@ -3968,4 +3968,66 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
   `…/issues/new?title=…&body=…` de la forge. La personne relit et crée le ticket avec son compte : le chat n’écrit rien sur la forge. Sans dépôt indiqué,
   Hibou le demande. `/en-procedure` passe par le gabarit « procédure » ; si le modèle oublie `reutilisable: oui`, la ligne est ajoutée.
 - Limite : le nom du dépôt n’est pas vérifié, une faute mène à une page introuvable. Texte du lien borné à 6 000 caractères.
-- Test : autotest (onze formulations, lien, coupure, en-tête).
+- Relu ensuite par un autre fil : le lien est refait quand la personne fait corriger le ticket, il ne repasse plus dans la conversation relue par le modèle,
+  « Merci ! Crée un ticket pour le dépôt « outils » » est reconnu, « écris un script qui crée un ticket » ne l’est plus. Le lien rappelle de se connecter
+  d’abord à la forge : au-delà de 2 000 caractères environ, le formulaire s’ouvre vide après une connexion.
+- Test : autotest (quatorze formulations, lien, coupure, en-tête, correction).
+
+### N772 — Un tableau joint n’était lu que par extraits
+
+- Constat : un tableur joint passait par la recherche d’extraits. Le modèle additionnait de tête quelques lignes sur 420, sans le dire.
+- Cause : Open WebUI livre un Python qui tourne dans le navigateur, avec pandas et matplotlib, mais il fallait l’activer à chaque question et connaître le
+  chemin du fichier.
+- Diff : filtre `calculs`. Un `.xlsx`, `.xlsm`, `.csv` ou `.tsv` joint active cet outil pour la question et donne au modèle la ligne de lecture exacte (feuille,
+  ligne d’en-tête, séparateur, décimales, dates) et les premières lignes. Le fichier ne passe plus par les extraits : 13 069 jetons avant, environ 5 600 après.
+  Un graphique que le modèle oublie de citer est ajouté sous la réponse. Couleurs de la charte, contrôlées par l’autotest.
+- Limite : la page doit rester ouverte pendant le calcul ; rien dans une demande programmée. Six feuilles décrites au plus.
+- Test : vraie page, 420 lignes, trois sites, avec le vrai Qwen3.5 4B : site le plus cher et total exacts, 23 interventions comptées, graphique par mois
+  affiché. Le modèle a corrigé seul une erreur sur les dates, d’où la conversion désormais fournie.
+
+### N773 — Anonymiser un document avant de l’envoyer dehors
+
+- Constat : pour demander de l’aide à un éditeur, chacun retirait les noms à la main.
+- Diff : filtre `documents`. Courriels, téléphones, adresses, adresses IP et MAC, serveurs, numéros et mots de passe sont reconnus par des règles ; pour les
+  noms, le modèle ne fait que classer une liste relevée dans le texte. Le remplacement se fait dans le fichier lui-même (Word, Excel, PowerPoint, texte), pieds de
+  page et propriétés compris, sans toucher à la mise en page. La table reste dans la conversation, sans les mots de passe, et sert au retour :
+  « Remets les vrais noms : … ». Les noms des comptes du chat sont cherchés aussi.
+- Limite : images non traitées, PDF rendu en texte. La réponse demande toujours de relire et liste les mots laissés.
+- Test : autotest (règles, noms, mise en page, retour) ; vraie page.
+
+### N774 — Remplir un modèle Word ou Excel
+
+- Constat : Hibou savait écrire un document neuf, pas remplir le formulaire de l’entreprise.
+- Diff : filtre `documents`. Pointillés, `{{champs}}`, `[à compléter]`, cases à cocher et cellules vides à côté d’un intitulé sont numérotés ; le modèle donne
+  une valeur par numéro, le programme l’écrit à sa place. Formules, polices et cadres gardés. Ce qui manque est listé, jamais inventé.
+- Limite : 200 zones au plus ; ni PDF, ni ancien `.doc`.
+- Test : autotest ; vraie page ; fichiers rendus par LibreOffice et regardés.
+
+### N775 — Dictée
+
+- Constat : le micro du chat était masqué, faute de modèle de voix livré.
+- Diff : `telecharger` ajoute Whisper « small » (MIT, 464 Mo) au bundle ; `forge` le monte dans le conteneur ; langue fixée au français, silences retirés. Sans lui
+  (bundle plus ancien), le micro reste masqué. Le mode vocal reste retiré : il parle par une voix du navigateur, souvent en ligne.
+- Choix du modèle : douze phrases techniques dites par deux voix de synthèse, 162 mots. « base » (142 Mo) : 23 mots faux, dont « fais-en un ticket » devenu
+  « fais en attaquer ». « small » : 15, surtout des accords. Mémoire : 360 et 750 Mo pendant la transcription ; 2 à 3 s pour une phrase de 4 s sur quatre cœurs.
+- Reste : une vraie voix, un vrai micro, derrière le portail.
+
+### N776 — Quiz tiré d’une procédure
+
+- Diff : `/quiz` ou « fais un quiz » ; le modèle écrit un bloc court (`+` bonne réponse, `-` mauvaise, `>` explication), que le panneau Créations transforme en
+  questions à cocher, mélangées, corrigées et expliquées. Dans la réponse, le bloc est flouté, sauf au survol ou au clavier. Aucun score n’est gardé.
+- Charte : la case à cocher sert aussi de bouton de choix unique (rond), sans le trait « partiel » que les navigateurs donnent à un groupe vide.
+- Test : `essai-creations.js` ; vraie page, en Brume et en Nuit, réponses justes et fausses.
+
+### N777 — Présentation et fiche de révision tirées de documents
+
+- Diff : « fais une présentation », `/presentation` : diapositives écrites dans la réponse, puis PowerPoint au modèle de l’installation joint tout seul. Une ligne
+  « > » devient une note du présentateur, dans tous les exports PowerPoint. « Fais une fiche de révision », `/fiche-revision` : une page, plan fixe.
+- Test : autotest (formulations) ; vraie page, fichier relu : titres, puces, tableau et notes à leur place.
+
+### N778 — Avec un fichier joint, Hibou ne reconnaissait plus la demande
+
+- Constat : « Rédige une procédure à partir de ce fichier » ne recevait pas le gabarit, « Souviens-toi que … » n’était pas retenu.
+- Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; les filtres lisaient cette liste comme première phrase.
+- Diff : `gabarit_auto`, `souvenirs`, `calculs` et `documents` retirent cette liste avant de lire la demande.
+- Test : autotest ; vraie page avec un fichier joint. Même jour : un contrôle de l’autotest (`hibou-code`) échouait au hasard sur une machine chargée, corrigé.

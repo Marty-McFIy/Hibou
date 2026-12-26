@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.10.0
+version: 0.11.0
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche ; « fais-en un ticket dans X » donne un lien vers le ticket prérempli.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
@@ -112,27 +112,81 @@ def demande_recherche(texte: str) -> bool:
 VERBES_TICKET = r"(fais|faire|cree|creer|ouvre|ouvrir|prepare|preparer|redige|rediger|ecris|ecrire|mets|mettre|transforme|transformer)"
 
 
+DEBUT_TICKET = r"\s*(?:(?:peux[- ]tu|tu peux|pourrais[- ]tu|tu pourrais|il faut|il faudrait|merci de|s'il te plait|stp|ok|maintenant|alors|et|puis)[ ,]+)*(?:(?:me |m'|en |nous |moi )+)?"
+
+
 def demande_ticket(texte: str):
     """None, ou le dépôt visé : « hibou/outils », « equipe/depot », "" s'il n'est pas dit. Fonction pure, testée par autotest."""
-    t = unicodedata.normalize("NFKD", premiere_phrase(texte).lower().replace("’", "'")).encode("ascii", "ignore").decode()
-    if re.match(r"\s*(ou|comment|pourquoi|quand|qui|que|quel|quelle|est-ce|existe|y a)\b", t) \
-            or not re.search(rf"\b{VERBES_TICKET}([- ](moi|en|m'en|nous))*( (un|une|le)( nouveau| nouvelle)?| .{{1,40}} (en|dans un|dans une)) (ticket|issue)\b", t):
-        return None
-    apres = re.split(r"\b(?:ticket|issue)\b", t, maxsplit=1)[1]
-    m = re.search(r"\b(?:dans|sur) (?:le |la )?(?:(?:depot|projet|repo) )?([a-z0-9][\w.-]*(?:/[a-z0-9][\w.-]*)?)", apres) \
-        or re.search(r"\bdu (?:depot|projet|repo) ([a-z0-9][\w.-]*(?:/[a-z0-9][\w.-]*)?)", apres)
-    depot = m[1].rstrip(".-") if m else ""
-    if depot in {"", "le", "la", "les", "l", "un", "une", "ce", "cet", "cette", "mon", "ma", "notre", "de", "du", "des", "depot", "projet", "repo", "forgejo", "forge"}:
-        return ""
-    return depot if "/" in depot else "hibou/" + depot
+    ligne = next((l for l in re.sub(r"<[$/][a-z0-9_-]+\|[^>]*>", " ", texte or "").splitlines() if l.strip()), "")[:600]
+    t = unicodedata.normalize("NFKD", re.sub(r"[«»\"`]", " ", ligne.lower().replace("’", "'"))).encode("ascii", "ignore").decode()
+    for t in re.split(r"[.?!:;]\s+", re.sub(r" {2,}", " ", t)):   # « Merci, ça marche ! Fais-en un ticket dans outils »
+        # Le verbe ouvre la phrase : « écris un script qui crée un ticket » n'est pas une demande de ticket.
+        m = re.match(rf"{DEBUT_TICKET}{VERBES_TICKET}([- ](moi|en|m'en|nous))*( (un|une|le)( nouveau| nouvelle)?| [^,]{{1,40}} (en|dans un|dans une)) (ticket|issue)\b(?P<apres>.*)", t)
+        if not m or re.search(r"\b(script|programme|code|page|procedure|guide|fonction|courriel|mail)\b", t[:m.start("apres")]):
+            continue
+        apres = m["apres"]
+        nom = r"([a-z0-9][\w.-]*(?:/[a-z0-9][\w.-]*)?)"
+        d = re.search(rf"\b(?:dans|sur|pour|du|de) (?:le |la )?(?:depot|projet|repo) {nom}", apres) or re.search(rf"\bdans {nom}", apres) \
+            or re.search(rf"\b(?:sur|pour) {nom}(?= *(?:$|,|stp|s'il))", apres)
+        depot = d[1].rstrip(".-") if d else ""
+        if depot in {"", "le", "la", "les", "l", "un", "une", "ce", "cet", "cette", "ca", "cela", "mon", "ma", "notre", "de", "du", "des", "depot", "projet", "repo", "forgejo", "forge"}:
+            return ""
+        return depot if "/" in depot else "hibou/" + depot
+    return None
 
 
 CONSIGNE_TICKET = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le ticket dans cette réponse, sans appeler d'outil, à partir de "
     "la conversation. Première ligne : « # » suivi d'un titre court qui dit le problème ou le besoin. Puis « ## Constat » (faits, messages "
-    "exacts), « ## Attendu », et « ## Déjà essayé » seulement si la conversation en parle. N'invente rien, ne recopie aucun mot de passe ni "
-    "jeton. Rien avant le titre, rien après la dernière section : le lien pour créer le ticket est ajouté tout seul.")
+    "exacts), « ## Attendu » (ce qui doit changer pour que ce soit réglé), et « ## Déjà essayé » seulement si la conversation en parle. N'invente rien, ne recopie aucun mot de passe ni "
+    "jeton. Rien avant le titre, rien après la dernière section, aucun lien pour créer le ticket.")
+# Lien ajouté par Hibou, ou inventé par le modèle : retiré avant d'écrire le bon, et avant de relire la conversation (jetons perdus).
+RE_LIEN_TICKET = re.compile(r"\n*^.*\]\([^)\s]*/issues/new[^)\s]*\).*$", flags=re.M)
 CONSIGNE_DEPOT = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : le dépôt n'est pas indiqué. N'écris pas encore le ticket et n'appelle "
     "aucun outil : demande en une phrase dans quel dépôt le créer, avec l'exemple « Fais-en un ticket dans nom-du-depot ».")
+
+
+# Quiz (N776) : écrit dans un bloc que le panneau Créations transforme en questions à cocher (creations.js, lireQuiz).
+VERBES_SUPPORT = r"\b(fais|faire|cree|creer|prepare|preparer|genere|generer|ecris|ecrire|redige|rediger|propose|proposer|tire|tirer|transforme|transformer|veux|voudrais|donne)\b"
+
+
+def commande(texte: str, objets: str) -> str:
+    """Objet demandé dans la première ligne (« Merci ! Fais-en un quiz »), ou "" ; un script ou une page à écrire n'en est pas un."""
+    ligne = next((l for l in (texte or "").splitlines() if l.strip()), "")[:600]
+    for p in re.split(r"[.?!:;]\s+", ligne):
+        m = re.search(VERBES_SUPPORT + rf"(.{{0,40}}?)\b({objets})\b", normaliser(p))
+        if m and not re.search(r"\b(script|programme|code|page|application|site|outil|resume)\b|\b(sur|dans|de|du)(-(le|la|les|l|un|une|cette))?-$", m[2]):
+            return m[3]
+    return ""
+
+
+def demande_quiz(texte: str) -> bool:
+    return bool(commande(texte, "quiz|quizz|qcm|questionnaire-a-choix"))
+
+
+CONSIGNE_QUIZ = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le quiz dans cette réponse, à partir du document joint ou cité, sinon de la "
+    "conversation ; n'invente aucun fait. Huit questions si la personne n'en dit pas le nombre, sur ce qu'il faut savoir faire ou éviter, pas sur "
+    "des détails de forme. Donne un titre avec ##, puis un seul bloc de code « quiz », exactement sous cette forme, avec une ligne vide entre deux "
+    "questions :\n\n```quiz\nQue vérifies-tu avant de redémarrer le serveur ?\n+ La dernière sauvegarde\n- La couleur du câble\n- Rien\n> Étape 2 : sans "
+    "sauvegarde récente, pas de redémarrage.\n```\n\n« + » est la bonne réponse, « - » une mauvaise mais crédible, « > » l'explication courte avec l'étape ou "
+    "la partie du document. Trois ou quatre choix par question. Après le bloc, une seule phrase : le quiz s'ouvre à côté de la conversation.")
+
+
+# Supports tirés de documents (N777) : présentation, jointe en PowerPoint une fois écrite, et fiche de révision.
+def demande_support(texte: str) -> str:
+    """« presentation », « fiche » ou "". Fonction pure, testée par autotest."""
+    o = commande(texte, "presentation|diaporama|diapos|diapositives|powerpoint|fiche-de-revisions?|fiche-memo|aide-memoire")
+    return "" if not o else "fiche" if o.startswith(("fiche", "aide")) else "presentation"
+
+
+CONSIGNE_SUPPORT = {
+    "presentation": "\n\n---\nConsigne de Hibou (jointe automatiquement) : écris la présentation dans cette réponse, sans appeler d'outil d'export ; le fichier "
+        "PowerPoint est joint tout seul. Première ligne : « # » et le titre. Puis « ## » et un titre qui dit l'idée pour chaque diapositive, huit au plus sauf demande "
+        "contraire. Sous chaque titre : trois à cinq puces de douze mots au plus, ou un petit tableau ; puis une ligne « > » avec deux ou trois phrases à dire à "
+        "l'oral et le document d'où vient l'information. Dernière diapositive : ce qu'on attend de la salle. N'invente ni chiffre ni fait. Rien après.",
+    "fiche": "\n\n---\nConsigne de Hibou (jointe automatiquement) : écris une fiche de révision qui tient sur une page, dans cette réponse. « # » et le titre, puis "
+        "« ## L'essentiel » (trois phrases), « ## À savoir » (puces : le terme en gras, puis sa définition ou sa valeur exacte), « ## À faire, dans l'ordre » (étapes "
+        "numérotées, s'il y en a), « ## Pièges » (erreurs à éviter dites dans les documents), « ## Pour vérifier » (trois questions, réponse à la suite). Retire une "
+        "section vide. N'invente ni chiffre ni fait : ce qui n'est pas dans les documents n'y est pas."}
 
 
 def lien_ticket(reponse: str, depot: str, forge: str, taille: int = 6000) -> str:
@@ -151,10 +205,21 @@ def lien_ticket(reponse: str, depot: str, forge: str, taille: int = 6000) -> str
     return adresse + urllib.parse.quote(reste + fin, safe="")
 
 
-def ajouter_lien_ticket(demande: str, reponse: str, forge: str) -> str:
-    depot = demande_ticket(demande)
-    lien = lien_ticket(reponse, depot, forge) if depot and "/issues/new?" not in reponse else ""
-    return f"{reponse.rstrip()}\n\n[Ouvrir ce ticket dans {depot}]({lien}) : relis-le sur la forge, puis crée-le." if lien else reponse
+def depot_ticket(messages: list) -> str:
+    """Dépôt du ticket écrit par la dernière réponse : demandé à l'instant, ou ticket déjà proposé que la personne fait corriger."""
+    depot = demande_ticket(next((texte_de(m) for m in reversed(messages) if m.get("role") == "user"), ""))
+    if depot is None and re.match(r"\s*# ", (messages[-1].get("content") or "")):
+        avant = next((m.get("content") or "" for m in reversed(messages[:-1]) if m.get("role") == "assistant"), "")
+        depot = (re.search(r"\[Ouvrir ce ticket dans ([\w./-]+)\]", avant) or [None, None])[1]
+    return depot or ""
+
+
+def ajouter_lien_ticket(depot: str, reponse: str, forge: str) -> str:
+    if not depot:
+        return reponse
+    reponse = RE_LIEN_TICKET.sub("", reponse)
+    lien = lien_ticket(reponse, depot, forge)
+    return f"{reponse.rstrip()}\n\n[Ouvrir ce ticket dans {depot}]({lien}) : connecte-toi d’abord à la forge, relis-le, puis crée-le." if lien else reponse
 
 
 async def rechercher(demande: str) -> str:
@@ -173,11 +238,14 @@ async def rechercher(demande: str) -> str:
     return await outil.rechercher_code_et_tickets(premiere_phrase(demande))
 
 
+RE_JOINTS = re.compile(r"\A\s*<attached_files>.*?</attached_files>\s*", flags=re.S)   # N778 : Open WebUI 0.14 met la liste des fichiers joints avant la question
+
+
 def texte_de(message: dict) -> str:
     c = message.get("content")
     if isinstance(c, list):
-        return " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
-    return c or ""
+        c = " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
+    return RE_JOINTS.sub("", c or "")
 
 
 # N133 : en-tête YAML d'un gabarit (« --- / modele: … / --- ») recopié par le modèle : Markdown en faisait de gros titres.
@@ -193,7 +261,9 @@ assert entete_en_bloc("Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n# X") =
 assert entete_en_bloc("a\n\n---\n\nb") == "a\n\n---\n\nb"
 
 
-RE_ID_FICHIER = re.compile(r"\s*\(?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?")
+RE_ID_FICHIER = re.compile(r"\s*\(?\b(?<!/)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?")
+assert RE_ID_FICHIER.sub("", "vu (aa3baeb6-6bdc-4c0d-8033-45cf83eea322)") == "vu"
+assert "aa3baeb6" in RE_ID_FICHIER.sub("", "![x](/api/v1/files/aa3baeb6-6bdc-4c0d-8033-45cf83eea322/content)")   # N772 : une adresse reste entière
 RE_SOURCE = re.compile(r"Source : \[([^\]]+)\]\((https?://[^)\s]+)\)")
 
 
@@ -273,7 +343,7 @@ FORGE = os.environ.get("WEBUI_URL", "").rstrip("/").replace("://chat.", "://forg
 
 
 class Filter:
-    async def outlet(self, body: dict, __user__: dict = None) -> dict:
+    async def outlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
         messages = body.get("messages") or []
         demande = next((texte_de(m) for m in reversed(messages) if m.get("role") == "user"), "")
         if not messages or messages[-1].get("role") != "assistant":
@@ -282,11 +352,14 @@ class Filter:
         # La page affiche « output » (morceaux de la réponse) et non « content » : les deux sont modifiés.
         textes = [t for x in (m.get("output") or []) if isinstance(x, dict) and x.get("type") == "message"
                   for t in (x.get("content") or []) if isinstance(t, dict) and t.get("type") == "output_text"]
+        if demande_support(demande) == "presentation":
+            await self.joindre_presentation(m, textes, __user__, __event_emitter__)
         if "alertes:" in demande:
             m["content"] = ajouter_alertes(demande, m.get("content") or "")
             for t in textes:
                 t["text"] = ajouter_alertes(demande, t.get("text") or "")
-        for corriger in (ajouter_reutilisable, lambda d, x: ajouter_lien_ticket(d, x, FORGE)):
+        depot = depot_ticket(messages)
+        for corriger in (ajouter_reutilisable, lambda _, x: ajouter_lien_ticket(depot, x, FORGE)):
             m["content"] = corriger(demande, m.get("content") or "")
             for t in textes[-1:]:
                 t["text"] = corriger(demande, t.get("text") or "")
@@ -305,8 +378,31 @@ class Filter:
                     textes[-1]["text"] = (textes[-1].get("text") or "").rstrip() + apres[len(avant.rstrip()):]
         return body
 
+    async def joindre_presentation(self, m: dict, textes: list, user: dict, emetteur):
+        """La présentation écrite dans la réponse, en PowerPoint au modèle de l'installation, par l'outil d'export."""
+        contenu = m.get("content") or ""
+        titre = re.search(r"^# +(.+)$", contenu, flags=re.M)
+        if not titre or len(re.findall(r"^## ", contenu, flags=re.M)) < 2 or "](/api/v1/files/" in contenu:
+            return   # une question en retour, ou un fichier déjà fait par le modèle
+        try:
+            from open_webui.models.tools import Tools
+            outil = Tools.get_tool_by_id("exporter_document")
+            outil = await outil if inspect.isawaitable(outil) else outil
+            module = types.ModuleType("hibou_exporter")
+            exec(compile(outil.content, "exporter_document", "exec"), module.__dict__)
+            retour = await module.Tools().exporter_document(titre[1].strip(), contenu[titre.start():], "pptx", __user__=user, __event_emitter__=emetteur)
+        except Exception as e:   # noqa: BLE001 : la réponse reste, avec son bouton d'export
+            print(f"gabarit_auto : présentation non jointe ({type(e).__name__} : {e})")
+            retour = "Le fichier PowerPoint n’a pas pu être fait : essaie le bouton d’export sous cette réponse."
+        m["content"] = contenu.rstrip() + "\n\n" + retour
+        if textes:
+            textes[-1]["text"] = (textes[-1].get("text") or "").rstrip() + "\n\n" + retour
+
     async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
         messages = body.get("messages") or []
+        for m in messages:
+            if m.get("role") == "assistant" and isinstance(m.get("content"), str):
+                m["content"] = RE_LIEN_TICKET.sub("", m["content"])
         dernier = next((m for m in reversed(messages) if m.get("role") == "user"), None)
         # Documenter un dépôt : fait ici, sans attendre que le modèle pense à son outil (le 9B répondait « pas d'accès aux dépôts ») ;
         # le modèle n'a plus qu'à transmettre le résultat.
@@ -326,8 +422,10 @@ class Filter:
                 await __event_emitter__({"type": "status", "data": {"description": "Ton gabarit est appliqué tel quel.", "done": True}})
             return body
         depot = demande_ticket(texte_de(dernier)) if dernier else None
-        if depot is not None:
-            ajout, c = CONSIGNE_TICKET if depot else CONSIGNE_DEPOT, dernier.get("content")
+        quiz = depot is None and dernier and demande_quiz(texte_de(dernier))
+        support = depot is None and not quiz and dernier and demande_support(texte_de(dernier))
+        if depot is not None or quiz or support:
+            ajout, c = CONSIGNE_SUPPORT[support] if support else CONSIGNE_QUIZ if quiz else CONSIGNE_TICKET if depot else CONSIGNE_DEPOT, dernier.get("content")
             if isinstance(c, list):
                 c.append({"type": "text", "text": ajout})
             else:

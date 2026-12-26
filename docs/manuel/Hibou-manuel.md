@@ -443,7 +443,24 @@ contrat ou résumer un rapport :
 | c’est un programme ou une base de données | Hibou ne peut pas le lire ; il le dit et propose une autre forme |
 | c’est une image | elle est lue si le modèle de doc voit les images : tous les paliers sauf 8 Go |
 | un tableur contient des références comme « 12E345 » | mets-les entre guillemets, sinon elles sont lues comme des nombres |
+| c’est un tableau trop long pour être lu | pose ta question quand même : Hibou calcule sur toutes les lignes (ci-dessous) |
 | le document est très long | il doit tenir dans le contexte du modèle : une soixantaine de pages en 64k, environ 250 en 256k |
+
+## Calculer sur un tableau
+
+1. Joins le fichier : `.xlsx`, `.xlsm`, `.csv` ou `.tsv`.
+2. Pose ta question : « Quel site a coûté le plus cher ? Trace le coût par mois. »
+
+Hibou écrit un petit programme, qui lit toutes les lignes et fait le calcul dans ton navigateur. Le premier calcul d’une page prend quelques secondes de
+plus. Garde l’onglet ouvert jusqu’à la réponse. Pour voir le calcul, ouvre le bloc replié au-dessus de la réponse.
+
+## Dicter ta question
+
+1. Clique sur le micro de la barre de saisie, et autorise le micro la première fois.
+2. Parle, puis valide : le texte s’écrit dans la barre.
+3. Relis-le, surtout les noms de machines, puis envoie.
+
+Ta voix est transcrite par le serveur de Hibou. Elle ne sort pas de l’entreprise.
 
 ## Garder tes propres documents sous la main
 
@@ -518,6 +535,8 @@ Tape `/` dans le champ de saisie. Chaque commande ouvre un petit formulaire.
 | --- | --- |
 | rédiger | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu` |
 | illustrer | `/schema` |
+| transmettre | `/presentation`, `/fiche-revision`, `/quiz` |
+| traiter un fichier joint | `/remplir`, `/anonymiser` |
 | garder ce qui vient d’être réglé | `/ticket` (chapitre 6), `/en-procedure` : une procédure à relire, puis à publier |
 | reprendre un texte | `/resume`, `/corriger`, `/traduire` |
 | suivre une procédure de l’équipe | `/` puis quelques lettres de son titre (chapitre 8) |
@@ -537,6 +556,36 @@ Les boutons sous chaque réponse :
 | **Publier** | une demande de publication dans la documentation (chapitre 8) |
 
 L’avis de **Relire** est consultatif et n’est jamais publié.
+
+## Remplir un modèle Word ou Excel
+
+1. Joins le modèle vide (formulaire, fiche, bon) et, si besoin, le document qui contient les informations.
+2. Écris **« Remplis ce modèle »** avec tes informations, ou tape `/remplir`.
+3. Ouvre le fichier joint à la réponse. Sous la réponse, un tableau dit ce qui a été inscrit et ce qui manque.
+
+Hibou remplit les pointillés, les `{{champs}}`, les cases à cocher et les cellules vides à côté d’un intitulé. La mise en page ne bouge pas, les formules
+d’Excel non plus. Une information absente reste à compléter : elle n’est pas inventée.
+
+## Anonymiser avant un envoi à l’extérieur
+
+1. Joins le document, ou colle le texte, et écris **« Anonymise ce document »** (ou `/anonymiser`).
+2. Hibou remplace les noms, courriels, téléphones, adresses, numéros et mots de passe par des repères : `[Personne 1]`, `[Adresse IP 2]`.
+3. **Relis le fichier avant de l’envoyer.** Un nom est resté ? Écris « Anonymise aussi Dupont, Projet Lynx ».
+4. Quand tu reçois une réponse, colle-la après **« Remets les vrais noms : »**, dans la même conversation.
+
+> **Attention.** La table de correspondance reste dans ta conversation. Ne l’envoie pas avec le document. Les images ne sont pas traitées.
+
+## Préparer une présentation, une fiche de révision ou un quiz
+
+Joins tes documents, ou cite une page de la documentation, puis demande :
+
+| Demande | Résultat |
+| --- | --- |
+| « Fais une présentation » ou `/presentation` | un PowerPoint à ton modèle, joint à la réponse ; ce qu’il faut dire est dans les notes |
+| « Fais une fiche de révision » ou `/fiche-revision` | une page : l’essentiel, les valeurs, les étapes, les pièges |
+| « Fais un quiz » ou `/quiz` | des questions à cocher, à côté de la conversation ; **Corriger** donne ton score et les explications |
+
+Le quiz est pour toi : ton score n’est gardé nulle part.
 
 ## Utiliser la charte de ton entreprise
 

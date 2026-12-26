@@ -210,6 +210,11 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Guidé par ta documentation | Avant de préparer, Hibou · Infra lit `hibou-docs`, `materiel` et les dépôts choisis (`hibou nuit docs`), et cite les pages ; une page n’ajoute aucun droit (0.27.0) | Essayé en simulation |
 | Autres familles d’équipements | SSH autre que IOS, ou API : famille et action écrites d’après la documentation, relues une fois en pull request (0.27.0) | Essayé en simulation |
 | Parc matériel | Modèle, série et version relevés la nuit, cherchables dans le chat ; vulnérabilités connues d’après la base du NIST embarquée (0.27.0) | Essayé en simulation, avec la vraie base |
+| Carte du réseau | Équipements, câbles et appareils branchés, relevés la nuit en lecture seule (LLDP, CDP, ARP, table MAC) ; schéma dans la documentation ; appareils muets cherchés sur les seules plages permises par `hibou nuit balayage` (0.35.0) | Essayé en simulation, avec de vrais `lldpd` et `snmpd` |
+| Réseau dans le chat | Où est branché un appareil, ce qu’une coupure toucherait, adresses libres ; pour les équipes qui lisent `hibou-nuit` (0.35.0) | Essayé en simulation |
+| Appareil inconnu | Signalé le matin avec son port, ou dans l’heure avec `hibou nuit surveiller oui` (0.35.0) | Essayé en simulation |
+| À corriger et à prévoir | Réglages dangereux avec leur correction, ports oubliés, saturation à venir, configuration prête pour un switch de remplacement (0.35.0) | Essayé en simulation |
+| Changement en plusieurs étapes | De 2 à 12 actions de la liste fermée, une seule validation, tout annulé si une étape échoue (0.35.0) | Essayé en simulation |
 | Sauvegarde et restauration | Un bouton dans la page d’administration, état actuel gardé d’abord (0.27.0) | Essayé en simulation |
 | Secrets renouvelés seuls | Tous les 30, 90 ou 180 jours, la nuit, clés personnelles gardées ; coupé au départ (0.27.0) | Essayé en simulation |
 | Autonomie par action | Par action et par équipement : « seul » ou « attendre » ; au départ tout attend ; contrôle après coup, retour arrière automatique, arrêt d’urgence, `hibou nuit revoquer` (0.25.0) | Validé |

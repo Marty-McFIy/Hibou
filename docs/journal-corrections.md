@@ -3866,6 +3866,16 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   l’auteur garde ses souvenirs, et son chat hors du dossier s’en sert encore. Une conversation hors du dossier reste refusée.
 - Limite : une réponse déjà écrite dans le dossier devient lisible quand il est partagé ; la fenêtre de partage le dit.
 
+### N756 — Mise à jour de forge depuis la 0.26.0 : Forgejo et le chat en boucle
+- Constat : au banc, après N754, Forgejo s’arrête (« unexpected ssh public key », ligne 2 de `authorized_keys`) et le chat aussi
+  (« attempt to write a readonly database » dans sa base de documents) ; retour automatique à l’instantané (réussi).
+- Cause : avec N670, les conteneurs démarrent sans capacités. Forgejo vérifie désormais `authorized_keys` au démarrage, et la ligne écrite
+  par une version précédente ne correspond plus exactement à ce qu’il attend ; le chat, en root sans `DAC_OVERRIDE`, ne peut plus écrire
+  dans les dossiers de sa base créés par un autre compte.
+- Diff : `authorized_keys`, refait par Forgejo depuis sa base, est effacé avant chaque démarrage de la forge ; le chat reçoit `CHOWN`,
+  `DAC_OVERRIDE` et `FOWNER`, comme Forgejo.
+- Test : autotest ; mise à jour de forge refaite au banc depuis la 0.26.0.
+
 ### N755 — Documentation de sécurité : 12 « échecs » à chaque préparation, guides de l’ANSSI en double
 - Constat : chaque bundle annonçait 12 échecs. 11 venaient d’un seul PDF de l’ANSSI, retiré du portail (404) mais cité par 11 pages de guides ;
   le 12e était une adresse mal découpée dans la page NIS 2 (texte de la page pris avec le lien). Le même défaut faisait entrer chaque guide

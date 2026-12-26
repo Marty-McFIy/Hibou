@@ -2953,6 +2953,23 @@ Trouvés en relisant la branche, reproduits puis corrigés hors banc : vrai Open
 - Constat : `reutilisable: oui # relue` est du YAML valable, mais la page n’était pas publiée, sans message.
 - Diff et test : commentaire ignoré ; une procédure publiée avant, deux après, dans le vrai chat.
 
+## Publication de la documentation (0.27.0)
+
+### N860 — Publication de la documentation : faite par l’hôte, plus par le runner
+
+- Constat : le runner publiait le site et la base du chat à la fin des contrôles. Les schémas Mermaid étaient déjà remplacés par des
+  images à ce moment : le chat recevait un lien d’image à la place du schéma. Serveur doc éteint, la base du chat était vidée sans être remplie.
+- Diff : `hibou-publication` (minuterie d’une minute, rien si `main` n’a pas changé) publie la branche relue avec les outils de Hibou ; le workflow de
+  `hibou-docs` ne garde que les contrôles. Alerte `DocumentationNonPubliee`. L’ancien workflow reste sans effet tant que la pull request des outils n’est pas fusionnée.
+- Test (vrai Forgejo 17.0.5, vrai Open WebUI 0.14.3, hors banc) : site, partage, base du chat et base d’équipe ; page retirée ; rien de neuf : rien
+  relancé ; serveur doc éteint : site publié, chat repris ensuite ; clé refusée : échec visible, nouvel essai. Au banc : à faire.
+
+### N866 — Dépôt de Hibou · Infra : `main` protégée comme les autres
+
+- Constat : `hibou-infra`, `hibou-docs` et `hibou-eval` n’acceptent sur `main` que des pull requests approuvées ; `hibou-nuit`, créé plus tard, n’avait pas la règle.
+- Diff : même règle, posée à l’installation et à la mise à jour ; `hibou-redac` garde le droit d’y écrire directement (lectures de la nuit, page d’administration).
+- Test (vrai Forgejo 17.0.5) : écriture directe d’une personne refusée, celle de `hibou-redac` acceptée, fusion après une approbation. Au banc : à faire.
+
 ## Charte 3 (0.25.0)
 
 ### N147 — `charte/generer-themes.py` ne tournait que sur la machine d’origine
@@ -4024,3 +4041,10 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   `hibou-services` passe par un petit script qui refait les liens et recrée les conteneurs quand les numéros ont changé.
 - Test : autotest (UUID dans les deux listes, lien sur la bonne ligne de `nvidia-smi -q`, recréation présente ; mutation sans recréation vue).
   Preuve au banc (26/12) : deux arrêts et démarrages de doc, numéros relevés 1,0,2 puis 1,2,0 ; ComfyUI ne voit que sa carte, llama-swap les deux siennes ; dix images sur dix.
+
+### N761 — Base « Hibou · Sécurité » : chargement refusé (401) après un passage de Hibou
+
+- Constat (banc) : au milieu d’un chargement long, chaque retrait ou ajout échoue avec « HTTP Error 401: Unauthorized ».
+- Cause : la clé du chat est renouvelée à chaque passage de Hibou (`securite.env` réécrit) ; le chargeur gardait celle de son démarrage.
+- Diff : `securite.env` est monté en lecture seule dans le chargeur ; sur un 401, la clé du jour est relue et la demande refaite une fois.
+- Test : autotest (faux serveur qui refuse l’ancienne clé : la demande passe avec la nouvelle ; une clé toujours refusée remonte l’erreur).

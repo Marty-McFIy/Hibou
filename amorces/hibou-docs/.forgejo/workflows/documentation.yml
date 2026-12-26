@@ -33,34 +33,4 @@ jobs:
       - name: Pages des alertes
         working-directory: depot
         run: python3 outils/alertes.py ../site
-      - name: Publier
-        if: github.event_name == 'push'
-        run: rsync -a --delete site/ /publication/
-      # Partage réseau (composant « partage ») : copie lisible sans serveur (liens vers des fichiers, recherche hors ligne)
-      # et sources Markdown. Sans le volume /partage, rien à faire.
-      - name: Copie hors ligne pour le partage réseau
-        if: github.event_name == 'push'
-        working-directory: depot
-        run: |
-          [ -d /partage ] || { echo "Pas de partage réseau sur cette forge."; exit 0; }
-          # Le compte « lecture » du partage voit tout : les pages réservées à une équipe n'y vont pas.
-          rm -rf ../partage-src && cp -a . ../partage-src && cd ../partage-src && python3 outils/equipes.py retirer docs
-          { echo 'INHERIT: mkdocs.yml'; echo 'use_directory_urls: false'; echo 'plugins:'; echo '  - search: { lang: fr }'; echo '  - offline'; } > mkdocs-partage.yml
-          mkdocs build -f mkdocs-partage.yml -d ../hors-ligne
-          python3 outils/hors_ligne.py ../hors-ligne
-          rsync -a --delete ../hors-ligne/ /partage/site/
-          rsync -a --delete --exclude 'assets/' docs/ /partage/markdown/
-      - name: Mettre à jour la base de connaissances du chat
-        if: github.event_name == 'push'
-        working-directory: depot
-        env:
-          OWUI_URL: http://open-webui:8080
-          OWUI_CLE: ${{ secrets.OWUI_CLE }}
-        run: python3 outils/synchroniser_owui.py docs
-      # Procédures réutilisables (0.28.0) : les mêmes que dans le chat, pour Hibou · Code. Sans le volume /procedures, rien à faire.
-      - name: Procédures réutilisables pour Hibou · Code
-        if: github.event_name == 'push'
-        working-directory: depot
-        run: |
-          [ -d /procedures ] || { echo "Pas de dossier de procédures sur cette forge."; exit 0; }
-          python3 outils/procedures.py docs /procedures
+      # La suite se passe sur l’hôte (hibou-publication), une fois la page relue et fusionnée : site, partage, chat.

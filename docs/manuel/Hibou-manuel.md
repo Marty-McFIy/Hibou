@@ -2067,5 +2067,5 @@ Devant une commande, pour cette fois seulement :
 | Essai de reprise | `EssaiRepriseEnEchec`, `EssaiRepriseAncien`, `EssaiRepriseJamaisFait` |
 | Cartes et modèles | `GpuTropChaud`, `AttenteLongue`, `FileBloquee`, `ContexteSature`, `ModelesEnRecul`, `ModeleModifie`, `EvaluationEnRecul`, `EvaluationAncienne` |
 | Disques | `DisquePresquePlein`, `ErreurSmart` |
-| Contenu et code | `ReponsesMalNotees`, `PagesARevoir`, `DependanceManquante`, `BaseFaillesAncienne` |
+| Contenu et code | `ReponsesMalNotees`, `PagesARevoir`, `DocumentationNonPubliee`, `DependanceManquante`, `BaseFaillesAncienne` |
 | Accès | `EchecsDeConnexion`, `AuditArrete` |

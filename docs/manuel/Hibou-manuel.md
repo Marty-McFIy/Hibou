@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Démarrer, utiliser, administrer, dépanner"
-version: "0.25.0"
+version: "0.26.0"
 date: "25/12/2026"
 ---
 
@@ -188,8 +188,8 @@ l’installation », au chapitre 4.
 2. Vérifie et ouvre l’archive.
 
     ```bash
-    sha256sum -c hibou-0.25.0.tar.gz.sha256
-    tar xzf hibou-0.25.0.tar.gz && cd hibou-0.25.0
+    sha256sum -c hibou-0.26.0.tar.gz.sha256
+    tar xzf hibou-0.26.0.tar.gz && cd hibou-0.26.0
     ./hibou autotest
     ```
 
@@ -1642,6 +1642,9 @@ Chacun se connecte avec son identifiant Windows (`sAMAccountName`) et son mot de
 | elle sort des groupes, ou son compte est désactivé | son compte est désactivé |
 | elle entre dans `Hibou-Admins`, ou en sort | elle reçoit ou perd le rôle administrateur |
 | l’annuaire ne répond pas, ou un groupe d’équipe paraît vide | personne n’est retiré |
+
+Quand une personne sort des groupes, l’annuaire refuse aussitôt toute nouvelle connexion. Au passage suivant, 5 minutes au plus, tout ce qui était déjà ouvert se ferme : session du chat, supervision, jetons et clés de la
+forge, instance de l’agent et dépôt du poste. Mesuré : 79 secondes.
 
 - Le groupe `Hibou-Admins` fait exception : même vide, il retire le rôle à ceux qui en sortent. Un rôle donné par `hibou comptes administrateur` reste.
 - Les personnes ajoutées par `hibou comptes` et le compte administrateur de Hibou ne sont jamais retirés.

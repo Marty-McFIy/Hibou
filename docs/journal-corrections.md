@@ -4637,6 +4637,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Symptôme : une borne ou un switch non déclaré, connu par le seul switch qui l’annonce. La nuit où ce switch ne répond pas et où l’appareil répond au balayage, le rapport dit
   « carte du réseau non relevée (KeyError) » : ni fichier pour le chat, ni page proposée, ni appareils nouveaux.
 - Cause : vu par le balayage seul, l’appareil n’était plus un équipement du schéma, alors que son câble de la veille était gardé.
-- Diff : `suivre` garde aussi cette information, et le nom, d’une nuit à l’autre. Au passage, l’annulation d’un « VLAN sur un lien » isolé relit la configuration, comme dans une suite : elle se
+- Diff : `suivre` garde aussi cette information, et le nom, d’une nuit à l’autre. Un câble n’est dit disparu que si tous ses switchs déclarés ont été lus :
+  annoncé par un seul des deux, il donnait une fausse anomalie quand celui-là se taisait. Au passage, l’annulation d’un « VLAN sur un lien » isolé relit la configuration, comme dans une suite : elle se
   disait faite dès que l’équipement répondait.
 - Test : 1 500 réseaux tirés au hasard, de 2 à 6 nuits chacun, avec switchs muets et réponses partielles : 764 en erreur avant, aucun après. Cas ajouté à l’autotest.

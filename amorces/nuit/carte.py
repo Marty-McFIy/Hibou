@@ -617,7 +617,7 @@ def suivre(ancien, neuf, jour, plages, lus, declares):
         if l["a"] not in connus or l["b"] not in connus or any(clef(x) == clef(l) for x in paires.get(frozenset((l["a"], l["b"])), [])):
             continue
         cotes = [connus[k]["nom"] for k in (l["a"], l["b"]) if connus[k]["declare"]]
-        if any(n in lus for n in cotes):
+        if cotes and all(n in lus for n in cotes):
             (anomalies if len(cotes) == 2 and not l["deduit"] else changements).append(f"Lien réseau disparu : {nommer(l)}")
         elif l["vu"] >= limite:
             neuf["liens"].append(l)
@@ -981,6 +981,10 @@ if os.environ.get("HIBOU_AUTOTEST"):
     assert len(_c3["liens"]) == 1 and not _a3 and empreintes(_c3) == empreintes(_c), (_x3, _a3)
     _c4, _, _a4, _ = suivre(_copie(_c), assembler({n: {**r, "voisins": []} for n, r in _r.items()}, _e, [], {}, {}, []), "2026-12-02", [], {"sw1", "sw2"}, {"sw1", "sw2"})
     assert _a4 == ["Lien réseau disparu : sw1 Gi1/0/48 vers sw2 Gi1/0/1"] and "10.0.0.5" not in [titre(x) for x in _c4["appareils"]], _a4
+    _a1 = {"sw1": {**_r["sw1"], "voisins": []}}     # N842 : sw2 seul annonce le câble, puis se tait
+    _z = suivre({}, assembler({**_r, **_a1}, _e, [], {}, {}, []), "2026-12-01", [], {"sw1", "sw2"}, {"sw1", "sw2"})[0]
+    _y = suivre(_copie(_z), assembler(_a1, _e, [], {}, {}, []), "2026-12-02", [], {"sw1"}, {"sw1", "sw2"})
+    assert len(_y[0]["liens"]) == 1 and not _y[1] and not _y[2], _y
     assert not [x for x in suivre(_copie(_c), assembler({}, _e, [], {}, {}, ["10.0.0.0/24"]), "2027-02-01", ["10.0.0.0/24"], set(), {"sw1", "sw2"})[0]["appareils"] if not x["declare"]]
     # Nouvel appareil ; conflit d'adresse ; coupures ; adresses libres.
     _n5 = assembler(_r, _e, [], {}, {"10.0.0.8": {"mac": "00:00:5e:33:44:88", "nom": "", "ports": [23]}, "10.0.0.5": {"mac": "00:00:5e:33:44:89", "nom": "", "ports": []}}, ["10.0.0.0/24"])

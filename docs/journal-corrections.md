@@ -4405,6 +4405,16 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
   première ; 9 Mo de mémoire. Décisions de `gabarit_auto`, `souvenirs` et `calculs` identiques avec et sans la fiche.
 - Reste : la réponse d’un vrai modèle (passage 2 du banc).
 
+### N889 — Deux consignes à la fois quand un document est anonymisé ou résumé en audio
+
+- Symptôme : « Anonymise ce texte : … C9300-48P … » envoyait au modèle, après la liste des noms à classer, la fiche du commutateur et les lignes du parc matériel, avec l’ordre de
+  répondre d’après elles. Un classement manqué laisse un nom en clair. « Fais un résumé audio de la procédure de sauvegarde » joignait le gabarit de procédure, à rédiger en entier.
+- Cause : Open WebUI passe les filtres par ordre alphabétique. `documents` a déjà remplacé le message par sa consigne et retiré le fichier joint quand `fiches_materiel`,
+  `gabarit_auto` et `parc_materiel` le lisent.
+- Diff : ces trois filtres se taisent quand `documents` traite la demande (`hibou_document` dans les métadonnées du message).
+- Test : les filtres à la suite, vrai code, sans modèle : 2 954 caractères de fiche ajoutés avant, aucun après ; ni gabarit ni ligne du parc. Cas gardé dans l’autotest de
+  `fiches_materiel`. Modèle réel : passage 2 du banc.
+
 ## Idées pour Hibou · Code et ses agents (N800 à N829, après la 0.28.0)
 
 ### N800 — Relecteur : remarques fausses parce qu’il ne voit que le diff

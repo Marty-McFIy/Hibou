@@ -127,7 +127,9 @@ def lire(message):
 
 
 class Filter:
-    async def inlet(self, body: dict) -> dict:
+    async def inlet(self, body: dict, __metadata__: dict = None) -> dict:
+        if (__metadata__ or {}).get("hibou_document"):      # N889 : documents.py passe avant et a déjà donné sa consigne au modèle
+            return body
         demandes = [m for m in body.get("messages") or [] if m.get("role") == "user"]
         fichiers = body.get("files") or (body.get("metadata") or {}).get("files") or []
         # Un fichier joint : la demande porte sur lui (calculs.py, documents.py).
@@ -152,6 +154,10 @@ class Filter:
 
 
 if os.environ.get("HIBOU_AUTOTEST"):
+    import asyncio
+    for _m, _attendu in (({}, True), ({"hibou_document": {"action": "anonymiser"}}, False)):
+        _d = {"messages": [{"role": "user", "content": "1. Marie Durand — « Marie Durand a remplacé le C9300-48P »"}]}
+        assert ("Fiches d'équipements" in asyncio.run(Filter().inlet(_d, _m))["messages"][0]["content"]) == _attendu, _m
     _b = charger(DOSSIER)
     _q = lambda t: [_b["fiches"][n][1] for n in chercher(_b, t)]
     assert len(_b["fiches"]) > 4000, len(_b["fiches"])

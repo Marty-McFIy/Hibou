@@ -1,7 +1,7 @@
 """
 title: Parc matériel
 author: Hibou
-version: 0.34.0
+version: 0.35.0
 description: Quand une question porte sur un numéro de série, une version de micrologiciel, un équipement ou ses vulnérabilités, joint les lignes du parc relevées la nuit par Hibou · Infra. Seulement pour les équipes qui lisent le dépôt hibou-nuit.
 """
 # 0.34.0 (N539) : lecture automatique, sans outil de plus. Un numéro de série ne se cherche pas par le sens : la comparaison est exacte.
@@ -80,7 +80,9 @@ async def equipes(ident):
 
 
 class Filter:
-    async def inlet(self, body: dict, __user__: dict = None) -> dict:
+    async def inlet(self, body: dict, __user__: dict = None, __metadata__: dict = None) -> dict:
+        if (__metadata__ or {}).get("hibou_document"):      # N889 : documents.py passe avant et a déjà donné sa consigne au modèle
+            return body
         try:
             m = next(x for x in reversed(body.get("messages") or []) if x.get("role") == "user")
             parties = m["content"] if isinstance(m.get("content"), list) else None

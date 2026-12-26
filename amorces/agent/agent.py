@@ -271,8 +271,9 @@ def traiter(t, ids, plan=False, confie=False):
             sid = oc(url, "POST", "/session", session)["id"]
             corps = (t.get("body") or "").strip()[:4000]
             # Échanges du ticket (plan, réponses aux questions d'un passage précédent), sans les messages d'état de l'agent.
-            messages = [c for c in (api("GET", f"/repos/{ORG}/{depot}/issues/{n}/comments") or [])[-10:]
-                        if not (c.get("body") or "").startswith(("Je m'en occupe", "Pull request ouverte", "Je n'ai pas abouti"))]
+            tous = [c for c in api("GET", f"/repos/{ORG}/{depot}/issues/{n}/comments") or []
+                    if not (c.get("body") or "").startswith(("Je m'en occupe", "Pull request ouverte", "Je n'ai pas abouti"))]
+            messages = [c for c in tous[:-10] if est_plan(c)][-1:] * (not any(map(est_plan, tous[-10:]))) + tous[-10:]   # le dernier plan reste, même loin
             fil = "\n\n".join(f"@{(c.get('user') or {}).get('login', '?')} : {(c.get('body') or '').strip()[:6000 if est_plan(c) else 1500]}" for c in messages)
             demande = (f"Dans le dépôt {ORG}/{depot}, {'prépare le plan du' if plan else 'traite le'} ticket n° {n} : « {t['title']} ».\n\n{corps}\n\n"
                        + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "")
@@ -411,7 +412,8 @@ def relecture(depot, pr, liste, qui, ids):
     for i, r in enumerate(liste, 1):
         if r["chemin"] and i in dites:
             try:
-                api("POST", f"{base}/reviews/{r['revue']}/comments", {"path": r["chemin"], "new_position": r["ligne"], "old_position": r["avant"], "body": dites.pop(i)})
+                api("POST", f"{base}/reviews/{r['revue']}/comments", {"path": r["chemin"], "new_position": r["ligne"], "old_position": r["avant"], "body": dites[i]})
+                del dites[i]
             except urllib.error.HTTPError as x:   # ligne disparue : la réponse part dans le bilan
                 print(f"{depot}#{n} : réponse {i} refusée dans son fil (HTTP {x.code})")
     poser(depot, n, ids, [], ["hibou-en-cours", "hibou"])

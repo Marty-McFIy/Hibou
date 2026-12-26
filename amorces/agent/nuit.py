@@ -127,12 +127,12 @@ def ticket_tests(chemin):
             "Ce ticket ne te convient pas ? Ferme-le : ce fichier ne sera plus proposé.")
 
 
-def travail(a, depot, sorte, titre, corps, ids, d, enregistrer):
+def travail(a, depot, sorte, titre, corps, sigs, ids, d, enregistrer):
     """Ouvre le ticket et le fait traiter par l'agent, sous le même verrou que les tickets confiés par une personne."""
     with open(os.path.join(a.ETAT, "verrou"), "w") as v:
         fcntl.flock(v, fcntl.LOCK_EX)
         t = a.api("POST", f"/repos/{a.ORG}/{depot}/issues", {"title": titre, "body": corps})
-        d[sorte] = {"ticket": t["number"], "le": int(time.time())}
+        d[sorte], d["vus"] = {"ticket": t["number"], "le": int(time.time())}, (d["vus"] + sigs)[-500:]
         enregistrer()   # avant le travail : une nuit interrompue ne rouvre pas le même ticket
         a.traiter({**t, "repository": {"name": depot}}, ids, confie=True)
         if sorte == "tests":
@@ -141,6 +141,35 @@ def travail(a, depot, sorte, titre, corps, ids, d, enregistrer):
             if hors:
                 a.commenter(depot, pr["number"], "À vérifier : cette pull request devait seulement ajouter des tests, elle change aussi "
                             + ", ".join(f"`{f}`" for f in hors[:10]) + ".")
+
+
+def ticket_ouvert(a, depot, n):
+    try:
+        return a.api("GET", f"/repos/{a.ORG}/{depot}/issues/{n}")["state"] == "open"
+    except a.urllib.error.HTTPError as x:
+        if x.code != 404:
+            raise
+        return False   # ticket effacé
+
+
+def analyser(a, depot):
+    """Résultat de « --relever » sur la branche principale, dans un conteneur jetable."""
+    bases = [x for b in ("trivy", "semgrep") if os.path.exists(f"/srv/hibou/{b}/date") for x in ("-v", f"/srv/hibou/{b}:/{b}:ro")]
+    nom = f"hibou-agent-nuit-{int(time.time())}"
+    try:
+        r = subprocess.run(["docker", "run", "--rm", "--name", nom, "--network", "hibou-forge_default", "--cap-drop", "ALL", "--security-opt",
+                            "no-new-privileges:true", "--pids-limit", "4096", "-v", "/srv/hibou/ssh:/home/node/.ssh:ro",
+                            "-v", f"{os.path.abspath(__file__)}:/nuit.py:ro", *bases,
+                            "-e", "TRIVY_CACHE_DIR=/trivy", "-e", "TRIVY_CACHE_BACKEND=memory", "-e", "TRIVY_SKIP_DB_UPDATE=true", "-e", "TRIVY_SKIP_CHECK_UPDATE=true",
+                            "-e", "TRIVY_OFFLINE_SCAN=true", "--entrypoint", "python3", "hibou/opencode:actuel", "-I", "/nuit.py", "--relever",
+                            f"git@forge.{a.DOMAINE}:{a.ORG}/{depot}.git"], capture_output=True, text=True, timeout=3000)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "rm", "-f", nom], capture_output=True)   # tuer « docker run » ne retire pas le conteneur
+        raise
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        raise RuntimeError(r.stderr.strip()[-200:] or "aucun résultat") from None
 
 
 def main():
@@ -170,32 +199,26 @@ def main():
         d, libres = etat.setdefault(depot, {"vus": []}), []
         for sorte in ("failles", "tests"):
             der = d.get(sorte)
-            if der and (time.time() - der["le"] < SEMAINE - 7200 or a.api("GET", f"/repos/{a.ORG}/{depot}/issues/{der['ticket']}")["state"] == "open"):
-                continue
-            libres.append(sorte)
+            if not der or time.time() - der["le"] >= SEMAINE - 7200:
+                libres.append(sorte)
         if not libres:
             continue
         if FIN <= time.localtime().tm_hour < 20:
             print("Heure de fin atteinte : la suite la nuit prochaine."); break
-        bases = [x for b in ("trivy", "semgrep") if os.path.exists(f"/srv/hibou/{b}/date") for x in ("-v", f"/srv/hibou/{b}:/{b}:ro")]
-        r = subprocess.run(["docker", "run", "--rm", "--network", "hibou-forge_default", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
-                            "--pids-limit", "4096", "-v", "/srv/hibou/ssh:/home/node/.ssh:ro", "-v", f"{os.path.abspath(__file__)}:/nuit.py:ro", *bases,
-                            "-e", "TRIVY_CACHE_DIR=/trivy", "-e", "TRIVY_CACHE_BACKEND=memory", "-e", "TRIVY_SKIP_DB_UPDATE=true", "-e", "TRIVY_SKIP_CHECK_UPDATE=true",
-                            "-e", "TRIVY_OFFLINE_SCAN=true", "--entrypoint", "python3", "hibou/opencode:actuel", "-I", "/nuit.py", "--relever",
-                            f"git@forge.{a.DOMAINE}:{a.ORG}/{depot}.git"], capture_output=True, text=True, timeout=3000)
         try:
-            vu = json.loads(r.stdout.strip().splitlines()[-1])
-        except (IndexError, ValueError):
-            print(f"{depot} : analyse impossible ({r.stderr.strip()[-200:]})"); continue
-        nouveau = lambda x: x not in d["vus"]
-        choix = [f for f in vu["failles"] if nouveau(f["sig"]) and corrigeable(f, versions)][:5] if "failles" in libres else []
-        fichiers = [c for c in vu["tests"] if nouveau(c)] if "tests" in libres else []
+            libres = [s for s in libres if s not in d or not ticket_ouvert(a, depot, d[s]["ticket"])]
+            if not libres:
+                continue
+            vu, nouveau = analyser(a, depot), lambda x: x not in d["vus"]
+            choix = [f for f in vu["failles"] if nouveau(f["sig"]) and corrigeable(f, versions)][:5] if "failles" in libres else []
+            fichiers = [c for c in vu["tests"] if nouveau(c)] if "tests" in libres else []
+        except Exception as x:  # noqa: BLE001 : un dépôt en échec n'arrête pas la nuit
+            print(f"{depot} : analyse impossible ({x.__class__.__name__}: {str(x)[-200:]})"); continue
         for sorte, quoi, sigs in (("failles", choix, [f["sig"] for f in choix]), ("tests", fichiers, fichiers[:1])):
             if quoi:
-                d["vus"] = (d["vus"] + sigs)[-500:]
                 titre, corps = ticket_failles(quoi) if sorte == "failles" else ticket_tests(quoi[0])
                 try:
-                    travail(a, depot, sorte, titre, corps, ids, d, enregistrer); n += 1
+                    travail(a, depot, sorte, titre, corps, sigs, ids, d, enregistrer); n += 1
                 except Exception as x:  # noqa: BLE001 : un dépôt en échec n'arrête pas la nuit
                     print(f"{depot} : {sorte} en échec ({x.__class__.__name__}: {str(x)[:200]})")
     enregistrer()

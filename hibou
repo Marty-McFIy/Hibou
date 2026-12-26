@@ -12209,19 +12209,31 @@ def appelant(entetes):
     return ""
 
 
+def reservee(chemin, arbre, marquees):
+    """Page de la documentation réservée à une équipe : son en-tête, ou un fichier .equipe plus haut. Fonction pure, testée par autotest."""
+    c = chemin.removeprefix(".hibou/texte/")   # texte tiré d'un document : rangé comme lui
+    return chemin in marquees or any(c.startswith(d[:-len(".equipe")]) for d in arbre if d == ".equipe" or d.endswith("/.equipe"))
+
+
 def code(termes, agent=False):
     racine, lignes = os.path.join(DEPOTS, ORG), []
     for nom in sorted(os.listdir(racine)):
         if not nom.endswith(".git") or (nom.endswith(".wiki.git") if agent else nom[:-4] == DOCS):
             continue
-        git = os.path.join(racine, nom)
+        git, arbre, marquees = os.path.join(racine, nom), [], set()
+        if nom[:-4] == DOCS:   # l'agent ne cite pas ailleurs une page réservée à une équipe
+            arbre = subprocess.run(["git", "--git-dir", git, "ls-tree", "-r", "-z", "--name-only", "HEAD"], capture_output=True, text=True, timeout=30, check=True).stdout.split("\0")
+            m = subprocess.run(["git", "--git-dir", git, "grep", "-l", "-z", "-I", "-E", "-e", "^equipes?:", "HEAD", "--"], capture_output=True, text=True, timeout=30)
+            if m.returncode > 1:
+                m.check_returncode()
+            marquees = {x.split(":", 1)[-1] for x in m.stdout.split("\0")}
         # Un mot à la fois (avec sa limite) : un mot banal ne prend pas toute la place d'un mot rare.
         for t in termes:
             r = subprocess.run(["git", "--git-dir", git, "grep", "-n", "-I", "-i", "-F", "--max-count", "5", "-e", t, "HEAD", "--"],
                                capture_output=True, text=True, timeout=30)
             for l in r.stdout.splitlines()[:300]:
                 _, chemin, n, texte = (l.split(":", 3) + ["", "", ""])[:4]
-                if n.isdigit():
+                if n.isdigit() and not reservee(chemin, arbre, marquees):
                     lignes.append((nom[:-4], chemin, int(n), texte))
     return [{"depot": d, "chemin": c, "branche": branche(os.path.join(racine, d + ".git")), "lignes": ls}
             for d, c, ls in classer(lignes, termes, *((4, 12) if agent else ()))]
@@ -12292,6 +12304,8 @@ def autotest():
     assert [appelant(x) for x in ({"X-Hibou-Cle": "k"}, {"X-Hibou-Agent": ""}, {}, {"X-Hibou-Cle": "é"})] == ["chat", "", "", ""]
     os.environ["JETON_AGENT"] = "j"
     assert appelant({"X-Hibou-Agent": "j"}) == "agent" and appelant({"X-Hibou-Cle": "j"}) == ""
+    a = ["docs/rh/.equipe", "docs/rh/a.md", "docs/b.md"]
+    assert [reservee(c, a, {"docs/c.md"}) for c in ("docs/rh/a.md", ".hibou/texte/docs/rh/x.pdf.txt", "docs/c.md", "docs/b.md", "docs/rhum.md")] == [True] * 3 + [False] * 2
     l = [("a", "x.py", 1, "def sauvegarde():"), ("a", "x.py", 9, "pbs = 1"), ("b", "y.py", 3, "sauvegarde"),
          ("b", "y.py", 4, "sauvegarde 2"), ("b", "y.py", 5, "sauvegarde 3")]
     r = classer(l, ["sauvegarde", "pbs"])
@@ -14715,7 +14729,7 @@ assert v == "# P\n\n## Règles retenues\n\n- A longue règle. (#1)\n- Nomme en f
 assert a.duree_lisible(53) == "53 s" and a.duree_lisible(600) == "10 min"
 print("agent : autotest réussi")
 PY
-  python3 -I - "$ICI_HIBOU/amorces/agent/nuit.py" <<'PY' || erreur "Travaux de nuit de l'agent : failles ou tests manquants mal choisis."
+  python3 -I - "$ICI_HIBOU/amorces/agent/nuit.py" "$ag" <<'PY' || erreur "Travaux de nuit de l'agent : failles ou tests manquants mal choisis."
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("n", sys.argv[1]); n = importlib.util.module_from_spec(spec); spec.loader.exec_module(n)
 assert [n.est_test(c) for c in ("tests/a.py", "test_a.py", "a_test.go", "src/a.spec.ts", "AppTest.java", "P.Tests/X.cs", "src/a.py", "contest.py", "latest.js")] == [True] * 6 + [False] * 3
@@ -14733,6 +14747,13 @@ r = n.failles(t, s)
 assert [x["sig"] for x in r] == ["requests|2.31.0", "a.py|sql", "Dockerfile|DS002"] and "CVE-1, CVE-2, corrigé" in r[0]["texte"] and n.failles(None, None) == [], r
 assert [n.corrigeable(x, lambda g, p: ["2.30.0", "2.10"]) for x in r] == [False, True, True] and n.corrigeable(r[0], lambda g, p: ["2.31.0"])
 assert "2 failles relevées" in n.ticket_failles(r[:2])[0] and "1 faille relevée " in n.ticket_failles(r[:1])[0]
+import types, urllib.error
+class Faux:   # forge qui refuse d'ouvrir un ticket, et dont l'ancien ticket a été supprimé
+    ETAT, ORG, urllib = sys.argv[2], "hibou", types.SimpleNamespace(error=urllib.error)
+    def api(m, p, corps=None): raise urllib.error.HTTPError(p, 404 if m == "GET" else 500, "", {}, None)
+d = {"vus": []}
+try: n.travail(Faux, "d", "tests", "t", "c", ["src/a.py"], {}, d, lambda: None); assert False
+except urllib.error.HTTPError: assert d == {"vus": []} and not n.ticket_ouvert(Faux, "d", 1)
 print("agent, la nuit : autotest réussi")
 PY
   # N808 : organisations de Hibou · Code et leur comparaison ; chaque contrôle caché échoue bien sur le projet de départ.

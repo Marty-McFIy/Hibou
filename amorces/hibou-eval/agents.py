@@ -102,7 +102,7 @@ def comparer(o):
                     try:
                         ok, s, j, sa, rem = essai(a, os.path.join(d, n), t)
                     except Exception as x:  # noqa: BLE001 : un essai cassé compte comme raté, la suite continue
-                        ok, s, j, sa, rem = False, 0, 0, 0, f"{x.__class__.__name__}: {str(x)[:150]}"
+                        ok, s, j, sa, rem = False, o.duree, 0, 0, f"{x.__class__.__name__}: {str(x)[:150]}"
                     mesures[n].append((ok, s, j)); w.writerow([tour, t.name, n, int(ok), round(s), j, sa, rem]); f.flush()
                     print(f"  {t.name:<14} {n:<12} {'réussi' if ok else 'raté  '} {s:5.0f} s {j:>8} jetons, {sa} sous-agent(s) {rem}", flush=True)
     print()

@@ -4011,14 +4011,16 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   « plan » et une liste fermée de commandes de lecture ; toute autre demande d’accord est refusée. Le plan va dans le ticket ; l’étiquette `hibou`
   transmet ensuite ce plan et les commentaires qui le suivent. Seul un plan écrit par le compte de l’agent est reconnu.
 - Test : vraie Forgejo 17.0.5 et vrai OpenCode 2.6.7, modèle simulé qui tente trois écritures : les trois refusées, lecture permise, plan publié en
-  9 s, puis pull request d’après le plan corrigé.
+  9 s, puis pull request d’après le plan corrigé. Avec un vrai petit modèle (4 milliards de paramètres, sur processeur) : plan juste en 5 min, puis
+  fonction et tests conformes au plan, pull request ouverte en 17 min.
+- Relecture du code : le dernier plan reste joint même suivi de plus de dix commentaires.
 
 ### N802 — Hibou · Code ne voyait que le projet ouvert
 
 - Constat : l’agent réécrit ce qu’un autre dépôt contient déjà ; il faudrait les cloner tous pour le savoir.
 - Diff : commande `forgejo-chercher` dans l’image de l’agent, permise sans question, « plan » compris. Elle appelle `hibou-recherche`, le service du
-  chat, qui reconnaît l’agent à son jeton Forgejo : pas de clé de plus, lecture seule, `/notifier` refusé. Pour lui : `hibou-docs` compris, wikis exclus,
-  quatre lignes par fichier et douze fichiers. Le service démarre aussi sur une forge sans le chat.
+  chat, qui reconnaît l’agent à son jeton Forgejo : pas de clé de plus, lecture seule, `/notifier` refusé. Pour lui : `hibou-docs` compris, sauf
+  les pages réservées à une équipe, wikis exclus, quatre lignes par fichier et douze fichiers. Le service démarre aussi sur une forge sans le chat.
 - Test : vraie Forgejo, commande lancée dans l’image de l’agent : code et tickets trouvés, fichier lu, faux jeton refusé, `/notifier` en 401 ; autotest.
 
 ### N803 — Agent des tickets : les relectures restaient sans suite
@@ -4031,6 +4033,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   n’étaient pas vues et l’agent attendait sans fin. Arrêt du service : le conteneur est retiré.
 - Test : même forge ; relecture de trois remarques reprise en 16 s, deux réponses dans leur fil, remarque d’une personne hors équipe dev ignorée,
   interruption signalée, second passage sans effet ; autotest de l’agent.
+- Relecture du code : une réponse que Forgejo refuse dans son fil (ligne disparue) part dans le bilan au lieu d’être perdue.
 
 ### N804 — Règles du projet retenues d’une relecture à l’autre
 
@@ -4056,7 +4059,9 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   projet, dans un conteneur jetable sans jeton. Retenu : gravité haute ou critique, cinq points par ticket, un point par paquet ou par ligne. Une dépendance
   n’est proposée que si le miroir a une version corrigée. Secrets exclus : c’est à une personne de les changer. Le ticket est traité aussitôt par l’agent
   des tickets, sous le même verrou. Un travail de chaque sorte par projet et par semaine, aucun nouveau après 5 h, jamais deux fois le même point.
-  Dépôts `hibou-*`, `modele-*`, archivés ou modèles exclus. `HIBOU_AGENT_NUIT=0` : minuterie arrêtée.
+  Dépôts `hibou-*`, `modele-*`, archivés ou modèles exclus. `HIBOU_AGENT_NUIT=0` : minuterie arrêtée ; `ecrire_config` garde ce réglage et
+  `HIBOU_AGENTS`. Un ticket supprimé, une analyse trop longue ou un refus de Forgejo ne fait passer que ce projet ; un point n’est noté « vu » qu’une fois son
+  ticket ouvert.
 - Test : vraie Forgejo, vrais Trivy 0.77.0 et Semgrep 1.189.0, projet piégé : injection SQL, commande construite, image en root et paquet corrigé au miroir
   retenus ; paquet sans version corrigée au miroir laissé de côté. Analyse en 25 s. Modèle simulé pour la correction ; autotest des choix.
 

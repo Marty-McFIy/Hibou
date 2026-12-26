@@ -56,6 +56,7 @@ GITLEAKS="8.30.1"                  # 0.13.0 : secrets oubliés dans le code (CI 
 OSV_SCANNER="2.7.1"                # 0.13.0 : dépendances à failles connues, hors ligne avec la base OSV du bundle
 OSV_ECOSYSTEMES="PyPI npm Go Maven NuGet crates.io"  # bases OSV embarquées, rafraîchies à chaque préparation
 SEMGREP="1.189.0"                  # 0.17.0 : analyse du code (CI), roue officielle PyPI, empreinte vérifiée
+PLAYWRIGHT="1.66.1"                # N819 : pilote le Chromium de l’image de l’agent (hibou-parcours), paquet npm playwright-core
 SEMGREP_REGLES="p/default"         # jeu de règles Semgrep embarqué (~2,5 Mo), rafraîchi à chaque préparation
 CONTINUE_VSCODE="2.1.0"            # 0.18.0 (#52) : extension Continue pour VS Code (Open VSX, empreinte publiée vérifiée)
 CONTINUE_JETBRAINS="1.0.67"        # 0.18.0 (#52) : plugin Continue pour JetBrains (Marketplace, empreinte figée ci-dessous)
@@ -867,6 +868,26 @@ SMB
   printf 'Partage de la documentation : %s  compte lecture, mot de passe %s\n' "$unc" "$(cat "$mdp")" >> "$acces"
   fait "Partage $unc en lecture seule (compte « lecture », mot de passe dans $acces), réseaux : $reseaux."
 }
+apercus_actifs() { deploie dev && composant ci && [[ "${HIBOU_APERCUS:-3}" != 0 ]]; }   # N816 : aperçu des pull requests
+site_apercus() {  # bloc du Caddyfile : https://<projet>-<numéro>.apercu.<domaine> → conteneur apercu-<projet>-<numéro>
+  local n; n=$(tr -cd . <<< "$DOMAINE" | wc -c); n=$((n + 2))   # rang, depuis la droite, du premier mot de l’adresse
+  # L’application d’une branche n’est pas sûre : elle ne reçoit ni la session de la personne ni son nom, et ne pose pas de témoin sur les autres sites.
+  # shortcut: une page peut encore poser elle-même un témoin sur tout le domaine ; un domaine à part demanderait sa propre connexion.
+  cat <<EOF
+*.apercu.$DOMAINE {
+	import hibou
+	import https_seul
+	route {
+		import sso hibou:dev,hibou:owners
+		reverse_proxy apercu-{labels.$n}:8080 {
+			header_up Cookie "(__Secure-hibou|hibou-poste)[^;]*(; ?|$)" ""
+			header_up -X-Auth-Request-*
+			header_down Set-Cookie "(?i); *domain=[^;]*" ""
+		}
+	}
+}
+EOF
+}
 noms_dns() {  # noms des sites de forge présents
   local n absents_l; absents_l=" $(absents sites) "
   for n in accueil forge docs supervision alertes chat code; do [[ "$absents_l" == *" $n "* ]] || printf '%s ' "$n"; done
@@ -922,7 +943,7 @@ listes_miroir() {  # dossier : modèles de listes, jamais écrasés
   # Sélection de départ : les bibliothèques et images les plus courantes en développement, à compléter ou élaguer.
   declare -A ex=(
     [requirements.txt]=$'# Paquets Python, syntaxe pip (une ligne par paquet, -r autre-liste.txt possible).\n# Web et API\nrequests\nhttpx\naiohttp\nwebsockets\nfastapi\nuvicorn[standard]\ngunicorn\nflask\ndjango\ndjangorestframework\njinja2\n# Données et bases\npydantic\npydantic-settings\nsqlalchemy\nalembic\npsycopg[binary]\npymysql\nredis\ncelery\n# Calcul et fichiers\nnumpy\npandas\nscipy\nscikit-learn\nmatplotlib\nopenpyxl\npython-docx\npillow\nbeautifulsoup4\nlxml\npyyaml\njsonschema\n# Outils, ligne de commande, journalisation\nclick\ntyper\nrich\npython-dotenv\nloguru\ntenacity\n# Infra et sécurité\nparamiko\nnetmiko\nansible-core\nldap3\ncryptography\nbcrypt\nargon2-cffi\npyjwt\n# Tests et qualité\npytest\npytest-cov\npytest-asyncio\npytest-mock\nhypothesis\nruff\nblack\nmypy\npre-commit\ntox\n'
-    [npm-packages.txt]=$'# Paquets npm, nom ou nom@version.\n# Langage et outils\ntypescript\ntsx\n@types/node\neslint\n@eslint/js\ntypescript-eslint\nprettier\nnodemon\n# Interfaces\nvite\nreact\nreact-dom\n@vitejs/plugin-react\nvue\ntailwindcss\npostcss\nautoprefixer\n# Serveurs et utilitaires\nexpress\nfastify\nws\nsocket.io\naxios\nzod\nlodash\ndayjs\ndotenv\nuuid\ncommander\nchalk\npino\n# Tests\nvitest\njest\n'
+    [npm-packages.txt]=$'# Paquets npm, nom ou nom@version.\n# Langage et outils\ntypescript\ntsx\n@types/node\neslint\n@eslint/js\ntypescript-eslint\nprettier\nnodemon\n# Interfaces\nvite\nreact\nreact-dom\n@vitejs/plugin-react\nvue\ntailwindcss\npostcss\nautoprefixer\n# Serveurs et utilitaires\nexpress\nfastify\npg\nmysql2\nws\nsocket.io\naxios\nzod\nlodash\ndayjs\ndotenv\nuuid\ncommander\nchalk\npino\n# Tests\nvitest\njest\n'
     [git-repos.txt]=$'# Dépôts git copiés dans l’organisation hibou.\nhttps://github.com/github/gitignore.git\nhttps://github.com/pre-commit/pre-commit-hooks.git\n'
     [maven-packages.txt]=$'# Paquets Maven, groupId:artifactId:version (dépendances comprises). Les greffons du modèle Java sont ajoutés d’office.\norg.junit.jupiter:junit-jupiter:5.11.4\norg.assertj:assertj-core:3.27.3\norg.mockito:mockito-core:5.15.2\ncom.fasterxml.jackson.core:jackson-databind:2.18.2\ncom.google.guava:guava:33.4.0-jre\norg.apache.commons:commons-lang3:3.17.0\norg.slf4j:slf4j-api:2.0.16\nch.qos.logback:logback-classic:1.5.16\n'
     [nuget-packages.txt]=$'# Paquets NuGet, Id ou Id@version (dépendances comprises). Ceux du modèle .NET sont ajoutés d’office.\nxunit@2.9.3\nxunit.runner.visualstudio@3.0.1\nMicrosoft.NET.Test.Sdk@17.12.0\ncoverlet.collector\nNewtonsoft.Json\nSerilog\nSerilog.Sinks.Console\nDapper\nFluentAssertions@7.0.0\n'
@@ -1052,7 +1073,7 @@ ecrire_config() {  # dossier
              VMID_FORGE VMID_DOC VMID_DEV DISQUE_FORGE DISQUE_DOC DISQUE_DEV RAM_FORGE CPU_FORGE STOCKAGE STOCKAGE_SAUVEGARDE STOCKAGE_DONNEES DISQUE_DONNEES \
              DEV_GPU DEV_GO DEV_NB DOC_GPU DOC_GO DOC_NB IMG_GPU IMG_GO IMG_NB RAG_GPU RAG_GO RAG_NB RERANKER ROLES PALIERS PROFIL_DEV PROFIL_DOC DEV_CHOIX CANDIDATS CANDIDAT_DOC CANDIDAT_DEV CANDIDAT_IMG MIROIR PY_VERSIONS SECURITE SECURITE_SOURCES COMPOSANTS MODELE_EXPORT \
              AD_SERVEUR AD_IP AD_PORT AD_BASE AD_COMPTE AD_GROUPE_DOC AD_GROUPE_DEV AD_GROUPE_ADMIN AD_CA HA_FORGE CPU_TYPE_FORGE \
-             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CONSERVATION_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER NUIT_DOCS NUIT_BALAYAGE NUIT_SURVEILLER AGENT_NUIT AGENTS SECRETS_JOURS RENFORT; do
+             PBS_SERVEUR PBS_DATASTORE PBS_JETON PBS_EMPREINTE AUDIT_MOIS CONSERVATION_MOIS CLAVIER NUIT_ACTIF NUIT_PLAGE NUIT_EQUIPEMENTS NUIT_PVE NUIT_ACTIONS NUIT_PREPARER NUIT_DOCS NUIT_BALAYAGE NUIT_SURVEILLER AGENT_NUIT APERCUS AGENTS SECRETS_JOURS RENFORT; do
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
@@ -2084,6 +2105,78 @@ def contexte_depot(api, depot, sha, jeton, forgejo):
     return regles, refusees
 
 
+# Relecteurs spécialisés (N818) : (nom, chemins concernés, lignes ajoutées concernées, ce qu’il cherche). Deux au plus par pull request, dans cet ordre.
+SPECIALISTES = [
+    ("sécurité", r"(?i)auth|login|session|token|crypt|passw|permission|droits|acl\b|oauth|ldap",
+     r"(?i)passw|secret|token|\beval\(|\bexec\(|subprocess|child_process|innerHTML|dangerouslySet|pickle|yaml\.load\(|verify\s*=\s*False|set-?cookie",
+     "les contrôles d’accès oubliés ou contournables, les entrées non vérifiées (injection SQL, commande, chemin, HTML), les secrets écrits ou journalisés, "
+     "les vérifications désactivées, les sessions et jetons mal limités"),
+    ("données", r"(?i)migrat|schema|\.sql$|models?(\.py|/)|alembic|prisma",
+     r"(?i)\b(alter|drop|truncate|create)\s+(table|column|index|database)|delete\s+from|update\s+\w+\s+set",
+     "les migrations qui perdent des données ou bloquent une grande table, les étapes sans retour arrière, les écritures sans transaction, les contraintes et index "
+     "manquants, les données existantes que le nouveau code ne sait pas lire"),
+    ("infrastructure", r"(?i)dockerfile|compose.*\.ya?ml|\.tf$|(^|/)\.(forgejo|github)/|nginx|caddy|ansible|\.service$|helm|k8s", r"(?!)",
+     "les conteneurs lancés avec trop de droits, les ports ouverts sans besoin, les versions non figées, les volumes et secrets mal montés, une panne au redémarrage, "
+     "un travail de CI qui peut réussir sans rien vérifier"),
+    ("performances", r"(?!)", r"(?i)\.(all|query|execute|fetchall|find|findMany|objects)\(|SELECT\s.+FROM|await\s+fetch|requests\.(get|post)|readFileSync",
+     "les requêtes ou appels réseau dans une boucle, les tables ou fichiers lus en entier sans limite, les calculs refaits à chaque demande, la mémoire qui grandit sans fin, "
+     "l’attente bloquante dans du code asynchrone"),
+    ("interface", r"(?i)\.(html?|jsx|tsx|vue|svelte|css|scss)$", r"(?!)",
+     "les champs sans étiquette, les actions impossibles au clavier, les contrastes faibles, les états vide, chargement et erreur oubliés, ce qui déborde sur un téléphone"),
+]
+
+
+def fichiers_du_diff(diff):
+    """{fichier: (lignes ajoutées, nombre de lignes retirées)}. Fonction pure, testée par autotest."""
+    sortie, f, avant = {}, None, ""
+    for l in diff.splitlines():
+        if l.startswith("diff --git "):
+            f = None
+        elif f is None and l.startswith("--- "):
+            avant = l[6:]
+        elif f is None and l.startswith("+++ "):
+            f = l[6:] if l.startswith("+++ b/") else avant   # « +++ /dev/null » : fichier effacé
+            sortie[f] = ([], 0)
+        elif f and l.startswith("+"):
+            sortie[f][0].append(l[1:])
+        elif f and l.startswith("-"):
+            sortie[f] = (sortie[f][0], sortie[f][1] + 1)
+    return sortie
+
+
+def specialistes(diff):
+    """[(nom, ce qu’il cherche)] : les relecteurs que ces fichiers appellent. Fonction pure, testée par autotest."""
+    fs = {f: v for f, v in fichiers_du_diff(diff).items() if not re.search(r"\.(md|txt|lock)$|package-lock\.json$|(^|/)tests?/", f)}
+    return [(nom, cherche) for nom, chemins, lignes, cherche in SPECIALISTES
+            if any(re.search(chemins, f) or any(re.search(lignes, l) for l in v[0]) for f, v in fs.items())][:2]
+
+
+def risque(diff):
+    """(niveau, raisons) d’après les fichiers touchés, sans modèle : le même diff donne toujours le même niveau. Fonction pure, testée par autotest."""
+    fs, haut, moyen = fichiers_du_diff(diff), [], []
+    est_test = lambda f: bool(re.search(r"(^|/)(tests?|__tests__|specs?)/|(^|/)test_|[._-](test|spec)\.\w+$|_test\.\w+$|Tests?\.\w+$", f))
+    code = [f for f in fs if not est_test(f) and re.search(r"\.(py|m?js|tsx?|jsx|go|java|kt|cs|rs|rb|php|sh|ps1|sql|vue|svelte|c|cpp|h)$|Dockerfile", f)]
+    noms = " ".join(f for f in fs if not est_test(f) and not f.endswith(".md"))
+    if re.search(SPECIALISTES[0][1], noms):
+        haut.append("connexion, droits ou secrets")
+    if any(re.search(SPECIALISTES[1][2], l) for f, v in fs.items() if not est_test(f) and not f.endswith(".md") for l in v[0]):
+        haut.append("structure ou effacement de données")
+    if re.search(SPECIALISTES[2][1], noms):
+        haut.append("CI, conteneurs ou déploiement")
+    if any(est_test(f) and v[1] > len(v[0]) for f, v in fs.items()):
+        haut.append("tests retirés")
+    total = sum(len(v[0]) + v[1] for f, v in fs.items() if not re.search(r"\.(md|lock)$|package-lock\.json$", f))
+    if total > 600:
+        haut.append(f"{total} lignes changées")
+    if re.search(r"requirements[\w.-]*\.txt|package\.json|go\.mod|Cargo\.toml|pom\.xml|\.csproj|build\.gradle", noms):
+        moyen.append("dépendances")
+    if code and not any(est_test(f) for f in fs):
+        moyen.append("code changé sans test")
+    if haut:
+        return "élevé", haut + moyen
+    return ("moyen", moyen or ["code changé, avec ses tests"]) if code or moyen else ("faible", ["ni code ni réglage"])
+
+
 def relire(depot, numero, titre, lien="", sha=""):
     e = os.environ
     api = f"{e['FORGEJO']}/api/v1/repos/{depot}/pulls/{numero}"
@@ -2125,6 +2218,26 @@ def relire(depot, numero, titre, lien="", sha=""):
                 vus.update((p.strip(), probleme(p))); paragraphes.append(p.strip())
         if not paragraphes and choix.get("finish_reason") == "length":  # rien d’écrit : ce n’est pas « Rien à signaler »
             raise ValueError("le modèle a atteint sa limite de longueur sans rendre d’avis")
+        # N818 : relecteurs spécialisés, une question chacun ; seules leurs remarques placées sont gardées, puis contrôlées comme les autres.
+        places = {REMARQUE.match(p).groups() for p in paragraphes if REMARQUE.match(p)}
+        passes = []
+        for nom, cherche in specialistes(diff):
+            try:
+                c = json.loads(http("POST", f"{e['LLM_URL']}/chat/completions", cle=e["LLM_CLE"], corps={
+                    "model": e["MODELE"], "temperature": 0.2, "max_tokens": 1024, "presence_penalty": 1.0, "chat_template_kwargs": {"enable_thinking": False},
+                    "messages": [{"role": "system", "content": CONSIGNE.split("Commence par")[0] + f"Tu es ici le relecteur « {nom} » : cherche seulement {cherche}. Un autre relecteur s’occupe "
+                                  "du reste. Cinq remarques au plus, sans résumé. Si rien ne te concerne, réponds seulement : « Rien à signaler. »"},
+                                 {"role": "user", "content": demande}]}))["choices"][0]["message"].get("content") or ""
+                passes.append(nom)
+            except Exception as x:   # l’avis général reste, même si un spécialiste ne répond pas
+                print(f"{depot}#{numero} : relecteur {nom} sans réponse : {x.__class__.__name__}", flush=True)
+                continue
+            for p in blocs(c):
+                m = REMARQUE.match(p)
+                if m and m.groups() not in places and probleme(p) not in vus:
+                    places.add(m.groups()); vus.add(probleme(p)); paragraphes.append(p.strip())
+        if len(paragraphes) > 1 and any(REMARQUE.match(p) for p in paragraphes):
+            paragraphes = [p for p in paragraphes if p.strip(" «»") != "Rien à signaler."]
         ref = sha or relu
         paragraphes = controler(
             paragraphes,
@@ -2141,7 +2254,9 @@ def relire(depot, numero, titre, lien="", sha=""):
             avis += f"\n\n_Diff trop long : seuls les {LIMITE // 1000} premiers milliers de caractères ont été relus._"
         if tests:
             avis = f"**Tests** : {tests}.\n\n" + avis
-        avis += (f"\n\n<sub>Relecture Hibou ({e['MODELE']}){', avec les guides de sécurité' if guides else ''}, "
+        niveau, raisons = risque(diff)
+        avis = (f"**Risque {niveau}** : {', '.join(raisons)}." + (" À faire relire par une personne qui connaît cette partie." if niveau == "élevé" else "") + "\n\n" + avis)
+        avis += (f"\n\n<sub>Relecture Hibou ({e['MODELE']}){', avec les guides de sécurité' if guides else ''}{', et les relecteurs ' + ' et '.join(passes) if passes else ''}, "
                  "consultative : la décision reste humaine.</sub>")
         if json.loads(http("GET", api, e["JETON"])).get("state") != "open":   # fermée ou fusionnée pendant la relecture
             print(f"{depot}#{numero} fermée pendant la relecture : avis non publié", flush=True)
@@ -2250,6 +2365,13 @@ def autotest():
         return "a\nb\nc"
     assert controler(ps, lu, demande) == [ps[0], ps[3], ps[4]] and len(vu) == 1 and "[L3] c" in vu[0] and "Remarque 2 : **x.py:9**" in vu[0], vu
     assert controler(ps[:3], lu, demande) == [ps[0], "Rien à signaler."] and controler(ps, lu, lambda t: 1 / 0) == ps
+    # N818 : niveau de risque et relecteurs spécialisés, d’après les fichiers touchés.
+    dd = lambda f, plus=(), moins=(), fin=None: f"diff --git a/{f} b/{f}\n--- a/{f}\n+++ {fin or 'b/' + f}\n@@ -1 +1 @@\n" + "".join(f"-{l}\n" for l in moins) + "".join(f"+{l}\n" for l in plus)
+    assert risque(dd("docs/a.md", ["alter table x"])) == ("faible", ["ni code ni réglage"]) and specialistes(dd("docs/auth.md", ["token"])) == []
+    assert risque(dd("src/prix.py", ["x = 1"])) == ("moyen", ["code changé sans test"]) and risque(dd("src/prix.py", ["x = 1"]) + dd("tests/test_prix.py", ["y"]))[0] == "moyen"
+    assert risque(dd("src/login.py", ["x"]))[0] == "élevé" and "structure ou effacement de données" in risque(dd("m/001.sql", ["DROP TABLE clients;"]))[1]
+    assert "tests retirés" in risque(dd("tests/test_a.py", [], ["a", "b"], "/dev/null"))[1] and risque(dd("a.py", ["x"] * 601))[0] == "élevé" and risque("") == ("faible", ["ni code ni réglage"])
+    assert [n for n, _ in specialistes(dd("src/login.py", ["cur.execute(q)"]) + dd("page.html", ["<p>"]))] == ["sécurité", "performances"] and specialistes(dd("Dockerfile", ["USER root"]))[0][0] == "infrastructure"
     print("relecteur : autotest réussi")
 
 
@@ -2427,6 +2549,11 @@ GR
   cat > "$CTX/Dockerfile" <<EOF
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep curl jq python3 python3-venv python3-pip python3-pytest golang-go default-jdk-headless maven gcc libc6-dev unzip xz-utils chromium fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+# N815 : PostgreSQL et MariaDB pour hibou-base, sans base créée à l’installation ni service. N819 : Playwright pilote le Chromium de Debian, son ffmpeg filme.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+RUN mkdir -p /etc/postgresql-common && echo 'create_main_cluster = false' > /etc/postgresql-common/createcluster.conf \\
+    && apt-get update && apt-get install -y --no-install-recommends postgresql mariadb-server && rm -rf /var/lib/apt/lists/* /var/lib/mysql/* \\
+    && npm install -g playwright-core@${PLAYWRIGHT} && playwright-core install ffmpeg
 # 0.22.0 : Rust (rustc, cargo ; crates par le registre Cargo de forge) et Gradle (miroir Maven de forge, script d’init).
 COPY $ru $gr hibou.gradle /tmp/
 RUN cd /tmp && tar xJf $ru && ./rust-$RUST_VERSION-x86_64-unknown-linux-gnu/install.sh --prefix=/usr/local \\
@@ -2444,7 +2571,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIE
 RUN npm install -g @opencode/cli@${OPENCODE_VERSION}
 # Seuls les réglages posés par Hibou comptent (mêmes variables dans hibou-code et les installateurs des postes).
 ENV OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_DISABLE_CLAUDE_CODE=1
-COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets forgejo-chercher hibou-capture gitleaks osv-scanner trivy hibou-fiche /usr/local/bin/
+COPY forgejo-nouveau-depot forgejo-pr forgejo-tickets forgejo-chercher hibou-capture gitleaks osv-scanner trivy hibou-fiche outils/ /usr/local/bin/
 COPY ${sgw} /tmp/
 RUN python3 -m venv /opt/semgrep && /opt/semgrep/bin/pip install -q --no-cache-dir /tmp/${sgw} && rm -f /tmp/${sgw} && ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep
 USER node
@@ -2452,6 +2579,8 @@ WORKDIR /workspace
 ENTRYPOINT ["opencode"]
 CMD ["serve", "--hostname", "0.0.0.0", "--port", "4096"]
 EOF
+  # Commandes de l’agent, de la CI et des aperçus : tests, défaut reproduit, vraie base, application lancée et filmée (N810, N815, N816, N819).
+  cp -r "$ICI_HIBOU/amorces/agent/outils" "$CTX/outils"; chmod 755 "$CTX/outils/"*
   # Commandes toutes faites pour l’agent : un petit modèle se trompe d’adresse ou casse le JSON d’un curl écrit à la main.
   cat > "$CTX/forgejo-nouveau-depot" <<'SH'
 #!/bin/sh
@@ -2499,12 +2628,12 @@ SH
 # Sans titre ni description (#48), ils sont tirés des commits et du diff.
 set -eu
 t="${1:-}"; d="${2:-}"
-captures() {  # N805 : images de hibou-capture jointes à la pull request $1, en un commentaire ; un échec n'arrête rien
+captures() {  # N805, N819 : images et films de hibou-capture et hibou-parcours joints à la pull request $1, en un commentaire ; un échec n'arrête rien
   c="$(git rev-parse --absolute-git-dir)/captures"; m=""
-  for f in "$c"/*.png; do
+  for f in "$c"/*.png "$c"/*.webm; do
     [ -s "$f" ] || continue
-    a=$(curl -fsS -m 60 -H "Authorization: token $FORGEJO_TOKEN" -F "attachment=@$f;type=image/png" \
-      "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/issues/$1/assets" | jq -r '"![\(.name)](\(.browser_download_url))"') || continue
+    a=$(curl -fsS -m 60 -H "Authorization: token $FORGEJO_TOKEN" -F "attachment=@$f" "$FORGEJO_URL/api/v1/repos/$FORGEJO_ORG/$p/issues/$1/assets" \
+      | jq -r 'if (.name | endswith(".webm")) then "<video controls src=\"\(.browser_download_url)#t=0.5\"></video>" else "![\(.name)](\(.browser_download_url))" end') || continue
     m="$m
 $a"
   done
@@ -6725,6 +6854,7 @@ installer_forge() {
     # Toutes les applications sont sur forge ; doc et dev ne servent que leur API, derrière forge.
     for n in $(noms_dns); do printf 'address=/%s.%s/%s\n' "$n" "$DOMAINE" "$HIBOU_IP_FORGE"; done
     for n in $(roles_ia); do i="HIBOU_IP_${n^^}"; p="HIBOU_IP_PVE_${n^^}"; printf 'address=/%s.%s/%s\naddress=/pve-%s.%s/%s\n' "$n" "$DOMAINE" "${!i}" "$n" "$DOMAINE" "${!p}"; done
+    ! apercus_actifs || printf 'address=/apercu.%s/%s\n' "$DOMAINE" "$HIBOU_IP_FORGE"   # et tous ses sous-domaines (N816)
     n=1; for ip in $HIBOU_IP_CLUSTER; do printf 'address=/pve%s.%s/%s\n' "$n" "$DOMAINE" "$ip"; n=$((n + 1)); done
     ! portail_nu || printf 'host-record=%s,%s\n' "$DOMAINE" "$HIBOU_IP_FORGE"   # domaine nu seul (portail), pas ses sous-domaines
   } > /etc/dnsmasq.d/hibou.conf
@@ -7128,6 +7258,7 @@ $(routes_opencode)
 		respond "$(deploie dev && echo "Pas d’espace OpenCode pour ce compte. Demande à l’administrateur de t’ajouter à l’équipe dev." || echo "L’agent de code n’est pas déployé sur cette installation de Hibou.")" 403
 	}
 }
+$(! apercus_actifs || site_apercus)
 # API : la clé est vérifiée par le service de priorité de chaque serveur.
 $(for r in $(roles_ia); do ip="HIBOU_IP_${r^^}"; printf 'llm-%s.%s {\n\timport hibou\n\treverse_proxy %s:8080\n}\n' "$r" "$DOMAINE" "${!ip}"; done)
 EOF
@@ -7365,6 +7496,8 @@ $(services_opencode)
     env_file: ["/srv/hibou/amont.env"]   # secret ajouté par Caddy vers les services de l’hôte ; aucun autre conteneur ne l’a
     ports: ["80:80", "443:443"]   # 80 : page d’accueil en HTTP (certificat à télécharger avant de l’installer), le reste redirigé vers HTTPS
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data", "/srv/docs-site:/srv/docs:ro", "/srv/hibou/charte/caddy:/srv/charte:ro", "/srv/hibou/caddy-comptes:/etc/caddy/comptes:ro"]
+    networks: [default, apercus]
+networks: { apercus: { name: hibou-apercus, internal: true } }   # aperçus des pull requests (N816) : sans sortie, Caddy seul y entre
 volumes: { caddy: {}, prometheus: {}, grafana: {}, ntfy: {}, open-webui: {}, alertmanager: {} }
 EOF
   # Composants décochés (0.11.0) : leurs conteneurs et sites retirés ; « up --remove-orphans » arrête ceux qui tournaient,
@@ -7484,6 +7617,7 @@ PYA
   fi
   composant chat || recherche_installer   # avec le chat : amorcer_open_webui
   agent_etiquette "$b"
+  apercus_installer "$b"
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent | couleurs_charte > /srv/supervision/grafana/dashboards/agent.json
   ! composant ci || dependances_installer
   ! composant ci || dev_installer
@@ -7567,6 +7701,11 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 - Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request, ou met à jour celle qui est déjà ouverte ; sans arguments, titre et description sont tirés des commits).
 - Un lien en /compare/ n'est pas une pull request : seule \`forgejo-pr\` en ouvre une (elle affiche « Pull request ouverte : … »).
 - Avant d'écrire une fonction, un script ou un réglage qui existe peut-être ailleurs : \`forgejo-chercher <deux ou trois mots précis>\` (code et tickets de tous les projets), puis \`forgejo-chercher --lire <projet>/<chemin>\`. Reprends ce qui existe et cite sa source dans la pull request.
+- Tests du projet : \`hibou-tests\` (dépendances comprises, comme la CI). Le projet a besoin d'une vraie base : écris \`postgres\` ou \`mariadb\` dans \`.hibou/base\` ; elle est neuve à chaque passage et \`DATABASE_URL\` la désigne.
+- Bug à corriger : écris d'abord un test qui échoue à cause de lui, corrige ensuite, puis lance \`hibou-reproduire\` une fois tout commité : il vérifie que ce test échoue sur main et passe ici. Recopie sa dernière ligne dans la pull request.
+- Application à lancer : \`hibou-app demarrer\`, puis http://localhost:8080 ; \`hibou-app journal\` et \`hibou-app mesures\` disent ce qu'elle a fait. Commande trouvée seule, sinon à écrire dans \`.hibou/demarrer\` (elle écoute sur \`\$PORT\`).
+- Parcours changé dans une application (formulaire, bouton, connexion) : écris ses étapes dans un fichier hors du dépôt et lance \`hibou-parcours /tmp/<nom>.js <nom>\` (\`hibou-parcours\` seul donne un exemple). Le film part avec la pull request.
+- Page lente : \`hibou-mesurer\` donne la durée de chaque page, \`hibou-mesurer <dossier de main>\` compare avant et après.
 - Page web créée ou modifiée : avant \`forgejo-pr\`, lance \`hibou-capture <page.html>\` (ou \`hibou-capture http://localhost:<port>/\` avec le serveur lancé en fond), regarde les deux images, corrige ce qui déborde, ne se lit pas ou s'affiche en erreur dans la console, puis recommence une fois. \`forgejo-pr\` joint les images à la pull request.
 - Pour savoir quoi faire dans un projet existant : \`forgejo-tickets\`. Pour régler un ticket, nomme ta branche \`agent/<numéro>-<sujet>\` : \`forgejo-pr\` ajoutera « Closes #<numéro> » et le ticket se fermera à la fusion.
 - Donne l'adresse de la pull request à la fin. Une personne la relit et la fusionne.
@@ -8273,7 +8412,18 @@ tableau_agent() {  # 0.13.0 : agent par étiquette, mises à jour de dépendance
       stat("PR de dépendances"; 6; 14; "hibou_dependances_pull_requests"; "none"; fixe("@texte-doux")),
       stat("Dépendances vues il y a"; 12; 14; "(time() - hibou_dependances_timestamp) / 3600"; "suffix: h"; fixe("@texte-doux")),
       stat("Âge de la base de failles"; 18; 14; "(time() - hibou_osv_base_timestamp) / 86400"; "suffix: j";
-        {thresholds: {mode: "absolute", steps: [{color: "@succes", value: null}, {color: "@texte-doux", value: 30}, {color: "@danger", value: 60}]}, color: {mode: "thresholds"}})
+        {thresholds: {mode: "absolute", steps: [{color: "@succes", value: null}, {color: "@texte-doux", value: 30}, {color: "@danger", value: 60}]}, color: {mode: "thresholds"}}),
+      {type: "bargauge", title: "Note de qualité des projets (part du code à ranger)", datasource: $ds, gridPos: {x: 0, y: 19, w: 12, h: 9},
+       targets: [{expr: "sort_desc(hibou_projet_a_ranger)", legendFormat: "{{depot}}", refId: "A", instant: true}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "percentunit", min: 0, max: 0.4,
+         # Mêmes seuils que note(), dans amorces/agent/nuit.py.
+         mappings: ([["A", 0, 0.03], ["B", 0.03, 0.08], ["C", 0.08, 0.15], ["D", 0.15, 0.25], ["E", 0.25, 1]] | to_entries | map({type: "range", options: {from: .value[1], to: .value[2], result: {text: .value[0], index: .key}}})),
+         thresholds: {mode: "absolute", steps: [{color: "@succes", value: null}, {color: "@texte-doux", value: 0.08}, {color: "@danger", value: 0.25}]}}}},
+      {type: "bargauge", title: "Page la plus lente de chaque projet", datasource: $ds, gridPos: {x: 12, y: 19, w: 12, h: 9},
+       targets: [{expr: "sort_desc(hibou_projet_page_lente_secondes)", legendFormat: "{{depot}}", refId: "A", instant: true}],
+       options: {orientation: "horizontal", displayMode: "basic"},
+       fieldConfig: {defaults: {unit: "s", min: 0, thresholds: {mode: "absolute", steps: [{color: "@succes", value: null}, {color: "@danger", value: 1}]}}}}
     ]) | to_entries | map(.value + {id: (.key + 1)})
   }'
 }
@@ -9195,7 +9345,8 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
       "head*", "tail*", "wc*", "find*", "mkdir*", "touch*",
       "git add*", "git commit*", "git checkout*", "git switch*", "git branch*", "git stash*", "git fetch*", "git pull*", "git show*",
       "python*", "pytest*", "node*", "npm test*", "npm run*", "make*",
-      "forgejo-pr*", "forgejo-tickets*", "forgejo-chercher*", "hibou-capture*", "forgejo-nouveau-depot*"]) + $refus),
+      "forgejo-pr*", "forgejo-tickets*", "forgejo-chercher*", "hibou-capture*", "forgejo-nouveau-depot*",
+      "hibou-tests*", "hibou-reproduire*", "hibou-app *", "hibou-parcours*", "hibou-mesurer*"]) + $refus),
     agents: {
       # 0.22.0 : titres de session sur le même modèle : sinon OpenCode peut en prendre un autre et le serveur dev
       # recharge 30 à 40 Go à chaque fois (deux modèles principaux, un seul chargé).
@@ -11736,6 +11887,13 @@ runner_ci() {
       done; true; } > /srv/supervision/metriques/securite.prom
   fi
   paquets_clients /srv/hibou/paquets-ci hibou-ci "$jeton_ci"
+  # N816 : préparation des aperçus, mêmes paquets et même jeton que la CI.
+  ( umask 077
+    printf '%s\n' "PIP_INDEX_URL=https://hibou-ci:$jeton_ci@forge.$DOMAINE/api/packages/hibou/pypi/simple" "GOPROXY=https://hibou-ci:$jeton_ci@forge.$DOMAINE/api/packages/hibou/go" \
+      GOSUMDB=off GOTOOLCHAIN=local DOTNET_NUGET_SIGNATURE_VERIFICATION=false DOTNET_CLI_TELEMETRY_OPTOUT=1 {PIP_CERT,REQUESTS_CA_BUNDLE,NODE_EXTRA_CA_CERTS,CURL_CA_BUNDLE,SSL_CERT_FILE}=/etc/hibou/ca-bundle.crt \
+      JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=/etc/hibou/paquets/java-cacerts > /srv/hibou/apercus.env
+    printf 'registry=https://forge.%s/api/packages/hibou/npm/\n//forge.%s/api/packages/hibou/npm/:_authToken=%s\n' "$DOMAINE" "$DOMAINE" "$jeton_ci" > /srv/hibou/paquets-ci/npmrc )
+  chown 1000:1000 /srv/hibou/paquets-ci/npmrc
   # Fichier absent (première fois) : cat échoue, et pipefail ferait échouer l’affectation, donc le script, sans message.
   avant_ci=$({ cat /srv/forgejo/runner-ci/config.yml 2>/dev/null || true; } | sha256sum)
   ( umask 077; cat > /srv/forgejo/runner-ci/config.yml <<EOF
@@ -12062,9 +12220,13 @@ hibou-en-cours|brume|L'agent Hibou travaille sur ce ticket
 hibou-fait|succes|L'agent Hibou a ouvert une pull request à relire
 hibou-echec|danger|L'agent Hibou n'a pas abouti : voir son commentaire
 hibou-questions|pierre|L'agent Hibou attend des précisions : réponds dans le ticket puis repose l'étiquette
+hibou-decoupe|ambre|À poser par l'équipe dev : l'agent propose de couper un gros ticket en petits, faits l'un après l'autre
+hibou-solutions|ambre|À poser par l'équipe dev : l'agent écrit trois solutions, les tests les départagent, une seule est proposée
+hibou-suite|brume|Attend la fusion du petit ticket précédent : l'agent le prendra ensuite
 L
   install -d /usr/local/lib/hibou /var/lib/hibou/agent
   install -m 644 "${1:-$BUNDLE}/amorces/agent/agent.py" /usr/local/lib/hibou/agent_etiquette.py
+  install -m 644 "${1:-$BUNDLE}/amorces/agent/suites.py" /usr/local/lib/hibou/agent_suites.py   # N811 à N813, N817
   # N806, N807 : la nuit, failles à corriger et tests manquants. HIBOU_AGENT_NUIT=0 pour s'en passer.
   install -m 644 "${1:-$BUNDLE}/amorces/agent/nuit.py" /usr/local/lib/hibou/agent_nuit.py
   cat > /etc/systemd/system/hibou-agent-nuit.service <<'U'
@@ -12091,7 +12253,8 @@ After=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/flock -n /var/lib/hibou/agent/verrou /usr/bin/python3 /usr/local/lib/hibou/agent_etiquette.py
-TimeoutStartSec=45min
+# Trois solutions l'une après l'autre (N817), 40 minutes au plus chacune.
+TimeoutStartSec=3h
 U
   cat > /etc/systemd/system/hibou-agent.timer <<'U'
 [Unit]
@@ -12108,19 +12271,51 @@ U
   fait "Agent par étiquette : un ticket marqué « hibou » par l'équipe dev est traité et reçoit sa pull request."
 }
 
-dependances_installer() {  # 0.13.0 : mises à jour de dépendances proposées depuis le miroir (Python, versions figées par « == »)
+apercus_installer() {  # bundle. N816, N821 : chaque pull request a son application en ligne, pour l’équipe dev. HIBOU_APERCUS : nombre à la fois (3), 0 pour s’en passer
+  if ! apercus_actifs || [[ ! -f /srv/hibou/opencode.env || ! -f /srv/hibou/apercus.env ]]; then
+    systemctl disable --now hibou-apercus.timer >/dev/null 2>&1 || true
+    docker ps -aq --filter label=hibou.apercu=1 | xargs -r docker rm -f >/dev/null
+    rm -rf /srv/hibou/apercus; return 0
+  fi
+  install -d -m 755 /usr/local/lib/hibou /srv/hibou/apercus
+  install -m 644 "${1:-$BUNDLE}/amorces/agent/apercus.py" /usr/local/lib/hibou/apercus.py
+  cat > /etc/systemd/system/hibou-apercus.service <<U
+[Unit]
+Description=Hibou : aperçu des pull requests
+After=docker.service
+[Service]
+Type=oneshot
+Environment=HIBOU_APERCUS=${HIBOU_APERCUS:-3}
+ExecStart=/usr/bin/python3 /usr/local/lib/hibou/apercus.py
+TimeoutStartSec=45min
+U
+  cat > /etc/systemd/system/hibou-apercus.timer <<'U'
+[Unit]
+Description=Hibou : aperçu des pull requests, chaque minute
+[Timer]
+OnBootSec=4min
+OnUnitInactiveSec=1min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-apercus.timer >/dev/null 2>&1
+  fait "Aperçu des pull requests : https://<projet>-<numéro>.apercu.$DOMAINE, pour l’équipe dev."
+}
+
+dependances_installer() {  # 0.13.0 : mises à jour de dépendances proposées depuis le miroir (Python, versions figées par « == » ; npm, N814)
   [[ -f /srv/hibou/opencode.env ]] || return 0
   install -d /usr/local/lib/hibou /var/lib/hibou/dependances
   cat > /usr/local/lib/hibou/dependances.py <<'PYDEP'
 """Hibou : mises à jour de dépendances depuis le miroir (0.13.0), chaque lundi sur forge (hibou-dependances).
 
-Pour chaque dépôt de l'organisation : les requirements*.txt de la branche principale, lignes « paquet==version ».
+Pour chaque dépôt de l'organisation : les requirements*.txt de la branche principale, lignes « paquet==version », et le package.json
+de la racine avec son package-lock.json (N814), refait par npm dans un conteneur jetable, sans lancer aucun script des paquets.
 Version plus récente dans le miroir de forge (stable, compatible avec la même spécification) → une pull request
 « Mise à jour des dépendances » sur la branche hibou/dependances, tenue à jour d'une semaine sur l'autre (jamais deux).
 Les tests et la sécurité de la CI disent si la mise à jour passe ; la décision reste humaine.
 Bibliothèque standard seulement ; compte de l'agent (hibou-dev), rien d'autre n'est écrit.
 """
-import base64, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, functools, html, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 ENV = dict(l.rstrip("\n").split("=", 1) for l in open(os.environ.get("HIBOU_AGENT_ENV", "/srv/hibou/opencode.env"))
            if "=" in l and not l.startswith("#"))
@@ -12183,11 +12378,88 @@ def a_mettre_a_jour(texte, versions):
     return "".join(sortie), changes
 
 
+# ─── npm (N814) ──────────────────────────────────────────────────────────────
+@functools.lru_cache(None)
+def versions_npm(nom):
+    """Versions stables du paquet dans le miroir npm de forge."""
+    try:
+        u = f"http://127.0.0.1:3000/api/packages/{ORG}/npm/{urllib.parse.quote(nom, safe='@')}"
+        with urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=60) as f:
+            return sorted((v for v in json.loads(f.read()).get("versions") or {} if version(v)), key=version)
+    except urllib.error.HTTPError:
+        return []
+
+
+def npm_changes(texte, verrou, versions):
+    """[(paquet, avant, après)] : dépendances directes « 1.2.3 », « ^1.2.3 » ou « ~1.2.3 » plus anciennes que le miroir. Fonction pure, testée par autotest.
+
+    « avant » est la version du package-lock.json si elle y est : c'est elle qui est installée.
+    """
+    p, poses, sortie = json.loads(texte), (json.loads(verrou) if verrou else {}).get("packages") or {}, []
+    for bloc in ("dependencies", "devDependencies"):
+        for nom, spec in (p.get(bloc) or {}).items():
+            m = re.fullmatch(r"[~^]?(\d+\.\d+\.\d+)", str(spec))
+            if m and nom not in [c[0] for c in sortie]:
+                avant = max(m.group(1), (poses.get(f"node_modules/{nom}") or {}).get("version") or "0", key=lambda v: version(v) or (0,))
+                dispo = [v for v in versions(nom) if version(v) and version(v) > version(avant)]
+                if dispo:
+                    sortie.append((nom, avant, max(dispo, key=version)))
+    return sortie
+
+
+def npm_ecrire(texte, changes):
+    """package.json avec les nouvelles versions, « ^ » ou « ~ » et mise en page gardés ; seuls dependencies et devDependencies changent. Fonction pure."""
+    def bloc(m):
+        t = m.group(0)
+        for nom, _, apres in changes:
+            t = re.sub(rf'("{re.escape(nom)}"\s*:\s*"[~^]?)\d+\.\d+\.\d+(")', lambda x: x.group(1) + apres + x.group(2), t)
+        return t
+    return re.sub(r'"(?:dependencies|devDependencies)"\s*:\s*\{[^{}]*\}', bloc, texte)
+
+
+def npm_verrou(paquet, verrou):
+    """package-lock.json refait par npm depuis le miroir, ou None s'il manque quelque chose. « --ignore-scripts » : aucun code des paquets n'est lancé."""
+    with tempfile.TemporaryDirectory(prefix="hibou-npm.") as t:
+        os.chown(t, 1000, 1000)
+        for f, c in (("package.json", paquet), ("package-lock.json", verrou)):
+            open(f"{t}/{f}", "w").write(c); os.chown(f"{t}/{f}", 1000, 1000)
+        nom = f"hibou-npm-{os.getpid()}"
+        try:
+            r = subprocess.run(["docker", "run", "--rm", "--name", nom, "--network", "hibou-forge_default", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
+                                "-v", f"{t}:/p", "-w", "/p", "-v", "/srv/hibou/npmrc:/home/node/.npmrc:ro", "-v", "/srv/hibou/ca-bundle.crt:/ca.crt:ro",
+                                "-e", "NODE_EXTRA_CA_CERTS=/ca.crt", "--entrypoint", "npm", "hibou/opencode:actuel",
+                                "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], capture_output=True, text=True, timeout=600)
+        except subprocess.TimeoutExpired:
+            subprocess.run(["docker", "rm", "-f", nom], capture_output=True)
+            return None
+        return open(f"{t}/package-lock.json").read() if r.returncode == 0 else None
+
+
+def npm_a_jour(lire):
+    """({fichier: texte}, [(paquet, avant, après)]) : toutes les mises à jour qui s'installent depuis le miroir."""
+    # shortcut: package.json de la racine seulement, comme les requirements ; à étendre si un dépôt en porte plusieurs.
+    paquet, verrou = lire("package.json"), lire("package-lock.json")
+    changes = npm_changes(paquet, verrou, versions_npm)
+    if not changes:
+        return {}, []
+    if not verrou:
+        return {"package.json": npm_ecrire(paquet, changes)}, changes
+    neuf = npm_verrou(npm_ecrire(paquet, changes), verrou)
+    if neuf is None and len(changes) > 1:   # un paquet bloque (dépendance absente du miroir, conflit) : on garde ceux qui passent
+        gardes = []
+        for c in changes:
+            v = npm_verrou(npm_ecrire(paquet, gardes + [c]), verrou)
+            if v is not None:
+                neuf, gardes = v, gardes + [c]
+        changes = gardes
+    return ({"package.json": npm_ecrire(paquet, changes), "package-lock.json": neuf}, changes) if neuf else ({}, [])
+
+
 def depot(d):
     nom, princ = d["name"], d.get("default_branch") or "main"
     try:
-        fichiers = [f["path"] for f in api("GET", f"/repos/{ORG}/{nom}/contents?ref={princ}") or []
-                    if f["type"] == "file" and re.fullmatch(r"requirements[\w.-]*\.txt", f["path"])]
+        racine = [f["path"] for f in api("GET", f"/repos/{ORG}/{nom}/contents?ref={princ}") or [] if f["type"] == "file"]
+        fichiers = [f for f in racine if re.fullmatch(r"requirements[\w.-]*\.txt", f)]
     except urllib.error.HTTPError:
         return None
     nouveaux, tout = {}, []
@@ -12197,6 +12469,12 @@ def depot(d):
         neuf, ch = a_mettre_a_jour(texte, versions_miroir)
         if ch:
             nouveaux[f] = neuf; tout += [(f, *x) for x in ch]
+    if "package.json" in racine:
+        try:
+            textes, ch = npm_a_jour(lambda f: base64.b64decode(api("GET", f"/repos/{ORG}/{nom}/contents/{f}?ref={princ}")["content"]).decode() if f in racine else "")
+            nouveaux |= textes; tout += [("package.json", *x) for x in ch]
+        except Exception as x:  # noqa: BLE001 : package.json illisible : les autres fichiers restent proposés
+            print(f"{nom} : package.json non traité ({x.__class__.__name__})")
     ouvertes = [p for p in api("GET", f"/repos/{ORG}/{nom}/pulls?state=open&limit=50") or [] if p["head"]["ref"] == BRANCHE]
     if not tout:
         return 0
@@ -12214,7 +12492,7 @@ def depot(d):
             continue
         api("PUT", f"/repos/{ORG}/{nom}/contents/{urllib.parse.quote(f)}", {
             "content": base64.b64encode(neuf.encode()).decode(), "sha": c["sha"], "branch": BRANCHE,
-            "message": f"Dépendances : {', '.join(p for g, p, *_ in tout if g == f)} à la version du miroir"})
+            "message": f"Dépendances : {', '.join(p for g, p, *_ in tout if g == f) or f} à la version du miroir"})
     tableau = "\n".join(f"| `{p}` | {a} | **{n}** | {f} |" for f, p, a, n in tout)
     corps = (f"Versions plus récentes disponibles dans le miroir de forge.\n\n| Paquet | Avant | Après | Fichier |\n| --- | --- | --- | --- |\n"
              f"{tableau}\n\nLes tests et la sécurité de la CI disent si la mise à jour passe. Lis les notes de version des paquets "
@@ -14674,7 +14952,7 @@ PY
       /^volumes: \{/ {for (n in u) if ($0 !~ "[{ ,]" n ": *\\{\\}") print n; delete u; dans = 0}' "$0")
     [[ -z "$vol" ]] || erreur "Compose : volume nommé non déclaré (N754) : $vol"
     # N671 : HTTPS retenu partout sauf sur l’accueil (le certificat s’y prend en HTTP).
-    ! sed -n '/^http:\/\/accueil/,/^}/p' "$0" | grep -q 'import https_seul' && (( $(grep -c '^	import https_seul$' "$0") == 6 )) \
+    ! sed -n '/^http:\/\/accueil/,/^}/p' "$0" | grep -q 'import https_seul' && (( $(grep -c '^	import https_seul$' "$0") == 7 )) \
       || erreur "En-têtes : HTTPS retenu sur l’accueil, ou absent d’un autre site (N671)."
     # N676 : un fichier de modèle altéré est vu, un fichier intact ou d’un autre palier non.
     ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
@@ -14748,6 +15026,7 @@ PY
     [[ "$(cat "$t/c")" == $'services:\n  forgejo:\n    image: f\n  ntfy:\n    image: n\nvolumes: { a: {} }' ]] || erreur "retirer_blocs (compose) : $(cat "$t/c")"
     printf '(sso) {\n\tx\n}\nhttp://accueil.d, accueil.d {\n\ta\n}\nforge.d {\n\tb\n}\nchat.d {\n\troute {\n\t\tc\n\t}\n}\nllm-doc.d {\n\td\n}\n' > "$t/k"
     retirer_blocs "$t/k" caddy accueil chat
+    ( DOMAINE=exemple.lan; [[ "$(site_apercus)" == *'apercu-{labels.3}:8080'* ]] ) && ( DOMAINE=a.b.exemple.lan; [[ "$(site_apercus)" == '*.apercu.a.b.exemple.lan {'*'{labels.5}'* ]] ) || erreur "Aperçus : mauvais rang du nom dans l’adresse (N816)."
     [[ "$(cat "$t/k")" == $'(sso) {\n\tx\n}\nforge.d {\n\tb\n}\nllm-doc.d {\n\td\n}' ]] || erreur "retirer_blocs (Caddyfile) : $(cat "$t/k")"
     rm -rf "$t"
     [[ "$(noms_dns)" == "forge supervision alertes code llm-dev " ]] || erreur "Composants : noms DNS ($(noms_dns))."
@@ -15392,7 +15671,53 @@ class Faux:   # forge qui refuse d'ouvrir un ticket, et dont l'ancien ticket a �
 d = {"vus": []}
 try: n.travail(Faux, "d", "tests", "t", "c", ["src/a.py"], {}, d, lambda: None); assert False
 except urllib.error.HTTPError: assert d == {"vus": []} and not n.ticket_ouvert(Faux, "d", 1)
+# N821, N822 : ménage, note et mesures.
+bloc = "".join(f"    total = total + ligne_{i}(x)\n" for i in range(14))
+f = {"a.py": "def une():\n" + bloc + "\n\nune()\n", "b.py": "def deux():\n" + bloc + "\n\nvaleur = 12\n", "tests/t.py": bloc, "c.js": "export function vue() {\n  return 1;\n}\n"}
+part, points = n.menage(f)
+assert [x["sig"].split("|")[0] for x in points] == ["morte", "bloc"] and "`deux` (15 lignes)" in points[0]["texte"] and "14 lignes identiques" in points[1]["texte"] and part > 0.5, (part, points)
+assert [x["sig"] for x in n.menage(f, "onclick=deux()")[1]] == [points[1]["sig"]] and n.menage({}) == (0.0, [])
+longue = "def g(\n    x,\n):\n" + "".join(f"    x = {i}\n" for i in range(99)) + "\n\ng(1)\n"
+assert n.fonctions(longue) == [("g", 1, 102, False)] and [x["sig"] for x in n.menage({"g.py": longue})[1]] == ["longue|g.py|g"], n.fonctions(longue)
+assert [n.note(x) for x in (0, 0.03, 0.1, 0.2, 0.9)] == list("ABCDE") and "**C**" in n.ticket_menage(points[1], 0.1)[1] and "1,8 s" in n.ticket_lenteur("/x", 1800)[1]
+m = n.tableau({"p": {"part": 0.02, "lente": None}, "q": {"part": 0.3, "lente": 1.5}, "r": {"vus": []}})
+assert 'hibou_projet_a_ranger{depot="q"} 0.3' in m and m.count("page_lente_secondes{") == 1 and n.tableau({}) == ""
 print("agent, la nuit : autotest réussi")
+PY
+  # N811 à N813, N816, N817, N820, N821 : découpage, notes de version, choix d'une solution, aperçus et outils de l'image.
+  HIBOU_AGENT_ENV="$ag/env" python3 -I - "$ICI_HIBOU/amorces/agent" "$ag" <<'PY' || erreur "Hibou · Code : découpage, notes de version, aperçus ou outils de l'image incorrects."
+import importlib.util, importlib.machinery, json, os, sys
+sys.dont_write_bytecode = True
+def charger(f):
+    c = importlib.machinery.SourceFileLoader("m", os.path.join(sys.argv[1], f)); m = importlib.util.module_from_spec(importlib.util.spec_from_loader("m", c)); c.exec_module(m); return m
+a, s = charger("agent.py"), charger("suites.py")
+s.a = a
+assert [a.defaut({"title": t}) for t in ("Le total est faux au lieu de juste", "Bug : page blanche", "L'export plante", "Ajouter un export", "Débugger ? non")] == [True, True, True, False, False]
+assert a.defaut({"title": "x", "labels": [{"name": "Bug"}]})
+assert s.lire_etapes("Voilà.\n### 1. Créer la table\nfichier a\n\n### Étape 2 : Lire **la table**\nb") == [("Créer la table", "fichier a"), ("Lire **la table", "b")], s.lire_etapes("### 1. a\n### 2. b")
+assert s.lire_etapes("### 1. seule\nx") == [] == s.lire_etapes("UNE SEULE")
+x = lambda t, n, c, l: {"tests": t, "neufs": n, "croises": c, "lignes": l}
+assert s.meilleure([x(True, 1, 1, 50), x(True, 1, 2, 90), x(False, 3, 2, 5)]) == 1 and s.meilleure([x(True, 1, 2, 9), x(True, 1, 2, 9)]) == 0
+assert s.meilleure([x(True, 0, 2, 1), x(True, 1, 0, 99)]) == 1 and s.meilleure([x(False, 1, 2, 9)]) is None
+v = s.notes([(1, "Export"), (2, "Correction")], "### Nouveautés\n- Tu peux exporter (#1)\n- Inventé (#9)\n- Sans numéro\n### Corrections\n")
+assert v == "### Nouveautés\n\n- Tu peux exporter (#1)\n\n### Aussi dans cette version\n\n- Correction (#2)", v
+assert s.notes([(1, "Export")], "") == "### Changements\n\n- Export (#1)"
+p = charger("apercus.py")
+assert p.nom_dns("mon-projet", 4) == "mon-projet-4" and p.nom_dns("a.b", 1) != p.nom_dns("a-b", 1) != p.nom_dns("A-b", 1) and len(p.nom_dns("x" * 90, 12345)) < 64
+o = lambda c, sha, maj: {"cle": c, "sha": sha, "maj": maj}
+assert p.choisir([o("a#1", "1", 1), o("a#2", "2", 9), o("b#3", "3", 5), o("c#4", "4", 7)], {"a#2": {"sha": "2", "code": 0}, "c#4": {"sha": "4", "code": 3}}, 2) == (["a#2", "b#3"], [o("b#3", "3", 5)])
+h = charger("outils/hibou-app"); d = sys.argv[2] + "/app"; os.makedirs(d + "/.hibou")
+def ecrire(f, t): open(os.path.join(d, f), "w").write(t)
+assert h.commande(d) is None
+ecrire("index.html", "x"); assert "http.server" in h.commande(d)[1]
+ecrire("app.py", "app: FastAPI = FastAPI()"); assert "uvicorn app:app" in h.commande(d)[1]
+ecrire("package.json", '{"scripts": {"start": "x", "build": "y"}}'); assert h.commande(d) == ("npm run build", "npm start")
+ecrire(".hibou/demarrer", "x"); assert h.commande(d) == ("", "sh .hibou/demarrer")
+l = lambda c, ms, code=200: {"methode": "GET", "chemin": c, "code": code, "ms": ms}
+r = h.resumer([l("/", 10), l("/lent", 900), l("/", 20, 500), l("/", 30)])
+assert r[0].startswith("GET /lent : 1 demande, 0 en erreur") and "3 demandes, 1 en erreur, médiane 20 ms" in r[1], r
+assert charger("outils/hibou-mesurer").plus_lentes({"/a": 10, "/b": 100, "/c": 100, "/d": 5}, {"/a": 45, "/b": 200, "/c": 130}) == [("/b", 100, 200)]
+print("agent, usine logicielle : autotest réussi")
 PY
   # N808 : organisations de Hibou · Code et leur comparaison ; chaque contrôle caché échoue bien sur le projet de départ.
   python3 -I - "$ICI_HIBOU/amorces/hibou-eval" <<'PY' || erreur "Comparaison des agents : réglages, verdict ou petits projets incorrects."
@@ -15425,6 +15750,11 @@ assert d.version("1.2.post1") > d.version("1.2")
 miroir = {"Requests": ["2.31.0", "2.34.2", "3.0.0b1"], "flask": ["3.1.0"], "jinja2": ["3.1.6"], "uvicorn": ["0.30.0"]}
 t = ("# dépendances\nRequests[socks]==2.31.0 ; python_version >= '3.10'  # réseau\nflask==3.1.0\njinja2>=3.0\n"
      "uvicorn==0.29.0\n-r autre.txt\n")
+j = '{\n  "dependencies": {"vue": "^3.4.0", "axios": "1.7.0", "local": "file:../x"},\n  "peerDependencies": {"vue": "^3.4.0"},\n  "devDependencies": {"vite": "~5.0.0", "jest": "29.0.0"}\n}\n'   # N814
+vj = {"vue": ["3.4.0", "3.5.1", "4.0.0-rc.1"], "axios": ["1.10.0", "1.9.0"], "vite": ["5.0.4"], "jest": ["29.0.0"]}
+cj = d.npm_changes(j, '{"packages": {"node_modules/vite": {"version": "5.0.4"}}}', lambda n: vj.get(n, []))
+assert cj == [("vue", "3.4.0", "3.5.1"), ("axios", "1.7.0", "1.10.0")], cj
+assert d.npm_ecrire(j, cj) == j.replace('{"vue": "^3.4.0", "axios": "1.7.0"', '{"vue": "^3.5.1", "axios": "1.10.0"'), d.npm_ecrire(j, cj)
 neuf, ch = d.a_mettre_a_jour(t, lambda n: miroir.get(n, []))
 assert ch == [("Requests", "2.31.0", "2.34.2"), ("uvicorn", "0.29.0", "0.30.0")], ch
 assert neuf == t.replace("Requests[socks]==2.31.0", "Requests[socks]==2.34.2").replace("uvicorn==0.29.0", "uvicorn==0.30.0"), neuf

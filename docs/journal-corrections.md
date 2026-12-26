@@ -4518,6 +4518,85 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Diff : la veille lit `OPENCODE_DEFAUT` ; le mot de passe d’essai vient de sa variable, et `.gitleaksignore` exempte l’ancien commit, lui seul.
 - Test : étapes de la CI rejouées hors GitHub.
 
+### N810 — Bugs « corrigés » sans preuve
+
+- Constat : rien ne montrait que le test ajouté par l’agent échouait avant sa correction.
+- Diff : `hibou-reproduire` rejoue les tests ajoutés sur `main`, dans une copie à part, puis sur la branche. Cinq résultats distincts : reproduit, tests déjà verts sur `main`, aucun
+  test, toujours rouge, `main` déjà cassée. L’agent des tickets le relance lui-même, demande une reprise au plus, et écrit le résultat dans le ticket et la pull request.
+- Test : quatre des cinq résultats dans l’image ; vraie Forgejo et vrai OpenCode 2.6.7, modèle simulé : « Défaut reproduit » écrit sur la pull request.
+
+### N811 — `main` cassée après une fusion
+
+- Diff : `amorces/agent/suites.py` suit la branche principale de chaque projet. CI rouge après une fusion : tests rejoués dans un conteneur neuf avant et après elle. S’ils passaient
+  avant, une pull request d’annulation est ouverte, avec la cause probable et la fin des tests. Échec déjà là, passager ou trop long : un commentaire, aucune annulation. Une
+  annulation qui casse aussi n’en entraîne pas une autre. Jamais d’écriture sur `main` : la fusion reste à une personne.
+- Test : même forge avec son runner ; fusion qui double un prix, CI rouge, annulation ouverte, puis fusionnée.
+
+### N812 — Notes de version
+
+- Diff : une nouvelle étiquette `v…` crée ou remplit la page de version d’après les pull requests fusionnées depuis la précédente. Un numéro inventé par le modèle est retiré, une pull
+  request oubliée est ajoutée. Un texte déjà écrit n’est jamais remplacé.
+- Test : même forge ; première version, quatre pull requests, un numéro inventé retiré, une oubliée ajoutée ; autotest.
+
+### N813 — Gros tickets
+
+- Diff : étiquette `hibou-decoupe` : deux à huit tickets, en lecture seule. `hibou` posé ensuite sur le gros ticket les traite dans l’ordre ; le suivant attend la fusion du précédent.
+  Une étape en échec ou qui pose une question arrête la suite. Retirer `hibou-suite` l’arrête aussi.
+- Test : même forge : deux étapes, attente vérifiée sans fusion, la seconde lancée après elle, gros ticket passé à « fait ».
+
+### N814 — npm à jour
+
+- Diff : `dependances.py` lit aussi le `package.json` de la racine ; dernière version stable du miroir, majeure comprise comme
+  pour Python, « ^ » ou « ~ » gardés, verrou refait par npm sans lancer de script.
+- Test : même forge, paquet publié en 1.0.0, 1.1.0 et 2.0.0-rc.1 : 1.1.0 proposée, verrou refait, script piège du projet jamais lancé.
+
+### N815 — Tests sur une fausse base
+
+- Diff : `hibou-base postgres|mariadb`, dans le conteneur de l’agent ou de la CI : base neuve à chaque appel, écoute sur `127.0.0.1` seulement, sans droit root. `.hibou/base` la fait
+  ouvrir par `hibou-tests` et `hibou-app`. `modele-projet` et l’agent lancent maintenant la même commande, `hibou-tests`. `pg` et `mysql2` rejoignent la liste npm de départ.
+- Test : PostgreSQL 15 prête en 0,6 s et MariaDB 10.11 en 1,1 s, écriture et lecture, seconde base neuve, conteneur sans droits.
+
+### N816 — Aperçu avant la fusion
+
+- Diff : `amorces/agent/apercus.py`, chaque minute. L’archive de la branche est préparée dans un conteneur jetable qui n’a que la lecture des paquets, puis tourne sur le réseau
+  `hibou-apercus`, sans sortie, où seul Caddy entre. 1 Go et un cœur au plus, aucun droit, trois à la fois. Site `*.apercu.<domaine>` derrière la connexion unique, équipe dev. La
+  session de la personne et son nom ne parviennent jamais à l’application, et ses témoins ne s’étendent pas aux autres sites.
+- Limite : une page peut encore poser elle-même un témoin sur tout le domaine ; une application qui a besoin d’un autre service de Hibou s’ouvre mal.
+- Défaut trouvé : le journal du conteneur gardait « Application prête » en mémoire, et l’aperçu attendait deux minutes pour rien.
+- Test : `compose.yaml` et `Caddyfile` du script, vrais Forgejo 17.0.5, Caddy 2.11.9 et oauth2-proxy 7.15.6, vrai navigateur : dev admise, doc refusée, témoins de Hibou absents des
+  demandes reçues ; aperçu refait, puis retiré à la fermeture ; `HIBOU_APERCUS=0` retire tout.
+
+### N817 — Une seule solution proposée
+
+- Diff : étiquette `hibou-solutions` : trois consignes différentes, l’une après l’autre dans le même conteneur ; pousser y est refusé. Une solution n’est retenue que si ses tests
+  passent ; puis comptent les tests ajoutés, ceux des autres qu’elle réussit, et sa taille. Une pull request, avec le tableau.
+- Test : même forge : une bonne, une fausse, une qui tente de pousser (refusée) ; la bonne retenue.
+
+### N818 — Avis sans niveau de risque
+
+- Diff : niveau calculé d’après les fichiers touchés, sans modèle, donc toujours le même pour le même diff. Jusqu’à deux relectures de plus, selon les fichiers : sécurité, données,
+  infrastructure, performances, interface. Leurs remarques passent par le contrôle de N800. Le jeton du relecteur reste en lecture : le niveau est écrit dans l’avis, sans étiquette.
+- Test : autotest des niveaux ; avis publié sur la vraie Forgejo.
+
+### N819, N820 — Application jamais vue en marche par l’agent
+
+- Diff : `hibou-app` trouve la commande de lancement, garde le journal et note chaque demande (code, durée) devant l’application ; `hibou-parcours` suit un parcours écrit en
+  Playwright et le filme, sans aucune adresse extérieure. `forgejo-pr` joint le film. `playwright-core` figé dans le script et suivi par la veille ; il pilote le Chromium de N805.
+- Test : film joint par le vrai `forgejo-pr`, lu dans la page de Forgejo ; erreurs de console, réponses 500 et ressources d’Internet signalées.
+
+### N821 — Lenteurs découvertes par les personnes
+
+- Diff : `hibou-mesurer` suit les liens de l’application et mesure chaque page. À chaque aperçu, comparaison avec `main` dans le même conteneur : signalée à partir de 1,5 fois et 40 ms de
+  plus, après une seconde mesure. La nuit, un ticket pour la page la plus lente au-delà d’une seconde.
+- Test : même forge : page passée de 1 à 302 ms signalée ; page à 1,3 s proposée la nuit.
+
+### N822 — Code qui se dégrade sans que personne ne le voie
+
+- Diff : la nuit, sans modèle : blocs de douze lignes répétés, fonctions de plus de 80 lignes, fonctions jamais citées, fichiers de plus de 800 lignes. Leur part donne la note (A sous
+  3 %, B sous 8, C sous 15, D sous 25, E au-delà), dans Grafana. Un ticket par semaine pour le point le plus gros, seulement si le projet a des tests.
+- Limite : les fonctions sont repérées par leurs retraits ; un code sans retrait est mal lu. Les méthodes et fonctions exportées ne sont jamais dites inutiles.
+- Test : autotest ; code Python de Hibou lui-même (note B, points justes) ; nuit complète sur la même forge : trois tickets, trois pull requests, mesures écrites.
+
 ## Idées réunies, 0.35.0 (N887, N888)
 
 ### N887 — Hibou · Code : archive d’une personne et bilan du mois aveugles après le passage à OpenCode 2

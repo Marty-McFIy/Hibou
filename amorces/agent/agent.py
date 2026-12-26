@@ -6,6 +6,8 @@ Un ticket ouvert portant l'étiquette « hibou », posée par un membre de l'éq
 - demande : traiter le ticket sur une branche agent/<n>-<sujet> et ouvrir la pull request (forgejo-pr ajoute « Closes #n ») ;
 - au bout : « hibou-fait » et lien de la PR, ou « hibou-echec » et le dernier message de l'agent ; instance retirée.
 Étiquette « hibou-plan » (N801) : l'agent lit le code et écrit son plan dans le ticket, sans rien modifier ; « hibou » lance ensuite le travail.
+Étiquettes « hibou-decoupe » (N813) et « hibou-solutions » (N817), fusion qui casse la branche principale (N811), notes de version (N812) : suites.py.
+Ticket qui décrit un défaut (N810) : l'agent écrit d'abord le test qui le montre ; il est rejoué ici sur la branche principale, sans la correction.
 Relecture d'une pull request de l'agent (N803) : il corrige sur la même branche et répond dans chaque fil. D'office pour celles nées
 d'un ticket ; pour toute autre, avec l'étiquette « hibou » posée sur la pull request (remarques du relecteur comprises).
 Un travail à la fois (le modèle de dev sert aussi les personnes : la file de priorité les fait passer avant).
@@ -79,6 +81,26 @@ def autorise(login):
     return False
 
 
+def accepte(depot, n, ids, etiquette):
+    """Personne de l'équipe dev qui a posé l'étiquette, ou None : l'étiquette est alors retirée, avec la raison."""
+    qui = demandeur(depot, n, etiquette)
+    if autorise(qui):
+        return qui
+    poser(depot, n, ids, [], [etiquette])
+    commenter(depot, n, f"L'étiquette « {etiquette} » est réservée à l'équipe dev{f' (posée par @{qui})' if qui else ''} : je ne traite pas ce ticket.")
+    mesurer("refuse", 0)
+    return None
+
+
+def defaut(t):
+    """Le ticket décrit-il un défaut à reproduire ? Étiquette, ou mots du titre et du texte. Fonction pure, testée par autotest."""
+    noms = " ".join(l["name"].lower() for l in t.get("labels") or [])
+    if re.search(r"bug|bogue|d[ée]faut|anomalie|r[ée]gression", noms):
+        return True
+    texte = f"{t.get('title', '')}\n{t.get('body') or ''}".lower()
+    return bool(re.search(r"\b(bugs?|bogues?|plante|crash\w*|r[ée]gression|ne (marche|fonctionne) (pas|plus)|au lieu de|traceback|exception|erreur 5\d\d)\b", texte))
+
+
 def mesurer(resultat, duree):
     f = os.path.join(ETAT, "compteurs.json")
     c = json.load(open(f)) if os.path.exists(f) else {}
@@ -86,7 +108,7 @@ def mesurer(resultat, duree):
     c["duree_" + resultat] = c.get("duree_" + resultat, 0) + duree
     json.dump(c, open(f, "w"))
     lignes = ["# HELP hibou_agent_tickets_total Tickets traités par l'agent Hibou (étiquette « hibou »), par résultat"]
-    for r in ("fait", "echec", "refuse", "questions", "plan", "relecture"):
+    for r in ("fait", "echec", "refuse", "questions", "plan", "relecture", "decoupe", "solutions", "annulation", "notes"):
         lignes.append(f'hibou_agent_tickets_total{{resultat="{r}"}} {c.get(r, 0)}')
         lignes.append(f'hibou_agent_duree_secondes_total{{resultat="{r}"}} {c.get("duree_" + r, 0)}')
     lignes.append(f"hibou_agent_timestamp {int(time.time())}")
@@ -161,7 +183,7 @@ def questions(texte):
 assert questions("Je regarde.\nQUESTIONS : quel format ?\n- et la date ?") == "quel format ?\n- et la date ?" and questions("fini") == ""
 
 
-ETATS = ["hibou", "hibou-plan", "hibou-plan-pret", "hibou-fait", "hibou-echec", "hibou-questions"]
+ETATS = ["hibou", "hibou-plan", "hibou-decoupe", "hibou-solutions", "hibou-suite", "hibou-plan-pret", "hibou-fait", "hibou-echec", "hibou-questions"]
 SUIVI = os.path.join(ETAT, "relectures.json")   # pull requests nées d'un ticket : demandeur et dernière remarque vue
 # Plan : lecture seule, quoi que le modèle décide ; ces règles passent après celles de l'agent « plan » d'OpenCode.
 LECTURE = [{"action": "shell", "resource": m, "effect": e} for m, e in
@@ -200,10 +222,15 @@ def instance(depot, n, qui, reglages="/srv/hibou"):
         shutil.rmtree(travail, ignore_errors=True)
 
 
+def lancer(nom, commande, depot="", delai=300):
+    """Commande lancée dans le conteneur de l'agent, dans le dossier du projet ; (code de sortie, sortie). 124 : délai dépassé."""
+    r = subprocess.run(["docker", "exec", "-w", f"/workspace/{depot}", nom, "timeout", str(delai), "sh", "-c", commande], capture_output=True, text=True, errors="replace")
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
 def dans(nom, commande, depot=""):
-    """Commande lancée dans le conteneur de l'agent, dans le dossier du projet ; (réussie, sortie)."""
-    r = subprocess.run(["docker", "exec", "-w", f"/workspace/{depot}", nom, "sh", "-c", commande], capture_output=True, text=True, timeout=300)
-    return r.returncode == 0, (r.stdout + r.stderr).strip()
+    code, sortie = lancer(nom, commande, depot)
+    return code == 0, sortie
 
 
 def reponse(url, sid):
@@ -230,6 +257,25 @@ def corriger_ci(url, sid, t0, trouver, depot):
     return pr
 
 
+REPRODUIT = {0: "Défaut reproduit : les nouveaux tests échouent sur la branche principale et passent avec la correction.",
+             1: "À vérifier : les nouveaux tests passent déjà sur la branche principale, ils ne montrent donc pas le défaut.",
+             2: "À vérifier : aucun test ne montre le défaut.",
+             3: "À vérifier : les nouveaux tests échouent encore avec la correction.",
+             4: "Défaut non contrôlé : les tests de la branche principale échouaient déjà avant."}
+
+
+def reproduire(nom, url, sid, t0, depot):
+    """Le défaut est-il montré par un test (N810) ? Contrôlé ici, pas sur la parole du modèle ; une reprise au plus. Rend la phrase pour le ticket."""
+    code, sortie = lancer(nom, "hibou-reproduire", depot, 900)
+    if code in (1, 2, 3) and time.time() - t0 < DUREE:
+        oc(url, "POST", f"/session/{sid}/prompt", {"text":
+            f"J'ai lancé hibou-reproduire sur ta branche :\n\n{sortie[-2000:]}\n\nReprends : il faut un test qui échoue sur main à cause du défaut décrit dans le ticket, "
+            "et qui passe avec ta correction. Relance hibou-reproduire jusqu'à lire « Défaut reproduit … passent avec ta correction », puis commite et fais git push."})
+        attendre(url, sid, t0)
+        code, _ = lancer(nom, "hibou-reproduire", depot, 900)
+    return REPRODUIT.get(code, "Défaut non contrôlé : les tests n'ont pas pu être rejoués.")
+
+
 def suivi():
     try:
         return json.load(open(SUIVI))
@@ -246,20 +292,27 @@ def noter_suivi(cle, valeur):
     os.replace(SUIVI + ".tmp", SUIVI)
 
 
-def traiter(t, ids, plan=False, confie=False):
-    """confie : travail de nuit que l'agent s'est donné (nuit.py), sans personne derrière l'étiquette."""
+def ouverte(depot, n, ids, pr, qui, duree, plus="", resultat="fait"):
+    """Fin d'un ticket réussi : pull request suivie, étiquette et message."""
+    noter_suivi(f"{depot}#{pr['number']}", {"qui": qui, "revue": 0, "commentaire": 0, "maj": ""})
+    poser(depot, n, ids, ["hibou-fait"], ["hibou-en-cours", "hibou-plan"])
+    commenter(depot, n, f"Pull request ouverte : {pr['html_url']} (en {duree_lisible(duree)}). À relire avant de fusionner ; "
+                        f"tes remarques envoyées en relecture sont reprises ici d'office, et le ticket se fermera à la fusion.{plus}")
+    mesurer(resultat, duree)
+
+
+def traiter(t, ids, plan=False, confie=""):
+    """confie : personne (ou compte de l'agent, la nuit) pour qui il travaille, quand aucune étiquette « hibou » n'est posée sur ce ticket."""
     depot, n = t["repository"]["name"], t["number"]
     etiquette = "hibou-plan" if plan else "hibou"
-    qui = "hibou-dev" if confie else demandeur(depot, n, etiquette)
-    if not confie and not autorise(qui):
-        poser(depot, n, ids, [], [etiquette])
-        commenter(depot, n, f"L'étiquette « {etiquette} » est réservée à l'équipe dev{f' (posée par @{qui})' if qui else ''} : je ne traite pas ce ticket.")
-        mesurer("refuse", 0)
+    nuit = confie == "hibou-dev"
+    qui = confie or accepte(depot, n, ids, etiquette)
+    if not qui:
         return
     poser(depot, n, ids, ["hibou-en-cours"], [e for e in ETATS if not (plan and e == etiquette)])   # gardée : un plan interrompu reste un plan
-    commenter(depot, n, f"Je m'en occupe{'' if confie else f', à la demande de @{qui}'}. Je reviens ici avec "
+    commenter(depot, n, f"Je m'en occupe{'' if nuit else f', à la demande de @{qui}'}. Je reviens ici avec "
                         + ("un plan, sans toucher au code." if plan else "une pull request à relire."))
-    t0, dernier, pr = time.time(), "", None
+    t0, dernier, pr, preuve = time.time(), "", None, ""
     try:
         with instance(depot, n, qui) as (nom, url):
             session = {"title": f"Ticket {depot}#{n}", "location": {"directory": "/workspace"}}
@@ -286,6 +339,9 @@ def traiter(t, ids, plan=False, confie=False):
             else:
                 if any(map(est_plan, messages)):
                     demande += "Le dernier plan ci-dessus fait foi, corrigé par les commentaires qui le suivent.\n\n"
+                if not nuit and defaut(t):
+                    demande += ("Ce ticket décrit un défaut. Avant de corriger, écris un test qui échoue à cause de lui, avec l'outil de tests du projet, et lance hibou-reproduire : "
+                                "il doit dire « Défaut reproduit ». Corrige ensuite le code, sans toucher à ce test, jusqu'à ce que hibou-reproduire dise que tes tests passent.\n\n")
                 demande += (f"Sinon fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis une branche agent/{n}-<sujet>, le travail "
                             f"avec ses tests, git add et git commit, puis forgejo-pr \"<titre>\" \"<description>\" (il ajoute « Closes #{n} »).")
             oc(url, "POST", f"/session/{sid}/prompt", {"text": demande})
@@ -293,6 +349,9 @@ def traiter(t, ids, plan=False, confie=False):
             if not plan:
                 pr = corriger_ci(url, sid, t0, lambda: pr_du_ticket(depot, n), depot)
             dernier = reponse(url, sid)
+            if pr and not nuit and defaut(t):
+                preuve = reproduire(nom, url, sid, t0, depot)
+                corriger_ci(url, sid, t0, lambda: pr_du_ticket(depot, n), depot)
     except Exception as e:  # noqa: BLE001
         dernier = dernier or f"{e.__class__.__name__}: {str(e)[:200]}"
     duree = int(time.time() - t0)
@@ -308,11 +367,9 @@ def traiter(t, ids, plan=False, confie=False):
                             "je code d'après ce plan et tes commentaires. « hibou-plan » de nouveau : je le refais.")
         mesurer("plan", duree)
     elif pr:
-        noter_suivi(f"{depot}#{pr['number']}", {"qui": qui, "revue": 0, "commentaire": 0, "maj": ""})
-        poser(depot, n, ids, ["hibou-fait"], ["hibou-en-cours", "hibou-plan"])
-        commenter(depot, n, f"Pull request ouverte : {pr['html_url']} (en {duree_lisible(duree)}). À relire avant de fusionner ; "
-                            f"tes remarques envoyées en relecture sont reprises ici d'office, et le ticket se fermera à la fusion.")
-        mesurer("fait", duree)
+        ouverte(depot, n, ids, pr, qui, duree, f"\n\n{preuve}" if preuve else "")
+        if preuve:
+            commenter(depot, pr["number"], preuve)
     else:
         poser(depot, n, ids, ["hibou-echec"], ["hibou-en-cours", "hibou-plan"])
         extrait = "\n".join("> " + l for l in (dernier.strip() or "(aucun message)")[-800:].splitlines())
@@ -545,6 +602,10 @@ def relectures(ids):
 
 
 def main():
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("suites", os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_suites.py"))
+    suites = importlib.util.module_from_spec(sp); sp.loader.exec_module(suites)
+    suites.a = sys.modules[__name__]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))   # arrêt du service : le conteneur est retiré, le passage suivant le dit
     ids = etiquettes()
     if "hibou" not in ids:
@@ -559,19 +620,31 @@ def main():
             commenter(depot, n, "J'ai été interrompu pendant la reprise de cette relecture. Pose l'étiquette « hibou » ici pour que je recommence.")
         elif (t.get("user") or {}).get("login") == "hibou-dev":   # travail de nuit coupé : à une personne de dire s'il reprend
             poser(depot, n, ids, [], ["hibou-en-cours"])
-            commenter(depot, n, "J'ai été interrompu. Pose l'étiquette « hibou » pour que je reprenne.")
+            if not suites.parent(t):   # étape d'un ticket découpé : reprise au passage suivant
+                commenter(depot, n, "J'ai été interrompu. Pose l'étiquette « hibou » pour que je reprenne.")
         else:
-            poser(depot, n, ids, [] if "hibou-plan" in {l["name"] for l in t["labels"]} else ["hibou"], ["hibou-en-cours"])
+            poser(depot, n, ids, [] if {"hibou-plan", "hibou-decoupe", "hibou-solutions"} & {l["name"] for l in t["labels"]} else ["hibou"], ["hibou-en-cours"])
+    if suites.fusions(ids):   # branche principale cassée : avant tout le reste
+        return 0
     if relectures(ids):   # d'abord finir ce qui est commencé ; un seul travail par passage
         return 0
+    if suites.suivantes(ids):
+        return 0
     file = []
-    for e in ("hibou", "hibou-plan"):
-        file += [(t["updated_at"], t["id"], t, e == "hibou-plan")
+    for e in ("hibou", "hibou-plan", "hibou-decoupe", "hibou-solutions"):
+        file += [(t["updated_at"], t["id"], t, e)
                  for t in api("GET", f"/repos/issues/search?owner={ORG}&labels={e}&state=open&type=issues&limit=50") or []
                  if e in {l["name"] for l in t.get("labels", [])}]
     if file:
-        _, _, ticket, plan = min(file, key=lambda x: x[:2])   # le plus ancien d'abord
-        traiter(ticket, ids, plan)
+        _, _, ticket, e = min(file, key=lambda x: x[:2])   # le plus ancien d'abord
+        if e == "hibou-decoupe":
+            suites.decouper(ticket, ids)
+        elif e == "hibou-solutions":
+            suites.comparer(ticket, ids)
+        elif e == "hibou" and suites.etapes(ticket["repository"]["name"], ticket["number"]):
+            suites.enchainer(ticket, ids)
+        else:
+            traiter(ticket, ids, e == "hibou-plan")
     return 0
 
 

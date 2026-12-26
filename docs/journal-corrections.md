@@ -3866,6 +3866,13 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   l’auteur garde ses souvenirs, et son chat hors du dossier s’en sert encore. Une conversation hors du dossier reste refusée.
 - Limite : une réponse déjà écrite dans le dossier devient lisible quand il est partagé ; la fenêtre de partage le dit.
 
+### N754 — Mise à jour de forge refusée : volume d’Alertmanager non déclaré
+- Constat : au banc, `mettre-a-jour forge` depuis la 0.26.0 s’arrête : « service "alertmanager" refers to undefined volume alertmanager »,
+  puis retour automatique à l’instantané (réussi).
+- Cause : le volume qui garde les silences d’Alertmanager (N670) est utilisé par le service mais absent de la liste des volumes du compose.
+- Diff : volume déclaré ; l’autotest vérifie que chaque volume nommé d’un compose est déclaré.
+- Test : autotest (volume retiré : refus), mutation détectée ; mise à jour de forge refaite au banc.
+
 ### N753 — Essai de restauration arrêté sur un vrai Proxmox
 
 - Constat (banc, Proxmox VE 9.3) : l’essai restaurait toujours sur le stockage réglé pour les VM, trop plein, alors qu’un autre avait la place. Avec assez de

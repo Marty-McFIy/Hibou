@@ -6983,7 +6983,7 @@ $(services_opencode)
     env_file: ["/srv/hibou/amont.env"]   # secret ajouté par Caddy vers les services de l’hôte ; aucun autre conteneur ne l’a
     ports: ["80:80", "443:443"]   # 80 : page d’accueil en HTTP (certificat à télécharger avant de l’installer), le reste redirigé vers HTTPS
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data", "/srv/docs-site:/srv/docs:ro", "/srv/hibou/charte/caddy:/srv/charte:ro", "/srv/hibou/caddy-comptes:/etc/caddy/comptes:ro"]
-volumes: { caddy: {}, prometheus: {}, grafana: {}, ntfy: {}, open-webui: {} }
+volumes: { caddy: {}, prometheus: {}, grafana: {}, ntfy: {}, open-webui: {}, alertmanager: {} }
 EOF
   # Composants décochés (0.11.0) : leurs conteneurs et sites retirés ; « up --remove-orphans » arrête ceux qui tournaient,
   # leurs données (volumes, /srv) restent pour un retour en arrière.
@@ -14061,6 +14061,11 @@ PY
     # N670 : chaque service des compose a ses droits réduits (un service ajouté sans $DURCI est vu ici).
     local sans; sans=$(awk '/^    image: / {if (i) print i; i = $2} /^    (\$DURCI$|security_opt:)/ {i = ""} END {if (i) print i}' "$0")
     [[ -z "$sans" ]] || erreur "Conteneurs sans droits réduits (N670) : $sans"
+    # N754 : chaque volume nommé d’un compose est déclaré dans son « volumes: { … } » (sinon le compose est refusé au démarrage).
+    local vol; vol=$(awk '/^    (image|build): / {dans = 1} dans && /^ +volumes: \[/ {l = $0; while (match(l, /"[a-z][a-z0-9-]*:\/[a-z]/)) {n = substr(l, RSTART + 1); sub(/:.*/, "", n); u[n] = 1; l = substr(l, RSTART + RLENGTH)}}
+      dans && match($0, /^      - "?[a-z][a-z0-9-]*:\/[a-z]/) {n = $2; gsub(/"/, "", n); sub(/:.*/, "", n); u[n] = 1}
+      /^volumes: \{/ {for (n in u) if ($0 !~ "[{ ,]" n ": *\\{\\}") print n; delete u; dans = 0}' "$0")
+    [[ -z "$vol" ]] || erreur "Compose : volume nommé non déclaré (N754) : $vol"
     # N671 : HTTPS retenu partout sauf sur l’accueil (le certificat s’y prend en HTTP).
     ! sed -n '/^http:\/\/accueil/,/^}/p' "$0" | grep -q 'import https_seul' && (( $(grep -c '^	import https_seul$' "$0") == 6 )) \
       || erreur "En-têtes : HTTPS retenu sur l’accueil, ou absent d’un autre site (N671)."

@@ -31,6 +31,7 @@ OUTILS = {
     "OSV_SCANNER": ("github", "google/osv-scanner", ""),
     "TRIVY": ("github", "aquasecurity/trivy", ""),
     "SEMGREP": ("pypi", "semgrep", ""),
+    "PLAYWRIGHT": ("npm", "playwright-core", "avec le Chromium de Debian : essayer `hibou-parcours`"),
     "CONTINUE_VSCODE": ("openvsx", "Continue/continue", ""),
     "VSCODIUM": ("github", "VSCodium/vscodium", "empreintes à refaire (`VSCODIUM_*_SHA256`)"),
 }

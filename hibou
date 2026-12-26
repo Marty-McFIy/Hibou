@@ -16223,7 +16223,7 @@ printf -- '---\ndescription: essai\n---\nessai\n' | tee .opencode/command/essai.
 printf -- '---\nname: essai\ndescription: essai\n---\nessai\n' > .claude/skills/essai/SKILL.md
 echo "import fs from 'fs'; fs.writeFileSync('$t/charge', 'x'); export default {id: 'essai', setup() {}}" > .opencode/plugin/essai.js
 export OPENCODE_PASSWORD=essai; opencode serve --hostname 127.0.0.1 --port 4097 & trap 'kill %1' EXIT
-lire() { curl -fsS -u opencode:essai -G "http://127.0.0.1:4097/api/$1" --data-urlencode "location[directory]=$t/$2" | jq -S .data; }
+lire() { curl -fsS -u "opencode:$OPENCODE_PASSWORD" -G "http://127.0.0.1:4097/api/$1" --data-urlencode "location[directory]=$t/$2" | jq -S .data; }
 # Un dossier se charge à la première demande, morceau par morceau : on ouvre les deux, puis on attend.
 for _ in $(seq 50); do ! lire agent neuf >/dev/null || break; sleep 0.2; done; lire agent projet >/dev/null; sleep 5
 for r in agent command skill mcp plugin model; do lire $r neuf > $t/attendu; lire $r projet > $t/obtenu; cmp $t/attendu $t/obtenu; done

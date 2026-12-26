@@ -3934,4 +3934,4 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : chaque carte est nommée par son UUID, dans `devices:` (lien `/dev/hibou-gpu/<UUID>` recréé à chaque démarrage) comme dans `device_ids`.
   `hibou-services` passe par un petit script qui refait les liens et recrée les conteneurs quand les numéros ont changé.
 - Test : autotest (UUID dans les deux listes, lien sur la bonne ligne de `nvidia-smi -q`, recréation présente ; mutation sans recréation vue).
-  Preuve au banc : arrêt et démarrage de doc, ComfyUI ne voit plus que sa carte.
+  Preuve au banc (26/12) : deux arrêts et démarrages de doc, numéros relevés 1,0,2 puis 1,2,0 ; ComfyUI ne voit que sa carte, llama-swap les deux siennes ; dix images sur dix.

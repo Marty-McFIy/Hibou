@@ -133,12 +133,15 @@ def chat(b, courriel, sortie, disque=None):
             perdus += 1
     sortie.writestr("chat.json", json.dumps(brut, ensure_ascii=False, indent=1))
     n = lambda t: len(brut.get(t, []))
-    return {"Conversations": n("chat"), "Fichiers": n("file") - perdus, "Fichiers absents du disque": perdus, "Souvenirs": n("memory"), "Notes": n("note")}
+    # Le journal nomme les lignes du chat par le nom affiché : utilisable seulement s'il n'est qu'à cette personne.
+    affiche = r[0][1] or brut["user"][0]["email"]
+    seul = b.execute("SELECT count(*) FROM user WHERE coalesce(nullif(name, ''), email) = ?", (affiche,)).fetchone()[0] == 1
+    return {"nom_journal": affiche if seul else None, "Conversations": n("chat"), "Fichiers": n("file") - perdus, "Fichiers absents du disque": perdus, "Souvenirs": n("memory"), "Notes": n("note")}
 
 
 # --- forge -------------------------------------------------------------------
 def code(nom, sortie):
-    """Conversations de Hibou · Code, dans la base d'OpenCode."""
+    """Conversations de Hibou · Code, dans la base d'OpenCode : leur nombre, ou « illisibles »."""
     f = os.path.join(OPENCODE, nom, "share", "opencode", "opencode.db")
     if not os.path.exists(f):
         return 0
@@ -147,8 +150,8 @@ def code(nom, sortie):
         sessions = lignes(b, "SELECT * FROM session ORDER BY time_created")
         messages = lignes(b, "SELECT * FROM message ORDER BY time_created")
         parties = lignes(b, "SELECT * FROM part ORDER BY time_created")
-    except sqlite3.Error:   # base d'une autre version d'OpenCode
-        return 0
+    except sqlite3.Error:   # base d'une autre version d'OpenCode : le dire, ne pas faire croire qu'il n'y a rien
+        return "présentes mais illisibles, demande-les à l’administrateur"
     finally:
         b.close()
     morceaux, par_session, vus = {}, {}, set()
@@ -191,8 +194,8 @@ def forge(nom, sortie):
     return len(tickets), len(comm)
 
 
-def journal(nom, sortie):
-    """Lignes du journal d'audit à son nom : connexions, outils, droits."""
+def journal(nom, sortie, nom_chat=None):
+    """Lignes du journal d'audit à son nom : connexions, outils, droits. Celles du chat portent son nom affiché, pas son identifiant."""
     r = []
     for d, _, fs in os.walk(AUDIT):
         for f in sorted(fs):
@@ -203,7 +206,8 @@ def journal(nom, sortie):
                             e = json.loads(l)
                         except ValueError:
                             continue
-                        if str(e.get("qui", "")).lower() == nom.lower():
+                        qui = str(e.get("qui", ""))
+                        if qui == nom_chat if e.get("source") == "chat" else qui.lower() == nom.lower():
                             r.append(e)
     sortie.writestr("journal.json", json.dumps(r, ensure_ascii=False, indent=1))
     return len(r)
@@ -212,9 +216,12 @@ def journal(nom, sortie):
 def ajouter(archive, nom):
     with zipfile.ZipFile(archive, "a", zipfile.ZIP_DEFLATED) as z:
         n = json.loads(z.comment or b"{}")
+        doublon, nom_chat = "nom_journal" in n and n["nom_journal"] is None, n.pop("nom_journal", None)
         n["Conversations de Hibou · Code"] = code(nom, z)
         n["Tickets et pull requests"], n["Commentaires"] = forge(nom, z)
-        n["Lignes du journal d’accès"] = journal(nom, z)
+        n["Lignes du journal d’accès"] = journal(nom, z, nom_chat)
+        if doublon:
+            n["Usage du chat dans ce journal"] = "non joint, une autre personne a le même nom affiché"
         contenu = "\n".join(f"- {k} : {v}" for k, v in n.items() if v) or "Aucune donnée à ton nom."
         z.writestr("LISEZ-MOI.md", LISEZ.format(date=jour(datetime.datetime.now().timestamp()), qui=nom, contenu=contenu))
         z.comment = b""

@@ -4111,6 +4111,12 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : `nouveau.py` lancé par `hibou-publication` ; pages « inconnues » dites comme telles ; date de la fiche écrite sur forge plutôt que sur l’hôte.
 - Test : autotests complétés. Pas essayé sur un serveur.
 
+### N841 — Seconde relecture des N837 à N839
+- Constat : le bilan lisait `/srv/hibou/opencode` (réglages) au lieu de `/srv/opencode` (conversations) : Hibou · Code n’y aurait jamais figuré. L’archive d’une personne oubliait ses lignes « chat » du journal, écrites sous son nom affiché, et ses conversations de Hibou · Code si la base est d’une autre version, sans le dire. Aide aux pannes : `docker compose down` passait pour une vérification.
+- Cause : l’autotest du bilan fixait le dossier ; `journal()` ne comparait qu’à l’identifiant.
+- Diff : bon dossier ; nom affiché accepté pour la source « chat » seulement, et seulement s’il est unique ; base illisible dite dans LISEZ-MOI, « non mesuré » dans le bilan ; filtre `ECRIT` complété.
+- Test : autotests complétés (nom affiché d’une autre personne égal à l’identifiant, homonymes, base inconnue). Pas essayé sur un serveur. À la fusion avec OpenCode 2 (tables `session_v2`, `session_message`, `session_part`) : lire aussi ces tables dans `donnees.py` et `bilan.py`.
+
 ### N761 — Base « Hibou · Sécurité » : chargement refusé (401) après un passage de Hibou
 
 - Constat (banc) : au milieu d’un chargement long, chaque retrait ou ajout échoue avec « HTTP Error 401: Unauthorized ».

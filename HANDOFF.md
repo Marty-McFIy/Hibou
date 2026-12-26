@@ -19,6 +19,8 @@ Essais au banc, à faire en un passage après `mettre-a-jour forge`, puis `doc`,
 8. Aide aux pannes (N837) : arrêter le conteneur du chat, attendre l’alerte puis la piste ; remplir un disque ; débrancher dev (doc doit répondre à sa place) ; vérifier que Hibou · Code n’est pas ralenti pendant la lecture.
 9. Données d’une personne (N838) : `hibou comptes donnees` pour un compte réel ; télécharger depuis l’accueil avec ce compte, puis essayer avec un autre ; vérifier les conversations de Hibou · Code.
 10. Bilan du mois (N839) : `hibou bilan` sur forge ; comparer questions, disponibilité et kWh à Grafana ; ouvrir le PDF depuis la page d’administration (une seule page, polices de la charte) ; message reçu par les administrateurs.
+
+À la fusion avec OpenCode 2 : `amorces/admin/donnees.py` et `amorces/supervision/bilan.py` doivent lire ses nouvelles tables (N841) ; d’ici là, ils disent « illisibles » et « non mesuré ».
 <!-- essais équipe -->
 
 À chaque nouvelle version : réécrire `amorces/accueil/nouveautes.txt` (l’autotest échoue sinon). À la fusion avec la 1.0.0, vérifier que la première visite (N433) et ces nouveautés ne se répètent pas.

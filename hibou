@@ -15251,9 +15251,21 @@ t = io.BytesIO()
 with zipfile.ZipFile(t, "w") as z:
     n = d.chat(b, "ana@X.lan", z, {"/x": b"contenu"}.__getitem__)
     assert d.chat(b, "absente@x.lan", z) is None
+    assert n["nom_journal"] == "Ana"
+    b.execute("INSERT INTO user VALUES ('4', 'Ana', 'ana2@x.lan', '')"); assert d.chat(b, "ana@x.lan", zipfile.ZipFile(io.BytesIO(), "w"), {}.__getitem__)["nom_journal"] is None
 z = zipfile.ZipFile(t); tout = "\n".join(z.namelist()) + "".join(z.read(x).decode() for x in z.namelist())
 assert "Question" in tout and "Réponse" in tout and "contenu" in tout and "aime le bref" in tout and "CACHE" not in tout and "AUTRUI" not in tout, tout
 assert n["Conversations"] == 1 and n["Fichiers"] == 1 and n["Fichiers absents du disque"] == 1, n
+# Journal : ses lignes seulement ; dans le chat, le nom affiché d’une autre personne peut être son identifiant. Base d’une autre version : dite.
+import os, tempfile
+with tempfile.TemporaryDirectory() as r, zipfile.ZipFile(io.BytesIO(), "w") as z:
+    d.AUDIT = d.OPENCODE = r
+    with open(r + "/2026-12.jsonl", "w") as f:
+        f.writelines(json.dumps({"source": s, "qui": q}) + "\n" for s, q in (("connexion", "ana"), ("chat", "Ana D"), ("chat", "ana"), ("forgejo", "Ana D"), ("chat", "Bob")))
+    assert d.journal("ana", z, "Ana D") == 2 and json.loads(z.read("journal.json"))[1] == {"source": "chat", "qui": "Ana D"}
+    assert d.journal("ana", zipfile.ZipFile(io.BytesIO(), "w")) == 1 and d.code("ana", z) == 0
+    os.makedirs(r + "/ana/share/opencode"); sqlite3.connect(r + "/ana/share/opencode/opencode.db").execute("CREATE TABLE session_v2 (id)")
+    assert "illisibles" in d.code("ana", z)
 PY
   local bloc_don; bloc_don=$(sed -n '/^	handle \/moi\/donnees {/,/^	}/p' "$ICI_HIBOU/hibou")
   [[ "$bloc_don" == *'request_header -X-Auth-Request-Preferred-Username'*forward_auth*'@personne header_regexp'*'root * /srv/charte/donnees'*'respond 403'* ]] \

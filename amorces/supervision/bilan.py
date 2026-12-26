@@ -10,7 +10,7 @@ import datetime, glob, json, os, re, sqlite3, subprocess, sys, time, urllib.pars
 DOSSIER = os.environ.get("HIBOU_BILAN_DOSSIER", "/srv/hibou/bilans")
 CHAT = os.environ.get("HIBOU_CHAT_DB", "/var/lib/docker/volumes/hibou-forge_open-webui/_data/webui.db")
 FORGEJO = os.environ.get("HIBOU_FORGEJO_DB", "/srv/forgejo/data/gitea/gitea.db")
-OPENCODE = os.environ.get("HIBOU_OPENCODE", "/srv/hibou/opencode")
+OPENCODE = os.environ.get("HIBOU_OPENCODE", "/srv/opencode")
 PROM = os.environ.get("HIBOU_BILAN_PROM", "")   # essai : adresse directe
 RETENTION = 30   # jours gardés par Prometheus
 MOIS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
@@ -70,7 +70,7 @@ def page(mois, d, avant):
         resume.append("Tous les services ont répondu en permanence." if dispo[pire] >= 99.95 else f"Service le moins disponible : {pire[0].lower() + pire[1:]}, {pct(dispo[pire])} du temps.")
     p = [" ".join(resume), "", "## Usage", "", f"| | {en_lettres(mois).capitalize()} | Mois précédent | Écart |", "| --- | ---: | ---: | ---: |",
          t("Personnes, chat", "personnes_chat"), t("Questions, chat", "questions")]
-    if d.get("personnes_code") is not None:
+    if "personnes_code" in d:
         p += [t("Personnes, Hibou · Code", "personnes_code"), t("Demandes, Hibou · Code", "demandes_code")]
     p += [t("Documentation publiée", "documents"), t("Pull requests fusionnées", "fusions"), t("Tickets fermés", "tickets"), ""]
     p += ["## Fonctionnement", "", "Mesuré sur les 30 derniers jours du mois.", "", f"| Disponibilité | {en_lettres(mois).capitalize()} | Mois précédent | Écart |", "| --- | ---: | ---: | ---: |"]
@@ -123,9 +123,10 @@ def bases(debut, fin):
                 b = ouvrir(f)
                 n.append(un(b, "SELECT count(*) FROM message WHERE json_extract(data, '$.role') = 'user' AND time_created >= ? AND time_created < ?", debut * 1000, fin * 1000))
                 b.close()
-            except sqlite3.Error:   # base d'une autre version : cette personne n'est pas comptée
-                pass
-        d["demandes_code"], d["personnes_code"] = sum(n), sum(x > 0 for x in n)
+            except sqlite3.Error:   # base d'une autre version d'OpenCode : un total partiel tromperait
+                n = None
+                break
+        d["demandes_code"], d["personnes_code"] = (None, None) if n is None else (sum(n), sum(x > 0 for x in n))
     if os.path.exists(FORGEJO):
         b = ouvrir(FORGEJO)
         docs = os.environ.get("HIBOU_USAGE_DOCS", "hibou-docs")
@@ -243,6 +244,7 @@ def autotest():
     assert "| Questions, chat | 1 200 | 1 000 | +20 % |" in t and "Hibou · Code" not in t and t.index("de forge sera plein") < t.index("de doc sera plein") and "il y a 55 jours" in t
     vide = page("2026-11", {}, {})
     assert "Rien de particulier." in vide and "non mesuré" in vide and "None" not in vide, vide
+    assert "| Demandes, Hibou · Code | non mesuré | 5 |  |" in page("2026-11", {"personnes_code": None, "demandes_code": None}, {"demandes_code": 5})
     print("bilan : autotest réussi")
 
 

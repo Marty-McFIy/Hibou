@@ -798,20 +798,14 @@ U
   systemctl daemon-reload && systemctl enable --now hibou-questions.timer >/dev/null 2>&1
   fait "Questions fréquentes chaque lundi à 7 h 15 : ticket « Questions fréquentes » dans hibou-docs (sujets d’au moins ${HIBOU_QUESTIONS_PERSONNES:-3} personnes, sans question ni auteur)."
 }
-# Volumes du runner de documentation : /partage en plus quand le partage réseau est coché (copie hors ligne du site).
 # Limites d’un job (N671, conseil de Forgejo) : pas de privilège repris, et la moitié de la mémoire de forge au plus : un test
 # qui s’emballe s’arrête seul, au lieu de faire tomber la forge et le chat.
 options_jobs() { echo "--security-opt=no-new-privileges:true --pids-limit=4096 --memory=$(awk '/^MemTotal/ {g = int($2 / 2097152); print (g < 1 ? 1 : g)}' /proc/meminfo)g"; }
-runner_volumes() {
-  local f=/srv/forgejo/runner/config.yml o v avant
+runner_volumes() {  # le runner contrôle les pages, l’hôte les publie (publication_installer, N860) : aucun dossier de l’hôte dans un job
+  local f=/srv/forgejo/runner/config.yml avant
   [[ -f "$f" ]] || return 0
   avant=$(sha256sum < "$f")
-  if composant partage; then
-    install -d -m 755 /srv/docs-partage
-    o='-v /srv/docs-site:/publication -v /srv/docs-partage:/partage'; v='["/srv/docs-site", "/srv/docs-partage"]'
-  else o='-v /srv/docs-site:/publication'; v='["/srv/docs-site"]'; fi
-  o="$(options_jobs) $o"
-  sed -i -E "s|^  options: .*|  options: $o|; s|^  valid_volumes: .*|  valid_volumes: $v|" "$f"
+  sed -i -E "s|^  options: .*|  options: $(options_jobs)|; s|^  valid_volumes: .*|  valid_volumes: []|" "$f"
   [[ "$(sha256sum < "$f")" == "$avant" ]] || (cd /srv/forgejo && docker compose restart runner >/dev/null 2>&1) || true
 }
 # Partage SMB en lecture seule de la copie hors ligne du site (site/ et markdown/), compte unique « lecture » (0.14.0, #32).
@@ -858,7 +852,6 @@ partage_installer() {  # bundle
 SMB
   testparm -s /etc/samba/smb.conf >/dev/null 2>&1 || erreur "Samba refuse sa configuration." "Détail : testparm -s /etc/samba/smb.conf"
   systemctl enable smbd >/dev/null 2>&1; systemctl restart smbd
-  runner_volumes
   touch "$acces"; chmod 600 "$acces"; sed -i '/^Partage de la documentation/d' "$acces"
   printf 'Partage de la documentation : %s  compte lecture, mot de passe %s\n' "$unc" "$(cat "$mdp")" >> "$acces"
   fait "Partage $unc en lecture seule (compte « lecture », mot de passe dans $acces), réseaux : $reseaux."
@@ -5882,6 +5875,10 @@ groups:
         expr: max(hibou_chat_sans_reponse) > 0
         for: 0m
         annotations: { resume: "Le chat ne répondait plus 5 minutes après sa relance : relancé de nouveau ({{ $value }} fois). S’il ne revient pas, sur forge : docker logs hibou-forge-open-webui-1, puis docker restart hibou-forge-open-webui-1." }
+      - alert: DocumentationNonPubliee   # N860 : avant, l’échec se voyait dans les Actions de hibou-docs
+        expr: max(hibou_publication_attente) > 0
+        for: 45m
+        annotations: { resume: "La dernière version relue de la documentation n’est pas publiée depuis 45 minutes. Sur forge : journalctl -u hibou-publication." }
       - alert: PagesARevoir   # 0.19.0 (#59) : source trop ancienne, ticket « Pages à revoir » ouvert dans hibou-docs
         expr: max(hibou_pages_a_revoir) > 0
         for: 1h
@@ -7104,7 +7101,7 @@ EOF
       [[ -z "$(equipe_id relecture)" ]] \
         || api PATCH "/teams/$(equipe_id relecture)" '{"name":"relecture","permission":"read","units":["repo.code","repo.pulls","repo.actions"],"includes_all_repositories":true}' >/dev/null
       ! composant accueil || { page_accueil; page_moi; }
-      ! composant documentation || { lecture_redac; docs_acces_installer; runner_volumes; }
+      ! composant documentation || { lecture_redac; docs_acces_installer; }
       fichiers_comptes
       demarrer /srv/forgejo
       annuaire_forgejo
@@ -7120,6 +7117,7 @@ EOF
     saute comptes || configurer "$b"
   fi
   minuterie documentation hibou-inventaire inventaire_vivant
+  minuterie documentation hibou-publication publication_installer
   minuterie documentation hibou-import import_documents_installer
   minuterie documentation hibou-materiel materiel_installer
   minuterie chat hibou-chartes chartes_installer
@@ -7144,7 +7142,7 @@ PYA
   fi
   if composant partage; then partage_installer "$b"
   elif systemctl is-enabled --quiet smbd 2>/dev/null; then
-    systemctl disable --now smbd >/dev/null 2>&1 || true; runner_volumes; note "Partage réseau arrêté (composant « partage » décoché)."
+    systemctl disable --now smbd >/dev/null 2>&1 || true; note "Partage réseau arrêté (composant « partage » décoché)."
   fi
   agent_etiquette
   [[ ! -d /srv/supervision/grafana/dashboards ]] || tableau_agent | couleurs_charte > /srv/supervision/grafana/dashboards/agent.json
@@ -9331,7 +9329,7 @@ outils_par_pr() {  # dépôt dossier_amorce [auteur de la PR, hibou-redac par d�
     else
     git_auth -C "$tmp/d" push -q -f origin "$b" \
       && jq -nc --arg b "$b" --arg v "$VERSION_HIBOU" '{head:$b, base:"main", title:("Hibou " + $v + " : mise à jour des outils"),
-           body:"Outils, workflow et gabarits de la nouvelle version du bundle. À relire et fusionner pour que le runner les utilise."}' \
+           body:"Outils, workflow et gabarits de la nouvelle version du bundle. À relire et fusionner pour que les contrôles des pages les utilisent."}' \
       | curl -fsS -K <(config_curl "$ADMIN" "$MDP") "${sudo[@]}" -H 'Content-Type: application/json' -X POST "http://127.0.0.1:3000/api/v1/repos/hibou/$1/pulls" -d @- >/dev/null \
       && note "$1 : outils de la version $VERSION_HIBOU proposés par pull request, à relire et fusionner." \
       || note "$1 : la pull request de mise à jour des outils n’a pas pu être ouverte."
@@ -9714,7 +9712,7 @@ docs_acces_installer() {  # 0.19.0 (#58) : pages du site de documentation réser
 """Hibou : droits de lecture du site de documentation (0.19.0, #58), service hibou-docs-acces.
 
 Caddy l'interroge après la connexion (oauth2-proxy) : X-Auth-Request-Groups donne les groupes Forgejo de la personne,
-X-Forwarded-Uri la page demandée. La carte /srv/docs-site/.equipes.json (écrite par le runner de hibou-docs) dit quelles
+X-Forwarded-Uri la page demandée. La carte /srv/docs-site/.equipes.json (écrite par hibou-publication) dit quelles
 adresses sont réservées et à qui. GET /verifier → 200 ou 403 ; GET /index → index de recherche sans les pages interdites.
 """
 import hmac, http.server, json, os, posixpath, re, subprocess, sys, urllib.parse
@@ -12397,6 +12395,87 @@ U
   fait "Chartes : dépôt hibou-chartes, copié pour les exports toutes les 5 minutes."
 }
 
+publication_installer() {  # N860 : main de hibou-docs → site, partage réseau et base du chat
+  local o=/usr/local/lib/hibou/docs-outils doc=""
+  ! deploie doc || doc="http://$HIBOU_IP_DOC:8080"
+  install -d -m 755 /srv/docs-site "$o"
+  rsync -a --delete --delete-excluded --exclude __pycache__ "$ICI_HIBOU/amorces/hibou-docs/outils/" "$o/"; chmod -R a+rX "$o"
+  runner_volumes
+  api DELETE /repos/hibou/hibou-docs/actions/secrets/OWUI_CLE >/dev/null 2>&1 || true   # ancien réglage du runner
+  ecrire_script /usr/local/bin/hibou-publication <<'SH'
+#!/bin/bash
+# Hibou : publie la branche relue (main) de hibou-docs : site, copie du partage réseau, base du chat. Rien si rien n’a changé.
+# Outils de Hibou, pas ceux du dépôt ; la clé du chat n’entre que dans la dernière étape. Bilan pour Prometheus.
+set -euo pipefail
+r=${HIBOU_RACINE:-}; h=$r/srv/hibou; o=$r/usr/local/lib/hibou/docs-outils; m=$r/srv/supervision/metriques
+j=$(sed -n 's/^JETON=//p' "$h/inventaire.env")
+u=http://127.0.0.1:3000/api/v1/repos/hibou/hibou-docs
+partage=non; ! systemctl is-enabled --quiet smbd 2>/dev/null || partage=oui
+c=$(curl -fsS -m 20 -H "Authorization: token $j" "$u/branches/main" | jq -er .commit.id)
+etat="$c $(cat "$o"/* | sha256sum | cut -c1-16)"
+site=""; [ "$etat $partage" = "$(cat "$h/.docs-site" 2>/dev/null)" ] || site=1
+chat=""; [ ! -s "$h/owui-cle.env" ] || [ -z "${HIBOU_DOC:-}" ] || [ "$etat" = "$(cat "$h/.docs-chat" 2>/dev/null)" ] || chat=1
+bilan() { [ ! -d "$m" ] || { echo "hibou_publication_attente $1" > "$m/publication.prom.tmp" && mv "$m/publication.prom.tmp" "$m/publication.prom"; }; }
+[ -n "$site$chat" ] || { bilan 0; exit 0; }
+bilan 1
+t=$(mktemp -d "$h/.docs-XXXXXX"); trap 'rm -rf "$t"' EXIT
+mkdir "$t/d"
+curl -fsS -H "Authorization: token $j" "$u/archive/$c.tar.gz" | tar -xz -C "$t/d" --strip-components=1 --no-same-owner --no-same-permissions
+find "$t/d" -type l -delete   # un lien ferait lire un autre fichier que la page relue
+outil() { docker run --rm --security-opt no-new-privileges:true --cap-drop ALL --pids-limit 4096 --memory 2g -v "$o:/outils:ro" -w /d "$@"; }
+if [ -n "$site" ]; then
+  v=(-v "$r/srv/docs-site:/publication"); [ "$partage" = non ] || v+=(-v "$r/srv/docs-partage:/partage")
+  cp -a "$t/d" "$t/s"   # les schémas y deviennent des images : le chat garde leur source
+  outil --network none -v "$t/s:/d" "${v[@]}" hibou/docs-builder:actuel bash -euo pipefail -c '
+    bash /outils/rendre_schemas.sh
+    python3 /outils/equipes.py config
+    mkdocs build -q --strict -f mkdocs-equipes.yml -d /tmp/site
+    python3 /outils/equipes.py carte /tmp/site
+    python3 /outils/alertes.py /tmp/site
+    rsync -a --delete /tmp/site/ /publication/
+    [ -d /partage ] || exit 0
+    # Le compte « lecture » du partage voit tout : les pages réservées à une équipe n’y vont pas.
+    python3 /outils/equipes.py retirer docs
+    { echo "INHERIT: mkdocs.yml"; echo "use_directory_urls: false"; echo "plugins:"; echo "  - search: { lang: fr }"; echo "  - offline"; } > mkdocs-partage.yml
+    mkdocs build -q -f mkdocs-partage.yml -d /tmp/hors-ligne
+    python3 /outils/hors_ligne.py /tmp/hors-ligne
+    rsync -a --delete /tmp/hors-ligne/ /partage/site/
+    rsync -a --delete --exclude "assets/" docs/ /partage/markdown/'
+  echo "$etat $partage" > "$h/.docs-site"
+fi
+if [ -n "$chat" ]; then
+  # Le serveur doc calcule les embeddings : absent, la base serait vidée sans être remplie. Repris au passage suivant.
+  curl -fsS -m 5 -o /dev/null "$HIBOU_DOC/health" || { echo "Serveur doc injoignable : documentation envoyée au chat plus tard."; exit 0; }
+  outil --network hibou-forge_default -v "$t/d:/d:ro" --env-file "$h/owui-cle.env" -e OWUI_URL=http://open-webui:8080 \
+    hibou/docs-builder:actuel python3 /outils/synchroniser_owui.py docs
+  echo "$etat" > "$h/.docs-chat"
+fi
+bilan 0
+SH
+  chmod 755 /usr/local/bin/hibou-publication
+  cat > /etc/systemd/system/hibou-publication.service <<U
+[Unit]
+Description=Hibou : publication de la documentation relue (hibou-docs → site, partage, chat)
+After=docker.service
+[Service]
+Type=oneshot
+Environment=HIBOU_DOC=$doc
+ExecStart=/usr/local/bin/hibou-publication
+U
+  cat > /etc/systemd/system/hibou-publication.timer <<'U'
+[Unit]
+Description=Hibou : publication de la documentation relue, chaque minute si main a changé
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload && systemctl enable --now hibou-publication.timer >/dev/null 2>&1
+  if systemctl start hibou-publication; then fait "Documentation relue publiée : site et chat, chaque minute si main a changé."
+  else note "Documentation non publiée pour l’instant, nouvel essai chaque minute (journalctl -u hibou-publication)."; fi
+}
+
 materiel_installer() {  # 0.24.0 : dépôt materiel, documentation du matériel rangée par constructeur et modèle
   composant documentation || return 0
   local ADMIN="$HIBOU_ADMIN_NOM" MDP="$HIBOU_ADMIN_MDP" env=/srv/hibou/inventaire.env
@@ -12873,10 +12952,9 @@ container:
   force_pull: false
   docker_host: "-"
   privileged: false
-  options: $(options_jobs) -v /srv/docs-site:/publication
-  valid_volumes: ["/srv/docs-site"]
+  options: $(options_jobs)
+  valid_volumes: []
 EOF
-    runner_volumes
     (cd /srv/forgejo && docker compose --profile runner run --rm -T runner \
       forgejo-runner register --no-interactive --config /data/config.yml --instance http://forgejo:3000 \
       --token "$jeton_runner" --name forge --labels "hibou-docs:docker://hibou/docs-builder:actuel" >/dev/null)
@@ -13386,7 +13464,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   local base="${principal_doc:-aucun}"
   if deploie doc; then
   profil doc "$HIBOU_PROFIL_DOC"
-  # Base « Hibou · Documentation » : alimentée par le runner à chaque fusion dans hibou-docs.
+  # Base « Hibou · Documentation » : alimentée par hibou-publication à chaque fusion dans hibou-docs.
   local kbdoc cle_owui
   kbdoc=$(curl -fsS "${h[@]}" "$u/knowledge/" | jq -c '(.items? // .)[] | select(.name=="Hibou · Documentation")' | head -1)
   [[ -n "$kbdoc" ]] || kbdoc=$(curl -fsS "${h[@]}" "$u/knowledge/create" -d '{"name":"Hibou · Documentation","description":"Documentation validée de hibou-docs"}')
@@ -13396,7 +13474,7 @@ amorcer_open_webui() {  # bundle jeton_redac
   curl -fsS "${h[@]}" "$u/knowledge/$(jq -r .id <<< "$kbdoc")/access/update" -d "{\"access_grants\":$public}" >/dev/null || return 1
   # Renouveler la clé révoque l’ancienne : un chargement de la base sécurité en cours l’utilise encore et échouerait
   # sur tout le reste. On l’arrête d’abord (--init : le chargeur reçoit le signal) ; il est relancé plus bas et reprend où il s’est arrêté.
-  systemctl stop hibou-securite 2>/dev/null || true
+  systemctl stop hibou-securite hibou-publication 2>/dev/null || true
   # Open WebUI 0.14 : clé délivrée seulement dans les 5 minutes qui suivent la connexion, et jeton de session limité à 15 minutes :
   # reconnexion juste avant, puis la clé sert pour la suite.
   jeton=$(curl -fsS "$u/auths/signin" -H 'Content-Type: application/json' -d "$ident" | jq -r .token) || return 1
@@ -13407,25 +13485,10 @@ amorcer_open_webui() {  # bundle jeton_redac
     avatar_admin "$1/amorces/admin/avatar.png" "$u" "${h[@]}"   # avec le jeton : une clé d’API n’ouvre pas les routes /auths
     h=(-H "Authorization: Bearer $cle_owui" -H 'Content-Type: application/json')
     avatars_hibou
-    # Base remplie avec la documentation fusionnée (main de hibou-docs), par l’outil du bundle (toujours le plus récent) :
-    # pas avec les documents de départ, qui effaceraient les pages validées depuis l’installation.
-    local docs_main; docs_main=$(mktemp -d)
-    # La clé vient d’être renouvelée : le runner reçoit la nouvelle dans tous les cas.
-    if ! api PUT /repos/hibou/hibou-docs/actions/secrets/OWUI_CLE "$(jq -nc --arg d "$cle_owui" '{data:$d}')" >/dev/null; then
-      note "Clé du runner refusée par Forgejo : la synchronisation de la documentation vers le chat échouera (secret OWUI_CLE de hibou-docs)."
-    elif ! curl -fsS -m 5 "http://$HIBOU_IP_DOC:8080/health" >/dev/null 2>&1; then
-      note "Serveur doc injoignable (il calcule les embeddings) : documentation non envoyée au chat. Elle le sera à la mise à jour de doc ou à la prochaine fusion."
-    else
-      git_auth clone -q --depth 1 http://127.0.0.1:3000/hibou/hibou-docs.git "$docs_main/d" \
-      && docker run --rm --network hibou-forge_default -v "$docs_main/d:/d:ro" -v "$1/amorces/hibou-docs/outils:/outils:ro" -w /d \
-        -e OWUI_URL=http://open-webui:8080 -e OWUI_CLE="$cle_owui" hibou/docs-builder:actuel python3 /outils/synchroniser_owui.py docs >/dev/null \
-      && fait "Documentation fusionnée envoyée au chat ($(find "$docs_main/d/docs" -name '*.md' | wc -l) pages) ; le runner la tient à jour après chaque fusion." \
-      || note "Synchronisation refusée : la base se remplira à la prochaine fusion dans hibou-docs."
-    fi
-    rm -rf "$docs_main"
+    rm -f /srv/hibou/.docs-chat   # nouvelle clé, modèles refaits : hibou-publication renvoie toute la documentation au chat
     outils_par_pr hibou-docs "$1/amorces/hibou-docs" || note "hibou-docs : dépôt illisible, outils non comparés."
   else
-    note "Open WebUI n’a pas délivré de clé d’API : la synchronisation de la documentation est à brancher à la main (secret OWUI_CLE de hibou-docs)."
+    note "Open WebUI n’a pas délivré de clé d’API : la documentation n’arrivera pas dans le chat (relance « hibou configurer »)."
   fi
   # Base « Hibou · Sécurité » (option du menu) : guides (ANSSI, CNIL, NIST, OWASP…) et textes de référence. ~400 documents : indexation
   # en tâche de fond, reprise où elle s’est arrêtée à chaque passage.
@@ -14780,6 +14843,9 @@ i = a.filtrer({"config": {}, "docs": [{"location": "rh/conges/#x"}, {"location":
 assert [x["location"] for x in i["docs"]] == ["proc/y/", ""], i
 print("pages réservées : autotest réussi")
 PY
+  # N860 : le runner contrôle, l’hôte publie. Ni secret, ni dossier de l’hôte dans un job de hibou-docs.
+  ! grep -qE 'secrets\.|/(publication|partage)' "$ICI_HIBOU/amorces/hibou-docs/.forgejo/workflows/documentation.yml" \
+    && [[ "$(sed -n '/^runner_volumes() {/,/^}/p' "$0")" != *-v\ /srv* ]] || erreur "hibou-docs : la publication appartient à l’hôte (hibou-publication), pas au runner (N860)."
   rm -f "$dp.da.py"
   # /remote (0.18.0, #56) : conversation reconnue, dossier du dépôt si cloné, titre marqué ; Continue (#52) : YAML valide.
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/remote.py <<'PYREM'$/,/^PYREM$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.remote.py"

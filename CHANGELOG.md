@@ -34,6 +34,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 **Chat et documentation**
 
+- **Publication de la documentation** : faite par forge elle-même dans les minutes qui suivent la fusion, avec une alerte si elle n’aboutit pas ;
+  le runner ne fait plus que les contrôles. Les schémas Mermaid restent lisibles par le chat (N860).
 - **Tâches planifiées** : les automatisations du chat posent une demande à Hibou à heure fixe ; un nom qui finit par `[notification]` ou `[ticket équipe/dépôt]` envoie aussi la réponse là, et signale un échec (N594).
 - **Dossiers du chat** : Procédures, Dépannage et Comptes rendus préparés pour chacun, avec leur consigne (liste à toi dans `dossiers.json` de hibou-docs). Un dossier se partage avec une de ses équipes, jamais plus large ; la fenêtre prévient que tout s’y lit, et chacun ne lit par ce dossier que les documents auxquels il a droit (N536).
 - **Dossier partagé, souvenirs gardés pour soi** : chacun ne voit que les siens ; dans un dossier partagé, le chat ne se sert ni des souvenirs ni des conversations privées (N752).

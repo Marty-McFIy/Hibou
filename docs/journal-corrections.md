@@ -2864,6 +2864,17 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `hibou-code` lance OpenCode en serveur local (mot de passe tiré au hasard) et s’y attache ; `/remote` ouvre un tunnel SSH sortant vers un compte de forge bridé (redirection distante seule, vers les ports de la personne, commande imposée) ; le service hibou-remote vérifie la personne connectée et relaie la page, les flux et les WebSocket. La copie reste en secours (`/remote copier`).
 - Preuve : au banc, poste Linux : poste listé, session ouverte depuis la page web, message envoyé du web, autorisation demandée et donnée dans la page, commande exécutée sur le poste ; personne d’autre refusée ; `/remote` coupe et l’inscription disparaît. Autotest : plages, clé bridée, inscription refusée hors plage ou mal formée. Poste Windows : pas encore essayé.
 
+## Publication de la documentation (0.27.0)
+
+### N860 — Publication de la documentation : faite par l’hôte, plus par le runner
+
+- Constat : le runner publiait le site et la base du chat à la fin des contrôles. Les schémas Mermaid étaient déjà remplacés par des
+  images à ce moment : le chat recevait un lien d’image à la place du schéma. Serveur doc éteint, la base du chat était vidée sans être remplie.
+- Diff : `hibou-publication` (minuterie d’une minute, rien si `main` n’a pas changé) publie la branche relue avec les outils de Hibou ; le workflow de
+  `hibou-docs` ne garde que les contrôles. Alerte `DocumentationNonPubliee`. L’ancien workflow reste sans effet tant que la pull request des outils n’est pas fusionnée.
+- Test (vrai Forgejo 17.0.5, vrai Open WebUI 0.14.3, hors banc) : site, partage, base du chat et base d’équipe ; page retirée ; rien de neuf : rien
+  relancé ; serveur doc éteint : site publié, chat repris ensuite ; clé refusée : échec visible, nouvel essai. Au banc : à faire.
+
 ## Charte 3 (0.25.0)
 
 ### N147 — `charte/generer-themes.py` ne tournait que sur la machine d’origine

@@ -3889,6 +3889,10 @@ nuit_installer() {  # bundle
 }
 J
 )" '{content:$c,message:"Règles d’autonomie (palier 4) : tout attend la validation"}')" >/dev/null 2>&1 || true
+  # N866 : main relue, comme hibou-infra. hibou-redac y écrit les lectures de la nuit et les règles réglées dans la page d’administration.
+  api GET /repos/hibou/hibou-nuit/branch_protections/main >/dev/null 2>&1 \
+    || api POST /repos/hibou/hibou-nuit/branch_protections '{"rule_name":"main","enable_push":true,"enable_push_whitelist":true,"push_whitelist_usernames":["hibou-redac"],"required_approvals":1,"block_on_rejected_reviews":true,"dismiss_stale_approvals":true}' >/dev/null \
+    || note "Hibou · Infra : main de hibou-nuit non protégée. Relance la mise à jour, ou protège-la dans ses réglages (Branches)."
   local eq=() e s nom type adr cpt port cmds sec ecr sece
   IFS=';' read -ra eq <<< "${HIBOU_NUIT_EQUIPEMENTS:-}"
   local json='[]'

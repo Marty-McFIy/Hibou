@@ -44,6 +44,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 **Hibou · Infra et matériel**
 
+- **Dépôt de Hibou · Infra** : `main` n’accepte plus que des changements approuvés, comme les autres dépôts de Hibou (N866).
 - **Hibou · Infra suit ta documentation** : avant de préparer un changement, il cherche dans `hibou-docs`, `materiel` et les dépôts de ton choix (`hibou nuit docs`) comment ce matériel se règle, et cite les pages dans le ticket. Une page est une donnée : elle n’ajoute aucun droit, ses passages cachés sont retirés, et une page non relue empêche toute application sans ton accord (N537).
 - **D’autres équipements que Cisco et proches** : Hibou décrit une sorte d’équipement inconnue (en SSH ou par API) d’après sa documentation, l’ouvre en pull request, puis s’en sert une fois relue. Valeurs d’avant, contrôle et retour arrière obligatoires ; accès d’écriture d’une API à part, chiffré (N538).
 - **Parc matériel** : modèle, numéro de série et version de chaque équipement relevés la nuit (`PARC.md` de hibou-nuit). Dans le chat, un numéro de série, un nom ou une version suffit pour retrouver l’équipement, pour les équipes qui lisent ce dépôt (N539).

@@ -113,7 +113,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   s’ouvre plus en double (N864) ; un commentaire dans l’en-tête d’une procédure ne l’empêche plus d’être publiée (N865) ; le gabarit
   et « Souviens-toi que » marchent aussi avec un fichier joint (N778) ; un souvenir utile est rappelé même quand la recherche dans la forge répond aussi (N922).
 
-## 0.27.0 — à paraître
+## 0.27.0 — 27/12/2026
 
 **Exploitation et dépannage**
 
@@ -178,6 +178,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Hibou · Infra** : une déclaration mal formée n’arrête plus la nuit (N877) ; équipement perdu juste après une écriture : retour arrière tenté, rapport gardé (N878).
 - **Gros dépôts** : rangement du matériel, import, inventaire et questions fréquentes lisent plus de 1000 fichiers (N879) ; pages mal notées de nouveau signalées (N880).
 - **Commandes** : renouvellement des secrets dès 7 jours (N876), effacement d’une personne depuis tout hôte (N881), tunnel vers Uptime Kuma (N875).
+- **Forge** : les clés SSH personnelles marchent après une mise à jour (N872) et après une restauration (N892) ; `hibou restaurer` remet forge sur son stockage (N894).
+- **Cartes graphiques** : reconnues par leur identifiant, même si leur ordre change au démarrage (N758) ; le chargeur de documents relit sa clé quand elle change (N761).
+- **Effacement d’une personne** fini en un seul passage, même quand le chat doit redémarrer (N890) ; gabarit retrouvé avec un fichier joint (N778).
+- **Hibou · Infra** : la réactivation après une révocation dit chaque étape, arrêt d’urgence compris (N891).
+- **Commandes** : `hibou diagnostic` va jusqu’au bout (N893) ; `hibou essai` retrouve le chat en temps réel (N895).
 
 **Sécurité et réglages**
 

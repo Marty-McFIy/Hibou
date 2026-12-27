@@ -14237,6 +14237,10 @@ assert "ip-forge ip-" in t and t.count("ip-2") == 2 and "900 s" in t and "depot-
 utile = ('RuntimeError: CUDA error: out of memory\nFile "/opt/comfyui/execution.py", line 12\nNVRM: Xid (PCI:0000:01:00): 79\nDriver 580.95.05 n_tokens = 512 '
          "2026-12-25T20:26:44Z 127.0.0.1:8188 std::vector::at Failed to initialize NVML: Unknown Error\n")
 assert a.nettoyer(utile, connus, conf) == utile, a.nettoyer(utile, connus, conf)
+# N928 : un nom du site qui est un mot du produit, ou de deux lettres, ne se retire pas ; « hibou-atelier », si.
+produit = "Hibou sur forge : Hibou · Code, chat et doc, ex. hibou-doc, 12 Go"
+t = a.nettoyer(produit + " ; atelier-pbs hibou-atelier", [("equipement", "chat")], "HIBOU_PBS_DATASTORE=hibou\nHIBOU_PBS_SERVEUR=atelier-pbs:8007\nHIBOU_STOCKAGE=go\nHIBOU_STOCKAGE_SAUVEGARDE=forge\nHIBOU_STOCKAGE_DONNEES=hibou-atelier\n")
+assert t == produit + " ; <pbs_serveur> stockage-donnees", t
 assert a.oublis("x court-1234", connus) == 1
 # Conversation citée par une erreur : retirée, avec la cause gardée.
 for ligne in ('ERROR payload {"model": "hibou", "messages": [{"role": "user", "content": "licencier Zoé en mars"}]}', "KeyError 'x' body={'prompt': 'licencier Zoé en mars'",

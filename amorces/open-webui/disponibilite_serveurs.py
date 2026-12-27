@@ -73,8 +73,11 @@ async def lire_dossier(question: str, entrees: list, request, user: dict) -> str
     except Exception:  # noqa: BLE001  recherche indisponible : la question part sans passages
         return ""
     r = r if isinstance(r, list) else []
-    print("Hibou N907 : pertinences du dossier", sorted((round(float(m.get("distance") or 0), 3) for m in r if isinstance(m, dict)), reverse=True)[:5], flush=True)
-    return passages_dossier(r)
+    ajout = passages_dossier(r)
+    # Chiffres seulement : ni question, ni passage, ni nom de document.
+    print("Hibou N907 : pertinences", sorted((round(float(m.get("distance") or 0), 3) for m in r if isinstance(m, dict)), reverse=True)[:8],
+          "ajoutés", ajout.count("\n["), "caractères", len(ajout), flush=True)
+    return ajout
 
 
 def question_posee(body: dict) -> str:

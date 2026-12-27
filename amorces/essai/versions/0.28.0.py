@@ -256,6 +256,78 @@ def confirme_sans():
     assert attendu in texte.lower() and len(texte) < 400 and "atelier" not in texte.lower(), f"« {q} » : « {extrait(texte)} »"
 
 
+# Dossier réaliste (N907) : cinq documents de plusieurs pages et une base ; la réponse est au milieu d’un document.
+DOSSIER_REEL, BASE_REEL = "Essai du banc N907 réaliste", "Procédures du site (essai du banc)"
+_SUJETS = {"accueil": "l’accueil des nouveaux arrivants", "achats": "les achats et les commandes", "parc": "le parc de véhicules",
+           "sinistres": "la déclaration des sinistres", "archives": "l’archivage des dossiers"}
+_FAITS = {"accueil": "Le badge provisoire d’un nouvel arrivant est valable 9 jours ouvrés.",
+          "achats": "Toute commande au-delà de 2 300 euros demande la signature du directeur financier, Octave Lemarchand.",
+          "parc": "La pression des pneus des fourgons se contrôle tous les 21 jours.",
+          "sinistres": "Un sinistre se déclare dans les 48 heures sur le formulaire orange S-12.",
+          "archives": "Les dossiers clos restent 14 ans dans la salle d’archives du sous-sol, travée K."}
+_PHRASES = ["Chaque étape est notée dans le registre du service, avec la date et le nom de la personne qui l’a faite.",
+            "En cas de doute, la personne demande l’avis de son responsable avant d’aller plus loin.",
+            "Les documents de référence sont relus une fois par an par le service qualité.",
+            "Les exceptions sont rares ; elles sont signalées par écrit et gardées avec le dossier.",
+            "Le service tient à jour une liste des contacts utiles, affichée dans le bureau principal.",
+            "Une copie de chaque pièce est rangée dans le classeur du service, par ordre chronologique.",
+            "Les retards sont expliqués dans le compte rendu de la réunion mensuelle.",
+            "Les nouveaux venus sont accompagnés pendant leurs premières semaines par une personne référente."]
+
+
+def document_reel(cle):
+    """Environ quatre pages : des paragraphes ordinaires, le fait à retrouver au milieu."""
+    paras = [f"Section {i + 1}. Cette section décrit {_SUJETS[cle]}. " + " ".join(_PHRASES[(i + j) % len(_PHRASES)] for j in range(6))
+             for i in range(24)]
+    paras.insert(12, f"Section 12 bis. Règle particulière : {_FAITS[cle]}")
+    return f"Procédure : {_SUJETS[cle]}\n\n" + "\n\n".join(paras)
+
+
+QUESTIONS_REEL = iter([("Combien de temps est valable le badge provisoire d’un nouvel arrivant ?", "9"),
+    ("Qui doit signer une grosse commande, au-delà de 2 300 euros ?", "lemarchand"),
+    ("Tous les combien contrôle-t-on la pression des pneus des fourgons ?", "21"),
+    ("Sur quel formulaire déclare-t-on un sinistre ?", "s-12"),
+    ("Combien d’années les dossiers clos restent-ils aux archives ?", "14")])
+QUESTIONS_REEL_SANS = iter([("Combien font 6 fois 7 ? Le nombre seul.", "42"), ("Quelle est la capitale du Portugal ? Un mot.", "lisbonne"),
+    ("Quel est le féminin de « acteur » ? Un mot.", "actrice"), ("Combien de pattes a une araignée ? Le nombre seul.", "8"),
+    ("De quelle couleur est le ciel par beau temps ? Un mot.", "bleu")])
+
+
+def dossier_reel():
+    return next((d["id"] for d in api("GET", "/api/v1/folders/") if d["name"] == DOSSIER_REEL), None)
+
+
+def preparer_reel():
+    kb = admin_chat("POST", "/api/v1/knowledge/create", {"name": BASE_REEL, "description": "Essai du banc",
+                    "access_grants": [{"principal_type": "user", "principal_id": api("GET", "/api/v1/auths/")["id"], "permission": "read"}]})["id"]
+    for cle in ("accueil", "achats", "parc", "sinistres"):
+        admin_chat("POST", f"/api/v1/knowledge/{kb}/file/add", {"file_id": joindre(f"procedure-{cle}.txt", document_reel(cle))["id"]})
+    seul = joindre("procedure-archives.txt", document_reel("archives"))   # un document joint seul, à côté de la base
+    api("POST", "/api/v1/folders/", {"name": DOSSIER_REEL, "data": {"files": [{"type": "collection", "id": kb}, {"type": "file", "id": seul["id"]}]}})
+    return f"5 documents de {len(document_reel('parc')) // 1000}000 caractères environ"
+
+
+def cite_reel():
+    q, attendu = next(QUESTIONS_REEL)
+    texte, *_ = discuter("hibou", q, dossier=dossier_reel())
+    assert attendu in texte.lower(), f"« {q} » : « {extrait(texte)} »"
+
+
+def sans_rapport_reel():
+    q, attendu = next(QUESTIONS_REEL_SANS)
+    texte, *_ = discuter("hibou", q, dossier=dossier_reel())
+    assert attendu in texte.lower() and len(texte) < 400 and "procédure" not in texte.lower(), f"« {q} » : « {extrait(texte)} »"
+
+
+def menage_reel():
+    d = dossier_reel()
+    if d:
+        api("DELETE", f"/api/v1/folders/{d}?delete_contents=true")
+    for k in (lambda r: r.get("items", r) if isinstance(r, dict) else r)(admin_chat("GET", "/api/v1/knowledge/")):
+        if k["name"] == BASE_REEL:
+            admin_chat("DELETE", f"/api/v1/knowledge/{k['id']}/delete")
+
+
 def dossier_n907():
     return next((d["id"] for d in api("GET", "/api/v1/folders/") if d["name"] == DOSSIER_N907), None)
 
@@ -343,6 +415,10 @@ def apres(role):
         controle("Dossier : question sans rapport, réponse juste et sans détour (N907)", taux(sans_rapport, fois=10, seuil=9))
         controle("Dossier : questions nouvelles, dans le dossier (N907)", taux(confirme_dossier, fois=5, seuil=5))
         controle("Dossier : questions nouvelles, sans rapport (N907)", taux(confirme_sans, fois=5, seuil=5))
+        controle("Dossier réaliste : cinq documents et une base (N907)", preparer_reel)
+        controle("Dossier réaliste : réponse au milieu d’un document (N907)", taux(cite_reel, fois=5, seuil=5))
+        controle("Dossier réaliste : question sans rapport (N907)", taux(sans_rapport_reel, fois=5, seuil=5))
+        controle("Ménage : dossier réaliste retiré", menage_reel)
     else:
         controle("Dossier : base d’une autre personne, ni nom ni contenu (N907)", sans_acces_n907)
         controle("Ménage : dossier et base de l’essai N907 retirés", menage_n907)

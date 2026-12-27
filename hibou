@@ -14415,6 +14415,8 @@ PY
     grep -q '^  for m in qwen3-embedding qwen3-reranker fim dev.qwen3-embedding dev.qwen3-reranker dev.fim; do' "$0" || erreur "Modèle technique de dev dans le sélecteur (N904)."
     # N906 : date du jour ajoutée en fin de message par le filtre global ; N204 : après les autres filtres (« request »), qui lisent la question nue.
     grep -q 'dater(body, getattr(__request__.state, "hibou_date"' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" || erreur "Date du jour absente des messages (N906)."
+    # N907 : documents d’un dossier signalés au modèle.
+    grep -q 'consigne_dossier(noms) if noms' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" || erreur "Documents d’un dossier jamais cherchés (N907)."
     # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.
     declare -f diagnostic | grep -q 'HIBOU_ADMIN_NOM:-' || erreur "Diagnostic arrêté sur le nom du compte administrateur (N893)."
     # N892 : clé SSH refusée par Forgejo réparée à la mise à jour, au démarrage, à l’essai de restauration et à la restauration.

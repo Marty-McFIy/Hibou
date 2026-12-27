@@ -4310,3 +4310,9 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : `disponibilite_serveurs` passe avant les autres filtres (ordre alphabétique) et ajoutait la date dès `inlet` ; ils la lisaient comme une partie de la question.
 - Diff : la date est préparée dans `inlet` et ajoutée dans `request`, après tous les filtres, une seule fois même quand un outil est appelé.
 - Test : hors banc, vrai Open WebUI 0.14.3, essai des souvenirs à deux comptes avec ce filtre actif : en échec avant, réussi après. À revoir au banc : date dans le chat et dans une tâche planifiée.
+
+### N907 — Documents d’un dossier : cherchés quand la question peut les concerner
+
+- Constat (banc, étape 7) : avec l’appel d’outils natif d’Open WebUI, les documents et bases d’un dossier ne sont qu’un outil intégré que le modèle choisit d’appeler. Hibou ne l’appelait jamais, administrateur compris : partager un dossier avec des documents ne servait à rien.
+- Diff : quand la conversation est dans un dossier qui a des documents ou des bases que la personne peut lire, le filtre global ajoute à la fin du message leurs noms et la consigne de chercher avec `query_knowledge_files` si la question peut les concerner. La liste vient d’Open WebUI, déjà filtrée selon les droits : une personne sans accès n’y voit ni nom ni contenu. La consigne est ajoutée une seule fois, après les autres filtres, avec la date (N204).
+- Essai du banc : 10 questions dont la réponse n’est que dans le dossier (9 bonnes exigées), 10 questions sans rapport (9 réponses justes et courtes exigées), une personne sans accès à la base.

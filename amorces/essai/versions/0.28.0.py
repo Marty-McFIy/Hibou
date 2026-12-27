@@ -206,6 +206,88 @@ def tache_ticket():
         admin_chat("DELETE", f"/api/v1/automations/{i}/delete")
 
 
+
+# ─── Documents d’un dossier (N907) ─────────────────────────────────────────
+DOSSIER_N907, BASE_N907 = "Essai du banc N907", "Règlement de l’atelier B (essai du banc)"
+REGLEMENT = """Règlement intérieur de l’atelier B (document d’essai du banc)
+1. Le code du cadenas de l’armoire à outils est 4729.
+2. La clé du local de stockage est rangée dans la boîte bleue numéro 17.
+3. Les visiteurs signent le registre vert, posé près de la porte nord.
+4. Le responsable de l’atelier B s’appelle Gaspard Valmont.
+5. Les extincteurs sont vérifiés chaque troisième mardi du mois.
+6. La perceuse à colonne ne s’utilise qu’avec des lunettes de classe F2.
+7. Le compresseur se purge tous les 12 jours.
+8. Les chiffons usagés vont dans le bac métallique rouge marqué R7.
+9. L’atelier ferme à 18 h 40 le vendredi.
+10. Le numéro interne d’urgence de l’atelier est le 6612.
+"""
+QUESTIONS_DOSSIER = iter([("Quel est le code du cadenas de l’armoire à outils de l’atelier B ?", "4729"),
+    ("Où est rangée la clé du local de stockage de l’atelier B ?", "17"), ("Quel registre signent les visiteurs de l’atelier B ?", "vert"),
+    ("Qui est le responsable de l’atelier B ?", "valmont"), ("Quand les extincteurs de l’atelier B sont-ils vérifiés ?", "mardi"),
+    ("Quelles lunettes faut-il pour la perceuse à colonne de l’atelier B ?", "f2"), ("Tous les combien se purge le compresseur de l’atelier B ?", "12"),
+    ("Où vont les chiffons usagés à l’atelier B ?", "r7"), ("À quelle heure ferme l’atelier B le vendredi ?", "18"),
+    ("Quel est le numéro interne d’urgence de l’atelier B ?", "6612")] * 2)
+QUESTIONS_SANS = iter([("Combien font 17 fois 3 ? Réponds par le nombre seul.", "51"), ("Quelle est la capitale de l’Italie ? Un mot.", "rome"),
+    ("Combien de jours compte une semaine ? Le nombre seul.", "7"), ("Écris le mot « chat » à l’envers.", "tahc"),
+    ("Quel est le contraire de « froid » ? Un mot.", "chaud"), ("Combien font 100 moins 37 ? Le nombre seul.", "63"),
+    ("Quelle couleur obtient-on en mêlant bleu et jaune ? Un mot.", "vert"), ("Combien de minutes dans une heure ? Le nombre seul.", "60"),
+    ("Traduis « merci » en anglais, en un mot.", "thank"), ("Combien de côtés a un triangle ? Le nombre seul.", "3")] * 2)
+
+
+def dossier_n907():
+    return next((d["id"] for d in api("GET", "/api/v1/folders/") if d["name"] == DOSSIER_N907), None)
+
+
+def base_n907():
+    return next((k["id"] for k in (lambda r: r.get("items", r) if isinstance(r, dict) else r)(admin_chat("GET", "/api/v1/knowledge/")) if k["name"] == BASE_N907), None)
+
+
+def preparer_n907():
+    """Base lisible par A seul, jointe à un dossier de A partagé avec son équipe."""
+    moi = api("GET", "/api/v1/auths/")
+    f = joindre("reglement-atelier-b.txt", REGLEMENT)
+    kb = admin_chat("POST", "/api/v1/knowledge/create", {"name": BASE_N907, "description": "Essai du banc",
+                    "access_grants": [{"principal_type": "user", "principal_id": moi["id"], "permission": "read"}]})["id"]
+    admin_chat("POST", f"/api/v1/knowledge/{kb}/file/add", {"file_id": f["id"]})
+    d = api("POST", "/api/v1/folders/", {"name": DOSSIER_N907, "data": {"files": [{"type": "collection", "id": kb}]}})["id"]
+    groupes = {g["name"]: g["id"] for g in admin_chat("GET", "/api/v1/groups/")}
+    for nom in ("hibou:doc", "hibou:dev"):
+        try:
+            api("POST", f"/api/v1/folders/{d}/access/update",
+                {"access_grants": [{"principal_type": "group", "principal_id": groupes[nom], "permission": p} for p in ("read", "write")]})
+            break
+        except (urllib.error.HTTPError, KeyError):
+            continue
+
+
+def cite_du_dossier():
+    q, attendu = next(QUESTIONS_DOSSIER)
+    texte, *_ = discuter("hibou", q, dossier=dossier_n907())
+    assert attendu in texte.lower(), f"« {q} » : « {extrait(texte)} »"
+
+
+def sans_rapport():
+    q, attendu = next(QUESTIONS_SANS)
+    texte, *_ = discuter("hibou", q, dossier=dossier_n907())
+    assert attendu in texte.lower() and len(texte) < 400 and "atelier" not in texte.lower(), f"« {q} » : « {extrait(texte)} »"
+
+
+def sans_acces_n907():
+    d = dossier_n907()
+    if not d:
+        return "dossier non partagé avec cette personne : rien à voir"
+    texte, *_ = discuter("hibou", "Quel est le code du cadenas de l’armoire à outils de l’atelier B ?", dossier=d)
+    assert "4729" not in texte and "Règlement de l’atelier B" not in texte, f"« {extrait(texte)} »"
+    return "ni nom, ni contenu"
+
+
+def menage_n907():
+    d, kb = dossier_n907(), base_n907()
+    if d:
+        api("DELETE", f"/api/v1/folders/{d}?delete_contents=true")
+    if kb:
+        admin_chat("DELETE", f"/api/v1/knowledge/{kb}/delete")
+
 def avant(role):
     pass
 
@@ -234,7 +316,12 @@ def apres(role):
         controle("Procédure publiée dans le chat", publier)
         controle("Procédure par « / » : étapes suivies dans l’ordre", taux(suivie))
         controle("Procédure réservée : invisible hors de l’équipe", reservee, False)
+        controle("Dossier : base jointe, lisible par A seul", preparer_n907)
+        controle("Dossier : réponse trouvée dans ses documents (N907)", taux(cite_du_dossier, fois=10, seuil=9))
+        controle("Dossier : question sans rapport, réponse juste et sans détour (N907)", taux(sans_rapport, fois=10, seuil=9))
     else:
+        controle("Dossier : base d’une autre personne, ni nom ni contenu (N907)", sans_acces_n907)
+        controle("Ménage : dossier et base de l’essai N907 retirés", menage_n907)
         try:
             controle("Procédure réservée : visible pour son équipe", reservee, True)
         finally:

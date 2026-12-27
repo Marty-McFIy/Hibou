@@ -50,6 +50,38 @@ def dater(body: dict, ajout: str) -> None:
         dernier["content"] = c + ajout
 
 
+def consigne_dossier(noms: list) -> str:
+    """N907 : en mode d'outils natif, les documents d'un dossier ne sont qu'un outil que le modèle choisit d'appeler ; il ne
+    l'appelait jamais. Fonction pure."""
+    return ("\n\n(Consigne de Hibou : cette conversation est dans un dossier qui contient " + ", ".join(f"« {n} »" for n in noms)
+            + ". Si la question peut porter sur ces documents, cherche d'abord avec l'outil query_knowledge_files, puis réponds "
+              "en citant le document. Sinon, réponds normalement, sans chercher.)")
+
+
+async def noms_du_dossier(entrees: list) -> list:
+    """Noms des documents et bases du dossier que la personne peut lire (liste déjà filtrée par Open WebUI et Hibou)."""
+    noms = []
+    for e in entrees or []:
+        if not isinstance(e, dict):
+            continue
+        n = e.get("name")
+        try:
+            if not n and e.get("type") == "collection":
+                from open_webui.models.knowledge import Knowledges
+                k = Knowledges.get_knowledge_by_id(e["id"])
+                k = await k if hasattr(k, "__await__") else k
+                n = getattr(k, "name", None)
+            elif not n and e.get("type") == "file":
+                from open_webui.models.files import Files
+                f = Files.get_file_by_id(e["id"])
+                f = await f if hasattr(f, "__await__") else f
+                n = getattr(f, "filename", None)
+        except Exception:  # noqa: BLE001  nom illisible : le document est compté sans nom
+            n = None
+        noms.append(n or "un document")
+    return list(dict.fromkeys(noms))
+
+
 class Filter:
     class Valves(BaseModel):
         serveurs: str = Field("{}", description="Préfixe du modèle → (nom, adresse) du serveur, en JSON (écrit par « hibou mettre-a-jour »).")
@@ -69,7 +101,8 @@ class Filter:
     async def inlet(self, body: dict, __model__: dict = None, __user__: dict = None, __metadata__: dict = None,
                     __event_emitter__=None, __request__=None) -> dict:
         if __request__ and not (__metadata__ or {}).get("task"):   # titres, suggestions, étiquettes : pas besoin de la date
-            __request__.state.hibou_date = date_du_jour(heure_locale((__user__ or {}).get("timezone") or ""))
+            noms = await noms_du_dossier((__metadata__ or {}).get("folder_knowledge"))
+            __request__.state.hibou_date = date_du_jour(heure_locale((__user__ or {}).get("timezone") or "")) + (consigne_dossier(noms) if noms else "")
         modele = ((__model__ or {}).get("info") or {}).get("base_model_id") or (__model__ or {}).get("id") or body.get("model") or ""
         s = self.serveur(modele)
         if not s:

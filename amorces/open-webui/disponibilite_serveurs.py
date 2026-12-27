@@ -54,8 +54,8 @@ def consigne_dossier(noms: list) -> str:
     """N907 : en mode d'outils natif, les documents d'un dossier ne sont qu'un outil que le modèle choisit d'appeler ; il ne
     l'appelait jamais. Fonction pure."""
     return ("\n\n(Consigne de Hibou : cette conversation est dans un dossier qui contient " + ", ".join(f"« {n} »" for n in noms)
-            + ". Si la question peut porter sur ces documents, cherche d'abord avec l'outil query_knowledge_files, puis réponds "
-              "en citant le document. Sinon, réponds normalement, sans chercher.)")
+            + ". Si la question peut porter sur ces documents, appelle tout de suite l'outil query_knowledge_files, sans l'annoncer, "
+              "puis réponds en citant le document. Sinon, réponds normalement, sans chercher et sans parler du dossier.)")
 
 
 async def noms_du_dossier(entrees: list) -> list:

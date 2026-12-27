@@ -284,7 +284,7 @@ def sans_acces_n907():
 def menage_n907():
     d, kb = dossier_n907(), base_n907()
     if d:
-        api("DELETE", f"/api/v1/folders/{d}?delete_contents=true")
+        admin_chat("DELETE", f"/api/v1/folders/{d}?delete_contents=true")   # le dossier est à A : B n’a pas le droit
     if kb:
         admin_chat("DELETE", f"/api/v1/knowledge/{kb}/delete")
 

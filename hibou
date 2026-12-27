@@ -5964,9 +5964,12 @@ EOF
   # shortcut: mise en forme par les modèles de ntfy (paramètres tpl, t, m) ; à vérifier sur la version de ntfy du bundle.
   # ntfy refuse urlquery dans ses modèles (400, toutes les alertes perdues) : le lien ne porte que le nom de l’alerte.
   # Message : résumé de chaque alerte ; avec la documentation (0.14.0), lien vers sa procédure (docs.<domaine>/alertes/<nom>/).
-  local m_alerte='{{range .alerts}}{{.annotations.resume}}
+  # N901 : les alertes d’un même envoi sont groupées ; une alerte finie y figurait avec le même texte que les autres, sous le titre
+  # « firing » des alertes encore en cours : la fin d’alerte ne se lisait pas. Elle commence maintenant par « Rétabli : ».
+  local m_alerte='{{range .alerts}}{{if eq .status "resolved"}}Rétabli : {{end}}{{.annotations.resume}}
 {{end}}'
-  composant documentation && m_alerte='{{range .alerts}}{{.annotations.resume}}
+  local t_alerte='Hibou · {{if eq .status "firing"}}alerte{{else}}tout est rétabli{{end}}'
+  composant documentation && m_alerte='{{range .alerts}}{{if eq .status "resolved"}}Rétabli : {{end}}{{.annotations.resume}}
 {{if eq .status "firing"}}Procédure : https://docs.'"$DOMAINE"'/alertes/{{.labels.alertname}}/
 {{end}}{{end}}'
   cat > /srv/supervision/alertmanager.yml <<EOF
@@ -5974,7 +5977,7 @@ route: { receiver: ntfy, group_wait: 30s, group_interval: 5m, repeat_interval: 4
 receivers:
   - name: ntfy
     webhook_configs:
-      - url: "http://ntfy/hibou?tpl=yes&t=Hibou%20%C2%B7%20%7B%7B.status%7D%7D&m=$(jq -rn --arg m "$m_alerte" '$m|@uri')"
+      - url: "http://ntfy/hibou?tpl=yes&t=$(jq -rn --arg t "$t_alerte" '$t|@uri')&m=$(jq -rn --arg m "$m_alerte" '$m|@uri')"
         send_resolved: true
 EOF
   cat > /srv/supervision/grafana/datasources/prometheus.yaml <<'EOF'
@@ -14245,6 +14248,9 @@ produit = "Hibou sur forge : Hibou · Code, chat et doc, ex. hibou-doc, 12 Go"
 t = a.nettoyer(produit + " ; atelier-pbs hibou-atelier", [("equipement", "chat")], "HIBOU_PBS_DATASTORE=hibou\nHIBOU_PBS_SERVEUR=atelier-pbs:8007\nHIBOU_STOCKAGE=go\nHIBOU_STOCKAGE_SAUVEGARDE=forge\nHIBOU_STOCKAGE_DONNEES=hibou-atelier\n")
 assert t == produit + " ; <pbs_serveur> stockage-donnees", t
 assert a.oublis("x court-1234", connus) == 1
+# N902 : instances OpenCode des personnes et groupe de l'annuaire au nom du produit.
+t = a.nettoyer("hibou-forge-opencode-david-1 | hibou/opencode:actuel ; hibou-forge-opencode-hibou-admin-1 ; hibou-doc", [("personne", "david")], "HIBOU_AD_GROUPE_DOC=Hibou-Doc\n")
+assert t == "hibou-forge-opencode-personne-1-1 | hibou/opencode:actuel ; hibou-forge-opencode-hibou-admin-1 ; hibou-doc", t
 # Conversation citée par une erreur : retirée, avec la cause gardée.
 for ligne in ('ERROR payload {"model": "hibou", "messages": [{"role": "user", "content": "licencier Zoé en mars"}]}', "KeyError 'x' body={'prompt': 'licencier Zoé en mars'",
               "ERROR Failed to parse input at pos 12: licencier Zoé en mars", "ValueError: [json] parse error, last read: 'licencier Zoé",
@@ -14400,6 +14406,8 @@ PY
       || erreur "Fichier du bundle réécrit sur place (N897)."
     # N899 : personne ajoutée par la page (sans rang, sans terminal) : le mot de passe n’est pas lu comme un rang.
     grep -q '\[\[ -n "\$rang" || -t 0 \]\] || rang=' "$0" || erreur "Ajout par la page : rang demandé sans terminal (N899)."
+    # N901 : fin d’alerte lisible dans la notification groupée.
+    grep -q '{{if eq .status "resolved"}}Rétabli : {{end}}' "$0" || erreur "Fin d’alerte illisible dans les notifications (N901)."
     # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.
     declare -f diagnostic | grep -q 'HIBOU_ADMIN_NOM:-' || erreur "Diagnostic arrêté sur le nom du compte administrateur (N893)."
     # N892 : clé SSH refusée par Forgejo réparée à la mise à jour, au démarrage, à l’essai de restauration et à la restauration.

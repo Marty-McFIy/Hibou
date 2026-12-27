@@ -21,7 +21,7 @@ NOM_SECRET = re.compile(rf"(?:^|[_\W])(?:{MOTS})(?:$|[_\W])", re.I)
 OPAQUE = re.compile(r"(?=.*[0-9])(?=.*[A-Za-z])[A-Za-z0-9+/_=.~-]{20,}")
 FORGEJO, CHAT = "/srv/forgejo/data/gitea/gitea.db", "/var/lib/docker/volumes/hibou-forge_open-webui/_data"
 # Comptes et dépôts créés par Hibou lui-même : utiles pour comprendre une panne, ils ne disent rien du site.
-HIBOU = re.compile(r"(hibou|modele|poste|materiel)([-_].*)?|admin|administrateur|root|git|doc|dev|forge|ghost|test", re.I)
+HIBOU = re.compile(r"(hibou|modele|poste|materiel)([-_].*)?|admin|administrateur|root|git|doc|dev|forge|ghost|test|opencode", re.I)
 # Mots du produit : un stockage ou un serveur du site qui porte ce nom (« hibou », proposé d'office pour PBS) ne se retire pas, tout le rapport y passerait.
 PRODUIT = {"hibou", "forge", "doc", "docs", "dev", "chat", "code", "infra", "forgejo", "proxmox"}
 
@@ -180,7 +180,7 @@ def nettoyer(texte, connus, config=""):
         t = re.sub(re.escape(conf["HIBOU_DOMAINE"]) + r"(?![\w-])", "domaine.exemple", t, flags=re.I)
     for cle, v in conf.items():     # annuaire et sauvegarde hors cluster du site
         v = v if "EMPREINTE" in cle else v.split(":")[0]
-        if re.fullmatch(r"HIBOU_(AD|PBS)_(SERVEUR|BASE|DATASTORE|COMPTE|GROUPE_\w+|JETON|EMPREINTE)", cle) and len(v) >= 4 and v.lower() not in PRODUIT and not adresse(v):
+        if re.fullmatch(r"HIBOU_(AD|PBS)_(SERVEUR|BASE|DATASTORE|COMPTE|GROUPE_\w+|JETON|EMPREINTE)", cle) and len(v) >= 4 and v.lower() not in PRODUIT and not HIBOU.fullmatch(v) and not adresse(v):
             t = re.sub(rf"(?<![\w-]){re.escape(v)}(?![\w-])", f"<{cle[6:].lower()}>", t, flags=re.I)
     t = re.sub(r"(?i)(?<![\w.-])(?!threading\.local)(?:[a-z0-9-]+\.)+(?:local|lan|intra|intranet|internal|corp|home|fr|eu)(?![\w-])", lambda m: rep("serveur", m[0]), t)
     t = re.sub(r"(?i)(?<![\w:])[0-9a-f]{2}(?::[0-9a-f]{2}){5}(?![\w:])", lambda m: rep("mac", m[0]), t)
@@ -199,6 +199,8 @@ def nettoyer(texte, connus, config=""):
     noms += [(v, None if g != "hote" else "") for g, v in connus if g in ("personne", "equipe", "equipement", "hote", "stockage") and len(v) >= 3
              and v.lower() not in ("hibou-forge", "hibou-doc", "hibou-dev", "hibou-bundle", "local", "local-lvm", "local-zfs", *filter(None, stockages))]
     genres = {v.lower(): g for g, v in connus if g != "secret"}
+    # N902 : instance OpenCode d'une personne (hibou-forge-opencode-<identifiant>-1) : le tiret empêche la règle générale.
+    t = re.sub(r"(?i)(opencode-)([a-z0-9][a-z0-9._-]*?)(-\d+\b)", lambda m: m[0] if HIBOU.fullmatch(m[2]) else m[1] + rep("personne", m[2]) + m[3], t)
     for v, lib in sorted({n for n in noms if n[0].lower() not in PRODUIT}, key=lambda x: -len(x[0])):
         t = re.sub(rf"(?<![\w-]){re.escape(v)}(?![\w-])", lib or (lambda m, v=v: rep(genres[v.lower()], v)), t, flags=re.I)
     for v in sorted({v for g, v in connus if g == "depot"}, key=len, reverse=True):   # après « / » seulement : un dépôt peut s'appeler « site »

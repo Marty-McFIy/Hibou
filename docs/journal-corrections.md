@@ -4271,3 +4271,15 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 **Constat (banc, suite de N778)** : quand une personne joignait un fichier et demandait une procédure, le gabarit était bien joint, mais le modèle ne le suivait qu’une fois sur deux : 5 réponses sur 10 étaient au gabarit. Sans fichier, il le suivait 10 fois sur 10.
 
 **Correction** : un rappel bref est ajouté après le gabarit, là où le modèle lit en dernier. Il demande d’écrire le document complet en une fois, de commencer par l’en-tête du gabarit, de ne poser aucune question avant, et d’écrire « À compléter » pour ce qui manque. Mesure dans le vrai chat après la correction : 10 sur 10 avec fichier, 10 sur 10 sans fichier, et la question simple reste juste (3 sur 3).
+
+### N901 — Fin d’alerte illisible dans les notifications
+
+**Constat (banc, étape 16)** : chaque alerte partait bien. Le chat, la forge, la documentation et un agent arrêtés donnaient une notification au bout de 6 minutes. Une VM arrêtée en donnait une au bout de 7 minutes. Mais les alertes d’un même envoi sont groupées, et des alertes durables comme « Pages à revoir » restent toujours dans le groupe. Une alerte finie y figurait donc avec le même texte (« … ne répond plus »), sous le titre anglais « firing ». La fin d’alerte ne se lisait pas.
+
+**Correction** : une alerte finie commence maintenant par « Rétabli : ». Le titre devient « Hibou · alerte », ou « Hibou · tout est rétabli » quand plus rien n’est en cours. L’autotest vérifie le modèle de message.
+
+### N902 — Rapport de panne : identifiants des personnes dans les noms des instances OpenCode
+
+**Constat (banc, étape 16)** : `hibou diagnostic --panne` montrait bien la cause, mais le rapport laissait passer des identifiants de personnes dans les noms de conteneurs (`hibou-forge-opencode-<identifiant>-1`). Le tiret de part et d’autre empêchait la règle générale. On y voyait aussi deux remplacements trompeurs : l’image `hibou/opencode` remplacée comme si c’était une personne, et `hibou-doc` remplacé par le nom du groupe de l’annuaire (« Hibou-Doc »).
+
+**Correction** : l’identifiant pris dans le nom d’une instance OpenCode est remplacé par un repère de personne. « opencode » et les noms de groupes qui suivent la forme du produit (`Hibou-…`) ne sont plus pris pour des noms du site. L’autotest vérifie ces trois cas.

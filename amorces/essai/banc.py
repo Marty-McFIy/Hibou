@@ -325,6 +325,18 @@ def autotest():
     assert liste(VERSIONS, "MANUEL")["commun"], "liste des essais à la main vide"
     for _, args, motif in (c for cs in liste(VERSIONS, "COMMANDES").values() for c in cs):
         assert args and re.compile(motif), args
+    with open(os.path.join(VERSIONS, "_outils.py"), encoding="utf-8") as f:   # taux : seul, le reste du fichier attend le compte administrateur
+        g = {}
+        exec(compile(ast.Module([n for n in ast.parse(f.read()).body if getattr(n, "name", "") == "taux"], []), "_outils.py", "exec"), g)
+    for bons, attendu in ((5, "5 fois sur 5"), (4, "4 fois sur 5 ; dernier raté : non"), (3, "3 fois sur 5 ; dernier raté : non ; il en faut 4")):
+        suite = iter([True] * bons + [False] * (5 - bons))
+
+        def modele():
+            assert next(suite), "non"
+        try:
+            assert g["taux"](modele)() == attendu and bons >= 4
+        except AssertionError as e:
+            assert bons < 4 and str(e) == attendu, (bons, e)
     print("banc automatique : autotest réussi")
 
 

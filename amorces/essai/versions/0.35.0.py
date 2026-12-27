@@ -149,10 +149,10 @@ def quiz():
     texte = demander("Fais un quiz de quatre questions sur ce document", note())
     bloc = re.search(r"```quiz\n(.*?)```", texte, re.S)
     assert bloc, f"pas de quiz : « {extrait(texte)} »"
-    ecran("creations-quiz", f"{CHAT}/c/{derniere['cid']}")
     questions = [q for q in re.split(r"\n\s*\n", bloc[1].strip()) if q.strip()]
     fausses = [q for q in questions if len(re.findall(r"^\+ ", q, re.M)) != 1 or not re.search(r"^- ", q, re.M) or not re.search(r"^> ", q, re.M)]
     assert len(questions) >= 3 and not fausses, f"{len(questions)} question(s), {len(fausses)} mal formée(s)"
+    ecran("creations-quiz", f"{CHAT}/c/{derniere['cid']}")
     return f"{len(questions)} questions"
 
 
@@ -435,6 +435,11 @@ def avant(role):
     pass
 
 
+def trois(fonction):
+    """Réponse libre du modèle : 2 réussites sur 3 (N931). Jamais pour l’anonymisation : un seul nom laissé en clair est un défaut."""
+    return taux(fonction, fois=3, seuil=2)
+
+
 def apres(role):
     controle(f"Hibou · Infra : invisible pour l’équipe {'doc' if role == 'a' else 'dev'} (N843)", infra_reservee)
     if role == "a":
@@ -442,16 +447,16 @@ def apres(role):
         if SANS_DOC:
             return resultat("saute", "Essais du chat de la 0.35.0", "ils demandent le serveur doc")
         controle("Moins d’outils donnés au modèle (N770)", outils_reduits)
-        controle("Conversation → ticket prérempli dans la forge (N771)", ticket)
-        controle("Conversation → procédure réutilisable (N771)", en_procedure)
-        controle("Fiche d’équipement : ports, poids, rien d’inventé (N790, N791)", fiche_equipement)
+        controle("Conversation → ticket prérempli dans la forge (N771)", trois(ticket))
+        controle("Conversation → procédure réutilisable (N771)", trois(en_procedure))
+        controle("Fiche d’équipement : ports, poids, rien d’inventé (N790, N791)", trois(fiche_equipement))
         controle("Anonymiser un texte, puis remettre les noms (N773, N889)", anonymiser_texte)
         controle("Anonymiser un document Word, puis remettre les noms (N773)", anonymiser_word)
-        controle("Remplir un modèle Word (N774)", remplir_word)
-        controle("Remplir un formulaire Excel (N774)", remplir_excel)
-        controle("Quiz (N776)", quiz)
-        controle("Présentation PowerPoint (N777)", presentation)
-        controle("Fiche de révision (N777)", fiche_revision)
+        controle("Remplir un modèle Word (N774)", trois(remplir_word))
+        controle("Remplir un formulaire Excel (N774)", trois(remplir_excel))
+        controle("Quiz (N776)", trois(quiz))
+        controle("Présentation PowerPoint (N777)", trois(presentation))
+        controle("Fiche de révision (N777)", trois(fiche_revision))
         controle("Résumé audio, puis dictée (N775, N779)", audio_puis_dictee)
         controle("Calcul sur un tableau (N772)", calcul_dans_la_page)
         return

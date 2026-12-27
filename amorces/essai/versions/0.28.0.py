@@ -134,19 +134,19 @@ def creation_page(modele, nom):
     texte, *_, duree = discuter(modele, "Crée une page web : un minuteur de réunion de 15 minutes, avec un bouton pour le lancer.")
     blocs = re.findall(r"```html\s*\n(.*?)\n```", texte, re.S)
     assert blocs, f"aucun bloc html : « {extrait(texte)} »"
-    ecran(nom, f"{CHAT}/c/{derniere['cid']}")
     page_ = max(blocs, key=len)
     manques = [x for x in ("<title", "</html>") if x not in page_.lower()]
     dehors = re.findall(r"""(?:src|href)=["'](?:https?:)?//[^"']+|@import[^;]+""", page_)
     assert not manques and not dehors, "manque " + ", ".join(manques) if manques else f"ressource extérieure : {dehors[0][:80]}"
+    ecran(nom, f"{CHAT}/c/{derniere['cid']}")
     return f"page complète, {duree:.0f} s"
 
 
 def creation_schema():
     texte, *_ = discuter("hibou", "Fais un schéma Mermaid du parcours d’une demande de congés, puis un tableau comparant trois types de congés.")
-    ecran("creations-schema", f"{CHAT}/c/{derniere['cid']}")
     assert "```mermaid" in texte, "pas de schéma"
     assert re.search(r"^\|[\s:|-]+\|\s*$", texte, re.M), "pas de tableau"
+    ecran("creations-schema", f"{CHAT}/c/{derniere['cid']}")
 
 
 # ─── Procédures ────────────────────────────────────────────────────────────
@@ -249,23 +249,23 @@ def apres(role):
     if role == "a":
         controle("Créations : fichiers servis", fichiers_servis)
         controle("Réglages du chat : souvenirs d’office, adresses d’appel et aperçu d’origine coupés", reglages_poses)
-        controle("Fichier joint : gabarit de la procédure suivi (N778)", procedure_du_fichier)
+        controle("Fichier joint : gabarit de la procédure suivi (N778)", taux(procedure_du_fichier))
         controle("Fichier joint : « Souviens-toi que » (N778)", retenir_avec_fichier)
         controle("Souvenirs : retenir", retenir)
-        controle("Souvenirs : rappelé pour une question liée", rappeler)
+        controle("Souvenirs : rappelé pour une question liée", taux(rappeler))
         controle("Souvenirs : rien pour une question sans rapport", hors_sujet)
         controle("Souvenirs : interrupteur coupé", interrupteur)
         controle("Souvenirs : oublier", oublier)
         controle("Recherche approfondie, puis PDF", recherche)
-        controle("Créations : page web par Hibou", creation_page, "hibou", "creations-page")
+        controle("Créations : page web par Hibou", taux(creation_page, "hibou", "creations-page", fois=3, seuil=2))   # longues à écrire
         code = next((i for i, m in modeles.items() if m["name"] == "Hibou · Code"), None)
         if code and not SANS_DEV:
-            controle("Créations : page web par Hibou · Code", creation_page, code, "creations-page-code")
-        controle("Créations : schéma et tableau", creation_schema)
+            controle("Créations : page web par Hibou · Code", taux(creation_page, code, "creations-page-code", fois=3, seuil=2))
+        controle("Créations : schéma et tableau", taux(creation_schema, fois=3, seuil=2))
         controle("Tâches planifiées : refusées à un compte ordinaire", tache_refusee)
         controle("Tâches planifiées : passage, ticket ouvert, retrait", tache_ticket)
         controle("Procédure publiée dans le chat", publier)
-        controle("Procédure par « / » : étapes suivies dans l’ordre", suivie)
+        controle("Procédure par « / » : étapes suivies dans l’ordre", taux(suivie))
         controle("Procédure réservée : invisible hors de l’équipe", reservee, False)
     else:
         try:

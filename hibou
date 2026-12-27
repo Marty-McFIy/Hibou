@@ -14248,7 +14248,7 @@ produit = "Hibou sur forge : Hibou · Code, chat et doc, ex. hibou-doc, 12 Go"
 t = a.nettoyer(produit + " ; atelier-pbs hibou-atelier", [("equipement", "chat")], "HIBOU_PBS_DATASTORE=hibou\nHIBOU_PBS_SERVEUR=atelier-pbs:8007\nHIBOU_STOCKAGE=go\nHIBOU_STOCKAGE_SAUVEGARDE=forge\nHIBOU_STOCKAGE_DONNEES=hibou-atelier\n")
 assert t == produit + " ; <pbs_serveur> stockage-donnees", t
 assert a.oublis("x court-1234", connus) == 1
-# N902 : instances OpenCode des personnes et groupe de l'annuaire au nom du produit.
+# N902 : masquage complété.
 t = a.nettoyer("hibou-forge-opencode-david-1 | hibou/opencode:actuel ; hibou-forge-opencode-hibou-admin-1 ; hibou-doc", [("personne", "david")], "HIBOU_AD_GROUPE_DOC=Hibou-Doc\n")
 assert t == "hibou-forge-opencode-personne-1-1 | hibou/opencode:actuel ; hibou-forge-opencode-hibou-admin-1 ; hibou-doc", t
 # Conversation citée par une erreur : retirée, avec la cause gardée.

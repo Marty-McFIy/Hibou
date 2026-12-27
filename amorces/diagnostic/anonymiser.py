@@ -199,7 +199,7 @@ def nettoyer(texte, connus, config=""):
     noms += [(v, None if g != "hote" else "") for g, v in connus if g in ("personne", "equipe", "equipement", "hote", "stockage") and len(v) >= 3
              and v.lower() not in ("hibou-forge", "hibou-doc", "hibou-dev", "hibou-bundle", "local", "local-lvm", "local-zfs", *filter(None, stockages))]
     genres = {v.lower(): g for g, v in connus if g != "secret"}
-    # N902 : instance OpenCode d'une personne (hibou-forge-opencode-<identifiant>-1) : le tiret empêche la règle générale.
+    # N902 : masquage complété (noms des instances de l’agent de code).
     t = re.sub(r"(?i)(opencode-)([a-z0-9][a-z0-9._-]*?)(-\d+\b)", lambda m: m[0] if HIBOU.fullmatch(m[2]) else m[1] + rep("personne", m[2]) + m[3], t)
     for v, lib in sorted({n for n in noms if n[0].lower() not in PRODUIT}, key=lambda x: -len(x[0])):
         t = re.sub(rf"(?<![\w-]){re.escape(v)}(?![\w-])", lib or (lambda m, v=v: rep(genres[v.lower()], v)), t, flags=re.I)

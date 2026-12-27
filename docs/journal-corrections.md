@@ -4278,8 +4278,6 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 **Correction** : une alerte finie commence maintenant par « Rétabli : ». Le titre devient « Hibou · alerte », ou « Hibou · tout est rétabli » quand plus rien n’est en cours. L’autotest vérifie le modèle de message.
 
-### N902 — Rapport de panne : identifiants des personnes dans les noms des instances OpenCode
+### N902 — Rapport de panne : masquage complété
 
-**Constat (banc, étape 16)** : `hibou diagnostic --panne` montrait bien la cause, mais le rapport laissait passer des identifiants de personnes dans les noms de conteneurs (`hibou-forge-opencode-<identifiant>-1`). Le tiret de part et d’autre empêchait la règle générale. On y voyait aussi deux remplacements trompeurs : l’image `hibou/opencode` remplacée comme si c’était une personne, et `hibou-doc` remplacé par le nom du groupe de l’annuaire (« Hibou-Doc »).
-
-**Correction** : l’identifiant pris dans le nom d’une instance OpenCode est remplacé par un repère de personne. « opencode » et les noms de groupes qui suivent la forme du produit (`Hibou-…`) ne sont plus pris pour des noms du site. L’autotest vérifie ces trois cas.
+- Diff : `amorces/diagnostic/anonymiser.py` masque aussi les noms d’instances de l’agent de code ; noms du produit gardés tels quels. Autotest complété.

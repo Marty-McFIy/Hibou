@@ -5214,7 +5214,7 @@ restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente
   IFS=$'\t' read -r vol quand _ <<< "$vol"; age=$quand; quand=$(date -d "@$quand" '+%d/%m/%Y à %H:%M')
   note "La VM forge va revenir à son état du $quand, puis être réalignée sur ce bundle ($VERSION_HIBOU).
         Tout ce qui a été fait dans forge depuis sera perdu : dépôts, tickets, comptes, conversations du chat, tableaux.
-        L’instantané d’avant mise à jour de forge disparaît aussi : « hibou revenir forge » ne sera plus possible (N909).
+        L’instantané d’avant mise à jour est remplacé : « hibou revenir forge » ne défera pas cette restauration, la sauvegarde de sécurité si (N909).
         L’état actuel est sauvegardé d’abord sur $st (restaurable de la même façon)."
   # N894 : la VM revient sur le stockage où vivait son disque (forge déplacée sur un SSD, par exemple), si la place suffit ;
   # sinon sur le stockage par défaut, annoncé avant la confirmation.

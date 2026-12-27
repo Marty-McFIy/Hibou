@@ -4325,4 +4325,5 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 ### N909 — Retour de forge après une restauration : le message dit où aller
 
 - Constat (banc, étape 19) : une restauration de forge remplace la VM entière, instantané d’avant mise à jour compris. « hibou revenir forge » disait seulement qu’il n’y avait pas d’instantané, sans parler de la sauvegarde de sécurité prise juste avant.
-- Diff : la restauration prévient que l’instantané disparaît ; « revenir forge » sans instantané renvoie vers « hibou restaurer forge » et la sauvegarde de sécurité la plus récente. La page d’administration n’a pas de bouton « revenir » : rien à y changer.
+- Constat complémentaire : le réalignement qui suit la restauration reprend un instantané, de la forge déjà restaurée ; « revenir » ne défait donc pas la restauration.
+- Diff : la restauration prévient que l’instantané est remplacé et que seule la sauvegarde de sécurité la défait ; « revenir forge » sans instantané renvoie vers « hibou restaurer forge » et la sauvegarde de sécurité la plus récente. La page d’administration n’a pas de bouton « revenir » : rien à y changer.

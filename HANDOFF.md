@@ -6,8 +6,8 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N779, N884 à N886),
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
-fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843.
-Numéros libres : N780 à N789, N792 à N799, N825 à N829, N844 à N849. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
+fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843.
+Numéros libres : N780 à N789, N792 à N799, N825 à N829, N845 à N849. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
 à 8 h UTC (531e392, 0.27.0 publiée comprise). Reste, dans l’ordre : le banc, puis si utile les essais de cette version pour `hibou banc` (`amorces/essai/versions/0.35.0.py`, à écrire).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
@@ -22,6 +22,8 @@ d’OpenCode reprise par la 2.6.7, scripts des postes Windows avec PowerShell 7 
 - **Usine logicielle (N810 à N822)** : `amorces/agent/suites.py` (après un ticket ou une fusion), `apercus.py`, `nuit.py`, et `outils/`, copié dans l’image de l’agent. Essayée hors banc
   avec les vrais Forgejo, runner, Caddy, oauth2-proxy et OpenCode, modèle simulé : ce que vaut le travail du vrai modèle de dev reste à voir au banc.
 - **Fiches d’équipements** : `amorces/materiel/fiches/` est produit par `amorces/materiel/fiches.py`, commandes en tête du fichier ; à refaire de temps en temps, puis relire le diff.
+- **Pages réservées (N844)** : `reserve_installer` puis `amorces/reserve/reserve.py`. La séparation ne se fait qu’une fois : le crochet `hibou-reserve` du dépôt `hibou-docs` sert de repère. `hibou-redac` n’a
+  aucun accès à `hibou-equipes` : son jeton sert à tout le chat. Ne pas le lui donner.
 - **À la publication** : date du `CHANGELOG.md` et du manuel, notes (ébauche : `docs/notes-de-version/v0.35.0.md`), captures, PDF du manuel, « À valider » de `docs/FONCTIONNALITES.md`.
 - **À la fusion avec la 1.0.0** : première visite (N433) et nouveautés (N835) ne doivent pas se répéter ; l’alerte de secours (N830) peut aussi partir par le
   relais de courriel (N430).
@@ -88,6 +90,10 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 - `hibou comptes donnees` pour B : conversations d’avant et d’après la mise à jour, lignes du chat dans `journal.json` ; B la télécharge, A ne peut pas (N838, N841, N887).
 - `hibou comptes depart` pour C : les cinq choses y sont ; « Confier », puis `comptes retirer` (N833).
 - `hibou bilan` : questions, demandes de code, disponibilité et kWh égaux à Grafana ; PDF d’une page, message reçu (N839).
+
+- Pages réservées (N844). Avant la mise à jour : une équipe `rh` avec un membre, deux pages réservées dans `hibou-docs` (une par `equipe:`, une par `.equipe`), une pull request ouverte sur l’une d’elles.
+  Attendu après : pages dans `hibou-equipes/rh` avec leur historique, mêmes adresses sur `docs.` ; comptes A et B : les pages communes, partout ; le membre lit aussi celles de son équipe,
+  propose un changement et le voit en ligne moins de deux minutes après la fusion, contrôles du runner verts. « Publier » sur une page `equipe: rh` : lien vers le bon dépôt. Une ancienne copie de `hibou-docs` : envoi refusé.
 
 **6. Pannes, en dernier dans la journée**
 

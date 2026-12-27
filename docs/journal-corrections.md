@@ -4811,3 +4811,18 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Test, vraie Forgejo 17.0.5 : dépôt posé par le code précédent, puis déplacé (commits, tickets, étiquette et protection gardés, second passage sans effet) ; compte doc ou dev : 404 à
   l’ancienne comme à la nouvelle adresse, rien dans les recherches ; administrateur : lit, écrit un ticket, approuve et fusionne, ne pousse pas sur `main` ; rôle donné puis retiré par la
   commande et par un annuaire simulé ; installation neuve.
+
+### N844 — Pages réservées : un dépôt par équipe
+
+- Choix du propriétaire (27/12) : chaque équipe écrit et relit ses pages réservées dans son propre dépôt, avec les administrateurs.
+- Diff : organisation privée `hibou-equipes`, un dépôt par équipe ajoutée dans Forgejo, `main` protégée comme celle de `hibou-docs`. `amorces/reserve/reserve.py`, lancé chaque minute par
+  `hibou-publication`, crée les dépôts, recopie les membres et ajoute les pages à celles de `hibou-docs` avant de construire le site, à la même adresse. Une page commune n’est jamais remplacée,
+  la page illisible d’une équipe est laissée de côté, et des dépôts injoignables laissent le site en place et déclenchent l’alerte de publication.
+- À la mise à jour, une fois : les pages réservées de `hibou-docs` rejoignent le dépôt de leur équipe avec leurs commits ; pull requests ouvertes reprises au nom de leur auteur ; ancien dépôt entier
+  gardé dans `hibou-administration`. Tout est préparé et relu dans un dossier provisoire avant le premier changement dans la forge ; arrêtée en route, l’opération se reprend.
+- `hibou-docs` refuse ensuite une page qui porte `equipe:` (crochet du dépôt), et « Publier » donne le lien pour la créer au bon endroit. « Pages à revoir » : un ticket par dépôt. Le départ d’une personne
+  compte aussi ces pages.
+- Au passage : adresses des pages `README.md`, des schémas et des images suivies par la carte du site ; `sitemap.xml`, sans usage, n’est plus publié.
+- Test, vraie Forgejo 17.0.5 : dépôt à dix pull requests (fusionnées de trois façons, ouvertes, fermée, à cheval sur les deux), page rouverte à tous, page supprimée, images, dossier accentué ; huit comptes ;
+  arrêt provoqué à quatre étapes puis reprise ; équipe neuve, membre retiré, équipe supprimée, jeton refusé ; site, partage et recherche construits avec le vrai mkdocs ; installation neuve. Autotest : séparation,
+  crochet et réunion des pages. **Pas essayé : une mise à jour complète de forge, le vrai runner, le vrai chat.**

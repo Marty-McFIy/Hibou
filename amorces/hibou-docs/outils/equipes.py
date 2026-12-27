@@ -3,12 +3,15 @@
 
 Une page est réservée par son en-tête (« equipe: rh » ou « equipes: rh, direction ») ou par un fichier « .equipe »
 (une équipe Forgejo par ligne) dans son dossier ou un dossier parent. Les propriétaires (owners) lisent tout.
+Elle s'écrit dans le dépôt de l'équipe, hibou-equipes/<équipe> (N844) : à la publication, « reserve.json » dit lesquelles en viennent.
 
     python3 outils/equipes.py config        écrit mkdocs-equipes.yml : pages réservées hors du menu du site
     python3 outils/equipes.py carte ../site écrit ../site/.equipes.json : adresses du site → équipes (lu par Caddy)
     python3 outils/equipes.py retirer docs  supprime les pages réservées d'une copie (partage réseau, copie hors ligne)
 """
-import json, os, pathlib, re, sys
+import json, os, pathlib, re, shutil, sys
+
+LISTE = "reserve.json"   # à côté de docs/ : {chemin : [équipes]}, écrit par forge à la publication
 
 
 def en_tete(texte):
@@ -23,16 +26,18 @@ def en_tete(texte):
     return sorted({x.strip().strip("\"'") for x in v.split(",") if x.strip().strip("\"'")})
 
 
+def lignes_equipe(texte):
+    """Équipes d'un fichier .equipe (une par ligne, # = commentaire). Fonction pure."""
+    return sorted({l.split("#", 1)[0].strip() for l in texte.splitlines() if l.split("#", 1)[0].strip()})
+
+
 def fichier_equipe(dossier):
-    """Équipes d'un fichier .equipe (une par ligne, # = commentaire)."""
     f = pathlib.Path(dossier) / ".equipe"
-    if not f.is_file():
-        return []
-    return sorted({l.split("#", 1)[0].strip() for l in f.read_text(encoding="utf-8").splitlines() if l.split("#", 1)[0].strip()})
+    return lignes_equipe(f.read_text(encoding="utf-8")) if f.is_file() else []
 
 
 def equipes(docs):
-    """{chemin relatif d'une page .md : [équipes]} pour les pages réservées ; dossiers réservés : {« dossier/ » : [équipes]}.
+    """{chemin relatif d'une page .md : [équipes]} pour les pages réservées ; dossiers et fichiers réservés : {« dossier/ » : [équipes]}.
     L'en-tête de la page l'emporte sur le dossier ; le dossier le plus proche l'emporte sur ses parents."""
     docs = pathlib.Path(docs)
     pages, dossiers = {}, {}
@@ -52,21 +57,29 @@ def equipes(docs):
             e = fichier_equipe(docs)
         if e:
             pages[rel] = e
+    liste = docs.parent / LISTE
+    for rel, e in (json.loads(liste.read_text(encoding="utf-8")) if liste.is_file() else {}).items():
+        if (docs / rel).is_file():
+            (pages if rel.endswith(".md") else dossiers)[rel] = e
+    for rel, e in pages.items():   # schémas rendus à côté de la page : x.md → x-1.svg
+        nom = pathlib.PurePosixPath(rel).stem
+        for s in (docs / rel).parent.glob("*.svg"):
+            if re.fullmatch(re.escape(nom) + r"-\d+\.svg", s.name):
+                dossiers.setdefault(s.relative_to(docs).as_posix(), e)
     return pages, dossiers
 
 
 def adresse(rel):
     """procedures/x.md → /procedures/x/ (adresses en dossiers de mkdocs). Fonction pure."""
-    r = rel[:-3]
-    r = "" if r == "index" else r[:-5] if r.endswith("/index") else r + "/"
-    return "/" + r
+    r = re.sub(r"(^|/)(index|README)$", r"\1", rel[:-3])
+    return "/" + r + ("" if not r or r.endswith("/") else "/")
 
 
 def carte(pages, dossiers):
     """Préfixes d'adresses du site → équipes, du plus précis au plus large. Fonction pure."""
     c = {adresse(r): e for r, e in pages.items()}
     for d, e in dossiers.items():
-        c.setdefault("/" + d, e)   # images et fichiers du dossier aussi
+        c.setdefault("/" + d, e)   # images et fichiers aussi
     return dict(sorted(c.items(), key=lambda x: -len(x[0])))
 
 
@@ -82,9 +95,10 @@ def main(action, cible):
         pathlib.Path(cible, ".equipes.json").write_text(json.dumps(carte(pages, dossiers), ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"Carte des pages réservées : {len(pages)} page(s), {len(dossiers)} dossier(s).")
     elif action == "retirer":
-        p2, _ = equipes(cible)
-        for r in p2:
-            os.remove(pathlib.Path(cible, r))
+        p2, d2 = equipes(cible)
+        for r in [*p2, *d2]:
+            f = pathlib.Path(cible, r)
+            shutil.rmtree(f) if f.is_dir() else f.unlink(missing_ok=True)
         print(f"{len(p2)} page(s) réservée(s) retirée(s) de {cible}.")
     else:
         sys.exit(__doc__)

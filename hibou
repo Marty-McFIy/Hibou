@@ -4160,12 +4160,15 @@ nuit_docs() {  # N537 : dépôts dont la documentation guide la préparation des
 ORG_INFRA=hibou-administration
 DEPOT_INFRA=$ORG_INFRA/hibou-nuit
 equipe_infra() { api GET "/orgs/$ORG_INFRA/teams/search?q=administration" 2>/dev/null | jq -r '.data[] | select(.name == "administration") | .id'; }
-infra_depot() {  # organisation, équipe et dépôt ; un dépôt d’une version précédente est déplacé avec son historique et ses tickets
+org_infra() {  # organisation et équipe des administrateurs
   api GET "/orgs/$ORG_INFRA" >/dev/null 2>&1 \
-    || api POST /orgs "$(jq -nc --arg n "$ORG_INFRA" '{username:$n,full_name:"Hibou · Administration",description:"Réservée aux administrateurs : dépôt de Hibou · Infra",visibility:"private"}')" >/dev/null || return 1
+    || api POST /orgs "$(jq -nc --arg n "$ORG_INFRA" '{username:$n,full_name:"Hibou · Administration",description:"Réservée aux administrateurs",visibility:"private"}')" >/dev/null || return 1
   [[ -n "$(equipe_infra)" ]] \
     || api POST "/orgs/$ORG_INFRA/teams" '{"name":"administration","description":"Administrateurs de Hibou, tenue à jour d’après l’équipe du même nom de l’organisation hibou","permission":"write","units":["repo.code","repo.issues","repo.pulls"],"includes_all_repositories":true}' >/dev/null || return 1
   administrateurs_infra
+}
+infra_depot() {  # organisation, équipe et dépôt ; un dépôt d’une version précédente est déplacé avec son historique et ses tickets
+  org_infra || return 1
   # Le nouveau nom d’abord : après le déplacement, l’ancien y renvoie.
   api GET "/repos/$DEPOT_INFRA" >/dev/null 2>&1 && return 0
   if api GET /repos/hibou/hibou-nuit >/dev/null 2>&1; then
@@ -7635,7 +7638,7 @@ EOF
       [[ -z "$(equipe_id relecture)" ]] \
         || api PATCH "/teams/$(equipe_id relecture)" '{"name":"relecture","permission":"read","units":["repo.code","repo.pulls","repo.actions"],"includes_all_repositories":true}' >/dev/null
       ! composant accueil || { page_accueil; page_moi; }
-      ! composant documentation || { lecture_redac; docs_acces_installer; }
+      ! composant documentation || { lecture_redac; docs_acces_installer; reserve_installer; }
       fichiers_comptes
       demarrer /srv/forgejo
       annuaire_forgejo
@@ -12250,6 +12253,13 @@ r=$(docker exec -i --env-file /srv/hibou/inventaire.env hibou-forge-open-webui-1
 echo "$r"
 b=$(grep '^BILAN ' <<< "$r" | tail -1)
 [ -n "$b" ] || exit 1
+# Pages réservées : un ticket « Pages à revoir » dans le dépôt de chaque équipe. Hors du chat, dont le jeton ne les lit pas ; aucune fiche refaite.
+while read -r d _; do
+  [ -n "$d" ] || continue
+  docker run --rm -i --network hibou-forge_default --security-opt no-new-privileges:true --cap-drop ALL --env-file /srv/hibou/inventaire.env \
+    --env-file /srv/hibou/reserve.env -e MAX_PAR_NUIT=0 -e "DEPOT_DOCS=hibou-equipes/$d" hibou/docs-builder:actuel python3 - "$@" < /usr/local/lib/hibou/inventaire.py \
+    || echo "hibou-equipes/$d : pages à revoir non relevées."
+done < <(python3 -I /usr/local/lib/hibou/reserve.py suivre)
 v() { sed -n "s/.* $1=\([0-9]*\).*/\1/p" <<< "$b"; }
 m=/srv/supervision/metriques/inventaire.prom
 printf 'hibou_inventaire_timestamp %s\nhibou_pages_total %s\nhibou_pages_a_revoir %s\nhibou_fiches_refaites %s\n' \
@@ -13145,6 +13155,59 @@ U
   fait "Chartes : dépôt hibou-chartes, copié pour les exports toutes les 5 minutes."
 }
 
+# Pages réservées à une équipe : écrites et relues dans hibou-equipes/<équipe> (N844), un dépôt créé pour chaque équipe que tu ajoutes
+# dans Forgejo. hibou-publication les réunit à celles de hibou-docs, et tient les membres à jour chaque minute.
+reserve_installer() {
+  local d=/usr/local/lib/hibou env=/srv/hibou/reserve.env h=/srv/forgejo/data/git/repositories/hibou/hibou-docs.git/hooks/pre-receive.d/hibou-reserve j r
+  api GET /repos/hibou/hibou-docs >/dev/null 2>&1 || return 0
+  command -v git >/dev/null || { note "Pages réservées : git absent, dépôts des équipes non préparés."; return 0; }
+  install -d "$d/docs-amorce"
+  install -m 644 "$ICI_HIBOU/amorces/reserve/reserve.py" "$d/reserve.py"
+  rsync -a --delete --exclude __pycache__ "$ICI_HIBOU/amorces/hibou-docs/" "$d/docs-amorce/"
+  sed -i "s/hibou\.lan/$DOMAINE/g" "$d/docs-amorce/mkdocs.yml"
+  j=$(sed -n 's/^JETON=//p' "$env" 2>/dev/null || true)
+  if [[ -z "$j" || -n "${HIBOU_RENOUVELER:-}" ]] || ! curl -fsS -o /dev/null -H "Authorization: token $j" http://127.0.0.1:3000/api/v1/user/orgs; then
+    j=$(jeton_neuf "$ADMIN" reserve '["write:organization","write:repository","write:issue","read:user"]') || { note "Pages réservées : jeton Forgejo refusé, relance la mise à jour."; return 0; }
+    ( umask 077; printf 'ADMIN=%s\nJETON=%s\n' "$ADMIN" "$j" > "$env" )
+  fi
+  # Crochet du dépôt absent : première fois, ou sauvegarde plus ancienne restaurée. Présent : aucune page réservée n’a pu entrer depuis.
+  if [[ ! -x "$h" ]]; then
+    org_infra || { note "Pages réservées : organisation $ORG_INFRA non créée, relance la mise à jour."; return 0; }
+    r=$(python3 -I "$d/reserve.py" separer <<< "$ADMIN:$MDP" 2>&1) || { note "Pages réservées : rangement à refaire, relance la mise à jour. ${r##*$'\n'}"; return 0; }
+    [[ -z "$r" ]] || while IFS= read -r j; do note "$j"; done <<< "$r"
+    while IFS= read -r j; do note "Espace de travail à cloner de nouveau (ancienne copie de hibou-docs) : $j"; done \
+      < <([[ -z "$r" ]] || grep -lsE 'hibou/hibou-docs(\.git)?$' /srv/workspace/*/*/.git/config | sed 's#/.git/config$##')
+  fi
+  install -d -m 755 "${h%/*}"; crochet_reserve | ecrire_script "$h"
+  if r=$(python3 -I "$d/reserve.py" suivre outils 2>&1); then fait "Pages réservées : un dépôt par équipe dans l’organisation hibou-equipes."
+  else note "Pages réservées : dépôts des équipes incomplets, repris chaque minute par hibou-publication. ${r##*$'\n'}"; fi
+}
+crochet_reserve() {
+  cat <<'SH'
+#!/bin/sh
+# Hibou : une page réservée à une équipe s’écrit dans hibou-equipes/<équipe>, pas dans hibou-docs. Refusée avant d’entrer (N844).
+# Tous les commits nouveaux sont relus : une ancienne copie du dépôt ne peut pas en ramener.
+refus() { echo "Hibou : « $1 » est réservée à une équipe. Écris-la dans le dépôt de l’équipe : hibou-equipes/<équipe>." >&2; exit 1; }
+liste=$(mktemp) || exit 1; trap 'rm -f "$liste"' EXIT
+while read -r _ nouveau _; do
+  case $nouveau in *[!0]*) ;; *) continue ;; esac   # branche supprimée
+  git rev-list "$nouveau" --not --all > "$liste.c" || exit 1
+  while read -r c; do
+    git -c core.quotePath=false ls-tree -r --name-only "$c" -- docs > "$liste" || exit 1
+    p=$(grep -E '(^|/)\.equipe$' "$liste" | head -n 1); [ -z "$p" ] || { rm -f "$liste.c"; refus "$p"; }
+    git -c core.quotePath=false grep -lE '^equipes?:' "$c" -- 'docs/*.md' > "$liste"; [ $? -le 1 ] || exit 1
+    while IFS= read -r p; do
+      # L’en-tête seulement : le corps d’une page peut parler de « equipe: ».
+      git cat-file blob "$p" | awk 'NR == 1 { if ($0 !~ /^---[ \t\r]*$/) exit; next } /^---[ \t\r]*$/ { exit } /^equipes?:[ \t]*[^ \t\r]/ { t = 1; exit } END { exit !t }' \
+        && { rm -f "$liste.c"; refus "${p#*:}"; }
+    done < "$liste"
+  done < "$liste.c"
+  rm -f "$liste.c"
+done
+exit 0
+SH
+}
+
 publication_installer() {  # N860 : main de hibou-docs → site, partage réseau, procédures et base du chat
   local o=/usr/local/lib/hibou/docs-outils doc=""
   ! deploie doc || doc="http://$HIBOU_IP_DOC:8080"
@@ -13161,27 +13224,32 @@ r=${HIBOU_RACINE:-}; h=$r/srv/hibou; o=$r/usr/local/lib/hibou/docs-outils; m=$r/
 j=$(sed -n 's/^JETON=//p' "$h/inventaire.env")
 u=http://127.0.0.1:3000/api/v1/repos/hibou/hibou-docs
 partage=non; ! systemctl is-enabled --quiet smbd 2>/dev/null || partage=oui
+bilan() { [ ! -d "$m" ] || { echo "hibou_publication_attente $1" > "$m/publication.prom.tmp" && mv "$m/publication.prom.tmp" "$m/publication.prom"; }; }
 c=$(curl -fsS -m 20 -H "Authorization: token $j" "$u/branches/main" | jq -er .commit.id)
-etat="$c $(cat "$o"/* | sha256sum | cut -c1-16)"
+# Dépôts des équipes (N844) : membres à jour, puis « <dépôt> <commit> ». Illisibles : rien n’est publié, l’alerte part.
+e=$(HIBOU_RACINE=$r python3 -I "$r/usr/local/lib/hibou/reserve.py" suivre) || { bilan 1; exit 1; }
+etat="$c $(cat "$o"/* | cat - <(printf '%s' "$e") | sha256sum | cut -c1-16)"
 site=""; [ "$etat $partage" = "$(cat "$h/.docs-site" 2>/dev/null)" ] || site=1
 chat=""; [ ! -s "$h/owui-cle.env" ] || [ -z "${HIBOU_DOC:-}" ] || [ "$etat" = "$(cat "$h/.docs-chat" 2>/dev/null)" ] || chat=1
-bilan() { [ ! -d "$m" ] || { echo "hibou_publication_attente $1" > "$m/publication.prom.tmp" && mv "$m/publication.prom.tmp" "$m/publication.prom"; }; }
 [ -n "$site$chat" ] || { bilan 0; exit 0; }
 bilan 1
 t=$(mktemp -d "$h/.docs-XXXXXX"); trap 'rm -rf "$t"' EXIT
 mkdir "$t/d"
 curl -fsS -H "Authorization: token $j" "$u/archive/$c.tar.gz" | tar -xz -C "$t/d" --strip-components=1 --no-same-owner --no-same-permissions
 find "$t/d" -type l -delete   # un lien ferait lire un autre fichier que la page relue
+HIBOU_RACINE=$r python3 -I "$r/usr/local/lib/hibou/reserve.py" poser "$t/d" <<< "$e" || exit 1
+strict=--strict; [ -z "$e" ] || strict=   # un lien cassé dans la page d’une équipe n’arrête pas la publication de toutes les autres
 outil() { docker run --rm --security-opt no-new-privileges:true --cap-drop ALL --pids-limit 4096 --memory 2g -v "$o:/outils:ro" -w /d "$@"; }
 if [ -n "$site" ]; then
   v=(-v "$r/srv/docs-site:/publication" -v "$r/srv/docs-procedures:/procedures"); [ "$partage" = non ] || v+=(-v "$r/srv/docs-partage:/partage")
   cp -a "$t/d" "$t/s"   # les schémas y deviennent des images : les procédures et le chat gardent leur source
-  outil --network none -v "$t/d:/source:ro" -v "$t/s:/d" "${v[@]}" hibou/docs-builder:actuel bash -euo pipefail -c '
+  outil --network none -v "$t/d:/source:ro" -v "$t/s:/d" "${v[@]}" -e STRICT="$strict" hibou/docs-builder:actuel bash -euo pipefail -c '
     (cd /source && python3 /outils/procedures.py docs /procedures)
     bash /outils/rendre_schemas.sh
     python3 /outils/nouveau.py docs
     python3 /outils/equipes.py config
-    mkdocs build -q --strict -f mkdocs-equipes.yml -d /tmp/site
+    mkdocs build -q $STRICT -f mkdocs-equipes.yml -d /tmp/site
+    rm -f /tmp/site/sitemap.xml*   # liste de toutes les pages, sans usage ici
     python3 /outils/equipes.py carte /tmp/site
     python3 /outils/alertes.py /tmp/site
     rsync -a --delete /tmp/site/ /publication/
@@ -13717,6 +13785,7 @@ configurer() {
   jeton_redac=$(jeton_neuf hibou-redac open-webui '["write:repository"]') || erreur "Forgejo refuse le jeton de hibou-redac." "Relance « hibou configurer »."
   lecture_redac
   docs_acces_installer
+  reserve_installer
   fait "hibou-redac écrit dans hibou-docs par branches relues, et dans ses dépôts de dépose (hibou-import, materiel, hibou-chartes) ; il lit les autres."
 
   etape "Runner Forgejo Actions"
@@ -16049,6 +16118,49 @@ i = a.filtrer({"config": {}, "docs": [{"location": "rh/conges/#x"}, {"location":
 assert [x["location"] for x in i["docs"]] == ["proc/y/", ""], i
 print("pages réservées : autotest réussi")
 PY
+  # Pages réservées, un dépôt par équipe (N844) : historique séparé, publication réunie, refus à l’entrée de hibou-docs.
+  mkdir -p "$dp.res"; crochet_reserve > "$dp.res/crochet"
+  HIBOU_DOCS_AMORCE="$ICI_HIBOU/amorces/hibou-docs" python3 -I -B - "$ICI_HIBOU/amorces/reserve/reserve.py" "$dp.res" "$ICI_HIBOU/amorces/open-webui/publier_forgejo.py" <<'PY' || erreur "Pages réservées : séparation des dépôts incorrecte (N844)."
+import importlib.util, os, pathlib, re, shutil, subprocess, sys
+s = importlib.util.spec_from_file_location("reserve", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+t = pathlib.Path(sys.argv[2]); d = t / "d"; d.mkdir()
+git = lambda *a: m.git(d, *a)
+def commit(titre, **f):
+    for p, x in f.items():
+        c = d / "docs" / {"image": "p/i.png", "equipe": "rh/.equipe"}.get(p, p.replace("__", "/") + ".md")
+        c.parent.mkdir(parents=True, exist_ok=True)
+        c.write_text(x) if x is not None else c.unlink()
+    git("add", "-A"); git("commit", "-qm", titre)
+git("init", "-qb", "main"); commit("Accueil", index="# A\n")
+commit("Paie", equipe="rh\n", rh__paie="# Paie\n\nSECRET\n", p__a="[p](../rh/paie.md#x) [q](prime.md)\n", p__prime="---\nequipes: doc, rh\n---\n![i](i.png)\nSECRET\n", image="SECRET", p__avant="---\nequipe: inconnue\n---\nSECRET\n")
+commit("Ouverture", p__avant="# Pour tous\n")
+for n, f in ((1, {"rh__conges": "SECRET\n"}), (2, {"p__b": "# B\n"}), (3, {"rh__c": "SECRET\n", "p__c": "# C\n"})):
+    git("checkout", "-qb", f"b{n}", "main"); commit(f"D{n}", **f); git("update-ref", f"refs/pull/{n}/head", "HEAD"); git("checkout", "-q", "main"); git("branch", "-qD", f"b{n}")
+eq, commun, vers, entieres = m.preparer(d, t, {"doc", "dev", "rh"}, [1, 2, 3])
+assert set(eq) == {"rh", "administration"} and vers == {1: ["rh"], 2: None, 3: ["rh"]} and entieres == {1, 2}, (eq, vers, entieres)
+tout = lambda g: "".join(m.git(g, "show", c, "--format=%B") for c in m.git(g, "rev-list", "--all").split())
+assert "SECRET" not in tout(commun) and "Paie" not in tout(commun) and "# B" in tout(commun) and "[p](/rh/paie/#x) [q](/p/prime/)" in m.git(commun, "show", "main:docs/p/a.md")
+assert m.git(commun, "show", "main:docs/p/avant.md") == "# Pour tous\n" and "conges" in tout(eq["rh"]) and "# C" not in tout(eq["rh"])
+assert m.git(eq["rh"], "ls-tree", "-r", "--name-only", "main").split() == ["docs/p/i.png", "docs/p/prime.md", "docs/rh/.equipe", "docs/rh/paie.md"]
+# Crochet : un dépôt propre accepte tout sauf une page réservée, même retirée ensuite, même venue d'une ancienne copie.
+(commun / "hooks/pre-receive.d").mkdir(parents=True, exist_ok=True); shutil.copy(t / "crochet", commun / "hooks/pre-receive"); os.chmod(commun / "hooks/pre-receive", 0o755)
+def pousser(ref):
+    r = subprocess.run(["git", "-C", str(d), "push", "-q", str(commun), f"{ref}:refs/heads/essai"], capture_output=True, text=True); return r.returncode, r.stderr
+assert pousser("main")[0] and "réservée" in pousser("main")[1]
+git("fetch", "-q", str(commun), "main"); git("checkout", "-qB", "n", "FETCH_HEAD")
+commit("ok", p__d="---\ntitre: x\n---\n\nequipe: rh\n"); assert pousser("n")[0] == 0, pousser("n")
+commit("non", p__e="---\r\nequipe: rh\r\n---\n"); commit("retirée", p__e=None); assert "docs/p/e.md" in pousser("n")[1]
+# Publication : jamais à la place d'une page commune, équipe du dépôt toujours ajoutée.
+c, e = t / "c", t / "e"; (c / "p").mkdir(parents=True); (c / "p/a.md").write_text("commune")
+(e / "p").mkdir(parents=True); (e / "p/a.md").write_text("autre"); (e / "p/.equipe").write_text("doc"); (e / "p/n.md").write_text("---\nequipe: direction\n---\n![x](n.png)"); (e / "p/n.png").write_text("x")
+sys.stderr = open(os.devnull, "w")
+assert m.ajouter(c, e, "RH") == {"p/n.md": ["direction", "rh"], "p/n.png": ["direction", "doc", "rh"]} and (c / "p/a.md").read_text() == "commune" and not (c / "p/.equipe").exists()
+src = open(sys.argv[3], encoding="utf-8").read(); ns = {"re": re}
+exec(src[src.index("DOSSIERS = {"):src.index("def en_fil")] + src[src.index("def ailleurs"):src.index("def normaliser")], ns)
+assert ns["ailleurs"]("---\nmodele: procedure\nequipes: [RH, doc]\n---\nx", "docs/x.md", "https://f").endswith("/hibou-equipes/rh/_new/main/docs/procedures?filename=x.md")
+assert ns["ailleurs"]("---\nequipe:\ntitre: x\n---\nequipe: rh\n", "docs/x.md", "") == ""
+PY
+  rm -rf "$dp.res"
   # N860 : le runner contrôle, l’hôte publie. Ni secret, ni dossier de l’hôte dans un job de hibou-docs.
   ! grep -qE 'secrets\.|/(publication|partage|procedures)' "$ICI_HIBOU/amorces/hibou-docs/.forgejo/workflows/documentation.yml" \
     && [[ "$(sed -n '/^runner_volumes() {/,/^}/p' "$0")" != *-v\ /srv* ]] || erreur "hibou-docs : la publication appartient à l’hôte (hibou-publication), pas au runner (N860)."

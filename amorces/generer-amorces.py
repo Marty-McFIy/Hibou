@@ -88,6 +88,8 @@ Une procédure relue peut se lancer d’un mot : ajoute `reutilisable: oui` à s
 
 Une personne qui arrive dans l’équipe lit la page « Pour commencer », faite à chaque publication. Choisis ce qu’elle y trouve avec `nouveaux: 1` dans l’en-tête d’une page, `nouveaux: 2` pour la suivante.
 
+Une page réservée à une équipe ne s’écrit pas ici, mais dans le dépôt de cette équipe, `hibou-equipes/<équipe>`. Elle est publiée sur le même site, pour l’équipe seulement.
+
 Un template modifié ici sert dans le chat dès la fusion. Un nouveau type de document s’ajoute dans le paquet Hibou (`amorces/generer-amorces.py`), pas seulement dans `templates/`.
 """)
 ecrire("hibou-docs/docs/index.md", """
@@ -307,7 +309,9 @@ jobs:
         working-directory: depot
         run: |
           python3 outils/equipes.py config
-          mkdocs build --strict -f mkdocs-equipes.yml -d ../site
+          # Dépôt d’une équipe : ses liens vers les pages communes ne se résolvent qu’à la publication.
+          [ "${{ github.repository_owner }}" = hibou-equipes ] || strict=--strict
+          mkdocs build ${strict:-} -f mkdocs-equipes.yml -d ../site
           python3 outils/equipes.py carte ../site
       # Alerte → procédure (0.14.0) : /alertes/<NomAlerte>/ mène à la page qui déclare l'alerte, sinon propose de la rédiger.
       - name: Pages des alertes
@@ -399,7 +403,7 @@ ecrire("open-webui/publier_forgejo.py", '''
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.5.0
+version: 0.6.0
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
 import asyncio, base64, datetime, functools, re
@@ -422,6 +426,17 @@ def en_fil(f):
     async def g(*a, **k):
         return await asyncio.to_thread(f, *a, **k)
     return g
+
+
+def ailleurs(contenu: str, chemin: str, forge: str) -> str:
+    """Page réservée à une équipe : elle s’écrit dans le dépôt de l’équipe, pas ici (N844). Sinon "". Fonction pure, testée par autotest."""
+    m = re.match(r"^---\\s*\\n(.*?)\\n---\\s*\\n", contenu, re.S)
+    e = re.search(r"^equipes?:[ \\t\\[\\x22\\x27]*([\\w.-]+)", m.group(1), re.M) if m else None
+    if not e:
+        return ""
+    chemin = ranger(chemin, contenu)
+    return (f"Page réservée à l’équipe {e.group(1)} : je ne la publie pas dans hibou-docs. Copie le document, puis crée le fichier {chemin} dans le dépôt de "
+            f"l’équipe et propose-le par une pull request : {forge}/hibou-equipes/{e.group(1).lower()}/_new/main/{chemin.rsplit('/', 1)[0]}?filename={chemin.rsplit('/', 1)[1]}")
 
 
 def ranger(chemin: str, contenu: str) -> str:
@@ -598,6 +613,8 @@ class Tools:
         contenu = normaliser(contenu)
         if not contenu.startswith("---"):
             return "Le document doit commencer par son en-tête YAML (modele, titre)."
+        if ailleurs(contenu, chemin, self.valves.forgejo_url):
+            return ailleurs(contenu, chemin, self.valves.forgejo_url)
         chemin = ranger(chemin, contenu)
         if "<!--" in contenu:  # gabarit renvoyé tel quel : le runner le refuserait, autant le dire avant d’ouvrir la PR
             return "Le document contient encore des consignes du template (<!-- … -->). Remplace chacune par le contenu, puis publie à nouveau."
@@ -670,6 +687,8 @@ class Tools:
         contenu = normaliser(contenu)
         if not contenu.startswith("---"):
             return "Le document doit commencer par son en-tête YAML (modele, titre)."
+        if ailleurs(contenu, chemin, self.valves.forgejo_url):
+            return ailleurs(contenu, chemin, self.valves.forgejo_url)
         if "<!--" in contenu:
             return "Le document contient encore des consignes du template (<!-- … -->). Remplace chacune par le contenu, puis propose à nouveau."
         auteur = (__user__ or {}).get("name") or "inconnu"

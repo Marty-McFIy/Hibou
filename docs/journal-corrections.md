@@ -4312,6 +4312,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Diff : `amorces/essai/versions/0.35.0.py`, tiré des huit passages du relais. Compte a : le chat, dictée et documents rendus compris. Compte b : un projet créé, puis plan, défaut, avis, aperçu ouvert puis
   refusé, remarque, fusion, version, annulation et découpage. Sur l’hôte : fiche de secours, dossier de conformité et archive d’une personne.
+- Essai de la 0.28.0 : la page réservée à dev s’écrit dans `hibou-equipes/dev` quand cette organisation existe (N844), dépôt créé pour l’essai puis retiré ; dans `hibou-docs` sinon.
 - Outil : commandes d’hôte (`COMMANDES`), question posée dans une vraie page avant la capture (`ecran`), conversation poursuivie (`suite=True`).
 - Test : hors banc, vrais Open WebUI 0.14.3, Forgejo, runner, Caddy, oauth2-proxy, OpenCode, modèles de voix et Chromium ; modèles doc et dev simulés. Jamais sur un vrai banc : commandes d’hôte non lancées,
   temps et qualité des réponses inconnus.

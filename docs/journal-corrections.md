@@ -4253,7 +4253,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : toutes les pages sont lues.
 - Test : « hibou banc versions » au banc.
 
-## N899 — Personne ajoutée depuis la page d’administration : « Valeur refusée »
+### N899 — Personne ajoutée depuis la page d’administration : « Valeur refusée »
 
 **Constat (essai au banc, étape 13 de la 0.27.0)** : l’ajout d’une personne par la page échouait toujours avec « Valeur refusée ». Le formulaire n’envoie pas de rang ; sans terminal, `hibou comptes ajouter` demandait alors le rang et lisait le mot de passe à sa place.
 

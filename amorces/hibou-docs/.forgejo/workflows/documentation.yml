@@ -30,7 +30,9 @@ jobs:
         working-directory: depot
         run: |
           python3 outils/equipes.py config
-          mkdocs build --strict -f mkdocs-equipes.yml -d ../site
+          # Dépôt d’une équipe : ses liens vers les pages communes ne se résolvent qu’à la publication.
+          [ "${{ github.repository_owner }}" = hibou-equipes ] || strict=--strict
+          mkdocs build ${strict:-} -f mkdocs-equipes.yml -d ../site
           python3 outils/equipes.py carte ../site
       # Alerte → procédure (0.14.0) : /alertes/<NomAlerte>/ mène à la page qui déclare l'alerte, sinon propose de la rédiger.
       - name: Pages des alertes

@@ -715,9 +715,20 @@ contient un nombre de mois, dans un dossier de `docs/`, ou la ligne `revue-mois:
 
 ## Réserver une page à une équipe
 
-Ajoute `equipe: rh` à l’en-tête de la page. Pour un dossier entier, pose un fichier `.equipe` avec un nom d’équipe par ligne.
+Chaque équipe a son dépôt, `hibou-equipes/<équipe>`. Elle seule et les administrateurs le lisent. Une page s’y écrit comme dans `hibou-docs`, dans `docs/`,
+et passe par la même relecture. Une fois fusionnée, elle est sur le site et dans le chat, pour l’équipe seulement.
 
-La page est réservée sur le site et dans le chat. Pour un contenu confidentiel, range-le dans un dépôt réservé à l’équipe.
+- **Ouvrir le dépôt d’une équipe** : crée l’équipe dans l’organisation `hibou` de Forgejo et ajoutes-y ses membres. Son dépôt est prêt une minute après, et suit
+  les arrivées et les départs. Pour les équipes `doc`, `dev` ou `administration`, crée toi-même un dépôt de ce nom dans `hibou-equipes`.
+- **Faire lire la page à une autre équipe** : ajoute `equipes: direction` à son en-tête, ou pose un fichier `.equipe`, un nom par ligne, dans le dossier. Cette équipe la
+  lit sur le site et dans le chat, sans accès au dépôt.
+- **Deux pages à la même adresse** : celle de `hibou-docs` l’emporte. Donne un autre nom à la tienne.
+
+`hibou-docs` refuse une page qui porte `equipe:` : range-la dans le dépôt de l’équipe. Depuis le chat, **Publier** te donne le lien pour la créer au bon endroit.
+
+> **Après la mise à jour en 0.35.0.** Si `hibou-docs` contenait des pages réservées, elles sont déjà dans le dépôt de leur équipe, avec leur historique et aux mêmes
+> adresses sur le site. Supprime ta copie de `hibou-docs` et clone-le de nouveau : l’ancienne n’est plus acceptée. L’ancien dépôt entier, tickets et pull requests compris,
+> reste chez les administrateurs, dans l’organisation `hibou-administration`.
 
 ## Lancer une procédure d’un mot
 
@@ -1125,7 +1136,7 @@ joints sauf s’ils servent ailleurs. Une note donnée à une réponse reste, sa
 
 | Service | Droits |
 | --- | --- |
-| Forgejo | équipes `doc`, `dev`, `relecture`, `administration` ; `Owners` pour le seul compte administrateur de Hibou. Organisation `hibou-administration` (dépôt `hibou-nuit`) : administrateurs seulement |
+| Forgejo | équipes `doc`, `dev`, `relecture`, `administration` ; `Owners` pour le seul compte administrateur de Hibou. Organisation `hibou-equipes` : un dépôt par équipe, lu et écrit par elle et par les administrateurs. Organisation `hibou-administration` (dépôt `hibou-nuit`) : administrateurs seulement |
 | Chat | modèles et bases communes pour tous ; conversations personnelles, visibles aussi du compte administrateur de Hibou |
 | Agent de code | équipe `dev` et compte administrateur de Hibou, chacun sur son instance |
 | Grafana | lecture pour tous, modification des tableaux pour `administration`, administration pour `Owners` |

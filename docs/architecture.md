@@ -89,6 +89,7 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
 | Runner | Contrôle et publication de la documentation (image `docs-builder`) | — |
 | Relecteur | Avis consultatif sur chaque pull request, par le LLM de dev | webhook d’organisation |
 | Page d’accueil | Services, « Pour toi », espace Chat et Code (`/espace/`), page d’administration (`/admin/`, administrateurs) | `accueil.` |
+| Pages réservées | Un dépôt par équipe, réuni à `hibou-docs` à la publication ; membres tenus à jour chaque minute (`hibou-publication`, `amorces/reserve/reserve.py`) | organisation `hibou-equipes`, l’équipe et les administrateurs |
 | Hibou · Infra | Lectures de la nuit, rapport du matin, changements typés (option, voir plus bas) | dépôt `hibou-nuit`, organisation `hibou-administration`, administrateurs seulement |
 | Supervision | Prometheus, Alertmanager, Grafana, ntfy | `supervision.`, `alertes.` |
 

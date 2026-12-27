@@ -72,6 +72,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Prévenu même si forge tombe** : les alertes partent de forge ; doc et dev la surveillent et préviennent eux-mêmes, après 5 minutes, quand elle s’arrête, quand ses alertes ne partent plus, et à son retour (N830).
 - **Fiche de secours à imprimer** : `hibou fiche-secours` donne deux pages à garder près des serveurs : où est quoi, dans quel ordre rallumer, quelle commande selon la panne. Aucun secret dedans (N831).
 - **« À activer »** : la page d’administration liste les protections encore coupées, ce que tu risques sans elles, et la commande ou l’onglet pour les mettre en place (N832).
+- **Pages réservées : un dépôt par équipe**, dans `hibou-equipes`. L’équipe y écrit, relit et lit ses pages ; même site, mêmes adresses, même chat. La mise à jour y range
+  celles de `hibou-docs` avec leur historique, puis chacun clone de nouveau `hibou-docs` (N844).
 - **Départ d’une personne sans rien perdre** : `hibou comptes depart`, ou sa fiche dans la page d’administration, montre ce qui repose sur elle (tickets, pages, pull requests, relectures, travail jamais poussé, dépôts, tâches programmées) ; « Confier » donne ses tickets et ses pages à quelqu’un d’autre (N833).
 - **Règlement européen sur l’IA** : le dossier de conformité reprend les articles qui concernent une entreprise utilisatrice (4, 5, 6 et 50), à jour du règlement (UE) 2026/1744, et propose une charte d’usage d’une page à compléter (N834).
 - **Nouveautés sur la page d’accueil** : deux ou trois par version, avec un exemple de demande déjà écrit dans le chat, à relire puis envoyer (N835).

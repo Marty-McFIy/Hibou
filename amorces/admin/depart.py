@@ -21,7 +21,7 @@ FORGEJO = os.environ.get("HIBOU_FORGEJO_DB", "/srv/forgejo/data/gitea/gitea.db")
 WEBUI = os.environ.get("HIBOU_WEBUI_DB", "/var/lib/docker/volumes/hibou-forge_open-webui/_data/webui.db")
 DEPOTS = os.environ.get("HIBOU_FORGEJO_DEPOTS", "/srv/forgejo/data/git/repositories")
 API = os.environ.get("HIBOU_FORGEJO_API", "http://127.0.0.1:3000/api/v1")
-DOCS = "hibou/hibou-docs"
+DOCS, RESERVES = "hibou/hibou-docs", "hibou-equipes"   # pages communes ; un dépôt par équipe pour ses pages réservées (N844)
 NOM = re.compile(r"[a-z0-9][a-z0-9._-]{1,39}")
 SERVICE = re.compile(r"(hibou|essai)-")
 # Dans le conteneur de l'agent : « dossier fichiers-modifiés commits-jamais-poussés », pour les dépôts où il reste du travail.
@@ -42,9 +42,20 @@ def lire(fichier, requete, *valeurs):
         return None
 
 
-def git(*args):
-    r = subprocess.run(["git", "-c", "safe.directory=*", "-c", "core.quotePath=false", "--git-dir", f"{DEPOTS}/{DOCS}.git", *args], capture_output=True, timeout=60)
+def git(*args, depot=DOCS):
+    r = subprocess.run(["git", "-c", "safe.directory=*", "-c", "core.quotePath=false", "--git-dir", f"{DEPOTS}/{depot}.git", *args], capture_output=True, timeout=60)
     return r.stdout.decode(errors="replace") if r.returncode == 0 else ""
+
+
+def depots_docs():
+    d = f"{DEPOTS}/{RESERVES}"
+    return [DOCS] + [f"{RESERVES}/{x[:-4]}" for x in (sorted(os.listdir(d)) if os.path.isdir(d) else []) if x.endswith(".git") and not x.endswith(".wiki.git")]
+
+
+def ou(page):
+    """« hibou-equipes/rh : docs/x.md » → (dépôt, chemin) ; un chemin seul est dans hibou-docs. Fonction pure."""
+    d, s, p = page.partition(" : ")
+    return (d, p) if s and d.startswith(RESERVES + "/") else (DOCS, page)
 
 
 def travail(sortie):
@@ -68,7 +79,8 @@ def lister(nom):
     d = lire(FORGEJO, "SELECT owner_name || '/' || name FROM repository WHERE lower(owner_name) = ? AND lower_name != 'poste-opencode' ORDER BY 1", nom)
     r["depots"] = None if d is None else [x for (x,) in d]
     motif = "^responsable:[ \"']*" + re.escape(nom) + "[ \"']*(#.*)?$"
-    r["pages"] = [x.split(":", 1)[1] for x in git("grep", "-l", "-i", "-E", motif, "main", "--", "*.md").splitlines()]
+    r["pages"] = [("" if d == DOCS else d + " : ") + x.split(":", 1)[1] for d in depots_docs()
+                  for x in git("grep", "-l", "-i", "-E", motif, "main", "--", "*.md", depot=d).splitlines()]
     if os.path.isdir(f"{DEPOTS}/{DOCS}.git") and not git("rev-parse", "main"):   # dépôt présent mais illisible ; absent : pas de documentation
         r["pages"] = None
     m = lire(FORGEJO, "SELECT lower(email) FROM user WHERE lower_name = ?", nom)
@@ -140,19 +152,22 @@ def confier(nom, autre, compte, r=None):
             faits.append(f"{x['depot']}#{x['n']}")
         except (OSError, ValueError):
             refus.append(f"{x['depot']}#{x['n']}")
-    fichiers = []
-    for p in r["pages"] or []:
-        avant = git("show", f"main:{p}")
+    par_depot = {}
+    for d, p in map(ou, r["pages"] or []):
+        fichiers = par_depot.setdefault(d, [])
+        avant = git("show", f"main:{p}", depot=d)
         apres = confier_page(avant, nom, autre)
         if apres != avant:
-            fichiers.append({"operation": "update", "path": p, "sha": git("rev-parse", f"main:{p}").strip(), "content": base64.b64encode(apres.encode()).decode()})
-    if fichiers:
+            fichiers.append({"operation": "update", "path": p, "sha": git("rev-parse", f"main:{p}", depot=d).strip(), "content": base64.b64encode(apres.encode()).decode()})
+    for d, fichiers in par_depot.items():
+        if not fichiers:
+            continue
         titre, branche = f"Pages de {nom} confiées à {autre}", f"responsable/{nom}-{time.strftime('%Y%m%d%H%M%S')}"
         try:
-            api("POST", f"/repos/{DOCS}/contents", {"branch": "main", "new_branch": branche, "message": titre, "files": fichiers})
-            n = api("POST", f"/repos/{DOCS}/pulls", {"head": branche, "base": "main", "title": titre, "assignees": [autre],
+            api("POST", f"/repos/{d}/contents", {"branch": "main", "new_branch": branche, "message": titre, "files": fichiers})
+            n = api("POST", f"/repos/{d}/pulls", {"head": branche, "base": "main", "title": titre, "assignees": [autre],
                                                      "body": f"{nom} quitte l’équipe. Relis, puis fusionne : {autre} devient responsable de ces pages."})["number"]
-            faits.append(f"{pl(len(fichiers), 'page')}, par la pull request {DOCS}#{n} à fusionner")
+            faits.append(f"{pl(len(fichiers), 'page')}, par la pull request {d}#{n} à fusionner")
         except (OSError, ValueError, KeyError):
             refus.append(pl(len(fichiers), "page"))
     return faits, refus

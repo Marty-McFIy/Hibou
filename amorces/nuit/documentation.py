@@ -28,8 +28,8 @@ def visible(t):
 
 def reservee(t):
     """Page réservée à une équipe par son en-tête (même règle que outils/equipes.py de hibou-docs). Fonction pure."""
-    m = re.match(r"^\ufeff?---\s*\n(.*?)\n---\s*\n", t, re.S)
-    return bool(m and re.search(r"^equipes?:\s*\S", m.group(1), re.M))
+    m = re.match(r"^\ufeff?---\s*\n(.*?)\n(?:---|\.\.\.)\s*\n", t, re.S)
+    return bool(m and re.search(r"^[\"']?equipes?[\"']?[ \t]*:\s*\S", m.group(1), re.M))
 
 
 def mots(t):

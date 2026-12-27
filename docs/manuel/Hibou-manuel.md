@@ -729,7 +729,7 @@ Une procédure relue peut se lancer depuis le chat et depuis l’agent :
 - **Dans le chat**, tape `/` puis quelques lettres du titre, choisis-la dans la liste, ajoute ta demande (« fais-le pour srv-1 ») et envoie. Le nom
   écrit en entier sans le choisir ne joint rien.
 - **Dans l’agent**, tape `/procedure-<nom de la page>`. Il peut aussi la choisir seul. La page web la connaît en 5 minutes environ ; un poste, au
-  lancement suivant de `hibou-code`.
+  lancement suivant de `hibou`.
 
 Hibou suit les étapes dans l’ordre et demande ton accord avant de supprimer, d’arrêter ou de remplacer quelque chose. Dans le chat, il te guide et
 n’exécute rien. Une page réservée à une équipe n’est proposée qu’à ses membres, dans le chat seulement. Pour retirer la procédure, retire la ligne de
@@ -824,10 +824,12 @@ dépendances viennent du miroir. Gradle s’utilise sans wrapper, avec la comman
 Installe d’abord OpenCode sur ton poste (chapitre 5). Dans le dossier de ton projet :
 
 ```bash
-hibou-code
+hibou
 ```
 
-Tu retrouves le même agent et le même thème. Les menus restent en anglais.
+Tu retrouves le même agent et le même thème. Les menus restent en anglais. `hibou-code`, l’ancien nom, marche toujours.
+
+> **À savoir.** Sur un hôte Proxmox, `hibou` reste le script d’administration : l’installateur du poste n’y touche pas, et Hibou · Code s’y lance avec `hibou-code`.
 
 ## Travailler depuis ton éditeur
 
@@ -846,7 +848,7 @@ Au premier lancement, ferme la carte qui propose des clés de services externes 
 
 Tu quittes ton bureau, le travail continue sur ton poste :
 
-1. Dans OpenCode lancé par `hibou-code`, tape `/remote`.
+1. Dans OpenCode lancé par `hibou`, tape `/remote`.
 2. Ouvre `https://code.<domaine>/hibou-poste/` sur ton téléphone ou un autre ordinateur, puis choisis **Ouvrir**.
 3. Reprends la même conversation. Les commandes tournent sur ton poste, et les demandes d’accord s’affichent des deux côtés.
 4. Pour couper, tape `/remote` de nouveau ou ferme le terminal.

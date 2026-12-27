@@ -4670,6 +4670,14 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Diff : les tests d’avant sont rejoués pour tout échec, sauf un délai dépassé ; un échec de `npm test` sort toujours en 1.
 - Test : `hibou-tests` sur un projet dont le script `test` fait `exit 3` : sortie 1, contre 3 avant.
 
+### N824 — Hibou · Code : `hibou` suffit dans le terminal d’un poste
+
+- Demande : ouvrir Hibou · Code en tapant `hibou`. Jusqu’ici, il fallait `hibou-code`.
+- Diff : l’installateur Windows pose `hibou.cmd` à côté de `hibou-code.cmd` ; celui de Linux, un lien `hibou` vers `hibou-code`. L’ancien nom reste. Pages, manuel et mode d’emploi disent `hibou`.
+- Prudence : le script d’administration porte le même nom. Sur un hôte Proxmox, ou si une autre commande `hibou` existe déjà, l’installateur Linux ne pose rien, le dit, et indique `hibou-code`.
+- Test : vrai OpenCode 2.6.7. Linux : installation neuve puis seconde, `hibou` tapé dans un terminal ouvre l’agent, rien ne reste après la fermeture. Windows : installateur sous PowerShell 7
+  (Linux), `hibou.cmd` identique à `hibou-code.cmd`. Autotest : hôte Proxmox simulé, commande déjà présente. Reste au banc : un vrai Windows, PowerShell 5.1 et `cmd`.
+
 ## Idées réunies, 0.35.0 (N887, N888)
 
 ### N887 — Hibou · Code : archive d’une personne et bilan du mois aveugles après le passage à OpenCode 2

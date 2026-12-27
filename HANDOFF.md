@@ -2,13 +2,13 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## 0.35.0 : état au 26/12/2026 (PR 128, base : la 0.28.0, PR 121)
+## 0.35.0 : état au 27/12/2026 (PR 128, base : la 0.28.0, PR 121)
 
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N779, N884 à N886),
-Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N823), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
+Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843.
-Numéros libres : N780 à N789, N792 à N799, N824 à N829, N844 à N849. À refusionner avec la 0.28.0 quand elle change ; fait le 26/12
-à 23 h 40 UTC (1b161ed, banc automatique et fiabilité compris). Reste, dans l’ordre : le banc, puis si utile les essais de cette version pour `hibou banc` (`amorces/essai/versions/0.35.0.py`, à écrire).
+Numéros libres : N780 à N789, N792 à N799, N825 à N829, N844 à N849. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
+à 8 h UTC (531e392, 0.27.0 publiée comprise). Reste, dans l’ordre : le banc, puis si utile les essais de cette version pour `hibou banc` (`amorces/essai/versions/0.35.0.py`, à écrire).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles
@@ -58,7 +58,7 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 
 - L’installateur en une commande par-dessus la 1.19.6, OpenCode ouvert, puis une seconde fois par-dessus la 2, son service en marche. Attendu : « Cle d'API acceptee », `opencode --version` à
   2.6.7, aucune question en plus du certificat ; le fichier `opencode.exe.ancien-…` disparaît au second passage.
-- `hibou-code` : `Maj + Tab` change de mode, l’ancienne conversation est là. `/remote` : session pilotée depuis un téléphone, coupée à la fermeture du terminal. `/remote copier` : adresse de la
+- `hibou`, dans PowerShell puis dans `cmd` : Hibou · Code s’ouvre ; `hibou-code` aussi (N824). `Maj + Tab` change de mode, l’ancienne conversation est là. `/remote` : session pilotée depuis un téléphone, coupée à la fermeture du terminal. `/remote copier` : adresse de la
   conversation, ouverte sur le serveur. `opencode` seul, dans un projet qui a son `opencode.json` : celui du projet est ignoré (N620, N622, N624, N888).
 
 **4. Hibou · Code, compte B**

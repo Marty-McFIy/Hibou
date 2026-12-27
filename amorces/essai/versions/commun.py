@@ -1,6 +1,6 @@
 """Banc automatique : essais faits à chaque version, avant et après la mise à jour."""
 MANUEL = [
-    "Poste Windows et poste Linux d’une personne : l’installateur repasse par-dessus l’ancien, `hibou-code` et l’éditeur s’ouvrent.",
+    "Poste Windows et poste Linux d’une personne : l’installateur repasse par-dessus l’ancien, `hibou` (`hibou-code` avant la 0.35.0) et l’éditeur s’ouvrent.",
     "Regarder les captures : écrans justes en Nuit, en Brume et au téléphone.",
 ]
 MOT = "marronnier"

@@ -10926,7 +10926,7 @@ class R(http.server.BaseHTTPRequestHandler):
     def liste(self, nom, message=""):
         ps = postes(nom)
         corps = f'<div class="hb-bandeau hb-bandeau--erreur"><span class="hb-icone hb-icone--alerte" aria-hidden="true"></span><span class="hb-bandeau__texte">{html.escape(message)}</span></div>' if message else ""
-        corps += "<p>Les sessions OpenCode de tes postes lancées avec <code>hibou-code</code>, où <code>/remote</code> a été activé. " \
+        corps += "<p>Les sessions OpenCode de tes postes lancées avec <code>hibou</code>, où <code>/remote</code> a été activé. " \
                  "Tu reprends la même conversation en direct, sur le poste (fichiers et outils du poste).</p>"
         corps += '<ul class="hb-liste">' if ps else ""
         for n, p in enumerate(ps):
@@ -10935,7 +10935,7 @@ class R(http.server.BaseHTTPRequestHandler):
                       f'<a class="hb-bouton{"" if n else " hb-bouton--principal"}" href="/hibou-poste/ouvrir?p={int(p["port"])}">Ouvrir</a></li>')
         corps += "</ul>" if ps else ""
         if not ps:
-            corps += "<p class=\"hb-vide\">Aucun poste connecté. Sur ton poste : <code>hibou-code</code>, puis <code>/remote</code>. " \
+            corps += "<p class=\"hb-vide\">Aucun poste connecté. Sur ton poste : <code>hibou</code>, puis <code>/remote</code>. " \
                      "Poste éteint : <code>/remote copier</code> avant de partir reprend la conversation ici, sur le serveur.</p>"
         corps += '<p><a class="hb-lien" href="/hibou-poste/quitter">Revenir à mon espace du serveur</a></p>'
         self.html(200, page("Hibou · Code : mes postes", corps), [("Set-Cookie", f"{TEMOIN}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax")] if message else [])
@@ -11240,6 +11240,7 @@ Copy-Item (Join-Path $ici 'AGENTS.md') (Join-Path $conf 'AGENTS.md') -Force
 Remove-Item (Join-Path $bin 'hibou-code.ps1'), (Join-Path $bin 'hibou-remote.ps1') -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $ici 'hibou-code.ps1') (Join-Path $bin 'hibou-code-lanceur.ps1') -Force
 Set-Content (Join-Path $bin 'hibou-code.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-code-lanceur.ps1" %*' -Encoding ASCII
+Copy-Item (Join-Path $bin 'hibou-code.cmd') (Join-Path $bin 'hibou.cmd') -Force   # N824 : « hibou » suffit
 Remove-Item $zip, $tmp -Recurse -Force
 # /remote : reprendre la conversation dans la page web de ton espace
 New-Item -ItemType Directory -Force (Join-Path $conf 'command') | Out-Null
@@ -11248,7 +11249,7 @@ Copy-Item (Join-Path $ici 'hibou-remote.ps1') (Join-Path $bin 'hibou-remote-lanc
 Set-Content (Join-Path $bin 'hibou-remote.cmd') '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0hibou-remote-lanceur.ps1" %*' -Encoding ASCII
 # OpenCode lance « /remote » dans bash (Git pour Windows) s'il est installe : bash ignore .cmd, d'ou ce lanceur sans extension
 [IO.File]::WriteAllText((Join-Path $bin 'hibou-remote'), "#!/bin/sh`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$(cygpath -w `"`$(dirname `"`$0`")`")\hibou-remote-lanceur.ps1`" `"`$@`"`n", (New-Object Text.UTF8Encoding $false))
-Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : hibou-code (ou opencode)'
+Write-Host 'OpenCode installe. Ferme et rouvre le terminal, puis dans ton projet : hibou'
 Write-Host 'Editeur (VSCodium + Continue) : a part, avec INSTALLER-EDITEUR.cmd'
 PS
   cat > "$1/installer-editeur.ps1" <<'PS'
@@ -11392,12 +11393,16 @@ mkdir -p "$conf/themes"; cp "$ici/theme-hibou.json" "$conf/themes/hibou.json"
 [ -f "$conf/cli.json" ] || echo '{"theme":{"name":"hibou","mode":"dark"}}' > "$conf/cli.json"   # thème du terminal : posé une fois, ton choix reste ensuite
 cp "$ici/AGENTS.md" "$conf/AGENTS.md"
 install -m 755 "$ici/hibou-code.sh" "$HOME/.local/bin/hibou-code"
+# N824 : « hibou » suffit, sauf là où ce nom est déjà pris ou réservé au script d’administration (hôte Proxmox).
+h="$HOME/.local/bin/hibou"; nom=hibou
+if [ ! -d /etc/pve ] && { [ "$(readlink "$h" || true)" = hibou-code ] || { [ ! -e "$h" ] && ! command -v hibou >/dev/null 2>&1; }; }; then ln -sf hibou-code "$h"
+else nom=hibou-code; echo "Sur cette machine, « hibou » est déjà une autre commande, laissée telle quelle : Hibou · Code se lance avec hibou-code."; fi
 rm -rf "$t"
 mkdir -p "$conf/command"; cp "$ici/remote.md" "$conf/command/remote.md"   # /remote : reprendre la conversation dans la page web
 install -m 755 "$ici/hibou-remote.sh" "$HOME/.local/bin/hibou-remote"
 grep -q NODE_EXTRA_CA_CERTS "$HOME/.profile" 2>/dev/null || echo "export NODE_EXTRA_CA_CERTS=\"$conf/hibou-ca.crt\"" >> "$HOME/.profile"
 grep -q OPENCODE_DISABLE_CLAUDE_CODE "$HOME/.profile" 2>/dev/null || echo "export OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_DISABLE_CLAUDE_CODE=1" >> "$HOME/.profile"
-echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : hibou-code (ou opencode)"
+echo "OpenCode installé dans ~/.local/bin. Rouvre ta session, puis dans ton projet : $nom"
 SH
   cat > "$1/INSTALLER-EDITEUR.sh" <<'SH'
 #!/bin/sh
@@ -11607,7 +11612,7 @@ case "${1:-}" in
   copier) copier ;;
   procedures) procedures ;;
   activer)
-    [ -n "$lport" ] || { echo "Lance OpenCode avec hibou-code pour piloter ce poste depuis la page web. Ici : /remote copier reprend la conversation sur le serveur."; exit 1; }
+    [ -n "$lport" ] || { echo "Lance OpenCode avec hibou pour piloter ce poste depuis la page web. Ici : /remote copier reprend la conversation sur le serveur."; exit 1; }
     actif && { echo "Ce poste est déjà pilotable : $code/hibou-poste/"; exit 0; }
     command -v ssh >/dev/null 2>&1 || { echo "Client SSH absent : installe openssh-client, puis relance /remote."; exit 1; }
     [ -f "$d/cle" ] || ssh-keygen -q -t ed25519 -N "" -C "hibou-poste" -f "$d/cle"
@@ -11627,7 +11632,7 @@ case "${1:-}" in
     pkill -P "$pid" 2>/dev/null || true; kill "$pid" 2>/dev/null || true
     echo "Pilotage coupé : la session reste sur ce poste seulement." ;;
   par-defaut)
-    case "${2:-}" in oui) touch "$d/par-defaut"; echo "Pilotage ouvert à chaque hibou-code.";;
+    case "${2:-}" in oui) touch "$d/par-defaut"; echo "Pilotage ouvert à chaque lancement de hibou.";;
       non) rm -f "$d/par-defaut"; echo "Pilotage à ouvrir avec /remote.";; *) echo "hibou-remote par-defaut oui|non"; exit 1;; esac ;;
   *) echo "hibou-remote [activer | couper | copier | procedures | par-defaut oui|non]"; exit 1 ;;
 esac
@@ -11739,7 +11744,7 @@ switch ($cmd) {
   'copier' { Copier }
   'procedures' { Procedures }
   'activer' {
-    if (-not $lport) { Write-Host 'Lance OpenCode avec hibou-code pour piloter ce poste depuis la page web. Ici : /remote copier reprend la conversation sur le serveur.'; exit 1 }
+    if (-not $lport) { Write-Host 'Lance OpenCode avec hibou pour piloter ce poste depuis la page web. Ici : /remote copier reprend la conversation sur le serveur.'; exit 1 }
     if (Actif) { Write-Host "Ce poste est deja pilotable : $code/hibou-poste/"; exit 0 }
     if (-not (Get-Command ssh.exe -ErrorAction SilentlyContinue)) { Write-Host 'Client SSH absent : Parametres > Applications > Fonctionnalites facultatives > Client OpenSSH, puis relance /remote.'; exit 1 }
     if (-not (Test-Path (Join-Path $d 'cle'))) { & ssh-keygen.exe -q -t ed25519 -N '""' -C hibou-poste -f (Join-Path $d 'cle') | Out-Null }
@@ -11763,7 +11768,7 @@ switch ($cmd) {
     Write-Host 'Pilotage coupe : la session reste sur ce poste seulement.'
   }
   'par-defaut' {
-    if ($args[1] -eq 'oui') { New-Item -ItemType File -Force (Join-Path $d 'par-defaut') | Out-Null; Write-Host 'Pilotage ouvert a chaque hibou-code.' }
+    if ($args[1] -eq 'oui') { New-Item -ItemType File -Force (Join-Path $d 'par-defaut') | Out-Null; Write-Host 'Pilotage ouvert a chaque lancement de hibou.' }
     elseif ($args[1] -eq 'non') { Remove-Item (Join-Path $d 'par-defaut') -Force -ErrorAction SilentlyContinue; Write-Host 'Pilotage a ouvrir avec /remote.' }
     else { Write-Host 'hibou-remote par-defaut oui|non'; exit 1 }
   }
@@ -11789,7 +11794,7 @@ L’amorce vérifie l’empreinte du certificat de Hibou (affichée aussi sur la
 2. **OpenCode** : Windows, double-clic sur \`INSTALLER-OPENCODE.cmd\` (il débloque les fichiers du ZIP et lance PowerShell pour
    cette fois seulement, sans changer la politique de la machine) ; Linux, \`sh INSTALLER-OPENCODE.sh\`. L’installateur essaie ta
    clé auprès du serveur dev et dit quoi faire si elle est refusée.
-3. Rouvre le terminal, va dans ton projet et lance \`hibou-code\` : le hibou, puis OpenCode aux couleurs de Hibou (\`opencode\` marche aussi).
+3. Rouvre le terminal, va dans ton projet et tape \`hibou\` : le hibou, puis OpenCode aux couleurs de Hibou (\`hibou-code\` et \`opencode\` marchent aussi).
 
 L’installateur ajoute le certificat de Hibou, télécharge OpenCode depuis la page d’accueil de Hibou et pose ta configuration.
 
@@ -11799,11 +11804,11 @@ jour par Internet), puis l’extension **Continue** branchée sur « Hibou · Co
 code sélectionné, et complétion en ligne pendant que tu tapes. Si un IDE JetBrains est installé, Continue y est ajouté aussi.
 Tout vient de la page d’accueil de Hibou : rien d’Internet.
 
-**Piloter ce poste depuis la page web** : lance OpenCode avec \`hibou-code\`, puis tape \`/remote\`. La même session s’ouvre en
+**Piloter ce poste depuis la page web** : lance OpenCode avec \`hibou\`, puis tape \`/remote\`. La même session s’ouvre en
 direct sur https://code.$DOMAINE/hibou-poste/, avec les fichiers et les outils du poste ; \`/remote\` de nouveau la coupe.
 
 **Procédures de l’équipe** : tape \`/procedure-\` et choisis. Ce sont les procédures relues de la documentation, reprises à chaque
-lancement de \`hibou-code\`.
+lancement de \`hibou\`.
 
 **Poste éteint ensuite** : \`/remote copier\` copie la dernière conversation du dossier dans ton espace https://code.$DOMAINE,
 titrée « (poste) … », dans le même dépôt s’il y est cloné.
@@ -16168,6 +16173,14 @@ PY
       || erreur "L’installateur Linux ne pose pas $v."
     grep -q "^ENV .*$v=1" "$ICI_HIBOU/hibou" || erreur "L’image d’OpenCode ne pose pas $v."
   done
+  # N824 : « hibou » ouvre Hibou · Code, et ne remplace jamais une autre commande de ce nom.
+  sed -n '/^h="$HOME.*nom=hibou$/,/^else nom=.*fi$/p' "$oc/INSTALLER-OPENCODE.sh" | sed "s#/etc/pve#$oc/pve#" > "$oc/nom.sh"
+  mkdir -p "$oc/.local/bin" "$oc/ailleurs"
+  nom_poste() { env -i HOME="$oc" PATH="$1/usr/bin:/bin" sh -euc '. "$HOME/nom.sh" >/dev/null; echo "$nom"'; }
+  [[ "$(nom_poste ""; nom_poste "$oc/.local/bin:")" == $'hibou\nhibou' && "$(readlink "$oc/.local/bin/hibou")" == hibou-code ]] || erreur "Poste Linux : « hibou » n’ouvre pas Hibou · Code."
+  mkdir "$oc/pve"; [[ "$(nom_poste "")" == hibou-code ]] || erreur "Poste Linux : « hibou » posé sur un hôte Proxmox."
+  rmdir "$oc/pve"; rm "$oc/.local/bin/hibou"; printf '#!/bin/sh\n' > "$oc/ailleurs/hibou"; chmod 755 "$oc/ailleurs/hibou"
+  [[ "$(nom_poste "$oc/ailleurs:")" == hibou-code && ! -e "$oc/.local/bin/hibou" ]] || erreur "Poste Linux : « hibou » masque une commande déjà présente."
   rm -rf "$oc"
   echo '{"providers":{"hibou":{"settings":{"baseURL":"https://llm-dev.x/v1","apiKey":"k"},"models":{"m1":{}}}}}' > "$dp.oc.json"
   continue_config "$dp.oc.json" | python3 -c 'import sys, yaml; m = yaml.safe_load(sys.stdin)["models"]; assert [x["roles"] for x in m] == [["chat", "edit", "apply"], ["autocomplete"]] and m[1]["model"] == "fim" and m[0]["name"] == "Hibou · Code" and m[0]["requestOptions"]["extraBodyProperties"]["chat_template_kwargs"]["enable_thinking"] is False' 2>/dev/null \

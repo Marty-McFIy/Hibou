@@ -19,10 +19,13 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), publiée le 27/12/2026 e
 - **À la publication** : date dans `CHANGELOG.md`, note de version (ébauche : `docs/notes-de-version/v0.28.0.md`), captures en
   Brume, densité 4 (celles de `docs/captures/0.28.0/` viennent de la 0.13.5), PDF du manuel.
 
-**Banc automatique** (N920 à N929 réservés, N920 à N922 pris) : `./hibou banc declarer <domaine>` une fois, puis `./hibou banc` depuis le dossier du nouveau bundle.
+**Banc automatique** (N920 à N930 pris, N923 à N927 dans la 0.35.0 ; libre à partir de N931) : `./hibou banc declarer <domaine>` une fois, puis `./hibou banc` depuis le dossier du nouveau bundle.
 Il fait seul les points 1, 2 et 5 ci-dessous (sauf ce qui suit) et prend les captures en Brume densité 4, en Nuit et au téléphone. Reste à la main, rappelé en fin de compte rendu :
 exports des Créations ouverts dans leurs logiciels, plein écran et portail ; correction d’une page déjà créée ; tâche `[notification]` ; menu du chat sans « Automatisations » ;
-point 3 (postes Windows et Linux) ; point 4 (gel). Premier passage : le comparer à l’essai manuel avant de s’y fier. Pas encore lancé sur un vrai banc.
+point 3 (postes Windows et Linux) ; point 4 (gel). Premier passage au banc le 27/12, sans `retour` : 43 min, 117 contrôles bons,
+1 défaut (N929), compte rendu mal nettoyé (N928). À rejouer avec `./hibou banc versions` : le gabarit avec un fichier joint (N929) et les essais de la 0.27.0 (N930). L’étape `retour` reste à prouver.
+Il fait aussi les étapes 7, 8 et 12 de la liste de la 0.27.0. Reste d’elles à la main : document réservé joint à un dossier partagé (7) ; formulaires d’avis et d’idée remplis sur la page d’accueil (8) ;
+rôle donné par la commande puis retiré par la page, session de Grafana, espace OpenCode de `hibou-admin`, annuaire (12).
 Garde relue à la fusion : refus hors d’un banc déclaré, refaite juste avant la mise à jour et juste avant le retour arrière, et sur les numéros des trois VM. Une déclaration
 faite à la main sur une vraie installation l’autoriserait : ne jamais en déclarer une. Un banc déclaré avant cette fusion est à déclarer de nouveau (empreinte changée).
 

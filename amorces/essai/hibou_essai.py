@@ -64,7 +64,7 @@ def renouveler():
     """Jeton du chat, comme la page (Open WebUI 0.14) : 15 minutes de validité, renouvelé par le cookie et la signature d'un défi.
     Première fois : c'est ce qui ouvre la session après le retour de Forgejo (sinon elle expire en 2 minutes)."""
     global TOK, TOK_T
-    corps = {"request_id": str(uuid.uuid4()), **({"socket_id": sio.get_sid()} if sio else {})}
+    corps = {"request_id": str(uuid.uuid4()), **({"socket_id": sio.get_sid()} if sio and sio.connected else {})}
     def demander():
         return op.open(urllib.request.Request(f"{CHAT}/api/v1/auths/sessions/refresh/browser", data=json.dumps(corps).encode(), method="POST",
                        headers={"Content-Type": "application/json", "Origin": CHAT, "Sec-Fetch-Site": "same-origin"}), timeout=60).read()
@@ -81,7 +81,7 @@ def renouveler():
             corps["proof"]["public_key"] = b64(CLE.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))
         demander()
     TOK, TOK_T = cookie("token"), time.time()
-    if sio:   # la connexion en direct suit le nouveau jeton
+    if sio and sio.connected:   # la connexion en direct suit le nouveau jeton
         sio.call("session:refresh", corps["request_id"], timeout=30)
 
 
@@ -177,26 +177,29 @@ def joindre(nom, contenu):
     return {"type": "file", "file": f, "id": f["id"], "name": nom, "status": "uploaded"}
 
 
-def lancer(modele, demande, outils=(), joints=(), reglages=None):
-    """Envoie une demande comme la page, sans attendre la réponse → (conversation, message de la personne, réponse, début)."""
+def lancer(modele, demande, outils=(), joints=(), reglages=None, dossier=None):
+    """Envoie une demande comme la page, sans attendre la réponse → (conversation, message de la personne, réponse, début).
+    dossier : numéro du dossier du chat où ranger la conversation."""
+    # Comme la page : outils cochés par défaut sur le modèle (meta.toolIds), que le serveur n’ajoute pas de lui-même.
+    outils = list(outils) or ((modeles.get(modele, {}).get("info") or {}).get("meta") or {}).get("toolIds") or []
     uid, aid = str(uuid.uuid4()), str(uuid.uuid4())
     joints = list(joints)
     messages = {uid: {"id": uid, "parentId": None, "childrenIds": [aid], "role": "user", "content": demande, "timestamp": int(time.time()), "models": [modele],
                       **({"files": joints} if joints else {})},
                 aid: {"id": aid, "parentId": uid, "childrenIds": [], "role": "assistant", "content": "", "model": modele, "timestamp": int(time.time())}}
     cid = api("POST", "/api/v1/chats/new", {"chat": {"title": "Essai Hibou", "models": [modele], "messages": list(messages.values()),
-                                                     "history": {"currentId": aid, "messages": messages}}})["id"]
+                                                     "history": {"currentId": aid, "messages": messages}}, "folder_id": dossier})["id"]
     t0 = time.time()
-    api("POST", "/api/chat/completions", {"model": modele, "stream": True, "tool_ids": list(outils), "chat_id": cid, "id": aid,
+    api("POST", "/api/chat/completions", {"model": modele, "stream": True, "tool_ids": outils, "chat_id": cid, "id": aid,
                                           "session_id": sio.get_sid(), "parent_id": uid, "user_message": messages[uid],
                                           "messages": [{"role": "user", "content": demande, **({"files": joints} if joints else {})}],
                                           "features": reglages or {}, "background_tasks": {}, **({"files": joints} if joints else {})})
     return cid, uid, aid, t0
 
 
-def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None):
+def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None, dossier=None):
     """→ (réponse, sources, fichiers, durée)"""
-    cid, uid, aid, t0 = lancer(modele, demande, outils, joints, reglages)
+    cid, uid, aid, t0 = lancer(modele, demande, outils, joints, reglages, dossier)
     n = 0
     while time.time() - t0 < delai and aid not in fins:
         time.sleep(2); n += 1
@@ -211,7 +214,7 @@ def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None):
     duree = time.time() - t0
     time.sleep(3)
     rep = api("GET", f"/api/v1/chats/{cid}")["chat"]["history"]["messages"][aid]
-    derniere.update(cid=cid, aid=aid)
+    derniere.update(cid=cid, aid=aid, outils=[x.get("name") for x in rep.get("output") or [] if x.get("type") == "function_call"])
     if os.path.exists("/tmp/hibou_essai_trace"):  # mise au point : « touch /tmp/hibou_essai_trace » dans le conteneur d’Open WebUI
         with open("/tmp/hibou-essai-trace.jsonl", "a", encoding="utf-8") as t:
             t.write(json.dumps({"modele": modele, "demande": demande, "outils": list(outils), "duree": round(time.time() - t0),
@@ -227,8 +230,6 @@ def essai_chat(libelle, modele, demande, sources=False, outils=(), delai=600, jo
     if modele not in visibles:
         resultat("attention", libelle, f"modèle {modele} absent")
         return None
-    # Comme l’interface : outils cochés par défaut sur le modèle (meta.toolIds), que le serveur n’ajoute pas de lui-même.
-    outils = tuple(outils) or tuple(((modeles[modele].get("info") or {}).get("meta") or {}).get("toolIds") or ())
     try:
         texte, src, fich, duree = discuter(modele, demande, outils, delai, joints)
     except Exception as e:  # noqa: BLE001 — chaque contrôle est indépendant

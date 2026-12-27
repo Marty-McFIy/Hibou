@@ -4219,6 +4219,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   La consigne de Hibou dit d’appeler l’outil `gabarit` ; absent de la demande, le modèle annonce et s’arrête.
 - Diff : toute demande de l’essai envoie les outils cochés par défaut, comme la page. En cas d’échec, le compte rendu donne la longueur de la réponse, les outils appelés, son début et sa fin.
 - Test : hors banc, `gabarit` est dans la demande et les essais de la 0.28.0 repassent, avec un modèle simulé. La cause reste à confirmer au banc avec le vrai modèle.
+- Suite (banc, 27/12) : ce n’était pas toute la cause. Avec les outils envoyés et le bon message du filtre, le vrai modèle suit le gabarit 3 fois sur 5 : la consigne est à renforcer.
 
 ### N930 — Droits, avis et dossiers essayés par le banc automatique
 
@@ -4251,3 +4252,11 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : l’essai ne lisait que la première page des conversations ; celles des essais suivants la repoussaient plus loin.
 - Diff : toutes les pages sont lues.
 - Test : « hibou banc versions » au banc.
+
+### N931 — Banc : un taux pour ce qui dépend d’une réponse du modèle
+
+- Constat (banc) : le gabarit avec un fichier joint réussit 3 fois sur 5 ; joué une seule fois, l’essai disait « bon » ou « défaut » au hasard.
+- Diff : `taux` dans `versions/_outils.py`. Gabarit, souvenir rappelé et procédure par « / » : 5 passages, 4 bons exigés ; pages web, schéma et tableau, longs à écrire : 3 passages, 2 bons exigés.
+  Le compte rendu donne le nombre de réussites et la dernière raison d’échec, même quand le seuil est atteint. Seul un écran réussi est photographié, une fois par nom.
+- Vu en rejouant : après un passage interrompu, les pages de l’essai déjà dans `hibou-docs` faisaient échouer la publication (rien à fusionner, HTTP 500). `fusionner` ne propose plus que ce qui change.
+- Test : autotest (5, 4 et 3 réussites sur 5) ; essais de la 0.28.0 rejoués hors banc, modèle simulé. Pas encore au banc : l’étape « versions » y sera plus longue.

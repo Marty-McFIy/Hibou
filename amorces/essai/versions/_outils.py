@@ -2,6 +2,7 @@
 Le compte administrateur arrive sur l’entrée standard (JSON), après le mot de passe du compte d’essai ; jamais affiché."""
 ADMIN = json.loads(sys.stdin.readline())
 _jeton = {"t": 0, "v": ""}
+_ecrans = set()
 
 
 class Reserve(Exception):
@@ -25,13 +26,32 @@ def controle(libelle, fonction, *a):
     resultat(etat, libelle, " ".join(str(detail).split()))
 
 
+def taux(fonction, *a, fois=5, seuil=4):
+    """Essai qui dépend d’une réponse libre du modèle : joué plusieurs fois, bon à partir de seuil réussites. À passer à controle.
+    Seul un assert raté compte comme un passage raté ; une erreur du chat arrête l’essai."""
+    def essai():
+        rates, detail = [], ""
+        for _ in range(fois):
+            try:
+                detail = fonction(*a) or detail
+            except AssertionError as e:
+                rates.append(str(e))
+        bilan = f"{fois - len(rates)} fois sur {fois}" + (f", {detail}" if detail else "") + (f" ; dernier raté : {rates[-1]}" if rates else "")
+        assert fois - len(rates) >= seuil, f"{bilan} ; il en faut {seuil}"
+        return bilan
+    return essai
+
+
 def mesure(nom, valeur):
     """Relevée avant et après la mise à jour, comparée dans le compte rendu."""
     print(f"M\t{nom}\t{valeur}", flush=True)
 
 
 def ecran(nom, url):
-    """Page à photographier à l’étape « captures », avec le compte a."""
+    """Page à photographier à l’étape « captures », avec le compte a ; une seule par nom."""
+    if nom in _ecrans:
+        return
+    _ecrans.add(nom)
     print(f"C\t{nom}\t{url}", flush=True)
 
 
@@ -77,17 +97,25 @@ def fusionner(titre, fichiers):
     fichiers : {chemin: texte, ou None pour retirer la page}."""
     r, branche = "/repos/hibou/hibou-docs", f"essai/banc-{uuid.uuid4().hex[:8]}"
     forgejo("POST", f"{r}/branches", {"new_branch_name": branche, "old_branch_name": "main"})
+    change = False   # pages déjà dans cet état, après un passage interrompu : rien à fusionner, Forgejo refuserait
     for chemin, texte in fichiers.items():
         try:
-            sha = forgejo("GET", f"{r}/contents/{chemin}?ref={branche}")["sha"]
+            f = forgejo("GET", f"{r}/contents/{chemin}?ref={branche}")
+            sha, ancien = f["sha"], base64.b64decode(f["content"]).decode()
         except urllib.error.HTTPError as e:
             if e.code != 404:
                 raise
-            sha = None
+            sha = ancien = None
+        if texte == ancien:
+            continue
+        change = True
         corps = {"branch": branche, "message": titre, **({"sha": sha} if sha else {})}
         if texte is not None:
             forgejo("PUT" if sha else "POST", f"{r}/contents/{chemin}", {**corps, "content": base64.b64encode(texte.encode()).decode()})
-        elif sha:
+        else:
             forgejo("DELETE", f"{r}/contents/{chemin}", corps)
+    if not change:
+        forgejo("DELETE", f"{r}/branches/{branche}")
+        return "déjà en place"
     n = forgejo("POST", f"{r}/pulls", {"head": branche, "base": "main", "title": titre, "body": "Ouverte par « hibou banc ». Rien à faire."})["number"]
     return accepter(n)

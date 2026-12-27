@@ -119,7 +119,8 @@ class Banc:
     def commande(self, *a, entree=(), heures=3):
         """Lance hibou, garde tout dans journaux/ → (code, sortie). Une commande bloquée est arrêtée, avec ce qu’elle a lancé."""
         journal = os.path.join(self.dossier, "journaux", f"{len(os.listdir(self.dossier + '/journaux')) + 1:02d}-{'-'.join(a[:2])}.txt".replace("/", "_"))
-        env = {**os.environ, "NO_COLOR": "1", "HIBOU_IMBRIQUE": "1", "HIBOU_RETOUR_AUTO": "non", "HIBOU_SAUTER": "verif"}
+        env = {**os.environ, "NO_COLOR": "1", "HIBOU_IMBRIQUE": "1", "HIBOU_RETOUR_AUTO": "non", "HIBOU_SAUTER": "verif",
+               "HIBOU_BANC_AVANT": "1" if "avant" in self.choix else "0"}
         with open(journal, "w+", encoding="utf-8", errors="replace") as j:
             p = subprocess.Popen([self.hibou, *a], stdin=subprocess.PIPE, stdout=j, stderr=subprocess.STDOUT, env=env, start_new_session=True)
             try:

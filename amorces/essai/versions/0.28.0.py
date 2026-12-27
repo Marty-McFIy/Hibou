@@ -68,7 +68,7 @@ def demander(texte, joints=(), memoire=True):
 def procedure_du_fichier():
     f = joindre("consignes.txt", "Redémarrage du service d’essai : prévenir l’équipe, lancer systemctl restart essai, puis vérifier systemctl status essai.\n")
     texte = demander("Rédige une procédure à partir de ce fichier. Ne publie rien.", [f])
-    assert "modele: procedure" in texte, f"gabarit non suivi : « {extrait(texte)} »"
+    assert "modele: procedure" in texte, f"gabarit non suivi, {len(texte)} caractères, outils appelés : {', '.join(derniere['outils']) or 'aucun'} ; début « {extrait(texte)} », fin « {extrait(texte[-90:])} »"
     assert "systemctl restart essai" in texte, "la commande du fichier manque"
 
 

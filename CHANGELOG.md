@@ -112,6 +112,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Banc automatique** : `hibou banc` fait un tour complet d’une version sur une installation d’essai (mise à jour, diagnostic, essai, essais
   propres à la version, captures, retour arrière) et rend un seul compte rendu, avec ce qui reste à faire à la main. Il refuse de tourner
   ailleurs que sur un banc déclaré (N920). `hibou essai` se connecte de nouveau au chat depuis que celui-ci n’accepte que ses propres pages (N921).
+  Il essaie aussi seul les droits, les avis et les dossiers partagés de la 0.27.0 (N930) ; ses demandes partent avec les outils cochés, comme la page (N929).
+- **Rapport de panne et compte rendu du banc** : le mot « Hibou » n’est plus remplacé quand un stockage porte ce nom (N928).
 - **Corrigé à la relecture** : chaque sous-question de la recherche approfondie arrive au rapport (N861) ; « Oublie que » marche avec l’apostrophe des téléphones,
   « Note que » n’enregistre plus rien, et Hibou dit quand la mémoire est coupée (N862) ; volets d’une page gardés dans les Créations (N863) ; l’aperçu d’origine ne
   s’ouvre plus en double (N864) ; un commentaire dans l’en-tête d’une procédure ne l’empêche plus d’être publiée (N865) ; le gabarit

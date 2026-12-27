@@ -4280,6 +4280,29 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : `souvenirs` retire ces ajouts avant de lire la question.
 - Test : autotest, en échec sans le correctif ; hors banc, essai rejoué avec le même ticket dans la forge. Pas encore avec un vrai modèle d’embeddings.
 
+### N928 — Compte rendu du banc et rapport de panne : « Hibou » remplacé partout
+
+- Constat (premier passage de `hibou banc` sur un vrai banc) : chaque « Hibou » du compte rendu est devenu « <pbs_datastore> ».
+- Cause : le nettoyage retire le nom du stockage de sauvegarde du site, et ce nom est « hibou », celui que l’installation propose. `hibou diagnostic --panne` avait le même défaut.
+- Diff : `anonymiser.py` ne retire plus une valeur qui est un mot du produit (hibou, forge, doc, dev, chat, code…), ni un stockage de moins de trois lettres. Un nom comme « hibou-atelier » part toujours.
+- Test : autotest, en échec sans le correctif.
+
+### N929 — Essai « gabarit de la procédure suivi » en défaut au banc
+
+- Constat (premier passage au banc, filtre `gabarit_auto` 0.9.1 actif) : le modèle répond « Je vais rédiger une procédure… », sans l’en-tête « modele: procedure ».
+- Cause probable : l’essai ne lit pas trop tôt (la fin n’est annoncée qu’après le dernier outil), mais `discuter` n’envoyait aucun outil, alors que la page envoie ceux cochés sur le modèle.
+  La consigne de Hibou dit d’appeler l’outil `gabarit` ; absent de la demande, le modèle annonce et s’arrête.
+- Diff : toute demande de l’essai envoie les outils cochés par défaut, comme la page. En cas d’échec, le compte rendu donne la longueur de la réponse, les outils appelés, son début et sa fin.
+- Test : hors banc, `gabarit` est dans la demande et les essais de la 0.28.0 repassent, avec un modèle simulé. La cause reste à confirmer au banc avec le vrai modèle.
+
+### N930 — Droits, avis et dossiers essayés par le banc automatique
+
+- Constat : les étapes 7, 8 et 12 de la liste d’essais de la 0.27.0 restaient à faire à la main.
+- Diff : `amorces/essai/versions/0.27.0.py`. Le compte `a` partage un dossier, donne un avis et un pouce ; le compte `b` lit, soutient l’avis, reçoit le rôle administrateur puis le perd
+  session ouverte, et tout est retiré. Le rôle passe par l’API de Forgejo : `hibou comptes administrateur` refuse les comptes d’essai.
+- Test (hors banc : vrais Open WebUI 0.14.3, Forgejo 17, oauth2-proxy, page d’administration et ntfy ; modèle simulé) : 13 contrôles bons. Protections retirées exprès (partage entre équipes,
+  souvenirs d’un dossier, copie des pouces, « Restaurer » réservé, rôle relu à chaque demande) : le contrôle concerné échoue à chaque fois.
+
 ### N923 — Anonymiser : un numéro de téléphone collé à un point restait en clair
 
 - Constat (hors banc, essai automatique de la 0.35.0) : « Son numéro est le 01 02 03 04 05. » en fin de phrase n’était ni masqué ni signalé.

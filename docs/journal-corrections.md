@@ -4303,3 +4303,10 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat (banc, étape 9) : une tâche planifiée répondait qu’elle n’avait pas accès à la date. Dans le chat ordinaire, « Quelle est la date du jour ? » donnait une date inventée (« 2026-01-15 »).
 - Diff : le filtre global `disponibilite_serveurs` ajoute en fin du dernier message de la personne le jour, la date et l’heure, dans son fuseau (Paris par défaut). Le début de la conversation ne change pas, il reste donc dans le cache du modèle. Rien n’est ajouté aux demandes internes (titres, suggestions).
 - Test (banc) : le chat répond « 27 décembre 2026 » ; la tâche `[notification]` envoie « Nous sommes le dimanche 27 décembre 2026. »
+
+### N204 — La date du jour entrait dans les souvenirs, et « Oublie que … » n’effaçait plus rien
+
+- Constat (relecture de N906) : « Souviens-toi que je travaille à Lyon » enregistrait aussi « (Repère pour toi seul : nous sommes le … ) » ; « Oublie que … » cherchait ce même texte et ne trouvait plus aucun souvenir.
+- Cause : `disponibilite_serveurs` passe avant les autres filtres (ordre alphabétique) et ajoutait la date dès `inlet` ; ils la lisaient comme une partie de la question.
+- Diff : la date est préparée dans `inlet` et ajoutée dans `request`, après tous les filtres, une seule fois même quand un outil est appelé.
+- Test : hors banc, vrai Open WebUI 0.14.3, essai des souvenirs à deux comptes avec ce filtre actif : en échec avant, réussi après. À revoir au banc : date dans le chat et dans une tâche planifiée.

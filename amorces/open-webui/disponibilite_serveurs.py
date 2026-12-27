@@ -1,7 +1,7 @@
 """
 title: Disponibilité des serveurs
 author: Hibou
-version: 0.2.0
+version: 0.2.1
 description: Avant d’envoyer une question, vérifie que le serveur du modèle (doc ou dev) répond, et annonce l’attente quand d’autres demandes passent avant.
 """
 # doc et dev peuvent être arrêtés séparément (maintenance, hôte unique). Sans ce filtre, le chat affiche une erreur de connexion
@@ -38,12 +38,12 @@ def heure_locale(fuseau: str) -> datetime.datetime:
             return datetime.datetime.now()
 
 
-def dater(body: dict, fuseau: str) -> None:
+def dater(body: dict, ajout: str) -> None:
+    """Une seule fois : la suite d’un appel d’outil repasse ici."""
     dernier = next((m for m in reversed(body.get("messages") or []) if m.get("role") == "user"), None)
-    if not dernier:
+    c = (dernier or {}).get("content")
+    if not ajout or ajout in str(c) or {"type": "text", "text": ajout} in (c if isinstance(c, list) else []):
         return
-    ajout = date_du_jour(heure_locale(fuseau))
-    c = dernier.get("content")
     if isinstance(c, list):
         c.append({"type": "text", "text": ajout})
     elif isinstance(c, str):
@@ -67,9 +67,9 @@ class Filter:
         return None
 
     async def inlet(self, body: dict, __model__: dict = None, __user__: dict = None, __metadata__: dict = None,
-                    __event_emitter__=None) -> dict:
-        if not (__metadata__ or {}).get("task"):   # titres, suggestions, étiquettes : pas besoin de la date
-            dater(body, (__user__ or {}).get("timezone") or "")
+                    __event_emitter__=None, __request__=None) -> dict:
+        if __request__ and not (__metadata__ or {}).get("task"):   # titres, suggestions, étiquettes : pas besoin de la date
+            __request__.state.hibou_date = date_du_jour(heure_locale((__user__ or {}).get("timezone") or ""))
         modele = ((__model__ or {}).get("info") or {}).get("base_model_id") or (__model__ or {}).get("id") or body.get("model") or ""
         s = self.serveur(modele)
         if not s:
@@ -97,6 +97,11 @@ class Filter:
             self.annonces.add((__metadata__ or {}).get("message_id"))
         return body
 
+    async def request(self, body: dict, __request__=None) -> dict:
+        # N204 : après tous les « inlet ». Avant, la date entrait dans la question lue par les autres filtres (souvenir retenu, « Oublie que … »).
+        dater(body, getattr(__request__.state, "hibou_date", ""))
+        return body
+
     async def stream(self, event: dict, __metadata__: dict = None, __event_emitter__=None) -> dict:
         mid = (__metadata__ or {}).get("message_id")
         if mid in self.annonces and __event_emitter__:
@@ -106,3 +111,7 @@ class Filter:
 
 
 assert date_du_jour(datetime.datetime(2026, 12, 27, 9, 5)).endswith("nous sommes le dimanche 27 décembre 2026, il est 9 h 05.)")
+for _c in ("Bonjour", [{"type": "text", "text": "Bonjour"}]):
+    _b = {"messages": [{"role": "user", "content": _c}, {"role": "assistant", "content": ""}]}
+    dater(_b, "\n\n(date)"); dater(_b, "\n\n(date)")
+    assert str(_b["messages"][0]["content"]).count("(date)") == 1

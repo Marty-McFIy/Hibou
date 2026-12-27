@@ -4280,6 +4280,42 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Diff : `souvenirs` retire ces ajouts avant de lire la question.
 - Test : autotest, en échec sans le correctif ; hors banc, essai rejoué avec le même ticket dans la forge. Pas encore avec un vrai modèle d’embeddings.
 
+### N923 — Anonymiser : un numéro de téléphone collé à un point restait en clair
+
+- Constat (hors banc, essai automatique de la 0.35.0) : « Son numéro est le 01 02 03 04 05. » en fin de phrase n’était ni masqué ni signalé.
+- Cause : le motif refusait tout point autour du numéro, pour ne pas couper une adresse IP ou un numéro de version.
+- Diff : seul un point suivi ou précédé d’un chiffre écarte le numéro.
+- Test : autotest, en échec sans le correctif.
+
+### N924 — Anonymiser : un titre collé au nom cachait la suite
+
+- Constat (même essai) : un Word titré « Dossier de Paul Vernier » masquait tout ce titre comme un seul nom ; « Remets les vrais noms » le remettait partout où « Paul Vernier » était cité seul.
+- Cause : les deux formes étaient tenues pour la même personne, la plus longue gagnait.
+- Diff : quand le nom est aussi cité seul, la forme allongée par « … de » est écartée.
+- Test : autotest, en échec sans le correctif ; hors banc, Word anonymisé puis remis à l’identique.
+
+### N925 — Pull request de l’agent fusionnée sans relecture sur un dépôt créé à la main
+
+- Constat (même essai) : sur un projet créé depuis la page de la forge, la pull request de l’agent partait dans `main` dès les tests verts, et le ticket disait « aucune pull request ouverte ».
+- Cause : `forgejo-pr` programme la fusion en comptant sur l’approbation exigée par `main`. L’agent règle cette protection sur les dépôts qu’il crée ; un dépôt créé à la main n’en a pas.
+- Diff : sans approbation exigée, la fusion n’est plus programmée et l’agent le dit ; une personne fusionne depuis la page.
+- Test : hors banc, vraies forge et CI : fusionnée seule avant, ouverte et en attente après.
+
+### N926 — Notes de version jamais écrites quand la version est créée depuis la forge
+
+- Constat (même essai) : étiquette `v1.0.0` posée depuis la forge, aucune page de version tant que personne ne poussait de code.
+- Cause : l’agent ne regardait un projet que si sa date de mise à jour changeait. Une étiquette ou une version créée par la page ou l’API ne la change pas, seul un `git push` le fait.
+- Diff : les étiquettes sont lues à chaque passage (une demande par projet). Un projet effacé puis refait sous le même nom a aussi ses notes.
+- Test : autotest, en échec sans le correctif ; hors banc, notes rédigées au passage suivant.
+
+### N927 — Essais automatiques de la 0.35.0
+
+- Diff : `amorces/essai/versions/0.35.0.py`, tiré des huit passages du relais. Compte a : le chat, dictée et documents rendus compris. Compte b : un projet créé, puis plan, défaut, avis, aperçu ouvert puis
+  refusé, remarque, fusion, version, annulation et découpage. Sur l’hôte : fiche de secours, dossier de conformité et archive d’une personne.
+- Outil : commandes d’hôte (`COMMANDES`), question posée dans une vraie page avant la capture (`ecran`), conversation poursuivie (`suite=True`).
+- Test : hors banc, vrais Open WebUI 0.14.3, Forgejo, runner, Caddy, oauth2-proxy, OpenCode, modèles de voix et Chromium ; modèles doc et dev simulés. Jamais sur un vrai banc : commandes d’hôte non lancées,
+  temps et qualité des réponses inconnus.
+
 ## Idées pour le chat (N770 à N799, après la 0.28.0)
 
 Essais de cette partie : vrai Open WebUI 0.14.3 (paquet pip) réglé par la vraie fonction `amorcer_open_webui`, Forgejo et Docker simulés, vrai modèle du

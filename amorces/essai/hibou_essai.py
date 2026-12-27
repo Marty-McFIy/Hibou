@@ -102,23 +102,22 @@ def forgejo(m, p, corps=None):
 # ─── Connexion par Forgejo ────────────────────────────────────────────────
 # Première connexion dans l’ordre d’une vraie personne (N177) : d’abord la connexion unique des sites (PKCE), accord donné,
 # puis le chat, dont l’écran « Autoriser » s’affiche à son tour dans la même session Forgejo.
+def entrer(u, compte=COMPTE):
+    """Page demandée, connexion et accord sur la forge compris → (adresse d’arrivée, page)."""
+    url, html = page(u)
+    if "/user/login" in url:
+        csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
+        url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": compte, "password": MDP})
+    if "/login/oauth/grant" in html:
+        champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
+        champs["granted"] = "true"
+        url, html = page(f"{FORGE}/login/oauth/grant", champs)
+    return url, html
+
+
 t = time.time()
-url, html = page(f"https://code.{DOMAINE}/oauth2/start?rd=%2F")
-if "/user/login" in url:
-    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
-    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
-if "/login/oauth/grant" in html:
-    champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
-    champs["granted"] = "true"
-    url, html = page(f"{FORGE}/login/oauth/grant", champs)
-url, html = page(f"{CHAT}/oauth/oidc/login")
-if "/user/login" in url:
-    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
-    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
-if "/login/oauth/grant" in html:
-    champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
-    champs["granted"] = "true"
-    url, html = page(f"{FORGE}/login/oauth/grant", champs)
+entrer(f"https://code.{DOMAINE}/oauth2/start?rd=%2F")
+url, html = entrer(f"{CHAT}/oauth/oidc/login")
 if cookie("refresh_token"):
     renouveler()
 if not TOK:
@@ -177,26 +176,36 @@ def joindre(nom, contenu):
     return {"type": "file", "file": f, "id": f["id"], "name": nom, "status": "uploaded"}
 
 
-def lancer(modele, demande, outils=(), joints=(), reglages=None):
-    """Envoie une demande comme la page, sans attendre la réponse → (conversation, message de la personne, réponse, début)."""
+def lancer(modele, demande, outils=(), joints=(), reglages=None, suite=False):
+    """Envoie une demande comme la page, sans attendre la réponse → (conversation, message de la personne, réponse, début).
+    suite : dans la conversation de la demande d’avant (« derniere »)."""
     uid, aid = str(uuid.uuid4()), str(uuid.uuid4())
     joints = list(joints)
     messages = {uid: {"id": uid, "parentId": None, "childrenIds": [aid], "role": "user", "content": demande, "timestamp": int(time.time()), "models": [modele],
                       **({"files": joints} if joints else {})},
                 aid: {"id": aid, "parentId": uid, "childrenIds": [], "role": "assistant", "content": "", "model": modele, "timestamp": int(time.time())}}
-    cid = api("POST", "/api/v1/chats/new", {"chat": {"title": "Essai Hibou", "models": [modele], "messages": list(messages.values()),
-                                                     "history": {"currentId": aid, "messages": messages}}})["id"]
+    avant = []
+    if suite:
+        cid, anciens = derniere["cid"], api("GET", f"/api/v1/chats/{derniere['cid']}")["chat"]["history"]["messages"]
+        anciens[derniere["aid"]]["childrenIds"].append(uid)
+        messages[uid]["parentId"] = derniere["aid"]
+        avant = [{"role": m["role"], "content": m["content"]} for m in anciens.values()]
+        messages = {**anciens, **messages}
+        api("POST", f"/api/v1/chats/{cid}", {"chat": {"messages": list(messages.values()), "history": {"currentId": aid, "messages": messages}}})
+    else:
+        cid = api("POST", "/api/v1/chats/new", {"chat": {"title": "Essai Hibou", "models": [modele], "messages": list(messages.values()),
+                                                         "history": {"currentId": aid, "messages": messages}}})["id"]
     t0 = time.time()
     api("POST", "/api/chat/completions", {"model": modele, "stream": True, "tool_ids": list(outils), "chat_id": cid, "id": aid,
                                           "session_id": sio.get_sid(), "parent_id": uid, "user_message": messages[uid],
-                                          "messages": [{"role": "user", "content": demande, **({"files": joints} if joints else {})}],
+                                          "messages": avant + [{"role": "user", "content": demande, **({"files": joints} if joints else {})}],
                                           "features": reglages or {}, "background_tasks": {}, **({"files": joints} if joints else {})})
     return cid, uid, aid, t0
 
 
-def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None):
+def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None, suite=False):
     """→ (réponse, sources, fichiers, durée)"""
-    cid, uid, aid, t0 = lancer(modele, demande, outils, joints, reglages)
+    cid, uid, aid, t0 = lancer(modele, demande, outils, joints, reglages, suite)
     n = 0
     while time.time() - t0 < delai and aid not in fins:
         time.sleep(2); n += 1

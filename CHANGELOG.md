@@ -26,7 +26,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   s’ouvre plus en double (N864) ; un commentaire dans l’en-tête d’une procédure ne l’empêche plus d’être publiée (N865) ; le gabarit
   et « Souviens-toi que » marchent aussi avec un fichier joint (N778) ; un souvenir utile est rappelé même quand la recherche dans la forge répond aussi (N922).
 
-## 0.27.0 — à paraître
+## 0.27.0 — 27/12/2026
 
 **Exploitation et dépannage**
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Vérifie, sans réseau, les liens locaux et les images de tous les fichiers Markdown du dépôt (fichier ou dossier existant)."""
+"""Vérifie, sans réseau, les liens locaux et les images de tous les fichiers Markdown du dépôt (fichier ou dossier existant),
+et que le badge de version du README porte le numéro du script."""
 import os
 import re
 import subprocess
@@ -33,7 +34,12 @@ def main():
             if chemin and not os.path.exists(chemin):
                 print(f"{f} : lien cassé vers {cible}")
                 erreurs += 1
-    print(f"{len(fichiers_markdown())} fichiers Markdown relus, {erreurs} lien(s) cassé(s).")
+    version = re.search(r'^VERSION_HIBOU="([^"]+)"', open("hibou", encoding="utf-8").read(), re.M).group(1)
+    badge = "docs/images/badge-version.svg"
+    if set(re.findall(r"v(\d+\.\d+\.\d+)", open(badge, encoding="utf-8").read())) != {version}:
+        print(f"{badge} : numéro à remplacer par v{version}")
+        erreurs += 1
+    print(f"{len(fichiers_markdown())} fichiers Markdown relus, {erreurs} erreur(s).")
     return 1 if erreurs else 0
 
 

@@ -8,8 +8,8 @@ Machine qui a les clés de signature seulement. Jamais de clé dans GitHub, un j
 
 - Accord écrit du propriétaire pour cette version. Un défaut bloquant ou un doute de sécurité ouvert : arrête-toi et demande.
 - `hibou essai` et `hibou diagnostic` réussis au banc sur le commit à publier, CI verte sur ce commit.
-- `VERSION_HIBOU`, `CHANGELOG.md` (date), `docs/notes-de-version/v<V>.md`, journal, captures changées et PDF du manuel à jour
-  (`docs/manuel/captures-admin.py`, puis `docs/manuel/construire-pdf.py`).
+- `VERSION_HIBOU` et `docs/images/badge-version.svg` (même numéro, `liens.py` le contrôle), `CHANGELOG.md` (date),
+  `docs/notes-de-version/v<V>.md`, journal, captures changées et PDF du manuel à jour (`docs/manuel/captures-admin.py`, puis `docs/manuel/construire-pdf.py`).
 - `HANDOFF.md` nettoyé : il ne garde que ce qui reste à faire.
 - Contrôles de `CLAUDE.md` réussis, contrôle anti-fuite compris.
 

@@ -4172,6 +4172,15 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   annoncé avant la confirmation avec la commande pour l’y remettre ensuite. Le stockage choisi est dit avant et après.
 - Test : autotest. Au banc : calcul du stockage relu sur la forge remise sur le SSD.
 
+### N910 — README : badge de version cassé sur GitHub
+
+- Constat : à la place du badge, GitHub affiche une image cassée et le texte « Dernière version ».
+- Cause : le badge était dessiné à chaque affichage par shields.io, qui répondait par intermittence (délai dépassé ou erreur 520, badges fixes
+  compris) ; GitHub abandonne alors l’image.
+- Diff : les trois badges de shields.io deviennent des images du dépôt (`docs/images/badge-*.svg`) ; `liens.py` refuse un badge dont le numéro
+  n’est pas `VERSION_HIBOU`.
+- Test : `liens.py`, en échec avec un autre numéro. README affiché dans un navigateur sans accès à shields.io.
+
 ### N895 — `hibou essai` : connexion temps réel au chat refusée
 
 - Constat : l’étape « Chat, comme la page web » de l’essai échoue sur « Connection error » (refus 403 du chat).

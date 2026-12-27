@@ -65,7 +65,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Aide aux pannes | Cause probable de chaque alerte, avec la ligne de journal qui l’indique, pour les administrateurs | À valider (vraie panne du chat hors serveur, N837) |
 | Copie des données d’une personne | `hibou comptes donnees` : archive lisible, téléchargée par elle seule depuis l’accueil pendant 7 jours | À valider (vrais Open WebUI, Forgejo et Caddy hors serveur, N838) |
 | Bilan du mois | Une page en PDF le 1er, dans la page d’administration : usage, disponibilité, électricité, à prévoir ; `hibou bilan --afficher` | À valider (vrai Prometheus et export du chat hors serveur, N839) |
-| Avis et idées | Formulaires « Donner un avis » et « Proposer une idée » (dépôt `hibou-avis`), réaction 👍 pour « moi aussi », onglet « Avis » de la page d’administration ; pouces du chat sans copie de la conversation | À valider (essayé hors serveur) |
+| Avis et idées | Formulaires « Donner un avis » et « Proposer une idée » (dépôt `hibou-avis`), réaction 👍 pour « moi aussi », onglet « Avis » de la page d’administration ; pouces du chat sans copie de la conversation | Validé (deux comptes, 👍, pouce commenté, tri, aucune copie stockée) |
 | « Pour toi » | Sur la page d’accueil : tes tickets, tes PR à relire, tes derniers documents ; lu avec tes droits Forgejo, rien de stocké | Validé (essai) |
 | Rotation des secrets | `hibou renouveler-secrets` : nouvelles clés d’API, jetons des comptes de service (anciens révoqués), applications de connexion, secret du webhook | Validé (diagnostic et essai complets après coup) |
 | Retour automatique | Mise à jour qui échoue au contrôle final : la VM revient seule à l’instantané, compte rendu et notification (0.20.0) | Validé (échec provoqué) |

@@ -1055,7 +1055,8 @@ ecrire_config() {  # dossier
       # B139 : une variable absente garde son sens (« tous les composants », choix par défaut) : jamais réécrite vide.
       v="HIBOU_$v"; [[ -v "$v" ]] || continue; printf '%s=%q\n' "$v" "${!v}"
     done
-  } > "$1/config.env"
+  } > "$1/config.env.ecrit"
+  mv -f "$1/config.env.ecrit" "$1/config.env"   # N897 : écrit à côté puis renommé, jamais sur place (liens physiques entre bundles)
 }
 
 verrou_bundle() {  # dossier : une seule commande d’écriture à la fois sur le bundle, même depuis deux hôtes (#43)
@@ -1080,7 +1081,8 @@ chiffrer_secrets() {  # dossier phrase
              HIBOU_SSH_VM_B64 HIBOU_SSH_VM_PUB HIBOU_SSH_AGENT_B64 HIBOU_CLE_WEBUI HIBOU_CLE_OPENCODE HIBOU_CLE_RELECTEUR HIBOU_AD_MDP \
              HIBOU_PBS_SECRET HIBOU_PBS_CLE HIBOU_NUIT_SECRETS HIBOU_NUIT_PVE_JETON HIBOU_NUIT_PVE_SAUVEGARDE \
     | sed -E 's/^declare -- /declare -g /; s/^declare -a /declare -ga /' \
-    | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -out "$1/secrets.chiffre" -pass fd:3 3<<<"$2"
+    | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -out "$1/secrets.chiffre.ecrit" -pass fd:3 3<<<"$2" \
+    && mv -f "$1/secrets.chiffre.ecrit" "$1/secrets.chiffre"   # N897 : jamais sur place
 }
 
 # Modèle des documents exportés (Word, PowerPoint) : un des quatre styles de Hibou, ou celui de l’entreprise (0.11.0).
@@ -3098,6 +3100,7 @@ signer_bundle() {  # bundle : signature hybride de ses empreintes (fin de telech
   [[ -f "$b/SHA256SUMS" ]] || erreur "Je ne trouve pas SHA256SUMS dans $b."
   install -d "$s"; rm -f "$s"/SHA256SUMS.signe*
   empreintes_signees "$b" > "$s/SHA256SUMS.signe"
+  rm -f "$s/preparation.pub" "$s/preparation-mldsa.pem"   # N897 : fichiers neufs, jamais réécrits sur place
   cp "$d/ed25519.pub" "$s/preparation.pub"
   openssl pkey -in "$d/mldsa87.pem" -pubout -out "$s/preparation-mldsa.pem"
   ssh-keygen -q -Y sign -f "$d/ed25519" -n hibou-bundle "$s/SHA256SUMS.signe" 2>/dev/null \
@@ -3226,7 +3229,7 @@ appliquer_differentiel() {  # différentiel bundle
     | rsync -a --files-from=- "$d/" "$b/"
   install -m 755 "$d/hibou" "$b/hibou"
   while read -r f; do [[ -n "$f" && "$f" != *..* ]] && rm -f "$b/$f" && { rmdir -p --ignore-fail-on-non-empty "$(dirname "$b/$f")" 2>/dev/null || true; }; done < "$d/RETIRES"   # dossier vidé : retiré aussi
-  cp "$d/SHA256SUMS.nouveau" "$b/SHA256SUMS"
+  cp "$d/SHA256SUMS.nouveau" "$b/SHA256SUMS.ecrit" && mv -f "$b/SHA256SUMS.ecrit" "$b/SHA256SUMS"   # N897
   verifier "$b"
   fait "Bundle à jour : $(grep -m1 '^VERSION_HIBOU=' "$b/hibou" | cut -d'"' -f2). Puis : hibou mettre-a-jour forge, doc, dev."
 }
@@ -14388,6 +14391,13 @@ PY
     grep -q 'websocket_extra_options={"origin": CHAT}' "$(dirname "$0")/amorces/essai/hibou_essai.py" || erreur "Essai : connexion temps réel au chat sans son origine (N895)."
     # N894 : « hibou restaurer » remet forge sur le stockage où vivait son disque, pas d’office sur le stockage par défaut.
     declare -f restaurer | grep -q 'qmrestore "$vol" "$id" "${force\[@\]}" --storage "$cible"' || erreur "Restauration de forge sur le stockage par défaut au lieu du sien (N894)."
+    # N896 : dossier du partage retrouvé par bundle-local ; diagnostic du bundle des demandes de la page.
+    grep -q '_partage_connu="${_partage_connu%/actuel}"' "$0" && declare -f diagnostic | grep -q 'Demandes de la page : bundle de l’hôte' \
+      || erreur "Partage exporté oublié par les mises à jour suivantes (N896)."
+    # N897 : rien n’est réécrit sur place dans un bundle (liens physiques entre deux bundles : la version gardée changerait aussi).
+    ! grep -nE '(-out|> ) *"\$(1|b)/(secrets\.chiffre|config\.env|SHA256SUMS)"' "$0" | grep -v 'mktemp\|"\$t' | grep -q . \
+      && ! grep -nE '^\s*cp [^|;]*"\$(1|b|s)/(SHA256SUMS|config\.env|secrets\.chiffre)"\s*$' "$0" | grep -q . \
+      || erreur "Fichier du bundle réécrit sur place (N897)."
     # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.
     declare -f diagnostic | grep -q 'HIBOU_ADMIN_NOM:-' || erreur "Diagnostic arrêté sur le nom du compte administrateur (N893)."
     # N892 : clé SSH refusée par Forgejo réparée à la mise à jour, au démarrage, à l’essai de restauration et à la restauration.
@@ -15867,6 +15877,19 @@ diagnostic() {  # [--panne] bundle
     pilote=$(lspci -nnks "$carte" | awk -F': ' '/Kernel driver in use/ {print $2}')
     if [[ "$pilote" == vfio-pci ]]; then diag ok "Carte $carte réservée aux VM (vfio-pci)"; else diag attention "Carte $carte tenue par ${pilote:-aucun pilote}" "attendu : vfio-pci"; fi
   done < <(lspci -Dn | awk '$2 ~ /^03/ && $3 ~ /^10de:/ {print $1}')
+  # N896 : demandes de la page exécutées sur l’hôte avec un bundle plus ancien que celui de forge (partage pas rafraîchi) :
+  # une action récente y serait « inconnue ».
+  if systemctl is-enabled hibou-admin-hote >/dev/null 2>&1; then
+    local vf vh d_hote
+    vf=$(ssh_vm "$HIBOU_IP_FORGE" "grep -m1 '^VERSION_HIBOU=' hibou-bundle/hibou" 2>/dev/null < /dev/null | cut -d'"' -f2)
+    local vus=" "
+    for d_hote in "$(systemctl show -p ExecStart --value hibou-admin-hote | grep -o 'admin-web [^ ;]*' | head -1 | cut -d' ' -f2)" "$(cat /etc/hibou/bundle-local 2>/dev/null)"; do
+      [[ -n "$d_hote" && -f "$d_hote/hibou" && -n "$vf" && "$vus" != *" $d_hote "* ]] || continue; vus+="$d_hote "
+      vh=$(grep -m1 '^VERSION_HIBOU=' "$d_hote/hibou" | cut -d'"' -f2)
+      if [[ "$vh" == "$vf" ]]; then diag ok "Demandes de la page : bundle de l’hôte en $vh comme forge"
+      else diag attention "Demandes de la page : bundle de l’hôte en $vh, forge en $vf" "$d_hote : hibou partage publier <bundle $vf>, ou HIBOU_PARTAGE_DOSSIER=<dossier du partage> à la mise à jour"; fi
+    done
+  fi
   if composant sauvegarde && [[ -n "$HIBOU_STOCKAGE_SAUVEGARDE" ]] && qm status "$HIBOU_VMID_FORGE" >/dev/null 2>&1; then
     local der
     der=$(pvesh get "/nodes/$(hostname)/storage/$HIBOU_STOCKAGE_SAUVEGARDE/content" --content backup --vmid "$HIBOU_VMID_FORGE" --output-format json 2>/dev/null \
@@ -17542,7 +17565,10 @@ U
 #   hibou partage exporter <bundle>   (hôte exportateur : NFS, première version, stockage du cluster)
 #   hibou partage publier <bundle>    (hôte exportateur : nouvelle version, bascule)
 #   hibou partage etat
-PARTAGE=${HIBOU_PARTAGE_DOSSIER:-/srv/hibou-partage}   # dossier exporté (sur un disque à part si possible)
+# N896 : exporté une fois avec HIBOU_PARTAGE_DOSSIER, le dossier est retrouvé ensuite par /etc/hibou/bundle-local (…/actuel) ;
+# sans cela, les mises à jour suivantes ne rafraîchissaient plus le partage, ni le bundle des demandes de la page.
+_partage_connu=$(cat /etc/hibou/bundle-local 2>/dev/null || true); [[ "$_partage_connu" == */actuel ]] && _partage_connu="${_partage_connu%/actuel}" || _partage_connu=""
+PARTAGE=${HIBOU_PARTAGE_DOSSIER:-${_partage_connu:-/srv/hibou-partage}}   # dossier exporté (sur un disque à part si possible)
 partage() {
   exiger_root
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox."

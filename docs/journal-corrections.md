@@ -4227,3 +4227,20 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   session ouverte, et tout est retiré. Le rôle passe par l’API de Forgejo : `hibou comptes administrateur` refuse les comptes d’essai.
 - Test (hors banc : vrais Open WebUI 0.14.3, Forgejo 17, oauth2-proxy, page d’administration et ntfy ; modèle simulé) : 13 contrôles bons. Protections retirées exprès (partage entre équipes,
   souvenirs d’un dossier, copie des pouces, « Restaurer » réservé, rôle relu à chaque demande) : le contrôle concerné échoue à chaque fois.
+
+### N896 — Partage exporté oublié par les mises à jour suivantes
+
+- Constat (banc) : une demande de la page d’administration (« Rôle administrateur ») est refusée par l’hôte : « action inconnue ». Le service qui
+  exécute les demandes lisait le bundle du partage, resté trois versions en arrière.
+- Cause : le dossier du partage, donné une fois par `HIBOU_PARTAGE_DOSSIER` à l’export, n’était pas retenu ; les mises à jour suivantes ne voyaient
+  plus de partage et ne le rafraîchissaient pas, sans rien dire.
+- Diff : le dossier est retrouvé par `/etc/hibou/bundle-local` ; `hibou diagnostic` signale un bundle des demandes de la page d’une autre version que forge.
+- Test : autotest. Au banc : retrait du rôle par la page refusé avant, fait en 11 s après.
+
+### N897 — Fichiers d’un bundle réécrits sur place
+
+- Constat (banc) : deux bundles reliés par des liens physiques (copie rapide pour une nouvelle version) : `hibou comptes administrateur` dans le
+  nouveau réécrivait aussi `secrets.chiffre` de l’ancien, gardé pour le retour arrière.
+- Cause : `secrets.chiffre`, `config.env`, `SHA256SUMS` et les clés publiques de `SIGNATURE` étaient écrits sur place.
+- Diff : écrits à côté puis renommés (ou effacés avant), jamais sur place.
+- Test : autotest (aucune écriture sur place de ces fichiers dans le script).

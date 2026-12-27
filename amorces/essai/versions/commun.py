@@ -22,10 +22,14 @@ def premier_mot():
 
 def ancienne():
     """La conversation ouverte avant la mise à jour, sinon None."""
-    for c in api("GET", "/api/v1/chats/?page=1"):
-        for m in api("GET", f"/api/v1/chats/{c['id']}")["chat"]["history"]["messages"].values():
-            if m["role"] == "assistant" and MOT in (m.get("content") or "").lower():
-                return c["id"]
+    for page in range(1, 41):   # N898 : toutes les pages ; les essais suivants poussent celle d’avant au-delà de la première
+        liste = api("GET", f"/api/v1/chats/?page={page}")
+        if not liste:
+            return None
+        for c in liste:
+            for m in api("GET", f"/api/v1/chats/{c['id']}")["chat"]["history"]["messages"].values():
+                if m["role"] == "assistant" and MOT in (m.get("content") or "").lower():
+                    return c["id"]
 
 
 def ecrire_avant():

@@ -14398,6 +14398,8 @@ PY
     ! grep -nE '(-out|> ) *"\$(1|b)/(secrets\.chiffre|config\.env|SHA256SUMS)"' "$0" | grep -v 'mktemp\|"\$t' | grep -q . \
       && ! grep -nE '^\s*cp [^|;]*"\$(1|b|s)/(SHA256SUMS|config\.env|secrets\.chiffre)"\s*$' "$0" | grep -q . \
       || erreur "Fichier du bundle réécrit sur place (N897)."
+    # N899 : personne ajoutée par la page (sans rang, sans terminal) : le mot de passe n’est pas lu comme un rang.
+    grep -q '\[\[ -n "\$rang" || -t 0 \]\] || rang=' "$0" || erreur "Ajout par la page : rang demandé sans terminal (N899)."
     # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.
     declare -f diagnostic | grep -q 'HIBOU_ADMIN_NOM:-' || erreur "Diagnostic arrêté sur le nom du compte administrateur (N893)."
     # N892 : clé SSH refusée par Forgejo réparée à la mise à jour, au démarrage, à l’essai de restauration et à la restauration.
@@ -16729,6 +16731,8 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
       reserve "$nom" "$mail"
       if [[ -z "$eq" ]]; then local e; choisir e "Équipes de $nom" 3 "doc" "dev" "doc et dev"; eq=$(case $e in 1) echo doc;; 2) echo dev;; *) echo doc,dev;; esac); fi
       [[ "$eq" =~ ^(doc|dev|doc,dev|dev,doc)$ ]] || erreur "Équipes refusées : $eq." "doc, dev ou doc,dev"
+      # N899 : sans terminal (page d’administration), le rang absent vaut « dernier » ; demandé, il avalait le mot de passe.
+      [[ -n "$rang" || -t 0 ]] || rang=$(( ${#HIBOU_UTILISATEURS[@]} + 1 ))
       [[ -n "$rang" ]] || demander rang "Rang de priorité (1 = passe devant tout le monde, $(( ${#HIBOU_UTILISATEURS[@]} + 1 )) = dernier)" "$(( ${#HIBOU_UTILISATEURS[@]} + 1 ))" '^[0-9]+$'
       if [[ -t 0 ]]; then demander_mdp mdp "Mot de passe initial de $nom (à changer à la première connexion)"
       else IFS= read -r mdp || true; (( ${#mdp} >= MDP_MIN )) || erreur "Mot de passe initial absent ou trop court ($MDP_MIN caractères au moins), attendu sur l’entrée standard après la phrase."; fi

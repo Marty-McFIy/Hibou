@@ -4251,3 +4251,9 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : l’essai ne lisait que la première page des conversations ; celles des essais suivants la repoussaient plus loin.
 - Diff : toutes les pages sont lues.
 - Test : « hibou banc versions » au banc.
+
+## N899 — Personne ajoutée depuis la page d’administration : « Valeur refusée »
+
+**Constat (essai au banc, étape 13 de la 0.27.0)** : l’ajout d’une personne par la page échouait toujours avec « Valeur refusée ». Le formulaire n’envoie pas de rang ; sans terminal, `hibou comptes ajouter` demandait alors le rang et lisait le mot de passe à sa place.
+
+**Correction** : sans terminal, un rang absent vaut « dernier » ; le mot de passe est lu ensuite, comme prévu. L’autotest vérifie cette règle.

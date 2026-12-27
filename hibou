@@ -13886,7 +13886,8 @@ $(hors_ligne_consigne)"
     curl -fsS "${h[@]}" "$u/models/model/delete" -d "{\"id\":\"$m\"}" >/dev/null || return 1
   done
   # Modèles techniques masqués du sélecteur : embeddings et autocomplétion ne servent pas au chat.
-  for m in qwen3-embedding qwen3-reranker fim; do
+  # N904 : ceux du serveur dev aussi (préfixe « dev. ») ; l’administrateur voyait « dev.fim » dans son sélecteur.
+  for m in qwen3-embedding qwen3-reranker fim dev.qwen3-embedding dev.qwen3-reranker dev.fim; do
     jq -nc --arg i "$m" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:false}' | modele_owui || return 1
   done
   if deploie doc; then fait "Outil publier_forgejo, modèles Hibou (base $base), bases de connaissances, suggestions et modèle par défaut en place."
@@ -14410,6 +14411,8 @@ PY
     grep -q '{{if eq .status "resolved"}}Rétabli : {{end}}' "$0" || erreur "Fin d’alerte illisible dans les notifications (N901)."
     # N903 : annonce d’office d’une mise à jour interrompue retirée par la suivante.
     grep -q '"ANNONCE Mise à jour de Hibou en cours ("\*) export HIBOU_MAINT_AUTO=poser' "$0" || erreur "Annonce d’une mise à jour interrompue jamais retirée (N903)."
+    # N904 : modèles techniques du serveur dev masqués aussi.
+    grep -q '^  for m in qwen3-embedding qwen3-reranker fim dev.qwen3-embedding dev.qwen3-reranker dev.fim; do' "$0" || erreur "Modèle technique de dev dans le sélecteur (N904)."
     # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.
     declare -f diagnostic | grep -q 'HIBOU_ADMIN_NOM:-' || erreur "Diagnostic arrêté sur le nom du compte administrateur (N893)."
     # N892 : clé SSH refusée par Forgejo réparée à la mise à jour, au démarrage, à l’essai de restauration et à la restauration.

@@ -4286,3 +4286,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc) : une mise à jour interrompue laissait son annonce dans le chat. Les mises à jour suivantes la prenaient pour une annonce posée à la main et la laissaient en place.
 - Diff : une annonce au texte posé d’office par Hibou est reprise par la mise à jour suivante, puis retirée à la fin. Une annonce écrite à la main reste où elle est. L’autotest vérifie cette règle.
+
+### N904 — « dev.fim » dans le sélecteur de l’administrateur
+
+- Constat (banc, étape 6) : les modèles techniques du serveur doc étaient masqués, mais pas ceux du serveur dev, qui arrivent avec le préfixe `dev.`. L’administrateur voyait « dev.fim » (l’autocomplétion) à côté de « Hibou » et « Hibou · Code ». Les autres comptes ne le voyaient pas.
+- Diff : `dev.fim`, `dev.qwen3-embedding` et `dev.qwen3-reranker` sont masqués comme leurs équivalents de doc. L’autotest vérifie la liste.

@@ -148,6 +148,9 @@ VIDES = set("le la les un une des ce cet cette ces il elle ils elles on je tu no
 AUSSI_MOTS = set("aurore avril beau berger blanc blanche bon boucher boulanger bourgeois brun carré chevalier claire court cousin croix dubois fleur fontaine fort france "
                  "grand gros jardin jeune long marchand marin maison mercier meunier moulin noir olive page petit pierre place pont prudence riche rivière roche roi rose "
                  "rouge roux sage serein simple tour vallée vert violette voisin".split())
+# Mots qui précèdent un nom dans un titre : « Dossier de Paul Vernier » (N924).
+TITRES = set("absence anniversaire arrivée attestation bulletin bureau candidature certificat commande compte congés contrat convocation courrier demande départ devis dossier "
+             "entretien facture fiche formation lettre mission ordinateur planning poste rapport visite".split())
 GENRES = {"personne": "Personne", "organisation": "Organisation", "lieu": "Lieu", "projet": "Projet"}
 
 
@@ -175,8 +178,8 @@ def candidats(texte: str, limite: int = 200) -> list:
             extrait = re.sub(r"\s+", " ", texte[max(0, m.start() - 35):m.end() + 35]).strip()
             vus[nom] = (rang, len(vus), extrait)
     for nom in list(vus):   # « Dossier de Paul Vernier » quand « Paul Vernier » est cité seul : sinon « Dossier de » revenait partout avec le vrai nom (N924)
-        m = re.fullmatch(r"[\w’'-]+ (?:(?:de|du|des) |d[’'])(.+ .+)", nom)
-        if m and m[1] in vus:
+        m = re.fullmatch(r"([\w’'-]+) (?:(?:de|du|des) |d[’'])(.+ .+)", nom)
+        if m and m[1].lower() in TITRES and m[2] in vus:   # pas « Antoine de Saint Exupéry » : le prénom resterait en clair
             del vus[nom]
     ordre = sorted(vus.items(), key=lambda kv: kv[1][:2])
     return [(n, e) for n, (_, _, e) in ordre[:limite]] + [(n, "") for n, (r, _, _) in ordre[limite:] if r < 3]

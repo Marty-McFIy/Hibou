@@ -15579,6 +15579,7 @@ assert "dupont" not in anonyme("Contact : Dupont (compte dupont).").lower()
 assert anonyme("Claire Petit suit une procédure claire, à 14:30:25. La clé est posée là. Mot de passe : voir le coffre.", "Mot", "La").endswith("] suit une procédure claire, à 14:30:25. La clé est posée là. Mot de passe : voir le coffre.")
 assert "23 45" not in anonyme("Appelle le 01 23 45 67 89.") + anonyme("Tél.01 23 45 67 89, merci.")   # N923 : collé à un point
 assert "Dossier de Paul Vernier" not in [n for n, _ in d.candidats("Dossier de Paul Vernier\nContact : Paul Vernier")]   # N924
+assert "Antoine" not in anonyme("Vu avec Antoine de Saint Exupéry hier. M. Saint Exupéry valide.")
 assert "[" not in anonyme("std::a 10:11:12") and "fe80" not in anonyme("vu en fe80::1:2")
 assert len(d.candidats("\n".join(f"Nom{chr(65 + i // 26)}{chr(97 + i % 26)}" for i in range(420)))) == 420
 assert [n for n, _ in d.candidats("Vu avec Karim Haddad et Lucie Garnier hier.")][:2] == ["Karim Haddad", "Lucie Garnier"]

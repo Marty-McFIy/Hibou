@@ -4291,7 +4291,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (même essai) : un Word titré « Dossier de Paul Vernier » masquait tout ce titre comme un seul nom ; « Remets les vrais noms » le remettait partout où « Paul Vernier » était cité seul.
 - Cause : les deux formes étaient tenues pour la même personne, la plus longue gagnait.
-- Diff : quand le nom est aussi cité seul, la forme allongée par « … de » est écartée.
+- Diff : quand le nom est aussi cité seul, la forme allongée est écartée si elle commence par un mot de titre (dossier, fiche, contrat…). Un prénom reste masqué avec son nom : « Antoine de Saint Exupéry ».
 - Test : autotest, en échec sans le correctif ; hors banc, Word anonymisé puis remis à l’identique.
 
 ### N925 — Pull request de l’agent fusionnée sans relecture sur un dépôt créé à la main

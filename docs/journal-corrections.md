@@ -4316,3 +4316,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat (banc, étape 7) : avec l’appel d’outils natif d’Open WebUI, les documents et bases d’un dossier ne sont qu’un outil intégré que le modèle choisit d’appeler. Hibou ne l’appelait jamais, administrateur compris : partager un dossier avec des documents ne servait à rien.
 - Diff : le filtre global lit lui-même les documents du dossier, avec la recherche déjà en place et les droits de la personne qui écrit, puis ajoute à la fin du message les passages assez proches de la question (rien sinon), une seule fois, après les autres filtres, avec la date (N204). Une consigne qui demandait au modèle d’appeler l’outil donnait 7 puis 8 bonnes réponses sur 10.
 - Essai du banc : 10 questions dont la réponse n’est que dans le dossier (9 bonnes exigées), 10 questions sans rapport (9 réponses justes et courtes exigées), une personne sans accès à la base.
+
+### N908 — Gabarit d’un fichier joint : sa consigne reste la dernière ligne du message
+
+- Constat (banc) : le gabarit de la procédure jointe n’a été suivi que 2 fois sur 5 sur un passage. Depuis N204, la date s’ajoute après tous les filtres, donc derrière la consigne ferme de N900. Mesure sur 10 avec le même fichier : 9/10 avec la date derrière la consigne, 10/10 avec la date devant. Cause non prouvée.
+- Diff : la date (et les passages d’un dossier, N907) se placent juste avant la consigne ferme du gabarit quand elle est là, sinon à la fin comme avant. L’essai du banc joue le gabarit 10 fois et garde jusqu’aux trois dernières réponses ratées.

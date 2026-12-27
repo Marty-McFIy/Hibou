@@ -45,9 +45,22 @@ def dater(body: dict, ajout: str) -> None:
     if not ajout or ajout in str(c) or {"type": "text", "text": ajout} in (c if isinstance(c, list) else []):
         return
     if isinstance(c, list):
-        c.append({"type": "text", "text": ajout})
+        p = next((x for x in c if isinstance(x, dict) and FIN_GABARIT in str(x.get("text"))), None)
+        if p:
+            p["text"] = avant_gabarit(p["text"], ajout)
+        else:
+            c.append({"type": "text", "text": ajout})
     elif isinstance(c, str):
-        dernier["content"] = c + ajout
+        dernier["content"] = avant_gabarit(c, ajout) if FIN_GABARIT in c else c + ajout
+
+
+FIN_GABARIT = "\n\n---\nÀ faire maintenant : "   # début de la consigne ferme de gabarit_auto (N900), qui doit rester la dernière ligne
+
+
+def avant_gabarit(texte: str, ajout: str) -> str:
+    """Ajout placé juste avant la consigne ferme du gabarit. Fonction pure."""
+    i = texte.rindex(FIN_GABARIT)
+    return texte[:i] + ajout + texte[i:]
 
 
 SEUIL_DOSSIER = 0.35   # N907 : pertinence minimale d'un passage du dossier (recherche et reclassement déjà en place)

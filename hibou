@@ -14415,6 +14415,10 @@ PY
     grep -q '^  for m in qwen3-embedding qwen3-reranker fim dev.qwen3-embedding dev.qwen3-reranker dev.fim; do' "$0" || erreur "Modèle technique de dev dans le sélecteur (N904)."
     # N906 : date du jour ajoutée en fin de message par le filtre global ; N204 : après les autres filtres (« request »), qui lisent la question nue.
     grep -q 'dater(body, getattr(__request__.state, "hibou_date"' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" || erreur "Date du jour absente des messages (N906)."
+    # N778 : la date passe juste avant la consigne ferme du gabarit, qui reste la dernière ligne du message.
+    grep -q 'FIN_GABARIT in c' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
+      && grep -q '"\\n\\n---\\nÀ faire maintenant : ' "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" \
+      || erreur "Date placée après la consigne du gabarit (N778)."
     # N907 : documents d’un dossier signalés au modèle.
     grep -q 'dossier = await lire_dossier(' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" || erreur "Documents d’un dossier jamais cherchés (N907)."
     # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.

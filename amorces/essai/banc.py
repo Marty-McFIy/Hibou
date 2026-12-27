@@ -323,7 +323,7 @@ def autotest():
     with open(os.path.join(ici, "_outils.py"), encoding="utf-8") as f:   # taux : seul, le reste du fichier attend le compte administrateur
         g = {}
         exec(compile(ast.Module([n for n in ast.parse(f.read()).body if getattr(n, "name", "") == "taux"], []), "_outils.py", "exec"), g)
-    for bons, attendu in ((5, "5 fois sur 5"), (4, "4 fois sur 5 ; dernier raté : non"), (3, "3 fois sur 5 ; dernier raté : non ; il en faut 4")):
+    for bons, attendu in ((5, "5 fois sur 5"), (4, "4 fois sur 5 ; ratés : non"), (3, "3 fois sur 5 ; ratés : non | non ; il en faut 4")):
         suite = iter([True] * bons + [False] * (5 - bons))
 
         def modele():

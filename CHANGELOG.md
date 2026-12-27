@@ -27,6 +27,14 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   « Note que » n’enregistre plus rien, et Hibou dit quand la mémoire est coupée (N862) ; volets d’une page gardés dans les Créations (N863) ; l’aperçu d’origine ne
   s’ouvre plus en double (N864) ; un commentaire dans l’en-tête d’une procédure ne l’empêche plus d’être publiée (N865) ; le gabarit
   et « Souviens-toi que » marchent aussi avec un fichier joint (N778) ; un souvenir utile est rappelé même quand la recherche dans la forge répond aussi (N922).
+- **Documents d’un dossier lus d’office** : quand une conversation est dans un dossier, Hibou y cherche lui-même les passages proches de la question,
+  avec les droits de la personne qui écrit, et les joint au message ; rien si aucun passage ne convient (N907).
+- **Date du jour** dans les conversations et les tâches planifiées, ajoutée une seule fois et sans casser le cache ; la consigne d’un gabarit reste la dernière ligne (N906, N908).
+- **Corrigé au banc** : ajouter une personne depuis la page d’administration remarche (N899) ; un gabarit joint est écrit en entier d’un seul coup (N900) ;
+  la fin d’une alerte s’annonce « Rétabli : » (N901) ; rapport de panne : masquage complété (N902) ; une annonce de maintenance laissée par une mise à jour
+  interrompue est reprise puis retirée (N903) ; les modèles techniques restent cachés du sélecteur (N904) ; les PDF scannés sont lus sans pypdfium2 (N905) ;
+  après une restauration de forge, « revenir » dit que seule la sauvegarde de sécurité la défait (N909) ; un partage exporté et les fichiers d’un bundle
+  ne sont plus oubliés ni réécrits sur place (N896, N897).
 
 ## 0.27.0 — 27/12/2026
 

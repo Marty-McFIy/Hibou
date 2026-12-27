@@ -8,7 +8,7 @@ Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843.
 Numéros libres : N780 à N789, N792 à N799, N825 à N829, N845 à N849 ; banc automatique : N923 à N930 pris, libre à partir de N931. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
-à 9 h 24 UTC (c49208f, premier passage de `hibou banc` compris). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
+à 9 h 32 UTC (8c11b96, premier passage de `hibou banc` compris). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles

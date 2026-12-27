@@ -4320,4 +4320,4 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 ### N908 — Gabarit d’un fichier joint : sa consigne reste la dernière ligne du message
 
 - Constat (banc) : le gabarit de la procédure jointe n’a été suivi que 2 fois sur 5 sur un passage. Depuis N204, la date s’ajoute après tous les filtres, donc derrière la consigne ferme de N900. Mesure sur 10 avec le même fichier : 9/10 avec la date derrière la consigne, 10/10 avec la date devant. Cause non prouvée.
-- Diff : la date (et les passages d’un dossier, N907) se placent juste avant la consigne ferme du gabarit quand elle est là, sinon à la fin comme avant. L’essai du banc joue le gabarit 10 fois et garde jusqu’aux trois dernières réponses ratées.
+- Diff : la date (et les passages d’un dossier, N907) se placent juste avant la consigne ferme du gabarit quand elle est là, sinon à la fin comme avant. Avec une image jointe et un appel d’outil, elles ne sont ajoutées qu’une fois (autotest du filtre, en échec avant). L’essai du banc joue le gabarit 10 fois et garde jusqu’aux trois dernières réponses ratées.

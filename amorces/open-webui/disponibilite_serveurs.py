@@ -42,7 +42,8 @@ def dater(body: dict, ajout: str) -> None:
     """Une seule fois : la suite d’un appel d’outil repasse ici."""
     dernier = next((m for m in reversed(body.get("messages") or []) if m.get("role") == "user"), None)
     c = (dernier or {}).get("content")
-    if not ajout or ajout in str(c) or {"type": "text", "text": ajout} in (c if isinstance(c, list) else []):
+    textes = [c] if isinstance(c, str) else [str(x.get("text")) for x in c or [] if isinstance(x, dict)]
+    if not ajout or any(ajout in x for x in textes):
         return
     if isinstance(c, list):
         p = next((x for x in c if isinstance(x, dict) and FIN_GABARIT in str(x.get("text"))), None)
@@ -164,7 +165,7 @@ class Filter:
 
 
 assert date_du_jour(datetime.datetime(2026, 12, 27, 9, 5)).endswith("nous sommes le dimanche 27 décembre 2026, il est 9 h 05.)")
-for _c in ("Bonjour", [{"type": "text", "text": "Bonjour"}]):
+for _c in ("Bonjour", [{"type": "text", "text": "Bonjour"}], "Bonjour" + FIN_GABARIT, [{"type": "text", "text": "Bonjour" + FIN_GABARIT}]):
     _b = {"messages": [{"role": "user", "content": _c}, {"role": "assistant", "content": ""}]}
     dater(_b, "\n\n(date)"); dater(_b, "\n\n(date)")
     assert str(_b["messages"][0]["content"]).count("(date)") == 1

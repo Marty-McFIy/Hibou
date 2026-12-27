@@ -186,6 +186,10 @@ puis `hibou essai` complet sur le bundle final (voir « Corrections de la relect
 
 ### À la publication
 
+- **Règle depuis la 0.28.0** : le relevé avant publication reprend chaque étape de la liste d’essais du relais avec « faite », « en partie » (ce qui manque)
+  ou « pas faite ». La version ne sort que si toutes les étapes possibles au banc sont faites, celles des versions précédentes restées en suspens comprises.
+- Restées en suspens de la 0.27.0 : 1, 4, 6 à 12, 14 à 16, 20, 22 à 28 pas faites ; 2, 3, 5, 13, 18, 19 et 21 en partie (détail dans le relevé de la 0.28.0).
+
 - Remplacer « (0.33.0) » et « (0.34.0) » dans `docs/FONCTIONNALITES.md` par le vrai numéro ; notes de version, PDF du manuel, captures, `VERSION_HIBOU`.
 
 ### À garder dans les fusions suivantes

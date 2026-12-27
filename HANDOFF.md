@@ -46,6 +46,13 @@ faite à la main sur une vraie installation l’autoriserait : ne jamais en déc
 4. Longue réponse, souvenirs allumés et panneau ouvert : pas de gel. Temps du premier mot avant et après la coupure des outils.
 5. `hibou revenir forge`, puis nouvelle mise à jour. Captures, note de version, PDF du manuel.
 
+### Relevé des essais au banc, 27/12/2026 au soir (liste « Hibou 0.27.0 » ci-dessous, étapes 1 à 28)
+
+- Faites : 1, 5, 7, 8, 9, 10, 12, 13, 14, 15, 17 (série de 10 images à refaire en 0.28.0), 18.
+- En partie : 4 (ComfyUI), 6 (bouton Image), 11 (fenêtre de partage, avec l’essai final), 16 (arrêt de ComfyUI), 19 (forge réinstallée : un second hôte),
+  20 (postes), 21 (famille et action proposées la nuit, puis relues).
+- Pas faites : 2 (de la 0.26.0 directement vers la 0.28.0), 3 (avec `hibou bench` avant et après), 22 à 26, 27 et 28 (essai final).
+
 ## Hibou 0.27.0 « fiabilité » : état au 27/12/2026 (PR 117, base `main`)
 
 Version 0.27.0. Réunit, chacune par une fusion : sauvegardes et dépannage (N700 à N705), bonnes pratiques (PR 115, N670 à N683), avis et idées

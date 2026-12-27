@@ -4297,3 +4297,9 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat (banc, étape 10) : un PDF scanné déposé dans `hibou-import` partait en échec, et dans `materiel/a-ranger/` il partait dans `a-verifier/`. Dans les deux cas, l’erreur était `ModuleNotFoundError`. L’image d’Open WebUI 0.14 n’a plus `pypdfium2`, qui servait à transformer une page en image.
 - Diff : `lire_pdf.py` utilise `pypdfium2` s’il est présent. Sinon, il prend l’image de chaque page scannée avec `pypdf`, déjà présent, et la passe à rapidocr. Taille limitée à 4000 pixels, comme avant.
 - Test (banc, vraie image 0.14.3) : scan d’une page, penché de 0,6° et flouté. Le texte est lu, accents et numéro de série compris.
+
+### N906 — Le chat et les tâches planifiées ne connaissaient pas la date du jour
+
+- Constat (banc, étape 9) : une tâche planifiée répondait qu’elle n’avait pas accès à la date. Dans le chat ordinaire, « Quelle est la date du jour ? » donnait une date inventée (« 2026-01-15 »).
+- Diff : le filtre global `disponibilite_serveurs` ajoute en fin du dernier message de la personne le jour, la date et l’heure, dans son fuseau (Paris par défaut). Le début de la conversation ne change pas, il reste donc dans le cache du modèle. Rien n’est ajouté aux demandes internes (titres, suggestions).
+- Test (banc) : le chat répond « 27 décembre 2026 » ; la tâche `[notification]` envoie « Nous sommes le dimanche 27 décembre 2026. »

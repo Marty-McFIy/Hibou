@@ -14408,6 +14408,8 @@ PY
     grep -q '\[\[ -n "\$rang" || -t 0 \]\] || rang=' "$0" || erreur "Ajout par la page : rang demandé sans terminal (N899)."
     # N901 : fin d’alerte lisible dans la notification groupée.
     grep -q '{{if eq .status "resolved"}}Rétabli : {{end}}' "$0" || erreur "Fin d’alerte illisible dans les notifications (N901)."
+    # N903 : annonce d’office d’une mise à jour interrompue retirée par la suivante.
+    grep -q '"ANNONCE Mise à jour de Hibou en cours ("\*) export HIBOU_MAINT_AUTO=poser' "$0" || erreur "Annonce d’une mise à jour interrompue jamais retirée (N903)."
     # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.
     declare -f diagnostic | grep -q 'HIBOU_ADMIN_NOM:-' || erreur "Diagnostic arrêté sur le nom du compte administrateur (N893)."
     # N892 : clé SSH refusée par Forgejo réparée à la mise à jour, au démarrage, à l’essai de restauration et à la restauration.
@@ -18097,6 +18099,9 @@ maintenance_auto() {  # debut|fin libellé : annonce d’office de « hibou mett
     [[ -z "${HIBOU_MAINT_AUTO:-}" ]] || return 0
     r=$( ( source "$BUNDLE/config.env"; maintenance_forge etat ) 2>/dev/null ) || { note "Annonce de maintenance non posée (forge injoignable)."; return 0; }
     case "$r" in
+      # N903 : annonce d’office laissée par une mise à jour interrompue : reprise à notre compte, donc retirée à la fin.
+      "ANNONCE Mise à jour de Hibou en cours ("*) export HIBOU_MAINT_AUTO=poser; trap 'ha_reprise; maintenance_auto_echec' EXIT
+        note "Annonce laissée par une mise à jour interrompue : je la retirerai à la fin." ;;
       ANNONCE*) export HIBOU_MAINT_AUTO=garder; note "Annonce de maintenance déjà affichée : je la laisse, retire-la à la fin (hibou maintenance retirer)." ;;
       AUCUNE|SANSCHAT)
         local t="Mise à jour de Hibou en cours ($2) : le chat ou les assistants peuvent être coupés quelques minutes. Pense à enregistrer ton travail."

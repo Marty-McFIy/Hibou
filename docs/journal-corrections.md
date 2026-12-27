@@ -4281,3 +4281,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 ### N902 — Rapport de panne : masquage complété
 
 - Diff : `amorces/diagnostic/anonymiser.py` masque aussi les noms d’instances de l’agent de code ; noms du produit gardés tels quels. Autotest complété.
+
+### N903 — Annonce de mise à jour restée affichée
+
+- Constat (banc) : une mise à jour interrompue laissait son annonce dans le chat. Les mises à jour suivantes la prenaient pour une annonce posée à la main et la laissaient en place.
+- Diff : une annonce au texte posé d’office par Hibou est reprise par la mise à jour suivante, puis retirée à la fin. Une annonce écrite à la main reste où elle est. L’autotest vérifie cette règle.

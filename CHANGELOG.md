@@ -95,6 +95,10 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
   Chapitres plus courts, étapes numérotées, endroit où lancer chaque commande, trois encadrés, captures en thème clair ; toutes les commandes,
   tous les réglages et tous les noms d’alerte à la fin (N741).
 
+**README, après la publication**
+
+- **Badges du README** : version, licence et réseau sont des images du dépôt ; ils s’affichent même quand le service shields.io ne répond pas (N910).
+
 ## 0.26.0 — 26/12/2026
 - **Open WebUI 0.14.3** : outils, boutons, exports, textes en français et charte adaptés. Après la mise à jour, chacun se reconnecte une fois. Les anciens formats `.doc` et `.ppt` ne sont plus lus : les enregistrer en `.docx` ou `.pptx` (N560).
 - **.NET 10** : l’agent de code, la CI, le modèle de projet C# et le miroir NuGet quittent .NET 8, qui n’est plus maintenu ; un projet resté en .NET 8 se construit encore (#95, N561).

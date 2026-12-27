@@ -4321,3 +4321,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc) : le gabarit de la procédure jointe n’a été suivi que 2 fois sur 5 sur un passage. Depuis N204, la date s’ajoute après tous les filtres, donc derrière la consigne ferme de N900. Mesure sur 10 avec le même fichier : 9/10 avec la date derrière la consigne, 10/10 avec la date devant. Cause non prouvée.
 - Diff : la date (et les passages d’un dossier, N907) se placent juste avant la consigne ferme du gabarit quand elle est là, sinon à la fin comme avant. Avec une image jointe et un appel d’outil, elles ne sont ajoutées qu’une fois (autotest du filtre, en échec avant). L’essai du banc joue le gabarit 10 fois et garde jusqu’aux trois dernières réponses ratées.
+
+### N909 — Retour de forge après une restauration : le message dit où aller
+
+- Constat (banc, étape 19) : une restauration de forge remplace la VM entière, instantané d’avant mise à jour compris. « hibou revenir forge » disait seulement qu’il n’y avait pas d’instantané, sans parler de la sauvegarde de sécurité prise juste avant.
+- Diff : la restauration prévient que l’instantané disparaît ; « revenir forge » sans instantané renvoie vers « hibou restaurer forge » et la sauvegarde de sécurité la plus récente. La page d’administration n’a pas de bouton « revenir » : rien à y changer.

@@ -5146,7 +5146,10 @@ revenir() {  # rôle [bundle]
   id="HIBOU_VMID_${role^^}"; id="${!id}"; ip="HIBOU_IP_${role^^}"; ip="${!ip}"
   qm status "$id" >/dev/null 2>&1 || erreur "La VM $role ($id) n’est pas sur cet hôte." "Lance la commande sur l’hôte Proxmox qui la porte."
   quand=$(qm config "$id" --snapshot "$INSTANTANE" 2>/dev/null | awk '/^snaptime:/ {print $2}')
-  [[ -n "$quand" ]] || erreur "La VM $role n’a pas d’instantané d’avant mise à jour." "Il est pris au début de chaque « hibou mettre-a-jour $role »."
+  # N909 : une restauration de forge remplace la VM entière, instantané compris ; le retour passe alors par sa sauvegarde de sécurité.
+  [[ -n "$quand" ]] || { [[ "$role" == forge ]] && erreur "La VM forge n’a pas d’instantané d’avant mise à jour : une restauration l’a effacé, ou aucune mise à jour n’a été faite depuis." \
+      "Pour défaire une restauration : hibou restaurer forge, puis choisis la sauvegarde de sécurité prise juste avant (la plus récente de la liste)."
+    erreur "La VM $role n’a pas d’instantané d’avant mise à jour." "Il est pris au début de chaque « hibou mettre-a-jour $role »."; }
   quand=$(date -d "@$quand" '+%d/%m/%Y à %H:%M')
   note "La VM $role va revenir à son état du $quand, juste avant la dernière mise à jour. Elle redémarre.
         Tout ce qui a été fait dedans depuis sera perdu$([[ "$role" == forge ]] && printf ' (dépôts, tickets, comptes, conversations du chat)')."
@@ -5211,6 +5214,7 @@ restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente
   IFS=$'\t' read -r vol quand _ <<< "$vol"; age=$quand; quand=$(date -d "@$quand" '+%d/%m/%Y à %H:%M')
   note "La VM forge va revenir à son état du $quand, puis être réalignée sur ce bundle ($VERSION_HIBOU).
         Tout ce qui a été fait dans forge depuis sera perdu : dépôts, tickets, comptes, conversations du chat, tableaux.
+        L’instantané d’avant mise à jour de forge disparaît aussi : « hibou revenir forge » ne sera plus possible (N909).
         L’état actuel est sauvegardé d’abord sur $st (restaurable de la même façon)."
   # N894 : la VM revient sur le stockage où vivait son disque (forge déplacée sur un SSD, par exemple), si la place suffit ;
   # sinon sur le stockage par défaut, annoncé avant la confirmation.
@@ -14415,6 +14419,8 @@ PY
     grep -q '^  for m in qwen3-embedding qwen3-reranker fim dev.qwen3-embedding dev.qwen3-reranker dev.fim; do' "$0" || erreur "Modèle technique de dev dans le sélecteur (N904)."
     # N906 : date du jour ajoutée en fin de message par le filtre global ; N204 : après les autres filtres (« request »), qui lisent la question nue.
     grep -q 'dater(body, getattr(__request__.state, "hibou_date"' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" || erreur "Date du jour absente des messages (N906)."
+    # N909 : « revenir forge » sans instantané renvoie à la sauvegarde de sécurité.
+    grep -q 'une restauration l’a effacé' "$ICI_HIBOU/hibou" || erreur "Retour sans instantané mal expliqué (N909)."
     # N778 : la date passe juste avant la consigne ferme du gabarit, qui reste la dernière ligne du message.
     grep -q 'FIN_GABARIT in c' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
       && grep -q '"\\n\\n---\\nÀ faire maintenant : ' "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" \

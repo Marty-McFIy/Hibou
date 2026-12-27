@@ -7,8 +7,8 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N779, N884 à N886),
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843.
-Numéros libres : N780 à N789, N792 à N799, N825 à N829, N844 à N849. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
-à 8 h UTC (531e392, 0.27.0 publiée comprise). Reste, dans l’ordre : le banc, puis si utile les essais de cette version pour `hibou banc` (`amorces/essai/versions/0.35.0.py`, à écrire).
+Numéros libres : N780 à N789, N792 à N799, N825 à N829, N844 à N849 ; banc automatique : N923 à N927 pris. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
+à 8 h UTC (531e392, 0.27.0 publiée comprise). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles
@@ -27,6 +27,20 @@ d’OpenCode reprise par la 2.6.7, scripts des postes Windows avec PowerShell 7 
   relais de courriel (N430).
 
 ### Essais au banc : une mise à jour, huit passages
+
+**`hibou banc` en fait une partie seul** (`amorces/essai/versions/0.35.0.py`, N927 ; numéros N928 et N929 libres), un résultat par ligne du compte rendu. Le compte B y a son propre projet, retiré à la fin.
+
+| Passage | Fait par `hibou banc` | Reste à la main |
+| --- | --- | --- |
+| 1 | Mise à jour, diagnostic, essai | État de départ de B et C, `voix/` mis de côté, tailles, `free -h` |
+| 2 | Accueil, outils réduits, ticket, `/en-procedure`, fiche d’équipement, anonymisation (texte et Word, aller et retour), modèles Word et Excel, quiz, présentation, fiche de révision, résumé audio réécrit par la dictée, calcul et graphique dans un navigateur | Micro sous Chrome, Edge et Firefox ; fichiers ouverts dans Office ; justesse des textes |
+| 3 | Rien | Tout (Windows, `hibou` dans PowerShell et `cmd`, téléphone) |
+| 4 | Plan, défaut reproduit et corrigé, avis et risque, aperçu ouvert à dev et refusé à A, remarque reprise, fusion, notes de version, annulation, découpage | Conversations de `code.`, code repris d’ailleurs, captures et film, `hibou-solutions`, lenteurs, vraie base, npm, trois aperçus |
+| 5 | Fiche de secours, `conformite --pdf`, archive de B préparée | Le reste |
+| 6, 7 | `hibou-nuit` invisible pour A et B | Le reste |
+| 8 | Étape `retour`, si elle est demandée | Le reste |
+
+La liste détaillée ci-dessous reste la référence pour ce qui se fait à la main. Essais joués hors banc avec des modèles doc et dev simulés : au premier passage, un échec peut venir de l’essai lui-même.
 
 Après ceux de la 0.28.0. Les points entre parenthèses sont tous prouvés par le passage : ne pas les refaire à part. Une seule mise à jour de chaque VM.
 Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 et 8 prennent du temps machine : lance-les, puis passe à la suite.

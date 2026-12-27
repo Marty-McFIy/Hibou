@@ -30,9 +30,10 @@ def mesure(nom, valeur):
     print(f"M\t{nom}\t{valeur}", flush=True)
 
 
-def ecran(nom, url):
-    """Page à photographier à l’étape « captures », avec le compte a."""
-    print(f"C\t{nom}\t{url}", flush=True)
+def ecran(nom, url, question="", attendu="", fichier="", contenu=""):
+    """Page à photographier à l’étape « captures », avec le compte a. question : posée d’abord dans la page du chat, fichier joint, pour ce qui
+    ne marche que dans un vrai navigateur ; « attendu » est cherché dans la réponse, espaces mises à part."""
+    print("\t".join(("C", nom, url, question, attendu, fichier, base64.b64encode(contenu.encode()).decode())).rstrip("\t"), flush=True)
 
 
 def admin_forge(m, p, corps=None):

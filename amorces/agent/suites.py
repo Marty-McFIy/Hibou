@@ -231,20 +231,23 @@ def fusions(ids):
         page += 1
     for r in depots:
         depot = r["name"]
-        vu, neuf = etat.get(depot), depot not in etat
-        if vu and vu.get("maj") == r["updated_at"] and not vu.get("attend"):
-            continue
+        neuf = depot not in etat
         vu = etat.setdefault(depot, {"sha": "", "tag": ""})
         try:
+            # Lues à chaque passage (N926) : une étiquette posée depuis la page de la forge ou par l'API ne change pas « updated_at », seul un git push le fait.
+            tags = [x["name"] for x in a.api("GET", f"/repos/{a.ORG}/{depot}/tags?limit=50") or [] if VERSION.match(x["name"])]
+            tag = tags[0] if tags else ""
+            if vu.get("maj") == r["updated_at"] and not vu.get("attend") and tag == vu["tag"]:
+                continue
             princ = r.get("default_branch") or "main"
             sha = a.api("GET", f"/repos/{a.ORG}/{depot}/branches/{urllib.parse.quote(princ, safe='')}")["commit"]["id"]
-            tags = [x["name"] for x in a.api("GET", f"/repos/{a.ORG}/{depot}/tags?limit=50") or [] if VERSION.match(x["name"])]
             if neuf:   # projet découvert : on part d'ici, sans revenir sur le passé
-                vu |= {"sha": sha, "tag": tags[0] if tags else "", "maj": r["updated_at"]}
+                vu |= {"sha": sha, "tag": tag, "maj": r["updated_at"]}
                 garder(); continue
-            if tags and tags[0] != vu["tag"]:
-                vu["tag"] = tags[0]; garder()   # noté d'abord : un échec n'est pas rejoué toutes les deux minutes
-                notes_de_version(depot, tags[0], tags[1] if len(tags) > 1 else "")
+            if tag != vu["tag"]:
+                vu["tag"] = tag; garder()   # noté d'abord : un échec n'est pas rejoué toutes les deux minutes
+                if tag:   # vide : étiquette retirée, ou projet refait sous le même nom
+                    notes_de_version(depot, tag, tags[1] if len(tags) > 1 else "")
             if sha != vu["sha"]:
                 if vu.get("attend", {}).get("sha") != sha:
                     vu["attend"] = {"sha": sha, "depuis": int(time.time())}

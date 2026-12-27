@@ -1,7 +1,7 @@
 """
 title: Documents joints
 author: Hibou
-version: 0.1.1
+version: 0.1.2
 description: Trois demandes en français, sans bouton : « Anonymise ce document » (puis « Remets les vrais noms ») « Remplis ce modèle » (Word ou Excel, mise en page gardée) et « Fais un résumé audio ».
 """
 # N773, N774, N779 : le modèle ne recopie jamais le document. Il classe des noms ou donne la valeur de zones numérotées ; ce filtre fait le reste
@@ -128,7 +128,7 @@ REGLES = [   # (genre, forme, groupe à masquer) : ce qui se reconnaît sans mod
     ("Numéro", r"(?<!\d)(?:\d{4}[ -]?){3}\d{4}(?!\d)", 0),                                                 # carte bancaire
     ("Numéro", r"(?<!\d)[12][ .]?\d{2}[ .]?\d{2}[ .]?\d[\dAB][ .]?\d{3}[ .]?\d{3}(?:[ .]?\d{2})?(?!\d)", 0),  # sécurité sociale
     ("Numéro", r"(?<!\d)\d{3} ?\d{3} ?\d{3} ?\d{5}(?!\d)|(?i:siren)\D{0,5}(?:\d{3} ?){3}", 0),                # SIRET, SIREN
-    ("Téléphone", r"(?<![\d.])(?:(?:\+|00)33[ .-]?(?:\(0\)[ .-]?)?|0)[1-9](?:[ .-]?\d{2}){4}(?![\d.])", 0),
+    ("Téléphone", r"(?<!\d)(?<!\d\.)(?:(?:\+|00)33[ .-]?(?:\(0\)[ .-]?)?|0)[1-9](?:[ .-]?\d{2}){4}(?!\.?\d)", 0),
     ("Immatriculation", r"\b[A-HJ-NP-TV-Z]{2}-\d{3}-[A-HJ-NP-TV-Z]{2}\b", 0),
     ("Date de naissance", r"(?i)\bnée?s? le (\d{1,2}[ /.-](?:\d{1,2}|[a-zéû]+)[ /.-]\d{2,4})", 1),
     ("Adresse MAC", r"(?i)(?<![\w:-])[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}(?![\w:-])", 0),
@@ -174,6 +174,10 @@ def candidats(texte: str, limite: int = 200) -> list:
         if nom not in vus or rang < vus[nom][0]:
             extrait = re.sub(r"\s+", " ", texte[max(0, m.start() - 35):m.end() + 35]).strip()
             vus[nom] = (rang, len(vus), extrait)
+    for nom in list(vus):   # « Dossier de Paul Vernier » quand « Paul Vernier » est cité seul : sinon « Dossier de » revenait partout avec le vrai nom (N924)
+        m = re.fullmatch(r"[\w’'-]+ (?:(?:de|du|des) |d[’'])(.+ .+)", nom)
+        if m and m[1] in vus:
+            del vus[nom]
     ordre = sorted(vus.items(), key=lambda kv: kv[1][:2])
     return [(n, e) for n, (_, _, e) in ordre[:limite]] + [(n, "") for n, (r, _, _) in ordre[limite:] if r < 3]
 

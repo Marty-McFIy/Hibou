@@ -22,7 +22,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Fiches des grands équipementiers livrées d’avance** : 4 716 modèles de 35 marques (Cisco, HPE, Dell, Fortinet, Juniper, Arista, Lenovo, Synology, APC…).
   Cite un modèle, Hibou répond d’après sa fiche : ports, PoE, alimentation, poids, lien du constructeur. À parcourir dans `fiches-livrees/` du dépôt `materiel` (N790, N791).
 - **Corrigé à la relecture** : noms et mots de passe oubliés par l’anonymisation (N884), totaux faux sur certains tableaux (N885), modèle `.dotx` (N886),
-  consignes mêlées quand un document est anonymisé ou résumé en audio (N889).
+  consignes mêlées quand un document est anonymisé ou résumé en audio (N889), téléphone en fin de phrase et titre collé au nom dans l’anonymisation (N923, N924).
 
 ### Hibou · Code et ses agents
 
@@ -56,7 +56,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Gros ticket découpé** : l’étiquette `hibou-decoupe` propose deux à huit petits tickets ; `hibou` les fait dans l’ordre, le suivant une fois le précédent fusionné (N813).
 - **Plusieurs solutions comparées** : l’étiquette `hibou-solutions` en écrit trois, l’une après l’autre ; les tests de chacune départagent les autres (N817).
 - **Retour arrière d’une fusion** : quand `main` casse, Hibou rejoue les tests avant et après la fusion, puis ouvre la pull request d’annulation avec la cause probable (N811).
-- **Notes de version** : une étiquette `v1.2.0` posée sur un projet remplit sa page de version d’après les pull requests fusionnées (N812).
+- **Notes de version** : une étiquette `v1.2.0` posée sur un projet remplit sa page de version d’après les pull requests fusionnées (N812), même créée depuis la page de la forge (N926).
+- **Jamais fusionnée sans toi** : sur un dépôt créé à la main, sans approbation exigée, la pull request de l’agent attend une personne (N925).
 - **npm à jour** : la pull request du lundi met aussi à jour `package.json` et son fichier de verrouillage (N814).
 - **Vraie base pour les tests** : `.hibou/base` contenant `postgres` ou `mariadb` ouvre une base neuve à chaque passage, chez l’agent comme dans la CI (N815).
 - **Relecteurs spécialisés et niveau de risque** : l’avis commence par « Risque faible, moyen ou élevé » et sa raison ; sécurité, données, infrastructure, performances ou interface,

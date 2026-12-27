@@ -45,8 +45,9 @@ sur un banc »). Les essais propres à une version sont dans `amorces/essai/vers
 - `MANUEL` : ce qui reste à essayer à la main ; recopié dans le compte rendu.
 - `avant(role)` et `apres(role)`, avant et après la mise à jour, avec deux comptes : `a` (équipe doc), puis `b` (doc et dev).
 - `controle("libellé", fonction)` : la fonction rend un détail, ou échoue par `assert` ; `Reserve` pour « à regarder ». Un échec n’arrête rien.
-- `ecran("nom", adresse)` : page à photographier ; `mesure("nom", valeur)` : valeur comparée avant et après.
-- Déjà là : les fonctions de `hibou_essai.py` (`discuter`, `joindre`, `api`, `forgejo`…) et de `versions/_outils.py`.
+- `COMMANDES` : `(contrôle, commande, motif)`, lancées sur l’hôte après ces essais ; `{bundle}` est remplacé, la sortie doit contenir le motif.
+- `ecran("nom", adresse)` : page à photographier ; avec `question`, `attendu` et `fichier`, la question est d’abord posée dans la page ; `mesure("nom", valeur)` : valeur comparée avant et après.
+- Déjà là : les fonctions de `hibou_essai.py` (`discuter`, avec `suite=True` pour continuer la conversation, `joindre`, `api`, `forgejo`…) et de `versions/_outils.py`.
 
 Une fonction nouvelle arrive avec son essai, ou avec une ligne dans `MANUEL`. Ce fichier est public : rien de propre à un banc.
 

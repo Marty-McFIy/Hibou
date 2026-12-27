@@ -200,6 +200,9 @@ Sans retour possible : copies de conversations des pouces (N731), données effac
 ### Pour les versions suivantes
 
 - **Chat** : assemblée, voir plus haut. Garder `ENABLE_ARTIFACTS=false` avec les Créations, et `dossiers_partage.py` (N596).
+- **0.35.0, comptes appliqués vite** : un ajout ou un retrait par la page refait toute la mise à jour de forge, doc et dev (17 min mesurées au banc, chat relancé).
+  Aucune étape limitée aux comptes n’existe (`saute comptes` fait l’inverse). À écrire : une étape « comptes seuls » (Forgejo, chat, Grafana, clés de doc et dev,
+  `hibou-acces`) appelée par `comptes` à la place de `appliquer_role` ; but : moins de 2 minutes, chat jamais relancé pour les autres.
 - **1.0.0** : tunnel entre les VM et clé propre à Grafana (N680, N681, réservés).
 - **Office et navigateur** : leur origine dans `CORS_ALLOW_ORIGIN` et, dans un cadre, dans `frame-ancestors`.
 - **À chaque version d’Open WebUI** : `dossiers_partage.py` retouche six fichiers ; texte introuvable, le partage reste fermé et l’installation le dit.

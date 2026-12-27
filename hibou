@@ -16285,7 +16285,7 @@ banc_suite() {  # bundle avant|apres|captures|menage|etat|garde dossier — sur 
   "${rs[@]}" "$b/hibou" "hibou@$f:hibou-bundle/hibou" && "${rs[@]}" --delete --exclude __pycache__ --mkpath "$b/amorces/essai/" "hibou@$f:hibou-bundle/amorces/essai/" \
     || erreur "Copie des essais vers forge impossible."
   { deploie dev && ssh_vm "$f" "curl -fsS -m 5 http://$HIBOU_IP_DEV:8080/health >/dev/null 2>&1"; } || sans_dev=--sans-dev
-  printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo HIBOU_IMBRIQUE=1 NO_COLOR=1 bash hibou-bundle/hibou banc-forge hibou-bundle $phase $sans_dev"
+  printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo HIBOU_IMBRIQUE=1 NO_COLOR=1 HIBOU_BANC_AVANT=${HIBOU_BANC_AVANT:-1} bash hibou-bundle/hibou banc-forge hibou-bundle $phase $sans_dev"
   [[ "$phase" != captures ]] || "${rs[@]}" --rsync-path "sudo rsync" "hibou@$f:/srv/hibou/banc/captures/" "$3/captures/"
   [[ "$phase" == avant || "$phase" == apres ]] || return 0
   for r in $(roles_locaux); do
@@ -16335,7 +16335,7 @@ banc_forge() {  # bundle avant|apres|captures|menage [--sans-dev] — dans la VM
     for r in a b; do
       # C : écran à photographier plus tard ; le reste remonte à l’hôte.
       { printf '%s\n' "$mdp"; jq -nc --arg n "$ADMIN" --arg m "$MDP" --arg e "$HIBOU_ADMIN_MAIL" '{nom: $n, mdp: $m, mail: $e}'; } \
-        | docker exec -i "$c" python3 /tmp/hibou-banc/hibou_essai.py "$DOMAINE" "essai-banc-$r" /tmp/hibou-banc/ca.crt "" "${options[@]}" \
+        | docker exec -i -e "HIBOU_BANC_AVANT=${HIBOU_BANC_AVANT:-1}" "$c" python3 /tmp/hibou-banc/hibou_essai.py "$DOMAINE" "essai-banc-$r" /tmp/hibou-banc/ca.crt "" "${options[@]}" \
             --composants "$(composants_actifs)" --banc "/tmp/hibou-banc/versions/$s.py" "$phase" "$r" \
         | sed -u -e "/^C\t/{s/^C\t//;w $d/ecrans.un" -e 'd}' || printf 'R\techec\tEssais %s, compte %s\tarrêtés avant la fin\n' "$s" "$r"
       cat "$d/ecrans.un" >> "$d/ecrans.tsv"

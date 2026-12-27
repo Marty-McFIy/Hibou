@@ -39,7 +39,7 @@ body:
     id: rapport
     attributes:
       label: Rapport
-      description: Extrait de `./hibou diagnostic` ou de `./hibou essai` (rapports sans secret dans `/root`).
+      description: Fichier écrit par `./hibou diagnostic --panne` dans `/root` (secrets, personnes et adresses remplacés). Relis-le avant de le joindre.
       render: text
   - type: input
     id: materiel

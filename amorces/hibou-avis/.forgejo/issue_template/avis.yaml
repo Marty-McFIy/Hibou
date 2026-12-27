@@ -1,0 +1,38 @@
+name: Donner un avis
+about: Ce qui marche, ce qui gêne ou ce qui bloque dans Hibou.
+labels: ["avis"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ton nom et ce que tu écris ici sont visibles de toute l’équipe. Rien d’autre n’est transmis : ni ta conversation, ni tes fichiers.
+        N’écris ni mot de passe, ni information confidentielle.
+  - type: dropdown
+    id: gene
+    attributes:
+      label: Est-ce que ça t’empêche de travailler ?
+      options:
+        - Oui, je ne peux pas avancer
+        - Ça me gêne, mais j’avance
+        - Non, tout va bien
+    validations:
+      required: true
+  - type: dropdown
+    id: ou
+    attributes:
+      label: Où ?
+      options:
+        - Chat
+        - Hibou · Code
+        - Documentation
+        - Forge
+        - Ailleurs
+    validations:
+      required: true
+  - type: textarea
+    id: recit
+    attributes:
+      label: Que s’est-il passé ?
+      description: Ce que tu voulais faire, ce que Hibou a fait. Une phrase suffit.
+    validations:
+      required: true

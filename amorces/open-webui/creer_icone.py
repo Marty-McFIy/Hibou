@@ -1,7 +1,7 @@
 """
 title: Créer une icône
 author: Hibou
-version: 0.1.0
+version: 0.2.0
 description: Génère une icône avec ComfyUI (carte d’images de doc), la détoure, la ramène aux couleurs de la charte et la vectorise en SVG.
 """
 # Hors ligne : Pillow et numpy sont dans l’image d’Open WebUI ; vtracer (vectorisation) est livré par le bundle dans
@@ -138,6 +138,15 @@ def comfy(url, prompt, modele, taille, graine, attente=180):
           "7": {"class_type": "CLIPTextEncode", "inputs": {"text": NEGATIF, "clip": ["4", 1]}},
           "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
           "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "hibou-icone", "images": ["8", 0]}}}
+    if modele.startswith("z_image"):   # Z-Image-Turbo : trois fichiers, 8 pas, pas de « à éviter » (graphe de workflow_image, script hibou)
+        wf["3"]["inputs"].update(steps=8, cfg=1, sampler_name="res_multistep", scheduler="simple", model=["12", 0])
+        wf["6"]["inputs"]["clip"], wf["8"]["inputs"]["vae"] = ["10", 0], ["11", 0]
+        wf.update({"4": {"class_type": "UNETLoader", "inputs": {"unet_name": modele, "weight_dtype": "default"}},
+                   "5": {"class_type": "EmptySD3LatentImage", "inputs": wf["5"]["inputs"]},
+                   "7": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}},
+                   "10": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen_3_4b_fp8_mixed.safetensors", "type": "lumina2", "device": "default"}},
+                   "11": {"class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}},
+                   "12": {"class_type": "ModelSamplingAuraFlow", "inputs": {"shift": 3, "model": ["4", 0]}}})
     req = urllib.request.Request(url + "/prompt", json.dumps({"prompt": wf}).encode(), {"Content-Type": "application/json"})
     pid = json.load(urllib.request.urlopen(req, timeout=30))["prompt_id"]
     fin = time.time() + attente

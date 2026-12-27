@@ -13,6 +13,10 @@
 7. Les polices et ressources de la charte restent locales. Pour toucher à la charte :
    [charte/CONTRIBUTING.md](charte/CONTRIBUTING.md).
 8. Aucun secret (mot de passe, jeton, clé) dans le dépôt, les journaux ou les rapports : remplace-le par `***`.
+9. Contrôle anti-fuite avant chaque envoi, à activer une fois par clone : `git config core.hooksPath .github/crochets`.
+   La CI le refait, mais trop tard : le dépôt est public. Il connaît des règles générales ; les vraies valeurs de ton site
+   (adresses, noms, numéros), une par ligne, vont dans `~/.config/hibou/valeurs-site` sur ton poste et dans le secret GitHub
+   `HIBOU_VALEURS_SITE`, jamais dans le dépôt. Un nombre court s’écrit `re:vlan\D{0,5}123\b`.
 
 Les fonctions encore à valider sont listées dans [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md).
 
@@ -40,6 +44,7 @@ bash -n hibou && shellcheck -S error hibou   # syntaxe
 ./hibou autotest                             # cohérence des réglages (Python : numpy, pillow, vtracer, requests, pyyaml)
 python3 -B amorces/generer-amorces.py        # amorces embarquées dans hibou à jour (--ecrire pour les refaire)
 python3 .github/scripts/liens.py             # liens de la documentation
+python3 .github/scripts/fuites.py            # rien de propre à un site, aucun secret
 ```
 
 `./hibou autotest` vérifie sans matériel la cohérence des paliers, des modèles, des images et de la répartition des cartes.

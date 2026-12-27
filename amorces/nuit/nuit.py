@@ -6,7 +6,7 @@
 # configuration d'une nuit à l'autre) et dans le journal d'audit. Le modèle de dev rédige le rapport du matin (anomalies,
 # écarts, actions proposées), publié en ticket dans hibou-nuit et annoncé par ntfy. Aucune commande d'écriture : rien n'est
 # changé sur le SI. Arrêt d'urgence : fichier ARRET (hibou-nuit arreter), relu avant chaque lecture.
-import base64, datetime, json, os, re, ssl, subprocess, sys, time, urllib.request
+import base64, datetime, json, os, re, ssl, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
 D = os.environ.get("HIBOU_NUIT_DOSSIER", "/srv/hibou/nuit")
 ARRET = os.path.join(D, "ARRET")
@@ -83,11 +83,19 @@ def arret():
     return os.path.exists(ARRET)
 
 
-def http(url, methode="GET", corps=None, entetes=None, verifier=True, delai=60):
-    ctx = None if verifier else ssl._create_unverified_context()
+class MemeHote(urllib.request.HTTPRedirectHandler):
+    """Une redirection vers un autre hôte n'emporte pas l'en-tête d'autorisation : elle est refusée."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl)[:2] != urllib.parse.urlsplit(req.full_url)[:2]:
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def http(url, methode="GET", corps=None, entetes=None, verifier=True, delai=60, ctx=None):
+    ctx = ctx if verifier else ssl._create_unverified_context()
     r = urllib.request.Request(url, data=json.dumps(corps).encode() if corps is not None else None, method=methode,
                                headers={"Content-Type": "application/json", **(entetes or {})})
-    with urllib.request.urlopen(r, timeout=delai, context=ctx) as rep:
+    with urllib.request.build_opener(MemeHote, urllib.request.HTTPSHandler(context=ctx)).open(r, timeout=delai) as rep:
         t = rep.read()
         return json.loads(t) if t[:1] in (b"{", b"[") else t.decode("utf-8", "replace")
 
@@ -129,16 +137,67 @@ def lire_snmp(e):
         if r.returncode:
             raise RuntimeError(r.stderr.strip()[:200] or "pas de réponse SNMP")
         sortie.append(f"## {nom}\n{r.stdout.rstrip()}")
+    pieces = []      # 0.34.0 (N539) : série, modèle et version (ENTITY-MIB) ; un équipement qui ne les donne pas reste lu
+    for colonne in (10, 11, 12, 13):
+        r = subprocess.run(["snmpwalk", "-v2c", "-c", e["secret"], "-On", "-t", "5", "-r", "1", e["adresse"], f"1.3.6.1.2.1.47.1.1.1.1.{colonne}"],
+                           capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            break
+        pieces.append(r.stdout.rstrip())
+    if any(pieces):
+        journal("nuit lecture snmp", f"{e['nom']} : matériel")
+        sortie.append("## matériel\n" + "\n".join(pieces))
     return "\n\n".join(sortie)
 
 
+def certificat_retenu(e):
+    """Certificat d'une API interne : celui d'une autorité connue, sinon celui vu la première fois, gardé (comme une clé SSH)."""
+    import socket
+    u = urllib.parse.urlsplit(e["adresse"])
+    f = os.path.join(D, "certificats", re.sub(r"[^A-Za-z0-9.-]", "_", f"{u.hostname}_{u.port or 443}") + ".pem")
+    if u.scheme != "https":
+        return None
+    if not os.path.exists(f):
+        try:
+            with socket.create_connection((u.hostname, u.port or 443), timeout=10) as s:
+                ssl.create_default_context().wrap_socket(s, server_hostname=u.hostname).close()
+            return None
+        except ssl.SSLCertVerificationError:
+            os.makedirs(os.path.dirname(f), mode=0o700, exist_ok=True)
+            pem = ssl.get_server_certificate((u.hostname, u.port or 443), timeout=10)
+            with open(f, "w") as g:
+                g.write(pem)
+            journal("nuit certificat retenu", f"{e['nom']} : {u.hostname}")
+    ctx = ssl.create_default_context(cafile=f)
+    ctx.check_hostname = False
+    ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN    # ce certificat-là, même signé par une autorité interne
+    ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
+    return ctx
+
+
+def jeton_api(e, ctx):
+    """En-tête d'autorisation : tel quel, ou « oauth2:/chemin:identifiant:secret » échangé contre un jeton (client_credentials)."""
+    s = e.get("secret") or ""
+    if not s.startswith("oauth2:"):
+        return s
+    _, chemin, ident, secret = s.split(":", 3)
+    r = http(e["adresse"].rstrip("/") + chemin, "POST", {"grant_type": "client_credentials", "client_id": ident, "client_secret": secret}, ctx=ctx)
+    return f"Bearer {r['access_token']}"
+
+
+def appel_api(e, chemin, methode="GET", corps=None):
+    ctx = certificat_retenu(e)
+    autorisation = jeton_api(e, ctx)
+    return http(e["adresse"].rstrip("/") + ("/" + chemin.lstrip("/") if chemin else ""), methode, corps,
+                {"Authorization": autorisation} if autorisation else {}, ctx=ctx)
+
+
 def lire_api(e):
-    entetes = {"Authorization": e["secret"]} if e.get("secret") else {}
     sortie = []
     for chemin in e.get("commandes") or [""]:
         url = e["adresse"].rstrip("/") + ("/" + chemin.lstrip("/") if chemin else "")
         journal("nuit lecture api", f"{e['nom']} : GET {url}")
-        r = http(url, entetes=entetes, verifier=e.get("verifier_tls", True))
+        r = appel_api(e, chemin)
         sortie.append(f"## GET {url}\n" + (json.dumps(r, indent=1, ensure_ascii=False, sort_keys=True) if not isinstance(r, str) else r))
     return "\n\n".join(sortie)
 
@@ -229,6 +288,56 @@ def deposer(c, nom, texte):
     return diff if ancien else ""
 
 
+def relever_parc(c, lectures):
+    """Parc matériel de la nuit (N539, N540) : hibou-nuit (parc.json, PARC.md) et forge, pour le chat. → (anomalies, lignes du rapport)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import parc
+    depot, publie = c["forge"]["depot"], os.environ.get("HIBOU_PARC", "/srv/hibou/parc/parc.json")
+    try:
+        with open(publie) as f:
+            anciennes = json.load(f)["fiches"]
+    except (OSError, ValueError, KeyError):
+        anciennes = []
+    actuels = {e["nom"] for e in c.get("equipements", [])}
+    anciennes = [f for f in anciennes if f["source"] in actuels]      # équipement retiré de Hibou · Infra : retiré du parc
+    try:      # équipes que Forgejo laisse lire hibou-nuit : les seules à qui le chat répond
+        equipes = sorted({t["name"].lower() for t in forge(c, "GET", f"/repos/{depot}/teams") if "repo.code" in (t.get("units") or ["repo.code"])} | {"owners"})
+        lien = forge(c, "GET", f"/repos/{depot}").get("html_url", "") + "/src/branch/main/PARC.md"
+    except Exception:   # noqa: BLE001
+        equipes, lien = ["owners"], ""
+    p, tableau, anomalies = parc.passe(lectures, datetime.date.today().isoformat(), anciennes, equipes, lien)
+    if not p["fiches"]:
+        return [], []
+    if not ESSAI:
+        ecrire_fichier(c, "PARC.md", tableau, "Parc matériel relevé cette nuit")
+        ecrire_fichier(c, "parc.json", json.dumps(p, ensure_ascii=False, indent=1) + "\n", "Parc matériel relevé cette nuit")
+        os.makedirs(os.path.dirname(publie), exist_ok=True)
+        with open(publie + ".tmp", "w") as f:
+            json.dump(p, f, ensure_ascii=False)
+        os.replace(publie + ".tmp", publie)
+    lignes = []
+    for f in p["fiches"]:
+        x = f["failles"]
+        if x and x["graves"]:
+            lignes.append(f"- {f['nom']} ({f['modele'] or f['constructeur']}, {f['version']}) : {x['nombre']} possible(s), {x['exploitees']} déjà exploitée(s), "
+                          f"à regarder d'abord : {', '.join(x['graves'][:3])}")
+    return anomalies, lignes
+
+
+def ecrire_fichier(c, chemin, texte, message):
+    """Écrit un fichier sur main de hibou-nuit, seulement s'il a changé."""
+    depot, sha = c["forge"]["depot"], None
+    try:
+        r = forge(c, "GET", f"/repos/{depot}/contents/{chemin}")
+        if base64.b64decode(r["content"]).decode("utf-8", "replace") == texte:
+            return
+        sha = r["sha"]
+    except urllib.error.HTTPError:
+        pass
+    forge(c, "PUT" if sha else "POST", f"/repos/{depot}/contents/{chemin}",
+          corps={"content": base64.b64encode(texte.encode()).decode(), "message": message, **({"sha": sha} if sha else {})})
+
+
 def analyse_valable(t):
     """Garde-fou sur le texte du modèle : les trois sections, une longueur raisonnable, pas de ligne répétée en boucle,
     pas de bloc de sortie de commande inventé. Fonction pure."""
@@ -281,7 +390,8 @@ def main():
         return 0
     debut, fin = time.time(), c.get("plage", "01:00-05:00").split("-")[1]
     journal("nuit début", f"palier 1, {len(c.get('equipements', []))} équipement(s)")
-    faits, anomalies, ecarts, echecs = [], [], [], []
+    faits, anomalies, ecarts, echecs, lectures = [], [], [], [], []
+    types = {e["nom"]: e["type"] for e in c.get("equipements", [])}
     sources = [("Proxmox", lambda: proxmox(c)), ("Prometheus", lambda: prometheus(c)), ("Annuaire", lambda: annuaire(c))]
     lecteurs = {"ssh": lire_ssh, "snmp": lire_snmp, "api": lire_api}
     for e in c.get("equipements", []):
@@ -302,10 +412,18 @@ def main():
         if texte is None:
             continue
         anomalies += an
+        if nom in types:
+            lectures.append((nom, types[nom], texte))
         diff = deposer(c, nom, texte)
         if diff:
             ecarts.append(f"### {nom}\n```diff\n{diff[:4000]}\n```")
         faits.append(f"# {nom}\n{texte[:8000]}")
+    failles = []
+    try:
+        nouvelles, failles = relever_parc(c, lectures) if c.get("equipements") else ([], [])
+        anomalies += nouvelles
+    except Exception as x:   # noqa: BLE001 — le parc est un plus : il n'empêche ni les actions ni le rapport
+        echecs.append(f"parc matériel non relevé ({x.__class__.__name__})")
     # Palier 2 (0.22.0) : actions sûres permises dans config.json, faites seules après les lectures.
     faites = []
     if c.get("actions") and not ESSAI:
@@ -328,6 +446,8 @@ def main():
     bref = ("## En bref\n" + f"{len(anomalies)} anomalie(s), {len(ecarts)} écart(s) de configuration, {len(echecs)} lecture(s) en échec.\n\n"
             + "\n".join(f"- {a}" for a in sorted(set(anomalies), key=anomalies.index)) + ("\n" if anomalies else "")
             + "".join(f"- Lecture en échec : {x}\n" for x in echecs)
+            + ("\n## Vulnérabilités connues du matériel\n" + "\n".join(failles[:20]) + "\n\nPossibles d'après la version : l'avis du constructeur "
+               "tranche. Tableau complet : `PARC.md` de ce dépôt.\n" if failles else "")
             + ("\n## Fait seul cette nuit\n" + "\n".join(faites) + "\n" if faites else "")
             + ("\n## À valider ce matin\n" + "\n".join(preparees) + f"\n\nApplique ou refuse depuis la [page d'administration]"
                f"({c.get('admin_url', '')}#nuit), onglet Infra : rien n'est appliqué sans une personne.\n" if preparees else ""))

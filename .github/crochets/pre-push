@@ -1,0 +1,5 @@
+#!/bin/sh
+# Contrôle anti-fuite avant l'envoi : le dépôt est public, la CI ne verrait une fuite qu'une fois publiée.
+# À activer une fois par clone : git config core.hooksPath .github/crochets
+base=$(git merge-base HEAD origin/main) || exit 1
+exec python3 "$(git rev-parse --show-toplevel)/.github/scripts/fuites.py" --depuis "$base"

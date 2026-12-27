@@ -12,6 +12,22 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # le contrôle anti-fuite relit aussi chaque commit de la branche
+      - name: Rien de propre à un site, aucun secret
+        env:
+          HIBOU_VALEURS_SITE: ${{ secrets.HIBOU_VALEURS_SITE }}   # vraies valeurs, jamais affichées ; absentes sur un fork
+        run: |
+          base=$(git merge-base HEAD origin/main)
+          [ "$base" != "$(git rev-parse HEAD)" ] || base=$(git rev-parse HEAD~1)
+          python3 .github/scripts/fuites.py --depuis "$base"
+          v=$(sed -n 's/^GITLEAKS="\([^"]*\)".*/\1/p' hibou); f="gitleaks_${v}_linux_x64.tar.gz"
+          u="https://github.com/gitleaks/gitleaks/releases/download/v$v"; d=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$d/$f" "$u/$f"
+          curl -fsSL --retry 3 "$u/gitleaks_${v}_checksums.txt" | grep " $f\$" | (cd "$d" && sha256sum -c --quiet)
+          tar xzf "$d/$f" -C "$d" gitleaks
+          "$d/gitleaks" dir . --redact --no-banner
+          "$d/gitleaks" git . --redact --no-banner --log-opts="$base..HEAD"
       - name: Syntaxe et erreurs du script
         run: |
           bash -n hibou

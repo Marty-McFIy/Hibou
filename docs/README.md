@@ -17,6 +17,7 @@ Les pages ci-dessous le détaillent.
 | --- | --- |
 | [Installation pas à pas](installation.md) | Préparer le bundle, installer forge, doc et dev, réponses du menu, dépannage |
 | [Mise en production](mise-en-production.md) | Liste de contrôle avant la production, cluster, sauvegarde et restauration |
+| [Bonnes pratiques](bonnes-pratiques.md) | Ce que demandent les éditeurs et les agences (ANSSI, CNIL, NIST…), ce que Hibou suit, et ce qu’il ne suit pas |
 | [Vérifier une version](signature.md) | Contrôler l’empreinte et la signature d’une archive ou d’un tag |
 | [Manuel, source Markdown](manuel/Hibou-manuel.md) | Le manuel en texte, et `manuel/construire-pdf.py` pour refaire le PDF |
 

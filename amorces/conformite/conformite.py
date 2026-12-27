@@ -267,6 +267,8 @@ def preuves_texte(cles, p):
 def page(p, config):
     maintenant = datetime.datetime.now()
     mois_audit = config.get("HIBOU_AUDIT_MOIS", "12")
+    mois_chat = config.get("HIBOU_CONSERVATION_MOIS")
+    duree_chat = f"effacées après {mois_chat} mois sans activité" if mois_chat else "jusqu'à leur suppression par la personne"
     l = ["---", f"titre: {TITRE}", f"date: {maintenant:%Y-%m-%d}", "---", "", f"# {TITRE}", "",
          f"Relevé par Hibou le {maintenant:%d/%m/%Y à %H:%M} sur cette installation. Chaque mesure indique ce que Hibou fait, "
          "la preuve relevée à l'instant et ce qui reste à la charge de l'entreprise (« À compléter »). "
@@ -304,10 +306,10 @@ def page(p, config):
           "code et tickets, journaux techniques (adresse IP, heure, application) ; aucune donnée sensible attendue |",
           "| Destinataires | Chaque personne voit ses propres conversations ; les administrateurs de Hibou ; aucun tiers |",
           f"| Transferts hors UE | Aucun : {p['hors_ligne'][1].lower()} |",
-          f"| Conservation | Conversations : jusqu'à leur suppression par la personne ; journal d'audit : {mois_audit} mois ; "
-          "sauvegardes : selon la rétention de Proxmox et du PBS ; À compléter : durée après le départ d'une personne |",
+          f"| Conservation | Conversations : {duree_chat} ; journal d'audit : {mois_audit} mois ; "
+          "sauvegardes : selon la rétention de Proxmox et du PBS ; au départ d'une personne : effacement par « hibou comptes effacer » ; À compléter : délai après le départ |",
           "| Sécurité | Voir NIS2 h) et i) ci-dessus : chiffrement, contrôle d'accès, journal d'audit, sauvegardes |",
-          "| Droits des personnes | Accès et suppression de ses conversations dans le chat ; À compléter : contact pour exercer ses droits |",
+          "| Droits des personnes | Accès et suppression de ses conversations dans le chat ; effacement de ses données par l'administrateur ; À compléter : contact pour exercer ses droits |",
           ""]
     return "\n".join(l)
 

@@ -1,9 +1,9 @@
-"""Pose la charte dans les fichiers d'un outil qui n'accepte aucun thème : python3 retouches.py grafana|uptime-kuma <origine> <sortie>.
+"""Pose la charte dans les fichiers d'un outil qui n'accepte aucun thème : python3 retouches.py grafana <origine> <sortie>.
 
 Lancé par « hibou » au déploiement, sans Internet : l'image de l'outil est copiée, seuls les fichiers écrits dans <sortie> y sont
 remplacés. Un repère introuvable (nouvelle version) arrête tout, code 1 : l'outil garde alors son habillage d'origine.
 """
-import base64, gzip, hashlib, json, pathlib, re, shutil, sys
+import base64, hashlib, json, pathlib, re, shutil, sys
 
 CHARTE = pathlib.Path(__file__).resolve().parent
 NUIT, BRUME = "nuit", "brume"
@@ -117,47 +117,6 @@ def grafana(public, sortie):
     shutil.copy(CHARTE / "open-webui/static/apple-touch-icon.png", hors / "img/apple-touch-icon.png")
 
 
-def uptime_kuma(dist, sortie):
-    # Mêmes noms de fichiers : le navigateur les redemande à chaque visite. Kuma sert la copie .gz quand elle existe (jamais la .br : Caddyfile).
-    (sortie / "assets").mkdir(parents=True)
-    jetons = {t: json.loads((CHARTE / f"grafana/{t}.json").read_text(encoding="utf-8"))["theme"]["colors"]["background"]["canvas"] for t in (NUIT, BRUME)}
-
-    def poser(chemin, texte):
-        donnees = texte.encode("utf-8")
-        (sortie / chemin).write_bytes(donnees)
-        (sortie / f"{chemin}.gz").write_bytes(gzip.compress(donnees, mtime=0))
-
-    # Courbe des temps de réponse, dessinée sur un canevas : couleurs lues dans la feuille de la charte, donc selon le thème.
-    (courbe,), (appli,) = dist.glob("assets/PingChart-*.js"), dist.glob("assets/index-*.js")
-    js = courbe.read_text(encoding="utf-8")
-    couleurs = {"#5CDD8B": ("serie-1", ""), "#5CDD8B06": ("serie-1", "10"), "#4ABF74": ("serie-1", ""), "#4ABF7438": ("serie-1", "38"), "#21b55a": ("serie-2", ""), "#1E7A4214": ("serie-2", "14"),
-                "#126331": ("texte-doux", ""), "#2F9C5914": ("texte-doux", "14"), "rgba(23,71,245,0.41)": ("serie-1", "69"), "rgba(23 ,71, 245, 0.41)": ("serie-1", "69"),
-                "rgba(245, 182, 23, 0.41)": ("serie-3", "69"), "rgba(220, 53, 69, 0.41)": ("danger", "69")}
-    for c, (jeton, voile) in couleurs.items():
-        if f'"{c}"' not in js:
-            sys.exit(f"courbe : couleur {c} introuvable")
-        js = js.replace(f'"{c}"', f'hibou("{jeton}","{voile}")')
-    selon = lambda clair, sombre, jeton: re.subn(rf'this\.\$root\.theme==="light"\?"{re.escape(clair)}":"{re.escape(sombre)}"', f'hibou("{jeton}")', js)
-    for clair, sombre, jeton in (("rgba(0,0,0,0.1)", "rgba(255,255,255,0.1)", "filet"), ("rgba(12,12,18,1.0)", "rgba(220,220,220,1.0)", "texte"), ("rgba(212,232,222,1.0)", "rgba(32,42,38,1.0)", "surface-haute")):
-        js, n = selon(clair, sombre, jeton)
-        if not n:
-            sys.exit(f"courbe : couleurs {clair} introuvables")
-    js = une_fois(js, r'this\.color="#666"', 'this.color=hibou("texte-doux")', "couleur des graduations")
-    poser(f"assets/{courbe.name}", js + '\nfunction hibou(n,a=""){return getComputedStyle(document.documentElement).getPropertyValue("--"+n).trim()+a}\n')
-
-    js = appli.read_text(encoding="utf-8")
-    # Le nom dans les bandeaux et à la connexion ; « À propos » et le pied des pages publiques gardent celui du logiciel.
-    js = re.sub(r'(?<!"fs-4 fw-bold")(\},)"Uptime Kuma"(?=\)\],-1\)|,-1\))', r'\1"Hibou · État"', js)
-    js = une_fois(js, r'("span",\w+,\w+\()\w+\.\$t\("Uptime Kuma"\)', r'\1"Hibou · État"', "nom dans le bandeau")
-    js = une_fois(js, r'("content",)"#161B22"', rf'\1"{jetons[NUIT]}"', "bandeau du navigateur, sombre")
-    js = une_fois(js, r'("content",)"#5cdd8b"', rf'\1"{jetons[BRUME]}"', "bandeau du navigateur, clair")
-    poser(f"assets/{appli.name}", js)
-    poser("index.html", une_fois((dist / "index.html").read_text(encoding="utf-8"), "<title>Uptime Kuma</title>", "<title>Hibou · État</title>", "titre de la page"))
-    m = json.loads((dist / "manifest.json").read_text(encoding="utf-8"))
-    m |= {"name": "Hibou · État", "short_name": "Hibou · État", "description": "Ce qui répond, ce qui ne répond plus.", "theme_color": jetons[NUIT], "background_color": jetons[NUIT]}
-    poser("manifest.json", json.dumps(m, ensure_ascii=False))
-
-
 if __name__ == "__main__":
     outil, origine, sortie = sys.argv[1:]
-    {"grafana": grafana, "uptime-kuma": uptime_kuma}[outil](pathlib.Path(origine), pathlib.Path(sortie))
+    {"grafana": grafana}[outil](pathlib.Path(origine), pathlib.Path(sortie))

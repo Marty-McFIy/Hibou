@@ -107,6 +107,35 @@ def comparer(avant, apres, seuil, taches=None):
             if f in avant and apres[f] < avant[f] - max(seuil, 1.5 / taches[f] if taches.get(f) else 0)]
 
 
+def adoption(avant, apres):
+    """Ce qu’un modèle candidat ferait perdre face au modèle en place ; liste vide : il peut le remplacer. Fonction pure.
+
+    avant, apres : sortie de --sortie ({familles: {nom: [points, tâches, secondes, tokens]}, erreurs}) avec le contexte réellement
+    servi (tokens) et la marge de la carte la plus chargée (Mio). Le temps total compte en plus du débit : un modèle qui
+    réfléchit plus longtemps répond plus tard, même s’il écrit vite.
+    """
+    pertes = []
+    if avant["erreurs"] or apres["erreurs"]:
+        pertes.append("mesure incomplète : des tâches sont restées sans réponse")
+    if any(x[0] == 0 for x in avant["familles"].values()):   # tout raté d’un côté : c’est la mesure qui est cassée, pas le modèle
+        pertes.append("mesure inutilisable : le modèle en place n’a réussi aucune tâche")
+    if apres["contexte"] < avant["contexte"]:
+        pertes.append(f"contexte : {apres['contexte'] // 1024}k au lieu de {avant['contexte'] // 1024}k")
+    if apres["marge"] < min(1024, avant["marge"]):
+        pertes.append(f"marge de mémoire : {apres['marge']} Mio (en place : {avant['marge']})")
+    for f, (sc, n, _, _) in avant["familles"].items():
+        c = apres["familles"].get(f)
+        if not c or c[0] / c[1] < sc / n - 1e-9:
+            pertes.append(f"qualité, {f} : {c[0] / c[1] if c else 0:.0%} au lieu de {sc / n:.0%}")
+    duree, tokens = ([sum(x[i] for x in m["familles"].values()) for m in (avant, apres)] for i in (2, 3))
+    debits = [t / max(d, 1e-9) for t, d in zip(tokens, duree)]
+    if debits[1] < 0.8 * debits[0]:
+        pertes.append(f"vitesse : {debits[1]:.0f} tokens/s au lieu de {debits[0]:.0f}")
+    if duree[1] > 1.25 * duree[0]:
+        pertes.append(f"temps de réponse : {duree[1]:.0f} s pour les mêmes tâches au lieu de {duree[0]:.0f} s")
+    return pertes
+
+
 def garde_fou(o, synthese, lignes):
     """Compare le modèle principal à la dernière évaluation retenue de ce serveur.
 
@@ -174,6 +203,8 @@ def main():
     a.add_argument("--metriques", help="fichier .prom écrit pour le collecteur textfile de node-exporter")
     a.add_argument("--historique", help="scores retenus du modèle principal (JSON) : garde-fou contre un recul après un changement de modèle")
     a.add_argument("--recul", type=float, default=0.10, help="baisse de score (0 à 1) qui déclenche le garde-fou")
+    a.add_argument("--tours", type=int, default=1, help="fois où chaque tâche est faite (comparaison de deux modèles : 3)")
+    a.add_argument("--sortie", help="totaux par famille du premier modèle (JSON), pour « hibou comparer-modeles »")
     o = a.parse_args()
     if o.cle_fichier:
         o.cle = pathlib.Path(o.cle_fichier).read_text().strip()
@@ -190,7 +221,7 @@ def main():
     fichier = dossier / f"evaluation-{o.serveur + '-' if o.serveur else ''}{datetime.datetime.now():%H%M%S}.csv"
     lignes = []
 
-    for modele in o.modeles.split(","):
+    for modele in o.modeles.split(",") * o.tours:
         print(f"\n{AMBRE}▸{FIN} {modele}")
         rep_dir = dossier / modele
         rep_dir.mkdir(exist_ok=True)
@@ -244,6 +275,8 @@ def main():
 
     print(f"\n{AMBRE}▸{FIN} Synthèse")
     erreurs = sum(1 for l in lignes if str(l[7]).startswith("erreur API"))
+    if o.sortie:
+        pathlib.Path(o.sortie).write_text(json.dumps({"familles": synthese[o.modeles.split(",")[0]], "erreurs": erreurs}))
     if erreurs:
         print(f"  {DANGER}{erreurs} tâche(s) sans réponse du serveur (erreur API) : scores non significatifs, vérifie le serveur avant de conclure.{FIN}")
     for m, fams in synthese.items():

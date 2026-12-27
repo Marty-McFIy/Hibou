@@ -4244,3 +4244,10 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : `secrets.chiffre`, `config.env`, `SHA256SUMS` et les clés publiques de `SIGNATURE` étaient écrits sur place.
 - Diff : écrits à côté puis renommés (ou effacés avant), jamais sur place.
 - Test : autotest (aucune écriture sur place de ces fichiers dans le script).
+
+### N898 — Banc : conversation d’avant la mise à jour cherchée sur la première page seulement
+
+- Constat (banc, « hibou banc versions » lancé seul) : « Conversation d’avant la mise à jour : elle n’est plus dans le chat ».
+- Cause : l’essai ne lisait que la première page des conversations ; celles des essais suivants la repoussaient plus loin.
+- Diff : toutes les pages sont lues.
+- Test : « hibou banc versions » au banc.

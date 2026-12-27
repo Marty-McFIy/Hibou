@@ -233,6 +233,28 @@ QUESTIONS_SANS = iter([("Combien font 17 fois 3 ? Réponds par le nombre seul.",
     ("Quelle couleur obtient-on en mêlant bleu et jaune ? Un mot.", "vert"), ("Combien de minutes dans une heure ? Le nombre seul.", "60"),
     ("Traduis « merci » en anglais, en un mot.", "thank"), ("Combien de côtés a un triangle ? Le nombre seul.", "3")] * 2)
 
+# Questions de confirmation, autrement tournées : le seuil de pertinence n’est pas réglé sur les seules questions ci-dessus.
+CONFIRMER_DOSSIER = iter([("J’ai oublié la combinaison du cadenas des outils, à l’atelier B. Tu l’as ?", "4729"),
+    ("À l’atelier B, à qui dois-je m’adresser pour une question sur le règlement ?", "valmont"),
+    ("Le vendredi, je peux rester à l’atelier B jusqu’à 19 h ?", "18"),
+    ("J’ai un accident à l’atelier B : quel poste interne j’appelle ?", "6612"),
+    ("Dans quel bac je jette un chiffon sale à l’atelier B ?", "r7")])
+CONFIRMER_SANS = iter([("Combien font 9 fois 8 ? Le nombre seul.", "72"), ("Quelle est la capitale de l’Espagne ? Un mot.", "madrid"),
+    ("Quel est le pluriel de « cheval » ? Un mot.", "chevaux"), ("Combien de mois compte une année ? Le nombre seul.", "12"),
+    ("Quel animal fait « miaou » ? Un mot.", "chat")])
+
+
+def confirme_dossier():
+    q, attendu = next(CONFIRMER_DOSSIER)
+    texte, *_ = discuter("hibou", q, dossier=dossier_n907())
+    assert attendu in texte.lower(), f"« {q} » : « {extrait(texte)} »"
+
+
+def confirme_sans():
+    q, attendu = next(CONFIRMER_SANS)
+    texte, *_ = discuter("hibou", q, dossier=dossier_n907())
+    assert attendu in texte.lower() and len(texte) < 400 and "atelier" not in texte.lower(), f"« {q} » : « {extrait(texte)} »"
+
 
 def dossier_n907():
     return next((d["id"] for d in api("GET", "/api/v1/folders/") if d["name"] == DOSSIER_N907), None)
@@ -319,6 +341,8 @@ def apres(role):
         controle("Dossier : base jointe, lisible par A seul", preparer_n907)
         controle("Dossier : réponse trouvée dans ses documents (N907)", taux(cite_du_dossier, fois=10, seuil=9))
         controle("Dossier : question sans rapport, réponse juste et sans détour (N907)", taux(sans_rapport, fois=10, seuil=9))
+        controle("Dossier : questions nouvelles, dans le dossier (N907)", taux(confirme_dossier, fois=5, seuil=5))
+        controle("Dossier : questions nouvelles, sans rapport (N907)", taux(confirme_sans, fois=5, seuil=5))
     else:
         controle("Dossier : base d’une autre personne, ni nom ni contenu (N907)", sans_acces_n907)
         controle("Ménage : dossier et base de l’essai N907 retirés", menage_n907)

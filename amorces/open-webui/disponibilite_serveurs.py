@@ -50,36 +50,40 @@ def dater(body: dict, ajout: str) -> None:
         dernier["content"] = c + ajout
 
 
-def consigne_dossier(noms: list) -> str:
-    """N907 : en mode d'outils natif, les documents d'un dossier ne sont qu'un outil que le modèle choisit d'appeler ; il ne
-    l'appelait jamais. Fonction pure."""
-    return ("\n\n(Consigne de Hibou : cette conversation est dans un dossier qui contient " + ", ".join(f"« {n} »" for n in noms)
-            + ". Si la question peut porter sur ces documents, appelle tout de suite l'outil query_knowledge_files, sans l'annoncer, "
-              "puis réponds en citant le document. Sinon, réponds normalement, sans chercher et sans parler du dossier.)")
+SEUIL_DOSSIER = 0.35   # N907 : pertinence minimale d'un passage du dossier (recherche et reclassement déjà en place)
 
 
-async def noms_du_dossier(entrees: list) -> list:
-    """Noms des documents et bases du dossier que la personne peut lire (liste déjà filtrée par Open WebUI et Hibou)."""
-    noms = []
-    for e in entrees or []:
-        if not isinstance(e, dict):
-            continue
-        n = e.get("name")
-        try:
-            if not n and e.get("type") == "collection":
-                from open_webui.models.knowledge import Knowledges
-                k = Knowledges.get_knowledge_by_id(e["id"])
-                k = await k if hasattr(k, "__await__") else k
-                n = getattr(k, "name", None)
-            elif not n and e.get("type") == "file":
-                from open_webui.models.files import Files
-                f = Files.get_file_by_id(e["id"])
-                f = await f if hasattr(f, "__await__") else f
-                n = getattr(f, "filename", None)
-        except Exception:  # noqa: BLE001  nom illisible : le document est compté sans nom
-            n = None
-        noms.append(n or "un document")
-    return list(dict.fromkeys(noms))
+def passages_dossier(morceaux: list, seuil: float = SEUIL_DOSSIER, nombre: int = 4) -> str:
+    """N907 : passages du dossier assez proches de la question, ajoutés au message ; vide sinon. Le modèle n'a plus à penser à
+    appeler un outil (lecture automatique). Fonction pure."""
+    bons = [m for m in morceaux if isinstance(m, dict) and m.get("content") and float(m.get("distance") or 0) >= seuil][:nombre]
+    if not bons:
+        return ""
+    return ("\n\n(Passages des documents du dossier de cette conversation, lus par Hibou. Sers-t'en si la question les concerne et "
+            "cite le document ; sinon, ignore-les sans en parler.)\n" + "\n".join(f"[{m.get('source') or 'document'}] {' '.join(str(m['content']).split())[:1500]}" for m in bons))
+
+
+async def lire_dossier(question: str, entrees: list, request, user: dict) -> str:
+    """Recherche de Open WebUI dans les seuls documents du dossier, avec les droits de la personne qui écrit."""
+    if not (question and entrees and request and user):
+        return ""
+    try:
+        from open_webui.tools.builtin import query_knowledge_files
+        r = json.loads(await query_knowledge_files(question, count=8, __request__=request, __user__=user, __model_knowledge__=entrees))
+    except Exception:  # noqa: BLE001  recherche indisponible : la question part sans passages
+        return ""
+    r = r if isinstance(r, list) else []
+    print("Hibou N907 : pertinences du dossier", sorted((round(float(m.get("distance") or 0), 3) for m in r if isinstance(m, dict)), reverse=True)[:5], flush=True)
+    return passages_dossier(r)
+
+
+def question_posee(body: dict) -> str:
+    """Texte du dernier message de la personne. Fonction pure."""
+    for m in reversed(body.get("messages") or []):
+        if m.get("role") == "user":
+            c = m.get("content")
+            return c if isinstance(c, str) else " ".join(x.get("text", "") for x in c or [] if isinstance(x, dict))
+    return ""
 
 
 class Filter:
@@ -101,8 +105,8 @@ class Filter:
     async def inlet(self, body: dict, __model__: dict = None, __user__: dict = None, __metadata__: dict = None,
                     __event_emitter__=None, __request__=None) -> dict:
         if __request__ and not (__metadata__ or {}).get("task"):   # titres, suggestions, étiquettes : pas besoin de la date
-            noms = await noms_du_dossier((__metadata__ or {}).get("folder_knowledge"))
-            __request__.state.hibou_date = date_du_jour(heure_locale((__user__ or {}).get("timezone") or "")) + (consigne_dossier(noms) if noms else "")
+            dossier = await lire_dossier(question_posee(body), (__metadata__ or {}).get("folder_knowledge"), __request__, __user__)
+            __request__.state.hibou_date = date_du_jour(heure_locale((__user__ or {}).get("timezone") or "")) + dossier
         modele = ((__model__ or {}).get("info") or {}).get("base_model_id") or (__model__ or {}).get("id") or body.get("model") or ""
         s = self.serveur(modele)
         if not s:

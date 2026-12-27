@@ -392,7 +392,7 @@ def apres(role):
     if role == "a":
         controle("Créations : fichiers servis", fichiers_servis)
         controle("Réglages du chat : souvenirs d’office, adresses d’appel et aperçu d’origine coupés", reglages_poses)
-        controle("Fichier joint : gabarit de la procédure suivi (N778)", taux(procedure_du_fichier))
+        controle("Fichier joint : gabarit de la procédure suivi (N778)", taux(procedure_du_fichier, fois=10, seuil=8))
         controle("Fichier joint : « Souviens-toi que » (N778)", retenir_avec_fichier)
         controle("Souvenirs : retenir", retenir)
         controle("Souvenirs : rappelé pour une question liée", taux(rappeler))

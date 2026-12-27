@@ -23,6 +23,8 @@ PROTECTION = {"rule_name": "main", "required_approvals": 1, "block_on_rejected_r
 AUTEUR = {"GIT_AUTHOR_NAME": "Hibou", "GIT_AUTHOR_EMAIL": "hibou@localhost", "GIT_COMMITTER_NAME": "Hibou", "GIT_COMMITTER_EMAIL": "hibou@localhost"}
 CHARTE = "docs/assets/"
 SANS_TITRE = "Modification de la documentation\n"
+# Posé quand la séparation est finie (reserve_installer, dans hibou).
+CROCHET = f"/srv/forgejo/data/git/repositories/{SOURCE}/{DOCS}.git/hooks/pre-receive.d/hibou-reserve"
 compte = ""   # « nom:mot de passe » ou « nom:jeton »
 
 sys.path.insert(0, os.path.join(AMORCE, "outils"))
@@ -125,6 +127,7 @@ def equiper(nom, equipe):
     if equipe is None:
         equipe = api("POST", f"/orgs/{ORG}/teams", {"name": nom, "description": f"Équipe {nom}, d’après celle de l’organisation hibou",
                                                     "permission": "write", "units": UNITES, "includes_all_repositories": False})
+    if not equipe.get("includes_all_repositories"):
         api("PUT", f"/teams/{equipe['id']}/repos/{ORG}/{nom}")
     return equipe
 
@@ -420,6 +423,14 @@ def finir():
     return archive
 
 
+def intact(nom, d, source):
+    """Dépôt laissé par un passage arrêté : ni ticket, ni pull request, ni branche, et chaque commit vient de hibou-docs ou de Hibou."""
+    if api("GET", f"/repos/{ORG}/{nom}/issues?state=all&limit=1") or len(liste(f"/repos/{ORG}/{nom}/branches")) > 1:
+        return False
+    auteurs = lambda x, *refs: set(git(x, "log", "--format=%an%x00%ae%x00%at", *refs).split("\n")) - {""}   # noqa: E731
+    return all(a.startswith("Hibou\0hibou@localhost\0") for a in auteurs(d, "refs/heads/en-place") - auteurs(source, "--all"))
+
+
 def separer():
     actuel = depot(SOURCE, DOCS)
     if actuel is None:   # arrêté en route
@@ -437,13 +448,16 @@ def separer():
         equipes, commun, vers, entieres = r
         organisation()
         for e, d in equipes.items():
-            if creer(e).get("empty", True):
-                git(d, "push", "-q", adresse_git(ORG, e), "refs/heads/main:refs/heads/main")
-            else:   # passage précédent interrompu : l'historique doit y être déjà
+            if not creer(e).get("empty", True):   # passage précédent arrêté : l'historique y est déjà, ou hibou-docs a changé depuis
                 git(d, "fetch", "-q", adresse_git(ORG, e), "refs/heads/main:refs/heads/en-place")
-                if subprocess.run(["git", "-C", str(d), "merge-base", "--is-ancestor", "refs/heads/main", "refs/heads/en-place"]).returncode:
-                    raise SystemExit(f"{ORG}/{e} contient déjà d’autres pages : rien n’a été changé dans hibou-docs.")
-        suivre()   # équipes et membres : les pull requests y sont reprises au nom de leur auteur
+                if not subprocess.run(["git", "-C", str(d), "merge-base", "--is-ancestor", "refs/heads/main", "refs/heads/en-place"]).returncode:
+                    continue
+                if not intact(e, d, source):
+                    raise SystemExit(f"{ORG}/{e} sert déjà : rien n’a été changé dans hibou-docs. Mets ses pages de côté, supprime ce dépôt, puis relance la mise à jour.")
+                api("DELETE", f"/repos/{ORG}/{e}")
+                creer(e)
+            git(d, "push", "-q", adresse_git(ORG, e), "refs/heads/main:refs/heads/main")
+        suivre(True)   # équipes et membres : les pull requests y sont reprises au nom de leur auteur
         # Le nouveau dépôt est complet avant que l'ancien parte.
         if depot(SOURCE, NEUF):
             api("DELETE", f"/repos/{SOURCE}/{NEUF}")
@@ -502,6 +516,10 @@ def main():
     e = dict(l.rstrip("\n").split("=", 1) for l in open(RACINE + "/srv/hibou/reserve.env", encoding="utf-8") if "=" in l)
     compte = f"{e['ADMIN']}:{e['JETON']}"
     if action == "suivre":
+        if not os.path.exists(RACINE + CROCHET):   # séparation à faire ou à finir : rien n'est créé ici avant elle
+            if api("GET", f"/orgs/{ARCHIVES}") and any(d["name"].startswith(DOCS) for d in liste(f"/orgs/{ARCHIVES}/repos")):
+                sys.exit("Pages réservées : rangement à finir, relance la mise à jour.")
+            return
         print("\n".join(suivre(sys.argv[2:3] == ["outils"])))
     elif action == "poser":
         poser(sys.argv[2], [l for l in sys.stdin.read().splitlines() if l.strip()])

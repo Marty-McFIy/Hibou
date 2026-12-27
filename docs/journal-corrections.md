@@ -4819,10 +4819,11 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   `hibou-publication`, crée les dépôts, recopie les membres et ajoute les pages à celles de `hibou-docs` avant de construire le site, à la même adresse. Une page commune n’est jamais remplacée,
   la page illisible d’une équipe est laissée de côté, et des dépôts injoignables laissent le site en place et déclenchent l’alerte de publication.
 - À la mise à jour, une fois : les pages réservées de `hibou-docs` rejoignent le dépôt de leur équipe avec leurs commits ; pull requests ouvertes reprises au nom de leur auteur ; ancien dépôt entier
-  gardé dans `hibou-administration`. Tout est préparé et relu dans un dossier provisoire avant le premier changement dans la forge ; arrêtée en route, l’opération se reprend.
-- `hibou-docs` refuse ensuite une page qui porte `equipe:` (crochet du dépôt), et « Publier » donne le lien pour la créer au bon endroit. « Pages à revoir » : un ticket par dépôt. Le départ d’une personne
+  gardé dans `hibou-administration`. Tout est préparé et relu dans un dossier provisoire avant le premier changement dans la forge. Arrêtée en route, l’opération se reprend, même si
+  `hibou-docs` a changé entre-temps : un dépôt d’équipe où personne n’a encore écrit est refait. Avant la fin du rangement, la publication ne crée aucun dépôt.
+- `hibou-docs` refuse ensuite une page qui porte `equipe:` (crochet du dépôt ; liste sur une ou plusieurs lignes, même lecture que le site), et « Publier » donne le lien pour la créer au bon endroit. « Pages à revoir » : un ticket par dépôt. Le départ d’une personne
   compte aussi ces pages.
 - Au passage : adresses des pages `README.md`, des schémas et des images suivies par la carte du site ; `sitemap.xml`, sans usage, n’est plus publié.
 - Test, vraie Forgejo 17.0.5 : dépôt à dix pull requests (fusionnées de trois façons, ouvertes, fermée, à cheval sur les deux), page rouverte à tous, page supprimée, images, dossier accentué ; huit comptes ;
-  arrêt provoqué à quatre étapes puis reprise ; équipe neuve, membre retiré, équipe supprimée, jeton refusé ; site, partage et recherche construits avec le vrai mkdocs ; installation neuve. Autotest : séparation,
+  arrêt provoqué à quatre étapes puis reprise, avec publication et page changée entre les deux ; équipe neuve, membre retiré, équipe supprimée, jeton refusé ; site, partage et recherche construits avec le vrai mkdocs ; installation neuve. Autotest : séparation,
   crochet et réunion des pages. **Pas essayé : une mise à jour complète de forge, le vrai runner, le vrai chat.**

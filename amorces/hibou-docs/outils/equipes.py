@@ -15,15 +15,24 @@ LISTE = "reserve.json"   # à côté de docs/ : {chemin : [équipes]}, écrit pa
 
 
 def en_tete(texte):
-    """Équipes déclarées dans l'en-tête YAML d'une page. Fonction pure."""
-    m = re.match(r"^---\s*\n(.*?)\n---\s*\n", texte, re.S)
-    if not m:
+    """Équipes déclarées dans l'en-tête YAML d'une page, sur une ligne ou en liste. Fonction pure.
+    Mêmes règles que le crochet de hibou-docs (crochet_reserve, dans hibou) : ce que l'un voit réservé, l'autre aussi."""
+    lignes = texte.removeprefix("\ufeff").replace("\r", "\n").split("\n")
+    if lignes[0].rstrip(" \t") != "---":
         return []
-    e = re.search(r"^equipes?:\s*(.+)$", m.group(1), re.M)
-    if not e:
-        return []
-    v = e.group(1).strip().strip("[]")
-    return sorted({x.strip().strip("\"'") for x in v.split(",") if x.strip().strip("\"'")})
+    e, dedans = set(), False
+    for l in lignes[1:]:
+        if re.fullmatch(r"(---|\.\.\.)[ \t]*", l):
+            break
+        m = re.match(r"[\"']?equipes?[\"']?[ \t]*:(.*)", l)
+        if m:
+            dedans, l = True, m.group(1)
+        elif l and l[0] not in " \t-#":   # clé suivante
+            dedans = False
+        if dedans:
+            l = re.sub(r"^[ \t]*-[ \t]+", "", re.sub(r"(^|[ \t])#.*", "", l))
+            e |= {x.strip(" \t\"'") for x in re.split(r"[][,]", l)}
+    return sorted(x for x in e if x.strip("-"))
 
 
 def lignes_equipe(texte):

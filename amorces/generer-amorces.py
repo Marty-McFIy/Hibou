@@ -430,8 +430,8 @@ def en_fil(f):
 
 def ailleurs(contenu: str, chemin: str, forge: str) -> str:
     """Page réservée à une équipe : elle s’écrit dans le dépôt de l’équipe, pas ici (N844). Sinon "". Fonction pure, testée par autotest."""
-    m = re.match(r"^---\\s*\\n(.*?)\\n---\\s*\\n", contenu, re.S)
-    e = re.search(r"^equipes?:[ \\t\\[\\x22\\x27]*([\\w.-]+)", m.group(1), re.M) if m else None
+    m = re.match(r"^\\ufeff?---\\s*\\n(.*?)\\n(?:---|\\.\\.\\.)\\s*\\n", contenu, re.S)
+    e = re.search(r"^[\\x22\\x27]?equipes?[\\x22\\x27]?[ \\t]*:(?:[ \\t\\[\\x22\\x27]|\\n(?=[ \\t-])|-[ \\t])*(\\w[\\w.-]*)", m.group(1), re.M) if m else None
     if not e:
         return ""
     chemin = ranger(chemin, contenu)

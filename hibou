@@ -13195,11 +13195,16 @@ while read -r _ nouveau _; do
   while read -r c; do
     git -c core.quotePath=false ls-tree -r --name-only "$c" -- docs > "$liste" || exit 1
     p=$(grep -E '(^|/)\.equipe$' "$liste" | head -n 1); [ -z "$p" ] || { rm -f "$liste.c"; refus "$p"; }
-    git -c core.quotePath=false grep -lE '^equipes?:' "$c" -- 'docs/*.md' > "$liste"; [ $? -le 1 ] || exit 1
+    git -c core.quotePath=false grep -l equipe "$c" -- 'docs/*.md' > "$liste"; [ $? -le 1 ] || exit 1
     while IFS= read -r p; do
-      # L’en-tête seulement : le corps d’une page peut parler de « equipe: ».
-      git cat-file blob "$p" | awk 'NR == 1 { if ($0 !~ /^---[ \t\r]*$/) exit; next } /^---[ \t\r]*$/ { exit } /^equipes?:[ \t]*[^ \t\r]/ { t = 1; exit } END { exit !t }' \
-        && { rm -f "$liste.c"; refus "${p#*:}"; }
+      # L’en-tête seulement : le corps d’une page peut parler de « equipe: ». Mêmes règles que en_tete, dans outils/equipes.py.
+      git cat-file blob "$p" | tr '\r' '\n' | awk '
+        NR == 1 { sub(/^\357\273\277/, ""); if ($0 !~ /^---[ \t]*$/) exit; next }
+        /^(---|\.\.\.)[ \t]*$/ { exit }
+        /^["\047]?equipes?["\047]?[ \t]*:/ { k = 1; sub(/^[^:]*:/, " ") }
+        /^[^ \t#-]/ { k = 0 }
+        k { sub(/(^|[ \t])#.*/, ""); gsub(/[][ \t,"\047-]/, ""); if ($0 != "") { t = 1; exit } }
+        END { exit !t }' && { rm -f "$liste.c"; refus "${p#*:}"; }
     done < "$liste"
   done < "$liste.c"
   rm -f "$liste.c"
@@ -16158,6 +16163,24 @@ assert m.ajouter(c, e, "RH") == {"p/n.md": ["direction", "rh"], "p/n.png": ["dir
 src = open(sys.argv[3], encoding="utf-8").read(); ns = {"re": re}
 exec(src[src.index("DOSSIERS = {"):src.index("def en_fil")] + src[src.index("def ailleurs"):src.index("def normaliser")], ns)
 assert ns["ailleurs"]("---\nmodele: procedure\nequipes: [RH, doc]\n---\nx", "docs/x.md", "https://f").endswith("/hibou-equipes/rh/_new/main/docs/procedures?filename=x.md")
+# Même lecture partout : en-tête (site et séparation), crochet, « Publier ».
+for i, (entete, attendu) in enumerate((("equipe: rh", ["rh"]), ("equipes:\n  - rh\n  - direction", ["direction", "rh"]), ("equipes:\n- 'rh'", ["rh"]), ("equipes: [rh,\n  direction]", ["direction", "rh"]),
+        ("\"equipe\" : rh  # note", ["rh"]), ("equipe:\ntitre: x", []), ("equipes: []\nliste:\n  - rh", []), ("titre: equipe: x\nequipement: y", []), ("equipe:   # à remplir", []))):
+    for j, page in enumerate((f"---\n{entete}\n---\nequipe: x\n", f"\ufeff---\n{entete}\n---\n", f"---\r\n{entete}\r\n...\r\n".replace("\n", "\r\n").replace("\r\r", "\r"))):
+        assert m.eq.en_tete(page) == attendu, (page, m.eq.en_tete(page))
+        assert bool(ns["ailleurs"](page.replace("\r", ""), "docs/x.md", "")) == bool(attendu), page
+        git("checkout", "-qB", "n", "FETCH_HEAD"); (d / "docs/z.md").write_text(page, encoding="utf-8", newline=""); git("add", "-A"); git("commit", "-qm", "z")
+        r = subprocess.run(["git", "-C", str(d), "push", "-qf", str(commun), f"n:refs/heads/z{i}{j}"], capture_output=True, text=True)
+        assert bool(r.returncode) == bool(attendu) and ("docs/z.md" in r.stderr) == bool(attendu), (page, r.stderr)
+# Reprise : un dépôt laissé par un passage arrêté se remplace, jamais un dépôt où quelqu'un a écrit.
+g, demandes = eq["rh"], []
+m.api = lambda methode, chemin, *a, **k: demandes.append(methode) or []
+def suite(auteur):
+    c = m.git(g, "commit-tree", "main^{tree}", "-p", "main", "-m", "x", env={"GIT_AUTHOR_NAME": auteur}).strip(); m.git(g, "update-ref", "refs/heads/en-place", c); return m.intact("rh", g, d)
+assert suite("Hibou") and not suite("Ana")
+# Rien n'est créé dans la forge avant la séparation.
+(t / "srv/hibou").mkdir(parents=True); (t / "srv/hibou/reserve.env").write_text("ADMIN=a\nJETON=b\n"); m.RACINE, sys.argv = str(t), ["reserve.py", "suivre"]
+demandes.clear(); m.main(); assert set(demandes) <= {"GET"}, demandes
 assert ns["ailleurs"]("---\nequipe:\ntitre: x\n---\nequipe: rh\n", "docs/x.md", "") == ""
 PY
   rm -rf "$dp.res"

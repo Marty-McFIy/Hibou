@@ -4265,3 +4265,9 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   Le compte rendu donne le nombre de réussites et la dernière raison d’échec, même quand le seuil est atteint. Seul un écran réussi est photographié, une fois par nom.
 - Vu en rejouant : après un passage interrompu, les pages de l’essai déjà dans `hibou-docs` faisaient échouer la publication (rien à fusionner, HTTP 500). `fusionner` ne propose plus que ce qui change.
 - Test : autotest (5, 4 et 3 réussites sur 5) ; essais de la 0.28.0 rejoués hors banc, modèle simulé. Pas encore au banc : l’étape « versions » y sera plus longue.
+
+### N900 — Fichier joint : le modèle répondait parfois par des questions au lieu du document
+
+**Constat (banc, suite de N778)** : quand une personne joignait un fichier et demandait une procédure, le gabarit était bien joint, mais le modèle ne le suivait qu’une fois sur deux : 5 réponses sur 10 étaient au gabarit. Sans fichier, il le suivait 10 fois sur 10.
+
+**Correction** : un rappel bref est ajouté après le gabarit, là où le modèle lit en dernier. Il demande d’écrire le document complet en une fois, de commencer par l’en-tête du gabarit, de ne poser aucune question avant, et d’écrire « À compléter » pour ce qui manque. Mesure dans le vrai chat après la correction : 10 sur 10 avec fichier, 10 sur 10 sans fichier, et la question simple reste juste (3 sur 3).

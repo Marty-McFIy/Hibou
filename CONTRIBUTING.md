@@ -45,6 +45,7 @@ sur un banc »). Les essais propres à une version sont dans `amorces/essai/vers
 - `MANUEL` : ce qui reste à essayer à la main ; recopié dans le compte rendu.
 - `avant(role)` et `apres(role)`, avant et après la mise à jour, avec deux comptes : `a` (équipe doc), puis `b` (doc et dev).
 - `controle("libellé", fonction)` : la fonction rend un détail, ou échoue par `assert` ; `Reserve` pour « à regarder ». Un échec n’arrête rien.
+- `controle("libellé", taux(fonction, fois=5, seuil=4))` : pour ce qui dépend d’une réponse libre du modèle ; le compte rendu donne le nombre de réussites.
 - `ecran("nom", adresse)` : page à photographier ; `mesure("nom", valeur)` : valeur comparée avant et après.
 - Déjà là : les fonctions de `hibou_essai.py` (`discuter`, `joindre`, `api`, `forgejo`…) et de `versions/_outils.py`.
 

@@ -14636,6 +14636,7 @@ PYN
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/dossiers.py" || erreur "Dossiers du chat : liste invalide, dossier recréé ou partage hors équipe gardé."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/dossiers_partage.py" || erreur "Dossiers partagés : retouches d’Open WebUI incorrectes (amorces/open-webui/dossiers_partage.py)."
   python3 -I "$ICI_HIBOU/amorces/open-webui/lire_pdf.py" || erreur "PDF scannés : lignes mal remises dans l’ordre."
+  grep -q 'except ImportError:   # N905' "$ICI_HIBOU/amorces/open-webui/lire_pdf.py" || erreur "PDF scannés : lecture optique sans pypdfium2 absente (N905)."
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/import.py <<'PYIMP'$/,/^PYIMP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "${TMPDIR:-/tmp}/hibou-import-autotest.py"
   python3 -I - "${TMPDIR:-/tmp}/hibou-import-autotest.py" <<'PY' || erreur "Import en masse : fichiers ou types mal reconnus."
 import importlib.util, io, sys

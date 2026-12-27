@@ -4291,3 +4291,9 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, étape 6) : les modèles techniques du serveur doc étaient masqués, mais pas ceux du serveur dev, qui arrivent avec le préfixe `dev.`. L’administrateur voyait « dev.fim » (l’autocomplétion) à côté de « Hibou » et « Hibou · Code ». Les autres comptes ne le voyaient pas.
 - Diff : `dev.fim`, `dev.qwen3-embedding` et `dev.qwen3-reranker` sont masqués comme leurs équivalents de doc. L’autotest vérifie la liste.
+
+### N905 — PDF scannés : lecture optique rétablie avec Open WebUI 0.14
+
+- Constat (banc, étape 10) : un PDF scanné déposé dans `hibou-import` partait en échec, et dans `materiel/a-ranger/` il partait dans `a-verifier/`. Dans les deux cas, l’erreur était `ModuleNotFoundError`. L’image d’Open WebUI 0.14 n’a plus `pypdfium2`, qui servait à transformer une page en image.
+- Diff : `lire_pdf.py` utilise `pypdfium2` s’il est présent. Sinon, il prend l’image de chaque page scannée avec `pypdf`, déjà présent, et la passe à rapidocr. Taille limitée à 4000 pixels, comme avant.
+- Test (banc, vraie image 0.14.3) : scan d’une page, penché de 0,6° et flouté. Le texte est lu, accents et numéro de série compris.

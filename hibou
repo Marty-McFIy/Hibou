@@ -1495,6 +1495,32 @@ def verdict_relance(contenu, outils_appeles, fini):
     return "attendre"
 
 
+# Boucle (0.28.0, N935) : le 9B de dev relance parfois le même appel d’outil des centaines de fois (même commande, même
+# erreur), jusqu’à l’épuisement du temps, et garde la place unique du modèle. Trois appels identiques de suite avec le même
+# résultat : une consigne est ajoutée à cette seule demande (rien n’est écrit dans la conversation de la personne).
+CONSIGNE_BOUCLE = ("Tu viens de lancer trois fois de suite exactement le même appel d’outil, avec le même résultat. "
+                   "Ne le relance pas : relis le dernier résultat, puis change d’approche (autre commande, nom exact du fichier "
+                   "donné par ls, ou dis ce qui bloque).")
+
+
+def en_boucle(messages, n=3):
+    """Vrai si les n derniers appels d’outil (format OpenAI) sont identiques, résultats compris, et terminent la conversation."""
+    if not isinstance(messages, list):
+        return False
+    appels, i = [], len(messages) - 1
+    while i >= 0 and len(appels) < n:
+        m = messages[i]
+        if not isinstance(m, dict) or m.get("role") != "tool":
+            return False
+        a = messages[i - 1] if i >= 1 else None
+        if not isinstance(a, dict) or a.get("role") != "assistant" or len(a.get("tool_calls") or []) != 1:
+            return False
+        f = (a["tool_calls"][0] or {}).get("function") or {}
+        appels.append((f.get("name"), f.get("arguments"), json.dumps(m.get("content"), ensure_ascii=False)))
+        i -= 2
+    return len(appels) == n and len(set(appels)) == 1
+
+
 class Mesures:
     """Compteurs au format Prometheus, écrits à la main : pas de dépendance en plus."""
 
@@ -1709,6 +1735,11 @@ def servir():
             donnees = json.loads(corps) if porte and req.path == "/v1/chat/completions" else None
         except ValueError:
             donnees = None
+        if isinstance(donnees, dict) and en_boucle(donnees.get("messages")):
+            print(f"{u['nom']} : même appel d’outil trois fois de suite sur {modele}, consigne ajoutée", flush=True)
+            mesures.ajouter("hibou_llm_boucles_total", 1, modele=modele)
+            donnees["messages"] = donnees["messages"] + [{"role": "user", "content": CONSIGNE_BOUCLE}]
+            corps = json.dumps(donnees).encode()
         # Relance possible : chat en flux, avec des outils, que le modèle est libre d’appeler ou non.
         relance = (isinstance(donnees, dict) and donnees.get("stream") and donnees.get("tools")
                    and donnees.get("tool_choice", "auto") == "auto")
@@ -1819,6 +1850,15 @@ async def _autotest():
     assert verdict_relance("Je cherche " + "x" * 300, False, False) == "passer"
     evts, reste = lire_sse(b'data: {"choices":[{"delta":{"content":"Je"}}]}\n\ndata: [DONE]\n\ndata: {"choi')
     assert evts == [{"choices": [{"delta": {"content": "Je"}}]}, "[DONE]"] and reste == b'data: {"choi', (evts, reste)
+    # Boucle : trois appels identiques au même résultat → consigne ; un résultat différent ou un texte entre deux → rien.
+    ap = lambda c: {"role": "assistant", "content": "", "tool_calls": [{"id": "x", "type": "function", "function": {"name": "bash", "arguments": c}}]}
+    res = lambda r: {"role": "tool", "tool_call_id": "x", "content": r}
+    base = [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}]
+    trois = base + [ap('{"command":"cat a.py"}'), res("absent")] * 3
+    assert en_boucle(trois) and not en_boucle(trois[:-2]) and not en_boucle(base) and not en_boucle(None)
+    assert not en_boucle(trois[:-1] + [res("trouvé")])
+    assert not en_boucle(trois + [{"role": "user", "content": "et alors ?"}])
+    assert not en_boucle(base + [ap('{"command":"ls"}'), res("absent")] + [ap('{"command":"cat a.py"}'), res("absent")] * 2)
     print("priorite : autotest réussi")
 
 
@@ -7311,12 +7351,14 @@ Tu travailles pour Hibou, une IA locale et hors ligne. Rien ne sort de ce résea
 - Quand tu n'es pas sûr, pose une seule question précise.
 
 ## Forgejo (https://forge.$DOMAINE, organisation hibou)
-Les projets vivent dans /workspace/<projet>. Rien à la racine de /workspace : ni fichier, ni .venv, ni git init. Fais \`cd /workspace/<projet>\` avant toute autre commande. Tu es le compte hibou-dev. Jeton : \$FORGEJO_TOKEN.
+Les projets vivent dans /workspace/<projet> (le dépôt hibou/<projet> va dans /workspace/<projet>, sans « hibou/ »). Rien à la racine de /workspace : ni fichier, ni .venv, ni git init. Fais \`cd /workspace/<projet>\` avant toute autre commande. Tu es le compte hibou-dev. Jeton : \$FORGEJO_TOKEN.
+
+Un projet existant qui n'est pas encore dans /workspace (\`cd\` répond « No such file or directory ») : clone-le d'abord, sans demander, puis entre dedans : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet> && cd /workspace/<projet>\`.
 
 Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autre nom n'existe.
 
 - Nouveau projet : commence par \`forgejo-nouveau-depot <projet> [python|node|go|java|dotnet]\` (le langage donne un squelette avec un test qui passe), avant d'écrire le moindre fichier (crée le dépôt et le clone dans /workspace/<projet>).
-- Une commande échoue deux fois de suite : arrête, lis le message, change d'approche ou pose la question.
+- Une commande échoue deux fois de suite : arrête, lis le message, change d'approche ou pose la question. Ne relance jamais une commande identique à la précédente : son résultat sera le même. Un fichier introuvable : prends le nom exact donné par \`ls\`.
 - Projet existant : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet>\`
 - Jamais de push sur main. Travaille sur une branche : \`git checkout -b agent/<sujet>\`, puis commite.
 - Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request ; sans arguments, titre et description sont tirés des commits).

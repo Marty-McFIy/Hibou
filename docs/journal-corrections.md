@@ -4396,3 +4396,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, étape 19) : restaurée depuis la sauvegarde d’une forge installée avec un autre bundle, la forge refusait le mot de passe administrateur du bundle ; la mise à jour tentait de recréer le compte et s’arrêtait sur « CreateUser: user already exists ».
 - Diff : si le compte existe déjà, l’étape « Compte administrateur Forgejo » s’arrête avec la raison et la marche à suivre (relancer avec le bundle qui a installé la forge).
+
+### N935 — Agent de code : boucle sur la même commande, dépôt non cloné
+
+- Constat (banc, agent seul sur un dépôt neuf, puis essai) : le 9B de dev relançait parfois le même appel d’outil des centaines de fois (`cat` d’un fichier mal nommé, même erreur), jusqu’à l’épuisement du temps, en gardant la place unique du modèle ; ou il cherchait le dépôt dans /workspace/hibou/<projet> et demandait quoi faire au lieu de le cloner. Aucune pull request dans ces cas.
+- Diff : le relais de dev ajoute une consigne à la demande quand les trois derniers appels d’outil sont identiques, résultat compris (rien n’est écrit dans la conversation ; compteur hibou_llm_boucles_total) ; les consignes de l’agent disent où va un dépôt (/workspace/<projet>, sans « hibou/ ») et de le cloner sans demander quand il n’y est pas encore, et de ne jamais relancer une commande identique.

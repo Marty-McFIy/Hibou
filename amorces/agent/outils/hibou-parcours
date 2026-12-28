@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+// hibou-parcours <parcours.js> [nom] [--telephone] : suit un parcours dans l'application et le filme (N819).
+// parcours.js : des lignes Playwright, avec « page » déjà ouverte sur http://localhost:8080. Exemple :
+//   await page.getByLabel('Nom').fill('Essai'); await page.getByRole('button', {name: 'Ajouter'}).click();
+//   await expect(page.getByText('Essai')).toBeVisible();
+// Film et dernière image rangés à côté des captures : forgejo-pr les joint. Sort en 1 si une étape échoue.
+const fs = require("fs"), path = require("path"), {execFileSync} = require("child_process");
+const {chromium} = require(process.env.HIBOU_PLAYWRIGHT || "/usr/local/lib/node_modules/playwright-core");
+const libres = process.argv.slice(2).filter(a => !a.startsWith("--")), tel = process.argv.includes("--telephone");
+const [fichier, nom = "parcours"] = libres;
+if (!fichier || !fs.existsSync(fichier) || !/^[\w-]+$/.test(nom)) { console.error("Usage : hibou-parcours <parcours.js> [nom, sans espace] [--telephone]"); process.exit(2); }
+let depot = "/tmp";
+try { depot = execFileSync("git", ["rev-parse", "--absolute-git-dir"], {encoding: "utf8", stdio: ["ignore", "pipe", "ignore"]}).trim(); } catch {}
+const dossier = path.join(depot, "captures"), taille = tel ? {width: 390, height: 844} : {width: 1280, height: 800};
+fs.mkdirSync(dossier, {recursive: true});
+const local = u => /^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(u) || /^(data|blob|about):/.test(u);
+// « expect » de Playwright est dans un autre paquet : les quatre vérifications utiles, avec attente.
+const attendre = async (quoi, essai, ms = 5000) => { const fin = Date.now() + ms; for (;;) { if (await essai()) return; if (Date.now() > fin) throw new Error("Attendu, pas vu : " + quoi); await new Promise(r => setTimeout(r, 100)); } };
+const expect = c => ({
+  toBeVisible: () => attendre(`${c} visible`, () => c.first().isVisible()),
+  toBeHidden: () => attendre(`${c} caché`, async () => !(await c.first().isVisible())),
+  toHaveText: t => attendre(`${c} avec le texte ${t}`, async () => { const v = ((await c.first().textContent().catch(() => "")) || "").trim(); return t instanceof RegExp ? t.test(v) : v === t; }),
+  toHaveCount: n => attendre(`${n} fois ${c}`, async () => (await c.count()) === n),
+});
+(async () => {
+  const nav = await chromium.launch({executablePath: process.env.HIBOU_CHROMIUM || "/usr/bin/chromium", args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"]});
+  const film = fs.mkdtempSync("/tmp/hibou-film-");
+  const ctx = await nav.newContext({viewport: taille, locale: "fr-FR", recordVideo: {dir: film, size: taille}});
+  const messages = [];
+  await ctx.route(u => !local(u.href), r => { messages.push("Pris sur Internet, absent ici : " + r.request().url()); return r.abort(); });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  page.on("console", m => { if (["error", "warning"].includes(m.type())) messages.push(`Console (${m.type()}) : ${m.text()}`); });
+  page.on("pageerror", e => messages.push("Erreur de script : " + e.message));
+  page.on("response", r => { if (r.status() >= 400) messages.push(`${r.status()} : ${r.request().method()} ${r.url()}`); });
+  let echec = "";
+  try {
+    await page.goto(process.env.HIBOU_ADRESSE || "http://localhost:8080/");
+    await new (Object.getPrototypeOf(async () => {}).constructor)("page", "expect", fs.readFileSync(fichier, "utf8"))(page, expect);
+  } catch (e) { echec = e.message.split("\n").slice(0, 6).join("\n"); }
+  await page.waitForTimeout(700);   // la dernière image du film montre le résultat
+  const image = path.join(dossier, nom + ".png"), sortie = path.join(dossier, nom + ".webm"), video = page.video();
+  await page.screenshot({path: image}).catch(() => {});
+  await ctx.close();
+  fs.copyFileSync(await video.path(), sortie);
+  await nav.close(); fs.rmSync(film, {recursive: true});
+  console.log(`Film : ${sortie}\nDernière image : ${image}`);
+  console.log(messages.length ? [...new Set(messages)].slice(0, 20).join("\n") : "Aucune erreur dans la page.");
+  if (echec) { console.log("Parcours arrêté : " + echec); process.exit(1); }
+  console.log("Parcours suivi jusqu'au bout.");
+})().catch(e => { console.error(e.message); process.exit(1); });

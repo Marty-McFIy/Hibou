@@ -48,9 +48,7 @@ def ancre(titre):
 
 def adresse_page(relatif, site):
     """procedures/x.md → <site>procedures/x/ (adresses en dossiers de mkdocs). Fonction pure."""
-    r = relatif[:-3]
-    r = "" if r == "index" else r[:-5] if r.endswith("/index") else r + "/"
-    return site + r if site else ""
+    return site + eq.adresse(relatif)[1:] if site else ""
 
 
 def sourcer(texte, url):

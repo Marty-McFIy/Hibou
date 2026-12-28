@@ -1,7 +1,7 @@
 """
 title: Disponibilité des serveurs
 author: Hibou
-version: 0.2.1
+version: 0.35.0
 description: Avant d’envoyer une question, vérifie que le serveur du modèle (doc ou dev) répond, et annonce l’attente quand d’autres demandes passent avant.
 """
 # doc et dev peuvent être arrêtés séparément (maintenance, hôte unique). Sans ce filtre, le chat affiche une erreur de connexion
@@ -151,7 +151,9 @@ class Filter:
             self.annonces.add((__metadata__ or {}).get("message_id"))
         return body
 
-    async def request(self, body: dict, __request__=None) -> dict:
+    async def request(self, body: dict, __request__=None, __metadata__: dict = None) -> dict:
+        if (__metadata__ or {}).get("hibou_document"):   # N780 : documents.py attend une réponse au format strict (noms à classer, zones numérotées)
+            return body
         # N204 : après tous les « inlet ». Avant, la date entrait dans la question lue par les autres filtres (souvenir retenu, « Oublie que … »).
         dater(body, getattr(__request__.state, "hibou_date", ""))
         return body
@@ -169,3 +171,10 @@ for _c in ("Bonjour", [{"type": "text", "text": "Bonjour"}], "Bonjour" + FIN_GAB
     _b = {"messages": [{"role": "user", "content": _c}, {"role": "assistant", "content": ""}]}
     dater(_b, "\n\n(date)"); dater(_b, "\n\n(date)")
     assert str(_b["messages"][0]["content"]).count("(date)") == 1
+for _m, _n in (({}, 1), ({"hibou_document": {"action": "anonymiser"}}, 0)):   # N780
+    _b, _r = {"messages": [{"role": "user", "content": "Bonjour"}]}, type("R", (), {"state": type("S", (), {"hibou_date": "(date)"})})
+    try:
+        Filter().request(_b, _r, _m).send(None)
+    except StopIteration:
+        pass
+    assert _b["messages"][0]["content"].count("(date)") == _n, _m

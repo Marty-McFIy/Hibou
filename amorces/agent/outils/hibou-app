@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""hibou-app : lance l'application du projet et montre ce qu'elle fait (N816, N820).
+
+hibou-app demarrer        la lance en fond, puis donne son adresse : http://localhost:8080
+hibou-app journal [n]     ses n dernières lignes (80 d'office)
+hibou-app mesures         ses demandes par adresse (nombre, erreurs, durées) et la mémoire qu'elle prend
+hibou-app arreter
+hibou-app preparer        dépendances et construction seulement ; hibou-app servir : au premier plan (aperçus)
+
+Commande trouvée seule ; sinon l'écrire dans « .hibou/demarrer » (elle reçoit PORT). « .hibou/base » contenant « postgres » ou
+« mariadb » : une vraie base est ouverte avant, DATABASE_URL la désigne. Bibliothèque standard seulement.
+"""
+import asyncio, glob, json, os, re, shlex, signal, subprocess, sys, time
+
+RELAIS, PORT = 8080, "8000"
+ETAT = os.path.join(subprocess.run(["git", "rev-parse", "--absolute-git-dir"], capture_output=True, text=True).stdout.strip() or "/tmp", "hibou-app")
+
+
+def lire(*chemin):
+    try:
+        return open(os.path.join(*chemin), encoding="utf-8", errors="replace").read()
+    except OSError:
+        return ""
+
+
+def commande(d="."):
+    """(construction, lancement) en ligne de commande, ou None. Fonction pure, testée par autotest."""
+    if lire(d, ".hibou/demarrer").strip():
+        return "", "sh .hibou/demarrer"
+    m = re.search(r"(?m)^web:\s*(.+)$", lire(d, "Procfile"))
+    if m:
+        return "", m.group(1).strip()
+    m = re.search(r"(?m)^(demarrer|start|serve|run):", lire(d, "Makefile"))
+    if m:
+        return "", f"make {m.group(1)}"
+    try:
+        scripts = json.loads(lire(d, "package.json") or "{}").get("scripts") or {}
+    except ValueError:
+        scripts = {}
+    if "start" in scripts:
+        return "npm run build" if "build" in scripts else "", "npm start"
+    if "build" in scripts:   # site construit : servi tel quel
+        return "npm run build", 'cd "$(ls -d dist build out public 2>/dev/null | head -1)" && exec python3 -m http.server "$PORT"'
+    if os.path.isfile(os.path.join(d, "manage.py")):
+        return "", 'python3 manage.py migrate --noinput && exec python3 manage.py runserver --noreload "127.0.0.1:$PORT"'
+    for f in ["app.py", "main.py", "server.py", "app/main.py", "src/main.py", "app/__init__.py", *sorted(os.path.relpath(x, d) for x in glob.glob(os.path.join(glob.escape(d), "*.py")))]:
+        t = lire(d, f)
+        module = re.sub(r"\.__init__$", "", f[:-3].replace("/", "."))
+        m = re.search(r"(?m)^(\w+)\s*(?::\s*\w+\s*)?=\s*FastAPI\(", t)
+        if m:
+            return "", f'exec python3 -m uvicorn {module}:{m.group(1)} --port "$PORT"'
+        if re.search(r"\bFlask\(", t):
+            return "", f'exec python3 -m flask --app {module} run --port "$PORT"'
+        if re.search(r"http\.server|HTTPServer|aiohttp|tornado|bottle|streamlit", t) and "__main__" in t:
+            return "", f"exec python3 {shlex.quote(f)}"
+    if lire(d, "go.mod") and re.search(r"ListenAndServe|gin\.|echo\.|fiber\.", lire(d, "main.go")):
+        return "go build -o /tmp/hibou-go .", "exec /tmp/hibou-go"
+    for s in ("", "public", "site", "dist", "docs"):
+        if os.path.isfile(os.path.join(d, s, "index.html")):
+            return "", f'exec python3 -m http.server "$PORT"{" -d " + s if s else ""}'
+    return None
+
+
+def ecoutes():
+    """Ports TCP en écoute dans ce conteneur."""
+    ports = set()
+    for f in ("/proc/net/tcp", "/proc/net/tcp6"):
+        for l in lire(f).splitlines()[1:]:
+            c = l.split()
+            if c[3] == "0A":
+                ports.add(int(c[1].rsplit(":", 1)[1], 16))
+    return ports
+
+
+def shell(ligne, **k):
+    # Le .venv du projet, s'il existe, comme dans hibou-tests.
+    return subprocess.Popen(["sh", "-c", f"[ ! -f .venv/bin/activate ] || . .venv/bin/activate\n{ligne}"], **k)
+
+
+def preparer():
+    trouvee = commande()
+    if not trouvee:
+        print("Je ne sais pas lancer ce projet : écris sa commande dans « .hibou/demarrer » (elle écoute sur le port $PORT)."); return 3
+    r = shell("""set -e
+if [ -f requirements.txt ] || [ -f pyproject.toml ]; then
+  [ -f .venv/bin/activate ] || python3 -m venv --system-site-packages .venv
+  . .venv/bin/activate
+  if [ -f requirements.txt ]; then pip install -q --disable-pip-version-check -r requirements.txt; fi
+  if [ -f pyproject.toml ]; then pip install -q --disable-pip-version-check -e .; fi
+fi
+if [ -f package.json ] && [ ! -e node_modules ]; then if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund --no-package-lock; fi; fi
+""" + trouvee[0]).wait()
+    if r:
+        print("Dépendances ou construction en échec (détail ci-dessus).")
+    return 1 if r else 0
+
+
+async def servir(hote):
+    """L'application, et devant elle un relais : il la trouve quel que soit son port ou son interface, et note chaque demande."""
+    env = {**os.environ, "PORT": PORT, "HOST": "127.0.0.1", "PYTHONUNBUFFERED": "1"}
+    base = lire(".hibou/base").strip()
+    if base:
+        r = subprocess.run(["hibou-base", base], capture_output=True, text=True)
+        if r.returncode:
+            print(r.stderr); return 1
+        env |= dict(x.split("=", 1) for x in shlex.split(r.stdout)[1:])
+    avant = ecoutes()
+    app = shell(commande()[1], env=env, stdin=subprocess.DEVNULL, start_new_session=True)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        cible = None
+        for _ in range(240):   # deux minutes : une première compilation est longue
+            neufs = ecoutes() - avant
+            if neufs:
+                cible = int(PORT) if int(PORT) in neufs else min(neufs); break
+            if app.poll() is not None:
+                print(f"L'application s'est arrêtée (code {app.returncode})."); return 1
+            await asyncio.sleep(0.5)
+        if not cible:
+            print("L'application n'écoute sur aucun port au bout de deux minutes."); return 1
+        notes = open(os.path.join(ETAT, "demandes.jsonl"), "a", buffering=1)
+
+        async def relier(client_l, client_e):
+            for h in ("127.0.0.1", "::1"):
+                try:
+                    app_l, app_e = await asyncio.open_connection(h, cible); break
+                except OSError:
+                    continue
+            else:
+                client_e.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); client_e.close(); return
+            encours = []   # demande qui attend sa réponse : une à la fois par connexion en HTTP/1.1
+
+            async def copier(l, e, demande):
+                try:
+                    while bloc := await l.read(65536):
+                        if demande and (m := re.match(rb"([A-Z]{3,7}) (\S+) HTTP/1", bloc)):
+                            encours[:] = [(m.group(1).decode(), m.group(2).decode(errors="replace").split("?")[0], time.monotonic())]
+                        elif not demande and encours and (m := re.match(rb"HTTP/1\.\d (\d{3})", bloc)):
+                            v, chemin, t0 = encours.pop()
+                            notes.write(json.dumps({"le": int(time.time()), "methode": v, "chemin": chemin, "code": int(m.group(1)), "ms": round(1000 * (time.monotonic() - t0), 1)}) + "\n")
+                        e.write(bloc); await e.drain()
+                except OSError:
+                    pass
+                finally:
+                    e.close()
+            await asyncio.gather(copier(client_l, app_e, True), copier(app_l, client_e, False))
+
+        serveur = await asyncio.start_server(relier, hote, RELAIS)
+        open(os.path.join(ETAT, "pret"), "w").write(str(app.pid))
+        print(f"Application prête (port {cible}), relayée sur le port {RELAIS}.")
+        async with serveur:
+            while app.poll() is None:
+                await asyncio.sleep(1)
+        print(f"L'application s'est arrêtée (code {app.returncode})."); return 1
+    finally:
+        try:
+            os.killpg(app.pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+
+def resumer(lignes):
+    """Tableau des demandes, la plus lente d'abord. Fonction pure, testée par autotest."""
+    par = {}
+    for l in lignes:
+        par.setdefault((l["methode"], l["chemin"]), []).append(l)
+    sortie = []
+    for (m, c), v in par.items():
+        ms = sorted(x["ms"] for x in v)
+        sortie.append((ms[len(ms) // 2], f"{m} {c} : {len(v)} demande{'s' if len(v) > 1 else ''}, {sum(x['code'] >= 500 for x in v)} en erreur, médiane {ms[len(ms) // 2]:.0f} ms, "
+                       f"95 % sous {ms[min(len(ms) - 1, int(len(ms) * 0.95))]:.0f} ms, maximum {ms[-1]:.0f} ms"))
+    return [t for _, t in sorted(sortie, reverse=True)]
+
+
+def memoire(groupe):
+    """Mémoire du groupe de processus de l'application, en Mio."""
+    total = 0
+    for f in glob.glob("/proc/[0-9]*/stat"):
+        c = lire(f).rpartition(")")[2].split()
+        if len(c) > 21 and int(c[2]) == groupe:
+            total += int(c[21]) * os.sysconf("SC_PAGE_SIZE")
+    return total >> 20
+
+
+def main():
+    sys.stdout.reconfigure(line_buffering=True)   # le journal du conteneur dit aussitôt « Application prête »
+    a = sys.argv[1] if len(sys.argv) > 1 else ""
+    os.makedirs(ETAT, exist_ok=True)
+    pret, journal, demandes, relais = (os.path.join(ETAT, x) for x in ("pret", "journal", "demandes.jsonl", "relais"))
+    if a == "preparer":
+        return preparer()
+    if a == "servir":
+        return asyncio.run(servir("0.0.0.0")) if commande() else 3
+    if a == "relais":   # lancé par « demarrer »
+        return asyncio.run(servir("127.0.0.1"))
+    if a in ("demarrer", "arreter"):
+        if lire(relais):
+            try:
+                os.killpg(int(lire(relais)), signal.SIGTERM); time.sleep(1)
+            except OSError:
+                pass
+        for f in (pret, relais, demandes):
+            if os.path.exists(f):
+                os.remove(f)
+        if a == "arreter":
+            return 0
+        if (r := preparer()):
+            return r
+        p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "relais"], stdout=open(journal, "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        open(relais, "w").write(str(p.pid))
+        while p.poll() is None and not os.path.exists(pret):
+            time.sleep(0.3)
+        if p.poll() is not None:
+            print(lire(journal)[-3000:]); return 1
+        print(f"Application lancée : http://localhost:{RELAIS} (journal : hibou-app journal ; durées : hibou-app mesures)"); return 0
+    if a == "journal":
+        print("\n".join(lire(journal).splitlines()[-int(sys.argv[2]) if len(sys.argv) > 2 else -80:]) or "Journal vide."); return 0
+    if a == "mesures":
+        print("\n".join(resumer(json.loads(l) for l in lire(demandes).splitlines())) or "Aucune demande reçue sur le port 8080.")
+        if lire(pret):
+            print(f"Mémoire : {memoire(int(lire(pret)))} Mio")
+        return 0
+    print(__doc__); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

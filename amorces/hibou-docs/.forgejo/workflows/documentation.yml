@@ -22,12 +22,17 @@ jobs:
       - name: Schémas Mermaid
         working-directory: depot
         run: bash outils/rendre_schemas.sh
+      - name: Page « Pour commencer » des nouveaux arrivants
+        working-directory: depot
+        run: python3 outils/nouveau.py docs
       # Pages réservées à une équipe (0.19.0) : hors du menu, et la carte .equipes.json dit à Caddy qui peut les lire.
       - name: Construire le site
         working-directory: depot
         run: |
           python3 outils/equipes.py config
-          mkdocs build --strict -f mkdocs-equipes.yml -d ../site
+          # Dépôt d’une équipe : ses liens vers les pages communes ne se résolvent qu’à la publication.
+          [ "${{ github.repository_owner }}" = hibou-equipes ] || strict=--strict
+          mkdocs build ${strict:-} -f mkdocs-equipes.yml -d ../site
           python3 outils/equipes.py carte ../site
       # Alerte → procédure (0.14.0) : /alertes/<NomAlerte>/ mène à la page qui déclare l'alerte, sinon propose de la rédiger.
       - name: Pages des alertes

@@ -25,6 +25,16 @@ python3 evaluer.py --api https://llm-doc.hibou.lan/v1 --cle-fichier cle-doc --mo
 
 Les résultats vont dans `resultats/AAAA-MM-JJ/` : un CSV par lancement, et les réponses brutes pour relecture. Pour les documents, ouvre chaque fichier `.md` produit et note-le de 1 à 5 dans la colonne `note_humaine` (conformité, exactitude, français, schémas).
 
+## Hibou · Code avec ou sans sous-agents
+
+`agents.py` donne cinq petits projets (`taches/agent/`) à l’agent de code, dans trois organisations : seul, avec les sous-agents livrés par OpenCode, ou avec un vérificateur en plus. Un contrôle caché, `verifier.py`, dit si la demande est vraiment remplie. Sur forge, trois tours :
+
+```bash
+sudo /usr/local/lib/hibou/hibou evaluer agents /usr/local/lib/hibou
+```
+
+L’organisation change seulement si elle réussit au moins deux essais de plus, ou autant en un cinquième de temps en moins. Elle se choisit alors avec `HIBOU_AGENTS=seul`, `natif` (par défaut) ou `specialises` dans `config.env`.
+
 ## Règle d’adoption
 
 Un modèle candidat remplace le modèle en place s’il fait au moins aussi bien sur le code et la documentation, sans perte de vitesse de plus de 20 %. `--reference <modèle>` affiche ce verdict pour chaque candidat.

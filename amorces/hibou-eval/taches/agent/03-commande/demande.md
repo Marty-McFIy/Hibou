@@ -1,0 +1,1 @@
+Ajoute une commande `doublons` à cet outil : elle liste les adresses présentes plus d'une fois dans le carnet (majuscules et espaces autour ignorés), avec le nombre de fois, la plus fréquente d'abord. Suis les conventions du projet.

@@ -3,6 +3,102 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.35.0 — à paraître
+
+### Chat
+
+- **Réponses plus rapides** : le modèle reçoit 10 outils d’Open WebUI au lieu de 17, environ 2 100 jetons de moins à lire et à garder en
+  mémoire dans chaque conversation. Notes, calendrier et tâches du chat restent dans leurs pages (N770).
+- **Suite à donner** : « Fais-en un ticket dans outils », ou `/ticket` : Hibou écrit le ticket à partir de la conversation et donne un lien vers
+  le formulaire de la forge déjà rempli ; tu relis et tu le crées. `/en-procedure` tire de la conversation une procédure réutilisable (N771).
+- **Calculs sur un tableau** : joins un tableur ou un CSV et pose ta question. Hibou calcule sur toutes les lignes, avec un programme, au lieu de
+  lire quelques extraits ; il trace aussi les graphiques, aux couleurs de la charte (N772).
+- **Anonymiser** un Word, un Excel, un PowerPoint ou un texte avant de l’envoyer dehors, mise en page gardée ; « Remets les vrais noms » au retour (N773).
+- **Remplir un modèle** Word ou Excel joint, sans toucher à sa mise en page ni à ses formules ; ce qui manque est listé (N774).
+- **Dictée** : le micro du chat écrit ta question. Le modèle de voix est livré et tourne sur le processeur de forge : 480 Mo de plus dans le bundle (N775).
+- **Quiz** : tiré d’un document, avec questions à cocher et corrigé, à côté de la conversation (N776).
+- **Présentation et fiche de révision** à partir de documents : PowerPoint à ton modèle, avec ce qu’il faut dire dans les notes (N777).
+- **Résumé audio** : deux minutes à écouter, tirées de tes documents et lues par le serveur (N779).
+- **Fiches des grands équipementiers livrées d’avance** : 4 716 modèles de 35 marques (Cisco, HPE, Dell, Fortinet, Juniper, Arista, Lenovo, Synology, APC…).
+  Cite un modèle, Hibou répond d’après sa fiche : ports, PoE, alimentation, poids, lien du constructeur. À parcourir dans `fiches-livrees/` du dépôt `materiel` (N790, N791).
+- **Corrigé à la relecture** : noms et mots de passe oubliés par l’anonymisation (N884), totaux faux sur certains tableaux (N885), modèle `.dotx` (N886),
+  consignes mêlées quand un document est anonymisé ou résumé en audio (N889), téléphone en fin de phrase et titre collé au nom dans l’anonymisation (N923, N924).
+
+### Hibou · Code et ses agents
+
+- **OpenCode 2** : Hibou · Code passe au paquet `@opencode/cli`, l’ancien (`opencode-ai`) n’est plus mis à jour. Mêmes modèles, mêmes
+  autorisations, mode « auto » et `/remote` compris ; les conversations du serveur et des postes sont reprises. Page web redessinée par
+  OpenCode, en français, aux couleurs de Hibou. Postes : relancer l’installateur (N620). Dans le terminal, `Maj + Tab` remplace `Tab` (N888).
+- **Dans le terminal d’un poste, `hibou` suffit** pour ouvrir Hibou · Code ; `hibou-code` marche toujours. Postes : relancer l’installateur (N824).
+- **Instances OpenCode** : un mot de passe par personne, ajouté par Caddy et jamais montré (N621).
+- **/remote copier** : la réponse donne l’adresse directe de la conversation ; une deuxième copie ne remplace plus la première (N622).
+- **Réglages** : ceux de Hibou s’appliquent dans tous les projets, sous Windows aussi, sans question à l’ouverture (N624).
+- **Relecture plus juste** : chaque remarque du relecteur est contrôlée sur le fichier entier avant d’être publiée ; celles que le code dément
+  sont écartées, le doute les garde (N800).
+- **Un plan avant le code** : l’étiquette `hibou-plan` sur un ticket demande un plan écrit dans le ticket, sans toucher au code. Il se corrige en
+  commentaire, puis l’étiquette `hibou` lance le travail d’après ce plan (N801).
+- **L’agent répond aux relectures** : tes remarques sur sa pull request sont corrigées sur la même branche, avec une réponse dans chaque fil. D’office
+  pour les pull requests nées d’un ticket ; pour les autres, pose l’étiquette `hibou` sur la pull request (N803).
+- **Recherche dans tous les dépôts** : l’agent cherche dans le code, la documentation et les tickets de tous les projets avant d’écrire ce qui existe
+  peut-être déjà, et lit le fichier trouvé sans cloner le dépôt (N802).
+- **L’agent regarde ses pages web** : il les ouvre au format bureau et téléphone, lit les erreurs de la console, corrige, puis joint les images à la
+  pull request. Un navigateur entre dans l’image de l’agent : le bundle grossit (N805).
+- **Failles corrigées la nuit** : ce que l’analyse trouve de grave sur la branche principale devient un ticket, puis une pull request de l’agent. Une
+  dépendance n’y entre que si le miroir a la version corrigée (N806).
+- **Tests manquants, la nuit** : l’agent écrit les tests du fichier le plus souvent modifié qu’aucun test ne cite (N807). Pour ces deux travaux : un par
+  semaine et par projet, jamais proposé deux fois ; `HIBOU_AGENT_NUIT=0` les arrête.
+- **Agents spécialisés, à mesurer** : un sous-agent « vérificateur » relit le travail avec un œil neuf avant la fin. Il est prêt mais éteint :
+  `hibou evaluer agents` compare trois organisations sur cinq petits projets, `HIBOU_AGENTS` applique la meilleure (N808).
+- **Règles retenues** : quand une remarque vaut pour tout le dépôt, l’agent propose de l’ajouter à `AGENTS.md`, dans une pull request à relire (N804).
+- **Aperçu avant la fusion** : chaque pull request d’une application a son adresse, `https://<projet>-<numéro>.apercu.<domaine>`, réservée à l’équipe dev, refaite à chaque
+  envoi et retirée à la fermeture. Trois à la fois, `HIBOU_APERCUS` change ce nombre, 0 s’en passe (N816). Une page devenue nettement plus lente est signalée (N821).
+- **Le bug reproduit d’abord** : l’agent écrit un test qui échoue à cause du défaut, puis corrige. Hibou rejoue ce test sur `main` et sur la branche, sans croire l’agent (N810).
+- **Gros ticket découpé** : l’étiquette `hibou-decoupe` propose deux à huit petits tickets ; `hibou` les fait dans l’ordre, le suivant une fois le précédent fusionné (N813).
+- **Plusieurs solutions comparées** : l’étiquette `hibou-solutions` en écrit trois, l’une après l’autre ; les tests de chacune départagent les autres (N817).
+- **Retour arrière d’une fusion** : quand `main` casse, Hibou rejoue les tests avant et après la fusion, puis ouvre la pull request d’annulation avec la cause probable (N811).
+- **Notes de version** : une étiquette `v1.2.0` posée sur un projet remplit sa page de version d’après les pull requests fusionnées (N812), même créée depuis la page de la forge (N926).
+- **Jamais fusionnée sans toi** : sur un dépôt créé à la main, sans approbation exigée, la pull request de l’agent attend une personne (N925).
+- **npm à jour** : la pull request du lundi met aussi à jour `package.json` et son fichier de verrouillage (N814).
+- **Vraie base pour les tests** : `.hibou/base` contenant `postgres` ou `mariadb` ouvre une base neuve à chaque passage, chez l’agent comme dans la CI (N815).
+- **Relecteurs spécialisés et niveau de risque** : l’avis commence par « Risque faible, moyen ou élevé » et sa raison ; sécurité, données, infrastructure, performances ou interface,
+  deux relecteurs de plus au maximum selon les fichiers touchés (N818).
+- **Application pilotée et filmée** : l’agent lance l’application, suit un parcours dans un navigateur et joint le film à la pull request (N819). Il lit son journal, ses
+  erreurs et ses durées pour trouver une panne (N820).
+- **Lenteurs et ménage, la nuit** : la page qui dépasse une seconde, puis un bloc répété, une fonction trop longue ou jamais appelée. Chaque projet a sa note de qualité, de A à
+  E, dans le tableau « Agent de code » (N821, N822).
+
+### Équipe et administration
+
+- **Prévenu même si forge tombe** : les alertes partent de forge ; doc et dev la surveillent et préviennent eux-mêmes, après 5 minutes, quand elle s’arrête, quand ses alertes ne partent plus, et à son retour (N830).
+- **Fiche de secours à imprimer** : `hibou fiche-secours` donne deux pages à garder près des serveurs : où est quoi, dans quel ordre rallumer, quelle commande selon la panne. Aucun secret dedans (N831).
+- **« À activer »** : la page d’administration liste les protections encore coupées, ce que tu risques sans elles, et la commande ou l’onglet pour les mettre en place (N832).
+- **Pages réservées : un dépôt par équipe**, dans `hibou-equipes`. L’équipe y écrit, relit et lit ses pages ; même site, mêmes adresses, même chat. La mise à jour y range
+  celles de `hibou-docs` avec leur historique, puis chacun clone de nouveau `hibou-docs` (N844).
+- **Départ d’une personne sans rien perdre** : `hibou comptes depart`, ou sa fiche dans la page d’administration, montre ce qui repose sur elle (tickets, pages, pull requests, relectures, travail jamais poussé, dépôts, tâches programmées) ; « Confier » donne ses tickets et ses pages à quelqu’un d’autre (N833).
+- **Règlement européen sur l’IA** : le dossier de conformité reprend les articles qui concernent une entreprise utilisatrice (4, 5, 6 et 50), à jour du règlement (UE) 2026/1744, et propose une charte d’usage d’une page à compléter (N834).
+- **Nouveautés sur la page d’accueil** : deux ou trois par version, avec un exemple de demande déjà écrit dans le chat, à relire puis envoyer (N835).
+- **Accueil d’un nouvel arrivant** : page « Pour commencer » tirée de la documentation, proposée 30 jours sur la page d’accueil ; `nouveaux: 1` dans l’en-tête choisit les pages à lire (N836).
+- **Aide aux pannes** : quand une alerte part, Hibou réunit journaux, changements récents et procédure, puis propose une cause probable aux administrateurs, avec la ligne qui l’indique (N837).
+- **Remettre ses données à une personne** : `hibou comptes donnees <identifiant>` prépare une archive lisible (conversations, fichiers, souvenirs, tickets), qu’elle seule télécharge depuis la page d’accueil pendant 7 jours (N838).
+- **Bilan du mois en une page** : le 1er, un PDF dans la page d’administration (usage, documentation, disponibilité, alertes, électricité, à prévoir), comparé au mois précédent, sans aucun nom ; `hibou bilan --afficher` pour le mois en cours (N839).
+
+### Hibou · Infra et ton réseau
+
+- **Carte du réseau** : chaque nuit, équipements, câbles et appareils branchés, avec un schéma. Dans `hibou-nuit`. Lecture seule, en SNMP ou en SSH (N850).
+- **Appareils muets** : `hibou nuit balayage <plages>` cherche ce que personne n’a déclaré, sur les seules plages que tu autorises ; aucune au départ (N851).
+- **Dans le chat** : « Où est branché ce PC ? », « Qu’est-ce qui tombe si je coupe sw2 ? », « Quelles adresses sont libres ? », pour les seuls administrateurs (N852, N854, N855).
+- **`hibou-nuit` réservé aux administrateurs** : configurations, carte, rapports et réponses du chat. Le dépôt passe dans l’organisation `hibou-administration`, historique compris (N843).
+- **Appareil inconnu** : signalé le matin avec son port, ou dans l’heure avec `hibou nuit surveiller oui` (N853).
+- **Configurations contrôlées** : Telnet ouvert, SNMP « public », ports allumés et vides depuis 30 jours, chacun avec sa correction (N856).
+- **Switch de remplacement** : dernière configuration prête à poser, marche à suivre et câbles à rebrancher (N857).
+- **Bientôt plein** : disque, mémoire ou ports d’un switch, annoncés jusqu’à 90 jours avant (N858).
+- **Changement en plusieurs étapes** : un ticket, plusieurs switchs, une seule validation ; si une étape échoue, tout est annulé (N859).
+
+### Modèles et vitesse
+
+- **Comparer un modèle candidat** : ceux des paliers dev 8 Go, 96 et 128 Go sont enfin mesurés, et aucun ne demande plus de mémoire système en plus (N374).
+- **MTP** (plusieurs mots écrits à la fois) essayé sur tout modèle qui le permet, plus seulement Qwen4 (N375).
+
 ## 0.28.0 — à paraître
 
 - **Créations** (#77) : un panneau s’ouvre à côté de la conversation et montre ce que Hibou a produit : pages web, images SVG, schémas
@@ -30,7 +126,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Documents d’un dossier lus d’office** : quand une conversation est dans un dossier, Hibou y cherche lui-même les passages proches de la question,
   avec les droits de la personne qui écrit, et les joint au message ; rien si aucun passage ne convient (N907).
 - **Date du jour** dans les conversations et les tâches planifiées, ajoutée une seule fois et sans casser le cache ; la consigne d’un gabarit reste la dernière ligne (N906, N908).
-- **Corrigé au banc** : la création d’images et le serveur de modèles arrêtés déclenchent une alerte (N912, N914) ; le refus d’un modèle candidat dit pourquoi (N913), et un candidat sans table de n-grammes est enfin mesuré (N374), MTP compris (N375) ; ajouter une personne depuis la page d’administration remarche (N899) ; un gabarit joint est écrit en entier d’un seul coup (N900) ;
+- **Corrigé au banc** : la création d’images et le serveur de modèles arrêtés déclenchent une alerte (N912, N914) ; le refus d’un modèle candidat dit pourquoi (N913) ; ajouter une personne depuis la page d’administration remarche (N899) ; un gabarit joint est écrit en entier d’un seul coup (N900) ;
   la fin d’une alerte s’annonce « Rétabli : » (N901) ; rapport de panne : masquage complété (N902) ; une annonce de maintenance laissée par une mise à jour
   interrompue est reprise puis retirée (N903) ; les modèles techniques restent cachés du sélecteur (N904) ; les PDF scannés sont lus sans pypdfium2 (N905) ;
   après une restauration de forge, « revenir » dit que seule la sauvegarde de sécurité la défait (N909) ; un partage exporté et les fichiers d’un bundle

@@ -31,11 +31,11 @@ OUTILS = {
     "OSV_SCANNER": ("github", "google/osv-scanner", ""),
     "TRIVY": ("github", "aquasecurity/trivy", ""),
     "SEMGREP": ("pypi", "semgrep", ""),
+    "PLAYWRIGHT": ("npm", "playwright-core", "avec le Chromium de Debian : essayer `hibou-parcours`"),
     "CONTINUE_VSCODE": ("openvsx", "Continue/continue", ""),
     "VSCODIUM": ("github", "VSCodium/vscodium", "empreintes à refaire (`VSCODIUM_*_SHA256`)"),
 }
-# OpenCode n’est pas figé (dernière version à la préparation) : on compare à celle que `hibou` dit avoir relue.
-OPENCODE = ("npm", "@opencode%2fcli", "remplace `opencode-ai`, dont `hibou` prend la dernière version : passage à préparer (serveur et permissions changés)")
+OPENCODE = ("npm", "@opencode%2fcli", "image et postes : `OPENCODE_DEFAUT`, avec l’essai des réglages (`hibou essai`)")
 # Support éditeur : produit de endoflife.date -> où lire la version suivie dans `hibou`.
 SUPPORT = {
     "forgejo": r'forgejo/forgejo:(\d+)',
@@ -103,7 +103,7 @@ def figees(script):
     if perdus := set(OUTILS) - set(outils):
         sys.exit(f"Outils suivis absents du script : {', '.join(sorted(perdus))}. Mets OUTILS à jour.")
     return [(n, images[n], f, d, r) for n, (f, d, _, r) in sorted(AMONT.items()) if n in images] \
-        + [("opencode", chercher(r"relevé dans la (\d+\.\d+\.\d+)", src), *OPENCODE)] \
+        + [("opencode", chercher(r"(?m)^OPENCODE_DEFAUT=(\d+\.\d+\.\d+)", src), *OPENCODE)] \
         + [(n.removesuffix("_VERSION").lower().replace("_", "-"), outils[n], f, d, r) for n, (f, d, r) in sorted(OUTILS.items())]
 
 

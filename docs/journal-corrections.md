@@ -5112,3 +5112,8 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 
 - Constat (banc, essai de N917 à l’écran) : ni « Le modèle se charge … » ni « Serveur … occupé » ne s’affichaient pour le modèle Hibou. Open WebUI émet, après les filtres d’entrée, un état caché pour la recherche dans les connaissances du modèle, qui efface l’état affiché. Un modèle encore en chargement était de plus compté comme prêt.
 - Diff : le message d’attente est redit dans l’étape « request » du filtre, qui passe après cette recherche ; seul un modèle à l’état « ready » compte comme chargé. Contrôle dans l’autotest.
+
+### N932 — Bouton « Publier » : en-tête montré en bloc yaml non reconnu
+
+- Constat (banc, 10 essais avec trace) : l’attention « Publier » de `hibou essai` (6 passages sur 9 avant) venait d’un document bien formé, dont l’en-tête était enregistré dans la réponse en bloc ```yaml, sans ses filets `---` : c’est la forme affichée par N133. Le bouton ne cherchait que la forme à filets et répondait « Pas de document Hibou ».
+- Diff : `extraire_document` reconnaît aussi un en-tête en bloc ```yaml qui contient `modele:` et le remet entre filets avant de publier. Cas ajouté à l’autotest, à partir de la vraie réponse.

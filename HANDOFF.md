@@ -7,8 +7,8 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N780, N884 à N886),
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843.
-Numéros libres : N781 à N789, N792 à N799, N825 à N829, N845 à N849 ; banc automatique : N923 à N931 pris, libre à partir de N932. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
-et le 28/12 à 5 h 15 UTC (59b9539, corrections du banc N896 à N914 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
+Numéros libres : N782 à N789, N792 à N799, N828, N829, N845 à N849 ; banc : N923 à N932 pris, libre à partir de N933. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
+et le 28/12 (cda34d0, corrections du banc N896 à N919 et N932 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles
@@ -141,6 +141,12 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 - Sans VM de chat (dev seul) : `hibou-recherche` tourne (N802). À faire seulement si une telle installation est déjà montée.
 
 Deux points restent sans essai au banc : un modèle de dev sans vision pour les captures (N805), et les petites cartes pour le quiz (N776) si le banc n’a pas le palier.
+
+## Reprise du banc 0.28.0 (arrêt du 28/12 pour déménagement)
+
+- Fait : N932 (bouton « Publier », en-tête en bloc yaml), forge à jour avec ; essai : raison donnée en cas d’échec de pièce jointe ou de l’agent.
+- À reprendre dans l’ordre : C (image + gabarit + dossier + outil dans la page, image pas encore jointe), D (10 essais sur le correctif), A (liste 0.28.0, retour de hibou banc), B (étape 28 sur VM temporaire, puis 19 ; poste Windows neuf), E (action PBS), F (ce relais).
+- Ensuite : hibou banc complet et hibou essai sur le bundle final, relevé au coordinateur.
 
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : `main`)
 

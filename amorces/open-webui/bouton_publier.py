@@ -37,6 +37,10 @@ def extraire_document(texte: str) -> str:
     bloc = re.search(r"^(`{3,}|~{3,})[a-z]*\n(---\n.*?)\n\1\s*$", texte, flags=re.S | re.M)
     if bloc and re.search(r"^modele:", bloc.group(2), flags=re.M):
         texte = bloc.group(2)
+    # En-tête montré en bloc ```yaml sans ses filets (N133, gabarit_auto) : la réponse enregistrée le garde souvent ainsi (N932).
+    yaml = re.search(r"^(`{3,}|~{3,})ya?ml\n((?:(?!^\1).)*?^modele:.*?)\n?\1[ \t]*$", texte, flags=re.S | re.M)
+    if yaml and not re.search(r"^---\n(?:[A-Za-z_][\w-]*:[^\n]*\n)*modele:", texte, flags=re.M):
+        texte = texte[:yaml.start()] + "---\n" + yaml.group(2).strip("\n") + "\n---" + texte[yaml.end():]
     entete = re.search(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", texte, flags=re.S | re.M)
     if not entete:
         return ""

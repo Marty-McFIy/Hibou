@@ -309,7 +309,7 @@ else:
     try:  # document joint au message : son texte doit parvenir au modèle
         texte, _, _, duree = discuter("hibou", "Quel est le code de vérification indiqué dans le fichier joint ? Réponds seulement par ce code.",
                                       delai=300, joints=[joindre("essai-hibou.txt", f"Note d’essai Hibou.\nCode de vérification : {code}\n")])
-        resultat("ok" if code in texte else "echec", "Fichier joint lu par le modèle", f"{duree:.0f} s" if code in texte else "le code du fichier n’est pas dans la réponse")
+        resultat("ok" if code in texte else "echec", "Fichier joint lu par le modèle", f"{duree:.0f} s" if code in texte else f"le code du fichier n’est pas dans la réponse : « {extrait(texte)} »")
     except Exception as e:  # noqa: BLE001
         resultat("echec", "Fichier joint lu par le modèle", f"{e.__class__.__name__}: {str(e)[:120]}")
     # Formats bureautiques joints : leur texte doit être extrait (le PowerPoint demande un modèle spaCy livré dans le bundle).
@@ -659,7 +659,18 @@ def agent(url, depot):
         time.sleep(3)
     prs = [p for p in forgejo("GET", f"/repos/hibou/{depot}/pulls?state=all") if p["head"]["ref"] != "essai-ci"]
     if not prs:
-        resultat("attention", "Agent de code", f"pas de pull request après {time.time() - t0:.0f} s (le modèle n’a pas abouti)"); return
+        # Ce que l’agent a dit en dernier (erreur du serveur de modèles, ou texte) : la raison, plutôt qu’un simple « n’a pas abouti ».
+        fin = ""
+        try:
+            for m in oc("GET", f"/session/{sid}/message?order=desc&type=assistant") or []:   # OpenCode 2 : du plus récent au plus ancien
+                fin = (m.get("error") or {}).get("message") or \
+                    " ".join(x.get("text", "") for x in m.get("content") or [] if x.get("type") == "text")
+                if fin:
+                    break
+        except Exception:  # noqa: BLE001
+            pass
+        resultat("attention", "Agent de code", f"pas de pull request après {time.time() - t0:.0f} s (le modèle n’a pas abouti"
+                 + (f" : « {extrait(fin)} »)" if fin else ")")); return
     pr = prs[0]
     fichiers = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/files")
     lie = "#1" in (pr.get("body") or "")

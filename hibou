@@ -1652,13 +1652,13 @@ def servir():
         corps = await req.read()
         u = qui(req)
         if req.path == "/metrics":  # port ouvert à forge seule (pare-feu de la VM)
-            charges = set()
-            try:
-                async with req.app["session"].get(amont + "/running") as r:
+            charges, actif = set(), 1
+            try:   # N914 : sans délai, un llama-swap arrêté laissait la page des mesures en attente, sans alerte
+                async with req.app["session"].get(amont + "/running", timeout=ClientTimeout(total=5)) as r:
                     charges = {m.get("model") for m in (await r.json(content_type=None)).get("running", [])}
             except Exception:
-                pass
-            return web.Response(text=mesures.texte(portes, charges), content_type="text/plain")
+                actif = 0
+            return web.Response(text=mesures.texte(portes, charges) + f"hibou_llm_serveur_actif {actif}\n", content_type="text/plain")
         if req.path == "/hibou/file":  # place dans la file, pour le chat (port ouvert à forge seule)
             p = portes.get(req.query.get("modele", ""))
             courriel = req.query.get("courriel", "").lower()
@@ -5662,10 +5662,12 @@ candidat_vm() {  # mesure|essai|retour rôle bundle ; finit par « HIBOU_ETAT co
     cp "$f" "$f.actuel"; rm -f "$rep.actuel"; [[ ! -f "$rep" ]] || cp "$rep" "$rep.actuel"
     touch /srv/hibou/essai-modele
     printf -v "HIBOU_CANDIDAT_${role^^}" essai; config_llama_swap "$role"
-    relancer_llama || erreur "Le serveur de modèles ne redémarre pas."
+    relancer_llama || { docker compose -f /srv/hibou/compose.yaml logs --tail 200 llama-swap > /srv/hibou/essai-candidat.log 2>&1
+      erreur "Le serveur de modèles ne redémarre pas." "Journal gardé : /srv/hibou/essai-candidat.log (N913)."; }
     verifier_contexte; controle_vitesse
   fi
-  demander_llm "$PRINCIPAL" || erreur "$PRINCIPAL ne répond pas."
+  demander_llm "$PRINCIPAL" || { docker compose -f /srv/hibou/compose.yaml logs --tail 200 llama-swap > /srv/hibou/essai-candidat.log 2>&1
+    erreur "$PRINCIPAL ne répond pas." "Journal gardé : /srv/hibou/essai-candidat.log (N913)."; }
   echo "HIBOU_ETAT $(grep -A1 -E "^  $PRINCIPAL:\$" "$f" | grep -oE ' -c [0-9]+' | grep -oE '[0-9]+') $(marge_cartes)"
 }
 
@@ -5873,6 +5875,10 @@ groups:
         expr: up == 0
         for: 2m
         annotations: { resume: "{{ $labels.instance }} ne répond plus depuis 2 minutes. Vérifie qu’elle est allumée et sur le réseau." }
+      - alert: ServeurModelesArrete   # N914 : llama-swap arrêté derrière la file d’attente, qui répond encore
+        expr: hibou_llm_serveur_actif == 0
+        for: 2m
+        annotations: { resume: "Le serveur de modèles de {{ $labels.serveur }} ne répond plus depuis 2 minutes. Dans la VM : docker compose -f /srv/hibou/compose.yaml logs llama-swap ; puis hibou diagnostic." }
       - alert: ModeleModifie   # N676
         expr: hibou_modeles_differents > 0
         annotations: { resume: "{{ $value }} fichier(s) de modèle de {{ $labels.instance }} ne correspondent plus au bundle signé. Dans la VM : journalctl -u hibou-integrite-modeles ; remets-les avec « hibou mettre-a-jour »." }
@@ -6264,6 +6270,7 @@ services_installer() {  # bundle
   ! composant chat || s+=" chat"
   ! composant documentation || s+=" documentation"
   ! deploie dev || s+=" agent"
+  [[ "${HIBOU_IMG_NB:-0}" == 0 ]] || ! deploie doc || s+=" images=$HIBOU_IP_DOC"   # N912 : bouton Image hors service signalé
   install -m 755 "$1/amorces/supervision/services.sh" /usr/local/bin/hibou-services
   cat > /etc/systemd/system/hibou-services.service <<EOF
 [Unit]
@@ -14421,6 +14428,11 @@ PY
     grep -q '^  for m in qwen3-embedding qwen3-reranker fim dev.qwen3-embedding dev.qwen3-reranker dev.fim; do' "$0" || erreur "Modèle technique de dev dans le sélecteur (N904)."
     # N906 : date du jour ajoutée en fin de message par le filtre global ; N204 : après les autres filtres (« request »), qui lisent la question nue.
     grep -q 'dater(body, getattr(__request__.state, "hibou_date"' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" || erreur "Date du jour absente des messages (N906)."
+    # N912 : ComfyUI suivi par l’alerte de service quand la création d’images est installée.
+    grep -q 'images=\*) note "La création d’images"' "$ICI_HIBOU/amorces/supervision/services.sh" && grep -q 's+=" images=$HIBOU_IP_DOC"' "$ICI_HIBOU/hibou" \
+      || erreur "Création d’images arrêtée sans alerte (N912)."
+    grep -q 'alert: ServeurModelesArrete' "$ICI_HIBOU/hibou" && grep -q 'hibou_llm_serveur_actif {actif}' "$ICI_HIBOU/hibou" || erreur "llama-swap arrêté sans alerte (N914)."
+    grep -q 'dans_candidat essai 2>&1 | tee' "$ICI_HIBOU/hibou" || erreur "Raison du refus d’un candidat perdue (N913)."
     # N911 : connexion aux VM qui tombe quand la VM est coupée.
     grep -q 'ServerAliveInterval=15' "$ICI_HIBOU/hibou" || erreur "Connexion aux VM sans fin après une coupure (N911)."
     # N909 : « revenir forge » sans instantané renvoie à la sauvegarde de sécurité.
@@ -15568,7 +15580,7 @@ comparer_modeles() {  # doc|dev|images [bundle] [--oui]
   read -r _ c0 m0 < <(grep '^HIBOU_ETAT ' "$t") || erreur "Le modèle en place n’a pas pu être mesuré."
   noter "$modele" "comparaison-$role-en-place"
   etape "$role : candidat, $nouveau ($id)"
-  dans_candidat essai | tee "$t" | grep -v '^HIBOU_ETAT ' || true
+  dans_candidat essai 2>&1 | tee "$t" | grep -v '^HIBOU_ETAT ' || true   # N913 : l’erreur du candidat (sortie d’erreur) gardée pour la raison
   if read -r _ c1 m1 < <(grep '^HIBOU_ETAT ' "$t"); then
     noter "$nouveau" "comparaison-$role-candidat"
     pertes=$(ssh_vm "$HIBOU_IP_FORGE" "sudo python3 -I - $role ${c0:-0} ${m0:-0} ${c1:-0} ${m1:-0}" <<'PY'
@@ -15580,7 +15592,7 @@ lire = lambda n, c, m: {**json.load(open(f"/srv/hibou/eval/comparaison-{role}-{n
 print("\n".join(adoption(lire("en-place", c0, m0), lire("candidat", c1, m1))))
 PY
     ) || erreur "La comparaison n’a pas pu se faire."
-  else pertes="le candidat ne démarre pas sur ces cartes"; fi
+  else pertes="le candidat ne démarre pas sur ces cartes$(sed 's/\x1b\[[0-9;]*m//g' "$t" | grep -m1 -oE 'Erreur +.*' | sed -E 's/^Erreur +/ : /')"; fi
   if [[ -z "$pertes" ]]; then etat="oui:$id"; else etat="non:$id"; fi
   rm -f "$t"; trap - EXIT
   if [[ -n "$pertes" ]]; then

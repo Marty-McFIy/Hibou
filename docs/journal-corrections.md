@@ -4341,3 +4341,18 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, étape 22) : VM dev coupée pendant `hibou comparer-modeles dev` ; le modèle en place est bien revenu au redémarrage, mais la commande attendait encore la VM vingt minutes plus tard, sans fin.
 - Diff : la connexion de l’hôte aux VM vérifie qu’elle reçoit des signes de vie ; sans réponse pendant 2 minutes, elle tombe et la commande s’arrête avec son message d’erreur.
+
+### N912 — Création d’images arrêtée : alerte de service
+
+- Constat (banc) : ComfyUI arrêté, le diagnostic le voit mais aucune notification : l’alerte de service ne le suivait pas.
+- Diff : quand la création d’images est installée, `hibou-services` interroge ComfyUI de doc (« La création d’images ») ; l’alerte ServiceArrete le couvre. Contrôle dans l’autotest.
+
+### N913 — Refus d’un modèle candidat : la raison est gardée
+
+- Constat (banc, étape 22) : « le candidat ne démarre pas sur ces cartes », sans cause : l’erreur de l’essai partait sur la sortie d’erreur, non gardée, et le journal du serveur de modèles disparaissait au retour du modèle en place.
+- Diff : la sortie d’erreur est gardée et la première ligne « Erreur » complète la raison ; le journal de llama-swap est copié dans `/srv/hibou/essai-candidat.log` avant le retour. Contrôle dans l’autotest.
+
+### N914 — Serveur de modèles arrêté : alerte
+
+- Constat (banc) : la file d’attente devant llama-swap répond encore quand il est arrêté ; Prometheus voyait la machine joignable et aucune alerte ne partait.
+- Diff : la page des mesures interroge llama-swap avec un délai de 5 s et publie `hibou_llm_serveur_actif` ; alerte ServeurModelesArrete au bout de 2 minutes. Contrôle dans l’autotest.

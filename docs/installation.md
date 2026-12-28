@@ -218,7 +218,7 @@ Pour changer de cartes ou de profil : « Changer seulement les cartes et les mod
 | `./hibou miroir` | forge | Republie le miroir pip, npm, git et images dans Forgejo |
 | `./hibou configurer` | forge | Rejoue comptes, dépôts et connexion unique |
 | `./hibou certificats` | forge | Renouvelle l’autorité intermédiaire si elle expire bientôt |
-| `./hibou renouveler-secrets` | hôte de forge | Nouvelles clés, jetons et secrets de connexion, appliqués partout |
+| `./hibou renouveler-secrets` | hôte de forge | Nouvelles clés, jetons et secrets de connexion, appliqués partout ; chaque poste relance son installation (clé personnelle changée) |
 | `./hibou installer noeud` | autres nœuds | Supervision de l’hôte seulement |
 
 ## 9. Dépannage

@@ -4371,3 +4371,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, étape 3) : première question après un démarrage de doc, premier mot au bout de 145 s, sans rien à l’écran. Le modèle est lu sur le disque au premier appel ; il reste ensuite en mémoire (pas de déchargement), la question du matin n’est donc pas concernée.
 - Diff : la file d’attente dit au chat si le modèle demandé est déjà en mémoire ; sinon le chat affiche « Le modèle se charge sur le serveur … (une à trois minutes après un redémarrage). Ta réponse suit. ». Contrôle dans l’autotest.
+
+### N918 — Renouvellement des secrets : les postes à réinstaller sont annoncés
+
+- Constat (banc, VM Windows) : poste installé avant `hibou renouveler-secrets` : OpenCode et Continue refusés (401) après, la clé personnelle ayant changé. Rien ne le disait. La relance de l’installation, sans identifiants grâce au jeton enregistré, rend le poste (200 et 200).
+- Diff : manuel et tableau des commandes : chaque poste relance son installation après un renouvellement manuel ; le renouvellement régulier garde les clés.

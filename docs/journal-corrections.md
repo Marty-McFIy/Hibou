@@ -4366,3 +4366,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, coupure de dev pendant `hibou comparer-modeles dev`) : la copie de la configuration des modèles, faite juste avant, n’était pas encore écrite sur le disque ; vide après la coupure, la garde au démarrage l’a remise et dev est reparti sans modèle. Une mise à jour répare.
 - Diff : les copies de secours (essai d’un candidat et réponse sauvegardée, contrôle de vitesse, contrôle de complétion) passent par une seule fonction, `copie_sure` : fichier temporaire, écriture sur le disque, puis renommage. La garde refuse une copie vide ou sans modèle et laisse alors le fichier en place. Contrôle dans l’autotest avec une copie vide.
+
+### N917 — Premier appel après un démarrage : le chat dit que le modèle se charge
+
+- Constat (banc, étape 3) : première question après un démarrage de doc, premier mot au bout de 145 s, sans rien à l’écran. Le modèle est lu sur le disque au premier appel ; il reste ensuite en mémoire (pas de déchargement), la question du matin n’est donc pas concernée.
+- Diff : la file d’attente dit au chat si le modèle demandé est déjà en mémoire ; sinon le chat affiche « Le modèle se charge sur le serveur … (une à trois minutes après un redémarrage). Ta réponse suit. ». Contrôle dans l’autotest.

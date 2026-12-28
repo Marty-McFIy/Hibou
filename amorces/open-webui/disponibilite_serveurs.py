@@ -135,17 +135,21 @@ class Filter:
                 async with session.get(f"{url}/health") as r:
                     if r.status >= 500:
                         raise OSError(r.status)
-                devant = 0
+                devant, charge = 0, True
                 try:
                     async with session.get(f"{url}/hibou/file", params={"modele": modele[len(prefixe):],
                                                                        "courriel": (__user__ or {}).get("email", "")}) as r:
-                        devant = int((await r.json(content_type=None)).get("devant", 0))
+                        j = await r.json(content_type=None)
+                        devant, charge = int(j.get("devant", 0)), bool(j.get("charge", True))
                 except Exception:  # noqa: BLE001 — serveur plus ancien : pas d’annonce
                     pass
         except Exception:  # noqa: BLE001
             raise Exception(f"Le serveur {nom} ne répond pas (arrêté, en maintenance ou en redémarrage). "
                             f"Réessaie dans quelques minutes ; si cela dure, préviens l’administrateur de Hibou.")
-        if devant and __event_emitter__:
+        if not charge and __event_emitter__:   # N917 : premier appel après un démarrage, lecture du modèle sur le disque
+            await __event_emitter__({"type": "status", "data": {"description": f"Le modèle se charge sur le serveur {nom} (une à trois minutes après un redémarrage). Ta réponse suit.", "done": False}})
+            self.annonces.add((__metadata__ or {}).get("message_id"))
+        elif devant and __event_emitter__:
             texte = "1 demande passe avant la tienne" if devant == 1 else f"{devant} demandes passent avant la tienne"
             await __event_emitter__({"type": "status", "data": {"description": f"Serveur {nom} occupé : {texte}. Ta réponse suit.", "done": False}})
             self.annonces.add((__metadata__ or {}).get("message_id"))

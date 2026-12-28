@@ -4336,3 +4336,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat (banc, étape 19) : une restauration de forge remplace la VM entière, instantané d’avant mise à jour compris. « hibou revenir forge » disait seulement qu’il n’y avait pas d’instantané, sans parler de la sauvegarde de sécurité prise juste avant.
 - Constat complémentaire : le réalignement qui suit la restauration reprend un instantané, de la forge déjà restaurée ; « revenir » ne défait donc pas la restauration.
 - Diff : la restauration prévient que l’instantané est remplacé et que seule la sauvegarde de sécurité la défait ; « revenir forge » sans instantané renvoie vers « hibou restaurer forge » et la sauvegarde de sécurité la plus récente. La page d’administration n’a pas de bouton « revenir » : rien à y changer.
+
+### N911 — Commande bloquée quand une VM est coupée pendant qu’elle travaille
+
+- Constat (banc, étape 22) : VM dev coupée pendant `hibou comparer-modeles dev` ; le modèle en place est bien revenu au redémarrage, mais la commande attendait encore la VM vingt minutes plus tard, sans fin.
+- Diff : la connexion de l’hôte aux VM vérifie qu’elle reçoit des signes de vie ; sans réponse pendant 2 minutes, elle tombe et la commande s’arrête avec son message d’erreur.

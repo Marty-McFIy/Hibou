@@ -4081,7 +4081,9 @@ ha_reprise() {
 }
 
 ssh_vm() {  # adresse commande...
-  ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new \
+  # N911 : VM coupée pendant une commande (comparer-modeles, mise à jour) : sans signe de vie, la connexion tombe au bout de 2 min
+  # au lieu d'attendre sans fin.
+  ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
     -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts -T "hibou@$1" "${@:2}"
 }
 attendre_ssh() {
@@ -14419,6 +14421,8 @@ PY
     grep -q '^  for m in qwen3-embedding qwen3-reranker fim dev.qwen3-embedding dev.qwen3-reranker dev.fim; do' "$0" || erreur "Modèle technique de dev dans le sélecteur (N904)."
     # N906 : date du jour ajoutée en fin de message par le filtre global ; N204 : après les autres filtres (« request »), qui lisent la question nue.
     grep -q 'dater(body, getattr(__request__.state, "hibou_date"' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" || erreur "Date du jour absente des messages (N906)."
+    # N911 : connexion aux VM qui tombe quand la VM est coupée.
+    grep -q 'ServerAliveInterval=15' "$ICI_HIBOU/hibou" || erreur "Connexion aux VM sans fin après une coupure (N911)."
     # N909 : « revenir forge » sans instantané renvoie à la sauvegarde de sécurité.
     grep -q 'une restauration l’a effacé' "$ICI_HIBOU/hibou" || erreur "Retour sans instantané mal expliqué (N909)."
     # N778 : la date passe juste avant la consigne ferme du gabarit, qui reste la dernière ligne du message.

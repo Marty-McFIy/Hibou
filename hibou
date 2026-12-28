@@ -5826,8 +5826,8 @@ controle_completion() {
   etape "Complétion : contrôle du 7B sur cette carte (retour au 3B s'il ne passe pas)"
   ca=$(for l in "${MODELES_ROLE[@]}"; do IFS='|' read -r a _ _ c _ <<< "$l"; [[ "$a" == "$PRINCIPAL" ]] && echo "$c"; done || true)
   # Le 3B d'abord, en place et noté comme choix : une coupure ou un délai dépassé pendant le contrôle le laisse servir.
-  HIBOU_COMPLETION_FORCE=3b config_llama_swap dev; cp "$f" "$f.3b"
-  HIBOU_COMPLETION_FORCE=7b config_llama_swap dev; cp "$f" "$f.7b"
+  HIBOU_COMPLETION_FORCE=3b config_llama_swap dev; copie_sure "$f" "$f.3b"
+  HIBOU_COMPLETION_FORCE=7b config_llama_swap dev; copie_sure "$f" "$f.7b"
   # Contextes réduits par verifier_contexte : repris dans les deux variantes.
   local a c; while read -r a c; do [[ -n "$a" ]] || continue
     sed -i -E "/^  $a:\$/,/^  [^ ]/ s# -c [0-9]+ -n [0-9]+ # -c $c -n $(( c >= 131072 ? 32768 : c / 4 )) #" "$f.3b" "$f.7b"; done < <(cat /srv/hibou/contextes-replis 2>/dev/null)
@@ -5840,7 +5840,7 @@ controle_completion() {
       -d '{"model":"fim","max_tokens":16,"prompt":"<|fim_prefix|>def somme(a, b):\n    <|fim_suffix|>\n<|fim_middle|>"}' 2>/dev/null | jq -e '.choices[0]' >/dev/null 2>&1; }
   relancer() { cp "$1" "$f"; (cd /srv/hibou && docker compose restart llama-swap >/dev/null); for i in $(seq 1 60); do curl -fsS localhost:8080/health >/dev/null 2>&1 && break; sleep 2; done; }
   relancer "$f.3b"; appel "$PRINCIPAL" 4 >/dev/null || true; p3=$(mesure_completion)
-  touch /srv/hibou/completion-essai   # lu au démarrage de la VM : remet le 3B si la machine s'est arrêtée pendant l'essai
+  touch /srv/hibou/completion-essai; sync   # copies sûres (N916) ; lu au démarrage de la VM : remet le 3B si la machine s'est arrêtée pendant l'essai
   relancer "$f.7b"
   appel "$PRINCIPAL" 4 && po=1
   (( po )) && fim1 && fo=1
@@ -5946,7 +5946,7 @@ controle_vitesse() {
   (( ${#essais[@]} )) || return 0
   etape "Vitesse de $PRINCIPAL : ${essais[*]} (gardé seulement si plus rapide, sans rien perdre)"
   cle=$( { cat "$f"; echo "${essais[*]}"; docker image inspect -f '{{.Id}}' "${IMAGES[llama-swap]}"; } | sha256sum | cut -c1-16)
-  cp "$f" "$f.vitesse"; touch /srv/hibou/essai-vitesse   # lu au démarrage de la VM (garde_completion)
+  copie_sure "$f" "$f.vitesse"; touch /srv/hibou/essai-vitesse; sync   # N916 ; lu au démarrage de la VM (garde_completion)
   if grep -q "^$cle " "$VITESSE" 2>/dev/null; then
     options=$(sed -n "s/^$cle //p" "$VITESSE" | tail -1)
     if [[ "$options" != aucune ]]; then
@@ -5971,6 +5971,12 @@ controle_vitesse() {
 }
 
 # ─── 0.33.0 : modèle candidat, côté VM (appelé par « hibou comparer-modeles ») ───────────────────────────────────────────
+# N916 : copie de secours écrite sur le disque avant tout repère : une coupure juste après laissait un fichier vide,
+# que la garde au démarrage remettait (llama-swap sans modèle). Fichier temporaire, sync, puis renommage.
+copie_sure() {  # source destination
+  cp "$1" "$2.tmp" && sync "$2.tmp" && mv -f "$2.tmp" "$2" && sync "$(dirname "$2")"
+}
+
 candidat_vm() {  # mesure|essai|retour rôle bundle ; finit par « HIBOU_ETAT contexte marge »
   { set +x; } 2>/dev/null
   exiger_root
@@ -5989,8 +5995,8 @@ candidat_vm() {  # mesure|essai|retour rôle bundle ; finit par « HIBOU_ETAT co
   if [[ "$quoi" == essai ]]; then
     [[ -d /srv/models/candidat ]] || erreur "Le candidat n’est pas sur ce serveur." "hibou mettre-a-jour $role avec un bundle qui le contient."
     [[ -f /etc/systemd/system/hibou-completion-garde.service ]] || erreur "La garde au démarrage manque sur ce serveur." "hibou mettre-a-jour $role, puis relance."
-    cp "$f" "$f.actuel"; rm -f "$rep.actuel"; [[ ! -f "$rep" ]] || cp "$rep" "$rep.actuel"
-    touch /srv/hibou/essai-modele
+    copie_sure "$f" "$f.actuel"; rm -f "$rep.actuel"; [[ ! -f "$rep" ]] || copie_sure "$rep" "$rep.actuel"
+    touch /srv/hibou/essai-modele; sync   # N916 : copies sûres avant le repère
     printf -v "HIBOU_CANDIDAT_${role^^}" essai; config_llama_swap "$role"
     relancer_llama || { docker compose -f /srv/hibou/compose.yaml logs --tail 200 llama-swap > /srv/hibou/essai-candidat.log 2>&1
       erreur "Le serveur de modèles ne redémarre pas." "Journal gardé : /srv/hibou/essai-candidat.log (N913)."; }
@@ -6014,9 +6020,9 @@ ConditionPathExists=|/srv/hibou/essai-modele
 [Service]
 Type=oneshot
 WorkingDirectory=/srv/hibou
-ExecStart=/bin/sh -c 'if [ -f completion-essai ]; then cp llama-swap.yaml.3b llama-swap.yaml && printf "choix=3b\nraison=contrôle interrompu\n" > completion; rm -f completion-essai; fi; \
-  if [ -f essai-vitesse ]; then cp llama-swap.yaml.vitesse llama-swap.yaml; rm -f essai-vitesse; fi; \
-  if [ -f essai-modele ]; then cp llama-swap.yaml.actuel llama-swap.yaml; rm -f essai-modele contextes-replis; if [ -f contextes-replis.actuel ]; then cp contextes-replis.actuel contextes-replis; fi; fi'
+ExecStart=/bin/sh -c 'if [ -f completion-essai ]; then grep -qs "^models:" llama-swap.yaml.3b && cp llama-swap.yaml.3b llama-swap.yaml && printf "choix=3b\nraison=contrôle interrompu\n" > completion; rm -f completion-essai; fi; \
+  if [ -f essai-vitesse ]; then ! grep -qs "^models:" llama-swap.yaml.vitesse || cp llama-swap.yaml.vitesse llama-swap.yaml; rm -f essai-vitesse; fi; \
+  if [ -f essai-modele ]; then ! grep -qs "^models:" llama-swap.yaml.actuel || cp llama-swap.yaml.actuel llama-swap.yaml; rm -f essai-modele contextes-replis; if [ -f contextes-replis.actuel ]; then cp contextes-replis.actuel contextes-replis; fi; fi'
 [Install]
 WantedBy=multi-user.target
 EOF
@@ -15209,6 +15215,13 @@ PY
     # N912 : ComfyUI suivi par l’alerte de service quand la création d’images est installée.
     grep -q 'images=\*) note "La création d’images"' "$ICI_HIBOU/amorces/supervision/services.sh" && grep -q 's+=" images=$HIBOU_IP_DOC"' "$ICI_HIBOU/hibou" \
       || erreur "Création d’images arrêtée sans alerte (N912)."
+    # N916 : copie vide (coupure juste après la copie) : la garde la refuse et laisse le fichier en place.
+    ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; cd "$d"; printf 'models:\n  bon: {}\n' > llama-swap.yaml; : > llama-swap.yaml.actuel; touch essai-modele
+      sh -c "$(sed -n '/^garde_completion() {/,/^EOF/p' "$ICI_HIBOU/hibou" | grep -A2 '^ExecStart=' | sed '1s/^ExecStart=\/bin\/sh -c //; s/\\$//' | tr -d '\n' | sed "s/^'//; s/'\$//")"
+      grep -q bon llama-swap.yaml && [[ ! -e essai-modele ]] && copie_sure llama-swap.yaml c && grep -q bon c ) \
+      || erreur "Copie de llama-swap vide remise après une coupure (N916)."
+    # N915 : un candidat sans dossier ngram (tout sauf Qwen4) arrêtait l’essai sans un mot (du en échec, set -e).
+    ! sed -n '/^candidat_vm() {/,/^}/p' "$ICI_HIBOU/hibou" | grep -q 'candidat/ngram' || erreur "Essai d’un candidat sans dossier ngram arrêté (N915)."
     grep -q 'alert: ServeurModelesArrete' "$ICI_HIBOU/hibou" && grep -q 'hibou_llm_serveur_actif {actif}' "$ICI_HIBOU/hibou" || erreur "llama-swap arrêté sans alerte (N914)."
     grep -q 'dans_candidat essai 2>&1 | tee' "$ICI_HIBOU/hibou" || erreur "Raison du refus d’un candidat perdue (N913)."
     # N911 : connexion aux VM qui tombe quand la VM est coupée.

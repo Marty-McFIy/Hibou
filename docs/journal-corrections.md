@@ -4662,7 +4662,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Constat (banc, nuit du 28/12) : `comparer-modeles dev` écarte Ornith 1.5 9B, « il ne démarre pas sur ces cartes ». Le modèle n’a jamais été lancé.
 - Cause : `candidat-vm` mesurait le dossier `ngram`. Seuls les candidats Qwen4 en ont un ; pour les autres (dev 8 Go, 96 et 128 Go), `du` échoue et le script
   s’arrête sans message. Reproduit avec la même ligne seule. Depuis N913, la commande dit que l’essai s’est arrêté sans raison, mais le candidat n’est toujours pas mesuré.
-- Diff : contrôle de mémoire retiré. Il était faux aussi pour Qwen4 : la table est lue sur le disque à la demande.
+- Diff : contrôle de mémoire retiré. Il était faux aussi pour Qwen4 : la table est lue sur le disque à la demande. Même correction dans la 0.28.0 (N915).
 - Test : hors banc, sur processeur, avec le même llama.cpp (b13642) et les réglages de Hibou : Ornith démarre et répond ; Qwen4 IQ2 démarre avec table, vision et MTP
   sur une machine de 15 Go de mémoire, calcul juste, couleur d’une image reconnue. Au banc : les deux à mesurer.
 
@@ -5073,3 +5073,13 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 
 - Constat (banc) : la file d’attente devant llama-swap répond encore quand il est arrêté ; Prometheus voyait la machine joignable et aucune alerte ne partait.
 - Diff : la page des mesures interroge llama-swap avec un délai de 5 s et publie `hibou_llm_serveur_actif` ; alerte ServeurModelesArrete au bout de 2 minutes. Contrôle dans l’autotest.
+
+### N915 — Candidat sans table de n-grammes : l’essai s’arrêtait sans un mot
+
+- Constat (banc, étape 22) : ornith-1.5-9b refusé, « ne démarre pas sur ces cartes ». Le contrôle de mémoire lisait la taille du dossier ngram du candidat ; absent (tout candidat hors Qwen4), la commande échouait et l’essai s’arrêtait.
+- Diff : contrôle retiré. La table est lue du disque à la demande, et la mesure de vitesse écarte déjà un candidat trop lent. Contrôle dans l’autotest.
+
+### N916 — Coupure pendant l’essai d’un modèle : la copie de secours n’est plus vide
+
+- Constat (banc, coupure de dev pendant `hibou comparer-modeles dev`) : la copie de la configuration des modèles, faite juste avant, n’était pas encore écrite sur le disque ; vide après la coupure, la garde au démarrage l’a remise et dev est reparti sans modèle. Une mise à jour répare.
+- Diff : les copies de secours (essai d’un candidat et réponse sauvegardée, contrôle de vitesse, contrôle de complétion) passent par une seule fonction, `copie_sure` : fichier temporaire, écriture sur le disque, puis renommage. La garde refuse une copie vide ou sans modèle et laisse alors le fichier en place. Contrôle dans l’autotest avec une copie vide.

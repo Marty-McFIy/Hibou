@@ -109,7 +109,7 @@ class Filter:
 
     def __init__(self):
         self.valves = self.Valves()
-        self.annonces = set()   # réponses au-dessus desquelles un message d’attente est affiché
+        self.annonces = {}   # réponse → message d’attente affiché au-dessus (N919 : redit après la recherche dans les connaissances)
 
     def serveur(self, modele: str):
         serveurs = json.loads(self.valves.serveurs or "{}")
@@ -135,25 +135,36 @@ class Filter:
                 async with session.get(f"{url}/health") as r:
                     if r.status >= 500:
                         raise OSError(r.status)
-                devant = 0
+                devant, charge = 0, True
                 try:
                     async with session.get(f"{url}/hibou/file", params={"modele": modele[len(prefixe):],
                                                                        "courriel": (__user__ or {}).get("email", "")}) as r:
-                        devant = int((await r.json(content_type=None)).get("devant", 0))
+                        j = await r.json(content_type=None)
+                        devant, charge = int(j.get("devant", 0)), bool(j.get("charge", True))
                 except Exception:  # noqa: BLE001 — serveur plus ancien : pas d’annonce
                     pass
         except Exception:  # noqa: BLE001
             raise Exception(f"Le serveur {nom} ne répond pas (arrêté, en maintenance ou en redémarrage). "
                             f"Réessaie dans quelques minutes ; si cela dure, préviens l’administrateur de Hibou.")
-        if devant and __event_emitter__:
+        if not charge and __event_emitter__:   # N917 : premier appel après un démarrage, lecture du modèle sur le disque
+            texte = f"Le modèle se charge sur le serveur {nom} (une à trois minutes après un redémarrage). Ta réponse suit."
+            await __event_emitter__({"type": "status", "data": {"description": texte, "done": False}})
+            self.annonces[(__metadata__ or {}).get("message_id")] = texte
+        elif devant and __event_emitter__:
             texte = "1 demande passe avant la tienne" if devant == 1 else f"{devant} demandes passent avant la tienne"
-            await __event_emitter__({"type": "status", "data": {"description": f"Serveur {nom} occupé : {texte}. Ta réponse suit.", "done": False}})
-            self.annonces.add((__metadata__ or {}).get("message_id"))
+            texte = f"Serveur {nom} occupé : {texte}. Ta réponse suit."
+            await __event_emitter__({"type": "status", "data": {"description": texte, "done": False}})
+            self.annonces[(__metadata__ or {}).get("message_id")] = texte
         return body
 
-    async def request(self, body: dict, __request__=None, __metadata__: dict = None) -> dict:
+    async def request(self, body: dict, __request__=None, __metadata__: dict = None, __event_emitter__=None) -> dict:
         if (__metadata__ or {}).get("hibou_document"):   # N780 : documents.py attend une réponse au format strict (noms à classer, zones numérotées)
             return body
+        # N919 : Open WebUI masque l’état affiché après la recherche dans les connaissances du modèle (état « caché ») ;
+        # « request » passe après elle : le message d’attente est redit ici.
+        texte = self.annonces.get((__metadata__ or {}).get("message_id"))
+        if texte and __event_emitter__:
+            await __event_emitter__({"type": "status", "data": {"description": texte, "done": False}})
         # N204 : après tous les « inlet ». Avant, la date entrait dans la question lue par les autres filtres (souvenir retenu, « Oublie que … »).
         dater(body, getattr(__request__.state, "hibou_date", ""))
         return body
@@ -161,7 +172,7 @@ class Filter:
     async def stream(self, event: dict, __metadata__: dict = None, __event_emitter__=None) -> dict:
         mid = (__metadata__ or {}).get("message_id")
         if mid in self.annonces and __event_emitter__:
-            self.annonces.discard(mid)
+            self.annonces.pop(mid, None)
             await __event_emitter__({"type": "status", "data": {"description": "", "done": True, "hidden": True}})
         return event
 

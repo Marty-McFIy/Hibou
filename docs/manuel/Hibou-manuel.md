@@ -1720,6 +1720,10 @@ Quelqu’un a pu voir un secret, dans un journal ou une capture ? Renouvelle tou
 Les clés, les jetons et les secrets de connexion changent sur forge, doc, dev et dans les copies du bundle. Le compte rendu est dans `/var/log/hibou/secrets-<date>.txt`. Il te reste à changer à la main les mots de passe des personnes et de l’administrateur, et la phrase du
 bundle.
 
+Les postes (OpenCode, VSCodium et Continue) gardent l’ancienne clé personnelle et sont refusés : chaque personne relance la
+commande d’installation du poste. Son jeton de forge enregistré évite de redonner ses identifiants ; réglages et sessions sont gardés.
+Le renouvellement régulier (`auto`) garde les clés personnelles : les postes n’ont alors rien à faire.
+
 Pour le faire régulièrement, sans toucher aux clés personnelles : `./hibou renouveler-secrets auto 90`, ou l’onglet Serveurs. `non` l’arrête.
 
 ## Lire le journal d’audit

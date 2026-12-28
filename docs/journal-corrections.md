@@ -5088,3 +5088,18 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 
 - Constat (banc, coupure de dev pendant `hibou comparer-modeles dev`) : la copie de la configuration des modèles, faite juste avant, n’était pas encore écrite sur le disque ; vide après la coupure, la garde au démarrage l’a remise et dev est reparti sans modèle. Une mise à jour répare.
 - Diff : les copies de secours (essai d’un candidat et réponse sauvegardée, contrôle de vitesse, contrôle de complétion) passent par une seule fonction, `copie_sure` : fichier temporaire, écriture sur le disque, puis renommage. La garde refuse une copie vide ou sans modèle et laisse alors le fichier en place. Contrôle dans l’autotest avec une copie vide.
+
+### N917 — Premier appel après un démarrage : le chat dit que le modèle se charge
+
+- Constat (banc, étape 3) : première question après un démarrage de doc, premier mot au bout de 145 s, sans rien à l’écran. Le modèle est lu sur le disque au premier appel ; il reste ensuite en mémoire (pas de déchargement), la question du matin n’est donc pas concernée.
+- Diff : la file d’attente dit au chat si le modèle demandé est déjà en mémoire ; sinon le chat affiche « Le modèle se charge sur le serveur … (une à trois minutes après un redémarrage). Ta réponse suit. ». Contrôle dans l’autotest.
+
+### N918 — Renouvellement des secrets : les postes à réinstaller sont annoncés
+
+- Constat (banc, VM Windows) : poste installé avant `hibou renouveler-secrets` : OpenCode et Continue refusés (401) après, la clé personnelle ayant changé. Rien ne le disait. La relance de l’installation, sans identifiants grâce au jeton enregistré, rend le poste (200 et 200).
+- Diff : manuel et tableau des commandes : chaque poste relance son installation après un renouvellement manuel ; le renouvellement régulier garde les clés.
+
+### N919 — Message d’attente du chat masqué par la recherche dans les connaissances
+
+- Constat (banc, essai de N917 à l’écran) : ni « Le modèle se charge … » ni « Serveur … occupé » ne s’affichaient pour le modèle Hibou. Open WebUI émet, après les filtres d’entrée, un état caché pour la recherche dans les connaissances du modèle, qui efface l’état affiché. Un modèle encore en chargement était de plus compté comme prêt.
+- Diff : le message d’attente est redit dans l’étape « request » du filtre, qui passe après cette recherche ; seul un modèle à l’état « ready » compte comme chargé. Contrôle dans l’autotest.

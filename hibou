@@ -1689,7 +1689,13 @@ def servir():
             courriel = req.query.get("courriel", "").lower()
             rang = conf["courriels"].get(courriel, {}).get("rang", defaut)
             devant = 0 if p is None else int(p.occupe) + sum(1 for r, _, f in p.file if not f.done() and r <= rang)
-            return web.json_response({"devant": devant})
+            charge = True   # N917 : modèle pas encore en mémoire (premier appel après un démarrage) : le chat le dit
+            try:
+                async with req.app["session"].get(amont + "/running", timeout=ClientTimeout(total=3)) as r:
+                    charge = req.query.get("modele", "") in {x.get("model") for x in (await r.json(content_type=None)).get("running", []) if x.get("state", "ready") == "ready"}
+            except Exception:
+                pass
+            return web.json_response({"devant": devant, "charge": charge})
         if req.path == "/hibou/libre":  # renfort (0.22.0) : rien en cours ni en file pour ce modèle, et il est chargé
             m = req.query.get("modele", "")
             p = portes.get(m)
@@ -14468,7 +14474,7 @@ amorcer_open_webui() {  # bundle jeton_redac
     # Prometheus n’est joignable que de la supervision (cloison) : le chargeur partage son réseau pour lire le repos du chat.
     local reseau=(--network hibou-forge_default)
     docker inspect hibou-forge-prometheus-1 >/dev/null 2>&1 && reseau=(--network container:hibou-forge-prometheus-1 -e PROM_URL=http://localhost:9090)
-    systemd-run --quiet --unit hibou-securite --collect docker run --rm --init "${reseau[@]}" --env-file /srv/hibou/securite.env \
+    systemd-run --quiet --unit hibou-securite --collect docker run --rm --init --no-healthcheck "${reseau[@]}" --env-file /srv/hibou/securite.env \
       -v /srv/hibou/securite.env:/etc/hibou/securite.env:ro -v "$1/securite:/securite:ro" -v "$1/amorces/open-webui/charger_securite.py:/charger.py:ro" --entrypoint python3 "${IMAGES[open-webui]}" /charger.py /securite >/dev/null \
       && fait "Base « Hibou · Sécurité » : $(grep -c . "$1/securite/INDEX.tsv") documents, chargement en tâche de fond, repris où il en était (journalctl -fu hibou-securite)." \
       || note "Chargement de la base « Hibou · Sécurité » non lancé."
@@ -15215,6 +15221,9 @@ PY
     # N912 : ComfyUI suivi par l’alerte de service quand la création d’images est installée.
     grep -q 'images=\*) note "La création d’images"' "$ICI_HIBOU/amorces/supervision/services.sh" && grep -q 's+=" images=$HIBOU_IP_DOC"' "$ICI_HIBOU/hibou" \
       || erreur "Création d’images arrêtée sans alerte (N912)."
+    grep -q '"devant": devant, "charge": charge' "$ICI_HIBOU/hibou" && grep -q 'Le modèle se charge' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
+      && grep -q 'texte = self.annonces.get((__metadata__ or {}).get("message_id"))' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
+      || erreur "Premier appel après un démarrage sans message de chargement (N917)."
     # N916 : copie vide (coupure juste après la copie) : la garde la refuse et laisse le fichier en place.
     ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; cd "$d"; printf 'models:\n  bon: {}\n' > llama-swap.yaml; : > llama-swap.yaml.actuel; touch essai-modele
       sh -c "$(sed -n '/^garde_completion() {/,/^EOF/p' "$ICI_HIBOU/hibou" | grep -A2 '^ExecStart=' | sed '1s/^ExecStart=\/bin\/sh -c //; s/\\$//' | tr -d '\n' | sed "s/^'//; s/'\$//")"

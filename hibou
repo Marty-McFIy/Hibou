@@ -5654,10 +5654,6 @@ candidat_vm() {  # mesure|essai|retour rôle bundle ; finit par « HIBOU_ETAT co
   profil "$role" "${!n}"
   if [[ "$quoi" == essai ]]; then
     [[ -d /srv/models/candidat ]] || erreur "Le candidat n’est pas sur ce serveur." "hibou mettre-a-jour $role avec un bundle qui le contient."
-    # Table de n-grammes en mémoire système : relue du disque à chaque token si la VM n’a pas la place.
-    local table; table=$(du -sBG /srv/models/candidat/ngram 2>/dev/null | tr -dc '0-9\n' | head -1)
-    (( $(awk '/MemTotal/ {print int($2/1048576)}' /proc/meminfo) >= ${table:-0} + 8 )) \
-      || erreur "Mémoire de la VM trop petite pour le candidat : $(( table + 8 )) Go demandés." "Donne-lui plus de mémoire (qm set <vmid> --memory <Mo>, puis arrêt et démarrage)."
     [[ -f /etc/systemd/system/hibou-completion-garde.service ]] || erreur "La garde au démarrage manque sur ce serveur." "hibou mettre-a-jour $role, puis relance."
     cp "$f" "$f.actuel"; rm -f "$rep.actuel"; [[ ! -f "$rep" ]] || cp "$rep" "$rep.actuel"
     touch /srv/hibou/essai-modele
@@ -14431,6 +14427,8 @@ PY
     # N912 : ComfyUI suivi par l’alerte de service quand la création d’images est installée.
     grep -q 'images=\*) note "La création d’images"' "$ICI_HIBOU/amorces/supervision/services.sh" && grep -q 's+=" images=$HIBOU_IP_DOC"' "$ICI_HIBOU/hibou" \
       || erreur "Création d’images arrêtée sans alerte (N912)."
+    # N915 : un candidat sans dossier ngram (tout sauf Qwen4) arrêtait l’essai sans un mot (du en échec, set -e).
+    ! sed -n '/^candidat_vm() {/,/^}/p' "$ICI_HIBOU/hibou" | grep -q 'candidat/ngram' || erreur "Essai d’un candidat sans dossier ngram arrêté (N915)."
     grep -q 'alert: ServeurModelesArrete' "$ICI_HIBOU/hibou" && grep -q 'hibou_llm_serveur_actif {actif}' "$ICI_HIBOU/hibou" || erreur "llama-swap arrêté sans alerte (N914)."
     grep -q 'dans_candidat essai 2>&1 | tee' "$ICI_HIBOU/hibou" || erreur "Raison du refus d’un candidat perdue (N913)."
     # N911 : connexion aux VM qui tombe quand la VM est coupée.

@@ -4356,3 +4356,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc) : la file d’attente devant llama-swap répond encore quand il est arrêté ; Prometheus voyait la machine joignable et aucune alerte ne partait.
 - Diff : la page des mesures interroge llama-swap avec un délai de 5 s et publie `hibou_llm_serveur_actif` ; alerte ServeurModelesArrete au bout de 2 minutes. Contrôle dans l’autotest.
+
+### N915 — Candidat sans table de n-grammes : l’essai s’arrêtait sans un mot
+
+- Constat (banc, étape 22) : ornith-1.5-9b refusé, « ne démarre pas sur ces cartes ». Le contrôle de mémoire lisait la taille du dossier ngram du candidat ; absent (tout candidat hors Qwen4), la commande échouait et l’essai s’arrêtait.
+- Diff : contrôle retiré. La table est lue du disque à la demande, et la mesure de vitesse écarte déjà un candidat trop lent. Contrôle dans l’autotest.

@@ -2480,6 +2480,15 @@ SH
 # Sans titre ni description (#48), ils sont tirés des commits et du diff.
 set -eu
 t="${1:-}"; d="${2:-}"
+# Chaque commande de l’agent repart de /workspace (N936) : hors d’un dépôt, le seul projet cloné est pris ; sinon, la marche à suivre.
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+  set -- $(ls -d /workspace/*/.git 2>/dev/null | sed 's#/\.git$##')
+  if [ "$#" -eq 1 ]; then
+    cd "$1" && echo "Dossier du projet : $1"
+  else
+    echo "Pas dans un dépôt git. Lance-la depuis le dossier du projet, dans la même commande : cd /workspace/<projet> && forgejo-pr \"<titre>\" \"<description>\"" >&2; exit 1
+  fi
+fi
 b=$(git rev-parse --abbrev-ref HEAD)
 [ "$b" != main ] || { echo "Tu es sur main : crée d’abord une branche agent/<sujet>." >&2; exit 1; }
 p=$(git remote get-url origin | sed -E 's#\.git$##; s#.*/##')   # nom du dépôt dans Forgejo, pas celui du dossier
@@ -7351,7 +7360,7 @@ Tu travailles pour Hibou, une IA locale et hors ligne. Rien ne sort de ce résea
 - Quand tu n'es pas sûr, pose une seule question précise.
 
 ## Forgejo (https://forge.$DOMAINE, organisation hibou)
-Les projets vivent dans /workspace/<projet> (le dépôt hibou/<projet> va dans /workspace/<projet>, sans « hibou/ »). Rien à la racine de /workspace : ni fichier, ni .venv, ni git init. Fais \`cd /workspace/<projet>\` avant toute autre commande. Tu es le compte hibou-dev. Jeton : \$FORGEJO_TOKEN.
+Les projets vivent dans /workspace/<projet> (le dépôt hibou/<projet> va dans /workspace/<projet>, sans « hibou/ »). Rien à la racine de /workspace : ni fichier, ni .venv, ni git init. Chaque commande repart de /workspace : un \`cd\` ne dure que la commande où il est écrit, alors commence chaque commande par \`cd /workspace/<projet> && …\`. Tu es le compte hibou-dev. Jeton : \$FORGEJO_TOKEN.
 
 Un projet existant qui n'est pas encore dans /workspace (\`cd\` répond « No such file or directory ») : clone-le d'abord, sans demander, puis entre dedans : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet> && cd /workspace/<projet>\`.
 

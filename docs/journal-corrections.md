@@ -4401,3 +4401,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, agent seul sur un dépôt neuf, puis essai) : le 9B de dev relançait parfois le même appel d’outil des centaines de fois (`cat` d’un fichier mal nommé, même erreur), jusqu’à l’épuisement du temps, en gardant la place unique du modèle ; ou il cherchait le dépôt dans /workspace/hibou/<projet> et demandait quoi faire au lieu de le cloner. Aucune pull request dans ces cas.
 - Diff : le relais de dev ajoute une consigne à la demande quand les trois derniers appels d’outil sont identiques, résultat compris (rien n’est écrit dans la conversation ; compteur hibou_llm_boucles_total) ; les consignes de l’agent disent où va un dépôt (/workspace/<projet>, sans « hibou/ ») et de le cloner sans demander quand il n’y est pas encore, et de ne jamais relancer une commande identique.
+
+### N936 — Agent de code : forgejo-pr lancé hors du dossier du projet
+
+- Constat (banc, agent juste après une relecture) : chaque commande de l’agent repart de /workspace ; après un `cd` dans une commande précédente, `forgejo-pr` tombait hors du dépôt (« not a git repository »), l’agent la relançait puis annonçait le travail terminé sans pull request.
+- Diff : hors d’un dépôt, `forgejo-pr` prend le seul projet cloné dans /workspace, ou dit de la lancer avec `cd /workspace/<projet> && …` ; les consignes de l’agent disent qu’un `cd` ne dure que la commande où il est écrit.

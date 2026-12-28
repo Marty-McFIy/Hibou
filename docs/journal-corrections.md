@@ -4361,3 +4361,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, étape 22) : ornith-1.5-9b refusé, « ne démarre pas sur ces cartes ». Le contrôle de mémoire lisait la taille du dossier ngram du candidat ; absent (tout candidat hors Qwen4), la commande échouait et l’essai s’arrêtait.
 - Diff : contrôle retiré. La table est lue du disque à la demande, et la mesure de vitesse écarte déjà un candidat trop lent. Contrôle dans l’autotest.
+
+### N916 — Coupure pendant l’essai d’un modèle : la copie de secours n’est plus vide
+
+- Constat (banc, coupure de dev pendant `hibou comparer-modeles dev`) : la copie de la configuration des modèles, faite juste avant, n’était pas encore écrite sur le disque ; vide après la coupure, la garde au démarrage l’a remise et dev est reparti sans modèle. Une mise à jour répare.
+- Diff : les copies de secours (essai d’un candidat et réponse sauvegardée, contrôle de vitesse, contrôle de complétion) passent par une seule fonction, `copie_sure` : fichier temporaire, écriture sur le disque, puis renommage. La garde refuse une copie vide ou sans modèle et laisse alors le fichier en place. Contrôle dans l’autotest avec une copie vide.

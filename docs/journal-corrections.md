@@ -4352,6 +4352,22 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Constat (banc, étape 22) : « le candidat ne démarre pas sur ces cartes », sans cause : l’erreur de l’essai partait sur la sortie d’erreur, non gardée, et le journal du serveur de modèles disparaissait au retour du modèle en place.
 - Diff : la sortie d’erreur est gardée et la première ligne « Erreur » complète la raison ; le journal de llama-swap est copié dans `/srv/hibou/essai-candidat.log` avant le retour. Contrôle dans l’autotest.
 
+### N374 — Candidat sans table de n-grammes : toujours écarté, sans raison
+
+- Constat (banc, nuit du 28/12) : `comparer-modeles dev` écarte Ornith 1.5 9B, « il ne démarre pas sur ces cartes ». Le modèle n’a jamais été lancé.
+- Cause : `candidat-vm` mesurait le dossier `ngram`. Seuls les candidats Qwen4 en ont un ; pour les autres (dev 8 Go, 96 et 128 Go), `du` échoue et le script
+  s’arrête sans message. Reproduit avec la même ligne seule. Dans ce cas, la recherche de la raison (N913) arrêtait aussi la commande sans rien afficher.
+- Diff : contrôle de mémoire retiré, il était faux aussi pour Qwen4 (la table est lue sur le disque à la demande, d’après la fiche du modèle) ; seul un modèle
+  qui ne répond pas est écarté, tout autre arrêt remet le modèle en place et ne décide rien.
+- Test : autotest (raison présente, absente). Hors banc, sur processeur, avec le même llama.cpp (b13642) et les réglages de Hibou : Ornith démarre et répond ; Qwen4 IQ2
+  démarre avec table, vision et MTP sur une machine de 15 Go de mémoire, calcul juste, couleur d’une image reconnue. Au banc : les deux à mesurer.
+
+### N375 — MTP essayé seulement sur Qwen4
+
+- Constat : Ornith a aussi sa couche MTP, mais Hibou ne l’essayait que si le nom du fichier contenait « Qwen4 ».
+- Diff : `a_mtp` la cherche dans le fichier ; tout modèle qui en a une est essayé, et l’option reste seulement si elle fait gagner 5 % sans rien perdre (N372).
+- Test : Ornith sur processeur, même demande : 4,7 tokens/s sans, 6,0 avec, 75 % des propositions acceptées. Autotest : fichier avec, sans, absent.
+
 ### N914 — Serveur de modèles arrêté : alerte
 
 - Constat (banc) : la file d’attente devant llama-swap répond encore quand il est arrêté ; Prometheus voyait la machine joignable et aucune alerte ne partait.

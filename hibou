@@ -163,7 +163,7 @@ candidat() {  # rôle palier → remplacé|id|alias|dépôt|motifs|contexte|argu
   local ng="ngram/*-Q8_0.gguf" ple="-ot per_layer_token_embd=CPU --ple /models/candidat/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf"
   case "$1:$2" in
     # Poids sur la carte : IQ3_XXS 14,0 Go (IQ4_XS : 20,5), d’où 256k dans 24 Go ; IQ2_S 11,9 Go, 64k dans 16 Go.
-    # Table de n-grammes : 21,8 Go lus en mémoire système.
+    # Table de n-grammes : 21,8 Go lus du disque à la demande (mmap), une ligne par token ; rien à réserver en mémoire (N374).
     dev:24) echo "qwen4-35b-a3b|24-gsq-iq3xxs|$g|*-IQ3_XXS-00001*,$ng|262144|--cache-reuse 256 $ple" ;;
     # Dès 28 Go de cartes, doc a déjà 256k avec IQ4_XS : rien à gagner.
     doc:24) (( ${HIBOU_DOC_GO:-0} * ${HIBOU_DOC_NB:-1} >= 28 )) || echo "qwen4-35b-a3b|24-gsq-iq3xxs|$g|*-IQ3_XXS-00001*,$ng,mmproj-*|262144|--reasoning-budget 0 $ple" ;;
@@ -5605,9 +5605,11 @@ decision_vitesse() {
   awk -v a="$e0" -v b="$e1" 'BEGIN{exit !(b >= 1.05 * a)}' || { echo "non pas de gain ($e1 tokens/s contre $e0)"; return; }
   echo oui
 }
+# N375 : couche MTP reconnue dans le fichier (réglages et noms de couches tiennent dans les 64 premiers Mo), pas au nom du modèle.
+a_mtp() { [[ -f "$1" ]] && (( $(head -c 67108864 "$1" | grep -ac nextn_predict_layers) )); }
 controle_vitesse() {
   local f=/srv/hibou/llama-swap.yaml cle o d avant marge r m options="" essais=()
-  ! grep -A1 -E "^  $PRINCIPAL:\$" "$f" | grep -q 'Qwen4-' || essais+=(mtp)
+  ! a_mtp "/srv$(grep -A1 -E "^  $PRINCIPAL:\$" "$f" | grep -oE ' -m /models/[^ ]+' | cut -c5-)" || essais+=(mtp)
   (( NB_LLM < 2 )) || essais+=(tensor)
   (( ${#essais[@]} )) || return 0
   etape "Vitesse de $PRINCIPAL : ${essais[*]} (gardé seulement si plus rapide, sans rien perdre)"
@@ -5654,10 +5656,6 @@ candidat_vm() {  # mesure|essai|retour rôle bundle ; finit par « HIBOU_ETAT co
   profil "$role" "${!n}"
   if [[ "$quoi" == essai ]]; then
     [[ -d /srv/models/candidat ]] || erreur "Le candidat n’est pas sur ce serveur." "hibou mettre-a-jour $role avec un bundle qui le contient."
-    # Table de n-grammes en mémoire système : relue du disque à chaque token si la VM n’a pas la place.
-    local table; table=$(du -sBG /srv/models/candidat/ngram 2>/dev/null | tr -dc '0-9\n' | head -1)
-    (( $(awk '/MemTotal/ {print int($2/1048576)}' /proc/meminfo) >= ${table:-0} + 8 )) \
-      || erreur "Mémoire de la VM trop petite pour le candidat : $(( table + 8 )) Go demandés." "Donne-lui plus de mémoire (qm set <vmid> --memory <Mo>, puis arrêt et démarrage)."
     [[ -f /etc/systemd/system/hibou-completion-garde.service ]] || erreur "La garde au démarrage manque sur ce serveur." "hibou mettre-a-jour $role, puis relance."
     cp "$f" "$f.actuel"; rm -f "$rep.actuel"; [[ ! -f "$rep" ]] || cp "$rep" "$rep.actuel"
     touch /srv/hibou/essai-modele
@@ -14595,7 +14593,10 @@ PY
   ( t=$(mktemp); trap 'rm -f "$t"' EXIT; PRINCIPAL=qwen4-35b-a3b
     l=' --split-mode layer --tensor-split 8,8 -c 65536 -n 16384 -fa on -ctk q8_0 -ctv q8_0 --jinja --cache-reuse 256'
     printf '  fim:\n    cmd: x%s\n    ttl: 0\n  qwen4-35b-a3b:\n    cmd: x%s\n    ttl: 0\n  autre:\n    cmd: x%s\n' "$l" "$l" "$l" > "$t"
-    option_vitesse mtp "$t"; option_vitesse tensor "$t"
+    ! a_mtp "$t" && { echo; printf 'x\0qwen35.nextn_predict_layers\0'; } > "$t.gguf" && a_mtp "$t.gguf" && ! a_mtp "$t.absent" || erreur "Couche MTP mal reconnue (N375)."
+    printf 'Vitesse\n' > "$t.gguf"; [[ -z "$(raison_essai "$t.gguf")" ]] && printf '\n  \x1b[1mErreur\x1b[0m  x ne répond pas.\n  Journal\n' >> "$t.gguf" && [[ "$(raison_essai "$t.gguf")" == "x ne répond pas." ]] \
+      || erreur "Raison de l’arrêt d’un essai de modèle perdue (N374)."
+    rm -f "$t.gguf"; option_vitesse mtp "$t"; option_vitesse tensor "$t"
     [[ "$(grep -c 'split-mode tensor .* -c 65536 -n 16384 -fa on -ctk f16 -ctv f16 --jinja --spec-type draft-mtp --spec-draft-n-max 2 --cache-reuse 256' "$t")" == 1 \
        && "$(grep -c 'split-mode layer.*q8_0 --jinja --cache-reuse' "$t")" == 2 && "$(sed -n 5p "$t")" == *tensor* ]] ) || erreur "Options de vitesse mal écrites."
   # Images : graphe complet pour les deux modèles, SDXL gardé sans décision, trois fichiers pour le candidat.
@@ -15592,7 +15593,11 @@ lire = lambda n, c, m: {**json.load(open(f"/srv/hibou/eval/comparaison-{role}-{n
 print("\n".join(adoption(lire("en-place", c0, m0), lire("candidat", c1, m1))))
 PY
     ) || erreur "La comparaison n’a pas pu se faire."
-  else pertes="le candidat ne démarre pas sur ces cartes$(sed 's/\x1b\[[0-9;]*m//g' "$t" | grep -m1 -oE 'Erreur +.*' | sed -E 's/^Erreur +/ : /')"; fi
+  else   # N374 : seul un modèle qui ne répond pas est écarté ; tout autre arrêt ne dit rien du modèle
+    pertes=$(raison_essai "$t")
+    [[ "$pertes" == *"ne répond pas"* ]] || erreur "Essai arrêté avant la mesure, $modele reste et rien n’est décidé : ${pertes:-arrêt sans message}." "Dans la VM : /srv/hibou/essai-candidat.log s’il existe, puis relance."
+    pertes="le candidat ne démarre pas sur ces cartes : $pertes"
+  fi
   if [[ -z "$pertes" ]]; then etat="oui:$id"; else etat="non:$id"; fi
   rm -f "$t"; trap - EXIT
   if [[ -n "$pertes" ]]; then
@@ -15607,6 +15612,7 @@ PY
   appliquer_adoption "$b" "$role" "$ip"
   note "Pour revenir à $modele : hibou comparer-modeles-annuler $role. Il reste sur $role jusqu’à la prochaine mise à jour, puis dans le bundle précédent."
 }
+raison_essai() { sed -nE 's/\x1b\[[0-9;]*m//g; s/^ *Erreur +//p' "$1" | head -1; }   # première erreur de la sortie d’un essai, vide s’il n’y en a pas
 enregistrer_candidat() {  # adresse DOC|DEV|IMG oui[:id]|non[:id]
   ssh_vm "$1" "sudo sh -c 'touch /srv/hibou/candidats && sed -i /^$2=/d /srv/hibou/candidats && echo $2=$3 >> /srv/hibou/candidats'"
 }

@@ -623,7 +623,8 @@ def ci_relecture(depot):
 
 # ─── Agent de code : un ticket traité de bout en bout ──────────────────────
 def agent(url, depot):
-    def oc(m, p, corps=None):
+    def oc(m, p, corps=None):   # session ouverte dans le dépôt cloné par « hibou essai » : chaque commande y démarre (N936)
+        p += ("&" if "?" in p else "?") + "directory=" + urllib.parse.quote(f"/workspace/{depot}")
         r = urllib.request.Request(url + p, method=m, data=json.dumps(corps).encode() if corps is not None else None,
                                    headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(r, timeout=60) as f:

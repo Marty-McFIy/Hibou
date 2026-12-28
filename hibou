@@ -2481,11 +2481,13 @@ SH
 set -eu
 t="${1:-}"; d="${2:-}"
 # Chaque commande de l’agent repart de /workspace (N936) : hors d’un dépôt, le seul projet cloné est pris ; sinon, la marche à suivre.
-if ! git rev-parse --git-dir >/dev/null 2>&1; then
+top=$(git rev-parse --show-toplevel 2>/dev/null || true)
+if [ -z "$top" ] || [ "$top" = /workspace ]; then   # /workspace n’est jamais un projet (dépôt créé là par erreur)
   set -- $(ls -d /workspace/*/.git 2>/dev/null | sed 's#/\.git$##')
   if [ "$#" -eq 1 ]; then
     cd "$1" && echo "Dossier du projet : $1"
   else
+    [ "$#" -gt 1 ] && echo "Plusieurs projets dans /workspace ($(echo "$@" | sed 's#/workspace/##g')) : je ne choisis pas à ta place." >&2
     echo "Pas dans un dépôt git. Lance-la depuis le dossier du projet, dans la même commande : cd /workspace/<projet> && forgejo-pr \"<titre>\" \"<description>\"" >&2; exit 1
   fi
 fi
@@ -11812,7 +11814,12 @@ def mesurer(resultat, duree):
         os.replace(PROM + ".tmp", PROM)
 
 
+DOSSIERS = {}   # url de l'instance → dossier du projet cloné : toutes les commandes de l'agent y tournent (N936)
+
+
 def oc(url, m, p, corps=None):
+    if url in DOSSIERS:
+        p += ("&" if "?" in p else "?") + "directory=" + urllib.parse.quote(DOSSIERS[url])
     r = urllib.request.Request(url + p, method=m, data=json.dumps(corps).encode() if corps is not None else None,
                                headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(r, timeout=60) as f:
@@ -11900,6 +11907,11 @@ def traiter(t, ids):
                 oc(url, "GET", "/session"); break
             except Exception:
                 time.sleep(2)
+        # Dépôt cloné d'avance et session ouverte dedans : chaque commande de l'agent repart de ce dossier (N936).
+        clone = subprocess.run(["docker", "exec", "-u", "1000", nom, "git", "clone", "-q", f"git@forge.{DOMAINE}:{ORG}/{depot}.git",
+                                f"/workspace/{depot}"], capture_output=True, text=True, timeout=300)
+        if clone.returncode == 0:
+            DOSSIERS[url] = f"/workspace/{depot}"
         sid = oc(url, "POST", "/session", {"title": f"Ticket {depot}#{n}"})["id"]
         corps = (t.get("body") or "").strip()[:4000]
         # Échanges du ticket (réponses aux questions d'un passage précédent), sans les messages d'état de l'agent.
@@ -11910,7 +11922,9 @@ def traiter(t, ids):
                    + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "")
                    + "Si la demande est trop floue pour être faite sans deviner, n'écris aucun code : réponds seulement par une ligne "
                    "« QUESTIONS : » suivie de tes questions, courtes et numérotées.\n\n"
-                   f"Sinon fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis une branche agent/{n}-<sujet>, le travail "
+                   + (f"Sinon : le dépôt est déjà cloné dans /workspace/{depot} et chaque commande y démarre ; fais " if url in DOSSIERS else
+                      f"Sinon fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis ")
+                   + f"une branche agent/{n}-<sujet>, le travail "
                    f"avec ses tests, git add et git commit, puis forgejo-pr \"<titre>\" \"<description>\" (il ajoute « Closes #{n} »).")
         oc(url, "POST", f"/session/{sid}/prompt_async", {"parts": [{"type": "text", "text": demande}]})
         attendre(url, sid, t0)
@@ -11933,6 +11947,7 @@ def traiter(t, ids):
     except Exception as e:  # noqa: BLE001
         dernier = dernier or f"{e.__class__.__name__}: {str(e)[:200]}"
     finally:
+        DOSSIERS.clear()
         subprocess.run(["docker", "rm", "-f", nom], capture_output=True)
         shutil.rmtree(travail, ignore_errors=True)
     duree = int(time.time() - t0)
@@ -16545,6 +16560,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
            -e CURL_CA_BUNDLE=/etc/hibou/ca-bundle.crt -e GIT_SSL_CAINFO=/etc/hibou/ca-bundle.crt -e NODE_EXTRA_CA_CERTS=/etc/hibou/ca-bundle.crt \
            -e HIBOU_UTILISATEUR="$nom" -e GIT_AUTHOR_NAME="$nom" -e GIT_AUTHOR_EMAIL="$nom@$DOMAINE" \
            -e GIT_COMMITTER_NAME=hibou-dev -e GIT_COMMITTER_EMAIL="hibou-dev@$DOMAINE" hibou/opencode:actuel >/dev/null \
+      && docker exec -u 1000 hibou-essai-opencode git clone -q "git@forge.$DOMAINE:hibou/$depot.git" "/workspace/$depot" \
       && agent=(--agent http://hibou-essai-opencode:4096 "$depot") \
       || printf 'R\techec\tAgent de code\tdépôt ou instance d’essai impossible à préparer\n'
     # Un dépôt qui apporte ses propres réglages : ceux de Hibou doivent rester tels quels.

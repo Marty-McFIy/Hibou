@@ -412,3 +412,5 @@ Les clés restent sur la machine de signature, jamais dans les secrets GitHub.
 ## Bundle d’essai de la 0.35.0 (note du 28/12)
 
 Deux cartes de 8 Go avec HIBOU_PROFIL_DEV=16 : Qwen3.8 27B en place contre Qwen4 35B IQ2, MTP et tensor ; environ 34 Go de plus dans le bundle.
+
+Pour la 0.35.0 : précharger le modèle principal au démarrage de llama-swap (réglage de préchargement de la version livrée, à vérifier), pour que la première personne après un redémarrage n’attende plus (voir N917).

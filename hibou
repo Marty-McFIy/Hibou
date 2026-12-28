@@ -1667,7 +1667,7 @@ def servir():
             charge = True   # N917 : modèle pas encore en mémoire (premier appel après un démarrage) : le chat le dit
             try:
                 async with req.app["session"].get(amont + "/running", timeout=ClientTimeout(total=3)) as r:
-                    charge = req.query.get("modele", "") in {x.get("model") for x in (await r.json(content_type=None)).get("running", [])}
+                    charge = req.query.get("modele", "") in {x.get("model") for x in (await r.json(content_type=None)).get("running", []) if x.get("state", "ready") == "ready"}
             except Exception:
                 pass
             return web.json_response({"devant": devant, "charge": charge})
@@ -14440,6 +14440,7 @@ PY
     grep -q 'images=\*) note "La création d’images"' "$ICI_HIBOU/amorces/supervision/services.sh" && grep -q 's+=" images=$HIBOU_IP_DOC"' "$ICI_HIBOU/hibou" \
       || erreur "Création d’images arrêtée sans alerte (N912)."
     grep -q '"devant": devant, "charge": charge' "$ICI_HIBOU/hibou" && grep -q 'Le modèle se charge' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
+      && grep -q 'texte = self.annonces.get((__metadata__ or {}).get("message_id"))' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
       || erreur "Premier appel après un démarrage sans message de chargement (N917)."
     # N916 : copie vide (coupure juste après la copie) : la garde la refuse et laisse le fichier en place.
     ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; cd "$d"; printf 'models:\n  bon: {}\n' > llama-swap.yaml; : > llama-swap.yaml.actuel; touch essai-modele

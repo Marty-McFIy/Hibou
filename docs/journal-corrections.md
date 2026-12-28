@@ -4376,3 +4376,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, VM Windows) : poste installé avant `hibou renouveler-secrets` : OpenCode et Continue refusés (401) après, la clé personnelle ayant changé. Rien ne le disait. La relance de l’installation, sans identifiants grâce au jeton enregistré, rend le poste (200 et 200).
 - Diff : manuel et tableau des commandes : chaque poste relance son installation après un renouvellement manuel ; le renouvellement régulier garde les clés.
+
+### N919 — Message d’attente du chat masqué par la recherche dans les connaissances
+
+- Constat (banc, essai de N917 à l’écran) : ni « Le modèle se charge … » ni « Serveur … occupé » ne s’affichaient pour le modèle Hibou. Open WebUI émet, après les filtres d’entrée, un état caché pour la recherche dans les connaissances du modèle, qui efface l’état affiché. Un modèle encore en chargement était de plus compté comme prêt.
+- Diff : le message d’attente est redit dans l’étape « request » du filtre, qui passe après cette recherche ; seul un modèle à l’état « ready » compte comme chargé. Contrôle dans l’autotest.

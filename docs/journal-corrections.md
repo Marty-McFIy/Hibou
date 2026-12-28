@@ -4655,6 +4655,15 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : droit ajouté au jeton de cette synchronisation, qui avait déjà `write:admin`.
 - Test : personne de la liste et personne créée dans Forgejo, sorties de l’équipe : dépôt effacé au passage.
 
+## Démarrage du serveur de modèles, 0.35.0
+
+### N781 — Modèle principal chargé seulement à la première question
+
+- Constat (banc, N917) : après un redémarrage de doc ou de dev, la première personne attend la lecture du modèle, d’une à trois minutes. La 0.28.0 l’annonce, sans l’éviter.
+- Diff : `hooks.on_startup.preload` de llama-swap, avec le modèle principal du rôle. Embeddings et complétion se chargent toujours à la demande, à côté.
+- Test, vrai llama-swap v286 et configurations de Hibou, modèles simulés : doc 24 Go, dev 8 et 96 Go : chargement lancé au démarrage, `/health` répond pendant ce temps, embeddings servis
+  à côté ensuite ; modèle qui ne démarre pas : llama-swap continue, comme avant. **Pas essayé : vraies cartes.**
+
 ## Modèles candidats, 0.35.0 (N374 à N376)
 
 ### N374 — Candidat sans table de n-grammes : essai arrêté avant de lancer le modèle

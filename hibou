@@ -5681,6 +5681,8 @@ config_llama_swap() {  # rôle
       if [[ "$args" == *--embedding* || "$args" == *--reranking* ]]; then echo "    concurrencyLimit: 64"; fi
     done
     printf 'groups:\n%s\n' "$GROUPES"
+    # N781 : modèle principal lu dès le démarrage, sans attendre la première question.
+    printf 'hooks:\n  on_startup:\n    preload: [%s]\n' "$PRINCIPAL"
   } > /srv/hibou/llama-swap.yaml
 }
 
@@ -15224,6 +15226,7 @@ PY
     grep -q '"devant": devant, "charge": charge' "$ICI_HIBOU/hibou" && grep -q 'Le modèle se charge' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
       && grep -q 'texte = self.annonces.get((__metadata__ or {}).get("message_id"))' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
       || erreur "Premier appel après un démarrage sans message de chargement (N917)."
+    declare -f config_llama_swap | grep -qF 'preload: [%s]' || erreur "Modèle principal pas lu dès le démarrage (N781)."
     # N916 : copie vide (coupure juste après la copie) : la garde la refuse et laisse le fichier en place.
     ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; cd "$d"; printf 'models:\n  bon: {}\n' > llama-swap.yaml; : > llama-swap.yaml.actuel; touch essai-modele
       sh -c "$(sed -n '/^garde_completion() {/,/^EOF/p' "$ICI_HIBOU/hibou" | grep -A2 '^ExecStart=' | sed '1s/^ExecStart=\/bin\/sh -c //; s/\\$//' | tr -d '\n' | sed "s/^'//; s/'\$//")"

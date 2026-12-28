@@ -4624,6 +4624,23 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   arrêt provoqué à quatre étapes puis reprise, avec publication et page changée entre les deux ; équipe neuve, membre retiré, équipe supprimée, jeton refusé ; site, partage et recherche construits avec le vrai mkdocs ; installation neuve. Autotest : séparation,
   crochet et réunion des pages. **Pas essayé : une mise à jour complète de forge, le vrai runner, le vrai chat.**
 
+## Modèles candidats, 0.35.0 (N374, N375)
+
+### N374 — Candidat sans table de n-grammes : essai arrêté avant de lancer le modèle
+
+- Constat (banc, nuit du 28/12) : `comparer-modeles dev` écarte Ornith 1.5 9B, « il ne démarre pas sur ces cartes ». Le modèle n’a jamais été lancé.
+- Cause : `candidat-vm` mesurait le dossier `ngram`. Seuls les candidats Qwen4 en ont un ; pour les autres (dev 8 Go, 96 et 128 Go), `du` échoue et le script
+  s’arrête sans message. Reproduit avec la même ligne seule. Depuis N913, la commande dit que l’essai s’est arrêté sans raison, mais le candidat n’est toujours pas mesuré.
+- Diff : contrôle de mémoire retiré. Il était faux aussi pour Qwen4 : la table est lue sur le disque à la demande.
+- Test : hors banc, sur processeur, avec le même llama.cpp (b13642) et les réglages de Hibou : Ornith démarre et répond ; Qwen4 IQ2 démarre avec table, vision et MTP
+  sur une machine de 15 Go de mémoire, calcul juste, couleur d’une image reconnue. Au banc : les deux à mesurer.
+
+### N375 — MTP essayé seulement sur Qwen4
+
+- Constat : Ornith a aussi sa couche MTP, mais Hibou ne l’essayait que si le nom du fichier contenait « Qwen4 ».
+- Diff : `a_mtp` la cherche dans le fichier ; tout modèle qui en a une est essayé, et l’option reste seulement si elle fait gagner 5 % sans rien perdre (N372).
+- Test : Ornith sur processeur, même demande : 4,7 tokens/s sans, 6,0 avec, 75 % des propositions acceptées. Autotest : fichier avec, sans, absent.
+
 ## Après la 0.28.0 — équipe et administration
 
 ### N830 — Personne n’est prévenu quand forge tombe

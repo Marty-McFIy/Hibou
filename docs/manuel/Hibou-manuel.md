@@ -1833,13 +1833,15 @@ Au palier 96 Go, dev propose deux modèles. La préparation du bundle demande le
 
 La préparation du bundle peut ajouter, à côté du modèle en place, celui qui pourrait le remplacer. Rien ne change à l’installation.
 
-| Palier | En place | Candidat | Place dans le bundle | RAM de la VM |
-| --- | --- | --- | --- | --- |
-| dev 8 Go | Qwen3.5 9B (64k) | Ornith 1.5 9B Q4 (64k), code | 6 Go | |
-| 16 Go | Qwen3.8 27B IQ3 | Qwen4 35B-A3B IQ2 (64k) | 34 Go | 30 Go |
-| 24 Go | Qwen4 35B-A3B IQ4 (64k) | Qwen4 35B-A3B IQ3 (256k) | 36 Go | 30 Go |
-| 96 et 128 Go | Qwen3.8-Flash-Next Q4 | NemoChonk Nano 95B Q8 | 58 Go | |
-| Images, dès 8 Go | SDXL | Z-Image-Turbo | 12 Go | |
+| Palier | En place | Candidat | Place dans le bundle |
+| --- | --- | --- | --- |
+| dev 8 Go | Qwen3.5 9B (64k) | Ornith 1.5 9B Q4 (64k), code | 6 Go |
+| 16 Go | Qwen3.8 27B IQ3 | Qwen4 35B-A3B IQ2 (64k) | 34 Go |
+| 24 Go | Qwen4 35B-A3B IQ4 (64k) | Qwen4 35B-A3B IQ3 (256k) | 36 Go |
+| 96 et 128 Go | Qwen3.8-Flash-Next Q4 | NemoChonk Nano 95B Q8 | 58 Go |
+| Images, dès 8 Go | SDXL | Z-Image-Turbo | 12 Go |
+
+Aux paliers 16 et 24 Go, 22 Go de ces fichiers sont une table lue sur le disque de la VM pendant la réponse : mets ce disque sur un SSD.
 
 **Le soir, sur l’hôte du serveur concerné :**
 

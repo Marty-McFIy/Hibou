@@ -94,6 +94,11 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Bientôt plein** : disque, mémoire ou ports d’un switch, annoncés jusqu’à 90 jours avant (N858).
 - **Changement en plusieurs étapes** : un ticket, plusieurs switchs, une seule validation ; si une étape échoue, tout est annulé (N859).
 
+### Modèles et vitesse
+
+- **Comparer un modèle candidat** : ceux des paliers dev 8 Go, 96 et 128 Go sont enfin mesurés, et aucun ne demande plus de mémoire système en plus (N374).
+- **MTP** (plusieurs mots écrits à la fois) essayé sur tout modèle qui le permet, plus seulement Qwen4 (N375).
+
 ## 0.28.0 — à paraître
 
 - **Créations** (#77) : un panneau s’ouvre à côté de la conversation et montre ce que Hibou a produit : pages web, images SVG, schémas

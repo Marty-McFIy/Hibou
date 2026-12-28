@@ -14945,6 +14945,9 @@ doc = "---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n\n# Sauvegarde
 d = p.extraire_document(p.nettoyer("Voici la procédure :\n\n" + doc + "\n---\n\nVeux-tu que je la publie ?"))
 assert d.startswith("---\nmodele: procedure") and "Voici" not in d and "Veux-tu" not in d and "[1]" not in d, d
 assert p.extraire_document("```markdown\n" + doc + "```\n").startswith("---\nmodele: procedure")
+# N932 : en-tête en bloc ```yaml sans filets (affichage de gabarit_auto), après un filet de séparation et une phrase d’introduction.
+y = p.extraire_document("Je vais la rédiger.\n\n---\n\n```yaml\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n```\n\n# Sauvegarde de Forgejo\n\n## Objet\n\nTexte.\n")
+assert y.startswith("---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n") and "rédiger" not in y and p.verdict(y) == "", y
 assert p.chemin_de(d) == "docs/procedures/sauvegarde-de-forgejo.md" and p.verdict(d) == ""
 assert p.extraire_document("Réponse libre, sans en-tête.") == "" and p.verdict("").startswith("Pas de document Hibou")
 assert "inconnu" in p.verdict(p.extraire_document("---\nmodele: compte-rendu\ntitre: X\n---\n# X\n"))

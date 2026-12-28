@@ -157,7 +157,7 @@ libelle_dev_choisi() {  # ligne du palier dev, réduite au modèle gardé (HIBOU
 # 0.33.0 : modèle candidat d’un palier. Il est livré à côté du modèle en place et ne le remplace qu’après « hibou comparer-modeles »,
 # mesuré sur les vraies cartes : rien de perdu en contexte, qualité, vitesse et marge de mémoire. Décision dans
 # HIBOU_CANDIDAT_DOC et _DEV : « oui:<id> » adopté, « non:<id> » écarté, vide : à mesurer. Un nouvel id remet la question.
-# Fiches et licences relues le 24/12/2026 : Qwen4 GSQ-RCO Apache 2.0 ; Ornith 1.5 MIT ; NemoChonk (préversion) : licence Mistral 5,
+# Fiches et licences relues le 24/12/2026 : Qwen4 GSQ-RCO Apache 2.0 ; NemoChonk (préversion) : licence Mistral 5,
 # accord à part au-delà d’un milliard de dollars de chiffre d’affaires ou pour revendre l’accès au modèle.
 candidat() {  # rôle palier → remplacé|id|alias|dépôt|motifs|contexte|arguments (rien : pas de candidat à ce palier)
   local g="qwen4-35b-a3b|ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF" n="nemochonk-nano-95b|unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF"
@@ -170,7 +170,7 @@ candidat() {  # rôle palier → remplacé|id|alias|dépôt|motifs|contexte|argu
     doc:24) (( ${HIBOU_DOC_GO:-0} * ${HIBOU_DOC_NB:-1} >= 28 )) || echo "qwen4-35b-a3b|24-gsq-iq3xxs|$g|*-IQ3_XXS-00001*,$ng,mmproj-*|262144|--reasoning-budget 0 $ple" ;;
     dev:16) echo "qwen3.8-27b|16-gsq-iq2s|$g|*-IQ2_S-00001*,$ng|65536|--cache-reuse 256 $ple" ;;
     doc:16) echo "qwen3.8-27b|16-gsq-iq2s|$g|*-IQ2_S-00001*,$ng,mmproj-*|65536|--reasoning-budget 0 $ple" ;;
-    dev:8) echo "qwen3.5-9b|8-ornith-1.5|ornith-1.5-9b|ornith-ai/Ornith-1.5-9B-GGUF|Ornith-1.5-9B-Q4_K_M.gguf|65536|--cache-reuse 256" ;;
+    # dev:8 : rien. Ornith 1.5 9B mesuré le 28/12/2026 sur une carte de 8 Go : 62 % en code contre 79, et 1,8 fois plus long (N376).
     dev:96|dev:128) echo "qwen3.8-flash-next|95-nemochonk-q8|$n|UD-Q8_K_XL/*|$(( $2 == 128 ? 524288 : 262144 ))|--cache-reuse 256" ;;
     doc:96|doc:128) echo "qwen3.8-flash-next|95-nemochonk-q8|$n|UD-Q8_K_XL/*,mmproj-F16.gguf|$(( $2 == 128 ? 524288 : 262144 ))|--reasoning-effort low --reasoning-budget 0" ;;
   esac
@@ -15361,7 +15361,7 @@ PY
       ( unset HIBOU_CANDIDAT_DEV HIBOU_CANDIDAT_DOC HIBOU_CANDIDATS; HIBOU_PALIERS=1 HIBOU_DEV_CHOIX=deux HIBOU_DOC_GO=24 HIBOU_DOC_NB=1 HIBOU_IMG_NB=0; export "HIBOU_PROFIL_${role^^}=$p"
         profil "$role" "$p"; avant="${MODELES_ROLE[*]}"; id=$CANDIDAT_ID; IFS='|' read -r _ _ _ ctx0 _ <<< "${MODELES_ROLE[0]}"
         [[ -z "$CANDIDAT" && "$avant" != *@candidat* && "$(modeles_du_role "$role")" != *candidat* ]] || exit 1
-        [[ -n "$id" ]] || { [[ "$p" =~ ^(64|48|32|4)$ || "$role$p" == doc8 ]]; exit; }
+        [[ -n "$id" ]] || { [[ "$p" =~ ^(64|48|32|8|4)$ ]]; exit; }
         HIBOU_CANDIDATS=1; profil "$role" "$p"
         [[ "${MODELES_ROLE[*]}" == "$avant" && "$CANDIDAT" == *@candidat && "$(modeles_du_role "$role")" == *$'\n'candidat* ]] || exit 1
         printf -v "HIBOU_CANDIDAT_${role^^}" '%s' "non:$id"; profil "$role" "$p"; [[ "${MODELES_ROLE[*]}" == "$avant" && -z "$CANDIDAT" ]] || exit 1

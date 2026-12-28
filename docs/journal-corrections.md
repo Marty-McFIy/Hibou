@@ -4655,7 +4655,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : droit ajouté au jeton de cette synchronisation, qui avait déjà `write:admin`.
 - Test : personne de la liste et personne créée dans Forgejo, sorties de l’équipe : dépôt effacé au passage.
 
-## Modèles candidats, 0.35.0 (N374, N375)
+## Modèles candidats, 0.35.0 (N374 à N376)
 
 ### N374 — Candidat sans table de n-grammes : essai arrêté avant de lancer le modèle
 
@@ -4664,7 +4664,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   s’arrête sans message. Reproduit avec la même ligne seule. Depuis N913, la commande dit que l’essai s’est arrêté sans raison, mais le candidat n’est toujours pas mesuré.
 - Diff : contrôle de mémoire retiré. Il était faux aussi pour Qwen4 : la table est lue sur le disque à la demande. Même correction dans la 0.28.0 (N915).
 - Test : hors banc, sur processeur, avec le même llama.cpp (b13642) et les réglages de Hibou : Ornith démarre et répond ; Qwen4 IQ2 démarre avec table, vision et MTP
-  sur une machine de 15 Go de mémoire, calcul juste, couleur d’une image reconnue. Au banc : les deux à mesurer.
+  sur une machine de 15 Go de mémoire, calcul juste, couleur d’une image reconnue. Au banc : Ornith démarre (N376), Qwen4 à mesurer.
 
 ### N375 — MTP essayé seulement sur Qwen4
 
@@ -4672,6 +4672,11 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : `a_mtp` la cherche dans le fichier ; tout modèle qui en a une est essayé, et l’option reste seulement si elle fait gagner 5 % sans rien perdre (N372).
   La liste des essais entre dans la clé des mesures gardées : un serveur à deux cartes déjà mesuré sans MTP l’essaie aussi.
 - Test : Ornith sur processeur, même demande : 4,7 tokens/s sans, 6,0 avec, 75 % des propositions acceptées. Autotest : fichier avec, sans, absent.
+
+### N376 — dev 8 Go : Ornith 1.5 9B mesuré, retiré
+
+- Mesure (banc, 28/12, 0.28.0, une carte de 8 Go), en place puis candidat : code 79 % et 62 % ; 48,5 et 49,3 tokens/s ; temps total 729 s et 1 283 s. Écarté par `comparer-modeles`.
+- Diff : plus de candidat au palier dev 8 Go, donc 6 Go de moins dans le bundle et rien à mesurer pour ceux qui l’installent. Qwen3.5 9B reste.
 
 ## Après la 0.28.0 — équipe et administration
 

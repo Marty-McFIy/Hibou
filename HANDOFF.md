@@ -12,7 +12,7 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 
 Suit « fiabilité et exploitation » (0.27.0, PR 117), publiée le 27/12/2026 et fusionnée ici. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
 (#77, PR 94), procédures réutilisables (#78, PR 101). Numéros du journal : N200 à N203, N350, N351, N204, N861 à N865 (relecture) ; libres : N205 à N229.
-**Rien n’est essayé sur un serveur Hibou ni avec un vrai modèle** : vrai Open WebUI 0.14.3 (paquet pip), retouché comme sur un serveur, modèle simulé.
+**Essayé au banc** (Proxmox, cartes, vrais modèles, 26 au 28/12) : mises à jour des trois rôles, `hibou banc versions` (47 bons, 0 défaut), `hibou essai`, corrections N911 à N919 et N932 ; détail dans le relevé ci-dessous.
 
 - **Retiré à la fusion** : le planificateur maison de la 0.26.0 (`amorces/taches/`, `hibou taches`), remplacé par les automatisations d’Open WebUI (N594), avec les
   droits de la PR 107 : administrateurs, ouvrables par groupe. Jamais publié ; sur une forge d’essai, arrêter aussi `hibou-taches.timer`.
@@ -52,12 +52,13 @@ faite à la main sur une vraie installation l’autoriserait : ne jamais en déc
 4. Longue réponse, souvenirs allumés et panneau ouvert : pas de gel. Temps du premier mot avant et après la coupure des outils.
 5. `hibou revenir forge`, puis nouvelle mise à jour. Captures, note de version, PDF du manuel.
 
-### Relevé des essais au banc, 27/12/2026 au soir (liste « Hibou 0.27.0 » ci-dessous, étapes 1 à 28)
+### Relevé des essais au banc, 28/12/2026 (liste « Hibou 0.27.0 » ci-dessous, étapes 1 à 28)
 
-- Faites : 1, 5, 7, 8, 9, 10, 12, 13, 14, 15, 17 (série de 10 images à refaire en 0.28.0), 18.
-- En partie : 4 (ComfyUI), 6 (bouton Image), 11 (fenêtre de partage, avec l’essai final), 16 (arrêt de ComfyUI), 19 (forge réinstallée : un second hôte),
-  20 (postes), 21 (famille et action proposées la nuit, puis relues).
-- Pas faites : 2 (de la 0.26.0 directement vers la 0.28.0), 3 (avec `hibou bench` avant et après), 22 à 26, 27 et 28 (essai final).
+- Faites : 1 à 18, 20, 22, 24, 25, 27 ; 2 depuis la 0.25.0 (forge seule, VM temporaire).
+- Non jouable au banc : 23 (carte d’images de 8 Go). Reportée à la 0.35.0 : 26 (pas encore d’option `--min-p`).
+- En cours : 19 et 28 (forge neuve sur VM temporaire, mot de passe de 12 caractères, puis restauration de la forge en service), 21 (famille PBS
+  relue et fusionnée, action à relire), liste propre à la 0.28.0 (points 1 à 5 ci-dessus) et l’étape `retour` de `hibou banc`.
+- Image jointe dans un dossier avec gabarit : refusée par la page sur le profil 8 Go (modèle sans vision) ; gabarit, dossier et appel d’outil vérifiés.
 
 ## Hibou 0.27.0 « fiabilité » : état au 27/12/2026 (PR 117, base `main`)
 

@@ -5257,6 +5257,9 @@ restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente
   r=$(qmrestore "$vol" "$id" "${force[@]}" --storage "$cible" 2>&1) \
     || erreur "La restauration a échoué : $(grep -v '^progress' <<< "$r" | tail -n 3 | tr '\n' ' ')" "Sur cet hôte : qmrestore $vol $id ${force[*]} --storage $cible"
   qm start "$id" >/dev/null
+  # N933 : la VM revient avec la clé SSH de la sauvegarde ; sur une forge réinstallée, l’hôte connaissait celle de la nouvelle
+  # installation et refusait la connexion (« Host key has changed »), puis l’attente échouait au bout de 6 minutes.
+  ssh-keygen -R "$HIBOU_IP_FORGE" -f /root/.ssh/hibou_known_hosts >/dev/null 2>&1 || true
   attendre_ssh "$HIBOU_IP_FORGE"
   # N892 : la sauvegarde porte le code de sa version ; une clé SSH refusée par Forgejo est réparée tout de suite.
   sleep 30; ssh_vm "$HIBOU_IP_FORGE" 'if sudo docker logs --tail 40 hibou-forge-forgejo-1 2>&1 | grep -q "unexpected ssh public key"; then sudo rm -f /srv/forgejo/data/git/.ssh/authorized_keys; sudo docker restart hibou-forge-forgejo-1 >/dev/null; echo refaites; fi' 2>/dev/null \
@@ -13100,6 +13103,10 @@ configurer() {
 
   etape "Compte administrateur Forgejo"
   if ! api GET /user >/dev/null 2>&1; then
+    # N934 : compte déjà là mais mot de passe refusé (forge restaurée depuis la sauvegarde d’un autre bundle) : le dire, sans tenter de le recréer.
+    ! docker exec -u git hibou-forge-forgejo-1 forgejo --config /data/gitea/conf/app.ini admin user list --admin 2>/dev/null | awk 'NR > 1 {print $2}' | grep -qx "$ADMIN" \
+      || erreur "Le compte $ADMIN existe déjà dans Forgejo mais refuse le mot de passe de ce bundle." \
+           "La forge vient d’un autre bundle (sauvegarde restaurée ?) : relance avec le bundle qui l’a installée."
     docker exec -u git hibou-forge-forgejo-1 forgejo --config /data/gitea/conf/app.ini admin user create --admin \
       --username "$ADMIN" --email "$HIBOU_ADMIN_MAIL" --password "$MDP" --must-change-password=false >/dev/null
     api GET /user >/dev/null || erreur "Le compte $ADMIN ne répond pas." "Si la double authentification est déjà active, désactive-la le temps de relancer « hibou configurer »."
@@ -14419,6 +14426,7 @@ PY
     grep -q 'websocket_extra_options={"origin": CHAT}' "$(dirname "$0")/amorces/essai/hibou_essai.py" || erreur "Essai : connexion temps réel au chat sans son origine (N895)."
     # N894 : « hibou restaurer » remet forge sur le stockage où vivait son disque, pas d’office sur le stockage par défaut.
     declare -f restaurer | grep -q 'qmrestore "$vol" "$id" "${force\[@\]}" --storage "$cible"' || erreur "Restauration de forge sur le stockage par défaut au lieu du sien (N894)."
+    declare -f restaurer | grep -A1 'ssh-keygen -R "$HIBOU_IP_FORGE"' | grep -q attendre_ssh || erreur "Restauration sur une forge réinstallée : clé SSH de la sauvegarde refusée (N933)."
     # N896 : dossier du partage retrouvé par bundle-local ; diagnostic du bundle des demandes de la page.
     grep -q '_partage_connu="${_partage_connu%/actuel}"' "$0" && declare -f diagnostic | grep -q 'Demandes de la page : bundle de l’hôte' \
       || erreur "Partage exporté oublié par les mises à jour suivantes (N896)."

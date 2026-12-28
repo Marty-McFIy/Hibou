@@ -4386,3 +4386,13 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, 10 essais avec trace) : l’attention « Publier » de `hibou essai` (6 passages sur 9 avant) venait d’un document bien formé, dont l’en-tête était enregistré dans la réponse en bloc ```yaml, sans ses filets `---` : c’est la forme affichée par N133. Le bouton ne cherchait que la forme à filets et répondait « Pas de document Hibou ».
 - Diff : `extraire_document` reconnaît aussi un en-tête en bloc ```yaml qui contient `modele:` et le remet entre filets avant de publier. Cas ajouté à l’autotest, à partir de la vraie réponse.
+
+### N933 — Restauration sur une forge réinstallée : clé SSH de la sauvegarde refusée
+
+- Constat (banc, étape 19 : forge neuve sur une VM temporaire, puis restauration de la sauvegarde de la forge en service) : la VM restaurée revient avec la clé SSH de la sauvegarde ; l’hôte connaissait celle de la nouvelle installation, refusait la connexion (« Host key has changed ») et l’attente aurait échoué au bout de 6 minutes avec un message trompeur.
+- Diff : `restaurer` oublie l’ancienne clé de l’adresse de forge juste après le redémarrage de la VM restaurée, comme à la création d’une VM. Contrôle dans l’autotest.
+
+### N934 — Forge restaurée depuis un autre bundle : message clair
+
+- Constat (banc, étape 19) : restaurée depuis la sauvegarde d’une forge installée avec un autre bundle, la forge refusait le mot de passe administrateur du bundle ; la mise à jour tentait de recréer le compte et s’arrêtait sur « CreateUser: user already exists ».
+- Diff : si le compte existe déjà, l’étape « Compte administrateur Forgejo » s’arrête avec la raison et la marche à suivre (relancer avec le bundle qui a installé la forge).

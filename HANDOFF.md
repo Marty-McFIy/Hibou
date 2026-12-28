@@ -281,7 +281,7 @@ Prévoir trois comptes d’essai : A (équipe doc), B (équipe dev), C (à retir
 
 **Modèles, le soir**
 
-22. dev 8 Go : `hibou comparer-modeles dev`, puis `comparer-modeles-annuler dev`. Pendant l’essai, couper la VM une fois : le modèle en place revient (N371).
+22. dev 8 Go : `hibou comparer-modeles dev` répond « Aucun candidat à mesurer » (N376) ; comparaison et coupure en plein essai déjà faites avec la 0.28.0. `comparer-modeles-annuler` : après l’étape 24.
 23. `hibou comparer-modeles images` : le ComfyUI figé connaît-il Z-Image ? Sinon `HIBOU_ACTUALISER=comfyui`. Bouton Image et `creer_icone` avec le modèle choisi.
 24. Deux cartes identiques de 8 Go dans une VM (configuration notée avant, remise après) : palier 16 Go, MTP, `tensor`, candidat Qwen4, vision.
 25. `systemctl start hibou-integrite-modeles` sur doc et dev, après l’adoption ou le refus d’un candidat : zéro différence, chat utilisable (N676).

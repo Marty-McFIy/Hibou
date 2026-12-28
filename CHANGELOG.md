@@ -99,7 +99,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 ### Modèles et vitesse
 
-- **Comparer un modèle candidat** : ceux des paliers dev 8 Go, 96 et 128 Go sont enfin mesurés, et aucun ne demande plus de mémoire système en plus (N374).
+- **Comparer un modèle candidat** : ceux des paliers 96 et 128 Go sont enfin mesurés, et aucun ne demande plus de mémoire système en plus (N374).
+- **dev 8 Go garde Qwen3.5 9B** : Ornith 1.5 9B, mesuré, fait moins bien en code ; il n’est plus dans le bundle, 6 Go de moins (N376).
 - **MTP** (plusieurs mots écrits à la fois) essayé sur tout modèle qui le permet, plus seulement Qwen4 (N375).
 
 ## 0.28.0 — à paraître

@@ -1837,7 +1837,6 @@ La préparation du bundle peut ajouter, à côté du modèle en place, celui qui
 
 | Palier | En place | Candidat | Place dans le bundle |
 | --- | --- | --- | --- |
-| dev 8 Go | Qwen3.5 9B (64k) | Ornith 1.5 9B Q4 (64k), code | 6 Go |
 | 16 Go | Qwen3.8 27B IQ3 | Qwen4 35B-A3B IQ2 (64k) | 34 Go |
 | 24 Go | Qwen4 35B-A3B IQ4 (64k) | Qwen4 35B-A3B IQ3 (256k) | 36 Go |
 | 96 et 128 Go | Qwen3.8-Flash-Next Q4 | NemoChonk Nano 95B Q8 | 58 Go |
@@ -1858,7 +1857,7 @@ En une à trois heures, les deux modèles font le même travail sur tes cartes. 
 - une qualité au moins égale dans chaque famille de tâches ;
 - au moins 80 % du débit, et 125 % du temps total au plus.
 
-Sinon, ou si la comparaison est coupée, le modèle en place revient. Pour les images, Hibou te donne huit fichiers et tu choisis. Le projet n’a pas encore mesuré ces candidats.
+Sinon, ou si la comparaison est coupée, le modèle en place revient. Pour les images, Hibou te donne huit fichiers et tu choisis. Le projet n’a pas encore mesuré ces candidats. Au palier dev 8 Go il n’y en a pas : Ornith 1.5 9B, essayé, fait moins bien que Qwen3.5 9B (62 % contre 79 % en code).
 
 ## Comprendre la complétion de code
 
@@ -1905,7 +1904,6 @@ La création d’images (ComfyUI) demande une carte à elle seule : 8 Go ou plus
 | Modèle | Licence |
 | --- | --- |
 | Qwen4, Z-Image-Turbo, Qwen2.5-Coder 7B | Apache 2.0 |
-| Ornith 1.5 | MIT |
 | Qwen2.5-Coder 3B | Qwen Research, usage non commercial |
 | NemoChonk Nano | gratuite sous un milliard de dollars de revenus annuels, hors vente du modèle comme service |
 

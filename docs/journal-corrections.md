@@ -4231,6 +4231,13 @@ palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte
 - Test : les filtres à la suite, vrai code, sans modèle : 2 954 caractères de fiche ajoutés avant, aucun après ; ni gabarit ni ligne du parc. Cas gardé dans l’autotest de
   `fiches_materiel`. Modèle réel : passage 2 du banc.
 
+### N780 — Date du jour et passages d’un dossier mêlés à un document anonymisé, rempli ou lu à voix haute
+
+- Constat (relecture, à la réunion avec N906 et N907) : la date et les passages du dossier s’ajoutent après tous les filtres, donc aussi derrière la consigne de `documents.py`, qui attend une réponse au
+  format strict. Un nom lu dans le dossier pouvait s’ajouter à la liste à classer, une date à une zone laissée vide.
+- Diff : `disponibilite_serveurs` n’ajoute rien quand `documents.py` traite la demande, comme les autres filtres (N889).
+- Test : contrôle du filtre au chargement, en échec sans le correctif. Pas encore dans un vrai chat.
+
 ## Idées pour Hibou · Code et ses agents (N800 à N829, après la 0.28.0)
 
 ### N800 — Relecteur : remarques fausses parce qu’il ne voit que le diff
@@ -4833,6 +4840,15 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   annoncé avant la confirmation avec la commande pour l’y remettre ensuite. Le stockage choisi est dit avant et après.
 - Test : autotest. Au banc : calcul du stockage relu sur la forge remise sur le SSD.
 
+### N910 — README : badge de version cassé sur GitHub
+
+- Constat : à la place du badge, GitHub affiche une image cassée et le texte « Dernière version ».
+- Cause : le badge était dessiné à chaque affichage par shields.io, qui répondait par intermittence (délai dépassé ou erreur 520, badges fixes
+  compris) ; GitHub abandonne alors l’image.
+- Diff : les trois badges de shields.io deviennent des images du dépôt (`docs/images/badge-*.svg`) ; `liens.py` refuse un badge dont le numéro
+  n’est pas `VERSION_HIBOU`.
+- Test : `liens.py`, en échec avec un autre numéro. README affiché dans un navigateur sans accès à shields.io.
+
 ### N895 — `hibou essai` : connexion temps réel au chat refusée
 
 - Constat : l’étape « Chat, comme la page web » de l’essai échoue sur « Connection error » (refus 403 du chat).
@@ -4926,3 +4942,85 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   Le compte rendu donne le nombre de réussites et la dernière raison d’échec, même quand le seuil est atteint. Seul un écran réussi est photographié, une fois par nom.
 - Vu en rejouant : après un passage interrompu, les pages de l’essai déjà dans `hibou-docs` faisaient échouer la publication (rien à fusionner, HTTP 500). `fusionner` ne propose plus que ce qui change.
 - Test : autotest (5, 4 et 3 réussites sur 5) ; essais de la 0.28.0 rejoués hors banc, modèle simulé. Pas encore au banc : l’étape « versions » y sera plus longue.
+
+### N900 — Fichier joint : le modèle répondait parfois par des questions au lieu du document
+
+**Constat (banc, suite de N778)** : quand une personne joignait un fichier et demandait une procédure, le gabarit était bien joint, mais le modèle ne le suivait qu’une fois sur deux : 5 réponses sur 10 étaient au gabarit. Sans fichier, il le suivait 10 fois sur 10.
+
+**Correction** : un rappel bref est ajouté après le gabarit, là où le modèle lit en dernier. Il demande d’écrire le document complet en une fois, de commencer par l’en-tête du gabarit, de ne poser aucune question avant, et d’écrire « À compléter » pour ce qui manque. Mesure dans le vrai chat après la correction : 10 sur 10 avec fichier, 10 sur 10 sans fichier, et la question simple reste juste (3 sur 3).
+
+### N901 — Fin d’alerte illisible dans les notifications
+
+**Constat (banc, étape 16)** : chaque alerte partait bien. Le chat, la forge, la documentation et un agent arrêtés donnaient une notification au bout de 6 minutes. Une VM arrêtée en donnait une au bout de 7 minutes. Mais les alertes d’un même envoi sont groupées, et des alertes durables comme « Pages à revoir » restent toujours dans le groupe. Une alerte finie y figurait donc avec le même texte (« … ne répond plus »), sous le titre anglais « firing ». La fin d’alerte ne se lisait pas.
+
+**Correction** : une alerte finie commence maintenant par « Rétabli : ». Le titre devient « Hibou · alerte », ou « Hibou · tout est rétabli » quand plus rien n’est en cours. L’autotest vérifie le modèle de message.
+
+### N902 — Rapport de panne : masquage complété
+
+- Diff : `amorces/diagnostic/anonymiser.py` masque aussi les noms d’instances de l’agent de code ; noms du produit gardés tels quels. Autotest complété.
+
+### N903 — Annonce de mise à jour restée affichée
+
+- Constat (banc) : une mise à jour interrompue laissait son annonce dans le chat. Les mises à jour suivantes la prenaient pour une annonce posée à la main et la laissaient en place.
+- Diff : une annonce au texte posé d’office par Hibou est reprise par la mise à jour suivante, puis retirée à la fin. Une annonce écrite à la main reste où elle est. L’autotest vérifie cette règle.
+
+### N904 — « dev.fim » dans le sélecteur de l’administrateur
+
+- Constat (banc, étape 6) : les modèles techniques du serveur doc étaient masqués, mais pas ceux du serveur dev, qui arrivent avec le préfixe `dev.`. L’administrateur voyait « dev.fim » (l’autocomplétion) à côté de « Hibou » et « Hibou · Code ». Les autres comptes ne le voyaient pas.
+- Diff : `dev.fim`, `dev.qwen3-embedding` et `dev.qwen3-reranker` sont masqués comme leurs équivalents de doc. L’autotest vérifie la liste.
+
+### N905 — PDF scannés : lecture optique rétablie avec Open WebUI 0.14
+
+- Constat (banc, étape 10) : un PDF scanné déposé dans `hibou-import` partait en échec, et dans `materiel/a-ranger/` il partait dans `a-verifier/`. Dans les deux cas, l’erreur était `ModuleNotFoundError`. L’image d’Open WebUI 0.14 n’a plus `pypdfium2`, qui servait à transformer une page en image.
+- Diff : `lire_pdf.py` utilise `pypdfium2` s’il est présent. Sinon, il prend l’image de chaque page scannée avec `pypdf`, déjà présent, et la passe à rapidocr. Taille limitée à 4000 pixels, comme avant.
+- Test (banc, vraie image 0.14.3) : scan d’une page, penché de 0,6° et flouté. Le texte est lu, accents et numéro de série compris.
+
+### N906 — Le chat et les tâches planifiées ne connaissaient pas la date du jour
+
+- Constat (banc, étape 9) : une tâche planifiée répondait qu’elle n’avait pas accès à la date. Dans le chat ordinaire, « Quelle est la date du jour ? » donnait une date inventée (« 2026-01-15 »).
+- Diff : le filtre global `disponibilite_serveurs` ajoute en fin du dernier message de la personne le jour, la date et l’heure, dans son fuseau (Paris par défaut). Le début de la conversation ne change pas, il reste donc dans le cache du modèle. Rien n’est ajouté aux demandes internes (titres, suggestions).
+- Test (banc) : le chat répond « 27 décembre 2026 » ; la tâche `[notification]` envoie « Nous sommes le dimanche 27 décembre 2026. »
+
+### N204 — La date du jour entrait dans les souvenirs, et « Oublie que … » n’effaçait plus rien
+
+- Constat (relecture de N906) : « Souviens-toi que je travaille à Lyon » enregistrait aussi « (Repère pour toi seul : nous sommes le … ) » ; « Oublie que … » cherchait ce même texte et ne trouvait plus aucun souvenir.
+- Cause : `disponibilite_serveurs` passe avant les autres filtres (ordre alphabétique) et ajoutait la date dès `inlet` ; ils la lisaient comme une partie de la question.
+- Diff : la date est préparée dans `inlet` et ajoutée dans `request`, après tous les filtres, une seule fois même quand un outil est appelé.
+- Test : hors banc, vrai Open WebUI 0.14.3, essai des souvenirs à deux comptes avec ce filtre actif : en échec avant, réussi après. À revoir au banc : date dans le chat et dans une tâche planifiée.
+
+### N907 — Documents d’un dossier : cherchés quand la question peut les concerner
+
+- Constat (banc, étape 7) : avec l’appel d’outils natif d’Open WebUI, les documents et bases d’un dossier ne sont qu’un outil intégré que le modèle choisit d’appeler. Hibou ne l’appelait jamais, administrateur compris : partager un dossier avec des documents ne servait à rien.
+- Diff : le filtre global lit lui-même les documents du dossier, avec la recherche déjà en place et les droits de la personne qui écrit, puis ajoute à la fin du message les passages assez proches de la question (rien sinon), une seule fois, après les autres filtres, avec la date (N204). Une consigne qui demandait au modèle d’appeler l’outil donnait 7 puis 8 bonnes réponses sur 10.
+- Essai du banc : 10 questions dont la réponse n’est que dans le dossier (9 bonnes exigées), 10 questions sans rapport (9 réponses justes et courtes exigées), une personne sans accès à la base.
+
+### N908 — Gabarit d’un fichier joint : sa consigne reste la dernière ligne du message
+
+- Constat (banc) : le gabarit de la procédure jointe n’a été suivi que 2 fois sur 5 sur un passage. Depuis N204, la date s’ajoute après tous les filtres, donc derrière la consigne ferme de N900. Mesure sur 10 avec le même fichier : 9/10 avec la date derrière la consigne, 10/10 avec la date devant. Cause non prouvée.
+- Diff : la date (et les passages d’un dossier, N907) se placent juste avant la consigne ferme du gabarit quand elle est là, sinon à la fin comme avant. Avec une image jointe et un appel d’outil, elles ne sont ajoutées qu’une fois (autotest du filtre, en échec avant). L’essai du banc joue le gabarit 10 fois et garde jusqu’aux trois dernières réponses ratées.
+
+### N909 — Retour de forge après une restauration : le message dit où aller
+
+- Constat (banc, étape 19) : une restauration de forge remplace la VM entière, instantané d’avant mise à jour compris. « hibou revenir forge » disait seulement qu’il n’y avait pas d’instantané, sans parler de la sauvegarde de sécurité prise juste avant.
+- Constat complémentaire : le réalignement qui suit la restauration reprend un instantané, de la forge déjà restaurée ; « revenir » ne défait donc pas la restauration.
+- Diff : la restauration prévient que l’instantané est remplacé et que seule la sauvegarde de sécurité la défait ; « revenir forge » sans instantané renvoie vers « hibou restaurer forge » et la sauvegarde de sécurité la plus récente. La page d’administration n’a pas de bouton « revenir » : rien à y changer.
+
+### N911 — Commande bloquée quand une VM est coupée pendant qu’elle travaille
+
+- Constat (banc, étape 22) : VM dev coupée pendant `hibou comparer-modeles dev` ; le modèle en place est bien revenu au redémarrage, mais la commande attendait encore la VM vingt minutes plus tard, sans fin.
+- Diff : la connexion de l’hôte aux VM vérifie qu’elle reçoit des signes de vie ; sans réponse pendant 2 minutes, elle tombe et la commande s’arrête avec son message d’erreur.
+
+### N912 — Création d’images arrêtée : alerte de service
+
+- Constat (banc) : ComfyUI arrêté, le diagnostic le voit mais aucune notification : l’alerte de service ne le suivait pas.
+- Diff : quand la création d’images est installée, `hibou-services` interroge ComfyUI de doc (« La création d’images ») ; l’alerte ServiceArrete le couvre. Contrôle dans l’autotest.
+
+### N913 — Refus d’un modèle candidat : la raison est gardée
+
+- Constat (banc, étape 22) : « le candidat ne démarre pas sur ces cartes », sans cause : l’erreur de l’essai partait sur la sortie d’erreur, non gardée, et le journal du serveur de modèles disparaissait au retour du modèle en place.
+- Diff : la sortie d’erreur est gardée et la première ligne « Erreur » complète la raison ; le journal de llama-swap est copié dans `/srv/hibou/essai-candidat.log` avant le retour. Contrôle dans l’autotest.
+
+### N914 — Serveur de modèles arrêté : alerte
+
+- Constat (banc) : la file d’attente devant llama-swap répond encore quand il est arrêté ; Prometheus voyait la machine joignable et aucune alerte ne partait.
+- Diff : la page des mesures interroge llama-swap avec un délai de 5 s et publie `hibou_llm_serveur_actif` ; alerte ServeurModelesArrete au bout de 2 minutes. Contrôle dans l’autotest.

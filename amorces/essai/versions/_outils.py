@@ -36,7 +36,7 @@ def taux(fonction, *a, fois=5, seuil=4):
                 detail = fonction(*a) or detail
             except AssertionError as e:
                 rates.append(str(e))
-        bilan = f"{fois - len(rates)} fois sur {fois}" + (f", {detail}" if detail else "") + (f" ; dernier raté : {rates[-1]}" if rates else "")
+        bilan = f"{fois - len(rates)} fois sur {fois}" + (f", {detail}" if detail else "") + (f" ; ratés : {' | '.join(rates[-3:])}" if rates else "")
         assert fois - len(rates) >= seuil, f"{bilan} ; il en faut {seuil}"
         return bilan
     return essai

@@ -120,7 +120,8 @@ class Banc:
     def commande(self, *a, entree=(), heures=3):
         """Lance hibou, garde tout dans journaux/ → (code, sortie). Une commande bloquée est arrêtée, avec ce qu’elle a lancé."""
         journal = os.path.join(self.dossier, "journaux", f"{len(os.listdir(self.dossier + '/journaux')) + 1:02d}-{'-'.join(a[:2])}.txt".replace("/", "_"))
-        env = {**os.environ, "NO_COLOR": "1", "HIBOU_IMBRIQUE": "1", "HIBOU_RETOUR_AUTO": "non", "HIBOU_SAUTER": "verif"}
+        env = {**os.environ, "NO_COLOR": "1", "HIBOU_IMBRIQUE": "1", "HIBOU_RETOUR_AUTO": "non", "HIBOU_SAUTER": "verif",
+               "HIBOU_BANC_AVANT": "1" if "avant" in self.choix else "0"}
         with open(journal, "w+", encoding="utf-8", errors="replace") as j:
             p = subprocess.Popen([self.hibou, *a], stdin=subprocess.PIPE, stdout=j, stderr=subprocess.STDOUT, env=env, start_new_session=True)
             try:
@@ -328,7 +329,7 @@ def autotest():
     with open(os.path.join(VERSIONS, "_outils.py"), encoding="utf-8") as f:   # taux : seul, le reste du fichier attend le compte administrateur
         g = {}
         exec(compile(ast.Module([n for n in ast.parse(f.read()).body if getattr(n, "name", "") == "taux"], []), "_outils.py", "exec"), g)
-    for bons, attendu in ((5, "5 fois sur 5"), (4, "4 fois sur 5 ; dernier raté : non"), (3, "3 fois sur 5 ; dernier raté : non ; il en faut 4")):
+    for bons, attendu in ((5, "5 fois sur 5"), (4, "4 fois sur 5 ; ratés : non"), (3, "3 fois sur 5 ; ratés : non | non ; il en faut 4")):
         suite = iter([True] * bons + [False] * (5 - bons))
 
         def modele():

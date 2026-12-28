@@ -4,11 +4,11 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 
 ## 0.35.0 : état au 27/12/2026 (PR 128, base : la 0.28.0, PR 121)
 
-Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N779, N884 à N886),
+Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N780, N884 à N886),
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843.
-Numéros libres : N780 à N789, N792 à N799, N825 à N829, N845 à N849 ; banc automatique : N923 à N931 pris, libre à partir de N932. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
-à 10 h 05 UTC (aa1ab9b, premier passage de `hibou banc` compris). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
+Numéros libres : N781 à N789, N792 à N799, N825 à N829, N845 à N849 ; banc automatique : N923 à N931 pris, libre à partir de N932. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
+et le 28/12 à 5 h 15 UTC (59b9539, corrections du banc N896 à N914 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles
@@ -142,7 +142,7 @@ Deux points restent sans essai au banc : un modèle de dev sans vision pour les 
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : `main`)
 
 Suit « fiabilité et exploitation » (0.27.0, PR 117), publiée le 27/12/2026 et fusionnée ici. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
-(#77, PR 94), procédures réutilisables (#78, PR 101). Numéros du journal : N200 à N203, N350, N351, N861 à N865 (relecture) ; libres : N204 à N229.
+(#77, PR 94), procédures réutilisables (#78, PR 101). Numéros du journal : N200 à N203, N350, N351, N204, N861 à N865 (relecture) ; libres : N205 à N229.
 **Rien n’est essayé sur un serveur Hibou ni avec un vrai modèle** : vrai Open WebUI 0.14.3 (paquet pip), retouché comme sur un serveur, modèle simulé.
 
 - **Retiré à la fusion** : le planificateur maison de la 0.26.0 (`amorces/taches/`, `hibou taches`), remplacé par les automatisations d’Open WebUI (N594), avec les
@@ -182,6 +182,13 @@ faite à la main sur une vraie installation l’autoriserait : ne jamais en déc
 3. Hibou · Code : une procédure sur la page web, sur un poste Linux et sur un poste Windows (PowerShell 5.1) ; relecture en 5 minutes au plus.
 4. Longue réponse, souvenirs allumés et panneau ouvert : pas de gel. Temps du premier mot avant et après la coupure des outils.
 5. `hibou revenir forge`, puis nouvelle mise à jour. Captures, note de version, PDF du manuel.
+
+### Relevé des essais au banc, 27/12/2026 au soir (liste « Hibou 0.27.0 » ci-dessous, étapes 1 à 28)
+
+- Faites : 1, 5, 7, 8, 9, 10, 12, 13, 14, 15, 17 (série de 10 images à refaire en 0.28.0), 18.
+- En partie : 4 (ComfyUI), 6 (bouton Image), 11 (fenêtre de partage, avec l’essai final), 16 (arrêt de ComfyUI), 19 (forge réinstallée : un second hôte),
+  20 (postes), 21 (famille et action proposées la nuit, puis relues).
+- Pas faites : 2 (de la 0.26.0 directement vers la 0.28.0), 3 (avec `hibou bench` avant et après), 22 à 26, 27 et 28 (essai final).
 
 ## Hibou 0.27.0 « fiabilité » : état au 27/12/2026 (PR 117, base `main`)
 
@@ -337,6 +344,9 @@ Sans retour possible : copies de conversations des pouces (N731), données effac
 ### Pour les versions suivantes
 
 - **Chat** : assemblée, voir plus haut. Garder `ENABLE_ARTIFACTS=false` avec les Créations, et `dossiers_partage.py` (N596).
+- **0.35.0, comptes appliqués vite** : un ajout ou un retrait par la page refait toute la mise à jour de forge, doc et dev (17 min mesurées au banc, chat relancé).
+  Aucune étape limitée aux comptes n’existe (`saute comptes` fait l’inverse). À écrire : une étape « comptes seuls » (Forgejo, chat, Grafana, clés de doc et dev,
+  `hibou-acces`) appelée par `comptes` à la place de `appliquer_role` ; but : moins de 2 minutes, chat jamais relancé pour les autres.
 - **1.0.0** : tunnel entre les VM et clé propre à Grafana (N680, N681, réservés).
 - **Office et navigateur** : leur origine dans `CORS_ALLOW_ORIGIN` et, dans un cadre, dans `frame-ancestors`.
 - **À chaque version d’Open WebUI** : `dossiers_partage.py` retouche six fichiers ; texte introuvable, le partage reste fermé et l’installation le dit.
@@ -535,3 +545,7 @@ python3 .github/scripts/liens.py                         # liens et images de la
 
 Fusion `--no-ff` sur `main`, tag signé, archive signée (ed25519 et ML-DSA-87) et vérifiée, page précédente retirée, nouvelle page.
 Les clés restent sur la machine de signature, jamais dans les secrets GitHub.
+
+## Bundle d’essai de la 0.35.0 (note du 28/12)
+
+Deux cartes de 8 Go avec HIBOU_PROFIL_DEV=16 : Qwen3.8 27B en place contre Qwen4 35B IQ2, MTP et tensor ; environ 34 Go de plus dans le bundle.

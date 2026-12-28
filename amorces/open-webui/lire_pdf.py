@@ -21,22 +21,37 @@ def lire_pdf(donnees, max_ocr=60):
     """→ (texte, nombre de pages lues par reconnaissance de caractères, nombre de pages scannées laissées de côté)."""
     import pypdf
     pages = []
-    for p in pypdf.PdfReader(io.BytesIO(donnees)).pages:
+    lu = pypdf.PdfReader(io.BytesIO(donnees))
+    for p in lu.pages:
         try:
             pages.append(p.extract_text() or "")
         except Exception:  # noqa: BLE001  une page abîmée ne fait pas perdre les autres
             pages.append("")
     vides = [i for i, t in enumerate(pages) if len(t.strip()) < PAGE_VIDE]
     if vides:
-        import numpy, pypdfium2
+        import numpy
         from rapidocr import RapidOCR
+        try:
+            import pypdfium2
+            pdf = pypdfium2.PdfDocument(donnees)
+        except ImportError:   # N905 : absent de l'image d'Open WebUI 0.14 ; l'image de chaque page scannée est lue par pypdf
+            pdf = None
         # Deux cœurs : forge sert le chat pendant ce temps (environ 5 s par page).
         lecteur = RapidOCR(params={"Global.log_level": "error", "EngineConfig.onnxruntime.intra_op_num_threads": 2})
-        pdf = pypdfium2.PdfDocument(donnees)
         for i in vides[:max_ocr]:
-            page = pdf[i]
-            # 200 points par pouce, 4000 pixels au plus : un plan A0 ne remplit pas la mémoire.
-            image = page.render(scale=min(200 / 72, 4000 / max(page.get_size()))).to_pil().convert("RGB")
+            if pdf is not None:
+                page = pdf[i]
+                # 200 points par pouce, 4000 pixels au plus : un plan A0 ne remplit pas la mémoire.
+                image = page.render(scale=min(200 / 72, 4000 / max(page.get_size()))).to_pil().convert("RGB")
+            else:
+                try:
+                    images = [x.image for x in lu.pages[i].images]
+                except Exception:  # noqa: BLE001  image illisible : page laissée telle quelle
+                    images = []
+                if not images:
+                    continue
+                image = max(images, key=lambda x: x.width * x.height).convert("RGB")
+                image.thumbnail((4000, 4000))
             r = lecteur(numpy.array(image))
             if r is not None and r.txts:
                 b = [(min(p[0] for p in q), sum(p[1] for p in q) / 4, max(p[1] for p in q) - min(p[1] for p in q), t)

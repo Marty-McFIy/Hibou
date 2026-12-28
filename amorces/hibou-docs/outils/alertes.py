@@ -39,6 +39,7 @@ TITRES = {
     "HorsClusterJamaisReussie": "Sauvegarde hors cluster jamais réussie",
     "MachineInjoignable": "Machine injoignable",
     "ModeleModifie": "Fichier de modèle modifié",
+    "ServeurModelesArrete": "Serveur de modèles arrêté",
     "ModelesEnRecul": "Modèles en recul",
     "PagesARevoir": "Pages à revoir",
     "RetraitsEnMasse": "Départs en masse retenus",

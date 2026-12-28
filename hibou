@@ -1677,13 +1677,13 @@ def servir():
         corps = await req.read()
         u = qui(req)
         if req.path == "/metrics":  # port ouvert à forge seule (pare-feu de la VM)
-            charges = set()
-            try:
-                async with req.app["session"].get(amont + "/running") as r:
+            charges, actif = set(), 1
+            try:   # N914 : sans délai, un llama-swap arrêté laissait la page des mesures en attente, sans alerte
+                async with req.app["session"].get(amont + "/running", timeout=ClientTimeout(total=5)) as r:
                     charges = {m.get("model") for m in (await r.json(content_type=None)).get("running", [])}
             except Exception:
-                pass
-            return web.Response(text=mesures.texte(portes, charges), content_type="text/plain")
+                actif = 0
+            return web.Response(text=mesures.texte(portes, charges) + f"hibou_llm_serveur_actif {actif}\n", content_type="text/plain")
         if req.path == "/hibou/file":  # place dans la file, pour le chat (port ouvert à forge seule)
             p = portes.get(req.query.get("modele", ""))
             courriel = req.query.get("courriel", "").lower()
@@ -4403,7 +4403,9 @@ ha_reprise() {
 }
 
 ssh_vm() {  # adresse commande...
-  ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new \
+  # N911 : VM coupée pendant une commande (comparer-modeles, mise à jour) : sans signe de vie, la connexion tombe au bout de 2 min
+  # au lieu d'attendre sans fin.
+  ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
     -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts -T "hibou@$1" "${@:2}"
 }
 attendre_ssh() {
@@ -5469,7 +5471,10 @@ revenir() {  # rôle [bundle]
   id="HIBOU_VMID_${role^^}"; id="${!id}"; ip="HIBOU_IP_${role^^}"; ip="${!ip}"
   qm status "$id" >/dev/null 2>&1 || erreur "La VM $role ($id) n’est pas sur cet hôte." "Lance la commande sur l’hôte Proxmox qui la porte."
   quand=$(qm config "$id" --snapshot "$INSTANTANE" 2>/dev/null | awk '/^snaptime:/ {print $2}')
-  [[ -n "$quand" ]] || erreur "La VM $role n’a pas d’instantané d’avant mise à jour." "Il est pris au début de chaque « hibou mettre-a-jour $role »."
+  # N909 : une restauration de forge remplace la VM entière, instantané compris ; le retour passe alors par sa sauvegarde de sécurité.
+  [[ -n "$quand" ]] || { [[ "$role" == forge ]] && erreur "La VM forge n’a pas d’instantané d’avant mise à jour : une restauration l’a effacé, ou aucune mise à jour n’a été faite depuis." \
+      "Pour défaire une restauration : hibou restaurer forge, puis choisis la sauvegarde de sécurité prise juste avant (la plus récente de la liste)."
+    erreur "La VM $role n’a pas d’instantané d’avant mise à jour." "Il est pris au début de chaque « hibou mettre-a-jour $role »."; }
   quand=$(date -d "@$quand" '+%d/%m/%Y à %H:%M')
   note "La VM $role va revenir à son état du $quand, juste avant la dernière mise à jour. Elle redémarre.
         Tout ce qui a été fait dedans depuis sera perdu$([[ "$role" == forge ]] && printf ' (dépôts, tickets, comptes, conversations du chat)')."
@@ -5534,6 +5539,7 @@ restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente
   IFS=$'\t' read -r vol quand _ <<< "$vol"; age=$quand; quand=$(date -d "@$quand" '+%d/%m/%Y à %H:%M')
   note "La VM forge va revenir à son état du $quand, puis être réalignée sur ce bundle ($VERSION_HIBOU).
         Tout ce qui a été fait dans forge depuis sera perdu : dépôts, tickets, comptes, conversations du chat, tableaux.
+        L’instantané d’avant mise à jour est remplacé : « hibou revenir forge » ne défera pas cette restauration, la sauvegarde de sécurité si (N909).
         L’état actuel est sauvegardé d’abord sur $st (restaurable de la même façon)."
   # N894 : la VM revient sur le stockage où vivait son disque (forge déplacée sur un SSD, par exemple), si la place suffit ;
   # sinon sur le stockage par défaut, annoncé avant la confirmation.
@@ -5979,10 +5985,12 @@ candidat_vm() {  # mesure|essai|retour rôle bundle ; finit par « HIBOU_ETAT co
     cp "$f" "$f.actuel"; rm -f "$rep.actuel"; [[ ! -f "$rep" ]] || cp "$rep" "$rep.actuel"
     touch /srv/hibou/essai-modele
     printf -v "HIBOU_CANDIDAT_${role^^}" essai; config_llama_swap "$role"
-    relancer_llama || erreur "Le serveur de modèles ne redémarre pas."
+    relancer_llama || { docker compose -f /srv/hibou/compose.yaml logs --tail 200 llama-swap > /srv/hibou/essai-candidat.log 2>&1
+      erreur "Le serveur de modèles ne redémarre pas." "Journal gardé : /srv/hibou/essai-candidat.log (N913)."; }
     verifier_contexte; controle_vitesse
   fi
-  demander_llm "$PRINCIPAL" || erreur "$PRINCIPAL ne répond pas."
+  demander_llm "$PRINCIPAL" || { docker compose -f /srv/hibou/compose.yaml logs --tail 200 llama-swap > /srv/hibou/essai-candidat.log 2>&1
+    erreur "$PRINCIPAL ne répond pas." "Journal gardé : /srv/hibou/essai-candidat.log (N913)."; }
   echo "HIBOU_ETAT $(grep -A1 -E "^  $PRINCIPAL:\$" "$f" | grep -oE ' -c [0-9]+' | grep -oE '[0-9]+') $(marge_cartes)"
 }
 
@@ -6191,6 +6199,10 @@ groups:
         expr: up == 0
         for: 2m
         annotations: { resume: "{{ $labels.instance }} ne répond plus depuis 2 minutes. Vérifie qu’elle est allumée et sur le réseau." }
+      - alert: ServeurModelesArrete   # N914 : llama-swap arrêté derrière la file d’attente, qui répond encore
+        expr: hibou_llm_serveur_actif == 0
+        for: 2m
+        annotations: { resume: "Le serveur de modèles de {{ $labels.serveur }} ne répond plus depuis 2 minutes. Dans la VM : docker compose -f /srv/hibou/compose.yaml logs llama-swap ; puis hibou diagnostic." }
       - alert: ModeleModifie   # N676
         expr: hibou_modeles_differents > 0
         annotations: { resume: "{{ $value }} fichier(s) de modèle de {{ $labels.instance }} ne correspondent plus au bundle signé. Dans la VM : journalctl -u hibou-integrite-modeles ; remets-les avec « hibou mettre-a-jour »." }
@@ -6288,9 +6300,12 @@ EOF
   # shortcut: mise en forme par les modèles de ntfy (paramètres tpl, t, m) ; à vérifier sur la version de ntfy du bundle.
   # ntfy refuse urlquery dans ses modèles (400, toutes les alertes perdues) : le lien ne porte que le nom de l’alerte.
   # Message : résumé de chaque alerte ; avec la documentation (0.14.0), lien vers sa procédure (docs.<domaine>/alertes/<nom>/).
-  local m_alerte='{{range .alerts}}{{.annotations.resume}}
+  # N901 : les alertes d’un même envoi sont groupées ; une alerte finie y figurait avec le même texte que les autres, sous le titre
+  # « firing » des alertes encore en cours : la fin d’alerte ne se lisait pas. Elle commence maintenant par « Rétabli : ».
+  local m_alerte='{{range .alerts}}{{if eq .status "resolved"}}Rétabli : {{end}}{{.annotations.resume}}
 {{end}}'
-  composant documentation && m_alerte='{{range .alerts}}{{.annotations.resume}}
+  local t_alerte='Hibou · {{if eq .status "firing"}}alerte{{else}}tout est rétabli{{end}}'
+  composant documentation && m_alerte='{{range .alerts}}{{if eq .status "resolved"}}Rétabli : {{end}}{{.annotations.resume}}
 {{if eq .status "firing"}}Procédure : https://docs.'"$DOMAINE"'/alertes/{{.labels.alertname}}/
 {{end}}{{end}}'
   cat > /srv/supervision/alertmanager.yml <<EOF
@@ -6298,7 +6313,7 @@ route: { receiver: ntfy, group_wait: 30s, group_interval: 5m, repeat_interval: 4
 receivers:
   - name: ntfy
     webhook_configs:
-      - url: "http://ntfy/hibou?tpl=yes&t=Hibou%20%C2%B7%20%7B%7B.status%7D%7D&m=$(jq -rn --arg m "$m_alerte" '$m|@uri')"
+      - url: "http://ntfy/hibou?tpl=yes&t=$(jq -rn --arg t "$t_alerte" '$t|@uri')&m=$(jq -rn --arg m "$m_alerte" '$m|@uri')"
         send_resolved: true
 EOF
   cat > /srv/supervision/grafana/datasources/prometheus.yaml <<'EOF'
@@ -6579,6 +6594,7 @@ services_installer() {  # bundle
   ! composant chat || s+=" chat"
   ! composant documentation || s+=" documentation"
   ! deploie dev || s+=" agent"
+  [[ "${HIBOU_IMG_NB:-0}" == 0 ]] || ! deploie doc || s+=" images=$HIBOU_IP_DOC"   # N912 : bouton Image hors service signalé
   { composant alertes && composant accueil && s+=" alertes"; } || rm -f /srv/hibou/charte/caddy/accueil/alertes.txt
   install -m 755 "$1/amorces/supervision/services.sh" /usr/local/bin/hibou-services
   cat > /etc/systemd/system/hibou-services.service <<EOF
@@ -14580,7 +14596,8 @@ $(hors_ligne_consigne)"
     curl -fsS "${h[@]}" "$u/models/model/delete" -d "{\"id\":\"$m\"}" >/dev/null || return 1
   done
   # Modèles techniques masqués du sélecteur : embeddings et autocomplétion ne servent pas au chat.
-  for m in qwen3-embedding qwen3-reranker fim; do
+  # N904 : ceux du serveur dev aussi (préfixe « dev. ») ; l’administrateur voyait « dev.fim » dans son sélecteur.
+  for m in qwen3-embedding qwen3-reranker fim dev.qwen3-embedding dev.qwen3-reranker dev.fim; do
     jq -nc --arg i "$m" '{id:$i,name:$i,base_model_id:null,meta:{},params:{},is_active:false}' | modele_owui || return 1
   done
   if deploie doc; then fait "Outil publier_forgejo, modèles Hibou (base $base), bases de connaissances, suggestions et modèle par défaut en place."
@@ -14942,6 +14959,9 @@ produit = "Hibou sur forge : Hibou · Code, chat et doc, ex. hibou-doc, 12 Go"
 t = a.nettoyer(produit + " ; atelier-pbs hibou-atelier", [("equipement", "chat")], "HIBOU_PBS_DATASTORE=hibou\nHIBOU_PBS_SERVEUR=atelier-pbs:8007\nHIBOU_STOCKAGE=go\nHIBOU_STOCKAGE_SAUVEGARDE=forge\nHIBOU_STOCKAGE_DONNEES=hibou-atelier\n")
 assert t == produit + " ; <pbs_serveur> stockage-donnees", t
 assert a.oublis("x court-1234", connus) == 1
+# N902 : masquage complété.
+t = a.nettoyer("hibou-forge-opencode-david-1 | hibou/opencode:actuel ; hibou-forge-opencode-hibou-admin-1 ; hibou-doc", [("personne", "david")], "HIBOU_AD_GROUPE_DOC=Hibou-Doc\n")
+assert t == "hibou-forge-opencode-personne-1-1 | hibou/opencode:actuel ; hibou-forge-opencode-hibou-admin-1 ; hibou-doc", t
 # Conversation citée par une erreur : retirée, avec la cause gardée.
 for ligne in ('ERROR payload {"model": "hibou", "messages": [{"role": "user", "content": "licencier Zoé en mars"}]}', "KeyError 'x' body={'prompt': 'licencier Zoé en mars'",
               "ERROR Failed to parse input at pos 12: licencier Zoé en mars", "ValueError: [json] parse error, last read: 'licencier Zoé",
@@ -15117,6 +15137,29 @@ PY
       || erreur "Fichier du bundle réécrit sur place (N897)."
     # N899 : personne ajoutée par la page (sans rang, sans terminal) : le mot de passe n’est pas lu comme un rang.
     grep -q '\[\[ -n "\$rang" || -t 0 \]\] || rang=' "$0" || erreur "Ajout par la page : rang demandé sans terminal (N899)."
+    # N901 : fin d’alerte lisible dans la notification groupée.
+    grep -q '{{if eq .status "resolved"}}Rétabli : {{end}}' "$0" || erreur "Fin d’alerte illisible dans les notifications (N901)."
+    # N903 : annonce d’office d’une mise à jour interrompue retirée par la suivante.
+    grep -q '"ANNONCE Mise à jour de Hibou en cours ("\*) export HIBOU_MAINT_AUTO=poser' "$0" || erreur "Annonce d’une mise à jour interrompue jamais retirée (N903)."
+    # N904 : modèles techniques du serveur dev masqués aussi.
+    grep -q '^  for m in qwen3-embedding qwen3-reranker fim dev.qwen3-embedding dev.qwen3-reranker dev.fim; do' "$0" || erreur "Modèle technique de dev dans le sélecteur (N904)."
+    # N906 : date du jour ajoutée en fin de message par le filtre global ; N204 : après les autres filtres (« request »), qui lisent la question nue.
+    grep -q 'dater(body, getattr(__request__.state, "hibou_date"' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" || erreur "Date du jour absente des messages (N906)."
+    # N912 : ComfyUI suivi par l’alerte de service quand la création d’images est installée.
+    grep -q 'images=\*) note "La création d’images"' "$ICI_HIBOU/amorces/supervision/services.sh" && grep -q 's+=" images=$HIBOU_IP_DOC"' "$ICI_HIBOU/hibou" \
+      || erreur "Création d’images arrêtée sans alerte (N912)."
+    grep -q 'alert: ServeurModelesArrete' "$ICI_HIBOU/hibou" && grep -q 'hibou_llm_serveur_actif {actif}' "$ICI_HIBOU/hibou" || erreur "llama-swap arrêté sans alerte (N914)."
+    grep -q 'dans_candidat essai 2>&1 | tee' "$ICI_HIBOU/hibou" || erreur "Raison du refus d’un candidat perdue (N913)."
+    # N911 : connexion aux VM qui tombe quand la VM est coupée.
+    grep -q 'ServerAliveInterval=15' "$ICI_HIBOU/hibou" || erreur "Connexion aux VM sans fin après une coupure (N911)."
+    # N909 : « revenir forge » sans instantané renvoie à la sauvegarde de sécurité.
+    grep -q 'une restauration l’a effacé' "$ICI_HIBOU/hibou" || erreur "Retour sans instantané mal expliqué (N909)."
+    # N778 : la date passe juste avant la consigne ferme du gabarit, qui reste la dernière ligne du message.
+    grep -q 'FIN_GABARIT in c' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
+      && grep -q '"\\n\\n---\\nÀ faire maintenant : ' "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" \
+      || erreur "Date placée après la consigne du gabarit (N778)."
+    # N907 : documents d’un dossier signalés au modèle.
+    grep -q 'dossier = await lire_dossier(' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" || erreur "Documents d’un dossier jamais cherchés (N907)."
     # N893 : le diagnostic ne lit pas les secrets ; il n’y nomme le compte administrateur qu’avec une valeur par défaut.
     declare -f diagnostic | grep -q 'HIBOU_ADMIN_NOM:-' || erreur "Diagnostic arrêté sur le nom du compte administrateur (N893)."
     # N892 : clé SSH refusée par Forgejo réparée à la mise à jour, au démarrage, à l’essai de restauration et à la restauration.
@@ -15341,6 +15384,7 @@ PYN
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/dossiers.py" || erreur "Dossiers du chat : liste invalide, dossier recréé ou partage hors équipe gardé."
   HIBOU_AUTOTEST=1 python3 -I "$ICI_HIBOU/amorces/open-webui/dossiers_partage.py" || erreur "Dossiers partagés : retouches d’Open WebUI incorrectes (amorces/open-webui/dossiers_partage.py)."
   python3 -I "$ICI_HIBOU/amorces/open-webui/lire_pdf.py" || erreur "PDF scannés : lignes mal remises dans l’ordre."
+  grep -q 'except ImportError:   # N905' "$ICI_HIBOU/amorces/open-webui/lire_pdf.py" || erreur "PDF scannés : lecture optique sans pypdfium2 absente (N905)."
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/import.py <<'PYIMP'$/,/^PYIMP$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "${TMPDIR:-/tmp}/hibou-import-autotest.py"
   python3 -I - "${TMPDIR:-/tmp}/hibou-import-autotest.py" <<'PY' || erreur "Import en masse : fichiers ou types mal reconnus."
 import importlib.util, io, sys
@@ -16728,7 +16772,7 @@ comparer_modeles() {  # doc|dev|images [bundle] [--oui]
   read -r _ c0 m0 < <(grep '^HIBOU_ETAT ' "$t") || erreur "Le modèle en place n’a pas pu être mesuré."
   noter "$modele" "comparaison-$role-en-place"
   etape "$role : candidat, $nouveau ($id)"
-  dans_candidat essai | tee "$t" | grep -v '^HIBOU_ETAT ' || true
+  dans_candidat essai 2>&1 | tee "$t" | grep -v '^HIBOU_ETAT ' || true   # N913 : l’erreur du candidat (sortie d’erreur) gardée pour la raison
   if read -r _ c1 m1 < <(grep '^HIBOU_ETAT ' "$t"); then
     noter "$nouveau" "comparaison-$role-candidat"
     pertes=$(ssh_vm "$HIBOU_IP_FORGE" "sudo python3 -I - $role ${c0:-0} ${m0:-0} ${c1:-0} ${m1:-0}" <<'PY'
@@ -16740,7 +16784,7 @@ lire = lambda n, c, m: {**json.load(open(f"/srv/hibou/eval/comparaison-{role}-{n
 print("\n".join(adoption(lire("en-place", c0, m0), lire("candidat", c1, m1))))
 PY
     ) || erreur "La comparaison n’a pas pu se faire."
-  else pertes="le candidat ne démarre pas sur ces cartes"; fi
+  else pertes="le candidat ne démarre pas sur ces cartes$(sed 's/\x1b\[[0-9;]*m//g' "$t" | grep -m1 -oE 'Erreur +.*' | sed -E 's/^Erreur +/ : /')"; fi
   if [[ -z "$pertes" ]]; then etat="oui:$id"; else etat="non:$id"; fi
   rm -f "$t"; trap - EXIT
   if [[ -n "$pertes" ]]; then
@@ -17459,7 +17503,7 @@ banc_suite() {  # bundle avant|apres|captures|menage|etat|garde dossier — sur 
   "${rs[@]}" "$b/hibou" "hibou@$f:hibou-bundle/hibou" && "${rs[@]}" --delete --exclude __pycache__ --mkpath "$b/amorces/essai/" "hibou@$f:hibou-bundle/amorces/essai/" \
     || erreur "Copie des essais vers forge impossible."
   { deploie dev && ssh_vm "$f" "curl -fsS -m 5 http://$HIBOU_IP_DEV:8080/health >/dev/null 2>&1"; } || sans_dev=--sans-dev
-  printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo HIBOU_IMBRIQUE=1 NO_COLOR=1 bash hibou-bundle/hibou banc-forge hibou-bundle $phase $sans_dev"
+  printf '%s\n' "$PHRASE" | ssh_vm "$f" "sudo HIBOU_IMBRIQUE=1 NO_COLOR=1 HIBOU_BANC_AVANT=${HIBOU_BANC_AVANT:-1} bash hibou-bundle/hibou banc-forge hibou-bundle $phase $sans_dev"
   [[ "$phase" != captures ]] || "${rs[@]}" --rsync-path "sudo rsync" "hibou@$f:/srv/hibou/banc/captures/" "$3/captures/"
   [[ "$phase" == avant || "$phase" == apres ]] || return 0
   for r in $(roles_locaux); do
@@ -17509,7 +17553,7 @@ banc_forge() {  # bundle avant|apres|captures|menage [--sans-dev] — dans la VM
     for r in a b; do
       # C : écran à photographier plus tard ; le reste remonte à l’hôte.
       { printf '%s\n' "$mdp"; jq -nc --arg n "$ADMIN" --arg m "$MDP" --arg e "$HIBOU_ADMIN_MAIL" '{nom: $n, mdp: $m, mail: $e}'; } \
-        | docker exec -i "$c" python3 /tmp/hibou-banc/hibou_essai.py "$DOMAINE" "essai-banc-$r" /tmp/hibou-banc/ca.crt "" "${options[@]}" \
+        | docker exec -i -e "HIBOU_BANC_AVANT=${HIBOU_BANC_AVANT:-1}" "$c" python3 /tmp/hibou-banc/hibou_essai.py "$DOMAINE" "essai-banc-$r" /tmp/hibou-banc/ca.crt "" "${options[@]}" \
             --composants "$(composants_actifs)" --banc "/tmp/hibou-banc/versions/$s.py" "$phase" "$r" \
         | sed -u -e "/^C\t/{s/^C\t//;w $d/ecrans.un" -e 'd}' || printf 'R\techec\tEssais %s, compte %s\tarrêtés avant la fin\n' "$s" "$r"
       cat "$d/ecrans.un" >> "$d/ecrans.tsv"
@@ -19352,6 +19396,9 @@ maintenance_auto() {  # debut|fin libellé : annonce d’office de « hibou mett
     [[ -z "${HIBOU_MAINT_AUTO:-}" ]] || return 0
     r=$( ( source "$BUNDLE/config.env"; maintenance_forge etat ) 2>/dev/null ) || { note "Annonce de maintenance non posée (forge injoignable)."; return 0; }
     case "$r" in
+      # N903 : annonce d’office laissée par une mise à jour interrompue : reprise à notre compte, donc retirée à la fin.
+      "ANNONCE Mise à jour de Hibou en cours ("*) export HIBOU_MAINT_AUTO=poser; trap 'ha_reprise; maintenance_auto_echec' EXIT
+        note "Annonce laissée par une mise à jour interrompue : je la retirerai à la fin." ;;
       ANNONCE*) export HIBOU_MAINT_AUTO=garder; note "Annonce de maintenance déjà affichée : je la laisse, retire-la à la fin (hibou maintenance retirer)." ;;
       AUCUNE|SANSCHAT)
         local t="Mise à jour de Hibou en cours ($2) : le chat ou les assistants peuvent être coupés quelques minutes. Pense à enregistrer ton travail."

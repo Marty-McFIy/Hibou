@@ -1,7 +1,7 @@
 #!/bin/bash
 # Hibou : le chat, la forge, l’agent et la documentation répondent-ils ? Chaque minute sur forge (hibou-services.timer) : un appel
 # à chacun par Caddy, comme une personne, et le résultat dans Prometheus (alerte ServiceArrete).
-# Usage : hibou-services <domaine> <fichier .prom> forge [chat] [agent] [documentation] [alertes]
+# Usage : hibou-services <domaine> <fichier .prom> forge [chat] [agent] [documentation] [images=<adresse de doc>] [alertes]
 # « alertes » : heure du dernier passage où Prometheus, Alertmanager et ntfy ont répondu, lue par doc et dev (secours.sh).
 set -uo pipefail
 domaine=$1 sortie=$2; shift 2
@@ -14,6 +14,7 @@ note() {  # service détail commande… : 1 si la commande réussit, au second e
 repond() { [[ "$(code "$1" "$2")" == 200 ]]; }
 connexion() { [[ "$(code "$1" /)" == [23]?? ]]; }   # page servie, ou renvoi vers la connexion (oauth2-proxy arrêté : 502)
 pages() { [[ -s /srv/docs-site/index.html ]] && systemctl is-active --quiet hibou-docs-acces; }   # sans ce service, chaque page répond 502
+comfyui() { curl -fsS -o /dev/null -m 10 "http://$1:8188/system_stats"; }
 chaine() {  # une alerte irait-elle jusqu’au bout ?
   docker exec hibou-forge-prometheus-1 wget -qO /dev/null -T 5 http://localhost:9090/-/ready \
     && docker exec hibou-forge-alertmanager-1 wget -qO /dev/null -T 5 http://localhost:9093/-/ready \
@@ -30,6 +31,7 @@ instance() {  # conteneur OpenCode d’une personne
       forge) note "La forge" "" repond forge /api/healthz ;;
       chat) note "Le chat" "" repond chat /health ;;
       documentation) note "La documentation" "" connexion docs; note "La documentation" " (pages du site)" pages ;;
+      images=*) note "La création d’images" "" comfyui "${s#images=}" ;;   # N912 : ComfyUI de doc, quand il est installé
       agent)
         note "L’agent de code" "" connexion code
         for c in $(docker ps -a --filter name=^hibou-forge-opencode- --format '{{.Names}}'); do

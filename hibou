@@ -4189,7 +4189,7 @@ infra_depot() {  # organisation, équipe et dépôt ; un dépôt d’une version
   fi
 }
 administrateurs_infra() {  # mêmes personnes que l’équipe « administration » de hibou
-  local n u voulus dans; n=$(equipe_infra); [[ -n "$n" ]] || return 0
+  local n u voulus dans; n=$(equipe_infra) || return 0; [[ -n "$n" ]] || return 0   # N826 : organisation pas encore créée
   # Liste illisible : rien ne change.
   voulus=$(set -o pipefail; api GET "/teams/$(equipe_id administration)/members?limit=500" 2>/dev/null | jq -r '.[].login' | sort) || return 0
   dans=$(set -o pipefail; api GET "/teams/$n/members?limit=500" | jq -r '.[].login' | sort) || return 0
@@ -5692,8 +5692,8 @@ renfort_dev() {
 cle_admin() { printf 'admin:%s' "$HIBOU_CLE_WEBUI" | sha256sum | cut -c1-48; }
 cle_renfort() { printf 'renfort:%s' "$HIBOU_CLE_WEBUI" | sha256sum | cut -c1-48; }
 
-config_priorite() {  # rôle : clés et rangs des utilisateurs, services d’Open WebUI et OpenCode
-  local u nom mail mdp eq k rang=0 rang_dev=""
+config_priorite() {  # rôle [fichier] : clés et rangs des utilisateurs, services d’Open WebUI et OpenCode
+  local u nom mail mdp eq k rang=0 rang_dev="" sortie="${2:-/srv/hibou/priorite.json}"
   local cles="{}" courriels="{}"
   for u in "${HIBOU_UTILISATEURS[@]}"; do
     IFS='|' read -r nom mail mdp eq k <<< "$u"
@@ -5716,10 +5716,19 @@ config_priorite() {  # rôle : clés et rangs des utilisateurs, services d’Ope
     '{cles: $cles, courriels: $courriels, contextes: $ctx, renfort: $renfort,
       services: {($w): {nom: "open-webui", rang: $dernier}, ($r): {nom: "relecteur", rang: $dernier}, ($o): {nom: "opencode", rang: $rd},
                  ($cr): {nom: "renfort-doc", rang: ($dernier + 1), anonyme: true}}}' \
-    > /srv/hibou/priorite.json
-  chmod 600 /srv/hibou/priorite.json
+    > "$sortie"
+  chmod 600 "$sortie"
+  [[ -z "${2:-}" ]] || return 0
   # Le code de la file vient du script, pas de l’image : une mise à jour l’applique sans reconstruire l’image (N120).
   source_priorite > /srv/hibou/priorite.py && chmod 644 /srv/hibou/priorite.py
+}
+# N825 : personnes et clés seules, sans arrêter le serveur ; contextes et renfort restent ceux de l’installation. La file relit le fichier (N127).
+cles_personnes() {  # rôle
+  local f=/srv/hibou/priorite.json n MODELES_ROLE=() HIBOU_RENFORT=0; n=$(mktemp)
+  config_priorite "$1" "$n"
+  n=$(jq -s '.[0] + {contextes: .[1].contextes, renfort: .[1].renfort}' "$n" "$f"; rm -f "$n")
+  jq -e '.cles and .contextes' <<< "$n" >/dev/null || erreur "Clés du serveur $1 illisibles : rien n’est changé."
+  printf '%s\n' "$n" > "$f"   # réécrit sur place : fichier monté dans le conteneur
 }
 
 # 0.22.0 : charge chaque modèle de chat avec son contexte ; s’il ne démarre pas (mémoire des cartes trop juste), le contexte est
@@ -5936,7 +5945,7 @@ controle_vitesse() {
   (( NB_LLM < 2 )) || essais+=(tensor)
   (( ${#essais[@]} )) || return 0
   etape "Vitesse de $PRINCIPAL : ${essais[*]} (gardé seulement si plus rapide, sans rien perdre)"
-  cle=$( { cat "$f"; docker image inspect -f '{{.Id}}' "${IMAGES[llama-swap]}"; } | sha256sum | cut -c1-16)
+  cle=$( { cat "$f"; echo "${essais[*]}"; docker image inspect -f '{{.Id}}' "${IMAGES[llama-swap]}"; } | sha256sum | cut -c1-16)
   cp "$f" "$f.vitesse"; touch /srv/hibou/essai-vitesse   # lu au démarrage de la VM (garde_completion)
   if grep -q "^$cle " "$VITESSE" 2>/dev/null; then
     options=$(sed -n "s/^$cle //p" "$VITESSE" | tail -1)
@@ -9450,7 +9459,17 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     printf '%s\n' "$reglages" > /srv/hibou/opencode.json
   fi
   chmod 644 /srv/hibou/opencode.json
-  # Une instance par personne de l’équipe dev : son espace, ses sessions, sa clé (donc son rang dans la file du serveur dev).
+  personnes_opencode
+  # awk et non grep -v : « rien trouvé » n’est pas une erreur (grep sort en 1 et arrêtait la mise à jour).
+  # Espaces personnels d’anciens membres (retirés, ou sortis de l’équipe dev) : ils ont aussi /srv/opencode/<nom>, conservés, pas signalés.
+  local ancien f; ancien=""
+  while IFS= read -r f; do [[ -d "/srv/opencode/$f" ]] || ancien+="${ancien:+, }$f"; done \
+    < <(awk 'NR==FNR {u[$1]; next} !($0 in u)' <(utilisateurs_dev) <(find /srv/workspace -mindepth 1 -maxdepth 1 -printf '%f\n'))
+  [[ -z "$ancien" ]] || note "Dans /srv/workspace, hors des espaces personnels (version précédente, partagée) : $ancien. Déplace-les dans /srv/workspace/<utilisateur>."
+}
+
+# Une instance par personne de l’équipe dev : son espace, ses sessions, sa clé (donc son rang dans la file du serveur dev).
+personnes_opencode() {
   local nom mail k
   install -d /srv/hibou/opencode
   while read -r nom mail k; do
@@ -9459,12 +9478,10 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
     install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
   [[ -e "/srv/workspace/$nom/workspace" ]] || { git init -q -b main "/srv/workspace/$nom/workspace" && printf '# workspace\n\nTon dossier de travail par défaut dans OpenCode (page web). Clone tes dépôts à côté, dans /workspace.\n' > "/srv/workspace/$nom/workspace/README.md" && git -C "/srv/workspace/$nom/workspace" add README.md && git -C "/srv/workspace/$nom/workspace" -c user.name=Hibou -c user.email=hibou@localhost commit -qm "Dossier workspace" && chown -R 1000:1000 "/srv/workspace/$nom/workspace"; }   # 0.24.0 : ouvert par défaut dans code.
   done < <(utilisateurs_dev)
-  # awk et non grep -v : « rien trouvé » n’est pas une erreur (grep sort en 1 et arrêtait la mise à jour).
-  # Espaces personnels d’anciens membres (retirés, ou sortis de l’équipe dev) : ils ont aussi /srv/opencode/<nom>, conservés, pas signalés.
-  local ancien f; ancien=""
-  while IFS= read -r f; do [[ -d "/srv/opencode/$f" ]] || ancien+="${ancien:+, }$f"; done \
-    < <(awk 'NR==FNR {u[$1]; next} !($0 in u)' <(utilisateurs_dev) <(find /srv/workspace -mindepth 1 -maxdepth 1 -printf '%f\n'))
-  [[ -z "$ancien" ]] || note "Dans /srv/workspace, hors des espaces personnels (version précédente, partagée) : $ancien. Déplace-les dans /srv/workspace/<utilisateur>."
+  # Personne sortie de l’équipe dev : ses réglages partent avec son instance. Comptes suivis par hibou-comptes-forgejo : gardés.
+  local f; for f in /srv/hibou/opencode/*.json; do nom=$(basename "$f" .json)
+    [[ ! -f "$f" ]] || grep -qxF "$nom" <(utilisateurs_dev | cut -d' ' -f1; sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null) || rm -f "$f"
+  done
 }
 
 utilisateurs_dev() {  # « nom courriel clé » pour chaque utilisateur de l’équipe dev (aucun sans serveur dev)
@@ -9949,6 +9966,34 @@ services_opencode() {  # compose : une instance OpenCode par personne de l’éq
   while read -r nom mail k; do service_opencode_un "$nom" "$mail"; done < <(utilisateurs_dev)
 }
 
+# N825 : instances et routes des personnes remplacées dans les fichiers en place ; aucun autre service n’est touché.
+remplacer_personnes() {  # fichier début fin repère destination ; blocs neufs sur l’entrée, posés après le repère
+  local n; n=$(mktemp); cat > "$n"
+  sed -e "/$2/,/$3/d" "$1" | sed -e "/$4/r $n" > "$5"; rm -f "$n"
+}
+opencode_personnes_seules() {
+  local d=/srv/forgejo t avant nom noms=() changes; t=$(mktemp -d)
+  avant=$(sha256sum /srv/hibou/opencode/*.json 2>/dev/null || true)
+  personnes_opencode
+  mapfile -t noms < <(utilisateurs_dev | cut -d' ' -f1)
+  services_opencode | remplacer_personnes "$d/compose.yaml" '^  opencode-[^ ]*:$' '^      GIT_COMMITTER_EMAIL: ' '^services:$' "$t/compose.yaml"
+  routes_opencode | remplacer_personnes "$d/Caddyfile" '^\t\t@[^ ]* header X-Auth-Request-Email ' '^\t\t}$' '^\t\timport \/etc\/caddy\/comptes\/' "$t/Caddyfile"
+  # Les deux fichiers sont essayés avant d’être posés : refusés, la mise à jour complète prend la suite.
+  docker compose --project-directory "$d" -f "$t/compose.yaml" config -q \
+    && docker exec -i hibou-forge-caddy-1 caddy validate --adapter caddyfile --config - < "$t/Caddyfile" >/dev/null 2>&1 \
+    || { rm -rf "$t"; erreur "Instances OpenCode refusées par Docker ou Caddy : rien n’est changé pour elles."; }
+  cat "$t/compose.yaml" > "$d/compose.yaml"; cat "$t/Caddyfile" > "$d/Caddyfile"; rm -rf "$t"   # sur place : le Caddyfile est monté
+  # Caddy nommé aussi : sans aucun nom, « up » viserait tous les services ; le chat ne doit pas bouger.
+  (cd "$d" && docker compose --progress quiet up -d --quiet-pull --no-deps --remove-orphans caddy "${noms[@]/#/opencode-}")
+  docker exec hibou-forge-caddy-1 caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || erreur "Caddy n’a pas repris les routes."
+  # Clé changée : seule l’instance de cette personne redémarre.
+  changes=$(comm -13 <(sort <<< "$avant") <(sha256sum /srv/hibou/opencode/*.json 2>/dev/null | sort) | sed 's#.*/##; s/\.json$//')
+  for nom in $changes; do
+    ! grep -qF "/$nom.json" <<< "$avant" || docker restart "hibou-forge-opencode-$nom-1" >/dev/null || note "Instance OpenCode de $nom à redémarrer."
+  done
+  /usr/local/lib/hibou/hibou postes-depots || note "Dépôts poste-opencode : refaits par la synchronisation des comptes."
+}
+
 config_open_webui_env() {
   local img=""
   if [[ "${HIBOU_IMG_NB:-0}" != 0 ]]; then
@@ -10242,6 +10287,23 @@ relecteur_llm() {
 }
 
 # Fichier d’accès de l’administrateur : clés personnelles et commande Proxmox, régénéré à chaque passage.
+# Dans une VM, lancé par « hibou comptes » : personnes, équipes et clés seules (N825). Rien d’autre n’est refait ni relancé.
+comptes_vm() {  # rôle bundle
+  { set +x; } 2>/dev/null
+  exiger_root
+  local b; b="$(cd "$2" && pwd)"
+  # shellcheck disable=SC1091
+  source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
+  secrets "$b"
+  if [[ "$1" != forge ]]; then cles_personnes "$1"; fait "Clés et rangs de $1 à jour."; return 0; fi
+  ADMIN="$HIBOU_ADMIN_NOM"; MDP="$HIBOU_ADMIN_MDP"
+  comptes_forgejo
+  fichier_acces
+  # D’abord la synchronisation : elle rend ou coupe les accès, et lâche une personne créée dans Forgejo que la liste vient de reprendre.
+  # Deux fois : un passage déjà commencé avait lu l’ancienne liste.
+  local i; for i in 1 2; do systemctl start hibou-comptes-forgejo.service || true; done
+  ! deploie dev || opencode_personnes_seules
+}
 fichier_acces() {
   local acces=/root/hibou-acces.txt u nom mail mdp eq k pid psec
   pid=$(sed -n 's/^PVE_ID=//p' /srv/hibou/pve-oidc.env 2>/dev/null); psec=$(sed -n 's/^PVE_SECRET=//p' /srv/hibou/pve-oidc.env 2>/dev/null)
@@ -10445,7 +10507,8 @@ postes_opencode() {
   [[ -n "${HIBOU_POSTES_MINUTERIE:-}" ]] && return 0
   fait "OpenCode pour les postes : dépôt privé poste-opencode de chaque personne de l’équipe dev, « Télécharger ZIP »."
   # N166 : jeton de la synchronisation des comptes pour créer les dépôts des nouvelles personnes dans les 5 minutes.
-  local jp; jp=$(jeton_neuf "$ADMIN" postes '["write:admin","write:repository","read:user","read:organization"]') \
+  # write:user : Forgejo le demande pour effacer le dépôt d’une personne (N827).
+  local jp; jp=$(jeton_neuf "$ADMIN" postes '["write:admin","write:repository","write:user","read:organization"]') \
     && ( umask 077; printf 'ADMIN=%q\nMDP=%q\n' "$ADMIN" "$jp" > /srv/hibou/postes.env ) \
     || note "Dépôts poste-opencode des nouvelles personnes : jeton impossible, ils attendront la prochaine mise à jour."
   remote_installer
@@ -16484,6 +16547,21 @@ PY
     [[ "$(cat "$d/f")" == $'OAUTH_ALLOWED_ROLES=hibou:doc,hibou:dev,hibou:owners,hibou:administration\nOAUTH_ADMIN_ROLES=hibou:owners' ]] || exit 1
     [[ "$(cat "$d/g")" == "GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=$ROLE_GRAFANA"$'\n'"GF_AUTH_GENERIC_OAUTH_ALLOWED_GROUPS=hibou:owners,hibou:dev,hibou:administration" ]] || exit 1
     rm -rf "$d" ) || erreur "Rôle administrateur : compte sans restriction, ou réglages de connexion."
+  # N825 : une personne ajoutée puis retirée, les fichiers d’OpenCode reviennent à l’identique, le reste intact ; doc et dev gardent leurs
+  # contextes mesurés. N826 : organisation des administrateurs absente, la commande continue.
+  ( set -e; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; DOMAINE=x; DURCI="read_only: false"; mdp_opencode() { echo "m-$1"; }; deploie() { true; }
+    HIBOU_ADMIN_NOM=chef HIBOU_ADMIN_MAIL=chef@x HIBOU_CLE_WEBUI=w HIBOU_CLE_OPENCODE=o HIBOU_UTILISATEURS=("ana|ana@x|m|doc|k1" "bob|bob@x|m|dev|k2")
+    printf 'name: f\nservices:\n%s\n  chat:\n    image: c\nvolumes: {}\n' "$(services_opencode)" > "$d/c0"
+    printf 'code.x {\n\troute {\n\t\t@haut {\n\t\t\tpath /\n\t\t}\n%s\n\t\timport /etc/caddy/comptes/*.caddy\n\t}\n}\n' "$(routes_opencode)" > "$d/r0"
+    eval "$(declare -f opencode_personnes_seules | grep remplacer_personnes | sed '1i poser() {' | sed 's#\$d/compose.yaml#$1#; s#\$t/compose.yaml#$1.n#; s#\$d/Caddyfile#$2#; s#\$t/Caddyfile#$2.n#'); }"
+    HIBOU_UTILISATEURS+=("eve|eve@x|m|dev|k3"); poser "$d/c0" "$d/r0"
+    [[ "$(grep -c '^  opencode-' "$d/c0.n") $(grep -c ' header X-Auth' "$d/r0.n") $(grep -c opencode-eve "$d/r0.n")" == "3 3 1" ]]
+    unset 'HIBOU_UTILISATEURS[2]'; mv "$d/c0.n" "$d/c1"; mv "$d/r0.n" "$d/r1"; poser "$d/c1" "$d/r1"
+    cmp <(sort "$d/c0") <(sort "$d/c1.n"); cmp <(sort "$d/r0") <(sort "$d/r1.n")
+    echo '{"cles":{},"contextes":{"m":4096},"renfort":{"url":"u"}}' > "$d/priorite.json"
+    eval "$(declare -f cles_personnes | sed "s#/srv/hibou/priorite.json#$d/priorite.json#")"; cles_personnes doc
+    [[ "$(jq -c '[.cles.k2.nom, .contextes.m, .renfort.url]' "$d/priorite.json")" == '["bob",4096,"u"]' ]]
+    api() { return 22; }; administrateurs_infra ) || erreur "Comptes seuls : fichiers d’OpenCode, clés de doc et dev ou administrateurs (N825, N826)."
   [[ "$(filtre_groupes "CN=A,DC=x" "" "CN=B,DC=x")" == "(&(objectCategory=person)(objectClass=user)(|(memberOf:1.2.840.113556.1.4.1941:=CN=A,DC=x)(memberOf:1.2.840.113556.1.4.1941:=CN=B,DC=x))(!(userAccountControl:1.2.840.113556.1.4.803:=2)))" ]] \
     || erreur "Annuaire : filtre des groupes incorrect."
   [[ "$(filtre_connexion "$(filtre_groupes "CN=100%,DC=x")")" == "(&(sAMAccountName=%[1]s)(objectCategory=person)(objectClass=user)(|(memberOf:1.2.840.113556.1.4.1941:=CN=100%%,DC=x))"* ]] \
@@ -16691,6 +16769,16 @@ PY
 
 # Applique la configuration du bundle à un rôle (mise à jour) : sur cet hôte si la VM y est, sinon par SSH (VM d’un autre
 # hôte du cluster : configuration seulement, ni cartes ni pilote ni redémarrage, qui se font sur l’hôte de la VM).
+# N825 : une personne ajoutée, changée ou retirée ne refait plus la mise à jour du serveur (17 min au banc, chat relancé).
+# Faux (autre version dans la VM, VM injoignable, étape en échec) : appliquer_role prend la suite, comme avant.
+appliquer_comptes() {  # rôle bundle
+  local ip="HIBOU_IP_${1^^}"; ip=${!ip}
+  etape "Comptes de $1"
+  ssh_vm "$ip" "sudo grep -qsF 'version=\"$VERSION_HIBOU\"' /srv/supervision/metriques/version.prom /srv/hibou/metriques/version.prom" 2>/dev/null \
+    && rsync -a -e "ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts" \
+         "$2/secrets.chiffre" "$2/SHA256SUMS" "hibou@$ip:hibou-bundle/" \
+    && printf '%s\n' "$PHRASE" | ssh_vm "$ip" "sudo HIBOU_IMBRIQUE=1 NO_COLOR='${NO_COLOR:-}' bash hibou-bundle/hibou comptes-vm $1 hibou-bundle"
+}
 appliquer_role() {  # rôle bundle [variables...]
   local role="$1" b="$2" vmid ip etat
   vmid="HIBOU_VMID_${role^^}"; vmid=${!vmid}; ip="HIBOU_IP_${role^^}"; ip=${!ip}
@@ -17914,7 +18002,7 @@ essai_comptes_cible() {
   local t; t=$(mktemp -d); install -d "$t/b"; printf 'HIBOU_DOMAINE=essai.lan\n' > "$t/b/config.env"; : > "$t/b/SHA256SUMS"; : > "$t/b/secrets.chiffre"
   (
     est_hote_pve() { :; }; exiger_root() { :; }; verrou_bundle() { :; }; chiffrer_secrets() { :; }; cle_ssh_vm() { :; }
-    appliquer_role() { :; }; roles_ia() { echo doc; }; cle() { echo neuve; }
+    appliquer_comptes() { [[ "$1" != doc ]]; }; appliquer_role() { echo "$1" >> "$t/complet"; }; roles_ia() { echo doc; }; cle() { echo neuve; }
     secrets() { HIBOU_UTILISATEURS=("aa|aa@essai.lan|m|doc|k1" "bb|bb@essai.lan|m|dev|k2" "cc|cc@essai.lan|m|doc|k3"); HIBOU_RETIRES=(); HIBOU_ADMINISTRATEURS=(); HIBOU_ADMIN_NOM=chef; HIBOU_ADMIN_MDP=SECRET; PHRASE=x; HIBOU_IP_FORGE=192.0.2.1; }
     ssh_vm() { echo "$2" >> "$t/cmd-$ESSAI_CAS"; }
     ESSAI_CAS=retirer comptes "$t/b" retirer aa
@@ -17924,7 +18012,8 @@ essai_comptes_cible() {
   local ok=0
   grep -q 'retirer aa' "$t/cmd-retirer" 2>/dev/null && ! grep -qwE 'bb|cc' "$t/cmd-retirer" \
     && [[ "$(cat "$t/cmd-confier")" == *"depart.py confier aa bb" ]] && ! grep -q SECRET "$t/cmd-confier" \
-    && grep -q 'retirer bb' "$t/cmd-cle" 2>/dev/null && ! grep -qwE 'aa|cc' "$t/cmd-cle" || ok=1
+    && grep -q 'retirer bb' "$t/cmd-cle" 2>/dev/null && ! grep -qwE 'aa|cc' "$t/cmd-cle" \
+    && [[ "$(sort -u "$t/complet")" == doc ]] || ok=1   # N825 : mise à jour complète pour le seul serveur où l’étape courte échoue
   rm -rf "$t"; return "$ok"
 }
 comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [rang] | importer <fichier.csv> | equipes <id> <…> | priorite <id> <rang> | administrateur <id> <oui|non> | retirer <id> | effacer <id> [courriel] | donnees <id> [courriel]]
@@ -18100,7 +18189,7 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
     return 0
   fi
   cle_ssh_vm
-  # Retrait : connexion bloquée et accès coupés sur forge tout de suite (l’application complète prend plusieurs minutes),
+  # Retrait : connexion bloquée et accès coupés sur forge tout de suite (la suite prend une minute ou plus),
   # puis clés personnelles coupées sur doc et dev, puis forge.
   if [[ "$action" == retirer ]]; then
     nom="${HIBOU_RETIRES[-1]}"   # N184 : la personne retirée, quoi qu’ait fait lister
@@ -18109,7 +18198,9 @@ comptes() {  # [bundle] [lister | ajouter <id> <courriel> <doc|dev|doc,dev> [ran
       || note "Coupure immédiate pas confirmée (forge, chat ou Grafana injoignable) : elle sera refaite par la synchronisation et la mise à jour de forge."
   fi
   local role ordre="forge $(roles_ia)"; [[ "$action" != retirer ]] || ordre="$(roles_ia) forge"
-  for role in $ordre; do appliquer_role "$role" "$b"; done
+  for role in $ordre; do
+    appliquer_comptes "$role" "$b" || { note "$role : comptes seuls impossibles, mise à jour complète du serveur."; appliquer_role "$role" "$b"; }
+  done
   # 0.25.0 : compte retiré ou nouvelle clé : ses clés de poste (« piloter le poste ») retirées et ses tunnels coupés ;
   # après une nouvelle clé, le poste se réinscrit seul avec elle (dépôt poste-opencode retéléchargé).
   if [[ "$action" == retirer || "$action" == nouvelle-cle ]]; then
@@ -19763,6 +19854,7 @@ case "${1:-menu}" in
   annuaire)    shift; annuaire "$@" ;;
   essai)       shift; essai "$@" ;;
   administrateurs-forge) shift; administrateurs_forge "$@" ;;
+  comptes-vm)  shift; comptes_vm "$@" ;;
   essai-forge) shift; essai_forge "$@" ;;
   banc)        shift; banc "$@" ;;
   banc-suite)  shift; banc_suite "$@" ;;

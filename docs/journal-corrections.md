@@ -4624,6 +4624,37 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   arrêt provoqué à quatre étapes puis reprise, avec publication et page changée entre les deux ; équipe neuve, membre retiré, équipe supprimée, jeton refusé ; site, partage et recherche construits avec le vrai mkdocs ; installation neuve. Autotest : séparation,
   crochet et réunion des pages. **Pas essayé : une mise à jour complète de forge, le vrai runner, le vrai chat.**
 
+## Comptes appliqués vite, 0.35.0 (N825 à N827)
+
+### N825 — Une personne ajoutée ou retirée refaisait toute la mise à jour des trois serveurs
+
+- Constat (banc) : 17 minutes pour un ajout ou un retrait par la page, avec un instantané par VM, les modèles rechargés et le chat relancé pour tout le monde.
+- Cause : `hibou comptes` appliquait la liste par `appliquer_role`, la mise à jour complète. Rien de plus court n’existait.
+- Diff : `appliquer_comptes` copie `secrets.chiffre` dans la VM et y lance `hibou comptes-vm`. Sur doc et dev : les clés et les rangs seuls, relus par la file sans
+  redémarrage ; contextes mesurés et renfort gardés. Sur forge : comptes, équipes, clés, et les seules instances OpenCode ajoutées, retirées ou dont la clé a changé ; leurs blocs sont
+  remplacés dans `compose.yaml` et `Caddyfile`, essayés par Docker et Caddy avant d’être posés. VM injoignable, d’une autre version ou étape en échec : la mise à jour complète
+  prend la suite, comme avant. Après un retrait, le chat est toujours relancé quand aucune réponse n’est en cours : cela coupe les pages déjà ouvertes par cette personne.
+- Au passage : les réglages OpenCode d’une personne sortie de l’équipe dev partent avec son instance.
+- Test, hors banc, vrais Forgejo 17.0.5, Caddy, Docker Compose et file de priorité, chat et OpenCode simulés : ajout, nouvelle clé, rang, équipes et retrait en 7 à 31 s,
+  import de 20 personnes en 52 s ; conteneurs du chat, de la forge et des autres personnes jamais touchés ; ancienne clé refusée, nouvelle acceptée ; après un ajout puis un retrait, les deux
+  fichiers reviennent à l’identique ; personne créée dans Forgejo puis reprise par la liste ; VM muette et VM d’une autre version : mise à jour complète demandée pour elle seule.
+  **Pas essayé : vraies VM, vrai chat, vraie durée au banc.**
+
+### N826 — Mise à jour arrêtée sur les comptes
+
+- Constat : trouvé en essayant N825. Sur une forge sans l’organisation `hibou-administration`, donc à la première mise à jour vers la 0.35.0, `comptes_forgejo` s’arrête sans message.
+- Cause : `administrateurs_infra` (N843) lit l’équipe de cette organisation ; Forgejo répond 404 et l’échec arrête tout le script. Les essais de N843 lançaient les fonctions sans
+  l’arrêt à la première erreur.
+- Diff : organisation absente, il n’y a personne à y mettre ; la fonction qui la crée y ajoute ensuite les administrateurs.
+- Test : même vraie Forgejo, avec l’arrêt à la première erreur : échec avant, passage complet après. Ajouté à l’autotest.
+
+### N827 — Dépôt `poste-opencode` gardé après la sortie de l’équipe dev
+
+- Constat : `hibou postes-depots`, lancé par la synchronisation des comptes, reçoit 403 en effaçant le dépôt ; il ne partait qu’à la mise à jour suivante.
+- Cause : pour effacer le dépôt d’une personne, Forgejo demande au jeton le droit `write:user` en plus de `write:repository`.
+- Diff : droit ajouté au jeton de cette synchronisation, qui avait déjà `write:admin`.
+- Test : personne de la liste et personne créée dans Forgejo, sorties de l’équipe : dépôt effacé au passage.
+
 ## Modèles candidats, 0.35.0 (N374, N375)
 
 ### N374 — Candidat sans table de n-grammes : essai arrêté avant de lancer le modèle
@@ -4639,6 +4670,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 
 - Constat : Ornith a aussi sa couche MTP, mais Hibou ne l’essayait que si le nom du fichier contenait « Qwen4 ».
 - Diff : `a_mtp` la cherche dans le fichier ; tout modèle qui en a une est essayé, et l’option reste seulement si elle fait gagner 5 % sans rien perdre (N372).
+  La liste des essais entre dans la clé des mesures gardées : un serveur à deux cartes déjà mesuré sans MTP l’essaie aussi.
 - Test : Ornith sur processeur, même demande : 4,7 tokens/s sans, 6,0 avec, 75 % des propositions acceptées. Autotest : fichier avec, sans, absent.
 
 ## Après la 0.28.0 — équipe et administration

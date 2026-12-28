@@ -22,7 +22,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Fiches des grands équipementiers livrées d’avance** : 4 716 modèles de 35 marques (Cisco, HPE, Dell, Fortinet, Juniper, Arista, Lenovo, Synology, APC…).
   Cite un modèle, Hibou répond d’après sa fiche : ports, PoE, alimentation, poids, lien du constructeur. À parcourir dans `fiches-livrees/` du dépôt `materiel` (N790, N791).
 - **Corrigé à la relecture** : noms et mots de passe oubliés par l’anonymisation (N884), totaux faux sur certains tableaux (N885), modèle `.dotx` (N886),
-  consignes mêlées quand un document est anonymisé ou résumé en audio (N889), téléphone en fin de phrase et titre collé au nom dans l’anonymisation (N923, N924).
+  consignes mêlées quand un document est anonymisé, résumé en audio (N889) ou d’une technologie datée ou rangé dans un dossier (N780), téléphone en fin de phrase et titre collé au nom dans l’anonymisation (N923, N924).
 
 ### Hibou · Code et ses agents
 
@@ -74,6 +74,9 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **« À activer »** : la page d’administration liste les protections encore coupées, ce que tu risques sans elles, et la commande ou l’onglet pour les mettre en place (N832).
 - **Pages réservées : un dépôt par équipe**, dans `hibou-equipes`. L’équipe y écrit, relit et lit ses pages ; même site, mêmes adresses, même chat. La mise à jour y range
   celles de `hibou-docs` avec leur historique, puis chacun clone de nouveau `hibou-docs` (N844).
+- **Ajouter, changer ou retirer une personne en moins d’une minute**, au lieu de 17 : seuls ses comptes, ses clés et son espace de code changent, les
+  serveurs ne sont plus refaits et le chat n’est plus relancé pour les autres (N825). Corrigé en l’essayant : la première mise à jour s’arrêtait sur les comptes
+  (N826), et le dépôt `poste-opencode` d’une personne sortie de l’équipe dev restait (N827).
 - **Départ d’une personne sans rien perdre** : `hibou comptes depart`, ou sa fiche dans la page d’administration, montre ce qui repose sur elle (tickets, pages, pull requests, relectures, travail jamais poussé, dépôts, tâches programmées) ; « Confier » donne ses tickets et ses pages à quelqu’un d’autre (N833).
 - **Règlement européen sur l’IA** : le dossier de conformité reprend les articles qui concernent une entreprise utilisatrice (4, 5, 6 et 50), à jour du règlement (UE) 2026/1744, et propose une charte d’usage d’une page à compléter (N834).
 - **Nouveautés sur la page d’accueil** : deux ou trois par version, avec un exemple de demande déjà écrit dans le chat, à relire puis envoyer (N835).

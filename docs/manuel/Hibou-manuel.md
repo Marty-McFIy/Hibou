@@ -1001,7 +1001,8 @@ commencer** : ses outils, les pages à lire d’abord, la charte d’usage et tr
 Hibou refait cette page à chaque publication de la documentation. Pour choisir les pages à lire, ajoute `nouveaux: 1` à l’en-tête de la première, `nouveaux: 2` à la suivante. Sans
 choix, elle liste les procédures. Une page réservée à une équipe n’y figure jamais. Pour tout écrire toi-même, crée `docs/nouveau.md` : Hibou n’y touche plus.
 
-Le changement s’applique à forge, doc et dev. Si une VM est injoignable, la commande dit quoi lancer.
+Le changement s’applique à forge, doc et dev en une minute environ, sans couper le chat. Si une VM est injoignable, la commande dit quoi lancer. Si elle n’a pas la même version que
+le bundle, Hibou la met d’abord à jour, ce qui est plus long.
 
 > **Conseil.** Sans accès à l’hôte, crée la personne dans Forgejo et ajoute-la à l’équipe `doc` ou `dev` : tout est prêt en 5 minutes. Passe ensuite par `hibou comptes` pour lui
 > donner une priorité ou une clé personnelle.
@@ -1021,7 +1022,8 @@ Le changement s’applique à forge, doc et dev. Si une VM est injoignable, la c
 ```
 
 - **Nouvelle clé** : à faire si la clé est perdue ou a été vue. L’ancienne cesse de marcher partout.
-- **Retirer** : la connexion est bloquée, les dépôts et le travail sont gardés.
+- **Retirer** : la connexion est bloquée, les dépôts et le travail sont gardés. Le chat redémarre une fois, dès que personne n’attend de réponse, pour fermer les pages
+  déjà ouvertes par cette personne.
 
 `./hibou comptes`, sans rien d’autre, ouvre un menu avec les mêmes choix.
 

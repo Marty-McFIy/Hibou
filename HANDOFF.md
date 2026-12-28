@@ -103,6 +103,9 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 - `nouveaux: 1` sur une page, `hibou conformite --pdf`, tout fusionné ; compte neuf : « Pour commencer » contient la page (N836) ; second `conformite` : charte non reproposée (N834).
 - `hibou comptes donnees` pour B : conversations d’avant et d’après la mise à jour, lignes du chat dans `journal.json` ; B la télécharge, A ne peut pas (N838, N841, N887).
 - `hibou comptes depart` pour C : les cinq choses y sont ; « Confier », puis `comptes retirer` (N833).
+- Page d’administration : ajouter D (équipes doc et dev), lui donner une nouvelle clé, la passer dans doc seul, puis la retirer, avec une réponse du chat en cours chez A. Attendu : moins de
+  2 minutes à chaque fois, sans « mise à jour complète » ; `docker ps` : chat et forge jamais recréés ; l’espace de code de D s’ouvre dans la minute ; ancienne clé refusée par `llm-dev` ;
+  après le retrait seulement, chat relancé une fois A servie (N825, N827).
 - `hibou bilan` : questions, demandes de code, disponibilité et kWh égaux à Grafana ; PDF d’une page, message reçu (N839).
 
 - Pages réservées (N844). Avant la mise à jour : une équipe `rh` avec un membre, deux pages réservées dans `hibou-docs` (une par `equipe:`, une par `.equipe`), une pull request ouverte sur l’une d’elles.
@@ -344,9 +347,6 @@ Sans retour possible : copies de conversations des pouces (N731), données effac
 ### Pour les versions suivantes
 
 - **Chat** : assemblée, voir plus haut. Garder `ENABLE_ARTIFACTS=false` avec les Créations, et `dossiers_partage.py` (N596).
-- **0.35.0, comptes appliqués vite** : un ajout ou un retrait par la page refait toute la mise à jour de forge, doc et dev (17 min mesurées au banc, chat relancé).
-  Aucune étape limitée aux comptes n’existe (`saute comptes` fait l’inverse). À écrire : une étape « comptes seuls » (Forgejo, chat, Grafana, clés de doc et dev,
-  `hibou-acces`) appelée par `comptes` à la place de `appliquer_role` ; but : moins de 2 minutes, chat jamais relancé pour les autres.
 - **1.0.0** : tunnel entre les VM et clé propre à Grafana (N680, N681, réservés).
 - **Office et navigateur** : leur origine dans `CORS_ALLOW_ORIGIN` et, dans un cadre, dans `frame-ancestors`.
 - **À chaque version d’Open WebUI** : `dossiers_partage.py` retouche six fichiers ; texte introuvable, le partage reste fermé et l’installation le dit.

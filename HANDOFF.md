@@ -2,6 +2,12 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## Reprise du banc 0.28.0 (arrêt du 28/12 pour déménagement)
+
+- Fait : N932 (bouton « Publier », en-tête en bloc yaml), forge à jour avec ; essai : raison donnée en cas d’échec de pièce jointe ou de l’agent.
+- À reprendre dans l’ordre : C (image + gabarit + dossier + outil dans la page, image pas encore jointe), D (10 essais sur le correctif), A (liste 0.28.0, retour de hibou banc), B (étape 28 sur VM temporaire, puis 19 ; poste Windows neuf), E (action PBS), F (ce relais).
+- Ensuite : hibou banc complet et hibou essai sur le bundle final, relevé au coordinateur.
+
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : `main`)
 
 Suit « fiabilité et exploitation » (0.27.0, PR 117), publiée le 27/12/2026 et fusionnée ici. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations

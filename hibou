@@ -15592,7 +15592,11 @@ lire = lambda n, c, m: {**json.load(open(f"/srv/hibou/eval/comparaison-{role}-{n
 print("\n".join(adoption(lire("en-place", c0, m0), lire("candidat", c1, m1))))
 PY
     ) || erreur "La comparaison n’a pas pu se faire."
-  else pertes="le candidat ne démarre pas sur ces cartes$(sed 's/\x1b\[[0-9;]*m//g' "$t" | grep -m1 -oE 'Erreur +.*' | sed -E 's/^Erreur +/ : /')"; fi
+  else   # sans ligne « Erreur » (VM coupée, connexion tombée) : ce n’est pas un refus, le candidat reste à mesurer
+    pertes=$(sed 's/\x1b\[[0-9;]*m//g' "$t" | grep -m1 -oE 'Erreur +.*' | sed -E 's/^Erreur +/ : /') \
+      || erreur "L’essai de $nouveau s’est arrêté sans donner de raison (VM coupée ?) : rien n’est décidé." "Vérifie la VM $role, puis relance."
+    pertes="le candidat ne démarre pas sur ces cartes$pertes"
+  fi
   if [[ -z "$pertes" ]]; then etat="oui:$id"; else etat="non:$id"; fi
   rm -f "$t"; trap - EXIT
   if [[ -n "$pertes" ]]; then

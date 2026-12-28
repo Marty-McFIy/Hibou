@@ -4350,7 +4350,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 ### N913 — Refus d’un modèle candidat : la raison est gardée
 
 - Constat (banc, étape 22) : « le candidat ne démarre pas sur ces cartes », sans cause : l’erreur de l’essai partait sur la sortie d’erreur, non gardée, et le journal du serveur de modèles disparaissait au retour du modèle en place.
-- Diff : la sortie d’erreur est gardée et la première ligne « Erreur » complète la raison ; le journal de llama-swap est copié dans `/srv/hibou/essai-candidat.log` avant le retour. Contrôle dans l’autotest.
+- Diff : la sortie d’erreur est gardée et la première ligne « Erreur » complète la raison ; le journal de llama-swap est copié dans `/srv/hibou/essai-candidat.log` avant le retour. Sans raison donnée (VM coupée, N911), la commande le dit, remet le modèle en place et ne note pas de refus : elle s’arrêtait sans un mot. Contrôle dans l’autotest.
 
 ### N914 — Serveur de modèles arrêté : alerte
 

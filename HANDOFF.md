@@ -408,3 +408,7 @@ python3 .github/scripts/liens.py                         # liens et images de la
 
 Fusion `--no-ff` sur `main`, tag signé, archive signée (ed25519 et ML-DSA-87) et vérifiée, page précédente retirée, nouvelle page.
 Les clés restent sur la machine de signature, jamais dans les secrets GitHub.
+
+## Bundle d’essai de la 0.35.0 (note du 28/12)
+
+Deux cartes de 8 Go avec HIBOU_PROFIL_DEV=16 : Qwen3.8 27B en place contre Qwen4 35B IQ2, MTP et tensor ; environ 34 Go de plus dans le bundle.

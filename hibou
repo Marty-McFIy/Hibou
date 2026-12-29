@@ -16387,6 +16387,10 @@ banc() {  # [bundle] [étapes] | declarer <domaine>
   if [[ -n "$declarer" ]]; then banc_declarer "$b" "${1:-}"; return 0; fi
   raison=$(banc_refus)
   [[ -z "$raison" ]] || erreur "$raison Je n’ai rien fait." "Sur un banc seulement, jamais là où des personnes travaillent : hibou banc declarer"
+  # N940 : les commandes lancées par le banc prennent le bundle qui sert (bundle-local, partage) : un autre essaierait l’ancienne version.
+  if [[ "$b" != "$(readlink -f "$BUNDLE")" ]] && ! cmp -s "$b/SHA256SUMS" "$BUNDLE/SHA256SUMS"; then
+    erreur "Le bundle essayé ($b) n’est pas celui qui sera servi ($BUNDLE) : la mise à jour prendrait ce dernier. Je n’ai rien fait." "Passe d’abord à ce bundle (hibou partage publier $b, ou /etc/hibou/bundle-local), puis relance."
+  fi
   local roles; roles=$(roles_locaux)
   [[ " $roles " == *" forge "* ]] || erreur "La VM forge n’est pas sur cet hôte." "Lance « hibou banc » sur l’hôte qui la porte."
   verifier "$b"

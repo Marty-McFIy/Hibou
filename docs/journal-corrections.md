@@ -4425,3 +4425,9 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Correction : au démarrage, si le dossier du script a une liste d’empreintes différente de celle du bundle qui sert, un avertissement nomme les deux dossiers et la commande pour passer au nouveau (`hibou partage publier`).
 - Essai : au banc, lancement depuis le nouveau bundle avec l’ancien dans `bundle-local` (avertissement), puis avec le bon (rien).
 
+### N940 — « hibou banc » refuse un bundle qui ne sera pas servi
+
+- Constat (banc) : après N939, `hibou banc` lancé avec un bundle qui n’est pas celui qui sert ne faisait qu’avertir ; pour un essai, un avertissement se rate et tout le passage essaie l’ancienne version.
+- Correction : `hibou banc` s’arrête avant toute étape quand le bundle demandé diffère (empreintes) du bundle qui sera servi, et dit comment passer au bon.
+- Essai : au banc, `bundle-local` vers l’ancien bundle : refus sans rien faire ; vers le bon : départ normal.
+

@@ -15025,7 +15025,12 @@ assert y.startswith("---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n
 assert p.chemin_de(d) == "docs/procedures/sauvegarde-de-forgejo.md" and p.verdict(d) == ""
 assert p.extraire_document("Réponse libre, sans en-tête.") == "" and p.verdict("").startswith("Pas de document Hibou")
 assert "inconnu" in p.verdict(p.extraire_document("---\nmodele: compte-rendu\ntitre: X\n---\n# X\n"))
-assert "consignes" in p.verdict(p.extraire_document("---\nmodele: decision\ntitre: Choix\n---\n# Choix\n<!-- à remplir -->\n"))
+assert "titres" in p.verdict(p.extraire_document("---\nmodele: decision\ntitre: Choix\n---\n# Choix\n<!-- à remplir -->\n"))
+# N937 : consigne laissée au-dessus d’un texte rempli → retirée, publiable ; partie restée vide → refus qui la nomme.
+g = "---\nmodele: procedure\ntitre: T\n---\n# T\n\n## Objet\n\n<!-- Une ou deux phrases. -->\nSauvegarder.\n\n## Étapes\n\n<!-- Liste. -->\n1. Lancer.\n"
+assert p.verdict(g) == "" and "<!--" not in p.sans_consignes(g) and "Sauvegarder." in p.sans_consignes(g), p.sans_consignes(g)
+v = p.verdict(g.replace("1. Lancer.\n", ""))
+assert "« Étapes »" in v and "Objet" not in v, v
 PY
   # Commandes rapides : JSON valide, commandes uniques sans « / » ni nom réservé d’Open WebUI 0.13, variables bien formées ;
   # les commandes de rédaction déclenchent le bon gabarit (filtre gabarit_auto), les autres aucun.

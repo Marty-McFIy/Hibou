@@ -4406,3 +4406,8 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, agent juste après une relecture) : chaque commande de l’agent repart de /workspace ; après un `cd` dans une commande précédente, `forgejo-pr` tombait hors du dépôt (« not a git repository »), l’agent la relançait puis annonçait le travail terminé sans pull request.
 - Diff : l’agent par étiquette et « hibou essai » clonent le dépôt d’avance et ouvrent la session OpenCode dedans, si bien que chaque commande y démarre ; hors d’un dépôt (ou dans un dépôt créé par erreur à la racine de /workspace), `forgejo-pr` prend le seul projet cloné, refuse de choisir entre plusieurs et dit de la lancer avec `cd /workspace/<projet> && …` ; les consignes de l’agent disent qu’un `cd` ne dure que la commande où il est écrit. L’agent qui annonce « terminé » sans pull request reste compté en échec : le contrôle porte sur la pull request réelle, et le ticket reçoit « Je n’ai pas abouti » avec le dernier message de l’agent.
+
+### N937 — Bouton « Publier » : consignes du gabarit laissées au-dessus du texte
+
+- Constat (banc, 10 essais complets) : 3 fois sur 8, le 9B gardait les consignes `<!-- … -->` du gabarit au-dessus de chaque partie pourtant remplie ; le bouton refusait toute la publication.
+- Diff : les consignes sont retirées avant la publication ; le refus ne vient plus que d’une partie restée vide (nommée dans le message) ou d’un document qui n’a que ses titres.

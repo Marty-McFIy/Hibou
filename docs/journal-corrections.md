@@ -4645,7 +4645,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Limites : le corps JSON n’est pas comparé ; un manuel qui donne l’adresse de base d’un côté et la fin du chemin de l’autre fait dire « non trouvé » à tort. Dans ce sens, une personne vérifie, rien n’est caché.
 - Test : autotest (chemin avec champ, exemple `curl`, autre méthode, autre version, chemin plus long, commande SSH). **Pas essayé : le vrai modèle, un vrai manuel PDF.**
 
-## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782 à N785, N828, N829, N847 à N849)
+## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782 à N786, N828, N829, N847 à N849)
 
 ### N847 — Projet .NET 8 ou 9 impossible à construire hors Internet, sans que l’alerte dise lequel
 
@@ -4699,7 +4699,17 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Cause : llama-swap cite aussi un modèle en cours de lecture (« starting ») ; seule l’annonce du chat (N917) regardait son état.
 - Diff : un seul calcul, `prets`, pour le renfort, l’annonce du chat et la mesure « modèle chargé ».
 - Test : autotest ; vrai llama-swap v286 et vrai relais, modèles simulés de 12 s à lire : « libre » seulement une fois le modèle prêt (dès le départ avant). Une demande abandonnée pendant la lecture rend bien la place.
-- **Reste ouvert** : l’attente de plus de 5 minutes elle-même, vue deux fois au banc, n’est ni reproduite ni expliquée. Le renfort a pu la cacher quand doc seule redémarre. À rejouer avec dev arrêté.
+
+### N786 — Premier message du chat sans réponse après 5 minutes quand doc et dev redémarrent ensemble
+
+- Constat (banc, 0.28.0, deux fois sur deux) : message envoyé trois minutes après le redémarrage. Le modèle principal se charge seulement à ce moment, en trois minutes, les deux serveurs lisant le même
+  disque lent. La même demande tient ensuite la place trois minutes de plus, pendant que les modèles de recherche se chargent à leur tour. Doc seule redémarrée : 36 secondes, dev répondant sans doute à sa place (renfort).
+- Cause, première moitié : rien n’était lu avant le premier message. N781 y répond pour le modèle principal ; ceux de la recherche attendaient encore la première question.
+- Diff : sur doc, llama-swap lit au démarrage le modèle principal, puis les embeddings et le reclassement, l’un après l’autre. Pas de mémoire en plus : ils restaient déjà chargés après leur premier usage.
+  Le relais écrit aussi son journal sans tampon ; seule la ligne de démarrage attendait la suivante, d’où l’impression d’un journal groupé.
+- Test, vrai llama-swap v286, modèles simulés : le principal d’abord, la recherche ensuite ; un principal qui ne démarre pas n’empêche pas la recherche. Un modèle de recherche en cours de lecture ne bloque pas les
+  réponses du principal dans llama-swap. Une demande vraiment abandonnée rend la place ; celle de l’essai la gardait, car Open WebUI continue la réponse quand l’essai cesse d’attendre.
+- **Reste ouvert** : les trois minutes après le chargement, sans doute le disque partagé, à mesurer au banc avec dev arrêté.
 
 ### N785 — Le journal ne disait pas qui occupe le modèle
 

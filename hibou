@@ -5719,8 +5719,8 @@ indices_gpu() {  # rôle → IDX_LLM, IDX_IMG, IDX_RAG (listes JSON de chaînes)
 }
 
 config_llama_swap() {  # rôle
-  local n="HIBOU_PROFIL_${1^^}" ligne alias ctx args base split=""
-  profil "$1" "${!n}"
+  local n="HIBOU_PROFIL_${1^^}" ligne alias ctx args base split="" avance
+  profil "$1" "${!n}"; avance="$PRINCIPAL"
   if (( NB_LLM > 1 )); then split="--split-mode layer --tensor-split ${PARTS_LLM:-$(printf '1,%.0s' $(seq "$NB_LLM") | sed 's/,$//')}"; fi
   {
     echo "# Généré par Hibou $VERSION_HIBOU : un utilisateur à la fois par modèle (-np 1), tout le contexte pour lui."
@@ -5754,11 +5754,13 @@ config_llama_swap() {  # rôle
       printf '  %s:\n    cmd: %s\n    ttl: 0\n' "$alias" "${base% }"
       [[ -z "$cartes" ]] || printf '    env: ["CUDA_VISIBLE_DEVICES=%s"]\n' "$cartes"
       # Embeddings : Open WebUI envoie des dizaines de requêtes à la fois en indexant ; au-delà de 10, llama-swap répond 429.
-      if [[ "$args" == *--embedding* || "$args" == *--reranking* ]]; then echo "    concurrencyLimit: 64"; fi
+      if [[ "$args" == *--embedding* || "$args" == *--reranking* ]]; then
+        echo "    concurrencyLimit: 64"; [[ "$1" != doc ]] || avance+=", $alias"
+      fi
     done
     printf 'groups:\n%s\n' "$GROUPES"
-    # N781 : modèle principal lu dès le démarrage, sans attendre la première question.
-    printf 'hooks:\n  on_startup:\n    preload: [%s]\n' "$PRINCIPAL"
+    # N781 : modèle principal lu dès le démarrage, sans attendre la première question ; N786 : puis, sur doc, ceux de la recherche, un par un.
+    printf 'hooks:\n  on_startup:\n    preload: [%s]\n' "$avance"
   } > /srv/hibou/llama-swap.yaml
 }
 
@@ -6236,7 +6238,7 @@ services:
     restart: unless-stopped
     $DURCI
     read_only: true
-    environment: { AMONT: "http://llama-swap:8080" }
+    environment: { AMONT: "http://llama-swap:8080", PYTHONUNBUFFERED: "1" }   # journal daté à l’heure juste, ligne de démarrage comprise
     volumes: ["./priorite.json:/etc/hibou/priorite.json:ro", "./priorite.py:/app/priorite.py:ro"]
     ports: ["8080:8080"]
     networks: [interne, externe]$comfy$(exportateurs)$(secours_compose "$role")
@@ -15336,7 +15338,7 @@ PY
     grep -q '"devant": devant, "charge": charge' "$ICI_HIBOU/hibou" && grep -q 'Le modèle se charge' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
       && grep -q 'texte = self.annonces.get((__metadata__ or {}).get("message_id"))' "$ICI_HIBOU/amorces/open-webui/disponibilite_serveurs.py" \
       || erreur "Premier appel après un démarrage sans message de chargement (N917)."
-    declare -f config_llama_swap | grep -qF 'preload: [%s]' || erreur "Modèle principal pas lu dès le démarrage (N781)."
+    declare -f config_llama_swap | grep -qF 'preload: [%s]' && declare -f config_llama_swap | grep -qF 'avance+=", $alias"' || erreur "Modèles pas lus dès le démarrage (N781, N786)."
     # N916 : copie vide (coupure juste après la copie) : la garde la refuse et laisse le fichier en place.
     ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; cd "$d"; printf 'models:\n  bon: {}\n' > llama-swap.yaml; : > llama-swap.yaml.actuel; touch essai-modele
       sh -c "$(sed -n '/^garde_completion() {/,/^EOF/p' "$ICI_HIBOU/hibou" | grep -A2 '^ExecStart=' | sed '1s/^ExecStart=\/bin\/sh -c //; s/\\$//' | tr -d '\n' | sed "s/^'//; s/'\$//")"

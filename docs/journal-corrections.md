@@ -4431,3 +4431,9 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Correction : `hibou banc` s’arrête avant toute étape quand le bundle demandé diffère (empreintes) du bundle qui sera servi, et dit comment passer au bon.
 - Essai : au banc, `bundle-local` vers l’ancien bundle : refus sans rien faire ; vers le bon : départ normal.
 
+### N941 — Contenu de la forge : seulement les fichiers des personnes
+
+- Constat (banc) : `hibou banc` a signalé « des données manquent » (fichiers du chat 5029 → 5026) ; seules les copies des pages de documentation, republiées par Hibou, avaient changé.
+- Correction : `contenu.py` ne compte plus les fichiers des bases « Hibou · … », refaites par Hibou (documentation publiée, base sécurité) ; un chat plus ancien sans table `knowledge_file` garde l'ancien compte.
+- Essai : au banc, lecture sur la forge en service (fichiers des personnes seulement), puis `hibou banc` avant et après une mise à jour.
+

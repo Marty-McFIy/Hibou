@@ -75,6 +75,7 @@ faite à la main sur une vraie installation l’autoriserait : ne jamais en déc
 - Sauvegarde hors cluster : l’échec n’est signalé que par l’alerte « sauvegarde ancienne » (26 h après la dernière réussite, soit environ 2 h après la tentative manquée) ; une mesure d’échec immédiate serait plus lisible.
 - `cles_preparation` lit $HOME : `: "${HOME:=/root}"` si `hibou` peut tourner sans HOME (aucun service livré ne l’appelle aujourd’hui).
 - Sauvegarde de 210 de 50 Go : voir si le miroir (paquets, images), refait depuis le bundle, doit y être.
+- `hibou partage exporter` vers un autre dossier quand un partage existe déjà : le stockage `hibou-bundle` du cluster garde l’ancien export (il n’est créé que s’il manque) et le service des demandes de la page (`admin-web tirer`) garde l’ancien chemin ; l’hôte perd le bundle partagé. Mettre à jour l’export du stockage et relancer `admin-web activer`, ou refuser en le disant.
 - `rafraichir-bundle` (outil du banc) prévient quand les sources des images ont changé ; en produit, `hibou mettre-a-jour` pourrait le signaler aussi.
 
 ## Hibou 0.27.0 « fiabilité » : état au 27/12/2026 (PR 117, base `main`)

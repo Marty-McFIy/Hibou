@@ -153,6 +153,9 @@ function fermer() {
 }
 
 function montrer(creation) {
+  // La liste a pu être relue depuis (réponse finie, suggestions) : l’onglet cliqué garde l’ancienne copie, on reprend la création par sa clé (N938).
+  creation = creations.find(c => c.cle === creation?.cle) || creations.at(-1);
+  if (!creation) return;
   choisie = creation.cle;
   const titres = creations.map(c => c.titre || NOMS[c.type]);
   $('#onglets').replaceChildren(...creations.map((c, i) => {

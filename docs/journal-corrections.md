@@ -5138,3 +5138,54 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 
 - Constat (banc, 10 essais avec trace) : l’attention « Publier » de `hibou essai` (6 passages sur 9 avant) venait d’un document bien formé, dont l’en-tête était enregistré dans la réponse en bloc ```yaml, sans ses filets `---` : c’est la forme affichée par N133. Le bouton ne cherchait que la forme à filets et répondait « Pas de document Hibou ».
 - Diff : `extraire_document` reconnaît aussi un en-tête en bloc ```yaml qui contient `modele:` et le remet entre filets avant de publier. Cas ajouté à l’autotest, à partir de la vraie réponse.
+
+### N933 — Restauration sur une forge réinstallée : clé SSH de la sauvegarde refusée
+
+- Constat (banc, étape 19 : forge neuve sur une VM temporaire, puis restauration de la sauvegarde de la forge en service) : la VM restaurée revient avec la clé SSH de la sauvegarde ; l’hôte connaissait celle de la nouvelle installation, refusait la connexion (« Host key has changed ») et l’attente aurait échoué au bout de 6 minutes avec un message trompeur.
+- Diff : `restaurer` oublie l’ancienne clé de l’adresse de forge juste après le redémarrage de la VM restaurée, comme à la création d’une VM. Contrôle dans l’autotest.
+
+### N934 — Forge restaurée depuis un autre bundle : message clair
+
+- Constat (banc, étape 19) : restaurée depuis la sauvegarde d’une forge installée avec un autre bundle, la forge refusait le mot de passe administrateur du bundle ; la mise à jour tentait de recréer le compte et s’arrêtait sur « CreateUser: user already exists ».
+- Diff : si le compte existe déjà, l’étape « Compte administrateur Forgejo » s’arrête avec la raison et la marche à suivre (relancer avec le bundle qui a installé la forge).
+
+### N935 — Agent de code : boucle sur la même commande, dépôt non cloné
+
+- Constat (banc, agent seul sur un dépôt neuf, puis essai) : le 9B de dev relançait parfois le même appel d’outil des centaines de fois (`cat` d’un fichier mal nommé, même erreur), jusqu’à l’épuisement du temps, en gardant la place unique du modèle ; ou il cherchait le dépôt dans /workspace/hibou/<projet> et demandait quoi faire au lieu de le cloner. Aucune pull request dans ces cas.
+- Diff : le relais de dev ajoute une consigne à la demande quand les trois derniers appels d’outil sont identiques, résultat compris (rien n’est écrit dans la conversation ; compteur hibou_llm_boucles_total) ; les consignes de l’agent disent où va un dépôt (/workspace/<projet>, sans « hibou/ ») et de le cloner sans demander quand il n’y est pas encore, et de ne jamais relancer une commande identique.
+
+### N936 — Agent de code : forgejo-pr lancé hors du dossier du projet
+
+- Constat (banc, agent juste après une relecture) : chaque commande de l’agent repart de /workspace ; après un `cd` dans une commande précédente, `forgejo-pr` tombait hors du dépôt (« not a git repository »), l’agent la relançait puis annonçait le travail terminé sans pull request.
+- Diff : l’agent par étiquette et « hibou essai » clonent le dépôt d’avance et ouvrent la session OpenCode dedans, si bien que chaque commande y démarre ; hors d’un dépôt (ou dans un dépôt créé par erreur à la racine de /workspace), `forgejo-pr` prend le seul projet cloné, refuse de choisir entre plusieurs et dit de la lancer avec `cd /workspace/<projet> && …` ; les consignes de l’agent disent qu’un `cd` ne dure que la commande où il est écrit. L’agent qui annonce « terminé » sans pull request reste compté en échec : le contrôle porte sur la pull request réelle, et le ticket reçoit « Je n’ai pas abouti » avec le dernier message de l’agent.
+
+### N937 — Bouton « Publier » : consignes du gabarit laissées au-dessus du texte
+
+- Constat (banc, 10 essais complets) : 3 fois sur 8, le 9B gardait les consignes `<!-- … -->` du gabarit au-dessus de chaque partie pourtant remplie ; le bouton refusait toute la publication.
+- Diff : les consignes sont retirées avant la publication ; le refus ne vient plus que d’une partie restée vide (nommée dans le message) ou d’un document qui n’a que ses titres.
+
+### N938 — Créations : un onglet ne s’ouvrait plus après la fin de la réponse
+
+- Constat (banc, liste de la 0.28.0) : schéma et tableau dans une même réponse ; un clic sur l’onglet « Tableau » laissait le schéma affiché, avec l’erreur « Cannot read properties of null (reading 'scrollIntoView') » dans la console.
+- Cause : quand la conversation change sans que ses créations changent (fin de la réponse, suggestions), le panneau relit la liste mais garde ses onglets ; chaque onglet pointait encore l’ancienne copie de sa création, qu’il ne retrouvait plus dans la nouvelle liste.
+- Correction : `montrer` reprend la création par sa clé dans la liste en cours (la dernière si elle a disparu).
+- Essai : au banc, panneau ouvert sur une réponse avec schéma et tableau, clic sur chaque onglet après la fin de la réponse ; exports PNG, SVG et CSV.
+
+### N939 — Lancé depuis un bundle qui n’est pas celui qui sert : le dire
+
+- Constat (banc) : `./hibou mettre-a-jour forge` lancé depuis le dossier d’un nouveau bundle a remis l’ancien, sans un mot : `/etc/hibou/bundle-local` désignait un autre dossier, qui passe avant celui du script.
+- Correction : au démarrage, si le dossier du script a une liste d’empreintes différente de celle du bundle qui sert, un avertissement nomme les deux dossiers et la commande pour passer au nouveau (`hibou partage publier`).
+- Essai : au banc, lancement depuis le nouveau bundle avec l’ancien dans `bundle-local` (avertissement), puis avec le bon (rien).
+
+### N940 — « hibou banc » refuse un bundle qui ne sera pas servi
+
+- Constat (banc) : après N939, `hibou banc` lancé avec un bundle qui n’est pas celui qui sert ne faisait qu’avertir ; pour un essai, un avertissement se rate et tout le passage essaie l’ancienne version.
+- Correction : `hibou banc` s’arrête avant toute étape quand le bundle demandé diffère (empreintes) du bundle qui sera servi, et dit comment passer au bon.
+- Essai : au banc, `bundle-local` vers l’ancien bundle : refus sans rien faire ; vers le bon : départ normal.
+
+### N941 — Contenu de la forge : seulement les fichiers des personnes
+
+- Constat (banc) : `hibou banc` a signalé « des données manquent » (fichiers du chat 5029 → 5026) ; seules les copies des pages de documentation, republiées par Hibou, avaient changé.
+- Correction : `contenu.py` ne compte plus les fichiers des bases « Hibou · … », refaites par Hibou (documentation publiée, base sécurité) ; un chat plus ancien sans table `knowledge_file` garde l'ancien compte.
+- Essai : au banc, lecture sur la forge en service (fichiers des personnes seulement), puis `hibou banc` avant et après une mise à jour.
+

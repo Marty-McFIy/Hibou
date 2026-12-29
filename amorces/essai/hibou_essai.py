@@ -647,14 +647,17 @@ def agent(url, depot):
             time.sleep(2)
     else:
         resultat("echec", "Agent de code", "l’instance OpenCode d’essai ne répond pas"); return
-    sid = oc("POST", "/session", {"title": "Essai Hibou", "location": {"directory": "/workspace"}})["id"]
+    # Session ouverte dans le dépôt cloné par « hibou essai » : chaque commande y démarre (N936).
+    sid = oc("POST", "/session", {"title": "Essai Hibou", "location": {"directory": f"/workspace/{depot}"}})["id"]
     oc("POST", f"/session/{sid}/prompt", {"text":
         f"Dans le dépôt hibou/{depot} : regarde les tickets ouverts, traite le ticket n° 1, puis ouvre une pull request."})
     time.sleep(3)
     while time.time() - t0 < 1200:
-        for demande in oc("GET", "/permission/request") or []:   # ce que la personne accepterait : une fois, rien de refusé d’office
-            oc("POST", f"/session/{demande['sessionID']}/permission/{demande['id']}/reply", {"decision": "once"})
-        if sid not in (oc("GET", "/session/active") or {}):
+        actives = oc("GET", "/session/active") or {}
+        for s in {sid, *actives}:   # par session : /permission/request ne voit que le dossier par défaut
+            for demande in oc("GET", f"/session/{s}/permission") or []:   # ce que la personne accepterait : une fois, rien de refusé d’office
+                oc("POST", f"/session/{s}/permission/{demande['id']}/reply", {"decision": "once"})
+        if sid not in actives:
             break
         time.sleep(3)
     prs = [p for p in forgejo("GET", f"/repos/hibou/{depot}/pulls?state=all") if p["head"]["ref"] != "essai-ci"]
@@ -673,9 +676,14 @@ def agent(url, depot):
                  + (f" : « {extrait(fin)} »)" if fin else ")")); return
     pr = prs[0]
     fichiers = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/files")
+    if not fichiers:   # diff de la pull request calculé après sa création : une seconde lecture avant de conclure
+        time.sleep(10)
+        fichiers = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/files")
     lie = "#1" in (pr.get("body") or "")
     if not fichiers:
-        resultat("attention", "Agent de code", "pull request vide")
+        commits = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/commits") or []
+        resultat("attention", "Agent de code", f"pull request vide (branche {pr['head']['ref']} → {pr['base']['ref']}, "
+                 f"{len(commits)} commit(s) : {extrait(' / '.join((c.get('commit') or {}).get('message', '').split(chr(10))[0] for c in commits[:3]))})")
     else:
         resultat("ok" if lie else "attention", "Agent de code (ticket → pull request)",
                  f"{time.time() - t0:.0f} s, {len(fichiers)} fichier(s)" + (", ticket lié" if lie else ", ticket non lié"))

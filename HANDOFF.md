@@ -2,13 +2,13 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
-## 0.35.0 : état au 27/12/2026 (PR 128, base : la 0.28.0, PR 121)
+## 0.35.0 : état au 29/12/2026 (PR 128, base : `main`)
 
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N780, N884 à N886),
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843, puis N845, N846.
-Numéros libres : N782 à N789, N792 à N799, N828, N829, N847 à N849 ; banc : N923 à N932 pris, libre à partir de N933. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
-et le 28/12 (cda34d0, corrections du banc N896 à N919 et N932 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
+Numéros libres : N782 à N789, N792 à N799, N828, N829, N847 à N849 ; banc : N920 à N941 pris, libre à partir de N942. Contient la 0.28.0 publiée
+le 29/12 (corrections du banc N896 à N919 et N932 à N941 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles
@@ -144,17 +144,11 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 
 Deux points restent sans essai au banc : un modèle de dev sans vision pour les captures (N805), et les petites cartes pour le quiz (N776) si le banc n’a pas le palier.
 
-## Reprise du banc 0.28.0 (arrêt du 28/12 pour déménagement)
-
-- Fait : N932 (bouton « Publier », en-tête en bloc yaml), forge à jour avec ; essai : raison donnée en cas d’échec de pièce jointe ou de l’agent.
-- À reprendre dans l’ordre : C (image + gabarit + dossier + outil dans la page, image pas encore jointe), D (10 essais sur le correctif), A (liste 0.28.0, retour de hibou banc), B (étape 28 sur VM temporaire, puis 19 ; poste Windows neuf), E (action PBS), F (ce relais).
-- Ensuite : hibou banc complet et hibou essai sur le bundle final, relevé au coordinateur.
-
 ## 0.28.0, version « chat » : état au 26/12/2026 (branche `claude/project-thread-06cjfl`, base : `main`)
 
 Suit « fiabilité et exploitation » (0.27.0, PR 117), publiée le 27/12/2026 et fusionnée ici. Réunit, chacune par une fusion : souvenirs (#74) et recherche approfondie (#75) de l’ancienne 0.26.0, Créations
 (#77, PR 94), procédures réutilisables (#78, PR 101). Numéros du journal : N200 à N203, N350, N351, N204, N861 à N865 (relecture) ; libres : N205 à N229.
-**Rien n’est essayé sur un serveur Hibou ni avec un vrai modèle** : vrai Open WebUI 0.14.3 (paquet pip), retouché comme sur un serveur, modèle simulé.
+**Essayé au banc** (Proxmox, cartes, vrais modèles, 26 au 28/12) : mises à jour des trois rôles, `hibou banc versions` (47 bons, 0 défaut), `hibou essai`, corrections N911 à N919 et N932 ; détail dans le relevé ci-dessous.
 
 - **Retiré à la fusion** : le planificateur maison de la 0.26.0 (`amorces/taches/`, `hibou taches`), remplacé par les automatisations d’Open WebUI (N594), avec les
   droits de la PR 107 : administrateurs, ouvrables par groupe. Jamais publié ; sur une forge d’essai, arrêter aussi `hibou-taches.timer`.
@@ -167,7 +161,7 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), publiée le 27/12/2026 e
 - **À la publication** : date dans `CHANGELOG.md`, note de version (ébauche : `docs/notes-de-version/v0.28.0.md`), captures en
   Brume, densité 4 (celles de `docs/captures/0.28.0/` viennent de la 0.13.5), PDF du manuel.
 
-**Banc automatique** (N920 à N931 pris, N923 à N927 dans la 0.35.0 ; libre à partir de N932) : `./hibou banc declarer <domaine>` une fois, puis `./hibou banc` depuis le dossier du nouveau bundle.
+**Banc automatique** (N920 à N931 pris, N923 à N927 dans la 0.35.0 ; N932 à N941 pris au banc ; libre à partir de N942) : `./hibou banc declarer <domaine>` une fois, puis `./hibou banc` depuis le dossier du nouveau bundle.
 Il fait seul les points 1, 2 et 5 ci-dessous (sauf ce qui suit) et prend les captures en Brume densité 4, en Nuit et au téléphone. Reste à la main, rappelé en fin de compte rendu :
 exports des Créations ouverts dans leurs logiciels, plein écran et portail ; correction d’une page déjà créée ; tâche `[notification]` ; menu du chat sans « Automatisations » ;
 point 3 (postes Windows et Linux) ; point 4 (gel). Premier passage au banc le 27/12, sans `retour` : 43 min, 117 contrôles bons,
@@ -194,12 +188,30 @@ faite à la main sur une vraie installation l’autoriserait : ne jamais en déc
 4. Longue réponse, souvenirs allumés et panneau ouvert : pas de gel. Temps du premier mot avant et après la coupure des outils.
 5. `hibou revenir forge`, puis nouvelle mise à jour. Captures, note de version, PDF du manuel.
 
-### Relevé des essais au banc, 27/12/2026 au soir (liste « Hibou 0.27.0 » ci-dessous, étapes 1 à 28)
+### Relevé des essais au banc, 28/12/2026 (liste « Hibou 0.27.0 » ci-dessous, étapes 1 à 28)
 
-- Faites : 1, 5, 7, 8, 9, 10, 12, 13, 14, 15, 17 (série de 10 images à refaire en 0.28.0), 18.
-- En partie : 4 (ComfyUI), 6 (bouton Image), 11 (fenêtre de partage, avec l’essai final), 16 (arrêt de ComfyUI), 19 (forge réinstallée : un second hôte),
-  20 (postes), 21 (famille et action proposées la nuit, puis relues).
-- Pas faites : 2 (de la 0.26.0 directement vers la 0.28.0), 3 (avec `hibou bench` avant et après), 22 à 26, 27 et 28 (essai final).
+- Faites : 1 à 18, 20, 22, 24, 25, 27 ; 2 depuis la 0.25.0 (forge seule, VM temporaire).
+- Non jouable au banc : 23 (carte d’images de 8 Go). Reportée à la 0.35.0 : 26 (pas encore d’option `--min-p`).
+- En cours : 19 et 28 (forge neuve sur VM temporaire, mot de passe de 12 caractères, puis restauration de la forge en service), 21 (famille PBS
+  relue et fusionnée, action à relire), liste propre à la 0.28.0 (points 1 à 5 ci-dessus) et l’étape `retour` de `hibou banc`.
+- Image jointe dans un dossier avec gabarit : refusée par la page sur le profil 8 Go (modèle sans vision) ; gabarit, dossier et appel d’outil vérifiés.
+
+## À reprendre en 0.35.0 (relevé du banc 0.28.0, 29/12)
+
+- `hibou banc` sans l’étape « avant » compare avec le relevé « avant » d’un passage précédent sans le dire : le refuser ou l’annoncer (vu au banc : comptes d’essai du passage précédent comptés comme perdus).
+
+
+- Créations : 9 schémas sur 10 lisibles au banc ; l’échec vient de parenthèses dans une case sans guillemets. Ajouter à la consigne : texte des cases entre guillemets (A["texte"]), puis remesurer.
+- « pull request vide » de l’essai : la classer en échec (décision du 29/12), pas en attention.
+
+- Alerte SauvegardeEnRetard du type hors-cluster : double espace dans le message (numéro de VM vide). Paquets nuget microsoft.aspnetcore.app.ref et microsoft.netcore.app.ref absents du miroir : demandés quand un projet vise une autre version de .NET que celle du SDK livré (net8.0 avec le SDK 10, par exemple) ; hors Internet, un tel projet ne se compile pas. Projet demandeur non retrouvé (la mesure hibou_miroir_manquant ne le porte pas : l’y ajouter).
+
+- `hibou nuit` : une lecture `api` qui rend une page HTML, ou déclarée sans chemin, doit sortir « illisible » au rapport du matin au lieu de passer pour bonne. Le chemin d’API est déjà accepté par la 0.35.0 (N845).
+- Action préparée la nuit : elle doit citer la page de documentation qui contient l’appel, sinon « appel non trouvé dans la documentation » (le banc a vu une API PBS inventée).
+- Sauvegarde hors cluster : l’échec n’est signalé que par l’alerte « sauvegarde ancienne » (26 h après la dernière réussite, soit environ 2 h après la tentative manquée) ; une mesure d’échec immédiate serait plus lisible.
+- `cles_preparation` lit $HOME : `: "${HOME:=/root}"` si `hibou` peut tourner sans HOME (aucun service livré ne l’appelle aujourd’hui).
+- Sauvegarde de 210 de 50 Go : voir si le miroir (paquets, images), refait depuis le bundle, doit y être.
+- `rafraichir-bundle` (outil du banc) prévient quand les sources des images ont changé ; en produit, `hibou mettre-a-jour` pourrait le signaler aussi.
 
 ## Hibou 0.27.0 « fiabilité » : état au 27/12/2026 (PR 117, base `main`)
 

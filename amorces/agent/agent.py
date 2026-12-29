@@ -315,12 +315,13 @@ def traiter(t, ids, plan=False, confie=""):
     t0, dernier, pr, preuve = time.time(), "", None, ""
     try:
         with instance(depot, n, qui) as (nom, url):
-            session = {"title": f"Ticket {depot}#{n}", "location": {"directory": "/workspace"}}
+            # Dépôt cloné d'avance et session ouverte dedans : chaque commande de l'agent repart de ce dossier (N936).
+            clone, sortie = dans(nom, f"git clone -q git@forge.{DOMAINE}:{ORG}/{depot}.git")
+            session = {"title": f"Ticket {depot}#{n}", "location": {"directory": f"/workspace/{depot}" if clone else "/workspace"}}
             if plan:
-                ok, sortie = dans(nom, f"git clone -q git@forge.{DOMAINE}:{ORG}/{depot}.git")
-                if not ok:
+                if not clone:
                     raise RuntimeError(f"dépôt non cloné : {sortie[-200:]}")
-                session |= {"location": {"directory": f"/workspace/{depot}"}, "agent": "plan", "permissions": LECTURE}
+                session |= {"agent": "plan", "permissions": LECTURE}
             sid = oc(url, "POST", "/session", session)["id"]
             corps = (t.get("body") or "").strip()[:4000]
             # Échanges du ticket (plan, réponses aux questions d'un passage précédent), sans les messages d'état de l'agent.
@@ -342,7 +343,9 @@ def traiter(t, ids, plan=False, confie=""):
                 if not nuit and defaut(t):
                     demande += ("Ce ticket décrit un défaut. Avant de corriger, écris un test qui échoue à cause de lui, avec l'outil de tests du projet, et lance hibou-reproduire : "
                                 "il doit dire « Défaut reproduit ». Corrige ensuite le code, sans toucher à ce test, jusqu'à ce que hibou-reproduire dise que tes tests passent.\n\n")
-                demande += (f"Sinon fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis une branche agent/{n}-<sujet>, le travail "
+                demande += ((f"Sinon : le dépôt est déjà cloné dans /workspace/{depot} et chaque commande y démarre ; fais " if clone else
+                             f"Sinon fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis ")
+                            + f"une branche agent/{n}-<sujet>, le travail "
                             f"avec ses tests, git add et git commit, puis forgejo-pr \"<titre>\" \"<description>\" (il ajoute « Closes #{n} »).")
             oc(url, "POST", f"/session/{sid}/prompt", {"text": demande})
             attendre(url, sid, t0, "reject" if plan else "once")

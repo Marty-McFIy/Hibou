@@ -19,6 +19,10 @@ elif _p=$(cat /etc/pve/hibou-bundle 2>/dev/null) && [[ -n "$_p" && -f "$_p/confi
   [[ "$_p" == "$ICI_HIBOU" || ! -f "$ICI_HIBOU/secrets.chiffre" ]] || cmp -s "$_p/secrets.chiffre" "$ICI_HIBOU/secrets.chiffre" \
     || echo "Attention : la copie locale $ICI_HIBOU diffère du bundle partagé $_p, qui sert par défaut." >&2
 fi
+# N939 : lancé depuis un autre dossier que le bundle qui sert, le dire (sinon une mise à jour reprend l’ancienne version sans un mot).
+if [[ "$BUNDLE" != "$ICI_HIBOU" && -f "$ICI_HIBOU/SHA256SUMS" ]] && ! cmp -s "$BUNDLE/SHA256SUMS" "$ICI_HIBOU/SHA256SUMS"; then
+  echo "Attention : ce dossier ($ICI_HIBOU) n’est pas le bundle qui sert : $BUNDLE passe avant (/etc/hibou/bundle-local ou bundle partagé). Pour passer à ce bundle : hibou partage publier $ICI_HIBOU." >&2
+fi
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
 # shellcheck disable=SC1091
 # Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=30 ./hibou …).
@@ -1520,6 +1524,32 @@ def verdict_relance(contenu, outils_appeles, fini):
     return "attendre"
 
 
+# Boucle (0.28.0, N935) : le 9B de dev relance parfois le même appel d’outil des centaines de fois (même commande, même
+# erreur), jusqu’à l’épuisement du temps, et garde la place unique du modèle. Trois appels identiques de suite avec le même
+# résultat : une consigne est ajoutée à cette seule demande (rien n’est écrit dans la conversation de la personne).
+CONSIGNE_BOUCLE = ("Tu viens de lancer trois fois de suite exactement le même appel d’outil, avec le même résultat. "
+                   "Ne le relance pas : relis le dernier résultat, puis change d’approche (autre commande, nom exact du fichier "
+                   "donné par ls, ou dis ce qui bloque).")
+
+
+def en_boucle(messages, n=3):
+    """Vrai si les n derniers appels d’outil (format OpenAI) sont identiques, résultats compris, et terminent la conversation."""
+    if not isinstance(messages, list):
+        return False
+    appels, i = [], len(messages) - 1
+    while i >= 0 and len(appels) < n:
+        m = messages[i]
+        if not isinstance(m, dict) or m.get("role") != "tool":
+            return False
+        a = messages[i - 1] if i >= 1 else None
+        if not isinstance(a, dict) or a.get("role") != "assistant" or len(a.get("tool_calls") or []) != 1:
+            return False
+        f = (a["tool_calls"][0] or {}).get("function") or {}
+        appels.append((f.get("name"), f.get("arguments"), json.dumps(m.get("content"), ensure_ascii=False)))
+        i -= 2
+    return len(appels) == n and len(set(appels)) == 1
+
+
 class Mesures:
     """Compteurs au format Prometheus, écrits à la main : pas de dépendance en plus."""
 
@@ -1734,6 +1764,11 @@ def servir():
             donnees = json.loads(corps) if porte and req.path == "/v1/chat/completions" else None
         except ValueError:
             donnees = None
+        if isinstance(donnees, dict) and en_boucle(donnees.get("messages")):
+            print(f"{u['nom']} : même appel d’outil trois fois de suite sur {modele}, consigne ajoutée", flush=True)
+            mesures.ajouter("hibou_llm_boucles_total", 1, modele=modele)
+            donnees["messages"] = donnees["messages"] + [{"role": "user", "content": CONSIGNE_BOUCLE}]
+            corps = json.dumps(donnees).encode()
         # Relance possible : chat en flux, avec des outils, que le modèle est libre d’appeler ou non.
         relance = (isinstance(donnees, dict) and donnees.get("stream") and donnees.get("tools")
                    and donnees.get("tool_choice", "auto") == "auto")
@@ -1844,6 +1879,15 @@ async def _autotest():
     assert verdict_relance("Je cherche " + "x" * 300, False, False) == "passer"
     evts, reste = lire_sse(b'data: {"choices":[{"delta":{"content":"Je"}}]}\n\ndata: [DONE]\n\ndata: {"choi')
     assert evts == [{"choices": [{"delta": {"content": "Je"}}]}, "[DONE]"] and reste == b'data: {"choi', (evts, reste)
+    # Boucle : trois appels identiques au même résultat → consigne ; un résultat différent ou un texte entre deux → rien.
+    ap = lambda c: {"role": "assistant", "content": "", "tool_calls": [{"id": "x", "type": "function", "function": {"name": "bash", "arguments": c}}]}
+    res = lambda r: {"role": "tool", "tool_call_id": "x", "content": r}
+    base = [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}]
+    trois = base + [ap('{"command":"cat a.py"}'), res("absent")] * 3
+    assert en_boucle(trois) and not en_boucle(trois[:-2]) and not en_boucle(base) and not en_boucle(None)
+    assert not en_boucle(trois[:-1] + [res("trouvé")])
+    assert not en_boucle(trois + [{"role": "user", "content": "et alors ?"}])
+    assert not en_boucle(base + [ap('{"command":"ls"}'), res("absent")] + [ap('{"command":"cat a.py"}'), res("absent")] * 2)
     print("priorite : autotest réussi")
 
 
@@ -2636,6 +2680,17 @@ SH
 # Sans titre ni description (#48), ils sont tirés des commits et du diff.
 set -eu
 t="${1:-}"; d="${2:-}"
+# Chaque commande de l’agent repart de /workspace (N936) : hors d’un dépôt, le seul projet cloné est pris ; sinon, la marche à suivre.
+top=$(git rev-parse --show-toplevel 2>/dev/null || true)
+if [ -z "$top" ] || [ "$top" = /workspace ]; then   # /workspace n’est jamais un projet (dépôt créé là par erreur)
+  set -- $(ls -d /workspace/*/.git 2>/dev/null | sed 's#/\.git$##')
+  if [ "$#" -eq 1 ]; then
+    cd "$1" && echo "Dossier du projet : $1"
+  else
+    [ "$#" -gt 1 ] && echo "Plusieurs projets dans /workspace ($(echo "$@" | sed 's#/workspace/##g')) : je ne choisis pas à ta place." >&2
+    echo "Pas dans un dépôt git. Lance-la depuis le dossier du projet, dans la même commande : cd /workspace/<projet> && forgejo-pr \"<titre>\" \"<description>\"" >&2; exit 1
+  fi
+fi
 captures() {  # N805, N819 : images et films de hibou-capture et hibou-parcours joints à la pull request $1, en un commentaire ; un échec n'arrête rien
   c="$(git rev-parse --absolute-git-dir)/captures"; m=""
   for f in "$c"/*.png "$c"/*.webm; do
@@ -5580,6 +5635,9 @@ restaurer() {  # [forge] [bundle] [volid] ; sauvegarde au menu (la plus récente
   r=$(qmrestore "$vol" "$id" "${force[@]}" --storage "$cible" 2>&1) \
     || erreur "La restauration a échoué : $(grep -v '^progress' <<< "$r" | tail -n 3 | tr '\n' ' ')" "Sur cet hôte : qmrestore $vol $id ${force[*]} --storage $cible"
   qm start "$id" >/dev/null
+  # N933 : la VM revient avec la clé SSH de la sauvegarde ; sur une forge réinstallée, l’hôte connaissait celle de la nouvelle
+  # installation et refusait la connexion (« Host key has changed »), puis l’attente échouait au bout de 6 minutes.
+  ssh-keygen -R "$HIBOU_IP_FORGE" -f /root/.ssh/hibou_known_hosts >/dev/null 2>&1 || true
   attendre_ssh "$HIBOU_IP_FORGE"
   # N892 : la sauvegarde porte le code de sa version ; une clé SSH refusée par Forgejo est réparée tout de suite.
   sleep 30; ssh_vm "$HIBOU_IP_FORGE" 'if sudo docker logs --tail 40 hibou-forge-forgejo-1 2>&1 | grep -q "unexpected ssh public key"; then sudo rm -f /srv/forgejo/data/git/.ssh/authorized_keys; sudo docker restart hibou-forge-forgejo-1 >/dev/null; echo refaites; fi' 2>/dev/null \
@@ -7800,12 +7858,14 @@ Tu travailles pour Hibou, une IA locale et hors ligne. Rien ne sort de ce résea
 - Quand tu n'es pas sûr, pose une seule question précise.
 
 ## Forgejo (https://forge.$DOMAINE, organisation hibou)
-Les projets vivent dans /workspace/<projet>. Rien à la racine de /workspace : ni fichier, ni .venv, ni git init. Fais \`cd /workspace/<projet>\` avant toute autre commande. Tu es le compte hibou-dev. Jeton : \$FORGEJO_TOKEN.
+Les projets vivent dans /workspace/<projet> (le dépôt hibou/<projet> va dans /workspace/<projet>, sans « hibou/ »). Rien à la racine de /workspace : ni fichier, ni .venv, ni git init. Chaque commande repart de /workspace : un \`cd\` ne dure que la commande où il est écrit, alors commence chaque commande par \`cd /workspace/<projet> && …\`. Tu es le compte hibou-dev. Jeton : \$FORGEJO_TOKEN.
+
+Un projet existant qui n'est pas encore dans /workspace (\`cd\` répond « No such file or directory ») : clone-le d'abord, sans demander, puis entre dedans : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet> && cd /workspace/<projet>\`.
 
 Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autre nom n'existe.
 
 - Nouveau projet : commence par \`forgejo-nouveau-depot <projet> [python|node|go|java|dotnet]\` (le langage donne un squelette avec un test qui passe), avant d'écrire le moindre fichier (crée le dépôt et le clone dans /workspace/<projet>).
-- Une commande échoue deux fois de suite : arrête, lis le message, change d'approche ou pose la question.
+- Une commande échoue deux fois de suite : arrête, lis le message, change d'approche ou pose la question. Ne relance jamais une commande identique à la précédente : son résultat sera le même. Un fichier introuvable : prends le nom exact donné par \`ls\`.
 - Projet existant : \`git clone git@forge.$DOMAINE:hibou/<projet>.git /workspace/<projet>\`
 - Jamais de push sur main. Travaille sur une branche : \`git checkout -b agent/<sujet>\`, puis commite.
 - Ensuite, depuis le dossier du projet : \`forgejo-pr "<titre>" "<ce qui change et comment le vérifier>"\` (pousse la branche et ouvre la pull request, ou met à jour celle qui est déjà ouverte ; sans arguments, titre et description sont tirés des commits).
@@ -13844,6 +13904,10 @@ configurer() {
 
   etape "Compte administrateur Forgejo"
   if ! api GET /user >/dev/null 2>&1; then
+    # N934 : compte déjà là mais mot de passe refusé (forge restaurée depuis la sauvegarde d’un autre bundle) : le dire, sans tenter de le recréer.
+    ! docker exec -u git hibou-forge-forgejo-1 forgejo --config /data/gitea/conf/app.ini admin user list --admin 2>/dev/null | awk 'NR > 1 {print $2}' | grep -qx "$ADMIN" \
+      || erreur "Le compte $ADMIN existe déjà dans Forgejo mais refuse le mot de passe de ce bundle." \
+           "La forge vient d’un autre bundle (sauvegarde restaurée ?) : relance avec le bundle qui l’a installée."
     docker exec -u git hibou-forge-forgejo-1 forgejo --config /data/gitea/conf/app.ini admin user create --admin \
       --username "$ADMIN" --email "$HIBOU_ADMIN_MAIL" --password "$MDP" --must-change-password=false >/dev/null
     api GET /user >/dev/null || erreur "Le compte $ADMIN ne répond pas." "Si la double authentification est déjà active, désactive-la le temps de relancer « hibou configurer »."
@@ -15203,6 +15267,7 @@ PY
     grep -q 'websocket_extra_options={"origin": CHAT}' "$(dirname "$0")/amorces/essai/hibou_essai.py" || erreur "Essai : connexion temps réel au chat sans son origine (N895)."
     # N894 : « hibou restaurer » remet forge sur le stockage où vivait son disque, pas d’office sur le stockage par défaut.
     declare -f restaurer | grep -q 'qmrestore "$vol" "$id" "${force\[@\]}" --storage "$cible"' || erreur "Restauration de forge sur le stockage par défaut au lieu du sien (N894)."
+    declare -f restaurer | grep -A1 'ssh-keygen -R "$HIBOU_IP_FORGE"' | grep -q attendre_ssh || erreur "Restauration sur une forge réinstallée : clé SSH de la sauvegarde refusée (N933)."
     # N896 : dossier du partage retrouvé par bundle-local ; diagnostic du bundle des demandes de la page.
     grep -q '_partage_connu="${_partage_connu%/actuel}"' "$0" && declare -f diagnostic | grep -q 'Demandes de la page : bundle de l’hôte' \
       || erreur "Partage exporté oublié par les mises à jour suivantes (N896)."
@@ -15860,7 +15925,12 @@ assert y.startswith("---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n
 assert p.chemin_de(d) == "docs/procedures/sauvegarde-de-forgejo.md" and p.verdict(d) == ""
 assert p.extraire_document("Réponse libre, sans en-tête.") == "" and p.verdict("").startswith("Pas de document Hibou")
 assert "inconnu" in p.verdict(p.extraire_document("---\nmodele: compte-rendu\ntitre: X\n---\n# X\n"))
-assert "consignes" in p.verdict(p.extraire_document("---\nmodele: decision\ntitre: Choix\n---\n# Choix\n<!-- à remplir -->\n"))
+assert "titres" in p.verdict(p.extraire_document("---\nmodele: decision\ntitre: Choix\n---\n# Choix\n<!-- à remplir -->\n"))
+# N937 : consigne laissée au-dessus d’un texte rempli → retirée, publiable ; partie restée vide → refus qui la nomme.
+g = "---\nmodele: procedure\ntitre: T\n---\n# T\n\n## Objet\n\n<!-- Une ou deux phrases. -->\nSauvegarder.\n\n## Étapes\n\n<!-- Liste. -->\n1. Lancer.\n"
+assert p.verdict(g) == "" and "<!--" not in p.sans_consignes(g) and "Sauvegarder." in p.sans_consignes(g), p.sans_consignes(g)
+v = p.verdict(g.replace("1. Lancer.\n", ""))
+assert "« Étapes »" in v and "Objet" not in v, v
 PY
   # Commandes rapides : JSON valide, commandes uniques sans « / » ni nom réservé d’Open WebUI 0.13, variables bien formées ;
   # les commandes de rédaction déclenchent le bon gabarit (filtre gabarit_auto), les autres aucun.
@@ -17590,6 +17660,10 @@ banc() {  # [bundle] [étapes] | declarer <domaine>
   if [[ -n "$declarer" ]]; then banc_declarer "$b" "${1:-}"; return 0; fi
   raison=$(banc_refus)
   [[ -z "$raison" ]] || erreur "$raison Je n’ai rien fait." "Sur un banc seulement, jamais là où des personnes travaillent : hibou banc declarer"
+  # N940 : les commandes lancées par le banc prennent le bundle qui sert (bundle-local, partage) : un autre essaierait l’ancienne version.
+  if [[ "$b" != "$(readlink -f "$BUNDLE")" ]] && ! cmp -s "$b/SHA256SUMS" "$BUNDLE/SHA256SUMS"; then
+    erreur "Le bundle essayé ($b) n’est pas celui qui sera servi ($BUNDLE) : la mise à jour prendrait ce dernier. Je n’ai rien fait." "Passe d’abord à ce bundle (hibou partage publier $b, ou /etc/hibou/bundle-local), puis relance."
+  fi
   local roles; roles=$(roles_locaux)
   [[ " $roles " == *" forge "* ]] || erreur "La VM forge n’est pas sur cet hôte." "Lance « hibou banc » sur l’hôte qui la porte."
   verifier "$b"
@@ -17773,6 +17847,7 @@ essai_forge() {  # bundle [--sans-dev] — dans la VM forge, appelé par « hibo
            -e CURL_CA_BUNDLE=/etc/hibou/ca-bundle.crt -e GIT_SSL_CAINFO=/etc/hibou/ca-bundle.crt -e NODE_EXTRA_CA_CERTS=/etc/hibou/ca-bundle.crt \
            -e HIBOU_UTILISATEUR="$nom" -e GIT_AUTHOR_NAME="$nom" -e GIT_AUTHOR_EMAIL="$nom@$DOMAINE" \
            -e GIT_COMMITTER_NAME=hibou-dev -e GIT_COMMITTER_EMAIL="hibou-dev@$DOMAINE" hibou/opencode:actuel >/dev/null \
+      && docker exec -u 1000 hibou-essai-opencode git clone -q "git@forge.$DOMAINE:hibou/$depot.git" "/workspace/$depot" \
       && agent=(--agent http://hibou-essai-opencode:4096 "$depot") \
       || printf 'R\techec\tAgent de code\tdépôt ou instance d’essai impossible à préparer\n'
     # Un dépôt qui apporte ses propres réglages : ceux de Hibou doivent rester tels quels.

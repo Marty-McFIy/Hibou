@@ -7,6 +7,7 @@
 # différence et le retour arrière, et une personne applique le matin, en un clic, depuis la page d'administration.
 # Action absente du catalogue : le script peut la décrire (si.action_manquante) ; Hibou ouvre une pull request dans
 # hibou-nuit, une personne la relit une fois, la fusion l'ajoute au catalogue.
+# 0.35.0 (N846) : chaque appel d'une action proposée est cherché dans la documentation ; la page est citée, ou l'absence est dite.
 # 0.35.0 (N859) : plusieurs actions typées, sur un ou plusieurs équipements, réunies en une suite (si.proposer_suite) : une seule
 # validation, appliquées dans l'ordre, toutes annulées dans l'ordre inverse si une étape échoue. Une suite attend toujours une personne.
 # 0.34.0 (N537, N538) : le script s'appuie sur la documentation des dépôts (si.documentation) et peut décrire une famille
@@ -20,6 +21,7 @@ D = os.environ.get("HIBOU_NUIT_DOSSIER", "/srv/hibou/nuit")
 PROPOSITIONS = os.path.join(D, "propositions")
 ETIQUETTE, A_VALIDER, FAIT_SEUL = "à préparer", "à valider", "fait cette nuit"
 APPELS_MAX, TOURS_MAX, DUREE_SCRIPT = 40, 5, 180
+NON_TROUVE = "appel non trouvé dans la documentation"
 ETAPES_MAX, RISQUES = 12, ("faible", "moyen", "élevé")
 
 CLIENT = r'''"""API de Hibou · Infra pour ton script (bac à sable : pas de réseau, pas de fichier, pas d'identifiant)."""
@@ -68,7 +70,8 @@ API = """API (module si, déjà importé) :
   action absente du catalogue (lignes avec des {champs}) ; elle sera relue par une personne avant d'exister. SSH : avant =
   {"ancien_x": expression avec UN groupe, cherchée dans la configuration}, attendu = lignes à retrouver. API : etat = chemin
   lu avant et après, avant = {"ancien_x": "chemin/dans/le/JSON"}, attendu = {"chemin/dans/le/JSON": "{champ}"}, lignes et
-  retour = "PATCH /chemin/{id} {\"cle\": \"{champ}\"}" ; {ancien_x} ne sert que dans retour.
+  retour = "PATCH /chemin/{id} {\"cle\": \"{champ}\"}" ; {ancien_x} ne sert que dans retour. N'écris que des appels lus dans la
+  documentation (si.documentation) : Hibou y cherche chacun, cite sa page, et dit à la personne ceux qu'il n'y trouve pas.
 - si.famille_manquante(nom, libelle, type, lecture, equipements, raison, entree, sortie) -> décrit une sorte d'équipement
   inconnue : lecture = commande (SSH) ou chemin (API) qui donne la configuration ; entree et sortie = lignes SSH autour d'un
   changement (ex. ["configure"] et ["commit and-quit"]). Relue par une personne ; décris aussi l'action, avec cette famille."""
@@ -83,7 +86,7 @@ class Courtier:
         self.cat = typees.catalogue(c.get("actions_declarees"), self.fams)
         self.eq = {e["nom"]: {**e, "famille": typees.famille_de(e, self.fams)} for e in c.get("equipements", []) if e.get("type") in ("ssh", "api")}
         self.appels, self.propositions, self.manquantes, self.configs = 0, [], [], {}
-        self.familles, self.sources = [], []
+        self.familles, self.sources, self.preuves = [], [], {}
 
     def config(self, nom):
         if nom not in self.configs:
@@ -171,7 +174,13 @@ class Courtier:
             if raison:
                 raise RuntimeError(f"déclaration refusée : {raison}")
             self.manquantes = [m for m in self.manquantes if m[0] != k["nom"]] + [(k["nom"], d, str(k.get("raison") or "")[:500])]
-            return "notée : une personne la relira avant qu'elle existe"
+            type_ = fams[d["famille"]]["type"]
+            appels = list(dict.fromkeys(" ".join(l.split(" ")[:2]) if type_ == "api" else l.strip() for l in d["lignes"] + (d["retour"] if type_ == "api" else [])))
+            self.preuves[k["nom"]] = self.doc.preuves(type_, appels) if self.doc else [(a, None) for a in appels]
+            absents = [a for a, page in self.preuves[k["nom"]] if not page]
+            return "notée : une personne la relira avant qu'elle existe" + (
+                f". {NON_TROUVE[0].upper()}{NON_TROUVE[1:]} : {' ; '.join(absents)}. Cherche la bonne page avec si.documentation et redéclare l'action "
+                "corrigée ; si aucune page ne le montre, dis-le dans ta conclusion" if absents else "")
         if f == "famille_manquante":
             d = {x: k.get(x) for x in ("libelle", "type", "lecture", "equipements", "entree", "sortie") if k.get(x)}
             raison = "déjà connue" if k.get("nom") in self.fams else typees.valider_famille(str(k.get("nom")), d)
@@ -360,11 +369,19 @@ def enregistrer(proposition, t, i):
     return p
 
 
+def lien_page(s, racine):
+    return f"[{s['page']}]({racine}/{s['depot']}/src/branch/main/{urllib.parse.quote(s['page'])})" + ("" if s["relu"] else " (non relue)")
+
+
 def texte_sources(sources, racine):
     """Pages montrées au modèle, avec lien et mention quand elles n'ont pas été relues ; vide s'il n'y en a pas."""
-    return "Documentation consultée : " + ", ".join(
-        f"[{s['page']}]({racine}/{s['depot']}/src/branch/main/{urllib.parse.quote(s['page'])})" + ("" if s["relu"] else " (non relue)")
-        for s in sources) + "." if sources else ""
+    return "Documentation consultée : " + ", ".join(lien_page(s, racine) for s in sources) + "." if sources else ""
+
+
+def texte_preuves(preuves, racine):
+    """N846 : où la documentation montre chaque appel d'une action proposée ; vérifié par Hibou, pas par le modèle."""
+    return "\n\nAppels cherchés dans la documentation par Hibou :\n" + "\n".join(
+        f"- `{a.replace('`', '')}` : " + (lien_page(p, racine) + (f", « {p['titre']} »" if p["titre"] else "") if p else f"**{NON_TROUVE}**") for a, p in preuves) if preuves else ""
 
 
 def texte_proposition(p, admin, seul=None):
@@ -495,11 +512,14 @@ def passe(c, nuit, journal, forge, dans_plage):
         manq = [("familles", "famille d'équipements", *x) for x in courtier.familles] + [("actions", "action", *x) for x in courtier.manquantes]
         nouveau = bool(props) or not manq
         for dossier, sorte, nom, d, raison in manq:
-            pr, neuve = proposer_declaration(c, forge, dossier, nom, d, raison, t, lue)
+            trouves = courtier.preuves.get(nom, []) if dossier == "actions" else []
+            preuves = texte_preuves(trouves, t.get("html_url", "").split(f"/{depot}/")[0])
+            pr, neuve = proposer_declaration(c, forge, dossier, nom, d, raison + preuves, t, lue)
             nouveau |= neuve
             corps.append(f"Il manque une {sorte}, « {nom} », proposée ici : {pr}. Elle n'existera qu'après relecture et fusion ; "
-                         f"laisse l'étiquette « {ETIQUETTE} » pour que Hibou reprenne ce ticket la nuit suivante.")
-            lignes.append(f"- Ticket #{t['number']} : {sorte} « {nom} » à relire ({pr}).")
+                         f"laisse l'étiquette « {ETIQUETTE} » pour que Hibou reprenne ce ticket la nuit suivante." + (preuves if neuve else ""))
+            absent = f" **{NON_TROUVE[0].upper()}{NON_TROUVE[1:]}**, à vérifier avant de fusionner." if neuve and not all(p for _, p in trouves) else ""
+            lignes.append(f"- Ticket #{t['number']} : {sorte} « {nom} » à relire ({pr}).{absent}")
         if doc.absents:
             corps.append(f"Documentation non lue : {', '.join(sorted(set(doc.absents)))}.")
         if not props and not manq:
@@ -852,6 +872,15 @@ assert regles_fusionnees([{"action": "vlan-ajouter", "equipement": "*", "mode": 
 _T = {"title": "Description du port 5", "body": "Sur sw1, mets « Imprimante »."}
 assert attente_obligee({"equipement": "sw1"}, _T, [{"relu": True}]) is None and attente_obligee({"equipement": "sw1"}, _T, [{"relu": False}])
 assert attente_obligee({"equipement": "sw10"}, _T, []) and attente_obligee({"equipement": "coeur"}, _T, [])
+_K = {"nom": "vlan-nommer", "libelle": "Nommer", "famille": "nac", "risque": "faible", "parametres": {"id": "[0-9]+", "nom": "[a-z]+"}, "etat": "/api/vlans/{id}",
+      "avant": {"ancien": "nom"}, "attendu": {"nom": "{nom}"}, "lignes": ['PATCH /api/vlans/{id} {"nom": "{nom}"}'], "retour": ['PATCH /api/vlans/{id} {"nom": "{ancien}"}']}
+_DOC = documentation.Documentation({}, None, "")
+for _texte, _cite in (("PATCH /api/vlans/{vlan} : change le nom", True), ("GET /api/vlans/{vlan} : lit le nom", False)):       # N846
+    _DOC.passages = [{"depot": "hibou/materiel", "page": "x/api guide.pdf", "titre": "VLAN", "relu": False, "texte": _texte}]
+    _co = Courtier({"familles_declarees": {"nac": {"libelle": "NAC", "type": "api", "lecture": "/api/vlans", "equipements": ["n1"]}}}, None, lambda *a: None, 7, _DOC)
+    _r = _co.traiter("action_manquante", dict(_K))
+    _p = texte_preuves(_co.preuves["vlan-nommer"], "https://forge")
+    assert _r.startswith("notée") and (NON_TROUVE in _r.lower()) != _cite and (f"**{NON_TROUVE}**" in _p) != _cite and ("x/api%20guide.pdf" in _p) == _cite and _p.count("PATCH") == 1, (_r, _p)
 assert regles_fusionnees([], {"*": "seul", "x;y": "seul", "vlan-ajouter": "toujours"}) == []
 
 

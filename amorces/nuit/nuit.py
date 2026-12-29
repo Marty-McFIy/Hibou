@@ -197,12 +197,21 @@ def appel_api(e, chemin, methode="GET", corps=None):
                 {"Authorization": autorisation} if autorisation else {}, ctx=ctx)
 
 
+PAGE_WEB = re.compile(r"[\ufeff\s]*(<\?xml[^>]*>\s*|<!--.*?-->\s*)*<(!doctype\s+html|html)\b", re.I | re.S)
+
+
 def lire_api(e):
+    """Chaque chemin déclaré, en GET. Sans chemin, ou devant une page web (accueil, connexion), la lecture est en échec (N845)."""
+    chemins = e.get("commandes") or ([""] if urllib.parse.urlsplit(e["adresse"]).path.strip("/") else [])
+    if not chemins:
+        raise RuntimeError("illisible : aucun chemin de lecture déclaré, à refaire avec « hibou nuit ajouter » et le même nom")
     sortie = []
-    for chemin in e.get("commandes") or [""]:
+    for chemin in chemins:
         url = e["adresse"].rstrip("/") + ("/" + chemin.lstrip("/") if chemin else "")
         journal("nuit lecture api", f"{e['nom']} : GET {url}")
         r = appel_api(e, chemin)
+        if isinstance(r, str) and PAGE_WEB.match(r):
+            raise RuntimeError(f"illisible : {url} rend une page web, pas des données ; chemin ou accès à revoir")
         sortie.append(f"## GET {url}\n" + (json.dumps(r, indent=1, ensure_ascii=False, sort_keys=True) if not isinstance(r, str) else r))
     return "\n\n".join(sortie)
 
@@ -573,6 +582,19 @@ assert analyse_valable("### Anomalies\n- a\n### Écarts de configuration\naucun\
 assert not analyse_valable("### Anomalies\n### Écarts\n### Actions\n" + "x\n" * 10)
 assert not analyse_valable("### Anomalies\n### Écarts\n### Actions\n## cat /etc/hosts\n1.2.3.4 a")
 assert not analyse_valable("du texte sans sections")
+assert all(PAGE_WEB.match(x) for x in ("<!DOCTYPE html><html>", "\ufeff\n<html lang=fr>", "<?xml version='1.0'?>\n<!-- a -->\n<!doctype HTML PUBLIC>"))
+assert not any(PAGE_WEB.match(x) for x in ("", "ok", "<?xml version='1.0'?><response status='success'/>", "disque plein <html>", "<htmlx>"))
+if os.environ.get("HIBOU_AUTOTEST"):         # N845 : page d'accueil, chemin absent, puis vraie réponse
+    def appel_api(e, chemin):                # noqa: F811 — sans réseau, dans l'autotest seulement
+        return {"disque": 98} if chemin == "/api/etat" else "<!doctype html><title>Connexion</title>"
+    journal_, journal = journal, lambda *a: None
+    for _cmds in ([], ["/api/etat", "/"]):
+        try:
+            raise AssertionError(lire_api({"nom": "x", "adresse": "https://x/", "commandes": _cmds}))
+        except RuntimeError as _x:
+            assert "illisible" in str(_x)
+    assert '"disque": 98' in lire_api({"nom": "x", "adresse": "https://x", "commandes": ["/api/etat"]})
+    journal = journal_
 
 def valider(action, i, qui):
     """hibou-nuit appliquer|refuser|annuler <id> <qui> : lancé par l'hôte après une demande signée de la page d'administration."""

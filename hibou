@@ -18671,10 +18671,14 @@ nuit() {
       demander adr "$([[ $type == api ]] && echo "Adresse de l’API (https://…)" || echo "Adresse IP ou nom")" "" '.'
       cpt=""; port=""
       [[ "$type" != ssh ]] || { demander cpt "Compte en lecture seule sur l’équipement" "hibou-nuit" '^[A-Za-z0-9._@-]+$'; demander port "Port SSH" "22" '^[0-9]{1,5}$'; }
-      demander cmds "Commandes de lecture, séparées par des virgules (« - » : celles par défaut)" "-" '.'
+      if [[ "$type" == api ]]; then   # N845 : sans chemin, l’API répondait par sa page d’accueil ; un chemin était refusé comme une commande SSH
+        demander cmds "Chemins de lecture de l’API, séparés par des virgules (ex. /api/v1/etat)" "" '^/[^,[:space:]]+(,/[^,[:space:]]+)*$'
+      else
+        demander cmds "Commandes de lecture, séparées par des virgules (« - » : celles par défaut)" "-" '.'
+      fi
       [[ "$cmds" == - ]] && cmds=""
       [[ "$cmds" != *"|"* && "$cmds" != *";"* ]] || erreur "Pas de « | » ni de « ; » dans les commandes."
-      if [[ -n "$cmds" ]]; then
+      if [[ -n "$cmds" && "$type" != api ]]; then
         local refus; refus=$(PYTHONDONTWRITEBYTECODE=1 python3 -I -c 'import importlib.util, sys
 s = importlib.util.spec_from_file_location("nuit", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
 print(", ".join(c.strip() for c in sys.argv[2].split(",") if not m.lecture_seule(c.strip())))' "$ICI_HIBOU/amorces/nuit/nuit.py" "$cmds") \

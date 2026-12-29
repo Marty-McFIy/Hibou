@@ -96,6 +96,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Switch de remplacement** : dernière configuration prête à poser, marche à suivre et câbles à rebrancher (N857).
 - **Bientôt plein** : disque, mémoire ou ports d’un switch, annoncés jusqu’à 90 jours avant (N858).
 - **Changement en plusieurs étapes** : un ticket, plusieurs switchs, une seule validation ; si une étape échoue, tout est annulé (N859).
+- **Équipement lu par API** : son chemin de lecture est demandé et accepté ; sans chemin, ou devant une page web, le rapport dit « illisible » au lieu de se taire (N845).
+- **Action proposée** : chaque appel est cherché dans la documentation. La page est citée, sinon « appel non trouvé dans la documentation » (N846).
 
 ### Modèles et vitesse
 

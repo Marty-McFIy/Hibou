@@ -4624,6 +4624,27 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   arrêt provoqué à quatre étapes puis reprise, avec publication et page changée entre les deux ; équipe neuve, membre retiré, équipe supprimée, jeton refusé ; site, partage et recherche construits avec le vrai mkdocs ; installation neuve. Autotest : séparation,
   crochet et réunion des pages. **Pas essayé : une mise à jour complète de forge, le vrai runner, le vrai chat.**
 
+## Hibou · Infra : lectures par API et appels proposés, 0.35.0 (N845, N846)
+
+### N845 — Une API lue par sa page d’accueil, sans que le rapport le dise
+
+- Constat (banc) : un équipement déclaré en `api` sans chemin rendait sa page web d’accueil. La lecture passait pour bonne ; le rapport du matin n’a rien signalé alors que le disque de l’équipement était plein.
+- Cause : sans chemin, Hibou lisait la racine de l’adresse et acceptait n’importe quelle réponse. En amont, `hibou nuit ajouter` contrôlait les chemins d’API avec la liste des commandes SSH : `/api/…`
+  était toujours refusé, donc laisser vide était la seule façon de déclarer une API.
+- Diff : `hibou nuit ajouter` demande au moins un chemin pour une API et l’accepte. La nuit, une API sans chemin ou qui répond par une page web compte comme une lecture en échec, notée « illisible » avec la raison
+  et le geste, en tête du rapport. Une réponse XML reste lue. La même règle vaut quand Hibou prépare un changement.
+- À faire après la mise à jour : déclarer de nouveau, sous le même nom, les API ajoutées sans chemin ; le rapport les nomme.
+- Test : autotest (page d’accueil, chemin absent, page web après une bonne réponse, XML, JSON) et vrai serveur HTTPS local. **Pas essayé : un vrai équipement.**
+
+### N846 — Une action proposée avec un appel d’API inventé
+
+- Constat (banc) : pour une action absente de la liste, Hibou a décrit un appel qui n’existe pas, alors que le manuel était dans `materiel`. Rien n’a été appliqué.
+- Cause : rien ne comparait l’action décrite par le modèle à la documentation ; la pull request ne citait que les pages consultées.
+- Diff : Hibou cherche lui-même chaque appel (méthode et chemin) ou chaque commande dans toutes les pages lisibles, manuels compris. La pull request et le ticket donnent la page qui le montre, sinon « appel non
+  trouvé dans la documentation », repris dans le rapport. Le modèle reçoit la même réponse tout de suite et peut corriger dans la nuit.
+- Limites : le corps JSON n’est pas comparé ; un manuel qui donne l’adresse de base d’un côté et la fin du chemin de l’autre fait dire « non trouvé » à tort. Dans ce sens, une personne vérifie, rien n’est caché.
+- Test : autotest (chemin avec champ, exemple `curl`, autre méthode, autre version, chemin plus long, commande SSH). **Pas essayé : le vrai modèle, un vrai manuel PDF.**
+
 ## Comptes appliqués vite, 0.35.0 (N825 à N827)
 
 ### N825 — Une personne ajoutée ou retirée refaisait toute la mise à jour des trois serveurs

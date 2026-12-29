@@ -1351,6 +1351,8 @@ la veille, puis actions proposées. Le dépôt garde l’historique des configur
 
 Pour un équipement en SSH, crée un compte sans droit d’écriture et pose dessus la clé affichée par l’installation. Toute commande d’écriture est refusée avant l’envoi, et chaque lecture va au journal d’audit.
 
+Pour un équipement lu par API, donne au moins un chemin qui rend son état, par exemple `/api/v1/etat`. Si le rapport le dit « illisible », il a répondu par une page web ou n’a pas de chemin : déclare-le de nouveau, sous le même nom.
+
 `./hibou nuit plage 22:00-05:00` change l’horaire.
 
 ## Suivre ton parc matériel
@@ -2205,6 +2207,8 @@ Sur Proxmox, Hibou · Infra a un accès en lecture seule (rôle `PVEAuditor`). R
 ## Ajouter une action
 
 S’il lui manque une action, Hibou la décrit et ouvre une pull request dans `hibou-nuit` (`actions/<nom>.json`). Relis-la une fois ; à la fusion, elle rejoint la liste.
+
+Hibou cherche chaque appel dans ta documentation et cite la page. « Appel non trouvé dans la documentation » : vérifie-le dans le manuel de l’équipement avant de fusionner, il n’existe peut-être pas.
 
 Une action ne contient jamais de code. Les lignes qui effacent, redémarrent ou touchent aux comptes et aux accès sont refusées : `reload`, `erase`, `username`, `aaa`, `line vty`…
 

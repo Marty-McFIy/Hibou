@@ -6,8 +6,8 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N780, N884 à N886),
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
-fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843.
-Numéros libres : N782 à N789, N792 à N799, N828, N829, N845 à N849 ; banc : N923 à N932 pris, libre à partir de N933. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
+fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843, puis N845, N846.
+Numéros libres : N782 à N789, N792 à N799, N828, N829, N847 à N849 ; banc : N923 à N932 pris, libre à partir de N933. À refusionner avec la 0.28.0 quand elle change ; fait le 27/12
 et le 28/12 (cda34d0, corrections du banc N896 à N919 et N932 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
@@ -132,6 +132,8 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les étapes 1, 7 
 - `SUIVI.md` et `remplacement/` relus : défauts vrais, aucun secret recopié dans `SUIVI.md` (N856, N857). La prévision (N858) demande 14 nuits : à regarder plus tard.
 - Ticket « VLAN 30 sur sw1 et sw2, et sur leur lien », étiquette « à préparer », sur deux faux switchs en SSH. Attendu : le vrai modèle propose une suite, pas trois propositions ; « Appliquer » dans la page
   d’administration réussit ; avec le second switch qui refuse la dernière ligne, tout est annulé (N859).
+- Équipement en API : `hibou nuit ajouter` avec un chemin qui donne l’état des disques, puis un second sans jeton valide. Attendu : le premier lu, le second « illisible » en tête du rapport (N845).
+  Ticket pour une action absente de la liste, manuel de l’équipement dans `materiel` : la pull request cite la page de chaque appel ; manuel retiré : « appel non trouvé dans la documentation » (N846).
 - Ensuite, carte dev libre, une à trois heures : `hibou evaluer agents`. Tableau au journal ; si une organisation bat « natif », en faire la valeur par défaut de `HIBOU_AGENTS`. Tous réussis
   partout : ajouter des projets plus durs avant de conclure (N808).
 

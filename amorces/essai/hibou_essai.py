@@ -668,9 +668,14 @@ def agent(url, depot):
                  + (f" : « {extrait(fin)} »)" if fin else ")")); return
     pr = prs[0]
     fichiers = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/files")
+    if not fichiers:   # diff de la pull request calculé après sa création : une seconde lecture avant de conclure
+        time.sleep(10)
+        fichiers = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/files")
     lie = "#1" in (pr.get("body") or "")
     if not fichiers:
-        resultat("attention", "Agent de code", "pull request vide")
+        commits = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/commits") or []
+        resultat("attention", "Agent de code", f"pull request vide (branche {pr['head']['ref']} → {pr['base']['ref']}, "
+                 f"{len(commits)} commit(s) : {extrait(' / '.join((c.get('commit') or {}).get('message', '').split(chr(10))[0] for c in commits[:3]))})")
     else:
         resultat("ok" if lie else "attention", "Agent de code (ticket → pull request)",
                  f"{time.time() - t0:.0f} s, {len(fichiers)} fichier(s)" + (", ticket lié" if lie else ", ticket non lié"))

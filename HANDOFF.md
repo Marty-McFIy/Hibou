@@ -64,7 +64,7 @@ faite à la main sur une vraie installation l’autoriserait : ne jamais en déc
 
 - `hibou banc` sans l’étape « avant » compare avec le relevé « avant » d’un passage précédent sans le dire : le refuser ou l’annoncer (vu au banc : comptes d’essai du passage précédent comptés comme perdus).
 
-- Alerte SauvegardeEnRetard du type hors-cluster : double espace dans le message (numéro de VM vide). Paquets nuget microsoft.aspnetcore.app.ref et microsoft.netcore.app.ref à ajouter au miroir pour les projets .NET.
+- Alerte SauvegardeEnRetard du type hors-cluster : double espace dans le message (numéro de VM vide). Paquets nuget microsoft.aspnetcore.app.ref et microsoft.netcore.app.ref absents du miroir : demandés quand un projet vise une autre version de .NET que celle du SDK livré (net8.0 avec le SDK 10, par exemple) ; hors Internet, un tel projet ne se compile pas. Projet demandeur non retrouvé (la mesure hibou_miroir_manquant ne le porte pas : l’y ajouter).
 
 - `hibou nuit` : une lecture `api` qui rend une page HTML, ou déclarée sans chemin, doit sortir « illisible » au rapport du matin au lieu de passer pour bonne. Le chemin d’API est déjà accepté par la 0.35.0 (N845).
 - Action préparée la nuit : elle doit citer la page de documentation qui contient l’appel, sinon « appel non trouvé dans la documentation » (le banc a vu une API PBS inventée).

@@ -76,6 +76,7 @@ faite à la main sur une vraie installation l’autoriserait : ne jamais en déc
 - `cles_preparation` lit $HOME : `: "${HOME:=/root}"` si `hibou` peut tourner sans HOME (aucun service livré ne l’appelle aujourd’hui).
 - Sauvegarde de 210 de 50 Go : voir si le miroir (paquets, images), refait depuis le bundle, doit y être.
 - `hibou partage exporter` vers un autre dossier quand un partage existe déjà : le stockage `hibou-bundle` du cluster garde l’ancien export (il n’est créé que s’il manque) et le service des demandes de la page (`admin-web tirer`) garde l’ancien chemin ; l’hôte perd le bundle partagé. Mettre à jour l’export du stockage et relancer `admin-web activer`, ou refuser en le disant.
+- Après un redémarrage simultané des VM doc et dev, le premier message du chat reste sans réponse pendant 5 min (2 fois sur 2 ; doc seule redémarrée : réponse en 36 s). llama-swap est prêt, mais le service de priorité de doc annonce « 1 devant ou en cours » sur le modèle à une seule place ; l’origine de cette demande n’est pas retrouvée. Ses journaux sont tamponnés (tout sort d’un coup à la fin de l’attente) : passer Python en sortie non tamponnée, journaliser qui tient la place, puis corriger.
 - `rafraichir-bundle` (outil du banc) prévient quand les sources des images ont changé ; en produit, `hibou mettre-a-jour` pourrait le signaler aussi.
 
 ## Hibou 0.27.0 « fiabilité » : état au 27/12/2026 (PR 117, base `main`)

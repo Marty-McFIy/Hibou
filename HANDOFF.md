@@ -65,6 +65,9 @@ faite à la main sur une vraie installation l’autoriserait : ne jamais en déc
 - `hibou banc` sans l’étape « avant » compare avec le relevé « avant » d’un passage précédent sans le dire : le refuser ou l’annoncer (vu au banc : comptes d’essai du passage précédent comptés comme perdus).
 
 
+- Créations : 9 schémas sur 10 lisibles au banc ; l’échec vient de parenthèses dans une case sans guillemets. Ajouter à la consigne : texte des cases entre guillemets (A["texte"]), puis remesurer.
+- « pull request vide » de l’essai : la classer en échec (décision du 29/12), pas en attention.
+
 - Alerte SauvegardeEnRetard du type hors-cluster : double espace dans le message (numéro de VM vide). Paquets nuget microsoft.aspnetcore.app.ref et microsoft.netcore.app.ref absents du miroir : demandés quand un projet vise une autre version de .NET que celle du SDK livré (net8.0 avec le SDK 10, par exemple) ; hors Internet, un tel projet ne se compile pas. Projet demandeur non retrouvé (la mesure hibou_miroir_manquant ne le porte pas : l’y ajouter).
 
 - `hibou nuit` : une lecture `api` qui rend une page HTML, ou déclarée sans chemin, doit sortir « illisible » au rapport du matin au lieu de passer pour bonne. Le chemin d’API est déjà accepté par la 0.35.0 (N845).

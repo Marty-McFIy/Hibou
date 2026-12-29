@@ -4645,7 +4645,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Limites : le corps JSON n’est pas comparé ; un manuel qui donne l’adresse de base d’un côté et la fin du chemin de l’autre fait dire « non trouvé » à tort. Dans ce sens, une personne vérifie, rien n’est caché.
 - Test : autotest (chemin avec champ, exemple `curl`, autre méthode, autre version, chemin plus long, commande SSH). **Pas essayé : le vrai modèle, un vrai manuel PDF.**
 
-## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782, N783, N828, N829, N847 à N849)
+## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782 à N785, N828, N829, N847 à N849)
 
 ### N847 — Projet .NET 8 ou 9 impossible à construire hors Internet, sans que l’alerte dise lequel
 
@@ -4691,6 +4691,21 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : avant toute copie, la commande s’arrête si le stockage pointe ailleurs (autre dossier ou autre hôte) et donne les commandes à lancer. L’export réussi, le service des demandes passe au dossier partagé
   et redémarre. Relancer vers le même dossier ne change rien.
 - Test : autotest (même dossier, autre dossier, autre hôte, stockage absent ; service déjà bon, à changer, absent). **Pas essayé : un vrai cluster.**
+
+### N784 — Serveur dev dit libre pendant la lecture de son modèle
+
+- Constat (relecture, en cherchant pourquoi le premier message du chat attend plus de 5 minutes après un redémarrage de doc et dev) : avec N781, dev lit son modèle dès le démarrage. Pendant ce temps il
+  se disait libre, et doc pouvait lui envoyer la première question.
+- Cause : llama-swap cite aussi un modèle en cours de lecture (« starting ») ; seule l’annonce du chat (N917) regardait son état.
+- Diff : un seul calcul, `prets`, pour le renfort, l’annonce du chat et la mesure « modèle chargé ».
+- Test : autotest ; vrai llama-swap v286 et vrai relais, modèles simulés de 12 s à lire : « libre » seulement une fois le modèle prêt (dès le départ avant). Une demande abandonnée pendant la lecture rend bien la place.
+- **Reste ouvert** : l’attente de plus de 5 minutes elle-même, vue deux fois au banc, n’est ni reproduite ni expliquée. Le renfort a pu la cacher quand doc seule redémarre. À rejouer avec dev arrêté.
+
+### N785 — Le journal ne disait pas qui occupe le modèle
+
+- Constat (banc) : « 1 devant ou en cours », sans moyen de savoir quelle demande.
+- Diff : la ligne d’attente nomme qui tient la place et depuis quand. Une demande qui met plus d’une minute à recevoir sa première réponse, ou qui est abandonnée avant, laisse une ligne. Jamais de contenu.
+- Test : mêmes conditions que N784, attente et abandon.
 
 ### N782 — Clés de signature introuvables sans dossier personnel
 

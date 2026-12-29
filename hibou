@@ -1440,6 +1440,7 @@ compteur = itertools.count()
 class Porte:
     def __init__(self):
         self.occupe, self.file = False, []
+        self.qui = ""   # nom de la clé qui tient la place (N785, journal)
         self.depuis, self.arrivees = None, {}   # début de la requête en cours, arrivée de chaque requête en attente (alerte « file bloquée »)
 
     async def prendre(self, rang):
@@ -1510,6 +1511,11 @@ def lire_sse(tampon):
                     except ValueError:
                         pass
     return evts, tampon
+
+
+def prets(reponse):
+    """Modèles prêts à répondre d’après /running de llama-swap. N784 : un modèle en cours de lecture y figure aussi (« starting »)."""
+    return {m.get("model") for m in reponse.get("running", []) if m.get("state", "ready") == "ready"}
 
 
 def verdict_relance(contenu, outils_appeles, fini):
@@ -1710,7 +1716,7 @@ def servir():
             charges, actif = set(), 1
             try:   # N914 : sans délai, un llama-swap arrêté laissait la page des mesures en attente, sans alerte
                 async with req.app["session"].get(amont + "/running", timeout=ClientTimeout(total=5)) as r:
-                    charges = {m.get("model") for m in (await r.json(content_type=None)).get("running", [])}
+                    charges = prets(await r.json(content_type=None))
             except Exception:
                 actif = 0
             return web.Response(text=mesures.texte(portes, charges) + f"hibou_llm_serveur_actif {actif}\n", content_type="text/plain")
@@ -1722,7 +1728,7 @@ def servir():
             charge = True   # N917 : modèle pas encore en mémoire (premier appel après un démarrage) : le chat le dit
             try:
                 async with req.app["session"].get(amont + "/running", timeout=ClientTimeout(total=3)) as r:
-                    charge = req.query.get("modele", "") in {x.get("model") for x in (await r.json(content_type=None)).get("running", []) if x.get("state", "ready") == "ready"}
+                    charge = req.query.get("modele", "") in prets(await r.json(content_type=None))
             except Exception:
                 pass
             return web.json_response({"devant": devant, "charge": charge})
@@ -1733,7 +1739,7 @@ def servir():
             if libre:
                 try:
                     async with req.app["session"].get(amont + "/running", timeout=ClientTimeout(total=3)) as r:
-                        libre = m in {x.get("model") for x in (await r.json(content_type=None)).get("running", [])}
+                        libre = m in prets(await r.json(content_type=None))
                 except Exception:
                     libre = False
             return web.json_response({"libre": libre})
@@ -1752,10 +1758,11 @@ def servir():
             porte = portes.setdefault(modele, Porte())
             attente = len(porte.file) + porte.occupe
             if attente:
-                print(f"{u['nom']} (rang {u['rang']}) attend {modele} : {attente} devant ou en cours", flush=True)
+                print(f"{u['nom']} (rang {u['rang']}) attend {modele} : {attente} devant ou en cours, place tenue par {porte.qui} depuis {porte.ages()[0]:.0f} s", flush=True)
             debut = time.monotonic()
             await porte.prendre(u["rang"])
-            attente = time.monotonic() - debut
+            porte.qui, pris, premier = u["nom"], time.monotonic(), None
+            attente = pris - debut
             mesures.ajouter("hibou_llm_requetes_total", 1, modele=modele, utilisateur=u["nom"])
             mesures.ajouter("hibou_llm_attente_secondes_total", attente, modele=modele, utilisateur=u["nom"])
             mesures.fixer("hibou_llm_attente_derniere_secondes", round(attente, 2), modele=modele)
@@ -1787,6 +1794,7 @@ def servir():
                     relancer = False
                     async for bloc in r.content.iter_any():
                         if porte:
+                            premier = premier or time.monotonic() - pris
                             fin = (fin + bloc)[-65536:]
                         if not surveiller:
                             await rep.write(bloc)
@@ -1820,6 +1828,9 @@ def servir():
         finally:
             if porte:
                 porte.rendre()
+                if (premier or time.monotonic() - pris) > 60:   # N785 : ce qui a tenu la place sans rien rendre
+                    print(f"{u['nom']} : {modele}, " + (f"première réponse au bout de {premier:.0f} s" if premier
+                          else f"aucune réponse en {time.monotonic() - pris:.0f} s, demande abandonnée"), flush=True)
                 t = lire_timings(fin)
                 if t:
                     mesures.ajouter("hibou_llm_tokens_prompt_total", t.get("prompt_n", 0), modele=modele, utilisateur=u["nom"])
@@ -1867,6 +1878,7 @@ async def _autotest():
     m = Mesures({"x": 1024}); m.ajouter("hibou_llm_requetes_total", 1, modele="x", utilisateur="alice")
     texte = m.texte({"x": Porte()}, {"x"})
     assert 'hibou_llm_requetes_total{modele="x",utilisateur="alice"} 1.0' in texte and 'hibou_llm_charge{modele="x"} 1' in texte, texte
+    assert prets({"running": [{"model": "a", "state": "starting"}, {"model": "b", "state": "ready"}, {"model": "c"}]}) == {"b", "c"} and not prets({})
     # Relance : annonce sans appel d’outil → relancer ; réponse normale ou appel d’outil → passer, sans retenue inutile.
     assert verdict_relance("Je cherche les recommandations de l’ANSSI sur les mots de passe dans la base de connaissances.", False, True) == "relancer"
     assert verdict_relance("Je vais consulter la documentation.", False, True) == "relancer"

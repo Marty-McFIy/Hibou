@@ -36,6 +36,7 @@ TITRES = {
     "EvaluationEnRecul": "Évaluation en recul",
     "FileBloquee": "File bloquée",
     "GpuTropChaud": "Carte graphique trop chaude",
+    "HorsClusterEnEchec": "Sauvegarde hors cluster en échec",
     "HorsClusterJamaisReussie": "Sauvegarde hors cluster jamais réussie",
     "MachineInjoignable": "Machine injoignable",
     "ModeleModifie": "Fichier de modèle modifié",

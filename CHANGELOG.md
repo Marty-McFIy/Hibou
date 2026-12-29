@@ -99,6 +99,14 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Équipement lu par API** : son chemin de lecture est demandé et accepté ; sans chemin, ou devant une page web, le rapport dit « illisible » au lieu de se taire (N845).
 - **Action proposée** : chaque appel est cherché dans la documentation. La page est citée, sinon « appel non trouvé dans la documentation » (N846).
 
+### Corrigé d’après les essais de la 0.28.0
+
+- **Projets .NET 8 et 9** : applications et sites se construisent aussi sans Internet. Quand un paquet manque, l’alerte nomme le projet qui le demande (N847).
+- **Sauvegarde hors cluster ratée** : l’alerte part tout de suite, sans attendre 26 heures ; elle ne sonne plus après un retrait (N849).
+- **Schémas** : le texte des cases est mis entre guillemets, une parenthèse ne les rend plus illisibles (N829).
+- **`hibou evaluer tout --min-p 0`** : essaie ce réglage sans toucher aux scores suivis (N828).
+- **`hibou banc`** : dit de quand date le relevé auquel il compare (N848). Clés de signature trouvées aussi sans dossier personnel (N782).
+
 ### Modèles et vitesse
 
 - **Comparer un modèle candidat** : ceux des paliers 96 et 128 Go sont enfin mesurés, et aucun ne demande plus de mémoire système en plus (N374).

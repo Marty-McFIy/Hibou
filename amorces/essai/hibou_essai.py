@@ -682,7 +682,7 @@ def agent(url, depot):
     lie = "#1" in (pr.get("body") or "")
     if not fichiers:
         commits = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/commits") or []
-        resultat("attention", "Agent de code", f"pull request vide (branche {pr['head']['ref']} → {pr['base']['ref']}, "
+        resultat("echec", "Agent de code", f"pull request vide (branche {pr['head']['ref']} → {pr['base']['ref']}, "
                  f"{len(commits)} commit(s) : {extrait(' / '.join((c.get('commit') or {}).get('message', '').split(chr(10))[0] for c in commits[:3]))})")
     else:
         resultat("ok" if lie else "attention", "Agent de code (ticket → pull request)",

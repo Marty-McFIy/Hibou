@@ -4645,6 +4645,51 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Limites : le corps JSON n’est pas comparé ; un manuel qui donne l’adresse de base d’un côté et la fin du chemin de l’autre fait dire « non trouvé » à tort. Dans ce sens, une personne vérifie, rien n’est caché.
 - Test : autotest (chemin avec champ, exemple `curl`, autre méthode, autre version, chemin plus long, commande SSH). **Pas essayé : le vrai modèle, un vrai manuel PDF.**
 
+## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782, N828, N829, N847 à N849)
+
+### N847 — Projet .NET 8 ou 9 impossible à construire hors Internet, sans que l’alerte dise lequel
+
+- Constat (banc) : l’alerte « Dépendance manquante » donnait des paquets de base de .NET, demandés par un projet qui vise une autre version que le SDK 10 livré. Le projet n’était pas nommé.
+- Cause : le miroir ne préparait que des bibliothèques en `net10.0` et `net8.0`. Une application ou un site en `net8.0` demande aussi l’hôte d’exécution (`Microsoft.NETCore.App.Host.linux-x64`), absent ;
+  `net9.0` n’avait rien. La mesure ne portait que le nom du paquet : le compte de la CI est commun à tous les dépôts.
+- Diff : le miroir prépare une application en `net10.0`, `net9.0` et `net8.0` (`hibou-miroir.py`), environ 32 Mo de paquets de base en tout. La mesure porte le demandeur : Hibou · Code, une personne, ou les dépôts dont la
+  CI tournait à cet instant ; l’alerte le dit.
+- Limites : deux CI au même moment sont nommées toutes les deux. `net6.0` et `net7.0`, sans correctifs depuis 2024, restent absents.
+- Test : autotest ; sans réseau, avec les seuls paquets du miroir, console et site construits et lancés en 8.0 et 9.0 (l’application 8.0 échouait avant) ; vraie Forgejo 17.0.5 : paquets
+  acceptés et servis ; règle d’alerte jouée par `promtool`. Les 404 du banc sur les packs de références 8.0 n’ont pas été reproduits. **Pas essayé : un bundle complet.**
+
+### N848 — `hibou banc` comparait à un vieux relevé sans le dire
+
+- Constat (banc) : sans l’étape « avant », les comptes d’essai du passage précédent, retirés depuis, comptaient comme perdus.
+- Cause : le relevé de départ est gardé d’un passage à l’autre, ce qu’il faut pour `hibou banc retour` seul, mais rien ne disait sa date.
+- Diff : une ligne « attention » donne sa date et prévient de l’effet. L’essai de l’agent classe aussi une pull request vide en échec, plus en attention.
+- Test : autotest du banc, avec et sans « avant ».
+
+### N849 — Sauvegarde hors cluster ratée, annoncée seulement 26 heures après la dernière réussite
+
+- Constat (banc) : une tentative manquée à 4 h 30 n’était signalée que deux heures plus tard, par l’alerte de retard, dont le message avait deux espaces de suite.
+- Cause : seule la réussite était mesurée. À la lecture : quand la sauvegarde hors cluster est retirée, sa dernière réussite restait mesurée et l’alerte de retard aurait sonné sans fin.
+- Diff : chaque tentative écrit réussite ou échec ; alerte « Sauvegarde hors cluster en échec » aussitôt, et ligne au diagnostic. Mesures effacées au retrait. Numéro de machine vide : plus de double espace.
+- Test : script joué avec une forge simulée (échec, puis sortie normale), 23 règles acceptées et alertes jouées par `promtool`. **Pas essayé : un vrai Proxmox Backup Server.**
+
+### N829 — Un schéma sur dix illisible
+
+- Constat (banc) : une parenthèse dans une case sans guillemets empêche Mermaid de lire le schéma.
+- Diff : la consigne des Créations demande le texte de chaque case entre guillemets, avec un exemple, pour Hibou et Hibou · Code.
+- Test : aucun modèle rejoué. **À mesurer au banc : dix schémas.**
+
+### N828 — Essayer un réglage du modèle sans fausser le suivi
+
+- Constat (banc) : l’essai prévu de `min_p` à 0 n’était pas faisable, l’option n’existait pas.
+- Diff : `hibou evaluer <doc|dev|tout> --min-p <0 à 1>` envoie ce réglage avec chaque tâche. Les résultats ont leur propre fichier ; ni Grafana, ni l’historique, ni l’alerte de recul ne changent.
+- Test : faux serveur (champ envoyé seulement avec l’option), sept formes de la commande. **À mesurer au banc.**
+
+### N782 — Clés de signature introuvables sans dossier personnel
+
+- Constat (relecture au banc) : lancé par un service sans variable `HOME`, `hibou` s’arrêtait sur « variable sans valeur » en cherchant ses clés. Aucun service livré ne le fait aujourd’hui.
+- Diff : `/root` par défaut dans `cles_preparation`.
+- Test : fonction appelée sans `HOME`, sous `set -u`.
+
 ## Comptes appliqués vite, 0.35.0 (N825 à N827)
 
 ### N825 — Une personne ajoutée ou retirée refaisait toute la mise à jour des trois serveurs

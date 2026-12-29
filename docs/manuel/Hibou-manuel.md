@@ -967,7 +967,7 @@ dépendances », avec un tableau avant et après. Il n’y en a jamais qu’une 
 
 La forge sert les paquets pip, npm, Maven, NuGet, Cargo, Go, Debian, RPM, les dépôts git et les images Docker du miroir. L’agent et les tests sont déjà réglés dessus.
 
-S’il manque un paquet, Hibou prévient les administrateurs avec son nom. Ils l’ajoutent au prochain bundle (chapitre 16).
+S’il manque un paquet, Hibou prévient les administrateurs avec son nom et celui du projet qui le demande. Ils l’ajoutent au prochain bundle (chapitre 16).
 
 # Partie C — Administrer
 
@@ -2379,7 +2379,7 @@ Devant une commande, pour cette fois seulement :
 | Sujet | Noms |
 | --- | --- |
 | Services | `ServiceArrete`, `ServicesPasSurveilles`, `MachineInjoignable`, `ControleEnEchec`, `SupervisionEnErreur` |
-| Sauvegarde de nuit | `SauvegardeEnRetard`, `SauvegardeJamaisReussie`, `HorsClusterJamaisReussie` |
+| Sauvegarde de nuit | `SauvegardeEnRetard`, `SauvegardeJamaisReussie`, `HorsClusterEnEchec`, `HorsClusterJamaisReussie` |
 | Essai de restauration | `EssaiRestaurationEnEchec`, `EssaiRestaurationAncien`, `EssaiRestaurationJamaisFait` |
 | Essai de reprise | `EssaiRepriseEnEchec`, `EssaiRepriseAncien`, `EssaiRepriseJamaisFait` |
 | Cartes et modèles | `GpuTropChaud`, `AttenteLongue`, `FileBloquee`, `ContexteSature`, `ModelesEnRecul`, `ModeleModifie`, `EvaluationEnRecul`, `EvaluationAncienne` |

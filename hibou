@@ -3418,7 +3418,7 @@ empreintes_signees() {  # bundle → lignes de SHA256SUMS couvertes par la signa
 }
 pq_disponible() { openssl list -signature-algorithms 2>/dev/null | grep -q 'ML-DSA-87'; }
 cles_preparation() {  # → CLES_PREPA : dossier des clés de la machine connectée (créées au premier appel)
-  local d=${HIBOU_CLES_PREPARATION:-$HOME/.hibou-preparation}; CLES_PREPA=$d
+  local d=${HIBOU_CLES_PREPARATION:-${HOME:-/root}/.hibou-preparation}; CLES_PREPA=$d
   if [[ ! -f "$d/mldsa87.pem" || ! -f "$d/ed25519" ]]; then
     pq_disponible || erreur "OpenSSL de cette machine trop ancien pour la signature ML-DSA (3.5 ou plus récent)." "Prépare le bundle sur Ubuntu 26.04 ou Debian 13."
     install -d -m 700 "$d"
@@ -4862,7 +4862,8 @@ hors_cluster_installer() {  # hôte de forge ; bundle
   local b=$1 f=/usr/local/bin/hibou-hors-cluster
   if ! pbs_actif || ! composant sauvegarde; then
     systemctl disable --now hibou-hors-cluster.timer hibou-essai-reprise.timer >/dev/null 2>&1 || true
-    rm -f /etc/hibou/hors-cluster.env /etc/hibou/hors-cluster.cle
+    # Mesures retirées aussi (N849) : la dernière réussite vieillirait et l’alerte « en retard » sonnerait sans fin.
+    rm -f /etc/hibou/hors-cluster.env /etc/hibou/hors-cluster.cle /var/lib/prometheus/node-exporter/hibou_hors_cluster{,_echec}.prom
     return 0
   fi
   install -d -m 700 /etc/hibou /var/lib/hibou/hors-cluster/bundle
@@ -4877,7 +4878,12 @@ FORGE_IP=@IP@
 T=/var/lib/hibou/hors-cluster M=/var/lib/prometheus/node-exporter/hibou_hors_cluster.prom
 set -a; . /etc/hibou/hors-cluster.env; set +a
 ssh_forge() { ssh -i /root/.ssh/hibou_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/root/.ssh/hibou_known_hosts "hibou@$FORGE_IP" "$@"; }
-trap 'rm -rf "$T/envoi" "$T/verif" "$T/journal"' EXIT
+fin() {  # N849 : l’échec est mesuré tout de suite, la date de la dernière réussite ($M) reste
+  local c=$?
+  mkdir -p "${M%/*}"; echo "hibou_hors_cluster_echec $(( c != 0 ))" > "$M.echec" && mv "$M.echec" "${M%.prom}_echec.prom"
+  rm -rf "$T/envoi" "$T/verif" "$T/journal"
+}
+trap fin EXIT
 rm -rf "$T/envoi" "$T/verif"; mkdir -p "$T/envoi/forgejo" "$T/envoi/chat" "$T/envoi/bundle" "$T/envoi/audit"
 zip=$(ssh_forge 'ls -t /srv/forgejo/data/sauvegardes/forgejo-*.zip 2>/dev/null | head -1')
 [ -n "$zip" ] || { echo "Aucune copie de Forgejo dans forge (minuterie hibou-sauvegarde-forgejo)."; exit 1; }
@@ -6304,12 +6310,15 @@ groups:
       - alert: SauvegardeEnRetard
         expr: time() - max by (type, vmid) (hibou_sauvegarde_derniere_reussite_timestamp) > 26 * 3600
         for: 10m
-        annotations: { resume: "Aucune sauvegarde {{ $labels.type }} {{ $labels.vmid }} réussie depuis plus de 26 heures." }
+        annotations: { resume: "Aucune sauvegarde {{ $labels.type }}{{ with $labels.vmid }} {{ . }}{{ end }} réussie depuis plus de 26 heures." }
       # B140 : une sauvegarde qui n’a jamais réussi n’a pas de mesure : sans cette règle, aucune alerte.
       - alert: SauvegardeJamaisReussie
         expr: absent(hibou_sauvegarde_derniere_reussite_timestamp{type="forgejo"})
         for: 26h
         annotations: { resume: "La copie nocturne de Forgejo n’a jamais réussi sur forge (journalctl -u hibou-sauvegarde-forgejo)." }
+      - alert: HorsClusterEnEchec   # N849 : dès la tentative manquée, sans attendre les 26 heures de SauvegardeEnRetard
+        expr: max(hibou_hors_cluster_echec) == 1
+        annotations: { resume: "La dernière sauvegarde hors cluster (PBS) a échoué ; la précédente reste sur le PBS. Sur l’hôte de forge : journalctl -u hibou-hors-cluster." }
       - alert: HorsClusterJamaisReussie
         expr: absent(hibou_sauvegarde_derniere_reussite_timestamp{type="hors-cluster"})
         for: 30h
@@ -6342,9 +6351,9 @@ groups:
         for: 1h
         annotations: { resume: "La base de failles de la CI de sécurité a plus de 60 jours : prépare un bundle neuf (telecharger) et mets forge à jour." }
       - alert: DependanceManquante   # 0.19.0 (#55) : paquet demandé au miroir de forge et absent
-        expr: max by (type, paquet) (hibou_miroir_manquant) > 0
+        expr: max by (type, paquet, demandeur) (hibou_miroir_manquant) > 0
         for: 0m
-        annotations: { resume: "{{ $labels.type }} : {{ $labels.paquet }} demandé au miroir de forge et absent ({{ $value }} fois en 7 jours). Ajoute-le à miroir.d sur la machine de préparation, puis apporte un bundle neuf." }
+        annotations: { resume: "{{ $labels.type }} : {{ $labels.paquet }} demandé au miroir de forge{{ with $labels.demandeur }} par {{ . }}{{ end }} et absent ({{ $value }} fois en 7 jours). Ajoute-le à miroir.d sur la machine de préparation, puis apporte un bundle neuf." }
       - alert: RetraitsEnMasse   # N193 : départs en masse retenus, confirmés au passage suivant de la synchronisation
         expr: max(hibou_retraits_en_masse) > 0
         for: 0m
@@ -6375,7 +6384,7 @@ EOF
 EOF
   # Sauvegarde décochée : pas de copie de Forgejo, donc pas d’alerte sur son absence.
   composant sauvegarde || sed -i '/alert: SauvegardeJamaisReussie/,/annotations:.*copie nocturne/d; /B140 : une sauvegarde qui/d; /alert: EssaiRestauration/,/annotations:.*essai de restauration/d' /srv/supervision/prometheus/regles.yml
-  { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsClusterJamaisReussie/,/annotations:.*hors cluster (PBS)/d; /alert: EssaiReprise/,/annotations:.*essai de reprise/d' /srv/supervision/prometheus/regles.yml
+  { composant sauvegarde && pbs_actif; } || sed -i '/alert: HorsCluster/,/annotations:.*hors cluster (PBS)/d; /alert: EssaiReprise/,/annotations:.*essai de reprise/d' /srv/supervision/prometheus/regles.yml
   # shortcut: mise en forme par les modèles de ntfy (paramètres tpl, t, m) ; à vérifier sur la version de ntfy du bundle.
   # ntfy refuse urlquery dans ses modèles (400, toutes les alertes perdues) : le lien ne porte que le nom de l’alerte.
   # Message : résumé de chaque alerte ; avec la documentation (0.14.0), lien vers sa procédure (docs.<domaine>/alertes/<nom>/).
@@ -7938,7 +7947,7 @@ creations_owui() {  # $1 bundle. Panneau « Créations » (0.28.0, #77) : script
     || { rm -f "$d/hibou/mermaid.min.js.n"; note "Créations : Mermaid introuvable dans docs-builder, les schémas ne s’afficheront pas dans le panneau."; }
 }
 creations_consigne() {  # comment écrire une page que le panneau peut montrer
-  echo "Page web, maquette ou petite application demandée : donne un seul bloc html complet, avec un titre (<title>), CSS et JavaScript dedans, sans aucune ressource extérieure (ni CDN, ni police, ni image en ligne) : elle s’ouvre à côté de la conversation, dans le panneau Créations. Pour la corriger, redonne la page entière."
+  echo "Page web, maquette ou petite application demandée : donne un seul bloc html complet, avec un titre (<title>), CSS et JavaScript dedans, sans aucune ressource extérieure (ni CDN, ni police, ni image en ligne) : elle s’ouvre à côté de la conversation, dans le panneau Créations. Pour la corriger, redonne la page entière. Schéma demandé : un bloc mermaid, avec le texte de chaque case entre guillemets, par exemple A[\"Serveur (forge)\"] ; sans guillemets, une parenthèse empêche le schéma de s’afficher."
 }
 saisie_brute_owui() {  # B123 : champ de saisie du chat sans typographie automatique (« -- » devenait « — », « -> » « → », guillemets courbes)
   local d=/srv/hibou/owui-saisie r
@@ -9438,8 +9447,8 @@ EOF
 }
 
 # Évalue les modèles d’un serveur avec hibou-eval, depuis forge (code exécuté dans un conteneur sans réseau).
-evaluer() {  # doc|dev|tout|agents [dossier] — serveurs déployés seulement
-  local quoi="${1:-tout}" b="${2:-$BUNDLE}" role n ligne alias motifs args ip vision familles modeles
+evaluer() {  # doc|dev|tout|agents [dossier] [min_p] — serveurs déployés seulement
+  local quoi="${1:-tout}" b="${2:-$BUNDLE}" min_p="${3:-}" mesures role n ligne alias motifs args ip vision familles modeles
   if [[ "$quoi" == agents ]]; then   # N808 : Hibou · Code seul, avec les sous-agents d'OpenCode, ou avec le vérificateur
     [[ -f /usr/local/lib/hibou/agent_etiquette.py && -f /srv/hibou/opencode.json ]] || erreur "Hibou · Code n’est pas installé ici." "Lance cette commande sur forge, en root."
     install -d /srv/hibou/eval; rsync -a --exclude resultats "$b/amorces/hibou-eval/" /srv/hibou/eval/
@@ -9464,12 +9473,14 @@ evaluer() {  # doc|dev|tout|agents [dossier] — serveurs déployés seulement
     ip="HIBOU_IP_${role^^}"
     etape "Évaluation du serveur $role : ${modeles[*]} ($familles)"
     # Clé de service d’Open WebUI : dernier rang, l’évaluation passe toujours après les utilisateurs.
+    mesures=(--metriques "/srv/supervision/metriques/eval-$role.prom" --historique "$travail/historique.json")
+    [[ -z "$min_p" ]] || mesures=(--min-p "$min_p")   # essai d’un réglage : ni score suivi, ni alerte de recul
     (cd "$travail" && python3 evaluer.py --api "http://${!ip}:8080/v1" --cle-fichier /srv/hibou/secrets/cle-eval \
-      --modeles "$(IFS=,; echo "${modeles[*]}")" --familles "$familles" --reference "$PRINCIPAL" \
-      --serveur "$role" --metriques "/srv/supervision/metriques/eval-$role.prom" --historique "$travail/historique.json") \
+      --modeles "$(IFS=,; echo "${modeles[*]}")" --familles "$familles" --reference "$PRINCIPAL" --serveur "$role" "${mesures[@]}") \
       || note "L’évaluation de $role s’est arrêtée ; les résultats partiels sont dans $travail/resultats."
   done
-  fait "Résultats dans $travail/resultats (CSV et réponses brutes), scores dans https://supervision.$DOMAINE"
+  if [[ -n "$min_p" ]]; then fait "Résultats avec min_p = $min_p dans $travail/resultats (CSV et réponses brutes). Grafana et l’historique gardent les scores d’avant."
+  else fait "Résultats dans $travail/resultats (CSV et réponses brutes), scores dans https://supervision.$DOMAINE"; fi
 }
 
 config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de contexte
@@ -12913,11 +12924,12 @@ manquants_installer() {  # 0.19.0 (#55) : dépendances demandées au miroir de f
 """Hibou : dépendances absentes du miroir de forge (0.19.0, #55), service hibou-miroir-manquants, toutes les 15 minutes.
 
 Lit le journal d'accès de Forgejo (lignes HIBOU-ACCES) : une demande de paquet refusée par 404 (pip, npm, Maven, NuGet,
-Cargo, Go) est comptée par paquet. Métrique hibou_miroir_manquant{type,paquet} (demandes des 7 derniers jours) :
+Cargo, Go) est comptée par paquet. Métrique hibou_miroir_manquant{type,paquet,demandeur} (demandes des 7 derniers jours) :
 l'alerte DependanceManquante dit à l'administrateur quoi ajouter aux listes de miroir.d avant le prochain bundle.
 """
-import json, os, re, subprocess, sys, time, urllib.parse
+import json, os, re, sqlite3, subprocess, sys, time, urllib.parse
 
+BASE = "/srv/forgejo/data/gitea/gitea.db"
 ETAT = os.environ.get("HIBOU_MANQUANTS_ETAT", "/var/lib/hibou/manquants.json")
 PROM = os.environ.get("HIBOU_MANQUANTS_PROM", "/srv/supervision/metriques/miroir.prom")
 P = r"^/api/packages/hibou/"
@@ -12946,7 +12958,24 @@ def lignes(depuis):
     r = subprocess.run(["docker", "logs", "--since", str(int(depuis)), "hibou-forge-forgejo-1"], capture_output=True, text=True)
     return (r.stdout + r.stderr).splitlines()
 
-def lire(texte, etat):
+def depots(quand, base=BASE):
+    """Dépôts dont une exécution de la CI tournait à cet instant (le journal d'accès ne donne que le compte commun « hibou-ci »)."""
+    try:
+        c = sqlite3.connect(f"file:{base}?mode=ro", uri=True, timeout=30)
+        try:
+            return [x for x, in c.execute("SELECT DISTINCT r.owner_name || '/' || r.name FROM action_run a JOIN repository r ON r.id = a.repo_id "
+                                          "WHERE a.started > 0 AND a.started <= ? AND (a.stopped = 0 OR a.stopped >= ?) ORDER BY 1", (quand, quand))]
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return []
+
+def demandeur(compte, quand, base=BASE):
+    if compte == "hibou-ci":
+        return "les tests de " + (" ou ".join(depots(quand, base)) or "la forge")
+    return {"hibou-dev": "Hibou · Code", "-": ""}.get(compte, compte)
+
+def lire(texte, etat, base=BASE):
     for l in texte:
         c = l.split()
         if len(c) < 7 or c[0] != "HIBOU-ACCES" or c[6] != "404":
@@ -12956,6 +12985,8 @@ def lire(texte, etat):
             k = f"{x[0]} {x[1]}"
             e = etat.setdefault(k, {"type": x[0], "paquet": x[1], "vus": []})
             e["vus"].append(int(c[1]))
+            if q := demandeur(c[3], int(c[1]), base):
+                e.setdefault("qui", {})[q] = int(c[1])
 
 def prom(etat, maintenant):
     sortie = ["# HELP hibou_miroir_manquant Demandes de paquets absents du miroir de forge (7 derniers jours)",
@@ -12966,7 +12997,8 @@ def prom(etat, maintenant):
         n = sum(1 for t in e["vus"] if t > maintenant - 7 * 86400)
         if n:
             p = e["paquet"].replace("\\", "").replace('"', "")
-            sortie.append(f'hibou_miroir_manquant{{type="{e["type"]}",paquet="{p}"}} {n}')
+            q = " ; ".join(sorted(x for x, t in e.get("qui", {}).items() if t > maintenant - 7 * 86400))
+            sortie.append(f'hibou_miroir_manquant{{type="{e["type"]}",paquet="{p}",demandeur="{q}"}} {n}')
     return "\n".join(sortie) + "\n"
 
 if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
@@ -12976,6 +13008,7 @@ if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
     lire(lignes(depuis), etat)
     for k in list(etat):   # 30 jours d'historique au plus
         etat[k]["vus"] = sorted(set(t for t in etat[k]["vus"] if t > maintenant - 30 * 86400))
+        etat[k]["qui"] = {x: t for x, t in etat[k].get("qui", {}).items() if t > maintenant - 30 * 86400}
         if not etat[k]["vus"]:
             del etat[k]
     open(PROM + ".n", "w").write(prom(etat, maintenant)); os.replace(PROM + ".n", PROM)
@@ -16299,7 +16332,7 @@ PY
   # Miroir étendu (0.19.0, #55) : paquets manquants reconnus dans le journal de Forgejo, formats Maven, Cargo et Go du miroir.
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/manquants.py <<'PYMQ'$/,/^PYMQ$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.mq.py"
   HIBOU_AUTOTEST=1 python3 -I - "$dp.mq.py" "$ICI_HIBOU/hibou-miroir.py" <<'PY' || erreur "Miroir étendu : calcul incorrect."
-import importlib.util, sys, tempfile, pathlib
+import importlib.util, sqlite3, sys, tempfile, pathlib
 def charger(n, p):
     s = importlib.util.spec_from_file_location(n, p); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
 q, m = charger("mq", sys.argv[1]), charger("miroir", sys.argv[2])
@@ -16313,8 +16346,16 @@ assert q.manquant(P + "cargo/se/rd/serde") == ("cargo", "serde") and q.manquant(
 assert q.manquant(P + "go/github.com/!burnt!sushi/toml/@v/v1.4.0.mod") == ("go", "github.com/BurntSushi/toml@v1.4.0")
 assert q.manquant(P + "go/github.com/a/b/c/@v/list") is None and q.manquant("/api/v1/repos") is None
 etat = {}
-q.lire(["HIBOU-ACCES 100 1.2.3.4 hibou-ci GET " + P + "pypi/simple/absent/ 404 ", "HIBOU-ACCES 101 1.2.3.4 - GET " + P + "pypi/simple/absent/ 401 "], etat)
-assert 'hibou_miroir_manquant{type="pypi",paquet="absent"} 1' in q.prom(etat, 200), q.prom(etat, 200)
+with tempfile.TemporaryDirectory() as t:   # N847 : le demandeur, un dépôt pour la CI (exécution en cours à cet instant)
+    b = sqlite3.connect(t + "/f.db")
+    b.executescript("CREATE TABLE repository (id, owner_name, name); CREATE TABLE action_run (repo_id, started, stopped);"
+                    "INSERT INTO repository VALUES (1, 'hibou', 'outils'), (2, 'hibou', 'site'), (3, 'hibou', 'tard');"
+                    "INSERT INTO action_run VALUES (1, 90, 110), (2, 10, 99), (3, 0, 0)"); b.commit(); b.close()
+    acces = lambda s, qui, code: f"HIBOU-ACCES {s} 1.2.3.4 {qui} GET {P}pypi/simple/absent/ {code} "
+    q.lire([acces(100, "hibou-ci", 404), acces(101, "-", 401), acces(102, "hibou-dev", 404)], etat, t + "/f.db")
+    assert 'hibou_miroir_manquant{type="pypi",paquet="absent",demandeur="Hibou · Code ; les tests de hibou/outils"} 2' in q.prom(etat, 200), q.prom(etat, 200)
+    assert q.demandeur("hibou-ci", 100, t + "/absente.db") == "les tests de la forge" and q.demandeur("-", 1) == ""
+    assert 'demandeur=""} 1' in q.prom({"x": {"type": "npm", "paquet": "x", "vus": [100]}}, 200)   # état écrit avant N847
 assert m.maven_coord("a.b:c:1.0") == ("a.b", "c", "1.0") and m.maven_coord("a:b") is None
 assert m.index_crates("ab") == "2/ab" and m.index_crates("syn") == "3/s/syn" and m.index_crates("Serde") == "se/rd/serde"
 meta = m.cargo_publication({"name": "x", "vers": "1.0.0", "deps": [{"name": "s", "package": "serde", "req": "^1", "features": [], "optional": False,
@@ -17339,6 +17380,8 @@ diagnostic() {  # [--panne] bundle
   if composant sauvegarde && pbs_actif && [[ -x /usr/local/bin/hibou-hors-cluster ]]; then
     local hc; hc=$(grep -o '} [0-9]*' /var/lib/prometheus/node-exporter/hibou_hors_cluster.prom 2>/dev/null | tr -dc 0-9)
     if [[ -z "$hc" ]]; then diag echec "Sauvegarde hors cluster jamais réussie" "journalctl -u hibou-hors-cluster"
+    elif grep -qx 'hibou_hors_cluster_echec 1' /var/lib/prometheus/node-exporter/hibou_hors_cluster_echec.prom 2>/dev/null; then
+      diag echec "Dernière sauvegarde hors cluster en échec" "dernière réussite le $(date -d "@$hc" '+%F %H:%M') (journalctl -u hibou-hors-cluster)"
     elif (( $(date +%s) - hc > 26 * 3600 )); then diag attention "Dernière sauvegarde hors cluster : $(date -d "@$hc" '+%F %H:%M')" "plus de 26 h (journalctl -u hibou-hors-cluster)"
     else diag ok "Dernière sauvegarde hors cluster : $(date -d "@$hc" '+%F %H:%M')" "$HIBOU_PBS_SERVEUR"; fi
   fi
@@ -19901,6 +19944,7 @@ aide() {
     hibou essai [dossier]                Sur l’hôte de forge : essai de bout en bout avec un compte temporaire.
     hibou banc [dossier] [étapes]        Sur un banc d’essai seulement : mise à jour, essais, captures, retour arrière, compte rendu.
     hibou evaluer <doc|dev|tout> [dossier]  Sur forge : note les modèles (code, rédaction, vision) et met à jour Grafana.
+                                         --min-p 0 : essaie ce réglage, sans toucher à Grafana ni à l’historique.
     hibou evaluer agents                 Sur forge : Hibou · Code seul, avec sous-agents ou avec vérificateur, sur cinq petits projets.
     hibou bench [dossier] [--oui]        Sur l’hôte de forge : banc d’essai des performances (vitesse, contexte, mémoire des cartes,
                                          renfort, recherche) ; ticket dans hibou-bench. Hors heures ouvrées, ou --oui.
@@ -19970,7 +20014,16 @@ case "${1:-menu}" in
   postes-depots) shift; postes_depots ;;
   bench)       shift; bench "$@" ;;
   bench-forge) shift; bench_forge "$@" ;;
-  evaluer)     shift; b="$(cd "${2:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; evaluer "${1:-tout}" "$b" ;;
+  evaluer)     shift; min_p=""; reste=()
+    while (( $# )); do
+      if [[ "$1" == --min-p ]]; then
+        [[ "${2:-}" =~ ^(0(\.[0-9]+)?|1)$ ]] || erreur "--min-p demande un nombre de 0 à 1." "Exemple : hibou evaluer tout --min-p 0"
+        min_p=$2; shift
+      else reste+=("$1"); fi
+      shift
+    done
+    [[ -z "$min_p" || "${reste[0]:-tout}" != agents ]] || erreur "--min-p ne s’applique pas à « evaluer agents »." "Choisis doc, dev ou tout."
+    b="$(cd "${reste[1]:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; evaluer "${reste[0]:-tout}" "$b" "$min_p" ;;
   miroir)      shift; b="$(cd "${1:-$BUNDLE}" && pwd)"; source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"; importer_miroir "$b" forcer ;;
   revenir-modeles) shift; revenir_modeles "$@" ;;
   comparer-modeles) shift; comparer_modeles "$@" ;;

@@ -4645,7 +4645,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Limites : le corps JSON n’est pas comparé ; un manuel qui donne l’adresse de base d’un côté et la fin du chemin de l’autre fait dire « non trouvé » à tort. Dans ce sens, une personne vérifie, rien n’est caché.
 - Test : autotest (chemin avec champ, exemple `curl`, autre méthode, autre version, chemin plus long, commande SSH). **Pas essayé : le vrai modèle, un vrai manuel PDF.**
 
-## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782, N828, N829, N847 à N849)
+## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782, N783, N828, N829, N847 à N849)
 
 ### N847 — Projet .NET 8 ou 9 impossible à construire hors Internet, sans que l’alerte dise lequel
 
@@ -4683,6 +4683,14 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Constat (banc) : l’essai prévu de `min_p` à 0 n’était pas faisable, l’option n’existait pas.
 - Diff : `hibou evaluer <doc|dev|tout> --min-p <0 à 1>` envoie ce réglage avec chaque tâche. Les résultats ont leur propre fichier ; ni Grafana, ni l’historique, ni l’alerte de recul ne changent.
 - Test : faux serveur (champ envoyé seulement avec l’option), sept formes de la commande. **À mesurer au banc.**
+
+### N783 — Bundle partagé déplacé : le cluster et la page d’administration gardaient l’ancien dossier
+
+- Constat (banc) : `hibou partage exporter` vers un autre dossier, alors qu’un partage existe, réussissait. Les hôtes lisaient encore l’ancien export, et la page d’administration lançait l’ancien bundle.
+- Cause : le stockage du cluster n’était créé que s’il manquait, et le service des demandes garde le chemin de son activation. Proxmox ne permet pas de changer l’export d’un stockage NFS déjà déclaré.
+- Diff : avant toute copie, la commande s’arrête si le stockage pointe ailleurs (autre dossier ou autre hôte) et donne les commandes à lancer. L’export réussi, le service des demandes passe au dossier partagé
+  et redémarre. Relancer vers le même dossier ne change rien.
+- Test : autotest (même dossier, autre dossier, autre hôte, stockage absent ; service déjà bon, à changer, absent). **Pas essayé : un vrai cluster.**
 
 ### N782 — Clés de signature introuvables sans dossier personnel
 

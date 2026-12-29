@@ -106,6 +106,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Schémas** : le texte des cases est mis entre guillemets, une parenthèse ne les rend plus illisibles (N829).
 - **`hibou evaluer tout --min-p 0`** : essaie ce réglage sans toucher aux scores suivis (N828).
 - **`hibou banc`** : dit de quand date le relevé auquel il compare (N848). Clés de signature trouvées aussi sans dossier personnel (N782).
+- **Bundle partagé déplacé** : `hibou partage exporter` s’arrête et dit quoi faire si le cluster lit encore l’ancien dossier ; la page d’administration suit le nouveau (N783).
 
 ### Modèles et vitesse
 

@@ -16329,6 +16329,13 @@ with tempfile.TemporaryDirectory() as t:
     (d / "nouveau.md").write_text("# La nôtre\n"); subprocess.run([sys.executable, "-I", sys.argv[1], "docs"], cwd=t, check=True, capture_output=True)
     assert (d / "nouveau.md").read_text() == "# La nôtre\n"
 PY
+  # Bundle partagé (N783) : dossier déjà exporté ailleurs reconnu, service de la page suivi.
+  printf 'dir: local\n\tpath /x\n\nnfs: hibou-bundle\n\texport /srv/a\n\tpath /mnt/pve/hibou-bundle\n\tserver 192.0.2.7\n\nnfs: autre\n\texport /srv/z\n\tserver 192.0.2.9\n' > "$dp.cfg"
+  printf '[Service]\nExecStart=/srv/a/actuel/hibou admin-web /srv/a/actuel tirer\nRestart=always\n' > "$dp.unite"
+  [[ -z "$(partage_ailleurs /srv/a "192.0.2.70 192.0.2.7" "$dp.cfg")" && "$(partage_ailleurs /srv/b 192.0.2.7 "$dp.cfg")" == 192.0.2.7:/srv/a \
+    && "$(partage_ailleurs /srv/a 192.0.2.70 "$dp.cfg")" == 192.0.2.7:/srv/a && -z "$(partage_ailleurs /srv/a 192.0.2.7 "$dp.absent")" ]] || erreur "Bundle partagé : autre dossier exporté mal reconnu (N783)."
+  ! admin_web_suivre /srv/a/actuel "$dp.unite" && admin_web_suivre /srv/b/actuel "$dp.unite" && grep -qx 'ExecStart=/srv/b/actuel/hibou admin-web /srv/b/actuel tirer' "$dp.unite" \
+    && ! admin_web_suivre /srv/b/actuel "$dp.absent" || erreur "Bundle partagé : service de la page mal suivi (N783)."
   # Miroir étendu (0.19.0, #55) : paquets manquants reconnus dans le journal de Forgejo, formats Maven, Cargo et Go du miroir.
   sed -n "/^  cat > \/usr\/local\/lib\/hibou\/manquants.py <<'PYMQ'$/,/^PYMQ$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$dp.mq.py"
   HIBOU_AUTOTEST=1 python3 -I - "$dp.mq.py" "$ICI_HIBOU/hibou-miroir.py" <<'PY' || erreur "Miroir étendu : calcul incorrect."
@@ -19122,6 +19129,17 @@ U
 # sans cela, les mises à jour suivantes ne rafraîchissaient plus le partage, ni le bundle des demandes de la page.
 _partage_connu=$(cat /etc/hibou/bundle-local 2>/dev/null || true); [[ "$_partage_connu" == */actuel ]] && _partage_connu="${_partage_connu%/actuel}" || _partage_connu=""
 PARTAGE=${HIBOU_PARTAGE_DOSSIER:-${_partage_connu:-/srv/hibou-partage}}   # dossier exporté (sur un disque à part si possible)
+# N783 : export NFS déjà déclaré pour hibou-bundle, s’il n’est pas celui de ce dossier sur cet hôte. Proxmox ne sait pas le changer sur place.
+partage_ailleurs() {  # dossier adresses-de-l’hôte [storage.cfg] → « serveur:dossier », vide si rien à changer
+  awk -v d="$1" -v ici=" $2 " '/^[a-z]+:/ {s = ($2 == "hibou-bundle")} s && $1 == "export" {e = $2} s && $1 == "server" {h = $2}
+    END {if (e != "" && (e != d || (h ~ /^[0-9.]+$/ && !index(ici, " " h " ")))) print h ":" e}' "${3:-/etc/pve/storage.cfg}" 2>/dev/null || true
+}
+# N783 : service des demandes de la page d’administration, gardé sur le bundle qui sert.
+admin_web_suivre() {  # bundle [unité] ; code 1 si rien à changer
+  local u="${2:-/etc/systemd/system/hibou-admin-hote.service}"
+  [[ -f "$u" ]] && ! grep -qxF "ExecStart=$1/hibou admin-web $1 tirer" "$u" || return 1
+  sed -i "s#^ExecStart=.*#ExecStart=$1/hibou admin-web $1 tirer#" "$u"
+}
 partage() {
   exiger_root
   [[ -f /etc/pve/.version ]] || erreur "Cette commande se lance sur un hôte Proxmox."
@@ -19142,6 +19160,11 @@ partage() {
   # shellcheck disable=SC1091
   source "$src/config.env"; DOMAINE="$HIBOU_DOMAINE"
   [[ "$act" == publier && ! -L "$PARTAGE/actuel" ]] && erreur "Rien n’est encore exporté d’ici." "hibou partage exporter $src"
+  if [[ "$act" == exporter ]]; then
+    local ailleurs; ailleurs=$(partage_ailleurs "$PARTAGE" "$(hostname -I)")
+    [[ -z "$ailleurs" ]] || erreur "Le cluster lit déjà le bundle partagé dans $ailleurs, pas dans $PARTAGE : rien n’a changé." \
+      "Garde ce dossier (hibou partage publier $src), ou change-le : ici « pvesm remove hibou-bundle », puis « umount -l /mnt/pve/hibou-bundle » sur chaque hôte, puis relance."
+  fi
   ( verifier "$src" ) || erreur "Bundle source abîmé ou mal signé : rien n’est partagé."
   local nom; nom="$(sed -n 's/^VERSION_HIBOU="\(.*\)"/\1/p' "$src/hibou")-$(date +%Y%m%d-%H%M%S)"
   install -d -m 755 "$PARTAGE/versions"
@@ -19181,6 +19204,11 @@ partage() {
     fi
     install -d -m 755 /etc/hibou; echo "$PARTAGE/actuel" > /etc/hibou/bundle-local
     echo /mnt/pve/hibou-bundle/actuel > /etc/pve/hibou-bundle
+    if admin_web_suivre "$PARTAGE/actuel"; then
+      echo "$PARTAGE/actuel" > /etc/hibou/admin-bundle
+      systemctl daemon-reload && systemctl try-restart hibou-admin-hote || erreur "Service des demandes de la page non relancé." "systemctl restart hibou-admin-hote"
+      fait "Demandes de la page d’administration : exécutées depuis $PARTAGE/actuel."
+    fi
     fait "Stockage hibou-bundle (NFS $ip:$PARTAGE, lecture seule) ajouté au cluster : chaque nœud le monte sous /mnt/pve/hibou-bundle,
         et les commandes de Hibou le prennent d’office (sans chemin à donner)."
     note "Sur cet hôte, travaille dans $PARTAGE/actuel (comptes, secrets, réglages s’y écrivent). Sur les autres : /mnt/pve/hibou-bundle/actuel."

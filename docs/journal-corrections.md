@@ -4645,7 +4645,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Limites : le corps JSON n’est pas comparé ; un manuel qui donne l’adresse de base d’un côté et la fin du chemin de l’autre fait dire « non trouvé » à tort. Dans ce sens, une personne vérifie, rien n’est caché.
 - Test : autotest (chemin avec champ, exemple `curl`, autre méthode, autre version, chemin plus long, commande SSH). **Pas essayé : le vrai modèle, un vrai manuel PDF.**
 
-## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782 à N787, N828, N829, N847 à N849)
+## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782 à N789, N828, N829, N847 à N849)
 
 ### N847 — Projet .NET 8 ou 9 impossible à construire hors Internet, sans que l’alerte dise lequel
 
@@ -4700,13 +4700,31 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : un seul calcul, `prets`, pour le renfort, l’annonce du chat et la mesure « modèle chargé ».
 - Test : autotest ; vrai llama-swap v286 et vrai relais, modèles simulés de 12 s à lire : « libre » seulement une fois le modèle prêt (dès le départ avant). Une demande abandonnée pendant la lecture rend bien la place.
 
+### N789 — Les contrôles de doc pouvaient mesurer dev
+
+- Constat (relecture, en corrigeant N788) : l’installation et la mise à jour contrôlent le contexte et la vitesse de doc en passant par le relais. Avec le renfort, le relais envoie une question courte à dev s’il est libre :
+  doc pouvait passer le contrôle sans avoir répondu, et garder une option de vitesse d’après les chiffres de dev.
+- Diff : ces contrôles portent l’en-tête `X-Hibou-Ici`, que le relais respecte : la demande reste sur doc.
+- Test : vrai relais entre deux serveurs simulés, dev libre. Sans l’en-tête, dev répond ; avec, doc répond. Autotest.
+
+### N788 — Première question très lente quand le conteneur du modèle est recréé
+
+- Constat (banc, 0.28.0) : six démarrages de doc. Conteneur recréé : 301, 155 et 301 secondes. Simple redémarrage : 36, 34 et 32 secondes. Pendant l’attente, les cartes sont à 0 % ; les 2 048 premiers tokens
+  prennent 119,5 secondes, la suite va à 900 tokens par seconde.
+- Cause : CUDA compile le code de calcul pour la carte au premier usage et le garde dans `/root/.nv/ComputeCache`, à l’intérieur du conteneur. `demarrer-services` recrée le conteneur quand les numéros des cartes ont
+  changé (N758), environ une fois sur deux avec deux cartes : tout est à recompiler. Une partie l’est au chargement, le reste au premier lot plein.
+- Diff : `CUDA_CACHE_PATH` dans un volume Docker par service, pour llama-swap (doc et dev) et la création d’images ; taille au maximum permis. La recréation de N758 reste. Le contrôle du contexte, fait à chaque
+  installation et mise à jour, pose une question de plus de 2 048 tokens : la compilation se paie là, pas devant quelqu’un.
+- Test : `compose.yaml` écrit par le vrai code, accepté par `docker compose config` ; autotest. Hors banc, aucune carte : le gain n’est pas mesuré.
+- **À prouver au banc** : deux redémarrages de doc, dont un avec recréation forcée ; premier message en moins d’une minute les deux fois.
+
 ### N787 — Rien ne disait où passe le temps d’une demande lente
 
 - Constat (banc, 0.28.0) : 155 secondes pour un message, sans savoir si c’est la lecture de la question, la réponse ou le chargement. Les totaux par modèle existaient dans Prometheus, mais pas le détail d’une demande.
   Pour une question servie par dev (renfort), le temps de lecture et les tokens lus n’étaient pas comptés du tout.
 - Diff : au-delà de 60 secondes, le relais écrit une ligne avec la durée totale, la première réponse, les tokens lus et leur durée, ceux déjà en mémoire, les tokens écrits et leur durée, et le temps passé hors calcul.
   Jamais le contenu. Le renfort compte aussi la lecture. La ligne de N785 au-delà de 60 secondes devient celle-ci ; elle paraît aussi pour une longue réponse normale.
-- Test : autotest du relais ; vrai relais et vrai llama-swap devant un modèle simulé, seuil abaissé à 3 secondes : une demande abandonnée et une demande lente, chacune avec sa ligne. Le compte du renfort est relu, pas joué.
+- Test : autotest du relais ; vrai relais et vrai llama-swap devant un modèle simulé, seuil abaissé à 3 secondes : une demande abandonnée et une demande lente, chacune avec sa ligne. Lecture comptée pour une question servie par dev : jouée avec deux serveurs simulés.
 
 ### N786 — Premier message du chat sans réponse après 5 minutes quand doc et dev redémarrent ensemble
 
@@ -4717,8 +4735,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   Le relais écrit aussi son journal sans tampon ; seule la ligne de démarrage attendait la suivante, d’où l’impression d’un journal groupé.
 - Test, vrai llama-swap v286, modèles simulés : le principal d’abord, la recherche ensuite ; un principal qui ne démarre pas n’empêche pas la recherche. Un modèle de recherche en cours de lecture ne bloque pas les
   réponses du principal dans llama-swap. Une demande vraiment abandonnée rend la place ; celle de l’essai la gardait, car Open WebUI continue la réponse quand l’essai cesse d’attendre.
-- **Reste ouvert, bloquant** : rejoué au banc avec dev arrêté, le préchargement ne suffit pas. Modèles prêts, un message a pris 155 secondes, sans personne devant lui ; une autre fois, 34 secondes. Le modèle principal
-  se charge en 153 secondes, dont deux minutes sans lecture du disque. Ni la file, ni le disque partagé, ni l’ordre des chargements. Cause inconnue, mesures en cours.
+- Suite : rejoué au banc avec dev arrêté, le préchargement ne suffit pas. La vraie cause est en N788.
 
 ### N785 — Le journal ne disait pas qui occupe le modèle
 

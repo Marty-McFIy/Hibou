@@ -1759,7 +1759,8 @@ def servir():
             return web.json_response({"libre": libre})
         if u is None and req.path != "/health":
             return web.json_response({"error": {"message": "Clé d’API absente ou invalide."}}, status=401)
-        if renfort and req.method == "POST" and req.path == "/v1/chat/completions":
+        # X-Hibou-Ici (N789) : contrôle de cette carte (contexte, vitesse) ; servi par dev, il ne prouverait rien.
+        if renfort and "X-Hibou-Ici" not in req.headers and req.method == "POST" and req.path == "/v1/chat/completions":
             rep = await vers_renfort(req, corps, u)
             if rep is not None:
                 return rep
@@ -5837,13 +5838,14 @@ cles_personnes() {  # rôle
 # divisé par deux et l’essai repris, jusqu’à 8k. La valeur qui marche reste dans llama-swap.yaml et dans contextes-replis
 # (lu par « hibou essai » et par la forge pour régler la compression). Les cartes ne sont jamais bridées : seul le contexte baisse.
 verifier_contexte() {
-  local f=/srv/hibou/llama-swap.yaml alias c n corps ok i replis=""
+  local f=/srv/hibou/llama-swap.yaml alias c n corps ok i replis="" ici="X-Hibou-Ici: 1"   # N789 : jamais servie par dev
   rm -f /srv/hibou/contextes-replis
   while read -r alias c; do
     while :; do
-      corps=$(jq -nc --arg m "$alias" '{model:$m,max_tokens:8,messages:[{role:"user",content:"Réponds juste : prêt."}]}')
+      # Plus de 2 048 tokens (N788) : un premier lot plein fait compiler le reste du code de la carte, ici plutôt que devant quelqu’un.
+      corps=$(jq -nc --arg m "$alias" '{model:$m,max_tokens:8,messages:[{role:"user",content:(("Le serveur garde une copie de chaque document, relue avant sa publication. " * 200) + "Réponds juste : prêt.")}]}')
       for i in $(seq 1 30); do curl -fsS localhost:8080/health >/dev/null 2>&1 && break; sleep 2; done
-      ok=0; curl -fsS -m 900 localhost:8080/v1/chat/completions -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' \
+      ok=0; curl -fsS -m 900 localhost:8080/v1/chat/completions -H "$ici" -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' \
         -d "$corps" 2>/dev/null | jq -e '.choices[0]' >/dev/null 2>&1 && ok=1
       (( ok )) && break
       if grep -A1 -E "^  $alias:\$" "$f" | grep -q -- ' -b 2048 -ub 2048 '; then
@@ -5870,7 +5872,7 @@ verifier_contexte() {
   # Le modèle principal reste chargé à la fin (dev à deux modèles : l’essai a fini sur le second, la première personne aurait
   # attendu son rechargement).
   corps=$(jq -nc --arg m "$PRINCIPAL" '{model:$m,max_tokens:1,messages:[{role:"user",content:"ok"}]}')
-  curl -fsS -m 900 localhost:8080/v1/chat/completions -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' -d "$corps" >/dev/null 2>&1 || true
+  curl -fsS -m 900 localhost:8080/v1/chat/completions -H "$ici" -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' -d "$corps" >/dev/null 2>&1 || true
   [[ ! -s /srv/hibou/contextes-replis ]] || note "Contexte réduit pour tenir dans les cartes : $(awk '{printf "%s%s %dk", (NR>1?", ":""), $1, $2/1024}' /srv/hibou/contextes-replis)."
 }
 
@@ -5984,7 +5986,7 @@ relancer_llama() {
   local i; for i in $(seq 1 60); do curl -fsS localhost:8080/health >/dev/null 2>&1 && return 0; sleep 2; done; return 1
 }
 demander_llm() {  # modèle : vrai s’il se charge et répond
-  curl -fsS -m 900 localhost:8080/v1/chat/completions -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' \
+  curl -fsS -m 900 localhost:8080/v1/chat/completions -H "X-Hibou-Ici: 1" -H "Authorization: Bearer $HIBOU_CLE_WEBUI" -H 'Content-Type: application/json' \
     -d "$(jq -nc --arg m "$1" '{model:$m,max_tokens:4,messages:[{role:"user",content:"ok"}]}')" 2>/dev/null | jq -e '.choices[0]' >/dev/null 2>&1
 }
 marge_cartes() {  # Mio libres sur la carte du LLM la plus chargée, complétion chargée aussi
@@ -6005,7 +6007,7 @@ import base64, json, struct, sys, urllib.request, zlib
 cle, modele, voit = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
 def demander(contenu, n):
     corps = json.dumps({"model": modele, "max_tokens": n, "temperature": 0, "messages": [{"role": "user", "content": contenu}]}).encode()
-    q = urllib.request.Request("http://localhost:8080/v1/chat/completions", corps, {"Content-Type": "application/json", "Authorization": f"Bearer {cle}"})
+    q = urllib.request.Request("http://localhost:8080/v1/chat/completions", corps, {"Content-Type": "application/json", "Authorization": f"Bearer {cle}", "X-Hibou-Ici": "1"})
     d = json.load(urllib.request.urlopen(q, timeout=900))
     return d["choices"][0]["message"].get("content") or "", d["timings"]
 def png(rvb, c=64):
@@ -6233,7 +6235,8 @@ installer_gpu() {  # rôle bundle
     $DURCI
     command: [${args:+\"$args\"}]
     ports: [\"8188:8188\"]
-    volumes: [$vol\"comfy-sortie:/opt/comfyui/output\"]
+    environment: { CUDA_CACHE_PATH: /cache/cuda, CUDA_CACHE_MAXSIZE: \"4294967296\" }
+    volumes: [$vol\"comfy-sortie:/opt/comfyui/output\", \"cuda-images:/cache/cuda\"]
     devices: $(noeuds_gpu $(jq -r '.[]' <<< "$IDX_IMG"))
     deploy: { resources: { reservations: { devices: [{ driver: nvidia, device_ids: $(uuids_json "$IDX_IMG"), capabilities: [gpu] }] } } }
     networks: [externe]"
@@ -6245,7 +6248,9 @@ services:
     image: ${IMAGES[llama-swap]}
     restart: unless-stopped
     $DURCI
-    volumes: ["/srv/models:/models:ro", "./llama-swap.yaml:/app/config.yaml:ro"]
+    # N788 : code compilé pour la carte, gardé quand le conteneur est recréé (demarrer-services) ; sinon 2 à 5 minutes à la première question.
+    environment: { CUDA_CACHE_PATH: /cache/cuda, CUDA_CACHE_MAXSIZE: "4294967296" }
+    volumes: ["/srv/models:/models:ro", "./llama-swap.yaml:/app/config.yaml:ro", "cuda-llm:/cache/cuda"]
     devices: $(noeuds_gpu $(jq -r -n --argjson a "$IDX_LLM" --argjson b "$IDX_RAG" '($a + $b)[]'))
     deploy: { resources: { reservations: { devices: [{ driver: nvidia, device_ids: $(uuids_json "$(jq -c -n --argjson a "$IDX_LLM" --argjson b "$IDX_RAG" '$a + $b')"), capabilities: [gpu] }] } } }
     networks: [interne]
@@ -6261,7 +6266,7 @@ services:
 networks:
   interne: { internal: true }
   externe: {}
-volumes: { comfy-sortie: {} }
+volumes: { comfy-sortie: {}, cuda-llm: {}, cuda-images: {} }
 EOF
   service_demarrage /srv/hibou
   demarrer /srv/hibou
@@ -15317,6 +15322,10 @@ PY
          && "$(uuids_json '["1","0"]')" == '["GPU-b","GPU-a"]' && "$(uuids_json '[]')" == '[]' ]] ) \
       && (( $(grep -c '^    devices: \$(noeuds_gpu' "$0") == 3 && $(grep -c 'device_ids: \$(uuids_json' "$0") == 2 )) \
       && [[ "$LIENS_GPU" == *'"/GPU UUID/'* ]] && declare -f service_demarrage | grep -q 'force-recreate' || erreur "Cartes graphiques : fichiers mal déclarés aux conteneurs (N566, N758)."
+    (( $(grep -cE '^    environment: \{ CUDA_CACHE_PATH: /cache/cuda' "$0") == 2 && $(grep -cE '^    volumes: .*"cuda-(llm|images):/cache/cuda' <(tr -d '\\' < "$0")) == 2 )) \
+      || erreur "Cartes graphiques : code compilé perdu à chaque conteneur recréé, première question très lente (N788)."
+    declare -f verifier_contexte | grep -qF '* 200)' && (( $(grep -c 'X-Hibou-Ici: 1"' <(declare -f verifier_contexte demander_llm)) == 2 )) && declare -f mesure_vitesse | grep -q '"X-Hibou-Ici": "1"' \
+      && source_priorite | grep -qF 'if renfort and "X-Hibou-Ici" not in req.headers' || erreur "Contrôles de doc : question trop courte (N788) ou servie par dev (N789)."
     sed -n '/^  garde_completion /,/^  cartes_conteneurs "\$role"$/p' "$0" | grep -q cartes_conteneurs \
       || erreur "Serveur : un rechargement de systemd après le contrôle des cartes laisse le modèle sans carte (N186)."
     # N683 : un réglage écrit à la main reste quand Hibou réécrit config.env.

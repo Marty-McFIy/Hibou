@@ -4419,3 +4419,9 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Correction : `montrer` reprend la création par sa clé dans la liste en cours (la dernière si elle a disparu).
 - Essai : au banc, panneau ouvert sur une réponse avec schéma et tableau, clic sur chaque onglet après la fin de la réponse ; exports PNG, SVG et CSV.
 
+### N939 — Lancé depuis un bundle qui n’est pas celui qui sert : le dire
+
+- Constat (banc) : `./hibou mettre-a-jour forge` lancé depuis le dossier d’un nouveau bundle a remis l’ancien, sans un mot : `/etc/hibou/bundle-local` désignait un autre dossier, qui passe avant celui du script.
+- Correction : au démarrage, si le dossier du script a une liste d’empreintes différente de celle du bundle qui sert, un avertissement nomme les deux dossiers et la commande pour passer au nouveau (`hibou partage publier`).
+- Essai : au banc, lancement depuis le nouveau bundle avec l’ancien dans `bundle-local` (avertissement), puis avec le bon (rien).
+

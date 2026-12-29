@@ -19,6 +19,10 @@ elif _p=$(cat /etc/pve/hibou-bundle 2>/dev/null) && [[ -n "$_p" && -f "$_p/confi
   [[ "$_p" == "$ICI_HIBOU" || ! -f "$ICI_HIBOU/secrets.chiffre" ]] || cmp -s "$_p/secrets.chiffre" "$ICI_HIBOU/secrets.chiffre" \
     || echo "Attention : la copie locale $ICI_HIBOU diffère du bundle partagé $_p, qui sert par défaut." >&2
 fi
+# N939 : lancé depuis un autre dossier que le bundle qui sert, le dire (sinon une mise à jour reprend l’ancienne version sans un mot).
+if [[ "$BUNDLE" != "$ICI_HIBOU" && -f "$ICI_HIBOU/SHA256SUMS" ]] && ! cmp -s "$BUNDLE/SHA256SUMS" "$ICI_HIBOU/SHA256SUMS"; then
+  echo "Attention : ce dossier ($ICI_HIBOU) n’est pas le bundle qui sert : $BUNDLE passe avant (/etc/hibou/bundle-local ou bundle partagé). Pour passer à ce bundle : hibou partage publier $ICI_HIBOU." >&2
+fi
 # Réponses du menu (non secrètes), posées à côté du script dans le bundle.
 # shellcheck disable=SC1091
 # Les variables HIBOU_* données sur la ligne de commande passent avant config.env (ex. HIBOU_VLAN=30 ./hibou …).

@@ -4645,7 +4645,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Limites : le corps JSON n’est pas comparé ; un manuel qui donne l’adresse de base d’un côté et la fin du chemin de l’autre fait dire « non trouvé » à tort. Dans ce sens, une personne vérifie, rien n’est caché.
 - Test : autotest (chemin avec champ, exemple `curl`, autre méthode, autre version, chemin plus long, commande SSH). **Pas essayé : le vrai modèle, un vrai manuel PDF.**
 
-## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782 à N786, N828, N829, N847 à N849)
+## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782 à N787, N828, N829, N847 à N849)
 
 ### N847 — Projet .NET 8 ou 9 impossible à construire hors Internet, sans que l’alerte dise lequel
 
@@ -4700,6 +4700,14 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : un seul calcul, `prets`, pour le renfort, l’annonce du chat et la mesure « modèle chargé ».
 - Test : autotest ; vrai llama-swap v286 et vrai relais, modèles simulés de 12 s à lire : « libre » seulement une fois le modèle prêt (dès le départ avant). Une demande abandonnée pendant la lecture rend bien la place.
 
+### N787 — Rien ne disait où passe le temps d’une demande lente
+
+- Constat (banc, 0.28.0) : 155 secondes pour un message, sans savoir si c’est la lecture de la question, la réponse ou le chargement. Les totaux par modèle existaient dans Prometheus, mais pas le détail d’une demande.
+  Pour une question servie par dev (renfort), le temps de lecture et les tokens lus n’étaient pas comptés du tout.
+- Diff : au-delà de 60 secondes, le relais écrit une ligne avec la durée totale, la première réponse, les tokens lus et leur durée, ceux déjà en mémoire, les tokens écrits et leur durée, et le temps passé hors calcul.
+  Jamais le contenu. Le renfort compte aussi la lecture. La ligne de N785 au-delà de 60 secondes devient celle-ci ; elle paraît aussi pour une longue réponse normale.
+- Test : autotest du relais ; vrai relais et vrai llama-swap devant un modèle simulé, seuil abaissé à 3 secondes : une demande abandonnée et une demande lente, chacune avec sa ligne. Le compte du renfort est relu, pas joué.
+
 ### N786 — Premier message du chat sans réponse après 5 minutes quand doc et dev redémarrent ensemble
 
 - Constat (banc, 0.28.0, deux fois sur deux) : message envoyé trois minutes après le redémarrage. Le modèle principal se charge seulement à ce moment, en trois minutes, les deux serveurs lisant le même
@@ -4709,7 +4717,8 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   Le relais écrit aussi son journal sans tampon ; seule la ligne de démarrage attendait la suivante, d’où l’impression d’un journal groupé.
 - Test, vrai llama-swap v286, modèles simulés : le principal d’abord, la recherche ensuite ; un principal qui ne démarre pas n’empêche pas la recherche. Un modèle de recherche en cours de lecture ne bloque pas les
   réponses du principal dans llama-swap. Une demande vraiment abandonnée rend la place ; celle de l’essai la gardait, car Open WebUI continue la réponse quand l’essai cesse d’attendre.
-- **Reste ouvert** : les trois minutes après le chargement, sans doute le disque partagé, à mesurer au banc avec dev arrêté.
+- **Reste ouvert, bloquant** : rejoué au banc avec dev arrêté, le préchargement ne suffit pas. Modèles prêts, un message a pris 155 secondes, sans personne devant lui ; une autre fois, 34 secondes. Le modèle principal
+  se charge en 153 secondes, dont deux minutes sans lecture du disque. Ni la file, ni le disque partagé, ni l’ordre des chargements. Cause inconnue, mesures en cours.
 
 ### N785 — Le journal ne disait pas qui occupe le modèle
 

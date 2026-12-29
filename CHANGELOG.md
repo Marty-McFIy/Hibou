@@ -107,7 +107,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **`hibou evaluer tout --min-p 0`** : essaie ce réglage sans toucher aux scores suivis (N828).
 - **`hibou banc`** : dit de quand date le relevé auquel il compare (N848). Clés de signature trouvées aussi sans dossier personnel (N782).
 - **Bundle partagé déplacé** : `hibou partage exporter` s’arrête et dit quoi faire si le cluster lit encore l’ancien dossier ; la page d’administration suit le nouveau (N783).
-- **Renfort** : dev ne reçoit plus de question de doc tant que son modèle se charge (N784). Doc lit aussi ses modèles de recherche dès le démarrage, plus à la première question (N786) ; le journal dit qui occupe le modèle et depuis quand (N785).
+- **Renfort** : dev ne reçoit plus de question de doc tant que son modèle se charge (N784). Doc lit aussi ses modèles de recherche dès le démarrage, plus à la première question (N786) ; le journal dit qui occupe le modèle et depuis quand (N785), et, au-delà d’une minute, où est passé le temps : lecture, réponse ou chargement (N787).
 
 ### Modèles et vitesse
 

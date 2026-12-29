@@ -1489,6 +1489,18 @@ def lire_timings(fin):
         return None
 
 
+def bilan(duree, premier, t):
+    """Où est passé le temps d’une demande longue (N787) : durées et nombres de tokens, jamais le contenu."""
+    if not premier:
+        return f"aucune réponse en {duree:.0f} s, demande abandonnée"
+    texte = f"{duree:.0f} s, première réponse au bout de {premier:.0f} s"
+    if not t:
+        return texte + ", interrompue ou en erreur, temps de calcul inconnu"
+    lu, ecrit = t.get("prompt_ms", 0) / 1000, t.get("predicted_ms", 0) / 1000
+    return (texte + f" ; question : {t.get('prompt_n', 0)} tokens lus en {lu:.0f} s, {t.get('cache_n', 0)} déjà en mémoire"
+            f" ; réponse : {t.get('predicted_n', 0)} tokens en {ecrit:.0f} s ; hors calcul (chargement compris) : {max(0, duree - lu - ecrit):.0f} s")
+
+
 # Relance (0.11.0) : le 9B de doc annonce parfois une recherche (« Je cherche les recommandations… ») puis s’arrête sans appeler
 # l’outil (environ une réponse sur quatre à l’essai). Une réponse qui commence par « Je »/« J’ » est retenue un instant ; si elle
 # s’achève sur une annonce courte sans appel d’outil, elle est jetée et la demande repart une fois avec tool_choice « required ».
@@ -1691,6 +1703,8 @@ def servir():
         mesures.ajouter("hibou_llm_requetes_total", 1, modele=renfort["modele"], utilisateur=u["nom"])
         t = lire_timings(fin)
         if t:
+            mesures.ajouter("hibou_llm_tokens_prompt_total", t.get("prompt_n", 0), modele=renfort["modele"], utilisateur=u["nom"])
+            mesures.ajouter("hibou_llm_prompt_secondes_total", t.get("prompt_ms", 0) / 1000, modele=renfort["modele"], utilisateur=u["nom"])
             mesures.ajouter("hibou_llm_tokens_generes_total", t.get("predicted_n", 0), modele=renfort["modele"], utilisateur=u["nom"])
             mesures.ajouter("hibou_llm_generation_secondes_total", t.get("predicted_ms", 0) / 1000, modele=renfort["modele"], utilisateur=u["nom"])
         print(f"{u['nom']} : demande servie par le serveur dev (libre)", flush=True)
@@ -1828,10 +1842,9 @@ def servir():
         finally:
             if porte:
                 porte.rendre()
-                if (premier or time.monotonic() - pris) > 60:   # N785 : ce qui a tenu la place sans rien rendre
-                    print(f"{u['nom']} : {modele}, " + (f"première réponse au bout de {premier:.0f} s" if premier
-                          else f"aucune réponse en {time.monotonic() - pris:.0f} s, demande abandonnée"), flush=True)
-                t = lire_timings(fin)
+                t, duree = lire_timings(fin), time.monotonic() - pris
+                if duree > 60:   # N785, N787 : ce qui a tenu la place longtemps
+                    print(f"{u['nom']} : {modele}, {bilan(duree, premier, t)}", flush=True)
                 if t:
                     mesures.ajouter("hibou_llm_tokens_prompt_total", t.get("prompt_n", 0), modele=modele, utilisateur=u["nom"])
                     mesures.ajouter("hibou_llm_tokens_generes_total", t.get("predicted_n", 0), modele=modele, utilisateur=u["nom"])
@@ -1875,6 +1888,9 @@ async def _autotest():
     flux = b'data: {"choices":[]}\n\ndata: {"choices":[],"timings":{"prompt_n":12,"predicted_n":30,"predicted_ms":600.0}}\n\ndata: [DONE]\n'
     assert lire_timings(flux)["predicted_n"] == 30
     assert lire_timings(b'{"id":1}') is None
+    b = bilan(155, 120, {"prompt_n": 5400, "prompt_ms": 110000, "cache_n": 7, "predicted_n": 300, "predicted_ms": 30000})
+    assert "5400 tokens lus en 110 s, 7 déjà" in b and "300 tokens en 30 s" in b and b.endswith("15 s"), b
+    assert "abandonnée" in bilan(70, None, None) and "interrompue" in bilan(70, 5, None)
     m = Mesures({"x": 1024}); m.ajouter("hibou_llm_requetes_total", 1, modele="x", utilisateur="alice")
     texte = m.texte({"x": Porte()}, {"x"})
     assert 'hibou_llm_requetes_total{modele="x",utilisateur="alice"} 1.0' in texte and 'hibou_llm_charge{modele="x"} 1' in texte, texte

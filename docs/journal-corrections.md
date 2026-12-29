@@ -4411,3 +4411,11 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat (banc, 10 essais complets) : 3 fois sur 8, le 9B gardait les consignes `<!-- … -->` du gabarit au-dessus de chaque partie pourtant remplie ; le bouton refusait toute la publication.
 - Diff : les consignes sont retirées avant la publication ; le refus ne vient plus que d’une partie restée vide (nommée dans le message) ou d’un document qui n’a que ses titres.
+
+### N938 — Créations : un onglet ne s’ouvrait plus après la fin de la réponse
+
+- Constat (banc, liste de la 0.28.0) : schéma et tableau dans une même réponse ; un clic sur l’onglet « Tableau » laissait le schéma affiché, avec l’erreur « Cannot read properties of null (reading 'scrollIntoView') » dans la console.
+- Cause : quand la conversation change sans que ses créations changent (fin de la réponse, suggestions), le panneau relit la liste mais garde ses onglets ; chaque onglet pointait encore l’ancienne copie de sa création, qu’il ne retrouvait plus dans la nouvelle liste.
+- Correction : `montrer` reprend la création par sa clé dans la liste en cours (la dernière si elle a disparu).
+- Essai : au banc, panneau ouvert sur une réponse avec schéma et tableau, clic sur chaque onglet après la fin de la réponse ; exports PNG, SVG et CSV.
+

@@ -25,7 +25,7 @@ Suit « fiabilité et exploitation » (0.27.0, PR 117), publiée le 27/12/2026 e
 - **À la publication** : date dans `CHANGELOG.md`, note de version (ébauche : `docs/notes-de-version/v0.28.0.md`), captures en
   Brume, densité 4 (celles de `docs/captures/0.28.0/` viennent de la 0.13.5), PDF du manuel.
 
-**Banc automatique** (N920 à N931 pris, N923 à N927 dans la 0.35.0 ; N932 à N937 pris au banc ; libre à partir de N938) : `./hibou banc declarer <domaine>` une fois, puis `./hibou banc` depuis le dossier du nouveau bundle.
+**Banc automatique** (N920 à N931 pris, N923 à N927 dans la 0.35.0 ; N932 à N938 pris au banc ; libre à partir de N939) : `./hibou banc declarer <domaine>` une fois, puis `./hibou banc` depuis le dossier du nouveau bundle.
 Il fait seul les points 1, 2 et 5 ci-dessous (sauf ce qui suit) et prend les captures en Brume densité 4, en Nuit et au téléphone. Reste à la main, rappelé en fin de compte rendu :
 exports des Créations ouverts dans leurs logiciels, plein écran et portail ; correction d’une page déjà créée ; tâche `[notification]` ; menu du chat sans « Automatisations » ;
 point 3 (postes Windows et Linux) ; point 4 (gel). Premier passage au banc le 27/12, sans `retour` : 43 min, 117 contrôles bons,

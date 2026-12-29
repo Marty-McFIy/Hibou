@@ -13,7 +13,8 @@ son hôte Proxmox. Les commandes d’installation se lancent en root sur l’hô
 - **Réseau** : un pont Proxmox (par exemple `vmbr1`) relié au réseau isolé, et une adresse libre par VM
   (forge, doc, dev), en plus de celles des hôtes. Aucune passerelle vers Internet n’est nécessaire.
 - **Machine connectée** : Ubuntu avec Docker, python3-venv, git, zstd, openssl, rsync, et un **disque séparé** pour le
-  bundle (20 à 300 Go selon les profils). Le script refuse d’écrire le bundle sur le disque système.
+  bundle (20 à 300 Go selon les profils). Le script refuse d’écrire le bundle sur le disque système. Mémoire : 12 Go conseillés
+  (la construction des images sature une machine de 6 Go).
 
 ## Installation en ligne (sans disque de transport)
 

@@ -60,6 +60,15 @@ faite à la main sur une vraie installation l’autoriserait : ne jamais en déc
   relue et fusionnée, action à relire), liste propre à la 0.28.0 (points 1 à 5 ci-dessus) et l’étape `retour` de `hibou banc`.
 - Image jointe dans un dossier avec gabarit : refusée par la page sur le profil 8 Go (modèle sans vision) ; gabarit, dossier et appel d’outil vérifiés.
 
+## À reprendre en 0.35.0 (relevé du banc 0.28.0, 29/12)
+
+- `hibou nuit` : une lecture `api` qui rend une page HTML, ou déclarée sans chemin, doit sortir « illisible » au rapport du matin au lieu de passer pour bonne. Le chemin d’API est déjà accepté par la 0.35.0 (N845).
+- Action préparée la nuit : elle doit citer la page de documentation qui contient l’appel, sinon « appel non trouvé dans la documentation » (le banc a vu une API PBS inventée).
+- Sauvegarde hors cluster : l’échec n’est signalé que par l’alerte « sauvegarde ancienne » (26 h après la dernière réussite, soit environ 2 h après la tentative manquée) ; une mesure d’échec immédiate serait plus lisible.
+- `cles_preparation` lit $HOME : `: "${HOME:=/root}"` si `hibou` peut tourner sans HOME (aucun service livré ne l’appelle aujourd’hui).
+- Sauvegarde de 210 de 50 Go : voir si le miroir (paquets, images), refait depuis le bundle, doit y être.
+- `rafraichir-bundle` (outil du banc) prévient quand les sources des images ont changé ; en produit, `hibou mettre-a-jour` pourrait le signaler aussi.
+
 ## Hibou 0.27.0 « fiabilité » : état au 27/12/2026 (PR 117, base `main`)
 
 Version 0.27.0. Réunit, chacune par une fusion : sauvegardes et dépannage (N700 à N705), bonnes pratiques (PR 115, N670 à N683), avis et idées

@@ -37,6 +37,20 @@ Les fonctions encore à valider sont listées dans [docs/FONCTIONNALITES.md](doc
   puis reconstruire le PDF (`docs/manuel/captures-admin.py`, puis `docs/manuel/construire-pdf.py`, qui liste les captures trop peu
   définies). Prendre les captures dans une fenêtre de 1280 × 800 en densité 4. Une capture qui ne montre plus l’écran actuel est remplacée, pas gardée « pour mémoire ».
 
+## Essais au banc
+
+`hibou banc`, sur un hôte déclaré banc, fait un tour complet d’une version et rend un compte rendu (voir le manuel, « Essayer une version
+sur un banc »). Les essais propres à une version sont dans `amorces/essai/versions/<version>.py`, joués dans l’ordre des versions :
+
+- `MANUEL` : ce qui reste à essayer à la main ; recopié dans le compte rendu.
+- `avant(role)` et `apres(role)`, avant et après la mise à jour, avec deux comptes : `a` (équipe doc), puis `b` (doc et dev).
+- `controle("libellé", fonction)` : la fonction rend un détail, ou échoue par `assert` ; `Reserve` pour « à regarder ». Un échec n’arrête rien.
+- `controle("libellé", taux(fonction, fois=5, seuil=4))` : pour ce qui dépend d’une réponse libre du modèle ; le compte rendu donne le nombre de réussites.
+- `ecran("nom", adresse)` : page à photographier ; `mesure("nom", valeur)` : valeur comparée avant et après.
+- Déjà là : les fonctions de `hibou_essai.py` (`discuter`, `joindre`, `api`, `forgejo`…) et de `versions/_outils.py`.
+
+Une fonction nouvelle arrive avec son essai, ou avec une ligne dans `MANUEL`. Ce fichier est public : rien de propre à un banc.
+
 ## Tests
 
 ```shell

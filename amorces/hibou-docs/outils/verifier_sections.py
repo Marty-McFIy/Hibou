@@ -1,6 +1,8 @@
 """Vérifie que chaque document contient les sections de son template, dans l'ordre."""
 import pathlib, re, sys, yaml
 
+import procedures   # même dossier (outils)
+
 def entete(texte):
     m = re.match(r"^---\n(.*?)\n---\n", texte, re.S)
     return (yaml.safe_load(m.group(1)) or {}) if m else {}
@@ -28,6 +30,10 @@ for doc in sorted(pathlib.Path("docs").rglob("*.md")):
     if "<!--" in texte:
         print(f"{doc} : il reste des consignes du template à remplacer.")
         erreurs += 1
+
+for e in procedures.procedures("docs")[1]:
+    print(e)
+    erreurs += 1
 
 print(f"{erreurs} problème(s)." if erreurs else "Sections conformes.")
 sys.exit(1 if erreurs else 0)

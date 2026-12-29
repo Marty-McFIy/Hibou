@@ -2864,6 +2864,95 @@ export Word, publication en deux temps, résumé, code), avec les outils vus dan
 - Correction : `hibou-code` lance OpenCode en serveur local (mot de passe tiré au hasard) et s’y attache ; `/remote` ouvre un tunnel SSH sortant vers un compte de forge bridé (redirection distante seule, vers les ports de la personne, commande imposée) ; le service hibou-remote vérifie la personne connectée et relaie la page, les flux et les WebSocket. La copie reste en secours (`/remote copier`).
 - Preuve : au banc, poste Linux : poste listé, session ouverte depuis la page web, message envoyé du web, autorisation demandée et donnée dans la page, commande exécutée sur le poste ; personne d’autre refusée ; `/remote` coupe et l’inscription disparaît. Autotest : plages, clé bridée, inscription refusée hors plage ou mal formée. Poste Windows : pas encore essayé.
 
+## Créations (0.28.0)
+
+### N200 — Schémas et tableaux du chat sans aperçu commun ni export PNG
+
+- Constat : l’aperçu d’Open WebUI ne montre que le HTML et le SVG ; un schéma ou un tableau se lit dans la réponse seulement, et les créations d’une conversation ne se retrouvent pas ensemble.
+- Cause : fonction absente d’Open WebUI 0.13 et 0.14.
+- Correction : `amorces/open-webui/creations.js`, monté à la place de `/static/loader.js` (point d’accroche prévu par Open WebUI). Il relit la conversation par l’API avec la session de la personne et montre chaque création dans un panneau. Style généré par `charte/generer-themes.py` (`open-webui/hibou/creations.css`), dans un shadow DOM. Mermaid vient de l’image docs-builder : même version que les exports, rien de plus à télécharger.
+- Limites : une conversation temporaire n’est pas enregistrée, donc pas de Créations (le bouton « Aperçu » d’un bloc de code y reste). Tableur : CSV (point-virgule, UTF-8 avec BOM) ; le bouton « Excel » sous la réponse donne le classeur mis en page.
+- Preuve : `.github/scripts/essai-creations.js` (lecture des réponses, exports, formules neutralisées) dans la CI ; vrai Open WebUI 0.13.5 et 0.14.3 avec un modèle simulé : schéma, tableau, page, image SVG et schéma illisible, téléchargements relus, clavier, rechargement, Nuit et Brume, 1440 et 390 pixels. Réponse de 22 s, deux passages : 61 et 65 blocages du navigateur avec le panneau, 66 et 71 sans, donc aucun ralentissement. À confirmer sur un serveur avec les vrais modèles.
+
+### N201 — Une page générée pouvait charger des ressources extérieures dans l’aperçu
+
+- Constat : une page d’essai avec une feuille de style et une image en ligne provoquait deux demandes vers l’extérieur depuis l’aperçu d’origine.
+- Cause : aucune règle de contenu par défaut (`IFRAME_CSP` vide).
+- Correction : `IFRAME_CSP` posé dans `open-webui.env` et même règle dans le panneau (`default-src 'none'`, styles et scripts écrits dans la page seulement) ; bac à sable sans origine : la page n’atteint ni le chat, ni sa session. Un SVG est affiché comme une image, ses scripts ne s’exécutent pas.
+- Limite : un lien cliqué dans la page peut encore ouvrir son adresse dans le cadre ; aucune règle de contenu ne l’empêche.
+- Preuve : les deux demandes sont bloquées par la règle (« csp ») dans les deux versions ; la page d’essai ne lit pas le document parent ; le script d’un SVG ne s’exécute pas.
+
+### N202 — Souvenirs utiles : adaptation à Open WebUI 0.14 (#74)
+
+- Constat : le filtre ajoutait un second message système (refusé par certains modèles, dont Qwen) en tête de conversation, ce qui faisait relire toute la
+  conversation au serveur à chaque question. La 0.14 joint aussi d’office les souvenirs, sans seuil, et donne cinq outils de mémoire au modèle.
+- Correction (`souvenirs.py`) : souvenirs cherchés à l’arrivée de la question, joints à la fin de celle-ci juste avant l’envoi au modèle ; rien n’en est
+  enregistré avec la question. « Oublie que » dit quand aucun souvenir ne correspond. Rien dans une conversation partagée (N195, N752) ni dans une tâche
+  planifiée. Injection d’origine et adresses d’appel des automatisations coupées, y compris sur une forge mise à jour ; outils de mémoire, de
+  tâches et de procédures retirés du modèle : 18 outils au lieu de 25.
+- Preuve : Open WebUI 0.14.3 retouché comme sur un serveur, comptes distincts, modèle simulé : 29 contrôles (souvenir utile joint une fois, hors sujet
+  jamais, appel d’outil, tâches de fond, interrupteur, dossier partagé, commandes, tâche planifiée, droits). `comptes effacer` : aucun reste.
+
+### N203 — Recherche approfondie : rapport jamais affiché, forge oubliée (#75)
+
+- Constat (vrai Open WebUI 0.14.3) : le bouton annonçait « Rapport prêt » et rien ne s’affichait ; la recherche dans la forge échouait sans le dire, l’outil
+  étant devenu asynchrone (N560).
+- Correction (`recherche_approfondie.py`) : rapport ajouté et enregistré sous la réponse, comme la traduction ; un second clic le remplace ; la question reprise est celle
+  de la réponse cliquée ; une source qui ne répond pas est nommée dans le rapport.
+- Preuve : bouton cliqué dans le navigateur, rapport encore là après rechargement ; documentation et ticket cités ; base réservée absente ; forge arrêtée
+  signalée.
+
+## Procédures réutilisables (#78)
+
+### N350 — Hibou · Code : seules les procédures de l’équipe sont proposées à l’agent
+
+- Diff : `permission.skill` dans `opencode.json`, serveur et postes.
+- Test : requête reçue par un faux modèle, agents par défaut et « auto » : la procédure de l’équipe y est, un autre skill n’y est pas.
+
+### N351 — Gabarit de rédaction joint à une procédure lancée
+
+- Constat : « `/procedure-x` fais-le sur srv-1 » contient un verbe de rédaction et le mot « procedure » : le filtre `gabarit_auto` joignait le gabarit à remplir.
+- Diff : `premiere_phrase` retire d’abord les procédures choisies par `/`.
+- Test : assertion dans le filtre, lue par `hibou autotest`.
+
+## Relecture de la 0.28.0 (N861 à N869)
+
+Trouvés en relisant la branche, reproduits puis corrigés hors banc : vrai Open WebUI 0.14.3 retouché comme sur un serveur, modèle simulé.
+
+### N861 — Recherche approfondie : la dernière sous-question n’arrivait jamais au rapport
+
+- Constat : quatre sous-questions, quatre extraits chacune. Le rapport n’en garde que douze, dans l’ordre : rien pour la quatrième, sans que rien le dise.
+  Une phrase d’introduction du modèle (« Voici les sous-questions : ») prenait en plus la place d’une vraie. Une recherche vide dans la forge comptait comme un extrait.
+- Diff : un extrait de chaque sous-question à tour de rôle, la forge d’abord ; seules les lignes en « ? » sont gardées quand il y en a ; « rien trouvé » n’est
+  plus un extrait ; raisonnement coupé, comme pour les autres boutons (le chat servi par le modèle de dev y usait ses jetons).
+- Test : 4, 4, 4 et 0 extraits avant, 3 pour chacune après, par le vrai bouton ; rapport affiché, gardé au rechargement et repris à la question suivante.
+
+### N862 — Souvenirs : « Oublie que » sans effet au téléphone, « Note que » retenu à tort
+
+- Constat : l’apostrophe courbe des téléphones disparaissait à la comparaison : « Souviens-toi que j’aime » ne s’effaçait plus par « Oublie que j'aime ».
+  « Note que le serveur est tombé, que faire ? » devenait un souvenir, et la question restait sans réponse. Mémoire coupée ou en panne : rien n’était enregistré, mais
+  le modèle ne le savait pas et pouvait confirmer.
+- Diff : apostrophes et « œ » ramenés à une seule forme ; « Note que » retiré des mots qui enregistrent ; le modèle reçoit « rien n’a été retenu, dis-le ».
+- Test : les quatre cas, avant et après, dans le vrai chat ; les 29 contrôles de partage repassent.
+
+### N863 — Créations : volet d’une page perdu, création suivante ignorée
+
+- Constat : la lecture retirait tout `<details>`, même écrit dans une page : une foire aux questions s’affichait et s’exportait sans ses volets. Du code entre trois
+  accents sur une seule ligne passait pour un bloc ouvert : tout ce qui suivait était ignoré.
+- Diff : seuls les blocs `<details type="…">` d’Open WebUI (réflexion, outils) sont retirés ; une ouverture de bloc ne contient plus d’accent après elle (règle de Markdown).
+- Test : `.github/scripts/essai-creations.js`, deux cas de plus.
+
+### N864 — Aperçu d’origine encore ouvert à côté des Créations
+
+- Constat : le réglage qui l’empêche de s’ouvrir seul était envoyé avec la clé d’API ; la 0.14.3 répond 403 (« A human administrator session is required »).
+- Diff : posé au début de `amorcer_open_webui`, avec les autres réglages de cette route et le jeton de connexion.
+- Test : clé refusée, jeton accepté, sur la vraie 0.14.3.
+
+### N865 — Procédure non publiée à cause d’un commentaire
+
+- Constat : `reutilisable: oui # relue` est du YAML valable, mais la page n’était pas publiée, sans message.
+- Diff et test : commentaire ignoré ; une procédure publiée avant, deux après, dans le vrai chat.
+
 ## Publication de la documentation (0.27.0)
 
 ### N860 — Publication de la documentation : faite par l’hôte, plus par le runner
@@ -3712,7 +3801,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 ### N595 — Artéfacts d’Open WebUI 0.14 en double avec les Créations
 
-- Constat : Open WebUI 0.14 enregistre et partage ses propres « artéfacts », actifs d’office. Hibou a déjà les Créations (0.27.0), avec schémas,
+- Constat : Open WebUI 0.14 enregistre et partage ses propres « artéfacts », actifs d’office. Hibou a déjà les Créations (0.28.0), avec schémas,
   tableaux et exports que les artéfacts n’ont pas : deux endroits pour la même chose.
 - Diff : `ENABLE_ARTIFACTS=false` dans `open-webui.env`. Sans effet en 0.13.5, qui ne connaît pas ce réglage.
 - Test : Open WebUI 0.14.3 neuf, avec et sans le réglage : l’API des artéfacts répond 403 (200 sans), et reste coupée quand l’administrateur
@@ -4048,7 +4137,7 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 
 - Constat : « Rédige une procédure à partir de ce fichier » ne recevait pas le gabarit d’office (le modèle devait aller le chercher lui-même).
 - Cause : Open WebUI 0.14 écrit la liste des fichiers joints (`<attached_files>`) avant la question ; le filtre la lisait comme première phrase.
-- Diff : `gabarit_auto` retire cette liste avant de lire la demande.
+- Diff : `gabarit_auto` retire cette liste avant de lire la demande. Même retrait dans `souvenirs` (0.28.0) : « Souviens-toi que … » n’était pas retenu ; autotest, pas encore au banc.
 - Test : autotest, en échec avant le correctif. Au banc, dans le vrai chat avec un fichier joint : défaut vu avant, gabarit joint après.
 
 ### N891 — Hibou · Infra réactivé après une révocation, mais toujours à l’arrêt
@@ -4098,3 +4187,253 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Cause : depuis N671, le chat n’accepte que sa propre origine ; la bibliothèque de l’essai envoyait l’origine de l’adresse interne.
 - Diff : le client WebSocket de l’essai annonce l’origine du chat. Aucun autre script ne parle au chat en WebSocket.
 - Test : autotest. Au banc : connexion refusée sans l’origine, acceptée avec ; `hibou essai` complet.
+
+### N920 — Banc automatique : un tour complet d’une version en une commande
+
+- Constat : chaque version se rejouait à la main, avec une liste d’essais réécrite dans le relais ; une reprise après un défaut coûtait une à deux heures.
+- Diff : `hibou banc` et `amorces/essai/banc.py` enchaînent état de départ, mise à jour, diagnostic, essai, essais de chaque version
+  (`amorces/essai/versions/`), captures et retour arrière. Un échec n’arrête pas la suite ; seules les VM dont l’instantané vient d’être pris reviennent en arrière.
+  Le compte rendu met les défauts d’abord, compare les mesures d’avant et d’après, et finit par ce qui reste à essayer à la main.
+- Garde : refus si l’hôte n’est pas déclaré (`hibou banc declarer <domaine>`), si les VM ne sont plus celles de la déclaration, si un compte est apparu depuis, ou si la forge ne répond pas.
+  Refaite juste avant la mise à jour et juste avant le retour arrière (un essai dure des heures). Un essai interrompu avant sa mise à jour ne revient pas à un instantané plus ancien.
+- Test : autotest (refus, lecture des sorties, compte rendu) ; enchaînement avec un Proxmox simulé ; essais de la 0.28.0 et captures avec un vrai
+  Open WebUI 0.14.3, une vraie Forgejo 17 et un modèle simulé. Jamais lancé sur un vrai banc, ni avec un vrai modèle.
+
+### N921 — `hibou essai` ne se connectait plus au chat (403)
+
+- Constat (hors banc, vrai Open WebUI 0.14.3) : « Connection error » à l’ouverture du chat, réponse 403 sur `/ws/socket.io`.
+- Cause : depuis N671, le chat n’accepte que les pages de sa propre adresse (`CORS_ALLOW_ORIGIN`) ; la bibliothèque de l’essai annonçait d’elle-même `http://127.0.0.1:8080`.
+- Diff : l’essai annonce l’adresse du chat, comme la page. Il envoie aussi le message de la personne comme la page : sans lui, la question manquait dans la conversation enregistrée.
+  Le ménage du compte d’essai continue même si le chat ou Grafana ne répond pas.
+- Test : hors banc, refus avant, connexion après ; question visible dans la capture.
+
+### N922 — Un souvenir utile pouvait ne pas être rappelé
+
+- Constat (hors banc, essai automatique de la 0.28.0) : « Quel est le code de la salle … ? » reste sans réponse alors que le souvenir existe, dès que la recherche dans la forge trouve un ticket.
+- Cause : les filtres passés avant ajoutent leur consigne à la question ; `souvenirs` comparait le tout, et la pertinence tombait sous le seuil. « Souviens-toi que … » pouvait aussi garder cette consigne dans le souvenir.
+- Diff : `souvenirs` retire ces ajouts avant de lire la question.
+- Test : autotest, en échec sans le correctif ; hors banc, essai rejoué avec le même ticket dans la forge. Pas encore avec un vrai modèle d’embeddings.
+
+### N928 — Compte rendu du banc et rapport de panne : « Hibou » remplacé partout
+
+- Constat (premier passage de `hibou banc` sur un vrai banc) : chaque « Hibou » du compte rendu est devenu « <pbs_datastore> ».
+- Cause : le nettoyage retire le nom du stockage de sauvegarde du site, et ce nom est « hibou », celui que l’installation propose. `hibou diagnostic --panne` avait le même défaut.
+- Diff : `anonymiser.py` ne retire plus une valeur qui est un mot du produit (hibou, forge, doc, dev, chat, code…), ni un stockage de moins de trois lettres. Un nom comme « hibou-atelier » part toujours.
+- Test : autotest, en échec sans le correctif.
+
+### N929 — Essai « gabarit de la procédure suivi » en défaut au banc
+
+- Constat (premier passage au banc, filtre `gabarit_auto` 0.9.1 actif) : le modèle répond « Je vais rédiger une procédure… », sans l’en-tête « modele: procedure ».
+- Cause probable : l’essai ne lit pas trop tôt (la fin n’est annoncée qu’après le dernier outil), mais `discuter` n’envoyait aucun outil, alors que la page envoie ceux cochés sur le modèle.
+  La consigne de Hibou dit d’appeler l’outil `gabarit` ; absent de la demande, le modèle annonce et s’arrête.
+- Diff : toute demande de l’essai envoie les outils cochés par défaut, comme la page. En cas d’échec, le compte rendu donne la longueur de la réponse, les outils appelés, son début et sa fin.
+- Test : hors banc, `gabarit` est dans la demande et les essais de la 0.28.0 repassent, avec un modèle simulé. La cause reste à confirmer au banc avec le vrai modèle.
+- Suite (banc, 27/12) : ce n’était pas toute la cause. Avec les outils envoyés et le bon message du filtre, le vrai modèle suit le gabarit 3 fois sur 5 : la consigne est à renforcer.
+
+### N930 — Droits, avis et dossiers essayés par le banc automatique
+
+- Constat : les étapes 7, 8 et 12 de la liste d’essais de la 0.27.0 restaient à faire à la main.
+- Diff : `amorces/essai/versions/0.27.0.py`. Le compte `a` partage un dossier, donne un avis et un pouce ; le compte `b` lit, soutient l’avis, reçoit le rôle administrateur puis le perd
+  session ouverte, et tout est retiré. Le rôle passe par l’API de Forgejo : `hibou comptes administrateur` refuse les comptes d’essai.
+- Test (hors banc : vrais Open WebUI 0.14.3, Forgejo 17, oauth2-proxy, page d’administration et ntfy ; modèle simulé) : 13 contrôles bons. Protections retirées exprès (partage entre équipes,
+  souvenirs d’un dossier, copie des pouces, « Restaurer » réservé, rôle relu à chaque demande) : le contrôle concerné échoue à chaque fois.
+
+### N896 — Partage exporté oublié par les mises à jour suivantes
+
+- Constat (banc) : une demande de la page d’administration (« Rôle administrateur ») est refusée par l’hôte : « action inconnue ». Le service qui
+  exécute les demandes lisait le bundle du partage, resté trois versions en arrière.
+- Cause : le dossier du partage, donné une fois par `HIBOU_PARTAGE_DOSSIER` à l’export, n’était pas retenu ; les mises à jour suivantes ne voyaient
+  plus de partage et ne le rafraîchissaient pas, sans rien dire.
+- Diff : le dossier est retrouvé par `/etc/hibou/bundle-local` ; `hibou diagnostic` signale un bundle des demandes de la page d’une autre version que forge.
+- Test : autotest. Au banc : retrait du rôle par la page refusé avant, fait en 11 s après.
+
+### N897 — Fichiers d’un bundle réécrits sur place
+
+- Constat (banc) : deux bundles reliés par des liens physiques (copie rapide pour une nouvelle version) : `hibou comptes administrateur` dans le
+  nouveau réécrivait aussi `secrets.chiffre` de l’ancien, gardé pour le retour arrière.
+- Cause : `secrets.chiffre`, `config.env`, `SHA256SUMS` et les clés publiques de `SIGNATURE` étaient écrits sur place.
+- Diff : écrits à côté puis renommés (ou effacés avant), jamais sur place.
+- Test : autotest (aucune écriture sur place de ces fichiers dans le script).
+
+### N898 — Banc : conversation d’avant la mise à jour cherchée sur la première page seulement
+
+- Constat (banc, « hibou banc versions » lancé seul) : « Conversation d’avant la mise à jour : elle n’est plus dans le chat ».
+- Cause : l’essai ne lisait que la première page des conversations ; celles des essais suivants la repoussaient plus loin.
+- Diff : toutes les pages sont lues.
+- Test : « hibou banc versions » au banc.
+
+### N899 — Personne ajoutée depuis la page d’administration : « Valeur refusée »
+
+**Constat (essai au banc, étape 13 de la 0.27.0)** : l’ajout d’une personne par la page échouait toujours avec « Valeur refusée ». Le formulaire n’envoie pas de rang ; sans terminal, `hibou comptes ajouter` demandait alors le rang et lisait le mot de passe à sa place.
+
+**Correction** : sans terminal, un rang absent vaut « dernier » ; le mot de passe est lu ensuite, comme prévu. L’autotest vérifie cette règle.
+### N931 — Banc : un taux pour ce qui dépend d’une réponse du modèle
+
+- Constat (banc) : le gabarit avec un fichier joint réussit 3 fois sur 5 ; joué une seule fois, l’essai disait « bon » ou « défaut » au hasard.
+- Diff : `taux` dans `versions/_outils.py`. Gabarit, souvenir rappelé et procédure par « / » : 5 passages, 4 bons exigés ; pages web, schéma et tableau, longs à écrire : 3 passages, 2 bons exigés.
+  Le compte rendu donne le nombre de réussites et la dernière raison d’échec, même quand le seuil est atteint. Seul un écran réussi est photographié, une fois par nom.
+- Vu en rejouant : après un passage interrompu, les pages de l’essai déjà dans `hibou-docs` faisaient échouer la publication (rien à fusionner, HTTP 500). `fusionner` ne propose plus que ce qui change.
+- Test : autotest (5, 4 et 3 réussites sur 5) ; essais de la 0.28.0 rejoués hors banc, modèle simulé. Pas encore au banc : l’étape « versions » y sera plus longue.
+
+### N900 — Fichier joint : le modèle répondait parfois par des questions au lieu du document
+
+**Constat (banc, suite de N778)** : quand une personne joignait un fichier et demandait une procédure, le gabarit était bien joint, mais le modèle ne le suivait qu’une fois sur deux : 5 réponses sur 10 étaient au gabarit. Sans fichier, il le suivait 10 fois sur 10.
+
+**Correction** : un rappel bref est ajouté après le gabarit, là où le modèle lit en dernier. Il demande d’écrire le document complet en une fois, de commencer par l’en-tête du gabarit, de ne poser aucune question avant, et d’écrire « À compléter » pour ce qui manque. Mesure dans le vrai chat après la correction : 10 sur 10 avec fichier, 10 sur 10 sans fichier, et la question simple reste juste (3 sur 3).
+
+### N901 — Fin d’alerte illisible dans les notifications
+
+**Constat (banc, étape 16)** : chaque alerte partait bien. Le chat, la forge, la documentation et un agent arrêtés donnaient une notification au bout de 6 minutes. Une VM arrêtée en donnait une au bout de 7 minutes. Mais les alertes d’un même envoi sont groupées, et des alertes durables comme « Pages à revoir » restent toujours dans le groupe. Une alerte finie y figurait donc avec le même texte (« … ne répond plus »), sous le titre anglais « firing ». La fin d’alerte ne se lisait pas.
+
+**Correction** : une alerte finie commence maintenant par « Rétabli : ». Le titre devient « Hibou · alerte », ou « Hibou · tout est rétabli » quand plus rien n’est en cours. L’autotest vérifie le modèle de message.
+
+### N902 — Rapport de panne : masquage complété
+
+- Diff : `amorces/diagnostic/anonymiser.py` masque aussi les noms d’instances de l’agent de code ; noms du produit gardés tels quels. Autotest complété.
+
+### N903 — Annonce de mise à jour restée affichée
+
+- Constat (banc) : une mise à jour interrompue laissait son annonce dans le chat. Les mises à jour suivantes la prenaient pour une annonce posée à la main et la laissaient en place.
+- Diff : une annonce au texte posé d’office par Hibou est reprise par la mise à jour suivante, puis retirée à la fin. Une annonce écrite à la main reste où elle est. L’autotest vérifie cette règle.
+
+### N904 — « dev.fim » dans le sélecteur de l’administrateur
+
+- Constat (banc, étape 6) : les modèles techniques du serveur doc étaient masqués, mais pas ceux du serveur dev, qui arrivent avec le préfixe `dev.`. L’administrateur voyait « dev.fim » (l’autocomplétion) à côté de « Hibou » et « Hibou · Code ». Les autres comptes ne le voyaient pas.
+- Diff : `dev.fim`, `dev.qwen3-embedding` et `dev.qwen3-reranker` sont masqués comme leurs équivalents de doc. L’autotest vérifie la liste.
+
+### N905 — PDF scannés : lecture optique rétablie avec Open WebUI 0.14
+
+- Constat (banc, étape 10) : un PDF scanné déposé dans `hibou-import` partait en échec, et dans `materiel/a-ranger/` il partait dans `a-verifier/`. Dans les deux cas, l’erreur était `ModuleNotFoundError`. L’image d’Open WebUI 0.14 n’a plus `pypdfium2`, qui servait à transformer une page en image.
+- Diff : `lire_pdf.py` utilise `pypdfium2` s’il est présent. Sinon, il prend l’image de chaque page scannée avec `pypdf`, déjà présent, et la passe à rapidocr. Taille limitée à 4000 pixels, comme avant.
+- Test (banc, vraie image 0.14.3) : scan d’une page, penché de 0,6° et flouté. Le texte est lu, accents et numéro de série compris.
+
+### N906 — Le chat et les tâches planifiées ne connaissaient pas la date du jour
+
+- Constat (banc, étape 9) : une tâche planifiée répondait qu’elle n’avait pas accès à la date. Dans le chat ordinaire, « Quelle est la date du jour ? » donnait une date inventée (« 2026-01-15 »).
+- Diff : le filtre global `disponibilite_serveurs` ajoute en fin du dernier message de la personne le jour, la date et l’heure, dans son fuseau (Paris par défaut). Le début de la conversation ne change pas, il reste donc dans le cache du modèle. Rien n’est ajouté aux demandes internes (titres, suggestions).
+- Test (banc) : le chat répond « 27 décembre 2026 » ; la tâche `[notification]` envoie « Nous sommes le dimanche 27 décembre 2026. »
+
+### N204 — La date du jour entrait dans les souvenirs, et « Oublie que … » n’effaçait plus rien
+
+- Constat (relecture de N906) : « Souviens-toi que je travaille à Lyon » enregistrait aussi « (Repère pour toi seul : nous sommes le … ) » ; « Oublie que … » cherchait ce même texte et ne trouvait plus aucun souvenir.
+- Cause : `disponibilite_serveurs` passe avant les autres filtres (ordre alphabétique) et ajoutait la date dès `inlet` ; ils la lisaient comme une partie de la question.
+- Diff : la date est préparée dans `inlet` et ajoutée dans `request`, après tous les filtres, une seule fois même quand un outil est appelé.
+- Test : hors banc, vrai Open WebUI 0.14.3, essai des souvenirs à deux comptes avec ce filtre actif : en échec avant, réussi après. À revoir au banc : date dans le chat et dans une tâche planifiée.
+
+### N907 — Documents d’un dossier : cherchés quand la question peut les concerner
+
+- Constat (banc, étape 7) : avec l’appel d’outils natif d’Open WebUI, les documents et bases d’un dossier ne sont qu’un outil intégré que le modèle choisit d’appeler. Hibou ne l’appelait jamais, administrateur compris : partager un dossier avec des documents ne servait à rien.
+- Diff : le filtre global lit lui-même les documents du dossier, avec la recherche déjà en place et les droits de la personne qui écrit, puis ajoute à la fin du message les passages assez proches de la question (rien sinon), une seule fois, après les autres filtres, avec la date (N204). Une consigne qui demandait au modèle d’appeler l’outil donnait 7 puis 8 bonnes réponses sur 10.
+- Essai du banc : 10 questions dont la réponse n’est que dans le dossier (9 bonnes exigées), 10 questions sans rapport (9 réponses justes et courtes exigées), une personne sans accès à la base.
+
+### N908 — Gabarit d’un fichier joint : sa consigne reste la dernière ligne du message
+
+- Constat (banc) : le gabarit de la procédure jointe n’a été suivi que 2 fois sur 5 sur un passage. Depuis N204, la date s’ajoute après tous les filtres, donc derrière la consigne ferme de N900. Mesure sur 10 avec le même fichier : 9/10 avec la date derrière la consigne, 10/10 avec la date devant. Cause non prouvée.
+- Diff : la date (et les passages d’un dossier, N907) se placent juste avant la consigne ferme du gabarit quand elle est là, sinon à la fin comme avant. Avec une image jointe et un appel d’outil, elles ne sont ajoutées qu’une fois (autotest du filtre, en échec avant). L’essai du banc joue le gabarit 10 fois et garde jusqu’aux trois dernières réponses ratées.
+
+### N909 — Retour de forge après une restauration : le message dit où aller
+
+- Constat (banc, étape 19) : une restauration de forge remplace la VM entière, instantané d’avant mise à jour compris. « hibou revenir forge » disait seulement qu’il n’y avait pas d’instantané, sans parler de la sauvegarde de sécurité prise juste avant.
+- Constat complémentaire : le réalignement qui suit la restauration reprend un instantané, de la forge déjà restaurée ; « revenir » ne défait donc pas la restauration.
+- Diff : la restauration prévient que l’instantané est remplacé et que seule la sauvegarde de sécurité la défait ; « revenir forge » sans instantané renvoie vers « hibou restaurer forge » et la sauvegarde de sécurité la plus récente. La page d’administration n’a pas de bouton « revenir » : rien à y changer.
+
+### N911 — Commande bloquée quand une VM est coupée pendant qu’elle travaille
+
+- Constat (banc, étape 22) : VM dev coupée pendant `hibou comparer-modeles dev` ; le modèle en place est bien revenu au redémarrage, mais la commande attendait encore la VM vingt minutes plus tard, sans fin.
+- Diff : la connexion de l’hôte aux VM vérifie qu’elle reçoit des signes de vie ; sans réponse pendant 2 minutes, elle tombe et la commande s’arrête avec son message d’erreur.
+
+### N912 — Création d’images arrêtée : alerte de service
+
+- Constat (banc) : ComfyUI arrêté, le diagnostic le voit mais aucune notification : l’alerte de service ne le suivait pas.
+- Diff : quand la création d’images est installée, `hibou-services` interroge ComfyUI de doc (« La création d’images ») ; l’alerte ServiceArrete le couvre. Contrôle dans l’autotest.
+
+### N913 — Refus d’un modèle candidat : la raison est gardée
+
+- Constat (banc, étape 22) : « le candidat ne démarre pas sur ces cartes », sans cause : l’erreur de l’essai partait sur la sortie d’erreur, non gardée, et le journal du serveur de modèles disparaissait au retour du modèle en place.
+- Diff : la sortie d’erreur est gardée et la première ligne « Erreur » complète la raison ; le journal de llama-swap est copié dans `/srv/hibou/essai-candidat.log` avant le retour. Sans raison donnée (VM coupée, N911), la commande le dit, remet le modèle en place et ne note pas de refus : elle s’arrêtait sans un mot. Contrôle dans l’autotest.
+
+### N914 — Serveur de modèles arrêté : alerte
+
+- Constat (banc) : la file d’attente devant llama-swap répond encore quand il est arrêté ; Prometheus voyait la machine joignable et aucune alerte ne partait.
+- Diff : la page des mesures interroge llama-swap avec un délai de 5 s et publie `hibou_llm_serveur_actif` ; alerte ServeurModelesArrete au bout de 2 minutes. Contrôle dans l’autotest.
+
+### N915 — Candidat sans table de n-grammes : l’essai s’arrêtait sans un mot
+
+- Constat (banc, étape 22) : ornith-1.5-9b refusé, « ne démarre pas sur ces cartes ». Le contrôle de mémoire lisait la taille du dossier ngram du candidat ; absent (tout candidat hors Qwen4), la commande échouait et l’essai s’arrêtait.
+- Diff : contrôle retiré. La table est lue du disque à la demande, et la mesure de vitesse écarte déjà un candidat trop lent. Contrôle dans l’autotest.
+
+### N916 — Coupure pendant l’essai d’un modèle : la copie de secours n’est plus vide
+
+- Constat (banc, coupure de dev pendant `hibou comparer-modeles dev`) : la copie de la configuration des modèles, faite juste avant, n’était pas encore écrite sur le disque ; vide après la coupure, la garde au démarrage l’a remise et dev est reparti sans modèle. Une mise à jour répare.
+- Diff : les copies de secours (essai d’un candidat et réponse sauvegardée, contrôle de vitesse, contrôle de complétion) passent par une seule fonction, `copie_sure` : fichier temporaire, écriture sur le disque, puis renommage. La garde refuse une copie vide ou sans modèle et laisse alors le fichier en place. Contrôle dans l’autotest avec une copie vide.
+
+### N917 — Premier appel après un démarrage : le chat dit que le modèle se charge
+
+- Constat (banc, étape 3) : première question après un démarrage de doc, premier mot au bout de 145 s, sans rien à l’écran. Le modèle est lu sur le disque au premier appel ; il reste ensuite en mémoire (pas de déchargement), la question du matin n’est donc pas concernée.
+- Diff : la file d’attente dit au chat si le modèle demandé est déjà en mémoire ; sinon le chat affiche « Le modèle se charge sur le serveur … (une à trois minutes après un redémarrage). Ta réponse suit. ». Contrôle dans l’autotest.
+
+### N918 — Renouvellement des secrets : les postes à réinstaller sont annoncés
+
+- Constat (banc, VM Windows) : poste installé avant `hibou renouveler-secrets` : OpenCode et Continue refusés (401) après, la clé personnelle ayant changé. Rien ne le disait. La relance de l’installation, sans identifiants grâce au jeton enregistré, rend le poste (200 et 200).
+- Diff : manuel et tableau des commandes : chaque poste relance son installation après un renouvellement manuel ; le renouvellement régulier garde les clés.
+
+### N919 — Message d’attente du chat masqué par la recherche dans les connaissances
+
+- Constat (banc, essai de N917 à l’écran) : ni « Le modèle se charge … » ni « Serveur … occupé » ne s’affichaient pour le modèle Hibou. Open WebUI émet, après les filtres d’entrée, un état caché pour la recherche dans les connaissances du modèle, qui efface l’état affiché. Un modèle encore en chargement était de plus compté comme prêt.
+- Diff : le message d’attente est redit dans l’étape « request » du filtre, qui passe après cette recherche ; seul un modèle à l’état « ready » compte comme chargé. Contrôle dans l’autotest.
+
+### N932 — Bouton « Publier » : en-tête montré en bloc yaml non reconnu
+
+- Constat (banc, 10 essais avec trace) : l’attention « Publier » de `hibou essai` (6 passages sur 9 avant) venait d’un document bien formé, dont l’en-tête était enregistré dans la réponse en bloc ```yaml, sans ses filets `---` : c’est la forme affichée par N133. Le bouton ne cherchait que la forme à filets et répondait « Pas de document Hibou ».
+- Diff : `extraire_document` reconnaît aussi un en-tête en bloc ```yaml qui contient `modele:` et le remet entre filets avant de publier. Cas ajouté à l’autotest, à partir de la vraie réponse.
+
+### N933 — Restauration sur une forge réinstallée : clé SSH de la sauvegarde refusée
+
+- Constat (banc, étape 19 : forge neuve sur une VM temporaire, puis restauration de la sauvegarde de la forge en service) : la VM restaurée revient avec la clé SSH de la sauvegarde ; l’hôte connaissait celle de la nouvelle installation, refusait la connexion (« Host key has changed ») et l’attente aurait échoué au bout de 6 minutes avec un message trompeur.
+- Diff : `restaurer` oublie l’ancienne clé de l’adresse de forge juste après le redémarrage de la VM restaurée, comme à la création d’une VM. Contrôle dans l’autotest.
+
+### N934 — Forge restaurée depuis un autre bundle : message clair
+
+- Constat (banc, étape 19) : restaurée depuis la sauvegarde d’une forge installée avec un autre bundle, la forge refusait le mot de passe administrateur du bundle ; la mise à jour tentait de recréer le compte et s’arrêtait sur « CreateUser: user already exists ».
+- Diff : si le compte existe déjà, l’étape « Compte administrateur Forgejo » s’arrête avec la raison et la marche à suivre (relancer avec le bundle qui a installé la forge).
+
+### N935 — Agent de code : boucle sur la même commande, dépôt non cloné
+
+- Constat (banc, agent seul sur un dépôt neuf, puis essai) : le 9B de dev relançait parfois le même appel d’outil des centaines de fois (`cat` d’un fichier mal nommé, même erreur), jusqu’à l’épuisement du temps, en gardant la place unique du modèle ; ou il cherchait le dépôt dans /workspace/hibou/<projet> et demandait quoi faire au lieu de le cloner. Aucune pull request dans ces cas.
+- Diff : le relais de dev ajoute une consigne à la demande quand les trois derniers appels d’outil sont identiques, résultat compris (rien n’est écrit dans la conversation ; compteur hibou_llm_boucles_total) ; les consignes de l’agent disent où va un dépôt (/workspace/<projet>, sans « hibou/ ») et de le cloner sans demander quand il n’y est pas encore, et de ne jamais relancer une commande identique.
+
+### N936 — Agent de code : forgejo-pr lancé hors du dossier du projet
+
+- Constat (banc, agent juste après une relecture) : chaque commande de l’agent repart de /workspace ; après un `cd` dans une commande précédente, `forgejo-pr` tombait hors du dépôt (« not a git repository »), l’agent la relançait puis annonçait le travail terminé sans pull request.
+- Diff : l’agent par étiquette et « hibou essai » clonent le dépôt d’avance et ouvrent la session OpenCode dedans, si bien que chaque commande y démarre ; hors d’un dépôt (ou dans un dépôt créé par erreur à la racine de /workspace), `forgejo-pr` prend le seul projet cloné, refuse de choisir entre plusieurs et dit de la lancer avec `cd /workspace/<projet> && …` ; les consignes de l’agent disent qu’un `cd` ne dure que la commande où il est écrit. L’agent qui annonce « terminé » sans pull request reste compté en échec : le contrôle porte sur la pull request réelle, et le ticket reçoit « Je n’ai pas abouti » avec le dernier message de l’agent.
+
+### N937 — Bouton « Publier » : consignes du gabarit laissées au-dessus du texte
+
+- Constat (banc, 10 essais complets) : 3 fois sur 8, le 9B gardait les consignes `<!-- … -->` du gabarit au-dessus de chaque partie pourtant remplie ; le bouton refusait toute la publication.
+- Diff : les consignes sont retirées avant la publication ; le refus ne vient plus que d’une partie restée vide (nommée dans le message) ou d’un document qui n’a que ses titres.
+
+### N938 — Créations : un onglet ne s’ouvrait plus après la fin de la réponse
+
+- Constat (banc, liste de la 0.28.0) : schéma et tableau dans une même réponse ; un clic sur l’onglet « Tableau » laissait le schéma affiché, avec l’erreur « Cannot read properties of null (reading 'scrollIntoView') » dans la console.
+- Cause : quand la conversation change sans que ses créations changent (fin de la réponse, suggestions), le panneau relit la liste mais garde ses onglets ; chaque onglet pointait encore l’ancienne copie de sa création, qu’il ne retrouvait plus dans la nouvelle liste.
+- Correction : `montrer` reprend la création par sa clé dans la liste en cours (la dernière si elle a disparu).
+- Essai : au banc, panneau ouvert sur une réponse avec schéma et tableau, clic sur chaque onglet après la fin de la réponse ; exports PNG, SVG et CSV.
+
+### N939 — Lancé depuis un bundle qui n’est pas celui qui sert : le dire
+
+- Constat (banc) : `./hibou mettre-a-jour forge` lancé depuis le dossier d’un nouveau bundle a remis l’ancien, sans un mot : `/etc/hibou/bundle-local` désignait un autre dossier, qui passe avant celui du script.
+- Correction : au démarrage, si le dossier du script a une liste d’empreintes différente de celle du bundle qui sert, un avertissement nomme les deux dossiers et la commande pour passer au nouveau (`hibou partage publier`).
+- Essai : au banc, lancement depuis le nouveau bundle avec l’ancien dans `bundle-local` (avertissement), puis avec le bon (rien).
+
+### N940 — « hibou banc » refuse un bundle qui ne sera pas servi
+
+- Constat (banc) : après N939, `hibou banc` lancé avec un bundle qui n’est pas celui qui sert ne faisait qu’avertir ; pour un essai, un avertissement se rate et tout le passage essaie l’ancienne version.
+- Correction : `hibou banc` s’arrête avant toute étape quand le bundle demandé diffère (empreintes) du bundle qui sera servi, et dit comment passer au bon.
+- Essai : au banc, `bundle-local` vers l’ancien bundle : refus sans rien faire ; vers le bon : départ normal.
+
+### N941 — Contenu de la forge : seulement les fichiers des personnes
+
+- Constat (banc) : `hibou banc` a signalé « des données manquent » (fichiers du chat 5029 → 5026) ; seules les copies des pages de documentation, republiées par Hibou, avaient changé.
+- Correction : `contenu.py` ne compte plus les fichiers des bases « Hibou · … », refaites par Hibou (documentation publiée, base sécurité) ; un chat plus ancien sans table `knowledge_file` garde l'ancien compte.
+- Essai : au banc, lecture sur la forge en service (fichiers des personnes seulement), puis `hibou banc` avant et après une mise à jour.
+

@@ -3,6 +3,39 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 0.28.0 — 29 décembre 2026
+
+- **Créations** (#77) : un panneau s’ouvre à côté de la conversation et montre ce que Hibou a produit : pages web, images SVG, schémas
+  Mermaid et tableaux, un onglet par création. Exports PNG et SVG (schémas, images), HTML (pages), tableur CSV (tableaux), copie et
+  plein écran. Une page ou une image s’ouvre seule ; schémas et tableaux par le bouton « Créations ». Une page tourne isolée : ni
+  accès au chat, ni ressource extérieure. Aux couleurs de la charte 3, en Nuit et en Brume, bureau et téléphone (N200, N201).
+- **Aperçu d’origine d’Open WebUI** : il ne s’ouvre plus seul (« Créations » le remplace) et reste au bouton « Aperçu » d’un bloc de
+  code ; il ne charge plus de ressource extérieure (N201).
+- **Souvenirs utiles** (#74) : « Souviens-toi que … » garde une information, « Oublie que … » l’efface. Hibou ne joint à une question que les
+  souvenirs qui la concernent. Rien n’est retenu sans que tu le demandes ; liste et interrupteur dans Réglages, Personnalisation, Mémoire (N202).
+- **Recherche approfondie** (#75) : un bouton sous la réponse cherche en plusieurs étapes dans la documentation, le matériel et la forge, puis
+  rédige un rapport avec ses sources ; il dit ce qui n’a pas répondu (N203).
+- **Procédures réutilisables** (#78) : une page de `hibou-docs` au gabarit « procédure », avec `reutilisable: oui` dans l’en-tête, se lance par
+  `/procedure-…`, dans le chat et dans Hibou · Code (page web et postes). La page entière est jointe à la question, sans outil de
+  plus pour le modèle du chat. Pages réservées : dans le chat, pour leur équipe seulement ; jamais dans Hibou · Code (N350, N351).
+- **Banc automatique** : `hibou banc` fait un tour complet d’une version sur une installation d’essai (mise à jour, diagnostic, essai, essais
+  propres à la version, captures, retour arrière) et rend un seul compte rendu, avec ce qui reste à faire à la main. Il refuse de tourner
+  ailleurs que sur un banc déclaré (N920). `hibou essai` se connecte de nouveau au chat depuis que celui-ci n’accepte que ses propres pages (N921).
+  Il essaie aussi seul les droits, les avis et les dossiers partagés de la 0.27.0 (N930) ; ses demandes partent avec les outils cochés, comme la page (N929).
+- **Rapport de panne et compte rendu du banc** : le mot « Hibou » n’est plus remplacé quand un stockage porte ce nom (N928).
+- **Corrigé à la relecture** : chaque sous-question de la recherche approfondie arrive au rapport (N861) ; « Oublie que » marche avec l’apostrophe des téléphones,
+  « Note que » n’enregistre plus rien, et Hibou dit quand la mémoire est coupée (N862) ; volets d’une page gardés dans les Créations (N863) ; l’aperçu d’origine ne
+  s’ouvre plus en double (N864) ; un commentaire dans l’en-tête d’une procédure ne l’empêche plus d’être publiée (N865) ; le gabarit
+  et « Souviens-toi que » marchent aussi avec un fichier joint (N778) ; un souvenir utile est rappelé même quand la recherche dans la forge répond aussi (N922).
+- **Documents d’un dossier lus d’office** : quand une conversation est dans un dossier, Hibou y cherche lui-même les passages proches de la question,
+  avec les droits de la personne qui écrit, et les joint au message ; rien si aucun passage ne convient (N907).
+- **Date du jour** dans les conversations et les tâches planifiées, ajoutée une seule fois et sans casser le cache ; la consigne d’un gabarit reste la dernière ligne (N906, N908).
+- **Corrigé au banc** : la création d’images et le serveur de modèles arrêtés déclenchent une alerte (N912, N914) ; le refus d’un modèle candidat dit pourquoi (N913) et un candidat sans table de n-grammes s’essaie (N915) ; une coupure pendant l’essai d’un modèle ne laisse plus le serveur sans modèle (N916) ; le chat prévient quand le modèle se charge après un démarrage (N917) ; le bouton « Publier » reconnaît un document dont l’en-tête est affiché en bloc (N932) ; une restauration sur une forge réinstallée n’est plus bloquée par l’ancienne clé SSH (N933) ; une forge restaurée depuis un autre bundle le dit clairement (N934) ; l’agent de code ne tourne plus en boucle sur la même commande et clone seul le dépôt demandé (N935) ; `forgejo-pr` trouve le projet même lancée depuis /workspace (N936) ; « Publier » retire les consignes du gabarit laissées par le modèle et ne refuse plus qu’une partie vide, qu’il nomme (N937) ; dans le panneau des Créations, chaque onglet s’ouvre encore une fois la réponse finie (N938) ; lancé depuis un autre dossier que le bundle qui sert, `hibou` le dit au lieu de reprendre l’ancienne version sans un mot (N939) ; `hibou banc` refuse de partir avec un bundle qui ne sera pas servi (N940) ; le contrôle du contenu de la forge ne compte plus les copies de la documentation publiée (N941) ; le chargeur de la base sécurité ne s’affiche plus « unhealthy » ; après un renouvellement des secrets, la documentation dit de relancer l’installation des postes (N918) ; ajouter une personne depuis la page d’administration remarche (N899) ; un gabarit joint est écrit en entier d’un seul coup (N900) ;
+  la fin d’une alerte s’annonce « Rétabli : » (N901) ; rapport de panne : masquage complété (N902) ; une annonce de maintenance laissée par une mise à jour
+  interrompue est reprise puis retirée (N903) ; les modèles techniques restent cachés du sélecteur (N904) ; les PDF scannés sont lus sans pypdfium2 (N905) ;
+  après une restauration de forge, « revenir » dit que seule la sauvegarde de sécurité la défait (N909) ; un partage exporté et les fichiers d’un bundle
+  ne sont plus oubliés ni réécrits sur place (N896, N897).
+
 ## 0.27.0 — 27/12/2026
 
 **Exploitation et dépannage**

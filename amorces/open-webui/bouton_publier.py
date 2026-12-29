@@ -37,6 +37,10 @@ def extraire_document(texte: str) -> str:
     bloc = re.search(r"^(`{3,}|~{3,})[a-z]*\n(---\n.*?)\n\1\s*$", texte, flags=re.S | re.M)
     if bloc and re.search(r"^modele:", bloc.group(2), flags=re.M):
         texte = bloc.group(2)
+    # En-tête montré en bloc ```yaml sans ses filets (N133, gabarit_auto) : la réponse enregistrée le garde souvent ainsi (N932).
+    yaml = re.search(r"^(`{3,}|~{3,})ya?ml\n((?:(?!^\1).)*?^modele:.*?)\n?\1[ \t]*$", texte, flags=re.S | re.M)
+    if yaml and not re.search(r"^---\n(?:[A-Za-z_][\w-]*:[^\n]*\n)*modele:", texte, flags=re.M):
+        texte = texte[:yaml.start()] + "---\n" + yaml.group(2).strip("\n") + "\n---" + texte[yaml.end():]
     entete = re.search(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", texte, flags=re.S | re.M)
     if not entete:
         return ""
@@ -65,6 +69,18 @@ def chemin_de(doc: str) -> str:
     return f"docs/{dossier}/{nom}.md" if dossier and nom else ""
 
 
+def sans_consignes(doc: str) -> str:
+    """Le document sans les consignes du gabarit (<!-- … -->) que le modèle a laissées au-dessus de son texte (N937). Fonction pure."""
+    doc = re.sub(r"[ \t]*<!--.*?-->[ \t]*\n?", "", doc, flags=re.S)
+    return re.sub(r"\n{3,}", "\n\n", doc)
+
+
+def sections_vides(doc: str) -> list:
+    """Titres « ## » restés sans texte une fois les consignes retirées : le modèle n'a pas rempli ces parties. Fonction pure."""
+    parts = re.split(r"^(##+ .+)$", sans_consignes(doc), flags=re.M)
+    return [parts[i].lstrip("# ").strip() for i in range(1, len(parts) - 1, 2) if not parts[i + 1].strip()]
+
+
 def verdict(doc: str) -> str:
     """Pourquoi ce texte ne peut pas être publié tel quel ; "" s'il peut l'être. Fonction pure, testée par autotest."""
     if not doc:
@@ -74,8 +90,13 @@ def verdict(doc: str) -> str:
         return f"Type de document inconnu (« {champ(doc, 'modele') or 'aucun'} ») : seuls {', '.join(TYPES)} se publient."
     if not chemin_de(doc):
         return "Le document n'a pas de titre : ajoute « titre: » à son en-tête."
-    if "<!--" in doc:
-        return "Le document contient encore des consignes du gabarit (<!-- … -->) : demande à Hibou de les remplacer."
+    corps = re.sub(r"^---\n.*?^---$", "", sans_consignes(doc), count=1, flags=re.S | re.M)
+    if not re.search(r"^(?!#)\S", corps, flags=re.M):
+        return "Le document n'a que ses titres (le gabarit n'est pas rempli) : demande à Hibou de le rédiger, puis publie."
+    vides = sections_vides(doc) if "<!--" in doc else []
+    if vides:
+        return (f"Partie{'s' if len(vides) > 1 else ''} du gabarit pas remplie{'s' if len(vides) > 1 else ''} : "
+                f"{', '.join('« ' + v + ' »' for v in vides)}. Demande à Hibou de la compléter, puis publie.")
     return ""
 
 
@@ -100,6 +121,7 @@ class Action:
             await statut(refus)
             await avis("warning", refus)
             return body
+        doc = sans_consignes(doc)   # consignes laissées au-dessus d'un texte rempli : retirées, pas un motif de refus (N937)
         await statut("Publication dans la documentation…", fini=False)
         from open_webui.models.tools import Tools
         outil, valves = Tools.get_tool_by_id("publier_forgejo"), Tools.get_tool_valves_by_id("publier_forgejo")

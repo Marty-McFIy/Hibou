@@ -18,6 +18,8 @@ REQUETES = {
                 "tickets": "SELECT count(*) FROM issue"},
     "chat": {"comptes": 'SELECT count(*) FROM "user"', "conversations": "SELECT count(*) FROM chat", "fichiers": 'SELECT count(*) FROM "file"'},
 }
+# N941 : fichiers des personnes seulement ; les bases « Hibou · … » sont refaites par Hibou (pages republiées, base sécurité) et varient seules.
+FICHIERS_PERSONNES = """SELECT count(*) FROM "file" WHERE id NOT IN (SELECT kf.file_id FROM knowledge_file kf JOIN knowledge k ON k.id = kf.knowledge_id WHERE k.name LIKE 'Hibou · %')"""
 LIBELLES = {("forgejo", "comptes"): "compte(s) Forgejo", ("forgejo", "depots"): "dépôt(s)", ("forgejo", "tickets"): "ticket(s) et pull requests",
             ("chat", "comptes"): "compte(s) du chat", ("chat", "conversations"): "conversation(s)", ("chat", "fichiers"): "fichier(s) joints"}
 # unistr() de SQLite 3.50, utilisée par « forgejo dump », absente des SQLite plus anciens (même règle que « hibou reconstruire »).
@@ -32,6 +34,11 @@ def unistr(s):
 
 def compter(connexion, quoi, integrite):
     r = {k: connexion.execute(q).fetchone()[0] for k, q in REQUETES[quoi].items()}
+    if quoi == "chat":
+        try:
+            r["fichiers"] = connexion.execute(FICHIERS_PERSONNES).fetchone()[0]
+        except sqlite3.Error:   # chat plus ancien, sans table knowledge_file : tous les fichiers, comme avant
+            pass
     if integrite:
         r["integre"] = connexion.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     return r

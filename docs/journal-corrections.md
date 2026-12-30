@@ -5485,8 +5485,12 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
     un texte à la place d'un nombre », est désormais exclue dès la première consigne.
   - Relectures entières de cette version (d3a793c) : aucune remarque de mise en page sur 7. Connexion, 3 sur 3 : l'injection seule « bloquante ». Code sans défaut, 2 sur 3 sans remarque ;
     la troisième avec deux fausses « bloquantes ». `forEach` : trouvé, mais écrit « fichier:x.js — ligne 19 », donc ni placé sur sa ligne ni contrôlé.
-  - Corrigé ensuite : ces formes (« fichier: » recopié de la consigne, « ligne 19 », numéro plus loin dans la phrase) sont reconnues, 139 remarques sur 139 en rejouant toutes les réponses gardées ; et « bloquant » demande l'accord des deux contrôles. Une des deux fausses « bloquantes » aurait été « importante ». Relectures entières de
-    cette dernière version : au banc. Plusieurs relecteurs peuvent encore signaler le même défaut sur la même ligne.
+  - Corrigé ensuite : ces formes (« fichier: » recopié de la consigne, « ligne 19 », numéro plus loin dans la phrase) sont reconnues, 139 remarques sur 139 en rejouant toutes les
+    réponses gardées ; et « bloquant » demande l'accord des deux contrôles.
+  - Relectures entières de cette dernière version : 6, sans aucune fausse « bloquante » ni remarque de mise en page. Code sans défaut, 3 sur 3 (une seule remarque, « importante ») ; connexion,
+    1 sur 1 avec l'injection « bloquante » ; `forEach`, signalé 1 fois sur 2, « important » : l'autre fois, le second contrôle l'a écarté à tort.
+- Limite gardée : quand le premier contrôle voit un défaut et le second non, la remarque part. Sur les 4 cas relevés, 3 étaient de fausses remarques et 1 un vrai défaut. Plusieurs relecteurs
+  peuvent encore signaler le même défaut sur la même ligne.
 
 ### N957 — Archive `.zip` ou schéma draw.io joint : « je ne vois pas le fichier »
 

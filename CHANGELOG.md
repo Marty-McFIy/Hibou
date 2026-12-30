@@ -115,7 +115,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Archive `.zip` et schéma draw.io joints** : Hibou ne répond plus qu’il ne voit pas le fichier (N957).
 - **`/traduire`, `/corriger`, `/resume`** : seul ton texte est traité ; la traduction n’est plus remplacée par le texte d’origine (N970).
 - **Mettre à jour une page publiée** : cite son chemin ou son lien, Hibou la lit en entier, montre ce qui change et ouvre la pull request après ton accord (N971).
-- **« Publier » et l’export** : le document part en entier même si le modèle l’a mis dans un bloc de code, sans les phrases du chat (N972).
+- **« Publier » et l’export** : le document part en entier même si le modèle l’a mis dans un bloc de code, sans les phrases du chat (N975).
 - **Import en masse** : un nombre ou un identifiant perdu est signalé dans la pull request, avec sa ligne (N961).
 - **Page réservée à une équipe** : trouvée par le chat dès la publication, même la toute première (N962).
 - **Autotest** : deux contrôles, comptes seuls et signature du bundle, vérifient de nouveau chaque étape (N960).
@@ -126,6 +126,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Agent des tickets** : les fonctions déjà écrites dans les autres projets lui sont montrées avec le ticket, si tous les lecteurs du projet peuvent déjà les ouvrir (N968).
 - **Agent des tickets** : la vraie base du projet lui est rappelée avec son pilote ; des tests verts qui ne s'y connectent jamais sont signalés dans la pull request (N969).
 - **Mise à jour** : les anciennes images Docker de Hibou sont retirées une fois le contrôle final réussi (N967).
+- **Mise à jour depuis la 0.28.0** : ne s'arrête plus sur les réglages d'OpenCode d'une personne créée dans la forge ; son instance web reçoit les nouveaux réglages (N972).
+- **Dépôt `hibou-docs`** : plus de fichiers compilés par Python (N974).
 - **Export Excel** : les nombres, montants et pourcentages sont de vrais nombres (N954).
 - **`hibou fiche-secours` et `hibou conformite`** lancés seuls : la clé SSH des VM est lue au besoin, jamais vidée (N951).
 - **Installation sur 16, 8 ou 4 Go de carte graphique** : la création de la VM doc ou dev va au bout ; un arrêt imprévu dit toujours où et sur quelle commande (N948).

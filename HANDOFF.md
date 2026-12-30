@@ -8,7 +8,7 @@ Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843, puis N845, N846 ;
 relevé du banc de la 0.28.0 : N782 à N789, N792, N828, N829, N847 à N849.
-Dépôt de paquets nommé HibouFactory : N793 ; ses paquets de départ : N794, N797. Logos des équipes et des organisations de la forge : N795, N796. Fichier joint au chat : N798, N799, N947 ; installation sur un petit palier : N948 ; défauts du banc et du grand essai : N949 à N955, N957 à N969 (N956 non utilisé). Banc : N920 à N946 pris, libre à partir de N970. Contient la 0.28.0 publiée
+Dépôt de paquets nommé HibouFactory : N793 ; ses paquets de départ : N794, N797. Logos des équipes et des organisations de la forge : N795, N796. Fichier joint au chat : N798, N799, N947 ; installation sur un petit palier : N948 ; défauts du banc et du grand essai : N949 à N955, N957 à N972, N974, N975 (N956 et N973 non utilisés). Banc : N920 à N946 pris, libre à partir de N976. Contient la 0.28.0 publiée
 le 29/12 (corrections du banc N896 à N919 et N932 à N941 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Au banc depuis le 29/12** : mise à jour des trois rôles sans défaut, essai automatique à 29 sur 30, doc avec trois cartes, création d’images sur une carte de 4 Go. Les 55 étapes sont en cours ; les corrections suivent (N942, N943).
 
@@ -58,7 +58,7 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les passages 1, 7
   une tâche programmée. Relève le temps du premier mot (compte A) et `free -h` des trois VM. Instantané des trois VM.
 2. `telecharger` sur le bundle existant. Attendu : `versions.lock` à OpenCode 2.6.7 sans question, archives des postes sans `cache` (N620) ; `voix/dictee/` 4 fichiers, `voix/lecture/`
   2 fichiers, `owui-py/piper_tts-*.whl` (N775, N779). Note la taille du bundle et de l’image de l’agent (N805, N815).
-3. `mettre-a-jour forge` avec `voix/` mis de côté : micro absent du chat. Remets `voix/`, relance la même commande : micro présent. Puis `doc`, `dev`, `diagnostic`, `essai`.
+3. `mettre-a-jour forge` avec `voix/` mis de côté : micro absent du chat. Remets `voix/`, relance la même commande : micro présent. Puis `doc`, `dev`, `diagnostic`, `essai`. N972 : même chose avec une personne créée dans Forgejo, membre de dev : pas d’arrêt, son instance web répond.
   Attendu : aucun échec, « Hibou · Code garde ses réglages » compris ; premier mot plus rapide (N770) ; mémoire de doc et dev presque inchangée (N830).
 4. Bundle : `microsoft.netcore.app.host.linux-x64` en 8.0 et 9.0 dans la partie NuGet du miroir (N847).
 5. Doc et dev redémarrés sans rien demander, trois minutes d’attente. Attendu : `/running` donne le modèle principal « ready », puis sur doc ceux de la recherche (N786) ; la première question répond sans message de chargement (N781).

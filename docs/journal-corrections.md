@@ -5475,16 +5475,22 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   place de celui de la remarque.
 - Correction (`uniformiser`, `controler`, consignes) : toutes les formes deviennent « **x.py:12** ». Le contrôle suit un appel précis (entrée, obtenu, attendu), puis range la remarque :
   défaut, manque, correct ou présentation. Les deux dernières sont écartées, avec leur preuve dans le journal du conteneur.
-- Une remarque « bloquant », ou « important » mais jugée fausse, est ensuite jugée seule, pas à pas : dans la liste, le modèle avait écarté un vrai défaut. Fausse, elle part ; sans
-  réponse nette, ou vraie mais simple manque (lenteur, précaution de plus), « bloquant » devient « important », et le journal le dit.
+- Une remarque « bloquant », ou « important » mais jugée fausse, est ensuite jugée seule, pas à pas : dans la liste, le modèle avait écarté un vrai défaut. Fausse, elle part ; si
+  les deux contrôles ne sont pas d'accord sur un vrai défaut, « bloquant » devient « important », et le journal le dit.
 - Preuve, vrai Qwen3.5 9B hors du banc, cinq pull requests d'essai (une sans défaut, quatre avec, dont les deux cas du banc) :
   - Avant : au banc, remarque de mise en page 3 fois sur 3, fausse « bloquante » 1 fois sur 3 (3 sur 3 pour la connexion, dont 2 « bloquantes »).
   - Relectures entières pendant la mise au point : code sans défaut, 2 sur 2 sans aucune remarque ; connexion, 2 sur 2 avec la seule injection SQL « bloquante » ; notes, les deux vrais
     défauts trouvés, avec encore deux fausses « bloquantes », corrigées ensuite.
   - Remarques graves jugées seules, version finale : 8 justes sur 9. Aucun vrai défaut écarté (injection, tri inversé, division par zéro, `forEach` sans attente). La neuvième, « plante sur
     un texte à la place d'un nombre », est désormais exclue dès la première consigne.
-  - Reste : trois relectures entières de suite par cas avec la version finale, au banc ; une seule demande 10 à 30 minutes sur processeur. Plusieurs relecteurs peuvent encore signaler
-    le même défaut sur la même ligne.
+  - Relectures entières de cette version (d3a793c) : aucune remarque de mise en page sur 7. Connexion, 3 sur 3 : l'injection seule « bloquante ». Code sans défaut, 2 sur 3 sans remarque ;
+    la troisième avec deux fausses « bloquantes ». `forEach` : trouvé, mais écrit « fichier:x.js — ligne 19 », donc ni placé sur sa ligne ni contrôlé.
+  - Corrigé ensuite : ces formes (« fichier: » recopié de la consigne, « ligne 19 », numéro plus loin dans la phrase) sont reconnues, 139 remarques sur 139 en rejouant toutes les
+    réponses gardées ; et « bloquant » demande l'accord des deux contrôles.
+  - Relectures entières de cette dernière version : 6, sans aucune fausse « bloquante » ni remarque de mise en page. Code sans défaut, 3 sur 3 (une seule remarque, « importante ») ; connexion,
+    1 sur 1 avec l'injection « bloquante » ; `forEach`, signalé 1 fois sur 2, « important » : l'autre fois, le second contrôle l'a écarté à tort.
+- Limite gardée : quand le premier contrôle voit un défaut et le second non, la remarque part. Sur les 4 cas relevés, 3 étaient de fausses remarques et 1 un vrai défaut. Plusieurs relecteurs
+  peuvent encore signaler le même défaut sur la même ligne.
 
 ### N957 — Archive `.zip` ou schéma draw.io joint : « je ne vois pas le fichier »
 
@@ -5616,7 +5622,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Preuve, hors du banc : 11 bonnes réponses sur 11 (4 après l'accord, 4 avec accord d'emblée, dont 3 qui relisent d'abord la page, 3 qui montrent le changement). Une page citée par son seul
   titre reste cherchée par le modèle.
 
-### N972 — Page publiée coupée après son schéma, et phrases du chat dans la page ou le Word
+### N975 — Page publiée coupée après son schéma, et phrases du chat dans la page ou le Word
 
 - Constat (grand essai, 1 fois sur 2) : le modèle met parfois tout son document dans un bloc de code. Le premier schéma ou la première commande du document fermait ce bloc : « Publier »
   ne gardait que le début, sans le dire. Et « Veux-tu que je publie ce document ? » partait dans la page quand aucun filet ne la séparait ; l'export Word d'une réponse commençait par
@@ -5624,6 +5630,25 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Correction (`sans_bloc`, gabarit_auto.py et bouton_publier.py) : le bloc autour d'un document est ôté, à l'affichage comme à la publication ; il reste si la personne demande le Markdown
   brut. La question de fin est retirée de la page. `bouton_exporter.py` prend le document par la même fonction que « Publier ».
 - Preuve : autotest, sept formes de bloc ; la même réponse donnait une page coupée avec l'ancien code, entière avec le nouveau.
+
+### N972 — Mise à jour arrêtée sur les réglages d'OpenCode d'une personne
+
+- Constat (banc, forge de 0.28.0 à 0.35.0) : arrêt à l'écriture des dépôts `poste-opencode`, « jq : null has no keys ». Relancée, la mise à jour passe.
+- Cause : les réglages des personnes créées dans Forgejo (hors liste du bundle) n'étaient refaits que par la minuterie des comptes, toutes les 5 minutes. La mise à jour les lisait avant
+  son passage, encore au format d'OpenCode 1 (`provider` au lieu de `providers`). Un fichier à moitié écrit donne un autre message, ou rien. Même quand la mise à jour passait, l'instance
+  web de ces personnes gardait l'ancien fichier jusqu'à son redémarrage suivant : Docker garde le fichier monté au démarrage.
+- Correction (`personnes_opencode`) : la mise à jour refait les réglages de tout le monde avant de les lire ; les instances changées redémarrent avec les autres.
+- Aussi : `opencode.json`, les réglages de chaque personne, `compose.comptes.yaml` et `comptes.caddy` sont posés d'un bloc (fichier à côté, puis `mv`), par la mise à jour comme par la
+  minuterie, qui n'écrit plus des réglages identiques. Ce sont les seuls fichiers écrits d'un côté et lus de l'autre. La minuterie n'est pas mise en pause : ce n'est plus nécessaire.
+- Preuve : autotest (en échec avec l'ancien code). Écriture en boucle des deux côtés pendant 20 s : 806 lectures ratées sur 3 570 avant, aucune sur 3 066 après. Vrai Docker : le fichier
+  remplacé est bien celui lu après un redémarrage. À rejouer au banc depuis la 0.28.0, avec une personne créée dans Forgejo.
+
+### N974 — Fichiers compilés par Python dans le dépôt hibou-docs
+
+- Constat (banc) : `outils/__pycache__/*.pyc` versionné dans `hibou-docs`.
+- Cause : Python en écrit dans le bundle quand un outil y est lancé ; le premier envoi et la pull request des outils copiaient le dossier entier.
+- Correction (`sans_caches`) : retirés avant chaque envoi, y compris ceux déjà versionnés, que la pull request des outils supprime. `.gitignore` ajouté au dépôt, sauf s'il en a déjà un.
+- Preuve : autotest.
 
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 

@@ -390,7 +390,7 @@ CREATIONS = ((r"sch[ée]mas?|diagrammes?", re.compile(r"^```mermaid\n.*?\n```", 
 
 def sans_bloc(texte: str) -> str:
     """Document entier mis dans un bloc de code par le modèle : le bloc est ôté. Un schéma ou des commandes dans le document
-    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N972). Fonction pure."""
+    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N975). Fonction pure."""
     debut = re.search(r"^(`{3,})(?:markdown|md)?[ \t]*\n(?=---\n(?:(?!^---$).)*?^modele:)", texte or "", flags=re.S | re.M)
     if not debut:
         return texte

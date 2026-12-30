@@ -32,7 +32,7 @@ def nettoyer(texte: str) -> str:
 
 def sans_bloc(texte: str) -> str:
     """Document entier mis dans un bloc de code par le modèle : le bloc est ôté. Un schéma ou des commandes dans le document
-    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N972). Fonction pure."""
+    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N975). Fonction pure."""
     debut = re.search(r"^(`{3,})(?:markdown|md)?[ \t]*\n(?=---\n(?:(?!^---$).)*?^modele:)", texte or "", flags=re.S | re.M)
     if not debut:
         return texte
@@ -77,7 +77,7 @@ def extraire_document(texte: str) -> str:
         reste = doc[fin[-1].end():]
         if len(reste) < 400 and not re.search(r"^#", reste, flags=re.M):
             doc = doc[:fin[-1].start()].rstrip()
-    return re.sub(r"\n+(?:Veux-tu|Souhaites-tu|Dis-moi|Voulez-vous|Souhaitez-vous)\b[^\n]*\Z", "", doc).rstrip() + "\n"   # la même, sans filet (N972)
+    return re.sub(r"\n+(?:Veux-tu|Souhaites-tu|Dis-moi|Voulez-vous|Souhaitez-vous)\b[^\n]*\Z", "", doc).rstrip() + "\n"   # la même, sans filet (N975)
 
 
 def champ(doc: str, nom: str) -> str:

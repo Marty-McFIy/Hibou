@@ -110,7 +110,7 @@ class Action:
             await statut("Rien à exporter dans cette réponse.")
             return body
         await statut(f"Création du fichier {type_fichier.upper()}…", fini=False)
-        # Document Hibou : lui seul part dans le fichier, sans « Voici… », l'en-tête ni « Veux-tu… » (N972). Même extraction que « Publier ».
+        # Document Hibou : lui seul part dans le fichier, sans « Voici… », l'en-tête ni « Veux-tu… » (N975). Même extraction que « Publier ».
         from open_webui.models.functions import Functions
         publier = Functions.get_function_by_id("bouton_publier")
         publier = await publier if inspect.isawaitable(publier) else publier

@@ -56,7 +56,7 @@ def ecran(nom, url):
 
 
 def admin_forge(m, p, corps=None):
-    return api(m, p, corps, base=f"{FORGE}/api/v1", auth="Basic " + base64.b64encode(f"{ADMIN['nom']}:{ADMIN['mdp']}".encode()).decode(), delai=60)
+    return api(m, p, corps, base=f"{FORGE}/api/v1", auth="Basic " + base64.b64encode(f"{ADMIN['nom']}:{ADMIN.get('forge') or ADMIN['mdp']}".encode()).decode(), delai=60)
 
 
 def admin_chat(m, p, corps=None):
@@ -76,10 +76,10 @@ def attendre(fonction, delai, pas=5):
         time.sleep(pas)
 
 
-def accepter(n):
-    """Accord et fusion d’une pull request de hibou-docs par l’administrateur."""
-    r = "/repos/hibou/hibou-docs"
-    admin_forge("POST", f"{r}/pulls/{n}/reviews", {"event": "APPROVED", "body": "Essai du banc."})
+def accepter(n, depot="hibou-docs", par=admin_forge):
+    """Accord et fusion d’une pull request par l’administrateur. par : qui donne l’accord, un autre que son auteur."""
+    r = f"/repos/hibou/{depot}"
+    par("POST", f"{r}/pulls/{n}/reviews", {"event": "APPROVED", "body": "Essai du banc."})
 
     def fusion():   # Forgejo calcule d’abord si la fusion est possible
         try:

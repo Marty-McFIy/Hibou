@@ -16818,7 +16818,7 @@ banc_forge() {  # bundle avant|apres|captures|menage [--sans-dev] — dans la VM
   for s in commun $(find "$b/amorces/essai/versions" -name '[0-9]*.py' -printf '%f\n' | sort -V | sed 's/\.py$//'); do
     for r in a b; do
       # C : écran à photographier plus tard ; le reste remonte à l’hôte.
-      { printf '%s\n' "$mdp"; jq -nc --arg n "$ADMIN" --arg m "$MDP" --arg e "$HIBOU_ADMIN_MAIL" '{nom: $n, mdp: $m, mail: $e}'; } \
+      { printf '%s\n' "$mdp"; jq -nc --arg n "$ADMIN" --arg m "$MDP" --arg f "${CLE_FORGE:-$MDP}" --arg e "$HIBOU_ADMIN_MAIL" '{nom: $n, mdp: $m, forge: $f, mail: $e}'; } \
         | docker exec -i -e "HIBOU_BANC_AVANT=${HIBOU_BANC_AVANT:-1}" "$c" python3 /tmp/hibou-banc/hibou_essai.py "$DOMAINE" "essai-banc-$r" /tmp/hibou-banc/ca.crt "" "${options[@]}" \
             --composants "$(composants_actifs)" --banc "/tmp/hibou-banc/versions/$s.py" "$phase" "$r" \
         | sed -u -e "/^C\t/{s/^C\t//;w $d/ecrans.un" -e 'd}' || printf 'R\techec\tEssais %s, compte %s\tarrêtés avant la fin\n' "$s" "$r"

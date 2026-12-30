@@ -22,6 +22,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Images** : Prometheus 3.17.0, Grafana 13.4.0, ntfy 2.38.4. Sur une machine de préparation existante :
   `HIBOU_ACTUALISER=prometheus,grafana,ntfy ./hibou telecharger` (N436).
 - **Alertes** : un envoi refusé ne donne plus deux alertes, seulement `AlertesNonTransmises`, qui dit quelle voie est en panne (N443).
+- **Banc** : `hibou banc` essaie seul la première visite, les notifications, les questions de l’équipe et l’avis de l’agent (N444).
 - **Relecture** : une analyse d’images en échec n’arrête plus la préparation (N867) ; notifications acceptées pendant un renouvellement de secret (N868) et
   retirées une fois l’avis donné (N870) ; questions de l’équipe proposées aussi à la mise à jour (N869) ; annonce retirée quand seul un nœud supervisé échoue (N871).
 

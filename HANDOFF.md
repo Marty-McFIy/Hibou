@@ -4,10 +4,13 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 
 ## 1.0.0 : état au 30/12/2026, branche `developpement-1.0.0`
 
-Contient la 0.28.0 publiée. Écrit et essayé hors serveur : #33, #35, #36, #37, #38, #39, #40 (N430 à N443, sauf N437 et N438 ; relecture N867 à N871 ; libres : N444 à N499). #17 (paliers de 16 Go et plus)
+Contient la 0.28.0 publiée. Écrit et essayé hors serveur : #33, #35, #36, #37, #38, #39, #40 (N430 à N444, sauf N437 et N438 ; relecture N867 à N871 ; libres : N445 à N499). #17 (paliers de 16 Go et plus)
 ne se prépare pas : `hibou essai` et `hibou bench` sur des cartes de cette taille.
 #16 (double authentification imposée) est reporté : code et essais gardés sur la branche `claude/project-thread-fq4arx` (commit 5ea3df2), à ne pas fusionner.
 Forgejo 18 ne fait pas partie de la 1.0.0 : version suivante.
+
+`hibou banc` fait seul une partie des points 2, 4, 5 et 6 (`amorces/essai/versions/1.0.0.py`, N444) ; le reste est dans son `MANUEL`. Joué hors banc, agent simulé :
+au premier passage, un échec peut venir de l’essai.
 
 À faire au banc, dans l’ordre :
 
@@ -33,7 +36,7 @@ Fusions à prévoir :
 - **0.35.0**, après sa sortie : tout arrive par elle (OpenCode 2 et idées). `acces_admin` pour chaque nouveau `ADMIN=…; MDP=…`, et `forge_curl` au lieu de
   `config_curl "$ADMIN" "$MDP"` vers Forgejo (`grep -n 'MDP="\$HIBOU_ADMIN_MDP"' hibou` ne doit rendre que `acces_admin`) ; Grafana garde le mot de passe.
   Pièges : l’avis « réponse de l’agent » (`prevenir`, #38) est à reporter dans `amorces/agent/agent.py` ; visite (N433), « Pour commencer » (N836) et « Nouveau dans
-  Hibou » (N835) ne doivent pas se répéter ; alerte de secours (N830) par courriel : demande le relais sur doc et dev. Écrire `amorces/essai/versions/1.0.0.py`.
+  Hibou » (N835) ne doivent pas se répéter ; alerte de secours (N830) par courriel : demande le relais sur doc et dev.
 - **Versions d’après** : Forgejo 18 (table `access_token`, écrite par `jetons_effacer`) ; Office et navigateur (même bloc Caddy de l’accueil) ;
   installation sans Proxmox (`hibou courriel` y refuse de se lancer, à adapter).
 

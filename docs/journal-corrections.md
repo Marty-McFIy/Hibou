@@ -4590,3 +4590,14 @@ Essayé hors serveur, avec les vraies images en conteneurs ; ce qui reste à con
   `AlertesNonTransmises` ; titre ajouté. Le titre des alertes de la 0.28.0 (« alerte », « tout est rétabli ») vaut aussi avec un relais de courriel.
 - Preuve : autotest (ordre des deux étapes, titres) ; Caddyfile et compose.yaml générés puis validés ; Alertmanager 0.35.1 et ntfy 2.38.4 sans
   privilège et en lecture seule : alerte reçue dans ntfy et par courriel (STARTTLS, compte, autorité interne).
+
+### N444 — Essais de la 1.0.0 dans `hibou banc`
+
+- Constat : la 1.0.0 n’avait pas de fichier d’essais ; `hibou banc` l’aurait dit, et tout serait resté à faire à la main.
+- Diff : `amorces/essai/versions/1.0.0.py`. Compte `a` : première visite, protections de `/moi/etat`, avis d’une pull request reçu, lu, retiré après la relecture,
+  rendu par un nouveau commit, retiré à la fermeture. Compte `b` : contrôle des questions de `hibou-eval`, version de Grafana, jeton temporaire oublié, avis à la
+  réponse de l’agent. Le reste est dans `MANUEL`. `_outils.py` : l’administrateur entre dans la forge par le jeton de N442, et `accepter` prend aussi un autre
+  dépôt et une autre personne (la pull request des outils de `hibou-eval` est ouverte par l’administrateur, que Forgejo empêche d’approuver la sienne).
+- Preuve : joué hors banc avec les vrais Forgejo 17, runner, Caddy, oauth2-proxy, Grafana 13.4.0 et le service des notifications : 14 contrôles bons, et un jeton
+  oublié bien signalé. Chat contourné et agent simulé ; la capture du panneau et `hibou banc` lui-même n’ont pas tourné.
+- Au passage : le contrôle anti-fuite relit chaque commit ; l’adresse inventée d’un ancien test, retirée depuis, est acceptée pour ce seul commit (`EXCEPTIONS`).

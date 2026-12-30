@@ -10473,6 +10473,7 @@ fichier_acces() {
     echo "  pip  : pip config set global.index-url https://<compte>:<jeton>@forge.$DOMAINE/api/packages/hibou/pypi/simple"
     echo "  npm  : npm config set registry https://forge.$DOMAINE/api/packages/hibou/npm/"
     echo "         npm config set //forge.$DOMAINE/api/packages/hibou/npm/:_authToken <jeton>"
+    echo "         npm config set legacy-peer-deps true"
     echo "  docker login forge.$DOMAINE ; docker pull forge.$DOMAINE/hibou/<image>:<tag>"
     echo "  fichiers (registre generic, tout format) : curl -u <compte>:<jeton> -T <fichier> https://forge.$DOMAINE/api/packages/<propriétaire>/generic/<nom>/<version>/<fichier>"
     echo; echo "Proxmox : « hibou installer » déclare Forgejo sur chaque hôte. À la main :"
@@ -12207,7 +12208,7 @@ runner_ci() {
     printf '%s\n' "PIP_INDEX_URL=https://hibou-ci:$jeton_ci@forge.$DOMAINE/api/packages/hibou/pypi/simple" "GOPROXY=https://hibou-ci:$jeton_ci@forge.$DOMAINE/api/packages/hibou/go" \
       GOSUMDB=off GOTOOLCHAIN=local DOTNET_NUGET_SIGNATURE_VERIFICATION=false DOTNET_CLI_TELEMETRY_OPTOUT=1 {PIP_CERT,REQUESTS_CA_BUNDLE,NODE_EXTRA_CA_CERTS,CURL_CA_BUNDLE,SSL_CERT_FILE}=/etc/hibou/ca-bundle.crt \
       JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=/etc/hibou/paquets/java-cacerts > /srv/hibou/apercus.env
-    printf 'registry=https://forge.%s/api/packages/hibou/npm/\n//forge.%s/api/packages/hibou/npm/:_authToken=%s\n' "$DOMAINE" "$DOMAINE" "$jeton_ci" > /srv/hibou/paquets-ci/npmrc )
+    printf 'registry=https://forge.%s/api/packages/hibou/npm/\n//forge.%s/api/packages/hibou/npm/:_authToken=%s\nlegacy-peer-deps=true\n' "$DOMAINE" "$DOMAINE" "$jeton_ci" > /srv/hibou/paquets-ci/npmrc )
   chown 1000:1000 /srv/hibou/paquets-ci/npmrc
   # Fichier absent (première fois) : cat échoue, et pipefail ferait échouer l’affectation, donc le script, sans message.
   avant_ci=$({ cat /srv/forgejo/runner-ci/config.yml 2>/dev/null || true; } | sha256sum)
@@ -12221,6 +12222,7 @@ runner:
     # B149 : adresse publique de forge (celle que le miroir écrit dans ses liens), pour que l'identifiant serve aussi aux fichiers.
     PIP_INDEX_URL: https://hibou-ci:$jeton_ci@forge.$DOMAINE/api/packages/hibou/pypi/simple
     HIBOU_NPM_REGISTRY: https://forge.$DOMAINE/api/packages/hibou/npm/
+    NPM_CONFIG_LEGACY_PEER_DEPS: "true"   # N795
     HIBOU_PAQUETS_JETON: $jeton_ci
     OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: /osv
     # 0.17.0 (#65) : Trivy et Semgrep hors ligne, bases du bundle en lecture seule.
@@ -14095,9 +14097,10 @@ EOF
     || erreur "Forgejo refuse le jeton de hibou-dev." "Relance « hibou configurer »."
   umask 077
   printf 'FORGEJO_URL=https://forge.%s\nFORGEJO_ORG=hibou\nFORGEJO_TOKEN=%s\n' "$DOMAINE" "$jeton_dev" > /srv/hibou/opencode.env
-  # pip et npm de l’agent lisent les paquets du miroir dans Forgejo.
+  # pip et npm de l’agent lisent les paquets du miroir dans Forgejo. legacy-peer-deps (N795) : sans lui, npm demande aussi les
+  # dépendances « peer » facultatives, absentes du miroir, et refuse vitest, eslint, jest ou vite.
   printf 'PIP_INDEX_URL=https://hibou-dev:%s@forge.%s/api/packages/hibou/pypi/simple\nPIP_CERT=/etc/hibou/ca-bundle.crt\n' "$jeton_dev" "$DOMAINE" >> /srv/hibou/opencode.env
-  printf 'registry=https://forge.%s/api/packages/hibou/npm/\n//forge.%s/api/packages/hibou/npm/:_authToken=%s\ncafile=/etc/hibou/ca-bundle.crt\n' \
+  printf 'registry=https://forge.%s/api/packages/hibou/npm/\n//forge.%s/api/packages/hibou/npm/:_authToken=%s\ncafile=/etc/hibou/ca-bundle.crt\nlegacy-peer-deps=true\n' \
     "$DOMAINE" "$DOMAINE" "$jeton_dev" > /srv/hibou/npmrc
   chown 1000:1000 /srv/hibou/npmrc
   umask 022

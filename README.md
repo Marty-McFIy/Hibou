@@ -7,10 +7,10 @@
   <p><strong>Tes données restent chez toi. Tes IA aussi.</strong></p>
   <p>Deux IA locales, l’une pour la documentation, l’autre pour le code, installées d’un seul script dans un réseau sans Internet.</p>
   <p>
-    <a href="https://github.com/Marty-McFIy/Hibou/releases/latest"><img src="https://img.shields.io/github/v/release/Marty-McFIy/Hibou?label=version&labelColor=0F1420&color=F2B544" alt="Dernière version"></a>
+    <a href="https://github.com/Marty-McFIy/Hibou/releases/latest"><img src="docs/images/badge-version.svg" alt="Dernière version"></a>
     <a href="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml"><img src="https://github.com/Marty-McFIy/Hibou/actions/workflows/controles.yml/badge.svg" alt="Contrôles"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F3B52?labelColor=0F1420" alt="Licence MIT"></a>
-    <img src="https://img.shields.io/badge/r%C3%A9seau-hors%20ligne-2F3B52?labelColor=0F1420" alt="Hors ligne">
+    <a href="LICENSE"><img src="docs/images/badge-licence.svg" alt="Licence MIT"></a>
+    <img src="docs/images/badge-reseau.svg" alt="Hors ligne">
   </p>
   <p>
     <a href="#démarrage-rapide"><b>Démarrage rapide</b></a> ·
@@ -162,13 +162,16 @@ Une petite carte à part (4 Go) peut servir de **carte de recherche** : la reche
 | --- | --- | --- | --- |
 | 4 Go | Qwen3.5 4B (32k) + complétion 1.5B sur le processeur | Qwen3.5 4B (8k), vision | — |
 | 8 Go | Qwen3.5 9B (64k) + complétion 0.5B (1.5B dès 12 Go) | Qwen3.5 9B (64k) | — |
-| 16 Go | Qwen3.8 27B IQ3 (48k) + complétion 0.5B | Qwen3.8 27B IQ3 (32k), vision | — |
-| 24 Go | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision | 12 Go |
-| 32 Go | Qwen4 35B-A3B IQ4 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B IQ4 (256k), vision | 12 à 16 Go |
-| 48 Go | Qwen4 35B-A3B Q6 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q6 (256k), vision | 22 Go |
-| 64 Go | Qwen4 35B-A3B Q8 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
-| 96 Go | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 7B (3B en repli) | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
-| 128 Go | Qwen3.8-Flash-Next Q4 (512k) + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
+| 16 Go * | Qwen3.8 27B IQ3 (48k) + complétion 0.5B | Qwen3.8 27B IQ3 (32k), vision | — |
+| 24 Go * | Qwen4 35B-A3B IQ4 (64k) + complétion 0.5B | Qwen4 35B-A3B IQ4 (64k, 256k dès 28 Go de cartes), vision | 12 Go |
+| 32 Go * | Qwen4 35B-A3B IQ4 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B IQ4 (256k), vision | 12 à 16 Go |
+| 48 Go * | Qwen4 35B-A3B Q6 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q6 (256k), vision | 22 Go |
+| 64 Go * | Qwen4 35B-A3B Q8 (256k) + complétion 7B (3B en repli) | Qwen4 35B-A3B Q8 (256k), vision | 22 Go |
+| 96 Go * | Qwen3.8-Flash-Next Q4 (256k) ou Qwen4 35B-A3B Q8 + complétion 7B (3B en repli) | Qwen3.8-Flash-Next Q4 (256k), vision | 30 Go |
+| 128 Go * | Qwen3.8-Flash-Next Q4 (512k) + complétion 7B | Qwen3.8-Flash-Next Q4 (512k), vision | 30 Go |
+
+\* Pas encore mesuré sur des cartes de cette taille : la place nécessaire est calculée d’après le poids des modèles. Les paliers de
+4 et 8 Go sont mesurés.
 
 Le palier conseillé est le plus grand qui tient dans la mémoire vidéo totale. Qwen4 et Qwen3.8-Flash-Next gardent leur table
 de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l’installation prévient s’il en manque).
@@ -185,6 +188,8 @@ de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l�
 | `hibou mettre-a-jour <rôle>` | hôte Proxmox | N’apporte que ce qui a changé depuis le bundle |
 | `hibou revenir <rôle>` | hôte Proxmox | Remet la VM comme avant sa dernière mise à jour |
 | `hibou diagnostic` | hôte Proxmox | Contrôle tout ce qui tourne sur l’hôte, rapport sans secret |
+| `hibou diagnostic --panne` | hôte Proxmox | Rapport complet à envoyer pour demander de l’aide, sans secret ni nom |
+| `hibou essai-restauration` | hôte de forge | Remonte la dernière sauvegarde à part et compare son contenu (seul chaque mois) |
 | `hibou essai` | hôte de forge | Essai de bout en bout avec un compte temporaire |
 | `hibou comptes` | hôte de forge | Personnes : ajouter, équipes, priorité, retirer |
 | `hibou renouveler-secrets` | hôte de forge | Nouvelles clés et jetons, appliqués partout, anciens révoqués |

@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.8.1
+version: 0.9.1
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
@@ -29,8 +29,13 @@ def normaliser(texte: str) -> str:
 
 
 def premiere_phrase(texte: str) -> str:
-    """La demande elle-même : un texte collé à la suite (/resume, /corriger) peut contenir « rédige… procédure »."""
-    return re.split(r"[.?!\n]", (texte or "").strip(), maxsplit=1)[0][:300]
+    """La demande elle-même : un texte collé à la suite (/resume, /corriger) peut contenir « rédige… procédure ».
+    0.28.0 : sans les procédures choisies par « / » (<$procedure-x|Titre>), sinon « fais-le sur srv-1 » joignait un gabarit."""
+    texte = re.sub(r"<[$/][a-z0-9_-]+\|[^>]*>", " ", texte or "")
+    return re.split(r"[.?!\n]", texte.strip(), maxsplit=1)[0][:300]
+
+
+assert premiere_phrase("<$procedure-x|Redémarrer ntfy ?> fais-le sur srv-1. Merci") == "fais-le sur srv-1"
 
 
 def type_demande(texte: str):
@@ -114,15 +119,20 @@ async def rechercher(demande: str) -> str:
     exec(compile(o.content, "rechercher_code", "exec"), module.__dict__)
     outil = module.Tools()
     outil.valves = module.Tools.Valves(**{k: x for k, x in v.items() if k in module.Tools.Valves.model_fields})
-    import asyncio
-    return await asyncio.to_thread(outil.rechercher_code_et_tickets, premiere_phrase(demande))
+    return await outil.rechercher_code_et_tickets(premiere_phrase(demande))
+
+
+# N900 : rappel bref après le gabarit, là où le modèle lit en dernier : il répondait parfois par des questions au lieu du document.
+CONSIGNE_FERME = ("\n\n---\nÀ faire maintenant : écris le document complet en une seule fois, en commençant par l'en-tête du gabarit. "
+                  "Ne pose aucune question avant. Ce que la demande ou le fichier joint ne dit pas, écris « À compléter ».")
+RE_JOINTS = re.compile(r"\A\s*<attached_files>.*?</attached_files>\s*", flags=re.S)   # N778 : Open WebUI 0.14 met la liste des fichiers joints avant la question
 
 
 def texte_de(message: dict) -> str:
     c = message.get("content")
     if isinstance(c, list):
-        return " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
-    return c or ""
+        c = " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
+    return RE_JOINTS.sub("", c or "")
 
 
 # N133 : en-tête YAML d'un gabarit (« --- / modele: … / --- ») recopié par le modèle : Markdown en faisait de gros titres.
@@ -207,7 +217,7 @@ def ajouter_alertes(demande: str, reponse: str) -> str:
 
 
 class Filter:
-    def outlet(self, body: dict, __user__: dict = None) -> dict:
+    async def outlet(self, body: dict, __user__: dict = None) -> dict:
         messages = body.get("messages") or []
         demande = next((texte_de(m) for m in reversed(messages) if m.get("role") == "user"), "")
         if not messages or messages[-1].get("role") != "assistant":
@@ -290,7 +300,8 @@ class Filter:
         ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : voici le gabarit à suivre, inutile de le demander. "
                  "Rédige le document complet dans le texte de cette réponse (pas de fichier : n'appelle l'export que si la personne a "
                  "demandé un fichier Word, PDF, PowerPoint ou Excel). Ne consulte la base de documentation que s'il te manque un fait, "
-                 "et termine toujours par le document. Tutoie la personne (« Veux-tu… »), jamais « vous ».\n\n" + gabarit)
+                 "et termine toujours par le document. Tutoie la personne (« Veux-tu… »), jamais « vous ».\n\n" + gabarit
+                 + CONSIGNE_FERME)
         c = dernier.get("content")
         if isinstance(c, list):
             c.append({"type": "text", "text": ajout})

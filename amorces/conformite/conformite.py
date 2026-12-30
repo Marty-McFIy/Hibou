@@ -104,11 +104,11 @@ def releves():
         p["comptes"] = ("ok", f"{n} comptes nominatifs actifs dont {adm or 0} administrateur(s), {ad or 0} venant de l'annuaire")
     else:
         p["comptes"] = ("na", "Comptes Forgejo non lus")
-    # Un compte qui a le TOTP et une clé ne compte qu'une fois ; ce sont les administrateurs sans second facteur qui décident.
+    # Un compte qui a le TOTP et une clé ne compte qu'une fois. Relevé seulement : aucun conseil (double authentification mise de côté).
     second = "(SELECT uid FROM two_factor UNION SELECT user_id FROM webauthn_credential)"
     deux = forgejo(f"SELECT count(*), (SELECT count(*) FROM user WHERE type = 0 AND is_active = 1 AND is_admin = 1 AND id NOT IN {second}) FROM {second}")
     p["mfa"] = ("na", "Double authentification non relevée") if deux is None else \
-        ("attention" if deux[1] else "ok", f"Double authentification (TOTP ou clé) : {deux[0]} compte(s) l'ont activée, {deux[1]} administrateur(s) sans")
+        ("ok", f"Double authentification (TOTP ou clé) : {deux[0]} compte(s) l'ont activée, {deux[1]} administrateur(s) sans")
     p["annuaire"] = ("ok", "Comptes et équipes suivent l'Active Directory toutes les 5 minutes (départ = accès coupé)") \
         if os.path.exists("/srv/hibou/annuaire.env") else ("attention", "Pas d'annuaire relié : comptes tenus à la main dans Hibou")
     try:
@@ -177,8 +177,8 @@ NIS2 = [
      "Comptes nominatifs, droits par équipe, annuaire relié (départ = accès coupé), écarts de droits journalisés",
      ["comptes", "annuaire", "audit"], "Procédures d'arrivée et de départ, inventaire des actifs hors Hibou"),
     ("j", "Authentification multifacteur, communications sécurisées",
-     "Connexion unique par Forgejo pour toutes les applications ; double authentification proposée par Forgejo",
-     ["mfa", "tls"], "Rendre la double authentification obligatoire pour les administrateurs ; moyens de communication d'urgence"),
+     "Connexion unique par Forgejo pour toutes les applications",
+     ["mfa", "tls"], "Moyens de communication d'urgence"),
 ]
 
 ANSSI = [
@@ -205,8 +205,8 @@ ANSSI = [
         (11, "Protéger les mots de passe stockés sur les systèmes", "Empreintes salées dans Forgejo, secrets de Hibou chiffrés", [], ""),
         (12, "Changer les éléments d'authentification par défaut sur les équipements et services",
          "Aucun mot de passe par défaut : tout est généré à l'installation", [], "Équipements hors Hibou"),
-        (13, "Privilégier lorsque c'est possible une authentification forte", "Double authentification proposée", ["mfa"],
-         "Rendre la double authentification obligatoire")]),
+        (13, "Privilégier lorsque c'est possible une authentification forte", "Connexion unique par Forgejo", ["mfa"],
+         "")]),
     ("IV", "Sécuriser les postes", [
         (14, "Mettre en place un niveau de sécurité minimal sur l'ensemble du parc informatique", "", [], "Postes de travail"),
         (15, "Se protéger des menaces relatives à l'utilisation de supports amovibles",
@@ -267,6 +267,8 @@ def preuves_texte(cles, p):
 def page(p, config):
     maintenant = datetime.datetime.now()
     mois_audit = config.get("HIBOU_AUDIT_MOIS", "12")
+    mois_chat = config.get("HIBOU_CONSERVATION_MOIS")
+    duree_chat = f"effacées après {mois_chat} mois sans activité" if mois_chat else "jusqu'à leur suppression par la personne"
     l = ["---", f"titre: {TITRE}", f"date: {maintenant:%Y-%m-%d}", "---", "", f"# {TITRE}", "",
          f"Relevé par Hibou le {maintenant:%d/%m/%Y à %H:%M} sur cette installation. Chaque mesure indique ce que Hibou fait, "
          "la preuve relevée à l'instant et ce qui reste à la charge de l'entreprise (« À compléter »). "
@@ -304,10 +306,10 @@ def page(p, config):
           "code et tickets, journaux techniques (adresse IP, heure, application) ; aucune donnée sensible attendue |",
           "| Destinataires | Chaque personne voit ses propres conversations ; les administrateurs de Hibou ; aucun tiers |",
           f"| Transferts hors UE | Aucun : {p['hors_ligne'][1].lower()} |",
-          f"| Conservation | Conversations : jusqu'à leur suppression par la personne ; journal d'audit : {mois_audit} mois ; "
-          "sauvegardes : selon la rétention de Proxmox et du PBS ; À compléter : durée après le départ d'une personne |",
+          f"| Conservation | Conversations : {duree_chat} ; journal d'audit : {mois_audit} mois ; "
+          "sauvegardes : selon la rétention de Proxmox et du PBS ; au départ d'une personne : effacement par « hibou comptes effacer » ; À compléter : délai après le départ |",
           "| Sécurité | Voir NIS2 h) et i) ci-dessus : chiffrement, contrôle d'accès, journal d'audit, sauvegardes |",
-          "| Droits des personnes | Accès et suppression de ses conversations dans le chat ; À compléter : contact pour exercer ses droits |",
+          "| Droits des personnes | Accès et suppression de ses conversations dans le chat ; effacement de ses données par l'administrateur ; À compléter : contact pour exercer ses droits |",
           ""]
     return "\n".join(l)
 

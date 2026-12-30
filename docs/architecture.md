@@ -24,7 +24,7 @@ flowchart LR
       caddy --> owui["Open WebUI<br>Hibou, Hibou · Code"]
       caddy --> oc["OpenCode<br>1 par développeur"]
       caddy --> docs["Site docs"]
-      caddy --> sup["Grafana, Uptime Kuma, ntfy"]
+      caddy --> sup["Grafana, ntfy"]
       fj --> run["Runner Actions<br>(docs)"]
       fj --> ci["Runner de tests<br>(CI des PR de code)"]
       fj --> rel["Relecteur"]
@@ -46,7 +46,7 @@ flowchart LR
 
 | Rôle | VM | Contenu |
 | --- | --- | --- |
-| `forge` | Sur un nœud Proxmox ; 2 cœurs, 12 Go, 80 Go au minimum (menu : 8 cœurs, 32 Go, 200 Go) | Forgejo, Open WebUI, OpenCode, Caddy, oauth2-proxy, runner de docs, runner de tests (CI), relecteur, page d’accueil, Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy |
+| `forge` | Sur un nœud Proxmox ; 2 cœurs, 12 Go, 80 Go au minimum (menu : 8 cœurs, 32 Go, 200 Go) | Forgejo, Open WebUI, OpenCode, Caddy, oauth2-proxy, runner de docs, runner de tests (CI), relecteur, page d’accueil, Prometheus, Alertmanager, Grafana, ntfy |
 | `doc` | Sur l’hôte de ses cartes ; la mémoire de l’hôte moins un quart, 16 Go au minimum (ou `HIBOU_RAM_GPU`), partagée en deux si dev est sur le même hôte | Pilote NVIDIA figé, llama-swap (llama.cpp CUDA), file de priorité, exporteurs ; ComfyUI si une carte d’images est prévue |
 | `dev` | Idem | Pilote, llama-swap, file de priorité, exporteurs |
 | `noeud` | Aucune VM | Exporteurs de supervision sur les autres hôtes |
@@ -89,7 +89,7 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
 | Relecteur | Avis consultatif sur chaque pull request, par le LLM de dev | webhook d’organisation |
 | Page d’accueil | Services, « Pour toi », espace Chat et Code (`/espace/`), page d’administration (`/admin/`, administrateurs) | `accueil.` |
 | Hibou · Infra | Lectures de la nuit, rapport du matin, changements typés (option, voir plus bas) | dépôt `hibou-nuit` |
-| Supervision | Prometheus, Alertmanager, Grafana, Uptime Kuma, ntfy | `supervision.`, `etat.`, `alertes.` |
+| Supervision | Prometheus, Alertmanager, Grafana, ntfy | `supervision.`, `alertes.` |
 
 forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau isolé.
 
@@ -97,10 +97,10 @@ forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau is
 
 | Service | Connexion | Droits |
 | --- | --- | --- |
-| Forgejo | Comptes créés par le script, mot de passe à changer à la première connexion | Équipes `dev`, `doc`, `relecture`, `Owners` |
-| Open WebUI | OIDC Forgejo, pas de formulaire local | Modèles, outils et bases Hibou ouverts à tous les comptes ; conversations et fichiers personnels |
+| Forgejo | Comptes créés par le script, mot de passe à changer à la première connexion | Équipes `dev`, `doc`, `relecture`, `administration` (rôle administrateur limité) ; `Owners` : compte administrateur de Hibou seul |
+| Open WebUI | OIDC Forgejo, pas de formulaire local | Modèles, outils et bases Hibou ouverts à tous les comptes ; conversations et fichiers personnels ; administrateur : `owners` seulement |
 | OpenCode | oauth2-proxy, groupes `dev` et `owners` | Chaque personne arrive sur sa propre instance ; sans instance : refus clair |
-| Grafana | OAuth Forgejo | Administrateur pour `owners`, lecture pour les autres |
+| Grafana | OAuth Forgejo | Administrateur pour `owners`, éditeur pour `administration`, lecture pour les autres |
 | Proxmox | Domaine OpenID `forgejo` | L’administrateur Hibou est Administrator |
 | API des modèles | Clé par utilisateur | Rang de priorité de l’utilisateur |
 
@@ -112,8 +112,8 @@ forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau is
 2. Elle valide le brouillon ; l’outil `publier_forgejo` crée `redaction/<personne>/<chemin>-<date>`, commite au nom de
    la personne et ouvre la pull request dans `hibou-docs`.
 3. Le runner contrôle le style Markdown, les sections du gabarit et les schémas Mermaid ; le relecteur donne son avis.
-4. Une autre personne approuve et fusionne. Le site `docs.` est reconstruit et la base « Hibou · Documentation »
-   resynchronisée : Hibou répond alors avec cette page comme source.
+4. Une autre personne approuve et fusionne. Dans les minutes qui suivent, `hibou-publication` (sur forge) reconstruit le site `docs.`
+   et resynchronise la base « Hibou · Documentation » : Hibou répond alors avec cette page comme source.
 5. À tout moment, l’outil `exporter_document` produit un `.docx`, `.pdf`, `.pptx` ou `.xlsx` téléchargeable.
 
 Longues conversations : le filtre `compression_contexte` résume les anciens échanges au-delà de 70 % du contexte
@@ -140,7 +140,7 @@ l’accord de la personne dans l’interface.
 | `images/` | Images Docker en `.tar.zst`, tirées par empreinte, plus les images construites localement |
 | `models/<rôle>/` | GGUF du profil choisi, révision Hugging Face figée |
 | `mirror/` | Paquets (pip, npm, Maven, NuGet, Cargo, Go…), dépôts git et images à publier dans Forgejo |
-| `owui-py/` | Modules Python d’export PDF pour Open WebUI |
+| `owui-py/` | Modules Python des exports PDF, Word, PowerPoint et Excel d’Open WebUI |
 | `extra/` | Image cloud Ubuntu, exportateur SMART |
 | `amorces/`, `charte/` | Dépôts amorcés, outils Open WebUI, modèles Hibou, thèmes |
 
@@ -174,7 +174,7 @@ forge et à chaque mise à jour, et renouvelé s’il lui reste moins de 30 jour
   « Dev », « Agent de code », « Usage par équipe », « Consommation électrique ».
 - `hibou-eval` chaque dimanche à 4 h, ou `hibou evaluer` : tâches de code, de rédaction et de vision, questions de l’équipe ; doc et dev
   évalués en parallèle ; une erreur d’API compte 0.
-- Alertes : Alertmanager vers ntfy et, si un relais SMTP est réglé, vers les administrateurs par courriel ; état des services dans Uptime Kuma.
+- Alertes : Alertmanager vers ntfy et, si un relais SMTP est réglé, vers les administrateurs par courriel ; état des services de forge dans Grafana.
 - Notifications personnelles et première visite : service `hibou-moi` de forge, derrière Caddy (`accueil.<domaine>/moi/etat`),
   session vérifiée auprès de Forgejo, jeton en lecture seule.
 - Sauvegarde de forge chaque nuit à 3 h (vzdump, 7 jours et 4 semaines) et export Forgejo à 2 h. doc et dev se

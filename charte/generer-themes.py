@@ -1,4 +1,4 @@
-"""Génère tokens.css et les thèmes Hibou (Forgejo, Open WebUI, OpenCode, VSCodium, Mermaid, ntfy, Uptime Kuma) depuis tokens.json.
+"""Génère tokens.css et les thèmes Hibou (Forgejo, Open WebUI, OpenCode, VSCodium, Mermaid, ntfy) depuis tokens.json.
 
 Tout est lu et écrit dans charte/, à côté de ce script, sauf le schéma d'architecture, écrit dans docs/images/ : python3 charte/generer-themes.py (demande cairosvg, pour les PNG).
 """
@@ -314,10 +314,10 @@ ICONES_CHAT = traces({
     "ecrire": ["M14.3632 5.65156", "M16.862 4.487"], "recherche": ["M17 17L21 21", "m21 21-5.197"], "document": ["M4 19V5C4 3.89543 4.89543", "M19.5 14.25v-2.625"],
     "chevron-droit": ["M9 6L15 12L9 18", "m8.25 4.5 7.5 7.5"], "chevron-bas": ["m19.5 8.25-7.5", "M6 9L12 15L18 9"], "plus": ["M6 12H12M18 12", "M12 4.5v15m7.5", "M10.75 4.75a"],
     "message": ["M8 10L12 10L16"], "copier": ["M19.4 20H9.6C9", "M15.666 3.888A2.25"], "telecharger": ["M6 20L18 20", "M3 16.5v2.25A2.25"], "rafraichir": ["M21.1679 8C19", "M16.023 9.348"],
-    "reglages": ["M10.5 6h9.75M10.5", "M12 15C13.6569 15 15"], "fermer": ["M6.75827 17.2426", "M6.28 5.22a.75.75 0 00", "M6 18 17.94 6", "M6 18 18 6M6"], "info": ["M12 11.5V16.5", "m11.25 11.25.041"],
-    "verrou": ["M16 12H17.4C17"], "disque": ["M5 12V18C5 18", "M4 6V12C4 12"], "modele": ["M4 7.5C4 5.57"], "infra": ["M14 11.9976C14"], "corbeille": ["m14.74 9-.346", "M20 9L18.005"],
+    "reglages": ["M10.5 6h9.75M10.5", "M12 15C13.6569 15 15"], "fermer": ["M6.75827 17.2426", "M6.28 5.22a.75.75 0 00", "M6 18 17.94 6"], "info": ["M12 11.5V16.5", "m11.25 11.25.041"],
+    "verrou": ["M16 12H17.4C17"], "disque": ["M5 12V18C5 18", "M4 6V12C4 12"], "infra": ["M14 11.9976C14"], "corbeille": ["m14.74 9-.346", "M20 9L18.005"],
     "envoyer": ["M8 14a.75.75 0 0 1-.75-.75V4.56"], "arreter": ["M2.25 12c0-5.385"], "valider": ["m4.5 12.75 6 6", "M5 13L9 17L19 7", "m5 12 4.7 4.5"], "oeil": ["M8 9.5a1.5", "M2.036 12.322"],
-    "dossier": ["M2.25 12.75V12"], "resumer": ["M10 6.5h10M10 12h10"], "code": ["M17.25 6.75 22.5"], "historique": ["M12 6v6h4.5", "M12 6L12 12L18 12"], "alerte": ["M12 9v3.75"]},
+    "dossier": ["M2.25 12.75V12"], "resumer": ["M10 6.5h10M10 12h10"], "code": ["M17.25 6.75 22.5"], "historique": ["M12 6L12 12L18 12"], "alerte": ["M12 9v3.75"]},
     lambda d: f'path[d^="{d}"]')
 
 def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
@@ -372,7 +372,7 @@ def owui(th):   # règles d'un thème, sélecteur préfixé par sa racine
 {h} :focus-visible {{ box-shadow: {o["anneau-focus"]} !important; }}
 """
 
-ecrire("open-webui/custom.css", aplatir(f"""/* Hibou — Open WebUI, généré depuis tokens.json. Monté sur /app/build/static/custom.css (Open WebUI 0.13). */
+ecrire("open-webui/custom.css", aplatir(f"""/* Hibou — Open WebUI, généré depuis tokens.json. Monté sur /app/build/static/custom.css (Open WebUI 0.14). */
 {POLICES.replace("{p}", "/static/hibou")}
 :root {{
 {gris}
@@ -416,6 +416,10 @@ for nom, svg, taille in [("favicon.png", "favicon.svg", 32), ("favicon-96x96.png
                          ("splash-dark.png", "symbole-sur-nuit.svg", 512)]:
     ecrire(f"open-webui/static/{nom}", png(svg, taille))
 ecrire("open-webui/static/favicon.svg", logo("favicon.svg"))
+# Panneau « Créations » (0.28.0) : jetons et composants de la charte dans un shadow DOM, où « :root » s’écrit « :host ». Les polices viennent de custom.css.
+ecrire("open-webui/hibou/creations.css", "/* Hibou — panneau « Créations », généré : tokens.css et components/bundle.css. */\n"
+       + re.sub(r"@font-face\{[^}]*\}\n", "", (ICI / "tokens.css").read_text(encoding="utf-8")).replace(":root", ":host")
+       + (ICI / "components/bundle.css").read_text(encoding="utf-8"))
 
 # ─── OpenCode ───────────────────────────────────────────────────────────────
 # Le terminal reste nuit dans les deux thèmes : une seule valeur par clé.
@@ -550,6 +554,7 @@ with zipfile.ZipFile(tampon, "w") as z:   # sans compression et à date fixe : l
             z.writestr(zipfile.ZipInfo(f"extension/icones/{n}{s}.svg"), icone_fichier(n, th))
 ecrire("vscodium/theme-hibou.vsix", tampon.getvalue())
 ecrire("vscodium/reglages.json", json.dumps({
+    "telemetry.telemetryLevel": "off", "continue.telemetryEnabled": False,
     "update.mode": "none", "extensions.autoCheckUpdates": False, "extensions.autoUpdate": False,
     "window.autoDetectColorScheme": True, "workbench.preferredDarkColorTheme": "Hibou Nuit", "workbench.preferredLightColorTheme": "Hibou Brume", "workbench.iconTheme": "hibou",
     "editor.fontFamily": "'JetBrains Mono', monospace"}, indent=2, ensure_ascii=False) + "\n")
@@ -591,8 +596,8 @@ ecrire("commun/hibou-jetons.css", f"""/* Jetons Hibou, générés depuis tokens.
 polices("commun/fonts")
 logos("commun/logos")
 
-# ─── ntfy et Uptime Kuma ────────────────────────────────────────────────────
-# Leur page charge cette feuille en dernier (page_erreur et Caddyfile du script hibou, qui pose polices et logos à côté) ; « :root:root:root » l'emporte sur leurs propres règles.
+# ─── ntfy ───────────────────────────────────────────────────────────────────
+# Sa page charge cette feuille en dernier (page_erreur et Caddyfile du script hibou, qui pose polices et logos à côté) ; « :root:root:root » l'emporte sur ses propres règles.
 fleche = lambda th: ("url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23" + C[th]["texte-doux"][1:]
                      + "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m2 5 6 6 6-6'/></svg>\")")   # flèche d'une liste déroulante
 def outil(titre, nuit, brume, regles):
@@ -670,94 +675,6 @@ img[src^="data:image/svg"]:not([alt*="ogo"]) { content: url("data:image/svg+xml,
 img[src*="c60000"] { background: var(--danger); }
 """ + "\n".join(f'img[src^="data:image/svg"][alt$="{p}"] {{ mask: {chevrons(*y)}; }}' for p, y in {5: ((10, -5), (15, -5), (20, -5)), 4: ((12, -5), (18, -5)), 2: ((6, 5), (12, 5)), 1: ((4, 5), (9, 5), (14, 5))}.items())
 + "\n" + ICONES_NTFY))
-
-ecrire("outils/uptime-kuma.css", outil("Uptime Kuma 2", (":root:has(body.dark) ", ""), (":root:not(:has(body.dark)) ", ""), """
-/* Relevés dessinés sur un canevas : lit ces variables. */
-{ --bs-primary: var(--succes); --bs-danger: var(--danger); --bs-warning: var(--serie-3); --maintenance: var(--serie-1); }
-:is(.wrap, .hp-bar-big) { --beat-empty-color: var(--filet-fort); }
-:is(body, #app, .dark, .light) { background: var(--fond); color: var(--texte); font-family: var(--font-texte); }
-:is(h1, h2, h3, h4, h5, header .title) { font-family: var(--font-titre); font-weight: 500; }
-:is(code, pre, .code-editor, .css-editor) { font-family: var(--font-code); }
-:is(a:not(.btn), header .title, .nav-link, .table, .list-group-item, .form-label, .page-link) { color: var(--texte); }
-:is(.url a, .form-text a, p a, .go-back) { color: var(--accent-texte) !important; }
-:is(.form-text, .text-muted, .word, .timespan, .monitor-id, .text-secondary, .frontend-version, .shadow-box p.col-4) { color: var(--texte-doux) !important; }
-code { color: var(--texte); }
-/* Bandeau à plat ; la page ouverte porte une tranche d'ambre. */
-header { background: var(--surface); border-bottom: 1px solid var(--filet) !important; }
-header object { display: none; }
-header .title::before { content: ""; display: inline-block; width: 32px; height: 32px; margin: 0 12px; background: var(--logo) center / contain no-repeat; vertical-align: middle; }
-img[src$="/icon.svg"] { content: var(--logo); }
-object[data$="/icon.svg"] { box-sizing: border-box; padding-left: 64px; background: var(--logo) center / contain no-repeat; }
-.nav-link:is(:hover, .dropdown-profile-pic *) { background: var(--surface-haute); color: var(--texte); }
-.nav-link.active { background: var(--surface-haute); color: var(--texte); box-shadow: inset 0 -2px var(--accent-texte); }
-.bottom-nav { background: var(--surface); border-top: 1px solid var(--filet); }
-.bottom-nav a.active { color: var(--texte); }
-.profile-pic { background: var(--texte) !important; color: var(--fond) !important; }
-/* Cartes à plat ; menus et fenêtres en relief. */
-:is(.shadow-box:not(.alert), .list-group-item, .sidebar) { background: var(--surface); border: 1px solid var(--filet); box-shadow: none; }
-.shadow-box .shadow-box { background: none; border-color: transparent; }
-:is(.list-header, .settings-content-header) { background: var(--surface) !important; border-bottom: 1px solid var(--filet) !important; }
-:is(.item, .menu-item, .tags-list-row, .tag-monitors-list-row):hover { background: var(--surface-haute) !important; }
-:is(.monitor-list .item.active, .active > .menu-item, .menu-item.active) { background: var(--surface-haute) !important; border-color: transparent !important; box-shadow: inset 2px 0 var(--accent-texte); }
-:is(.dropdown-menu, .filter-dropdown-menu, .modal-content, .multiselect__content-wrapper, .tooltip-content) { background: var(--surface-haute) !important; color: var(--texte); border-color: var(--filet); box-shadow: var(--relief-3); }
-:is(.modal-header, .modal-footer, hr, td, th, tr) { border-color: var(--filet) !important; }
-:is(hr, .dropdown-divider) { background-color: var(--filet); opacity: 1; }
-.dropdown-item { color: var(--texte); }
-:is(.dropdown-item:hover, .dropdown-item:focus, .dropdown-item.active, .multiselect__option--highlight, .multiselect__option--selected) { background: var(--surface) !important; color: var(--texte) !important; }
-.multiselect__option--highlight::after { background: none !important; color: var(--texte-doux) !important; }
-.multiselect__tag { background: var(--surface-haute) !important; color: var(--texte); }
-.fixed-bottom-bar { background: var(--surface); border-top: 1px solid var(--filet); }
-/* Champs enfoncés. */
-:is(.form-control, .form-select, .form-check-input, .multiselect__tags, .multiselect__input, .multiselect__single, .input-group-text, .code-editor, .css-editor) { background-color: var(--fond-creux); color: var(--texte); border-color: var(--filet-fort); }
-:is(.multiselect__input, .multiselect__single) { border-color: transparent; }
-:not(.form-floating) > .form-control::placeholder { color: var(--texte-doux); opacity: 1; }
-.form-select { background-image: var(--fleche); }
-:is(.form-control, .form-select, .form-check-input):focus { border-color: var(--accent-fonce); box-shadow: var(--anneau-focus); }
-.form-check-input:checked { background-color: var(--accent-fonce); border-color: var(--accent-fonce); }
-/* Ambre : l'action principale de l'écran seulement (ajouter une sonde, sinon enregistrer) ; les autres boutons sont neutres. */
-:is(.btn-primary, .btn-normal, .btn-dark, .btn-info, .btn-secondary, .btn-success, .btn-light, .btn-warning, .btn-outline-primary, .btn-outline-normal, .btn-outline-secondary, .btn-outline-warning, .btn-outline-danger, .btn-danger, .filter-dropdown-status) { background: var(--surface-haute); color: var(--texte); border: 1px solid var(--filet-fort); }
-:is(.btn-danger, .btn-outline-danger, .text-danger) { color: var(--danger) !important; }
-:is(.btn-primary, .btn-normal, .btn-danger, .btn-outline-normal, .filter-dropdown-status, .btn-outline-primary, .btn-outline-danger, .btn-light):is(:hover, .active) { background: var(--surface); }
-.btn-check:checked + .btn { background: var(--surface); color: var(--texte); border-color: var(--accent-fonce); box-shadow: inset 0 -2px var(--accent-texte); }
-:is([type="submit"], .fixed-bottom-bar .btn, .modal-footer .btn:last-child).btn-primary, :root:not(:has([type="submit"].btn-primary, .fixed-bottom-bar .btn-primary)) .btn-primary[href="/add"] { background: var(--accent); border-color: var(--accent-fonce); color: var(--sur-accent); }
-.btn-group .btn { border-color: var(--filet); }
-:is(.btn, a, .nav-link):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
-/* États : pastille pleine, toujours avec un mot ou un pourcentage. */
-.badge { color: var(--fond) !important; }
-.badge.status-pill:is(.running, .paused), .badge.simple-status { background: none !important; color: var(--texte) !important; border-color: var(--filet-fort); }
-.badge.bg-primary { background: var(--succes) !important; }
-.badge.bg-danger { background: var(--danger) !important; }
-.badge.bg-warning { background: var(--serie-3) !important; }
-.badge.bg-maintenance { background: var(--serie-1) !important; }
-.badge.bg-secondary { background: var(--texte-doux) !important; }
-.num { color: var(--texte); }
-:is(.text-primary, .status-up, .overall-status .ok, .link-active) { color: var(--succes) !important; }
-:is(.status-down, .overall-status .danger, .remove) { color: var(--danger) !important; }
-:is(.text-warning, .status-pending, .overall-status .warning) { color: var(--serie-3) !important; }
-:is(.status-maintenance, .text-maintenance) { color: var(--serie-1) !important; }
-.alert { background: var(--surface-haute) !important; color: var(--texte) !important; border-color: var(--filet-fort); }
-.Vue-Toastification__toast { background: var(--surface-haute); color: var(--texte); border: 1px solid var(--filet-fort); box-shadow: var(--relief-3); font-family: var(--font-texte); }
-.Vue-Toastification__toast--error { border-color: var(--danger); }
-.Vue-Toastification__toast--success { border-color: var(--succes); }
-.lost-connection { background: var(--danger) !important; color: var(--fond) !important; }
-.lost-connection a { color: var(--fond) !important; }
-.btn-period-toggle { color: var(--texte) !important; }
-object { color-scheme: light; }
-.spinner { color: var(--texte-doux); }
-:is(h5.settings-subheading, h5)::after { border-color: var(--filet) !important; }
-::-webkit-scrollbar-thumb { background: var(--filet-fort); }
-::selection { background: var(--accent-doux); color: var(--texte); }
-/* Formes : boutons, champs et cartes de la charte, au lieu des pilules. */
-:is(.btn, .form-control, .form-select, .multiselect__tags, .input-group-text, .nav-link, .alert) { border-radius: var(--rayon-md) !important; }
-.btn-group > .btn:not(:last-child) { border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
-.btn-group > .btn ~ .btn { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
-:is(.shadow-box, .modal-content, .dropdown-menu) { border-radius: var(--rayon-lg); }
-:is(.item, .menu-item, .dropdown-item) { border-radius: var(--rayon-sm); }
-""" + icones({
-    "accueil": ["tachometer-alt"], "menu": ["stream", "list"], "maintenance": ["wrench"], "reglages": ["cog"], "chevron-bas": ["angle-down", "chevron-down"], "copier": ["copy", "clone"],
-    "corbeille": ["trash"], "fermer": ["times"], "valider": ["check"], "ecrire": ["edit"], "plus": ["plus"], "oeil": ["eye"], "info": ["info-circle", "question-circle"],
-    "alerte": ["exclamation-triangle", "exclamation-circle"], "document": ["file"], "message": ["bullhorn"], "historique": ["undo"], "bouclier": ["certificate", "award"]},
-    lambda n: f'svg[data-icon="{n}"]')))
 
 # Page web d'OpenCode : ses couleurs viennent de opencode/page-web.js ; ici, ce que son thème ne règle pas.
 ecrire("outils/opencode-web.css", ":root::selection { background: var(--accent-doux); color: var(--texte); }\n" + aplatir(outil("OpenCode web 1.19", (':root[data-color-scheme="dark"] ', ""), (':root:not([data-color-scheme="dark"]) ', ""), """

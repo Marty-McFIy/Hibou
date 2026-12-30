@@ -84,6 +84,8 @@ Documentation produite avec Hibou. Chaque document part d’un template de `temp
 
 À chaque pull request, le runner vérifie le style Markdown, la présence des sections du template et la validité des schémas Mermaid. À la fusion dans `main`, le site est publié sur `docs.hibou.lan`.
 
+Une procédure relue peut se lancer d’un mot : ajoute `reutilisable: oui` à son en-tête (et, si tu veux, `description:`). Après la fusion, `/procedure-<nom de la page>` la joint à la question dans le chat et dans Hibou · Code.
+
 Un template modifié ici sert dans le chat dès la fusion. Un nouveau type de document s’ajoute dans le paquet Hibou (`amorces/generer-amorces.py`), pas seulement dans `templates/`.
 """)
 ecrire("hibou-docs/docs/index.md", """
@@ -220,6 +222,8 @@ ecrire("hibou-docs/outils/verifier_sections.py", '''
 """Vérifie que chaque document contient les sections de son template, dans l'ordre."""
 import pathlib, re, sys, yaml
 
+import procedures   # même dossier (outils)
+
 def entete(texte):
     m = re.match(r"^---\\n(.*?)\\n---\\n", texte, re.S)
     return (yaml.safe_load(m.group(1)) or {}) if m else {}
@@ -247,6 +251,10 @@ for doc in sorted(pathlib.Path("docs").rglob("*.md")):
     if "<!--" in texte:
         print(f"{doc} : il reste des consignes du template à remplacer.")
         erreurs += 1
+
+for e in procedures.procedures("docs")[1]:
+    print(e)
+    erreurs += 1
 
 print(f"{erreurs} problème(s)." if erreurs else "Sections conformes.")
 sys.exit(1 if erreurs else 0)
@@ -300,37 +308,15 @@ jobs:
       - name: Pages des alertes
         working-directory: depot
         run: python3 outils/alertes.py ../site
-      - name: Publier
-        if: github.event_name == 'push'
-        run: rsync -a --delete site/ /publication/
-      # Partage réseau (composant « partage ») : copie lisible sans serveur (liens vers des fichiers, recherche hors ligne)
-      # et sources Markdown. Sans le volume /partage, rien à faire.
-      - name: Copie hors ligne pour le partage réseau
-        if: github.event_name == 'push'
-        working-directory: depot
-        run: |
-          [ -d /partage ] || { echo "Pas de partage réseau sur cette forge."; exit 0; }
-          # Le compte « lecture » du partage voit tout : les pages réservées à une équipe n'y vont pas.
-          rm -rf ../partage-src && cp -a . ../partage-src && cd ../partage-src && python3 outils/equipes.py retirer docs
-          { echo 'INHERIT: mkdocs.yml'; echo 'use_directory_urls: false'; echo 'plugins:'; echo '  - search: { lang: fr }'; echo '  - offline'; } > mkdocs-partage.yml
-          mkdocs build -f mkdocs-partage.yml -d ../hors-ligne
-          python3 outils/hors_ligne.py ../hors-ligne
-          rsync -a --delete ../hors-ligne/ /partage/site/
-          rsync -a --delete --exclude 'assets/' docs/ /partage/markdown/
-      - name: Mettre à jour la base de connaissances du chat
-        if: github.event_name == 'push'
-        working-directory: depot
-        env:
-          OWUI_URL: http://open-webui:8080
-          OWUI_CLE: ${{ secrets.OWUI_CLE }}
-        run: python3 outils/synchroniser_owui.py docs
+      # La suite se passe sur l’hôte (hibou-publication), une fois la page relue et fusionnée : site, partage, chat, procédures.
 """)
 
-# ─── Open WebUI : un modèle par template ────────────────────────────────────
-CONSIGNE = """Tu es Hibou, assistant de rédaction technique. Tu écris en français, avec un ton calme, précis et sobre : phrases courtes, aucun point d’exclamation, aucun émoji, aucun superlatif. Tu tutoies la personne. Dans les documents, les étapes et consignes sont à l’infinitif (« Vérifier l’espace libre »), jamais au vouvoiement.
+# ─── Open WebUI : gabarits joints par l’assistant « Hibou » ────────────────
+# Un seul gabarit dans le contexte, à la demande. L’infinitif, jamais « vous » : règle à garder dans le document (B135).
+REGLES = """Dans le document, les étapes et consignes sont à l’infinitif (« Vérifier l’espace libre ») et le texte ne s’adresse jamais au lecteur par « vous » ni « tu » (« Pour vérifier l’état, lancer… », pas « vous pouvez lancer… »).
 
-La personne te donne un sujet, et parfois des notes, des captures ou des documents. Tu produis UN document Markdown complet qui suit exactement le template ci-dessous :
-- recopie l’en-tête YAML (dont `modele`) en remplaçant seulement `titre`, et ajoute `date: {{{{CURRENT_DATE}}}}` (date du jour, ne l’invente pas) ;
+La personne te donne un sujet, et parfois des notes, des captures ou des documents. Tu produis UN document Markdown complet qui suit exactement le gabarit ci-dessous :
+- recopie l’en-tête YAML (dont `modele`) en remplaçant seulement `titre`, et ajoute `date: {{CURRENT_DATE}}` (date du jour, ne l’invente pas) ;
 - garde toutes les sections `##`, dans le même ordre et avec les mêmes intitulés ;
 - remplace chaque consigne en commentaire `<!-- -->` par le contenu ; n’en laisse aucune ;
 - pour un schéma, utilise un bloc ```mermaid valide ;
@@ -342,34 +328,9 @@ Si la personne fournit son propre gabarit (titres, sections, tableaux), suis le 
 
 Avant de rédiger, si le sujet est trop vague pour remplir les sections, pose au plus trois questions. Appuie-toi sur les documents des bases de connaissances (modèles Hibou, recommandations de sécurité) quand ils sont pertinents, et cite-les. Quand le document est prêt, demande à la personne, en la tutoyant, si elle veut le publier dans la documentation (« Veux-tu que je la publie dans la documentation ? »). Publie seulement après son accord explicite, avec l’outil publier_document et le chemin `docs/{dossier}/<nom-en-minuscules-sans-accent>.md`. Pour modifier un document déjà publié, lis-le d’abord (outil lire_document), puis propose la nouvelle version complète (outil mettre_a_jour_document). Ne nomme jamais tes outils dans tes réponses.
 
-Template « {titre} » :
-
-{template}"""
-
+"""
 DOSSIERS = {'procedure': 'procedures', 'fiche-technique': 'fiches-techniques', 'guide-utilisateur': 'guides', 'architecture': 'architecture', 'decision': 'decisions'}   # dossier de publication de chaque type de document
-modeles = []
 DESTINATAIRES = {'équipe technique': 'l’équipe technique'}   # public au singulier : article propre
-for tid, titre, public, _ in TEMPLATES:
-    tpl = (OUT / f"hibou-docs/templates/{tid}.md").read_text()
-    modeles.append({
-        "id": f"hibou-{tid}",
-        "name": f"Hibou · {titre}",
-        "base_model_id": "gemma-4-26b",
-        "meta": {"description": f"Rédige un document « {titre} » pour {DESTINATAIRES.get(public, 'les ' + public)}, à partir d’un sujet.",
-                 "profile_image_url": "/static/hibou/symbole-sur-nuit.svg",
-                 "toolIds": ["publier_forgejo", "exporter_document"],
-                 "capabilities": {"vision": True, "citations": True}},
-        "params": {"system": CONSIGNE.format(titre=titre, template=tpl, dossier=DOSSIERS[tid]), "temperature": 0.3, "top_p": 0.8},
-        "is_active": True,
-    })
-ecrire("open-webui/modeles-hibou.json", json.dumps(modeles, ensure_ascii=False, indent=2) + "\n")
-
-# Assistant unique « Hibou » : les gabarits lui arrivent par un outil, à la demande (un seul dans le contexte, pas les cinq).
-REGLES = "La personne te donne un sujet" + CONSIGNE.split("La personne te donne un sujet", 1)[1].split("Template « {titre} »", 1)[0]
-REGLES = REGLES.replace("le template ci-dessous", "le gabarit ci-dessous").replace("{{{{CURRENT_DATE}}}}", "{{CURRENT_DATE}}")
-# La consigne d'écriture des documents (infinitif, jamais « vous ») restait dans le premier paragraphe de CONSIGNE (0.11.1, B135).
-REGLES = ("Dans le document, les étapes et consignes sont à l’infinitif (« Vérifier l’espace libre ») et le texte ne s’adresse jamais au "
-          "lecteur par « vous » ni « tu » (« Pour vérifier l’état, lancer… », pas « vous pouvez lancer… »).\n\n" + REGLES)
 GABARITS = {tid: {"titre": titre, "public": DESTINATAIRES.get(public, "les " + public), "dossier": DOSSIERS[tid],
                   "template": (OUT / f"hibou-docs/templates/{tid}.md").read_text()} for tid, titre, public, _ in TEMPLATES}
 OUTIL_GABARITS = '''"""
@@ -427,16 +388,16 @@ class Tools:
         return (f"Gabarit « {g['titre']} » (pour {g['public']}).\\n\\n" + REGLES.replace("{dossier}", g["dossier"])
                 + f"\\nGabarit « {g['titre']} » :\\n\\n{template}").replace("{{CURRENT_DATE}}", jour)
 ''' % (json.dumps(GABARITS, ensure_ascii=False), REGLES)
-(OUT / "open-webui/gabarits.py").write_text(OUTIL_GABARITS)
+ecrire("open-webui/gabarits.py", OUTIL_GABARITS)
 
 ecrire("open-webui/publier_forgejo.py", '''
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.4.4
+version: 0.5.0
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
-import base64, datetime, re
+import asyncio, base64, datetime, functools, re
 import requests
 from pydantic import BaseModel, Field
 
@@ -447,6 +408,15 @@ URL_NUE = re.compile(r"(?<![<(`\\[])\\bhttps?://[^\\s<>()`]+[^\\s<>()`.,;:!?]")
 # Dossier de publication de chaque gabarit (champ « modele » de l’en-tête) : le site et le runner les attendent là.
 DOSSIERS = {"procedure": "procedures", "fiche-technique": "fiches-techniques", "guide-utilisateur": "guides",
              "architecture": "architecture", "decision": "decisions"}
+
+
+def en_fil(f):
+    """Open WebUI 0.14 n’accepte que des méthodes asynchrones. Le travail (appels réseau bloquants) part dans un fil : sinon tout le
+    chat attendrait la réponse."""
+    @functools.wraps(f)
+    async def g(*a, **k):
+        return await asyncio.to_thread(f, *a, **k)
+    return g
 
 
 def ranger(chemin: str, contenu: str) -> str:
@@ -607,6 +577,7 @@ class Tools:
         r.raise_for_status()
         return r.json() if r.content else {}
 
+    @en_fil
     def publier_document(self, titre: str, chemin: str, contenu: str, __user__: dict = {}) -> str:
         """
         Publie un document Markdown dans Forgejo et ouvre une pull request à relire.
@@ -660,6 +631,7 @@ class Tools:
         personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-")[:30] or "inconnu"
         return f"redaction/{personne}/{prefixe}" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3])[:50].rstrip("-") + datetime.datetime.now().strftime("-%Y%m%d%H%M")
 
+    @en_fil
     def lire_document(self, chemin: str) -> str:
         """
         Lit un document déjà publié dans la documentation (branche main de hibou-docs), pour le relire ou le mettre à jour.
@@ -676,6 +648,7 @@ class Tools:
             return f"Forgejo a refusé la lecture ({e})."
         return base64.b64decode(r.get("content", "")).decode()
 
+    @en_fil
     def mettre_a_jour_document(self, titre: str, chemin: str, contenu: str, resume: str = "", __user__: dict = {}) -> str:
         """
         Propose une nouvelle version d’un document déjà publié, par une pull request à relire. Lis-le d’abord avec lire_document.

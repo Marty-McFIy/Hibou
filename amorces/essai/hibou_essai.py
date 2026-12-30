@@ -4,10 +4,15 @@ avec un compte d’essai temporaire. Mot de passe sur l’entrée standard, jama
 
 Sortie : une ligne par contrôle, « R<TAB>ok|attention|echec<TAB>libellé<TAB>détail », lue par le script hibou.
 Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--sans-doc]
-        [--sans-relecture] [--agent <url> <dépôt>] [--composants <liste>]"""
+        [--sans-relecture] [--agent <url> <dépôt>] [--composants <liste>]
+        [--banc <fichier d’essais> <avant|apres> <a|b>] : seulement les essais de ce fichier (« hibou banc »), avec ceux de versions/_outils.py"""
 import base64, datetime, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 import socketio
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 DOMAINE, COMPTE, CA, ATTENDUS = sys.argv[1:5]
 SANS_DEV = "--sans-dev" in sys.argv
@@ -15,6 +20,7 @@ SANS_DOC = "--sans-doc" in sys.argv   # installation sans serveur doc : ni bases
 SANS_RELECTURE = "--sans-relecture" in sys.argv   # pas de serveur dev installé : les PR sont notifiées, pas relues
 AGENT = sys.argv[sys.argv.index("--agent") + 1:sys.argv.index("--agent") + 3] if "--agent" in sys.argv else None
 # Composants installés (0.11.0, écran « Composants ») ; absent : tous. Les contrôles des composants absents sont « sautés ».
+BANC = sys.argv[sys.argv.index("--banc") + 1:sys.argv.index("--banc") + 4] if "--banc" in sys.argv else None
 COMPOSANTS = set(sys.argv[sys.argv.index("--composants") + 1].split(",")) if "--composants" in sys.argv else None
 
 
@@ -29,7 +35,7 @@ FORGE, CHAT, U = f"https://forge.{DOMAINE}", f"https://chat.{DOMAINE}", "http://
 ctx = ssl.create_default_context(cafile=CA)
 jar = http.cookiejar.CookieJar()
 op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), urllib.request.HTTPCookieProcessor(jar))
-TOK = None
+TOK, TOK_T, sio = None, 0, None
 
 
 def resultat(etat, libelle, detail=""):
@@ -47,7 +53,41 @@ def page(u, data=None):
         return e.geturl(), e.read().decode(errors="replace")
 
 
+def cookie(nom):
+    return next((c.value for c in jar if c.name == nom), None)
+
+
+CLE = ec.generate_private_key(ec.SECP256R1())   # clé du « navigateur » : Open WebUI 0.14 y attache la session en HTTPS
+
+
+def renouveler():
+    """Jeton du chat, comme la page (Open WebUI 0.14) : 15 minutes de validité, renouvelé par le cookie et la signature d'un défi.
+    Première fois : c'est ce qui ouvre la session après le retour de Forgejo (sinon elle expire en 2 minutes)."""
+    global TOK, TOK_T
+    corps = {"request_id": str(uuid.uuid4()), **({"socket_id": sio.get_sid()} if sio and sio.connected else {})}
+    def demander():
+        return op.open(urllib.request.Request(f"{CHAT}/api/v1/auths/sessions/refresh/browser", data=json.dumps(corps).encode(), method="POST",
+                       headers={"Content-Type": "application/json", "Origin": CHAT, "Sec-Fetch-Site": "same-origin"}), timeout=60).read()
+    try:
+        demander()
+    except urllib.error.HTTPError as e:
+        if e.code != 428:
+            raise
+        defi = json.loads(e.read())["detail"]
+        a, b = decode_dss_signature(CLE.sign(defi["challenge"].encode(), ec.ECDSA(hashes.SHA256())))
+        b64 = lambda x: base64.b64encode(x).decode()
+        corps["proof"] = {"issued_at": defi["issued_at"], "signature": b64(a.to_bytes(32, "big") + b.to_bytes(32, "big"))}
+        if defi["register"]:
+            corps["proof"]["public_key"] = b64(CLE.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))
+        demander()
+    TOK, TOK_T = cookie("token"), time.time()
+    if sio and sio.connected:   # la connexion en direct suit le nouveau jeton
+        sio.call("session:refresh", corps["request_id"], timeout=30)
+
+
 def api(m, p, corps=None, base=U, auth=None, delai=900):
+    if not auth and time.time() - TOK_T > 600:
+        renouveler()
     h = {"Content-Type": "application/json", "Authorization": auth or f"Bearer {TOK}"}
     r = urllib.request.Request(base + p, method=m, data=json.dumps(corps).encode() if corps is not None else None, headers=h)
     with (op if base.startswith("https") else urllib.request.build_opener()).open(r, timeout=delai) as f:
@@ -79,24 +119,28 @@ if "/login/oauth/grant" in html:
     champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
     champs["granted"] = "true"
     url, html = page(f"{FORGE}/login/oauth/grant", champs)
-TOK = next((c.value for c in jar if c.name == "token"), None)
+if cookie("refresh_token"):
+    renouveler()
 if not TOK:
     resultat("echec", "Connexion au chat par Forgejo", f"première connexion refusée, arrivé sur {urllib.parse.urlsplit(url).path}{'?' + urllib.parse.urlsplit(url).query[:80] if 'error' in url else ''}")
     sys.exit(1)
-resultat("ok", "Connexion au chat par Forgejo", f"{time.time() - t:.1f} s")
+if not BANC:   # une connexion par fichier d’essais : dite une fois, par « hibou essai »
+    resultat("ok", "Connexion au chat par Forgejo", f"{time.time() - t:.1f} s")
 
 modeles = {m["id"]: m for m in api("GET", "/api/models")["data"]}
 visibles = set(modeles)
 manquants = [m for m in ATTENDUS.split(",") if m and m not in visibles]
-resultat("echec" if manquants else "ok", "Modèles Hibou visibles", ("manquent : " + ", ".join(manquants)) if manquants else f"{len(visibles)} modèles")
+if manquants or not BANC:
+    resultat("echec" if manquants else "ok", "Modèles Hibou visibles", ("manquent : " + ", ".join(manquants)) if manquants else f"{len(visibles)} modèles")
 
 
 # ─── Chat, comme la page web (WebSocket) ───────────────────────────────────
-sio = socketio.Client(ssl_verify=False)
+# Le chat n’accepte que les pages de sa propre adresse (N671) : sans cette origine, il répond 403.
+direct = socketio.Client(ssl_verify=False, websocket_extra_options={"origin": CHAT})
 fins, fichiers, derniere, statuts, debuts = set(), {}, {}, {}, set()
 
 
-@sio.on("events")
+@direct.on("events")
 def evenement(d):
     t = (d.get("data") or {}).get("type"); donnees = d["data"].get("data") or {}
     if t == "chat:completion" and donnees.get("done"):
@@ -109,8 +153,10 @@ def evenement(d):
         statuts.setdefault(d.get("message_id"), []).append(donnees["description"])
 
 
-sio.connect(U, socketio_path="/ws/socket.io", transports=["websocket"], auth={"token": TOK})
-sio.emit("user-join", {"auth": {"token": TOK}})
+# Par le cookie, comme la page : la connexion peut ainsi suivre le jeton quand il est renouvelé.
+direct.connect(U, socketio_path="/ws/socket.io", transports=["websocket"], headers={"Cookie": f"token={TOK}", "Sec-Fetch-Site": "same-origin"})
+direct.emit("user-join", {})
+sio = direct
 time.sleep(1)
 
 
@@ -131,26 +177,29 @@ def joindre(nom, contenu):
     return {"type": "file", "file": f, "id": f["id"], "name": nom, "status": "uploaded"}
 
 
-def lancer(modele, demande, outils=(), joints=()):
-    """Envoie une demande comme la page, sans attendre la réponse → (conversation, message de la personne, réponse, début)."""
+def lancer(modele, demande, outils=(), joints=(), reglages=None, dossier=None):
+    """Envoie une demande comme la page, sans attendre la réponse → (conversation, message de la personne, réponse, début).
+    dossier : numéro du dossier du chat où ranger la conversation."""
+    # Comme la page : outils cochés par défaut sur le modèle (meta.toolIds), que le serveur n’ajoute pas de lui-même.
+    outils = list(outils) or ((modeles.get(modele, {}).get("info") or {}).get("meta") or {}).get("toolIds") or []
     uid, aid = str(uuid.uuid4()), str(uuid.uuid4())
     joints = list(joints)
     messages = {uid: {"id": uid, "parentId": None, "childrenIds": [aid], "role": "user", "content": demande, "timestamp": int(time.time()), "models": [modele],
                       **({"files": joints} if joints else {})},
                 aid: {"id": aid, "parentId": uid, "childrenIds": [], "role": "assistant", "content": "", "model": modele, "timestamp": int(time.time())}}
     cid = api("POST", "/api/v1/chats/new", {"chat": {"title": "Essai Hibou", "models": [modele], "messages": list(messages.values()),
-                                                     "history": {"currentId": aid, "messages": messages}}})["id"]
+                                                     "history": {"currentId": aid, "messages": messages}}, "folder_id": dossier})["id"]
     t0 = time.time()
-    api("POST", "/api/chat/completions", {"model": modele, "stream": True, "tool_ids": list(outils), "chat_id": cid, "id": aid,
-                                          "session_id": sio.get_sid(), "parent_id": uid,
+    api("POST", "/api/chat/completions", {"model": modele, "stream": True, "tool_ids": outils, "chat_id": cid, "id": aid,
+                                          "session_id": sio.get_sid(), "parent_id": uid, "user_message": messages[uid],
                                           "messages": [{"role": "user", "content": demande, **({"files": joints} if joints else {})}],
-                                          "features": {}, "background_tasks": {}, **({"files": joints} if joints else {})})
+                                          "features": reglages or {}, "background_tasks": {}, **({"files": joints} if joints else {})})
     return cid, uid, aid, t0
 
 
-def discuter(modele, demande, outils=(), delai=600, joints=()):
+def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None, dossier=None):
     """→ (réponse, sources, fichiers, durée)"""
-    cid, uid, aid, t0 = lancer(modele, demande, outils, joints)
+    cid, uid, aid, t0 = lancer(modele, demande, outils, joints, reglages, dossier)
     n = 0
     while time.time() - t0 < delai and aid not in fins:
         time.sleep(2); n += 1
@@ -165,7 +214,7 @@ def discuter(modele, demande, outils=(), delai=600, joints=()):
     duree = time.time() - t0
     time.sleep(3)
     rep = api("GET", f"/api/v1/chats/{cid}")["chat"]["history"]["messages"][aid]
-    derniere.update(cid=cid, aid=aid)
+    derniere.update(cid=cid, aid=aid, outils=[x.get("name") for x in rep.get("output") or [] if x.get("type") == "function_call"])
     if os.path.exists("/tmp/hibou_essai_trace"):  # mise au point : « touch /tmp/hibou_essai_trace » dans le conteneur d’Open WebUI
         with open("/tmp/hibou-essai-trace.jsonl", "a", encoding="utf-8") as t:
             t.write(json.dumps({"modele": modele, "demande": demande, "outils": list(outils), "duree": round(time.time() - t0),
@@ -181,8 +230,6 @@ def essai_chat(libelle, modele, demande, sources=False, outils=(), delai=600, jo
     if modele not in visibles:
         resultat("attention", libelle, f"modèle {modele} absent")
         return None
-    # Comme l’interface : outils cochés par défaut sur le modèle (meta.toolIds), que le serveur n’ajoute pas de lui-même.
-    outils = tuple(outils) or tuple(((modeles[modele].get("info") or {}).get("meta") or {}).get("toolIds") or ())
     try:
         texte, src, fich, duree = discuter(modele, demande, outils, delai, joints)
     except Exception as e:  # noqa: BLE001 — chaque contrôle est indépendant
@@ -197,6 +244,13 @@ def essai_chat(libelle, modele, demande, sources=False, outils=(), delai=600, jo
     return texte, src, fich
 
 
+if BANC:   # « hibou banc » : essais propres à une version, avec les fonctions ci-dessus
+    for chemin_banc in (os.path.join(os.path.dirname(BANC[0]), "_outils.py"), BANC[0]):
+        with open(chemin_banc, encoding="utf-8") as f:
+            exec(compile(f.read(), chemin_banc, "exec"), globals())
+    globals()[BANC[1]](BANC[2])
+    sio.disconnect()
+    sys.exit(0)
 if SANS_DOC:
     modele_base = sorted(m for m in visibles if not m.startswith("hibou-"))
     essai_chat("Chat (modèle de code, pas de serveur doc)", modele_base[0] if modele_base else "aucun", "Réponds seulement par le mot : bonjour.", delai=300)
@@ -247,7 +301,7 @@ else:
     try:  # document joint au message : son texte doit parvenir au modèle
         texte, _, _, duree = discuter("hibou", "Quel est le code de vérification indiqué dans le fichier joint ? Réponds seulement par ce code.",
                                       delai=300, joints=[joindre("essai-hibou.txt", f"Note d’essai Hibou.\nCode de vérification : {code}\n")])
-        resultat("ok" if code in texte else "echec", "Fichier joint lu par le modèle", f"{duree:.0f} s" if code in texte else "le code du fichier n’est pas dans la réponse")
+        resultat("ok" if code in texte else "echec", "Fichier joint lu par le modèle", f"{duree:.0f} s" if code in texte else f"le code du fichier n’est pas dans la réponse : « {extrait(texte)} »")
     except Exception as e:  # noqa: BLE001
         resultat("echec", "Fichier joint lu par le modèle", f"{e.__class__.__name__}: {str(e)[:120]}")
     # Formats bureautiques joints : leur texte doit être extrait (le PowerPoint demande un modèle spaCy livré dans le bundle).
@@ -569,7 +623,8 @@ def ci_relecture(depot):
 
 # ─── Agent de code : un ticket traité de bout en bout ──────────────────────
 def agent(url, depot):
-    def oc(m, p, corps=None):
+    def oc(m, p, corps=None):   # session ouverte dans le dépôt cloné par « hibou essai » : chaque commande y démarre (N936)
+        p += ("&" if "?" in p else "?") + "directory=" + urllib.parse.quote(f"/workspace/{depot}")
         r = urllib.request.Request(url + p, method=m, data=json.dumps(corps).encode() if corps is not None else None,
                                    headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(r, timeout=60) as f:
@@ -595,12 +650,32 @@ def agent(url, depot):
         time.sleep(3)
     prs = [p for p in forgejo("GET", f"/repos/hibou/{depot}/pulls?state=all") if p["head"]["ref"] != "essai-ci"]
     if not prs:
-        resultat("attention", "Agent de code", f"pas de pull request après {time.time() - t0:.0f} s (le modèle n’a pas abouti)"); return
+        # Ce que l’agent a dit en dernier (erreur du serveur de modèles, ou texte) : la raison, plutôt qu’un simple « n’a pas abouti ».
+        fin = ""
+        try:
+            for m in reversed(oc("GET", f"/session/{sid}/message") or []):
+                info = m.get("info") or {}
+                if info.get("role") != "assistant":
+                    continue
+                err = info.get("error") or {}
+                fin = (err.get("data") or {}).get("message") or err.get("name") or \
+                    " ".join(x.get("text", "") for x in m.get("parts") or [] if x.get("type") == "text")
+                if fin:
+                    break
+        except Exception:  # noqa: BLE001
+            pass
+        resultat("attention", "Agent de code", f"pas de pull request après {time.time() - t0:.0f} s (le modèle n’a pas abouti"
+                 + (f" : « {extrait(fin)} »)" if fin else ")")); return
     pr = prs[0]
     fichiers = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/files")
+    if not fichiers:   # diff de la pull request calculé après sa création : une seconde lecture avant de conclure
+        time.sleep(10)
+        fichiers = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/files")
     lie = "#1" in (pr.get("body") or "")
     if not fichiers:
-        resultat("attention", "Agent de code", "pull request vide")
+        commits = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/commits") or []
+        resultat("attention", "Agent de code", f"pull request vide (branche {pr['head']['ref']} → {pr['base']['ref']}, "
+                 f"{len(commits)} commit(s) : {extrait(' / '.join((c.get('commit') or {}).get('message', '').split(chr(10))[0] for c in commits[:3]))})")
     else:
         resultat("ok" if lie else "attention", "Agent de code (ticket → pull request)",
                  f"{time.time() - t0:.0f} s, {len(fichiers)} fichier(s)" + (", ticket lié" if lie else ", ticket non lié"))

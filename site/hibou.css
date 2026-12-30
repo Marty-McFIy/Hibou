@@ -1,6 +1,13 @@
 /* Vitrine du site public (site/accueil.html). Jetons : hibou-jetons.css ; thème Material : hibou-mkdocs.css, le même que la documentation. */
 img.etroite, .etroite img { max-width: 360px; }
 .md-typeset h2 { margin-top: var(--espace-8); }
+/* Logo, schéma et badges ont déjà leur fond : pas de cadre clair (prévu pour les schémas exportés de la documentation interne).
+   Logo et schéma suivent le thème choisi sur le site, <picture> ne suit que celui de l’appareil. */
+.md-typeset img[src$=".svg"] { padding: 0; border-radius: 0; background: none; }
+[data-md-color-scheme="slate"] .md-typeset img[src$="hibou-symbole-sur-brume.svg"] { content: url("hibou-symbole-sur-nuit.svg"); }
+[data-md-color-scheme="default"] .md-typeset img[src$="hibou-symbole-sur-brume.svg"] { content: url("hibou-symbole-sur-brume.svg"); }
+[data-md-color-scheme="slate"] .md-typeset img[src$="images/architecture.svg"] { content: url("../images/architecture-nuit.svg"); }
+[data-md-color-scheme="default"] .md-typeset img[src$="images/architecture.svg"] { content: url("../images/architecture.svg"); }
 
 .hb-hero { max-width: 61rem; margin: 0 auto; padding: var(--espace-8) .8rem 0; }
 .md-typeset .hb-hero h1, .hb-hero h1 { margin: 0; }

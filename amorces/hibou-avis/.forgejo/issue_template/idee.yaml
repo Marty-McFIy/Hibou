@@ -1,0 +1,20 @@
+name: Proposer une idée
+about: Une fonction qui te manque, ou une façon de faire plus simple.
+labels: ["idée"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ton nom et ce que tu écris ici sont visibles de toute l’équipe. Rien d’autre n’est transmis : ni ta conversation, ni tes fichiers.
+        Regarde d’abord si l’idée existe déjà : si oui, ouvre-la et ajoute la réaction 👍.
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Qu’est-ce que tu voudrais pouvoir faire ?
+    validations:
+      required: true
+  - type: textarea
+    id: aujourdhui
+    attributes:
+      label: Comment fais-tu aujourd’hui ?
+      description: Facultatif. Cela aide à mesurer le temps gagné.

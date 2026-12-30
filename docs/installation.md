@@ -13,7 +13,8 @@ son hôte Proxmox. Les commandes d’installation se lancent en root sur l’hô
 - **Réseau** : un pont Proxmox (par exemple `vmbr1`) relié au réseau isolé, et une adresse libre par VM
   (forge, doc, dev), en plus de celles des hôtes. Aucune passerelle vers Internet n’est nécessaire.
 - **Machine connectée** : Ubuntu avec Docker, python3-venv, git, zstd, openssl, rsync, et un **disque séparé** pour le
-  bundle (20 à 300 Go selon les profils). Le script refuse d’écrire le bundle sur le disque système.
+  bundle (20 à 300 Go selon les profils). Le script refuse d’écrire le bundle sur le disque système. Mémoire : 12 Go conseillés
+  (la construction des images sature une machine de 6 Go).
 
 ## Installation en ligne (sans disque de transport)
 
@@ -87,6 +88,9 @@ Un second passage (« La garder », versions gardées) ne retélécharge rien qu
 certaines parties ; `HIBOU_ACTUALISER=tout` (ou des noms séparés par des virgules) reprend les versions les plus récentes.
 Lance toujours `telecharger` avec le même utilisateur.
 
+La partie `extra` prend aussi la base des vulnérabilités du matériel (`nvd.nist.gov`, environ 200 Mo lus, 2 Mo gardés). Si ce
+site est injoignable, la préparation continue avec la base du bundle précédent.
+
 ## 2. Apporter le bundle
 
 Démonte le disque et branche-le sur l’hôte Proxmox de forge (ou copie le dossier). Puis, sur cet hôte :
@@ -126,7 +130,7 @@ Si doc est installé après forge (cas normal), relance une fois `./hibou mettre
 ## 5. Postes clients
 
 - Résolution des noms : utilise forge comme DNS (il sert tout le domaine), ou ajoute dans `/etc/hosts` l’adresse de
-  forge pour `forge`, `chat`, `code`, `docs`, `supervision`, `etat`, `alertes`, `accueil`, `llm-doc`, `llm-dev` (seulement les composants installés).
+  forge pour `forge`, `chat`, `code`, `docs`, `supervision`, `alertes`, `accueil`, `llm-doc`, `llm-dev` (seulement les composants installés).
 - Certificat : installe l’autorité de Hibou, `/srv/hibou/hibou-ca.crt` sur forge.
 - Ouvre `https://forge.<domaine>` : chaque compte change son mot de passe à la première connexion, puis se connecte
   partout avec Forgejo.
@@ -146,6 +150,8 @@ Seul ce qui a changé est copié et rechargé ; comptes, dépôts, conversations
 Ensuite : `./hibou diagnostic` sur chaque hôte et `./hibou essai` sur l’hôte de forge.
 Sur un hôte qui porte plusieurs VM : `./hibou mettre-a-jour tout` (forge, puis doc, puis dev). Dans un cluster, depuis l’hôte de forge :
 `./hibou mettre-a-jour cluster` (tous les hôtes de Hibou, puis les nœuds supervisés).
+Durée : quelques minutes par rôle quand peu de choses ont changé ; un saut de plusieurs versions peut prendre plus d’une heure
+pour forge, surtout pour recharger le miroir de dépendances. Prévois une fenêtre de maintenance en conséquence.
 
 **Filet de sécurité.** Chaque mise à jour commence par un instantané Proxmox de la VM (`hibou-avant-maj`, disque seul, VM en
 marche, quelques secondes) et finit par un contrôle (conteneurs en marche, service principal joignable). Si quelque chose ne va
@@ -214,14 +220,14 @@ Pour changer de cartes ou de profil : « Changer seulement les cartes et les mod
 | `./hibou miroir` | forge | Republie le miroir pip, npm, git et images dans Forgejo |
 | `./hibou configurer` | forge | Rejoue comptes, dépôts et connexion unique |
 | `./hibou certificats` | forge | Renouvelle l’autorité intermédiaire si elle expire bientôt |
-| `./hibou renouveler-secrets` | hôte de forge | Nouvelles clés, jetons et secrets de connexion, appliqués partout |
+| `./hibou renouveler-secrets` | hôte de forge | Nouvelles clés, jetons et secrets de connexion, appliqués partout ; chaque poste relance son installation (clé personnelle changée) |
 | `./hibou installer noeud` | autres nœuds | Supervision de l’hôte seulement |
 
 ## 9. Dépannage
 
 | Symptôme | Que faire |
 | --- | --- |
-| Quelque chose ne va pas, sans savoir quoi | `./hibou diagnostic` sur l’hôte : un rapport sans secret dans `/root`, à joindre à un ticket |
+| Quelque chose ne va pas, sans savoir quoi | `./hibou diagnostic` sur l’hôte : un rapport sans secret dans `/root`. Pour demander de l’aide : `./hibou diagnostic --panne` |
 | Un secret a pu être vu | `./hibou renouveler-secrets` sur l’hôte de forge : nouvelles clés, anciens jetons révoqués |
 | Une étape échoue | Lis le message, corrige, relance la même commande : les étapes faites sont rapides. `HIBOU_SAUTER=vm,copie` pour en sauter. |
 | « Service(s) qui redémarrent en boucle » | `docker compose -f /srv/forgejo/compose.yaml logs --tail 50 <service>` sur forge |

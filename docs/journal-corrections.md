@@ -5466,6 +5466,34 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   « 3.10 » et nombres de 16 chiffres ou plus restent du texte.
 - Preuve : fichier relu par openpyxl dans Open WebUI. Pas ouvert dans Excel.
 
+### N957 — Archive `.zip` ou schéma draw.io joint : « je ne vois pas le fichier »
+
+- Constat (grand essai, vrai Qwen3.5 9B hors du banc) : le contenu était dans la demande, le modèle répondait pourtant qu'il ne voyait pas le fichier.
+- Cause : même famille que N798. Ces deux filtres retirent le fichier joint après l'avoir lu ; la phrase qui dit où il est, après la liste des bases, ne partait donc pas.
+- Correction : les deux filtres le signalent (`hibou_joint`) et `retouche_partage_owui` ajoute sa phrase, propre à ce cas.
+- Preuve, hors du banc : archive 1 sur 1, schéma draw.io 1 sur 1 ; autotest. À rejouer trois fois au banc.
+
+### N958 — « Une fiche avec ce schéma et ce tableau tels quels » : schéma oublié
+
+- Constat (grand essai) : schéma dessiné dans le chat, puis fiche technique demandée : il n'y était qu'environ 1 fois sur 3. Le rappeler dans la consigne n'y changeait rien, 0 sur 2.
+- Correction (`reprendre_creations`, gabarit_auto.py) : ce que la demande cite (« ce schéma », « ce tableau ») et que le document n'a pas est repris de la conversation, à la fin de la
+  première section. « Tel quel » : un schéma que le modèle a changé est remis comme avant.
+- Preuve, hors du banc : l'enchaînement entier, jusqu'à la pull request au contrôle vert, 1 sur 1 ; autotest. À rejouer trois fois au banc.
+
+### N959 — Ce qui manque dans un document ne se voyait pas
+
+- Constat (grand essai) : le modèle laissait des consignes du gabarit et des « À compléter » dans des commentaires `<!-- … -->`, invisibles dans le chat, puis effacés sans le dire par
+  « Publier ».
+- Correction (`montrer_manques`, gabarit_auto.py) : « À compléter » est écrit en clair ; une partie qui n'a que sa consigne la reçoit en « À compléter : … » ; les autres consignes partent.
+- Preuve : autotest, et plus aucun commentaire dans les deux documents rejoués hors du banc.
+
+### N960 — Autotest : deux contrôles qui ne contrôlaient presque rien
+
+- Constat : une erreur de syntaxe s'affichait dans l'autotest (« near unexpected token `;;' »), qui passait quand même.
+- Cause : dans `( set -e; … ) || erreur`, Bash ignore `set -e` : seul le dernier pas compte. Touchés : comptes seuls (N825), dont l'essai ne partait même pas, et signature du bundle.
+- Correction : syntaxe corrigée, `|| exit 1` à chaque pas. Le code contrôlé était bon dans les deux cas.
+- Preuve : un défaut mis exprès dans `remplacer_personnes` arrête maintenant l'autotest. Signature jouée sur Debian 13 : l'autotest la saute quand OpenSSL est antérieur à 3.5.
+
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 
 - Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).

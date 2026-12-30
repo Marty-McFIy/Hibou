@@ -111,6 +111,9 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 - **Publier dans la documentation** : un second clic n’efface plus la première proposition (N952) ; une espace en fin de ligne ne fait plus refuser la page (N953).
 - **Schéma demandé** : dessiné même si la documentation n’en dit rien, et annoncé comme générique (N950).
+- **Document tiré d’une création** : « une fiche avec ce schéma et ce tableau » les contient toujours (N958) ; ce qui manque est écrit « À compléter » en clair (N959).
+- **Archive `.zip` et schéma draw.io joints** : Hibou ne répond plus qu’il ne voit pas le fichier (N957).
+- **Autotest** : deux contrôles, comptes seuls et signature du bundle, vérifient de nouveau chaque étape (N960).
 - **Export Excel** : les nombres, montants et pourcentages sont de vrais nombres (N954).
 - **`hibou fiche-secours` et `hibou conformite`** lancés seuls : la clé SSH des VM est lue au besoin, jamais vidée (N951).
 - **Installation sur 16, 8 ou 4 Go de carte graphique** : la création de la VM doc ou dev va au bout ; un arrêt imprévu dit toujours où et sur quelle commande (N948).

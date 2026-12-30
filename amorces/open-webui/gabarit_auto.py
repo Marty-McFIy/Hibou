@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.35.1
+version: 0.35.2
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche ; « fais-en un ticket dans X » donne un lien vers le ticket prérempli.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
@@ -350,6 +350,46 @@ def ajouter_reutilisable(demande: str, reponse: str) -> str:
     return reponse[:e.end() - 3] + ajout + "---" + reponse[e.end():] if ajout else reponse
 
 
+CREATIONS = ((r"sch[ée]mas?|diagrammes?", re.compile(r"^```mermaid\n.*?\n```", re.S | re.M)), (r"tableaux?", re.compile(r"(?:^\|.*\|[ \t]*(?:\n|\Z)){3,}", re.M)))
+
+
+def reprendre_creations(demande: str, precedentes: list, reponse: str) -> str:
+    """« Une fiche avec ce schéma et ce tableau » : ce que le modèle a oublié est repris de la conversation, à la fin de la première section.
+    « Tel quel » : un schéma changé est remis comme avant. Fonction pure."""
+    entete = RE_DOCUMENT.search(reponse or "")
+    if not entete:
+        return reponse
+    for nom, motif in CREATIONS:
+        if not re.search(rf"(?i)\b(?:ce|ces|cette|mon|le|les)\s+(?:{nom})\b", (demande or "").split("\n---\n")[0]):
+            continue
+        ancien = next((b[-1].strip() for b in (motif.findall(x) for x in reversed(precedentes)) if b), "")
+        actuel = motif.search(reponse, entete.end())
+        if ancien and not actuel:
+            titres = [t.start() for t in re.finditer(r"^## ", reponse, flags=re.M)]
+            i = titres[1] if len(titres) > 1 else len(reponse)
+            reponse = reponse[:i].rstrip() + "\n\n" + ancien + "\n\n" + reponse[i:]
+        elif ancien and ancien.startswith("```") and actuel[0] != ancien and re.search(r"(?i)\btel(?:le)?s? quel", demande):
+            reponse = reponse[:actuel.start()] + ancien + reponse[actuel.end():]
+    return reponse
+
+
+def montrer_manques(_, reponse: str) -> str:
+    """Consignes du gabarit laissées en commentaire : elles ne se voient ni dans le chat ni sur le site, et le manque passe inaperçu.
+    « À compléter » est écrit en clair ; une partie qui n'a que sa consigne la reçoit en « À compléter : … » ; les autres partent. Fonction pure."""
+    e = RE_DOCUMENT.search(reponse or "")
+    if not e:
+        return reponse
+    parts = re.split(r"^(#{2,} .+)$", re.sub(r"<!--\s*(À compléter\b.*?)\s*-->", r"\1", reponse[e.end():], flags=re.S), flags=re.M)
+    for i in range(2, len(parts), 2):
+        consigne = re.search(r"<!--\s*(.*?)\s*-->", parts[i], flags=re.S)
+        if consigne and consigne[1]:
+            reste = re.sub(r"[ \t]*<!--.*?-->[ \t]*\n?", "", parts[i], flags=re.S)
+            vide = not re.sub(r"^(?:-{3,}|Veux-tu .*)$", "", reste, flags=re.M).strip() and not (i + 1 < len(parts) and parts[i + 1].startswith("###") and parts[i - 1].startswith("## "))
+            parts[i] = f"\n\nÀ compléter : {consigne[1][0].lower()}{consigne[1][1:]}\n\n{reste.lstrip()}" if vide else re.sub(r"\n{3,}", "\n\n", reste)
+    return reponse[:e.end()] + "".join(parts)
+
+
+RE_DOCUMENT = re.compile(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", re.S | re.M)
 FORGE = os.environ.get("WEBUI_URL", "").rstrip("/").replace("://chat.", "://forge.", 1)
 
 
@@ -370,7 +410,8 @@ class Filter:
             for t in textes:
                 t["text"] = ajouter_alertes(demande, t.get("text") or "")
         depot = depot_ticket(messages)
-        for corriger in (ajouter_reutilisable, lambda _, x: ajouter_lien_ticket(depot, x, FORGE)):
+        precedentes = [texte_de(x) for x in messages[:-1] if x.get("role") == "assistant"]
+        for corriger in (ajouter_reutilisable, montrer_manques, lambda d, x: reprendre_creations(d, precedentes, x), lambda _, x: ajouter_lien_ticket(depot, x, FORGE)):
             m["content"] = corriger(demande, m.get("content") or "")
             for t in textes[-1:]:
                 t["text"] = corriger(demande, t.get("text") or "")

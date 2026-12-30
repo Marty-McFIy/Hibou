@@ -7153,6 +7153,10 @@ m = m.replace(appel, appel + " and not await conversation_partagee(metadata.get(
 liste = "'\\n'.join(knowledge_tags) + '\\n</attached_knowledge>'\n"
 assert m.count(liste) == 1
 m = m.replace(liste, liste[:-1] + " + (FICHIER_LONG if metadata.get('hibou_extraits') else FICHIER_LU if metadata.get('hibou_joint') else FICHIER_JOINT if metadata.get('hibou_document') or any(f.get('type') == 'file' for f in metadata.get('files') or []) else '')\n")
+# N970 : texte collé à traduire, corriger ou résumer : la liste des bases le détourne de sa tâche.
+condition = "if knowledge_tags and not metadata.get('assistant_message_id'):"
+assert m.count(condition) == 1
+m = m.replace(condition, "if knowledge_tags and not metadata.get('hibou_texte') and not metadata.get('assistant_message_id'):")
 # N949 : Open WebUI redonne les fichiers joints à chaque question, mais devant la dernière : tout le fichier était relu à chaque fois (30 s). Laissé devant le
 # message qui l’a apporté, il reste dans le cache du serveur.
 appel = '''        form_data['messages'] = await apply_source_context_to_messages(
@@ -16277,6 +16281,9 @@ _t, _s, _f = "| Étape | Jours |\n| --- | --- |\n| Achats | 5 |", "```mermaid\nf
 _r = g.reprendre_creations("Une fiche avec ce schéma et ce tableau tels quels", ["Voici.\n\n" + _s + "\n\n" + _t], _f)
 assert _r.index(_s) < _r.index(_t) < _r.index("## Suite") and g.reprendre_creations("avec ce schéma", [_s], _r) == _r and g.reprendre_creations("Une fiche", [_s], _f) == _f
 assert _s in g.reprendre_creations("avec ce schéma tel quel", [_s], _f + "\n\n```mermaid\nflowchart LR\n A --> C\n```") and "A --> C" in g.reprendre_creations("avec ce schéma corrigé", [_s], _f + "\n\n```mermaid\nflowchart LR\n A --> C\n```")
+_p = "Mets à jour la page docs/essai/x-1.md : la clé est au coffre 15."   # N971
+assert g.page_a_changer([_p]) == ("docs/essai/x-1.md", False) and g.page_a_changer([_p, "Oui, propose-la."]) == ("docs/essai/x-1.md", True) and g.page_a_changer([_p + " Propose-la."])[1]
+assert g.page_a_changer(["Corrige https://docs.x.lan/essai/x-1/ : 15"])[0] == "docs/essai/x-1.md" and not any(g.page_a_changer([t])[0] for t in ("Que dit docs/a.md ?", "Résume docs/a.md", "Mets à jour la page")) and g.page_a_changer([_p, "Merci"])[0] == ""
 assert "\nÀ compléter : le port." in g.montrer_manques("", _f + "\n\n<!-- À compléter : le port. -->") and "<!--" in g.montrer_manques("", "<!-- sans en-tête -->")
 _m = g.montrer_manques("", _f + "\n<!-- Consigne. -->\n\n## Vide\n\n<!-- Le besoin. -->\n\n## Parents\n\n<!-- Tout. -->\n\n### Un\n\nOui.")
 _x = "\n\n```xml\n<!-- port -->\n<a/>\n```"
@@ -16438,6 +16445,10 @@ doc = "---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n\n# Sauvegarde
 d = p.extraire_document(p.nettoyer("Voici la procédure :\n\n" + doc + "\n---\n\nVeux-tu que je la publie ?"))
 assert d.startswith("---\nmodele: procedure") and "Voici" not in d and "Veux-tu" not in d and "[1]" not in d, d
 assert p.extraire_document("```markdown\n" + doc + "```\n").startswith("---\nmodele: procedure")
+# N977 : un schéma dans un document lui-même en bloc de code ne le coupe plus ; la question de fin, sans filet, ne part pas dans la page.
+long = doc + "\n```mermaid\nflowchart TD\n```\n\n## Étapes\n\nFin.\n"
+for t in ("Voici :\n\n```markdown\n" + long + "```\n\nVeux-tu que je la publie ?", long + "\nVeux-tu que je la publie ?"):
+    assert p.extraire_document(t) == long, p.extraire_document(t)
 # N932 : en-tête en bloc ```yaml sans filets (affichage de gabarit_auto), après un filet de séparation et une phrase d’introduction.
 y = p.extraire_document("Je vais la rédiger.\n\n---\n\n```yaml\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n```\n\n# Sauvegarde de Forgejo\n\n## Objet\n\nTexte.\n")
 assert y.startswith("---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n") and "rédiger" not in y and p.verdict(y) == "", y
@@ -18207,7 +18218,7 @@ essai_retouche_partage() {
     "        if user is None or (message.get('user_id') or chat.user_id) != user.id:" "            pass" > "$t/chats.origine.py"
   printf '%s\n' "from open_webui.models.access_grants import AccessGrants" "async def g(user, features, metadata):" \
     "    a = await memory_context_enabled(user, features)" "    b = await memory_context_enabled(user, features)" "    return a, b" \
-    "def bases(knowledge_tags, metadata):" "    return ('<attached_knowledge>\\n' + '\\n'.join(knowledge_tags) + '\\n</attached_knowledge>'" "    )" \
+    "def bases(knowledge_tags, metadata):" "    if knowledge_tags and not metadata.get('assistant_message_id'):" "        return ('<attached_knowledge>\\n' + '\\n'.join(knowledge_tags) + '\\n</attached_knowledge>'" "        )" \
     "async def h(request, form_data, metadata, sources, prompt):" "    if sources:" "        form_data['messages'] = await apply_source_context_to_messages(" "            request," "            form_data['messages']," \
     "            sources," "            metadata.setdefault('citation_source_ids', {})," "            prompt," "        )" "    return form_data['messages']" > "$t/middleware.origine.py"
   python3 - "$t" <<< "$py" || r=1
@@ -18248,6 +18259,7 @@ for x, dit in (({}, False), ({"files": None}, False), ({"files": [{"type": "coll
     assert liste.startswith("<attached_knowledge>\n<a/>\n<b/>\n</attached_knowledge>") and ("Le fichier joint" in liste) == dit, (x, liste)
 assert "Trop long" in n.bases(["<a/>"], {"files": [{"type": "file"}], "hibou_extraits": [("x", 40)]})   # N947
 assert "ce que Hibou y a lu" in n.bases(["<a/>"], {"files": [], "hibou_joint": True})
+assert n.bases(["<a/>"], {"hibou_texte": True}) is None and n.bases([], {}) is None   # N970
 # N949 : le texte du fichier reste devant le message qui l’a apporté, d’une question à l’autre ; sans fichier, devant la dernière question.
 async def poser(request, messages, sources, ids, prompt):   # même règle qu’Open WebUI : devant le dernier message, s’il est de la personne
     assert messages[-1]["role"] == "user" and prompt == "fin"; return [*messages[:-1], {**messages[-1], "content": "TEXTE" + messages[-1]["content"]}]

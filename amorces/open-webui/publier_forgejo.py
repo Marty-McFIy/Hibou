@@ -1,7 +1,7 @@
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.6.1
+version: 0.6.2
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
 import asyncio, base64, datetime, functools, re
@@ -292,8 +292,6 @@ class Tools:
         if not re.fullmatch(r"docs/[a-z0-9][a-z0-9/_-]*\.md", chemin) or ".." in chemin:
             return "Chemin refusé. Utilise docs/<dossier>/<nom-en-minuscules>.md."
         contenu = normaliser(contenu)
-        if not contenu.startswith("---"):
-            return "Le document doit commencer par son en-tête YAML (modele, titre)."
         if ailleurs(contenu, chemin, self.valves.forgejo_url):
             return ailleurs(contenu, chemin, self.valves.forgejo_url)
         if "<!--" in contenu:
@@ -302,14 +300,16 @@ class Tools:
         courriel = (__user__ or {}).get("email") or ""
         branche, creee = self._branche(chemin, courriel, auteur, "maj-"), False
         try:
-            sha = self._api("GET", f"/contents/{chemin}?ref=main").get("sha")
+            actuel = self._api("GET", f"/contents/{chemin}?ref=main")
         except requests.HTTPError:
             return "Ce document n’existe pas encore : publie-le comme un nouveau document."
+        if not contenu.startswith("---") and base64.b64decode(actuel.get("content") or "").startswith(b"---"):   # une page publiée sans en-tête peut le rester (N971)
+            return "Le document doit commencer par son en-tête YAML (modele, titre)."
         try:
             self._api("POST", "/branches", json={"new_branch_name": branche, "old_branch_name": "main"})
             creee = True
             self._api("PUT", f"/contents/{chemin}", json={
-                "branch": branche, "sha": sha, "message": f"Mise à jour : {titre}",
+                "branch": branche, "sha": actuel.get("sha"), "message": f"Mise à jour : {titre}",
                 "content": base64.b64encode(contenu.encode()).decode(),
                 **({"author": {"name": auteur, "email": courriel}} if courriel else {})})
             pr = self._api("POST", "/pulls", json={

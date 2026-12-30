@@ -1,7 +1,7 @@
 """
 title: Exporter la réponse
 author: Hibou
-version: 0.3.0
+version: 0.3.1
 description: Boutons sous chaque réponse du chat : la réponse devient un fichier PDF, Word, PowerPoint ou Excel, attaché à la réponse.
 """
 # Le modèle de doc (9B, appel d'outils natif) n'appelle l'outil d'export qu'une fois sur trois environ (essai, 0.10.0) :
@@ -110,6 +110,14 @@ class Action:
             await statut("Rien à exporter dans cette réponse.")
             return body
         await statut(f"Création du fichier {type_fichier.upper()}…", fini=False)
+        # Document Hibou : lui seul part dans le fichier, sans « Voici… », l'en-tête ni « Veux-tu… » (N977). Même extraction que « Publier ».
+        from open_webui.models.functions import Functions
+        publier = Functions.get_function_by_id("bouton_publier")
+        publier = await publier if inspect.isawaitable(publier) else publier
+        if publier:
+            module = types.ModuleType("hibou_bouton_publier")
+            exec(compile(publier.content, "bouton_publier", "exec"), module.__dict__)
+            contenu = module.extraire_document(contenu) or contenu
         # Code de l'outil d'export, tel qu'installé dans Open WebUI (une seule source pour les rendus).
         from open_webui.models.tools import Tools
         outil = Tools.get_tool_by_id("exporter_document")

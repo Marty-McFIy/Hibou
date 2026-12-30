@@ -4824,6 +4824,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   « 404 'happy-dom@*' is not in this registry ». Dix ne viennent pas de N794 : le défaut est plus ancien.
 - Cause : npm demande au registre les dépendances « peer » facultatives, que le miroir n’a pas (il est préparé avec `--legacy-peer-deps`).
 - Diff : même réglage pour qui installe : `npmrc` de l’agent, des aperçus et de la mise à jour du lundi, variable du runner de la CI (les dépôts existants en profitent), ligne dans le fichier d’accès.
+- Relecture avant fusion : le `npmrc` de l’agent n’est écrit qu’à l’installation ou au renouvellement des secrets ; une forge mise à jour gardait l’ancien. `paquets_dev`, rejoué à chaque mise à jour, y ajoute la ligne.
 - Conséquence : npm n’ajoute plus seul une dépendance « peer » obligatoire ; il faut la nommer (`@testing-library/dom` avec `@testing-library/react`).
 - Test : les 38 paquets installés un par un, sans Internet : 11 échecs sans le réglage, aucun avec. `npm ci` sur un verrou fait sans le réglage, puis tests : réussis dans les deux cas.
 

@@ -12169,6 +12169,8 @@ paquets_dev() {  # 0.19.0 (#55) : Go, Maven, NuGet et Cargo de l'agent par le mi
   printf 'GOPROXY=https://hibou-dev:%s@forge.%s/api/packages/hibou/go\nGOSUMDB=off\nGOTOOLCHAIN=local\nSSL_CERT_FILE=/etc/hibou/ca-bundle.crt\nJAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=/etc/hibou/paquets/java-cacerts\nDOTNET_NUGET_SIGNATURE_VERIFICATION=false\n' \
     "$j" "$DOMAINE" >> /srv/hibou/opencode.env
   paquets_clients /srv/hibou/paquets-dev hibou-dev "$j"
+  # N797 : une mise à jour ne réécrit pas ce fichier (« configurer » seul le fait) ; ajouté sur place, il est monté dans les conteneurs.
+  [[ ! -f /srv/hibou/npmrc ]] || grep -qx legacy-peer-deps=true /srv/hibou/npmrc || echo legacy-peer-deps=true >> /srv/hibou/npmrc
 }
 runner_ci() {
   # N9 : runner séparé pour les tests des dépôts de code, dans l’image de l’agent de dev (Python, pytest, Node, git).
@@ -16908,6 +16910,7 @@ hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hib
     printf '%s\nmon-outil==1.0\nnapalm==5.0  # figé\n' "$s" > "$r"; cp "$r" "$t/moi"; o=$(listes_miroir "$t")
     cmp -s "$r" "$t/moi" && [[ "$o" == *" pysnmp "* && "$o" != *napalm* && "$o" != *requests* && "$o" != *uvicorn* ]]
   ) || erreur "Listes de départ du miroir : une liste changée serait écrasée, ou une ancienne garderait ses manques."
+  declare -f paquets_dev | grep -q 'legacy-peer-deps=true >> /srv/hibou/npmrc' || erreur "npm : une forge mise à jour garderait l’ancien réglage de l’agent (N797)."
   # HibouFactory (N793) : lien et onglet posés ; une traduction illisible n’est jamais laissée à Forgejo ; rien sans miroir.
   (
     t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; declare -A IMAGES=([forgejo]=x); f=$t/options/locale_next/locale_fr-FR.json l=$t/templates/custom/extra_links.tmpl

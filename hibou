@@ -15123,10 +15123,12 @@ PYAM
   # Cloison : un composant absent (Grafana, Open WebUI…) ne doit pas l’empêcher de poser la règle.
   t=$(mktemp -d)
   sed -n "/cat > \/usr\/local\/sbin\/hibou-cloison <<'CLO'/,/^CLO$/p" "$ICI_HIBOU/hibou" | sed '1d;$d' > "$t/cloison"
-  printf '#!/bin/bash\ncase "$1 $4" in\n  "inspect hibou-forge-caddy-1") echo "172.18.0.5 ";;\n  "inspect "*) echo "Error: No such object" >&2; exit 1;;\n  network*) echo "172.18.0.0/16 172.18.0.1";;\nesac\n' > "$t/docker"; chmod +x "$t/docker"
+  # Caddy a deux réseaux (aperçus d’abord, N942) : seule son adresse sur le réseau de la forge doit être posée.
+  printf '#!/bin/bash\ncase "$1 $4" in\n  "inspect hibou-forge-caddy-1") case "$3" in *hibou-forge_default*) echo "172.18.0.5";; *) echo "172.19.0.2 172.18.0.5 ";; esac;;\n  "inspect "*) echo "Error: No such object" >&2; exit 1;;\n  network*) echo "172.18.0.0/16 172.18.0.1";;\nesac\n' > "$t/docker"; chmod +x "$t/docker"
   PATH="$t:$PATH" HIBOU_CLOISON_ESSAI="$t/regles" bash "$t/cloison" \
     && grep -q 'ip saddr 172.18.0.5 accept' "$t/regles" && ! grep -q 'dport 80' "$t/regles" && grep -q 'tcp dport 4096 ip saddr { 172.18.0.5, 172.18.0.1 } accept' "$t/regles" \
     || erreur "Cloison : un composant absent empêche de poser la règle (tout resterait fermé, Caddy compris)."
+  ! grep -q '172.19.0.2' "$t/regles" || erreur "Cloison : adresse de Caddy prise sur un autre réseau que celui de la forge (OpenCode, alertes et ntfy injoignables, N942)."
   sed -i 's/^  "inspect "/  "inspect hibou-forge-ntfy-1") echo "172.18.0.7 ";;\n  "inspect hibou-recherche") echo "172.18.0.8 ";;\n  "inspect hibou-forge-open-webui-1") echo "172.18.0.9 ";;\n&/' "$t/docker"
   PATH="$t:$PATH" HIBOU_CLOISON_ESSAI="$t/regles" bash "$t/cloison" && grep -q 'ip daddr 172.18.0.7 tcp dport 80 ip saddr { 172.18.0.5, 172.18.0.1, 172.18.0.8 } accept' "$t/regles" \
     || erreur "Cloison : notifications des tâches planifiées bloquées, ou ntfy ouvert au chat."

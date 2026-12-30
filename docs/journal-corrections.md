@@ -5367,4 +5367,5 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Cause : `hibou-cloison` lisait la première adresse de chaque conteneur. Caddy est aussi sur le réseau `hibou-apercus` (N816) : la règle laissait passer son adresse sur ce réseau-là, pas celle qu'il utilise pour joindre OpenCode, Alertmanager et ntfy.
 - Correction : l'adresse est lue sur le réseau de la forge (`hibou-forge_default`) pour chaque conteneur.
 - Essai : au banc, règle reposée sur la forge en service, puis OpenCode (deux instances) et Alertmanager répondent 200 depuis Caddy.
+- Autotest : un faux `docker inspect` donne à Caddy deux réseaux ; la règle doit porter son adresse sur le réseau de la forge, jamais l’autre. Avec l’ancien code, l’autotest échoue.
 

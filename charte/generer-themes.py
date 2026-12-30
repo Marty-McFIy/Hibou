@@ -189,6 +189,21 @@ ICONES_FORGE = icones({
     "document": ["file"], "ecrire": ["pencil"], "telecharger": ["download"], "corbeille": ["trash"], "fermer": ["x"], "reglages": ["gear", "tools"], "valider": ["check"],
     "chevron-bas": ["triangle-down", "chevron-down"], "chevron-droit": ["chevron-right"], "alerte": ["alert"], "accueil": ["home"], "rafraichir": ["sync"],
     "message": ["comment", "comment-discussion"], "bouclier": ["shield"], "eclair": ["zap"]}, lambda n: f"svg.octicon-{n}")
+# Logos des équipes (N795) : Forgejo ne leur donne pas d'image. La feuille en pose un devant leur nom, reconnue à son adresse (en minuscules) ;
+# une équipe absente de la table a celui de `personnes`. Tuile et relief de hibou-icone-app.svg, icône de la charte.
+EQUIPES = {"owners": "bouclier", "administration": "reglages", "dev": "code", "doc": "document", "lecture": "oeil", "relecture": "valider", "paquets": "telecharger"}
+def tuile(icone):
+    c = C["nuit"]
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40"><defs><linearGradient id="f" x2="0" y2="1"><stop stop-color="{c["surface-haute"]}"/><stop offset="1" stop-color="{c["fond-creux"]}"/></linearGradient></defs>'
+            f'<rect x=".5" y=".5" width="39" height="39" rx="8.5" fill="url(#f)" stroke="{c["filet"]}"/>'
+            f'<g transform="translate(8 8)" fill="none" stroke="{c["texte"]}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{dessin(icone)}</g></svg>\n')
+def equipes_forge():
+    r = [':root { --logo-equipe: url("../img/equipes/equipe.svg"); }']
+    for e in EQUIPES:
+        r.append(f'a[href*="/org/"][href$="/teams/{e}"], .ui.grid:has(> .column > .org-team-navbar > a[href$="/teams/{e}"]) {{ --logo-equipe: url("../img/equipes/{e}.svg"); }}')
+    return "\n".join(r + ["""a[href*="/org/"][href*="/teams/"]:not(.muted, .item) > strong::before, a.flex-item-title[href*="/org/"][href*="/teams/"]::before, .ui.grid:has(> .column > .org-team-navbar) > .column > h4.header > strong::before {
+  content: ""; display: inline-block; width: 2em; height: 2em; margin-right: .5em; vertical-align: middle; background: var(--logo-equipe) center / contain no-repeat;
+}"""])
 def forgejo(th):
     c, o, base = C[th], O[th], "forgejo-dark" if th == "nuit" else "forgejo-light"
     par = lambda noms, jetons, suffixes=("",): {f"--color-{n}{s}": jetons[j] for j, ns in noms.items() for n in ns.split() for s in suffixes}
@@ -256,7 +271,8 @@ mark {{ background: {c["accent-doux"]}; color: {c["texte"]}; }}
 .removed-code {{ box-shadow: inset 0 -2px 0 {c["danger"]}; }}
 {code}
 {editeur_forge(c)}
-{ICONES_FORGE}.chroma .gi {{ background: {c["succes-doux"]}; }}
+{ICONES_FORGE}{equipes_forge()}
+.chroma .gi {{ background: {c["succes-doux"]}; }}
 .chroma .gd {{ background: {c["danger-doux"]}; }}
 {brume}.terminal, .job-step-container {{ background: {C["nuit"]["fond-creux"]}; color: {C["nuit"]["texte"]}; }}
 @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; animation: none !important; }} }}
@@ -277,6 +293,10 @@ ecrire(f"{FJ}/img/logo.png", png("symbole-sur-nuit.svg", 512))
 ecrire(f"{FJ}/img/favicon.png", png("favicon.svg", 180))
 ecrire(f"{FJ}/img/apple-touch-icon.png", png("icone-app.svg", 180))
 ecrire(f"{FJ}/img/avatar_default.png", png("icone-app.svg", 256))
+for e, icone in (EQUIPES | {"equipe": "personnes"}).items():
+    ecrire(f"{FJ}/img/equipes/{e}.svg", tuile(icone))
+for org, icone in (("hibou-administration", "reglages"), ("hibou-equipes", "verrou")):   # Forgejo n'accepte pas de SVG comme avatar
+    ecrire(f"{FJ}/img/{org}.png", cairosvg.svg2png(bytestring=tuile(icone).encode(), output_width=256, output_height=256))
 
 # ─── Open WebUI ─────────────────────────────────────────────────────────────
 # Jusqu'à la 0.13.4, l'interface se teinte par --color-gray-*, une gamme pour les deux thèmes. Depuis la 0.13.5, elle lit

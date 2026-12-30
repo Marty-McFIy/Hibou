@@ -7826,6 +7826,7 @@ EOF
   piste_installer "$b"
   conservation_installer "$b"
   nuit_installer "$b"
+  avatars_hibou   # N796 : après les trois organisations, avec ou sans le chat
   admin_page_installer "$b"
   # Alerte → procédure : message de chaque règle d'alerte, lu par la page docs/alertes/ (servi par Caddy, /alertes.json).
   if [[ -f /srv/supervision/prometheus/regles.yml ]]; then
@@ -14240,6 +14241,7 @@ EOF
     amorcer_open_webui "$b" "$jeton_redac" || note "Open WebUI n’a pas tout accepté : importe à la main $b/amorces/open-webui/ (outil et modèles)."
   fi
 
+  avatars_hibou
   etape "Accès"
   fichier_acces
   postes_opencode
@@ -14248,14 +14250,23 @@ EOF
 
 # 0.24.0 : photo de profil du compte administrateur (le hibou de la charte) dans Forgejo et Open WebUI. Grafana et ntfy n’ont
 # pas d’avatar téléversable (Grafana : Gravatar seulement, hors ligne ici) ; OpenCode n’a pas de profil.
-avatars_hibou() {  # la tuile de la charte pour l’organisation et les comptes de service, à la place des motifs tirés au hasard
-  local j c; j=$(jq -nc --arg i "$(base64 -w0 /srv/hibou/charte/forgejo/public/assets/img/avatar_default.png)" '{image: $i}') || return 0
-  api POST /orgs/hibou/avatar "$j" >/dev/null 2>&1 || note "Avatar de l’organisation non posé dans Forgejo."
-  for c in hibou-redac hibou-relecteur hibou-dev hibou-ci; do
-    api GET "/users/$c" >/dev/null 2>&1 || continue
-    curl -fsS -o /dev/null -K <(config_curl "$ADMIN" "$MDP") -H "Sudo: $c" -H 'Content-Type: application/json' -X POST \
-      http://127.0.0.1:3000/api/v1/user/avatar --data-binary @<(printf '%s' "$j") 2>/dev/null || note "Avatar de $c non posé dans Forgejo."
-  done
+avatars_hibou() {  # la charte pour les organisations et les comptes de service, à la place des motifs tirés au hasard
+  local c
+  avatar_forge /orgs/hibou avatar_default
+  avatar_forge /orgs/hibou-administration hibou-administration
+  avatar_forge /orgs/hibou-equipes hibou-equipes
+  for c in hibou-redac hibou-relecteur hibou-dev hibou-ci; do avatar_forge "/users/$c" avatar_default; done
+}
+# N796 : seulement à la place du motif de Forgejo, dont le nom a 32 caractères ; une image envoyée en a 64. La nôtre n’est donc posée
+# qu’une fois, et une image choisie à la main reste.
+# shortcut: une image changée dans la charte n’arrive pas sur une forge déjà servie ; comparer alors au SHA-256 de « <id>-<image> ».
+avatar_forge() {  # /orgs/<nom> ou /users/<compte>, image de la charte
+  local a n=${1##*/} chemin=$1/avatar qui=()
+  a=$(api GET "$1" 2>/dev/null | jq -r .avatar_url) || return 0   # pas encore créé
+  [[ "${a##*/}" =~ ^[0-9a-f]{32}$ ]] || return 0
+  [[ "$1" == /orgs/* ]] || { chemin=/user/avatar; qui=(-H "Sudo: $n"); }
+  curl -fsS -o /dev/null -K <(config_curl "$ADMIN" "$MDP") "${qui[@]}" -H 'Content-Type: application/json' -X POST "http://127.0.0.1:3000/api/v1$chemin" \
+    --data-binary @<(base64 -w0 "/srv/hibou/charte/forgejo/public/assets/img/$2.png" | jq -Rc '{image: .}') 2>/dev/null || note "Logo de $n non posé dans Forgejo."
 }
 avatar_admin() {  # avatar.png url_owui en-têtes_owui...
   local png=$1 u=$2; shift 2; [[ -f "$png" ]] || return 0
@@ -14626,7 +14637,6 @@ amorcer_open_webui() {  # bundle jeton_redac
     ( umask 077; echo "OWUI_CLE=$cle_owui" > /srv/hibou/owui-cle.env )   # 0.24.0 : rangement du matériel vers sa base du chat
     avatar_admin "$1/amorces/admin/avatar.png" "$u" "${h[@]}"   # avec le jeton : une clé d’API n’ouvre pas les routes /auths
     h=(-H "Authorization: Bearer $cle_owui" -H 'Content-Type: application/json')
-    avatars_hibou
     rm -f /srv/hibou/.docs-chat   # nouvelle clé, modèles refaits : hibou-publication renvoie toute la documentation au chat
     outils_par_pr hibou-docs "$1/amorces/hibou-docs" || note "hibou-docs : dépôt illisible, outils non comparés."
   else
@@ -16906,6 +16916,14 @@ hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hib
     for r in '' '{"a"' '{"a":"b"}'; do docker() { printf '%s' "$r"; }; nom_paquets "$t" >/dev/null; [[ ! -e "$f" && ! -e "$f.n" && -s "$l" ]] || exit 1; done
     HIBOU_MIROIR=0; nom_paquets "$t"; [[ ! -e "$l" ]] && grep -q '^    labels: { hibou.nom-paquets: "\$(cat .*extra_links.tmpl .*locale_fr-FR.json' "$0"
   ) || erreur "Nom HibouFactory mal posé dans la forge."
+  # Logos de la forge (N795, N796) : posés sur le motif de Forgejo seulement ; une image déjà envoyée, choisie à la main ou non, reste.
+  (
+    ADMIN=a MDP=b; base64() { :; }; api() { [[ -n "$u" ]] && printf '{"avatar_url":"https://f/avatars/%s"}' "$u"; }; curl() { echo "${*: -3:1} $*"; }
+    u=$(printf 'a%.0s' {1..32}); [[ "$(avatar_forge /orgs/hibou avatar_default)" == *"/api/v1/orgs/hibou/avatar "* && "$(avatar_forge /users/hibou-ci avatar_default)" == *"Sudo: hibou-ci"*"/api/v1/user/avatar "* ]] || exit 1
+    for u in "$u$u" "" x; do [[ -z "$(avatar_forge /orgs/hibou avatar_default)" ]] || exit 1; done
+    i="$ICI_HIBOU/charte/forgejo/public/assets"
+    for u in $(grep -oE 'img/equipes/[a-z]+\.svg' "$i/css/theme-hibou-nuit.css" "$i/css/theme-hibou-brume.css" -h | sort -u) img/hibou-administration.png img/hibou-equipes.png; do [[ -s "$i/$u" ]] || exit 1; done
+  ) || erreur "Logos de la forge : à revoir."
   # Fiche de secours (N831) : serveurs, hôtes et ordre de redémarrage justes ; aucun secret ; rien de laissé vide.
   (
     HIBOU_COMPOSANTS="notifications"; HIBOU_VMID_FORGE=900 HIBOU_VMID_DOC=101 HIBOU_VMID_DEV=102 HIBOU_IP_FORGE=192.0.2.1 HIBOU_IP_DOC=192.0.2.2 HIBOU_IP_DEV=192.0.2.3

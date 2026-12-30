@@ -8,9 +8,9 @@ Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843, puis N845, N846 ;
 relevé du banc de la 0.28.0 : N782 à N789, N792, N828, N829, N847 à N849.
-Dépôt de paquets nommé HibouFactory : N793 ; ses paquets de départ : N794, N797. Logos des équipes et des organisations de la forge : N795, N796. Numéros libres : N798 et N799 ; banc : N920 à N941 pris, libre à partir de N942. Contient la 0.28.0 publiée
+Dépôt de paquets nommé HibouFactory : N793 ; ses paquets de départ : N794, N797. Logos des équipes et des organisations de la forge : N795, N796. Numéros libres : N798 et N799 ; banc : N920 à N943 pris, libre à partir de N944. Contient la 0.28.0 publiée
 le 29/12 (corrections du banc N896 à N919 et N932 à N941 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
-**Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
+**Au banc depuis le 29/12** : mise à jour des trois rôles sans défaut, essai automatique à 29 sur 30, doc avec trois cartes, création d’images sur une carte de 4 Go. Les 55 étapes sont en cours ; les corrections suivent (N942, N943).
 
 Essayé hors banc : vrai Open WebUI 0.14.3, vraie Forgejo 17.0.5, vrai OpenCode 2.6.7, Qwen3.5 4B sur processeur, chaque partie à part ; puis ensemble : contrôles
 de `CLAUDE.md`, `compose.yaml` et `Caddyfile` produits par `installer_forge` (acceptés par Docker et Caddy 2.11.9), archive d’une personne et bilan sur une base
@@ -28,6 +28,8 @@ d’OpenCode reprise par la 2.6.7, scripts des postes Windows avec PowerShell 7 
 - **À la publication** : date du `CHANGELOG.md` et du manuel, notes (ébauche : `docs/notes-de-version/v0.35.0.md`), captures, PDF du manuel, « À valider » de `docs/FONCTIONNALITES.md`.
 - **Plus tard** : le miroir (paquets, images), refait depuis le bundle, pèse dans la sauvegarde de forge ; l’en sortir demande un disque à part. `mettre-a-jour` pourrait
   signaler que les sources des images ont changé.
+- **Version suivante, runner des tests** : `capacity: 1` dans `runner_ci`, un seul test à la fois pour toute l’équipe. Au banc, après une mise à jour, les dépôts modèles ont rempli la file et une pull request a attendu
+  5 min 30. Idée : une capacité d’après les vCPU de forge (1 jusqu’à 3, puis environ un par paire, 4 au plus), et les dépôts modèles après les pull requests des personnes. À essayer sur une forge à 4 vCPU.
 - **À la fusion avec la 1.0.0** : première visite (N433) et nouveautés (N835) ne doivent pas se répéter ; l’alerte de secours (N830) peut aussi partir par le
   relais de courriel (N430).
 

@@ -32,6 +32,8 @@ Fusions à prévoir :
 
 - **0.35.0**, après sa sortie : tout arrive par elle (OpenCode 2 et idées). `acces_admin` pour chaque nouveau `ADMIN=…; MDP=…`, et `forge_curl` au lieu de
   `config_curl "$ADMIN" "$MDP"` vers Forgejo (`grep -n 'MDP="\$HIBOU_ADMIN_MDP"' hibou` ne doit rendre que `acces_admin`) ; Grafana garde le mot de passe.
+  Pièges : l’avis « réponse de l’agent » (`prevenir`, #38) est à reporter dans `amorces/agent/agent.py` ; visite (N433), « Pour commencer » (N836) et « Nouveau dans
+  Hibou » (N835) ne doivent pas se répéter ; alerte de secours (N830) par courriel : demande le relais sur doc et dev. Écrire `amorces/essai/versions/1.0.0.py`.
 - **Versions d’après** : Forgejo 18 (table `access_token`, écrite par `jetons_effacer`) ; Office et navigateur (même bloc Caddy de l’accueil) ;
   installation sans Proxmox (`hibou courriel` y refuse de se lancer, à adapter).
 

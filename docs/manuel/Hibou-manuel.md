@@ -1667,6 +1667,8 @@ La mise à jour suivante remettrait les modèles du bundle : change-les d’abor
 1. Ajoute-le à la liste voulue du dossier `miroir.d/` : `maven-packages.txt`, `nuget-packages.txt`, `cargo-crates.txt`…
 2. Relance `./hibou telecharger`, puis `./hibou mettre-a-jour forge`.
 
+Une nouvelle version peut enrichir la sélection de départ. Une liste que tu as changée est gardée : `telecharger` nomme alors ce qui lui manque, à ajouter si tu en as besoin.
+
 ## Prévenir l’équipe
 
 Chaque mise à jour affiche un bandeau dans le chat et envoie une notification, puis les retire à la fin. Si elle s’arrête en route, le bandeau reste.

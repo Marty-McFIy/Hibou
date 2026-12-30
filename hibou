@@ -941,13 +941,13 @@ choisir_profil() {  # rôle Go_disponibles → HIBOU_PROFIL_<RÔLE>
   printf -v "HIBOU_PROFIL_${1^^}" '%s' "${seuils[p-1]}"; HIBOU_PALIERS=1
 }
 
-listes_miroir() {  # dossier : modèles de listes, jamais écrasés
+listes_miroir() {  # dossier : modèles de listes ; une liste que tu as changée n’est jamais écrasée
   install -d "$1"
-  local f
+  local f s manque
   # Sélection de départ : les bibliothèques et images les plus courantes en développement, à compléter ou élaguer.
   declare -A ex=(
-    [requirements.txt]=$'# Paquets Python, syntaxe pip (une ligne par paquet, -r autre-liste.txt possible).\n# Web et API\nrequests\nhttpx\naiohttp\nwebsockets\nfastapi\nuvicorn[standard]\ngunicorn\nflask\ndjango\ndjangorestframework\njinja2\n# Données et bases\npydantic\npydantic-settings\nsqlalchemy\nalembic\npsycopg[binary]\npymysql\nredis\ncelery\n# Calcul et fichiers\nnumpy\npandas\nscipy\nscikit-learn\nmatplotlib\nopenpyxl\npython-docx\npillow\nbeautifulsoup4\nlxml\npyyaml\njsonschema\n# Outils, ligne de commande, journalisation\nclick\ntyper\nrich\npython-dotenv\nloguru\ntenacity\n# Infra et sécurité\nparamiko\nnetmiko\nansible-core\nldap3\ncryptography\nbcrypt\nargon2-cffi\npyjwt\n# Tests et qualité\npytest\npytest-cov\npytest-asyncio\npytest-mock\nhypothesis\nruff\nblack\nmypy\npre-commit\ntox\n'
-    [npm-packages.txt]=$'# Paquets npm, nom ou nom@version.\n# Langage et outils\ntypescript\ntsx\n@types/node\neslint\n@eslint/js\ntypescript-eslint\nprettier\nnodemon\n# Interfaces\nvite\nreact\nreact-dom\n@vitejs/plugin-react\nvue\ntailwindcss\npostcss\nautoprefixer\n# Serveurs et utilitaires\nexpress\nfastify\npg\nmysql2\nws\nsocket.io\naxios\nzod\nlodash\ndayjs\ndotenv\nuuid\ncommander\nchalk\npino\n# Tests\nvitest\njest\n'
+    [requirements.txt]=$'# Paquets Python, syntaxe pip (une ligne par paquet, -r autre-liste.txt possible).\n# Web et API\nrequests\nhttpx\naiohttp\nwebsockets\nfastapi\nuvicorn[standard]\ngunicorn\nflask\ndjango\ndjangorestframework\njinja2\npython-multipart\nemail-validator\n# Données et bases\npydantic\npydantic-settings\nsqlalchemy\nalembic\npsycopg[binary]\npymysql\nredis\ncelery\n# Calcul et fichiers\nnumpy\npandas\nscipy\nscikit-learn\nmatplotlib\nopenpyxl\npython-docx\npillow\nbeautifulsoup4\nlxml\npyyaml\njsonschema\nreportlab\npyarrow\n# Outils, ligne de commande, journalisation\nclick\ntyper\nrich\npython-dotenv\nloguru\ntenacity\n# Infra et sécurité\nparamiko\nnetmiko\nnapalm\npysnmp\nproxmoxer\npywinrm\nansible-core\nldap3\ncryptography\nbcrypt\nargon2-cffi\npyjwt\n# Tests et qualité\npytest\npytest-cov\npytest-asyncio\npytest-mock\nhypothesis\nruff\nblack\nmypy\npre-commit\ntox\n# Construire hors ligne un paquet livré en source (pyeapi, demandé par napalm)\nsetuptools\n'
+    [npm-packages.txt]=$'# Paquets npm, nom ou nom@version.\n# Langage et outils\ntypescript\ntsx\n@types/node\neslint\n@eslint/js\ntypescript-eslint\nprettier\nnodemon\n# Interfaces\nvite\nreact\nreact-dom\n@types/react\n@types/react-dom\n@vitejs/plugin-react\nvue\ntailwindcss\npostcss\nautoprefixer\n# Serveurs et utilitaires\nexpress\nfastify\npg\nmysql2\nws\nsocket.io\naxios\nzod\nlodash\ndayjs\ndotenv\nuuid\ncommander\nchalk\npino\n# Tests\nvitest\njest\njsdom\n@testing-library/dom\n@testing-library/react\n'
     [git-repos.txt]=$'# Dépôts git copiés dans l’organisation hibou.\nhttps://github.com/github/gitignore.git\nhttps://github.com/pre-commit/pre-commit-hooks.git\n'
     [maven-packages.txt]=$'# Paquets Maven, groupId:artifactId:version (dépendances comprises). Les greffons du modèle Java sont ajoutés d’office.\norg.junit.jupiter:junit-jupiter:5.11.4\norg.assertj:assertj-core:3.27.3\norg.mockito:mockito-core:5.15.2\ncom.fasterxml.jackson.core:jackson-databind:2.18.2\ncom.google.guava:guava:33.4.0-jre\norg.apache.commons:commons-lang3:3.17.0\norg.slf4j:slf4j-api:2.0.16\nch.qos.logback:logback-classic:1.5.16\n'
     [nuget-packages.txt]=$'# Paquets NuGet, Id ou Id@version (dépendances comprises). Ceux du modèle .NET sont ajoutés d’office.\nxunit@2.9.3\nxunit.runner.visualstudio@3.0.1\nMicrosoft.NET.Test.Sdk@17.12.0\ncoverlet.collector\nNewtonsoft.Json\nSerilog\nSerilog.Sinks.Console\nDapper\nFluentAssertions@7.0.0\n'
@@ -956,7 +956,21 @@ listes_miroir() {  # dossier : modèles de listes, jamais écrasés
     [debian-packages.txt]=$'# Paquets Debian (HIBOU_DEBIAN, bookworm par défaut), dépendances comprises. Vide : registre Debian sauté.\n# Exemple :\n# htop\n'
     [rpm-packages.txt]=$'# Paquets RPM (HIBOU_RPM, almalinux:9 par défaut), dépendances comprises. Vide : registre RPM sauté.\n# Exemple :\n# htop\n'
     [docker-images.txt]=$'# Images Docker copiées dans le registre de Forgejo.\npython:3.12-slim\npython:3.13-slim\nnode:22-slim\nnode:22-alpine\nnginx:1.27-alpine\npostgres:17-alpine\nredis:7-alpine\nmariadb:11\ndebian:bookworm-slim\nubuntu:24.04\nalpine:3.20\n')
-  for f in "${!ex[@]}"; do [[ -f "$1/$f" ]] || printf '%s' "${ex[$f]}" > "$1/$f"; done
+  for f in "${!ex[@]}"; do
+    if [[ -f "$1/$f" ]]; then
+      s=$(sha256sum < "$1/$f")
+      case "$f:${s%% *}" in   # N794 : sélections de départ d’avant (0.9.3 à 0.35.0), restées telles quelles : remplacées
+        requirements.txt:a437877ad3d45cb2f40855aa49f29c173f1f154be9d3a455b3a888de1a80d171|npm-packages.txt:85f43936ee5666601b365424b36d1734df8098f48b8a3ee402341c5c1ae14498|\
+        npm-packages.txt:5aea9d5769a628be2a7f78f249ef7ed8ac7074620a93e7d6869d7e5803115372) ;;
+        requirements.txt:*|npm-packages.txt:*)
+          manque=$(grep -vxFf <(sed 's/[[:space:]]*#.*//; s/^\(.[^@=<>~!; ]*\).*/\1/' "$1/$f") <<< "${ex[$f]}" | grep -v '^#' | tr '\n' ' ') || true
+          [[ -z "${manque// }" ]] || note "miroir.d/$f : ta liste est gardée. Dans la sélection de départ, et pas chez toi : $manque"
+          continue ;;
+        *) continue ;;
+      esac
+    fi
+    printf '%s' "${ex[$f]}" > "$1/$f"
+  done
 }
 
 listes_securite() {  # dossier : liste de textes de référence et dossier d’ajouts, jamais écrasés
@@ -16873,6 +16887,14 @@ hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hib
     HIBOU_COMPOSANTS=chat; [[ "$(nouveautes_accueil "$n" | grep -c 'href="https://chat.x.lan/?q=[A-Za-z0-9%._-]*" ')" == "$(grep -cE '^chat\|.*\|[^|]+$' "$n")" ]] || exit 1
     HIBOU_COMPOSANTS=supervision HIBOU_ROLES=dev; [[ -z "$(nouveautes_accueil <(echo 'ci|A|b|'))" ]]
   ) || erreur "Nouveautés de la page d’accueil : à revoir."
+  # Listes de départ du miroir (N794) : posées, remplacées seulement si elles n’ont pas été changées ; sinon gardées, et ce qui manque est dit.
+  (
+    t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; r=$t/requirements.txt; listes_miroir "$t"; grep -qx napalm "$r" && grep -qx jsdom "$t/npm-packages.txt" || exit 1
+    neuve=$(cat "$r"); s=$(printf '%s' "$neuve" | grep -vxE 'python-multipart|email-validator|reportlab|pyarrow|napalm|pysnmp|proxmoxer|pywinrm|setuptools|# Construire.*')
+    printf '%s\n' "$s" > "$r"; [[ -z "$(listes_miroir "$t")" && "$(cat "$r")" == "$neuve" ]] || exit 1
+    printf '%s\nmon-outil==1.0\nnapalm==5.0  # figé\n' "$s" > "$r"; cp "$r" "$t/moi"; o=$(listes_miroir "$t")
+    cmp -s "$r" "$t/moi" && [[ "$o" == *" pysnmp "* && "$o" != *napalm* && "$o" != *requests* && "$o" != *uvicorn* ]]
+  ) || erreur "Listes de départ du miroir : une liste changée serait écrasée, ou une ancienne garderait ses manques."
   # HibouFactory (N793) : lien et onglet posés ; une traduction illisible n’est jamais laissée à Forgejo ; rien sans miroir.
   (
     t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; declare -A IMAGES=([forgejo]=x); f=$t/options/locale_next/locale_fr-FR.json l=$t/templates/custom/extra_links.tmpl

@@ -4803,6 +4803,17 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Test : vraie Forgejo 17.0.5, comptes administrateur, dev et doc, en français, en anglais et sur téléphone : lien vu et ouvert, paquet affiché, lien absent hors connexion. Autotest :
   image illisible, clé absente, miroir non installé. Pas essayé sur un serveur Hibou.
 
+### N794 — Sélection de départ sans outils d’infrastructure ni de test React
+
+- Demande : compléter les listes de départ. Ajoutés en Python : `python-multipart`, `email-validator`, `reportlab`, `pyarrow`, `napalm`, `pysnmp`, `proxmoxer`, `pywinrm` ;
+  en npm : `@types/react`, `@types/react-dom`, `jsdom`, `@testing-library/react`, et `@testing-library/dom`, qu’il demande sans que le miroir l’apporte (`--legacy-peer-deps`).
+- Défaut trouvé en l’essayant : `napalm` demande `pyeapi`, livré en source seulement. Sans Internet, pip ne pouvait pas le construire : `setuptools` rejoint la liste.
+- Bundle existant : ses listes ne changeaient jamais. Celles de départ restées intactes (empreintes de la 0.9.3 à la 0.35.0) sont remplacées ; une liste modifiée est gardée, et `telecharger`
+  nomme ce qui lui manque.
+- Poids mesuré : 498 puis 693 Mo de paquets Python pour 3.11, 3.12 et 3.13, dont 188 Mo pour `pyarrow` ; 3,9 Mo de plus en npm. Aucune version déjà présente ne change.
+- Test : `pip download` de la liste entière sur les trois versions de Python ; chaque ajout installé et importé dans un conteneur sans réseau, les pilotes ios, nxos, eos et junos de napalm compris ;
+  un test React en TypeScript réussi avec Node 22. Listes neuve, intacte, modifiée et vide : autotest et essai à la main. Pas essayé : l’import dans la forge et un `telecharger` complet.
+
 ## Démarrage du serveur de modèles, 0.35.0
 
 ### N781 — Modèle principal chargé seulement à la première question

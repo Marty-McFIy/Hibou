@@ -60,6 +60,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Jamais fusionnée sans toi** : sur un dépôt créé à la main, sans approbation exigée, la pull request de l’agent attend une personne (N925).
 - **HibouFactory** : le dépôt de paquets de la forge a son nom, dans la barre du haut de la forge et sur la page d’accueil. Adresses, jetons et réglages
   des postes ne changent pas (N793).
+- **Plus de paquets au départ** : Proxmox, équipements réseau et Windows (`proxmoxer`, `napalm`, `pysnmp`, `pywinrm`), formulaires FastAPI, tests React,
+  PDF et gros tableaux. Environ 200 Mo de plus dans le bundle. Une liste `miroir.d/` que tu as changée est gardée, et `telecharger` dit ce qui lui manque (N794).
 - **npm à jour** : la pull request du lundi met aussi à jour `package.json` et son fichier de verrouillage (N814).
 - **Vraie base pour les tests** : `.hibou/base` contenant `postgres` ou `mariadb` ouvre une base neuve à chaque passage, chez l’agent comme dans la CI (N815).
 - **Relecteurs spécialisés et niveau de risque** : l’avis commence par « Risque faible, moyen ou élevé » et sa raison ; sécurité, données, infrastructure, performances ou interface,

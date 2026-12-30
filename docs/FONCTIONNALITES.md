@@ -183,6 +183,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Fonctionnalité | Détail | État |
 | --- | --- | --- |
 | Organisation prête | Équipes `dev`, `doc`, `relecture` ; comptes des utilisateurs et des agents ; dépôts `hibou-infra`, `hibou-docs`, `hibou-eval` amorcés et protégés | Validé |
+| Logos de la forge | Un logo devant le nom de chaque équipe et un par organisation ; un logo choisi à la main reste (N795, N796, à valider) | À valider |
 | Relecteur automatique | Chaque pull request reçoit un avis consultatif du LLM de dev, raisonnement coupé pour qu’il rende toujours un avis ; s’il est indisponible ou muet, la PR le dit | Validé |
 | Relecture appuyée sur l’ANSSI | Avec la base sécurité, le relecteur joint les recommandations proches du code et cite le guide | Validé |
 | Contrôle des documents | Runner Forgejo Actions : style Markdown, sections du modèle, schémas Mermaid | Validé |

@@ -2378,11 +2378,11 @@ Devant une commande, pour cette fois seulement :
 
 | Sujet | Noms |
 | --- | --- |
-| Services | `ServiceArrete`, `ServicesPasSurveilles`, `MachineInjoignable`, `ControleEnEchec`, `SupervisionEnErreur` |
+| Services | `ServiceArrete`, `ServicesPasSurveilles`, `ChatSansReponse`, `MachineInjoignable`, `ControleEnEchec`, `SupervisionEnErreur` |
 | Sauvegarde de nuit | `SauvegardeEnRetard`, `SauvegardeJamaisReussie`, `HorsClusterEnEchec`, `HorsClusterJamaisReussie` |
 | Essai de restauration | `EssaiRestaurationEnEchec`, `EssaiRestaurationAncien`, `EssaiRestaurationJamaisFait` |
 | Essai de reprise | `EssaiRepriseEnEchec`, `EssaiRepriseAncien`, `EssaiRepriseJamaisFait` |
-| Cartes et modèles | `GpuTropChaud`, `AttenteLongue`, `FileBloquee`, `ContexteSature`, `ModelesEnRecul`, `ModeleModifie`, `EvaluationEnRecul`, `EvaluationAncienne` |
+| Cartes et modèles | `ServeurModelesArrete`, `GpuTropChaud`, `AttenteLongue`, `FileBloquee`, `ContexteSature`, `ModelesEnRecul`, `ModeleModifie`, `EvaluationEnRecul`, `EvaluationAncienne` |
 | Disques | `DisquePresquePlein`, `ErreurSmart` |
 | Contenu et code | `ReponsesMalNotees`, `PagesARevoir`, `DocumentationNonPubliee`, `DependanceManquante`, `BaseFaillesAncienne` |
-| Accès | `EchecsDeConnexion`, `AuditArrete` |
+| Accès | `EchecsDeConnexion`, `AuditArrete`, `RetraitsEnMasse` |

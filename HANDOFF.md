@@ -7,8 +7,8 @@ _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étap
 Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris. Réunit, chacune par une fusion : chat (PR 124, N770 à N780, N884 à N886),
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843, puis N845, N846 ;
-relevé du banc de la 0.28.0 : N782 à N789, N828, N829, N847 à N849.
-Numéros libres : N792 à N799 ; banc : N920 à N941 pris, libre à partir de N942. Contient la 0.28.0 publiée
+relevé du banc de la 0.28.0 : N782 à N789, N792, N828, N829, N847 à N849.
+Numéros libres : N793 à N799 ; banc : N920 à N941 pris, libre à partir de N942. Contient la 0.28.0 publiée
 le 29/12 (corrections du banc N896 à N919 et N932 à N941 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 

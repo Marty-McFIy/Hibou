@@ -4645,7 +4645,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Limites : le corps JSON n’est pas comparé ; un manuel qui donne l’adresse de base d’un côté et la fin du chemin de l’autre fait dire « non trouvé » à tort. Dans ce sens, une personne vérifie, rien n’est caché.
 - Test : autotest (chemin avec champ, exemple `curl`, autre méthode, autre version, chemin plus long, commande SSH). **Pas essayé : le vrai modèle, un vrai manuel PDF.**
 
-## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782 à N789, N828, N829, N847 à N849)
+## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782 à N789, N792, N828, N829, N847 à N849)
 
 ### N847 — Projet .NET 8 ou 9 impossible à construire hors Internet, sans que l’alerte dise lequel
 
@@ -4700,6 +4700,12 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : un seul calcul, `prets`, pour le renfort, l’annonce du chat et la mesure « modèle chargé ».
 - Test : autotest ; vrai llama-swap v286 et vrai relais, modèles simulés de 12 s à lire : « libre » seulement une fois le modèle prêt (dès le départ avant). Une demande abandonnée pendant la lecture rend bien la place.
 
+### N792 — Trois alertes absentes de l’annexe du manuel
+
+- Constat (relecture pendant l’essai au banc) : « Noms des alertes » oublie `ServeurModelesArrete`, `ChatSansReponse` et `RetraitsEnMasse`. Une procédure ne peut pas y répondre si personne ne connaît leur nom.
+- Diff : les trois noms ajoutés ; l’autotest compare l’annexe aux alertes du script et nomme celles qui manquent.
+- Test : autotest ; un nom retiré de l’annexe, puis un nom en trop, sont chacun signalés. Le PDF du manuel sera refait avant la publication.
+
 ### N789 — Les contrôles de doc pouvaient mesurer dev
 
 - Constat (relecture, en corrigeant N788) : l’installation et la mise à jour contrôlent le contexte et la vitesse de doc en passant par le relais. Avec le renfort, le relais envoie une question courte à dev s’il est libre :
@@ -4716,7 +4722,8 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : `CUDA_CACHE_PATH` dans un volume Docker par service, pour llama-swap (doc et dev) et la création d’images ; taille au maximum permis. La recréation de N758 reste. Le contrôle du contexte, fait à chaque
   installation et mise à jour, pose une question de plus de 2 048 tokens : la compilation se paie là, pas devant quelqu’un.
 - Test : `compose.yaml` écrit par le vrai code, accepté par `docker compose config` ; autotest. Hors banc, aucune carte : le gain n’est pas mesuré.
-- **À prouver au banc** : deux redémarrages de doc, dont un avec recréation forcée ; premier message en moins d’une minute les deux fois.
+- Preuve au banc du principe, sur la 0.28.0 avec un cache monté à la main, premier appel de 4 072 tokens : 290 secondes cache vide, 7,6 après une recréation forcée, 32,7 après un redémarrage de la VM qui a recréé
+  le conteneur, dont 29 de lecture du modèle. Le même essai avec la 0.35.0 : étape 5 du `HANDOFF.md`.
 
 ### N787 — Rien ne disait où passe le temps d’une demande lente
 

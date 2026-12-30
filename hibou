@@ -15160,7 +15160,7 @@ PYAM
     erreur() { echo "$1" > "$t/erreur"; exit 3; }; note() { :; }; etape() { :; }; fait() { :; }; sleep() { :; }
     HIBOU_VMID_DOC=220 HIBOU_IP_DOC=192.0.2.20 HIBOU_ATTENTE_CARTES=2
     eval "$(sed -n '/^cartes_vm() {/,/^}/p' "$ICI_HIBOU/hibou")"
-    cartes_vm doc ) 2>/dev/null
+    cartes_vm doc ) 2>/dev/null || true   # sort en erreur : c’est ce qui est attendu
   grep -q 'refusées' "$t/erreur" 2>/dev/null && ! grep -q 08:00 "$t/conf" && grep -q '^hostpci0: 0000:02:00,pcie=1$' "$t/conf" \
     && grep -q '^hostpci1: 0000:03:00,pcie=1$' "$t/conf" && [[ $(grep -c start "$t/journal") == 2 ]] \
     || erreur "Cartes de la VM : une VM qui refuse ses nouvelles cartes ne retrouve pas les anciennes (N943)."

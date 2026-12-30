@@ -5622,6 +5622,21 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Correction (`sans_caches`) : retirés avant chaque envoi, y compris ceux déjà versionnés, que la pull request des outils supprime. `.gitignore` ajouté au dépôt, sauf s'il en a déjà un.
 - Preuve : autotest.
 
+### N975 — Création d'images en panne après une mise à jour : ComfyUI ne voyait plus ses modèles
+
+- Constat (banc, mise à jour de doc) : ComfyUI répond 400, « ckpt_name … not in [] ». `docker restart` suffit. Très probablement la cause du ticket #86.
+- Cause : `copier_modeles` remplaçait le dossier de chaque modèle à chaque mise à jour, même inchangé. ComfyUI monte le dossier lui-même : il gardait l'ancien, supprimé, donc vide.
+  llama-swap monte le dossier parent et n'était pas touché. Rien ne le relançait : `empreintes_montages` ne regarde pas `/srv/models`.
+- Correction :
+  - les fichiers sont posés dans le dossier en place, toujours en liens durs vers le bundle ; un dossier inchangé n'est jamais remplacé. Des droits différents ne font plus passer un modèle
+    pour changé (il était alors recopié à côté, pour un retour inutile) ;
+  - `conteneurs_decales` compare le dossier vu par le conteneur à celui de la VM, pour tous les montages de dossiers. Ceux qui diffèrent sont relancés, sur les trois VM, à la fin de la
+    mise à jour (modèle candidat compris) et par `revenir-modeles` ;
+  - le diagnostic demande à ComfyUI sa liste de modèles, et propose le `docker restart` si elle est vide.
+- Autres montages relus : aucun autre dossier monté n'est remplacé (fichiers posés par `rsync` ou `mv` à l'intérieur) ; le contrôle général les couvre.
+- Preuve : autotest, en échec avec l'ancien code. Vrai Docker, même montage : dossier vide après une mise à jour sans changement avec l'ancien code, modèle vu avec le nouveau ; modèle
+  remplacé puis `revenir-modeles` : conteneur trouvé, relancé, bon modèle à chaque fois. À rejouer au banc avec le vrai ComfyUI.
+
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 
 - Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).

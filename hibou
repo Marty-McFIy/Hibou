@@ -3895,7 +3895,7 @@ copier_modeles() {  # $1 bundle, $2 rôle
   install -d /srv/models
   local alias d nom besoin libre change=() garder=" $(modeles_du_role "$2" | tr '\n' ' ') " prec=/srv/models.precedent
   for alias in $(modeles_du_role "$2"); do
-    [[ -d "/srv/models/$alias" ]] && [[ -n "$(rsync -ani --delete "$1/models/$2/$alias/" "/srv/models/$alias/" | head -1)" ]] && change+=("$alias")
+    [[ -d "/srv/models/$alias" ]] && [[ -n "$(rsync -rltniO --delete "$1/models/$2/$alias/" "/srv/models/$alias/")" ]] && change+=("$alias")
   done
   for d in /srv/models/*/; do nom=$(basename "$d"); [[ -d "$d" && "$garder" != *" $nom "* ]] && change+=("$nom"); done
   if (( ${#change[@]} )) && [[ -f /srv/hibou/llama-swap.yaml ]]; then
@@ -3909,10 +3909,11 @@ copier_modeles() {  # $1 bundle, $2 rôle
     [[ -s "$prec/modeles" ]] && note "Modèles précédents gardés pour un retour : $(tr '\n' ' ' < "$prec/modeles")" || rm -rf "$prec"
   fi
   # 0.17.0 : liens durs vers la copie du bundle dans la VM (même disque), les poids ne prennent la place qu'une fois.
+  # N975 : posés dans le dossier en place, jamais remplacé : ComfyUI le monte, et garderait l’ancien, supprimé, donc vide.
   for alias in $(modeles_du_role "$2"); do
-    note "$alias"; rm -rf "/srv/models/.$alias"
-    if cp -al "$1/models/$2/$alias" "/srv/models/.$alias" 2>/dev/null; then rm -rf "/srv/models/$alias"; mv "/srv/models/.$alias" "/srv/models/$alias"
-    else rm -rf "/srv/models/.$alias"; rsync -a --delete "$1/models/$2/$alias/" "/srv/models/$alias/"; fi
+    note "$alias"; rm -rf "/srv/models/.$alias"; install -d "/srv/models/$alias"
+    cp -alf "$1/models/$2/$alias/." "/srv/models/$alias/" 2>/dev/null || true   # autre disque : copiés par rsync
+    rsync -a --delete "$1/models/$2/$alias/" "/srv/models/$alias/"
   done
   for d in /srv/models/*/; do
     [[ -d "$d" && "$garder" != *" $(basename "$d") "* ]] && { note "retiré : $(basename "$d")"; rm -rf "$d"; }
@@ -3971,6 +3972,7 @@ revenir_modeles_vm() {
   cp "$prec/llama-swap.yaml" /srv/hibou/llama-swap.yaml
   rm -rf "$prec" /srv/hibou/etat/modeles.sha256 /srv/hibou/metriques/modeles.prom   # plus ceux du bundle : contrôle repris à la prochaine mise à jour
   (cd /srv/hibou && docker compose restart llama-swap >/dev/null)
+  for nom in $(conteneurs_decales /srv/hibou); do docker restart "$nom" >/dev/null; done   # ComfyUI (N975)
   fait "Modèles précédents remis : $(ls /srv/models | tr '\n' ' ')"
 }
 
@@ -6312,10 +6314,20 @@ montages_reference() {  # dossier
   local f="/srv/hibou/etat/montages${1//\//-}"
   if [[ -s "$f" ]]; then cat "$f"; else empreintes_montages "$1" 2>/dev/null; fi
 }
+conteneurs_decales() {  # dossier compose → conteneurs qui montent un dossier remplacé depuis : ils lisent toujours l’ancien, supprimé (N975)
+  local c p s d dedans
+  for c in $(cd "$1" && docker compose ps -q 2>/dev/null); do
+    p=$(docker inspect -f '{{.State.Pid}}' "$c")
+    while IFS='|' read -r s d; do
+      [[ -n "$s" && -d "$s" ]] && dedans=$(stat -c %d:%i "/proc/$p/root$d" 2>/dev/null) || continue
+      [[ "$(stat -c %d:%i "$s")" == "$dedans" ]] || { docker inspect -f '{{.Name}}' "$c" | tr -d /; break; }
+    done < <(docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}|{{.Destination}}{{println}}{{end}}{{end}}' "$c")
+  done
+}
 redemarrer_montages_changes() {  # dossier empreintes_avant
   local c n=0 apres
   apres=$(empreintes_montages "$1")
-  for c in $(comm -13 <(printf '%s\n' "$2") <(printf '%s\n' "$apres") | cut -d' ' -f1 | sort -u); do
+  for c in $({ comm -13 <(printf '%s\n' "$2") <(printf '%s\n' "$apres") | cut -d' ' -f1; conteneurs_decales "$1"; } | sort -u); do
     docker restart "$c" >/dev/null && n=$((n + 1)) && note "$c redémarré : sa configuration a changé."
   done
   (( n )) || note "Aucun fichier de configuration modifié : rien à redémarrer."
@@ -17235,6 +17247,19 @@ PY
     eval "$(declare -f cles_personnes | sed "s#/srv/hibou/priorite.json#$d/priorite.json#")"; cles_personnes doc
     [[ "$(jq -c '[.cles.k2.nom, .contextes.m, .renfort.url]' "$d/priorite.json")" == '["bob",4096,"u"]' ]] || exit 1
     api() { return 22; }; administrateurs_infra ) || erreur "Comptes seuls : fichiers d’OpenCode, clés de doc et dev ou administrateurs (N825, N826)."
+  # N975 : une mise à jour garde le dossier d’un modèle inchangé (le conteneur qui le monte le lit toujours) et ses liens durs ; un conteneur
+  # resté sur un dossier remplacé est trouvé.
+  ( d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; mkdir -p "$d/b/models/doc/comfy/sous" "$d/b/models/doc/llm"; echo un > "$d/b/models/doc/comfy/m"; echo s > "$d/b/models/doc/comfy/sous/v"; echo l > "$d/b/models/doc/llm/g"
+    note() { :; }; fait() { :; }; df() { printf 'Avail\n99999999\n'; }; modeles_du_role() { echo comfy; echo llm; }; mkdir "$d/h"; echo x > "$d/h/llama-swap.yaml"
+    eval "$(declare -f copier_modeles | sed "s#/srv/models#$d/m#g; s#/srv/hibou#$d/h#g")"; copier_modeles "$d/b" doc
+    i=$(stat -c %i "$d/m/comfy" "$d/m/comfy/sous"); chmod 700 "$d/b/models/doc/comfy"; rm "$d/b/models/doc/comfy/sous/v"; echo s > "$d/b/models/doc/comfy/sous/v"; touch -r "$d/m/comfy/sous/v" "$d/b/models/doc/comfy/sous/v"
+    copier_modeles "$d/b" doc
+    [[ "$(stat -c %i "$d/m/comfy" "$d/m/comfy/sous")" == "$i" && ! -e "$d/m.precedent" && "$d/m/comfy/sous/v" -ef "$d/b/models/doc/comfy/sous/v" ]] || exit 1
+    rm "$d/b/models/doc/comfy/m"; echo deux > "$d/b/models/doc/comfy/n"; copier_modeles "$d/b" doc
+    [[ "$(ls "$d/m/comfy")" == $'n\nsous' && "$(cat "$d/m.precedent/comfy/m" "$d/m.precedent/modeles")" == $'un\ncomfy' ]] || exit 1
+    docker() { case "$*" in *Pid*) echo $$ ;; *Mounts*) echo "$ici/llm|$ici/$vu" ;; *Name*) echo /hibou-doc-comfyui-1 ;; *) echo c1 ;; esac; }
+    ici=$d/m vu=llm; [[ -z "$(conteneurs_decales "$d")" ]] || exit 1; vu=comfy; [[ "$(conteneurs_decales "$d")" == hibou-doc-comfyui-1 ]] || exit 1
+  ) || erreur "Mise à jour : dossier d’un modèle remplacé sous le conteneur qui le lit, ou conteneur décalé non trouvé (N975)."
   # N972 : réglages d’une personne créée dans Forgejo refaits par la mise à jour avant d’être lus ; ceux d’une personne sortie retirés.
   # N974 : aucun fichier compilé par Python n’entre dans un dépôt.
   ( set -e; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; mkdir -p "$d/opencode" "$d/caddy-comptes" "$d/w/bob/workspace" "$d/o"; utilisateurs_dev() { echo "bob bob@x k2"; }
@@ -18054,7 +18079,9 @@ diagnostic() {  # [--panne] bundle
           diag echec "Création d’images : hors ligne ou sans carte" "sudo docker restart hibou-doc-comfyui-1 ; sinon : hibou diagnostic --panne"
         elif ! ssh_vm "$ip" "sudo docker exec hibou-doc-comfyui-1 nvidia-smi -L >/dev/null 2>&1"; then
           diag echec "Création d’images : carte retirée au conteneur" "sudo docker restart hibou-doc-comfyui-1"
-        else diag ok "Création d’images : carte vue" "image d’essai : hibou diagnostic --panne"; fi
+        elif ! ssh_vm "$ip" "curl -fsS -m 10 localhost:8188/models/checkpoints localhost:8188/models/diffusion_models 2>/dev/null | grep -q '\"'"; then   # N975
+          diag echec "Création d’images : aucun modèle vu" "sudo docker restart hibou-doc-comfyui-1 ; sinon : hibou mettre-a-jour doc"
+        else diag ok "Création d’images : carte et modèle vus" "image d’essai : hibou diagnostic --panne"; fi
       fi
     fi
   done

@@ -220,6 +220,10 @@ Relance `./hibou telecharger` sur le même dossier, toujours avec le même utili
 
 Applique ensuite le changement avec une mise à jour (chapitre 16).
 
+**Failles connues des images.** `telecharger` analyse chaque image avec Trivy et écrit `ANALYSE-IMAGES.md` à la racine du bundle : le nombre
+de failles par image, et celles que l’éditeur a déjà corrigées. Ce rapport informe, il ne bloque rien. Une faille listée n’est pas forcément
+exploitable ; le correctif arrive avec la version suivante de l’image.
+
 # 4. Installer et contrôler
 
 *Pour l’administrateur.* Trois commandes installent Hibou, deux autres prouvent que tout marche. Compte une heure environ.
@@ -257,6 +261,8 @@ Applique ensuite le changement avec une mise à jour (chapitre 16).
     ```bash
     ./hibou installer noeud
     ```
+
+    Une seule fois : `mettre-a-jour cluster` (chapitre 16) s’en occupe ensuite.
 
 | Étape | Durée mesurée, avec une carte de 8 Go par serveur |
 | --- | --- |
@@ -339,6 +345,14 @@ L’évaluation note les modèles sur du code, de la rédaction et de la vision.
 heures ouvrées, de 8 h à 19 h du lundi au vendredi, elle demande de confirmer (`--oui`). Son rapport est un ticket « Banc d’essai » du dépôt
 `hibou-bench`, comparé au précédent ; l’annexe A dit ce qu’il mesure.
 
+**Ajoute les questions de ton équipe.** Les tâches livrées sont générales. Dans le dépôt `hibou-eval`, dossier `equipe/doc/` ou `equipe/dev/`,
+propose par pull request une question, un extrait de document si besoin, et ce qu’une bonne réponse doit contenir. Le modèle à copier est dans
+`equipe/README.md`.
+
+- Cinq questions donnent un premier signal, vingt un score stable ; cinquante au plus sont posées.
+- Le contrôle refuse les adresses électroniques, les téléphones et les adresses IP. Les noms, c’est à la relecture de les voir.
+- Le score s’affiche dans la supervision (famille « equipe ») et compte quand un nouveau modèle est comparé à l’ancien.
+
 # Partie B — Utiliser au quotidien
 
 Poser une question, écrire un document, développer. Rien à installer sur un serveur, aucune commande d’administration.
@@ -364,6 +378,23 @@ Une fois connecté, **Pour toi** montre tes tickets ouverts, les pull requests q
 Ces listes sont lues dans la forge avec tes propres droits, au moment où tu ouvres la page. Rien n’est stocké.
 
 **Ouvrir mon espace** réunit le chat et l’agent de code dans une page, sur deux onglets ; **Aller au code** ouvre directement le second. Tout marche aussi sur un téléphone.
+
+À ta première connexion, une visite d’une minute te montre les outils de ton équipe et par où commencer. Tu peux la passer, et la revoir
+plus tard depuis « Notifications ».
+
+## Choisir ce qui te prévient
+
+Le bouton **« Notifications »**, sur l’accueil et dans l’espace de travail, règle ce qui te prévient. Tout est éteint au départ.
+
+| Me prévenir quand | D’où vient l’avis |
+| --- | --- |
+| Une pull request attend ma relecture | on te l’a demandée, à toi ou à ton équipe ; sans demande, l’équipe `doc` pour `hibou-docs`, `dev` pour le reste |
+| L’agent a répondu à mon ticket | une question, une pull request ouverte ou un échec |
+| Une page dont je suis responsable est à revoir | le ticket « Pages à revoir » de `hibou-docs` |
+
+Les avis s’affichent sur la page, en deux minutes au plus. Tu peux aussi les recevoir sur ton écran, tant que l’espace de travail est ouvert,
+et par courriel si l’administrateur a réglé un relais. Un avis disparaît quand tu as relu, ou quand la page est revue. Ce qui attendait déjà
+quand tu allumes un sujet ne te prévient pas.
 
 ## Installer les outils sur ton poste
 
@@ -1006,6 +1037,7 @@ journal d’audit. Les comptes de l’annuaire y figurent aussi. Une personne re
 
 - **Mettre à jour** un serveur ou tous. Pour programmer, choisis l’heure, dans les 7 jours, et si l’équipe est prévenue dans le chat. « Annuler » retire la demande tant qu’elle n’est pas partie. Si l’hôte
   est éteint à l’heure dite, elle est refusée au-delà de 15 minutes : elle ne part jamais en retard sans toi.
+  Dans un cluster, « Tout » met à jour tous les hôtes de Hibou, l’un après l’autre, puis les nœuds supervisés.
 - **Sauvegarder maintenant**, ou remettre une sauvegarde en tapant « restaurer » (chapitre 15). La page est coupée pendant l’opération ; le compte rendu y revient ensuite.
 - **Renouveler les secrets** seuls tous les 30, 90 ou 180 jours, la nuit vers 5 h 30. Les clés personnelles ne changent pas. Si un serveur est injoignable ou qu’une sauvegarde tourne, c’est reporté d’une nuit.
 - **Mesurer les performances** : en heures ouvrées, coche « Même en heures ouvrées ».
@@ -1056,6 +1088,32 @@ Les alertes arrivent dans **ntfy**, à l’adresse `alertes.<domaine>`. L’équ
 > **À savoir.** Les notifications passent par forge. Si forge est arrêtée, elles n’arrivent qu’à son retour.
 
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume l’usage, les évaluations, les sauvegardes et les alertes. Pour le lire à l’écran : `hibou semaine --afficher`, sur forge.
+
+## Recevoir les alertes par courriel
+
+En plus de ntfy, les alertes peuvent partir par le relais SMTP de ton entreprise.
+
+**Sur l’hôte de forge :**
+
+```bash
+./hibou courriel            # relier Hibou au relais, ou changer ses réglages
+./hibou courriel retirer    # revenir à ntfy seul
+```
+
+| À préparer | |
+| --- | --- |
+| Nom du relais | tel qu’il est écrit dans son certificat |
+| Port | 25 ou 587 en STARTTLS, 465 en TLS direct |
+| Compte | seulement si le relais en demande un |
+| Autorité du certificat | si elle n’est pas publique |
+| Accord du relais | il doit accepter les messages de forge |
+
+Hibou envoie un courriel d’essai et ne garde rien s’il est refusé. Recopie ensuite `config.env`, `secrets.chiffre` et `SHA256SUMS` sur les autres
+copies du bundle.
+
+Si ntfy ou le relais refuse les alertes, **`AlertesNonTransmises`** arrive par l’autre voie.
+
+> **Attention.** Un relais sans TLS est possible, sans compte : les alertes sont alors lisibles sur le réseau.
 
 ## Passer de l’alerte à la procédure
 
@@ -1339,6 +1397,21 @@ Le cluster ou son stockage est perdu, et tu avais activé la copie hors cluster 
 Seul ce qui a changé est copié. Comptes, dépôts, conversations et sessions sont gardés. Si un hôte porte plusieurs VM, `./hibou mettre-a-jour tout` les enchaîne avec une seule phrase de passe. Tu peux aussi programmer la mise à jour depuis la page
 d’administration (chapitre 12).
 
+**Plusieurs hôtes ?** Une seule commande les met tous à jour, avec une seule phrase de passe et une seule annonce dans le chat.
+
+**Sur l’hôte de forge :**
+
+```bash
+./hibou mettre-a-jour cluster
+```
+
+- L’hôte de forge passe d’abord, puis ceux de doc et de dev, puis les nœuds seulement supervisés.
+- Si doc ou dev échoue, la suite s’arrête. Un nœud supervisé en échec n’arrête pas les autres.
+- Un nœud éteint ou jamais préparé est nommé et laissé de côté.
+- Relance la même commande après une panne : ce qui est à jour passe vite.
+
+Il faut l’accès SSH root entre les nœuds, ouvert par le cluster Proxmox. Sans bundle partagé (annexe E), une copie est envoyée à chaque hôte.
+
 > **Conseil.** Sur un réseau lent ou un petit disque, ne transporte que la différence : voir l’annexe E. Elle explique aussi comment partager un seul bundle entre tous les hôtes.
 
 ## Revenir en arrière
@@ -1425,6 +1498,8 @@ Hibou suit la même règle quand une mise à jour change le noyau ou le pilote N
 - **Code et documents** : la branche `main` est protégée partout, administrateurs compris.
 - **Droits réduits** : conteneurs et services sans privilège inutile, SSH par clé seulement dans les VM.
 - **Versions figées** : chaque image, modèle et paquet est fixé dans `versions.lock`. `./hibou verifier` contrôle toutes les empreintes, et les modèles sont comparés chaque mois au bundle signé.
+- **Notifications personnelles** : le service lit la forge en lecture seule et reconnaît chaque personne par sa session. Il garde son identifiant, son adresse, ses
+  réglages et ses trente derniers avis, 30 jours au plus ; tout est effacé quand elle quitte les équipes.
 
 - **Poste piloté à distance** : l’agent n’écoute que sur le poste, avec un mot de passe tiré à chaque lancement. Forge ne permet au poste que son tunnel.
 
@@ -1987,6 +2062,7 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | `comptes [action]` | hôte | `lister`, `ajouter`, `equipes`, `priorite`, `nouvelle-cle`, `administrateur`, `retirer`, `effacer` |
 | `conservation [<mois>\|jamais]` | hôte | durée de vie des conversations |
 | `annuaire [retirer]` | hôte de forge | Active Directory |
+| `courriel [retirer]` | hôte de forge | alertes par courriel |
 | `admin-web activer\|desactiver` | hôte de forge, et hôtes de doc et dev | page d’administration |
 | `maintenance [annoncer [message]\|retirer]` | hôte ou forge | bandeau et notification |
 
@@ -1995,6 +2071,8 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | Commande | Où | Effet |
 | --- | --- | --- |
 | `mettre-a-jour <rôle\|tout> [bundle]` | hôte | instantané, mise à jour, contrôle ; avec un bundle, le publie d’abord sur le partage |
+| `mettre-a-jour cluster` | hôte de forge | tous les hôtes de Hibou, puis les nœuds supervisés |
+| `mettre-a-jour noeuds` | hôte de forge | les nœuds supervisés seuls |
 | `revenir <forge\|doc\|dev>` | hôte | état d’avant la dernière mise à jour |
 | `revenir-modeles <doc\|dev>` | hôte | modèles d’avant le dernier changement |
 | `comparer-modeles <doc\|dev\|images> [--oui]` | hôte | essaie le candidat, l’adopte s’il ne perd rien |
@@ -2064,6 +2142,7 @@ Devant une commande, pour cette fois seulement :
 | `HIBOU_SAUVEGARDE=<volid>` | choisit la sauvegarde à restaurer |
 | `HIBOU_SANS_SECURITE=1` | restaure sans sauvegarder l’état actuel |
 | `HIBOU_PBS_SECRET_FICHIER`, `HIBOU_PBS_CLE_FICHIER` | secret et clé de la copie hors cluster, lus dans un fichier |
+| `HIBOU_SMTP_MDP_FICHIER` | mot de passe du relais de courriel, lu dans un fichier |
 
 ## Fichiers utiles
 
@@ -2084,7 +2163,7 @@ Devant une commande, pour cette fois seulement :
 
 | Sujet | Noms |
 | --- | --- |
-| Services | `ServiceArrete`, `ServicesPasSurveilles`, `MachineInjoignable`, `ControleEnEchec`, `SupervisionEnErreur` |
+| Services | `ServiceArrete`, `ServicesPasSurveilles`, `MachineInjoignable`, `ControleEnEchec`, `SupervisionEnErreur`, `AlertesNonTransmises` |
 | Sauvegarde de nuit | `SauvegardeEnRetard`, `SauvegardeJamaisReussie`, `HorsClusterJamaisReussie` |
 | Essai de restauration | `EssaiRestaurationEnEchec`, `EssaiRestaurationAncien`, `EssaiRestaurationJamaisFait` |
 | Essai de reprise | `EssaiRepriseEnEchec`, `EssaiRepriseAncien`, `EssaiRepriseJamaisFait` |

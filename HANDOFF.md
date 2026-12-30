@@ -2,6 +2,44 @@
 
 _À lire avant de travailler sur une branche ; à tenir à jour en fin d’étape._
 
+## 1.0.0 : état au 30/12/2026, branche `developpement-1.0.0`
+
+Contient la 0.28.0 publiée. Écrit et essayé hors serveur : #33, #35, #36, #37, #38, #39, #40 (N430 à N444, sauf N437 et N438 ; relecture N867 à N871 ; libres : N445 à N499). #17 (paliers de 16 Go et plus)
+ne se prépare pas : `hibou essai` et `hibou bench` sur des cartes de cette taille.
+#16 (double authentification imposée) est reporté : code et essais gardés sur la branche `claude/project-thread-fq4arx` (commit 5ea3df2), à ne pas fusionner.
+Forgejo 18 ne fait pas partie de la 1.0.0 : version suivante.
+
+`hibou banc` fait seul une partie des points 2, 4, 5 et 6 (`amorces/essai/versions/1.0.0.py`, N444) ; le reste est dans son `MANUEL`. Joué hors banc, agent simulé :
+au premier passage, un échec peut venir de l’essai.
+
+À faire au banc, dans l’ordre :
+
+1. Bundle avec `HIBOU_ACTUALISER=prometheus,grafana,ntfy` : `versions.lock` garde sinon les empreintes des versions d’avant. Relever la durée de
+   l’analyse des images et relire `ANALYSE-IMAGES.md` (seulement six images essayées ici).
+2. `mettre-a-jour forge`, `diagnostic`, `essai`. Vérifier d’abord `systemctl status hibou-moi` : `DynamicUser`, `StateDirectory` et `LoadCredential` n’ont
+   jamais tourné sous un vrai systemd (`systemd-analyze verify` seulement)  (N441 compris). Compte rendu de Grafana 13.4.0 : « aux couleurs de Hibou ».
+3. `hibou courriel` depuis l’hôte Proxmox, avec un relais d’essai à compte et autorité interne : essai, alerte, rétablissement, mauvais mot de passe, `retirer`.
+4. Notifications : pull request d’une autre personne, ticket confié à l’agent, ticket « Pages à revoir », courriel ; visite d’une personne `doc` et d’une `dev`.
+5. `hibou-eval` d’une forge déjà installée : pull request des outils, contrôle `questions`, une question fusionnée, `hibou evaluer doc`.
+6. Accès de Hibou à la forge (N442) : `mettre-a-jour forge`, `configurer`, `hibou miroir`, `essai`, `comptes administrateur`, `comptes effacer`, `hibou banc` ; ensuite, aucun jeton `hibou-acces-…` sur le compte administrateur.
+7. Cluster : `mettre-a-jour cluster` sur trois hôtes, avec et sans `hibou partage` ; `mettre-a-jour noeuds` sur un nœud préparé ; mise à jour programmée
+   « tout » depuis la page. Au banc à un seul hôte : la même commande doit donner `mettre-a-jour tout`. Les vraies étapes `installer noeud` et
+   `mettre-a-jour tout` à distance n’ont tourné qu’en simulation.
+
+8. Relecture (N867 à N871) : `telecharger` sans accès à github.com ; avis donné puis commit sur une pull request notifiée ; `mettre-a-jour cluster` avec un
+   nœud supervisé en échec (annonce retirée, bilan en erreur).
+9. Réunion avec la 0.28.0 (N443) : depuis la 0.24.0, notifications de l’accueil utilisables dès la fin de la mise à jour ; forge restaurée depuis un
+   autre bundle : message de N934 ; bouton « Avis » et notifications côte à côte dans l’espace de travail ; manuel à relire (sections ajoutées), captures et PDF.
+
+Fusions à prévoir :
+
+- **0.35.0**, après sa sortie : tout arrive par elle (OpenCode 2 et idées). `acces_admin` pour chaque nouveau `ADMIN=…; MDP=…`, et `forge_curl` au lieu de
+  `config_curl "$ADMIN" "$MDP"` vers Forgejo (`grep -n 'MDP="\$HIBOU_ADMIN_MDP"' hibou` ne doit rendre que `acces_admin`) ; Grafana garde le mot de passe.
+  Pièges : l’avis « réponse de l’agent » (`prevenir`, #38) est à reporter dans `amorces/agent/agent.py` ; visite (N433), « Pour commencer » (N836) et « Nouveau dans
+  Hibou » (N835) ne doivent pas se répéter ; alerte de secours (N830) par courriel : demande le relais sur doc et dev.
+- **Versions d’après** : Forgejo 18 (table `access_token`, écrite par `jetons_effacer`) ; Office et navigateur (même bloc Caddy de l’accueil) ;
+  installation sans Proxmox (`hibou courriel` y refuse de se lancer, à adapter).
+
 ## Reprise du banc 0.28.0 (arrêt du 28/12 pour déménagement)
 
 - Fait : N932 (bouton « Publier », en-tête en bloc yaml), forge à jour avec ; essai : raison donnée en cas d’échec de pièce jointe ou de l’agent.

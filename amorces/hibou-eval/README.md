@@ -7,6 +7,9 @@ Vingt tâches réelles pour comparer les modèles du catalogue llama-swap et vé
 | Code | 8 | Automatique : le test passe ou non, exécuté dans un conteneur sans réseau |
 | Documentation | 8 | Automatique sur la forme (sections, consignes, schéma) ; note humaine de 1 à 5 à reporter dans le CSV |
 | Vision | 4 | Part des éléments attendus présents dans la réponse |
+| Équipe | les tiennes | Part des éléments attendus présents dans la réponse |
+
+Les questions de ton équipe s’ajoutent par pull request dans `equipe/` : [mode d’emploi](equipe/README.md).
 
 ## Lancer une évaluation
 
@@ -27,7 +30,7 @@ Les résultats vont dans `resultats/AAAA-MM-JJ/` : un CSV par lancement, et les 
 
 ## Règle d’adoption
 
-Un modèle candidat remplace le modèle en place s’il fait au moins aussi bien sur le code et la documentation, sans perte de vitesse de plus de 20 %. `--reference <modèle>` affiche ce verdict pour chaque candidat.
+Un modèle candidat remplace le modèle en place s’il fait au moins aussi bien sur le code, la documentation et les questions de l’équipe, sans perte de vitesse de plus de 20 %. `--reference <modèle>` affiche ce verdict pour chaque candidat.
 
 `hibou comparer-modeles` (sur l’hôte Proxmox) est plus strict : trois passages (`--tours 3`), et le candidat ne remplace le modèle en place que s’il ne perd ni contexte, ni marge de mémoire, ni qualité dans aucune famille, avec un débit d’au moins 80 % et un temps total d’au plus 125 % (`adoption` dans `evaluer.py`).
 

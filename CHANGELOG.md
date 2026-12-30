@@ -3,6 +3,29 @@
 Toutes les versions, de la plus récente à la plus ancienne. Le détail de chacune est dans `docs/notes-de-version/`, les preuves
 dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur GitHub ; les autres restent disponibles par leur tag signé.
 
+## 1.0.0 — à paraître
+- **Alertes par courriel** : `hibou courriel` relie Hibou au relais SMTP de l’entreprise (STARTTLS ou TLS direct, compte, autorité
+  interne) ; les alertes arrivent aux administrateurs en plus de ntfy. Un courriel d’essai part de forge avant tout enregistrement.
+  Une voie en panne est signalée par l’autre (`AlertesNonTransmises`) (#35, N430, N431).
+- **Notifications personnelles** : chacun choisit, sur la page d’accueil ou dans l’espace de travail, ce qui le prévient (pull request à relire,
+  réponse de l’agent à son ticket, page à revoir) et où (la page, l’écran, un courriel si un relais est réglé). Tout est éteint au départ (#38, N432).
+- **Première visite guidée** : cinq ou six étapes selon l’équipe et les services installés, à passer ou à revoir quand on veut (#37, N433).
+- **Images analysées à la préparation** : `telecharger` relève avec Trivy les failles connues de chaque image et écrit `ANALYSE-IMAGES.md`
+  dans le bundle ; il informe, il ne bloque pas (#36, N434).
+- **Évaluation sur les questions de l’équipe** : elles s’ajoutent par pull request dans `hibou-eval` (`equipe/`), refusées si elles contiennent une
+  adresse électronique, un téléphone ou une adresse IP ; leur score compte dans le garde-fou des modèles (#39, N435).
+- **Accès de Hibou à la forge** : par un jeton temporaire, effacé à la fin de la commande, au lieu du mot de passe de l’administrateur ; la mise à jour ne refuse plus un administrateur
+  qui a activé lui-même sa double authentification (N442).
+- **Tout le cluster d’une commande** : `hibou mettre-a-jour cluster` enchaîne les hôtes de Hibou puis les nœuds supervisés, avec une phrase et une
+  annonce ; la mise à jour programmée depuis la page d’administration passe par là (#33, N439, N440).
+- **Veille des versions** : elle suit aussi Open WebUI, llama-swap et neuf outils du script (#40, N436).
+- **Images** : Prometheus 3.17.0, Grafana 13.4.0, ntfy 2.38.4. Sur une machine de préparation existante :
+  `HIBOU_ACTUALISER=prometheus,grafana,ntfy ./hibou telecharger` (N436).
+- **Alertes** : un envoi refusé ne donne plus deux alertes, seulement `AlertesNonTransmises`, qui dit quelle voie est en panne (N443).
+- **Banc** : `hibou banc` essaie seul la première visite, les notifications, les questions de l’équipe et l’avis de l’agent (N444).
+- **Relecture** : une analyse d’images en échec n’arrête plus la préparation (N867) ; notifications acceptées pendant un renouvellement de secret (N868) et
+  retirées une fois l’avis donné (N870) ; questions de l’équipe proposées aussi à la mise à jour (N869) ; annonce retirée quand seul un nœud supervisé échoue (N871).
+
 ## 0.28.0 — 29 décembre 2026
 
 - **Créations** (#77) : un panneau s’ouvre à côté de la conversation et montre ce que Hibou a produit : pages web, images SVG, schémas

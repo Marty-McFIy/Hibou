@@ -24,7 +24,7 @@ ACTIONS = {
     # N651 : compte de la liste, de Forgejo ou de l'annuaire (point et soulignement permis dans son identifiant).
     "comptes-administrateur": ("Rôle administrateur", {"id": r"[a-z0-9][a-z0-9._-]{1,39}", "donner": r"oui|non"}, {}),
     "composants": ("Composants installés", {"liste": COMPOSANTS}, {}),
-    "mettre-a-jour": ("Mettre à jour", {"role": r"forge|doc|dev|tout"}, {}),
+    "mettre-a-jour": ("Mettre à jour", {"role": r"forge|doc|dev|noeuds|tout"}, {}),
     "diagnostic": ("Diagnostic", {}, {}),
     "essai": ("Essai de bout en bout", {}, {}),
     "essai-restauration": ("Essai de restauration", {}, {}),
@@ -100,7 +100,7 @@ def commande(action, params, qui=""):
     if action == "nuit-autonomie":
         return ["nuit", "autonomie", p["regles"], qui if re.fullmatch(QUI, qui or "") else "inconnu"], []
     if action == "mettre-a-jour-programmee":
-        return ["mettre-a-jour", p["role"]], []
+        return ["mettre-a-jour", "cluster" if p["role"] == "tout" else p["role"]], []   # une seule demande pour tous les hôtes (#33)
     if action in ("nuit-arreter", "nuit-reprendre"):
         return ["nuit", action.split("-")[1]], []
     if action in ("nuit-appliquer", "nuit-refuser", "nuit-annuler"):   # qui a validé : gardé dans la proposition et le journal
@@ -160,7 +160,7 @@ assert verifier("comptes-administrateur", {"id": "bob"}) and verifier("comptes-a
 assert verifier("nuit-autonomie", {"regles": "vlan-ajouter=seul,port-desactiver=attendre"}) is None
 assert verifier("nuit-autonomie", {"regles": "*=seul"}) and verifier("nuit-autonomie", {"regles": "a=seul;id"})
 assert commande("nuit-autonomie", {"regles": "vlan-ajouter=seul"}, "bob") == (["nuit", "autonomie", "vlan-ajouter=seul", "bob"], [])
-assert commande("mettre-a-jour-programmee", {"role": "tout", "quand": "1800000000"}) == (["mettre-a-jour", "tout"], [])
+assert commande("mettre-a-jour-programmee", {"role": "tout", "quand": "1800000000"}) == (["mettre-a-jour", "cluster"], [])
 _p = {"quand": "1800000000"}
 assert horaire("mettre-a-jour-programmee", _p, 1799999000, 1799990000) == (False, None)            # pas encore l'heure
 assert horaire("mettre-a-jour-programmee", _p, 1800000100, 1799990000) == (True, None)             # à l'heure

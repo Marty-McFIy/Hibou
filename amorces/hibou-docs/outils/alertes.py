@@ -16,6 +16,7 @@ NOM = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 # Nom lisible des alertes de Hibou (le nom technique, en un seul mot, reste dans l'adresse et l'en-tête des pages).
 # Une alerte absente d'ici est coupée à ses majuscules : « MonAlerte » → « Mon alerte ».
 TITRES = {
+    "AlertesNonTransmises": "Alertes non transmises",
     "AttenteLongue": "Attente longue",
     "AuditArrete": "Journal d’audit arrêté",
     "BaseFaillesAncienne": "Base de failles ancienne",

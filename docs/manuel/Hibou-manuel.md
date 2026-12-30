@@ -76,6 +76,7 @@ figées, dont chaque fichier est vérifié.
 | Chat (Open WebUI) | poser une question, rédiger | `chat.<domaine>` |
 | Agent de code (OpenCode) | développer, une instance par personne | `code.<domaine>` |
 | Forge (Forgejo) | dépôts, tickets, pull requests | `forge.<domaine>` |
+| HibouFactory | dépôt de paquets et d’images, dans la forge | `forge.<domaine>/hibou/-/packages` |
 | Documentation | pages relues et publiées | `docs.<domaine>` |
 | Supervision (Grafana) | tableaux de suivi | `supervision.<domaine>` |
 | Alertes (ntfy) | notifications | `alertes.<domaine>` |
@@ -86,7 +87,8 @@ Si `<domaine>` est aussi celui de ton Active Directory, l’accueil et l’espac
 | --- | --- |
 | **Hôte** | un serveur Proxmox. « L’hôte de forge » est celui qui porte la VM forge |
 | **Bundle** | le dossier d’installation : paquets, images, modèles, miroir, secrets chiffrés |
-| **Miroir** | les paquets pip, npm, Maven… que la forge sert à la place d’Internet |
+| **HibouFactory** | le dépôt de paquets de la forge : pip, npm, Maven, images Docker… servis à la place d’Internet |
+| **Miroir** | ce qui remplit HibouFactory : les listes `miroir.d/` et les paquets apportés par le bundle |
 | **Relecteur** | l’avis automatique sur chaque pull request, par le compte `hibou-relecteur` |
 | **Runner** | ce qui lance les tests et les contrôles à chaque pull request |
 
@@ -965,7 +967,8 @@ dépendances », avec un tableau avant et après. Il n’y en a jamais qu’une 
 
 ## Demander un paquet absent
 
-La forge sert les paquets pip, npm, Maven, NuGet, Cargo, Go, Debian, RPM, les dépôts git et les images Docker du miroir. L’agent et les tests sont déjà réglés dessus.
+**HibouFactory**, dans la barre du haut de la forge, sert les paquets pip, npm, Maven, NuGet, Cargo, Go, Debian, RPM et les images Docker. L’agent et les tests sont déjà réglés dessus.
+Les dépôts git du miroir sont dans la forge, avec les autres.
 
 S’il manque un paquet, Hibou prévient les administrateurs avec son nom et celui du projet qui le demande. Ils l’ajoutent au prochain bundle (chapitre 16).
 
@@ -1659,7 +1662,7 @@ L’ancien modèle est gardé s’il reste 10 Go libres. Hibou compare ensuite l
 
 La mise à jour suivante remettrait les modèles du bundle : change-les d’abord au menu. Pour comparer un nouveau modèle avant de l’adopter, voir l’annexe A.
 
-## Ajouter un paquet au miroir
+## Ajouter un paquet à HibouFactory
 
 1. Ajoute-le à la liste voulue du dossier `miroir.d/` : `maven-packages.txt`, `nuget-packages.txt`, `cargo-crates.txt`…
 2. Relance `./hibou telecharger`, puis `./hibou mettre-a-jour forge`.
@@ -1775,7 +1778,7 @@ Partir de ce que tu vois, trouver quoi faire, et savoir demander de l’aide.
 | Hibou annonce une recherche et s’arrête | écris « vas-y » |
 | Une image jointe n’est pas lue | le modèle installé ne voit pas les images (chapitre 6) |
 | Relecture « impossible » sur une pull request | le modèle n’a pas pu répondre : fais relire par une personne |
-| L’agent ne trouve pas un paquet | il manque au miroir : demande à l’administrateur de l’ajouter (chapitre 16) |
+| L’agent ne trouve pas un paquet | il manque à HibouFactory : demande à l’administrateur de l’ajouter (chapitre 16) |
 | `Tab` ne change plus de mode dans Hibou · Code | c’est `Maj + Tab` depuis la 0.35.0 |
 | `/remote copier` est refusé, « relance l’installateur » | ton poste a l’ancien OpenCode : relance l’installateur (chapitre 5) |
 | `/remote` ne se connecte pas | il réessaie seul ; vérifie que le poste a un client SSH et atteint le port 22 de forge |
@@ -2330,7 +2333,7 @@ Toutes commencent par `hibou nuit` et se lancent sur l’hôte de forge.
 | --- | --- |
 | `configurer` | rejoue comptes, dépôts et connexion unique |
 | `certificats` | contrôle et répare les certificats, seule à chaque démarrage |
-| `miroir` | republie le miroir dans Forgejo |
+| `miroir` | republie le miroir dans HibouFactory |
 
 ## Réglages avancés
 

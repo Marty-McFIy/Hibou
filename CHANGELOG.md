@@ -58,6 +58,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Retour arrière d’une fusion** : quand `main` casse, Hibou rejoue les tests avant et après la fusion, puis ouvre la pull request d’annulation avec la cause probable (N811).
 - **Notes de version** : une étiquette `v1.2.0` posée sur un projet remplit sa page de version d’après les pull requests fusionnées (N812), même créée depuis la page de la forge (N926).
 - **Jamais fusionnée sans toi** : sur un dépôt créé à la main, sans approbation exigée, la pull request de l’agent attend une personne (N925).
+- **HibouFactory** : le dépôt de paquets de la forge a son nom, dans la barre du haut de la forge et sur la page d’accueil. Adresses, jetons et réglages
+  des postes ne changent pas (N792).
 - **npm à jour** : la pull request du lundi met aussi à jour `package.json` et son fichier de verrouillage (N814).
 - **Vraie base pour les tests** : `.hibou/base` contenant `postgres` ou `mariadb` ouvre une base neuve à chaque passage, chez l’agent comme dans la CI (N815).
 - **Relecteurs spécialisés et niveau de risque** : l’avis commence par « Risque faible, moyen ou élevé » et sa raison ; sécurité, données, infrastructure, performances ou interface,

@@ -216,7 +216,7 @@ Pour changer de cartes ou de profil : « Changer seulement les cartes et les mod
 | Commande | Où | Rôle |
 | --- | --- | --- |
 | `./hibou evaluer doc\|dev\|tout` | forge | Note les modèles (code, rédaction, vision) ; scores dans Grafana. Lancé seul chaque dimanche. `--min-p 0` : essaie ce réglage sans toucher aux scores |
-| `./hibou miroir` | forge | Republie le miroir pip, npm, git et images dans Forgejo |
+| `./hibou miroir` | forge | Republie le miroir : pip, npm et images dans HibouFactory, git dans Forgejo |
 | `./hibou configurer` | forge | Rejoue comptes, dépôts et connexion unique |
 | `./hibou certificats` | forge | Renouvelle l’autorité intermédiaire si elle expire bientôt |
 | `./hibou renouveler-secrets` | hôte de forge | Nouvelles clés, jetons et secrets de connexion, appliqués partout ; chaque poste relance son installation (clé personnelle changée) |

@@ -17,7 +17,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Paliers selon la mémoire vidéo | dev et doc : 4, 8, 16, 24, 32, 48, 64, 96 et 128 Go (Qwen3.5, Qwen3.8 27B, Qwen4 35B-A3B, Qwen3.8-Flash-Next). Le palier conseillé suit la mémoire totale (plusieurs cartes s’additionnent) ; anciens bundles convertis d’office | Validé à 4 et 8 Go (une ou deux cartes) ; paliers 16 Go et plus dimensionnés d’après la taille des poids, à valider sur le matériel |
 | Choix du modèle de code de dev | Palier à deux modèles (96 Go) : modèle 1, modèle 2 ou les deux (un seul chargé à la fois) ; l’autre n’est ni téléchargé ni servi | Validé par l’autotest (1, 2, les deux) |
 | Tout ce qui sert à l’installation | Paquets Ubuntu et Proxmox, image cloud Ubuntu, 13 images Docker figées par empreinte, images construites localement, modèles Hugging Face, pilote NVIDIA figé | Validé |
-| Miroir de dépendances | Paquets pip (plusieurs versions de Python, dont toujours celle de l’agent), npm, Maven, NuGet, Cargo, Go, Debian et RPM (0.19.0), dépôts git, images Docker, publiés dans Forgejo ; un paquet manquant lève l’alerte `DependanceManquante` qui le nomme | Validé |
+| Miroir de dépendances | Paquets pip (plusieurs versions de Python, dont toujours celle de l’agent), npm, Maven, NuGet, Cargo, Go, Debian et RPM (0.19.0), dépôts git, images Docker, publiés dans la forge (paquets et images : HibouFactory) ; un paquet manquant lève l’alerte `DependanceManquante` qui le nomme | Validé |
 | Versions figées | `versions.lock` : empreinte de chaque image, version d’OpenCode, révision de chaque modèle, modules d’export | Validé |
 | Reprise sans tout retélécharger | Second passage : seules les parties changées sont refaites (`HIBOU_PARTIES`, `HIBOU_ACTUALISER`) | Validé (5 min au lieu de plusieurs heures) |
 | Modèles téléchargés avec reprise | Téléchargement direct, repris après coupure, empreinte vérifiée ; passage plafonné à 1 h, arrêt seulement après 10 passages sans progrès ; un modèle commun à doc et dev n’est téléchargé qu’une fois | Validé |
@@ -146,7 +146,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | --- | --- | --- |
 | Une instance par développeur | Son espace `/workspace`, ses conversations (conservées aux mises à jour), sa clé de priorité ; commits à son nom | Validé |
 | OpenCode 2 | `@opencode/cli` 2.6.7 sur le serveur et les postes, conversations de l’ancien reprises, un mot de passe par instance (N620 à N624, 0.35.0) | À valider (essayé hors banc, scripts Windows compris) |
-| Hors ligne | pip et npm passent par le miroir de Forgejo, pytest fourni, consignes adaptées | Validé |
+| Hors ligne | pip et npm passent par HibouFactory, pytest fourni, consignes adaptées | Validé |
 | Procédures de l’équipe | `/procedure-…` dans la page web et sur les postes, reprises de `hibou-docs` (0.28.0) | Essayé sur un serveur avec les vrais modèles |
 | Nouveau projet en une commande | `forgejo-nouveau-depot` crée le dépôt, protège `main`, le clone, pose un `.gitignore` | Validé |
 | Pull request en une commande | `forgejo-pr` pousse la branche `agent/<sujet>` et ouvre la PR, « Demandé par @<personne> » | Validé |
@@ -200,7 +200,7 @@ d’images), **Prévu** (pas encore fait). Les preuves de chaque point sont dans
 | Fusion humaine | Une approbation requise, push direct sur `main` refusé | Validé |
 | Site de documentation | `docs.<domaine>` (MkDocs, charte Hibou), reconstruit à chaque fusion ; tout ce qui est fusionné y apparaît | Validé |
 | Base de connaissances à jour | Chaque fusion, et chaque mise à jour de forge, remet « Hibou · Documentation » à l’image de `main` ; les nouveaux outils arrivent par pull request | Validé |
-| Paquets | Registres pip, npm et conteneurs de Forgejo, remplis par le miroir : sélection de départ de 55 paquets Python, 33 paquets npm (avec leurs dépendances), 11 images Docker, à adapter dans `miroir.d/` ; republié seulement s’il change | Validé |
+| HibouFactory | Dépôt de paquets de la forge (pip, npm, conteneurs…), nommé ainsi dans la forge et sur l’accueil (N792, à valider), rempli par le miroir : sélection de départ de 55 paquets Python, 33 paquets npm (avec leurs dépendances), 11 images Docker, à adapter dans `miroir.d/` ; republié seulement s’il change | Validé |
 | Gabarits lus en direct | `templates/<type>.md` de `hibou-docs` lu à chaque demande (chat, Relire, import), gabarit embarqué en repli | Validé |
 | Import en masse | Dépôt `hibou-import` : archive .zip dépliée, Word, PowerPoint, PDF (scannés compris, 0.34.0), draw.io, Markdown → une pull request par document sur le bon gabarit ; original rangé dans `traites/` ou `en-echec/` avec la raison | Validé |
 | Questions fréquentes | Chaque lundi, sujets posés au chat par au moins 3 personnes → ticket « Questions fréquentes », sans question brute, nom ni date | Validé (seuil respecté à l’essai ; regroupement à voir avec de vrais utilisateurs) |

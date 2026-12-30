@@ -1,7 +1,7 @@
 """
 title: Importer un schéma draw.io
 author: Hibou
-version: 0.1.1
+version: 0.1.2
 description: Un schéma draw.io joint au chat (.drawio, .drawio.xml, .xml) est lu (pages, éléments, regroupements, liens) et transmis à Hibou avec un schéma Mermaid, pour en tirer une page d'architecture au gabarit Hibou.
 """
 # 0.14.0 : la documentation du SI de l'entreprise n'est faite que de schémas draw.io. Le modèle ne sait pas lire leur XML
@@ -173,7 +173,7 @@ async def _att(x):
 
 
 class Filter:
-    async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
+    async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None, __metadata__: dict = None) -> dict:
         from open_webui.models.files import Files
         fichiers = body.get("files") or (body.get("metadata") or {}).get("files") or []
         messages = body.get("messages") or []
@@ -210,6 +210,8 @@ class Filter:
             body["files"] = gardes
         if (body.get("metadata") or {}).get("files") is not None:
             body["metadata"]["files"] = gardes
+        if __metadata__ is not None:
+            __metadata__["hibou_joint"] = True   # le contenu est dans le message : dit au modèle après la liste des bases (retouche_partage_owui)
         from open_webui.models.tools import Tools
         outil = await _att(Tools.get_tool_by_id("gabarits"))
         gabarit = ""

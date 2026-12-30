@@ -12222,7 +12222,7 @@ runner:
     # B149 : adresse publique de forge (celle que le miroir écrit dans ses liens), pour que l'identifiant serve aussi aux fichiers.
     PIP_INDEX_URL: https://hibou-ci:$jeton_ci@forge.$DOMAINE/api/packages/hibou/pypi/simple
     HIBOU_NPM_REGISTRY: https://forge.$DOMAINE/api/packages/hibou/npm/
-    NPM_CONFIG_LEGACY_PEER_DEPS: "true"   # N795
+    NPM_CONFIG_LEGACY_PEER_DEPS: "true"   # N797
     HIBOU_PAQUETS_JETON: $jeton_ci
     OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: /osv
     # 0.17.0 (#65) : Trivy et Semgrep hors ligne, bases du bundle en lecture seule.
@@ -14097,7 +14097,7 @@ EOF
     || erreur "Forgejo refuse le jeton de hibou-dev." "Relance « hibou configurer »."
   umask 077
   printf 'FORGEJO_URL=https://forge.%s\nFORGEJO_ORG=hibou\nFORGEJO_TOKEN=%s\n' "$DOMAINE" "$jeton_dev" > /srv/hibou/opencode.env
-  # pip et npm de l’agent lisent les paquets du miroir dans Forgejo. legacy-peer-deps (N795) : sans lui, npm demande aussi les
+  # pip et npm de l’agent lisent les paquets du miroir dans Forgejo. legacy-peer-deps (N797) : sans lui, npm demande aussi les
   # dépendances « peer » facultatives, absentes du miroir, et refuse vitest, eslint, jest ou vite.
   printf 'PIP_INDEX_URL=https://hibou-dev:%s@forge.%s/api/packages/hibou/pypi/simple\nPIP_CERT=/etc/hibou/ca-bundle.crt\n' "$jeton_dev" "$DOMAINE" >> /srv/hibou/opencode.env
   printf 'registry=https://forge.%s/api/packages/hibou/npm/\n//forge.%s/api/packages/hibou/npm/:_authToken=%s\ncafile=/etc/hibou/ca-bundle.crt\nlegacy-peer-deps=true\n' \

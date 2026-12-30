@@ -4818,7 +4818,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Licences relevées dans chaque paquet ajouté, dépendances comprises : Python, MIT, BSD, Apache 2.0, ISC et Unlicense ; npm, 32 MIT, 3 BSD, 2 Apache 2.0, 1 ISC. Aucun script d’installation npm.
 - Import : 56 fichiers Python publiés dans une vraie Forgejo 17.0.5, puis les huit ajouts installés depuis elle, sans Internet.
 
-### N795 — `npm install vitest` échoue depuis la forge
+### N797 — `npm install vitest` échoue depuis la forge
 
 - Constat, trouvé en essayant N794 sur une vraie Forgejo sans Internet : 11 des 38 paquets npm de la sélection ne s’installent pas (`vitest`, `eslint`, `jest`, `vite`, `ws`, `pg`…),
   « 404 'happy-dom@*' is not in this registry ». Dix ne viennent pas de N794 : le défaut est plus ancien.

@@ -2003,6 +2003,8 @@ en_cours, verrou = set(), threading.Lock()
 relancer = {}   # (dépôt, numéro) -> arguments du dernier push arrivé pendant une relecture : relu ensuite, une seule fois
 REMARQUE = re.compile(r"^\s*(?:[-*]\s*|\d+[.)]\s*)?\*\*`?([^*`\n:]+?)`?:L?(\d+)(?:[-–]L?\d+)?`?\*\*")   # B160 : « L2 » repris du diff numéroté
 GRAVITE = re.compile(r"^([\s*—–-]*)(bloquante?|importante?)\b", re.I)
+LIGNE = re.compile(r"^(\s*(?:\d+[.)]\s*)?\W*)(?:([^\s:*`\[\]]+)[\s*`\]—–:,(-]+)?lignes?\s+(\d+)(?:\s*(?:à|[-–])\s*\d+)?(?=[)*`\]]*\s*[—–:-])", re.I)
+SANS_LIGNE = re.compile(r"^(\s*(?:[-*]\s+|\d+[.)]\s+)?)[*`\[]*([^\s:*`\[\]]+)[*`\]]*(?=\s*[—–].*?\bL(\d+))")
 TETE = re.compile(r"^(\s*(?:[-*]\s+|\d+[.)]\s+)?)[*`\[(]*(?:([^*`\n:\[\]]+?)[*`\]]*:)?((?:[*`\[(\s]*L)?[*`\[(\s]*)(\d+)(?:\s*[-–,]\s*L?\d+)*[*`\])]*(?=\s*[—–:-])")
 
 
@@ -2102,14 +2104,24 @@ def numeroter(diff):
 
 
 def uniformiser(texte, fichiers):
-    """Le petit modèle écrit aussi « [x.py:12] », « x.py:[L12] » ou « [L12] » : tout devient « **x.py:12** », sinon la remarque n’est pas contrôlée (N955).
+    """Le petit modèle écrit aussi « [x.py:12] », « x.py:[L12] », « x.py, ligne 12 » ou « [L12] » : tout devient « **x.py:12** », sinon la remarque n’est pas contrôlée (N955).
 
     fichiers : ceux du diff ; « [L12] » seul n’est rattaché que s’il n’y en a qu’un. Fonction pure, testée par autotest.
     """
+    def ligne(m):   # « **fichier:x.py — ligne 12** »
+        f = m.group(2) or (fichiers[0] if len(fichiers) == 1 else None)
+        return f"{m.group(1)}{f}:{m.group(3)}" if f in fichiers else m.group(0)
+
     def tete(m):
         f = (m.group(2) or "").strip() or (fichiers[0] if len(fichiers) == 1 and "L" in m.group(3) else None)
         return f"{m.group(1)}**{f}:{m.group(4)}**" if f in fichiers else m.group(0)
-    return "\n".join(l if REMARQUE.match(l) else TETE.sub(tete, l, count=1) for l in texte.splitlines())
+    sortie = []
+    for l in texte.splitlines():
+        l = re.sub(r"^(\s*(?:\d+[.)]\s*)?\W*)fichier\s*:\s*(?=\S)", r"\1", l)   # mot de la consigne recopié tel quel
+        if not REMARQUE.match(l):   # « x.py — bloquant — la ligne [L12] … »
+            l = SANS_LIGNE.sub(lambda m: f"{m[1]}**{m[2]}:{m[3]}**" if m[2] in fichiers else m[0], l, count=1)
+        sortie.append(l if REMARQUE.match(l) else TETE.sub(tete, LIGNE.sub(ligne, l, count=1), count=1))
+    return "\n".join(sortie)
 
 
 def blocs(texte):
@@ -2160,8 +2172,8 @@ def verdict(texte):
 def controler(paragraphes, lire, demander, trancher=lambda texte: ""):
     """Paragraphes sans les remarques que le fichier entier dément (N800). Une erreur ou un verdict absent garde la remarque.
 
-    Une remarque « bloquant », ou « important » mais jugée fausse, est ensuite jugée seule (N955) : écartée si elle est fausse ; sans réponse nette, ou pour
-    un simple manque, « bloquant » devient « important ».
+    Une remarque « bloquant », ou « important » mais jugée fausse, est ensuite jugée seule (N955) : écartée si elle est fausse ; « bloquant »
+    devient « important » si les deux contrôles ne sont pas d’accord.
     lire(fichier) → texte ; demander(texte) → [{n, preuve, genre}] ; trancher(texte) → avis finissant par « VERDICT : … ». Testée par autotest.
     """
     par_fichier, faux = {}, set()
@@ -2184,8 +2196,8 @@ def controler(paragraphes, lire, demander, trancher=lambda texte: ""):
                 p, grave = paragraphes[i], GRAVITE.search(REMARQUE.sub("", paragraphes[i], count=1))
                 if grave and genre != "presentation" and (grave[2].lower().startswith("bloquant") or genre == "correct"):
                     avis = trancher(f"{fichier}Remarque : {p}")
-                    # Vrai mais simple manque (lenteur, précaution de plus) d’après le premier contrôle : à lire, pas « bloquant ».
-                    genre, preuve = {"faux": "correct", "defaut": "doute" if genre == "manque" else "defaut"}.get(verdict(avis), "doute"), avis
+                    # Les deux contrôles doivent y voir un défaut pour garder « bloquant » ; sinon (lenteur, précaution, avis contraires), à lire seulement.
+                    genre, preuve = {"faux": "correct", "defaut": "defaut" if genre == "defaut" else "doute"}.get(verdict(avis), "doute"), avis
                     if genre == "doute" and grave[2].lower().startswith("bloquant"):
                         fin = REMARQUE.match(p).end()
                         paragraphes[i] = p[:fin] + GRAVITE.sub(r"\1important", p[fin:], count=1)
@@ -2526,18 +2538,21 @@ def autotest():
     assert controler(ps, lu, demande) == [ps[0], ps[3], ps[4]] and len(vu) == 1 and "[L3] c" in vu[0] and "Remarque 2 : **x.py:9**" in vu[0], vu
     assert controler(ps[:3], lu, demande) == [ps[0], "Rien à signaler."] and controler(ps, lu, lambda t: 1 / 0) == ps
     # N955 : toutes les façons d’écrire « fichier:ligne » se valent, sans toucher au reste.
-    formes = ["[x.py:12] — mineur — a", "x.py:[L12] — mineur — a", "[L12] — mineur — a", "- `x.py:L12-L14` — mineur — a", "**x.py:12** — mineur — a", "1. **[x.py:L12]** — mineur — a"]
-    assert [REMARQUE.match(uniformiser(f, ["x.py"])).groups() for f in formes] == [("x.py", "12")] * 6
-    for t in ("**Résumé** : a", "[L12] — a\nz.py:3 — b", "12 — a", "En 2026 : 12 - 3"):
+    formes = ["[x.py:12] — mineur — a", "x.py:[L12] — mineur — a", "[L12] — mineur — a", "- `x.py:L12-L14` — mineur — a", "**x.py:12** — mineur — a", "1. **[x.py:L12]** — mineur — a",
+              "**fichier:x.py — ligne 12** — mineur — a", "x.py (ligne 12) — mineur — a", "2. **Ligne 12 à 14** — mineur — a", "- `x.py`, lignes 12-14 : a",
+              "[fichier:x.py:L12] — mineur — a", "fichier:x.py — mineur — la ligne [L12] a"]
+    assert [REMARQUE.match(uniformiser(f, ["x.py"])).groups() for f in formes] == [("x.py", "12")] * 12
+    for t in ("**Résumé** : a", "[L12] — a\nz.py:3 — b", "12 — a", "En 2026 : 12 - 3", "z.py, ligne 12 — a", "La ligne 12 est vide."):
         assert uniformiser(t, ["x.py", "y.py"]) == t and ("L12" in t or uniformiser(t, ["x.py"]) == t), t
     # N955 : une remarque grave est jugée seule ; fausse, elle part ; sans réponse nette, « bloquant » devient « important » ; contrôle impossible, rien ne change.
     pb = ["**x.py:3** — bloquant — vrai.", "**x.py:4** — **Bloquant** — flou.", "**x.py:5** — bloquant — faux.", "**x.py:6** — important — faux.", "**x.py:7** — mineur — faux.",
           "**x.py:8** — bloquant — ligne vide.", "**y.py:1** — bloquant — d."]
-    genres, juges = ["correct", "defaut", "defaut", "correct", "correct", "presentation"], []
+    genres, juges = ["defaut", "defaut", "defaut", "correct", "correct", "presentation"], []
     def tranche(t):
         r = t.rsplit("— ", 1)[1]; juges.append(r); return {"vrai.": "Suivi.\nVERDICT : défaut", "faux.": "**VERDICT : faux**"}.get(r, "Je ne sais pas.")
     assert controler(pb, lu, lambda t: [{"n": n + 40, "genre": g} for n, g in enumerate(genres)], tranche) == [pb[0], "**x.py:4** — **important** — flou.", pb[6]]
     assert juges == ["vrai.", "flou.", "faux.", "faux."], juges
+    assert [controler(pb[:1], lu, lambda t: [{"n": 1, "genre": g}], tranche) for g in ("correct", "manque")] == [["**x.py:3** — important — vrai."]] * 2
     # N818 : niveau de risque et relecteurs spécialisés, d’après les fichiers touchés.
     dd = lambda f, plus=(), moins=(), fin=None: f"diff --git a/{f} b/{f}\n--- a/{f}\n+++ {fin or 'b/' + f}\n@@ -1 +1 @@\n" + "".join(f"-{l}\n" for l in moins) + "".join(f"+{l}\n" for l in plus)
     assert risque(dd("docs/a.md", ["alter table x"])) == ("faible", ["ni code ni réglage"]) and specialistes(dd("docs/auth.md", ["token"])) == []

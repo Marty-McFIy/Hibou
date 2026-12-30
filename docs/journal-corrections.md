@@ -5475,16 +5475,18 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   place de celui de la remarque.
 - Correction (`uniformiser`, `controler`, consignes) : toutes les formes deviennent « **x.py:12** ». Le contrôle suit un appel précis (entrée, obtenu, attendu), puis range la remarque :
   défaut, manque, correct ou présentation. Les deux dernières sont écartées, avec leur preuve dans le journal du conteneur.
-- Une remarque « bloquant », ou « important » mais jugée fausse, est ensuite jugée seule, pas à pas : dans la liste, le modèle avait écarté un vrai défaut. Fausse, elle part ; sans
-  réponse nette, ou vraie mais simple manque (lenteur, précaution de plus), « bloquant » devient « important », et le journal le dit.
+- Une remarque « bloquant », ou « important » mais jugée fausse, est ensuite jugée seule, pas à pas : dans la liste, le modèle avait écarté un vrai défaut. Fausse, elle part ; si
+  les deux contrôles ne sont pas d'accord sur un vrai défaut, « bloquant » devient « important », et le journal le dit.
 - Preuve, vrai Qwen3.5 9B hors du banc, cinq pull requests d'essai (une sans défaut, quatre avec, dont les deux cas du banc) :
   - Avant : au banc, remarque de mise en page 3 fois sur 3, fausse « bloquante » 1 fois sur 3 (3 sur 3 pour la connexion, dont 2 « bloquantes »).
   - Relectures entières pendant la mise au point : code sans défaut, 2 sur 2 sans aucune remarque ; connexion, 2 sur 2 avec la seule injection SQL « bloquante » ; notes, les deux vrais
     défauts trouvés, avec encore deux fausses « bloquantes », corrigées ensuite.
   - Remarques graves jugées seules, version finale : 8 justes sur 9. Aucun vrai défaut écarté (injection, tri inversé, division par zéro, `forEach` sans attente). La neuvième, « plante sur
     un texte à la place d'un nombre », est désormais exclue dès la première consigne.
-  - Reste : trois relectures entières de suite par cas avec la version finale, au banc ; une seule demande 10 à 30 minutes sur processeur. Plusieurs relecteurs peuvent encore signaler
-    le même défaut sur la même ligne.
+  - Relectures entières de cette version (d3a793c) : aucune remarque de mise en page sur 7. Connexion, 3 sur 3 : l'injection seule « bloquante ». Code sans défaut, 2 sur 3 sans remarque ;
+    la troisième avec deux fausses « bloquantes ». `forEach` : trouvé, mais écrit « fichier:x.js — ligne 19 », donc ni placé sur sa ligne ni contrôlé.
+  - Corrigé ensuite : ces formes (« fichier: » recopié de la consigne, « ligne 19 », numéro plus loin dans la phrase) sont reconnues, 139 remarques sur 139 en rejouant toutes les réponses gardées ; et « bloquant » demande l'accord des deux contrôles. Une des deux fausses « bloquantes » aurait été « importante ». Relectures entières de
+    cette dernière version : au banc. Plusieurs relecteurs peuvent encore signaler le même défaut sur la même ligne.
 
 ### N957 — Archive `.zip` ou schéma draw.io joint : « je ne vois pas le fichier »
 

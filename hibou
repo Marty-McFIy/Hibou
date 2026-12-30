@@ -19105,7 +19105,7 @@ cloison_installer() {
 # Hibou : services de l'hôte et instances OpenCode réservés à Caddy et à l'hôte.
 # Reposé chaque minute (les adresses des conteneurs changent quand ils redémarrent). « hibou-cloison retirer » : retour en arrière.
 set -euo pipefail
-ipde() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$1" 2>/dev/null | awk '{print $1}' || true; }   # composant absent : vide
+ipde() { docker inspect -f '{{with index .NetworkSettings.Networks "hibou-forge_default"}}{{.IPAddress}}{{end}}' "$1" 2>/dev/null || true; }   # adresse sur le réseau de la forge (Caddy est aussi sur hibou-apercus) ; composant absent : vide
 if [[ ${1:-} == retirer ]]; then nft delete table inet hibou_cloison 2>/dev/null || true; nft delete table bridge hibou_cloison 2>/dev/null || true; exit 0; fi
 if [[ ${1:-} == strict ]]; then   # au démarrage, avant Docker : tout fermé (Caddy compris) jusqu'au premier passage
   nft -f - <<NFT

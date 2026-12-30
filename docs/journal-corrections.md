@@ -5361,3 +5361,10 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Correction : `contenu.py` ne compte plus les fichiers des bases « Hibou · … », refaites par Hibou (documentation publiée, base sécurité) ; un chat plus ancien sans table `knowledge_file` garde l'ancien compte.
 - Essai : au banc, lecture sur la forge en service (fichiers des personnes seulement), puis `hibou banc` avant et après une mise à jour.
 
+### N942 — OpenCode, alertes et notifications injoignables depuis Caddy
+
+- Constat (banc, essai complet de la 0.35.0 après un redémarrage) : les instances OpenCode ne répondent plus, la page des alertes rend HTTP 502 et la notification « PR à relire » n'arrive pas.
+- Cause : `hibou-cloison` lisait la première adresse de chaque conteneur. Caddy est aussi sur le réseau `hibou-apercus` (N816) : la règle laissait passer son adresse sur ce réseau-là, pas celle qu'il utilise pour joindre OpenCode, Alertmanager et ntfy.
+- Correction : l'adresse est lue sur le réseau de la forge (`hibou-forge_default`) pour chaque conteneur.
+- Essai : au banc, règle reposée sur la forge en service, puis OpenCode (deux instances) et Alertmanager répondent 200 depuis Caddy.
+

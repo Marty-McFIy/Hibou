@@ -13925,6 +13925,14 @@ def ranger(chemin, sous, message, raison=None):
     api("POST", f"/repos/{IMPORT}/contents", json={"branch": "main", "message": message, "files": ops})
 
 
+def lignes_perdues(texte, page):
+    """Lignes de l'original dont un nombre ou un identifiant (« 4821 », « PX-21 ») n'est nulle part dans la page. Fonction pure, testée par autotest."""
+    plat = lambda x: re.sub(r"[\s*`\\\\]", "", x).lower()
+    page = plat(page)
+    return [l.strip() for l in dict.fromkeys(texte.splitlines())
+            if any(len(v) > 1 and plat(v) not in page for v in (x.strip(".:/-,;") for x in re.findall(r"[\w.,:/@-]*\d[\w.,:/@-]*", l)))]
+
+
 def importer(chemin, doc, publier):
     brut = requests.get(f"{FORGE}/api/v1/repos/{IMPORT}/raw/{requests.utils.quote(chemin)}?ref=main", headers=H, timeout=120)
     brut.raise_for_status()
@@ -13968,12 +13976,15 @@ def importer(chemin, doc, publier):
     donnees = {"branch": branche, "message": f"Import : {chemin}", "content": base64.b64encode(contenu.encode()).decode()}
     api("PUT" if sha else "POST", f"/repos/{DOCS}/contents/{cible}", json={**donnees, **({"sha": sha} if sha else {})})
     manque = contenu.count("À compléter")
+    perdues = lignes_perdues(texte, contenu)
     pr = api("POST", f"/repos/{DOCS}/pulls", json={
         "head": branche, "base": "main", "title": f"Import : {titre}",
         "body": f"Repris par Hibou depuis `{chemin}` (dépôt {IMPORT}) dans le gabarit **{libelle}**"
                 f"{' (imposé : schéma draw.io)' if impose else ''}.\n\n{manque} point(s) « À compléter ». Compare avec "
                 f"l'original (dans `traites/` de {IMPORT}) avant de fusionner : rien ne doit manquer ni être inventé."
                 + (f"\n\n**À relire avec attention** : {LUES[chemin]}. Vérifie surtout les chiffres, adresses et numéros de série." if chemin in LUES else "")
+                + ("\n\n**Peut-être oublié** : un nombre ou un nom de ces lignes de l'original n'est pas dans la page.\n\n```text\n"
+                   + "\n".join(l[:200].replace("```", "") for l in perdues[:20]) + (f"\n… et {len(perdues) - 20} autre(s) ligne(s)" if len(perdues) > 20 else "") + "\n```" if perdues else "")
                 + ("\n\nUn document du même nom existe déjà : cette pull request le remplace." if sha else "")})
     return pr, None
 
@@ -15789,6 +15800,8 @@ with zipfile.ZipFile(z, "w") as a:
 g, e = i.deballer(z.getvalue())
 assert [n for n, _ in g] == ["a/proc.docx", "b/note.md"] and dict(e) == {"../x.md": "chemin refusé", "n.zip": "archive dans l'archive", "i.png": "format non importé"}, (g, e)
 assert i.a_traiter(["x.zip", "traites/y.zip"]) == ["x.zip"]
+_o = "Seuil de 200 messages depuis le 2 janvier 2027.\nPoste 4821, `PX-21`\nVoir 1. et 3"
+assert i.lignes_perdues(_o, "Seuil : **200** messages. Poste 4821, px-21.") == ["Seuil de 200 messages depuis le 2 janvier 2027."] and not i.lignes_perdues(_o + "\n1 500 €", _o + " 1500 €")
 assert i.deviner_type("doc1.docx", "Note de décision : choix de la solution de sauvegarde") == "decision"
 assert i.deviner_type("Schéma réseau du SI.pdf", "") == "architecture" and i.deviner_type("notes.txt", "bonjour") is None
 try:

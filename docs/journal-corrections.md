@@ -5494,6 +5494,20 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Correction : syntaxe corrigée, `|| exit 1` à chaque pas. Le code contrôlé était bon dans les deux cas.
 - Preuve : un défaut mis exprès dans `remplacer_personnes` arrête maintenant l'autotest. Signature jouée sur Debian 13 : l'autotest la saute quand OpenSSL est antérieur à 3.5.
 
+### N961 — Import en masse : un détail perdu ne se voyait pas
+
+- Constat (grand essai, vrai 9B hors du banc) : d'un Word de dix faits, la page en gardait neuf ; la date de mise en place d'un seuil avait disparu, et la pull request n'en disait rien.
+- Correction (`lignes_perdues`, import.py) : les lignes de l'original dont un nombre ou un identifiant n'est nulle part dans la page sont recopiées dans la pull request, sous
+  « Peut-être oublié ». Une phrase sans nombre ni identifiant n'est pas surveillée.
+- Preuve : autotest. À rejouer au banc.
+
+### N962 — Première page réservée d'une équipe : introuvable dans le chat pendant un moment
+
+- Constat (grand essai) : page réservée publiée, base de l'équipe créée et rattachée à Hibou ; quatre secondes plus tard, un membre de l'équipe la demande et rien n'est trouvé.
+- Cause : Open WebUI répond d'après sa liste des modèles gardée en mémoire. Elle n'est refaite que quand quelqu'un charge la page du chat.
+- Correction (`rattacher`, synchroniser_owui.py) : la liste est relue juste après le rattachement.
+- À rejouer hors du banc, puis au banc.
+
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 
 - Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).

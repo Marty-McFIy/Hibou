@@ -25,6 +25,8 @@ MAC = re.compile(r"(?<![0-9a-f:])(?!(?:00:00:5e|02:00:00|00:00:00|aa:bb:cc|bc:24
 VLAN = re.compile(r"(?<![a-z])vlan(?:[ _]?id)?[\"'`]?[ =:]{1,3}[\"'`]?(\d{1,4})\b", re.I)
 VM = re.compile(r"(?<![a-z])(?:vm|vmid(?:_[a-z]+)?|ct)[\"'`]?[ =:]{1,3}[\"'`]?(\d{3,9})\b", re.I)
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----\s*[A-Za-z0-9+/]|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{40,}|\bsk-[A-Za-z0-9_-]{32,}|\bAKIA[0-9A-Z]{16}\b")
+# Commits déjà publiés, acceptés un par un par le propriétaire : (commit entier, fichier, règle). Tout le reste du commit est contrôlé.
+EXCEPTIONS = {("commit 61411a5dc7bf2b56235df93b23a05a5769523a52, hibou", "courriel")}   # adresse inventée d’un test, retirée depuis
 BINAIRES = (".png", ".jpg", ".webp", ".gif", ".ico", ".woff2", ".pdf")
 
 
@@ -70,7 +72,7 @@ def git(*a):
 def ajoutees(depuis):
     """Messages et lignes ajoutées de chaque commit depuis « depuis » (exclu) : [(endroit, ligne)]."""
     ou = ""
-    for l in git("log", "-p", "--no-color", "--no-ext-diff", "--unified=0", "--format=%x00%h%n%B", f"{depuis}..HEAD").splitlines():
+    for l in git("log", "-p", "--no-color", "--no-ext-diff", "--unified=0", "--format=%x00%H%n%B", f"{depuis}..HEAD").splitlines():
         if l.startswith("\0"):
             commit = l[1:]; ou = f"message du commit {commit}"
         elif l.startswith("+++ "):
@@ -93,7 +95,7 @@ def main():
             for n, l in enumerate(open(f, encoding="utf-8", errors="replace"), 1):
                 trouves += [(f"{f}:{n}", r) for r in regles(l, valeurs)]
     if sys.argv[1:2] == ["--depuis"]:
-        trouves += [(ou, r) for ou, l in ajoutees(sys.argv[2]) for r in regles(l, valeurs)]
+        trouves += [(ou, r) for ou, l in ajoutees(sys.argv[2]) for r in regles(l, valeurs) if (ou, r) not in EXCEPTIONS]
     for ou, r in dict.fromkeys(trouves):
         print(f"{ou} : {r}")
     print(f"{len(set(trouves))} fuite(s) possible(s) ; {len(valeurs)} valeur(s) exacte(s) du site cherchée(s)." +

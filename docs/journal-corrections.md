@@ -5378,26 +5378,39 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Essai : au banc, VM doc à deux cartes. Avec la ROM, la troisième carte bloque la VM : refus annoncé au bout de 6 minutes, deux cartes revenues, VM joignable. Sans la ROM : trois cartes en 46 s, `nvidia-smi` les voit toutes (deux A400, une RTX 4000).
 - Autotest : un faux `qm` et une VM qui ne répond pas avec la nouvelle carte ; les anciennes lignes doivent revenir, la VM être relancée et la mise à jour s'arrêter. Avec le code d'avant, l'autotest échoue.
 
+### N798 — Avec un fichier joint, le chat disait ne pas voir le document
+
+- Symptôme (banc) : quiz, résumé audio et modèle Word ratés, avec « je ne peux pas accéder au document joint ». Rejoué hors du banc avec le même modèle de doc et le vrai
+  Open WebUI : un simple « Résume ce document en trois phrases » échoue aussi, 3 fois sur 4.
+- Cause : Open WebUI met le texte du fichier avant la question, puis ajoute après elle la liste des bases du modèle (« Hibou · Documentation », « Hibou · Matériel »), comme
+  un résultat d'outil. Le petit modèle cherche le fichier dans cette liste, ne l'y trouve pas et le dit.
+- Écarté : ôter la liste. Le résumé réussit, mais « Compare ce document à notre procédure de sauvegarde » ne cherche plus dans la documentation (1 fois sur 5, contre 3 sur 3 avec elle).
+- Correction (`retouche_partage_owui`) : la liste reste ; quand un fichier est joint, une ligne ajoutée dit que son texte est déjà donné, et de chercher dans les bases
+  seulement un document de l'équipe demandé en plus. Les consignes du quiz et du résumé audio ne changent pas.
+- Preuve, requêtes rejouées, avant puis après : résumé 1 sur 4 puis 5 sur 5 ; comparaison 3 sur 3 puis 5 sur 5 ; résumé audio 1 sur 4 puis 4 sur 4 ; quiz 4 sur 4 après. Autotest :
+  la ligne n'est là qu'avec un fichier. Banc automatique : deux essais de plus, le résumé et la comparaison.
+
+### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
+
+- Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).
+- Correction (`valeurs_de`, documents.py) : « 4 = valeur », « 4 : valeur » et « [[4]] valeur » d'abord. Une liste « 1. », « 2. » n'est lue comme des zones que si elle a exactement
+  une ligne par zone, dans l'ordre. Sinon « Nom : valeur » va à la zone de ce libellé, s'il est unique. Une question ou un libellé seul n'est jamais une valeur.
+- Preuve : autotest, un cas par forme (date, « 2.5 kg », « 10:30 », liste incomplète, questions, libellé en double ou répété).
+
 ### N945 — Nouveautés du chat de la 0.35.0 en échec au banc
 
-- Constat (banc, étape « versions », rejouée seule avec la sortie brute du modèle) : sept essais du chat ratés.
-  - Remplir un modèle Word : 0 sur 3.
-  - Quiz : 0 sur 3.
-  - Résumé audio : pas de lecteur.
-  - Procédure réutilisable : sans « description: ».
-  - Débit d'un équipement : inventé.
-  - Anonymiser : la référence du matériel est masquée.
-  - Ticket « hibou-plan » : des questions au lieu du plan.
+- Constat (banc, étape « versions ») : sept essais du chat ratés : modèle Word et quiz (0 sur 3), résumé audio sans lecteur, procédure sans « description: », débit d'un équipement
+  inventé, référence de matériel masquée, ticket « hibou-plan » rendu en questions.
 - Causes et corrections :
-  - Modèle Word : le modèle répond « Nom : Paul Vernier » ou « 1. Paul Vernier » au lieu de « 1 = Paul Vernier ». Ces deux formes sont maintenant comprises : une ligne « libellé : valeur » va à la zone de ce libellé.
-  - Résumé audio : l'essai lisait la réponse 3 s après « fini », avant que la voix soit faite (7 s et plus). Il attend désormais l'événement `chat:outlet`. La consigne dit aussi que le document est déjà dans le contexte et qu'aucun outil n'est à appeler : le modèle le cherchait dans les bases de connaissances.
-  - Quiz : la consigne parlait d'un « document joint », et le modèle répondait n'en voir aucun. Elle dit maintenant que le document est déjà dans le contexte.
-  - Procédure : la ligne « description: », demandée par la commande, est ajoutée depuis la première phrase de « Objet » quand le modèle l'oublie, comme « reutilisable: oui ».
-  - Débit : la fiche ne le donne pas et la consigne le dit, mais le petit modèle invente quand même. Si la question porte sur le débit, le prix ou la fin de support et que la réponse donne un chiffre sans renvoi [n] à la base « Hibou · Matériel », elle est remplacée par « la fiche ne donne pas cette valeur ».
-  - Anonymiser : le petit modèle classait la référence C9300-48P comme un projet. Une référence de matériel classée projet reste désormais en clair.
-  - hibou-plan : la consigne commune proposait de répondre par des questions. En mode plan, un choix ouvert va dans « À décider », et un plan rendu l'emporte sur ses questions.
-- Diagnostic laissé : `touch /tmp/hibou_diag_documents` dans le conteneur Open WebUI écrit dans son journal la sortie brute du modèle pour les documents (action, durée, longueur).
-- Autotest : zones par libellé, « description: » ajoutée, référence non masquée, chiffre hors fiche remplacé.
+  - Modèle Word, quiz, résumé audio : voir N798 et N799. Une seconde cause pour l'audio, dans l'essai : il lisait la réponse 3 s après « fini », avant que la voix soit faite. Il
+    attend la fin de toute la demande (`chat:active`), même sans filtre. Dans le chat, un état dit « Lecture du résumé par la voix… » pendant ce temps.
+  - Procédure : la ligne « description: » est ajoutée depuis la première phrase de « Objet » quand le modèle l'oublie, entre guillemets si elle contient « : » ou « # ».
+  - Débit : la question de suite « Quel est son débit ? » partait sans la fiche, faute de reconnaître « débit » comme une suite. Débit, performances, mémoire, prix et fin de support
+    en sont maintenant, jusqu'à cinq questions en arrière. Aucune réponse n'est remplacée après coup : un chiffre juste (calcul, valeur donnée par la personne) aurait pu disparaître.
+  - Anonymiser : une référence classée « projet » reste en clair seulement si elle est dans les fiches livrées. « ATLAS-2027 » a la même forme qu'une référence : masqué.
+  - hibou-plan : en mode plan, un choix ouvert va dans « À décider », et un plan rendu l'emporte sur ses questions.
+- Essai raté : la demande et la réponse entières vont dans le journal du passage du banc. Le produit n'écrit aucun contenu de document dans ses journaux.
+- Preuve : autotest, un cas par correction.
 
 ### N946 — Archive des données d'une personne : « Le chat ne répond pas »
 

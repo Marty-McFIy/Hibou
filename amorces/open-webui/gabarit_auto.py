@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.35.0
+version: 0.35.1
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche ; « fais-en un ticket dans X » donne un lien vers le ticket prérempli.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
@@ -163,8 +163,8 @@ def demande_quiz(texte: str) -> bool:
     return bool(commande(texte, "quiz|quizz|qcm|questionnaire-a-choix"))
 
 
-CONSIGNE_QUIZ = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le quiz dans cette réponse, à partir du document de la personne, "
-    "déjà donné dans le contexte (ne demande pas de le joindre, n'appelle aucun outil), sinon de la conversation ; n'invente aucun fait. Huit questions si la personne n'en dit pas le nombre, sur ce qu'il faut savoir faire ou éviter. Donne un titre avec ##, "
+CONSIGNE_QUIZ = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le quiz dans cette réponse, à partir du document joint ou cité, sinon de la "
+    "conversation ; n'invente aucun fait. Huit questions si la personne n'en dit pas le nombre, sur ce qu'il faut savoir faire ou éviter. Donne un titre avec ##, "
     "puis un seul bloc de code « quiz » avec une ligne vide entre deux questions. Forme exacte (exemple à ne pas reprendre) :\n\n```quiz\nOù rend-on un badge "
     "visiteur ?\n+ À l'accueil\n- Au vestiaire\n- Dans la boîte aux lettres\n> Article 3 : le badge revient à l'accueil avant 19 h.\n\nQui prévenir si un badge est "
     "perdu ?\n+ Le gardien\n- Le service achats\n- Personne\n> Article 5.\n```\n\nPour chaque question : d'abord « + » et la seule bonne réponse, telle que le "
@@ -345,7 +345,8 @@ def ajouter_reutilisable(demande: str, reponse: str) -> str:
     if "description:" in demande and not re.search(r"^description:", e[0], flags=re.M):   # demandée aussi, souvent oubliée (N945)
         objet = re.search(r"^##\s*Objet\s*\n+\s*(.+?[.!?])(?:\s|$)", reponse[e.end():], flags=re.M)
         if objet:
-            ajout += "description: " + " ".join(objet[1].replace('"', "'").split()) + "\n"
+            phrase = " ".join(objet[1].replace('"', "'").split())
+            ajout += "description: " + (f'"{phrase}"' if re.search(r": | #|^\W", phrase) else phrase) + "\n"   # « : » couperait l'en-tête YAML
     return reponse[:e.end() - 3] + ajout + "---" + reponse[e.end():] if ajout else reponse
 
 
@@ -438,10 +439,6 @@ class Filter:
         support = depot is None and not quiz and dernier and demande_support(texte_de(dernier))
         if depot is not None or quiz or support:
             ajout, c = CONSIGNE_SUPPORT[support] if support else CONSIGNE_QUIZ if quiz else CONSIGNE_TICKET if depot else CONSIGNE_DEPOT, dernier.get("content")
-            noms = [n for f in body.get("files") or (body.get("metadata") or {}).get("files") or [] if isinstance(f, dict)
-                    for n in [(f.get("file") or {}).get("filename") or f.get("name")] if n]
-            if noms and (quiz or support):   # nommé : un petit modèle disait ne voir aucun document joint (N945)
-                ajout += f" Documents joints, déjà lus et donnés plus haut dans les sources : {', '.join(f'« {n} »' for n in noms[:5])}."
             if isinstance(c, list):
                 c.append({"type": "text", "text": ajout})
             else:

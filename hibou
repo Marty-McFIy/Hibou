@@ -7019,6 +7019,16 @@ async def conversation_partagee(chat_id):
         return True
 """, 1)
 m = m.replace(appel, appel + " and not await conversation_partagee(metadata.get('chat_id'))")
+# N798 : Open WebUI ajoute la liste des bases du modèle après la question. Avec un fichier joint, le 9B cherchait le fichier dans cette liste et disait ne pas
+# le voir. L’ôter ne va pas : « compare ce document à notre procédure » ne cherchait plus dans les bases. La liste dit donc où est le fichier.
+liste = "'\\n'.join(knowledge_tags) + '\\n</attached_knowledge>'\n"
+assert m.count(liste) == 1
+m = m.replace(liste, liste[:-1] + " + (FICHIER_JOINT if metadata.get('hibou_document') or any(f.get('type') == 'file' for f in metadata.get('files') or []) else '')\n")
+m = m.replace(imp, imp + """FICHIER_JOINT = (
+    "\\nLe fichier joint par la personne n'est pas dans cette liste : son texte est déjà donné plus haut, entre <context> et </context>. Réponds à partir de lui. "
+    "Si la question demande aussi un document de l'équipe (« compare à notre procédure »), cherche d'abord ce document dans ces bases avec query_knowledge_files."
+)
+""")
 open(f"{d}/middleware.py.tmp", "w").write(m)
 PY
   for f in chats middleware; do chmod 644 "$d/$f.py.tmp" && mv "$d/$f.py.tmp" "$d/$f.py"; done
@@ -16034,10 +16044,15 @@ assert [n for n, _ in d.candidats("Vu avec Karim Haddad et Lucie Garnier hier.")
 assert d.texte_du_fichier("a.log", "Évry".encode("utf-16")) == "Évry"
 assert d.a_dire("## Titre\n\n- La **copie** part à [2 h](/x) [1].\n\n| a |\n|---|\n```sh\nls\n```\nFin.") == "Titre\nLa copie part à 2 heures .\nFin."
 assert d.a_dire("Voici le résumé audio :\n\nLa copie part à 18 h 30, 4 heures avant.") == "La copie part à 18 heures 30, 4 heures avant."
-assert d.classement("1 personne\n2 projet", ["Paul Vernier", "C9300-48P"]) == [("Personne", "Paul Vernier")]   # N945
+assert d.classement("1 personne\n2 projet\n3 projet", ["Paul Vernier", "C9300-48P", "ATLAS-2027"], {"C9300-48P"}) == [("Personne", "Paul Vernier"), ("Projet", "ATLAS-2027")]   # N945
+assert d.classement("1 projet", ["C9300-48P"]) == [("Projet", "C9300-48P")]   # fiches absentes : masqué
 assert d.valeurs_de("1. Paul Vernier\n2) 3 mars 2027\n3. ?", 3) == {1: "Paul Vernier", 2: "3 mars 2027"}   # N945
 assert d.valeurs_de("1 = Lille\n2: ?\n[[3]] = 12,5\n9 = x", 3) == {1: "Lille", 3: "12,5"}
 assert d.valeurs_de("Nom : Paul\n**Date de la visite** : 3 mars\nNuméro du badge : ?", 3, ["Nom", "Date de la visite", "Numéro du badge"]) == {1: "Paul", 2: "3 mars"}   # N945
+for x, n, l, attendu in (("[[1]] Paul Vernier\n[[2]] ?", 2, (), {1: "Paul Vernier"}), ("1. Nom : Paul\n2. **Date** = 3 mars\n3. Badge", 3, ["Nom", "Date", "Badge"], {1: "Paul", 2: "3 mars"}),
+                         ("Il me manque :\n1. Le badge\n2. La date", 3, (), {}), ("1. Quelle est la date ?\n2. ? (à demander)", 2, (), {}),   # une liste de remarques n’est pas un remplissage
+                         ("3 mars 2027\n3.03.2027\n03/03/2027\n2.5 kg\n10:30 départ", 12, (), {}), ("Visa : Léa\nNom : Paul", 3, ["Visa", "Visa", "Nom"], {3: "Paul"})):
+    assert d.valeurs_de(x, n, l) == attendu, (x, d.valeurs_de(x, n, l))   # N799
 try:
     import lxml.etree
 except ImportError:
@@ -17772,7 +17787,8 @@ essai_retouche_partage() {
   printf '%s\n' "from sqlalchemy.ext.asyncio import AsyncSession" "def f(messages, chat, user):" "    for message in messages:" \
     "        if user is None or (message.get('user_id') or chat.user_id) != user.id:" "            pass" > "$t/chats.origine.py"
   printf '%s\n' "from open_webui.models.access_grants import AccessGrants" "async def g(user, features, metadata):" \
-    "    a = await memory_context_enabled(user, features)" "    b = await memory_context_enabled(user, features)" "    return a, b" > "$t/middleware.origine.py"
+    "    a = await memory_context_enabled(user, features)" "    b = await memory_context_enabled(user, features)" "    return a, b" \
+    "def bases(knowledge_tags, metadata):" "    return ('<attached_knowledge>\\n' + '\\n'.join(knowledge_tags) + '\\n</attached_knowledge>'" "    )" > "$t/middleware.origine.py"
   python3 - "$t" <<< "$py" || r=1
   python3 -I - "$t" <<'PY' || r=1
 import sys, types, asyncio
@@ -17805,6 +17821,10 @@ for lien, partage, attendu in ((None, [1], False), ("s", [], False), (None, [], 
     async def memory_context_enabled(u, f): return True
     n = types.ModuleType("n"); n.AccessGrants = AG; n.memory_context_enabled = memory_context_enabled; exec(src, n.__dict__)
     assert asyncio.run(n.g(None, None, {"chat_id": "x"})) == (attendu, attendu), (lien, partage)
+# N798 : la liste des bases reste ; elle dit où est le fichier joint, quand il y en a un.
+for x, dit in (({}, False), ({"files": None}, False), ({"files": [{"type": "collection"}]}, False), ({"files": [{"type": "file"}]}, True), ({"files": [], "hibou_document": {"action": "remplir"}}, True)):
+    liste = n.bases(["<a/>", "<b/>"], x)
+    assert liste.startswith("<attached_knowledge>\n<a/>\n<b/>\n</attached_knowledge>") and ("Le fichier joint" in liste) == dit, (x, liste)
 PY
   printf 'rien\n' > "$t/middleware.origine.py"; ! python3 - "$t" <<< "$py" 2>/dev/null || r=1
   grep -q '/srv/hibou/owui-retouches/chats.py:/app/backend/open_webui/routers/chats.py:ro' "$0" || r=1

@@ -149,7 +149,7 @@ def quiz():
     texte = demander("Fais un quiz de quatre questions sur ce document", note())
     bloc = re.search(r"```quiz\n(.*?)```", texte, re.S)
     assert bloc, f"pas de quiz : « {extrait(texte)} »"
-    questions = [q for q in re.split(r"\n\s*\n", bloc[1].strip()) if q.strip()]
+    questions = [q for q in re.split(r"\n\s*\n", bloc[1].strip()) if q.strip() and not re.fullmatch(r"#+ .*", q.strip())]   # la page passe aussi un titre écrit dans le bloc
     fausses = [q for q in questions if len(re.findall(r"^\+ ", q, re.M)) != 1 or not re.search(r"^- ", q, re.M) or not re.search(r"^> ", q, re.M)]
     assert len(questions) >= 3 and not fausses, f"{len(questions)} question(s), {len(fausses)} mal formée(s)"
     ecran("creations-quiz", f"{CHAT}/c/{derniere['cid']}")
@@ -163,6 +163,16 @@ def presentation():
     tout = " ".join(f.text_frame.text for s in d.slides for f in s.shapes if f.has_text_frame)
     assert len(d.slides) >= 3 and "sauvegarde" in tout.lower(), f"{len(d.slides)} diapositive(s) : « {extrait(tout)} »"
     return f"{len(d.slides)} diapositives"
+
+
+def fichier_resume():
+    texte = demander("Résume ce document en trois phrases.", note())
+    assert "sauvegarde" in texte.lower() and any(x in texte for x in ("21", "90", "40")), f"fichier joint ignoré : « {extrait(texte)} »"
+
+
+def fichier_compare():
+    demander("Compare ce document à notre procédure de sauvegarde : qu’est-ce qui diffère ?", note())
+    assert any("knowledge" in (x or "") for x in derniere["outils"]), "la documentation n’a pas été cherchée"
 
 
 def fiche_revision():
@@ -454,6 +464,8 @@ def apres(role):
         controle("Anonymiser un document Word, puis remettre les noms (N773)", anonymiser_word)
         controle("Remplir un modèle Word (N774)", trois(remplir_word))
         controle("Remplir un formulaire Excel (N774)", trois(remplir_excel))
+        controle("Fichier joint : résumé (N798)", trois(fichier_resume))
+        controle("Fichier joint comparé à la documentation (N798)", trois(fichier_compare))
         controle("Quiz (N776)", trois(quiz))
         controle("Présentation PowerPoint (N777)", trois(presentation))
         controle("Fiche de révision (N777)", trois(fiche_revision))

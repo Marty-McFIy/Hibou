@@ -1,7 +1,7 @@
 """
 title: Fiches des équipements
 author: Hibou
-version: 0.35.0
+version: 0.35.1
 description: Quand une question cite un modèle d'équipement (commutateur, serveur, pare-feu, onduleur…), joint sa fiche livrée avec Hibou : ports, PoE, alimentation, dimensions, lien du constructeur.
 """
 # N791 : lecture automatique, sans outil de plus ni passage par les extraits : « C9300-48P » et « C9300-48T » se ressemblent trop
@@ -21,7 +21,9 @@ SURNOMS = {"cisco": "catalyst|nexus|meraki", "hpe": "hp|aruba|proliant|procurve"
 MATERIEL = (r"\b(switchs?|switches|commutateurs?|routeurs?|serveurs?|pare-feux?|firewalls?|bornes?|onduleurs?|pdu|nas|baies?|chassis|equipements?|materiels?|modeles?|"
             r"datasheets?|fiches? techniques?)\b")
 MESURE = r"\d{1,5}(w|v|a|g|m|k|s|h|u|x|p|go|to|mo|gb|tb|mb|va|kva|kg|mm|cm|ms|ghz|mhz|gbps|mbps|gbits?|mbits?|ports?)"   # « 250 W » n'est pas un modèle
-SUITE = r"\b(ports?|poe|poids|pese|alimentations?|consommation|consomme|watts?|hauteur|sfp|prises?|racks?|u|console|emplacements?|datasheet|reference|constructeur)\b"
+SUITE = (r"\b(ports?|poe|poids|pese|alimentations?|consommation|consomme|watts?|hauteur|sfp|prises?|racks?|u|console|emplacements?|datasheet|reference|constructeur|"
+         # Absents des fiches : sans la fiche et sa consigne sous les yeux, le modèle inventait un débit (N945).
+         r"debit|bande passante|performances?|commutation|pps|memoire|ram|prix|coute?|tarif|fin de (support|vie))\b")
 _base = {}
 
 
@@ -138,16 +140,13 @@ class Filter:
         try:
             if not _base.get("fiches"):
                 _base.update(charger(DOSSIER))
-            trouves = chercher(_base, lire(demandes[-1]))
-            # « Et son poids ? » : l'équipement est dans la question d'avant.
-            if not trouves and len(demandes) > 1 and len(lire(demandes[-1])) < 120 and re.search(SUITE, plat(lire(demandes[-1]))):
-                trouves = chercher(_base, lire(demandes[-2]))
+            # « Et son poids ? », puis « Quel est son débit ? » : l'équipement est dans une question d'avant, tant que la conversation reste sur lui.
+            for d in demandes[:-6:-1]:
+                trouves = chercher(_base, lire(d))
+                if trouves or len(lire(d)) >= 120 or not re.search(SUITE, plat(lire(d))):
+                    break
         except (OSError, ValueError):      # fiches absentes ou abîmées : la question part telle quelle
             return body
-        # Débit, prix… : jamais dans une fiche (jointe ici ou plus haut dans la conversation), un chiffre rendu serait inventé (N945).
-        if __metadata__ is not None and re.search(HORS_FICHE, plat(lire(demandes[-1]))) and (
-                trouves or any("/fiches-livrees/" in str(m.get("content")) for m in (body.get("messages") or [])[:-1])):   # réponse d'avant tirée d'une fiche
-            __metadata__["hibou_hors_fiche"] = True
         if trouves:
             ajout, c = texte(_base, trouves), demandes[-1].get("content")
             if isinstance(c, list):
@@ -156,27 +155,6 @@ class Filter:
                 demandes[-1]["content"] = (c or "") + ajout
         return body
 
-
-    async def outlet(self, body: dict, __metadata__: dict = None) -> dict:
-        m = (body.get("messages") or [{}])[-1]
-        if not (__metadata__ or {}).pop("hibou_hors_fiche", None) or m.get("role") != "assistant":
-            return body
-        texte_ = m.get("content") or ""
-        # Un chiffre tiré de la base « Hibou · Matériel » porte un renvoi [1] : gardé. Sans renvoi, il ne vient que du modèle.
-        if not re.search(CHIFFRE_INVENTE, texte_) or re.search(r"\[\d+(?:[#, ]+\d+)*\]", texte_):
-            return body
-        source = next(iter(re.findall(r"https?://\S+/fiches-livrees/\S+", texte_)), "")
-        texte_ = ("La fiche de l'équipement livrée avec Hibou ne donne pas cette valeur, et aucun document de la base « Hibou · Matériel » ne la cite : "
-                  "regarde la fiche technique du constructeur." + (f"\n\nSource : {source}" if source else ""))
-        m["content"] = texte_
-        morceaux = [t for x in m.get("output") or [] if x.get("type") == "message" for t in x.get("content") or [] if t.get("type") == "output_text"]
-        for i, t in enumerate(morceaux):
-            t["text"] = texte_ if i == len(morceaux) - 1 else ""
-        return body
-
-
-HORS_FICHE = r"\b(debit|bande passante|performances?|capacite de commutation|commutation|pps|memoire|ram|prix|cout|tarif|fin de (support|vie)|eol)\b"
-CHIFFRE_INVENTE = r"\d\s*(?:[GMT]bit|[GMT]b/s|[GMT]bps|[GMT]o/s|Mpps|€|euros?|Go de (?:RAM|mémoire))"
 
 if os.environ.get("HIBOU_AUTOTEST"):
     import asyncio
@@ -195,11 +173,8 @@ if os.environ.get("HIBOU_AUTOTEST"):
               "réserve portée à max(16 Go) pour le serveur",
               "erreur 0x80070005 sur le poste PC-0142", "mets le port 8080 en écoute", "ticket 4500 du serveur", "SHA256 ou MD5 ?", "le guide de 2025"):
         assert not _q(t), (t, _q(t))
-    _md = {}
-    asyncio.run(Filter().inlet({"messages": [{"role": "user", "content": "x"}, {"role": "assistant", "content": "48 ports. Source : https://f/fiches-livrees/cisco.md"},
-                                             {"role": "user", "content": "Quel est son débit ?"}]}, _md))
-    assert _md.get("hibou_hors_fiche"), _md
-    _r = asyncio.run(Filter().outlet({"messages": [{"role": "assistant", "content": "Débit : 176 Gbps. Source : https://f/fiches-livrees/cisco.md#x"}]}, _md))
-    assert "ne donne pas" in _r["messages"][0]["content"] and "fiches-livrees/cisco.md" in _r["messages"][0]["content"], _r   # N945
-    _r = asyncio.run(Filter().outlet({"messages": [{"role": "assistant", "content": "Débit : 176 Gbps [1]."}]}, {"hibou_hors_fiche": True}))
-    assert "176" in _r["messages"][0]["content"], _r
+    _d = lambda *x: [{"role": "user", "content": t} for t in x]
+    for _m, _attendu in ((_d("Combien de ports PoE sur le C9300-48P ?", "Et son poids ?", "Quel est son débit ?"), True),
+                         (_d("Combien de ports PoE sur le C9300-48P ?", "Merci. Rédige un courriel d'absence.", "Quel est son débit ?"), False)):
+        asyncio.run(Filter().inlet({"messages": _m}))
+        assert ("Elles ne donnent ni débit" in _m[-1]["content"]) == _attendu, _m[-1]

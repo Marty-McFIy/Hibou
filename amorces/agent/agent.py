@@ -331,7 +331,7 @@ def traiter(t, ids, plan=False, confie=""):
             fil = "\n\n".join(f"@{(c.get('user') or {}).get('login', '?')} : {(c.get('body') or '').strip()[:6000 if est_plan(c) else 1500]}" for c in messages)
             demande = (f"Dans le dépôt {ORG}/{depot}, {'prépare le plan du' if plan else 'traite le'} ticket n° {n} : « {t['title']} ».\n\n{corps}\n\n"
                        + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "")
-                       + ("Un plan ne pose pas de question : un choix que le ticket laisse ouvert va dans « À décider », avec ce que tu proposes (N945).\n\n" if plan else
+                       + ("Un plan ne pose pas de question : un choix que le ticket laisse ouvert va dans « À décider », avec ce que tu proposes.\n\n" if plan else
                           "Si la demande est trop floue pour être faite sans deviner, n'écris aucun code : réponds seulement par une ligne "
                           "« QUESTIONS : » suivie de tes questions, courtes et numérotées.\n\n"))
             if plan:

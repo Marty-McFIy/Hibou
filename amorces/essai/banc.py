@@ -337,9 +337,9 @@ def autotest():
     assert liste(VERSIONS, "MANUEL")["commun"], "liste des essais à la main vide"
     for _, args, motif in (c for cs in liste(VERSIONS, "COMMANDES").values() for c in cs):
         assert args and re.compile(motif), args
-    with open(os.path.join(VERSIONS, "_outils.py"), encoding="utf-8") as f:   # taux : seul, le reste du fichier attend le compte administrateur
-        g = {}
-        exec(compile(ast.Module([n for n in ast.parse(f.read()).body if getattr(n, "name", "") == "taux"], []), "_outils.py", "exec"), g)
+    with open(os.path.join(VERSIONS, "_outils.py"), encoding="utf-8") as f:   # seuls, le reste du fichier attend le compte administrateur
+        g = {"derniere": {}, "bruts": {"m": "1 = R\tok\tfaux"}, "statuts": {}}
+        exec(compile(ast.Module([n for n in ast.parse(f.read()).body if getattr(n, "name", "") in ("taux", "garder")], []), "_outils.py", "exec"), g)
     for bons, attendu in ((5, "5 fois sur 5"), (4, "4 fois sur 5 ; ratés : non"), (3, "3 fois sur 5 ; ratés : non | non ; il en faut 4")):
         suite = iter([True] * bons + [False] * (5 - bons))
 
@@ -349,6 +349,10 @@ def autotest():
             assert g["taux"](modele)() == attendu and bons >= 4
         except AssertionError as e:
             assert bons < 4 and str(e) == attendu, (bons, e)
+    g["derniere"].update(aid="m", demande="Remplis", outils=[], texte="R\tok\tremplie")   # réponse d’un essai raté : gardée une fois, jamais lue comme un résultat
+    with contextlib.redirect_stdout(io.StringIO()) as s:
+        g["garder"]("Word"), g["garder"]("Word")
+    assert s.getvalue().count("remplie") == 1 and "1 = R" in s.getvalue() and lire(s.getvalue()) == ([], {}), s.getvalue()
     print("banc automatique : autotest réussi")
 
 

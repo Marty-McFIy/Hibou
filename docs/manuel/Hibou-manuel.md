@@ -1667,6 +1667,25 @@ La mise à jour suivante remettrait les modèles du bundle : change-les d’abor
 1. Ajoute-le à la liste voulue du dossier `miroir.d/` : `maven-packages.txt`, `nuget-packages.txt`, `cargo-crates.txt`…
 2. Relance `./hibou telecharger`, puis `./hibou mettre-a-jour forge`.
 
+La sélection de départ, à compléter ou élaguer :
+
+| Groupe | À quoi il sert |
+| --- | --- |
+| Python, web et API | sites et API : FastAPI, Django, Flask, envoi de fichiers, contrôle des adresses électroniques |
+| Python, données et bases | valider des données, parler à PostgreSQL, MySQL et Redis |
+| Python, calcul et fichiers | tableaux, graphiques, Excel, Word, PDF, Parquet |
+| Python, outils | ligne de commande, réglages, journaux |
+| Python, infra et sécurité | piloter équipements réseau, Proxmox, Windows et annuaire ; chiffrement et mots de passe |
+| Python, tests et qualité | tests, mise en forme, types |
+| npm, langage et outils | TypeScript et contrôle du code |
+| npm, interfaces | React, Vue, Vite et feuilles de style |
+| npm, serveurs et utilitaires | API Node, bases de données, dates, journaux |
+| npm, tests | tests du code et des composants React |
+| Maven, NuGet, Cargo, Go | tests, JSON, journaux et outils courants de Java, .NET, Rust et Go |
+| Images Docker | Python, Node, Nginx, PostgreSQL, MariaDB, Redis et systèmes de base |
+
+Une nouvelle version peut enrichir la sélection de départ. Une liste que tu as changée est gardée : `telecharger` nomme alors ce qui lui manque, à ajouter si tu en as besoin.
+
 ## Prévenir l’équipe
 
 Chaque mise à jour affiche un bandeau dans le chat et envoie une notification, puis les retire à la fin. Si elle s’arrête en route, le bandeau reste.
@@ -1917,6 +1936,8 @@ La création d’images (ComfyUI) demande une carte à elle seule : 8 Go ou plus
 | NemoChonk Nano | gratuite sous un milliard de dollars de revenus annuels, hors vente du modèle comme service |
 
 Les fiches d’équipements livrées viennent de la bibliothèque publique de NetBox, versée au domaine public (CC0). Aucun PDF de constructeur n’est livré.
+
+Les paquets de HibouFactory gardent chacun leur licence, lisible dans le paquet. Ceux ajoutés en 0.35.0 sont tous libres, dépendances comprises : MIT, BSD, Apache 2.0, ISC et Unlicense.
 
 Le 7B vient du dépôt `mradermacher/Qwen2.5-Coder-7B-GGUF`, à une révision figée dans `versions.lock`.
 

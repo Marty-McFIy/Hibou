@@ -60,6 +60,10 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Jamais fusionnée sans toi** : sur un dépôt créé à la main, sans approbation exigée, la pull request de l’agent attend une personne (N925).
 - **HibouFactory** : le dépôt de paquets de la forge a son nom, dans la barre du haut de la forge et sur la page d’accueil. Adresses, jetons et réglages
   des postes ne changent pas (N793).
+- **Plus de paquets au départ** : Proxmox, équipements réseau et Windows (`proxmoxer`, `napalm`, `pysnmp`, `pywinrm`), formulaires FastAPI, tests React,
+  PDF et gros tableaux. Environ 200 Mo de plus dans le bundle. Une liste `miroir.d/` que tu as changée est gardée, et `telecharger` dit ce qui lui manque. Les paquets pip et npm
+  déjà bons ne sont plus retéléchargés (N794).
+- **npm sans Internet** : `npm install vitest`, `eslint`, `jest`, `vite` ou `jsdom` échouait depuis la forge ; corrigé pour l’agent, les tests et les aperçus (N797).
 - **Logos dans la forge** : chaque équipe a le sien devant son nom, en Nuit et en Brume ; une équipe que tu ajoutes reçoit le logo commun. Les organisations
   `hibou-administration` et `hibou-equipes` ont aussi le leur, même sans le chat, et un logo choisi à la main n’est plus remplacé (N795, N796).
 - **npm à jour** : la pull request du lundi met aussi à jour `package.json` et son fichier de verrouillage (N814).

@@ -4803,6 +4803,30 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Test : vraie Forgejo 17.0.5, comptes administrateur, dev et doc, en français, en anglais et sur téléphone : lien vu et ouvert, paquet affiché, lien absent hors connexion. Autotest :
   image illisible, clé absente, miroir non installé. Pas essayé sur un serveur Hibou.
 
+### N794 — Sélection de départ sans outils d’infrastructure ni de test React
+
+- Demande : compléter les listes de départ. Ajoutés en Python : `python-multipart`, `email-validator`, `reportlab`, `pyarrow`, `napalm`, `pysnmp`, `proxmoxer`, `pywinrm` ;
+  en npm : `@types/react`, `@types/react-dom`, `jsdom`, `@testing-library/react`, et `@testing-library/dom`, qu’il demande sans que le miroir l’apporte (`--legacy-peer-deps`).
+- Défaut trouvé en l’essayant : `napalm` demande `pyeapi`, livré en source seulement. Sans Internet, pip ne pouvait pas le construire : `setuptools` rejoint la liste.
+- Bundle existant : ses listes ne changeaient jamais. Celles de départ restées intactes (empreintes de la 0.9.3 à la 0.35.0) sont remplacées ; une liste modifiée est gardée, et `telecharger`
+  nomme ce qui lui manque.
+- Poids mesuré : 498 puis 693 Mo de paquets Python pour 3.11, 3.12 et 3.13, dont 188 Mo pour `pyarrow` ; 3,9 Mo de plus en npm. Aucune version déjà présente ne change.
+- Test : `pip download` de la liste entière sur les trois versions de Python ; chaque ajout installé et importé dans un conteneur sans réseau, les pilotes ios, nxos, eos et junos de napalm compris ;
+  un test React en TypeScript réussi avec Node 22. Listes neuve, intacte, modifiée et vide : autotest et essai à la main. Pas essayé : un `telecharger` complet au banc.
+- Reprise : `hibou-miroir.py` effaçait `pypi/` et `npm/` puis reprenait tout. Un fichier dont l’empreinte est bonne est gardé, un fichier abîmé est repris, une ancienne version est retirée.
+  Essayé avec un fichier abîmé, un manquant et un périmé : même dossier qu’un téléchargement neuf ; npm, 722 fichiers sur 724 gardés. Les autres formats sont refaits comme avant.
+- Licences relevées dans chaque paquet ajouté, dépendances comprises : Python, MIT, BSD, Apache 2.0, ISC et Unlicense ; npm, 32 MIT, 3 BSD, 2 Apache 2.0, 1 ISC. Aucun script d’installation npm.
+- Import : 56 fichiers Python publiés dans une vraie Forgejo 17.0.5, puis les huit ajouts installés depuis elle, sans Internet.
+
+### N797 — `npm install vitest` échoue depuis la forge
+
+- Constat, trouvé en essayant N794 sur une vraie Forgejo sans Internet : 11 des 38 paquets npm de la sélection ne s’installent pas (`vitest`, `eslint`, `jest`, `vite`, `ws`, `pg`…),
+  « 404 'happy-dom@*' is not in this registry ». Dix ne viennent pas de N794 : le défaut est plus ancien.
+- Cause : npm demande au registre les dépendances « peer » facultatives, que le miroir n’a pas (il est préparé avec `--legacy-peer-deps`).
+- Diff : même réglage pour qui installe : `npmrc` de l’agent, des aperçus et de la mise à jour du lundi, variable du runner de la CI (les dépôts existants en profitent), ligne dans le fichier d’accès.
+- Conséquence : npm n’ajoute plus seul une dépendance « peer » obligatoire ; il faut la nommer (`@testing-library/dom` avec `@testing-library/react`).
+- Test : les 38 paquets installés un par un, sans Internet : 11 échecs sans le réglage, aucun avec. `npm ci` sur un verrou fait sans le réglage, puis tests : réussis dans les deux cas.
+
 ## Logos dans la forge, 0.35.0 (N795, N796)
 
 ### N795 — Les équipes de la forge n’ont pas de logo

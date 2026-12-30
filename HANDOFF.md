@@ -8,7 +8,7 @@ Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843, puis N845, N846 ;
 relevé du banc de la 0.28.0 : N782 à N789, N792, N828, N829, N847 à N849.
-Dépôt de paquets nommé HibouFactory : N793. Logos des équipes et des organisations de la forge : N795, N796. Numéros libres : N797 à N799 ; banc : N920 à N941 pris, libre à partir de N942. Contient la 0.28.0 publiée
+Dépôt de paquets nommé HibouFactory : N793 ; ses paquets de départ : N794, N797. Logos des équipes et des organisations de la forge : N795, N796. Numéros libres : N798 et N799 ; banc : N920 à N941 pris, libre à partir de N942. Contient la 0.28.0 publiée
 le 29/12 (corrections du banc N896 à N919 et N932 à N941 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Rien n’est essayé sur un serveur Hibou, sur une carte ni avec le vrai modèle de dev.**
 
@@ -106,6 +106,7 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les passages 1, 7
   request avec son verrou, CI verte (N814).
 26. Un projet .NET en `net8.0` (application, puis site web), construit par l’agent et par la CI, sans Internet : réussi. Ajoute-lui un paquet absent du miroir. Attendu : l’alerte
   « Dépendance manquante » nomme ce projet (N847) et HibouFactory. Lien « HibouFactory » dans la barre de la forge (comptes A et B) et sur l’accueil : la liste des paquets s’ouvre (N793).
+  Dans un environnement Python neuf de Hibou · Code, `pip install napalm proxmoxer` puis `npm install vitest` réussissent (N794, N797 ; si `miroir.d/` a été changé, `telecharger` a nommé ce qui manque).
   Page de l’organisation `hibou` (Ctrl+F5 la première fois) : un logo devant chaque équipe, en Nuit et en Brume ; `hibou-administration` et `hibou-equipes` ont le leur (N795, N796).
 
 **Passage 5 : Administration**

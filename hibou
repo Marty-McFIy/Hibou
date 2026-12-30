@@ -6388,7 +6388,7 @@ groups:
       - alert: DependanceManquante   # 0.19.0 (#55) : paquet demandé au miroir de forge et absent
         expr: max by (type, paquet, demandeur) (hibou_miroir_manquant) > 0
         for: 0m
-        annotations: { resume: "{{ $labels.type }} : {{ $labels.paquet }} demandé au miroir de forge{{ with $labels.demandeur }} par {{ . }}{{ end }} et absent ({{ $value }} fois en 7 jours). Ajoute-le à miroir.d sur la machine de préparation, puis apporte un bundle neuf." }
+        annotations: { resume: "{{ $labels.type }} : {{ $labels.paquet }} demandé à HibouFactory{{ with $labels.demandeur }} par {{ . }}{{ end }} et absent ({{ $value }} fois en 7 jours). Ajoute-le à miroir.d sur la machine de préparation, puis apporte un bundle neuf." }
       - alert: RetraitsEnMasse   # N193 : départs en masse retenus, confirmés au passage suivant de la synchronisation
         expr: max(hibou_retraits_en_masse) > 0
         for: 0m
@@ -7104,6 +7104,7 @@ installer_forge() {
     umask 022
   fi
   rsync -a "$b/charte/forgejo/public/" /srv/forgejo/data/gitea/public/
+  nom_paquets
   rsync -a "$b/charte/" /srv/hibou/charte/
   tutoiement_owui "$b"
   creations_owui "$b"
@@ -7839,12 +7840,29 @@ PYA
   saute miroir || importer_miroir "$b"
 }
 
+# N793 : le dépôt de paquets de la forge s’appelle HibouFactory. Lien dans la barre du haut pour tous (les équipes dev et doc lisent
+# les paquets, mais Forgejo ne leur montre pas l’onglet), et onglet « Paquets » renommé pour qui le voit.
+# Traduction reprise de l’image à chaque mise à jour. Française seulement : sans l’anglaise d’origine, qui remplace toute phrase
+# manquante, Forgejo refuse de démarrer.
+nom_paquets() {  # [dossier de Forgejo]
+  local g=${1:-/srv/forgejo/data/gitea} f=options/locale_next/locale_fr-FR.json l=templates/custom/extra_links.tmpl
+  rm -f "$g/$l"
+  [[ "${HIBOU_MIROIR:-0}" == 1 ]] || { rm -f "$g/$f"; return 0; }
+  install -d "$g/${f%/*}" "$g/${l%/*}"
+  printf '%s\n' '{{if .IsSigned}}<a class="item{{if .IsPackagesPage}} active{{end}}" href="{{AppSubUrl}}/hibou/-/packages">HibouFactory</a>{{end}}' > "$g/$l"
+  if docker run --rm --network none --user git --entrypoint forgejo "${IMAGES[forgejo]}" embedded view "$f" 2>/dev/null \
+      | jq -e 'if has("packages.title") then ."packages.title" = "HibouFactory" else error("clé absente") end' > "$g/$f.n" 2>/dev/null; then
+    mv "$g/$f.n" "$g/$f"
+  else rm -f "$g/$f.n" "$g/$f"; note "Onglet de la forge non renommé : il garde « Paquets », le lien HibouFactory reste."; fi
+  chmod -R a+rX "$g/options" "$g/templates"
+}
+
 # Paquets du bundle publiés dans Forgejo (organisation hibou), depuis l’image hibou/miroir.
 importer_miroir() {  # bundle [forcer]
   local b="${1:-$BUNDLE}" ok=1 empreinte
   [[ -d "$b/mirror" ]] || { [[ "${HIBOU_MIROIR:-0}" == 1 ]] && note "Pas de dossier mirror dans le bundle : miroir sauté."; return 0; }
   exiger_root; secrets "$b"
-  etape "Miroir de dépendances vers Forgejo"
+  etape "Miroir de dépendances vers HibouFactory"
   # Miroir inchangé depuis le dernier import réussi : rien à republier (une à deux minutes gagnées à chaque mise à jour).
   empreinte=$( { grep -E '  (\./)?mirror/' "$b/SHA256SUMS" 2>/dev/null || (cd "$b" && find mirror -type f -printf '%p %s %T@\n' | sort); } | sha256sum | cut -c1-32)
   if [[ -z "${2:-}" && "$(cat /srv/hibou/etat/miroir.empreinte 2>/dev/null)" == "$empreinte" ]]; then
@@ -7869,14 +7887,14 @@ importer_miroir() {  # bundle [forcer]
     "http://127.0.0.1:3000/api/v1/users/$HIBOU_ADMIN_NOM/tokens" | jq -r '[.[] | select(.name | startswith("miroir-"))] | last | .id')" >/dev/null 2>&1 || true
   if (( ok )); then
     install -d /srv/hibou/etat; printf '%s' "$empreinte" > /srv/hibou/etat/miroir.empreinte
-    fait "Paquets publiés dans Forgejo : https://forge.$DOMAINE/hibou/-/packages"
+    fait "Paquets publiés dans HibouFactory : https://forge.$DOMAINE/hibou/-/packages"
   fi
 }
 
 # Réseau isolé (0.16.0, #46) : même règle pour le chat, Hibou · Code et OpenCode. Les modèles proposaient de télécharger
 # des logiciels (PuTTY, paquets depuis Internet) : impossible ici, et une fausse piste pour la personne.
 hors_ligne_consigne() {
-  echo "Le réseau de l’équipe est isolé d’Internet, c’est voulu. Ne propose jamais de télécharger quoi que ce soit (logiciel, paquet, image, mise à jour, modèle), ni d’ouvrir un site Internet, et ne donne aucun lien externe. Utilise ce qui existe ici : les outils déjà installés sur les postes et les serveurs (Windows 10 et 11 ont le client OpenSSH intégré : ssh, scp et sftp se lancent directement dans PowerShell, sans WSL ni autre logiciel ; ne recommande que des outils déjà présents), les miroirs pip, npm et conteneurs de Forgejo (https://forge.$DOMAINE), la documentation interne. Si rien ne convient, dis que l’administrateur peut faire entrer l’outil par le bundle hors ligne, sans proposer de lien. Tutoie toujours la personne : « tu », « ton », « ouvre », « lance », jamais « vous », « votre », « ouvrez » ni « lancez », même dans les étapes et les exemples."
+  echo "Le réseau de l’équipe est isolé d’Internet, c’est voulu. Ne propose jamais de télécharger quoi que ce soit (logiciel, paquet, image, mise à jour, modèle), ni d’ouvrir un site Internet, et ne donne aucun lien externe. Utilise ce qui existe ici : les outils déjà installés sur les postes et les serveurs (Windows 10 et 11 ont le client OpenSSH intégré : ssh, scp et sftp se lancent directement dans PowerShell, sans WSL ni autre logiciel ; ne recommande que des outils déjà présents), HibouFactory, le dépôt de paquets de la forge (pip, npm, conteneurs… : https://forge.$DOMAINE/hibou/-/packages), la documentation interne. Si rien ne convient, dis que l’administrateur peut faire entrer l’outil par le bundle hors ligne, sans proposer de lien. Tutoie toujours la personne : « tu », « ton », « ouvre », « lance », jamais « vous », « votre », « ouvrez » ni « lancez », même dans les étapes et les exemples."
 }
 
 consignes_agent() {  # AGENTS.md global d’OpenCode : ton de la charte et circuit Forgejo
@@ -7927,7 +7945,7 @@ Forgejo a une seule adresse : https://forge.$DOMAINE (\$FORGEJO_URL). Aucun autr
 ## Hors ligne
 - $(hors_ligne_consigne)
 - Internet n'existe pas ici : pypi.org, npmjs.com, github.com et opencode.ai ne répondent pas. N'essaie pas.
-- pip, npm, Go, Maven, Gradle, NuGet et Cargo passent déjà par le miroir de Forgejo (réglages en place, rien à configurer ; Gradle : pas de wrapper, la commande gradle de l’image). Un paquet absent du miroir : dis-le (l’administrateur reçoit une alerte), ne contourne pas.
+- pip, npm, Go, Maven, Gradle, NuGet et Cargo passent déjà par HibouFactory, le dépôt de paquets de la forge, appelé aussi « miroir » (réglages en place, rien à configurer ; Gradle : pas de wrapper, la commande gradle de l’image). Un paquet absent du miroir : dis-le (l’administrateur reçoit une alerte), ne contourne pas.
 - pytest est déjà installé dans le système : \`python3 -m pytest\`.
 - Avant \`forgejo-pr\` : \`gitleaks dir . --redact --no-banner\` (aucun mot de passe, jeton ou clé dans le code) ; la CI de la pull request le refait, avec les failles connues des dépendances.
 - Pour un environnement Python : \`python3 -m venv --system-site-packages .venv\` (garde pytest ; un .venv isolé ne le voit pas et le miroir ne l'a pas forcément).
@@ -8125,6 +8143,7 @@ HTML
     deploie dev && lien_service "https://code.$DOMAINE/" code "Agent de code" "OpenCode : code, tests, pull requests."
     ! composant documentation || lien_service "https://docs.$DOMAINE/" document "Documentation" "La documentation validée de l’équipe."
     lien_service "https://forge.$DOMAINE/" dossier "Forge" "Dépôts, tickets, pull requests, ton compte."
+    [[ "${HIBOU_MIROIR:-0}" != 1 ]] || ! deploie dev || lien_service "https://forge.$DOMAINE/hibou/-/packages" telecharger "HibouFactory" "Paquets et images pour développer sans Internet."
     printf '</ul></section>\n<section><h2 class="t-intertitre">Administration</h2><ul class="hb-liste">\n'
     lien_service "/admin/" reglages "Administration" "Comptes, mises à jour, Hibou · Infra."
     ! composant supervision || lien_service "https://supervision.$DOMAINE/" oeil "Supervision" "Machines, cartes, modèles, évaluations."
@@ -10434,7 +10453,7 @@ fichier_acces() {
     echo; echo "Clés d’API personnelles (en-tête Authorization: Bearer <clé>), dans l’ordre de priorité :"
     echo "  https://llm-doc.$DOMAINE/v1   https://llm-dev.$DOMAINE/v1"
     for u in "${HIBOU_UTILISATEURS[@]}"; do IFS='|' read -r nom mail mdp eq k <<< "$u"; printf '  %-20s %-9s %s\n' "$nom" "$eq" "$k"; done
-    echo; echo "Paquets hors ligne (jeton Forgejo personnel avec read:package) :"
+    echo; echo "HibouFactory, paquets hors ligne (jeton Forgejo personnel avec read:package) :"
     echo "  pip  : pip config set global.index-url https://<compte>:<jeton>@forge.$DOMAINE/api/packages/hibou/pypi/simple"
     echo "  npm  : npm config set registry https://forge.$DOMAINE/api/packages/hibou/npm/"
     echo "         npm config set //forge.$DOMAINE/api/packages/hibou/npm/:_authToken <jeton>"
@@ -12781,7 +12800,7 @@ def depot(d):
             "content": base64.b64encode(neuf.encode()).decode(), "sha": c["sha"], "branch": BRANCHE,
             "message": f"Dépendances : {', '.join(p for g, p, *_ in tout if g == f) or f} à la version du miroir"})
     tableau = "\n".join(f"| `{p}` | {a} | **{n}** | {f} |" for f, p, a, n in tout)
-    corps = (f"Versions plus récentes disponibles dans le miroir de forge.\n\n| Paquet | Avant | Après | Fichier |\n| --- | --- | --- | --- |\n"
+    corps = (f"Versions plus récentes disponibles dans HibouFactory.\n\n| Paquet | Avant | Après | Fichier |\n| --- | --- | --- | --- |\n"
              f"{tableau}\n\nLes tests et la sécurité de la CI disent si la mise à jour passe. Lis les notes de version des paquets "
              f"qui changent de version majeure avant de fusionner.\n\n<sub>Hibou, chaque lundi : cette pull request est refaite "
              f"tant qu'elle reste ouverte.</sub>")
@@ -16852,6 +16871,14 @@ hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hib
     HIBOU_COMPOSANTS=chat; [[ "$(nouveautes_accueil "$n" | grep -c 'href="https://chat.x.lan/?q=[A-Za-z0-9%._-]*" ')" == "$(grep -cE '^chat\|.*\|[^|]+$' "$n")" ]] || exit 1
     HIBOU_COMPOSANTS=supervision HIBOU_ROLES=dev; [[ -z "$(nouveautes_accueil <(echo 'ci|A|b|'))" ]]
   ) || erreur "Nouveautés de la page d’accueil : à revoir."
+  # HibouFactory (N793) : lien et onglet posés ; une traduction illisible n’est jamais laissée à Forgejo ; rien sans miroir.
+  (
+    t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; declare -A IMAGES=([forgejo]=x); f=$t/options/locale_next/locale_fr-FR.json l=$t/templates/custom/extra_links.tmpl
+    docker() { echo '{"packages.title":"Paquets","a":"b"}'; }; HIBOU_MIROIR=1; nom_paquets "$t"
+    [[ "$(jq -c . "$f")" == '{"packages.title":"HibouFactory","a":"b"}' ]] && grep -q '/hibou/-/packages">HibouFactory<' "$l" || exit 1
+    for r in '' '{"a"' '{"a":"b"}'; do docker() { printf '%s' "$r"; }; nom_paquets "$t" >/dev/null; [[ ! -e "$f" && ! -e "$f.n" && -s "$l" ]] || exit 1; done
+    HIBOU_MIROIR=0; nom_paquets "$t"; [[ ! -e "$l" ]]
+  ) || erreur "Nom HibouFactory mal posé dans la forge."
   # Fiche de secours (N831) : serveurs, hôtes et ordre de redémarrage justes ; aucun secret ; rien de laissé vide.
   (
     HIBOU_COMPOSANTS="notifications"; HIBOU_VMID_FORGE=900 HIBOU_VMID_DOC=101 HIBOU_VMID_DEV=102 HIBOU_IP_FORGE=192.0.2.1 HIBOU_IP_DOC=192.0.2.2 HIBOU_IP_DEV=192.0.2.3

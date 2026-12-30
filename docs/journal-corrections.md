@@ -4787,6 +4787,20 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : droit ajouté au jeton de cette synchronisation, qui avait déjà `write:admin`.
 - Test : personne de la liste et personne créée dans Forgejo, sorties de l’équipe : dépôt effacé au passage.
 
+## HibouFactory, 0.35.0 (N793)
+
+### N793 — Le dépôt de paquets de la forge n’a pas de nom
+
+- Demande : l’appeler HibouFactory. Constat en l’essayant : les équipes dev et doc lisent ses paquets, mais Forgejo ne leur montre pas l’onglet « Paquets »
+  (leurs équipes n’ont pas cette unité) ; seul un administrateur le voyait.
+- Diff : `nom_paquets` pose un lien « HibouFactory » dans la barre du haut (`templates/custom/extra_links.tmpl`) et renomme l’onglet dans la traduction française,
+  reprise de l’image à chaque mise à jour. Ligne sur la page d’accueil si dev est installé. Consignes du chat et de l’agent, alerte `DependanceManquante`, pull request du
+  lundi et manuel disent HibouFactory. « Miroir » reste le nom de ce qui le remplit (`hibou miroir`, `miroir.d/`). Adresses, jetons, droits et métriques inchangés. Sans miroir, rien n’est posé.
+- Piège : une traduction **anglaise** vide empêche Forgejo de démarrer (« translation is missing for task »). Elle n’est donc pas touchée : en anglais, l’onglet reste « Packages ».
+  Française vide, coupée ou presque sans phrases : Forgejo démarre, essayé.
+- Test : vraie Forgejo 17.0.5, comptes administrateur, dev et doc, en français, en anglais et sur téléphone : lien vu et ouvert, paquet affiché, lien absent hors connexion. Autotest :
+  image illisible, clé absente, miroir non installé. Pas essayé sur un serveur Hibou.
+
 ## Démarrage du serveur de modèles, 0.35.0
 
 ### N781 — Modèle principal chargé seulement à la première question

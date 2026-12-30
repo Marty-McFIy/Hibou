@@ -195,7 +195,7 @@ de n-grammes dans la mémoire système de la VM : prévois cette RAM en plus (l�
 | `hibou comptes` | hôte de forge | Personnes : ajouter, équipes, priorité, retirer |
 | `hibou renouveler-secrets` | hôte de forge | Nouvelles clés et jetons, appliqués partout, anciens révoqués |
 | `hibou evaluer tout` | forge | Note les modèles ; scores dans Grafana |
-| `hibou miroir` | forge | Republie le miroir (paquets, dépôts git, images) |
+| `hibou miroir` | forge | Republie le miroir (paquets et images dans HibouFactory, dépôts git) |
 | `hibou configurer` | forge | Rejoue comptes, dépôts et connexion unique |
 
 </details>

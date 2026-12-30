@@ -4780,9 +4780,9 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : droit ajouté au jeton de cette synchronisation, qui avait déjà `write:admin`.
 - Test : personne de la liste et personne créée dans Forgejo, sorties de l’équipe : dépôt effacé au passage.
 
-## HibouFactory, 0.35.0 (N792)
+## HibouFactory, 0.35.0 (N793)
 
-### N792 — Le dépôt de paquets de la forge n’a pas de nom
+### N793 — Le dépôt de paquets de la forge n’a pas de nom
 
 - Demande : l’appeler HibouFactory. Constat en l’essayant : les équipes dev et doc lisent ses paquets, mais Forgejo ne leur montre pas l’onglet « Paquets »
   (leurs équipes n’ont pas cette unité) ; seul un administrateur le voyait.

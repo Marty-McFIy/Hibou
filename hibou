@@ -7840,7 +7840,7 @@ PYA
   saute miroir || importer_miroir "$b"
 }
 
-# N792 : le dépôt de paquets de la forge s’appelle HibouFactory. Lien dans la barre du haut pour tous (les équipes dev et doc lisent
+# N793 : le dépôt de paquets de la forge s’appelle HibouFactory. Lien dans la barre du haut pour tous (les équipes dev et doc lisent
 # les paquets, mais Forgejo ne leur montre pas l’onglet), et onglet « Paquets » renommé pour qui le voit.
 # Traduction reprise de l’image à chaque mise à jour. Française seulement : sans l’anglaise d’origine, qui remplace toute phrase
 # manquante, Forgejo refuse de démarrer.
@@ -16866,7 +16866,7 @@ hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hib
     HIBOU_COMPOSANTS=chat; [[ "$(nouveautes_accueil "$n" | grep -c 'href="https://chat.x.lan/?q=[A-Za-z0-9%._-]*" ')" == "$(grep -cE '^chat\|.*\|[^|]+$' "$n")" ]] || exit 1
     HIBOU_COMPOSANTS=supervision HIBOU_ROLES=dev; [[ -z "$(nouveautes_accueil <(echo 'ci|A|b|'))" ]]
   ) || erreur "Nouveautés de la page d’accueil : à revoir."
-  # HibouFactory (N792) : lien et onglet posés ; une traduction illisible n’est jamais laissée à Forgejo ; rien sans miroir.
+  # HibouFactory (N793) : lien et onglet posés ; une traduction illisible n’est jamais laissée à Forgejo ; rien sans miroir.
   (
     t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; declare -A IMAGES=([forgejo]=x); f=$t/options/locale_next/locale_fr-FR.json l=$t/templates/custom/extra_links.tmpl
     docker() { echo '{"packages.title":"Paquets","a":"b"}'; }; HIBOU_MIROIR=1; nom_paquets "$t"

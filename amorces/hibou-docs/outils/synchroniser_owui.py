@@ -115,6 +115,7 @@ def rattacher(bases_equipe):
                                       for b in bases_equipe]
         corps = {c: m.get(c) for c in ("id", "base_model_id", "name", "meta", "params", "access_grants", "is_active")}
         appel("POST", "/models/model/update", corps)
+    appel("GET", "/models")   # Open WebUI répond d'après sa liste en mémoire, refaite ici : sinon la nouvelle base n'est cherchée qu'au prochain chargement d'une page
 
 
 def synchroniser_procedures(dossier, site, groupes):

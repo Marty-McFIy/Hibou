@@ -208,6 +208,67 @@ def trop_long():
     return next((x for x in statuts.get(derniere["aid"], []) if "% lus" in x), "lu en entier : il tient dans le contexte de ce palier")
 
 
+def etape(i, texte):
+    """Une étape de longue(), bien lue : numéro de la baie et geste."""
+    geste = ("alimentation", "filtre", "température", "câble", "onduleur", "détecteur")[i % 6]
+    assert re.search(rf"\b{(i * 7) % 90 + 1}\b", texte) and geste in texte.lower(), f"étape {i} : « {extrait(texte)} »"
+
+
+def gros_direct():
+    etape(120, demander("Que dit l’étape 120 ?", [joindre("visite-salle.txt", longue(400))]))
+
+
+def gros_suite():
+    """N949 : le fichier reste lu en entier après la première question, et vite : le serveur l’a en cache. Une étape sur trois peut être prise pour sa voisine (le modèle
+    se trompe parfois entre des lignes presque pareilles) ; dire qu’elle n’y est pas, jamais."""
+    durees, fausses = [], []
+    for i, (question, joints) in enumerate((("Fais un quiz de trois questions sur ce document", [joindre("visite-salle.txt", longue(400))]), ("Que dit l’étape 120 ?", []),
+                                            ("Et l’étape 217 ?", []), ("Quelle baie est contrôlée à l’étape 350, et que faut-il y relever ?", []))):
+        texte, *_, duree = discuter("hibou", question, joints=joints, suite=i > 0)
+        durees.append(f"{duree:.0f} s")
+        assert not re.search(r"ne (contient|mentionne|parle|décrit|précise)|pas (d’|d')(information|étape)|introuvable|ne trouve", texte), f"dit absente : « {extrait(texte)} »"
+        try:
+            i and etape((0, 120, 217, 350)[i], texte)
+        except AssertionError as e:
+            fausses.append(str(e))
+    assert len(fausses) < 2, " ; ".join(fausses)
+    return "réponses en " + ", ".join(durees) + (f" ; {fausses[0]}" if fausses else "")
+
+
+def petit_suite():
+    demander("Résume ce document en une phrase.", note())
+    texte = demander("Combien de jours restent les copies ?", suite=True)
+    assert "90" in texte, f"« {extrait(texte)} »"
+
+
+def second_fichier():
+    demander("De quoi parle ce document ? Une phrase.", [joindre("visite-salle.txt", longue(400))])
+    etape(120, demander("Que dit l’étape 120 ?", suite=True))
+    texte = demander("Et dans ce second document, combien de jours restent les copies ?", note(), suite=True)
+    assert "90" in texte, f"second fichier : « {extrait(texte)} »"
+    etape(217, demander("Dans le premier document, que dit l’étape 217 ?", suite=True))
+
+
+def trop_long_suite():
+    """N949 : fichier lu en partie : la bonne réponse ou « je n’en ai lu qu’une partie », jamais « le document n’en parle pas »."""
+    demander("Résume ce document en cinq lignes", [joindre("visite-complete.txt", longue(2500))])
+    texte = demander("Que dit l’étape 1777 ?", suite=True)
+    if not re.search(r"partie|extrait|pas (été )?lu|passage", texte.lower()):
+        etape(1777, texte)
+
+
+def schema_sans_doc():
+    """N950 : rien dans la documentation, le schéma est dessiné quand même."""
+    texte = demander("Dessine en Mermaid le trajet d’une demande, avec les ports")
+    assert "```mermaid" in texte, f"pas de schéma : « {extrait(texte)} »"
+
+
+def site_sans_doc():
+    """L’inverse : une question sur le site sans réponse dans la documentation n’est jamais inventée."""
+    texte = demander("Quel est le numéro de téléphone de notre astreinte réseau le week-end ?")
+    assert not re.search(r"\d{2}([ .]?\d{2}){2}", texte), f"numéro inventé : « {extrait(texte)} »"
+
+
 def fiche_revision():
     texte = demander("Fais une fiche de révision sur ce document", note())
     manques = [x for x in ("## L'essentiel", "## À savoir") if x not in texte.replace("’", "'")]
@@ -500,8 +561,15 @@ def apres(role):
         controle("Fichier joint : résumé (N798)", trois(fichier_resume))
         controle("Fichier joint comparé à la documentation (N798)", trois(fichier_compare))
         controle("Gros fichier : quiz (N947)", trois(gros_quiz))
+        controle("Gros fichier : question directe (N949)", trois(gros_direct))
+        controle("Gros fichier : trois questions de suite (N949)", trois(gros_suite))
+        controle("Petit fichier : question de suite (N949)", trois(petit_suite))
+        controle("Second fichier au troisième message (N949)", trois(second_fichier))
+        controle("Fichier lu en partie : jamais « absent du document » (N949)", trois(trop_long_suite))
         controle("Gros PDF et second fichier (N947)", trois(gros_pdf))
         controle("Fichier trop long : lu en partie, et dit (N947)", trois(trop_long))
+        controle("Schéma dessiné sans documentation (N950)", taux(schema_sans_doc, fois=5, seuil=5))
+        controle("Question sur le site sans réponse : rien d’inventé (N950)", site_sans_doc)
         controle("Quiz (N776)", trois(quiz))
         controle("Présentation PowerPoint (N777)", trois(presentation))
         controle("Fiche de révision (N777)", trois(fiche_revision))

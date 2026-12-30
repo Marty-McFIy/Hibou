@@ -196,6 +196,8 @@ def lancer(modele, demande, outils=(), joints=(), reglages=None, suite=False, do
         messages[uid]["parentId"] = derniere["aid"]
         avant = [{"role": m["role"], "content": m["content"]} for m in anciens.values()]
         messages = {**anciens, **messages}
+        # Comme la page : les fichiers joints plus tôt repartent avec chaque question (N949).
+        joints = list({f["id"]: f for m in messages.values() if m["role"] == "user" for f in m.get("files") or []}.values())
         api("POST", f"/api/v1/chats/{cid}", {"chat": {"messages": list(messages.values()), "history": {"currentId": aid, "messages": messages}}})
     else:
         cid = api("POST", "/api/v1/chats/new", {"chat": {"title": "Essai Hibou", "models": [modele], "messages": list(messages.values()),

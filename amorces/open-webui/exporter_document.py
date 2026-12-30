@@ -1,7 +1,7 @@
 """
 title: Exporter un document
 author: Hibou
-version: 0.6.4
+version: 0.6.5
 description: Crée un fichier Word, PDF, PowerPoint, Excel ou Markdown à partir du texte rédigé et le propose au téléchargement dans le chat.
 """
 # Hors ligne : python-docx, python-pptx et openpyxl sont dans l’image d’Open WebUI ; fpdf2 (PDF) est livré
@@ -841,6 +841,21 @@ def en_pptx(titre, md):
     return sortie.getvalue()
 
 
+# N954 : nombre écrit à la française, avec € ou %, donné à Excel comme un nombre. « 007 », « 06 12… », « 3.10 » et 16 chiffres ou plus restent du texte.
+NOMBRE = re.compile(r"([-−]?)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|0|[1-9]\d*)(?:,(\d+))?(?:[ \u00a0\u202f]?([€%]))?")
+
+
+def nombre(t: str):
+    """→ (valeur, format Excel), ou (texte, None)."""
+    m = NOMBRE.fullmatch(t.strip())
+    entier, dec = (re.sub(r"\D", "", m[2]), m[3] or "") if m else ("", "")
+    if not m or len(entier + dec) > 15:
+        return t, None
+    v = float(f"{entier}.{dec}") if dec else int(entier)
+    v = round(v / 100, len(dec) + 2) if m[4] == "%" else v
+    return -v if m[1] else v, ("#,##0" if len(entier) < len(m[2]) else "0") + ("." + "0" * len(dec) if dec else "") + {"€": ' "€"', "%": "%"}.get(m[4], "")
+
+
 def en_xlsx(titre, md):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -853,8 +868,11 @@ def en_xlsx(titre, md):
         # Nom d’onglet : 31 caractères au plus, sans : / \\ ? * [ ] (refusés par Excel, openpyxl lève une erreur).
         onglet = re.sub(r"[\[\]:*?/\\]", " ", titre).strip()[:31].strip() or "Hibou"
         f = wb.create_sheet(f"Tableau {k}" if len(tableaux) > 1 else onglet)
-        for rang in rangs:
+        for i, rang in enumerate(rangs, 1):
             f.append([brut(c) for c in rang])
+            for c in f[i][:len(rang)] if i > 1 else ():   # titres de colonnes : du texte
+                c.value, format_ = nombre(str(c.value or ""))
+                c.number_format = format_ or c.number_format
         for ligne in f.iter_rows():
             for c in ligne:
                 c.font = Font(name=TEXTE, color=hexa(NUIT))

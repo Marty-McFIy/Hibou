@@ -5415,6 +5415,57 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Autotest : création des VM doc et dev à chaque palier du menu, sur un hôte partagé ou non, dans un bash à part (`set -e` ne s'applique pas à une fonction suivie de « || »). Avec
   l'ancienne ligne, il échoue au palier de 16 Go. Pas encore rejoué sur un vrai Proxmox.
 
+### N949 — Gros fichier joint : la suite de la conversation
+
+- Constat (banc, 75 000 caractères) : après un quiz juste, « Que dit l'étape 120 ? » répond « le document ne contient pas d'étape 120 », en 4 s.
+- Cause, relevée dans les demandes de la vraie page : elle redonne les fichiers à chaque question ; l'essai du banc, lui, ne les renvoyait pas. Le modèle n'avait donc plus que le nom
+  du fichier. Mais la page cachait un autre défaut : Open WebUI place le texte devant la dernière question, il change donc de place, sort du cache et est relu en entier à chaque fois.
+- Correction : le texte reste devant le premier message qui porte un fichier (`place_fichiers`, `retouche_partage_owui`). Quand la conversation grandit, le fichier passe aux extraits
+  par paliers d'un seizième du contexte, les mêmes d'une question à l'autre, et le chat dit la part lue (`dimensionner`, documents.py).
+- Lu en partie : l'en-tête des extraits et la ligne de N798 interdisent de dire qu'un détail n'est pas dans le document.
+- L'essai (`lancer`, hibou_essai.py) renvoie maintenant les fichiers comme la page. Cinq essais de plus : question directe, trois questions de suite, petit fichier, second fichier au
+  troisième message, fichier lu en partie.
+- Preuve, hors du banc, même modèle de doc, vraie page, 60 000 caractères : première question 22 000 jetons lus, les suivantes 139 à 978, second fichier compris. Contenu : 10 étapes
+  justes sur 12, et le second fichier ; les deux fausses mêlent une autre étape, entre des lignes presque pareilles, aucune ne dit l'étape absente. Fichier lu à 33 % :
+  deux étapes non lues, « probablement dans un passage non lu » les deux fois ; le fait du milieu est retrouvé. À confirmer au banc, trois fois chacun.
+
+### N950 — Schéma demandé, documentation muette : le chat s'arrêtait sur une question
+
+- Constat (banc) : « Dessine en Mermaid le trajet d'une demande, avec les ports » sans schéma 3 fois sur 5 : rien dans les bases, puis une question. Reproduit hors du banc, 1 fois sur 3.
+- Cause : la consigne dit de ne répondre qu'à partir des bases et, si elles sont muettes, de le dire. Le modèle l'appliquait aussi à une création.
+- Correction (consigne de Hibou) : une création est dans la réponse tout de suite ; sans documentation, elle est générique, annoncée comme telle, sans nom ni adresse présentés comme ceux
+  de l'équipe. Une question garde sa règle.
+- Preuve, hors du banc, même modèle de doc : 5 schémas sur 5. Deux questions sur le site sans réponse : « rien trouvé », rien d'inventé. « Un tableau de nos serveurs de sauvegarde » demande
+  encore les données : c'est voulu, un tableau générique y serait faux.
+
+### N951 — `hibou fiche-secours` lancée seule : clé SSH non lue
+
+- Constat (banc) : « HIBOU_SSH_VM_B64: unbound variable ».
+- Cause : `cle_ssh_vm` écrivait la clé depuis les secrets sans vérifier qu'ils étaient lus. Les autres commandes qui l'appellent les lisent avant.
+- Correction dans `cle_ssh_vm` : secrets pas lus, la clé de l'hôte sert telle quelle ; absente, la phrase de passe est demandée ; une clé vide n'est jamais écrite.
+  `hibou conformite` l'appelle aussi : sur un hôte sans la clé, il répondait « pas installé sur forge ». `bilan` se lance sur forge, sans clé ; `comptes` lit les secrets.
+- Autotest : clé absente, présente, remplacée, vide.
+
+### N952 — Deux clics sur « Publier » : la première proposition était effacée
+
+- Constat (grand essai, vraie Forgejo) : deux publications dans la même minute, la pull request de la première est fermée et sa branche introuvable.
+- Cause : le nom de la branche s'arrêtait à la minute. La seconde création était refusée, puis le ménage effaçait cette branche, celle de la première.
+- Correction : le nom va jusqu'à la seconde, et une branche n'est effacée que si cette demande l'a créée. Sinon la personne lit que sa demande vient déjà de partir. Même correction pour
+  la mise à jour d'un document et « Documenter un dépôt ».
+- Preuve : vraie Forgejo 17.0.5, deux publications au même instant, trois fois : une pull request ouverte à chaque fois. Deux clics à une seconde d'écart ouvrent deux propositions, rien n'est perdu.
+
+### N953 — Espace en fin de ligne : page refusée par le contrôle
+
+- Constat (grand essai) : une seule espace après un titre, et la règle MD009 refuse la page.
+- Correction (`normaliser`, publier_forgejo.py) : retirée hors des blocs de code ; deux espaces, le saut de ligne de Markdown, restent.
+
+### N954 — Export Excel : des nombres écrits en texte
+
+- Constat (grand essai) : « 30 » était du texte, aucune somme possible.
+- Correction (`nombre`, exporter_document.py) : entiers, décimales à virgule, milliers, € et % deviennent des nombres, au même affichage. Titres de colonnes, « 007 », numéros de téléphone,
+  « 3.10 » et nombres de 16 chiffres ou plus restent du texte.
+- Preuve : fichier relu par openpyxl dans Open WebUI. Pas ouvert dans Excel.
+
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 
 - Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).

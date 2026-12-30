@@ -1,7 +1,7 @@
 """
 title: Documents joints
 author: Hibou
-version: 0.1.4
+version: 0.1.5
 description: Trois demandes en français, sans bouton : « Anonymise ce document » (puis « Remets les vrais noms ») « Remplis ce modèle » (Word ou Excel, mise en page gardée) et « Fais un résumé audio ».
 """
 # N773, N774, N779 : le modèle ne recopie jamais le document. Il classe des noms ou donne la valeur de zones numérotées ; ce filtre fait le reste
@@ -760,19 +760,21 @@ class Filter:
             body["files"] = fichiers
             return
         passages = place >= 14000   # 10 passages de 2 000 caractères
-        place, lus = place - 7000 * passages, []
+        # Par paliers, et avant ces passages : les mêmes extraits d'une question à l'autre restent dans le cache du serveur (N949).
+        place, lus, extraits = place - place % max(1, contexte // 16) - 7000 * passages, [], []
         for i, x in textes.items():
             if x.user_id != (metadata or {}).get("user_id"):   # fichier d'un dossier partagé : Open WebUI vérifie le droit de le lire
                 continue
             texte = x.data["content"]
             extrait = repartir(texte, place * tailles[i] // total)
             lus.append((x.filename, max(1, 100 * len(extrait) // len(texte))))
-            tete = f"Fichier trop long pour être donné en entier : extraits pris du début à la fin, {lus[-1][1]} % du texte. « […] » : passage absent.\n\n"
-            fichiers.append({"type": "text", "name": x.filename, "context": "full", "file": {
+            tete = f"Fichier trop long pour être donné en entier : extraits pris du début à la fin, {lus[-1][1]} % du texte. « […] » : passage non lu. "\
+                "Un détail introuvable ici est peut-être dans un passage non lu : ne dis jamais qu'il n'est pas dans le document.\n\n"
+            extraits.append({"type": "text", "name": x.filename, "context": "full", "file": {
                 "data": {"content": tete + extrait}, "meta": {"file_id": x.id, "name": x.filename, "source": x.filename}}})
             if not passages or len(texte) <= 50000:   # au-dessous, Open WebUI le donnerait en entier
                 fichiers[i] = None
-        body["files"] = [f for f in fichiers if f]
+        body["files"] = extraits + [f for f in fichiers if f]
         if lus and metadata is not None:
             metadata["hibou_extraits"] = lus
 

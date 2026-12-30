@@ -7031,9 +7031,30 @@ m = m.replace(appel, appel + " and not await conversation_partagee(metadata.get(
 liste = "'\\n'.join(knowledge_tags) + '\\n</attached_knowledge>'\n"
 assert m.count(liste) == 1
 m = m.replace(liste, liste[:-1] + " + (FICHIER_LONG if metadata.get('hibou_extraits') else FICHIER_JOINT if metadata.get('hibou_document') or any(f.get('type') == 'file' for f in metadata.get('files') or []) else '')\n")
-m = m.replace(imp, imp + """FICHIER_LONG = (
+# N949 : Open WebUI redonne les fichiers joints à chaque question, mais devant la dernière : tout le fichier était relu à chaque fois (30 s). Laissé devant le
+# message qui l’a apporté, il reste dans le cache du serveur.
+appel = '''        form_data['messages'] = await apply_source_context_to_messages(
+            request,
+            form_data['messages'],
+            sources,
+            metadata.setdefault('citation_source_ids', {}),
+            prompt,
+        )
+'''
+assert m.count(appel) == 1
+m = m.replace(appel, "        _n = place_fichiers(form_data['messages'], metadata)\n" + appel.replace("form_data['messages'],", "form_data['messages'][:_n],").replace("        )\n", "        ) + form_data['messages'][_n:]\n"))
+m = m.replace(imp, imp + """
+def place_fichiers(messages, metadata):
+    # Hibou (N949) : nombre de messages jusqu’au premier qui porte un fichier joint ; sorti de l’historique, le premier de la personne.
+    personne = [i for i, x in enumerate(messages, 1) if x.get('role') == 'user']
+    if not metadata.get('files') or not personne:
+        return len(messages)
+    return next((i for i in personne if str(get_content_from_message(messages[i - 1]) or '').startswith('<attached_files>')), personne[0])
+
+
+FICHIER_LONG = (
     "\\nLe fichier joint par la personne n'est pas dans cette liste. Trop long pour être donné en entier, il est représenté plus haut, entre <context> et </context>, "
-    "par des extraits pris du début à la fin : réponds à partir d'eux. Si la question demande un détail absent de ces extraits, dis que cette partie n'a pas été lue. "
+    "par des extraits pris du début à la fin : réponds à partir d'eux. Si la question demande un détail absent de ces extraits, dis que tu n'as lu qu'une partie du fichier et que ce détail n'y est pas ; n'affirme jamais qu'il manque au document. "
     "Si elle demande aussi un document de l'équipe (« compare à notre procédure »), cherche d'abord ce document dans ces bases avec query_knowledge_files."
 )
 FICHIER_JOINT = (
@@ -9385,6 +9406,7 @@ conformite() {  # [dossier] [--pdf]
   local b="$BUNDLE" pdf=0 a f
   for a in "$@"; do case "$a" in --pdf) pdf=1 ;; *) b="$a" ;; esac; done
   b="$(cd "$b" && pwd)"; source "$b/config.env"
+  cle_ssh_vm "$b"   # N951
   ssh_vm "$HIBOU_IP_FORGE" 'test -x /usr/local/bin/hibou-conformite' \
     || erreur "Le dossier de conformité n’est pas installé sur forge." "Mets forge à jour avec ce bundle (hibou mettre-a-jour forge)."
   etape "Dossier de conformité"
@@ -9477,7 +9499,8 @@ fiche_secours() {  # [bundle]
   source "$b/config.env"; DOMAINE="$HIBOU_DOMAINE"
   md=$(pvesh get /cluster/resources --type vm --output-format json 2>/dev/null | jq -r '.[] | "\(.vmid) \(.node)"' | fiche_secours_md "$b") || erreur "Fiche impossible à écrire."
   f=/root/hibou-fiche-secours-$(date +%Y%m%d)
-  if cle_ssh_vm && ssh_vm "$HIBOU_IP_FORGE" "sudo /usr/local/bin/hibou-conformite --rendre 'Fiche de secours'" <<< "$md" > "$f.pdf" 2>/dev/null && [[ "$(head -c4 "$f.pdf")" == %PDF ]]; then
+  cle_ssh_vm "$b"
+  if ssh_vm "$HIBOU_IP_FORGE" "sudo /usr/local/bin/hibou-conformite --rendre 'Fiche de secours'" <<< "$md" > "$f.pdf" 2>/dev/null && [[ "$(head -c4 "$f.pdf")" == %PDF ]]; then
     # Date de la dernière fiche, pour « À activer » de la page d’administration (N832).
     ssh_vm "$HIBOU_IP_FORGE" 'm=/srv/supervision/metriques; [ ! -d "$m" ] || echo "hibou_fiche_secours_timestamp $(date +%s)" | sudo tee "$m/fiche.prom" >/dev/null' || true
     fait "Fiche de secours : $f.pdf. Imprime-la, remplis le tableau à la main, et garde-la près des serveurs."
@@ -14845,6 +14868,7 @@ Selon la demande :
 - Où se trouve quelque chose dans le code, quel projet fait quoi, s’il existe un ticket sur un problème : appelle d’abord l’outil rechercher_code_et_tickets, avec deux à quatre mots pris dans la question elle-même (ne demande jamais de mots-clés à la personne), puis réponds avec les liens donnés ; la base « Hibou · Documentation » ne contient ni le code ni les tickets."
   consigne+="
 - $(creations_consigne)
+- Création demandée (schéma, tableau, présentation, page) : elle est dans ta réponse, tout de suite, sans question avant. Si les bases ne disent rien, ne t’arrête pas là : fais-la quand même, générique, annoncée en une phrase (« Schéma générique : la documentation ne décrit pas ce point. »), sans présenter un nom, une adresse ou un port comme celui de l’équipe, puis propose de l’adapter. Une question, elle, garde sa règle : rien dans les bases, tu le dis.
 - Toute autre demande (résumer, corriger, reformuler, expliquer, schéma Mermaid) : réponds directement."
   consigne+="
 
@@ -15171,6 +15195,14 @@ PYAM
   PATH="$t:$PATH" HIBOU_CLOISON_ESSAI="$t/regles" bash "$t/cloison" && grep -q 'ip daddr 172.18.0.7 tcp dport 80 ip saddr { 172.18.0.5, 172.18.0.1, 172.18.0.8 } accept' "$t/regles" \
     || erreur "Cloison : notifications des tâches planifiées bloquées, ou ntfy ouvert au chat."
   rm -rf "$t"
+  # N951 : clé SSH des VM, commande lancée seule : gardée si elle est là, lue dans les secrets sinon, remplacée si les secrets sont chargés ; jamais vidée.
+  local dcle; dcle=$(mktemp -d)
+  t=$( unset HIBOU_SSH_VM_B64; secrets() { HIBOU_SSH_VM_B64=$(base64 -w0 <<< neuve); echo lu; }; set -e
+    cle_ssh_vm x "$dcle/s/cle"; cat "$dcle/s/cle"; unset HIBOU_SSH_VM_B64; echo ancienne > "$dcle/s/cle"; cle_ssh_vm x "$dcle/s/cle"; cat "$dcle/s/cle"
+    HIBOU_SSH_VM_B64=$(base64 -w0 <<< neuve); cle_ssh_vm x "$dcle/s/cle"; cat "$dcle/s/cle"; stat -c %a "$dcle/s/cle" ) || true
+  [[ "$t" == $'lu\nneuve\nancienne\nneuve\n600' ]] || erreur "Clé SSH des VM : perdue ou non lue quand la commande est lancée seule (N951)." "$t"
+  ( unset HIBOU_SSH_VM_B64; secrets() { :; }; rm -f "$dcle/s/cle"; cle_ssh_vm x "$dcle/s/cle" ) >/dev/null 2>&1 && erreur "Clé SSH des VM : une clé vide est acceptée (N951)."
+  [[ ! -e "$dcle/s/cle" ]] || erreur "Clé SSH des VM : un fichier vide est écrit (N951)."; rm -rf "$dcle"
   # N948 : création de la VM doc et dev, pour chaque palier du menu, sur un hôte à eux deux ou chacun le sien. Dans un bash à part :
   # « set -e » ne s’applique pas à une fonction suivie de « || », l’arrêt muet passait donc inaperçu.
   local defs p r seul
@@ -15858,6 +15890,24 @@ attendu = ("## Composants\n\n### Pare-feu\n\nVoir <https://x.lan/a>.\n\n- **DC01
            "1. Étape\n   - détail\n\n   ```text\n   *   pas touché\n   ```\n")
 assert r == attendu, repr(r)
 assert p.normaliser("- a\n\nTexte\n") == "- a\n\nTexte\n" and "\n\n\n" not in p.normaliser("- a\n\n\nb\n")
+assert p.normaliser("## Titre \nLigne.  \nFin.\t\n\n```sh\nls \n```\n") == "## Titre\n\nLigne.  \nFin.\n\n```sh\nls \n```\n"   # N953
+# N952 : une branche qui existait déjà porte une autre proposition : jamais effacée ; une branche créée ici, si.
+import asyncio, base64
+class Refus(Exception):
+    def __init__(self, code): self.response = types.SimpleNamespace(status_code=code, text="refus")
+p.requests = types.SimpleNamespace(HTTPError=Refus, RequestException=Refus, utils=types.SimpleNamespace(quote=lambda x, safe="": x))
+def publier(quoi, refuse, code):
+    t, vu = p.Tools(), []; t.valves = types.SimpleNamespace(jeton="j", forgejo_url="https://f", depot="hibou/hibou-docs")
+    def api(methode, chemin, **k):
+        vu.append((methode, chemin.split("/")[1]))
+        if (methode, chemin.split("/")[1]) in refuse: raise Refus(code)
+        return {"sha": "s", "html_url": "https://f/1", "content": base64.b64encode(b"x").decode()}
+    t._api = api
+    r = asyncio.run(getattr(t, quoi)("T", "docs/procedures/x.md", "---\nmodele: procedure\ntitre: T\n---\n\nTexte.\n")); return r, ("DELETE", "branches") in vu
+for quoi, ecrit in (("publier_document", "POST"), ("mettre_a_jour_document", "PUT")):
+    assert publier(quoi, {("POST", "branches")}, 409) == (p.DEJA, False), quoi
+    r, efface = publier(quoi, {("POST", "branches"), ("GET", "branches")}, 403); assert "a refusé" in r and not efface, r
+    assert publier(quoi, {(ecrit, "contents")}, 500)[1] and publier(quoi, {("POST", "pulls")}, 500)[1] and "pull request" in publier(quoi, (), 0)[0], quoi
 print("publication : autotest réussi")
 PY
   # Import draw.io (0.14.0) : page non compressée et compressée, objet à libellé, libellé posé sur un lien, groupes imbriqués.
@@ -15899,6 +15949,8 @@ assert e.couleur("rouge", (1, 2, 3)) == (1, 2, 3) and e.nom_charte("ACME Industr
 assert e.charte("sobre") is None
 b = list(e.blocs("# T\n```mermaid\ngraph LR; a-->b\n```\n"))
 assert ("schema", "graph LR; a-->b") in b, b
+assert [e.nombre(x) for x in ("30", "1 200,50 €", "-3,5", "12,5 %")] == [(30, "0"), (1200.5, '#,##0.00 "€"'), (-3.5, "0.0"), (0.125, "0.0%")]   # N954
+assert all(e.nombre(x) == (x, None) for x in ("007", "06 12 34 56 78", "3.10", "1234567890123456", "30 Go", "12/03/2027", "", "Paris"))
 assert ("code", "graph LR; a-->b") in list(e.blocs_rendus("```mermaid\ngraph LR; a-->b\n```", rendu=lambda s: b""))
 assert ("image", b"\x89PNG") in list(e.blocs_rendus("```mermaid\ngraph LR; a-->b\n```", rendu=lambda s: b"\x89PNG"))
 print("chartes : autotest réussi")
@@ -16099,15 +16151,17 @@ class Files:
 class F:
     def __init__(self, u, t): self.id, self.user_id, self.filename, self.data = "x", u, "x.txt", {"content": t}
 sys.modules.update({k: types.ModuleType(k) for k in ("open_webui", "open_webui.models")}); sys.modules["open_webui.models.files"] = types.SimpleNamespace(Files=Files)
-def joints(ctx, *ids):
+def joints(ctx, *ids, dit="Fais un quiz"):
     f, meta = d.Filter(), {"user_id": "moi"}; f.valves.contextes = json.dumps({"m": ctx})
-    avant = [{"type": "file", "id": i} for i in ids]; corps = {"files": list(avant), "messages": [{"role": "user", "content": "Fais un quiz"}]}
+    avant = [{"type": "file", "id": i} for i in ids]; corps = {"files": list(avant), "messages": [{"role": "user", "content": dit}]}
     asyncio.run(f.dimensionner(corps, {"info": {"base_model_id": "m"}}, meta))
     assert all("context" not in x for x in avant)   # la conversation enregistrée garde ses fichiers tels quels
     return [(x["type"], x.get("context")) for x in corps["files"]], meta.get("hibou_extraits")
 assert joints(65536, "court") == ([("file", "full")], None) and joints(0, "long") == ([("file", None)], None)
-r, lus = joints(65536, "long"); assert r == [("file", None), ("text", "full")] and 0 < lus[0][1] < 100, (r, lus)
+r, lus = joints(65536, "long"); assert r == [("text", "full"), ("file", None)] and 0 < lus[0][1] < 100, (r, lus)
 assert joints(65536, "autre") == ([("file", None)], None)
+assert joints(65536, "long", dit="x" * 3000)[1] == joints(65536, "long", dit="x" * 6000)[1] != joints(65536, "long", dit="x" * 60000)[1]   # N949 : mêmes extraits d'une question à l'autre
+assert joints(65536, "court", dit="x" * 110000)[1]   # N949 : la conversation grandit, le fichier passe aux extraits
 assert joints(32768, "petit", "petit")[0] == [("text", "full")] * 2   # deux fichiers donnés en entier dépassaient le contexte
 try:
     import lxml.etree
@@ -17844,7 +17898,9 @@ essai_retouche_partage() {
     "        if user is None or (message.get('user_id') or chat.user_id) != user.id:" "            pass" > "$t/chats.origine.py"
   printf '%s\n' "from open_webui.models.access_grants import AccessGrants" "async def g(user, features, metadata):" \
     "    a = await memory_context_enabled(user, features)" "    b = await memory_context_enabled(user, features)" "    return a, b" \
-    "def bases(knowledge_tags, metadata):" "    return ('<attached_knowledge>\\n' + '\\n'.join(knowledge_tags) + '\\n</attached_knowledge>'" "    )" > "$t/middleware.origine.py"
+    "def bases(knowledge_tags, metadata):" "    return ('<attached_knowledge>\\n' + '\\n'.join(knowledge_tags) + '\\n</attached_knowledge>'" "    )" \
+    "async def h(request, form_data, metadata, sources, prompt):" "    if sources:" "        form_data['messages'] = await apply_source_context_to_messages(" "            request," "            form_data['messages']," \
+    "            sources," "            metadata.setdefault('citation_source_ids', {})," "            prompt," "        )" "    return form_data['messages']" > "$t/middleware.origine.py"
   python3 - "$t" <<< "$py" || r=1
   python3 -I - "$t" <<'PY' || r=1
 import sys, types, asyncio
@@ -17882,6 +17938,16 @@ for x, dit in (({}, False), ({"files": None}, False), ({"files": [{"type": "coll
     liste = n.bases(["<a/>", "<b/>"], x)
     assert liste.startswith("<attached_knowledge>\n<a/>\n<b/>\n</attached_knowledge>") and ("Le fichier joint" in liste) == dit, (x, liste)
 assert "Trop long" in n.bases(["<a/>"], {"files": [{"type": "file"}], "hibou_extraits": [("x", 40)]})   # N947
+# N949 : le texte du fichier reste devant le message qui l’a apporté, d’une question à l’autre ; sans fichier, devant la dernière question.
+async def poser(request, messages, sources, ids, prompt):   # même règle qu’Open WebUI : devant le dernier message, s’il est de la personne
+    assert messages[-1]["role"] == "user" and prompt == "fin"; return [*messages[:-1], {**messages[-1], "content": "TEXTE" + messages[-1]["content"]}]
+n.apply_source_context_to_messages = poser; n.get_content_from_message = lambda x: x["content"]
+def ou(fichiers, *contenus):
+    x = [{"role": "system", "content": "s"}] + [{"role": "assistant" if i % 2 else "user", "content": c} for i, c in enumerate(contenus)]
+    r = asyncio.run(n.h(None, {"messages": x}, {"files": fichiers}, ["source"], "fin")); assert len(r) == len(x)
+    return [i for i, c in enumerate(r[1:]) if c["content"].startswith("TEXTE")]
+f, t = [{"type": "file"}], "<attached_files>\n<file/>\n</attached_files>\n\n"
+assert ou(f, t + "a") == ou(f, t + "a", "b", "c") == ou(f, t + "a", "b", t + "c", "d", "e") == [0] and ou(f, "a", "b", t + "c", "d", "e") == [2] and ou(f, "a", "b", "c") == [0] and ou([], "a", "b", "c") == [2]
 PY
   printf 'rien\n' > "$t/middleware.origine.py"; ! python3 - "$t" <<< "$py" 2>/dev/null || r=1
   grep -q '/srv/hibou/owui-retouches/chats.py:/app/backend/open_webui/routers/chats.py:ro' "$0" || r=1
@@ -18305,7 +18371,14 @@ essai_chat_sans_reponse() {
 # Comptes des personnes : liste, ajout, équipes, priorité, retrait. La liste vit dans secrets.chiffre ; elle est
 # appliquée à forge (comptes, équipes, instance OpenCode), doc et dev (clé personnelle et rang dans la file).
 est_hote_pve() { [[ -f /etc/pve/.version ]]; }
-cle_ssh_vm() { install -d -m 700 /root/.ssh; base64 -d <<< "$HIBOU_SSH_VM_B64" > /root/.ssh/hibou_ed25519; chmod 600 /root/.ssh/hibou_ed25519; }
+# N951 : commande lancée seule, secrets pas encore lus : la clé déjà sur l’hôte sert telle quelle ; absente, la phrase de passe est demandée. Jamais de clé vide.
+cle_ssh_vm() {  # [bundle] [fichier de la clé, pour l’autotest]
+  local f="${2:-/root/.ssh/hibou_ed25519}" cle
+  [[ -n "${HIBOU_SSH_VM_B64:-}" || ! -s "$f" ]] || return 0
+  [[ -n "${HIBOU_SSH_VM_B64:-}" ]] || secrets "${1:-$BUNDLE}"
+  cle=$(base64 -d <<< "${HIBOU_SSH_VM_B64:-}") && [[ -n "$cle" ]] || erreur "Clé SSH des VM absente des secrets du bundle." "Vérifie le dossier du bundle."
+  install -d -m 700 "${f%/*}"; ( umask 077; printf '%s\n' "$cle" > "$f" ); chmod 600 "$f"
+}
 # N184 : contrôle de comportement de « comptes retirer » et « nouvelle-cle » : trois comptes fictifs, commandes vers les VM
 # simulées et notées ; seule la personne visée doit apparaître. Aucun fichier de l’hôte n’est touché.
 # N185 : la mise à jour refuse avant de rien changer si la VM manque de place, et passe si elle en a assez.

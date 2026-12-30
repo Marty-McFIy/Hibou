@@ -403,7 +403,7 @@ ecrire("open-webui/publier_forgejo.py", '''
 """
 title: Publier dans Forgejo
 author: Hibou
-version: 0.6.0
+version: 0.6.1
 description: Publie un document Markdown dans hibou-docs, lit un document publié ou en propose une nouvelle version, toujours par pull request.
 """
 import asyncio, base64, datetime, functools, re
@@ -449,6 +449,9 @@ def ranger(chemin: str, contenu: str) -> str:
     return f"docs/{dossier}/{chemin.rsplit('/', 1)[-1]}"
 
 
+DEJA = "La même demande vient de partir : sa pull request est déjà ouverte dans hibou-docs, à relire."
+
+
 def normaliser(md: str) -> str:
     """Règles du runner (markdownlint) qu'un petit modèle oublie : langage et lignes vides autour des blocs de code,
     adresses nues entre chevrons, un seul saut de ligne final. Un bloc de code placé sous une étape numérotée est
@@ -481,6 +484,7 @@ def normaliser(md: str) -> str:
                 etape = ""
             # Hors code en ligne : les segments entre accents graves restent tels quels.
             l = "`".join(p if k % 2 else URL_NUE.sub(lambda u: f"<{u.group(0)}>", p) for k, p in enumerate(l.split("`")))
+            l = l.rstrip() + "  " * bool(re.search(r"\\S {2,}$", l))   # MD009 : deux espaces font un saut de ligne, une seule est refusée (N953)
         sortie.append(l)
     return tableaux(espacer("\\n".join(sortie))).rstrip("\\n") + "\\n"
 
@@ -621,10 +625,10 @@ class Tools:
         auteur = (__user__ or {}).get("name") or "inconnu"
         courriel = (__user__ or {}).get("email") or ""
         # Une branche par personne (redaction/<personne>/…) ; le site docs montre tout ce qui est fusionné dans main.
-        personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-")[:30] or "inconnu"
-        branche = f"redaction/{personne}/" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3])[:50].rstrip("-") + datetime.datetime.now().strftime("-%Y%m%d%H%M")
+        branche, creee = self._branche(chemin, courriel, auteur), False
         try:
             self._api("POST", "/branches", json={"new_branch_name": branche, "old_branch_name": "main"})
+            creee = True
             self._api("POST", f"/contents/{chemin}", json={
                 "branch": branche, "message": f"Rédaction : {titre}",
                 **({"author": {"name": auteur, "email": courriel}} if courriel else {}),
@@ -633,10 +637,8 @@ class Tools:
                 "head": branche, "base": "main", "title": titre,
                 "body": f"Demandé par {auteur}" + (f" ({courriel})" if courriel else "") + ", rédigé avec Hibou. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
-            try:   # branche créée juste avant le refus : elle resterait vide dans hibou-docs
-                self._api("DELETE", "/branches/" + requests.utils.quote(branche, safe=""))
-            except requests.HTTPError:
-                pass
+            if self._deja(branche, creee):
+                return DEJA
             existe = False
             if e.response is not None and e.response.status_code == 422:   # 422 : fichier déjà là, ou autre refus (à dire tel quel)
                 try:
@@ -651,7 +653,14 @@ class Tools:
 
     def _branche(self, chemin, courriel, auteur, prefixe=""):
         personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-")[:30] or "inconnu"
-        return f"redaction/{personne}/{prefixe}" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3])[:50].rstrip("-") + datetime.datetime.now().strftime("-%Y%m%d%H%M")
+        return f"redaction/{personne}/{prefixe}" + re.sub(r"[^a-z0-9-]", "-", chemin[5:-3])[:50].rstrip("-") + datetime.datetime.now().strftime("-%Y%m%d%H%M%S")
+
+    def _deja(self, branche, creee):
+        """Après un refus. Branche créée ici : retirée, elle resterait vide dans hibou-docs. Sinon : vrai si elle porte déjà une autre proposition, que l’effacer fermerait (N952)."""
+        try:
+            return bool(self._api("DELETE" if creee else "GET", "/branches/" + requests.utils.quote(branche, safe=""))) and not creee
+        except requests.RequestException:
+            return False
 
     @en_fil
     def lire_document(self, chemin: str) -> str:
@@ -693,13 +702,14 @@ class Tools:
             return "Le document contient encore des consignes du template (<!-- … -->). Remplace chacune par le contenu, puis propose à nouveau."
         auteur = (__user__ or {}).get("name") or "inconnu"
         courriel = (__user__ or {}).get("email") or ""
-        branche = self._branche(chemin, courriel, auteur, "maj-")
+        branche, creee = self._branche(chemin, courriel, auteur, "maj-"), False
         try:
             sha = self._api("GET", f"/contents/{chemin}?ref=main").get("sha")
         except requests.HTTPError:
             return "Ce document n’existe pas encore : publie-le comme un nouveau document."
         try:
             self._api("POST", "/branches", json={"new_branch_name": branche, "old_branch_name": "main"})
+            creee = True
             self._api("PUT", f"/contents/{chemin}", json={
                 "branch": branche, "sha": sha, "message": f"Mise à jour : {titre}",
                 "content": base64.b64encode(contenu.encode()).decode(),
@@ -709,10 +719,8 @@ class Tools:
                 "body": (resume + "\\n\\n" if resume else "") + f"Demandé par {auteur}" + (f" ({courriel})" if courriel else "")
                         + ", rédigé avec Hibou. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
-            try:   # pas de branche vide laissée dans hibou-docs
-                self._api("DELETE", f"/branches/{requests.utils.quote(branche, safe='')}")
-            except requests.RequestException:
-                pass
+            if self._deja(branche, creee):
+                return DEJA
             return f"Forgejo a refusé la mise à jour ({e}). Vérifie le jeton et le dépôt dans les réglages de l’outil."
         return f"J’ai ouvert la pull request de mise à jour : {pr.get('html_url')}"
 ''')

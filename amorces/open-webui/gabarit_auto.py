@@ -424,12 +424,19 @@ def reprendre_creations(demande: str, precedentes: list, reponse: str) -> str:
             continue
         ancien = next((b[-1].strip() for b in (motif.findall(x) for x in reversed(precedentes)) if b), "")
         actuel = motif.search(reponse, entete.end())
+        tel_quel = re.search(r"(?i)\btel(?:le)?s? quel", demande)
+        if ancien and actuel and tel_quel and not ancien.startswith("```"):
+            # Un document a plusieurs tableaux : celui à remettre est celui qui a les mêmes lignes (première colonne). Aucun : il manque.
+            cases = lambda t, n: {re.sub(r"[\s*]", "", "|".join(l.strip().strip("|").split("|")[:n])) for l in t.strip().splitlines()[2:]}   # noqa: E731
+            actuel = max(motif.finditer(reponse, entete.end()), key=lambda t: (len(cases(t[0], 1) & cases(ancien, 1)), cases(ancien, None) <= cases(t[0], None)))
+            if not cases(actuel[0], 1) & cases(ancien, 1):
+                actuel = None
         if ancien and not actuel:
             titres = [t.start() for t in re.finditer(r"^## ", reponse, flags=re.M)]
             i = titres[1] if len(titres) > 1 else len(reponse)
             reponse = reponse[:i].rstrip() + "\n\n" + ancien + "\n\n" + reponse[i:]
-        elif ancien and ancien.startswith("```") and actuel[0] != ancien and re.search(r"(?i)\btel(?:le)?s? quel", demande):
-            reponse = reponse[:actuel.start()] + ancien + reponse[actuel.end():]
+        elif ancien and tel_quel and actuel[0].strip() != ancien:
+            reponse = reponse[:actuel.start()] + ancien + "\n" * actuel[0].endswith("\n") + reponse[actuel.end():]
     return reponse
 
 

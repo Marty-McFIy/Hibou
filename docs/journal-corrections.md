@@ -5631,6 +5631,12 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   brut. La question de fin est retirée de la page. `bouton_exporter.py` prend le document par la même fonction que « Publier ».
 - Preuve : autotest, sept formes de bloc ; la même réponse donnait une page coupée avec l'ancien code, entière avec le nouveau.
 
+### N978 — « Avec ce tableau tel quel » : le modèle y ajoutait une colonne
+
+- Constat (grand essai, 1 fois sur 3) : le tableau demandé « tel quel » dans une fiche revenait avec une colonne inventée. Seul un schéma changé était remis (N958).
+- Correction (`reprendre_creations`, gabarit_auto.py) : le tableau de même première colonne est remis comme avant ; les autres tableaux du document restent. Sans « tel quel », le modèle peut l'adapter.
+- Preuve : autotest, en échec avec l'ancien code.
+
 ### N972 — Mise à jour arrêtée sur les réglages d'OpenCode d'une personne
 
 - Constat (banc, forge de 0.28.0 à 0.35.0) : arrêt à l'écriture des dépôts `poste-opencode`, « jq : null has no keys ». Relancée, la mise à jour passe.

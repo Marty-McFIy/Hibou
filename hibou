@@ -16269,6 +16269,12 @@ _t, _s, _f = "| Étape | Jours |\n| --- | --- |\n| Achats | 5 |", "```mermaid\nf
 _r = g.reprendre_creations("Une fiche avec ce schéma et ce tableau tels quels", ["Voici.\n\n" + _s + "\n\n" + _t], _f)
 assert _r.index(_s) < _r.index(_t) < _r.index("## Suite") and g.reprendre_creations("avec ce schéma", [_s], _r) == _r and g.reprendre_creations("Une fiche", [_s], _f) == _f
 assert _s in g.reprendre_creations("avec ce schéma tel quel", [_s], _f + "\n\n```mermaid\nflowchart LR\n A --> C\n```") and "A --> C" in g.reprendre_creations("avec ce schéma corrigé", [_s], _f + "\n\n```mermaid\nflowchart LR\n A --> C\n```")
+# N978 : tableau « tel quel » que le modèle a élargi → remis ; un autre tableau du document reste ; sans « tel quel », rien ne change.
+_l, _o = "| Étape | Jours | Rôle |\n| --- | --- | --- |\n| Achats | 5 | Commander |", "| Port | Usage |\n| --- | --- |\n| 443 | Web |"
+_r = g.reprendre_creations("avec ce tableau tel quel", [_t], _f + "\n\n" + _o + "\n\n" + _l + "\n\nAprès.")
+assert _t + "\n\nAprès." in _r and _o in _r and "Commander" not in _r, _r
+_r = g.reprendre_creations("avec ce tableau tel quel", [_t], _f + "\n\n" + _o); assert _t in _r and _o in _r, _r
+assert "Commander" in g.reprendre_creations("avec ce tableau", [_t], _f + "\n\n" + _l)
 _p = "Mets à jour la page docs/essai/x-1.md : la clé est au coffre 15."   # N971
 assert g.page_a_changer([_p]) == ("docs/essai/x-1.md", False) and g.page_a_changer([_p, "Oui, propose-la."]) == ("docs/essai/x-1.md", True) and g.page_a_changer([_p + " Propose-la."])[1]
 assert g.page_a_changer(["Corrige https://docs.x.lan/essai/x-1/ : 15"])[0] == "docs/essai/x-1.md" and not any(g.page_a_changer([t])[0] for t in ("Que dit docs/a.md ?", "Résume docs/a.md", "Mets à jour la page")) and g.page_a_changer([_p, "Merci"])[0] == ""

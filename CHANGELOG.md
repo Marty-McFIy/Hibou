@@ -111,7 +111,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 - **Publier dans la documentation** : un second clic n’efface plus la première proposition (N952) ; une espace en fin de ligne ne fait plus refuser la page (N953).
 - **Schéma demandé** : dessiné même si la documentation n’en dit rien, et annoncé comme générique (N950).
-- **Document tiré d’une création** : « une fiche avec ce schéma et ce tableau » les contient toujours (N958) ; ce qui manque est écrit « À compléter » en clair (N959).
+- **Document tiré d’une création** : « une fiche avec ce schéma et ce tableau » les contient toujours (N958) ; ce qui manque est écrit « À compléter » en clair (N959) ; « tels quels » vaut aussi pour le tableau (N978).
 - **Archive `.zip` et schéma draw.io joints** : Hibou ne répond plus qu’il ne voit pas le fichier (N957).
 - **`/traduire`, `/corriger`, `/resume`** : seul ton texte est traité ; la traduction n’est plus remplacée par le texte d’origine (N970).
 - **Mettre à jour une page publiée** : cite son chemin ou son lien, Hibou la lit en entier, montre ce qui change et ouvre la pull request après ton accord (N971).

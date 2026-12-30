@@ -5597,6 +5597,24 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Preuve : autotest ; vraies PostgreSQL 15 et MariaDB 10.11 dans une image Debian 12, avec `psycopg`, `pymysql`, `pg` et `mysql2` : connexion et table comptées ; tests sur SQLite ou sans
   base : « aucune connexion ». Au banc, ces quatre pilotes s'installent sans Internet. Essai du banc ajouté avec ce ticket ; à rejouer avec le vrai agent.
 
+### N970 — `/traduire` rendait le texte en français
+
+- Constat (grand essai, vrai 9B hors du banc) : le texte collé revenait tel quel, avec la date du jour ajoutée par Hibou, 5 fois sur 5 ; une fois, la traduction suivait.
+- Cause : la date, mise en fin de message, était prise pour la suite du texte ; et la liste des bases, ajoutée par Open WebUI, détournait le modèle de sa tâche. Sans la liste seule :
+  traduit, mais la date avec.
+- Correction : demande qui porte son texte (« Traduis… le texte ci-dessous », « Corrige : … »), sans fichier joint : ni date, ni liste des bases (`texte_colle`,
+  disponibilite_serveurs.py ; `retouche_partage_owui`).
+- Preuve, hors du banc : traduit 4 fois sur 4, sans rien de plus.
+
+### N971 — « Mets à jour la page docs/x.md » : Hibou se disait sans accès
+
+- Constat (grand essai) : le modèle cherchait la page dans les bases, qui n'en ont que des extraits, ou répondait qu'il ne pouvait pas l'ouvrir : 2 fois sur 4. Aucune pull request.
+- Correction (`page_a_changer`, gabarit_auto.py) : une demande de changement qui cite le chemin ou le lien d'une page la reçoit en entier. Hibou montre les lignes qui changent et demande
+  l'accord ; au « oui », ou si la demande dit déjà « propose-la », il ouvre la pull request.
+- Au passage : une page publiée sans en-tête peut être mise à jour sans en gagner un ; un document écrit dans un bloc de code garde son en-tête, l'affichage ne coupe plus le bloc.
+- Preuve, hors du banc : 11 bonnes réponses sur 11 (4 après l'accord, 4 avec accord d'emblée, dont 3 qui relisent d'abord la page, 3 qui montrent le changement). Une page citée par son seul
+  titre reste cherchée par le modèle.
+
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 
 - Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).

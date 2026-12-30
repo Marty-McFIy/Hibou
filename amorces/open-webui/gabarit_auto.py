@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.35.2
+version: 0.35.3
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche ; « fais-en un ticket dans X » donne un lien vers le ticket prérempli.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
@@ -224,20 +224,53 @@ def ajouter_lien_ticket(depot: str, reponse: str, forge: str) -> str:
     return f"{reponse.rstrip()}\n\n[Ouvrir ce ticket dans {depot}]({lien}) : connecte-toi d’abord à la forge, relis-le, puis crée-le." if lien else reponse
 
 
-async def rechercher(demande: str) -> str:
-    """Résultat de l'outil « Rechercher dans le code et les tickets » (son code et sa clé, lus dans Open WebUI), ou ""."""
+async def outil_hibou(ident: str):
+    """Outil de Hibou prêt à servir (son code et ses réglages, lus dans Open WebUI), ou None."""
     from open_webui.models.tools import Tools
-    o = Tools.get_tool_by_id("rechercher_code")
+    o = Tools.get_tool_by_id(ident)
     o = await o if inspect.isawaitable(o) else o
     if not o:
-        return ""
-    v = Tools.get_tool_valves_by_id("rechercher_code")
+        return None
+    v = Tools.get_tool_valves_by_id(ident)
     v = (await v if inspect.isawaitable(v) else v) or {}
-    module = types.ModuleType("hibou_rechercher_code")
-    exec(compile(o.content, "rechercher_code", "exec"), module.__dict__)
+    module = types.ModuleType(f"hibou_{ident}")
+    exec(compile(o.content, ident, "exec"), module.__dict__)
     outil = module.Tools()
     outil.valves = module.Tools.Valves(**{k: x for k, x in v.items() if k in module.Tools.Valves.model_fields})
-    return await outil.rechercher_code_et_tickets(premiere_phrase(demande))
+    return outil
+
+
+async def rechercher(demande: str) -> str:
+    """Résultat de l'outil « Rechercher dans le code et les tickets », ou ""."""
+    outil = await outil_hibou("rechercher_code")
+    return await outil.rechercher_code_et_tickets(premiere_phrase(demande)) if outil else ""
+
+
+# N971 : « Mets à jour docs/x.md » : le 9B cherchait la page dans les bases, qui n'en ont que des extraits, ou se disait sans accès (2 fois sur 4).
+# La page est lue ici ; le modèle n'a plus qu'à la changer. Rejointe quand la personne donne son accord au message suivant.
+RE_PAGE = re.compile(r"(?<![\w/])docs/[a-z0-9][a-z0-9/_-]*\.md\b|https?://docs\.[^/\s)]+/([a-z0-9][a-z0-9/_-]*[a-z0-9])/?")
+RE_CHANGER = re.compile(r"(?i)\b(mets?|mettre|modifi\w*|corrig\w*|chang\w*|remplac\w*|ajout\w*|complét\w*|actualis\w*|enlèv\w*|supprim\w*|retir\w*)\b")
+
+
+def page_a_changer(textes: list) -> tuple:
+    """Messages de la personne, dans l'ordre → (chemin de la page à changer, accord déjà donné), ou ("", False). Fonction pure."""
+    def page(t):
+        p = RE_PAGE.search(t)
+        question = re.match(r"(?i)\s*(que|quel|qui|où|ou|comment|pourquoi|quand|est-ce|y a)", t)
+        return (f"docs/{p[1]}.md" if p[1] else p[0]) if p and not question and RE_CHANGER.search(t) else ""
+    if not textes:
+        return "", False
+    if page(textes[-1]):
+        return page(textes[-1]), bool(re.search(r"(?i)\b(propose|publie|enregistre)|tout de suite|directement", textes[-1]))
+    if len(textes) > 1 and len(textes[-1]) < 200 and re.match(r"(?i)\s*(oui|ok|d.accord|vas-y|parfait|c.est bon|propose|publie)\b", textes[-1]) and page(textes[-2]):
+        return page(textes[-2]), True
+    return "", False
+
+
+def consigne_page(chemin: str, page: str, accord: bool) -> str:
+    return (f"\n\n---\nPage publiée `{chemin}`, en entier et à jour (inutile de la relire) :\n\n{page.strip()}\n\n---\nÀ faire maintenant : change dans cette page ce que la personne a demandé, rien d'autre. "
+            + ("Appelle tout de suite l'outil mettre_a_jour_document avec le titre, le chemin `" + chemin + "` et la page entière, de sa première à sa dernière ligne, puis donne le lien de la pull request."
+               if accord else "Montre seulement les lignes qui changent, avant et après, puis demande : « Veux-tu que je la propose ? ». N'appelle aucun outil."))
 
 
 # N900 : rappel bref après le gabarit, là où le modèle lit en dernier : il répondait parfois par des questions au lieu du document.
@@ -259,11 +292,13 @@ RE_ENTETE = re.compile(r"(^|\n)---[ \t]*\n((?:[A-Za-z_][\w-]*:[^\n]*\n)+)---[ \t
 
 
 def entete_en_bloc(texte: str) -> str:
-    return RE_ENTETE.sub(lambda m: m.group(1) + "```yaml\n" + m.group(2) + "```", texte, count=1)
+    # Document déjà dans un bloc de code : un bloc de plus à l'intérieur fermerait le premier (N971).
+    return RE_ENTETE.sub(lambda m: m[0] if m.string[:m.start()].count("```") % 2 else m.group(1) + "```yaml\n" + m.group(2) + "```", texte, count=1)
 
 
 assert entete_en_bloc("Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n# X") == "Voici :\n\n```yaml\nmodele: procedure\ntitre: X\n```\n# X"
 assert entete_en_bloc("a\n\n---\n\nb") == "a\n\n---\n\nb"
+assert entete_en_bloc("```markdown\n---\ntitre: X\n---\n# X\n```") == "```markdown\n---\ntitre: X\n---\n# X\n```"
 
 
 RE_ID_FICHIER = re.compile(r"\s*\(?\b(?<!/)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?")
@@ -478,6 +513,20 @@ class Filter:
                 await __event_emitter__({"type": "status", "data": {"description": "Ton gabarit est appliqué tel quel.", "done": True}})
             return body
         depot = demande_ticket(texte_de(dernier)) if dernier else None
+        chemin, accord = page_a_changer([texte_de(m) for m in messages if m.get("role") == "user"]) if depot is None else ("", False)
+        outil = await outil_hibou("publier_forgejo") if chemin else None
+        page = await outil.lire_document(chemin) if outil else ""
+        if page and not re.match(r"Chemin refusé|Ce document n.existe pas|Forgejo a refusé", page):   # refus : le modèle répond comme avant
+            ajout, c = consigne_page(chemin, page, accord), dernier.get("content")
+            if __metadata__ is not None:
+                __metadata__["hibou_texte"] = True   # sans la liste des bases (N970) : avec elle, il y cherchait la page et se disait sans accès
+            if isinstance(c, list):
+                c.append({"type": "text", "text": ajout})
+            else:
+                dernier["content"] = (c or "") + ajout
+            if __event_emitter__:
+                await __event_emitter__({"type": "status", "data": {"description": f"Page lue dans la documentation : {chemin}", "done": True}})
+            return body
         quiz = depot is None and dernier and demande_quiz(texte_de(dernier))
         support = depot is None and not quiz and dernier and demande_support(texte_de(dernier))
         if depot is not None or quiz or support:

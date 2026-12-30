@@ -5398,3 +5398,10 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   - hibou-plan : la consigne commune proposait de répondre par des questions. En mode plan, un choix ouvert va dans « À décider », et un plan rendu l'emporte sur ses questions.
 - Diagnostic laissé : `touch /tmp/hibou_diag_documents` dans le conteneur Open WebUI écrit dans son journal la sortie brute du modèle pour les documents (action, durée, longueur).
 - Autotest : zones par libellé, « description: » ajoutée, référence non masquée, chiffre hors fiche remplacé.
+
+### N946 — Archive des données d'une personne : « Le chat ne répond pas »
+
+- Constat (banc, `hibou comptes donnees`) : « Le chat ne répond pas : rien n'est préparé. » Aucune archive n'est remise : c'est le droit d'accès du RGPD qui manque.
+- Cause : Open WebUI exige maintenant `WEBUI_SECRET_KEY` dès qu'on importe son code. Lancé par `docker exec`, le script ne la reçoit pas : elle est vide dans l'environnement du conteneur, et seul start.sh la lit dans `data/.webui_secret_key`. L'import s'arrêtait donc là. L'effacement (effacer.py) lisait déjà ce fichier ; l'archive, non.
+- Correction : donnees.py lit la clé dans le même fichier quand elle manque, comme effacer.py.
+- Essai : au banc, l'archive du compte d'essai est de nouveau produite (zip lisible, inventaire en commentaire).

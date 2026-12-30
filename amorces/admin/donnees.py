@@ -246,6 +246,8 @@ def main():
     os.chdir("/app/backend")
     sys.path.insert(0, "/app/backend")
     vrai, sys.stdout = sys.stdout, sys.stderr   # Open WebUI écrit au démarrage : seule l'archive sort
+    if not os.environ.get("WEBUI_SECRET_KEY") and os.path.exists("data/.webui_secret_key"):   # posée par start.sh, vide pour docker exec (N946)
+        os.environ["WEBUI_SECRET_KEY"] = open("data/.webui_secret_key").read().strip()
     from open_webui.storage.provider import Storage
 
     def disque(chemin):

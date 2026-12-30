@@ -4796,6 +4796,8 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Diff : `nom_paquets` pose un lien « HibouFactory » dans la barre du haut (`templates/custom/extra_links.tmpl`) et renomme l’onglet dans la traduction française,
   reprise de l’image à chaque mise à jour. Ligne sur la page d’accueil si dev est installé. Consignes du chat et de l’agent, alerte `DependanceManquante`, pull request du
   lundi et manuel disent HibouFactory. « Miroir » reste le nom de ce qui le remplit (`hibou miroir`, `miroir.d/`). Adresses, jetons, droits et métriques inchangés. Sans miroir, rien n’est posé.
+- Relecture avant fusion : Forgejo ne lit ces deux fichiers qu’à son démarrage. Une mise à jour qui ne changeait rien d’autre à Forgejo ne montrait donc ni lien ni nom. Leur empreinte est maintenant une étiquette
+  du conteneur : il est recréé quand ils changent, et seulement alors. Vérifié sur une vraie Forgejo 17.0.5 : lien absent sans redémarrage, présent après.
 - Piège : une traduction **anglaise** vide empêche Forgejo de démarrer (« translation is missing for task »). Elle n’est donc pas touchée : en anglais, l’onglet reste « Packages ».
   Française vide, coupée ou presque sans phrases : Forgejo démarre, essayé.
 - Test : vraie Forgejo 17.0.5, comptes administrateur, dev et doc, en français, en anglais et sur téléphone : lien vu et ouvert, paquet affiché, lien absent hors connexion. Autotest :

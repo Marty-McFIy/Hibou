@@ -7505,6 +7505,8 @@ services:
     restart: unless-stopped
     $DURCI
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID, SYS_CHROOT]   # s6, su-exec et le serveur SSH de l’image
+    # N793 : Forgejo ne lit son lien et sa traduction qu’au démarrage ; empreinte changée, conteneur recréé.
+    labels: { hibou.nom-paquets: "$(cat /srv/forgejo/data/gitea/templates/custom/extra_links.tmpl /srv/forgejo/data/gitea/options/locale_next/locale_fr-FR.json 2>/dev/null | sha256sum | cut -c1-16)" }
     env_file: [/srv/forgejo/secrets.env]
     environment:
       FORGEJO__security__INSTALL_LOCK: "true"
@@ -16877,7 +16879,7 @@ hibou_service_actif{service="La documentation",detail=""} 1' ]] && grep -q '^hib
     docker() { echo '{"packages.title":"Paquets","a":"b"}'; }; HIBOU_MIROIR=1; nom_paquets "$t"
     [[ "$(jq -c . "$f")" == '{"packages.title":"HibouFactory","a":"b"}' ]] && grep -q '/hibou/-/packages">HibouFactory<' "$l" || exit 1
     for r in '' '{"a"' '{"a":"b"}'; do docker() { printf '%s' "$r"; }; nom_paquets "$t" >/dev/null; [[ ! -e "$f" && ! -e "$f.n" && -s "$l" ]] || exit 1; done
-    HIBOU_MIROIR=0; nom_paquets "$t"; [[ ! -e "$l" ]]
+    HIBOU_MIROIR=0; nom_paquets "$t"; [[ ! -e "$l" ]] && grep -q '^    labels: { hibou.nom-paquets: "\$(cat .*extra_links.tmpl .*locale_fr-FR.json' "$0"
   ) || erreur "Nom HibouFactory mal posé dans la forge."
   # Fiche de secours (N831) : serveurs, hôtes et ordre de redémarrage justes ; aucun secret ; rien de laissé vide.
   (

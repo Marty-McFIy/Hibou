@@ -15985,7 +15985,8 @@ assert "titre: X" in g.ajouter_alertes("alertes: [Disque]", r)
 assert "titre: Réagir à l'alerte Disque" in g.ajouter_alertes("alertes: [Disque]", "---\nmodele: procedure\ntitre: Disque\n---\n\n# Gestion\n")
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/calculs.py" <<'PY' || erreur "Calculs sur un tableau : fichier mal lu."
-import importlib.util, sys; sys.dont_write_bytecode = True
+import importlib.util, sys, types; sys.dont_write_bytecode = True
+sys.modules.setdefault("pydantic", types.SimpleNamespace(BaseModel=object, Field=lambda *a, **k: None))
 s = importlib.util.spec_from_file_location("c", sys.argv[1]); c = importlib.util.module_from_spec(s); s.loader.exec_module(c)
 charte = open(sys.argv[1].replace("amorces/open-webui/calculs.py", "charte/tokens.json")).read()
 import re; assert all(x in charte for x in re.findall(r"#[0-9A-F]{6}", c.STYLE)), "couleur hors charte"

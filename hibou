@@ -7023,8 +7023,13 @@ m = m.replace(appel, appel + " and not await conversation_partagee(metadata.get(
 # le voir. L’ôter ne va pas : « compare ce document à notre procédure » ne cherchait plus dans les bases. La liste dit donc où est le fichier.
 liste = "'\\n'.join(knowledge_tags) + '\\n</attached_knowledge>'\n"
 assert m.count(liste) == 1
-m = m.replace(liste, liste[:-1] + " + (FICHIER_JOINT if metadata.get('hibou_document') or any(f.get('type') == 'file' for f in metadata.get('files') or []) else '')\n")
-m = m.replace(imp, imp + """FICHIER_JOINT = (
+m = m.replace(liste, liste[:-1] + " + (FICHIER_LONG if metadata.get('hibou_extraits') else FICHIER_JOINT if metadata.get('hibou_document') or any(f.get('type') == 'file' for f in metadata.get('files') or []) else '')\n")
+m = m.replace(imp, imp + """FICHIER_LONG = (
+    "\\nLe fichier joint par la personne n'est pas dans cette liste. Trop long pour être donné en entier, il est représenté plus haut, entre <context> et </context>, "
+    "par des extraits pris du début à la fin : réponds à partir d'eux. Si la question demande un détail absent de ces extraits, dis que cette partie n'a pas été lue. "
+    "Si elle demande aussi un document de l'équipe (« compare à notre procédure »), cherche d'abord ce document dans ces bases avec query_knowledge_files."
+)
+FICHIER_JOINT = (
     "\\nLe fichier joint par la personne n'est pas dans cette liste : son texte est déjà donné plus haut, entre <context> et </context>. Réponds à partir de lui. "
     "Si la question demande aussi un document de l'équipe (« compare à notre procédure »), cherche d'abord ce document dans ces bases avec query_knowledge_files."
 )
@@ -14795,6 +14800,8 @@ amorcer_open_webui() {  # bundle jeton_redac
     etat_c=$(curl -fsS "${h[@]}" "$u/functions/id/$fid")
     [[ "$(jq -r .is_active <<< "$etat_c")" == true ]] || curl -fsS "${h[@]}" -X POST "$u/functions/id/$fid/toggle" >/dev/null || return 1
   done
+  # N947 : taille d’un fichier joint donné en entier, selon le contexte réel du modèle.
+  jq -nc --arg c "$ctx_json" '{contextes:$c}' | curl -fsS "${h[@]}" "$u/functions/id/documents/valves/update" -d @- >/dev/null || return 1
   local bases outils_hibou consigne kbmat=""
   # 0.24.0 : base « Hibou · Matériel », remplie par le rangement du dépôt materiel.
   if composant documentation; then
@@ -16007,7 +16014,8 @@ else:
     assert a.startswith("df = pd.read_excel('/mnt/uploads/p.xlsx', sheet_name='Parc 2026', header=2)\n1 lignes. Début :\nNom | Prix\nsrv | 12.5"), a
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/documents.py" <<'PY' || erreur "Documents joints : anonymisation ou modèle mal rempli."
-import importlib.util, io, sys, zipfile; sys.dont_write_bytecode = True
+import importlib.util, io, sys, types, zipfile; sys.dont_write_bytecode = True
+sys.modules.setdefault("pydantic", types.SimpleNamespace(BaseModel=object, Field=lambda *a, **k: None))
 s = importlib.util.spec_from_file_location("d", sys.argv[1]); d = importlib.util.module_from_spec(s); s.loader.exec_module(d)
 for texte, attendu in [("Anonymise ce document", "anonymiser"), ("Peux-tu anonymiser le journal joint ?", "anonymiser"), ("Remets les vrais noms : bonjour [Personne 1]", "retablir"),
                        ("Remplis le modèle joint avec ces informations :\nx", "remplir"), ("Complète ce formulaire", "remplir"), ("Remplis-le avec les infos de Lille", "remplir"),
@@ -16053,6 +16061,29 @@ for x, n, l, attendu in (("[[1]] Paul Vernier\n[[2]] ?", 2, (), {1: "Paul Vernie
                          ("Il me manque :\n1. Le badge\n2. La date", 3, (), {}), ("1. Quelle est la date ?\n2. ? (à demander)", 2, (), {}),   # une liste de remarques n’est pas un remplissage
                          ("3 mars 2027\n3.03.2027\n03/03/2027\n2.5 kg\n10:30 départ", 12, (), {}), ("Visa : Léa\nNom : Paul", 3, ["Visa", "Visa", "Nom"], {3: "Paul"})):
     assert d.valeurs_de(x, n, l) == attendu, (x, d.valeurs_de(x, n, l))   # N799
+# N947 : fichier joint donné en entier s’il tient dans le contexte, sinon des extraits du début à la fin ; jamais le fichier d’un autre.
+import asyncio, json, re
+long = "\n".join(f"Étape {i} : vérifier le voyant de la baie {i} puis noter la mesure." for i in range(1, 2001))
+for place in (900, 5000, 30000):
+    e = d.repartir(long, place)
+    assert d.jetons(e) <= place * 1.05 and e.startswith("Étape 1 :") and e.endswith("mesure.") and "Étape 2000 :" in e, (place, d.jetons(e))
+    assert max(b - a for a, b in zip(*(lambda n: (n, n[1:]))([int(x) for x in re.findall(r"Étape (\d+) :", e)]))) < 2000 * 1100 / place + 20, place
+class Files:
+    @staticmethod
+    async def get_file_by_id(i): return {"court": F("moi", "a" * 60000), "long": F("moi", long), "autre": F("lui", long), "petit": F("moi", "b" * 45000)}.get(i)
+class F:
+    def __init__(self, u, t): self.id, self.user_id, self.filename, self.data = "x", u, "x.txt", {"content": t}
+sys.modules.update({k: types.ModuleType(k) for k in ("open_webui", "open_webui.models")}); sys.modules["open_webui.models.files"] = types.SimpleNamespace(Files=Files)
+def joints(ctx, *ids):
+    f, meta = d.Filter(), {"user_id": "moi"}; f.valves.contextes = json.dumps({"m": ctx})
+    avant = [{"type": "file", "id": i} for i in ids]; corps = {"files": list(avant), "messages": [{"role": "user", "content": "Fais un quiz"}]}
+    asyncio.run(f.dimensionner(corps, {"info": {"base_model_id": "m"}}, meta))
+    assert all("context" not in x for x in avant)   # la conversation enregistrée garde ses fichiers tels quels
+    return [(x["type"], x.get("context")) for x in corps["files"]], meta.get("hibou_extraits")
+assert joints(65536, "court") == ([("file", "full")], None) and joints(0, "long") == ([("file", None)], None)
+r, lus = joints(65536, "long"); assert r == [("file", None), ("text", "full")] and 0 < lus[0][1] < 100, (r, lus)
+assert joints(65536, "autre") == ([("file", None)], None)
+assert joints(32768, "petit", "petit")[0] == [("text", "full")] * 2   # deux fichiers donnés en entier dépassaient le contexte
 try:
     import lxml.etree
 except ImportError:
@@ -17825,6 +17856,7 @@ for lien, partage, attendu in ((None, [1], False), ("s", [], False), (None, [], 
 for x, dit in (({}, False), ({"files": None}, False), ({"files": [{"type": "collection"}]}, False), ({"files": [{"type": "file"}]}, True), ({"files": [], "hibou_document": {"action": "remplir"}}, True)):
     liste = n.bases(["<a/>", "<b/>"], x)
     assert liste.startswith("<attached_knowledge>\n<a/>\n<b/>\n</attached_knowledge>") and ("Le fichier joint" in liste) == dit, (x, liste)
+assert "Trop long" in n.bases(["<a/>"], {"files": [{"type": "file"}], "hibou_extraits": [("x", 40)]})   # N947
 PY
   printf 'rien\n' > "$t/middleware.origine.py"; ! python3 - "$t" <<< "$py" 2>/dev/null || r=1
   grep -q '/srv/hibou/owui-retouches/chats.py:/app/backend/open_webui/routers/chats.py:ro' "$0" || r=1

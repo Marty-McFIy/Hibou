@@ -5390,6 +5390,20 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Preuve, requêtes rejouées, avant puis après : résumé 1 sur 4 puis 5 sur 5 ; comparaison 3 sur 3 puis 5 sur 5 ; résumé audio 1 sur 4 puis 4 sur 4 ; quiz 4 sur 4 après. Autotest :
   la ligne n'est là qu'avec un fichier. Banc automatique : deux essais de plus, le résumé et la comparaison.
 
+### N947 — Gros fichier joint : le quiz ne voyait pas le document
+
+- Constat (banc, texte de 75 000 caractères) : quiz 0 sur 3, « le document joint n'est pas visible » ; résumé 2 sur 3. Avec un petit fichier : 3 sur 3.
+- Cause : au-delà de 50 000 caractères, Open WebUI ne donne plus le fichier mais les passages proches de la question, avec un seuil de pertinence. « Fais un quiz » ne
+  ressemble à aucun passage : le modèle ne recevait rien. À l'inverse, plusieurs fichiers de moins de 50 000 caractères entraient tous, même au-delà du contexte du modèle.
+- Correction (`dimensionner`, documents.py) : la place est comptée d'après le contexte réel du modèle (réglage `contextes`, écrit à l'installation et à la mise à jour),
+  la conversation, 6 000 jetons pour les consignes et outils, et 15 % pour la réponse. Tant que tous les fichiers tiennent, ils sont donnés en entier. Sinon chacun est représenté
+  par des extraits pris du début à la fin, avec les passages proches de la question s'il reste de la place.
+- La personne le sait : « visite.txt » est trop long pour être lu en entier : 30 % lus, du début à la fin. Le modèle le sait aussi, par la ligne de N798.
+- Le fichier d'un collègue, dans un dossier partagé, n'est jamais recopié par le filtre : Open WebUI vérifie lui-même le droit de le lire.
+- Autotest : tout entier, trop long, deux fichiers, fichier d'un autre, contexte inconnu. Banc automatique : quiz sur un gros texte, gros PDF avec un second fichier, texte trop long.
+- Preuve, hors du banc, même modèle de doc et vrai chat, une fois chacun : quiz juste sur 76 000 puis 53 000 caractères ; PDF de 300 étapes avec un second fichier, les deux réponses
+  justes ; texte trop long résumé, « 30 % lus » affiché. À confirmer au banc, trois fois chacun.
+
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 
 - Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).

@@ -175,6 +175,39 @@ def fichier_compare():
     assert any("knowledge" in (x or "") for x in derniere["outils"]), "la documentation n’a pas été cherchée"
 
 
+def longue(etapes):
+    """Procédure de baies : 200 caractères par étape, un fait à retenir au début, au milieu et à la fin."""
+    faits = {2: "Le responsable de la visite est Karim Belhadj.", etapes // 2: "Au milieu de la visite, la pause dure 25 minutes.", etapes: "La visite se termine par la remise du carnet orange."}
+    gestes = ("contrôle les deux alimentations et leurs voyants", "nettoie le filtre à air avant de refermer la porte", "relève la température en façade et à l’arrière",
+              "vérifie que les câbles sont étiquetés aux deux bouts", "note la charge de l’onduleur et l’âge de ses batteries", "teste le détecteur de fumée le plus proche")
+    return "Visite trimestrielle de la salle des machines\n\n" + "\n".join(
+        f"Étape {i} : {gestes[i % 6]} de la baie {(i * 7) % 90 + 1}, puis écris le résultat dans la case {i} du carnet. Un écart se signale au responsable avant de passer à la suite. {faits.get(i, '')}".strip()
+        for i in range(1, etapes + 1))
+
+
+def en_pdf(texte):
+    from fpdf import FPDF
+    pdf = FPDF(); pdf.add_page(); pdf.set_font("Helvetica", size=10)
+    pdf.multi_cell(0, 5, texte.replace("’", "'"))
+    return bytes(pdf.output())
+
+
+def gros_quiz():
+    texte = demander("Fais un quiz de quatre questions sur ce document", [joindre("visite-salle.txt", longue(400))])
+    assert re.search(r"```quiz\n.*?^\+ .*?```", texte, re.S | re.M), f"pas de quiz : « {extrait(texte)} »"
+
+
+def gros_pdf():
+    texte = demander("Ces deux documents : qui est responsable de la visite, et combien de jours garde-t-on les copies de sauvegarde ?", [joindre("visite-salle.pdf", en_pdf(longue(300)))] + note())
+    assert "Belhadj" in texte and "90" in texte, f"un des deux fichiers n’est pas lu : « {extrait(texte)} »"
+
+
+def trop_long():
+    texte = demander("Résume ce document en cinq lignes", [joindre("visite-complete.txt", longue(2500))])
+    assert "visite" in texte.lower(), f"document ignoré : « {extrait(texte)} »"
+    return next((x for x in statuts.get(derniere["aid"], []) if "% lus" in x), "lu en entier : il tient dans le contexte de ce palier")
+
+
 def fiche_revision():
     texte = demander("Fais une fiche de révision sur ce document", note())
     manques = [x for x in ("## L'essentiel", "## À savoir") if x not in texte.replace("’", "'")]
@@ -466,6 +499,9 @@ def apres(role):
         controle("Remplir un formulaire Excel (N774)", trois(remplir_excel))
         controle("Fichier joint : résumé (N798)", trois(fichier_resume))
         controle("Fichier joint comparé à la documentation (N798)", trois(fichier_compare))
+        controle("Gros fichier : quiz (N947)", trois(gros_quiz))
+        controle("Gros PDF et second fichier (N947)", trois(gros_pdf))
+        controle("Fichier trop long : lu en partie, et dit (N947)", trois(trop_long))
         controle("Quiz (N776)", trois(quiz))
         controle("Présentation PowerPoint (N777)", trois(presentation))
         controle("Fiche de révision (N777)", trois(fiche_revision))

@@ -1,7 +1,7 @@
 """
 title: Documents joints
 author: Hibou
-version: 0.1.3
+version: 0.1.4
 description: Trois demandes en français, sans bouton : « Anonymise ce document » (puis « Remets les vrais noms ») « Remplis ce modèle » (Word ou Excel, mise en page gardée) et « Fais un résumé audio ».
 """
 # N773, N774, N779 : le modèle ne recopie jamais le document. Il classe des noms ou donne la valeur de zones numérotées ; ce filtre fait le reste
@@ -9,11 +9,14 @@ description: Trois demandes en français, sans bouton : « Anonymise ce document
 import asyncio
 import inspect
 import io
+import json
 import re
 import unicodedata
 import urllib.parse
 import uuid
 import zipfile
+
+from pydantic import BaseModel, Field
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -705,7 +708,74 @@ async def joindre(nom: str, donnees: bytes, user: dict, emetteur):
     return f.id
 
 
+# --- fichiers longs (N947) ----------------------------------------------------
+def jetons(texte: str) -> int:
+    """Estimation haute pour le français, le code et les tableaux : le modèle compte un jeton par chiffre et par séparateur (mesuré, Qwen3.5)."""
+    return len(texte) // 3 + 2 * sum(map(texte.count, "0123456789;|")) // 3 + 1
+
+
+def repartir(texte: str, place: int, taille: int = 1500) -> str:
+    """Extraits pris régulièrement du début à la fin, coupés en fin de ligne quand c'est possible, « […] » entre deux. Fonction pure."""
+    part = place / jetons(texte)
+    n = max(2, int(len(texte) * part) // taille)
+    long = int(len(texte) * part) // n
+    r, fin = [], 0
+    for i in range(n):
+        d = max(fin, i * (len(texte) - long) // (n - 1))
+        if d > fin:
+            r.append("[…]")
+            d = texte.find("\n", d, d + long // 4) + 1 or d
+        f = min(len(texte), d + long)
+        fin = f if f == len(texte) else max(texte.rfind("\n", f - long // 4, f), 0) or f
+        r.append(texte[d:fin].strip("\n"))
+    return "\n".join(r)
+
+
 class Filter:
+    class Valves(BaseModel):
+        contextes: str = Field("{}", description="Contexte de chaque modèle servi, en JSON (écrit par « hibou mettre-a-jour »).")
+
+    def __init__(self):
+        self.valves = self.Valves()
+
+    async def dimensionner(self, body: dict, modele: dict, metadata: dict) -> None:
+        """Fichiers joints en entier tant qu'ils tiennent avec la conversation. Sinon Open WebUI ne donnait que les passages proches de la question : rien pour
+        « fais un quiz » (N947). Ils sont alors remplacés par des extraits de tout le document, plus ces passages s'il reste de la place."""
+        from open_webui.models.files import Files
+        contexte = json.loads(self.valves.contextes or "{}").get(((modele or {}).get("info") or {}).get("base_model_id") or (modele or {}).get("id") or body.get("model"))
+        textes = {}
+        for i, f in enumerate(body.get("files") or []):
+            info = await _att(Files.get_file_by_id(f.get("id"))) if f.get("type") == "file" and f.get("id") else None
+            if info is not None and (info.data or {}).get("content"):
+                textes[i] = info
+        if not contexte or not textes:
+            return
+        # Place : 15 % pour la réponse, 6 000 jetons pour la consigne de Hibou, les outils et les gabarits ajoutés ensuite.
+        place = max(contexte // 10, int(contexte * 0.85) - 6000 - sum(jetons(contenu_de(m) or "") for m in body.get("messages") or []))
+        tailles = {i: jetons(x.data["content"]) for i, x in textes.items()}
+        total, fichiers = sum(tailles.values()), list(body["files"])
+        if total <= place:
+            for i in textes:
+                fichiers[i] = {**fichiers[i], "context": "full"}
+            body["files"] = fichiers
+            return
+        passages = place >= 14000   # 10 passages de 2 000 caractères
+        place, lus = place - 7000 * passages, []
+        for i, x in textes.items():
+            if x.user_id != (metadata or {}).get("user_id"):   # fichier d'un dossier partagé : Open WebUI vérifie le droit de le lire
+                continue
+            texte = x.data["content"]
+            extrait = repartir(texte, place * tailles[i] // total)
+            lus.append((x.filename, max(1, 100 * len(extrait) // len(texte))))
+            tete = f"Fichier trop long pour être donné en entier : extraits pris du début à la fin, {lus[-1][1]} % du texte. « […] » : passage absent.\n\n"
+            fichiers.append({"type": "text", "name": x.filename, "context": "full", "file": {
+                "data": {"content": tete + extrait}, "meta": {"file_id": x.id, "name": x.filename, "source": x.filename}}})
+            if not passages or len(texte) <= 50000:   # au-dessous, Open WebUI le donnerait en entier
+                fichiers[i] = None
+        body["files"] = [f for f in fichiers if f]
+        if lus and metadata is not None:
+            metadata["hibou_extraits"] = lus
+
     async def fichier(self, body: dict, user: dict, extensions) -> tuple:
         """(nom, octets, texte extrait) du dernier fichier joint par la personne qui convient ; un nom de modèle ou de formulaire passe devant."""
         from open_webui.models.files import Files
@@ -722,7 +792,15 @@ class Filter:
         with open(await _att(Storage.get_file(info.path)), "rb") as h:
             return info.filename, h.read(), (info.data or {}).get("content") or ""
 
-    async def inlet(self, body: dict, __user__: dict = None, __metadata__: dict = None, __event_emitter__=None) -> dict:
+    async def inlet(self, body: dict, __user__: dict = None, __metadata__: dict = None, __event_emitter__=None, __model__: dict = None) -> dict:
+        body = await self.demander(body, __user__, __metadata__, __event_emitter__)
+        try:
+            await self.dimensionner(body, __model__, __metadata__)
+        except Exception as e:   # noqa: BLE001 — le choix d'Open WebUI reste
+            print(f"documents : taille des fichiers joints inconnue ({type(e).__name__})", flush=True)
+        return body
+
+    async def demander(self, body: dict, __user__: dict = None, __metadata__: dict = None, __event_emitter__=None) -> dict:
         messages, user = body.get("messages") or [], __user__ or {}
         dernier = next((m for m in reversed(messages) if m.get("role") == "user"), None)
         action = demande(contenu_de(dernier)) if dernier else None
@@ -798,6 +876,9 @@ class Filter:
 
     async def outlet(self, body: dict, __user__: dict = None, __metadata__: dict = None, __event_emitter__=None) -> dict:
         etat, m = (__metadata__ or {}).pop("hibou_document", None), (body.get("messages") or [{}])[-1]
+        for nom, part in (__metadata__ or {}).pop("hibou_extraits", None) or []:   # à la fin : le dernier état reste affiché au-dessus de la réponse
+            if __event_emitter__:
+                await __event_emitter__({"type": "status", "data": {"description": f"« {nom} » est trop long pour être lu en entier : {part} % lus, du début à la fin.", "done": True}})
         if not etat or m.get("role") != "assistant" or not (__user__ or {}).get("id"):
             return body
         try:

@@ -109,7 +109,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 
 ### Corrigé d’après les essais de la 0.28.0
 
-- **Fichier joint au chat** : Hibou ne répond plus qu’il ne voit pas le document. Résumé, quiz, résumé audio et modèle Word partent du fichier ; « compare ce document à notre procédure » cherche toujours dans la documentation (N798).
+- **Fichier joint au chat** : Hibou ne répond plus qu’il ne voit pas le document. Résumé, quiz, résumé audio et modèle Word partent du fichier ; « compare ce document à notre procédure » cherche toujours dans la documentation (N798). Un gros fichier entre en entier tant que le modèle peut le contenir ; au-delà, Hibou en lit des extraits du début à la fin et dit quelle part (N947).
 - **Projets .NET 8 et 9** : applications et sites se construisent aussi sans Internet. Quand un paquet manque, l’alerte nomme le projet qui le demande (N847).
 - **Sauvegarde hors cluster ratée** : l’alerte part tout de suite, sans attendre 26 heures ; elle ne sonne plus après un retrait (N849).
 - **Schémas** : le texte des cases est mis entre guillemets, une parenthèse ne les rend plus illisibles (N829).

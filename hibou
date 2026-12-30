@@ -4588,7 +4588,7 @@ creer_vm() {  # rôle bundle
     local i=0 slot voulu
     voulu=$(cartes_du_role "$role")   # B88 : à la création aussi, sinon la VM prenait toutes les cartes de l’hôte
     for slot in $voulu; do
-      qm set "$id" --hostpci$i "$slot,pcie=1" >/dev/null; i=$((i + 1))
+      qm set "$id" --hostpci$i "$slot,pcie=1,rombar=0" >/dev/null; i=$((i + 1))   # sans ROM : calcul seul (N943)
     done
     fait "$i carte$( ((i > 1)) && echo s || true) passée$( ((i > 1)) && echo s || true) à la VM, toutes fonctions comprises."
   fi
@@ -4632,11 +4632,12 @@ cartes_vm() {  # rôle
   id="${!id}"
   voulu=$(cartes_du_role "$1")
   actuel=$(qm config "$id" | awk -F'[ ,]' '/^hostpci[0-9]+:/ {print $2}' | sort -u | paste -sd' ')
-  if [[ "$voulu" == "$actuel" ]]; then note "Cartes de la VM inchangées."; return 0; fi
+  # N943 : la ROM d'une carte peut bloquer le démarrage de la VM (écran noir, OVMF à 100 %) ; les cartes servent au calcul seul.
+  if [[ "$voulu" == "$actuel" ]] && ! qm config "$id" | grep -E '^hostpci[0-9]+:' | grep -qv 'rombar=0'; then note "Cartes de la VM inchangées."; return 0; fi
   etape "Cartes de la VM : ${actuel:-aucune} → $voulu"
   qm shutdown "$id" --timeout 180 >/dev/null 2>&1 || qm stop "$id"
   for k in $(qm config "$id" | grep -oE '^hostpci[0-9]+'); do qm set "$id" --delete "$k" >/dev/null; done
-  for slot in $voulu; do qm set "$id" --hostpci$i "$slot,pcie=1" >/dev/null; i=$((i + 1)); done
+  for slot in $voulu; do qm set "$id" --hostpci$i "$slot,pcie=1,rombar=0" >/dev/null; i=$((i + 1)); done
   qm start "$id"
   fait "$i carte$( ((i > 1)) && echo s || true) passée$( ((i > 1)) && echo s || true) à la VM."
 }

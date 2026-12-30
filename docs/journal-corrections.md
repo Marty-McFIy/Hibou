@@ -5369,3 +5369,10 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Essai : au banc, règle reposée sur la forge en service, puis OpenCode (deux instances) et Alertmanager répondent 200 depuis Caddy.
 - Autotest : un faux `docker inspect` donne à Caddy deux réseaux ; la règle doit porter son adresse sur le réseau de la forge, jamais l’autre. Avec l’ancien code, l’autotest échoue.
 
+### N943 — La VM doc ne démarre plus avec une troisième carte
+
+- Constat (banc) : deuxième RTX A400 ajoutée à doc (recherche + images + modèle). Après la mise à jour, la VM reste sur un écran noir, un cœur à 100 %, sans réseau : la mise à jour de doc échoue (« ne répond pas en SSH après 6 minutes »).
+- Cause : le micrologiciel de la VM (OVMF) exécute la ROM de chaque carte passée ; celle de la nouvelle carte le bloque avant le chargement du système.
+- Correction : les cartes sont passées sans ROM (`rombar=0`), à la création de la VM comme quand ses cartes changent. Une VM dont une carte garde sa ROM est réalignée à la mise à jour, même si ses cartes n'ont pas changé.
+- Essai : au banc, même VM avec `rombar=0` sur la nouvelle carte : démarrage en une minute, `nvidia-smi` y voit les trois cartes (deux A400, une RTX 4000).
+

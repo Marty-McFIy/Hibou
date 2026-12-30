@@ -8,7 +8,7 @@ Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843, puis N845, N846 ;
 relevé du banc de la 0.28.0 : N782 à N789, N792, N828, N829, N847 à N849.
-Dépôt de paquets nommé HibouFactory : N793 ; ses paquets de départ : N794, N797. Logos des équipes et des organisations de la forge : N795, N796. Fichier joint au chat : N798, N799, N947. Banc : N920 à N946 pris, libre à partir de N948. Contient la 0.28.0 publiée
+Dépôt de paquets nommé HibouFactory : N793 ; ses paquets de départ : N794, N797. Logos des équipes et des organisations de la forge : N795, N796. Fichier joint au chat : N798, N799, N947 ; installation sur un petit palier : N948. Banc : N920 à N946 pris, libre à partir de N949. Contient la 0.28.0 publiée
 le 29/12 (corrections du banc N896 à N919 et N932 à N941 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Au banc depuis le 29/12** : mise à jour des trois rôles sans défaut, essai automatique à 29 sur 30, doc avec trois cartes, création d’images sur une carte de 4 Go. Les 55 étapes sont en cours ; les corrections suivent (N942, N943).
 

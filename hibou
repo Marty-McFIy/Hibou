@@ -413,6 +413,13 @@ note()   { printf '  %s%s%s\n' "$PIERRE" "$*" "$FIN"; }
 fait()   { printf '  %sFait%s  %s\n' "$SUCCES" "$FIN" "$*"; }
 erreur() { printf '\n  %sErreur%s  %s\n' "$DANGER" "$FIN" "$1" >&2; [[ -n "${2:-}" ]] && printf '  %s%s%s\n' "$PIERRE" "$2" "$FIN" >&2; exit 1; }
 
+# N948 : « set -e » arrête le script sans un mot, par exemple sur un grep qui ne trouve rien. L’installation dit au moins où et sur quelle commande.
+# BASH_COMMAND est le texte du script, avant remplacement des variables : aucun secret. Sous-processus : c’est la ligne qui les appelle qui parle.
+dire_arret() {  # code ligne fonction commande
+  [[ $- == *e* && $BASH_SUBSHELL == 0 ]] || return 0
+  printf '\n  %sErreur%s  Arrêt imprévu dans %s, ligne %s (code %s) : %s\n' "$DANGER" "$FIN" "$3" "$2" "$1" "${4%%$'\n'*}" >&2
+}
+
 exiger_root() { [[ $EUID -eq 0 ]] || erreur "Il me faut les droits administrateur." "Relance avec sudo."; }
 exiger_cmd()  { command -v "$1" >/dev/null || erreur "La commande $1 est absente." "${2:-Installe-la puis relance.}"; }
 cle() { head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40; }
@@ -4542,7 +4549,7 @@ creer_vm() {  # rôle bundle
     return 0
   fi
   st=$(stockage_vm); [[ -n "$st" ]] || erreur "Aucun stockage Proxmox n’accepte de disques de VM." "Indique-le avec HIBOU_STOCKAGE=<nom>."
-  sockets=$(lscpu | awk -F: '/^Socket\(s\)/ {gsub(/ /,"",$2); print $2}')
+  sockets=$(lscpu | awk -F: '/^Socket\(s\)/ {gsub(/ /,"",$2); print $2}'); [[ "$sockets" =~ ^[1-9] ]] || sockets=1   # « - » ou absent sur certains hôtes
   # forge : modèle de processeur commun (0.12.0), pour migrer entre nœuds différents en haute disponibilité ; doc et dev : host.
   local cpu=host
   if [[ "$role" == forge ]]; then mem=$((HIBOU_RAM_FORGE * 1024)); coeurs="$HIBOU_CPU_FORGE"; sockets=1; cpu=${HIBOU_CPU_TYPE_FORGE:-x86-64-v2-AES}
@@ -4565,7 +4572,7 @@ creer_vm() {  # rôle bundle
     (( coeurs > 0 )) || coeurs=1
     (( part == 1 )) || note "doc et dev sur le même hôte : $(( mem / 1024 )) Go et $(( coeurs * sockets )) fils chacune."
     # Qwen4 et Flash-Next gardent leur table de n-grammes en mémoire système (« Go de RAM » du menu), plus ~8 Go pour le système et les conteneurs.
-    local besoin; besoin=$(libelle_profil "$role" | grep -oE '[0-9]+ Go de RAM' | grep -oE '^[0-9]+')
+    local besoin; besoin=$(libelle_profil "$role" | sed -nE 's/.* ([0-9]+) Go de RAM$/\1/p')   # vide pour 16, 8 et 4 Go (N948)
     [[ -z "$besoin" ]] || (( mem / 1024 >= besoin + 8 )) \
       || note "Attention : VM $nom à $(( mem / 1024 )) Go de RAM, le palier en demande $(( besoin + 8 )). Mets plus de mémoire dans l’hôte, ou HIBOU_RAM_GPU, ou un palier plus petit."
   fi
@@ -4623,7 +4630,7 @@ cartes_du_role() {  # rôle
   prendre "$HIBOU_DOC_GPU" "$HIBOU_DOC_NB"; doc="$choix"; choix=""
   prendre "$HIBOU_DEV_GPU" "$HIBOU_DEV_NB"; dev="$choix"
   if [[ "$1" == doc ]]; then l="$doc"; else l="$dev"; fi
-  tr ' ' '\n' <<< "$l" | grep . | sort | paste -sd' '
+  tr ' ' '\n' <<< "$l" | sed '/^$/d' | sort | paste -sd' '
 }
 
 # Cartes NVIDIA de l’hôte et cartes de la VM alignées (ajout de la deuxième carte de 48 Go, par exemple).
@@ -14895,6 +14902,7 @@ installer() {
   local role="${1:-}" b="${2:-$BUNDLE}"
   [[ "$role" =~ ^(forge|doc|dev|noeud)$ ]] || erreur "Rôle inconnu : ${role:-aucun}." "Choisis forge, doc, dev ou noeud."
   exiger_root
+  set -E; trap 'dire_arret $? "$LINENO" "${FUNCNAME[0]:-hibou}" "$BASH_COMMAND"' ERR
   b="$(cd "$b" && pwd)"
   [[ -f "$b/MANIFEST.md" && -f "$b/config.env" ]] || erreur "Je ne trouve pas le bundle dans $b." "Indique son dossier : hibou installer $role /chemin/du/bundle"
   # shellcheck disable=SC1091
@@ -15163,6 +15171,22 @@ PYAM
   PATH="$t:$PATH" HIBOU_CLOISON_ESSAI="$t/regles" bash "$t/cloison" && grep -q 'ip daddr 172.18.0.7 tcp dport 80 ip saddr { 172.18.0.5, 172.18.0.1, 172.18.0.8 } accept' "$t/regles" \
     || erreur "Cloison : notifications des tâches planifiées bloquées, ou ntfy ouvert au chat."
   rm -rf "$t"
+  # N948 : création de la VM doc et dev, pour chaque palier du menu, sur un hôte à eux deux ou chacun le sien. Dans un bash à part :
+  # « set -e » ne s’applique pas à une fonction suivie de « || », l’arrêt muet passait donc inaperçu.
+  local defs p r seul
+  defs="set -euo pipefail; DANGER='' FIN='' HIBOU_ROLES=doc,dev HIBOU_PALIERS=1 HIBOU_VMID_FORGE=1 HIBOU_VMID_DOC=2 HIBOU_VMID_DEV=3 HIBOU_IP_DOC=192.0.2.2 HIBOU_IP_DEV=192.0.2.3 HIBOU_IP_FORGE=192.0.2.1
+    HIBOU_RESEAU=192.0.2.0/24 HIBOU_PONT=x HIBOU_VM_MDP=x HIBOU_SSH_VM_PUB=x HIBOU_DISQUE_DOC=9 HIBOU_DISQUE_DEV=9 HIBOU_RAM_FORGE=16 HIBOU_STOCKAGE=x IMAGE_CLOUD=x DOMAINE=x
+    HIBOU_DOC_GPU='RTX 1' HIBOU_DOC_NB=1 HIBOU_DEV_GPU='RTX 2' HIBOU_DEV_NB=1; $(declare -p PROFILS_DOC PROFILS_DOC_GO PROFILS_DEV PROFILS_DEV_GO)
+    $(declare -f creer_vm cartes_du_role libelle_profil palier_de deploie stockage_vm erreur dire_arret)
+    qm() { [[ \$1 != status ]] || return 1; [[ \$1 != start ]] || echo demarree; }; pvesm() { :; }; lscpu() { :; }; note() { :; }; etape() { :; }; fait() { :; }
+    lspci() { printf '0000:0%s:00.0 \"VGA\" \"NVIDIA\" \"G [GeForce RTX %s]\"\n' 1 1 2 2; }
+    $(sed -n '/^installer() {/,/^}/p' "$ICI_HIBOU/hibou" | grep 'dire_arret')"
+  for r in doc dev; do for p in "${PROFILS_DOC_GO[@]}"; do for seul in 192.0.2.8 192.0.2.9; do
+    t=$(bash -c "$defs; HIBOU_PROFIL_DOC=$p HIBOU_PROFIL_DEV=$p HIBOU_IP_PVE_DOC=192.0.2.8 HIBOU_IP_PVE_DEV=$seul; creer_vm $r /x" 2>&1) && [[ "$t" == demarree ]] \
+      || erreur "Création de la VM $r au palier $p Go : arrêtée avant le démarrage (N948)." "$t"
+  done; done; done
+  t=$(bash -c "$defs; cherche() { local x; x=\$(echo a | grep b); }; cherche; echo suite" 2>&1) && erreur "Installation : le contrôle de l’arrêt muet ne s’arrête plus (N948)."
+  [[ "$t" == *"Arrêt imprévu dans cherche, ligne "*"grep b"* && "$t" != *suite* && $(grep -c 'Arrêt imprévu' <<< "$t") == 1 ]] || erreur "Installation : un arrêt sans message ne dit plus où (N948)." "$t"
   # N943 : nouvelles cartes refusées par la VM (elle ne répond pas) : anciennes lignes remises, VM relancée, arrêt clair.
   t=$(mktemp -d)
   printf 'hostpci0: 0000:02:00,pcie=1\nhostpci1: 0000:03:00,pcie=1\n' > "$t/conf"
@@ -17589,7 +17613,7 @@ diagnostic() {  # [--panne] bundle
   if composant sauvegarde && [[ -x /usr/local/bin/hibou-essai-restauration ]]; then essai_sauvegarde essai_restauration "Essai de restauration de forge" essai-restauration; fi
   if composant sauvegarde && pbs_actif && [[ -x /usr/local/bin/hibou-essai-reprise ]]; then essai_sauvegarde essai_reprise "Essai de reprise hors cluster" essai-reprise; fi
   if composant sauvegarde && pbs_actif && [[ -x /usr/local/bin/hibou-hors-cluster ]]; then
-    local hc; hc=$(grep -o '} [0-9]*' /var/lib/prometheus/node-exporter/hibou_hors_cluster.prom 2>/dev/null | tr -dc 0-9)
+    local hc; hc=$(grep -o '} [0-9]*' /var/lib/prometheus/node-exporter/hibou_hors_cluster.prom 2>/dev/null | tr -dc 0-9) || true
     if [[ -z "$hc" ]]; then diag echec "Sauvegarde hors cluster jamais réussie" "journalctl -u hibou-hors-cluster"
     elif grep -qx 'hibou_hors_cluster_echec 1' /var/lib/prometheus/node-exporter/hibou_hors_cluster_echec.prom 2>/dev/null; then
       diag echec "Dernière sauvegarde hors cluster en échec" "dernière réussite le $(date -d "@$hc" '+%F %H:%M') (journalctl -u hibou-hors-cluster)"

@@ -5404,6 +5404,17 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Preuve, hors du banc, même modèle de doc et vrai chat, une fois chacun : quiz juste sur 76 000 puis 53 000 caractères ; PDF de 300 étapes avec un second fichier, les deux réponses
   justes ; texte trop long résumé, « 30 % lus » affiché. À confirmer au banc, trois fois chacun.
 
+### N948 — Petit palier : la création de la VM doc ou dev s'arrêtait sans message
+
+- Constat (installation d'une VM neuve) : aux paliers de 16, 8 et 4 Go, `hibou installer doc` ou `dev` s'arrête pendant la création de la VM, sans un mot. Une VM déjà créée n'est
+  pas concernée, une mise à jour non plus. Le partage de l'hôte entre doc et dev n'y change rien.
+- Cause : la mémoire voulue est lue dans le libellé du palier (« 12 Go de RAM »). Ces trois paliers n'en ont pas : `grep` ne trouve rien, rend 1, et `set -e` arrête le script.
+- Correction : lecture par `sed`, vide quand le libellé ne dit rien. Même piège retiré de la liste des cartes d'une VM et du diagnostic de la sauvegarde hors cluster (fichier de mesures
+  absent) ; un `lscpu` sans nombre de processeurs ne divise plus par zéro.
+- Pour toute l'installation et la mise à jour : un arrêt imprévu dit la fonction, la ligne et la commande, telle qu'écrite dans le script (aucune valeur, donc aucun secret).
+- Autotest : création des VM doc et dev à chaque palier du menu, sur un hôte partagé ou non, dans un bash à part (`set -e` ne s'applique pas à une fonction suivie de « || »). Avec
+  l'ancienne ligne, il échoue au palier de 16 Go. Pas encore rejoué sur un vrai Proxmox.
+
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 
 - Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).

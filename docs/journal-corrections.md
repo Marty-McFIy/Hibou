@@ -5599,6 +5599,25 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Preuve : autotest ; vraies PostgreSQL 15 et MariaDB 10.11 dans une image Debian 12, avec `psycopg`, `pymysql`, `pg` et `mysql2` : connexion et table comptées ; tests sur SQLite ou sans
   base : « aucune connexion ». Au banc, ces quatre pilotes s'installent sans Internet. Essai du banc ajouté avec ce ticket ; à rejouer avec le vrai agent.
 
+### N972 — Mise à jour arrêtée sur les réglages d'OpenCode d'une personne
+
+- Constat (banc, forge de 0.28.0 à 0.35.0) : arrêt à l'écriture des dépôts `poste-opencode`, « jq : null has no keys ». Relancée, la mise à jour passe.
+- Cause : les réglages des personnes créées dans Forgejo (hors liste du bundle) n'étaient refaits que par la minuterie des comptes, toutes les 5 minutes. La mise à jour les lisait avant
+  son passage, encore au format d'OpenCode 1 (`provider` au lieu de `providers`). Un fichier à moitié écrit donne un autre message, ou rien. Même quand la mise à jour passait, l'instance
+  web de ces personnes gardait l'ancien fichier jusqu'à son redémarrage suivant : Docker garde le fichier monté au démarrage.
+- Correction (`personnes_opencode`) : la mise à jour refait les réglages de tout le monde avant de les lire ; les instances changées redémarrent avec les autres.
+- Aussi : `opencode.json`, les réglages de chaque personne, `compose.comptes.yaml` et `comptes.caddy` sont posés d'un bloc (fichier à côté, puis `mv`), par la mise à jour comme par la
+  minuterie, qui n'écrit plus des réglages identiques. Ce sont les seuls fichiers écrits d'un côté et lus de l'autre. La minuterie n'est pas mise en pause : ce n'est plus nécessaire.
+- Preuve : autotest (en échec avec l'ancien code). Écriture en boucle des deux côtés pendant 20 s : 806 lectures ratées sur 3 570 avant, aucune sur 3 066 après. Vrai Docker : le fichier
+  remplacé est bien celui lu après un redémarrage. À rejouer au banc depuis la 0.28.0, avec une personne créée dans Forgejo.
+
+### N974 — Fichiers compilés par Python dans le dépôt hibou-docs
+
+- Constat (banc) : `outils/__pycache__/*.pyc` versionné dans `hibou-docs`.
+- Cause : Python en écrit dans le bundle quand un outil y est lancé ; le premier envoi et la pull request des outils copiaient le dossier entier.
+- Correction (`sans_caches`) : retirés avant chaque envoi, y compris ceux déjà versionnés, que la pull request des outils supprime. `.gitignore` ajouté au dépôt, sauf s'il en a déjà un.
+- Preuve : autotest.
+
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 
 - Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).

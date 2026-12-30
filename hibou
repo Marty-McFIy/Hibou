@@ -9782,14 +9782,14 @@ config_opencode() {  # modèles du serveur dev, avec leurs vraies limites de con
       # les fichiers du projet, sauf les refus ci-dessus, toujours appliqués.
       auto: {mode: "primary", description: "Hibou · Code sans questions : modifie et lance les commandes seul (les refus de sécurité restent).",
         permissions: (regles("shell"; "allow"; ["*"]) + $refus)}}
-  }' > /srv/hibou/opencode.json
+  }' > /srv/hibou/opencode.json.neuf
   # N808 : HIBOU_AGENTS=seul|natif|specialises, selon « hibou evaluer agents » ; natif, l’organisation d’OpenCode, par défaut.
   if [[ "${HIBOU_AGENTS:-natif}" != natif ]]; then
-    local reglages; reglages=$(python3 -I "$ICI_HIBOU/amorces/hibou-eval/agents.py" reglages "$HIBOU_AGENTS" < /srv/hibou/opencode.json) \
+    local reglages; reglages=$(python3 -I "$ICI_HIBOU/amorces/hibou-eval/agents.py" reglages "$HIBOU_AGENTS" < /srv/hibou/opencode.json.neuf) \
       || erreur "HIBOU_AGENTS=$HIBOU_AGENTS inconnu." "Choisis seul, natif ou specialises."
-    printf '%s\n' "$reglages" > /srv/hibou/opencode.json
+    printf '%s\n' "$reglages" > /srv/hibou/opencode.json.neuf
   fi
-  chmod 644 /srv/hibou/opencode.json
+  chmod 644 /srv/hibou/opencode.json.neuf; mv -f /srv/hibou/opencode.json.neuf /srv/hibou/opencode.json   # d’un bloc : la minuterie des comptes le lit (N972)
   personnes_opencode
   # awk et non grep -v : « rien trouvé » n’est pas une erreur (grep sort en 1 et arrêtait la mise à jour).
   # Espaces personnels d’anciens membres (retirés, ou sortis de l’équipe dev) : ils ont aussi /srv/opencode/<nom>, conservés, pas signalés.
@@ -9804,14 +9804,18 @@ personnes_opencode() {
   local nom mail k
   install -d /srv/hibou/opencode
   while read -r nom mail k; do
-    jq --arg k "$k" '.providers.hibou.settings.apiKey = $k' /srv/hibou/opencode.json > "/srv/hibou/opencode/$nom.json"
-    chmod 644 "/srv/hibou/opencode/$nom.json"
+    jq --arg k "$k" '.providers.hibou.settings.apiKey = $k' /srv/hibou/opencode.json > "/srv/hibou/opencode/$nom.json.neuf"
+    chmod 644 "/srv/hibou/opencode/$nom.json.neuf"; mv -f "/srv/hibou/opencode/$nom.json.neuf" "/srv/hibou/opencode/$nom.json"
     install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
   [[ -e "/srv/workspace/$nom/workspace" ]] || { git init -q -b main "/srv/workspace/$nom/workspace" && printf '# workspace\n\nTon dossier de travail par défaut dans OpenCode (page web). Clone tes dépôts à côté, dans /workspace.\n' > "/srv/workspace/$nom/workspace/README.md" && git -C "/srv/workspace/$nom/workspace" add README.md && git -C "/srv/workspace/$nom/workspace" -c user.name=Hibou -c user.email=hibou@localhost commit -qm "Dossier workspace" && chown -R 1000:1000 "/srv/workspace/$nom/workspace"; }   # 0.24.0 : ouvert par défaut dans code.
   done < <(utilisateurs_dev)
-  # Personne sortie de l’équipe dev : ses réglages partent avec son instance. Comptes suivis par hibou-comptes-forgejo : gardés.
+  # Personne sortie de l’équipe dev : ses réglages partent avec son instance. Comptes suivis par hibou-comptes-forgejo : refaits ici aussi,
+  # la suite de la mise à jour les lit avant le passage de la minuterie (N972).
   local f; for f in /srv/hibou/opencode/*.json; do nom=$(basename "$f" .json)
-    [[ ! -f "$f" ]] || grep -qxF "$nom" <(utilisateurs_dev | cut -d' ' -f1; sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null) || rm -f "$f"
+    [[ -f "$f" ]] && ! grep -qxF "$nom" <(utilisateurs_dev | cut -d' ' -f1) || continue
+    if grep -qxF "$nom" <(sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null); then
+      install -m 644 /srv/hibou/opencode.json "$f.neuf"; mv -f "$f.neuf" "$f"
+    else rm -f "$f"; fi
   done
 }
 
@@ -10185,7 +10189,8 @@ while read -r nom mail; do
   [[ -n "$nom" && "$nom" =~ ^[A-Za-z0-9._-]+$ ]] || continue
   install -d -o 1000 -g 1000 "/srv/workspace/$nom" "/srv/opencode/$nom"
   [[ -e "/srv/workspace/$nom/workspace" ]] || { git init -q -b main "/srv/workspace/$nom/workspace" && printf '# workspace\n\nTon dossier de travail par défaut dans OpenCode (page web). Clone tes dépôts à côté, dans /workspace.\n' > "/srv/workspace/$nom/workspace/README.md" && git -C "/srv/workspace/$nom/workspace" add README.md && git -C "/srv/workspace/$nom/workspace" -c user.name=Hibou -c user.email=hibou@localhost commit -qm "Dossier workspace" && chown -R 1000:1000 "/srv/workspace/$nom/workspace"; }   # 0.24.0 : ouvert par défaut dans code.
-  install -m 644 /srv/hibou/opencode.json "/srv/hibou/opencode/$nom.json"
+  f=/srv/hibou/opencode/$nom.json   # d’un bloc : la mise à jour peut le lire au même moment (N972)
+  cmp -s /srv/hibou/opencode.json "$f" || { install -m 644 /srv/hibou/opencode.json "$f.minuterie"; mv -f "$f.minuterie" "$f"; }
   mdp=$(printf '%s:%s' "$(cat /srv/hibou/secrets/opencode)" "$nom" | sha256sum | cut -c1-48)   # comme mdp_opencode
   sed -e "s/@NOM@/$nom/g" -e "s/@COURRIEL@/$mail/g" -e "s/@MDP@/$mdp/g" /srv/hibou/opencode-service.tpl >> "$compose"
   printf '@%s header X-Auth-Request-Email %s\nreverse_proxy @%s opencode-%s:4096 {\n\theader_up Authorization "Basic %s"\n}\n' \
@@ -10202,7 +10207,8 @@ for nom in $(sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/compt
 done
 avant=$({ cat /srv/forgejo/compose.comptes.yaml /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null || true; } | sha256sum)
 nouveaux=$(comm -13 <(sed -n 's/^@\([^ ]*\) header.*/\1/p' /srv/hibou/caddy-comptes/comptes.caddy 2>/dev/null | sort) <(sed -n 's/^@\([^ ]*\) header.*/\1/p' "$routes" | sort) | tr '\n' ' ')
-install -m 600 "$compose" /srv/forgejo/compose.comptes.yaml; install -m 600 "$routes" /srv/hibou/caddy-comptes/comptes.caddy; rm -f "$compose" "$routes"
+install -m 600 "$compose" /srv/forgejo/compose.comptes.yaml.neuf; mv -f /srv/forgejo/compose.comptes.yaml.neuf /srv/forgejo/compose.comptes.yaml
+install -m 600 "$routes" /srv/hibou/caddy-comptes/comptes.neuf; mv -f /srv/hibou/caddy-comptes/comptes.neuf /srv/hibou/caddy-comptes/comptes.caddy; rm -f "$compose" "$routes"
 if [[ "$(cat /srv/forgejo/compose.comptes.yaml /srv/hibou/caddy-comptes/comptes.caddy | sha256sum)" == "$avant" ]]; then
   # Dépôt poste-opencode manquant (première fois, ou création ratée au passage précédent) : on le refait.
   for f in /srv/hibou/opencode/*.json; do [[ -e "$f" ]] || continue
@@ -10431,10 +10437,11 @@ app_oauth() {  # nom redirection... → "id secret" ; remplace une application d
     | jq -r '"\(.client_id) \(.client_secret)"'
 }
 
+sans_caches() { find "$1" -name __pycache__ -prune -exec rm -rf {} +; }   # Python en écrit dans le bundle : jamais dans un dépôt (N974)
 amorcer() {  # dépôt dossier : premier commit, avant la protection de main
   local tmp; tmp=$(mktemp -d)
   git_auth clone -q "http://127.0.0.1:3000/hibou/$1.git" "$tmp/d"
-  cp -a "$2/." "$tmp/d/"
+  cp -a "$2/." "$tmp/d/"; sans_caches "$tmp/d"
   sed -i "s/hibou\.lan/$DOMAINE/g" "$tmp/d/mkdocs.yml" 2>/dev/null || true
   (cd "$tmp/d" && git add -A && git -c user.name=Hibou -c user.email="hibou@$DOMAINE" commit -qm "Amorce Hibou" && git_auth push -q origin main)
   rm -rf "$tmp"
@@ -10453,6 +10460,8 @@ outils_par_pr() {  # dépôt dossier_amorce [auteur de la PR, hibou-redac par d�
   for p in outils .forgejo templates .markdownlint-cli2.yaml docs/assets; do   # docs/assets : charte du site
     [[ -e "$2/$p" ]] && install -d "$tmp/d/$(dirname "$p")" && cp -a "$2/$p" "$tmp/d/$(dirname "$p")/"
   done
+  [[ -e "$tmp/d/.gitignore" || ! -e "$2/.gitignore" ]] || cp "$2/.gitignore" "$tmp/d/"
+  sans_caches "$tmp/d"   # retire aussi ceux déjà envoyés par une version d’avant
   if [[ -n "$(git -C "$tmp/d" status --porcelain)" ]]; then
     git -C "$tmp/d" checkout -qB "$b"
     git -C "$tmp/d" add -A
@@ -17090,7 +17099,7 @@ PY
   # OpenCode 2 : la dernière règle qui convient l’emporte. Dans les réglages écrits, les refus viennent donc en dernier, partout où
   # des commandes sont permises, et l’agent « auto » les a tous.
   ( PRINCIPAL=m HIBOU_IP_DEV=x HIBOU_CLE_OPENCODE=k modeles='{}'
-    eval "$(sed -n '/^  jq -n --arg p "$PRINCIPAL" --arg u "http:/,/^  }. > \/srv\/hibou\/opencode.json$/p' "$ICI_HIBOU/hibou" | sed 's# > /srv/hibou/opencode.json$##')" ) \
+    eval "$(sed -n '/^  jq -n --arg p "$PRINCIPAL" --arg u "http:/,/^  }. > \/srv\/hibou\/opencode.json.neuf$/p' "$ICI_HIBOU/hibou" | sed 's# > /srv/hibou/opencode.json.neuf$##')" ) \
     | jq -e 'def refus: map(select(.action == "shell")) | . as $r | (map(.effect == "deny") | index(true)) as $i | $r[$i:];
         (.permissions | refus) as $g | (.agents.auto.permissions | refus) as $a
         | $g == $a and ($g | length) > 10 and ($g | all(.effect == "deny")) and any($g[]; .resource == "sudo*")' >/dev/null \
@@ -17226,6 +17235,18 @@ PY
     eval "$(declare -f cles_personnes | sed "s#/srv/hibou/priorite.json#$d/priorite.json#")"; cles_personnes doc
     [[ "$(jq -c '[.cles.k2.nom, .contextes.m, .renfort.url]' "$d/priorite.json")" == '["bob",4096,"u"]' ]] || exit 1
     api() { return 22; }; administrateurs_infra ) || erreur "Comptes seuls : fichiers d’OpenCode, clés de doc et dev ou administrateurs (N825, N826)."
+  # N972 : réglages d’une personne créée dans Forgejo refaits par la mise à jour avant d’être lus ; ceux d’une personne sortie retirés.
+  # N974 : aucun fichier compilé par Python n’entre dans un dépôt.
+  ( set -e; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; mkdir -p "$d/opencode" "$d/caddy-comptes" "$d/w/bob/workspace" "$d/o"; utilisateurs_dev() { echo "bob bob@x k2"; }
+    echo '{"providers":{"hibou":{"models":{"m":{}},"settings":{"baseURL":"u","apiKey":"k"}}}}' > "$d/opencode.json"
+    echo '{"provider":{"hibou":{"models":{"m":{}}}}}' | tee "$d/opencode/eve.json" > "$d/opencode/parti.json"
+    echo '@eve header X-Auth-Request-Email eve@x' > "$d/caddy-comptes/comptes.caddy"
+    install() { [[ "$1" == -d ]] || command install "$@"; }
+    eval "$(declare -f personnes_opencode | sed "s#/srv/hibou/#$d/#g; s#/srv/hibou/opencode\b#$d/opencode#g; s#/srv/workspace#$d/w#g; s#/srv/opencode#$d/o#g")"; personnes_opencode
+    [[ "$(cd "$d/opencode"; echo *)" == "bob.json eve.json" ]] && cmp "$d/opencode.json" "$d/opencode/eve.json" || exit 1
+    grep -q 'apiKey: k2' <<< "$(continue_config "$d/opencode/bob.json")" && grep -q 'apiKey: k$' <<< "$(continue_config "$d/opencode/eve.json")" || exit 1
+    mkdir -p "$d/w/outils/__pycache__"; touch "$d/w/outils/__pycache__/a.pyc" "$d/w/outils/a.py"; sans_caches "$d/w"
+    [[ -f "$d/w/outils/a.py" && ! -e "$d/w/outils/__pycache__" ]] || exit 1 ) || erreur "Réglages d’OpenCode d’une personne créée dans Forgejo (N972), ou fichiers Python compilés (N974)."
   [[ "$(filtre_groupes "CN=A,DC=x" "" "CN=B,DC=x")" == "(&(objectCategory=person)(objectClass=user)(|(memberOf:1.2.840.113556.1.4.1941:=CN=A,DC=x)(memberOf:1.2.840.113556.1.4.1941:=CN=B,DC=x))(!(userAccountControl:1.2.840.113556.1.4.803:=2)))" ]] \
     || erreur "Annuaire : filtre des groupes incorrect."
   [[ "$(filtre_connexion "$(filtre_groupes "CN=100%,DC=x")")" == "(&(sAMAccountName=%[1]s)(objectCategory=person)(objectClass=user)(|(memberOf:1.2.840.113556.1.4.1941:=CN=100%%,DC=x))"* ]] \

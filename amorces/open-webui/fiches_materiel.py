@@ -144,6 +144,10 @@ class Filter:
                 trouves = chercher(_base, lire(demandes[-2]))
         except (OSError, ValueError):      # fiches absentes ou abîmées : la question part telle quelle
             return body
+        # Débit, prix… : jamais dans une fiche (jointe ici ou plus haut dans la conversation), un chiffre rendu serait inventé (N945).
+        if __metadata__ is not None and re.search(HORS_FICHE, plat(lire(demandes[-1]))) and (
+                trouves or any("/fiches-livrees/" in str(m.get("content")) for m in (body.get("messages") or [])[:-1])):   # réponse d'avant tirée d'une fiche
+            __metadata__["hibou_hors_fiche"] = True
         if trouves:
             ajout, c = texte(_base, trouves), demandes[-1].get("content")
             if isinstance(c, list):
@@ -152,6 +156,27 @@ class Filter:
                 demandes[-1]["content"] = (c or "") + ajout
         return body
 
+
+    async def outlet(self, body: dict, __metadata__: dict = None) -> dict:
+        m = (body.get("messages") or [{}])[-1]
+        if not (__metadata__ or {}).pop("hibou_hors_fiche", None) or m.get("role") != "assistant":
+            return body
+        texte_ = m.get("content") or ""
+        # Un chiffre tiré de la base « Hibou · Matériel » porte un renvoi [1] : gardé. Sans renvoi, il ne vient que du modèle.
+        if not re.search(CHIFFRE_INVENTE, texte_) or re.search(r"\[\d+(?:[#, ]+\d+)*\]", texte_):
+            return body
+        source = next(iter(re.findall(r"https?://\S+/fiches-livrees/\S+", texte_)), "")
+        texte_ = ("La fiche de l'équipement livrée avec Hibou ne donne pas cette valeur, et aucun document de la base « Hibou · Matériel » ne la cite : "
+                  "regarde la fiche technique du constructeur." + (f"\n\nSource : {source}" if source else ""))
+        m["content"] = texte_
+        morceaux = [t for x in m.get("output") or [] if x.get("type") == "message" for t in x.get("content") or [] if t.get("type") == "output_text"]
+        for i, t in enumerate(morceaux):
+            t["text"] = texte_ if i == len(morceaux) - 1 else ""
+        return body
+
+
+HORS_FICHE = r"\b(debit|bande passante|performances?|capacite de commutation|commutation|pps|memoire|ram|prix|cout|tarif|fin de (support|vie)|eol)\b"
+CHIFFRE_INVENTE = r"\d\s*(?:[GMT]bit|[GMT]b/s|[GMT]bps|[GMT]o/s|Mpps|€|euros?|Go de (?:RAM|mémoire))"
 
 if os.environ.get("HIBOU_AUTOTEST"):
     import asyncio
@@ -170,3 +195,11 @@ if os.environ.get("HIBOU_AUTOTEST"):
               "réserve portée à max(16 Go) pour le serveur",
               "erreur 0x80070005 sur le poste PC-0142", "mets le port 8080 en écoute", "ticket 4500 du serveur", "SHA256 ou MD5 ?", "le guide de 2025"):
         assert not _q(t), (t, _q(t))
+    _md = {}
+    asyncio.run(Filter().inlet({"messages": [{"role": "user", "content": "x"}, {"role": "assistant", "content": "48 ports. Source : https://f/fiches-livrees/cisco.md"},
+                                             {"role": "user", "content": "Quel est son débit ?"}]}, _md))
+    assert _md.get("hibou_hors_fiche"), _md
+    _r = asyncio.run(Filter().outlet({"messages": [{"role": "assistant", "content": "Débit : 176 Gbps. Source : https://f/fiches-livrees/cisco.md#x"}]}, _md))
+    assert "ne donne pas" in _r["messages"][0]["content"] and "fiches-livrees/cisco.md" in _r["messages"][0]["content"], _r   # N945
+    _r = asyncio.run(Filter().outlet({"messages": [{"role": "assistant", "content": "Débit : 176 Gbps [1]."}]}, {"hibou_hors_fiche": True}))
+    assert "176" in _r["messages"][0]["content"], _r

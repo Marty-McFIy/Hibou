@@ -15959,6 +15959,7 @@ q = lambda *x: [{"role": "assistant" if i % 2 else "user", "content": c} for i, 
 assert g.depot_ticket(q("Fais-en un ticket dans outils", l, "Raccourcis le titre", "# Slug\n\nx")) == "hibou/outils"   # correction : lien refait
 assert g.depot_ticket(q("Fais-en un ticket dans outils", l, "Merci", "De rien.")) == "" == g.depot_ticket(q("Bonjour", "# T\nx")) and "issues/new" not in g.RE_LIEN_TICKET.sub("", l)
 assert "reutilisable: oui\n---\n# X" in g.ajouter_reutilisable("ajoute « reutilisable: oui »", "---\nmodele: procedure\n---\n# X")
+assert "reutilisable: oui\ndescription: Relance le service.\n---" in g.ajouter_reutilisable("« reutilisable: oui » et « description: »", "---\nmodele: procedure\n---\n# X\n\n## Objet\n\nRelance le service. Puis vérifie.")   # N945
 r = "Voici :\n\n---\nmodele: procedure\ntitre: X\n---\n\n## Objet\n"
 assert "alertes: [Disque]\n---" in g.ajouter_alertes("Mets « alertes: [Disque] » dans l’en-tête.", r) and g.ajouter_alertes("rien", r) == r
 g2 = g.ajouter_alertes("alertes: [Disque]", "---\nmodele: procedure\ntitre: Procédure\n---\n\n# Procédure\n")   # B150
@@ -16033,7 +16034,10 @@ assert [n for n, _ in d.candidats("Vu avec Karim Haddad et Lucie Garnier hier.")
 assert d.texte_du_fichier("a.log", "Évry".encode("utf-16")) == "Évry"
 assert d.a_dire("## Titre\n\n- La **copie** part à [2 h](/x) [1].\n\n| a |\n|---|\n```sh\nls\n```\nFin.") == "Titre\nLa copie part à 2 heures .\nFin."
 assert d.a_dire("Voici le résumé audio :\n\nLa copie part à 18 h 30, 4 heures avant.") == "La copie part à 18 heures 30, 4 heures avant."
+assert d.classement("1 personne\n2 projet", ["Paul Vernier", "C9300-48P"]) == [("Personne", "Paul Vernier")]   # N945
+assert d.valeurs_de("1. Paul Vernier\n2) 3 mars 2027\n3. ?", 3) == {1: "Paul Vernier", 2: "3 mars 2027"}   # N945
 assert d.valeurs_de("1 = Lille\n2: ?\n[[3]] = 12,5\n9 = x", 3) == {1: "Lille", 3: "12,5"}
+assert d.valeurs_de("Nom : Paul\n**Date de la visite** : 3 mars\nNuméro du badge : ?", 3, ["Nom", "Date de la visite", "Numéro du badge"]) == {1: "Paul", 2: "3 mars"}   # N945
 try:
     import lxml.etree
 except ImportError:

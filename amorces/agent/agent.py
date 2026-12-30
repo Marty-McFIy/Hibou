@@ -331,10 +331,11 @@ def traiter(t, ids, plan=False, confie=""):
             fil = "\n\n".join(f"@{(c.get('user') or {}).get('login', '?')} : {(c.get('body') or '').strip()[:6000 if est_plan(c) else 1500]}" for c in messages)
             demande = (f"Dans le dépôt {ORG}/{depot}, {'prépare le plan du' if plan else 'traite le'} ticket n° {n} : « {t['title']} ».\n\n{corps}\n\n"
                        + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "")
-                       + "Si la demande est trop floue pour être faite sans deviner, n'écris aucun code : réponds seulement par une ligne "
-                       "« QUESTIONS : » suivie de tes questions, courtes et numérotées.\n\n")
+                       + ("Un plan ne pose pas de question : un choix que le ticket laisse ouvert va dans « À décider », avec ce que tu proposes (N945).\n\n" if plan else
+                          "Si la demande est trop floue pour être faite sans deviner, n'écris aucun code : réponds seulement par une ligne "
+                          "« QUESTIONS : » suivie de tes questions, courtes et numérotées.\n\n"))
             if plan:
-                demande += ("Sinon lis le code concerné, sans rien modifier, puis réponds seulement par le plan, en Markdown, 40 lignes au plus :\n"
+                demande += ("Lis le code concerné, sans rien modifier, puis réponds seulement par le plan, en Markdown, 40 lignes au plus :\n"
                             "- « **Ce que je vais faire** » : deux phrases ;\n- « **Étapes** » : liste numérotée, avec les fichiers réels à changer ou à créer ;\n"
                             "- « **Tests** » : ce qui prouvera que ça marche ;\n- « **À décider** » : les choix à confirmer, ou « Rien ».")
             else:
@@ -359,7 +360,7 @@ def traiter(t, ids, plan=False, confie=""):
         dernier = dernier or f"{e.__class__.__name__}: {str(e)[:200]}"
     duree = int(time.time() - t0)
     pr = None if plan else pr_du_ticket(depot, n)
-    q = "" if pr else questions(dernier)
+    q = "" if pr or (plan and "**Étapes**" in dernier) else questions(dernier)   # un plan rendu l'emporte sur ses questions
     if q:
         poser(depot, n, ids, ["hibou-questions"], ["hibou-en-cours", "hibou-plan"])
         commenter(depot, n, f"Avant de commencer, j'ai besoin de précisions :\n\n{q}\n\nRéponds ici, puis repose l'étiquette « {etiquette} ».")

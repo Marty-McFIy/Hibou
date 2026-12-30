@@ -136,7 +136,7 @@ if manquants or not BANC:
 # ─── Chat, comme la page web (WebSocket) ───────────────────────────────────
 # Le chat n’accepte que les pages de sa propre adresse (N671) : sans cette origine, il répond 403.
 direct = socketio.Client(ssl_verify=False, websocket_extra_options={"origin": CHAT})
-fins, fichiers, derniere, statuts, debuts = set(), {}, {}, {}, set()
+fins, fichiers, derniere, statuts, debuts, sorties = set(), {}, {}, {}, set(), set()
 
 
 @direct.on("events")
@@ -144,6 +144,8 @@ def evenement(d):
     t = (d.get("data") or {}).get("type"); donnees = d["data"].get("data") or {}
     if t == "chat:completion" and donnees.get("done"):
         fins.add(d.get("message_id"))
+    if t == "chat:outlet":
+        sorties.add(d.get("message_id"))   # filtres de sortie passés : la réponse enregistrée est la dernière (voix, document rempli)
     if t == "chat:completion" and not donnees.get("done") and any(v for k, v in donnees.items() if k != "sources"):
         debuts.add(d.get("message_id"))   # le modèle écrit déjà : la demande tient le serveur
     if t in ("files", "chat:message:files"):
@@ -220,6 +222,10 @@ def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None, su
             except Exception:  # noqa: BLE001
                 pass
     duree = time.time() - t0
+    # « Fini » part avant les filtres de sortie ; la voix d'un résumé audio met plus de 3 s à se faire.
+    t1 = time.time()
+    while time.time() - t1 < 180 and aid in fins and aid not in sorties:
+        time.sleep(1)
     time.sleep(3)
     rep = api("GET", f"/api/v1/chats/{cid}")["chat"]["history"]["messages"][aid]
     derniere.update(cid=cid, aid=aid, outils=[x.get("name") for x in rep.get("output") or [] if x.get("type") == "function_call"])

@@ -163,8 +163,8 @@ def demande_quiz(texte: str) -> bool:
     return bool(commande(texte, "quiz|quizz|qcm|questionnaire-a-choix"))
 
 
-CONSIGNE_QUIZ = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le quiz dans cette réponse, à partir du document joint ou cité, sinon de la "
-    "conversation ; n'invente aucun fait. Huit questions si la personne n'en dit pas le nombre, sur ce qu'il faut savoir faire ou éviter. Donne un titre avec ##, "
+CONSIGNE_QUIZ = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le quiz dans cette réponse, à partir du document de la personne, "
+    "déjà donné dans le contexte (ne demande pas de le joindre, n'appelle aucun outil), sinon de la conversation ; n'invente aucun fait. Huit questions si la personne n'en dit pas le nombre, sur ce qu'il faut savoir faire ou éviter. Donne un titre avec ##, "
     "puis un seul bloc de code « quiz » avec une ligne vide entre deux questions. Forme exacte (exemple à ne pas reprendre) :\n\n```quiz\nOù rend-on un badge "
     "visiteur ?\n+ À l'accueil\n- Au vestiaire\n- Dans la boîte aux lettres\n> Article 3 : le badge revient à l'accueil avant 19 h.\n\nQui prévenir si un badge est "
     "perdu ?\n+ Le gardien\n- Le service achats\n- Personne\n> Article 5.\n```\n\nPour chaque question : d'abord « + » et la seule bonne réponse, telle que le "
@@ -339,9 +339,14 @@ def ajouter_alertes(demande: str, reponse: str) -> str:
 def ajouter_reutilisable(demande: str, reponse: str) -> str:
     """Commande « /en-procedure » : la ligne « reutilisable: oui » demandée est ajoutée à l'en-tête si le modèle l'a oubliée."""
     e = re.search(r"^---\n(?:(?!^---$).)*?^modele:\s*procedure.*?^---$", reponse or "", flags=re.S | re.M)
-    if "reutilisable: oui" not in (demande or "") or not e or re.search(r"^reutilisable:", e[0], flags=re.M):
+    if "reutilisable: oui" not in (demande or "") or not e:
         return reponse
-    return reponse[:e.end() - 3] + "reutilisable: oui\n---" + reponse[e.end():]
+    ajout = "" if re.search(r"^reutilisable:", e[0], flags=re.M) else "reutilisable: oui\n"
+    if "description:" in demande and not re.search(r"^description:", e[0], flags=re.M):   # demandée aussi, souvent oubliée (N945)
+        objet = re.search(r"^##\s*Objet\s*\n+\s*(.+?[.!?])(?:\s|$)", reponse[e.end():], flags=re.M)
+        if objet:
+            ajout += "description: " + " ".join(objet[1].replace('"', "'").split()) + "\n"
+    return reponse[:e.end() - 3] + ajout + "---" + reponse[e.end():] if ajout else reponse
 
 
 FORGE = os.environ.get("WEBUI_URL", "").rstrip("/").replace("://chat.", "://forge.", 1)
@@ -433,6 +438,10 @@ class Filter:
         support = depot is None and not quiz and dernier and demande_support(texte_de(dernier))
         if depot is not None or quiz or support:
             ajout, c = CONSIGNE_SUPPORT[support] if support else CONSIGNE_QUIZ if quiz else CONSIGNE_TICKET if depot else CONSIGNE_DEPOT, dernier.get("content")
+            noms = [n for f in body.get("files") or (body.get("metadata") or {}).get("files") or [] if isinstance(f, dict)
+                    for n in [(f.get("file") or {}).get("filename") or f.get("name")] if n]
+            if noms and (quiz or support):   # nommé : un petit modèle disait ne voir aucun document joint (N945)
+                ajout += f" Documents joints, déjà lus et donnés plus haut dans les sources : {', '.join(f'« {n} »' for n in noms[:5])}."
             if isinstance(c, list):
                 c.append({"type": "text", "text": ajout})
             else:

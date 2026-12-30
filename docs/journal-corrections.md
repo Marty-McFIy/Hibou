@@ -5378,3 +5378,23 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Essai : au banc, VM doc à deux cartes. Avec la ROM, la troisième carte bloque la VM : refus annoncé au bout de 6 minutes, deux cartes revenues, VM joignable. Sans la ROM : trois cartes en 46 s, `nvidia-smi` les voit toutes (deux A400, une RTX 4000).
 - Autotest : un faux `qm` et une VM qui ne répond pas avec la nouvelle carte ; les anciennes lignes doivent revenir, la VM être relancée et la mise à jour s'arrêter. Avec le code d'avant, l'autotest échoue.
 
+### N945 — Nouveautés du chat de la 0.35.0 en échec au banc
+
+- Constat (banc, étape « versions », rejouée seule avec la sortie brute du modèle) : sept essais du chat ratés.
+  - Remplir un modèle Word : 0 sur 3.
+  - Quiz : 0 sur 3.
+  - Résumé audio : pas de lecteur.
+  - Procédure réutilisable : sans « description: ».
+  - Débit d'un équipement : inventé.
+  - Anonymiser : la référence du matériel est masquée.
+  - Ticket « hibou-plan » : des questions au lieu du plan.
+- Causes et corrections :
+  - Modèle Word : le modèle répond « Nom : Paul Vernier » ou « 1. Paul Vernier » au lieu de « 1 = Paul Vernier ». Ces deux formes sont maintenant comprises : une ligne « libellé : valeur » va à la zone de ce libellé.
+  - Résumé audio : l'essai lisait la réponse 3 s après « fini », avant que la voix soit faite (7 s et plus). Il attend désormais l'événement `chat:outlet`. La consigne dit aussi que le document est déjà dans le contexte et qu'aucun outil n'est à appeler : le modèle le cherchait dans les bases de connaissances.
+  - Quiz : la consigne parlait d'un « document joint », et le modèle répondait n'en voir aucun. Elle dit maintenant que le document est déjà dans le contexte.
+  - Procédure : la ligne « description: », demandée par la commande, est ajoutée depuis la première phrase de « Objet » quand le modèle l'oublie, comme « reutilisable: oui ».
+  - Débit : la fiche ne le donne pas et la consigne le dit, mais le petit modèle invente quand même. Si la question porte sur le débit, le prix ou la fin de support et que la réponse donne un chiffre sans renvoi [n] à la base « Hibou · Matériel », elle est remplacée par « la fiche ne donne pas cette valeur ».
+  - Anonymiser : le petit modèle classait la référence C9300-48P comme un projet. Une référence de matériel classée projet reste désormais en clair.
+  - hibou-plan : la consigne commune proposait de répondre par des questions. En mode plan, un choix ouvert va dans « À décider », et un plan rendu l'emporte sur ses questions.
+- Diagnostic laissé : `touch /tmp/hibou_diag_documents` dans le conteneur Open WebUI écrit dans son journal la sortie brute du modèle pour les documents (action, durée, longueur).
+- Autotest : zones par libellé, « description: » ajoutée, référence non masquée, chiffre hors fiche remplacé.

@@ -9,7 +9,10 @@ description: Trois demandes en français, sans bouton : « Anonymise ce document
 import asyncio
 import inspect
 import io
+import logging
+import os
 import re
+import time
 import unicodedata
 import urllib.parse
 import uuid
@@ -348,7 +351,10 @@ def classement(reponse: str, noms: list) -> list:
     """Lignes « 3 personne » du modèle → [(genre, nom)] à masquer. Un nom que le modèle n'a pas classé est masqué aussi. Fonction pure."""
     dit = {int(n): g for n, g in re.findall(r"^\W*(\d+)[^a-z\n]+(?:.*\W)?(personne|organisation|entreprise|lieu|ville|projet|client|courant|produit|technique)\b", reponse.lower(), flags=re.M)}
     genres = {**GENRES, "entreprise": "Organisation", "client": "Organisation", "ville": "Lieu"}
-    r = [(genres.get(dit.get(i), "Nom"), n) for i, n in enumerate(noms, 1) if dit.get(i) not in ("courant", "produit", "technique")]
+    # Référence de matériel (C9300-48P, DL380) prise pour un projet par un petit modèle : laissée en clair (N889, N945).
+    ref = lambda n: re.fullmatch(r"[A-Z]{1,5}-?\d{2,}[A-Z0-9-]*", n) is not None
+    r = [(genres.get(dit.get(i), "Nom"), n) for i, n in enumerate(noms, 1)
+         if dit.get(i) not in ("courant", "produit", "technique") and not (dit.get(i) == "projet" and ref(n))]
     return sorted(r, key=lambda x: -len(x[1].split()))   # « Jean Dupont » avant « Dupont »
 
 
@@ -551,13 +557,22 @@ def zones_de(nom: str, donnees: bytes) -> tuple:
     return (pieces,) + (zones_xlsx if nom.lower().endswith((".xlsx", ".xlsm")) else zones_docx)(pieces)
 
 
-def valeurs_de(reponse: str, n: int) -> dict:
-    """Lignes « 4 = valeur » du modèle → {4: valeur} ; « ? » et zones inconnues laissés de côté. Fonction pure."""
+def valeurs_de(reponse: str, n: int, libelles: list = ()) -> dict:
+    """Lignes « 4 = valeur » du modèle → {4: valeur} ; « ? » et zones inconnues laissés de côté. Fonction pure.
+    Un petit modèle répond parfois « Nom : valeur » au lieu du numéro : la ligne va à la zone de ce libellé (N945)."""
+    vide = lambda v: not v or re.fullmatch(r"(?i)[?\W]+|à compléter\W*|a compléter\W*|inconnue?|non précisée?|n/a|aucune?", v)
     r = {}
-    for i, v in re.findall(r"^\W*(\d+)\W*?\s*[=:]\s*(.+?)\s*$", reponse, flags=re.M):
+    for i, v in re.findall(r"^\W*(\d+)(?:\W*?\s*[=:]|\s*[.)\]]+)\s*(.+?)\s*$", reponse, flags=re.M):   # « 1 = x », « 1. x » (N945)
         v = v.strip("`* ")
-        if 0 < int(i) <= n and v and not re.fullmatch(r"(?i)[?\W]+|à compléter\W*|a compléter\W*|inconnue?|non précisée?|n/a|aucune?", v):
+        if 0 < int(i) <= n and not vide(v):
             r.setdefault(int(i), v)
+    if not r and libelles:
+        net = lambda x: " ".join(re.sub(r"[^\w]+", " ", unicodedata.normalize("NFKD", str(x)).encode("ascii", "ignore").decode().lower()).split())
+        noms = {net(x): i for i, x in enumerate(libelles, 1) if net(x)}
+        for l, v in re.findall(r"^[\s*`-]*([^\n=:]{2,80}?)[\s*`]*[=:]\s*(.+?)\s*$", reponse, flags=re.M):
+            v = v.strip("`* ")
+            if net(l) in noms and not vide(v):
+                r.setdefault(noms[net(l)], v)
     return r
 
 
@@ -714,7 +729,7 @@ class Filter:
             if action == "audio":
                 ajout = ("\n\n---\nConsigne de Hibou (jointe automatiquement) : écris le texte d'un résumé qui sera lu à voix haute, 300 mots au plus. Phrases "
                          "courtes, ton de quelqu'un qui explique à un collègue, du plus important au détail. Ni titre, ni liste, "
-                         "ni tableau, ni commande à taper (dis ce qu'elle fait), ni renvoi de source. Commence par à quoi sert ce que le document décrit. N'invente rien. Heures, durées, dates et quantités toujours en chiffres, recopiées du document (« 7 h 45 », « 90 jours »), jamais en toutes lettres. Aucun outil d'export : le son est fait tout seul.")
+                         "ni tableau, ni commande à taper (dis ce qu'elle fait), ni renvoi de source. Commence par à quoi sert ce que le document décrit. N'invente rien. Heures, durées, dates et quantités toujours en chiffres, recopiées du document (« 7 h 45 », « 90 jours »), jamais en toutes lettres. Le document est déjà dans le contexte : ne le cherche pas et n'appelle aucun outil ; le son est fait tout seul.")
             elif action == "remplir":
                 etat["nom"], etat["donnees"], _ = await self.fichier(body, user, (".docx", ".docm", ".dotx", ".xlsx", ".xlsm"))
                 if not etat["donnees"]:
@@ -723,6 +738,7 @@ class Filter:
                 if not zones:
                     return body   # pas un formulaire : demande ordinaire
                 etat["zones"] = len(zones)
+                etat["libelles"] = [z[3] if hasattr(z[0], "tag") else z[4] for z in zones]
                 ajout = (f"\n\n---\nConsigne de Hibou (jointe automatiquement) : remplis le modèle « {etat['nom']} » ci-dessous. Ses zones sont numérotées [[1]], [[2]]… "
                          "Réponds seulement par une ligne par zone, « numéro = valeur », sans rien avant ni après et sans appeler d'outil. Prends les valeurs dans ma "
                          "demande, la conversation et les autres documents joints ; n'invente rien : « ? » quand l'information manque. Case à cocher ☐ : oui ou non."
@@ -760,6 +776,7 @@ class Filter:
         except Exception as e:   # noqa: BLE001 — fichier illisible : dit à la personne
             etat, ajout = None, f"\n\n---\nConsigne de Hibou : le fichier joint n'a pas pu être lu ({type(e).__name__}). Dis-le à la personne en une phrase."
         if etat:
+            etat["debut"] = time.monotonic()
             __metadata__["hibou_document"] = etat
             for ou in (body, body.get("metadata") or {}):
                 if action != "audio" and ou.get("files"):   # pas de recherche dans un document déjà lu en entier ; pour un modèle, les autres fichiers restent
@@ -778,6 +795,10 @@ class Filter:
         etat, m = (__metadata__ or {}).pop("hibou_document", None), (body.get("messages") or [{}])[-1]
         if not etat or m.get("role") != "assistant" or not (__user__ or {}).get("id"):
             return body
+        if os.path.exists("/tmp/hibou_diag_documents"):   # mise au point : « touch /tmp/hibou_diag_documents » dans le conteneur ; sortie brute du modèle
+            brut = contenu_de(m) or ""
+            logging.getLogger("hibou.documents").warning("hibou-documents action=%s duree=%.1fs longueur=%d sortie=%r", etat.get("action"),
+                                                         time.monotonic() - etat.get("debut", time.monotonic()), len(brut), brut[:1500])
         try:
             texte = await self.resultat(etat, contenu_de(m), __user__, __event_emitter__)
         except Exception as e:   # noqa: BLE001 — jamais un document à moitié traité présenté comme fait
@@ -801,7 +822,7 @@ class Filter:
                 return reponse.rstrip() + "\n\nLa voix n’est pas installée sur ce serveur : voici seulement le texte."
             return f"<audio>\n/api/v1/files/{ident}/content\n</audio>\n\n{reponse}"   # forme lue par Open WebUI 0.14 : l'adresse est entre les balises
         if etat["action"] == "remplir":
-            valeurs = valeurs_de(reponse, etat["zones"])
+            valeurs = valeurs_de(reponse, etat["zones"], etat.get("libelles") or ())
             if not valeurs:
                 return "Je n’ai trouvé aucune valeur à inscrire dans ce modèle. Donne-moi les informations dans ta demande, ou joins le document qui les contient."
             zones = zones_de(nom, etat["donnees"])[3]

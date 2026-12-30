@@ -5466,6 +5466,26 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   « 3.10 » et nombres de 16 chiffres ou plus restent du texte.
 - Preuve : fichier relu par openpyxl dans Open WebUI. Pas ouvert dans Excel.
 
+### N955 — Relecteur : mise en page et faux « bloquant »
+
+- Constat (banc, trois fois) : « lignes vides inutiles entre les fonctions » dans chaque avis, et une remarque « bloquante » sur un cas que le code traite exprès.
+- Cause 1 : le petit modèle écrit souvent « [x.py:12] », « x.py:[L12] », « x.py:12 » ou « [L12] » au lieu de « **x.py:12** ». La remarque n'était alors pas reconnue : jamais contrôlée,
+  publiée en bloc dans le texte, et perdue si elle venait d'un relecteur spécialisé. C'était le cas de 5 avis sur 7.
+- Cause 2 : le contrôle disait seulement « tient » ou non. Le modèle montrait que la remarque était fausse, puis écrivait « tient ». Il mettait aussi parfois le numéro de la ligne à la
+  place de celui de la remarque.
+- Correction (`uniformiser`, `controler`, consignes) : toutes les formes deviennent « **x.py:12** ». Le contrôle suit un appel précis (entrée, obtenu, attendu), puis range la remarque :
+  défaut, manque, correct ou présentation. Les deux dernières sont écartées, avec leur preuve dans le journal du conteneur.
+- Une remarque « bloquant », ou « important » mais jugée fausse, est ensuite jugée seule, pas à pas : dans la liste, le modèle avait écarté un vrai défaut. Fausse, elle part ; sans
+  réponse nette, ou vraie mais simple manque (lenteur, précaution de plus), « bloquant » devient « important », et le journal le dit.
+- Preuve, vrai Qwen3.5 9B hors du banc, cinq pull requests d'essai (une sans défaut, quatre avec, dont les deux cas du banc) :
+  - Avant : au banc, remarque de mise en page 3 fois sur 3, fausse « bloquante » 1 fois sur 3 (3 sur 3 pour la connexion, dont 2 « bloquantes »).
+  - Relectures entières pendant la mise au point : code sans défaut, 2 sur 2 sans aucune remarque ; connexion, 2 sur 2 avec la seule injection SQL « bloquante » ; notes, les deux vrais
+    défauts trouvés, avec encore deux fausses « bloquantes », corrigées ensuite.
+  - Remarques graves jugées seules, version finale : 8 justes sur 9. Aucun vrai défaut écarté (injection, tri inversé, division par zéro, `forEach` sans attente). La neuvième, « plante sur
+    un texte à la place d'un nombre », est désormais exclue dès la première consigne.
+  - Reste : trois relectures entières de suite par cas avec la version finale, au banc ; une seule demande 10 à 30 minutes sur processeur. Plusieurs relecteurs peuvent encore signaler
+    le même défaut sur la même ligne.
+
 ### N957 — Archive `.zip` ou schéma draw.io joint : « je ne vois pas le fichier »
 
 - Constat (grand essai, vrai Qwen3.5 9B hors du banc) : le contenu était dans la demande, le modèle répondait pourtant qu'il ne voyait pas le fichier.
@@ -5507,6 +5527,75 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Cause : Open WebUI répond d'après sa liste des modèles gardée en mémoire. Elle n'est refaite que quand quelqu'un charge la page du chat.
 - Correction (`rattacher`, synchroniser_owui.py) : la liste est relue juste après le rattachement.
 - À rejouer hors du banc, puis au banc.
+
+### N963 — Agent des tickets : un plan juste refusé, « aucun plan écrit »
+
+- Constat (banc, une fois sur six) : l'agent rend un plan complet, avec des titres (« ## Étapes ») au lieu du gras demandé (« **Étapes** »). Seul le gras était reconnu.
+- Correction (`lire_plan`, agent.py) : rubriques reconnues en titre, en gras ou seules sur leur ligne, puis affichées sous une seule forme. Un texte sans étapes reste refusé. La suite
+  (`hibou`) lit le plan déjà remis en forme.
+- Même famille, corrigée aussi : découpage d'un gros ticket (« **1. Titre** », « 1. **Titre** », « Étape 1 — »), « QUESTIONS » en gras ou en titre, réponses « 1. Fait : », « **REGLE** : ».
+  Les notes de version et la reproduction d'un défaut ne dépendent pas d'une formule.
+- Second raté, une fois : dernier message vide au bout de 35 s, cause inconnue. `terminer` écrit dans le journal la raison donnée par OpenCode (fin, erreur, nouvel essai, jetons), relance
+  une seule fois dans la même session, puis échoue avec cette raison dans le ticket.
+- Preuve : autotest, avec les deux formes et une session simulée. Pas rejoué avec le vrai agent.
+
+### N964 — Navigateur en anglais : le chat et la forge s'affichaient en anglais
+
+- Cause : sans langue par défaut, Open WebUI et Forgejo suivent celle du navigateur.
+- Correction : `DEFAULT_LOCALE=fr-FR` pour le chat (lu dans l'environnement à chaque démarrage, donc aussi sur une installation en service) ; pour la forge, Caddy annonce le français.
+  La langue que la personne choisit passe avant.
+- Preuve, vraies pages, navigateur en anglais : chat en « en-US » avant, « fr-FR » après, « de-DE » gardé quand il est choisi ; forge pareil. Un navigateur qui a déjà ouvert le chat ou la forge en
+  anglais garde l'anglais : la personne change sa langue une fois dans ses réglages.
+
+### N965 — Autotest : un contrôle en échec une fois de temps en temps
+
+- Constat (serveur chargé) : « Restauration de forge sur le stockage par défaut (N894) » alors que le code est bon ; juste après, l'autotest passe.
+- Cause : `declare -f … | grep -q` : `grep` part au premier mot trouvé, l'écriture est coupée, et `pipefail` y voit un échec. Dix-huit contrôles de ce genre.
+- Correction : `dans_fonction` donne le texte à `grep` sans tube.
+- Preuve : autotest complet, serveur chargé. Le raté est trop rare pour être provoqué à la demande.
+
+### N966 — Agent : un film pour tout défaut qui se voit dans la page
+
+- Constat (banc) : six défauts reproduits et corrigés, aucun film dans les pull requests, même quand le ticket décrivait un geste dans la page.
+- Cause : la consigne des tickets de défaut ne parlait que du test, et `AGENTS.md` ne demandait un film que si un parcours avait changé. La correction était souvent dans un autre
+  fichier que la page.
+- Correction : après la correction, `filmer` (agent.py) démarre l'application ; si elle rend une page web et que la pull request n'a pas de film, le modèle relit le ticket et rejoue
+  le geste avec `hibou-parcours`, ou répond « SANS PAGE ». Film fait mais non envoyé : refait et joint par le code. Échec : une phrase dans la pull request, jamais un blocage.
+  `AGENTS.md` le dit aussi. Pas de film « avant » : il faudrait revenir au code d'avant dans le même atelier.
+- Preuve : autotest des cinq cas (pas de page, « SANS PAGE », film du modèle, film refait, impossible) ; l'application du nouvel essai du banc démarrée pour de vrai et filmée avec
+  `hibou-parcours`. Le banc a un cas de plus : page avec formulaire, défaut dans un autre fichier, film exigé. À rejouer avec le vrai agent.
+
+### N967 — Mise à jour : les anciennes images de Hibou restaient sur le disque
+
+- Constat (banc) : l'image du chat de la version précédente (6,5 Go) et celles d'Uptime Kuma, retiré depuis, toujours présentes après la mise à jour.
+- Cause : `docker image prune -f` n'ôte que les images sans étiquette ; depuis que les versions sont figées, l'ancienne garde la sienne.
+- Correction (`images_perimees`, `images_menage`) : une fois le contrôle final réussi, partent les images de la liste `IMAGES` dans une autre version, et celles des composants retirés,
+  si aucun conteneur, même arrêté, ne s'en sert. Une image inconnue (agent, tests, bases des projets) n'est jamais touchée. `hibou/uptime-kuma` reste si le site a reçu la commande pour
+  la relancer (N591). Une ligne dit ce qui est parti et la place rendue. Le retour arrière remet l'instantané de la VM : il n'a pas besoin de ces images.
+- Preuve : autotest du choix ; essai avec un vrai Docker : rien ne part tant qu'un conteneur arrêté s'en sert, puis les trois anciennes étiquettes partent, les onze autres restent.
+  À confirmer sur une vraie mise à jour.
+
+### N968 — Agent : une fonction qui existait dans un autre projet était réécrite
+
+- Constat (banc, 0 sur 3) : un ticket demande un format qu'une fonction d'un autre projet donne déjà ; la pull request est verte, mais la fonction est réécrite et `forgejo-chercher`
+  n'est jamais lancé.
+- Cause : seule une ligne d'`AGENTS.md` en parlait ; le petit modèle n'y pense pas, il ne sait pas que la fonction existe.
+- Correction : avant d'envoyer le ticket, `deja_ecrit` (agent.py) demande à `hibou-recherche` les fonctions dont le nom et le commentaire ressemblent au ticket, trois au plus, et les joint
+  avec la commande pour les lire. L'agent reprend la bonne, ou dit en une ligne pourquoi non. Rien de proche, ou recherche absente : rien d'ajouté.
+- Droits : une fonction n'est proposée que si toutes les équipes et personnes qui ouvrent le projet du ticket ouvrent déjà celui d'où elle vient ; un projet plus ouvert, ou avec une
+  personne de plus, n'en reçoit rien. `hibou-docs` n'est pas fouillé.
+- Preuve : autotest (langages, tests écartés, droits, panne) ; sur une vraie Forgejo 17.0.5, « 1 234,50 € » trouve `euros_fr` en 0,4 s, et rien n'est proposé au projet où une personne
+  de plus est invitée. Sept tickets inventés sur le code de Hibou : une fonction utile pour cinq d'entre eux, 0,7 s chacun. Le choix du vrai agent reste à rejouer au banc.
+
+### N969 — Agent : SQLite à la place de la base PostgreSQL du projet
+
+- Constat (banc, 0 sur 3) : projet avec `.hibou/base` à `postgres`, ticket qui demande PostgreSQL ; pull request verte, écrite avec `sqlite3` et un fichier.
+- Cause : `DATABASE_URL` n'existe que pendant `hibou-tests`, et une seule ligne d'`AGENTS.md` le disait. En lançant Python lui-même, l'agent n'a pas de base et en prend une autre.
+- Correction : la demande dit quelle base a le projet, qui l'ouvre, quel pilote prendre, et de n'en prendre aucune autre (`consigne_base`). `hibou-tests` écrit « Base : PostgreSQL,
+  DATABASE_URL fournie », puis le nombre de connexions reçues et les tables. Si le ticket parle de la base et que les tests ne s'y connectent jamais, l'agent est repris une fois ; sinon
+  la pull request le signale (`base_utilisee`).
+- Preuve : autotest ; vraies PostgreSQL 15 et MariaDB 10.11 dans une image Debian 12, avec `psycopg`, `pymysql`, `pg` et `mysql2` : connexion et table comptées ; tests sur SQLite ou sans
+  base : « aucune connexion ». Au banc, ces quatre pilotes s'installent sans Internet. Essai du banc ajouté avec ce ticket ; à rejouer avec le vrai agent.
 
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 

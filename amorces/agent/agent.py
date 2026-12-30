@@ -176,11 +176,36 @@ def ci(depot, sha, t0):
 
 def questions(texte):
     """Questions de l'agent si le ticket est trop flou (ligne « QUESTIONS : »), sinon "". Fonction pure."""
-    m = re.search(r"(?ims)^\W*QUESTIONS\s*:\s*(.+)", texte or "")
+    m = re.search(r"(?ims)^\W*QUESTIONS(?:[\s*_]*:(?:\*\*|__)?\s*|[*_]*[ \t]*\n\s*)(.+)", texte or "")   # « QUESTIONS : », en gras, ou en titre (N963)
     return m.group(1).strip()[:1500] if m else ""
 
 
 assert questions("Je regarde.\nQUESTIONS : quel format ?\n- et la date ?") == "quel format ?\n- et la date ?" and questions("fini") == ""
+assert questions("**QUESTIONS :** quel format ?") == questions("**Questions** : quel format ?") == questions("## Questions\n\nquel format ?") == "quel format ?"
+assert questions("Les questions de droits sont réglées.\nQuestions ouvertes : aucune") == ""
+
+
+RUBRIQUES = r"(Ce que je vais faire|[ÉE]tapes|Tests|[ÀA] d[ée]cider)\b"
+
+
+def lire_plan(texte):
+    """Plan rendu par le modèle, rubriques en gras quelle que soit sa façon de les écrire (gras, titre, seules sur leur ligne) ; "" sans étapes (N963). Fonction pure."""
+    noms = {"c": "Ce que je vais faire", "t": "Tests", "é": "Étapes", "e": "Étapes", "à": "À décider", "a": "À décider"}
+    lignes = []
+    for l in (texte or "").splitlines():
+        m = (re.match(rf"(?i)\s*#{{1,6}}\s+(?:\d+[.)]\s*)?[*_]*{RUBRIQUES}[*_]*\s*:?(.*)$", l) or re.match(rf"(?i)\s*(?:[-*]\s+)?(?:\*\*|__){RUBRIQUES}\s*:?\s*(?:\*\*|__)\s*:?(.*)$", l)
+             or re.match(rf"(?i)\s*{RUBRIQUES}\s*:?\s*()$", l))
+        lignes.append(f"**{noms[m[1][0].lower()]}**" + (f" : {m[2].strip(' *_')}" if m[2].strip(" *_") else "") if m else l)
+    plan = "\n".join(lignes)
+    if not re.search(r"\*\*Étapes\*\*[\s:]*(?!\*\*(?:Tests|À décider))\S", plan):
+        return ""
+    return plan[max(0, plan.find("**Ce que je vais faire**")):].strip()
+
+
+_p = "**Ce que je vais faire**\n\nAjouter la TVA.\n\n**Étapes**\n\n1. `panier.py`\n\n**Tests**\n\n- a\n\n**À décider**\n\nRien."
+assert lire_plan(_p) == lire_plan("# Plan du ticket n° 1\n\n" + re.sub(r"(?m)^\*\*(.+)\*\*$", r"## \1", _p)) == lire_plan("Voici.\n" + re.sub(r"(?m)^\*\*(.+)\*\*$", r"### **\1** :", _p)) == _p
+assert lire_plan(re.sub(r"(?m)^\*\*(.+)\*\*$", r"\1 :", _p)) == _p and lire_plan("- **Étapes** : 1. a") == "**Étapes** : 1. a"
+assert lire_plan("Je lis le code.") == lire_plan("## Étapes\n\n## Tests\n\n- a") == lire_plan("Les étapes sont claires.\nTests unitaires : pytest") == lire_plan(None) == ""
 
 
 ETATS = ["hibou", "hibou-plan", "hibou-decoupe", "hibou-solutions", "hibou-suite", "hibou-plan-pret", "hibou-fait", "hibou-echec", "hibou-questions"]
@@ -240,6 +265,20 @@ def reponse(url, sid):
     return textes[0] if textes else ""   # du plus récent au plus ancien
 
 
+def terminer(url, sid, t0, permission, assez):
+    """Attend la fin du travail. Dernier message sans texte et rien d'utile avant : la raison donnée par OpenCode va au journal, puis une seule relance (N963)."""
+    attendre(url, sid, t0, permission)
+    for reste in (1, 0):
+        m = (oc(url, "GET", f"/session/{sid}/message?order=desc&type=assistant") or [{}])[0]
+        if any(p.get("type") == "text" and (p.get("text") or "").strip() for p in m.get("content") or []) or assez(reponse(url, sid)):
+            return
+        print(f"{sid} : dernier message vide, " + json.dumps({k: m.get(k) for k in ("finish", "rawFinish", "error", "retry", "tokens")}, ensure_ascii=False)[:600])
+        if not reste or time.time() - t0 > DUREE:
+            raise RuntimeError(f"le modèle a rendu une réponse vide{', deux fois' if not reste else ''} (fin : {(m.get('error') or {}).get('message') or m.get('finish') or 'inconnue'})")
+        oc(url, "POST", f"/session/{sid}/prompt", {"text": "Ta dernière réponse est vide. Finis ce qui était demandé, puis écris ta réponse."})
+        attendre(url, sid, t0, permission)
+
+
 def corriger_ci(url, sid, t0, trouver, depot):
     """CI verte avant relecture (#53) : l'agent corrige sur la même branche, trois essais au plus. Rend la pull request."""
     pr = None
@@ -276,6 +315,63 @@ def reproduire(nom, url, sid, t0, depot):
     return REPRODUIT.get(code, "Défaut non contrôlé : les tests n'ont pas pu être rejoués.")
 
 
+BASES = {"postgres": ("PostgreSQL", "psycopg[binary] en Python (psycopg.connect(os.environ[\"DATABASE_URL\"])), pg en Node (new Pool({connectionString: process.env.DATABASE_URL}))"),
+         "mariadb": ("MariaDB", "pymysql en Python (host, user, password et database lus dans MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD et MYSQL_DATABASE), "
+                                "mysql2 en Node (createConnection(process.env.DATABASE_URL))")}
+PARLE_BASE = re.compile(r"(?i)\b(postgres\w*|mariadb|mysql|sql|database_url|bases? de données|(dans|en|la) (la )?base|tables?)\b")
+
+
+def base_du_projet(nom, depot):
+    """« postgres » ou « mariadb » si le projet a une vraie base pour ses tests (« .hibou/base »), "" sinon."""
+    ok, sortie = dans(nom, "cat .hibou/base", depot)
+    return {"postgres": "postgres", "mariadb": "mariadb", "mysql": "mariadb"}.get(sortie.strip(), "") if ok else ""
+
+
+def consigne_base(base):
+    """Le petit modèle, sans base quand il lance python lui-même, se rabattait sur SQLite (N969)."""
+    nom, pilotes = BASES[base]
+    return (f"Ce projet a une vraie base {nom}. hibou-tests l'ouvre, neuve à chaque passage, et donne son adresse dans DATABASE_URL, qui n'existe pas ailleurs : lance tes tests seulement par "
+            f"hibou-tests.\nPilote disponible ici : {pilotes} ; ajoute-le aux dépendances du projet. Jamais une autre base à la place (ni SQLite, ni fichier, ni simulation).\n\n")
+
+
+def base_utilisee(nom, url, sid, t0, depot, base):
+    """Les tests du ticket ont-ils ouvert la vraie base (N969) ? Une reprise au plus. Rend la phrase pour la pull request."""
+    def bilan():
+        ok, sortie = dans(nom, "hibou-tests 2>&1", depot)
+        return next((l for l in reversed(sortie.splitlines()) if l.startswith("Base : ")), "") if ok else ""
+    b = bilan()
+    if "aucune connexion" in b and time.time() - t0 < DUREE:
+        oc(url, "POST", f"/session/{sid}/prompt", {"text":
+            f"Tes tests passent, mais aucun ne s'est connecté à la base {BASES[base][0]}.\n{consigne_base(base)}"
+            "Corrige le code et les tests, relance hibou-tests jusqu'à lire « Base : … connexion(s) », puis commite et fais git push."})
+        attendre(url, sid, t0)
+        b = bilan()
+    return f"À vérifier : les tests passent sans jamais se connecter à la base {BASES[base][0]} du projet." if "aucune connexion" in b else b if "connexion" in b else ""
+
+
+def filmer(nom, url, sid, t0, depot, n):
+    """Défaut qui se voit dans une page : le geste du ticket rejoué après la correction, en film dans la pull request n (N966). Rend la phrase à y écrire, "" sinon."""
+    def film():
+        return any("<video" in (c.get("body") or "") for c in api("GET", f"/repos/{ORG}/{depot}/issues/{n}/comments") or [])
+
+    if film() or time.time() - t0 > DUREE:
+        return ""
+    _, genre = lancer(nom, "hibou-app demarrer >/dev/null 2>&1 && curl -sL -m 30 -o /dev/null -w '%{content_type}' http://localhost:8080/", depot, 600)
+    if "text/html" not in genre:   # pas d'application, ou pas de page
+        return ""
+    oc(url, "POST", f"/session/{sid}/prompt", {"text":
+        "Ta correction est en ligne et l'application tourne sur http://localhost:8080. Relis le ticket : décrit-il quelque chose qu'on voit ou qu'on fait dans une page, même si tu as corrigé "
+        "un autre fichier ? Si non, réponds seulement « SANS PAGE ». Si oui, écris dans /tmp/film.js les gestes du ticket, jusqu'au bon résultat vérifié avec « expect » (page est déjà "
+        "ouverte sur l'accueil ; hibou-parcours seul donne un exemple), puis lance hibou-parcours /tmp/film.js correction. Si une étape échoue, corrige /tmp/film.js et recommence, deux fois "
+        "au plus. Ne change rien au projet. Une fois le parcours suivi jusqu'au bout, lance forgejo-pr : il joint le film."})
+    attendre(url, sid, t0)
+    if film() or "SANS PAGE" in reponse(url, sid):
+        return ""
+    # Film fait mais pas envoyé : refait et joint ici. Un parcours qui échoue n'est pas joint.
+    dans(nom, "[ -s /tmp/film.js ] && hibou-parcours /tmp/film.js correction && forgejo-pr", depot)
+    return "" if film() else "Pas de film : le geste décrit dans le ticket n'a pas pu être rejoué dans la page. À essayer à la main avant de fusionner."
+
+
 def suivi():
     try:
         return json.load(open(SUIVI))
@@ -299,6 +395,40 @@ def ouverte(depot, n, ids, pr, qui, duree, plus="", resultat="fait"):
     commenter(depot, n, f"Pull request ouverte : {pr['html_url']} (en {duree_lisible(duree)}). À relire avant de fusionner ; "
                         f"tes remarques envoyées en relecture sont reprises ici d'office, et le ticket se fermera à la fusion.{plus}")
     mesurer(resultat, duree)
+
+
+def lecteurs(depot):
+    """(privé, équipes et personnes ajoutées) : qui peut ouvrir ce projet."""
+    base = f"/repos/{ORG}/{depot}"
+    return bool(api("GET", base)["private"]), ({"équipe " + e["name"] for e in api("GET", f"{base}/teams") or []}
+                                               | {u["login"] for u in api("GET", f"{base}/collaborators?limit=100") or []})
+
+
+def deja_ecrit(nom, depot, texte):
+    """Fonctions proches déjà écrites dans d'autres projets, à joindre à la demande (N968), "" sinon : le petit modèle ne pense pas à les chercher.
+
+    Seulement des projets que tous les lecteurs de celui-ci peuvent déjà ouvrir : le code repris et sa source seront écrits dans la pull request.
+    """
+    try:
+        corps = shlex.quote(json.dumps({"texte": texte, "projet": depot}))
+        ok, sortie = dans(nom, 'curl -fsS -m 60 --noproxy "*" -H "X-Hibou-Agent: $FORGEJO_TOKEN" -H "Content-Type: application/json" '
+                               f'--data-binary {corps} "${{HIBOU_RECHERCHE:-http://hibou-recherche:8091}}/fonctions"')
+        trouvees = json.loads(sortie) if ok else []
+        prive, qui = lecteurs(depot) if trouvees else (True, set())
+        ouverts = {}
+        for d in {f["depot"] for f in trouvees}:
+            p, q = lecteurs(d)
+            ouverts[d] = qui <= q and (prive or not p)
+        trouvees = [f for f in trouvees if ouverts[f["depot"]]]
+    except Exception as e:  # noqa: BLE001 : une aide de plus, jamais un arrêt
+        print(f"{depot} : fonctions des autres projets non cherchées ({e.__class__.__name__})")
+        return ""
+    if not trouvees:
+        return ""
+    return ("Fonctions déjà écrites dans d'autres projets, qui font peut-être ce que le ticket demande :\n"
+            + "\n".join(f"- {f['signature']} : forgejo-chercher --lire {f['depot']}/{f['chemin']} (ligne {f['ligne']})" for f in trouvees)
+            + "\nLis-les avant d'écrire du code. Si l'une convient, reprends-la telle quelle au lieu d'en écrire une autre, et écris « Repris de <projet>/<chemin> » dans la description "
+              "de la pull request. Sinon, dis dans cette description, en une ligne, pourquoi elle ne convient pas.\n\n")
 
 
 def traiter(t, ids, plan=False, confie=""):
@@ -329,8 +459,10 @@ def traiter(t, ids, plan=False, confie=""):
                     if not (c.get("body") or "").startswith(("Je m'en occupe", "Pull request ouverte", "Je n'ai pas abouti"))]
             messages = [c for c in tous[:-10] if est_plan(c)][-1:] * (not any(map(est_plan, tous[-10:]))) + tous[-10:]   # le dernier plan reste, même loin
             fil = "\n\n".join(f"@{(c.get('user') or {}).get('login', '?')} : {(c.get('body') or '').strip()[:6000 if est_plan(c) else 1500]}" for c in messages)
+            base = base_du_projet(nom, depot) if clone else ""
             demande = (f"Dans le dépôt {ORG}/{depot}, {'prépare le plan du' if plan else 'traite le'} ticket n° {n} : « {t['title']} ».\n\n{corps}\n\n"
-                       + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "")
+                       + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "") + deja_ecrit(nom, depot, f"{t['title']}\n{corps}")
+                       + (consigne_base(base) if base else "")
                        + ("Un plan ne pose pas de question : un choix que le ticket laisse ouvert va dans « À décider », avec ce que tu proposes.\n\n" if plan else
                           "Si la demande est trop floue pour être faite sans deviner, n'écris aucun code : réponds seulement par une ligne "
                           "« QUESTIONS : » suivie de tes questions, courtes et numérotées.\n\n"))
@@ -349,25 +481,33 @@ def traiter(t, ids, plan=False, confie=""):
                             + f"une branche agent/{n}-<sujet>, le travail "
                             f"avec ses tests, git add et git commit, puis forgejo-pr \"<titre>\" \"<description>\" (il ajoute « Closes #{n} »).")
             oc(url, "POST", f"/session/{sid}/prompt", {"text": demande})
-            attendre(url, sid, t0, "reject" if plan else "once")
+            terminer(url, sid, t0, "reject" if plan else "once", lire_plan if plan else lambda _: pr_du_ticket(depot, n))
             if not plan:
                 pr = corriger_ci(url, sid, t0, lambda: pr_du_ticket(depot, n), depot)
             dernier = reponse(url, sid)
-            if pr and not nuit and defaut(t):
-                preuve = reproduire(nom, url, sid, t0, depot)
+            if pr and base and PARLE_BASE.search(f"{t['title']}\n{corps}\n{fil}"):
+                preuve = base_utilisee(nom, url, sid, t0, depot, base)
                 corriger_ci(url, sid, t0, lambda: pr_du_ticket(depot, n), depot)
+            if pr and not nuit and defaut(t):
+                preuve = "\n\n".join(x for x in (preuve, reproduire(nom, url, sid, t0, depot)) if x)
+                corriger_ci(url, sid, t0, lambda: pr_du_ticket(depot, n), depot)
+                try:
+                    preuve = "\n\n".join(x for x in (preuve, filmer(nom, url, sid, t0, depot, pr["number"])) if x)
+                except Exception as e:  # noqa: BLE001 : la correction est faite, le film n'est qu'un plus
+                    print(f"{depot}#{n} : film non fait ({e.__class__.__name__}: {str(e)[:200]})")
     except Exception as e:  # noqa: BLE001
         dernier = dernier or f"{e.__class__.__name__}: {str(e)[:200]}"
     duree = int(time.time() - t0)
     pr = None if plan else pr_du_ticket(depot, n)
-    q = "" if pr or (plan and "**Étapes**" in dernier) else questions(dernier)   # un plan rendu l'emporte sur ses questions
+    ecrit = lire_plan(dernier) if plan else ""
+    q = "" if pr or ecrit else questions(dernier)   # un plan rendu l'emporte sur ses questions
     if q:
         poser(depot, n, ids, ["hibou-questions"], ["hibou-en-cours", "hibou-plan"])
         commenter(depot, n, f"Avant de commencer, j'ai besoin de précisions :\n\n{q}\n\nRéponds ici, puis repose l'étiquette « {etiquette} ».")
         mesurer("questions", duree)
-    elif plan and "**Étapes**" in dernier:
+    elif ecrit:
         poser(depot, n, ids, ["hibou-plan-pret"], ["hibou-en-cours", "hibou-plan"])
-        commenter(depot, n, f"{PLAN}\n\n{dernier[max(0, dernier.find('**Ce que je vais faire**')):].strip()[:6000]}\n\n---\nCorrige-le en commentaire si besoin, puis pose l'étiquette « hibou » : "
+        commenter(depot, n, f"{PLAN}\n\n{ecrit[:6000]}\n\n---\nCorrige-le en commentaire si besoin, puis pose l'étiquette « hibou » : "
                             "je code d'après ce plan et tes commentaires. « hibou-plan » de nouveau : je le refais.")
         mesurer("plan", duree)
     elif pr:
@@ -428,7 +568,8 @@ def remarques(depot, n, vu, tout=False):
 
 def lire_reponses(texte):
     """{numéro: réponse} depuis les lignes « [1] Fait : … » du dernier message. Fonction pure, testée par autotest."""
-    morceaux = re.split(r"(?m)^[\s>*-]*\[(\d+)\]\s*", texte or "")
+    texte = re.sub(r"(?mi)^([\s>*#-]*)(?:Remarque\s*)?(\d+)\**\s*[.):]\s*(?=\**(?:Fait|Pas changé)\b)", r"\1[\2] ", texte or "")   # « 1. Fait : … » (N963)
+    morceaux = re.split(r"(?m)^[\s>*#-]*\[(\d+)\](?:\*\*)?\s*:?\s*", texte)
     return {int(k): re.sub(r"\s*\n\s*\n.*", "", v, flags=re.S).strip()[:1000] for k, v in zip(morceaux[1::2], morceaux[2::2]) if v.strip()}
 
 
@@ -511,7 +652,7 @@ BRANCHE_REGLES, SECTION = "agent/regles", "## Règles retenues"
 def lire_regle(rep):
     """Règle proposée par le modèle, sur une ligne, ou "". Fonction pure, testée par autotest."""
     texte = rep.get("text", "") if isinstance(rep, dict) else str(rep or "")
-    m = re.search(r"(?im)^\W*R[EÈ]GLE\s*:\s*(.+)$", texte)
+    m = re.search(r"(?im)^\W*R[EÈ]GLE[\s*_]*:\s*(.+)$", texte)
     regle = re.sub(r"\s+", " ", m.group(1)).strip(" *`_") if m else ""
     return regle if 15 <= len(regle) <= 240 and not regle.upper().startswith("AUCUNE") else ""
 

@@ -3,7 +3,8 @@
 # Avec des fichiers : pytest ne lance qu'eux ; les autres langages lancent tout. Sort en 3 s'il n'y a aucun test.
 set -eu
 export PYTHONDONTWRITEBYTECODE=1
-if [ -f .hibou/base ]; then base=$(hibou-base "$(cat .hibou/base)"); eval "$base"; fi   # N815 : vraie base, neuve à chaque passage
+if [ -f .hibou/base ]; then base=$(hibou-base "$(cat .hibou/base)"); eval "$base"   # N815 : vraie base, neuve à chaque passage
+  echo "Base : $(sed -n '1s/^postgres.*/PostgreSQL/p; 1s/^m[ay].*/MariaDB/p' .hibou/base), DATABASE_URL fournie."; fi
 if [ -f requirements.txt ] || [ -f pyproject.toml ]; then
   [ -f .venv/bin/activate ] || python3 -m venv --system-site-packages .venv
   . .venv/bin/activate
@@ -33,3 +34,4 @@ else
   if [ -n "$(find . -maxdepth 2 \( -name '*.sln' -o -name '*.csproj' \) -print -quit)" ]; then dotnet test --nologo -v q; fait=1; fi
 fi
 [ "$fait" = 1 ] || { echo "Aucun test trouvé (dossier tests/, test_*.py, script npm « test », go.mod, pom.xml, build.gradle, Cargo.toml, projet .NET ou cible make « test »)."; exit 3; }
+[ ! -f .hibou/base ] || hibou-base bilan || true   # N969 : des tests verts sur une autre base se voient

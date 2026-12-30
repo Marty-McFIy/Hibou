@@ -360,7 +360,7 @@ def reprendre_creations(demande: str, precedentes: list, reponse: str) -> str:
     if not entete:
         return reponse
     for nom, motif in CREATIONS:
-        if not re.search(rf"(?i)\b(?:ce|ces|cette|mon|le|les)\s+(?:{nom})\b", (demande or "").split("\n---\n")[0]):
+        if not re.search(rf"(?i)(?<!sans )\b(?:ce|ces|cette|mon|le|les)\s+(?:{nom})\b", (demande or "").split("\n---\n")[0]):
             continue
         ancien = next((b[-1].strip() for b in (motif.findall(x) for x in reversed(precedentes)) if b), "")
         actuel = motif.search(reponse, entete.end())
@@ -379,14 +379,16 @@ def montrer_manques(_, reponse: str) -> str:
     e = RE_DOCUMENT.search(reponse or "")
     if not e:
         return reponse
-    parts = re.split(r"^(#{2,} .+)$", re.sub(r"<!--\s*(À compléter\b.*?)\s*-->", r"\1", reponse[e.end():], flags=re.S), flags=re.M)
+    codes = []   # un commentaire dans un bloc de code (XML, HTML) fait partie de l'exemple
+    corps = re.sub(r"^[ \t]*```.*?^[ \t]*```[ \t]*$", lambda c: codes.append(c[0]) or f"\0{len(codes) - 1}\0", reponse[e.end():], flags=re.S | re.M)
+    parts = re.split(r"^(#{2,} .+)$", re.sub(r"<!--\s*(À compléter\b.*?)\s*-->", r"\1", corps, flags=re.S), flags=re.M)
     for i in range(2, len(parts), 2):
         consigne = re.search(r"<!--\s*(.*?)\s*-->", parts[i], flags=re.S)
         if consigne and consigne[1]:
             reste = re.sub(r"[ \t]*<!--.*?-->[ \t]*\n?", "", parts[i], flags=re.S)
             vide = not re.sub(r"^(?:-{3,}|Veux-tu .*)$", "", reste, flags=re.M).strip() and not (i + 1 < len(parts) and parts[i + 1].startswith("###") and parts[i - 1].startswith("## "))
             parts[i] = f"\n\nÀ compléter : {consigne[1][0].lower()}{consigne[1][1:]}\n\n{reste.lstrip()}" if vide else re.sub(r"\n{3,}", "\n\n", reste)
-    return reponse[:e.end()] + "".join(parts)
+    return reponse[:e.end()] + re.sub(r"\0(\d+)\0", lambda c: codes[int(c[1])], "".join(parts))
 
 
 RE_DOCUMENT = re.compile(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", re.S | re.M)

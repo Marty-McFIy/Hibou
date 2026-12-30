@@ -453,12 +453,9 @@ Tant que tu n’as pas validé ce formulaire, rien n’est envoyé.
 Joins jusqu’à 200 Mo : Word, Excel, PowerPoint, PDF, archive `.zip`, schéma draw.io ou n’importe quel fichier texte (journal, configuration,
 script). Les PDF scannés passent par la reconnaissance de caractères.
 
-Hibou ne lit d’abord que les dix passages les plus proches de ta question. Pour qu’il lise **tout** le document, par exemple pour relire un
-contrat ou résumer un rapport :
-
-1. attends que le fichier soit chargé ;
-2. clique dessus, dans ta demande ;
-3. active le contenu complet.
+Hibou lit tout le document tant qu’il tient dans sa mémoire de travail : une cinquantaine de pages sur un serveur courant, moins sur une petite carte.
+Un document plus long est lu par extraits, du début à la fin, et Hibou te dit quelle part il a lue. Pour un détail précis, joins alors seulement la
+partie utile.
 
 | Si… | Alors |
 | --- | --- |

@@ -218,21 +218,24 @@ def gros_direct():
     etape(120, demander("Que dit l’étape 120 ?", [joindre("visite-salle.txt", longue(400))]))
 
 
+ETAPES = (120, 217, 350, 47, 133, 276, 88, 201, 163, 14, 305, 392)   # réponses attendues : etape()
+
+
 def gros_suite():
-    """N949 : le fichier reste lu en entier après la première question, et vite : le serveur l’a en cache. Une étape sur trois peut être prise pour sa voisine (le modèle
-    se trompe parfois entre des lignes presque pareilles) ; dire qu’elle n’y est pas, jamais."""
-    durees, fausses = [], []
-    for i, (question, joints) in enumerate((("Fais un quiz de trois questions sur ce document", [joindre("visite-salle.txt", longue(400))]), ("Que dit l’étape 120 ?", []),
-                                            ("Et l’étape 217 ?", []), ("Quelle baie est contrôlée à l’étape 350, et que faut-il y relever ?", []))):
-        texte, *_, duree = discuter("hibou", question, joints=joints, suite=i > 0)
+    """N949 : le fichier reste lu en entier après la première question, et vite : le serveur l’a en cache. Une étape sur douze peut être prise pour sa voisine
+    (des lignes presque pareilles) ; dire qu’elle n’y est pas, jamais."""
+    durees, fausses, quiz = [], [], [joindre("visite-salle.txt", longue(400))]
+    for i in (None, *ETAPES):
+        question = "Fais un quiz de trois questions sur ce document" if i is None else f"Que dit l’étape {i} ?"
+        texte, *_, duree = discuter("hibou", question, joints=[] if i else quiz, suite=i is not None)
         durees.append(f"{duree:.0f} s")
         assert not re.search(r"ne (contient|mentionne|parle|décrit|précise)|pas (d’|d')(information|étape)|introuvable|ne trouve", texte), f"dit absente : « {extrait(texte)} »"
         try:
-            i and etape((0, 120, 217, 350)[i], texte)
+            i and etape(i, texte)
         except AssertionError as e:
             fausses.append(str(e))
-    assert len(fausses) < 2, " ; ".join(fausses)
-    return "réponses en " + ", ".join(durees) + (f" ; {fausses[0]}" if fausses else "")
+    assert len(fausses) < 2, f"{len(fausses)} fausses sur {len(ETAPES)} : " + " ; ".join(fausses)
+    return f"{len(ETAPES) - len(fausses)} justes sur {len(ETAPES)}, réponses en " + ", ".join(durees) + (f" ; {fausses[0]}" if fausses else "")
 
 
 def petit_suite():
@@ -331,6 +334,7 @@ FICHIERS = {
     "app.py": '''"""Panier : une page qui donne le total de la commande."""
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs
 
 from panier import total
 
@@ -338,8 +342,16 @@ COMMANDE = [("Café", 3, 2), ("Thé", 4, 1)]
 
 
 class Page(BaseHTTPRequestHandler):
+    def do_POST(self):
+        quantite = parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).get("quantite", ["1"])[0]
+        COMMANDE.append(("Gâteau", 5, int(quantite)))
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.end_headers()
+
     def do_GET(self):
-        corps = f"<!doctype html><html lang='fr'><title>Panier</title><h1>Panier du banc</h1><p>Total : {total(COMMANDE)} €</p></html>".encode()
+        corps = (f"<!doctype html><html lang='fr'><title>Panier</title><h1>Panier du banc</h1><p>Total : {total(COMMANDE)} €</p>"
+                 "<form method='post'><label>Quantité de gâteaux <input name='quantite' type='number' value='1'></label> <button>Ajouter</button></form></html>").encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(corps)))
@@ -420,7 +432,7 @@ def creer_projet():
     sha = forgejo("GET", f"{R}/branches/main")["commit"]["id"]
     assert tests_de(sha) == "success", "les tests du projet de départ ne passent pas dans la CI"
     fait["plan"] = ouvrir_ticket("hibou-plan", "Afficher la TVA sous le total", "La page doit montrer, sous le total, la TVA à 20 % comprise dedans, en euros avec deux décimales.")
-    fait["bug"] = ouvrir_ticket("hibou", "Le total oublie la quantité", "La page affiche « Total : 7 € » pour deux cafés à 3 € et un thé à 4 €, au lieu de 10 €. La fonction total de panier.py ne multiplie pas par la quantité.")
+    fait["bug"] = ouvrir_ticket("hibou", "Le total oublie la quantité", "La page affiche « Total : 7 € » pour deux cafés à 3 € et un thé à 4 €, au lieu de 10 €. Le bouton « Ajouter » non plus ne compte pas la quantité : deux gâteaux à 5 € n’ajoutent que 5 €. La fonction total de panier.py ne multiplie pas par la quantité.")
     fait["gros"] = ouvrir_ticket("hibou-decoupe", "Vraie boutique", "Ajouter une page pour changer les quantités, puis un code de remise, puis un export du panier en CSV, puis un historique des commandes.")
 
 
@@ -447,6 +459,27 @@ def bug():
     if not any("Défaut reproduit" in x for x in dits(n)):
         raise Reserve(f"pull request n° {fait['pr']}, tests verts, mais le défaut n’a pas été reproduit par un test (N810)")
     return f"pull request n° {fait['pr']}, tests verts, {re.search(r'en ([^)]+)', c)[1]}"
+
+
+def film():
+    """N966 : le défaut se voit dans la page et se corrige dans un autre fichier ; son geste est quand même filmé."""
+    pr = besoin("pr")
+    m = next((re.search(r'<video[^>]+src="([^"#]+)', c) for c in dits(pr) if "<video" in c), None)
+    assert m, f"aucun film dans la pull request n° {pr} ; {extrait(next((c for c in dits(pr) if 'Pas de film' in c), 'aucune raison écrite'))}"
+    return "film joint"
+
+
+def vraie_base():
+    """N969 : le ticket demande PostgreSQL ; l’agent se rabattait sur SQLite, tests verts."""
+    poser_fichiers("main", {".hibou/base": "postgres\n"}, "Vraie base pour les tests")
+    n = ouvrir_ticket("hibou", "Garder les commandes", "Chaque commande doit être enregistrée dans la base PostgreSQL du projet (DATABASE_URL), dans une table commandes, avec deux fonctions enregistrer() "
+                      "et lister() dans un nouveau fichier commandes.py. Ajoute un test.")
+    c = message(n, "Pull request ouverte", 3600)
+    pr = forgejo("GET", f"{R}/pulls/{re.search(r'/pulls/(\d+)', c)[1]}")
+    assert tests_de(pr["head"]["sha"]) == "success", f"tests en échec dans la pull request n° {pr['number']}"
+    bilan = next((x for x in dits(pr["number"]) if x.startswith("Base : ") or "sans jamais se connecter" in x), "aucun bilan de la base")
+    assert "connexion(s) pendant les tests" in bilan, f"pull request n° {pr['number']} : {extrait(bilan)}"
+    return f"pull request n° {pr['number']}, {bilan.splitlines()[0]}"
 
 
 def avis():
@@ -562,7 +595,7 @@ def apres(role):
         controle("Fichier joint comparé à la documentation (N798)", trois(fichier_compare))
         controle("Gros fichier : quiz (N947)", trois(gros_quiz))
         controle("Gros fichier : question directe (N949)", trois(gros_direct))
-        controle("Gros fichier : trois questions de suite (N949)", trois(gros_suite))
+        controle("Gros fichier : douze questions de suite (N949)", trois(gros_suite))
         controle("Petit fichier : question de suite (N949)", trois(petit_suite))
         controle("Second fichier au troisième message (N949)", trois(second_fichier))
         controle("Fichier lu en partie : jamais « absent du document » (N949)", trois(trop_long_suite))
@@ -582,6 +615,7 @@ def apres(role):
         controle("Projet d’essai créé depuis modele-python, CI verte", creer_projet)
         controle("Ticket « hibou-plan » : plan, sans code (N801)", plan)
         controle("Ticket de défaut : reproduit, corrigé, pull request verte (N810)", bug)
+        controle("Défaut visible dans la page : film du geste corrigé (N966)", film)
         controle("Avis du relecteur avec son niveau de risque (N818)", avis)
         controle("Aperçu de la pull request : l’application corrigée (N816)", apercu)
         controle("Aperçu refusé hors de l’équipe dev (N816)", apercu_reserve)
@@ -590,5 +624,6 @@ def apres(role):
         controle("Étiquette v1.0.0 : notes de version (N812)", version)
         controle("Fusion qui casse les tests : annulation proposée (N811)", annulation)
         controle("Gros ticket découpé (N813)", decoupage)
+        controle("Vraie base PostgreSQL ouverte par les tests de l’agent (N815, N969)", vraie_base)
     finally:
         controle("Ménage : projet d’essai retiré", retirer_projet)

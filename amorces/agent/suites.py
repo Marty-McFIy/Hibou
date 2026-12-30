@@ -32,9 +32,13 @@ def demander(texte, maxi=1500):
 # ─── Gros ticket découpé (N813) ──────────────────────────────────────────────
 def lire_etapes(texte):
     """[(titre, corps)] depuis « ### 1. Titre » ; [] s'il n'y en a pas de deux à huit. Fonction pure, testée par autotest."""
-    m = re.split(r"(?m)^#{2,4}\s*(?:[ÉE]tape\s*)?\d+\s*[.):]\s*(.+)$", texte or "")
-    e = [(t.strip(" *`"), c.strip()) for t, c in zip(m[1::2], m[2::2]) if t.strip(" *`")]
-    return e if 2 <= len(e) <= 8 else []
+    # Titre, sinon ligne en gras : le modèle ne garde pas toujours la forme demandée (N963).
+    for forme in (r"(?m)^#{1,6}\s*\**(?:[ÉE]tape\s*)?\d+\s*[.):—–-]\s*(.+)$", r"(?m)^\*\*(?:[ÉE]tape\s*)?\d+\s*[.):—–-]\s*(.+?)\*\*\s*:?\s*$", r"(?m)^\d+[.)]\s*\*\*(.+?)\*\*\s*:?\s*$"):
+        m = re.split(forme, texte or "")
+        e = [(t.strip(" *`:"), c.strip()) for t, c in zip(m[1::2], m[2::2]) if t.strip(" *`:")]
+        if 2 <= len(e) <= 8:
+            return e
+    return []
 
 
 def etapes(depot, n):
@@ -78,7 +82,7 @@ def decouper(t, ids):
                 "et s'appuie sur les étapes d'avant déjà fusionnées. Réponds seulement par les étapes, dans l'ordre, sous cette forme :\n\n"
                 "### 1. <titre court, à l'infinitif>\n<ce qui change, dans quels fichiers réels, et le test qui le prouvera ; six lignes au plus>\n\n### 2. <…>\n\n"
                 "Si le ticket tient en une seule pull request, réponds « UNE SEULE ». S'il est trop flou, réponds par une ligne « QUESTIONS : » suivie de tes questions."})
-            a.attendre(url, sid, t0, "reject")
+            a.terminer(url, sid, t0, "reject", lire_etapes)
             dernier = a.reponse(url, sid)
     except Exception as e:  # noqa: BLE001
         dernier = dernier or f"{e.__class__.__name__}: {str(e)[:200]}"

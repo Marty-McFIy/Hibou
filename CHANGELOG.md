@@ -116,6 +116,13 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Import en masse** : un nombre ou un identifiant perdu est signalé dans la pull request, avec sa ligne (N961).
 - **Page réservée à une équipe** : trouvée par le chat dès la publication, même la toute première (N962).
 - **Autotest** : deux contrôles, comptes seuls et signature du bundle, vérifient de nouveau chaque étape (N960).
+- **Relecteur** : plus de remarque de mise en page ; « bloquant » seulement avec un exemple qui le montre ; chaque remarque est contrôlée, quelle que soit sa présentation (N955).
+- **Agent des tickets** : un plan, un découpage ou une réponse présentés autrement sont reconnus ; une réponse vide est relancée une fois, puis expliquée (N963).
+- **Chat et forge en français** même quand le navigateur est en anglais ; la langue choisie par la personne passe avant (N964).
+- **Agent des tickets** : un défaut qui se voit dans une page est filmé après sa correction, même corrigé dans un autre fichier (N966).
+- **Agent des tickets** : les fonctions déjà écrites dans les autres projets lui sont montrées avec le ticket, si tous les lecteurs du projet peuvent déjà les ouvrir (N968).
+- **Agent des tickets** : la vraie base du projet lui est rappelée avec son pilote ; des tests verts qui ne s'y connectent jamais sont signalés dans la pull request (N969).
+- **Mise à jour** : les anciennes images Docker de Hibou sont retirées une fois le contrôle final réussi (N967).
 - **Export Excel** : les nombres, montants et pourcentages sont de vrais nombres (N954).
 - **`hibou fiche-secours` et `hibou conformite`** lancés seuls : la clé SSH des VM est lue au besoin, jamais vidée (N951).
 - **Installation sur 16, 8 ou 4 Go de carte graphique** : la création de la VM doc ou dev va au bout ; un arrêt imprévu dit toujours où et sur quelle commande (N948).

@@ -4803,6 +4803,26 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Test : vraie Forgejo 17.0.5, comptes administrateur, dev et doc, en français, en anglais et sur téléphone : lien vu et ouvert, paquet affiché, lien absent hors connexion. Autotest :
   image illisible, clé absente, miroir non installé. Pas essayé sur un serveur Hibou.
 
+## Logos dans la forge, 0.35.0 (N795, N796)
+
+### N795 — Les équipes de la forge n’ont pas de logo
+
+- Demande : un logo pour l’organisation `hibou` et pour ses équipes. Constat : Forgejo n’a pas d’image d’équipe, ni dans ses réglages ni dans son API (17.0.5) ; seuls une personne,
+  une organisation et un dépôt en ont une.
+- Diff : la feuille des deux thèmes pose un logo devant le nom de l’équipe, reconnue à son adresse : tuile de l’icône de Hibou, icône de la charte (`EQUIPES` et `tuile` dans
+  `charte/generer-themes.py`, images dans `img/equipes/`). Une équipe ajoutée par toi a le logo commun. Le nom reste écrit à côté : le logo est décoratif, un lecteur d’écran ne lit que le nom.
+- Limite : une feuille de style ne peut pas nommer l’équipe dans la liste des relecteurs d’une pull request ; l’icône `personnes` y reste. Un thème d’origine de Forgejo n’a pas ces logos.
+- Test : vraie Forgejo 17.0.5, Nuit et Brume : organisation, liste des équipes, équipe et ses dépôts, équipes d’un dépôt, demande de relecture. Pas essayé sur un serveur Hibou.
+
+### N796 — Logos des organisations : absents sans le chat, et un logo choisi à la main remplacé
+
+- Constat, à la lecture : `avatars_hibou` n’était appelé qu’au réglage du chat, une fois sa clé reçue. Sans le chat, `hibou` gardait un motif tiré au hasard ; `hibou-administration` et
+  `hibou-equipes` le gardaient toujours. Chaque mise à jour renvoyait l’image et remplaçait celle qu’un administrateur avait choisie.
+- Diff : appel à la fin de `configurer` et après `nuit_installer`, une fois les trois organisations créées. `avatar_forge` ne touche qu’un motif de Forgejo (nom de 32 caractères) ;
+  une image envoyée (64) reste, la nôtre comme une autre.
+- Test : vraie Forgejo 17.0.5, sous `set -euo pipefail` : forge déjà servie par l’ancienne version, organisation absente puis créée, logo choisi à la main gardé, second passage sans aucun envoi,
+  image absente (une note, sans arrêt), visibilité inchangée. Autotest. Pas essayé sur un serveur Hibou.
+
 ## Démarrage du serveur de modèles, 0.35.0
 
 ### N781 — Modèle principal chargé seulement à la première question

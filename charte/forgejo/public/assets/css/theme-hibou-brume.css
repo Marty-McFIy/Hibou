@@ -318,6 +318,17 @@ mark { background: #F1E0B4; color: #0F1420; }
 :is(svg.octicon-shield) { background: currentColor; mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z'/><path d='M9 12l2 2 4-4'/></svg>") center / contain no-repeat; }
 :is(svg.octicon-zap) { background: currentColor; mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M13 2L4 14h7l-1 8 9-12h-7z'/></svg>") center / contain no-repeat; }
 :is(svg.octicon-three-bars, svg.octicon-plus, svg.octicon-person, svg.octicon-people, svg.octicon-organization, svg.octicon-info, svg.octicon-question, svg.octicon-server, svg.octicon-search, svg.octicon-lock, svg.octicon-eye, svg.octicon-code, svg.octicon-database, svg.octicon-history, svg.octicon-copy, svg.octicon-file-directory-fill, svg.octicon-file-directory, svg.octicon-file, svg.octicon-pencil, svg.octicon-download, svg.octicon-trash, svg.octicon-x, svg.octicon-gear, svg.octicon-tools, svg.octicon-check, svg.octicon-triangle-down, svg.octicon-chevron-down, svg.octicon-chevron-right, svg.octicon-alert, svg.octicon-home, svg.octicon-sync, svg.octicon-comment, svg.octicon-comment-discussion, svg.octicon-shield, svg.octicon-zap) > * { display: none; }
+:root { --logo-equipe: url("../img/equipes/equipe.svg"); }
+a[href*="/org/"][href$="/teams/owners"], .ui.grid:has(> .column > .org-team-navbar > a[href$="/teams/owners"]) { --logo-equipe: url("../img/equipes/owners.svg"); }
+a[href*="/org/"][href$="/teams/administration"], .ui.grid:has(> .column > .org-team-navbar > a[href$="/teams/administration"]) { --logo-equipe: url("../img/equipes/administration.svg"); }
+a[href*="/org/"][href$="/teams/dev"], .ui.grid:has(> .column > .org-team-navbar > a[href$="/teams/dev"]) { --logo-equipe: url("../img/equipes/dev.svg"); }
+a[href*="/org/"][href$="/teams/doc"], .ui.grid:has(> .column > .org-team-navbar > a[href$="/teams/doc"]) { --logo-equipe: url("../img/equipes/doc.svg"); }
+a[href*="/org/"][href$="/teams/lecture"], .ui.grid:has(> .column > .org-team-navbar > a[href$="/teams/lecture"]) { --logo-equipe: url("../img/equipes/lecture.svg"); }
+a[href*="/org/"][href$="/teams/relecture"], .ui.grid:has(> .column > .org-team-navbar > a[href$="/teams/relecture"]) { --logo-equipe: url("../img/equipes/relecture.svg"); }
+a[href*="/org/"][href$="/teams/paquets"], .ui.grid:has(> .column > .org-team-navbar > a[href$="/teams/paquets"]) { --logo-equipe: url("../img/equipes/paquets.svg"); }
+a[href*="/org/"][href*="/teams/"]:not(.muted, .item) > strong::before, a.flex-item-title[href*="/org/"][href*="/teams/"]::before, .ui.grid:has(> .column > .org-team-navbar) > .column > h4.header > strong::before {
+  content: ""; display: inline-block; width: 2em; height: 2em; margin-right: .5em; vertical-align: middle; background: var(--logo-equipe) center / contain no-repeat;
+}
 .chroma .gi { background: #CFE6DC; }
 .chroma .gd { background: #F3D5C9; }
 img[src$="/logo.svg"] { content: url("../img/logo-brume.svg"); }

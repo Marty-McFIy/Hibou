@@ -60,6 +60,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Jamais fusionnée sans toi** : sur un dépôt créé à la main, sans approbation exigée, la pull request de l’agent attend une personne (N925).
 - **HibouFactory** : le dépôt de paquets de la forge a son nom, dans la barre du haut de la forge et sur la page d’accueil. Adresses, jetons et réglages
   des postes ne changent pas (N793).
+- **Logos dans la forge** : chaque équipe a le sien devant son nom, en Nuit et en Brume ; une équipe que tu ajoutes reçoit le logo commun. Les organisations
+  `hibou-administration` et `hibou-equipes` ont aussi le leur, même sans le chat, et un logo choisi à la main n’est plus remplacé (N795, N796).
 - **npm à jour** : la pull request du lundi met aussi à jour `package.json` et son fichier de verrouillage (N814).
 - **Vraie base pour les tests** : `.hibou/base` contenant `postgres` ou `mariadb` ouvre une base neuve à chaque passage, chez l’agent comme dans la CI (N815).
 - **Relecteurs spécialisés et niveau de risque** : l’avis commence par « Risque faible, moyen ou élevé » et sa raison ; sécurité, données, infrastructure, performances ou interface,

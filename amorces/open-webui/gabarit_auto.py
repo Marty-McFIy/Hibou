@@ -388,6 +388,31 @@ def ajouter_reutilisable(demande: str, reponse: str) -> str:
 CREATIONS = ((r"sch[ée]mas?|diagrammes?", re.compile(r"^```mermaid\n.*?\n```", re.S | re.M)), (r"tableaux?", re.compile(r"(?:^\|.*\|[ \t]*(?:\n|\Z)){3,}", re.M)))
 
 
+def sans_bloc(texte: str) -> str:
+    """Document entier mis dans un bloc de code par le modèle : le bloc est ôté. Un schéma ou des commandes dans le document
+    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N972). Fonction pure."""
+    debut = re.search(r"^(`{3,})(?:markdown|md)?[ \t]*\n(?=---\n(?:(?!^---$).)*?^modele:)", texte or "", flags=re.S | re.M)
+    if not debut:
+        return texte
+    clotures = [c for c in re.finditer(r"^(`{3,})([^`\n]*)$\n?", texte[debut.end():], flags=re.M) if len(c[1]) >= len(debut[1])]
+    corps, i = texte[debut.end():], 0
+    while i < len(clotures):
+        suivante = clotures[i + 1] if i + 1 < len(clotures) else None
+        if not clotures[i][2].strip() and (suivante is None or suivante[2].strip()):   # seule, et rien à fermer ensuite : fin du document
+            suite = corps[clotures[i].end():].strip("\n")   # « Veux-tu que je la publie ? » : après un filet, hors du document
+            corps = corps[:clotures[i].start()] + (f"\n---\n\n{suite}" if suite else "")
+            break
+        i += 2
+    return texte[:debut.start()] + corps
+
+
+_doc = "---\nmodele: procedure\n---\n# X\n\n```mermaid\nA\n```\n\n```\nls\n```\n\n## Fin\n"
+for _avant, _apres in (("Voici :\n\n```markdown\n" + _doc + "```\n\nVeux-tu la publier ?", "Voici :\n\n" + _doc + "\n---\n\nVeux-tu la publier ?"), ("```\n" + _doc + "```", _doc),
+                       ("````md\n" + _doc + "````\n", _doc), ("```markdown\n" + _doc, _doc), (_doc, _doc), ("```markdown\n" + _doc + "```\n\n```bash\nls\n```", _doc + "\n---\n\n```bash\nls\n```"),
+                       ("```markdown\n# Sans modèle\n```", "```markdown\n# Sans modèle\n```")):
+    assert sans_bloc(_avant) == _apres, (_avant, sans_bloc(_avant))
+
+
 def reprendre_creations(demande: str, precedentes: list, reponse: str) -> str:
     """« Une fiche avec ce schéma et ce tableau » : ce que le modèle a oublié est repris de la conversation, à la fin de la première section.
     « Tel quel » : un schéma changé est remis comme avant. Fonction pure."""
@@ -448,7 +473,9 @@ class Filter:
                 t["text"] = ajouter_alertes(demande, t.get("text") or "")
         depot = depot_ticket(messages)
         precedentes = [texte_de(x) for x in messages[:-1] if x.get("role") == "assistant"]
-        for corriger in (ajouter_reutilisable, montrer_manques, lambda d, x: reprendre_creations(d, precedentes, x), lambda _, x: ajouter_lien_ticket(depot, x, FORGE)):
+        # Le document s'affiche comme un document, sauf si la personne veut son code.
+        deballer = lambda d, x: x if re.search(r"(?i)\b(?:markdown|bruts?|bloc de code)\b", d.split("\n---\n")[0]) else sans_bloc(x)   # noqa: E731
+        for corriger in (deballer, ajouter_reutilisable, montrer_manques, lambda d, x: reprendre_creations(d, precedentes, x), lambda _, x: ajouter_lien_ticket(depot, x, FORGE)):
             m["content"] = corriger(demande, m.get("content") or "")
             for t in textes[-1:]:
                 t["text"] = corriger(demande, t.get("text") or "")

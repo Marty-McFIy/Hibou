@@ -115,6 +115,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Archive `.zip` et schéma draw.io joints** : Hibou ne répond plus qu’il ne voit pas le fichier (N957).
 - **`/traduire`, `/corriger`, `/resume`** : seul ton texte est traité ; la traduction n’est plus remplacée par le texte d’origine (N970).
 - **Mettre à jour une page publiée** : cite son chemin ou son lien, Hibou la lit en entier, montre ce qui change et ouvre la pull request après ton accord (N971).
+- **« Publier » et l’export** : le document part en entier même si le modèle l’a mis dans un bloc de code, sans les phrases du chat (N972).
 - **Import en masse** : un nombre ou un identifiant perdu est signalé dans la pull request, avec sa ligne (N961).
 - **Page réservée à une équipe** : trouvée par le chat dès la publication, même la toute première (N962).
 - **Autotest** : deux contrôles, comptes seuls et signature du bundle, vérifient de nouveau chaque étape (N960).

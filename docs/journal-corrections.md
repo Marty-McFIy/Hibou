@@ -5616,6 +5616,15 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Preuve, hors du banc : 11 bonnes réponses sur 11 (4 après l'accord, 4 avec accord d'emblée, dont 3 qui relisent d'abord la page, 3 qui montrent le changement). Une page citée par son seul
   titre reste cherchée par le modèle.
 
+### N972 — Page publiée coupée après son schéma, et phrases du chat dans la page ou le Word
+
+- Constat (grand essai, 1 fois sur 2) : le modèle met parfois tout son document dans un bloc de code. Le premier schéma ou la première commande du document fermait ce bloc : « Publier »
+  ne gardait que le début, sans le dire. Et « Veux-tu que je publie ce document ? » partait dans la page quand aucun filet ne la séparait ; l'export Word d'une réponse commençait par
+  « Voici… » et l'en-tête.
+- Correction (`sans_bloc`, gabarit_auto.py et bouton_publier.py) : le bloc autour d'un document est ôté, à l'affichage comme à la publication ; il reste si la personne demande le Markdown
+  brut. La question de fin est retirée de la page. `bouton_exporter.py` prend le document par la même fonction que « Publier ».
+- Preuve : autotest, sept formes de bloc ; la même réponse donnait une page coupée avec l'ancien code, entière avec le nouveau.
+
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 
 - Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).

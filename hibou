@@ -4632,13 +4632,25 @@ cartes_vm() {  # rôle
   id="${!id}"
   voulu=$(cartes_du_role "$1")
   actuel=$(qm config "$id" | awk -F'[ ,]' '/^hostpci[0-9]+:/ {print $2}' | sort -u | paste -sd' ')
-  # N943 : la ROM d'une carte peut bloquer le démarrage de la VM (écran noir, OVMF à 100 %) ; les cartes servent au calcul seul.
-  if [[ "$voulu" == "$actuel" ]] && ! qm config "$id" | grep -E '^hostpci[0-9]+:' | grep -qv 'rombar=0'; then note "Cartes de la VM inchangées."; return 0; fi
+  if [[ "$voulu" == "$actuel" ]]; then note "Cartes de la VM inchangées."; return 0; fi
   etape "Cartes de la VM : ${actuel:-aucune} → $voulu"
   qm shutdown "$id" --timeout 180 >/dev/null 2>&1 || qm stop "$id"
+  # N943 : lignes d'avant gardées ; si la VM ne répond plus avec ses nouvelles cartes, elle les retrouve et la mise à jour s'arrête
+  # avant la copie (la configuration des conteneurs reste l'ancienne). Cartes passées sans ROM : la ROM peut bloquer OVMF.
+  local avant ip="HIBOU_IP_${1^^}" n
+  avant=$(qm config "$id" | sed -n 's/^\(hostpci[0-9]*\): /\1=/p')
   for k in $(qm config "$id" | grep -oE '^hostpci[0-9]+'); do qm set "$id" --delete "$k" >/dev/null; done
   for slot in $voulu; do qm set "$id" --hostpci$i "$slot,pcie=1,rombar=0" >/dev/null; i=$((i + 1)); done
   qm start "$id"
+  for n in $(seq 1 "${HIBOU_ATTENTE_CARTES:-72}"); do ssh_vm "${!ip}" true 2>/dev/null && break; sleep 5; n=0; done
+  if (( n == 0 )); then
+    qm stop "$id" >/dev/null 2>&1 || true
+    for k in $(qm config "$id" | grep -oE '^hostpci[0-9]+'); do qm set "$id" --delete "$k" >/dev/null; done
+    for k in $avant; do qm set "$id" "--${k%%=*}" "${k#*=}" >/dev/null; done
+    qm start "$id"; attendre_ssh "${!ip}"
+    erreur "Nouvelles cartes refusées par la VM $1 ($voulu) : elle ne démarrait pas avec elles. L'ancienne répartition (${actuel:-aucune}) est revenue et la VM répond." \
+      "Mise à jour arrêtée avant la copie : rien n'a changé dans la VM. Revois les cartes (« Changer seulement les cartes »), puis relance."
+  fi
   fait "$i carte$( ((i > 1)) && echo s || true) passée$( ((i > 1)) && echo s || true) à la VM."
 }
 
@@ -15133,6 +15145,25 @@ PYAM
   sed -i 's/^  "inspect "/  "inspect hibou-forge-ntfy-1") echo "172.18.0.7";;\n  "inspect hibou-recherche") echo "172.18.0.8";;\n  "inspect hibou-forge-open-webui-1") echo "172.18.0.9";;\n&/' "$t/docker"
   PATH="$t:$PATH" HIBOU_CLOISON_ESSAI="$t/regles" bash "$t/cloison" && grep -q 'ip daddr 172.18.0.7 tcp dport 80 ip saddr { 172.18.0.5, 172.18.0.1, 172.18.0.8 } accept' "$t/regles" \
     || erreur "Cloison : notifications des tâches planifiées bloquées, ou ntfy ouvert au chat."
+  rm -rf "$t"
+  # N943 : nouvelles cartes refusées par la VM (elle ne répond pas) : anciennes lignes remises, VM relancée, arrêt clair.
+  t=$(mktemp -d)
+  printf 'hostpci0: 0000:02:00,pcie=1\nhostpci1: 0000:03:00,pcie=1\n' > "$t/conf"
+  ( set +e
+    qm() { case "$1" in
+      config) cat "$t/conf";;
+      set) if [[ "$3" == --delete ]]; then sed -i "/^$4:/d" "$t/conf"; else k=${3#--}; echo "$k: $4" >> "$t/conf"; fi;;
+      start) echo start >> "$t/journal"; [[ -n "$(grep 08:00 "$t/conf")" ]] || touch "$t/repond";;
+      *) :;; esac; }
+    cartes_du_role() { echo "0000:02:00 0000:03:00 0000:08:00"; }
+    ssh_vm() { [[ -f "$t/repond" ]]; }; attendre_ssh() { ssh_vm; }
+    erreur() { echo "$1" > "$t/erreur"; exit 3; }; note() { :; }; etape() { :; }; fait() { :; }; sleep() { :; }
+    HIBOU_VMID_DOC=220 HIBOU_IP_DOC=192.0.2.20 HIBOU_ATTENTE_CARTES=2
+    eval "$(sed -n '/^cartes_vm() {/,/^}/p' "$ICI_HIBOU/hibou")"
+    cartes_vm doc ) 2>/dev/null
+  grep -q 'refusées' "$t/erreur" 2>/dev/null && ! grep -q 08:00 "$t/conf" && grep -q '^hostpci0: 0000:02:00,pcie=1$' "$t/conf" \
+    && grep -q '^hostpci1: 0000:03:00,pcie=1$' "$t/conf" && [[ $(grep -c start "$t/journal") == 2 ]] \
+    || erreur "Cartes de la VM : une VM qui refuse ses nouvelles cartes ne retrouve pas les anciennes (N943)."
   rm -rf "$t"
   ! sed -n "/cat > \/srv\/hibou\/charte\/caddy\/accueil\/moi.js.n <<'JS'/,/^JS$/p" "$ICI_HIBOU/hibou" | grep -q 'innerHTML' \
     || erreur "Pour toi : un titre de ticket serait interprété comme du HTML (innerHTML)."

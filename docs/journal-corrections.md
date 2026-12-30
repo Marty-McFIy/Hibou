@@ -5373,6 +5373,8 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 
 - Constat (banc) : deuxième RTX A400 ajoutée à doc (recherche + images + modèle). Après la mise à jour, la VM reste sur un écran noir, un cœur à 100 %, sans réseau : la mise à jour de doc échoue (« ne répond pas en SSH après 6 minutes »).
 - Cause : le micrologiciel de la VM (OVMF) exécute la ROM de chaque carte passée ; celle de la nouvelle carte le bloque avant le chargement du système.
-- Correction : les cartes sont passées sans ROM (`rombar=0`), à la création de la VM comme quand ses cartes changent. Une VM dont une carte garde sa ROM est réalignée à la mise à jour, même si ses cartes n'ont pas changé.
-- Essai : au banc, même VM avec `rombar=0` sur la nouvelle carte : démarrage en une minute, `nvidia-smi` y voit les trois cartes (deux A400, une RTX 4000).
+- Correction : les cartes sont passées sans ROM (`rombar=0`), à la création de la VM et quand ses cartes changent ; une VM dont les cartes ne changent pas n'est pas touchée.
+- Retour : quand ses cartes changent, les lignes d'avant sont gardées. Si la VM ne répond pas en SSH dans les 6 minutes, elle est arrêtée, retrouve ses anciennes cartes et redémarre ; la mise à jour s'arrête alors avant la copie, en disant que les nouvelles cartes ont été refusées et que l'ancienne répartition est revenue. La configuration des conteneurs reste l'ancienne.
+- Essai : au banc, VM doc à deux cartes. Avec la ROM, la troisième carte bloque la VM : refus annoncé au bout de 6 minutes, deux cartes revenues, VM joignable. Sans la ROM : trois cartes en 46 s, `nvidia-smi` les voit toutes (deux A400, une RTX 4000).
+- Autotest : un faux `qm` et une VM qui ne répond pas avec la nouvelle carte ; les anciennes lignes doivent revenir, la VM être relancée et la mise à jour s'arrêter. Avec le code d'avant, l'autotest échoue.
 

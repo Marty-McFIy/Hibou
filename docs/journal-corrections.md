@@ -5611,6 +5611,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Constat (grand essai) : le modèle cherchait la page dans les bases, qui n'en ont que des extraits, ou répondait qu'il ne pouvait pas l'ouvrir : 2 fois sur 4. Aucune pull request.
 - Correction (`page_a_changer`, gabarit_auto.py) : une demande de changement qui cite le chemin ou le lien d'une page la reçoit en entier. Hibou montre les lignes qui changent et demande
   l'accord ; au « oui », ou si la demande dit déjà « propose-la », il ouvre la pull request.
+- Rejoué dans le chat complet : la date ajoutée par Hibou finissait dans la page, 3 fois sur 3. Elle n'est plus ajoutée ici non plus.
 - Au passage : une page publiée sans en-tête peut être mise à jour sans en gagner un ; un document écrit dans un bloc de code garde son en-tête, l'affichage ne coupe plus le bloc.
 - Preuve, hors du banc : 11 bonnes réponses sur 11 (4 après l'accord, 4 avec accord d'emblée, dont 3 qui relisent d'abord la page, 3 qui montrent le changement). Une page citée par son seul
   titre reste cherchée par le modèle.

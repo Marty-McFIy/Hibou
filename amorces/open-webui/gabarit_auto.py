@@ -268,8 +268,8 @@ def page_a_changer(textes: list) -> tuple:
 
 
 def consigne_page(chemin: str, page: str, accord: bool) -> str:
-    return (f"\n\n---\nPage publiée `{chemin}`, en entier et à jour (inutile de la relire) :\n\n{page.strip()}\n\n---\nÀ faire maintenant : change dans cette page ce que la personne a demandé, rien d'autre. "
-            + ("Appelle tout de suite l'outil mettre_a_jour_document avec le titre, le chemin `" + chemin + "` et la page entière, de sa première à sa dernière ligne, puis donne le lien de la pull request."
+    return (f"\n\n---\nPage publiée `{chemin}`, en entier et à jour (inutile de la relire) :\n\n<page>\n{page.strip()}\n</page>\n\nÀ faire maintenant : change dans cette page ce que la personne a demandé, rien d'autre. "
+            + ("Appelle tout de suite l'outil mettre_a_jour_document avec le titre, le chemin `" + chemin + "` et la page entière, sans les balises <page>, puis donne le lien de la pull request."
                if accord else "Montre seulement les lignes qui changent, avant et après, puis demande : « Veux-tu que je la propose ? ». N'appelle aucun outil."))
 
 

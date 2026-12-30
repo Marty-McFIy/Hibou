@@ -132,11 +132,10 @@ class Filter:
     async def inlet(self, body: dict, __model__: dict = None, __user__: dict = None, __metadata__: dict = None,
                     __event_emitter__=None, __request__=None) -> dict:
         if __request__ and not (__metadata__ or {}).get("task"):   # titres, suggestions, étiquettes : pas besoin de la date
-            colle = texte_colle(question_posee(body)) and not body.get("files") and not (__metadata__ or {}).get("files")
-            if colle and __metadata__ is not None:
-                __metadata__["hibou_texte"] = True   # pas de liste des bases (retouche_partage_owui)
+            if __metadata__ is not None and texte_colle(question_posee(body)) and not body.get("files") and not __metadata__.get("files"):
+                __metadata__["hibou_texte"] = True   # ni date (plus bas), ni liste des bases (retouche_partage_owui)
             dossier = await lire_dossier(question_posee(body), (__metadata__ or {}).get("folder_knowledge"), __request__, __user__)
-            __request__.state.hibou_date = "" if colle else date_du_jour(heure_locale((__user__ or {}).get("timezone") or "")) + dossier
+            __request__.state.hibou_date = date_du_jour(heure_locale((__user__ or {}).get("timezone") or "")) + dossier
         modele = ((__model__ or {}).get("info") or {}).get("base_model_id") or (__model__ or {}).get("id") or body.get("model") or ""
         s = self.serveur(modele)
         if not s:
@@ -179,7 +178,8 @@ class Filter:
         if texte and __event_emitter__:
             await __event_emitter__({"type": "status", "data": {"description": texte, "done": False}})
         # N204 : après tous les « inlet ». Avant, la date entrait dans la question lue par les autres filtres (souvenir retenu, « Oublie que … »).
-        dater(body, getattr(__request__.state, "hibou_date", ""))
+        if not (__metadata__ or {}).get("hibou_texte"):   # texte collé ou page à changer (N970, N971) : la date y serait recopiée
+            dater(body, getattr(__request__.state, "hibou_date", ""))
         return body
 
     async def stream(self, event: dict, __metadata__: dict = None, __event_emitter__=None) -> dict:

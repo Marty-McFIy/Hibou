@@ -110,7 +110,8 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **`hibou banc`** : dit de quand date le relevé auquel il compare (N848). Clés de signature trouvées aussi sans dossier personnel (N782).
 - **Bundle partagé déplacé** : `hibou partage exporter` s’arrête et dit quoi faire si le cluster lit encore l’ancien dossier ; la page d’administration suit le nouveau (N783).
 - **Renfort** : dev ne reçoit plus de question de doc tant que son modèle se charge (N784). Doc lit aussi ses modèles de recherche dès le démarrage, plus à la première question (N786) ; le journal dit qui occupe le modèle et depuis quand (N785), et, au-delà d’une minute, où est passé le temps : lecture, réponse ou chargement (N787).
-- **Première question** : plus d’attente de 2 à 5 minutes après un redémarrage qui recrée le conteneur du modèle ; le code compilé pour la carte est gardé, et préparé dès l’installation (N788, à prouver au banc). Les contrôles de doc ne sont plus servis par dev (N789).
+- **Première question** : plus d’attente de 2 à 5 minutes après un redémarrage qui recrée le conteneur du modèle ; le code compilé pour la carte est gardé, et préparé dès l’installation (N788). Les contrôles de doc ne sont plus servis par dev (N789).
+- **Manuel** : les trois alertes qui manquaient à l’annexe « Noms des alertes » (N792).
 
 ### Modèles et vitesse
 

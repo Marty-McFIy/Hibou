@@ -5637,6 +5637,13 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Correction (`reprendre_creations`, gabarit_auto.py) : le tableau de même première colonne est remis comme avant ; les autres tableaux du document restent. Sans « tel quel », le modèle peut l'adapter.
 - Preuve : autotest, en échec avec l'ancien code.
 
+### N979 — Consignes du gabarit restées visibles quand l'en-tête est en bloc `yaml`
+
+- Constat (grand essai, `/architecture`, 1 fois sur 3) : le modèle écrit parfois lui-même l'en-tête dans un bloc `yaml`. Les corrections de la réponse (consignes, schéma oublié, champs
+  demandés) cherchent un en-tête entre filets : aucune ne passait.
+- Correction (`sans_bloc`) : l'en-tête est remis entre filets avant ces corrections ; l'affichage reste le même. « Publier » prend la même fonction, à la place de son propre cas (N932).
+- Preuve : autotest, en échec avec l'ancien code.
+
 ### N972 — Mise à jour arrêtée sur les réglages d'OpenCode d'une personne
 
 - Constat (banc, forge de 0.28.0 à 0.35.0) : arrêt à l'écriture des dépôts `poste-opencode`, « jq : null has no keys ». Relancée, la mise à jour passe.

@@ -30,10 +30,19 @@ def nettoyer(texte: str) -> str:
     return texte.strip()
 
 
+CHAMP = r"(?:[A-Za-z_][\w-]*:[^\n]*|[ \t]+[^\n]*|- [^\n]*)\n"
+RE_ENTETE_BLOC = re.compile(rf"^(`{{3,}}|~{{3,}})[a-z]*[ \t]*\n(?:---[ \t]*\n)?((?:{CHAMP})*?modele:[^\n]*\n(?:{CHAMP})*)(?:---[ \t]*\n)?\1[ \t]*$", re.M)
+
+
 def sans_bloc(texte: str) -> str:
     """Document entier mis dans un bloc de code par le modèle : le bloc est ôté. Un schéma ou des commandes dans le document
-    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N975). Fonction pure."""
-    debut = re.search(r"^(`{3,})(?:markdown|md)?[ \t]*\n(?=---\n(?:(?!^---$).)*?^modele:)", texte or "", flags=re.S | re.M)
+    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N975). En-tête seul en bloc ```yaml, avec ou
+    sans filets (N932, N979) : remis entre filets, sinon aucune correction ne reconnaît le document. Fonction pure."""
+    texte = texte or ""
+    e = RE_ENTETE_BLOC.search(texte)
+    if e and not re.search(rf"^---\n(?:{CHAMP})*?modele:", texte[:e.start()], flags=re.M):
+        return texte[:e.start()] + "---\n" + e[2] + "---" + texte[e.end():]
+    debut = re.search(r"^(`{3,})(?:markdown|md)?[ \t]*\n(?=---\n(?:(?!^---$).)*?^modele:)", texte, flags=re.S | re.M)
     if not debut:
         return texte
     clotures = [c for c in re.finditer(r"^(`{3,})([^`\n]*)$\n?", texte[debut.end():], flags=re.M) if len(c[1]) >= len(debut[1])]
@@ -51,7 +60,9 @@ def sans_bloc(texte: str) -> str:
 _doc = "---\nmodele: procedure\n---\n# X\n\n```mermaid\nA\n```\n\n```\nls\n```\n\n## Fin\n"
 for _avant, _apres in (("Voici :\n\n```markdown\n" + _doc + "```\n\nVeux-tu la publier ?", "Voici :\n\n" + _doc + "\n---\n\nVeux-tu la publier ?"), ("```\n" + _doc + "```", _doc),
                        ("````md\n" + _doc + "````\n", _doc), ("```markdown\n" + _doc, _doc), (_doc, _doc), ("```markdown\n" + _doc + "```\n\n```bash\nls\n```", _doc + "\n---\n\n```bash\nls\n```"),
-                       ("```markdown\n# Sans modèle\n```", "```markdown\n# Sans modèle\n```")):
+                       ("```markdown\n# Sans modèle\n```", "```markdown\n# Sans modèle\n```"),
+                       *((f"Voici.\n\n---\n\n```{_l}\n{_f}date: 1\nmodele: x\nsections:\n  - A\n{_f}```\n\n# X\n\n```sh\nls\n```\n", "Voici.\n\n---\n\n---\ndate: 1\nmodele: x\nsections:\n  - A\n---\n\n# X\n\n```sh\nls\n```\n")
+                         for _l in ("yaml", "") for _f in ("", "---\n"))):
     assert sans_bloc(_avant) == _apres, (_avant, sans_bloc(_avant))
 
 
@@ -60,13 +71,6 @@ def extraire_document(texte: str) -> str:
     d'introduction du modèle (« Voici la procédure : ») ni un bloc de code qui l'entourerait. "" s'il n'y en a pas.
     Fonction pure, testée par autotest."""
     texte = sans_bloc(texte)
-    bloc = re.search(r"^(`{3,}|~{3,})[a-z]*\n(---\n.*?)\n\1\s*$", texte, flags=re.S | re.M)
-    if bloc and re.search(r"^modele:", bloc.group(2), flags=re.M):
-        texte = bloc.group(2)
-    # En-tête montré en bloc ```yaml sans ses filets (N133, gabarit_auto) : la réponse enregistrée le garde souvent ainsi (N932).
-    yaml = re.search(r"^(`{3,}|~{3,})ya?ml\n((?:(?!^\1).)*?^modele:.*?)\n?\1[ \t]*$", texte, flags=re.S | re.M)
-    if yaml and not re.search(r"^---\n(?:[A-Za-z_][\w-]*:[^\n]*\n)*modele:", texte, flags=re.M):
-        texte = texte[:yaml.start()] + "---\n" + yaml.group(2).strip("\n") + "\n---" + texte[yaml.end():]
     entete = re.search(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", texte, flags=re.S | re.M)
     if not entete:
         return ""

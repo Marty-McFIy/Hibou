@@ -388,10 +388,19 @@ def ajouter_reutilisable(demande: str, reponse: str) -> str:
 CREATIONS = ((r"sch[ée]mas?|diagrammes?", re.compile(r"^```mermaid\n.*?\n```", re.S | re.M)), (r"tableaux?", re.compile(r"(?:^\|.*\|[ \t]*(?:\n|\Z)){3,}", re.M)))
 
 
+CHAMP = r"(?:[A-Za-z_][\w-]*:[^\n]*|[ \t]+[^\n]*|- [^\n]*)\n"
+RE_ENTETE_BLOC = re.compile(rf"^(`{{3,}}|~{{3,}})[a-z]*[ \t]*\n(?:---[ \t]*\n)?((?:{CHAMP})*?modele:[^\n]*\n(?:{CHAMP})*)(?:---[ \t]*\n)?\1[ \t]*$", re.M)
+
+
 def sans_bloc(texte: str) -> str:
     """Document entier mis dans un bloc de code par le modèle : le bloc est ôté. Un schéma ou des commandes dans le document
-    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N975). Fonction pure."""
-    debut = re.search(r"^(`{3,})(?:markdown|md)?[ \t]*\n(?=---\n(?:(?!^---$).)*?^modele:)", texte or "", flags=re.S | re.M)
+    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N975). En-tête seul en bloc ```yaml, avec ou
+    sans filets (N932, N979) : remis entre filets, sinon aucune correction ne reconnaît le document. Fonction pure."""
+    texte = texte or ""
+    e = RE_ENTETE_BLOC.search(texte)
+    if e and not re.search(rf"^---\n(?:{CHAMP})*?modele:", texte[:e.start()], flags=re.M):
+        return texte[:e.start()] + "---\n" + e[2] + "---" + texte[e.end():]
+    debut = re.search(r"^(`{3,})(?:markdown|md)?[ \t]*\n(?=---\n(?:(?!^---$).)*?^modele:)", texte, flags=re.S | re.M)
     if not debut:
         return texte
     clotures = [c for c in re.finditer(r"^(`{3,})([^`\n]*)$\n?", texte[debut.end():], flags=re.M) if len(c[1]) >= len(debut[1])]
@@ -409,7 +418,9 @@ def sans_bloc(texte: str) -> str:
 _doc = "---\nmodele: procedure\n---\n# X\n\n```mermaid\nA\n```\n\n```\nls\n```\n\n## Fin\n"
 for _avant, _apres in (("Voici :\n\n```markdown\n" + _doc + "```\n\nVeux-tu la publier ?", "Voici :\n\n" + _doc + "\n---\n\nVeux-tu la publier ?"), ("```\n" + _doc + "```", _doc),
                        ("````md\n" + _doc + "````\n", _doc), ("```markdown\n" + _doc, _doc), (_doc, _doc), ("```markdown\n" + _doc + "```\n\n```bash\nls\n```", _doc + "\n---\n\n```bash\nls\n```"),
-                       ("```markdown\n# Sans modèle\n```", "```markdown\n# Sans modèle\n```")):
+                       ("```markdown\n# Sans modèle\n```", "```markdown\n# Sans modèle\n```"),
+                       *((f"Voici.\n\n---\n\n```{_l}\n{_f}date: 1\nmodele: x\nsections:\n  - A\n{_f}```\n\n# X\n\n```sh\nls\n```\n", "Voici.\n\n---\n\n---\ndate: 1\nmodele: x\nsections:\n  - A\n---\n\n# X\n\n```sh\nls\n```\n")
+                         for _l in ("yaml", "") for _f in ("", "---\n"))):
     assert sans_bloc(_avant) == _apres, (_avant, sans_bloc(_avant))
 
 

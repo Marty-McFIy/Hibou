@@ -16269,6 +16269,11 @@ _t, _s, _f = "| Étape | Jours |\n| --- | --- |\n| Achats | 5 |", "```mermaid\nf
 _r = g.reprendre_creations("Une fiche avec ce schéma et ce tableau tels quels", ["Voici.\n\n" + _s + "\n\n" + _t], _f)
 assert _r.index(_s) < _r.index(_t) < _r.index("## Suite") and g.reprendre_creations("avec ce schéma", [_s], _r) == _r and g.reprendre_creations("Une fiche", [_s], _f) == _f
 assert _s in g.reprendre_creations("avec ce schéma tel quel", [_s], _f + "\n\n```mermaid\nflowchart LR\n A --> C\n```") and "A --> C" in g.reprendre_creations("avec ce schéma corrigé", [_s], _f + "\n\n```mermaid\nflowchart LR\n A --> C\n```")
+# N979 : en-tête écrit en bloc ```yaml par le modèle → consignes du gabarit ôtées comme ailleurs ; la même fonction dans le bouton « Publier ».
+_y = g.montrer_manques("", g.sans_bloc("Voici.\n\n```yaml\nmodele: architecture\ntitre: X\n```\n\n# X\n\n## Contexte\n\n<!-- Le besoin. -->\n\nTexte."))
+assert "<!--" not in _y and "---\nmodele: architecture" in _y and "```yaml\nmodele: architecture\ntitre: X\n```" in g.entete_en_bloc(_y), _y
+import inspect, os
+assert inspect.getsource(g.sans_bloc) in open(os.path.join(os.path.dirname(sys.argv[1]), "bouton_publier.py")).read(), "sans_bloc : deux copies différentes"
 # N978 : tableau « tel quel » que le modèle a élargi → remis ; un autre tableau du document reste ; sans « tel quel », rien ne change.
 _l, _o = "| Étape | Jours | Rôle |\n| --- | --- | --- |\n| Achats | 5 | Commander |", "| Port | Usage |\n| --- | --- |\n| 443 | Web |"
 _r = g.reprendre_creations("avec ce tableau tel quel", [_t], _f + "\n\n" + _o + "\n\n" + _l + "\n\nAprès.")

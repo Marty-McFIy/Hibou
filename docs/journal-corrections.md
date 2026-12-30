@@ -5418,3 +5418,10 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Cause : Open WebUI exige maintenant `WEBUI_SECRET_KEY` dès qu'on importe son code. Lancé par `docker exec`, le script ne la reçoit pas : elle est vide dans l'environnement du conteneur, et seul start.sh la lit dans `data/.webui_secret_key`. L'import s'arrêtait donc là. L'effacement (effacer.py) lisait déjà ce fichier ; l'archive, non.
 - Correction : donnees.py lit la clé dans le même fichier quand elle manque, comme effacer.py.
 - Essai : au banc, l'archive du compte d'essai est de nouveau produite (zip lisible, inventaire en commentaire).
+
+### N944 — « Avis sans le résultat des tests » : contrôle de l'essai périmé
+
+- Constat (banc, essai complet) : « Tests et relecture d'une pull request de code : avis sans le résultat des tests ».
+- Essai : dépôt d'essai gardé, trois pull requests ouvertes d'un coup avec un test en échec, file des tests occupée. Les trois avis portent bien « **Tests** : tests en échec : tests », avec la cause de l'échec.
+- Cause : depuis N818, l'avis commence par la ligne « **Risque …** », et « **Tests** » arrive juste après. L'essai, lui, cherchait « **Tests** » en tête de l'avis. Le relecteur n'était pas en cause : la piste de la file occupée est écartée.
+- Correction : l'essai cherche la ligne « **Tests** » n'importe où dans l'avis.

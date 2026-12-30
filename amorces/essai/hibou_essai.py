@@ -624,10 +624,10 @@ def ci_relecture(depot):
         corps = (avis[0].get("body") or "") if avis else ""
         if not avis:
             resultat("echec", "Tests et relecture d’une pull request de code", "aucun avis de hibou-relecteur")
-        elif corps.startswith("**Tests** : tests en échec"):
+        elif "**Tests** : tests en échec" in corps:   # sous la ligne « **Risque … » depuis N818 (N944)
             resultat("ok", "Tests et relecture d’une pull request de code", f"test en échec signalé dans l’avis, {time.time() - t0:.0f} s")
-        elif corps.startswith("**Tests**"):
-            resultat("echec", "Tests et relecture d’une pull request de code", corps.split("\n", 1)[0][:120])
+        elif "**Tests**" in corps:
+            resultat("echec", "Tests et relecture d’une pull request de code", next(l for l in corps.splitlines() if "**Tests**" in l)[:120])
         else:
             resultat("echec", "Tests et relecture d’une pull request de code", "avis sans le résultat des tests (runner hibou-ci ?)")
     finally:

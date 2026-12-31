@@ -657,7 +657,7 @@ class Filter:
         if original:
             ajout += CONSIGNE_REPRISE
             if __metadata__ is not None:
-                __metadata__["hibou_reprise"] = original
+                __metadata__.update(hibou_reprise=original, hibou_texte=True)   # sans la liste des bases : il y cherchait le document déjà joint
         c = dernier.get("content")
         if isinstance(c, list):
             c.append({"type": "text", "text": ajout})

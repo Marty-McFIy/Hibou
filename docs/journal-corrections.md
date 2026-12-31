@@ -5648,7 +5648,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 
 - Constat (grand essai) : « Reprends ce document dans notre gabarit de procédure », avec un Word de dix faits : la durée de la sauvegarde, le responsable et son poste avaient disparu, sans un mot.
   L'import en masse le signalait déjà (N961), pas le chat.
-- Correction (gabarit_auto.py) : la consigne dit de tout reprendre, comme celle de l'import. Après la réponse, les lignes du fichier dont un nombre ou un identifiant manque sont listées sous
+- Correction (gabarit_auto.py) : la consigne dit de tout reprendre, comme celle de l'import, et la liste des bases n'est plus ajoutée : il y cherchait le document déjà joint. Après la réponse, les lignes du fichier dont un nombre ou un identifiant manque sont listées sous
   « Peut-être oublié ». « Publier » et l'export ne prennent pas cette liste. Seulement si la demande dit de reprendre un fichier (« reprends », « mets », « convertis »…).
 - Preuve : autotest. Un nom seul, sans nombre sur sa ligne, n'est pas surveillé.
 

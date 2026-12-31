@@ -14183,12 +14183,19 @@ def importer(chemin, doc, publier):
                      "élément d'après son nom dans « Composants », chaque lien et son protocole dans « Flux », le cloisonnement "
                      "visible (VLAN, pare-feu) dans « Sécurité ». Seul ce que le schéma ne dit pas (adresses, versions, "
                      "responsables, contexte, décisions) s'écrit « À compléter : ».")
-    corps = modele(doc, consigne, f"Gabarit ({libelle}) :\n\n{gabarit}\n\nDocument d'origine ({chemin}) :\n\n{texte}")
-    m = re.match(r"\s*TITRE\s*:\s*(.+)\n", corps)
-    titre = (m.group(1).strip().strip("*#").strip() if m else "") or chemin.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    corps = corps[m.end():] if m else corps
-    contenu = publier.normaliser(doc.assembler(type_doc, titre, corps, doc.sections(gabarit), f"import:{chemin}",
-                                              datetime.date.today().isoformat()))
+    demande = f"Gabarit ({libelle}) :\n\n{gabarit}\n\nDocument d'origine ({chemin}) :\n\n{texte}"
+
+    def rediger(rappel=""):
+        corps = modele(doc, consigne, demande + rappel)
+        m = re.match(r"\s*TITRE\s*:\s*(.+)\n", corps)
+        titre = (m.group(1).strip().strip("*#").strip() if m else "") or chemin.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        contenu = publier.normaliser(doc.assembler(type_doc, titre, corps[m.end():] if m else corps, doc.sections(gabarit), f"import:{chemin}",
+                                                  datetime.date.today().isoformat()))
+        return lignes_perdues(texte, contenu), titre, contenu
+    essai = rediger()
+    if essai[0]:   # détail perdu, ou gabarit rendu vide (N986) : un second essai, avec les lignes qui manquaient ; le meilleur des deux est gardé
+        essai = min(essai, rediger("\n\nCes lignes du document d'origine doivent se retrouver dans ta réponse :\n" + "\n".join(essai[0][:40])), key=lambda e: len(e[0]))
+    perdues, titre, contenu = essai
     cible = f"docs/{dossier}/{normaliser(titre)[:60] or 'document'}.md"
     branche = f"redaction/import/{normaliser(chemin.rsplit('/', 1)[-1])[:40]}-" + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
     api("POST", f"/repos/{DOCS}/branches", json={"new_branch_name": branche, "old_branch_name": "main"})
@@ -14199,7 +14206,6 @@ def importer(chemin, doc, publier):
     donnees = {"branch": branche, "message": f"Import : {chemin}", "content": base64.b64encode(contenu.encode()).decode()}
     api("PUT" if sha else "POST", f"/repos/{DOCS}/contents/{cible}", json={**donnees, **({"sha": sha} if sha else {})})
     manque = contenu.count("À compléter")
-    perdues = lignes_perdues(texte, contenu)
     pr = api("POST", f"/repos/{DOCS}/pulls", json={
         "head": branche, "base": "main", "title": f"Import : {titre}",
         "body": f"Repris par Hibou depuis `{chemin}` (dépôt {IMPORT}) dans le gabarit **{libelle}**"
@@ -15258,6 +15264,8 @@ doc = d.assembler("fiche-technique", "Fiche technique : x", "```markdown\n# X\n\
 assert doc.startswith("---\nmodele: fiche-technique\ntitre: \"Fiche technique : x\"\n---\n\n# Fiche technique : x\n\n## Résumé\n\nTexte.") and "## Caractéristiques\n\nÀ compléter." in doc and "<!--" not in doc, doc
 doc2 = d.assembler("architecture", "A", "## Vue d'ensemble\n\nx", ["Vue d’ensemble", "Flux"])
 assert doc2.count("Vue d") == 1 and "## Vue d’ensemble\n" in doc2 and "## Flux\n\nÀ compléter." in doc2, doc2
+doc3 = d.assembler("fiche-technique", "T", "## Résumé\n<!-- Une phrase. -->\n\n## Reste\n\n<!-- À compléter : le port. -->\n\n## Détail\n\n### Un\n\nx\n\n## Fin\n", ["Résumé"])   # N986
+assert doc3.endswith("## Résumé\n\nÀ compléter.\n\n## Reste\n\nÀ compléter : le port.\n\n## Détail\n\n### Un\n\nx\n\n## Fin\n\nÀ compléter.\n"), doc3
 doc = d.assembler("fiche-technique", "T", "## Résumé\n\nx", ["Résumé"], "hibou/x@abc123", "2026-12-08")
 assert doc.startswith("---\nmodele: fiche-technique\ntitre: \"T\"\nsource: hibou/x@abc123\ndocumente_le: 2026-12-08\n---\n"), doc
 ancien = "---\nmodele: fiche-technique\ntitre: T\nresponsable: emma\nrevue: 2027-03-01\nsource: hibou/x@old\n---\n\n# T\n"

@@ -5653,6 +5653,14 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Aussi (`extraire_document`, bouton_publier.py) : « Publier » jetait tout texte court après le dernier filet, donc parfois un fait. Seules partent les phrases adressées à la personne.
 - Preuve : autotest. Un nom seul, sans nombre sur sa ligne, n'est pas surveillé.
 
+### N986 — Import en masse : une page vide proposée à la relecture
+
+- Constat (grand essai, 1 fois sur 3) : d'un PDF scanné bien lu, le modèle n'a rendu que le gabarit et ses consignes. Celles-ci retirées, la pull request proposait une page de titres seuls, « 0 point
+  à compléter ». Les lignes perdues étaient bien listées (N961).
+- Correction (import.py) : dès qu'une ligne manque, le document est redemandé une fois avec ces lignes, et le meilleur des deux essais est gardé.
+- Aussi (`assembler`, documenter_depot.py, commun à la documentation d'un dépôt) : une partie vide porte « À compléter. » ; un manque écrit en commentaire reste visible.
+- Preuve : autotest.
+
 ### N972 — Mise à jour arrêtée sur les réglages d'OpenCode d'une personne
 
 - Constat (banc, forge de 0.28.0 à 0.35.0) : arrêt à l'écriture des dépôts `poste-opencode`, « jq : null has no keys ». Relancée, la mise à jour passe.

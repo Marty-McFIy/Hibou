@@ -1,7 +1,7 @@
 """
 title: Documenter un dépôt
 author: Hibou
-version: 0.2.4
+version: 0.2.5
 description: Lit un dépôt de l'organisation hibou et rédige sa fiche technique et son document d'architecture avec les gabarits de hibou-docs, puis ouvre une pull request à relire.
 """
 # Modèle « Hibou · Documenter un dépôt » (0.11.0) : un enchaînement fixe, sans appel d'outil laissé au choix du modèle.
@@ -67,6 +67,7 @@ def assembler(type_doc: str, titre: str, corps: str, attendues, source: str = ""
     corps = re.sub(r"<think>.*?</think>", "", corps or "", flags=re.S)
     corps = re.sub(r"^\s*```(?:markdown|md)?\s*\n(.*?)\n```\s*$", r"\1", corps.strip(), flags=re.S)   # réponse entourée d'un bloc
     corps = re.sub(r"^---\n.*?\n---\n", "", corps, flags=re.S)
+    corps = re.sub(r"<!--\s*(À compléter\b.*?)\s*-->", r"\1", corps, flags=re.S)   # un manque écrit en commentaire reste visible
     corps = re.sub(r"\s*<!--.*?-->", "", corps, flags=re.S)
     corps = re.sub(r"^#\s+.*\n", "", corps.lstrip(), count=1)   # titre remis par l'en-tête
     apos = lambda t: t.replace("’", "'").strip().lower()
@@ -78,6 +79,7 @@ def assembler(type_doc: str, titre: str, corps: str, attendues, source: str = ""
             corps += f"\n\n## {s}\n\nÀ compléter."
         elif m.group(1) != s:
             corps = corps[:m.start()] + f"## {s}" + corps[m.end():]
+    corps = re.sub(r"^(## .+?)\s*(?=^## |\Z)", r"\1\n\nÀ compléter.\n\n", corps, flags=re.M)   # partie vide : un titre seul passait pour fini (N986)
     # source : dépôt et commit lus (inventaire vivant, 0.12.0) ; la fiche est refaite quand le code change.
     extra = (f"source: {source}\n" if source else "") + (f"documente_le: {date}\n" if date else "")
     # Titre entre guillemets : « Fiche technique : x » contient « : », refusé par YAML sans eux (runner en échec).

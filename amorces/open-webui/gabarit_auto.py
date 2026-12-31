@@ -388,10 +388,19 @@ def ajouter_reutilisable(demande: str, reponse: str) -> str:
 CREATIONS = ((r"sch[ée]mas?|diagrammes?", re.compile(r"^```mermaid\n.*?\n```", re.S | re.M)), (r"tableaux?", re.compile(r"(?:^\|.*\|[ \t]*(?:\n|\Z)){3,}", re.M)))
 
 
+CHAMP = r"(?:[A-Za-z_][\w-]*:[^\n]*|[ \t]+[^\n]*|- [^\n]*)\n"
+RE_ENTETE_BLOC = re.compile(rf"^(`{{3,}}|~{{3,}})[a-z]*[ \t]*\n(?:---[ \t]*\n)?((?:{CHAMP})*?modele:[^\n]*\n(?:{CHAMP})*)(?:---[ \t]*\n)?\1[ \t]*$", re.M)
+
+
 def sans_bloc(texte: str) -> str:
     """Document entier mis dans un bloc de code par le modèle : le bloc est ôté. Un schéma ou des commandes dans le document
-    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N977). Fonction pure."""
-    debut = re.search(r"^(`{3,})(?:markdown|md)?[ \t]*\n(?=---\n(?:(?!^---$).)*?^modele:)", texte or "", flags=re.S | re.M)
+    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N977). En-tête seul en bloc ```yaml, avec ou
+    sans filets (N932, N979) : remis entre filets, sinon aucune correction ne reconnaît le document. Fonction pure."""
+    texte = texte or ""
+    e = RE_ENTETE_BLOC.search(texte)
+    if e and not re.search(rf"^---\n(?:{CHAMP})*?modele:", texte[:e.start()], flags=re.M):
+        return texte[:e.start()] + "---\n" + e[2] + "---" + texte[e.end():]
+    debut = re.search(r"^(`{3,})(?:markdown|md)?[ \t]*\n(?=---\n(?:(?!^---$).)*?^modele:)", texte, flags=re.S | re.M)
     if not debut:
         return texte
     clotures = [c for c in re.finditer(r"^(`{3,})([^`\n]*)$\n?", texte[debut.end():], flags=re.M) if len(c[1]) >= len(debut[1])]
@@ -409,7 +418,9 @@ def sans_bloc(texte: str) -> str:
 _doc = "---\nmodele: procedure\n---\n# X\n\n```mermaid\nA\n```\n\n```\nls\n```\n\n## Fin\n"
 for _avant, _apres in (("Voici :\n\n```markdown\n" + _doc + "```\n\nVeux-tu la publier ?", "Voici :\n\n" + _doc + "\n---\n\nVeux-tu la publier ?"), ("```\n" + _doc + "```", _doc),
                        ("````md\n" + _doc + "````\n", _doc), ("```markdown\n" + _doc, _doc), (_doc, _doc), ("```markdown\n" + _doc + "```\n\n```bash\nls\n```", _doc + "\n---\n\n```bash\nls\n```"),
-                       ("```markdown\n# Sans modèle\n```", "```markdown\n# Sans modèle\n```")):
+                       ("```markdown\n# Sans modèle\n```", "```markdown\n# Sans modèle\n```"),
+                       *((f"Voici.\n\n---\n\n```{_l}\n{_f}date: 1\nmodele: x\nsections:\n  - A\n{_f}```\n\n# X\n\n```sh\nls\n```\n", "Voici.\n\n---\n\n---\ndate: 1\nmodele: x\nsections:\n  - A\n---\n\n# X\n\n```sh\nls\n```\n")
+                         for _l in ("yaml", "") for _f in ("", "---\n"))):
     assert sans_bloc(_avant) == _apres, (_avant, sans_bloc(_avant))
 
 
@@ -424,12 +435,19 @@ def reprendre_creations(demande: str, precedentes: list, reponse: str) -> str:
             continue
         ancien = next((b[-1].strip() for b in (motif.findall(x) for x in reversed(precedentes)) if b), "")
         actuel = motif.search(reponse, entete.end())
+        tel_quel = re.search(r"(?i)\btel(?:le)?s? quel", demande)
+        if ancien and actuel and tel_quel and not ancien.startswith("```"):
+            # Un document a plusieurs tableaux : celui à remettre est celui qui a les mêmes lignes (première colonne). Aucun : il manque.
+            cases = lambda t, n: {re.sub(r"[\s*]", "", "|".join(l.strip().strip("|").split("|")[:n])) for l in t.strip().splitlines()[2:]}   # noqa: E731
+            actuel = max(motif.finditer(reponse, entete.end()), key=lambda t: (len(cases(t[0], 1) & cases(ancien, 1)), cases(ancien, None) <= cases(t[0], None)))
+            if not cases(actuel[0], 1) & cases(ancien, 1):
+                actuel = None
         if ancien and not actuel:
             titres = [t.start() for t in re.finditer(r"^## ", reponse, flags=re.M)]
             i = titres[1] if len(titres) > 1 else len(reponse)
             reponse = reponse[:i].rstrip() + "\n\n" + ancien + "\n\n" + reponse[i:]
-        elif ancien and ancien.startswith("```") and actuel[0] != ancien and re.search(r"(?i)\btel(?:le)?s? quel", demande):
-            reponse = reponse[:actuel.start()] + ancien + reponse[actuel.end():]
+        elif ancien and tel_quel and actuel[0].strip() != ancien:
+            reponse = reponse[:actuel.start()] + ancien + "\n" * actuel[0].endswith("\n") + reponse[actuel.end():]
     return reponse
 
 

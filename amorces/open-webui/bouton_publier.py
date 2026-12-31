@@ -26,7 +26,7 @@ def nettoyer(texte: str) -> str:
     """Texte de la réponse sans ce que le chat ajoute : blocs repliés (appels d'outils, raisonnement), renvois aux sources."""
     texte = re.sub(r"<details\b.*?</details>", "", texte or "", flags=re.S)
     texte = re.sub(r"<think>.*?</think>", "", texte, flags=re.S)
-    texte = re.sub(r" ?\[\d+(?:,\s*\d+)*\]", "", texte)
+    texte = re.sub(r" ?\[\d+(?:#\d+)?(?:,\s*\d+(?:#\d+)?)*\]", "", texte)
     return texte.strip()
 
 
@@ -82,6 +82,8 @@ def extraire_document(texte: str) -> str:
     doc = re.sub(r"\n\n+---\Z", "", doc)
     while (m := re.search(r"\n\n+(?![#|>`*-]|\d+\.)([^\n]+(?:\n[^\n]+)*)\Z", doc)) and len(m[1]) < 400 and A_LA_PERSONNE.search(m[1]):
         doc = re.sub(r"\n\n+---\Z", "", doc[:m.start()].rstrip())
+    if not re.search(r"^# ", re.sub(r"^```.*?^```", "", doc, flags=re.S | re.M), flags=re.M) and champ(doc, "titre"):   # titre oublié par le modèle : sinon la page porte son nom de fichier
+        doc = re.sub(r"\A(---\n.*?\n---)\n*", lambda e: f"{e[1]}\n\n# {champ(doc, 'titre')}\n\n", doc, count=1, flags=re.S).rstrip()
     return doc + "\n"
 
 

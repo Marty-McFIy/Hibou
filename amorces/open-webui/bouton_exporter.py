@@ -1,7 +1,7 @@
 """
 title: Exporter la réponse
 author: Hibou
-version: 0.3.1
+version: 0.3.2
 description: Boutons sous chaque réponse du chat : la réponse devient un fichier PDF, Word, PowerPoint ou Excel, attaché à la réponse.
 """
 # Le modèle de doc (9B, appel d'outils natif) n'appelle l'outil d'export qu'une fois sur trois environ (essai, 0.10.0) :
@@ -20,7 +20,7 @@ def nettoyer(texte: str) -> str:
     """Texte de la réponse sans ce que le chat ajoute : blocs repliés (appels d'outils, raisonnement), renvois aux sources."""
     texte = re.sub(r"<details\b.*?</details>", "", texte or "", flags=re.S)
     texte = re.sub(r"<think>.*?</think>", "", texte, flags=re.S)
-    texte = re.sub(r" ?\[\d+(?:,\s*\d+)*\]", "", texte)
+    texte = re.sub(r" ?\[\d+(?:#\d+)?(?:,\s*\d+(?:#\d+)?)*\]", "", texte)
     return texte.strip()
 
 

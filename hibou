@@ -16481,8 +16481,8 @@ assert [a["id"] for a in b.Action.actions] == ["pdf", "docx", "pptx", "xlsx", "c
 assert b.titre_de("---\nmodele: procedure\ntitre: Redémarrer ntfy\n---\n# Autre") == "Redémarrer ntfy"
 assert b.titre_de("Intro\n\n## Sauvegardes\ntexte") == "Sauvegardes"
 assert b.titre_de("Essai automatique réussi.") == "Essai automatique réussi"
-t = b.nettoyer('<details type="tool_calls" done="true">\nappel\n</details>\nRéponse [1] et suite [2, 3].')
-assert t == "Réponse et suite.", t
+t = b.nettoyer('<details type="tool_calls" done="true">\nappel\n</details>\nRéponse [1] et suite [2, 3] ou [1#1][1#7, 2].')   # N987 : renvoi au passage
+assert t == "Réponse et suite ou.", t
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_publier.py" <<'PY' || erreur "Bouton « Publier » : document mal extrait, ou publié sans en-tête Hibou."
 import importlib.util, sys; sys.dont_write_bytecode = True
@@ -16499,6 +16499,7 @@ for t in ("Voici :\n\n```markdown\n" + long + "```\n\nVeux-tu que je la publie ?
 y = p.extraire_document("Je vais la rédiger.\n\n---\n\n```yaml\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n```\n\n# Sauvegarde de Forgejo\n\n## Objet\n\nTexte.\n")
 assert y.startswith("---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n") and "rédiger" not in y and p.verdict(y) == "", y
 assert p.extraire_document(doc + "\n---\n\nVeux-tu que je la publie ?\n\n***\n\n**Peut-être oublié** : x.\n\n" + "- Poste 4821\n" * 60) == doc   # N985
+assert p.extraire_document(doc.replace("# Sauvegarde de Forgejo\n\n", "")) == doc and "[1#7]" not in p.nettoyer("x [1#7]")   # N987
 _f = doc + "\n---\n\nLe seuil vaut depuis le 2 janvier 2027.\n"
 assert p.extraire_document(_f) == _f and p.extraire_document(_f + "\nCe document est prêt.\n\nTu peux le publier.") == _f and p.extraire_document(doc + "\n---\n\nCette fiche est prête à être publiée.") == doc
 assert p.chemin_de(d) == "docs/procedures/sauvegarde-de-forgejo.md" and p.verdict(d) == ""

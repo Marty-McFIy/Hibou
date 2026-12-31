@@ -5661,6 +5661,12 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Aussi (`assembler`, documenter_depot.py, commun à la documentation d'un dépôt) : une partie vide porte « À compléter. » ; un manque écrit en commentaire reste visible.
 - Preuve : autotest.
 
+### N987 — Renvoi « [1#7] » dans une page publiée : contrôle en échec
+
+- Constat (grand essai, 1 fois sur 3) : pour un fichier joint, le modèle renvoie parfois à un passage (« [1#7] »). « Publier » n'ôtait que « [1] » : le contrôle refusait la page (MD052).
+- Correction : les quatre boutons (publier, exporter, relire, traduire) ôtent les deux formes. « Publier » remet aussi le titre de la page quand le modèle l'a oublié.
+- Preuve : autotest.
+
 ### N972 — Mise à jour arrêtée sur les réglages d'OpenCode d'une personne
 
 - Constat (banc, forge de 0.28.0 à 0.35.0) : arrêt à l'écriture des dépôts `poste-opencode`, « jq : null has no keys ». Relancée, la mise à jour passe.

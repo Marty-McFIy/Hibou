@@ -1,7 +1,7 @@
 """
 title: Publier la réponse
 author: Hibou
-version: 0.1.1
+version: 0.1.2
 description: Bouton sous chaque réponse du chat : le document rédigé par Hibou part dans la documentation (hibou-docs) par une pull request à relire.
 """
 # Comme pour l'export (bouton_exporter), le 9B n'appelle pas toujours l'outil de publication : ce bouton ne dépend pas du modèle.
@@ -26,7 +26,7 @@ def nettoyer(texte: str) -> str:
     """Texte de la réponse sans ce que le chat ajoute : blocs repliés (appels d'outils, raisonnement), renvois aux sources."""
     texte = re.sub(r"<details\b.*?</details>", "", texte or "", flags=re.S)
     texte = re.sub(r"<think>.*?</think>", "", texte, flags=re.S)
-    texte = re.sub(r" ?\[\d+(?:,\s*\d+)*\]", "", texte)
+    texte = re.sub(r" ?\[\d+(?:#\d+)?(?:,\s*\d+(?:#\d+)?)*\]", "", texte)
     return texte.strip()
 
 
@@ -50,20 +50,23 @@ def sans_bloc(texte: str) -> str:
     while i < len(clotures):
         suivante = clotures[i + 1] if i + 1 < len(clotures) else None
         if not clotures[i][2].strip() and (suivante is None or suivante[2].strip()):   # seule, et rien à fermer ensuite : fin du document
-            suite = corps[clotures[i].end():].strip("\n")   # « Veux-tu que je la publie ? » : après un filet, hors du document
-            corps = corps[:clotures[i].start()] + (f"\n---\n\n{suite}" if suite else "")
+            suite = corps[clotures[i].end():].strip("\n")   # hors du document : après « *** », où « Publier » s'arrête
+            corps = corps[:clotures[i].start()] + (f"\n***\n\n{suite}" if suite else "")
             break
         i += 2
     return texte[:debut.start()] + corps
 
 
 _doc = "---\nmodele: procedure\n---\n# X\n\n```mermaid\nA\n```\n\n```\nls\n```\n\n## Fin\n"
-for _avant, _apres in (("Voici :\n\n```markdown\n" + _doc + "```\n\nVeux-tu la publier ?", "Voici :\n\n" + _doc + "\n---\n\nVeux-tu la publier ?"), ("```\n" + _doc + "```", _doc),
-                       ("````md\n" + _doc + "````\n", _doc), ("```markdown\n" + _doc, _doc), (_doc, _doc), ("```markdown\n" + _doc + "```\n\n```bash\nls\n```", _doc + "\n---\n\n```bash\nls\n```"),
+for _avant, _apres in (("Voici :\n\n```markdown\n" + _doc + "```\n\nVeux-tu la publier ?", "Voici :\n\n" + _doc + "\n***\n\nVeux-tu la publier ?"), ("```\n" + _doc + "```", _doc),
+                       ("````md\n" + _doc + "````\n", _doc), ("```markdown\n" + _doc, _doc), (_doc, _doc), ("```markdown\n" + _doc + "```\n\n```bash\nls\n```", _doc + "\n***\n\n```bash\nls\n```"),
                        ("```markdown\n# Sans modèle\n```", "```markdown\n# Sans modèle\n```"),
                        *((f"Voici.\n\n---\n\n```{_l}\n{_f}date: 1\nmodele: x\nsections:\n  - A\n{_f}```\n\n# X\n\n```sh\nls\n```\n", "Voici.\n\n---\n\n---\ndate: 1\nmodele: x\nsections:\n  - A\n---\n\n# X\n\n```sh\nls\n```\n")
                          for _l in ("yaml", "") for _f in ("", "---\n"))):
     assert sans_bloc(_avant) == _apres, (_avant, sans_bloc(_avant))
+
+
+A_LA_PERSONNE = re.compile(r"(?i)\b(?:tu|je|dis-moi|voulez-vous|souhaitez-vous|n['’]hésite\w*)\b|\bj['’]|\?\Z|^(?:ce|cette|le|la) (?:document|procédure|fiche|guide|page)\b.*\b(?:prête?|publiée?|exportée?)\b")
 
 
 def extraire_document(texte: str) -> str:
@@ -74,14 +77,14 @@ def extraire_document(texte: str) -> str:
     entete = re.search(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", texte, flags=re.S | re.M)
     if not entete:
         return ""
-    doc = texte[entete.start():].rstrip()
-    # Phrase de fin du modèle séparée par un filet (« --- » puis « Veux-tu que je le publie ? ») : retirée.
-    fin = list(re.finditer(r"^---$", doc, flags=re.M))
-    if len(fin) > 2:
-        reste = doc[fin[-1].end():]
-        if len(reste) < 400 and not re.search(r"^#", reste, flags=re.M):
-            doc = doc[:fin[-1].start()].rstrip()
-    return re.sub(r"\n+(?:Veux-tu|Souhaites-tu|Dis-moi|Voulez-vous|Souhaitez-vous)\b[^\n]*\Z", "", doc).rstrip() + "\n"   # la même, sans filet (N977)
+    doc = re.split(r"\n+\*\*\*\n", texte[entete.start():])[0].rstrip()   # la suite est dite à la personne (N985)
+    # Phrases de fin adressées à la personne (« Veux-tu que je le publie ? ») : retirées. Tout autre texte reste, même après un filet (N985).
+    doc = re.sub(r"\n\n+---\Z", "", doc)
+    while (m := re.search(r"\n\n+(?![#|>`*-]|\d+\.)([^\n]+(?:\n[^\n]+)*)\Z", doc)) and len(m[1]) < 400 and A_LA_PERSONNE.search(m[1]):
+        doc = re.sub(r"\n\n+---\Z", "", doc[:m.start()].rstrip())
+    if not re.search(r"^# ", re.sub(r"^```.*?^```", "", doc, flags=re.S | re.M), flags=re.M) and champ(doc, "titre"):   # titre oublié par le modèle : sinon la page porte son nom de fichier
+        doc = re.sub(r"\A(---\n.*?\n---)\n*", lambda e: f"{e[1]}\n\n# {champ(doc, 'titre')}\n\n", doc, count=1, flags=re.S).rstrip()
+    return doc + "\n"
 
 
 def champ(doc: str, nom: str) -> str:

@@ -178,7 +178,7 @@ class Filter:
         if texte and __event_emitter__:
             await __event_emitter__({"type": "status", "data": {"description": texte, "done": False}})
         # N204 : après tous les « inlet ». Avant, la date entrait dans la question lue par les autres filtres (souvenir retenu, « Oublie que … »).
-        if not (__metadata__ or {}).get("hibou_texte"):   # texte collé ou page à changer (N970, N971) : la date y serait recopiée
+        if not (__metadata__ or {}).get("hibou_texte") or (__metadata__ or {}).get("hibou_reprise"):   # texte collé ou page à changer (N970, N971) : la date y serait recopiée
             dater(body, getattr(__request__.state, "hibou_date", ""))
         return body
 

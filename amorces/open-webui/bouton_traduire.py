@@ -1,7 +1,7 @@
 """
 title: Traduire la réponse
 author: Hibou
-version: 0.2.0
+version: 0.2.1
 description: Bouton sous chaque réponse du chat : traduction français ↔ anglais, Markdown, code et commandes gardés tels quels.
 """
 # 0.14.0. La langue est devinée (mots courants) ; le texte part par sections, le code (blocs et `code`), les adresses
@@ -35,7 +35,7 @@ def nettoyer(texte: str) -> str:
     """Comme bouton_publier : sans blocs repliés (outils, raisonnement, relecture, traduction) ni renvois aux sources."""
     texte = re.sub(r"<details\b.*?</details>", "", texte or "", flags=re.S)
     texte = re.sub(r"<think>.*?</think>", "", texte, flags=re.S)
-    texte = re.sub(r" ?\[\d+(?:,\s*\d+)*\]", "", texte)
+    texte = re.sub(r" ?\[\d+(?:#\d+)?(?:,\s*\d+(?:#\d+)?)*\]", "", texte)
     return texte.strip()
 
 

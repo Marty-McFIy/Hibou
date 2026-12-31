@@ -14183,12 +14183,19 @@ def importer(chemin, doc, publier):
                      "élément d'après son nom dans « Composants », chaque lien et son protocole dans « Flux », le cloisonnement "
                      "visible (VLAN, pare-feu) dans « Sécurité ». Seul ce que le schéma ne dit pas (adresses, versions, "
                      "responsables, contexte, décisions) s'écrit « À compléter : ».")
-    corps = modele(doc, consigne, f"Gabarit ({libelle}) :\n\n{gabarit}\n\nDocument d'origine ({chemin}) :\n\n{texte}")
-    m = re.match(r"\s*TITRE\s*:\s*(.+)\n", corps)
-    titre = (m.group(1).strip().strip("*#").strip() if m else "") or chemin.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    corps = corps[m.end():] if m else corps
-    contenu = publier.normaliser(doc.assembler(type_doc, titre, corps, doc.sections(gabarit), f"import:{chemin}",
-                                              datetime.date.today().isoformat()))
+    demande = f"Gabarit ({libelle}) :\n\n{gabarit}\n\nDocument d'origine ({chemin}) :\n\n{texte}"
+
+    def rediger(rappel=""):
+        corps = modele(doc, consigne, demande + rappel)
+        m = re.match(r"\s*TITRE\s*:\s*(.+)\n", corps)
+        titre = (m.group(1).strip().strip("*#").strip() if m else "") or chemin.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        contenu = publier.normaliser(doc.assembler(type_doc, titre, corps[m.end():] if m else corps, doc.sections(gabarit), f"import:{chemin}",
+                                                  datetime.date.today().isoformat()))
+        return lignes_perdues(texte, contenu), titre, contenu
+    essai = rediger()
+    if essai[0]:   # détail perdu, ou gabarit rendu vide (N986) : un second essai, avec les lignes qui manquaient ; le meilleur des deux est gardé
+        essai = min(essai, rediger("\n\nCes lignes du document d'origine doivent se retrouver dans ta réponse :\n" + "\n".join(essai[0][:40])), key=lambda e: len(e[0]))
+    perdues, titre, contenu = essai
     cible = f"docs/{dossier}/{normaliser(titre)[:60] or 'document'}.md"
     branche = f"redaction/import/{normaliser(chemin.rsplit('/', 1)[-1])[:40]}-" + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
     api("POST", f"/repos/{DOCS}/branches", json={"new_branch_name": branche, "old_branch_name": "main"})
@@ -14199,7 +14206,6 @@ def importer(chemin, doc, publier):
     donnees = {"branch": branche, "message": f"Import : {chemin}", "content": base64.b64encode(contenu.encode()).decode()}
     api("PUT" if sha else "POST", f"/repos/{DOCS}/contents/{cible}", json={**donnees, **({"sha": sha} if sha else {})})
     manque = contenu.count("À compléter")
-    perdues = lignes_perdues(texte, contenu)
     pr = api("POST", f"/repos/{DOCS}/pulls", json={
         "head": branche, "base": "main", "title": f"Import : {titre}",
         "body": f"Repris par Hibou depuis `{chemin}` (dépôt {IMPORT}) dans le gabarit **{libelle}**"
@@ -15258,6 +15264,8 @@ doc = d.assembler("fiche-technique", "Fiche technique : x", "```markdown\n# X\n\
 assert doc.startswith("---\nmodele: fiche-technique\ntitre: \"Fiche technique : x\"\n---\n\n# Fiche technique : x\n\n## Résumé\n\nTexte.") and "## Caractéristiques\n\nÀ compléter." in doc and "<!--" not in doc, doc
 doc2 = d.assembler("architecture", "A", "## Vue d'ensemble\n\nx", ["Vue d’ensemble", "Flux"])
 assert doc2.count("Vue d") == 1 and "## Vue d’ensemble\n" in doc2 and "## Flux\n\nÀ compléter." in doc2, doc2
+doc3 = d.assembler("fiche-technique", "T", "## Résumé\n<!-- Une phrase. -->\n\n## Reste\n\n<!-- À compléter : le port. -->\n\n## Détail\n\n### Un\n\nx\n\n## Fin\n", ["Résumé"])   # N986
+assert doc3.endswith("## Résumé\n\nÀ compléter.\n\n## Reste\n\nÀ compléter : le port.\n\n## Détail\n\n### Un\n\nx\n\n## Fin\n\nÀ compléter.\n"), doc3
 doc = d.assembler("fiche-technique", "T", "## Résumé\n\nx", ["Résumé"], "hibou/x@abc123", "2026-12-08")
 assert doc.startswith("---\nmodele: fiche-technique\ntitre: \"T\"\nsource: hibou/x@abc123\ndocumente_le: 2026-12-08\n---\n"), doc
 ancien = "---\nmodele: fiche-technique\ntitre: T\nresponsable: emma\nrevue: 2027-03-01\nsource: hibou/x@old\n---\n\n# T\n"
@@ -16234,7 +16242,7 @@ assert y["couleurs"] == {"principale": "#C8102E", "sombre": "#1A1A1A", "clair": 
 assert y["logo_pdf"] == "logos/logo.svg" and y["polices"]["titre_fichier"] == "polices/Montserrat-Bold.ttf" and y["polices"]["texte"] == "OpenSans", y
 print("archives .zip : autotest réussi")
 PY
-  python3 - "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" <<'PY' || erreur "Gabarit automatique : demande mal reconnue."
+  python3 - "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" "$ICI_HIBOU/hibou" <<'PY' || erreur "Gabarit automatique : demande mal reconnue."
 import importlib.util, sys
 s = importlib.util.spec_from_file_location("g", sys.argv[1]); g = importlib.util.module_from_spec(s); s.loader.exec_module(g)
 cas = {
@@ -16308,6 +16316,11 @@ _y = g.montrer_manques("", g.sans_bloc("Voici.\n\n```yaml\nmodele: architecture\
 assert "<!--" not in _y and "---\nmodele: architecture" in _y and "```yaml\nmodele: architecture\ntitre: X\n```" in g.entete_en_bloc(_y), _y
 import inspect, os
 assert inspect.getsource(g.sans_bloc) in open(os.path.join(os.path.dirname(sys.argv[1]), "bouton_publier.py")).read(), "sans_bloc : deux copies différentes"
+# N985 : document repris d'un fichier joint → ce qui n'est pas dans la réponse est dit, sans partir dans la page ; même lecture que l'import en masse.
+_r = g.signaler_pertes("Seuil de 200 messages.\n- Poste 4821", _f + " Seuil : 200 messages.")
+assert _r.endswith("n'est pas dans le document.\n\n- Poste 4821") and g.signaler_pertes("Poste 4821", _f + " 4821") == _f + " 4821" and g.signaler_pertes("Poste 4821", "Bonjour") == "Bonjour", _r
+assert all(g.RE_REPRISE.search(t) for t in ("Reprends ce document dans notre gabarit de procédure", "Mets ce Word au format fiche technique", "Convertis le PDF en guide")) and not any(g.RE_REPRISE.search(t) for t in ("Écris une procédure de sauvegarde", "Rédige un guide d'après ce fichier"))
+assert inspect.getsource(g.lignes_perdues).strip() in open(sys.argv[2]).read(), "lignes_perdues : deux copies différentes"
 # N978 : tableau « tel quel » que le modèle a élargi → remis ; un autre tableau du document reste ; sans « tel quel », rien ne change.
 _l, _o = "| Étape | Jours | Rôle |\n| --- | --- | --- |\n| Achats | 5 | Commander |", "| Port | Usage |\n| --- | --- |\n| 443 | Web |"
 _r = g.reprendre_creations("avec ce tableau tel quel", [_t], _f + "\n\n" + _o + "\n\n" + _l + "\n\nAprès.")
@@ -16468,8 +16481,8 @@ assert [a["id"] for a in b.Action.actions] == ["pdf", "docx", "pptx", "xlsx", "c
 assert b.titre_de("---\nmodele: procedure\ntitre: Redémarrer ntfy\n---\n# Autre") == "Redémarrer ntfy"
 assert b.titre_de("Intro\n\n## Sauvegardes\ntexte") == "Sauvegardes"
 assert b.titre_de("Essai automatique réussi.") == "Essai automatique réussi"
-t = b.nettoyer('<details type="tool_calls" done="true">\nappel\n</details>\nRéponse [1] et suite [2, 3].')
-assert t == "Réponse et suite.", t
+t = b.nettoyer('<details type="tool_calls" done="true">\nappel\n</details>\nRéponse [1] et suite [2, 3] ou [1#1][1#7, 2].')   # N987 : renvoi au passage
+assert t == "Réponse et suite ou.", t
 PY
   python3 - "$ICI_HIBOU/amorces/open-webui/bouton_publier.py" <<'PY' || erreur "Bouton « Publier » : document mal extrait, ou publié sans en-tête Hibou."
 import importlib.util, sys; sys.dont_write_bytecode = True
@@ -16485,6 +16498,10 @@ for t in ("Voici :\n\n```markdown\n" + long + "```\n\nVeux-tu que je la publie ?
 # N932 : en-tête en bloc ```yaml sans filets (affichage de gabarit_auto), après un filet de séparation et une phrase d’introduction.
 y = p.extraire_document("Je vais la rédiger.\n\n---\n\n```yaml\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n```\n\n# Sauvegarde de Forgejo\n\n## Objet\n\nTexte.\n")
 assert y.startswith("---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n") and "rédiger" not in y and p.verdict(y) == "", y
+assert p.extraire_document(doc + "\n---\n\nVeux-tu que je la publie ?\n\n***\n\n**Peut-être oublié** : x.\n\n" + "- Poste 4821\n" * 60) == doc   # N985
+assert p.extraire_document(doc.replace("# Sauvegarde de Forgejo\n\n", "")) == doc and "[1#7]" not in p.nettoyer("x [1#7]")   # N987
+_f = doc + "\n---\n\nLe seuil vaut depuis le 2 janvier 2027.\n"
+assert p.extraire_document(_f) == _f and p.extraire_document(_f + "\nCe document est prêt.\n\nTu peux le publier.") == _f and p.extraire_document(doc + "\n---\n\nCette fiche est prête à être publiée.") == doc
 assert p.chemin_de(d) == "docs/procedures/sauvegarde-de-forgejo.md" and p.verdict(d) == ""
 assert p.extraire_document("Réponse libre, sans en-tête.") == "" and p.verdict("").startswith("Pas de document Hibou")
 assert "inconnu" in p.verdict(p.extraire_document("---\nmodele: compte-rendu\ntitre: X\n---\n# X\n"))

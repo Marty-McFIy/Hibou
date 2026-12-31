@@ -5644,6 +5644,29 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Correction (`sans_bloc`) : l'en-tête est remis entre filets avant ces corrections ; l'affichage reste le même. « Publier » prend la même fonction, à la place de son propre cas (N932).
 - Preuve : autotest, en échec avec l'ancien code.
 
+### N985 — Fichier joint repris dans un gabarit : un détail perdu ne se voyait pas
+
+- Constat (grand essai) : « Reprends ce document dans notre gabarit de procédure », avec un Word de dix faits : la durée de la sauvegarde, le responsable et son poste avaient disparu, sans un mot.
+  L'import en masse le signalait déjà (N961), pas le chat.
+- Correction (gabarit_auto.py) : la consigne dit de tout reprendre, comme celle de l'import, et la liste des bases n'est plus ajoutée : il y cherchait le document déjà joint. Après la réponse, les lignes du fichier dont un nombre ou un identifiant manque sont listées sous
+  « Peut-être oublié ». « Publier » et l'export ne prennent pas cette liste. Seulement si la demande dit de reprendre un fichier (« reprends », « mets », « convertis »…).
+- Aussi (`extraire_document`, bouton_publier.py) : « Publier » jetait tout texte court après le dernier filet, donc parfois un fait. Seules partent les phrases adressées à la personne.
+- Preuve : autotest. Un nom seul, sans nombre sur sa ligne, n'est pas surveillé.
+
+### N986 — Import en masse : une page vide proposée à la relecture
+
+- Constat (grand essai, 1 fois sur 3) : d'un PDF scanné bien lu, le modèle n'a rendu que le gabarit et ses consignes. Celles-ci retirées, la pull request proposait une page de titres seuls, « 0 point
+  à compléter ». Les lignes perdues étaient bien listées (N961).
+- Correction (import.py) : dès qu'une ligne manque, le document est redemandé une fois avec ces lignes, et le meilleur des deux essais est gardé.
+- Aussi (`assembler`, documenter_depot.py, commun à la documentation d'un dépôt) : une partie vide porte « À compléter. » ; un manque écrit en commentaire reste visible.
+- Preuve : autotest.
+
+### N987 — Renvoi « [1#7] » dans une page publiée : contrôle en échec
+
+- Constat (grand essai, 1 fois sur 3) : pour un fichier joint, le modèle renvoie parfois à un passage (« [1#7] »). « Publier » n'ôtait que « [1] » : le contrôle refusait la page (MD052).
+- Correction : les quatre boutons (publier, exporter, relire, traduire) ôtent les deux formes. « Publier » remet aussi le titre de la page quand le modèle l'a oublié.
+- Preuve : autotest.
+
 ### N972 — Mise à jour arrêtée sur les réglages d'OpenCode d'une personne
 
 - Constat (banc, forge de 0.28.0 à 0.35.0) : arrêt à l'écriture des dépôts `poste-opencode`, « jq : null has no keys ». Relancée, la mise à jour passe.

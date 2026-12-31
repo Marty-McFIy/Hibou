@@ -1,7 +1,7 @@
 """
 title: Relire la réponse
 author: Hibou
-version: 0.1.0
+version: 0.1.1
 description: Bouton sous chaque réponse du chat : le document rédigé est relu avant publication (gabarit, consignes restantes, points à compléter, clarté), avec un avis comme celui du relecteur des pull requests.
 """
 # 0.14.0. Deux temps : contrôles sûrs (sections du gabarit lu en direct dans hibou-docs, consignes <!-- -->, « À compléter »,
@@ -31,7 +31,7 @@ def nettoyer(texte: str) -> str:
     """Comme bouton_publier : sans blocs repliés (outils, raisonnement, ancien avis) ni renvois aux sources."""
     texte = re.sub(r"<details\b.*?</details>", "", texte or "", flags=re.S)
     texte = re.sub(r"<think>.*?</think>", "", texte, flags=re.S)
-    texte = re.sub(r" ?\[\d+(?:,\s*\d+)*\]", "", texte)
+    texte = re.sub(r" ?\[\d+(?:#\d+)?(?:,\s*\d+(?:#\d+)?)*\]", "", texte)
     return texte.strip()
 
 

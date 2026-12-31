@@ -16212,7 +16212,7 @@ assert y["couleurs"] == {"principale": "#C8102E", "sombre": "#1A1A1A", "clair": 
 assert y["logo_pdf"] == "logos/logo.svg" and y["polices"]["titre_fichier"] == "polices/Montserrat-Bold.ttf" and y["polices"]["texte"] == "OpenSans", y
 print("archives .zip : autotest réussi")
 PY
-  python3 - "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" <<'PY' || erreur "Gabarit automatique : demande mal reconnue."
+  python3 - "$ICI_HIBOU/amorces/open-webui/gabarit_auto.py" "$ICI_HIBOU/hibou" <<'PY' || erreur "Gabarit automatique : demande mal reconnue."
 import importlib.util, sys
 s = importlib.util.spec_from_file_location("g", sys.argv[1]); g = importlib.util.module_from_spec(s); s.loader.exec_module(g)
 cas = {
@@ -16286,6 +16286,11 @@ _y = g.montrer_manques("", g.sans_bloc("Voici.\n\n```yaml\nmodele: architecture\
 assert "<!--" not in _y and "---\nmodele: architecture" in _y and "```yaml\nmodele: architecture\ntitre: X\n```" in g.entete_en_bloc(_y), _y
 import inspect, os
 assert inspect.getsource(g.sans_bloc) in open(os.path.join(os.path.dirname(sys.argv[1]), "bouton_publier.py")).read(), "sans_bloc : deux copies différentes"
+# N980 : document repris d'un fichier joint → ce qui n'est pas dans la réponse est dit, sans partir dans la page ; même lecture que l'import en masse.
+_r = g.signaler_pertes("Seuil de 200 messages.\n- Poste 4821", _f + " Seuil : 200 messages.")
+assert _r.endswith("n'est pas dans le document.\n\n- Poste 4821") and g.signaler_pertes("Poste 4821", _f + " 4821") == _f + " 4821" and g.signaler_pertes("Poste 4821", "Bonjour") == "Bonjour", _r
+assert all(g.RE_REPRISE.search(t) for t in ("Reprends ce document dans notre gabarit de procédure", "Mets ce Word au format fiche technique", "Convertis le PDF en guide")) and not any(g.RE_REPRISE.search(t) for t in ("Écris une procédure de sauvegarde", "Rédige un guide d'après ce fichier"))
+assert inspect.getsource(g.lignes_perdues).strip() in open(sys.argv[2]).read(), "lignes_perdues : deux copies différentes"
 # N978 : tableau « tel quel » que le modèle a élargi → remis ; un autre tableau du document reste ; sans « tel quel », rien ne change.
 _l, _o = "| Étape | Jours | Rôle |\n| --- | --- | --- |\n| Achats | 5 | Commander |", "| Port | Usage |\n| --- | --- |\n| 443 | Web |"
 _r = g.reprendre_creations("avec ce tableau tel quel", [_t], _f + "\n\n" + _o + "\n\n" + _l + "\n\nAprès.")
@@ -16463,6 +16468,7 @@ for t in ("Voici :\n\n```markdown\n" + long + "```\n\nVeux-tu que je la publie ?
 # N932 : en-tête en bloc ```yaml sans filets (affichage de gabarit_auto), après un filet de séparation et une phrase d’introduction.
 y = p.extraire_document("Je vais la rédiger.\n\n---\n\n```yaml\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n```\n\n# Sauvegarde de Forgejo\n\n## Objet\n\nTexte.\n")
 assert y.startswith("---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n") and "rédiger" not in y and p.verdict(y) == "", y
+assert p.extraire_document(doc + "\n---\n\nVeux-tu que je la publie ?\n\n---\n\n**Peut-être oublié** : x.\n\n" + "- Poste 4821\n" * 60) == doc   # N980
 assert p.chemin_de(d) == "docs/procedures/sauvegarde-de-forgejo.md" and p.verdict(d) == ""
 assert p.extraire_document("Réponse libre, sans en-tête.") == "" and p.verdict("").startswith("Pas de document Hibou")
 assert "inconnu" in p.verdict(p.extraire_document("---\nmodele: compte-rendu\ntitre: X\n---\n# X\n"))

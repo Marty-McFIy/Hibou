@@ -1,7 +1,7 @@
 """
 title: Gabarit automatique
 author: Hibou
-version: 0.35.3
+version: 0.35.4
 description: Quand on demande à Hibou de rédiger une procédure, une fiche technique, un guide, un document d'architecture ou une note de décision, joint le bon gabarit à la demande ; « documente le dépôt X » lance la documentation du dépôt ; un gabarit collé dans la demande est appliqué tel quel ; une question sur le code ou les tickets reçoit le résultat de la recherche ; « fais-en un ticket dans X » donne un lien vers le ticket prérempli.
 """
 # Le modèle de doc (9B, appel d'outils natif) oubliait une fois sur trois d'appeler l'outil « gabarit » (essai, 0.10.0) : il annonçait
@@ -276,6 +276,10 @@ def consigne_page(chemin: str, page: str, accord: bool) -> str:
 # N900 : rappel bref après le gabarit, là où le modèle lit en dernier : il répondait parfois par des questions au lieu du document.
 CONSIGNE_FERME = ("\n\n---\nÀ faire maintenant : écris le document complet en une seule fois, en commençant par l'en-tête du gabarit. "
                   "Ne pose aucune question avant. Ce que la demande ou le fichier joint ne dit pas, écris « À compléter ».")
+# Document joint à reprendre (N980) : même règle que l'import en masse. Sans elle, ce qui n'a pas de place dans le gabarit disparaissait.
+CONSIGNE_REPRISE = (" Le fichier joint est à reprendre en entier : chaque étape, commande, valeur, durée, date, nom et numéro de téléphone. "
+                    "Ce qui n'a pas de place dans le gabarit va dans la partie la plus proche. « À compléter » seulement si le fichier ne le dit pas.")
+RE_REPRISE = re.compile(r"(?is)\b(?:repren|remet|met[st]|conver|transform|adapt|pass|rang)\w*\b.{0,60}\b(?:documents?|fichiers?|word|pdf|notes?|textes?|pi[eè]ces?|proc[ée]dures?|gabarit)\b")
 RE_JOINTS = re.compile(r"\A\s*<attached_files>.*?</attached_files>\s*", flags=re.S)   # N778 : Open WebUI 0.14 met la liste des fichiers joints avant la question
 
 
@@ -451,6 +455,23 @@ def reprendre_creations(demande: str, precedentes: list, reponse: str) -> str:
     return reponse
 
 
+def lignes_perdues(texte, page):
+    """Lignes de l'original dont un nombre ou un identifiant (« 4821 », « PX-21 ») n'est nulle part dans la page. Fonction pure, testée par autotest."""
+    plat = lambda x: re.sub(r"[\s*`\\\\]", "", x).lower()
+    page = plat(page)
+    return [l.strip() for l in dict.fromkeys(texte.splitlines())
+            if any(len(v) > 1 and plat(v) not in page for v in (x.strip(".:/-,;") for x in re.findall(r"[\w.,:/@-]*\d[\w.,:/@-]*", l)))]
+
+
+def signaler_pertes(original: str, reponse: str) -> str:
+    """Document repris d'un fichier : ce qui n'y est plus est dit à la personne, après le document (« Publier » ne le prend pas). Fonction pure."""
+    if not original or not RE_DOCUMENT.search(reponse or ""):
+        return reponse
+    perdues = lignes_perdues(original, reponse)
+    return reponse if not perdues else (reponse.rstrip() + "\n\n---\n\n**Peut-être oublié** : un nombre ou un nom de ces lignes de ton fichier n'est pas dans le document.\n\n"
+                                        + "\n".join(f"- {l.lstrip('-*•# ')[:200]}" for l in perdues[:20]) + (f"\n- … et {len(perdues) - 20} autre(s) ligne(s)" if len(perdues) > 20 else ""))
+
+
 def montrer_manques(_, reponse: str) -> str:
     """Consignes du gabarit laissées en commentaire : elles ne se voient ni dans le chat ni sur le site, et le manque passe inaperçu.
     « À compléter » est écrit en clair ; une partie qui n'a que sa consigne la reçoit en « À compléter : … » ; les autres partent. Fonction pure."""
@@ -473,8 +494,21 @@ RE_DOCUMENT = re.compile(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", re.S | re.M)
 FORGE = os.environ.get("WEBUI_URL", "").rstrip("/").replace("://chat.", "://forge.", 1)
 
 
+async def texte_joint(fichiers: list, user: dict) -> str:
+    """Texte des fichiers joints par la personne, tel qu'Open WebUI l'a lu."""
+    from open_webui.models.files import Files
+    textes = []
+    for f in fichiers or []:
+        info = Files.get_file_by_id(f["id"]) if f.get("type") == "file" and f.get("id") else None
+        info = await info if inspect.isawaitable(info) else info
+        if info is not None and info.user_id == (user or {}).get("id"):
+            textes.append((info.data or {}).get("content") or "")
+    return "\n".join(textes)[:200000]
+
+
 class Filter:
-    async def outlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
+    async def outlet(self, body: dict, __user__: dict = None, __event_emitter__=None, __metadata__: dict = None) -> dict:
+        original = (__metadata__ or {}).pop("hibou_reprise", "")
         messages = body.get("messages") or []
         demande = next((texte_de(m) for m in reversed(messages) if m.get("role") == "user"), "")
         if not messages or messages[-1].get("role") != "assistant":
@@ -493,7 +527,8 @@ class Filter:
         precedentes = [texte_de(x) for x in messages[:-1] if x.get("role") == "assistant"]
         # Le document s'affiche comme un document, sauf si la personne veut son code.
         deballer = lambda d, x: x if re.search(r"(?i)\b(?:markdown|bruts?|bloc de code)\b", d.split("\n---\n")[0]) else sans_bloc(x)   # noqa: E731
-        for corriger in (deballer, ajouter_reutilisable, montrer_manques, lambda d, x: reprendre_creations(d, precedentes, x), lambda _, x: ajouter_lien_ticket(depot, x, FORGE)):
+        for corriger in (deballer, ajouter_reutilisable, montrer_manques, lambda d, x: reprendre_creations(d, precedentes, x), lambda _, x: ajouter_lien_ticket(depot, x, FORGE),
+                         lambda _, x: signaler_pertes(original, x)):
             m["content"] = corriger(demande, m.get("content") or "")
             for t in textes[-1:]:
                 t["text"] = corriger(demande, t.get("text") or "")
@@ -618,6 +653,11 @@ class Filter:
                  "demandé un fichier Word, PDF, PowerPoint ou Excel). Ne consulte la base de documentation que s'il te manque un fait, "
                  "et termine toujours par le document. Tutoie la personne (« Veux-tu… »), jamais « vous ».\n\n" + gabarit
                  + CONSIGNE_FERME)
+        original = await texte_joint(body.get("files"), __user__) if RE_REPRISE.search(premiere_phrase(texte_de(dernier))) else ""
+        if original:
+            ajout += CONSIGNE_REPRISE
+            if __metadata__ is not None:
+                __metadata__["hibou_reprise"] = original
         c = dernier.get("content")
         if isinstance(c, list):
             c.append({"type": "text", "text": ajout})

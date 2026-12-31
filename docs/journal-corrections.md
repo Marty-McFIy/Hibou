@@ -5644,6 +5644,14 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Correction (`sans_bloc`) : l'en-tête est remis entre filets avant ces corrections ; l'affichage reste le même. « Publier » prend la même fonction, à la place de son propre cas (N932).
 - Preuve : autotest, en échec avec l'ancien code.
 
+### N980 — Fichier joint repris dans un gabarit : un détail perdu ne se voyait pas
+
+- Constat (grand essai) : « Reprends ce document dans notre gabarit de procédure », avec un Word de dix faits : la durée de la sauvegarde, le responsable et son poste avaient disparu, sans un mot.
+  L'import en masse le signalait déjà (N961), pas le chat.
+- Correction (gabarit_auto.py) : la consigne dit de tout reprendre, comme celle de l'import. Après la réponse, les lignes du fichier dont un nombre ou un identifiant manque sont listées sous
+  « Peut-être oublié ». « Publier » et l'export ne prennent pas cette liste. Seulement si la demande dit de reprendre un fichier (« reprends », « mets », « convertis »…).
+- Preuve : autotest. Un nom seul, sans nombre sur sa ligne, n'est pas surveillé.
+
 ### N972 — Mise à jour arrêtée sur les réglages d'OpenCode d'une personne
 
 - Constat (banc, forge de 0.28.0 à 0.35.0) : arrêt à l'écriture des dépôts `poste-opencode`, « jq : null has no keys ». Relancée, la mise à jour passe.

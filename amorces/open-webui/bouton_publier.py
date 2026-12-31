@@ -1,7 +1,7 @@
 """
 title: Publier la réponse
 author: Hibou
-version: 0.1.1
+version: 0.1.2
 description: Bouton sous chaque réponse du chat : le document rédigé par Hibou part dans la documentation (hibou-docs) par une pull request à relire.
 """
 # Comme pour l'export (bouton_exporter), le 9B n'appelle pas toujours l'outil de publication : ce bouton ne dépend pas du modèle.
@@ -74,7 +74,7 @@ def extraire_document(texte: str) -> str:
     entete = re.search(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", texte, flags=re.S | re.M)
     if not entete:
         return ""
-    doc = texte[entete.start():].rstrip()
+    doc = re.split(r"\n+---\n+\*\*Peut-être oublié\*\*", texte[entete.start():])[0].rstrip()   # dit à la personne par gabarit_auto (N980)
     # Phrase de fin du modèle séparée par un filet (« --- » puis « Veux-tu que je le publie ? ») : retirée.
     fin = list(re.finditer(r"^---$", doc, flags=re.M))
     if len(fin) > 2:

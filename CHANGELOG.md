@@ -116,7 +116,7 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **`/traduire`, `/corriger`, `/resume`** : seul ton texte est traité ; la traduction n’est plus remplacée par le texte d’origine (N970).
 - **Mettre à jour une page publiée** : cite son chemin ou son lien, Hibou la lit en entier, montre ce qui change et ouvre la pull request après ton accord (N971).
 - **« Publier » et l’export** : le document part en entier même si le modèle l’a mis dans un bloc de code, sans les phrases du chat (N977).
-- **Import en masse, et fichier repris dans un gabarit par le chat** : un nombre ou un identifiant perdu est signalé, avec sa ligne (N961, N980).
+- **Import en masse, et fichier repris dans un gabarit par le chat** : un nombre ou un identifiant perdu est signalé, avec sa ligne (N961, N985).
 - **Page réservée à une équipe** : trouvée par le chat dès la publication, même la toute première (N962).
 - **Autotest** : deux contrôles, comptes seuls et signature du bundle, vérifient de nouveau chaque étape (N960).
 - **Relecteur** : plus de remarque de mise en page ; « bloquant » seulement avec un exemple qui le montre ; chaque remarque est contrôlée, quelle que soit sa présentation (N955).
@@ -125,6 +125,9 @@ dans `docs/journal-corrections.md`. Seule la dernière a une page de version sur
 - **Agent des tickets** : un défaut qui se voit dans une page est filmé après sa correction, même corrigé dans un autre fichier (N966).
 - **Agent des tickets** : les fonctions déjà écrites dans les autres projets lui sont montrées avec le ticket, si tous les lecteurs du projet peuvent déjà les ouvrir (N968).
 - **Agent des tickets** : la vraie base du projet lui est rappelée avec son pilote ; des tests verts qui ne s'y connectent jamais sont signalés dans la pull request (N969).
+- **Agent des tickets** : un plan va au bout même si le modèle regarde hors du projet (N981, N982) ; le film se fait, et une panne du navigateur est dite telle quelle (N980) ; la CI d'un projet
+  n'est plus réécrite sans raison, et passe à la vraie base quand elle date d'avant (N983) ; la source d'une fonction reprise est toujours écrite (N984).
+- **Pull requests « mise à jour des outils »** : la fin de la mise à jour de forge et le diagnostic listent celles qui attendent, avec leur lien et ce qui reste éteint sans elles (N983).
 - **Mise à jour** : les anciennes images Docker de Hibou sont retirées une fois le contrôle final réussi (N967).
 - **Mise à jour depuis la 0.28.0** : ne s'arrête plus sur les réglages d'OpenCode d'une personne créée dans la forge ; son instance web reçoit les nouveaux réglages (N972).
 - **Création d'images** : ne tombe plus en panne après une mise à jour ; ComfyUI garde ses modèles, et le diagnostic vérifie qu'il les voit (N975).

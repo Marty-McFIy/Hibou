@@ -74,7 +74,7 @@ def extraire_document(texte: str) -> str:
     entete = re.search(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", texte, flags=re.S | re.M)
     if not entete:
         return ""
-    doc = re.split(r"\n+---\n+\*\*Peut-être oublié\*\*", texte[entete.start():])[0].rstrip()   # dit à la personne par gabarit_auto (N980)
+    doc = re.split(r"\n+---\n+\*\*Peut-être oublié\*\*", texte[entete.start():])[0].rstrip()   # dit à la personne par gabarit_auto (N985)
     # Phrase de fin du modèle séparée par un filet (« --- » puis « Veux-tu que je le publie ? ») : retirée.
     fin = list(re.finditer(r"^---$", doc, flags=re.M))
     if len(fin) > 2:

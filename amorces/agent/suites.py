@@ -78,7 +78,7 @@ def decouper(t, ids):
             a.oc(url, "POST", f"/session/{sid}/prompt", {"text":
                 f"Le ticket n° {n} du dépôt {a.ORG}/{depot} est trop gros pour une seule pull request : « {t['title']} ».\n\n{(t.get('body') or '').strip()[:6000]}\n\n"
                 + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "")
-                + "Lis le code concerné, sans rien modifier, puis découpe-le en deux à huit étapes. Chaque étape donne une pull request courte, qui marche et se teste seule, "
+                + f"Tout le projet est dans /workspace/{depot} : ne cherche rien ailleurs. Lis le code concerné, sans rien modifier, puis découpe-le en deux à huit étapes. Chaque étape donne une pull request courte, qui marche et se teste seule, "
                 "et s'appuie sur les étapes d'avant déjà fusionnées. Réponds seulement par les étapes, dans l'ordre, sous cette forme :\n\n"
                 "### 1. <titre court, à l'infinitif>\n<ce qui change, dans quels fichiers réels, et le test qui le prouvera ; six lignes au plus>\n\n### 2. <…>\n\n"
                 "Si le ticket tient en une seule pull request, réponds « UNE SEULE ». S'il est trop flou, réponds par une ligne « QUESTIONS : » suivie de tes questions."})
@@ -172,7 +172,7 @@ def comparer(t, ids):
                     raise RuntimeError(f"dépôt non cloné : {sortie[-200:]}")
                 # Rien ne part vers la forge avant la comparaison : ces refus passent après les réglages de l'agent.
                 sid = a.oc(url, "POST", "/session", {"title": f"Ticket {depot}#{n}, solution {i}", "location": {"directory": f"/workspace/{d}"},
-                                                     "permissions": [{"action": "shell", "resource": r, "effect": "deny"} for r in ("git push*", "forgejo-pr*")]})["id"]
+                                                     "permissions": a.SEUL + [{"action": "shell", "resource": r, "effect": "deny"} for r in ("git push*", "forgejo-pr*")]})["id"]
                 a.oc(url, "POST", f"/session/{sid}/prompt", {"text":
                     f"Ce dossier est le dépôt {a.ORG}/{depot}, sur la branche agent/{n}-solution. Traite le ticket n° {n} : « {t['title']} ».\n\n{(t.get('body') or '').strip()[:4000]}\n\n"
                     f"{piste}\n\nTravaille seulement ici, avec les tests qui prouvent ton travail. Lance hibou-tests, puis git add et git commit. N'ouvre pas de pull request et ne pousse rien. "
@@ -199,6 +199,8 @@ def comparer(t, ids):
                 for i, x in enumerate(notes))
             if k is not None:
                 d = f"s{k + 1}/{depot}"
+                if not a.PARLE_CI.search(f"{t['title']}\n{t.get('body') or ''}"):
+                    a.remettre_ci(nom, d)
                 corps = f"{a.reponse(url, sessions[k])[-1500:]}\n\nSolution retenue parmi {len(PISTES)} :\n\n{tableau}\n\nCloses #{n}"
                 ok, sortie = a.dans(nom, f"forgejo-pr {shlex.quote(t['title'])} {shlex.quote(corps)}", d)
                 if not ok:

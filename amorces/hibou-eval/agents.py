@@ -74,7 +74,7 @@ def essai(a, dossier, tache):
         subprocess.run(["docker", "cp", "-q", f"{tache}/projet", f"{nom}:/workspace/projet"], check=True)
         subprocess.run(["docker", "exec", "-u", "0", nom, "chown", "-R", "1000:1000", "/workspace/projet"], check=True)
         a.dans(nom, "git init -q -b main && git add -A && git -c user.name=essai -c user.email=essai@localhost commit -qm Départ", "projet")
-        sid = a.oc(url, "POST", "/session", {"title": tache.name, "location": {"directory": "/workspace/projet"}})["id"]
+        sid = a.oc(url, "POST", "/session", {"title": tache.name, "location": {"directory": "/workspace/projet"}, "permissions": a.SEUL})["id"]
         a.oc(url, "POST", f"/session/{sid}/prompt", {"text": (tache / "demande.md").read_text(encoding="utf-8")
              + "\nTravaille dans ce dossier et laisse tes changements en place : ni branche, ni pull request, ni dépôt à créer. Personne ne répondra à une question."})
         a.attendre(url, sid, time.time())

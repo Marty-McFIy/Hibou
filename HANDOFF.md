@@ -8,7 +8,7 @@ Entre la 0.28.0 et la 1.0.0, choix du propriétaire du 26/12, OpenCode 2 compris
 Hibou · Code et ses agents (PR 126, N800 à N809, avec OpenCode 2, N620 à N624, puis usine logicielle, N810 à N824), équipe et administration (PR 123, N830 à N841) ; accord entre les trois : N887, N888 ;
 fiches des grands équipementiers livrées d’avance (PR 129) : N790, N791, N889 ; pages réservées, un dépôt par équipe (PR 133) : N844 ; carte du réseau et suites de Hibou · Infra (PR 130) : N850 à N859, N842, N843, puis N845, N846 ;
 relevé du banc de la 0.28.0 : N782 à N789, N792, N828, N829, N847 à N849.
-Dépôt de paquets nommé HibouFactory : N793 ; ses paquets de départ : N794, N797. Logos des équipes et des organisations de la forge : N795, N796. Fichier joint au chat : N798, N799, N947 ; installation sur un petit palier : N948 ; défauts du banc et du grand essai : N949 à N955, N957 à N972, N974, N975, N977 à N980 (N956, N973 et N976 non utilisés). Banc : N920 à N946 pris, libre à partir de N981. Contient la 0.28.0 publiée
+Dépôt de paquets nommé HibouFactory : N793 ; ses paquets de départ : N794, N797. Logos des équipes et des organisations de la forge : N795, N796. Fichier joint au chat : N798, N799, N947 ; installation sur un petit palier : N948 ; défauts du banc et du grand essai : N949 à N955, N957 à N972, N974, N975, N977 à N985 (N956, N973 et N976 non utilisés). Banc : N920 à N946 pris, libre à partir de N986. Contient la 0.28.0 publiée
 le 29/12 (corrections du banc N896 à N919 et N932 à N941 comprises). Reste : le banc, avec `hibou banc` pour une partie (voir ci-dessous).
 **Au banc depuis le 29/12** : mise à jour des trois rôles sans défaut, essai automatique à 29 sur 30, doc avec trois cartes, création d’images sur une carte de 4 Go. Les 55 étapes sont en cours ; les corrections suivent (N942, N943).
 
@@ -90,21 +90,21 @@ Comptes : A (chat seul), B (équipe dev), C (à faire partir). Les passages 1, 7
 **Passage 4 : Hibou · Code, compte B**
 
 16. `code.` dans le portail, Nuit et Brume : les deux conversations d’avant s’ouvrent ; session complète avec image jointe et compaction ; `AGENTS.md` du projet lu d’abord ; retour depuis `/hibou-poste/` (N620, N623).
-17. Ticket qui demande, sans le dire, une fonction qui existe dans un autre dépôt : code repris, source citée dans la pull request (N802, N968).
-18. Ticket « tableau trop large sur téléphone » : `hibou-plan`, plan corrigé, puis `hibou`. Attendu : le code suit le plan corrigé, deux images dans la pull request (N801, N805).
+17. Ticket qui demande, sans le dire, une fonction qui existe dans un autre dépôt : code repris, source citée dans la pull request (N802, N968), trois fois sur trois (N984).
+18. Ticket « tableau trop large sur téléphone » : `hibou-plan`, plan corrigé, puis `hibou`. Attendu : le code suit le plan corrigé, deux images dans la pull request (N801, N805). Trois plans demandés pendant les travaux de nuit : tous rendus (N981, N982).
 19. Sur cette pull request, trois remarques (une juste et durable, « toujours … », une question, une fausse). Attendu : trois réponses, CI verte, pas de boucle avec le relecteur, une seule règle proposée
   pour `AGENTS.md`. Puis `hibou` sur une pull request ouverte à la main. Tableau « Agent de code » : relectures comptées (N803, N804).
 20. Pull request à cas piégés (déjà traités ailleurs dans le fichier) : écartés avec leur preuve dans `docker logs` du relecteur, avis en moins de 5 minutes, « Risque … » en tête et relecteurs
   spécialisés nommés à la fin (N800, N818) ; rien sur les lignes vides, « bloquant » seulement pour un défaut démontré, trois fois de suite (N955).
 21. Un projet avec une page web et des tests, issu de `modele-python`. Ticket qui décrit un bug : attendu « Défaut reproduit » dans le ticket, et un film lisible dans la pull request
-  (N810, N819, N820), même si la correction est dans un autre fichier que la page ; un défaut sans page n’a pas de film (N966).
+  (N810, N819, N820), même si la correction est dans un autre fichier que la page ; un défaut sans page n’a pas de film (N966). Sans film, la pull request dit pourquoi (N980).
 22. Lien d’aperçu de cette pull request, depuis le poste de B puis avec le compte A. Attendu : ouvert pour B, « Accès réservé » pour A, plus rien après la fusion ; `free -h` de forge relevé
   avec trois aperçus. Une branche qui ajoute une seconde d’attente à une page : signalée (N816, N821).
 23. `hibou-decoupe` sur un gros ticket, puis `hibou`. Attendu : la deuxième étape ne part qu’après la fusion de la première (N813). `hibou-solutions` sur un autre, en dernier : tableau des trois
   solutions, durée notée (N817).
 24. Fusionne une pull request qui casse un test. Attendu : annulation proposée en moins de 15 minutes, cause juste ; rien d’écrit sur `main` (N811). Pose ensuite l’étiquette `v1.0.0` :
   notes de version fidèles (N812).
-25. Projet avec `.hibou/base` à `postgres` : tests verts chez l’agent et dans la CI, avec « connexion(s) pendant les tests » dans la pull request (N815, N969). `systemctl start hibou-dependances` sur un projet npm figé une version en arrière : pull
+25. Projet avec `.hibou/base` à `postgres` : tests verts chez l’agent et dans la CI, avec « connexion(s) pendant les tests » dans la pull request (N815, N969). N983 : `diagnostic` et la fin de `mettre-a-jour forge` listent les pull requests d’outils en attente ; projet né d’un modèle de la 0.28.0 : sa pull request change aussi l’étape de tests de la CI, en le disant, et la CI passe. `systemctl start hibou-dependances` sur un projet npm figé une version en arrière : pull
   request avec son verrou, CI verte (N814).
 26. Un projet .NET en `net8.0` (application, puis site web), construit par l’agent et par la CI, sans Internet : réussi. Ajoute-lui un paquet absent du miroir. Attendu : l’alerte
   « Dépendance manquante » nomme ce projet (N847) et HibouFactory. Lien « HibouFactory » dans la barre de la forge (comptes A et B) et sur l’accueil : la liste des paquets s’ouvre (N793).

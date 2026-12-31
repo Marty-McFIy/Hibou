@@ -5458,7 +5458,7 @@ sur_proxmox() {  # rôle bundle
   etape "Attente de la VM ($ip)"; attendre_ssh "$ip"; fait "La VM répond."
   saute copie || copier_vers_vm "$role" "$b" "$ip"
   # Connexion Proxmox par Forgejo rejouée aussi en mise à jour (idempotente) : une correction doit atteindre les hôtes existants.
-  if [[ "$role" == forge ]]; then dans_la_vm "$ip" forge ""; sauvegarde_forge; ha_forge; realm_proxmox; controle_apres_maj forge "$ip"; return; fi
+  if [[ "$role" == forge ]]; then dans_la_vm "$ip" forge ""; sauvegarde_forge; ha_forge; realm_proxmox; controle_apres_maj forge "$ip"; rappel_outils "$ip"; return; fi
   dans_la_vm "$ip" "$role" socle
   # En mise à jour, on ne redémarre que si le noyau ou le pilote ont changé. Un nouveau pilote NVIDIA seul ne crée pas
   # reboot-required : l’ancien module reste chargé (« Driver/library version mismatch ») et nvidia-smi échoue : redémarrage aussi.
@@ -5700,6 +5700,27 @@ controle_apres_maj() {  # rôle adresse
     note "Contrôle après mise à jour : $role ne va pas bien${arretes:+ (arrêtés : ${arretes% })}."
     retour_auto "contrôle final raté${arretes:+ (arrêtés : ${arretes% })}"
   fi
+}
+
+# N983 : les outils d’une nouvelle version attendent une relecture humaine, dépôt par dépôt ; tant qu’elle manque, l’ancien reste en service.
+sans_outils() {  # dépôt → ce qui reste éteint sans sa pull request
+  case $1 in
+    hibou-docs) echo "les pages gardent les anciens contrôles, gabarits et outils" ;;
+    hibou-avis) echo "les formulaires d’avis restent ceux d’avant" ;;
+    *) echo "un projet créé d’après $1 part avec l’ancienne CI : ses tests n’ouvrent pas la vraie base, par exemple" ;;
+  esac
+}
+outils_en_attente() {  # adresse de forge → « dépôt lien », une ligne par pull request
+  local d n
+  ssh_vm "$1" "sudo timeout 60 python3 -I /usr/local/lib/hibou/admin/page.py outils-en-attente" 2>/dev/null < /dev/null \
+    | while read -r d n; do echo "$d https://forge.$DOMAINE/hibou/$d/pulls/$n"; done
+}
+rappel_outils() {  # adresse de forge : dernier mot de sa mise à jour
+  local l d lien; [[ -n "${HIBOU_MAJ:-}" ]] || return 0
+  l=$(outils_en_attente "$1") || return 0
+  [[ -n "$l" ]] || return 0
+  note "Reste à faire : relire et fusionner ces pull requests d’outils dans Forgejo."
+  while read -r d lien; do note "$d : $lien. Sans elle, $(sans_outils "$d")."; done <<< "$l"
 }
 
 # Sur l’hôte Proxmox : remet une VM dans son état d’avant la dernière mise à jour (instantané), après confirmation.
@@ -10286,6 +10307,7 @@ service_opencode_un() {  # nom courriel [mot de passe] → service compose de so
     restart: unless-stopped
     $DURCI
     working_dir: /workspace/workspace   # 0.24.0 : dossier ouvert par défaut dans la page web
+    tmpfs: ["/home/node/.config:uid=1000,gid=1000,mode=755"]   # N980 : créé par Docker pour les fichiers montés plus bas, il serait à root et Chromium ne démarrerait pas
     volumes:
       - /srv/workspace/$nom:/workspace
       - /srv/opencode/$nom:/home/node/.local   # sessions et état. Tout .local : monté plus bas, Docker crée .local au nom de root.
@@ -10487,8 +10509,8 @@ outils_par_pr() {  # dépôt dossier_amorce [auteur de la PR, hibou-redac par d�
         || note "$1 : la branche $b n’a pas pu être mise à jour."
     else
     git_auth -C "$tmp/d" push -q -f origin "$b" \
-      && jq -nc --arg b "$b" --arg v "$VERSION_HIBOU" '{head:$b, base:"main", title:("Hibou " + $v + " : mise à jour des outils"),
-           body:"Outils, workflow et gabarits de la nouvelle version du bundle. À relire et fusionner pour que les contrôles des pages les utilisent."}' \
+      && jq -nc --arg b "$b" --arg v "$VERSION_HIBOU" --arg s "$(sans_outils "$1")" '{head:$b, base:"main", title:("Hibou " + $v + " : mise à jour des outils"),
+           body:("Outils, workflow et gabarits de la nouvelle version du bundle. À relire et fusionner : sans elle, " + $s + ".")}' \
       | curl -fsS -K <(config_curl "$ADMIN" "$MDP") "${sudo[@]}" -H 'Content-Type: application/json' -X POST "http://127.0.0.1:3000/api/v1/repos/hibou/$1/pulls" -d @- >/dev/null \
       && note "$1 : outils de la version $VERSION_HIBOU proposés par pull request, à relire et fusionner." \
       || note "$1 : la pull request de mise à jour des outils n’a pas pu être ouverte."
@@ -16286,7 +16308,7 @@ _y = g.montrer_manques("", g.sans_bloc("Voici.\n\n```yaml\nmodele: architecture\
 assert "<!--" not in _y and "---\nmodele: architecture" in _y and "```yaml\nmodele: architecture\ntitre: X\n```" in g.entete_en_bloc(_y), _y
 import inspect, os
 assert inspect.getsource(g.sans_bloc) in open(os.path.join(os.path.dirname(sys.argv[1]), "bouton_publier.py")).read(), "sans_bloc : deux copies différentes"
-# N980 : document repris d'un fichier joint → ce qui n'est pas dans la réponse est dit, sans partir dans la page ; même lecture que l'import en masse.
+# N985 : document repris d'un fichier joint → ce qui n'est pas dans la réponse est dit, sans partir dans la page ; même lecture que l'import en masse.
 _r = g.signaler_pertes("Seuil de 200 messages.\n- Poste 4821", _f + " Seuil : 200 messages.")
 assert _r.endswith("n'est pas dans le document.\n\n- Poste 4821") and g.signaler_pertes("Poste 4821", _f + " 4821") == _f + " 4821" and g.signaler_pertes("Poste 4821", "Bonjour") == "Bonjour", _r
 assert all(g.RE_REPRISE.search(t) for t in ("Reprends ce document dans notre gabarit de procédure", "Mets ce Word au format fiche technique", "Convertis le PDF en guide")) and not any(g.RE_REPRISE.search(t) for t in ("Écris une procédure de sauvegarde", "Rédige un guide d'après ce fichier"))
@@ -16468,7 +16490,7 @@ for t in ("Voici :\n\n```markdown\n" + long + "```\n\nVeux-tu que je la publie ?
 # N932 : en-tête en bloc ```yaml sans filets (affichage de gabarit_auto), après un filet de séparation et une phrase d’introduction.
 y = p.extraire_document("Je vais la rédiger.\n\n---\n\n```yaml\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n```\n\n# Sauvegarde de Forgejo\n\n## Objet\n\nTexte.\n")
 assert y.startswith("---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n") and "rédiger" not in y and p.verdict(y) == "", y
-assert p.extraire_document(doc + "\n---\n\nVeux-tu que je la publie ?\n\n---\n\n**Peut-être oublié** : x.\n\n" + "- Poste 4821\n" * 60) == doc   # N980
+assert p.extraire_document(doc + "\n---\n\nVeux-tu que je la publie ?\n\n---\n\n**Peut-être oublié** : x.\n\n" + "- Poste 4821\n" * 60) == doc   # N985
 assert p.chemin_de(d) == "docs/procedures/sauvegarde-de-forgejo.md" and p.verdict(d) == ""
 assert p.extraire_document("Réponse libre, sans en-tête.") == "" and p.verdict("").startswith("Pas de document Hibou")
 assert "inconnu" in p.verdict(p.extraire_document("---\nmodele: compte-rendu\ntitre: X\n---\n# X\n"))
@@ -16608,17 +16630,18 @@ def deja(cible, source, sortie='[{"depot": "monnaie", "chemin": "m.py", "ligne":
         return [{"name": e} for e in equipes] if p.endswith("/teams") else [{"login": g} for g in gens] if "/collaborators" in p else {"private": prive}
     a.api = api
     try:
-        return "--lire monnaie/m.py (ligne 3)" in a.deja_ecrit("c", "panier", "t")
+        return "--lire monnaie/m.py (ligne 3)" in a.deja_ecrit("c", "panier", "t")[0]
     finally:
         a.dans, a.api = garde
 equipe = (True, ["doc", "dev"], [])
 assert deja(equipe, equipe) and deja((True, ["dev"], []), equipe) and deja((False, ["dev"], []), (False, ["dev"], []))
 assert not deja((True, ["doc", "dev"], ["externe"]), equipe) and not deja(equipe, (True, ["dev"], [])) and not deja((False, ["dev"], []), equipe) and not deja(equipe, equipe, "panne")
-def filme(genre, dit, apres_modele, apres_refait):   # N966 : film déjà là, pas de page, fait par le modèle, refait ici, impossible
+def filme(genre, dit, apres_modele, apres_refait, panne=False, commence=False):   # N966 : film déjà là, pas de page, fait par le modèle, refait ici, impossible
     vus, garde = [], (a.oc, a.attendre, a.api, a.lancer, a.reponse)
     a.attendre, a.reponse = lambda *_: None, lambda *_: dit
     a.oc = lambda url, m, p, corps=None: vus.append("modele")
-    a.lancer = lambda nom, c, depot="", delai=300: (0, genre) if "hibou-app" in c else vus.append("refait") or (0, "")
+    a.lancer = lambda nom, c, depot="", delai=300: ((0, genre) if "hibou-app" in c else (int(panne), "Failed to launch") if "essai-film" in c
+        else (int(not commence), "") if c == "[ -s /tmp/film.js ]" else vus.append("refait") or (0, ""))
     a.api = lambda m, p: [{"body": "<video controls>"}] if (apres_modele and "modele" in vus) or (apres_refait and "refait" in vus) else []
     try:
         return a.filmer("c", "u", "s", __import__("time").time(), "d", 3)[:11], vus
@@ -16626,6 +16649,54 @@ def filme(genre, dit, apres_modele, apres_refait):   # N966 : film déjà là, p
         a.oc, a.attendre, a.api, a.lancer, a.reponse = garde
 assert filme("text/plain", "", 0, 0) == ("", []) and filme("text/html", "SANS PAGE", 0, 0) == ("", ["modele"]) and filme("text/html", "", 1, 0) == ("", ["modele"])
 assert filme("text/html", "", 0, 1) == ("", ["modele", "refait"]) and filme("text/html", "", 0, 0) == ("Pas de film", ["modele", "refait"])
+assert filme("text/html", "SANS PAGE", 0, 0, panne=True) == ("Pas de film", []) and filme("text/html", "SANS PAGE", 0, 1, commence=True) == ("", ["modele", "refait"])   # N980
+def refuse():   # N981, N982 : un refus porte une phrase, et règle aussi les demandes voisines
+    import time, urllib.error
+    garde, demandes, vus = (a.oc, time.sleep), [{"id": "p1"}, {"id": "p2"}], []
+    def oc(url, m, p, corps=None):
+        if m == "GET":
+            return {} if p.endswith("/active") else list(demandes)
+        vus.append(corps)
+        if not demandes:
+            raise urllib.error.HTTPError(p, 404, "", {}, None)
+        demandes.clear()
+    a.oc, time.sleep = oc, lambda _: None
+    try:
+        a.attendre("u", "s", time.time(), "reject"); return vus
+    finally:
+        a.oc, time.sleep = garde
+assert [(v["decision"], "projet" in v["message"]) for v in refuse()] == [("reject", True)] * 2
+assert a.LECTURE[:1] == a.SEUL == [{"action": "question", "resource": "*", "effect": "deny"}]
+# N983 : étape de tests d'un ancien modèle remplacée, CI remise comme avant quand la demande n'en parle pas ; vrai git.
+import os, pathlib, subprocess, tempfile
+modele = pathlib.Path(sys.argv[1]).parents[1].joinpath("modele-projet/.forgejo/workflows/tests.yml").read_text(encoding="utf-8")
+ancien = modele.replace(a.ETAPE_TESTS, "      - name: Dépendances\n        run: |\n          pip install x\n\n      - name: Tests\n        run: |\n          python3 -m pytest -q; fait=1\n")
+assert a.ETAPE_TESTS in modele and ancien != modele and a.ci_a_jour(ancien) == modele and a.ci_a_jour(modele) == a.ci_a_jour(ancien.replace("pytest -q; fait=1", "pytest -x")) == ""
+assert a.PARLE_CI.search("La CI échoue") and a.PARLE_CI.search("le workflow") and not a.PARLE_CI.search("Celui-ci est trop long")
+with tempfile.TemporaryDirectory() as t:
+    f, garde = pathlib.Path(t, "d/.forgejo/workflows/tests.yml"), a.lancer
+    a.lancer = lambda nom, c, depot="", delai=300: (lambda r: (r.returncode, (r.stdout + r.stderr).strip()))(subprocess.run(["sh", "-c", c], cwd=f"{t}/{depot}", capture_output=True, text=True,
+        env={"PATH": os.environ["PATH"], "HOME": t, "GIT_CONFIG_NOSYSTEM": "1", **{f"GIT_{q}_{x}": "x" for q in ("AUTHOR", "COMMITTER") for x in ("NAME", "EMAIL")}}))
+    git = lambda c: a.dans("c", c, "d")[1]
+    f.parent.mkdir(parents=True); f.write_text(ancien); git("git init -q --bare -b main ../o && git init -q -b main && git remote add origin ../o")
+    git("git add -A && git commit -qm m && git push -q origin main && git fetch -q && git checkout -qb agent/1-x"); f.write_text("à moi\n"); f.with_name("neuf.yml").write_text("x"); f.parents[2].joinpath("a.py").write_text("x")
+    git("git add -A && git commit -qm travail && git push -q origin HEAD"); a.remettre_ci("c", "d")
+    assert git("git diff --name-only origin/main origin/agent/1-x") == "a.py" and f.read_text() == ancien, git("git status")
+    assert a.ci_de_la_base("c", "d").startswith("Changement de CI") and f.read_text() == modele and a.ci_de_la_base("c", "d") == "" and git("git status --porcelain") == ""
+    f.write_text("ma CI\n"); assert a.ci_de_la_base("c", "d").startswith("À faire à la main") and f.read_text() == "ma CI\n"
+    git("rm .forgejo/workflows/*"); assert a.ci_de_la_base("c", "d") == ""   # projet sans CI
+    a.lancer = garde
+# N984 : la source d'une fonction reprise est écrite par le code, une seule fois.
+source = "import re\n\ndef euros_fr(montant):\n    \"\"\"À la française.\"\"\"\n    return f\"{montant:,.2f} €\".replace(',', ' ')\n\ndef autre():\n    return re.sub('a', 'b', 'c')\n"
+def cite(ajoute, corps):
+    garde, vus = (a.dans, a.api), []
+    a.dans, a.api = lambda nom, c, depot="": (True, source if "--lire" in c else ajoute), lambda m, p, c=None: vus.append(c["body"]) if c else {"body": corps}
+    try:
+        a.citer_sources("c", "d", 3, [{"depot": "monnaie", "chemin": "m.py", "ligne": 3}, {"depot": "monnaie", "chemin": "n.py", "ligne": 7}]); return vus
+    finally:
+        a.dans, a.api = garde
+copie = "\n".join("+" + l for l in source.splitlines()[2:5])
+assert cite(copie, "Fait.") == ["Fait.\n\nRepris de monnaie/m.py"] and cite(copie, "Repris de monnaie/m.py") == cite("+def euros(x):\n+    return str(x)", "Fait.") == cite(copie.replace("+", " "), "Fait.") == []
 assert [vide("ok"), vide("", "ok"), vide("", "")] == [0, 1, "1 le modèle a rendu une réponse vide, deux fois (fin : stop)"], [vide("", "")]
 v = a.ajouter_regle("", "Utilise pathlib.", 4)   # N804
 assert v == "# Règles du projet\n\n## Règles retenues\n\n- Utilise pathlib. (#4)\n" and a.ajouter_regle(v, "utilise pathlib", 9) is None
@@ -16672,6 +16743,24 @@ m = n.tableau({"p": {"part": 0.02, "lente": None}, "q": {"part": 0.3, "lente": 1
 assert 'hibou_projet_a_ranger{depot="q"} 0.3' in m and m.count("page_lente_secondes{") == 1 and n.tableau({}) == ""
 print("agent, la nuit : autotest réussi")
 PY
+  # N980 : .config à la personne de l'image, dans l'instance jetable comme dans celle de chacun. N981 : personne pour répondre, dans aucune session.
+  grep -q '"--tmpfs", "/home/node/.config:uid=1000' "$ICI_HIBOU/amorces/agent/agent.py" && dans_fonction service_opencode_un 'tmpfs: \["/home/node/.config:uid=1000' \
+    && [[ -z "$(grep -h '"POST", "/session", {' "$ICI_HIBOU"/amorces/agent/*.py "$ICI_HIBOU/amorces/hibou-eval/agents.py" | grep -v '"permissions": \|"location": {"directory": f"/workspace/{d}"},$')" ]] \
+    || erreur "Agent des tickets : réglages de l'instance ou permissions d'une session incomplets (N980, N981)."
+  # N983 : pull requests d'outils en attente, lues dans la base de Forgejo.
+  python3 -I - "$ag/outils.db" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.executescript("""CREATE TABLE user (id, lower_name); CREATE TABLE repository (id, owner_id, lower_name); CREATE TABLE issue (id, repo_id, "index", is_closed); CREATE TABLE pull_request (issue_id, base_repo_id, head_branch);
+INSERT INTO user VALUES (1, 'hibou'), (2, 'alice'); INSERT INTO repository VALUES (1, 1, 'hibou-docs'), (2, 1, 'modele-python'), (3, 2, 'copie');
+INSERT INTO issue VALUES (1, 1, 7, 0), (2, 2, 3, 0), (3, 2, 2, 1), (4, 3, 1, 0), (5, 1, 8, 0);
+INSERT INTO pull_request VALUES (1, 1, 'hibou/outils-0.35.0'), (2, 2, 'hibou/outils-0.35.0'), (3, 2, 'hibou/outils-0.28.0'), (4, 3, 'hibou/outils-0.35.0'), (5, 1, 'essai');""")
+PY
+  [[ "$(HIBOU_FORGEJO_DB="$ag/outils.db" python3 -I "$ICI_HIBOU/amorces/admin/page.py" outils-en-attente | tr '\n' ' ')" == "hibou-docs 7 modele-python 3 " ]] \
+    || erreur "Pull requests d'outils en attente mal lues dans Forgejo (N983)."
+  ( DOMAINE=exemple.lan HIBOU_MAJ=1; ssh_vm() { printf 'hibou-docs 7\nmodele-python 3\n'; }; note() { echo "$*"; }
+    x=$(rappel_outils ip); [[ "$(grep -c '. Sans elle, ' <<< "$x")" == 2 && "$x" == *"hibou-docs : https://forge.exemple.lan/hibou/hibou-docs/pulls/7. Sans elle, les pages"* && "$x" == *"d’après modele-python part"* ]] || exit 1
+    ssh_vm() { return 255; }; [[ -z "$(rappel_outils ip)" ]] || exit 1 ) || erreur "Mise à jour de forge : pull requests d'outils en attente non rappelées (N983)."
   # N811 à N813, N816, N817, N820, N821 : découpage, notes de version, choix d'une solution, aperçus et outils de l'image.
   HIBOU_AGENT_ENV="$ag/env" python3 -I - "$ICI_HIBOU/amorces/agent" "$ag" <<'PY' || erreur "Hibou · Code : découpage, notes de version, aperçus ou outils de l'image incorrects."
 import importlib.util, importlib.machinery, json, os, sys
@@ -18048,6 +18137,11 @@ diagnostic() {  # [--panne] bundle
       local autres; if autres=$(ssh_vm "$ip" "sudo timeout 60 python3 -I /usr/local/lib/hibou/admin/page.py tout-puissants" 2>/dev/null); then
         if [[ -z "$autres" ]]; then diag ok "Un seul compte sans restriction" "${HIBOU_ADMIN_NOM:-compte administrateur de Hibou}"
         else diag attention "Autres comptes sans restriction : ${autres//$'\n'/, }" "dans Forgejo, retire-les de l’équipe Owners et de l’administration du site ; rôle limité : hibou comptes administrateur"; fi
+      fi
+      # N983 : outils de la dernière version pas encore fusionnés.
+      local attente d_o l_o; if attente=$(outils_en_attente "$ip"); then
+        [[ -n "$attente" ]] || diag ok "Aucune pull request d’outils en attente"
+        while read -r d_o l_o; do [[ -z "$d_o" ]] || diag attention "Outils à relire et fusionner : $d_o" "$l_o ; sans elle, $(sans_outils "$d_o")"; done <<< "$attente"
       fi
       # Copie nocturne de Forgejo dans la VM (récupérer un dépôt seul) : la plus récente, moins de 26 h.
       local copie lisible; copie=$(ssh_vm "$ip" "sudo find /srv/forgejo/data/sauvegardes -name 'forgejo-*.zip' -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1")

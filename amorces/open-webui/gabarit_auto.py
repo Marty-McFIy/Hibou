@@ -276,7 +276,7 @@ def consigne_page(chemin: str, page: str, accord: bool) -> str:
 # N900 : rappel bref après le gabarit, là où le modèle lit en dernier : il répondait parfois par des questions au lieu du document.
 CONSIGNE_FERME = ("\n\n---\nÀ faire maintenant : écris le document complet en une seule fois, en commençant par l'en-tête du gabarit. "
                   "Ne pose aucune question avant. Ce que la demande ou le fichier joint ne dit pas, écris « À compléter ».")
-# Document joint à reprendre (N980) : même règle que l'import en masse. Sans elle, ce qui n'a pas de place dans le gabarit disparaissait.
+# Document joint à reprendre (N985) : même règle que l'import en masse. Sans elle, ce qui n'a pas de place dans le gabarit disparaissait.
 CONSIGNE_REPRISE = (" Le fichier joint est à reprendre en entier : chaque étape, commande, valeur, durée, date, nom et numéro de téléphone. "
                     "Ce qui n'a pas de place dans le gabarit va dans la partie la plus proche. « À compléter » seulement si le fichier ne le dit pas.")
 RE_REPRISE = re.compile(r"(?is)\b(?:repren|remet|met[st]|conver|transform|adapt|pass|rang)\w*\b.{0,60}\b(?:documents?|fichiers?|word|pdf|notes?|textes?|pi[eè]ces?|proc[ée]dures?|gabarit)\b")

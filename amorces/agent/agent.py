@@ -128,6 +128,9 @@ def oc(url, m, p, corps=None):
         return json.loads(d).get("data") if d else None
 
 
+REFUS = "Refusé : reste dans le dossier du projet, en lecture seule. Continue sans cette commande."
+
+
 def attendre(url, sid, t0, reponse="once"):
     """Attend le repos, en répondant aux demandes de permission (« once » : acceptées une fois).
 
@@ -140,7 +143,13 @@ def attendre(url, sid, t0, reponse="once"):
         actives = oc(url, "GET", "/session/active") or {}
         for s in {sid, *actives}:   # par session, sous-agents compris : /permission/request ne voit que le dossier par défaut
             for dm in oc(url, "GET", f"/session/{s}/permission") or []:   # personne devant l'écran : ce qu'une personne accepterait, une fois
-                oc(url, "POST", f"/session/{s}/permission/{dm['id']}/reply", {"decision": reponse})
+                # Refus avec une phrase : le modèle le reçoit et continue ; sans elle, OpenCode arrête son étape (N981).
+                corps = {"decision": reponse} | ({"message": REFUS} if reponse == "reject" else {})
+                try:
+                    oc(url, "POST", f"/session/{s}/permission/{dm['id']}/reply", corps)
+                except urllib.error.HTTPError as e:   # un refus règle d'un coup les autres demandes de la session : 404 sur les suivantes (N982)
+                    if e.code != 404:
+                        raise
         calme = 0 if actives else calme + 1
         if calme == 2:
             return
@@ -210,10 +219,12 @@ assert lire_plan("Je lis le code.") == lire_plan("## Étapes\n\n## Tests\n\n- a"
 
 ETATS = ["hibou", "hibou-plan", "hibou-decoupe", "hibou-solutions", "hibou-suite", "hibou-plan-pret", "hibou-fait", "hibou-echec", "hibou-questions"]
 SUIVI = os.path.join(ETAT, "relectures.json")   # pull requests nées d'un ticket : demandeur et dernière remarque vue
+# Personne devant l'écran : l'outil « question » attendrait une réponse jusqu'au bout du temps. Les questions de l'agent passent par le ticket.
+SEUL = [{"action": "question", "resource": "*", "effect": "deny"}]
 # Plan : lecture seule, quoi que le modèle décide ; ces règles passent après celles de l'agent « plan » d'OpenCode.
-LECTURE = [{"action": "shell", "resource": m, "effect": e} for m, e in
-           [("*", "deny")] + [(c, "allow") for c in ("git log*", "git show*", "git diff*", "git status*", "ls*", "cat*", "head*", "tail*",
-                                                     "wc*", "grep*", "rg*", "forgejo-tickets*", "forgejo-chercher*")]]
+LECTURE = SEUL + [{"action": "shell", "resource": m, "effect": e} for m, e in
+                  [("*", "deny")] + [(c, "allow") for c in ("git log*", "git show*", "git diff*", "git status*", "ls*", "cat*", "head*", "tail*",
+                                                            "wc*", "grep*", "rg*", "forgejo-tickets*", "forgejo-chercher*")]]
 
 
 @contextlib.contextmanager
@@ -223,7 +234,8 @@ def instance(depot, n, qui, reglages="/srv/hibou"):
     for d in ("espace", "etat"):
         os.makedirs(f"{travail}/{d}"); os.chown(f"{travail}/{d}", 1000, 1000)
     ca = "/etc/hibou/ca-bundle.crt"
-    cmd = ["docker", "run", "-d", "--name", nom, "--network", "hibou-forge_default",
+    # .config en mémoire : créé par Docker pour les fichiers montés dessous, il serait à root et Chromium ne pourrait pas y écrire (N980).
+    cmd = ["docker", "run", "-d", "--name", nom, "--network", "hibou-forge_default", "--tmpfs", "/home/node/.config:uid=1000,gid=1000,mode=755",
            "-v", f"{travail}/espace:/workspace", "-v", f"{travail}/etat:/home/node/.local",
            "-v", f"{reglages}/opencode.json:/home/node/.config/opencode/opencode.json:ro", "-v", f"{reglages}/ssh:/home/node/.ssh:ro",
            "-v", f"{reglages}/AGENTS.md:/home/node/.config/opencode/AGENTS.md:ro", "-v", "/srv/hibou/npmrc:/home/node/.npmrc:ro", *"-v /srv/hibou/paquets-dev:/etc/hibou/paquets:ro -v /srv/hibou/paquets-dev/settings.xml:/etc/maven/settings.xml:ro -v /srv/hibou/paquets-dev/NuGet.Config:/nuget.config:ro -v /srv/hibou/paquets-dev/cargo.toml:/.cargo/config.toml:ro".split(),
@@ -291,9 +303,49 @@ def corriger_ci(url, sid, t0, trouver, depot):
             break
         oc(url, "POST", f"/session/{sid}/prompt", {"text":
             "La CI de ta pull request échoue. Corrige sur la même branche, commite et fais git push "
-            "(pas de nouvelle pull request). Fin du journal :\n\n" + journal})
+            "(pas de nouvelle pull request). C'est le code qui doit passer : ne change rien dans .forgejo/workflows, sauf si le ticket le demande. Fin du journal :\n\n" + journal})
         attendre(url, sid, t0)
     return pr
+
+
+PARLE_CI = re.compile(r"\bCI\b|(?i:workflow|int[ée]gration continue|\.forgejo|tests\.yml|pipeline|\brunner\b)")   # « CI » en capitales : « celui-ci » n’en parle pas
+# Étape des tests de modele-projet (l'autotest compare) ; avant la 0.35.0, deux étapes sans hibou-tests, donc sans vraie base.
+ETAPE_TESTS = """      - name: Dépendances et tests
+        working-directory: depot
+        run: |
+          if [ -f package.json ]; then
+            npm config set registry "$HIBOU_NPM_REGISTRY"
+            npm config set "${HIBOU_NPM_REGISTRY#*:}:_authToken" "$HIBOU_PAQUETS_JETON"
+          fi
+          # Même commande que l'agent : Makefile « test », pytest, npm, Go, Maven, Gradle, Cargo, .NET ; vraie base si « .hibou/base » existe. 3 : aucun test, pas une erreur.
+          hibou-tests || [ $? = 3 ]
+"""
+
+
+def ci_a_jour(texte):
+    """Workflow d'un projet né d'un ancien modèle, son étape de tests remplacée par celle d'aujourd'hui ; "" si une personne l'a réécrit. Fonction pure."""
+    m = re.search(r"(?ms)^      - name: Dépendances\n.*?(?=^\s*^  \w|\Z)", texte)
+    ancien = m and m[0].count("- name: ") == 2 and "- name: Tests\n" in m[0] and "python3 -m pytest -q; fait=1" in m[0]
+    return texte[:m.start()] + ETAPE_TESTS + texte[m.end():] if ancien else ""
+
+
+def ci_de_la_base(nom, depot):
+    """Le projet a une vraie base, mais sa CI ne lance pas hibou-tests : elle ne peut pas l'ouvrir (N983). Rend la phrase pour la pull request."""
+    f = ".forgejo/workflows/tests.yml"
+    if dans(nom, "[ -z \"$(find .forgejo/workflows .github/workflows -type f 2>/dev/null)\" ] || grep -rqs hibou-tests .forgejo/workflows .github/workflows", depot)[0]:
+        return ""
+    neuf = ci_a_jour(dans(nom, f"cat {f}", depot)[1] + "\n")
+    if neuf and dans(nom, f"echo {base64.b64encode(neuf.encode()).decode()} | base64 -d > {f} && git add {f} && git commit -qm 'CI : hibou-tests, comme dans modele-projet' && git push -q origin HEAD", depot)[0]:
+        return (f"Changement de CI à relire : l'ancienne étape de tests de ce projet n'ouvrait pas la vraie base. `{f}` lance maintenant `hibou-tests`, comme dans modele-projet.")
+    return ("À faire à la main : la CI de ce projet ne lance pas `hibou-tests`, ses tests n'y trouvent donc pas la base de `.hibou/base` (`DATABASE_URL`). "
+            "Dans `.forgejo/workflows`, remplace la commande des tests par `hibou-tests || [ $? = 3 ]`, comme dans modele-projet.")
+
+
+def remettre_ci(nom, depot, depart="$(git merge-base origin/main HEAD)"):
+    """CI changée par l'agent alors que la demande n'en parle pas (N983) : remise comme au départ, par un commit à part."""
+    dans(nom, f"d={depart}; c='.forgejo/workflows .github/workflows'; git diff --quiet $d HEAD -- $c || {{ git rm -rqf --ignore-unmatch $c; "
+              "git -c core.quotePath=false ls-tree -r --name-only $d -- $c | xargs -r -d '\\n' git checkout -q $d --; "
+              "git commit -qm 'CI remise comme avant : la demande n’en parle pas' && git push -q origin HEAD; }", depot)
 
 
 REPRODUIT = {0: "Défaut reproduit : les nouveaux tests échouent sur la branche principale et passent avec la correction.",
@@ -359,13 +411,18 @@ def filmer(nom, url, sid, t0, depot, n):
     _, genre = lancer(nom, "hibou-app demarrer >/dev/null 2>&1 && curl -sL -m 30 -o /dev/null -w '%{content_type}' http://localhost:8080/", depot, 600)
     if "text/html" not in genre:   # pas d'application, ou pas de page
         return ""
+    # Le film est-il possible ici ? Essayé par le code : un navigateur en panne n'est pas un ticket sans page (N980).
+    ok, sortie = dans(nom, "cd /tmp && echo 'await expect(page.locator(\"body\")).toHaveCount(1);' > essai-film.js && hibou-parcours essai-film.js essai-film", depot)
+    if not ok:
+        print(f"{depot}#{n} : navigateur en panne, {sortie[:600]}")
+        return "Pas de film : le navigateur de l'agent ne démarre pas. À essayer à la main avant de fusionner."
     oc(url, "POST", f"/session/{sid}/prompt", {"text":
         "Ta correction est en ligne et l'application tourne sur http://localhost:8080. Relis le ticket : décrit-il quelque chose qu'on voit ou qu'on fait dans une page, même si tu as corrigé "
         "un autre fichier ? Si non, réponds seulement « SANS PAGE ». Si oui, écris dans /tmp/film.js les gestes du ticket, jusqu'au bon résultat vérifié avec « expect » (page est déjà "
         "ouverte sur l'accueil ; hibou-parcours seul donne un exemple), puis lance hibou-parcours /tmp/film.js correction. Si une étape échoue, corrige /tmp/film.js et recommence, deux fois "
         "au plus. Ne change rien au projet. Une fois le parcours suivi jusqu'au bout, lance forgejo-pr : il joint le film."})
     attendre(url, sid, t0)
-    if film() or "SANS PAGE" in reponse(url, sid):
+    if film() or ("SANS PAGE" in reponse(url, sid) and not dans(nom, "[ -s /tmp/film.js ]")[0]):   # un film commencé : il y a bien une page
         return ""
     # Film fait mais pas envoyé : refait et joint ici. Un parcours qui échoue n'est pas joint.
     dans(nom, "[ -s /tmp/film.js ] && hibou-parcours /tmp/film.js correction && forgejo-pr", depot)
@@ -405,7 +462,7 @@ def lecteurs(depot):
 
 
 def deja_ecrit(nom, depot, texte):
-    """Fonctions proches déjà écrites dans d'autres projets, à joindre à la demande (N968), "" sinon : le petit modèle ne pense pas à les chercher.
+    """(texte à joindre à la demande, fonctions) : fonctions proches déjà écrites dans d'autres projets (N968). Le petit modèle ne pense pas à les chercher.
 
     Seulement des projets que tous les lecteurs de celui-ci peuvent déjà ouvrir : le code repris et sa source seront écrits dans la pull request.
     """
@@ -422,13 +479,39 @@ def deja_ecrit(nom, depot, texte):
         trouvees = [f for f in trouvees if ouverts[f["depot"]]]
     except Exception as e:  # noqa: BLE001 : une aide de plus, jamais un arrêt
         print(f"{depot} : fonctions des autres projets non cherchées ({e.__class__.__name__})")
-        return ""
+        return "", []
     if not trouvees:
-        return ""
+        return "", []
     return ("Fonctions déjà écrites dans d'autres projets, qui font peut-être ce que le ticket demande :\n"
             + "\n".join(f"- {f['signature']} : forgejo-chercher --lire {f['depot']}/{f['chemin']} (ligne {f['ligne']})" for f in trouvees)
             + "\nLis-les avant d'écrire du code. Si l'une convient, reprends-la telle quelle au lieu d'en écrire une autre, et écris « Repris de <projet>/<chemin> » dans la description "
-              "de la pull request. Sinon, dis dans cette description, en une ligne, pourquoi elle ne convient pas.\n\n")
+              "de la pull request. Sinon, dis dans cette description, en une ligne, pourquoi elle ne convient pas.\n\n"), trouvees
+
+
+def reprise(ligne, source, ajoute):
+    """La fonction qui commence à cette ligne de la source est-elle dans les lignes ajoutées ? Au moins la moitié de ses lignes, telles quelles. Fonction pure."""
+    lignes = source.splitlines()[ligne - 1:]
+    if not lignes:
+        return False
+    retrait, corps = len(lignes[0]) - len(lignes[0].lstrip()), [lignes[0]]
+    for l in lignes[1:80]:
+        if l.strip() and len(l) - len(l.lstrip()) <= retrait:
+            break
+        corps.append(l)
+    corps = [l.strip() for l in corps if len(l.strip()) >= 12]
+    return len(corps) > 1 and 2 * sum(l in ajoute for l in corps) >= len(corps)
+
+
+def citer_sources(nom, depot, n, trouvees):
+    """Fonction reprise d'un autre projet sans que la pull request n le dise : la source y est ajoutée par le code (N984)."""
+    if not trouvees:
+        return
+    ajoute = {l[1:].strip() for l in dans(nom, "git diff origin/main...HEAD", depot)[1].splitlines() if l.startswith("+")}
+    corps = api("GET", f"/repos/{ORG}/{depot}/pulls/{n}").get("body") or ""
+    neuves = [f"Repris de {f['depot']}/{f['chemin']}" for f in trouvees if f"{f['depot']}/{f['chemin']}" not in corps
+              and reprise(f["ligne"], dans(nom, f"forgejo-chercher --lire {shlex.quote(f['depot'] + '/' + f['chemin'])}")[1], ajoute)]
+    if neuves:
+        api("PATCH", f"/repos/{ORG}/{depot}/pulls/{n}", {"body": corps + "\n\n" + "\n".join(dict.fromkeys(neuves))})
 
 
 def traiter(t, ids, plan=False, confie=""):
@@ -447,7 +530,7 @@ def traiter(t, ids, plan=False, confie=""):
         with instance(depot, n, qui) as (nom, url):
             # Dépôt cloné d'avance et session ouverte dedans : chaque commande de l'agent repart de ce dossier (N936).
             clone, sortie = dans(nom, f"git clone -q git@forge.{DOMAINE}:{ORG}/{depot}.git")
-            session = {"title": f"Ticket {depot}#{n}", "location": {"directory": f"/workspace/{depot}" if clone else "/workspace"}}
+            session = {"title": f"Ticket {depot}#{n}", "location": {"directory": f"/workspace/{depot}" if clone else "/workspace"}, "permissions": SEUL}
             if plan:
                 if not clone:
                     raise RuntimeError(f"dépôt non cloné : {sortie[-200:]}")
@@ -460,14 +543,16 @@ def traiter(t, ids, plan=False, confie=""):
             messages = [c for c in tous[:-10] if est_plan(c)][-1:] * (not any(map(est_plan, tous[-10:]))) + tous[-10:]   # le dernier plan reste, même loin
             fil = "\n\n".join(f"@{(c.get('user') or {}).get('login', '?')} : {(c.get('body') or '').strip()[:6000 if est_plan(c) else 1500]}" for c in messages)
             base = base_du_projet(nom, depot) if clone else ""
+            ailleurs, trouvees = deja_ecrit(nom, depot, f"{t['title']}\n{corps}")
+            ci_libre = PARLE_CI.search("\n".join([t["title"], corps, *(c.get("body") or "" for c in messages if (c.get("user") or {}).get("login") not in COMPTES)]))
             demande = (f"Dans le dépôt {ORG}/{depot}, {'prépare le plan du' if plan else 'traite le'} ticket n° {n} : « {t['title']} ».\n\n{corps}\n\n"
-                       + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "") + deja_ecrit(nom, depot, f"{t['title']}\n{corps}")
+                       + (f"Échanges dans le ticket :\n\n{fil}\n\n" if fil else "") + ailleurs
                        + (consigne_base(base) if base else "")
                        + ("Un plan ne pose pas de question : un choix que le ticket laisse ouvert va dans « À décider », avec ce que tu proposes.\n\n" if plan else
                           "Si la demande est trop floue pour être faite sans deviner, n'écris aucun code : réponds seulement par une ligne "
                           "« QUESTIONS : » suivie de tes questions, courtes et numérotées.\n\n"))
             if plan:
-                demande += ("Lis le code concerné, sans rien modifier, puis réponds seulement par le plan, en Markdown, 40 lignes au plus :\n"
+                demande += (f"Tout le projet est dans /workspace/{depot} : ne cherche rien ailleurs. Lis le code concerné, sans rien modifier, puis réponds seulement par le plan, en Markdown, 40 lignes au plus :\n"
                             "- « **Ce que je vais faire** » : deux phrases ;\n- « **Étapes** » : liste numérotée, avec les fichiers réels à changer ou à créer ;\n"
                             "- « **Tests** » : ce qui prouvera que ça marche ;\n- « **À décider** » : les choix à confirmer, ou « Rien ».")
             else:
@@ -476,25 +561,42 @@ def traiter(t, ids, plan=False, confie=""):
                 if not nuit and defaut(t):
                     demande += ("Ce ticket décrit un défaut. Avant de corriger, écris un test qui échoue à cause de lui, avec l'outil de tests du projet, et lance hibou-reproduire : "
                                 "il doit dire « Défaut reproduit ». Corrige ensuite le code, sans toucher à ce test, jusqu'à ce que hibou-reproduire dise que tes tests passent.\n\n")
+                if not ci_libre:
+                    demande += "Ne change rien dans .forgejo/workflows : ce ticket ne parle pas de la CI.\n\n"
                 demande += ((f"Sinon : le dépôt est déjà cloné dans /workspace/{depot} et chaque commande y démarre ; fais " if clone else
                              f"Sinon fais : forgejo-nouveau-depot {depot} (il clone le dépôt), puis ")
                             + f"une branche agent/{n}-<sujet>, le travail "
                             f"avec ses tests, git add et git commit, puis forgejo-pr \"<titre>\" \"<description>\" (il ajoute « Closes #{n} »).")
             oc(url, "POST", f"/session/{sid}/prompt", {"text": demande})
             terminer(url, sid, t0, "reject" if plan else "once", lire_plan if plan else lambda _: pr_du_ticket(depot, n))
+            avis, depart = "", "$(git merge-base origin/main HEAD)"
+            if not plan and pr_du_ticket(depot, n):
+                if not ci_libre:
+                    remettre_ci(nom, depot)
+                avis = ci_de_la_base(nom, depot) if base else ""
+                depart = dans(nom, "git rev-parse HEAD", depot)[1]
+
+            def verte():   # une CI qui ne peut pas ouvrir la base ne se corrige pas dans le code
+                return pr_du_ticket(depot, n) if avis.startswith("À faire") else corriger_ci(url, sid, t0, lambda: pr_du_ticket(depot, n), depot)
+
             if not plan:
-                pr = corriger_ci(url, sid, t0, lambda: pr_du_ticket(depot, n), depot)
+                pr = verte()
             dernier = reponse(url, sid)
             if pr and base and PARLE_BASE.search(f"{t['title']}\n{corps}\n{fil}"):
                 preuve = base_utilisee(nom, url, sid, t0, depot, base)
-                corriger_ci(url, sid, t0, lambda: pr_du_ticket(depot, n), depot)
+                verte()
+            preuve = "\n\n".join(x for x in (preuve, avis) if x)
             if pr and not nuit and defaut(t):
                 preuve = "\n\n".join(x for x in (preuve, reproduire(nom, url, sid, t0, depot)) if x)
-                corriger_ci(url, sid, t0, lambda: pr_du_ticket(depot, n), depot)
+                verte()
                 try:
                     preuve = "\n\n".join(x for x in (preuve, filmer(nom, url, sid, t0, depot, pr["number"])) if x)
                 except Exception as e:  # noqa: BLE001 : la correction est faite, le film n'est qu'un plus
                     print(f"{depot}#{n} : film non fait ({e.__class__.__name__}: {str(e)[:200]})")
+            if pr:
+                if not ci_libre:
+                    remettre_ci(nom, depot, depart)
+                citer_sources(nom, depot, pr["number"], trouvees)
     except Exception as e:  # noqa: BLE001
         dernier = dernier or f"{e.__class__.__name__}: {str(e)[:200]}"
     duree = int(time.time() - t0)
@@ -596,15 +698,18 @@ def relecture(depot, pr, liste, qui, ids):
             ok, sortie = dans(nom, f"git clone -q --branch {shlex.quote(branche)} git@forge.{DOMAINE}:{ORG}/{depot}.git")
             if not ok:
                 raise RuntimeError(f"branche non clonée : {sortie[-200:]}")
-            sid = oc(url, "POST", "/session", {"title": f"Relecture {depot}#{n}", "location": {"directory": f"/workspace/{depot}"}})["id"]
+            sid = oc(url, "POST", "/session", {"title": f"Relecture {depot}#{n}", "location": {"directory": f"/workspace/{depot}"}, "permissions": SEUL})["id"]
             oc(url, "POST", f"/session/{sid}/prompt", {"text": demande_relecture(depot, pr, liste)})
             attendre(url, sid, t0)
             dernier = reponse(url, sid)
             # Un petit modèle oublie souvent la fin : ce qui est corrigé mais pas envoyé l'est ici (gitleaks compris, dans forgejo-pr).
             if dans(nom, f"[ -n \"$(git status --porcelain --untracked-files=no)\" ] || [ \"$(git rev-list --count {shlex.quote('origin/' + branche + '..HEAD')})\" -gt 0 ]", depot)[0]:
                 dans(nom, "forgejo-pr 'Reprise après relecture'", depot)
+            ci_libre = PARLE_CI.search("\n".join(r["chemin"] + " " + r["texte"] for r in liste))
             if api("GET", base)["head"]["sha"] != avant:
                 corriger_ci(url, sid, t0, lambda: api("GET", base), depot)
+            if not ci_libre:
+                remettre_ci(nom, depot, avant)
             if any(r["qui"] not in COMPTES for r in liste):
                 regle = lire_regle(oc(url, "POST", f"/session/{sid}/generate", {"prompt": DEMANDE_REGLE}))
     except Exception as e:  # noqa: BLE001

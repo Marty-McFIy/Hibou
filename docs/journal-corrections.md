@@ -5678,6 +5678,51 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
 - Preuve : autotest, en échec avec l'ancien code. Vrai Docker, même montage : dossier vide après une mise à jour sans changement avec l'ancien code, modèle vu avec le nouveau ; modèle
   remplacé puis `revenir-modeles` : conteneur trouvé, relancé, bon modèle à chaque fois. À rejouer au banc avec le vrai ComfyUI.
 
+### N980 — Aucun film : Chromium ne démarrait pas dans l'instance de l'agent
+
+- Constat (banc, 0 film sur 6) : « Failed to create headless user data directory », et l'agent concluait « SANS PAGE » : rien dans la pull request.
+- Cause : dans l'instance jetable comme dans celle de chacun, `/home/node/.config` était créé par Docker, au nom de root, pour les fichiers montés dessous. Rejoué avec le Chromium de
+  Debian 12 : lancé à la main, il s'arrête sur ce message ; lancé par `hibou-parcours`, qui lui donne son propre profil, il marche. L'agent lançait donc sans doute aussi Chromium lui-même.
+- Correction : `/home/node/.config` est en mémoire, au nom de la personne de l'image, dans les deux sortes d'instances. `filmer` (agent.py) essaie d'abord un film d'une ligne : en panne, la pull
+  request dit « Pas de film : le navigateur de l'agent ne démarre pas » et le journal du service donne l'erreur. « SANS PAGE » n'est plus cru si un film a été commencé.
+- Preuve : autotest. Vraie Forgejo, vrai Chromium, modèle simulé : film joint malgré « SANS PAGE », phrase écrite avec un navigateur en panne. À rejouer au banc.
+
+### N981 — Plan : un refus arrêtait l'agent
+
+- Constat (banc, 1 plan sur 3) : l'agent lit un dossier hors du projet, reçoit « The user declined this tool call », et rend deux réponses vides.
+- Cause : un refus sans phrase arrête l'étape d'OpenCode 2.6.7. Avec une phrase, il revient au modèle comme une erreur d'outil.
+- Correction (`attendre`) : le refus dit de rester dans le projet et de continuer. La demande de plan et celle de découpage disent où est le projet et de ne rien chercher ailleurs.
+- Trouvé en même temps : l'outil `question` d'OpenCode attendait une réponse que personne ne peut donner, jusqu'au bout des 30 minutes. Il est retiré de toutes les sessions de l'agent ; ses
+  questions passent par le ticket.
+- Preuve : vrai OpenCode 2.6.7, modèle simulé, même suite d'appels : réponse vide puis relance avant, plan du premier coup après ; `question` : échec au bout du temps avant, plan après.
+
+### N982 — Plan : « HTTPError 404 » au bout de quelques secondes
+
+- Constat (banc) : plan arrêté sur cette erreur, sans autre détail. Les travaux de nuit, lancés en même temps, n'y étaient pour rien : nom, port et ménage sont propres à chaque instance.
+- Cause : le modèle lance souvent plusieurs outils à la fois. Refuser le premier règle d'un coup les autres demandes de la session ; répondre à la suivante donnait 404, et tout le plan tombait.
+- Correction (`attendre`) : une demande déjà réglée est passée.
+- Preuve : vrai OpenCode, deux lectures hors du projet à la fois : 404 au bout de 6 s avant, plan après. Autotest.
+
+### N983 — CI d'un projet réécrite par l'agent, et pull requests d'outils oubliées
+
+- Constat (banc, vraie base 0 sur 3) : `KeyError: DATABASE_URL` dans la CI ; l'agent réécrivait `tests.yml` à sa façon.
+- Cause : un projet garde la CI du modèle qui l'a créé, et l'ancienne ne lance pas `hibou-tests`. Celle qui le fait attendait, dans `modele-python`, une pull request « mise à jour des outils »
+  jamais fusionnée. Rien ne la montrait, et le manuel ne citait que celle de `hibou-docs`.
+- Correction :
+    - la fin de `mettre-a-jour forge` et `diagnostic` donnent chaque pull request d'outils en attente, son lien et ce qui reste éteint sans elle ; le manuel les cite toutes. Aucune n'est fusionnée seule ;
+    - projet avec `.hibou/base` dont la CI ne lance pas `hibou-tests` : l'ancienne étape de tests de Hibou est remplacée par celle du modèle, dans la même pull request, qui le dit. CI réécrite par
+      une personne : rien n'est touché, la pull request dit quoi changer ;
+    - ticket ou relecture qui ne parle pas de la CI : un changement de l'agent dans `.forgejo/workflows` est remis comme avant, par un commit à part.
+- Preuve : autotest, avec un vrai dépôt git. Vraie Forgejo 17.0.5 : CI réécrite, remise, puis remplacée ; le résultat est identique au modèle du jour, à partir des `tests.yml` de la 0.17.0 à la
+  0.28.0. Le runner avec la vraie base est à rejouer au banc.
+
+### N984 — Fonction reprise d'un autre projet sans dire d'où elle vient
+
+- Constat (banc, 1 fois sur 3) : `euros_fr` reprise d'un autre dépôt, source absente de la pull request.
+- Correction (`citer_sources`, agent.py) : le code compare les lignes ajoutées aux fonctions proposées avec le ticket. Si au moins la moitié des lignes de l'une y est telle quelle et que la
+  description ne cite pas son fichier, « Repris de <projet>/<chemin> » y est ajouté. Une fonction réécrite avec d'autres mots n'est pas reconnue.
+- Preuve : autotest, et vraie Forgejo : source ajoutée une seule fois.
+
 ### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
 
 - Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).

@@ -7,7 +7,7 @@ Une demande valable (liste fermée d'actions.py) est signée avec la clé de la 
 et déposée dans la file. L'hôte Proxmox vient la chercher (connexion sortante de l'hôte, jamais l'inverse), vérifie la
 signature avec la clé publique qu'il a retenue, revérifie la demande, l'exécute et rend son compte rendu, affiché ici.
 Ligne de commande (root, appelée par l'hôte en SSH) : page.py prendre | page.py rendre <id> <statut> (compte rendu sur stdin)
-| page.py compte <nom> | page.py tout-puissants.
+| page.py compte <nom> | page.py tout-puissants | page.py outils-en-attente.
 """
 import hmac, html, http.server, json, os, re, sqlite3, subprocess, sys, time, urllib.parse, uuid
 
@@ -98,6 +98,16 @@ def tout_puissants():
     """Autres comptes que le principal, propriétaires de l'organisation ou administrateurs de Forgejo."""
     p = principal()
     return sorted(n for n, c in comptes_forgejo().items() if n != p and c["actif"] and (c["site"] or "owners" in c["equipes"]))
+
+
+def outils_en_attente():
+    """[(dépôt, numéro)] : pull requests « mise à jour des outils » de Hibou que personne n'a encore fusionnées (N983)."""
+    f = sqlite3.connect(f"file:{FORGEJO}?mode=ro", uri=True, timeout=10)
+    try:
+        return f.execute('SELECT r.lower_name, i."index" FROM pull_request p JOIN issue i ON i.id = p.issue_id JOIN repository r ON r.id = p.base_repo_id '
+                         "JOIN user o ON o.id = r.owner_id WHERE o.lower_name = 'hibou' AND NOT i.is_closed AND p.head_branch LIKE 'hibou/outils-%' ORDER BY 1, 2").fetchall()
+    finally:
+        f.close()
 
 
 ACCES = os.environ.get("HIBOU_ACCES", "/root/hibou-acces.txt")
@@ -884,6 +894,8 @@ if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
         print(etat_compte(sys.argv[2])); sys.exit(0)
     if sys.argv[1:2] == ["tout-puissants"]:
         print("\n".join(tout_puissants())); sys.exit(0)
+    if sys.argv[1:2] == ["outils-en-attente"]:
+        print("".join(f"{d} {n}\n" for d, n in outils_en_attente()), end=""); sys.exit(0)
     ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True).stdout
     m = re.search(r"inet ([0-9.]+)/", ip)
     http.server.ThreadingHTTPServer((m.group(1) if m else "127.0.0.1", 8094), R).serve_forever()

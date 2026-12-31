@@ -1613,7 +1613,9 @@ Le cluster ou son stockage est perdu, et tu avais activé la copie hors cluster 
     ./hibou essai                     # sur l’hôte de forge
     ```
 
-5. Préviens l’équipe : chacun relance l’installateur sur son poste (chapitre 5). Dans `hibou-docs`, relis et fusionne la pull request « mise à jour des outils » s’il y en a une.
+5. Préviens l’équipe : chacun relance l’installateur sur son poste (chapitre 5). Puis relis et fusionne chaque pull request « mise à jour des outils ».
+   Il peut y en avoir une dans `hibou-docs`, `hibou-avis`, `modele-projet` et chaque `modele-<langage>`. La fin de la mise à jour de forge et `./hibou diagnostic` en donnent la liste, avec le lien et ce qui reste éteint sans elle. Hibou ne les fusionne jamais seul.
+   Un projet déjà créé garde sa propre CI : quand il en a besoin, l’agent propose le changement dans sa pull request et le dit.
 
 Seul ce qui a changé est copié. Comptes, dépôts, conversations et sessions sont gardés. Si un hôte porte plusieurs VM, `./hibou mettre-a-jour tout` les enchaîne avec une seule phrase de passe. Tu peux aussi programmer la mise à jour depuis la page
 d’administration (chapitre 12).

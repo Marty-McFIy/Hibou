@@ -1,0 +1,24 @@
+#!/bin/sh
+# hibou-reproduire : les tests de cette branche attrapent-ils le défaut ? Ils sont rejoués sur main, sans la correction (N810).
+# 0 : ils échouent sur main et passent ici. 1 : ils passent déjà sur main. 2 : aucun test ajouté ou modifié.
+# 3 : ils échouent sur main et ici (défaut reproduit, reste à corriger). 4 : les tests de main échouent déjà, rien à conclure.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+git fetch -q origin main
+depart=$(git merge-base HEAD origin/main)
+d=$(mktemp -d); trap 'git worktree remove -f "$d/main" 2>/dev/null || true; rm -rf "$d"' EXIT
+{ git -c core.quotePath=false diff --name-only --diff-filter=d "$depart"; git -c core.quotePath=false ls-files --others --exclude-standard; } | sort -u \
+  | grep -E '(^|/)(tests?|__tests__|specs?)/|(^|/)test_|[._-](test|spec)\.[A-Za-z]+$|_test\.[A-Za-z]+$|Tests?\.[A-Za-z]+$|\.Tests/' > "$d/tests" || true
+[ -s "$d/tests" ] || { echo "Aucun test ajouté ou modifié : écris d'abord celui qui montre le défaut."; exit 2; }
+git worktree add -q --detach "$d/main" "$depart"
+[ ! -d node_modules ] || ln -s "$PWD/node_modules" "$d/main/node_modules"
+rc=0; (cd "$d/main" && hibou-tests) > "$d/avant" 2>&1 || rc=$?
+case $rc in 0|3) ;; *) tail -20 "$d/avant"; echo "Les tests de main échouent déjà, sans les tiens : rien à conclure."; exit 4 ;; esac
+set --; while IFS= read -r f; do
+  mkdir -p "$d/main/$(dirname "$f")"; cp "$f" "$d/main/$f"
+  case "$(basename "$f")" in test_*.py|*_test.py) set -- "$@" "$f" ;; esac
+done < "$d/tests"
+rc=0; (cd "$d/main" && hibou-tests "$@") > "$d/main.log" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] || { echo "Ces tests passent déjà sur main : ils ne montrent pas le défaut."; exit 1; }
+if hibou-tests > "$d/ici.log" 2>&1; then echo "Défaut reproduit : ces tests échouent sur main et passent avec ta correction."
+else tail -20 "$d/ici.log"; echo "Défaut reproduit : ces tests échouent sur main. Reste à corriger, ils échouent encore ici."; exit 3; fi

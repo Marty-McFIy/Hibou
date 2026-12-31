@@ -1,7 +1,7 @@
 """
 title: Lire une archive .zip
 author: Hibou
-version: 0.3.0
+version: 0.3.1
 description: Une archive .zip jointe au chat est ouverte côté serveur : chaque fichier texte ou code est transmis à Hibou comme s'il avait été joint seul ; le reste est listé avec la raison. « Range cette charte » la dépose dans hibou-chartes par pull request.
 """
 # 0.16.0 (#42) : Open WebUI ne lit pas les .zip. Bibliothèque standard seulement ; lire() est pure et testée par l'autotest.
@@ -235,7 +235,7 @@ class Filter:
                 f"pull request puis de la fusionner ; ensuite elle demande « exporte en Word avec la charte {nom} »."
                 + (f" Fichiers écartés :{reste}" if reste else ""))
 
-    async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
+    async def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None, __metadata__: dict = None) -> dict:
         from open_webui.models.files import Files
         fichiers = body.get("files") or (body.get("metadata") or {}).get("files") or []
         messages = body.get("messages") or []
@@ -280,6 +280,8 @@ class Filter:
             body["files"] = gardes
         if (body.get("metadata") or {}).get("files") is not None:
             body["metadata"]["files"] = gardes
+        if __metadata__ is not None:
+            __metadata__["hibou_joint"] = True   # le contenu est dans le message : dit au modèle après la liste des bases (retouche_partage_owui)
         ajout = "".join(ajouts)
         c = dernier.get("content")
         if isinstance(c, list):

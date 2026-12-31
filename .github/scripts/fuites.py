@@ -13,7 +13,7 @@ Le compte rendu donne le fichier, la ligne et la règle, jamais la valeur : le j
 import ipaddress, os, re, subprocess, sys
 
 # Exemples permis dans la documentation et les tests.
-RESEAUX = [ipaddress.ip_network(r) for r in ("10.0.0.0/24", "10.99.0.0/24", "10.1.2.3/32", "172.16.0.0/32", "172.16.5.4/32", "172.18.0.0/28",
+RESEAUX = [ipaddress.ip_network(r) for r in ("10.0.0.0/24", "10.99.0.0/24", "10.1.2.3/32", "172.16.0.0/32", "172.16.5.4/32", "172.18.0.0/28", "172.19.0.2/32",   # 172.19.0.2 : premier conteneur du deuxième réseau de Docker, partout le même (N942)
                                              "192.168.0.0/32", "192.168.1.50/32", "192.168.10.0/24", "192.168.11.1/32")]
 DOMAINES = re.compile(r"(^|\.)(hibou\.lan|x\.lan|exemple\.lan|essai\.lan|atelier\.lan|docker\.internal|(exemple|example)\.[a-z]+|x\.fr|squidfunk\.com|"
                       r"anthropic\.com|users\.noreply\.github\.com|repo\.local|handoff\.local|user\.home)$", re.I)

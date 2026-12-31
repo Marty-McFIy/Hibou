@@ -9,8 +9,19 @@ class Reserve(Exception):
     """Pas un échec, mais à regarder."""
 
 
+def garder(titre):
+    """Essai raté : la demande et les réponses entières restent dans le journal du passage (dossier « journaux ») ; le ménage efface la conversation."""
+    if "texte" not in derniere:
+        return
+    texte, brut = derniere.pop("texte"), bruts.get(derniere["aid"]) or ""   # dites une seule fois
+    print("# " + "\n# ".join([f"Raté, {titre}. Demande : {derniere['demande']}", f"Annoncé : {statuts.get(derniere['aid'])} ; outils : {derniere['outils']}",
+                              *(["Écrit par le modèle, avant les filtres :", *brut.splitlines()] if brut.strip() != texte.strip() else []),
+                              "Réponse affichée :", *texte.splitlines()]), flush=True)
+
+
 def controle(libelle, fonction, *a):
     """Lance un essai et note son résultat ; un essai raté n’arrête jamais les suivants. Texte rendu : détail du compte rendu."""
+    derniere.pop("texte", None)
     try:
         etat, detail = "ok", fonction(*a) or ""
     except Saute as e:
@@ -19,6 +30,7 @@ def controle(libelle, fonction, *a):
         etat, detail = "attention", e
     except AssertionError as e:
         etat, detail = "echec", e
+        garder(libelle)
     except urllib.error.HTTPError as e:
         etat, detail = "echec", f"HTTP {e.code} {e.read()[:150].decode(errors='replace')}"
     except Exception as e:  # noqa: BLE001 : chaque essai est indépendant
@@ -32,10 +44,12 @@ def taux(fonction, *a, fois=5, seuil=4):
     def essai():
         rates, detail = [], ""
         for _ in range(fois):
+            derniere.pop("texte", None)
             try:
                 detail = fonction(*a) or detail
             except AssertionError as e:
                 rates.append(str(e))
+                garder(fonction.__name__)
         bilan = f"{fois - len(rates)} fois sur {fois}" + (f", {detail}" if detail else "") + (f" ; ratés : {' | '.join(rates[-3:])}" if rates else "")
         assert fois - len(rates) >= seuil, f"{bilan} ; il en faut {seuil}"
         return bilan
@@ -47,12 +61,14 @@ def mesure(nom, valeur):
     print(f"M\t{nom}\t{valeur}", flush=True)
 
 
-def ecran(nom, url):
-    """Page à photographier à l’étape « captures », avec le compte a ; une seule par nom."""
+def ecran(nom, url, question="", attendu="", fichier="", contenu=""):
+    """Page à photographier à l’étape « captures », avec le compte a. question : posée d’abord dans la page du chat, fichier joint, pour ce qui
+    ne marche que dans un vrai navigateur ; « attendu » est cherché dans la réponse, espaces mises à part.
+    Une seule page par nom."""
     if nom in _ecrans:
         return
     _ecrans.add(nom)
-    print(f"C\t{nom}\t{url}", flush=True)
+    print("\t".join(("C", nom, url, question, attendu, fichier, base64.b64encode(contenu.encode()).decode())).rstrip("\t"), flush=True)
 
 
 def admin_forge(m, p, corps=None):

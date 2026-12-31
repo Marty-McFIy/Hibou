@@ -1,6 +1,6 @@
 // Captures du banc (« hibou banc ») : ouvre chaque écran comme une personne, en Brume, en Nuit et au téléphone, avec le Chromium de
 // l’image docs-builder, sur forge. Vérifie au passage que l’écran s’affiche et que le panneau « Créations » dessine tout.
-// node captures.js <domaine> <liste « nom<TAB>adresse »> <dossier de sortie> ; comptes en JSON sur l’entrée standard, jamais affichés.
+// node captures.js <domaine> <liste « nom<TAB>adresse[<TAB>question<TAB>attendu<TAB>fichier<TAB>contenu en base64] »> <dossier de sortie> ; comptes en JSON sur l’entrée standard, jamais affichés.
 const fs = require('fs'), path = require('path');
 const [, , DOMAINE, LISTE, SORTIE] = process.argv;
 const MODES = [
@@ -52,17 +52,50 @@ async function creations(page) {
   });
 }
 
+// Question posée dans la page du chat, fichier joint, comme une personne : le calcul sur un tableau se fait dans son navigateur (N772).
+// La conversation obtenue devient l’écran à photographier.
+async function poser(page, e, compte) {
+  await ouvrir(page, e.url, compte);
+  if (e.fichier) {
+    const f = path.join(SORTIE, '..', e.fichier); fs.writeFileSync(f, Buffer.from(e.contenu, 'base64'));
+    await (await page.waitForSelector('input[type=file]:not([webkitdirectory])')).uploadFile(f);
+    await page.waitForFunction(nom => document.body.innerText.includes(nom), {timeout: 60000}, path.parse(e.fichier).name);
+    await page.waitForFunction(() => !document.querySelector('#send-message-button')?.disabled, {timeout: 60000}).catch(() => {});
+    await dormir(3000);
+    fs.rmSync(f);
+  }
+  await page.click('#chat-input'); await page.keyboard.type(e.question); await dormir(500); await page.keyboard.press('Enter');
+  const reponse = () => page.evaluate(() => [...document.querySelectorAll('.chat-assistant, [id^=response-content-container]')].map(x => x.innerText).join(' ').replace(/\s/g, ''));
+  for (let t = 0; t < 300; t++) {
+    await dormir(1000);
+    if ((await reponse()).includes(e.attendu) && new URL(page.url()).pathname.startsWith('/c/')) {
+      e.url = page.url();
+      if (!/graphique/.test(e.question)) return;
+      await page.waitForSelector('.chat-assistant img[src*="/api/v1/files/"]', {timeout: 60000}).catch(() => { throw new Error('résultat juste, mais pas de graphique'); });
+      return;
+    }
+  }
+  if (new URL(page.url()).pathname.startsWith('/c/')) e.url = page.url();
+  throw new Error(`« ${e.attendu} » absent de la réponse en 5 min : « ${(await reponse()).slice(-120)} »`);
+}
+
 (async () => {
   const comptes = JSON.parse(fs.readFileSync(0, 'utf8')), {essai: E, admin: A} = comptes;
   const depuis = process.env.HIBOU_PUPPETEER || '/usr/local/lib/node_modules/@mermaid-js/mermaid-cli';
   const puppeteer = require(require.resolve('puppeteer', {paths: [depuis, path.dirname(path.dirname(depuis))]}));
-  const ecrans = fs.readFileSync(LISTE, 'utf8').split('\n').filter(Boolean).map(l => l.split('\t')).map(([nom, url]) => ({nom, url, compte: E}));
+  const ecrans = fs.readFileSync(LISTE, 'utf8').split('\n').filter(Boolean).map(l => l.split('\t')).map(([nom, url, question, attendu, fichier, contenu]) => ({nom, url, question, attendu, fichier, contenu, compte: E}));
   ecrans.push({nom: 'administration', url: `https://accueil.${DOMAINE}/admin/`, compte: A});
   // Les noms de la forge mènent à cette machine ; la validité des certificats est contrôlée par « hibou essai ».
   const nav = await puppeteer.launch({acceptInsecureCerts: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=fr-FR',
     `--host-resolver-rules=MAP *.${DOMAINE} 127.0.0.1, MAP ${DOMAINE} 127.0.0.1`], ...(process.env.HIBOU_CHROME ? {executablePath: process.env.HIBOU_CHROME} : {})});
   const fautes = new Map(), nombres = new Map();
   try {
+    for (const e of ecrans.filter(x => x.question)) {
+      const ctx = await nav.createBrowserContext(), page = await ctx.newPage();
+      await page.setViewport(MODES[0].viewport);
+      await poser(page, e, e.compte).catch(x => fautes.set(e.nom, [x.message]));
+      await ctx.close();
+    }
     // Les trois modes en même temps ; les écrans d’un mode l’un après l’autre, avec une seule connexion.
     await Promise.all(MODES.map(async mode => { for (const compte of new Set(ecrans.map(e => e.compte))) {
       const ctx = await nav.createBrowserContext(), page = await ctx.newPage(), cdp = await page.createCDPSession();

@@ -1,7 +1,7 @@
 """
 title: Documenter un dépôt
 author: Hibou
-version: 0.2.3
+version: 0.2.4
 description: Lit un dépôt de l'organisation hibou et rédige sa fiche technique et son document d'architecture avec les gabarits de hibou-docs, puis ouvre une pull request à relire.
 """
 # Modèle « Hibou · Documenter un dépôt » (0.11.0) : un enchaînement fixe, sans appel d'outil laissé au choix du modèle.
@@ -203,9 +203,11 @@ class Pipe:
         personne = re.sub(r"[^a-z0-9-]", "-", (courriel.split("@")[0] or auteur).lower()).strip("-") or "inconnu"
         if inventaire:
             personne = "inventaire"
-        nouvelle = f"redaction/{personne[:30]}/documenter-{nom.lower()[:40]}" + datetime.datetime.now().strftime("-%Y%m%d%H%M")
+        nouvelle = f"redaction/{personne[:30]}/documenter-{nom.lower()[:40]}" + datetime.datetime.now().strftime("-%Y%m%d%H%M%S")
+        creee = False
         try:
             api("POST", f"/repos/{depot_docs}/branches", json={"new_branch_name": nouvelle, "old_branch_name": "main"})
+            creee = True
             for chemin, titre, contenu in resultats:
                 donnees = {"branch": nouvelle, "message": f"Documentation de {nom} : {titre}",
                            "content": base64.b64encode(contenu.encode()).decode(),
@@ -227,8 +229,8 @@ class Pipe:
                         + (f"mise à jour par l'inventaire vivant : {demande.strip()}. " if inventaire else f"demandée par {auteur}. ") +
                         "Les « À compléter » sont à remplir ; rien n'est inventé. Le runner vérifie le style, les sections et les schémas."})
         except requests.HTTPError as e:
-            try:   # pas de branche vide laissée dans hibou-docs
-                api("DELETE", f"/repos/{depot_docs}/branches/{requests.utils.quote(nouvelle, safe='')}")
+            try:   # pas de branche vide laissée dans hibou-docs ; déjà là, c'est celle d'une autre proposition (N952)
+                creee and api("DELETE", f"/repos/{depot_docs}/branches/{requests.utils.quote(nouvelle, safe='')}")
             except requests.RequestException:
                 pass
             return f"Forgejo a refusé la publication ({e.response.status_code if e.response is not None else e}). Documents rédigés :\n\n" + \

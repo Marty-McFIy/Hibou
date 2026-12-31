@@ -12,8 +12,8 @@ CONSIGNE_DOC = ("Tu es Hibou, assistant de rédaction technique. Tu écris en fr
                 "Ne pose pas de question : rédige directement.")
 
 
-def appeler(api, cle, modele, messages, contexte):
-    corps = json.dumps({"model": modele, "messages": messages, "temperature": 0.2, "max_tokens": 8192}).encode()
+def appeler(api, cle, modele, messages, contexte, reglages):
+    corps = json.dumps({"model": modele, "messages": messages, "temperature": 0.2, "max_tokens": 8192, **reglages}).encode()
     req = urllib.request.Request(f"{api}/chat/completions", corps, {"Content-Type": "application/json", "Authorization": f"Bearer {cle}"})
     debut = time.monotonic()
     try:
@@ -205,7 +205,9 @@ def main():
     a.add_argument("--recul", type=float, default=0.10, help="baisse de score (0 à 1) qui déclenche le garde-fou")
     a.add_argument("--tours", type=int, default=1, help="fois où chaque tâche est faite (comparaison de deux modèles : 3)")
     a.add_argument("--sortie", help="totaux par famille du premier modèle (JSON), pour « hibou comparer-modeles »")
+    a.add_argument("--min-p", type=float, help="seuil min_p envoyé au modèle (essai d’un réglage) ; sans cette option, celui du serveur")
     o = a.parse_args()
+    reglages = {} if o.min_p is None else {"min_p": o.min_p}
     if o.cle_fichier:
         o.cle = pathlib.Path(o.cle_fichier).read_text().strip()
 
@@ -218,7 +220,7 @@ def main():
     dossier = ICI / "resultats" / jour
     dossier.mkdir(parents=True, exist_ok=True)
     # B94 : serveur et secondes dans le nom ; doc et dev évalués en même temps écrivaient le même fichier.
-    fichier = dossier / f"evaluation-{o.serveur + '-' if o.serveur else ''}{datetime.datetime.now():%H%M%S}.csv"
+    fichier = dossier / f"evaluation-{o.serveur + '-' if o.serveur else ''}{'' if o.min_p is None else f'min-p-{o.min_p:g}-'}{datetime.datetime.now():%H%M%S}.csv"
     lignes = []
 
     for modele in o.modeles.split(",") * o.tours:
@@ -228,7 +230,7 @@ def main():
         if "code" in familles:
             for t in sorted((ICI / "taches/code").iterdir()):
                 msg = [{"role": "system", "content": CONSIGNE_CODE}, {"role": "user", "content": (t / "enonce.md").read_text()}]
-                rep, duree, sortie = appeler(o.api, o.cle, modele, msg, contexte)
+                rep, duree, sortie = appeler(o.api, o.cle, modele, msg, contexte, reglages)
                 score, remarque = noter_code(t, rep, isoler)
                 (rep_dir / f"code-{t.name}.md").write_text(rep)
                 lignes.append([jour, modele, "code", t.name, score, round(duree, 1), sortie, remarque, ""])
@@ -239,7 +241,7 @@ def main():
                 template = (ICI / "templates" / f"{spec['modele']}.md").read_text()
                 msg = [{"role": "system", "content": CONSIGNE_DOC + "\n\nTemplate :\n\n" + template},
                        {"role": "user", "content": f"Sujet : {spec['sujet']}\n\nNotes : {spec['notes']}"}]
-                rep, duree, sortie = appeler(o.api, o.cle, modele, msg, contexte)
+                rep, duree, sortie = appeler(o.api, o.cle, modele, msg, contexte, reglages)
                 score, remarque, texte = noter_doc(spec, rep)
                 if rep.startswith("[erreur API"):  # pas de réponse : zéro, pas « en-tête, sections »
                     score, remarque, texte = 0, rep[1:-1], rep
@@ -252,7 +254,7 @@ def main():
                 image = base64.b64encode(t.with_suffix(".png").read_bytes()).decode()
                 msg = [{"role": "user", "content": [{"type": "text", "text": spec["question"]},
                                                     {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image}"}}]}]
-                rep, duree, sortie = appeler(o.api, o.cle, modele, msg, contexte)
+                rep, duree, sortie = appeler(o.api, o.cle, modele, msg, contexte, reglages)
                 score, remarque = noter_vision(spec, rep)
                 if rep.startswith("[erreur API"):
                     score, remarque = 0, rep[1:-1]

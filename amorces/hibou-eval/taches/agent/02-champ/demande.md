@@ -1,0 +1,1 @@
+Ajoute un champ `fournisseur` (texte, vide par défaut) aux articles, partout où un article passe : création, enregistrement, relecture, import et export CSV (dernière colonne), recherche (le mot cherché peut être le fournisseur) et fiche affichée (« Fournisseur : … », ligne absente s'il est vide). Les fichiers JSON et CSV déjà enregistrés, sans ce champ, doivent toujours se lire.

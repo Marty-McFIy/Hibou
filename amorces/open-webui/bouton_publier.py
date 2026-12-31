@@ -1,7 +1,7 @@
 """
 title: Publier la réponse
 author: Hibou
-version: 0.1.0
+version: 0.1.1
 description: Bouton sous chaque réponse du chat : le document rédigé par Hibou part dans la documentation (hibou-docs) par une pull request à relire.
 """
 # Comme pour l'export (bouton_exporter), le 9B n'appelle pas toujours l'outil de publication : ce bouton ne dépend pas du modèle.
@@ -30,17 +30,47 @@ def nettoyer(texte: str) -> str:
     return texte.strip()
 
 
+CHAMP = r"(?:[A-Za-z_][\w-]*:[^\n]*|[ \t]+[^\n]*|- [^\n]*)\n"
+RE_ENTETE_BLOC = re.compile(rf"^(`{{3,}}|~{{3,}})[a-z]*[ \t]*\n(?:---[ \t]*\n)?((?:{CHAMP})*?modele:[^\n]*\n(?:{CHAMP})*)(?:---[ \t]*\n)?\1[ \t]*$", re.M)
+
+
+def sans_bloc(texte: str) -> str:
+    """Document entier mis dans un bloc de code par le modèle : le bloc est ôté. Un schéma ou des commandes dans le document
+    ont leurs propres blocs, et le premier fermait celui du document : page coupée là (N977). En-tête seul en bloc ```yaml, avec ou
+    sans filets (N932, N979) : remis entre filets, sinon aucune correction ne reconnaît le document. Fonction pure."""
+    texte = texte or ""
+    e = RE_ENTETE_BLOC.search(texte)
+    if e and not re.search(rf"^---\n(?:{CHAMP})*?modele:", texte[:e.start()], flags=re.M):
+        return texte[:e.start()] + "---\n" + e[2] + "---" + texte[e.end():]
+    debut = re.search(r"^(`{3,})(?:markdown|md)?[ \t]*\n(?=---\n(?:(?!^---$).)*?^modele:)", texte, flags=re.S | re.M)
+    if not debut:
+        return texte
+    clotures = [c for c in re.finditer(r"^(`{3,})([^`\n]*)$\n?", texte[debut.end():], flags=re.M) if len(c[1]) >= len(debut[1])]
+    corps, i = texte[debut.end():], 0
+    while i < len(clotures):
+        suivante = clotures[i + 1] if i + 1 < len(clotures) else None
+        if not clotures[i][2].strip() and (suivante is None or suivante[2].strip()):   # seule, et rien à fermer ensuite : fin du document
+            suite = corps[clotures[i].end():].strip("\n")   # « Veux-tu que je la publie ? » : après un filet, hors du document
+            corps = corps[:clotures[i].start()] + (f"\n---\n\n{suite}" if suite else "")
+            break
+        i += 2
+    return texte[:debut.start()] + corps
+
+
+_doc = "---\nmodele: procedure\n---\n# X\n\n```mermaid\nA\n```\n\n```\nls\n```\n\n## Fin\n"
+for _avant, _apres in (("Voici :\n\n```markdown\n" + _doc + "```\n\nVeux-tu la publier ?", "Voici :\n\n" + _doc + "\n---\n\nVeux-tu la publier ?"), ("```\n" + _doc + "```", _doc),
+                       ("````md\n" + _doc + "````\n", _doc), ("```markdown\n" + _doc, _doc), (_doc, _doc), ("```markdown\n" + _doc + "```\n\n```bash\nls\n```", _doc + "\n---\n\n```bash\nls\n```"),
+                       ("```markdown\n# Sans modèle\n```", "```markdown\n# Sans modèle\n```"),
+                       *((f"Voici.\n\n---\n\n```{_l}\n{_f}date: 1\nmodele: x\nsections:\n  - A\n{_f}```\n\n# X\n\n```sh\nls\n```\n", "Voici.\n\n---\n\n---\ndate: 1\nmodele: x\nsections:\n  - A\n---\n\n# X\n\n```sh\nls\n```\n")
+                         for _l in ("yaml", "") for _f in ("", "---\n"))):
+    assert sans_bloc(_avant) == _apres, (_avant, sans_bloc(_avant))
+
+
 def extraire_document(texte: str) -> str:
     """Le document Hibou contenu dans la réponse : d'un en-tête YAML (avec « modele: ») jusqu'à la fin, sans la phrase
     d'introduction du modèle (« Voici la procédure : ») ni un bloc de code qui l'entourerait. "" s'il n'y en a pas.
     Fonction pure, testée par autotest."""
-    bloc = re.search(r"^(`{3,}|~{3,})[a-z]*\n(---\n.*?)\n\1\s*$", texte, flags=re.S | re.M)
-    if bloc and re.search(r"^modele:", bloc.group(2), flags=re.M):
-        texte = bloc.group(2)
-    # En-tête montré en bloc ```yaml sans ses filets (N133, gabarit_auto) : la réponse enregistrée le garde souvent ainsi (N932).
-    yaml = re.search(r"^(`{3,}|~{3,})ya?ml\n((?:(?!^\1).)*?^modele:.*?)\n?\1[ \t]*$", texte, flags=re.S | re.M)
-    if yaml and not re.search(r"^---\n(?:[A-Za-z_][\w-]*:[^\n]*\n)*modele:", texte, flags=re.M):
-        texte = texte[:yaml.start()] + "---\n" + yaml.group(2).strip("\n") + "\n---" + texte[yaml.end():]
+    texte = sans_bloc(texte)
     entete = re.search(r"^---\n(?:(?!^---$).)*?^modele:.*?^---$", texte, flags=re.S | re.M)
     if not entete:
         return ""
@@ -51,7 +81,7 @@ def extraire_document(texte: str) -> str:
         reste = doc[fin[-1].end():]
         if len(reste) < 400 and not re.search(r"^#", reste, flags=re.M):
             doc = doc[:fin[-1].start()].rstrip()
-    return doc + "\n"
+    return re.sub(r"\n+(?:Veux-tu|Souhaites-tu|Dis-moi|Voulez-vous|Souhaitez-vous)\b[^\n]*\Z", "", doc).rstrip() + "\n"   # la même, sans filet (N977)
 
 
 def champ(doc: str, nom: str) -> str:

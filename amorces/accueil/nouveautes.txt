@@ -1,0 +1,6 @@
+# « Nouveau dans Hibou » sur la page d’accueil : deux ou trois lignes par version, ce que l’équipe voit, pas ce que l’administrateur règle.
+# composant|titre|ce que ça change, en une phrase|demande à essayer (elle s’écrit dans le chat sans partir ; vide : pas de bouton)
+version|0.35
+chat|Calculs sur un tableau|Joins un Excel ou un CSV et pose ta question : Hibou compte sur toutes les lignes et trace le graphique.|Quel est le total par mois dans ce tableau ? Trace le graphique.
+chat|Anonymiser un document|Joins un Word, un Excel ou un PowerPoint : noms, adresses et mots de passe sont remplacés, la mise en page reste. Relis avant d’envoyer.|Anonymise ce document.
+chat|Quiz et résumé audio|Tirés d’un document ou de votre documentation : des questions à cocher avec leur corrigé, ou deux minutes à écouter.|Fais un quiz sur notre procédure de sauvegarde.

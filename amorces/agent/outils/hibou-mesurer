@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""hibou-mesurer [dossier d'avant] : durée des pages de l'application (N821).
+
+Seul : lance l'application du dossier courant, suit ses liens (vingt pages au plus, plus celles de « .hibou/adresses », une par ligne) et donne la durée médiane de chacune.
+Avec un dossier : fait la même chose là-bas, puis ici, et compare. Sort en 1 si une page est nettement plus lente, 3 si l'application ne se lance pas.
+--json : le résultat en JSON, sans comparer. Seulement des lectures (GET), jamais une adresse qui modifie ou déconnecte.
+"""
+import html.parser, http.client, json, os, re, subprocess, sys, time, urllib.parse
+
+INTERDIT = re.compile(r"(?i)logout|deconnexion|supprim|delete|remove|effacer|\.(zip|pdf|png|jpe?g|svg|ico|woff2?|css|map)$")
+
+
+class Liens(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__(); self.vus = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.vus += [v for k, v in attrs if k == "href" and v]
+
+
+def lire(chemin):
+    """(code, durée en ms, type, corps) d'une page."""
+    c, t0 = http.client.HTTPConnection("127.0.0.1", 8080, timeout=30), time.monotonic()
+    try:
+        c.request("GET", chemin); r = c.getresponse(); corps = r.read()
+        return r.status, 1000 * (time.monotonic() - t0), r.getheader("Content-Type") or "", corps
+    except (OSError, http.client.HTTPException):
+        return 0, 30000.0, "", b""
+    finally:
+        c.close()
+
+
+def pages(dossier):
+    """Pages à mesurer : l'accueil, les liens trouvés, et la liste du projet."""
+    try:
+        file = ["/"] + [l.strip() for l in open(os.path.join(dossier, ".hibou/adresses"), encoding="utf-8") if l.strip().startswith("/")]
+    except OSError:
+        file = ["/"]
+    vues = []
+    while file and len(vues) < 20:
+        p = file.pop(0)
+        if p in vues or INTERDIT.search(p.split("?")[0]):
+            continue
+        code, _, genre, corps = lire(p)
+        if not 200 <= code < 400:
+            if p == "/":
+                vues.append(p)   # une API n'a souvent rien à sa racine : mesurée quand même
+            continue
+        vues.append(p)
+        if "html" in genre:
+            l = Liens(); l.feed(corps.decode(errors="replace"))
+            for h in l.vus:
+                u = urllib.parse.urlsplit(urllib.parse.urljoin(f"http://127.0.0.1:8080{p}", h))
+                if u.netloc == "127.0.0.1:8080":
+                    file.append(u.path + (f"?{u.query}" if u.query else ""))
+    return vues
+
+
+def mediane(chemin, fois=9):
+    lire(chemin)   # première demande à part : cache et compilation
+    d, debut = [], time.monotonic()
+    while len(d) < fois and time.monotonic() - debut < 20:
+        d.append(lire(chemin)[1])
+    return sorted(d)[len(d) // 2]
+
+
+def mesurer(dossier, liste=None):
+    """{page: ms}, ou None si l'application ne se lance pas."""
+    if subprocess.run(["hibou-app", "demarrer"], cwd=dossier, stdout=sys.stderr).returncode:
+        return None
+    try:
+        return {p: round(mediane(p), 1) for p in (liste or pages(dossier))}
+    finally:
+        subprocess.run(["hibou-app", "arreter"], cwd=dossier)
+
+
+def plus_lentes(avant, apres):
+    """[(page, avant, après)] : au moins 1,5 fois plus lent et 40 ms de plus ; en dessous, c'est le bruit de la mesure. Fonction pure, testée par autotest."""
+    return sorted(((p, a, apres[p]) for p, a in avant.items() if p in apres and apres[p] > 1.5 * a and apres[p] - a > 40), key=lambda x: x[1] - x[2])
+
+
+def main():
+    libres = [x for x in sys.argv[1:] if not x.startswith("--")]
+    if not libres:
+        m = mesurer(".")
+        if m is None:
+            return 3
+        print(json.dumps(m) if "--json" in sys.argv else "\n".join(f"{v:8.0f} ms  {p}" for p, v in sorted(m.items(), key=lambda x: -x[1])))
+        return 0
+    avant = mesurer(libres[0])
+    if avant is None:
+        print("L'application d'avant ne se lance pas : rien à comparer."); return 3
+    apres = mesurer(".", list(avant))
+    if apres is None:
+        return 3
+    lentes = plus_lentes(avant, apres)
+    if lentes:   # une forge occupée peut fausser une mesure : les deux côtés sont refaits pour ces pages
+        l = [p for p, _, _ in lentes]
+        avant, apres = mesurer(libres[0], l) or {}, mesurer(".", l) or {}
+        lentes = plus_lentes(avant, apres)
+    if not lentes:
+        print(f"{len(avant)} page(s) mesurée(s), aucune nettement plus lente."); return 0
+    print("| Page | Avant | Maintenant |\n| --- | --- | --- |\n" + "\n".join(f"| `{p}` | {a:.0f} ms | {b:.0f} ms |" for p, a, b in lentes))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

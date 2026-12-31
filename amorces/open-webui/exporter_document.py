@@ -1,7 +1,7 @@
 """
 title: Exporter un document
 author: Hibou
-version: 0.6.4
+version: 0.6.5
 description: Crée un fichier Word, PDF, PowerPoint, Excel ou Markdown à partir du texte rédigé et le propose au téléchargement dans le chat.
 """
 # Hors ligne : python-docx, python-pptx et openpyxl sont dans l’image d’Open WebUI ; fpdf2 (PDF) est livré
@@ -561,6 +561,15 @@ def image_diapo(prs, d, png):
     d.shapes.add_picture(io.BytesIO(png), Emu(int((prs.slide_width - l * k) / 2)), haut, Emu(int(l * k)), Emu(int(h * k)))
 
 
+def notes_diapo(diapo, genre, v) -> bool:
+    """« > à dire » sous une diapositive : dans les notes du présentateur, pas à l’écran (N777)."""
+    if genre != "texte" or not v.startswith(">"):
+        return False
+    t = diapo.notes_slide.notes_text_frame
+    t.text = (t.text + "\n" + brut(re.sub(r"(^|\s)>\s*", " ", v)).strip()).strip()
+    return True
+
+
 def remplir_pptx(chemin, titre, md, valeurs):
     """Contrat des modèles PowerPoint : diapositives d’exemple retirées, « Titre » puis « Titre et contenu » par titre de niveau 1 ou 2."""
     from pptx import Presentation
@@ -605,7 +614,7 @@ def remplir_pptx(chemin, titre, md, valeurs):
         tf, premier = corps.text_frame, True
         tableaux = [v for g, v in contenu if g == "tableau" and v]
         for genre, v in contenu:
-            if genre == "tableau":
+            if genre == "tableau" or notes_diapo(d, genre, v):
                 continue
             lignes = v.split("\n")[:12] if genre == "code" else [v[1] if genre == "titre" else v]
             for l in lignes:
@@ -815,6 +824,8 @@ def en_pptx(titre, md):
             continue
         if corps is None:
             corps = diapo(1, titre)
+        if notes_diapo(pres.slides[-1], genre, v):
+            continue
         lignes = {"tableau": lambda: [" · ".join(brut(c) for c in r) for r in v],
                   "code": lambda: v.split("\n")[:12],
                   "titre": lambda: [brut(v[1])]}.get(genre, lambda: [brut(v)])()
@@ -830,6 +841,21 @@ def en_pptx(titre, md):
     return sortie.getvalue()
 
 
+# N954 : nombre écrit à la française, avec € ou %, donné à Excel comme un nombre. « 007 », « 06 12… », « 3.10 » et 16 chiffres ou plus restent du texte.
+NOMBRE = re.compile(r"([-−]?)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|0|[1-9]\d*)(?:,(\d+))?(?:[ \u00a0\u202f]?([€%]))?")
+
+
+def nombre(t: str):
+    """→ (valeur, format Excel), ou (texte, None)."""
+    m = NOMBRE.fullmatch(t.strip())
+    entier, dec = (re.sub(r"\D", "", m[2]), m[3] or "") if m else ("", "")
+    if not m or len(entier + dec) > 15:
+        return t, None
+    v = float(f"{entier}.{dec}") if dec else int(entier)
+    v = round(v / 100, len(dec) + 2) if m[4] == "%" else v
+    return -v if m[1] else v, ("#,##0" if len(entier) < len(m[2]) else "0") + ("." + "0" * len(dec) if dec else "") + {"€": ' "€"', "%": "%"}.get(m[4], "")
+
+
 def en_xlsx(titre, md):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -842,8 +868,11 @@ def en_xlsx(titre, md):
         # Nom d’onglet : 31 caractères au plus, sans : / \\ ? * [ ] (refusés par Excel, openpyxl lève une erreur).
         onglet = re.sub(r"[\[\]:*?/\\]", " ", titre).strip()[:31].strip() or "Hibou"
         f = wb.create_sheet(f"Tableau {k}" if len(tableaux) > 1 else onglet)
-        for rang in rangs:
+        for i, rang in enumerate(rangs, 1):
             f.append([brut(c) for c in rang])
+            for c in f[i][:len(rang)] if i > 1 else ():   # titres de colonnes : du texte
+                c.value, format_ = nombre(str(c.value or ""))
+                c.number_format = format_ or c.number_format
         for ligne in f.iter_rows():
             for c in ligne:
                 c.font = Font(name=TEXTE, color=hexa(NUIT))

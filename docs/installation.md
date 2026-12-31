@@ -136,7 +136,7 @@ Si doc est installé après forge (cas normal), relance une fois `./hibou mettre
   partout avec Forgejo.
 
 **Ports à ouvrir des postes vers forge** : TCP 443 (pages, chat, code, API des modèles) ; TCP 2222 (git en SSH) ; TCP 22
-pour « piloter le poste » (`/remote` dans `hibou-code` : tunnel sortant vers un compte qui ne permet que lui). Port 22 fermé :
+pour « piloter le poste » (`/remote` dans `hibou` : tunnel sortant vers un compte qui ne permet que lui). Port 22 fermé :
 `/remote` le dit et réessaie seul ; `/remote copier` reste possible par le 443.
 
 ## 6. Mettre à jour
@@ -215,8 +215,8 @@ Pour changer de cartes ou de profil : « Changer seulement les cartes et les mod
 
 | Commande | Où | Rôle |
 | --- | --- | --- |
-| `./hibou evaluer doc\|dev\|tout` | forge | Note les modèles (code, rédaction, vision) ; scores dans Grafana. Lancé seul chaque dimanche |
-| `./hibou miroir` | forge | Republie le miroir pip, npm, git et images dans Forgejo |
+| `./hibou evaluer doc\|dev\|tout` | forge | Note les modèles (code, rédaction, vision) ; scores dans Grafana. Lancé seul chaque dimanche. `--min-p 0` : essaie ce réglage sans toucher aux scores |
+| `./hibou miroir` | forge | Republie le miroir : pip, npm et images dans HibouFactory, git dans Forgejo |
 | `./hibou configurer` | forge | Rejoue comptes, dépôts et connexion unique |
 | `./hibou certificats` | forge | Renouvelle l’autorité intermédiaire si elle expire bientôt |
 | `./hibou renouveler-secrets` | hôte de forge | Nouvelles clés, jetons et secrets de connexion, appliqués partout ; chaque poste relance son installation (clé personnelle changée) |

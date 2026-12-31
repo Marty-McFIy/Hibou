@@ -1,7 +1,7 @@
 ---
 title: "Manuel Hibou"
 subtitle: "Démarrer, utiliser, administrer, dépanner"
-version: "0.28.0"
+version: "0.35.0"
 date: "25/12/2026"
 ---
 
@@ -76,6 +76,7 @@ figées, dont chaque fichier est vérifié.
 | Chat (Open WebUI) | poser une question, rédiger | `chat.<domaine>` |
 | Agent de code (OpenCode) | développer, une instance par personne | `code.<domaine>` |
 | Forge (Forgejo) | dépôts, tickets, pull requests | `forge.<domaine>` |
+| HibouFactory | dépôt de paquets et d’images, dans la forge | `forge.<domaine>/hibou/-/packages` |
 | Documentation | pages relues et publiées | `docs.<domaine>` |
 | Supervision (Grafana) | tableaux de suivi | `supervision.<domaine>` |
 | Alertes (ntfy) | notifications | `alertes.<domaine>` |
@@ -86,7 +87,8 @@ Si `<domaine>` est aussi celui de ton Active Directory, l’accueil et l’espac
 | --- | --- |
 | **Hôte** | un serveur Proxmox. « L’hôte de forge » est celui qui porte la VM forge |
 | **Bundle** | le dossier d’installation : paquets, images, modèles, miroir, secrets chiffrés |
-| **Miroir** | les paquets pip, npm, Maven… que la forge sert à la place d’Internet |
+| **HibouFactory** | le dépôt de paquets de la forge : pip, npm, Maven, images Docker… servis à la place d’Internet |
+| **Miroir** | ce qui remplit HibouFactory : les listes `miroir.d/` et les paquets apportés par le bundle |
 | **Relecteur** | l’avis automatique sur chaque pull request, par le compte `hibou-relecteur` |
 | **Runner** | ce qui lance les tests et les contrôles à chaque pull request |
 
@@ -188,8 +190,8 @@ l’installation », au chapitre 4.
 2. Vérifie et ouvre l’archive.
 
     ```bash
-    sha256sum -c hibou-0.28.0.tar.gz.sha256
-    tar xzf hibou-0.28.0.tar.gz && cd hibou-0.28.0
+    sha256sum -c hibou-0.35.0.tar.gz.sha256
+    tar xzf hibou-0.35.0.tar.gz && cd hibou-0.35.0
     ./hibou autotest
     ```
 
@@ -363,6 +365,8 @@ Si ton entreprise a relié Hibou à son annuaire, utilise directement ton compte
 Une fois connecté, **Pour toi** montre tes tickets ouverts, les pull requests qui attendent ta relecture et tes derniers documents publiés.
 Ces listes sont lues dans la forge avec tes propres droits, au moment où tu ouvres la page. Rien n’est stocké.
 
+**Nouveau dans Hibou** présente deux ou trois changements de la version installée. **Essayer** ouvre le chat avec un exemple de demande déjà écrit : relis-le, change-le, puis envoie.
+
 **Ouvrir mon espace** réunit le chat et l’agent de code dans une page, sur deux onglets ; **Aller au code** ouvre directement le second. Tout marche aussi sur un téléphone.
 
 ## Installer les outils sur ton poste
@@ -436,17 +440,22 @@ Demande dans quel dépôt se trouve une fonction, quel projet fait quoi, ou s’
 
 Hibou cherche dans la branche principale de tous les dépôts et dans les tickets, puis répond avec un lien vers le fichier, à la bonne ligne.
 
+## Faire un ticket de la conversation
+
+1. Écris **« Fais-en un ticket dans outils »**, avec le nom exact du dépôt, ou tape `/ticket`.
+2. Relis le ticket que Hibou a écrit et demande tes corrections.
+3. Clique sur le lien sous le ticket : le formulaire de la forge s’ouvre, déjà rempli. Crée le ticket.
+
+Tant que tu n’as pas validé ce formulaire, rien n’est envoyé.
+
 ## Joindre un fichier
 
 Joins jusqu’à 200 Mo : Word, Excel, PowerPoint, PDF, archive `.zip`, schéma draw.io ou n’importe quel fichier texte (journal, configuration,
 script). Les PDF scannés passent par la reconnaissance de caractères.
 
-Hibou ne lit d’abord que les dix passages les plus proches de ta question. Pour qu’il lise **tout** le document, par exemple pour relire un
-contrat ou résumer un rapport :
-
-1. attends que le fichier soit chargé ;
-2. clique dessus, dans ta demande ;
-3. active le contenu complet.
+Hibou lit tout le document tant qu’il tient dans sa mémoire de travail : une cinquantaine de pages sur un serveur courant, moins sur une petite carte.
+Un document plus long est lu par extraits, du début à la fin, et Hibou te dit quelle part il a lue. Pour un détail précis, joins alors seulement la
+partie utile.
 
 | Si… | Alors |
 | --- | --- |
@@ -454,7 +463,24 @@ contrat ou résumer un rapport :
 | c’est un programme ou une base de données | Hibou ne peut pas le lire ; il le dit et propose une autre forme |
 | c’est une image | elle est lue si le modèle de doc voit les images : tous les paliers sauf 8 Go |
 | un tableur contient des références comme « 12E345 » | mets-les entre guillemets, sinon elles sont lues comme des nombres |
+| c’est un tableau trop long pour être lu | pose ta question quand même : Hibou calcule sur toutes les lignes (ci-dessous) |
 | le document est très long | il doit tenir dans le contexte du modèle : une soixantaine de pages en 64k, environ 250 en 256k |
+
+## Calculer sur un tableau
+
+1. Joins le fichier : `.xlsx`, `.xlsm`, `.csv` ou `.tsv`.
+2. Pose ta question : « Quel site a coûté le plus cher ? Trace le coût par mois. »
+
+Hibou écrit un petit programme, qui lit toutes les lignes et fait le calcul dans ton navigateur. Le premier calcul d’une page prend quelques secondes de
+plus. Garde l’onglet ouvert jusqu’à la réponse. Pour voir le calcul, ouvre le bloc replié au-dessus de la réponse.
+
+## Dicter ta question
+
+1. Clique sur le micro de la barre de saisie, et autorise le micro la première fois.
+2. Parle, puis valide : le texte s’écrit dans la barre.
+3. Relis-le, surtout les noms de machines, puis envoie.
+
+Ta voix est transcrite par le serveur de Hibou. Elle ne sort pas de l’entreprise.
 
 ## Garder tes propres documents sous la main
 
@@ -529,6 +555,9 @@ Tape `/` dans le champ de saisie. Chaque commande ouvre un petit formulaire.
 | --- | --- |
 | rédiger | `/procedure`, `/fiche-technique`, `/guide`, `/architecture`, `/decision`, `/compte-rendu` |
 | illustrer | `/schema` |
+| transmettre | `/presentation`, `/fiche-revision`, `/quiz`, `/resume-audio` |
+| traiter un fichier joint | `/remplir`, `/anonymiser` |
+| garder ce qui vient d’être réglé | `/ticket` (chapitre 6), `/en-procedure` : une procédure à relire, puis à publier |
 | reprendre un texte | `/resume`, `/corriger`, `/traduire` |
 | suivre une procédure de l’équipe | `/` puis quelques lettres de son titre (chapitre 8) |
 
@@ -547,6 +576,37 @@ Les boutons sous chaque réponse :
 | **Publier** | une demande de publication dans la documentation (chapitre 8) |
 
 L’avis de **Relire** est consultatif et n’est jamais publié.
+
+## Remplir un modèle Word ou Excel
+
+1. Joins le modèle vide (formulaire, fiche, bon) et, si besoin, le document qui contient les informations.
+2. Écris **« Remplis ce modèle »** avec tes informations, ou tape `/remplir`.
+3. Ouvre le fichier joint à la réponse. Sous la réponse, un tableau dit ce qui a été inscrit et ce qui manque.
+
+Hibou remplit les pointillés, les `{{champs}}`, les cases à cocher et les cellules vides à côté d’un intitulé. La mise en page ne bouge pas, les formules
+d’Excel non plus. Une information absente reste à compléter : elle n’est pas inventée.
+
+## Anonymiser avant un envoi à l’extérieur
+
+1. Joins le document, ou colle le texte, et écris **« Anonymise ce document »** (ou `/anonymiser`).
+2. Hibou remplace les noms, courriels, téléphones, adresses, numéros et mots de passe par des repères : `[Personne 1]`, `[Adresse IP 2]`.
+3. **Relis le fichier avant de l’envoyer.** Un nom est resté ? Écris « Anonymise aussi Dupont, Projet Lynx ».
+4. Quand tu reçois une réponse, colle-la après **« Remets les vrais noms : »**, dans la même conversation.
+
+> **Attention.** La table de correspondance reste dans ta conversation. Ne l’envoie pas avec le document. Les images ne sont pas traitées.
+
+## Préparer une présentation, une fiche, un quiz ou un résumé audio
+
+Joins tes documents, ou cite une page de la documentation, puis demande :
+
+| Demande | Résultat |
+| --- | --- |
+| « Fais une présentation » ou `/presentation` | un PowerPoint à ton modèle, joint à la réponse ; ce qu’il faut dire est dans les notes |
+| « Fais une fiche de révision » ou `/fiche-revision` | une page : l’essentiel, les valeurs, les étapes, les pièges |
+| « Fais un quiz » ou `/quiz` | des questions à cocher, à côté de la conversation ; **Corriger** donne ton score et les explications |
+| « Fais un résumé audio » ou `/resume-audio` | deux minutes à écouter dans la réponse, et le fichier à garder ; le texte lu est dessous |
+
+Le quiz est pour toi : ton score n’est gardé nulle part.
 
 ## Utiliser la charte de ton entreprise
 
@@ -622,7 +682,7 @@ Une tâche travaille avec les droits de la personne qui l’a créée. Avec l’
 
 ![Une pull request dans la forge : la discussion, l’avis du relecteur, la fusion](../captures/charte-3/forge-brume.png)
 
-> **À savoir.** L’avis du relecteur est consultatif. Avec un petit modèle, certains points se discutent : la décision reste humaine.
+> **À savoir.** L’avis du relecteur est consultatif. Il revérifie chaque remarque sur le fichier entier avant de la publier. Avec un petit modèle, certains points se discutent : la décision reste humaine.
 
 ## Documenter un dépôt de code
 
@@ -654,9 +714,20 @@ contient un nombre de mois, dans un dossier de `docs/`, ou la ligne `revue-mois:
 
 ## Réserver une page à une équipe
 
-Ajoute `equipe: rh` à l’en-tête de la page. Pour un dossier entier, pose un fichier `.equipe` avec un nom d’équipe par ligne.
+Chaque équipe a son dépôt, `hibou-equipes/<équipe>`. Elle seule et les administrateurs le lisent. Une page s’y écrit comme dans `hibou-docs`, dans `docs/`,
+et passe par la même relecture. Une fois fusionnée, elle est sur le site et dans le chat, pour l’équipe seulement.
 
-La page est réservée sur le site et dans le chat. Pour un contenu confidentiel, range-le dans un dépôt réservé à l’équipe.
+- **Ouvrir le dépôt d’une équipe** : crée l’équipe dans l’organisation `hibou` de Forgejo et ajoutes-y ses membres. Son dépôt est prêt une minute après, et suit
+  les arrivées et les départs. Pour les équipes `doc`, `dev` ou `administration`, crée toi-même un dépôt de ce nom dans `hibou-equipes`.
+- **Faire lire la page à une autre équipe** : ajoute `equipes: direction` à son en-tête, ou pose un fichier `.equipe`, un nom par ligne, dans le dossier. Cette équipe la
+  lit sur le site et dans le chat, sans accès au dépôt.
+- **Deux pages à la même adresse** : celle de `hibou-docs` l’emporte. Donne un autre nom à la tienne.
+
+`hibou-docs` refuse une page qui porte `equipe:` : range-la dans le dépôt de l’équipe. Depuis le chat, **Publier** te donne le lien pour la créer au bon endroit.
+
+> **Après la mise à jour en 0.35.0.** Si `hibou-docs` contenait des pages réservées, elles sont déjà dans le dépôt de leur équipe, avec leur historique et aux mêmes
+> adresses sur le site. Supprime ta copie de `hibou-docs` et clone-le de nouveau : l’ancienne n’est plus acceptée. L’ancien dépôt entier, tickets et pull requests compris,
+> reste chez les administrateurs, dans l’organisation `hibou-administration`.
 
 ## Lancer une procédure d’un mot
 
@@ -668,7 +739,7 @@ Une procédure relue peut se lancer depuis le chat et depuis l’agent :
 - **Dans le chat**, tape `/` puis quelques lettres du titre, choisis-la dans la liste, ajoute ta demande (« fais-le pour srv-1 ») et envoie. Le nom
   écrit en entier sans le choisir ne joint rien.
 - **Dans l’agent**, tape `/procedure-<nom de la page>`. Il peut aussi la choisir seul. La page web la connaît en 5 minutes environ ; un poste, au
-  lancement suivant de `hibou-code`.
+  lancement suivant de `hibou`.
 
 Hibou suit les étapes dans l’ordre et demande ton accord avant de supprimer, d’arrêter ou de remplacer quelque chose. Dans le chat, il te guide et
 n’exécute rien. Une page réservée à une équipe n’est proposée qu’à ses membres, dans le chat seulement. Pour retirer la procédure, retire la ligne de
@@ -696,6 +767,11 @@ version, puis range chaque document sous `<constructeur>/<modèle>/`. Le chat r�
 - Un doublon est écarté.
 - Un doute ? Le document va dans `a-verifier/`, avec une question à côté.
 
+Hibou arrive déjà avec les fiches de 4 716 équipements de 35 grandes marques. Cite le modèle dans ta question : « Combien de ports PoE sur le C9300-48P ? ». Elles donnent les
+ports, l’alimentation, les dimensions et le lien du constructeur. Tu les parcours dans le dossier `fiches-livrees/` du même dépôt.
+
+> **À savoir.** Ces fiches ne donnent ni débit, ni performances, ni prix. Pour ton propre matériel, dépose aussi le PDF du constructeur dans `a-ranger/`.
+
 ## Répondre aux questions qui reviennent
 
 Chaque lundi, le ticket **« Questions fréquentes »** de `hibou-docs` montre les sujets demandés par au moins trois personnes en 30 jours : ceux qui n’ont aucune page, ceux
@@ -715,7 +791,7 @@ Si l’administrateur a installé le composant **partage**, la documentation est
 ## Commencer une session
 
 1. Ouvre `https://code.<domaine>`, ou l’onglet **Code** de l’espace de travail. C’est ton instance, personne d’autre ne s’en sert.
-2. Ouvre le dossier `/workspace` et crée une session.
+2. Une session neuve t’attend. Sous le champ, choisis ton projet : au départ, c’est le dossier `workspace`.
 3. Décris le résultat attendu, et comment on saura qu’il est bon.
 
 ![Une session de l’agent : la demande, le code proposé, la suite](../captures/charte-3/code-brume.png)
@@ -725,7 +801,7 @@ pull request « Demandé par @toi ». Le relecteur la commente, et une personne 
 
 ## Choisir ce que l’agent fait seul
 
-Au départ, l’agent te demande ton accord avant toute commande inhabituelle. La touche `Tab` change de mode : **build**, **plan**, ou **auto**, qui ne demande plus rien.
+Au départ, l’agent te demande ton accord avant toute commande inhabituelle. Trois modes : **Build**, le mode de départ ; **Plan**, qui lit sans rien modifier ; **Auto**, qui ne demande plus rien. Change-en par le menu sous le champ dans la page web, par `Maj + Tab` dans le terminal.
 
 Dans tous les modes, il ne peut pas :
 
@@ -733,6 +809,16 @@ Dans tous les modes, il ne peut pas :
 - utiliser `sudo` ou `apt` ;
 - lire les secrets, ni en pousser un : `gitleaks` bloque l’envoi ;
 - supprimer `.git`.
+
+## Reprendre ce qui existe déjà
+
+Avant d’écrire, l’agent cherche dans le code, la documentation et les tickets de tous les projets. Demande-le-lui avec tes mots : « Est-ce qu’un autre projet sait déjà lire
+ces fichiers ? ». Il cite dans la pull request ce qu’il a repris.
+
+## Voir la page web qu’il a faite
+
+Quand l’agent crée ou modifie une page web, il l’ouvre au format bureau et au format téléphone, corrige ce qui déborde ou s’affiche en erreur, puis joint les deux images à la
+pull request. Tu vois le résultat sans lancer le projet.
 
 ## Créer un projet
 
@@ -748,10 +834,12 @@ dépendances viennent du miroir. Gradle s’utilise sans wrapper, avec la comman
 Installe d’abord OpenCode sur ton poste (chapitre 5). Dans le dossier de ton projet :
 
 ```bash
-hibou-code
+hibou
 ```
 
-Tu retrouves le même agent et le même thème. Les menus restent en anglais.
+Tu retrouves le même agent et le même thème. Les menus restent en anglais. `hibou-code`, l’ancien nom, marche toujours.
+
+> **À savoir.** Sur un hôte Proxmox, `hibou` reste le script d’administration : l’installateur du poste n’y touche pas, et Hibou · Code s’y lance avec `hibou-code`.
 
 ## Travailler depuis ton éditeur
 
@@ -770,7 +858,7 @@ Au premier lancement, ferme la carte qui propose des clés de services externes 
 
 Tu quittes ton bureau, le travail continue sur ton poste :
 
-1. Dans OpenCode lancé par `hibou-code`, tape `/remote`.
+1. Dans OpenCode lancé par `hibou`, tape `/remote`.
 2. Ouvre `https://code.<domaine>/hibou-poste/` sur ton téléphone ou un autre ordinateur, puis choisis **Ouvrir**.
 3. Reprends la même conversation. Les commandes tournent sur ton poste, et les demandes d’accord s’affichent des deux côtés.
 4. Pour couper, tape `/remote` de nouveau ou ferme le terminal.
@@ -793,15 +881,67 @@ après une coupure. Il faut un client SSH, présent dans Windows 10, Windows 11 
 2. Pose l’étiquette **`hibou`**. L’agent le prend dans les 2 minutes.
 3. S’il pose une question dans le ticket, réponds, puis remets l’étiquette `hibou`.
 4. Relis la pull request. L’agent l’a corrigée jusqu’à ce que les tests passent.
+5. Envoie tes remarques avec **Terminer la révision**. L’agent corrige sur la même branche et répond dans chaque fil.
+
+Pour voir son plan avant le code, pose d’abord **`hibou-plan`** : l’agent l’écrit dans le ticket sans rien modifier. Corrige-le en commentaire, puis pose `hibou`.
+
+Le ticket est gros ? Pose **`hibou-decoupe`** : l’agent propose de petits tickets. Corrige-les ou ferme ceux dont tu ne veux pas, puis pose `hibou` sur le gros ticket. Chaque étape
+attend que tu aies fusionné la précédente.
+
+Tu hésites sur la façon de faire ? Pose **`hibou-solutions`** : l’agent écrit trois solutions, les tests les départagent, et seule la meilleure t’est proposée. C’est environ trois
+fois plus long.
+
+Le ticket décrit un bug ? L’agent écrit d’abord un test qui le montre. La pull request dit si le défaut a bien été reproduit.
+
+Pour une pull request ouverte depuis OpenCode, pose `hibou` sur la pull request : l’agent reprend toutes les remarques ouvertes, celles du relecteur comprises.
+
+> **À savoir.** Quand une remarque vaut pour tout le dépôt, l’agent propose de la retenir dans `AGENTS.md`. C’est une pull request comme les autres : relis-la, corrige la règle si
+> besoin, puis fusionne.
 
 | Étiquette | Où en est le ticket |
 | --- | --- |
 | `hibou-en-cours` | l’agent travaille |
 | `hibou-questions` | il attend ta réponse |
+| `hibou-plan-pret` | son plan attend ton avis |
+| `hibou-suite` | il fait les petits tickets dans l’ordre ; retire l’étiquette pour l’arrêter |
 | `hibou-fait` | la pull request est ouverte, le lien est en commentaire |
 | `hibou-echec` | il n’a pas réussi, la raison est en commentaire |
 
 Seule l’équipe `dev`, ou un administrateur, peut confier un ticket. Posée par quelqu’un d’autre, l’étiquette est retirée.
+
+## Ce que l’agent propose la nuit
+
+À partir de 22 h 30, l’agent travaille seul sur les projets de l’organisation, sans jamais rien fusionner :
+
+- il corrige les failles graves trouvées par l’analyse, quand la correction est à sa portée ;
+- il écrit les tests d’un fichier souvent modifié qu’aucun test ne cite ;
+- il accélère la page la plus lente, si elle dépasse une seconde ;
+- il range un bloc répété, une fonction trop longue ou jamais appelée.
+
+La part du code à ranger donne à chaque projet une note, de A à E, dans le tableau « Agent de code » de la supervision.
+
+Chaque proposition est un ticket avec sa pull request, à relire comme les autres. Il y en a au plus une de chaque sorte par projet et par semaine. Une proposition ne te
+convient pas ? Ferme le ticket : elle ne reviendra pas. Un mot de passe oublié dans le code n’est pas traité ici : une personne doit le changer.
+
+Pour s’en passer, un administrateur ajoute `HIBOU_AGENT_NUIT=0` au fichier `config.env`, puis relance la mise à jour de forge.
+
+## Essayer une pull request avant de la fusionner
+
+Quand le projet est une application, Hibou la lance et donne son adresse dans la pull request : `https://<projet>-<numéro>.apercu.<domaine>`. Elle suit chaque envoi et disparaît
+à la fermeture. Seule l’équipe `dev` peut l’ouvrir.
+
+Hibou trouve seul comment la lancer. S’il se trompe, écris la commande dans le fichier `.hibou/demarrer` ; l’application doit écouter sur le port `$PORT`. Pour une vraie base de
+données, écris `postgres` ou `mariadb` dans `.hibou/base` : l’application et les tests la trouvent dans `DATABASE_URL`.
+
+Un aperçu n’a pas Internet et repart de zéro à chaque envoi : n’y mets rien à garder. Trois tournent à la fois ; un administrateur change ce nombre avec `HIBOU_APERCUS`.
+
+## Revenir en arrière
+
+Si une fusion casse les tests de `main`, Hibou ouvre la pull request qui l’annule et dit pourquoi. Fusionne-la, ou ferme-la si tu préfères corriger.
+
+## Publier une version
+
+Pose une étiquette de version sur le dépôt, comme `v1.2.0`. Hibou rédige la page de version d’après les pull requests fusionnées. Corrige-la si besoin : il ne la réécrit pas.
 
 ## Lire les contrôles d’une pull request
 
@@ -809,7 +949,7 @@ Seule l’équipe `dev`, ou un administrateur, peut confier un ticket. Posée pa
 | --- | --- |
 | Tests | `make test` s’il existe, sinon pytest (dossier `tests/`, fichiers `test_*.py` ou `*_test.py`), `npm test`, `go test`, `mvn test` ou `dotnet test` |
 | `securite` | secrets oubliés (`gitleaks`), dépendances vulnérables (`osv-scanner`, Trivy), mauvaises configurations (Trivy), code à risque (Semgrep) |
-| Relecteur | résultat des tests et cause probable d’un échec, résumé, puis remarques sur les lignes concernées : bloquant, important ou mineur |
+| Relecteur | niveau de risque, résultat des tests et cause probable d’un échec, résumé, puis remarques sur les lignes concernées : bloquant, important ou mineur |
 
 Tout tourne sans Internet, avec les bases de failles apportées par le bundle. Un nouveau push pendant la relecture est relu juste après.
 
@@ -819,14 +959,15 @@ Tout tourne sans Internet, avec les bases de failles apportées par le bundle. U
 
 ## Mettre à jour les dépendances
 
-Chaque lundi, Hibou compare les fichiers `requirements*.txt` au miroir. S’il existe une version stable plus récente d’un paquet figé, il ouvre la pull request « Mise à jour des
+Chaque lundi, Hibou compare les fichiers `requirements*.txt` et `package.json` au miroir. S’il existe une version stable plus récente d’un paquet figé, il ouvre la pull request « Mise à jour des
 dépendances », avec un tableau avant et après. Il n’y en a jamais qu’une : elle est tenue à jour.
 
 ## Demander un paquet absent
 
-La forge sert les paquets pip, npm, Maven, NuGet, Cargo, Go, Debian, RPM, les dépôts git et les images Docker du miroir. L’agent et les tests sont déjà réglés dessus.
+**HibouFactory**, dans la barre du haut de la forge, sert les paquets pip, npm, Maven, NuGet, Cargo, Go, Debian, RPM et les images Docker. L’agent et les tests sont déjà réglés dessus.
+Les dépôts git du miroir sont dans la forge, avec les autres.
 
-S’il manque un paquet, Hibou prévient les administrateurs avec son nom. Ils l’ajoutent au prochain bundle (chapitre 16).
+S’il manque un paquet, Hibou prévient les administrateurs avec son nom et celui du projet qui le demande. Ils l’ajoutent au prochain bundle (chapitre 16).
 
 # Partie C — Administrer
 
@@ -854,7 +995,14 @@ Dans la page d’administration, onglet **Personnes**, choisis **Ajouter**, seul
 Le dernier nombre est la priorité. Quand plusieurs demandes attendent, la plus petite passe d’abord ; à égalité, la première arrivée. Une réponse commencée n’est jamais
 interrompue, et la complétion de code n’attend pas derrière les longues réponses.
 
-Le changement s’applique à forge, doc et dev. Si une VM est injoignable, la commande dit quoi lancer.
+Envoie à la personne l’adresse affichée à la fin, et son mot de passe initial par un autre moyen. Pendant ses 30 premiers jours, « Pour toi » lui propose la page **Pour
+commencer** : ses outils, les pages à lire d’abord, la charte d’usage et trois questions à poser à Hibou.
+
+Hibou refait cette page à chaque publication de la documentation. Pour choisir les pages à lire, ajoute `nouveaux: 1` à l’en-tête de la première, `nouveaux: 2` à la suivante. Sans
+choix, elle liste les procédures. Une page réservée à une équipe n’y figure jamais. Pour tout écrire toi-même, crée `docs/nouveau.md` : Hibou n’y touche plus.
+
+Le changement s’applique à forge, doc et dev en une minute environ, sans couper le chat. Si une VM est injoignable, la commande dit quoi lancer. Si elle n’a pas la même version que
+le bundle, Hibou la met d’abord à jour, ce qui est plus long.
 
 > **Conseil.** Sans accès à l’hôte, crée la personne dans Forgejo et ajoute-la à l’équipe `doc` ou `dev` : tout est prêt en 5 minutes. Passe ensuite par `hibou comptes` pour lui
 > donner une priorité ou une clé personnelle.
@@ -868,13 +1016,30 @@ Le changement s’applique à forge, doc et dev. Si une VM est injoignable, la c
 ./hibou comptes equipes carole dev
 ./hibou comptes priorite carole 1
 ./hibou comptes nouvelle-cle carole
+./hibou comptes depart carole             # ce qui repose sur elle, rien ne change
+./hibou comptes confier carole bob        # ses tickets et ses pages passent à bob
 ./hibou comptes retirer carole
 ```
 
 - **Nouvelle clé** : à faire si la clé est perdue ou a été vue. L’ancienne cesse de marcher partout.
-- **Retirer** : la connexion est bloquée, les dépôts et le travail sont gardés.
+- **Retirer** : la connexion est bloquée, les dépôts et le travail sont gardés. Le chat redémarre une fois, dès que personne n’attend de réponse, pour fermer les pages
+  déjà ouvertes par cette personne.
 
 `./hibou comptes`, sans rien d’autre, ouvre un menu avec les mêmes choix.
+
+## Préparer le départ d’une personne
+
+Avant de retirer quelqu’un, regarde ce qui repose sur cette personne : `./hibou comptes depart carole`, ou sa fiche dans la page d’administration.
+
+| Ce que Hibou montre | Ce que tu peux faire |
+| --- | --- |
+| tickets à son nom, pages dont elle est responsable | **Confier** : les tickets changent de main, les pages passent par une seule pull request à relire |
+| pull requests de sa main, relectures attendues | les finir, les fermer ou changer de relecteur dans la forge |
+| travail jamais poussé dans son espace de code | lui demander de le pousser avant de partir |
+| dépôts personnels, tâches programmées dans le chat | transférer le dépôt dans Forgejo, refaire la tâche avec un autre compte |
+
+Si la personne choisie n’a pas accès à un dépôt, ses tickets n’y changent pas de main, et la réponse le dit. `./hibou comptes retirer` montre la même liste et demande à qui confier le tout. Cela marche aussi pour un compte de
+l’annuaire : confie d’abord, puis sors-le du groupe.
 
 ## Donner le rôle administrateur
 
@@ -888,7 +1053,7 @@ Il peut donner à d’autres un rôle administrateur **avec des limites** :
 | page d’administration : personnes, mises à jour, secrets, composants, Hibou · Infra | donner ou retirer le rôle, afficher la clé d’une autre personne |
 | supervision : modifier les tableaux | administration de Grafana et de Forgejo |
 | alertes des serveurs | conversations du chat, export de sa base, fonctions Python |
-| lecture de tous les dépôts de l’organisation | Proxmox |
+| lecture de tous les dépôts de l’organisation ; `hibou-nuit`, sa carte et ses rapports, réservés à ce rôle | Proxmox |
 
 **Sur l’hôte de forge :**
 
@@ -908,6 +1073,26 @@ Ou, connecté avec le compte administrateur de Hibou, depuis la fiche de la pers
 ## Relier l’annuaire de l’entreprise
 
 Avec un Active Directory, chacun utilise son compte habituel, et ses équipes suivent les groupes de l’annuaire. L’annexe C explique comment le relier.
+
+## Remettre ses données à une personne
+
+Une personne peut demander une copie de ce que Hibou garde sur elle (règlement général sur la protection des données, articles 15 et 20).
+
+**Sur l’hôte de forge :**
+
+```bash
+./hibou comptes donnees carole
+```
+
+La personne ouvre la page d’accueil : « Pour toi » lui propose de télécharger l’archive pendant 7 jours. Elle seule peut le faire. L’archive contient :
+
+- ses conversations avec Hibou et Hibou · Code, une page par conversation ;
+- ses fichiers, souvenirs et notes ;
+- ses tickets, pull requests et commentaires ;
+- les lignes du journal d’accès à son nom ;
+- les mêmes données en JSON, pour les reprendre dans un autre outil.
+
+Ni mot de passe, ni clé, ni contenu partagé par d’autres. Si son compte est déjà bloqué, la commande indique le fichier à lui remettre. Pense à cette copie avant d’effacer.
 
 ## Effacer les données d’une personne
 
@@ -953,7 +1138,7 @@ joints sauf s’ils servent ailleurs. Une note donnée à une réponse reste, sa
 
 | Service | Droits |
 | --- | --- |
-| Forgejo | équipes `doc`, `dev`, `relecture`, `administration` ; `Owners` pour le seul compte administrateur de Hibou |
+| Forgejo | équipes `doc`, `dev`, `relecture`, `administration` ; `Owners` pour le seul compte administrateur de Hibou. Organisation `hibou-equipes` : un dépôt par équipe, lu et écrit par elle et par les administrateurs. Organisation `hibou-administration` (dépôt `hibou-nuit`) : administrateurs seulement |
 | Chat | modèles et bases communes pour tous ; conversations personnelles, visibles aussi du compte administrateur de Hibou |
 | Agent de code | équipe `dev` et compte administrateur de Hibou, chacun sur son instance |
 | Grafana | lecture pour tous, modification des tableaux pour `administration`, administration pour `Owners` |
@@ -990,6 +1175,9 @@ et, pour l’hôte de forge, tout le reste.
 | Maintenance | prévenir l’équipe |
 | Demandes | suivre chaque demande et son compte rendu ; journal des accès |
 | Avis | lire les avis et les idées de l’équipe |
+
+En bas de la vue d’ensemble, **À activer** liste les protections que Hibou sait faire et qui sont encore coupées : sauvegarde, copie hors du cluster, alertes, fiche de secours, renouvellement des secrets, second administrateur. Chacune dit
+ce que tu risques sans elle, et donne la commande ou l’onglet. La liste disparaît quand tout est en place.
 
 La page montre des nombres, des dates et des noms d’outils, jamais le contenu d’un échange. Une valeur que Hibou ne mesure pas s’affiche « inconnu ».
 
@@ -1053,9 +1241,37 @@ Les alertes arrivent dans **ntfy**, à l’adresse `alertes.<domaine>`. L’équ
 | Développement | paquet absent du miroir, base de failles de plus de 60 jours |
 | Sécurité | plus de 20 échecs de connexion en 5 minutes depuis une adresse, fichier de modèle modifié |
 
-> **À savoir.** Les notifications passent par forge. Si forge est arrêtée, elles n’arrivent qu’à son retour.
+### Être prévenu si forge tombe
+
+Ces alertes partent de forge : si elle s’arrête, elles se taisent. doc et dev la surveillent donc chaque minute et préviennent eux-mêmes, après 5 minutes sans réponse, puis à son retour.
+
+1. Choisis doc ou dev, de préférence celui qui n’est pas sur le même hôte que forge.
+2. Sur ton téléphone Android, installe l’application **ntfy** et abonne-toi au sujet `forge` avec le serveur `http://<adresse de doc ou dev>:8880`. Sur un ordinateur, ouvre cette adresse et garde l’onglet ouvert.
+3. Vérifie, dans cette VM : `sudo hibou-secours essai` envoie un message d’essai.
+
+Ce sujet se lit sans compte et ne dit que l’état de forge. Utilise bien l’adresse, pas un nom : le DNS de Hibou est sur forge.
+
+> **À savoir.** Si un seul hôte porte toutes les VM et qu’il s’arrête, personne ne peut prévenir. Un iPhone ne reçoit rien en arrière-plan sans Internet.
 
 Chaque lundi à 8 h, **« Hibou cette semaine »** résume l’usage, les évaluations, les sauvegardes et les alertes. Pour le lire à l’écran : `hibou semaine --afficher`, sur forge.
+
+Le 1er de chaque mois à 7 h, le **bilan du mois** tient sur une page, à montrer à ta direction : usage du chat et de Hibou · Code, documentation publiée, disponibilité des services, alertes, électricité, et ce qu’il faut prévoir (disque bientôt plein, essai de restauration trop ancien). Chaque nombre est comparé au mois précédent. Aucun nom, aucun contenu. Le PDF se télécharge depuis la page d’administration, sous « Utilisation sur 7 jours ». Pour voir le mois en cours : `hibou bilan --afficher`, sur forge.
+
+> **À savoir.** La disponibilité, les alertes et l’électricité portent sur les 30 derniers jours : la supervision ne garde pas plus. Un bilan demandé après coup n’a donc plus ces nombres, sauf s’il avait été fait en son temps.
+
+## Comprendre une alerte
+
+Quelques minutes après une alerte, Hibou envoie une **piste** aux administrateurs. Elle s’affiche aussi en haut de la page d’administration :
+
+- la cause probable, en une ou deux phrases ;
+- la ligne de journal qui l’indique ;
+- deux ou trois points à vérifier.
+
+Pour la trouver, il lit sur forge les journaux que l’alerte cite, les erreurs des autres services, les changements des deux derniers jours et votre procédure. Les mots de passe, les noms des personnes et le texte des
+conversations sont retirés avant. Il ne répare rien et ne propose que de regarder.
+
+> **À savoir.** Une cause sans ligne de journal pour la soutenir n’est pas affichée. Pour doc et dev, Hibou ne lit que les mesures, pas les journaux ; ceux de l’hôte Proxmox non plus. Si doc et dev sont arrêtés, aucun
+> modèle ne peut répondre et l’alerte reste sans piste.
 
 ## Passer de l’alerte à la procédure
 
@@ -1131,9 +1347,11 @@ Le relevé démarre à la mise à jour suivante. Si la carte a un certificat de 
 ```
 
 Hibou lit le cluster Proxmox, les alertes, l’annuaire et les équipements déclarés, en SSH, en SNMP v2c ou par API. Le rapport est un ticket du dépôt `hibou-nuit`, annoncé par une notification : anomalies, changements depuis
-la veille, puis actions proposées. Le dépôt garde l’historique des configurations.
+la veille, puis actions proposées. Le dépôt garde l’historique des configurations. Il est dans l’organisation `hibou-administration` : seuls les administrateurs le lisent (chapitre 11).
 
 Pour un équipement en SSH, crée un compte sans droit d’écriture et pose dessus la clé affichée par l’installation. Toute commande d’écriture est refusée avant l’envoi, et chaque lecture va au journal d’audit.
+
+Pour un équipement lu par API, donne au moins un chemin qui rend son état, par exemple `/api/v1/etat`. Si le rapport le dit « illisible », il a répondu par une page web ou n’a pas de chemin : déclare-le de nouveau, sous le même nom.
 
 `./hibou nuit plage 22:00-05:00` change l’horaire.
 
@@ -1141,7 +1359,7 @@ Pour un équipement en SSH, crée un compte sans droit d’écriture et pose des
 
 Le fichier `PARC.md` du dépôt `hibou-nuit` liste chaque équipement déclaré : constructeur, modèle, numéro de série, version. En SSH, ajoute `show version` à ses commandes.
 
-Dans le chat, cite un nom, un modèle ou un numéro de série : Hibou répond avec la ligne du parc, aux seules personnes qui lisent ce dépôt.
+Dans le chat, cite un nom, un modèle ou un numéro de série : Hibou répond avec la ligne du parc, aux seuls administrateurs.
 
 Chaque version est comparée à la base des vulnérabilités du NIST, apportée par le bundle. Le rapport annonce une seule fois une vulnérabilité grave, celles déjà exploitées d’abord.
 
@@ -1151,6 +1369,48 @@ Chaque version est comparée à la base des vulnérabilités du NIST, apportée 
 | non vérifié | modèle ou version absent de la base. Ce n’est pas « aucune vulnérabilité » |
 
 La base a l’âge du bundle, indiqué en tête du fichier. Une mise à jour la rafraîchit.
+
+## Voir ton réseau
+
+Dès qu’un équipement est déclaré, Hibou dessine chaque nuit la carte : équipements, câbles, appareils branchés sur chaque port. Elle est dans `RESEAU.md`, dépôt `hibou-nuit`.
+
+Déclare de préférence tes switchs en SNMP, avec une communauté en lecture seule : une seule lecture donne tout. En SSH, le compte doit pouvoir lancer `show lldp neighbors detail`, `show ip arp` et `show mac address-table`.
+
+Pour trouver aussi les appareils qui n’annoncent rien, autorise des plages :
+
+**Sur l’hôte de forge :**
+
+```bash
+./hibou nuit balayage 10.0.0.0/24       # plusieurs plages : séparées par des virgules
+./hibou nuit surveiller oui          # aussi chaque heure en journée
+./hibou nuit balayage aucun          # tout refermer
+```
+
+Hibou envoie un ping et regarde quelques ports, sans rien y écrire et sans essayer de mot de passe.
+
+> **Attention.** N’autorise pas un réseau d’automates ou d’appareils médicaux : certains supportent mal un balayage. Préviens la personne qui surveille les intrusions.
+
+Ensuite, demande dans le chat :
+
+| Tu demandes | Hibou répond |
+| --- | --- |
+| « Où est branché 10.0.0.7 ? », un nom ou une adresse MAC | le switch, le port et la date du relevé |
+| « Qu’est-ce qui tombe si je coupe sw2 ? », ou un de ses ports | les appareils qui n’atteindraient plus le reste du réseau |
+| « Quelles adresses sont libres ? » | les adresses libres et en conflit de chaque plage. Vérifie aussi la plage de ton serveur DHCP |
+
+Seuls les administrateurs ont ces réponses. Un appareil inconnu est signalé avec son port. Un téléphone qui change d’adresse à chaque connexion peut revenir comme inconnu.
+
+## Corriger et prévoir
+
+Le rapport du matin a une partie « À corriger et à prévoir ». Le détail est dans `SUIVI.md`.
+
+| Ce que Hibou signale | Ce que tu en fais |
+| --- | --- |
+| Telnet ouvert, communauté SNMP d’usine, page web sans chiffrement, mot de passe réversible | la correction est écrite à côté ; Hibou ne l’applique pas |
+| un port allumé et vide depuis 30 jours | coupe-le, ou demande-le par un ticket « à préparer » |
+| un disque, une mémoire ou un switch bientôt plein, avec la date prévue | agrandis avant. Il faut 14 nuits de mesures |
+
+**Un switch est en panne ?** Ouvre `remplacement/<nom>.md` : la dernière configuration, prête à poser, la marche à suivre et les câbles à rebrancher. Il faut que Hibou lise ce switch en SSH, avec `show running-config`.
 
 ## Le laisser réparer
 
@@ -1191,6 +1451,9 @@ Ensuite, pour chaque changement :
 4. Choisis **Appliquer** ou **Refuser**. Hibou relit l’équipement avant et après. S’il a changé depuis la nuit, la proposition est périmée ; si le contrôle échoue, le retour arrière part seul.
 
 ![L’onglet Infra : la différence, le retour arrière, Appliquer ou Refuser](../captures/administration/infra.png)
+
+**Plusieurs switchs à la fois.** « Crée le VLAN 30 et fais-le passer jusqu’à sw3 » devient une seule proposition en plusieurs étapes, douze au plus. Hibou relit tout avant de commencer. Si une étape échoue, il annule
+les précédentes. Une telle suite attend toujours ton accord. Si forge s’arrête au milieu, le rapport le dit : `./hibou nuit annuler <numéro>` défait tout.
 
 Le résultat et ton nom vont au ticket et au journal d’audit. `./hibou nuit appliquer <numéro>` fait la même chose depuis l’hôte ; `refuser` aussi.
 
@@ -1299,6 +1562,22 @@ Pour le lancer toi-même, en 10 à 30 minutes et sans gêner personne :
 Il lui faut 8 Go de mémoire libre au plus, et de la place sur le stockage de forge, ou sur un autre stockage de VM. Il laisse toujours un dixième du stockage libre ; s’il manque de la place partout, il dit combien. Résultats : `./hibou diagnostic`, et l’historique dans
 `/var/lib/hibou/essais-restauration.tsv`. Une alerte part après un échec, ou après 40 jours sans essai réussi. Journal : `journalctl -u hibou-essai-restauration`.
 
+## Imprimer la fiche de secours
+
+Ce manuel et ta documentation sont sur forge : le jour où elle est en panne, tu ne peux plus les lire. La fiche de secours tient en deux pages : où est chaque serveur, dans quel ordre tout rallumer, et quelle commande lancer selon la panne.
+
+**Sur un hôte Proxmox :**
+
+```bash
+./hibou fiche-secours             # /root/hibou-fiche-secours-AAAAMMJJ.pdf
+```
+
+1. Imprime-la en deux exemplaires : un près des serveurs, un au coffre.
+2. Remplis le tableau à la main : où est la phrase de passe du bundle, où est le disque, qui appeler. Hibou ne connaît pas ces réponses et n’écrit aucun secret dans la fiche.
+3. Refais-la après un changement de serveur, d’adresse ou de stockage.
+
+Si forge est déjà éteinte, la fiche sort en texte (`.md`) au lieu du PDF.
+
 ## Tout reconstruire après un sinistre
 
 Le cluster ou son stockage est perdu, et tu avais activé la copie hors cluster : suis l’annexe D, « Reconstruire forge ».
@@ -1334,7 +1613,9 @@ Le cluster ou son stockage est perdu, et tu avais activé la copie hors cluster 
     ./hibou essai                     # sur l’hôte de forge
     ```
 
-5. Préviens l’équipe : chacun relance l’installateur sur son poste (chapitre 5). Dans `hibou-docs`, relis et fusionne la pull request « mise à jour des outils » s’il y en a une.
+5. Préviens l’équipe : chacun relance l’installateur sur son poste (chapitre 5). Puis relis et fusionne chaque pull request « mise à jour des outils ».
+   Il peut y en avoir une dans `hibou-docs`, `hibou-avis`, `modele-projet` et chaque `modele-<langage>`. La fin de la mise à jour de forge et `./hibou diagnostic` en donnent la liste, avec le lien et ce qui reste éteint sans elle. Hibou ne les fusionne jamais seul.
+   Un projet déjà créé garde sa propre CI : quand il en a besoin, l’agent propose le changement dans sa pull request et le dit.
 
 Seul ce qui a changé est copié. Comptes, dépôts, conversations et sessions sont gardés. Si un hôte porte plusieurs VM, `./hibou mettre-a-jour tout` les enchaîne avec une seule phrase de passe. Tu peux aussi programmer la mise à jour depuis la page
 d’administration (chapitre 12).
@@ -1380,10 +1661,29 @@ L’ancien modèle est gardé s’il reste 10 Go libres. Hibou compare ensuite l
 
 La mise à jour suivante remettrait les modèles du bundle : change-les d’abord au menu. Pour comparer un nouveau modèle avant de l’adopter, voir l’annexe A.
 
-## Ajouter un paquet au miroir
+## Ajouter un paquet à HibouFactory
 
 1. Ajoute-le à la liste voulue du dossier `miroir.d/` : `maven-packages.txt`, `nuget-packages.txt`, `cargo-crates.txt`…
 2. Relance `./hibou telecharger`, puis `./hibou mettre-a-jour forge`.
+
+La sélection de départ, à compléter ou élaguer :
+
+| Groupe | À quoi il sert |
+| --- | --- |
+| Python, web et API | sites et API : FastAPI, Django, Flask, envoi de fichiers, contrôle des adresses électroniques |
+| Python, données et bases | valider des données, parler à PostgreSQL, MySQL et Redis |
+| Python, calcul et fichiers | tableaux, graphiques, Excel, Word, PDF, Parquet |
+| Python, outils | ligne de commande, réglages, journaux |
+| Python, infra et sécurité | piloter équipements réseau, Proxmox, Windows et annuaire ; chiffrement et mots de passe |
+| Python, tests et qualité | tests, mise en forme, types |
+| npm, langage et outils | TypeScript et contrôle du code |
+| npm, interfaces | React, Vue, Vite et feuilles de style |
+| npm, serveurs et utilitaires | API Node, bases de données, dates, journaux |
+| npm, tests | tests du code et des composants React |
+| Maven, NuGet, Cargo, Go | tests, JSON, journaux et outils courants de Java, .NET, Rust et Go |
+| Images Docker | Python, Node, Nginx, PostgreSQL, MariaDB, Redis et systèmes de base |
+
+Une nouvelle version peut enrichir la sélection de départ. Une liste que tu as changée est gardée : `telecharger` nomme alors ce qui lui manque, à ajouter si tu en as besoin.
 
 ## Prévenir l’équipe
 
@@ -1464,7 +1764,7 @@ Il est tenu dans `/srv/hibou/audit`, un fichier par mois, en ajout seul : rien n
 
 ## Remettre un dossier de conformité
 
-Hibou tient un dossier qui reprend les dix mesures de **NIS2** (article 21), les 42 mesures du guide d’hygiène de l’**ANSSI** et la fiche de traitement **RGPD**. Pour chaque mesure : ce que fait Hibou, la preuve relevée à l’instant, et ce qui reste à la charge de l’entreprise.
+Hibou tient un dossier qui reprend les dix mesures de **NIS2** (article 21), les 42 mesures du guide d’hygiène de l’**ANSSI**, le **règlement européen sur l’IA** et la fiche de traitement **RGPD**. Pour chaque mesure : ce que fait Hibou, la preuve relevée à l’instant, et ce qui reste à la charge de l’entreprise.
 
 Le 1er du mois à 6 h, il propose la page à jour dans `hibou-docs`. Relis, complète les « À compléter », fusionne. Pour l’avoir tout de suite, avec un PDF daté :
 
@@ -1474,7 +1774,10 @@ Le 1er du mois à 6 h, il propose la page à jour dans `hibou-docs`. Relis, comp
 hibou conformite --pdf       # /root/hibou-conformite-AAAAMMJJ.pdf
 ```
 
-> **À savoir.** Le dossier aide à préparer un audit. Il ne vaut pas certification.
+Avec le premier dossier, Hibou propose aussi une **charte d’usage de l’IA** (`docs/conformite/charte-ia.md`) : ce que chacun peut confier à l’IA, ce qui reste à sa charge, quand le dire, ce qui est interdit, ce que l’entreprise voit. Une page à
+adapter, avec quelques « À compléter ». Une fois fusionnée, elle est à toi : Hibou n’y touche plus, et le dossier dit seulement s’il reste des passages à compléter.
+
+> **À savoir.** Le dossier aide à préparer un audit. Il ne vaut ni certification, ni avis juridique.
 
 # Partie D — Dépanner
 
@@ -1493,7 +1796,9 @@ Partir de ce que tu vois, trouver quoi faire, et savoir demander de l’aide.
 | Hibou annonce une recherche et s’arrête | écris « vas-y » |
 | Une image jointe n’est pas lue | le modèle installé ne voit pas les images (chapitre 6) |
 | Relecture « impossible » sur une pull request | le modèle n’a pas pu répondre : fais relire par une personne |
-| L’agent ne trouve pas un paquet | il manque au miroir : demande à l’administrateur de l’ajouter (chapitre 16) |
+| L’agent ne trouve pas un paquet | il manque à HibouFactory : demande à l’administrateur de l’ajouter (chapitre 16) |
+| `Tab` ne change plus de mode dans Hibou · Code | c’est `Maj + Tab` depuis la 0.35.0 |
+| `/remote copier` est refusé, « relance l’installateur » | ton poste a l’ancien OpenCode : relance l’installateur (chapitre 5) |
 | `/remote` ne se connecte pas | il réessaie seul ; vérifie que le poste a un client SSH et atteint le port 22 de forge |
 
 ## Sur les serveurs
@@ -1557,13 +1862,14 @@ Au palier 96 Go, dev propose deux modèles. La préparation du bundle demande le
 
 La préparation du bundle peut ajouter, à côté du modèle en place, celui qui pourrait le remplacer. Rien ne change à l’installation.
 
-| Palier | En place | Candidat | Place dans le bundle | RAM de la VM |
-| --- | --- | --- | --- | --- |
-| dev 8 Go | Qwen3.5 9B (64k) | Ornith 1.5 9B Q4 (64k), code | 6 Go | |
-| 16 Go | Qwen3.8 27B IQ3 | Qwen4 35B-A3B IQ2 (64k) | 34 Go | 30 Go |
-| 24 Go | Qwen4 35B-A3B IQ4 (64k) | Qwen4 35B-A3B IQ3 (256k) | 36 Go | 30 Go |
-| 96 et 128 Go | Qwen3.8-Flash-Next Q4 | NemoChonk Nano 95B Q8 | 58 Go | |
-| Images, dès 8 Go | SDXL | Z-Image-Turbo | 12 Go | |
+| Palier | En place | Candidat | Place dans le bundle |
+| --- | --- | --- | --- |
+| 16 Go | Qwen3.8 27B IQ3 | Qwen4 35B-A3B IQ2 (64k) | 34 Go |
+| 24 Go | Qwen4 35B-A3B IQ4 (64k) | Qwen4 35B-A3B IQ3 (256k) | 36 Go |
+| 96 et 128 Go | Qwen3.8-Flash-Next Q4 | NemoChonk Nano 95B Q8 | 58 Go |
+| Images, dès 8 Go | SDXL | Z-Image-Turbo | 12 Go |
+
+Aux paliers 16 et 24 Go, 22 Go de ces fichiers sont une table lue sur le disque de la VM pendant la réponse : mets ce disque sur un SSD.
 
 **Le soir, sur l’hôte du serveur concerné :**
 
@@ -1578,7 +1884,7 @@ En une à trois heures, les deux modèles font le même travail sur tes cartes. 
 - une qualité au moins égale dans chaque famille de tâches ;
 - au moins 80 % du débit, et 125 % du temps total au plus.
 
-Sinon, ou si la comparaison est coupée, le modèle en place revient. Pour les images, Hibou te donne huit fichiers et tu choisis. Le projet n’a pas encore mesuré ces candidats.
+Sinon, ou si la comparaison est coupée, le modèle en place revient. Pour les images, Hibou te donne huit fichiers et tu choisis. Le projet n’a pas encore mesuré ces candidats. Au palier dev 8 Go il n’y en a pas : Ornith 1.5 9B, essayé, fait moins bien que Qwen3.5 9B (62 % contre 79 % en code).
 
 ## Comprendre la complétion de code
 
@@ -1625,9 +1931,12 @@ La création d’images (ComfyUI) demande une carte à elle seule : 8 Go ou plus
 | Modèle | Licence |
 | --- | --- |
 | Qwen4, Z-Image-Turbo, Qwen2.5-Coder 7B | Apache 2.0 |
-| Ornith 1.5 | MIT |
 | Qwen2.5-Coder 3B | Qwen Research, usage non commercial |
 | NemoChonk Nano | gratuite sous un milliard de dollars de revenus annuels, hors vente du modèle comme service |
+
+Les fiches d’équipements livrées viennent de la bibliothèque publique de NetBox, versée au domaine public (CC0). Aucun PDF de constructeur n’est livré.
+
+Les paquets de HibouFactory gardent chacun leur licence, lisible dans le paquet. Ceux ajoutés en 0.35.0 sont tous libres, dépendances comprises : MIT, BSD, Apache 2.0, ISC et Unlicense.
 
 Le 7B vient du dépôt `mradermacher/Qwen2.5-Coder-7B-GGUF`, à une révision figée dans `versions.lock`.
 
@@ -1892,6 +2201,7 @@ Syntaxe IOS : Cisco, Aruba-CX, ProCurve, Dell…
 | `vlan-ajouter` | crée un VLAN nommé (2 à 4094) | faible |
 | `port-description` | change la description d’un port | faible |
 | `port-acces-vlan` | met un port en accès sur un VLAN | moyen |
+| `port-trunk-vlan` | laisse passer un VLAN de plus sur un lien entre switchs déjà en trunk | moyen |
 | `port-activer` | `no shutdown` | moyen |
 | `port-desactiver` | `shutdown` | élevé |
 
@@ -1920,6 +2230,8 @@ Sur Proxmox, Hibou · Infra a un accès en lecture seule (rôle `PVEAuditor`). R
 ## Ajouter une action
 
 S’il lui manque une action, Hibou la décrit et ouvre une pull request dans `hibou-nuit` (`actions/<nom>.json`). Relis-la une fois ; à la fusion, elle rejoint la liste.
+
+Hibou cherche chaque appel dans ta documentation et cite la page. « Appel non trouvé dans la documentation » : vérifie-le dans le manuel de l’équipement avant de fusionner, il n’existe peut-être pas.
 
 Une action ne contient jamais de code. Les lignes qui effacent, redémarrent ou touchent aux comptes et aux accès sont refusées : `reload`, `erase`, `username`, `aaa`, `line vty`…
 
@@ -1975,16 +2287,18 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | `essai` | hôte de forge | parcours complet avec un compte temporaire |
 | `banc [étapes]`, `banc declarer <domaine>` | hôte d’un banc d’essai | mise à jour, essais, captures, retour arrière, compte rendu |
 | `evaluer <doc\|dev\|tout>` | forge | note les modèles |
+| `evaluer agents` | forge | compare Hibou · Code avec et sans sous-agents, sur cinq petits projets |
 | `bench [--oui]` | hôte de forge | mesure la vitesse ; `--oui` en heures ouvrées |
 | `semaine [--afficher]` | forge | résumé de la semaine |
+| `bilan [AAAA-MM] [--afficher]` | forge | bilan du mois en une page |
 | `audit [jours] [personne]` | hôte ou forge | journal d’audit |
-| `conformite [--pdf]` | hôte | dossier NIS2, ANSSI, RGPD |
+| `conformite [--pdf]` | hôte | dossier NIS2, ANSSI, RGPD, règlement sur l’IA |
 
 ## Gérer les personnes
 
 | Commande | Où | Effet |
 | --- | --- | --- |
-| `comptes [action]` | hôte | `lister`, `ajouter`, `equipes`, `priorite`, `nouvelle-cle`, `administrateur`, `retirer`, `effacer` |
+| `comptes [action]` | hôte | `lister`, `ajouter`, `equipes`, `priorite`, `nouvelle-cle`, `administrateur`, `depart`, `confier`, `retirer`, `effacer` |
 | `conservation [<mois>\|jamais]` | hôte | durée de vie des conversations |
 | `annuaire [retirer]` | hôte de forge | Active Directory |
 | `admin-web activer\|desactiver` | hôte de forge, et hôtes de doc et dev | page d’administration |
@@ -2007,6 +2321,7 @@ Rôles : `forge`, `doc`, `dev`, `noeud`. « Hôte » désigne l’hôte Proxmox 
 | `sauvegarder` | hôte de forge | sauvegarde forge tout de suite |
 | `restaurer [forge]` | hôte de forge | remet une sauvegarde de nuit |
 | `essai-restauration` | hôte de forge | essaie la dernière sauvegarde |
+| `fiche-secours` | hôte | deux pages à imprimer pour le jour où tout est arrêté |
 | `hors-cluster [retirer]` | hôte de forge | copie chiffrée hors du cluster |
 | `essai-reprise` | hôte de forge | essaie la dernière copie hors cluster |
 | `reconstruire` | hôte | refait forge depuis la copie hors cluster |
@@ -2024,9 +2339,11 @@ Toutes commencent par `hibou nuit` et se lancent sur l’hôte de forge.
 | `plage <début-fin>` | horaire de nuit |
 | `actions <liste\|aucune>` | réparations permises |
 | `preparer oui`, `ecriture <équipement> [compte]` | préparation des changements, accès d’écriture |
-| `appliquer <numéro>`, `refuser <numéro>` | décider d’un changement |
+| `appliquer <numéro>`, `refuser <numéro>`, `annuler <numéro>` | décider d’un changement, ou revenir en arrière |
 | `autonomie <action>=seul\|attendre` | ce qu’il peut faire seul |
 | `docs <dépôts\|aucun>` | documentation qu’il consulte |
+| `balayage <plages\|aucun>` | plages où il cherche les appareils muets |
+| `surveiller oui\|non` | appareils inconnus cherchés aussi en journée |
 | `arreter`, `reprendre` | arrêt d’urgence ; aussi `hibou-nuit arreter` sur forge |
 | `revoquer` | retirer tous ses accès |
 
@@ -2036,7 +2353,7 @@ Toutes commencent par `hibou nuit` et se lancent sur l’hôte de forge.
 | --- | --- |
 | `configurer` | rejoue comptes, dépôts et connexion unique |
 | `certificats` | contrôle et répare les certificats, seule à chaque démarrage |
-| `miroir` | republie le miroir dans Forgejo |
+| `miroir` | republie le miroir dans HibouFactory |
 
 ## Réglages avancés
 
@@ -2084,11 +2401,11 @@ Devant une commande, pour cette fois seulement :
 
 | Sujet | Noms |
 | --- | --- |
-| Services | `ServiceArrete`, `ServicesPasSurveilles`, `MachineInjoignable`, `ControleEnEchec`, `SupervisionEnErreur` |
-| Sauvegarde de nuit | `SauvegardeEnRetard`, `SauvegardeJamaisReussie`, `HorsClusterJamaisReussie` |
+| Services | `ServiceArrete`, `ServicesPasSurveilles`, `ChatSansReponse`, `MachineInjoignable`, `ControleEnEchec`, `SupervisionEnErreur` |
+| Sauvegarde de nuit | `SauvegardeEnRetard`, `SauvegardeJamaisReussie`, `HorsClusterEnEchec`, `HorsClusterJamaisReussie` |
 | Essai de restauration | `EssaiRestaurationEnEchec`, `EssaiRestaurationAncien`, `EssaiRestaurationJamaisFait` |
 | Essai de reprise | `EssaiRepriseEnEchec`, `EssaiRepriseAncien`, `EssaiRepriseJamaisFait` |
-| Cartes et modèles | `GpuTropChaud`, `AttenteLongue`, `FileBloquee`, `ContexteSature`, `ModelesEnRecul`, `ModeleModifie`, `EvaluationEnRecul`, `EvaluationAncienne` |
+| Cartes et modèles | `ServeurModelesArrete`, `GpuTropChaud`, `AttenteLongue`, `FileBloquee`, `ContexteSature`, `ModelesEnRecul`, `ModeleModifie`, `EvaluationEnRecul`, `EvaluationAncienne` |
 | Disques | `DisquePresquePlein`, `ErreurSmart` |
 | Contenu et code | `ReponsesMalNotees`, `PagesARevoir`, `DocumentationNonPubliee`, `DependanceManquante`, `BaseFaillesAncienne` |
-| Accès | `EchecsDeConnexion`, `AuditArrete` |
+| Accès | `EchecsDeConnexion`, `AuditArrete`, `RetraitsEnMasse` |

@@ -4031,6 +4031,899 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Test : commandes, réglages `HIBOU_*`, chemins, durées et tailles de l’ancien texte recherchés un à un dans le nouveau (restent dehors quelques détails internes, comme le nom des branches de rédaction) ; 94 pages relues à l’image ; aucune police
   « Type 3 » ; liens vérifiés. Reste sous 400 points par pouce : rien.
 
+## Idées pour le chat (N770 à N799, après la 0.28.0)
+
+Essais de cette partie : vrai Open WebUI 0.14.3 (paquet pip) réglé par la vraie fonction `amorcer_open_webui`, Forgejo et Docker simulés, vrai modèle du
+palier 4 Go (Qwen3.5 4B) sur processeur. Rien n’a encore tourné sur une carte ni sur un serveur Hibou.
+
+### N770 — Dix-sept outils envoyés au modèle à chaque question
+
+- Constat : avec un compte ordinaire, Open WebUI joint à chaque demande la description de 17 de ses outils, en plus de ceux de Hibou : 16 616 caractères.
+  Notes et calendrier en prennent près de la moitié, alors que personne ne les demande au chat.
+- Diff : `modele_owui` coupe aussi `notes`, `calendar`, `todos`, `users`, `models` et `tools` pour le modèle. Les pages Notes et Calendrier restent.
+- Test : même question, demande reçue par le serveur de modèles relevée avant et après : 17 outils puis 10, 5 702 jetons puis 3 610 (compte ordinaire ;
+  un administrateur reçoit les 10 mêmes). Le début de la demande est gardé en mémoire d’un message à l’autre : le gain de temps porte sur le premier
+  message d’une conversation et sur chaque retour après une autre personne ; le gain de contexte, sur tous.
+- Reste : temps du premier mot, avant et après, sur une carte.
+
+### N771 — De la conversation au ticket ou à la procédure
+
+- Constat : un problème éclairci dans le chat devait être recopié à la main dans un ticket ou une page.
+- Diff : `gabarit_auto` 0.10.0 reconnaît « fais-en un ticket dans <dépôt> » et `/ticket`, donne au modèle la forme du ticket, puis ajoute lui-même le lien
+  `…/issues/new?title=…&body=…` de la forge. La personne relit et crée le ticket avec son compte : le chat n’écrit rien sur la forge. Sans dépôt indiqué,
+  Hibou le demande. `/en-procedure` passe par le gabarit « procédure » ; si le modèle oublie `reutilisable: oui`, la ligne est ajoutée.
+- Limite : le nom du dépôt n’est pas vérifié, une faute mène à une page introuvable. Texte du lien borné à 6 000 caractères.
+- Relu ensuite par un autre fil : le lien est refait quand la personne fait corriger le ticket, il ne repasse plus dans la conversation relue par le modèle,
+  « Merci ! Crée un ticket pour le dépôt « outils » » est reconnu, « écris un script qui crée un ticket » ne l’est plus. Le lien rappelle de se connecter
+  d’abord à la forge : au-delà de 2 000 caractères environ, le formulaire s’ouvre vide après une connexion.
+- Test : autotest (quatorze formulations, lien, coupure, en-tête, correction).
+
+### N772 — Un tableau joint n’était lu que par extraits
+
+- Constat : un tableur joint passait par la recherche d’extraits. Le modèle additionnait de tête quelques lignes sur 420, sans le dire.
+- Cause : Open WebUI livre un Python qui tourne dans le navigateur, avec pandas et matplotlib, mais il fallait l’activer à chaque question et connaître le
+  chemin du fichier.
+- Diff : filtre `calculs`. Un `.xlsx`, `.xlsm`, `.csv` ou `.tsv` joint active cet outil pour la question et donne au modèle la ligne de lecture exacte (feuille,
+  ligne d’en-tête, séparateur, décimales, dates) et les premières lignes. Le fichier ne passe plus par les extraits : 13 069 jetons avant, environ 5 600 après.
+  Un graphique que le modèle oublie de citer est ajouté sous la réponse. Couleurs de la charte, contrôlées par l’autotest.
+- Limite : la page doit rester ouverte pendant le calcul ; rien dans une demande programmée. Six feuilles décrites au plus.
+- Test : vraie page, 420 lignes, trois sites, avec le vrai Qwen3.5 4B : site le plus cher et total exacts, 23 interventions comptées, graphique par mois
+  affiché. Le modèle a corrigé seul une erreur sur les dates, d’où la conversion désormais fournie.
+
+### N773 — Anonymiser un document avant de l’envoyer dehors
+
+- Constat : pour demander de l’aide à un éditeur, chacun retirait les noms à la main.
+- Diff : filtre `documents`. Courriels, téléphones, adresses, adresses IP et MAC, serveurs, numéros et mots de passe sont reconnus par des règles ; pour les
+  noms, le modèle ne fait que classer une liste relevée dans le texte. Le remplacement se fait dans le fichier lui-même (Word, Excel, PowerPoint, texte), pieds de
+  page et propriétés compris, sans toucher à la mise en page. La table reste dans la conversation, sans les mots de passe, et sert au retour :
+  « Remets les vrais noms : … ». Les noms des comptes du chat sont cherchés aussi.
+- Limite : images non traitées, PDF rendu en texte. La réponse demande toujours de relire et liste les mots laissés.
+- Test : autotest (règles, noms, mise en page, retour) ; vraie page ; avec le vrai Qwen3.5 4B, douze noms bien classés sur douze, puis 28 sur 31 dans
+  une liste plus longue : une ville laissée, signalée dans la réponse, deux termes techniques masqués à tort. « Karim Haddad et Lucie Garnier » faisait une seule personne, corrigé. Un mot que le modèle ne classe pas est masqué.
+
+### N774 — Remplir un modèle Word ou Excel
+
+- Constat : Hibou savait écrire un document neuf, pas remplir le formulaire de l’entreprise.
+- Diff : filtre `documents`. Pointillés, `{{champs}}`, `[à compléter]`, cases à cocher et cellules vides à côté d’un intitulé sont numérotés ; le modèle donne
+  une valeur par numéro, le programme l’écrit à sa place. Formules, polices et cadres gardés. Ce qui manque est listé, jamais inventé.
+- Limite : 200 zones au plus ; ni PDF, ni ancien `.doc`.
+- Test : autotest ; vraie page ; fichiers rendus par LibreOffice et regardés.
+
+### N775 — Dictée
+
+- Constat : le micro du chat était masqué, faute de modèle de voix livré.
+- Diff : `telecharger` ajoute Whisper « small » (MIT, 464 Mo) au bundle ; `forge` le monte dans le conteneur ; langue fixée au français, silences retirés. Sans lui
+  (bundle plus ancien), le micro reste masqué. Le mode vocal reste retiré : il parle par une voix du navigateur, souvent en ligne.
+- Choix du modèle : douze phrases techniques dites par deux voix de synthèse, 162 mots. « base » (142 Mo) : 23 mots faux, dont « fais-en un ticket » devenu
+  « fais en attaquer ». « small » : 15, surtout des accords. Mémoire : 360 et 750 Mo pendant la transcription ; 2 à 3 s pour une phrase de 4 s sur quatre cœurs.
+- Reste : une vraie voix, un vrai micro, derrière le portail.
+
+### N776 — Quiz tiré d’une procédure
+
+- Diff : `/quiz` ou « fais un quiz » ; le modèle écrit un bloc court (`+` bonne réponse, `-` mauvaise, `>` explication), que le panneau Créations transforme en
+  questions à cocher, mélangées, corrigées et expliquées. Dans la réponse, le bloc est flouté, sauf au survol ou au clavier. Aucun score n’est gardé.
+- Charte : la case à cocher sert aussi de bouton de choix unique (rond), sans le trait « partiel » que les navigateurs donnent à un groupe vide.
+- Petit modèle : avec le vrai Qwen3.5 4B, toutes les réponses étaient marquées justes et l’exemple de la consigne était recopié. L’exemple parle maintenant d’un
+  autre sujet, la bonne réponse est demandée en premier, et le panneau ne garde que la première marquée juste (une seule réponse par question).
+- Test : `essai-creations.js` ; vraie page, en Brume et en Nuit, réponses justes et fausses.
+
+### N777 — Présentation et fiche de révision tirées de documents
+
+- Diff : « fais une présentation », `/presentation` : diapositives écrites dans la réponse, puis PowerPoint au modèle de l’installation joint tout seul. Une ligne
+  « > » devient une note du présentateur, dans tous les exports PowerPoint. « Fais une fiche de révision », `/fiche-revision` : une page, plan fixe.
+- Test : autotest (formulations) ; vraie page, fichier relu : titres, puces, tableau et notes à leur place. Vrai Qwen3.5 4B : plan et consignes justes, notes trop
+  pauvres (« Information issue de… ») ; la consigne demande maintenant ce que l’orateur dit.
+
+### N779 — Résumé audio
+
+- Diff : « fais un résumé audio », `/resume-audio` : le modèle écrit deux minutes de texte à dire, la voix SIWIS le lit sur le processeur de forge, le lecteur
+  s’ouvre dans la réponse et le fichier y est joint. Bundle : voix de 63 Mo (SIWIS, Université d’Édimbourg, CC-BY 4.0) et moteur Piper (GPL-3, module à part).
+- Test : vrai Qwen3.5 4B, texte complet. Écrits en lettres par le modèle, les nombres devenaient faux (« 20 minutes » lu « deux ») :
+  ils restent en chiffres, la voix les lit (trois essais sur trois justes ensuite). L’exemple recopié et la durée
+  demandée, prise pour celle de la procédure, ont été retirés de la consigne ; la phrase d’annonce est retirée avant lecture.
+  Autotest (texte nettoyé avant lecture) ; 50 s de son faites en 7 s sur quatre cœurs, moteur chargé compris.
+- Limite : WAV, 2,6 Mo par minute. Une voix de synthèse prononce mal certains sigles.
+
+### N884 — Anonymiser : des noms et des mots de passe restaient en clair sans être signalés
+
+- Constat, reproduit : au-delà de 200 noms, la suite d’une liste restait en clair et n’était pas annoncée ; même chose pour les noms d’un graphique et de son
+  classeur, d’un en-tête d’Excel, pour un téléphone ou un SIRET saisi en nombre, pour « Contact : Dupont (compte dupont) », pour « Mot de passe du compte admin : … », un
+  mot de passe dans un tableau et les secrets d’une configuration réseau. Un fichier UTF-16 (sortie de PowerShell) donnait « rien à masquer ».
+- Deux documents dans une conversation : « [Personne 1] » du premier revenait avec le nom du second. « Anonymise aussi … » ne marchait pas après un texte collé,
+  et une longue consigne passait pour le document à la place du fichier joint.
+- Masqué à tort : les heures (14:30:25, prises pour des adresses IPv6), « voir » dans « mot de passe : voir le coffre », « claire » à cause de Claire Martin.
+- Diff : `documents.py`. Le nom non soumis au modèle est masqué ; numéros continués d’un document à l’autre ; règles et parties de fichier ajoutées ; si le document
+  parle de mots de passe, la réponse demande de vérifier.
+- Limite : un mot de passe dans une colonne d’Excel n’est pas reconnu, seulement annoncé ; un nom de serveur en minuscules sans domaine non plus.
+- Test : autotest ; Word, Excel et PowerPoint fabriqués, conversation complète avec un modèle simulé. Pas avec un vrai modèle, ni ouvert dans Office.
+
+### N885 — Calculs : première ligne perdue, nombres collés, colonnes mal coupées
+
+- Constat, reproduit avec pandas : tableau croisé dont le coin est vide, la première ligne de données servait de titres et manquait au total, sans erreur. CSV d’Excel
+  en français : « 1 234,50 » avec une espace insécable restait du texte, `sum()` collait les valeurs. Des virgules dans un commentaire passaient pour le séparateur.
+  « Combien de fiches complètes par site ? » n’activait pas le calcul.
+- Diff : `calculs.py`. Coin vide compté comme rempli, séparateur choisi par la régularité des colonnes, milliers lus tels qu’ils sont écrits ; les demandes laissées à
+  `documents.py` sont les mêmes que les siennes, comparées par l’autotest. Test : autotest, pandas 3.
+
+### N886 — Modèle rempli : `.dotx` refusé par Word, « 8 12 » devenu 812
+
+- Constat : un `.dotx` était rendu en `.docx` en restant déclaré comme modèle ; une valeur avec une espace devenait un seul nombre ; « la liste complète des
+  sites du tableau » était prise pour un modèle à remplir.
+- Diff : type du document corrigé, espace admise seulement entre milliers, « complète » reconnu en début de demande. Test : autotest pour les nombres et les demandes ;
+  type relu dans le fichier. À ouvrir dans Word.
+
+### N620 — OpenCode 2 (`@opencode/cli`)
+
+- Constat : `opencode-ai` est arrêté à la 1.19.6 ; la suite est `@opencode/cli` (2.6.7 essayée ; même mainteneur, même dépôt, signatures
+  et attestations npm vérifiées). Interface du serveur, réglages, commandes et page web changent.
+- Diff : image et archives des postes (connecteur OpenAI intégré, plus de cache npm à livrer) ; un verrou de bundle resté en 1.x passe seul
+  à la 2 ; `opencode.json` au format 2 ; page web : `/themes.json` et `/boot.js` remplacés par Caddy, instance lancée dans
+  `/workspace/workspace` ; `/remote`, `hibou-code`, agent des tickets et `hibou essai` sur la nouvelle interface.
+- Réglages : hors du projet, OpenCode 2 ne demande plus rien par défaut : la question est remise. Refusés : la recherche sur le web (chez un
+  tiers) et les outils qui lancent des sessions ou des tâches planifiées. Niveaux de réflexion retirés, le serveur dev n’en a pas.
+- Test (OpenCode 2.6.7 réel, faux modèle, sans réseau) : 32 commandes et fichiers, permis, demandés ou refusés comme prévu dans « build »,
+  « plan » et « auto » ; ticket traité avec une autorisation acceptée ; installateur Linux lancé deux fois ; `hibou-code` puis `/remote` par un
+  vrai sshd, session ouverte dans la page web, au bureau et en 390 pixels ; page web en Nuit et en Brume, aucune requête hors de
+  Hibou. Base de la 1.19.6 relue par la 2.6.7, et l’inverse. Scripts PowerShell : syntaxe seulement.
+- Reste : `eval "sudo …"` et `bash -c "sudo …"` échappent au refus de `sudo` en mode « auto » ; ce refus évite des
+  tours inutiles, le conteneur n’a pas `sudo`.
+
+### N621 — Instances OpenCode : mot de passe par personne
+
+- Constat : OpenCode 2 exige un mot de passe ; les instances n’en avaient pas, Caddy seul les protégeait.
+- Diff : `mdp_opencode`, tiré d’un secret de forge (`/srv/hibou/secrets/opencode`) et du nom ; donné au conteneur et ajouté par Caddy ; même calcul
+  dans `hibou-comptes-forgejo`. `Caddyfile` et routes des comptes en lecture pour root seulement. Agent des tickets : un mot de passe par passage.
+- Test : bloc `code.<domaine>` généré par `hibou` et lancé dans un vrai Caddy : 401 en direct sans mot de passe, 200 par Caddy.
+
+### N622 — /remote copier : deuxième copie ignorée
+
+- Constat : OpenCode 2 répond « Session already exists » et sort en 0 quand une conversation est déjà importée.
+- Diff : identifiants neufs à chaque copie, import par l’interface du serveur de la personne, adresse de la conversation dans la réponse.
+  Conversation d’un poste resté en 1.x : refus clair, qui demande de relancer l’installateur.
+- Test : autotest ; deux copies de suite, un export 1.19.6, une clé inconnue.
+
+### N623 — Page web : bandeau du poste et retour à son espace
+
+- Constat : le bandeau « Poste : … » cachait le choix de l’agent, en bas de la nouvelle page ; la page du serveur, gardée en cache, pouvait
+  s’afficher sans bandeau (même étiquette de cache des deux côtés). Avec Caddy 2.10.2 et 2.11.4, sans témoin `hibou-poste`, la condition
+  `{http.request.cookie.hibou-poste} != ''` est vraie et envoie tout le monde vers la liste des postes ; la 2.11.9, celle de forge, n’a pas ce défaut.
+- Diff : bandeau en haut à droite ; page demandée sans étiquette de cache ; condition écrite avec `header_regexp`, juste dans les trois versions.
+- Test : trois versions de Caddy, sans témoin, témoin vide, autre témoin, témoin du poste ; captures au bureau et en 390 pixels.
+
+### N624 — Réglages d’OpenCode 2 posés par Hibou seulement
+
+- Constat : la 0.25.0 le fait pour OpenCode 1.19.6, avec un programme adapté sous Linux et une question posée sous Windows ; OpenCode 2 a
+  d’autres variables et un service en fond.
+- Diff : trois variables dans l’image, `hibou-code`, les installateurs et le service en fond des postes ; mêmes règles dans les réglages
+  écrits par Hibou ; programme d’OpenCode livré tel quel, plus de question sous Windows. Version figée à 2.6.7, comme les images.
+- Test (OpenCode 2.6.7 réel, faux modèle, sans réseau) : réglages identiques dans un dossier neuf et dans un dépôt qui apporte les siens ;
+  installateur Linux lancé deux fois, puis `opencode` seul. Contrôles dans l’autotest et dans « hibou essai ». Windows : syntaxe seulement.
+
+### N790 — Fiches des grands équipementiers, livrées d’avance
+
+- Constat : sur une installation neuve, la base « Hibou · Matériel » est vide. Hibou répond sur un équipement courant de mémoire, donc parfois à côté.
+- Cause : aucune documentation n’est livrée, et les PDF ne peuvent pas l’être. Conditions relevées le 26/12/2026 : Cisco n’accorde qu’un droit de consultation, HPE et Dell interdisent
+  les robots, Palo Alto la copie par script. Leurs sites, ceux de NetApp, Supermicro et APC refusent d’ailleurs le téléchargement automatique (erreur 403 ou connexion coupée).
+- Diff : `amorces/materiel/fiches.py` tire de la bibliothèque publique de types d’équipements de NetBox (CC0) une page Markdown par marque : 4 716 modèles, 35 marques, 1,6 Mo (145 Ko
+  compressés). Référence, hauteur, poids, flux d’air, ports avec PoE, console, alimentation, emplacements. Seuls les liens vers le site du constructeur sont repris ; ses textes, non.
+  `fiches_livrees` les dépose dans `fiches-livrees/` du dépôt `materiel`, en un commit, seulement si elles ont changé, sous le verrou du rangement. Hibou · Infra ne les lit pas comme
+  des procédures.
+- Test : vraie Forgejo 17.0.5 : 35 pages en un commit et 2,3 s ; second passage sans commit ; une page changée, un seul fichier. Page de Cisco (1 146 modèles) affichée en 0,5 s.
+- Limite : ni débit, ni performances, ni fin de support ; données tenues par une communauté, une ligne peut manquer. Les liens n’ont pas été ouverts un par un.
+
+### N791 — La bonne fiche jointe à la question
+
+- Constat : « C9300-48P » et « C9300-48T » se ressemblent trop pour une recherche par le sens, et 4 716 fiches auraient noyé les documents du site dans la base du chat.
+- Diff : filtre `fiches_materiel`, sans outil ni indexation. Modèle, référence ou gamme reconnus par comparaison exacte ; trois fiches entières au plus, sinon une ligne par variante,
+  douze au plus. « Et son poids ? » reprend l’équipement de la question d’avant. Muet quand un fichier est joint. Lit seulement ce que la personne a écrit, pas les ajouts des autres filtres.
+- Test : autotest ; 7 370 lignes de la documentation du dépôt passées comme questions : 3 déclenchements, tous sur « N540 », qui est aussi un routeur Cisco. Vrai Open WebUI 0.14.3, modèle
+  simulé : fiche jointe, question sans équipement inchangée, les 1 754 liens de Cisco, HPE et Synology mènent à leur titre dans Forgejo. Temps ajouté : moins de 1 ms par question, 0,1 s à la
+  première ; 9 Mo de mémoire. Décisions de `gabarit_auto`, `souvenirs` et `calculs` identiques avec et sans la fiche.
+- Reste : la réponse d’un vrai modèle (passage 2 du banc).
+
+### N889 — Deux consignes à la fois quand un document est anonymisé ou résumé en audio
+
+- Symptôme : « Anonymise ce texte : … C9300-48P … » envoyait au modèle, après la liste des noms à classer, la fiche du commutateur et les lignes du parc matériel, avec l’ordre de
+  répondre d’après elles. Un classement manqué laisse un nom en clair. « Fais un résumé audio de la procédure de sauvegarde » joignait le gabarit de procédure, à rédiger en entier.
+- Cause : Open WebUI passe les filtres par ordre alphabétique. `documents` a déjà remplacé le message par sa consigne et retiré le fichier joint quand `fiches_materiel`,
+  `gabarit_auto` et `parc_materiel` le lisent.
+- Diff : ces trois filtres se taisent quand `documents` traite la demande (`hibou_document` dans les métadonnées du message).
+- Test : les filtres à la suite, vrai code, sans modèle : 2 954 caractères de fiche ajoutés avant, aucun après ; ni gabarit ni ligne du parc. Cas gardé dans l’autotest de
+  `fiches_materiel`. Modèle réel : passage 2 du banc.
+
+### N780 — Date du jour et passages d’un dossier mêlés à un document anonymisé, rempli ou lu à voix haute
+
+- Constat (relecture, à la réunion avec N906 et N907) : la date et les passages du dossier s’ajoutent après tous les filtres, donc aussi derrière la consigne de `documents.py`, qui attend une réponse au
+  format strict. Un nom lu dans le dossier pouvait s’ajouter à la liste à classer, une date à une zone laissée vide.
+- Diff : `disponibilite_serveurs` n’ajoute rien quand `documents.py` traite la demande, comme les autres filtres (N889).
+- Test : contrôle du filtre au chargement, en échec sans le correctif. Pas encore dans un vrai chat.
+
+## Idées pour Hibou · Code et ses agents (N800 à N829, après la 0.28.0)
+
+### N800 — Relecteur : remarques fausses parce qu’il ne voit que le diff
+
+- Constat : le relecteur juge sur le diff seul. Il signale un cas déjà traité plus haut dans le fichier, ou une ligne qui ne fait pas ce qu’il dit.
+- Diff : `controler`, dans `source_relecteur`. Avant de publier, une deuxième demande par fichier commenté, avec le fichier entier numéroté : chaque
+  remarque reçoit une preuve, puis « tient » ou non. Seule une remarque démentie par le fichier est écartée, et notée avec sa preuve dans le journal du
+  conteneur. Erreur, réponse illisible ou doute : la remarque reste. Au-delà de 40 000 caractères, seuls les alentours des lignes citées sont montrés.
+- Test : autotest du relecteur. Avec un vrai petit modèle (4B), six remarques sur un fichier piégé : les deux vraies gardées, les quatre fausses
+  écartées (132 s sur processeur). Pas mesuré avec les modèles de dev ni au banc.
+
+### N801 — Agent des tickets : un plan avant le code
+
+- Constat : l’équipe découvre l’approche de l’agent dans la pull request, une fois tout écrit.
+- Diff : programme de l’agent sorti de `hibou` vers `amorces/agent/agent.py`. Étiquettes `hibou-plan` et `hibou-plan-pret`. Session OpenCode avec l’agent
+  « plan » et une liste fermée de commandes de lecture ; toute autre demande d’accord est refusée. Le plan va dans le ticket ; l’étiquette `hibou`
+  transmet ensuite ce plan et les commentaires qui le suivent. Seul un plan écrit par le compte de l’agent est reconnu.
+- Test : vraie Forgejo 17.0.5 et vrai OpenCode 2.6.7, modèle simulé qui tente trois écritures : les trois refusées, lecture permise, plan publié en
+  9 s, puis pull request d’après le plan corrigé. Avec un vrai petit modèle (4 milliards de paramètres, sur processeur) : plan juste en 5 min, puis
+  fonction et tests conformes au plan, pull request ouverte en 17 min.
+- Relecture du code : le dernier plan reste joint même suivi de plus de dix commentaires.
+
+### N802 — Hibou · Code ne voyait que le projet ouvert
+
+- Constat : l’agent réécrit ce qu’un autre dépôt contient déjà ; il faudrait les cloner tous pour le savoir.
+- Diff : commande `forgejo-chercher` dans l’image de l’agent, permise sans question, « plan » compris. Elle appelle `hibou-recherche`, le service du
+  chat, qui reconnaît l’agent à son jeton Forgejo : pas de clé de plus, lecture seule, `/notifier` refusé. Pour lui : `hibou-docs` compris, sauf
+  les pages réservées à une équipe, wikis exclus, quatre lignes par fichier et douze fichiers. Le service démarre aussi sur une forge sans le chat.
+- Test : vraie Forgejo, commande lancée dans l’image de l’agent : code et tickets trouvés, fichier lu, faux jeton refusé, `/notifier` en 401 ; autotest.
+- Relecture du code : `git grep` rendait les chemins accentués entre guillemets et codés, le lien vers ces fichiers était faux, dans le chat aussi. Lus tels
+  quels, avec un vrai petit dépôt dans l’autotest.
+
+### N803 — Agent des tickets : les relectures restaient sans suite
+
+- Constat : une remarque sur la pull request de l’agent demandait à une personne d’ouvrir OpenCode. `forgejo-pr` échouait si la pull request existait déjà.
+- Diff : à chaque passage, l’agent cherche les relectures envoyées depuis la dernière fois sur ses pull requests nées d’un ticket, corrige sur la même
+  branche, attend la CI, puis répond dans chaque fil. Équipe dev seulement ; fils résolus, brouillons et comptes de service ignorés, donc pas de boucle avec
+  le relecteur. Étiquette `hibou` sur une autre pull request de l’agent : toutes les remarques ouvertes, relecteur compris. Travail non poussé : poussé à sa
+  place par `forgejo-pr`, contrôle des secrets compris. Les demandes d’accord sont lues session par session : par dossier, celles d’un projet déjà cloné
+  n’étaient pas vues et l’agent attendait sans fin. Arrêt du service : le conteneur est retiré.
+- Test : même forge ; relecture de trois remarques reprise en 16 s, deux réponses dans leur fil, remarque d’une personne hors équipe dev ignorée,
+  interruption signalée, second passage sans effet ; autotest de l’agent. Avec le petit modèle réel : trois réponses et une règle proposée en 8 min, mais
+  une remarque juste écartée à tort ; à juger au banc avec le vrai modèle.
+- Relecture du code : une réponse que Forgejo refuse dans son fil (ligne disparue) part dans le bilan au lieu d’être perdue.
+
+### N804 — Règles du projet retenues d’une relecture à l’autre
+
+- Constat : la même remarque revient à chaque pull request ; `AGENTS.md`, que l’agent lit déjà, n’est rempli par personne.
+- Diff : après une relecture, une question au modèle : une remarque vaut-elle pour tout le dépôt ? Si oui, une ligne sous « Règles retenues » d’`AGENTS.md`
+  (ou de `CLAUDE.md` s’il est seul), avec le numéro de la pull request. Une seule pull request de règles ouverte par dépôt ; une règle proche d’une ligne
+  déjà là n’est pas proposée.
+- Test : même forge, règle proposée dans sa pull request ; ajout, doublon et section suivante dans l’autotest.
+
+### N805 — Pages web livrées sans avoir été regardées
+
+- Constat : l’agent écrit une page sans la voir ; débordement, texte illisible ou erreur de script se découvrent après la fusion.
+- Diff : Chromium de Debian dans l’image de l’agent, et `hibou-capture` : une image à 1280 et une à 390 pixels, les messages de la console, les fichiers
+  pris sur Internet. Fichier du projet ou `localhost` seulement, aucun autre nom résolu. Images rangées dans `.git`, donc jamais commitées ; `forgejo-pr`
+  les joint à la pull request puis les efface. Consigne dans les règles de l’agent, commande permise sans question.
+- Test : vrai OpenCode, image de 390 pixels transmise au modèle ; vraie Forgejo : deux images jointes, seule la page dans la branche. Débordement, erreur
+  de script et feuille de style d’Internet vus ; serveur arrêté et adresse extérieure refusés ; conteneur sans droits.
+
+### N806 — Failles connues qui restent dans la branche principale
+
+- Constat : la CI analyse les pull requests ; une faille publiée après la fusion, ou trouvée dans un ancien projet, n’est corrigée que si quelqu’un la lit.
+- Diff : `amorces/agent/nuit.py`, minuterie `hibou-agent-nuit` (22 h 30). Trivy et Semgrep, avec les bases du bundle, sur la branche principale de chaque
+  projet, dans un conteneur jetable sans jeton. Retenu : gravité haute ou critique, cinq points par ticket, un point par paquet ou par ligne. Une dépendance
+  n’est proposée que si le miroir a une version corrigée. Secrets exclus : c’est à une personne de les changer. Le ticket est traité aussitôt par l’agent
+  des tickets, sous le même verrou. Un travail de chaque sorte par projet et par semaine, aucun nouveau après 5 h, jamais deux fois le même point.
+  Dépôts `hibou-*`, `modele-*`, archivés ou modèles exclus. `HIBOU_AGENT_NUIT=0` : minuterie arrêtée ; `ecrire_config` garde ce réglage et
+  `HIBOU_AGENTS`. Un ticket supprimé, une analyse trop longue ou un refus de Forgejo ne fait passer que ce projet ; un point n’est noté « vu » qu’une fois son
+  ticket ouvert.
+- Test : vraie Forgejo, vrais Trivy 0.77.0 et Semgrep 1.189.0, projet piégé : injection SQL, commande construite, image en root et paquet corrigé au miroir
+  retenus ; paquet sans version corrigée au miroir laissé de côté. Analyse en 25 s. Modèle simulé pour la correction ; autotest des choix.
+
+### N807 — Fichiers sans aucun test
+
+- Constat : un fichier souvent modifié peut n’être cité par aucun test ; personne ne prend le temps de les écrire.
+- Diff : même minuterie. Le fichier source (15 lignes ou plus) le plus souvent modifié en six mois qu’aucun test ne cite. Consigne : des tests seulement,
+  qui décrivent le code d’aujourd’hui ; un défaut trouvé se décrit, il ne se corrige pas. Contrôle sans modèle : un fichier changé hors des tests est
+  signalé dans la pull request. Un projet sans aucun test est ignoré : l’équipe choisit d’abord l’outil.
+- Test : même forge ; fichier sans test trouvé, pull request ouverte, changement du code signalé ; autotest.
+
+### N808 — Agents spécialisés : prêts, éteints tant qu’ils ne sont pas mesurés
+
+- Constat : OpenCode 2 livre deux sous-agents. Avec un seul modèle local, ils ne vont pas plus vite ; ils peuvent garder un contexte propre, ou seulement
+  coûter des jetons. Rien ne le mesure.
+- Diff : `amorces/hibou-eval/agents.py` et cinq petits projets à contrôle caché (cause ailleurs que le symptôme, champ à travers les couches, conventions à
+  trouver, règles nombreuses, appels dispersés). Trois organisations sur les mêmes tâches : seul, natif, spécialisés (« vérificateur » en lecture seule).
+  `HIBOU_AGENTS` l’applique aux réglages et aux consignes ; valeur par défaut inchangée. Instance d’essai sans clé ni jeton de forge.
+- `HIBOU_AGENTS=seul` déjà choisi : son refus des sous-agents est retiré avant de comparer, sinon les trois organisations seraient la même.
+- Défaut trouvé : un sous-agent travaille en fond et l’agent rend la main en l’attendant ; l’agent des tickets le croyait fini et retirait son conteneur.
+  Il attend maintenant qu’aucune session ne travaille, deux fois de suite.
+- Test : vrai OpenCode 2.6.7, modèle simulé : sous-agent lancé, écriture refusée, résultat reçu, projet corrigé et contrôlé ; solutions de référence des cinq
+  projets réussies, projets de départ refusés. Aucune mesure avec un modèle de dev.
+
+### N809 — CI rouge une fois OpenCode 2 réuni avec la version chat
+
+- Constat : la veille lisait la version d’OpenCode dans un commentaire que le passage à OpenCode 2 a retiré ; gitleaks prenait pour un secret le mot de
+  passe fictif d’une instance d’essai sans réseau.
+- Diff : la veille lit `OPENCODE_DEFAUT` ; le mot de passe d’essai vient de sa variable, et `.gitleaksignore` exempte l’ancien commit, lui seul.
+- Test : étapes de la CI rejouées hors GitHub.
+
+### N810 — Bugs « corrigés » sans preuve
+
+- Constat : rien ne montrait que le test ajouté par l’agent échouait avant sa correction.
+- Diff : `hibou-reproduire` rejoue les tests ajoutés sur `main`, dans une copie à part, puis sur la branche. Cinq résultats distincts : reproduit, tests déjà verts sur `main`, aucun
+  test, toujours rouge, `main` déjà cassée. L’agent des tickets le relance lui-même, demande une reprise au plus, et écrit le résultat dans le ticket et la pull request.
+- Test : quatre des cinq résultats dans l’image ; vraie Forgejo et vrai OpenCode 2.6.7, modèle simulé : « Défaut reproduit » écrit sur la pull request.
+
+### N811 — `main` cassée après une fusion
+
+- Diff : `amorces/agent/suites.py` suit la branche principale de chaque projet. CI rouge après une fusion : tests rejoués dans un conteneur neuf avant et après elle. S’ils passaient
+  avant, une pull request d’annulation est ouverte, avec la cause probable et la fin des tests. Échec déjà là, passager ou trop long : un commentaire, aucune annulation. Une
+  annulation qui casse aussi n’en entraîne pas une autre. Jamais d’écriture sur `main` : la fusion reste à une personne.
+- Test : même forge avec son runner ; fusion qui double un prix, CI rouge, annulation ouverte, puis fusionnée.
+
+### N812 — Notes de version
+
+- Diff : une nouvelle étiquette `v…` crée ou remplit la page de version d’après les pull requests fusionnées depuis la précédente. Un numéro inventé par le modèle est retiré, une pull
+  request oubliée est ajoutée. Un texte déjà écrit n’est jamais remplacé.
+- Test : même forge ; première version, quatre pull requests, un numéro inventé retiré, une oubliée ajoutée ; autotest.
+
+### N813 — Gros tickets
+
+- Diff : étiquette `hibou-decoupe` : deux à huit tickets, en lecture seule. `hibou` posé ensuite sur le gros ticket les traite dans l’ordre ; le suivant attend la fusion du précédent.
+  Une étape en échec ou qui pose une question arrête la suite. Retirer `hibou-suite` l’arrête aussi.
+- Test : même forge : deux étapes, attente vérifiée sans fusion, la seconde lancée après elle, gros ticket passé à « fait ».
+
+### N814 — npm à jour
+
+- Diff : `dependances.py` lit aussi le `package.json` de la racine ; dernière version stable du miroir, majeure comprise comme
+  pour Python, « ^ » ou « ~ » gardés, verrou refait par npm sans lancer de script.
+- Test : même forge, paquet publié en 1.0.0, 1.1.0 et 2.0.0-rc.1 : 1.1.0 proposée, verrou refait, script piège du projet jamais lancé.
+
+### N815 — Tests sur une fausse base
+
+- Diff : `hibou-base postgres|mariadb`, dans le conteneur de l’agent ou de la CI : base neuve à chaque appel, écoute sur `127.0.0.1` seulement, sans droit root. `.hibou/base` la fait
+  ouvrir par `hibou-tests` et `hibou-app`. `modele-projet` et l’agent lancent maintenant la même commande, `hibou-tests`. `pg` et `mysql2` rejoignent la liste npm de départ.
+- Test : PostgreSQL 15 prête en 0,6 s et MariaDB 10.11 en 1,1 s, écriture et lecture, seconde base neuve, conteneur sans droits.
+
+### N816 — Aperçu avant la fusion
+
+- Diff : `amorces/agent/apercus.py`, chaque minute. L’archive de la branche est préparée dans un conteneur jetable qui n’a que la lecture des paquets, puis tourne sur le réseau
+  `hibou-apercus`, sans sortie, où seul Caddy entre. 1 Go et un cœur au plus, aucun droit, trois à la fois. Site `*.apercu.<domaine>` derrière la connexion unique, équipe dev. La
+  session de la personne et son nom ne parviennent jamais à l’application, et ses témoins ne s’étendent pas aux autres sites.
+- Limite : une page peut encore poser elle-même un témoin sur tout le domaine ; une application qui a besoin d’un autre service de Hibou s’ouvre mal.
+- Défaut trouvé : le journal du conteneur gardait « Application prête » en mémoire, et l’aperçu attendait deux minutes pour rien.
+- Test : `compose.yaml` et `Caddyfile` du script, vrais Forgejo 17.0.5, Caddy 2.11.9 et oauth2-proxy 7.15.6, vrai navigateur : dev admise, doc refusée, témoins de Hibou absents des
+  demandes reçues ; aperçu refait, puis retiré à la fermeture ; `HIBOU_APERCUS=0` retire tout.
+
+### N817 — Une seule solution proposée
+
+- Diff : étiquette `hibou-solutions` : trois consignes différentes, l’une après l’autre dans le même conteneur ; pousser y est refusé. Une solution n’est retenue que si ses tests
+  passent ; puis comptent les tests ajoutés, ceux des autres qu’elle réussit, et sa taille. Une pull request, avec le tableau.
+- Test : même forge : une bonne, une fausse, une qui tente de pousser (refusée) ; la bonne retenue.
+
+### N818 — Avis sans niveau de risque
+
+- Diff : niveau calculé d’après les fichiers touchés, sans modèle, donc toujours le même pour le même diff. Jusqu’à deux relectures de plus, selon les fichiers : sécurité, données,
+  infrastructure, performances, interface. Leurs remarques passent par le contrôle de N800. Le jeton du relecteur reste en lecture : le niveau est écrit dans l’avis, sans étiquette.
+- Test : autotest des niveaux ; avis publié sur la vraie Forgejo.
+
+### N819, N820 — Application jamais vue en marche par l’agent
+
+- Diff : `hibou-app` trouve la commande de lancement, garde le journal et note chaque demande (code, durée) devant l’application ; `hibou-parcours` suit un parcours écrit en
+  Playwright et le filme, sans aucune adresse extérieure. `forgejo-pr` joint le film. `playwright-core` figé dans le script et suivi par la veille ; il pilote le Chromium de N805.
+- Test : film joint par le vrai `forgejo-pr`, lu dans la page de Forgejo ; erreurs de console, réponses 500 et ressources d’Internet signalées.
+
+### N821 — Lenteurs découvertes par les personnes
+
+- Diff : `hibou-mesurer` suit les liens de l’application et mesure chaque page. À chaque aperçu, comparaison avec `main` dans le même conteneur : signalée à partir de 1,5 fois et 40 ms de
+  plus, après une seconde mesure. La nuit, un ticket pour la page la plus lente au-delà d’une seconde.
+- Test : même forge : page passée de 1 à 302 ms signalée ; page à 1,3 s proposée la nuit.
+
+### N822 — Code qui se dégrade sans que personne ne le voie
+
+- Diff : la nuit, sans modèle : blocs de douze lignes répétés, fonctions de plus de 80 lignes, fonctions jamais citées, fichiers de plus de 800 lignes. Leur part donne la note (A sous
+  3 %, B sous 8, C sous 15, D sous 25, E au-delà), dans Grafana. Un ticket par semaine pour le point le plus gros, seulement si le projet a des tests.
+- Limite : les fonctions sont repérées par leurs retraits ; un code sans retrait est mal lu. Les méthodes et fonctions exportées ne sont jamais dites inutiles.
+- Test : autotest ; code Python de Hibou lui-même (note B, points justes) ; nuit complète sur la même forge : trois tickets, trois pull requests, mesures écrites.
+
+### N823 — Fusion annulée sans avoir rejoué les tests d’avant (Rust), tests npm en échec lus « aucun test »
+
+- Symptôme (relecture, avant toute sortie) : `main` cassée par une fusion dans un projet Rust : l’annulation est proposée même si les tests échouaient déjà avant elle. Un script npm qui
+  sort en 3 rend la CI verte.
+- Cause : `annuler` ne rejouait les tests d’avant que pour les codes 1 et 2 ; `cargo test` sort en 101. `hibou-tests` rendait le code de `npm test` tel quel, et 3 y veut dire « aucun test ».
+- Diff : les tests d’avant sont rejoués pour tout échec, sauf un délai dépassé ; un échec de `npm test` sort toujours en 1.
+- Test : `hibou-tests` sur un projet dont le script `test` fait `exit 3` : sortie 1, contre 3 avant.
+
+### N824 — Hibou · Code : `hibou` suffit dans le terminal d’un poste
+
+- Demande : ouvrir Hibou · Code en tapant `hibou`. Jusqu’ici, il fallait `hibou-code`.
+- Diff : l’installateur Windows pose `hibou.cmd` à côté de `hibou-code.cmd` ; celui de Linux, un lien `hibou` vers `hibou-code`. L’ancien nom reste. Pages, manuel et mode d’emploi disent `hibou`.
+- Prudence : le script d’administration porte le même nom. Sur un hôte Proxmox, ou si une autre commande `hibou` existe déjà, l’installateur Linux ne pose rien, le dit, et indique `hibou-code`.
+- Test : vrai OpenCode 2.6.7. Linux : installation neuve puis seconde, `hibou` tapé dans un terminal ouvre l’agent, rien ne reste après la fermeture. Windows : installateur sous PowerShell 7
+  (Linux), `hibou.cmd` identique à `hibou-code.cmd`. Autotest : hôte Proxmox simulé, commande déjà présente. Reste au banc : un vrai Windows, PowerShell 5.1 et `cmd`.
+
+## Idées réunies, 0.35.0 (N887, N888)
+
+### N887 — Hibou · Code : archive d’une personne et bilan du mois aveugles après le passage à OpenCode 2
+
+- Constat, reproduit : sur une base reprise de la 1.19.6, l’archive ne contient que les conversations d’avant la mise à jour, et le bilan compte zéro demande ensuite.
+  Aucune erreur : le garde-fou de N841 (« illisibles ») ne se déclenche que sur une base créée par la 2.
+- Cause : OpenCode 2 recopie tout dans `session_v2`, `session_message` et `session_part`, et laisse les anciennes tables en place, figées.
+- Diff : `donnees.py` et `bilan.py` lisent les tables de la 2 dès qu’elles existent ; les demandes faites à un sous-agent ne comptent pas. Dossier de conformité :
+  le résumé audio (N779) rejoint les contenus générés sans marque.
+- Limite, constatée : OpenCode 2 ne recopie qu’une fois. Sur un poste remis en 1.19.6 puis de nouveau en 2, les conversations faites entre les deux n’apparaissent plus ;
+  elles restent dans les anciennes tables. Forge n’est pas concernée : `hibou revenir` remet le disque entier, base comprise.
+- Test : vraie base de la 1.19.6 avec une conversation, ouverte par la 2.6.7, puis une question neuve : les deux dans l’archive et le bilan. Autotests complétés.
+
+### N888 — Hibou · Code : `Tab` ne change plus de mode avec OpenCode 2
+
+- Constat : le manuel et la liste des fonctions disent `Tab` pour passer en « plan » ou « auto » ; dans la 2.6.7, rien ne se passe. Le manuel demandait aussi d’ouvrir
+  `/workspace`, alors que la page web s’ouvre sur une session neuve dans `workspace`.
+- Cause : OpenCode 2 a mis ce choix sur `Maj + Tab` dans le terminal, et dans un menu sous le champ dans la page web.
+- Diff : manuel, dépannage, fonctions et notes de version. Test : vraie 2.6.7, touches envoyées au terminal (Build, Plan, Auto) et menu ouvert dans Chromium.
+- Essayé en même temps, sans défaut trouvé : les scripts Windows des postes, avec PowerShell 7 sous Linux et le vrai OpenCode 2.6.7 (installation neuve, par-dessus la 1.19.6,
+  par-dessus une 2 dont le service tourne, clé refusée puis bonne, `hibou-code` dans un dossier avec une espace, `/remote copier`). Règles de compatibilité PowerShell 5.1 : rien.
+  Restent propres à Windows : fichiers verrouillés, magasin de certificats, SSH.
+
+### N923 — Anonymiser : un numéro de téléphone collé à un point restait en clair
+
+- Constat (hors banc, essai automatique de la 0.35.0) : « Son numéro est le 01 02 03 04 05. » en fin de phrase n’était ni masqué ni signalé.
+- Cause : le motif refusait tout point autour du numéro, pour ne pas couper une adresse IP ou un numéro de version.
+- Diff : seul un point suivi ou précédé d’un chiffre écarte le numéro.
+- Test : autotest, en échec sans le correctif.
+
+### N924 — Anonymiser : un titre collé au nom cachait la suite
+
+- Constat (même essai) : un Word titré « Dossier de Paul Vernier » masquait tout ce titre comme un seul nom ; « Remets les vrais noms » le remettait partout où « Paul Vernier » était cité seul.
+- Cause : les deux formes étaient tenues pour la même personne, la plus longue gagnait.
+- Diff : quand le nom est aussi cité seul, la forme allongée est écartée si elle commence par un mot de titre (dossier, fiche, contrat…). Un prénom reste masqué avec son nom : « Antoine de Saint Exupéry ».
+- Test : autotest, en échec sans le correctif ; hors banc, Word anonymisé puis remis à l’identique.
+
+### N925 — Pull request de l’agent fusionnée sans relecture sur un dépôt créé à la main
+
+- Constat (même essai) : sur un projet créé depuis la page de la forge, la pull request de l’agent partait dans `main` dès les tests verts, et le ticket disait « aucune pull request ouverte ».
+- Cause : `forgejo-pr` programme la fusion en comptant sur l’approbation exigée par `main`. L’agent règle cette protection sur les dépôts qu’il crée ; un dépôt créé à la main n’en a pas.
+- Diff : sans approbation exigée, la fusion n’est plus programmée et l’agent le dit ; une personne fusionne depuis la page.
+- Test : hors banc, vraies forge et CI : fusionnée seule avant, ouverte et en attente après.
+
+### N926 — Notes de version jamais écrites quand la version est créée depuis la forge
+
+- Constat (même essai) : étiquette `v1.0.0` posée depuis la forge, aucune page de version tant que personne ne poussait de code.
+- Cause : l’agent ne regardait un projet que si sa date de mise à jour changeait. Une étiquette ou une version créée par la page ou l’API ne la change pas, seul un `git push` le fait.
+- Diff : les étiquettes sont lues à chaque passage (une demande par projet). Un projet effacé puis refait sous le même nom a aussi ses notes.
+- Test : autotest, en échec sans le correctif ; hors banc, notes rédigées au passage suivant.
+
+### N927 — Essais automatiques de la 0.35.0
+
+- Diff : `amorces/essai/versions/0.35.0.py`, tiré des huit passages du relais. Compte a : le chat, dictée et documents rendus compris. Compte b : un projet créé, puis plan, défaut, avis, aperçu ouvert puis
+  refusé, remarque, fusion, version, annulation et découpage. Sur l’hôte : fiche de secours, dossier de conformité et archive d’une personne.
+- Essai de la 0.28.0 : la page réservée à dev s’écrit dans `hibou-equipes/dev` quand cette organisation existe (N844), dépôt créé pour l’essai puis retiré ; dans `hibou-docs` sinon.
+- Outil : commandes d’hôte (`COMMANDES`), question posée dans une vraie page avant la capture (`ecran`), conversation poursuivie (`suite=True`).
+- Test : hors banc, vrais Open WebUI 0.14.3, Forgejo, runner, Caddy, oauth2-proxy, OpenCode, modèles de voix et Chromium ; modèles doc et dev simulés. Jamais sur un vrai banc : commandes d’hôte non lancées,
+  temps et qualité des réponses inconnus.
+- Suite : ticket, procédure, fiche d’équipement, modèles remplis, quiz, présentation et fiche de révision donnent un taux (N931), 3 passages, 2 bons exigés. L’anonymisation, non : un seul nom laissé en clair est un défaut.
+
+## Hibou · Infra : carte du réseau et suites (N850 à N859)
+
+### N850 — Personne ne sait quel équipement est branché sur quel port
+
+- Constat : Hibou · Infra lit chaque équipement à part. Ni voisins LLDP ou CDP, ni tables ARP et MAC, ni schéma : la carte du réseau se fait à la main et vieillit.
+- Diff : `amorces/nuit/carte.py`, appelé par `nuit.py` après les lectures. En SNMP : LLDP, CDP, ARP, table MAC (avec et sans VLAN, et par « communauté@vlan » chez Cisco). En SSH :
+  syntaxes IOS, NX-OS, EOS, AOS-CX, Comware, VRP, et `ip neigh` sous Linux ; seulement des commandes de la liste fermée. Un câble vu des deux côtés n’est compté qu’une fois. Un
+  appareil est placé sur le port qui voit le moins d’adresses, câbles entre switchs exclus. Les VM prennent leur nom dans Proxmox. Résultat : `RESEAU.md` dans `hibou-nuit` chaque
+  nuit, et une page de `hibou-docs` en pull request, réservée aux équipes qui lisent `hibou-nuit` (page retirée avant la sortie, N843).
+- Prudence : un nom annoncé par un appareil peut contenir n’importe quoi (balise, mention, consigne au modèle) ; il est réduit à lettres, chiffres et ponctuation simple dès la lecture.
+  Un équipement muet une nuit garde ses câbles ; un câble entre deux équipements déclarés qui disparaît est une anomalie du rapport.
+- Test : deux commutateurs simulés sous Linux avec de vrais `lldpd` et `snmpd`, deux câbles entre eux, trois appareils : câbles et ports justes, deux nuits de suite sans faux
+  changement. Schéma rendu par Mermaid 11 avec les couleurs de la documentation. Sorties SSH : exemples écrits d’après les gabarits de `ntc-templates`, aucun vrai équipement.
+
+### N851 — Appareils muets : balayage des seules plages autorisées
+
+- Constat : un appareil qui n’annonce rien et que personne n’a déclaré reste invisible.
+- Diff : `hibou nuit balayage <plages>|aucun`, aucune plage au départ. Un ping, puis quelques ports TCP ouverts et refermés sans rien envoyer, et le nom dans le DNS. Plages privées
+  seulement, 4 096 adresses au plus, 32 à la fois. Jamais le port 9100, qui fait imprimer certaines imprimantes. Aucun mot de passe essayé. Une adresse vue dans une table mais hors
+  des plages est comptée, pas listée. Arrêt d’urgence et fin de plage horaire relus avant chaque adresse ; `desactiver` et `revoquer` effacent l’autorisation.
+- Le balayage passe avant la lecture des tables : les appareils répondent, et les switchs apprennent sur quel port ils sont. Dans l’autre ordre, deux appareils sur trois n’étaient pas placés.
+- Constructeur d’après l’adresse MAC : base de l’IEEE déjà livrée avec Ubuntu (`udev`), rien à ajouter au bundle.
+- Test : même banc simulé ; un appareil qui ignore le ping est trouvé par son adresse MAC. Un /24 en 8 secondes.
+
+### N852 — « Où est branché ce PC ? »
+
+- Constat : la réponse demandait de lire la table MAC de chaque switch, l’une après l’autre.
+- Diff : le filtre « Parc matériel » du chat lit aussi la carte (`/srv/hibou/parc/reseau.json`). Un nom, une adresse IP ou une adresse MAC dans la question suffit : switch, port, date du relevé. Mêmes
+  droits que le parc : seules les équipes qui lisent `hibou-nuit`. Ni outil ni bouton de plus. « gi1/0/5 », « GigabitEthernet1/0/5 » et « 1/0/5 » désignent le même port.
+- Test : onze questions reconnues, six phrases proches qui ne parlent pas de réseau et ne joignent rien.
+
+### N853 — Un appareil inconnu passe inaperçu
+
+- Constat : rien ne signale un appareil branché sans prévenir.
+- Diff : comparé à la carte de la veille par adresse MAC ; annoncé dans le rapport et la notification du matin, avec son port. `hibou nuit surveiller oui` balaie aussi chaque heure en journée les plages
+  déjà autorisées, et prévient tout de suite ; les équipements ne sont lus que si un inconnu répond. Fermé au départ, refermé par `desactiver` et `revoquer`, muet pendant l’arrêt d’urgence. Un verrou évite
+  deux passes à la fois.
+- Trouvé en essayant : un switch qui a vidé sa table ARP faisait passer un appareil connu pour neuf, et le comptait deux fois. Un appareil vu sans adresse MAC garde celle de la veille.
+- Limite : un téléphone qui change d’adresse MAC à chaque connexion revient comme nouveau ; ces adresses sont oubliées après deux jours sans réponse.
+- Test : banc simulé de N850. Un appareil ajouté est annoncé une fois, avec un balayage et une lecture en 16 secondes ; il ne revient ni l’heure suivante ni la nuit d’après.
+
+### N854 — « Et si ça tombe ? »
+
+- Constat : avant une coupure, personne ne savait dire qui serait touché.
+- Diff : calculé d’avance pour chaque équipement et chacun de ses ports, en suivant les câbles : un second chemin suffit à n’isoler personne. Le chat répond à « si je coupe sw2 ». Un changement préparé sur
+  un port cite dans le ticket ce qui est branché derrière.
+- Limite : la carte voit les câbles, pas leur réglage. La réponse le dit : le second chemin sert si la redondance est bien réglée.
+- Test : réseau à boucle, à branche morte et à hyperviseur ; coupures d’un équipement et d’un port.
+
+### N855 — Plan d’adresses tenu à la main
+
+- Constat : un tableur d’adresses IP qui vieillit, des conflits découverts par les pannes.
+- Diff : `ADRESSES.md` chaque nuit, pour les plages balayées : utilisées, libres, en conflit. Le chat répond à « quelles adresses sont libres ? ». Une adresse muette reste prise 30 jours. La réponse
+  rappelle de vérifier la plage du serveur DHCP, que Hibou ne lit pas.
+- Un conflit se voit quand deux appareils répondent pour la même adresse, dans les tables ARP ou au balayage. Les adresses virtuelles partagées (VRRP, HSRP) ne comptent pas.
+
+### N856 — Réglages dangereux oubliés dans les configurations
+
+- Constat : les configurations sont lues chaque nuit, jamais contrôlées.
+- Diff : `amorces/nuit/suivi.py`. Telnet accepté, communauté SNMP d’usine ou qui permet d’écrire, page web sans chiffrement, mots de passe réversibles, SSH version 1, ports allumés et vides depuis 30 jours.
+  Chaque point porte sa correction dans `SUIVI.md`, sans recopier de secret. Annoncé une fois dans le rapport, gardé dans la page tant qu’il n’est pas corrigé. Rien n’est corrigé seul.
+- Test : exemples courts IOS, NX-OS, Junos et Comware ; une configuration propre ne donne rien.
+
+### N857 — Switch en panne : retrouver sa configuration
+
+- Constat : la dernière configuration est dans l’historique, mais pas prête à poser.
+- Diff : `remplacement/<nom>.cfg` et `.md` pour chaque équipement lu en SSH : lignes d’affichage retirées, interfaces VLAN rallumées (un IOS neuf les laisse éteintes), marche à suivre, câbles à rebrancher d’après la carte. Ce que la
+  configuration ne contient pas est dit : clés, mots de passe masqués, VLAN gardés à part sur certains Cisco.
+- Test : configuration IOS d’exemple. Jamais posée sur un vrai switch.
+
+### N858 — Disque, mémoire ou ports bientôt pleins
+
+- Constat : un disque plein se découvrait le jour même.
+- Diff : une mesure par nuit (stockages et mémoire de Proxmox, disques des serveurs Linux, disques de Hibou, ports occupés de chaque switch). La date de saturation est prévue dès 14 nuits de mesures, si
+  elle tombe dans les 90 jours et si la pente est nette. Annoncée dans le rapport, puis rappelée une fois par semaine.
+- Limite : une droite ne prévoit pas un gros dépôt soudain ; les alertes de seuil restent.
+
+### N859 — Un changement qui touche plusieurs switchs
+
+- Constat : faire passer un VLAN de bout en bout demandait une proposition par port, validées une à une ; une seule refusée laissait le réseau à moitié changé.
+- Diff : `si.proposer_suite` réunit de 2 à 12 actions de la liste fermée, dans l’ordre, en une seule proposition : une différence, un retour arrière, le risque le plus élevé des étapes. Avant la première
+  écriture, chaque équipement est relu : muet, sans accès d’écriture ou changé depuis la nuit, rien ne part. Une étape qui échoue, ou l’arrêt d’urgence, défait les précédentes dans l’ordre inverse.
+- Une suite attend toujours une personne, même avec une règle « seul ». L’état est écrit avant chaque étape : si forge s’arrête au milieu, le rapport le dit et `hibou nuit annuler` défait tout.
+- Action de plus dans la liste : `port-trunk-vlan`, laisser passer un VLAN sur un lien entre switchs. Elle ajoute (`add`) et ne remplace jamais la liste ; refusée sur un port qui n’est pas réglé en trunk.
+- Corrigé au passage : un changement déjà fait à la main entre la nuit et le matin est maintenant périmé. L’annuler aurait défait le travail de la personne.
+- Test : deux switchs simulés. Réussite, annulation, refus à la dernière étape, coupure pendant l’envoi, retour arrière refusé (étape nommée), équipement muet, configuration changée, forge arrêtée au milieu.
+
+Essayé avec une vraie Forgejo 17.0.5 pour toute la série : pages de `hibou-nuit`, pull request de `hibou-docs` proposée, mise à jour, fusionnée, refusée puis reproposée, ticket d’une suite et son compte rendu.
+Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; la branche est maintenant cherchée d’abord. **Aucun vrai switch, aucun vrai Proxmox, pas de modèle de dev.**
+
+### N842 — Carte du réseau perdue dans le chat dès qu’un switch se tait
+
+- Symptôme : une borne ou un switch non déclaré, connu par le seul switch qui l’annonce. La nuit où ce switch ne répond pas et où l’appareil répond au balayage, le rapport dit
+  « carte du réseau non relevée (KeyError) » : ni fichier pour le chat, ni page proposée, ni appareils nouveaux.
+- Cause : vu par le balayage seul, l’appareil n’était plus un équipement du schéma, alors que son câble de la veille était gardé.
+- Diff : `suivre` garde aussi cette information, et le nom, d’une nuit à l’autre. Un câble n’est dit disparu que si tous ses switchs déclarés ont été lus :
+  annoncé par un seul des deux, il donnait une fausse anomalie quand celui-là se taisait. Au passage, l’annulation d’un « VLAN sur un lien » isolé relit la configuration, comme dans une suite : elle se
+  disait faite dès que l’équipement répondait.
+- Test : 1 500 réseaux tirés au hasard, de 2 à 6 nuits chacun, avec switchs muets et réponses partielles : 764 en erreur avant, aucun après. Cas ajouté à l’autotest.
+
+### N843 — `hibou-nuit` réservé aux administrateurs
+
+- Choix du propriétaire (26/12) : avec la carte du réseau et la liste des réglages à corriger, ce dépôt ne concerne plus que les administrateurs.
+- Diff : organisation privée `hibou-administration`, dont l’équipe `administration` a les mêmes membres que celle de `hibou` (`hibou comptes administrateur`, annuaire). Il faut une
+  organisation à part : les équipes de `hibou` lisent tous ses dépôts. À la mise à jour, `infra_depot` déplace le dépôt avec son historique, ses tickets et ses protections, même si
+  Hibou · Infra est coupé ; l’ancienne adresse y renvoie. Le chat suit les mêmes personnes. La page proposée à `hibou-docs` est retirée : ce dépôt a d’autres lecteurs.
+- Conséquence : seuls les administrateurs ouvrent un ticket « à préparer ». Les pull requests de ce dépôt n’ont plus l’avis automatique du relecteur, propre à l’organisation `hibou`.
+- Test, vraie Forgejo 17.0.5 : dépôt posé par le code précédent, puis déplacé (commits, tickets, étiquette et protection gardés, second passage sans effet) ; compte doc ou dev : 404 à
+  l’ancienne comme à la nouvelle adresse, rien dans les recherches ; administrateur : lit, écrit un ticket, approuve et fusionne, ne pousse pas sur `main` ; rôle donné puis retiré par la
+  commande et par un annuaire simulé ; installation neuve.
+
+### N844 — Pages réservées : un dépôt par équipe
+
+- Choix du propriétaire (27/12) : chaque équipe écrit et relit ses pages réservées dans son propre dépôt, avec les administrateurs.
+- Diff : organisation privée `hibou-equipes`, un dépôt par équipe ajoutée dans Forgejo, `main` protégée comme celle de `hibou-docs`. `amorces/reserve/reserve.py`, lancé chaque minute par
+  `hibou-publication`, crée les dépôts, recopie les membres et ajoute les pages à celles de `hibou-docs` avant de construire le site, à la même adresse. Une page commune n’est jamais remplacée,
+  la page illisible d’une équipe est laissée de côté, et des dépôts injoignables laissent le site en place et déclenchent l’alerte de publication.
+- À la mise à jour, une fois : les pages réservées de `hibou-docs` rejoignent le dépôt de leur équipe avec leurs commits ; pull requests ouvertes reprises au nom de leur auteur ; ancien dépôt entier
+  gardé dans `hibou-administration`. Tout est préparé et relu dans un dossier provisoire avant le premier changement dans la forge. Arrêtée en route, l’opération se reprend, même si
+  `hibou-docs` a changé entre-temps : un dépôt d’équipe où personne n’a encore écrit est refait. Avant la fin du rangement, la publication ne crée aucun dépôt.
+- `hibou-docs` refuse ensuite une page qui porte `equipe:` (crochet du dépôt ; liste sur une ou plusieurs lignes, même lecture que le site), et « Publier » donne le lien pour la créer au bon endroit. « Pages à revoir » : un ticket par dépôt. Le départ d’une personne
+  compte aussi ces pages.
+- Au passage : adresses des pages `README.md`, des schémas et des images suivies par la carte du site ; `sitemap.xml`, sans usage, n’est plus publié.
+- Test, vraie Forgejo 17.0.5 : dépôt à dix pull requests (fusionnées de trois façons, ouvertes, fermée, à cheval sur les deux), page rouverte à tous, page supprimée, images, dossier accentué ; huit comptes ;
+  arrêt provoqué à quatre étapes puis reprise, avec publication et page changée entre les deux ; équipe neuve, membre retiré, équipe supprimée, jeton refusé ; site, partage et recherche construits avec le vrai mkdocs ; installation neuve. Autotest : séparation,
+  crochet et réunion des pages. **Pas essayé : une mise à jour complète de forge, le vrai runner, le vrai chat.**
+
+## Hibou · Infra : lectures par API et appels proposés, 0.35.0 (N845, N846)
+
+### N845 — Une API lue par sa page d’accueil, sans que le rapport le dise
+
+- Constat (banc) : un équipement déclaré en `api` sans chemin rendait sa page web d’accueil. La lecture passait pour bonne ; le rapport du matin n’a rien signalé alors que le disque de l’équipement était plein.
+- Cause : sans chemin, Hibou lisait la racine de l’adresse et acceptait n’importe quelle réponse. En amont, `hibou nuit ajouter` contrôlait les chemins d’API avec la liste des commandes SSH : `/api/…`
+  était toujours refusé, donc laisser vide était la seule façon de déclarer une API.
+- Diff : `hibou nuit ajouter` demande au moins un chemin pour une API et l’accepte. La nuit, une API sans chemin ou qui répond par une page web compte comme une lecture en échec, notée « illisible » avec la raison
+  et le geste, en tête du rapport. Une réponse XML reste lue. La même règle vaut quand Hibou prépare un changement.
+- À faire après la mise à jour : déclarer de nouveau, sous le même nom, les API ajoutées sans chemin ; le rapport les nomme.
+- Test : autotest (page d’accueil, chemin absent, page web après une bonne réponse, XML, JSON) et vrai serveur HTTPS local. **Pas essayé : un vrai équipement.**
+
+### N846 — Une action proposée avec un appel d’API inventé
+
+- Constat (banc) : pour une action absente de la liste, Hibou a décrit un appel qui n’existe pas, alors que le manuel était dans `materiel`. Rien n’a été appliqué.
+- Cause : rien ne comparait l’action décrite par le modèle à la documentation ; la pull request ne citait que les pages consultées.
+- Diff : Hibou cherche lui-même chaque appel (méthode et chemin) ou chaque commande dans toutes les pages lisibles, manuels compris. La pull request et le ticket donnent la page qui le montre, sinon « appel non
+  trouvé dans la documentation », repris dans le rapport. Le modèle reçoit la même réponse tout de suite et peut corriger dans la nuit.
+- Limites : le corps JSON n’est pas comparé ; un manuel qui donne l’adresse de base d’un côté et la fin du chemin de l’autre fait dire « non trouvé » à tort. Dans ce sens, une personne vérifie, rien n’est caché.
+- Test : autotest (chemin avec champ, exemple `curl`, autre méthode, autre version, chemin plus long, commande SSH). **Pas essayé : le vrai modèle, un vrai manuel PDF.**
+
+## Relevé du banc de la 0.28.0, repris en 0.35.0 (N782 à N789, N792, N828, N829, N847 à N849)
+
+### N847 — Projet .NET 8 ou 9 impossible à construire hors Internet, sans que l’alerte dise lequel
+
+- Constat (banc) : l’alerte « Dépendance manquante » donnait des paquets de base de .NET, demandés par un projet qui vise une autre version que le SDK 10 livré. Le projet n’était pas nommé.
+- Cause : le miroir ne préparait que des bibliothèques en `net10.0` et `net8.0`. Une application ou un site en `net8.0` demande aussi l’hôte d’exécution (`Microsoft.NETCore.App.Host.linux-x64`), absent ;
+  `net9.0` n’avait rien. La mesure ne portait que le nom du paquet : le compte de la CI est commun à tous les dépôts.
+- Diff : le miroir prépare une application en `net10.0`, `net9.0` et `net8.0` (`hibou-miroir.py`), environ 32 Mo de paquets de base en tout. La mesure porte le demandeur : Hibou · Code, une personne, ou les dépôts dont la
+  CI tournait à cet instant ; l’alerte le dit.
+- Limites : deux CI au même moment sont nommées toutes les deux. `net6.0` et `net7.0`, sans correctifs depuis 2024, restent absents.
+- Test : autotest ; sans réseau, avec les seuls paquets du miroir, console et site construits et lancés en 8.0 et 9.0 (l’application 8.0 échouait avant) ; vraie Forgejo 17.0.5 : paquets
+  acceptés et servis ; règle d’alerte jouée par `promtool`. Les 404 du banc sur les packs de références 8.0 n’ont pas été reproduits. **Pas essayé : un bundle complet.**
+
+### N848 — `hibou banc` comparait à un vieux relevé sans le dire
+
+- Constat (banc) : sans l’étape « avant », les comptes d’essai du passage précédent, retirés depuis, comptaient comme perdus.
+- Cause : le relevé de départ est gardé d’un passage à l’autre, ce qu’il faut pour `hibou banc retour` seul, mais rien ne disait sa date.
+- Diff : une ligne « attention » donne sa date et prévient de l’effet. L’essai de l’agent classe aussi une pull request vide en échec, plus en attention.
+- Test : autotest du banc, avec et sans « avant ».
+
+### N849 — Sauvegarde hors cluster ratée, annoncée seulement 26 heures après la dernière réussite
+
+- Constat (banc) : une tentative manquée à 4 h 30 n’était signalée que deux heures plus tard, par l’alerte de retard, dont le message avait deux espaces de suite.
+- Cause : seule la réussite était mesurée. À la lecture : quand la sauvegarde hors cluster est retirée, sa dernière réussite restait mesurée et l’alerte de retard aurait sonné sans fin.
+- Diff : chaque tentative écrit réussite ou échec ; alerte « Sauvegarde hors cluster en échec » aussitôt, et ligne au diagnostic. Mesures effacées au retrait. Numéro de machine vide : plus de double espace.
+- Test : script joué avec une forge simulée (échec, puis sortie normale), 23 règles acceptées et alertes jouées par `promtool`. **Pas essayé : un vrai Proxmox Backup Server.**
+
+### N829 — Un schéma sur dix illisible
+
+- Constat (banc) : une parenthèse dans une case sans guillemets empêche Mermaid de lire le schéma.
+- Diff : la consigne des Créations demande le texte de chaque case entre guillemets, avec un exemple, pour Hibou et Hibou · Code.
+- Test : aucun modèle rejoué. **À mesurer au banc : dix schémas.**
+
+### N828 — Essayer un réglage du modèle sans fausser le suivi
+
+- Constat (banc) : l’essai prévu de `min_p` à 0 n’était pas faisable, l’option n’existait pas.
+- Diff : `hibou evaluer <doc|dev|tout> --min-p <0 à 1>` envoie ce réglage avec chaque tâche. Les résultats ont leur propre fichier ; ni Grafana, ni l’historique, ni l’alerte de recul ne changent.
+- Test : faux serveur (champ envoyé seulement avec l’option), sept formes de la commande. **À mesurer au banc.**
+
+### N783 — Bundle partagé déplacé : le cluster et la page d’administration gardaient l’ancien dossier
+
+- Constat (banc) : `hibou partage exporter` vers un autre dossier, alors qu’un partage existe, réussissait. Les hôtes lisaient encore l’ancien export, et la page d’administration lançait l’ancien bundle.
+- Cause : le stockage du cluster n’était créé que s’il manquait, et le service des demandes garde le chemin de son activation. Proxmox ne permet pas de changer l’export d’un stockage NFS déjà déclaré.
+- Diff : avant toute copie, la commande s’arrête si le stockage pointe ailleurs (autre dossier ou autre hôte) et donne les commandes à lancer. L’export réussi, le service des demandes passe au dossier partagé
+  et redémarre. Relancer vers le même dossier ne change rien.
+- Test : autotest (même dossier, autre dossier, autre hôte, stockage absent ; service déjà bon, à changer, absent). **Pas essayé : un vrai cluster.**
+
+### N784 — Serveur dev dit libre pendant la lecture de son modèle
+
+- Constat (relecture, en cherchant pourquoi le premier message du chat attend plus de 5 minutes après un redémarrage de doc et dev) : avec N781, dev lit son modèle dès le démarrage. Pendant ce temps il
+  se disait libre, et doc pouvait lui envoyer la première question.
+- Cause : llama-swap cite aussi un modèle en cours de lecture (« starting ») ; seule l’annonce du chat (N917) regardait son état.
+- Diff : un seul calcul, `prets`, pour le renfort, l’annonce du chat et la mesure « modèle chargé ».
+- Test : autotest ; vrai llama-swap v286 et vrai relais, modèles simulés de 12 s à lire : « libre » seulement une fois le modèle prêt (dès le départ avant). Une demande abandonnée pendant la lecture rend bien la place.
+
+### N792 — Trois alertes absentes de l’annexe du manuel
+
+- Constat (relecture pendant l’essai au banc) : « Noms des alertes » oublie `ServeurModelesArrete`, `ChatSansReponse` et `RetraitsEnMasse`. Une procédure ne peut pas y répondre si personne ne connaît leur nom.
+- Diff : les trois noms ajoutés ; l’autotest compare l’annexe aux alertes du script et nomme celles qui manquent.
+- Test : autotest ; un nom retiré de l’annexe, puis un nom en trop, sont chacun signalés. Le PDF du manuel sera refait avant la publication.
+
+### N789 — Les contrôles de doc pouvaient mesurer dev
+
+- Constat (relecture, en corrigeant N788) : l’installation et la mise à jour contrôlent le contexte et la vitesse de doc en passant par le relais. Avec le renfort, le relais envoie une question courte à dev s’il est libre :
+  doc pouvait passer le contrôle sans avoir répondu, et garder une option de vitesse d’après les chiffres de dev.
+- Diff : ces contrôles portent l’en-tête `X-Hibou-Ici`, que le relais respecte : la demande reste sur doc.
+- Test : vrai relais entre deux serveurs simulés, dev libre. Sans l’en-tête, dev répond ; avec, doc répond. Autotest.
+
+### N788 — Première question très lente quand le conteneur du modèle est recréé
+
+- Constat (banc, 0.28.0) : six démarrages de doc. Conteneur recréé : 301, 155 et 301 secondes. Simple redémarrage : 36, 34 et 32 secondes. Pendant l’attente, les cartes sont à 0 % ; les 2 048 premiers tokens
+  prennent 119,5 secondes, la suite va à 900 tokens par seconde.
+- Cause : CUDA compile le code de calcul pour la carte au premier usage et le garde dans `/root/.nv/ComputeCache`, à l’intérieur du conteneur. `demarrer-services` recrée le conteneur quand les numéros des cartes ont
+  changé (N758), environ une fois sur deux avec deux cartes : tout est à recompiler. Une partie l’est au chargement, le reste au premier lot plein.
+- Diff : `CUDA_CACHE_PATH` dans un volume Docker par service, pour llama-swap (doc et dev) et la création d’images ; taille au maximum permis. La recréation de N758 reste. Le contrôle du contexte, fait à chaque
+  installation et mise à jour, pose une question de plus de 2 048 tokens : la compilation se paie là, pas devant quelqu’un.
+- Test : `compose.yaml` écrit par le vrai code, accepté par `docker compose config` ; autotest. Hors banc, aucune carte : le gain n’est pas mesuré.
+- Preuve au banc du principe, sur la 0.28.0 avec un cache monté à la main, premier appel de 4 072 tokens : 290 secondes cache vide, 7,6 après une recréation forcée, 32,7 après un redémarrage de la VM qui a recréé
+  le conteneur, dont 29 de lecture du modèle. Le même essai avec la 0.35.0 : étape 5 du `HANDOFF.md`.
+
+### N787 — Rien ne disait où passe le temps d’une demande lente
+
+- Constat (banc, 0.28.0) : 155 secondes pour un message, sans savoir si c’est la lecture de la question, la réponse ou le chargement. Les totaux par modèle existaient dans Prometheus, mais pas le détail d’une demande.
+  Pour une question servie par dev (renfort), le temps de lecture et les tokens lus n’étaient pas comptés du tout.
+- Diff : au-delà de 60 secondes, le relais écrit une ligne avec la durée totale, la première réponse, les tokens lus et leur durée, ceux déjà en mémoire, les tokens écrits et leur durée, et le temps passé hors calcul.
+  Jamais le contenu. Le renfort compte aussi la lecture. La ligne de N785 au-delà de 60 secondes devient celle-ci ; elle paraît aussi pour une longue réponse normale.
+- Test : autotest du relais ; vrai relais et vrai llama-swap devant un modèle simulé, seuil abaissé à 3 secondes : une demande abandonnée et une demande lente, chacune avec sa ligne. Lecture comptée pour une question servie par dev : jouée avec deux serveurs simulés.
+
+### N786 — Premier message du chat sans réponse après 5 minutes quand doc et dev redémarrent ensemble
+
+- Constat (banc, 0.28.0, deux fois sur deux) : message envoyé trois minutes après le redémarrage. Le modèle principal se charge seulement à ce moment, en trois minutes, les deux serveurs lisant le même
+  disque lent. La même demande tient ensuite la place trois minutes de plus, pendant que les modèles de recherche se chargent à leur tour. Doc seule redémarrée : 36 secondes, dev répondant sans doute à sa place (renfort).
+- Cause, première moitié : rien n’était lu avant le premier message. N781 y répond pour le modèle principal ; ceux de la recherche attendaient encore la première question.
+- Diff : sur doc, llama-swap lit au démarrage le modèle principal, puis les embeddings et le reclassement, l’un après l’autre. Pas de mémoire en plus : ils restaient déjà chargés après leur premier usage.
+  Le relais écrit aussi son journal sans tampon ; seule la ligne de démarrage attendait la suivante, d’où l’impression d’un journal groupé.
+- Test, vrai llama-swap v286, modèles simulés : le principal d’abord, la recherche ensuite ; un principal qui ne démarre pas n’empêche pas la recherche. Un modèle de recherche en cours de lecture ne bloque pas les
+  réponses du principal dans llama-swap. Une demande vraiment abandonnée rend la place ; celle de l’essai la gardait, car Open WebUI continue la réponse quand l’essai cesse d’attendre.
+- Suite : rejoué au banc avec dev arrêté, le préchargement ne suffit pas. La vraie cause est en N788.
+
+### N785 — Le journal ne disait pas qui occupe le modèle
+
+- Constat (banc) : « 1 devant ou en cours », sans moyen de savoir quelle demande.
+- Diff : la ligne d’attente nomme qui tient la place et depuis quand. Une demande qui met plus d’une minute à recevoir sa première réponse, ou qui est abandonnée avant, laisse une ligne. Jamais de contenu.
+- Test : mêmes conditions que N784, attente et abandon.
+
+### N782 — Clés de signature introuvables sans dossier personnel
+
+- Constat (relecture au banc) : lancé par un service sans variable `HOME`, `hibou` s’arrêtait sur « variable sans valeur » en cherchant ses clés. Aucun service livré ne le fait aujourd’hui.
+- Diff : `/root` par défaut dans `cles_preparation`.
+- Test : fonction appelée sans `HOME`, sous `set -u`.
+
+## Comptes appliqués vite, 0.35.0 (N825 à N827)
+
+### N825 — Une personne ajoutée ou retirée refaisait toute la mise à jour des trois serveurs
+
+- Constat (banc) : 17 minutes pour un ajout ou un retrait par la page, avec un instantané par VM, les modèles rechargés et le chat relancé pour tout le monde.
+- Cause : `hibou comptes` appliquait la liste par `appliquer_role`, la mise à jour complète. Rien de plus court n’existait.
+- Diff : `appliquer_comptes` copie `secrets.chiffre` dans la VM et y lance `hibou comptes-vm`. Sur doc et dev : les clés et les rangs seuls, relus par la file sans
+  redémarrage ; contextes mesurés et renfort gardés. Sur forge : comptes, équipes, clés, et les seules instances OpenCode ajoutées, retirées ou dont la clé a changé ; leurs blocs sont
+  remplacés dans `compose.yaml` et `Caddyfile`, essayés par Docker et Caddy avant d’être posés. VM injoignable, d’une autre version ou étape en échec : la mise à jour complète
+  prend la suite, comme avant. Après un retrait, le chat est toujours relancé quand aucune réponse n’est en cours : cela coupe les pages déjà ouvertes par cette personne.
+- Au passage : les réglages OpenCode d’une personne sortie de l’équipe dev partent avec son instance.
+- Test, hors banc, vrais Forgejo 17.0.5, Caddy, Docker Compose et file de priorité, chat et OpenCode simulés : ajout, nouvelle clé, rang, équipes et retrait en 7 à 31 s,
+  import de 20 personnes en 52 s ; conteneurs du chat, de la forge et des autres personnes jamais touchés ; ancienne clé refusée, nouvelle acceptée ; après un ajout puis un retrait, les deux
+  fichiers reviennent à l’identique ; personne créée dans Forgejo puis reprise par la liste ; VM muette et VM d’une autre version : mise à jour complète demandée pour elle seule.
+  **Pas essayé : vraies VM, vrai chat, vraie durée au banc.**
+
+### N826 — Mise à jour arrêtée sur les comptes
+
+- Constat : trouvé en essayant N825. Sur une forge sans l’organisation `hibou-administration`, donc à la première mise à jour vers la 0.35.0, `comptes_forgejo` s’arrête sans message.
+- Cause : `administrateurs_infra` (N843) lit l’équipe de cette organisation ; Forgejo répond 404 et l’échec arrête tout le script. Les essais de N843 lançaient les fonctions sans
+  l’arrêt à la première erreur.
+- Diff : organisation absente, il n’y a personne à y mettre ; la fonction qui la crée y ajoute ensuite les administrateurs.
+- Test : même vraie Forgejo, avec l’arrêt à la première erreur : échec avant, passage complet après. Ajouté à l’autotest.
+
+### N827 — Dépôt `poste-opencode` gardé après la sortie de l’équipe dev
+
+- Constat : `hibou postes-depots`, lancé par la synchronisation des comptes, reçoit 403 en effaçant le dépôt ; il ne partait qu’à la mise à jour suivante.
+- Cause : pour effacer le dépôt d’une personne, Forgejo demande au jeton le droit `write:user` en plus de `write:repository`.
+- Diff : droit ajouté au jeton de cette synchronisation, qui avait déjà `write:admin`.
+- Test : personne de la liste et personne créée dans Forgejo, sorties de l’équipe : dépôt effacé au passage.
+
+## HibouFactory, 0.35.0 (N793)
+
+### N793 — Le dépôt de paquets de la forge n’a pas de nom
+
+- Demande : l’appeler HibouFactory. Constat en l’essayant : les équipes dev et doc lisent ses paquets, mais Forgejo ne leur montre pas l’onglet « Paquets »
+  (leurs équipes n’ont pas cette unité) ; seul un administrateur le voyait.
+- Diff : `nom_paquets` pose un lien « HibouFactory » dans la barre du haut (`templates/custom/extra_links.tmpl`) et renomme l’onglet dans la traduction française,
+  reprise de l’image à chaque mise à jour. Ligne sur la page d’accueil si dev est installé. Consignes du chat et de l’agent, alerte `DependanceManquante`, pull request du
+  lundi et manuel disent HibouFactory. « Miroir » reste le nom de ce qui le remplit (`hibou miroir`, `miroir.d/`). Adresses, jetons, droits et métriques inchangés. Sans miroir, rien n’est posé.
+- Relecture avant fusion : Forgejo ne lit ces deux fichiers qu’à son démarrage. Une mise à jour qui ne changeait rien d’autre à Forgejo ne montrait donc ni lien ni nom. Leur empreinte est maintenant une étiquette
+  du conteneur : il est recréé quand ils changent, et seulement alors. Vérifié sur une vraie Forgejo 17.0.5 : lien absent sans redémarrage, présent après.
+- Piège : une traduction **anglaise** vide empêche Forgejo de démarrer (« translation is missing for task »). Elle n’est donc pas touchée : en anglais, l’onglet reste « Packages ».
+  Française vide, coupée ou presque sans phrases : Forgejo démarre, essayé.
+- Test : vraie Forgejo 17.0.5, comptes administrateur, dev et doc, en français, en anglais et sur téléphone : lien vu et ouvert, paquet affiché, lien absent hors connexion. Autotest :
+  image illisible, clé absente, miroir non installé. Pas essayé sur un serveur Hibou.
+
+### N794 — Sélection de départ sans outils d’infrastructure ni de test React
+
+- Demande : compléter les listes de départ. Ajoutés en Python : `python-multipart`, `email-validator`, `reportlab`, `pyarrow`, `napalm`, `pysnmp`, `proxmoxer`, `pywinrm` ;
+  en npm : `@types/react`, `@types/react-dom`, `jsdom`, `@testing-library/react`, et `@testing-library/dom`, qu’il demande sans que le miroir l’apporte (`--legacy-peer-deps`).
+- Défaut trouvé en l’essayant : `napalm` demande `pyeapi`, livré en source seulement. Sans Internet, pip ne pouvait pas le construire : `setuptools` rejoint la liste.
+- Bundle existant : ses listes ne changeaient jamais. Celles de départ restées intactes (empreintes de la 0.9.3 à la 0.35.0) sont remplacées ; une liste modifiée est gardée, et `telecharger`
+  nomme ce qui lui manque.
+- Poids mesuré : 498 puis 693 Mo de paquets Python pour 3.11, 3.12 et 3.13, dont 188 Mo pour `pyarrow` ; 3,9 Mo de plus en npm. Aucune version déjà présente ne change.
+- Test : `pip download` de la liste entière sur les trois versions de Python ; chaque ajout installé et importé dans un conteneur sans réseau, les pilotes ios, nxos, eos et junos de napalm compris ;
+  un test React en TypeScript réussi avec Node 22. Listes neuve, intacte, modifiée et vide : autotest et essai à la main. Pas essayé : un `telecharger` complet au banc.
+- Reprise : `hibou-miroir.py` effaçait `pypi/` et `npm/` puis reprenait tout. Un fichier dont l’empreinte est bonne est gardé, un fichier abîmé est repris, une ancienne version est retirée.
+  Essayé avec un fichier abîmé, un manquant et un périmé : même dossier qu’un téléchargement neuf ; npm, 722 fichiers sur 724 gardés. Les autres formats sont refaits comme avant.
+- Licences relevées dans chaque paquet ajouté, dépendances comprises : Python, MIT, BSD, Apache 2.0, ISC et Unlicense ; npm, 32 MIT, 3 BSD, 2 Apache 2.0, 1 ISC. Aucun script d’installation npm.
+- Import : 56 fichiers Python publiés dans une vraie Forgejo 17.0.5, puis les huit ajouts installés depuis elle, sans Internet.
+
+### N797 — `npm install vitest` échoue depuis la forge
+
+- Constat, trouvé en essayant N794 sur une vraie Forgejo sans Internet : 11 des 38 paquets npm de la sélection ne s’installent pas (`vitest`, `eslint`, `jest`, `vite`, `ws`, `pg`…),
+  « 404 'happy-dom@*' is not in this registry ». Dix ne viennent pas de N794 : le défaut est plus ancien.
+- Cause : npm demande au registre les dépendances « peer » facultatives, que le miroir n’a pas (il est préparé avec `--legacy-peer-deps`).
+- Diff : même réglage pour qui installe : `npmrc` de l’agent, des aperçus et de la mise à jour du lundi, variable du runner de la CI (les dépôts existants en profitent), ligne dans le fichier d’accès.
+- Relecture avant fusion : le `npmrc` de l’agent n’est écrit qu’à l’installation ou au renouvellement des secrets ; une forge mise à jour gardait l’ancien. `paquets_dev`, rejoué à chaque mise à jour, y ajoute la ligne.
+- Conséquence : npm n’ajoute plus seul une dépendance « peer » obligatoire ; il faut la nommer (`@testing-library/dom` avec `@testing-library/react`).
+- Test : les 38 paquets installés un par un, sans Internet : 11 échecs sans le réglage, aucun avec. `npm ci` sur un verrou fait sans le réglage, puis tests : réussis dans les deux cas.
+
+## Logos dans la forge, 0.35.0 (N795, N796)
+
+### N795 — Les équipes de la forge n’ont pas de logo
+
+- Demande : un logo pour l’organisation `hibou` et pour ses équipes. Constat : Forgejo n’a pas d’image d’équipe, ni dans ses réglages ni dans son API (17.0.5) ; seuls une personne,
+  une organisation et un dépôt en ont une.
+- Diff : la feuille des deux thèmes pose un logo devant le nom de l’équipe, reconnue à son adresse : tuile de l’icône de Hibou, icône de la charte (`EQUIPES` et `tuile` dans
+  `charte/generer-themes.py`, images dans `img/equipes/`). Une équipe ajoutée par toi a le logo commun. Le nom reste écrit à côté : le logo est décoratif, un lecteur d’écran ne lit que le nom.
+- Limite : une feuille de style ne peut pas nommer l’équipe dans la liste des relecteurs d’une pull request ; l’icône `personnes` y reste. Un thème d’origine de Forgejo n’a pas ces logos.
+- Test : vraie Forgejo 17.0.5, Nuit et Brume : organisation, liste des équipes, équipe et ses dépôts, équipes d’un dépôt, demande de relecture. Pas essayé sur un serveur Hibou.
+
+### N796 — Logos des organisations : absents sans le chat, et un logo choisi à la main remplacé
+
+- Constat, à la lecture : `avatars_hibou` n’était appelé qu’au réglage du chat, une fois sa clé reçue. Sans le chat, `hibou` gardait un motif tiré au hasard ; `hibou-administration` et
+  `hibou-equipes` le gardaient toujours. Chaque mise à jour renvoyait l’image et remplaçait celle qu’un administrateur avait choisie.
+- Diff : appel à la fin de `configurer` et après `nuit_installer`, une fois les trois organisations créées. `avatar_forge` ne touche qu’un motif de Forgejo (nom de 32 caractères) ;
+  une image envoyée (64) reste, la nôtre comme une autre.
+- Test : vraie Forgejo 17.0.5, sous `set -euo pipefail` : forge déjà servie par l’ancienne version, organisation absente puis créée, logo choisi à la main gardé, second passage sans aucun envoi,
+  image absente (une note, sans arrêt), visibilité inchangée. Autotest. Pas essayé sur un serveur Hibou.
+
+## Démarrage du serveur de modèles, 0.35.0
+
+### N781 — Modèle principal chargé seulement à la première question
+
+- Constat (banc, N917) : après un redémarrage de doc ou de dev, la première personne attend la lecture du modèle, d’une à trois minutes. La 0.28.0 l’annonce, sans l’éviter.
+- Diff : `hooks.on_startup.preload` de llama-swap, avec le modèle principal du rôle. Embeddings et complétion se chargent toujours à la demande, à côté.
+- Test, vrai llama-swap v286 et configurations de Hibou, modèles simulés : doc 24 Go, dev 8 et 96 Go : chargement lancé au démarrage, `/health` répond pendant ce temps, embeddings servis
+  à côté ensuite ; modèle qui ne démarre pas : llama-swap continue, comme avant. **Pas essayé : vraies cartes.**
+
+## Modèles candidats, 0.35.0 (N374 à N376)
+
+### N374 — Candidat sans table de n-grammes : essai arrêté avant de lancer le modèle
+
+- Constat (banc, nuit du 28/12) : `comparer-modeles dev` écarte Ornith 1.5 9B, « il ne démarre pas sur ces cartes ». Le modèle n’a jamais été lancé.
+- Cause : `candidat-vm` mesurait le dossier `ngram`. Seuls les candidats Qwen4 en ont un ; pour les autres (dev 8 Go, 96 et 128 Go), `du` échoue et le script
+  s’arrête sans message. Reproduit avec la même ligne seule. Depuis N913, la commande dit que l’essai s’est arrêté sans raison, mais le candidat n’est toujours pas mesuré.
+- Diff : contrôle de mémoire retiré. Il était faux aussi pour Qwen4 : la table est lue sur le disque à la demande. Même correction dans la 0.28.0 (N915).
+- Test : hors banc, sur processeur, avec le même llama.cpp (b13642) et les réglages de Hibou : Ornith démarre et répond ; Qwen4 IQ2 démarre avec table, vision et MTP
+  sur une machine de 15 Go de mémoire, calcul juste, couleur d’une image reconnue. Au banc : Ornith démarre (N376), Qwen4 à mesurer.
+
+### N375 — MTP essayé seulement sur Qwen4
+
+- Constat : Ornith a aussi sa couche MTP, mais Hibou ne l’essayait que si le nom du fichier contenait « Qwen4 ».
+- Diff : `a_mtp` la cherche dans le fichier ; tout modèle qui en a une est essayé, et l’option reste seulement si elle fait gagner 5 % sans rien perdre (N372).
+  La liste des essais entre dans la clé des mesures gardées : un serveur à deux cartes déjà mesuré sans MTP l’essaie aussi.
+- Test : Ornith sur processeur, même demande : 4,7 tokens/s sans, 6,0 avec, 75 % des propositions acceptées. Autotest : fichier avec, sans, absent.
+
+### N376 — dev 8 Go : Ornith 1.5 9B mesuré, retiré
+
+- Mesure (banc, 28/12, 0.28.0, une carte de 8 Go), en place puis candidat : code 79 % et 62 % ; 48,5 et 49,3 tokens/s ; temps total 729 s et 1 283 s. Écarté par `comparer-modeles`.
+- Diff : plus de candidat au palier dev 8 Go, donc 6 Go de moins dans le bundle et rien à mesurer pour ceux qui l’installent. Qwen3.5 9B reste.
+
+## Après la 0.28.0 — équipe et administration
+
+### N830 — Personne n’est prévenu quand forge tombe
+- Constat : Prometheus, Alertmanager et ntfy tournent sur forge. Forge arrêtée, aucune alerte ne part ; chaîne d’alerte arrêtée sur une forge en
+  marche, non plus. Le manuel le disait sans rien proposer.
+- Diff : `amorces/supervision/secours.sh`, chaque minute sur doc et dev (`hibou-secours.timer`). Il appelle Caddy de forge et lit `alertes.txt`, l’heure du
+  dernier passage où toute la chaîne a répondu (écrite par `services.sh`). Après 5 minutes, message dans un second ntfy de la VM (port 8880), répété toutes
+  les 4 heures ; un autre au retour. Lecture sans compte du seul sujet `forge` ; écriture par un jeton propre à la VM. L’image ntfy entre dans les bundles de doc et dev.
+- Test : autotest (rien avant 5 minutes, une seule annonce, envoi raté repris, retour annoncé, un service arrêté ne compte pas) ; vrai ntfy 2.38.3 en conteneur :
+  écriture anonyme et autres sujets refusés (403), trois messages reçus dans l’ordre. Pas essayé sur un serveur ni sur un téléphone.
+
+### N831 — Le mode d’emploi d’une panne est sur le serveur en panne
+- Constat : le manuel et `hibou-docs` sont servis par forge. Forge arrêtée, l’administrateur n’a plus ni les adresses, ni l’ordre de redémarrage, ni la commande à lancer.
+- Diff : `hibou fiche-secours`, sur un hôte Proxmox. `fiche_secours_md` écrit la fiche d’après `config.env` et l’hôte réel de chaque VM (`pvesh`) ; forge en fait un PDF à la
+  charte par `hibou-conformite --rendre`. Forge éteinte : la fiche sort en texte. Les emplacements des secrets sont des cases à remplir à la main. Date de la dernière fiche : mesure `hibou_fiche_secours_timestamp`.
+- Test : autotest (serveurs, hôtes et ordre justes, hôte inconnu à noter, aucun secret, sites sans PBS ni ntfy) ; PDF fait avec le vrai module d’export : 2 pages, relues. Pas essayé sur un serveur.
+
+### N832 — Une protection coupée ne se voit nulle part
+- Constat : copie hors du cluster, renouvellement automatique des secrets ou fiche de secours existent, mais rien ne dit à l’administrateur qu’il ne s’en sert pas.
+- Diff : `a_activer` dans `amorces/admin/page.py` (sept protections, d’après `config.env`, les mesures et les comptes) et une liste en bas de la vue d’ensemble. Une valeur inconnue n’affiche rien. Les
+  choix sans risque (annuaire, durée de conservation) n’y sont pas. `copier()` remplace le bloc de commande déjà écrit une fois.
+- Test : contrôles de `page.py` (tout activé ou inconnu : liste vide ; tout coupé : sept lignes dans l’ordre) ; page affichée avec des données simulées, Brume en 1280 px et Nuit en 390 px. Pas essayé sur un serveur.
+
+### N833 — Une personne part, ses tickets et ses pages restent à son nom
+- Constat : `comptes retirer` bloque la connexion sans rien dire de ce qui était à sa charge. Tickets jamais repris, pages sans responsable actif, travail jamais poussé découvert à l’effacement.
+- Diff : `amorces/admin/depart.py` (liste, puis tickets réassignés et pages par une pull request), `comptes depart` et `comptes confier`, question posée par `comptes retirer`, section dans la fiche de la page
+  d’administration. L’espace de code se lit par le conteneur de la personne : un dépôt préparé par elle ne s’ouvre jamais avec les droits de forge. Des tâches du chat, seulement le nombre.
+- Trouvé en essayant : Forgejo 17 retire l’ancienne personne d’un ticket puis refuse la nouvelle si elle n’a pas accès au dépôt ; le ticket restait sans personne. L’accès est vérifié avant.
+- Test : contrôles du module et de `comptes` (mot de passe absent de la commande) ; vrai Forgejo 17.0.5 en conteneur : tickets, dépôt inaccessible, pages dans un dossier avec espace et accent, pull request d’un
+  seul commit, autre responsable intact. Travail non poussé et tâches du chat : pas essayés sur de vrais services.
+
+### N834 — Le dossier de conformité ignore le règlement européen sur l’IA
+- Constat : NIS2, ANSSI et RGPD y sont, pas le règlement (UE) 2024/1689. Son article 50 s’applique depuis le 2 août 2026, et l’article 4 a été réécrit en juillet par le règlement (UE) 2026/1744 : favoriser la
+  maîtrise de l’IA, sans niveau à garantir pour chacun.
+- Diff : liste `IA` et preuve `charte_ia` dans `amorces/conformite/conformite.py` ; `amorces/conformite/charte-ia.md`, proposée dans la même pull request que le dossier tant qu’elle n’existe pas, puis jamais retouchée.
+  Le dossier dit aussi ce que Hibou ne fait pas : aucune marque normalisée sur les images et les documents exportés (article 50, paragraphe 2).
+- Source : textes lus au Journal officiel (L 2026/1744 du 24.7.2026) et sur le service de la Commission pour l’article 50. Aucun juriste ne les a relus.
+- Test : autotest (chaque ligne a ses colonnes, états de la charte) ; vrai Forgejo 17.0.5 : charte et dossier dans une seule pull request, rien de proposé une fois fusionnée.
+
+### N835 — Personne ne sait ce qu’une mise à jour apporte
+- Constat : les nouveautés sont dans les notes de version, sur GitHub, que l’équipe ne lit pas. Une fonction comme la recherche approfondie reste inconnue.
+- Diff : `amorces/accueil/nouveautes.txt` et `nouveautes_accueil`, section « Nouveau dans Hibou » de la page d’accueil. « Essayer » passe par `?q=` d’Open WebUI. L’autotest refuse un fichier écrit pour une autre version.
+- Test : autotest ; page affichée en 1280 et 390 px, Brume et Nuit ; vrai Open WebUI 0.14.3 : la demande s’écrit dans le champ sans partir, y compris après une connexion par mot de passe. Pas essayé avec la connexion par la forge.
+
 ### N758 — Après un redémarrage de la VM, la création d’images voit aussi la carte de la recherche
 
 - Constat (banc, doc avec création d’images sur une carte prêtée) : après arrêt et démarrage de la VM, ComfyUI voit deux cartes au lieu d’une
@@ -4041,6 +4934,37 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
   `hibou-services` passe par un petit script qui refait les liens et recrée les conteneurs quand les numéros ont changé.
 - Test : autotest (UUID dans les deux listes, lien sur la bonne ligne de `nvidia-smi -q`, recréation présente ; mutation sans recréation vue).
   Preuve au banc (26/12) : deux arrêts et démarrages de doc, numéros relevés 1,0,2 puis 1,2,0 ; ComfyUI ne voit que sa carte, llama-swap les deux siennes ; dix images sur dix.
+
+### N836 — Une personne qui arrive ne sait pas par où commencer
+- Constat : un compte créé donne accès à tout, sans dire quoi lire. Le site classe les pages par type, pas par urgence.
+- Diff : `amorces/hibou-docs/outils/nouveau.py` écrit « Pour commencer » avant la construction du site ; `moi.js` la propose aux comptes de moins de 30 jours ; Caddy ne redirige `/nouveau` que si la page est publiée ; `comptes ajouter` donne l’adresse à envoyer.
+- Test : autotest ; vrai mkdocs en mode strict ; vrai Caddy et navigateur : compte récent, compte ancien, page pas encore publiée. L’API de la forge était simulée.
+
+### N837 — Une alerte dit ce qui ne va pas, jamais pourquoi
+- Constat : après une alerte, la personne ouvre plusieurs journaux, cherche ce qui a changé et retrouve la procédure, à la main.
+- Diff : `amorces/supervision/piste.py` et `hibou-piste.timer` (2 min) ; un seul relevé pour les alertes parties ensemble ; `anonymiser.py` avant le modèle ; réponse JSON gardée seulement si l’indice cité existe mot pour mot dans le relevé ; vérifications qui changent quelque chose retirées ; section « Alertes » de la page d’administration.
+- Test : autotest ; vrais Prometheus, node-exporter, ntfy et Open WebUI, ce dernier tué par manque de mémoire : cause juste donnée par Qwen3.5 4B (le plus petit modèle de Hibou) sur processeur, en 77 s. Second essai avec un chat en marche : sans l’état des conteneurs, le modèle disait « arrêté » à tort ; cet état est maintenant dans le relevé. Page affichée en 1280 et 390 px. Pas essayé : journaux systemd (conteneur d’essai sans systemd), doc et dev réels.
+
+### N838 — Une personne ne peut pas obtenir une copie de ses données
+- Constat : `comptes effacer` existe, pas son pendant. Répondre à une demande d’accès voulait dire lire la base du chat à la main.
+- Diff : `amorces/admin/donnees.py` (chat, Hibou · Code, forge, journal ; tables et colonnes de secrets écartées), `comptes_donnees` ; Caddy sert `/moi/donnees` d’après la session vérifiée ; `systemd-tmpfiles` efface après 7 jours ; `comptes effacer` retire aussi l’archive.
+- Test : autotest ; vrais Open WebUI 0.14.3, Forgejo 17.0.5, base OpenCode 1.19.6 et Caddy : archive complète, rien d’une autre personne ; refus pour une autre personne, sans connexion, avec un en-tête forgé et avec un nom piégé. oauth2-proxy était simulé.
+
+### N839 — Rien à montrer à la direction sur l’usage de Hibou
+- Constat : les nombres existent, dans cinq tableaux Grafana et un résumé hebdomadaire pour administrateurs. Personne ne voit venir un disque plein.
+- Diff : `amorces/supervision/bilan.py` (bases du chat, de Hibou · Code et de la forge ; Prometheus sur 30 jours ; PDF par `hibou-conformite --rendre`), minuterie `hibou-bilan` du composant `resume`, `hibou bilan`, liste et téléchargement dans la page d’administration. Les heures où forge est arrêtée comptent comme une coupure. Le dossier de conformité cite aussi la copie des données d’une personne (N838).
+- Test : autotest ; vrai Prometheus 3.5 avec 30 jours de mesures fabriquées : coupures de 2 h et 12 h, 300 W et disque qui se remplit retrouvés à leur valeur ; PDF d’une page par l’export du chat ; téléchargement refusé sans rôle et avec un nom piégé.
+
+### N840 — Relecture des N830 à N839
+- Constat : la 0.28.0 publie le site depuis forge (N860), plus depuis le runner : la page « Pour commencer » (N836) n’y serait jamais arrivée. Départ d’une personne : documentation illisible, liste de pages vide sans le dire. « À activer » : fiche de secours toujours demandée sur un hôte sans node-exporter, même faite.
+- Diff : `nouveau.py` lancé par `hibou-publication` ; pages « inconnues » dites comme telles ; date de la fiche écrite sur forge plutôt que sur l’hôte.
+- Test : autotests complétés. Pas essayé sur un serveur.
+
+### N841 — Seconde relecture des N837 à N839
+- Constat : le bilan lisait `/srv/hibou/opencode` (réglages) au lieu de `/srv/opencode` (conversations) : Hibou · Code n’y aurait jamais figuré. L’archive d’une personne oubliait ses lignes « chat » du journal, écrites sous son nom affiché, et ses conversations de Hibou · Code si la base est d’une autre version, sans le dire. Aide aux pannes : `docker compose down` passait pour une vérification.
+- Cause : l’autotest du bilan fixait le dossier ; `journal()` ne comparait qu’à l’identifiant.
+- Diff : bon dossier ; nom affiché accepté pour la source « chat » seulement, et seulement s’il est unique ; base illisible dite dans LISEZ-MOI, « non mesuré » dans le bilan ; filtre `ECRIT` complété.
+- Test : autotests complétés (nom affiché d’une autre personne égal à l’identifiant, homonymes, base inconnue). Pas essayé sur un serveur. À la fusion avec OpenCode 2 (tables `session_v2`, `session_message`, `session_part`) : lire aussi ces tables dans `donnees.py` et `bilan.py`.
 
 ### N761 — Base « Hibou · Sécurité » : chargement refusé (401) après un passage de Hibou
 
@@ -4437,3 +5361,400 @@ Caddyfile écrits par le script. Ce qui demande une carte, un hôte Proxmox ou u
 - Correction : `contenu.py` ne compte plus les fichiers des bases « Hibou · … », refaites par Hibou (documentation publiée, base sécurité) ; un chat plus ancien sans table `knowledge_file` garde l'ancien compte.
 - Essai : au banc, lecture sur la forge en service (fichiers des personnes seulement), puis `hibou banc` avant et après une mise à jour.
 
+### N942 — OpenCode, alertes et notifications injoignables depuis Caddy
+
+- Constat (banc, essai complet de la 0.35.0 après un redémarrage) : les instances OpenCode ne répondent plus, la page des alertes rend HTTP 502 et la notification « PR à relire » n'arrive pas.
+- Cause : `hibou-cloison` lisait la première adresse de chaque conteneur. Caddy est aussi sur le réseau `hibou-apercus` (N816) : la règle laissait passer son adresse sur ce réseau-là, pas celle qu'il utilise pour joindre OpenCode, Alertmanager et ntfy.
+- Correction : l'adresse est lue sur le réseau de la forge (`hibou-forge_default`) pour chaque conteneur.
+- Essai : au banc, règle reposée sur la forge en service, puis OpenCode (deux instances) et Alertmanager répondent 200 depuis Caddy.
+- Autotest : un faux `docker inspect` donne à Caddy deux réseaux ; la règle doit porter son adresse sur le réseau de la forge, jamais l’autre. Avec l’ancien code, l’autotest échoue.
+
+### N943 — La VM doc ne démarre plus avec une troisième carte
+
+- Constat (banc) : deuxième RTX A400 ajoutée à doc (recherche + images + modèle). Après la mise à jour, la VM reste sur un écran noir, un cœur à 100 %, sans réseau : la mise à jour de doc échoue (« ne répond pas en SSH après 6 minutes »).
+- Cause : le micrologiciel de la VM (OVMF) exécute la ROM de chaque carte passée ; celle de la nouvelle carte le bloque avant le chargement du système.
+- Correction : les cartes sont passées sans ROM (`rombar=0`), à la création de la VM et quand ses cartes changent ; une VM dont les cartes ne changent pas n'est pas touchée.
+- Retour : quand ses cartes changent, les lignes d'avant sont gardées. Si la VM ne répond pas en SSH dans les 6 minutes, elle est arrêtée, retrouve ses anciennes cartes et redémarre ; la mise à jour s'arrête alors avant la copie, en disant que les nouvelles cartes ont été refusées et que l'ancienne répartition est revenue. La configuration des conteneurs reste l'ancienne.
+- Essai : au banc, VM doc à deux cartes. Avec la ROM, la troisième carte bloque la VM : refus annoncé au bout de 6 minutes, deux cartes revenues, VM joignable. Sans la ROM : trois cartes en 46 s, `nvidia-smi` les voit toutes (deux A400, une RTX 4000).
+- Autotest : un faux `qm` et une VM qui ne répond pas avec la nouvelle carte ; les anciennes lignes doivent revenir, la VM être relancée et la mise à jour s'arrêter. Avec le code d'avant, l'autotest échoue.
+
+### N798 — Avec un fichier joint, le chat disait ne pas voir le document
+
+- Symptôme (banc) : quiz, résumé audio et modèle Word ratés, avec « je ne peux pas accéder au document joint ». Rejoué hors du banc avec le même modèle de doc et le vrai
+  Open WebUI : un simple « Résume ce document en trois phrases » échoue aussi, 3 fois sur 4.
+- Cause : Open WebUI met le texte du fichier avant la question, puis ajoute après elle la liste des bases du modèle (« Hibou · Documentation », « Hibou · Matériel »), comme
+  un résultat d'outil. Le petit modèle cherche le fichier dans cette liste, ne l'y trouve pas et le dit.
+- Écarté : ôter la liste. Le résumé réussit, mais « Compare ce document à notre procédure de sauvegarde » ne cherche plus dans la documentation (1 fois sur 5, contre 3 sur 3 avec elle).
+- Correction (`retouche_partage_owui`) : la liste reste ; quand un fichier est joint, une ligne ajoutée dit que son texte est déjà donné, et de chercher dans les bases
+  seulement un document de l'équipe demandé en plus. Les consignes du quiz et du résumé audio ne changent pas.
+- Preuve, requêtes rejouées, avant puis après : résumé 1 sur 4 puis 5 sur 5 ; comparaison 3 sur 3 puis 5 sur 5 ; résumé audio 1 sur 4 puis 4 sur 4 ; quiz 4 sur 4 après. Autotest :
+  la ligne n'est là qu'avec un fichier. Banc automatique : deux essais de plus, le résumé et la comparaison.
+
+### N947 — Gros fichier joint : le quiz ne voyait pas le document
+
+- Constat (banc, texte de 75 000 caractères) : quiz 0 sur 3, « le document joint n'est pas visible » ; résumé 2 sur 3. Avec un petit fichier : 3 sur 3.
+- Cause : au-delà de 50 000 caractères, Open WebUI ne donne plus le fichier mais les passages proches de la question, avec un seuil de pertinence. « Fais un quiz » ne
+  ressemble à aucun passage : le modèle ne recevait rien. À l'inverse, plusieurs fichiers de moins de 50 000 caractères entraient tous, même au-delà du contexte du modèle.
+- Correction (`dimensionner`, documents.py) : la place est comptée d'après le contexte réel du modèle (réglage `contextes`, écrit à l'installation et à la mise à jour),
+  la conversation, 6 000 jetons pour les consignes et outils, et 15 % pour la réponse. Tant que tous les fichiers tiennent, ils sont donnés en entier. Sinon chacun est représenté
+  par des extraits pris du début à la fin, avec les passages proches de la question s'il reste de la place.
+- La personne le sait : « visite.txt » est trop long pour être lu en entier : 30 % lus, du début à la fin. Le modèle le sait aussi, par la ligne de N798.
+- Le fichier d'un collègue, dans un dossier partagé, n'est jamais recopié par le filtre : Open WebUI vérifie lui-même le droit de le lire.
+- Autotest : tout entier, trop long, deux fichiers, fichier d'un autre, contexte inconnu. Banc automatique : quiz sur un gros texte, gros PDF avec un second fichier, texte trop long.
+- Preuve, hors du banc, même modèle de doc et vrai chat, une fois chacun : quiz juste sur 76 000 puis 53 000 caractères ; PDF de 300 étapes avec un second fichier, les deux réponses
+  justes ; texte trop long résumé, « 30 % lus » affiché. À confirmer au banc, trois fois chacun.
+
+### N948 — Petit palier : la création de la VM doc ou dev s'arrêtait sans message
+
+- Constat (installation d'une VM neuve) : aux paliers de 16, 8 et 4 Go, `hibou installer doc` ou `dev` s'arrête pendant la création de la VM, sans un mot. Une VM déjà créée n'est
+  pas concernée, une mise à jour non plus. Le partage de l'hôte entre doc et dev n'y change rien.
+- Cause : la mémoire voulue est lue dans le libellé du palier (« 12 Go de RAM »). Ces trois paliers n'en ont pas : `grep` ne trouve rien, rend 1, et `set -e` arrête le script.
+- Correction : lecture par `sed`, vide quand le libellé ne dit rien. Même piège retiré de la liste des cartes d'une VM et du diagnostic de la sauvegarde hors cluster (fichier de mesures
+  absent) ; un `lscpu` sans nombre de processeurs ne divise plus par zéro.
+- Pour toute l'installation et la mise à jour : un arrêt imprévu dit la fonction, la ligne et la commande, telle qu'écrite dans le script (aucune valeur, donc aucun secret).
+- Autotest : création des VM doc et dev à chaque palier du menu, sur un hôte partagé ou non, dans un bash à part (`set -e` ne s'applique pas à une fonction suivie de « || »). Avec
+  l'ancienne ligne, il échoue au palier de 16 Go. Pas encore rejoué sur un vrai Proxmox.
+
+### N949 — Gros fichier joint : la suite de la conversation
+
+- Constat (banc, 75 000 caractères) : après un quiz juste, « Que dit l'étape 120 ? » répond « le document ne contient pas d'étape 120 », en 4 s.
+- Cause, relevée dans les demandes de la vraie page : elle redonne les fichiers à chaque question ; l'essai du banc, lui, ne les renvoyait pas. Le modèle n'avait donc plus que le nom
+  du fichier. Mais la page cachait un autre défaut : Open WebUI place le texte devant la dernière question, il change donc de place, sort du cache et est relu en entier à chaque fois.
+- Correction : le texte reste devant le premier message qui porte un fichier (`place_fichiers`, `retouche_partage_owui`). Quand la conversation grandit, le fichier passe aux extraits
+  par paliers d'un seizième du contexte, les mêmes d'une question à l'autre, et le chat dit la part lue (`dimensionner`, documents.py).
+- Lu en partie : l'en-tête des extraits et la ligne de N798 interdisent de dire qu'un détail n'est pas dans le document.
+- L'essai (`lancer`, hibou_essai.py) renvoie maintenant les fichiers comme la page. Cinq essais de plus : question directe, trois questions de suite, petit fichier, second fichier au
+  troisième message, fichier lu en partie.
+- Preuve, hors du banc, même modèle de doc, vraie page, 60 000 caractères : première question 22 000 jetons lus, les suivantes 139 à 978, second fichier compris. Contenu : 10 étapes
+  justes sur 12, et le second fichier ; les deux fausses mêlent une autre étape, entre des lignes presque pareilles, aucune ne dit l'étape absente. Fichier lu à 33 % :
+  deux étapes non lues, « probablement dans un passage non lu » les deux fois ; le fait du milieu est retrouvé. À confirmer au banc, trois fois chacun.
+
+### N950 — Schéma demandé, documentation muette : le chat s'arrêtait sur une question
+
+- Constat (banc) : « Dessine en Mermaid le trajet d'une demande, avec les ports » sans schéma 3 fois sur 5 : rien dans les bases, puis une question. Reproduit hors du banc, 1 fois sur 3.
+- Cause : la consigne dit de ne répondre qu'à partir des bases et, si elles sont muettes, de le dire. Le modèle l'appliquait aussi à une création.
+- Correction (consigne de Hibou) : une création est dans la réponse tout de suite ; sans documentation, elle est générique, annoncée comme telle, sans nom ni adresse présentés comme ceux
+  de l'équipe. Une question garde sa règle.
+- Preuve, hors du banc, même modèle de doc : 5 schémas sur 5. Deux questions sur le site sans réponse : « rien trouvé », rien d'inventé. « Un tableau de nos serveurs de sauvegarde » demande
+  encore les données : c'est voulu, un tableau générique y serait faux.
+
+### N951 — `hibou fiche-secours` lancée seule : clé SSH non lue
+
+- Constat (banc) : « HIBOU_SSH_VM_B64: unbound variable ».
+- Cause : `cle_ssh_vm` écrivait la clé depuis les secrets sans vérifier qu'ils étaient lus. Les autres commandes qui l'appellent les lisent avant.
+- Correction dans `cle_ssh_vm` : secrets pas lus, la clé de l'hôte sert telle quelle ; absente, la phrase de passe est demandée ; une clé vide n'est jamais écrite.
+  `hibou conformite` l'appelle aussi : sur un hôte sans la clé, il répondait « pas installé sur forge ». `bilan` se lance sur forge, sans clé ; `comptes` lit les secrets.
+- Autotest : clé absente, présente, remplacée, vide.
+
+### N952 — Deux clics sur « Publier » : la première proposition était effacée
+
+- Constat (grand essai, vraie Forgejo) : deux publications dans la même minute, la pull request de la première est fermée et sa branche introuvable.
+- Cause : le nom de la branche s'arrêtait à la minute. La seconde création était refusée, puis le ménage effaçait cette branche, celle de la première.
+- Correction : le nom va jusqu'à la seconde, et une branche n'est effacée que si cette demande l'a créée. Sinon la personne lit que sa demande vient déjà de partir. Même correction pour
+  la mise à jour d'un document et « Documenter un dépôt ».
+- Preuve : vraie Forgejo 17.0.5, deux publications au même instant, trois fois : une pull request ouverte à chaque fois. Deux clics à une seconde d'écart ouvrent deux propositions, rien n'est perdu.
+
+### N953 — Espace en fin de ligne : page refusée par le contrôle
+
+- Constat (grand essai) : une seule espace après un titre, et la règle MD009 refuse la page.
+- Correction (`normaliser`, publier_forgejo.py) : retirée hors des blocs de code ; deux espaces, le saut de ligne de Markdown, restent.
+
+### N954 — Export Excel : des nombres écrits en texte
+
+- Constat (grand essai) : « 30 » était du texte, aucune somme possible.
+- Correction (`nombre`, exporter_document.py) : entiers, décimales à virgule, milliers, € et % deviennent des nombres, au même affichage. Titres de colonnes, « 007 », numéros de téléphone,
+  « 3.10 » et nombres de 16 chiffres ou plus restent du texte.
+- Preuve : fichier relu par openpyxl dans Open WebUI. Pas ouvert dans Excel.
+
+### N955 — Relecteur : mise en page et faux « bloquant »
+
+- Constat (banc, trois fois) : « lignes vides inutiles entre les fonctions » dans chaque avis, et une remarque « bloquante » sur un cas que le code traite exprès.
+- Cause 1 : le petit modèle écrit souvent « [x.py:12] », « x.py:[L12] », « x.py:12 » ou « [L12] » au lieu de « **x.py:12** ». La remarque n'était alors pas reconnue : jamais contrôlée,
+  publiée en bloc dans le texte, et perdue si elle venait d'un relecteur spécialisé. C'était le cas de 5 avis sur 7.
+- Cause 2 : le contrôle disait seulement « tient » ou non. Le modèle montrait que la remarque était fausse, puis écrivait « tient ». Il mettait aussi parfois le numéro de la ligne à la
+  place de celui de la remarque.
+- Correction (`uniformiser`, `controler`, consignes) : toutes les formes deviennent « **x.py:12** ». Le contrôle suit un appel précis (entrée, obtenu, attendu), puis range la remarque :
+  défaut, manque, correct ou présentation. Les deux dernières sont écartées, avec leur preuve dans le journal du conteneur.
+- Une remarque « bloquant », ou « important » mais jugée fausse, est ensuite jugée seule, pas à pas : dans la liste, le modèle avait écarté un vrai défaut. Fausse, elle part ; si
+  les deux contrôles ne sont pas d'accord sur un vrai défaut, « bloquant » devient « important », et le journal le dit.
+- Preuve, vrai Qwen3.5 9B hors du banc, cinq pull requests d'essai (une sans défaut, quatre avec, dont les deux cas du banc) :
+  - Avant : au banc, remarque de mise en page 3 fois sur 3, fausse « bloquante » 1 fois sur 3 (3 sur 3 pour la connexion, dont 2 « bloquantes »).
+  - Relectures entières pendant la mise au point : code sans défaut, 2 sur 2 sans aucune remarque ; connexion, 2 sur 2 avec la seule injection SQL « bloquante » ; notes, les deux vrais
+    défauts trouvés, avec encore deux fausses « bloquantes », corrigées ensuite.
+  - Remarques graves jugées seules, version finale : 8 justes sur 9. Aucun vrai défaut écarté (injection, tri inversé, division par zéro, `forEach` sans attente). La neuvième, « plante sur
+    un texte à la place d'un nombre », est désormais exclue dès la première consigne.
+  - Relectures entières de cette version (d3a793c) : aucune remarque de mise en page sur 7. Connexion, 3 sur 3 : l'injection seule « bloquante ». Code sans défaut, 2 sur 3 sans remarque ;
+    la troisième avec deux fausses « bloquantes ». `forEach` : trouvé, mais écrit « fichier:x.js — ligne 19 », donc ni placé sur sa ligne ni contrôlé.
+  - Corrigé ensuite : ces formes (« fichier: » recopié de la consigne, « ligne 19 », numéro plus loin dans la phrase) sont reconnues, 139 remarques sur 139 en rejouant toutes les
+    réponses gardées ; et « bloquant » demande l'accord des deux contrôles.
+  - Relectures entières de cette dernière version : 6, sans aucune fausse « bloquante » ni remarque de mise en page. Code sans défaut, 3 sur 3 (une seule remarque, « importante ») ; connexion,
+    1 sur 1 avec l'injection « bloquante » ; `forEach`, signalé 1 fois sur 2, « important » : l'autre fois, le second contrôle l'a écarté à tort.
+- Limite gardée : quand le premier contrôle voit un défaut et le second non, la remarque part. Sur les 4 cas relevés, 3 étaient de fausses remarques et 1 un vrai défaut. Plusieurs relecteurs
+  peuvent encore signaler le même défaut sur la même ligne.
+
+### N957 — Archive `.zip` ou schéma draw.io joint : « je ne vois pas le fichier »
+
+- Constat (grand essai, vrai Qwen3.5 9B hors du banc) : le contenu était dans la demande, le modèle répondait pourtant qu'il ne voyait pas le fichier.
+- Cause : même famille que N798. Ces deux filtres retirent le fichier joint après l'avoir lu ; la phrase qui dit où il est, après la liste des bases, ne partait donc pas.
+- Correction : les deux filtres le signalent (`hibou_joint`) et `retouche_partage_owui` ajoute sa phrase, propre à ce cas.
+- Preuve, hors du banc : archive 1 sur 1, schéma draw.io 1 sur 1 ; autotest. À rejouer trois fois au banc.
+
+### N958 — « Une fiche avec ce schéma et ce tableau tels quels » : schéma oublié
+
+- Constat (grand essai) : schéma dessiné dans le chat, puis fiche technique demandée : il n'y était qu'environ 1 fois sur 3. Le rappeler dans la consigne n'y changeait rien, 0 sur 2.
+- Correction (`reprendre_creations`, gabarit_auto.py) : ce que la demande cite (« ce schéma », « ce tableau ») et que le document n'a pas est repris de la conversation, à la fin de la
+  première section. « Tel quel » : un schéma que le modèle a changé est remis comme avant.
+- Preuve, hors du banc : l'enchaînement entier, jusqu'à la pull request au contrôle vert, 1 sur 1 ; autotest. À rejouer trois fois au banc.
+
+### N959 — Ce qui manque dans un document ne se voyait pas
+
+- Constat (grand essai) : le modèle laissait des consignes du gabarit et des « À compléter » dans des commentaires `<!-- … -->`, invisibles dans le chat, puis effacés sans le dire par
+  « Publier ».
+- Correction (`montrer_manques`, gabarit_auto.py) : « À compléter » est écrit en clair ; une partie qui n'a que sa consigne la reçoit en « À compléter : … » ; les autres consignes partent.
+- Preuve : autotest, et plus aucun commentaire dans les deux documents rejoués hors du banc.
+
+### N960 — Autotest : deux contrôles qui ne contrôlaient presque rien
+
+- Constat : une erreur de syntaxe s'affichait dans l'autotest (« near unexpected token `;;' »), qui passait quand même.
+- Cause : dans `( set -e; … ) || erreur`, Bash ignore `set -e` : seul le dernier pas compte. Touchés : comptes seuls (N825), dont l'essai ne partait même pas, et signature du bundle.
+- Correction : syntaxe corrigée, `|| exit 1` à chaque pas. Le code contrôlé était bon dans les deux cas.
+- Preuve : un défaut mis exprès dans `remplacer_personnes` arrête maintenant l'autotest. Signature jouée sur Debian 13 : l'autotest la saute quand OpenSSL est antérieur à 3.5.
+
+### N961 — Import en masse : un détail perdu ne se voyait pas
+
+- Constat (grand essai, vrai 9B hors du banc) : d'un Word de dix faits, la page en gardait neuf ; la date de mise en place d'un seuil avait disparu, et la pull request n'en disait rien.
+- Correction (`lignes_perdues`, import.py) : les lignes de l'original dont un nombre ou un identifiant n'est nulle part dans la page sont recopiées dans la pull request, sous
+  « Peut-être oublié ». Une phrase sans nombre ni identifiant n'est pas surveillée.
+- Preuve : autotest. À rejouer au banc.
+
+### N962 — Première page réservée d'une équipe : introuvable dans le chat pendant un moment
+
+- Constat (grand essai) : page réservée publiée, base de l'équipe créée et rattachée à Hibou ; quatre secondes plus tard, un membre de l'équipe la demande et rien n'est trouvé.
+- Cause : Open WebUI répond d'après sa liste des modèles gardée en mémoire. Elle n'est refaite que quand quelqu'un charge la page du chat.
+- Correction (`rattacher`, synchroniser_owui.py) : la liste est relue juste après le rattachement.
+- À rejouer hors du banc, puis au banc.
+
+### N963 — Agent des tickets : un plan juste refusé, « aucun plan écrit »
+
+- Constat (banc, une fois sur six) : l'agent rend un plan complet, avec des titres (« ## Étapes ») au lieu du gras demandé (« **Étapes** »). Seul le gras était reconnu.
+- Correction (`lire_plan`, agent.py) : rubriques reconnues en titre, en gras ou seules sur leur ligne, puis affichées sous une seule forme. Un texte sans étapes reste refusé. La suite
+  (`hibou`) lit le plan déjà remis en forme.
+- Même famille, corrigée aussi : découpage d'un gros ticket (« **1. Titre** », « 1. **Titre** », « Étape 1 — »), « QUESTIONS » en gras ou en titre, réponses « 1. Fait : », « **REGLE** : ».
+  Les notes de version et la reproduction d'un défaut ne dépendent pas d'une formule.
+- Second raté, une fois : dernier message vide au bout de 35 s, cause inconnue. `terminer` écrit dans le journal la raison donnée par OpenCode (fin, erreur, nouvel essai, jetons), relance
+  une seule fois dans la même session, puis échoue avec cette raison dans le ticket.
+- Preuve : autotest, avec les deux formes et une session simulée. Pas rejoué avec le vrai agent.
+
+### N964 — Navigateur en anglais : le chat et la forge s'affichaient en anglais
+
+- Cause : sans langue par défaut, Open WebUI et Forgejo suivent celle du navigateur.
+- Correction : `DEFAULT_LOCALE=fr-FR` pour le chat (lu dans l'environnement à chaque démarrage, donc aussi sur une installation en service) ; pour la forge, Caddy annonce le français.
+  La langue que la personne choisit passe avant.
+- Preuve, vraies pages, navigateur en anglais : chat en « en-US » avant, « fr-FR » après, « de-DE » gardé quand il est choisi ; forge pareil. Un navigateur qui a déjà ouvert le chat ou la forge en
+  anglais garde l'anglais : la personne change sa langue une fois dans ses réglages.
+
+### N965 — Autotest : un contrôle en échec une fois de temps en temps
+
+- Constat (serveur chargé) : « Restauration de forge sur le stockage par défaut (N894) » alors que le code est bon ; juste après, l'autotest passe.
+- Cause : `declare -f … | grep -q` : `grep` part au premier mot trouvé, l'écriture est coupée, et `pipefail` y voit un échec. Dix-huit contrôles de ce genre.
+- Correction : `dans_fonction` donne le texte à `grep` sans tube.
+- Preuve : autotest complet, serveur chargé. Le raté est trop rare pour être provoqué à la demande.
+
+### N966 — Agent : un film pour tout défaut qui se voit dans la page
+
+- Constat (banc) : six défauts reproduits et corrigés, aucun film dans les pull requests, même quand le ticket décrivait un geste dans la page.
+- Cause : la consigne des tickets de défaut ne parlait que du test, et `AGENTS.md` ne demandait un film que si un parcours avait changé. La correction était souvent dans un autre
+  fichier que la page.
+- Correction : après la correction, `filmer` (agent.py) démarre l'application ; si elle rend une page web et que la pull request n'a pas de film, le modèle relit le ticket et rejoue
+  le geste avec `hibou-parcours`, ou répond « SANS PAGE ». Film fait mais non envoyé : refait et joint par le code. Échec : une phrase dans la pull request, jamais un blocage.
+  `AGENTS.md` le dit aussi. Pas de film « avant » : il faudrait revenir au code d'avant dans le même atelier.
+- Preuve : autotest des cinq cas (pas de page, « SANS PAGE », film du modèle, film refait, impossible) ; l'application du nouvel essai du banc démarrée pour de vrai et filmée avec
+  `hibou-parcours`. Le banc a un cas de plus : page avec formulaire, défaut dans un autre fichier, film exigé. À rejouer avec le vrai agent.
+
+### N967 — Mise à jour : les anciennes images de Hibou restaient sur le disque
+
+- Constat (banc) : l'image du chat de la version précédente (6,5 Go) et celles d'Uptime Kuma, retiré depuis, toujours présentes après la mise à jour.
+- Cause : `docker image prune -f` n'ôte que les images sans étiquette ; depuis que les versions sont figées, l'ancienne garde la sienne.
+- Correction (`images_perimees`, `images_menage`) : une fois le contrôle final réussi, partent les images de la liste `IMAGES` dans une autre version, et celles des composants retirés,
+  si aucun conteneur, même arrêté, ne s'en sert. Une image inconnue (agent, tests, bases des projets) n'est jamais touchée. `hibou/uptime-kuma` reste si le site a reçu la commande pour
+  la relancer (N591). Une ligne dit ce qui est parti et la place rendue. Le retour arrière remet l'instantané de la VM : il n'a pas besoin de ces images.
+- Preuve : autotest du choix ; essai avec un vrai Docker : rien ne part tant qu'un conteneur arrêté s'en sert, puis les trois anciennes étiquettes partent, les onze autres restent.
+  À confirmer sur une vraie mise à jour.
+
+### N968 — Agent : une fonction qui existait dans un autre projet était réécrite
+
+- Constat (banc, 0 sur 3) : un ticket demande un format qu'une fonction d'un autre projet donne déjà ; la pull request est verte, mais la fonction est réécrite et `forgejo-chercher`
+  n'est jamais lancé.
+- Cause : seule une ligne d'`AGENTS.md` en parlait ; le petit modèle n'y pense pas, il ne sait pas que la fonction existe.
+- Correction : avant d'envoyer le ticket, `deja_ecrit` (agent.py) demande à `hibou-recherche` les fonctions dont le nom et le commentaire ressemblent au ticket, trois au plus, et les joint
+  avec la commande pour les lire. L'agent reprend la bonne, ou dit en une ligne pourquoi non. Rien de proche, ou recherche absente : rien d'ajouté.
+- Droits : une fonction n'est proposée que si toutes les équipes et personnes qui ouvrent le projet du ticket ouvrent déjà celui d'où elle vient ; un projet plus ouvert, ou avec une
+  personne de plus, n'en reçoit rien. `hibou-docs` n'est pas fouillé.
+- Preuve : autotest (langages, tests écartés, droits, panne) ; sur une vraie Forgejo 17.0.5, « 1 234,50 € » trouve `euros_fr` en 0,4 s, et rien n'est proposé au projet où une personne
+  de plus est invitée. Sept tickets inventés sur le code de Hibou : une fonction utile pour cinq d'entre eux, 0,7 s chacun. Le choix du vrai agent reste à rejouer au banc.
+
+### N969 — Agent : SQLite à la place de la base PostgreSQL du projet
+
+- Constat (banc, 0 sur 3) : projet avec `.hibou/base` à `postgres`, ticket qui demande PostgreSQL ; pull request verte, écrite avec `sqlite3` et un fichier.
+- Cause : `DATABASE_URL` n'existe que pendant `hibou-tests`, et une seule ligne d'`AGENTS.md` le disait. En lançant Python lui-même, l'agent n'a pas de base et en prend une autre.
+- Correction : la demande dit quelle base a le projet, qui l'ouvre, quel pilote prendre, et de n'en prendre aucune autre (`consigne_base`). `hibou-tests` écrit « Base : PostgreSQL,
+  DATABASE_URL fournie », puis le nombre de connexions reçues et les tables. Si le ticket parle de la base et que les tests ne s'y connectent jamais, l'agent est repris une fois ; sinon
+  la pull request le signale (`base_utilisee`).
+- Preuve : autotest ; vraies PostgreSQL 15 et MariaDB 10.11 dans une image Debian 12, avec `psycopg`, `pymysql`, `pg` et `mysql2` : connexion et table comptées ; tests sur SQLite ou sans
+  base : « aucune connexion ». Au banc, ces quatre pilotes s'installent sans Internet. Essai du banc ajouté avec ce ticket ; à rejouer avec le vrai agent.
+
+### N970 — `/traduire` rendait le texte en français
+
+- Constat (grand essai, vrai 9B hors du banc) : le texte collé revenait tel quel, avec la date du jour ajoutée par Hibou, 5 fois sur 5 ; une fois, la traduction suivait.
+- Cause : la date, mise en fin de message, était prise pour la suite du texte ; et la liste des bases, ajoutée par Open WebUI, détournait le modèle de sa tâche. Sans la liste seule :
+  traduit, mais la date avec.
+- Correction : demande qui porte son texte (« Traduis… le texte ci-dessous », « Corrige : … »), sans fichier joint : ni date, ni liste des bases (`texte_colle`,
+  disponibilite_serveurs.py ; `retouche_partage_owui`).
+- Preuve, hors du banc : traduit 4 fois sur 4, sans rien de plus.
+
+### N971 — « Mets à jour la page docs/x.md » : Hibou se disait sans accès
+
+- Constat (grand essai) : le modèle cherchait la page dans les bases, qui n'en ont que des extraits, ou répondait qu'il ne pouvait pas l'ouvrir : 2 fois sur 4. Aucune pull request.
+- Correction (`page_a_changer`, gabarit_auto.py) : une demande de changement qui cite le chemin ou le lien d'une page la reçoit en entier. Hibou montre les lignes qui changent et demande
+  l'accord ; au « oui », ou si la demande dit déjà « propose-la », il ouvre la pull request.
+- Rejoué dans le chat complet : la date ajoutée par Hibou finissait dans la page, 3 fois sur 3. Elle n'est plus ajoutée ici non plus.
+- Au passage : une page publiée sans en-tête peut être mise à jour sans en gagner un ; un document écrit dans un bloc de code garde son en-tête, l'affichage ne coupe plus le bloc.
+- Preuve, hors du banc : 11 bonnes réponses sur 11 (4 après l'accord, 4 avec accord d'emblée, dont 3 qui relisent d'abord la page, 3 qui montrent le changement). Une page citée par son seul
+  titre reste cherchée par le modèle.
+
+### N977 — Page publiée coupée après son schéma, et phrases du chat dans la page ou le Word
+
+- Constat (grand essai, 1 fois sur 2) : le modèle met parfois tout son document dans un bloc de code. Le premier schéma ou la première commande du document fermait ce bloc : « Publier »
+  ne gardait que le début, sans le dire. Et « Veux-tu que je publie ce document ? » partait dans la page quand aucun filet ne la séparait ; l'export Word d'une réponse commençait par
+  « Voici… » et l'en-tête.
+- Correction (`sans_bloc`, gabarit_auto.py et bouton_publier.py) : le bloc autour d'un document est ôté, à l'affichage comme à la publication ; il reste si la personne demande le Markdown
+  brut. La question de fin est retirée de la page. `bouton_exporter.py` prend le document par la même fonction que « Publier ».
+- Preuve : autotest, sept formes de bloc ; la même réponse donnait une page coupée avec l'ancien code, entière avec le nouveau.
+
+### N978 — « Avec ce tableau tel quel » : le modèle y ajoutait une colonne
+
+- Constat (grand essai, 1 fois sur 3) : le tableau demandé « tel quel » dans une fiche revenait avec une colonne inventée. Seul un schéma changé était remis (N958).
+- Correction (`reprendre_creations`, gabarit_auto.py) : le tableau de même première colonne est remis comme avant ; les autres tableaux du document restent. Sans « tel quel », le modèle peut l'adapter.
+- Preuve : autotest, en échec avec l'ancien code.
+
+### N979 — Consignes du gabarit restées visibles quand l'en-tête est en bloc `yaml`
+
+- Constat (grand essai, `/architecture`, 1 fois sur 3) : le modèle écrit parfois lui-même l'en-tête dans un bloc `yaml`. Les corrections de la réponse (consignes, schéma oublié, champs
+  demandés) cherchent un en-tête entre filets : aucune ne passait.
+- Correction (`sans_bloc`) : l'en-tête est remis entre filets avant ces corrections ; l'affichage reste le même. « Publier » prend la même fonction, à la place de son propre cas (N932).
+- Preuve : autotest, en échec avec l'ancien code.
+
+### N972 — Mise à jour arrêtée sur les réglages d'OpenCode d'une personne
+
+- Constat (banc, forge de 0.28.0 à 0.35.0) : arrêt à l'écriture des dépôts `poste-opencode`, « jq : null has no keys ». Relancée, la mise à jour passe.
+- Cause : les réglages des personnes créées dans Forgejo (hors liste du bundle) n'étaient refaits que par la minuterie des comptes, toutes les 5 minutes. La mise à jour les lisait avant
+  son passage, encore au format d'OpenCode 1 (`provider` au lieu de `providers`). Un fichier à moitié écrit donne un autre message, ou rien. Même quand la mise à jour passait, l'instance
+  web de ces personnes gardait l'ancien fichier jusqu'à son redémarrage suivant : Docker garde le fichier monté au démarrage.
+- Correction (`personnes_opencode`) : la mise à jour refait les réglages de tout le monde avant de les lire ; les instances changées redémarrent avec les autres.
+- Aussi : `opencode.json`, les réglages de chaque personne, `compose.comptes.yaml` et `comptes.caddy` sont posés d'un bloc (fichier à côté, puis `mv`), par la mise à jour comme par la
+  minuterie, qui n'écrit plus des réglages identiques. Ce sont les seuls fichiers écrits d'un côté et lus de l'autre. La minuterie n'est pas mise en pause : ce n'est plus nécessaire.
+- Preuve : autotest (en échec avec l'ancien code). Écriture en boucle des deux côtés pendant 20 s : 806 lectures ratées sur 3 570 avant, aucune sur 3 066 après. Vrai Docker : le fichier
+  remplacé est bien celui lu après un redémarrage. À rejouer au banc depuis la 0.28.0, avec une personne créée dans Forgejo.
+
+### N974 — Fichiers compilés par Python dans le dépôt hibou-docs
+
+- Constat (banc) : `outils/__pycache__/*.pyc` versionné dans `hibou-docs`.
+- Cause : Python en écrit dans le bundle quand un outil y est lancé ; le premier envoi et la pull request des outils copiaient le dossier entier.
+- Correction (`sans_caches`) : retirés avant chaque envoi, y compris ceux déjà versionnés, que la pull request des outils supprime. `.gitignore` ajouté au dépôt, sauf s'il en a déjà un.
+- Preuve : autotest.
+
+### N975 — Création d'images en panne après une mise à jour : ComfyUI ne voyait plus ses modèles
+
+- Constat (banc, mise à jour de doc) : ComfyUI répond 400, « ckpt_name … not in [] ». `docker restart` suffit. Très probablement la cause du ticket #86.
+- Cause : `copier_modeles` remplaçait le dossier de chaque modèle à chaque mise à jour, même inchangé. ComfyUI monte le dossier lui-même : il gardait l'ancien, supprimé, donc vide.
+  llama-swap monte le dossier parent et n'était pas touché. Rien ne le relançait : `empreintes_montages` ne regarde pas `/srv/models`.
+- Correction :
+  - les fichiers sont posés dans le dossier en place, toujours en liens durs vers le bundle ; un dossier inchangé n'est jamais remplacé. Des droits différents ne font plus passer un modèle
+    pour changé (il était alors recopié à côté, pour un retour inutile) ;
+  - `conteneurs_decales` compare le dossier vu par le conteneur à celui de la VM, pour tous les montages de dossiers. Ceux qui diffèrent sont relancés, sur les trois VM, à la fin de la
+    mise à jour (modèle candidat compris) et par `revenir-modeles` ;
+  - le diagnostic demande à ComfyUI sa liste de modèles, et propose le `docker restart` si elle est vide.
+- Autres montages relus : aucun autre dossier monté n'est remplacé (fichiers posés par `rsync` ou `mv` à l'intérieur) ; le contrôle général les couvre.
+- Preuve : autotest, en échec avec l'ancien code. Vrai Docker, même montage : dossier vide après une mise à jour sans changement avec l'ancien code, modèle vu avec le nouveau ; modèle
+  remplacé puis `revenir-modeles` : conteneur trouvé, relancé, bon modèle à chaque fois. À rejouer au banc avec le vrai ComfyUI.
+
+### N980 — Aucun film : Chromium ne démarrait pas dans l'instance de l'agent
+
+- Constat (banc, 0 film sur 6) : « Failed to create headless user data directory », et l'agent concluait « SANS PAGE » : rien dans la pull request.
+- Cause : dans l'instance jetable comme dans celle de chacun, `/home/node/.config` était créé par Docker, au nom de root, pour les fichiers montés dessous. Rejoué avec le Chromium de
+  Debian 12 : lancé à la main, il s'arrête sur ce message ; lancé par `hibou-parcours`, qui lui donne son propre profil, il marche. L'agent lançait donc sans doute aussi Chromium lui-même.
+- Correction : `/home/node/.config` est en mémoire, au nom de la personne de l'image, dans les deux sortes d'instances. `filmer` (agent.py) essaie d'abord un film d'une ligne : en panne, la pull
+  request dit « Pas de film : le navigateur de l'agent ne démarre pas » et le journal du service donne l'erreur. « SANS PAGE » n'est plus cru si un film a été commencé.
+- Preuve : autotest. Vraie Forgejo, vrai Chromium, modèle simulé : film joint malgré « SANS PAGE », phrase écrite avec un navigateur en panne. À rejouer au banc.
+
+### N981 — Plan : un refus arrêtait l'agent
+
+- Constat (banc, 1 plan sur 3) : l'agent lit un dossier hors du projet, reçoit « The user declined this tool call », et rend deux réponses vides.
+- Cause : un refus sans phrase arrête l'étape d'OpenCode 2.6.7. Avec une phrase, il revient au modèle comme une erreur d'outil.
+- Correction (`attendre`) : le refus dit de rester dans le projet et de continuer. La demande de plan et celle de découpage disent où est le projet et de ne rien chercher ailleurs.
+- Trouvé en même temps : l'outil `question` d'OpenCode attendait une réponse que personne ne peut donner, jusqu'au bout des 30 minutes. Il est retiré de toutes les sessions de l'agent ; ses
+  questions passent par le ticket.
+- Preuve : vrai OpenCode 2.6.7, modèle simulé, même suite d'appels : réponse vide puis relance avant, plan du premier coup après ; `question` : échec au bout du temps avant, plan après.
+
+### N982 — Plan : « HTTPError 404 » au bout de quelques secondes
+
+- Constat (banc) : plan arrêté sur cette erreur, sans autre détail. Les travaux de nuit, lancés en même temps, n'y étaient pour rien : nom, port et ménage sont propres à chaque instance.
+- Cause : le modèle lance souvent plusieurs outils à la fois. Refuser le premier règle d'un coup les autres demandes de la session ; répondre à la suivante donnait 404, et tout le plan tombait.
+- Correction (`attendre`) : une demande déjà réglée est passée.
+- Preuve : vrai OpenCode, deux lectures hors du projet à la fois : 404 au bout de 6 s avant, plan après. Autotest.
+
+### N983 — CI d'un projet réécrite par l'agent, et pull requests d'outils oubliées
+
+- Constat (banc, vraie base 0 sur 3) : `KeyError: DATABASE_URL` dans la CI ; l'agent réécrivait `tests.yml` à sa façon.
+- Cause : un projet garde la CI du modèle qui l'a créé, et l'ancienne ne lance pas `hibou-tests`. Celle qui le fait attendait, dans `modele-python`, une pull request « mise à jour des outils »
+  jamais fusionnée. Rien ne la montrait, et le manuel ne citait que celle de `hibou-docs`.
+- Correction :
+    - la fin de `mettre-a-jour forge` et `diagnostic` donnent chaque pull request d'outils en attente, son lien et ce qui reste éteint sans elle ; le manuel les cite toutes. Aucune n'est fusionnée seule ;
+    - projet avec `.hibou/base` dont la CI ne lance pas `hibou-tests` : l'ancienne étape de tests de Hibou est remplacée par celle du modèle, dans la même pull request, qui le dit. CI réécrite par
+      une personne : rien n'est touché, la pull request dit quoi changer ;
+    - ticket ou relecture qui ne parle pas de la CI : un changement de l'agent dans `.forgejo/workflows` est remis comme avant, par un commit à part.
+- Preuve : autotest, avec un vrai dépôt git. Vraie Forgejo 17.0.5 : CI réécrite, remise, puis remplacée ; le résultat est identique au modèle du jour, à partir des `tests.yml` de la 0.17.0 à la
+  0.28.0. Le runner avec la vraie base est à rejouer au banc.
+
+### N984 — Fonction reprise d'un autre projet sans dire d'où elle vient
+
+- Constat (banc, 1 fois sur 3) : `euros_fr` reprise d'un autre dépôt, source absente de la pull request.
+- Correction (`citer_sources`, agent.py) : le code compare les lignes ajoutées aux fonctions proposées avec le ticket. Si au moins la moitié des lignes de l'une y est telle quelle et que la
+  description ne cite pas son fichier, « Repris de <projet>/<chemin> » y est ajouté. Une fonction réécrite avec d'autres mots n'est pas reconnue.
+- Preuve : autotest, et vraie Forgejo : source ajoutée une seule fois.
+
+### N799 — Modèle Word ou Excel : lire la réponse du modèle sans se tromper de zone
+
+- Constat (relecture de N945) : « 1. Paul Vernier » était lu comme la zone 1, donc aussi une liste de remarques (« 1. Le badge manque ») ou une date (« 3.03.2027 : visite »).
+- Correction (`valeurs_de`, documents.py) : « 4 = valeur », « 4 : valeur » et « [[4]] valeur » d'abord. Une liste « 1. », « 2. » n'est lue comme des zones que si elle a exactement
+  une ligne par zone, dans l'ordre. Sinon « Nom : valeur » va à la zone de ce libellé, s'il est unique. Une question ou un libellé seul n'est jamais une valeur.
+- Preuve : autotest, un cas par forme (date, « 2.5 kg », « 10:30 », liste incomplète, questions, libellé en double ou répété).
+
+### N945 — Nouveautés du chat de la 0.35.0 en échec au banc
+
+- Constat (banc, étape « versions ») : sept essais du chat ratés : modèle Word et quiz (0 sur 3), résumé audio sans lecteur, procédure sans « description: », débit d'un équipement
+  inventé, référence de matériel masquée, ticket « hibou-plan » rendu en questions.
+- Causes et corrections :
+  - Modèle Word, quiz, résumé audio : voir N798 et N799. Une seconde cause pour l'audio, dans l'essai : il lisait la réponse 3 s après « fini », avant que la voix soit faite. Il
+    attend la fin de toute la demande (`chat:active`), même sans filtre. Dans le chat, un état dit « Lecture du résumé par la voix… » pendant ce temps.
+  - Procédure : la ligne « description: » est ajoutée depuis la première phrase de « Objet » quand le modèle l'oublie, entre guillemets si elle contient « : » ou « # ».
+  - Débit : la question de suite « Quel est son débit ? » partait sans la fiche, faute de reconnaître « débit » comme une suite. Débit, performances, mémoire, prix et fin de support
+    en sont maintenant, jusqu'à cinq questions en arrière. Aucune réponse n'est remplacée après coup : un chiffre juste (calcul, valeur donnée par la personne) aurait pu disparaître.
+  - Anonymiser : une référence classée « projet » reste en clair seulement si elle est dans les fiches livrées. « ATLAS-2027 » a la même forme qu'une référence : masqué.
+  - hibou-plan : en mode plan, un choix ouvert va dans « À décider », et un plan rendu l'emporte sur ses questions.
+- Essai raté : la demande et la réponse entières vont dans le journal du passage du banc. Le produit n'écrit aucun contenu de document dans ses journaux.
+- Preuve : autotest, un cas par correction.
+
+### N946 — Archive des données d'une personne : « Le chat ne répond pas »
+
+- Constat (banc, `hibou comptes donnees`) : « Le chat ne répond pas : rien n'est préparé. » Aucune archive n'est remise : c'est le droit d'accès du RGPD qui manque.
+- Cause : Open WebUI exige maintenant `WEBUI_SECRET_KEY` dès qu'on importe son code. Lancé par `docker exec`, le script ne la reçoit pas : elle est vide dans l'environnement du conteneur, et seul start.sh la lit dans `data/.webui_secret_key`. L'import s'arrêtait donc là. L'effacement (effacer.py) lisait déjà ce fichier ; l'archive, non.
+- Correction : donnees.py lit la clé dans le même fichier quand elle manque, comme effacer.py.
+- Essai : au banc, l'archive du compte d'essai est de nouveau produite (zip lisible, inventaire en commentaire).
+
+### N944 — « Avis sans le résultat des tests » : contrôle de l'essai périmé
+
+- Constat (banc, essai complet) : « Tests et relecture d'une pull request de code : avis sans le résultat des tests ».
+- Essai : dépôt d'essai gardé, trois pull requests ouvertes d'un coup avec un test en échec, file des tests occupée. Les trois avis portent bien « **Tests** : tests en échec : tests », avec la cause de l'échec.
+- Cause : depuis N818, l'avis commence par la ligne « **Risque …** », et « **Tests** » arrive juste après. L'essai, lui, cherchait « **Tests** » en tête de l'avis. Le relecteur n'était pas en cause : la piste de la file occupée est écartée.
+- Correction : l'essai cherche la ligne « **Tests** » n'importe où dans l'avis.

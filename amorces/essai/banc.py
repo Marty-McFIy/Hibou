@@ -18,12 +18,14 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 ETAPES = {"avant": "État de départ", "maj": "Mise à jour", "diagnostic": "Diagnostic", "essai": "Essai complet",
           "versions": "Essais de chaque version", "captures": "Captures", "retour": "Retour arrière"}
 MOTS = {"OK": "ok", "ATTENTION": "attention", "ÉCHEC": "echec", "SAUTÉ": "saute"}
 LIGNE = re.compile(r"^\s{2}(OK|ATTENTION|ÉCHEC|SAUTÉ)\s+(.+?)(?: \((.*)\))?\s*$")
+VERSIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "versions")
 
 
 def lire(sortie):
@@ -64,8 +66,8 @@ def comparer(avant, apres, exact):
     return out
 
 
-def a_la_main(dossier):
-    """{version: [essais à faire à la main]}, lus dans les fichiers d’essais sans les exécuter."""
+def liste(dossier, constante):
+    """{version: MANUEL ou COMMANDES}, lus dans les fichiers d’essais sans les exécuter."""
     r = {}
     for f in sorted(glob.glob(f"{dossier}/*.py")):
         nom = os.path.basename(f)[:-3]
@@ -74,7 +76,7 @@ def a_la_main(dossier):
         r[nom] = []
         with open(f, encoding="utf-8") as x:
             for n in ast.parse(x.read()).body:
-                if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "MANUEL":
+                if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == constante:
                     r[nom] = ast.literal_eval(n.value)
     return r
 
@@ -142,7 +144,7 @@ class Banc:
         return next((x[7:].strip() for x in reversed(l) if x.startswith("Erreur ")), l[-1] if l else "aucune sortie")[:300]
 
     def interne(self, phase, moment="apres"):
-        code, sortie = self.commande("banc-suite", self.bundle, phase, self.dossier, entree=[self.phrase])
+        code, sortie = self.commande("banc-suite", self.bundle, phase, self.dossier, entree=[self.phrase], heures=6)   # l’agent de code prend son temps
         r, m = lire(sortie)
         for k, v in m.items():
             self.mesures.setdefault(k, {})[moment] = v
@@ -169,7 +171,10 @@ class Banc:
             reference = None
         if not reference:
             return [("attention", "Contenu non comparé", "l’étape « avant » n’a pas été faite")]
-        return comparer(reference, self.contenu(), exact)
+        ancien = [] if "avant" in self.choix else [
+            ("attention", f"Contenu comparé au relevé du {datetime.datetime.fromtimestamp(os.path.getmtime(self.etat)):%d/%m à %H h %M}",
+             "étape « avant » pas faite dans ce passage : un compte ou un dépôt retiré depuis ce relevé sort en défaut")]
+        return ancien + comparer(reference, self.contenu(), exact)
 
     def garde(self):
         """Raison de ne pas toucher aux VM, vide si c’est bien le banc. Forge muette : admis, une mise à jour ratée l’arrête, et « hibou banc »
@@ -214,7 +219,11 @@ class Banc:
         return self.controles("essai") if "forge" in self.roles else [("saute", "Essai complet", "forge est sur un autre hôte")]
 
     def versions(self):
-        return self.interne("apres")[0]
+        r = self.interne("apres")[0]
+        for libelle, args, motif in (c for cs in liste(VERSIONS, "COMMANDES").values() for c in cs):
+            code, sortie = self.commande(*(a.replace("{bundle}", self.bundle) for a in args), entree=[self.phrase])
+            r.append(("ok", libelle, "") if not code and re.search(motif, sortie) else ("echec", libelle, self.derniere(sortie)))
+        return r
 
     def captures(self):
         return self.interne("captures")[0]
@@ -251,7 +260,7 @@ class Banc:
         self.ecrire()   # à chaque étape : une coupure ne perd rien
 
     def ecrire(self):
-        manuel = a_la_main(os.path.join(os.path.dirname(os.path.abspath(__file__)), "versions"))
+        manuel = liste(VERSIONS, "MANUEL")
         with open(os.path.join(self.dossier, "brut.md"), "w", encoding="utf-8") as f:
             f.write(rapport(self.version, self.faites, self.mesures, manuel, self.debut, datetime.datetime.now()))
 
@@ -318,11 +327,19 @@ def autotest():
     t = rapport("9.9.9", [("Diagnostic", 100, r)], {"x": {"avant": "1"}}, {"commun": ["regarder"]}, d, d)
     assert "**2 défaut(s)**" in t and "## Défauts" in t and "- regarder\n" in t and "pas de fichier d’essais" in t and "| Diagnostic | 2 min | 2 | 1 | 2 |" in t, t
     essai_garde()
-    ici = os.path.join(os.path.dirname(os.path.abspath(__file__)), "versions")
-    assert a_la_main(ici)["commun"], "liste des essais à la main vide"
-    with open(os.path.join(ici, "_outils.py"), encoding="utf-8") as f:   # taux : seul, le reste du fichier attend le compte administrateur
-        g = {}
-        exec(compile(ast.Module([n for n in ast.parse(f.read()).body if getattr(n, "name", "") == "taux"], []), "_outils.py", "exec"), g)
+    with tempfile.TemporaryDirectory() as t:   # N848 : relevé d’un passage précédent, annoncé
+        for etapes, attendu in ((["avant", "maj"], ["ok", "ok"]), (["maj"], ["attention", "ok", "ok"])):
+            x = Banc("h", "b", t + "/passage", "9", ["forge"], etapes, "")
+            x.contenu = lambda: a
+            with open(x.etat, "w", encoding="utf-8") as f:
+                json.dump(a, f)
+            assert [e for e, _, _ in x.comparaison(False)] == attendu, etapes
+    assert liste(VERSIONS, "MANUEL")["commun"], "liste des essais à la main vide"
+    for _, args, motif in (c for cs in liste(VERSIONS, "COMMANDES").values() for c in cs):
+        assert args and re.compile(motif), args
+    with open(os.path.join(VERSIONS, "_outils.py"), encoding="utf-8") as f:   # seuls, le reste du fichier attend le compte administrateur
+        g = {"derniere": {}, "bruts": {"m": "1 = R\tok\tfaux"}, "statuts": {}}
+        exec(compile(ast.Module([n for n in ast.parse(f.read()).body if getattr(n, "name", "") in ("taux", "garder")], []), "_outils.py", "exec"), g)
     for bons, attendu in ((5, "5 fois sur 5"), (4, "4 fois sur 5 ; ratés : non"), (3, "3 fois sur 5 ; ratés : non | non ; il en faut 4")):
         suite = iter([True] * bons + [False] * (5 - bons))
 
@@ -332,6 +349,10 @@ def autotest():
             assert g["taux"](modele)() == attendu and bons >= 4
         except AssertionError as e:
             assert bons < 4 and str(e) == attendu, (bons, e)
+    g["derniere"].update(aid="m", demande="Remplis", outils=[], texte="R\tok\tremplie")   # réponse d’un essai raté : gardée une fois, jamais lue comme un résultat
+    with contextlib.redirect_stdout(io.StringIO()) as s:
+        g["garder"]("Word"), g["garder"]("Word")
+    assert s.getvalue().count("remplie") == 1 and "1 = R" in s.getvalue() and lire(s.getvalue()) == ([], {}), s.getvalue()
     print("banc automatique : autotest réussi")
 
 

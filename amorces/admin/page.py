@@ -7,15 +7,17 @@ Une demande valable (liste fermée d'actions.py) est signée avec la clé de la 
 et déposée dans la file. L'hôte Proxmox vient la chercher (connexion sortante de l'hôte, jamais l'inverse), vérifie la
 signature avec la clé publique qu'il a retenue, revérifie la demande, l'exécute et rend son compte rendu, affiché ici.
 Ligne de commande (root, appelée par l'hôte en SSH) : page.py prendre | page.py rendre <id> <statut> (compte rendu sur stdin)
-| page.py compte <nom> | page.py tout-puissants.
+| page.py compte <nom> | page.py tout-puissants | page.py outils-en-attente.
 """
 import hmac, html, http.server, json, os, re, sqlite3, subprocess, sys, time, urllib.parse, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import actions  # noqa: E402
+import depart
 
 D = os.environ.get("HIBOU_ADMIN_DOSSIER", "/srv/hibou/admin")
 AMONT = os.environ.get("HIBOU_AMONT_FICHIER", "/srv/hibou/amont.secret")
+BILANS, BILAN = os.environ.get("HIBOU_BILAN_DOSSIER", "/srv/hibou/bilans"), re.compile(r"20\d\d-\d\d\.pdf")
 
 
 def amont_ok(valeur, fichier=None):
@@ -98,6 +100,16 @@ def tout_puissants():
     return sorted(n for n, c in comptes_forgejo().items() if n != p and c["actif"] and (c["site"] or "owners" in c["equipes"]))
 
 
+def outils_en_attente():
+    """[(dépôt, numéro)] : pull requests « mise à jour des outils » de Hibou que personne n'a encore fusionnées (N983)."""
+    f = sqlite3.connect(f"file:{FORGEJO}?mode=ro", uri=True, timeout=10)
+    try:
+        return f.execute('SELECT r.lower_name, i."index" FROM pull_request p JOIN issue i ON i.id = p.issue_id JOIN repository r ON r.id = p.base_repo_id '
+                         "JOIN user o ON o.id = r.owner_id WHERE o.lower_name = 'hibou' AND NOT i.is_closed AND p.head_branch LIKE 'hibou/outils-%' ORDER BY 1, 2").fetchall()
+    finally:
+        f.close()
+
+
 ACCES = os.environ.get("HIBOU_ACCES", "/root/hibou-acces.txt")
 
 
@@ -148,7 +160,7 @@ RETIRES = os.environ.get("HIBOU_RETIRES_FICHIER", "/srv/hibou/retires.txt")
 
 def cle_opencode(f):
     try:
-        k = json.load(open(f))["provider"]["hibou"]["options"]["apiKey"]
+        k = json.load(open(f))["providers"]["hibou"]["settings"]["apiKey"]
         return k if isinstance(k, str) and re.fullmatch(r"[A-Za-z0-9]{20,128}", k) else ""
     except (OSError, ValueError, KeyError, TypeError):
         return ""
@@ -390,6 +402,23 @@ def compte(points, debut):
     return n
 
 
+def pistes():
+    """Alertes en cours ou d'hier, avec la cause proposée par hibou-piste (N837)."""
+    try:
+        l = json.load(open(os.path.join(D, "pistes.json"), encoding="utf-8"))
+        return [p for p in l if p["en_cours"] or time.time() - p["t"] < 86400][:10]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def bilans():
+    """Mois dont le bilan est prêt, le plus récent d'abord (N839)."""
+    try:
+        return sorted((f[:-4] for f in os.listdir(BILANS) if BILAN.fullmatch(f)), reverse=True)[:12]
+    except OSError:
+        return []
+
+
 def reglage(nom, texte=None):
     try:
         texte = texte if texte is not None else open(CONFIG).read()
@@ -478,7 +507,7 @@ def regles_autonomie():
     try:
         import base64, urllib.request
         jeton = re.search(r"^JETON=(.*)$", open("/srv/hibou/nuit/forge.env").read(), re.M).group(1)
-        r = urllib.request.Request("http://127.0.0.1:3000/api/v1/repos/hibou/hibou-nuit/contents/autonomie.json?ref=main",
+        r = urllib.request.Request("http://127.0.0.1:3000/api/v1/repos/hibou-administration/hibou-nuit/contents/autonomie.json?ref=main",
                                    headers={"Authorization": f"token {jeton}"})
         regles = json.loads(base64.b64decode(json.load(urllib.request.urlopen(r, timeout=5))["content"])).get("regles", [])
     except Exception:   # noqa: BLE001
@@ -559,6 +588,31 @@ def version_bundle():
         return None
 
 
+def a_activer(lire, sauvegardes, secrets, personnes, fiche, hote_vu, maintenant):
+    """Protections encore coupées → [{titre, detail, commande ou page}], la plus utile d'abord. `lire` : réglage de config.env par son
+    nom ; `fiche` : dates des fiches de secours, None si la supervision se tait. Inconnu : on ne dit rien. Fonction pure."""
+    composants, r = lire("HIBOU_COMPOSANTS").split(","), []
+
+    def dire(titre, detail, commande="", page=""):
+        r.append({"titre": titre, "detail": detail, "commande": commande, "page": page})
+    if composants != [""] and "sauvegarde" not in composants:
+        dire("Sauvegarde de chaque nuit", "Sans elle, un disque perdu emporte les dépôts, le chat et les comptes.", page="serveurs")
+    if not lire("HIBOU_PBS_SERVEUR") and not sauvegardes.get("hors_cluster"):
+        dire("Copie hors du cluster", "Les sauvegardes sont au même endroit que forge : un incendie ou un rançongiciel les prend ensemble.", "hibou hors-cluster")
+    if not hote_vu:
+        dire("Actions depuis cette page", "Aucun hôte Proxmox ne vient chercher les demandes : les boutons restent sans effet.", "hibou admin-web activer")
+    if composants != [""] and "notifications" not in composants:
+        dire("Alertes", "Un disque plein ou un service arrêté ne prévient personne.", page="serveurs")
+    if fiche is not None and maintenant - max(fiche, default=0) > 365 * 86400:
+        dire("Fiche de secours", "La dernière a plus d’un an : refais-la et remplace celle qui est imprimée." if fiche else
+             "Deux pages à imprimer, pour le jour où forge ne répond plus et cette page non plus.", "hibou fiche-secours")
+    if secrets.get("jours") == 0:
+        dire("Renouvellement automatique des secrets", "Une clé interne copiée un jour reste valable tant que rien ne la change.", page="serveurs")
+    if len(personnes) > 1 and not any(p["role"] == "admin" for p in personnes):
+        dire("Second administrateur", "Le jour où tu es absent, personne d’autre ne peut ouvrir cette page.", page="personnes")
+    return r
+
+
 def completion():
     """#90 : modèle de complétion gardé au dernier contrôle de dev, et ses délais ; None si jamais contrôlé."""
     c = prometheus("hibou_completion_7b")
@@ -628,21 +682,24 @@ def donnees(moi="admin"):
     personnes = liste_personnes(comptes_forgejo(), cles(), act, principal())
     regles, err_regles = regles_autonomie()
     h = historique(60)
+    fiche = prometheus("hibou_fiche_secours_timestamp")
     try:
         vu = int(open(os.path.join(D, "hote-vu")).read())
     except (OSError, ValueError):
         vu = 0
+    secrets = {"jours": max([int(v) for _, v in prometheus("hibou_secrets_auto_jours") or []], default=None),
+               "t": max([v for _, v in prometheus("hibou_secrets_renouveles_timestamp") or []], default=0)}
     return {"moi": moi, "maintenant": int(time.time()), "version": version_bundle(), "serveurs": serveurs, "cartes": cartes,
             "llm_en_cours": en_file("hibou_llm_en_cours"), "llm_en_attente": en_file("hibou_llm_en_attente"),
             "sauvegardes": sauvegardes, "liste_sauvegardes": liste_sauvegardes(),
-            "secrets": {"jours": max([int(v) for _, v in prometheus("hibou_secrets_auto_jours") or []], default=None),
-                        "t": max([v for _, v in prometheus("hibou_secrets_renouveles_timestamp") or []], default=0)},
+            "secrets": secrets,
+            "a_activer": a_activer(reglage, sauvegardes, secrets, personnes, None if fiche is None else [v for _, v in fiche], vu, time.time()),
             "disques": disques,
             "usage": usage_7j(None if (rs := prometheus_serie("hibou_llm_requetes_total[7d:5m]")) is None else
                               [(m, compte(p, time.time() - 7 * 86400)) for m, p in rs], prometheus("hibou_llm_contexte_max")),
             "controles": controles, "personnes": personnes, "regles": regles, "erreur_regles": err_regles,
             "propositions": propositions(), "appliques": appliques_seuls(), "arret": os.path.exists(os.path.join(os.path.dirname(PROPOSITIONS), "ARRET")),
-            "completion": completion(), "avis": avis(),
+            "completion": completion(), "avis": avis(), "pistes": pistes(), "bilans": bilans(),
             "composants": composants_connus(), "composants_actifs": reglage("HIBOU_COMPOSANTS").split(","),
             "acces": journal_acces(lignes), "demandes": h, "hote_vu": vu}
 
@@ -650,7 +707,7 @@ def donnees(moi="admin"):
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html"), encoding="utf-8") as _f:
     PAGE = _f.read()   # habillage : jetons et composants de la charte (/charte.css)
 # Toutes les actions de la liste fermée ont leur bouton dans la page (vérifié plus bas).
-ACTIONS_PAGE = {"comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer",
+ACTIONS_PAGE = {"comptes-ajouter", "comptes-importer", "comptes-equipes", "comptes-priorite", "comptes-nouvelle-cle", "comptes-retirer", "comptes-confier",
                 "comptes-administrateur", "composants", "mettre-a-jour", "mettre-a-jour-programmee", "diagnostic", "essai", "essai-restauration", "bench", "renouveler-secrets",
                 "secrets-auto", "sauvegarder", "restaurer",
                 "maintenance-annoncer", "maintenance-retirer", "nuit-appliquer", "nuit-refuser", "nuit-annuler", "nuit-arreter",
@@ -686,6 +743,13 @@ _c = {"alice": {"courriel": "a@x", "actif": True, "annuaire": False, "site": Fal
 assert (role("Alice", _c), role("bob", _c), role("carl", _c), role("inconnu", _c), role("", _c), role("alice", {})) == ("admin", None, None, None, None, None)
 assert [(p["nom"], p["role"], p["fin"]) for p in liste_personnes(_c, {"alice": ("doc", "K" * 20), "chef": ("dev", "J" * 20)}, {}, "chef")] == \
     [("alice", "admin", "KKKK"), ("chef", "principal", "JJJJ"), ("bob", None, "")]
+_s = {"HIBOU_COMPOSANTS": "chat,sauvegarde,notifications", "HIBOU_PBS_SERVEUR": "x"}
+_p = [{"role": "principal"}, {"role": "admin"}]
+_aa = lambda s, *r: [x["titre"] for x in a_activer(lambda n: s.get(n, ""), *r)]   # noqa: E731
+assert _aa(_s, {}, {"jours": 90}, _p, [9e8], 1, 9e8 + 5) == [] == _aa({}, {"hors_cluster": 5}, {"jours": None}, _p[:1], None, 1, 9e8), "tout activé, ou inconnu : rien"
+assert _aa({"HIBOU_COMPOSANTS": "chat"}, {}, {"jours": 0}, [_p[0], {"role": None}], [], 0, 9e8) == ["Sauvegarde de chaque nuit", "Copie hors du cluster",
+    "Actions depuis cette page", "Alertes", "Fiche de secours", "Renouvellement automatique des secrets", "Second administrateur"]
+assert "plus d’un an" in a_activer(_s.get, {}, {}, _p, [9e8 - 4e7], 1, 9e8)[0]["detail"]
 assert actions.RESERVEES <= set(actions.ACTIONS)
 assert "&lt;b&gt;" in page("<b>") and "@QUI@" not in page("x"), "nom affiché tel quel"
 assert not re.search(r"https?://|#[0-9A-Fa-f]{6}\b", PAGE), "ni ressource extérieure, ni couleur en dur"
@@ -733,7 +797,7 @@ class R(http.server.BaseHTTPRequestHandler):
         return self.headers.get("X-Auth-Request-Preferred-Username") or self.headers.get("X-Auth-Request-User") or ""
 
     def envoyer(self, code, corps, type_="application/json"):
-        b = corps.encode() if isinstance(corps, str) else json.dumps(corps, ensure_ascii=False).encode()
+        b = corps if isinstance(corps, bytes) else corps.encode() if isinstance(corps, str) else json.dumps(corps, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", f"{type_}; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -768,6 +832,17 @@ class R(http.server.BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 vu = 0
             return self.envoyer(200, {"vu": vu, "maintenant": int(time.time())})
+        if "/bilans/" in p:   # lien de téléchargement : pas d'en-tête possible, rien de nominatif dedans
+            nom = p.rsplit("/", 1)[1]
+            try:
+                return self.envoyer(200, open(os.path.join(BILANS, nom), "rb").read(), "application/pdf") if BILAN.fullmatch(nom) else self.envoyer(404, {})
+            except OSError:
+                return self.envoyer(404, {"erreur": "bilan absent"})
+        if p.endswith("/depart"):   # ce qui repose sur une personne, lu à l'ouverture de sa fiche (N833)
+            nom = urllib.parse.unquote(self.path.partition("nom=")[2].split("&")[0]).lower()
+            if self.headers.get("X-Hibou-Admin") != "1" or not depart.NOM.fullmatch(nom):
+                return self.envoyer(403, {"erreur": "refusé"})
+            return self.envoyer(200, depart.phrases(depart.lister(nom)))
         if p.endswith("/donnees"):
             if self.headers.get("X-Hibou-Admin") != "1":
                 return self.envoyer(403, {"erreur": "en-tête manquant"})
@@ -819,6 +894,8 @@ if __name__ == "__main__" and os.environ.get("HIBOU_AUTOTEST") != "1":
         print(etat_compte(sys.argv[2])); sys.exit(0)
     if sys.argv[1:2] == ["tout-puissants"]:
         print("\n".join(tout_puissants())); sys.exit(0)
+    if sys.argv[1:2] == ["outils-en-attente"]:
+        print("".join(f"{d} {n}\n" for d, n in outils_en_attente()), end=""); sys.exit(0)
     ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True).stdout
     m = re.search(r"inet ([0-9.]+)/", ip)
     http.server.ThreadingHTTPServer((m.group(1) if m else "127.0.0.1", 8094), R).serve_forever()

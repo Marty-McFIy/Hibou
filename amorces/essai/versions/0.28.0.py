@@ -8,6 +8,7 @@ MANUEL = [
     "Page d’un compte ordinaire : aucune entrée « Automatisations » dans le menu du chat (son accès est déjà refusé par l’essai).",
 ]
 CODE, PAGE, RESERVEE = "4821", "docs/essais/essai-du-banc.md", "docs/essais/essai-du-banc-reserve.md"
+EQUIPE, ESSAI = "/repos/hibou-equipes/dev", "Essai du banc, retiré à la fin"
 PROCEDURE = """---
 modele: procedure
 titre: {titre}
@@ -153,9 +154,29 @@ def procedures_vues():
     return {s["id"] for s in api("GET", "/api/v1/skills/")}
 
 
+def depot_equipe():
+    """Dépôt des pages réservées à dev (N844, 0.35.0), créé pour l’essai s’il manque ; None quand elles vivent encore dans hibou-docs."""
+    try:
+        admin_forge("GET", "/orgs/hibou-equipes")
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        return None
+    try:
+        return admin_forge("GET", EQUIPE)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+    return admin_forge("POST", "/orgs/hibou-equipes/repos", {"name": "dev", "private": True, "default_branch": "main", "auto_init": True, "description": ESSAI})
+
+
 def publier():
-    fusionner("Procédures du banc", {PAGE: PROCEDURE.format(titre="Essai du banc", equipe=""),
-                                     RESERVEE: PROCEDURE.format(titre="Essai du banc réservé", equipe="equipe: dev\n")})
+    commune, reserve = PROCEDURE.format(titre="Essai du banc", equipe=""), PROCEDURE.format(titre="Essai du banc réservé", equipe="equipe: dev\n")
+    if depot_equipe():   # seul l’administrateur écrit sur main ; avant la page commune, pour la même publication
+        admin_forge("POST", f"{EQUIPE}/contents/{RESERVEE}", {"branch": "main", "message": ESSAI, "content": base64.b64encode(reserve.encode()).decode()})
+        fusionner("Procédures du banc", {PAGE: commune})
+    else:
+        fusionner("Procédures du banc", {PAGE: commune, RESERVEE: reserve})
     t0 = time.time()
     assert attendre(lambda: "procedure-essai-du-banc" in procedures_vues(), 240), "absente du chat 4 min après la fusion (journalctl -u hibou-publication)"
     duree = time.time() - t0
@@ -172,6 +193,18 @@ def suivie():
 
 def reservee(visible):
     assert ("procedure-essai-du-banc-reserve" in procedures_vues()) == visible, "invisible pour son équipe" if visible else "visible d’une personne hors de l’équipe"
+
+
+def menage():
+    d = depot_equipe()
+    if d and d["description"] == ESSAI:
+        for t in admin_forge("GET", "/orgs/hibou-equipes/teams?limit=50"):   # créée par la publication pour ce dépôt
+            if t["name"] == "dev":
+                admin_forge("DELETE", f"/teams/{t['id']}")
+        admin_forge("DELETE", EQUIPE)
+    elif d:
+        admin_forge("DELETE", f"{EQUIPE}/contents/{RESERVEE}", {"branch": "main", "message": ESSAI, "sha": admin_forge("GET", f"{EQUIPE}/contents/{RESERVEE}")["sha"]})
+    return fusionner("Fin des essais du banc", {PAGE: None, RESERVEE: None})
 
 
 # ─── Tâches planifiées ─────────────────────────────────────────────────────
@@ -425,4 +458,4 @@ def apres(role):
         try:
             controle("Procédure réservée : visible pour son équipe", reservee, True)
         finally:
-            controle("Ménage : procédures retirées", fusionner, "Fin des essais du banc", {PAGE: None, RESERVEE: None})
+            controle("Ménage : procédures retirées", menage)

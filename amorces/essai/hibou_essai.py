@@ -6,7 +6,7 @@ Sortie : une ligne par contrôle, « R<TAB>ok|attention|echec<TAB>libellé<TAB>d
 Usage : hibou_essai.py <domaine> <compte> <ca.crt> <modèles attendus, séparés par des virgules> [--sans-dev] [--sans-doc]
         [--sans-relecture] [--agent <url> <dépôt>] [--composants <liste>]
         [--banc <fichier d’essais> <avant|apres> <a|b>] : seulement les essais de ce fichier (« hibou banc »), avec ceux de versions/_outils.py"""
-import base64, datetime, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+import base64, datetime, hashlib, http.cookiejar, json, os, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 import socketio
 from cryptography.hazmat.primitives import hashes
@@ -102,23 +102,22 @@ def forgejo(m, p, corps=None):
 # ─── Connexion par Forgejo ────────────────────────────────────────────────
 # Première connexion dans l’ordre d’une vraie personne (N177) : d’abord la connexion unique des sites (PKCE), accord donné,
 # puis le chat, dont l’écran « Autoriser » s’affiche à son tour dans la même session Forgejo.
+def entrer(u, compte=COMPTE):
+    """Page demandée, connexion et accord sur la forge compris → (adresse d’arrivée, page)."""
+    url, html = page(u)
+    if "/user/login" in url:
+        csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
+        url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": compte, "password": MDP})
+    if "/login/oauth/grant" in html:
+        champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
+        champs["granted"] = "true"
+        url, html = page(f"{FORGE}/login/oauth/grant", champs)
+    return url, html
+
+
 t = time.time()
-url, html = page(f"https://code.{DOMAINE}/oauth2/start?rd=%2F")
-if "/user/login" in url:
-    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
-    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
-if "/login/oauth/grant" in html:
-    champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
-    champs["granted"] = "true"
-    url, html = page(f"{FORGE}/login/oauth/grant", champs)
-url, html = page(f"{CHAT}/oauth/oidc/login")
-if "/user/login" in url:
-    csrf = re.search(r'name="_csrf" value="([^"]+)"', html)
-    url, html = page(url, {**({"_csrf": csrf.group(1)} if csrf else {}), "user_name": COMPTE, "password": MDP})
-if "/login/oauth/grant" in html:
-    champs = dict(re.findall(r'name="(_csrf|client_id|state|scope|nonce|redirect_uri|granted)" value="([^"]*)"', html))
-    champs["granted"] = "true"
-    url, html = page(f"{FORGE}/login/oauth/grant", champs)
+entrer(f"https://code.{DOMAINE}/oauth2/start?rd=%2F")
+url, html = entrer(f"{CHAT}/oauth/oidc/login")
 if cookie("refresh_token"):
     renouveler()
 if not TOK:
@@ -137,14 +136,17 @@ if manquants or not BANC:
 # ─── Chat, comme la page web (WebSocket) ───────────────────────────────────
 # Le chat n’accepte que les pages de sa propre adresse (N671) : sans cette origine, il répond 403.
 direct = socketio.Client(ssl_verify=False, websocket_extra_options={"origin": CHAT})
-fins, fichiers, derniere, statuts, debuts = set(), {}, {}, {}, set()
+fins, repos, bruts, fichiers, derniere, statuts, debuts = set(), set(), {}, {}, {}, {}, set()
 
 
 @direct.on("events")
 def evenement(d):
     t = (d.get("data") or {}).get("type"); donnees = d["data"].get("data") or {}
     if t == "chat:completion" and donnees.get("done"):
+        bruts[d.get("message_id")] = "".join(m.get("text") or "" for x in donnees.get("output") or [] if x.get("type") == "message" for m in x.get("content") or [])
         fins.add(d.get("message_id"))
+    if t == "chat:active" and not donnees.get("active"):
+        repos.add(d.get("message_id"))   # filtres de sortie passés, s'il y en a : la réponse enregistrée est la dernière (voix, document rempli)
     if t == "chat:completion" and not donnees.get("done") and any(v for k, v in donnees.items() if k != "sources"):
         debuts.add(d.get("message_id"))   # le modèle écrit déjà : la demande tient le serveur
     if t in ("files", "chat:message:files"):
@@ -177,9 +179,9 @@ def joindre(nom, contenu):
     return {"type": "file", "file": f, "id": f["id"], "name": nom, "status": "uploaded"}
 
 
-def lancer(modele, demande, outils=(), joints=(), reglages=None, dossier=None):
+def lancer(modele, demande, outils=(), joints=(), reglages=None, suite=False, dossier=None):
     """Envoie une demande comme la page, sans attendre la réponse → (conversation, message de la personne, réponse, début).
-    dossier : numéro du dossier du chat où ranger la conversation."""
+    suite : dans la conversation de la demande d’avant (« derniere ») ; dossier : numéro du dossier du chat où ranger la conversation."""
     # Comme la page : outils cochés par défaut sur le modèle (meta.toolIds), que le serveur n’ajoute pas de lui-même.
     outils = list(outils) or ((modeles.get(modele, {}).get("info") or {}).get("meta") or {}).get("toolIds") or []
     uid, aid = str(uuid.uuid4()), str(uuid.uuid4())
@@ -187,19 +189,30 @@ def lancer(modele, demande, outils=(), joints=(), reglages=None, dossier=None):
     messages = {uid: {"id": uid, "parentId": None, "childrenIds": [aid], "role": "user", "content": demande, "timestamp": int(time.time()), "models": [modele],
                       **({"files": joints} if joints else {})},
                 aid: {"id": aid, "parentId": uid, "childrenIds": [], "role": "assistant", "content": "", "model": modele, "timestamp": int(time.time())}}
-    cid = api("POST", "/api/v1/chats/new", {"chat": {"title": "Essai Hibou", "models": [modele], "messages": list(messages.values()),
-                                                     "history": {"currentId": aid, "messages": messages}}, "folder_id": dossier})["id"]
+    avant = []
+    if suite:
+        cid, anciens = derniere["cid"], api("GET", f"/api/v1/chats/{derniere['cid']}")["chat"]["history"]["messages"]
+        anciens[derniere["aid"]]["childrenIds"].append(uid)
+        messages[uid]["parentId"] = derniere["aid"]
+        avant = [{"role": m["role"], "content": m["content"]} for m in anciens.values()]
+        messages = {**anciens, **messages}
+        # Comme la page : les fichiers joints plus tôt repartent avec chaque question (N949).
+        joints = list({f["id"]: f for m in messages.values() if m["role"] == "user" for f in m.get("files") or []}.values())
+        api("POST", f"/api/v1/chats/{cid}", {"chat": {"messages": list(messages.values()), "history": {"currentId": aid, "messages": messages}}})
+    else:
+        cid = api("POST", "/api/v1/chats/new", {"chat": {"title": "Essai Hibou", "models": [modele], "messages": list(messages.values()),
+                                                         "history": {"currentId": aid, "messages": messages}}, "folder_id": dossier})["id"]
     t0 = time.time()
     api("POST", "/api/chat/completions", {"model": modele, "stream": True, "tool_ids": outils, "chat_id": cid, "id": aid,
                                           "session_id": sio.get_sid(), "parent_id": uid, "user_message": messages[uid],
-                                          "messages": [{"role": "user", "content": demande, **({"files": joints} if joints else {})}],
+                                          "messages": avant + [{"role": "user", "content": demande, **({"files": joints} if joints else {})}],
                                           "features": reglages or {}, "background_tasks": {}, **({"files": joints} if joints else {})})
     return cid, uid, aid, t0
 
 
-def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None, dossier=None):
+def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None, suite=False, dossier=None):
     """→ (réponse, sources, fichiers, durée)"""
-    cid, uid, aid, t0 = lancer(modele, demande, outils, joints, reglages, dossier)
+    cid, uid, aid, t0 = lancer(modele, demande, outils, joints, reglages, suite, dossier)
     n = 0
     while time.time() - t0 < delai and aid not in fins:
         time.sleep(2); n += 1
@@ -212,9 +225,12 @@ def discuter(modele, demande, outils=(), delai=600, joints=(), reglages=None, do
             except Exception:  # noqa: BLE001
                 pass
     duree = time.time() - t0
+    # « Fini » part avant les filtres de sortie ; la voix d'un résumé audio met plus de 3 s à se faire.
+    while aid in fins and aid not in repos and time.time() - t0 < duree + 180:
+        time.sleep(0.5)
     time.sleep(3)
     rep = api("GET", f"/api/v1/chats/{cid}")["chat"]["history"]["messages"][aid]
-    derniere.update(cid=cid, aid=aid, outils=[x.get("name") for x in rep.get("output") or [] if x.get("type") == "function_call"])
+    derniere.update(cid=cid, aid=aid, demande=demande, texte=rep.get("content") or "", outils=[x.get("name") for x in rep.get("output") or [] if x.get("type") == "function_call"])
     if os.path.exists("/tmp/hibou_essai_trace"):  # mise au point : « touch /tmp/hibou_essai_trace » dans le conteneur d’Open WebUI
         with open("/tmp/hibou-essai-trace.jsonl", "a", encoding="utf-8") as t:
             t.write(json.dumps({"modele": modele, "demande": demande, "outils": list(outils), "duree": round(time.time() - t0),
@@ -610,10 +626,10 @@ def ci_relecture(depot):
         corps = (avis[0].get("body") or "") if avis else ""
         if not avis:
             resultat("echec", "Tests et relecture d’une pull request de code", "aucun avis de hibou-relecteur")
-        elif corps.startswith("**Tests** : tests en échec"):
+        elif "**Tests** : tests en échec" in corps:   # sous la ligne « **Risque … » depuis N818 (N944)
             resultat("ok", "Tests et relecture d’une pull request de code", f"test en échec signalé dans l’avis, {time.time() - t0:.0f} s")
-        elif corps.startswith("**Tests**"):
-            resultat("echec", "Tests et relecture d’une pull request de code", corps.split("\n", 1)[0][:120])
+        elif "**Tests**" in corps:
+            resultat("echec", "Tests et relecture d’une pull request de code", next(l for l in corps.splitlines() if "**Tests**" in l)[:120])
         else:
             resultat("echec", "Tests et relecture d’une pull request de code", "avis sans le résultat des tests (runner hibou-ci ?)")
     finally:
@@ -623,29 +639,33 @@ def ci_relecture(depot):
 
 # ─── Agent de code : un ticket traité de bout en bout ──────────────────────
 def agent(url, depot):
-    def oc(m, p, corps=None):   # session ouverte dans le dépôt cloné par « hibou essai » : chaque commande y démarre (N936)
-        p += ("&" if "?" in p else "?") + "directory=" + urllib.parse.quote(f"/workspace/{depot}")
-        r = urllib.request.Request(url + p, method=m, data=json.dumps(corps).encode() if corps is not None else None,
-                                   headers={"Content-Type": "application/json"})
+    mdp = hashlib.sha256(f"opencode:{MDP}".encode()).hexdigest()[:48]   # mot de passe de l’instance, tiré de celui du compte (hibou essai)
+
+    def oc(m, p, corps=None):
+        r = urllib.request.Request(f"{url}/api{p}", method=m, data=json.dumps(corps).encode() if corps is not None else None,
+                                   headers={"Content-Type": "application/json", "Authorization": "Basic " + base64.b64encode(f"opencode:{mdp}".encode()).decode()})
         with urllib.request.urlopen(r, timeout=60) as f:
             d = f.read()
-            return json.loads(d) if d else None
+            return json.loads(d).get("data") if d else None
     t0 = time.time()
     for _ in range(30):  # l’instance temporaire démarre
         try:
-            oc("GET", "/session"); break
+            oc("GET", "/info"); break
         except Exception:
             time.sleep(2)
     else:
         resultat("echec", "Agent de code", "l’instance OpenCode d’essai ne répond pas"); return
-    sid = oc("POST", "/session", {"title": "Essai Hibou"})["id"]
-    oc("POST", f"/session/{sid}/prompt_async", {"parts": [{"type": "text", "text":
-        f"Dans le dépôt hibou/{depot} : regarde les tickets ouverts, traite le ticket n° 1, puis ouvre une pull request."}]})
+    # Session ouverte dans le dépôt cloné par « hibou essai » : chaque commande y démarre (N936).
+    sid = oc("POST", "/session", {"title": "Essai Hibou", "location": {"directory": f"/workspace/{depot}"}})["id"]
+    oc("POST", f"/session/{sid}/prompt", {"text":
+        f"Dans le dépôt hibou/{depot} : regarde les tickets ouverts, traite le ticket n° 1, puis ouvre une pull request."})
     time.sleep(3)
     while time.time() - t0 < 1200:
-        for demande in oc("GET", "/permission") or []:   # ce que la personne accepterait : une fois, rien de refusé d’office
-            oc("POST", f"/permission/{demande['id']}/reply", {"reply": "once"})
-        if (oc("GET", "/session/status") or {}).get(sid, {}).get("type", "idle") == "idle":
+        actives = oc("GET", "/session/active") or {}
+        for s in {sid, *actives}:   # par session : /permission/request ne voit que le dossier par défaut
+            for demande in oc("GET", f"/session/{s}/permission") or []:   # ce que la personne accepterait : une fois, rien de refusé d’office
+                oc("POST", f"/session/{s}/permission/{demande['id']}/reply", {"decision": "once"})
+        if sid not in actives:
             break
         time.sleep(3)
     prs = [p for p in forgejo("GET", f"/repos/hibou/{depot}/pulls?state=all") if p["head"]["ref"] != "essai-ci"]
@@ -653,13 +673,9 @@ def agent(url, depot):
         # Ce que l’agent a dit en dernier (erreur du serveur de modèles, ou texte) : la raison, plutôt qu’un simple « n’a pas abouti ».
         fin = ""
         try:
-            for m in reversed(oc("GET", f"/session/{sid}/message") or []):
-                info = m.get("info") or {}
-                if info.get("role") != "assistant":
-                    continue
-                err = info.get("error") or {}
-                fin = (err.get("data") or {}).get("message") or err.get("name") or \
-                    " ".join(x.get("text", "") for x in m.get("parts") or [] if x.get("type") == "text")
+            for m in oc("GET", f"/session/{sid}/message?order=desc&type=assistant") or []:   # OpenCode 2 : du plus récent au plus ancien
+                fin = (m.get("error") or {}).get("message") or \
+                    " ".join(x.get("text", "") for x in m.get("content") or [] if x.get("type") == "text")
                 if fin:
                     break
         except Exception:  # noqa: BLE001
@@ -674,7 +690,7 @@ def agent(url, depot):
     lie = "#1" in (pr.get("body") or "")
     if not fichiers:
         commits = forgejo("GET", f"/repos/hibou/{depot}/pulls/{pr['number']}/commits") or []
-        resultat("attention", "Agent de code", f"pull request vide (branche {pr['head']['ref']} → {pr['base']['ref']}, "
+        resultat("echec", "Agent de code", f"pull request vide (branche {pr['head']['ref']} → {pr['base']['ref']}, "
                  f"{len(commits)} commit(s) : {extrait(' / '.join((c.get('commit') or {}).get('message', '').split(chr(10))[0] for c in commits[:3]))})")
     else:
         resultat("ok" if lie else "attention", "Agent de code (ticket → pull request)",

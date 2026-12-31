@@ -21,6 +21,8 @@ ACTIONS = {
     "comptes-priorite": ("Changer la priorité", {"id": ID, "rang": r"[0-9]{1,4}"}, {}),
     "comptes-nouvelle-cle": ("Nouvelle clé d'API", {"id": ID}, {}),
     "comptes-retirer": ("Retirer une personne", {"id": ID}, {}),
+    # N833 : tickets et pages d'une personne donnés à une autre, avant son départ ; comptes de l'annuaire compris.
+    "comptes-confier": ("Confier ses tickets et ses pages", {"id": r"[a-z0-9][a-z0-9._-]{1,39}", "autre": r"[a-z0-9][a-z0-9._-]{1,39}"}, {}),
     # N651 : compte de la liste, de Forgejo ou de l'annuaire (point et soulignement permis dans son identifiant).
     "comptes-administrateur": ("Rôle administrateur", {"id": r"[a-z0-9][a-z0-9._-]{1,39}", "donner": r"oui|non"}, {}),
     "composants": ("Composants installés", {"liste": COMPOSANTS}, {}),
@@ -117,6 +119,8 @@ def commande(action, params, qui=""):
         return ["comptes", "nouvelle-cle", p["id"]], []
     if action == "comptes-retirer":
         return ["comptes", "retirer", p["id"]], []
+    if action == "comptes-confier":
+        return ["comptes", "confier", p["id"], p["autre"]], []
     if action == "comptes-administrateur":
         return ["comptes", "administrateur", p["id"], p["donner"], qui if re.fullmatch(QUI, qui or "") else "inconnu"], []
     if action == "composants":
@@ -157,6 +161,7 @@ assert commande("comptes-administrateur", {"id": "bob", "donner": "oui"}, "alice
 assert commande("comptes-administrateur", {"id": "bob", "donner": "non"}, "a b")[0][-1] == "inconnu"
 assert verifier("comptes-administrateur", {"id": "j.dupont", "donner": "oui"}) is None and verifier("comptes-administrateur", {"id": "-x", "donner": "oui"})
 assert verifier("comptes-administrateur", {"id": "bob"}) and verifier("comptes-administrateur", {"id": "bob;id", "donner": "non"})
+assert commande("comptes-confier", {"id": "j.dupont", "autre": "bob"}) == (["comptes", "confier", "j.dupont", "bob"], []) and verifier("comptes-confier", {"id": "bob", "autre": "-x"})
 assert verifier("nuit-autonomie", {"regles": "vlan-ajouter=seul,port-desactiver=attendre"}) is None
 assert verifier("nuit-autonomie", {"regles": "*=seul"}) and verifier("nuit-autonomie", {"regles": "a=seul;id"})
 assert commande("nuit-autonomie", {"regles": "vlan-ajouter=seul"}, "bob") == (["nuit", "autonomie", "vlan-ajouter=seul", "bob"], [])

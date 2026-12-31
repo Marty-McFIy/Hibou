@@ -189,6 +189,21 @@ ICONES_FORGE = icones({
     "document": ["file"], "ecrire": ["pencil"], "telecharger": ["download"], "corbeille": ["trash"], "fermer": ["x"], "reglages": ["gear", "tools"], "valider": ["check"],
     "chevron-bas": ["triangle-down", "chevron-down"], "chevron-droit": ["chevron-right"], "alerte": ["alert"], "accueil": ["home"], "rafraichir": ["sync"],
     "message": ["comment", "comment-discussion"], "bouclier": ["shield"], "eclair": ["zap"]}, lambda n: f"svg.octicon-{n}")
+# Logos des équipes (N795) : Forgejo ne leur donne pas d'image. La feuille en pose un devant leur nom, reconnue à son adresse (en minuscules) ;
+# une équipe absente de la table a celui de `personnes`. Tuile et relief de hibou-icone-app.svg, icône de la charte.
+EQUIPES = {"owners": "bouclier", "administration": "reglages", "dev": "code", "doc": "document", "lecture": "oeil", "relecture": "valider", "paquets": "telecharger"}
+def tuile(icone):
+    c = C["nuit"]
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40"><defs><linearGradient id="f" x2="0" y2="1"><stop stop-color="{c["surface-haute"]}"/><stop offset="1" stop-color="{c["fond-creux"]}"/></linearGradient></defs>'
+            f'<rect x=".5" y=".5" width="39" height="39" rx="8.5" fill="url(#f)" stroke="{c["filet"]}"/>'
+            f'<g transform="translate(8 8)" fill="none" stroke="{c["texte"]}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{dessin(icone)}</g></svg>\n')
+def equipes_forge():
+    r = [':root { --logo-equipe: url("../img/equipes/equipe.svg"); }']
+    for e in EQUIPES:
+        r.append(f'a[href*="/org/"][href$="/teams/{e}"], .ui.grid:has(> .column > .org-team-navbar > a[href$="/teams/{e}"]) {{ --logo-equipe: url("../img/equipes/{e}.svg"); }}')
+    return "\n".join(r + ["""a[href*="/org/"][href*="/teams/"]:not(.muted, .item) > strong::before, a.flex-item-title[href*="/org/"][href*="/teams/"]::before, .ui.grid:has(> .column > .org-team-navbar) > .column > h4.header > strong::before {
+  content: ""; display: inline-block; width: 2em; height: 2em; margin-right: .5em; vertical-align: middle; background: var(--logo-equipe) center / contain no-repeat;
+}"""])
 def forgejo(th):
     c, o, base = C[th], O[th], "forgejo-dark" if th == "nuit" else "forgejo-light"
     par = lambda noms, jetons, suffixes=("",): {f"--color-{n}{s}": jetons[j] for j, ns in noms.items() for n in ns.split() for s in suffixes}
@@ -256,7 +271,8 @@ mark {{ background: {c["accent-doux"]}; color: {c["texte"]}; }}
 .removed-code {{ box-shadow: inset 0 -2px 0 {c["danger"]}; }}
 {code}
 {editeur_forge(c)}
-{ICONES_FORGE}.chroma .gi {{ background: {c["succes-doux"]}; }}
+{ICONES_FORGE}{equipes_forge()}
+.chroma .gi {{ background: {c["succes-doux"]}; }}
 .chroma .gd {{ background: {c["danger-doux"]}; }}
 {brume}.terminal, .job-step-container {{ background: {C["nuit"]["fond-creux"]}; color: {C["nuit"]["texte"]}; }}
 @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; animation: none !important; }} }}
@@ -277,6 +293,10 @@ ecrire(f"{FJ}/img/logo.png", png("symbole-sur-nuit.svg", 512))
 ecrire(f"{FJ}/img/favicon.png", png("favicon.svg", 180))
 ecrire(f"{FJ}/img/apple-touch-icon.png", png("icone-app.svg", 180))
 ecrire(f"{FJ}/img/avatar_default.png", png("icone-app.svg", 256))
+for e, icone in (EQUIPES | {"equipe": "personnes"}).items():
+    ecrire(f"{FJ}/img/equipes/{e}.svg", tuile(icone))
+for org, icone in (("hibou-administration", "reglages"), ("hibou-equipes", "verrou")):   # Forgejo n'accepte pas de SVG comme avatar
+    ecrire(f"{FJ}/img/{org}.png", cairosvg.svg2png(bytestring=tuile(icone).encode(), output_width=256, output_height=256))
 
 # ─── Open WebUI ─────────────────────────────────────────────────────────────
 # Jusqu'à la 0.13.4, l'interface se teinte par --color-gray-*, une gamme pour les deux thèmes. Depuis la 0.13.5, elle lit
@@ -406,6 +426,10 @@ h1, h2, .text-2xl, .text-3xl {{ font-family: {TITRE}; font-weight: 500; }}
 .no-drag-region.backdrop-blur-xl [class*="uppercase"] {{ background: none; color: inherit; text-transform: none; font-weight: 600; }}
 :focus-visible {{ outline: 2px solid transparent !important; }}
 {owui("brume")}{owui("nuit")}
+/* Quiz (N776) : le bloc écrit par Hibou contient les réponses ; flou, sauf au survol ou au clavier, puisqu’il s’ouvre dans les Créations. */
+div:has(> .language-quiz) {{ filter: blur(5px); }}
+div:has(> .language-quiz):is(:hover, :focus-within) {{ filter: none; }}
+
 @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; animation: none !important; }} }}
 """))
 polices("open-webui/hibou")
@@ -447,26 +471,29 @@ for nom, v in cle.items():
 ecrire("opencode/themes/hibou.json", json.dumps({"$schema": "https://opencode.ai/theme.json",
     "theme": {k: {"dark": v, "light": v} for k, v in cle.items()}}, indent=2, ensure_ascii=False) + "\n")
 
-# Page web : OpenCode n'y accepte que ses propres thèmes. Caddy sert ce fichier à la place de son thème « ayu » (même format,
-# desktop-theme.json) ; OpenCode en déduit les teintes qui ne sont pas données ici.
+# Page web : OpenCode 2 lit ses thèmes dans /themes.json, que Caddy remplace par ce fichier ; Hibou y est le seul thème, choisi au
+# premier passage. Les clés sont celles de ses thèmes complets ; une clé absente reprend la couleur d'origine. « alpha-… » : voiles
+# déjà connus d'OpenCode.
 PAGE_WEB = {
-    "overrides": {
-        "texte": "text-base text-strong syntax-primitive syntax-variable syntax-property syntax-type syntax-object markdown-heading markdown-text markdown-strong markdown-emph markdown-code "
-                 "markdown-image markdown-code-block",
-        "texte-doux": "text-weak text-weaker syntax-comment syntax-operator syntax-punctuation markdown-block-quote markdown-list-item markdown-list-enumeration markdown-image-text",
-        "accent-texte": "syntax-keyword markdown-link markdown-link-text", "succes": "syntax-string syntax-regexp", "danger": "syntax-constant",
-        "fond-creux": "background-stronger", "filet": "markdown-horizontal-rule surface-disabled", "accent": "icon-strong-base", "sur-accent": "icon-invert-base",
-        "surface": "surface-base surface-base-hover surface-base-active surface-raised-base-hover surface-raised-base-active"},
-    "v2Overrides": {
-        "fond": "v2-background-bg-deep v2-background-bg-base", "surface-haute": "v2-background-bg-layer-01 v2-background-bg-layer-02", "surface": "v2-background-bg-layer-03",
-        "accent": "v2-background-bg-contrast v2-background-bg-accent", "sur-accent": "v2-text-text-contrast v2-icon-icon-contrast",
-        "texte": "v2-text-text-base", "texte-doux": "v2-text-text-muted v2-text-text-faint v2-icon-icon-base v2-icon-icon-muted",
-        "accent-texte": "v2-text-text-accent v2-text-text-accent-hover v2-icon-icon-accent", "filet": "v2-border-border-muted v2-border-border-base v2-background-bg-layer-04",
-        "filet-fort": "v2-border-border-strong", "anneau": "v2-border-border-focus"}}
-page_web = lambda c: {"palette": {"neutral": c["fond"], "ink": c["texte"], "primary": c["accent"], "accent": c["accent"], "interactive": c["accent"], "info": c["texte-doux"],
-                                  "success": c["succes"], "warning": c["danger"], "error": c["danger"], "diffAdd": c["succes"], "diffDelete": c["danger"]},
-                      **{bloc: {k: c[j] for j, cles in v.items() for k in cles.split()} for bloc, v in PAGE_WEB.items()}}
-ecrire("opencode/page-web.js", "export default " + json.dumps({"name": "Hibou", "id": "ayu", "light": page_web(C["brume"]), "dark": page_web(C["nuit"])}, indent=1, ensure_ascii=False) + ";\n")
+    "fond": "background-bg-deep background-bg-base text-text-inverse icon-icon-inverse", "fond-creux": "background-stronger",
+    "surface": "background-bg-layer-03 surface-raised-base-hover",
+    "surface-haute": "background-bg-layer-01 background-bg-layer-02 background-bg-button-neutral surface-raised-stronger-non-alpha state-bg-info",
+    "filet": "background-bg-layer-04 border-border-base border-border-muted state-border-info illustration-illustration-layer-01 illustration-illustration-layer-02 grey-700 grey-800",
+    "filet-fort": "border-border-strong illustration-illustration-layer-03", "anneau": "border-border-focus",
+    "texte": "text-text-base text-stronger text-strong text-base background-bg-inverse border-border-inverse syntax-primitive syntax-property syntax-type syntax-variable",
+    "texte-doux": "text-text-muted text-text-faint text-weak icon-icon-base icon-icon-muted icon-icon-faint icon-base icon-weak-base state-fg-info grey-300 grey-500 "
+                  "syntax-comment syntax-operator syntax-punctuation syntax-info",
+    "accent": "background-bg-contrast background-bg-accent background-bg-icon-button-contrast icon-interactive-base agent-build-solid",
+    "sur-accent": "text-text-contrast icon-icon-contrast", "accent-doux": "background-bg-code-path", "accent-fonce": "yellow-900",
+    "accent-texte": "text-text-accent text-text-accent-hover text-text-code-accent text-text-code-path icon-icon-accent icon-icon-accent-hover syntax-keyword",
+    "succes": "state-fg-success state-border-success agent-review-solid syntax-string syntax-regexp syntax-diff-add", "succes-doux": "state-bg-success",
+    "danger": "state-fg-danger state-border-danger state-fg-warning state-border-warning icon-warning-base red-900 syntax-constant syntax-diff-delete",
+    "danger-doux": "state-bg-danger state-bg-warning",
+    "serie-1": "agent-explore-solid blue-400 blue-500 blue-700 blue-1100", "serie-2": "agent-plan-solid", "serie-3": "agent-writer-solid"}
+VOILES = {"nuit": ("light-6", "light-10", "dark-24", "dark-40", "dark-60"), "brume": ("dark-4", "dark-8", "light-12", "light-24", "dark-40")}
+page_web = lambda m: {**{k: C[m][j].lower() + "ff" for j, cles in PAGE_WEB.items() for k in cles.split()},
+                      **{f"overlay-simple-overlay-{k}": "alpha-" + v for k, v in zip(("hover", "pressed", "contrast-hover", "contrast-pressed", "scrim"), VOILES[m])}}
+ecrire("opencode/page-web.json", json.dumps([{"id": "hibou", "name": "Hibou", "light": page_web("brume"), "dark": page_web("nuit")}], indent=1, ensure_ascii=False) + "\n")
 
 # ─── VSCodium ───────────────────────────────────────────────────────────────
 # Une extension de thème (Hibou Nuit, Hibou Brume), posée avec l'éditeur, et les réglages qui la choisissent selon le poste.
@@ -676,21 +703,6 @@ img[src*="c60000"] { background: var(--danger); }
 """ + "\n".join(f'img[src^="data:image/svg"][alt$="{p}"] {{ mask: {chevrons(*y)}; }}' for p, y in {5: ((10, -5), (15, -5), (20, -5)), 4: ((12, -5), (18, -5)), 2: ((6, 5), (12, 5)), 1: ((4, 5), (9, 5), (14, 5))}.items())
 + "\n" + ICONES_NTFY))
 
-# Page web d'OpenCode : ses couleurs viennent de opencode/page-web.js ; ici, ce que son thème ne règle pas.
-ecrire("outils/opencode-web.css", ":root::selection { background: var(--accent-doux); color: var(--texte); }\n" + aplatir(outil("OpenCode web 1.19", (':root[data-color-scheme="dark"] ', ""), (':root:not([data-color-scheme="dark"]) ', ""), """
-{ --font-family-sans: var(--font-texte); --font-family-text: var(--font-texte); --v2-font-family-sans: var(--font-texte); --font-family-mono: var(--font-code); --font-mono: var(--font-code); }
-{ background-color: var(--fond) !important; }
-:is(h1, h2) { font-family: var(--font-titre); font-weight: 500; }
-/* Le nom du logiciel, en filigrane au-dessus de l'invite, laisse la place au hibou. */
-svg[viewBox="0 0 720 129"] { background: var(--logo) center / contain no-repeat; }
-svg[viewBox="0 0 720 129"] > * { display: none; }
-:is(button, a, [role="button"], [role="option"], [role="tab"]):focus-visible { outline: 2px solid transparent; box-shadow: var(--anneau-focus); }
-""" + traces({nom: [p + n for n in siennes for p in ("opencode-icon-", "opencode-v2-icon-")] for nom, siennes in {
-    "ecrire": ["edit", "pencil-line"], "dossier": ["folder"], "info": ["help", "info"], "recherche": ["magnifying-glass", "magnifying-glass-menu"], "menu": ["menu"], "plus": ["plus", "plus-small"],
-    "reglages": ["settings-gear", "outline-sliders", "sliders"], "chevron-bas": ["chevron-down", "outline-chevron-down"], "chevron-droit": ["chevron-right"], "valider": ["check", "check-small"],
-    "fermer": ["close", "close-small", "xmark-small", "outline-xmark"], "copier": ["outline-copy", "copy"], "envoyer": ["arrow-up"], "terminal": ["console", "terminal"], "corbeille": ["trash"],
-    "code": ["code"], "oeil": ["eye", "glasses"], "historique": ["reset", "outline-reset"], "message": ["bubble-5", "comment"]}.items()},
-    lambda n: f'[id="{n}"] > path:first-child'))))   # dans sa planche d'icônes : une règle, toutes les copies
 
 # ─── Documentation (MkDocs Material) ────────────────────────────────────────
 # Repris à la fin de hibou-mkdocs.css par amorces/generer-amorces.py. Presque toutes ses icônes sont des variables ; les autres, des svg.

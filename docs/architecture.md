@@ -74,7 +74,8 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
   Hibou · Code reste prioritaire, une réponse en cours se termine (`HIBOU_RENFORT=0` le coupe).
 - **Raisonnement coupé** pour les modèles qui en ont un (Qwen3.5, Qwen3.8) dans le chat de doc, le relecteur et la
   compression : sinon ils peuvent épuiser leur budget de réponse avant d’écrire quoi que ce soit.
-- **Pare-feu** : les ports 8080, 8188, 9100 et 9835 ne répondent qu’à forge.
+- **Pare-feu** : les ports 8080, 8188, 9100 et 9835 ne répondent qu’à forge. Le port 8880 de doc et dev (alerte de secours) se lit depuis tout le réseau, sans compte ;
+  il ne dit que l’état de forge, et n’accepte aucun envoi venu d’ailleurs que de sa VM.
 
 ## forge
 
@@ -83,12 +84,13 @@ toute la taille demandée. Les cartes passent entières à la VM (`vfio-pci`, sa
 | Caddy | Seul point d’entrée, TLS par l’autorité interne, pages d’erreur à la charte | 443 |
 | Forgejo | Dépôts, équipes, paquets (pip, npm, Maven, NuGet, Cargo, Go, Debian, RPM, conteneurs), Actions, fournisseur OIDC | `forge.`, SSH 2222 |
 | Open WebUI | Chat, rédacteurs Hibou, outils, bases de connaissances, filtre de compression ; titres, étiquettes et suivis générés par le modèle de doc | `chat.` |
-| OpenCode | Un conteneur par personne de l’équipe dev (`opencode-<utilisateur>`) | `code.`, routé par compte |
+| OpenCode | Un conteneur par personne de l’équipe dev (`opencode-<utilisateur>`), avec son mot de passe, ajouté par Caddy | `code.`, routé par compte |
 | oauth2-proxy | Connexion par Forgejo devant OpenCode, le site docs, l’état et les alertes | — |
 | Runner | Contrôle et publication de la documentation (image `docs-builder`) | — |
 | Relecteur | Avis consultatif sur chaque pull request, par le LLM de dev | webhook d’organisation |
 | Page d’accueil | Services, « Pour toi », espace Chat et Code (`/espace/`), page d’administration (`/admin/`, administrateurs) | `accueil.` |
-| Hibou · Infra | Lectures de la nuit, rapport du matin, changements typés (option, voir plus bas) | dépôt `hibou-nuit` |
+| Pages réservées | Un dépôt par équipe, réuni à `hibou-docs` à la publication ; membres tenus à jour chaque minute (`hibou-publication`, `amorces/reserve/reserve.py`) | organisation `hibou-equipes`, l’équipe et les administrateurs |
+| Hibou · Infra | Lectures de la nuit, rapport du matin, changements typés (option, voir plus bas) | dépôt `hibou-nuit`, organisation `hibou-administration`, administrateurs seulement |
 | Supervision | Prometheus, Alertmanager, Grafana, ntfy | `supervision.`, `alertes.` |
 
 forge sert aussi le DNS du domaine (dnsmasq) et l’heure (chrony) au réseau isolé.
@@ -167,6 +169,10 @@ forge et à chaque mise à jour, et renouvelé s’il lui reste moins de 30 jour
   matin. Les changements réseau passent uniquement par des actions typées déjà relues : Hibou calcule la différence et le
   retour arrière, applique après validation (ou seul, si la règle de l’équipement le permet), puis contrôle. Le script écrit
   par le modèle tourne dans un bac à sable sans réseau ni identifiant.
+- **Carte du réseau** (`amorces/nuit/carte.py`) : elle réunit ce que les équipements déclarés savent de leurs voisins et, sur les
+  plages permises, ce qui répond. Une seule source, `/srv/hibou/nuit/reseau.json` ; en découlent `RESEAU.md` et `ADRESSES.md`
+  (dépôt `hibou-nuit`) et le fichier que le chat lit. `suivi.py` en tire les contrôles,
+  les dossiers de remplacement et les prévisions. Rien de tout cela n’écrit sur un équipement.
 
 ## Supervision, évaluation, sauvegardes
 

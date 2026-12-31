@@ -1,7 +1,7 @@
 """
 title: Disponibilité des serveurs
 author: Hibou
-version: 0.2.1
+version: 0.35.1
 description: Avant d’envoyer une question, vérifie que le serveur du modèle (doc ou dev) répond, et annonce l’attente quand d’autres demandes passent avant.
 """
 # doc et dev peuvent être arrêtés séparément (maintenance, hôte unique). Sans ce filtre, le chat affiche une erreur de connexion
@@ -10,6 +10,7 @@ description: Avant d’envoyer une question, vérifie que le serveur du modèle 
 # au lieu d’une attente muette ; le message disparaît dès que la réponse commence.
 import datetime
 import json
+import re
 
 import aiohttp
 from pydantic import BaseModel, Field
@@ -24,6 +25,15 @@ def date_du_jour(maintenant: datetime.datetime) -> str:
     Fonction pure."""
     m = maintenant
     return f"\n\n(Repère pour toi seul : nous sommes le {JOURS[m.weekday()]} {m.day} {MOIS[m.month - 1]} {m.year}, il est {m.hour} h {m.minute:02d}.)"
+
+
+def texte_colle(question: str) -> bool:
+    """N970 : « Traduis en anglais le texte ci-dessous… » : la demande porte tout ce qu'il faut. La date, ajoutée à la fin, était prise pour la suite du texte, et avec la
+    liste des bases le 9B rendait le texte sans le traduire (4 fois sur 4). Fonction pure."""
+    return bool(re.match(r"\s*(traduis|corrige|relis|résume|reformule|réécris)\b[^\n]*(ci-dessous|ci-après|texte suivant|:)", question or "", re.I))
+
+
+assert texte_colle("Traduis en anglais le texte ci-dessous. Garde tout.\n\nX") and texte_colle("Corrige : il son la") and not texte_colle("Résume notre procédure de sauvegarde")
 
 
 def heure_locale(fuseau: str) -> datetime.datetime:
@@ -122,6 +132,8 @@ class Filter:
     async def inlet(self, body: dict, __model__: dict = None, __user__: dict = None, __metadata__: dict = None,
                     __event_emitter__=None, __request__=None) -> dict:
         if __request__ and not (__metadata__ or {}).get("task"):   # titres, suggestions, étiquettes : pas besoin de la date
+            if __metadata__ is not None and texte_colle(question_posee(body)) and not body.get("files") and not __metadata__.get("files"):
+                __metadata__["hibou_texte"] = True   # ni date (plus bas), ni liste des bases (retouche_partage_owui)
             dossier = await lire_dossier(question_posee(body), (__metadata__ or {}).get("folder_knowledge"), __request__, __user__)
             __request__.state.hibou_date = date_du_jour(heure_locale((__user__ or {}).get("timezone") or "")) + dossier
         modele = ((__model__ or {}).get("info") or {}).get("base_model_id") or (__model__ or {}).get("id") or body.get("model") or ""
@@ -158,13 +170,16 @@ class Filter:
         return body
 
     async def request(self, body: dict, __request__=None, __metadata__: dict = None, __event_emitter__=None) -> dict:
+        if (__metadata__ or {}).get("hibou_document"):   # N780 : documents.py attend une réponse au format strict (noms à classer, zones numérotées)
+            return body
         # N919 : Open WebUI masque l’état affiché après la recherche dans les connaissances du modèle (état « caché ») ;
         # « request » passe après elle : le message d’attente est redit ici.
         texte = self.annonces.get((__metadata__ or {}).get("message_id"))
         if texte and __event_emitter__:
             await __event_emitter__({"type": "status", "data": {"description": texte, "done": False}})
         # N204 : après tous les « inlet ». Avant, la date entrait dans la question lue par les autres filtres (souvenir retenu, « Oublie que … »).
-        dater(body, getattr(__request__.state, "hibou_date", ""))
+        if not (__metadata__ or {}).get("hibou_texte"):   # texte collé ou page à changer (N970, N971) : la date y serait recopiée
+            dater(body, getattr(__request__.state, "hibou_date", ""))
         return body
 
     async def stream(self, event: dict, __metadata__: dict = None, __event_emitter__=None) -> dict:
@@ -180,3 +195,10 @@ for _c in ("Bonjour", [{"type": "text", "text": "Bonjour"}], "Bonjour" + FIN_GAB
     _b = {"messages": [{"role": "user", "content": _c}, {"role": "assistant", "content": ""}]}
     dater(_b, "\n\n(date)"); dater(_b, "\n\n(date)")
     assert str(_b["messages"][0]["content"]).count("(date)") == 1
+for _m, _n in (({}, 1), ({"hibou_document": {"action": "anonymiser"}}, 0)):   # N780
+    _b, _r = {"messages": [{"role": "user", "content": "Bonjour"}]}, type("R", (), {"state": type("S", (), {"hibou_date": "(date)"})})
+    try:
+        Filter().request(_b, _r, _m).send(None)
+    except StopIteration:
+        pass
+    assert _b["messages"][0]["content"].count("(date)") == _n, _m

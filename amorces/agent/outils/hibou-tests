@@ -1,0 +1,37 @@
+#!/bin/sh
+# hibou-tests [test.py…] : installe les dépendances du projet et lance ses tests, comme la CI de modele-projet.
+# Avec des fichiers : pytest ne lance qu'eux ; les autres langages lancent tout. Sort en 3 s'il n'y a aucun test.
+set -eu
+export PYTHONDONTWRITEBYTECODE=1
+if [ -f .hibou/base ]; then base=$(hibou-base "$(cat .hibou/base)"); eval "$base"   # N815 : vraie base, neuve à chaque passage
+  echo "Base : $(sed -n '1s/^postgres.*/PostgreSQL/p; 1s/^m[ay].*/MariaDB/p' .hibou/base), DATABASE_URL fournie."; fi
+if [ -f requirements.txt ] || [ -f pyproject.toml ]; then
+  [ -f .venv/bin/activate ] || python3 -m venv --system-site-packages .venv
+  . .venv/bin/activate
+  if [ -f requirements.txt ]; then pip install -q --disable-pip-version-check -r requirements.txt; fi
+  if [ -f pyproject.toml ]; then pip install -q --disable-pip-version-check -e .; fi
+fi
+if [ -f package.json ] && [ ! -e node_modules ]; then
+  if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund --no-package-lock; fi
+fi
+fait=0
+if [ -f Makefile ] && grep -q '^test:' Makefile; then make test; fait=1
+else
+  # find et non ls : ls échoue dès qu'un des motifs ne trouve rien, et les tests n'étaient pas lancés.
+  if [ $# -gt 0 ] || [ -d tests ] || [ -n "$(find . \( -name .venv -o -name node_modules -o -name .git \) -prune -o \( -name 'test_*.py' -o -name '*_test.py' \) -print | head -1)" ]; then
+    # pytest sort en 5 quand il n'a trouvé aucun test (dossier tests/ d'un autre langage).
+    rc=0; python3 -m pytest -q "$@" || rc=$?
+    case $rc in 0) fait=1 ;; 5) ;; *) exit 1 ;; esac
+  fi
+  if [ -f package.json ] && grep -q '"test"' package.json; then npm test || exit 1; fait=1; fi   # son code est celui du projet : 3 voudrait dire « aucun test »
+  # 0.18.0 (#64) : Go ; 0.19.0 (#55) : modules par le proxy Go de forge (GOPROXY), hors ligne sinon.
+  if [ -f go.mod ]; then GOPROXY="${GOPROXY:-off}" GOFLAGS=-mod=mod go test ./...; fait=1; fi
+  # 0.19.0 (#64) : Java (Maven) et .NET, dépendances par les miroirs Maven et NuGet de forge.
+  if [ -f pom.xml ]; then mvn -B -q test; fait=1; fi
+  # 0.22.0 : Gradle (dépôts par le miroir Maven de forge) et Rust (crates par le registre Cargo de forge).
+  if [ -f build.gradle ] || [ -f build.gradle.kts ]; then gradle -q test; fait=1; fi
+  if [ -f Cargo.toml ]; then cargo test -q; fait=1; fi
+  if [ -n "$(find . -maxdepth 2 \( -name '*.sln' -o -name '*.csproj' \) -print -quit)" ]; then dotnet test --nologo -v q; fait=1; fi
+fi
+[ "$fait" = 1 ] || { echo "Aucun test trouvé (dossier tests/, test_*.py, script npm « test », go.mod, pom.xml, build.gradle, Cargo.toml, projet .NET ou cible make « test »)."; exit 3; }
+[ ! -f .hibou/base ] || hibou-base bilan || true   # N969 : des tests verts sur une autre base se voient

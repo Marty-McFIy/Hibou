@@ -58,6 +58,17 @@ def run(cmd, dry, cwd=None, env=None, check=True, capture=False):
     return subprocess.run([str(c) for c in cmd], cwd=cwd, env=env, check=check,
                           text=True, capture_output=capture)
 
+def pip_download(cmd, dry):
+    """pip download -> noms des fichiers voulus. pip garde un fichier déjà là si son empreinte est celle de l'index (N794)."""
+    log("$ " + " ".join(shlex.quote(str(c)) for c in cmd))
+    if dry:
+        return set()
+    r = subprocess.run([str(c) for c in cmd], check=True, text=True, stdout=subprocess.PIPE)   # erreurs de pip : laissées à l'écran
+    return pip_fichiers(r.stdout)
+
+def pip_fichiers(sortie):
+    return {m.rsplit("/", 1)[-1] for m in re.findall(r"^\s*(?:Saved|File was already downloaded) (\S+)\s*$", sortie, re.M)}
+
 def docker_cmd():
     return shlex.split(os.environ.get("HIBOU_DOCKER", "docker"))
 
@@ -228,11 +239,12 @@ def prepare_autres(src, out, only, dry):
         work = out / "_nuget"; shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
         if (modeles / "dotnet").is_dir():
             shutil.copytree(modeles / "dotnet", work / "modele")
-        # .NET 10 (#95) ; net8.0 en plus : son pack de références reste au miroir, un projet resté en net8.0 se construit encore.
+        # .NET 10 (#95) ; net8.0 et net9.0 en plus : leurs packs de références restent au miroir. « Exe » (N847) y ajoute l’hôte d’exécution
+        # (Microsoft.NETCore.App.Host), sans lequel une application ou un site en net8.0 ne se construit pas hors Internet.
         # Pruning coupé : sinon net10.0 retire aussi à net8.0 les paquets que .NET 10 contient (System.Reflection.Metadata…).
         refs = "".join(f'<PackageReference Include="{i}"' + (f' Version="{v}"' if v else ' Version="*"') + " />" for i, v in nug)
         (work / "liste").mkdir()
-        (work / "liste" / "liste.csproj").write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net10.0;net8.0</TargetFrameworks><RestoreEnablePackagePruning>false</RestoreEnablePackagePruning></PropertyGroup><ItemGroup>{refs}</ItemGroup></Project>')
+        (work / "liste" / "liste.csproj").write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net10.0;net9.0;net8.0</TargetFrameworks><OutputType>Exe</OutputType><RestoreEnablePackagePruning>false</RestoreEnablePackagePruning></PropertyGroup><ItemGroup>{refs}</ItemGroup></Project>')
         script = ("set -e; export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1; dotnet restore liste --packages /cache; "
                   "[ ! -d modele ] || dotnet restore modele/Projet.sln --packages /cache")
         cache = work / "cache"; cache.mkdir()
@@ -377,20 +389,27 @@ def prepare(a):
     log(f"listes : pypi={len(reqs)} npm={len(npms)} git={len(gits)} images={len(imgs)}")
 
     if reqs and "pypi" in only:
-        d = out / "pypi"; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True)
+        d = out / "pypi"; d.mkdir(parents=True, exist_ok=True); voulus = []
         tmp = out / "_requirements.txt"; tmp.write_text("\n".join(reqs) + "\n")
         versions = os.environ.get("HIBOU_PY_VERSIONS", "").split()
         if versions:
             # Une passe par version de Python : roues compilées (cp311, cp312…) pour chacune.
             for v in versions:
-                run([*docker_cmd(), "run", "--rm", "-v", f"{d.resolve()}:/out", "-v", f"{tmp.resolve()}:/req.txt:ro",
-                     f"python:{v}-slim", "pip", "download", "-q", "--disable-pip-version-check", "-r", "/req.txt", "-d", "/out"], dry)
+                voulus.append(pip_download([*docker_cmd(), "run", "--rm", "-v", f"{d.resolve()}:/out", "-v", f"{tmp.resolve()}:/req.txt:ro",
+                     f"python:{v}-slim", "pip", "download", "--progress-bar", "off", "--disable-pip-version-check", "-r", "/req.txt", "-d", "/out"], dry))
         else:
-            run([sys.executable, "-m", "pip", "download", "-r", tmp, "-d", d], dry)
+            voulus.append(pip_download([sys.executable, "-m", "pip", "download", "--progress-bar", "off", "-r", tmp, "-d", d], dry))
+        # Anciennes versions retirées, sauf si une version de pip ne dit plus ce qu'elle garde.
+        if voulus and all(voulus):
+            for f in d.iterdir():
+                if f.name not in set().union(*voulus):
+                    f.unlink()
+        elif not dry:
+            log("pypi : fichiers voulus illisibles dans la sortie de pip, anciennes versions gardées")
         tmp.unlink(missing_ok=True)
 
     if npms and "npm" in only:
-        d = out / "npm"; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True)
+        d = out / "npm"; d.mkdir(parents=True, exist_ok=True); repris = 0
         work = out / "_npm_work"; shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
         (work / "package.json").write_text('{"name":"hibou mirror","version":"0.0.0","private":true}')
         npm = ["npm"] if shutil.which("npm") else [*docker_cmd(), "run", "--rm", "-v", f"{work.resolve()}:/w", "-w", "/w", "node:22-bookworm-slim", "npm"]
@@ -403,14 +422,21 @@ def prepare(a):
                 fname = e["resolved"].rsplit("/", 1)[-1]
                 dest = d / safe(e["name"]) / fname
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                log(f"npm  {e['name']}@{e['version']}")
-                data = urllib.request.urlopen(e["resolved"], timeout=120).read()
-                if not check_integrity(data, e["integrity"]):
-                    sys.exit(f"intégrité invalide : {e['name']}@{e['version']}")
-                dest.write_bytes(data)
+                if e["integrity"] and dest.is_file() and check_integrity(dest.read_bytes(), e["integrity"]):
+                    repris += 1
+                else:
+                    log(f"npm  {e['name']}@{e['version']}")
+                    data = urllib.request.urlopen(e["resolved"], timeout=120).read()
+                    if not check_integrity(data, e["integrity"]):
+                        sys.exit(f"intégrité invalide : {e['name']}@{e['version']}")
+                    dest.write_bytes(data)
                 entries.append({"name": e["name"], "version": e["version"], "file": str(dest.relative_to(out))})
             (d / "index.json").write_text(json.dumps(entries, indent=1))
-            log(f"npm : {len(entries)} tarballs")
+            gardes = {out / e["file"] for e in entries}
+            for f in d.glob("*/*"):
+                if f not in gardes:
+                    f.unlink()
+            log(f"npm : {len(entries)} tarballs, dont {repris} déjà là")
         shutil.rmtree(work, ignore_errors=True)
 
     if gits and "git" in only:

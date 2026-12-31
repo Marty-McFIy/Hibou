@@ -24,7 +24,7 @@ données sont des exemples : personne, clé ou serveur réel n’y figure. 2880 
 | Créations, schéma, 0.28.0 | — | [creations-schema-brume.png](0.28.0/creations-schema-brume.png) |
 | Recherche approfondie, 0.28.0 | — | [recherche-approfondie-brume.png](0.28.0/recherche-approfondie-brume.png) |
 | Pull request dans la forge (Forgejo 17.0.4) | [forge-nuit.png](charte-3/forge-nuit.png) | [forge-brume.png](charte-3/forge-brume.png) |
-| Agent de code dans le navigateur (OpenCode 1.19.6) | [code-nuit.png](charte-3/code-nuit.png) | [code-brume.png](charte-3/code-brume.png) |
+| Agent de code dans le navigateur (OpenCode 2.6.7) | [code-nuit.png](charte-3/code-nuit.png) | [code-brume.png](charte-3/code-brume.png) |
 | Éditeur du poste (VSCodium 1.143) | [editeur-nuit.png](charte-3/editeur-nuit.png) | [editeur-brume.png](charte-3/editeur-brume.png) |
 
 Les captures ci-dessous datent d’avant la charte 3.

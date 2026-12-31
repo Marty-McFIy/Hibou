@@ -9,9 +9,10 @@
 import base64, math, os, re, unicodedata, urllib.parse
 
 EXT = (".md", ".txt", ".rst", ".adoc")
-EXCLUS = re.compile(r"^(templates|a-ranger|a-verifier|\.forgejo|\.github|node_modules)/|(^|/)(CHANGELOG|LICENSE)[^/]*$")
+EXCLUS = re.compile(r"^(templates|a-ranger|a-verifier|fiches-livrees|\.forgejo|\.github|node_modules)/|(^|/)(CHANGELOG|LICENSE)[^/]*$")
 TEXTE = ".hibou/texte/"      # texte des PDF et Word du dépôt materiel : <chemin du document>.txt
 TAILLE, FICHIERS, PASSAGE = 1_500_000, 5000, 1500
+METHODE = re.compile(r"\b(GET|POST|PUT|PATCH|DELETE)\b")
 VIDES = set("le la les un une des de du et ou en au aux pour par sur dans avec sans est sont ce cette ces qui que quoi se sa son ses "
             "ne pas plus il elle on nous vous tu te ton ta tes je me mon ma mes the of to and in is on for".split())
 
@@ -28,8 +29,8 @@ def visible(t):
 
 def reservee(t):
     """Page réservée à une équipe par son en-tête (même règle que outils/equipes.py de hibou-docs). Fonction pure."""
-    m = re.match(r"^\ufeff?---\s*\n(.*?)\n---\s*\n", t, re.S)
-    return bool(m and re.search(r"^equipes?:\s*\S", m.group(1), re.M))
+    m = re.match(r"^\ufeff?---\s*\n(.*?)\n(?:---|\.\.\.)\s*\n", t, re.S)
+    return bool(m and re.search(r"^[\"']?equipes?[\"']?[ \t]*:\s*\S", m.group(1), re.M))
 
 
 def mots(t):
@@ -74,6 +75,31 @@ def lisibles(arbre):
         if not any(c.startswith(f) for f in fermes):
             out.append(c)
     return out[:FICHIERS]
+
+
+def montre(p, type_, ligne):
+    """Vrai si le passage montre cet appel (API : méthode et chemin) ou cette commande (SSH), champs compris. Fonction pure.
+    shortcut: le corps JSON n'est pas comparé, ni un chemin coupé en « adresse de base » et suite ; à voir si trop d'appels vrais sont dits absents."""
+    if type_ != "api":
+        mots_ = r"\s+".join(r"\S+" if "{" in m else re.escape(m) for m in re.sub(r"^\s*no\s", "", ligne).split())
+        return bool(re.search(rf"(?<![\w-]){mots_}(?![\w-])", p["texte"], re.I))
+    methode, chemin = ligne.split(" ")[:2]
+    chemin, _, requete = chemin.partition("?")
+    voulu = chemin.strip("/").split("/")
+    libre = [("{" in v or v.isdigit()) for v in voulu]
+    if not all(v in p["texte"] for v, x in zip(voulu, libre) if not x) or not all(k in p["texte"] for k in re.findall(r"(?:^|&)([^=&{]+)=", requete)):
+        return False
+    for l in p["texte"].splitlines():
+        if methode not in (METHODE.findall(l) or METHODE.findall(p["titre"] + "\n" + p["texte"])):
+            continue
+        for c in re.findall(r"/[^\s\"'`|)>,;]*", re.sub(r"https?://[^/\s]*", "", l)):
+            lu = c.partition("?")[0].lstrip("/").rstrip(".:").split("/")
+            if not lu[-1] and len(lu) > len(voulu):
+                lu.pop()
+            # À la place d'un champ : {id}, :id, 12, ou rien (« <id> » retiré par visible) ; pas un mot comme « search », autre appel.
+            if len(lu) == len(voulu) and all((not x or re.search(r"[^a-z-]", x)) if f else v == x for v, x, f in zip(voulu, lu, libre)):
+                return True
+    return False
 
 
 class Documentation:
@@ -152,6 +178,12 @@ class Documentation:
                 notes.append((-s, i))
         return [self.passages[i] for _, i in sorted(notes)[:max(1, min(int(nombre), 6))]]
 
+    def preuves(self, type_, lignes):
+        """N846 : pour chaque appel ou commande, la page qui le montre (une page relue d'abord), sinon None."""
+        if self.passages is None:
+            self.charger()
+        return [(l, next((p for p in sorted(self.passages, key=lambda p: not p["relu"]) if montre(p, type_, l)), None)) for l in lignes]
+
 
 _P = """---
 titre: x
@@ -174,3 +206,14 @@ assert reservee("---\nequipe: rh\n---\nx") and not reservee(_P) and not reservee
 assert lisibles(["docs/a.md", "docs/rh/.equipe", "docs/rh/b.md", "templates/c.md", "x/y.pdf", ".hibou/texte/x/y.pdf.txt",
                  ".hibou/texte/x/z.pdf.txt", ".hibou/index.json", "a-ranger/n.txt"]) == [".hibou/texte/x/y.pdf.txt", "docs/a.md"]
 assert all(len(t) <= PASSAGE for _, t in decouper("# A\n" + "mot " * 2000)) and "".join(t for _, t in decouper("x" * 4000)) == "x" * 4000
+_M = {"titre": "VLAN", "relu": True, "texte": visible("| PATCH | `/api/v2/vlans/{vlan_id}` | change |\n| GET | /api/v2/vlans/search | cherche |\nPOST /api/v2/vlans\n"
+      "curl -X PUT \\\n https://sw.exemple/api/v2/ports/12/mode?force=1\nDELETE /api/v2/ports/<port>/poe.\nset vlans <name> vlan-id <id>\nswitchport port-security maximum 3")}
+for _t, _l, _ok in (("api", "PATCH /api/v2/vlans/{id} {\"nom\": \"{nom}\"}", 1), ("api", "POST /api/v2/vlans {}", 1), ("api", "PUT /api/v2/ports/{port}/mode {}", 1),
+                    ("api", "DELETE /api/v2/ports/{port}/poe", 1), ("api", "PUT /api/v2/ports/{port}/mode?force={f}", 1),
+                    ("api", "DELETE /api/v2/vlans/{id}", 0), ("api", "GET /api/v2/vlans/{id}", 0), ("api", "PATCH /api/v2/vlans", 0), ("api", "POST /api/v2/vlans/{id}/ports {}", 0),
+                    ("api", "PUT /api/v2/ports/{port}/mode?oubli={f}", 0), ("api", "PATCH /api/v1/vlans/{id} {}", 0),
+                    ("ssh", " switchport port-security maximum {n}", 1), ("ssh", "no switchport port-security", 1), ("ssh", " switchport port-securite {n}", 0)):
+    assert montre(_M, _t, _l) == bool(_ok), _l
+_D = Documentation({}, None, "")
+_D.passages = [{**_M, "relu": False, "page": "b"}, {**_M, "page": "a"}]
+assert [p and p["page"] for _, p in _D.preuves("api", ["POST /api/v2/vlans", "POST /api/v2/vlan"])] == ["a", None]

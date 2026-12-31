@@ -16767,7 +16767,7 @@ INSERT INTO user VALUES (1, 'hibou'), (2, 'alice'); INSERT INTO repository VALUE
 INSERT INTO issue VALUES (1, 1, 7, 0), (2, 2, 3, 0), (3, 2, 2, 1), (4, 3, 1, 0), (5, 1, 8, 0);
 INSERT INTO pull_request VALUES (1, 1, 'hibou/outils-0.35.0'), (2, 2, 'hibou/outils-0.35.0'), (3, 2, 'hibou/outils-0.28.0'), (4, 3, 'hibou/outils-0.35.0'), (5, 1, 'essai');""")
 PY
-  [[ "$(HIBOU_FORGEJO_DB="$ag/outils.db" python3 -I "$ICI_HIBOU/amorces/admin/page.py" outils-en-attente | tr '\n' ' ')" == "hibou-docs 7 modele-python 3 " ]] \
+  [[ "$(HIBOU_ADMIN_DOSSIER="$ag/admin" HIBOU_FORGEJO_DB="$ag/outils.db" python3 -I "$ICI_HIBOU/amorces/admin/page.py" outils-en-attente | tr '\n' ' ')" == "hibou-docs 7 modele-python 3 " ]] \
     || erreur "Pull requests d'outils en attente mal lues dans Forgejo (N983)."
   ( DOMAINE=exemple.lan HIBOU_MAJ=1; ssh_vm() { printf 'hibou-docs 7\nmodele-python 3\n'; }; note() { echo "$*"; }
     x=$(rappel_outils ip); [[ "$(grep -c '. Sans elle, ' <<< "$x")" == 2 && "$x" == *"hibou-docs : https://forge.exemple.lan/hibou/hibou-docs/pulls/7. Sans elle, les pages"* && "$x" == *"d’après modele-python part"* ]] || exit 1

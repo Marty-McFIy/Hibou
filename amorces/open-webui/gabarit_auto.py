@@ -412,16 +412,16 @@ def sans_bloc(texte: str) -> str:
     while i < len(clotures):
         suivante = clotures[i + 1] if i + 1 < len(clotures) else None
         if not clotures[i][2].strip() and (suivante is None or suivante[2].strip()):   # seule, et rien à fermer ensuite : fin du document
-            suite = corps[clotures[i].end():].strip("\n")   # « Veux-tu que je la publie ? » : après un filet, hors du document
-            corps = corps[:clotures[i].start()] + (f"\n---\n\n{suite}" if suite else "")
+            suite = corps[clotures[i].end():].strip("\n")   # hors du document : après « *** », où « Publier » s'arrête
+            corps = corps[:clotures[i].start()] + (f"\n***\n\n{suite}" if suite else "")
             break
         i += 2
     return texte[:debut.start()] + corps
 
 
 _doc = "---\nmodele: procedure\n---\n# X\n\n```mermaid\nA\n```\n\n```\nls\n```\n\n## Fin\n"
-for _avant, _apres in (("Voici :\n\n```markdown\n" + _doc + "```\n\nVeux-tu la publier ?", "Voici :\n\n" + _doc + "\n---\n\nVeux-tu la publier ?"), ("```\n" + _doc + "```", _doc),
-                       ("````md\n" + _doc + "````\n", _doc), ("```markdown\n" + _doc, _doc), (_doc, _doc), ("```markdown\n" + _doc + "```\n\n```bash\nls\n```", _doc + "\n---\n\n```bash\nls\n```"),
+for _avant, _apres in (("Voici :\n\n```markdown\n" + _doc + "```\n\nVeux-tu la publier ?", "Voici :\n\n" + _doc + "\n***\n\nVeux-tu la publier ?"), ("```\n" + _doc + "```", _doc),
+                       ("````md\n" + _doc + "````\n", _doc), ("```markdown\n" + _doc, _doc), (_doc, _doc), ("```markdown\n" + _doc + "```\n\n```bash\nls\n```", _doc + "\n***\n\n```bash\nls\n```"),
                        ("```markdown\n# Sans modèle\n```", "```markdown\n# Sans modèle\n```"),
                        *((f"Voici.\n\n---\n\n```{_l}\n{_f}date: 1\nmodele: x\nsections:\n  - A\n{_f}```\n\n# X\n\n```sh\nls\n```\n", "Voici.\n\n---\n\n---\ndate: 1\nmodele: x\nsections:\n  - A\n---\n\n# X\n\n```sh\nls\n```\n")
                          for _l in ("yaml", "") for _f in ("", "---\n"))):
@@ -468,7 +468,7 @@ def signaler_pertes(original: str, reponse: str) -> str:
     if not original or not RE_DOCUMENT.search(reponse or ""):
         return reponse
     perdues = lignes_perdues(original, reponse)
-    return reponse if not perdues else (reponse.rstrip() + "\n\n---\n\n**Peut-être oublié** : un nombre ou un nom de ces lignes de ton fichier n'est pas dans le document.\n\n"
+    return reponse if not perdues else (reponse.rstrip() + "\n\n***\n\n**Peut-être oublié** : un nombre ou un nom de ces lignes de ton fichier n'est pas dans le document.\n\n"
                                         + "\n".join(f"- {l.lstrip('-*•# ')[:200]}" for l in perdues[:20]) + (f"\n- … et {len(perdues) - 20} autre(s) ligne(s)" if len(perdues) > 20 else ""))
 
 

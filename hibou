@@ -16490,7 +16490,9 @@ for t in ("Voici :\n\n```markdown\n" + long + "```\n\nVeux-tu que je la publie ?
 # N932 : en-tête en bloc ```yaml sans filets (affichage de gabarit_auto), après un filet de séparation et une phrase d’introduction.
 y = p.extraire_document("Je vais la rédiger.\n\n---\n\n```yaml\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n```\n\n# Sauvegarde de Forgejo\n\n## Objet\n\nTexte.\n")
 assert y.startswith("---\nmodele: procedure\ntitre: Sauvegarde de Forgejo\n---\n") and "rédiger" not in y and p.verdict(y) == "", y
-assert p.extraire_document(doc + "\n---\n\nVeux-tu que je la publie ?\n\n---\n\n**Peut-être oublié** : x.\n\n" + "- Poste 4821\n" * 60) == doc   # N985
+assert p.extraire_document(doc + "\n---\n\nVeux-tu que je la publie ?\n\n***\n\n**Peut-être oublié** : x.\n\n" + "- Poste 4821\n" * 60) == doc   # N985
+_f = doc + "\n---\n\nLe seuil vaut depuis le 2 janvier 2027.\n"
+assert p.extraire_document(_f) == _f and p.extraire_document(_f + "\nCe document est prêt.\n\nTu peux le publier.") == _f and p.extraire_document(doc + "\n---\n\nCette fiche est prête à être publiée.") == doc
 assert p.chemin_de(d) == "docs/procedures/sauvegarde-de-forgejo.md" and p.verdict(d) == ""
 assert p.extraire_document("Réponse libre, sans en-tête.") == "" and p.verdict("").startswith("Pas de document Hibou")
 assert "inconnu" in p.verdict(p.extraire_document("---\nmodele: compte-rendu\ntitre: X\n---\n# X\n"))

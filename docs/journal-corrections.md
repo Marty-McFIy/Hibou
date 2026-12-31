@@ -5650,6 +5650,7 @@ Trouvé ainsi : Forgejo répond 500 à l’effacement d’une branche absente ; 
   L'import en masse le signalait déjà (N961), pas le chat.
 - Correction (gabarit_auto.py) : la consigne dit de tout reprendre, comme celle de l'import, et la liste des bases n'est plus ajoutée : il y cherchait le document déjà joint. Après la réponse, les lignes du fichier dont un nombre ou un identifiant manque sont listées sous
   « Peut-être oublié ». « Publier » et l'export ne prennent pas cette liste. Seulement si la demande dit de reprendre un fichier (« reprends », « mets », « convertis »…).
+- Aussi (`extraire_document`, bouton_publier.py) : « Publier » jetait tout texte court après le dernier filet, donc parfois un fait. Seules partent les phrases adressées à la personne.
 - Preuve : autotest. Un nom seul, sans nombre sur sa ligne, n'est pas surveillé.
 
 ### N972 — Mise à jour arrêtée sur les réglages d'OpenCode d'une personne
